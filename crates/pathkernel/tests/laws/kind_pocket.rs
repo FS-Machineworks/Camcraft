@@ -97,5 +97,6 @@ pub fn pocket_kind() -> KindRecipe {
         let r = run(&p, c, StartSide::Auto).unwrap_or_else(|e| panic!("{}: the kernel plans the pocket: {e}", c.name));
         c.recorded = Some(plan_cuts(&r.plan).into_iter().cloned().collect());
     }
-    KindRecipe { planners: p, cases }
+    // #4406: no refusal is expected; a refused law fails the pocket.
+    KindRecipe { planners: p, cases, refusals: vec![] }
 }

@@ -16,6 +16,8 @@ pub fn run_job(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
 /// [`run_job`] with the planner engine given (#4055: a test passes it
 /// directly; [`run_job`] passes the one reading of the process setting).
 pub fn run_job_on(mut job: GenJob, engine: PlannerEngine) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    // #3035: the rest grid's stock simulation, on this (the job's) thread.
+    job.settle_prior();
     // The spindle law's set-aside note (issue #71 review) rides the
     // path whichever arm cut it: a note, never a warning - the post
     // is not held for features the op honestly leaves standing.
