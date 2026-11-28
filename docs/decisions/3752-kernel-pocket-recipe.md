@@ -127,6 +127,23 @@ not change: the old Pocket arm runs byte for byte. Under
    (`pocket_pass_start/kernel_route.rs`).
 13. **Changelog: none.** The default stays `old`, so no user sees a
    change. The switch-over PR writes the row.
+14. **The exit retract after #4437 (class B, #4407).** The converter now
+   refuses an exit under the clearance height and never raises it. The
+   pocket planned its exits at the retract height (`retract_z`, raised to
+   the material top), and the old converter raised them to the clearance
+   height in silence. Chosen: the exits retract to the clearance height,
+   or to a retract height at or above it. A retract height under the
+   clearance height adds the note `KERNEL_RETRACT_AT_CLEARANCE`. The
+   silent `.max(top)` is gone: a retract under the material top is
+   refused by the entry heights (`BAD_HEIGHTS`). Why: item 7 already drops
+   a retract plane under the clearance height, so the tool path does not
+   change; only the silent raise becomes a named note. Pinned by
+   `k6_pocket::a_retract_height_under_the_clearance_is_named_not_raised_in_silence`.
+   Dropped: a refusal of each pocket with a retract height under the
+   clearance height (the usual heights), which would stop the kernel route
+   for an ordinary setup and gains no safety, because the tool goes higher.
+   The law cases of `kind_pocket.rs` now know their stock (#4406: L2 reads
+   both material sides, and a refused side is broken, not held).
 
 **Cost to change later**: low. The recipe is one function per strategy
 (`guide_and_load`) and the level loop is generic. A per-level material

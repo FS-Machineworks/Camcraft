@@ -12,11 +12,11 @@
 
 use super::common::law_measure::{EntryKind as MeasuredEntry, EntryStart, Readings, measure};
 use super::fixture::{R, STEP, TOP, band, parts, planned_deg, pocket_params, region, side, spec_round, stock};
-use camcraft_motion::cl::Toolpath;
+use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Point2, Region};
 use camcraft_motion::machining2d::{
-    CornerRelief, KERNEL_POCKET_NOTE, KERNEL_POCKET_ZIGZAG, PassStart, PocketParams, PocketStrategy, StartSide, pocket_kernel_plans, pocket_on_kernel,
+    CornerRelief, KERNEL_POCKET_NOTE, KERNEL_POCKET_ZIGZAG, KERNEL_RETRACT_AT_CLEARANCE, PassStart, PocketParams, PocketStrategy, StartSide, pocket_kernel_plans, pocket_on_kernel,
     pocket_started_on,
 };
 use camcraft_motion::pathkernel::entry::{EntryKind, NO_SAFE_ENTRY};
@@ -253,26 +253,44 @@ fn the_verifier_passes_each_kernel_pocket() {
     }
 }
 
+/// #4407: the converter refuses an exit under the clearance height and
+/// never raises it. A retract height under the clearance height is not
+/// planned: each exit goes up to the clearance height, and the notes name
+/// it. With no retract height (or one at the clearance height) no note.
+#[test]
+fn a_retract_height_under_the_clearance_is_named_not_raised_in_silence() {
+    let area = square_pocket();
+    let low = pocket_on_kernel(&area, &pocket_params(PocketStrategy::Waterline), &[], &closed(PassStart::Auto)).expect("planned");
+    assert!(low.notes.iter().any(|n| n == KERNEL_RETRACT_AT_CLEARANCE), "{:?}", low.notes);
+    let ups: Vec<_> = low.moves.windows(2).filter(|w| w[1].kind == MoveKind::Rapid && w[1].to.z > w[0].to.z).map(|w| w[1].to.z).collect();
+    assert!(!ups.is_empty() && ups.iter().all(|&z| z >= 10.0 - 1e-9), "each up rapid ends at the clearance height: {ups:?}");
+    let p = PocketParams { retract_z: None, ..pocket_params(PocketStrategy::Waterline) };
+    let none = pocket_on_kernel(&area, &p, &[], &closed(PassStart::Auto)).expect("planned");
+    assert!(!none.notes.iter().any(|n| n == KERNEL_RETRACT_AT_CLEARANCE), "{:?}", none.notes);
+}
+
 /// The law readings of the kernel's 2D Pocket (Waterline) round the disc
 /// and the dog bone, the cases of `laws_pockets::pocket_2d_readings_of_the_old_planner`
 /// (old: lifts 18 / 26, none named, 18 / 26 entries into solid). Each
 /// reading is pinned as measured; the open items are named in the PR and
-/// in `docs/decisions/3752-kernel-pocket-recipe.md`.
+/// in `docs/decisions/3752-kernel-pocket-recipe.md`. Since #4407 each exit
+/// fallback (a straight retract for a lead-out) and the retract at the
+/// clearance height are named notes, so L4 holds (`fallback` counts them).
 #[test]
 fn pocket_2d_readings_of_the_kernel() {
     const TABLE: &[super::fixture::Row] = &[
         ("disc Inside",
-         "lifts 4 named 4 re 4 | cross 1 leave 6 | entry air 2 hole 0 col 2 solid 1 (plunge 0 ramp 1 helix 0 rapid 0) | over 1205 worst 173 full 0 | fallback 0",
-         "link L4 L6"),
+         "lifts 4 named 4 re 4 | cross 1 leave 6 | entry air 2 hole 0 col 2 solid 1 (plunge 0 ramp 1 helix 0 rapid 0) | over 1205 worst 173 full 0 | fallback 2",
+         "link L6"),
         ("disc Outside",
-         "lifts 5 named 5 re 5 | cross 0 leave 10 | entry air 2 hole 0 col 0 solid 4 (plunge 0 ramp 4 helix 0 rapid 0) | over 362 worst 180 full 172 | fallback 0",
-         "link L4 L6"),
+         "lifts 5 named 5 re 5 | cross 0 leave 10 | entry air 2 hole 0 col 0 solid 4 (plunge 0 ramp 4 helix 0 rapid 0) | over 362 worst 180 full 172 | fallback 1",
+         "link L6"),
         ("dog bone Inside",
-         "lifts 10 named 10 re 10 | cross 1 leave 6 | entry air 2 hole 0 col 8 solid 1 (plunge 0 ramp 1 helix 0 rapid 0) | over 812 worst 173 full 0 | fallback 0",
-         "link L4 L6"),
+         "lifts 10 named 10 re 10 | cross 1 leave 6 | entry air 2 hole 0 col 8 solid 1 (plunge 0 ramp 1 helix 0 rapid 0) | over 812 worst 173 full 0 | fallback 2",
+         "link L6"),
         ("dog bone Outside",
-         "lifts 9 named 9 re 9 | cross 0 leave 2 | entry air 2 hole 0 col 0 solid 8 (plunge 0 ramp 8 helix 0 rapid 0) | over 310 worst 180 full 103 | fallback 0",
-         "link L4 L6"),
+         "lifts 9 named 9 re 9 | cross 0 leave 2 | entry air 2 hole 0 col 0 solid 8 (plunge 0 ramp 8 helix 0 rapid 0) | over 310 worst 180 full 103 | fallback 2",
+         "link L6"),
     ];
     let mut cases = Vec::new();
     for (pname, part) in parts() {

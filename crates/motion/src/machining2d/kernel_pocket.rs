@@ -55,6 +55,11 @@ pub const KERNEL_POCKET_INCOMPLETE: &str = "the path kernel planned this level o
 /// Note: the corner blends are not planned by the kernel yet.
 pub const KERNEL_NO_BLEND: &str =
     "kernel recipe: sharp corners instead of the blended turns - the path kernel does not blend corners yet";
+/// Note: the exits retract to the clearance height, not to a lower
+/// retract height (#4407: the converter refuses an exit under the
+/// clearance height, and never raises one in silence).
+pub const KERNEL_RETRACT_AT_CLEARANCE: &str =
+    "kernel exit: each exit retracts to the clearance height instead of the retract height - the path kernel has no retract plane under the clearance height";
 /// The chord tolerance (mm) of the entry stage: the arc leads and helices are chords.
 const ENTRY_CHORD_TOL: f64 = 0.01;
 /// The height (mm) above the material where a descent starts, when the op sets none.
@@ -291,7 +296,11 @@ pub fn pocket_kernel_plans(region: &Region, p: &PocketParams, holes: &[PreHole],
     let arc_r = if a.arc_radius > 0.0 { a.arc_radius } else { r };
     let arc = ArcChoice::new(arc_r, if a.arc_sweep > 0.0 { a.arc_sweep.min(180.0) } else { 90.0 }).map_err(k)?;
     let clear = if a.plunge_height > 0.0 { a.plunge_height } else { DEFAULT_CLEAR };
-    let retract = p.retract_z.unwrap_or(p.clearance_z).max(top);
+    // #4407: an exit retracts to the clearance height or above it. A lower
+    // retract height is named in the notes, never raised in silence; a
+    // retract under the material top is refused by the heights.
+    let retract = p.retract_z.filter(|&rz| rz >= p.clearance_z).unwrap_or(p.clearance_z);
+    let retract_note = p.retract_z.is_some_and(|rz| rz < p.clearance_z);
     let stock = AreaStock(region);
     let cleared = Region::empty();
     let zs = cut_levels_for(p.top_z, a, p.bottom_z, p.stepdown)?;
@@ -343,6 +352,9 @@ pub fn pocket_kernel_plans(region: &Region, p: &PocketParams, holes: &[PreHole],
     let mut notes = vec![KERNEL_POCKET_NOTE.to_owned()];
     if p.blend_turns {
         notes.push(KERNEL_NO_BLEND.to_owned());
+    }
+    if retract_note {
+        notes.push(KERNEL_RETRACT_AT_CLEARANCE.to_owned());
     }
     if p.links.max_stay_down > 0.0 {
         notes.push(format!(

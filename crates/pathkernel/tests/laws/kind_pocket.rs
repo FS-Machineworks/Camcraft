@@ -47,7 +47,11 @@ fn island() -> Vec<Point2> {
 
 fn pocket(m: MaterialSide, holes: Vec<Vec<Point2>>) -> Result<KernelRegion, Refusal> {
     let sel = Selection::face(square(24.0), holes)?;
-    let bounds = Bounds::new(None, Region::empty(), 0.0, -2.0)?;
+    // #4406: L2 reads both material sides, so the case knows its stock (a
+    // 40 mm square round the pocket): the Outside side is built, not refused.
+    let geo = |_| Refusal::new(camcraft_pathkernel::Stage::Region, "the pocket case stock failed");
+    let stock = camcraft_pathkernel::Loop::new(square(40.0)).and_then(|l| Region::new(vec![l])).map_err(geo)?;
+    let bounds = Bounds::new(Some(stock), Region::empty(), 0.0, -2.0)?;
     region(&sel, m, &bounds, WorkPlane::setup_xy(0.0)?, ToolShape::disc(R, 0.0, false, 20.0)?, 0.0)
 }
 
