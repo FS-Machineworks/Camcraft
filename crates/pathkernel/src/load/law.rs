@@ -76,6 +76,11 @@ impl Stock {
         Ok(s)
     }
 
+    /// The side of a raster cell (mm).
+    pub(crate) fn cell_size(&self) -> f64 {
+        self.h
+    }
+
     fn centre(&self, i: usize, j: usize) -> Point2 {
         Point2::new(self.x0 + (i as f64 + 0.5) * self.h, self.y0 + (j as f64 + 0.5) * self.h)
     }
