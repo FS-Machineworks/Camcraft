@@ -38,6 +38,8 @@ mod k6a_plan_emit;
 mod k3_load;
 #[path = "kernel_laws/k6_pocket.rs"]
 mod k6_pocket;
+#[path = "kernel_laws/k3_spiral_break.rs"]
+mod k3_spiral_break;
 // The move comparison of the pathkernel laws (#4558), shared, not copied.
 #[allow(dead_code)]
 #[path = "../../pathkernel/tests/laws/kit_geo.rs"]

@@ -27,7 +27,7 @@ use crate::frame::PlanePoint;
 use crate::guide::{Curve, Family, MarkKind};
 use crate::order::StartSide;
 use crate::region::PlanarRegion;
-use crate::verdict::{Note, Refusal, Stage, Verdict};
+use crate::verdict::{Gap, Note, Refusal, Stage, Verdict};
 use crate::{Point2, Region, to_loops};
 
 /// Over-limit reason: a cut of the spiral that reads above the load.
@@ -341,23 +341,42 @@ pub(crate) fn control(s: &OrderedSet, p: &PlanarRegion, stock: &Stock, load: f64
     Ok(Ok(with_breaks(v, &w.breaks)?))
 }
 
-/// The verdict `v` with one status line note for the breaks of the spiral
-/// (none when it has none): their count and the first place.
+/// The verdict `v` with the breaks of the spiral (#3933): none leaves it
+/// as it is. A break marks the result incomplete (the maintainer's
+/// decision of 2026-11-29): one named gap for each break, at its place,
+/// with [`SPIRAL_BREAK`]. One status line note gives their count and the
+/// first place. A fallback of a done verdict stays named as a note, and a
+/// refused verdict stays refused.
 fn with_breaks<T>(v: Verdict<T>, breaks: &[Point2]) -> Result<Verdict<T>, Refusal> {
     let Some(first) = breaks.first() else { return Ok(v) };
     let text = format!("offset spiral: {} break(s), the first at ({:.3}, {:.3}): {SPIRAL_BREAK}", breaks.len(), first.x, first.y);
     let note = Note::new(Stage::Load, text)?;
+    let named = breaks.iter().map(|b| Gap::named(Stage::Load, *b, SPIRAL_BREAK)).collect::<Result<Vec<_>, _>>()?;
     Ok(match v {
-        Verdict::Done { out, fallbacks, mut notes } => {
-            notes.push(note);
-            Verdict::Done { out, fallbacks, notes }
+        Verdict::Done { out, fallbacks, notes } => {
+            let mut inc = Verdict::incomplete(Stage::Load, out, named)?;
+            for fb in fallbacks {
+                inc = inc.with_fallback(fb);
+            }
+            with_notes(inc, notes.into_iter().chain([note]))
         }
-        Verdict::Incomplete { out, gaps, mut notes } => {
-            notes.push(note);
-            Verdict::Incomplete { out, gaps, notes }
+        Verdict::Incomplete { out, gaps, notes } => {
+            let all = gaps.list().iter().copied().chain(named).collect();
+            with_notes(Verdict::incomplete(Stage::Load, out, all)?, notes.into_iter().chain([note]))
         }
         r @ Verdict::Refused(_) => r,
     })
+}
+
+/// The incomplete verdict `v` with the notes `more` after its own.
+fn with_notes<T>(v: Verdict<T>, more: impl IntoIterator<Item = Note>) -> Verdict<T> {
+    match v {
+        Verdict::Incomplete { out, gaps, mut notes } => {
+            notes.extend(more);
+            Verdict::Incomplete { out, gaps, notes }
+        }
+        other => other,
+    }
 }
 
 #[cfg(test)]
