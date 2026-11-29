@@ -48,10 +48,13 @@ impl StockRead for Left {
 /// of the plan (`cuts_path_with`): the approach stretches are its feeds.
 /// Since #4300 each link is proved clear of the lead of the first entry:
 /// on the dog bone Outside with constant engagement two moves above the
-/// limit go (was [683, 143, 69]).
+/// limit go (was [683, 143, 69]). Since #4615 the raster keeps 8 x 8
+/// sub-cells in each cell: the disc row with constant engagement reads the
+/// rim of each ring to one eighth of a cell, and two moves above the limit
+/// go (was [350, 122, 87]).
 const READ: [(&str, &str, [u32; 3], [u32; 3]); 4] = [
     ("disc", "Inside", [3507, 173, 0], [833, 173, 1]),
-    ("disc", "Outside", [415, 145, 19], [350, 122, 87]),
+    ("disc", "Outside", [415, 145, 19], [348, 122, 85]),
     ("dog bone", "Inside", [2587, 173, 0], [581, 173, 1]),
     ("dog bone", "Outside", [739, 180, 13], [681, 143, 67]),
 ];
