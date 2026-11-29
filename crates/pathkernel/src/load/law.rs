@@ -190,26 +190,59 @@ impl Stock {
         self.cells.get(j.saturating_mul(self.nx).saturating_add(i)).is_some_and(|w| (w >> bit) & 1 == 1)
     }
 
+    /// The sub-columns `a..=b` of sub-row `q` whose centres are within `r`
+    /// of `c`: the chord of the disc on that row (`sqrt` only).
+    fn chord(&self, c: Point2, r: f64, q: usize) -> Option<(usize, usize)> {
+        let s = self.h / SUB as f64;
+        let dy = self.y0 + (q as f64 + 0.5) * s - c.y;
+        let w2 = r * r - dy * dy;
+        if w2.is_nan() || w2 < 0.0 {
+            return None;
+        }
+        let w = w2.sqrt();
+        steps((c.x - w - self.x0) / s, (c.x + w - self.x0) / s, self.nx.saturating_mul(SUB))
+    }
+
     /// Clears each sub-cell whose centre is within `r` of `c` (the tool
-    /// disc), one sub-cell row at a time across the chord of the disc.
+    /// disc), one cell row at a time: a cell that each of its eight sub-row
+    /// chords covers is cleared whole, and only the cells at the two ends of
+    /// a chord take a mask.
     fn clear(&mut self, c: Point2, r: f64) {
         let s = self.h / SUB as f64;
-        let (rows, cols) = (self.ny.saturating_mul(SUB), self.nx.saturating_mul(SUB));
+        let rows = self.ny.saturating_mul(SUB);
         let Some((q0, q1)) = steps((c.y - r - self.y0) / s, (c.y + r - self.y0) / s, rows) else { return };
-        for q in q0..=q1 {
-            let dy = self.y0 + (q as f64 + 0.5) * s - c.y;
-            let w2 = r * r - dy * dy;
-            if w2.is_nan() || w2 < 0.0 {
-                continue;
+        for j in q0 / SUB..=q1 / SUB {
+            let mut chords = [None; SUB];
+            for (k, ch) in chords.iter_mut().enumerate() {
+                let q = j * SUB + k;
+                if (q0..=q1).contains(&q) {
+                    *ch = self.chord(c, r, q);
+                }
             }
-            let w = w2.sqrt();
-            let Some((a, b)) = steps((c.x - w - self.x0) / s, (c.x + w - self.x0) / s, cols) else { continue };
-            let (j, row) = (q / SUB, (q % SUB) * SUB);
-            for i in a / SUB..=b / SUB {
-                let (lo, hi) = (a.max(i * SUB) - i * SUB, b.min(i * SUB + SUB - 1) - i * SUB);
-                let bits = (0xFFu64 >> (SUB - 1 - (hi - lo))) << lo << row;
-                if let Some(k) = self.cells.get_mut(j.saturating_mul(self.nx).saturating_add(i)) {
-                    *k &= !bits;
+            // The cells `f0..f1` that each sub-row chord covers whole.
+            let (mut f0, mut f1) = (0usize, usize::MAX);
+            for ch in &chords {
+                match ch {
+                    Some((a, b)) => (f0, f1) = (f0.max(a.div_ceil(SUB)), f1.min((b + 1) / SUB)),
+                    None => (f0, f1) = (0, 0),
+                }
+            }
+            let at = j.saturating_mul(self.nx);
+            for i in f0..f1.max(f0) {
+                if let Some(k) = self.cells.get_mut(at.saturating_add(i)) {
+                    *k = 0;
+                }
+            }
+            for (k, ch) in chords.iter().enumerate() {
+                let Some((a, b)) = *ch else { continue };
+                let row = k * SUB;
+                let (left, right) = (a / SUB..f0.min(b / SUB + 1), f1.max(f0).max(a / SUB)..b / SUB + 1);
+                for i in left.chain(right) {
+                    let (lo, hi) = (a.max(i * SUB) - i * SUB, b.min(i * SUB + SUB - 1) - i * SUB);
+                    let bits = (0xFFu64 >> (SUB - 1 - (hi - lo))) << lo << row;
+                    if let Some(w) = self.cells.get_mut(at.saturating_add(i)) {
+                        *w &= !bits;
+                    }
                 }
             }
         }

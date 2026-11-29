@@ -106,3 +106,29 @@ fn one_cut_clears_its_disc_and_keeps_the_rim() {
         assert!(s.material(Point2::new(5.0 + c * (r + e), 1.0 + n * (r + e))), "rim at {deg}");
     }
 }
+
+/// The clear by cell rows (whole cells and end masks) clears the same
+/// sub-cells as a direct test of each sub-cell centre against the disc.
+#[test]
+fn the_clear_by_rows_is_the_clear_of_each_sub_cell() {
+    let r = 1.0;
+    let center = rect(-5.0, -5.0, 15.0, 8.0);
+    let stock = Stock::new(&center, &Shape(rect(-10.0, -10.0, 20.0, 13.0)), r).unwrap();
+    let s = stock.cell_size() / 8.0;
+    for (k, c) in [(0.0, 0.0), (0.013, 0.021), (3.3317, 1.07), (-6.9, 0.5), (14.2, 9.9)].into_iter().enumerate() {
+        let c = Point2::new(c.0, c.1);
+        let mut fast = stock.clone();
+        fast.clear(c, r);
+        let mut each = stock.clone();
+        for j in 0..each.ny * 8 {
+            for i in 0..each.nx * 8 {
+                let (x, y) = (each.x0 + (i as f64 + 0.5) * s, each.y0 + (j as f64 + 0.5) * s);
+                let (dx, dy) = (x - c.x, y - c.y);
+                if r * r - dy * dy >= 0.0 && dx.abs() <= (r * r - dy * dy).sqrt() {
+                    each.cells[(j / 8) * each.nx + i / 8] &= !(1u64 << ((j % 8) * 8 + i % 8));
+                }
+            }
+        }
+        assert!(fast.cells == each.cells, "centre {k}: the two clears differ");
+    }
+}
