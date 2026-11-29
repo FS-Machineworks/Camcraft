@@ -13,7 +13,9 @@
 //! converter from a kernel plan to a toolpath (camcraft_motion::kernel_emit;
 //! #4269), and the 2D Pocket recipe on the kernel (machining2d::kernel_pocket,
 //! machining2d::kernel_level; #3752), and the old-against-new move
-//! comparison of the 2D Pocket (#4634, with the pathkernel laws' `kit_geo`).
+//! comparison of the 2D Pocket (#4634, with the pathkernel laws' `kit_geo`),
+//! and the start side law of the kernel 2D Pocket (#4652: the first ring
+//! and the uncut side of each ring, camcraft_pathkernel::order::side).
 //! Provenance: our own design record (#4024, "the laws as checks" and the
 //! switch-over proof); no vendor material consulted.
 
@@ -46,3 +48,5 @@ mod k3_spiral_break;
 mod kit_geo;
 #[path = "kernel_laws/move_compare.rs"]
 mod move_compare;
+#[path = "kernel_laws/start_side.rs"]
+mod start_side;

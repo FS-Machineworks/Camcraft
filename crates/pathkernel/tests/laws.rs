@@ -96,5 +96,7 @@ mod refusals;
 mod region;
 #[path = "laws/registry.rs"]
 mod registry;
+#[path = "laws/side_order.rs"]
+mod side_order;
 #[path = "laws/standins.rs"]
 mod standins;

@@ -253,8 +253,9 @@ fn first_of(c: &Curve) -> Point2 {
 /// full-width stretch or a whole full-width mark last; then the run that
 /// goes on the chain of the last run; then the nearest) to which the link
 /// stage proves an in-plane link; if none is proved, the first start (the
-/// link will lift, named).
-fn walk(p: &PlanarRegion, runs: &[Curve], heavy: &[Heavy], deep: bool) -> Result<Vec<Curve>, Refusal> {
+/// link will lift, named). The runs cut before their deeper neighbours
+/// (`deep[i]` false) all come before the runs cut after them (#4652).
+fn walk(p: &PlanarRegion, runs: &[Curve], heavy: &[Heavy], deep: &[bool]) -> Result<Vec<Curve>, Refusal> {
     let reach = 2.0 * p.tool().radius() + crate::KERNEL_TOL;
     let needs = chain::needs(runs, deep, reach);
     let levels = chain::levels(runs, deep);
@@ -271,10 +272,12 @@ fn walk(p: &PlanarRegion, runs: &[Curve], heavy: &[Heavy], deep: bool) -> Result
     let mut planned_of: Vec<usize> = (0..runs.len()).collect();
     while out.len() < runs.len() {
         let at = out.last().and_then(end_of);
+        let sense = |i: usize| deep.get(i).copied().unwrap_or(false);
+        let phase = (0..runs.len()).all(|i| sense(i) || done.get(i).copied().unwrap_or(true));
         let mut options: Vec<Start> = Vec::new();
         for (i, c) in runs.iter().enumerate() {
             let ready = needs.get(i).is_some_and(|n| n.iter().all(|&j| done.get(j).copied().unwrap_or(true)));
-            if done.get(i).copied().unwrap_or(true) || !ready {
+            if done.get(i).copied().unwrap_or(true) || !ready || sense(i) != phase {
                 continue;
             }
             let h = heavy.get(i).copied().unwrap_or(Heavy::None);
@@ -347,15 +350,15 @@ impl OrderPlanner for OrderStage {
             };
         };
         let resolved = side::resolve(p, o.start);
-        let deep = side::deeper_first(p, g.curves(), resolved);
+        let deep = side::senses(p, g.curves(), o.start, resolved);
         // Climb puts the uncut material on the right of the travel: the
         // deeper side when the deeper curves come later, else the other.
-        let want_left = deep == (o.direction == Direction::Climb);
-        let oriented = g.curves().iter().map(|c| orient(p, c, want_left)).collect::<Result<Vec<_>, _>>()?;
+        let climb = o.direction == Direction::Climb;
+        let oriented = g.curves().iter().zip(&deep).map(|(c, &d)| orient(p, c, d == climb)).collect::<Result<Vec<_>, _>>()?;
         let notes = if oriented.iter().any(|o| o.2) { vec![Note::new(Stage::Order, HELIX_HAND_SETS_DIRECTION)?] } else { Vec::new() };
         let (runs, turned): (Vec<Curve>, Vec<bool>) = oriented.into_iter().map(|(c, t, _)| (c, t)).unzip();
         let heavy = heavy(&g, &turned);
-        let seq = walk(p, &runs, &heavy, deep)?;
+        let seq = walk(p, &runs, &heavy, &deep)?;
         let start = seq.first().map_or(Point2::new(0.0, 0.0), first_of);
         Ok(Verdict::Done { out: OrderedSet::new(&g, seq, start, resolved)?, fallbacks: Vec::new(), notes })
     }

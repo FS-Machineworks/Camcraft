@@ -109,12 +109,16 @@ fn k4_order_obeys_l3_with_the_ring_planner() {
 /// `docs/decisions/4254-kernel-air-approach.md`). The strip along the edge
 /// is not open ground by itself (#4234). The island pocket Inside lifts 6
 /// times, not 7: a ring with a full-width stretch starts at a second-choice
-/// vertex when only that start stays down (#4619).
+/// vertex when only that start stays down (#4619). #4652: Inside and
+/// Outside now start at the island and at the outer wall (the meaning of
+/// the old planner), and cut the rings of the other walls after them from
+/// the deepest back; the island pocket lifts 2 times on each side, not 6
+/// and 5. Auto keeps the core-first order (6).
 const LIFTS: [(&str, [u32; 3]); 4] = [
     ("disc pocket", [0, 0, 0]),
     ("disc, material round it", [0, 0, 0]),
     ("dog bone, material round it", [0, 0, 0]),
-    ("pocket with an island", [6, 6, 5]),
+    ("pocket with an island", [6, 2, 2]),
 ];
 
 #[test]

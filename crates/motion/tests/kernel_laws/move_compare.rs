@@ -19,6 +19,9 @@ use super::kit_geo::{curve_gap, dist, form_gap};
 
 /// The place gap that the old and the new ring can have.
 pub const TOL: f64 = 0.01;
+/// The place gap (mm) up to which an old ring and its kernel partner are
+/// one ring, whose directions compare: half the ring step of the cases.
+pub const SAME_RING: f64 = 1.0;
 /// Two points nearer than this are one point; a level move climbs less.
 const NEAR: f64 = 1e-3;
 
@@ -188,7 +191,10 @@ pub fn breaches(old: &Toolpath, new: &Toolpath) -> Vec<(f64, String)> {
             Err(what) => bad(f64::INFINITY, format!("{at}: {what}")),
             Ok(arc) => bad(g.max(arc), format!("{at}: the place")),
         }
-        if a.curve.closed() && b.curve.closed() && area2(&a.curve).signum() != area2(&b.curve).signum() {
+        // The direction counts on a pair that is one ring (#4652): a pair
+        // farther apart is two rings of two ring sets, a breach of the
+        // place already, and their senses do not compare.
+        if a.curve.closed() && b.curve.closed() && g <= SAME_RING && area2(&a.curve).signum() != area2(&b.curve).signum() {
             bad(f64::INFINITY, format!("{at}: the direction differs"));
         }
         if a.arcs > 0 && b.arcs == 0 {
@@ -202,12 +208,30 @@ pub fn breaches(old: &Toolpath, new: &Toolpath) -> Vec<(f64, String)> {
     out
 }
 
+/// One case of the comparison: its name, the material that the pocket
+/// removes (the area of the pocket, or the stock less the part round a
+/// part), the old path and the kernel's, and the cuts of the kernel's
+/// first level plan, in order.
+pub struct Case {
+    pub name: String,
+    pub cuts: Vec<camcraft_motion::pathkernel::guide::Curve>,
+    pub material: camcraft_motion::geo2d::Region,
+    pub old: Toolpath,
+    pub new: Toolpath,
+}
+
 /// The old pocket and the kernel's, by name, for each case of #3752 whose
 /// name `keep` takes (a case that the old planner refuses is left out).
 fn cases(keep: impl Fn(&str) -> bool) -> Vec<(String, Toolpath, Toolpath)> {
-    use super::fixture::{band, parts, pocket_params, side};
+    cases_with(keep, true).into_iter().map(|c| (c.name, c.old, c.new)).collect()
+}
+
+/// The cases of [`cases`], climb or conventional (`climb`).
+pub fn cases_with(keep: impl Fn(&str) -> bool, climb: bool) -> Vec<Case> {
+    use super::fixture::{band, parts, pocket_params, side, stock};
     use super::k6_pocket::{closed, island_pocket, square_pocket};
-    use camcraft_motion::machining2d::{CornerRelief, PassStart, PocketStrategy, StartSide, pocket_on_kernel, pocket_started_on};
+    use camcraft_motion::machining2d::{CornerRelief, PassStart, PocketStrategy, StartSide, pocket_kernel_plans, pocket_on_kernel, pocket_started_on};
+    use camcraft_motion::pathkernel::plan::Step;
     let starts = [("Inside", PassStart::Inside), ("Outside", PassStart::Outside), ("Auto", PassStart::Auto)];
     type Area = (String, camcraft_motion::geo2d::Region, fn(PassStart) -> StartSide);
     let mut areas: Vec<Area> =
@@ -217,16 +241,22 @@ fn cases(keep: impl Fn(&str) -> bool) -> Vec<(String, Toolpath, Toolpath)> {
     }
     let mut out = Vec::new();
     for (name, area, s) in &areas {
+        let material = if s(PassStart::Auto).stock.is_some() { stock().intersect(area).expect("material") } else { area.clone() };
         for strategy in [PocketStrategy::Waterline, PocketStrategy::OffsetRings] {
             for (sname, start) in starts {
                 let n = format!("{name} {strategy:?} {sname}");
                 if !keep(&n) {
                     continue;
                 }
-                let p = pocket_params(strategy);
+                let mut p = pocket_params(strategy);
+                p.climb = climb;
                 let new = pocket_on_kernel(area, &p, &[], &s(start)).unwrap_or_else(|e| panic!("{n}: the kernel plans: {e}"));
                 let Ok(old) = pocket_started_on(area, &p, &[], &CornerRelief::default(), &s(start)) else { continue };
-                out.push((n, old, new));
+                let plans = pocket_kernel_plans(area, &p, &[], &s(start)).unwrap_or_else(|e| panic!("{n}: the kernel plans: {e}"));
+                let cuts = plans.levels.first().map_or_else(Vec::new, |(l, _, _)| {
+                    l.plan.steps().iter().filter_map(|s| if let Step::Cut(c) = s { Some(c.curve().clone()) } else { None }).collect()
+                });
+                out.push(Case { name: n, cuts, material: material.clone(), old, new });
             }
         }
     }
