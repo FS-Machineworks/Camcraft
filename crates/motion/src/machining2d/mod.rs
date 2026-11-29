@@ -99,6 +99,7 @@ mod levels;
 mod microlift;
 mod pass_start;
 mod kernel_level;
+mod kernel_held;
 mod kernel_pocket;
 mod kernel_region;
 mod ring_fill;
@@ -209,6 +210,7 @@ pub use kernel_region::{
     pocket_selection as kernel_pocket_selection, selection_of_area, selection_of_picks,
 };
 pub use crate::approach::OUTSIDE_AIR_REFUSAL;
+pub use kernel_held::{held_note, plan_incomplete_warning, read_held};
 pub use entry_warn::{ENTRY_STAND_IN_NOTE, PLUNGE_INTO_STOCK_NOTE, entry_stand_ins, entry_warnings, is_entry_stand_in};
 pub use pass_start::{
     PASS_START_NOTE, PASS_START_REST_NOTE, PASS_START_ZIGZAG_NOTE, PassStart, StartSide, advised, entry_advice, pass_start_fallbacks,

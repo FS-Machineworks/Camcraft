@@ -52,8 +52,9 @@ pub const KERNEL_POCKET_ADAPTIVE: &str = "the path kernel does not plan the 2D P
 pub const KERNEL_POCKET_ZIGZAG: &str = "the new path planner does not plan the 2D Pocket Zigzag strategy yet (#3753): its rows and their closing ring cross - select Waterline or Offset rings, or unset CAMCRAFT_PLANNER";
 /// Refusal: a level that the stages planned only in part.
 pub const KERNEL_POCKET_INCOMPLETE: &str = "the path kernel planned this level only in part: an area stays uncut";
-/// Refusal: a level that a stage did not plan as asked (#3933: a break of
-/// the offset spiral). The stage's reason follows it.
+/// Held note: a level that a stage did not plan as asked (#3933: a break
+/// of the offset spiral). The stage's reason follows it; the level keeps
+/// its plan, and its warning holds the post (#4715, `kernel_held`).
 pub const KERNEL_POCKET_NOT_AS_ASKED: &str = "the path kernel did not plan this level as asked, so the operation is incomplete";
 /// Note: the corner blends are not planned by the kernel yet.
 pub const KERNEL_NO_BLEND: &str =
@@ -317,6 +318,7 @@ pub fn pocket_kernel_plans(region: &Region, p: &PocketParams, holes: &[PreHole],
         None => None,
     };
     let mut planned: Vec<(PlannedLevel, WorkPlane, Option<f64>)> = Vec::with_capacity(zs.len());
+    let mut held: Vec<String> = Vec::new();
     for (i, &z) in zs.iter().enumerate() {
         let kz = |e: Refusal| refusal(&e, z);
         let plane = WorkPlane::setup_xy(z).map_err(kz)?;
@@ -343,19 +345,20 @@ pub fn pocket_kernel_plans(region: &Region, p: &PocketParams, holes: &[PreHole],
             Some((level, zu)) => (level, Some(zu)),
             None => (plan_at(top)?, None),
         };
-        // A named gap first (#3933): its reason says what is not as asked.
-        if let Some((g, why)) = level.gaps.iter().find_map(|g| g.why().map(|w| (g, w))) {
-            let (n, at) = (level.gaps.len(), g.at());
-            let msg = format!("{KERNEL_POCKET_NOT_AS_ASKED} ({n} gap(s), one at ({:.3}, {:.3})): {why} at Z {z:.3}", at.x, at.y);
-            return Err(GenError::invalid_at(msg, Point3::new(at.x, at.y, z)));
-        }
-        if let Some(g) = level.gaps.iter().max_by(|a, b| a.area_mm2().total_cmp(&b.area_mm2())) {
+        // An uncut area stays a refusal. A named gap (#3933) keeps the plan
+        // of its level: one held note names it, and its warning holds the
+        // post (#4715).
+        let uncut = level.gaps.iter().filter(|g| g.why().is_none());
+        if let Some(g) = uncut.max_by(|a, b| a.area_mm2().total_cmp(&b.area_mm2())) {
             let msg = format!(
                 "{KERNEL_POCKET_INCOMPLETE} ({} gap(s), the largest {:.3} mm2) at Z {z:.3}",
                 level.gaps.len(),
                 g.area_mm2()
             );
             return Err(GenError::invalid_at(msg, Point3::new(g.at().x, g.at().y, z)));
+        }
+        if let Some((at, why)) = level.gaps.iter().find_map(|g| g.why().map(|w| (g.at(), w))) {
+            held.push(super::kernel_held::held_note(level.gaps.len(), at.x, at.y, why, z));
         }
         planned.push((level, plane, level_top));
     }
@@ -374,7 +377,7 @@ pub fn pocket_kernel_plans(region: &Region, p: &PocketParams, holes: &[PreHole],
             p.links.max_stay_down
         ));
     }
-    for n in planned.iter().flat_map(|(l, _, _)| l.notes.iter()) {
+    for n in held.iter().chain(planned.iter().flat_map(|(l, _, _)| l.notes.iter())) {
         if !notes.contains(n) {
             notes.push(n.clone());
         }

@@ -11,7 +11,8 @@
 //! Gate map: covers app::operation (generate, params digest), app::mcp
 //! (edit_operation, undo), app::project (params, params_impl),
 //! motion::machining2d (pass_start, pocket, waterscan, kernel_pocket,
-//! kernel_level), pathkernel (the 2D Pocket recipe under the switch, #3752).
+//! kernel_level, kernel_held), pathkernel (the 2D Pocket recipe under the switch, #3752),
+//! sim::verify (PlanIncomplete, #4715), app::posting (the held post).
 //! Provenance: our own regression of the #3316 report on the pocket
 //! kind; no vendor material consulted.
 
@@ -19,6 +20,8 @@ mod area_support;
 mod common;
 #[path = "pocket_pass_start/kernel_baseline.rs"]
 mod kernel_baseline;
+#[path = "pocket_pass_start/kernel_held.rs"]
+mod kernel_held;
 #[path = "pocket_pass_start/kernel_route.rs"]
 mod kernel_route;
 mod pocket_support;
