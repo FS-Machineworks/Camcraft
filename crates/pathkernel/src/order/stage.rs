@@ -185,10 +185,16 @@ fn restarted(c: &Curve, j: usize) -> Result<Curve, Refusal> {
     closed_from(c, c.pts(), j)
 }
 
-/// The ways to start `c` from `at`: a closed curve at the end of its
-/// full-width stretch (cut last on the curve) or at one of its vertices
-/// nearest to `at`; a row from its end nearer to `at`; another open
-/// curve as it is.
+/// The ways to start `c` from `at`, each with `true` when it is a second
+/// choice: a closed curve at the end of its full-width stretch (cut last
+/// on the curve) or at one of its vertices nearest to `at`; a row from its
+/// end nearer to `at`; another open curve as it is.
+///
+/// A closed curve with a stretch also gives its vertices nearest to `at`
+/// as second choices (#4619): the walk takes one only when the link stage
+/// proves no in-plane link to a first choice. Then the stretch is not the
+/// last part of the curve, but the tool stays down and enters no material.
+/// On the first step (no `at`) the stretch end is the one start.
 ///
 /// On the first step there is no tool position (`at` is `None`): a closed
 /// curve without a stretch starts at its first vertex, and a row is never
@@ -196,16 +202,21 @@ fn restarted(c: &Curve, j: usize) -> Result<Curve, Refusal> {
 /// it, so the first cut of a level is the guide's own (deterministic, and
 /// the order invents no direction that no tool position asks for). Each
 /// later row starts at its end nearer to the tool (a zigzag).
-fn starts(c: &Curve, at: Option<Point2>, h: Heavy) -> Result<Vec<Curve>, Refusal> {
+fn starts(c: &Curve, at: Option<Point2>, h: Heavy) -> Result<Vec<(bool, Curve)>, Refusal> {
     if c.closed() {
-        let js = match (h, at) {
-            (Heavy::EndsAt(e), _) => by_distance(c, e).into_iter().take(1).collect(),
-            (Heavy::None | Heavy::Whole, Some(q)) => by_distance(c, q).into_iter().take(START_TRIES).collect(),
-            (Heavy::None | Heavy::Whole, None) => vec![0],
+        let js: Vec<(bool, usize)> = match (h, at) {
+            (Heavy::EndsAt(e), q) => {
+                let first = by_distance(c, e).into_iter().take(1).collect::<Vec<_>>();
+                let near = q.map(|q| by_distance(c, q)).unwrap_or_default();
+                let second = near.into_iter().filter(|j| !first.contains(j)).take(START_TRIES);
+                first.iter().map(|&j| (false, j)).chain(second.map(|j| (true, j))).collect()
+            }
+            (Heavy::None | Heavy::Whole, Some(q)) => by_distance(c, q).into_iter().take(START_TRIES).map(|j| (false, j)).collect(),
+            (Heavy::None | Heavy::Whole, None) => vec![(false, 0)],
         };
         // A vertex that cannot start the curve leaves the tries; the curve
         // is refused only when no tried vertex can start it (#4324).
-        let (ok, refused): (Vec<_>, Vec<_>) = js.into_iter().map(|j| restarted(c, j)).partition(Result::is_ok);
+        let (ok, refused): (Vec<_>, Vec<_>) = js.into_iter().map(|(alt, j)| restarted(c, j).map(|r| (alt, r))).partition(Result::is_ok);
         if ok.is_empty() {
             return Err(refused.into_iter().find_map(Result::err).unwrap_or(Refusal::new(Stage::Order, NOT_REVERSIBLE)));
         }
@@ -213,10 +224,10 @@ fn starts(c: &Curve, at: Option<Point2>, h: Heavy) -> Result<Vec<Curve>, Refusal
     }
     let ends = (c.pts().first().map(|p| p.at()), c.pts().last().map(|p| p.at()));
     match (c.family(), at, ends) {
-        (Family::Row, Some(q), (Some(a), Some(b))) if dist(b, q) < dist(a, q) => Ok(vec![reversed(c)?]),
+        (Family::Row, Some(q), (Some(a), Some(b))) if dist(b, q) < dist(a, q) => Ok(vec![(false, reversed(c)?)]),
         // A row on the first step (no `at`), a row already from its nearer
         // end, and any other open curve: as it is.
-        _ => Ok(vec![c.clone()]),
+        _ => Ok(vec![(false, c.clone())]),
     }
 }
 
@@ -252,7 +263,7 @@ fn walk(p: &PlanarRegion, runs: &[Curve], heavy: &[Heavy], deep: bool) -> Result
     let mut planned_of: Vec<usize> = (0..runs.len()).collect();
     while out.len() < runs.len() {
         let at = out.last().and_then(end_of);
-        let mut options: Vec<((bool, bool, f64), usize, Curve)> = Vec::new();
+        let mut options: Vec<((bool, bool, bool, f64), usize, Curve)> = Vec::new();
         for (i, c) in runs.iter().enumerate() {
             let ready = needs.get(i).is_some_and(|n| n.iter().all(|&j| done.get(j).copied().unwrap_or(true)));
             if done.get(i).copied().unwrap_or(true) || !ready {
@@ -261,12 +272,16 @@ fn walk(p: &PlanarRegion, runs: &[Curve], heavy: &[Heavy], deep: bool) -> Result
             let h = heavy.get(i).copied().unwrap_or(Heavy::None);
             let late = !matches!(h, Heavy::None);
             let other = last.is_some_and(|l| chain_of.get(l) != chain_of.get(i));
-            for s in starts(c, at, h)? {
+            for (alt, s) in starts(c, at, h)? {
                 let far = at.map_or(0.0, |q| dist(q, first_of(&s)));
-                options.push(((late, other, far), i, s));
+                options.push(((late, other, alt, far), i, s));
             }
         }
-        options.sort_by(|a, b| a.0.0.cmp(&b.0.0).then(a.0.1.cmp(&b.0.1)).then(a.0.2.total_cmp(&b.0.2)));
+        let key = |o: &((bool, bool, bool, f64), usize, Curve)| o.0;
+        options.sort_by(|a, b| {
+            let (x, y) = (key(a), key(b));
+            x.0.cmp(&y.0).then(x.1.cmp(&y.1)).then(x.2.cmp(&y.2)).then(x.3.total_cmp(&y.3))
+        });
         let proved = |s: &Curve| -> Result<Option<Vec<Point2>>, Refusal> {
             let Some(from) = made.last() else { return Ok(Some(Vec::new())) };
             let to = Cut::new(s.clone(), None)?;

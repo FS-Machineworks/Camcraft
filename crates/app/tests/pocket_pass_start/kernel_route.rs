@@ -192,8 +192,7 @@ fn fig8_readings(start: PassStart) -> (Readings, Option<Readings>) {
 
 /// #3752 pin on fig8: the kernel plans each start (#4324: the Inside start
 /// was refused by the order stage); each lift has a named reason, and the
-/// kernel lifts no more than the old planner. The lift count of the Inside
-/// start is pinned apart (#4619, `fig8_kernel_inside_lifts_no_more_than_old`).
+/// kernel lifts no more than the old planner (#4619: also on Inside).
 #[test]
 #[ignore = "heavy lane: app heavy: pocket_pass_start (#3752: six fig8 generations run past the 60 s debug budget)"]
 fn fig8_kernel_pocket_lifts_are_named() {
@@ -201,21 +200,24 @@ fn fig8_kernel_pocket_lifts_are_named() {
         let (old, new) = fig8_readings(start);
         let new = new.unwrap_or_else(|| panic!("fig8 {start:?} is planned by the kernel"));
         assert_eq!(new.named_lifts, new.lifts.count, "fig8 {start:?}: each lift has a named reason");
-        if start != PassStart::Inside {
-            assert!(new.lifts.count <= old.lifts.count, "fig8 {start:?}: the kernel lifts no more than the old planner");
-        }
+        assert!(new.lifts.count <= old.lifts.count, "fig8 {start:?}: the kernel lifts no more than the old planner");
+        assert!(new.substituted() == 0 || !new.fallbacks.is_empty(), "fig8 {start:?}: each substituted entry has a fallback (L4)");
     }
 }
 
-/// #4619 (open): the Inside start of fig8 lifts 42 times on the kernel and
-/// 24 times on the old planner. Each lift has a named reason.
+/// #4619: the Inside start of fig8 lifted 42 times on the kernel and 24
+/// times on the old planner. A ring with a full-width stretch now also
+/// starts at a vertex near the tool when only that start stays down
+/// (24 lifts). Its helix entries, posted as chords, read as helices: no
+/// entry is a silent substitute (L4).
 #[test]
-#[ignore = "known-fail #4619 | pocket_pass_start | kernel_route::fig8_kernel_inside_lifts_no_more_than_old | fig8 Inside: the kernel lifts no more than the old planner"]
+#[ignore = "heavy lane: app heavy: pocket_pass_start (#4619: two fig8 generations run past the 60 s debug budget)"]
 fn fig8_kernel_inside_lifts_no_more_than_old() {
     let (old, new) = fig8_readings(PassStart::Inside);
     let new = new.expect("fig8 Inside is planned by the kernel");
-    // known-fail-assert
     assert!(new.lifts.count <= old.lifts.count, "fig8 Inside: the kernel lifts no more than the old planner ({} > {})", new.lifts.count, old.lifts.count);
+    assert_eq!(new.substituted(), 0, "fig8 Inside: each entry into solid is the asked helix");
+    assert!(!new.breaks(false).contains("L4"), "fig8 Inside: L4 holds ({})", new.breaks(false));
 }
 
 /// Light twin of `fig8_kernel_pocket_lifts_are_named`: the Auto start only.
