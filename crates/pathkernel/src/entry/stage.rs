@@ -228,6 +228,9 @@ impl EntryStage {
             let at = ctx.start.at();
             let proof = super::Proof::InAir(super::room::disc(at, super::ROOM_TOL)?);
             let entry = Entry::new(EntryKind::Air, vec![ctx.above(at)?], vec![ctx.start], proof, e, ctx.tool())?;
+            if !super::trace::allowed(r, &ctx, &entry)? {
+                return Err(Refusal::new(Stage::Entry, super::TRACE_ENTRY_MOVE).at(at));
+            }
             return named(entry, e, ABOVE, above_notes(e.asked())?);
         }
         for k in order(e.asked()) {
@@ -235,6 +238,15 @@ impl EntryStage {
             // of it is a named miss (#4629): the next kind is tried.
             let found = attempt(k, &mut ctx)?;
             let found = found.filter(|en| ctx.descent_clear_of_level(k, en));
+            // #4236: on the chain region of a trace, only the moves of the
+            // trace rule are flown; any other try is a named miss.
+            let found = match found {
+                Some(en) if !super::trace::allowed(r, &ctx, &en)? => {
+                    ctx.checked::<()>(k, Err(Refusal::new(Stage::Entry, super::TRACE_ENTRY_MOVE)));
+                    None
+                }
+                other => other,
+            };
             if let Some(entry) = found {
                 let mut notes = rejected_notes(&ctx.rejected)?;
                 notes.append(&mut ctx.notes);

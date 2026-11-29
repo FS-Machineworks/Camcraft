@@ -55,10 +55,13 @@ fn march(zone: &Region, a: Point2, t: Point2, reach: f64) -> Option<Point2> {
 
 /// The air entry at the start of the first cut, if one fits.
 pub(super) fn enter(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> {
-    let p = ctx.region;
-    if p.air().is_empty() {
+    if ctx.region.air().is_empty() {
         return Ok(None);
     }
+    // A borrowed region clones as a reference; only the room of a trace
+    // (#4236) is owned, and it has no air, so it never comes here.
+    let region = ctx.region.clone();
+    let p: &crate::region::PlanarRegion = &region;
     let (zone, capped) = air_zone(p, ctx.choice.approach())?;
     if zone.is_empty() {
         return Ok(None);
