@@ -52,6 +52,9 @@ pub const KERNEL_POCKET_ADAPTIVE: &str = "the path kernel does not plan the 2D P
 pub const KERNEL_POCKET_ZIGZAG: &str = "the new path planner does not plan the 2D Pocket Zigzag strategy yet (#3753): its rows and their closing ring cross - select Waterline or Offset rings, or unset CAMCRAFT_PLANNER";
 /// Refusal: a level that the stages planned only in part.
 pub const KERNEL_POCKET_INCOMPLETE: &str = "the path kernel planned this level only in part: an area stays uncut";
+/// Refusal: a level that a stage did not plan as asked (#3933: a break of
+/// the offset spiral). The stage's reason follows it.
+pub const KERNEL_POCKET_NOT_AS_ASKED: &str = "the path kernel did not plan this level as asked, so the operation is incomplete";
 /// Note: the corner blends are not planned by the kernel yet.
 pub const KERNEL_NO_BLEND: &str =
     "kernel recipe: sharp corners instead of the blended turns - the path kernel does not blend corners yet";
@@ -340,6 +343,12 @@ pub fn pocket_kernel_plans(region: &Region, p: &PocketParams, holes: &[PreHole],
             Some((level, zu)) => (level, Some(zu)),
             None => (plan_at(top)?, None),
         };
+        // A named gap first (#3933): its reason says what is not as asked.
+        if let Some((g, why)) = level.gaps.iter().find_map(|g| g.why().map(|w| (g, w))) {
+            let (n, at) = (level.gaps.len(), g.at());
+            let msg = format!("{KERNEL_POCKET_NOT_AS_ASKED} ({n} gap(s), one at ({:.3}, {:.3})): {why} at Z {z:.3}", at.x, at.y);
+            return Err(GenError::invalid_at(msg, Point3::new(at.x, at.y, z)));
+        }
         if let Some(g) = level.gaps.iter().max_by(|a, b| a.area_mm2().total_cmp(&b.area_mm2())) {
             let msg = format!(
                 "{KERNEL_POCKET_INCOMPLETE} ({} gap(s), the largest {:.3} mm2) at Z {z:.3}",
