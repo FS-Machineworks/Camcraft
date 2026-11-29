@@ -11,7 +11,7 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Point2> {
 }
 
 fn walk() -> Walk {
-    Walk { fine: 0.25, breaks: Vec::new(), done: Vec::new(), cur: Vec::new(), core: Vec::new(), k: 0, at: None }
+    Walk { fine: 0.25, band: None, refused: None, breaks: Vec::new(), done: Vec::new(), cur: Vec::new(), core: Vec::new(), k: 0, at: None }
 }
 
 /// Three nested levels whose deepest one reaches past the level above it:

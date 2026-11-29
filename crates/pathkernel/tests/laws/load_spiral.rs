@@ -40,10 +40,97 @@ fn spiral_cases() -> Vec<(Fixture, Case)> {
         .collect()
 }
 
+/// The common pocket shapes of #4714 for a tool of radius 4, as the 2D
+/// Pocket readings of #4713 (in the stock box): a T (bar 60 x 20, stem
+/// 20 x 30), a kite 60 x 20 and a rectangle 60 x 30.
+fn t_pocket(_m: MaterialSide) -> Result<KernelRegion, Refusal> {
+    let p = |x: f64, y: f64| Point2::new(x - 30.0, y - 25.0);
+    Ok(pocket(vec![p(0.0, 0.0), p(60.0, 0.0), p(60.0, 20.0), p(40.0, 20.0), p(40.0, 50.0), p(20.0, 50.0), p(20.0, 20.0), p(0.0, 20.0)], vec![], 4.0))
+}
+
+fn kite(_m: MaterialSide) -> Result<KernelRegion, Refusal> {
+    let p = Point2::new;
+    Ok(pocket(vec![p(-30.0, 0.0), p(-10.0, -10.0), p(30.0, 0.0), p(-10.0, 10.0)], vec![], 4.0))
+}
+
+fn long_rectangle(_m: MaterialSide) -> Result<KernelRegion, Refusal> {
+    Ok(pocket(rect(-30.0, -15.0, 30.0, 15.0), vec![], 4.0))
+}
+
+/// The loads (ae/D) of the sweep: the usual stepovers, 0.1 to 0.5 of the
+/// tool diameter. The two low loads make many levels: they are swept one
+/// shape to a test, so that no test runs long in debug.
+const LOADS: [f64; 7] = [0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5];
+const LOW_LOADS: [f64; 2] = [0.1, 0.15];
+
+type Shape = fn(MaterialSide) -> Result<KernelRegion, Refusal>;
+
+fn fixture_region(name: &str) -> Shape {
+    fixtures().into_iter().find(|f| f.name == name).map(|f| f.region).unwrap()
+}
+
+/// The shape `region` is one spiral (as `kind`) at each load of `loads`.
+fn sweep(name: &str, region: Shape, kind: Spiral, loads: &[f64]) {
+    for &load in loads {
+        let name: &'static str = Box::leak(format!("{name} at load {load}").into_boxed_str());
+        let f = Fixture { name, region, step: 2.0, load, stock: stock_box() };
+        let c = case(&f, LoadControl::constant(load, Reach::Rings).unwrap());
+        assert_one_spiral(&f, &c, kind);
+    }
+}
+
+/// #4714: the T, the kite, the 60 x 30 rectangle, the disc and the two
+/// lobes are one spiral that ends in the wall ring at each load of the
+/// sweep, with no break, and the operation is complete. Before #4714 the
+/// T broke at 0.1 to 0.5, the kite at 0.2 to 0.4 and the rectangle at 0.1,
+/// 0.35 and 0.5 (read on the 2D Pocket of `camcraft-motion`).
+#[test]
+fn k3_common_pockets_are_one_spiral_at_each_load() {
+    sweep("T pocket", t_pocket, Spiral::One, &LOADS);
+    sweep("kite", kite, Spiral::One, &LOADS);
+    sweep("kite", kite, Spiral::One, &LOW_LOADS);
+    sweep("rectangle 60 x 30", long_rectangle, Spiral::One, &LOADS);
+    sweep("disc pocket", fixture_region("disc pocket"), Spiral::One, &LOADS);
+    sweep("two lobes and a neck", fixture_region("two lobes and a neck"), Spiral::Lobes, &LOADS);
+}
+
+#[test]
+fn k3_the_t_pocket_is_one_spiral_at_the_low_loads() {
+    sweep("T pocket", t_pocket, Spiral::One, &LOW_LOADS);
+}
+
+#[test]
+fn k3_the_long_rectangle_is_one_spiral_at_the_low_loads() {
+    sweep("rectangle 60 x 30", long_rectangle, Spiral::One, &LOW_LOADS);
+}
+
+#[test]
+fn k3_the_disc_is_one_spiral_at_the_low_loads() {
+    sweep("disc pocket", fixture_region("disc pocket"), Spiral::One, &LOW_LOADS);
+}
+
+#[test]
+fn k3_two_lobes_are_a_spiral_each_at_the_low_loads() {
+    sweep("two lobes and a neck", fixture_region("two lobes and a neck"), Spiral::Lobes, &LOW_LOADS);
+}
+
 fn load_fallbacks(r: &Run) -> Vec<&'static str> {
     match &r.controlled {
         Verdict::Done { fallbacks, .. } => fallbacks.iter().map(|f| f.used()).collect(),
         _ => vec![],
+    }
+}
+
+/// The gaps and the notes of an incomplete verdict, or why it is refused.
+fn unfinished(r: &Run) -> String {
+    match &r.controlled {
+        Verdict::Incomplete { gaps, notes, .. } => {
+            let g: Vec<String> = gaps.list().iter().map(|g| format!("{:?} {:?}", g.at(), g.why())).collect();
+            let n: Vec<&str> = notes.iter().map(|n| n.text()).collect();
+            format!("incomplete: gaps {g:?}, notes {n:?}")
+        }
+        Verdict::Refused(why) => format!("refused: {why:?}"),
+        Verdict::Done { .. } => "done".into(),
     }
 }
 
@@ -54,43 +141,75 @@ fn near(a: Point2, b: Point2) -> bool {
 #[test]
 fn k3_offset_rings_are_one_spiral_that_ends_in_the_wall_ring() {
     for (f, c) in spiral_cases() {
-        let r = run(&kernel(f.load), &c, Default::default()).unwrap();
-        assert!(load_fallbacks(&r).is_empty(), "{}: the spiral is made, no fallback: {:?}", f.name, notes(&r));
-        assert!(!notes(&r).iter().any(|n| n.contains(SPIRAL_BREAK)), "{}: the spiral does not break: {:?}", f.name, notes(&r));
-        let curves = r.controlled.out().unwrap().set().curves().to_vec();
-        let (wall, spiral) = curves.split_last().unwrap();
-        // The wall ring: the last cut, closed, at the finish offset (on the
-        // edge of the cutter-centre area), the guide's own ring restarted.
-        let center = planar(&r.region).unwrap().center().clone();
-        assert!(wall.closed() && wall.family() == Family::Ring, "{}: the last cut is the wall ring", f.name);
-        let guide = r.guide.out().unwrap().curves();
-        assert!(guide.iter().any(|g| g.same_cut(wall)), "{}: the wall ring is a guide ring", f.name);
-        let edge: Vec<Vec<Point2>> = center.loops().iter().map(|l| l.points().to_vec()).collect();
-        assert!(poly(wall).iter().all(|q| edge.iter().any(|l| poly_dist(*q, l) <= 1e-6)), "{}: the wall ring is at the finish offset", f.name);
-        // Each other cut is an open spiral; on a pocket of one chain of
-        // nested levels (the disc, the rectangle) there is exactly one.
-        assert!(spiral.iter().all(|c| !c.closed()), "{}: the rings before the wall are open spiral cuts", f.name);
-        if f.name != "two lobes and a neck" {
-            assert_eq!(spiral.len(), 1, "{}: one spiral from the core to the wall", f.name);
-        }
-        let end = spiral.last().unwrap().pts().last().unwrap().at();
-        assert!(near(end, wall.pts()[0].at()), "{}: the spiral ends on the seam of the wall ring", f.name);
-        // Each cut stays in the cutter-centre area.
-        for cv in &curves {
-            assert!(poly(cv).iter().all(|q| outside(&center, *q) <= 1e-6), "{}: each cut stays in the area", f.name);
-        }
-        // The plan: the join onto the wall ring is a stay-down link of no
-        // length; no other link is between the rings of one chain.
-        let steps = r.plan.steps();
-        let cuts = steps.iter().filter(|s| matches!(s, Step::Cut(_))).count();
-        assert_eq!(cuts, curves.len(), "{}: one cut for each curve", f.name);
-        let last_link = steps.iter().rev().find_map(|s| if let Step::Link(h) = s { Some(h) } else { None }).unwrap();
-        match last_link {
-            Hop::Stay(p) => assert!(p.points().iter().all(|q| near(*q, end)), "{}: the wall join has no length: {:?}", f.name, p.points()),
-            Hop::Lift(why) => panic!("{}: the wall join lifts: {why:?}", f.name),
-        }
-        eprintln!("{}: {} spiral cut(s) and the wall ring; {} plan steps", f.name, spiral.len(), steps.len());
+        let one = f.name != "two lobes and a neck";
+        assert_one_spiral(&f, &c, if one { Spiral::One } else { Spiral::Chains });
     }
+}
+
+/// What a spiral case asserts of its cuts before the wall ring.
+#[derive(Clone, Copy, PartialEq)]
+enum Spiral {
+    /// A pocket of one chain of nested levels: exactly one spiral cut, and
+    /// it ends on the seam of the wall ring.
+    One,
+    /// A spiral for each chain of levels; the last one ends on the seam.
+    Chains,
+    /// A spiral for each lobe; the lobes may join only on the wall ring,
+    /// then the last lobe's spiral links to it.
+    Lobes,
+}
+
+/// The spiral of the case `c` (fixture `f`): the operation is complete,
+/// with no fallback and no break; the wall ring is the last cut, closed,
+/// at the finish offset, the guide's own ring restarted; each other cut is
+/// an open spiral cut (as `kind` says), each cut stays in the area,
+/// (but for [`Spiral::Lobes`]) the spiral ends on the seam of the wall ring
+/// and the join onto it is a stay-down link of no length, and each cut
+/// above the load is named (L6).
+fn assert_one_spiral(f: &Fixture, c: &Case, kind: Spiral) {
+    let r = run(&kernel(f.load), c, Default::default()).unwrap();
+    assert!(r.controlled.postable(), "{}: the operation is complete: {}", f.name, unfinished(&r));
+    assert!(load_fallbacks(&r).is_empty(), "{}: the spiral is made, no fallback: {:?}", f.name, notes(&r));
+    assert!(!notes(&r).iter().any(|n| n.contains(SPIRAL_BREAK)), "{}: the spiral does not break: {:?}", f.name, notes(&r));
+    let curves = r.controlled.out().unwrap().set().curves().to_vec();
+    let (wall, spiral) = curves.split_last().unwrap();
+    // The wall ring: the last cut, closed, at the finish offset (on the
+    // edge of the cutter-centre area), the guide's own ring restarted.
+    let center = planar(&r.region).unwrap().center().clone();
+    assert!(wall.closed() && wall.family() == Family::Ring, "{}: the last cut is the wall ring", f.name);
+    let guide = r.guide.out().unwrap().curves();
+    assert!(guide.iter().any(|g| g.same_cut(wall)), "{}: the wall ring is a guide ring", f.name);
+    let edge: Vec<Vec<Point2>> = center.loops().iter().map(|l| l.points().to_vec()).collect();
+    assert!(poly(wall).iter().all(|q| edge.iter().any(|l| poly_dist(*q, l) <= 1e-6)), "{}: the wall ring is at the finish offset", f.name);
+    // Each other cut is an open spiral; on a pocket of one chain of
+    // nested levels there is exactly one.
+    assert!(spiral.iter().all(|c| !c.closed()), "{}: the rings before the wall are open spiral cuts", f.name);
+    if kind == Spiral::One {
+        assert_eq!(spiral.len(), 1, "{}: one spiral from the core to the wall", f.name);
+    }
+    // Each cut stays in the cutter-centre area.
+    for cv in &curves {
+        assert!(poly(cv).iter().all(|q| outside(&center, *q) <= 1e-6), "{}: each cut stays in the area", f.name);
+    }
+    if kind == Spiral::Lobes {
+        assert_held(&check_l6(&Ok(r), c));
+        return;
+    }
+    let end = spiral.last().unwrap().pts().last().unwrap().at();
+    assert!(near(end, wall.pts()[0].at()), "{}: the spiral ends on the seam of the wall ring", f.name);
+    // The plan: the join onto the wall ring is a stay-down link of no
+    // length; no other link is between the rings of one chain.
+    let steps = r.plan.steps();
+    let cuts = steps.iter().filter(|s| matches!(s, Step::Cut(_))).count();
+    assert_eq!(cuts, curves.len(), "{}: one cut for each curve", f.name);
+    let last_link = steps.iter().rev().find_map(|s| if let Step::Link(h) = s { Some(h) } else { None }).unwrap();
+    match last_link {
+        Hop::Stay(p) => assert!(p.points().iter().all(|q| near(*q, end)), "{}: the wall join has no length: {:?}", f.name, p.points()),
+        Hop::Lift(why) => panic!("{}: the wall join lifts: {why:?}", f.name),
+    }
+    eprintln!("{}: {} spiral cut(s) and the wall ring; {} plan steps", f.name, spiral.len(), steps.len());
+    // L6: each cut above the load is named (a sharp corner, the core).
+    assert_held(&check_l6(&Ok(r), c));
 }
 
 #[test]

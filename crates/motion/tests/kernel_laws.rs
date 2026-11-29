@@ -46,3 +46,5 @@ mod k3_spiral_break;
 mod kit_geo;
 #[path = "kernel_laws/move_compare.rs"]
 mod move_compare;
+#[path = "kernel_laws/k3_spiral_shapes.rs"]
+mod k3_spiral_shapes;
