@@ -1,8 +1,9 @@
 //! The load stage (K3, #4026): one planner for the three load choices.
 //! It changes guide curves only (record "Stage 3": never an entry, a link
 //! or a lift). `None` keeps the curves and names each cut above the limit;
-//! constant engagement inserts passes where a cut reads above the load
-//! (`rings.rs`); trochoidal replaces each full-width stretch by loops
+//! constant engagement joins the rings of a closed pocket into one spiral
+//! (`spiral.rs`, #3933), else inserts passes where a cut reads above the
+//! load (`rings.rs`); trochoidal replaces each full-width stretch by loops
 //! (`trochoid.rs`). Each mode reads with the one engagement law
 //! (`law.rs`), and each cut that stays above the limit is named on the
 //! status line (the maintainer's answer 4 of the K0 record).
@@ -10,12 +11,12 @@
 //! "Stage 3: Load control" and `docs/decisions/4026-kernel-load-control.md`.
 
 use super::law::{Read, Stock, read};
-use super::{Controlled, Engagement, LoadControl, LoadPlanner, OverLimit, PLAN_TOL, Reach, Reading, StockRead, rings, trochoid};
+use super::{Controlled, Engagement, LoadControl, LoadPlanner, OverLimit, PLAN_TOL, Reach, Reading, StockRead, rings, spiral, trochoid};
 use crate::frame::Positive;
 use crate::guide::{Curve, GuideSet, Mark, Span};
 use crate::order::OrderedSet;
 use crate::region::KernelRegion;
-use crate::verdict::{Note, Refusal, Stage, Verdict};
+use crate::verdict::{Fallback, Note, Refusal, Stage, Verdict};
 use crate::{KERNEL_TOL, Point2, near, seg_dist};
 
 /// The limit (ae/D) that the stage states when the load choice has none
@@ -71,7 +72,15 @@ impl LoadPlanner for LoadStage {
                 finish(&s, out, self.limit.get(), "no load control", |_| NO_CONTROL)
             }
             LoadControl::ConstantEngagement(c) if c.reach() == Reach::Stock => Err(Refusal::new(Stage::Load, STOCK_REACH_ELSEWHERE)),
-            LoadControl::ConstantEngagement(c) => rings::control(&s, p, &base, c.load(), tool_r),
+            // Offset rings (#3933): one spiral where the stage can make it,
+            // else the rings one by one, with the reason named.
+            LoadControl::ConstantEngagement(c) => match spiral::control(&s, p, &base, c.load(), tool_r)? {
+                Ok(v) => Ok(v),
+                Err(why) => {
+                    let fb = Fallback::new(Stage::Load, spiral::SPIRAL_ASKED, spiral::SPIRAL_FALLBACK, why)?;
+                    Ok(rings::control(&s, p, &base, c.load(), tool_r)?.with_fallback(fb))
+                }
+            },
             LoadControl::Trochoidal(t) => trochoid::control(&s, p, &base, t, self.limit.get(), tool_r),
         }
     }

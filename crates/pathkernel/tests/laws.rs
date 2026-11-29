@@ -72,6 +72,8 @@ mod link_rule;
 mod load;
 #[path = "laws/load_stage.rs"]
 mod load_stage;
+#[path = "laws/load_spiral.rs"]
+mod load_spiral;
 // #4407: the pins of "no silent recovery", outside `laws/` (another PR
 // edits that directory at the same time).
 #[path = "no_silent/entry.rs"]
