@@ -121,6 +121,14 @@ fn reversed(c: &Curve) -> Result<Curve, Refusal> {
 /// reversed, and whether the asked direction could not be met.
 type Oriented = (Curve, bool, bool);
 
+/// The sort key of a start in the walk: a curve with a stretch (late), a
+/// run off the chain of the last run, a second choice (#4619), and the
+/// distance from the tool.
+type StartKey = (bool, bool, bool, f64);
+
+/// One start that the walk can take: its key, the run index, the curve.
+type Start = (StartKey, usize, Curve);
+
 /// `c` in the direction that puts the deeper curves on the left when
 /// `want_left` (on the right else); whether it was reversed; and whether
 /// that direction could not be met. A helix always runs down its lead
@@ -263,7 +271,7 @@ fn walk(p: &PlanarRegion, runs: &[Curve], heavy: &[Heavy], deep: bool) -> Result
     let mut planned_of: Vec<usize> = (0..runs.len()).collect();
     while out.len() < runs.len() {
         let at = out.last().and_then(end_of);
-        let mut options: Vec<((bool, bool, bool, f64), usize, Curve)> = Vec::new();
+        let mut options: Vec<Start> = Vec::new();
         for (i, c) in runs.iter().enumerate() {
             let ready = needs.get(i).is_some_and(|n| n.iter().all(|&j| done.get(j).copied().unwrap_or(true)));
             if done.get(i).copied().unwrap_or(true) || !ready {
@@ -277,7 +285,7 @@ fn walk(p: &PlanarRegion, runs: &[Curve], heavy: &[Heavy], deep: bool) -> Result
                 options.push(((late, other, alt, far), i, s));
             }
         }
-        let key = |o: &((bool, bool, bool, f64), usize, Curve)| o.0;
+        let key = |o: &Start| o.0;
         options.sort_by(|a, b| {
             let (x, y) = (key(a), key(b));
             x.0.cmp(&y.0).then(x.1.cmp(&y.1)).then(x.2.cmp(&y.2)).then(x.3.total_cmp(&y.3))

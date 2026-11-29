@@ -86,7 +86,7 @@ fn on_one_circle(xy: &[Point2], max_r: f64) -> bool {
     let off = |p: Point2| ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)).abs();
     let Some(&c) = xy.iter().max_by(|p, q| off(**p).total_cmp(&off(**q))) else { return false };
     let det = 2.0 * ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
-    if d(a, b) <= ON_CIRCLE || !(det.abs() > ON_CIRCLE * d(a, b)) {
+    if d(a, b) <= ON_CIRCLE || !det.is_finite() || det.abs() <= ON_CIRCLE * d(a, b) {
         return false;
     }
     let (b2, c2) = ((b.x - a.x).powi(2) + (b.y - a.y).powi(2), (c.x - a.x).powi(2) + (c.y - a.y).powi(2));
