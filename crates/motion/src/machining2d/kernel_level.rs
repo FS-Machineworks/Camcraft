@@ -2,7 +2,7 @@
 //! the record's order - guide, order, load, then the cuts with a proved
 //! link between each two, an entry after each lift and before the first
 //! cut (in its level: its lead crosses no move of the level, #4300), and
-//! the exit after the last cut. The caller gives the region of
+//! the exit after the last cut (in its level, #4629). The caller gives the region of
 //! the level, the recipe and the stage state of the level (its stock
 //! reader and its cleared area). The stage verdicts are kept as text for
 //! the status line: each fallback and each note of a stage. A gap of an
@@ -137,7 +137,9 @@ pub fn plan_level(region: &KernelRegion, recipe: &Recipe, s: &LevelStages<'_>) -
         steps.push(Step::Cut(cut.clone()));
     }
     if let Some(last) = cuts.last() {
-        steps.push(Step::Exit(s.entry.exit(last, region, s.cleared)?));
+        // The exit in its level (#4629): its lead-out crosses no move.
+        let level = Level::new(&cuts, &[]).with_links(&links);
+        steps.push(Step::Exit(s.entry.exit_in_level(last, region, s.cleared, level)?));
     }
     Ok(PlannedLevel { plan: Plan::new(steps)?, tally, notes, gaps })
 }

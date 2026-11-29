@@ -276,7 +276,8 @@ pub fn run(p: &Planners, c: &Case, side: StartSide) -> Result<Run, Refusal> {
         steps.push(Step::Cut(cut.clone()));
     }
     if let Some(last) = cuts.last() {
-        steps.push(Step::Exit(p.entry.exit(last, &region, &cleared)?));
+        let level = Level::new(&cuts, &[]).with_links(&paths);
+        steps.push(Step::Exit(p.entry.exit_in_level(last, &region, &cleared, level)?));
     }
     let plan = Plan::new(steps)?;
     Ok(Run { side, region, guide, ordered, controlled, plan, tally, entries })

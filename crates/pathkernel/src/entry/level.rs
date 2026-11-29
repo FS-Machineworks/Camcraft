@@ -1,5 +1,6 @@
 //! The entry in its level (#4300): a lead in the plane crosses no cut, no
-//! stay-down link and no lead of the level, and the swath of the cuts and
+//! stay-down link and no lead of the level; nor do the exit lead-out and
+//! the stretches of a descent at the depth of the level (#4629). The swath of the cuts and
 //! links already made at the depth of the level is a cleared column. Each
 //! move of the level is a feed at one depth, so a proper crossing of two
 //! of them is the verifier's crossing law. The tool disc that walks a cut
@@ -10,16 +11,23 @@
 //! `camcraft_geometry::geo2d::segments_cross`; the swept disc of the cutter
 //! as in Held (1991). No vendor material consulted.
 
+use super::exit::Exit;
 use super::proof::Entry;
 use super::room::{geo, path_of};
 use crate::link::Level;
 use crate::region::KernelRegion;
 use crate::verdict::{Refusal, Stage, Verdict};
-use crate::{Point2, Region};
+use crate::{KERNEL_TOL, Point2, Region};
 use camcraft_geometry::geo2d::segments_cross;
 
 /// Refusal reason: a lead that crosses another move of its level.
 pub const LEAD_CROSSES: &str = "a lead must not cross a cut, a link or a lead of its level";
+/// Refusal reason: a descent whose stretch at the depth of the level crosses
+/// a move of its level (#4629).
+pub const DESCENT_CROSSES: &str = "a descent at the depth of its level must not cross a cut, a link or a lead of it";
+/// Fallback reason: each lead-out arc that fits crosses a move of the level
+/// (#4629), so the tool goes straight up.
+pub const LEAD_OUT_CROSSES: &str = "each lead-out arc that fits crosses a cut, a link or a lead of its level";
 
 /// A path of the level at its depth, with its bounds.
 #[derive(Clone, Debug)]
@@ -76,16 +84,57 @@ pub fn lead_path(e: &Entry) -> Option<Vec<Point2>> {
     e.lead().map(|l| l.pts().iter().map(|q| q.at()).collect())
 }
 
-/// `v` when the lead of its entry crosses no move of `level`, else the
-/// refusal [`LEAD_CROSSES`] at the start of the lead. A planner that does
-/// not read the level is held to the law this way.
-pub(super) fn checked(v: Verdict<Entry>, level: Level<'_>) -> Result<Verdict<Entry>, Refusal> {
-    let lead = v.out().and_then(lead_path);
-    match lead {
-        Some(path) if crosses(&moves(level), &path) => {
-            let at = path.first().copied().unwrap_or(Point2::new(0.0, 0.0));
-            Err(Refusal::new(Stage::Entry, LEAD_CROSSES).at(at))
+/// The stretches of the descent of `e` that feed at the depth of the level
+/// (the depth where the descent ends), in the plane. The crossing law holds
+/// feeds at one depth (#4629): a helix or a ramp that is above the level
+/// meets no move of it there, but a stretch at its depth is a feed of the
+/// level as each cut is.
+#[must_use]
+pub fn descent_at_depth(e: &Entry) -> Vec<Vec<Point2>> {
+    let Some(d) = e.descent().last().map(|q| q.depth()) else { return Vec::new() };
+    let mut out: Vec<Vec<Point2>> = Vec::new();
+    let mut run: Vec<Point2> = Vec::new();
+    for q in e.approach().last().into_iter().chain(e.descent()) {
+        if (q.depth() - d).abs() <= KERNEL_TOL {
+            run.push(q.at());
+        } else if run.len() >= 2 {
+            out.push(std::mem::take(&mut run));
+        } else {
+            run.clear();
         }
-        _ => Ok(v),
+    }
+    if run.len() >= 2 {
+        out.push(run);
+    }
+    out
+}
+
+/// `v` when the lead of its entry and each stretch of its descent at the
+/// depth of the level cross no move of `level`, else the refusal
+/// [`LEAD_CROSSES`] or [`DESCENT_CROSSES`] at the start of the crossing
+/// path. A planner that does not read the level is held to the law this
+/// way.
+pub(super) fn checked(v: Verdict<Entry>, level: Level<'_>) -> Result<Verdict<Entry>, Refusal> {
+    let Some(e) = v.out() else { return Ok(v) };
+    let all = moves(level);
+    let paths = lead_path(e).map(|l| (l, LEAD_CROSSES)).into_iter().chain(descent_at_depth(e).into_iter().map(|q| (q, DESCENT_CROSSES)));
+    for (path, why) in paths {
+        if crosses(&all, &path) {
+            let at = path.first().copied().unwrap_or(Point2::new(0.0, 0.0));
+            return Err(Refusal::new(Stage::Entry, why).at(at));
+        }
+    }
+    Ok(v)
+}
+
+/// `x` when its lead-out crosses no move of `level`, else the exit with no
+/// lead-out that names [`LEAD_OUT_CROSSES`]: the tool goes straight up from
+/// the end of the cut. A planner that does not read the level is held to
+/// the law this way (#4629).
+pub(super) fn checked_exit(x: Exit, level: Level<'_>) -> Result<Exit, Refusal> {
+    let out: Option<Vec<Point2>> = x.lead_out().map(|l| l.iter().map(|q| q.at()).collect());
+    match out {
+        Some(path) if crosses(&moves(level), &path) => x.lifted(LEAD_OUT_CROSSES),
+        _ => Ok(x),
     }
 }
