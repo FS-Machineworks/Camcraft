@@ -8,7 +8,11 @@
 //! Automation", 2000, ch. 2; Stori & Wright 2000, the engagement on the
 //! in-process stock); the stock as a raster of material cells, read at
 //! the rim of the swept disc, as in Choy & Chan (Computer-Aided Design 35,
-//! 2003) and our own design record (`RECOMMENDED.md`, `## #4024`).
+//! 2003) and our own design record (`RECOMMENDED.md`, `## #4024`). Each
+//! cell holds 8 x 8 sub-cells, cleared where the sub-cell centre is in the
+//! tool disc, so a sliver narrower than one cell between two cuts stays
+//! (#4615); the disc and the read use only IEEE-exact arithmetic (`sqrt`,
+//! a fixed rotation table), so the raster is the same on each platform.
 
 use crate::guide::Curve;
 use crate::load::StockRead;
@@ -21,6 +25,41 @@ const CELLS_PER_R: f64 = 20.0;
 const MAX_CELLS: f64 = 4.0e6;
 /// The reads along a cut across one tool radius.
 const SAMPLES_PER_R: f64 = 8.0;
+/// The sub-cells along one side of a cell: bit `8 * row + column` of a cell.
+const SUB: usize = 8;
+/// A cell that is all material.
+const FULL: u64 = u64::MAX;
+/// cos and sin of 1 degree, the step of the rotation table.
+const COS_1: f64 = 0.999_847_695_156_391_3;
+const SIN_1: f64 = 0.017_452_406_437_283_51;
+/// cos and sin of 0..=180 degrees, made by rotation in steps of one degree:
+/// only `*`, `+` and `-`, so each platform gets the same table (#4606).
+static TRIG: [(f64, f64); 181] = trig();
+
+const fn trig() -> [(f64, f64); 181] {
+    let mut t = [(1.0, 0.0); 181];
+    let mut k = 1;
+    while k < 181 {
+        let (c, s) = t[k - 1];
+        t[k] = (c * COS_1 - s * SIN_1, s * COS_1 + c * SIN_1);
+        k += 1;
+    }
+    t
+}
+
+/// cos and sin of `deg` degrees for `deg` in -180..=180 (clamped).
+fn cos_sin(deg: i32) -> (f64, f64) {
+    let (c, s) = TRIG.get(deg.unsigned_abs().min(180) as usize).copied().unwrap_or((1.0, 0.0));
+    if deg < 0 { (c, -s) } else { (c, s) }
+}
+
+/// The whole indices `k` in `0..n` with `lo <= k + 0.5 <= hi` (in steps),
+/// or `None` when there is none or a bound is not finite.
+fn steps(lo: f64, hi: f64, n: usize) -> Option<(usize, usize)> {
+    let (a, b) = ((lo - 0.5).ceil(), (hi - 0.5).floor());
+    let top = n.checked_sub(1)? as f64;
+    (a.is_finite() && b.is_finite() && b >= 0.0 && a <= top && a <= b).then(|| (a.max(0.0) as usize, b.min(top) as usize))
+}
 
 /// Refusal reason: the stock raster cannot be made for the region.
 pub const NO_RASTER: &str = "the load stage cannot make a stock raster: the cutter-centre area is empty or out of range";
@@ -33,7 +72,8 @@ pub(crate) struct Stock {
     h: f64,
     nx: usize,
     ny: usize,
-    cells: Vec<bool>,
+    /// One word for each cell: a set bit is a sub-cell of material.
+    cells: Vec<u64>,
 }
 
 /// One read of a cut: the curve's index, the place and the engagement.
@@ -70,7 +110,7 @@ impl Stock {
         for j in 0..ny {
             for i in 0..nx {
                 let c = s.centre(i, j);
-                s.cells.push(reader.material_at(c).unwrap_or(true));
+                s.cells.push(if reader.material_at(c).unwrap_or(true) { FULL } else { 0 });
             }
         }
         for l in reader.boundary() {
@@ -119,7 +159,7 @@ impl Stock {
         for j in j0..=j1 {
             for i in i0..=i1 {
                 if let Some(k) = self.cells.get_mut(j.saturating_mul(self.nx).saturating_add(i)) {
-                    *k = true;
+                    *k = FULL;
                 }
             }
         }
@@ -134,30 +174,42 @@ impl Stock {
         Point2::new(self.x0 + (i as f64 + 0.5) * self.h, self.y0 + (j as f64 + 0.5) * self.h)
     }
 
-    /// The cell index at `p`, or `None` off the raster.
-    fn cell(&self, p: Point2) -> Option<usize> {
-        let (fx, fy) = ((p.x - self.x0) / self.h, (p.y - self.y0) / self.h);
+    /// Material at `p`: the sub-cell that holds `p` is set; off the raster, none.
+    fn material(&self, p: Point2) -> bool {
+        let s = self.h / SUB as f64;
+        let (fx, fy) = ((p.x - self.x0) / s, (p.y - self.y0) / s);
         if !(fx >= 0.0 && fy >= 0.0 && fx.is_finite() && fy.is_finite()) {
-            return None;
+            return false;
         }
-        let (i, j) = (fx as usize, fy as usize);
-        (i < self.nx && j < self.ny).then(|| j.saturating_mul(self.nx).saturating_add(i))
+        let (u, v) = (fx as usize, fy as usize);
+        let (i, j) = (u / SUB, v / SUB);
+        if i >= self.nx || j >= self.ny {
+            return false;
+        }
+        let bit = (v % SUB) * SUB + u % SUB;
+        self.cells.get(j.saturating_mul(self.nx).saturating_add(i)).is_some_and(|w| (w >> bit) & 1 == 1)
     }
 
-    /// Clears each cell whose centre is within `r` of `c` (the tool disc).
+    /// Clears each sub-cell whose centre is within `r` of `c` (the tool
+    /// disc), one sub-cell row at a time across the chord of the disc.
     fn clear(&mut self, c: Point2, r: f64) {
-        let span = |v: f64, v0: f64, n: usize| {
-            let lo = ((v - r - v0) / self.h).floor().max(0.0) as usize;
-            let hi = (((v + r - v0) / self.h).ceil().max(0.0) as usize).min(n);
-            lo..hi
-        };
-        for j in span(c.y, self.y0, self.ny) {
-            for i in span(c.x, self.x0, self.nx) {
-                let q = self.centre(i, j);
-                if (q.x - c.x).hypot(q.y - c.y) <= r
-                    && let Some(k) = self.cells.get_mut(j.saturating_mul(self.nx).saturating_add(i))
-                {
-                    *k = false;
+        let s = self.h / SUB as f64;
+        let (rows, cols) = (self.ny.saturating_mul(SUB), self.nx.saturating_mul(SUB));
+        let Some((q0, q1)) = steps((c.y - r - self.y0) / s, (c.y + r - self.y0) / s, rows) else { return };
+        for q in q0..=q1 {
+            let dy = self.y0 + (q as f64 + 0.5) * s - c.y;
+            let w2 = r * r - dy * dy;
+            if w2.is_nan() || w2 < 0.0 {
+                continue;
+            }
+            let w = w2.sqrt();
+            let Some((a, b)) = steps((c.x - w - self.x0) / s, (c.x + w - self.x0) / s, cols) else { continue };
+            let (j, row) = (q / SUB, (q % SUB) * SUB);
+            for i in a / SUB..=b / SUB {
+                let (lo, hi) = (a.max(i * SUB) - i * SUB, b.min(i * SUB + SUB - 1) - i * SUB);
+                let bits = (0xFFu64 >> (SUB - 1 - (hi - lo))) << lo << row;
+                if let Some(k) = self.cells.get_mut(j.saturating_mul(self.nx).saturating_add(i)) {
+                    *k &= !bits;
                 }
             }
         }
@@ -173,15 +225,14 @@ impl Stock {
         let n = Point2::new(-d.y, d.x);
         let edge = r + 0.75 * self.h;
         let touch = (-90i32..=90)
-            .filter(|deg| {
-                let t = f64::from(*deg).to_radians();
-                let (a, b) = (t.cos() * edge, t.sin() * edge);
-                let p = Point2::new(c.x + a * d.x + b * n.x, c.y + a * d.y + b * n.y);
-                self.cell(p).and_then(|k| self.cells.get(k)).copied().unwrap_or(false)
+            .filter(|&deg| {
+                let (cs, sn) = cos_sin(deg);
+                let (a, b) = (cs * edge, sn * edge);
+                self.material(Point2::new(c.x + a * d.x + b * n.x, c.y + a * d.y + b * n.y))
             })
             .count();
-        let phi = (touch as f64).to_radians().min(std::f64::consts::PI);
-        ((1.0 - phi.cos()) / 2.0).clamp(0.0, 1.0)
+        let (cos_phi, _) = cos_sin(i32::try_from(touch).unwrap_or(180));
+        ((1.0 - cos_phi) / 2.0).clamp(0.0, 1.0)
     }
 }
 

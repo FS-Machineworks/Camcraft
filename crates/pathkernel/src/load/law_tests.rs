@@ -1,9 +1,9 @@
 //! Unit pins of the engagement law (#4555): a strip of stock narrower than
 //! one cell never reads as no material because it falls between the cell
-//! centres. The sliver that two cuts leave between their discs is still
-//! lost in the same way (#4615, a known-fail pin).
+//! centres. The sliver that two cuts leave between their discs is not lost
+//! either: the sub-cells keep it (#4615).
 
-use super::{Stock, read};
+use super::{Stock, cos_sin, read};
 use crate::guide::{Curve, Family};
 use crate::load::StockRead;
 use crate::{Loop, PlanePoint, Point2, Region};
@@ -54,7 +54,6 @@ fn a_strip_narrower_than_one_cell_reads_load_at_each_offset() {
 /// 0.05 mm). The third cut runs down the sliver, moved across one cell in
 /// eight steps: each read meets the sliver.
 #[test]
-#[ignore = "known-fail #4615 | lib | load::law::tests::a_sliver_left_between_two_cuts_reads_load_at_each_offset | assertion `left == right` failed: offset"]
 fn a_sliver_left_between_two_cuts_reads_load_at_each_offset() {
     let (r, g) = (1.0, 0.03);
     let center = rect(-5.0, -5.0, 15.0, 8.0);
@@ -75,7 +74,35 @@ fn a_sliver_left_between_two_cuts_reads_load_at_each_offset() {
         let third: Vec<_> = reads.iter().filter(|rd| rd.curve == 2).collect();
         assert!(!third.is_empty());
         let zero = third.iter().filter(|rd| rd.load.is_nan() || rd.load <= 0.0).count();
-        // known-fail-assert
         assert_eq!(zero, 0, "offset {k} (y {y0:.4}): {zero} of {} reads see no sliver", third.len());
+    }
+}
+
+/// The rotation table agrees with the platform's `cos` and `sin` to well
+/// under one part in 10^12 at each whole degree (#4606: the table is the
+/// same on each platform, `libm` is not).
+#[test]
+fn the_rotation_table_is_cos_and_sin_of_each_degree() {
+    for deg in -180i32..=180 {
+        let (c, s) = cos_sin(deg);
+        let t = f64::from(deg).to_radians();
+        assert!((c - t.cos()).abs() < 1e-12 && (s - t.sin()).abs() < 1e-12, "{deg}: {c} {s}");
+    }
+}
+
+/// One cut across fresh stock clears its disc and no more: the sub-cells
+/// at the rim of the disc keep the material just outside it.
+#[test]
+fn one_cut_clears_its_disc_and_keeps_the_rim() {
+    let r = 1.0;
+    let center = rect(-5.0, -5.0, 15.0, 8.0);
+    let stock = Stock::new(&center, &Shape(rect(-10.0, -10.0, 20.0, 13.0)), r).unwrap();
+    let mut s = stock.clone();
+    s.clear(Point2::new(5.0, 1.0), r);
+    let e = s.cell_size() / 8.0;
+    for deg in (0..360).step_by(7) {
+        let (c, n) = cos_sin(deg - 180);
+        assert!(!s.material(Point2::new(5.0 + c * (r - e), 1.0 + n * (r - e))), "inside at {deg}");
+        assert!(s.material(Point2::new(5.0 + c * (r + e), 1.0 + n * (r + e))), "rim at {deg}");
     }
 }
