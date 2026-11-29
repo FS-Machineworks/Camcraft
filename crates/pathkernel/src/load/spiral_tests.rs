@@ -4,7 +4,7 @@
 use super::{Node, SPIRAL_BREAK, Walk, chain, with_breaks};
 use crate::Point2;
 use crate::load::spiral_morph::densify;
-use crate::verdict::Verdict;
+use crate::verdict::{Fallback, Gap, Stage, Verdict};
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Point2> {
     densify(&[Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)], 0.25)
@@ -48,16 +48,37 @@ fn nested_levels_make_one_spiral_with_no_break() {
     assert!(w.breaks.is_empty() && w.done.len() == 1);
 }
 
-/// A break is named on the status line with its count and place; no
-/// break adds no note; a refusal stays a refusal.
+/// A break is named on the status line with its count and place, and
+/// (#3933, decision of 2026-11-29) marks the result incomplete: one named
+/// gap at each break, with the break reason; the result is not postable.
+/// No break adds no note and keeps the result done; a fallback stays
+/// named; a refusal stays a refusal.
 #[test]
 fn a_break_is_named_on_the_status_line() {
-    let named = with_breaks(Verdict::done(()), &[Point2::new(1.0, 2.0), Point2::new(3.0, 4.0)]).unwrap();
-    let Verdict::Done { notes, .. } = named else { panic!("a done verdict stays done") };
+    let at = [Point2::new(1.0, 2.0), Point2::new(3.0, 4.0)];
+    let named = with_breaks(Verdict::done(()), &at).unwrap();
+    assert!(!named.postable(), "a spiral break is never posted as done");
+    let Verdict::Incomplete { notes, gaps, .. } = named else { panic!("a break marks the result incomplete") };
     assert_eq!(notes.len(), 1);
     assert_eq!(notes[0].text(), format!("offset spiral: 2 break(s), the first at (1.000, 2.000): {SPIRAL_BREAK}"));
-    let Verdict::Done { notes, .. } = with_breaks(Verdict::done(()), &[]).unwrap() else { panic!() };
+    assert_eq!(gaps.list().len(), 2, "one gap for each break");
+    for (g, p) in gaps.list().iter().zip(at) {
+        assert_eq!((g.at(), g.why(), g.area_mm2()), (p, Some(SPIRAL_BREAK), 0.0));
+    }
+    let Verdict::Done { notes, .. } = with_breaks(Verdict::done(()), &[]).unwrap() else { panic!("no break stays done") };
     assert!(notes.is_empty(), "no break, no note");
-    let refused: Verdict<()> = Verdict::Refused(crate::verdict::Refusal::new(crate::verdict::Stage::Load, "x"));
-    assert!(matches!(with_breaks(refused, &[Point2::new(1.0, 2.0)]).unwrap(), Verdict::Refused(_)));
+    let fb = Fallback::new(Stage::Load, "a", "b", "why").unwrap();
+    let Verdict::Incomplete { notes, .. } = with_breaks(Verdict::done(()).with_fallback(fb), &at[..1]).unwrap() else { panic!() };
+    assert!(notes.iter().any(|n| n.text() == "b instead of a: why"), "the fallback stays named: {notes:?}");
+    let refused: Verdict<()> = Verdict::Refused(crate::verdict::Refusal::new(Stage::Load, "x"));
+    assert!(matches!(with_breaks(refused, &at[..1]).unwrap(), Verdict::Refused(_)));
+}
+
+/// A break on an incomplete result adds its gaps to the gaps there.
+#[test]
+fn a_break_adds_to_the_gaps_of_an_incomplete_result() {
+    let area = Gap::new(0.5, Point2::new(0.0, 0.0)).unwrap();
+    let v = Verdict::incomplete(Stage::Guide, (), vec![area]).unwrap();
+    let Verdict::Incomplete { gaps, .. } = with_breaks(v, &[Point2::new(1.0, 1.0)]).unwrap() else { panic!() };
+    assert_eq!(gaps.list().iter().map(|g| g.why()).collect::<Vec<_>>(), [None, Some(SPIRAL_BREAK)]);
 }
