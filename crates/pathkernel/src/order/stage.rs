@@ -60,18 +60,60 @@ fn dist(a: Point2, b: Point2) -> f64 {
 
 /// `c` with the points `pts`, through the constructor of its family
 /// (`Curve::with_points`: a helix keeps its circle and its lead). A curve
-/// that the constructor refuses is refused by the order stage's own reason.
+/// that the constructor refuses is refused by the order stage's own reason,
+/// and the refusal names the constructor's reason as the refused try
+/// (#4324: the inner reason is never hidden).
 fn rebuilt(c: &Curve, pts: Vec<PlanePoint>) -> Result<Curve, Refusal> {
-    c.with_points(pts).map_err(|_| Refusal::new(Stage::Order, NOT_REVERSIBLE))
+    c.with_points(pts).map_err(|e| Refusal::new(Stage::Order, NOT_REVERSIBLE).after(&[e.reason()]))
+}
+
+/// The closed curve `c` with the vertex cycle `cycle`, started at its
+/// vertex `j`. A ring can hold two vertices within the kernel tolerance
+/// (an exact arc cut in short chords, #4324). A start at the second of
+/// them puts the first one at the end, at the start point, and the
+/// constructor refuses that as a repeated start. The start then moves back
+/// to the vertex before, while that vertex is within the tolerance of the
+/// asked start: the same start point by the kernel's measure. Any other
+/// refusal, or a start that would move farther, is refused by name.
+fn closed_from(c: &Curve, cycle: &[PlanePoint], j: usize) -> Result<Curve, Refusal> {
+    let n = cycle.len();
+    let asked = j.min(n.saturating_sub(1));
+    let mut first_err = None;
+    for back in 0..n {
+        let k = (asked + n - back) % n;
+        if let (Some(a), Some(q)) = (cycle.get(asked), cycle.get(k))
+            && back > 0
+            && !a.near(q)
+        {
+            break;
+        }
+        let mut pts = cycle.to_vec();
+        pts.rotate_left(k);
+        match c.with_points(pts) {
+            Ok(r) => return Ok(r),
+            Err(e) => {
+                let repeated = e.reason() == crate::guide::REPEATED_START;
+                first_err.get_or_insert(e);
+                if !repeated {
+                    break;
+                }
+            }
+        }
+    }
+    let tried: Vec<&'static str> = first_err.iter().map(Refusal::reason).collect();
+    Err(Refusal::new(Stage::Order, NOT_REVERSIBLE).after(&tried))
 }
 
 /// `c` in the other direction (a closed curve keeps its start).
 fn reversed(c: &Curve) -> Result<Curve, Refusal> {
     let mut pts = c.pts().to_vec();
-    match (c.closed(), pts.get_mut(1..)) {
-        (true, Some(rest)) => rest.reverse(),
-        _ => pts.reverse(),
+    if c.closed() {
+        if let Some(rest) = pts.get_mut(1..) {
+            rest.reverse();
+        }
+        return closed_from(c, &pts, 0);
     }
+    pts.reverse();
     rebuilt(c, pts)
 }
 
@@ -137,12 +179,10 @@ fn by_distance(c: &Curve, q: Point2) -> Vec<usize> {
     v.into_iter().map(|(_, i)| i).collect()
 }
 
-/// `c` restarted at its vertex `j` (a closed curve).
+/// `c` restarted at its vertex `j` (a closed curve), or at a vertex
+/// within the tolerance before it (`closed_from`).
 fn restarted(c: &Curve, j: usize) -> Result<Curve, Refusal> {
-    let mut pts = c.pts().to_vec();
-    let n = pts.len();
-    pts.rotate_left(j.min(n));
-    rebuilt(c, pts)
+    closed_from(c, c.pts(), j)
 }
 
 /// The ways to start `c` from `at`: a closed curve at the end of its
@@ -163,7 +203,13 @@ fn starts(c: &Curve, at: Option<Point2>, h: Heavy) -> Result<Vec<Curve>, Refusal
             (Heavy::None | Heavy::Whole, Some(q)) => by_distance(c, q).into_iter().take(START_TRIES).collect(),
             (Heavy::None | Heavy::Whole, None) => vec![0],
         };
-        return js.into_iter().map(|j| restarted(c, j)).collect();
+        // A vertex that cannot start the curve leaves the tries; the curve
+        // is refused only when no tried vertex can start it (#4324).
+        let (ok, refused): (Vec<_>, Vec<_>) = js.into_iter().map(|j| restarted(c, j)).partition(Result::is_ok);
+        if ok.is_empty() {
+            return Err(refused.into_iter().find_map(Result::err).unwrap_or(Refusal::new(Stage::Order, NOT_REVERSIBLE)));
+        }
+        return Ok(ok.into_iter().filter_map(Result::ok).collect());
     }
     let ends = (c.pts().first().map(|p| p.at()), c.pts().last().map(|p| p.at()));
     match (c.family(), at, ends) {
