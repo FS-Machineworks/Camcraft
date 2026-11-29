@@ -313,9 +313,31 @@ fn walk(p: &PlanarRegion, runs: &[Curve], heavy: &[Heavy], deep: bool) -> Result
     Ok(out)
 }
 
+/// The note of the order of a trace (#4236): the chains have no material
+/// side, so the asked direction (climb or conventional) is not applied.
+pub const TRACE_KEEPS_ITS_CHAINS: &str =
+    "a trace cuts its chains in the order and the direction of the selection: a trace has no material side, so climb or conventional is not applied";
+
+/// The order of the curves of a trace (#4236): the guide's order and
+/// direction as they are, the start at the first point. A trace has no
+/// start side, so `Auto` resolves to `Inside` and an asked side changes
+/// nothing (law 3); a note names the direction that is not applied.
+fn trace_order(g: &GuideSet, o: &OrderChoice) -> Result<Verdict<OrderedSet>, Refusal> {
+    let resolved = if o.start == super::StartSide::Auto { super::StartSide::Inside } else { o.start };
+    let seq = g.curves().to_vec();
+    let start = seq.first().map_or(Point2::new(0.0, 0.0), first_of);
+    let notes = vec![Note::new(Stage::Order, TRACE_KEEPS_ITS_CHAINS)?];
+    Ok(Verdict::Done { out: OrderedSet::new(g, seq, start, resolved)?, fallbacks: Vec::new(), notes })
+}
+
 impl OrderPlanner for OrderStage {
     fn order(&self, g: GuideSet, r: &KernelRegion, o: &OrderChoice, _stock: Option<&Region>) -> Result<Verdict<OrderedSet>, Refusal> {
-        let p = r.planar().ok_or(Refusal::new(Stage::Order, ORDER_NOT_PLANAR))?;
+        let Some(p) = r.planar() else {
+            return match r.chains() {
+                Some(_) => trace_order(&g, o),
+                None => Err(Refusal::new(Stage::Order, ORDER_NOT_PLANAR)),
+            };
+        };
         let resolved = side::resolve(p, o.start);
         let deep = side::deeper_first(p, g.curves(), resolved);
         // Climb puts the uncut material on the right of the travel: the

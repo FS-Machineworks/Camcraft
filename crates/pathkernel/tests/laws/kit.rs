@@ -242,7 +242,7 @@ pub fn planar(r: &KernelRegion) -> Result<&PlanarRegion, Refusal> {
 /// lift needs a new entry), and one exit.
 pub fn run(p: &Planners, c: &Case, side: StartSide) -> Result<Run, Refusal> {
     let region = (c.region)(c.material)?;
-    let tool_r = planar(&region)?.tool().radius();
+    let tool_r = region.tool().radius();
     let (guide, gs) = live(p.guide.guide(&region, &c.recipe.guide(), GUIDE_TOL)?)?;
     let oc = OrderChoice { start: side, direction: c.recipe.order().direction };
     let (ordered, os) = live(p.order.order(gs, &region, &oc, None)?)?;
