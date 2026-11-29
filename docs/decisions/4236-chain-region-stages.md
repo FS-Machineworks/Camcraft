@@ -16,6 +16,18 @@ Side branch `side/path-kernel` (#4023). Follows decision 4 of
    room. Dropped: a room of a tool radius round the chains (it would claim
    room that the region does not know); a new `Ctx` with no region (each
    entry kind would need a second code path).
+
+   The band alone does not make the rule: a pre-drilled hole on the curve
+   gives a straight lead inside the band, and a lead-out arc of 1 um fits
+   in it (review of PR #4651). So one guard, `entry/trace.rs`, holds the
+   rule on the whole output. Each entry of a chain region (each try and
+   the entry above the material top) must be an air, ramp or plunge entry
+   with no lead, whose approach and descent stay on the curve; any other
+   try is a named miss (`TRACE_ENTRY_MOVE`), kept in the notes or in the
+   final refusal. Each exit of a chain region is a straight retract with
+   the named reason `TRACE_STRAIGHT_UP`, before any arc is tried. Dropped:
+   a filter on the list of kinds (it would not hold the rule on the output
+   of a kind that changes later).
 2. **The order stage keeps the chains as picked.** A trace has no
    material side and no start side. The stage keeps the order and the
    direction of the guide set, starts at the first point, resolves `Auto`

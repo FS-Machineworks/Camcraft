@@ -22,6 +22,7 @@ mod material;
 mod proof;
 mod room;
 mod stage;
+mod trace;
 
 pub use exit::{
     BAD_EXIT, EXIT_OFF_CUT, Exit, LEAD_OUT_NAME, NO_END_DIRECTION, NO_LEAD_OUT_ROOM, RAPID_IN_MATERIAL, STRAIGHT_UP_NAME, UNPROVED_LEAD_OUT,
@@ -32,6 +33,7 @@ pub use proof::{
 };
 pub use level::{DESCENT_CROSSES, LEAD_CROSSES, LEAD_OUT_CROSSES, descent_at_depth, lead_path};
 pub use room::{NO_DIRECTION, ROOM_TOL};
+pub use trace::{TRACE_ENTRY_MOVE, TRACE_STRAIGHT_UP};
 pub(crate) use room::legal_room;
 pub use stage::{
     ABOVE, ArcChoice, BAD_ARC, BAD_HEIGHTS, ENTRY_GEOMETRY, ENTRY_GEOMETRY_INVALID, EntryStage, Heights, NO_MATERIAL_ENTRY, NO_SAFE_ENTRY, NOT_PLANAR,

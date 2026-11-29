@@ -155,9 +155,14 @@ fn free_room(last: &Cut, p: &crate::region::PlanarRegion, cleared: &Region) -> R
 /// a smaller one, on the side where the tool cuts nothing and across no
 /// move of `avoid` (#4629); else none.
 pub(super) fn plan(stage: &EntryStage, last: &Cut, r: &KernelRegion, cleared: &Region, avoid: &[Move]) -> Result<Exit, Refusal> {
-    let p = room_of(r, last)?;
     let (retract, top) = (stage.heights().retract(), stage.heights().top());
     let straight = |why: &'static str| Exit::proved(last, None, retract, top)?.without_lead_out(why);
+    // #4236: the exit of a trace is a straight retract, by the trace rule
+    // (`trace.rs`): no lead-out beside its curve is proved.
+    if r.chains().is_some() {
+        return straight(super::TRACE_STRAIGHT_UP);
+    }
+    let p = room_of(r, last)?;
     let Some((end, dir)) = end_of(last) else {
         return straight(NO_END_DIRECTION);
     };
