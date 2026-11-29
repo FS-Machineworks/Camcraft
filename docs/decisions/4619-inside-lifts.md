@@ -25,12 +25,10 @@ release, not kept in the code)
 1. **Second-choice starts.** A closed ring with a full-width stretch also
    gives its 8 vertices nearest the tool as second choices
    (`order/stage.rs`, `starts`). The walk's sort key is now
-   `(late, second, other, after, far)`: each first choice of all the ready
-   runs is tried before a second choice, and of the second choices the one
-   that leaves the least of its curve after the stretch end (`after`, so
-   the stretch is cut as late as possible) comes first. The walk takes a
-   second choice only when the link stage proves a stay-down link to it
-   and to no first choice. If
+   `(late, other, second, far)`: on the chain of the last run, each first
+   choice comes before a second choice, and the nearest start comes first.
+   The walk takes a second choice only when the link stage proves a
+   stay-down link to it and to no first choice before it in that order. If
    none is proved, the walk takes the first option (a first choice) and
    the link lifts with its reason, as before. On the first step (no tool
    position) the stretch end is still the one start.
@@ -54,9 +52,12 @@ release, not kept in the code)
    neighbours within a tool diameter on the side the walk comes from are
    cut). So the cause is the readiness rule, not the second choice: it is
    follow-up work (#4679). L6 was already broken
-   on each of these cases. The ordering of the second choices by `after`
-   did not change these readings (one second choice was proved at each
-   such step).
+   on each of these cases.
+   Tried and dropped: a key `(late, second, other, after, far)` (each
+   first choice of all the ready runs before a second choice, and of the
+   second choices the one that leaves the least of its curve after the
+   stretch end). It gave the same motion readings and 5 lifts on the K4
+   island pocket, but 33 lifts on fig8 Inside (above the old 24).
    Dropped: a higher `PICK_TRIES` (the tries were not the limit; the stretch
    rings had one start each); a second choice only on the vertices outside
    the stretch (it does not change which links the proof accepts, and it
@@ -83,7 +84,7 @@ now: lifts 24 named 24 re 24 | cross 0 leave 0 | entry air 3 hole 0 col 6 solid 
 ```
 
 The K4 pin `k4_link_rule_holds_and_each_lift_is_named` (pathkernel
-`laws`) reads 5 lifts on the pocket with an island, Auto and Inside (was
+`laws`) reads 6 lifts on the pocket with an island, Auto and Inside (was
 7); Outside stays 5. The other K4 cases stay at 0.
 
 **Cost of a change later.** The second choice is one branch of `starts`
