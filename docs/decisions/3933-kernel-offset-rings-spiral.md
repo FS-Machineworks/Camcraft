@@ -47,6 +47,8 @@ replaces item "Dropped: the outward spiral and the morph" of
    inside the outer ring and outside the inner ring (a walk through a ring
    vertex touches, and does not cross). Else the ring is finished whole and
    the next ring starts a new curve, and the link stage proves that hop.
+   Each break is named: one status line note (`SPIRAL_BREAK`) with the
+   count of breaks and the first place (review of #4573).
 5. **The wall ring.** The spiral of the outer chain ends on the seam of the
    wall ring (a vertex of the guide's own ring). The wall ring is the last
    curve: the guide's ring, restarted at that seam, so its data stays.

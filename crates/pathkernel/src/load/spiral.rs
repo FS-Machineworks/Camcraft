@@ -27,12 +27,17 @@ use crate::frame::PlanePoint;
 use crate::guide::{Curve, Family, MarkKind};
 use crate::order::StartSide;
 use crate::region::PlanarRegion;
-use crate::verdict::{Refusal, Verdict};
+use crate::verdict::{Note, Refusal, Stage, Verdict};
 use crate::{Point2, Region, to_loops};
 
 /// Over-limit reason: a cut of the spiral that reads above the load.
 pub const SPIRAL_CORNER: &str =
     "the spiral spacing holds the load on round stretches only: a sharp corner of the rings reads above it; use Adaptive or round the corner";
+
+/// Note reason: a revolution that cannot stay in the band between its two
+/// rings; the spiral breaks there.
+pub const SPIRAL_BREAK: &str =
+    "a revolution from one ring into the next cannot stay in the band between the two rings: the spiral breaks, and the next ring is a cut of its own (the link stage proves the hop)";
 
 /// The fallback's names: the asked spiral and the rings one by one.
 pub(super) const SPIRAL_ASKED: &str = "offset rings as one spiral";
@@ -126,6 +131,8 @@ fn tree(center: &Region, depths: &[f64], wall: Vec<Point2>, fine: f64) -> Result
 /// The walk state: the pieces made, and the current piece.
 struct Walk {
     fine: f64,
+    /// Where the spiral breaks: a revolution that cannot stay in its band.
+    breaks: Vec<Point2>,
     done: Vec<Piece>,
     cur: Vec<Point2>,
     core: Vec<Point2>,
@@ -212,6 +219,7 @@ fn chain(nodes: &[Node], top: usize, w: &mut Walk, depth: usize) -> Result<usize
         if !walked {
             w.push(&lap_from(a, k));
         }
+        w.breaks.push(ak);
         w.cut();
         if next == 0 {
             return Ok(nearest(b, ak));
@@ -289,7 +297,7 @@ pub(crate) fn control(s: &OrderedSet, p: &PlanarRegion, stock: &Stock, load: f64
         Ok(n) => n,
         Err(why) => return Ok(Err(why)),
     };
-    let mut w = Walk { fine: DENSE_PER_AE * ae, done: Vec::new(), cur: Vec::new(), core: Vec::new(), k: 0, at: None };
+    let mut w = Walk { fine: DENSE_PER_AE * ae, breaks: Vec::new(), done: Vec::new(), cur: Vec::new(), core: Vec::new(), k: 0, at: None };
     let seam = match chain(&nodes, 0, &mut w, 0) {
         Ok(k) => k,
         Err(why) => return Ok(Err(why)),
@@ -329,5 +337,29 @@ pub(crate) fn control(s: &OrderedSet, p: &PlanarRegion, stock: &Stock, load: f64
         let core = cores.get(rd.curve).is_some_and(|c| c.windows(2).any(|s| crate::seg_dist(rd.at, s[0], s[1]) <= 1e-6));
         if core && !beside(&out, rd.curve, rd.at, 2.0 * r + tol) { FRESH_CUT } else { SPIRAL_CORNER }
     };
-    Ok(Ok(finish(s, Outcome { curves: Some(out.clone()), marks, reads }, load, "offset spiral", reason)?))
+    let v = finish(s, Outcome { curves: Some(out.clone()), marks, reads }, load, "offset spiral", reason)?;
+    Ok(Ok(with_breaks(v, &w.breaks)?))
 }
+
+/// The verdict `v` with one status line note for the breaks of the spiral
+/// (none when it has none): their count and the first place.
+fn with_breaks<T>(v: Verdict<T>, breaks: &[Point2]) -> Result<Verdict<T>, Refusal> {
+    let Some(first) = breaks.first() else { return Ok(v) };
+    let text = format!("offset spiral: {} break(s), the first at ({:.3}, {:.3}): {SPIRAL_BREAK}", breaks.len(), first.x, first.y);
+    let note = Note::new(Stage::Load, text)?;
+    Ok(match v {
+        Verdict::Done { out, fallbacks, mut notes } => {
+            notes.push(note);
+            Verdict::Done { out, fallbacks, notes }
+        }
+        Verdict::Incomplete { out, gaps, mut notes } => {
+            notes.push(note);
+            Verdict::Incomplete { out, gaps, notes }
+        }
+        r @ Verdict::Refused(_) => r,
+    })
+}
+
+#[cfg(test)]
+#[path = "spiral_tests.rs"]
+mod tests;

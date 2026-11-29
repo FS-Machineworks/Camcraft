@@ -10,7 +10,7 @@
 
 use camcraft_pathkernel::guide::Family;
 use camcraft_pathkernel::link::Hop;
-use camcraft_pathkernel::load::{FRESH_CUT, LoadControl, PLAN_TOL, Reach, SPIRAL_CORNER, SPIRAL_FALLBACK};
+use camcraft_pathkernel::load::{FRESH_CUT, LoadControl, PLAN_TOL, Reach, SPIRAL_BREAK, SPIRAL_CORNER, SPIRAL_FALLBACK};
 use camcraft_pathkernel::plan::Step;
 use camcraft_pathkernel::{KernelRegion, MaterialSide, Point2, Refusal, Verdict};
 
@@ -56,6 +56,7 @@ fn k3_offset_rings_are_one_spiral_that_ends_in_the_wall_ring() {
     for (f, c) in spiral_cases() {
         let r = run(&kernel(f.load), &c, Default::default()).unwrap();
         assert!(load_fallbacks(&r).is_empty(), "{}: the spiral is made, no fallback: {:?}", f.name, notes(&r));
+        assert!(!notes(&r).iter().any(|n| n.contains(SPIRAL_BREAK)), "{}: the spiral does not break: {:?}", f.name, notes(&r));
         let curves = r.controlled.out().unwrap().set().curves().to_vec();
         let (wall, spiral) = curves.split_last().unwrap();
         // The wall ring: the last cut, closed, at the finish offset (on the
