@@ -41,19 +41,19 @@ fn square(s: f64) -> Vec<Point2> {
 }
 
 /// A closed 40 mm square pocket.
-fn square_pocket() -> Region {
+pub(super) fn square_pocket() -> Region {
     region(vec![square(40.0)])
 }
 
 /// The same pocket with a round island of radius 6 in its middle.
-fn island_pocket() -> Region {
+pub(super) fn island_pocket() -> Region {
     let mut hole = circle(0.0, 0.0, 6.0, 96);
     hole.reverse();
     region(vec![square(40.0), hole])
 }
 
 /// A closed pocket: no stock is known round it (the walls are the part).
-fn closed(start: PassStart) -> StartSide {
+pub(super) fn closed(start: PassStart) -> StartSide {
     StartSide { start, stock: None, around_part: false }
 }
 
