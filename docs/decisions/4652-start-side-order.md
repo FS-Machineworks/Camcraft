@@ -30,6 +30,18 @@ each curve its own sense in the walk:
   second sense, and a curve waits only for its neighbours of its own sense
   (`order/chain.rs`, `needs`).
 
+Round a part with the stock known, the 2D Pocket recipe
+(`crates/motion/src/machining2d/kernel_pocket.rs`) now asks for the rings
+of the distance from the part walls only (`RingRef::Part`), not of all the
+walls. This is the ring set of the old planner round a part (#3744: one
+ring set; Inside from the part out, Outside the same rings from the stock
+edge in). With the rings of all the walls, the lobes between the part and
+the stock edge each started at their core with a new entry (fig8 Auto:
+27 lifts against 18 of the old planner). With the part rings, the four
+band cases of `k6_pocket` lift 0 times. The recipe picks the reference
+from the area (round a part or not), not from the start side, so the
+guide still reads no start side.
+
 The direction rule is not changed: for each curve, climb puts its deeper
 neighbours on the right when they come later, else on the left. With the
 order of the old planner, this rule gives the direction of the old

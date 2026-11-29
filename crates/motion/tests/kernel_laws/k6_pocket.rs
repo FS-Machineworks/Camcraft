@@ -286,29 +286,30 @@ fn a_retract_height_under_the_clearance_is_named_not_raised_in_silence() {
 /// (was 9) on the dog bone. The walk after such a start cuts more at full
 /// width (disc full 204, was 173; dog bone full 361, was 103, leave 10,
 /// was 2): see `docs/decisions/4619-inside-lifts.md`. Since #4652 the
-/// start side keeps the old planner's meaning: the rings of the start
-/// side are cut first, and the lobes between the part and the stock edge
-/// and the rings of the other walls after them from their core out
-/// (`docs/decisions/4652-start-side-order.md`). Each lobe core starts with
-/// a helix in solid: disc Inside solid 3 (was 1), dog bone Inside solid 5
-/// (was 1), over 1385 / 1923 (was 1205 / 812), disc Inside full 2 (was
-/// 0). Outside starts at the stock edge: disc lifts 2 (was 4), full 47
-/// (was 204), over 182 (was 391); dog bone full 0 (was 361), over 150
-/// (was 707), lifts 9 (was 8: one more lift out of a lobe core).
+/// start side keeps the old planner's meaning round a part: the rings are
+/// the distance from the part walls only (`RingRef::Part`), Inside cuts
+/// them from the part out and Outside from the stock edge in
+/// (`docs/decisions/4652-start-side-order.md`). No lift is left (disc 4 / 4
+/// and dog bone 10 / 8 before), full width falls to 0 (dog bone Outside 1;
+/// was 0 / 204 / 0 / 361). The rings round the part cut at the load of
+/// their stepover where the old rings of all walls cut less: over 3507 /
+/// 422 / 2587 / 748 (was 1205 / 391 / 812 / 707; Waterline has no load
+/// control). The link law now holds on Inside (breaks L6 only, was
+/// link L6).
 #[test]
 fn pocket_2d_readings_of_the_kernel() {
     const TABLE: &[super::fixture::Row] = &[
         ("disc Inside",
-         "lifts 3 named 3 re 3 | cross 0 leave 5 | entry air 1 hole 0 col 0 solid 3 (plunge 0 ramp 0 helix 3 rapid 0) | over 1385 worst 180 full 2 | fallback 1",
-         "link L6"),
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 3507 worst 173 full 0 | fallback 2",
+         "L6"),
         ("disc Outside",
-         "lifts 2 named 2 re 2 | cross 0 leave 5 | entry air 1 hole 0 col 0 solid 2 (plunge 0 ramp 0 helix 2 rapid 0) | over 182 worst 180 full 47 | fallback 2",
+         "lifts 0 named 0 re 0 | cross 0 leave 5 | entry air 1 hole 0 col 0 solid 0 (plunge 0 ramp 0 helix 0 rapid 0) | over 422 worst 145 full 0 | fallback 2",
          "link L6"),
         ("dog bone Inside",
-         "lifts 7 named 7 re 7 | cross 0 leave 5 | entry air 1 hole 0 col 2 solid 5 (plunge 0 ramp 0 helix 5 rapid 0) | over 1923 worst 173 full 0 | fallback 1",
-         "link L6"),
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 2587 worst 173 full 0 | fallback 2",
+         "L6"),
         ("dog bone Outside",
-         "lifts 9 named 9 re 9 | cross 0 leave 5 | entry air 1 hole 0 col 4 solid 5 (plunge 0 ramp 0 helix 5 rapid 0) | over 150 worst 167 full 0 | fallback 2",
+         "lifts 0 named 0 re 0 | cross 0 leave 4 | entry air 1 hole 0 col 0 solid 0 (plunge 0 ramp 0 helix 0 rapid 0) | over 748 worst 180 full 1 | fallback 2",
          "link L6"),
     ];
     let mut cases = Vec::new();
