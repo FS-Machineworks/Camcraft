@@ -279,21 +279,27 @@ fn a_retract_height_under_the_clearance_is_named_not_raised_in_silence() {
 /// Since #4300 each entry plans in its level: Inside reads no crossing
 /// (was 1 on each part), and Outside comes down in the swath of the rings
 /// cut before (col 2) where it ramped into solid (disc ramp 4, over 362,
-/// full 172; dog bone ramp 8).
+/// full 172; dog bone ramp 8). Since #4619 the law kit reads the kernel's
+/// helix (straight chords on one circle) as a helix, not as a ramp; and a
+/// ring with a full-width stretch may start at a second-choice vertex when
+/// only that start stays down: Outside lifts 4 (was 5) on the disc and 8
+/// (was 9) on the dog bone. The walk after such a start cuts more at full
+/// width (disc full 204, was 173; dog bone full 361, was 103, leave 10,
+/// was 2): see `docs/decisions/4619-inside-lifts.md`.
 #[test]
 fn pocket_2d_readings_of_the_kernel() {
     const TABLE: &[super::fixture::Row] = &[
         ("disc Inside",
-         "lifts 4 named 4 re 4 | cross 0 leave 6 | entry air 2 hole 0 col 2 solid 1 (plunge 0 ramp 1 helix 0 rapid 0) | over 1205 worst 173 full 0 | fallback 2",
+         "lifts 4 named 4 re 4 | cross 0 leave 6 | entry air 2 hole 0 col 2 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 1205 worst 173 full 0 | fallback 2",
          "link L6"),
         ("disc Outside",
-         "lifts 5 named 5 re 5 | cross 0 leave 10 | entry air 2 hole 0 col 2 solid 2 (plunge 0 ramp 2 helix 0 rapid 0) | over 359 worst 180 full 173 | fallback 1",
+         "lifts 4 named 4 re 4 | cross 0 leave 10 | entry air 2 hole 0 col 1 solid 2 (plunge 0 ramp 0 helix 2 rapid 0) | over 391 worst 180 full 204 | fallback 1",
          "link L6"),
         ("dog bone Inside",
-         "lifts 10 named 10 re 10 | cross 0 leave 6 | entry air 2 hole 0 col 8 solid 1 (plunge 0 ramp 1 helix 0 rapid 0) | over 812 worst 173 full 0 | fallback 2",
+         "lifts 10 named 10 re 10 | cross 0 leave 6 | entry air 2 hole 0 col 8 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 812 worst 173 full 0 | fallback 2",
          "link L6"),
         ("dog bone Outside",
-         "lifts 9 named 9 re 9 | cross 0 leave 2 | entry air 2 hole 0 col 2 solid 6 (plunge 0 ramp 6 helix 0 rapid 0) | over 310 worst 180 full 103 | fallback 2",
+         "lifts 8 named 8 re 8 | cross 0 leave 10 | entry air 2 hole 0 col 1 solid 6 (plunge 0 ramp 0 helix 6 rapid 0) | over 707 worst 180 full 361 | fallback 1",
          "link L6"),
     ];
     let mut cases = Vec::new();

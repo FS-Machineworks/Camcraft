@@ -25,9 +25,12 @@ release, not kept in the code)
 1. **Second-choice starts.** A closed ring with a full-width stretch also
    gives its 8 vertices nearest the tool as second choices
    (`order/stage.rs`, `starts`). The walk's sort key is now
-   `(late, other, second, far)`: each first choice of the ready runs is
-   tried before a second choice. The walk takes a second choice only when
-   the link stage proves a stay-down link to it and to no first choice. If
+   `(late, second, other, after, far)`: each first choice of all the ready
+   runs is tried before a second choice, and of the second choices the one
+   that leaves the least of its curve after the stretch end (`after`, so
+   the stretch is cut as late as possible) comes first. The walk takes a
+   second choice only when the link stage proves a stay-down link to it
+   and to no first choice. If
    none is proved, the walk takes the first option (a first choice) and
    the link lifts with its reason, as before. On the first step (no tool
    position) the stretch end is still the one start.
@@ -35,11 +38,25 @@ release, not kept in the code)
    A lift at the stretch end costs a retract, a rapid and an entry, often
    into material (a helix). A start at a proved vertex keeps the tool down
    over cut ground.
-   The cost: on such a ring the stretch is not the last part of the ring.
-   The fig8 Inside engagement readings go up: `over` 10971 to 11388, `full`
-   912 to 1248 (the old planner: 528 and 51). L6 was already broken on
-   both planners for this case. The load stage (K3) names or slows the
-   stretch; it reads the marks, which go with their curves.
+   The cost: on such a ring the stretch is not the last part of the ring,
+   and the walk goes on from another tool position. The engagement
+   readings go up where a second choice is taken:
+   - fig8 Inside: `over` 10971 to 11388, `full` 912 to 1248 (the old
+     planner: 528 and 51);
+   - motion `k6_pocket` disc Outside: `full` 173 to 204;
+   - motion `k6_pocket` dog bone Outside: `over` 310 to 707, `full` 103 to
+     361, `leave` 2 to 10.
+   A run with the second choices turned off showed where the new
+   full-width samples are on the dog bone: in strips along the stock edge
+   (y = +-20, x = +-35). After the second-choice start the walk takes rings
+   in another order, and a ring runs before the cut that clears the strip
+   outside it. Each of those rings is "ready" by the walk's rule (its
+   neighbours within a tool diameter on the side the walk comes from are
+   cut). So the cause is the readiness rule, not the second choice: it is
+   follow-up work (filed as an issue from this PR). L6 was already broken
+   on each of these cases. The ordering of the second choices by `after`
+   did not change these readings (one second choice was proved at each
+   such step).
    Dropped: a higher `PICK_TRIES` (the tries were not the limit; the stretch
    rings had one start each); a second choice only on the vertices outside
    the stretch (it does not change which links the proof accepts, and it
@@ -66,7 +83,7 @@ now: lifts 24 named 24 re 24 | cross 0 leave 0 | entry air 3 hole 0 col 6 solid 
 ```
 
 The K4 pin `k4_link_rule_holds_and_each_lift_is_named` (pathkernel
-`laws`) reads 6 lifts on the pocket with an island, Auto and Inside (was
+`laws`) reads 5 lifts on the pocket with an island, Auto and Inside (was
 7); Outside stays 5. The other K4 cases stay at 0.
 
 **Cost of a change later.** The second choice is one branch of `starts`

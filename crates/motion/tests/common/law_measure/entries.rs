@@ -73,11 +73,13 @@ pub(super) struct Open {
 /// How far a point of a chord helix may lie off its circle, in mm.
 const ON_CIRCLE: f64 = 1e-3;
 
-/// True if the points `xy` lie on one circle: three of them span it and
-/// each lies on it. A helix posted as straight chords (the kernel posts no
-/// arc, #4619) is read as a helix, not as a ramp. A straight ramp (its
-/// points on a line) and a ramp along a ring that is not a circle are not.
-fn on_one_circle(xy: &[Point2]) -> bool {
+/// True if the points `xy` lie on one circle of radius `max_r` or less:
+/// three of them span it and each lies on it. A helix posted as straight
+/// chords (the kernel posts no arc, #4619) is read as a helix, not as a
+/// ramp; its circle fits in the tool's own disc. A straight ramp (its
+/// points on a line), a ramp along a ring that is not a circle and a ramp
+/// along a circular wall wider than the tool are not.
+fn on_one_circle(xy: &[Point2], max_r: f64) -> bool {
     let d = |a: Point2, b: Point2| (a.x - b.x).hypot(a.y - b.y);
     let Some(&a) = xy.first() else { return false };
     let Some(&b) = xy.iter().max_by(|p, q| d(a, **p).total_cmp(&d(a, **q))) else { return false };
@@ -92,7 +94,7 @@ fn on_one_circle(xy: &[Point2]) -> bool {
     let uy = a.y + ((b.x - a.x) * c2 - (c.x - a.x) * b2) / det;
     let centre = Point2::new(ux, uy);
     let r = d(centre, a);
-    r.is_finite() && xy.iter().all(|&p| (d(centre, p) - r).abs() <= ON_CIRCLE)
+    r.is_finite() && r <= max_r + ON_CIRCLE && xy.iter().all(|&p| (d(centre, p) - r).abs() <= ON_CIRCLE)
 }
 
 impl Open {
@@ -132,9 +134,9 @@ impl Open {
 
     /// Close the entry: a descent that met no material starts in a hole,
     /// in a cleared column or in air. A run of straight feeds on one circle
-    /// is a helix.
-    pub fn close(mut self, stock: &Stock) -> Entry {
-        if self.entry.kind == EntryKind::Ramp && on_one_circle(&self.xy) {
+    /// no wider than the tool (radius `tool_r`) is a helix.
+    pub fn close(mut self, stock: &Stock, tool_r: f64) -> Entry {
+        if self.entry.kind == EntryKind::Ramp && on_one_circle(&self.xy, tool_r) {
             self.entry.kind = EntryKind::Helix;
         }
         if self.entry.start != EntryStart::Solid {
