@@ -191,6 +191,16 @@ impl<'a> Ctx<'a> {
         self.checked::<()>(kind, Err(Refusal::new(Stage::Entry, super::LEAD_CROSSES)));
         false
     }
+    /// True when no stretch of the descent of `e` at the depth of the level
+    /// crosses a move of the level (#4629); else false, with the reason
+    /// [`super::DESCENT_CROSSES`] kept for the `kind` try.
+    pub fn descent_clear_of_level(&mut self, kind: super::EntryKind, e: &super::Entry) -> bool {
+        if !super::level::descent_at_depth(e).iter().any(|s| super::level::crosses(&self.avoid, s)) {
+            return true;
+        }
+        self.checked::<()>(kind, Err(Refusal::new(Stage::Entry, super::DESCENT_CROSSES)));
+        false
+    }
     /// Adds a note for the status line.
     pub fn note(&mut self, text: String) -> Result<(), Refusal> {
         self.notes.push(Note::new(Stage::Entry, text)?);
