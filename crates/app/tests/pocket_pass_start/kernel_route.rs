@@ -177,12 +177,11 @@ fn fig8_readings(start: PassStart) -> (Readings, Option<Readings>) {
     let unsafe_kind = |w: &&Warning| matches!(w, Warning::Gouge { .. } | Warning::RapidInStock { .. } | Warning::RapidInPart { .. } | Warning::PlungeIntoStock { .. });
     let bad: Vec<&Warning> = warns.iter().filter(unsafe_kind).collect();
     assert!(bad.is_empty(), "fig8 {start:?}: the verifier finds {bad:?}");
-    // #4300 (open): after a lift, the arc lead of the next air entry runs
-    // in from the air across the outer rings cut before it, at their depth,
-    // in cleared stock. The verifier reports each such pair as a Crossing,
-    // which blocks the post. It is the one kind that the kernel adds.
-    let mut old_blocking = kinds(&old_warns.iter().filter(|w| w.blocks_post()).cloned().collect::<Vec<_>>());
-    old_blocking.push("Crossing".to_owned());
+    // #4300: an entry after a lift once flew its arc lead in from the air
+    // across the outer rings cut before it, a Crossing that blocks the
+    // post. The entry now plans in its level: no lead crosses a move of it.
+    assert_eq!(crossings, 0, "fig8 {start:?}: no feed of the kernel crosses another");
+    let old_blocking = kinds(&old_warns.iter().filter(|w| w.blocks_post()).cloned().collect::<Vec<_>>());
     for k in kinds(&warns.iter().filter(|w| w.blocks_post()).cloned().collect::<Vec<_>>()) {
         assert!(old_blocking.contains(&k), "fig8 {start:?}: the kernel adds the blocking kind {k}");
     }

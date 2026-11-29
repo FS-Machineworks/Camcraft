@@ -276,20 +276,24 @@ fn a_retract_height_under_the_clearance_is_named_not_raised_in_silence() {
 /// in `docs/decisions/3752-kernel-pocket-recipe.md`. Since #4407 each exit
 /// fallback (a straight retract for a lead-out) and the retract at the
 /// clearance height are named notes, so L4 holds (`fallback` counts them).
+/// Since #4300 each entry plans in its level: Inside reads no crossing
+/// (was 1 on each part), and Outside comes down in the swath of the rings
+/// cut before (col 2) where it ramped into solid (disc ramp 4, over 362,
+/// full 172; dog bone ramp 8).
 #[test]
 fn pocket_2d_readings_of_the_kernel() {
     const TABLE: &[super::fixture::Row] = &[
         ("disc Inside",
-         "lifts 4 named 4 re 4 | cross 1 leave 6 | entry air 2 hole 0 col 2 solid 1 (plunge 0 ramp 1 helix 0 rapid 0) | over 1205 worst 173 full 0 | fallback 2",
+         "lifts 4 named 4 re 4 | cross 0 leave 6 | entry air 2 hole 0 col 2 solid 1 (plunge 0 ramp 1 helix 0 rapid 0) | over 1205 worst 173 full 0 | fallback 2",
          "link L6"),
         ("disc Outside",
-         "lifts 5 named 5 re 5 | cross 0 leave 10 | entry air 2 hole 0 col 0 solid 4 (plunge 0 ramp 4 helix 0 rapid 0) | over 362 worst 180 full 172 | fallback 1",
+         "lifts 5 named 5 re 5 | cross 0 leave 10 | entry air 2 hole 0 col 2 solid 2 (plunge 0 ramp 2 helix 0 rapid 0) | over 359 worst 180 full 173 | fallback 1",
          "link L6"),
         ("dog bone Inside",
-         "lifts 10 named 10 re 10 | cross 1 leave 6 | entry air 2 hole 0 col 8 solid 1 (plunge 0 ramp 1 helix 0 rapid 0) | over 812 worst 173 full 0 | fallback 2",
+         "lifts 10 named 10 re 10 | cross 0 leave 6 | entry air 2 hole 0 col 8 solid 1 (plunge 0 ramp 1 helix 0 rapid 0) | over 812 worst 173 full 0 | fallback 2",
          "link L6"),
         ("dog bone Outside",
-         "lifts 9 named 9 re 9 | cross 0 leave 2 | entry air 2 hole 0 col 0 solid 8 (plunge 0 ramp 8 helix 0 rapid 0) | over 310 worst 180 full 103 | fallback 2",
+         "lifts 9 named 9 re 9 | cross 0 leave 2 | entry air 2 hole 0 col 2 solid 6 (plunge 0 ramp 6 helix 0 rapid 0) | over 310 worst 180 full 103 | fallback 2",
          "link L6"),
     ];
     let mut cases = Vec::new();

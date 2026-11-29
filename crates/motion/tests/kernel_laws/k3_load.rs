@@ -46,11 +46,14 @@ impl StockRead for Left {
 /// constant engagement went from [344, 122, 81] to [350, 122, 87], the six
 /// new moves on the stock edge line. The path is the cuts-only path
 /// of the plan (`cuts_path_with`): the approach stretches are its feeds.
+/// Since #4300 each link is proved clear of the lead of the first entry:
+/// on the dog bone Outside with constant engagement two moves above the
+/// limit go (was [683, 143, 69]).
 const READ: [(&str, &str, [u32; 3], [u32; 3]); 4] = [
     ("disc", "Inside", [3507, 173, 0], [833, 173, 1]),
     ("disc", "Outside", [415, 145, 19], [350, 122, 87]),
     ("dog bone", "Inside", [2587, 173, 0], [581, 173, 1]),
-    ("dog bone", "Outside", [739, 180, 13], [683, 143, 69]),
+    ("dog bone", "Outside", [739, 180, 13], [681, 143, 67]),
 ];
 
 #[test]

@@ -7,6 +7,7 @@ use super::room::Ctx;
 use super::{Entry, EntryChoice, EntryKind, EntryPlanner, Exit, named};
 use super::{air, column, exit, hole, material};
 use crate::frame::Positive;
+use crate::link::Level;
 use crate::plan::Cut;
 use crate::region::KernelRegion;
 use crate::verdict::{Note, Refusal, Stage, Verdict};
@@ -195,7 +196,27 @@ fn attempt(k: EntryKind, ctx: &mut Ctx<'_>) -> Result<Option<Entry>, Refusal> {
 
 impl EntryPlanner for EntryStage {
     fn entry(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice) -> Result<Verdict<Entry>, Refusal> {
+        self.plan(first, r, cleared, e, Vec::new())
+    }
+
+    /// The entry in its level (#4300): the swath of the cuts and links made
+    /// at the depth of the level is a cleared column, and each lead
+    /// crosses no move of the level.
+    fn entry_in_level(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice, level: Level<'_>) -> Result<Verdict<Entry>, Refusal> {
+        let room = super::level::cleared_of(cleared, r, level)?;
+        self.plan(first, r, &room, e, super::level::moves(level))
+    }
+
+    fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal> {
+        exit::plan(self, last, r, cleared)
+    }
+}
+
+impl EntryStage {
+    /// The entry at the start of `first`, its leads clear of `avoid`.
+    fn plan(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice, avoid: Vec<super::level::Move>) -> Result<Verdict<Entry>, Refusal> {
         let mut ctx = Ctx::new(self, first, r, cleared, e)?;
+        ctx.avoid = avoid;
         if ctx.depth() >= self.heights.top() - KERNEL_TOL {
             let at = ctx.start.at();
             let proof = super::Proof::InAir(super::room::disc(at, super::ROOM_TOL)?);
@@ -220,9 +241,5 @@ impl EntryPlanner for EntryStage {
             Refusal::new(Stage::Entry, NO_SAFE_ENTRY).at(at).fix("pre-drill a hole at the start of the cut, or select a helix or ramp entry")
         }
         .after(&tried))
-    }
-
-    fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal> {
-        exit::plan(self, last, r, cleared)
     }
 }
