@@ -53,7 +53,7 @@ release, not kept in the code)
    outside it. Each of those rings is "ready" by the walk's rule (its
    neighbours within a tool diameter on the side the walk comes from are
    cut). So the cause is the readiness rule, not the second choice: it is
-   follow-up work (filed as an issue from this PR). L6 was already broken
+   follow-up work (#4679). L6 was already broken
    on each of these cases. The ordering of the second choices by `after`
    did not change these readings (one second choice was proved at each
    such step).
