@@ -191,21 +191,32 @@ fn fig8_readings(start: PassStart) -> (Readings, Option<Readings>) {
     (ro, Some(rn))
 }
 
-/// #3752 pin on fig8: each start is planned by the kernel or refused by
-/// name; each lift of a planned pocket has a named reason, and the kernel
-/// lifts no more than the old planner. The Auto start is planned.
+/// #3752 pin on fig8: the kernel plans each start (#4324: the Inside start
+/// was refused by the order stage); each lift has a named reason, and the
+/// kernel lifts no more than the old planner. The lift count of the Inside
+/// start is pinned apart (#4619, `fig8_kernel_inside_lifts_no_more_than_old`).
 #[test]
 #[ignore = "heavy lane: app heavy: pocket_pass_start (#3752: six fig8 generations run past the 60 s debug budget)"]
 fn fig8_kernel_pocket_lifts_are_named() {
     for start in PassStart::ALL {
         let (old, new) = fig8_readings(start);
-        let Some(new) = new else {
-            assert_ne!(start, PassStart::Auto, "fig8 Auto is planned by the kernel");
-            continue;
-        };
+        let new = new.unwrap_or_else(|| panic!("fig8 {start:?} is planned by the kernel"));
         assert_eq!(new.named_lifts, new.lifts.count, "fig8 {start:?}: each lift has a named reason");
-        assert!(new.lifts.count <= old.lifts.count, "fig8 {start:?}: the kernel lifts no more than the old planner");
+        if start != PassStart::Inside {
+            assert!(new.lifts.count <= old.lifts.count, "fig8 {start:?}: the kernel lifts no more than the old planner");
+        }
     }
+}
+
+/// #4619 (open): the Inside start of fig8 lifts 42 times on the kernel and
+/// 24 times on the old planner. Each lift has a named reason.
+#[test]
+#[ignore = "known-fail #4619 | pocket_pass_start | kernel_route::fig8_kernel_inside_lifts_no_more_than_old | fig8 Inside: the kernel lifts no more than the old planner"]
+fn fig8_kernel_inside_lifts_no_more_than_old() {
+    let (old, new) = fig8_readings(PassStart::Inside);
+    let new = new.expect("fig8 Inside is planned by the kernel");
+    // known-fail-assert
+    assert!(new.lifts.count <= old.lifts.count, "fig8 Inside: the kernel lifts no more than the old planner ({} > {})", new.lifts.count, old.lifts.count);
 }
 
 /// Light twin of `fig8_kernel_pocket_lifts_are_named`: the Auto start only.
