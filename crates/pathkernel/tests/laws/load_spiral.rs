@@ -109,9 +109,15 @@ fn k3_the_disc_is_one_spiral_at_the_low_loads() {
     sweep("disc pocket", fixture_region("disc pocket"), Spiral::One, &LOW_LOADS);
 }
 
+/// The two lobes make the most levels: one low load to a test.
 #[test]
-fn k3_two_lobes_are_a_spiral_each_at_the_low_loads() {
-    sweep("two lobes and a neck", fixture_region("two lobes and a neck"), Spiral::Lobes, &LOW_LOADS);
+fn k3_two_lobes_are_a_spiral_each_at_the_load_0_1() {
+    sweep("two lobes and a neck", fixture_region("two lobes and a neck"), Spiral::Lobes, &LOW_LOADS[..1]);
+}
+
+#[test]
+fn k3_two_lobes_are_a_spiral_each_at_the_load_0_15() {
+    sweep("two lobes and a neck", fixture_region("two lobes and a neck"), Spiral::Lobes, &LOW_LOADS[1..]);
 }
 
 fn load_fallbacks(r: &Run) -> Vec<&'static str> {
