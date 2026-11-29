@@ -208,12 +208,19 @@ impl EntryPlanner for EntryStage {
     }
 
     fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal> {
-        exit::plan(self, last, r, cleared)
+        exit::plan(self, last, r, cleared, &[])
+    }
+
+    /// The exit in its level (#4629): each lead-out arc tried crosses no
+    /// move of the level; where none fits, the tool goes straight up.
+    fn exit_in_level(&self, last: &Cut, r: &KernelRegion, cleared: &Region, level: Level<'_>) -> Result<Exit, Refusal> {
+        exit::plan(self, last, r, cleared, &super::level::moves(level))
     }
 }
 
 impl EntryStage {
-    /// The entry at the start of `first`, its leads clear of `avoid`.
+    /// The entry at the start of `first`, its leads and its descent at the
+    /// depth of the level clear of `avoid`.
     fn plan(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice, avoid: Vec<super::level::Move>) -> Result<Verdict<Entry>, Refusal> {
         let mut ctx = Ctx::new(self, first, r, cleared, e)?;
         ctx.avoid = avoid;
@@ -224,7 +231,11 @@ impl EntryStage {
             return named(entry, e, ABOVE, above_notes(e.asked())?);
         }
         for k in order(e.asked()) {
-            if let Some(entry) = attempt(k, &mut ctx)? {
+            // A descent that feeds at the depth of the level across a move
+            // of it is a named miss (#4629): the next kind is tried.
+            let found = attempt(k, &mut ctx)?;
+            let found = found.filter(|en| ctx.descent_clear_of_level(k, en));
+            if let Some(entry) = found {
                 let mut notes = rejected_notes(&ctx.rejected)?;
                 notes.append(&mut ctx.notes);
                 return named(entry, e, missed(e.asked()), notes);
