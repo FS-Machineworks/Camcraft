@@ -1,7 +1,8 @@
 //! One level of a path kernel recipe (#3752, K6 of #4023): the stages in
 //! the record's order - guide, order, load, then the cuts with a proved
 //! link between each two, an entry after each lift and before the first
-//! cut, and the exit after the last cut. The caller gives the region of
+//! cut (in its level: its lead crosses no move of the level, #4300), and
+//! the exit after the last cut. The caller gives the region of
 //! the level, the recipe and the stage state of the level (its stock
 //! reader and its cleared area). The stage verdicts are kept as text for
 //! the status line: each fallback and each note of a stage. A gap of an
@@ -12,7 +13,7 @@
 //! (`crates/pathkernel/tests/laws/kit.rs`).
 
 use crate::geo2d::{Point2, Region};
-use camcraft_pathkernel::entry::{EntryPlanner, EntryStage};
+use camcraft_pathkernel::entry::{EntryPlanner, EntryStage, lead_path};
 use camcraft_pathkernel::guide::{GuidePlanner, Guides};
 use camcraft_pathkernel::link::{Hop, Level, LinkProof, LinkStage, LinkTally};
 use camcraft_pathkernel::load::{LoadPlanner, LoadStage, StockRead};
@@ -111,10 +112,11 @@ pub fn plan_level(region: &KernelRegion, recipe: &Recipe, s: &LevelStages<'_>) -
     let mut links: Vec<Vec<Point2>> = Vec::new();
     let mut steps = Vec::with_capacity(cuts.len().saturating_mul(2).saturating_add(2));
     for (i, cut) in cuts.iter().enumerate() {
+        let (made, planned) = (cuts.get(..i).unwrap_or_default(), cuts.get(i..).unwrap_or_default());
         let lifted = match i.checked_sub(1).and_then(|j| cuts.get(j)) {
             None => true,
             Some(prev) => {
-                let level = Level::new(cuts.get(..i).unwrap_or_default(), cuts.get(i..).unwrap_or_default()).with_links(&links);
+                let level = Level::new(made, planned).with_links(&links);
                 let hop = LinkStage.link(prev, cut, region, level, recipe.link(), &mut tally);
                 if let Hop::Stay(path) = &hop {
                     links.push(path.points());
@@ -125,7 +127,11 @@ pub fn plan_level(region: &KernelRegion, recipe: &Recipe, s: &LevelStages<'_>) -
             }
         };
         if lifted {
-            let e = take(s.entry.entry(cut, region, s.cleared, recipe.entry())?, &mut notes, &mut gaps)?;
+            // The entry in its level (#4300): its lead crosses no move made
+            // or planned, and a later link or lead does not cross it.
+            let level = Level::new(made, planned).with_links(&links);
+            let e = take(s.entry.entry_in_level(cut, region, s.cleared, recipe.entry(), level)?, &mut notes, &mut gaps)?;
+            links.extend(lead_path(&e));
             steps.push(Step::Entry(e));
         }
         steps.push(Step::Cut(cut.clone()));

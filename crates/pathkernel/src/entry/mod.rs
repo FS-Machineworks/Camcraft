@@ -17,6 +17,7 @@ mod air;
 mod column;
 mod exit;
 mod hole;
+mod level;
 mod material;
 mod proof;
 mod room;
@@ -29,6 +30,7 @@ pub use proof::{
     Area, BAD_AREA, Entry, Hole, LEAD_GAP, LEAD_NOT_FLAT, LEAD_OFF_ROOM, LEAD_SHORT, Lead, NO_DESCENT, NO_HOLE, OFF_PROOF,
     PLUNGE_NOT_ALLOWED, Proof, WRONG_PROOF,
 };
+pub use level::{LEAD_CROSSES, lead_path};
 pub use room::{NO_DIRECTION, ROOM_TOL};
 pub(crate) use room::legal_room;
 pub use stage::{
@@ -36,6 +38,7 @@ pub use stage::{
 };
 
 use crate::frame::Positive;
+use crate::link::Level;
 use crate::plan::Cut;
 use crate::region::KernelRegion;
 use crate::verdict::{Fallback, Refusal, Stage, Verdict};
@@ -198,7 +201,15 @@ impl EntryChoice {
 /// asked one names its [`Fallback`] (law 4, #4178): [`named`] builds it. A
 /// planner that finds no safe entry returns `Err` with a named reason; it
 /// never returns [`Verdict::Refused`] or [`Verdict::Incomplete`].
+///
+/// `entry_in_level` is the entry of a cut in its level (#4300): its lead
+/// crosses no cut, no stay-down link and no lead of `level`. The provided
+/// form plans with `entry` and refuses a lead that crosses
+/// ([`LEAD_CROSSES`]); a planner that reads the level overrides it.
 pub trait EntryPlanner {
     fn entry(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice) -> Result<Verdict<Entry>, Refusal>;
+    fn entry_in_level(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice, level: Level<'_>) -> Result<Verdict<Entry>, Refusal> {
+        level::checked(self.entry(first, r, cleared, e)?, level)
+    }
     fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal>;
 }

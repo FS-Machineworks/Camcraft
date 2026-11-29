@@ -9,7 +9,7 @@
 
 use std::fmt;
 
-use camcraft_pathkernel::entry::{Entry, EntryPlanner};
+use camcraft_pathkernel::entry::{Entry, EntryPlanner, lead_path};
 use camcraft_pathkernel::guide::{Curve, GuidePlanner, GuideSet};
 use camcraft_pathkernel::link::{Hop, Level, LinkProof, LinkTally};
 use camcraft_pathkernel::load::{Controlled, LoadPlanner, StockRead};
@@ -252,10 +252,11 @@ pub fn run(p: &Planners, c: &Case, side: StartSide) -> Result<Run, Refusal> {
     let mut paths: Vec<Vec<Point2>> = Vec::new();
     let mut entries = Vec::new();
     for (i, cut) in cuts.iter().enumerate() {
+        let (made, planned) = (cuts.get(..i).unwrap_or_default(), cuts.get(i..).unwrap_or_default());
         let lifted = match i.checked_sub(1).and_then(|j| cuts.get(j)) {
             None => true,
             Some(prev) => {
-                let level = Level::new(cuts.get(..i).unwrap_or_default(), cuts.get(i..).unwrap_or_default()).with_links(&paths);
+                let level = Level::new(made, planned).with_links(&paths);
                 let hop = p.link.link(prev, cut, &region, level, c.recipe.link(), &mut tally);
                 if let Hop::Stay(path) = &hop {
                     paths.push(path.points());
@@ -266,7 +267,9 @@ pub fn run(p: &Planners, c: &Case, side: StartSide) -> Result<Run, Refusal> {
             }
         };
         if lifted {
-            let (v, e) = live(p.entry.entry(cut, &region, &cleared, c.recipe.entry())?)?;
+            let level = Level::new(made, planned).with_links(&paths);
+            let (v, e) = live(p.entry.entry_in_level(cut, &region, &cleared, c.recipe.entry(), level)?)?;
+            paths.extend(lead_path(&e));
             steps.push(Step::Entry(e));
             entries.push(v);
         }

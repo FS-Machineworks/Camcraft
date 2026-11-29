@@ -109,7 +109,7 @@ pub(super) fn air_zone(p: &PlanarRegion, approach: f64) -> Result<(Region, Optio
 }
 
 /// The context of one entry: the stage, the region, the user's choice, the
-/// cut start and direction, and the legal room.
+/// cut start and direction, the legal room and the moves of the level.
 pub(super) struct Ctx<'a> {
     pub stage: &'a EntryStage,
     pub region: &'a PlanarRegion,
@@ -125,6 +125,9 @@ pub(super) struct Ctx<'a> {
     /// named reason (#4407): never dropped, they go to the notes of the
     /// entry or to the final refusal.
     pub rejected: Vec<(super::EntryKind, &'static str)>,
+    /// The moves of the level at its depth that a lead must not cross
+    /// (#4300); empty for an entry planned without its level.
+    pub avoid: Vec<super::level::Move>,
 }
 
 /// Refusal reason: a first cut with no direction at its start.
@@ -142,7 +145,7 @@ impl<'a> Ctx<'a> {
             .ok_or_else(|| Refusal::new(Stage::Entry, NO_DIRECTION).at(start.at()))?;
         let legal = legal_room(region)?;
         let legal_area = Area::new(legal.clone())?;
-        Ok(Self { stage, region, choice, cleared, cut, start, dir, legal, legal_area, notes: Vec::new(), rejected: Vec::new() })
+        Ok(Self { stage, region, choice, cleared, cut, start, dir, legal, legal_area, notes: Vec::new(), rejected: Vec::new(), avoid: Vec::new() })
     }
     pub fn tool(&self) -> ToolShape {
         self.region.tool()
@@ -174,7 +177,19 @@ impl<'a> Ctx<'a> {
         if crate::near(from, s) {
             return Ok(None);
         }
+        if super::level::crosses(&self.avoid, &[from, s]) {
+            return Err(Refusal::new(Stage::Entry, super::LEAD_CROSSES).at(from));
+        }
         super::Lead::new(vec![self.at_depth(from)?, self.at_depth(s)?], &self.legal_area).map(Some)
+    }
+    /// True when `path` crosses no move of the level (#4300); else false,
+    /// with the reason [`super::LEAD_CROSSES`] kept for the `kind` try.
+    pub fn clear_of_level(&mut self, kind: super::EntryKind, path: &[Point2]) -> bool {
+        if !super::level::crosses(&self.avoid, path) {
+            return true;
+        }
+        self.checked::<()>(kind, Err(Refusal::new(Stage::Entry, super::LEAD_CROSSES)));
+        false
     }
     /// Adds a note for the status line.
     pub fn note(&mut self, text: String) -> Result<(), Refusal> {
