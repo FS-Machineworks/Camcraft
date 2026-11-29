@@ -75,19 +75,30 @@ pub fn set_gap(a: &[&Curve], b: &[&Curve]) -> (f64, String) {
     worst
 }
 
+/// The form of two cuts (#4558): the closed flag and the exact circle. A
+/// form that differs is the reason; else the gap of the two circles (0
+/// with no circle). [`cut_gap`] reads it, and so does the motion-level
+/// old-against-new comparison (#4634), which includes this file.
+pub fn form_gap(a: &Curve, b: &Curve) -> Result<f64, &'static str> {
+    if a.closed() != b.closed() {
+        return Err("the closed flag differs (a closing move is lost or added)");
+    }
+    match (a.arc(), b.arc()) {
+        (None, None) => Ok(0.0),
+        (Some(x), Some(y)) => Ok(dist(x.center(), y.center()).max((x.radius() - y.radius()).abs())),
+        _ => Err("the exact circle differs (an arc is lost or added)"),
+    }
+}
+
 /// The gap of two emitted cuts (#4558): the emitter moves along the
 /// polyline of a curve (a closed curve back to its start) and as arcs where
 /// the curve holds an exact circle. So the closed flag and the circle count,
 /// and the polyline with its closing move is compared point by point (the
 /// depth too). A closed flag or a circle that differs is an infinite gap.
 pub fn cut_gap(a: &Curve, b: &Curve) -> (f64, &'static str) {
-    if a.closed() != b.closed() {
-        return (f64::INFINITY, "the closed flag differs (a closing move is lost or added)");
-    }
-    let arc = match (a.arc(), b.arc()) {
-        (None, None) => 0.0,
-        (Some(x), Some(y)) => dist(x.center(), y.center()).max((x.radius() - y.radius()).abs()),
-        _ => return (f64::INFINITY, "the exact circle differs (an arc is lost or added)"),
+    let arc = match form_gap(a, b) {
+        Ok(g) => g,
+        Err(what) => return (f64::INFINITY, what),
     };
     let ring = |c: &Curve| {
         let mut v = c.pts().to_vec();

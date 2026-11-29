@@ -47,8 +47,12 @@ pub fn check_link(run: &Result<Run, Refusal>, c: &Case) -> LawVerdict {
     if c.no_split {
         m.push(Measure::new(f64::from(lifts), 0.0, format!("lifts on a fixture with no split ring: {by_reason:?}"), None));
     }
+    // #4236: the chain region of a trace has no area to read a stay link
+    // against; with no stay link, the lift counts are the whole rule.
+    let stays = steps.iter().any(|s| matches!(s, Step::Link(Hop::Stay(_))));
     let p = match planar(&r.region) {
         Ok(p) => p,
+        Err(_) if !stays => return judge(Law::Link, m),
         Err(e) => {
             // #4406: the stay links are not read: never held.
             m.push(Measure::refusal("the stay links", &e));

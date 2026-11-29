@@ -35,9 +35,7 @@ pub fn check_l5(run: &Result<Run, Refusal>, c: &Case) -> LawVerdict {
         Ok(r) => r,
         Err(e) => return refused(Law::L5, e),
     };
-    let Ok(tool_r) = planar(&r.region).map(|p| p.tool().radius()) else {
-        return judge(Law::L5, vec![Measure::new(f64::INFINITY, 0.0, "the region is not planar", None)]);
-    };
+    let tool_r = r.region.tool().radius();
     let Some(w) = walk(&r.plan, &c.stock, tool_r) else {
         return judge(Law::L5, vec![Measure::new(f64::INFINITY, 0.0, NO_STOCK, None)]);
     };

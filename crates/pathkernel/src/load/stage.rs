@@ -17,7 +17,7 @@ use crate::guide::{Curve, GuideSet, Mark, Span};
 use crate::order::OrderedSet;
 use crate::region::KernelRegion;
 use crate::verdict::{Fallback, Note, Refusal, Stage, Verdict};
-use crate::{KERNEL_TOL, Point2, near, seg_dist};
+use crate::{KERNEL_TOL, Point2, Region, near, seg_dist};
 
 /// The limit (ae/D) that the stage states when the load choice has none
 /// (`None` and `Trochoidal`): a contact angle of 90 degrees, half the
@@ -26,6 +26,9 @@ pub const DEFAULT_LIMIT: f64 = 0.5;
 
 /// Refusal reason: a region that is not planar.
 pub const LOAD_NOT_PLANAR: &str = "the load stage reads planar regions only";
+/// Refusal reason: a load control that changes the curves, asked on the
+/// chain region of a trace (#4236): it needs the area round the curves.
+pub const LOAD_NEEDS_AREA: &str = "constant engagement and trochoidal load control need an area region: a trace has only its chains";
 /// Refusal reason: the stock reach of constant engagement (Adaptive).
 pub const STOCK_REACH_ELSEWHERE: &str =
     "constant engagement on the in-process stock (Adaptive) is planned by the HSM planner behind the load trait, not by this stage";
@@ -62,8 +65,13 @@ impl LoadStage {
 
 impl LoadPlanner for LoadStage {
     fn control(&self, s: OrderedSet, r: &KernelRegion, stock: &dyn StockRead, lc: &LoadControl, tool_r: f64) -> Result<Verdict<Controlled>, Refusal> {
-        let p = r.planar().ok_or(Refusal::new(Stage::Load, LOAD_NOT_PLANAR))?;
         let tool_r = Positive::new(Stage::Load, tool_r)?.get();
+        let Some(p) = r.planar() else {
+            return match r.chains() {
+                Some(_) => trace_control(&s, stock, lc, self.limit.get(), tool_r),
+                None => Err(Refusal::new(Stage::Load, LOAD_NOT_PLANAR)),
+            };
+        };
         let base = Stock::new(p.center(), stock, tool_r)?;
         match lc {
             LoadControl::None => {
@@ -84,6 +92,22 @@ impl LoadPlanner for LoadStage {
             LoadControl::Trochoidal(t) => trochoid::control(&s, p, &base, t, self.limit.get(), tool_r),
         }
     }
+}
+
+/// The load stage on the chain region of a trace (#4236): no control
+/// reads the cuts as they are, over the stock round the swath of the
+/// curves, and names each cut above the limit. Each mode that changes the
+/// curves needs the area round them, so it is refused by name.
+fn trace_control(s: &OrderedSet, stock: &dyn StockRead, lc: &LoadControl, limit: f64, tool_r: f64) -> Result<Verdict<Controlled>, Refusal> {
+    if !matches!(lc, LoadControl::None) {
+        return Err(Refusal::new(Stage::Load, LOAD_NEEDS_AREA).fix("use no load control for a trace"));
+    }
+    let paths: Vec<Vec<Point2>> = s.curves().iter().map(|c| c.pts().iter().map(|q| q.at()).collect()).collect();
+    let swath = Region::sweep(&paths, tool_r).map_err(|e| crate::geo_refusal(Stage::Load, &e, super::LOAD_GEOMETRY, super::LOAD_GEOMETRY_INVALID))?;
+    let base = Stock::new(&swath, stock, tool_r)?;
+    let reads = read(&base, s.curves(), tool_r);
+    let out = Outcome { curves: None, marks: s.marks().to_vec(), reads };
+    finish(s, out, limit, "no load control", |_| NO_CONTROL)
 }
 
 /// What a mode gives to [`finish`]: the new curves in cut order (`None`:
