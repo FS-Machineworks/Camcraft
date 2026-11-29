@@ -23,7 +23,7 @@
 
 use crate::cl::Toolpath;
 use crate::entry::Entry3D;
-use crate::geo2d::{Point2, Region};
+use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Point3;
 use crate::kernel_emit::{EmitFeeds, EmitHeights, LevelPlan, emit_levels};
 use crate::links::Link;
@@ -73,6 +73,9 @@ struct AreaStock<'a>(&'a Region);
 impl StockRead for AreaStock<'_> {
     fn material_at(&self, p: Point2) -> Option<bool> {
         Some(self.0.contains(p))
+    }
+    fn boundary(&self) -> Vec<&Loop> {
+        self.0.loops().iter().collect()
     }
 }
 
