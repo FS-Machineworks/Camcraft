@@ -13,7 +13,7 @@
 
 use super::air::arc_onto;
 use super::proof::{Area, Lead};
-use super::room::{ROOM_TOL, geo, legal_room, path_of, planar, unit};
+use super::room::{ROOM_TOL, geo, legal_room, path_of, room_of, unit};
 use super::stage::EntryStage;
 use crate::frame::PlanePoint;
 use crate::plan::Cut;
@@ -147,13 +147,13 @@ fn free_room(last: &Cut, p: &crate::region::PlanarRegion, cleared: &Region) -> R
 /// The exit of `last`: a lead-out arc where it fits, at the asked radius or
 /// a smaller one, on the side where the tool cuts nothing; else none.
 pub(super) fn plan(stage: &EntryStage, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal> {
-    let p = planar(r)?;
+    let p = room_of(r, last)?;
     let (retract, top) = (stage.heights().retract(), stage.heights().top());
     let straight = |why: &'static str| Exit::proved(last, None, retract, top)?.without_lead_out(why);
     let Some((end, dir)) = end_of(last) else {
         return straight(NO_END_DIRECTION);
     };
-    let room = free_room(last, p, cleared)?;
+    let room = free_room(last, &p, cleared)?;
     if room.is_empty() || room.area() <= 0.0 {
         return straight(NO_LEAD_OUT_ROOM);
     }

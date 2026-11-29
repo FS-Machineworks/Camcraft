@@ -48,6 +48,8 @@ mod guide_rows;
 mod guide_trace;
 #[path = "laws/kind_pocket.rs"]
 mod kind_pocket;
+#[path = "laws/kind_trace.rs"]
+mod kind_trace;
 #[path = "laws/kit.rs"]
 mod kit;
 #[path = "laws/kit_geo.rs"]
