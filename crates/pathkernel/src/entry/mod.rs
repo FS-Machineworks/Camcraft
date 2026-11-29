@@ -30,7 +30,7 @@ pub use proof::{
     Area, BAD_AREA, Entry, Hole, LEAD_GAP, LEAD_NOT_FLAT, LEAD_OFF_ROOM, LEAD_SHORT, Lead, NO_DESCENT, NO_HOLE, OFF_PROOF,
     PLUNGE_NOT_ALLOWED, Proof, WRONG_PROOF,
 };
-pub use level::{LEAD_CROSSES, lead_path};
+pub use level::{DESCENT_CROSSES, LEAD_CROSSES, LEAD_OUT_CROSSES, descent_at_depth, lead_path};
 pub use room::{NO_DIRECTION, ROOM_TOL};
 pub(crate) use room::legal_room;
 pub use stage::{
@@ -205,11 +205,21 @@ impl EntryChoice {
 /// `entry_in_level` is the entry of a cut in its level (#4300): its lead
 /// crosses no cut, no stay-down link and no lead of `level`. The provided
 /// form plans with `entry` and refuses a lead that crosses
-/// ([`LEAD_CROSSES`]); a planner that reads the level overrides it.
+/// ([`LEAD_CROSSES`]), and a descent whose stretch at the depth of the
+/// level crosses ([`DESCENT_CROSSES`], #4629); a planner that reads the
+/// level overrides it.
+///
+/// `exit_in_level` is the exit of the last cut in its level (#4629): its
+/// lead-out crosses no move of `level`. The provided form plans with `exit`
+/// and drops a lead-out that crosses: the tool goes straight up, and the
+/// exit names the fallback [`LEAD_OUT_CROSSES`].
 pub trait EntryPlanner {
     fn entry(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice) -> Result<Verdict<Entry>, Refusal>;
     fn entry_in_level(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice, level: Level<'_>) -> Result<Verdict<Entry>, Refusal> {
         level::checked(self.entry(first, r, cleared, e)?, level)
     }
     fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal>;
+    fn exit_in_level(&self, last: &Cut, r: &KernelRegion, cleared: &Region, level: Level<'_>) -> Result<Exit, Refusal> {
+        level::checked_exit(self.exit(last, r, cleared)?, level)
+    }
 }
