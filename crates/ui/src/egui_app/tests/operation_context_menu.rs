@@ -110,7 +110,7 @@ fn saved_cut_recipe_menu_saves_and_confirms_replacement() {
     click_save_dialog_button(&mut h, "Save");
     assert_eq!(
         cut_recipe::load(&library).expect("saved recipe"),
-        [original.clone()]
+        std::slice::from_ref(&original)
     );
 
     let mut previous = original.clone();
@@ -122,13 +122,13 @@ fn saved_cut_recipe_menu_saves_and_confirms_replacement() {
         click_save_dialog_button(&mut h, "Save");
         assert_eq!(
             cut_recipe::load(&library).expect("existing recipe"),
-            [previous.clone()]
+            std::slice::from_ref(&previous)
         );
         click_save_dialog_button(&mut h, decision);
         if decision == "Cancel" {
             assert_eq!(
                 cut_recipe::load(&library).expect("canceled replacement"),
-                [previous.clone()]
+                std::slice::from_ref(&previous)
             );
         }
     }
