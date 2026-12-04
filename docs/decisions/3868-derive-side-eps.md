@@ -26,4 +26,7 @@ two `#3750` `pocket_band` goldens (`pocket_band_inside.cl`,
 `pocket_band_outside.cl`) updated for the 10 um boundary shift.
 Pinned by `the_side_tolerance_keeps_a_real_short_wall_and_drops_a_flat_sliver`
 and `the_side_tolerance_covers_a_sharp_corner_without_splitting_into_walls`
-in `crates/motion/src/machining2d/ring_side_tests.rs`.
+in `crates/motion/src/machining2d/ring_side_tests.rs`. The 10 to 19 um CL
+coordinate shifts in `pocket_band_inside.cl` and `pocket_band_outside.cl`
+(for example, outside arc X moves from `15849` to `15830`, 19 um) carry a
+breaking release classification under **The class follows the diff**.
