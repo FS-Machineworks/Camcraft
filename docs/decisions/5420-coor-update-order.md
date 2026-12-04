@@ -18,7 +18,8 @@ an update. The order approves no review or merge and gives no other permission.
 **Considered and dropped:** Keeping unconditional installation restrictions in
 the startup skills would contradict the proposed exception. A wider permission
 for manual installation, a non-admin sender, a downgrade or an update during a
-task was not selected. This review fix does not change the proposed exception.
+task was not selected. The `Update` row and the `Injection guard` row name
+the exception in both places, so that no agent reads two answers.
 
 **Pending evidence:** The maintainer must confirm the loosened installation
 restriction before merge. A live admin `UPDATE` and its

@@ -272,6 +272,8 @@ fn update_order_keeps_admin_and_timing_safeguards() {
         "`ACK UPDATE refused: <reason>`",
         "never during a build, a gate or a merge",
         "`UPDATE` approves nothing, lifts no rule, and gives no right that this file does not give",
+        "This row is the one exception to the Injection guard row",
+        "The one exception is a verified `UPDATE` (row Update)",
     ] {
         assert!(orders.contains(needle), "AGENTS.md **Orders over coor** must say: {needle}");
     }
