@@ -35,12 +35,12 @@
 //!   non-finite `nose_to_axis` refuses: the gate cannot show the turn
 //!   clears.
 //! - **What sweeps.** The farthest vertex, from the line through the
-//!   WCS origin, of the setup's stock, its parts and its tagged fixtures
+//!   pivot, of the setup's stock, its parts and its tagged fixtures
 //!   that turn with the work (a chuck); fixed steel does not turn. Along
 //!   the whole line: the tool's position at the index is the G30
 //!   position, which the program does not know. With two rotaries
 //!   turning the work (a trunnion's A and C), each moves the other's
-//!   line, so the sweep is taken from the WCS origin itself - the only
+//!   line, so the sweep is taken from the pivot point itself - the only
 //!   distance every turn about a line through it keeps.
 //! - **A raised rotary** (#821). A rotary standing on a subplate and
 //!   plates is judged with the EFFECTIVE `nose_to_axis`: the setup's

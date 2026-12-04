@@ -212,6 +212,35 @@ fn one_rotary_measures_from_its_line_through_the_stated_pivot() {
 }
 
 #[test]
+fn the_face_the_rotary_stands_on_is_judged_about_the_stated_pivot_too() {
+    // The standing clause (`posting_swing_standing.rs`) takes the same
+    // pivot. Case 2's boxes on the A alone, whose line stands `h` over a
+    // face: the sweep about the WCS origin clears it, the real one does not.
+    let up = PLATE[2] - A_OVER_FACE;
+    let from_wcs = BLOCK[1].hypot(200.0);
+    let from_pivot = BLOCK[1].hypot(200.0 + up);
+    let h = from_pivot + MARGIN_MM - 1.0;
+    assert!(h - from_wcs >= MARGIN_MM);
+    let mut m = trunnion(300.0, false);
+    for a in m.axes.iter_mut().filter(|a| a.name == "A") {
+        a.axis_to_table = Some(h);
+    }
+    let (world, mut history) = job(m, 0.0, 200.0);
+    let face = |r: &GateReport| -> Vec<String> {
+        r.problems.iter().filter(|p| p.contains("into the face the rotary stands on")).cloned().collect()
+    };
+    let report = posting::verification_report(&world);
+    assert!(face(&report).is_empty() && not_stated(&report), "{report:?}");
+    run(&world, &mut history, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0, 0.0, up])), "state the pivot");
+    let report = posting::verification_report(&world);
+    let lines = face(&report);
+    assert_eq!(lines.len(), 1, "{:?}", report.problems);
+    assert!(lines[0].contains(&format!("sweep {from_pivot:.3} mm about the A centerline")), "{}", lines[0]);
+    assert!(lines[0].contains("a clearance of 4.000 mm"), "{}", lines[0]);
+    assert!(swing(&report).is_empty(), "the tip is far above: {:?}", report.problems);
+}
+
+#[test]
 fn the_figure_is_one_undoable_command_that_refuses_bad_input() {
     let (world, mut history) = job(trunnion(230.0, true), 0.0, 200.0);
     assert_eq!(swing_pivot::stated(&world, Some("Setup1")), None);

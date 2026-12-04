@@ -127,7 +127,7 @@ fn fixed_strike(
                 .ok_or_else(|| format!("it reaches across the {letter} centerline over the work's length"))?
         }
         None => box_distance(&ranges(&pts, |v| v))
-            .ok_or_else(|| "it holds the WCS origin the stacked rotaries turn the work about".to_string())?,
+            .ok_or_else(|| "it holds the point the stacked rotaries turn the work about".to_string())?,
     };
     Ok((s.r + MARGIN_MM > d).then_some(d))
 }
