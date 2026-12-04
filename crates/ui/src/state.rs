@@ -1816,6 +1816,13 @@ pub struct State {
     /// Viewport image rect in logical screen coords; the shell publishes it
     /// each frame, `interact` hit-tests pointer events against it.
     pub viewport_rect: ([f32; 2], [f32; 2]),
+    /// #5354: the workspace ground in logical screen coords - the whole
+    /// central area the 3D target covers, under the cards. Only drawing
+    /// reads it (`egui_app::view_lens`); picks read `viewport_rect`.
+    pub ground_rect: ([f32; 2], [f32; 2]),
+    /// #5354 review: the frame's one lens decision, made right after the
+    /// 3D target is sized; the 3D pass and the viewport pane both read it.
+    pub(crate) view_cut: crate::egui_app::view_lens::Cut,
     /// Live viewport drag (orbit/pan/zoom), driven by the shell's pointer layer.
     pub drag: Option<DragMode>,
     /// The nav tool latched on the viewport's control ribbon: `None`
@@ -2082,6 +2089,10 @@ pub struct State {
     /// #4483: each folded side pane, its open share and its split width
     /// (`workspace::fold::PaneFolds`). View state, like the dock it belongs to.
     pub(crate) pane_folds: Vec<(crate::egui_app::shell::Tab, f32, f32)>,
+    /// #5231 on #5230: the bottom edge (screen y) of the lowest fold pill
+    /// at the view's left, as the last frame drew it; `None` when no pill
+    /// stands there. The heights key card starts below it. View state.
+    pub(crate) left_pill_bottom: Option<f32>,
     /// The browser row whose retype menu stands open (M9.1): the op's
     /// name, anchored to its row and recomputed per frame like the
     /// ribbon's dropdowns - a frame fact, not a document fact; the
@@ -2486,6 +2497,8 @@ impl State {
             doc_version: 0,
             selection_version: 0,
             viewport_rect: ([0.0, 0.0], [0.0, 0.0]),
+            ground_rect: ([0.0, 0.0], [0.0, 0.0]),
+            view_cut: crate::egui_app::view_lens::Cut::default(),
             drag: None,
             nav_tool: None,
             pick_box: None,
@@ -2586,6 +2599,7 @@ impl State {
             setup_name_draft: String::new(),
             panel_setup_ask: None,
             pane_folds: Vec::new(),
+            left_pill_bottom: None,
             tree_menu: None,
             retype_confirm: None,
             rename_draft: None,
