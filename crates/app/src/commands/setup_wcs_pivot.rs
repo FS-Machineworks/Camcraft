@@ -47,7 +47,9 @@ impl SetSetupWcsFromPivot {
     }
 }
 
-fn write(world: &World, setup: &str, value: Option<[f64; 3]>) {
+/// Pure write of one setup's `wcs_from_pivot`; a missing setup is a no-op
+/// (idempotent undo). `SetWcsOrigin` uses it to keep the pivot in place.
+pub(super) fn write(world: &World, setup: &str, value: Option<[f64; 3]>) {
     let Some(entity) = model::find_by_name(world, setup) else {
         return;
     };

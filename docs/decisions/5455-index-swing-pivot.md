@@ -58,6 +58,22 @@ that knows where the work zero is on the fixture, so the setup states it.
   clamping has its own work zero on its own fixture. It states its own
   figure, and until then it is named on the not-judged line.
 
+**A moved WCS origin keeps the pivot in place** (pre-check finding on head
+`37e4911b3`). The figure is the WCS origin less the pivot. A WCS edit
+(`SetWcsOrigin`, and each command that builds one) moves the origin only:
+the machine, the stock and the fixture stay where they are. So the command
+restates the figure of each setup on that WCS by the same delta, in the same
+History step, and undo and redo restore both together. A move that would
+push a figure out of range is refused by setup name when the command is
+built.
+
+- *Clear the figure on a WCS edit* (the setup is then named on the
+  not-judged line). Dropped: it is visible but throws away a measured
+  figure for each small nudge of the origin, and the pivot did not move.
+- *Store the pivot as a document point instead of a figure.* Dropped: a
+  format change (v92 already ships the figure), and the operator measures
+  the figure from the WCS, not the document.
+
 **Not in this PR.**
 
 - The tool-change judgement of #5329 has no code on `main`. When it is

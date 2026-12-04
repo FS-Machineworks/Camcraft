@@ -538,7 +538,8 @@ pub struct ToolAssembly(pub Vec<AssemblyLink>);
 /// `None`, the default and every earlier file, states none: the clauses
 /// read the WCS origin as the pivot, and the post says so. Read through
 /// [`crate::posting::swing_pivot`]; written only by
-/// `SetSetupWcsFromPivot` and the project loader.
+/// `SetSetupWcsFromPivot`, `SetWcsOrigin` (which restates it by the
+/// origin's move, so the pivot stays put) and the project loader.
 /// `order` (#3447) is the setup's place in the program: `CreateSetup`
 /// writes the next number, so a setup added later posts later whatever
 /// its name. `None`, every earlier file, sorts first and by name

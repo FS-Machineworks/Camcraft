@@ -12,7 +12,8 @@
 
 use super::{CreateSetup, History, World, add_tool, catalog_tool, face_params, new_world, refused, run};
 use camcraft_app::commands::{
-    CreateOperation, GenerateOperation, ImportModel, LoadMachine, SetSetupWcsFromPivot, SetStock, TagFixture,
+    CreateOperation, GenerateOperation, ImportModel, LoadMachine, SetSetupWcsFromPivot, SetStock, SetWcsOrigin,
+    TagFixture,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::machine;
@@ -153,6 +154,47 @@ fn a_wcs_on_the_plate_top_under_a_tall_block_is_judged_about_the_stated_pivot() 
     assert!(history.undo(&world));
     let report = posting::verification_report(&world);
     assert!(swing(&report).is_empty() && not_stated(&report), "{report:?}");
+}
+
+#[test]
+fn moving_the_wcs_origin_keeps_the_stated_rotary_pivot_in_place() {
+    // Pre-check finding on #5464: Case 2, stated, then the WCS origin moves
+    // 21 up. The machine, the stock and the fixture did not move, so the
+    // pivot must not move: the figure is restated and the strike stays.
+    let up = PLATE[2] - A_OVER_FACE;
+    let (world, mut history) = job(trunnion(230.0, true), 0.0, 200.0);
+    run(&world, &mut history, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0, 0.0, up])), "state the pivot");
+    let before = swing(&posting::verification_report(&world));
+    assert_eq!(before.len(), 1, "{before:?}");
+
+    let moved = Location { pos: Point3::new(0.0, 0.0, up), ..Location::default() };
+    run(&world, &mut history, SetWcsOrigin::for_setup(&world, Some("Setup1"), moved), "move the WCS");
+    assert_eq!(swing_pivot::stated(&world, Some("Setup1")), Some([0.0, 0.0, 2.0 * up]));
+    run(&world, &mut history, GenerateOperation::new(&world, "Face1"), "regenerate");
+    let report = posting::verification_report(&world);
+    let after = swing(&report);
+    assert_eq!(after.len(), 1, "the strike stays: {:?}", report.problems);
+    let from_pivot = dist([BLOCK[0], BLOCK[1], 200.0 + up]);
+    assert!(after[0].contains(&format!("sweep {from_pivot:.3} mm (from the stated rotary pivot")), "{}", after[0]);
+    assert!(!not_stated(&report), "{:?}", report.not_judged);
+
+    // Undo the regeneration and the move: the figure and the origin go back together.
+    assert!(history.undo(&world) && history.undo(&world));
+    assert_eq!(swing_pivot::stated(&world, Some("Setup1")), Some([0.0, 0.0, up]));
+    assert_eq!(swing(&posting::verification_report(&world)).len(), 1);
+    // Redo: restated again.
+    assert!(history.redo(&world));
+    assert_eq!(swing_pivot::stated(&world, Some("Setup1")), Some([0.0, 0.0, 2.0 * up]));
+}
+
+#[test]
+fn a_wcs_move_that_pushes_the_stated_figure_out_of_range_is_refused_by_setup() {
+    let (world, mut history) = job(trunnion(230.0, true), 0.0, 200.0);
+    run(&world, &mut history, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0, 0.0, 21.0])), "state the pivot");
+    let far = Location { pos: Point3::new(0.0, 0.0, 1.0e9), ..Location::default() };
+    let err = SetWcsOrigin::for_setup(&world, Some("Setup1"), far).err().expect("refused, never a silent pivot");
+    assert!(format!("{err:?}").contains("Setup1"), "{err:?}");
+    assert_eq!(swing_pivot::stated(&world, Some("Setup1")), Some([0.0, 0.0, 21.0]));
 }
 
 #[test]
