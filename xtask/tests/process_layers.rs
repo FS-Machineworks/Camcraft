@@ -273,4 +273,17 @@ fn update_order_keeps_admin_and_timing_safeguards() {
     ] {
         assert!(sec1.contains(needle), ".claude/skills/coor/SKILL.md section 1 must say: {needle}");
     }
+    for path in [
+        ".claude/skills/agent-startup/SKILL.md",
+        ".claude/skills/start-orchestrator/SKILL.md",
+    ] {
+        let startup = norm(&read(path));
+        for needle in [
+            "admin `UPDATE` procedure",
+            "`coor` skill, section 1",
+            "**Orders over coor**, Update",
+        ] {
+            assert!(startup.contains(needle), "{path} must reference: {needle}");
+        }
+    }
 }
