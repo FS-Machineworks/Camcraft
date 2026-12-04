@@ -156,10 +156,12 @@ pub(super) fn standing_problems(world: &World) -> Standing {
             continue;
         };
         let a = model::toolpath_of(world, &e).map_or(0.0, |c| index_angle(&c.path, line));
-        let (_, origin) = super::wcs_context(world, op.setup.as_deref());
+        // #5455: about the setup's stated pivot, else the WCS origin.
+        let pivot = super::swing_pivot::about(world, op.setup.as_deref());
+        let origin = pivot.point;
         let s = swept(world, op.setup.as_deref(), origin, (!stacked).then_some(line));
         let about = if stacked {
-            "the WCS origin (more than one rotary turns the work)".to_string()
+            format!("{} (more than one rotary turns the work)", pivot.word())
         } else {
             format!("the {letter} centerline")
         };
