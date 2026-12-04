@@ -31,3 +31,4 @@ files. This file, `README.md`, stays.
 | #5228 | Workspace layout seam; panes draw as cards over the view ground | [5228-floating-frame.md](5228-floating-frame.md) |
 | #5258 | Heidenhain posts: a verified manual tool change is machine-file data | [5258-manual-change-verified.md](5258-manual-change-verified.md) |
 | #5198 | Refuse two part-in-spindle setups on one G43 H register with different stick-outs | [5198-shared-g43-h.md](5198-shared-g43-h.md) |
+| #5448 | A shank no wider than its cutter is judged above the flutes (verify law c4) | [5448-shank-above-flutes.md](5448-shank-above-flutes.md) |

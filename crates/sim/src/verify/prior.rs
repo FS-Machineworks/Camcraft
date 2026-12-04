@@ -95,7 +95,20 @@ pub fn acquit_plunge_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64,
 /// [`prior_surface`] cannot read a disc - an unknown prior is the raw
 /// stock. The grid reads as the rapid law's acquittal reads it: a sliver
 /// thinner than a cell between two cut column centres is below it.
-pub fn acquit_reach_by_prior(path: &Toolpath, cx: &VerifyContext, prior: &Columns<'_>, z_tol: f64, warns: &mut Vec<Warning>) {
+///
+/// Law (c4)'s bands in the kerf (#5448) read this path's own rest, raw
+/// stock wherever the path did not cut, so they are read again with each
+/// column's top the lower of that rest and the prior's column there
+/// (`bodies` as the verdict read them): a conviction stands while they
+/// still meet a top above the flutes.
+pub fn acquit_reach_by_prior(
+    path: &Toolpath,
+    cx: &VerifyContext,
+    bodies: &[std::ops::Range<usize>],
+    prior: &Columns<'_>,
+    z_tol: f64,
+    warns: &mut Vec<Warning>,
+) {
     let cutter = super::Cutter::judged(cx.tool, cx.cutter);
     let r = cx.tool.radius;
     // The bands law (c) judges upright: a length, and wider than the cutter.
@@ -103,17 +116,29 @@ pub fn acquit_reach_by_prior(path: &Toolpath, cx: &VerifyContext, prior: &Column
         cutter.shank_bands().into_iter().chain(cutter.holder_bands()).filter(|b| b.2 > 0.0 && b.1 > r).collect();
     let (chord_tol, grow) = (cx.gouge_tol, cx.band_growth());
     let step = reach_step(r, &bands, chord_tol);
+    let kerf = super::kerf_reach::kerf_bands(cx);
+    let kerf_step = reach_step(r, &kerf, chord_tol);
+    let rest = (!kerf.is_empty() && warns.iter().any(|w| matches!(w, Warning::ShankHit { .. })))
+        .then(|| super::rest::Rest::new(path, cx, chord_tol, bodies));
     warns.retain(|w| {
         let Warning::ShankHit { at, .. } = *w else { return true };
         let Some(m) = path.moves.get(at) else { return true };
         if m.kind == MoveKind::Rapid || m.axis.is_some_and(|a| !is_upright(&a)) || path.cycles.iter().any(|c| c.first_move == at) {
             return true;
         }
-        !reach_points(m, chord_tol, step).iter().all(|&(p, z)| {
+        let over = reach_points(m, chord_tol, step).iter().all(|&(p, z)| {
             bands.iter().all(|&(above, band_r, _)| {
                 prior_surface(prior, p, band_r + grow).is_some_and(|top| z + above >= top + z_tol)
             })
-        })
+        });
+        !over
+            || rest.as_ref().is_some_and(|rest| {
+                let top = |q: Point2| {
+                    let own = rest.surface_before(q, at);
+                    prior_surface(prior, q, 0.0).map_or(own, |t| own.min(t))
+                };
+                super::kerf_reach::buried(m, cx, &kerf, (chord_tol, kerf_step), &top, &|q| rest.in_stock(q))
+            })
     });
 }
 
