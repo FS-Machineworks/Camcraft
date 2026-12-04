@@ -4,6 +4,11 @@
 //! `SketchLayer`) against DXF sketch entities without requiring a 3D solid,
 //! enforcing plasma centerline-only rules on open chains and translating
 //! DXF nesting / per-chain `ChainOverride` rows into `ContourOverride`.
+//!
+//! Provenance: the AutoCAD DXF Reference (public entity and layer
+//! structure) for the chain and layer picks, and the plasma rules of
+//! `camcraft_motion::plasma` (LinuxCNC Plasma Primer, Hypertherm guidance)
+//! for the open-chain refusals; our own words and code.
 
 use flecs_ecs::prelude::World;
 

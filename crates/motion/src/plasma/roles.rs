@@ -6,6 +6,10 @@
 //! those cuts directly because a standalone hole's scrap lies inside it
 //! while its surviving plate lies outside. This module applies those
 //! overrides and builds per-contour material regions for the kerf law.
+//!
+//! Provenance: see the module head (`super`): Hypertherm's published
+//! cut-quality guidance (outer contours clockwise, holes counter-clockwise)
+//! and first-principles even-odd nesting parity; our own words and code.
 
 use crate::cl::{ContourRole, Toolpath};
 use crate::geo2d::{Loop, Point2, Region};
