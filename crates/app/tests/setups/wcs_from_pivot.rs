@@ -164,8 +164,8 @@ fn moving_the_wcs_origin_keeps_the_stated_rotary_pivot_in_place() {
     let up = PLATE[2] - A_OVER_FACE;
     let (world, mut history) = job(trunnion(230.0, true), 0.0, 200.0);
     run(&world, &mut history, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0, 0.0, up])), "state the pivot");
-    let before = swing(&posting::verification_report(&world));
-    assert_eq!(before.len(), 1, "{before:?}");
+    let report = posting::verification_report(&world);
+    assert_eq!(swing(&report).len(), 1, "{:?}", report.problems);
 
     let moved = Location { pos: Point3::new(0.0, 0.0, up), ..Location::default() };
     run(&world, &mut history, SetWcsOrigin::for_setup(&world, Some("Setup1"), moved), "move the WCS");
