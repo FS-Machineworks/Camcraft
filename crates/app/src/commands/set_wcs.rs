@@ -30,8 +30,11 @@ pub struct SetWcsOrigin {
     /// (setup, figure before, figure after). The figure is the origin less
     /// the pivot, so a moved origin restates it by the same delta and the
     /// physical pivot stays where the machine has it.
-    pivots: Vec<(String, [f64; 3], [f64; 3])>,
+    pivots: Vec<KeptPivot>,
 }
+
+/// (setup, figure before, figure after) of one restated `wcs_from_pivot`.
+type KeptPivot = (String, [f64; 3], [f64; 3]);
 
 impl SetWcsOrigin {
     /// Validates against the world now: a finite rigid transform and no
@@ -91,7 +94,7 @@ impl SetWcsOrigin {
         entity_name: &str,
         prev: Option<Option<Location>>,
         next: Point3,
-    ) -> Result<Vec<(String, [f64; 3], [f64; 3])>, CommandError> {
+    ) -> Result<Vec<KeptPivot>, CommandError> {
         let old = prev.flatten().map_or(Point3::new(0.0, 0.0, 0.0), |l| l.pos);
         let delta = [next.x - old.x, next.y - old.y, next.z - old.z];
         let mut kept = Vec::new();
