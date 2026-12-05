@@ -21,8 +21,13 @@
 - The finding is a `ShankHit` (part false) and holds the post, as law (c)
   does for a wider band. Law (c)'s or (c3)'s own finding on a move comes
   first: one word per move.
-- A plunge is never convicted: its flutes meet the column at the start and
-  clear it on the way down.
+- A plunge (upright, no travel in XY) is never convicted: its flutes meet
+  the column at the start and clear it on the way down. Where the start
+  itself stands under a column's top, the move that took the tool there is
+  named: a rapid by the rapid law, a feed by this law. Read on the plunge
+  it would be the stock's highest point over a hole whose own stock is
+  lower (a spot drill on a floor under higher walls, or in a pocket an
+  earlier operation cut), and no re-read looks at a cycle's first move.
 - A band whose bottom is at or above the raw stock top is skipped, as in
   law (c).
 - The prior acquittal (#5381) runs the same law again, with the stock top

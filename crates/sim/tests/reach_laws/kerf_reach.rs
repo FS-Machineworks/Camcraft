@@ -160,6 +160,23 @@ fn a_plunge_cuts_its_own_column_all_the_way_down() {
 }
 
 #[test]
+fn a_plunge_that_starts_under_the_stocks_highest_point_is_not_convicted() {
+    // A spot drill's cycle on a floor 8 mm under the stock's highest point - the walls round a
+    // recess, or a pocket an earlier operation cut: 4.5 mm of flute, the plunge from 2 mm over
+    // the floor to 1 mm into it. 34 + 4.5 is under the top, and nothing stands over the hole.
+    let spot = mill(4.5, 5.0);
+    let hole = [mv(MoveKind::Rapid, (0.0, 0.0, 50.0), (0.0, 0.0, 34.0)), mv(MoveKind::Plunge, (0.0, 0.0, 34.0), (0.0, 0.0, 31.0))];
+    assert_eq!(shank_hits(&judge_with(&hole, &spot, Mode::Area, false, None)), Vec::<usize>::new());
+    // A feed that takes the tool to the same point through the block is the move the law names.
+    let fed = [
+        mv(MoveKind::Rapid, (-50.0, 0.0, 50.0), (-50.0, 0.0, 34.0)),
+        mv(MoveKind::Feed, (-50.0, 0.0, 34.0), (0.0, 0.0, 34.0)),
+        mv(MoveKind::Plunge, (0.0, 0.0, 34.0), (0.0, 0.0, 31.0)),
+    ];
+    assert_eq!(shank_hits(&judge_with(&fed, &spot, Mode::Area, false, None)), vec![1]);
+}
+
+#[test]
 fn a_ramp_deeper_than_the_flutes_reach_puts_the_shank_in_stock() {
     let ramp = |z1: f64| [mv(MoveKind::Rapid, (-30.0, 0.0, 50.0), (-30.0, 0.0, TOP)), mv(MoveKind::Feed, (-30.0, 0.0, TOP), (10.0, 0.0, z1))];
     let tool = mill(15.0, 5.0);
