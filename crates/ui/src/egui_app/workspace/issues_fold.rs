@@ -71,7 +71,11 @@ pub(super) fn pill(ui: &mut egui::Ui, engine: &mut Engine, state: &State, pal: &
     if !view.is_positive() {
         return Ok(false);
     }
-    let line = issues_card::rows::Counts::of(state).chip();
+    let mut line = issues_card::rows::Counts::of(state).chip();
+    // #5504: the running job and its progress lead the pill's line.
+    if let Some(job) = issues_card::jobs::pill_text(state) {
+        line.text = if line.text.is_empty() { job } else { format!("{job} \u{b7} {}", line.text) };
+    }
     let text = PillText { title: Tab::Issues.title(), subject: None, state: Some(&line) };
     let top = pill_top(ui, view, &text, pal);
     let id = egui::Id::unique("issues-fold-pill");

@@ -12,6 +12,10 @@ use super::pane_fold::{chip_texts, make_stale, seeded, H};
 use super::*;
 use crate::egui_app::issues_card::rows::{self, Counts, Fix, Level};
 
+// #5504: the Jobs and Checks tabs, in their own files.
+mod issues_checks;
+mod issues_jobs;
+
 fn rows_of(h: &H) -> Vec<rows::IssueRow> {
     rows::collect(&h.state().state)
 }

@@ -23,6 +23,8 @@ use flecs_ecs::prelude::Entity;
 
 use crate::state::{ErrorScope, State};
 
+pub mod ended;
+use ended::{Ended, JobEnd, job_end};
 
 type Outcome = Result<GenerateOperation, CommandError>;
 
@@ -39,6 +41,8 @@ pub struct GenJobs {
     queue: VecDeque<String>,
     /// Jobs that ended in this batch, for the "2 of 5" count.
     done: usize,
+    /// #5504: how the jobs of this session ended, for the Jobs tab.
+    ended: Ended,
 }
 
 /// The job on the worker. The name search scans every named entity, so it
@@ -130,6 +134,7 @@ impl GenJobs {
         self.done = 0;
         self.running.take().map(|r| {
             r.cancel.store(true, Ordering::Relaxed);
+            self.ended.push(&r.name, JobEnd::Cancelled);
             r.name
         })
     }
@@ -254,7 +259,10 @@ impl State {
             self.gen_jobs.done += 1;
             match outcome {
                 Some(result) => self.land_generation(&name, result, true),
-                None => self.refuse(ErrorScope::Operation, format!("generate failed: {name}: the worker stopped without a result")),
+                None => {
+                    self.gen_jobs.ended.push(&name, JobEnd::Failed);
+                    self.refuse(ErrorScope::Operation, format!("generate failed: {name}: the worker stopped without a result"));
+                }
             }
         }
         self.start_next_generation();
@@ -267,6 +275,7 @@ impl State {
     fn start_next_generation(&mut self) {
         while self.gen_jobs.running.is_none() {
             let Some(name) = self.gen_jobs.queue.pop_front() else { return };
+            self.gen_jobs.ended.forget(&name);
             // The world reads happen here, on this thread; a refusal at
             // this door lands at once.
             let staged = match StagedGeneration::new(&self.world, &name) {
@@ -302,7 +311,10 @@ impl State {
                 self.gen_jobs.done += 1;
                 match job {
                     Some(job) => self.land_generation(&name, job.finish(), false),
-                    None => self.refuse(ErrorScope::Operation, format!("generate failed: {name}: the worker could not start")),
+                    None => {
+                        self.gen_jobs.ended.push(&name, JobEnd::Failed);
+                        self.refuse(ErrorScope::Operation, format!("generate failed: {name}: the worker could not start"));
+                    }
                 }
             }
         }
@@ -314,6 +326,7 @@ impl State {
     fn land_generation(&mut self, name: &str, result: Result<GenerateOperation, CommandError>, background: bool) {
         match result {
             Ok(command) if background && !command.still_current(&self.world) => {
+                self.gen_jobs.ended.push(name, JobEnd::Failed);
                 self.refuse(
                     ErrorScope::Operation,
                     format!("generation of {name} discarded: the operation changed while it generated - generate it again"),
@@ -328,6 +341,9 @@ impl State {
                 let unit = self.units();
                 // #5488: the count and the refusal come from the one operation state.
                 let os = model::find_by_name(&self.world, name).map(|e| crate::operation_state::OperationState::of(&self.world, &e));
+                if background {
+                    self.gen_jobs.ended.push(name, job_end(os.as_ref()));
+                }
                 self.status = match (cache, os) {
                     (Some(tp), Some(o)) => tp.path.status_summary_with(name, &o.status_warnings_text(), unit),
                     (Some(tp), None) => tp.path.status_summary(name, tp.warnings.len(), unit),
@@ -335,6 +351,9 @@ impl State {
                 };
             }
             Err(err) => {
+                if background {
+                    self.gen_jobs.ended.push(name, JobEnd::Failed);
+                }
                 self.refuse(ErrorScope::Operation, format!("generate failed: {err}"));
                 // #261 part 2: where the generator refused, if it said.
                 self.feedback_at = err.location().map(|p| [p.x, p.y, p.z]);
@@ -344,4 +363,3 @@ impl State {
         }
     }
 }
-
