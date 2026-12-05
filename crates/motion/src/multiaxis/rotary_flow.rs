@@ -323,7 +323,7 @@ pub fn rotary_flow(
         let mut continuous = false;
         let mut capped = false;
         if p.link_style == RotaryLinkStyle::Spiral
-            && let Some((m0, m1)) = spiral_range(lap, k == 0, count - 1)
+            && let Some((m0, m1)) = spiral_range(lap, count - 1)
             && band_is_full(ax, &basis, a, &b, step)
         {
             let out = spiral_band(
@@ -375,7 +375,9 @@ pub fn rotary_flow(
                     TAU
                 )
             } else if k > 0 {
-                format!("; the boundary chain shared with band {k} is cut once")
+                format!(
+                    "; the first revolution re-enters on the boundary chain shared with band {k}"
+                )
             } else {
                 String::new()
             };

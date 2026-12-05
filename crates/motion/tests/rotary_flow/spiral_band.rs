@@ -327,6 +327,56 @@ fn the_cylinder_seam_band_machines_as_one_continuous_spiral() {
 }
 
 #[test]
+fn the_second_band_cuts_from_its_shared_chain_no_start_sliver() {
+    // Two stacked bands on one wall: stations 0-10 and 10-20, the
+    // station-10 ring shared. The range law walks EVERY band's first
+    // revolution, so the second band's coverage starts ON the shared
+    // chain - the previous band's own exit spot. A law that opened a
+    // later band at revolution 1 left the strip one stepover past the
+    // chain uncut: the samples below stood over a stepover from every
+    // sweep, and the wind read nine revolutions instead of ten.
+    let facets = cylinder(180, 10.0, 0.0, 20.0);
+    let chains = vec![
+        ring(180, 10.0, 0.0),
+        ring(180, 10.0, 10.0),
+        ring(180, 10.0, 20.0),
+    ];
+    let tool = ball(6.0);
+    let mut q = params(&tool, Some(2.0));
+    q.clearance = 20.0;
+    q.link_style = camcraft_motion::multiaxis::RotaryLinkStyle::Spiral;
+    let path = rotary_flow(
+        &chains,
+        &facets,
+        &stated_axis(),
+        &q,
+        &AxisControl::default(),
+    )
+    .unwrap();
+    no_gouge(&path, &facets, 3.0);
+    no_swept_gouge(&path, &facets, 3.0);
+    // Ten revolutions of one-direction wind: five per band, the second
+    // band's first turn included.
+    let w = wind(&path, 3.0);
+    assert!(
+        (w - 10.0 * TAU).abs() < 0.3,
+        "the stacked spiral wound {w:.3} rad, not ten revolutions"
+    );
+    // Band 1's start strip - the stepover past the shared chain - is
+    // cut like the rest of the wall: every sample within the scallop
+    // law's own reach of some cut sweep.
+    let samples = cylinder_samples(240, 20, 10.0, 10.0, 12.0);
+    let got = max_gap(&path, &samples);
+    let want = scallop_reach(3.0, TOL_CHORD, 2.0);
+    assert!(
+        got <= want,
+        "a sample of the second band's start strip stands {got:.4} mm from every sweep - the \
+         strip an omitted first turn leaves, at a {want:.4} reach: {:?}",
+        path.notes
+    );
+}
+
+#[test]
 fn the_seam_gap_band_crosses_the_seam_and_cuts_it() {
     // The mesher's open loop: each picked edge misses its closing
     // vertex, so the band stands open by 0.35 mm of arc at the seam -

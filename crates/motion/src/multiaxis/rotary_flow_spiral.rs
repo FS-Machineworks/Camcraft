@@ -74,19 +74,23 @@ pub(super) fn band_is_full(ax: &Axis, b: &Basis, a: &Unwrapped, e: &Unwrapped, s
 }
 
 /// The revolutions the band's spiral walks, `m_start .. m_end`: one
-/// revolution per stepover span. A lap band's closing revolution is
-/// the entry one (the band closes on itself), so it is dropped - like
-/// the pass family's closing pass - but a one-span lap keeps its only
+/// revolution per stepover span. EVERY band walks its first
+/// revolution, first band or not: the shared boundary chain of a later
+/// band is the previous band's cut at that band's one exit point
+/// alone - the previous spiral touches the chain nowhere else - so the
+/// strip one stepover past the chain is this band's own to sweep. A
+/// range that opened at revolution 1 left that strip uncut at each
+/// later band's start. A lap band's closing revolution is the entry
+/// one (the band closes on itself), so it is dropped - like the pass
+/// family's closing pass - but a one-span lap keeps its only
 /// revolution. `None` when the range is empty: the band falls back to
 /// the pass family.
-pub(super) fn spiral_range(lap: bool, first_band: bool, spans: usize) -> Option<(usize, usize)> {
+pub(super) fn spiral_range(lap: bool, spans: usize) -> Option<(usize, usize)> {
     let spans = spans.max(1);
     let (m0, m1) = if lap {
         (0, (spans - 1).max(1))
-    } else if first_band {
-        (0, spans)
     } else {
-        (1, spans)
+        (0, spans)
     };
     (m0 < m1).then_some((m0, m1))
 }
@@ -352,15 +356,20 @@ mod tests {
     }
 
     #[test]
-    fn the_range_law_drops_the_laps_closing_revolution() {
-        assert_eq!(spiral_range(false, true, 10), Some((0, 10)));
-        assert_eq!(spiral_range(false, false, 10), Some((1, 10)));
-        assert_eq!(spiral_range(true, true, 10), Some((0, 9)));
+    fn the_range_law_walks_every_bands_first_turn_and_drops_the_laps_closing_one() {
+        assert_eq!(spiral_range(false, 10), Some((0, 10)));
+        // A later band walks its first revolution too: the previous
+        // band's spiral touches the shared boundary chain at its one
+        // exit point alone, so the strip one stepover past the chain is
+        // this band's own to cut. A range that opened at revolution 1
+        // left that strip uncut at each later band's start.
+        assert_eq!(spiral_range(false, 10), Some((0, 10)));
+        assert_eq!(spiral_range(true, 10), Some((0, 9)));
         // A one-span lap keeps its only revolution.
-        assert_eq!(spiral_range(true, true, 1), Some((0, 1)));
-        // A second band one span wide has no interior revolution: the
-        // pass family stands in.
-        assert_eq!(spiral_range(false, false, 1), None);
+        assert_eq!(spiral_range(true, 1), Some((0, 1)));
+        // A one-span later band walks its only revolution - the whole
+        // band, from the shared chain to the far edge.
+        assert_eq!(spiral_range(false, 1), Some((0, 1)));
     }
 
     #[test]
@@ -561,6 +570,50 @@ mod tests {
                 );
             }
             prev = Some(th);
+        }
+    }
+
+    #[test]
+    fn every_bands_first_turn_connects_to_the_previous_bands_end() {
+        // Two stacked full bands on one cylinder wall: band 0 between
+        // the stations 2 and 6 rings, band 1 between the stations 6 and
+        // 10 rings - the station-6 ring is band 1's shared boundary
+        // chain. Each band's spiral enters at the range law's own first
+        // revolution. Band 0's exit is its last revolution's end on the
+        // shared chain; band 1's entry must stand on that same chain
+        // spot - its first revolution starts at cross 0, where the
+        // previous band's coverage ends. A range law that omits a later
+        // band's first turn starts band 1 one stepover into the band,
+        // and this pin reads the gap.
+        let b = basis(&ax()).unwrap();
+        let facets = cylinder(48, 10.0, 2.0, 10.0);
+        let boxes = super::super::rotary_flow_pass::boxes_of(&facets);
+        let drop = RadialDrop::new(&facets, &ax(), 1.0).expect("the radial drop builds");
+        let chains = [ring(24, 10.0, 2.0), ring(24, 10.0, 6.0), ring(24, 10.0, 10.0)];
+        let mut prev_exit: Option<Point3> = None;
+        for k in 0..2 {
+            let (m0, m1) = spiral_range(false, 4).expect("the band's range is never empty");
+            let out = spiral_band(
+                &ax(), &b, &facets, &boxes, &chains[k], &chains[k + 1], &drop, m0, m1, 4, 1e-6,
+                1.0, 0.01,
+            )
+            .expect("each stacked band's spiral walks");
+            let entry = out.centers[0];
+            let (v, _, _) = cyl_of(&ax(), &b, entry);
+            assert!(
+                (v - (2.0 + 4.0 * k as f64)).abs() < 1e-4,
+                "band {k}'s entry stands at station {v}, not on its own first chain"
+            );
+            if let Some(exit) = prev_exit {
+                let d = entry - exit;
+                let gap = d.dot(d).sqrt();
+                assert!(
+                    gap < 0.05,
+                    "band {k}'s entry stands {gap:.4} off the previous band's exit - its first \
+                     turn was omitted"
+                );
+            }
+            prev_exit = out.centers.last().copied();
         }
     }
 }
