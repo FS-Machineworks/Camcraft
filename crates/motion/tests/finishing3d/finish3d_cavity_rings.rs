@@ -256,6 +256,39 @@ fn a_chamfer_round_a_pockets_mouth_is_ridden() {
     assert!(bite <= TOL, "the rings bite the block by {bite}");
 }
 
+/// A 60 x 30 x 10 block with a pocket 40 x 12, 8 deep, whose two ends are under lids: the top
+/// skin is closed over the pocket but for a mouth across it from `m0` to `m1` in X.
+fn pocket_with_a_mouth(m0: f64, m1: f64) -> Vec<Triangle> {
+    let (xs, ys) = ([0.0, 10.0, 50.0, 60.0], [0.0, 9.0, 21.0, 30.0]);
+    let mut f = block(&xs, &ys, &|i, j| Some(if i == 1 && j == 1 { FLOOR } else { TOP }));
+    for (x0, x1) in [(10.0, m0), (m1, 50.0)] {
+        quad(&mut f, [p3(x0, 9.0, TOP), p3(x1, 9.0, TOP), p3(x1, 21.0, TOP), p3(x0, 21.0, TOP)]);
+    }
+    f
+}
+
+#[test]
+fn a_pocket_under_lids_is_ridden_through_its_mouth_wherever_the_mouth_is() {
+    // The ring of the pocket's walls has its four corners under the lids. Its open part is the
+    // two stretches under the mouth, where the ball stands its radius clear of each lid's edge:
+    // 2 mm of each wall under a mouth 8 wide. Each station of the ring answers the column law
+    // for itself (the trim). A sample of the ring's stations found the open part of the mouth at
+    // X 26..34 and missed it at X 24..32 and at X 28..36: no ring there at all.
+    for m0 in [24.0, 26.0, 28.0] {
+        let m1 = m0 + 8.0;
+        let model = pocket_with_a_mouth(m0, m1);
+        let path = waterline(&model, &wp()).expect("waterline");
+        let rings = inside(&path, (10.0, 50.0), (9.0, 21.0));
+        let deep: Vec<(Point3, Point3)> = rings.iter().copied().filter(|(a, _)| a.z > FLOOR + 0.5 && a.z < TOP - R - 0.5).collect();
+        assert!(!deep.is_empty(), "mouth x {m0}..{m1}: no ring on the walls under it");
+        let ((xlo, xhi), _) = span(&deep);
+        assert!(xlo >= m0 + R - 0.2 && xhi <= m1 - R + 0.2, "mouth x {m0}..{m1}: the rings span x {xlo}..{xhi}, under a lid");
+        assert!(xhi - xlo > 1.0, "mouth x {m0}..{m1}: the rings span x {xlo}..{xhi}, not the walls under it");
+        let bite = deepest_bite(&path, &model);
+        assert!(bite <= TOL, "mouth x {m0}..{m1}: the rings bite the block by {bite}");
+    }
+}
+
 #[test]
 fn a_hole_the_ball_cannot_enter_is_not_ridden() {
     // 4 mm against a 6 mm ball: over the hole the ball leans on its rim and goes no further.

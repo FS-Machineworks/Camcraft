@@ -297,14 +297,15 @@ pub(super) fn emit_rings_seamed(
             r - p.tolerance
         };
         let cz_lvl = z_tip + r;
-        // A hole in open air is another matter (`opening::in_open_air`:
-        // the column law, and a wall or a chamfer under the ball). What
-        // is kept is column-trimmed below whatever the caller asked.
+        // A hole in open air is another matter. One with a wall or a
+        // chamfer under the ball (`opening::on_a_wall`) is kept, and
+        // column-trimmed below whatever the caller asked: the trim is
+        // what tells open air from a buried wavefront.
         // Only the waterline pattern asks: a raster's ring tail keeps
         // its outer rings, where a hole is the raster's own to cross or
         // hop (#2431).
         let ride_openings = matches!(p.pattern, FinishPattern::Waterline);
-        let ridden = |l: &Loop| ride_openings && opening::in_open_air(l, cz_lvl, col_top, col_lim, &sups);
+        let ridden = |l: &Loop| ride_openings && opening::on_a_wall(l, cz_lvl, &sups);
         let mut loops: Vec<(&Loop, bool)> = region
             .loops()
             .iter()
