@@ -233,6 +233,9 @@ pub(super) fn help_rows(ui: &mut Ui, state: &mut State) {
     if crate::egui_app::layout::button(ui, "Tips").clicked() {
         state.tips_open = true;
     }
+    if crate::egui_app::layout::button(ui, "Keyboard shortcuts").clicked() {
+        state.shortcuts_open = true;
+    }
     if crate::egui_app::layout::button(ui, "User guide").clicked() {
         browser_open::open(ui, state.browser_build, "help-browser", help_result_id(), HELP_URL);
     }
@@ -299,7 +302,7 @@ fn paint_mark(p: &egui::Painter, at: Pos2, logo: Option<&egui::TextureHandle>, a
 #[cfg(test)]
 mod donate_pill_tests {
     use super::{Tokens, donate_pill};
-    use crate::egui_app::contrast;
+    use crate::egui_app::{contrast, theme};
 
     /// #5547: the Donate pill is not a second primary. It never wears the
     /// accent fill, and its label reads at the 4.5:1 body floor in both
@@ -311,6 +314,10 @@ mod donate_pill_tests {
             assert_ne!(pill.fill, t.accent, "Donate must not wear the primary's accent fill");
             let r = contrast::ratio(pill.ink, pill.fill);
             assert!(r >= contrast::BODY, "the Donate label reads {r:.2}:1, under {}:1", contrast::BODY);
+            // The kit paints the pill label in the app bar text, not in `ink`
+            // (#5546), so the painted pair is pinned too.
+            let painted = contrast::ratio(theme::app_bar(&t).text, pill.fill);
+            assert!(painted >= contrast::BODY, "the painted Donate label reads {painted:.2}:1");
         }
     }
 }
