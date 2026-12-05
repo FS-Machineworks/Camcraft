@@ -1,11 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::release_notes::{fetch_known_issues, fetch_merged_prs, parse};
+use crate::release_notes::{fetch_known_issues, fetch_merged_prs, parse, PR_JSON_FIELDS};
 use crate::release_notes_fmt::{
-    build_changelog_rows, extract_changelog_line, extract_issue_refs, is_breaking,
+    build_changelog_rows, extract_changelog_line, extract_issue_refs, header_version, is_breaking,
     parse_merge_pr_number, render_release_notes_section, update_changelog, update_release_notes,
     ChangelogEntry, KnownIssue, MergedCommit, NotesInput, PrMeta,
 };
+use crate::release_notes_range::{pick_from_tag, version_key};
 
 #[test]
 fn parses_merge_pr_numbers_and_changelog_lines() {
@@ -26,8 +27,8 @@ fn parses_merge_pr_numbers_and_changelog_lines() {
     );
     assert_eq!(extract_changelog_line("No changelog line here.\n"), None);
     assert_eq!(
-        extract_issue_refs("Refs #20\nFixes #10\n", &[10, 30]),
-        vec![10, 20, 30]
+        extract_issue_refs("Refs #20\nFixes #10\nclosed #30, Resolve: #40. Prefix #50, fixes 60\n"),
+        vec![10, 20, 30, 40]
     );
     assert!(is_breaking("feat!: bump format", ""));
     assert!(is_breaking("feat: something", "BREAKING CHANGE: old files refused"));
@@ -63,7 +64,6 @@ fn builds_changelog_rows_with_fallback_and_none_omission() {
             number: 501,
             title: "feat(post): support fanuc".into(),
             body: "Changelog: Added Fanuc mode.\nFixes #99\n".into(),
-            closing_issues: vec![99],
         },
     );
     prs.insert(
@@ -72,7 +72,6 @@ fn builds_changelog_rows_with_fallback_and_none_omission() {
             number: 502,
             title: "docs: update guide".into(),
             body: "Changelog: none\n".into(),
-            closing_issues: vec![],
         },
     );
     prs.insert(
@@ -81,7 +80,6 @@ fn builds_changelog_rows_with_fallback_and_none_omission() {
             number: 503,
             title: "fix(ui): minor tweak".into(),
             body: "Body without changelog line.\nRefs #88\n".into(),
-            closing_issues: vec![],
         },
     );
 
@@ -143,8 +141,6 @@ fn filters_cut_list_from_known_issues_and_fetches_missing_prs() {
                 {"number":103,"title":"Open P2","labels":[{"name":"P2"}]},
                 {"number":104,"title":"Open P1","labels":[{"name":"P1"},{"name":"P2"}]}
             ]"#.into()),
-            (Some("pr"), Some("list")) => Ok(r#"[{"number":10,"title":"fix: one","body":"Changelog: One","closingIssuesReferences":[]}]"#.into()),
-            (Some("pr"), Some("view")) => Ok(r#"{"number":9,"title":"fix: old","body":"Changelog: Old","closingIssuesReferences":[{"number":55}]}"#.into()),
             _ => Err(format!("unexpected gh args: {args:?}")),
         }
     };
@@ -156,9 +152,67 @@ fn filters_cut_list_from_known_issues_and_fetches_missing_prs() {
             KnownIssue { number: 103, priority: "P2", title: "Open P2".into() },
         ]
     );
-    let prs = fetch_merged_prs("NeoTech/Camcraft", &[10, 9], &mut gh).expect("prs");
+}
+
+/// Answers like gh 2.45 / 2.46: an unsupported `--json` field is refused, and only the two exact
+/// argument lists of the PR metadata contract get a recorded answer.
+fn strict_gh(calls: &mut Vec<Vec<String>>, args: &[&str]) -> Result<String, String> {
+    calls.push(args.iter().map(|a| (*a).to_string()).collect());
+    if args.iter().any(|a| a.contains("closingIssuesReferences")) {
+        return Err("gh failed: Unknown JSON field: \"closingIssuesReferences\"".into());
+    }
+    const LIST: [&str; 10] =
+        ["pr", "list", "-R", "NeoTech/Camcraft", "--state", "merged", "--limit", "500", "--json", "number,title,body"];
+    const VIEW: [&str; 7] = ["pr", "view", "9", "-R", "NeoTech/Camcraft", "--json", "number,title,body"];
+    if args == LIST {
+        Ok(r#"[{"number":10,"title":"fix: one","body":"Changelog: One\nFixes #54"}]"#.into())
+    } else if args == VIEW {
+        Ok(r#"{"number":9,"title":"fix: old","body":"Changelog: Old\nCloses #55"}"#.into())
+    } else {
+        Err(format!("unexpected gh args: {args:?}"))
+    }
+}
+
+#[test]
+fn pr_metadata_calls_use_the_supported_gh_field_contract() {
+    assert_eq!(PR_JSON_FIELDS, "number,title,body");
+    let mut calls = Vec::new();
+    let mut gh = |args: &[&str]| strict_gh(&mut calls, args);
+    let prs = fetch_merged_prs("NeoTech/Camcraft", &[10, 9], &mut gh).expect("both paths work with gh 2.45");
     assert_eq!(prs.get(&10).expect("10").title, "fix: one");
-    assert_eq!(prs.get(&9).expect("9").closing_issues, vec![55]);
+    assert_eq!(extract_issue_refs(&prs.get(&10).expect("10").body), vec![54]);
+    assert_eq!(extract_issue_refs(&prs.get(&9).expect("9").body), vec![55]);
+    assert_eq!(calls.len(), 2, "one list call and one view fallback: {calls:?}");
+}
+
+#[test]
+fn replaces_only_the_section_whose_complete_version_matches() {
+    assert_eq!(header_version("# CamCraft 10.30.0 (clean-room implementation)"), Some("10.30.0"));
+    assert_eq!(header_version("# CamCraft 0.30.0"), Some("0.30.0"));
+    assert_eq!(header_version("CamCraft 0.30.0"), None);
+    assert_eq!(header_version("# Notes for 0.30.0"), None);
+
+    let existing = "# CamCraft 10.30.0 (clean-room implementation)\n\nSENTINEL ten-thirty.\n\n---\n\n# CamCraft 0.29.0 (clean-room implementation)\n\nOld notes.\n";
+    let section = "# CamCraft 0.30.0 (clean-room implementation)\n\nReleased 2026-12-04.";
+    let updated = update_release_notes(existing, "0.30.0", section).expect("notes");
+    assert!(updated.starts_with("# CamCraft 0.30.0 (clean-room implementation)"), "{updated}");
+    assert!(updated.contains("# CamCraft 10.30.0 (clean-room implementation)\n\nSENTINEL ten-thirty."), "{updated}");
+    assert!(updated.contains("# CamCraft 0.29.0 (clean-room implementation)\n\nOld notes."), "{updated}");
+    // A second run replaces its own section and still keeps both older sections.
+    let again = update_release_notes(&updated, "0.30.0", section).expect("notes idempotent");
+    assert_eq!(updated, again);
+}
+
+#[test]
+fn default_start_tag_is_the_newest_tag_older_than_the_release() {
+    let tags = ["v0.27.0", "v0.29.0", "v0.9.0", "v0.28.0", "v0.10.0", "vnext.0.0", ""];
+    assert_eq!(pick_from_tag(tags, "0.28.0"), Some("v0.27.0"));
+    assert_eq!(pick_from_tag(tags, "0.30.0"), Some("v0.29.0"));
+    assert_eq!(pick_from_tag(tags, "0.10.0"), Some("v0.9.0"));
+    assert_eq!(pick_from_tag(tags, "0.9.0"), None);
+    assert_eq!(version_key("v1.2.3"), Some((1, 2, 3)));
+    assert_eq!(version_key("1.2"), None);
+    assert_eq!(version_key("1.2.3.4"), None);
 }
 
 #[test]

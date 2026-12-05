@@ -21,7 +21,6 @@ pub struct PrMeta {
     pub number: u32,
     pub title: String,
     pub body: String,
-    pub closing_issues: Vec<u32>,
 }
 
 /// Open `P1` or `P2` issue not on the cut list.
@@ -91,10 +90,11 @@ pub fn sanitize_cell(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ").replace('|', "\\|")
 }
 
-/// Combines GitHub `closingIssuesReferences` with `Fixes/Closes/Resolves/Refs #N` in `body`.
-pub fn extract_issue_refs(body: &str, closing: &[u32]) -> Vec<u32> {
-    let mut set: BTreeSet<u32> = closing.iter().copied().collect();
-    if let Ok(rx) = re(r"(?i)\b(?:fixes|closes|resolves|refs)\s+#(\d+)\b") {
+/// The issues that `body` names with a GitHub closing keyword (`close[sd]`, `fix[es|ed]`,
+/// `resolve[sd]`) or with `Refs`, as `<keyword> #N` or `<keyword>: #N`, in ascending order.
+pub fn extract_issue_refs(body: &str) -> Vec<u32> {
+    let mut set: BTreeSet<u32> = BTreeSet::new();
+    if let Ok(rx) = re(r"(?i)\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?|refs?)\b:?\s+#(\d+)\b") {
         for cap in rx.captures_iter(body) {
             if let Some(n) = cap.get(1).and_then(|m| m.as_str().parse::<u32>().ok()) {
                 set.insert(n);
@@ -154,7 +154,7 @@ pub fn build_changelog_row(commit: &MergedCommit, meta: Option<&PrMeta>, version
         None => sanitize_cell(&commit.subject),
     };
     let issues = meta
-        .map(|m| extract_issue_refs(&m.body, &m.closing_issues))
+        .map(|m| extract_issue_refs(&m.body))
         .unwrap_or_default();
     let pr_tag = format!("PR #{}", commit.pr);
     let change = if text.ends_with(')') && text.contains(&pr_tag) {
@@ -270,7 +270,7 @@ pub fn render_release_notes_section(input: &NotesInput<'_>) -> String {
         out.push_str("\n## Breaking\n");
         out.push_str("This release has breaking changes.\n");
         for (c, m) in breaking {
-            let issues = extract_issue_refs(&m.body, &m.closing_issues);
+            let issues = extract_issue_refs(&m.body);
             out.push_str(&format!("- **{}** {}\n", sanitize_cell(&m.title), ref_suffix(&issues, c.pr)));
         }
     }
@@ -297,7 +297,7 @@ pub fn render_release_notes_section(input: &NotesInput<'_>) -> String {
                 Some(ChangelogEntry::Text(t)) => t,
                 None => sanitize_cell(&c.subject),
             };
-            let issues = meta.map(|m| extract_issue_refs(&m.body, &m.closing_issues)).unwrap_or_default();
+            let issues = meta.map(|m| extract_issue_refs(&m.body)).unwrap_or_default();
             Some(format!("- {text} {}", ref_suffix(&issues, c.pr)))
         })
         .collect();
@@ -333,6 +333,12 @@ pub fn render_release_notes_section(input: &NotesInput<'_>) -> String {
     out.trim_end().to_string()
 }
 
+/// The complete version token of a `# CamCraft <version> ...` section header.
+pub fn header_version(line: &str) -> Option<&str> {
+    let mut words = line.trim_start_matches('#').split_whitespace();
+    (line.starts_with('#') && words.next() == Some("CamCraft")).then(|| words.next()).flatten()
+}
+
 /// Prepends (or replaces an existing top section for `version` in) `RELEASE_NOTES.md`, then validates with `check_notes`.
 pub fn update_release_notes(existing: &str, version: &str, section: &str) -> Result<String, String> {
     let trimmed = existing.trim_start_matches('\u{feff}');
@@ -342,7 +348,7 @@ pub fn update_release_notes(existing: &str, version: &str, section: &str) -> Res
         let lines: Vec<&str> = trimmed.lines().map(str::trim_end).collect();
         let first_head = lines.first().copied().unwrap_or_default();
         if let Some(dash) = lines.iter().position(|l| *l == "---")
-            && first_head.contains(version)
+            && header_version(first_head) == Some(version)
         {
             let rest = lines.get(dash + 1..).unwrap_or_default().join("\n");
             if rest.trim().is_empty() {

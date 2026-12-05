@@ -103,6 +103,7 @@ mod release;
 mod release_bump;
 mod release_notes;
 mod release_notes_fmt;
+mod release_notes_range;
 #[cfg(test)]
 mod release_notes_tests;
 mod release_pack;

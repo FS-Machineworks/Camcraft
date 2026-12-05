@@ -76,16 +76,26 @@ impl Fixture {
             fs::write(
                 &gh,
                 r#"#!/bin/sh
-case "$1 $2" in
-  'pr list')
+# Answers like gh 2.45 / 2.46: an unsupported --json field is refused, and only the exact
+# recorded argument lists get an answer. PR 102 is outside the list, so `pr view` runs too.
+case "$*" in
+  *closingIssuesReferences*)
+    printf 'Unknown JSON field: "closingIssuesReferences"\n' >&2
+    exit 1
+    ;;
+  'pr list -R NeoTech/Camcraft --state merged --limit 500 --json number,title,body')
     cat <<'JSON'
 [
-  {"number":101,"title":"fix(post): guard coolant","body":"Summary.\nChangelog: Guard coolant before spindle start.\nFixes #42","closingIssuesReferences":[{"number":42}]},
-  {"number":102,"title":"feat(ui): new view","body":"Added new view without a changelog line.\nRefs #43","closingIssuesReferences":[]}
+  {"number":101,"title":"fix(post): guard coolant","body":"Summary.\nChangelog: Guard coolant before spindle start.\nFixes #42"}
 ]
 JSON
     ;;
-  'issue list')
+  'pr view 102 -R NeoTech/Camcraft --json number,title,body')
+    cat <<'JSON'
+{"number":102,"title":"feat(ui): new view","body":"Added new view without a changelog line.\nRefs #43"}
+JSON
+    ;;
+  'issue list -R NeoTech/Camcraft --state open --search label:P1,P2 --limit 200 --json number,title,labels')
     cat <<'JSON'
 [
   {"number":900,"title":"Excluded on cut list arg","labels":[{"name":"P1"}]},
@@ -122,6 +132,18 @@ esac
             .output()
             .unwrap();
         assert!(out.status.success(), "git {args:?} failed: {out:?}");
+    }
+
+    fn commit(&self, message: &str) {
+        self.git(&["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "--allow-empty", "-m", message]);
+    }
+
+    /// Tags a root commit that shares no history with `main`.
+    fn tag_unrelated_history(&self, tag: &str) {
+        self.git(&["checkout", "--quiet", "--orphan", "unrelated"]);
+        self.commit("unrelated root");
+        self.git(&["tag", tag]);
+        self.git(&["checkout", "--quiet", "main"]);
     }
 
     fn merge_pr_branch(&self, branch: &str, file: &str, content: &str, pr: u32, branch_label: &str) {
@@ -235,4 +257,58 @@ fn missing_gh_returns_a_clean_error() {
         stderr.contains("gh CLI is missing from PATH"),
         "unexpected stderr: {stderr}"
     );
+}
+
+/// Runs `release-notes` with `--dry-run` and returns (success, stdout, stderr).
+fn dry_run(fx: &Fixture, args: &[&str]) -> (bool, String, String) {
+    let mut all = vec!["release-notes"];
+    all.extend_from_slice(args);
+    all.push("--dry-run");
+    let out = fx.run(&all, true);
+    (
+        out.status.success(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn historical_release_starts_at_its_preceding_tag_with_a_newer_tag_present() {
+    let fx = Fixture::new(true);
+    fx.git(&["tag", "v0.30.0"]);
+    fx.merge_pr_branch("pr-103", "file_c.txt", "c\n", 103, "mkinney/fix-103");
+    fx.git(&["tag", "v0.31.0"]);
+
+    let (ok, stdout, stderr) = dry_run(&fx, &["--version", "0.30.0", "--to", "v0.30.0"]);
+    assert!(ok, "stderr: {stderr}");
+    assert!(stdout.contains("2 pull request(s) merged since v0.29.0."), "{stdout}");
+    assert!(!stdout.contains("v0.31.0") && !stdout.contains("PR #103"), "{stdout}");
+}
+
+#[test]
+fn unrelated_tag_is_skipped_and_bad_ranges_are_refused() {
+    let fx = Fixture::new(true);
+    // v0.30.0 is newer than v0.29.0 and older than the release, but not in the history of HEAD.
+    fx.tag_unrelated_history("v0.30.0");
+
+    let (ok, stdout, stderr) = dry_run(&fx, &["--version", "0.31.0"]);
+    assert!(ok, "stderr: {stderr}");
+    assert!(stdout.contains("2 pull request(s) merged since v0.29.0."), "{stdout}");
+
+    let (ok, _, stderr) = dry_run(&fx, &["--version", "0.31.0", "--from", "v0.30.0"]);
+    assert!(!ok, "an unrelated range must be refused");
+    assert!(stderr.contains("is unrelated") && !stderr.contains("panicked"), "{stderr}");
+
+    let (ok, _, stderr) = dry_run(&fx, &["--version", "0.31.0", "--from", "HEAD", "--to", "v0.29.0"]);
+    assert!(!ok, "a reversed range must be refused");
+    assert!(stderr.contains("is reversed or diverged") && !stderr.contains("panicked"), "{stderr}");
+
+    let (ok, _, stderr) = dry_run(&fx, &["--version", "0.31.0", "--from", "no-such-ref"]);
+    assert!(!ok, "an unknown ref must be refused");
+    assert!(stderr.contains("--from 'no-such-ref' is not a commit"), "{stderr}");
+
+    // No tag older than 0.29.0 exists: the default start is refused, not guessed.
+    let (ok, _, stderr) = dry_run(&fx, &["--version", "0.29.0"]);
+    assert!(!ok, "no preceding tag must be refused");
+    assert!(stderr.contains("no vX.Y.0 tag older than 0.29.0"), "{stderr}");
 }

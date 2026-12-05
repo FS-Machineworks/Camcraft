@@ -13,9 +13,14 @@ use crate::exec::{git, stamp};
 use crate::json::{self, Json};
 use crate::known_fail::REPO;
 use crate::release_notes_fmt::{
-    build_changelog_rows, parse_merge_pr_number, render_release_notes_section, update_changelog,
-    update_release_notes, KnownIssue, MergedCommit, NotesInput, PrMeta,
+    build_changelog_rows, render_release_notes_section, update_changelog, update_release_notes, KnownIssue,
+    NotesInput, PrMeta,
 };
+use crate::release_notes_range::{default_from_tag, merged_commits};
+
+/// The one `--json` field list of both PR metadata calls. `closingIssuesReferences` is not in it:
+/// gh 2.45 and 2.46 refuse that field, so the issue references come from the PR body.
+pub const PR_JSON_FIELDS: &str = "number,title,body";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Args {
@@ -121,7 +126,7 @@ pub fn generate(
 ) -> Result<String, String> {
     let from = match &a.from {
         Some(f) => f.clone(),
-        None => default_from_tag(root, &a.version)?,
+        None => default_from_tag(root, &a.version, &a.to)?,
     };
     let commits = merged_commits(root, &from, &a.to)?;
     let needed: Vec<u32> = commits.iter().map(|c| c.pr).collect();
@@ -202,40 +207,6 @@ fn utc_now_strings() -> (String, String) {
     (format!("{y}-{m}-{d}"), format!("{y}-{m}-{d}T{hh}:{mm}Z"))
 }
 
-pub fn default_from_tag(root: &Path, version: &str) -> Result<String, String> {
-    let own = format!("v{version}");
-    let out = git(root, &["tag", "-l", "v*.*.0", "--sort=-v:refname"])?;
-    out.lines()
-        .map(str::trim)
-        .find(|t| !t.is_empty() && *t != own)
-        .map(str::to_string)
-        .ok_or_else(|| "no previous vX.Y.0 tag found; pass --from <ref>".to_string())
-}
-
-pub fn merged_commits(root: &Path, from: &str, to: &str) -> Result<Vec<MergedCommit>, String> {
-    let range = format!("{from}..{to}");
-    let out = git(
-        root,
-        &["log", "--first-parent", "--merges", "--format=%h%x09%cs%x09%s", &range],
-    )?;
-    let mut list = Vec::new();
-    for line in out.lines().filter(|l| !l.trim().is_empty()) {
-        let parts: Vec<&str> = line.splitn(3, '\t').collect();
-        let [sha, date, subject] = parts.as_slice() else {
-            return Err(format!("unexpected git log row: {line}"));
-        };
-        if let Some(pr) = parse_merge_pr_number(subject) {
-            list.push(MergedCommit {
-                sha: (*sha).to_string(),
-                date: (*date).to_string(),
-                pr,
-                subject: (*subject).to_string(),
-            });
-        }
-    }
-    Ok(list)
-}
-
 fn process_version_at(root: &Path, git_ref: &str) -> Option<String> {
     git(root, &["show", &format!("{git_ref}:.claude/PROCESS_VERSION")])
         .ok()
@@ -277,19 +248,7 @@ fn parse_pr_obj(obj: &Json) -> Result<PrMeta, String> {
         .ok_or_else(|| "PR JSON missing numeric 'number'".to_string())?;
     let title = obj.text("title").unwrap_or_default().to_string();
     let body = obj.text("body").unwrap_or_default().to_string();
-    let closing_issues = obj
-        .get("closingIssuesReferences")
-        .map(Json::items)
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|item| item.get("number").and_then(json_u32))
-        .collect();
-    Ok(PrMeta {
-        number,
-        title,
-        body,
-        closing_issues,
-    })
+    Ok(PrMeta { number, title, body })
 }
 
 pub fn fetch_merged_prs(
@@ -311,7 +270,7 @@ pub fn fetch_merged_prs(
         "--limit",
         "500",
         "--json",
-        "number,title,body,closingIssuesReferences",
+        PR_JSON_FIELDS,
     ])?;
     let parsed = json::parse(&raw).ok_or_else(|| "invalid JSON from `gh pr list`".to_string())?;
     for item in parsed.items() {
@@ -330,7 +289,7 @@ pub fn fetch_merged_prs(
             "-R",
             repo,
             "--json",
-            "number,title,body,closingIssuesReferences",
+            PR_JSON_FIELDS,
         ])?;
         let obj = json::parse(&one).ok_or_else(|| format!("invalid JSON from `gh pr view {pr}`"))?;
         let meta = parse_pr_obj(&obj)?;
