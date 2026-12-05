@@ -11,6 +11,8 @@ use super::scan::{level_region, push_walk};
 use super::grid::SupSet;
 use super::support::{build_sups, closest_pt_tri, column_clear, dist2_pt_tri};
 
+#[path = "rings_opening.rs"]
+mod opening;
 #[path = "rings_overhang.rs"]
 mod overhang;
 
@@ -197,33 +199,6 @@ fn ring_runs(
     split_true_runs(order, &flags, true)
 }
 
-/// Above this sky-normal height a facet is a flat or a gentle slope, not
-/// the wall or the chamfer of an opening.
-const WALL_MZ: f64 = 0.95;
-
-/// Whether a ball centered at `c`, a radius off the model, rests on a
-/// FACE that is not a flat: its nearest facet is met along that facet's
-/// own normal (a wall, a chamfer). A ball that only leans on an edge -
-/// the rim of a hole it cannot enter, the lip of a pocket - meets no
-/// facet that way.
-fn rests_on_a_wall(c: Point3, sups: &SupSet) -> bool {
-    let mut best: Option<(f64, bool)> = None;
-    for s in sups.near(c.x, c.y) {
-        if c.x < s.xmin || c.x > s.xmax || c.y < s.ymin || c.y > s.ymax {
-            continue;
-        }
-        let q = closest_pt_tri(c, &s.tri);
-        let (dx, dy, dz) = (c.x - q.x, c.y - q.y, c.z - q.z);
-        let d2 = dx * dx + dy * dy + dz * dz;
-        if best.is_none_or(|(b, _)| d2 < b) {
-            let ml = (s.m.x * s.m.x + s.m.y * s.m.y + s.m.z * s.m.z).sqrt().max(1e-12);
-            let along = (dx * s.m.x + dy * s.m.y + dz * s.m.z).abs() / (d2.sqrt().max(1e-12) * ml);
-            best = Some((d2, along >= 0.99 && s.m.z / ml <= WALL_MZ));
-        }
-    }
-    best.is_some_and(|(_, wall)| wall)
-}
-
 /// The ring ladder proper: one pass of the levels loop, appended to
 /// `b`. `last` is the tip-Z of the path's last cut (or `None` when
 /// the builder has never cut) - the choreography reads it exactly
@@ -322,31 +297,18 @@ pub(super) fn emit_rings_seamed(
             r - p.tolerance
         };
         let cz_lvl = z_tip + r;
-        // A hole in open air is another matter: the wall of a pocket or
-        // a cavity the ball fits into, the chamfer round its mouth. A
-        // center reached down a clear column came through air and
-        // touches the surface from outside - the entry law's own
-        // certificate. A buried wavefront has no such station (every
-        // column leaves through the solid's own skin). So a hole is kept
-        // when a sampled station answers the column law AND one rests on
-        // a wall or a chamfer: a ball that only leans on a rim - a hole
-        // it cannot enter, the lip of a pocket - finishes nothing. What
+        // A hole in open air is another matter (`opening::in_open_air`:
+        // the column law, and a wall or a chamfer under the ball). What
         // is kept is column-trimmed below whatever the caller asked.
         // Only the waterline pattern asks: a raster's ring tail keeps
         // its outer rings, where a hole is the raster's own to cross or
         // hop (#2431).
         let ride_openings = matches!(p.pattern, FinishPattern::Waterline);
-        let opening = |l: &Loop| {
-            let pts = l.points();
-            let some = |n: usize| pts.iter().step_by((pts.len() / n).max(1));
-            ride_openings
-                && some(8).any(|q| column_clear(q.x, q.y, cz_lvl, col_top, col_lim, &sups))
-                && some(16).any(|q| rests_on_a_wall(Point3::new(q.x, q.y, cz_lvl), &sups))
-        };
+        let ridden = |l: &Loop| ride_openings && opening::in_open_air(l, cz_lvl, col_top, col_lim, &sups);
         let mut loops: Vec<(&Loop, bool)> = region
             .loops()
             .iter()
-            .filter_map(|l| if l.is_ccw() { Some((l, false)) } else { opening(l).then_some((l, true)) })
+            .filter_map(|l| if l.is_ccw() { Some((l, false)) } else { ridden(l).then_some((l, true)) })
             .collect();
         loops.sort_by(|a, b| b.0.area().abs().total_cmp(&a.0.area().abs()));
         for (l, hole) in loops {
