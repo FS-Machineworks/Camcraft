@@ -5,7 +5,7 @@
 // vendor script text; original work. Where a public convention leaves
 // a hole, the house style (see fanuc.cps) decides, and the conformance
 // goldens lock that decision, not any vendor's.
-description = "Haas (3-axis mill, A indexing and wrapped A about X (G93), G73/G81/G82/G83/G84/G86/G89, G2/G3, G99)";
+description = "Haas (3-axis mill, A indexing and wrapped A about X (G93), G73/G74/G81/G82/G83/G84/G86/G89, G2/G3, G99)";
 vendor = "CamCraft (independent, unaffiliated)";
 legal = "Original clean-room work; public documentation only";
 certificationLevel = 1;
@@ -16,6 +16,7 @@ capabilities = 1; // reference contract: integer feature mask (bit 1 = milling)
 coolantModes = true; // reads PARAM Coolant (#112/#150): the engine refuses non-Flood ops for a post without it
 afterModes = true; // reads PARAM AfterOperation (#110): the engine refuses a stop or home ask for a post without it
 millSpindleReverse = true; // #1977: reads PARAM MillSpindle (#988): M4 for a left-hand-cut mill (Haas Mill NGC Operator's Manual 2025, M03/M04/M05, p. 436)
+leftHandTapping = true; // #5137: reads PARAM TapHand left and writes G74, the left-hand tapping cycle, under S.. M4 (Haas Mill NGC Operator's Manual 2025, G74 p. 371)
 fineBoring = true; // #1445: writes G76 with the I and J shift words (Haas Mill Operator's Manual, G76 Fine Boring Canned Cycle)
 axisInversion = true; // verified on the engine's mirrored stream for an inverted X/Y (#374): goldens + equivalence test
 probeAxisInversion = true; // probing blocks verified on the mirrored stream (#392): macro interpreter on a simulated inverted machine
@@ -120,6 +121,8 @@ var seatKnown = false;     // #994: this section moved, so the stream's Start is
 var hopZ = null;           // #1028: the section's RetractPlane (its hop), null when unstated
 var coolant = "";          // the M-code this program started, if any
 var spinRev = false;       // #1977: PARAM MillSpindle reverse (#988): this section's spindle runs M4
+var tapLeft = false;       // #5137: PARAM TapHand left: this section taps a left-hand thread (G74, spindle M4)
+var spinCcw = false;       // #5137: the last spindle start this program wrote was M4
 var coolantAsk = "flood";  // the section's PARAM Coolant (#112), flood when unstated
 var afterAsk = "";         // the section's PARAM AfterOperation (#110), none when unstated
 var setupNext = null;      // #1647: null means no marker; a cleaned name may be empty
@@ -179,11 +182,11 @@ function ff(v) {
   if (Number(s) === 0) msg("feed rate " + v + " mm/min is below the smallest feed this post writes");
   return pt(s);
 }
-// #3694: the pitch a G84 block cuts is F / S as written. A feed or a speed
+// #3694: the pitch a G84 (or G74, #5137) block cuts is F / S as written. A feed or a speed
 // that the words cannot hold exactly moves that pitch; more than 0.01
 // percent off the stream's pitch (feed / rpm) is refused by name. Returns
 // false when refused.
-function tapPitchHolds(v) {
+function tapPitchHolds(v, g) {
   if (!(sRpm > 0)) return true;   // spindleStopped() refuses this case
   var sOut = Math.round(sRpm);
   var fOut = Number(ff(v)) * (inch ? 25.4 : 1);
@@ -191,7 +194,7 @@ function tapPitchHolds(v) {
   var got = sOut > 0 ? fOut / sOut : 0;
   var err = Math.abs(got - want) / want;
   if (err > 1e-4) {
-    msg("canned cycle G84 (tap) feed " + v + " mm/min at " + sRpm + " rpm posts as F" + ff(v) + " S" + sOut +
+    msg("canned cycle " + (g || "G84") + " (tap) feed " + v + " mm/min at " + sRpm + " rpm posts as F" + ff(v) + " S" + sOut +
       " - refused: the written pitch is " + (err * 100).toFixed(3) + " percent off the tap pitch (limit 0.01 percent)");
     return false;
   }
@@ -383,10 +386,15 @@ function spindleStopped(what) {  // true: refused, nothing is posted
 //   So every move that turns A, a turn of A alone too, is G93 G1 with
 //   F = 1 / its time in minutes, floored and capped at 45000 (both only
 //   slow a move). No G94 rotary feed (Setting 34) is relied on.
-// - The time is the longer of the tool tip's path RELATIVE TO THE PART at
-//   the programmed feed and the A turn at the machine's stated A rate
-//   (`rotaryRate`, the A axis's max_normal_speed); a machine that states
-//   no A rate is refused by name.
+// - The time is the longest of the tool tip's path RELATIVE TO THE PART at
+//   the programmed feed, the A turn at the machine's stated A rate
+//   (`rotaryRate`, the A axis's max_normal_speed), and the X Y Z the block
+//   prints at the machine's fastest stated linear feed (feedRateMax). Far
+//   off the axis the words sweep a chord round it while the tip barely
+//   moves on the part, and a control may stop on a block over its feed
+//   limit rather than slow it. feedRateMax holds each axis to its own
+//   limit when X Y Z state the same one, and their combined feed too.
+//   A machine that states no A rate is refused by name.
 // - A rapid that turns A is a G93 G1 timed the same way at the machine's
 //   fastest stated linear feed (feedRateMax), never a G0. 96-8000 rev V:
 //   "When in the rapid mode, the axes will arrive at the programmed
@@ -395,8 +403,10 @@ function spindleStopped(what) {  // true: refused, nothing is posted
 //   possibility of a crash."
 // - The machine moves X Y Z in a straight line while A turns, so the tip
 //   relative to the part bows off the stream's straight segment: each
-//   turning move is split into 2^k equal pieces until that bow is within
-//   TURN_TOL (at most TURN_MAX pieces, else refused by name).
+//   turning move is split into 2^k equal pieces until the path its printed
+//   words run (X Y Z and A as rounded, joined straight) is within TURN_TOL
+//   of that segment at TURN_SAMPLES + 1 points a piece, both ends included
+//   (at most TURN_MAX pieces, else refused by name).
 // - Inside an operation A counts on through 360 (cumulative words, as
 //   the index's short way), bounded by the stated travel.
 // - With the rotaryBrake option, M11 comes before the first G93 block and
@@ -420,6 +430,7 @@ var g93 = false;         // the control is in G93 (inverse time)
 var aFree = false;       // M11 released the brake for G93 moves (rotaryBrake)
 var TURN_TOL = 0.005;    // mm: the most a turning move's tip may bow off its path
 var TURN_MAX = 256;      // pieces at most per turning move
+var TURN_SAMPLES = 16;   // steps a piece's bow is measured in
 var G93_F_MAX = 45000;   // the NGC manual's largest G93 F
 function mName() { return (typeof machine !== "undefined" && machine.name) || "this machine"; }
 function inOp() { return coolantOp ? " in operation " + coolantOp : ""; }
@@ -565,8 +576,8 @@ function tip(x, y, z) { return tipAt(x, y, z, aSection || 0); }
 function indexed() { return !!aSection; }
 
 // ---------------------------------------------- simultaneous A
-// tipAt, partAt, lerp3, dist3, turnBow and turnLength as in tormach.cps
-// (#796): the same pose law and the same bounds.
+// tipAt, partAt, lerp3, dist3 and turnLength as in tormach.cps (#796):
+// the same pose law and the same bounds. turnBow here measures the words.
 // tip() at an explicit tool angle, and its inverse (machine words back
 // to the part frame, world coordinates).
 function tipAt(x, y, z, ang) {
@@ -583,18 +594,33 @@ function dist3(a, b) {
   var dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
-// The largest bow (mm) of the move s -> e turning a0 -> a1, split in n.
-function turnBow(s, e, a0, a1, n) {
+// The printed words of the move s -> e turning a0 -> a1 split in n, at
+// its n + 1 points: x, y, z the words; a the A word; m the words back in
+// mm; b the tool angle the A word stands for; p the stream's point.
+function turnPoints(s, e, a0, a1, n, sign) {
+  var unit = inch ? 25.4 : 1, out = [];
+  for (var i = 0; i <= n; i++) {
+    var u = i / n;
+    var p = i === 0 ? s : i === n ? e : lerp3(s, e, u);
+    var b = i === 0 ? a0 : i === n ? a1 : a0 + (a1 - a0) * u;
+    var m = tipAt(p[0], p[1], p[2], b);
+    var q = { x: "X" + fu(m[0]), y: "Y" + fu(m[1]), z: "Z" + fu(m[2]), a: fa(sign * b), p: p };
+    q.m = [Number(q.x.slice(1)) * unit, Number(q.y.slice(1)) * unit, Number(q.z.slice(1)) * unit];
+    q.b = Number(q.a) / sign;
+    out.push(q);
+  }
+  return out;
+}
+// The farthest (mm) the control's path strays from the stream's segment:
+// the printed words joined straight in X Y Z and A, carried back to the
+// part, against the same fraction of the segment.
+function turnBow(pts) {
   var worst = 0;
-  for (var i = 0; i < n; i++) {
-    var u0 = i / n, u1 = (i + 1) / n;
-    var p0 = lerp3(s, e, u0), p1 = lerp3(s, e, u1);
-    var b0 = a0 + (a1 - a0) * u0, b1 = a0 + (a1 - a0) * u1;
-    var m0 = tipAt(p0[0], p0[1], p0[2], b0), m1 = tipAt(p1[0], p1[1], p1[2], b1);
-    for (var k = 1; k <= 3; k++) {
-      var tau = k / 4;
-      var q = partAt(lerp3(m0, m1, tau), b0 + (b1 - b0) * tau);
-      var d = dist3(q, lerp3(p0, p1, tau));
+  for (var i = 1; i < pts.length; i++) {
+    var q0 = pts[i - 1], q1 = pts[i];
+    for (var k = 0; k <= TURN_SAMPLES; k++) {
+      var tau = k / TURN_SAMPLES;
+      var d = dist3(partAt(lerp3(q0.m, q1.m, tau), q0.b + (q1.b - q0.b) * tau), lerp3(q0.p, q1.p, tau));
       if (!(d <= worst)) worst = d;   // a NaN reads as the worst
     }
   }
@@ -656,33 +682,26 @@ function turnMove(p, rapid) {
   }
   var s = [Number(p.StartX), Number(p.StartY), Number(p.StartZ)], e = [Number(p.X), Number(p.Y), Number(p.Z)];
   var a0 = aSection, a1 = aNext;
-  var n = 1;
-  while (n < TURN_MAX && !(turnBow(s, e, a0, a1, n) <= TURN_TOL)) n *= 2;
-  var bow = turnBow(s, e, a0, a1, n);
+  var n = 1, pts = turnPoints(s, e, a0, a1, 1, ax.sign);
+  while (n < TURN_MAX && !(turnBow(pts) <= TURN_TOL)) { n *= 2; pts = turnPoints(s, e, a0, a1, n, ax.sign); }
+  var bow = turnBow(pts);
   if (!(bow <= TURN_TOL)) {
     return aRefuse("a move that turns A" + inOp() + " still bows " + fu(bow) + " off its path split " + TURN_MAX + " times - shorten the toolpath's segments");
   }
   var rate = rotaryRate("A");
+  var lin = Number(machine.feedRateMax);  // mm/min; 0 when unstated
   var slack = (inch ? 0.00254 : 0.001) * Math.sqrt(3);
   var brake = optBool("rotaryBrake", false);
-  var bPrev = a0;
-  var m0 = tipAt(s[0], s[1], s[2], a0);
-  var xw0 = "X" + fu(m0[0]), yw0 = "Y" + fu(m0[1]), zw0 = "Z" + fu(m0[2]);
   for (var i = 1; i <= n; i++) {
-    var u = i / n;
-    var p1 = i === n ? e : lerp3(s, e, u);
-    var b1 = i === n ? a1 : a0 + (a1 - a0) * u;
-    var m = tipAt(p1[0], p1[1], p1[2], b1);
-    var xw = "X" + fu(m[0]), yw = "Y" + fu(m[1]), zw = "Z" + fu(m[2]);
-    var aw = "A" + fa(ax.sign * b1);
-    var dA = Math.abs(Number(fa(ax.sign * b1)) - Number(fa(ax.sign * bPrev)));
+    var q0 = pts[i - 1], q = pts[i];
+    var xw = q.x, yw = q.y, zw = q.z, aw = "A" + q.a;
+    var dA = Math.abs(Number(q.a) - Number(q0.a));
     if (!(dA > 0)) {                          // the turn rounds away: a plain move
       g94();
       block(rapid ? ["G0", xw, yw, zw] : ["G1", xw, yw, zw, fw(f)]);
     } else {
-      var length = turnLength(xw0, yw0, zw0, xw, yw, zw,
-        Number(fa(ax.sign * bPrev)) / ax.sign, Number(fa(ax.sign * b1)) / ax.sign);
-      var t = Math.max((length + slack) / f, dA / rate);  // minutes
+      var length = turnLength(q0.x, q0.y, q0.z, xw, yw, zw, q0.b, q.b);
+      var t = Math.max((length + slack) / f, dA / rate, lin > 0 ? dist3(q0.m, q.m) / lin : 0);  // minutes
       var word = g93F(1 / t);
       if (!word) {
         return aRefuse("a move that turns A" + inOp() + " would take over 1000 minutes - its F word cannot be written");
@@ -695,7 +714,6 @@ function turnMove(p, rapid) {
         block(["G1", xw, yw, zw, aw, word]);
       }
     }
-    bPrev = b1; xw0 = xw; yw0 = yw; zw0 = zw;
   }
   aSection = a1;
   aNow = ax.sign * a1;
@@ -1274,8 +1292,10 @@ function onParameter(name, value) {
   if (name === "Smoothing") { smoothTol = Number(value) || 0; return; }
   if (name === "SmoothingMode") { smoothMode = String(value || ""); return; }
   commentParam(name, value);
-  if (name === "OperationName") { coolantOp = String(value || ""); spinRev = false; }
+  if (name === "OperationName") { coolantOp = String(value || ""); spinRev = false; tapLeft = false; }
   if (name === "MillSpindle") { spinRev = String(value || "") === "reverse"; return; }
+  // #5137: any value but "right" is a left-hand ask, never read as right-hand.
+  if (name === "TapHand") { tapLeft = String(value || "") !== "right"; return; }
   if (name === "Coolant") { coolantAsk = String(value || "flood"); return; }
   if (name === "AfterOperation") { afterAsk = String(value || ""); return; }
   if (name === "SetupChange") { setupNext = clean(value); return; }
@@ -1359,7 +1379,8 @@ function startPreamble() {
   }
   secStarted += 1;
   if (spindleWait && sRpm > 0) {   // a touch probe (#173) states no spindle
-    block(["S" + ni(sRpm), spinRev ? "M4" : "M3"]);
+    spinCcw = spinRev || tapLeft;  // #5137: a left-hand tap feeds in turning M4
+    block(["S" + ni(sRpm), spinCcw ? "M4" : "M3"]);
     spindleOn = true;
     spindleWait = false;
   }
@@ -1726,6 +1747,14 @@ function onCycle() {
     msg("canned cycle " + p.CycleType + " is not known to this post - refused, not posted as another cycle");
     return;
   }
+  // #5137: a left-hand tap section posts its tap as G74 (Haas G74: the
+  // spindle turns counter-clockwise into the hole and reverses at Z). Any
+  // other cycle in that section is refused by name: its tool is a tap.
+  if (tapLeft && g !== "G84") {
+    msg("canned cycle " + g + " in a left-hand tap section - refused: a left-hand tap posts only as a tapping cycle (G74)");
+    return;
+  }
+  if (tapLeft) g = "G74";
   // #1357: a canned cycle feeds at its own F word. Without one the
   // control drills at whatever feed was last modal (or alarms on a zero
   // feed), so a cycle the stream gives no positive feed is refused by name.
@@ -1744,7 +1773,7 @@ function onCycle() {
   }
   // #2356: this post does not map G73/G84 dwell across control modes.
   // Use the raw positive ask so rounding and the open-cycle shortcut cannot drop it.
-  if ((g === "G73" || g === "G84") && p.P > 0) {
+  if ((g === "G73" || g === "G84" || g === "G74") && p.P > 0) {
     msg("canned cycle " + g + " dwell is not supported by this post - a " + p.P + " s dwell is refused, not dropped; set the dwell to 0");
     return;
   }
@@ -1768,11 +1797,19 @@ function onCycle() {
   // #1977: Haas G84 is the right-hand tap (Haas Mill NGC Operator's Manual
   // 2025, Tapping Cycles p. 224; G74 is the left-hand one, p. 371). A section
   // whose spindle runs M4 does not tap right-hand: refused by name.
-  if (g === "G84" && spinRev) {
+  // #5137: spinCcw also holds an M4 that an earlier operation of a stream
+  // without SECTION records left running (no M5 falls between the two).
+  if (g === "G84" && (spinRev || spinCcw)) {
     msg("canned cycle G84 (right-hand tap) in a section whose spindle runs reverse (M4) - refused, not posted");
     return;
   }
-  if (g === "G84" && !tapPitchHolds(p.FeedRate)) return;
+  // #5137: G74 feeds in under the M4 that this section started; a spindle
+  // left running M3 by an earlier section is refused by name.
+  if (g === "G74" && !spinCcw) {
+    msg("canned cycle G74 (left-hand tap) with the spindle running forward (M3) - refused, not posted");
+    return;
+  }
+  if ((g === "G84" || g === "G74") && !tapPitchHolds(p.FeedRate, g)) return;
   if (!xyFirst(p.X, p.Y, p.R, false)) return;  // #1633: refused - the move is not written
   cycleSeat(p);
   var sig = g + "|" + p.Z + "|" + p.R + "|" + p.Q;
@@ -1799,7 +1836,7 @@ function onCycle() {
     // Haas G83/G04 documentation: integer P is milliseconds. P0 clears
     // a previous dwell; omitting P would reuse it even after a new G82,
     // G83 or G89 (#2350).
-    if (dwellCycle || (ms > 0 && g !== "G73" && g !== "G84")) words.push("P" + ms);
+    if (dwellCycle || (ms > 0 && g !== "G73" && g !== "G84" && g !== "G74")) words.push("P" + ms);
     words.push(fw(p.FeedRate));
     block(words);
     cycleSig = sig;
