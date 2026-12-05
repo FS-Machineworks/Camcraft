@@ -44,16 +44,6 @@ pub(crate) fn step_tip(next: bool, target: Option<&str>, held: bool) -> String {
     }
 }
 
-/// Draw the two step buttons and read their keys. `held` is true while
-/// the stock removal is calculated before playback: the scrub is held,
-/// and so are the steps. The keys work only while no text field has the
-/// focus.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn op_step_buttons(ui: &mut Ui, sim: &mut Sim, sc: &Script, starts: &OpStarts, held: bool) {
-    op_step(ui, sim, sc, starts, held, false);
-    op_step(ui, sim, sc, starts, held, true);
-}
-
 /// One step button (`next` or previous) and its key, as a glyph button
 /// of the playback card (#5506): the card puts Play between the two.
 pub(crate) fn op_step(ui: &mut Ui, sim: &mut Sim, sc: &Script, starts: &OpStarts, held: bool, next: bool) {

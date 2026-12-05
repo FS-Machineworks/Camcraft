@@ -3,18 +3,6 @@
 
 use crate::state::State;
 
-/// The transport's whole readout: `{place} · {t}/{total} s`, the place
-/// as [`sim_place`] says it. Pure and `pub(crate)` so the tests pin the
-/// string law without a window.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn sim_readout(
-    sc: &camcraft_app::sim::Script,
-    t: f64,
-    unit: camcraft_app::units::Unit,
-) -> String {
-    format!("{} · {t:.1}/{:.1} s", sim_place(sc, t, unit), sc.total.max(0.0))
-}
-
 /// The playback place: `{op} · {verb}[ · A/B/C]`, the verb the current
 /// segment reports (RAPID, the live feed through the units lens, DWELL n
 /// s, END at the finish, STANDBY before the first move), and - since M5.1

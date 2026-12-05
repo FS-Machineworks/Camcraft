@@ -47,8 +47,16 @@ Agent: issue worker, unattended.
   The card never covers them (Prime Directive); a test pins the note
   over the view.
 - The Issues card folds to its pill when the Simulate tab opens
-  (decision 3 of 2026-11-28), on the switch only: a click on the pill
-  opens it again on the Simulate tab. The pill keeps the counts.
+  (the pill and its fold are `5503-issues-card.md`), on the switch only: a
+  click on the pill opens it again on the Simulate tab. The pill keeps the counts.
+- In a narrow card the parts leave in an order (`playback_card::parts_for`):
+  the speed box first, then the operation names, then the timeline, which
+  the place line replaces with "too narrow for the timeline" (a bar with
+  no width would seek to the start on a click). The clock goes last, only
+  when Stop and the clock would run into the step buttons. The tiers are
+  pinned at widths from 1000 down to 200 points.
+- The fold uses `Workspace::fold`, not `close`: the card keeps its place and
+  size for the pill, and the switch cannot raise a refusal.
 - The done part of the timeline uses the accent token and the Play disc
   the accent fill with `on_accent` ink. The theme has no green token;
   revD-7's green is not added here.

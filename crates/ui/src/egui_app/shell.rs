@@ -938,8 +938,6 @@ fn viewport_panel(
 mod simulation;
 pub(crate) use simulation::{cached_script, gcode_segment, sim_marker_pose, sim_place};
 #[cfg(test)]
-pub(crate) use simulation::sim_readout;
-#[cfg(test)]
 pub(crate) use simulation::sim_script;
 
 fn paint_height_labels(

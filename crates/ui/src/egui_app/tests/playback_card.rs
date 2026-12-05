@@ -20,7 +20,7 @@ use camcraft_app::geometry::Point3;
 use camcraft_app::sim::{OpStarts, Script, Traverse, script};
 
 use crate::egui_app::playback_card::timeline::{self, Rows, SCRUB_NAME};
-use crate::egui_app::playback_card::{PLAY, SPEED_NAME, STOP, speed_text};
+use crate::egui_app::playback_card::{self, PLAY, SPEED_NAME, STOP, speed_text};
 use crate::egui_app::sim_steps::{NEXT_OP, PREV_OP};
 use crate::ribbon_tabs::WorkTab;
 use crate::state::Sim;
@@ -57,7 +57,7 @@ fn line(t: f64) -> Harness<'static, Line> {
             let pal = crate::egui_app::theme::current();
             let bar = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(560.0, 6.0));
             let names = egui::Rect::from_min_size(egui::pos2(20.0, 32.0), Vec2::new(560.0, 16.0));
-            timeline::draw(ui, Rows { bar, names }, &mut l.sim, &l.sc, &l.starts, false, &pal);
+            timeline::draw(ui, Rows { bar, names, show_names: true }, &mut l.sim, &l.sc, &l.starts, false, &pal);
         },
         Line { sim: Sim { t, playing: true, speed: 1.0 }, sc, starts },
     )
@@ -214,4 +214,78 @@ fn assert_card_fits(h: &Harness<'static, ShellUi>, size: Vec2) {
             assert!(!a.shrink(1.0).intersects(b.shrink(1.0)), "{size:?}: {a:?} and {b:?} overlap");
         }
     }
+}
+
+/// The card alone at a given width: the room it is drawn in, not the
+/// window.
+fn card_at(width: f32) -> Harness<'static, ShellUi> {
+    let mut sh = ShellUi::seeded();
+    sh.state.sim = Some(Sim { t: 0.0, playing: false, speed: 4.0 });
+    let mut h = Harness::builder().with_size(Vec2::new(width + 40.0, 140.0)).build_ui_state(
+        move |ui, sh: &mut ShellUi| {
+            let card = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(width, 90.0));
+            let _ = playback_card::draw(ui, &mut sh.state, card);
+        },
+        sh,
+    );
+    h.run_steps(3);
+    h
+}
+
+/// The tiers are in one place: the speed box goes first, then the names,
+/// then the timeline itself (said in words), and the clock last.
+#[test]
+fn a_narrow_card_drops_the_speed_then_the_names_then_the_timeline() {
+    let ch = 28.0;
+    let p = playback_card::parts_for(ch * 7.0, ch * 8.0, ch);
+    assert!(p.speed && p.names && p.bar && p.time, "room for everything");
+    let p = playback_card::parts_for(ch * 5.0, ch * 7.0, ch);
+    assert!(!p.speed && p.names && p.bar, "the speed box goes first");
+    let p = playback_card::parts_for(ch * 3.0, ch * 4.0, ch);
+    assert!(!p.speed && !p.names && p.bar, "then the names, the bar stays");
+    let p = playback_card::parts_for(ch, ch * 2.0, ch);
+    assert!(!p.bar && p.time, "then the timeline, the clock stays");
+    let p = playback_card::parts_for(-ch, -ch, ch);
+    assert!(!p.bar && !p.time, "the clock is the last to go");
+}
+
+/// At each width the controls stay inside the card, never overlap, and the
+/// timeline is either drawn with a usable width or refused by name: a
+/// click can never land on an inverted bar and seek to the start.
+#[test]
+fn a_card_at_a_narrow_width_keeps_its_controls_apart() {
+    let (mut saw_all, mut saw_no_speed, mut saw_no_names, mut saw_no_bar) = (false, false, false, false);
+    let mut width = 1000.0_f32;
+    while width >= 200.0 {
+        let h = card_at(width);
+        let card = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(width, 90.0));
+        let mut parts: Vec<egui::Rect> = [PREV_OP, PLAY, NEXT_OP, STOP]
+            .iter()
+            .map(|n| h.get_by_role_and_label(Role::Button, n).rect())
+            .collect();
+        let speed = h.query_by_role_and_label(Role::ComboBox, SPEED_NAME).map(|n| n.rect());
+        let bar = h.query_by_role_and_label(Role::Slider, SCRUB_NAME).map(|n| n.rect());
+        let names = h.query_by_role_and_label(Role::Button, "Contour1").is_some();
+        parts.extend(speed);
+        parts.extend(bar);
+        for r in &parts {
+            assert!(card.expand(1.0).contains_rect(*r), "{width}: {r:?} is inside the card {card:?}");
+        }
+        for (i, a) in parts.iter().enumerate() {
+            for b in &parts[i + 1..] {
+                assert!(!a.shrink(1.0).intersects(b.shrink(1.0)), "{width}: {a:?} and {b:?} overlap");
+            }
+        }
+        match bar {
+            Some(r) => assert!(r.width() >= 28.0, "{width}: a drawn timeline has a usable width: {r:?}"),
+            None => assert!(h.query_by_label("too narrow for the timeline").is_some(), "{width}: the missing timeline is said"),
+        }
+        assert!(names <= bar.is_some(), "{width}: names only under a timeline");
+        saw_all |= speed.is_some() && names;
+        saw_no_speed |= speed.is_none() && names;
+        saw_no_names |= speed.is_none() && bar.is_some() && !names;
+        saw_no_bar |= bar.is_none();
+        width -= 10.0;
+    }
+    assert!(saw_all && saw_no_speed && saw_no_names && saw_no_bar, "the sweep reached every tier");
 }

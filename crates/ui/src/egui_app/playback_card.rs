@@ -41,6 +41,41 @@ const SPEEDS: [f64; 4] = [1.0, 2.0, 4.0, 8.0];
 const BAR_SHARE: f32 = 0.3;
 /// The speed box's width, as a share over the control height.
 const SPEED_SHARE: f32 = 2.6;
+/// The narrowest middle column that still shows the timeline with its
+/// operation names, as a share of the control height. Narrower: the speed
+/// box goes first, then the names; under `BAR_ONLY_SHARE` the timeline
+/// goes and the place line says so (never a bar that seeks to the start).
+const NAMES_SHARE: f32 = 6.0;
+const BAR_ONLY_SHARE: f32 = 2.5;
+const TOO_NARROW: &str = "too narrow for the timeline";
+
+/// What the card shows at its width: the speed box, the names under the
+/// timeline, the timeline itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Parts {
+    pub speed: bool,
+    pub time: bool,
+    pub names: bool,
+    pub bar: bool,
+}
+
+/// The parts that fit: from the middle column's width with the speed box
+/// (`full`) and without it (`slim`). The clock is the last thing to go,
+/// only when even Stop and the clock would run into the step buttons.
+/// Pure, so the tiers are testable.
+pub(crate) fn parts_for(full: f32, slim: f32, control_h: f32) -> Parts {
+    let (names_min, bar_min) = (control_h * NAMES_SHARE, control_h * BAR_ONLY_SHARE);
+    let time = slim >= 0.0;
+    if full >= names_min {
+        Parts { speed: true, time, names: true, bar: true }
+    } else if slim >= names_min {
+        Parts { speed: false, time, names: true, bar: true }
+    } else if slim >= bar_min {
+        Parts { speed: false, time, names: false, bar: true }
+    } else {
+        Parts { speed: false, time, names: false, bar: false }
+    }
+}
 
 /// The card's inner parts, measured once for each frame.
 struct Measure {
@@ -118,13 +153,30 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect) -> bool {
     let time = timeline::time_text(sim.t, total);
     let time_w = ui.painter().layout_no_wrap(time.clone(), FontId::proportional(pal.font_row), pal.text).size().x;
     let speed_w = pal.control_height * SPEED_SHARE;
-    let right_w = small + speed_w + time_w + 4.0 * pal.item_spacing_x;
+    // Stop, the speed and the time are three widgets: two gaps. The
+    // middle column is what is left between the groups.
+    let gap = pal.item_spacing_x;
+    let right_full = small + speed_w + time_w + 2.0 * gap;
+    let right_slim = small + time_w + gap;
+    let middle_w = |right_w: f32| inner.width() - left_w - right_w - 2.0 * m.pad;
+    let parts = parts_for(middle_w(right_full), middle_w(right_slim), pal.control_height);
+    let right_w = if parts.speed {
+        right_full
+    } else if parts.time {
+        right_slim
+    } else {
+        small
+    };
     let right = inner.with_min_x(inner.right() - right_w);
     let mut stop = false;
     ui.scope_builder(UiBuilder::new().max_rect(right).layout(Layout::right_to_left(Align::Center)), |ui| {
         stop = glyphs::button(ui, Glyph::Stop, STOP, "Leave simulation", true, false).clicked();
-        speed_box(ui, sim, speed_w);
-        ui.label(RichText::new(time).size(pal.font_row).color(pal.text));
+        if parts.speed {
+            speed_box(ui, sim, speed_w);
+        }
+        if parts.time {
+            ui.label(RichText::new(time).size(pal.font_row).color(pal.text));
+        }
     });
     // Middle: the place over the timeline and the operation names.
     let middle = Rect::from_min_max(pos2(left.right() + m.pad, inner.top()), pos2(right.left() - m.pad, inner.bottom()));
@@ -133,8 +185,10 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect) -> bool {
     let place = Rect::from_min_size(pos2(middle.left(), top), vec2(middle.width().max(0.0), m.place_h));
     let bar = Rect::from_min_size(pos2(middle.left(), place.bottom() + over), vec2(middle.width().max(0.0), m.bar_h));
     let names = Rect::from_min_size(pos2(middle.left(), bar.bottom() + under), vec2(middle.width().max(0.0), m.names_h));
-    let text = if total > 0.0 {
-        timeline::draw(ui, Rows { bar, names }, sim, &sc, &starts, held, &pal);
+    let text = if total > 0.0 && !parts.bar {
+        TOO_NARROW.to_owned()
+    } else if total > 0.0 {
+        timeline::draw(ui, Rows { bar, names, show_names: parts.names }, sim, &sc, &starts, held, &pal);
         sim_place(&sc, sim.t, unit)
     } else if sc.truncated {
         "timeline truncated - too many moves to time".to_owned()

@@ -88,6 +88,8 @@ pub(crate) fn segment_tip(name: &str) -> String {
 pub(crate) struct Rows {
     pub bar: Rect,
     pub names: Rect,
+    /// False in a narrow card: the names are dropped, the bar stays.
+    pub show_names: bool,
 }
 
 /// Draw the timeline and apply a press, a drag or a click on it. `held`
@@ -122,19 +124,21 @@ pub(crate) fn draw(ui: &mut Ui, rows: Rows, sim: &mut Sim, sc: &Script, starts: 
                 ui.painter().rect_filled(done, round, pal.accent);
             }
         }
-        let cell = Rect::from_min_max(pos2(x0, rows.names.top()), pos2(x1.max(x0), rows.names.bottom()));
-        let here = t >= span.start && (t < span.end || (i + 1 == starts.as_slice().len()));
-        let tip = segment_tip(span.name);
-        let name = ui.add_enabled_ui(!held, |ui| ui.interact(cell, id.with(("op", i)), Sense::click())).inner;
-        name.widget_info(|| WidgetInfo::labeled(egui::Role::Button, !held, span.name));
-        ui.ctx().accesskit_node_builder(name.id, |b| b.set_description(tip.as_str()));
-        let ink = if here || name.hovered() { pal.text } else { pal.text_dim };
-        if cell.width() > 0.0 {
-            let clip = cell.intersect(ui.clip_rect());
-            ui.painter().with_clip_rect(clip).text(pos2(track.left(), cell.center().y), Align2::LEFT_CENTER, span.name, font.clone(), ink);
-        }
-        if name.on_hover_text(tip.as_str()).clicked() && !held {
-            go = Some(span.start);
+        if rows.show_names {
+            let cell = Rect::from_min_max(pos2(x0, rows.names.top()), pos2(x1.max(x0), rows.names.bottom()));
+            let here = t >= span.start && (t < span.end || (i + 1 == starts.as_slice().len()));
+            let tip = segment_tip(span.name);
+            let name = ui.add_enabled_ui(!held, |ui| ui.interact(cell, id.with(("op", i)), Sense::click())).inner;
+            name.widget_info(|| WidgetInfo::labeled(egui::Role::Button, !held, span.name));
+            ui.ctx().accesskit_node_builder(name.id, |b| b.set_description(tip.as_str()));
+            let ink = if here || name.hovered() { pal.text } else { pal.text_dim };
+            if cell.width() > 0.0 {
+                let clip = cell.intersect(ui.clip_rect());
+                ui.painter().with_clip_rect(clip).text(pos2(track.left(), cell.center().y), Align2::LEFT_CENTER, span.name, font.clone(), ink);
+            }
+            if name.on_hover_text(tip.as_str()).clicked() && !held {
+                go = Some(span.start);
+            }
         }
     }
     if let Some(start) = go {
