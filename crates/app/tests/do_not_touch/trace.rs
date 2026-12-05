@@ -176,7 +176,12 @@ fn trace_refusal_names_every_protected_item_hit() {
 #[test]
 fn tilted_trace_clears_a_protected_face_and_generates() {
     let (dir, mut c, _, guard_face, _, _) = setup_plate_and_tower("trace-tilt-clear");
-    c.ok("move_model", json!({ "name": "tower", "position": [63.0, 0.0, 14.0] }));
+    // Tilt a_deg = +5.0 leans the tool axis toward -Y (`[0, -sin 5°, cos 5°]`),
+    // shifting guard_face (near edge y = 53.5, z = 38.0) to local y ≈ 56.61
+    // against plate +Y local ≈ 40.72 (~15.9 mm > 14 mm holder + 1 mm clearance).
+    // Without the tilt (or with a_deg = -5.0), y = 53.5 is only 13.5 mm from y = 40
+    // and hits the holder.
+    c.ok("move_model", json!({ "name": "tower", "position": [0.0, 59.5, 14.0] }));
     let name = c.ok("add_operation", json!({
         "kind": "Trace", "tool": "SteppedMill", "source": "plate",
         "params": {
@@ -204,5 +209,18 @@ fn tilted_trace_clears_a_protected_face_and_generates() {
         !ver["findings"].as_array().is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("avoid_hit"))),
         "clear tilted Trace must have zero avoid_hit findings: {ver}"
     );
+
+    // Pin that the same tower placement refuses if the tilt is removed or negated.
+    for a_deg in [0.0, -5.0] {
+        c.ok("edit_operation", json!({
+            "name": name,
+            "params": { "tilt": { "a_deg": a_deg, "b_deg": 0.0, "origin": [0.0, 0.0, 0.0] } }
+        }));
+        let problem = c.refused("generate", json!({ "name": name }));
+        assert!(
+            problem.contains("tower face") && problem.contains("Do not touch"),
+            "a_deg={a_deg} must refuse at [0.0, 59.5, 14.0]: {problem}"
+        );
+    }
     std::fs::remove_dir_all(dir).expect("remove tilted clear test files");
 }
