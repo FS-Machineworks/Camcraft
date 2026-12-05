@@ -212,7 +212,11 @@ fn draw_ended(ui: &mut Ui, glyph: &str, word: &str, ink: egui::Color32, rest: &s
 pub(crate) fn apply(state: &mut State, ask: JobAsk) {
     match ask {
         JobAsk::CancelRunning => {
-            if let Some(name) = state.gen_jobs.cancel_running() {
+            if state.gen_jobs.batch.is_some() {
+                // A "Regenerate all" batch: the existing cancel of the
+                // whole batch; nothing was written, the old paths stay.
+                state.cancel_generation();
+            } else if let Some(name) = state.gen_jobs.cancel_running() {
                 state.status = format!("generation of {name} cancelled - its old toolpath stays");
             }
         }
