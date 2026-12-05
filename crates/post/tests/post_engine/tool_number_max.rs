@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 const HAAS_DM1: &str = include_str!("../../../../assets/machines/haas-dm1.mch");
+const PICOMAX: &str = include_str!("../../../../assets/machines/fehlmann-picomax55.mch");
 const LIMIT: u32 = 18;
 
 fn script(name: &str) -> String {
@@ -20,7 +21,12 @@ fn script(name: &str) -> String {
         .expect("shipped post")
 }
 
-fn stream(tool: u32) -> String {
+/// The Klartext post gets the stream its own tests post (a stated work
+/// offset, stock and heights); the others a short milling pass.
+fn stream(post: &str, tool: u32) -> String {
+    if post == "heidenhain-klartext.cps" {
+        return include_str!("../klartext/contour.cnc").replace("TOOL 2 FLAT-6", &format!("TOOL {tool} FLAT-6"));
+    }
     format!(
         "PARAM SetupName Setup1\nPARAM OperationName Drill A\nPARAM SpindleSpeed 6000\nPARAM WorkOffset 1\nPARAM ClearancePlane 10\nPARAM RetractPlane 5\nTOOL {tool} END MILL\nSECTION\nRapid 10000 20000 5000\nFeed 10000 20000 -1000 F300000\nFeed 20000 20000 -1000 F300000\nRapid 20000 20000 10000\nENDSECTION\n"
     )
@@ -28,6 +34,17 @@ fn stream(tool: u32) -> String {
 
 fn limited() -> Value {
     json!({"tooling": {"max_tool_number": LIMIT}})
+}
+
+/// The Klartext post needs a stated controller profile: it gets the shipped
+/// Picomax file with its tool table limit set to `LIMIT`.
+fn machine_for(post: &str) -> Value {
+    if post != "heidenhain-klartext.cps" {
+        return limited();
+    }
+    let mut file: Value = serde_json::from_str(PICOMAX).expect("shipped machine");
+    file["tooling"]["max_tool_number"] = json!(LIMIT);
+    file
 }
 
 /// The shipped Haas DM-1 file with the limit stated, raw and as the parsed mirror.
@@ -40,7 +57,7 @@ fn haas_inputs() -> [Value; 2] {
 }
 
 fn assert_refused(post: &str, mch: &Value, tool: u32) {
-    match engine::run(&script(post), mch, &stream(tool)) {
+    match engine::run(&script(post), mch, &stream(post, tool)) {
         Err(PostError::Refused(why)) => {
             assert!(why.contains(&format!("tool number {tool}")), "{post}: {why}");
             assert!(why.contains("tooling.max_tool_number"), "{post}: {why}");
@@ -58,7 +75,7 @@ fn options(post: &str) -> Value {
 }
 
 fn assert_posts(post: &str, mch: &Value, tool: u32) -> String {
-    let out = engine::run_with(&script(post), mch, &stream(tool), &options(post))
+    let out = engine::run_with(&script(post), mch, &stream(post, tool), &options(post))
         .unwrap_or_else(|e| panic!("{post}: tool {tool} must post: {e}"));
     assert!(out.warnings.is_empty(), "{post}: {:?}", out.warnings);
     out.program
@@ -90,10 +107,11 @@ fn every_post_family_refuses_above_and_posts_at_and_below_the_limit() {
         "heidenhain.cps",
         "heidenhain-klartext.cps",
     ] {
-        assert_refused(post, &limited(), LIMIT + 1);
-        let at = assert_posts(post, &limited(), LIMIT);
+        let mch = machine_for(post);
+        assert_refused(post, &mch, LIMIT + 1);
+        let at = assert_posts(post, &mch, LIMIT);
         assert!(at.contains("T18") || at.contains("CALL 18"), "{post}: no tool 18 call:\n{at}");
-        assert_posts(post, &limited(), 1);
+        assert_posts(post, &mch, 1);
     }
 }
 
