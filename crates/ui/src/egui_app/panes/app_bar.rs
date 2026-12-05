@@ -85,9 +85,11 @@ const fn button<'a>(id: &'a str, icon: &'a str, tip: &'a str) -> BarButton<'a> {
 }
 
 /// The Donate link pill (#5547): a normal control, not a primary. It wears
-/// the control fill and the body text (`text` on `field_bg`, a 4.5:1 pair
-/// of `contrast::readable`), so the accent fill stays with the one primary
-/// action of a surface (Generate on the operation page).
+/// the bar's own raised control shade (`AppBar::open`) with the bar's text,
+/// the pair the kit paints (it paints the label in the bar text, not in
+/// `ink`; the pale `field_bg` of the light theme read 1.21:1 under it). The
+/// accent fill stays with the one primary action of a surface (Generate on
+/// the operation page).
 fn donate_pill(pal: &Tokens, labelled: bool) -> Pill<'static> {
     Pill {
         id: DONATE_ID,
@@ -99,8 +101,8 @@ fn donate_pill(pal: &Tokens, labelled: bool) -> Pill<'static> {
         hide_tip: "Hide the Donate link until the next start",
         name: donate::DONATE,
         hide_name: HIDE_DONATE,
-        fill: pal.field_bg,
-        ink: pal.text,
+        fill: theme::app_bar(pal).open,
+        ink: theme::app_bar(pal).text,
     }
 }
 
