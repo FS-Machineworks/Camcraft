@@ -18,6 +18,9 @@
 mod area_support;
 #[path = "area_open/start_point.rs"]
 mod start_point;
+// #5611: an open boundary cuts no tabs, and its path says so.
+#[path = "area_open/contour_tabs.rs"]
+mod contour_tabs;
 // #4734: the 3D Finish keeps to its picked faces.
 #[path = "area_open/finish3d_faces.rs"]
 mod finish3d_faces;

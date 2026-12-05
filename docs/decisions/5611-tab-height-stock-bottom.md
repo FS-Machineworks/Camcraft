@@ -4,6 +4,8 @@
 
 **Why.** A plate is cut out with Bottom Z a little under its bottom, so that the cut goes through into the spoil board. Counted from Bottom Z, that break-through came out of the tab: Bottom Z 1 mm under the stock and a Tab height of 1.5 mm left 0.5 mm of tab in the plate, with no note. A thin tab can break, and the part then moves into the cutter. The Tab height is the user's statement of how much holds the part. Only the tab in the stock holds it.
 
+**The note is the path's, not the parameters'.** Only a closed loop carries tabs; an open run cuts none (`contour_along_chain`). Each way into the 2D Contour arm says which it cut: a sketch with a closed chain, a selection with a closed loop and a whole part carry tabs; an open boundary, a selection of open runs only and a sketch of open chains only do not. The note of the raised tab goes only on a path that carries tabs. A path that was asked for tabs and cuts none says that instead ("tabs: none are cut ..."): a note of tabs there would name a hold that is not there (the review's blocker, pinned on an open boundary).
+
 **Considered and dropped.**
 - A note only, with the height still counted from Bottom Z: it names the thin tab and leaves it thin. The report's risk stays.
 - A stock bottom field in `ContourParams`, read by the kernel at each place that reads `bottom_z + tab_height` (four files): the same result, with every `ContourParams` literal in the tests changed. The app already knows the stock's bottom, so it states the height once.

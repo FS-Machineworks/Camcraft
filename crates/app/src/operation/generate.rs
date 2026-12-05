@@ -743,12 +743,18 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             );
             cp.tab_height += tab_under;
             let cp = cp;
+            // #5611 review: only a closed loop carries tabs; an open run cuts
+            // none (`contour_along_chain`). Each way into this arm says which
+            // it cut, and the note below is the path's, not the parameters'.
+            let tabs_cut;
             let (region, mut path) = if let Some(plan_res) = sketch_contour.take() {
+                let plan = plan_res?;
+                tabs_cut = plan.items.iter().any(|i| i.closed);
                 let mut carry = |reach: &Region, candidate: &Toolpath| -> Option<f64> {
                     carry_need!(reach, candidate)
                 };
                 let (reg, path, mat_top) = super::contour_sketch::generate_plan(
-                    plan_res?,
+                    plan,
                     &cp,
                     *side,
                     *climb,
@@ -761,6 +767,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 lk.approach.material_top = mat_top;
                 (reg, path)
             } else if contour_open {
+                tabs_cut = false;
                 // The open boundary replaces the selection's own path:
                 // the selection's area only says which side is Inside,
                 // and is what the verify keeps the tool out of.
@@ -792,6 +799,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             "nothing in the selection bounds an area or a run".into(),
                         ));
                     }
+                    tabs_cut = !loops.is_empty();
                     let mut cp = cp;
                     cp.side = match (side, auto) {
                         (Side::Auto, machining2d::AutoSide::Inside) => Side::Inside,
@@ -983,6 +991,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         m_gen,
                         frame.as_ref(),
                     )?;
+                    tabs_cut = true;
                     let mut cp = cp;
                     let run_whole = |cp: &ContourParams| -> Result<(Toolpath, Region), GenError> {
                         if part_solid {
@@ -1031,7 +1040,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     (region, path)
                 }
             } };
-            path.notes.extend(super::tab_stock::note(tab_under, *tab_height, tab_bottom, unit));
+            path.notes.extend(if tabs_cut {
+                super::tab_stock::note(tab_under, *tab_height, tab_bottom, unit)
+            } else {
+                super::tab_stock::none_cut(*tab_count, *tab_height)
+            });
             (region, path)
         }
         OpParams::Pocket {

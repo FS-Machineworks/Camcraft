@@ -7,6 +7,11 @@
 //! thin tab can break, and the part then moves into the cutter. There
 //! the height counts from the stock's bottom, and the path says so.
 //!
+//! Both notes are the path's, not the parameters': only a closed loop
+//! carries tabs. A path of open runs alone (an open boundary, a pick of
+//! open runs) cuts none whatever the Tab count, and says that instead -
+//! a note of tabs on such a path would name a hold that is not there.
+//!
 //! Provenance: the shop practice that a holding tab is measured in the
 //! sheet it holds; our own rule. No vendor material consulted.
 
@@ -44,6 +49,14 @@ pub(super) fn note(under: f64, tab_height: f64, bottom_z: f64, unit: Unit) -> Op
     })
 }
 
+/// The note of a contour that was asked for tabs and cuts none: its
+/// path is open runs only, and an open run carries no tabs.
+pub(super) fn none_cut(tab_count: u32, tab_height: f64) -> Option<String> {
+    (tab_count > 0 && tab_height > 0.0).then(|| {
+        format!("tabs: none are cut - this path is open runs only, and an open run carries no tabs; the Tab count {tab_count} holds nothing here")
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -66,5 +79,13 @@ mod tests {
         assert!(n.starts_with("tabs: Bottom Z is 1.000 mm under the stock bottom"), "{n}");
         assert!(n.contains("Tab height 1.500 mm") && n.contains("(Z0.000)") && n.ends_with("Z1.500"), "{n}");
         assert_eq!(note(0.0, 1.5, -1.0, Unit::Millimeters), None, "no note where the height counts from Bottom Z");
+    }
+
+    #[test]
+    fn a_path_asked_for_tabs_that_cuts_none_says_so() {
+        let n = none_cut(4, 1.5).expect("a note where tabs were asked for");
+        assert!(n.starts_with("tabs: none are cut") && n.contains("Tab count 4"), "{n}");
+        assert_eq!(none_cut(0, 1.5), None, "no tabs asked for");
+        assert_eq!(none_cut(4, 0.0), None, "no tab height: none asked for");
     }
 }
