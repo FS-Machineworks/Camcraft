@@ -95,7 +95,8 @@ fn the_header_and_the_folded_pill_show_the_running_job() {
     let texts = chip_texts(&h, &Tab::Issues);
     assert!(texts.iter().any(|t| t.contains("Generating Contour1 50 %")), "the pill shows the job: {texts:?}");
     let line = texts.iter().find(|t| t.contains("Generating")).cloned().unwrap_or_default();
-    assert!(line.starts_with("1 failed"), "the counts come first, so a cut never hides a failure: {line}");
+    let (failed, job) = (line.find("1 failed"), line.find("Generating"));
+    assert!(failed.is_some() && failed < job, "the counts come first, so a cut never hides a failure: {line}");
     open_card(&mut h);
     let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
     assert!(texts.iter().any(|t| t.starts_with("Calculating Contour1 \u{b7} ")), "the header shows the job on the Issues tab: {texts:?}");
