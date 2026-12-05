@@ -131,6 +131,7 @@ mod transport_precalc;
 mod sim_work_turn;
 mod sim_turn_shots;
 mod sim_op_steps;
+mod playback_card;
 mod page_layout;
 mod page_layout_windows;
 mod page_layout_1366;

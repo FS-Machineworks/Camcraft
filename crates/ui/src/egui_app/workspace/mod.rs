@@ -98,6 +98,8 @@ pub(crate) struct Workspace {
     refusal: Option<String>,
     /// A refusal not yet on the status line.
     tell: Option<String>,
+    /// Whether the last settle saw the Simulate tab (#5506).
+    on_simulate: bool,
 }
 
 impl Workspace {
@@ -111,7 +113,15 @@ impl Workspace {
                 None
             }
         };
-        Self { engine, folds: Vec::new(), pills_fit: true, view: Rect::NOTHING, tell: refusal.clone(), refusal }
+        Self {
+            engine,
+            folds: Vec::new(),
+            pills_fit: true,
+            view: Rect::NOTHING,
+            tell: refusal.clone(),
+            refusal,
+            on_simulate: false,
+        }
     }
 
     /// The default layout: Browser | view | Properties.
@@ -244,10 +254,24 @@ impl Workspace {
         if let Some(ask) = state.panel_setup_ask.take() {
             setups::apply_ask(state, self, ask);
         }
+        self.fold_issues_on_simulate(state);
         state.panels_open = self.panels_open();
         // #2262: the card's own close takes the panel away too, so the
         // flag follows.
         state.debug_info_open = self.is_open(&Tab::DebugInfo);
+    }
+
+    /// #5506 (decision 3 of 2026-11-28): the Issues card folds to its pill
+    /// when the Simulate tab opens, so the playback card has the bottom of
+    /// the view. Only on the switch: a click on the pill brings the card
+    /// back on the Simulate tab, and the counts stay on the pill.
+    fn fold_issues_on_simulate(&mut self, state: &State) {
+        let machine = camcraft_app::machine::kind_of(&state.world);
+        let on = state.ribbon_view.active(machine) == crate::ribbon_tabs::WorkTab::Simulate;
+        if on && !self.on_simulate && self.engine.as_ref().is_some_and(|e| !issues_fold::is_pilled(e)) {
+            self.close(&Tab::Issues);
+        }
+        self.on_simulate = on;
     }
 
     /// Fold the docked card that holds `tab`, the way its collapse button
