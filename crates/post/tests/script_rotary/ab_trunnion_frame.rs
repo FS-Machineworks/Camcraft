@@ -138,6 +138,20 @@ fn the_pass_refuses_an_unreadable_part_turn() {
 }
 
 #[test]
+fn the_pass_refuses_a_part_turn_that_is_not_a_rotation() {
+    // Review of #5418: a scale, a shear, a singular matrix or a reflection
+    // read as a turn moves every posted point (2I doubled them).
+    let text = seen(odd_turn(), [0.0; 3]);
+    for turn in ["2 0 0 0 2 0 0 0 2", "1 0.2 0 0 1 0 0 0 1", "1 0 0 0 1 0 0 0 0", "1 0 0 0 1 0 0 0 -1", "-1 0 0 0 -1 0 0 0 -1"] {
+        let line = format!("PARAM PartTurn {turn}");
+        let bad = text.lines().map(|l| if l.starts_with("PARAM PartTurn") { line.as_str() } else { l }).collect::<Vec<_>>().join("\n");
+        let out = engine::run_with(HAAS, &trunnion("B", "tool_rh"), &bad, &json!({ "Units": "mm", "trunnionSetups": "index" }));
+        let err = out.expect_err(turn);
+        assert!(err.to_string().contains("PartTurn must be a rotation"), "{turn}: {err}");
+    }
+}
+
+#[test]
 fn the_pass_refuses_a_stated_platter_in_a_setup_that_turns_the_part() {
     // Turned about Z alone, a vertical tool stays on the platter's pole,
     // where the letters' C would state the platter: in the setup's frame,
