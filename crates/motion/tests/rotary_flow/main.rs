@@ -20,4 +20,5 @@ mod fixture;
 mod guides;
 mod rotor;
 mod seams;
+mod spiral_band;
 mod sweep;

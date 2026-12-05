@@ -60,7 +60,11 @@ pub(super) fn seg_clearance(
 /// The ball center a move's tip and pose state (the pivot law, the
 /// inverse of `retip::tip_of`).
 fn center(tip: Point3, pose: [f64; 3], r: f64) -> Point3 {
-    Point3::new(tip.x + pose[0] * r, tip.y + pose[1] * r, tip.z + pose[2] * r)
+    Point3::new(
+        tip.x + pose[0] * r,
+        tip.y + pose[1] * r,
+        tip.z + pose[2] * r,
+    )
 }
 
 /// The worst sideways drift of the ball center when the controller
@@ -82,34 +86,39 @@ fn what(k: MoveKind) -> &'static str {
 
 /// The proof over the whole program: every move's ball sweep keeps
 /// the ball radius `r` (less the oracle's float allowance) off every
-/// facet, with the interpolated-axis drift added. The first move that
-/// cannot be proved refuses the program by name, at its own spot -
-/// never posted.
+/// facet, with the interpolated-axis drift added. A straight move is
+/// one segment; an arc move is its own chord flattening at `tol` (the
+/// codebase's one sagitta law, `Move::segments3`), each chord proved
+/// like a straight move. The first move that cannot be proved refuses
+/// the program by name, at its own spot - never posted.
 pub(super) fn prove_path(
     path: &Toolpath,
     facets: &[Triangle],
     boxes: &[[f64; 6]],
     r: f64,
+    tol: f64,
 ) -> Result<(), GenError> {
     let mut prev: Option<[f64; 3]> = None;
     for (i, m) in path.moves.iter().enumerate() {
         let p1 = m.axis.or(prev).unwrap_or(UP);
         let p0 = prev.unwrap_or(p1);
-        let (c0, c1) = (center(m.from, p0, r), center(m.to, p1, r));
         let need = r - TOUCH + axis_drift(p0, p1, r);
-        let got = seg_clearance(c0, c1, facets, boxes, need + 1e-6);
-        if got.is_nan() || need.is_nan() || got < need {
-            return Err(GenError::invalid_at(
-                format!(
-                    "Rotary Flow: move {} (a {}) sweeps the ball {:.4} mm off the part, inside \
-                     its {r:.3} mm radius - no clear path is proved to this station; pick \
-                     guides on exposed ground, raise the clearance, or use a smaller ball",
-                    i + 1,
-                    what(m.kind),
-                    got.max(0.0),
-                ),
-                c1,
-            ));
+        for (a, b) in m.segments3(tol) {
+            let (c0, c1) = (center(a, p0, r), center(b, p1, r));
+            let got = seg_clearance(c0, c1, facets, boxes, need + 1e-6);
+            if got.is_nan() || need.is_nan() || got < need {
+                return Err(GenError::invalid_at(
+                    format!(
+                        "Rotary Flow: move {} (a {}) sweeps the ball {:.4} mm off the part, inside \
+                         its {r:.3} mm radius - no clear path is proved to this station; pick \
+                         guides on exposed ground, raise the clearance, or use a smaller ball",
+                        i + 1,
+                        what(m.kind),
+                        got.max(0.0),
+                    ),
+                    c1,
+                ));
+            }
         }
         prev = Some(p1);
     }
