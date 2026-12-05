@@ -20,7 +20,7 @@ use camcraft_app::commands::{
     ActivateSetup, SetSetupRelative, SetSetupStockSource, SetSetupWorkOffset, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
     ClearToolpath, CreateSetup, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
     EditOperationLinks, EditOperationParams, History, ImportModel,
-    MoveModel, PasteOperation, RegenerateAll, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel, SelectEntity, SetOperationGeometry,
+    MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel, SelectEntity, SetOperationGeometry,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
     SetWorkMaterial, TagFixture, UntagFixture, ImportFixture,
     UpdateModel, theme_of,
@@ -2091,9 +2091,6 @@ pub struct State {
     pub setup_name_draft: String,
     /// The window's pending dock ask (see [`PanelSetupAsk`]).
     pub panel_setup_ask: Option<PanelSetupAsk>,
-    /// #4483: each folded side pane, its open share and its split width
-    /// (`workspace::fold::PaneFolds`). View state, like the dock it belongs to.
-    pub(crate) pane_folds: Vec<(crate::egui_app::shell::Tab, f32, f32)>,
     /// #5231 on #5230: the bottom edge (screen y) of the lowest fold pill
     /// at the view's left, as the last frame drew it; `None` when no pill
     /// stands there. The heights key card starts below it. View state.
@@ -2605,7 +2602,6 @@ impl State {
             panel_setups_open: false,
             setup_name_draft: String::new(),
             panel_setup_ask: None,
-            pane_folds: Vec::new(),
             left_pill_bottom: None,
             tree_menu: None,
             retype_confirm: None,
@@ -4141,35 +4137,10 @@ impl State {
             CommandKind::RegenerateAll => {
                 // Construction decides everything (validate early: each
                 // stale op's generator runs before anything is written),
-                // so an empty batch touches no history at all.
-                let command = RegenerateAll::new(&self.world);
-                let skipped: Vec<String> = command
-                    .skipped()
-                    .iter()
-                    .map(|(name, err)| format!("{name}: {err}"))
-                    .collect();
-                if command.is_empty() {
-                    match command.skipped().first() {
-                        Some((name, err)) => self.refuse(
-                            ErrorScope::Operation,
-                            format!("nothing regenerated - {name}: {err}"),
-                        ),
-                        None => self.status = "nothing is stale".to_owned(),
-                    }
-                } else {
-                    let n = command.regenerated();
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    self.status = if skipped.is_empty() {
-                        format!("regenerated {n} operation(s)")
-                    } else {
-                        format!(
-                            "regenerated {n} operation(s); {} skipped - {}",
-                            skipped.len(),
-                            skipped.join("; ")
-                        )
-                    };
-                }
+                // so an empty batch touches no history at all. In the
+                // interactive app its rounds run on a worker, as a single
+                // Generate does (`crate::gen_batch`).
+                self.regenerate_all();
             }
             CommandKind::CreateSetup { name, datum_from } => {
                 match CreateSetup::new(&self.world, name.as_deref(), datum_from.as_deref()) {
