@@ -21,6 +21,8 @@ mod common;
 mod kernel_baseline;
 #[path = "pocket_pass_start/air_outer_loop.rs"]
 mod air_outer_loop;
+#[path = "pocket_pass_start/golden_arch.rs"]
+mod golden_arch;
 
 use area_support::*;
 use camcraft_app::machining2d::{PASS_START_REST_NOTE, PASS_START_ZIGZAG_NOTE, PassStart, RestParams, RestSource};

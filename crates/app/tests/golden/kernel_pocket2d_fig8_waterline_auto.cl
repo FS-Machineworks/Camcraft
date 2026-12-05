@@ -1,4 +1,4 @@
-; HSMW-CL v2 scale=0.001mm moves=6318
+; HSMW-CL v2 scale=0.001mm moves=6300
 START 46929 -38400 32000
 Rapid 46929 -38400 32000
 Rapid 46929 -38400 24000
@@ -412,7 +412,7 @@ Feed -43064 99279 12000 F1200000
 Feed -43277 99812 12000 F1200000
 Feed -43329 99948 12000 F1200000
 Feed -43381 100093 12000 F1200000
-Feed -43443 100265 12000 F1200000
+Feed -43547 100556 12000 F1200000
 Feed -43577 100638 12000 F1200000
 Feed -43624 100778 12000 F1200000
 Feed -43660 100889 12000 F1200000
@@ -926,15 +926,9 @@ Feed 44090 102342 12000 F1200000
 Feed 43943 101814 12000 F1200000
 Feed 43891 101625 12000 F1200000
 Feed 43848 101482 12000 F1200000
-Feed 43789 101297 12000 F1200000
-Feed 43772 101241 12000 F1200000
 Feed 43624 100778 12000 F1200000
 Feed 43577 100638 12000 F1200000
-Feed 43538 100529 12000 F1200000
-Feed 43538 100529 12000 F1200000
-Feed 43537 100527 12000 F1200000
-Feed 43525 100493 12000 F1200000
-Feed 43525 100493 12000 F1200000
+Feed 43512 100457 12000 F1200000
 Feed 43329 99948 12000 F1200000
 Feed 43277 99812 12000 F1200000
 Feed 43220 99670 12000 F1200000
@@ -2518,7 +2512,7 @@ Feed -43064 99279 2000 F1200000
 Feed -43277 99812 2000 F1200000
 Feed -43329 99948 2000 F1200000
 Feed -43381 100093 2000 F1200000
-Feed -43443 100265 2000 F1200000
+Feed -43547 100556 2000 F1200000
 Feed -43577 100638 2000 F1200000
 Feed -43624 100778 2000 F1200000
 Feed -43660 100889 2000 F1200000
@@ -3032,15 +3026,9 @@ Feed 44090 102342 2000 F1200000
 Feed 43943 101814 2000 F1200000
 Feed 43891 101625 2000 F1200000
 Feed 43848 101482 2000 F1200000
-Feed 43789 101297 2000 F1200000
-Feed 43772 101241 2000 F1200000
 Feed 43624 100778 2000 F1200000
 Feed 43577 100638 2000 F1200000
-Feed 43538 100529 2000 F1200000
-Feed 43538 100529 2000 F1200000
-Feed 43537 100527 2000 F1200000
-Feed 43525 100493 2000 F1200000
-Feed 43525 100493 2000 F1200000
+Feed 43512 100457 2000 F1200000
 Feed 43329 99948 2000 F1200000
 Feed 43277 99812 2000 F1200000
 Feed 43220 99670 2000 F1200000
@@ -4624,7 +4612,7 @@ Feed -43064 99279 1500 F1200000
 Feed -43277 99812 1500 F1200000
 Feed -43329 99948 1500 F1200000
 Feed -43381 100093 1500 F1200000
-Feed -43443 100265 1500 F1200000
+Feed -43547 100556 1500 F1200000
 Feed -43577 100638 1500 F1200000
 Feed -43624 100778 1500 F1200000
 Feed -43660 100889 1500 F1200000
@@ -5138,15 +5126,9 @@ Feed 44090 102342 1500 F1200000
 Feed 43943 101814 1500 F1200000
 Feed 43891 101625 1500 F1200000
 Feed 43848 101482 1500 F1200000
-Feed 43789 101297 1500 F1200000
-Feed 43772 101241 1500 F1200000
 Feed 43624 100778 1500 F1200000
 Feed 43577 100638 1500 F1200000
-Feed 43538 100529 1500 F1200000
-Feed 43538 100529 1500 F1200000
-Feed 43537 100527 1500 F1200000
-Feed 43525 100493 1500 F1200000
-Feed 43525 100493 1500 F1200000
+Feed 43512 100457 1500 F1200000
 Feed 43329 99948 1500 F1200000
 Feed 43277 99812 1500 F1200000
 Feed 43220 99670 1500 F1200000
@@ -6321,7 +6303,13 @@ Rapid -12500 69917 32000
 ; note: EM-0800-4FL has a flute length of 20.000 mm; this operation cuts 20.500 mm below the stock top; above the flutes, the shank or the holder goes into the cut and can rub or collide - use a tool with a flute length of at least 20.500 mm, or cut less deep
 ; note: entry: Pass starts at - the selected Plunge entry plunges into uncut stock at a pass start that no earlier cut cleared
 ; note: arc output: of 25 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 11 would cross another feed - those stay chords
-; warning: FluteShort { at: 4214, flute_mm: 20.0, depth_mm: 20.5 }
+; warning: FluteShort { at: 4202, flute_mm: 20.0, depth_mm: 20.5 }
+; warning: ShankHit { at: 4228, part: true }
+; warning: ShankHit { at: 4229, part: true }
+; warning: ShankHit { at: 4230, part: true }
+; warning: ShankHit { at: 4234, part: true }
+; warning: ShankHit { at: 4235, part: true }
+; warning: ShankHit { at: 4236, part: true }
 ; warning: ShankHit { at: 4240, part: true }
 ; warning: ShankHit { at: 4241, part: true }
 ; warning: ShankHit { at: 4242, part: true }
@@ -6372,37 +6360,43 @@ Rapid -12500 69917 32000
 ; warning: ShankHit { at: 4332, part: true }
 ; warning: ShankHit { at: 4336, part: true }
 ; warning: ShankHit { at: 4337, part: true }
-; warning: ShankHit { at: 4338, part: true }
 ; warning: ShankHit { at: 4342, part: true }
-; warning: ShankHit { at: 4343, part: true }
-; warning: ShankHit { at: 4344, part: true }
+; warning: ShankHit { at: 4346, part: true }
+; warning: ShankHit { at: 4347, part: true }
 ; warning: ShankHit { at: 4348, part: true }
-; warning: ShankHit { at: 4349, part: true }
+; warning: ShankHit { at: 4352, part: true }
+; warning: ShankHit { at: 4353, part: true }
 ; warning: ShankHit { at: 4354, part: true }
-; warning: ShankHit { at: 4358, part: true }
 ; warning: ShankHit { at: 4359, part: true }
-; warning: ShankHit { at: 4360, part: true }
+; warning: ShankHit { at: 4363, part: true }
 ; warning: ShankHit { at: 4364, part: true }
 ; warning: ShankHit { at: 4365, part: true }
-; warning: ShankHit { at: 4366, part: true }
+; warning: ShankHit { at: 4369, part: true }
+; warning: ShankHit { at: 4370, part: true }
 ; warning: ShankHit { at: 4371, part: true }
 ; warning: ShankHit { at: 4375, part: true }
 ; warning: ShankHit { at: 4376, part: true }
-; warning: ShankHit { at: 4377, part: true }
-; warning: ShankHit { at: 4381, part: true }
-; warning: ShankHit { at: 4382, part: true }
-; warning: ShankHit { at: 4383, part: true }
-; warning: ShankHit { at: 4387, part: true }
-; warning: ShankHit { at: 4388, part: true }
+; warning: ShankHit { at: 4399, part: true }
+; warning: ShankHit { at: 4400, part: true }
+; warning: ShankHit { at: 4405, part: true }
+; warning: ShankHit { at: 4406, part: true }
+; warning: ShankHit { at: 4407, part: true }
 ; warning: ShankHit { at: 4411, part: true }
 ; warning: ShankHit { at: 4412, part: true }
-; warning: ShankHit { at: 4417, part: true }
+; warning: ShankHit { at: 4413, part: true }
+; warning: ShankHit { at: 4414, part: true }
 ; warning: ShankHit { at: 4418, part: true }
 ; warning: ShankHit { at: 4419, part: true }
+; warning: ShankHit { at: 4420, part: true }
+; warning: ShankHit { at: 4421, part: true }
+; warning: ShankHit { at: 4422, part: true }
 ; warning: ShankHit { at: 4423, part: true }
 ; warning: ShankHit { at: 4424, part: true }
 ; warning: ShankHit { at: 4425, part: true }
 ; warning: ShankHit { at: 4426, part: true }
+; warning: ShankHit { at: 4427, part: true }
+; warning: ShankHit { at: 4428, part: true }
+; warning: ShankHit { at: 4429, part: true }
 ; warning: ShankHit { at: 4430, part: true }
 ; warning: ShankHit { at: 4431, part: true }
 ; warning: ShankHit { at: 4432, part: true }
@@ -6441,18 +6435,18 @@ Rapid -12500 69917 32000
 ; warning: ShankHit { at: 4465, part: true }
 ; warning: ShankHit { at: 4466, part: true }
 ; warning: ShankHit { at: 4467, part: true }
-; warning: ShankHit { at: 4468, part: true }
-; warning: ShankHit { at: 4469, part: true }
-; warning: ShankHit { at: 4470, part: true }
-; warning: ShankHit { at: 4471, part: true }
-; warning: ShankHit { at: 4472, part: true }
-; warning: ShankHit { at: 4473, part: true }
-; warning: ShankHit { at: 4474, part: true }
-; warning: ShankHit { at: 4475, part: true }
-; warning: ShankHit { at: 4476, part: true }
-; warning: ShankHit { at: 4477, part: true }
-; warning: ShankHit { at: 4478, part: true }
-; warning: ShankHit { at: 4479, part: true }
+; warning: ShankHit { at: 4546, part: true }
+; warning: ShankHit { at: 4547, part: true }
+; warning: ShankHit { at: 4548, part: true }
+; warning: ShankHit { at: 4549, part: true }
+; warning: ShankHit { at: 4550, part: true }
+; warning: ShankHit { at: 4551, part: true }
+; warning: ShankHit { at: 4552, part: true }
+; warning: ShankHit { at: 4553, part: true }
+; warning: ShankHit { at: 4554, part: true }
+; warning: ShankHit { at: 4555, part: true }
+; warning: ShankHit { at: 4556, part: true }
+; warning: ShankHit { at: 4557, part: true }
 ; warning: ShankHit { at: 4558, part: true }
 ; warning: ShankHit { at: 4559, part: true }
 ; warning: ShankHit { at: 4560, part: true }
@@ -7089,24 +7083,24 @@ Rapid -12500 69917 32000
 ; warning: ShankHit { at: 5191, part: true }
 ; warning: ShankHit { at: 5192, part: true }
 ; warning: ShankHit { at: 5193, part: true }
-; warning: ShankHit { at: 5194, part: true }
-; warning: ShankHit { at: 5195, part: true }
-; warning: ShankHit { at: 5196, part: true }
-; warning: ShankHit { at: 5197, part: true }
-; warning: ShankHit { at: 5198, part: true }
-; warning: ShankHit { at: 5199, part: true }
-; warning: ShankHit { at: 5200, part: true }
-; warning: ShankHit { at: 5201, part: true }
-; warning: ShankHit { at: 5202, part: true }
-; warning: ShankHit { at: 5203, part: true }
-; warning: ShankHit { at: 5204, part: true }
-; warning: ShankHit { at: 5205, part: true }
-; warning: ShankHit { at: 5206, part: true }
-; warning: ShankHit { at: 5207, part: true }
-; warning: ShankHit { at: 5208, part: true }
-; warning: ShankHit { at: 5209, part: true }
-; warning: ShankHit { at: 5210, part: true }
-; warning: ShankHit { at: 5211, part: true }
+; warning: ShankHit { at: 5274, part: true }
+; warning: ShankHit { at: 5275, part: true }
+; warning: ShankHit { at: 5276, part: true }
+; warning: ShankHit { at: 5277, part: true }
+; warning: ShankHit { at: 5278, part: true }
+; warning: ShankHit { at: 5279, part: true }
+; warning: ShankHit { at: 5280, part: true }
+; warning: ShankHit { at: 5281, part: true }
+; warning: ShankHit { at: 5282, part: true }
+; warning: ShankHit { at: 5283, part: true }
+; warning: ShankHit { at: 5284, part: true }
+; warning: ShankHit { at: 5285, part: true }
+; warning: ShankHit { at: 5286, part: true }
+; warning: ShankHit { at: 5287, part: true }
+; warning: ShankHit { at: 5288, part: true }
+; warning: ShankHit { at: 5289, part: true }
+; warning: ShankHit { at: 5290, part: true }
+; warning: ShankHit { at: 5291, part: true }
 ; warning: ShankHit { at: 5292, part: true }
 ; warning: ShankHit { at: 5293, part: true }
 ; warning: ShankHit { at: 5294, part: true }
@@ -7245,24 +7239,24 @@ Rapid -12500 69917 32000
 ; warning: ShankHit { at: 5427, part: true }
 ; warning: ShankHit { at: 5428, part: true }
 ; warning: ShankHit { at: 5429, part: true }
-; warning: ShankHit { at: 5430, part: true }
-; warning: ShankHit { at: 5431, part: true }
-; warning: ShankHit { at: 5432, part: true }
-; warning: ShankHit { at: 5433, part: true }
-; warning: ShankHit { at: 5434, part: true }
-; warning: ShankHit { at: 5435, part: true }
-; warning: ShankHit { at: 5436, part: true }
-; warning: ShankHit { at: 5437, part: true }
-; warning: ShankHit { at: 5438, part: true }
-; warning: ShankHit { at: 5439, part: true }
-; warning: ShankHit { at: 5440, part: true }
-; warning: ShankHit { at: 5441, part: true }
-; warning: ShankHit { at: 5442, part: true }
-; warning: ShankHit { at: 5443, part: true }
-; warning: ShankHit { at: 5444, part: true }
-; warning: ShankHit { at: 5445, part: true }
-; warning: ShankHit { at: 5446, part: true }
-; warning: ShankHit { at: 5447, part: true }
+; warning: ShankHit { at: 5509, part: true }
+; warning: ShankHit { at: 5510, part: true }
+; warning: ShankHit { at: 5511, part: true }
+; warning: ShankHit { at: 5512, part: true }
+; warning: ShankHit { at: 5513, part: true }
+; warning: ShankHit { at: 5514, part: true }
+; warning: ShankHit { at: 5515, part: true }
+; warning: ShankHit { at: 5516, part: true }
+; warning: ShankHit { at: 5517, part: true }
+; warning: ShankHit { at: 5518, part: true }
+; warning: ShankHit { at: 5519, part: true }
+; warning: ShankHit { at: 5520, part: true }
+; warning: ShankHit { at: 5521, part: true }
+; warning: ShankHit { at: 5522, part: true }
+; warning: ShankHit { at: 5523, part: true }
+; warning: ShankHit { at: 5524, part: true }
+; warning: ShankHit { at: 5525, part: true }
+; warning: ShankHit { at: 5526, part: true }
 ; warning: ShankHit { at: 5527, part: true }
 ; warning: ShankHit { at: 5528, part: true }
 ; warning: ShankHit { at: 5529, part: true }
@@ -7906,24 +7900,24 @@ Rapid -12500 69917 32000
 ; warning: ShankHit { at: 6167, part: true }
 ; warning: ShankHit { at: 6168, part: true }
 ; warning: ShankHit { at: 6169, part: true }
-; warning: ShankHit { at: 6170, part: true }
-; warning: ShankHit { at: 6171, part: true }
-; warning: ShankHit { at: 6172, part: true }
-; warning: ShankHit { at: 6173, part: true }
-; warning: ShankHit { at: 6174, part: true }
-; warning: ShankHit { at: 6175, part: true }
-; warning: ShankHit { at: 6176, part: true }
-; warning: ShankHit { at: 6177, part: true }
-; warning: ShankHit { at: 6178, part: true }
-; warning: ShankHit { at: 6179, part: true }
-; warning: ShankHit { at: 6180, part: true }
-; warning: ShankHit { at: 6181, part: true }
-; warning: ShankHit { at: 6182, part: true }
-; warning: ShankHit { at: 6183, part: true }
-; warning: ShankHit { at: 6184, part: true }
-; warning: ShankHit { at: 6185, part: true }
-; warning: ShankHit { at: 6186, part: true }
-; warning: ShankHit { at: 6187, part: true }
+; warning: ShankHit { at: 6225, part: true }
+; warning: ShankHit { at: 6226, part: true }
+; warning: ShankHit { at: 6227, part: true }
+; warning: ShankHit { at: 6228, part: true }
+; warning: ShankHit { at: 6229, part: true }
+; warning: ShankHit { at: 6230, part: true }
+; warning: ShankHit { at: 6231, part: true }
+; warning: ShankHit { at: 6232, part: true }
+; warning: ShankHit { at: 6233, part: true }
+; warning: ShankHit { at: 6234, part: true }
+; warning: ShankHit { at: 6235, part: true }
+; warning: ShankHit { at: 6236, part: true }
+; warning: ShankHit { at: 6237, part: true }
+; warning: ShankHit { at: 6238, part: true }
+; warning: ShankHit { at: 6239, part: true }
+; warning: ShankHit { at: 6240, part: true }
+; warning: ShankHit { at: 6241, part: true }
+; warning: ShankHit { at: 6242, part: true }
 ; warning: ShankHit { at: 6243, part: true }
 ; warning: ShankHit { at: 6244, part: true }
 ; warning: ShankHit { at: 6245, part: true }
@@ -7980,22 +7974,4 @@ Rapid -12500 69917 32000
 ; warning: ShankHit { at: 6296, part: true }
 ; warning: ShankHit { at: 6297, part: true }
 ; warning: ShankHit { at: 6298, part: true }
-; warning: ShankHit { at: 6299, part: true }
-; warning: ShankHit { at: 6300, part: true }
-; warning: ShankHit { at: 6301, part: true }
-; warning: ShankHit { at: 6302, part: true }
-; warning: ShankHit { at: 6303, part: true }
-; warning: ShankHit { at: 6304, part: true }
-; warning: ShankHit { at: 6305, part: true }
-; warning: ShankHit { at: 6306, part: true }
-; warning: ShankHit { at: 6307, part: true }
-; warning: ShankHit { at: 6308, part: true }
-; warning: ShankHit { at: 6309, part: true }
-; warning: ShankHit { at: 6310, part: true }
-; warning: ShankHit { at: 6311, part: true }
-; warning: ShankHit { at: 6312, part: true }
-; warning: ShankHit { at: 6313, part: true }
-; warning: ShankHit { at: 6314, part: true }
-; warning: ShankHit { at: 6315, part: true }
-; warning: ShankHit { at: 6316, part: true }
 ; warning: PlungeIntoStock { at: 2 }

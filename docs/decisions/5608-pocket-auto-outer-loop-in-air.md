@@ -40,6 +40,31 @@ the worst failure.
 - A pocket with no island: nothing is freed between rings and an island,
   so it keeps the core-first Auto.
 
+**The Auto golden on two platforms (#5356).** The first rewrite of
+`kernel_pocket2d_fig8_waterline_auto.cl` was made on macOS arm64, and
+x86_64 Linux gave 6300 moves in place of 6318. On each platform the new
+Auto output is the Outside output with the Auto notes. The difference
+between the platforms is the open #5356: one-ULP libm differences in the
+tessellation of the fig8 waist cylinders put other Feed vertices on the
+same straight waist chords (within 1 µm of them). The start points, the
+ring order and the levels are the same. Thus Auto now shares the #5356
+cases (Waterline Outside, Offset rings Outside, Zigzag).
+
+- Decided: each of these four cases keeps one byte-exact golden for each
+  measured platform: `kernel_pocket2d_fig8_<case>.cl` (x86_64, written on
+  Linux) and `kernel_pocket2d_fig8_<case>.macos-arm64.cl`. The test picks
+  the file by `cfg!` (the `pocket3d_hsm.rs` per-platform pins are the
+  precedent). A new fast pin, `golden_arch`, reads both files of each case
+  on every platform and proves that they hold the same toolpath: the same
+  notes, the same warning kinds, the same non-Feed moves, and Feed runs
+  with the same ends whose vertices follow, in order, the other run's
+  feeds within 1.5 µm. A moved vertex, feed, plunge or note fails it.
+- Dropped: a tolerance in `write_golden` (#5309 dropped it too: it masks
+  real changes); a golden made on x86_64 only (the heavy step stays red on
+  arm64); the #5356 fix in `crates/geometry` (it changes `kernel_laws_fig8`
+  and sibling goldens, and it is the scope of #5356, which stays open:
+  the generator is still not identical across platforms).
+
 **Cost to change later.** Low: one branch in `ring_side::resolve_pocket`
 and one `StartSide` in the 2D Pocket arm of `generate.rs`. The avoid and
 rest pocket arms still take Auto as core-first (not in this change).
