@@ -1,3 +1,6 @@
+//! Unit pins for `cargo xtask release-notes` parsing, formatting and `gh` contracts (#5346).
+//! Provenance: our own release law (docs/process/release.md, .claude/skills/release-cut/SKILL.md).
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::release_notes::{fetch_known_issues, fetch_merged_prs, parse, PR_JSON_FIELDS};
