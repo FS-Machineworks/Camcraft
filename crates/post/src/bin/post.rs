@@ -93,9 +93,15 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     // #258: the document's program identity, as the app states it. A number
-    // the dialect cannot write is the script's to refuse by name.
+    // the dialect cannot write is the script's to refuse by name. 0 is no
+    // program number in any dialect: it is refused here, so that no script
+    // can post a different program (O00001) for it.
     let number = match program.as_deref().map(str::parse::<u32>) {
         None => None,
+        Some(Ok(0)) => {
+            eprintln!("post: --program 0 is not a program number (1-99999); nothing is posted");
+            return ExitCode::FAILURE;
+        }
         Some(Ok(n)) => Some(n),
         Some(Err(_)) => {
             eprintln!("post: --program needs a whole number");

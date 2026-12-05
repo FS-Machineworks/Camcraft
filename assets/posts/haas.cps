@@ -75,7 +75,7 @@ declaredOptions = {
   },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
   // #5320: an air test - the program run once with nothing in the spindle, to watch the axes first.
-  airTest: { type: "boolean", title: "Air test, spindle empty", group: "Behavior", description: "Move the machine with nothing in the spindle and nothing cut: no tool change and no G43 (Z is the spindle's gauge line), no coolant, the spindle stated stopped (M5). A stream that changes tools or starts the spindle is refused, not posted", default: false },
+  airTest: { type: "boolean", title: "Air test, spindle empty", group: "Behavior", description: "Move the machine with nothing in the spindle and nothing cut: no tool change and no G43 (Z is the spindle's gauge line), no coolant, the spindle stated stopped (M5). A stream that changes tools, starts the spindle or holds a canned cycle is refused, not posted", default: false },
   rotaryBrake: { type: "boolean", title: "Use rotary brake codes", group: "Rotary & 4th axis", description: "Write M11 (release the 4th-axis brake) before and M10 (engage it) after each A index", default: false },
 };
 
@@ -176,7 +176,13 @@ function ff(v) {
 // percent off the stream's pitch (feed / rpm) is refused by name. Returns
 // false when refused.
 function tapPitchHolds(v, g) {
-  if (!(sRpm > 0)) return true;   // spindleStopped() refuses this case
+  // A tap with no stated speed has no pitch to hold. spindleStopped() refuses
+  // a stopped spindle first; a section it lets by (a touch probe's) reaches
+  // here, and a tapping cycle starts the spindle itself: refused by name.
+  if (!(sRpm > 0)) {
+    msg("canned cycle " + (g || "G84") + " (tap) with no spindle speed - refused: the cycle starts the spindle itself and its pitch is F / S; state the operation's spindle speed");
+    return false;
+  }
   var sOut = Math.round(sRpm);
   var fOut = Number(ff(v)) * (inch ? 25.4 : 1);
   var want = v / sRpm;
@@ -317,6 +323,22 @@ var probeSection = false;
 var kindProbe = false;    // this section's PARAM ToolKind names a touch probe
 var spindleRefused = false;
 var airSection = false;   // the airTest option: an empty spindle moves, stopped on purpose
+// The airTest option's one rule (#5320): nothing is in the spindle and
+// nothing turns, so every record that changes the tool or can start the
+// spindle refuses the whole program, wherever it stands in the stream
+// (before a SECTION, inside one, after one, or in a stream with none):
+// - a TOOL record (onToolChange);
+// - a spindle speed above 0 (onSpindleSpeed);
+// - every canned cycle (onCycle). A tapping cycle (G84 / G74) starts and
+//   reverses the spindle itself, so the M5 this post writes does not hold
+//   through it; the boring cycles stop, orient or restart it (G86, G76).
+//   This post has verified no canned cycle with an empty, stopped spindle,
+//   so it posts none in an air test.
+// The refusal is thrown: no program is written, never one without them.
+function airOn() { return optBool("airTest", false); }
+function airRefuse(what) {
+  throw new Error("air test: the stream " + what + "; post the stream made for the empty spindle, or turn airTest off");
+}
 function spindleStopped(what) {  // true: refused, nothing is posted
   if (spindleOn || probeSection || airSection) return false;
   if (!spindleRefused) {
@@ -855,7 +877,11 @@ function centerWords(p) {
 // machine, as before #258). A host that publishes none posts O0001.
 function progNo() {
   var n = typeof program !== "undefined" ? program.number : (typeof programNumber !== "undefined" ? programNumber : 1);
-  return Math.round(Number(n) || 1);
+  // Only a host that publishes no number reads as 1. A stated 0 (or a value
+  // that is no number) stays what it is, and oWord() refuses it by name:
+  // it is never written as O00001, a program the document did not ask for.
+  if (n === undefined || n === null) return 1;
+  return Math.round(Number(n));
 }
 function progNumbered() { return typeof program !== "undefined" && program.numbered === true; }
 function progComment() { return clean(typeof program !== "undefined" ? program.comment : ""); }
@@ -869,7 +895,7 @@ function progComment() { return clean(typeof program !== "undefined" ? program.c
 function oWord() {
   if (!progNumbered() && !classic()) return "";
   var n = progNo();
-  if (n < 1 || n > 99999) throw new Error("program number " + n + " is outside O00001-O99999, the control's program numbers");
+  if (!(n >= 1 && n <= 99999)) throw new Error("program number " + n + " is outside O00001-O99999, the control's program numbers");
   var t = String(n);
   while (t.length < 5) t = "0" + t;
   return "O" + t;
@@ -1038,6 +1064,7 @@ function wcsRotControl() {
 
 function onSpindleSpeed() {
   sRpm = Number(properties.SpindleSpeed) || 0;
+  if (airOn() && sRpm > 0) airRefuse("starts the spindle at " + sRpm + " rpm - nothing turns in an air test");
   spindleWait = true;
   if (typeof machine !== "undefined" && machine.spindleMax > 0 && sRpm > machine.spindleMax) {
     msg("spindle rpm over machine maximum");
@@ -1045,6 +1072,7 @@ function onSpindleSpeed() {
 }
 
 function onToolChange(number, name) {
+  if (airOn()) airRefuse("changes to tool T" + ni(number) + " - nothing is in the spindle in an air test (no T.. M6, no G43)");
   toolName = clean(name);
   tNo = number;
   toolWait = true;
@@ -1086,9 +1114,11 @@ function startPreamble() {
   // first move, no coolant, and feeds with the spindle stopped as a touch
   // probe's (#574). A stream that changes tools or starts the spindle was
   // made for a tool: the whole program is refused, never posted without them.
-  var air = optBool("airTest", false);
-  if (air && toolWait) throw new Error("air test: the stream changes to tool T" + ni(tNo) + " - nothing is in the spindle in an air test (no T.. M6, no G43); post the stream made for the empty spindle, or turn airTest off");
-  if (air && spindleWait && sRpm > 0) throw new Error("air test: the stream starts the spindle at " + sRpm + " rpm - nothing turns in an air test");
+  // onToolChange and onSpindleSpeed refuse each record where it stands; the
+  // two checks here hold the same rule if a record ever reaches the preamble.
+  var air = airOn();
+  if (air && toolWait) airRefuse("changes to tool T" + ni(tNo) + " - nothing is in the spindle in an air test (no T.. M6, no G43)");
+  if (air && spindleWait && sRpm > 0) airRefuse("starts the spindle at " + sRpm + " rpm - nothing turns in an air test");
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
@@ -1451,6 +1481,7 @@ function cycleSeat(p) {
   if (lo || hi) block(["G0", wo("Z", p.R, orgZ)]);
 }
 function onCycle() {
+  if (airOn()) airRefuse("holds a canned cycle (" + properties.CycleType + ") - a canned cycle can start, stop or orient the spindle itself (a tapping cycle starts it), and this post has verified none with the spindle empty and stopped");
   startPreamble();
   restorePlane();            // M11.2 A: a cycle drills along G17's Z
   var p = properties;
