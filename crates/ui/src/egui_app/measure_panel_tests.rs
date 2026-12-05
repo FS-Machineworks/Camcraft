@@ -232,3 +232,28 @@ fn escape_closes_measure_and_restores_the_pick_mode() {
     assert_eq!(h.state().geo_pick, GeoPick::Model, "the pick mode comes back");
     assert_eq!(history_mark(h.state()), before);
 }
+
+/// How often the panel read its lines (the `ui/measure.read` span) while
+/// `n` frames were drawn.
+fn reads_over(h: &mut Harness<'static, State>, n: usize) -> u32 {
+    let ((), costs) = crate::frame_cost::record(|| h.run_steps(n));
+    costs.iter().filter(|c| c.name == "ui/measure.read").map(|c| c.count).sum()
+}
+
+/// The readout cache (#2238): the first frame after a pick reads once,
+/// still frames read nothing, and a changed input (the frame switch, then a
+/// document change) reads once again.
+#[test]
+fn measure_readout_reads_once_and_not_on_a_still_frame() {
+    let mut h = harness();
+    arm(&mut h);
+    let t = flat_at(h.state(), TOP);
+    crate::measure_pick::take(h.state_mut(), t);
+    assert_eq!(reads_over(&mut h, 3), 1, "a new pick reads once over three frames");
+    assert_eq!(reads_over(&mut h, 3), 0, "still frames read nothing");
+    crate::measure_pick::set_frame(h.state_mut(), camcraft_app::pick::measure::Frame::World);
+    assert_eq!(reads_over(&mut h, 3), 1, "a new frame reads once");
+    h.state_mut().pending.push_back(CommandKind::MoveModelBy { name: "plate".into(), delta: [0.0, 0.0, 5.0] });
+    assert_eq!(reads_over(&mut h, 3), 1, "a document change reads once");
+    assert!(shows(&h, "15.000 mm"), "and the new reading is on show");
+}

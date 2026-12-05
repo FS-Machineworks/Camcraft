@@ -19,6 +19,9 @@ use crate::state::{GeoPick, State};
 pub const PROMPT: &str = "Measure: click a face, an edge or a point in the view";
 /// The status when the tool closes.
 pub const OFF: &str = "Measure: off";
+/// The frame-cost name of one read of the panel's lines (#2238): it runs
+/// only when the cache key changed, never on a still frame.
+pub const READ_SPAN: &str = "ui/measure.read";
 
 /// The readings as last read, and what they were read for.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -125,6 +128,7 @@ pub fn lines(state: &mut State) -> Vec<String> {
     if let Some(c) = state.handle_bar.measure.cache.as_ref().filter(|c| c.key == key) {
         return c.lines.clone();
     }
+    let _span = crate::frame_cost::span(READ_SPAN);
     let frame = key.2;
     let w = &state.world;
     let mut kept = Vec::new();
