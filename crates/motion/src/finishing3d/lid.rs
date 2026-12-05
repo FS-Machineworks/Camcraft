@@ -26,6 +26,14 @@
 //!   lowest sampled height: a lid below the rim gouges the part at the
 //!   edge - the one hard refusal-class constraint of #5587. The
 //!   swept-ball guard stays the backstop that judges the real model.
+//! - **Never above the rim.** An interpolating fit can still overshoot
+//!   the rim between anchors, and a lid above the rim sends the ball
+//!   through air above the part, leaving the rim's high side uncut.
+//!   Every lid height is clamped to the rim's envelope too: near the
+//!   rim, the max of the two nearest sampled anchors (a rising roof
+//!   still reaches its high anchor, and the fit cannot overshoot the
+//!   local surface between anchors), in the interior the component's
+//!   highest sampled height. The below-clamp stays as it is.
 //! - **One mesh, no steps.** The lid is one height per footprint
 //!   vertex, emitted as two triangles per lid cell: C0 across every
 //!   shared edge, so no step edge costs the ball its seat.
@@ -176,9 +184,10 @@ fn solve(a: &mut [f64], b: &mut [f64], m: usize) -> Option<()> {
 
 /// Stamp the smooth lid's heights into `field` over the footprint's
 /// vertices: the fit at each vertex, clamped never below the rim's
-/// lowest sampled height. Vertices an earlier lid set stand. `false`
-/// when the rim cannot carry the fit (see the laws above): the caller
-/// keeps the flat lid.
+/// lowest sampled height and never above the rim's envelope (see the
+/// laws above). Vertices an earlier lid set stand. `false` when the
+/// rim cannot carry the fit (see the laws above): the caller keeps the
+/// flat lid.
 pub(crate) fn stamp_smooth(
     grid: &Grid,
     samples: &[(usize, f64)],
@@ -212,6 +221,14 @@ pub(crate) fn stamp_smooth(
         }
     }
     let s = grid.cell;
+    // The upper clamp (the law above): a vertex near the rim takes the
+    // max of its two nearest anchors, so the fit cannot overshoot the
+    // local surface between anchors; a vertex in the interior takes the
+    // component's highest sampled height. `near` is two grid cells: the
+    // anchors sit at the cells just outside the footprint, so every
+    // rim-side vertex of the lid is within that reach and the opening's
+    // interior is not.
+    let near = 2.0 * s;
     for j in 0..grid.ny {
         for i in 0..grid.nx {
             if !lid[j * grid.nx + i] {
@@ -220,8 +237,24 @@ pub(crate) fn stamp_smooth(
             for (vi, vj) in [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)] {
                 let v = vj * (grid.nx + 1) + vi;
                 if field[v].is_nan() {
-                    let z = fit.at(grid.x0 + vi as f64 * s, grid.y0 + vj as f64 * s);
-                    field[v] = z.max(lo);
+                    let (x, y) = (grid.x0 + vi as f64 * s, grid.y0 + vj as f64 * s);
+                    let z = fit.at(x, y);
+                    let (mut d1, mut d2) = (f64::INFINITY, f64::INFINITY);
+                    let (mut z1, mut z2) = (lo, lo);
+                    for &(ax, ay, az) in &pts {
+                        let d = (ax - x).hypot(ay - y);
+                        if d < d1 {
+                            d2 = d1;
+                            z2 = z1;
+                            d1 = d;
+                            z1 = az;
+                        } else if d < d2 {
+                            d2 = d;
+                            z2 = az;
+                        }
+                    }
+                    let env = if d1 <= near { z1.max(z2) } else { hi };
+                    field[v] = z.min(env).max(lo);
                 }
             }
         }

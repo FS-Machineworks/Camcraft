@@ -84,6 +84,46 @@ fn slotted_plate() -> Vec<Triangle> {
     block(&xs, &ys, &|i, _| Some(if i == 1 { 4.0 } else { TOP }))
 }
 
+/// A 40 x 20 plate whose roof is ONE plane falling 0.166 mm per mm in
+/// x, with a rectangular pocket (floor z 4) from (10, 9) to (20, 11).
+/// The rim's sampled heights span about 1.87 mm - just under the
+/// smooth lid's 2 mm reach, so this fixture exercises the smooth fit
+/// at its span gate, and the plane's own continuation past the last
+/// sampled anchor stands above the rim's highest anchor unless the
+/// upper clamp holds it.
+fn tilted_roof_plate() -> Vec<Triangle> {
+    let roof = |x: f64| 8.4 - 0.182 * x;
+    let mut f = Vec::new();
+    // The roof: four strips around the pocket, all on the one plane.
+    for (x0, x1, y0, y1) in
+        [(0.0, 10.0, 0.0, 20.0), (20.0, 40.0, 0.0, 20.0), (10.0, 20.0, 0.0, 9.0), (10.0, 20.0, 11.0, 20.0)]
+    {
+        quad(
+            &mut f,
+            [
+                p3(x0, y0, roof(x0)),
+                p3(x1, y0, roof(x1)),
+                p3(x1, y1, roof(x1)),
+                p3(x0, y1, roof(x0)),
+            ],
+        );
+    }
+    // The pocket's floor and its four walls, up to the roof's edge.
+    quad(&mut f, [p3(10.0, 9.0, 4.0), p3(20.0, 9.0, 4.0), p3(20.0, 11.0, 4.0), p3(10.0, 11.0, 4.0)]);
+    quad(&mut f, [p3(10.0, 9.0, 4.0), p3(10.0, 11.0, 4.0), p3(10.0, 11.0, roof(10.0)), p3(10.0, 9.0, roof(10.0))]);
+    quad(&mut f, [p3(20.0, 9.0, 4.0), p3(20.0, 11.0, 4.0), p3(20.0, 11.0, roof(20.0)), p3(20.0, 9.0, roof(20.0))]);
+    quad(&mut f, [p3(10.0, 9.0, 4.0), p3(20.0, 9.0, 4.0), p3(20.0, 9.0, roof(20.0)), p3(10.0, 9.0, roof(10.0))]);
+    quad(&mut f, [p3(10.0, 11.0, 4.0), p3(20.0, 11.0, 4.0), p3(20.0, 11.0, roof(20.0)), p3(10.0, 11.0, roof(10.0))]);
+    // The underside and the four side walls (their top edges on the
+    // roof's own plane).
+    quad(&mut f, [p3(0.0, 0.0, 0.0), p3(40.0, 0.0, 0.0), p3(40.0, 20.0, 0.0), p3(0.0, 20.0, 0.0)]);
+    quad(&mut f, [p3(0.0, 0.0, 0.0), p3(0.0, 20.0, 0.0), p3(0.0, 20.0, roof(0.0)), p3(0.0, 0.0, roof(0.0))]);
+    quad(&mut f, [p3(40.0, 0.0, 0.0), p3(40.0, 20.0, 0.0), p3(40.0, 20.0, roof(40.0)), p3(40.0, 0.0, roof(40.0))]);
+    quad(&mut f, [p3(0.0, 0.0, 0.0), p3(40.0, 0.0, 0.0), p3(40.0, 0.0, roof(40.0)), p3(0.0, 0.0, roof(0.0))]);
+    quad(&mut f, [p3(0.0, 20.0, 0.0), p3(40.0, 20.0, 0.0), p3(40.0, 20.0, roof(40.0)), p3(0.0, 20.0, roof(0.0))]);
+    f
+}
+
 fn fp(pattern: FinishPattern) -> Finish3DParams {
     Finish3DParams {
         gap_link: camcraft_motion::finishing3d::GapLink::Jump,
@@ -376,12 +416,27 @@ fn a_pocket_under_a_descending_roof_gets_a_lid_smooth_with_the_roof() {
         hi - lo > 0.005,
         "the lid must ride the roof's descent, not one plane: {lo}..{hi}"
     );
+    // The rim's sampled envelope (the upper clamp): the rim walk
+    // samples the cells one ring out of the footprint - here the block
+    // cells at Chebyshev distance 1 from the pocket - and the lid may
+    // not stand above the highest of them either: a lid above the rim
+    // sends the ball through air above the part.
+    let h =
+        |i: usize, j: usize| if i == 5 && j == 1 { 4.0 } else { 8.0 - 0.01 * 2.0 * i as f64 };
+    let envelope = (4..=6)
+        .flat_map(|i| (0..=2).map(move |j| (i, j)))
+        .fold(f64::NEG_INFINITY, |m, (i, j)| {
+            if (i, j) == (5, 1) { m } else { m.max(h(i, j)) }
+        });
     for z in lid.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]) {
         assert!(
             z >= 7.88 - 1e-9,
             "the lid never dips below the rim's lowest sampled height, at {z}"
         );
-        assert!(z <= 7.93, "the lid must not stand above the rim's surface, at {z}");
+        assert!(
+            z <= envelope + 1e-9,
+            "the lid never stands above the rim's sampled envelope {envelope}, at {z}"
+        );
     }
     // The roof IS the plane 8 - 0.01 x, stepped 0.02 at the model
     // cells' edges; the fit interpolates the rim samples on it, so the
@@ -459,6 +514,170 @@ fn a_rim_taller_than_the_smooth_lids_reach_keeps_the_flat_lid() {
     );
     assert!(deepest_bite(&land, &plate) <= TOL, "the fallback verifies on the real part");
 }
+
+/// #5587's reach, at its edge: a rim whose sampled heights span just
+/// under the 2 mm fallback line (about 1.9 mm here) keeps the smooth
+/// lid, not the flat fallback, and the smooth lid stays inside the
+/// rim's sampled envelope at BOTH ends. The upper bound is the pin:
+/// the fitted plane's own continuation past the last sampled anchor
+/// would stand above the rim's high anchor at the lid's outer
+/// vertices - the ball would ride in air above the part - and only the
+/// envelope clamp holds it down.
+#[test]
+fn a_rim_span_just_under_the_smooth_lids_reach_keeps_the_smooth_lid() {
+    let plate = tilted_roof_plate();
+    let roof = |x: f64| 8.4 - 0.182 * x;
+    let filled = fill_openings(&plate, 5.0, TOL).expect("fill");
+    assert_eq!(filled.openings, 1, "the pocket under the tilted roof is a closed opening");
+    assert_eq!(
+        filled.flat_lids, 0,
+        "the rim's 1.9 mm span stays inside the 2 mm reach: the smooth lid, not the fallback"
+    );
+    let lid = &filled.facets[plate.len()..];
+    // The rim's sampled envelope. The land grid's cell is half the
+    // fill width over 6 cells per radius (5/12 mm here), and the lid
+    // covers the footprint plus its one-cell ring, so the ring's
+    // outermost sampled anchors sit half a cell inside the lid's own
+    // XY bounds; on this falling plane those two anchors carry the
+    // rim's whole sampled envelope.
+    let s = 2.5 / 6.0;
+    let (lx0, lx1) = lid.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), f| {
+        (
+            a.min(f.a.x).min(f.b.x).min(f.c.x),
+            b.max(f.a.x).max(f.b.x).max(f.c.x),
+        )
+    });
+    let cols = ((lx1 - lx0) / s).round();
+    assert!(
+        (lx1 - lx0 - cols * s).abs() < 1e-9 && cols >= 2.0,
+        "the lid spans whole grid cells: {} against cell {s}",
+        lx1 - lx0
+    );
+    let (lo_env, hi_env) = (roof(lx1 - 0.5 * s), roof(lx0 + 0.5 * s));
+    assert!(
+        hi_env - lo_env > 1.5 && hi_env - lo_env < 2.0,
+        "the rim spans just under the fallback line, not at it: {:.3}",
+        hi_env - lo_env
+    );
+    let (mut lo_lid, mut hi_lid) = (f64::INFINITY, f64::NEG_INFINITY);
+    for f in lid {
+        for q in [f.a, f.b, f.c] {
+            assert!(
+                q.z >= lo_env - 1e-9,
+                "the lid never dips below the rim's lowest sampled height {lo_env}, at {}",
+                q.z
+            );
+            assert!(
+                q.z <= hi_env + 1e-9,
+                "the lid never stands above the rim's sampled envelope {hi_env}, at {}",
+                q.z
+            );
+            lo_lid = lo_lid.min(q.z);
+            hi_lid = hi_lid.max(q.z);
+            // The roof IS the plane 8.4 - 0.182 x; the fit reproduces
+            // it exactly at the sampled anchors. The clamp's own hold
+            // at the envelope is the largest allowed departure: the
+            // lid's outer vertices sit half a grid cell past the last
+            // sampled anchor, where the raw plane would stand about
+            // 0.04 above the rim's high anchor.
+            assert!(
+                (q.z - roof(q.x)).abs() <= 0.15,
+                "the lid departs the roof plane it continues: at x {} the lid stands {} against {}",
+                q.x,
+                q.z,
+                roof(q.x)
+            );
+        }
+    }
+    assert!(
+        hi_lid - lo_lid > 1.0,
+        "the lid rides the roof's descent, not one plane: {lo_lid}..{hi_lid}"
+    );
+    let land = parallel(&filled.facets, &fp(FinishPattern::Parallel)).expect("land path");
+    assert!(
+        !tips(&land).into_iter().any(|q| (q.x - 15.0).abs() < 1.0 && (q.y - 10.0).abs() < 1.0 && q.z < 4.5),
+        "the land never descends into the pocket"
+    );
+    assert!(deepest_bite(&land, &plate) <= TOL, "the land verifies on the real tilted roof");
+    println!(
+        "AFTER(5587) parallel-over-tilted-roof-lid digest {:?}",
+        digest(&land)
+    );
+}
+
+/// The overshoot pin (#5694 review): between two rim anchors of
+/// DIFFERENT heights the lid may not stand above the higher anchor's
+/// height along the span between them. The rim here reads two wide
+/// terraces - 8.0 left of the step, 6.3 right of it (1.7 mm span,
+/// inside the smooth lid's reach) - with the pocket straddling the
+/// step, so the ring's anchors step 8.0 -> 6.3 across the rim's front
+/// edge, and the envelope clamp holds every lid vertex at or under the
+/// rim while the lid still reaches the rim's high level where the fit
+/// itself does.
+#[test]
+fn between_two_rim_anchors_of_different_heights_the_lid_stays_under_the_higher() {
+    let xs: Vec<f64> = (0..=20).map(|i| 2.0 * i as f64).collect();
+    let ys = [0.0, 9.0, 11.0, 20.0];
+    // Two wide terraces - 8.0 left of x = 20, 6.3 right of it - with a
+    // 4 mm pocket (floor z 4) straddling the step, from (18, 9) to
+    // (22, 11). The terraces are far wider than the closing's disk, so
+    // neither reads as an opening of its own.
+    let plate = block(&xs, &ys, &|i, j| {
+        Some(if (9..=10).contains(&i) && j == 1 {
+            4.0
+        } else if i < 10 {
+            8.0
+        } else {
+            6.3
+        })
+    });
+    let filled = fill_openings(&plate, 5.0, TOL).expect("fill");
+    assert_eq!(filled.openings, 1, "the pocket at the step's foot is the one closed opening");
+    assert_eq!(
+        filled.flat_lids, 0,
+        "the rim's 1.7 mm span keeps the smooth lid, not the fallback"
+    );
+    let lid = &filled.facets[plate.len()..];
+    // The rim's sampled envelope: the samples read only 8.0 and 6.3.
+    for z in lid.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]) {
+        assert!(
+            ((6.3 - 1e-9)..=(8.0 + 1e-9)).contains(&z),
+            "the lid stays inside the rim's sampled envelope 6.3..8.0, at {z}"
+        );
+    }
+    // The span between the high anchor and its low neighbour, along
+    // the boundary-parallel line they share: the ring row one cell out
+    // below the pocket's front edge, and the two anchors either side
+    // of the terrace step at x = 20 - half a grid cell each way.
+    let s = 2.5 / 6.0;
+    let ly0 = lid.iter().fold(f64::INFINITY, |a, f| {
+        a.min(f.a.y).min(f.b.y).min(f.c.y)
+    });
+    let y_line = ly0 + 0.5 * s; // the front ring row's centre
+    let (xa, xb) = (20.0 - 0.5 * s, 20.0 + 0.5 * s); // the two anchors' centres
+    let mut samples = 0;
+    let mut x = xa;
+    while x <= xb + 1e-9 {
+        let z = lid_z_at(lid, x, y_line);
+        assert!(z.is_finite(), "the lid covers the rim line at x {x}");
+        assert!(
+            z <= 8.0 + 1e-9,
+            "the lid overshoots the higher anchor between rim anchors: {z} at x {x}"
+        );
+        x += 0.01;
+        samples += 1;
+    }
+    assert!(samples >= 10, "the pin sampled the span, {samples} points");
+    let land = parallel(&filled.facets, &fp(FinishPattern::Parallel)).expect("land path");
+    assert!(
+        !tips(&land)
+            .into_iter()
+            .any(|q| (q.x - 20.0).abs() < 1.0 && (q.y - 10.0).abs() < 1.0 && q.z < 4.5),
+        "the land never descends into the pocket"
+    );
+    assert!(deepest_bite(&land, &plate) <= TOL, "the land verifies on the real stepped roof");
+}
+
 
 /// #5587's hard law, pinned mutation-style: pull the smooth lid down
 /// past the rim it must never cross, and the ride across the opening
