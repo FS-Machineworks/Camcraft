@@ -1,6 +1,6 @@
 ## #5504 - The Jobs and Checks tabs of the Issues card
 
-Agent: qsmits-wkr-5504 (Opus issue worker), unattended. Stacked on #5503
+Agent: the issue worker of the account qsmits (Opus), unattended. Stacked on #5503
 (the Issues card, PR #5693) and #4444 (live progress and cancel, PR #5686).
 
 **What was decided**
