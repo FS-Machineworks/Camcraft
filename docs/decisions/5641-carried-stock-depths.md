@@ -42,3 +42,25 @@ is outside this bounded 2D fix.
 tilted frames or other operation families needs a conservative coverage
 proof for their full cutting region and tests for both removed and remaining
 stock. No project-file change is required for this derived generation value.
+
+**Catalog decision:** Regenerate the `2d/first-part` NC program and cached
+project through `cargo xtask catalog --case 2d/first-part`, after its script's
+verification verdict is `ok`. The fixture has raw stock to Z20, Face to Z15,
+and Pocket from Top Z15 to Z10. The examined NC difference removes the
+175-line Pocket air band at Z15 and its entries and retracts. The Face,
+remaining lower planar cuts and Drill output are unchanged.
+
+The first remaining helix also changes: it now starts at Z17 and ends at
+Z10, rather than starting at Z15. At radius 1.2 mm its three turns descend
+2.333 mm per revolution, below the existing default maximum of twice the
+radius (2.4 mm per revolution). Its angle is about 17.20 degrees, below
+that default's 17.66 degrees; this fixture sets no explicit angle or pitch.
+The five intermediate posted Z coordinates change, while the XY orbit,
+feed and final Z10 remain the same. This is an entry change as well as an
+air-pass removal.
+
+A blind golden update was dropped. The NC difference must be explained,
+the cached project must agree with the generated program, and regeneration
+must pass the script's verification before the updated artifacts are
+accepted. This decision records the chosen update, not a completed test
+result.
