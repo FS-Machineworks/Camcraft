@@ -44,8 +44,14 @@ Agent: issue worker, unattended.
 - The lines about the run (the hidden-stock note, the early stop, the
   calculation before playback with Cancel) and the Deviate verdict bar
   (rest and gouge, Frame gouge) keep their strips at the top of the view.
-  The card never covers them (Prime Directive); a test pins the note
-  over the view.
+  The card never covers them (Prime Directive). The card is cut from the
+  room below those strips, never from the window. In a window too short for
+  the card and a usable view (the view keeps at least two control heights),
+  the card is not drawn and the view takes the room: the strips are never
+  the part that gives way. Stop is then not on screen; the ribbon's
+  Simulate cell leaves the simulation, and a taller window brings the card
+  back. Tests pin the note, the Deviate bar and the card's place at 768,
+  320 and 260 points high, and the split at every room height.
 - The Issues card folds to its pill when the Simulate tab opens
   (the pill and its fold are `5503-issues-card.md`), on the switch only: a
   click on the pill opens it again on the Simulate tab. The pill keeps the counts.

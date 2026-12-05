@@ -21,9 +21,11 @@ use egui::{Align, FontId, Layout, Rect, RichText, Stroke, StrokeKind, Ui, UiBuil
 
 use camcraft_ui_kit::pill::{PILL_GAP, PILL_INSET};
 
+use camcraft_app::sim::Script;
+
 use crate::state::{Sim, State};
 
-use super::shell::{cached_script, sim_place};
+use super::shell::sim_place;
 use super::sim_steps::{cached_op_starts, op_step};
 use super::theme::{self, Tokens};
 use glyphs::Glyph;
@@ -47,6 +49,8 @@ const SPEED_SHARE: f32 = 2.6;
 /// goes and the place line says so (never a bar that seeks to the start).
 const NAMES_SHARE: f32 = 6.0;
 const BAR_ONLY_SHARE: f32 = 2.5;
+/// The least view that the card may leave, as a share of the control height.
+const MIN_VIEW_SHARE: f32 = 2.0;
 const TOO_NARROW: &str = "too narrow for the timeline";
 
 /// What the card shows at its width: the speed box, the names under the
@@ -107,16 +111,32 @@ impl Measure {
 }
 
 /// The view and the card in the view's room: the card along the bottom,
-/// inset like the pills, the view over it. The card always gets its
-/// height: while the simulation runs, its controls never leave.
+/// inset like the pills, the view over it. The room is what is left below
+/// the strips of the run (hidden stock, early stop, the calculation, the
+/// Deviate verdict), so the card is cut from the room and never from the
+/// window: it never rises over a strip. While the simulation runs, the
+/// card gets its whole height. A room too short for the card and a usable
+/// view gets no card (`None`), and the view takes the room: the strips
+/// are never the part that gives way.
 #[must_use]
-pub(crate) fn split(ui: &Ui, room: Rect) -> (Rect, Rect) {
+pub(crate) fn split(ui: &Ui, room: Rect) -> (Rect, Option<Rect>) {
     let pal = theme::current();
     let h = Measure::of(ui, &pal).card_h(&pal);
+    fit(room, h, pal.control_height * MIN_VIEW_SHARE)
+}
+
+/// `split` for a card of height `h` and a view of at least `min_view`.
+/// Pure, so the short rooms are testable.
+#[must_use]
+pub(crate) fn fit(room: Rect, h: f32, min_view: f32) -> (Rect, Option<Rect>) {
     let bottom = room.bottom() - PILL_INSET;
-    let card = Rect::from_min_max(pos2(room.left() + PILL_INSET, bottom - h), pos2(room.right() - PILL_INSET, bottom));
-    let view = room.with_max_y((card.top() - PILL_GAP).max(room.top()));
-    (view, card)
+    let top = bottom - h;
+    let fits = room.width() > 2.0 * PILL_INSET && top - PILL_GAP - room.top() >= min_view;
+    if !fits {
+        return (room, None);
+    }
+    let card = Rect::from_min_max(pos2(room.left() + PILL_INSET, top), pos2(room.right() - PILL_INSET, bottom));
+    (room.with_max_y(top - PILL_GAP), Some(card))
 }
 
 /// The speed as the box shows it: "4×".
@@ -126,12 +146,11 @@ pub(crate) fn speed_text(speed: f64) -> String {
 }
 
 /// Draw the card in `card` and apply its controls to the playhead.
-/// Returns true when Stop was pressed: the shell then leaves the
+/// `sc` is the frame's script. Returns true when Stop was pressed: the shell then leaves the
 /// simulation.
-pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect) -> bool {
+pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &Script) -> bool {
     let _s = crate::frame_cost::span("ui/viewport.playback_card");
     let pal = theme::current();
-    let sc = cached_script(state);
     let starts = cached_op_starts(state);
     let unit = camcraft_app::units::of(&state.world);
     let held = crate::play_precalc::holds_playhead(state);
@@ -145,13 +164,16 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect) -> bool {
     let left_w = 2.0 * small + big + 2.0 * pal.item_spacing_x;
     let left = inner.with_max_x(inner.left() + left_w);
     ui.scope_builder(UiBuilder::new().max_rect(left).layout(Layout::left_to_right(Align::Center)), |ui| {
-        op_step(ui, sim, &sc, &starts, held, false);
+        op_step(ui, sim, sc, &starts, held, false);
         play_button(ui, sim, total);
-        op_step(ui, sim, &sc, &starts, held, true);
+        op_step(ui, sim, sc, &starts, held, true);
     });
     // Right: Stop, the speed, the time (laid out from the right edge).
     let time = timeline::time_text(sim.t, total);
-    let time_w = ui.painter().layout_no_wrap(time.clone(), FontId::proportional(pal.font_row), pal.text).size().x;
+    // The widest clock (the playhead at the end), so the columns do not
+    // shift as the digits tick; the current text if it is wider still.
+    let clock_w = |text: String| ui.painter().layout_no_wrap(text, FontId::proportional(pal.font_row), pal.text).size().x;
+    let time_w = clock_w(time.clone()).max(clock_w(timeline::time_text(total, total)));
     let speed_w = pal.control_height * SPEED_SHARE;
     // Stop, the speed and the time are three widgets: two gaps. The
     // middle column is what is left between the groups.
@@ -188,8 +210,8 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect) -> bool {
     let text = if total > 0.0 && !parts.bar {
         TOO_NARROW.to_owned()
     } else if total > 0.0 {
-        timeline::draw(ui, Rows { bar, names, show_names: parts.names }, sim, &sc, &starts, held, &pal);
-        sim_place(&sc, sim.t, unit)
+        timeline::draw(ui, Rows { bar, names, show_names: parts.names }, sim, sc, &starts, held, &pal);
+        sim_place(sc, sim.t, unit)
     } else if sc.truncated {
         "timeline truncated - too many moves to time".to_owned()
     } else {

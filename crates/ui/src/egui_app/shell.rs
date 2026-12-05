@@ -337,8 +337,11 @@ fn viewport_panel(
     // The playhead is immediate-mode view state (AGENTS.md's explicit
     // exemption), never a command.
     let mut sim_marker: Option<([f64; 3], [f64; 3])> = None;
+    // The frame's script: one `cached_script` call serves the clock, the card and the marker.
+    let mut sim_script = None;
     if state.sim.is_some() {
         let sc = crate::frame_cost::time("ui/viewport.sim_script", || cached_script(state));
+        sim_script = Some(std::sync::Arc::clone(&sc));
         // Clamp a stalled frame's dt: a hiccup never teleports the tool
         // through material. Held while the stock removal is calculated.
         crate::play_precalc::advance_playhead(state, f64::from(ui.input(|i| i.stable_dt).clamp(0.0, 0.1)), sc.total.max(0.0));
@@ -393,12 +396,14 @@ fn viewport_panel(
         ui.separator();
     }
     let mut avail = ui.available_size();
-    // #5506: the playback card takes the bottom of the view's room.
-    let card = state.sim.is_some().then(|| {
-        let (view, card) = super::playback_card::split(ui, egui::Rect::from_min_size(ui.cursor().min, avail));
+    // #5506: the playback card takes the bottom of the view's room, below
+    // the strips above. A room too short for it gives the card up, never a strip.
+    let mut card = None;
+    if state.sim.is_some() {
+        let (view, c) = super::playback_card::split(ui, egui::Rect::from_min_size(ui.cursor().min, avail));
         avail = view.size();
-        card
-    });
+        card = c;
+    }
     if avail.x > 1.0 && avail.y > 1.0 {
         // The 3D extent deferral (last frame's layout sizes next frame's
         // target); `interact` hit-tests pointers against viewport_rect,
@@ -423,18 +428,18 @@ fn viewport_panel(
     // global pointer coords imgui's viewport_rect fed the raw-event path.
     let ([rx0, ry0], [rx1, ry1]) = (parr(resp.rect.min), parr(resp.rect.max));
     state.viewport_rect = ([rx0, ry0], [rx1, ry1]);
-    if let Some(card) = card {
-        if super::playback_card::draw(ui, state, card) {
-            state.sim = None;
-        } else if let Some(sim) = state.sim {
-            // #4266: ONE display frame - the marker sits on the carried
-            // tip, the same pose the tool body draws from
-            // (`world::sim_tool_tris`), not the original program point.
-            let sc = cached_script(state);
-            if !sc.is_empty() {
-                sim_marker = sim_marker_pose(&sc, sim.t);
-            }
-        }
+    if let (Some(card), Some(sc)) = (card, &sim_script)
+        && super::playback_card::draw(ui, state, card, sc)
+    {
+        state.sim = None;
+    }
+    if let (Some(sim), Some(sc)) = (state.sim, &sim_script)
+        && !sc.is_empty()
+    {
+        // #4266: ONE display frame - the marker sits on the carried
+        // tip, the same pose the tool body draws from
+        // (`world::sim_tool_tris`), not the original program point.
+        sim_marker = sim_marker_pose(sc, sim.t);
     }
     let pal = theme::current();
     super::file_drop::paint_hint(ui, resp.rect, &pal);

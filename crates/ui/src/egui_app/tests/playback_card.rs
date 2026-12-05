@@ -180,6 +180,102 @@ fn the_lines_about_the_run_stay_over_the_view() {
     assert!(note.bottom() <= view.top(), "the note {note:?} is over the view {view:?}");
 }
 
+/// The rects of every line about the run that is on screen: the hidden-stock
+/// note, the early stop, the calculation row with its Cancel, and the Deviate
+/// verdict bar (readout and buttons).
+fn strips(h: &Harness<'static, ShellUi>) -> Vec<(&'static str, egui::Rect)> {
+    let mut out = Vec::new();
+    let mut add = |what: &'static str, r: Option<egui::Rect>| out.extend(r.map(|r| (what, r)));
+    add("hidden-stock note", h.query_by_label(crate::play_precalc::STOCK_HIDDEN_NOTE).map(|n| n.rect()));
+    add("early stop", h.query_by_label_contains("Stock simulation stops before").map(|n| n.rect()));
+    add("calculation row", h.query_by_label_contains("Calculating the stock removal").map(|n| n.rect()));
+    add("Cancel", h.query_by_label(crate::play_precalc::CANCEL).map(|n| n.rect()));
+    // The status line says the same sentence at the bottom: the verdict bar is the topmost.
+    let bar = h.query_all_by_label_contains("deviate:").map(|n| n.rect()).min_by(|a, b| a.top().total_cmp(&b.top()));
+    add("Deviate readout", bar);
+    add("Export STL", h.query_by_role_and_label(Role::Button, "Export STL").map(|n| n.rect()));
+    out
+}
+
+/// The card's own controls on screen.
+fn card_controls(h: &Harness<'static, ShellUi>) -> Vec<egui::Rect> {
+    [PREV_OP, PLAY, NEXT_OP, STOP]
+        .iter()
+        .filter_map(|n| h.query_by_role_and_label(Role::Button, n).map(|x| x.rect()))
+        .chain(h.query_by_role_and_label(Role::Slider, SCRUB_NAME).map(|x| x.rect()))
+        .collect()
+}
+
+/// Prime Directive: in a short window the card never paints over a line
+/// about the run. The hidden-stock note, the Deviate verdict bar and (while it
+/// runs) the calculation row with Cancel and the early-stop line keep their
+/// strips, fully inside the window; the card either sits clear below them
+/// or is not drawn at all.
+#[test]
+fn a_short_window_never_puts_the_card_over_a_finding() {
+    for height in [768.0, 320.0, 260.0] {
+        let size = Vec2::new(1024.0, height);
+        let mut h = armed(size);
+        let name = camcraft_app::setup::stock_entity_name(&h.state().state.world, camcraft_app::setup::active(&h.state().state.world).as_deref());
+        h.state_mut().state.hidden_stocks.push(name);
+        crate::actions::toggle_deviate(&mut h.state_mut().state);
+        assert!(h.state().state.program_sim.is_some(), "the seed judges: {}", h.state().state.status);
+        crate::actions::ensure_field_view(&mut h.state_mut().state);
+        h.run_steps(3);
+        let strips = strips(&h);
+        let kinds: Vec<&str> = strips.iter().map(|(k, _)| *k).collect();
+        for want in ["hidden-stock note", "Deviate readout", "Export STL"] {
+            assert!(kinds.contains(&want), "{size:?}: {want} is on screen: {kinds:?}");
+        }
+        let controls = card_controls(&h);
+        for (what, s) in &strips {
+            assert!(s.top() >= 0.0 && s.bottom() <= size.y && s.right() <= size.x, "{size:?}: {what} {s:?} is fully inside the window");
+            for c in &controls {
+                assert!(!s.intersects(*c), "{size:?}: the card's control {c:?} is over {what} {s:?}");
+            }
+        }
+        if height >= 600.0 {
+            assert!(!controls.is_empty(), "{size:?}: a tall window has its card");
+        }
+        let view = view_of(&h);
+        for c in &controls {
+            assert!(c.top() >= view.bottom() && c.bottom() <= size.y, "{size:?}: the card's control {c:?} is under the view {view:?}, inside the window");
+        }
+    }
+}
+
+/// The split alone, at every room height: a card is either clear of the room's
+/// top (and the view over it keeps its minimum) or not given at all.
+#[test]
+fn the_card_is_cut_from_the_room_and_never_rises_over_its_top() {
+    use camcraft_ui_kit::pill::{PILL_GAP, PILL_INSET};
+    let (h, min_view) = (90.0_f32, 56.0_f32);
+    let mut seen_card = false;
+    let mut height = 0.0_f32;
+    while height <= 500.0 {
+        let room = egui::Rect::from_min_size(egui::pos2(10.0, 120.0), Vec2::new(900.0, height));
+        let (view, card) = playback_card::fit(room, h, min_view);
+        assert_eq!(view.top(), room.top(), "{height}: the view starts at the room's top");
+        match card {
+            Some(card) => {
+                seen_card = true;
+                assert!(card.top() >= room.top() + min_view + PILL_GAP - 0.01, "{height}: the card {card:?} leaves the view its minimum");
+                assert!(card.bottom() <= room.bottom() - PILL_INSET + 0.01 && (card.height() - h).abs() < 0.01, "{height}: the card keeps its height");
+                assert!(view.bottom() <= card.top() - PILL_GAP + 0.01 && view.height() >= min_view - 0.01, "{height}: the view {view:?} is over the card");
+            }
+            None => {
+                assert!(!seen_card, "{height}: a taller room does not lose the card");
+                assert_eq!(view, room, "{height}: no card, the view takes the room");
+            }
+        }
+        height += 7.0;
+    }
+    assert!(seen_card, "a tall room has the card");
+    // Never an inverted card in a room too narrow for the insets.
+    let narrow = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), Vec2::new(10.0, 400.0));
+    assert!(playback_card::fit(narrow, h, min_view).1.is_none(), "a room narrower than the insets has no card");
+}
+
 #[test]
 fn layout_playback_card_fits_at_both_sizes_and_themes() {
     let _g = snapshot_guard();
@@ -224,7 +320,8 @@ fn card_at(width: f32) -> Harness<'static, ShellUi> {
     let mut h = Harness::builder().with_size(Vec2::new(width + 40.0, 140.0)).build_ui_state(
         move |ui, sh: &mut ShellUi| {
             let card = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(width, 90.0));
-            let _ = playback_card::draw(ui, &mut sh.state, card);
+            let sc = crate::egui_app::shell::cached_script(&mut sh.state);
+            let _ = playback_card::draw(ui, &mut sh.state, card, &sc);
         },
         sh,
     );
