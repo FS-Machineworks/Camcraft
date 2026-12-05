@@ -395,3 +395,6 @@ fn turn_part_turns_to_and_by_angles_in_one_undo_step_and_refuses_by_name() {
     c.refused("turn_part", json!({"deg": [0.0, 0.0, 0.0], "pivot": "corner"}), "wcs_origin or part_centre");
     c.refused("turn_part", json!({"setup": "missing", "deg": [0.0, 0.0, 0.0]}), "missing");
 }
+
+#[path = "mcp_orient_dropdowns/cylinder_pivot.rs"]
+mod cylinder_pivot;
