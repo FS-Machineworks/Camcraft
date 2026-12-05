@@ -36,6 +36,8 @@ mod slot_round_floor;
 mod contour_dive_stock;
 #[path = "operations/contour_dive_carried.rs"]
 mod contour_dive_carried;
+#[path = "operations/carried_stock_depths.rs"]
+mod carried_stock_depths;
 #[path = "operations/contour_dive_carry_precision.rs"]
 mod contour_dive_carry_precision;
 #[path = "operations/contour_arc_lead_ramp.rs"]
