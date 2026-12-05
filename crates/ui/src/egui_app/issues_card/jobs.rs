@@ -6,7 +6,7 @@
 //! shows its end for a few seconds; a failed or refused one stays until the
 //! operation generates again (`gen_worker::ended`). The card header shows
 //! the running job on every tab ("Calculating Contour1 · 0:42", the bar,
-//! Cancel), and the folded Issues pill shows it too.
+//! Cancel), and the folded Issues pill shows it after its counts.
 //! Cancel uses the cancel flag of #4444 (`GenJobs::cancel_running`): the
 //! worker stops at its next cancel point and lands nothing; the old path
 //! stays. Unlike the view overlay's Cancel, the waiting jobs go on. No

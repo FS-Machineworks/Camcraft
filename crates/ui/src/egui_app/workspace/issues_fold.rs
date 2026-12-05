@@ -72,9 +72,10 @@ pub(super) fn pill(ui: &mut egui::Ui, engine: &mut Engine, state: &State, pal: &
         return Ok(false);
     }
     let mut line = issues_card::rows::Counts::of(state).chip();
-    // #5504: the running job and its progress lead the pill's line.
+    // #5504: the running job and its progress follow the counts, so a
+    // narrow pill cuts the job's words, never a failed count.
     if let Some(job) = issues_card::jobs::pill_text(state) {
-        line.text = if line.text.is_empty() { job } else { format!("{job} \u{b7} {}", line.text) };
+        line.text = if line.text.is_empty() { job } else { format!("{} \u{b7} {job}", line.text) };
     }
     let text = PillText { title: Tab::Issues.title(), subject: None, state: Some(&line) };
     let top = pill_top(ui, view, &text, pal);

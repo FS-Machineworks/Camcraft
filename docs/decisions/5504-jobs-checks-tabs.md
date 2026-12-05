@@ -32,8 +32,10 @@ Agent: qsmits-wkr-5504 (Opus issue worker), unattended. Stacked on #5503
   tab row shows "Calculating Contour1 · 0:42 · 42 %", the bar and Cancel
   at its right (revD-1). On the Jobs tab the row has them, so the header
   does not repeat them.
-- **Folded pill.** The running job leads the pill's line: "Generating
-  Contour1 42 % · 1 failed · 1 note". The counts stay.
+- **Folded pill.** The running job follows the counts on the pill's line:
+  "1 failed · 1 note · Generating Contour1 42 %". The kit pill is at most
+  40 % of the view wide and cuts the end of its line, so on a narrow view
+  it cuts the job's words, never a failed count.
 - **Checks tab.** Three rows: Collision (tool, shank, holder and rapids
   against part and stock, crossings, avoid faces, undercut lifts, stock
   chamfer and deburr breaks), Machine travel, Fixture. Each shows a glyph
