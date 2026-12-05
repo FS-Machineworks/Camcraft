@@ -27,6 +27,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
 use super::axis::Axis;
+use super::radial_drop::RadialDrop;
 use super::rotary_flow_pass::{
     PUSH_CAP, PassOut, PushFail, Walk, ball_center, blend_track, cyl_of, station,
 };
@@ -109,6 +110,7 @@ fn station_at(
     boxes: &[[f64; 6]],
     a: &Unwrapped,
     e: &Unwrapped,
+    drop: &RadialDrop,
     m: usize,
     u: f64,
     spans: f64,
@@ -117,7 +119,8 @@ fn station_at(
 ) -> Result<Point3, GenError> {
     let t = (m as f64 + u) / spans;
     let (th, v, rho) = blend_track(a, e, t, u);
-    ball_center(ax, basis, facets, boxes, th, v, rho, r, tol).map_err(|why| {
+    let contact = drop.centre_radius(v, th);
+    ball_center(ax, basis, facets, boxes, th, v, rho, r, tol, contact).map_err(|why| {
         let msg = match why {
             PushFail::Blocked => format!(
                 "the spiral at revolution {m} cross {t:.2} cannot push the ball clear within \
@@ -150,6 +153,7 @@ fn seam_crossing(
     basis: &Basis,
     facets: &[Triangle],
     boxes: &[[f64; 6]],
+    drop: &RadialDrop,
     end: Point3,
     start: Point3,
     m: usize,
@@ -178,7 +182,8 @@ fn seam_crossing(
         let th = th_e + dth * f;
         let v = v_e + (v_s - v_e) * f;
         let rho = rho_e + (rho_s - rho_e) * f;
-        ball_center(ax, basis, facets, boxes, th, v, rho, r, tol).map_err(|why| {
+        let contact = drop.centre_radius(v, th);
+        ball_center(ax, basis, facets, boxes, th, v, rho, r, tol, contact).map_err(|why| {
             let msg = match why {
                 PushFail::Blocked => format!(
                     "the spiral's seam crossing at revolution {m} cannot push the ball clear \
@@ -233,6 +238,7 @@ pub(super) fn spiral_band(
     boxes: &[[f64; 6]],
     a: &Unwrapped,
     e: &Unwrapped,
+    drop: &RadialDrop,
     m_start: usize,
     m_end: usize,
     spans: usize,
@@ -260,11 +266,11 @@ pub(super) fn spiral_band(
     };
     // The entry: revolution `m_start`'s place-0 station - the first
     // edge's own guide point.
-    let first = station_at(ax, basis, facets, boxes, a, e, m_start, 0.0, spans, r, tol)?;
+    let first = station_at(ax, basis, facets, boxes, a, e, drop, m_start, 0.0, spans, r, tol)?;
     out.centers.push(first);
     let mut last = first;
     for m in m_start..m_end {
-        let at = |u: f64| station_at(ax, basis, facets, boxes, a, e, m, u, spans, r, tol);
+        let at = |u: f64| station_at(ax, basis, facets, boxes, a, e, drop, m, u, spans, r, tol);
         let walk = Walk {
             at: &at,
             facets,
@@ -283,10 +289,10 @@ pub(super) fn spiral_band(
         // The handover to the next revolution: across the seam gap the
         // short way forward, on the surface.
         if m + 1 < m_end {
-            let start = station_at(ax, basis, facets, boxes, a, e, m + 1, 0.0, spans, r, tol)?;
+            let start = station_at(ax, basis, facets, boxes, a, e, drop, m + 1, 0.0, spans, r, tol)?;
             let d = start - last;
             if d.dot(d).sqrt() > 4.0 * cell {
-                seam_crossing(ax, basis, facets, boxes, last, start, m, r, tol, &mut out)?;
+                seam_crossing(ax, basis, facets, boxes, drop, last, start, m, r, tol, &mut out)?;
                 last = out.centers.last().copied().ok_or_else(|| {
                     GenError::Invalid("Rotary Flow: the spiral lost its place".into())
                 })?;
@@ -453,9 +459,12 @@ mod tests {
         let b = basis(&ax()).unwrap();
         let facets = cylinder(48, 10.0, 2.0, 6.0);
         let boxes = super::super::rotary_flow_pass::boxes_of(&facets);
+        let drop = RadialDrop::new(&facets, &ax(), 1.0).expect("the radial drop builds");
         let a = ring(24, 10.0, 2.0);
         let e = ring(24, 10.0, 6.0);
-        let out = spiral_band(&ax(), &b, &facets, &boxes, &a, &e, 0, 4, 4, 1e-6, 1.0, 0.01)
+        let out = spiral_band(
+            &ax(), &b, &facets, &boxes, &a, &e, &drop, 0, 4, 4, 1e-6, 1.0, 0.01,
+        )
             .expect("the full band's spiral walks");
         assert!(
             out.centers.len() >= 8,
@@ -515,6 +524,7 @@ mod tests {
         let b = basis(&ax()).unwrap();
         let facets = cylinder(48, 10.0, 2.0, 6.0);
         let boxes = super::super::rotary_flow_pass::boxes_of(&facets);
+        let drop = RadialDrop::new(&facets, &ax(), 1.0).expect("the radial drop builds");
         let mut a = ring(24, 10.0, 2.0);
         let mut e = ring(24, 10.0, 6.0);
         // Drop the closing vertex: the unwound span reads TAU - step.
@@ -530,7 +540,9 @@ mod tests {
             band_is_full(&ax(), &b, &a, &e, 4.0),
             "a gap under the stepover is development dust"
         );
-        let out = spiral_band(&ax(), &b, &facets, &boxes, &a, &e, 0, 4, 4, 1e-6, 1.0, 0.01)
+        let out = spiral_band(
+            &ax(), &b, &facets, &boxes, &a, &e, &drop, 0, 4, 4, 1e-6, 1.0, 0.01,
+        )
             .expect("the gapped band's spiral walks");
         let mut prev: Option<f64> = None;
         for c in &out.centers {
