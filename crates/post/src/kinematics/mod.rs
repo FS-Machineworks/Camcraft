@@ -5,6 +5,7 @@
 //! Shared between machine reachability validation and post processors so
 //! simulated and posted `X/Y/Z/A/C` coordinates agree identically.
 
+mod emit;
 mod math;
 mod path;
 mod solve;
