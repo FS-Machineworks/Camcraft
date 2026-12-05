@@ -31,7 +31,7 @@ use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::{Point3, Triangle, cube};
 use camcraft_sim::stock_sim::{Columns, Dexel};
-use camcraft_sim::verify::{Mode, ToolGeom, VerifyContext, Warning, acquit_kerf_by_stock_top, acquit_reach_by_prior, verify};
+use camcraft_sim::verify::{Mode, ToolGeom, VerifyContext, Warning, acquit_kerf_by_stock_top, verify, verify_bodies_with_prior};
 
 /// The block's top.
 const TOP: f64 = 40.0;
@@ -110,15 +110,12 @@ fn judge_with(moves: &[Move], tool: &ToolGeom, mode: Mode, part: bool, prior: Op
         ..Default::default()
     };
     let p = path(moves.to_vec());
-    let mut w = verify(&p, &cx);
-    if let Some((top, [x0, y0, x1, y1])) = prior {
-        let dex = match Dexel::block(x0, y0, x1, y1, top, 0.5) {
-            Ok(d) => d,
-            Err(e) => panic!("prior: {e:?}"),
-        };
-        acquit_reach_by_prior(&p, &cx, &[], &Columns::of_grid(&dex), 0.05, &mut w);
-    }
-    w
+    let Some((top, [x0, y0, x1, y1])) = prior else { return verify(&p, &cx) };
+    let dex = match Dexel::block(x0, y0, x1, y1, top, 0.5) {
+        Ok(d) => d,
+        Err(e) => panic!("prior: {e:?}"),
+    };
+    verify_bodies_with_prior(&p, &cx, &[], || Some(Columns::of_grid(&dex)), 0.05)
 }
 
 fn judge(moves: &[Move], tool: &ToolGeom) -> Vec<Warning> {

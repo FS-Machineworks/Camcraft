@@ -79,8 +79,11 @@ pub fn acquit_plunge_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64,
     });
 }
 
-/// `warns` without law (c)'s shank and holder convictions that the
-/// material standing before this operation cannot make. Law (c) holds a
+/// `warns` contains only the output of `reach::band_reach` and of law
+/// (c4) (`kerf_reach`, #5448), before the engine joins it with the other
+/// laws. Remove law (c)'s shank and holder
+/// convictions that the material standing before this operation cannot
+/// make. Law (c) holds a
 /// part sample as material up to the stock top - it cannot know how high
 /// the part stands there - so beside any wall a band below that top
 /// convicts on every pass, whatever the program ahead cleared over it: a
@@ -90,7 +93,8 @@ pub fn acquit_plunge_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64,
 /// law (c) reads ([`reach_points`]), a band whose bottom stands over the
 /// HIGHEST prior column under its whole disc - the flutes' own kerf
 /// included - meets nothing there. A conviction stands while any band at
-/// any point does not, on a rapid or a leaning move, on a cycle's first
+/// any point does not, on a rapid or a leaning move, on a move that
+/// changes the held pose (its mid-turn sweep was not asked), on a cycle's first
 /// move (the cycle depth law's word, not the band law's), and wherever
 /// [`prior_surface`] cannot read a disc that stands over columns - an
 /// unknown prior is the raw stock. A disc wholly past the stock is not
@@ -108,7 +112,7 @@ pub fn acquit_plunge_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64,
 /// read as law (c)'s re-read reads a disc there: wholly past the stock
 /// it is air, at the grid's rim the boundary column answers - a body
 /// carried in smaller than the declared block leaves air round it.
-pub fn acquit_reach_by_prior(
+pub(super) fn acquit_reach_by_prior(
     path: &Toolpath,
     cx: &VerifyContext,
     bodies: &[std::ops::Range<usize>],
@@ -127,9 +131,18 @@ pub fn acquit_reach_by_prior(
     let kerf_step = reach_step(r, &kerf, chord_tol);
     let rest = (!kerf.is_empty() && warns.iter().any(|w| matches!(w, Warning::ShankHit { .. })))
         .then(|| super::rest::Rest::new(path, cx, chord_tol, bodies));
+    // A move that changes the held pose keeps its conviction (#5381
+    // review): law (c3) skipped its mid-turn sweep (or dropped the
+    // sweep's stock word) because law (c) had convicted it, and the
+    // upright test below reads only the END pose - a return home from
+    // a lean swings the holder through material outside this disc.
+    let turning = super::sweep::turning_moves(path);
     warns.retain(|w| {
         let Warning::ShankHit { at, .. } = *w else { return true };
         let Some(m) = path.moves.get(at) else { return true };
+        if turning.get(at).is_none_or(|&t| t) {
+            return true;
+        }
         if m.kind == MoveKind::Rapid || m.axis.is_some_and(|a| !is_upright(&a)) || path.cycles.iter().any(|c| c.first_move == at) {
             return true;
         }

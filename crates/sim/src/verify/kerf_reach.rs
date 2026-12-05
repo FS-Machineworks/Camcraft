@@ -52,16 +52,26 @@ pub(super) fn kerf_bands(cx: &VerifyContext) -> Vec<(f64, f64, f64)> {
     judged.shank_bands().into_iter().chain(judged.holder_bands()).filter(|b| b.2 > 0.0 && b.1 > 0.0 && b.1 <= r).collect()
 }
 
-/// (c4) See the module doc. `warns` gains a `ShankHit` on stock for each
-/// move whose kerf band meets a column top above the flutes.
-pub(super) fn kerf_reach(path: &Toolpath, cx: &VerifyContext, rest: &Rest, chord_tol: f64, warns: &mut Vec<Warning>) {
+/// (c4) See the module doc. `warns` - law (c)'s own list (#5381) -
+/// gains a `ShankHit` on stock for each move whose kerf band meets a
+/// column top above the flutes. A move named in `warns` or in `others`,
+/// the laws before, is skipped: one word per move.
+pub(super) fn kerf_reach(
+    path: &Toolpath,
+    cx: &VerifyContext,
+    rest: &Rest,
+    chord_tol: f64,
+    others: &[Warning],
+    warns: &mut Vec<Warning>,
+) {
     if stands_down(cx) {
         return;
     }
     let bands = kerf_bands(cx);
     let step = reach_step(cx.tool.radius, &bands, chord_tol);
-    let named: std::collections::HashSet<usize> = warns
+    let named: std::collections::HashSet<usize> = others
         .iter()
+        .chain(warns.iter())
         .filter_map(|w| match *w {
             Warning::ShankHit { at, .. } | Warning::SweepHit { at, .. } => Some(at),
             _ => None,
