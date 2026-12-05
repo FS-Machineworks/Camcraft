@@ -51,8 +51,14 @@ fn assert_refused(post: &str, mch: &Value, tool: u32) {
     }
 }
 
+/// The LinuxCNC post refuses a G53 lift without a stated safe Z; these
+/// tests are about the tool number, so it lifts with G28.
+fn options(post: &str) -> Value {
+    if post == "linuxcnc.cps" { json!({ "retractMode": "g28" }) } else { Value::Null }
+}
+
 fn assert_posts(post: &str, mch: &Value, tool: u32) -> String {
-    let out = engine::run(&script(post), mch, &stream(tool))
+    let out = engine::run_with(&script(post), mch, &stream(tool), &options(post))
         .unwrap_or_else(|e| panic!("{post}: tool {tool} must post: {e}"));
     assert!(out.warnings.is_empty(), "{post}: {:?}", out.warnings);
     out.program
