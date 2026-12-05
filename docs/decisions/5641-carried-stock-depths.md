@@ -64,3 +64,23 @@ the cached project must agree with the generated program, and regeneration
 must pass the script's verification before the updated artifacts are
 accepted. This decision records the chosen update, not a completed test
 result.
+
+The legacy mirror, `examples/first-part.nc`, receives the same assessed
+Pocket change through its own documented command:
+`camcraft-cli process examples/first-part.camproj -o examples/first-part.nc`.
+Keep its v59 project unchanged: this procedure loads and regenerates the
+project without saving it. Its four drill cycles retain Z-1; the catalog
+example retains its distinct Z-2.803 depths. Copying the catalog NC over
+the legacy mirror would change those depths and was dropped. The artifact
+search found no further named first-part NC or project mirrors.
+
+**Verification decision:** After this NC-and-documentation-only follow-up,
+retry the failed `first_part_programs` step with the gate's `--failed`
+mechanism, as documented in the gate skill: "A fix for one red step then
+costs one step, not a full run." Also run the pinning tests, catalog suites,
+clippy, targeted heavy step and light lane on the new head. A third full
+158-step quick run was dropped because the follow-up changes no
+implementation or test code and the existing failed-step retry selects the
+affected step. The earlier 157 passing quick steps belong to head
+`0baf0b4e`; the new-head retry must be reported separately and must not be
+described as a full 158-step pass on that head.
