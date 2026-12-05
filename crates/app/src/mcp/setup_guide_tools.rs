@@ -57,7 +57,7 @@ fn post_ref(a: &Map<String, Value>) -> Result<Option<PostRef>, String> {
     match opt_str(a, "post")? {
         None => Ok(None),
         Some(s) if s.trim().is_empty() => {
-            Err("\"post\" must not be empty (omit or pass null to follow the document's post)".into())
+            Err("\"post\" must not be empty (omit \"post\" to follow the document's post)".into())
         }
         Some(s) => Ok(Some(PostRef::Named(s.trim().to_owned()))),
     }

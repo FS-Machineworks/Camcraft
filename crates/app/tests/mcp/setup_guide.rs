@@ -161,7 +161,7 @@ fn guide_unknown_or_non_serving_post_is_refused_without_changing_document() {
         "finish_setup_guide",
         json!({ "post": "  ", "confirm_unassigned_operations": true }),
     );
-    assert!(why.contains("\"post\" must not be empty"), "{why}");
+    assert!(why.contains("\"post\" must not be empty") && why.contains("omit \"post\"") && !why.contains("null"), "{why}");
     assert_eq!(job(&mut c), before, "empty post leaves the document unchanged");
 
     let why = c.refused(
