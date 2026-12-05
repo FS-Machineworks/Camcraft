@@ -179,16 +179,14 @@ fn a_short_first_cut_still_holds_the_default_angle() {
     let r = rect(0.0, 0.0, 16.0, 13.0);
     let mut p = report(PocketStrategy::OffsetRings);
     p.bottom_z = -4.6;
-    match pocket(&r, &p) {
-        Ok(t) => {
-            let (levels, axial) = descents(&t, &planes(-4.6));
-            eprintln!("#5612 short cut: {levels:?}, axial {axial}, notes {:?}", t.notes);
-            assert_eq!(axial, 0, "{:?}", t.notes);
-            for (z, deg) in &levels {
-                assert!(*deg <= DEFAULT_RAMP_ANGLE + EPS_DEG || t.notes.iter().any(|n| n.contains("helix")), "level {z}: {deg:.3} deg; {:?}", t.notes);
-            }
-        }
-        Err(e) => assert!(format!("{e:?}").contains(RAMP_ENTRY_REFUSAL), "{e:?}"),
+    // Pinned to Ok: no refusal, no helix stand-in, the 3 deg ramp itself.
+    let t = pocket(&r, &p).expect("the 3 deg ramp fits the short cut: no refusal");
+    let (levels, axial) = descents(&t, &planes(-4.6));
+    eprintln!("#5612 short cut: {levels:?}, axial {axial}, notes {:?}", t.notes);
+    assert_eq!(axial, 0, "{:?}", t.notes);
+    assert!(!t.notes.iter().any(|n| n.contains("helix")), "no helix stand-in: {:?}", t.notes);
+    for (z, deg) in &levels {
+        assert!(*deg <= DEFAULT_RAMP_ANGLE + EPS_DEG, "level {z}: {deg:.3} deg; {:?}", t.notes);
     }
 }
 
