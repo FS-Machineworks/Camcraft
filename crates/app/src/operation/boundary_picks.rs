@@ -139,15 +139,11 @@ pub fn boundary_pick_shape(world: &World, setup: Option<&str>, picks: &[GeoSel],
 
 /// The Apply door for the Boundary group: an include / exclude whose
 /// picks spell an open chain, named with its entry number and the two
-/// ways out. `None` when every picked include / exclude closes (or does
-/// not resolve at all - generation names that, as before). #5640: a
-/// boundary (open, include or exclude) seen edge-on along the operation's
-/// tool axis is refused here too - it bounds no area in that plane.
+/// ways out, or (#5640) any boundary seen edge-on along the tool axis.
+/// `None` otherwise (an unresolved pick is generation's to name).
 #[must_use]
 pub fn area_pick_issue(world: &World, setup: Option<&str>, area: &AreaControls, params: &OpParams) -> Option<String> {
-    if let Some(o) = &area.open
-        && let Some(why) = edge_on(&boundary_pick_shape(world, setup, &o.picks, params))
-    {
+    if let Some(why) = area.open.as_ref().and_then(|o| edge_on(&boundary_pick_shape(world, setup, &o.picks, params))) {
         return Some(format!("the Open boundary {why}"));
     }
     area.extra.iter().enumerate().find_map(|(i, b)| {
@@ -169,16 +165,12 @@ pub fn area_pick_issue(world: &World, setup: Option<&str>, area: &AreaControls, 
     })
 }
 
-/// The tail of the door refusal of a pick that collapses seen along the
-/// tool axis; a ring only the stitcher closed is an edge pick in
-/// progress (#1726) and passes, as at the selection door.
+/// A pick collapsed along the tool axis; a ring only the stitcher
+/// closed is an edge pick in progress (#1726) and passes.
 fn edge_on(shape: &PickShape) -> Option<String> {
-    match shape {
-        PickShape::Invalid(why) if why.contains(LINE_FROM_ABOVE) && !why.contains(STITCHED_RIM) => {
-            Some(format!("is seen edge-on along the operation's tool axis and bounds no area there: {why}"))
-        }
-        _ => None,
-    }
+    let PickShape::Invalid(why) = shape else { return None };
+    (why.contains(LINE_FROM_ABOVE) && !why.contains(STITCHED_RIM))
+        .then(|| format!("is seen edge-on along the operation's tool axis and bounds no area there: {why}"))
 }
 
 /// Why the operation's area controls refuse as the world stands (the

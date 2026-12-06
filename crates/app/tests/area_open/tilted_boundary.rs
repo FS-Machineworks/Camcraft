@@ -3,14 +3,15 @@
 //! it is refused by name. An include boundary is a union (`boundary`
 //! step 4): one that lies wholly inside the area already machined adds
 //! nothing and was accepted without effect - it now refuses and names
-//! the control that does limit the area (the closed Boundary, Inside).
+//! the control that does limit the area (the closed Boundary on the side
+//! that holds the loop).
 //!
-//! Gate map (#5640): covers app::operation (boundary, boundary_ctx,
-//! boundary_picks, generate), cl::frame.
+//! Gate map (#5640): covers app::operation (boundary, boundary_include,
+//! boundary_ctx, boundary_picks, picks, generate), cl::frame.
+//! Provenance: our own fixtures; the turn is Shepperd's textbook
+//! matrix-to-quaternion method.
 
-mod area_support;
-
-use area_support::*;
+use super::*;
 use camcraft_app::geometry::{Mesh, Triangle};
 use camcraft_app::commands::SetOperationGeometry;
 use camcraft_app::operation::Tilt;
@@ -49,11 +50,14 @@ fn local_box(t: Option<Tilt>, lo: Point3, hi: Point3) -> Mesh {
 
 /// In the frame: a 60 x 40 x 10 block (the pocket's own area, no
 /// stock), a 20 x 20 plate below it whose outline seen along the tool
-/// axis lies inside the block, and a plate reaching past the block.
+/// axis lies inside the block, a plate reaching 20 past the block and
+/// one reaching 0.02 past it.
 fn scene(t: Option<Tilt>) -> World {
     let (world, mut h) = bare(t);
     h.execute(&world, ImportModel::from_mesh("part", local_box(t, Point3::new(0.0, 0.0, 0.0), Point3::new(60.0, 40.0, 10.0))));
     h.execute(&world, ImportModel::from_mesh("wide", local_box(t, Point3::new(50.0, 10.0, -31.0), Point3::new(80.0, 30.0, -30.0))));
+    // Reaches 0.02 past the block's X 60 edge: a sliver of 0.4 mm^2.
+    h.execute(&world, ImportModel::from_mesh("sliver", local_box(t, Point3::new(50.0, 10.0, -31.0), Point3::new(60.02, 30.0, -30.0))));
     world
 }
 
@@ -156,8 +160,12 @@ fn an_include_inside_the_machined_area_refuses_by_name_in_every_frame() {
     }
 }
 
+/// The closed Boundary keeps the side its role names by the documented
+/// rule: Side A the side holding more of the operation's area, Side B
+/// (`outside`) the side holding less. The loop holds less of the stock
+/// than its outside, so Side B keeps the pocket inside the loop.
 #[test]
-fn a_closed_boundary_inside_keeps_the_pocket_in_the_loop_in_every_frame() {
+fn a_closed_boundary_on_side_b_keeps_the_pocket_in_the_loop_in_every_frame() {
     for (label, t) in tilts() {
         let world = stocked(t);
         let params = tilted_pocket(t);
@@ -165,7 +173,7 @@ fn a_closed_boundary_inside_keeps_the_pocket_in_the_loop_in_every_frame() {
         let (fx0, fx1, _, _) = local_extent(t, &free);
         assert!(fx0 < 0.0 && fx1 > 60.0, "{label}: without a boundary the pocket clears the stock ({fx0}..{fx1})");
         let area = AreaControls {
-            open: Some(OpenBoundary { picks: face_of(&world, t, "mark", true), side: ChainSide::Inside }),
+            open: Some(OpenBoundary { picks: face_of(&world, t, "mark", true), side: ChainSide::Outside }),
             ..Default::default()
         };
         // The square loop leaves corner material a D10 cannot reach; the
@@ -195,6 +203,32 @@ fn an_include_that_adds_area_still_grows_the_pocket_in_every_frame() {
         let (path, _) = run(&world, &o).expect(label);
         let (_, x1, _, _) = local_extent(t, &path);
         assert!((x1 - (80.0 - R)).abs() < 0.05, "{label}: the include reaches the plate's far edge ({x1})");
+    }
+}
+
+#[test]
+fn a_sliver_include_past_the_edge_is_accepted_and_widens_the_path_in_every_frame() {
+    for (label, t) in tilts() {
+        let world = scene(t);
+        let o = op(SrcRef::Entity("part".into()), tilted_pocket(t), include(face_of(&world, t, "sliver", true)));
+        let (path, _) = run(&world, &o).expect(label);
+        let (_, x1, _, _) = local_extent(t, &path);
+        assert!(x1 > 55.01 && x1 < 55.05, "{label}: the 0.02 sliver moves the path's far edge ({x1})");
+    }
+}
+
+#[test]
+fn a_second_include_inside_the_first_names_the_first_in_every_frame() {
+    for (label, t) in tilts() {
+        let world = scene(t);
+        let mut area = include(face_of(&world, t, "wide", true));
+        area.extra.push(ExtraBoundary { mode: BoundaryMode::Include, shape: BoundaryShape::Picks(face_of(&world, t, "wide", true)) });
+        let err = run(&world, &op(SrcRef::Entity("part".into()), tilted_pocket(t), area)).expect_err(label);
+        assert!(
+            err.contains("include boundary 2 lies wholly inside the area already machined or added by include boundary 1")
+                && err.contains(operation::INCLUDE_ADDS_NOTHING),
+            "{label}: {err}"
+        );
     }
 }
 

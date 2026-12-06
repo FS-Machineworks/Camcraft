@@ -250,10 +250,8 @@ pub(super) fn resolve(base: Region, ctx: &AreaCtx) -> Result<AreaApplied, GenErr
                 OpenGeom::Ring(ring) => (reach.intersect(ring)?, reach.difference(ring)?, None, None),
             };
             outer = Some(reach);
-            // Separate chains name their Inside themselves (between them),
-            // a closed ring its interior (#5640), not the bigger side.
-            let ring = matches!(geom, OpenGeom::Ring(_));
-            let left_inside = ring || laid.is_some() || pick_side_left(&base, &left, &right)?;
+            // Separate chains name their Inside themselves (between them).
+            let left_inside = laid.is_some() || pick_side_left(&base, &left, &right)?;
             let keep_left = super::boundary_turn::material_inside(*side)? == left_inside;
             let (keep, drop) = if keep_left { (left, right) } else { (right, left) };
             if let Some(theta) = dir {

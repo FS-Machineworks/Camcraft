@@ -8,14 +8,16 @@
   was accepted without effect, and the path ran outside the loop that the
   user meant as a limit. Generation and the preview now refuse it by name
   (`INCLUDE_ADDS_NOTHING`). The refusal names the control that does limit
-  the area: the closed Boundary with its Inside side, or an exclude.
-- The include stays a union. An include that adds area works as before.
-- The closed Boundary (`area.open` with a closed ring) with its Inside
-  side now keeps the ring's interior. Before, the law took as Inside the
-  side that held more of the operation's area (the open-chain rule). So a
-  small ring with Inside kept everything outside it: the pinning test
-  showed a path at X -15..75 for a loop at X 10..30. A ring has an
-  interior, so the rule for an open chain does not apply to it.
+  the area: the closed Boundary on the side that holds the loop, or an
+  exclude. An include that lies inside an earlier include is refused with
+  words that name that include.
+- The include stays a union. An include that adds area works as before,
+  down to a sliver (0.02 mm past the edge widens the path; pinned).
+- The closed Boundary keeps its documented side rule: Side A machines the
+  side that holds more of the operation's own area, Side B (`outside`)
+  the side that holds less. For a loop inside the area, Side B keeps the
+  pocket inside the loop. The pinning test shows this at 0, at `a` 90 and
+  at `a` 30 / `b` 20.
 - The Apply door (`area_pick_issue`) refuses an open, include or exclude
   boundary that is seen edge-on along the operation's tool axis. The
   check reads the picks in the tilted plane, so it holds for 3+2 too.
@@ -24,24 +26,33 @@
   as a collapse "from above", the door now gives the generator's own
   refusal of a tilted selection ("a tilted plane cannot yet index a picked
   selection - pick a whole model instead"). It refuses nothing new.
+- `boundary_include.rs` is a split of the pure law in `boundary.rs` (the
+  400-line law); it reads no world.
 
 **Why.** The issue's reading shows the include changes nothing in every
 frame, upright included: the area of a whole-model pocket already holds
 the loop. So the fault is not the tilt. Boundary picks are already read in
 the tilted plane (`boundary_ctx`). The fault is an accepted control that
-does nothing (Prime Directive: refuse visibly). The closed Boundary
-(`area.open` with a ring, side Inside) does limit the path in the tilted
-plane. The new pinning tests show this at 0, at `a` 90 and at `a` 30 /
-`b` 20.
+does nothing (Prime Directive: refuse visibly).
+
+**Coordinator decision (unattended, recommended option): the closed-ring
+side rule is not changed here.** A first head of this PR made a closed
+ring's Inside its interior. The pre-review found that this flips saved
+projects on both sides (Inside and Outside; Face, the pocket family and
+the 3D finishing) against the documented UI rule, with no notice. The
+change was reverted. Whether a closed ring should mean "the inside of the
+ring" is a separate question for the maintainer, filed as its own issue
+with the migration need of saved projects.
 
 **Considered and dropped.**
 
 - Make an include clip (intersect) on a whole-model pocket. Dropped: this
   changes the documented law for every kind and every saved project, and
-  the closed Boundary already does it.
+  the closed Boundary already limits the area.
 - Refuse at the edit door. Dropped: the area that the include must add to
   is the generator's region walk. The door does not compute it. The
-  refusal is at generation and in the preview (`region_of` draws nothing).
+  refusal is at generation and in the preview (`region_of` draws nothing);
+  `set_operation_area` still accepts the include.
 - Refuse every picked selection on a tilted op at the create and edit
   doors. Dropped: create, paste and older projects would refuse where
   generation already refuses by name (`opframe_picks` pins that path).
@@ -49,8 +60,6 @@ plane. The new pinning tests show this at 0, at `a` 90 and at `a` 30 /
   issue is about the pocket family. A redundant include on a finish pass
   is pinned as harmless (`setup_align_3d`).
 
-**Cost to change later.** A saved operation with a closed-ring Boundary
-and side Inside now cuts inside the ring. Before, it cut outside the
-ring, which is wrong output. An operation that has a redundant include on a
+**Cost to change later.** An operation that has a redundant include on a
 pocket-family kind now refuses at generation, and its message says what to
 do instead. Lifting the refusal is one condition in `boundary_include.rs`.
