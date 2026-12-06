@@ -70,4 +70,5 @@ files. This file, `README.md`, stays.
 | #5703 | The v0.30.0 guide refresh: batches, items left out, statements checked against the code | [5703-v030-guide.md](5703-v030-guide.md) |
 | #5665 | The developer pages docs check corrects the stale process statements and adds the light lane | [5665-docs-check-developers.md](5665-docs-check-developers.md) |
 | #5756 | The fig8 2D Contour pin takes the arc ramp of #5439, after an independent check of the moves | [5756-fig8-contour-entry-pin.md](5756-fig8-contour-entry-pin.md) |
+| #5621 | An open chamfer run reads its wall under the picked edge when Top Z stands above it; the open sketch chain stays refused | [5621-chamfer-open-chain.md](5621-chamfer-open-chain.md) |
 | #5682 | The catalog case 2d/adaptive-pocket gets the open-edge program of #5185, after an independent check of the moves | [5682-adaptive-pocket-baseline.md](5682-adaptive-pocket-baseline.md) |
