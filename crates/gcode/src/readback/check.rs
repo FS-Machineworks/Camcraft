@@ -139,8 +139,8 @@ fn check_all(input: &CheckInput<'_>, cancel: &dyn Fn() -> bool) -> Result<Report
         (true, _) => Status::NotChecked(ROTARY.to_string()),
         (false, Some(why)) => Status::NotChecked(why),
         (false, None) => {
-            rules_travel(&ctx, &input.travel, slack, &mut travel)?;
-            status(travel.is_empty(), None)
+            let unjudged = rules_travel(&ctx, &input.travel, slack, &mut travel)?;
+            status(travel.is_empty(), unjudged)
         }
     };
     let mut tolerance = Vec::new();

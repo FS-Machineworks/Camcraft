@@ -110,7 +110,7 @@ fn a_diagonal_that_joins_two_planned_legs_fails() {
     let case = low_link();
     let text = mutate(&drop_line(&case.text, 14), 13, "G00 Z-1.", "G00 X0. Z-1.");
     let r = case.with_text(text).run();
-    assert!(has(&r, RuleId::RapidInStock, 13), "{:#?}", r.findings);
+    assert!(has(&r, RuleId::RapidInStock, 13), "{r:#?}");
     assert_eq!(status(&r, RuleId::RapidInStock), Status::Fail);
 }
 

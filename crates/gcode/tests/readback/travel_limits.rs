@@ -18,8 +18,25 @@ fn x_stroke(lo: f64, hi: f64) -> [Option<(f64, f64)>; 3] {
 
 #[test]
 fn a_program_inside_the_stroke_passes() {
-    let r = fanuc_pocket().with_travel([Some((0.0, 100.0)), Some((0.0, 100.0)), None]).run();
+    let r = fanuc_pocket().with_travel([Some((0.0, 100.0)), Some((0.0, 100.0)), Some((-10.0, 10.0))]).run();
     assert_eq!(status(&r, RuleId::TravelLimits), Status::Pass);
+}
+
+#[test]
+fn an_axis_with_no_stated_stroke_is_not_checked_not_passed() {
+    let r = fanuc_pocket().with_travel([Some((0.0, 100.0)), Some((0.0, 100.0)), None]).run();
+    assert_eq!(status(&r, RuleId::TravelLimits), Status::NotChecked("the machine states no travel for Z".to_string()));
+    // A finding on a stated axis still fails.
+    let r = fanuc_pocket().with_travel([Some((0.0, 20.0)), None, None]).run();
+    assert_eq!(status(&r, RuleId::TravelLimits), Status::Fail);
+}
+
+#[test]
+fn an_axis_that_no_move_writes_is_not_checked() {
+    // The half circle with every Y word removed: Y is never known.
+    let text = HALF_CIRCLE.replace(" Y0.", "");
+    let r = half_circle(20.0).with_text(text).run();
+    assert_eq!(status(&r, RuleId::TravelLimits), Status::NotChecked("no move of the program has a known Y".to_string()));
 }
 
 #[test]

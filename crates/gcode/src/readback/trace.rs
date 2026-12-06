@@ -143,7 +143,7 @@ fn last_motion_word(line: &str) -> Option<u16> {
 }
 
 /// The line without `( ... )` comments and without the rest after `;`.
-pub(crate) fn without_comments(line: &str) -> String {
+fn without_comments(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut depth = 0usize;
     for c in line.chars() {

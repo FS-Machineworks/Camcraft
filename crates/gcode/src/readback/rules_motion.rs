@@ -10,7 +10,7 @@ use super::flatten::{to_arr, Z_EPS};
 use super::matcher::MatchOut;
 use super::rapid_path::{seg_rect_dist_xy, RapidAt, RapidPath};
 use super::report::{Finding, RuleId};
-use super::rules_travel::{src_line, Known};
+use super::rules_travel::Known;
 use super::space::{Ctx, Space};
 
 /// What the walk of the two motion rules found.
@@ -71,46 +71,70 @@ pub(crate) fn rules_motion(
         if ti % 4096 == 0 && (ctx.cancel)() {
             return Err(Cancelled { done: ti, total });
         }
-        let (_, axes) = known.step(r, src_line(ctx.lines, r.line));
+        let st = known.step(r, ctx.lines);
         let Some(m) = ctx.trace.mv(ctx.prog, r) else { continue };
         if ctx.trace.cuts(ctx.prog, r) {
             if let Some(l) = mo.labels.get(ti).copied().flatten() {
                 prev = Some(l.op);
-                if let Some(mi) = l.mi {
-                    at = rapids.after_cut(l.op, mi, at);
+                let hole = cut_in_holes(ctx, space, l.op, m, !all(st.before), &mut lows);
+                match (l.mi, hole) {
+                    (Some(mi), _) => at = rapids.after_cut(l.op, mi, at),
+                    (None, Some(ci)) => at = rapids.after_hole(l.op, ci, at),
+                    (None, None) => {}
                 }
-                cut_in_holes(ctx, space, l.op, m, r.start_unknown, &mut lows);
             }
             continue;
         }
-        if r.machine_frame || m.kind != MoveKind::Rapid {
+        if m.kind != MoveKind::Rapid {
             continue;
         }
         if ctx.over_work() {
             out.stopped = Some(r.line);
             break;
         }
-        if r.start_unknown && !axes[2] {
+        let to = to_arr(m.to);
+        let (from, start_unknown, xy_known) = if r.machine_frame {
+            // A machine-frame rapid that names no Z moves X and Y to the machine's reference at the
+            // Z the tool is at: judged at that Z, with its XY path unknown. One that names Z is not judged.
+            if st.written[2] || !st.before[2] || !(st.written[0] || st.written[1]) {
+                continue;
+            }
+            (to_arr(m.from), false, false)
+        } else if !st.after[2] {
             // At the machine's own reference height, as the machine-frame rapid before it.
             continue;
-        }
+        } else if all(st.before) {
+            (to_arr(m.from), false, st.after[0] && st.after[1])
+        } else {
+            (to, true, st.after[0] && st.after[1])
+        };
         let Some(op) = next_op.get(ti).copied().flatten().or(last_op) else {
             let why = "the plan has no operation".to_string();
             out.rapid_unjudged.get_or_insert_with(|| why.clone());
             out.clearance_unjudged.get_or_insert(why);
             continue;
         };
-        let to = to_arr(m.to);
-        let from = if r.start_unknown { to } else { to_arr(m.from) };
         let mid = [(from[0] + to[0]) / 2.0, (from[1] + to[1]) / 2.0, (from[2] + to[2]) / 2.0];
-        let pts: Vec<[f64; 3]> = if r.start_unknown { vec![to] } else { vec![from, mid, to] };
-        let on_plan = rapids.on_plan(ctx, &mut at, &pts);
-        let xy_known = !r.start_unknown || (axes[0] && axes[1]);
-        let rapid = Rapid { line: r.line, from, to, start_unknown: r.start_unknown, xy_known, op, prev, on_plan };
+        let pts: Vec<[f64; 3]> = if start_unknown { vec![to] } else { vec![from, mid, to] };
+        // A rapid from an unknown place that moves X or Y is not the planned travel, whatever its end.
+        let travels_from_unknown = start_unknown && (st.written[0] || st.written[1]);
+        let on_plan = !r.machine_frame && !travels_from_unknown && rapids.on_plan(ctx, &mut at, &pts, from, to);
+        let rapid = Rapid { line: r.line, from, to, start_unknown, xy_known, op, prev, on_plan };
         rapid_in_stock(ctx, space, ops, &rapid, &lows, slack, out);
         clearance(ctx, space, &rapid, out);
     }
     Ok(())
+}
+
+fn all(k: [bool; 3]) -> bool {
+    k.iter().all(|v| *v)
+}
+
+/// Push a finding unless the last one has the same rule and line (a line read as several moves).
+fn push_once(out: &mut MotionOut, f: Finding) {
+    if !out.findings.last().is_some_and(|l| l.rule == f.rule && l.line == f.line) {
+        out.findings.push(f);
+    }
 }
 
 /// For each read move: the op of the next matched cutting move at or after it.
@@ -129,20 +153,31 @@ fn next_ops(mo: &MatchOut) -> Vec<Option<usize>> {
 }
 
 /// A matched vertical cutting move at the XY of a planned cycle of its op deepens that hole.
-fn cut_in_holes(ctx: &mut Ctx<'_>, space: &Space<'_>, op: usize, m: &Move, start_unknown: bool, lows: &mut HashMap<(usize, usize), f64>) {
+/// Returns the first such cycle.
+fn cut_in_holes(
+    ctx: &mut Ctx<'_>,
+    space: &Space<'_>,
+    op: usize,
+    m: &Move,
+    start_unknown: bool,
+    lows: &mut HashMap<(usize, usize), f64>,
+) -> Option<usize> {
     let (a, b) = (to_arr(m.from), to_arr(m.to));
     if m.arc.is_some() || (!start_unknown && (b[0] - a[0]).hypot(b[1] - a[1]) > ctx.tol) {
-        return;
+        return None;
     }
     let low = if start_unknown { b[2] } else { a[2].min(b[2]) };
-    let Some(plan) = space.op(op) else { return };
+    let plan = space.op(op)?;
+    let mut first = None;
     for (ci, c) in plan.cycles.iter().enumerate() {
         ctx.work = ctx.work.saturating_add(1);
         if (b[0] - c.xy[0]).hypot(b[1] - c.xy[1]) <= ctx.tol {
             let slot = lows.entry((op, ci)).or_insert(low);
             *slot = slot.min(low);
+            first.get_or_insert(ci);
         }
     }
+    first
 }
 
 fn stock_ok(s: &StockBox) -> bool {
@@ -184,11 +219,12 @@ fn rapid_in_stock(
         Some(Err(what)) => what,
         None => format!("rapids to Z{low:.3} inside the stock (top Z{:.3}) off the plan ({name})", stock.max[2]),
     };
-    out.findings.push(ctx.finding(RuleId::RapidInStock, r.line, &what));
+    push_once(out, ctx.finding(RuleId::RapidInStock, r.line, &what));
 }
 
-/// A vertical rapid at the XY of a planned cycle of its op or of the op before it: upward is allowed,
-/// downward only to the lowest Z cut so far in that hole. `None`: the rapid is in no hole column.
+/// A vertical rapid at the XY of a planned cycle of its op: upward is allowed, downward only to the
+/// lowest Z cut so far in that hole. At a hole of the op before it (another tool, maybe a smaller one)
+/// only upward is allowed: the retract out of the last hole. `None`: the rapid is in no hole column.
 fn hole_column(ctx: &mut Ctx<'_>, space: &Space<'_>, r: &Rapid, lows: &HashMap<(usize, usize), f64>) -> Option<Result<(), String>> {
     if !r.xy_known || (!r.start_unknown && r.xy_travel() > ctx.tol) {
         return None;
@@ -203,7 +239,8 @@ fn hole_column(ctx: &mut Ctx<'_>, space: &Space<'_>, r: &Rapid, lows: &HashMap<(
                 continue;
             }
             let cut = lows.get(&(k, ci)).copied();
-            if up || cut.is_some_and(|z| r.to[2] >= z - ctx.tol) {
+            let down_ok = k == r.op && cut.is_some_and(|z| r.to[2] >= z - ctx.tol);
+            if up || down_ok {
                 return Some(Ok(()));
             }
             seen.get_or_insert_with(|| {
@@ -219,7 +256,7 @@ fn hole_column(ctx: &mut Ctx<'_>, space: &Space<'_>, r: &Rapid, lows: &HashMap<(
 }
 
 fn clearance(ctx: &Ctx<'_>, space: &Space<'_>, r: &Rapid, out: &mut MotionOut) {
-    if r.on_plan || (!r.start_unknown && r.xy_travel() <= ctx.tol) {
+    if r.on_plan || (r.xy_known && !r.start_unknown && r.xy_travel() <= ctx.tol) {
         return;
     }
     let Some(plan) = space.op(r.op) else { return };
@@ -230,6 +267,6 @@ fn clearance(ctx: &Ctx<'_>, space: &Space<'_>, r: &Rapid, out: &mut MotionOut) {
     let low = r.low();
     if low.is_nan() || low < floor - ctx.tol {
         let what = format!("travels at Z{low:.3}, below the {which} height Z{floor:.3} ({})", plan.name);
-        out.findings.push(ctx.finding(RuleId::Clearance, r.line, &what));
+        push_once(out, ctx.finding(RuleId::Clearance, r.line, &what));
     }
 }
