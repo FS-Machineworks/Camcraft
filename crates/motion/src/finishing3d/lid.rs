@@ -29,11 +29,18 @@
 //! - **Never above the rim.** An interpolating fit can still overshoot
 //!   the rim between anchors, and a lid above the rim sends the ball
 //!   through air above the part, leaving the rim's high side uncut.
-//!   Every lid height is clamped to the rim's envelope too: near the
-//!   rim, the max of the two nearest sampled anchors (a rising roof
-//!   still reaches its high anchor, and the fit cannot overshoot the
-//!   local surface between anchors), in the interior the component's
-//!   highest sampled height. The below-clamp stays as it is.
+//!   The clamp is the GLOBAL BAND: every lid height is clamped never
+//!   below the component's lowest sampled height and never above its
+//!   highest sampled height. Between two mid-height anchors the fit
+//!   may pass above the LOCAL rim line - over the opening's interior
+//!   that is inside the opening's air, and the lid stays smooth with
+//!   the roof - but it never rises above the component's highest
+//!   sample: air-ride above the part's rim maximum is what leaves
+//!   uncut material. That is the constraint the counted review of
+//!   #5694 states (the rim's highest sample, not the local rim line);
+//!   an earlier design call took the upper clamp local (the max of the
+//!   two nearest anchors near the rim), which pinned interior vertices
+//!   to a low anchor's level on a sloped roof and was replaced.
 //! - **One mesh, no steps.** The lid is one height per footprint
 //!   vertex, emitted as two triangles per lid cell: C0 across every
 //!   shared edge, so no step edge costs the ball its seat.
@@ -183,11 +190,11 @@ fn solve(a: &mut [f64], b: &mut [f64], m: usize) -> Option<()> {
 }
 
 /// Stamp the smooth lid's heights into `field` over the footprint's
-/// vertices: the fit at each vertex, clamped never below the rim's
-/// lowest sampled height and never above the rim's envelope (see the
-/// laws above). Vertices an earlier lid set stand. `false` when the
-/// rim cannot carry the fit (see the laws above): the caller keeps the
-/// flat lid.
+/// vertices: the fit at each vertex, clamped to the rim's sampled
+/// band - never below the rim's lowest sampled height, never above its
+/// highest (see the laws above). Vertices an earlier lid set stand.
+/// `false` when the rim cannot carry the fit (see the laws above): the
+/// caller keeps the flat lid.
 pub(crate) fn stamp_smooth(
     grid: &Grid,
     samples: &[(usize, f64)],
@@ -221,14 +228,11 @@ pub(crate) fn stamp_smooth(
         }
     }
     let s = grid.cell;
-    // The upper clamp (the law above): a vertex near the rim takes the
-    // max of its two nearest anchors, so the fit cannot overshoot the
-    // local surface between anchors; a vertex in the interior takes the
-    // component's highest sampled height. `near` is two grid cells: the
-    // anchors sit at the cells just outside the footprint, so every
-    // rim-side vertex of the lid is within that reach and the opening's
-    // interior is not.
-    let near = 2.0 * s;
+    // The band clamp (the law above): the fit's own height, held
+    // inside the component's sampled band. No distance rule and no
+    // jump: the clamp is smooth with the roof everywhere, and it never
+    // lifts the fit (it only ever cuts), so the below-clamp stays the
+    // one guard at the low side.
     for j in 0..grid.ny {
         for i in 0..grid.nx {
             if !lid[j * grid.nx + i] {
@@ -237,24 +241,8 @@ pub(crate) fn stamp_smooth(
             for (vi, vj) in [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)] {
                 let v = vj * (grid.nx + 1) + vi;
                 if field[v].is_nan() {
-                    let (x, y) = (grid.x0 + vi as f64 * s, grid.y0 + vj as f64 * s);
-                    let z = fit.at(x, y);
-                    let (mut d1, mut d2) = (f64::INFINITY, f64::INFINITY);
-                    let (mut z1, mut z2) = (lo, lo);
-                    for &(ax, ay, az) in &pts {
-                        let d = (ax - x).hypot(ay - y);
-                        if d < d1 {
-                            d2 = d1;
-                            z2 = z1;
-                            d1 = d;
-                            z1 = az;
-                        } else if d < d2 {
-                            d2 = d;
-                            z2 = az;
-                        }
-                    }
-                    let env = if d1 <= near { z1.max(z2) } else { hi };
-                    field[v] = z.min(env).max(lo);
+                    let z = fit.at(grid.x0 + vi as f64 * s, grid.y0 + vj as f64 * s);
+                    field[v] = z.min(hi).max(lo);
                 }
             }
         }

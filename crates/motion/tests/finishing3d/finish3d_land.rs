@@ -84,9 +84,9 @@ fn slotted_plate() -> Vec<Triangle> {
     block(&xs, &ys, &|i, _| Some(if i == 1 { 4.0 } else { TOP }))
 }
 
-/// A 40 x 20 plate whose roof is ONE plane falling 0.166 mm per mm in
+/// A 40 x 20 plate whose roof is ONE plane falling 0.182 mm per mm in
 /// x, with a rectangular pocket (floor z 4) from (10, 9) to (20, 11).
-/// The rim's sampled heights span about 1.87 mm - just under the
+/// The rim's sampled heights span about 1.9 mm - just under the
 /// smooth lid's 2 mm reach, so this fixture exercises the smooth fit
 /// at its span gate, and the plane's own continuation past the last
 /// sampled anchor stands above the rim's highest anchor unless the
@@ -575,19 +575,37 @@ fn a_rim_span_just_under_the_smooth_lids_reach_keeps_the_smooth_lid() {
             lo_lid = lo_lid.min(q.z);
             hi_lid = hi_lid.max(q.z);
             // The roof IS the plane 8.4 - 0.182 x; the fit reproduces
-            // it exactly at the sampled anchors. The clamp's own hold
-            // at the envelope is the largest allowed departure: the
-            // lid's outer vertices sit half a grid cell past the last
-            // sampled anchor, where the raw plane would stand about
-            // 0.04 above the rim's high anchor.
+            // it exactly at the sampled anchors (and everywhere: an
+            // interpolating TPS reproduces affine data). The band
+            // clamp's own hold at the envelope is the largest allowed
+            // departure: the lid's outer vertices sit half a grid cell
+            // past the last sampled anchor, where the raw plane would
+            // stand about 0.04 above the rim's high anchor.
             assert!(
-                (q.z - roof(q.x)).abs() <= 0.15,
+                (q.z - roof(q.x)).abs() <= 0.05,
                 "the lid departs the roof plane it continues: at x {} the lid stands {} against {}",
                 q.x,
                 q.z,
                 roof(q.x)
             );
         }
+    }
+    // The smoothness pin (#5694 review, SHOULD-FIX at `lid.rs:257`):
+    // near the rim's LOW edge the lid must not sag below the roof
+    // plane. The dropped near-rim clamp pulled interior vertices up to
+    // 1.5 cells inside the low edge down to the low anchor's level -
+    // about 0.11 mm below the plane here - and jumped back to the fit
+    // past two cells; the band clamp holds nothing down in the
+    // interior, so the fit shows everywhere.
+    for cells in [1.5, 2.5] {
+        let x = 20.0 - cells * s;
+        let z = lid_z_at(lid, x, 10.0);
+        assert!(z.is_finite(), "the lid covers the opening's interior at x {x}");
+        assert!(
+            z >= roof(x) - 0.05,
+            "the lid sags below the roof plane near the low edge: {z} against {} at x {x}",
+            roof(x)
+        );
     }
     assert!(
         hi_lid - lo_lid > 1.0,

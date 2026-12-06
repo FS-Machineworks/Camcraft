@@ -25,9 +25,9 @@
 //!   runs out to the part's edge is open and is never filled.
 //! - **Only ever added.** The drive facets are the model's facets,
 //!   untouched and in order, plus lids over the openings (never below
-//!   the rim's lowest sampled height and never above the rim's
-//!   envelope - the highest sampled height, the two nearest anchors
-//!   near the rim - which the fit's clamps guarantee). Every finishing
+//!   the rim's lowest sampled height and never above its highest -
+//!   the component's sampled band - which the fit's clamps
+//!   guarantee). Every finishing
 //!   law keeps the ball off EVERY facet
 //!   it is given, so a path planned on a superset of the model can
 //!   never bite the model deeper than one planned on the model itself:
