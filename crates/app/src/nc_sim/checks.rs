@@ -132,7 +132,9 @@ pub(super) fn machine_findings(machine: &Machine, sections: &[Resolved<'_>]) -> 
             frames.push((s, camcraft_post::machine::Extent::new()));
             frames.len() - 1
         });
-        frames[at].1.add_path(&s.path);
+        // #5903: the Z slide reaches the gauge line, tip plus the tool length.
+        let t = &s.tool.tool;
+        frames[at].1.add_path(&s.path, &s.tool.name, t.flute_len + t.shank_len + t.holder_len);
     }
     for (s, extent) in &frames {
         let line = s.lines.first().copied().unwrap_or(0);

@@ -73,3 +73,4 @@ files. This file, `README.md`, stays.
 | #5756 | The fig8 2D Contour pin takes the arc ramp of #5439, after an independent check of the moves | [5756-fig8-contour-entry-pin.md](5756-fig8-contour-entry-pin.md) |
 | #5682 | The catalog case 2d/adaptive-pocket gets the open-edge program of #5185, after an independent check of the moves | [5682-adaptive-pocket-baseline.md](5682-adaptive-pocket-baseline.md) |
 | #5767 | A machine file can state the length of a slide; the span of a program in one set-up is judged against it (Picomax first) | [5767-slide-stroke-span.md](5767-slide-stroke-span.md) |
+| #5903 | The Z span of a set-up counts each tool's length (the gauge line); a tool without a length is refused by name | [5903-z-span-tool-length.md](5903-z-span-tool-length.md) |
