@@ -36,6 +36,16 @@
   not read Fresh after load and post. Every saved cache reads Stale once
   and clears on regenerate, the same one-time churn as earlier bumps. The
   three test stamps captured at version 3 are recaptured.
+- The committed example caches are restamped, not rebuilt. In the 22
+  projects whose stored stamp was current at version 3, each stamp is
+  swapped for its version-4 stamp; the caches and `.nc` programs stay
+  byte-identical. A rebuild on the Linux lane (`cargo xtask catalog`) moved
+  two programs (`adaptive-pocket.nc`, `first-continuous-4axis-part.nc`) for
+  reasons that do not belong to this PR, so it was dropped.
+  `examples/first-part.camproj` and the three `guide-*` projects already
+  read Stale on main (their stored stamp is neither the version-3 nor the
+  version-4 stamp). They are left as they are, because a restamp would make
+  an old cache read fresh.
 
 **Why.** The issue's reading shows the include changes nothing in every
 frame, upright included: the area of a whole-model pocket already holds
