@@ -74,19 +74,21 @@ pub(super) fn verify_sections(
 ) -> Vec<NcFinding> {
     let mut out = Vec::new();
     for s in sections {
-        let geom = s.tool.tool.geom();
+        let installed = &s.tool.installed;
+        // #4824, #5854: the stack the post gate reads (`fixture_struck`):
+        // the installed body bands and neck (a plain cylinder with none).
+        let holder = installed.stack(&s.tool.tool);
         let mut warns = Vec::new();
         if !target.is_empty() {
-            let cutter = Cutter::judged(&geom, Some(Cutter::of(&s.tool.tool)));
+            // #5883: the stack the CAM keep law reads - the judged tool's
+            // tip with the same installed bands, never the stored cylinder.
+            let geom = installed.judged.geom();
+            let cutter = Cutter::judged(&geom, Some(Cutter::of(&installed.judged).with_body(&geom, &holder)));
             let law = SolidLaw { step: SOLID_STEP, allow: tol, hole_walls: false };
             warns.extend(verify::solid_hits(&s.path, target, &cutter, &law));
         }
         if !fixtures.is_empty() {
-            // #4824, #5854: the stack the post gate reads (`fixture_struck`):
-            // the installed body bands and neck (a plain cylinder with none);
-            // an electrode reaches its farthest corner, a lollipop its pole.
-            let installed = &s.tool.installed;
-            let holder = installed.stack(&s.tool.tool);
+            // #4824: an electrode reaches its farthest corner, a lollipop its pole.
             let steel = crate::undercut::fixture_geom(&installed.judged);
             warns.extend(verify::bands_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle, tol));
             warns.extend(verify::rapids_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle));
