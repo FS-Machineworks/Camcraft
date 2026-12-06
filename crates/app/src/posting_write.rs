@@ -7,23 +7,29 @@
 //! renamed over its target is the general atomic-replace technique of
 //! POSIX `rename(2)` and Win32 `MoveFileEx`, as the project save uses.
 
-use super::per_op::sanitise;
+use std::fs::Permissions;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-/// A fresh number for scratch names in this process.
+/// A fresh number for temp names in this process.
 fn next_number() -> usize {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static NEXT: AtomicUsize = AtomicUsize::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
-/// The folder a destination lives in (`.` for a bare file name).
+/// The folder a file lives in (`.` for a bare file name).
 fn folder_of(path: &Path) -> &Path {
     match path.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
     }
+}
+
+/// A hidden temp name beside `target`. It is short and does not carry
+/// the target's name, so a long program name never makes it too long.
+fn temp_beside(target: &Path, kind: &str) -> PathBuf {
+    folder_of(target).join(format!(".camcraft-{}-{}.{kind}", std::process::id(), next_number()))
 }
 
 /// Write `text` to a new file at `path` and flush it to the disk.
@@ -33,11 +39,49 @@ fn write_synced(path: &Path, text: &str) -> io::Result<()> {
     f.sync_all()
 }
 
-/// Write one program to `path` atomically: a temp file beside it, then
-/// renamed over it. On any failure the temp file is removed and the
-/// previous file at `path` stays as it was.
+/// The file a destination names: itself, or the file its symbolic link
+/// points to (a link into a machine share keeps getting the program). A
+/// link whose target cannot be resolved is refused by name.
+fn resolve(path: &Path) -> Result<PathBuf, String> {
+    path.file_name().ok_or_else(|| format!("{}: no file name", path.display()))?;
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => std::fs::canonicalize(path)
+            .map_err(|e| format!("cannot write {}: the link's target cannot be resolved: {e}", path.display())),
+        _ => Ok(path.to_path_buf()),
+    }
+}
+
+/// The permissions of the previous file at `target`, `None` when there
+/// is none (a folder there makes the final rename fail). A read-only
+/// file is refused by name: posting never overrides that protection.
+fn previous(path: &Path, target: &Path) -> Result<Option<Permissions>, String> {
+    match std::fs::metadata(target) {
+        Ok(meta) if meta.is_dir() => Ok(None),
+        Ok(meta) if meta.permissions().readonly() => {
+            Err(format!("cannot write {}: the file is read-only", path.display()))
+        }
+        Ok(meta) => Ok(Some(meta.permissions())),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("cannot write {}: {e}", path.display())),
+    }
+}
+
+/// Stage `text` beside `target` with the previous file's permissions.
+fn stage(target: &Path, text: &str, perms: Option<&Permissions>) -> (PathBuf, io::Result<()>) {
+    let new = temp_beside(target, "new");
+    let wrote = write_synced(&new, text);
+    if let (Ok(()), Some(perms)) = (&wrote, perms) {
+        // Best effort: a share that refuses a mode change still gets the program.
+        let _ = std::fs::set_permissions(&new, perms.clone());
+    }
+    (new, wrote)
+}
+
+/// Write one program to `path` atomically: a temp file beside its
+/// target, then renamed over it. On any failure the temp file is
+/// removed and the previous file stays as it was.
 pub(super) fn write_one(path: &Path, text: &str) -> Result<(), String> {
-    write_one_with(path, text, |tmp, path| std::fs::rename(tmp, path))
+    write_one_with(path, text, |tmp, target| std::fs::rename(tmp, target))
 }
 
 /// [`write_one`] with the final step given, so a test can make it fail.
@@ -46,10 +90,10 @@ fn write_one_with(
     text: &str,
     publish: impl FnOnce(&Path, &Path) -> io::Result<()>,
 ) -> Result<(), String> {
-    let name = path.file_name().ok_or_else(|| format!("{}: no file name", path.display()))?;
-    let tmp = folder_of(path).join(format!(".{}.camcraft-tmp-{}-{}", name.to_string_lossy(), std::process::id(), next_number()));
-    let wrote = write_synced(&tmp, text).and_then(|()| publish(&tmp, path));
-    wrote.map_err(|e| {
+    let target = resolve(path)?;
+    let perms = previous(path, &target)?;
+    let (tmp, wrote) = stage(&target, text, perms.as_ref());
+    wrote.and_then(|()| publish(&tmp, &target)).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         format!("cannot write {}: {e}", path.display())
     })
@@ -58,96 +102,113 @@ fn write_one_with(
 /// One destination of a set while it is published.
 struct Slot<'a> {
     path: &'a Path,
-    /// Where its previous file was set aside, if it had one.
+    /// The file written: `path`, or the target of its link.
+    target: PathBuf,
+    /// The staged new program beside `target`.
+    new: PathBuf,
+    /// The previous file is there (its permissions).
+    perms: Option<Permissions>,
+    /// A second name of the previous file, kept until the set is in place.
     backup: Option<PathBuf>,
-    /// The new program stands at `path`.
+    /// The new program stands at `target`.
     placed: bool,
 }
 
-/// A new scratch folder beside the targets; an existing one is never
-/// reused, because it can hold the previous files of an earlier run.
-fn new_scratch(dir: &Path, program: &str) -> Result<PathBuf, String> {
-    let stem = sanitise(program, "program");
-    let mut last = None;
-    for _ in 0..16 {
-        let scratch = dir.join(format!(".{stem}.camcraft-post-{}-{}", std::process::id(), next_number()));
-        match std::fs::create_dir(&scratch) {
-            Ok(()) => return Ok(scratch),
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => last = Some(e),
-            Err(e) => return Err(format!("cannot write into {}: {e}", dir.display())),
+/// A second name for the previous file beside `target`: a hard link,
+/// or a copy where the file system has none. The destination itself
+/// is never moved, so it holds a whole program at every moment.
+fn keep_previous(target: &Path) -> io::Result<PathBuf> {
+    let backup = temp_beside(target, "old");
+    if std::fs::hard_link(target, &backup).is_ok() {
+        return Ok(backup);
+    }
+    match std::fs::copy(target, &backup) {
+        Ok(_) => Ok(backup),
+        Err(e) => {
+            let _ = std::fs::remove_file(&backup);
+            Err(e)
         }
     }
-    let why = last.map_or_else(String::new, |e| e.to_string());
-    Err(format!("cannot write into {}: no free scratch folder: {why}", dir.display()))
 }
 
-/// Move the file at `path` (not a folder) to `backup`; `None` when there
-/// is nothing to keep.
-fn set_aside(path: &Path, backup: PathBuf) -> io::Result<Option<PathBuf>> {
-    match std::fs::symlink_metadata(path) {
-        Ok(meta) if meta.is_dir() => Ok(None), // the rename onto it fails; nothing moved
-        Ok(_) => std::fs::rename(path, &backup).map(|()| Some(backup)),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
-    }
+/// Write every file or none: each new program staged beside its target,
+/// then each previous file given a second name and the new one renamed
+/// over the target. A failure puts every previous file back, removes
+/// the new ones and returns the error, so the previous set stands.
+pub(super) fn write_all(files: &[(&Path, &str)]) -> Result<(), String> {
+    write_all_with(files, |new, target| std::fs::rename(new, target))
 }
 
-/// Write every file or none: all into a scratch folder beside the
-/// targets, then each previous file set aside and the new one renamed
-/// into place. A failure puts every previous file back, removes the new
-/// ones and returns the error, so the folder holds the previous set.
-pub(super) fn write_all(dir: &Path, program: &str, files: &[(&Path, &str)]) -> Result<(), String> {
-    let scratch = new_scratch(dir, program)?;
-    let staged = files.iter().enumerate().try_for_each(|(i, (path, text))| {
-        path.file_name().ok_or_else(|| format!("{}: no file name", path.display()))?;
-        write_synced(&scratch.join(format!("new-{i}")), text).map_err(|e| format!("cannot write {}: {e}", path.display()))
-    });
-    if let Err(err) = staged {
-        let _ = std::fs::remove_dir_all(&scratch);
-        return Err(err);
-    }
+/// [`write_all`] with the placing rename given, so a test can make it fail.
+fn write_all_with(
+    files: &[(&Path, &str)],
+    mut place: impl FnMut(&Path, &Path) -> io::Result<()>,
+) -> Result<(), String> {
     let mut slots: Vec<Slot> = Vec::with_capacity(files.len());
-    for (i, (path, _)) in files.iter().enumerate() {
-        let backup = match set_aside(path, scratch.join(format!("old-{i}"))) {
-            Ok(backup) => backup,
-            Err(e) => return Err(roll_back(&scratch, &slots, format!("cannot write {}: {e}", path.display()))),
-        };
-        let placed = std::fs::rename(scratch.join(format!("new-{i}")), path);
-        slots.push(Slot { path, backup, placed: placed.is_ok() });
-        if let Err(e) = placed {
-            return Err(roll_back(&scratch, &slots, format!("cannot write {}: {e}", path.display())));
+    for (path, text) in files {
+        let staged = resolve(path).and_then(|target| {
+            let perms = previous(path, &target)?;
+            let (new, wrote) = stage(&target, text, perms.as_ref());
+            slots.push(Slot { path, target, new, perms, backup: None, placed: false });
+            wrote.map_err(|e| format!("cannot write {}: {e}", path.display()))
+        });
+        if let Err(err) = staged {
+            return Err(roll_back(&slots, err));
         }
     }
-    // Every file is in place: the scratch folder holds only the previous
-    // set now. One left behind is untidy, not a wrong program.
-    let _ = std::fs::remove_dir_all(&scratch);
+    for i in 0..slots.len() {
+        let slot = &mut slots[i];
+        if slot.perms.is_some() {
+            match keep_previous(&slot.target) {
+                Ok(backup) => slot.backup = Some(backup),
+                Err(e) => {
+                    let err = format!("cannot keep the previous {}: {e}", slot.path.display());
+                    return Err(roll_back(&slots, err));
+                }
+            }
+        }
+        if let Err(e) = place(&slot.new, &slot.target) {
+            let err = format!("cannot write {}: {e}", slot.path.display());
+            return Err(roll_back(&slots, err));
+        }
+        slot.placed = true;
+    }
+    // Every file is in place: a second name left behind is untidy, not
+    // a wrong program - never a refusal after the write.
+    for backup in slots.iter().filter_map(|s| s.backup.as_ref()) {
+        let _ = std::fs::remove_file(backup);
+    }
     Ok(())
 }
 
-/// Put the previous set back, last slot first, and return `err` - with
-/// every step that failed named, and the scratch folder kept so that no
-/// previous file is lost.
-fn roll_back(scratch: &Path, slots: &[Slot], err: String) -> String {
+/// Put the previous set back, last slot first, remove every staged
+/// file, and return `err` - with every restore that failed named, and
+/// its second name kept so that no previous file is lost.
+fn roll_back(slots: &[Slot], err: String) -> String {
     let mut failed = Vec::new();
     for slot in slots.iter().rev() {
-        let undone = match &slot.backup {
-            Some(backup) => std::fs::rename(backup, slot.path),
-            None if slot.placed => std::fs::remove_file(slot.path),
-            None => Ok(()),
+        let undone = match (&slot.backup, slot.placed) {
+            (Some(backup), true) => std::fs::rename(backup, &slot.target).map_err(|e| {
+                format!("{}: {e}; the previous file is kept at {}", slot.path.display(), backup.display())
+            }),
+            (Some(backup), false) => {
+                let _ = std::fs::remove_file(backup); // the target was never replaced
+                Ok(())
+            }
+            (None, true) => std::fs::remove_file(&slot.target).map_err(|e| format!("{}: {e}", slot.path.display())),
+            (None, false) => Ok(()),
         };
-        if let Err(e) = undone {
-            failed.push(format!("{}: {e}", slot.path.display()));
+        if let Err(why) = undone {
+            failed.push(why);
+        }
+        if !slot.placed {
+            let _ = std::fs::remove_file(&slot.new);
         }
     }
     if failed.is_empty() {
-        let _ = std::fs::remove_dir_all(scratch);
         return err;
     }
-    format!(
-        "{err}; the previous files were not all restored ({}); they are kept in {}",
-        failed.join("; "),
-        scratch.display()
-    )
+    format!("{err}; the previous files were not all restored: {}", failed.join("; "))
 }
 
 #[cfg(test)]

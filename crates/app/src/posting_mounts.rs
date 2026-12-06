@@ -374,6 +374,6 @@ fn post_each(
         });
     }
     let texts: Vec<(&Path, &str)> = files.iter().map(|f| (f.path.as_path(), f.posted.program.as_str())).collect();
-    write_all(dir, program, &texts)?;
+    write_all(&texts)?;
     Ok(files)
 }
