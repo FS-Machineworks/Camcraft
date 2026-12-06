@@ -85,7 +85,7 @@ and the root file differ, the root file wins.
   attribution. Tabler Icons (MIT) is the primary source. Keep each set's
   licence text in `assets/ui/LICENSES.md`. Nothing is adapted from HSMWorks or
   Fusion material. (Root `AGENTS.md`, "Assets" and "Clean-Room Protocol"; #661.)
-- Nothing is taken from SolidCraft without recorded permission. Its brand
-  licence (`LICENSE-BRAND`, added 2026-11-10) asks for written permission before
-  its look or theme is used in another app. (#661; the licence finding in the
-  #655 estimate, 2026-11-12.)
+- Only SolidCraft's icon artwork and its name and logo need SolidCraft's
+  written permission (`LICENSE-BRAND`, clause 3a). The kit, themes, design
+  tokens and look are used under MIT OR Apache-2.0. (#661; the licence finding
+  in the #655 estimate, 2026-11-12; #5968.)
