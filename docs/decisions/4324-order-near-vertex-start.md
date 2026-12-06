@@ -35,7 +35,21 @@ before. The app pin of #4624 on the fig8 pocket
 (`pocket_pass_start/kernel_route.rs`) is not ported: that suite does not
 exist on `main`. The kernel law test
 `order_link::a_ring_with_two_vertices_within_the_tolerance_is_restarted_and_reversed`
-pins the fix.
+pins the fix. The unit test
+`order::stage::tests::closed_from_moves_the_start_back_only_within_the_tolerance`
+pins the bound: three vertices 0.6 `KERNEL_TOL` apart, a start asked at
+the third is refused (`NOT_REVERSIBLE` after `REPEATED_START`) and never
+moves to the first, 1.2 `KERNEL_TOL` away (review of #5937).
+
+**A dropped start vertex keeps no note (review nit on #5937).** When one
+tried start vertex is refused and another one starts the curve, the
+refusal of the first is discarded. It is not made a `Note`: the start
+vertex is the planner's own pick among the nearest vertices, not a choice
+of the user, so nothing the user asked is changed and a note would only
+repeat a search detail on each step of the walk (`starts` runs for each
+ready curve at each step, so it would need a dedup path through `walk`).
+The crate has no logging to take a debug line. When no tried vertex can
+start the curve, the first refusal is still returned by name.
 
 **Dropped.**
 - Merge or drop the near vertex: that changes the points of the curve, and
