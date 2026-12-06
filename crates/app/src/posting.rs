@@ -1365,7 +1365,7 @@ pub(crate) fn op_streams_by(world: &World, by_post: bool) -> Result<Vec<(String,
             // #5769: merge live first-traverse clearance verdicts against
             // current workholding so fixture moves update post readiness
             // without regenerating the toolpath.
-            warnings: crate::operation::first_traverse_effective_warnings(world, &op, &cache.path, &cache.warnings)
+            warnings: crate::operation::first_traverse_effective_warnings(world, name, &op, &cache.path, &cache.warnings)
                 .into_iter()
                 .filter(crate::verify::Warning::blocks_post)
                 .map(|w| format!("{name}: {w}"))

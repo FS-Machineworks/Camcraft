@@ -90,7 +90,7 @@ fn setups_view(env: &Env) -> Vec<Value> {
 fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operation::OpStatus) -> Value {
     let w = &env.world;
     let op = model::operation_of(w, e);
-    let warnings = model::toolpath_of(w, e).map_or(0, |t| t.warnings.len());
+    let warnings = operation::first_traverse_entity_warnings(w, e).len();
     let needs_review = model::operation_meta_of(w, e).needs_review;
     let mut v = json!({
         "name": model::operation_label(w, key, e),

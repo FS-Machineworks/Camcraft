@@ -17,7 +17,7 @@
 //! app::posting, sim::verify (first_traverse), sim::sim.
 
 use camcraft_app::cl::Toolpath;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, MoveFixture, SetStock, TagFixture};
+use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, MoveFixture, SetSetupRelative, SetStock, TagFixture};
 use camcraft_app::geometry::{cube, IDENTITY_Q, Point3};
 use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef, Tilt};
 use camcraft_app::schema::Location;
@@ -246,4 +246,79 @@ fn lowering_a_clamp_over_low_stock_clearance_still_blocks_on_stock() {
     h.execute(&world, MoveFixture::new(&world, "Clamp1", lowered).expect("lower clamp"));
     let err = posting::post_setup_unwritten(&world).expect_err("stock top at Z10 still blocks clearance Z8");
     assert!(err.contains("Face1") && err.contains("under the stock top at Z10.000"), "{err}");
+}
+
+/// #5769: a carried setup (#319) must judge live first-traverse clearance
+/// against the carried stock top rather than the lower declared stock top
+/// when a fixture is lowered without regenerating.
+#[test]
+fn carried_stock_still_blocks_first_traverse_when_a_clamp_is_lowered_without_regeneration() {
+    let world = camcraft_app::world::new_world();
+    let mut h = History::default();
+    let t = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", t).expect("tool"));
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))));
+    let setup1_at = Location { pos: Point3::new(35.0, 35.0, 0.0), rot: IDENTITY_Q };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 10.0, dy: 10.0, dz: 40.0 }, setup1_at).expect("setup1 stock"));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    // Face1 skims Z40 so the carried body stands at Z40 into Setup2 beside Setup2's feeds.
+    h.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face(50.0, None, 40.0)).expect("create Face1"));
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate Face1"));
+
+    let setup2_at = Location { pos: Point3::new(5.0, 5.0, 0.0), rot: IDENTITY_Q };
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("carry Setup1"));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 20.0, dy: 20.0, dz: 10.0 }, setup2_at).expect("setup2 declared stock"));
+
+    let clamp = model::spawn(&world, "Clamp1");
+    model::set_facets(&world, &clamp, cube(Point3::new(150.0, 150.0, 0.0), Point3::new(160.0, 160.0, 50.0)).facets.to_vec().into());
+    model::set_rev(&world, &clamp, 1);
+    h.execute(&world, TagFixture::new(&world, "Clamp1", Some("Setup2")).expect("tag Clamp1"));
+
+    h.execute(&world, CreateOperation::new(&world, "Face2", "EM-0400-2FL", SrcRef::Stock, face(25.0, None, 10.0)).expect("create Face2"));
+    h.execute(&world, GenerateOperation::new(&world, "Face2").expect("generate Face2"));
+    let face2 = model::find_by_name(&world, "Face2").expect("Face2");
+    let cached = model::toolpath_of(&world, &face2).expect("cached Face2");
+    assert!(cached.warnings.iter().any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })), "{:?}", cached.warnings);
+
+    // Lower Clamp1 to Z20: above declared Z10, below clearance Z25 and carried Z40.
+    let z20 = Location { pos: Point3::new(0.0, 0.0, -30.0), rot: IDENTITY_Q };
+    h.execute(&world, MoveFixture::new(&world, "Clamp1", z20).expect("lower clamp to Z20"));
+    assert_eq!(camcraft_app::operation::status_of(&world, &face2), OpStatus::Ok);
+    let err = posting::post_setup_unwritten(&world).expect_err("carried stock at Z40 must block clearance Z25");
+    assert!(err.contains("Face2") && err.contains("under the stock top at Z40.000"), "{err}");
+
+    // Raise Clamp1 to Z35 (above clearance Z25, still below carried Z40): carried stock top stays 40.0, not 35.0.
+    let z35 = Location { pos: Point3::new(0.0, 0.0, -15.0), rot: IDENTITY_Q };
+    h.execute(&world, MoveFixture::new(&world, "Clamp1", z35).expect("move clamp to Z35"));
+    let live = camcraft_app::operation::first_traverse_entity_warnings(&world, &face2);
+    assert!(
+        live.iter().any(|w| matches!(w, Warning::FirstTraverseLow { fixture: false, top_mm, .. } if (*top_mm - 40.0).abs() < 1e-6)),
+        "expected carried stock top 40.0, got {live:?}"
+    );
+}
+
+/// #5769: if live first-traverse evaluation cannot complete cleanly, the
+/// cached FirstTraverseLow verdict must be preserved instead of failing open.
+#[test]
+fn unresolvable_live_first_traverse_evaluation_preserves_cached_verdict() {
+    let (world, mut h) = world();
+    far_clamp(&world, &mut h, 30.0);
+    let (status, _, warns) = generate(&world, &mut h, face(25.0, None, 9.0));
+    assert_eq!(status, OpStatus::Ok);
+    assert!(warns.iter().any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })), "{warns:?}");
+
+    let op_entity = model::find_by_name(&world, "Face1").expect("op");
+    let mut op = model::operation_of(&world, &op_entity).expect("operation");
+    let cached = model::toolpath_of(&world, &op_entity).expect("cached path");
+    op.tool = "missing-tool".to_owned();
+
+    let effective = camcraft_app::operation::first_traverse_effective_warnings(
+        &world,
+        "Face1",
+        &op,
+        &cached.path,
+        &cached.warnings,
+    );
+    assert_eq!(effective, cached.warnings);
 }

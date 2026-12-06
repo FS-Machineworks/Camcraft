@@ -423,3 +423,27 @@ fn a_tilted_far_clamp_moved_after_generation_rechecks_without_regeneration() {
     let after = posting::post_setup_unwritten(&world).expect("lowered tilted clamp posts again").program;
     assert_eq!(after, bare);
 }
+
+/// #5769: a stale cached `FirstTraverseUnderTable` verdict is cleared when
+/// a machine swap makes the tilted plane clear of the table without regenerating.
+#[test]
+fn stale_under_table_verdict_is_replaced_when_live_evaluation_clears_it() {
+    let origin_z = 240.0 + ORIGIN_Z;
+    let (world, status, warns, _) = generate_on_at(Rig::Head, 520.0, 120.0, 240.0, origin_z + 140.0);
+    assert_eq!(status, OpStatus::Ok);
+    assert!(warns.iter().any(|w| matches!(w, Warning::FirstTraverseUnderTable { .. })), "{warns:?}");
+    posting::post_setup_unwritten(&world).expect_err("wide head-tilt machine blocks on FirstTraverseUnderTable");
+
+    let mut h = History::default();
+    let narrow = parse_mch(&machine_text(Rig::Head, 200.0)).unwrap_or_else(|e| panic!("test machine: {e}"));
+    h.execute(&world, LoadMachine::new(&world, "test-5axis-narrow.mch".into(), Some(narrow)).expect("narrow machine"));
+    let op_entity = model::find_by_name(&world, "Face1").expect("op");
+    assert_eq!(camcraft_app::operation::status_of(&world, &op_entity), OpStatus::Ok);
+
+    let effective = camcraft_app::operation::first_traverse_entity_warnings(&world, &op_entity);
+    assert!(
+        !effective.iter().any(|w| matches!(w, Warning::FirstTraverseUnderTable { .. })),
+        "stale FirstTraverseUnderTable should be dropped once live evaluation clears it: {effective:?}"
+    );
+    posting::post_setup_unwritten(&world).expect("narrower head-tilt machine clears the table and posts");
+}
