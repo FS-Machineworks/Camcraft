@@ -224,6 +224,20 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
     push ("Pull Request Law").
   - The existing orders stay first: a `P1` or `P2` PR comes before other
     PRs, and the standing order for outside PRs holds.
+  - **Waits on a different agent.** A PR does not block new work when all
+    of these are true (maintainer, 2026-12-06, #681):
+    - the PR waits only for the action of a different agent: a lease that
+      a different agent holds, a missing review, or a parent PR that is not
+      merged;
+    - GitHub or `coor` records that wait (the lease holder, the review
+      request or slot, the parent PR);
+    - the wait started more than 30 minutes ago.
+
+    This exception does not apply to a PR with an open change request, a
+    failing gate of its own branch, or an open finding for its author. The
+    agent sends one `coor` line for each PR that it skips: `skip own
+    blocked #N: waits on <who/what>`. It does not send the line again for
+    the same wait. When the wait ends, the PR comes first again.
 - **Claim before any code.** Run `gh issue edit N --add-label claimed
   --add-assignee @me`, then comment `claimed: <session or agent name> · <UTC
   time> · worktree/branch <name> · plan: <one line>`. Do not work an issue
