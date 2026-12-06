@@ -63,6 +63,31 @@ pub(crate) fn t_of(x: f32, total: f64, left: f32, width: f32) -> f64 {
     f64::from(((x - left) / width).clamp(0.0, 1.0)) * total
 }
 
+/// Seconds one arrow press moves the playhead; Shift moves ten times as far.
+const KEY_STEP: f64 = 1.0;
+
+/// The playhead step (seconds, signed) of the arrow keys taken from the
+/// input through `take`.
+pub(crate) fn key_seek(mut take: impl FnMut(egui::Modifiers, egui::Key) -> bool) -> f64 {
+    let mut d = 0.0;
+    for (mods, scale) in [(egui::Modifiers::SHIFT, 10.0), (egui::Modifiers::NONE, 1.0)] {
+        if take(mods, egui::Key::ArrowRight) {
+            d += KEY_STEP * scale;
+        }
+        if take(mods, egui::Key::ArrowLeft) {
+            d -= KEY_STEP * scale;
+        }
+    }
+    d
+}
+
+/// The playhead moved by `d` seconds, kept inside the program.
+#[must_use]
+pub(crate) fn seek_by(t: f64, d: f64, total: f64) -> f64 {
+    let t = if t.is_finite() { t } else { 0.0 };
+    (t + d).clamp(0.0, total.max(0.0))
+}
+
 /// Seconds as a clock: `mm:ss`, or `h:mm:ss` from one hour.
 #[must_use]
 pub(crate) fn clock(secs: f64) -> String {
@@ -107,6 +132,13 @@ pub(crate) fn draw(ui: &mut Ui, rows: Rows, sim: &mut Sim, sc: &Script, starts: 
         && let Some(p) = resp.interact_pointer_pos()
     {
         sim.t = t_of(p.x, total, left, width);
+    }
+    // Keyboard seek (the built-in slider had it): with the bar focused,
+    // Left/Right move the playhead one second, Shift ten. Held while the
+    // stock removal is calculated, like the pointer.
+    if !held && resp.has_focus() {
+        let d = ui.input_mut(|i| key_seek(|m, k| i.consume_key(m, k)));
+        sim.t = seek_by(sim.t, d, total);
     }
     let t = sim.t;
     resp.widget_info(|| WidgetInfo::slider(!held, t, SCRUB_NAME));
