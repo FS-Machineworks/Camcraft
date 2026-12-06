@@ -314,6 +314,7 @@ mod donate_pill_tests {
         for t in [Tokens::DARK, Tokens::LIGHT] {
             let pill = donate_pill(&t, true);
             assert_ne!(pill.fill, t.accent, "Donate must not wear the primary's accent fill");
+            assert_eq!(pill.fill, theme::app_bar(&t).open, "Donate wears the bar's raised control shade");
             let r = contrast::ratio(pill.ink, pill.fill);
             assert!(r >= contrast::BODY, "the Donate label reads {r:.2}:1, under {}:1", contrast::BODY);
             // The kit paints the pill label in the app bar text, not in `ink`
