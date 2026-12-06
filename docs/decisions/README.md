@@ -73,3 +73,4 @@ files. This file, `README.md`, stays.
 | #5756 | The fig8 2D Contour pin takes the arc ramp of #5439, after an independent check of the moves | [5756-fig8-contour-entry-pin.md](5756-fig8-contour-entry-pin.md) |
 | #5682 | The catalog case 2d/adaptive-pocket gets the open-edge program of #5185, after an independent check of the moves | [5682-adaptive-pocket-baseline.md](5682-adaptive-pocket-baseline.md) |
 | #5767 | A machine file can state the length of a slide; the span of a program in one set-up is judged against it (Picomax first) | [5767-slide-stroke-span.md](5767-slide-stroke-span.md) |
+| #5749 | Shipped machine files state `tooling.max_tool_number` only where a public source gives one (Tormach PathPilot mills 1000, lathes 99) | [5749-shipped-tool-limits.md](5749-shipped-tool-limits.md) |
