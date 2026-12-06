@@ -395,9 +395,14 @@ how fork maintainers subscribed to #681 hear about it.
 ## 2e. Targeted tests at review, no heavy lanes for each PR (#3556)
 
 AGENTS.md "Heavy lanes at review". A review runs small targeted tests:
-the pinning tests, the touched test binaries (the quick plan), the example
-catalog suites by name where a post or a toolpath changed, and the light
-lane. The `PR-reviewer` agent does this in steps 4 and 5.
+the pinning tests, clippy on the touched crates, and the example catalog
+suites by name where a post or a toolpath changed. Under the safety floor
+it also runs the light lane. It reads the author's quick gate record of
+the head and does not run the touched test binaries again (AGENTS.md **A
+review runs each test one time**). Without a record it runs the quick plan.
+Class SAME and class MECHANICAL need no run. Class DELTA needs the pinning
+tests only. A train PR gets the train check, not this review (AGENTS.md
+**Train check**). The `PR-reviewer` agent does this in steps 4 and 5.
 
 - No PR gets the full heavy lanes. They run at the cut, in the cut gate on
   the cut runner.
@@ -431,7 +436,8 @@ pre-check: it sets no label and permits no merge.
 | Evidence | Normal | Safety floor (posted G-code, a collision or gouge check, stock simulation, geometry; and each `P1` PR) |
 |---|---|---|
 | The marker with the full head, and the `Agent:` line | yes | yes |
-| A table of the commands that ran, each with its result | the pinning tests; the touched test binaries (the quick plan); the light lane; the example catalog suites where a post or a toolpath changed | the same, and the example catalog suites in each case |
+| A table of the commands that ran, each with its result | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, the example catalog suites in each case, and the light lane |
+| The author's quick gate record of the head (AGENTS.md **A review runs each test one time**) | read and named; the quick plan runs only where no record is on the head | the same |
 | What the reviewer read | the diff and the code that it judges | the same, and each refusal or check that the diff can reach, by name |
 | A named mutation or probe | not necessary | one or more: the reviewer breaks the changed safety logic, or gives it a bad input, and shows that a named test goes red or that the code refuses. The review names the mutation and removes it |
 | The targeted heavy step | not necessary | green on the head, for a `P1` PR (step 2e) |

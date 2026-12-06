@@ -39,7 +39,8 @@ tests are in `crates/ui/tests/`; they start the real app through
   | batch | before a batch is committed; each push to `main` | ≤ 20 min | one build for each crate, then one step for each debug test binary that is not slow (kernel and ui included), in parallel lanes; clippy |
   | release | only at a cut | - | one step for each debug test binary and the `--ignored` heavy lanes in release |
 - **The light lane** (#2569). `cargo xtask gate light` runs the light twins
-  of the heavy tests, in release, at review and merge time. A light twin is
+  of the heavy tests, in release, at the review of a PR under the safety
+  floor. A review of the normal level does not run it. A light twin is
   next to its full test, on a smaller fixture or a reduced set. The full
   test keeps its golden asserts and its pinned readings. A red light run is
   a note on the PR. It does not block the PR by itself ("Heavy lanes at
@@ -55,10 +56,19 @@ tests are in `crates/ui/tests/`; they start the real app through
   tests. It does not run the full heavy lanes.
   - At review a PR needs these test results on its final head, and no more:
     - its own pinning tests;
-    - the touched test binaries (the quick plan, `cargo xtask gate quick`);
+    - the touched test binaries (the quick plan, `cargo xtask gate quick`).
+      The author runs them. The reviewer reads the record and does not run
+      them again (**A review runs each test one time**);
     - the example catalog suites by name (`example_catalog*` of
       `camcraft-app`), where a post or a toolpath changed;
-    - the light lane (`cargo xtask gate light`, **The light lane**).
+    - the light lane (`cargo xtask gate light`, **The light lane**), for a
+      PR under the safety floor.
+  - A result on a head that the final head follows in class SAME,
+    MECHANICAL or DELTA counts for the final head. Class DELTA adds the
+    pinning tests on the final head.
+  - A train gets no suite. A safety train gets the pinning tests of its
+    riders and the targeted heavy step of each `P1` rider, one time, on the
+    train head (**Train check**).
   - The safety floor level of the **Review tier** adds evidence rows to
     these results: a named mutation, and the catalog suites in each case.
   - No PR gets the full heavy lanes. A diff that reaches a heavy lane is

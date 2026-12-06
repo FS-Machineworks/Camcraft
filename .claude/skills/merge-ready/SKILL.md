@@ -35,8 +35,9 @@ by one, in any order, can cost twenty refreshes. Three rules keep that near
 zero:
 
 1. **Batch, don't trickle.** Collect the whole set first, then merge it in
-   the planned order, in batches of at most four (AGENTS.md **Merge batches
-   are small**), or in one bulk under AGENTS.md **Maintainer bulk merge**.
+   the planned order, as a train (AGENTS.md **Merge trains**: one merge
+   commit and one post-merge run for up to 8 PRs), in batches of at most
+   four (AGENTS.md **Merge batches are small**), or in one bulk under AGENTS.md **Maintainer bulk merge**.
 2. **A PR that merges cleanly needs nothing.** GitHub's merge commit of an
    unchanged, reviewed head is not a new head: no refresh, no delta. Merge
    the largest cleanly-merging set first (wave 1).
@@ -351,10 +352,11 @@ set before merging: the plan changes.
   planned order, still through the queue, with the merge loop conditions
   before each merge. Name the line in each merge comment.
 
-- A batch is at most four PRs on one base branch, in the planned order.
+- A batch is one train (see "Trains" below), or at most four PRs on one
+  base branch that merge one by one, in the planned order.
 - A PR under the safety floor (posted G-code, a collision or gouge check,
-  stock simulation, geometry) merges alone, as a batch of one. A breaking
-  PR at the cut merges alone too.
+  stock simulation, geometry) merges alone or in a safety train. A breaking
+  PR at the cut merges alone.
 - Each merge on `main`, inside a batch and between batches, follows the
   **Post-merge hold** (which runs hold, a free runner, the head is listed).
   The reads, before each merge:
@@ -392,6 +394,39 @@ set before merging: the plan changes.
   coor queue merge hold --hold true --reason "post-merge run of <sha7> holds"
   coor queue merge hold --hold false --reason "post-merge hold clear at <sha7>"
   ```
+
+**Trains** (AGENTS.md **Merge trains**, **Train riders**, **Train build**,
+**Train check**, **Train merge**, **Red train**). Use a train when two or
+more PRs of wave 1 can merge. Read those rules; this block has the commands
+only.
+
+```bash
+# 1. riders: each passes conditions 1 to 5 on its exact head; at most 8, a safety train at most 4
+cargo xtask merge-plan --check <N> <N> ...          # the order and the compile check
+# 2. build, in a worktree, never in the main checkout
+git fetch origin
+git worktree add --no-track -b train/<n> .claude/worktrees/train-<n> origin/main
+git merge --no-ff -m "Merge PR #<N> into train/<n>" <reviewed full sha>    # one for each rider, in the planned order
+git push -u origin train/<n>                         # one push, no force-push
+gh pr create --base main --head train/<n> --title "train <n>: #A, #B, ..." --body-file <file>
+# 3. the train check, by an agent that did not build the train
+git merge-base --is-ancestor <reviewed full sha> <train head>      # each rider
+git log --first-parent --format='%H %s' origin/main..<train head>   # one merge commit for each rider, no other commit
+git show --remerge-diff <merge commit>                               # each merge commit: empty, or read
+# 4. merge: one queue entry, one merge commit, one post-merge run
+coor queue merge enqueue --pr <train PR> --head <train head> --base main
+gh pr merge <train PR> --merge --match-head-commit <train head> --delete-branch
+# 5. after: each rider shows MERGED, its issues are closed, its branch is deleted
+gh pr view <N> --json state,closingIssuesReferences
+```
+
+- No suite runs on a train. Do not start a gate for it. A safety train
+  gets only the rows of AGENTS.md **Train check**, row 4.
+- A conflict in a train: AGENTS.md **Train build**, steps 3 and 4. In
+  doubt, the PR does not ride.
+- A red post-merge run of a train: AGENTS.md **Red train**. Find the
+  rider, then fix it or revert its merge commit.
+- The report names each train: its PR, its riders and its post-merge run.
 
 **Only through the queue** (AGENTS.md **Merge queue**; `coor` skill, "Review
 and merge queues"):
@@ -449,8 +484,9 @@ merge, and the report says which one.
    is void. Set the label again one time, with the `Agent:` line and the
    link to the event, and do not merge.
 4. The author's quick gate is green on the final head, or on a head that
-   the final head follows in class SAME or MECHANICAL (the PR body names
-   it). A `P1` PR also has two counted reviews by different agents on that
+   the final head follows in class SAME, MECHANICAL or DELTA (the PR body
+   names it). For class DELTA, the delta review shows the pinning tests on
+   the final head. A `P1` PR also has two counted reviews by different agents on that
    head, and its targeted heavy step where AGENTS.md "Heavy lanes at
    review" gives it one.
 5. Its kind can merge now (AGENTS.md **When PRs merge**), and it is not one
@@ -559,7 +595,8 @@ when a session chooses to check a wave before the merges. A missing
     final head, named in the PR body or the review. Without it, the PR is
     not `merge-ready`: report it. No other PR waits for a heavy result.
 
-**Wave 1**, in the planned order, in batches of at most four. For each PR:
+**Wave 1**, in the planned order, as a train ("Trains" above), or one by
+one in batches of at most four. For each PR that merges alone:
 
 Re-read ownership and the exact PR head before merging. Leave a PR with an
 active writer or reviewer out of this run. Ownership does not replace the
@@ -616,7 +653,8 @@ PR counts in the batch of four, and the post-merge hold applies as above:
    leave and when the PR is flagged ready again); `DELTA` -> one delta
    review of the remerge-diff by a different agent: a counted review of its
    level, with the marker of the new head, the `Agent:` line and the pinning
-   tests on the new head; under the safety floor it shows the mutation again
+   tests on the new head (no suite, and no new quick gate of the author:
+   AGENTS.md **A review runs each test one time**); under the safety floor it shows the mutation again
    if the hunk is in the changed safety logic. Then merge. The six conditions apply to the new head.
 3. Merge it **before** refreshing the next PR. Two refreshed PRs waiting at
    once is exactly the churn this skill avoids.

@@ -146,6 +146,22 @@ role. A review counts by its evidence and by the independence of its agent
    scripts, a `.cargo/` directory, or adds a dependency - Hard rules). Read the files around the
    diff with `git fetch origin pull/<N>/head:pr-<N>-review` and
    `git show pr-<N>-review:<path>`; no worktree is needed for reading.
+2a. **One run for each test** (AGENTS.md **A review runs each test one
+   time**). Find the author's quick gate record of this head: the URL of a
+   `pr-test.yml` run, or the table of the steps with the full head sha, in
+   the PR body or in a comment of the author agent. A record of a head that
+   this head follows in class SAME, MECHANICAL or DELTA counts.
+   - With a green record: do not start `pr-test.yml` (skip step 2b) and do
+     not run the touched test binaries again. Go to step 3. In step 4 run
+     only the pinning tests of the PR, one by one, and clippy on the touched
+     crates. Name the record in your table.
+   - With no record, or a record with a red or missing step: steps 2b to 4
+     as written. A red or missing step is a finding.
+   - A review of a later head (NEW CODE) runs the pinning tests that the
+     new commits change or fix. A delta review (DELTA) runs the pinning
+     tests of the PR on the new head, and no suite.
+   - A train PR (`train/<n>`) gets the train check of AGENTS.md **Train
+     check**: its four rows, and no other test.
 2b. **Where to build: the runner or here** (#1420; maintainer, 2026-11-13:
    `workflow_dispatch` only, self-hosted (Linux or macOS), started after the diff is
    read). Use the runner only when all hold, else go to step 3 (local):
@@ -234,8 +250,11 @@ role. A review counts by its evidence and by the independence of its agent
    - Example catalog: if the diff changes a post or a toolpath, run the
      example catalog suites (`example_catalog*` of `camcraft-app`) by test
      name, for the cases that the diff touches.
-   - Light lane: run `cargo xtask gate light` once. A red light run is a
+   - Light lane: run `cargo xtask gate light` once for a PR under the
+     safety floor. A red light run is a
      note on the PR (AGENTS.md **The light lane**), not a blocker by itself.
+     At the normal level do not run it: write `Not run: normal level` in
+     its row.
    - `P1` under the safety floor (wrong output): one targeted heavy step.
      `cargo xtask gate heavy --base <main ref> --dry-run` shows the reach.
      Take the binary that holds the named heavy tests of the changed code,
@@ -383,7 +402,8 @@ role. A review counts by its evidence and by the independence of its agent
 
      | Evidence | Normal | Safety floor (and each `P1` PR) |
      |---|---|---|
-     | Commands that ran, each with its result (the table above) | the pinning tests; the touched test binaries (the quick plan); the light lane; the example catalog suites where a post or a toolpath changed | the same, and the example catalog suites in each case |
+     | Commands that ran, each with its result (the table above) | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, the example catalog suites in each case, and the light lane |
+     | The author's quick gate record of the head (step 2a) | read and named; the quick plan runs only where no record is on the head | the same |
      | What I read | the diff and the code that it judges | the same, and each refusal or check that the diff can reach, by name |
      | A named mutation or probe | not necessary | one or more: break the changed safety logic, or give it a bad input, in your own worktree; show the named test that goes red, or the refusal. Name the mutation, then remove it (never push it) |
      | The targeted heavy step | not necessary | green on the head, for a `P1` PR (step 5) |
