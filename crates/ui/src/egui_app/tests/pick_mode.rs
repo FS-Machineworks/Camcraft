@@ -199,26 +199,10 @@ fn a_modified_box_drag_is_disarmed_while_picking_is_locked() {
             h.state_mut().state.geo_pick = mode;
             h.run();
             let before = picks(&h);
-            // Use the live viewport bounds, not fixed screen coordinates.
-            let ([x0, y0], [x1, y1]) = h.state().state.viewport_rect;
-            let a = egui::pos2(x0 + (x1 - x0) * 0.25, y0 + (y1 - y0) * 0.25);
-            let b = egui::pos2(x0 + (x1 - x0) * 0.75, y0 + (y1 - y0) * 0.75);
-            let button = |pos, pressed| Event::PointerButton {
-                pos, button: egui::PointerButton::Primary, pressed, modifiers: mods,
-            };
-            h.input_mut().events.push(Event::ModifiersChanged(mods));
-            h.input_mut().events.push(Event::PointerMoved(a));
-            h.run();
-            h.input_mut().events.push(button(a, true));
-            h.run();
-            h.input_mut().events.push(Event::PointerMoved(a + (b - a) * 0.5));
-            h.run();
-            h.input_mut().events.push(Event::PointerMoved(b));
-            h.run();
+            press_and_drag(&mut h, mods);
             assert!(interact::op_pick_locked(&h.state().state));
             assert_eq!(h.state().state.pick_box, None, "a locked drag must not start a pick box: {mode:?}, {mods:?}");
-            h.input_mut().events.push(button(b, false));
-            h.run_steps(2);
+            release_drag(&mut h, mods);
             assert_eq!(h.state().state.pick_box, None);
             assert_eq!(picks(&h), before, "the locked drag changes no geometry");
             assert_eq!(h.state().state.op_ui.name, "Contour1", "the dialog stays open");
@@ -239,4 +223,83 @@ fn the_dialog_says_whether_picking_is_on_or_off() {
     h.run_steps(2);
     assert!(painted_has(&h, OFF), "Heights: picking off");
     assert!(!painted_has(&h, ON));
+}
+
+/// The live viewport's inner box corners: a quarter in from each side.
+fn drag_ends(h: &Harness<'static, ShellUi>) -> (egui::Pos2, egui::Pos2) {
+    // Use the live viewport bounds, not fixed screen coordinates.
+    let ([x0, y0], [x1, y1]) = h.state().state.viewport_rect;
+    let a = egui::pos2(x0 + (x1 - x0) * 0.25, y0 + (y1 - y0) * 0.25);
+    let b = egui::pos2(x0 + (x1 - x0) * 0.75, y0 + (y1 - y0) * 0.75);
+    (a, b)
+}
+
+fn button(pos: egui::Pos2, pressed: bool, modifiers: Modifiers) -> Event {
+    Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers }
+}
+
+/// Press the left button with `mods` and drag across the viewport, not released.
+fn press_and_drag(h: &mut Harness<'static, ShellUi>, mods: Modifiers) {
+    let (a, b) = drag_ends(h);
+    h.input_mut().events.push(Event::ModifiersChanged(mods));
+    h.input_mut().events.push(Event::PointerMoved(a));
+    h.run();
+    h.input_mut().events.push(button(a, true, mods));
+    h.run();
+    h.input_mut().events.push(Event::PointerMoved(a + (b - a) * 0.5));
+    h.run();
+    h.input_mut().events.push(Event::PointerMoved(b));
+    h.run();
+}
+
+fn release_drag(h: &mut Harness<'static, ShellUi>, mods: Modifiers) {
+    let (_, b) = drag_ends(h);
+    h.input_mut().events.push(button(b, false, mods));
+    h.run_steps(2);
+}
+
+/// #5866: with the Leads tab's Start/Exit pick collecting, a Ctrl/Shift
+/// box drag in Edge or Face mode belongs to that pick, not to the box
+/// select: no pick box, no `SetOperationGeometry`, the machining geometry
+/// stays and the Start/Exit pick stays armed.
+#[test]
+fn a_start_exit_pick_owns_a_modified_box_drag() {
+    for mode in [GeoPick::Edge, GeoPick::Face] {
+        for mods in [Modifiers::COMMAND, Modifiers::SHIFT] {
+            let (mut h, _, _) = open_with_other_face();
+            h.state_mut().state.geo_pick = mode;
+            show_only(&mut h, super::super::op_tabs::SEC_LEADS);
+            let role = crate::start_exit_pick::StartExitRole::Start;
+            crate::start_exit_pick::arm(&mut h.state_mut().state, role);
+            h.run_steps(2);
+            assert!(crate::start_exit_pick::collecting(&h.state().state), "Start/Exit collects on Leads");
+            let before = picks(&h);
+            press_and_drag(&mut h, mods);
+            assert_eq!(h.state().state.pick_box, None, "Start/Exit owns the drag: {mode:?}, {mods:?}");
+            release_drag(&mut h, mods);
+            let geometry_cmd = h.state().state.pending.iter()
+                .any(|c| matches!(c, crate::state::CommandKind::SetOperationGeometry { .. }));
+            assert!(!geometry_cmd, "no geometry command queued: {mode:?}, {mods:?}");
+            assert_eq!(picks(&h), before, "the machining geometry stays: {mode:?}, {mods:?}");
+            assert!(h.state().state.op_ui.start_exit_pick.is_some(), "the Start/Exit pick stays armed");
+        }
+    }
+}
+
+/// #5866 control: the same drag with no collector armed, on the Geometry
+/// tab, is the ordinary box select and does add to the operation geometry.
+#[test]
+fn an_ordinary_modified_box_drag_adds_operation_geometry() {
+    for mode in [GeoPick::Edge, GeoPick::Face] {
+        let (mut h, _, _) = open_with_other_face();
+        h.state_mut().state.geo_pick = mode;
+        h.run();
+        let before = picks(&h);
+        press_and_drag(&mut h, Modifiers::COMMAND);
+        assert!(h.state().state.pick_box.is_some(), "the ordinary drag draws a pick box: {mode:?}");
+        release_drag(&mut h, Modifiers::COMMAND);
+        let after = picks(&h);
+        assert!(after.len() > before.len(), "the box adds geometry: {mode:?} {before:?} -> {after:?}");
+        assert!(before.iter().all(|g| after.contains(g)), "the box only adds: {mode:?}");
+    }
 }
