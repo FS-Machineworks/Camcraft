@@ -28,3 +28,17 @@ impl IssuesView {
         self.scroll = true;
     }
 }
+
+/// A refused generation that stands on the operation (the stored `Failed`
+/// state) is told by the Issues card, once: the card opens at its row and
+/// the bar says no more than where to look. A failure that was not stored
+/// (the inputs moved while it ran) has no row, so the bar keeps its text.
+pub(crate) fn tell_in_issues(state: &mut crate::state::State, name: &str) {
+    use crate::operation_state::{OperationState, Word};
+    let stands = camcraft_app::model::find_by_name(&state.world, name)
+        .is_some_and(|e| OperationState::of(&state.world, &e).word == Word::Failed);
+    if stands {
+        state.status = format!("generation of {name} failed - see Issues");
+        state.issues_view.ask(name);
+    }
+}

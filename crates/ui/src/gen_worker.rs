@@ -407,17 +407,7 @@ impl State {
                 self.feedback_at = err.location().map(|p| [p.x, p.y, p.z]);
                 // Part 3: the moves it had built, drawn as a ghost.
                 self.feedback_ghost = err.ghost().cloned();
-                // #5887: a failure that stands on the operation is told by
-                // the Issues card, once: the card opens at its row, and the
-                // bar says no more than where to look. A failure that was
-                // not stored (the inputs moved while it ran) has no row, so
-                // the bar keeps its whole text.
-                let stands = model::find_by_name(&self.world, name)
-                    .is_some_and(|e| crate::operation_state::OperationState::of(&self.world, &e).word == crate::operation_state::Word::Failed);
-                if stands {
-                    self.status = format!("generation of {name} failed - see Issues");
-                    self.issues_view.ask(name);
-                }
+                crate::issues_view::tell_in_issues(self, name);
             }
         }
     }
