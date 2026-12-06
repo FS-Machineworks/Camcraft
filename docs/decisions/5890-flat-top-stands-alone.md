@@ -1,26 +1,25 @@
-## #5890 - a flat face tangent to fillets is its own pick
+## #5890 - Alt+click takes the one flat face under the cursor
 
-**Decided.** In the weld of a mesh (`feature::weld_keys`), a planar face
-whose width (2 x area / perimeter) is at least 4 times the median width of
-its weld group stands alone: it is a plain `Face`, not part of a `Patch`.
-The curved strips that remain are re-split by connection, so each fillet is
-its own patch. Equal-strip walls (a tessellated cylinder, a dome) have a
-ratio near 1 and keep the one-click patch.
+**Decided.** A plain face click keeps its welded one-click wall: the weld
+joins facets under 40 degrees, so a flat top, its fillets and its walls are
+one `Patch` (the same rule gives the rounded pocket its one-click wall,
+#1808). The Alt pick (`EdgeUnit::Segment`, already "the one segment under
+the cursor" for edges) now also takes the one planar face under the cursor
+for a face click: `selection_of` returns `FeatureSel::Face(<exact id>)`. The
+"Click selects" hint says so. A Face operation needs no pick at all: the
+seeded Face stands on the stock top, and "model top" is a height reference
+(pinned by `face_from_top_height`).
 
-**Why.** The weld joins any facets under 40 degrees, so a flat top with
-fillets of three or more chords welded with them and the walls into one
-band, and a click on the flat took all of it. A flat is far wider than the
-strips around it; the ratio separates the two without a pick mode or a UI
-change. A mesh has no B-rep faces to read (#4637 is deferred), so the
-size rule is the smallest fix.
+**Why.** A first try made a wide flat leave its weld by a width ratio. It
+split the rounded pocket's one-click wall (`sinker_electrode_body`, #1808)
+too: a tangent flat beside corner strips is the same shape in a pocket wall
+and in a filleted top, so geometry cannot tell which the user means. The
+modifier lets the user say it, with no change to a saved pick, a weld id or
+any generator output.
 
-**Dropped.** A second click or a modifier that refines a patch to its flat
-(UI work in several pick consumers); lowering the 40 degree weld (changes
-every wall and chain); an area-only threshold (a long strip beats a small
-flat). A hint was not added: the flat now picks directly, and a Face needs
-no pick at all (seeded cut Z is the stock top; "model top" is a height
-reference, pinned by `face_from_top_height`).
+**Dropped.** A width-ratio weld split (breaks #1808's one-click wall);
+lowering the 40 degree weld (changes every wall and chain); a viewport-bar
+toggle (new state and layout for what one modifier does).
 
-**Cost to change.** The ratio is one constant (`FLAT_WIDTH_RATIO`). Patch
-ids of a wall that welded with a flat change once (a saved Patch pick of
-such a band reads "re-pick"); no generator output changes.
+**Cost to change.** A later toggle can map to the same `EdgeUnit::Segment`
+branch in `selection_of`.

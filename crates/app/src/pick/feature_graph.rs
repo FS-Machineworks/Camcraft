@@ -240,10 +240,7 @@ fn welded_faces(f: &Features) -> (Vec<u32>, Vec<WeldedFace>) {
     let mut slot: HashMap<u32, u32> = HashMap::new();
     let mut faces: Vec<WeldedFace> = Vec::new();
     let mut face_of_facet = Vec::with_capacity(f.facet_patch.len());
-    // #5890: a flat stands alone, the curved strips weld by connection.
-    let keys = feature::weld_keys(f);
-    for t in 0..f.facet_patch.len() {
-        let root = f.facet_face.get(t).and_then(|&fi| keys.get(fi as usize)).copied().unwrap_or(u32::MAX.wrapping_sub(t as u32));
+    for (t, &root) in f.facet_patch.iter().enumerate() {
         let k = *slot.entry(root).or_insert_with(|| {
             let sel = f
                 .facet_face

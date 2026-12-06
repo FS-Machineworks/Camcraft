@@ -54,8 +54,6 @@ pub use runs::{RUN_LENGTH_RATIO, edge_runs, resolve_chain, run_containing, run_o
 mod vertex;
 pub use vertex::{VertexId, corner_verts, resolve_vertex, vertex_id, vertex_ids};
 mod names;
-mod flat;
-pub use flat::{FLAT_WIDTH_RATIO, weld_keys};
 mod patch_shape;
 // #2440: a face's outer ring and holes, also across a tangent knot.
 mod rings;
@@ -1058,13 +1056,15 @@ fn patch_lattice(features: &Features) -> (Vec<Option<Pos>>, Vec<Pos>) {
 /// facets are their own root - so those groups are singletons and never
 /// reach the `len > 1` filter.
 fn patch_groups(features: &Features) -> Vec<Vec<&Face>> {
-    // #5890: a flat much wider than its neighbours stands alone, and the
-    // curved strips left over split by connection, so two fillets on
-    // either side of a flat top are two patches.
-    let keys = weld_keys(features);
     let mut groups: HashMap<u32, Vec<&Face>> = HashMap::new();
-    for (f, &k) in features.faces.iter().zip(&keys) {
-        groups.entry(k).or_default().push(f);
+    for f in &features.faces {
+        let Some(&t) = f.facets.first() else {
+            continue;
+        };
+        let Some(&root) = features.facet_patch.get(t as usize) else {
+            continue;
+        };
+        groups.entry(root).or_default().push(f);
     }
     groups.into_values().filter(|g| g.len() > 1).collect()
 }

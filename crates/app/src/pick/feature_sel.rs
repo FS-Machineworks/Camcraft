@@ -27,7 +27,8 @@ pub enum EdgeUnit {
     Chain,
     /// The run: one straight stretch or one arc (a boundary, an axis).
     Run,
-    /// That one segment alone (the Alt pick).
+    /// That one segment alone (the Alt pick); for a face, the one flat
+    /// under the cursor, never the welded band around it (#5890).
     Segment,
 }
 
@@ -58,6 +59,15 @@ fn edge_selection(g: &FeatureGraph, edge: u32, unit: EdgeUnit) -> Option<Feature
 pub fn selection_of(graph: &FeatureGraph, pick: &FeaturePick, unit: EdgeUnit) -> Option<FeatureSel> {
     match &pick.target {
         PickTarget::Point(p) => Some(FeatureSel::Vertex(p.id)),
+        // #5890: the Alt pick takes the one flat under the cursor, even
+        // where the weld joined it to its tangent fillets into a Patch.
+        PickTarget::Face { facet, sel, .. } if unit == EdgeUnit::Segment => {
+            let own = graph.features.facet_face.get(*facet).and_then(|&f| graph.features.faces.get(f as usize));
+            match own {
+                Some(f) if f.kind == feature::FaceKind::Planar => Some(FeatureSel::Face(f.id)),
+                _ => sel.clone(),
+            }
+        }
         PickTarget::Face { sel, .. } => sel.clone(),
         PickTarget::Edge { edge } => edge_selection(graph, *edge, unit),
         PickTarget::Centre { arc } => super::centre::centre_selection(graph, *arc),

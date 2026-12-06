@@ -1,18 +1,17 @@
 //! #5890: a flat face tangent to fillets is pickable on its own. A plate
 //! whose two long top edges are rounded: the weld joins top, fillets and
-//! side walls (each seam under 40 degrees), and a click on the flat top
-//! used to select the whole smooth band. Provenance: own geometry test,
-//! no outside source.
+//! side walls (each seam under 40 degrees), so a plain click keeps
+//! selecting the whole smooth band (the intended one-click wall, #1808);
+//! the Alt pick (`EdgeUnit::Segment`) takes the one flat under the cursor.
+//! Provenance: own geometry test, no outside source.
 //!
-//! Gate map (#5890): covers app::pick::feature_graph, app::pick::feature_pick,
-//! geometry::feature (patches, patch_rings).
+//! Gate map (#5890): covers app::pick::feature_sel, app::pick::feature_pick.
 
 use std::sync::Arc;
 
-use camcraft_app::geometry::feature::{features_of_facets, patch_rings, patches};
 use camcraft_app::geometry::{Point3, Triangle};
 use camcraft_app::operation::FeatureSel;
-use camcraft_app::pick::{PickBody, PickKinds, PickQuery, PickRay, PickTarget, Projection, pick_bodies};
+use camcraft_app::pick::{EdgeUnit, FeaturePick, PickBody, PickKinds, PickQuery, PickRay, PickTarget, Projection, pick_bodies, selection_of};
 use camcraft_app::schema::Location;
 
 const W: f64 = 40.0;
@@ -73,48 +72,60 @@ fn down(x: f64, y: f64) -> PickQuery {
     }
 }
 
-fn pick_face(b: &PickBody, q: &PickQuery) -> (Vec<u32>, Option<FeatureSel>) {
-    let pick = pick_bodies(std::slice::from_ref(b), q).expect("a hit");
-    let PickTarget::Face { face, sel, .. } = pick.target else { panic!("not a face: {pick:?}") };
-    (b.graph.faces[face as usize].facets.clone(), sel)
+fn pick(b: &PickBody, q: &PickQuery) -> FeaturePick {
+    pick_bodies(std::slice::from_ref(b), q).expect("a hit")
 }
 
-#[test]
-fn flat_top_between_fillets_is_picked_alone() {
-    let b = body(6);
-    let (facets, sel) = pick_face(&b, &down(20.0, 20.0));
-    assert!(matches!(sel, Some(FeatureSel::Face(_))), "the flat top is a plain Face, got {sel:?}");
-    // Only the top's two triangles: every facet lies at z = H.
-    assert_eq!(facets.len(), 2, "the top alone, not top + fillets + sides");
+fn facets_of(b: &PickBody, p: &FeaturePick) -> usize {
+    let PickTarget::Face { face, .. } = p.target else { panic!("not a face: {p:?}") };
+    b.graph.faces[face as usize].facets.len()
 }
 
-#[test]
-fn a_fillet_still_picks_as_one_smooth_patch() {
-    let b = body(6);
-    // On the right fillet (x between W-R and W): the six chords.
-    let (facets, sel) = pick_face(&b, &down(W - 1.0, 20.0));
-    assert!(matches!(sel, Some(FeatureSel::Patch(_))), "a fillet keeps its patch, got {sel:?}");
-    assert_eq!(facets.len(), 12, "six chords, two triangles each");
-}
-
-#[test]
-fn the_side_wall_is_its_own_face_and_patches_hold_only_curved_strips() {
-    let b = body(6);
-    let side = PickQuery {
-        ray: PickRay { origin: [200.0, 20.0, 3.0], dir: [-1.0, 0.0, 0.0], projection: Projection::Ortho },
+fn side(z: f64) -> PickQuery {
+    PickQuery {
+        ray: PickRay { origin: [200.0, 20.0, z], dir: [-1.0, 0.0, 0.0], projection: Projection::Ortho },
         radius: 0.2,
         radius_per_depth: 0.0,
         kinds: PickKinds::FACES,
         through: false,
-    };
-    let (facets, sel) = pick_face(&b, &side);
-    assert!(matches!(sel, Some(FeatureSel::Face(_))), "a flat wall is a plain Face, got {sel:?}");
-    assert_eq!(facets.len(), 2);
-    let f = features_of_facets(&plate(6));
-    let ps = patches(&f);
-    assert_eq!(ps.len(), 2, "one patch for each fillet: {ps:?}");
-    assert!(ps.iter().all(|p| p.faces.len() == 6), "six strips each");
-    for p in &ps {
-        assert!(patch_rings(&f, p.id).is_some());
     }
+}
+
+/// The face the selection names: its facet count and plane normal z.
+fn exact(b: &PickBody, sel: &FeatureSel) -> (usize, f64) {
+    let FeatureSel::Face(id) = sel else { panic!("not a plain face: {sel:?}") };
+    let f = b.graph.features.faces.iter().find(|f| f.id == *id).expect("the face exists");
+    (f.facets.len(), f.normal[2])
+}
+
+#[test]
+fn a_plain_click_on_the_flat_top_keeps_the_welded_band() {
+    let b = body(6);
+    let p = pick(&b, &down(20.0, 20.0));
+    let sel = selection_of(&b.graph, &p, EdgeUnit::Chain);
+    assert!(matches!(sel, Some(FeatureSel::Patch(_))), "the smooth band is one click, got {sel:?}");
+    assert_eq!(facets_of(&b, &p), 30, "top, two fillets and two walls");
+}
+
+#[test]
+fn the_alt_pick_takes_the_flat_top_alone() {
+    let b = body(6);
+    let p = pick(&b, &down(20.0, 20.0));
+    let sel = selection_of(&b.graph, &p, EdgeUnit::Segment).expect("a selection");
+    let (facets, nz) = exact(&b, &sel);
+    assert_eq!(facets, 2, "the top's two triangles, not top + fillets + sides");
+    assert!((nz - 1.0).abs() < 1e-9, "a horizontal face, normal z {nz}");
+}
+
+#[test]
+fn the_alt_pick_takes_a_side_wall_or_one_fillet_strip() {
+    let b = body(6);
+    let wall = pick(&b, &side(3.0));
+    let (facets, nz) = exact(&b, &selection_of(&b.graph, &wall, EdgeUnit::Segment).expect("sel"));
+    assert_eq!((facets, nz.abs() < 1e-9), (2, true), "the flat wall alone");
+    // On the fillet the Alt pick is one chord, the plain click the band.
+    let fillet = pick(&b, &down(W - 1.0, 20.0));
+    let (strip, _) = exact(&b, &selection_of(&b.graph, &fillet, EdgeUnit::Segment).expect("sel"));
+    assert_eq!(strip, 2, "one chord of the fillet");
+    assert!(matches!(selection_of(&b.graph, &fillet, EdgeUnit::Chain), Some(FeatureSel::Patch(_))));
 }
