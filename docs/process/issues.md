@@ -113,6 +113,11 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
     `.claude/PROCESS_VERSION`. Its body has the line `Process change: yes`.
   - The reviewer requests a change if that line is missing, or if the PR
     edits `PROCESS_VERSION`.
+  - A merge of `main` into a side branch inherits the process files,
+    dependency changes and `xtask/` changes of `main`. A file that is
+    identical to `main` after the merge is not an edit and needs no
+    `Process change: yes`. The reviewer checks that it is identical and
+    reviews the hand-resolved delta only.
   - A process PR that removes or loosens a rule of this file, or makes a
     check of an agent file, a skill or `xtask/` weaker, lists each such
     change under `Loosened rules:` in its body. It merges only with the
