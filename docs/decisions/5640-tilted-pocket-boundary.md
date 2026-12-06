@@ -10,6 +10,12 @@
   (`INCLUDE_ADDS_NOTHING`). The refusal names the control that does limit
   the area: the closed Boundary with its Inside side, or an exclude.
 - The include stays a union. An include that adds area works as before.
+- The closed Boundary (`area.open` with a closed ring) with its Inside
+  side now keeps the ring's interior. Before, the law took as Inside the
+  side that held more of the operation's area (the open-chain rule). So a
+  small ring with Inside kept everything outside it: the pinning test
+  showed a path at X -15..75 for a loop at X 10..30. A ring has an
+  interior, so the rule for an open chain does not apply to it.
 - The Apply door (`area_pick_issue`) refuses an open, include or exclude
   boundary that is seen edge-on along the operation's tool axis. The
   check reads the picks in the tilted plane, so it holds for 3+2 too.
@@ -43,6 +49,8 @@ plane. The new pinning tests show this at 0, at `a` 90 and at `a` 30 /
   issue is about the pocket family. A redundant include on a finish pass
   is pinned as harmless (`setup_align_3d`).
 
-**Cost to change later.** An operation that has a redundant include on a
+**Cost to change later.** A saved operation with a closed-ring Boundary
+and side Inside now cuts inside the ring. Before, it cut outside the
+ring, which is wrong output. An operation that has a redundant include on a
 pocket-family kind now refuses at generation, and its message says what to
 do instead. Lifting the refusal is one condition in `boundary_include.rs`.
