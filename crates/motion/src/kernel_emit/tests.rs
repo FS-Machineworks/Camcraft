@@ -288,7 +288,7 @@ fn a_plane_turned_by_a_hair_is_refused_where_the_copy_is_off() {
     // Near the origin the turn is below the tolerance: the copy is emitted,
     // within 1e-6 of the true place.
     let out = emit(turned, 0.1).unwrap();
-    let end = out.path.moves.iter().filter(|m| m.kind == MoveKind::Feed).last().unwrap().to;
+    let end = out.path.moves.iter().rfind(|m| m.kind == MoveKind::Feed).unwrap().to;
     assert!((end.x - 0.1 * c).abs() <= 1e-6 && (end.y - 0.1 * s).abs() <= 1e-6, "{end:?}");
     // The setup plane itself still emits a cut at X 1000 unchanged.
     let out = emit(WorkPlane::setup_xy(LEVEL).unwrap(), 1000.0).unwrap();
