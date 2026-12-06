@@ -2,7 +2,8 @@
 //! first. The lap that follows it removes the last pitch of the helix as a
 //! ramp ring, in one flat pass. The planner reads the bore as cut to full
 //! depth, so it does not see that lap. Fixture: the pocket of the report
-//! (140 x 74 mm, corner radius 8 mm) with a 12.7 mm flat tool.
+//! (a smaller 50 x 34 mm pocket, corner radius 8 mm, for the debug test
+//! budget) with a 12.7 mm flat tool.
 //!
 //! Gate map: covers camcraft_motion::machining2d (pocket_hsm, adaptive).
 //! Provenance: our own measure of the contact angle (`common/law_measure`).
@@ -16,9 +17,11 @@ use camcraft_motion::machining2d::{PocketParams, PocketStrategy, pocket};
 const D: f64 = 12.7;
 const TOP: f64 = 0.0;
 const FLOOR: f64 = -4.03;
+/// A level so shallow that the cap pitch is below any minimum.
+const SHALLOW: f64 = -0.05;
 
 fn pocket_region() -> Region {
-    let (w, h, r) = (140.0, 74.0, 8.0);
+    let (w, h, r) = (50.0, 34.0, 8.0);
     let mut pts = Vec::new();
     for (cx, cy, a0) in [(w - r, r, -90.0), (w - r, h - r, 0.0), (r, h - r, 90.0), (r, r, 180.0)] {
         for k in 0..=8 {
@@ -29,7 +32,10 @@ fn pocket_region() -> Region {
     Region::new(vec![Loop::new(pts).expect("loop")]).expect("region")
 }
 
-fn params(load: f64) -> PocketParams {
+fn params(load: f64, floor: f64, pitch: f64) -> PocketParams {
+    let mut links = Links::PLANAR;
+    links.approach.helix_pitch = pitch;
+    links.helix_pitch = pitch;
     PocketParams {
         tool_diameter: D,
         stepover: 3.0,
@@ -37,7 +43,7 @@ fn params(load: f64) -> PocketParams {
         clearance_z: 2.0,
         retract_z: Some(1.0),
         top_z: TOP,
-        bottom_z: FLOOR,
+        bottom_z: floor,
         stepdown: 25.4,
         feed: 1482.0,
         plunge_feed: 300.0,
@@ -48,7 +54,7 @@ fn params(load: f64) -> PocketParams {
         optimal_load: load,
         blend_turns: false,
         blend_radius: None,
-        links: Links::PLANAR,
+        links,
     }
 }
 
@@ -151,19 +157,44 @@ fn lap_volumes(entry: &Toolpath, centre: Point2) -> Vec<f64> {
     out
 }
 
+/// The lap after the helix holds the planner's cap, or the pocket is
+/// refused by name; a path never carries a lap above the cap.
+fn assert_lap_held(load: f64, floor: f64, pitch: f64) {
+    let region = pocket_region();
+    let path = match pocket(&region, &params(load, floor, pitch)) {
+        Ok(path) => path,
+        Err(e) => {
+            let said = e.to_string();
+            assert!(said.contains("pitch"), "a refusal names the pitch: {said}");
+            return;
+        }
+    };
+    let (entry, c, _) = entry_of(&path);
+    // The plan's own budget for one mm of its path: the load times the
+    // diameter times the depth of the level; its cap is twice that.
+    let cap = OVERLOAD_CAP * load * D * (TOP - floor);
+    let worst = lap_volumes(&entry, c).into_iter().fold(0.0_f64, f64::max);
+    assert!(
+        worst <= cap * 1.1,
+        "load {load}, floor {floor}, pitch {pitch}: the lap after the helix takes {worst:.3} mm3 per mm; the planner's own cap is {cap:.3}"
+    );
+}
+
 #[test]
 fn the_closing_lap_of_the_helix_holds_the_overload_cap() {
     for load in [0.10, 0.1464] {
-        let region = pocket_region();
-        let path = pocket(&region, &params(load)).expect("path");
-        let (entry, c, _) = entry_of(&path);
-        // The plan's own budget for one mm of its path: the load times the
-        // diameter times the depth of the level; its cap is twice that.
-        let cap = OVERLOAD_CAP * load * D * (TOP - FLOOR);
-        let worst = lap_volumes(&entry, c).into_iter().fold(0.0_f64, f64::max);
-        assert!(
-            worst <= cap * 1.1,
-            "load {load}: the lap after the helix takes {worst:.1} mm3 per mm; the planner's own cap is {cap:.1}"
-        );
+        assert_lap_held(load, FLOOR, 0.0);
     }
+}
+
+#[test]
+fn a_level_too_shallow_for_a_minimum_pitch_holds_the_cap_or_is_refused() {
+    // Cap 0.01 mm: the old minimum pitch of 0.05 mm raised the lap to 3.14 times the cap.
+    assert_lap_held(0.10, SHALLOW, 0.0);
+}
+
+#[test]
+fn a_stated_pitch_above_the_cap_is_held_to_the_cap() {
+    // A pitch of 3 mm left a lap of 16 mm3 per mm against a cap of 10.2.
+    assert_lap_held(0.10, FLOOR, 3.0);
 }

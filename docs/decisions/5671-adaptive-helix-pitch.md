@@ -1,11 +1,21 @@
 ## #5671 - The helix entry of 2D Adaptive holds the lap under the overload cap
 
-**What was decided.** A 2D Adaptive operation with a helix entry and the
-default pitch law gets a pitch of at most `OVERLOAD_CAP x optimal_load x
-depth of the level` (`machining2d/adaptive_helix_pitch.rs`). The law holds
-for the entry and for the helix transitions between levels. A pitch or a
-helix angle that the user set stays as it is. A default law that is already
-shallower than the cap does not change.
+**What was decided.** A 2D Adaptive operation with a helix entry gets a
+pitch of at most `OVERLOAD_CAP x optimal_load x depth of the level`
+(`machining2d/adaptive_helix_pitch.rs`). One law holds for each pitch that
+the entry or a level change can use: the default law, a stated pitch and a
+stated helix angle. A pitch above the cap is set to the cap, and a note on
+the path says so. There is no minimum pitch: if the cap pitch needs more
+turns than a helix can post (`MAX_HELIX_TURNS`), the pocket is refused by
+name and the user picks a ramp or plunge entry or a deeper level. A pitch
+that is already inside the cap does not change.
+
+**Review fix (PR #5807, pre-check).** The first head kept a user pitch and
+raised the cap to a minimum of 0.05 mm. A level 0.05 mm deep (cap 0.01 mm)
+then got a lap 3.14 times the cap, and a stated 3 mm pitch left 16.0 mm3 for
+each mm against a cap of 10.2. Both are closed by the one law above. Two
+regressions pin them. The debug fixture is now a 50 x 34 mm pocket, so that
+the pins run inside the test budget.
 
 **Cause.** The helix leaves a ramp ring up to one pitch deep. The flat lap
 after it removes that ring in one pass. The plan reads the bore as cut to
@@ -21,7 +31,7 @@ section stays inside the cap that the planner allows for its own rings. The
 default pitch of the entry law (one turn for each helix diameter) is not a
 load law.
 
-**Measured.** The pin `helix_entry_lap` reads the lap on a height map of
+**Measured.** The pin `helix_entry_lap` (report pocket 140 x 74 mm before the review fix) reads the lap on a height map of
 the entry (0.2 mm cells), the helix and the lap only. It fails on the
 unchanged `main` at 24.0 mm3 for each mm and passes with the cap law, at
 loads 0.10 and 0.1464.
@@ -46,8 +56,8 @@ swept the flat D6 cylinder along each move of the old and of the new program
 cell above the cut level at any height, so a lap over a thin ramp ring still
 reads a wide contact. The law holds the volume of the lap, not the angle.
 The average load of the spiral (the second part of the issue) is not part
-of this change. A helix with a set pitch or helix angle is not judged.
+of this change. 
 
-**Considered and dropped.** To refuse the helix: a refusal of each helix
+**Considered and dropped.** To keep a stated pitch: it leaves the lap above the cap. To keep a minimum pitch: it raises the lap above the cap. To refuse the helix: a refusal of each helix
 entry removes the feature. To plan the lap in the raster: the planner reads
 the bore as cut, and a change there moves each adaptive path.
