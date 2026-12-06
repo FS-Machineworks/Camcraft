@@ -44,13 +44,28 @@
   loader is not strict for old lathe stacks: a file saved before the
   stop rule may hold a stack the lathe resolver refuses today, and it opens
   with its saved records.
+- **A retype away from Turning is refused while the stack states a bar
+  overhang** (review blocker of head a3778a27, coordinator decision). Only
+  the lathe resolver of a turning tool reads the overhang; a retype to
+  Groove, Thread or Form (the lathe resolver refuses them) or to Bore (not
+  lathe-held, so the loader's spindle check refuses the projection) would
+  save a project that does not open again. `ChangeTool` refuses it by name;
+  the user seats the bar on its stop or detaches the stack first. A
+  stop-seated stack retypes as before. Dropped: deriving the stack again on
+  a retype (a larger change of the retype path).
+- **The no-shank check has the chain's tolerance**: the shank must stay
+  more than 1e-6 mm in the bore (the same tolerance as the past-stop check),
+  so 1e-12 mm of grip is refused.
 - **The MCP view of a turning tool** is read through the lathe resolver: a
   `lathe` block (orientation, nose radius, tip, seats with overhang, depth
   in the bore and stated), `gauge_len` 0, `cutting` the inscribed circle
   and the nose radius, and node frames in the root's frame. It used to
   report spindle numbers for a lathe tool. A lathe-held grooving,
   threading or form tool keeps the old view (the lathe resolver does not
-  take it yet).
+  take it yet). A turning stack that opens but that the lathe resolver
+  refuses (an old file whose sleeve states no stop) now gives
+  `get_tool_assembly` a named refusal, where main returned the chain view:
+  a visible refusal, never wrong data.
 - **The stack row** shows the overhang of the innermost bore seat and its
   ratio to that part's round shank diameter (information only, never
   refused). The field's hover text names the overhang for a lathe tool.

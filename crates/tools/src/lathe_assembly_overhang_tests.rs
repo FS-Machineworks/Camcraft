@@ -114,12 +114,14 @@ fn a_stated_overhang_is_never_ignored() {
 /// chain's `NonFinite`, refused before any placement, naming the bar.
 #[test]
 fn a_degenerate_overhang_is_refused_by_name() {
-    let cases: [(f64, Option<f64>, &str); 6] = [
+    let cases: [(f64, Option<f64>, &str); 7] = [
         (0.0, Some(50.0), "more than 0 mm"),
         (-5.0, None, "more than 0 mm"),
         (201.0, Some(50.0), "no shank in the bore"),
         (250.0, None, "no shank in the bore"),
         (201.0, None, "no shank in the bore"),
+        // 1e-12 mm of shank in the bore is no grip (the chain's 1e-6 mm).
+        (201.0 - 1e-12, Some(50.0), "no shank in the bore"),
         (150.999, Some(50.0), "past the bore stop"),
     ];
     for (p, stop, part) in cases {

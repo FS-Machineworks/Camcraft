@@ -56,7 +56,7 @@ pub struct LatheShank {
 
 /// How far (cosine) a sleeve's bore, or the bar in it, may lean off the
 /// sleeve's axis: float dust only.
-const AXIS_TOL: f64 = 1e-9;
+const BORE_AXIS_TOL: f64 = 1e-9;
 
 /// Why a bar has no seat in its bore.
 const NO_STOP: &str = "no bore stop and no overhang is stated, so the bar would hang fully out of the bore - state the bore stop or the overhang";
@@ -102,7 +102,7 @@ pub fn shank_of(nodes: &[AssemblyNode]) -> Result<LatheShank, LatheAssemblyError
             // (`placed`, in `resolve_lathe`) refuses that mount by name
             // (`AssemblyError::MissingFrame`).
             let Some((_, f)) = ports.iter().find(|(p, _)| *p == port) else { continue };
-            if f.z()[2] < 1.0 - AXIS_TOL {
+            if f.z()[2] < 1.0 - BORE_AXIS_TOL {
                 return Err(LatheAssemblyError::OffAxisBore { name: name(), port });
             }
         }
@@ -180,7 +180,7 @@ pub(super) fn seated(nodes: &[AssemblyNode]) -> Result<(Vec<AssemblyNode>, Vec<S
         }
         // A port with no frame: the spindle chain refuses it by name.
         let Some(nose) = holder.geometry.port(&port).copied() else { continue };
-        if holder.mount.is_none() && is_sleeve(&holder.component) && nose.z()[2] < 1.0 - AXIS_TOL {
+        if holder.mount.is_none() && is_sleeve(&holder.component) && nose.z()[2] < 1.0 - BORE_AXIS_TOL {
             return Err(LatheAssemblyError::OffAxisBore { name: holder.component.name().to_owned(), port });
         }
         if let Some(p) = m.projection_mm {
@@ -222,7 +222,7 @@ pub(super) fn check_seated(
             || has_round_shank(&nodes[at].component)
             || seats.iter().any(|s| s.child == m.parent))
         && let Some(f) = frames.get(m.parent)
-        && f.z()[2] < 1.0 - AXIS_TOL
+        && f.z()[2] < 1.0 - BORE_AXIS_TOL
     {
         return Err(LatheAssemblyError::OffAxisBar { name: nodes[m.parent].component.name().to_owned(), root: root() });
     }
@@ -281,7 +281,7 @@ pub(super) fn check_side(
     }
     let c = cip.origin();
     for (p, z, owner) in axes {
-        if dot(z, along).abs() < 1.0 - AXIS_TOL {
+        if dot(z, along).abs() < 1.0 - BORE_AXIS_TOL {
             continue; // across the spindle: no side of a bar to judge
         }
         let side = dot(core::array::from_fn(|i| c[i] - p[i]), radial);

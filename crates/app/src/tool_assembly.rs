@@ -26,7 +26,7 @@
 use flecs_ecs::core::{EntityViewGet, WorldGet}; // try_get is not re-exported in prelude (0.2.2)
 use flecs_ecs::prelude::{Entity, World};
 
-use camcraft_tools::lathe_assembly::ResolvedLathe;
+use camcraft_tools::lathe_assembly::{ResolvedLathe, without_bar_overhangs};
 /// #3643: a bar or adapter in a bore of a lathe stack, as resolved.
 pub use camcraft_tools::lathe_assembly::BoreSeat;
 use camcraft_tools::milling_cutter;
@@ -188,6 +188,18 @@ pub fn lathe_resolved(
     }
     let (nodes, rows) = nodes_of(name, links, table)?;
     lathe::resolved(name, kind, nodes, &rows).map(|(_, r)| Some(r))
+}
+
+/// #3643: whether the stack of the tool `entity` states the overhang of a
+/// bar or an adapter in a bore. Only the lathe resolver of a turning tool
+/// reads it, so a retype to any other kind is refused by name
+/// (`ChangeTool`): the file would not open again. A stack that names a
+/// row the table does not hold states none here.
+#[must_use]
+pub fn states_bar_overhang(world: &World, entity: &Entity) -> bool {
+    let Some(stack) = assembly_of(world, entity) else { return false };
+    let table = components(world);
+    nodes_of("", &stack.0, &table).is_ok_and(|(nodes, _)| without_bar_overhangs(&nodes).1)
 }
 
 /// The record of a tool that cuts with an insert: the insert row's

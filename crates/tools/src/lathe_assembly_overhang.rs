@@ -24,7 +24,11 @@ use super::{Seat, descends, has_bore};
 use crate::component::{ComponentKind, CuttingItem};
 use crate::frame::Frame;
 use crate::lathe_assembly::LatheAssemblyError;
-use crate::tool_assembly::{AXIS_TOL, AssemblyError, AssemblyNode, placed};
+use crate::tool_assembly::{AssemblyError, AssemblyNode, placed};
+
+/// How far (mm) the shank may go past a stated stop, and how much of it
+/// must stay in the bore: the spindle chain's stickout tolerance.
+const STOP_TOL: f64 = crate::tool_assembly::AXIS_TOL;
 
 /// How far (mm) the measured overhang may differ from the stated one
 /// after the final placement: float dust on lengths up to 2000 mm.
@@ -123,11 +127,11 @@ pub(crate) fn applied(nodes: Vec<AssemblyNode>, seats: &[Seat]) -> Result<Vec<As
         if !shift.is_finite() {
             return Err(no(UNMEASURED));
         }
-        if shift <= 0.0 {
+        if shift <= STOP_TOL {
             return Err(no(NO_SHANK));
         }
         if let Some(stop) = work[s.parent].geometry.stop(&s.port)
-            && shift > stop + AXIS_TOL
+            && shift > stop + STOP_TOL
         {
             return Err(no(PAST_STOP));
         }

@@ -8,10 +8,12 @@
 //! stack with an overhang saves and opens again byte for byte, and a file
 //! with a bad one is refused by the tool's name; a stack that opened
 //! before this change opens with the file's records (the loader is no
-//! stricter for old files); the MCP view reports the overhang.
+//! stricter for old files); the MCP view reports the overhang; a retype
+//! of a tool whose stack states an overhang away from Turning is refused
+//! by name (the file would not open again).
 //! Provenance: our own tests over our own commands and format.
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock, SetToolAssembly};
+use camcraft_app::commands::{AddTool, ChangeTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock, SetToolAssembly};
 use camcraft_app::machine::Machine;
 use camcraft_app::mcp::Server;
 use camcraft_app::model;
@@ -289,4 +291,31 @@ fn the_mcp_tools_set_and_read_a_bar_overhang() {
     assert!(err && e.contains(A) && e.contains("'S25 bar'") && e.contains("more than 0 mm"), "{e}");
     let (err, again) = go("get_tool_assembly", json!({ "tool": A }));
     assert!(!err && again == set, "the stack is unchanged: {again}");
+}
+
+/// Review blocker of head a3778a27: a Turning tool whose stack states a
+/// bar overhang cannot be retyped to a grooving, threading, form or
+/// boring tool (the saved file would not open again); each retype is
+/// refused by name and nothing changes. The same retype of a stop-seated
+/// stack still lands, saves and opens.
+#[test]
+fn a_retype_away_from_turning_with_a_bar_overhang_is_refused_by_name() {
+    let (w, h) = assembled(overhung(171.0));
+    let kind_of = |k: ToolKind| catalog().into_iter().map(|(_, t)| t).find(|t| t.kind == k).expect("a catalog tool");
+    let before = snap(&w);
+    let steps = h.done_len();
+    for k in [ToolKind::Groove, ToolKind::Thread, ToolKind::Form, ToolKind::Bore] {
+        let Err(e) = ChangeTool::new(&w, A, kind_of(k)) else { panic!("{k:?}: the retype was accepted") };
+        let e = e.to_string();
+        assert!(e.contains(A) && e.contains("overhang of a bar in a bore") && e.contains("turning tool"), "{k:?}: {e}");
+        assert_eq!(snap(&w), before, "{k:?}: nothing changed");
+        assert_eq!(h.done_len(), steps, "{k:?}: no history step");
+    }
+    let text = camcraft_app::project::save_text(&w).expect("save");
+    assert_eq!(snap(&reopen(&text)), before, "the file still opens");
+
+    let (w, mut h) = assembled(links());
+    h.execute(&w, ChangeTool::new(&w, A, kind_of(ToolKind::Groove)).expect("a stop-seated stack retypes as before"));
+    let text = camcraft_app::project::save_text(&w).expect("save");
+    assert_eq!(snap(&reopen(&text)), snap(&w), "and saves and opens");
 }
