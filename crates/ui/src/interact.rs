@@ -10,8 +10,10 @@
 //! [`CLICK_TRAVEL_PX`] travel from a held Left promotes to an orbit; a
 //! Left release under that threshold picks - anchor markers first in pick
 //! mode, else the routing of [`GeoPick`]; idle motion refreshes the hover
-//! highlight; the wheel dollies toward the cursor. Everything persistent
-//! rides `State::pending` as a command - picking queues, it never writes
+//! highlight; the wheel dollies toward the cursor. Direct two-finger touch
+//! is owned by `egui_app::viewport_touch`, which suppresses this
+//! one-pointer path while the gesture is live. Everything persistent rides
+//! `State::pending` as a command - picking queues, it never writes
 //! (AGENTS.md).
 //!
 //! The 3D overlay (`overlay_parts` and its producers) and the screen
