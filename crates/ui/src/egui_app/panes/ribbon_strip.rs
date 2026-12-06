@@ -38,6 +38,13 @@ pub(in crate::egui_app) const RIBBON_GAP_Y: f32 = 2.0;
 /// harness's 16-point frame margin already inside).
 pub(in crate::egui_app) const LABELS_FROM_H: f32 = 800.0;
 
+/// Whether the ribbon's buttons carry labels in a window `window_h` tall:
+/// the one source of the 800-point switch, for the panel height and the row.
+#[must_use]
+pub fn ribbon_labels(window_h: f32) -> bool {
+    window_h >= LABELS_FROM_H
+}
+
 /// The ribbon panel's height in a window `window_h` tall: the card (the
 /// tab row and the kit's group height, labelled from `LABELS_FROM_H`) and
 /// `RIBBON_GAP_Y` above and below it (the gap to the application bar and
@@ -55,7 +62,7 @@ pub fn ribbon_panel_h_for(pal: &Tokens, window_h: f32, folded: bool) -> f32 {
     if folded {
         return pal.ribbon_tab_h + 2.0 * RIBBON_GAP_Y;
     }
-    let group = if window_h >= LABELS_FROM_H { kit::GROUP_HEIGHT } else { kit::ICON_GROUP_HEIGHT };
+    let group = if ribbon_labels(window_h) { kit::GROUP_HEIGHT } else { kit::ICON_GROUP_HEIGHT };
     pal.ribbon_tab_h + group + 2.0 * RIBBON_GAP_Y
 }
 
@@ -71,18 +78,17 @@ pub(in crate::egui_app) fn card_rect(panel: Rect) -> Rect {
 /// The ribbon: the ground of the panel, then one card with the shadow,
 /// the corner radius and the rim of the Browser and Properties cards
 /// (`workspace::cards`). In the card, the tab row and the active tab's
-/// groups in the kit's ribbon row (`ribbon_row`).
+/// groups in the kit's ribbon row (`ribbon_row`), labelled when `labels`
+/// (`ribbon_labels` of the window height, the same call that sized the panel).
 pub fn ribbon(
     ui: &mut Ui,
     state: &mut State,
     pal: &Tokens,
     icons: Option<&IconSet>,
+    labels: bool,
 ) {
     let panel = Rect::from_min_size(ui.cursor().min, ui.available_size());
     let rect = card_rect(panel);
-    // The buttons carry labels when the panel holds the labelled row
-    // (`ribbon_panel_h_for`); the panel's own edge may take a point or two.
-    let labels = rect.height() + 2.0 >= pal.ribbon_tab_h + kit::GROUP_HEIGHT;
     {
         let p = ui.painter();
         p.rect_filled(panel, 0.0, pal.viewport);

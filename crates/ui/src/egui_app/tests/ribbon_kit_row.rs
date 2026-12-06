@@ -119,8 +119,10 @@ fn at_1366_by_768_no_2d_group_is_in_the_more_menu() {
 #[test]
 fn the_800_point_switch_labels_the_row_or_not() {
     use camcraft_app::operation::Section;
-    // The harness frame margin (16) is inside the window, as in the shell.
-    for (w, h, labelled) in [(1920.0, 1080.0, true), (1366.0, 768.0, false), (1024.0, 640.0, false)] {
+    // The harness frame margin (16) is inside the window, as in the shell:
+    // 815 and 816 are where the shell sees 799 and 800 (the live edge).
+    let cases = [(1920.0, 1080.0, true), (1366.0, 768.0, false), (1024.0, 640.0, false), (1366.0, 815.0, false), (1366.0, 816.0, true)];
+    for (w, h, labelled) in cases {
         for tab in [WorkTab::Setup, WorkTab::Ops(Section::Mill2D)] {
             let hs = shell_on(w, h, Kind::Mill, tab);
             let row = drawn(&hs);

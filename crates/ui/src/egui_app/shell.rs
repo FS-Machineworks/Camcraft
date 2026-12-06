@@ -118,12 +118,14 @@ pub(crate) fn shell_layout(
         .frame(egui::Frame::NONE)
         .exact_size(panes::menu_bar_h(&pal))
         .show(ui, |ui| panes::app_bar(ui, &mut *state, &pal, icons));
+    // #5889: one window height decides the panel and the labels.
+    let window_h = ui.max_rect().height();
     egui::Panel::top("ribbon")
         .frame(egui::Frame::NONE)
-        .exact_size(panes::ribbon_panel_h_for(&pal, ui.max_rect().height(), state.ribbon_view.folded))
+        .exact_size(panes::ribbon_panel_h_for(&pal, window_h, state.ribbon_view.folded))
         .show(ui, |ui| {
             let _s = crate::frame_cost::span("ui/ribbon");
-            panes::ribbon(ui, &mut *state, &pal, icons);
+            panes::ribbon(ui, &mut *state, &pal, icons, panes::ribbon_labels(window_h));
         });
     dock.settle(state);
     egui::Panel::bottom("status")

@@ -104,3 +104,51 @@ fn a_theme_with_a_narrow_cell_width_draws_the_row() {
     theme::set_current(&theme::Tokens::DARK);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn every_fixed_group_menu_lists_its_group() {
+    for tab in [WorkTab::Setup, WorkTab::Ops(Section::Mill2D), WorkTab::Simulate, WorkTab::Post] {
+        let mut h = shell_on(1366.0, 768.0, Kind::Mill, tab);
+        let row = drawn(&h);
+        let fixed: Vec<(&str, Vec<Cmd>)> = row
+            .groups
+            .iter()
+            .filter(|g| matches!(g.key, panes::MenuKey::Fixed(_)))
+            .map(|g| (g.title, g.cmds.clone()))
+            .collect();
+        assert!(!fixed.is_empty(), "{tab:?} has fixed groups");
+        for (title, cmds) in fixed {
+            h.get_by_role_and_label(Role::Button, &panes::group_name(title)).click();
+            h.run_steps(2);
+            let rows: Vec<Cmd> = drop_rows(&h).iter().map(|(c, _)| *c).collect();
+            assert_eq!(rows, cmds, "{tab:?}: the {title} menu lists its group");
+            h.key_press(egui::Key::Escape);
+            h.run_steps(2);
+        }
+    }
+}
+
+#[test]
+fn the_more_menu_lists_every_hidden_group() {
+    // #5493: a window too narrow for the 2D tab's groups puts the last ones
+    // in "»"; the submenu of each hidden group lists all of that group.
+    let mut h = shell_on(240.0, 640.0, Kind::Mill, WorkTab::Ops(Section::Mill2D));
+    let row = drawn(&h);
+    assert!(row.more, "a group is in the » menu at 240 points");
+    let hidden: Vec<(&str, Vec<Cmd>)> = row.groups.iter().filter(|g| g.rect.is_none()).map(|g| (g.title, g.cmds.clone())).collect();
+    assert!(hidden.iter().any(|(_, c)| c.contains(&Cmd::Post)), "the Output group is in the » menu: {hidden:?}");
+    for (title, cmds) in &hidden {
+        h.get_by_role_and_label(Role::Button, "\u{bb}").click();
+        h.run_steps(2);
+        h.get_all_by_role_and_label(Role::Button, title).last().expect("the » menu lists the group").hover();
+        h.run_steps(3);
+        for c in cmds {
+            let label = panes::text_of(*c);
+            assert!(h.query_all_by_role_and_label(Role::Button, &label).count() > 0, "the {title} submenu lists {label}");
+        }
+        h.key_press(egui::Key::Escape);
+        h.run_steps(2);
+    }
+    // Not clicked through: at this width a click on a flyout row does not
+    // register in the harness (the flyout opens at the window's right edge).
+}
