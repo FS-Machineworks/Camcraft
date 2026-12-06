@@ -21,6 +21,8 @@ files. This file, `README.md`, stays.
 
 | Issue | Decision | File |
 |---|---|---|
+| #5502 | Operation page plan B: the Contour page is one column of fold groups under a fixed status band | [5502-operation-page-plan-b.md](5502-operation-page-plan-b.md) |
+| #5035 | Selected segments meet by their true distance, not by coordinate bounds (port of #5093 to main) | [5035-fig8-auto-pocket.md](5035-fig8-auto-pocket.md) |
 | #5659 | The set-up docs check corrects a stale safety statement that #5697 also edits, and files the two missing guides | [5659-docs-check-set-up.md](5659-docs-check-set-up.md) |
 | #5684 | A cut starts at a split point; main keeps merging; the tag is on the gated release tip | [5684-split-point-cut.md](5684-split-point-cut.md) |
 | #5639 | The Multi-Axis Deburr names its tilt cap and lean by field and range; list_operation_types states the range | [5639-deburr-tilt-range.md](5639-deburr-tilt-range.md) |
@@ -70,4 +72,5 @@ files. This file, `README.md`, stays.
 | #5665 | The developer pages docs check corrects the stale process statements and adds the light lane | [5665-docs-check-developers.md](5665-docs-check-developers.md) |
 | #5756 | The fig8 2D Contour pin takes the arc ramp of #5439, after an independent check of the moves | [5756-fig8-contour-entry-pin.md](5756-fig8-contour-entry-pin.md) |
 | #5682 | The catalog case 2d/adaptive-pocket gets the open-edge program of #5185, after an independent check of the moves | [5682-adaptive-pocket-baseline.md](5682-adaptive-pocket-baseline.md) |
+| #5767 | A machine file can state the length of a slide; the span of a program in one set-up is judged against it (Picomax first) | [5767-slide-stroke-span.md](5767-slide-stroke-span.md) |
 | #5775 | The fixture check and the NC simulation say when the spindle housing was not checked; no dimension is invented | [5775-housing-coverage.md](5775-housing-coverage.md) |
