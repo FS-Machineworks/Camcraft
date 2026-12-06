@@ -82,7 +82,7 @@ pub(crate) fn arm_boundary(state: &mut State, target: crate::state::BoundaryPick
 mod tests {
     use super::*;
 
-    const ALL: [Collector; 14] = [
+    const ALL: [Collector; 15] = [
         Collector::Axis,
         Collector::Plane,
         Collector::Wcs,
