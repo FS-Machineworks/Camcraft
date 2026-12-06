@@ -126,6 +126,19 @@ impl Ended {
         self.lost.retain(|j| j.name != name);
     }
 
+    /// Keep only the ends of the operations that `live` names: a deleted
+    /// operation's ends go with it, so no entry outlives its operation.
+    pub(crate) fn retain(&mut self, live: impl Fn(&str) -> bool) {
+        self.log.retain(|j| live(&j.name));
+        self.lost.retain(|j| live(&j.name));
+    }
+
+    /// No end is kept.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.log.is_empty() && self.lost.is_empty()
+    }
+
     /// The log items the Jobs tab shows now, the newest first.
     #[must_use]
     pub fn shown(&self) -> Vec<EndedJob> {
@@ -173,6 +186,13 @@ impl GenJobs {
         r.cancel.store(true, Ordering::Relaxed);
         self.ended.push(&r.name, JobEnd::Cancelled);
         Some(r.name)
+    }
+
+    /// #5504: the document is replaced: the running job and the queue are
+    /// dropped (`abandon`), and every end of the old document goes.
+    pub(crate) fn replace_document(&mut self) {
+        let _ = self.abandon();
+        self.ended = Ended::default();
     }
 
     /// #5504: the short log items shown now, the newest first.
@@ -230,6 +250,19 @@ mod tests {
         e.forget("Bad0");
         assert!(!e.lost().iter().any(|j| j.name == "Bad0"), "a new run of the operation clears it");
         assert_eq!(e.lost().len(), KEEP);
+    }
+
+    #[test]
+    fn retain_drops_the_ends_of_operations_that_are_gone() {
+        let mut e = Ended::default();
+        e.fail("Gone", "the worker stopped without a result");
+        e.push("Gone", JobEnd::Cancelled);
+        e.fail("Kept", "the worker could not start");
+        e.retain(|n| n == "Kept");
+        assert_eq!(e.lost(), [LostJob { name: "Kept".into(), why: "the worker could not start".into() }]);
+        assert!(e.shown().is_empty());
+        e.retain(|_| false);
+        assert!(e.is_empty(), "nothing is kept for operations that are gone");
     }
 
     #[test]

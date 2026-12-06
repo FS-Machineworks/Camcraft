@@ -11,10 +11,10 @@
 //! Provenance: our own code, specced from the revD mockups of 2026-11-29
 //! (our design notes); no HSMWorks material involved.
 
-use camcraft_app::verify::Warning;
 use camcraft_app::{model, program_entry};
 use egui::{RichText, Ui};
 
+use super::check_class::{CheckClass, class};
 use crate::egui_app::colorvision;
 use crate::egui_app::theme::Tokens;
 use crate::operation_state::{OperationState, Word};
@@ -74,27 +74,6 @@ pub(crate) struct CheckRow {
     pub(crate) cause: String,
 }
 
-fn is_collision(w: &Warning) -> bool {
-    matches!(
-        w,
-        Warning::Crossing { .. }
-            | Warning::Gouge { .. }
-            | Warning::ShankHit { .. }
-            | Warning::SweepHit { .. }
-            | Warning::HolderHit { .. }
-            | Warning::RapidInStock { .. }
-            | Warning::RapidInPart { .. }
-            | Warning::AvoidHit { .. }
-            | Warning::UndercutLift { .. }
-            | Warning::StockChamferGouge { .. }
-            | Warning::StockDeburrGouge { .. }
-    ) && w.blocks_post()
-}
-
-fn is_fixture(w: &Warning) -> bool {
-    matches!(w, Warning::FixtureHit { .. } | Warning::FirstTraverseLow { fixture: true, .. }) && w.blocks_post()
-}
-
 /// What the operations' toolpaths say: how many there are, how many have a
 /// current path, and the operations whose path a check convicts.
 #[derive(Default)]
@@ -117,11 +96,16 @@ fn paths(state: &State) -> Paths {
         if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused) {
             continue;
         }
-        p.current += 1;
-        let (hit, fix) = model::with_toolpath(w, &e, |tp| {
-            (tp.warnings.iter().any(is_collision), tp.warnings.iter().any(is_fixture))
+        // One exhaustive classification (`check_class`): every warning that
+        // stops the post fails a row or leaves its operation unjudged.
+        let (hit, fix, unjudged) = model::with_toolpath(w, &e, |tp| {
+            let any = |c: CheckClass| tp.warnings.iter().any(|x| x.blocks_post() && class(x) == c);
+            (any(CheckClass::Collision), any(CheckClass::Fixture), any(CheckClass::Unjudged))
         })
-        .unwrap_or((false, false));
+        .unwrap_or((false, false, false));
+        if !unjudged {
+            p.current += 1;
+        }
         if hit {
             p.collision.push(name.clone());
         }
@@ -186,6 +170,13 @@ fn travel_row(state: &State, p: &Paths) -> CheckRow {
         let more = if problems.len() > 1 { format!(" (+{} more)", problems.len() - 1) } else { String::new() };
         return CheckRow { check, verdict: Verdict::Failed, cause: format!("{first}{more}") };
     }
+    // Each setup is judged against its own machine: a setup with none was
+    // not judged, so the program's travel did not run for it.
+    let (missing, setups) = setups_without_machine(state);
+    if missing > 0 {
+        let cause = format!("{missing} of {setups} setups have no machine: their travel was not checked.");
+        return CheckRow { check, verdict: Verdict::DidNotRun, cause };
+    }
     if let Some(why) = coverage(p) {
         return CheckRow { check, verdict: Verdict::DidNotRun, cause: why };
     }
@@ -195,16 +186,15 @@ fn travel_row(state: &State, p: &Paths) -> CheckRow {
     CheckRow { check, verdict: Verdict::Passed, cause: "Every move is within the machine's limits.".to_owned() }
 }
 
-/// Whether some setup of the document has no machine (the Issues tab's
-/// "No machine" note): the fixture check then did not run for it.
-fn machine_missing(state: &State) -> bool {
+/// How many setups have no machine to judge them against, of how many (the
+/// implicit setup counts as one). A named machine that did not load is no
+/// machine: nothing judged that setup.
+fn setups_without_machine(state: &State) -> (usize, usize) {
     let w = &state.world;
     let names = camcraft_app::setup::names(w);
     let ctxs: Vec<Option<&str>> = if names.is_empty() { vec![None] } else { names.iter().map(|n| Some(n.as_str())).collect() };
-    ctxs.into_iter().any(|ctx| {
-        let (path, machine) = camcraft_app::setup_mount::machine_of(w, ctx);
-        machine.is_none() && path.is_empty()
-    })
+    let missing = ctxs.iter().filter(|ctx| camcraft_app::setup_mount::machine_of(w, **ctx).1.is_none()).count();
+    (missing, ctxs.len())
 }
 
 /// The three rows, in order.
@@ -212,27 +202,12 @@ pub(crate) fn collect(state: &State) -> Vec<CheckRow> {
     let p = paths(state);
     let collision = from_hits(Check::Collision, &p.collision, &p, "collision");
     let travel = travel_row(state, &p);
-    let fixture = if p.fixture.is_empty() && machine_missing(state) {
+    let fixture = if p.fixture.is_empty() && setups_without_machine(state).0 > 0 {
         CheckRow { check: Check::Fixture, verdict: Verdict::DidNotRun, cause: "No machine: no fixture to check against.".to_owned() }
     } else {
         from_hits(Check::Fixture, &p.fixture, &p, "fixture collision")
     };
     vec![collision, travel, fixture]
-}
-
-/// The rows, computed once for each document version (the machine's limit
-/// check walks every move, so it does not run each frame).
-pub(crate) fn cached(ui: &Ui, state: &State) -> Vec<CheckRow> {
-    let id = egui::Id::unique("issues-card-checks");
-    let version = state.doc_version;
-    if let Some((v, rows)) = ui.ctx().data(|d| d.get_temp::<(u64, Vec<CheckRow>)>(id))
-        && v == version
-    {
-        return rows;
-    }
-    let rows = collect(state);
-    ui.ctx().data_mut(|d| d.insert_temp(id, (version, rows.clone())));
-    rows
 }
 
 /// The tab's label: "Checks", or "Checks · 1 failed".

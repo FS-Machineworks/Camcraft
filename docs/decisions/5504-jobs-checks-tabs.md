@@ -36,7 +36,10 @@ Agent: the issue worker of the account qsmits (Opus), unattended. Built on
   start, a result discarded because the operation changed while it ran,
   a staged failure for inputs that changed meanwhile) are kept by
   `gen_worker::ended`. They have no cap and no timer: they stay until the
-  operation generates again or is deleted. Their row carries the whole
+  operation generates again or is deleted. A deleted operation's ends are
+  freed at the next document change, and a new or opened document frees
+  every end of the old one, so no entry outlives its operation. Their row
+  carries the whole
   cause and names no Issues row (there is none).
 - **Short log.** Generated and cancelled ends show for 8 s and are capped
   at 6. A failure never enters this log, so no cap and no timer can hide
@@ -58,17 +61,32 @@ Agent: the issue worker of the account qsmits (Opus), unattended. Built on
   and a word: passed, failed, did not run.
   - Collision and fixture read the warnings each generation stored on its
     toolpath that block the post (`Warning::blocks_post`), the same laws
-    the post gate runs. Machine travel reads `posting::machine_checks`,
-    the source of the status line's machine vote.
+    the post gate runs. One exhaustive match (`issues_card/check_class.rs`,
+    review of #5700) places every warning kind: collision (including a low
+    first traverse into the stock and the finish envelope), fixture (a
+    fixture, a low first traverse into a fixture, a traverse under the
+    table), unjudged (a non-finite path, unjudged rest: no check passes for
+    that operation) or advisory (the kinds that never stop the post). A
+    new kind does not compile until it is placed, and a test pins the
+    split against `blocks_post` for every kind. Machine travel reads
+    `posting::machine_checks`, the source of the status line's machine
+    vote.
   - **A check passes only when it judged every operation** (each has a
     current toolpath: up to date, review or post refused) and found
     nothing. With a stale, never generated or blocked operation it says
     "did not run" and names how many. A hit fails it even then.
   - No machine: travel and fixture "did not run" (the Issues tab's note
-    says the same). A machine kind that leaves an axis outside its check
+    says the same). Travel is judged for each setup against its own
+    machine, so one setup without a machine (or with a machine file that
+    did not load) makes travel "did not run" ("1 of 2 setups have no
+    machine"), unless a judged setup already fails it. A machine kind that leaves an axis outside its check
     (the #669 notes) is "did not run", with the notes, never passed.
-  - The rows are computed once for each document version (the travel
-    check walks every move). The tab label says "Checks · 1 failed" when a
+  - The rows are computed only when their inputs change (the travel check
+    walks every move). `State` owns the cache (`checks_cache.rs`), keyed
+    by the inputs themselves: for each operation its name, state word,
+    stored generation stamp and warning counts, and each setup's machine.
+    Not `doc_version`, not a widget (#2238 frame-cost rule); a counter test
+    and a changed-input test pin it. The tab label says "Checks · 1 failed" when a
     check fails, so a failure shows without opening the tab.
   - The post gate stays the one binding verdict; the tab never lifts it.
 

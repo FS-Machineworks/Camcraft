@@ -10,7 +10,9 @@
 //! Provenance: our own code, specced from the revD mockups of 2026-11-29
 //! (our design notes); no HSMWorks material involved.
 
+pub(crate) mod check_class;
 pub(crate) mod checks;
+pub(crate) mod checks_cache;
 pub(crate) mod jobs;
 pub(crate) mod rows;
 
@@ -58,7 +60,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     let rows = rows::collect(state);
     let counts = Counts::from_rows(&rows);
     let job_rows = jobs::collect(state);
-    let check_rows = checks::cached(ui, state);
+    let check_rows = state.check_rows();
     let open = CardTab::open(ui.ctx());
     let mut cancel = false;
     ui.horizontal(|ui| {
