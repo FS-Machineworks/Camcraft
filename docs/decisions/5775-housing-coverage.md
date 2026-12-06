@@ -25,6 +25,12 @@ distance test: any radius would be an invented dimension. The line is given
 for each operation whose setup has workholding steel at all. This says more
 than a distance test would, never less.
 
+**Milling spindles only.** The line and the note are given only for a
+mill or a mill-turn (and for no machine, which reads as the default
+mill). A plasma, waterjet, laser or EDM head and a lathe turret have no
+spindle housing to be missing; a line there would be noise (the quick
+gate showed it in `mcp_plasma` and `plasma_gate`).
+
 **Considered and dropped.**
 - A default housing size: invents machine dimensions; refused by the issue.
 - Blocking the post: the issue asks for a coverage statement, and the
