@@ -1,5 +1,6 @@
 //! The scoped salt of #5821: the 2D Pocket, 2D Offset and 2D Adaptive
-//! with a "Pass starts at" Inside or Outside on a model stock read the
+//! with any "Pass starts at" (Auto too: it resolves to Inside or Outside
+//! from the same footprint) on a model stock read the
 //! stock's whole silhouette now (a flange between two footprint slices
 //! counts), so the entry they emit can move on unchanged inputs. A cache
 //! a project saved before that holds the old plunge and its verdicts: it
@@ -12,7 +13,6 @@ use std::hash::Hasher;
 use flecs_ecs::prelude::World;
 
 use super::OpParams;
-use crate::machining2d::PassStart;
 use crate::model;
 use crate::stock::StockShape;
 
@@ -20,14 +20,10 @@ use crate::stock::StockShape;
 pub(super) const SALT: &[u8] = b"air-room-real-stock-5821";
 
 /// Whether the op's air entry reads a model stock's silhouette: a 2D area
-/// kind off Auto on a stock made from a model (a box or a bar has no
+/// kind, whatever its pass start, on a stock made from a model (a box or a bar has no
 /// flange, so its output is unchanged).
 pub(super) fn applies(world: &World, setup: Option<&str>, params: &OpParams) -> bool {
-    let start = match params {
-        OpParams::Pocket { pass_start, .. } | OpParams::Offset2D { pass_start, .. } | OpParams::Adaptive2D { pass_start, .. } => *pass_start,
-        _ => return false,
-    };
-    start != PassStart::Auto
+    matches!(params, OpParams::Pocket { .. } | OpParams::Offset2D { .. } | OpParams::Adaptive2D { .. })
         && crate::setup::stock_entity(world, setup)
             .is_some_and(|e| matches!(model::stock_def_of(world, &e), Some(StockShape::FromModel { .. })))
 }
@@ -44,6 +40,7 @@ mod tests {
     use super::*;
     use crate::commands::{History, ImportModel, SetStock};
     use crate::geometry::{Point3, cube};
+    use crate::machining2d::PassStart;
     use crate::operation::{OpType, seed_params};
     use crate::schema::Location;
 
@@ -70,7 +67,7 @@ mod tests {
         a.finish() != b.finish()
     }
 
-    /// Only a 2D area kind off Auto on a model stock moves.
+    /// Only a 2D area kind on a model stock moves (Auto too).
     #[test]
     fn only_a_start_side_2d_kind_on_a_model_stock_moves() {
         let model = world(StockShape::FromModel { source: "blank".into() });
@@ -78,7 +75,8 @@ mod tests {
         for kind in [OpType::Pocket, OpType::Offset2D, OpType::Adaptive2D] {
             assert!(salted(&model, &with_start(kind, PassStart::Outside)), "{kind:?} Outside, model stock");
             assert!(salted(&model, &with_start(kind, PassStart::Inside)), "{kind:?} Inside, model stock");
-            assert!(!salted(&model, &with_start(kind, PassStart::Auto)), "{kind:?} Auto keeps its stamp");
+            assert!(salted(&model, &with_start(kind, PassStart::Auto)), "{kind:?} Auto, model stock: it resolves from the same footprint");
+            assert!(!salted(&boxed, &with_start(kind, PassStart::Auto)), "{kind:?} Auto on a box keeps its stamp");
             assert!(!salted(&boxed, &with_start(kind, PassStart::Outside)), "{kind:?} on a box keeps its stamp");
         }
         assert!(!salted(&model, &seed_params(OpType::Contour.ordinal())), "another kind keeps its stamp");

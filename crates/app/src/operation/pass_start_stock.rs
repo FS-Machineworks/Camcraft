@@ -34,5 +34,8 @@ pub(super) fn footprint(
             (local, sliced)
         }
     };
+    if super::air_stock::footprint_only() {
+        return sliced;
+    }
     super::air_stock::silhouette(facets.as_deref(), sliced.as_ref()).or(sliced)
 }

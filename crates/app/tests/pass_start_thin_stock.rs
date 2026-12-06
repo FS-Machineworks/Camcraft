@@ -46,7 +46,7 @@ fn world(flange: Option<Fl>) -> (World, History) {
 
 /// A 2D Pocket (rings) or a 2D Offset, Pass starts at Outside, arc entry,
 /// Outside containment over the part's top face, levels Z 30 and Z 20.
-fn params(kind: OpType) -> OpParams {
+fn params_start(kind: OpType, start: PassStart) -> OpParams {
     let mut p = pocket(40.0, 20.0);
     if let OpParams::Pocket { strategy, .. } = &mut p {
         *strategy = PocketStrategy::OffsetRings;
@@ -58,7 +58,7 @@ fn params(kind: OpType) -> OpParams {
         OpParams::Pocket { pass_start, entry, stepdown, .. }
         | OpParams::Offset2D { pass_start, entry, stepdown, .. }
         | OpParams::Adaptive2D { pass_start, entry, stepdown, .. } => {
-            *pass_start = PassStart::Outside;
+            *pass_start = start;
             *entry = Entry3D::Arc;
             *stepdown = 10.0;
         }
@@ -68,8 +68,12 @@ fn params(kind: OpType) -> OpParams {
 }
 
 fn generated(world: &World, h: &mut History, kind: OpType) -> Result<(Toolpath, Vec<String>), String> {
+    generated_start(world, h, kind, PassStart::Outside)
+}
+
+fn generated_start(world: &World, h: &mut History, kind: OpType, start: PassStart) -> Result<(Toolpath, Vec<String>), String> {
     let src = sel("part", top_face(world, "part", 20.0));
-    let p = params(kind);
+    let p = params_start(kind, start);
     let area = AreaControls { containment: Some(Containment::Outside), ..Default::default() };
     h.execute(world, CreateOperation::new(world, "Op", TOOL, src, p.clone()).expect("create"));
     h.execute(world, EditOperationParams::with_area(world, "Op", p, area).expect("area"));
@@ -190,4 +194,22 @@ fn offset_keeps_the_air_entry_beside_a_flange_it_clears() {
 #[test]
 fn adaptive_keeps_the_air_entry_beside_a_flange_it_clears() {
     kept_beside_narrow_flange(OpType::Adaptive2D);
+}
+
+/// The 2D Offset with "Pass starts at" Auto round the part resolves its
+/// side from the same stock footprint (#3744), so it reads the flange too:
+/// it never goes down over the wide flange (it enters elsewhere, or is
+/// refused by name), and (d4) holds nothing.
+#[test]
+fn offset_auto_never_goes_down_through_the_wide_flange() {
+    let (w, mut h) = world(Some(FLANGE));
+    match generated_start(&w, &mut h, OpType::Offset2D, PassStart::Auto) {
+        Err(e) => assert!(e.contains("no air room"), "a refusal names the air room: {e}"),
+        Ok((path, warns)) => {
+            let hits = descents_onto_flange(FLANGE, &path);
+            assert!(hits.is_empty(), "Auto: axial descents onto the flange: {hits:?}");
+            let held: Vec<_> = warns.iter().filter(|w| w.contains("CenterCutPlunge") || w.contains("RapidInStock")).collect();
+            assert!(held.is_empty(), "Auto: {held:?}");
+        }
+    }
 }

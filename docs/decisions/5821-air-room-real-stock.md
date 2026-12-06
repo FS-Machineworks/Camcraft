@@ -14,7 +14,8 @@
    footprint joined with the shadow of its down-facing faces) in the
    operation's frame. `AirRoom::new` grows its plunge point from that
    region's bounds, so the plunge "in air" stands off a flange between two
-   slices too. A prism stock gives the same region as before (byte-identical).
+   slices too. A prism stock gives the same area as before (the probed box and no-flange
+   outputs hash the same).
 3. Where the air room then has no lead from the air to the part that does
    not cross the flange, the level is refused by name (`no air room for an
    Outside entry`), never entered by a silent plunge. The cutter-centre
@@ -25,9 +26,20 @@
    net for any path that still goes down into that stock.
 5. **Cache stamp.** The emitted entry moves on unchanged inputs, so a
    scoped salt (`stamp_air_stock`, `air-room-real-stock-5821`) is written
-   for those three kinds off Auto on a model stock. A box or bar stock and
+   for those three kinds on a model stock, Auto too (Auto round a part
+   resolves Inside or Outside from the same footprint, so its output and its
+   (d4) verdict move). A box or bar stock and
    every other kind keep their stamp. Chosen over a bump of
    `GENERATOR_OUTPUT_VERSION` (less churn; the #5789 bump stays free).
+
+**New refusals (named, safe).** A one-sided flange wider than the body on any
+side refuses Outside (the air room is the silhouette's bounds). A 2D Offset
+with Auto on a thin flange near the pass start resolves to Outside and now
+refuses by name, with no fallback to Inside; it generated before, through the
+flange. Tilted ops on a box or cylinder stock: the 16-slice footprint misses
+up to about 1 mm at the extremes of a tilted prism, so the air room can grow by
+that much with no salt; named as a limit (the plunge stands off by r plus the
+approach).
 
 **The 2D Pocket.** On a rings start the 2D Pocket passes no stock to its
 ladder on `main` (`StartSide::from`), so its Outside Arc entry is already
