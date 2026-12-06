@@ -252,6 +252,13 @@ impl Workspace {
             setups::apply_ask(state, self, ask);
         }
         self.fold_issues_on_simulate(state);
+        // #5887: a failed generation, or a click on a Browser row's
+        // "failed" word, opens the Issues card at that operation's row. The
+        // card is a layout change: it takes no focus from a text field.
+        if let Some(name) = state.issues_view.reveal.take() {
+            self.unfold(&Tab::Issues);
+            state.issues_view.arrive(name);
+        }
         state.panels_open = self.panels_open();
         // #2262: the card's own close takes the panel away too, so the
         // flag follows.
