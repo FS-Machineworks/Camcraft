@@ -25,7 +25,7 @@ fn quad(f: &mut Vec<Triangle>, a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3
 
 /// Vertical walls around `r` from `z0` to `z1`, facing out (`out`) or in.
 fn walls(f: &mut Vec<Triangle>, r: Rect, z0: f64, z1: f64, out: bool) {
-    let mut v = vec![(r.0, r.1), (r.2, r.1), (r.2, r.3), (r.0, r.3)];
+    let mut v = [(r.0, r.1), (r.2, r.1), (r.2, r.3), (r.0, r.3)];
     if !out {
         v.reverse();
     }
