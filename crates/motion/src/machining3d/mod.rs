@@ -141,6 +141,6 @@ pub use params::{engagement_step, Entry3D, Pocket3DParams};
 pub use picked::pocket3d_picked;
 pub use predrilled::{PREDRILLED_HSM, PREDRILLED_NOT_CENTER_CUTTING, PREDRILLED_PASS_START, pocket3d_predrilled};
 pub use rest::material_above;
-pub use skin_lift::{feed_through_skin, SKIN_CLEAR, SKIN_FED};
+pub use skin_lift::{feed_through_skin, SkinFeeds, SKIN_CLEAR, SKIN_FED};
 pub use tool_fit::{FIT_STEP, SKIPPED_LEVELS};
 pub use troch::{TROCH_SETTINGS, pocket3d_trochoidal};

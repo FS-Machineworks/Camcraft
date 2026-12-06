@@ -1,58 +1,89 @@
 ## #5680 - A 3D Pocket link beside a wall an earlier operation left stock on feeds through that stock, and verify convicts a rapid through it
 
-**What was decided.** An operation's "skin law" holds when the operations
-ahead in the setup left more stock on the walls than this 3D Pocket keeps
-(the largest `stock_to_leave` of the cutting operations ahead, against its
-own). Under that law:
+**What was decided.** The "skin law" of a 3D Pocket holds when the
+operations ahead of it in the setup left more stock on the walls than this
+3D Pocket keeps. The leave ahead is the largest `stock_to_leave` of the
+cutting operations ahead, compared with this operation's own. Under that
+law:
 
-- **Generator.** Each vertical rapid of the 3D Pocket path (pass-end lift,
-  level link, exit, or a drop) is read against the part. If part material
-  within `tool radius + leave ahead` of the axis stands above the rapid's
-  lower end and above the operation's Top, the cutter's edge is in that
-  skin. The rapid becomes a feed at the plunge feed up to 1 mm above the
-  skin, then a rapid for the rest of the way. The end points and the line
-  stay the same. The skin's top is the part top plus the leave ahead, or
-  the rest grid's highest column within that reach, whichever is higher.
-  The path carries a note that says so.
-- **Verify.** The same law runs after the other rapid laws. A vertical
-  rapid that runs through the skin is convicted as `rapid_in_stock`
-  (`Warning::RapidInStock`), which blocks the post. No prior-grid
-  acquittal runs after it.
+- **What the operation cleared itself.**
+  - Each feed of the path clears the skin at the spots it passed within
+    0.05 mm in XY. At each spot it clears a band from its own height up one
+    flute length.
+  - The bands of the feeds before a vertical rapid add up from the rapid's
+    lower end, and stop at the first gap. That height is what this
+    operation cleared at the rapid's axis.
+- **Generator.**
+  - Each vertical rapid of the path is read against the part: a pass-end
+    lift, a level link, the exit or a drop.
+  - The cutter's edge is in the skin when part material within
+    `tool radius + leave ahead` of the axis stands above that cleared
+    height, and the rapid reaches above it.
+  - Such a rapid becomes a feed up to 1 mm above the skin, then a rapid
+    for the rest of the way. Up runs at the retract feed (or the plunge
+    feed if none is set), down at the plunge feed.
+  - The end points and the line stay the same.
+  - The skin's top is the part top plus the leave ahead, or the rest
+    grid's highest column within that reach, whichever is higher.
+  - The path carries a note that says so.
+  - A rapid that has no usable feed stays as it is.
+- **Verify.**
+  - The same law runs after the other rapid laws. A vertical rapid
+    through the skin is convicted as `rapid_in_stock`
+    (`Warning::RapidInStock`), which blocks the post.
+  - No prior-grid acquittal runs after it.
+  - One tolerance (`VERTICAL_TOL`, 1e-6 mm in XY) says which rapids are
+    vertical, for both the generator and verify.
 
 **Why.**
-- The rest grid's cell is an eighth of the smallest tool radius ahead
-  (3.125 mm for the issue's D50). It cannot hold a 0.3 mm or a 2 mm skin,
-  so the law reads the part's exact facets: the skin is within the leave
-  of the part.
-- Taking the operation's Top as the floor keeps every path whose Top is
-  at or above the wall top byte for byte. That operation's own upper
-  levels cleared the skin as they rode the wall.
-- A feed through the skin is what the shop does when it cannot step off.
-  It keeps the move on the same line, so no new collision or crossing can
-  appear.
+- **Exact facets, not the rest grid.** The rest grid's cell is an eighth
+  of the smallest tool radius ahead (3.125 mm for the issue's D50). It
+  cannot hold a 0.3 mm or a 2 mm skin. So the law reads the part's exact
+  facets: the skin is within the leave of the part.
+- **The path's own feeds, not its Top.** The operation's Top does not say
+  what the operation cleared. Behind a rough, the rest mask does not see
+  the skin either, so a 3D Pocket from a Top above the wall skips the
+  levels beside it. The pre-review's case shows this: a Top of 80 cut only
+  at Z75 and Z15.001 beside the tower. The gap is between them.
+- **Good paths stay as they are.** A path whose levels rode the wall
+  without a gap (stepdown under the flute length) cleared the skin itself.
+  It stays byte for byte. No catalog `.nc` moved.
+- **Feed, not a step-off.** A feed through the skin is what the shop does
+  when it cannot step off. It keeps the move on the same line, so no new
+  collision or crossing can appear.
 
 **Considered and dropped.**
+- Taking the operation's Top as the floor of the law (the first version
+  of this PR). It hides the skin behind a Top at or above the wall, as
+  above.
 - Stepping off the wall sideways before the lift. This needs a free
   direction at every pass end, which is a new linking algorithm for each
   strategy, and the step itself could cross the skin.
 - Reading the skin from the rest grid alone. It is too coarse, as the
   numbers above show.
 - A new warning variant. `rapid_in_stock` already names the fault and
-  already blocks the post on every surface (the post refusal, MCP, UI).
-- Applying the law to other operation kinds. Their Top is not a level
-  ladder's Top. A contour or finish that rides the wall removes the skin
-  as it goes, so the same floor would convict good paths. This stays
-  limited to the 3D Pocket.
+  already blocks the post on every surface: the post refusal, MCP and the
+  UI.
+- Applying the law to other operation kinds. A contour or finish rides
+  the wall in its own way. This stays limited to the 3D Pocket, the kind
+  of the issue.
 
 **Known limits.**
-- The leave ahead is the largest one in the program ahead. If a later
-  operation ahead already removed that skin, the link is fed where a
-  rapid would have been safe. This is slower, never unsafe.
-- An upper level of this operation that skipped a stretch of wall (a tool
-  that did not fit there) is not modelled. Such a stretch below the Top is
-  read as cleared.
-- A posed (tilted) operation reads no prior, so the law does not run for
-  it.
+- **The largest leave ahead.** The law takes the largest leave in the
+  program ahead. If a later operation ahead already removed that skin, the
+  link is fed where a rapid would have been safe. This is slower, never
+  unsafe.
+- **Feeds counted only near the axis.** A feed of the operation counts
+  only where it passed within 0.05 mm of the rapid's axis. On a drafted
+  wall the levels above pass farther off, so their bands do not count, and
+  the link is fed. This is slower, never unsafe.
+- **Horizontal rapids are outside the law.** A retract plane set low
+  (above the Top, but inside the skin) gives horizontal hops through the
+  skin. The existing rapid laws convict those as `rapid_in_stock`. The post
+  is refused by name, not passed. Choose a retract plane above the skin, or
+  the clearance plane.
+- **Posed operations.** A posed (tilted) operation reads no prior, so the
+  law does not run for it.
 
 **Cost to change later.** Small. One function each in
 `camcraft-motion::machining3d::skin_lift` and

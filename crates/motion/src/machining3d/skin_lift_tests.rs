@@ -27,20 +27,23 @@ fn mv(kind: MoveKind, from: [f64; 3], to: [f64; 3]) -> Move {
 }
 
 /// A pass along the tower's wall at X-55 (axis 25 from it), the lift at
-/// its end, the hop and a drop at the wall again.
+/// its end, the hop, a drop at the wall again, a pass out into the open
+/// and the lift there.
 fn issue_path() -> Toolpath {
     let mut p = Toolpath::default();
     p.moves.push(mv(MoveKind::Feed, [-55.0, -40.0, 15.001], [-55.0, 0.0, 15.001]));
     p.moves.push(mv(MoveKind::Rapid, [-55.0, 0.0, 15.001], [-55.0, 0.0, 100.0]));
     p.moves.push(mv(MoveKind::Rapid, [-55.0, 0.0, 100.0], [-54.995, 10.0, 100.0]));
     p.moves.push(mv(MoveKind::Rapid, [-54.995, 10.0, 100.0], [-54.995, 10.0, 15.001]));
-    p.moves.push(mv(MoveKind::Rapid, [-54.995, 10.0, 15.001], [-120.0, 10.0, 15.001]));
+    p.moves.push(mv(MoveKind::Feed, [-54.995, 10.0, 15.001], [-120.0, 10.0, 15.001]));
     p.moves.push(mv(MoveKind::Rapid, [-120.0, 10.0, 15.001], [-120.0, 10.0, 100.0]));
     p
 }
 
+const FEEDS: SkinFeeds = SkinFeeds { up: 1500.0, down: 1200.0 };
+
 fn law(prior: f64) -> LeaveLaw {
-    match LeaveLaw::of(25.0, prior, 0.0, 15.6) {
+    match LeaveLaw::of(25.0, prior, 0.0, 14.0) {
         Some(l) => l,
         None => panic!("the skin law stands for a leave of {prior} ahead"),
     }
@@ -50,16 +53,18 @@ fn law(prior: f64) -> LeaveLaw {
 fn the_lift_and_the_drop_at_the_wall_feed_through_the_skin() {
     let f = tower();
     let mut p = issue_path();
-    let n = feed_through_skin(&mut p, &f, &law(0.3), None, f64::NEG_INFINITY, 1200.0);
+    let n = feed_through_skin(&mut p, &f, &law(0.3), None, f64::NEG_INFINITY, FEEDS);
     assert_eq!(n, 2);
     let k: Vec<(MoveKind, f64, f64)> = p.moves.iter().map(|m| (m.kind, m.from.z, m.to.z)).collect();
-    let top = 75.0 + 0.3 + SKIN_CLEAR;
-    assert_eq!(k[1], (MoveKind::Feed, 15.001, top));
-    assert_eq!(k[2], (MoveKind::Rapid, top, 100.0));
-    assert_eq!(k[4], (MoveKind::Rapid, 100.0, top));
-    assert_eq!(k[5], (MoveKind::Feed, top, 15.001));
-    assert_eq!(p.moves[1].feed, Some(1200.0));
-    // The lift out in the open is untouched.
+    // The skin's top Z75.3, and the 1 mm over it: Z76.3.
+    let top = 76.3;
+    assert!((k[1].2 - top).abs() < 1e-9 && k[1].0 == MoveKind::Feed && k[1].1 == 15.001, "{:?}", k[1]);
+    assert!((k[2].1 - top).abs() < 1e-9 && k[2].0 == MoveKind::Rapid && k[2].2 == 100.0, "{:?}", k[2]);
+    assert!((k[4].2 - top).abs() < 1e-9 && k[4].0 == MoveKind::Rapid && k[4].1 == 100.0, "{:?}", k[4]);
+    assert!((k[5].1 - top).abs() < 1e-9 && k[5].0 == MoveKind::Feed && k[5].2 == 15.001, "{:?}", k[5]);
+    // Up at the retract feed, down at the plunge feed.
+    assert_eq!((p.moves[1].feed, p.moves[5].feed), (Some(1500.0), Some(1200.0)));
+    // The lift out in the open, after the pass there, is untouched.
     assert_eq!(k[7], (MoveKind::Rapid, 15.001, 100.0));
     assert_eq!(p.moves.len(), 8);
     assert!(p.notes.iter().any(|n| n == SKIN_FED));
@@ -73,8 +78,10 @@ fn the_lift_and_the_drop_at_the_wall_feed_through_the_skin() {
 fn stock_no_operation_faced_raises_the_feed_stretch() {
     let f = tower();
     let mut p = issue_path();
-    feed_through_skin(&mut p, &f, &law(2.0), None, 80.0, 1200.0);
-    assert_eq!((p.moves[1].kind, p.moves[1].to.z), (MoveKind::Feed, 80.0 + SKIN_CLEAR));
+    feed_through_skin(&mut p, &f, &law(2.0), None, 80.0, FEEDS);
+    // The stock top Z80, and the 1 mm over it.
+    assert_eq!(p.moves[1].kind, MoveKind::Feed);
+    assert!((p.moves[1].to.z - 81.0).abs() < 1e-9, "{:?}", p.moves[1]);
 }
 
 #[test]
@@ -83,22 +90,39 @@ fn the_fed_path_is_clean_under_verify_and_the_raw_one_is_convicted() {
     let l = law(2.0);
     let raw = issue_path();
     let mut warns = Vec::new();
-    convict_rapids_through_leave(&raw, &f, &l, 1e-6, &mut warns);
+    convict_rapids_through_leave(&raw, &f, &l, &mut warns);
     assert_eq!(warns, vec![Warning::RapidInStock { at: 1 }, Warning::RapidInStock { at: 3 }]);
     let mut fixed = issue_path();
-    feed_through_skin(&mut fixed, &f, &l, None, f64::NEG_INFINITY, 1200.0);
+    feed_through_skin(&mut fixed, &f, &l, None, f64::NEG_INFINITY, FEEDS);
     let mut warns = Vec::new();
-    convict_rapids_through_leave(&fixed, &f, &l, 1e-6, &mut warns);
+    convict_rapids_through_leave(&fixed, &f, &l, &mut warns);
     assert!(warns.is_empty(), "{warns:?}");
 }
 
 #[test]
-fn no_skin_ahead_keeps_the_path_byte_for_byte() {
-    assert!(LeaveLaw::of(25.0, 0.3, 0.3, 15.6).is_none());
-    // A Top above the wall: the op cleared the skin itself.
+fn levels_that_cleared_the_wall_keep_the_path_byte_for_byte() {
+    assert!(LeaveLaw::of(25.0, 0.3, 0.3, 14.0).is_none());
+    // Levels from Z75 down every 6 mm rode the wall under 14 mm flutes: no skin left.
     let f = tower();
-    let Some(high) = LeaveLaw::of(25.0, 0.3, 0.0, 80.0) else { panic!("law") };
+    let mut p = Toolpath::default();
+    for k in 0..11 {
+        let z = 75.0 - 6.0 * f64::from(k);
+        p.moves.push(mv(MoveKind::Feed, [-55.0, -40.0, z], [-55.0, 0.0, z]));
+    }
+    p.moves.extend(issue_path().moves);
+    let before = p.clone();
+    // The drop at (-54.995, 10) is off the passes' line: it alone is fed.
+    assert_eq!(feed_through_skin(&mut p, &f, &law(0.3), None, 80.0, FEEDS), 1);
+    assert_eq!(p.moves[..12], before.moves[..12]);
+    assert_eq!(p.moves[12], before.moves[12]);
+}
+
+#[test]
+fn a_link_without_a_usable_feed_stays_for_verify_to_refuse() {
+    let f = tower();
     let mut p = issue_path();
-    assert_eq!(feed_through_skin(&mut p, &f, &high, None, 80.0, 1200.0), 0);
-    assert_eq!(p, issue_path());
+    let n = feed_through_skin(&mut p, &f, &law(0.3), None, f64::NEG_INFINITY, SkinFeeds { up: f64::NAN, down: 1200.0 });
+    // Only the drop is fed; the lift stays a rapid.
+    assert_eq!(n, 1);
+    assert_eq!(p.moves[1], issue_path().moves[1]);
 }

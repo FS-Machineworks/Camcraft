@@ -281,7 +281,7 @@ pub use air::cuts_no_material;
 pub use prior::{acquit_by_prior, acquit_plunge_by_prior, prior_surface};
 pub use undercut::acquit_undercut_by_prior;
 pub use prior_traverse::{acquit_traverses_by_prior, Traverse};
-pub use prior_leave::{convict_rapids_through_leave, part_top_in_disc, LeaveLaw, LEAVE_TOL};
+pub use prior_leave::{convict_rapids_through_leave, is_vertical_rapid, part_top_in_disc, LeaveLaw, FEED_NEAR, LEAVE_TOL, VERTICAL_TOL};
 pub use traverse_solids::acquit_traverses_by_solids;
 pub use stock_top::acquit_by_stock_top;
 pub use laws::{

@@ -3,57 +3,152 @@
 //! The setup's earlier operations leave `prior_leave` of stock on every
 //! wall they finished. A later operation that keeps less (`own_leave`)
 //! rides those walls closer: its cutter's edge stands inside that skin.
-//! Where such an operation starts below the top of the wall (its Top,
-//! `floor_z`), the skin above its Top is still there, and a vertical
-//! rapid at the wall runs the cutter up or down through it. The rest
+//! Its own flutes clear the skin only where its own feeds passed the
+//! same spot: each feed clears the band from its height up one flute
+//! length. Above the first gap in those bands the skin still stands, and
+//! a vertical rapid there runs the cutter's edge through it. The rest
 //! grid cannot see a skin this thin (its cell is an eighth of the
-//! smallest radius ahead), so the law reads the part itself: the skin is
-//! within `prior_leave` of the part, so the cutter meets it exactly where
-//! part material stands within `radius + prior_leave` of its axis.
+//! smallest radius ahead), so the law reads the part itself: the skin
+//! is within `prior_leave` of the part, so the cutter meets it where part
+//! material stands within `radius + prior_leave` of its axis.
 
 use super::types::Warning;
 
-use crate::cl::{MoveKind, Toolpath};
+use crate::cl::{ArcPlane, Move, MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
 
 /// Below this the two leaves are the same number: no skin is left.
 pub const LEAVE_TOL: f64 = 1e-3;
 
+/// A rapid whose XY moves no more than this is vertical, for the
+/// generator and for verify alike.
+pub const VERTICAL_TOL: f64 = 1e-6;
+
+/// A feed of the operation clears the skin at a rapid's axis only when it
+/// passed this close to it (mm, in XY).
+pub const FEED_NEAR: f64 = 0.05;
+
 /// The skin law of one operation: its cutter's radius, the largest leave
-/// of the operations ahead, its own leave and its Top.
+/// of the operations ahead, its own leave and its flute length.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LeaveLaw {
     pub radius: f64,
     pub prior_leave: f64,
     pub own_leave: f64,
-    pub floor_z: f64,
+    pub flute: f64,
 }
 
 impl LeaveLaw {
     /// `Some` only when an earlier operation left more than this one keeps
     /// and every number is a number: with no thicker skin ahead there is
-    /// nothing to read, and the path is what it was.
+    /// nothing to read, and the path is what it was. A flute length that
+    /// is not a positive number clears nothing above a feed's own height.
     #[must_use]
-    pub fn of(radius: f64, prior_leave: f64, own_leave: f64, floor_z: f64) -> Option<Self> {
+    pub fn of(radius: f64, prior_leave: f64, own_leave: f64, flute: f64) -> Option<Self> {
         let own = if own_leave.is_finite() { own_leave.max(0.0) } else { 0.0 };
-        (radius.is_finite() && radius > 0.0 && prior_leave.is_finite() && floor_z.is_finite() && prior_leave > own + LEAVE_TOL)
-            .then_some(Self { radius, prior_leave, own_leave: own, floor_z })
+        let flute = if flute.is_finite() { flute.max(0.0) } else { 0.0 };
+        (radius.is_finite() && radius > 0.0 && prior_leave.is_finite() && prior_leave > own + LEAVE_TOL)
+            .then_some(Self { radius, prior_leave, own_leave: own, flute })
     }
 
-    /// The top of the skin a vertical rapid at (`x`, `y`) between `lo`
-    /// and `hi` runs through: `Some(part top + prior_leave)` when part
-    /// material within `radius + prior_leave` of the axis stands above
-    /// the rapid's lower end (and above the operation's Top) - the skin
-    /// on it is then in the cutter's way. `None` is a clear rapid.
+    /// The top of the skin that the vertical rapid `moves[at]` runs
+    /// through: `Some(part top + prior_leave)` when part material within
+    /// `radius + prior_leave` of its axis stands above the height the
+    /// feeds before it cleared there (from its lower end up), and the
+    /// rapid reaches above that height. `None` is a clear rapid, or a move
+    /// that is not a vertical rapid.
     #[must_use]
-    pub fn skin_top(&self, facets: &[Triangle], x: f64, y: f64, lo: f64, hi: f64) -> Option<f64> {
-        if !(x.is_finite() && y.is_finite() && lo.is_finite() && hi.is_finite() && hi > lo) {
+    pub fn skin_top(&self, facets: &[Triangle], moves: &[Move], at: usize) -> Option<f64> {
+        let m = moves.get(at)?;
+        if !is_vertical_rapid(m) {
+            return None;
+        }
+        let (x, y) = (m.from.x, m.from.y);
+        let (lo, hi) = (m.from.z.min(m.to.z), m.from.z.max(m.to.z));
+        if !(x.is_finite() && y.is_finite() && lo.is_finite() && hi.is_finite()) {
             return None;
         }
         let rho = self.radius + self.prior_leave - LEAVE_TOL;
         let top = part_top_in_disc(facets, x, y, rho)? + self.prior_leave;
-        (top > lo.max(self.floor_z) + LEAVE_TOL).then_some(top)
+        if top <= lo + LEAVE_TOL {
+            return None;
+        }
+        let cleared = self.cleared_to(moves.get(..at).unwrap_or(&[]), x, y, lo);
+        (top > cleared + LEAVE_TOL && hi > cleared + LEAVE_TOL).then_some(top)
     }
+
+    /// The height up to which the feeds in `before` cleared the skin at
+    /// (`x`, `y`), from `lo` up without a gap. A feed's stretch within
+    /// [`FEED_NEAR`] clears from its lowest height there up one flute
+    /// length over its highest.
+    fn cleared_to(&self, before: &[Move], x: f64, y: f64, lo: f64) -> f64 {
+        let mut bands: Vec<(f64, f64)> = before
+            .iter()
+            .filter(|m| m.kind != MoveKind::Rapid)
+            .filter_map(|m| heights_near(m, x, y, FEED_NEAR))
+            .map(|(a, b)| (a, b + self.flute))
+            .filter(|(a, b)| a.is_finite() && b.is_finite() && b >= a)
+            .collect();
+        bands.sort_by(|p, q| p.0.total_cmp(&q.0));
+        let mut top = lo;
+        for (a, b) in bands {
+            if a > top + LEAVE_TOL {
+                break;
+            }
+            top = top.max(b);
+        }
+        top
+    }
+}
+
+/// A straight rapid that changes Z and moves no more than
+/// [`VERTICAL_TOL`] in XY.
+#[must_use]
+pub fn is_vertical_rapid(m: &Move) -> bool {
+    m.kind == MoveKind::Rapid
+        && m.arc.is_none()
+        && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= VERTICAL_TOL
+        && (m.to.z - m.from.z).abs() > VERTICAL_TOL
+}
+
+/// The lowest and highest Z of move `m` where it passes within `near` of
+/// (`x`, `y`) in XY, or `None` where it does not. A straight move reads
+/// its stretch inside the circle; an XY arc its end points inside and,
+/// where its sweep crosses the point's bearing near the circle, the Z
+/// there; an arc in another plane its end points only.
+fn heights_near(m: &Move, x: f64, y: f64, near: f64) -> Option<(f64, f64)> {
+    let mut zs: Vec<f64> = Vec::new();
+    match m.arc {
+        None => {
+            let (s0, s1) = edge_inside(m.from, m.to, x, y, near * near)?;
+            zs.push(m.from.z + (m.to.z - m.from.z) * s0);
+            zs.push(m.from.z + (m.to.z - m.from.z) * s1);
+        }
+        Some(a) => {
+            for p in [m.from, m.to] {
+                if (p.x - x).hypot(p.y - y) <= near {
+                    zs.push(p.z);
+                }
+            }
+            if a.plane == ArcPlane::Xy {
+                let (cx, cy) = (a.center.x, a.center.y);
+                let r = (m.from.x - cx).hypot(m.from.y - cy);
+                let d = (x - cx).hypot(y - cy);
+                if (d - r).abs() <= near {
+                    let ang = |px: f64, py: f64| (py - cy).atan2(px - cx);
+                    let (a0, a1, ap) = (ang(m.from.x, m.from.y), ang(m.to.x, m.to.y), ang(x, y));
+                    let span = |s: f64, e: f64| (e - s).rem_euclid(std::f64::consts::TAU);
+                    let (part, whole) = if a.ccw { (span(a0, ap), span(a0, a1)) } else { (span(ap, a0), span(a1, a0)) };
+                    if whole > 0.0 && part <= whole {
+                        zs.push(m.from.z + (m.to.z - m.from.z) * (part / whole));
+                    }
+                }
+            }
+        }
+    }
+    let lo = zs.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = zs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    (lo <= hi).then_some((lo, hi))
 }
 
 /// The highest part point within `rho` of the vertical line through
@@ -153,21 +248,14 @@ fn in_projection(t: &Triangle, px: f64, py: f64) -> bool {
 }
 
 /// Law (d) for the skin (#5680): every vertical rapid of `path` that runs
-/// through the stock an earlier operation left on a wall is convicted as
+/// through the stock an earlier operation left on a wall, above what the
+/// path's own feeds cleared there, is convicted as
 /// [`Warning::RapidInStock`] - up or down, the cutter's edge drags through
 /// that metal at rapid. A rapid already convicted keeps its one warning.
-pub fn convict_rapids_through_leave(path: &Toolpath, facets: &[Triangle], law: &LeaveLaw, z_tol: f64, warns: &mut Vec<Warning>) {
-    for (at, m) in path.moves.iter().enumerate() {
-        if m.kind != MoveKind::Rapid || m.arc.is_some() {
-            continue;
-        }
-        let (dx, dy) = (m.to.x - m.from.x, m.to.y - m.from.y);
-        if dx * dx + dy * dy > z_tol * z_tol || (m.to.z - m.from.z).abs() <= z_tol {
-            continue;
-        }
-        let (lo, hi) = (m.from.z.min(m.to.z), m.from.z.max(m.to.z));
+pub fn convict_rapids_through_leave(path: &Toolpath, facets: &[Triangle], law: &LeaveLaw, warns: &mut Vec<Warning>) {
+    for at in 0..path.moves.len() {
         let w = Warning::RapidInStock { at };
-        if law.skin_top(facets, m.from.x, m.from.y, lo, hi).is_some() && !warns.contains(&w) {
+        if law.skin_top(facets, &path.moves, at).is_some() && !warns.contains(&w) {
             warns.push(w);
         }
     }

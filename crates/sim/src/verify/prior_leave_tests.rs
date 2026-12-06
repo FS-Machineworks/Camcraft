@@ -1,7 +1,8 @@
 //! #5680: the skin law's geometry and its conviction, on the issue's tower.
 
 use super::*;
-use crate::cl::Move;
+use crate::cl::ArcMove;
+use crate::geo2d::Point2;
 
 fn tri(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> Triangle {
     Triangle::new(Point3::new(a[0], a[1], a[2]), Point3::new(b[0], b[1], b[2]), Point3::new(c[0], c[1], c[2]))
@@ -25,6 +26,26 @@ fn rapid(from: [f64; 3], to: [f64; 3]) -> Move {
     Move::new(MoveKind::Rapid, Point3::new(from[0], from[1], from[2]), Point3::new(to[0], to[1], to[2]), None)
 }
 
+fn feed(from: [f64; 3], to: [f64; 3]) -> Move {
+    Move::new(MoveKind::Feed, Point3::new(from[0], from[1], from[2]), Point3::new(to[0], to[1], to[2]), Some(3600.0))
+}
+
+/// A ring pass along the wall at X-55 (axis 25 from it) at `z`, ending at (-55, 0).
+fn pass(z: f64) -> Move {
+    feed([-55.0, -40.0, z], [-55.0, 0.0, z])
+}
+
+fn lift() -> Move {
+    rapid([-55.0, 0.0, 15.001], [-55.0, 0.0, 100.0])
+}
+
+fn law(prior: f64) -> LeaveLaw {
+    match LeaveLaw::of(25.0, prior, 0.0, 14.0) {
+        Some(l) => l,
+        None => panic!("the skin law stands for a leave of {prior} ahead"),
+    }
+}
+
 #[test]
 fn the_disc_reads_the_wall_it_reaches_and_not_the_one_it_misses() {
     let f = tower();
@@ -46,37 +67,114 @@ fn a_sloped_facet_peaks_up_its_slope_on_the_circle() {
 
 #[test]
 fn the_law_stands_only_when_a_thicker_skin_is_ahead() {
-    assert!(LeaveLaw::of(25.0, 0.3, 0.0, 15.6).is_some());
-    assert!(LeaveLaw::of(25.0, 0.3, 0.3, 15.6).is_none());
-    assert!(LeaveLaw::of(25.0, 0.0, 0.0, 15.6).is_none());
-    assert!(LeaveLaw::of(f64::NAN, 0.3, 0.0, 15.6).is_none());
+    assert!(LeaveLaw::of(25.0, 0.3, 0.0, 14.0).is_some());
+    assert!(LeaveLaw::of(25.0, 0.3, 0.3, 14.0).is_none());
+    assert!(LeaveLaw::of(25.0, 0.0, 0.0, 14.0).is_none());
+    assert!(LeaveLaw::of(f64::NAN, 0.3, 0.0, 14.0).is_none());
 }
 
 #[test]
 fn the_issue_lift_runs_through_the_skin_and_one_above_it_does_not() {
     let f = tower();
-    let Some(law) = LeaveLaw::of(25.0, 0.3, 0.0, 15.6) else { panic!("law") };
-    assert_eq!(law.skin_top(&f, -55.0, 0.0, 15.001, 100.0), Some(75.3));
-    assert_eq!(law.skin_top(&f, -54.995, 0.0, 15.001, 100.0), Some(75.3));
-    assert_eq!(law.skin_top(&f, -55.0, 0.0, 76.3, 100.0), None);
+    let l = law(0.3);
+    // One level at Z15.001: its flutes clear the skin to Z29.001, the skin stands to Z75.3.
+    let moves = [pass(15.001), lift()];
+    assert_eq!(l.skin_top(&f, &moves, 1), Some(75.3));
+    let above = [pass(15.001), rapid([-55.0, 0.0, 76.3], [-55.0, 0.0, 100.0])];
+    assert_eq!(l.skin_top(&f, &above, 1), None);
     // Beside the wall, but with no skin: the op keeps the leave ahead.
-    assert_eq!(law.skin_top(&f, -55.31, 0.0, 15.001, 100.0), None);
-    // Out in the open the base is below the op's Top.
-    assert_eq!(law.skin_top(&f, -100.0, 0.0, 15.001, 100.0), None);
+    let off = [feed([-55.31, -40.0, 15.001], [-55.31, 0.0, 15.001]), rapid([-55.31, 0.0, 15.001], [-55.31, 0.0, 100.0])];
+    assert_eq!(l.skin_top(&f, &off, 1), None);
+    // Out in the open, after a pass there: only the floor's skin, which the pass cleared.
+    let open = [feed([-100.0, -40.0, 15.001], [-100.0, 0.0, 15.001]), rapid([-100.0, 0.0, 15.001], [-100.0, 0.0, 100.0])];
+    assert_eq!(l.skin_top(&f, &open, 1), None);
+    // Where nothing of the op cut, the floor's skin stands too.
+    let floor = l.skin_top(&f, &open[1..], 0);
+    assert!(floor.is_some_and(|t| (t - 15.3).abs() < 1e-9), "{floor:?}");
+    // A feed is not judged.
+    assert_eq!(l.skin_top(&f, &moves, 0), None);
+}
+
+#[test]
+fn levels_that_rode_the_wall_without_a_gap_cleared_the_skin() {
+    let f = tower();
+    let l = law(2.0);
+    // Stepdown 6 under 14 mm flutes from Z75 down: every band joins the next.
+    let mut moves: Vec<Move> = (0..11).map(|k| pass(75.0 - 6.0 * f64::from(k))).collect();
+    moves.push(pass(15.001));
+    moves.push(lift());
+    assert_eq!(l.skin_top(&f, &moves, moves.len() - 1), None);
+}
+
+#[test]
+fn a_top_above_the_wall_with_skipped_levels_still_meets_the_skin() {
+    // The pre-review's case: a Top above the tower, but only the levels at
+    // Z75 and Z15.001 rode the wall (the rest mask skipped the others).
+    let f = tower();
+    let l = law(0.3);
+    let moves = [pass(75.0), pass(15.001), lift()];
+    assert_eq!(l.skin_top(&f, &moves, 2), Some(75.3));
+    // A feed after the rapid, or one 1 mm off its axis, clears nothing for it.
+    let late = [pass(15.001), lift(), pass(29.0)];
+    assert_eq!(l.skin_top(&f, &late, 1), Some(75.3));
+    let wide = [pass(15.001), feed([-56.0, -40.0, 29.0], [-56.0, 40.0, 29.0]), lift()];
+    assert_eq!(l.skin_top(&f, &wide, 2), Some(75.3));
+}
+
+#[test]
+fn an_arc_feed_clears_its_band_where_its_sweep_crosses_the_axis() {
+    let f = tower();
+    let l = law(0.3);
+    // Arcs ending on the axis at Z19 .. Z61 join Z15.001 .. Z29.001 up to Z75 - under the skin top 75.3.
+    let mut moves: Vec<Move> = Vec::new();
+    for z in [61.0, 47.0, 33.0, 19.0] {
+        let mut m = feed([-55.0, 20.0, z], [-55.0, 0.0, z]);
+        m.arc = Some(ArcMove { center: Point2::new(-55.0, 10.0), ccw: true, plane: ArcPlane::Xy });
+        moves.push(m);
+    }
+    moves.push(pass(15.001));
+    moves.push(lift());
+    assert_eq!(l.skin_top(&f, &moves, moves.len() - 1), Some(75.3));
+    // A half circle at Z75 from (-65, 10) to (-45, 10): counter-clockwise it
+    // sweeps through (-55, 0) and closes the gap; clockwise it passes (-55, 20).
+    let half = |ccw: bool| {
+        let mut m = feed([-65.0, 10.0, 75.0], [-45.0, 10.0, 75.0]);
+        m.arc = Some(ArcMove { center: Point2::new(-55.0, 10.0), ccw, plane: ArcPlane::Xy });
+        m
+    };
+    let mut wide = moves.clone();
+    wide.insert(0, half(false));
+    assert_eq!(l.skin_top(&f, &wide, wide.len() - 1), Some(75.3));
+    moves.insert(0, half(true));
+    assert_eq!(l.skin_top(&f, &moves, moves.len() - 1), None);
 }
 
 #[test]
 fn verify_convicts_the_rapid_through_the_skin_by_name() {
     let f = tower();
-    let Some(law) = LeaveLaw::of(25.0, 2.0, 0.0, 15.6) else { panic!("law") };
+    let l = law(2.0);
     let mut path = Toolpath::default();
-    path.moves.push(rapid([-55.0, 0.0, 15.001], [-55.0, 0.0, 100.0]));
+    path.moves.push(pass(15.001));
+    path.moves.push(lift());
     path.moves.push(rapid([-55.0, 0.0, 100.0], [-150.0, 0.0, 100.0]));
-    path.moves.push(rapid([-150.0, 0.0, 100.0], [-150.0, 0.0, 15.001]));
-    path.moves.push(Move::new(MoveKind::Feed, Point3::new(-56.0, 0.0, 15.001), Point3::new(-56.0, 0.0, 78.0), Some(1200.0)));
+    path.moves.push(rapid([-150.0, 0.0, 100.0], [-150.0, 0.0, 20.0]));
+    path.moves.push(feed([-56.0, 0.0, 15.001], [-56.0, 0.0, 78.0]));
     path.moves.push(rapid([-56.0, 0.0, 78.0], [-56.0, 0.0, 100.0]));
     path.moves.push(rapid([-56.0, 0.0, 100.0], [-56.0, 0.0, 20.0]));
-    let mut warns = vec![Warning::RapidInStock { at: 0 }];
-    convict_rapids_through_leave(&path, &f, &law, 1e-6, &mut warns);
-    assert_eq!(warns, vec![Warning::RapidInStock { at: 0 }, Warning::RapidInStock { at: 5 }]);
+    let mut warns = vec![Warning::RapidInStock { at: 1 }];
+    convict_rapids_through_leave(&path, &f, &l, &mut warns);
+    // The drop at X-56 rides down the band its fed lift cleared (Z15.001 to Z92): clear.
+    assert_eq!(warns, vec![Warning::RapidInStock { at: 1 }]);
+    // A drop beside the wall where nothing of the op fed: convicted.
+    path.moves.push(rapid([-56.0, 0.0, 20.0], [-56.0, 0.0, 100.0]));
+    path.moves.push(rapid([-56.0, 10.0, 100.0], [-56.0, 10.0, 16.0]));
+    convict_rapids_through_leave(&path, &f, &l, &mut warns);
+    assert_eq!(warns, vec![Warning::RapidInStock { at: 1 }, Warning::RapidInStock { at: 8 }]);
+}
+
+#[test]
+fn a_rapid_that_drifts_more_than_the_vertical_tolerance_is_not_vertical() {
+    assert!(is_vertical_rapid(&rapid([0.0, 0.0, 0.0], [VERTICAL_TOL * 0.5, 0.0, 10.0])));
+    assert!(!is_vertical_rapid(&rapid([0.0, 0.0, 0.0], [VERTICAL_TOL * 2.0, 0.0, 10.0])));
+    assert!(!is_vertical_rapid(&feed([0.0, 0.0, 0.0], [0.0, 0.0, 10.0])));
 }

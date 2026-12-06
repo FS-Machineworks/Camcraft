@@ -286,6 +286,8 @@ mod rest_op_tests;
 mod predrilled_entry_tests;
 #[cfg(test)]
 mod authored_law_tests;
+#[cfg(test)]
+mod skin_verdict_tests;
 mod rotary_law;
 mod rotary_window;
 pub(crate) mod spindle_law;

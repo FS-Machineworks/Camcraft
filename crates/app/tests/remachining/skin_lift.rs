@@ -1,8 +1,10 @@
 //! #5680: two 3D Pockets in one setup. The first roughs a tower with a
-//! stock to leave on its walls; the second takes the floor to size at one
-//! level, its Top far below the tower's top, keeping no stock. At its pass
-//! ends beside the tower the second's cutter edge stands inside the skin
-//! the first left. Before the fix each lift there was a rapid straight up
+//! stock to leave on its walls; the second keeps no stock - it takes the
+//! floor to size at one level (its Top far below the tower's top), or it
+//! runs the whole height after the rough (its rest mask then skips the
+//! levels beside the wall). At its pass ends beside the tower the second's
+//! cutter edge stands inside the skin the first left, above what its own
+//! flutes cleared. Before the fix each lift there was a rapid straight up
 //! through that skin and verify passed it. Now each such link feeds
 //! through the skin, and verify's skin law convicts a rapid that does not.
 //!
@@ -96,7 +98,7 @@ fn pocket(top: f64, bottom: f64, stepdown: f64, leave: f64, entry: Entry3D, rest
 
 /// The rough leaving `leave` down to `rough_bottom`, then the floor pass;
 /// the floor's cached path and verdict.
-fn rough_then_floor(leave: f64, rough_bottom: f64, rest_rough: bool) -> (World, Toolpath, Vec<Warning>) {
+fn rough_then_floor(leave: f64, rough_bottom: f64, floor: OpParams) -> (World, Toolpath, Vec<Warning>) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, AddTool::new(&world, TOOL, face_mill()).expect("the face mill"));
@@ -105,7 +107,7 @@ fn rough_then_floor(leave: f64, rough_bottom: f64, rest_rough: bool) -> (World, 
     h.execute(&world, ImportModel::from_mesh("PART", part()));
     for (name, params) in [
         ("rough", pocket(80.0, rough_bottom, 6.0, leave, Entry3D::Helix, false)),
-        ("floor", pocket(15.6, 15.001, 0.6, 0.0, Entry3D::Plunge, rest_rough)),
+        ("floor", floor),
     ] {
         let cmd = CreateOperation::new(&world, name, TOOL, SrcRef::Entity("PART".into()), params);
         h.execute(&world, cmd.expect("create"));
@@ -139,35 +141,50 @@ fn through_skin(path: &Toolpath, leave: f64) -> Vec<String> {
     out
 }
 
-fn check(tag: &str, leave: f64, rough_bottom: f64, rest_rough: bool) {
-    let (_world, path, warns) = rough_then_floor(leave, rough_bottom, rest_rough);
+/// The issue's floor pass: Top 15.6, one level at Z15.001, no stock left.
+fn floor_pass(rest_rough: bool) -> OpParams {
+    pocket(15.6, 15.001, 0.6, 0.0, Entry3D::Plunge, rest_rough)
+}
+
+fn check(tag: &str, leave: f64, rough_bottom: f64, floor: OpParams) {
+    let (_world, path, warns) = rough_then_floor(leave, rough_bottom, floor);
     assert!(!path.moves.is_empty(), "{tag}: the floor op cuts");
     let convicted: Vec<&Warning> = warns.iter().filter(|w| matches!(w, Warning::RapidInStock { .. })).collect();
     assert!(convicted.is_empty(), "{tag}: verify convicts rapids in stock {convicted:?}");
     let hits = through_skin(&path, leave);
     assert!(hits.is_empty(), "{tag}: {} rapids run through the skin the rough left (verify: {warns:?}):\n{}", hits.len(), hits.join("\n"));
     assert!(path.notes.iter().any(|n| n == SKIN_FED), "{tag}: the links beside the tower are fed and said so: {:?}", path.notes);
-    // Each fed link beside the tower ends above the skin before it rapids.
+    // Each fed link beside the tower ends 1 mm above the skin before it rapids.
     let (_, _, _, _, zt) = TOWER;
     for w in path.moves.windows(2) {
         let fed_up = w[0].kind == MoveKind::Feed && w[0].from.x == w[0].to.x && w[0].from.y == w[0].to.y && w[0].to.z > w[0].from.z;
         if fed_up && w[1].kind == MoveKind::Rapid && w[1].from.x == w[1].to.x && w[1].from.y == w[1].to.y {
-            assert!(w[1].from.z >= zt + leave, "{tag}: the rapid takes over at Z{:.3}, in the skin", w[1].from.z);
+            assert!(w[1].from.z >= zt + leave + 1.0 - 1e-9, "{tag}: the rapid takes over at Z{:.3}, under 1 mm over the skin", w[1].from.z);
         }
     }
 }
 
 #[test]
 fn the_floor_pass_feeds_through_a_skin_of_0_3_beside_the_tower() {
-    check("leave 0.3", 0.3, 15.3, false);
+    check("leave 0.3", 0.3, 15.3, floor_pass(false));
 }
 
 #[test]
 fn the_floor_pass_feeds_through_a_skin_of_2_0_beside_the_tower() {
-    check("leave 2.0", 2.0, 17.0, false);
+    check("leave 2.0", 2.0, 17.0, floor_pass(false));
 }
 
 #[test]
 fn the_rest_rough_floor_pass_feeds_through_the_skin_too() {
-    check("leave 0.3, rest rough", 0.3, 15.3, true);
+    check("leave 0.3, rest rough", 0.3, 15.3, floor_pass(true));
+}
+
+/// The pre-review's case: the second pocket runs from Top 80, above the
+/// tower, every 6 mm down to Z15.001. Its rest mask cannot see the skin,
+/// so only its levels at Z75 and Z15.001 ride the wall: the skin between
+/// them stands, and a Top above the wall must not hide it.
+#[test]
+fn a_full_height_pass_after_the_rough_feeds_through_the_skin_its_levels_skipped() {
+    check("leave 0.3, Top 80", 0.3, 15.3, pocket(80.0, 15.001, 6.0, 0.0, Entry3D::Helix, false));
+    check("leave 2.0, Top 80", 2.0, 17.0, pocket(80.0, 15.001, 6.0, 0.0, Entry3D::Helix, false));
 }
