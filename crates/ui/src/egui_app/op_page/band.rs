@@ -94,7 +94,12 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
         });
         ui.horizontal(|ui| {
             ui.add_space(BAND_BAR_W + ui.spacing().item_spacing.x);
-            ScrollArea::vertical().id_salt("op_band_sub").max_height(sub_max.max(16.0)).auto_shrink([false, true]).show(ui, |ui| {
+            ScrollArea::vertical()
+                .id_salt("op_band_sub")
+                .max_height(sub_max.max(16.0))
+                .min_scrolled_height(0.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
                 ui.add(Label::new(RichText::new(&b.sub).color(body)).wrap());
             });
         });

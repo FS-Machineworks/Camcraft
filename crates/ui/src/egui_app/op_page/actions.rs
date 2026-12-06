@@ -79,7 +79,12 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
         match verbs {
             Verbs::Legacy => refusal(ui, state),
             Verbs::PlanB => {
-                egui::ScrollArea::vertical().id_salt("op_refusal").max_height(REFUSAL_MAX_H).auto_shrink([false, true]).show(ui, |ui| refusal(ui, state));
+                egui::ScrollArea::vertical()
+                    .id_salt("op_refusal")
+                    .max_height(REFUSAL_MAX_H)
+                    .min_scrolled_height(0.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| refusal(ui, state));
             }
         }
     } else if !unchanged && let Some(why) = &apply_hint {
