@@ -17,6 +17,8 @@ pub(crate) struct ReadMove {
     pub machine_frame: bool,
     /// The first move of the program, or the move after a machine-frame rapid: judged at its end only.
     pub start_unknown: bool,
+    /// The motion-group G word in force on the move's line, as `motion_code` gives it; 0 = none.
+    pub motion: u16,
 }
 
 pub(crate) struct Trace {
@@ -40,12 +42,21 @@ impl Trace {
 pub(crate) fn trace(prog: &ParsedProgram, lines: &[&str]) -> Trace {
     let mut moves = Vec::new();
     let mut after_machine = true;
+    // One forward pass over the lines keeps the modal motion word (moves come in line order).
+    let mut scanned = 0usize;
+    let mut motion = 0u16;
     for (sec, s) in prog.sections.iter().enumerate() {
         for (idx, m) in s.toolpath.moves.iter().enumerate() {
             let line = s.move_lines.get(idx).copied().unwrap_or(0);
+            while scanned < line.min(lines.len()) {
+                if let Some(code) = lines.get(scanned).and_then(|l| last_motion_word(l)) {
+                    motion = code;
+                }
+                scanned = scanned.saturating_add(1);
+            }
             let src = line.checked_sub(1).and_then(|i| lines.get(i)).copied().unwrap_or("");
             let machine_frame = m.kind == MoveKind::Rapid && machine_frame_words(src);
-            moves.push(ReadMove { sec, idx, line, machine_frame, start_unknown: after_machine });
+            moves.push(ReadMove { sec, idx, line, machine_frame, start_unknown: after_machine, motion });
             after_machine = machine_frame;
         }
     }
@@ -71,43 +82,64 @@ pub fn machine_frame_words(source_line: &str) -> bool {
     [28, 30, 53].iter().any(|&n| has_whole_g(&code, n))
 }
 
-/// The motion-group G word (normalised, `G081` gives `"81"`) in force on 1-based `line`: the last one
-/// on that line or on the nearest line before it. `None` when no line up to 100,000 back has one.
-pub(crate) fn active_motion(lines: &[&str], line: usize) -> Option<String> {
-    const MOTION: [&str; 22] = [
-        "0", "1", "2", "3", "33", "33.1", "38.2", "38.3", "38.4", "38.5", "73", "74", "76", "80", "81", "82", "83",
-        "84", "85", "86", "87", "88",
-    ];
-    let lowest = line.saturating_sub(100_000).max(1);
-    (lowest..=line).rev().find_map(|l| {
-        let code = without_comments(lines.get(l.checked_sub(1)?)?);
-        g_words(&code).into_iter().rev().find(|w| MOTION.contains(&w.as_str()) || w == "89" || w == "84.2" || w == "84.3")
-    })
+/// The code of a G word: `10 * major + first decimal digit`, plus one (`G81` is 811, `G84.2` is 843,
+/// `G0` is 1). 0 means no word.
+pub(crate) const fn motion_code(major: u16, minor: u16) -> u16 {
+    major.saturating_mul(10).saturating_add(minor).saturating_add(1)
 }
 
-/// The G words of `code` in order, without leading zeros (`G01` gives `"1"`, `G84.2` gives `"84.2"`).
-fn g_words(code: &str) -> Vec<String> {
-    let b = code.as_bytes();
-    let mut out = Vec::new();
-    let mut i = 0;
+/// The text of a motion code, for a message (`843` gives `"G84.2"`).
+pub(crate) fn motion_name(code: u16) -> String {
+    let v = code.saturating_sub(1);
+    if v.is_multiple_of(10) { format!("G{}", v / 10) } else { format!("G{}.{}", v / 10, v % 10) }
+}
+
+/// The motion-group words (RS-274/NGC group 1 and the canned cycles).
+const MOTION: [(u16, u16); 25] = [
+    (0, 0), (1, 0), (2, 0), (3, 0), (33, 0), (33, 1), (38, 2), (38, 3), (38, 4), (38, 5), (73, 0), (74, 0),
+    (76, 0), (80, 0), (81, 0), (82, 0), (83, 0), (84, 0), (84, 2), (84, 3), (85, 0), (86, 0), (87, 0), (88, 0),
+    (89, 0),
+];
+
+/// The last motion-group G word of one source line, comments skipped, without allocating.
+fn last_motion_word(line: &str) -> Option<u16> {
+    let b = line.as_bytes();
+    let (mut i, mut depth, mut found) = (0usize, 0usize, None);
     while i < b.len() {
-        if b[i].eq_ignore_ascii_case(&b'G') {
-            let start = i + 1;
-            let mut end = start;
-            while end < b.len() && (b[end].is_ascii_digit() || b[end] == b'.') {
-                end += 1;
-            }
-            if let Some(word) = code.get(start..end).filter(|w| !w.is_empty()) {
-                let trimmed = word.trim_start_matches('0');
-                let w = if trimmed.is_empty() || trimmed.starts_with('.') { format!("0{trimmed}") } else { trimmed.to_string() };
-                out.push(w.trim_end_matches(".0").to_string());
-            }
-            i = end.max(start);
-        } else {
-            i += 1;
+        let c = b[i];
+        if c == b';' && depth == 0 {
+            break;
         }
+        if c == b'(' {
+            depth = depth.saturating_add(1);
+        } else if c == b')' {
+            depth = depth.saturating_sub(1);
+        } else if depth == 0 && c.eq_ignore_ascii_case(&b'G') {
+            let (mut major, mut minor, mut digits) = (0u16, 0u16, 0usize);
+            let mut j = i + 1;
+            while j < b.len() && b[j].is_ascii_digit() {
+                major = major.saturating_mul(10).saturating_add(u16::from(b[j] - b'0'));
+                digits = digits.saturating_add(1);
+                j += 1;
+            }
+            if j < b.len() && b[j] == b'.' {
+                j += 1;
+                if j < b.len() && b[j].is_ascii_digit() {
+                    minor = u16::from(b[j] - b'0');
+                }
+                while j < b.len() && b[j].is_ascii_digit() {
+                    j += 1;
+                }
+            }
+            if digits > 0 && MOTION.contains(&(major, minor)) {
+                found = Some(motion_code(major, minor));
+            }
+            i = j;
+            continue;
+        }
+        i += 1;
     }
-    out
+    found
 }
 
 /// The line without `( ... )` comments and without the rest after `;`.
@@ -161,11 +193,12 @@ mod tests {
     }
 
     #[test]
-    fn the_active_motion_word_is_modal() {
-        let lines = ["G21", "G00 X0 (G81)", "G99 G081 X1 Z-1 R0 F50", "X2", "G80"];
-        assert_eq!(active_motion(&lines, 4).as_deref(), Some("81"));
-        assert_eq!(active_motion(&lines, 2).as_deref(), Some("0"));
-        assert_eq!(active_motion(&lines, 5).as_deref(), Some("80"));
-        assert_eq!(active_motion(&lines, 1), None);
+    fn the_last_motion_word_of_a_line() {
+        assert_eq!(last_motion_word("G99 G081 X1 Z-1 R0 F50"), Some(motion_code(81, 0)));
+        assert_eq!(last_motion_word("G00 X0 (G81)"), Some(motion_code(0, 0)));
+        assert_eq!(last_motion_word("G84.2 X1 ; G01"), Some(motion_code(84, 2)));
+        assert_eq!(last_motion_word("G21 G90 X2"), None);
+        assert_eq!(motion_name(motion_code(84, 2)), "G84.2");
+        assert_eq!(motion_name(motion_code(81, 0)), "G81");
     }
 }

@@ -8,8 +8,8 @@ use camcraft_cl::cl::{CycleKind, Move};
 use super::matcher::MatchOut;
 use super::report::RuleId;
 use super::space::{window_end, Ctx, Space};
-use super::trace::{active_motion, ReadMove};
-use crate::types::ParsedSection;
+use super::trace::{motion_code, motion_name, ReadMove};
+use crate::types::{ParsedSection, SpindleDir};
 
 /// The hole motion found for each planned cycle, in the order of `Space::holes`.
 #[derive(Clone, Debug, Default)]
@@ -75,7 +75,8 @@ impl HoleWalk {
         let first = slot.is_none();
         *slot = Some(slot.map_or(low, |z| z.min(low)));
         if first {
-            compare_cycle(ctx, c.kind, &op.name, r.line, out);
+            let spindle = ctx.prog.sections.get(r.sec).map(|s| s.spindle_dir);
+            compare_cycle(ctx, c.kind, &op.name, r, spindle, out);
         }
         if let Some(l) = self.holes.line.get_mut(found) {
             *l = Some(r.line);
@@ -138,30 +139,38 @@ impl HoleWalk {
 }
 
 /// The canned-cycle words that write a planned cycle kind (RS-274/NGC and ISO 6983 canned cycles).
-fn cycle_words(kind: CycleKind) -> &'static [&'static str] {
+/// A planned tap is right-hand: the CL has no tap hand, and the shipped posts write right-hand
+/// tapping only (G84, or LinuxCNC's G33.1, with the spindle clockwise); G74 and G84.3 tap left-hand.
+/// A planned back-bore feeds in and out (`CycleKind::BackBore`), which the posts write as G85 or G89;
+/// G87 (orient, shift, feed up from below) is a different motion.
+fn cycle_words(kind: CycleKind) -> &'static [(u16, u16)] {
     match kind {
-        CycleKind::Spot | CycleKind::Drill => &["81", "82"],
-        CycleKind::Peck => &["73"],
-        CycleKind::Deep => &["83"],
-        CycleKind::Tap | CycleKind::FloatingTap => &["84", "74", "84.2", "84.3", "33.1"],
-        CycleKind::Bore => &["86"],
-        CycleKind::BackBore => &["85", "87", "89"],
-        CycleKind::Ream => &["85"],
-        CycleKind::FineBore => &["76"],
+        CycleKind::Spot | CycleKind::Drill => &[(81, 0), (82, 0)],
+        CycleKind::Peck => &[(73, 0)],
+        CycleKind::Deep => &[(83, 0)],
+        CycleKind::Tap | CycleKind::FloatingTap => &[(84, 0), (84, 2), (33, 1)],
+        CycleKind::Bore => &[(86, 0)],
+        CycleKind::BackBore => &[(85, 0), (89, 0)],
+        CycleKind::Ream => &[(85, 0)],
+        CycleKind::FineBore => &[(76, 0)],
     }
 }
 
-/// A hole written as a canned cycle must use a word of its planned kind. A hole written as plain
-/// moves (G00-G03) is judged by its motion only.
-fn compare_cycle(ctx: &Ctx<'_>, kind: CycleKind, op: &str, line: usize, out: &mut MatchOut) {
-    let Some(word) = active_motion(ctx.lines, line) else { return };
-    if ["0", "1", "2", "3"].contains(&word.as_str()) {
+/// A hole written as a canned cycle must use a word of its planned kind; a planned (right-hand) tap
+/// must turn the spindle clockwise, because G84 and G33.1 tap left-hand with the spindle reversed. A hole written as plain moves (G00-G03) is judged by its motion only.
+fn compare_cycle(ctx: &Ctx<'_>, kind: CycleKind, op: &str, r: &ReadMove, spindle: Option<SpindleDir>, out: &mut MatchOut) {
+    let word = r.motion;
+    let plain = [(0, 0), (1, 0), (2, 0), (3, 0)].iter().any(|&(a, b)| motion_code(a, b) == word);
+    if word == 0 || plain {
         return;
     }
     let allowed = cycle_words(kind);
-    if !allowed.contains(&word.as_str()) {
-        let list = allowed.iter().map(|w| format!("G{w}")).collect::<Vec<_>>().join(" or ");
-        let what = format!("drills with G{word}; the plan's cycle is {kind:?} ({list}) ({op})");
-        out.findings.push(ctx.finding(RuleId::PlanMatch, line, &what));
+    let list = allowed.iter().map(|&(a, b)| motion_name(motion_code(a, b))).collect::<Vec<_>>().join(" or ");
+    if !allowed.iter().any(|&(a, b)| motion_code(a, b) == word) {
+        let what = format!("drills with {}; the plan's cycle is {kind:?} ({list}) ({op})", motion_name(word));
+        out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what));
+    } else if matches!(kind, CycleKind::Tap | CycleKind::FloatingTap) && spindle != Some(SpindleDir::Cw) {
+        let what = format!("taps with {} and the spindle not clockwise (M3): a left-hand tap; the plan's tap is right-hand ({op})", motion_name(word));
+        out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what));
     }
 }
