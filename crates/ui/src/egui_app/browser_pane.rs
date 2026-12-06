@@ -17,7 +17,7 @@ use egui::Ui;
 use camcraft_app::{model, setup};
 
 use crate::actions;
-use crate::state::{CommandKind, LayoutRequest, SetupPage, State, TreeMenuTarget, UiTarget};
+use crate::state::{CommandKind, SetupPage, State, TreeMenuTarget, UiTarget};
 use crate::viewport::ProjectionMode;
 
 use super::browser_kit::{self, Act};
@@ -133,11 +133,13 @@ fn run(state: &mut State, leaves: &[Leaf], act: Act) {
                 state.begin_model_group_rename(&key);
             }
         }
+        // #5887: opens the Issues card at the row of its operation (and
+        // selects the operation, as a click on the row does).
         Act::ShowIssues(ix) => {
-            if let Some(leaf) = leaf(ix) {
-                click(state, leaf);
+            if let Some(Leaf::Op(name)) = leaf(ix) {
+                click(state, Leaf::Op(name.clone()));
+                state.issues_view.ask(&name);
             }
-            state.layout_request = Some(LayoutRequest::ShowIssues);
         }
     }
 }

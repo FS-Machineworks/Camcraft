@@ -99,6 +99,7 @@ mod fold_card;
 mod fold_shots;
 mod page_layout_fold;
 mod issues_card;
+mod failed_opens_issues;
 mod panel_setups;
 mod machines_pane;
 mod machines_edit;

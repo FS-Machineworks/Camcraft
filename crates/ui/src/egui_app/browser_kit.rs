@@ -30,7 +30,12 @@ const SCOPE: u64 = 5952;
 const HOST_GLYPH: &str = "camcraft_row_glyph";
 /// The trailing action of a refused row: "Show in Issues".
 const SHOW_ISSUES: &str = "browser:show-issues:";
-pub(crate) const SHOW_ISSUES_LABEL: &str = "Show in Issues";
+
+/// The accessible name and tooltip of a refused row's action (#5887's
+/// "Show <operation> in Issues").
+pub(crate) fn show_issues_label(name: &str) -> String {
+    format!("Show {name} in Issues")
+}
 
 /// What the user did on the rows this frame, by row index.
 #[derive(Clone, Debug, PartialEq)]
@@ -172,12 +177,13 @@ pub(crate) fn show(
         })
         .collect();
     let targets: Vec<String> = keys.iter().map(|k| format!("{SHOW_ISSUES}{k}")).collect();
+    let labels: Vec<String> = rows.iter().map(|row| show_issues_label(&row.label)).collect();
     let actions: Vec<Vec<TreeAction<'_>>> = rows
         .iter()
-        .zip(&targets)
-        .map(|(row, target)| match &row.state {
+        .zip(targets.iter().zip(&labels))
+        .map(|(row, (target, label))| match &row.state {
             Some(st) if st.tone == Tone::Refused => {
-                vec![TreeAction { icon: "warning", hover_only: false, label: SHOW_ISSUES_LABEL, reason: None, target }]
+                vec![TreeAction { icon: "warning", hover_only: false, label, reason: None, target }]
             }
             _ => Vec::new(),
         })

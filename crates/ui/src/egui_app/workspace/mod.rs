@@ -200,10 +200,6 @@ impl Workspace {
             }
             LayoutRequest::Show(p) | LayoutRequest::Toggle(p) => places::tab_of_panel(p),
             LayoutRequest::ToggleDebugInfo => Tab::DebugInfo,
-            LayoutRequest::ShowIssues => {
-                self.unfold(&Tab::Issues);
-                return;
-            }
         };
         let toggle = !matches!(req, LayoutRequest::Show(_));
         if toggle && self.is_open(&tab) {
@@ -245,6 +241,13 @@ impl Workspace {
         // read or swapped here, where the shell keeps it.
         if let Some(ask) = state.panel_setup_ask.take() {
             setups::apply_ask(state, self, ask);
+        }
+        // #5887: a failed generation, or a click on a Browser row's
+        // "failed" word, opens the Issues card at that operation's row. The
+        // card is a layout change: it takes no focus from a text field.
+        if let Some(name) = state.issues_view.reveal.take() {
+            self.unfold(&Tab::Issues);
+            state.issues_view.arrive(name);
         }
         state.panels_open = self.panels_open();
         // #2262: the card's own close takes the panel away too, so the

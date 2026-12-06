@@ -12,7 +12,7 @@ use solidcraft_ui_kit::browser::BrowserState;
 
 use super::pane_fold::{harness as blank, seeded};
 use super::*;
-use crate::egui_app::browser_kit::{self, Act, SHOW_ISSUES_LABEL, status_of, word_on_row};
+use crate::egui_app::browser_kit::{self, Act, show_issues_label, status_of, word_on_row};
 use crate::egui_app::browser_tree::{self, Leaf, row_state, row_tag};
 use crate::egui_app::tree_state::{RowState, Tone};
 use crate::operation_state::{OperationState, Word};
@@ -140,16 +140,16 @@ fn the_setup_hint_shows_while_the_program_has_no_operation() {
     assert!(s.query_by_label_contains(browser_tree::SETUP_HINT).is_none());
 }
 
-/// #5952, the interim of the kit's missing state slot: a refused row keeps
-/// its word and the error mark, and offers "Show in Issues", which clicks
-/// the row and asks for the Issues card; a stale row offers nothing.
+/// #5952, the interim of the kit's missing state slot: a refused row wears
+/// the error mark and offers "Show <name> in Issues" (#5887); a stale row
+/// offers nothing.
 #[test]
 fn a_refused_row_offers_show_in_issues() {
     let mut h = one_row(248.0, "Op".into(), row_state(Word::Failed, "2D Contour", None));
-    h.get_by_label(SHOW_ISSUES_LABEL).click();
+    h.get_by_label(&show_issues_label("Op")).click();
     h.run_steps(2);
     assert_eq!(h.state().1, vec![Act::ShowIssues(0)]);
     assert_eq!(h.get_by_label("Browser: Op").value().as_deref(), Some("failed"), "the word stays the row's value");
     let stale = one_row(248.0, "Op".into(), row_state(Word::Stale, "2D Contour", None));
-    assert!(stale.query_by_label(SHOW_ISSUES_LABEL).is_none(), "a stale row is no refusal");
+    assert!(stale.query_by_label(&show_issues_label("Op")).is_none(), "a stale row is no refusal");
 }
