@@ -2,6 +2,7 @@
 //! position, a wrong length offset or cycle kind. Each must fail with its rule id and line; a harmless
 //! retrace must still pass. Pocket line 16 `G01 X4.01 Y4.01 Z-2.`, 17 `G01 X25.99 Y4.01 Z-2.` (a 21.98 mm row).
 
+use camcraft_cl::cl::CycleKind;
 use camcraft_gcode::readback::{RuleId, Status};
 
 use super::{
@@ -95,4 +96,35 @@ fn a_hole_with_the_wrong_cycle_kind_fails_plan_match() {
     let r = case.with_text(mutate(&case.text, 16, "G81", "G85")).run();
     assert!(has(&r, RuleId::PlanMatch, 16), "{:#?}", r.findings);
     assert!(r.findings.iter().any(|f| f.message.contains("G85") && f.message.contains("G81")));
+}
+
+/// The drilling golden with both holes planned as `kind`, and both G81 words (lines 16 and 22) replaced.
+fn holes_as(kind: CycleKind, word: &str) -> super::Case {
+    let mut case = fanuc_drill();
+    for c in &mut case.plan.ops[0].cycles {
+        c.kind = kind;
+    }
+    let text = mutate(&mutate(&case.text, 16, "G81", word), 22, "G81", word);
+    case.with_text(text)
+}
+
+#[test]
+fn a_right_hand_tap_passes_and_a_reversed_tap_fails() {
+    assert_clean(&holes_as(CycleKind::Tap, "G84").run());
+    // G84 with the spindle reversed (line 10 M3 to M4) taps left-hand: a reversed tap.
+    let right = holes_as(CycleKind::Tap, "G84");
+    let r = right.with_text(mutate(&right.text, 10, "M3", "M4")).run();
+    assert!(has(&r, RuleId::PlanMatch, 16), "{:#?}", r.findings);
+    assert!(r.findings.iter().any(|f| f.message.contains("left-hand")));
+    // G74 (a left-hand tap word) is not read: the program is not checked, never passed.
+    let left = holes_as(CycleKind::Tap, "G74");
+    let r = left.with_text(mutate(&left.text, 10, "M3", "M4")).run();
+    assert!(r.unjudged().is_some_and(|w| w.contains("G74")), "{r:#?}");
+}
+
+#[test]
+fn a_back_bore_is_written_feed_in_feed_out_only() {
+    assert_clean(&holes_as(CycleKind::BackBore, "G85").run());
+    let r = holes_as(CycleKind::BackBore, "G81").run();
+    assert!(has(&r, RuleId::PlanMatch, 16), "{:#?}", r.findings);
 }
