@@ -202,3 +202,42 @@ fn requested_entry_ramp_on_a_gentle_face_remains_available() {
     .expect("successful requested entry");
     assert_eq!(guarded, direct, "successful entries stay byte-identical");
 }
+
+#[test]
+fn a_refused_ramp_on_the_forced_retry_of_a_non_centre_cutting_tool_is_refused_by_name() {
+    // The first path plunges into solid. The guard then forces the sloped entries and
+    // runs the finish again; that retry records a refused ramp. The retry must be
+    // judged by the same refusal as the first run (the `checked_run(&sloped)` call):
+    // a path with a refused ramp never reaches the plunge audit as accepted.
+    let plunge = camcraft_motion::cl::Move::new(
+        MoveKind::Feed,
+        Point3::new(0.0, 0.0, 20.0),
+        Point3::new(0.0, 0.0, 5.0),
+        Some(600.0),
+    );
+    let mut p = params();
+    p.ramp = false;
+    p.entry_ramp = false;
+    let run = |q: &Finish3DParams| {
+        let mut path = Toolpath::new(vec![plunge]);
+        if q.ramp && q.entry_ramp {
+            path.notes.push("ramp entry at z 12.000 refused: no certified clear approach".to_owned());
+        }
+        Ok(path)
+    };
+    let error = center_cut_guard(
+        false,
+        &Solid {
+            top: 10.0,
+            footprint: None,
+        },
+        &p,
+        run,
+    )
+    .expect_err("a refused ramp on the forced retry must refuse the operation");
+    let message = error.to_string();
+    assert!(
+        message.contains("ramp entry at z") && message.contains("refused") && message.contains("straight-plunge fallback"),
+        "named refusal of the retry: {message}"
+    );
+}
