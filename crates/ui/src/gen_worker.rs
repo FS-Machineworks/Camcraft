@@ -17,9 +17,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 
 use camcraft_app::clock::Instant;
-use camcraft_app::commands::{
-    CommandError, GenerateOperation, GenerationProgress, RecordGenerationFailure, StagedGeneration,
-};
+use camcraft_app::commands::{CommandError, GenerateOperation, GenerationProgress, StagedGeneration};
 use camcraft_app::model;
 use camcraft_app::operation::GenStamp;
 use flecs_ecs::prelude::Entity;
@@ -27,7 +25,8 @@ use flecs_ecs::prelude::Entity;
 use crate::state::{ErrorScope, State};
 
 pub mod ended;
-use ended::{Ended, JobEnd, job_end};
+mod land;
+use ended::{Ended, JobEnd};
 
 type Outcome = Result<GenerateOperation, CommandError>;
 
@@ -270,6 +269,7 @@ impl State {
             self.gen_jobs.queue.push_back(name);
             self.start_next_generation();
         } else {
+            self.gen_jobs.ended.forget(&name);
             let result = GenerateOperation::new(&self.world, &name);
             self.land_generation(&name, result, false, Read::Now);
         }
@@ -303,7 +303,7 @@ impl State {
             match outcome {
                 Some(result) => self.land_generation(&name, result, true, read),
                 None => {
-                    self.gen_jobs.ended.push(&name, JobEnd::Failed);
+                    self.gen_jobs.ended.fail(&name, "the worker stopped without a result");
                     self.refuse(ErrorScope::Operation, format!("generate failed: {name}: the worker stopped without a result"));
                 }
             }
@@ -358,70 +358,10 @@ impl State {
                 match job {
                     Some(job) => self.land_generation(&name, job.finish(), false, Read::Now),
                     None => {
-                        self.gen_jobs.ended.push(&name, JobEnd::Failed);
+                        self.gen_jobs.ended.fail(&name, "the worker could not start");
                         self.refuse(ErrorScope::Operation, format!("generate failed: {name}: the worker could not start"));
                     }
                 }
-            }
-        }
-    }
-
-    /// Write a finished generation through the history, or show its
-    /// refusal. A background result whose operation changed since it was
-    /// staged is discarded, named.
-    fn land_generation(&mut self, name: &str, result: Result<GenerateOperation, CommandError>, background: bool, read: Read) {
-        match result {
-            Ok(command) if background && !command.still_current(&self.world) => {
-                self.gen_jobs.ended.push(name, JobEnd::Failed);
-                self.refuse(
-                    ErrorScope::Operation,
-                    format!("generation of {name} discarded: the operation changed while it generated - generate it again"),
-                );
-            }
-            Ok(command) => {
-                self.history.execute(&self.world, command);
-                self.doc_version += 1;
-                let cache = model::find_by_name(&self.world, name).and_then(|e| model::toolpath_of(&self.world, &e));
-                // The feed in the summary reads in the document's unit
-                // (M1.1); the path itself is mm law, always.
-                let unit = self.units();
-                // #5488: the count and the refusal come from the one operation state.
-                let os = model::find_by_name(&self.world, name).map(|e| crate::operation_state::OperationState::of(&self.world, &e));
-                if background {
-                    self.gen_jobs.ended.push(name, job_end(os.as_ref()));
-                }
-                self.status = match (cache, os) {
-                    (Some(tp), Some(o)) => tp.path.status_summary_with(name, &o.status_warnings_text(), unit),
-                    (Some(tp), None) => tp.path.status_summary(name, tp.warnings.len(), unit),
-                    (None, _) => format!("generated {name}"),
-                };
-            }
-            Err(err) => {
-                if background {
-                    self.gen_jobs.ended.push(name, JobEnd::Failed);
-                }
-                // #4480: the failure goes on the operation, as one undo
-                // step, so every surface reads Failed until an input
-                // changes or a generation succeeds. No record when the
-                // operation is gone or already records this failure.
-                // First, so that the refusal below is taken against the
-                // document with the record (it would retire otherwise).
-                // A staged run records only against the inputs it read: an
-                // edit while it ran leaves the new inputs untried (the
-                // success path discards a stale result the same way).
-                let record = match read {
-                    Read::Now => RecordGenerationFailure::new(&self.world, name, &err),
-                    Read::At(stamp) => RecordGenerationFailure::for_inputs(&self.world, name, &err, stamp),
-                };
-                if let Ok(record) = record {
-                    self.history.execute(&self.world, record);
-                    self.doc_version += 1;
-                }
-                self.refuse(ErrorScope::Operation, format!("generate failed: {err}"));
-                // #261 part 2: where the generator refused, if it said.
-                self.feedback_at = err.location().map(|p| [p.x, p.y, p.z]);
-                // Part 3: the moves it had built, drawn as a ghost.
-                self.feedback_ghost = err.ghost().cloned();
             }
         }
     }

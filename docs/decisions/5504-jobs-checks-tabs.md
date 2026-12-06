@@ -1,7 +1,8 @@
 ## #5504 - The Jobs and Checks tabs of the Issues card
 
-Agent: the issue worker of the account qsmits (Opus), unattended. Stacked on #5503
-(the Issues card, PR #5693) and #4444 (live progress and cancel, PR #5686).
+Agent: the issue worker of the account qsmits (Opus), unattended. Built on
+#5503 (the Issues card, PR #5693), #4444 (live progress and cancel, PR
+#5686) and #4480 (the stored Failed state, PR #5526), all on main.
 
 **What was decided**
 
@@ -13,7 +14,7 @@ Agent: the issue worker of the account qsmits (Opus), unattended. Stacked on #55
   when the generator gave no total) and a bar (filled to the percent, or
   a sweeping segment with no total, as the view overlay of #4444), and
   Cancel. One row for each waiting job ("waiting", its place) with Cancel.
-  Then the end of each recent job.
+  Then the failed and refused operations, then the end of each recent job.
 - **Cancel in a row stops that job only.** It sets the job's #4444 cancel
   flag (the worker stops at its next cancel point and lands nothing; the
   old path stays), and the queue goes on (`GenJobs::cancel_running`). A
@@ -21,13 +22,28 @@ Agent: the issue worker of the account qsmits (Opus), unattended. Stacked on #55
   view overlay's "Cancel generation" keeps its #4444 meaning (it stops
   the running job and drops the queue). The status line says what was
   cancelled, with the same words as #4444.
-- **Ends.** `gen_worker::ended` records how each background job ended:
-  generated, refused (the new path's state is Blocked or PostRefused),
-  failed (the generator refused, the worker stopped, or the result was
-  dropped because the operation changed), cancelled. Generated and
-  cancelled show for 8 s. **Failed and refused stay until the operation
-  generates again**: a failure never leaves the list by a timer. The tab
-  label then says it in words ("Jobs 0 · 1 failed").
+- **Failed and refused rows come from the one operation state** (#5488,
+  with #4480's `Word::Failed`), the same source as the Issues tab: failed
+  for `Word::Failed` (with its stored reason), refused for
+  `Word::PostRefused` and `Word::Blocked`. These are exactly the
+  operations that the Issues tab lists as failed, so the two tabs agree
+  in every case: an input edit or an undo clears both, a deleted
+  operation leaves both, a foreground failure shows in both, and a
+  cancelled re-run after a failure keeps the failure in both. The row
+  says "see Issues" (the status line is overwritten by the next message;
+  the Issues row stays).
+- **Failures that no state records** (the worker stopped or could not
+  start, a result discarded because the operation changed while it ran,
+  a staged failure for inputs that changed meanwhile) are kept by
+  `gen_worker::ended`. They have no cap and no timer: they stay until the
+  operation generates again or is deleted. Their row carries the whole
+  cause and names no Issues row (there is none).
+- **Short log.** Generated and cancelled ends show for 8 s and are capped
+  at 6. A failure never enters this log, so no cap and no timer can hide
+  one.
+- **Tab label.** Failed and refused are counted apart, in the Issues
+  tab's words: "Jobs 0 · 1 failed", "Jobs 0 · 1 refused", "Jobs 1 · 1
+  failed · 1 refused".
 - **Header.** While a job runs and the Issues or Checks tab is open, the
   tab row shows "Calculating Contour1 · 0:42 · 42 %", the bar and Cancel
   at its right (revD-1). On the Jobs tab the row has them, so the header
@@ -74,10 +90,19 @@ truth.
   same laws at generation, and the gate still runs at post.
 - An ended-job list with a timer for failures too: a failure that leaves
   by itself is a softened failure.
+- A Jobs list of failures of its own (the first version of this PR): it
+  kept a failure after an input edit or an undo had cleared it in the
+  Issues tab, kept a deleted operation's row, missed a foreground
+  failure, and lost a failure behind a cancelled re-run. One source (the
+  operation state) removes all four. Its cap could also evict a failure.
+- One "failed" count for failed and refused: the rows say "refused", so
+  the label says it too.
 - An "OK" ink for passed: the theme has none; passed shows in the text ink
   with its glyph and word.
 
 **Cost to change later**
 
 Small. Each tab is one file (`issues_card/jobs.rs`, `issues_card/checks.rs`);
-the ends are one file (`gen_worker/ended.rs`).
+the ends are one file (`gen_worker/ended.rs`). `land_generation` moved
+to `gen_worker/land.rs` unchanged apart from the Jobs log, so that
+`gen_worker.rs` stays under the 400-line law.
