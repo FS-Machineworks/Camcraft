@@ -742,16 +742,17 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             cp.tab_height += tab_under;
             let cp = cp;
             // #5611 review: only a closed loop carries tabs; an open run cuts
-            // none (`contour_along_chain`). Each way into this arm says which
-            // it cut, and the note below is the path's, not the parameters'.
+            // none (`contour_along_chain`). Each way into this arm says whether
+            // its closed loops cut a tab, read from the path it generated
+            // (#5653 review: not from the loops picked), and the note below is
+            // the path's, not the parameters'.
             let tabs_cut;
             let (region, mut path) = if let Some(plan_res) = sketch_contour.take() {
                 let plan = plan_res?;
-                tabs_cut = plan.items.iter().any(|i| i.closed);
                 let mut carry = |reach: &Region, candidate: &Toolpath| -> Option<f64> {
                     carry_need!(reach, candidate)
                 };
-                let (reg, path, mat_top) = super::contour_sketch::generate_plan(
+                let (reg, path, mat_top, cut_tabs) = super::contour_sketch::generate_plan(
                     plan,
                     &cp,
                     *side,
@@ -762,6 +763,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     avoid_spec.as_ref(),
                     &mut carry,
                 )?;
+                tabs_cut = cut_tabs;
                 lk.approach.material_top = mat_top;
                 (reg, path)
             } else if contour_open {
@@ -797,7 +799,6 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             "nothing in the selection bounds an area or a run".into(),
                         ));
                     }
-                    tabs_cut = !loops.is_empty();
                     let mut cp = cp;
                     cp.side = match (side, auto) {
                         (Side::Auto, machining2d::AutoSide::Inside) => Side::Inside,
@@ -890,6 +891,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         }
                         Err(e) => return Err(e),
                     };
+                    // The rings alone: the runs join the path below.
+                    tabs_cut = super::tab_stock::cuts_tabs(&path, &cp);
                     if control_comp && !runs.is_empty() {
                         return Err(GenError::Invalid(format!(
                             "{comp_name} compensation does not ride open runs - pick closed rings, or choose In computer"
@@ -989,7 +992,6 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         m_gen,
                         frame.as_ref(),
                     )?;
-                    tabs_cut = true;
                     let mut cp = cp;
                     // #4308: a finish sequence cuts every ring and depth
                     // band of the source at one radial band, then the next;
@@ -1032,6 +1034,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         lk = cp.links;
                         (path, _) = run(&cp)?;
                     }
+                    tabs_cut = super::tab_stock::cuts_tabs(&path, &cp);
                     (region, path)
                 }
             } };

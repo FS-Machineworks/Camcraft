@@ -7,14 +7,20 @@
 //! thin tab can break, and the part then moves into the cutter. There
 //! the height counts from the stock's bottom, and the path says so.
 //!
-//! Both notes are the path's, not the parameters': only a closed loop
-//! carries tabs. A path of open runs alone (an open boundary, a pick of
-//! open runs) cuts none whatever the Tab count, and says that instead -
-//! a note of tabs on such a path would name a hold that is not there.
+//! Both notes are the path's, not the parameters': only a closed loop cut
+//! under the tab top carries tabs, or one the kernel holds whole there
+//! (its tabs fill the loop, or no bridge fits). A path with neither cuts
+//! none whatever the Tab count, and says that instead - a note of tabs on
+//! it would name a hold that is not there. That is a path of open runs
+//! alone (an open boundary, a pick of open runs), a pick whose closed
+//! loops were all skipped as blocked, or a picked ring of a part that
+//! stops on its own floor above the tab top (#5653 review).
 //!
 //! Provenance: the shop practice that a holding tab is measured in the
 //! sheet it holds; our own rule. No vendor material consulted.
 
+use crate::cl::{MoveKind, Toolpath};
+use crate::machining2d::{ContourParams, TABS_HELD_NOTE};
 use crate::units::{self, Unit};
 
 /// Under this the two bottoms are one plane (the document generation
@@ -49,11 +55,24 @@ pub(super) fn note(under: f64, tab_height: f64, bottom_z: f64, unit: Unit) -> Op
     })
 }
 
-/// The note of a contour that was asked for tabs and cuts none: its
-/// path is open runs only, and an open run carries no tabs.
+/// Whether `path` carries tabs: a cut along a level the contour kernel
+/// tabs, under `bottom_z + tab_height` (its `is_tabbed`; `cp` carries the
+/// height [`under`] raised), or a loop the kernel holds whole at those
+/// levels ([`TABS_HELD_NOTE`]). Read on a contour's closed loops alone,
+/// before any open run joins them.
+pub(super) fn cuts_tabs(path: &Toolpath, cp: &ContourParams) -> bool {
+    let top = cp.bottom_z + cp.tab_height;
+    cp.tab_count > 0
+        && (path.moves.iter().any(|m| m.kind == MoveKind::Feed && m.from.z.max(m.to.z) < top - Z_TOL)
+            || path.notes.iter().any(|n| n.ends_with(TABS_HELD_NOTE)))
+}
+
+/// The note of a contour that was asked for tabs and cuts none: no closed
+/// loop of its path is cut under the tab top, and an open run carries no
+/// tabs.
 pub(super) fn none_cut(tab_count: u32, tab_height: f64) -> Option<String> {
     (tab_count > 0 && tab_height > 0.0).then(|| {
-        format!("tabs: none are cut - this path is open runs only, and an open run carries no tabs; the Tab count {tab_count} holds nothing here")
+        format!("tabs: none are cut - no closed loop of this path is cut under the tab top, and an open run carries no tabs; the Tab count {tab_count} holds nothing here")
     })
 }
 
