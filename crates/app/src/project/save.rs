@@ -14,7 +14,7 @@ pub fn save_text(world: &World) -> Result<String, ProjectError> {
     }
     super::model_group_dto::validate_members(&file.entities)?;
     super::cache_codec::compress_file(&mut file)?;
-    serde_json::to_string(&file).map_err(|error| {
+    serde_json::to_string_pretty(&file).map_err(|error| {
         tracing::warn!("project not saved: {error}");
         corrupt(error.to_string())
     })

@@ -89,7 +89,8 @@ fn decode_b64(s: &str) -> Result<Vec<u8>, &'static str> {
         }
     };
     let mut out = Vec::with_capacity(clean.len() * 3 / 4);
-    for chunk in clean.chunks_exact(4) {
+    let (chunks, _) = clean.as_chunks::<4>();
+    for chunk in chunks {
         let a = val(chunk[0]).ok_or("invalid base64 byte")?;
         let b = val(chunk[1]).ok_or("invalid base64 byte")?;
         out.push((a << 2) | (b >> 4));

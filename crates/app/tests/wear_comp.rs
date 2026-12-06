@@ -209,8 +209,8 @@ fn wear_round_trips_through_the_project_file_with_its_spans() {
     let path = std::env::temp_dir().join(format!("camcraft_proj_wearcomp_{}.camproj", std::process::id()));
     project::save(&world, &path).expect("save");
     let first = std::fs::read_to_string(&path).expect("read");
-    assert!(first.contains("\"wear_comp\":true") && !first.contains("control_comp"), "{first}");
-    assert!(first.contains("\"wear\":true"), "the cached span keeps its flag: {first}");
+    assert!(first.contains("\"wear_comp\": true") && !first.contains("control_comp"), "{first}");
+    assert!(first.contains("\"wear\": true"), "the cached span keeps its flag: {first}");
     let back = camcraft_app::world::new_world();
     project::load(&back, &path).expect("reload");
     project::save(&back, &path).expect("resave");
@@ -225,5 +225,5 @@ fn wear_round_trips_through_the_project_file_with_its_spans() {
     project::save(&ctl, &cpath).expect("save control");
     let ctext = std::fs::read_to_string(&cpath).expect("read control");
     let _ = std::fs::remove_file(&cpath);
-    assert!(ctext.contains("\"control_comp\":true") && !ctext.contains("wear_comp") && !ctext.contains("\"wear\":"), "{ctext}");
+    assert!(ctext.contains("\"control_comp\": true") && !ctext.contains("wear_comp") && !ctext.contains("\"wear\":"), "{ctext}");
 }
