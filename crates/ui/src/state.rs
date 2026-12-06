@@ -2291,6 +2291,8 @@ pub struct State {
     /// [`OpUi`]: the drafts rebuild on every sync, and a tab reset on
     /// Apply or on reselecting the same op would read as a bug.
     pub op_tab: usize,
+    /// The open fold groups of a plan-B operation page (#5502); view state.
+    pub op_groups: crate::op_groups::OpGroups,
     /// Whether Properties is the visible dock tab this frame.
     pub properties_shown: bool,
     pub tool_ui: ToolUi,
@@ -2542,6 +2544,7 @@ impl State {
             properties_shown: true,
             geo_row_marked: Vec::new(),
             op_tab: 0,
+            op_groups: Default::default(),
             hidden_models: Vec::new(),
             model_groups: ModelGroupViewState::default(),
             dxf_units_prompt: None,
