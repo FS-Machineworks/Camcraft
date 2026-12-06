@@ -188,3 +188,30 @@ fn a_full_height_pass_after_the_rough_feeds_through_the_skin_its_levels_skipped(
     check("leave 0.3, Top 80", 0.3, 15.3, pocket(80.0, 15.001, 6.0, 0.0, Entry3D::Helix, false));
     check("leave 2.0, Top 80", 2.0, 17.0, pocket(80.0, 15.001, 6.0, 0.0, Entry3D::Helix, false));
 }
+
+/// The verify block's own reading: with the retract plane at Z20, inside
+/// the skin, the generator cannot lift a link out of it at feed, so it
+/// leaves the link, and the floor op's verdict must convict the vertical
+/// lifts themselves by name (the older rapid laws judge only the hops at
+/// Z20, never a lift).
+#[test]
+fn a_low_retract_plane_leaves_the_lifts_for_verify_to_convict_by_name() {
+    let mut floor = floor_pass(false);
+    if let OpParams::Pocket3D { retract_z, .. } = &mut floor {
+        *retract_z = Some(Height::fixed(20.0));
+    }
+    let (_world, path, warns) = rough_then_floor(0.3, 15.3, floor);
+    let lifts: Vec<usize> = warns
+        .iter()
+        .filter_map(|w| match w {
+            Warning::RapidInStock { at } => Some(*at),
+            _ => None,
+        })
+        .filter(|&at| {
+            path.moves.get(at).is_some_and(|m| {
+                m.kind == MoveKind::Rapid && m.from.x == m.to.x && m.from.y == m.to.y && m.to.z > m.from.z
+            })
+        })
+        .collect();
+    assert!(!lifts.is_empty(), "the vertical lifts through the skin are convicted: {warns:?}");
+}

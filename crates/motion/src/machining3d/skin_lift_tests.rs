@@ -126,3 +126,19 @@ fn a_link_without_a_usable_feed_stays_for_verify_to_refuse() {
     assert_eq!(n, 1);
     assert_eq!(p.moves[1], issue_path().moves[1]);
 }
+
+#[test]
+fn a_link_to_a_plane_inside_the_skin_stays_for_verify_to_refuse() {
+    // A retract plane at Z20: the lift's flutes reach Z34, over the Z29.001
+    // the pass cleared, and the hop at Z20 would run through the skin anyway.
+    let f = tower();
+    let mut p = Toolpath::default();
+    p.moves.push(mv(MoveKind::Feed, [-55.0, -40.0, 15.001], [-55.0, 0.0, 15.001]));
+    p.moves.push(mv(MoveKind::Rapid, [-55.0, 0.0, 15.001], [-55.0, 0.0, 20.0]));
+    let before = p.clone();
+    assert_eq!(feed_through_skin(&mut p, &f, &law(0.3), None, f64::NEG_INFINITY, FEEDS), 0);
+    assert_eq!(p, before);
+    let mut warns = Vec::new();
+    convict_rapids_through_leave(&p, &f, &law(0.3), &mut warns);
+    assert_eq!(warns, vec![Warning::RapidInStock { at: 1 }]);
+}

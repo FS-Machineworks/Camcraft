@@ -55,8 +55,9 @@ impl LeaveLaw {
     /// through: `Some(part top + prior_leave)` when part material within
     /// `radius + prior_leave` of its axis stands above the height the
     /// feeds before it cleared there (from its lower end up), and the
-    /// rapid reaches above that height. `None` is a clear rapid, or a move
-    /// that is not a vertical rapid.
+    /// rapid's flutes (one flute length over its tip) reach above that
+    /// height. `None` is a clear rapid, or a move that is not a vertical
+    /// rapid.
     #[must_use]
     pub fn skin_top(&self, facets: &[Triangle], moves: &[Move], at: usize) -> Option<f64> {
         let m = moves.get(at)?;
@@ -74,7 +75,7 @@ impl LeaveLaw {
             return None;
         }
         let cleared = self.cleared_to(moves.get(..at).unwrap_or(&[]), x, y, lo);
-        (top > cleared + LEAVE_TOL && hi > cleared + LEAVE_TOL).then_some(top)
+        (top > cleared + LEAVE_TOL && hi + self.flute > cleared + LEAVE_TOL).then_some(top)
     }
 
     /// The height up to which the feeds in `before` cleared the skin at

@@ -18,15 +18,19 @@ law:
     lift, a level link, the exit or a drop.
   - The cutter's edge is in the skin when part material within
     `tool radius + leave ahead` of the axis stands above that cleared
-    height, and the rapid reaches above it.
-  - Such a rapid becomes a feed up to 1 mm above the skin, then a rapid
-    for the rest of the way. Up runs at the retract feed (or the plunge
-    feed if none is set), down at the plunge feed.
+    height, and the rapid's flutes (one flute length over its tip) reach
+    above it.
+  - Such a rapid becomes a feed at the plunge feed up to 1 mm above the
+    skin, then a rapid for the rest of the way. The 3D Pocket carries no
+    retract feed, so up and down both run at the plunge feed.
   - The end points and the line stay the same.
   - The skin's top is the part top plus the leave ahead, or the rest
     grid's highest column within that reach, whichever is higher.
   - The path carries a note that says so.
-  - A rapid that has no usable feed stays as it is.
+  - A rapid that has no usable feed stays as it is. So does a link whose
+    upper end is inside the skin (a retract plane set under the skin's
+    top): it cannot leave the skin at feed, and the hop after it would
+    run through the skin anyway. Verify then refuses it by name.
 - **Verify.**
   - The same law runs after the other rapid laws. A vertical rapid
     through the skin is convicted as `rapid_in_stock`
@@ -79,9 +83,10 @@ law:
   the link is fed. This is slower, never unsafe.
 - **Horizontal rapids are outside the law.** A retract plane set low
   (above the Top, but inside the skin) gives horizontal hops through the
-  skin. The existing rapid laws convict those as `rapid_in_stock`. The post
-  is refused by name, not passed. Choose a retract plane above the skin, or
-  the clearance plane.
+  skin. The existing rapid laws convict those as `rapid_in_stock`. The skin
+  law convicts the vertical lifts to that plane, which the generator
+  leaves. The post is refused by name, not passed. Choose a retract plane
+  above the skin, or the clearance plane.
 - **Posed operations.** A posed (tilted) operation reads no prior, so the
   law does not run for it.
 

@@ -33,8 +33,9 @@ pub struct SkinFeeds {
 /// Rewrite every vertical rapid of `path` that runs through the skin of
 /// `law` as a feed through it and a rapid above it. `mask` is the rest
 /// grid ahead; without one the skin's top reads `stock_top`. Returns the
-/// number of rapids rewritten. A rapid whose feed is not a positive number
-/// stays as it is, and so does every move of a path that carries
+/// number of rapids rewritten. A rapid whose feed is not a positive number,
+/// or whose upper end is inside the skin, stays as it is, and so does
+/// every move of a path that carries
 /// move-indexed records (cycles, compensation spans, probes, thread
 /// cycles, edge breaks): verify's skin law then convicts it by name.
 pub fn feed_through_skin(
@@ -72,6 +73,13 @@ pub fn feed_through_skin(
         };
         let top = skin.max(if standing.is_finite() { standing } else { skin }) + SKIN_CLEAR;
         let hi = m.from.z.max(m.to.z);
+        // A link whose upper end is inside the skin (a retract plane set
+        // under its top) cannot leave it at feed: the hop that follows
+        // runs through it anyway. It stays, and verify refuses it by name.
+        if top > hi + EPS {
+            out.push(*m);
+            continue;
+        }
         let split = top.min(hi);
         let fed_move = |from: Point3, to: Point3| Move { kind: MoveKind::Feed, from, to, feed: Some(feed), ..*m };
         let rapid_move = |from: Point3, to: Point3| Move { from, to, ..*m };

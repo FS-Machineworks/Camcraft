@@ -1647,12 +1647,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let mut path = path;
             // #5680: a wall the program ahead left a thicker skin on, above
             // what this path's own flutes cleared there - each vertical
-            // rapid at it feeds through the skin (up at the retract feed,
-            // down at the plunge feed), and verify's skin law (below)
-            // judges what is left.
+            // rapid at it feeds through the skin at the plunge feed (the
+            // 3D Pocket carries no retract feed), and verify's skin law
+            // (below) judges what is left.
             skin_law = verify::LeaveLaw::of(d * 0.5, prior_leave, *stock_to_leave, tool.flute_len).filter(|_| frame.is_none());
             if let Some(law) = &skin_law {
-                let feeds = machining3d::SkinFeeds { up: pp.links.approach.retract_feed.unwrap_or(pp.plunge_feed), down: pp.plunge_feed };
+                let feeds = machining3d::SkinFeeds { up: pp.plunge_feed, down: pp.plunge_feed };
                 machining3d::feed_through_skin(&mut path, &material.facets, law, mask, stock_top_z, feeds);
             }
             path.notes.extend(picked_faces.note);
