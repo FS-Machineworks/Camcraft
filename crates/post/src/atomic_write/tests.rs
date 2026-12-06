@@ -67,7 +67,95 @@ fn a_read_only_destination_is_refused_by_name_and_kept() {
 fn a_directory_destination_is_refused() {
     let dir = tempfile::tempdir().expect("dir");
     let err = write_atomic(dir.path(), b"X").expect_err("refused");
-    assert!(err.contains("is a directory"), "{err}");
+    assert!(err.contains("not a regular file"), "{err}");
+}
+
+#[test]
+fn a_failure_without_an_old_file_does_not_claim_one_is_kept() {
+    let dir = tempfile::tempdir().expect("dir");
+    let err = write_atomic_with(&dir.path().join("p.nc"), failing).expect_err("fails");
+    assert!(!err.contains("old file"), "{err}");
+}
+
+#[test]
+fn a_stale_temp_name_is_left_alone_and_the_next_name_is_used() {
+    let dir = tempfile::tempdir().expect("dir");
+    let p = dir.path().join("prog.nc");
+    // Pre-create the next several temp names, as a reused pid on a shared folder would.
+    let next = COUNTER.load(Ordering::Relaxed);
+    let stale: Vec<PathBuf> = (next..next + 12)
+        .map(|n| dir.path().join(format!(".post-write-{}-{n}.tmp", std::process::id())))
+        .collect();
+    for s in &stale {
+        fs::write(s, "FOREIGN").expect("stale");
+    }
+    write_atomic(&p, b"NEW\n").expect("write");
+    assert_eq!(fs::read_to_string(&p).expect("read"), "NEW\n");
+    for s in &stale {
+        assert_eq!(fs::read_to_string(s).expect("kept"), "FOREIGN");
+    }
+}
+
+#[test]
+fn a_failure_never_deletes_a_stale_temp_it_did_not_create() {
+    let dir = tempfile::tempdir().expect("dir");
+    let p = dir.path().join("prog.nc");
+    fs::write(&p, "OLD\n").expect("old");
+    let next = COUNTER.load(Ordering::Relaxed);
+    let stale: Vec<PathBuf> = (next..next + 12)
+        .map(|n| dir.path().join(format!(".post-write-{}-{n}.tmp", std::process::id())))
+        .collect();
+    for s in &stale {
+        fs::write(s, "FOREIGN").expect("stale");
+    }
+    assert!(write_atomic_with(&p, failing).is_err());
+    for s in &stale {
+        assert_eq!(fs::read_to_string(s).expect("kept"), "FOREIGN");
+    }
+    assert_eq!(fs::read_to_string(&p).expect("old"), "OLD\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_fifo_destination_is_refused_by_name() {
+    let dir = tempfile::tempdir().expect("dir");
+    let fifo = dir.path().join("drip.nc");
+    let ok = std::process::Command::new("mkfifo").arg(&fifo).status().map(|s| s.success());
+    assert_eq!(ok.ok(), Some(true), "mkfifo");
+    let err = write_atomic(&fifo, b"NEW\n").expect_err("refused");
+    assert!(err.contains("drip.nc") && err.contains("is not a regular file"), "{err}");
+    let kind = fs::symlink_metadata(&fifo).expect("meta").file_type();
+    assert!(!kind.is_file(), "the FIFO must stay a FIFO");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_hard_linked_destination_is_refused_by_name() {
+    let dir = tempfile::tempdir().expect("dir");
+    let p = dir.path().join("prog.nc");
+    fs::write(&p, "OLD\n").expect("old");
+    fs::hard_link(&p, dir.path().join("dnc_copy.nc")).expect("link");
+    let err = write_atomic(&p, b"NEW\n").expect_err("refused");
+    assert!(err.contains("prog.nc") && err.contains("hard links"), "{err}");
+    assert_eq!(fs::read_to_string(dir.path().join("dnc_copy.nc")).expect("read"), "OLD\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_foreign_owned_unwritable_file_is_refused_by_name() {
+    // Needs a file of another user: /etc/hostname is one (not writable by us)
+    // but its folder is not ours; so test the guard directly on a root-owned file.
+    use std::os::unix::fs::MetadataExt;
+    let root_file = Path::new("/etc/passwd");
+    let Ok(old) = fs::metadata(root_file) else { return };
+    let dir = tempfile::tempdir().expect("dir");
+    let temp = dir.path().join("t");
+    let file = fs::File::create(&temp).expect("temp");
+    if old.uid() == file.metadata().expect("meta").uid() {
+        return; // running as that owner: nothing foreign to test
+    }
+    let err = refuse_foreign_file(&file, root_file, &old).expect_err("refused");
+    assert!(err.to_string().contains("another user"), "{err}");
 }
 
 #[cfg(unix)]

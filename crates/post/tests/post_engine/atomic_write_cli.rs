@@ -119,3 +119,17 @@ fn a_symlinked_program_destination_gets_its_target_replaced() {
     assert!(std::fs::symlink_metadata(rig.p("out.nc")).expect("meta").file_type().is_symlink());
     assert!(std::fs::read_to_string(rig.p("share.nc")).expect("target").starts_with('%'));
 }
+
+#[test]
+fn a_read_only_trace_destination_is_refused_by_name_and_kept() {
+    let rig = Rig::new(SMALL_SCRIPT, "");
+    std::fs::write(rig.p("t.trace"), "OLD TRACE\n").expect("old");
+    let mut perms = std::fs::metadata(rig.p("t.trace")).expect("meta").permissions();
+    perms.set_readonly(true);
+    std::fs::set_permissions(rig.p("t.trace"), perms).expect("ro");
+    let trace = rig.p("t.trace");
+    let out = rig.post(&[Path::new("--trace"), &trace]);
+    assert!(!out.status.success(), "{out:?}");
+    assert!(stderr(&out).contains("t.trace") && stderr(&out).contains("read-only"), "{}", stderr(&out));
+    assert_eq!(std::fs::read_to_string(&trace).expect("old"), "OLD TRACE\n");
+}
