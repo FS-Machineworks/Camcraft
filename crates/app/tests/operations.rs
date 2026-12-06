@@ -47,6 +47,9 @@ mod contour_arc_lead_ramp;
 // #1449 (third slice): the Slot's pre-drilled entry.
 #[path = "operations/predrilled_slot.rs"]
 mod predrilled_slot;
+// #1929: cutter-centre distance pins for 2D Contour routes and centreline Trace post-gouge gate proof.
+#[path = "operations/contour_centre_distance.rs"]
+mod contour_centre_distance;
 
 use flecs_ecs::prelude::World;
 

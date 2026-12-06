@@ -47,6 +47,9 @@ mod donate;
 #[path = "structural/status_chips.rs"]
 mod status_chips;
 
+#[path = "structural/trace_centerline.rs"]
+mod trace_centerline;
+
 /// Every painted text of the last frame with its top-left, in paint order,
 /// then the view cube's face labels with the centre of each printed box
 /// (#5425: a label printed on its face is a glyph mesh, not a text shape).
