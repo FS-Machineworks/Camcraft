@@ -318,7 +318,21 @@ fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation
     let has_path =
         exists && model::find_by_name(&state.world, target).is_some_and(|e| model::has_toolpath(&state.world, &e));
     let inks = text_inks(ui, &state.world);
-    if let Some(msg) = state.error_for(ErrorScope::Operation).map(str::to_owned) {
+    // #5887: a generation failure that stands on the operation is told in
+    // the Issues card. The page does not repeat it; the spot it names stays
+    // a link, in its own short words.
+    let stored = model::find_by_name(&state.world, target)
+        .is_some_and(|e| OperationState::of(&state.world, &e).word == Word::Failed);
+    let msg = state.error_for(ErrorScope::Operation).map(str::to_owned);
+    let msg = msg.map(|m| if stored && m.starts_with(crate::gen_worker::GENERATE_FAILED) { None } else { Some(m) });
+    if let Some(None) = msg {
+        if let Some(p) = state.refusal_focus() {
+            let text = egui::RichText::new("Show where it failed").color(inks.error).underline();
+            if super::error_text::error_rich(ui, text, "Show where it failed", true).on_hover_text(REFUSAL_LINK_HINT).clicked() {
+                crate::actions::frame_at(state, p);
+            }
+        }
+    } else if let Some(Some(msg)) = msg {
         // #261 part 2: a refusal that names its spot is a link that
         // frames it (view state, like every camera move - no command).
         match state.refusal_focus() {

@@ -26,6 +26,10 @@ use flecs_ecs::prelude::Entity;
 
 use crate::state::{ErrorScope, State};
 
+/// How the message of a refused generation starts: the refusal that the
+/// operation's page carries (#5887: the page does not repeat a stored one).
+pub(crate) const GENERATE_FAILED: &str = "generate failed:";
+
 
 type Outcome = Result<GenerateOperation, CommandError>;
 
@@ -398,7 +402,7 @@ impl State {
                     self.history.execute(&self.world, record);
                     self.doc_version += 1;
                 }
-                self.refuse(ErrorScope::Operation, format!("generate failed: {err}"));
+                self.refuse(ErrorScope::Operation, format!("{GENERATE_FAILED} {err}"));
                 // #261 part 2: where the generator refused, if it said.
                 self.feedback_at = err.location().map(|p| [p.x, p.y, p.z]);
                 // Part 3: the moves it had built, drawn as a ghost.

@@ -94,3 +94,18 @@ fn a_click_on_the_failed_word_opens_the_card_at_its_row() {
     assert!(!h.state().dock.is_folded(&Tab::Issues), "the click opens the card");
     assert_eq!(h.state().state.issues_view.selected.as_deref(), Some("Contour1"));
 }
+
+#[test]
+fn no_painted_text_but_the_issues_card_carries_the_reason() {
+    let mut h = seeded();
+    crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
+    h.run_steps(3);
+    refuse_contour(&mut h);
+    h.run_steps(3);
+    let texts: Vec<String> = super::structural::painted(&h).into_iter().map(|(t, _)| t).collect();
+    let carrying: Vec<&String> = texts.iter().filter(|t| t.contains("the test refuses it")).collect();
+    // The Issues card's row is the one place; the Properties page and the bar say none.
+    assert_eq!(carrying.len(), 1, "one place shows the reason: {carrying:?}");
+    assert!(carrying[0].starts_with("Contour1 failed"), "it is the Issues row: {carrying:?}");
+    assert!(texts.iter().any(|t| t.contains("see Issues")), "the bar points there: {texts:?}");
+}
