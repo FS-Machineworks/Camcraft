@@ -19,8 +19,8 @@ pub(crate) fn bar_width_for(pane_w: f32, n: usize) -> f32 {
     if pane_w >= full + ROOM_BESIDE { full } else { COMPACT_W }
 }
 
-/// True when the pill has shrunk to the Display button: the four view
-/// buttons are rows of the Display menu then.
+/// True when the pill has shrunk to the Display button: the
+/// toolbar's buttons (the default set) are rows of the Display menu then.
 #[cfg(test)]
 #[must_use]
 pub(crate) fn is_compact(pane: egui::Rect) -> bool {

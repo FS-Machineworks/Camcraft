@@ -80,6 +80,25 @@ fn a_stored_list_drops_unknown_ids_repeats_and_overflow() {
     assert!(bar::items(&state).is_empty(), "an empty choice is kept: the Display button alone");
 }
 
+/// A list of which no id is known (a file from a newer build) reads as the
+/// default set and is not rewritten until the person edits; an explicit
+/// empty list stays empty.
+#[test]
+fn a_list_of_unknown_ids_reads_as_the_default_and_is_kept() {
+    let store = temp_dir("unknown").join(FILE_NAME);
+    std::fs::write(&store, r#"{"format":"camcraft-prefs/1","viewportToolbar":["view.hologram","view.nope"]}"#)
+        .expect("write a newer build's file");
+    let before = std::fs::read_to_string(&store).expect("read");
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    assert_eq!(bar::items(&state), DEFAULT.to_vec(), "no known id: the default, not an empty bar");
+    assert!(bar::is_default(&state));
+    assert_eq!(std::fs::read_to_string(&store).expect("read"), before, "reading rewrites nothing");
+    bar::remove(&mut state, Nav::Zoom);
+    assert_eq!(bar::items(&state).len(), DEFAULT.len() - 1, "an edit starts from the default");
+    assert_ne!(std::fs::read_to_string(&store).expect("read"), before, "the edit is written");
+}
+
 /// Add, remove and reorder are written to the per-user file at once and
 /// read back after a restart.
 #[test]

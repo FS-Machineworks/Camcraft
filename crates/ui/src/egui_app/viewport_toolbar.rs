@@ -91,7 +91,10 @@ pub(crate) fn nav_of_id(id: &str) -> Option<Nav> {
 
 /// The buttons now on the bar, in order: the person's choice, or the
 /// default set. An id this build does not know, a repeat, and any button
-/// past `MAX_ITEMS` are left out (a newer build's file still reads).
+/// past `MAX_ITEMS` are left out (a newer build's file still reads). A
+/// non-empty list of which no id is known reads as the default set, not as
+/// an empty bar; the stored list stays as it is until the person edits.
+/// An explicit empty list is a choice and stays empty.
 #[must_use]
 pub(crate) fn items(state: &State) -> Vec<Nav> {
     let Some(ids) = &state.viewport_toolbar else { return DEFAULT.to_vec() };
@@ -100,6 +103,9 @@ pub(crate) fn items(state: &State) -> Vec<Nav> {
         if !out.contains(&kind) && out.len() < MAX_ITEMS {
             out.push(kind);
         }
+    }
+    if out.is_empty() && !ids.is_empty() {
+        return DEFAULT.to_vec();
     }
     out
 }
