@@ -26,6 +26,13 @@ ramp angle (neither `links.ramp_angle` for the entry nor
    cut (`helix_cross_fallback`) is refused by name instead of diving. One
    predicate, `descent::no_angle_ramp`, decides it for all three places.
 
+   Consequence: a pocket whose solid pass restart has no ramp or helix
+   clear of the cuts is now refused where it used to plunge with a note
+   (the Zigzag round a pin in `avoid_pocket` is one; its Do-not-touch
+   check now runs with the 3 deg angle set, and the no-angle case is
+   pinned as refused). Setting a ramp angle, or another entry, keeps the
+   old named plunge (#5730 tracks those).
+
 **Why.** The issue's "Done means": no descent steeper than 3 deg when no
 ramp angle is set, as the ring and Bore entries already do. A steep chord
 or a substituted plunge into solid is a silent wrong answer (Prime
