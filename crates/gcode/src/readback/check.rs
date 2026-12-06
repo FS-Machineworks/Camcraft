@@ -26,6 +26,9 @@ pub struct StockBox {
 pub struct OpContext {
     pub stock: Option<StockBox>,
     pub tool_radius: f64,
+    /// The tool length offset number (`G43 H`) the operation must cut with; None = unstated, and the
+    /// compare is not checked.
+    pub length_offset: Option<u32>,
 }
 
 /// The deterministic size limit of one read-back. The same program gives the same answer on every host.
@@ -107,7 +110,7 @@ fn check_all(input: &CheckInput<'_>, cancel: &dyn Fn() -> bool) -> Result<Report
             match_tol(input.unit).min(match_tol(Unit::Millimeters))
         }
     };
-    let space = Space::new(input.plan);
+    let space = Space::new(input.plan, input.ops);
     let mut ctx = Ctx { prog: &prog, trace: &tr, lines: &src, tol, work: 0, max_work: input.limits.max_work, cancel };
     plan_match(&mut ctx, &space, &mut mo)?;
     let mut co = CoverOut::default();

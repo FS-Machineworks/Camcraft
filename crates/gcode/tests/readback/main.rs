@@ -5,6 +5,7 @@
 mod clearance;
 mod coverage;
 mod every_rule;
+mod false_pass;
 mod limits;
 mod path_tolerance;
 mod plan;
@@ -54,7 +55,10 @@ pub struct Case {
 impl Case {
     pub fn new(text: &str, dialect: Dialect, unit: Unit, plans: Vec<OpPlan>) -> Case {
         let options = ParseOptions { dialect, references: ReferencePositions::zero(), ..ParseOptions::default() };
-        let ops = plans.iter().map(|_| OpContext { stock: Some(STOCK), tool_radius: 3.0 }).collect();
+        let ops = plans
+            .iter()
+            .map(|p| OpContext { stock: Some(STOCK), tool_radius: 3.0, length_offset: Some(p.tool_number) })
+            .collect();
         Case {
             text: text.to_string(),
             options,
