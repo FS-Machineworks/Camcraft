@@ -8,14 +8,16 @@
 //! ## The law
 //!
 //! - A bar or an adapter (any component that is not a solid tool) in a
-//!   round or Weldon bore sits on the bore stop that the component with
-//!   the bore states, at every level of the chain (sleeve, adapter, bar):
-//!   its MCS moves the stop depth up the bore. On the nose face the whole
-//!   bar would hang out of the bore, and the sleeve or the adapter would be
-//!   modelled too far from the tip (the hazard of
-//!   [`crate::tool_assembly::Mount::projection_mm`]). A bar with no stated
-//!   stop is refused by name, and so is a bar with a stated overhang (not
-//!   supported yet: state the stop) and a stop so deep that the cutting
+//!   round or Weldon bore sits at its stated overhang, else on the bore
+//!   stop that the component with the bore states, at every level of the
+//!   chain (sleeve, adapter, bar). The overhang
+//!   ([`crate::tool_assembly::Mount::projection_mm`]) is the distance along
+//!   the bore's axis from its nose face to the cutting point; a stated stop
+//!   then only bounds it (`lathe_assembly_overhang.rs`). On the stop the
+//!   MCS moves the stop depth up the bore. On the nose face the whole bar
+//!   would hang out of the bore, and the sleeve or the adapter would be
+//!   modelled too far from the tip. A bar with neither an overhang nor a
+//!   stop is refused by name, and so is a seat so deep that the cutting
 //!   point sits in the bore. A solid tool in the bore is seated by the
 //!   spindle chain.
 //! - The insert's parent (the bar) runs along the root's axis when the
@@ -38,6 +40,11 @@ use crate::connection_code::ConnectionCode;
 use crate::frame::Frame;
 use crate::tool_assembly::{AssemblyError, AssemblyNode, Mount};
 
+#[path = "lathe_assembly_overhang.rs"]
+mod overhang;
+pub use overhang::{BoreSeat, without_bar_overhangs};
+pub(super) use overhang::{applied, report};
+
 /// Where a turning stack sits on the lathe and which side it cuts: the
 /// station of its root frame, and whether it is an OD holder (else a
 /// boring bar).
@@ -52,9 +59,7 @@ pub struct LatheShank {
 const AXIS_TOL: f64 = 1e-9;
 
 /// Why a bar has no seat in its bore.
-const NO_STOP: &str = "no bore stop is stated, so the bar would hang fully out of the bore - state the bore stop";
-const OVERHANG: &str =
-    "a stated overhang of a bar in a bore is not supported yet - state the bore stop instead";
+const NO_STOP: &str = "no bore stop and no overhang is stated, so the bar would hang fully out of the bore - state the bore stop or the overhang";
 const TOO_DEEP: &str = "the bore stop is so deep that the cutting point sits inside the bore";
 
 /// A VDI sleeve with a round or Weldon bore: it holds a boring bar.
@@ -129,18 +134,22 @@ fn has_round_shank(c: &ToolComponent) -> bool {
 }
 
 /// A bar or an adapter seated in a bore: its index, the index of the
-/// component with the bore, and the bore's frame on the nose face (in
-/// that component's own frame).
+/// component with the bore, the bore's frame on the nose face (in that
+/// component's own frame), and its stated overhang (`None`: on the stop).
 pub(super) struct Seat {
     child: usize,
     parent: usize,
     port: String,
     nose: Frame,
+    overhang: Option<f64>,
 }
 
-/// `nodes` with each bore that holds a bar or an adapter moved to its
-/// stated stop (the module's law), at every level of the chain (sleeve,
-/// adapter, bar), and the seats. A bore of a sleeve root off the
+/// `nodes` with each bore that holds a bar or an adapter with no stated
+/// overhang moved to its stated stop (the module's law), at every level
+/// of the chain (sleeve, adapter, bar), and the seats; a stated overhang
+/// is only recorded here ([`applied`] solves it). A non-finite overhang
+/// and one of 0 mm or less are refused by name before any placement. A
+/// bore of a sleeve root off the
 /// sleeve's axis is refused by name here too, also when the orientation
 /// is stated (then [`shank_of`] does not run). A stack with no bore
 /// comes back as it is.
@@ -163,13 +172,23 @@ pub(super) fn seated(nodes: &[AssemblyNode]) -> Result<(Vec<AssemblyNode>, Vec<S
             port: port.clone(),
             why,
         };
-        if m.projection_mm.is_some() {
-            return Err(refuse(OVERHANG));
+        if let Some(p) = m.projection_mm
+            && !p.is_finite()
+        {
+            let name = n.component.name().to_owned();
+            return Err(LatheAssemblyError::Assembly(AssemblyError::NonFinite { name, what: "projection_mm" }));
         }
         // A port with no frame: the spindle chain refuses it by name.
         let Some(nose) = holder.geometry.port(&port).copied() else { continue };
         if holder.mount.is_none() && is_sleeve(&holder.component) && nose.z()[2] < 1.0 - AXIS_TOL {
             return Err(LatheAssemblyError::OffAxisBore { name: holder.component.name().to_owned(), port });
+        }
+        if let Some(p) = m.projection_mm {
+            if p <= 0.0 {
+                return Err(overhang::refused(nodes, child, m.parent, &port, p, overhang::NOT_POSITIVE));
+            }
+            seats.push(Seat { child, parent: m.parent, port, nose, overhang: Some(p) });
+            continue;
         }
         let Some(stop) = holder.geometry.stop(&port) else { return Err(refuse(NO_STOP)) };
         if !seats.iter().any(|s| s.parent == m.parent && s.port == port) {
@@ -178,7 +197,7 @@ pub(super) fn seated(nodes: &[AssemblyNode]) -> Result<(Vec<AssemblyNode>, Vec<S
             })?;
             out[m.parent].geometry = moved;
         }
-        seats.push(Seat { child, parent: m.parent, port, nose });
+        seats.push(Seat { child, parent: m.parent, port, nose, overhang: None });
     }
     Ok((out, seats))
 }
