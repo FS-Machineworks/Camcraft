@@ -88,6 +88,28 @@ pub(crate) fn seek_by(t: f64, d: f64, total: f64) -> f64 {
     (t + d).clamp(0.0, total.max(0.0))
 }
 
+/// The playhead a screen reader asked for through `requests`, from time
+/// `t`: the last `SetValue` of the frame wins, then each `Increment` and
+/// `Decrement` moves one step. `None` when nothing was asked. The result
+/// stays inside the program; a value that is not finite is ignored.
+#[must_use]
+pub(crate) fn assist_seek(t: f64, total: f64, requests: &[(egui::accesskit::Action, Option<f64>)]) -> Option<f64> {
+    use egui::accesskit::Action;
+    let set = requests.iter().rev().find_map(|(a, v)| (*a == Action::SetValue).then_some(*v).flatten().filter(|v| v.is_finite()));
+    let steps: f64 = requests
+        .iter()
+        .map(|(a, _)| match a {
+            Action::Increment => KEY_STEP,
+            Action::Decrement => -KEY_STEP,
+            _ => 0.0,
+        })
+        .sum();
+    if set.is_none() && steps == 0.0 {
+        return None;
+    }
+    Some(seek_by(set.unwrap_or(t), steps, total))
+}
+
 /// Seconds as a clock: `mm:ss`, or `h:mm:ss` from one hour.
 #[must_use]
 pub(crate) fn clock(secs: f64) -> String {
@@ -140,8 +162,39 @@ pub(crate) fn draw(ui: &mut Ui, rows: Rows, sim: &mut Sim, sc: &Script, starts: 
         let d = ui.input_mut(|i| key_seek(|m, k| i.consume_key(m, k)));
         sim.t = seek_by(sim.t, d, total);
     }
+    // Assistive seek (the built-in slider had it): `SetValue`, `Increment`
+    // and `Decrement` from a screen reader, held like the pointer.
+    if !held {
+        let asked = ui.input(|i| {
+            use egui::accesskit::{Action, ActionData};
+            let mut v = Vec::new();
+            for a in [Action::SetValue, Action::Increment, Action::Decrement] {
+                v.extend(i.accesskit_action_requests(resp.id, a).map(|r| (a, if let Some(ActionData::NumericValue(n)) = r.data { Some(n) } else { None })));
+            }
+            v
+        });
+        if let Some(t) = assist_seek(sim.t, total, &asked) {
+            sim.t = t;
+        }
+    }
     let t = sim.t;
     resp.widget_info(|| WidgetInfo::slider(!held, t, SCRUB_NAME));
+    // Publish the bounds and the actions, as the built-in slider did.
+    ui.ctx().accesskit_node_builder(resp.id, |b| {
+        use egui::accesskit::Action;
+        b.set_min_numeric_value(0.0);
+        b.set_max_numeric_value(total);
+        b.set_numeric_value_step(KEY_STEP);
+        if !held {
+            b.add_action(Action::SetValue);
+            if t < total {
+                b.add_action(Action::Increment);
+            }
+            if t > 0.0 {
+                b.add_action(Action::Decrement);
+            }
+        }
+    });
     let gap = pal.item_spacing_x / 2.0;
     let round = rows.bar.height() / 2.0;
     let font = FontId::proportional(pal.font_caption);
