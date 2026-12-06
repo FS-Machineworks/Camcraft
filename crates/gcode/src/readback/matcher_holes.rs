@@ -3,12 +3,12 @@
 
 use std::collections::HashSet;
 
-use camcraft_cl::cl::Move;
+use camcraft_cl::cl::{CycleKind, Move};
 
 use super::matcher::MatchOut;
 use super::report::RuleId;
 use super::space::{window_end, Ctx, Space};
-use super::trace::ReadMove;
+use super::trace::{active_motion, ReadMove};
 use crate::types::ParsedSection;
 
 /// The hole motion found for each planned cycle, in the order of `Space::holes`.
@@ -72,7 +72,11 @@ impl HoleWalk {
         let op = space.op(h.op)?;
         let c = op.cycles.get(h.ci)?;
         let slot = self.holes.low.get_mut(found)?;
+        let first = slot.is_none();
         *slot = Some(slot.map_or(low, |z| z.min(low)));
+        if first {
+            compare_cycle(ctx, c.kind, &op.name, r.line, out);
+        }
         if let Some(l) = self.holes.line.get_mut(found) {
             *l = Some(r.line);
         }
@@ -107,6 +111,17 @@ impl HoleWalk {
             }
             Some(_) => {}
         }
+        match space.ops.get(op).and_then(|o| o.length_offset) {
+            None => {
+                out.unjudged.get_or_insert_with(|| format!("line {}: the plan states no tool length offset", r.line.max(1)));
+            }
+            Some(h) if s.length_offset != Some(h) => {
+                let read = s.length_offset.map_or_else(|| "no tool length offset (G43 H)".to_string(), |x| format!("H{x}"));
+                let what = format!("cuts with {read}; the plan's length offset is H{h} ({})", plan.name);
+                out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what));
+            }
+            Some(_) => {}
+        }
         if let Some(w) = plan.work_offset {
             let read = s.work_offset.number();
             if read != w {
@@ -119,5 +134,34 @@ impl HoleWalk {
                 out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what));
             }
         }
+    }
+}
+
+/// The canned-cycle words that write a planned cycle kind (RS-274/NGC and ISO 6983 canned cycles).
+fn cycle_words(kind: CycleKind) -> &'static [&'static str] {
+    match kind {
+        CycleKind::Spot | CycleKind::Drill => &["81", "82"],
+        CycleKind::Peck => &["73"],
+        CycleKind::Deep => &["83"],
+        CycleKind::Tap | CycleKind::FloatingTap => &["84", "74", "84.2", "84.3", "33.1"],
+        CycleKind::Bore => &["86"],
+        CycleKind::BackBore => &["85", "87", "89"],
+        CycleKind::Ream => &["85"],
+        CycleKind::FineBore => &["76"],
+    }
+}
+
+/// A hole written as a canned cycle must use a word of its planned kind. A hole written as plain
+/// moves (G00-G03) is judged by its motion only.
+fn compare_cycle(ctx: &Ctx<'_>, kind: CycleKind, op: &str, line: usize, out: &mut MatchOut) {
+    let Some(word) = active_motion(ctx.lines, line) else { return };
+    if ["0", "1", "2", "3"].contains(&word.as_str()) {
+        return;
+    }
+    let allowed = cycle_words(kind);
+    if !allowed.contains(&word.as_str()) {
+        let list = allowed.iter().map(|w| format!("G{w}")).collect::<Vec<_>>().join(" or ");
+        let what = format!("drills with G{word}; the plan's cycle is {kind:?} ({list}) ({op})");
+        out.findings.push(ctx.finding(RuleId::PlanMatch, line, &what));
     }
 }

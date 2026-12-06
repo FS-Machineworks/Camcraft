@@ -56,7 +56,14 @@ pub(crate) fn plan_match(ctx: &mut Ctx<'_>, space: &Space<'_>, out: &mut MatchOu
             out.stopped = Some(r.line);
             break;
         }
-        let pts = read_points(m, r.start_unknown);
+        if r.start_unknown {
+            // A cut whose start the read-back cannot place (the program's first move, or the move
+            // after a G28/G30/G53 rapid) could cross anything on the way: it is a finding.
+            let what = "cuts from a position the read-back cannot place (after a machine-frame move or at the program start)";
+            out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, what));
+            continue;
+        }
+        let pts = read_points(m, false);
         let mut local = cursor;
         let mut miss = None;
         for p in &pts {
@@ -144,8 +151,8 @@ fn miss_message(
     let end = window_end(cursor, n);
     for j in cursor..=end {
         let pts = cache.get(j, make);
-        let xy = if pts.len() == 1 {
-            seg_dist_xy(p, pts[0], pts[0]) <= ctx.tol
+        let xy = if let [only] = pts {
+            seg_dist_xy(p, *only, *only) <= ctx.tol
         } else {
             pts.windows(2).any(|w| seg_dist_xy(p, w[0], w[1]) <= ctx.tol)
         };

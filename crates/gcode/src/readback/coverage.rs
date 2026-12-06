@@ -22,10 +22,12 @@ struct Run {
     count: usize,
 }
 
-/// The walk of `coverage`: every point of every planned cut, in order, lies on a read cutting move
-/// at or after the read cursor, inside a window of read moves. Hole motion is left out here; it is
-/// judged by cycle. A point may skip whole read cutting moves only when their length is at most the planned
-/// distance from the point before (plus twice the tolerance): a jump over other cutting is not coverage.
+/// The walk of `coverage`: every point of every planned cut (start, arc chord ends or straight midpoint,
+/// end), in order, lies on a read cutting move at or after the read cursor, inside a window of read moves.
+/// Hole motion is left out here; it is judged by cycle. Where the plan is continuous (inside one planned
+/// move, or from one planned cut into the next with no planned travel between), the read path between two
+/// matched points must be continuous too: no rapid or other move between two read cutting moves. After a
+/// miss the walk is not anchored, and the next planned cut may start anywhere in the window.
 /// Every planned cycle reaches its bottom.
 pub(crate) fn coverage(
     ctx: &mut Ctx<'_>,
@@ -45,10 +47,17 @@ pub(crate) fn coverage(
             .and_then(|r| trace.mv(prog, r).map(|m| read_points(m, r.start_unknown)))
             .unwrap_or_default()
     };
+    // Read cutting move k+1 follows k with no other move between, and its start is known.
+    let joined = |k: usize| match (read.get(k), read.get(k.saturating_add(1))) {
+        (Some(&a), Some(&b)) => b == a.saturating_add(1) && trace.moves.get(b).is_some_and(|r| !r.start_unknown),
+        _ => false,
+    };
     let line_of = |j: usize| read.get(j).and_then(|&ti| trace.moves.get(ti)).map_or(1, |r| r.line);
     let mut cache = Lazy::default();
     let mut cursor: At = (0, 0);
-    let mut prev: Option<[f64; 3]> = None;
+    let mut anchored = false;
+    let mut covered_before = false;
+    let mut last_cut: Option<usize> = None;
     let mut run: Option<Run> = None;
     let total = space.cuts.len();
     for j in 0..total {
@@ -60,34 +69,34 @@ pub(crate) fn coverage(
             out.stopped = Some(line_of(cursor.0));
             return Ok(());
         }
+        let continues = anchored && j > 0 && last_cut == Some(j - 1) && space.joined(j - 1);
+        let pts = space.cut_move(j).map_or_else(Vec::new, |m| read_points(&m, false));
         let mut local = cursor;
-        let mut last = prev;
         let mut covered = true;
-        for p in space.cut_points(j) {
+        for (i, p) in pts.into_iter().enumerate() {
             let Some(at) = find_from(ctx, &mut cache, &make, read.len(), p, local) else {
                 covered = false;
                 break;
             };
-            if let Some(pp) = last
-                && at.0 > local.0.saturating_add(1)
-                && skipped_len(ctx, &mut cache, &make, local.0, at.0) > dist(pp, p) + 2.0 * ctx.tol
-            {
+            if (i > 0 || continues) && !(local.0..at.0).all(&joined) {
                 covered = false;
                 break;
             }
             local = at;
-            last = Some(p);
         }
         if covered {
             flush(ctx, &mut run, out);
             cursor = local;
-            prev = last;
+            anchored = true;
+            covered_before = true;
+            last_cut = Some(j);
             continue;
         }
+        anchored = false;
         let Some(c) = space.cuts.get(j) else { continue };
         let op = space.op(c.op).map_or(String::new(), |o| o.name.clone());
         let to = space.op(c.op).and_then(|o| o.moves.get(c.mi)).map_or([0.0; 3], |m| m.to);
-        let (line, after) = if prev.is_some() { (line_of(cursor.0), true) } else { (line_of(0), false) };
+        let (line, after) = if covered_before { (line_of(cursor.0), true) } else { (line_of(0), false) };
         match &mut run {
             Some(r) if r.line == line && r.after == after => r.count = r.count.saturating_add(1),
             _ => {
@@ -108,20 +117,6 @@ fn flush(ctx: &Ctx<'_>, run: &mut Option<Run>, out: &mut CoverOut) {
     let more = if r.count > 1 { format!(" and the {} planned moves after it", r.count - 1) } else { String::new() };
     let what = format!("{at} line {}: the program does not cut the planned move to {}{more} of {}", r.line, fmt_p(r.to), r.op);
     out.findings.push(ctx.finding(RuleId::Coverage, r.line, &what));
-}
-
-fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
-    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
-}
-
-/// The cutting length of the read moves strictly between `from` and `to`.
-fn skipped_len(ctx: &mut Ctx<'_>, cache: &mut Lazy, make: &dyn Fn(usize) -> Vec<[f64; 3]>, from: usize, to: usize) -> f64 {
-    let mut len = 0.0;
-    for k in from.saturating_add(1)..to {
-        ctx.work = ctx.work.saturating_add(1);
-        len += cache.get(k, make).windows(2).map(|w| dist(w[0], w[1])).sum::<f64>();
-    }
-    len
 }
 
 /// Each planned cycle has hole motion that reaches its bottom within the tolerance.

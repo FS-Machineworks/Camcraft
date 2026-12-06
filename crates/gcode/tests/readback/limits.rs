@@ -76,7 +76,7 @@ fn facts() -> OpFacts<'static> {
     OpFacts { name: "Long", tool_number: 1, clearance_z: 5.0, retract_z: 5.0, work_offset: Some(1) }
 }
 
-const HEAD: &str = "%\nO0004\nG21\nG90 G17 G94 G54\nT01 M6\nG00 Z5.\nG00 X0. Y0.\nG01 Z-1. F100.\n";
+const HEAD: &str = "%\nO0004\nG21\nG90 G17 G94 G54\nT01 M6\nG43 H01\nG00 Z5.\nG00 X0. Y0.\nG01 Z-1. F100.\n";
 
 /// 50,000 straight lines: X alternates 0 and 40, Y steps 0.01 mm.
 fn long_case() -> Case {

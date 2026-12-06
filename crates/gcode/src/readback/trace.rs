@@ -71,6 +71,45 @@ pub fn machine_frame_words(source_line: &str) -> bool {
     [28, 30, 53].iter().any(|&n| has_whole_g(&code, n))
 }
 
+/// The motion-group G word (normalised, `G081` gives `"81"`) in force on 1-based `line`: the last one
+/// on that line or on the nearest line before it. `None` when no line up to 100,000 back has one.
+pub(crate) fn active_motion(lines: &[&str], line: usize) -> Option<String> {
+    const MOTION: [&str; 22] = [
+        "0", "1", "2", "3", "33", "33.1", "38.2", "38.3", "38.4", "38.5", "73", "74", "76", "80", "81", "82", "83",
+        "84", "85", "86", "87", "88",
+    ];
+    let lowest = line.saturating_sub(100_000).max(1);
+    (lowest..=line).rev().find_map(|l| {
+        let code = without_comments(lines.get(l.checked_sub(1)?)?);
+        g_words(&code).into_iter().rev().find(|w| MOTION.contains(&w.as_str()) || w == "89" || w == "84.2" || w == "84.3")
+    })
+}
+
+/// The G words of `code` in order, without leading zeros (`G01` gives `"1"`, `G84.2` gives `"84.2"`).
+fn g_words(code: &str) -> Vec<String> {
+    let b = code.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i].eq_ignore_ascii_case(&b'G') {
+            let start = i + 1;
+            let mut end = start;
+            while end < b.len() && (b[end].is_ascii_digit() || b[end] == b'.') {
+                end += 1;
+            }
+            if let Some(word) = code.get(start..end).filter(|w| !w.is_empty()) {
+                let trimmed = word.trim_start_matches('0');
+                let w = if trimmed.is_empty() || trimmed.starts_with('.') { format!("0{trimmed}") } else { trimmed.to_string() };
+                out.push(w.trim_end_matches(".0").to_string());
+            }
+            i = end.max(start);
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
 /// The line without `( ... )` comments and without the rest after `;`.
 fn without_comments(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
@@ -119,5 +158,14 @@ mod tests {
         assert!(!machine_frame_words("G00 X0 (G53 IN A COMMENT)"));
         assert!(!machine_frame_words("G00 X0 ; G28"));
         assert!(machine_frame_words("g0 g053 z0"));
+    }
+
+    #[test]
+    fn the_active_motion_word_is_modal() {
+        let lines = ["G21", "G00 X0 (G81)", "G99 G081 X1 Z-1 R0 F50", "X2", "G80"];
+        assert_eq!(active_motion(&lines, 4).as_deref(), Some("81"));
+        assert_eq!(active_motion(&lines, 2).as_deref(), Some("0"));
+        assert_eq!(active_motion(&lines, 5).as_deref(), Some("80"));
+        assert_eq!(active_motion(&lines, 1), None);
     }
 }

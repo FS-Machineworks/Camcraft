@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 use camcraft_cl::cl::{Move, MoveKind};
 use camcraft_cl::geometry::Point3;
 
+use super::check::OpContext;
 use super::flatten::{flatten, seg_dist, WINDOW};
 use super::plan::{ExpectedPlan, OpPlan, PlanKind};
 use super::report::{Finding, RuleId};
@@ -67,6 +68,8 @@ impl Lazy {
 /// The plan, split into the two ordered search spaces.
 pub(crate) struct Space<'a> {
     pub plan: &'a ExpectedPlan,
+    /// The caller's data for each op, same order.
+    pub ops: &'a [OpContext],
     pub cuts: Vec<Cut>,
     /// For op `k`: the index of the first cut of op `k` or later.
     pub first_cut: Vec<usize>,
@@ -76,7 +79,7 @@ pub(crate) struct Space<'a> {
 }
 
 impl<'a> Space<'a> {
-    pub fn new(plan: &'a ExpectedPlan) -> Self {
+    pub fn new(plan: &'a ExpectedPlan, ops: &'a [OpContext]) -> Self {
         let mut cuts = Vec::new();
         let mut holes = Vec::new();
         let mut first_cut = Vec::with_capacity(plan.ops.len());
@@ -93,7 +96,7 @@ impl<'a> Space<'a> {
             }
             holes.extend((0..p.cycles.len()).map(|ci| Hole { op, ci }));
         }
-        Space { plan, cuts, first_cut, holes, first_hole }
+        Space { plan, ops, cuts, first_cut, holes, first_hole }
     }
 
     pub fn op(&self, k: usize) -> Option<&'a OpPlan> {
@@ -107,6 +110,14 @@ impl<'a> Space<'a> {
         let mut m = Move::new(MoveKind::Feed, pt(c.from), pt(pm.to), None);
         m.arc = pm.arc;
         Some(m)
+    }
+
+    /// Cut `j` runs on into cut `j + 1`: the same op, with no planned travel between them.
+    pub fn joined(&self, j: usize) -> bool {
+        match (self.cuts.get(j), self.cuts.get(j.saturating_add(1))) {
+            (Some(a), Some(b)) => a.op == b.op && b.mi == a.mi.saturating_add(1),
+            _ => false,
+        }
     }
 
     /// The points of cut `j` in travel order (start, chord ends, end).

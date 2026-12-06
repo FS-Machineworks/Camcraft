@@ -184,7 +184,7 @@ fn a_shift_of_one_thousandth_fails_in_inch() {
 /// far more than the window of 64 plan moves.
 fn large_arc(word: &str) -> Case {
     let text = format!(
-        "%\nO0003\nG21\nG90 G17 G94 G54\nT01 M6\nG00 Z5.\nG00 X-100. Y0.\nG01 Z-1. F100.\n{word} X100. Y0. I100. J0. F500.\nG00 Z5.\nM30\n%\n"
+        "%\nO0003\nG21\nG90 G17 G94 G54\nT01 M6\nG43 H01\nG00 Z5.\nG00 X-100. Y0.\nG01 Z-1. F100.\n{word} X100. Y0. I100. J0. F500.\nG00 Z5.\nM30\n%\n"
     );
     let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
     let mut moves = vec![Move::new(MoveKind::Plunge, p(-100.0, 0.0, 5.0), p(-100.0, 0.0, -1.0), Some(100.0))];
@@ -212,5 +212,5 @@ fn a_large_arc_matches_past_the_window() {
 #[test]
 fn a_large_arc_with_the_sense_swapped_fails() {
     let r = large_arc("G03").run();
-    assert!(has(&r, RuleId::PlanMatch, 9), "{:#?}", r.findings);
+    assert!(has(&r, RuleId::PlanMatch, 10), "{:#?}", r.findings);
 }
