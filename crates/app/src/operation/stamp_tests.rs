@@ -230,7 +230,6 @@ fn a_redundant_include_cache_saved_before_the_5640_bump_reads_stale_and_does_not
     use crate::commands::{CreateOperation, ImportModel};
     use crate::geometry::{Point3, cube};
     use crate::operation::{AreaControls, BoundaryMode, BoundaryShape, ExtraBoundary, FeatureSel, GeoSel, Height};
-    use flecs_ecs::prelude::*;
     const TOOL: &str = "EM-1000-4FL";
     let world = crate::world::new_world();
     let mut h = History::default();
@@ -263,7 +262,7 @@ fn a_redundant_include_cache_saved_before_the_5640_bump_reads_stale_and_does_not
     };
     // The cache the old law left carries the stamp of version 3; the
     // #5640 bump must stand above it.
-    assert!(GENERATOR_OUTPUT_VERSION >= 4, "#5640 bumped the generator-output version to 4");
+    const { assert!(GENERATOR_OUTPUT_VERSION >= 4, "#5640 bumped the generator-output version to 4") };
     op.stamp = op_stamp_at(&world, &op, "P", 3);
     assert!(op.stamp.is_some(), "the old version digests");
     assert_ne!(op.stamp, op_stamp(&world, &op, "P"), "the bump separates the old cache from a fresh one");
