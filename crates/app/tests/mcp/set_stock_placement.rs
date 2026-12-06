@@ -90,7 +90,7 @@ fn set_stock_after_fit_stock_keeps_the_fitted_placement() {
 }
 
 #[test]
-fn origin_is_refused_for_a_stock_from_a_model_and_must_be_finite() {
+fn origin_is_refused_for_a_stock_from_a_model_and_must_be_three_numbers() {
     let stl = block_stl("refuse");
     let mut s = Server::new();
     call(&mut s, 1, "import_model", json!({ "path": stl.display().to_string() })).expect("import");
@@ -101,5 +101,11 @@ fn origin_is_refused_for_a_stock_from_a_model_and_must_be_finite() {
     let short = call(&mut s, 4, "set_stock", json!({ "box": { "dx": 1.0, "dy": 1.0, "dz": 1.0 }, "origin": [0.0, 0.0] }))
         .expect_err("refused");
     assert!(short.contains("origin"), "{short}");
+    // A box after a stock from a model starts at the origin, as before:
+    // the model stock's placement point is no bottom-centre.
+    call(&mut s, 5, "set_stock", json!({ "from_model": model })).expect("model stock");
+    let boxed = call(&mut s, 6, "set_stock", json!({ "box": { "dx": 40.0, "dy": 20.0, "dz": 8.0 } })).expect("box");
+    assert_eq!(boxed["origin"], json!([0.0, 0.0, 0.0]), "{boxed}");
+    assert!(near(&bounds(&mut s, 7), [[-20.0, -10.0, 0.0], [20.0, 10.0, 8.0]]), "{}", bounds(&mut s, 7));
     let _ = std::fs::remove_dir_all(stl.parent().expect("dir"));
 }

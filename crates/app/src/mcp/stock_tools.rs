@@ -2,10 +2,11 @@
 //! active setup's stock, upright or turned (#2576: `axis` or `angles_deg`),
 //! through the same undoable `SetStock` as the Stock page's Apply.
 //!
-//! A box or cylinder keeps where the setup's stock already sits (its
-//! bottom-centre), so `set_stock` after `fit_stock` or a lay no longer
-//! puts the stock back at the origin; `origin` [x, y, z] places it
-//! instead. A setup with no stock yet starts at the origin, as before.
+//! A box or cylinder keeps where the setup's box or cylinder stock
+//! already sits (its bottom-centre), so `set_stock` after `fit_stock` no
+//! longer puts the stock back at the origin; `origin` [x, y, z] places it
+//! instead. A setup with no stock yet, or with a stock from a model,
+//! starts at the origin, as before.
 //!
 //! Provenance: our own tool surface over this repo's command layer.
 
@@ -57,17 +58,14 @@ pub(super) fn set_stock(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     }
     .map_err(|e| format!("bad stock: {e}"))?;
     let origin = opt_nums::<3>(a, "origin")?;
-    if origin.is_some_and(|o| o.iter().any(|v| !v.is_finite())) {
-        return Err("\"origin\" must be three finite numbers [x, y, z]".into());
-    }
     let pos = match (&shape, origin) {
         (StockShape::FromModel { .. }, Some(_)) => {
             return Err("a stock from a model sits on its model: \"origin\" places a box or a cylinder".into());
         }
         (StockShape::FromModel { .. }, None) => crate::schema::Location::default().pos,
         (_, Some([x, y, z])) => crate::geometry::Point3::new(x, y, z),
-        // Where the setup's stock already sits (fit_stock, a lay, a
-        // previous origin); the origin when the setup has none.
+        // Where the setup's box or cylinder stock already sits (fit_stock,
+        // a previous origin); the origin when the setup has none.
         (_, None) => current_stock_pos(env).unwrap_or(crate::schema::Location::default().pos),
     };
     let at = crate::schema::Location { pos, rot };
@@ -78,11 +76,15 @@ pub(super) fn set_stock(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
                "origin": [at.pos.x, at.pos.y, at.pos.z] }))
 }
 
-/// The active setup's stock placement point, when it has a stock.
+/// The active setup's stock placement point, when its stock is a box or a
+/// cylinder (a bottom-centre). A stock from a model sits on its model's
+/// placement point, which is no bottom-centre: `None`.
 fn current_stock_pos(env: &Env) -> Option<crate::geometry::Point3> {
     let setup = crate::setup::active(&env.world);
     let name = crate::setup::stock_entity_name(&env.world, setup.as_deref());
     let entity = crate::model::find_by_name(&env.world, &name)?;
-    crate::model::stock_def_of(&env.world, &entity)?;
+    if matches!(crate::model::stock_def_of(&env.world, &entity)?, StockShape::FromModel { .. }) {
+        return None;
+    }
     crate::model::transform_of(&env.world, &entity).map(|l| l.pos)
 }
