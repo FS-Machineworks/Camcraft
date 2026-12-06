@@ -15,7 +15,7 @@
 //! crate's own. No vendor material consulted.
 
 use super::params::Finish3DParams;
-use crate::approach::NOT_CENTER_CUTTING;
+use crate::approach::{CENTER_CUT_REFUSAL, NOT_CENTER_CUTTING};
 use crate::cl::Toolpath;
 use crate::machining2d::GenError;
 use crate::plunge_law::{self, Solid};
@@ -75,10 +75,15 @@ where
             .iter()
             .find(|note| note.starts_with("ramp entry at z ") && note.contains(" refused: "))
         {
-            return Err(GenError::Invalid(format!(
+            let message = format!(
                 "{kind}'s entry descent is refused: {note}; the straight-plunge fallback has no remaining-stock clearance proof; use a proved clear approach or another finishing strategy",
-            ))
-            .with_ghost(&path));
+            );
+            let message = if center_cutting {
+                message
+            } else {
+                format!("{CENTER_CUT_REFUSAL}; {message}")
+            };
+            return Err(GenError::Invalid(message).with_ghost(&path));
         }
         Ok(path)
     };
