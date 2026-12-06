@@ -185,3 +185,111 @@ fn the_side_tolerance_keeps_a_real_short_wall_and_drops_a_flat_sliver() {
     let flat = notch_walls(0.005);
     assert!(flat.is_empty(), "a stretch 5 um off the start side reads as the start side: {flat:?}");
 }
+
+/// #5608 review pin: Auto must inspect the implicit last-to-first edge,
+/// just like each explicit edge, before it declares an outer loop in air.
+#[test]
+fn auto_around_part_checks_stock_on_every_outer_edge() {
+    auto_checks_stock_on_every_outer_edge(true, PassStart::Inside);
+}
+
+#[test]
+fn auto_pocket_checks_stock_on_every_outer_edge() {
+    auto_checks_stock_on_every_outer_edge(false, PassStart::Auto);
+}
+
+fn auto_checks_stock_on_every_outer_edge(around_part: bool, expected: PassStart) {
+    let edges = [
+        rect(20.0, -15.0, 50.0, 15.0),
+        rect(-50.0, -15.0, -20.0, 15.0),
+        rect(-20.0, 10.0, 20.0, 40.0),
+        rect(-20.0, -40.0, 20.0, -10.0),
+    ];
+    for rotation in 0..4 {
+        let mut outer = rect(-30.0, -20.0, 30.0, 20.0);
+        outer.rotate_left(rotation);
+        let center = region(vec![outer, rect(-5.0, -5.0, 5.0, 5.0)]);
+        for strategy in [PocketStrategy::Waterline, PocketStrategy::OffsetRings] {
+            for (edge, strip) in edges.iter().enumerate() {
+                let stock = region(vec![strip.clone()]);
+                let actual = resolve(
+                    &center,
+                    strategy,
+                    R,
+                    &side(PassStart::Auto, Some(stock), around_part),
+                )
+                .unwrap_or_else(|e| panic!("resolve: {e:?}"));
+                assert_eq!(
+                    actual.start, expected,
+                    "stock on edge {edge}, input rotation {rotation}, {strategy:?}, around_part={around_part}"
+                );
+                if !around_part {
+                    assert!(
+                        actual.stock.is_none(),
+                        "a pocket on stock keeps its existing core-first Auto"
+                    );
+                }
+            }
+            let air = region(vec![rect(-10.0, -10.0, 10.0, 10.0)]);
+            let actual = resolve(
+                &center,
+                strategy,
+                R,
+                &side(PassStart::Auto, Some(air), around_part),
+            )
+            .unwrap_or_else(|e| panic!("resolve: {e:?}"));
+            assert_eq!(
+                actual.start,
+                PassStart::Outside,
+                "open-air control, input rotation {rotation}, {strategy:?}"
+            );
+        }
+    }
+}
+
+/// A Loop retains its start vertex, unlike Region's normalized loops.
+/// Each rotation moves a different physical edge into the implicit close.
+#[test]
+fn closed_loop_wall_classification_is_independent_of_start_vertex() {
+    use crate::machining2d::level_order::{on_wall, on_wall_loop};
+
+    let strips = [
+        rect(20.0, -15.0, 50.0, 15.0),
+        rect(-50.0, -15.0, -20.0, 15.0),
+        rect(-20.0, 10.0, 20.0, 40.0),
+        rect(-20.0, -40.0, 20.0, -10.0),
+    ];
+    for rotation in 0..4 {
+        let mut pts = rect(-30.0, -20.0, 30.0, 20.0);
+        pts.rotate_left(rotation);
+        let ring = Loop::new(pts).unwrap_or_else(|e| panic!("loop: {e:?}"));
+        for (edge, strip) in strips.iter().enumerate() {
+            let stock = region(vec![strip.clone()]);
+            assert!(
+                on_wall_loop(&ring, Some(&stock), R, 0.25 * R),
+                "edge {edge}, start rotation {rotation}"
+            );
+        }
+        let air = region(vec![rect(-10.0, -10.0, 10.0, 10.0)]);
+        assert!(
+            !on_wall_loop(&ring, Some(&air), R, 0.25 * R),
+            "open-air control, start rotation {rotation}"
+        );
+    }
+    let stock = region(vec![rect(-10.0, 10.0, 10.0, 30.0)]);
+    let open = [
+        Point2::new(-30.0, 20.0),
+        Point2::new(-30.0, -20.0),
+        Point2::new(30.0, -20.0),
+        Point2::new(30.0, 20.0),
+    ];
+    assert!(
+        !on_wall(&open, Some(&stock), R, 0.25 * R),
+        "an open Piece has no last-to-first cut"
+    );
+    let ring = Loop::new(open.to_vec()).unwrap_or_else(|e| panic!("loop: {e:?}"));
+    assert!(
+        on_wall_loop(&ring, Some(&stock), R, 0.25 * R),
+        "the same vertices in a Loop include the closing cut"
+    );
+}

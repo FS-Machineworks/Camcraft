@@ -68,3 +68,26 @@ cases (Waterline Outside, Offset rings Outside, Zigzag).
 **Cost to change later.** Low: one branch in `ring_side::resolve_pocket`
 and one `StartSide` in the 2D Pocket arm of `generate.rs`. The avoid and
 rest pocket arms still take Auto as core-first (not in this change).
+
+**Review fix: stock on the closing edge.** Review 6207278133 found that
+the stock test sampled adjacent points but omitted the implicit closing
+edge of a `Loop`. A loop could then read as open air when only its closing
+edge stood in stock. This affects the shared test used by pockets and
+operations round a part.
+
+- Decided: close each `Loop` explicitly before the existing stock test.
+  This checks the last-to-first edge as well as the other edges. Keep the
+  open walks used by `level_order::order` unchanged. Add pins for each
+  stock-facing edge, rotated loop inputs, both ring strategies, and the
+  open-air case.
+- Decided: put the pocket `StartSide` construction in `pass_start_stock`,
+  beside the existing helper that reads the stock and operation parameters.
+  This removes the added construction from the oversized `generate.rs`.
+- Why: the stock classification must include the whole loop. Its result
+  must not depend on which edge is stored as the closing edge.
+- Dropped: close every sampled walk. Some `Piece` walks are open, so that
+  change would test an edge that the walk does not contain. A new sampling
+  algorithm is also outside this fix.
+- Cost to change later: low. Closure stays at the `Loop` caller, and the
+  stock footprint keeps its existing document boundary. No dependency is
+  added. The avoid and rest pocket paths keep their existing behavior.

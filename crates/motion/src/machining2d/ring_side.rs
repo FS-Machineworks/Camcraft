@@ -15,7 +15,7 @@
 use crate::geo2d::{Loop, Point2, Region};
 
 use super::face::GenError;
-use super::level_order::{Piece, WALL, on_wall};
+use super::level_order::{Piece, WALL, on_wall_loop};
 use super::pass_start::{PassStart, StartSide};
 use super::ring_fill::RING;
 use super::ring::dist;
@@ -98,7 +98,7 @@ fn check_radius(tool_r: f64) -> Result<(), GenError> {
 /// (no start disc on it wholly in the stock)?
 fn in_air(center: &Region, stock: &Region, tool_r: f64) -> Result<bool, GenError> {
     for l in outer_loops(center)? {
-        if on_wall(l.points(), Some(stock), tool_r, 0.25 * tool_r) {
+        if on_wall_loop(l, Some(stock), tool_r, 0.25 * tool_r) {
             return Ok(false);
         }
     }
