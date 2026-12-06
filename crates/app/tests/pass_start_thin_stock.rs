@@ -1,0 +1,129 @@
+//! #5821: 2D Pocket and 2D Offset "Pass starts at" Outside enter a level
+//! by a plunge "in air" at the stock box grown by the tool radius and the
+//! approach distance. The box came from the stock's 16-slice footprint,
+//! which misses a thin flange that stands between two slices, so the
+//! plunge could land over that flange and go down through it. The air
+//! room reads the stock's whole silhouette now: the plunge stands off the
+//! flange too, or the level takes another named entry.
+//!
+//! Gate map (#5821): covers app::operation (generate's Pocket and Offset2D
+//! arms, pass_start_stock, air_stock), motion::machining2d (air_entry).
+//! Provenance: our own regression of the report; no vendor material.
+
+mod area_support;
+
+use area_support::*;
+use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::geometry::Mesh;
+use camcraft_app::machining2d::PassStart;
+
+/// The flange: 1 mm thick at Z 30..31, out to Y -45 (the body is +-25).
+const FLANGE: ([f64; 2], [f64; 2], [f64; 2]) = ([-25.0, 25.0], [-45.0, 25.0], [30.0, 31.0]);
+
+fn world(flange: bool) -> (World, History) {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 20.0))));
+    let mut f = cube(Point3::new(-25.0, -25.0, 0.0), Point3::new(25.0, 25.0, 60.0)).facets.to_vec();
+    if flange {
+        let (x, y, z) = FLANGE;
+        f.extend(cube(Point3::new(x[0], y[0], z[0]), Point3::new(x[1], y[1], z[1])).facets.iter().cloned());
+    }
+    h.execute(&world, ImportModel::from_mesh("blank", Mesh::from_facets(f)));
+    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "blank".into() }, Default::default()).expect("stock"));
+    let t = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, TOOL, t).expect("tool"));
+    (world, h)
+}
+
+/// A 2D Pocket (rings) or a 2D Offset, Pass starts at Outside, arc entry,
+/// Outside containment over the part's top face, levels Z 30 and Z 20.
+fn params(kind: OpType) -> OpParams {
+    let mut p = pocket(40.0, 20.0);
+    if let OpParams::Pocket { strategy, .. } = &mut p {
+        *strategy = PocketStrategy::OffsetRings;
+    }
+    if kind == OpType::Offset2D {
+        p = operation::retype_params(&p, OpType::Offset2D.ordinal());
+    }
+    match &mut p {
+        OpParams::Pocket { pass_start, entry, stepdown, .. } | OpParams::Offset2D { pass_start, entry, stepdown, .. } => {
+            *pass_start = PassStart::Outside;
+            *entry = Entry3D::Arc;
+            *stepdown = 10.0;
+        }
+        _ => {}
+    }
+    p
+}
+
+fn generated(world: &World, h: &mut History, kind: OpType) -> Result<(Toolpath, Vec<String>), String> {
+    let src = sel("part", top_face(world, "part", 20.0));
+    let p = params(kind);
+    let area = AreaControls { containment: Some(Containment::Outside), ..Default::default() };
+    h.execute(world, CreateOperation::new(world, "Op", TOOL, src, p.clone()).expect("create"));
+    h.execute(world, EditOperationParams::with_area(world, "Op", p, area).expect("area"));
+    let g = GenerateOperation::new(world, "Op").map_err(|e| e.to_string())?;
+    h.execute(world, g);
+    let e = model::find_by_name(world, "Op").expect("op");
+    let tp = model::toolpath_of(world, &e).expect("cached path");
+    Ok((tp.path.clone(), tp.warnings.iter().map(|w| format!("{w:?}")).collect()))
+}
+
+/// XY distance from `(x, y)` to the flange box (0 over it).
+fn dist(x: f64, y: f64) -> f64 {
+    let (fx, fy, _) = FLANGE;
+    let dx = (fx[0] - x).max(x - fx[1]).max(0.0);
+    let dy = (fy[0] - y).max(y - fy[1]).max(0.0);
+    dx.hypot(dy)
+}
+
+/// Axial descents (rapid or plunge straight down) under the flange top
+/// with the tool's disc over the flange, before any feed has cut there.
+fn descents_onto_flange(path: &Toolpath) -> Vec<(f64, f64, f64)> {
+    let top = FLANGE.2[1];
+    let mut hits = Vec::new();
+    for m in &path.moves {
+        let axial = m.arc.is_none() && m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z - 1e-6;
+        if m.to.z < top - 1e-6 && axial && m.kind != MoveKind::Feed && dist(m.to.x, m.to.y) < R - 1e-6 {
+            hits.push((m.to.x, m.to.y, m.to.z));
+        } else if m.to.z < top - 1e-6 && m.kind == MoveKind::Feed {
+            break;
+        }
+    }
+    hits
+}
+
+/// Both kinds: no level goes down through the flange. Either the op is
+/// refused by name, or no axial descent lands under the flange's top with
+/// the disc over it, and the post gate's thin-stock law holds nothing.
+#[test]
+fn an_outside_air_entry_never_goes_down_through_a_flange_the_slices_miss() {
+    let mut bad = Vec::new();
+    for kind in [OpType::Pocket, OpType::Offset2D] {
+        let (w, mut h) = world(true);
+        match generated(&w, &mut h, kind) {
+            Err(e) => assert!(!e.is_empty(), "{kind:?}: a refusal says why"),
+            Ok((path, warns)) => {
+                let hits = descents_onto_flange(&path);
+                if !hits.is_empty() {
+                    bad.push(format!("{kind:?}: axial descents onto the flange: {hits:?}"));
+                }
+                let held: Vec<_> = warns.iter().filter(|w| w.contains("CenterCutPlunge") || w.contains("RapidInStock")).collect();
+                assert!(held.is_empty(), "{kind:?}: {held:?}");
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// The same body without the flange: the air entry stays (the proof is no
+/// blanket refusal of it).
+#[test]
+fn without_the_flange_the_air_entry_stays() {
+    for kind in [OpType::Pocket, OpType::Offset2D] {
+        let (w, mut h) = world(false);
+        let (path, _) = generated(&w, &mut h, kind).unwrap_or_else(|e| panic!("{kind:?}: {e}"));
+        assert!(path.notes.iter().any(|n| n == camcraft_app::machining3d::AIR_ENTRY), "{kind:?}: {:?}", path.notes);
+    }
+}
