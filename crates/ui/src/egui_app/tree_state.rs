@@ -52,6 +52,17 @@ impl RowState {
         }
     }
 
+    /// The ink of the glyph. On a selected row the word keeps the body ink
+    /// (the error ink on the selection band is under 4.5:1 in the dark
+    /// theme), but a failed row's glyph keeps the error ink: a mark needs
+    /// 3:1, and the band gives it (3.10 dark, 5.44 light).
+    pub(super) fn glyph_ink(&self, pal: &Tokens, selected: bool) -> Color32 {
+        match self.tone {
+            Tone::Error(ink) => ink,
+            _ => self.ink(pal, selected),
+        }
+    }
+
     /// Whether a click on the word opens the Issues card at this row.
     pub(super) fn opens_issues(&self) -> bool {
         matches!(self.tone, Tone::Error(_))
@@ -71,13 +82,15 @@ impl RowState {
     }
 
     /// Paint the column with its right edge at `right`, centred on `y`.
-    pub(super) fn paint(&self, painter: &Painter, ink: Color32, icons: Option<&IconSet>, at: Pos2, font: f32, glyph_px: f32) {
+    pub(super) fn paint(&self, painter: &Painter, pal: &Tokens, selected: bool, icons: Option<&IconSet>, at: Pos2, font: f32, glyph_px: f32) {
+        let ink = self.ink(pal, selected);
+        let glyph_ink = self.glyph_ink(pal, selected);
         // `at`: the right edge and the vertical centre of the column.
         let (right, y) = (at.x, at.y);
         let g = glyph_px * GLYPH_SHARE;
         if let Some(tex) = icons.and_then(|s| s.texture(self.glyph)) {
             let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-            painter.image(tex.id(), Rect::from_center_size(Pos2::new(right - g * 0.5, y), Vec2::splat(g)), uv, ink);
+            painter.image(tex.id(), Rect::from_center_size(Pos2::new(right - g * 0.5, y), Vec2::splat(g)), uv, glyph_ink);
         }
         painter.text(Pos2::new(right - g - GAP, y), Align2::RIGHT_CENTER, self.word, FontId::proportional(font), ink);
     }

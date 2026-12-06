@@ -359,7 +359,7 @@ pub fn tree(
             ink,
         );
         if let Some(st) = &row.state {
-            st.paint(painter, st.ink(pal, row.selected), icons, Pos2::new(rr.right() - reserve, rr.center().y), font_suffix, glyph_px);
+            st.paint(painter, pal, row.selected, icons, Pos2::new(rr.right() - reserve, rr.center().y), font_suffix, glyph_px);
             if !st.hover.is_empty() {
                 row_resp.clone().on_hover_text(&st.hover);
             }

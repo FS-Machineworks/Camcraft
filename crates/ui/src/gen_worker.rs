@@ -301,7 +301,7 @@ impl State {
             self.gen_jobs.done += 1;
             match outcome {
                 Some(result) => self.land_generation(&name, result, true, read),
-                None => self.refuse(ErrorScope::Operation, format!("generate failed: {name}: the worker stopped without a result")),
+                None => self.refuse(ErrorScope::Operation, format!("generation of {name} failed: the worker stopped without a result")),
             }
         }
         self.start_next_generation();
@@ -352,7 +352,7 @@ impl State {
                 self.gen_jobs.done += 1;
                 match job {
                     Some(job) => self.land_generation(&name, job.finish(), false, Read::Now),
-                    None => self.refuse(ErrorScope::Operation, format!("generate failed: {name}: the worker could not start")),
+                    None => self.refuse(ErrorScope::Operation, format!("generation of {name} failed: the worker could not start")),
                 }
             }
         }

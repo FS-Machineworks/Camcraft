@@ -109,3 +109,15 @@ fn no_painted_text_but_the_issues_card_carries_the_reason() {
     assert!(carrying[0].starts_with("Contour1 failed"), "it is the Issues row: {carrying:?}");
     assert!(texts.iter().any(|t| t.contains("see Issues")), "the bar points there: {texts:?}");
 }
+
+#[test]
+fn a_failure_reveal_keeps_the_focus_of_a_text_field() {
+    let mut h = seeded();
+    // The ribbon search field holds the focus, as in the user's typing.
+    h.key_press(egui::Key::S);
+    h.run_steps(3);
+    let held = h.ctx.memory(|m| m.focused()).expect("the search field has the focus");
+    refuse_contour(&mut h);
+    assert!(!h.state().dock.is_folded(&Tab::Issues), "the card opened");
+    assert_eq!(h.ctx.memory(|m| m.focused()), Some(held), "the reveal took no focus");
+}
