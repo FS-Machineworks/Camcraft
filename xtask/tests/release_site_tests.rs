@@ -315,9 +315,13 @@ fn every_build_workflow_supports_call_and_dispatch_with_least_privilege() {
                 }
             }
         }
-        assert!(!wf.contains("contents: write"), "{file} must not request contents: write");
-        assert!(!wf.contains("pages: write"), "{file} must not request pages: write");
-        assert!(!wf.contains("id-token: write"), "{file} must not request id-token: write");
+        let non_comment_lines: Vec<&str> = wf.lines().filter(|l| !l.trim_start().starts_with('#')).collect();
+        for forbidden_perm in ["contents: write", "pages: write", "id-token: write"] {
+            assert!(
+                !non_comment_lines.iter().any(|l| l.contains(forbidden_perm)),
+                "{file} must not request {forbidden_perm}"
+            );
+        }
         assert!(!wf.contains("softprops/action-gh-release"), "{file} must not publish releases");
         assert!(!wf.contains("actions/deploy-pages"), "{file} must not deploy pages");
     }
@@ -352,6 +356,7 @@ fn every_build_workflow_supports_call_and_dispatch_with_least_privilege() {
 
     // Wasm uploads wasm-app and build-site accepts wasm_run on both triggers.
     assert!(workflow_file("build-wasm.yml").contains("name: wasm-app"), "build-wasm uploads wasm-app");
-    let site_on = on_block(&workflow_file("build-site.yml"));
+    let site_wf = workflow_file("build-site.yml");
+    let site_on = on_block(&site_wf);
     assert_eq!(site_on.matches("      wasm_run:\n").count(), 2, "build-site takes wasm_run on both triggers");
 }
