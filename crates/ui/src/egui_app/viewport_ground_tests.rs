@@ -282,7 +282,7 @@ fn a_viewport_text_ink_that_already_reads_is_left_alone() {
     let ground = Tokens::DARK.viewport;
     let retract = crate::interact::RETRACT_RGB;
     let kept = text_ink_on(retract, ground);
-    assert_eq!(kept, ink(retract), "the dark house ink is not touched");
+    assert_eq!(kept, Color32::from_rgb(0x66, 0xB2, 0xF2), "the dark house ink is not touched");
     assert_eq!(viewport_text_on(ViewportText::Retract, &Tokens::DARK), kept);
 }
 
