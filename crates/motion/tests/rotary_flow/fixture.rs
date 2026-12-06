@@ -241,13 +241,34 @@ pub fn no_gouge(path: &Toolpath, facets: &[Triangle], r: f64) {
 /// law (`Move::segments3`: the move itself for a straight chord, the
 /// arc's chord flattening for an arc), and that traversal keeps the
 /// ball radius off the part; the controller's blend of the two poses
-/// (the tip and the normalized axis interpolated together) does too.
+/// (the tip and the normalized axis interpolated together) does too -
+/// read at every chord's own fractions `[j/n, (j+1)/n]` of the move's
+/// pose blend, the way the controller holds it, never the whole move's
+/// end poses stamped on each sub-chord.
 pub fn no_swept_gouge(path: &Toolpath, facets: &[Triangle], r: f64) {
     let mut prev: Option<[f64; 3]> = None;
     for (i, m) in path.moves.iter().enumerate() {
         let a1 = m.axis.or(prev).unwrap_or([0.0, 0.0, 1.0]);
         let a0 = prev.unwrap_or(a1);
-        for (sa, sb) in m.segments3(0.0025) {
+        let chords = m.segments3(0.0025);
+        let n = chords.len().max(1) as f64;
+        // The pose the controller holds at fraction `t` of the move's
+        // own blend: the linear blend normalized (the guard's law).
+        let pose_at = |t: f64| {
+            let l = [
+                a0[0] + (a1[0] - a0[0]) * t,
+                a0[1] + (a1[1] - a0[1]) * t,
+                a0[2] + (a1[2] - a0[2]) * t,
+            ];
+            let len = (l[0] * l[0] + l[1] * l[1] + l[2] * l[2]).sqrt();
+            if len > 1e-12 {
+                [l[0] / len, l[1] / len, l[2] / len]
+            } else {
+                a1
+            }
+        };
+        for (j, (sa, sb)) in chords.iter().enumerate() {
+            let (pa, pb) = (pose_at(j as f64 / n), pose_at((j as f64 + 1.0) / n));
             // The ball centers the segment's ends ride (the pivot law:
             // the center is the tip backed off `r` along its own pose).
             let center = |tip: Point3, ax: [f64; 3]| {
@@ -260,14 +281,14 @@ pub fn no_swept_gouge(path: &Toolpath, facets: &[Triangle], r: f64) {
                     sa.z + (sb.z - sa.z) * t,
                 );
                 let ax = [
-                    a0[0] + (a1[0] - a0[0]) * t,
-                    a0[1] + (a1[1] - a0[1]) * t,
-                    a0[2] + (a1[2] - a0[2]) * t,
+                    pa[0] + (pb[0] - pa[0]) * t,
+                    pa[1] + (pb[1] - pa[1]) * t,
+                    pa[2] + (pb[2] - pa[2]) * t,
                 ];
                 let l = (ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]).sqrt();
                 center(tip, [ax[0] / l, ax[1] / l, ax[2] / l])
             };
-            let (c0, c1) = (center(sa, a0), center(sb, a1));
+            let (c0, c1) = (center(*sa, pa), center(*sb, pb));
             // The screen: a facet whose box stands more than two radii off
             // the move's box cannot come within `r` of any blended center
             // (the blend drifts less than `r` off the segment).

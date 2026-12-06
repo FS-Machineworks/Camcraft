@@ -401,13 +401,6 @@ pub fn rotary_flow(
                 }
                 band.push(centers);
             }
-            if capped {
-                notes.push(format!(
-                    "Rotary Flow: a pass of band {} reached the chord depth cap at tolerance \
-                 {tol_chord} mm - check the picks",
-                    k + 1
-                ));
-            }
             // The #5084 spiral link: the seam ramp rides the band surface
             // (rotary_flow_ramp). A closed pair holds the lap-seam place;
             // an open one walks the straight diagonal. Where the ramp
@@ -503,6 +496,17 @@ pub fn rotary_flow(
              passes at a {step:.3} mm stepover, {span}{tail}",
                 k + 1,
                 band.len(),
+            ));
+        }
+        // The depth-cap diagnostic rides both families - the pass
+        // family's spans and the continuous spiral's alike: a capped
+        // span is said in the notes, never silently absent (the Prime
+        // Directive's own log law).
+        if capped {
+            notes.push(format!(
+                "Rotary Flow: band {} reached the chord depth cap at tolerance {tol_chord} mm - \
+                 check the picks",
+                k + 1
             ));
         }
     }
