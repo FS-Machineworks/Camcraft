@@ -38,7 +38,7 @@ fn no_warning_that_stops_the_post_lets_its_check_pass() {
     let rows = checks::collect(&h.state().state);
     assert_eq!(rows[0].verdict, Verdict::Passed, "the clean path passes collision first: {rows:?}");
     for warn in every_kind().into_iter().filter(|w| w.blocks_post()) {
-        set_warnings(&mut h, vec![warn.clone()]);
+        set_warnings(&mut h, vec![warn]);
         let rows = checks::collect(&h.state().state);
         let (collision, fixture) = (&rows[0], &rows[2]);
         match class(&warn) {

@@ -47,11 +47,13 @@ pub(crate) struct ChecksCache {
     key: Option<Key>,
     rows: Vec<CheckRow>,
     /// How many times the rows were computed (the counter test reads it).
+    #[cfg_attr(not(test), allow(dead_code))]
     computed: usize,
 }
 
 impl ChecksCache {
     /// How many times the rows were computed.
+    #[cfg(test)]
     pub(crate) fn computed(&self) -> usize {
         self.computed
     }
