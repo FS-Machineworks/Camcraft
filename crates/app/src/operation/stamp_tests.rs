@@ -211,8 +211,9 @@ fn the_5766_salt_moves_an_upright_drill_stamp_only() {
     use crate::geometry::Point3;
     use crate::operation::Height;
     let world = crate::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 35.0 }, Default::default()).expect("stock"));
     for name in ["EM-0600-4FL", "DR-0600"] {
-        let mut h = History::default();
         h.execute(&world, AddTool::new(&world, name, catalog_tool(name)).expect("tool"));
     }
     let drill = |cross: Vec<CrossHole>| OpParams::Drill {
