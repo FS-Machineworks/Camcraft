@@ -56,12 +56,17 @@ pub fn facts_with_reason(world: &World, chord_mm: f64, file_tolerance: bool, cau
     } else {
         "Gouge checks against this model are stricter; if it is too coarse to check, its operations are refused at the post"
     };
-    let advice = super::advice_for(cause);
+    let advice = match cause {
+        crate::schema::CoarseCause::General => {
+            "Re-import with a larger STEP facet budget, or export the file again with a tighter tolerance, to clear this.".to_owned()
+        }
+        _ => format!("To clear this, {}.", super::advice_for(cause)),
+    };
     serde_json::json!({
         "approximation_mm": chord_mm,
         "promised_mm": step::CHORD_CAP,
         "note": format!(
-            "{}. {checks}. To clear this, {advice}.",
+            "{}. {checks}. {advice}",
             summary_with_cause(world, chord_mm, file_tolerance)
         ),
     })
