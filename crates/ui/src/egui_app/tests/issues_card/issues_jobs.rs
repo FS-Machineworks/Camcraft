@@ -197,9 +197,10 @@ fn a_narrow_pill_cuts_the_job_and_keeps_the_failed_count() {
     let pill = h.query_by_role_and_label(egui::accesskit::Role::Button, &label).expect("the Issues pill").rect();
     let counts = crate::egui_app::issues_card::rows::Counts::of(&h.state().state).text();
     assert!(counts.starts_with("1 failed"), "the seed's count: {counts}");
-    let (galley, pos) = painted_galley(&h, "Generating").expect("the pill's line");
+    // The pill's line (the view overlay also paints "Generating ...").
+    let line = format!("{counts} \u{b7} Generating");
+    let (galley, pos) = painted_galley(&h, &line).expect("the pill's line: the counts come first");
     let text = galley.text().to_owned();
-    assert!(text.contains(&format!("{counts} \u{b7} Generating")), "the counts come first: {text}");
     let end_of = |s: &str| {
         let chars = text.find(s).map(|b| text[..b + s.len()].chars().count()).unwrap_or(0);
         pos.x + galley.pos_from_cursor(egui::text::CCursor::new(chars)).min.x

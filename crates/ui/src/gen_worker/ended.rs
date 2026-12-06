@@ -8,6 +8,7 @@
 //!   while it ran. They stay until the operation generates again or is
 //!   deleted, never by a timer or a cap (Prime Directive: refusals stay
 //!   visible).
+//!
 //! A recorded failure (#4480, `Word::Failed`) and a refused path
 //! (`Word::PostRefused`, `Word::Blocked`) are not kept here at all: the
 //! Jobs tab reads them from the one operation state (#5488), as the Issues
