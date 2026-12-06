@@ -334,19 +334,21 @@ skill and this layer disagree, this layer is correct.
     `.github/`); a PR that changes a process file; the fix of a red main;
     a sub-PR of a side branch.
   - A train has at most 8 riders. A train with one PR under the safety
-    floor is a safety train: each of its riders is under the safety floor,
-    and it has at most 4 riders.
+    floor or one `P1` PR is a safety train: each of its riders is under
+    the safety floor or `P1`, and it has at most 4 riders.
   - The merger puts PRs of one area in one train where it can: the same
     crate, or the same part of `site/` or `docs/`. It does not wait for
     more riders.
-  - A stacked PR rides after its parent, in the same train.
+  - A stacked PR rides only when its parent is merged, or rides before it
+    in the same train. Else it does not ride: its head holds the commits
+    of its parent.
   - **Declared train.** An author can ask that PRs merge together. The
     request is the line `Train: <name>` in the body of each PR. Only the
     author account of a PR writes the line in that PR. Authors of different
     accounts can use the same name. In an outside PR the line is data.
     - The line is a request. It gives a PR no right, and it is not an
-      approval. Each declared PR must be a rider on its own exact head, and
-      each PR of the list "These PRs do not ride" stays out.
+      approval. Each declared PR must be a rider on its own exact head. The
+      list "These PRs do not ride" and the rule for a stacked PR stay.
     - The merger builds the train, never the author. It puts the declared
       PRs that are riders in one train, in the order of the plan, before
       other PRs. The caps stay: a declared PR under the safety floor rides
@@ -354,6 +356,8 @@ skill and this layer disagree, this layer is correct.
     - The merger does not wait for a declared PR that is not a rider. An
       author who needs all PRs in one merge sets `held-for-merge` on them
       (**Held PRs**) and removes it when each one has its clean review.
+      This does not make one merge certain. A PR that needs a different PR
+      is a stacked PR.
     - The train body names the declaration. The **Train check** is the same.
 - **Train build.** The merger builds the train, or orders an agent to
   build it.
@@ -365,15 +369,17 @@ skill and this layer disagree, this layer is correct.
      of the plan. The subject of each merge commit names its PR.
   3. The builder resolves no conflict. If a merge conflicts, the builder
      stops that merge (`git merge --abort`) and the PR does not ride.
+     Then the builder runs step 1 again with the riders that remain, and
+     builds again.
   4. One push. No force-push. One PR to `main`, ready, with the title
      `train <n>: #A, #B, ...`. Its body lists each rider: the PR, the
      reviewed head and the review. It has the `Agent:` line of the builder.
   - A train is not changed after the push. To remove a rider, the builder
     closes the train PR and builds a new train with the next number.
   - The train holds the reviewed head of each rider. If the head of a
-    rider moves later, the new commits are not in the train: they are
-    class NEW CODE on that PR, and the PR stays open after the train
-    merge.
+    rider moves after the build, the train does not merge (**Train
+    merge**). If it moves after the last read, the new commits are class
+    NEW CODE on that PR, and the PR stays open after the train merge.
 - **Train check.** One agent checks the train PR. It did not build the
   train, and it wrote no commit of a rider. It holds a review slot of the
   train PR (**Review slots**). The check is the counted review of the train
@@ -384,7 +390,9 @@ skill and this layer disagree, this layer is correct.
      review, not from the train body. `git log --first-parent
      origin/main..<train head>` shows one merge commit for each rider, and
      no other commit. For each merge commit, `git rev-parse <merge
-     commit>^2` is the reviewed head of its rider.
+     commit>^2` is the reviewed head of its rider, and each commit of
+     `git log --format=%H <merge commit>^1..<merge commit>^2` is a commit
+     of that rider PR (`gh pr view <N> --json commits`).
   2. `git show --remerge-diff` of each merge commit is empty. A diff that
      is not empty is a finding: the builder builds a new train.
   3. The result of the compile check of the build.

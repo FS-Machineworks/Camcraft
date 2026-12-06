@@ -89,8 +89,8 @@ skill and this layer disagree, this layer is correct.
       the quick plan (`pr-test.yml`, or locally). A red or missing step in
       a record is a finding.
     - A review of a later head (class NEW CODE) runs the pinning tests of
-      the PR on the new head, and the rows of its level for the new
-      commits. It does not repeat a run of the earlier review.
+      the PR and each other row of its level on the new head. It reads the
+      quick gate record of the new head.
     - Class SAME and class MECHANICAL need no run of a test. Class DELTA
       needs the runs that **Heavy lanes at review** gives it, on the new
       head.

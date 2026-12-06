@@ -65,11 +65,12 @@ tests are in `crates/ui/tests/`; they start the real app through
       PR under the safety floor.
   - A result on a head that the final head follows in class SAME or
     MECHANICAL counts for the final head. For class DELTA, the delta
-    review runs again on the final head the pinning tests of the PR and
-    each run of this list that the files of the hand-resolved hunks call
-    for. Under the safety floor (**The class follows the diff**) that
-    includes the targeted heavy step of a `P1` PR. The quick gate of the
-    earlier head counts.
+    review runs again on the final head the pinning tests of the PR, each
+    step of the quick plan for a binary of `SLOW_BINARIES` that the files
+    of the hand-resolved hunks map to, and each other run of this list
+    that those files call for. Under the safety floor (**The class follows
+    the diff**) that includes the targeted heavy step of a `P1` PR. For
+    the other binaries the quick gate of the earlier head counts.
   - A train gets no suite. A safety train gets the pinning tests of its
     riders and the targeted heavy step of each `P1` rider, one time, on the
     train head (**Train check**).

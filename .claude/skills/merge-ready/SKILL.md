@@ -414,6 +414,7 @@ gh pr create --base main --head train/<n> --title "train <n>: #A, #B, ..." --bod
 gh pr view <N> --json headRefOid,reviews,comments                    # each rider: the reviewed head, from the marker of its counted review
 git log --first-parent --format='%H %s' origin/main..<train head>   # one merge commit for each rider, no other commit
 git rev-parse <merge commit>^2                                       # each merge commit: the reviewed head of its rider
+git log --format=%H <merge commit>^1..<merge commit>^2               # each merge commit: only commits of that rider PR (gh pr view <N> --json commits)
 git show --remerge-diff <merge commit>                               # each merge commit: empty
 # 4. merge: one queue entry, one merge commit, one post-merge run
 coor queue merge enqueue --pr <train PR> --head <train head> --base main
