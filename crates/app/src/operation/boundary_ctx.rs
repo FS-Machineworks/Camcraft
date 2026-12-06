@@ -247,7 +247,13 @@ fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_s
 /// exact bytes it always did.
 #[must_use]
 pub fn op_stamp(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp> {
-    let base = current_stamp(world, &op.tool, &op.src, &op.params, op_name, op.setup.as_deref())?;
+    op_stamp_at(world, op, op_name, GENERATOR_OUTPUT_VERSION)
+}
+
+/// [`op_stamp`] at an explicit generator-output version (#3704's test
+/// seam, `stamp_at`): what a document saved before a bump carries.
+pub(super) fn op_stamp_at(world: &World, op: &Operation, op_name: &str, version: u64) -> Option<GenStamp> {
+    let base = stamp_at(world, &op.tool, &op.src, &op.params, op_name, op.setup.as_deref(), version)?;
     if op.area.is_default() {
         return Some(base);
     }

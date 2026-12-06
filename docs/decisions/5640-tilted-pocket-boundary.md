@@ -27,7 +27,15 @@
   refusal of a tilted selection ("a tilted plane cannot yet index a picked
   selection - pick a whole model instead"). It refuses nothing new.
 - `boundary_include.rs` is a split of the pure law in `boundary.rs` (the
-  400-line law); it reads no world.
+  400-line law); it reads no world. The whole area law (`boundary`,
+  `boundary_turn`, `boundary_ctx`) lives in `app::operation` today; moving
+  it to a domain crate is a refactor of its own, not part of this fix.
+- `GENERATOR_OUTPUT_VERSION` goes from 3 to 4 (the #3704 law). The refusal
+  changes the generator's answer for unchanged inputs, so a cache that the
+  old law left (the include on the op, the path over the whole area) must
+  not read Fresh after load and post. Every saved cache reads Stale once
+  and clears on regenerate, the same one-time churn as earlier bumps. The
+  three test stamps captured at version 3 are recaptured.
 
 **Why.** The issue's reading shows the include changes nothing in every
 frame, upright included: the area of a whole-model pocket already holds
