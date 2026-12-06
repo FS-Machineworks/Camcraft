@@ -57,6 +57,7 @@ mod tips;
 // #2428: top-band Settings dropdown and startup update-available notice.
 mod settings_about;
 mod settings_drop;
+pub(crate) mod settings_graphics;
 pub(crate) mod settings_moved;
 pub(crate) mod settings_window;
 // #4563: the UI scale (egui zoom) and its keys.
@@ -227,6 +228,7 @@ pub(crate) use boundary::hints as boundary_hints;
 #[cfg(test)]
 pub(crate) use geo_page::{click_selects_hint, edge_hint};
 mod heights_page;
+mod heights_row;
 mod holes_page;
 mod pockets_page;
 #[cfg(test)]

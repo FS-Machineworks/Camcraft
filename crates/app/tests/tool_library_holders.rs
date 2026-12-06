@@ -87,6 +87,8 @@ mod lathe_stack_pad;
 mod lathe_stack_sleeve;
 #[path = "tool_library_holders/builtin_shrink.rs"]
 mod builtin_shrink;
+#[path = "tool_library_holders/builtin_iso30.rs"]
+mod builtin_iso30;
 #[path = "tool_library_holders/duplicate_tool.rs"]
 mod duplicate_tool;
 #[path = "tool_library_holders/rename_tool.rs"]

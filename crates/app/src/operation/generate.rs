@@ -494,6 +494,19 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             }
         };
     }
+    // #5641: only a readable prior over the whole cutting region can
+    // lower the stock top that chooses a 2D ladder's first level.
+    macro_rules! remaining_top {
+        ($region:expr) => {
+            if frame.is_none() && analytic_stock && stock_aabb.is_some() {
+                stock_facets.as_deref().and_then(|stock| {
+                    super::top_stock::remaining($region, stock, &mut verify_prior)
+                })
+            } else {
+                None
+            }
+        };
+    }
     // ...but only where the plain entry (`$path`, generated with nothing
     // carried) really dives into it: a rapid down under the material the
     // program ahead left under the tool's disc. A finish whose entry
@@ -1008,7 +1021,28 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             Ok((path, reach))
                         }
                     };
+                    // Read the complete stock cover before planning, so a
+                    // fully faced block does not first plan from its raw top.
+                    // No mesh projection or part-only fallback proves this.
+                    if let Some(stock) = stock_facets.as_deref()
+                        && let Some(cover) = camcraft_geometry::geometry::stock_cover::footprint(
+                            Some(stock), stock, stock_cover_allowance, |s| s.to_vec(),
+                        )
+                        && let Some(m) = remaining_top!(&cover)
+                    {
+                        cp.links.approach.stock_top = Some(m);
+                        lk = cp.links;
+                    }
                     let (mut path, reach) = run(&cp)?;
+                    // A local predecessor may clear these bands while stock
+                    // elsewhere stays taller. Credit their entire reach only.
+                    if let Some(m) = remaining_top!(&reach)
+                        && cp.links.approach.stock_top != Some(m)
+                    {
+                        cp.links.approach.stock_top = Some(m);
+                        lk = cp.links;
+                        (path, _) = run(&cp)?;
+                    }
                     if let Some(m) = carry_need!(&reach, &path) {
                         cp.links.approach.material_top = Some(m);
                         lk = cp.links;
@@ -1054,6 +1088,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             } else {
                 (Vec::new(), Vec::new())
             };
+            // #1449: "pre-drilled only" with no proved hole is refused
+            // here, with the reason each hole was left out.
+            if let Some(why) = super::predrilled_entry::only_refusal(&lk.approach, &holes, &hole_notes) {
+                return Err(GenError::Invalid(why));
+            }
             let mut pp = PocketParams {
                     links: lk,
                     tool_diameter: d,
@@ -1141,6 +1180,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 (Some(r), None) => machining2d::rest_pocket_with_relief(&region, pp, r, corner_relief),
                 (None, None) => machining2d::pocket_started(&region, pp, &holes, corner_relief, *pass_start),
             };
+            if let Some(m) = remaining_top!(&relieved_region) {
+                pp.links.approach.stock_top = Some(m);
+                lk = pp.links;
+            }
             let mut path = pocket(&pp)?;
             if let Some(m) = carry_need!(&relieved_region, &path) {
                 pp.links.approach.material_top = Some(m);
