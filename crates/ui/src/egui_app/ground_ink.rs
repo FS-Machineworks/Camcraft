@@ -164,67 +164,11 @@ pub fn hint_ink(t: &theme::Tokens) -> Color32 {
     if super::contrast::ratio(ink, ground) >= super::contrast::BODY { ink } else { super::contrast::on_fill(ground) }
 }
 
-/// The text drawn on the 3D view (#5545): one set of inks for every label,
-/// readout and note that sits on the viewport ground rather than on a panel.
-/// Each role starts from the ink its line or mark already wears on that
-/// ground; text then clears the body tier (`contrast::BODY`, 4.5:1) against
-/// the ground, where a line only needs 3:1 (WCAG 1.4.11). `viewport_text_on`
-/// is the set for a token table; `viewport_text` is the set for the live theme.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ViewportText {
-    /// The Clearance plane label.
-    Clearance,
-    /// The Retract plane label.
-    Retract,
-    /// The Top plane label (the region ink).
-    Top,
-    /// The Bottom plane label (the cut ink).
-    Bottom,
-    /// The X, Y and Z letters of the origin triad.
-    AxisX,
-    AxisY,
-    AxisZ,
-    /// The corner control hint.
-    Hint,
-}
-
-/// Every role of [`ViewportText`], for the contrast test.
-pub const VIEWPORT_TEXT: [ViewportText; 8] = [
-    ViewportText::Clearance,
-    ViewportText::Retract,
-    ViewportText::Top,
-    ViewportText::Bottom,
-    ViewportText::AxisX,
-    ViewportText::AxisY,
-    ViewportText::AxisZ,
-    ViewportText::Hint,
-];
-
-/// The text ink of a role on the viewport ground of a token table.
-#[must_use]
-pub fn viewport_text_on(role: ViewportText, t: &theme::Tokens) -> Color32 {
-    let ground = t.viewport;
-    let light = light_ground(ground);
-    let axes = if light { crate::interact::AXES_LIGHT } else { crate::interact::AXES_DARK };
-    let base = match role {
-        ViewportText::Hint => return hint_ink(t),
-        ViewportText::Clearance => crate::interact::CLEARANCE_RGB,
-        ViewportText::Retract => overlay_ink(Overlay::Retract, light),
-        ViewportText::Top => overlay_ink(Overlay::Region, light),
-        ViewportText::Bottom => overlay_ink(Overlay::Cut, light),
-        ViewportText::AxisX => axes[0].0,
-        ViewportText::AxisY => axes[1].0,
-        ViewportText::AxisZ => axes[2].0,
-    };
-    text_ink_on(base, ground)
-}
-
-/// The text ink of a role on the live theme's viewport ground.
-#[must_use]
-pub fn viewport_text(role: ViewportText) -> Color32 {
-    viewport_text_on(role, &theme::current())
-}
-
+/// Text drawn on the 3D view (#5545) takes its ink from the line or mark
+/// it labels, then clears the body tier (`contrast::BODY`, 4.5:1) against
+/// the viewport ground, where the line itself only needs 3:1 (WCAG 1.4.11).
+/// `text_ink` is the one door for the plane labels and the axis letters;
+/// the corner hint has its own (`hint_ink`).
 /// A line ink as text on `ground`: unchanged when it already reads at the
 /// body tier, else blended toward the better pole (white or black) in
 /// small steps until it does. Pure and finite: at the pole it stops.

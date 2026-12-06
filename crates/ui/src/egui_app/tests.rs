@@ -62,6 +62,7 @@ use super::{theme, world};
 
 mod gpu_meshes;
 mod source_size;
+mod viewport_placeholder;
 mod faint_ink;
 
 mod face_origin;
@@ -432,22 +433,6 @@ impl ShellUi {
     }
 }
 
-/// The harness's stand-in for the 3D pass (#5545): the real pass clears to
-/// the live theme's viewport ground, so the placeholder texture wears that
-/// ground too, and follows a theme switch. A fixed dark colour here put
-/// light-theme inks on a dark ground that no user ever sees.
-fn viewport_placeholder(sh: &mut ShellUi, ctx: &egui::Context) -> egui::TextureId {
-    let ground = theme::current().viewport;
-    let img = ColorImage::new([8, 8], vec![ground; 64]);
-    match &mut sh.viewport_tex {
-        Some(handle) if sh.viewport_ground != Some(ground) => handle.set(img, TextureOptions::NEAREST),
-        Some(_) => {}
-        None => sh.viewport_tex = Some(ctx.load_texture("egui-viewport", img, TextureOptions::NEAREST)),
-    }
-    sh.viewport_ground = Some(ground);
-    sh.viewport_tex.as_ref().map(egui::TextureHandle::id).unwrap_or_default()
-}
-
 /// One frame under Shell::draw's law: first the commands the panels queued
 /// last frame, then the whole shell. The theme and the viewport texture are
 /// applied lazily because the harness owns its `Context` and hands it over
@@ -459,7 +444,7 @@ fn frame(ui: &mut egui::Ui, sh: &mut ShellUi) {
         sh.themed = true;
     }
     sh.state.drain_actions();
-    let tex = viewport_placeholder(sh, &ctx);
+    let tex = viewport_placeholder::stand_in(sh, &ctx);
     if sh.icons.is_none() {
         sh.icons = Some(IconSet::load(&ctx));
     }
@@ -484,7 +469,7 @@ fn frame_undrained(ui: &mut egui::Ui, sh: &mut ShellUi) {
         theme::apply(&ctx);
         sh.themed = true;
     }
-    let tex = viewport_placeholder(sh, &ctx);
+    let tex = viewport_placeholder::stand_in(sh, &ctx);
     if sh.icons.is_none() {
         sh.icons = Some(IconSet::load(&ctx));
     }
