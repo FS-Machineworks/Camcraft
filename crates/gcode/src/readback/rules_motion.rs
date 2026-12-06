@@ -72,6 +72,12 @@ pub(crate) fn rules_motion(
             return Err(Cancelled { done: ti, total });
         }
         let st = known.step(r, ctx.lines);
+        if let Some(line) = st.z_lost {
+            // A G53 move to a Z below 0: the dive and the height after it cannot be judged.
+            let why = format!("line {}: the Z after {} is not known", line.max(1), src_line(ctx.lines, line).trim());
+            out.rapid_unjudged.get_or_insert_with(|| why.clone());
+            out.clearance_unjudged.get_or_insert(why);
+        }
         let Some(m) = ctx.trace.mv(ctx.prog, r) else { continue };
         if ctx.trace.cuts(ctx.prog, r) {
             if let Some(l) = mo.labels.get(ti).copied().flatten() {
@@ -98,22 +104,31 @@ pub(crate) fn rules_motion(
             // XY path unknown: a move to the reference goes up, so the start is its lowest point. A
             // `G53` move to a Z below 0 can go lower, which read-back cannot know.
             let any = st.written.iter().any(|w| *w);
-            if !(st.written[0] || st.written[1] || !any) || !st.before[2] {
+            if !(st.written[0] || st.written[1] || !any) {
                 continue;
             }
-            let src = src_line(ctx.lines, r.line);
-            if st.written[2] && !st.z_reference {
-                let why = format!("line {}: the Z after {} is not known", r.line.max(1), src.trim());
-                out.rapid_unjudged.get_or_insert_with(|| why.clone());
-                out.clearance_unjudged.get_or_insert(why);
+            if !st.before[2] {
+                if !st.z_stated {
+                    let why = format!("line {}: travel before the program states a Z", r.line.max(1));
+                    out.rapid_unjudged.get_or_insert_with(|| why.clone());
+                    out.clearance_unjudged.get_or_insert(why);
+                }
+                continue;
             }
             let f = to_arr(m.from);
             to = [to[0], to[1], f[2]];
             (f, false, false)
         } else if !st.after[2] {
-            // Z unknown: at the machine's reference height after a reference return, else not known.
-            if !st.z_reference {
-                let why = format!("line {}: the tool is at a Z read-back cannot know (after a G53 move below Z0)", r.line.max(1));
+            // Z unknown: at the machine's reference height after a reference return; travel before the
+            // program states any Z starts from a height set by hand; else the Z is not known.
+            let why = if !st.z_stated && (st.written[0] || st.written[1]) {
+                Some(format!("line {}: travel before the program states a Z", r.line.max(1)))
+            } else if !st.z_reference {
+                Some(format!("line {}: the tool is at a Z read-back cannot know (after a G53 move below Z0)", r.line.max(1)))
+            } else {
+                None
+            };
+            if let Some(why) = why {
                 out.rapid_unjudged.get_or_insert_with(|| why.clone());
                 out.clearance_unjudged.get_or_insert(why);
             }

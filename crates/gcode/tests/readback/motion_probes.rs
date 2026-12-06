@@ -266,7 +266,8 @@ fn a_z_after_g53_below_zero_is_not_checked_not_assumed_at_reference() {
     let r = c.with_text(t).run();
     assert!(!has(&r, RuleId::RapidInStock, 21) && !has(&r, RuleId::Clearance, 21), "{:#?}", r.findings);
     match status(&r, RuleId::RapidInStock) {
-        camcraft_gcode::readback::Status::NotChecked(why) => assert!(why.contains("line 21"), "{why}"),
+        // Named at the G53 line itself (the dive), before the XY rapid at the unknown height.
+        camcraft_gcode::readback::Status::NotChecked(why) => assert!(why.contains("line 20") && why.contains("G53"), "{why}"),
         other => panic!("rapid-in-stock is {other:?}: {:#?}", r.findings),
     }
     // After `G53 G00 Z0.` the tool is at the reference height: the XY rapid is not judged, and passes.
@@ -274,4 +275,51 @@ fn a_z_after_g53_below_zero_is_not_checked_not_assumed_at_reference() {
     let r = c.with_text(t).run();
     assert_eq!(status(&r, RuleId::RapidInStock), camcraft_gcode::readback::Status::Pass, "{:#?}", r.findings);
     assert_eq!(status(&r, RuleId::Clearance), camcraft_gcode::readback::Status::Pass, "{:#?}", r.findings);
+}
+
+fn not_checked_at(r: &camcraft_gcode::readback::Report, rule: RuleId, line: usize) -> bool {
+    matches!(r.status(rule), Some(camcraft_gcode::readback::Status::NotChecked(w)) if w.contains(&format!("line {line}:")))
+}
+
+#[test]
+fn a_g90_g28_z0_dive_into_a_stock_above_work_zero_fails() {
+    // From the retract height Z5 (after line 20), `G28 Z0.` in G90 goes first to work Z0, 1 mm into
+    // a stock whose top is at Z1. With zero reference positions the reference is that same point.
+    let c = fanuc_pocket();
+    let mut h = c.with_text(insert_line(&c.text, 21, "G28 Z0."));
+    h.ops[0].stock = Some(StockBox { min: [-5.0, -5.0, -10.0], max: [45.0, 30.0, 1.0] });
+    let r = h.run();
+    assert!(has(&r, RuleId::RapidInStock, 21), "{:#?}", r.findings);
+    // The same with the G28 reference far above: two moves, the first one judged.
+    let mut far = h.clone();
+    far.options.references.g28 = Some(camcraft_geometry::geometry::Point3::new(0.0, 0.0, 500.0));
+    assert!(has(&far.run(), RuleId::RapidInStock, 21));
+    // `G91 G28 Z0.` goes straight up: not judged, no finding.
+    let mut up = c.with_text(insert_line(&insert_line(&c.text, 21, "G91 G28 Z0."), 22, "G90"));
+    up.ops[0].stock = Some(StockBox { min: [-5.0, -5.0, -10.0], max: [45.0, 30.0, 1.0] });
+    let r = up.run();
+    assert!(!r.findings.iter().any(|f| f.line == 21), "{:#?}", r.findings);
+}
+
+#[test]
+fn a_g53_dive_below_zero_is_not_checked_whatever_follows() {
+    let c = fanuc_pocket();
+    // Alone, and the next line writes Z again.
+    let r = c.with_text(insert_line(&c.text, 21, "G53 G00 Z-50.")).run();
+    assert!(not_checked_at(&r, RuleId::RapidInStock, 21) && not_checked_at(&r, RuleId::Clearance, 21), "{r:#?}");
+    // Followed by a machine-frame XY move.
+    let t = insert_line(&insert_line(&insert_line(&c.text, 21, "G53 G00 Z-1."), 22, "G91 G28 X0. Y0."), 23, "G90");
+    let r = c.with_text(t).run();
+    assert!(not_checked_at(&r, RuleId::RapidInStock, 21), "{r:#?}");
+}
+
+#[test]
+fn travel_before_the_first_z_is_not_checked() {
+    // The pocket with no Z before two XY rapids at the program start.
+    let c = fanuc_pocket();
+    let t = drop_line(&c.text, 12);
+    let t = mutate(&t, 12, "G00 X4.51 Y4.61 Z5.", "G00 X4.51 Y4.61");
+    let t = insert_line(&insert_line(&t, 13, "G00 X20. Y20."), 14, "G00 X4.51 Y4.61 Z5.");
+    let r = c.with_text(t).run();
+    assert!(not_checked_at(&r, RuleId::RapidInStock, 12) && not_checked_at(&r, RuleId::Clearance, 12), "{r:#?}");
 }

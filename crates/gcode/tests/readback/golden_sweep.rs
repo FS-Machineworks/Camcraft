@@ -102,7 +102,13 @@ fn no_milling_golden_is_refused_by_the_motion_rules() {
                     continue;
                 }
                 swept += 1;
-                let found = motion_findings(&case.run());
+                let report = case.run();
+                for rule in [RuleId::RapidInStock, RuleId::Clearance] {
+                    if let Some(camcraft_gcode::readback::Status::NotChecked(w)) = report.status(rule) {
+                        println!("NOT CHECKED top {top} {post}/{stem} {}: {w}", rule.id());
+                    }
+                }
+                let found = motion_findings(&report);
                 if !found.is_empty() {
                     refused.push(format!("top {top} {post}/{stem}: {found:?}"));
                 }
