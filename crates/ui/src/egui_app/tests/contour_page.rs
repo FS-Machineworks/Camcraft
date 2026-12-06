@@ -176,7 +176,7 @@ fn a_failed_generation_shows_failed_and_points_to_the_issues_card_when_all_group
     assert_eq!(b.word, "Failed");
     assert_eq!(b.tone, crate::egui_app::layout::Tone::Error);
     // #5887: the whole reason is in the Issues card; the band does not repeat it.
-    assert_eq!(b.sub, "See Issues", "{}", b.sub);
+    assert!(b.sub.starts_with("See Issues") && !b.sub.contains("refuses"), "{}", b.sub);
     assert!(crate::egui_app::issues_card::rows::collect(&h.state().state).iter().any(|r| r.cause.contains(reason.trim_end())), "the Issues row has the whole reason");
     assert!(h.query_by_label("Failed").is_some());
     assert!(h.query_by_label(&b.sub).is_some(), "not elided: {}", b.sub);

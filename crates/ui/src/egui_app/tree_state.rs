@@ -82,9 +82,9 @@ impl RowState {
     }
 
     /// Paint the column with its right edge at `right`, centred on `y`.
-    pub(super) fn paint(&self, painter: &Painter, pal: &Tokens, selected: bool, icons: Option<&IconSet>, at: Pos2, font: f32, glyph_px: f32) {
-        let ink = self.ink(pal, selected);
-        let glyph_ink = self.glyph_ink(pal, selected);
+    pub(super) fn paint(&self, painter: &Painter, inks: (Color32, Color32), icons: Option<&IconSet>, at: Pos2, font: f32, glyph_px: f32) {
+        // The word ink and the glyph ink (a failed row keeps its glyph red on the selection band).
+        let (ink, glyph_ink) = inks;
         // `at`: the right edge and the vertical centre of the column.
         let (right, y) = (at.x, at.y);
         let g = glyph_px * GLYPH_SHARE;
