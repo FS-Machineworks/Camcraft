@@ -15,6 +15,10 @@ use super::theme::Tokens;
 pub enum Tone {
     Quiet,
     Warn,
+    /// The error ink (#5887): a failed generation, which a click on the word
+    /// opens in the Issues card. The ink comes with it, from the refusal ink
+    /// of the live palette (`colorvision`), as the card's own "failed".
+    Error(Color32),
 }
 
 /// The state column of one row.
@@ -44,7 +48,20 @@ impl RowState {
         match self.tone {
             Tone::Quiet => pal.text_dim,
             Tone::Warn => pal.warn_ink,
+            Tone::Error(ink) => ink,
         }
+    }
+
+    /// Whether a click on the word opens the Issues card at this row.
+    pub(super) fn opens_issues(&self) -> bool {
+        matches!(self.tone, Tone::Error(_))
+    }
+
+    /// The word and glyph column: its rectangle, with its right edge at
+    /// `right`, the row's top and bottom.
+    pub(super) fn column(&self, painter: &Painter, ink: Color32, row: Rect, right: f32, font: f32, glyph_px: f32) -> Rect {
+        let w = self.width(painter, ink, font, glyph_px);
+        Rect::from_min_max(Pos2::new(right - w, row.top()), Pos2::new(right, row.bottom()))
     }
 
     /// Width of the column: word, gap, glyph. Never zero for a real state.
