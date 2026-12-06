@@ -20,6 +20,8 @@ use camcraft_app::machining2d::PassStart;
 /// The flange: 1 mm thick at Z 30..31, out to Y -45 and X +-60 (the body is +-25).
 const FLANGE: ([f64; 2], [f64; 2], [f64; 2]) = ([-60.0, 60.0], [-45.0, 25.0], [30.0, 31.0]);
 
+const KINDS: [OpType; 3] = [OpType::Pocket, OpType::Offset2D, OpType::Adaptive2D];
+
 fn world(flange: bool) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
@@ -96,16 +98,17 @@ fn descents_onto_flange(path: &Toolpath) -> Vec<(f64, f64, f64)> {
     hits
 }
 
-/// Both kinds: no level goes down through the flange. Either the op is
-/// refused by name, or no axial descent lands under the flange's top with
-/// the disc over it, and the post gate's thin-stock law holds nothing.
+/// Every kind: no level goes down through the flange. Either the op is
+/// refused by name (the 2D Pocket has no air room on a rings start: it
+/// says so), or no axial descent lands under the flange's top with the
+/// disc over it, and the post gate's thin-stock law holds nothing.
 #[test]
 fn an_outside_air_entry_never_goes_down_through_a_flange_the_slices_miss() {
     let mut bad = Vec::new();
-    for kind in [OpType::Pocket, OpType::Offset2D] {
+    for kind in KINDS {
         let (w, mut h) = world(true);
         match generated(&w, &mut h, kind) {
-            Err(e) => assert!(!e.is_empty(), "{kind:?}: a refusal says why"),
+            Err(e) => assert!(e.contains("no air room"), "{kind:?}: a refusal names the air room: {e}"),
             Ok((path, warns)) => {
                 let hits = descents_onto_flange(&path);
                 if !hits.is_empty() {
@@ -120,25 +123,12 @@ fn an_outside_air_entry_never_goes_down_through_a_flange_the_slices_miss() {
 }
 
 /// The same body without the flange: the air entry stays (the proof is no
-/// blanket refusal of it).
+/// blanket refusal of it) for the kinds that have an air room.
 #[test]
 fn without_the_flange_the_air_entry_stays() {
-    for kind in [OpType::Pocket, OpType::Offset2D] {
+    for kind in [OpType::Offset2D, OpType::Adaptive2D] {
         let (w, mut h) = world(false);
         let (path, _) = generated(&w, &mut h, kind).unwrap_or_else(|e| panic!("{kind:?}: {e}"));
         assert!(path.notes.iter().any(|n| n == camcraft_app::machining3d::AIR_ENTRY), "{kind:?}: {:?}", path.notes);
-    }
-}
-
-#[test]
-fn probe_print() {
-    for kind in [OpType::Pocket, OpType::Offset2D, OpType::Adaptive2D] {
-        for fl in [false, true] {
-            let (w, mut h) = world(fl);
-            match generated(&w, &mut h, kind) {
-                Err(e) => println!("PROBE {kind:?} flange={fl}: REFUSED {e}"),
-                Ok((p, wn)) => println!("PROBE {kind:?} flange={fl}: ok notes={:?} hits={:?} warns={wn:?} first_plunges={:?}", p.notes, descents_onto_flange(&p), p.moves.iter().filter(|m| m.kind != MoveKind::Feed && m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z - 1e-6).take(4).map(|m| (m.to.x, m.to.y, m.to.z)).collect::<Vec<_>>()),
-            }
-        }
     }
 }
