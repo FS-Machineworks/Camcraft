@@ -37,13 +37,16 @@ use super::descent_xy::{XyArc, push_xy, with_arc};
 pub(super) use super::descent_dive::{dive_link, dive_point, entry_restart, feed_down, feed_down_over, restart, substituted_dive};
 
 /// One helix: the near-side start (the pass start where it fits there),
-/// the orbit's center, the turns, the radius, the plane it starts on.
+/// the orbit's center, the turns, the radius, the plane it starts on, and
+/// an optional planar tangent arc (`center`, `ccw`) joining `start` to the
+/// pass start at depth (#5872).
 pub(super) struct Hel {
     pub start: Point2,
     pub center: Point2,
     pub turns: f64,
     pub r: f64,
     pub from: f64,
+    pub link_arc: Option<(Point2, bool)>,
 }
 
 /// A planned descent onto the pass start `e` at plane `z`.
@@ -181,6 +184,9 @@ fn plan_helix(
     pitch_of: impl Fn(f64) -> f64,
     m: &Motion,
 ) -> Result<Hel, &'static str> {
+    if let Some(disk) = m.ring_links.as_ref().and_then(|rl| rl.circular) {
+        return super::circular::circular_flat::plan_helix(&disk, e, z, from, pitch_of, m);
+    }
     let room: &Region = l.cen.room();
     let mut why = "the widened disc fits nowhere at this level";
     for r in m.links.approach.helix_radii(m.helix_radius) {
@@ -190,7 +196,7 @@ fn plan_helix(
         };
         if let Cert::RingDisk { center, radius, .. } = l.cen {
             if let Some(c) = super::circular_helix::tangent_center(*center, *radius, e, r) {
-                return Ok(Hel { start: e, center: c, turns: t, r, from });
+                return Ok(Hel { start: e, center: c, turns: t, r, from, link_arc: None });
             }
             why = "no helix fits inside this ring with a chord long enough to post";
             continue;
@@ -203,7 +209,7 @@ fn plan_helix(
                 let (sn, cs) = (f64::from(k) * std::f64::consts::FRAC_PI_4).sin_cos();
                 let c = Point2::new(lattice(q.x + r * cs), lattice(q.y + r * sn));
                 if disc_clears(room, c, r + 1e-3) {
-                    return Ok(Hel { start: q, center: c, turns: t, r, from });
+                    return Ok(Hel { start: q, center: c, turns: t, r, from, link_arc: None });
                 }
             }
         }
@@ -213,7 +219,7 @@ fn plan_helix(
         if let Some(c) = dive_room(room, r + 1e-3) {
             let s = Point2::new(lattice(c.x - r), lattice(c.y));
             let center = Point2::new(lattice(s.x + r), lattice(s.y));
-            return Ok(Hel { start: s, center, turns: t, r, from });
+            return Ok(Hel { start: s, center, turns: t, r, from, link_arc: None });
         }
     }
     Err(why)
@@ -311,8 +317,11 @@ pub(super) fn start(d: &Descent, l: &Lvl, leg: Point2, m: &Motion) -> Point2 {
 pub(super) fn helix_parts(d: &Descent) -> Option<(Point2, Point2, f64, f64, f64)> {
     match d { Descent::Helix(h) => Some((h.start, h.center, h.from, h.turns, h.r)), _ => None }
 }
+pub(super) fn helix_link_arc(d: &Descent) -> Option<(Point2, bool)> {
+    match d { Descent::Helix(h) => h.link_arc, _ => None }
+}
 pub(super) fn make_helix(start: Point2, center: Point2, from: f64, turns: f64, r: f64) -> Descent {
-    Descent::Helix(Hel { start, center, turns, r, from })
+    Descent::Helix(Hel { start, center, turns, r, from, link_arc: None })
 }
 
 /// Post a planned descent. `tz` is the plane the tool traverses at to
@@ -394,7 +403,12 @@ pub(super) fn push(b: &mut PathBuilder, d: &Descent, l: &Lvl, z: f64, tz: f64, m
             }
             crate::fed_retract::lift_approach(b, h.from, l.lift_mat_top, m.hop_z, a);
             helix_about(b, start, center, h.from, z, turns, fd, !a.helix_cw);
-            link(dive_link(b, l, start, e, z, m))
+            match h.link_arc {
+                Some((arc_c, arc_ccw)) if start == h.start => {
+                    super::circular::circular_flat::push_helix_link(b, start, e, arc_c, arc_ccw, z, a.lead_feed(m.feed))
+                }
+                _ => link(dive_link(b, l, start, e, z, m)),
+            }
         }
         Descent::Arc(lead, zf) => {
             push_arc_lead(b, lead, tz, *zf, fd, a.plunge(m.plunge_feed));
