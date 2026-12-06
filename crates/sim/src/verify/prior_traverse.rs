@@ -12,7 +12,9 @@
 //! Only removes a conviction, and only for an upright lateral rapid that
 //! rides at or above the clearance plane (a rapid UNDER the plane keeps
 //! every conviction, as before #2121: [`super::acquit_by_prior`]'s
-//! "a lateral conviction is never re-read"). The rapid is read level at
+//! "a lateral conviction is never re-read"), unless the op asks for it with
+//! [`Traverse::under_plane`] (#5766: an upright drill's hole-to-hole rapid
+//! at its R plane). The rapid is read level at
 //! its low end over the whole capsule its footprint sweeps:
 //!
 //! - every prior column whose centre lies within the tool radius plus
@@ -54,7 +56,8 @@ pub struct Traverse<'a> {
     pub part: &'a [Triangle],
     /// The tool's cutting radius.
     pub tool_r: f64,
-    /// The op's clearance plane: only rapids at or above it are re-read.
+    /// The op's clearance plane: only rapids at or above it are re-read
+    /// (unless `under_plane`, #5766).
     pub clearance_z: f64,
     pub z_tol: f64,
     /// The op's model excess (#864/#904): the part may stand that much
@@ -68,8 +71,9 @@ pub struct Traverse<'a> {
 }
 
 /// `warns` without the convictions of upright lateral rapids at or above
-/// the clearance plane that travel only over stock the program ahead
-/// already cut under them (see the module doc).
+/// the clearance plane (or under it, when `under_plane` is set, #5766) that
+/// travel only over stock the program ahead already cut under them (see
+/// the module doc).
 pub fn acquit_traverses_by_prior(
     path: &Toolpath,
     mode: Mode,

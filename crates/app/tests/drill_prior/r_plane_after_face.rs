@@ -127,9 +127,8 @@ fn a_hole_to_hole_rapid_at_the_r_plane_over_a_faced_top_is_air() {
         tp.path.moves
     );
     assert!(held_links(&world).is_empty(), "the faced top is Z{FACED}, R is Z{R_PLANE}: {:?}", tp.warnings);
-    if let Err(e) = posting::post_setup_unwritten(&world) {
-        assert!(!e.contains("travels through stock") && !e.contains("RapidInStock"), "{e}");
-    }
+    let posted = posting::post_setup_unwritten(&world).map(|_| ());
+    assert!(posted.is_ok(), "the program posts once the rapid is air: {posted:?}");
 }
 
 /// The door of the drill refuses an R plane that the stock the program
