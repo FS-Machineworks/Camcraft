@@ -27,6 +27,7 @@ use crate::geo2d::Point2;
 use super::rest::Steps;
 use super::turn_cells::{Cell, push_cells};
 use super::turn_hidden::backstop_asks;
+#[cfg(test)]
 use super::types::Warning;
 
 /// The turn fractions #1303's span floors are read at, endpoints
@@ -66,6 +67,7 @@ pub(super) type Hidden<'a> =
 /// clean) does not care what order the pairs are seen in.
 /// `gouge_tol` is the kerf slack about the tip and `grow` the band
 /// growth, both as law (c) reads them on a coarse model (#904).
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn mid_turn_sweeps(
     path: &Toolpath,
@@ -99,7 +101,7 @@ pub(super) fn mid_turn_sweeps(
             && held != next
             && !shanked.contains(&i)
             && let Some(part) = swing_hit(
-                m, i + 1, held, next, bands, r, (gouge_tol, grow), chord_tol, samples, &mut reach, in_stock, surface, part_at, hidden,
+                m, i + 1, held, next, bands, r, (gouge_tol, grow), chord_tol, samples, &mut reach, in_stock, surface, part_at, hidden, true,
             )
         {
             warns.push(Warning::SweepHit { at: i, part });
@@ -109,10 +111,10 @@ pub(super) fn mid_turn_sweeps(
     warns
 }
 
-/// The held letters after move `m`, by the modal law of
-/// [`mid_turn_sweeps`]: a rapid or an unreadable move holds, an
+/// The held letters after move `m`, by the sweep's modal law: a rapid
+/// or an unreadable move holds, an
 /// unposed cut is home.
-fn held_after(m: &Move, held: [f64; 3]) -> [f64; 3] {
+pub(super) fn held_after(m: &Move, held: [f64; 3]) -> [f64; 3] {
     if m.kind == MoveKind::Rapid || !(m.from.is_finite() && m.to.is_finite()) {
         held
     } else {
@@ -121,7 +123,7 @@ fn held_after(m: &Move, held: [f64; 3]) -> [f64; 3] {
 }
 
 /// For each move of `path`: whether it is a cut that CHANGES the held
-/// pose - the moves [`mid_turn_sweeps`] sweeps unless law (c) already
+/// pose - the moves the sweep reads unless law (c) already
 /// convicted them. A reader that removes a law-(c) conviction later
 /// must keep it on such a move: the conviction stood in for the sweep
 /// that was never asked (#5381 review).
@@ -155,10 +157,10 @@ pub(super) fn turning_moves(path: &Toolpath) -> Vec<bool> {
 /// stations let a band cross a wall between them).
 ///
 /// The cells' union box filters the sample columns first, and the
-/// columns' own answers ride the path-wide `reach` memo (see
-/// [`mid_turn_sweeps`]): read once per near column.
+/// columns' own answers ride the path-wide `reach` memo: read once
+/// per near column.
 #[allow(clippy::too_many_arguments)]
-fn swing_hit(
+pub(super) fn swing_hit(
     m: &Move,
     upto: usize,
     from_abc: [f64; 3],
@@ -173,6 +175,7 @@ fn swing_hit(
     surface: &dyn Fn(Point2) -> Steps,
     part_at: &dyn Fn(Point2) -> bool,
     hidden: &Hidden<'_>,
+    backstop: bool,
 ) -> Option<bool> {
     // The tip's own path: a straight move, or an arc's chords with
     // their Z (the discretization every chord law lives with).
@@ -229,7 +232,8 @@ fn swing_hit(
     // cells and a stated plane budget ([`super::turn_hidden`]) - and
     // every column over the whole range of heights the band's bottom
     // takes there, because hidden stock is not monotone in the plane.
-    if worst.is_none()
+    if backstop
+        && worst.is_none()
         && backstop_asks(&pieces, from_abc, to_abc, bands, r, grow)
             .iter()
             .any(|a| hidden((a.lo, a.hi), a.plane, &|| a.probes(), &|q, hit| a.heights(q, kerf2, hit), upto))
