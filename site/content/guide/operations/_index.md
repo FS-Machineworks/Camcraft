@@ -46,6 +46,11 @@ tabs it has settings for:
 - {{ <icon name="sec-geometry" /> }} **Geometry:** the tool and what to cut. Pick faces, edges or loops in
   the viewport, then set containment, offset, extension and extra or open
   boundaries where the kind has an area.
+  With **Source** set to Selection, the **Align WCS (3-2-1)** button shows
+  only for kinds that take datum picks (a flat face, a straight edge chain
+  and a vertex or bore). Rotary Flow, Multi-Axis Contour, Wire Contour,
+  Sinker Burn and Sinker Side Burn take no such picks, so they show no
+  button.
 - {{ <icon name="sec-heights" /> }} **Heights:** clearance, retract, top and bottom heights, and where each
   is measured from.
 - {{ <icon name="sec-passes" /> }} **Passes:** stepover, stepdown, stock to leave and the kind's own
@@ -123,13 +128,35 @@ discarded and the status line asks you to generate it again, so an old
 result never overwrites newer settings. **Regenerate all stale** uses the
 same background worker and progress panel. The batch lands as one undoable
 step. **Cancel generation** stops the batch without replacing the old
-toolpaths.
+toolpaths. A single Generate that you start meanwhile waits until the batch ends.
 
 When CamCraft cannot compute a safe path for some part of an operation {{ <icon name="badge-warning" /> }}, it
 does not hand you a partial or guessed one: generation stops with a
 message that names the setting or the geometry at fault. Moves the checks
 flag as unsafe are marked in the viewport, and a message that names a place
 can be clicked to frame it.
+
+### Failed state, progress and Cancel
+
+A refused generation gives a fourth state, **Failed**: the operation stores the reason and the spot, shows the reason where it shows the operation's state, and never posts. See
+[Reading a refusal](@/guide/reference/refusals.md) for what clears it.
+
+While a job runs, the operation page and the progress overlay show how far
+it is. A 3D operation shows a percentage, or "step 7" when only steps are
+counted. A 2D operation shows no percentage: the overlay at the top of the
+view shows the operation, the seconds it has run and a sweeping bar, and the
+status line of the operation page says only "Generating". The bar fills, and
+a percentage shows, only when the generator knows its total. The percentage
+never goes back, and it reads 100 % only when the toolpath lands.
+
+**Cancel generation** in the overlay stops the worker at its next check. A
+cancelled job writes no toolpath and no history entry, so an operation that
+was never generated stays so, and an old toolpath keeps its own word,
+current or stale. Cancel also clears the jobs that wait in the queue and a
+Regenerate All round. A 2D generator is stopped only at its two checks: a
+cancel after the second one drops the result, but the computation may finish
+in the background. Open issues of an operation, a failed one included,
+also show on [The Issues card](@/guide/getting-started/first-run.md).
 
 ## Checking
 
