@@ -228,6 +228,19 @@ pub(crate) fn redraw_delay(
     (delay != Duration::MAX).then_some(delay)
 }
 
+/// The browser shell's frame timer: `state_redraw_delay` with eframe's own
+/// timer left to eframe (`Duration::MAX`), plus an immediate frame while the
+/// stock eye's CPU march is pending (#5867), so the march finishes without
+/// waiting for input.
+pub(crate) fn browser_redraw_delay(state: &State, cpu_pending: bool) -> Option<std::time::Duration> {
+    let doc = state_redraw_delay(state, std::time::Duration::MAX, false);
+    if cpu_pending {
+        Some(std::time::Duration::ZERO)
+    } else {
+        doc
+    }
+}
+
 /// What the document asks of the frame timer, whatever egui itself wants:
 /// `redraw_delay` fed from the state both shells read.
 pub(crate) fn state_redraw_delay(
@@ -322,6 +335,15 @@ mod tests {
         let mut view = crate::viewport::View3D::new(&gpu.device, super::VIEW3D_FORMAT, 64, 48);
         assert!(super::fit_target(&mut view, &gpu.device, (limit + 1, 16)));
         assert_eq!(view.extent(), (limit, 16));
+    }
+
+    #[test]
+    fn a_browser_frame_repaints_while_cpu_stock_work_is_pending() {
+        // #5867: the browser shell must schedule a frame for pending stock
+        // work, and may sleep when nothing else asks for one.
+        let state = crate::state::State::default();
+        assert_eq!(super::browser_redraw_delay(&state, true), Some(Duration::ZERO));
+        assert_eq!(super::browser_redraw_delay(&state, false), None);
     }
 
     #[test]
