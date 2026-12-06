@@ -14,8 +14,8 @@ time") and, where it runs, the `coor` merge queue. The rules are AGENTS.md
 "Merge law". If this skill and `AGENTS.md` disagree, `AGENTS.md` is correct.
 
 **Who runs what.** The merger is the agent that holds the merge lease of the
-base branch (AGENTS.md **One merger for each base branch**). It runs all of
-this skill. Each other agent enters its PRs in the queue (`coor queue merge
+base branch (AGENTS.md **One merger for each base branch**, which includes
+**Contributor mergers**). It runs all of this skill. Each other agent enters its PRs in the queue (`coor queue merge
 enqueue`) and can run steps 0-2 read-only to see the plan. It never merges
 and never changes a label for that. A worker never merges. Release cuts and
 tags stay with the maintainer.
