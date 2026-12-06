@@ -232,6 +232,7 @@ pub(crate) fn redraw_delay(
 /// timer left to eframe (`Duration::MAX`), plus an immediate frame while the
 /// stock eye's CPU march is pending (#5867), so the march finishes without
 /// waiting for input.
+#[cfg(any(test, target_arch = "wasm32"))]
 pub(crate) fn browser_redraw_delay(state: &State, cpu_pending: bool) -> Option<std::time::Duration> {
     let doc = state_redraw_delay(state, std::time::Duration::MAX, false);
     if cpu_pending {
