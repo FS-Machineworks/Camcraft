@@ -161,7 +161,7 @@ issues = [5770, 5773, 5775, 5449, 4855, 2153, 2846, 1565, 4124, 895, 3607, 3529]
 id = "sim-verify-m3"
 name = "False refusals"
 goal = "Safe programs that verify refuses today pass."
-issues = [5645, 5622, 5766, 5798, 5695, 5637, 4784, 4785, 5082, 5365, 1041, 3919, 4465]
+issues = [5645, 5622, 5766, 5798, 5695, 5637, 4784, 4785, 5082, 5365, 1041, 3919, 4465, 5878]
 
 [[area.milestone]]
 id = "sim-verify-m4"
@@ -290,7 +290,7 @@ issues = [5617, 5678, 5442, 1950, 3902, 1892]
 id = "3d-milling-m4"
 name = "3D quality"
 goal = "Fewer extra levels and laps, logged fallbacks, faster finishing."
-issues = [5445, 5446, 3621, 3877, 1851, 6, 3624, 3634, 2467, 5591, 3511, 3512, 4671, 2743, 3760, 2371]
+issues = [5445, 5446, 3621, 3877, 1851, 6, 3624, 3634, 2467, 5591, 3511, 3512, 4671, 2743, 3760, 2371, 5837]
 
 [[area.milestone]]
 id = "3d-milling-m5"
