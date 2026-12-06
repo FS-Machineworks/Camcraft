@@ -90,13 +90,19 @@ pub(super) fn peck_depths(
 }
 
 /// The floor with no cut under the disc, for a dive on level `rzi` of a
-/// ring whose levels are `rz`: the material's top, or one stepdown over
-/// the ring's first level where that is lower (a shelf band). `None` on
-/// the ring's first level: that dive never pecks.
+/// ring whose levels are `rz`: the material's top, or the band over the
+/// ring's first level where that is lower (a shelf band). The band is one
+/// stepdown, or under carried stock (#3926) the stock over the op's top
+/// where that is more: the levels then start on the top itself, and the
+/// material above it is real. `None` on the ring's first level: that dive
+/// never pecks.
 #[must_use]
 pub(super) fn uncut_floor(p: &ContourParams, rz: &[f64], rzi: usize) -> Option<f64> {
     let first = *rz.first()?;
-    (rzi > 0).then(|| p.entry_top().min(first + p.stepdown))
+    let top = p.entry_top();
+    let carried = top - p.top_z;
+    let band = if carried.is_finite() { p.stepdown.max(carried) } else { p.stepdown };
+    (rzi > 0).then(|| top.min(first + band))
 }
 
 /// Where the tool waits between pecks: the plunge height over the
