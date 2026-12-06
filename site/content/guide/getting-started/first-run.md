@@ -218,6 +218,9 @@ the path. An unreadable file, an unknown extension or multiple file paths
 produce an `open refused` status message and leave an empty project.
 See [Command line](@/guide/automate/cli.md#open-a-file-in-the-window)
 for supported extensions and the distinction from the headless tool.
+A headless open of a project whose linked model file changed since the
+last save still opens the project: the changed file is imported again, and
+the open does not count as failed.
 
 ### What you see after opening a document
 
@@ -235,6 +238,16 @@ The desktop app checks GitHub Releases at startup, at most once in
 appears in the ribbon. Select it to open the release notes in your
 browser. To turn off startup checks, clear **Check for updates** in
 **Settings**.
+
+### About
+
+**Settings** has an **About** section: what CamCraft is, the maintainer
+and repository links, the **Version**, **Build time** and **Source commit**
+of the build, links to the third-party notices and the CamCraft licence,
+and a **Contributors** list of public GitHub logins. The list is stored in
+the build and shows offline; a build without it says so. Bots, the maintainer and
+logins on the opt-out list are not listed. CamCraft is independent of
+Autodesk, which owns the HSMWorks trademark.
 
 ### Themes and screen readers
 
@@ -258,6 +271,44 @@ how the viewport draws:
   not offer is shown, but cannot be chosen.
 
 Both choices are kept for the next start.
+
+## The Issues card
+
+The **Issues card** is the info and error window under the view. It is a card
+of the panel host like the others, so you can dock, fold and float it. A new
+layout starts with it closed, and a closed card shows as a pill. Its tab
+row has one tab, **Issues**, with the number of open issues.
+
+### Issues
+
+The Issues tab has one row for each open issue. A row has a glyph and a word
+for its level (failed, stale, review or note), the cause in one sentence and
+one fix button. A failed row wraps its whole cause, so the reason is never
+cut. Failed rows come first, and the number on the tab counts all rows.
+
+| The cause | The button | What it does |
+|---|---|---|
+| The tool does not suit the operation | **Choose tool** | Opens the operation page at its Tool row |
+| The post refuses the operation | **Show warnings** | Opens the operation page |
+| The last generation of the operation failed (a stored Failed state, see [Reading a refusal](@/guide/reference/refusals.md)) | **Regenerate** | Generates the operation again, as its Generate button does |
+| A **Post refused** window stands | **Show refusal** | Brings that window to the front |
+| The toolpath is stale | **Regenerate** | Generates the operation again, as its Generate button does |
+| The operation has warnings to read | **Show warnings** | Opens the operation page |
+| The operation has entry notes only | **Show warnings** | Opens the operation page |
+| A setup has no machine | **Choose machine** | Opens that setup's Machine page |
+
+An operation that was never generated has no row; the browser shows it as
+**never**. The rows read the same operation state as the browser, the
+Properties band and the status line, so the four never disagree. A refusal
+row stays after you edit the document, and it adds "The document has changed
+since." The row goes when a post passes, when you close the **Post refused** window, or when you open or start another document.
+
+### The Issues pill
+
+Fold or close the card and it becomes the **Issues pill** at the lower left
+of the view. The pill reads "Issues" and then a glyph and the counts as text, for example "1 failed · 1 note". A standing **Post refused** window counts apart as
+"refused", so the "failed" count equals the failed and refused operations
+in the browser pill. One click on the pill opens the card again.
 
 ## A first toolpath
 

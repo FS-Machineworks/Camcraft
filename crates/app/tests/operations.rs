@@ -32,10 +32,14 @@ mod rotary_flow_spiral;
 mod contour_finish;
 #[path = "operations/slot_round_floor.rs"]
 mod slot_round_floor;
+#[path = "operations/thread_bore_mouth.rs"]
+mod thread_bore_mouth;
 #[path = "operations/contour_dive_stock.rs"]
 mod contour_dive_stock;
 #[path = "operations/contour_dive_carried.rs"]
 mod contour_dive_carried;
+#[path = "operations/carried_stock_depths.rs"]
+mod carried_stock_depths;
 #[path = "operations/contour_dive_carry_precision.rs"]
 mod contour_dive_carry_precision;
 #[path = "operations/contour_arc_lead_ramp.rs"]
