@@ -16,6 +16,7 @@ use area_support::*;
 use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::Mesh;
 use camcraft_app::machining2d::PassStart;
+use camcraft_app::tools::Tool;
 
 /// The flange: 1 mm thick at Z 30..31, out to Y -45 and X +-60 (the body is +-25).
 const FLANGE: ([f64; 2], [f64; 2], [f64; 2]) = ([-60.0, 60.0], [-45.0, 25.0], [30.0, 31.0]);
@@ -34,7 +35,7 @@ fn world(flange: bool) -> (World, History) {
     h.execute(&world, ImportModel::from_mesh("blank", Mesh::from_facets(f)));
     h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "blank".into() }, Default::default()).expect("stock"));
     let t = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
-    h.execute(&world, AddTool::new(&world, TOOL, t).expect("tool"));
+    h.execute(&world, AddTool::new(&world, TOOL, Tool { center_cutting: false, ..t }).expect("tool"));
     (world, h)
 }
 
