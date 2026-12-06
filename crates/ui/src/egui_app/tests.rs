@@ -54,7 +54,7 @@ use crate::state::{CommandKind, DragMode, GeoPick, PostView, State, TreeMenuTarg
 use super::contrast;
 use super::icons::{Icon, IconSet};
 use super::panes::{self, Cmd};
-use super::painted;
+use super::tree_rows;
 use super::shell::{Tab, headless, shell_layout};
 use super::viewcube;
 use super::viewport_bar;
@@ -4884,24 +4884,24 @@ fn the_viewer_window_publishes_the_scroll_cursor() {
 fn a_fixture_model_reads_as_a_vise_in_the_tree() {
     let (suffix, kind, icon) = panes::model_row_marks(true, false);
     assert_eq!(suffix, " (fixture)");
-    assert_eq!(kind, painted::Kind::Fixture);
+    assert_eq!(kind, tree_rows::Kind::Fixture);
     assert_eq!(icon, Icon::Fixture);
     // A plain model row is untouched: the change is marker-driven,
     // never name-driven.
     let (suffix, kind, icon) = panes::model_row_marks(false, false);
     assert_eq!(suffix, "");
-    assert_eq!(kind, painted::Kind::Model);
+    assert_eq!(kind, tree_rows::Kind::Model);
     assert_eq!(icon, Icon::Model);
     // Both markers, in column order: fixture first, then display state.
     let (suffix, _, _) = panes::model_row_marks(true, true);
     assert_eq!(suffix, " (fixture) (hidden)");
     // The eye law: hideable rows own the eye column; fixtures are
     // hideable models.
-    assert!(painted::has_eye(painted::Kind::Fixture));
-    assert!(painted::has_eye(painted::Kind::Model));
-    assert!(painted::has_eye(painted::Kind::Stock));
-    assert!(painted::has_eye(painted::Kind::Wcs));
-    assert!(!painted::has_eye(painted::Kind::Section));
+    assert!(tree_rows::has_eye(tree_rows::Kind::Fixture));
+    assert!(tree_rows::has_eye(tree_rows::Kind::Model));
+    assert!(tree_rows::has_eye(tree_rows::Kind::Stock));
+    assert!(tree_rows::has_eye(tree_rows::Kind::Wcs));
+    assert!(!tree_rows::has_eye(tree_rows::Kind::Section));
 }
 
 #[test]
@@ -5101,12 +5101,15 @@ fn dragging_an_operation_row_reorders_within_global_setup() {
     assert!(r2.top() > r1.top());
     let from = r2.center();
     let to = egui::pos2(r1.center().x, r1.top() + r1.height() * 0.25);
-    set_pos(&mut harness, from);
-    button_at(&mut harness, egui::PointerButton::Primary, from, true);
-    set_pos(&mut harness, to);
-    assert_eq!(harness.state().state.dragging_op.as_deref(), Some("Contour2"));
-    button_at(&mut harness, egui::PointerButton::Primary, to, false);
-    harness.run_steps(2);
+    // The kit's drag repaints while it is held: fixed frames, not `run`.
+    let press = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    for event in [Event::PointerMoved(from), press(from, true), Event::PointerMoved(to)] {
+        harness.input_mut().events.push(event);
+        harness.run_steps(3);
+    }
+    assert!(egui::DragAndDrop::has_any_payload(&harness.ctx), "the kit Browser holds the dragged row");
+    harness.input_mut().events.push(press(to, false));
+    harness.run_steps(3);
     let ordered: Vec<String> = camcraft_app::setup::operation_order(&harness.state().state.world)
         .into_iter().map(|(name, _)| name).collect();
     assert_eq!(ordered, ["Contour2", "Contour1"]);

@@ -89,10 +89,10 @@ fn every_setup_owns_its_nodes_in_order() {
     };
     assert_eq!(
         rows[node("Setup2")].kind,
-        painted::Kind::Setup(true),
+        tree_rows::Kind::Setup(true),
         "the last created is active"
     );
-    assert_eq!(rows[node("Setup1")].kind, painted::Kind::Setup(false));
+    assert_eq!(rows[node("Setup1")].kind, tree_rows::Kind::Setup(false));
     assert!(
         !rows.iter().any(|r| r.label == "Operations" && r.depth == 0),
         "no document-wide Operations section"

@@ -200,6 +200,10 @@ impl Workspace {
             }
             LayoutRequest::Show(p) | LayoutRequest::Toggle(p) => places::tab_of_panel(p),
             LayoutRequest::ToggleDebugInfo => Tab::DebugInfo,
+            LayoutRequest::ShowIssues => {
+                self.unfold(&Tab::Issues);
+                return;
+            }
         };
         let toggle = !matches!(req, LayoutRequest::Show(_));
         if toggle && self.is_open(&tab) {
