@@ -113,6 +113,7 @@ fn plasma_params() -> OpParams {
         tabs: None,
         leads: Default::default(),
         chain_overrides: Vec::new(),
+        finish: Default::default(),
     })
 }
 

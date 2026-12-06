@@ -43,7 +43,7 @@ use crate::cl::{ContourRole, PlasmaCut, Toolpath};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
 use crate::path_picks::PathPicks;
-use crate::sheet::{nest, order, Voice};
+use crate::sheet::{nest, order, ContourFinish, Voice};
 
 pub use crate::sheet::lead::LeadStyle;
 pub use crate::sheet::lead_plan::{ContourLead, LeadPlan};
@@ -110,6 +110,10 @@ pub struct PlasmaParams {
     pub model_excess: f64,
     /// All reduced sources were made coarse only by file tolerance.
     pub file_tolerance: bool,
+    /// Corner loops, and the overcut of each closed contour the
+    /// small-hole rule does not cut (#4584). A small hole keeps its
+    /// own `overburn`; a tabbed contour takes neither.
+    pub finish: ContourFinish,
     /// The path rules and action points (#4583); the default is none.
     pub rules: PathRules,
     /// The holding tabs (#4585); `None` is no tabs.
@@ -175,6 +179,7 @@ impl PlasmaParams {
                 self.clearance_z, self.cut_z
             ));
         }
+        self.finish.door(self.control_comp, Voice::PLASMA)?;
         self.leads.door(Voice::PLASMA, self.control_comp.then_some(self.kerf * 0.5))?;
         self.rules.door(Voice::PLASMA)?;
         if let Some(t) = &self.tabs {
@@ -304,6 +309,8 @@ pub fn header(p: &PlasmaParams) -> PlasmaCut {
     }
 }
 
+#[cfg(test)]
+mod finish_tests;
 #[cfg(test)]
 mod lead_plan_tests;
 #[cfg(test)]

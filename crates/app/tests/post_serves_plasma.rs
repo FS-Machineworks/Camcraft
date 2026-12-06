@@ -61,6 +61,7 @@ fn plate_world() -> flecs_ecs::prelude::World {
         tabs: None,
         leads: Default::default(),
         chain_overrides: Vec::new(),
+        finish: Default::default(),
     };
     let src = SrcRef::Entity("plate".into());
     h.execute(&world, CreateOperation::new(&world, "Plasma1", "PT-KERF-150", src, OpParams::PlasmaProfile(op)).expect("op"));

@@ -79,6 +79,9 @@ pub struct PlasmaOp {
     /// Per-chain side and direction overrides for DXF sketch contours (#1870);
     /// empty by default so existing operations stamp identically.
     pub chain_overrides: Vec<super::sel::ChainOverride>,
+    /// Corner loops at the sharp outside corners, and the overcut past
+    /// the start of each closed contour, mm (#4584).
+    pub finish: crate::sheet::ContourFinish,
 }
 
 impl PlasmaOp {
@@ -122,6 +125,7 @@ impl PlasmaOp {
             && opt(self.cut_height)
             && opt(self.pierce_delay)
             && self.picks.refusal().is_none()
+            && self.finish.refusal().is_none()
             && self.rules_refusal().is_none()
             && self.tabs_refusal().is_none()
             && self.leads_refusal().is_none()

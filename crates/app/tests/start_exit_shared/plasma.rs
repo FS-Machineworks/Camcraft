@@ -81,6 +81,7 @@ fn plasma_op(picks: PathPicks) -> PlasmaOp {
         tabs: None,
         leads: Default::default(),
         chain_overrides: Vec::new(),
+        finish: Default::default(),
     }
 }
 
