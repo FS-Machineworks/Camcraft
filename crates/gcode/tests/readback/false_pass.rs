@@ -52,7 +52,11 @@ fn a_cut_from_an_unknown_position_fails_plan_match() {
     let t = insert_line(&t, 28, "G90");
     let t = insert_line(&t, 29, "G01 X24.01 Y10.01 Z-2. F400.");
     let r = case.with_text(t).run();
-    assert!(has(&r, RuleId::PlanMatch, 29), "{:#?}", r.findings);
+    assert!(
+        r.findings.iter().any(|f| f.rule == RuleId::PlanMatch && f.line == 29 && f.message.contains("cannot place")),
+        "{:#?}",
+        r.findings
+    );
 }
 
 #[test]
