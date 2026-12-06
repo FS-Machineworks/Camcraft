@@ -39,7 +39,9 @@ follow the `-L..L` rule and judge no span yet: a follow-up issue lists them,
 and each needs its own public source. Spans are judged per set-up on the
 world path of the document; the pattern copies (`posting_pattern`) and the
 simulation viewer (`simview`) do not judge the span. The note does not block
-the post.
+the post. The span check maps the toolpath X, Y and Z to the machine axes by name, as the travel
+check does. This holds for a 3-axis mill. A tilt or rotary machine that states a stroke
+needs a check of that mapping first. A `stroke` on a rotary axis refuses the file by name.
 
 **Considered and dropped.** To derive the stroke from `-L..L` for each file:
 it changes each machine at once and refuses programs on a convention, not on

@@ -151,12 +151,16 @@ mod tests {
 
     #[test]
     fn the_bulge_of_an_arc_counts() {
-        // A half circle of radius 300 about the origin: its endpoints are 0 apart
-        // in X, its bulge reaches X+300 and Y+-300.
-        let mut mv = line([0.0, -300.0, 0.0], [0.0, 300.0, 0.0]);
+        // Both endpoints stand at Y 0, so the endpoints alone span 0 in Y. The
+        // half circle of radius 300 bulges to Y+300, past the 250 mm slide of Y.
+        let mut mv = line([300.0, 0.0, 0.0], [-300.0, 0.0, 0.0]);
         mv.arc = Some(ArcMove { center: Point2::new(0.0, 0.0), ccw: true, plane: ArcPlane::Xy });
-        let out = judged(&machine(Some(500.0)), vec![mv]);
-        assert!(out.problems.iter().any(|p| p.contains("in Y")), "{:?}", out.problems);
+        let mut m = machine(None);
+        m.axes[1].stroke = Some(250.0);
+        let out = judged(&m, vec![mv]);
+        assert!(out.problems.iter().any(|p| p.contains("spans 300.000 mm in Y")), "{:?}", out.problems);
+        let flat = judged(&m, vec![line([300.0, 0.0, 0.0], [-300.0, 0.0, 0.0])]);
+        assert!(flat.problems.is_empty(), "the same endpoints without the arc fit the slide: {:?}", flat.problems);
     }
 
     #[test]

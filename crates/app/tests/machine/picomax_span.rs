@@ -91,3 +91,20 @@ fn a_face_that_fits_the_slide_passes_and_names_the_check_that_remains() {
     assert!(c.problems.is_empty(), "{:?}", c.problems);
     assert!(c.notes.iter().any(|n| n.contains(" X spans ") && n.contains("500.000 mm slide") && n.contains("preset")), "{:?}", c.notes);
 }
+
+#[test]
+fn a_stroke_on_a_rotary_axis_refuses_the_file_by_axis_name() {
+    // A rotary states travel in degrees; a slide length has no meaning for it.
+    const GRBL: &str = include_str!("../../../../assets/machines/grblhal-4axis.mch");
+    let mut file: serde_json::Value = serde_json::from_str(GRBL).expect("the shipped file parses");
+    fn give_stroke(v: &mut serde_json::Value, name: &str) -> bool {
+        if v["name"] == name {
+            v["stroke"] = serde_json::json!(360.0);
+            return true;
+        }
+        v.get_mut("parts").and_then(|p| p.as_array_mut()).is_some_and(|ps| ps.iter_mut().any(|p| give_stroke(p, name)))
+    }
+    assert!(give_stroke(&mut file["kinematics"]["default"], "A"), "the A axis part is in the file");
+    let e = machine::parse_mch(&file.to_string()).expect_err("a rotary stroke is refused");
+    assert!(e.contains("axis A") && e.contains("rotary"), "{e}");
+}
