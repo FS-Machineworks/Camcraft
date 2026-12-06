@@ -389,6 +389,8 @@ struct ShellUi {
     viewport_points: [f32; 2],
     left_press: Option<[f32; 2]>,
     viewport_tex: Option<egui::TextureHandle>,
+    /// The ground colour the placeholder view texture wears (#5545).
+    viewport_ground: Option<egui::Color32>,
     /// The icon set, built lazily like `Shell`'s - the registration is
     /// CPU-side (`ctx.load_texture`), so the harness proves the PNG path,
     /// not just the painted fallback.
@@ -411,6 +413,7 @@ impl ShellUi {
             viewport_points: [1280.0, 649.0],
             left_press: None,
             viewport_tex: None,
+            viewport_ground: None,
             icons: None,
             themed: false,
         }
@@ -428,6 +431,22 @@ impl ShellUi {
     }
 }
 
+/// The harness's stand-in for the 3D pass (#5545): the real pass clears to
+/// the live theme's viewport ground, so the placeholder texture wears that
+/// ground too, and follows a theme switch. A fixed dark colour here put
+/// light-theme inks on a dark ground that no user ever sees.
+fn viewport_placeholder(sh: &mut ShellUi, ctx: &egui::Context) -> egui::TextureId {
+    let ground = theme::current().viewport;
+    let img = ColorImage::new([8, 8], vec![ground; 64]);
+    match &mut sh.viewport_tex {
+        Some(handle) if sh.viewport_ground != Some(ground) => handle.set(img, TextureOptions::NEAREST),
+        Some(_) => {}
+        None => sh.viewport_tex = Some(ctx.load_texture("egui-viewport", img, TextureOptions::NEAREST)),
+    }
+    sh.viewport_ground = Some(ground);
+    sh.viewport_tex.as_ref().map(egui::TextureHandle::id).unwrap_or_default()
+}
+
 /// One frame under Shell::draw's law: first the commands the panels queued
 /// last frame, then the whole shell. The theme and the viewport texture are
 /// applied lazily because the harness owns its `Context` and hands it over
@@ -439,11 +458,7 @@ fn frame(ui: &mut egui::Ui, sh: &mut ShellUi) {
         sh.themed = true;
     }
     sh.state.drain_actions();
-    let img = ColorImage::new([8, 8], vec![egui::Color32::from_rgb(24, 26, 31); 64]);
-    let tex = sh
-        .viewport_tex
-        .get_or_insert_with(|| ctx.load_texture("egui-viewport", img, TextureOptions::NEAREST))
-        .id();
+    let tex = viewport_placeholder(sh, &ctx);
     if sh.icons.is_none() {
         sh.icons = Some(IconSet::load(&ctx));
     }
@@ -468,11 +483,7 @@ fn frame_undrained(ui: &mut egui::Ui, sh: &mut ShellUi) {
         theme::apply(&ctx);
         sh.themed = true;
     }
-    let img = ColorImage::new([8, 8], vec![egui::Color32::from_rgb(24, 26, 31); 64]);
-    let tex = sh
-        .viewport_tex
-        .get_or_insert_with(|| ctx.load_texture("egui-viewport", img, TextureOptions::NEAREST))
-        .id();
+    let tex = viewport_placeholder(sh, &ctx);
     if sh.icons.is_none() {
         sh.icons = Some(IconSet::load(&ctx));
     }

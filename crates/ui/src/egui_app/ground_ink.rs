@@ -164,6 +164,98 @@ pub fn hint_ink(t: &theme::Tokens) -> Color32 {
     if super::contrast::ratio(ink, ground) >= super::contrast::BODY { ink } else { super::contrast::on_fill(ground) }
 }
 
+/// The text drawn on the 3D view (#5545): one set of inks for every label,
+/// readout and note that sits on the viewport ground rather than on a panel.
+/// Each role starts from the ink its line or mark already wears on that
+/// ground; text then clears the body tier (`contrast::BODY`, 4.5:1) against
+/// the ground, where a line only needs 3:1 (WCAG 1.4.11). `viewport_text_on`
+/// is the set for a token table; `viewport_text` is the set for the live theme.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViewportText {
+    /// The Clearance plane label.
+    Clearance,
+    /// The Retract plane label.
+    Retract,
+    /// The Top plane label (the region ink).
+    Top,
+    /// The Bottom plane label (the cut ink).
+    Bottom,
+    /// The X, Y and Z letters of the origin triad.
+    AxisX,
+    AxisY,
+    AxisZ,
+    /// The corner control hint.
+    Hint,
+}
+
+/// Every role of [`ViewportText`], for the contrast test.
+pub const VIEWPORT_TEXT: [ViewportText; 8] = [
+    ViewportText::Clearance,
+    ViewportText::Retract,
+    ViewportText::Top,
+    ViewportText::Bottom,
+    ViewportText::AxisX,
+    ViewportText::AxisY,
+    ViewportText::AxisZ,
+    ViewportText::Hint,
+];
+
+/// The text ink of a role on the viewport ground of a token table.
+#[must_use]
+pub fn viewport_text_on(role: ViewportText, t: &theme::Tokens) -> Color32 {
+    let ground = t.viewport;
+    let light = light_ground(ground);
+    let axes = if light { crate::interact::AXES_LIGHT } else { crate::interact::AXES_DARK };
+    let base = match role {
+        ViewportText::Hint => return hint_ink(t),
+        ViewportText::Clearance => crate::interact::CLEARANCE_RGB,
+        ViewportText::Retract => overlay_ink(Overlay::Retract, light),
+        ViewportText::Top => overlay_ink(Overlay::Region, light),
+        ViewportText::Bottom => overlay_ink(Overlay::Cut, light),
+        ViewportText::AxisX => axes[0].0,
+        ViewportText::AxisY => axes[1].0,
+        ViewportText::AxisZ => axes[2].0,
+    };
+    text_ink_on(base, ground)
+}
+
+/// The text ink of a role on the live theme's viewport ground.
+#[must_use]
+pub fn viewport_text(role: ViewportText) -> Color32 {
+    viewport_text_on(role, &theme::current())
+}
+
+/// A line ink as text on `ground`: unchanged when it already reads at the
+/// body tier, else blended toward the better pole (white or black) in
+/// small steps until it does. Pure and finite: at the pole it stops.
+#[must_use]
+pub fn text_ink_on(ink: [f32; 3], ground: Color32) -> Color32 {
+    let to8 = |v: f32| (v * 255.0).clamp(0.0, 255.0) as u8;
+    let base = Color32::from_rgb(to8(ink[0]), to8(ink[1]), to8(ink[2]));
+    if super::contrast::ratio(base, ground) >= super::contrast::BODY {
+        return base;
+    }
+    let pole = super::contrast::on_fill(ground);
+    let mix = |a: u8, b: u8, k: u16| {
+        let v = (u16::from(a) * (64 - k) + u16::from(b) * k + 32) / 64;
+        u8::try_from(v.min(255)).unwrap_or(u8::MAX)
+    };
+    let mut best = base;
+    for k in 1..=64u16 {
+        best = Color32::from_rgb(mix(base.r(), pole.r(), k), mix(base.g(), pole.g(), k), mix(base.b(), pole.b(), k));
+        if super::contrast::ratio(best, ground) >= super::contrast::BODY {
+            break;
+        }
+    }
+    best
+}
+
+/// A line ink as text on the live theme's viewport ground.
+#[must_use]
+pub fn text_ink(ink: [f32; 3]) -> Color32 {
+    text_ink_on(ink, theme::current().viewport)
+}
+
 /// `ink` (premultiplied, maybe translucent) laid over the opaque `ground`.
 fn over(ink: Color32, ground: Color32) -> Color32 {
     let keep = 255 - u16::from(ink.a());

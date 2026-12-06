@@ -7,7 +7,7 @@
 use egui::Color32;
 
 use super::colorvision::{MIN_DE00, Semantic, ink, palette_for};
-use super::ground_ink::{Overlay, cube_ink, dimmed, hint_ink, light_ground, overlay_ink, wire_ink};
+use super::ground_ink::{Overlay, VIEWPORT_TEXT, ViewportText, cube_ink, text_ink_on, viewport_text_on, dimmed, hint_ink, light_ground, overlay_ink, wire_ink};
 use super::{contrast, cvd, theme::Tokens};
 use camcraft_app::schema::ColorVision;
 
@@ -263,4 +263,42 @@ fn the_hint_line_reads_at_the_body_tier_on_the_viewport_ground() {
     }
     // The built-in tables keep their own hint inks.
     assert_eq!(hint_ink(&Tokens::LIGHT), Tokens::LIGHT.viewport_hint);
+}
+
+/// #5545: every text on the 3D view clears the body tier (4.5:1) against
+/// the viewport ground of each built-in table, from tokens only.
+#[test]
+fn every_viewport_text_ink_clears_the_body_tier_on_both_builtins() {
+    for (name, t) in [("dark", &Tokens::DARK), ("light", &Tokens::LIGHT)] {
+        for role in VIEWPORT_TEXT {
+            let r = contrast::ratio(viewport_text_on(role, t), t.viewport);
+            assert!(r >= contrast::BODY, "{name} {role:?} reads {r:.2}:1 on the viewport ground");
+        }
+    }
+}
+
+#[test]
+fn a_viewport_text_ink_that_already_reads_is_left_alone() {
+    let ground = Tokens::DARK.viewport;
+    let retract = crate::interact::RETRACT_RGB;
+    let kept = text_ink_on(retract, ground);
+    assert_eq!(kept, ink(retract), "the dark house ink is not touched");
+    assert_eq!(viewport_text_on(ViewportText::Retract, &Tokens::DARK), kept);
+}
+
+#[test]
+fn a_viewport_text_ink_that_fails_moves_toward_the_readable_pole() {
+    // The clearance grey was made for the dark ground; on the light one it read 2.2:1.
+    let ground = Tokens::LIGHT.viewport;
+    let raw = ink(crate::interact::CLEARANCE_RGB);
+    assert!(contrast::ratio(raw, ground) < contrast::BODY, "the raw grey fails on the light ground");
+    let fixed = text_ink_on(crate::interact::CLEARANCE_RGB, ground);
+    assert!(contrast::ratio(fixed, ground) >= contrast::BODY);
+    assert!(lum(fixed) < lum(raw), "darker, away from the light ground");
+}
+
+/// A degenerate ground still ends: the blend stops at the pole.
+#[test]
+fn text_ink_ends_on_a_mid_grey_ground() {
+    let _ = text_ink_on([0.5, 0.5, 0.5], Color32::from_gray(128));
 }
