@@ -116,7 +116,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             }
             let open = state.op_groups.is_open(kind, sec);
             let warn = match sec {
-                SEC_FEEDS => os.as_ref().filter(|o| o.word == Word::Blocked).map(|o| o.blocked.clone().unwrap_or_default()),
+                SEC_FEEDS => os.as_ref().filter(|o| o.word == Word::Blocked && !o.misfit).map(|o| o.blocked.clone().unwrap_or_default()),
                 SEC_HEIGHTS => unresolved.clone(),
                 _ => None,
             };

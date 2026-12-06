@@ -67,6 +67,51 @@ fn laser_cutting_mode_mounts_the_laser_template_and_shows_the_laser_profile() {
 }
 
 #[test]
+fn a_mode_switch_over_operations_asks_flags_the_misfits_and_undoes() {
+    // #5489: the seeded Contour1 (a milling op on the default mill).
+    let mut state = State::new();
+    crate::egui_app::world::seed(&mut state);
+    state.drain_actions();
+    let contour = camcraft_app::setup::operation_order(&state.world)
+        .into_iter()
+        .find_map(|(n, e)| (n == "Contour1").then_some(e))
+        .expect("the seed makes Contour1");
+    assert!(!crate::operation_state::OperationState::of(&state.world, &contour).misfit);
+
+    machine_modes::set_machine_mode(&mut state, Kind::WireEdm);
+    assert!(state.pending.is_empty(), "nothing mounts before the answer");
+    let held = state.mode_prompt.clone().expect("the tab asks first");
+    assert_eq!(held.unfit, vec!["Contour1".to_owned()]);
+    assert_eq!(held.post.as_deref(), Some("Fanuc"));
+    assert_eq!(held.question(), "Switch the document to Wire EDM (Sodick ALC400G)?");
+    assert_eq!(
+        held.findings(),
+        vec![
+            "1 operation does not fit this machine: Contour1".to_owned(),
+            "The post Fanuc does not serve a wire EDM machine".to_owned(),
+        ]
+    );
+
+    run(&mut state, CommandKind::ResolveMachineMode(false));
+    assert!(state.mode_prompt.is_none());
+    assert_eq!(machine::kind_of(&state.world), Kind::Mill, "Cancel keeps the machine");
+
+    machine_modes::set_machine_mode(&mut state, Kind::WireEdm);
+    run(&mut state, CommandKind::ResolveMachineMode(true));
+    assert_eq!(machine::kind_of(&state.world), Kind::WireEdm, "Switch mounts it");
+    let os = crate::operation_state::OperationState::of(&state.world, &contour);
+    assert!(os.misfit, "the Browser flags the milling op");
+    assert_eq!(os.word, crate::operation_state::Word::Blocked);
+    assert!(os.blocked.as_deref().is_some_and(|w| w.contains("wire EDM")), "{:?}", os.blocked);
+    assert_eq!(machine_modes::post_mismatch(&state.world).map(|(p, _)| p).as_deref(), Some("Fanuc"));
+
+    run(&mut state, CommandKind::Undo);
+    assert_eq!(machine::kind_of(&state.world), Kind::Mill, "one undo: the old machine");
+    assert!(!crate::operation_state::OperationState::of(&state.world, &contour).misfit);
+    assert!(machine_modes::post_mismatch(&state.world).is_none());
+}
+
+#[test]
 fn plasma_cutting_mode_shows_the_plasma_profile_and_switching_back_restores_the_mill() {
     let plasma = OpType::PlasmaProfile.ordinal();
     let mut state = State::new();
