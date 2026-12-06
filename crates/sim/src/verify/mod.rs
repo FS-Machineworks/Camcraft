@@ -229,6 +229,8 @@ mod reach_tests;
 mod sample_grid;
 // #5625: one cut plane of samples at a time. The path's discs are indexed once.
 mod disc_index;
+#[cfg(test)]
+mod disc_index_tests;
 mod sample_batch;
 mod rest;
 // #3831: the prismatic Z slabs a ramped path sections once.

@@ -277,7 +277,7 @@ fn scan_plane(
     let mut near = Vec::new();
     for &q in samples {
         index.cover(q, &mut near);
-        for d in &near {
+        for d in near.iter().filter_map(|&k| index.disc(k)) {
             if (0..d.slot).any(|s| hits[d.mov].groups[d.group][s] == Some(true)) {
                 continue;
             }

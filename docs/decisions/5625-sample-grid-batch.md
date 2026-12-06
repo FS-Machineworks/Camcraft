@@ -28,3 +28,18 @@ merge:
 - **Cost to change later.** A wider batch, or one grid again, must keep
   every plane's own samples and the same warnings. The pin is
   `each_sample_grid_holds_one_plane_of_a_many_plane_ramp`.
+- **Each disc stored once (#5808 review).** The first disc index copied
+  each disc into every cell of its query box: about 100 ids per disc and
+  about 2.2 KB per path point, with no bound (1321 MB against main's 118 MB
+  on the review's probe path). Now a disc goes to one bucket only: the coarse
+  cell of its box's low corner, in the class of its box width `s` (fine
+  cells, at most `SPAN_LIMIT`). A sample reads 2 x 2 coarse cells per class
+  and keeps the discs whose box holds its fine cell, sorted by id. That is
+  the same set in the same order as before, so the verdict and the
+  `sample_tests` count do not move. Memory is one id per disc. The pins are
+  `a_long_path_of_holder_discs_is_stored_once_per_disc` and
+  `every_sample_reads_the_discs_and_order_of_the_copy_per_cell_index`.
+  **Dropped:** a bucket by centre cell with a fixed `(2k+1)^2` window (up
+  to 17 x 17 lookups per sample for a holder disc); building the index for
+  a fixed batch of moves (bounds memory, but asks every plane once per
+  batch); a smaller `Disc` (a size cut, not a bound).

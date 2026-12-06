@@ -54,7 +54,7 @@ fn a_cavity_the_band_passes_on_the_way_down_is_convicted_at_any_height() {
         let mut memo = std::collections::HashMap::new();
         let none_in = |_: Point2| false;
         let flat = |_: Point2| -> Steps { unreachable!("no sample column to read") };
-        swing_hit(&m, 1, from, to, &bands, r, (tol, 0.0), 0.01, &[], &mut memo, &none_in, &flat, &none_in, &cavity(p, lo, hi), true)
+        swing_hit(&m, 1, from, to, &bands, r, (tol, 0.0), 0.01, &[], &mut memo, &none_in, &flat, &none_in, &cavity(p, lo, hi))
     };
     // The review's cavity: the old 4 x 5 grid read a plane in it, the lowest plane does not.
     assert_eq!(verdict(2.64, 4.64), Some(false), "the review's counter-probe");
@@ -116,7 +116,7 @@ fn the_backstop_reads_the_exact_dip_lowered_by_the_span_floor() {
         let none_in = |_: Point2| false;
         // No sample columns: the column law reads nothing, the backstop is asked.
         let flat = |_: Point2| -> Steps { unreachable!("no sample column to read") };
-        swing_hit(&m, 1, from, to, &bands, r, (tol, 0.0), 0.01, &[], &mut memo, &none_in, &flat, &none_in, &hidden_post(p, top), true)
+        swing_hit(&m, 1, from, to, &bands, r, (tol, 0.0), 0.01, &[], &mut memo, &none_in, &flat, &none_in, &hidden_post(p, top))
     };
     assert_eq!(verdict(-53.0), Some(false), "only the span floor reaches the post at -53");
     assert_eq!(verdict(-58.0), None, "the exact dip stands clear of the post at -58 (the whole radius would not)");
@@ -153,7 +153,7 @@ fn a_swing_through_vertical_reads_no_floor_from_its_horizontal_ends() {
             let mut memo = std::collections::HashMap::new();
             let none_in = |_: Point2| false;
             let flat = |_: Point2| -> Steps { unreachable!("no sample column to read") };
-            swing_hit(&m, 1, from, to, &bands, r, (tol, 0.0), 0.01, &[], &mut memo, &none_in, &flat, &none_in, &hidden_post(Point2::new(x, 0.0), top), true)
+            swing_hit(&m, 1, from, to, &bands, r, (tol, 0.0), 0.01, &[], &mut memo, &none_in, &flat, &none_in, &hidden_post(Point2::new(x, 0.0), top))
         };
         for x in [-47.0, 47.0] {
             assert_eq!(verdict(x, 10.0), None, "{from:?} -> {to:?}: the band stands ~34 mm over the tip {x} mm out");

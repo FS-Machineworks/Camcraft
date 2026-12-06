@@ -115,7 +115,6 @@ pub(super) fn finish_sweep_hits(
                     surface,
                     part_at,
                     hidden,
-                    true,
                 );
             }
             if let Some(part) = part

@@ -101,7 +101,7 @@ pub(super) fn mid_turn_sweeps(
             && held != next
             && !shanked.contains(&i)
             && let Some(part) = swing_hit(
-                m, i + 1, held, next, bands, r, (gouge_tol, grow), chord_tol, samples, &mut reach, in_stock, surface, part_at, hidden, true,
+                m, i + 1, held, next, bands, r, (gouge_tol, grow), chord_tol, samples, &mut reach, in_stock, surface, part_at, hidden,
             )
         {
             warns.push(Warning::SweepHit { at: i, part });
@@ -263,7 +263,6 @@ pub(super) fn swing_hit(
     surface: &dyn Fn(Point2) -> Steps,
     part_at: &dyn Fn(Point2) -> bool,
     hidden: &Hidden<'_>,
-    backstop: bool,
 ) -> Option<bool> {
     // The tip's own path: a straight move, or an arc's chords with
     // their Z (the discretization every chord law lives with).
@@ -282,8 +281,7 @@ pub(super) fn swing_hit(
     // cells and a stated plane budget ([`super::turn_hidden`]) - and
     // every column over the whole range of heights the band's bottom
     // takes there, because hidden stock is not monotone in the plane.
-    if backstop
-        && worst.is_none()
+    if worst.is_none()
         && backstop_asks(&pieces, from_abc, to_abc, bands, r, grow)
             .iter()
             .any(|a| hidden((a.lo, a.hi), a.plane, &|| a.probes(), &|q, hit| a.heights(q, kerf2, hit), upto))
