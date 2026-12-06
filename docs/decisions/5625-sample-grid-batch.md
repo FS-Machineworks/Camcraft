@@ -14,6 +14,12 @@ merge:
   3D finish after drilling grew that reserve without a bound (about 20 GB).
   The law does not read a sample's plane, and a repeated sample cannot move
   a max, so splitting the list cannot hide a hit or add one.
+- **Once per path.** A move's reach points, its band discs and its sweep
+  turn cells do not depend on the plane. The discs are indexed once, in
+  the same cells one sample grid would read, and each plane's samples ask
+  that index and are then dropped. Querying a fresh sample grid from every
+  plane would repeat the moves-times-planes search #3588 removed. The
+  verdict is still the max over samples.
 - **Dropped.** One section per slab. That reverses #3831: a shared section
   does not keep the nudged vertices. A band-width threshold or spaced wall
   samples. #3831 says neither proves coverage. Dedup of the full list

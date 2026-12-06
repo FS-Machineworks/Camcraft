@@ -140,6 +140,94 @@ pub(super) fn turning_moves(path: &Toolpath) -> Vec<bool> {
         .collect()
 }
 
+/// Turn cells of one move. Empty when every band stays upright inside
+/// the cutter radius: nothing to sweep, and the backstop stays off.
+pub(super) fn swing_cells(
+    m: &Move,
+    from_abc: [f64; 3],
+    to_abc: [f64; 3],
+    bands: &[(f64, f64, f64)],
+    r: f64,
+    grow: f64,
+    chord_tol: f64,
+) -> Vec<Cell> {
+    let pieces = m.segments3(chord_tol);
+    let mut cells = Vec::new();
+    push_swing_cells(&mut cells, &pieces, from_abc, to_abc, bands, r, grow);
+    cells
+}
+
+fn push_swing_cells(
+    cells: &mut Vec<Cell>,
+    pieces: &[(crate::geometry::Point3, crate::geometry::Point3)],
+    from_abc: [f64; 3],
+    to_abc: [f64; 3],
+    bands: &[(f64, f64, f64)],
+    r: f64,
+    grow: f64,
+) {
+    for &band in bands {
+        let floors = band_floors(from_abc, to_abc, band);
+        push_cells(cells, pieces, from_abc, to_abc, band, r, grow, &floors);
+    }
+}
+
+/// The column test of [`swing_hit`] once the cells exist. A plane's
+/// samples change; the cells do not (#5625).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn cells_hit(
+    cells: &[Cell],
+    upto: usize,
+    r: f64,
+    gouge_tol: f64,
+    samples: &[Point2],
+    reach: &mut std::collections::HashMap<(u64, u64), (bool, Steps, bool)>,
+    in_stock: &dyn Fn(Point2) -> bool,
+    surface: &dyn Fn(Point2) -> Steps,
+    part_at: &dyn Fn(Point2) -> bool,
+) -> Option<bool> {
+    if cells.is_empty() {
+        return None;
+    }
+    let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
+    let (mut x1, mut y1) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for c in cells {
+        x0 = x0.min(c.lo.x);
+        y0 = y0.min(c.lo.y);
+        x1 = x1.max(c.hi.x);
+        y1 = y1.max(c.hi.y);
+    }
+    // Near columns in the stock, answers read once: the memo has them,
+    // the three laws compute them on the first ask (all three are pure in q).
+    let mut vals: Vec<(Point2, f64, bool)> = Vec::new();
+    for &q in samples.iter().filter(|q| q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1) {
+        let k = (q.x.to_bits(), q.y.to_bits());
+        let v = reach.entry(k).or_insert_with(|| (in_stock(q), surface(q), part_at(q)));
+        if v.0 {
+            vals.push((q, v.1.before(upto), v.2));
+        }
+    }
+    let kerf2 = (r + gouge_tol) * (r + gouge_tol);
+    let mut worst = None;
+    for c in cells {
+        for &(q, zq, part) in &vals {
+            if q.x < c.lo.x || q.x > c.hi.x || q.y < c.lo.y || q.y > c.hi.y {
+                continue; // outside this cell's box
+            }
+            if worst.is_some() && !part {
+                continue; // a stock column cannot raise a stock verdict
+            }
+            if c.bottom_over(q, kerf2).is_some_and(|h| h < zq) {
+                if part {
+                    return Some(true); // report the worst offender
+                }
+                worst = Some(false);
+            }
+        }
+    }
+    worst
+}
+
 /// Does the swing's reachable set meet steel? `Some(true)`: part
 /// material (worst offender, search ended); `Some(false)`: stock
 /// only; `None`: clean.
@@ -180,51 +268,13 @@ pub(super) fn swing_hit(
     // The tip's own path: a straight move, or an arc's chords with
     // their Z (the discretization every chord law lives with).
     let pieces = m.segments3(chord_tol);
-    let mut cells: Vec<Cell> = Vec::new();
-    for &band in bands {
-        let floors = band_floors(from_abc, to_abc, band);
-        push_cells(&mut cells, &pieces, from_abc, to_abc, band, r, grow, &floors);
-    }
+    let mut cells = Vec::new();
+    push_swing_cells(&mut cells, &pieces, from_abc, to_abc, bands, r, grow);
     if cells.is_empty() {
         return None; // every band upright within the tool's radius: nothing to sweep
     }
-    let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
-    let (mut x1, mut y1) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
-    for c in &cells {
-        x0 = x0.min(c.lo.x);
-        y0 = y0.min(c.lo.y);
-        x1 = x1.max(c.hi.x);
-        y1 = y1.max(c.hi.y);
-    }
-    // This move's near columns in the stock, answers read once: the
-    // memo has them, the three laws compute them on the first ask
-    // anywhere in the path (all three are pure in q).
-    let mut vals: Vec<(Point2, f64, bool)> = Vec::new();
-    for &q in samples.iter().filter(|q| q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1) {
-        let k = (q.x.to_bits(), q.y.to_bits());
-        let v = reach.entry(k).or_insert_with(|| (in_stock(q), surface(q), part_at(q)));
-        if v.0 {
-            vals.push((q, v.1.before(upto), v.2));
-        }
-    }
     let kerf2 = (r + gouge_tol) * (r + gouge_tol);
-    let mut worst = None;
-    for c in &cells {
-        for &(q, zq, part) in &vals {
-            if q.x < c.lo.x || q.x > c.hi.x || q.y < c.lo.y || q.y > c.hi.y {
-                continue; // outside this cell's box
-            }
-            if worst.is_some() && !part {
-                continue; // a stock column cannot raise a stock verdict
-            }
-            if c.bottom_over(q, kerf2).is_some_and(|h| h < zq) {
-                if part {
-                    return Some(true); // report the worst offender
-                }
-                worst = Some(false);
-            }
-        }
-    }
+    let mut worst = cells_hit(&cells, upto, r, gouge_tol, samples, reach, in_stock, surface, part_at);
     // The overhang backstop (M13.7 B, [`super::hidden`]): stock hidden
     // under a ledge is in no column sample; asked only when the column
     // law found nothing, so it adds convictions, never removes one.

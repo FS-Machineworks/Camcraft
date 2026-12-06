@@ -1,13 +1,13 @@
-//! Law (c) sample grids, one cut plane at a time (#5625) - the same uniform-grid range search as `sample_grid` (de Berg et al., "Computational Geometry"), our own batching so one grid reserves one plane.
+//! Law (c), one cut plane of samples at a time (#5625) - the same uniform-grid range search as `sample_grid` (de Berg et al., "Computational Geometry"), inverted onto the path's discs so that plane can be dropped.
 
+use super::disc_index::{Disc, DiscIndex};
 use super::laws::{boundary_samples, dist2_seg};
 use super::reach::ReachStats;
 use super::reach_points::{reach_cut, reach_points, reach_step};
 use super::rest::Rest;
-use super::sample_grid::SampleGrid;
 use super::types::{VerifyContext, Warning};
 use super::upright::is_upright;
-use crate::cl::{Move, MoveKind, Toolpath};
+use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::{Point2, Region};
 
 /// One band's upright or leaning column, after the skip the law names.
@@ -78,23 +78,30 @@ pub(super) fn judge(
         path.moves.len()
     ];
     let mut sweep_hit = vec![None; path.moves.len()];
+    let points: Vec<_> = path
+        .moves
+        .iter()
+        .map(|m| if m.kind == MoveKind::Rapid { Vec::new() } else { reach_points(m, chord_tol, step) })
+        .collect();
+    let turns = super::sweep_batch::prepare_turns(path, &bands, r, grow, chord_tol);
+    let mut reach = super::sweep_batch::ReachMemo::new();
+    let discs = DiscIndex::new(
+        build_discs(path, &points, &groups, r, kerf_tol, grow, cx.stock_top_z),
+        cell,
+    );
     // Plane counters land after the closure: it writes `sample_tests` on `stats`.
-    let (slices, max_raw, raw_sum) = for_each_grid(cx, rest, cell, &mut |grid| {
-        scan_grid(
-            path, cx, rest, &groups, r, kerf_tol, grow, chord_tol, step, grid, &in_stock, &part_at,
-            &mut hits, stats,
-        );
+    let (slices, max_raw, raw_sum) = for_each_grid(cx, rest, &mut |samples| {
+        scan_plane(samples, &discs, rest, &in_stock, &part_at, &mut hits, stats);
         super::sweep_batch::fold_sweep_samples(
-            path,
-            &bands,
+            &turns,
             r,
-            (kerf_tol, grow),
-            chord_tol,
-            grid.samples(),
+            kerf_tol,
+            samples,
             &in_stock,
             &|q: Point2| rest.surface_steps(q),
             &part_at,
             &mut sweep_hit,
+            &mut reach,
         );
     });
     stats.slices += slices;
@@ -110,8 +117,7 @@ pub(super) fn judge(
         r,
         kerf_tol,
         grow,
-        chord_tol,
-        step,
+        &points,
         &hits,
         warns,
         &mut shanked,
@@ -141,8 +147,7 @@ pub(super) fn judge(
 fn for_each_grid(
     cx: &VerifyContext,
     rest: &Rest,
-    cell: f64,
-    each: &mut dyn FnMut(&SampleGrid),
+    each: &mut dyn FnMut(&[Point2]),
 ) -> (usize, usize, usize) {
     let mut max_raw = 0usize;
     let mut raw_sum = 0usize;
@@ -150,7 +155,7 @@ fn for_each_grid(
     if let Some(s) = cx.stock {
         base.extend(boundary_samples(s));
     }
-    emit(&base, cell, &mut max_raw, &mut raw_sum, each);
+    emit(&base, &mut max_raw, &mut raw_sum, each);
     let Some(facets) = cx.model else {
         return (0, max_raw, raw_sum);
     };
@@ -164,25 +169,25 @@ fn for_each_grid(
             .reach_slice(facets, f64::from_bits(k))
             .map(|s| boundary_samples(s.region()))
             .unwrap_or_default();
-        emit(&raw, cell, &mut max_raw, &mut raw_sum, each);
+        emit(&raw, &mut max_raw, &mut raw_sum, each);
     }
     (slices, max_raw, raw_sum)
 }
 
-fn emit(
-    raw: &[Point2],
-    cell: f64,
-    max_raw: &mut usize,
-    raw_sum: &mut usize,
-    each: &mut dyn FnMut(&SampleGrid),
-) {
+fn emit(raw: &[Point2], max_raw: &mut usize, raw_sum: &mut usize, each: &mut dyn FnMut(&[Point2])) {
     if raw.is_empty() {
         return;
     }
     *max_raw = (*max_raw).max(raw.len());
     *raw_sum = raw_sum.saturating_add(raw.len());
-    let grid = SampleGrid::new(raw, cell);
-    each(&grid);
+    // The same first-seen bit dedup as one `SampleGrid`: a repeat cannot move a max.
+    let mut seen = std::collections::HashSet::with_capacity(raw.len());
+    let samples: Vec<Point2> = raw
+        .iter()
+        .copied()
+        .filter(|q| seen.insert((q.x.to_bits(), q.y.to_bits())))
+        .collect();
+    each(&samples);
 }
 
 fn band_column(
@@ -211,115 +216,88 @@ fn band_column(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
-fn scan_grid(
+fn build_discs(
     path: &Toolpath,
-    cx: &VerifyContext,
-    rest: &Rest,
+    points: &[Vec<(Point2, f64)>],
     groups: &[Vec<(f64, f64, f64)>; 2],
     r: f64,
     kerf_tol: f64,
     grow: f64,
-    chord_tol: f64,
-    step: f64,
-    grid: &SampleGrid,
+    stock_top: f64,
+) -> Vec<Disc> {
+    let mut discs = Vec::new();
+    for (i, m) in path.moves.iter().enumerate() {
+        if m.kind == MoveKind::Rapid {
+            continue;
+        }
+        let lean = m.axis.filter(|a| !is_upright(a));
+        let kerf2 = (r + kerf_tol) * (r + kerf_tol);
+        for (g, group) in groups.iter().enumerate() {
+            for (slot, &(above, band_r, band_len)) in group.iter().enumerate() {
+                let Some(col) = band_column(lean, above, band_r, band_len, r) else {
+                    continue;
+                };
+                let rad = (col.r_band + grow + 1e-9).abs();
+                let r2 = rad * rad;
+                for &(p, z) in &points[i] {
+                    let h0 = z + col.lo - col.dip;
+                    if h0 >= stock_top {
+                        continue;
+                    }
+                    let (upto, partial) = reach_cut(m, i, p, z);
+                    discs.push(Disc {
+                        pc: Point2::new(p.x + col.offx, p.y + col.offy),
+                        rad,
+                        r2,
+                        tip: Point2::new(p.x, p.y),
+                        kerf2,
+                        h0,
+                        mov: i,
+                        group: g,
+                        slot,
+                        upto,
+                        partial,
+                    });
+                }
+            }
+        }
+    }
+    discs
+}
+
+fn scan_plane(
+    samples: &[Point2],
+    index: &DiscIndex,
+    rest: &Rest,
     in_stock: &dyn Fn(Point2) -> bool,
     part_at: &dyn Fn(Point2) -> bool,
     hits: &mut [MoveHits],
     stats: &mut ReachStats,
 ) {
-    let mut near: Vec<&Point2> = Vec::new();
-    for (i, m) in path.moves.iter().enumerate() {
-        if m.kind == MoveKind::Rapid {
-            continue;
-        }
-        let pts = reach_points(m, chord_tol, step);
-        let lean = m.axis.filter(|a| !is_upright(a));
-        for g in 0..2 {
-            for slot in 0..groups[g].len() {
-                if (0..slot).any(|s| hits[i].groups[g][s] == Some(true)) {
-                    break; // an earlier band of this group already named the part
-                }
-                if hits[i].groups[g][slot] == Some(true) {
-                    continue;
-                }
-                let (above, band_r, band_len) = groups[g][slot];
-                let Some(col) = band_column(lean, above, band_r, band_len, r) else {
-                    continue;
-                };
-                let hit = scan_band(
-                    m,
-                    i,
-                    &pts,
-                    &col,
-                    r,
-                    kerf_tol,
-                    grow,
-                    cx.stock_top_z,
-                    rest,
-                    grid,
-                    in_stock,
-                    part_at,
-                    &mut near,
-                    stats,
-                );
-                if let Some(part) = hit {
-                    let slot = &mut hits[i].groups[g][slot];
-                    *slot = Some(slot.unwrap_or(false) || part);
-                }
+    let mut near = Vec::new();
+    for &q in samples {
+        index.cover(q, &mut near);
+        for d in &near {
+            if (0..d.slot).any(|s| hits[d.mov].groups[d.group][s] == Some(true)) {
+                continue;
             }
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn scan_band<'a>(
-    m: &Move,
-    i: usize,
-    pts: &[(Point2, f64)],
-    col: &Column,
-    r: f64,
-    kerf_tol: f64,
-    grow: f64,
-    stock_top: f64,
-    rest: &Rest,
-    grid: &'a SampleGrid,
-    in_stock: &dyn Fn(Point2) -> bool,
-    part_at: &dyn Fn(Point2) -> bool,
-    near: &mut Vec<&'a Point2>,
-    stats: &mut ReachStats,
-) -> Option<bool> {
-    let bottom = |z: f64| z + col.lo - col.dip;
-    let rad = col.r_band + grow + 1e-9;
-    let r2 = rad * rad;
-    let kerf2 = (r + kerf_tol) * (r + kerf_tol);
-    let mut hit = None;
-    'worst: for &(p, z) in pts {
-        let (upto, partial) = reach_cut(m, i, p, z);
-        let h0 = bottom(z);
-        if h0 >= stock_top {
-            continue;
-        }
-        let pc = Point2::new(p.x + col.offx, p.y + col.offy);
-        let tip = Point2::new(p.x, p.y);
-        grid.near(pc, rad.abs(), near);
-        for &q in near.iter() {
+            if hits[d.mov].groups[d.group][d.slot] == Some(true) {
+                continue;
+            }
             stats.sample_tests += 1;
-            if dist2_seg(*q, pc, pc) > r2 || dist2_seg(*q, tip, tip) <= kerf2 {
+            if dist2_seg(q, d.pc, d.pc) > d.r2 || dist2_seg(q, d.tip, d.tip) <= d.kerf2 {
                 continue;
             }
-            if !in_stock(*q) {
+            if !in_stock(q) {
                 continue;
             }
-            if h0 < rest.surface_before_partial(*q, upto, partial.as_ref().map(|c| &c[..])) {
-                hit = Some(part_at(*q));
-                if hit == Some(true) {
-                    break 'worst;
-                }
+            if d.h0 < rest.surface_before_partial(q, d.upto, d.partial.as_ref().map(|c| &c[..])) {
+                let part = part_at(q);
+                let slot = &mut hits[d.mov].groups[d.group][d.slot];
+                *slot = Some(slot.unwrap_or(false) || part);
             }
         }
     }
-    hit
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -331,8 +309,7 @@ fn close_moves(
     r: f64,
     kerf_tol: f64,
     grow: f64,
-    chord_tol: f64,
-    step: f64,
+    points: &[Vec<(Point2, f64)>],
     hits: &[MoveHits],
     warns: &mut Vec<Warning>,
     shanked: &mut Vec<usize>,
@@ -342,7 +319,7 @@ fn close_moves(
         if m.kind == MoveKind::Rapid {
             continue;
         }
-        let pts = reach_points(m, chord_tol, step);
+        let pts = &points[i];
         let lean = m.axis.filter(|a| !is_upright(a));
         let mut reported: Option<bool> = None;
         for g in 0..2 {
