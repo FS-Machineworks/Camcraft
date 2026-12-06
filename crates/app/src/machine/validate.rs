@@ -175,6 +175,9 @@ fn axis_rules(axes: &[(String, &Value, bool)], out: &mut Vec<Refusal>) {
         if let Some(r) = part.get("resolution") {
             positive(&format!("{name} resolution"), r, out);
         }
+        if let Some(r) = part.get("stroke").filter(|r| !r.is_null()) {
+            positive(&format!("{name} stroke"), r, out);
+        }
         if let Some(a) = part.get("axis") {
             let d: Option<Vec<f64>> = a
                 .as_array()
