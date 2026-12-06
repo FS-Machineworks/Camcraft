@@ -91,3 +91,21 @@ operations round a part.
 - Cost to change later: low. Closure stays at the `Loop` caller, and the
   stock footprint keeps its existing document boundary. No dependency is
   added. The avoid and rest pocket paths keep their existing behavior.
+
+**Review fix: breaking class.** Pre-checks 6208989509 and 6209426465
+found that the PR changes the golden
+`kernel_pocket2d_fig8_waterline_auto.cl` (Auto ring order and start
+point), but that no commit marks the change as breaking.
+
+- Decided: the PR is breaking (review law **The class follows the
+  diff**: a changed golden `.cl` is breaking unless a review says why
+  not, and in doubt the higher class). A forward commit with a
+  `BREAKING CHANGE:` footer records it. The branch history is kept: no
+  rebase, no force-push.
+- Why: the Auto output of a 2D Pocket with an island changes for
+  existing projects. A user who posts the same project again gets a
+  different toolpath. The cut must count this change for its version.
+- Dropped: a review statement that the change is not breaking. The
+  change is deliberate and visible in the NC output, so that statement
+  would be false.
+- Cost to change later: none. The footer only sets the release class.
