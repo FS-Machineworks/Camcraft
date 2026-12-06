@@ -293,7 +293,7 @@ fn prior_material_top_reads_carried_gap_and_cut_through_overhang() {
     // and the column top fills the gap, while retained history still holds Setup1's slot.
     let mut hull = {
         let mut h = turned.clone();
-        h.dex.into_hull_fallback_for_test(35.0);
+        h.dex.force_hull_fallback_for_test(35.0);
         CarriedStock::Column(h)
     };
     // Drill through the near lug (Z 15..35) down to Z 14 (1 mm into the gap).

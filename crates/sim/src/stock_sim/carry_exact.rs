@@ -343,7 +343,7 @@ impl Dexel {
     }
 
     #[cfg(test)]
-    pub(crate) fn into_hull_fallback_for_test(&mut self, fill_top: f64) {
+    pub(crate) fn force_hull_fallback_for_test(&mut self, fill_top: f64) {
         if let Some(arc) = &mut self.history {
             std::sync::Arc::make_mut(arc).active = false;
         }
