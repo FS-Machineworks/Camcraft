@@ -1,7 +1,7 @@
 ## #5545 - Text on the 3D view reads on the view's own ground
 
 **What was decided.**
-- The view ground follows the theme: the 3D pass clears to the table's `viewport` token, light in the light theme. So the issue's premise (a dark view under light-theme inks) holds only for the headless shell harness, whose stand-in view texture was a fixed dark colour. The harness texture now wears the live theme's `viewport` token and follows a theme switch. The light golden changes with it.
+- The view ground follows the theme: the 3D pass clears to the table's `viewport` token, light in the light theme. So the issue's premise (a dark view under light-theme inks) holds only for the headless shell harness, whose stand-in view texture was a fixed dark colour. The harness texture now wears the live theme's `viewport` token and follows a theme switch. The light golden `egui_app_light.png` is already stale and is regenerated at the cut, so this change does not touch it.
 - All text drawn on the view takes its ink from one set, `ground_ink::ViewportText` (`viewport_text_on`, `text_ink`): Clearance, Retract, Top, Bottom, the X, Y and Z axis letters and the corner hint. A role starts from the ink its line or mark already wears on that ground and is kept when it reads at 4.5:1 against the ground. Otherwise it is blended toward the better of white and black, in 1/64 steps, until it does. The dark house inks that pass are unchanged.
 - A test walks every role for both built-in tables against their `viewport` token at `contrast::BODY` (4.5:1), tokens only.
 

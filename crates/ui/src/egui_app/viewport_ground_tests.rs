@@ -300,5 +300,8 @@ fn a_viewport_text_ink_that_fails_moves_toward_the_readable_pole() {
 /// A degenerate ground still ends: the blend stops at the pole.
 #[test]
 fn text_ink_ends_on_a_mid_grey_ground() {
-    let _ = text_ink_on([0.5, 0.5, 0.5], Color32::from_gray(128));
+    let ground = Color32::from_gray(128);
+    let out = text_ink_on([0.5, 0.5, 0.5], ground);
+    assert_ne!(out, ground, "the ink left the ground colour");
+    assert!(contrast::ratio(out, ground) >= contrast::BODY, "the better pole reaches the body tier here");
 }
