@@ -401,8 +401,9 @@ it also runs the light lane. It reads the author's quick gate record of
 the head and does not run the touched test binaries again (AGENTS.md **A
 review runs each test one time**). Without a record that counts, and for
 each outside PR, it runs the quick plan.
-Class SAME and class MECHANICAL need no run. Class DELTA needs the pinning
-tests only. A train PR gets the train check, not this review (AGENTS.md
+Class SAME and class MECHANICAL need no run. Class DELTA needs the runs
+that AGENTS.md **Heavy lanes at review** gives for the files of its
+hand-resolved hunks. A train PR gets the train check, not this review (AGENTS.md
 **Train check**). The `PR-reviewer` agent does this in steps 4 and 5.
 
 - No PR gets the full heavy lanes. They run at the cut, in the cut gate on

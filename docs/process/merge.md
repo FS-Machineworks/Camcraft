@@ -68,8 +68,9 @@ skill and this layer disagree, this layer is correct.
        head is on the PR (**The maintainer's word**).
   4. The author's quick gate is green on the final head, or on a head that
      the final head follows in class SAME, MECHANICAL or DELTA. For class
-     DELTA, the delta review shows the pinning tests on the final head
-     (**A review runs each test one time**). A `P1` PR also has
+     DELTA, the delta review shows on the final head the runs that
+     **Heavy lanes at review** gives for the files of its hand-resolved
+     hunks (**A review runs each test one time**). A `P1` PR also has
      two counted reviews by different agents on that head, and its targeted
      heavy step where "Heavy lanes at review" gives it one (**Review
      tier**). A gate of **Quick gate takeover** counts as the author's
@@ -307,7 +308,9 @@ skill and this layer disagree, this layer is correct.
     not enough alone: the lease, the queue and the manual hold stop the
     agents that do not read it.
   - A train is one entry: the train PR and the train head (**Train
-    merge**). Its riders are not entered.
+    merge**). The merger runs the merge `check` for each rider too,
+    immediately before the train merge, and merges only when each check
+    passes.
   - This rule is for agents. A person who merges by hand is not bound by
     it.
 - **When a PR merges**, remove `in-review` from its issue. GitHub closes the
@@ -392,8 +395,12 @@ skill and this layer disagree, this layer is correct.
 - **Train merge.** The train PR is one entry of the **Merge queue**.
   Immediately before the merge, the merger reads at GitHub: the train PR is
   open and `MERGEABLE`; the **Train check** is clean on its head; each
-  rider still passes merge loop conditions 2, 3 and 5 on its reviewed head;
-  and condition 6. Then it merges with `gh pr merge <train PR> --merge
+  rider still passes merge loop condition 1 (it is open, it is not a
+  draft, and its head is the head that the **Train check** read) and
+  conditions 2, 3 and 5 on its reviewed head; and condition 6. The merge
+  `check` of the **Merge queue** runs for each rider. A rider that fails
+  one of these stops the merge: the builder builds a new train without
+  it. Then the merger merges with `gh pr merge <train PR> --merge
   --match-head-commit <train head> --delete-branch`.
   - If `main` moved and the train PR is still `MERGEABLE`, it merges as it
     is. If it is `CONFLICTING`, the builder builds a new train.
@@ -423,10 +430,10 @@ skill and this layer disagree, this layer is correct.
     is not on `main`. The fixer reopens each issue of that rider, with one
     comment that names the revert. Its author opens a new PR: its first
     commit is an exact revert of the revert, and the fix comes after it.
-    The review of that PR checks that the first commit is exact (the
-    output of `git diff <revert> <revert>^` and of `git diff <first
-    commit>^ <first commit>` is the same), then reviews the fix at the
-    level of the PR.
+    The review of that PR checks that the first commit is exact (`git
+    diff <revert> <revert>^ | git patch-id --stable` and `git show <first
+    commit> | git patch-id --stable` give the same id), then reviews the
+    fix at the level of the PR.
 
 ### Conflicts and refresh
 

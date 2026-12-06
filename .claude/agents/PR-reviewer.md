@@ -163,8 +163,10 @@ role. A review counts by its evidence and by the independence of its agent
    - With no record, or a record with a red or missing step: steps 2b to 4
      as written. A red or missing step is a finding.
    - A review of a later head (NEW CODE) runs the pinning tests of the PR
-     on the new head. A delta review (DELTA) runs the pinning
-     tests of the PR on the new head, and no suite.
+     on the new head. A delta review (DELTA) runs on the new head what
+     AGENTS.md **Heavy lanes at review** gives for the files of its
+     hand-resolved hunks: a safety-floor or example catalog hunk adds the
+     example catalog suites and the light lane.
    - A train PR (`train/<n>`) gets the train check of AGENTS.md **Train
      check**: its four rows, and no other test.
 2b. **Where to build: the runner or here** (#1420; maintainer, 2026-11-13:
@@ -408,7 +410,7 @@ role. A review counts by its evidence and by the independence of its agent
      | Evidence | Normal | Safety floor (and each `P1` PR) |
      |---|---|---|
      | Commands that ran, each with its result (the table above) | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, the example catalog suites in each case, and the light lane |
-     | The author's quick gate record of the head (step 2a) | read and named; the quick plan runs only where no record is on the head | the same |
+     | The author's quick gate record of the head (step 2a) | read and named; the quick plan runs only where no record that counts is on the head | the same |
      | What I read | the diff and the code that it judges | the same, and each refusal or check that the diff can reach, by name |
      | A named mutation or probe | not necessary | one or more: break the changed safety logic, or give it a bad input, in your own worktree; show the named test that goes red, or the refusal. Name the mutation, then remove it (never push it) |
      | The targeted heavy step | not necessary | green on the head, for a `P1` PR (step 5) |

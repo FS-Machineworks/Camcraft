@@ -416,6 +416,9 @@ git log --first-parent --format='%H %s' origin/main..<train head>   # one merge 
 git show --remerge-diff <merge commit>                               # each merge commit: empty, or read
 # 4. merge: one queue entry, one merge commit, one post-merge run
 coor queue merge enqueue --pr <train PR> --head <train head> --base main
+gh pr view <N> --json state,isDraft,headRefOid      # each rider: OPEN, not draft, the head that the train check read (condition 1)
+coor queue merge check --pr <N> --head <reviewed full sha> --base main --lease-id <id>   # each rider, immediately before the merge
+coor queue merge check --pr <train PR> --head <train head> --base main --lease-id <id>
 gh pr merge <train PR> --merge --match-head-commit <train head> --delete-branch
 # 5. after: each rider shows MERGED, its issues are closed, its branch is deleted
 gh pr view <N> --json state,closingIssuesReferences
@@ -486,8 +489,9 @@ merge, and the report says which one.
    link to the event, and do not merge.
 4. The author's quick gate is green on the final head, or on a head that
    the final head follows in class SAME, MECHANICAL or DELTA (the PR body
-   names it). For class DELTA, the delta review shows the pinning tests on
-   the final head. A `P1` PR also has two counted reviews by different agents on that
+   names it). For class DELTA, the delta review shows on the final head
+   the runs that AGENTS.md "Heavy lanes at review" gives for the files of
+   its hand-resolved hunks. A `P1` PR also has two counted reviews by different agents on that
    head, and its targeted heavy step where AGENTS.md "Heavy lanes at
    review" gives it one.
 5. Its kind can merge now (AGENTS.md **When PRs merge**), and it is not one

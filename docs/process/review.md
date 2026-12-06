@@ -90,7 +90,8 @@ skill and this layer disagree, this layer is correct.
       the PR on the new head, and the rows of its level for the new
       commits. It does not repeat a run of the earlier review.
     - Class SAME and class MECHANICAL need no run of a test. Class DELTA
-      needs the pinning tests of the PR on the new head, and no suite.
+      needs the runs that **Heavy lanes at review** gives for the files of
+      its hand-resolved hunks, on the new head.
     - A train needs no review of its riders and no suite (**Train
       check**).
   - A `P1` PR is a PR that GitHub links to a `P1` issue

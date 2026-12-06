@@ -63,9 +63,21 @@ tests are in `crates/ui/tests/`; they start the real app through
       `camcraft-app`), where a post or a toolpath changed;
     - the light lane (`cargo xtask gate light`, **The light lane**), for a
       PR under the safety floor.
-  - A result on a head that the final head follows in class SAME,
-    MECHANICAL or DELTA counts for the final head. Class DELTA adds the
-    pinning tests on the final head.
+  - A result on a head that the final head follows in class SAME or
+    MECHANICAL counts for the final head. For class DELTA, the files of
+    the hunks resolved by hand (the remerge-diff) decide what runs again
+    on the final head:
+    - a hunk in a safety-floor path (the path list of **A safety PR is
+      read from the diff**: `crates/motion`, `crates/pathkernel`,
+      `crates/sim`, `crates/post`, `crates/gcode`, `crates/cl`,
+      `assets/posts`) or in the example catalog
+      (`crates/app/tests/example_catalog*`): the pinning tests of the PR,
+      the example catalog suites and the light lane;
+    - hunks only in documentation, `CHANGELOG.md`, `RECOMMENDED.md`,
+      `Cargo.lock` or process text (**Process files**): only the pinning
+      tests of those conflict hunks;
+    - each other hunk: the pinning tests of the PR.
+    - Each other result of the earlier head counts for the final head.
   - A train gets no suite. A safety train gets the pinning tests of its
     riders and the targeted heavy step of each `P1` rider, one time, on the
     train head (**Train check**).
