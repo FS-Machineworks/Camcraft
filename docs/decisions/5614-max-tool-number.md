@@ -30,7 +30,7 @@ the work offset limit (#4088, `work_offset::machine_refusal`).
 - Stating `max_tool_number` in the shipped Haas and other machine files
   (the issue's point 2): the real tool table limit of each control is not
   in our public sources, and a wrong limit would refuse valid programs. Left
-  for a separate issue with a cited source per control. `number_of_tools`
+  for follow-up #5749, with a cited source per control. `number_of_tools`
   (changer slots) stays a distinct value and is not used as the limit.
 
 **Cost to change later.** One function and one call. Moving the check to
