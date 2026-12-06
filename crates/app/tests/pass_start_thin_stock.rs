@@ -17,8 +17,8 @@ use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, Gene
 use camcraft_app::geometry::Mesh;
 use camcraft_app::machining2d::PassStart;
 
-/// The flange: 1 mm thick at Z 30..31, out to Y -45 (the body is +-25).
-const FLANGE: ([f64; 2], [f64; 2], [f64; 2]) = ([-25.0, 25.0], [-45.0, 25.0], [30.0, 31.0]);
+/// The flange: 1 mm thick at Z 30..31, out to Y -45 and X +-60 (the body is +-25).
+const FLANGE: ([f64; 2], [f64; 2], [f64; 2]) = ([-60.0, 60.0], [-45.0, 25.0], [30.0, 31.0]);
 
 fn world(flange: bool) -> (World, History) {
     let world = new_world();
