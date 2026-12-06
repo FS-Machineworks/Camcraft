@@ -62,9 +62,9 @@ fn large_cached_toolpath_compresses_and_round_trips() {
         .expect("op"),
     );
 
-    let mut moves = Vec::with_capacity(5000);
+    let mut moves = Vec::with_capacity(6000);
     let mut prev = Point3::new(0.0, 0.0, 5.0);
-    for i in 1..=5000 {
+    for i in 1..=6000 {
         let next = Point3::new((i % 100) as f64 * 0.25, (i / 100) as f64 * 0.25, -1.0);
         moves.push(Move::new(
             if i == 1 { MoveKind::Rapid } else { MoveKind::Feed },
@@ -95,7 +95,7 @@ fn large_cached_toolpath_compresses_and_round_trips() {
     project::open(&loaded, &saved).expect("reload");
     let op_back = model::find_by_name(&loaded, "Pocket1").expect("op back");
     let tp_back = model::toolpath_of(&loaded, &op_back).expect("cached toolpath back");
-    assert_eq!(tp_back.path.moves.len(), 5000);
+    assert_eq!(tp_back.path.moves.len(), 6000);
     assert_eq!(tp_back.path.moves[0], path.moves[0]);
-    assert_eq!(tp_back.path.moves[4999], path.moves[4999]);
+    assert_eq!(tp_back.path.moves[5999], path.moves[5999]);
 }

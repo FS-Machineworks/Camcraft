@@ -11,7 +11,7 @@ use flate2::Compression;
 use super::{corrupt, OperationDto, PathDto, ProjectError};
 
 /// Above this move count, `cache` is gzip-compressed into `cache_gz`.
-pub const COMPRESS_THRESHOLD_MOVES: usize = 200;
+pub const COMPRESS_THRESHOLD_MOVES: usize = 5_000;
 
 /// Compress large `OperationDto::cache` payloads in `file` into `cache_gz`.
 pub(super) fn compress_file(file: &mut super::ProjectFile) -> Result<(), ProjectError> {
