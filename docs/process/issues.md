@@ -114,10 +114,15 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
   - The reviewer requests a change if that line is missing, or if the PR
     edits `PROCESS_VERSION`.
   - A merge of `main` into a side branch inherits the process files,
-    dependency changes and `xtask/` changes of `main`. A file that is
-    identical to `main` after the merge is not an edit and needs no
-    `Process change: yes`. The reviewer checks that it is identical and
-    reviews the hand-resolved delta only.
+    dependency changes (`Cargo.toml`, `Cargo.lock`, `vendor/`), `build.rs`,
+    `.github/`, `scripts/`, `.cargo/` and `xtask/` changes of `main`. A file
+    that is identical to the merged commit of `main` (the merge's `main`
+    parent, not the moving `origin/main`) is not an edit: it needs no
+    `Process change: yes` and no `Loosened rules:`, it does not break the
+    `PROCESS_VERSION` ban, and it does not by itself make the PR "read, not
+    built" or `needs-maintainer`. The reviewer checks that it is identical
+    and reviews the hand-resolved delta of the merge and every follow-up
+    commit on the sync PR.
   - A process PR that removes or loosens a rule of this file, or makes a
     check of an agent file, a skill or `xtask/` weaker, lists each such
     change under `Loosened rules:` in its body. It merges only with the
