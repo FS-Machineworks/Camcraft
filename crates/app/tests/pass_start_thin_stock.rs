@@ -122,13 +122,32 @@ fn an_outside_air_entry_never_goes_down_through_a_flange_the_slices_miss() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// The same body without the flange: the air entry stays (the proof is no
-/// blanket refusal of it) for the kinds that have an air room.
+/// The first axial descent (rapid or plunge) of the path: where the tool
+/// goes down to the first level.
+fn first_descent(path: &Toolpath) -> Option<(f64, f64)> {
+    path.moves
+        .iter()
+        .find(|m| m.kind != MoveKind::Feed && m.arc.is_none() && m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z - 1e-6)
+        .map(|m| (m.to.x, m.to.y))
+}
+
+/// Offset and Adaptive enter a level in air past the stock box: with the
+/// flange the tool goes down past the flange's edge too (its disc clear
+/// of it), without it past the plain body (the proof is no blanket
+/// refusal of the air entry, and no wider than it needs to be).
 #[test]
-fn without_the_flange_the_air_entry_stays() {
+fn the_air_entry_stands_off_the_whole_stock() {
     for kind in [OpType::Offset2D, OpType::Adaptive2D] {
-        let (w, mut h) = world(false);
-        let (path, _) = generated(&w, &mut h, kind).unwrap_or_else(|e| panic!("{kind:?}: {e}"));
-        assert!(path.notes.iter().any(|n| n == camcraft_app::machining3d::AIR_ENTRY), "{kind:?}: {:?}", path.notes);
+        for flange in [false, true] {
+            let (w, mut h) = world(flange);
+            let (path, _) = generated(&w, &mut h, kind).unwrap_or_else(|e| panic!("{kind:?}: {e}"));
+            let (x, y) = first_descent(&path).expect("a descent");
+            println!("PLUNGE {kind:?} flange={flange}: ({x:.2}, {y:.2})");
+            let off_body = (-25.0 - x).max(x - 25.0).max(-25.0 - y).max(y - 25.0);
+            assert!(off_body >= R - 1e-6, "{kind:?} flange={flange}: the descent ({x}, {y}) stands in the body");
+            if flange {
+                assert!(dist(x, y) >= R - 1e-6, "{kind:?}: the descent ({x}, {y}) is over the flange");
+            }
+        }
     }
 }
