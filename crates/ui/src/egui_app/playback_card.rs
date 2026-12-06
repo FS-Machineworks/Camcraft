@@ -213,7 +213,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &Script) -> b
         timeline::draw(ui, Rows { bar, names, show_names: parts.names }, sim, sc, &starts, held, &pal);
         sim_place(sc, sim.t, unit)
     } else if sc.truncated {
-        "timeline truncated - too many moves to time".to_owned()
+        "timeline truncated - too many moves or too long to time".to_owned()
     } else {
         "nothing to run".to_owned()
     };
