@@ -72,7 +72,7 @@ pub fn machine_frame_words(source_line: &str) -> bool {
 }
 
 /// The line without `( ... )` comments and without the rest after `;`.
-fn without_comments(line: &str) -> String {
+pub(crate) fn without_comments(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut depth = 0usize;
     for c in line.chars() {

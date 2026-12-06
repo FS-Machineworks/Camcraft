@@ -29,3 +29,31 @@
 - A wall-clock limit: not reproducible across hosts.
 
 **Cost to change later.** Low: the rules are private modules behind `check`; the tolerances and limits are named constants.
+
+## #5763 - Read-back B2b: the rules `rapid-in-stock`, `clearance`, `travel-limits` and `path-tolerance`
+
+**Decided.**
+
+- `check` now judges all seven rules. Nothing calls it yet (B3a), so no posted byte changes and no gate is wired. `CheckInput::path_tolerance = None` removes `path-tolerance` from the report (the machine has no such rule), on every return path.
+- The matcher labels each matched read cutting move with its planned operation (and planned move). The motion rules read these labels; they do not match cuts again. When `plan-match` stopped at its work limit, `rapid-in-stock` and `clearance` are not checked with the same reason.
+- Planned rapids of all operations form one ordered chain with a forward-only cursor and the window of 64. A read rapid is on the plan when its start, midpoint and end (the end alone after an unknown start) lie on that chain in travel order, never behind the point before, within the match tolerance. So a diagonal that joins two planned legs fails by its midpoint, and a rapid that runs a planned leg backwards (down a planned retract) is off the plan. The plan text did not state the direction; without it a rapid down a planned retract line would pass below the depth already cut. Each matched cut moves the cursor to the first planned rapid after that cut.
+- `rapid-in-stock`, in the plan's order: no stock for the rapid's operation (the operation of the next matched cut, else the last) is not checked; pass when the lowest Z is at or above the stock top less half an output step, or the XY segment misses the stock rectangle by more than tool radius + tolerance; pass on the plan; in a hole column (the XY of a planned cycle of the rapid's operation or of the operation before it) a vertical rapid may go up, and down only to the lowest Z cut so far in that hole; any other rapid fails. Cycles of the operation before are included because the retract after the last hole leads into the next operation.
+- `clearance`: a read rapid with XY travel that is off the planned rapids must stay at or above `clearance_z - tol` of the operation it leads to (first travel of the program, or a change of operation), else `retract_z - tol` of its operation.
+- After a machine-frame rapid (and at the program start) an axis is unknown until a line writes it: the reader's value there is the assumed reference position, not a program coordinate. `travel-limits` judges only known axes; `rapid-in-stock` and `clearance` skip a start-unknown rapid whose Z is unknown (it is at the machine's own reference height, as the machine-frame rapid before it), and `rapid-in-stock` never passes such a rapid by its XY or a hole column when its XY is unknown.
+- `travel-limits` judges each read move that is not a machine-frame rapid: its end point, and for an arc (start known) its quarter points from `arc_extremes`, against the stated stroke widened by half an output step of the program unit (0.0005 mm for `G21`, 0.00127 mm for `G20`). No stated axis, or a stated axis that is not a finite range, is not checked.
+- A program that turns an indexed A axis (an index turn or a section with `index_a`) makes `rapid-in-stock`, `clearance` and `travel-limits` not checked: its moves are in the part frame, and read-back covers three linear axes.
+- `path-tolerance`: the reader keeps each `G61`/`G64` as `PathToleranceEvent { line, mode }` (RS-274 reader only; Klartext stays empty in this series), the `G64 P` value in mm. Each stretch of cutting under one statement is judged once at its first cut: exact stop passes; `G64 P t` passes for `0 < t <= required + 1e-6`, else fails on the line of the word; no statement or a bare `G64` fails on the first cut under it. `blends = false` is not checked; a required tolerance that is not a finite length above 0 is not checked (caller fault, never a pass).
+- `Machine::path_tolerance` (`controller.path_tolerance`, a length in the file's unit scaled to mm like `arc_tolerance`). Absent or null is unstated; any other value that is not a number above 0 refuses the file by name. It is not in the script mirror, so posted output cannot change.
+
+**Test edits against the plan.** The quarter-point test uses a Y stroke ending at 9.999, not 9.99: the flattened half circle of radius 10 (sagitta 0.002 mm) has its highest chord point near Y 9.998, so a stroke of 9.99 would fail on chord points too and could not tell the two apart. The two-operation stock test lowers the second operation's R plane (`R1.` to `R-2.`) as its low rapid. The at-the-limit test uses the pocket's written X range 4.0..26.0 (its second level reaches X4. and X26.), not 4.01..26. The indexed-A test uses the low-link program: the reader does not read a canned cycle at an A index, so the two-operation program is not checked as a whole there. A drilling R plane lowered into the stock (`R0.` to `R-2.9`, which passed every B2a rule in the B2a pre-review) is pinned as a `rapid-in-stock` finding.
+
+**Why.** The gate (#5761) refuses only on a fact about the program; what the inputs or the reader cannot tell is not checked, by name.
+
+**Dropped.**
+
+- Allowing any vertical upward rapid off the plan: a tool with an undercut (slot or keyseat cutter) collides on a straight retract, so only hole columns allow it.
+- Judging chord points for `travel-limits`: a chord point can miss an arc extreme by the sagitta.
+
+**Known limits.** A `G91` move right after a machine-frame rapid is judged with the reader's assumed base. `clearance` and `rapid-in-stock` do not look at the tool shank or holder.
+
+**Cost to change later.** Low: private modules behind `check`; the half steps are named constants.
