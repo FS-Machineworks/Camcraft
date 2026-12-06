@@ -447,3 +447,46 @@ fn stale_under_table_verdict_is_replaced_when_live_evaluation_clears_it() {
     );
     posting::post_setup_unwritten(&world).expect("narrower head-tilt machine clears the table and posts");
 }
+
+/// Mount the head-tilt machine that states no linear travel, with no
+/// regeneration, and give the post's refusal.
+fn refusal_after_the_travel_is_gone(world: &World) -> String {
+    let mut h = History::default();
+    let bare = parse_mch(&machine_text(Rig::HeadNoTravel, 0.0)).unwrap_or_else(|e| panic!("test machine: {e}"));
+    h.execute(world, LoadMachine::new(world, "test-5axis-no-travel.mch".into(), Some(bare)).expect("machine with no travel"));
+    let op_entity = model::find_by_name(world, "Face1").expect("op");
+    assert_eq!(camcraft_app::operation::status_of(world, &op_entity), OpStatus::Ok, "the cache stays, so the live read decides");
+    let err = posting::post_setup_unwritten(world).expect_err("a machine that cannot judge the table must not clear a table refusal");
+    for text in ["Face1", "kept from the last generation", "machine table is not judged", "does not state all of the X, Y and Z travel"] {
+        assert!(err.contains(text), "{text}: {err}");
+    }
+    err
+}
+
+/// #5769: a live read that cannot judge the machine table (the mounted
+/// machine states no X/Y/Z travel) proves nothing about it. The cached
+/// `FirstTraverseUnderTable` refusal stands, and the post says why.
+#[test]
+fn an_under_table_refusal_stands_when_the_mounted_machine_cannot_judge_the_table() {
+    let origin_z = 240.0 + ORIGIN_Z;
+    let (world, status, warns, _) = generate_on_at(Rig::Head, 520.0, 120.0, 240.0, origin_z + 140.0);
+    assert_eq!(status, OpStatus::Ok);
+    assert!(under(&warns).is_some(), "{warns:?}");
+    let err = refusal_after_the_travel_is_gone(&world);
+    assert!(err.contains("lower the clearance plane to 389.667 mm or under it"), "{err}");
+    let op_entity = model::find_by_name(&world, "Face1").expect("op");
+    let effective = camcraft_app::operation::first_traverse_entity_warnings(&world, &op_entity);
+    assert_eq!(under(&effective), under(&warns), "the verdict stands on every surface: {effective:?}");
+}
+
+/// #5769: the same for the table's face as the higher top (a
+/// `FirstTraverseLow` of steel): it stands when the table cannot be judged.
+#[test]
+fn a_table_top_refusal_stands_when_the_mounted_machine_cannot_judge_the_table() {
+    let (world, status, warns, _) = generate_on(Rig::Head, WIDE, B_DEG, 40.0);
+    assert_eq!(status, OpStatus::Ok);
+    assert!(matches!(low(&warns), Some((_, _, true))), "{warns:?}");
+    let err = refusal_after_the_travel_is_gone(&world);
+    let raise = format!("raise the clearance height by at least {:.3} mm", table_clear(WIDE, B_DEG) - 20.0);
+    assert!(err.contains(&raise), "{err}");
+}

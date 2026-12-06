@@ -24,14 +24,20 @@ use super::{OpFrame, OpParams, Operation, SrcRef};
 ///
 /// Returns `None` when live evaluation cannot complete cleanly so callers
 /// preserve the cached verdicts instead of failing open.
+///
+/// `script` is the text of the post script that writes the program, when
+/// the caller posts through a given script: the rotary order of the first
+/// traverse is then that script's, not the mount's (`None`: the setup's
+/// mounted post).
 fn live_warnings(
     world: &World,
     op_name: &str,
     op: &Operation,
     path: &Toolpath,
-) -> Option<Vec<Warning>> {
+    script: Option<&str>,
+) -> Option<Live> {
     if path.moves.is_empty() {
-        return Some(Vec::new());
+        return Some(Live::default());
     }
     let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t))?;
     let lathe_tool = matches!(
@@ -52,7 +58,7 @@ fn live_warnings(
     let frame = opframe.checked_frame().ok()?;
     let mill = if frame.is_some() { mill_order } else { mill_order || mill_post_cross };
     if !answers(&op.params, mill) {
-        return Some(Vec::new());
+        return Some(Live::default());
     }
     let hs = super::resolve_params_folded(world, setup, Some(&op.src), &op.params, frame.as_ref()).ok()?;
     let clearance = hs.clearance - frame.as_ref().map_or(0.0, |f| f.origin.z);
@@ -90,7 +96,10 @@ fn live_warnings(
         .filter(|s| s.is_finite());
     let (_, wcs_origin) = crate::posting::wcs_context(world, setup);
     let turned_axis = turned_axis(&op.params, mill_order, rotary_axis, &material.facets).ok()?;
-    let post_order = super::first_traverse_posed::post_order(world, setup, &op.params);
+    let post_order = match script {
+        Some(text) => super::first_traverse_posed::post_order_through(world, setup, &op.params, text),
+        None => super::first_traverse_posed::post_order(world, setup, &op.params),
+    };
     let rots = rotaries_of(machine_rotaries.as_ref());
     let posed_turn = if post_order.first {
         None
@@ -126,7 +135,9 @@ fn live_warnings(
         z_stroke,
     };
     let mut warns = Vec::new();
-    judge(judged_path, &op.params, mill, frame.as_ref(), &over, &mut warns);
+    // The note says that the mounted machine gives no table to judge: the
+    // live read then has no table verdict, safe or unsafe.
+    let table_unjudged = judge(judged_path, &op.params, mill, frame.as_ref(), &over, &mut warns);
     let posed = super::first_traverse_posed::Posed {
         turn: posed_turn,
         rides: &rides,
@@ -136,15 +147,66 @@ fn live_warnings(
         rotaries: rots,
     };
     super::first_traverse_posed::judge(judged_path, &op.params, frame.as_ref(), &posed, &mut warns);
-    Some(warns)
+    Some(Live { warns, table_unjudged })
+}
+
+/// What one live read gives: its verdicts, and the note of a machine
+/// table that it could not judge (`first_traverse::judge`).
+#[derive(Default)]
+struct Live {
+    warns: Vec<Warning>,
+    table_unjudged: Option<String>,
+}
+
+/// A cached verdict that can come from the machine table: the table
+/// verdict itself, and a steel top (the table's face counts as steel).
+fn of_table(w: &Warning) -> bool {
+    matches!(w, Warning::FirstTraverseUnderTable { .. } | Warning::FirstTraverseLow { fixture: true, .. })
+}
+
+/// The cached verdicts merged with one live read.
+struct Merged {
+    warnings: Vec<Warning>,
+    /// The cached table verdicts that stand because the live read could
+    /// not judge the table, and the note that says why.
+    held: Option<(Vec<Warning>, String)>,
+}
+
+/// Drops the cached `FirstTraverseLow` / `FirstTraverseUnderTable`
+/// verdicts when the live read completes, and merges the live verdicts in.
+/// A live read that cannot judge the machine table proves nothing about
+/// it: the cached table verdicts then stand ([`of_table`]), so a refusal
+/// never clears on a machine that states less. An incomplete live read
+/// keeps `cached` unchanged.
+fn merged(world: &World, op_name: &str, op: &Operation, path: &Toolpath, cached: &[Warning], script: Option<&str>) -> Merged {
+    let Some(live) = live_warnings(world, op_name, op, path, script) else {
+        return Merged { warnings: cached.to_vec(), held: None };
+    };
+    let unjudged = live.table_unjudged.is_some();
+    let mut kept: Vec<Warning> = Vec::new();
+    let mut out: Vec<Warning> = Vec::with_capacity(cached.len() + live.warns.len());
+    for w in cached {
+        let first_traverse = matches!(w, Warning::FirstTraverseLow { .. } | Warning::FirstTraverseUnderTable { .. });
+        if first_traverse && !(unjudged && of_table(w)) {
+            continue;
+        }
+        if first_traverse && !kept.contains(w) {
+            kept.push(*w);
+        }
+        out.push(*w);
+    }
+    for w in live.warns {
+        if !out.contains(&w) {
+            out.push(w);
+        }
+    }
+    let held = live.table_unjudged.filter(|_| !kept.is_empty()).map(|note| (kept, note));
+    Merged { warnings: out, held }
 }
 
 /// Cache-backed operation warnings updated with live first-traverse
-/// clearance verdicts against current workholding and geometry (#5769).
-///
-/// Drops cached `FirstTraverseLow` / `FirstTraverseUnderTable` verdicts
-/// only when [`live_warnings`] completes cleanly, then merges the live
-/// verdicts in. On any incomplete live read, preserves `cached` unchanged.
+/// clearance verdicts against current workholding and geometry (#5769),
+/// read with the setup's mounted post ([`merged`]).
 #[must_use]
 pub fn effective_warnings(
     world: &World,
@@ -153,25 +215,34 @@ pub fn effective_warnings(
     path: &Toolpath,
     cached: &[Warning],
 ) -> Vec<Warning> {
-    let Some(live) = live_warnings(world, op_name, op, path) else {
-        return cached.to_vec();
-    };
-    let mut out: Vec<Warning> = cached
+    merged(world, op_name, op, path, cached, None).warnings
+}
+
+/// The lines that hold the post of one operation: the blocking verdicts of
+/// [`effective_warnings`], read with the rotary order of the script that
+/// writes the program (`script`; `None`: the setup's mounted post). A
+/// cached table verdict that stands because the mounted machine gives no
+/// table to judge says so on its line.
+#[must_use]
+pub fn post_warnings(
+    world: &World,
+    op_name: &str,
+    op: &Operation,
+    path: &Toolpath,
+    cached: &[Warning],
+    script: Option<&str>,
+) -> Vec<String> {
+    let m = merged(world, op_name, op, path, cached, script);
+    m.warnings
         .iter()
-        .filter(|w| {
-            !matches!(
-                w,
-                Warning::FirstTraverseLow { .. } | Warning::FirstTraverseUnderTable { .. }
-            )
+        .filter(|w| w.blocks_post())
+        .map(|w| match &m.held {
+            Some((kept, note)) if kept.contains(w) => {
+                format!("{op_name}: {w} - this refusal is kept from the last generation, because it cannot be judged again: {note}")
+            }
+            _ => format!("{op_name}: {w}"),
         })
-        .cloned()
-        .collect();
-    for w in live {
-        if !out.contains(&w) {
-            out.push(w);
-        }
-    }
-    out
+        .collect()
 }
 
 /// [`effective_warnings`] for an operation entity in `world` (#5769).

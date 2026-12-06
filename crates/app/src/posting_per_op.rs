@@ -16,7 +16,7 @@
 //! writes nothing: never a folder with ops 1 and 3 but not 2.
 
 use super::{
-    mounts::posted_machine_for, op_streams, post_of_setup, script_of, script_source, viewer_map, Posted,
+    mounts::posted_machine_for, op_streams_through, post_of_setup, script_of, script_source, viewer_map, Posted,
 };
 use crate::post::{cnc, engine, options::OptionValue};
 use crate::schema::PostRef;
@@ -167,7 +167,11 @@ fn post_per_op_with(
     if !dir.is_dir() {
         return Err(format!("{} is not a folder", dir.display()));
     }
-    let streams = op_streams(world)?;
+    // #5769: each op's first traverse is judged in the order of the
+    // script that writes its file.
+    let streams = op_streams_through(world, true, &|setup| {
+        script(&crate::setup::effective(world, setup).unwrap_or_default()).map(|(_, text)| text)
+    })?;
     // #3012: a by-part pattern folder posts an operation in several
     // sections; one file per operation cannot hold that order.
     if let Some((dup, _)) = streams.iter().enumerate().find_map(|(i, (n, _))| streams[..i].iter().find(|(m, _)| m == n)) {
