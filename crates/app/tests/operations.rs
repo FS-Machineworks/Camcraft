@@ -14,6 +14,8 @@
 //! -- --ignored`).
 
 mod common;
+#[path = "operations/finish_entry_refusal.rs"]
+mod finish_entry_refusal;
 // #5189 and its duplicate #5158: an opening under a declared hole is not a wall of it.
 #[path = "operations/hole_over_opening.rs"]
 mod hole_over_opening;
