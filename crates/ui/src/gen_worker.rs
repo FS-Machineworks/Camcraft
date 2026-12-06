@@ -54,9 +54,9 @@ pub struct GenJobs {
     done: usize,
     /// #5504: how the jobs of this session ended, for the Jobs tab.
     ended: Ended,
-    /// #5504: the document version at which `ended` last dropped the ends
-    /// of deleted operations.
-    ended_seen: u64,
+    /// #5504: the document version and the `ended` revision at which
+    /// `ended` last dropped the ends of deleted operations.
+    ended_seen: (u64, u64),
     /// "Regenerate all stale" on the worker (`crate::gen_batch`).
     pub(crate) batch: Option<crate::gen_batch::BatchRun>,
 }
@@ -313,10 +313,13 @@ impl State {
         }
         self.start_next_generation();
         self.find_gen_entity();
-        // #5504: once for each document change, a deleted operation's ends
-        // go with it (no search while nothing is kept or nothing changed).
-        if self.gen_jobs.ended_seen != self.doc_version {
-            self.gen_jobs.ended_seen = self.doc_version;
+        // #5504: once for each document change or new end, a deleted
+        // operation's ends go with it, in either order: an end that lands
+        // after its operation was deleted goes too (no search while nothing
+        // is kept or nothing changed).
+        let seen = (self.doc_version, self.gen_jobs.ended.rev());
+        if self.gen_jobs.ended_seen != seen {
+            self.gen_jobs.ended_seen = seen;
             if !self.gen_jobs.ended.is_empty() {
                 let w = &self.world;
                 self.gen_jobs.ended.retain(|n| model::find_by_name(w, n).is_some());

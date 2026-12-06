@@ -2,24 +2,45 @@
 //! rule in `crates/ui/AGENTS.md`). The machine's limit check walks every
 //! move, so the rows are computed only when their inputs change. The key
 //! is the inputs themselves, read cheaply each frame: for each operation
-//! its name, state word, stored generation stamp and warning counts, and
-//! for each setup its machine. `State` owns the cache (never a widget),
-//! and the key, not `doc_version`, decides when it is stale. The post gate
-//! never reads it.
+//! its name, state word, stored generation stamp, warning counts and the
+//! live work offset the machine check judges it in (the WCS index, origin
+//! and axis flips: `machine::check_ops` reads them, and moving the offset
+//! changes no stamp); for each setup its machine; and the document's edit
+//! revision (`doc_version`), so an edit to any other input the machine
+//! check reads (tools, numbers, bodies, speeds) computes the rows again.
+//! `doc_version` is never the key alone: a value that changes without an
+//! edit still counts. `State` owns the cache (never a widget). The post
+//! gate never reads it.
 //! Provenance: our own code; no HSMWorks material.
 
 use camcraft_app::operation::GenStamp;
-use camcraft_app::{model, program_entry, setup, setup_mount};
+use camcraft_app::{model, posting, program_entry, setup, setup_mount, setup_wcs_flip};
 
 use super::checks::{self, CheckRow};
 use crate::operation_state::{OperationState, Word};
 use crate::state::State;
 
+/// What the rows read of one operation.
+#[derive(Clone, Debug, PartialEq)]
+struct OpKey {
+    name: String,
+    word: Word,
+    stamp: Option<GenStamp>,
+    warnings: usize,
+    refusing: usize,
+    /// The work offset its travel is judged in: (index, origin), flips.
+    wcs: (u32, [f64; 3]),
+    flip: [bool; 3],
+}
+
 /// Everything the Checks rows read.
 #[derive(Clone, Debug, PartialEq)]
 struct Key {
-    ops: Vec<(String, Word, Option<GenStamp>, usize, usize)>,
+    ops: Vec<OpKey>,
     machines: Vec<(String, Option<camcraft_app::machine::Machine>)>,
+    /// The document's edit revision: the catch-all for the inputs that are
+    /// not named above.
+    docs: u64,
 }
 
 impl Key {
@@ -30,14 +51,23 @@ impl Key {
             .filter(|(_, e)| model::is_operation(w, e) && !program_entry::is_entry(w, e))
             .map(|(name, e)| {
                 let st = OperationState::of(w, &e);
-                let stamp = model::operation_of(w, &e).and_then(|o| o.stamp);
-                (name, st.word, stamp, st.warnings, st.refusing)
+                let op = model::operation_of(w, &e);
+                let setup = op.as_ref().and_then(|o| o.setup.as_deref());
+                OpKey {
+                    name,
+                    word: st.word,
+                    stamp: op.as_ref().and_then(|o| o.stamp),
+                    warnings: st.warnings,
+                    refusing: st.refusing,
+                    wcs: posting::wcs_context(w, setup),
+                    flip: setup_wcs_flip::of_setup(w, setup),
+                }
             })
             .collect();
         let names = setup::names(w);
         let ctxs: Vec<Option<&str>> = if names.is_empty() { vec![None] } else { names.iter().map(|n| Some(n.as_str())).collect() };
         let machines = ctxs.into_iter().map(|ctx| setup_mount::machine_of(w, ctx)).collect();
-        Self { ops, machines }
+        Self { ops, machines, docs: state.doc_version }
     }
 }
 

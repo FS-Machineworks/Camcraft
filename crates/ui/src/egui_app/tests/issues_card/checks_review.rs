@@ -4,14 +4,17 @@
 //! setup without a machine keeps the program's travel from passing; the
 //! rows come from a cache that `State` owns, keyed by the inputs (a still
 //! frame computes nothing, a changed input computes once). The Jobs log
-//! frees the ends of a deleted operation and of a replaced document.
+//! frees the ends of a deleted operation (also an end that lands after the
+//! deletion) and of a replaced document; a work-offset edit recomputes the
+//! cached rows.
 //! Gate map: covers ui::egui_app::issues_card (check_class, checks,
 //! checks_cache) and ui::gen_worker (ended).
 //! Provenance: our own tests over our own UI; no HSMWorks material.
 
 use std::sync::mpsc;
 
-use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, GenerateOperation, LoadMachine, SetSetupMachine, SetStock};
+use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, GenerateOperation, LoadMachine, SetSetupMachine, SetStock, SetWcsOrigin};
+use camcraft_app::geometry::Point3;
 use camcraft_app::machine::{AxisLimits, Machine};
 use camcraft_app::schema::{Location, Toolpath};
 use camcraft_app::stock::StockShape;
@@ -150,6 +153,48 @@ fn a_replaced_document_frees_every_job_end() {
     h.run_steps(3);
     let st = &h.state().state;
     assert!(st.gen_jobs.lost().is_empty() && st.gen_jobs.ended().is_empty(), "nothing of the old document is kept");
+}
+
+/// The review's late end: the worker of Contour1 still runs when the
+/// operation is deleted, and its end (here: it stops without a result)
+/// lands after the deletion. The end goes with the operation all the same.
+#[test]
+fn a_late_worker_end_of_a_deleted_operation_is_not_kept() {
+    let mut h = seeded();
+    let (tx, rx) = mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with("Contour1", rx);
+    h.run_steps(1);
+    h.state_mut().state.pending.push_back(CommandKind::DeleteOperation("Contour1".into()));
+    h.run_steps(3);
+    assert!(model::find_by_name(&h.state().state.world, "Contour1").is_none(), "deleted");
+    assert!(h.state().state.gen_jobs.lost().is_empty(), "nothing ended yet");
+    drop(tx);
+    h.run_steps(3);
+    let st = &h.state().state;
+    assert!(st.gen_jobs.lost().is_empty(), "the late end is not kept: {:?}", st.gen_jobs.lost());
+    assert!(st.gen_jobs.ended().iter().all(|j| j.name != "Contour1"), "nor logged");
+}
+
+/// The review's stale pass: moving a setup's work offset (the undoable
+/// `SetWcsOrigin`) changes no stamp, state word or machine, but the machine
+/// check judges the moves in that offset. The cached rows follow it, and
+/// its undo and redo, with no other edit counted (`doc_version` unchanged).
+#[test]
+fn a_work_offset_edit_recomputes_the_cached_travel() {
+    let mut state = two_setups(false);
+    assert_eq!(state.check_rows()[1].verdict, Verdict::Passed, "control: inside the stroke");
+    let far = Location { pos: Point3::new(5000.0, 0.0, 0.0), ..Location::default() };
+    let cmd = SetWcsOrigin::for_setup(&state.world, Some("Setup2"), far).expect("offset");
+    state.history.execute(&state.world, cmd);
+    let moved = checks::collect(&state);
+    assert_eq!(moved[1].verdict, Verdict::Failed, "the far offset puts travel out of the stroke: {moved:?}");
+    assert_eq!(state.check_rows(), moved, "the cache follows the offset");
+    assert!(state.history.undo(&state.world), "undo");
+    assert_eq!(state.check_rows(), checks::collect(&state), "and its undo");
+    assert_eq!(state.check_rows()[1].verdict, Verdict::Passed);
+    assert!(state.history.redo(&state.world), "redo");
+    assert_eq!(state.check_rows(), checks::collect(&state), "and its redo");
+    assert_eq!(state.check_rows()[1].verdict, Verdict::Failed);
 }
 
 /// The frame-cost rule (#2238): a still frame computes no Checks rows; a

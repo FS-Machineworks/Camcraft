@@ -94,6 +94,9 @@ pub struct LostJob {
 pub struct Ended {
     log: VecDeque<EndedJob>,
     lost: Vec<LostJob>,
+    /// Bumped by each new end, so the deleted-operation sweep also runs
+    /// when an end lands after its operation went (a late worker end).
+    rev: u64,
 }
 
 impl Ended {
@@ -107,6 +110,7 @@ impl Ended {
         }
         self.log.retain(|j| j.name != name);
         self.log.push_back(EndedJob { name: name.to_owned(), end, at: Instant::now() });
+        self.rev = self.rev.wrapping_add(1);
         while self.log.len() > KEEP {
             self.log.pop_front();
         }
@@ -118,6 +122,7 @@ impl Ended {
         self.log.retain(|j| j.name != name);
         self.lost.retain(|j| j.name != name);
         self.lost.push(LostJob { name: name.to_owned(), why: why.to_owned() });
+        self.rev = self.rev.wrapping_add(1);
     }
 
     /// A new generation of `name` starts: its old ends leave.
@@ -131,6 +136,12 @@ impl Ended {
     pub(crate) fn retain(&mut self, live: impl Fn(&str) -> bool) {
         self.log.retain(|j| live(&j.name));
         self.lost.retain(|j| live(&j.name));
+    }
+
+    /// The ledger's revision: it changes each time an end is added.
+    #[must_use]
+    pub(crate) fn rev(&self) -> u64 {
+        self.rev
     }
 
     /// No end is kept.
