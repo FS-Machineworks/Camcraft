@@ -79,9 +79,11 @@ skill and this layer disagree, this layer is correct.
       data. The reviewer runs the quick plan of an outside PR itself, on
       each head that needs a run.
     - The reviewer reads a record that counts and names it in its table.
-      It does not run the touched test binaries again. It runs the pinning
-      tests itself, clippy on the touched crates, and the other rows of
-      its level.
+      It does not run the touched test binaries again, except each step
+      of the quick plan for a binary of `SLOW_BINARIES`
+      (`xtask/src/plan.rs`): the post-merge run does not run those. It
+      runs the pinning tests itself, clippy on the touched crates, and the
+      other rows of its level.
     - Where no record that counts is on the head, or on a head that the
       head follows in class SAME, MECHANICAL or DELTA, the reviewer runs
       the quick plan (`pr-test.yml`, or locally). A red or missing step in
@@ -90,8 +92,8 @@ skill and this layer disagree, this layer is correct.
       the PR on the new head, and the rows of its level for the new
       commits. It does not repeat a run of the earlier review.
     - Class SAME and class MECHANICAL need no run of a test. Class DELTA
-      needs the runs that **Heavy lanes at review** gives for the files of
-      its hand-resolved hunks, on the new head.
+      needs the runs that **Heavy lanes at review** gives it, on the new
+      head.
     - A train needs no review of its riders and no suite (**Train
       check**).
   - A `P1` PR is a PR that GitHub links to a `P1` issue
@@ -204,9 +206,9 @@ skill and this layer disagree, this layer is correct.
     neither side. Each other change of it is NEW CODE, and a new package is
     `needs-maintainer`.
   - A delta review is a counted review of its level: the marker of the new
-    head, the `Agent:` line, and the pinning tests on the new head. It
-    runs no suite, and the author runs no new quick gate for that head
-    (**A review runs each test one time**). On a PR
+    head, the `Agent:` line, and the runs that **Heavy lanes at review**
+    gives class DELTA on the new head. The author runs no new quick gate
+    for that head (**A review runs each test one time**). On a PR
     under the safety floor it shows the mutation again if the hunk is in
     the changed safety logic.
 - **Outside PRs are reviewed with `/review-prs`.** The `PR-reviewer` agent

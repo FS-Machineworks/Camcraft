@@ -397,14 +397,10 @@ how fork maintainers subscribed to #681 hear about it.
 AGENTS.md "Heavy lanes at review". A review runs small targeted tests:
 the pinning tests, clippy on the touched crates, and the example catalog
 suites by name where a post or a toolpath changed. Under the safety floor
-it also runs the light lane. It reads the author's quick gate record of
-the head and does not run the touched test binaries again (AGENTS.md **A
-review runs each test one time**). Without a record that counts, and for
-each outside PR, it runs the quick plan.
-Class SAME and class MECHANICAL need no run. Class DELTA needs the runs
-that AGENTS.md **Heavy lanes at review** gives for the files of its
-hand-resolved hunks. A train PR gets the train check, not this review (AGENTS.md
-**Train check**). The `PR-reviewer` agent does this in steps 4 and 5.
+it also runs the light lane. AGENTS.md **A review runs each test one
+time** says when it reads the author's quick gate record and when it runs
+the quick plan. A train PR gets the train check, not this review (AGENTS.md
+**Train check**). The `PR-reviewer` agent does this in steps 2a, 4 and 5.
 
 - No PR gets the full heavy lanes. They run at the cut, in the cut gate on
   the cut runner.

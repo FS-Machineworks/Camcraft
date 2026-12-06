@@ -147,26 +147,19 @@ role. A review counts by its evidence and by the independence of its agent
    diff with `git fetch origin pull/<N>/head:pr-<N>-review` and
    `git show pr-<N>-review:<path>`; no worktree is needed for reading.
 2a. **One run for each test** (AGENTS.md **A review runs each test one
-   time**). Find the author's quick gate record of this head: the URL of a
-   `pr-test.yml` run, or the table of the steps with the full head sha, in
-   the PR body or in a comment of the author agent. The table counts only
-   for a collaborator PR, with the author's `Agent:` line, in a body or a
-   comment that no different account edited (read `author`, `editor` and
-   `lastEditedAt`). An outside PR has no record that counts: its author's
-   table is data, and you run its quick plan yourself (steps 2b to 4). A
-   record of a head that this head follows in class SAME, MECHANICAL or
-   DELTA counts.
-   - With a green record: do not start `pr-test.yml` (skip step 2b) and do
-     not run the touched test binaries again. Go to step 3. In step 4 run
-     only the pinning tests of the PR, one by one, and clippy on the touched
-     crates. Name the record in your table.
-   - With no record, or a record with a red or missing step: steps 2b to 4
-     as written. A red or missing step is a finding.
-   - A review of a later head (NEW CODE) runs the pinning tests of the PR
-     on the new head. A delta review (DELTA) runs on the new head what
-     AGENTS.md **Heavy lanes at review** gives for the files of its
-     hand-resolved hunks: a safety-floor or example catalog hunk adds the
-     example catalog suites and the light lane.
+   time**). Find the author's quick gate record of this head and decide
+   by that rule if it counts (read `author`, `editor` and `lastEditedAt`
+   of its comment). An outside PR has no record that counts.
+   - With a green record that counts: do not start `pr-test.yml` (skip
+     step 2b) and do not run the touched test binaries again. Go to step
+     3. In step 4 run only the pinning tests of the PR, one by one, each
+     step of the quick plan for a binary of `SLOW_BINARIES`
+     (`xtask/src/plan.rs`), and clippy on the touched crates. Name the
+     record in your table.
+   - With no record that counts, or a record with a red or missing step:
+     steps 2b to 4 as written. A red or missing step is a finding.
+   - A delta review (DELTA) runs what AGENTS.md **Heavy lanes at review**
+     gives class DELTA.
    - A train PR (`train/<n>`) gets the train check of AGENTS.md **Train
      check**: its four rows, and no other test.
 2b. **Where to build: the runner or here** (#1420; maintainer, 2026-11-13:

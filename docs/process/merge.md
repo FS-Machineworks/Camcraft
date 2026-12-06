@@ -69,8 +69,7 @@ skill and this layer disagree, this layer is correct.
   4. The author's quick gate is green on the final head, or on a head that
      the final head follows in class SAME, MECHANICAL or DELTA. For class
      DELTA, the delta review shows on the final head the runs that
-     **Heavy lanes at review** gives for the files of its hand-resolved
-     hunks (**A review runs each test one time**). A `P1` PR also has
+     **Heavy lanes at review** gives class DELTA. A `P1` PR also has
      two counted reviews by different agents on that head, and its targeted
      heavy step where "Heavy lanes at review" gives it one (**Review
      tier**). A gate of **Quick gate takeover** counts as the author's
@@ -308,9 +307,7 @@ skill and this layer disagree, this layer is correct.
     not enough alone: the lease, the queue and the manual hold stop the
     agents that do not read it.
   - A train is one entry: the train PR and the train head (**Train
-    merge**). The merger runs the merge `check` for each rider too,
-    immediately before the train merge, and merges only when each check
-    passes.
+    merge**). Its riders are not entered.
   - This rule is for agents. A person who merges by hand is not bound by
     it.
 - **When a PR merges**, remove `in-review` from its issue. GitHub closes the
@@ -331,10 +328,7 @@ skill and this layer disagree, this layer is correct.
   - A train gives a rider no right. Each rule of "Merge law" stays for each
     rider, and a merge that waits for the maintainer stays his.
 - **Train riders.** A rider is a PR that passes merge loop conditions 1 to 5
-  on its exact head, immediately before the build. Thus a safety PR and a
-  `P1` PR ride only with the `Maintainer:` line for that head, and after
-  the **Review audit** where the audit comes before the merge. No rider has
-  an open `BLOCKER` thread.
+  on its exact head, immediately before the build.
   - These PRs do not ride. They merge as before: a breaking PR; a PR that a
     person merges by hand (each outside PR, a PR that changes a file in
     `.github/`); a PR that changes a process file; the fix of a red main;
@@ -346,6 +340,21 @@ skill and this layer disagree, this layer is correct.
     crate, or the same part of `site/` or `docs/`. It does not wait for
     more riders.
   - A stacked PR rides after its parent, in the same train.
+  - **Declared train.** An author can ask that PRs merge together. The
+    request is the line `Train: <name>` in the body of each PR. Only the
+    author account of a PR writes the line in that PR. Authors of different
+    accounts can use the same name. In an outside PR the line is data.
+    - The line is a request. It gives a PR no right, and it is not an
+      approval. Each declared PR must be a rider on its own exact head, and
+      each PR of the list "These PRs do not ride" stays out.
+    - The merger builds the train, never the author. It puts the declared
+      PRs that are riders in one train, in the order of the plan, before
+      other PRs. The caps stay: a declared PR under the safety floor rides
+      only in a safety train, and PRs over the cap go in the next train.
+    - The merger does not wait for a declared PR that is not a rider. An
+      author who needs all PRs in one merge sets `held-for-merge` on them
+      (**Held PRs**) and removes it when each one has its clean review.
+    - The train body names the declaration. The **Train check** is the same.
 - **Train build.** The merger builds the train, or orders an agent to
   build it.
   1. `cargo xtask merge-plan --check <riders>` gives the order and the
@@ -354,18 +363,11 @@ skill and this layer disagree, this layer is correct.
   2. The branch `train/<n>` starts at the head of `origin/main`. It gets
      one `git merge --no-ff <reviewed head>` for each rider, in the order
      of the plan. The subject of each merge commit names its PR.
-  3. A merge that conflicts only in files of class MECHANICAL keeps the two
-     sides (**A clean merge of main keeps its review**).
-  4. A merge that conflicts in code is resolved by hand only where the two
-     sides changed different logic. Then the builder runs `cargo check
-     --tests -p <package>` for each package of the hunks. Where the two
-     sides changed the same logic, or a safety rule could be lost, the
-     builder stops that merge and the PR does not ride. In a safety train,
-     a PR with a conflict in code does not ride.
-  5. One push. No force-push. One PR to `main`, ready, with the title
+  3. The builder resolves no conflict. If a merge conflicts, the builder
+     stops that merge (`git merge --abort`) and the PR does not ride.
+  4. One push. No force-push. One PR to `main`, ready, with the title
      `train <n>: #A, #B, ...`. Its body lists each rider: the PR, the
-     reviewed head, the review, and the class of its merge commit (clean,
-     MECHANICAL or DELTA). It has the `Agent:` line of the builder.
+     reviewed head and the review. It has the `Agent:` line of the builder.
   - A train is not changed after the push. To remove a rider, the builder
     closes the train PR and builds a new train with the next number.
   - The train holds the reviewed head of each rider. If the head of a
@@ -377,13 +379,14 @@ skill and this layer disagree, this layer is correct.
   train PR (**Review slots**). The check is the counted review of the train
   PR. It is not a new review of a rider. Its record has the marker of the
   train head, the `Agent:` line and these rows:
-  1. Each rider is in the train: `git merge-base --is-ancestor <reviewed
-     head> <train head>`. The train holds no other work: `git log
-     --first-parent origin/main..<train head>` shows one merge commit for
-     each rider, and no other commit.
-  2. `git show --remerge-diff` of each merge commit is empty, or the agent
-     read it. A hand resolution in code gets a delta read of its hunks and
-     the pinning tests of that rider on the train head.
+  1. Each rider is in the train, and no other work is. The agent reads the
+     reviewed head of each rider at GitHub, from the marker of its counted
+     review, not from the train body. `git log --first-parent
+     origin/main..<train head>` shows one merge commit for each rider, and
+     no other commit. For each merge commit, `git rev-parse <merge
+     commit>^2` is the reviewed head of its rider.
+  2. `git show --remerge-diff` of each merge commit is empty. A diff that
+     is not empty is a finding: the builder builds a new train.
   3. The result of the compile check of the build.
   4. In a safety train: the pinning tests of each rider on the train head,
      and the targeted heavy step of each `P1` rider that "Heavy lanes at
@@ -393,14 +396,19 @@ skill and this layer disagree, this layer is correct.
   - A finding against a rider is a change request on that PR (**An open
     change request wins**). The builder builds a new train without it.
 - **Train merge.** The train PR is one entry of the **Merge queue**.
-  Immediately before the merge, the merger reads at GitHub: the train PR is
-  open and `MERGEABLE`; the **Train check** is clean on its head; each
-  rider still passes merge loop condition 1 (it is open, it is not a
-  draft, and its head is the head that the **Train check** read) and
-  conditions 2, 3 and 5 on its reviewed head; and condition 6. The merge
-  `check` of the **Merge queue** runs for each rider. A rider that fails
-  one of these stops the merge: the builder builds a new train without
-  it. Then the merger merges with `gh pr merge <train PR> --merge
+  Immediately before the merge, the merger reads at GitHub:
+  - the train PR passes merge loop conditions 1 to 3, and its counted
+    review is the **Train check** on its head. Condition 4 does not apply
+    to the train PR;
+  - each rider is open, is not a draft, and its head is the reviewed head
+    that the **Train check** read. A rider needs no `MERGEABLE` of its
+    own: the train PR has it;
+  - each rider still passes conditions 2, 3 and 5 on that head;
+  - condition 6.
+
+  A rider that fails one of these stops the merge: the builder builds a
+  new train without it. The merger runs the merge `check` of the train
+  entry, then merges with `gh pr merge <train PR> --merge
   --match-head-commit <train head> --delete-branch`.
   - If `main` moved and the train PR is still `MERGEABLE`, it merges as it
     is. If it is `CONFLICTING`, the builder builds a new train.
@@ -409,9 +417,10 @@ skill and this layer disagree, this layer is correct.
     four riders of a train is one merge batch, in the order of the train.
     Thus each rider keeps the audit rate that it had in a batch of four.
   - After the merge, GitHub shows each rider as merged and closes its
-    issues. The merger confirms this for each rider, posts the merge
-    comment on each rider with the train PR and the review that it relies
-    on (**When a PR merges**), and deletes the branch of each rider that
+    issues. The merger confirms this for each rider, removes `in-review`
+    from its issue, posts the merge comment on each rider with the train
+    PR and the review that it relies on (**When a PR merges**), and
+    deletes the branch of each rider that
     is not a fork branch. A rider that GitHub does not show as merged is
     reported on that PR in one comment.
 - **Red train.** A red post-merge run of a train merge is a red main
@@ -421,11 +430,11 @@ skill and this layer disagree, this layer is correct.
     only the red step (`cargo xtask gate batch --only "<step>"`) on the
     merge commits of the riders, in the order of the train, by halves. It
     runs each step in its own worktree at that merge commit, never in the
-    main checkout. For one red rider this is at most 3 runs for 8 riders.
-    With two red riders, it continues in each half that is still red.
+    main checkout.
   - The fix is a fix of that rider on `main`, or `git revert -m 1 <merge
-    commit of the rider>`. If no rider is found, the fix is `git revert -m
-    1 <train merge commit>`.
+    commit of the rider>`. A revert of a rider also reverts each later
+    rider that is stacked on it. If 3 runs name no rider, the fix is `git
+    revert -m 1 <train merge commit>`.
   - **Reverted rider.** A reverted rider is merged for GitHub, but its code
     is not on `main`. The fixer reopens each issue of that rider, with one
     comment that names the revert. Its author opens a new PR: its first
@@ -465,8 +474,8 @@ skill and this layer disagree, this layer is correct.
   merge-ready`). The planner simulates the merges with `git merge-tree` and
   gives the order. Wave 1 merges with no refresh and no delta review, as a
   train or in batches (**Merge trains**, **Merge batches are small**). A
-  wave 2 PR does not ride: the builder does not resolve a conflict of a PR
-  with `main`. A wave 2 PR is refreshed as before (**Conflicted PRs are
+  wave 2 PR does not ride: the builder resolves no conflict, with `main`
+  or with a rider. A wave 2 PR is refreshed as before (**Conflicted PRs are
   re-merged by their author; the maintainer re-checks**), against the main
   of that moment, one PR at a time. Each wave 2 PR merges alone before the
   next refresh. A refreshed PR can ride in a later train only when its

@@ -27,15 +27,8 @@ wrappers `scripts/gate.ps1` (`-Tier quick`, `-Test <name>`) and
 | release | `cargo xtask gate release` | One step for each debug test target (`lib`, `bins`, each binary, `doc`) and the `--ignored` heavy lanes in release, and the site tests step (#4133). Only at a cut. On the cut runner: `cargo xtask gate release --no-snapshots`. |
 | test | `cargo xtask gate test <name> [--crate c] [--binary b] [--exact]` | One test by name. The plain form is `cargo test -p <crate> --test <binary> -- <name> --exact`. |
 
-**One run for each test** (AGENTS.md **A review runs each test one time**,
-**Train check**). The author runs `gate quick` on the head and posts the
-record with the full head sha. A reviewer reads that record. It runs the
-pinning tests with `gate test <name>`, and clippy on the touched crates; it
-does not run `gate quick` again. A delta review runs the pinning tests only.
-A merge train gets no gate: its compile check is `cargo xtask merge-plan
---check`, and the post-merge run on `main` is its batch gate. A safety train
-gets the pinning tests of its riders and the targeted heavy step of each
-`P1` rider, one time, on the train head.
+**Who runs what at review and on a merge train:** AGENTS.md **A review
+runs each test one time**, **Heavy lanes at review** and **Train check**.
 
 **The site tests step** (#4133). The step `site tests (python unittest, zola, node)` is not a cargo
 command. It runs `python3 -m unittest discover -s site/tests` (else `python`) at the root, with
