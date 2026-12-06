@@ -210,3 +210,40 @@ fn degenerate_inputs_do_not_panic_or_hang() {
         assert_eq!(p.envelope.max[0], f64::from(n));
     });
 }
+
+#[test]
+fn a_ramp_is_no_pass_depth_and_the_level_cut_after_it_is() {
+    // Two ramp segments (dz -1 each) then a level cut at Z-2: only -2 is a pass.
+    let ramp = Toolpath::new(vec![
+        line(p3(0.0, 0.0, 0.0), p3(10.0, 0.0, -1.0)),
+        line(p3(10.0, 0.0, -1.0), p3(20.0, 0.0, -2.0)),
+        line(p3(20.0, 0.0, -2.0), p3(30.0, 0.0, -2.0)),
+    ]);
+    let p = plan_op(&ramp, &facts("Ramp", 1, 5.0, 5.0), &PlanFrame::IDENTITY).expect("plans");
+    assert_eq!(p.pass_depths, vec![-2.0]);
+}
+
+#[test]
+fn a_full_circle_and_a_nearly_closed_arc_keep_the_whole_circle_in_the_envelope() {
+    let circle = |to_y: f64| {
+        let m = Move::new(MoveKind::Feed, p3(10.0, 0.0, 0.0), p3(10.0, to_y, 0.0), Some(500.0)).with_arc(Point2::new(0.0, 0.0), true);
+        plan_op(&Toolpath::new(vec![m]), &facts("Circle", 1, 5.0, 5.0), &PlanFrame::IDENTITY).expect("plans")
+    };
+    for p in [circle(0.0), circle(5e-7)] {
+        assert!(near(p.envelope.min[0], -10.0) && near(p.envelope.max[0], 10.0), "x {:?}", p.envelope);
+        assert!(near(p.envelope.min[1], -10.0) && near(p.envelope.max[1], 10.0), "y {:?}", p.envelope);
+    }
+}
+
+#[test]
+fn a_cycle_that_does_not_fit_its_moves_is_named_unsupported() {
+    let mut out_of_range = path(DRILL);
+    out_of_range.cycles[0].first_move = 99;
+    let mut out_of_order = path(DRILL);
+    out_of_order.cycles[0].first_move = 6;
+    out_of_order.cycles[1].first_move = 1;
+    for p in [out_of_range, out_of_order] {
+        let e = err(&p, &facts("Op", 1, 5.0, 5.0), &PlanFrame::IDENTITY);
+        assert_eq!(e, PlanError::Unsupported { op: "Op".into(), what: "a cycle that does not fit its moves" });
+    }
+}

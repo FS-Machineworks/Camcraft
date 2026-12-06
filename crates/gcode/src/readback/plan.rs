@@ -143,7 +143,7 @@ pub fn plan_op(path: &Toolpath, facts: &OpFacts<'_>, frame: &PlanFrame) -> Resul
         return unsupported("a plasma cut");
     }
     if !cycles_agree(path) {
-        return unsupported("a cycle that disagrees with its moves");
+        return unsupported("a cycle that does not fit its moves");
     }
     Ok(build(path, facts, frame))
 }
