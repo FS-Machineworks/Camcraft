@@ -89,6 +89,16 @@ pub fn housing_of(machine: Option<&crate::machine::Machine>) -> Option<(f64, f64
     machine.and_then(|m| m.spindle_d.zip(m.spindle_len)).map(|(d, l)| (d * 0.5, l))
 }
 
+/// Whether the machine carries its tool in a milling spindle, whose
+/// housing the fixture laws can judge: a plasma, waterjet, laser or EDM
+/// head, and a lathe turret, have no such housing to be missing. No
+/// machine reads as the default mill.
+#[must_use]
+pub fn spindle_turns(machine: Option<&crate::machine::Machine>) -> bool {
+    use crate::machine::Kind;
+    matches!(crate::machine::kind(machine), Kind::Mill | Kind::MillTurn)
+}
+
 /// The prefix of the coverage line when the spindle housing is unknown.
 pub const HOUSING_NOT_JUDGED: &str = "spindle housing not checked against the workholding";
 
@@ -111,7 +121,7 @@ pub fn housing_not_judged(world: &World) -> Option<String> {
             continue;
         }
         let (path, machine) = crate::machine::of_setup(world, op.setup.as_deref());
-        if housing_of(machine.as_ref()).is_some() {
+        if !spindle_turns(machine.as_ref()) || housing_of(machine.as_ref()).is_some() {
             continue;
         }
         let label = match machine {
