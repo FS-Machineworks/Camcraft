@@ -77,11 +77,12 @@ pub(super) fn thin_stock(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutte
 
 /// Whether the solid `facets` holds more than [`GRAZE`] of metal on the
 /// vertical line through `q` between `lo` and `hi`. Metal is where the
-/// winding count of the faces crossed below is positive (a down-facing
-/// face enters metal going up, an up-facing one leaves it), so shells
-/// that overlap (a flange modelled through a column) read as their
-/// union. A line whose count does not close (an open mesh) reads metal
-/// over its whole crossed span - it fails closed.
+/// winding count of the faces crossed below is not zero (a down-facing
+/// face enters metal going up, an up-facing one leaves it): shells that
+/// overlap (a flange modelled through a column) read as their union, and
+/// a mesh turned inside out (every facet reversed, count 0, -1, 0) reads
+/// its metal all the same. A line whose count does not close (an open
+/// mesh) reads metal over its whole crossed span - it fails closed.
 fn metal_between(facets: &[Triangle], q: Point2, lo: f64, hi: f64) -> bool {
     if !(lo.is_finite() && hi.is_finite()) || hi - lo <= GRAZE {
         return false;
@@ -93,9 +94,9 @@ fn metal_between(facets: &[Triangle], q: Point2, lo: f64, hi: f64) -> bool {
     for &(z, s) in &zs {
         let was = count;
         count += s;
-        if was <= 0 && count > 0 {
+        if was == 0 && count != 0 {
             from = z;
-        } else if was > 0 && count <= 0 {
+        } else if was != 0 && count == 0 {
             spans.push((from, z));
         }
     }

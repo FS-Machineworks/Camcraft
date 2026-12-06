@@ -784,6 +784,23 @@ mod warning_fold_tests {
         assert!(w[5].blocks_post(), "a part rapid remains a blocking warning");
     }
 
+    /// #5681: a face mill's plunge into stock (law d4) folds into its own
+    /// group (key 231), located at its first move, and holds the post.
+    #[test]
+    fn center_cut_plunges_fold_into_their_own_blocking_group() {
+        let w = [
+            Warning::CenterCutPlunge { at: 5 },
+            Warning::RapidInStock { at: 6 },
+            Warning::CenterCutPlunge { at: 8 },
+        ];
+        assert!(w[0].blocks_post());
+        let located = super::fold_warnings_located(&w);
+        assert_eq!(located.len(), 2, "{located:?}");
+        assert_eq!(located[0].1, Some(5));
+        assert!(located[0].0.contains("not centre-cutting") && located[0].0.contains("repeated on 1 more move (to 8)"), "{:?}", located[0]);
+        assert_eq!(located[1].1, Some(6));
+    }
+
     #[test]
     fn engagement_exceeded_surfaces_as_advisory_status_line_and_keeps_own_group() {
         let w = [
