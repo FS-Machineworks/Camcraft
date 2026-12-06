@@ -427,3 +427,7 @@ pub(super) fn dive_point(l: &Lvl, e: Point2, m: &Motion) -> Option<Point2> {
         .find(|&q| disc_clears(l.cen.room(), q, margin) && links_to(l, q, e))
         .or_else(|| dive_room(l.cen.room(), 0.0))
 }
+
+#[cfg(test)]
+#[path = "descent_dive_tests.rs"]
+mod tests;

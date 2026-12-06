@@ -33,6 +33,12 @@ ramp angle (neither `links.ramp_angle` for the entry nor
    pinned as refused). Setting a ramp angle, or another entry, keeps the
    old named plunge (#5730 tracks those).
 
+   The refusal text therefore names "a smaller helix radius or another
+   entry" only, not "set a ramp angle": that advice would lead to the
+   plunge the refusal prevents, until #5730 lands. The `helix_cross_fallback`
+   arm is pinned by a unit test on a hand-built level
+   (`descent_dive_tests.rs`).
+
 **Why.** The issue's "Done means": no descent steeper than 3 deg when no
 ramp angle is set, as the ring and Bore entries already do. A steep chord
 or a substituted plunge into solid is a silent wrong answer (Prime
