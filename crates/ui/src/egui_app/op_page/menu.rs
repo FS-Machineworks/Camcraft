@@ -89,7 +89,7 @@ pub(super) fn rename_editor(ui: &mut Ui, state: &mut State, target: &str) {
         let name = list_row(ui, "Name");
         let response = ui.text_edit_singleline(draft).labelled_by(name.id);
         ui.horizontal(|ui| {
-            if button(ui, "Apply name").clicked()
+            if button(ui, super::APPLY_NAME).clicked()
                 || (response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
                 new_label = Some(draft.clone());
             }

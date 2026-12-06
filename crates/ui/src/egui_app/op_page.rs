@@ -49,6 +49,11 @@ use super::theme::Tokens;
 /// the structural test finds the link by it.
 pub(crate) const REFUSAL_LINK_HINT: &str = "show where the operation was refused in the viewport";
 
+/// The label of the primary verb and of the rename editor's commit, shared
+/// by both page forms (the guides name them).
+const GENERATE: &str = "Generate";
+const APPLY_NAME: &str = "Apply name";
+
 /// Room the action bar (and the line above it) keeps under the scroll on
 /// the first frame; then the bar's measured height (`layout::band_reserve`).
 const BAR_RESERVE: f32 = 112.0;

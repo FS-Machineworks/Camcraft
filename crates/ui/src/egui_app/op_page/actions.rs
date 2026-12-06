@@ -42,7 +42,7 @@ enum Verb {
 }
 
 /// The tallest the plan-B page's refusal line grows before it scrolls.
-const REFUSAL_MAX_H: f32 = 96.0;
+const REFUSAL_MAX_H: f32 = 64.0;
 
 /// The operation's refusal line: a link that frames its spot when it
 /// names one (#261 part 2; view state, like every camera move - no
@@ -107,7 +107,7 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
             .then_some("Apply the changes before exporting")
     });
     let all = [
-        (Verb::Generate, Action { label: "Generate", kind: ActionKind::Primary, enabled: true, hint: Some("Compute the toolpath (applies pending edits first)"), why_not: None }),
+        (Verb::Generate, Action { label: super::GENERATE, kind: ActionKind::Primary, enabled: true, hint: Some("Compute the toolpath (applies pending edits first)"), why_not: None }),
         (Verb::Apply, Action {
             label: "Apply",
             kind: ActionKind::Secondary,

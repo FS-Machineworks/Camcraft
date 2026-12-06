@@ -55,7 +55,9 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             // never so tall that the scroll minimum and the action band
             // (its measured height) leave the card.
             let avail = ui.available_height();
-            let room = avail - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE) - 80.0 - 48.0;
+            // 96: the band's word and Details rows, its margins, and the
+            // notes under it.
+            let room = avail - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE) - 80.0 - 96.0;
             let cap = room.min(avail * 0.4).max(24.0);
             details_open = crate::frame_cost::time("ui/properties.op.status", || band::draw(ui, state, pal, &b, key, cap));
             details = b.details;
