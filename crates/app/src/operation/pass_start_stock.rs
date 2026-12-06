@@ -34,5 +34,5 @@ pub(super) fn footprint(
             (local, sliced)
         }
     };
-    let _ = (&facets, super::air_stock::silhouette(facets.as_deref(), sliced.as_ref())); sliced
+    super::air_stock::silhouette(facets.as_deref(), sliced.as_ref()).or(sliced)
 }
