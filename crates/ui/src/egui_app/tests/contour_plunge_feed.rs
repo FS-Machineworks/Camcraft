@@ -189,9 +189,9 @@ fn assert_untouched_field_keeps_bits(
         }
         h.run_steps(3);
         let case = format!("{unit:?} {field} {leave:?}");
+        // The opened group may scroll the field out of the pane (#5889).
         assert!(
-            !h.get_by_role_and_label(Role::SpinButton, field)
-                .is_focused(),
+            h.query_by_role_and_label(Role::SpinButton, field).is_none_or(|n| !n.is_focused()),
             "{case}: the field is left"
         );
         assert_eq!(

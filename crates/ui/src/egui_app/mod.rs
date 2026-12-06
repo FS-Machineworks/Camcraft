@@ -126,7 +126,6 @@ mod predrilled_page;
 pub(crate) mod op_tabs;
 mod painted;
 mod sim_steps;
-mod ribbon_cell;
 mod tree_badges;
 pub(crate) mod tree_state;
 mod tree_glyphs;

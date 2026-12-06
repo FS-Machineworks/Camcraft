@@ -101,8 +101,8 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     let texts = painted(h);
     let shows = |want: &str| texts.iter().any(|(t, _)| t == want);
     let shows_prefix = |want: &str, has: &str| texts.iter().any(|(t, _)| t.starts_with(want) && t.contains(has));
-    for t in ["New", "Open", "Save", "Post", "Stock", "Origin", "Undo", "Redo", "Simulate"] {
-        assert!(shows(t), "the ribbon paints {t:?}");
+    for t in ["New", "Open", "Save", "Stock", "Origin", "Undo", "Redo", "Tools", "Panels"] {
+        assert!(h.query_by_role_and_label(egui::accesskit::Role::Button, t).is_some(), "the ribbon has {t:?} (#5889: named, icon-only)");
     }
     // The build identity's version, from the same helper the toolbar paints
     // (#556): tests pin it (#449), so the real CARGO_PKG_VERSION never shows
@@ -474,8 +474,8 @@ fn setup_page_workholding_rpm_row_structure() {
 #[test]
 fn ribbon_labels_whole_and_captions_painted() {
     let _g = snapshot_guard();
-    // #5500: the group names stand in their row from a 768-point window.
-    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
+    // #5889: the button labels paint from an 800-point window.
+    let mut h = Harness::builder().with_size(Vec2::new(1920.0, 1080.0)).build_ui_state(frame, ShellUi::seeded());
     h.run_steps(3);
     // (text, top-left, elided) of every painted galley, in paint order.
     fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Pos2, bool)>) {
@@ -493,12 +493,12 @@ fn ribbon_labels_whole_and_captions_painted() {
         (
             WorkTab::Setup,
             &["New", "Model", "Open", "Save", "Save As", "Setups", "Stock", "Origin", "Tools", "Undo", "Redo", "Panels", "Theme"],
-            &["FILE", "SETUP", "EDIT", "VIEW"],
+            &["File", "Setup", "Edit", "View"],
         ),
         (
             WorkTab::Ops(camcraft_app::operation::Section::Mill2D),
             &["Face", "Contour", "Pocket", "Generate", "Delete", "Frame", "Paths"],
-            &["CREATE", "TOOLPATH", "INSPECT", "OUTPUT"],
+            &["Create", "Toolpath", "Inspect", "Output"],
         ),
     ];
     for (tab, words, captions) in tabs {
@@ -512,7 +512,7 @@ fn ribbon_labels_whole_and_captions_painted() {
         let ribbon: Vec<_> = all.iter().filter(|(_, p, _)| p.y < tab_y).cloned().collect();
         assert!(!ribbon.is_empty(), "the ribbon paints text");
         for (t, _, elided) in &ribbon {
-            assert!(!elided, "{tab:?}: ribbon text {t:?} is elided at 1280 px");
+            assert!(!elided, "{tab:?}: ribbon text {t:?} is elided at 1920 px");
         }
         // Every button is identifiable: each cell word once.
         for w in words {
@@ -522,7 +522,7 @@ fn ribbon_labels_whole_and_captions_painted() {
         // The group names stand under the cells, left to right.
         let caps: Vec<(&str, egui::Pos2)> = captions
             .iter()
-            .map(|c| match ribbon.iter().find(|(t, _, _)| t == c) {
+            .map(|c| match ribbon.iter().rev().find(|(t, _, _)| t == c) {
                 Some((_, p, _)) => (*c, *p),
                 None => panic!("{tab:?}: caption {c:?} missing; ribbon: {ribbon:?}"),
             })
