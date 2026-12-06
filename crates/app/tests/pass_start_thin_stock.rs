@@ -19,17 +19,22 @@ use camcraft_app::machining2d::PassStart;
 use camcraft_app::tools::Tool;
 
 /// The flange: 1 mm thick at Z 30..31, out to Y -45 and X +-60 (the body is +-25).
-const FLANGE: ([f64; 2], [f64; 2], [f64; 2]) = ([-60.0, 60.0], [-45.0, 25.0], [30.0, 31.0]);
+const FLANGE: Fl = ([-60.0, 60.0], [-45.0, 25.0], [30.0, 31.0]);
+/// A flange that only sticks out of the -Y side (X within the body): the
+/// air beside it on +X stays clear, so an air entry there is proved.
+const NARROW: Fl = ([-25.0, 25.0], [-45.0, 25.0], [30.0, 31.0]);
+
+/// A box `[x0, x1] x [y0, y1] x [z0, z1]`.
+type Fl = ([f64; 2], [f64; 2], [f64; 2]);
 
 const KINDS: [OpType; 3] = [OpType::Pocket, OpType::Offset2D, OpType::Adaptive2D];
 
-fn world(flange: bool) -> (World, History) {
+fn world(flange: Option<Fl>) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 20.0))));
     let mut f = cube(Point3::new(-25.0, -25.0, 0.0), Point3::new(25.0, 25.0, 60.0)).facets.to_vec();
-    if flange {
-        let (x, y, z) = FLANGE;
+    if let Some((x, y, z)) = flange {
         f.extend(cube(Point3::new(x[0], y[0], z[0]), Point3::new(x[1], y[1], z[1])).facets.iter().cloned());
     }
     h.execute(&world, ImportModel::from_mesh("blank", Mesh::from_facets(f)));
@@ -76,8 +81,8 @@ fn generated(world: &World, h: &mut History, kind: OpType) -> Result<(Toolpath, 
 }
 
 /// XY distance from `(x, y)` to the flange box (0 over it).
-fn dist(x: f64, y: f64) -> f64 {
-    let (fx, fy, _) = FLANGE;
+fn dist(fl: Fl, x: f64, y: f64) -> f64 {
+    let (fx, fy, _) = fl;
     let dx = (fx[0] - x).max(x - fx[1]).max(0.0);
     let dy = (fy[0] - y).max(y - fy[1]).max(0.0);
     dx.hypot(dy)
@@ -85,12 +90,12 @@ fn dist(x: f64, y: f64) -> f64 {
 
 /// Axial descents (rapid or plunge straight down) under the flange top
 /// with the tool's disc over the flange, before any feed has cut there.
-fn descents_onto_flange(path: &Toolpath) -> Vec<(f64, f64, f64)> {
-    let top = FLANGE.2[1];
+fn descents_onto_flange(fl: Fl, path: &Toolpath) -> Vec<(f64, f64, f64)> {
+    let top = fl.2[1];
     let mut hits = Vec::new();
     for m in &path.moves {
         let axial = m.arc.is_none() && m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z - 1e-6;
-        if m.to.z < top - 1e-6 && axial && m.kind != MoveKind::Feed && dist(m.to.x, m.to.y) < R - 1e-6 {
+        if m.to.z < top - 1e-6 && axial && m.kind != MoveKind::Feed && dist(fl, m.to.x, m.to.y) < R - 1e-6 {
             hits.push((m.to.x, m.to.y, m.to.z));
         } else if m.to.z < top - 1e-6 && m.kind == MoveKind::Feed {
             break;
@@ -107,11 +112,11 @@ fn descents_onto_flange(path: &Toolpath) -> Vec<(f64, f64, f64)> {
 fn an_outside_air_entry_never_goes_down_through_a_flange_the_slices_miss() {
     let mut bad = Vec::new();
     for kind in KINDS {
-        let (w, mut h) = world(true);
+        let (w, mut h) = world(Some(FLANGE));
         match generated(&w, &mut h, kind) {
             Err(e) => assert!(e.contains("no air room"), "{kind:?}: a refusal names the air room: {e}"),
             Ok((path, warns)) => {
-                let hits = descents_onto_flange(&path);
+                let hits = descents_onto_flange(FLANGE, &path);
                 if !hits.is_empty() {
                     bad.push(format!("{kind:?}: axial descents onto the flange: {hits:?}"));
                 }
@@ -140,7 +145,7 @@ fn first_descent(path: &Toolpath) -> Option<(f64, f64)> {
 fn the_air_entry_stands_off_the_whole_stock() {
     for kind in [OpType::Offset2D, OpType::Adaptive2D] {
         for flange in [false, true] {
-            let (w, mut h) = world(flange);
+            let (w, mut h) = world(flange.then_some(FLANGE));
             let path = match generated(&w, &mut h, kind) {
                 Ok((path, _)) => path,
                 // No lead across the flange to the part can be proved in air:
@@ -155,8 +160,33 @@ fn the_air_entry_stands_off_the_whole_stock() {
             let off_body = (-25.0 - x).max(x - 25.0).max(-25.0 - y).max(y - 25.0);
             assert!(off_body >= R - 1e-6, "{kind:?} flange={flange}: the descent ({x}, {y}) stands in the body");
             if flange {
-                assert!(dist(x, y) >= R - 1e-6, "{kind:?}: the descent ({x}, {y}) is over the flange");
+                assert!(dist(FLANGE, x, y) >= R - 1e-6, "{kind:?}: the descent ({x}, {y}) is over the flange");
             }
         }
     }
+}
+
+/// A flange the air beside the body clears: the air entry is kept (the
+/// proof is no blanket refusal), the descent stands off the flange, and
+/// the post gate's thin-stock law holds nothing. One test for each kind,
+/// so that the Adaptive "after" is pinned on its own.
+fn kept_beside_narrow_flange(kind: OpType) {
+    let (w, mut h) = world(Some(NARROW));
+    let (path, warns) = generated(&w, &mut h, kind).unwrap_or_else(|e| panic!("{kind:?}: {e}"));
+    assert!(path.notes.iter().any(|n| n == camcraft_app::machining3d::AIR_ENTRY), "{kind:?}: {:?}", path.notes);
+    assert!(descents_onto_flange(NARROW, &path).is_empty(), "{kind:?}: a descent onto the flange");
+    let (x, y) = first_descent(&path).expect("a descent");
+    assert!(dist(NARROW, x, y) >= R - 1e-6, "{kind:?}: the descent ({x}, {y}) is over the flange");
+    let held: Vec<_> = warns.iter().filter(|w| w.contains("CenterCutPlunge") || w.contains("RapidInStock")).collect();
+    assert!(held.is_empty(), "{kind:?}: {held:?}");
+}
+
+#[test]
+fn offset_keeps_the_air_entry_beside_a_flange_it_clears() {
+    kept_beside_narrow_flange(OpType::Offset2D);
+}
+
+#[test]
+fn adaptive_keeps_the_air_entry_beside_a_flange_it_clears() {
+    kept_beside_narrow_flange(OpType::Adaptive2D);
 }
