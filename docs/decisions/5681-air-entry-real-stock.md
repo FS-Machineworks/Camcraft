@@ -56,6 +56,24 @@ pass it.
   make). A face mill plunging into metal must hold the post, so it gets
   its own blocking variant.
 
+**What it costs on a thin-stock part.** The silhouette is a prism: a
+thin feature reads as stock at every height. Where it stands within
+reach of the level's area, the air plan no longer sees air there. On
+both probes the level is then planned from an entry bore, and the face
+mill takes its named entry law. This happens at every level, including
+the levels above the flange. The output is safe but slower and more
+heavily loaded than an air plan. A stock whose thin feature stands
+outside the cutter's reach keeps the same air plan, because
+reach ∩ silhouette equals reach ∩ footprint.
+
+- *Per-level proof (the stock material above each level,
+  `slice::material_overhead`).* This is exact, and it keeps the air
+  entry on the levels above a flange. It needs the level's Z in the air
+  proof, which means changing `ladder.rs` and the `plan_level`
+  signature. Those are the lines that PR #5631 rewrites. It is dropped
+  here as the follow-up to make after #5631 merges (its
+  `OpenStock::clear` is the natural carrier).
+
 **Scope left open.** (d4) is wired for the 3D Pocket's post gate only, in
 the untilted frame. It reads only the zone that the footprint misses. A
 face-mill plunge inside the footprint is still judged by the motion
