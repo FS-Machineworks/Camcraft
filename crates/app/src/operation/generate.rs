@@ -1150,7 +1150,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 lk = pp.links;
                 path = pocket(&pp)?;
             }
-            super::predrilled_entry::say(&mut path, hole_notes);
+            super::predrilled_typed::say(&mut path, hole_notes, &pp.links.approach, yaw_now);
             // #1449: a typed hole that ends above the deepest cut.
             super::predrilled_typed::deep_enough(&pp.links.approach, &path).map_err(GenError::Invalid)?;
             // #3354: rest machining walks its own rest areas, not the

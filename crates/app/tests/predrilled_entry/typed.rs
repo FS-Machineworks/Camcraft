@@ -321,6 +321,9 @@ fn a_typed_point_keeps_its_world_place_under_a_wcs_yaw() {
         // The first descent to the floor is the entry: down the hole.
         assert!(at_floor.first().is_some_and(world_x4_y0), "origin ({ox}, {oy}) yaw {deg}: the hole is world X4 Y0: {at_floor:?}");
         assert!(noted(&t, "the typed entry point at (4.000, 0.000)"), "the note keeps the typed numbers: {:?}", t.notes);
+        // The descent note names the same world place, never the turned one.
+        assert!(noted(&t, "down the pre-drilled hole at (4.000, 0.000)"), "{:?}", t.notes);
+        assert_eq!(t.notes.iter().filter(|n| n.contains("down the pre-drilled hole at (")).count(), 1, "{:?}", t.notes);
         if (ox, oy, deg) == (0.0, 0.0, 90.0) {
             let nc = std::env::temp_dir().join(format!("camcraft-typed-yaw-{}.nc", std::process::id()));
             let text = posting::post_script(&world, &nc, FANUC).map(|p| p.program).unwrap_or_else(|e| panic!("posts: {e}"));
@@ -342,3 +345,7 @@ fn under_a_wcs_yaw_a_typed_point_outside_the_pocket_is_refused_with_its_own_numb
     let e = model::find_by_name(&world, "P1").expect("op");
     assert!(model::toolpath_of(&world, &e).is_none(), "a refused pocket stores no path");
 }
+
+/// #5781: a project saved before the fix reads Stale and regenerates.
+#[path = "typed_reopen.rs"]
+mod reopen;
