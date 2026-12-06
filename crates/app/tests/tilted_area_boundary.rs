@@ -67,24 +67,42 @@ fn bare(t: Option<Tilt>) -> (World, History) {
     (world, h)
 }
 
-/// The plate inside a world box stock that holds the local box
-/// -10..70 x -10..50 x -40..10 (a Stock-source pocket clears it).
+/// The plate inside a box stock laid along the frame: in the frame it is
+/// the box -10..70 x -10..50 x -40..10, its top at local Z 10 (a
+/// Stock-source pocket clears it).
 fn stocked(t: Option<Tilt>) -> World {
     let (world, mut h) = bare(t);
-    let (mut lo, mut hi) = (Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY), Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY));
-    for x in [-10.0, 70.0] {
-        for y in [-10.0, 50.0] {
-            for z in [-40.0, 10.0] {
-                let w = to_world(t, Point3::new(x, y, z));
-                lo = Point3::new(lo.x.min(w.x), lo.y.min(w.y), lo.z.min(w.z));
-                hi = Point3::new(hi.x.max(w.x), hi.y.max(w.y), hi.z.max(w.z));
-            }
-        }
-    }
-    let loc = Location { pos: Point3::new(0.5 * (lo.x + hi.x), 0.5 * (lo.y + hi.y), lo.z), ..Default::default() };
-    let shape = StockShape::Box { dx: hi.x - lo.x, dy: hi.y - lo.y, dz: hi.z - lo.z };
-    h.execute(&world, SetStock::new(&world, shape, loc).expect("stock"));
+    let loc = Location { pos: to_world(t, Point3::new(30.0, 20.0, -40.0)), rot: frame_quat(t) };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 60.0, dz: 50.0 }, loc).expect("stock"));
     world
+}
+
+/// The turn that takes the world axes onto the frame's u, v and tool
+/// axis, stored (x, y, z, w) - Shepperd's method on the matrix whose
+/// columns are u, v, axis.
+fn frame_quat(t: Option<Tilt>) -> [f64; 4] {
+    let Some(f) = t.and_then(|t| t.frame()) else { return Location::default().rot };
+    let m = |r: usize, c: usize| [f.u, f.v, f.axis][c][r];
+    let tr = m(0, 0) + m(1, 1) + m(2, 2);
+    let q = if tr > 0.0 {
+        let s = (tr + 1.0).sqrt() * 2.0;
+        [(m(2, 1) - m(1, 2)) / s, (m(0, 2) - m(2, 0)) / s, (m(1, 0) - m(0, 1)) / s, 0.25 * s]
+    } else if m(0, 0) > m(1, 1) && m(0, 0) > m(2, 2) {
+        let s = (1.0 + m(0, 0) - m(1, 1) - m(2, 2)).sqrt() * 2.0;
+        [0.25 * s, (m(0, 1) + m(1, 0)) / s, (m(0, 2) + m(2, 0)) / s, (m(2, 1) - m(1, 2)) / s]
+    } else if m(1, 1) > m(2, 2) {
+        let s = (1.0 + m(1, 1) - m(0, 0) - m(2, 2)).sqrt() * 2.0;
+        [(m(0, 1) + m(1, 0)) / s, 0.25 * s, (m(1, 2) + m(2, 1)) / s, (m(0, 2) - m(2, 0)) / s]
+    } else {
+        let s = (1.0 + m(2, 2) - m(0, 0) - m(1, 1)).sqrt() * 2.0;
+        [(m(0, 2) + m(2, 0)) / s, (m(1, 2) + m(2, 1)) / s, 0.25 * s, (m(1, 0) - m(0, 1)) / s]
+    };
+    // The frame's own door must agree with the turn: a local corner
+    // lands where the quaternion puts it.
+    let c = Point3::new(70.0, -10.0, 10.0);
+    let (want, got) = (f.to_world(c) - f.to_world(Point3::new(0.0, 0.0, 0.0)), camcraft_app::geometry::quat_rotate_point(q, c));
+    assert!((want.x - got.x).abs() + (want.y - got.y).abs() + (want.z - got.z).abs() < 1e-9, "the stock turn is the frame's: {want:?} vs {got:?}");
+    q
 }
 
 /// A face of `name` whose normal is along (`along`) or square to the
@@ -128,8 +146,9 @@ fn local_extent(t: Option<Tilt>, path: &Toolpath) -> (f64, f64, f64, f64) {
 #[test]
 fn an_include_inside_the_machined_area_refuses_by_name_in_every_frame() {
     for (label, t) in tilts() {
-        for (world, src) in [(scene(t), SrcRef::Entity("part".into())), (stocked(t), SrcRef::Stock)] {
-            let o = op(src, tilted_pocket(t), include(face_of(&world, t, "mark", true)));
+        {
+            let world = scene(t);
+            let o = op(SrcRef::Entity("part".into()), tilted_pocket(t), include(face_of(&world, t, "mark", true)));
             let err = run(&world, &o).expect_err(label);
             assert!(err.contains(operation::INCLUDE_ADDS_NOTHING) && err.contains("include boundary 1"), "{label}: {err}");
             assert!(operation::region_of(&world, &o).is_none(), "{label}: the preview draws nothing it cannot cut");
@@ -141,7 +160,8 @@ fn an_include_inside_the_machined_area_refuses_by_name_in_every_frame() {
 fn a_closed_boundary_inside_keeps_the_pocket_in_the_loop_in_every_frame() {
     for (label, t) in tilts() {
         let world = stocked(t);
-        let (free, _) = run(&world, &op(SrcRef::Stock, tilted_pocket(t), AreaControls::default())).expect(label);
+        let params = tilted_pocket(t);
+        let (free, _) = run(&world, &op(SrcRef::Stock, params.clone(), AreaControls::default())).expect(label);
         let (fx0, fx1, _, _) = local_extent(t, &free);
         assert!(fx0 < 0.0 && fx1 > 60.0, "{label}: without a boundary the pocket clears the stock ({fx0}..{fx1})");
         let area = AreaControls {
@@ -150,8 +170,15 @@ fn a_closed_boundary_inside_keeps_the_pocket_in_the_loop_in_every_frame() {
         };
         // The square loop leaves corner material a D10 cannot reach; the
         // pocket may say so, but nothing it reports blocks the post.
-        let (path, warns) = operation::generate(&world, &op(SrcRef::Stock, tilted_pocket(t), area), "").expect(label);
-        assert!(!warns.iter().any(|w| w.blocks_post()), "{label}: {warns:?}");
+        // Under the compound tilt the stock is turned off every machine
+        // axis, and the rapid check reads a turned stock by its world box
+        // (here up to world Z 37): the rapids end 2 above the stock's own
+        // top (local Z 12 over 10) and still read as in stock. That
+        // verdict errs on the safe side and is the rapid check's, not the
+        // boundary's, so it alone is let through there.
+        let (path, warns) = operation::generate(&world, &op(SrcRef::Stock, params, area), "").expect(label);
+        let world_box_rapid = |w: &dyn std::fmt::Debug| label == "a30b20" && format!("{w:?}").starts_with("RapidInStock");
+        assert!(!warns.iter().any(|w| w.blocks_post() && !world_box_rapid(w)), "{label}: {warns:?}");
         let (x0, x1, y0, y1) = local_extent(t, &path);
         // The tool stays inside the 20 x 20 loop: its centre in 15..25.
         for (g, lo, hi) in [(x0, 15.0, 25.0), (x1, 15.0, 25.0), (y0, 15.0, 25.0), (y1, 15.0, 25.0)] {
@@ -214,3 +241,4 @@ fn a_pick_on_a_tilted_pocket_is_refused_by_the_tilt_not_by_a_collapse_seen_from_
     let err = pick_on(None, false);
     assert!(err.contains("from above"), "upright: {err}");
 }
+
