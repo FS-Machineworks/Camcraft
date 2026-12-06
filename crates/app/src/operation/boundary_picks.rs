@@ -140,16 +140,26 @@ pub fn boundary_pick_shape(world: &World, setup: Option<&str>, picks: &[GeoSel],
 /// The Apply door for the Boundary group: an include / exclude whose
 /// picks spell an open chain, named with its entry number and the two
 /// ways out. `None` when every picked include / exclude closes (or does
-/// not resolve at all - generation names that, as before).
+/// not resolve at all - generation names that, as before). #5640: a
+/// boundary (open, include or exclude) seen edge-on along the operation's
+/// tool axis is refused here too - it bounds no area in that plane.
 #[must_use]
 pub fn area_pick_issue(world: &World, setup: Option<&str>, area: &AreaControls, params: &OpParams) -> Option<String> {
+    if let Some(o) = &area.open
+        && let Some(why) = edge_on(&boundary_pick_shape(world, setup, &o.picks, params))
+    {
+        return Some(format!("the Open boundary {why}"));
+    }
     area.extra.iter().enumerate().find_map(|(i, b)| {
         let BoundaryShape::Picks(p) = &b.shape else {
             return None;
         };
+        let role = if b.mode == BoundaryMode::Include { "Include" } else { "Exclude" };
         let shape = boundary_pick_shape(world, setup, p, params);
+        if let Some(why) = edge_on(&shape) {
+            return Some(format!("boundary {} ({role}) {why}", i + 1));
+        }
         shape.is_open().then(|| {
-            let role = if b.mode == BoundaryMode::Include { "Include" } else { "Exclude" };
             format!(
                 "boundary {} ({role}) is an open chain ({}) - an include / exclude must enclose an area: Shift-click or 'Extend to loop' to close it, or set its role to Open",
                 i + 1,
@@ -157,6 +167,18 @@ pub fn area_pick_issue(world: &World, setup: Option<&str>, area: &AreaControls, 
             )
         })
     })
+}
+
+/// The tail of the door refusal of a pick that collapses seen along the
+/// tool axis; a ring only the stitcher closed is an edge pick in
+/// progress (#1726) and passes, as at the selection door.
+fn edge_on(shape: &PickShape) -> Option<String> {
+    match shape {
+        PickShape::Invalid(why) if why.contains(LINE_FROM_ABOVE) && !why.contains(STITCHED_RIM) => {
+            Some(format!("is seen edge-on along the operation's tool axis and bounds no area there: {why}"))
+        }
+        _ => None,
+    }
 }
 
 /// Why the operation's area controls refuse as the world stands (the

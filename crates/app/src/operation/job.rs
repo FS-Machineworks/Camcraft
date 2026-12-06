@@ -296,10 +296,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     // is not what was picked. Refused by name, never silently cut as
     // a projection.
     if frame.is_some() && matches!(op.src, SrcRef::Selection(_)) {
-        return Err(GenError::Invalid(
-            "a tilted plane cannot yet index a picked selection - pick a whole model instead"
-                .into(),
-        ));
+        return Err(GenError::Invalid(TILTED_SELECTION.into()));
     }
 
     // The arm-scoped world reads, precomputed under the same guards
