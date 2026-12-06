@@ -43,11 +43,13 @@ fn params(kind: OpType) -> OpParams {
     if let OpParams::Pocket { strategy, .. } = &mut p {
         *strategy = PocketStrategy::OffsetRings;
     }
-    if kind == OpType::Offset2D {
-        p = operation::retype_params(&p, OpType::Offset2D.ordinal());
+    if kind != OpType::Pocket {
+        p = operation::retype_params(&p, kind.ordinal());
     }
     match &mut p {
-        OpParams::Pocket { pass_start, entry, stepdown, .. } | OpParams::Offset2D { pass_start, entry, stepdown, .. } => {
+        OpParams::Pocket { pass_start, entry, stepdown, .. }
+        | OpParams::Offset2D { pass_start, entry, stepdown, .. }
+        | OpParams::Adaptive2D { pass_start, entry, stepdown, .. } => {
             *pass_start = PassStart::Outside;
             *entry = Entry3D::Arc;
             *stepdown = 10.0;
@@ -125,5 +127,18 @@ fn without_the_flange_the_air_entry_stays() {
         let (w, mut h) = world(false);
         let (path, _) = generated(&w, &mut h, kind).unwrap_or_else(|e| panic!("{kind:?}: {e}"));
         assert!(path.notes.iter().any(|n| n == camcraft_app::machining3d::AIR_ENTRY), "{kind:?}: {:?}", path.notes);
+    }
+}
+
+#[test]
+fn probe_print() {
+    for kind in [OpType::Pocket, OpType::Offset2D, OpType::Adaptive2D] {
+        for fl in [false, true] {
+            let (w, mut h) = world(fl);
+            match generated(&w, &mut h, kind) {
+                Err(e) => println!("PROBE {kind:?} flange={fl}: REFUSED {e}"),
+                Ok((p, wn)) => println!("PROBE {kind:?} flange={fl}: ok notes={:?} hits={:?} warns={wn:?} first_plunges={:?}", p.notes, descents_onto_flange(&p), p.moves.iter().filter(|m| m.kind != MoveKind::Feed && m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z - 1e-6).take(4).map(|m| (m.to.x, m.to.y, m.to.z)).collect::<Vec<_>>()),
+            }
+        }
     }
 }
