@@ -9,7 +9,8 @@ use camcraft_cl::geometry::Point3;
 
 /// Sagitta of the chords that the envelope is measured on, mm.
 const CHORD_TOL_MM: f64 = 0.002;
-/// Tolerance of chaining, level tests and the height compare, mm.
+/// Tolerance of the level tests, the pass-depth merge and the retract/clearance compare, mm.
+/// Chaining is exact (`!=`): a gap of any size is `Unchained`.
 const EPS: f64 = 1e-6;
 
 /// work = (world - origin) * sign; each sign is 1.0 or -1.0.
@@ -145,7 +146,37 @@ pub fn plan_op(path: &Toolpath, facts: &OpFacts<'_>, frame: &PlanFrame) -> Resul
     if !cycles_agree(path) {
         return unsupported("a cycle that does not fit its moves");
     }
+    mapped_finite(path, facts, frame).map_err(|at| match at {
+        Some(at) => PlanError::NonFinite { op: op(), at },
+        None => PlanError::BadFacts { op: op() },
+    })?;
     Ok(build(path, facts, frame))
+}
+
+/// The frame can overflow a finite input to inf: check every mapped value.
+/// `Err(Some(i))` names the move or cycle start, `Err(None)` a height.
+fn mapped_finite(path: &Toolpath, facts: &OpFacts<'_>, frame: &PlanFrame) -> Result<(), Option<usize>> {
+    let ok3 = |p: Point3| p.x.is_finite() && p.y.is_finite() && p.z.is_finite();
+    for (i, raw) in path.moves.iter().enumerate() {
+        let m = map_move(raw, frame);
+        let arc_ok = m.arc.is_none_or(|a| a.center.x.is_finite() && a.center.y.is_finite());
+        if !(ok3(m.from) && ok3(m.to) && arc_ok) {
+            return Err(Some(i));
+        }
+    }
+    for c in &path.cycles {
+        let lo = map_point(Point3::new(c.xy.x, c.xy.y, c.r_z), frame);
+        let bottom = map_point(Point3::new(c.xy.x, c.xy.y, c.bottom_z), frame);
+        if !(ok3(lo) && ok3(bottom)) {
+            return Err(Some(c.first_move));
+        }
+    }
+    let z = |v: f64| (v - frame.origin[2]) * frame.sign[2];
+    if z(facts.clearance_z).is_finite() && z(facts.retract_z).is_finite() {
+        Ok(())
+    } else {
+        Err(None)
+    }
 }
 
 fn check_facts(facts: &OpFacts<'_>, f: &PlanFrame) -> Result<(), ()> {
@@ -165,10 +196,10 @@ fn cycle_finite(c: &camcraft_cl::cl::Cycle) -> bool {
     [c.xy.x, c.xy.y, c.r_z, c.bottom_z].iter().all(|v| v.is_finite())
 }
 
-/// The cycles are in move order and each starts inside the chain.
+/// The cycles are in strict move order (one hole for each first move) and each starts inside the chain.
 fn cycles_agree(path: &Toolpath) -> bool {
     let n = path.moves.len();
-    path.cycles.iter().all(|c| c.first_move < n) && path.cycles.windows(2).all(|w| w[0].first_move <= w[1].first_move)
+    path.cycles.iter().all(|c| c.first_move < n) && path.cycles.windows(2).all(|w| w[0].first_move < w[1].first_move)
 }
 
 /// One world point in the work frame.
@@ -229,7 +260,9 @@ fn build(path: &Toolpath, facts: &OpFacts<'_>, frame: &PlanFrame) -> OpPlan {
             (_, Some(k)) => PlanKind::HoleCut(k),
             (_, None) => PlanKind::Cut,
         };
-        let level = (m.to.z - m.from.z).abs() <= EPS;
+        // A vertical arc moves in Z whatever its end points say: only a flat move is a level pass.
+        let flat_plane = m.arc.is_none_or(|a| a.plane == ArcPlane::Xy);
+        let level = flat_plane && (m.to.z - m.from.z).abs() <= EPS;
         let travels = m.arc.is_some() || (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > EPS;
         if kind != PlanKind::Rapid && level && travels {
             depths.push(m.to.z);
