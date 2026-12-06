@@ -325,13 +325,13 @@ fn paint_glyph(ui: &mut Ui, icons: Option<&IconSet>, row: &Row, label: Option<Re
 fn name_controls(ui: &mut Ui, row: &Row, id: NodeId, out: &solidcraft_ui_kit::browser::RowOut, rect: Rect) {
     if let Some(eye) = out.eye_rect.filter(|r| r.is_positive()) {
         let verb = if row.hidden { "Show" } else { "Hide" };
-        let r = ui.interact(eye, ui.id().with(("browser-eye", id)), egui::Sense::hover());
+        let r = ui.interact(eye, ui.scope_id().with(("browser-eye", id)), egui::Sense::hover());
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{verb} {}", row.label)));
     }
     if let (Kind::ModelGroup(open), Some(at)) = (row.kind, out.fold_at) {
         let verb = if open { "Collapse" } else { "Expand" };
         let fold = Rect::from_center_size(pos2(at.x, rect.center().y), vec2(12.0, rect.height())).intersect(rect);
-        let r = ui.interact(fold, ui.id().with(("browser-fold", id)), egui::Sense::hover());
+        let r = ui.interact(fold, ui.scope_id().with(("browser-fold", id)), egui::Sense::hover());
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{verb} model group {}", row.label)));
     }
 }

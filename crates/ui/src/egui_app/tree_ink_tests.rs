@@ -46,6 +46,7 @@ fn a_failed_state_glyph_keeps_the_error_ink_on_a_selected_row() {
     use std::collections::HashMap;
 
     use solidcraft_ui_kit::browser::BrowserState;
+    use egui_kittest::kittest::Queryable;
 
     use super::browser_kit::{self, show_issues_label};
     use super::browser_tree::Leaf;
