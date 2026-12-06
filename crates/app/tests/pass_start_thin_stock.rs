@@ -20,9 +20,9 @@ use camcraft_app::tools::Tool;
 
 /// The flange: 1 mm thick at Z 30..31, out to Y -45 and X +-60 (the body is +-25).
 const FLANGE: Fl = ([-60.0, 60.0], [-45.0, 25.0], [30.0, 31.0]);
-/// A flange that only sticks out of the -Y side (X within the body): the
+/// A flange that sticks 5 mm out of the -Y side only (X within the body): the
 /// air beside it on +X stays clear, so an air entry there is proved.
-const NARROW: Fl = ([-25.0, 25.0], [-45.0, 25.0], [30.0, 31.0]);
+const NARROW: Fl = ([-25.0, 25.0], [-30.0, 25.0], [30.0, 31.0]);
 
 /// A box `[x0, x1] x [y0, y1] x [z0, z1]`.
 type Fl = ([f64; 2], [f64; 2], [f64; 2]);
