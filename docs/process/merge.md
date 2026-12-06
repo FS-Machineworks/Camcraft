@@ -253,8 +253,8 @@ skill and this layer disagree, this layer is correct.
     later `Maintainer:` line on #681 revokes the order.
   - While the line is in force, these three rules do not apply on `main`:
     1. The cap of four PRs in a batch (**Merge batches are small**).
-    2. The rule that a PR under the safety floor merges alone, as a batch
-       of one (**Merge batches are small**).
+    2. The rule that a PR under the safety floor merges alone or in a
+       safety train (**Merge batches are small**).
     3. The free-runner check and the wait for a listed run of the
        **Post-merge hold**, before the bulk and between its merges. A run
        that holds still stops the bulk, and a red run is still a red main.
@@ -319,7 +319,10 @@ skill and this layer disagree, this layer is correct.
 
 - **Merge trains.** A train puts reviewed PRs on one branch. It merges to
   `main` as one merge commit and gets one post-merge run. The merger uses a
-  train when two or more PRs can merge. One PR merges alone, as before.
+  train when two or more PRs can ride and a train can be built. A PR that
+  does not ride, a wave 2 PR, and each PR when no train can be built,
+  merge one by one, as **Merge batches are small** and **Refresh only at
+  merge time** say.
   - No test suite runs on a train. Each rider has its counted review, and
     the post-merge run tests the train on `main`.
   - A train gives a rider no right. Each rule of "Merge law" stays for each
@@ -395,8 +398,9 @@ skill and this layer disagree, this layer is correct.
   - If `main` moved and the train PR is still `MERGEABLE`, it merges as it
     is. If it is `CONFLICTING`, the builder builds a new train.
   - For the **Post-merge hold** and for **Merge batches are small**, a
-    train is one merge. For the **Review audit**, a train is one merge
-    batch.
+    train is one merge. For the **Review audit**, each group of at most
+    four riders of a train is one merge batch, in the order of the train.
+    Thus each rider keeps the audit rate that it had in a batch of four.
   - After the merge, GitHub shows each rider as merged and closes its
     issues. The merger confirms this for each rider, posts the merge
     comment on each rider with the train PR and the review that it relies
@@ -408,14 +412,21 @@ skill and this layer disagree, this layer is correct.
   - The `FAIL` row names the step. The fixer finds the rider from the
     files of that step. If that does not name one rider, the fixer runs
     only the red step (`cargo xtask gate batch --only "<step>"`) on the
-    merge commits of the riders, in the order of the train, by halves: at
-    most 3 runs for 8 riders.
+    merge commits of the riders, in the order of the train, by halves. It
+    runs each step in its own worktree at that merge commit, never in the
+    main checkout. For one red rider this is at most 3 runs for 8 riders.
+    With two red riders, it continues in each half that is still red.
   - The fix is a fix of that rider on `main`, or `git revert -m 1 <merge
     commit of the rider>`. If no rider is found, the fix is `git revert -m
     1 <train merge commit>`.
-  - A reverted rider is merged for GitHub. Its author opens a new PR with
-    the revert of the revert and the fix. It needs a review of the fix
-    only.
+  - **Reverted rider.** A reverted rider is merged for GitHub, but its code
+    is not on `main`. The fixer reopens each issue of that rider, with one
+    comment that names the revert. Its author opens a new PR: its first
+    commit is an exact revert of the revert, and the fix comes after it.
+    The review of that PR checks that the first commit is exact (the
+    output of `git diff <revert> <revert>^` and of `git diff <first
+    commit>^ <first commit>` is the same), then reviews the fix at the
+    level of the PR.
 
 ### Conflicts and refresh
 
@@ -447,9 +458,13 @@ skill and this layer disagree, this layer is correct.
   merge-ready`). The planner simulates the merges with `git merge-tree` and
   gives the order. Wave 1 merges with no refresh and no delta review, as a
   train or in batches (**Merge trains**, **Merge batches are small**). A
-  wave 2 PR rides in the train where **Train build** permits its conflict.
-  Each other wave 2 PR is refreshed against the main of that moment, one PR
-  at a time, and each PR merges before the next refresh.
+  wave 2 PR does not ride: the builder does not resolve a conflict of a PR
+  with `main`. A wave 2 PR is refreshed as before (**Conflicted PRs are
+  re-merged by their author; the maintainer re-checks**), against the main
+  of that moment, one PR at a time. Each wave 2 PR merges alone before the
+  next refresh. A refreshed PR can ride in a later train only when its
+  refresh got the review that its class needs and the plan puts it in
+  wave 1.
 
 ### Trust
 
