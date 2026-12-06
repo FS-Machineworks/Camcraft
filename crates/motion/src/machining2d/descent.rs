@@ -137,10 +137,7 @@ pub(super) fn plan_core(arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, z: f64, p
     let d = plan_arm(arm, zig, l, leg, z, prev_z, m);
     // #5612: the default-angle ramp that fits nowhere - a helix by name,
     // else refused by name; never the steep chord or a plunge.
-    if arm == Entry3D::Ramp
-        && !zig
-        && !m.ring_zig
-        && !m.links.approach.ramp_zigs()
+    if no_angle_ramp(arm, zig, m)
         && let Descent::Sub(why) = d
     {
         return match plan_arm(Entry3D::Helix, false, l, leg, z, prev_z, m) {
@@ -166,6 +163,12 @@ pub(super) fn plan_core(arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, z: f64, p
         return Descent::Named(Box::new(r), format!("{NOT_CENTER_CUTTING} ({why}) - ramp along the first cut instead"));
     }
     Descent::Refused(format!("{CENTER_CUT_REFUSAL} - {why}, and no helix or ramp fits onto Z {z:.3}"))
+}
+
+/// #5612: an entry Ramp with no angle (not a transition, ring or Bore ramp):
+/// level entries and pass restarts alike ramp at 3 deg, else helix, else refuse.
+pub(super) fn no_angle_ramp(arm: Entry3D, zig: bool, m: &Motion) -> bool {
+    arm == Entry3D::Ramp && !zig && !m.ring_zig && !m.links.approach.ramp_zigs()
 }
 
 /// The ramp fallback: the zig-zag along the first cut at the entry's

@@ -18,6 +18,14 @@ ramp angle (neither `links.ramp_angle` for the entry nor
    new `approach::RAMP_ENTRY_REFUSAL`, which the ladder's
    `approach::refusal` turns into the operation's error.
 
+5. The same rule holds for every entry of a no-angle Ramp, not only the
+   level entry (review of #5742): a pass restart into a later piece of
+   the area (`entry_restart`) takes the ramp along the pass, else a helix
+   that closes on or links to the start clear of every cut, named, else
+   the `RAMP_ENTRY_REFUSAL`; and a helix stand-in that crosses an earlier
+   cut (`helix_cross_fallback`) is refused by name instead of diving. One
+   predicate, `descent::no_angle_ramp`, decides it for all three places.
+
 **Why.** The issue's "Done means": no descent steeper than 3 deg when no
 ramp angle is set, as the ring and Bore entries already do. A steep chord
 or a substituted plunge into solid is a silent wrong answer (Prime
@@ -37,9 +45,11 @@ the entry family (M11.3), so nothing new is invented.
 
 **Not changed (scope).** A Ramp entry with a ramp angle set keeps its
 behaviour (the zig-zag at that angle, a named dive where the first cut is
-too short). The ring and Bore ramps, the Ramp level transition, and the
-named restart plunge at a pass start inside a level (#2265) are unchanged.
+too short). The ring and Bore ramps (a centre-cutting cutter keeps its
+axial plunge on a hole's axis, pinned by `bore_entry`), the Ramp level
+transition, and the named restart plunge of the other entries (#2265)
+are unchanged.
 
-**Cost to change later.** Small: the rule lives in `plan_arm` and
-`plan_core` of `crates/motion/src/machining2d/descent.rs`; a per-tool ramp
+**Cost to change later.** Small: the rule lives in `plan_arm`, `plan_core` and
+`no_angle_ramp` of `crates/motion/src/machining2d/descent.rs`; a per-tool ramp
 limit (#5447) would replace the constant at that one place.

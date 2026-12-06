@@ -231,3 +231,40 @@ fn a_set_ramp_angle_is_unchanged() {
     let t = pocket(&r, &p).expect("valid");
     assert_rides_default_angle(&t, &r, "angle 3 set");
 }
+
+/// Two pockets in one operation, X 0..40 and 50..90: the second is entered
+/// by a pass restart (a later piece of the area), not by the level entry.
+fn two_regions(second_x1: f64, second_y1: f64) -> Region {
+    let sq = |x0: f64, x1: f64, y1: f64| Loop::new(vec![Point2::new(x0, 0.0), Point2::new(x1, 0.0), Point2::new(x1, y1), Point2::new(x0, y1)]).expect("loop");
+    Region::new(vec![sq(0.0, 40.0, 30.0), sq(50.0, second_x1, second_y1)]).expect("region")
+}
+
+/// Review of #5742: the later region's no-angle Ramp entry (a pass restart)
+/// takes the level entry's one rule - no 3 deg ramp fits the leg limit, so
+/// a helix stands in by name; never a plunge into the untouched stock.
+#[test]
+fn a_later_region_takes_the_same_no_angle_ramp_rule_on_its_pass_restart() {
+    let r = two_regions(90.0, 30.0);
+    let mut p = report(PocketStrategy::OffsetRings);
+    p.links.approach = Approach { ramp_max_len: 0.1, ..p.links.approach };
+    let t = pocket(&r, &p).expect("a helix stands in on both regions");
+    let (_, axial) = descents(&t, &planes(-15.0));
+    assert_eq!(axial, 0, "a plunge into solid; notes {:?}", t.notes);
+    assert!(!t.notes.iter().any(|n| n.contains("plunged into material")), "{:?}", t.notes);
+    let restarts = t.notes.iter().filter(|n| n.contains("is in material and") && n.contains("helix entry instead")).count();
+    assert!(restarts > 0, "the second region's restart is not a named helix: {:?}", t.notes);
+    // The second region is cut, down to the floor.
+    assert!(t.moves.iter().any(|m| m.kind == MoveKind::Feed && m.to.x > 50.0 && (m.to.z + 15.0).abs() < 1e-9), "{:?}", t.notes);
+    assert_eq!(check(&t, &r), Vec::new(), "{:?}", t.notes);
+}
+
+/// The same with a second region too small for a helix: refused by name.
+#[test]
+fn a_later_region_with_no_ramp_and_no_helix_is_refused_by_name() {
+    let r = two_regions(60.5, 10.5);
+    let mut p = report(PocketStrategy::OffsetRings);
+    p.links.approach = Approach { ramp_max_len: 0.1, ..p.links.approach };
+    p.helix_radius = 3.0;
+    let err = pocket(&r, &p).expect_err("refused, not plunged");
+    assert!(format!("{err:?}").contains(RAMP_ENTRY_REFUSAL), "{err:?}");
+}
