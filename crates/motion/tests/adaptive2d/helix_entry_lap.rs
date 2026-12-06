@@ -160,8 +160,15 @@ fn lap_volumes(entry: &Toolpath, centre: Point2) -> Vec<f64> {
 /// The lap after the helix holds the planner's cap, or the pocket is
 /// refused by name; a path never carries a lap above the cap.
 fn assert_lap_held(load: f64, floor: f64, pitch: f64) {
+    assert_lap_held_by(load, floor, pitch, 25.4);
+}
+
+/// The same, with a stepdown: the cap is that of the shallowest bite of the ladder.
+fn assert_lap_held_by(load: f64, floor: f64, pitch: f64, stepdown: f64) {
     let region = pocket_region();
-    let path = match pocket(&region, &params(load, floor, pitch)) {
+    let mut p = params(load, floor, pitch);
+    p.stepdown = stepdown;
+    let path = match pocket(&region, &p) {
         Ok(path) => path,
         Err(e) => {
             let said = e.to_string();
@@ -172,7 +179,9 @@ fn assert_lap_held(load: f64, floor: f64, pitch: f64) {
     let (entry, c, _) = entry_of(&path);
     // The plan's own budget for one mm of its path: the load times the
     // diameter times the depth of the level; its cap is twice that.
-    let cap = OVERLOAD_CAP * load * D * (TOP - floor);
+    let ladder = camcraft_motion::machining2d::cut_levels(TOP, floor, stepdown).expect("ladder");
+    let least = ladder.iter().fold((TOP, f64::INFINITY), |(above, m), z| (*z, m.min(above - z))).1;
+    let cap = OVERLOAD_CAP * load * D * least;
     let worst = lap_volumes(&entry, c).into_iter().fold(0.0_f64, f64::max);
     assert!(
         worst <= cap * 1.1,
@@ -197,4 +206,11 @@ fn a_level_too_shallow_for_a_minimum_pitch_holds_the_cap_or_is_refused() {
 fn a_stated_pitch_above_the_cap_is_held_to_the_cap() {
     // A pitch of 3 mm left a lap of 16 mm3 per mm against a cap of 10.2.
     assert_lap_held(0.10, FLOOR, 3.0);
+}
+
+#[test]
+fn a_short_last_level_holds_its_own_cap() {
+    // Floor -4.3 with a 2 mm step: levels at 2 mm, 2 mm and a last bite of 0.3 mm.
+    // One pitch serves each helix, so it follows the shallowest bite.
+    assert_lap_held_by(0.10, -4.3, 0.0, 2.0);
 }

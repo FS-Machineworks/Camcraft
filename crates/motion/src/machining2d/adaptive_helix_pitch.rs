@@ -12,6 +12,7 @@
 //! of the optimal load times the depth of the level); no vendor material.
 
 use super::adaptive::OVERLOAD_CAP;
+use super::equal_steps::cut_levels_for;
 use super::gen_error::GenError;
 use super::pocket::PocketParams;
 use super::pocket_strategy::PocketStrategy;
@@ -23,11 +24,23 @@ use crate::links::helix_turns;
 /// helix entry, or each pitch is already inside the cap.
 pub(super) type Capped = (PocketParams, String);
 
-/// The most volume that the lap may take for each mm of its path, divided by
-/// the width of the cutter and the depth of the level: the cap pitch (mm).
+/// The cap pitch (mm): the planner's cap for one mm of lap path, divided by
+/// the width of the cutter, for the SHALLOWEST bite of the ladder that the
+/// pocket cuts (a short last level has the tightest cap, and one pitch is
+/// shared by each helix). A ladder that cannot be built has no cap here: the
+/// pocket refuses it by its own law.
 fn cap_pitch(p: &PocketParams) -> Option<f64> {
-    let depth = p.stepdown.min(p.top_z - p.bottom_z);
-    let cap = OVERLOAD_CAP * p.optimal_load * depth;
+    let zs = cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown).ok()?;
+    let mut above = p.top_z;
+    let mut least = f64::INFINITY;
+    for z in zs {
+        let bite = above - z;
+        if bite > 1e-9 {
+            least = least.min(bite);
+        }
+        above = z;
+    }
+    let cap = OVERLOAD_CAP * p.optimal_load * least;
     (cap.is_finite() && cap > 0.0).then_some(cap)
 }
 

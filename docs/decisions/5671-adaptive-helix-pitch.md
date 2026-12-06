@@ -17,6 +17,8 @@ each mm against a cap of 10.2. Both are closed by the one law above. Two
 regressions pin them. The debug fixture is now a 50 x 34 mm pocket, so that
 the pins run inside the test budget.
 
+**Review fix 2 (PR #5807).** One pitch serves each helix of the pocket, so it follows the shallowest bite of the real ladder (`cut_levels_for`), not the stepdown. A short last level (floor -4.3 with a 2 mm step: 2, 2 and 0.3 mm) then holds its own cap too. Pin: `a_short_last_level_holds_its_own_cap`.
+
 **Cause.** The helix leaves a ramp ring up to one pitch deep. The flat lap
 after it removes that ring in one pass. The plan reads the bore as cut to
 full depth, so it never sees the lap. On the pocket of the report (140 x 74
