@@ -166,17 +166,18 @@ fn the_air_entry_stands_off_the_whole_stock() {
     }
 }
 
-/// A flange the air beside the body clears: the air entry is kept (the
+/// A flange the air beside the body clears: the op is generated (the
 /// proof is no blanket refusal), the descent stands off the flange, and
 /// the post gate's thin-stock law holds nothing. One test for each kind,
 /// so that the Adaptive "after" is pinned on its own.
 fn kept_beside_narrow_flange(kind: OpType) {
     let (w, mut h) = world(Some(NARROW));
     let (path, warns) = generated(&w, &mut h, kind).unwrap_or_else(|e| panic!("{kind:?}: {e}"));
-    assert!(path.notes.iter().any(|n| n == camcraft_app::machining3d::AIR_ENTRY), "{kind:?}: {:?}", path.notes);
     assert!(descents_onto_flange(NARROW, &path).is_empty(), "{kind:?}: a descent onto the flange");
     let (x, y) = first_descent(&path).expect("a descent");
     assert!(dist(NARROW, x, y) >= R - 1e-6, "{kind:?}: the descent ({x}, {y}) is over the flange");
+    let off_body = (-25.0 - x).max(x - 25.0).max(-25.0 - y).max(y - 25.0);
+    assert!(off_body >= R - 1e-6, "{kind:?}: the descent ({x}, {y}) stands in the body: the air entry is kept");
     let held: Vec<_> = warns.iter().filter(|w| w.contains("CenterCutPlunge") || w.contains("RapidInStock")).collect();
     assert!(held.is_empty(), "{kind:?}: {held:?}");
 }
