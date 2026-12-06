@@ -11,6 +11,7 @@ use camcraft_app::units;
 
 use crate::state::State;
 
+use super::super::heights_row::Reading;
 use super::super::op_tabs::{SEC_ACCURACY, SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, SEC_LEADS, SEC_PASSES};
 
 const DOT: &str = " \u{b7} ";
@@ -59,14 +60,19 @@ pub(crate) fn summary(state: &State, sec: usize) -> String {
                 .and_then(|e| model::operation_of(&state.world, &e))
                 .and_then(|o| o.setup);
             let src = state.op_ui.src();
-            let mut world_z = false;
+            let (mut world_z, mut axis) = (false, false);
             let mut z = |h| {
-                let (t, claim) = super::super::heights_row::summary_z(&state.world, setup.as_deref(), Some(&src), *tilt, h);
-                world_z |= !claim;
+                let (t, reading) = super::super::heights_row::summary_z(&state.world, setup.as_deref(), Some(&src), *tilt, h);
+                world_z |= reading == Reading::World;
+                axis |= reading == Reading::Axis;
                 t
             };
             let (c, t, b) = (z(clearance_z), z(top_z), z(bottom_z));
-            let tail = if world_z { " (world Z)" } else { "" };
+            let tail = match (world_z, axis) {
+                (true, _) => " (world Z)",
+                (false, true) => " (tool axis)",
+                (false, false) => "",
+            };
             format!("Clearance {c}{DOT}Top {t}{DOT}Bottom {b}{tail}")
         }
         SEC_PASSES => {

@@ -132,18 +132,23 @@ pub(super) fn height_row(
     });
 }
 
-/// The text a folded Heights group shows for one height: the program Z
-/// where a claim is allowed, else world Z, `?` when unresolved. The flag
-/// is false when a world Z was used.
+/// The text a folded Heights group shows for one height, and how it reads:
+/// the program Z where a claim is allowed (`Claim`), the value along the
+/// tool axis for a tilted operation (`Axis`, as the open row), else world Z
+/// (`World`), `?` when unresolved (`Unresolved`).
 #[must_use]
-pub(super) fn summary_z(world: &World, setup: Option<&str>, src: Option<&SrcRef>, tilt: Option<Tilt>, h: &Height) -> (String, bool) {
+pub(super) fn summary_z(world: &World, setup: Option<&str>, src: Option<&SrcRef>, tilt: Option<Tilt>, h: &Height) -> (String, Reading) {
     let u = units::of(world);
+    let tilted = operation::OpFrame::new(setup.map(str::to_owned), tilt).checked_frame().ok().flatten().filter(|f| !f.is_upright());
     match crate::height_memo::height(world, setup, src, tilt, *h) {
-        Ok(z) => match program_z(world, setup, z) {
-            Some(p) => (units::len(p, u, 3), true),
-            None => (units::len(z, u, 3), false),
+        Ok(z) => match tilted {
+            Some(f) => (units::len(z - f.origin.z, u, 3), Reading::Axis),
+            None => match program_z(world, setup, z) {
+                Some(p) => (units::len(p, u, 3), Reading::Claim),
+                None => (units::len(z, u, 3), Reading::World),
+            },
         },
-        Err(_) => ("?".to_owned(), true),
+        Err(_) => ("?".to_owned(), Reading::Unresolved),
     }
 }
 

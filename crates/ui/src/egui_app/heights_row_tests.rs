@@ -126,3 +126,18 @@ fn the_result_reads_the_same_plane_as_the_row_echo() {
     assert!(echo.contains(&v), "{echo}");
     assert!(r.text.contains(&v), "with the WCS at 0 the program Z is the world Z: {}", r.text);
 }
+
+#[test]
+fn a_tilted_operation_reads_the_same_along_the_tool_axis_in_the_summary_and_the_row() {
+    let state = wcs_at(5.0, 0.0);
+    let h = fixed(7.5);
+    let tilt = Some(camcraft_app::operation::Tilt { basis_version: 1, a_deg: 30.0, b_deg: 0.0, origin: [0.0, 0.0, 2.0] });
+    let r = result(&state.world, None, None, tilt, &h);
+    assert_eq!(r.reading, Reading::Axis, "{}", r.text);
+    let (text, reading) = super::summary_z(&state.world, None, None, tilt, &h);
+    assert_eq!(reading, Reading::Axis, "{text}");
+    assert!(r.text.contains(&text), "the folded value {text} is the open row's value: {}", r.text);
+    // An upright operation still reads the program Z.
+    let (_, upright) = super::summary_z(&state.world, None, None, None, &h);
+    assert_eq!(upright, Reading::Claim);
+}

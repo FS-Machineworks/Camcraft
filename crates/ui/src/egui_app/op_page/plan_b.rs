@@ -20,7 +20,7 @@ use crate::start_exit_pick::{self, StartExitAct, act_id, armed_id};
 use crate::state::State;
 
 use super::super::colorvision::text_inks;
-use super::super::layout::{banner_details, list_row, prop_grid};
+use super::super::layout::{banner_details, banner_key, list_row, prop_grid};
 use super::super::op_tabs::{SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, SEC_LEADS, has_section};
 use super::super::theme::Tokens;
 use super::actions::{Verbs, actions};
@@ -42,7 +42,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     menu::rename_editor(ui, state, target);
 
     // B. Status band, only for an operation that exists.
-    let key = ui.make_persistent_id(("camcraft.banner", "op_status"));
+    let key = banner_key(ui, "op_status");
     let entity = model::find_by_name(&state.world, target);
     let os = entity.as_ref().filter(|_| exists).map(|e| OperationState::of(&state.world, e));
     let mut details = Vec::new();

@@ -67,8 +67,10 @@ pub fn status_banner_located(ui: &mut Ui, id: &str, line: &str, ink: Color32, de
     if open { banner_details(ui, key, details, links) } else { None }
 }
 
-/// The key of a status banner's open flag (view state): the banner and the
-/// operation page's status band (#5502) share it for one `id`.
+/// The key of a status banner's open flag (view state). The banner and the
+/// operation page's status band (#5502) build it the same way, but in
+/// different parents, so they do not share the flag in practice; the band's
+/// flag is one for all operations.
 pub fn banner_key(ui: &Ui, id: &str) -> egui::Id {
     ui.make_persistent_id(("camcraft.banner", id))
 }

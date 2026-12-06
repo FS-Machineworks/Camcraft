@@ -83,3 +83,31 @@ fn a_long_failure_reason_keeps_generate_on_screen_at_1024_by_640() {
     assert!(card.contains_rect(generate), "Generate is on the card: {generate:?} in {card:?}");
     assert!(h.query_all_by_label_contains(reason.trim_end()).next().is_some(), "the whole reason is in the band, not elided");
 }
+
+#[test]
+fn a_long_failure_reason_and_an_unresolved_height_keep_generate_on_screen_at_1024_by_640() {
+    let mut h = window(1024.0, 640.0);
+    {
+        use camcraft_app::operation::{Height, HeightReference, OpParams};
+        let state = &mut h.state_mut().state;
+        let stock = camcraft_app::setup::stock_entity_name(&state.world, None);
+        state.pending.push_back(crate::state::CommandKind::DeleteByName(stock));
+        state.drain_actions();
+        if let OpParams::Contour { top_z, .. } = &mut state.op_ui.params {
+            *top_z = Height::of(HeightReference::TopOfStock, 0.0);
+        }
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with("Contour1", rx);
+    h.run_steps(1);
+    let reason = format!("Contour1: {}", "the generator refuses this contour for a long reason. ".repeat(11));
+    let err = camcraft_app::commands::CommandError::Machining(reason);
+    assert!(tx.send(Err(err)).is_ok());
+    h.run_steps(4);
+    let card = leaf(&h);
+    assert!(h.query_all_by_label_contains("no stock yet").next().is_some(), "the unresolved height note is drawn");
+    let word = rect_of(&h, "Failed");
+    let generate = rect_of(&h, "Generate");
+    assert!(card.contains_rect(word), "the state word is on the card: {word:?} in {card:?}");
+    assert!(card.contains_rect(generate), "Generate is on the card: {generate:?} in {card:?}");
+}
