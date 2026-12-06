@@ -321,6 +321,10 @@ pub(super) fn pocket_over_with_relief(
             (passes, s, None, Vec::new())
         }
     };
+    // #5671: the helix of an Adaptive entry leaves a ramp ring; its pitch
+    // keeps the lap that cuts the ring inside the planner's own load cap.
+    let pitched = super::adaptive_helix_pitch::capped(p, strategy);
+    let p = pitched.as_ref().unwrap_or(p);
     // #3021: rows alone leave a cusp between row ends on every wall and
     // island; each Zigzag pocket closes with the area's boundary rings.
     // A blended row turn can cross a ring, so the blends obey the
