@@ -322,17 +322,18 @@ fn close_moves(
         let pts = &points[i];
         let lean = m.axis.filter(|a| !is_upright(a));
         let mut reported: Option<bool> = None;
-        for g in 0..2 {
+        // `hits[i].groups[g]` has one entry for each band of `groups[g]`
+        // (built from the same lengths in `judge`), so the zip pairs them all.
+        for (bands, band_hits) in groups.iter().zip(hits[i].groups.iter()) {
             let mut convicted: Option<bool> = None;
-            for slot in 0..groups[g].len() {
+            for (&(above, band_r, band_len), &band_hit) in bands.iter().zip(band_hits) {
                 if convicted == Some(true) {
                     break;
                 }
-                let (above, band_r, band_len) = groups[g][slot];
                 let Some(col) = band_column(lean, above, band_r, band_len, r) else {
                     continue;
                 };
-                let mut hit = hits[i].groups[g][slot];
+                let mut hit = band_hit;
                 // The overhang backstop adds a stock conviction only where
                 // no sample of any plane hit. It does not depend on the grid.
                 if hit.is_none()
