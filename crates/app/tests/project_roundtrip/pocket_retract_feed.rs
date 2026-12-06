@@ -205,13 +205,13 @@ fn camproj_roundtrip_uses_conditional_v93_and_keeps_ordinary_v88_when_unset() {
     assert_eq!(model::operation_of(&loaded, &e_loaded).expect("op").params, p_fed);
     assert_eq!(operation::status_of(&loaded, &e_loaded), OpStatus::Ok);
 
-    // v93 stands above main's conditional v89 / v90 / v91 steps and v92
-    // (WCS_FROM_PIVOT_PROJECT_VERSION); it is the newest version this build
-    // reads, and anything past it stays refused.
+    // v93 stands above main's conditional v89 / v90 / v91 steps. Later
+    // conditional steps can stand above it (#1449's "pre-drilled only" is
+    // v94, #5455's WCS-from-pivot is v95); anything past the newest stays
+    // refused. v92 is a gap this build does not know: it is refused too.
     const { assert!(RETRACT_FEED_PROJECT_VERSION > project::MODEL_GROUP_PROJECT_VERSION) };
-    const { assert!(RETRACT_FEED_PROJECT_VERSION > project::WCS_FROM_PIVOT_PROJECT_VERSION) };
-    assert_eq!(NEWEST_PROJECT_VERSION, RETRACT_FEED_PROJECT_VERSION);
-    for bad_ver in [NEWEST_PROJECT_VERSION + 1, NEWEST_PROJECT_VERSION + 2] {
+    const { assert!(NEWEST_PROJECT_VERSION >= RETRACT_FEED_PROJECT_VERSION) };
+    for bad_ver in [RETRACT_FEED_PROJECT_VERSION - 1, NEWEST_PROJECT_VERSION + 1, NEWEST_PROJECT_VERSION + 2] {
         let mut altered = fed_val.clone();
         altered["version"] = json!(bad_ver);
         let err = project::open(&new_world(), &altered.to_string()).expect_err("bad version refused");
