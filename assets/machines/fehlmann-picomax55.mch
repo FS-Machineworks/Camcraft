@@ -26,9 +26,9 @@
     "identity": { "model": "iTNC 530", "nc_software": "340490-03" },
     "work_offset_max": 5,
     "synced_configuration": { "parts": {
-      "X": { "coordinate": 0, "max_rapid_speed": 11000 },
-      "Y": { "coordinate": 1, "max_rapid_speed": 11000 },
-      "Z": { "coordinate": 2, "max_rapid_speed": 6000 }
+      "X": { "coordinate": 0, "max_normal_speed": 11000, "max_rapid_speed": 11000 },
+      "Y": { "coordinate": 1, "max_normal_speed": 11000, "max_rapid_speed": 11000 },
+      "Z": { "coordinate": 2, "max_normal_speed": 6000, "max_rapid_speed": 6000 }
     } }
   },
   "tooling": {
