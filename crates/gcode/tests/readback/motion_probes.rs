@@ -180,3 +180,55 @@ fn a_bigger_tool_may_not_rapid_into_an_earlier_tools_hole() {
     assert!(has(&r, RuleId::RapidInStock, 31), "{:#?}", r.findings);
     assert_eq!(status(&r, RuleId::RapidInStock), camcraft_gcode::readback::Status::Fail);
 }
+
+/// A low link at Z-1 in a cut slot: rapid along X to 20, a short cut to 22, rapid on to 30.
+const OVER_CUT: &str = "%
+O0013 (OVER CUT)
+G21
+G90 G17 G94 G54 G40 G49 G80
+T01 M6
+G43 H01
+S8000 M3
+G00 Z5.
+G00 X0. Y0.
+G00 Z-1.
+G00 X20.
+G01 X22. F300.
+G00 X30.
+G00 Z5.
+M30
+%
+";
+
+fn over_cut() -> Case {
+    let plan = OpPlan {
+        name: "Link".to_string(),
+        tool_number: 1,
+        work_offset: Some(1),
+        clearance_z: 5.0,
+        retract_z: 5.0,
+        pass_depths: vec![-1.0],
+        cycles: Vec::new(),
+        envelope: Envelope { min: [0.0, 0.0, -1.0], max: [30.0, 0.0, 5.0] },
+        start: [0.0, 0.0, 5.0],
+        moves: vec![
+            mv([0.0, 0.0, -1.0], PlanKind::Rapid),
+            mv([20.0, 0.0, -1.0], PlanKind::Rapid),
+            mv([22.0, 0.0, -1.0], PlanKind::Cut),
+            mv([30.0, 0.0, -1.0], PlanKind::Rapid),
+            mv([30.0, 0.0, 5.0], PlanKind::Rapid),
+        ],
+    };
+    Case::new(OVER_CUT, Dialect::fanuc(), Unit::Millimeters, vec![plan])
+}
+
+#[test]
+fn a_rapid_over_a_planned_cut_is_off_the_plan() {
+    // The planned rapids before and after the cut are in line with it; one rapid from 0 to 30 has
+    // every corner on it, but it crosses the planned cut as a rapid: the runs keep it off the plan.
+    let c = over_cut();
+    assert_clean(&c.run());
+    let t = insert_line(&drop_line(&drop_line(&drop_line(&c.text, 13), 12), 11), 11, "G00 X30.");
+    let r = c.with_text(t).run();
+    assert!(has(&r, RuleId::RapidInStock, 11), "{:#?}", r.findings);
+}

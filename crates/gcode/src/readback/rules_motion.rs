@@ -114,8 +114,9 @@ pub(crate) fn rules_motion(
             out.clearance_unjudged.get_or_insert(why);
             continue;
         };
-        let mid = [(from[0] + to[0]) / 2.0, (from[1] + to[1]) / 2.0, (from[2] + to[2]) / 2.0];
-        let pts: Vec<[f64; 3]> = if start_unknown { vec![to] } else { vec![from, mid, to] };
+        // Start and end; the planned corners between them must lie on the move (`RapidPath::on_plan`),
+        // which also holds every point in between, so no midpoint is tested.
+        let pts: Vec<[f64; 3]> = if start_unknown { vec![to] } else { vec![from, to] };
         // A rapid from an unknown place that moves X or Y is not the planned travel, whatever its end.
         let travels_from_unknown = start_unknown && (st.written[0] || st.written[1]);
         let on_plan = !r.machine_frame && !travels_from_unknown && rapids.on_plan(ctx, &mut at, &pts, from, to);
