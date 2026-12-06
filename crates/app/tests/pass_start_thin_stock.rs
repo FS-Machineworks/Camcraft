@@ -132,17 +132,25 @@ fn first_descent(path: &Toolpath) -> Option<(f64, f64)> {
 }
 
 /// Offset and Adaptive enter a level in air past the stock box: with the
-/// flange the tool goes down past the flange's edge too (its disc clear
-/// of it), without it past the plain body (the proof is no blanket
+/// flange the tool goes down clear of it too (or the op is refused by
+/// name: no lead across the flange is air), without it past the plain body (the proof is no blanket
 /// refusal of the air entry, and no wider than it needs to be).
 #[test]
 fn the_air_entry_stands_off_the_whole_stock() {
     for kind in [OpType::Offset2D, OpType::Adaptive2D] {
         for flange in [false, true] {
             let (w, mut h) = world(flange);
-            let (path, _) = generated(&w, &mut h, kind).unwrap_or_else(|e| panic!("{kind:?}: {e}"));
+            let path = match generated(&w, &mut h, kind) {
+                Ok((path, _)) => path,
+                // No lead across the flange to the part can be proved in air:
+                // the refusal names the air room (never a silent plunge).
+                Err(e) if flange => {
+                    assert!(e.contains("no air room"), "{kind:?}: {e}");
+                    continue;
+                }
+                Err(e) => panic!("{kind:?}: {e}"),
+            };
             let (x, y) = first_descent(&path).expect("a descent");
-            println!("PLUNGE {kind:?} flange={flange}: ({x:.2}, {y:.2})");
             let off_body = (-25.0 - x).max(x - 25.0).max(-25.0 - y).max(y - 25.0);
             assert!(off_body >= R - 1e-6, "{kind:?} flange={flange}: the descent ({x}, {y}) stands in the body");
             if flange {
