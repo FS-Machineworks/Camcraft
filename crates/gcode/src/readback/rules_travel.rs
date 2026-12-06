@@ -7,7 +7,7 @@ use super::check::Cancelled;
 use super::flatten::{arc_extremes, to_arr, Unit};
 use super::report::{Finding, RuleId};
 use super::space::Ctx;
-use super::trace::{machine_frame_words, ReadMove};
+use super::known::Known;
 
 /// Half an output step of a `G21` program (step 0.001 mm), mm.
 pub const HALF_STEP_MM_METRIC: f64 = 0.0005;
@@ -24,87 +24,6 @@ pub const fn half_step(unit: Unit) -> f64 {
 }
 
 const AXES: [char; 3] = ['X', 'Y', 'Z'];
-
-/// Which axes of the read position are known. At the program start an axis is unknown until a
-/// line writes it; a machine-frame rapid makes the axes it names unknown (all of them when it names
-/// none, as a bare `G28`). The reader's value of an unknown axis is an assumed reference position,
-/// not a program coordinate.
-///
-/// Every source line counts, not only the lines of read moves: a line that moves nothing (it
-/// writes the position the tool is at) still states its axes.
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Known {
-    axes: [bool; 3],
-    /// The last 1-based line stepped over.
-    done: usize,
-}
-
-/// The known axes around one read move, and the axes its line writes.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Step {
-    pub before: [bool; 3],
-    pub after: [bool; 3],
-    pub written: [bool; 3],
-}
-
-impl Known {
-    /// Step over read move `r`: first over the lines since the last step that read no move, then
-    /// over the move's own line (once, for the first move of a line read as several).
-    pub fn step(&mut self, r: &ReadMove, lines: &[&str]) -> Step {
-        for line in self.done.saturating_add(1)..r.line {
-            let src = src_line(lines, line);
-            self.apply(written_axes(src), machine_frame_words(src));
-        }
-        let src = src_line(lines, r.line);
-        let written = written_axes(src);
-        let before = self.axes;
-        if r.line > self.done {
-            self.apply(written, r.machine_frame);
-            self.done = r.line;
-        }
-        Step { before, after: self.axes, written }
-    }
-
-    fn apply(&mut self, written: [bool; 3], machine_frame: bool) {
-        if machine_frame {
-            let any = written.iter().any(|w| *w);
-            for (k, w) in self.axes.iter_mut().zip(written) {
-                if w || !any {
-                    *k = false;
-                }
-            }
-        } else {
-            for (k, w) in self.axes.iter_mut().zip(written) {
-                *k |= w;
-            }
-        }
-    }
-}
-
-/// The X, Y and Z words of a source line, comments left out (`( ... )` and the rest after `;`).
-fn written_axes(src: &str) -> [bool; 3] {
-    let mut out = [false; 3];
-    let mut depth = 0usize;
-    for c in src.chars() {
-        match c {
-            ';' if depth == 0 => break,
-            '(' => depth = depth.saturating_add(1),
-            ')' => depth = depth.saturating_sub(1),
-            _ if depth == 0 => {
-                if let Some(slot) = AXES.iter().position(|l| l.eq_ignore_ascii_case(&c)).and_then(|a| out.get_mut(a)) {
-                    *slot = true;
-                }
-            }
-            _ => {}
-        }
-    }
-    out
-}
-
-/// The source line of 1-based `line`, or an empty text.
-pub(crate) fn src_line<'a>(lines: &[&'a str], line: usize) -> &'a str {
-    line.checked_sub(1).and_then(|i| lines.get(i)).copied().unwrap_or("")
-}
 
 /// `Some(reason)` when the stated travel cannot be judged at all: no axis is stated, or a stated axis is not a range.
 pub(crate) fn travel_unjudged(travel: &[Option<(f64, f64)>; 3]) -> Option<String> {

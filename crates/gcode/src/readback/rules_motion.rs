@@ -10,7 +10,7 @@ use super::flatten::{to_arr, Z_EPS};
 use super::matcher::MatchOut;
 use super::rapid_path::{seg_rect_dist_xy, RapidAt, RapidPath};
 use super::report::{Finding, RuleId};
-use super::rules_travel::Known;
+use super::known::{src_line, Known};
 use super::space::{Ctx, Space};
 
 /// What the walk of the two motion rules found.
@@ -92,16 +92,31 @@ pub(crate) fn rules_motion(
             out.stopped = Some(r.line);
             break;
         }
-        let to = to_arr(m.to);
+        let mut to = to_arr(m.to);
         let (from, start_unknown, xy_known) = if r.machine_frame {
-            // A machine-frame rapid that names no Z moves X and Y to the machine's reference at the
-            // Z the tool is at: judged at that Z, with its XY path unknown. One that names Z is not judged.
-            if st.written[2] || !st.before[2] || !(st.written[0] || st.written[1]) {
+            // A machine-frame rapid that moves X or Y from a known Z is judged at its start Z, with its
+            // XY path unknown: a move to the reference goes up, so the start is its lowest point. A
+            // `G53` move to a Z below 0 can go lower, which read-back cannot know.
+            let any = st.written.iter().any(|w| *w);
+            if !(st.written[0] || st.written[1] || !any) || !st.before[2] {
                 continue;
             }
-            (to_arr(m.from), false, false)
+            let src = src_line(ctx.lines, r.line);
+            if st.written[2] && !st.z_reference {
+                let why = format!("line {}: the Z after {} is not known", r.line.max(1), src.trim());
+                out.rapid_unjudged.get_or_insert_with(|| why.clone());
+                out.clearance_unjudged.get_or_insert(why);
+            }
+            let f = to_arr(m.from);
+            to = [to[0], to[1], f[2]];
+            (f, false, false)
         } else if !st.after[2] {
-            // At the machine's own reference height, as the machine-frame rapid before it.
+            // Z unknown: at the machine's reference height after a reference return, else not known.
+            if !st.z_reference {
+                let why = format!("line {}: the tool is at a Z read-back cannot know (after a G53 move below Z0)", r.line.max(1));
+                out.rapid_unjudged.get_or_insert_with(|| why.clone());
+                out.clearance_unjudged.get_or_insert(why);
+            }
             continue;
         } else if all(st.before) {
             (to_arr(m.from), false, st.after[0] && st.after[1])
@@ -131,9 +146,10 @@ fn all(k: [bool; 3]) -> bool {
     k.iter().all(|v| *v)
 }
 
-/// Push a finding unless the last one has the same rule and line (a line read as several moves).
+/// Push a finding unless one of the same rule is already on its line (a line read as several moves).
 fn push_once(out: &mut MotionOut, f: Finding) {
-    if !out.findings.last().is_some_and(|l| l.rule == f.rule && l.line == f.line) {
+    let dup = out.findings.iter().rev().take_while(|l| l.line == f.line).any(|l| l.rule == f.rule);
+    if !dup {
         out.findings.push(f);
     }
 }

@@ -60,6 +60,7 @@ pub(crate) fn trace(prog: &ParsedProgram, lines: &[&str]) -> Trace {
             after_machine = machine_frame;
         }
     }
+    intermediate_legs(&mut moves, lines);
     let unit = lines.iter().enumerate().find_map(|(i, l)| {
         let code = without_comments(l);
         if has_whole_g(&code, 21) {
@@ -71,6 +72,37 @@ pub(crate) fn trace(prog: &ParsedProgram, lines: &[&str]) -> Trace {
         }
     });
     Trace { moves, unit }
+}
+
+/// A `G28`/`G30` line read as two moves goes first to its intermediate point, a work-frame
+/// position, and then to the reference: only the last move of the line is a machine-frame rapid,
+/// and the leg to the intermediate point is judged as an ordinary rapid (#5763). The start flags
+/// follow the change.
+fn intermediate_legs(moves: &mut [ReadMove], lines: &[&str]) {
+    for i in 0..moves.len() {
+        let (Some(here), Some(next)) = (moves.get(i).copied(), moves.get(i.saturating_add(1)).copied()) else {
+            continue;
+        };
+        if here.machine_frame && next.line == here.line {
+            let src = here.line.checked_sub(1).and_then(|k| lines.get(k)).copied().unwrap_or("");
+            if reference_return_words(src)
+                && let Some(m) = moves.get_mut(i)
+            {
+                m.machine_frame = false;
+            }
+        }
+    }
+    let mut after_machine = true;
+    for m in moves.iter_mut() {
+        m.start_unknown = after_machine;
+        after_machine = m.machine_frame;
+    }
+}
+
+/// The source line, with its comments removed, has a whole `G28` or `G30` word (a reference return).
+pub(crate) fn reference_return_words(source_line: &str) -> bool {
+    let code = without_comments(source_line);
+    has_whole_g(&code, 28) || has_whole_g(&code, 30)
 }
 
 /// The source line, with its comments removed, has a whole `G28`, `G30` or `G53` word.

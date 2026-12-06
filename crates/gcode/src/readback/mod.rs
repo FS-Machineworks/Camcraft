@@ -4,6 +4,7 @@
 mod check;
 mod coverage;
 mod flatten;
+mod known;
 mod matcher;
 mod matcher_holes;
 mod plan;

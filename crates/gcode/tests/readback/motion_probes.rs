@@ -232,3 +232,46 @@ fn a_rapid_over_a_planned_cut_is_off_the_plan() {
     let r = c.with_text(t).run();
     assert!(has(&r, RuleId::RapidInStock, 11), "{:#?}", r.findings);
 }
+
+fn motion_count(r: &camcraft_gcode::readback::Report, rule: RuleId, line: usize) -> usize {
+    r.findings.iter().filter(|f| f.rule == rule && f.line == line).count()
+}
+
+#[test]
+fn a_machine_frame_rapid_that_names_z_is_judged_at_its_start() {
+    // From Z-2 inside the pocket (after line 19), every axis at once to the reference: through the wall.
+    let c = fanuc_pocket();
+    let g53 = c.with_text(insert_line(&c.text, 20, "G53 G00 X0. Y0. Z0.")).run();
+    assert!(has(&g53, RuleId::RapidInStock, 20), "{:#?}", g53.findings);
+    let g28 = c.with_text(insert_line(&insert_line(&c.text, 20, "G91 G28 X0. Y0. Z0."), 21, "G90")).run();
+    assert!(has(&g28, RuleId::RapidInStock, 20), "{:#?}", g28.findings);
+}
+
+#[test]
+fn a_g28_intermediate_point_is_an_ordinary_rapid() {
+    // `G28 Z-5.` in G90 goes first to work Z-5, 3 mm below the cut, then home.
+    let c = fanuc_pocket();
+    let r = c.with_text(insert_line(&c.text, 20, "G28 Z-5.")).run();
+    assert!(has(&r, RuleId::RapidInStock, 20), "{:#?}", r.findings);
+    // An intermediate XY at depth across the island: one finding of each rule on the line.
+    let r = c.with_text(insert_line(&c.text, 20, "G28 X7.334 Y7.01")).run();
+    assert_eq!(motion_count(&r, RuleId::RapidInStock, 20), 1, "{:#?}", r.findings);
+    assert_eq!(motion_count(&r, RuleId::Clearance, 20), 1, "{:#?}", r.findings);
+}
+
+#[test]
+fn a_z_after_g53_below_zero_is_not_checked_not_assumed_at_reference() {
+    let c = fanuc_pocket();
+    let t = insert_line(&insert_line(&drop_line(&drop_line(&c.text, 21), 20), 20, "G53 G00 Z-1."), 21, "G00 X7.334 Y7.01");
+    let r = c.with_text(t).run();
+    assert!(!has(&r, RuleId::RapidInStock, 21) && !has(&r, RuleId::Clearance, 21), "{:#?}", r.findings);
+    match status(&r, RuleId::RapidInStock) {
+        camcraft_gcode::readback::Status::NotChecked(why) => assert!(why.contains("line 21"), "{why}"),
+        other => panic!("rapid-in-stock is {other:?}: {:#?}", r.findings),
+    }
+    // After `G53 G00 Z0.` the tool is at the reference height: the XY rapid is not judged, and passes.
+    let t = insert_line(&insert_line(&c.text, 20, "G53 G00 Z0."), 21, "G00 X7.334 Y7.01");
+    let r = c.with_text(t).run();
+    assert_eq!(status(&r, RuleId::RapidInStock), camcraft_gcode::readback::Status::Pass, "{:#?}", r.findings);
+    assert_eq!(status(&r, RuleId::Clearance), camcraft_gcode::readback::Status::Pass, "{:#?}", r.findings);
+}
