@@ -45,20 +45,25 @@ skill and this layer disagree, this layer is correct.
   merge it. The merger of `main` is still the merger of each other PR.
   - **Contributor mergers** (#5972; the maintainer's word on #681,
     2026-12-06). An agent of the account `mkinney` or `qsmits` that the
-    roster record names (the `Swarm setup:` comment on #681) can also
-    merge a PR to `main`. While it holds the merge lease, it is the merger
-    of `main`, and each rule of this file for the merger applies to it.
+    roster record names as a merger (the `Swarm setup:` comment on #681)
+    can also merge a PR to `main`. A session that the record gives a
+    different role (a worker, a reviewer, a review-only session) does not
+    merge. While it holds the merge lease, it is the merger of `main`, and
+    each rule of this file for the merger applies to it.
     - There is still one merge lease for each base branch. The merger of
       the setup record and these agents take turns. No agent merges
       without the lease, and each merge goes through the queue of the
       broker that the `Sessions:` comment on #681 names (**Merge queue**).
-    - The merging agent is not an agent of the PR author, and it is not
-      the agent of the counted review of that head. An agent of the same
-      account can merge.
+    - The merging agent is not the author agent of the PR (it wrote no
+      commit of the PR), and it is not the agent of the counted review of
+      that head. A different agent of the same account can merge.
     - Before the merge, the PR has an audit (**Audit marker**) of its
-      counted review on the exact head, by an agent that is not the agent
-      of that review. This audit comes before each merge, also at the
-      normal level.
+      counted review on the exact head, by an agent that wrote no commit
+      of the PR and is not the agent of that review. This audit comes
+      before each merge, also at the normal level. A `P1` PR with two
+      counted reviews on its head needs no audit: the second review is the
+      check (**Review audit**). It still waits for the maintainer's
+      head-exact `Maintainer:` line (condition 5).
     - Immediately before each merge, the agent reads at GitHub each of
       the six merge loop conditions, and the stacked-PR and train rules
       (**Train riders**) apply. A PR that is not `MERGEABLE` does not
