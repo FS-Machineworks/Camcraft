@@ -29,6 +29,18 @@
    - a feed plunge of a tool that is not centre-cutting
      (`CenterCutPlunge`, a new warning variant).
 
+   Metal is counted where the winding count is not zero (nonzero rule).
+   A stock mesh turned inside out (every facet reversed) still reads as
+   metal, and a line whose count does not close fails closed.
+4. A cache stamp salt, `thin-stock-air-5681`. It applies to a 3D Pocket
+   on a stock read from a model (not a box or a cylinder). Generator
+   output and the stored verify verdicts change for those ops, so a cache
+   saved before this PR reads Stale after a load, and the post refuses it
+   until the op is generated again. A box or cylinder stock keeps its
+   stamp. This is the scoped pattern of #5609 and #3452. It is not a
+   `GENERATOR_OUTPUT_VERSION` bump: open PR #5789 already takes that
+   from 3 to 4, and a scoped salt churns only the affected caches.
+
 **Why.** The Prime Directive: the air flag skips the plunge law, so the
 proof behind it must not miss metal. The footprint samples 16 Z planes. A
 1 mm feature between two planes is absent from it. Both probes of the
@@ -74,11 +86,27 @@ reach ∩ silhouette equals reach ∩ footprint.
   here as the follow-up to make after #5631 merges (its
   `OpenStock::clear` is the natural carrier).
 
-**Scope left open.** (d4) is wired for the 3D Pocket's post gate only, in
-the untilted frame. It reads only the zone that the footprint misses. A
-face-mill plunge inside the footprint is still judged by the motion
-crate's plunge law alone. Other kinds (2D Pocket on a model stock) do not
-name a thin stock yet.
+**Scope left open.**
+- (d4) is wired for the 3D Pocket's post gate only, in the untilted
+  frame, and it reads only the zone that the footprint misses. A
+  face-mill plunge inside the footprint is still judged by the motion
+  crate's plunge law alone.
+- (d4) judges vertical moves only. A sideways or angled rapid through
+  the missed zone is not convicted (probes P2 and P3 of the pre-review).
+  The 3D Pocket links rapid at the retract or clearance height, so it is
+  not known to emit such a rapid. A steep straight feed ramp of a face
+  mill into the thin stock (P5) is not convicted either; it is the
+  motion entry law's domain.
+- The Adaptive plan region still reads the sliced footprint
+  (`open_footprint`). The plan can feed sideways through a flange in the
+  air band as if it were air. That makes the load model wrong there, but
+  it is not a gouge.
+- 2D Pocket and 2D Offset with "Pass starts at" Outside read the same
+  16-slice footprint for their air entry (`pass_start_stock::footprint`,
+  `machining2d::air_entry::AirRoom`). The same hazard is suspected there,
+  from code reading and not probed. It is filed as #5821, which asks for
+  a repro first. Other kinds on a model stock do not name a thin stock
+  for (d4) yet.
 
 **Cost to change later.** Small. `air_stock` is one app module and (d4)
 is one sim module behind an optional context field (`None` keeps every

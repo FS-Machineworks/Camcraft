@@ -1501,7 +1501,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // skirt between two slices, and an entry proved against it
             // alone went down through that metal with no plunge law. A
             // footprint that misses nothing (a prism stock) stays as is.
-            let air_whole = air_stock.and_then(|fp| {
+            let air_whole = air_stock.filter(|_| !super::air_stock::footprint_only()).and_then(|fp| {
                 let whole = super::air_stock::silhouette(super::material_source::judged_stock(stock_facets.as_deref(), &src, &params, &material), Some(fp))?;
                 super::air_stock::missed(Some(&whole), Some(fp)).map(|_| whole)
             });

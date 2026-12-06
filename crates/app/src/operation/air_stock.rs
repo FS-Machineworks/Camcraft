@@ -39,6 +39,24 @@ pub(super) fn missed(whole: Option<&Region>, footprint: Option<&Region>) -> Opti
     (!d.is_empty()).then_some(d)
 }
 
+/// Test seam (#5681): a test that turns the silhouette proof off sees
+/// what the post gate's law (d4) makes of a footprint-only air entry.
+#[cfg(test)]
+pub(super) static FOOTPRINT_ONLY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the air proof reads the sliced footprint alone: never, outside
+/// the test seam [`FOOTPRINT_ONLY`].
+#[cfg(test)]
+pub(super) fn footprint_only() -> bool {
+    FOOTPRINT_ONLY.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Whether the air proof reads the sliced footprint alone: never.
+#[cfg(not(test))]
+pub(super) fn footprint_only() -> bool {
+    false
+}
+
 /// The XY bounding rectangle of `f`; `None` for non-finite facets.
 fn bounding_rect(f: &[Triangle]) -> Option<Region> {
     let pts = f.iter().flat_map(|t| [t.a, t.b, t.c]);
@@ -55,31 +73,5 @@ fn bounding_rect(f: &[Triangle]) -> Option<Region> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::geometry::{cube, Point3};
-
-    /// A column 30 x 30 to Z 26 with a 1 mm skirt 60 x 60 at Z 20.6:
-    /// the silhouette holds the skirt, the 16-slice footprint does not.
-    #[test]
-    fn the_silhouette_holds_a_skirt_the_slices_miss() {
-        let mut f = cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 26.0)).facets.to_vec();
-        f.extend(cube(Point3::new(-30.0, -30.0, 20.6), Point3::new(30.0, 30.0, 21.6)).facets.iter().cloned());
-        let fp = slice::project(&f, 16).expect("footprint");
-        assert!(!fp.contains(Point2::new(25.0, 0.0)), "the slices miss the skirt");
-        let whole = silhouette(Some(&f), Some(&fp)).expect("silhouette");
-        assert!(whole.contains(Point2::new(25.0, 0.0)) && whole.contains(Point2::new(0.0, 0.0)));
-        assert!(!whole.contains(Point2::new(31.0, 0.0)));
-        let gap = missed(Some(&whole), Some(&fp)).expect("missed");
-        assert!(gap.contains(Point2::new(25.0, 0.0)) && !gap.contains(Point2::new(0.0, 0.0)));
-    }
-
-    /// A box stock: the slices miss nothing, so the law stands down.
-    #[test]
-    fn a_box_stock_misses_nothing() {
-        let f = cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 26.0)).facets.to_vec();
-        let fp = slice::project(&f, 16).expect("footprint");
-        let whole = silhouette(Some(&f), Some(&fp));
-        assert!(missed(whole.as_ref(), Some(&fp)).is_none());
-    }
-}
+#[path = "air_stock_tests.rs"]
+mod tests;
