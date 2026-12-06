@@ -1650,7 +1650,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // rapid at it feeds through the skin at the plunge feed (the
             // 3D Pocket carries no retract feed), and verify's skin law
             // (below) judges what is left.
-            skin_law = verify::LeaveLaw::of(d * 0.5, prior_leave, *stock_to_leave, tool.flute_len).filter(|_| frame.is_none());
+            // The edge cuts the full radius from the corner up: a bull
+            // nose's corner, a ball's whole radius, a flat end mill's none.
+            let corner = match tool.kind {
+                crate::tools::ToolKind::BallNose => d * 0.5,
+                crate::tools::ToolKind::BullNose => tool.corner_r,
+                _ => 0.0,
+            };
+            skin_law = verify::LeaveLaw::of(d * 0.5, prior_leave, *stock_to_leave, tool.flute_len, corner).filter(|_| frame.is_none());
             if let Some(law) = &skin_law {
                 let feeds = machining3d::SkinFeeds { up: pp.plunge_feed, down: pp.plunge_feed };
                 machining3d::feed_through_skin(&mut path, &material.facets, law, mask, stock_top_z, feeds);

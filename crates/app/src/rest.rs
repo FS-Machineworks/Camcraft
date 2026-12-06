@@ -83,6 +83,22 @@ pub struct PriorState {
     pub digest: Option<u64>,
 }
 
+/// #5680, for the stamp: a 3D Pocket that keeps less stock than an
+/// operation that cut ahead of it in the program (any setup, the cheap
+/// superset of the generator's chain) - the case whose links the skin law
+/// can feed and whose rapids it judges. Reads names and parameters only.
+#[must_use]
+pub fn thicker_leave_ahead(world: &World, name: &str, params: &crate::operation::OpParams) -> bool {
+    let crate::operation::OpParams::Pocket3D { stock_to_leave, .. } = params else {
+        return false;
+    };
+    let own = if stock_to_leave.is_finite() { stock_to_leave.max(0.0) } else { 0.0 };
+    ahead::all_ahead(world, name, false)
+        .iter()
+        .filter(|a| a.cut)
+        .any(|a| a.leave > own + crate::verify::LEAVE_TOL)
+}
+
 
 /// The cheap half of the story, for the stamp: `Some(digest)` exactly
 /// when this operation has predecessors whose work it may consume.

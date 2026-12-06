@@ -40,7 +40,7 @@ fn lift() -> Move {
 }
 
 fn law(prior: f64) -> LeaveLaw {
-    match LeaveLaw::of(25.0, prior, 0.0, 14.0) {
+    match LeaveLaw::of(25.0, prior, 0.0, 14.0, 0.0) {
         Some(l) => l,
         None => panic!("the skin law stands for a leave of {prior} ahead"),
     }
@@ -67,10 +67,10 @@ fn a_sloped_facet_peaks_up_its_slope_on_the_circle() {
 
 #[test]
 fn the_law_stands_only_when_a_thicker_skin_is_ahead() {
-    assert!(LeaveLaw::of(25.0, 0.3, 0.0, 14.0).is_some());
-    assert!(LeaveLaw::of(25.0, 0.3, 0.3, 14.0).is_none());
-    assert!(LeaveLaw::of(25.0, 0.0, 0.0, 14.0).is_none());
-    assert!(LeaveLaw::of(f64::NAN, 0.3, 0.0, 14.0).is_none());
+    assert!(LeaveLaw::of(25.0, 0.3, 0.0, 14.0, 0.0).is_some());
+    assert!(LeaveLaw::of(25.0, 0.3, 0.3, 14.0, 0.0).is_none());
+    assert!(LeaveLaw::of(25.0, 0.0, 0.0, 14.0, 0.0).is_none());
+    assert!(LeaveLaw::of(f64::NAN, 0.3, 0.0, 14.0, 0.0).is_none());
 }
 
 #[test]
@@ -177,4 +177,40 @@ fn a_rapid_that_drifts_more_than_the_vertical_tolerance_is_not_vertical() {
     assert!(is_vertical_rapid(&rapid([0.0, 0.0, 0.0], [VERTICAL_TOL * 0.5, 0.0, 10.0])));
     assert!(!is_vertical_rapid(&rapid([0.0, 0.0, 0.0], [VERTICAL_TOL * 2.0, 0.0, 10.0])));
     assert!(!is_vertical_rapid(&feed([0.0, 0.0, 0.0], [0.0, 0.0, 10.0])));
+}
+
+#[test]
+fn a_bull_nose_clears_the_full_radius_only_over_its_corner() {
+    // The pre-review's FP3: D50 R4, 14 mm flutes, levels 13 mm apart. On
+    // paper the bands Z67..81, Z54..68, ... join; at the full radius each
+    // starts 4 mm higher, so a strip of skin stands at every joint.
+    let f = tower();
+    let Some(bull) = LeaveLaw::of(25.0, 0.3, 0.0, 14.0, 4.0) else { panic!("law") };
+    let moves = [pass(67.0), pass(54.0), pass(41.0), pass(28.0), pass(15.001), lift()];
+    assert_eq!(bull.skin_top(&f, &moves, 5), Some(75.3));
+    // A flat end mill's bands do join there.
+    assert_eq!(law(0.3).skin_top(&f, &moves, 5), None);
+    // 6 mm levels join under the corner too.
+    let mut close: Vec<Move> = (0..11).map(|k| pass(75.0 - 6.0 * f64::from(k))).collect();
+    close.push(pass(15.001));
+    close.push(lift());
+    assert_eq!(bull.skin_top(&f, &close, close.len() - 1), None);
+}
+
+#[test]
+fn a_level_that_passed_farther_than_feed_near_clears_nothing() {
+    // Levels from Z75 down that rode 0.06 mm off the rapid's axis: their
+    // bands do not count, and the lift meets the skin.
+    let f = tower();
+    let off = |z: f64| feed([-55.06, -40.0, z], [-55.06, 0.0, z]);
+    let mut moves: Vec<Move> = (0..11).map(|k| off(75.0 - 6.0 * f64::from(k))).collect();
+    moves.push(pass(15.001));
+    moves.push(lift());
+    assert_eq!(law(0.3).skin_top(&f, &moves, moves.len() - 1), Some(75.3));
+    // Within FEED_NEAR (0.04 mm off) they count.
+    let near = |z: f64| feed([-55.04, -40.0, z], [-55.04, 0.0, z]);
+    let mut moves: Vec<Move> = (0..11).map(|k| near(75.0 - 6.0 * f64::from(k))).collect();
+    moves.push(pass(15.001));
+    moves.push(lift());
+    assert_eq!(law(0.3).skin_top(&f, &moves, moves.len() - 1), None);
 }

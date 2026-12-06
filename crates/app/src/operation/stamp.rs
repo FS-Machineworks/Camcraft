@@ -54,6 +54,28 @@ fn stamp_at(
     setup: Option<&str>,
     generator_version: u64,
 ) -> Option<GenStamp> {
+    stamp_full(world, tool_name, src, params, op_name, setup, generator_version, false)
+}
+
+/// The stamp a project saved before #5680 carries for the same inputs:
+/// the skin-lift salt left out (the test seam of that salt).
+#[cfg(test)]
+fn stamp_before_5680(world: &World, tool_name: &str, src: &SrcRef, params: &OpParams, op_name: &str, setup: Option<&str>) -> Option<GenStamp> {
+    stamp_full(world, tool_name, src, params, op_name, setup, GENERATOR_OUTPUT_VERSION, true)
+}
+
+// One slot per input the digest reads, plus the #5680 seam.
+#[allow(clippy::too_many_arguments)]
+fn stamp_full(
+    world: &World,
+    tool_name: &str,
+    src: &SrcRef,
+    params: &OpParams,
+    op_name: &str,
+    setup: Option<&str>,
+    generator_version: u64,
+    pre_5680: bool,
+) -> Option<GenStamp> {
     let mut h = std::hash::DefaultHasher::new();
     // v2: heights became From+Offset expressions and their resolved
     // sources feed the digest - every op cached under v1 reads Stale
@@ -105,6 +127,13 @@ fn stamp_at(
     // chains whole keeps its stamp.
     if super::area_sketch::lost_picked_geometry(world, src, params) {
         h.write(b"picked-layer-lost-loop-5609");
+    }
+    // #5680: a 3D Pocket that keeps less stock than an operation ahead of
+    // it feeds its links through the skin that operation left, and verify
+    // judges its rapids against that skin. Only those caches read Stale
+    // once; a 3D Pocket with no thicker leave ahead keeps its stamp.
+    if !pre_5680 && crate::rest::thicker_leave_ahead(world, op_name, params) {
+        h.write(b"pocket3d-skin-lift-5680");
     }
     // #2965: the multi-axis, rotary and cross-drill kinds answer to the
     // first-traverse law now. Only their caches read Stale once; the
@@ -604,3 +633,7 @@ fn write_sketch_digest(sketch: &crate::schema::Sketch, h: &mut std::hash::Defaul
 #[cfg(test)]
 #[path = "stamp_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "stamp_skin_tests.rs"]
+mod skin_tests;

@@ -43,7 +43,7 @@ fn issue_path() -> Toolpath {
 const FEEDS: SkinFeeds = SkinFeeds { up: 1500.0, down: 1200.0 };
 
 fn law(prior: f64) -> LeaveLaw {
-    match LeaveLaw::of(25.0, prior, 0.0, 14.0) {
+    match LeaveLaw::of(25.0, prior, 0.0, 14.0, 0.0) {
         Some(l) => l,
         None => panic!("the skin law stands for a leave of {prior} ahead"),
     }
@@ -101,7 +101,7 @@ fn the_fed_path_is_clean_under_verify_and_the_raw_one_is_convicted() {
 
 #[test]
 fn levels_that_cleared_the_wall_keep_the_path_byte_for_byte() {
-    assert!(LeaveLaw::of(25.0, 0.3, 0.3, 14.0).is_none());
+    assert!(LeaveLaw::of(25.0, 0.3, 0.3, 14.0, 0.0).is_none());
     // Levels from Z75 down every 6 mm rode the wall under 14 mm flutes: no skin left.
     let f = tower();
     let mut p = Toolpath::default();

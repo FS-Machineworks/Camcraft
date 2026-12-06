@@ -29,26 +29,32 @@ pub const VERTICAL_TOL: f64 = 1e-6;
 pub const FEED_NEAR: f64 = 0.05;
 
 /// The skin law of one operation: its cutter's radius, the largest leave
-/// of the operations ahead, its own leave and its flute length.
+/// of the operations ahead, its own leave, its flute length and its
+/// corner radius (a bull nose's or a ball's: the edge cuts the full
+/// radius only from that height over the tip up).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LeaveLaw {
     pub radius: f64,
     pub prior_leave: f64,
     pub own_leave: f64,
     pub flute: f64,
+    pub corner: f64,
 }
 
 impl LeaveLaw {
     /// `Some` only when an earlier operation left more than this one keeps
     /// and every number is a number: with no thicker skin ahead there is
     /// nothing to read, and the path is what it was. A flute length that
-    /// is not a positive number clears nothing above a feed's own height.
+    /// is not a positive number clears nothing above a feed's own height;
+    /// a corner that is not a number reads as the whole radius (the
+    /// narrowest band, the safe side).
     #[must_use]
-    pub fn of(radius: f64, prior_leave: f64, own_leave: f64, flute: f64) -> Option<Self> {
+    pub fn of(radius: f64, prior_leave: f64, own_leave: f64, flute: f64, corner: f64) -> Option<Self> {
         let own = if own_leave.is_finite() { own_leave.max(0.0) } else { 0.0 };
         let flute = if flute.is_finite() { flute.max(0.0) } else { 0.0 };
+        let corner = if corner.is_finite() { corner.clamp(0.0, radius.max(0.0)) } else { radius.max(0.0) };
         (radius.is_finite() && radius > 0.0 && prior_leave.is_finite() && prior_leave > own + LEAVE_TOL)
-            .then_some(Self { radius, prior_leave, own_leave: own, flute })
+            .then_some(Self { radius, prior_leave, own_leave: own, flute, corner })
     }
 
     /// The top of the skin that the vertical rapid `moves[at]` runs
@@ -80,18 +86,20 @@ impl LeaveLaw {
 
     /// The height up to which the feeds in `before` cleared the skin at
     /// (`x`, `y`), from `lo` up without a gap. A feed's stretch within
-    /// [`FEED_NEAR`] clears from its lowest height there up one flute
-    /// length over its highest.
+    /// [`FEED_NEAR`] clears at the full radius from one corner radius over
+    /// its lowest height there up one flute length over its highest; the
+    /// run starts one corner radius over `lo`, where the rapid's own edge
+    /// reaches the full radius.
     fn cleared_to(&self, before: &[Move], x: f64, y: f64, lo: f64) -> f64 {
         let mut bands: Vec<(f64, f64)> = before
             .iter()
             .filter(|m| m.kind != MoveKind::Rapid)
             .filter_map(|m| heights_near(m, x, y, FEED_NEAR))
-            .map(|(a, b)| (a, b + self.flute))
+            .map(|(a, b)| (a + self.corner, b + self.flute))
             .filter(|(a, b)| a.is_finite() && b.is_finite() && b >= a)
             .collect();
         bands.sort_by(|p, q| p.0.total_cmp(&q.0));
-        let mut top = lo;
+        let mut top = lo + self.corner;
         for (a, b) in bands {
             if a > top + LEAVE_TOL {
                 break;
