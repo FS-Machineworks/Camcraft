@@ -1,7 +1,7 @@
 //! Tests of the NC file writers (#5852): a failed publication keeps the
 //! previous output set byte for byte, and a good one writes every file.
 
-use super::{write_all, write_all_with, write_one, write_one_with};
+use super::{next_number, write_all, write_all_with, write_one, write_one_with};
 use std::path::{Path, PathBuf};
 
 fn folder() -> tempfile::TempDir {
@@ -171,11 +171,105 @@ fn a_failed_single_write_keeps_the_old_program() {
     assert_eq!(listing(dir), ["folder.nc", "job.nc"]);
 }
 
+/// Foreign temp files under the next `count` names this process would
+/// take beside `dir` (as another host with the same process number would).
+fn foreign_temps(dir: &Path, kind: &str, count: usize) -> Vec<PathBuf> {
+    let start = next_number() + 1;
+    (start..start + count)
+        .map(|n| {
+            let path = dir.join(format!(".camcraft-{}-{n}.{kind}", std::process::id()));
+            std::fs::write(&path, "FOREIGN").expect("foreign temp");
+            path
+        })
+        .collect()
+}
+
+fn assert_foreign_kept(files: &[PathBuf]) {
+    for path in files {
+        assert_eq!(read(path), "FOREIGN", "{} is not ours: kept as it was", path.display());
+    }
+}
+
+#[test]
+fn a_temp_name_held_by_another_run_is_skipped_never_touched() {
+    let tmp = folder();
+    let dir = tmp.path();
+    let (a, b) = (dir.join("job.nc"), dir.join("job_1.nc"));
+    std::fs::write(&a, "OLD").expect("old");
+    std::fs::write(&b, "OLD").expect("old");
+    let news = foreign_temps(dir, "new", 4);
+    write_one(&a, "NEW").expect("the next free name is used");
+    let olds = foreign_temps(dir, "old", 4);
+    let news2 = foreign_temps(dir, "new", 2);
+    write_all(&[(&b, "NEW")]).expect("the next free names are used");
+    assert_eq!((read(&a), read(&b)), ("NEW".to_string(), "NEW".to_string()));
+    assert_foreign_kept(&news);
+    assert_foreign_kept(&olds);
+    assert_foreign_kept(&news2);
+    assert_eq!(listing(dir).len(), 2 + 4 + 4 + 2, "only the foreign files beside the programs");
+}
+
+#[test]
+fn no_free_temp_name_refuses_and_deletes_nothing() {
+    let tmp = folder();
+    let dir = tmp.path();
+    let a = dir.join("job.nc");
+    std::fs::write(&a, "OLD").expect("old");
+    let news = foreign_temps(dir, "new", 64);
+    write_one(&a, "NEW").expect_err("every name is held");
+    write_all(&[(&a, "NEW")]).expect_err("every name is held");
+    assert_eq!(read(&a), "OLD");
+    assert_foreign_kept(&news);
+    assert_eq!(listing(dir).len(), 1 + 64, "nothing removed, nothing left");
+}
+
 #[cfg(unix)]
 mod unix {
     use super::{folder, listing, read};
     use crate::posting::write::{write_all, write_one};
-    use std::os::unix::fs::{symlink, PermissionsExt};
+    use std::os::unix::fs::{symlink, FileTypeExt, PermissionsExt};
+    use std::path::Path;
+
+    fn mkfifo(path: &Path) {
+        let made = std::process::Command::new("mkfifo").arg(path).status().expect("mkfifo runs");
+        assert!(made.success(), "mkfifo {}", path.display());
+    }
+
+    #[test]
+    fn a_fifo_destination_is_refused_by_name() {
+        let tmp = folder();
+        let dir = tmp.path();
+        let fifo = dir.join("drip.nc");
+        mkfifo(&fifo);
+        let link = dir.join("via_link.nc");
+        symlink(&fifo, &link).expect("link");
+        for path in [&fifo, &link] {
+            let err = write_one(path, "NEW").expect_err("a FIFO is no file");
+            assert!(err.contains("not a regular file"), "named: {err}");
+            let err = write_all(&[(path, "NEW")]).expect_err("a FIFO is no file");
+            assert!(err.contains("not a regular file"), "named: {err}");
+        }
+        assert!(std::fs::metadata(&fifo).expect("meta").file_type().is_fifo(), "still a FIFO");
+        assert_eq!(listing(dir), ["drip.nc", "via_link.nc"]);
+    }
+
+    #[test]
+    fn a_file_this_user_may_not_write_is_refused() {
+        // 0464: the owner may only read, the group may write.
+        let tmp = folder();
+        let dir = tmp.path();
+        let (a, b) = (dir.join("job.nc"), dir.join("job_1.nc"));
+        for path in [&a, &b] {
+            std::fs::write(path, "OLD").expect("old");
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o464)).expect("mode");
+        }
+        let err = write_one(&a, "NEW").expect_err("no write permission");
+        assert!(err.contains("job.nc"), "named: {err}");
+        let err = write_all(&[(&b, "NEW")]).expect_err("no write permission");
+        assert!(err.contains("job_1.nc"), "named: {err}");
+        assert_eq!((read(&a), read(&b)), ("OLD".to_string(), "OLD".to_string()));
+        assert_eq!(listing(dir), ["job.nc", "job_1.nc"]);
+    }
 
     #[test]
     fn a_linked_destination_gets_the_program_at_its_target() {

@@ -26,17 +26,41 @@ fn folder_of(path: &Path) -> &Path {
     }
 }
 
+/// How many temp names a writer tries before it refuses.
+const TEMP_TRIES: usize = 16;
+
 /// A hidden temp name beside `target`. It is short and does not carry
 /// the target's name, so a long program name never makes it too long.
 fn temp_beside(target: &Path, kind: &str) -> PathBuf {
     folder_of(target).join(format!(".camcraft-{}-{}.{kind}", std::process::id(), next_number()))
 }
 
-/// Write `text` to a new file at `path` and flush it to the disk.
-fn write_synced(path: &Path, text: &str) -> io::Result<()> {
-    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(path)?;
-    f.write_all(text.as_bytes())?;
-    f.sync_all()
+/// A new file beside `target` under a temp name that nobody holds,
+/// filled by `fill`. A name that exists already (another run, another
+/// host with the same process number) is skipped, never touched; a
+/// failed fill removes only the file this call created.
+fn create_beside(
+    target: &Path,
+    kind: &str,
+    mut fill: impl FnMut(&mut std::fs::File) -> io::Result<()>,
+) -> io::Result<PathBuf> {
+    for _ in 0..TEMP_TRIES {
+        let path = temp_beside(target, kind);
+        let mut file = match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        };
+        return match fill(&mut file) {
+            Ok(()) => Ok(path),
+            Err(e) => {
+                drop(file);
+                let _ = std::fs::remove_file(&path); // ours: created above
+                Err(e)
+            }
+        };
+    }
+    Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("no free temp name beside {}", target.display())))
 }
 
 /// The file a destination names: itself, or the file its symbolic link
@@ -52,29 +76,42 @@ fn resolve(path: &Path) -> Result<PathBuf, String> {
 }
 
 /// The permissions of the previous file at `target`, `None` when there
-/// is none (a folder there makes the final rename fail). A read-only
-/// file is refused by name: posting never overrides that protection.
+/// is none (a folder there makes the final rename fail). Refused by
+/// name: a destination that is not a regular file (a FIFO or a device
+/// would silently become a plain file), a read-only file, and a file
+/// this user may not write - posting never overrides that protection.
 fn previous(path: &Path, target: &Path) -> Result<Option<Permissions>, String> {
-    match std::fs::metadata(target) {
-        Ok(meta) if meta.is_dir() => Ok(None),
-        Ok(meta) if meta.permissions().readonly() => {
-            Err(format!("cannot write {}: the file is read-only", path.display()))
-        }
-        Ok(meta) => Ok(Some(meta.permissions())),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("cannot write {}: {e}", path.display())),
+    let meta = match std::fs::metadata(target) {
+        Ok(meta) if meta.is_dir() => return Ok(None),
+        Ok(meta) => meta,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("cannot write {}: {e}", path.display())),
+    };
+    if !meta.is_file() {
+        return Err(format!("cannot write {}: not a regular file", path.display()));
     }
+    if meta.permissions().readonly() {
+        return Err(format!("cannot write {}: the file is read-only", path.display()));
+    }
+    // Proof of write permission without changing a byte (no truncate).
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(target)
+        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    Ok(Some(meta.permissions()))
 }
 
-/// Stage `text` beside `target` with the previous file's permissions.
-fn stage(target: &Path, text: &str, perms: Option<&Permissions>) -> (PathBuf, io::Result<()>) {
-    let new = temp_beside(target, "new");
-    let wrote = write_synced(&new, text);
-    if let (Ok(()), Some(perms)) = (&wrote, perms) {
+/// Stage `text` beside `target`, flushed, with the previous file's permissions.
+fn stage(target: &Path, text: &str, perms: Option<&Permissions>) -> io::Result<PathBuf> {
+    let new = create_beside(target, "new", |f| {
+        f.write_all(text.as_bytes())?;
+        f.sync_all()
+    })?;
+    if let Some(perms) = perms {
         // Best effort: a share that refuses a mode change still gets the program.
         let _ = std::fs::set_permissions(&new, perms.clone());
     }
-    (new, wrote)
+    Ok(new)
 }
 
 /// Write one program to `path` atomically: a temp file beside its
@@ -92,9 +129,9 @@ fn write_one_with(
 ) -> Result<(), String> {
     let target = resolve(path)?;
     let perms = previous(path, &target)?;
-    let (tmp, wrote) = stage(&target, text, perms.as_ref());
-    wrote.and_then(|()| publish(&tmp, &target)).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
+    let tmp = stage(&target, text, perms.as_ref()).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    publish(&tmp, &target).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp); // ours: staged above
         format!("cannot write {}: {e}", path.display())
     })
 }
@@ -117,18 +154,22 @@ struct Slot<'a> {
 /// A second name for the previous file beside `target`: a hard link,
 /// or a copy where the file system has none. The destination itself
 /// is never moved, so it holds a whole program at every moment.
-fn keep_previous(target: &Path) -> io::Result<PathBuf> {
-    let backup = temp_beside(target, "old");
-    if std::fs::hard_link(target, &backup).is_ok() {
-        return Ok(backup);
-    }
-    match std::fs::copy(target, &backup) {
-        Ok(_) => Ok(backup),
-        Err(e) => {
-            let _ = std::fs::remove_file(&backup);
-            Err(e)
+/// A name that exists already is skipped; nothing is ever copied over it.
+fn keep_previous(target: &Path, perms: &Permissions) -> io::Result<PathBuf> {
+    for _ in 0..TEMP_TRIES {
+        let backup = temp_beside(target, "old");
+        match std::fs::hard_link(target, &backup) {
+            Ok(()) => return Ok(backup),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(_) => break, // no hard links here: copy
         }
     }
+    let backup = create_beside(target, "old", |f| {
+        io::copy(&mut std::fs::File::open(target)?, f)?;
+        f.sync_all()
+    })?;
+    let _ = std::fs::set_permissions(&backup, perms.clone());
+    Ok(backup)
 }
 
 /// Write every file or none: each new program staged beside its target,
@@ -148,9 +189,9 @@ fn write_all_with(
     for (path, text) in files {
         let staged = resolve(path).and_then(|target| {
             let perms = previous(path, &target)?;
-            let (new, wrote) = stage(&target, text, perms.as_ref());
+            let new = stage(&target, text, perms.as_ref()).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
             slots.push(Slot { path, target, new, perms, backup: None, placed: false });
-            wrote.map_err(|e| format!("cannot write {}: {e}", path.display()))
+            Ok(())
         });
         if let Err(err) = staged {
             return Err(roll_back(&slots, err));
@@ -158,8 +199,8 @@ fn write_all_with(
     }
     for i in 0..slots.len() {
         let slot = &mut slots[i];
-        if slot.perms.is_some() {
-            match keep_previous(&slot.target) {
+        if let Some(perms) = &slot.perms {
+            match keep_previous(&slot.target, perms) {
                 Ok(backup) => slot.backup = Some(backup),
                 Err(e) => {
                     let err = format!("cannot keep the previous {}: {e}", slot.path.display());
