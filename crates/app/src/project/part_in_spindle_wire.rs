@@ -51,7 +51,13 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
         .iter()
         .filter_map(|entity| entity.operation.as_ref())
         .any(|op| asks_predrilled_only(&op.params));
-    if holds_predrilled_only { fed.max(super::file::PREDRILLED_ONLY_PROJECT_VERSION) } else { fed }
+    let drilled = if holds_predrilled_only { fed.max(super::file::PREDRILLED_ONLY_PROJECT_VERSION) } else { fed };
+    // #5985: a shared geometry steps above every other step.
+    if super::shared_geometry_dto::holds_geometry(entities) {
+        drilled.max(super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION)
+    } else {
+        drilled
+    }
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

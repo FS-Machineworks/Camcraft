@@ -1,0 +1,209 @@
+//! File mirror and validation for shared geometries (#5985).
+//! Provenance: our own project format (design note 5985, accepted 7 Dec 2026).
+//!
+//! A geometry is an entity of kind `geometry` with a label, a display order
+//! and its picks. A file without one keeps its old byte shape and version;
+//! a file with one steps to [`SHARED_GEOMETRY_PROJECT_VERSION`], so an older
+//! reader refuses it by version instead of failing on the unknown kind.
+
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+
+use super::*;
+use crate::schema::GeometryDef;
+use crate::shared_geometry;
+
+/// v95 (#5985), conditional: the document holds a shared geometry (an
+/// entity of kind `geometry`). Older readers must refuse these files with a
+/// version refusal, not fail on the unknown kind. Files without a geometry
+/// keep the version they had. A geometry file has the current
+/// PROJECT_VERSION shape plus the geometry rows, and may also hold the v89,
+/// v90, v91, v93 and v94 records (`apply.rs`). The step stands above v94 so
+/// that each reader of an earlier step refuses a geometry file.
+pub const SHARED_GEOMETRY_PROJECT_VERSION: u32 = 95;
+const _: () = assert!(
+    SHARED_GEOMETRY_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION
+        && SHARED_GEOMETRY_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
+        && SHARED_GEOMETRY_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
+        && SHARED_GEOMETRY_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION
+        && SHARED_GEOMETRY_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
+    "the shared geometry step of #5985 must stand above every other conditional step"
+);
+// v95 is not the next ladder number. If PROJECT_VERSION moves, a v95 file
+// (the v88 shape plus the rows) would read as the new version and skip its
+// migrations. Stop the build so that a person maps v95 again.
+const _: () = assert!(
+    PROJECT_VERSION == 88,
+    "v95 (#5985) reads as the v88 shape: map the shared geometry step again when PROJECT_VERSION moves"
+);
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SharedGeometryDto {
+    pub label: String,
+    pub order: u32,
+    pub items: Vec<GeoSelDto>,
+}
+
+/// Collect a geometry payload, `None` on every other entity.
+pub(super) fn collect(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<SharedGeometryDto> {
+    shared_geometry::definition_of(world, entity).map(|def| SharedGeometryDto {
+        label: def.label,
+        order: def.order,
+        items: super::area::sel_dto(&def.items),
+    })
+}
+
+/// Does the file hold a geometry row (the version step)?
+pub(super) fn holds_geometry(entities: &[EntityDto]) -> bool {
+    entities
+        .iter()
+        .any(|entity| matches!(entity.kind, Some(EntityKind::Geometry)))
+}
+
+fn has_foreign_payload(dto: &EntityDto) -> bool {
+    dto.facets.is_some()
+        || dto.rev != 0
+        || dto.coarse_mm.is_some()
+        || dto.file_tolerance
+        || dto.fidelity_unknown
+        || dto.mesh_open.is_some()
+        || dto.solids.is_some()
+        || dto.fidelity_vouched.is_some()
+        || dto.facet_budget.is_some()
+        || dto.step_source.is_some()
+        || dto.source.is_some()
+        || dto.source_faces.is_some()
+        || dto.stock.is_some()
+        || dto.raw_stock_only
+        || dto.raw_stock_print.is_some()
+        || dto.stock_material.is_some()
+        || dto.tool.is_some()
+        || dto.operation.is_some()
+        || dto.setup.is_some()
+        || dto.fixture.is_some()
+        || dto.entry.is_some()
+        || dto.pattern.is_some()
+        || dto.model_group.is_some()
+        || dto.sketch.is_some()
+        || dto.flip.is_some()
+}
+
+/// Validate one geometry row's shape before any world write.
+pub(super) fn validate(dto: &EntityDto, kind: EntityKind) -> Result<(), ProjectError> {
+    let is_geometry = matches!(kind, EntityKind::Geometry);
+    if dto.geometry.is_some() != is_geometry {
+        return Err(corrupt(format!(
+            "'{}' {}",
+            dto.name,
+            if is_geometry {
+                "is a geometry without its geometry record"
+            } else {
+                "carries a geometry record but is not a geometry"
+            }
+        )));
+    }
+    let Some(geometry) = &dto.geometry else {
+        return Ok(());
+    };
+    if !shared_geometry::is_canonical_key(&dto.name) {
+        return Err(corrupt(format!(
+            "'{}' is not a canonical GeometryN stable key",
+            dto.name
+        )));
+    }
+    if has_foreign_payload(dto) {
+        return Err(corrupt(format!(
+            "'{}' is a geometry, not a model or another document kind",
+            dto.name
+        )));
+    }
+    if dto.translation != [0.0, 0.0, 0.0] || dto.rotation != identity_rotation() {
+        return Err(corrupt(format!(
+            "'{}' is a geometry with a non-identity transform",
+            dto.name
+        )));
+    }
+    if !shared_geometry::is_valid_label(&geometry.label) {
+        return Err(corrupt(format!(
+            "geometry '{}' has a label that is not 1-{} printable characters",
+            dto.name,
+            shared_geometry::MAX_LABEL_CHARS
+        )));
+    }
+    if geometry.items.is_empty() {
+        return Err(corrupt(format!("geometry '{}' has no picks", dto.name)));
+    }
+    for (index, item) in geometry.items.iter().enumerate() {
+        if item.entity.is_empty() {
+            return Err(corrupt(format!(
+                "geometry '{}' has a pick that names no entity",
+                dto.name
+            )));
+        }
+        if geometry.items[..index].contains(item) {
+            return Err(corrupt(format!(
+                "geometry '{}' names the same pick twice",
+                dto.name
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Validate keys, labels and orders over the complete file before the
+/// first world write (load) or the write of the file (save).
+pub(super) fn validate_all(entities: &[EntityDto]) -> Result<(), ProjectError> {
+    let mut rows = HashMap::<&str, usize>::new();
+    for entity in entities {
+        *rows.entry(entity.name.as_str()).or_default() += 1;
+    }
+    let mut labels = HashMap::<&str, &str>::new();
+    let mut orders = HashMap::<u32, &str>::new();
+    for dto in entities {
+        let Some(geometry) = &dto.geometry else {
+            continue;
+        };
+        if rows.get(dto.name.as_str()).is_some_and(|n| *n != 1) {
+            return Err(corrupt(format!(
+                "geometry stable key '{}' is duplicated in the file",
+                dto.name
+            )));
+        }
+        if let Some(other) = labels.insert(geometry.label.as_str(), dto.name.as_str()) {
+            return Err(corrupt(format!(
+                "geometries '{other}' and '{}' share the label '{}'",
+                dto.name, geometry.label
+            )));
+        }
+        if geometry.label != dto.name && rows.contains_key(geometry.label.as_str()) {
+            return Err(corrupt(format!(
+                "geometry '{}' uses stable key '{}' as its label",
+                dto.name, geometry.label
+            )));
+        }
+        if let Some(other) = orders.insert(geometry.order, dto.name.as_str()) {
+            return Err(corrupt(format!(
+                "geometries '{other}' and '{}' share display order {}",
+                dto.name, geometry.order
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Land a geometry row after all file checks passed.
+pub(super) fn apply(
+    world: &World,
+    entity: &flecs_ecs::prelude::Entity,
+    dto: Option<SharedGeometryDto>,
+) -> Result<(), ProjectError> {
+    let geometry = dto.ok_or_else(|| corrupt("geometry entity without its geometry record"))?;
+    entity.entity_view(world).set(GeometryDef {
+        label: geometry.label,
+        order: geometry.order,
+        items: super::area::sel_of(&geometry.items),
+    });
+    Ok(())
+}

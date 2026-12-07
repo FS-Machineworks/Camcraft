@@ -115,9 +115,10 @@ pub fn find_by_name(world: &World, name: &str) -> Option<Entity> {
     found
 }
 
-/// A fresh stable entity key must not shadow an existing entity or a
-/// model-group display label. Load and undo restore names through
-/// [`spawn`], while every fresh-name constructor must use this door;
+/// A fresh stable entity key must not shadow an existing entity, a
+/// model-group display label or a geometry label (#5985). Load and undo
+/// restore names through [`spawn`], while every fresh-name constructor
+/// must use this door;
 /// otherwise a later project save refuses the duplicate name.
 #[must_use]
 pub fn name_is_free(world: &World, name: &str) -> bool {
@@ -125,6 +126,9 @@ pub fn name_is_free(world: &World, name: &str) -> bool {
         && !crate::model_group::groups(world)
             .iter()
             .any(|(_, group)| group.label == name)
+        && !crate::shared_geometry::geometries(world)
+            .iter()
+            .any(|(_, def)| def.label == name)
 }
 
 /// Optional presentation data; old documents and test worlds use defaults.
@@ -184,6 +188,7 @@ pub fn is_model(world: &World, entity: &Entity) -> bool {
         && !crate::sketch::is_sketch(world, entity) // #1862: a DXF profile is not a model
         && !crate::pattern_folder::is_pattern(world, entity) // #3012: a folder is a list row
         && !crate::model_group::is_group(world, entity) // #4596: a browser group is not a body
+        && !crate::shared_geometry::is_geometry(world, entity) // #5985: a pick list is not a body
 }
 
 /// The model's geometry revision counter (M3.1): `0` for an entity that
