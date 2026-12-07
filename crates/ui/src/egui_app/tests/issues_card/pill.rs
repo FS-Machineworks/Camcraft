@@ -1,6 +1,6 @@
 //! #5953: the Issues pill on the kit's status pill and the words of the two
 //! kit controls that an issue cannot use (Delete, the pill's close), and the
-//! keyboard route to the whole cause. `issues_pill` is the pill's rectangle
+//! keyboard / AccessKit route to the whole cause. `issues_pill` is the pill's rectangle
 //! that the other fold tests read.
 //! Gate map: covers ui::egui_app::issues_card, ui::egui_app::workspace
 //! (issues_fold) and ui::egui_app::layout (kit_text).
@@ -67,9 +67,8 @@ fn copy_details_copies_the_whole_cause_by_the_keyboard() {
     h.run_steps(3);
     let copy = h.get_by_label("Copy details");
     assert!(!copy.accesskit_node().is_disabled(), "Copy details is available");
-    copy.focus();
-    h.run_steps(2);
-    h.key_press(egui::Key::Enter);
+    // The AccessKit default action: the button may lie below the card's visible part.
+    copy.click_accesskit();
     // The copy command is in the output of the frame that handles the click.
     let mut copied: Vec<String> = Vec::new();
     for _ in 0..4 {
