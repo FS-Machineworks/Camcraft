@@ -132,9 +132,10 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let error = dlg.error.clone();
     let error_ink = super::colorvision::palette_of(&state.world).text_on(ctx.global_style().visuals.panel_fill).error;
     // `fields`: Enter belongs to the text fields and never picks Post or
-    // Apply. Escape and the header's close are Cancel. A stable id keeps the
-    // body's scroll offset from one frame to the next.
-    let (closed, answer) = solidcraft_ui_kit::Window::new(egui::Id::new("post-dialog"), "settings", "Post")
+    // Apply. Escape and the header's close are Cancel. `Id::unique` hashes its
+    // source, so the id is the same every frame and the body keeps its scroll
+    // offset (pinned by a test).
+    let (closed, answer) = solidcraft_ui_kit::Window::new(egui::Id::unique("post-dialog"), "settings", "Post")
         .fields()
         .cards(cards)
         .actions("Post…", "Cancel", Some("Apply"))

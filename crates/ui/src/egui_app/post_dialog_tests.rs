@@ -16,7 +16,7 @@ use crate::state::{CommandKind, State};
 
 pub(super) fn frame(ui: &mut egui::Ui, st: &mut State) {
     // The kit window draws kit faces: install them once per context (#5958).
-    let fonts = egui::Id::new("post-dialog-tests-fonts");
+    let fonts = egui::Id::unique("post-dialog-tests-fonts");
     if ui.ctx().data(|d| d.get_temp::<bool>(fonts)).is_none() {
         super::theme::apply(ui.ctx());
         ui.ctx().data_mut(|d| d.insert_temp(fonts, true));
