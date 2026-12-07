@@ -53,6 +53,7 @@ pub mod slot_manual_viz;
 pub mod plate_viz;
 pub mod boundary_summary;
 pub mod edge_pick;
+pub(crate) mod body_extent;
 pub(crate) mod frame_cache;
 pub(crate) mod pick_highlight;
 pub(crate) mod pick_highlight_mesh;
