@@ -5012,7 +5012,7 @@ fn a_deleted_tool_marks_the_row_and_the_page_blocked() {
         .push_back(CommandKind::DeleteByName("EM-0600-4FL".into()));
     harness.run();
     let suffix = row_suffix(&harness.state().state);
-    assert!(suffix.contains("blocked") && suffix.contains(why), "{suffix}");
+    assert!(suffix.contains("blocked") && !suffix.contains(why), "the row says blocked; the reason is not on it (#5952): {suffix}");
     // #5502: the Contour band shows the word, the reason in its sub line.
     assert!(harness.query_by_label("Blocked").is_some() && harness.query_by_label_contains(why).is_some(), "the page names the block");
 
