@@ -232,32 +232,8 @@ pub fn part_aabb_in(world: &World, declared: Option<&str>) -> Option<Aabb> {
     models_aabb_in(world, declared, Kept::Parts, |e| !model::is_fixture(world, e))
 }
 
-/// #5933: the points of [`facets_in`], in the same order and under the
-/// same pose, folded in place. A call copied every model's mesh twice,
-/// and the operation status reads it several times a frame, so the
-/// answer is kept for its inputs: each kept body's facet allocation (a
-/// `Weak`, so a replaced or released mesh never hits), its length and
-/// its pose bits, in order.
-fn models_aabb_in(world: &World, declared: Option<&str>, kept: Kept, keep: impl Fn(&Entity) -> bool) -> Option<Aabb> {
-    let aligned = alignment(world, declared);
-    let bodies: Vec<_> = model::model_entities(world)
-        .into_iter()
-        .filter(|(_, e)| keep(e))
-        .filter_map(|(_, e)| {
-            let tris = model::facets_of(world, &e)?;
-            let loc = model::transform_of(world, &e).unwrap_or_default();
-            Some((tris, aligned.filter(|_| is_part(world, &e)).map_or(loc, |a| compose(a, loc))))
-        })
-        .collect();
-    let key = memo::key(bodies.iter().map(|(tris, loc)| (tris, loc)));
-    memo::cached(kept, key, || {
-        bounds(bodies.iter().flat_map(|(tris, loc)| {
-            tris.iter().flat_map(move |t| [t.a, t.b, t.c].map(|p| transform_point(p, loc.pos, loc.rot)))
-        }))
-    })
-}
-
-use memo::Kept;
+use memo::{Kept, models_aabb_in};
+pub(crate) use memo::prune as prune_bounds_memo;
 
 #[path = "setup_align_memo.rs"]
 mod memo;
