@@ -89,21 +89,26 @@ fn plain_children(dir: &Path) -> Vec<PathBuf> {
     fs::read_dir(dir).into_iter().flatten().filter_map(Result::ok).map(|e| e.path()).filter(|p| plain_dir(p)).collect()
 }
 
-fn unit_kind(dir: &Path) -> UnitKind {
+fn unit_kind(dir: &Path) -> Option<UnitKind> {
     let out = dir.join("out");
     if !plain_dir(&out) {
-        return UnitKind::Test;
+        return None;
     }
-    let has_rmeta = fs::read_dir(&out)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .any(|e| e.path().extension().is_some_and(|ext| ext == "rmeta"));
-    if has_rmeta { UnitKind::Check } else { UnitKind::Test }
+    let entries = fs::read_dir(&out).ok()?;
+    let mut saw_entry = false;
+    let mut has_rmeta = false;
+    for entry in entries {
+        let entry = entry.ok()?;
+        saw_entry = true;
+        if entry.path().extension().is_some_and(|ext| ext == "rmeta") {
+            has_rmeta = true;
+        }
+    }
+    saw_entry.then_some(if has_rmeta { UnitKind::Check } else { UnitKind::Test })
 }
 
 /// The test-harness units under `target/<profile>/build/<package>/<hash>/` of `target`. Each level
-/// (`target`, the profile, `build`, the package, the unit, `fingerprint`) must be a plain directory.
+/// (`target`, the profile, `build`, the package, the unit, `fingerprint`, `out`) must be a plain directory.
 pub fn scan(target: &Path) -> Vec<Unit> {
     let mut out = Vec::new();
     if !plain_dir(target) {
@@ -120,8 +125,9 @@ pub fn scan(target: &Path) -> Vec<Unit> {
                 if !plain_dir(&dir.join("fingerprint")) {
                     continue;
                 }
-                if let Some((json, written)) = harness_json(&dir.join("fingerprint")) {
-                    let kind = unit_kind(&dir);
+                if let (Some((json, written)), Some(kind)) =
+                    (harness_json(&dir.join("fingerprint")), unit_kind(&dir))
+                {
                     out.push(Unit { dir, key: (profile.into(), pkg.clone(), json, kind), written });
                 }
             }
