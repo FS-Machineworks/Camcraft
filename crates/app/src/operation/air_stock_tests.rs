@@ -79,10 +79,10 @@ fn the_post_gate_convicts_a_footprint_only_air_entry_through_the_skirt() {
         picks: Default::default(),
     };
     h.execute(&world, CreateOperation::new(&world, "Rough", "FM", SrcRef::Entity("part".into()), params).expect("op"));
-    FOOTPRINT_ONLY.store(true, std::sync::atomic::Ordering::SeqCst);
-    let g = GenerateOperation::new(&world, "Rough");
-    let ran = g.map(|g| h.execute(&world, g));
-    FOOTPRINT_ONLY.store(false, std::sync::atomic::Ordering::SeqCst);
+    let ran = {
+        let _seam = FootprintOnly::on();
+        GenerateOperation::new(&world, "Rough").map(|g| h.execute(&world, g))
+    };
     ran.expect("generate");
     let e = crate::model::find_by_name(&world, "Rough").expect("op");
     let tp = crate::model::toolpath_of(&world, &e).expect("cached path");
@@ -132,14 +132,29 @@ fn the_post_gate_convicts_a_footprint_only_offset2d_entry_through_the_flange() {
     h.execute(&world, CreateOperation::new(&world, "Op", "FM", src, params.clone()).expect("op"));
     let area = AreaControls { containment: Some(Containment::Outside), ..Default::default() };
     h.execute(&world, crate::commands::EditOperationParams::with_area(&world, "Op", params, area).expect("area"));
-    FOOTPRINT_ONLY.store(true, std::sync::atomic::Ordering::SeqCst);
-    let g = GenerateOperation::new(&world, "Op");
-    let ran = g.map(|g| h.execute(&world, g));
-    FOOTPRINT_ONLY.store(false, std::sync::atomic::Ordering::SeqCst);
+    let ran = {
+        let _seam = FootprintOnly::on();
+        GenerateOperation::new(&world, "Op").map(|g| h.execute(&world, g))
+    };
     ran.expect("generate");
     let e = crate::model::find_by_name(&world, "Op").expect("op");
     let tp = crate::model::toolpath_of(&world, &e).expect("cached path");
     let held: Vec<_> = tp.warnings.iter().filter(|w| matches!(w, crate::verify::Warning::CenterCutPlunge { .. })).collect();
     assert!(!held.is_empty(), "law (d4) convicts the plunge through the flange: {:?}", tp.warnings);
     assert!(held.iter().all(|w| w.blocks_post()));
+}
+
+/// #5989: the test seam is a scoped guard: a panic inside the guarded
+/// scope leaves it off, and another thread never sees it on.
+#[test]
+fn a_panic_inside_the_footprint_only_scope_leaves_the_seam_off() {
+    assert!(!footprint_only());
+    let r = std::panic::catch_unwind(|| {
+        let _seam = FootprintOnly::on();
+        assert!(footprint_only());
+        std::thread::spawn(|| assert!(!footprint_only())).join().expect("other thread sees it off");
+        panic!("inside the scope");
+    });
+    assert!(r.is_err());
+    assert!(!footprint_only(), "the guard resets the seam on a panic");
 }
