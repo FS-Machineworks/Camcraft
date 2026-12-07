@@ -75,6 +75,33 @@ pub fn cleanup_engagement_warning(path: &Toolpath) -> Option<Warning> {
     Some(Warning::EngagementExceeded { at, measured_deg, limit_deg })
 }
 
+/// #6094: cross holes are live tooling. A mill, and every kind with no
+/// turret and no live tool, refuses them by name. A lathe and a
+/// mill-turn still drill them. The mill sentence is the one already read.
+fn cross_holes_need_a_turret(kind: crate::machine::Kind) -> Option<&'static str> {
+    match kind {
+        crate::machine::Kind::Mill => {
+            Some("cross holes are live-tooling work - the mounted machine is a mill with no turret")
+        }
+        crate::machine::Kind::Plasma => {
+            Some("cross holes are live-tooling work - the mounted machine is a plasma table with no turret")
+        }
+        crate::machine::Kind::Waterjet => {
+            Some("cross holes are live-tooling work - the mounted machine is a waterjet with no turret")
+        }
+        crate::machine::Kind::Laser => {
+            Some("cross holes are live-tooling work - the mounted machine is a laser cutter with no turret")
+        }
+        crate::machine::Kind::WireEdm => {
+            Some("cross holes are live-tooling work - the mounted machine is a wire EDM with no turret")
+        }
+        crate::machine::Kind::SinkerEdm => {
+            Some("cross holes are live-tooling work - the mounted machine is a sinker EDM with no turret")
+        }
+        crate::machine::Kind::Lathe | crate::machine::Kind::MillTurn => None,
+    }
+}
+
 /// [`run_job`]'s body: every arm, unchanged.
 fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let GenJob {
@@ -3388,9 +3415,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // mill's; these holes are plunged by live tooling from
                 // a turret station, so three refusals come first - a
                 // document that mixes the two lists (one program, two
-                // stories about where the tool stands), a plain mill
-                // with nothing to plunge them with, and a bottom
-                // plane, which is a Z coordinate no radial hole owns.
+                // stories about where the tool stands), a machine with
+                // no turret to plunge them (a mill, a cutting table or
+                // an EDM), and a bottom plane, which is a Z coordinate
+                // no radial hole owns.
                 // The heights ride as STANDOFFS: the bar's face is
                 // curved, so no world plane says "clear of it" - the
                 // kernel adds `stock_r` itself.
@@ -3399,10 +3427,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         "this op lists Z holes AND cross holes - drill either the mill's holes or the turret's, not both (M5.2 v1)".into(),
                     ));
                 }
-                if is_mill {
-                    return Err(GenError::Invalid(
-                        "cross holes are live-tooling work - the mounted machine is a mill with no turret".into(),
-                    ));
+                if let Some(why) = cross_holes_need_a_turret(machine_kind) {
+                    return Err(GenError::Invalid(why.into()));
                 }
                 if hl.bottom.is_some() {
                     return Err(GenError::Invalid(
