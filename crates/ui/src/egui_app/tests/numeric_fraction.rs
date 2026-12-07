@@ -6,7 +6,6 @@
 use super::super::dialog_tests::{face, opened, page};
 use super::*;
 use egui::accesskit::Role;
-use egui_kittest::kittest::NodeT;
 
 const SPACING: &str = "Stepover (Y spacing)";
 const REFUSAL: &str = "Enter a finite number; previous value kept.";
@@ -18,7 +17,7 @@ fn spacing(st: &State) -> f64 {
     }
 }
 
-fn row(h: &Harness<'static, State>) -> egui_kittest::Node<'_> {
+fn row<'a>(h: &'a Harness<'static, State>) -> egui_kittest::Node<'a> {
     let bounds = h.get_by_role_and_label(Role::Label, SPACING).rect();
     h.query_all_by_role(Role::SpinButton)
         .find(|n| (n.rect().center().y - bounds.center().y).abs() < 3.0)
@@ -72,7 +71,7 @@ fn a_typed_fraction_keeps_the_field_range() {
             |ui, value: &mut f64| {
                 let label = ui.label("Value").id;
                 crate::egui_app::layout::named_by(ui, label, |ui| {
-                    super::super::fields_numeric::add(ui, value, 0.0..=1.0, super::super::fields_numeric::Field::new(0.1))
+                    super::super::fields::numeric::add(ui, value, 0.0..=1.0, super::super::fields::numeric::Field::new(0.1))
                 })
             },
             0.5,
