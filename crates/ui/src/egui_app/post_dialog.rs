@@ -15,7 +15,7 @@ use camcraft_app::post::options::{DeclaredOption, OptionValue};
 use camcraft_app::schema::{PostOptions, PostRef, ProgramInfo};
 use camcraft_app::{posting, setup_post_options};
 use egui::RichText;
-use solidcraft_ui_kit::{Action, Window};
+use solidcraft_ui_kit::Action;
 
 use super::colorvision::text_inks;
 use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section};
@@ -129,7 +129,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let cards = (560.0 / solidcraft_theme::Tokens::get().form_card_width).max(1.0);
     // `fields`: Enter belongs to the text fields and never picks Post or
     // Apply. Escape and the header's close are Cancel.
-    let (closed, answer) = Window::new(egui::Id::unique("post-dialog"), "settings", "Post")
+    let (closed, answer) = solidcraft_ui_kit::Window::new(egui::Id::unique("post-dialog"), "settings", "Post")
         .fields()
         .cards(cards)
         .actions("Post…", "Cancel", Some("Apply"))
