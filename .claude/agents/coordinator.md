@@ -59,7 +59,7 @@ and report them together.
    monitor renews the leases of a dead agent too. At each wake, and at each
    nudge of the main session, find what made no progress for 60 minutes:
    a worker without a report or a push, a run that does not end, a
-   `merge-ready` or `needs-rework` PR of ours that nobody works, an open
+   `clean-head`, `merge-ready` or `needs-rework` PR of ours that nobody works, an open
    `P1` or `P2` issue without a claim. Check it at GitHub and with
    `ListAgents`, then act: continue the agent, replace it under the
    ownership guard, or report the blocker. Check that the four scouts are
