@@ -175,3 +175,16 @@ fn the_page_shows_a_stored_path_without_the_verbatim_prefix() {
     assert_eq!(home::shown_path(Path::new("/home/me/a.camproj")), "/home/me/a.camproj");
 }
 
+
+/// #5961 screenshot capture (run by hand): the page over two recent
+/// projects, written as a PNG to `CAMCRAFT_HOME_SHOT`. The before and
+/// after heads run this same test.
+#[ignore = "screenshot capture for #5961, run by hand with CAMCRAFT_HOME_SHOT set"]
+#[test]
+fn the_start_page_shot_is_written_for_the_pr() {
+    let Some(out) = std::env::var_os("CAMCRAFT_HOME_SHOT") else { return };
+    let (mut h, _) = with_recent("shot");
+    press_home(&mut h);
+    h.run_steps(3);
+    h.render().expect("render the shell").save(out).expect("save the shot");
+}
