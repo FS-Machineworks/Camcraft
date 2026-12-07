@@ -121,3 +121,14 @@ post.
    v6 stamps of those two files sit on #5619's new parameters. The other
    17 catalog files and the three first-part projects are untouched by
    that merge and keep the recapture committed before it.
+7. **The compat baselines move at the #6048 bump too.** The quick gate
+   failed `contour_dxf_sketch`:
+   `legacy_cache_stamps_and_programs_reopen_current` still held the three
+   v5 digests of
+   `crates/app/tests/contour_dxf_sketch/open_chain_side_compat.rs`. The
+   bump invalidates every stamp, so the three legacy Contour pins move
+   like the deburr and wire pins. The file's own comment records the
+   recapture at the #5781 and #5640 bumps; the three v6 values are
+   captured again here and the comment names the #6048 bump. The
+   save/reopen half of the test passed with the stale constants: only the
+   pin moved, not the cache path.
