@@ -176,6 +176,18 @@ fn the_page_shows_a_stored_path_without_the_verbatim_prefix() {
 }
 
 
+/// #5961: Escape is the Back row's key, as Back itself: it closes the page.
+#[test]
+fn escape_closes_the_start_page_like_back() {
+    let (mut h, _) = with_recent("esc");
+    press_home(&mut h);
+    assert!(page_up(&h), "the page is up");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert!(!page_up(&h), "Escape closes the page");
+    assert!(h.query_by_role_and_label(Role::Pane, "Properties").is_some(), "the dock is back");
+}
+
 /// #5961 screenshot capture (run by hand): the page over two recent
 /// projects, written as a PNG to `CAMCRAFT_HOME_SHOT`. The before and
 /// after heads run this same test.

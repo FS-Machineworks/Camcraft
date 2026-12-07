@@ -127,7 +127,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State) {
         id: "start",
         name: TITLE.into(),
         interactive: true,
-        back: Some(Back { template: "Back to {name}".into(), document: document.into(), shortcut: "".into(), chosen: Pick::Back, escape: false }),
+        back: Some(Back { template: "Back to {name}".into(), document: document.into(), shortcut: "Esc".into(), chosen: Pick::Back, escape: true }),
         rail: vec![RailItem::Entry(RailEntry { id: RAIL_HOME.into(), label: TITLE.into(), shortcut: "".into(), selected: true, enabled: true, chosen: Pick::Back })],
         title: TITLE.into(),
         hint: tip.map_or_else(|| "Open a project or start a new one".into(), Into::into),
