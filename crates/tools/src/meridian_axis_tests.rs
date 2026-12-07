@@ -45,9 +45,11 @@ fn inner_bound_of_an_arc_that_touches_the_axis_stays_inside() {
                 let got = union_rho(&atoms, z);
                 assert!(got <= arc + 1e-9, "arc {a:?}, sag {sag}: {got} over {arc} at z {z}");
             }
-            // The atoms still span the whole arc, bottom-up.
-            let ends = (atoms.first().map(|t| t.z0), atoms.last().map(|t| t.z1));
-            assert_eq!(ends, (Some(a.0), Some(b.0)), "arc {a:?}, sag {sag}");
+            // The atoms still span the whole arc, bottom-up. A tangent at
+            // a right angle to the axis is a face, so allow float dust.
+            let (z0, z1) = (atoms.first().map(|t| t.z0), atoms.last().map(|t| t.z1));
+            assert!(z0.is_some_and(|z| (z - a.0).abs() <= 1e-8), "arc {a:?}, sag {sag}: from {z0:?}");
+            assert!(z1.is_some_and(|z| (z - b.0).abs() <= 1e-8), "arc {a:?}, sag {sag}: to {z1:?}");
             for w in atoms.windows(2) {
                 assert!((w[1].z0 - w[0].z1).abs() <= 1e-8, "a gap at z {}", w[0].z1);
             }
