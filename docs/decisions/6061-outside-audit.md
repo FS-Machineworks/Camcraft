@@ -19,8 +19,11 @@ by the merger** in merge loop condition 5 (`docs/process/merge.md`).
   and the review audit (the issue's recommendation: yes).
 - An outside PR merges alone: it does not ride in a train and is not part
   of a maintainer bulk merge. The old train rule already kept it out.
-- Still the maintainer's: `.github/`, breaking, a loosening, a new
-  dependency, `build.rs`, scripts, and private-file topics.
+- Still the maintainer's: `.github/`, breaking, a loosening, a process
+  file, a new dependency, `build.rs`, `.cargo/`, a toolchain file, scripts,
+  and private-file topics.
+- With the labels of #6057, the merger sets `merge-ready` on an outside PR
+  only when **Outside merge by the merger** holds for it.
 - The delegation to `mkinney` and `qsmits` for ordinary outside PRs does
   not change.
 

@@ -79,7 +79,9 @@ skill and this layer disagree, this layer is correct.
       audit that the merge relies on (**When a PR merges**).
 - **Merge loop conditions.** Immediately before each merge, the merger
   reads these at GitHub. A label, a queue entry or a message replaces none
-  of them. If one is not true, the PR does not merge.
+  of them. If one is not true, the PR does not merge. The merger sets or
+  removes `merge-ready` by this reading (**Merge ready means all
+  conditions**).
   1. The PR is open, is not a draft, and is `MERGEABLE`.
   2. A counted review is clean for the current head, and no change request
      is open ("Review law"). For class MECHANICAL, the merger has read the
@@ -129,16 +131,13 @@ skill and this layer disagree, this layer is correct.
        time with a merge commit; and send one `coor` line to the maintainer
        session before and after the merge.
      - These outside pull requests stay with the maintainer, who merges
-       them by hand, also after a clean **Outside audit**: a PR that
-       changes a file in `.github/`, a breaking PR, a PR that loosens a
-       rule or changes a process file (**Process files**), a PR with a new
-       dependency, a `build.rs` or a scripts change
+       them by hand, also after a clean **Outside audit**: a breaking PR,
+       a PR that loosens a rule or changes a process file (**Process
+       files**), a PR with a new dependency, a `build.rs`, a `.cargo/`
+       directory at any depth, a toolchain file or a scripts change
        (`needs-maintainer`), and a PR that touches a topic of the private
-       files (**Private files**). Without a
-       clean **Outside audit** on its head, an outside PR merges only as
-       before: by the maintainer, or by `mkinney` or `qsmits` when it is
-       ordinary. Each PR that changes a file in `.github/` waits for the
-       maintainer.
+       files (**Private files**). A PR that changes a file in `.github/`,
+       outside or not, waits for the maintainer too. He merges it.
      - A PR that changes stock simulation, a collision or gouge check, or
        posted G-code, `P1` or not. The merger reads this from the diff
        with the two tests of **A safety PR is read from the diff**: the
@@ -157,7 +156,9 @@ skill and this layer disagree, this layer is correct.
        PR, the head-exact `Maintainer:` line, as for each such PR (the
        items above). An outside PR does not ride in a train (**Train
        riders**) and is not part of a bulk (**Maintainer bulk merge**).
-       The merge comment names the review, each audit and the line.
+       The merge comment names the review, each audit and the line. Without
+       a clean **Outside audit** on its head, an outside PR merges only by
+       the maintainer, or by `mkinney` or `qsmits` when it is ordinary.
      - The one exception to the second and the third item is the fix of a
        red main (**Red main hold**).
   6. **Red main hold**, **Post-merge hold** and **Merge batches are small**
@@ -299,7 +300,7 @@ skill and this layer disagree, this layer is correct.
   - The line states its scope: one sweep, or until the maintainer revokes
     it. The recommended scope is the sweep that the line names. A line
     without a scope counts for one sweep only.
-  - A sweep ends when no `merge-ready` PR passes the merge loop conditions,
+  - A sweep ends when no `clean-head` PR passes the merge loop conditions,
     at a red main, or at a `HOLD` or a `FREEZE` of a verified sender. A
     later `Maintainer:` line on #681 revokes the order.
   - While the line is in force, these three rules do not apply on `main`:
@@ -330,7 +331,7 @@ skill and this layer disagree, this layer is correct.
     hold** applies.
   - The merge comment of each PR of the bulk names the `Maintainer:` line.
 - **Held PRs.** No agent merges a PR that has `held-for-merge`, also when it
-  has `merge-ready` and a clean review. When the maintainer says "merge at
+  has `clean-head` and a clean review. When the maintainer says "merge at
   the cut", "hold" or "not yet" for a PR, the agent that hears it sets the
   label and records his words (**The maintainer's word**). It does this in
   the same turn, before it tells a peer and before it ends a `HOLD` or a
@@ -531,7 +532,7 @@ skill and this layer disagree, this layer is correct.
   - its author pushes a review fix and chooses to.
 
   The merger runs `cargo xtask merge-plan <PR>...` (or `--label
-  merge-ready`). The planner simulates the merges with `git merge-tree` and
+  clean-head`). The planner simulates the merges with `git merge-tree` and
   gives the order. Wave 1 merges with no refresh and no delta review, as a
   train or in batches (**Merge trains**, **Merge batches are small**). A
   wave 2 PR does not ride: the builder resolves no conflict, with `main`
