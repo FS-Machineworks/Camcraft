@@ -71,7 +71,15 @@ impl State {
         if self.prefs_hold.skip_prefs() {
             return;
         }
-        let Some(path) = &self.prefs_store else { return };
+        // The refusal is logged where it happens (app::prefs::save); the
+        // choice in force stays right for this session either way.
+        let _ = self.save_prefs();
+    }
+
+    /// Write the preferences file now; the refusal when it cannot be
+    /// written (#5957: the Settings window's Apply and OK name it).
+    pub(super) fn save_prefs(&self) -> Result<(), String> {
+        let Some(path) = &self.prefs_store else { return Ok(()) };
         // #1873, #3812: the cadmpeg path is kept by its own setter
         // (`set_cadmpeg_path`, #1876) and no control sets the external MCP
         // servers yet, so a save keeps what the file states: the external
@@ -91,9 +99,7 @@ impl State {
             external_mcp_servers: stated.external_mcp_servers,
             external_mcp_servers_stated: stated.external_mcp_servers_stated,
         };
-        // The refusal is logged where it happens (app::prefs::save); the
-        // choice in force stays right for this session either way.
-        let _ = prefs::save(path, &now);
+        prefs::save(path, &now)
     }
 
     /// Choose the theme. The cheap existence law (`check_theme`) and the
@@ -219,6 +225,7 @@ impl State {
             return false;
         }
         self.status = match path {
+            Some(p) if self.prefs_hold.cadmpeg().is_some() => format!("cadmpeg path set: {p} (kept on Apply)"),
             Some(p) => format!("cadmpeg path set: {p}"),
             None => "cadmpeg path cleared: an import searches PATH for cadmpeg".to_owned(),
         };

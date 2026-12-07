@@ -13,7 +13,6 @@ use egui_kittest::kittest::NodeT;
 
 use super::super::settings_drop::SETTINGS;
 use super::super::settings_window::{self as settings, Section};
-use solidcraft_ui_kit::prefs_window::Button;
 use super::*;
 
 type H = Harness<'static, ShellUi>;
@@ -83,15 +82,18 @@ fn the_appearance_ui_scale_pick_zooms_and_reset_restores_it() {
     h.run_steps(3);
     assert_eq!(h.state().state.ui_scale, UiScale::P150);
     assert!((zoom(&h) - 1.5).abs() < 1e-6, "egui draws at 150 %");
-    // At 150 % the window's footer can sit below the harness's screen:
-    // press its buttons as a command does.
-    let press = |h: &mut H, b| settings::press(&mut h.state_mut().state, b).expect("pressed");
-    press(&mut h, Button::Apply);
+    // #5957: at 150 % on this 1280 x 720 screen the footer stays on it.
+    let screen = h.ctx.content_rect();
+    for part in ["settings:footer", "settings:ok", "settings:apply", "settings:cancel", "settings:defaults"] {
+        let r = solidcraft_ui_registry::rect_of(part).unwrap_or_else(|| panic!("{part} is published"));
+        assert!(screen.contains_rect(r), "{part} {r:?} leaves the screen {screen:?} at 150 %");
+    }
+    super::settings_window::press(&mut h, settings::APPLY);
     assert_eq!(view::load(&file).0.ui_scale, UiScale::P150, "kept on Apply");
     h.run_steps(4);
-    press(&mut h, Button::Defaults);
-    h.run_steps(3);
+    super::settings_window::press(&mut h, settings::RESET);
     assert_eq!(h.state().state.ui_scale, UiScale::P100, "the reset puts 100 % back");
-    press(&mut h, Button::Apply);
+    h.run_steps(4);
+    super::settings_window::press(&mut h, settings::APPLY);
     assert_eq!(view::load(&file).0.ui_scale, UiScale::P100, "the reset is kept");
 }

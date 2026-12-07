@@ -8,19 +8,43 @@
 
 use super::*;
 
-/// The values of every page, as the state holds them.
-fn values(h: &H) -> (ColorVision, LineWidth, Antialias, bool, bool, bool, bool, bool) {
+/// Every setting of every page, as the state holds it.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Values {
+    theme: ThemeRef,
+    vision: ColorVision,
+    ui_scale: view::UiScale,
+    line_width: LineWidth,
+    antialias: Antialias,
+    shadow: bool,
+    occlusion: bool,
+    names: bool,
+    holders: bool,
+    offline: bool,
+    updates: bool,
+    toolbar: Option<Vec<String>>,
+    cadmpeg: Option<String>,
+    notice: Option<String>,
+}
+
+pub(super) fn values(h: &H) -> Values {
     let st = &h.state().state;
-    (
-        color_vision_of(&st.world),
-        st.line_width,
-        st.antialias,
-        st.ground_shadow,
-        st.show_gizmo_names,
-        st.import_tool_holders,
-        st.ai_chat.offline_only,
-        st.check_for_updates,
-    )
+    Values {
+        theme: theme_of(&st.world),
+        vision: color_vision_of(&st.world),
+        ui_scale: st.ui_scale,
+        line_width: st.line_width,
+        antialias: st.antialias,
+        shadow: st.ground_shadow,
+        occlusion: st.ambient_occlusion,
+        names: st.show_gizmo_names,
+        holders: st.import_tool_holders,
+        offline: st.ai_chat.offline_only,
+        updates: st.check_for_updates,
+        toolbar: st.viewport_toolbar.clone(),
+        cadmpeg: st.cadmpeg_path(),
+        notice: st.update_available.as_ref().map(|r| r.version.clone()),
+    }
 }
 
 /// The two per-user files as they read now.
@@ -28,13 +52,31 @@ fn files(dir: &std::path::Path) -> (prefs::ViewPrefs, view::ViewPrefs) {
     (prefs::load(&dir.join(prefs::FILE_NAME)).0, view::load(&dir.join(view::FILE_NAME)).0)
 }
 
-/// Change one setting on every page that holds one.
-fn change_every_page(h: &mut H) {
-    tab(h, Section::Appearance);
-    h.get_by_role_and_label(Role::ComboBox, settings::COLOR_VISION).click();
+/// A program file that the cadmpeg row accepts.
+fn program(dir: &std::path::Path) -> String {
+    let program = dir.join("cadmpeg-stand-in");
+    std::fs::write(&program, b"#!/bin/sh\n").expect("write the stand-in program");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("make it runnable");
+    }
+    program.to_string_lossy().into_owned()
+}
+
+/// Pick `entry` in the combo box `combo`.
+fn pick(h: &mut H, combo: &str, entry: &str) {
+    h.get_by_role_and_label(Role::ComboBox, combo).click();
     h.run();
-    h.get_by_label(ColorVision::Deutan.label()).click();
+    h.get_by_label(entry).click();
     h.run_steps(3);
+}
+
+/// Change every setting on every page, with an update notice up first.
+fn change_every_page(h: &mut H, dir: &std::path::Path) {
+    tab(h, Section::Appearance);
+    pick(h, settings::COLOR_VISION, ColorVision::Deutan.label());
+    pick(h, settings::THEME, "Light");
     tab(h, Section::Graphics);
     h.get_by_label("3 pt").click();
     h.run_steps(2);
@@ -47,12 +89,33 @@ fn change_every_page(h: &mut H) {
     tab(h, Section::Tools);
     h.get_by_label(moved::IMPORT_HOLDERS).click();
     h.run_steps(2);
+    let program = program(dir);
+    assert!(h.state_mut().state.set_cadmpeg_path(&program), "{}", h.state().state.status);
     tab(h, Section::Ai);
     h.get_by_label(moved::OFFLINE_ONLY).click();
     h.run_steps(2);
+    tab(h, Section::Toolbar);
+    h.query_all_by_role_and_label(Role::Button, "Remove").next().expect("a Remove row").click();
+    h.run_steps(3);
     tab(h, Section::Updates);
     h.get_by_label(settings::CHECK_FOR_UPDATES).click();
     h.run_steps(2);
+    // Last: the harness's pointer misses under a UI zoom.
+    tab(h, Section::Appearance);
+    pick(h, settings::UI_SCALE, "125 %");
+}
+
+/// A shell on `dir` with an update notice up, the window open.
+fn open_with_notice(dir: &std::path::Path) -> H {
+    let mut h = open_on(dir, Section::Appearance);
+    press(&mut h, settings::CANCEL);
+    h.state_mut().state.update_available = Some(camcraft_app::update_check::ReleaseInfo {
+        version: "99.0.0".into(),
+        release_notes_url: "https://github.com/NeoTech/Camcraft/releases".into(),
+    });
+    settings::open_at(&mut h.state_mut().state, Section::Appearance);
+    h.run_steps(4);
+    h
 }
 
 #[test]
@@ -60,21 +123,34 @@ fn cancel_puts_every_setting_back_and_writes_nothing() {
     let _g = snapshot_guard();
     let _restore = RestoreDark;
     let dir = temp_dir("cancel");
-    let mut h = open_on(&dir, Section::Appearance);
+    let mut h = open_with_notice(&dir);
     let before = values(&h);
-    let files_before = files(&dir);
-    change_every_page(&mut h);
+    change_every_page(&mut h, &dir);
     let changed = values(&h);
-    assert_eq!(
-        changed,
-        (ColorVision::Deutan, LineWidth::Heavy, Antialias::Off, true, false, false, true, false),
-        "every choice shows at once"
-    );
-    assert_eq!(files(&dir), files_before, "nothing is written while the window is open");
+    // Every field moved, so a restore line that is left out goes red.
+    for (what, same) in [
+        ("theme", changed.theme == before.theme),
+        ("vision", changed.vision == before.vision),
+        ("ui scale", changed.ui_scale == before.ui_scale),
+        ("line width", changed.line_width == before.line_width),
+        ("antialias", changed.antialias == before.antialias),
+        ("shadow", changed.shadow == before.shadow),
+        ("occlusion", changed.occlusion == before.occlusion),
+        ("names", changed.names == before.names),
+        ("holders", changed.holders == before.holders),
+        ("offline", changed.offline == before.offline),
+        ("updates", changed.updates == before.updates),
+        ("toolbar", changed.toolbar == before.toolbar),
+        ("cadmpeg", changed.cadmpeg == before.cadmpeg),
+        ("notice", changed.notice == before.notice),
+    ] {
+        assert!(!same, "{what} shows the change at once: {changed:?}");
+    }
+    assert!(!dir.join(prefs::FILE_NAME).exists() && !dir.join(view::FILE_NAME).exists(), "nothing written while open");
     press(&mut h, settings::CANCEL);
     assert!(!window_open(&h), "Cancel closes the window");
     assert_eq!(values(&h), before, "Cancel puts every setting back");
-    assert_eq!(files(&dir), files_before, "no setting is kept on Cancel");
+    assert_eq!(files(&dir), (prefs::ViewPrefs::default(), view::ViewPrefs::default()), "no setting is kept on Cancel");
     assert!(h.state().state.pending.is_empty(), "a setting, never a command");
 }
 
@@ -127,19 +203,20 @@ fn ok_writes_every_change_and_closes() {
     let _g = snapshot_guard();
     let _restore = RestoreDark;
     let dir = temp_dir("ok");
-    let mut h = open_on(&dir, Section::Appearance);
+    let mut h = open_with_notice(&dir);
     let dirty = h.state().state.history.is_dirty();
-    change_every_page(&mut h);
+    change_every_page(&mut h, &dir);
     let changed = values(&h);
     press(&mut h, settings::OK);
     assert!(!window_open(&h), "OK closes the window");
     assert_eq!(values(&h), changed, "OK keeps every choice");
     let (p, v) = files(&dir);
     assert_eq!(
-        (p.color_vision, v.line_width, v.antialias, v.ground_shadow, v.show_gizmo_names),
-        (ColorVision::Deutan, LineWidth::Heavy, Antialias::Off, true, false)
+        (p.theme, p.color_vision, v.ui_scale, v.line_width, v.antialias, v.ground_shadow, v.ambient_occlusion, v.show_gizmo_names),
+        (changed.theme, changed.vision, changed.ui_scale, LineWidth::Heavy, Antialias::Off, true, true, false)
     );
     assert_eq!((p.skip_tool_holders, p.ai_offline_only, p.check_for_updates), (true, true, false));
+    assert_eq!((p.viewport_toolbar, p.cadmpeg_path), (changed.toolbar, changed.cadmpeg));
     assert_eq!(h.state().state.history.is_dirty(), dirty, "a setting is not an unsaved change");
 }
 
@@ -149,7 +226,16 @@ fn an_unchanged_window_writes_no_file() {
     let mut h = open_on(&dir, Section::Graphics);
     tab(&mut h, Section::Updates);
     press(&mut h, settings::OK);
-    assert!(!dir.join(prefs::FILE_NAME).exists() && !dir.join(view::FILE_NAME).exists(), "nothing to write");
+    assert!(!dir.join(prefs::FILE_NAME).exists() && !dir.join(view::FILE_NAME).exists(), "OK: nothing to write");
+    settings::open_at(&mut h.state_mut().state, Section::Graphics);
+    h.run_steps(4);
+    press(&mut h, settings::CANCEL);
+    for _ in 0..2 {
+        h.get_by_role_and_label(Role::Button, SETTINGS).click();
+        h.run_steps(4);
+    }
+    assert!(!window_open(&h));
+    assert!(!dir.join(prefs::FILE_NAME).exists() && !dir.join(view::FILE_NAME).exists(), "Cancel and the gear: nothing to write");
 }
 
 /// #4494: files written before the move show the same values in the new rows.

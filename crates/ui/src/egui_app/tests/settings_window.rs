@@ -61,18 +61,20 @@ pub(super) fn window_open(h: &H) -> bool {
 /// a page tab): the one inside the kit's window, as a page of the shell
 /// can hold a button of the same name.
 pub(super) fn window_button<'a>(h: &'a H, label: &'a str) -> egui_kittest::Node<'a> {
-    // The registry holds points; AccessKit holds pixels (the UI scale).
-    let ppp = h.ctx.pixels_per_point();
-    let window = solidcraft_ui_registry::rect_of("settings:window").map(|w| egui::Rect::from_min_max(w.min * ppp, w.max * ppp));
+    // The kit's window is the top layer: a page button under it (the
+    // Properties pane's Apply) comes first in the tree.
+    let window = solidcraft_ui_registry::rect_of("settings:window");
+    // While the UI zoom changes, the published window and the nodes can be
+    // a frame apart: then the last node (the top layer) is the window's.
     h.query_all_by_role_and_label(Role::Button, label)
-        .find(|n| window.is_none_or(|w| w.expand(1.0).contains_rect(n.rect())))
+        .rfind(|n| window.is_none_or(|w| w.expand(1.0).contains_rect(n.rect())))
+        .or_else(|| h.query_all_by_role_and_label(Role::Button, label).next_back())
         .unwrap_or_else(|| panic!("the window's {label} button"))
 }
 
 /// Press a footer button (OK, Cancel, Apply) or Restore page defaults.
 pub(super) fn press(h: &mut H, button: &str) {
-    // Through AccessKit: at a large UI scale the footer can sit below the
-    // harness's screen.
+    // Through AccessKit: the harness's pointer misses under a UI zoom.
     window_button(h, button).click_accesskit();
     h.run_steps(3);
 }
@@ -84,7 +86,7 @@ pub(super) fn apply(h: &mut H) {
 
 /// Show `section` through its tab in the kit's page list.
 pub(super) fn tab(h: &mut H, section: Section) {
-    window_button(h, section.label()).click();
+    window_button(h, section.label()).click_accesskit();
     h.run_steps(2);
 }
 
@@ -382,3 +384,5 @@ mod cadmpeg_row;
 mod snapshot;
 #[path = "settings_window/search.rs"]
 mod search;
+#[path = "settings_window/failures.rs"]
+mod failures;

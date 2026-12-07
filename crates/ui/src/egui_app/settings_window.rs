@@ -175,6 +175,11 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         layout::ensure_kit_text();
         layout::ensure_kit_icons();
         state.hold_prefs();
+    } else if state.holds_prefs() {
+        // Closed by a path other than the kit's close: what is held is
+        // written (as OK would), never kept back for the session.
+        state.prefs_hold.keys = false;
+        let _ = state.write_held_prefs(false);
     }
     let options = prefs_window::Options {
         id: egui::Id::unique("settings-window"),

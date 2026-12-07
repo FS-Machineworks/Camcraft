@@ -39,9 +39,10 @@ fn field(ui: &mut Ui, state: &mut State) {
         _ => stored.clone(),
     };
     let r = layout::text_row(ui, CADMPEG_PATH, &mut text, "settings-cadmpeg-path", 260.0).on_hover_text(HELP);
+    // #5957: the window sends typing to its search, and Esc to Cancel,
+    // unless a field that holds the keys says so.
+    state.prefs_hold.keys = r.has_focus();
     if r.has_focus() {
-        // #5957: the window sends typing to its search unless a field
-        // that holds the keys says so.
         solidcraft_ui_kit::settings_search::note_key_sink(ui.ctx());
     }
     if r.lost_focus() && text.trim() != stored {

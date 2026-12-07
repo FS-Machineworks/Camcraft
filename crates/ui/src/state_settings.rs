@@ -1,9 +1,11 @@
 //! #5957: the Settings window works on a snapshot, as SolidCraft's kit
 //! Preferences window does (`solidcraft_ui_kit::prefs_window`). While the
 //! window is open each choice shows at once, but the per-user files
-//! (`prefs.json`, `view.json`) are held: Apply and OK write them, Cancel
-//! (Esc, the title bar's close, the app bar's gear) puts every setting of
-//! the window back as it was and writes nothing that the window changed.
+//! (`prefs.json`, `view.json`) are held: Apply and OK write them (a write
+//! that fails is named in the Issues card and keeps the window open),
+//! Cancel (Esc, the title bar's close, the app bar's gear) puts every
+//! setting of the window back as it was and writes nothing that the
+//! window changed.
 //! None of these settings is a document command or on the undo history
 //! (#877), so Apply makes no undo step.
 //! Provenance: our own wiring of the kit's public `Host` trait (MIT OR
@@ -17,7 +19,7 @@ use camcraft_app::update_check::ReleaseInfo;
 use camcraft_app::view::{Antialias, LineWidth, UiScale};
 use solidcraft_ui_kit::prefs_window;
 
-use super::{ErrorScope, State};
+use super::{CommandKind, ErrorScope, State};
 
 /// Every setting that a page of the Settings window changes.
 #[derive(Clone, Debug, PartialEq)]
@@ -51,6 +53,9 @@ pub struct SettingsSnapshot {
 #[derive(Debug, Default)]
 pub struct PrefsHold {
     on: bool,
+    /// A field of the window holds the keys (the cadmpeg path): the
+    /// window's search leaves them and Esc does not close the window.
+    pub(crate) keys: bool,
     prefs: AtomicBool,
     view: AtomicBool,
     cadmpeg: Option<Option<String>>,
@@ -92,24 +97,43 @@ impl State {
         self.prefs_hold.on = true;
     }
 
-    /// Write what the hold kept back; `keep` holds again after (Apply).
-    /// A refused write is named in the Issues card and returned.
+    /// True while the per-user files are held.
+    pub(crate) fn holds_prefs(&self) -> bool {
+        self.prefs_hold.on
+    }
+
+    /// Write what the hold kept back; `keep` holds again after (Apply,
+    /// OK). A refused write is named in the Issues card and returned; with
+    /// `keep` it stays held, so the next Apply or OK tries it again.
     pub(crate) fn write_held_prefs(&mut self, keep: bool) -> Result<(), String> {
         self.prefs_hold.on = false;
-        let mut result = Ok(());
+        let mut failed = Vec::new();
         if let Some(path) = self.prefs_hold.cadmpeg.take()
-            && let Err(why) = self.write_cadmpeg_path(path)
+            && let Err(why) = self.write_cadmpeg_path(path.clone())
         {
-            result = Err(why);
+            if keep {
+                self.prefs_hold.cadmpeg = Some(path);
+            }
+            failed.push(why);
         }
-        if self.prefs_hold.prefs.swap(false, Ordering::Relaxed) {
-            self.persist_prefs();
+        if self.prefs_hold.prefs.swap(false, Ordering::Relaxed)
+            && let Err(why) = self.save_prefs()
+        {
+            self.prefs_hold.prefs.store(keep, Ordering::Relaxed);
+            failed.push(format!("settings not kept: the preferences file cannot be written: {why}"));
         }
-        if self.prefs_hold.view.swap(false, Ordering::Relaxed) {
-            self.persist_view();
+        if self.prefs_hold.view.swap(false, Ordering::Relaxed)
+            && let Err(why) = self.save_view()
+        {
+            self.prefs_hold.view.store(keep, Ordering::Relaxed);
+            failed.push(format!("settings not kept: the view file cannot be written: {why}"));
         }
         self.prefs_hold.on = keep;
-        result
+        // The cadmpeg refusal is named where it happens.
+        for why in failed.iter().filter(|w| w.starts_with("settings not kept")) {
+            self.refuse(ErrorScope::Setup, why.clone());
+        }
+        if failed.is_empty() { Ok(()) } else { Err(failed.join("; ")) }
     }
 
     fn setting_values(&self) -> SettingValues {
@@ -130,25 +154,38 @@ impl State {
         }
     }
 
-    /// Put every setting of the window back as `snapshot` holds it. A
-    /// theme or colour-vision mode that no longer passes its check (its
-    /// file went away) cannot come back: that is named in the Issues card
-    /// and returned, and the window stays open.
-    fn restore_settings(&mut self, snapshot: &SettingsSnapshot) -> Result<(), String> {
+    /// Put every setting of the window back as `snapshot` holds it, and
+    /// note a file write only for a file whose values changed (Cancel of
+    /// an unchanged window writes nothing). A theme or colour-vision mode
+    /// that no longer passes its check (its file went away) cannot come
+    /// back: that is named in the Issues card, the current one stays, and
+    /// the rest goes back, so the window still closes.
+    fn restore_settings(&mut self, snapshot: &SettingsSnapshot) {
+        // A theme command queued this frame (Restore page defaults) would
+        // land after the restore: it goes with the window.
+        self.pending.retain(|c| !matches!(c, CommandKind::SelectTheme(_) | CommandKind::SelectColorVision(_)));
         let s = &snapshot.values;
+        let now = self.setting_values();
         let mut failed = Vec::new();
-        if theme_of(&self.world) != s.theme {
+        if now.theme != s.theme {
             self.select_theme(s.theme.clone());
             if theme_of(&self.world) != s.theme {
                 failed.push("colour theme");
             }
         }
-        if color_vision_of(&self.world) != s.color_vision {
+        if now.color_vision != s.color_vision {
             self.select_color_vision(s.color_vision);
             if color_vision_of(&self.world) != s.color_vision {
                 failed.push("colour vision");
             }
         }
+        let view = |v: &SettingValues| {
+            (v.ui_scale, v.line_width, v.antialias, v.ground_shadow, v.ambient_occlusion, v.show_gizmo_names)
+        };
+        let prefs = |v: &SettingValues| {
+            (v.import_tool_holders, v.ai_offline_only, v.check_for_updates, v.viewport_toolbar.clone())
+        };
+        let (view_changed, prefs_changed) = (view(&now) != view(s), prefs(&now) != prefs(s));
         self.ui_scale = s.ui_scale;
         self.line_width = s.line_width;
         self.antialias = s.antialias;
@@ -163,14 +200,16 @@ impl State {
         }
         self.viewport_toolbar.clone_from(&s.viewport_toolbar);
         self.prefs_hold.cadmpeg.clone_from(&s.cadmpeg);
-        self.persist_prefs();
-        self.persist_view();
-        if failed.is_empty() {
-            return Ok(());
+        if prefs_changed {
+            self.persist_prefs();
         }
-        let why = format!("settings not put back: the {} no longer passes its check", failed.join(" and the "));
-        self.refuse(ErrorScope::Setup, why.clone());
-        Err(why)
+        if view_changed {
+            self.persist_view();
+        }
+        if !failed.is_empty() {
+            let why = format!("settings put back without the {}: it no longer passes its check", failed.join(" and the "));
+            self.refuse(ErrorScope::Setup, why);
+        }
     }
 }
 
@@ -194,16 +233,27 @@ impl prefs_window::Host for State {
     }
 
     fn restore(&mut self, snapshot: &SettingsSnapshot) -> Result<(), String> {
-        self.restore_settings(snapshot)
+        self.restore_settings(snapshot);
+        Ok(())
+    }
+
+    /// OK and Apply write the held files first: a refused write keeps the
+    /// window open and editable (the kit's draft check).
+    fn confirm(&mut self) -> Result<(), String> {
+        self.write_held_prefs(true)
     }
 
     fn apply(&mut self) -> Result<(), String> {
-        self.write_held_prefs(true)?;
         self.status = "settings applied".to_owned();
         Ok(())
     }
 
+    fn keys_captured(&self) -> bool {
+        self.prefs_hold.keys
+    }
+
     fn closed(&mut self) {
+        self.prefs_hold.keys = false;
         // A refused write is already named in the Issues card.
         let _ = self.write_held_prefs(false);
     }

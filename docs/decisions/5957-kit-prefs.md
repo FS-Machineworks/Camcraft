@@ -16,9 +16,29 @@ but `prefs.json` and `view.json` are held while the window is open
 (`State::prefs_hold`, `state_settings.rs`). Apply writes them and keeps the
 window open; OK writes them and closes it; Cancel, Esc, the title bar's
 close and the app bar's gear put every setting of every page back from
-the snapshot taken when the window opened (or at the last Apply) and
-write nothing that the window changed. A cadmpeg path typed while the
-window is open waits for Apply too.
+the snapshot taken when the window opened (or at the last Apply). A file
+is written on Cancel only when a value in it changed while the window was
+open (it then gets the old values back); Cancel of an unchanged window
+writes no file. A cadmpeg path typed while the window is open waits for
+Apply too (the status says so, and an import started meanwhile uses it).
+
+**Failures.** Apply and OK write the held files first (the kit's
+`confirm`): a file that cannot be written is named in the Issues card,
+the window stays open and editable, and the change stays held for the
+next Apply or OK. A theme file that went away while the window was open
+cannot come back on Cancel: that is named in the Issues card, the theme
+in force stays, every other setting goes back, and the window closes
+(the kit would keep a window whose restore fails open, and a missing
+file would never let it close). A theme command that Restore page
+defaults queued in the same frame as Cancel goes with the window.
+
+**Keys.** While the cadmpeg field has the focus it holds the keys
+(`Host::keys_captured`): typing goes to the field, not the search, and
+Esc leaves the field, not the window.
+
+**Quit with the window open.** The held writes are not made: a quit is
+not OK. That includes a write the window did not ask for (the tip
+dismissal, the last update check time) made while it was open.
 
 **Undo.** None of these settings is undoable today (they are per-user,
 outside the project and the history, #877), so Apply makes no undo step.
@@ -36,9 +56,12 @@ row is found by its label or its help; a page's name finds its rows.
 installs a small English catalog of its own words for them
 (`layout/kit_text.rs`), through the new direct dependency
 `solidcraft-ui-text` (same pin as the kit, already in the lock through the
-kit). PRs #6026 and #6035 add the same dependency and their own catalogs;
-the kit keeps the first catalog list installed in a process, so the
-catalogs must become one list in `layout/kit_text.rs` when they meet.
+kit). The kit keeps the FIRST catalog list installed in a process, so
+CamCraft has one list: `layout/kit_text.rs`, one block of ids for each kit
+surface, and a test that every id a kit surface we draw reads (and every
+id our own code passes to the kit's text calls) has a word. PRs #6026 and
+#6035 add the same dependency and catalogs of their own; this PR merges
+after them and moves their entries into the one list.
 
 **Unavoidable deviations, listed.**
 - Enter in the window does not press OK: the kit's Preferences window
@@ -49,8 +72,10 @@ catalogs must become one list in `layout/kit_text.rs` when they meet.
   grows (#5889).
 - Restore page defaults is shown on the read-only pages (Graphics device,
   About) too, where it does nothing: the kit shows it on every page.
-- A failed restore or write is named in the Issues card (the refusal
-  path); the kit keeps the window open after a failed restore, as it does.
+- Enter, the read-only pages' Restore page defaults and the page icons
+  are kit behaviour; no SolidCraft proposal is needed for them (they are
+  the kit's design, not a gap). At 150 % UI scale on a 1280 x 720 screen
+  the footer stays on the screen (pinned by the `ui_scale` test).
 
 **Dropped.** Moving the rows onto the kit's own rows (`settings_block_hint`)
 now: it changes every row's look and its accessible names, and it is the
