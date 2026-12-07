@@ -180,3 +180,26 @@ fn the_shell_transport_has_no_truncation_note_on_an_intact_timeline() {
     h.run_steps(2);
     assert!(h.query_by_label(TRUNCATED_NOTE).is_none(), "an intact timeline is not called incomplete");
 }
+
+/// #5741 over the playback card (#5506): the shell says a truncated
+/// timeline one time, in the strip above the view - for a playable
+/// prefix and for an empty timeline alike - and the card repeats it in
+/// no words of its own.
+#[test]
+fn the_shell_says_a_truncated_timeline_one_time_above_the_card() {
+    use crate::play_precalc::TRUNCATED_NOTE;
+    let empty = camcraft_app::sim::Script { truncated: true, ..Default::default() };
+    for (case, sc) in [("playable", one_move_script(true)), ("empty", empty)] {
+        let mut h = shell_harness();
+        h.run_steps(2);
+        let st = &mut h.state_mut().state;
+        st.sim_script_cache = Some((st.doc_version, std::sync::Arc::new(sc)));
+        st.sim = Some(Sim { t: 0.0, playing: false, speed: 1.0 });
+        h.run_steps(2);
+        assert_eq!(h.query_all_by_label(TRUNCATED_NOTE).count(), 1, "{case}: the note shows one time");
+        assert!(h.query_by_label_contains("timeline truncated").is_none(), "{case}: the card has no second message");
+        assert!(h.query_by_label("nothing to run").is_none(), "{case}: a truncated timeline is not called empty");
+        // The card is there: the note is in the strip, not instead of it.
+        assert!(h.query_by_label(crate::egui_app::playback_card::STOP).is_some(), "{case}: the card draws");
+    }
+}

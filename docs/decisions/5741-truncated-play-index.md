@@ -52,4 +52,42 @@ non-move segment per op, `Progress::connector` becomes a count and
 `index_at` subtracts it. `script_capped` can go if the cap becomes a
 `Traverse` field.
 
-Agent: m3-tbacon · mkinney
+### Refresh over the playback card (#5506, PR #5733)
+
+**What was decided.** `main` moved the transport out of `shell.rs` into
+the playback card (`egui_app/playback_card.rs`) while this PR was open.
+The refresh keeps the card and the shell of `main` as they are, with two
+changes:
+
+- `shell.rs` passes the frame's script to
+  `play_precalc::transport_row(ui, state, &sc)`. The strip above the view
+  (the place of the hidden-stock, early-stop and precalc lines) draws
+  `TRUNCATED_NOTE` first.
+- The card's place line no longer has its own text "timeline truncated -
+  too many moves or too long to time" for an empty or zero-length
+  truncated timeline. The place line is empty in that case, and the
+  strip says it. "nothing to run" stays for an empty timeline that is
+  not truncated. This is the rule of the fourth point above, applied to
+  the card in place of the old bar.
+
+**Why.** It is the smallest change to the structure of `main`: one
+argument and one string. There is one truncation message with one source
+(`TRUNCATED_NOTE`), for a playable prefix and for an empty timeline. The
+card doc of `main` says that the lines about the run stay in the strips
+at the top, so that the card never covers a finding, and that a short
+room gives up the card and never a strip. Thus the note stays visible
+when the card does not fit.
+
+**Considered and dropped.**
+
+- Moving `truncated_row` into the card. The card's place line is one
+  truncated label in the middle column: the note would be cut off at a
+  narrow width and would go with the card in a short room.
+- Keeping the card's own text next to the note. Two different sentences
+  for one state, and the card's text showed only for an empty timeline.
+- Showing `TRUNCATED_NOTE` in both places. A duplicate, and the AccessKit
+  tree would name it two times.
+
+Pinned by `transport_precalc::the_shell_says_a_truncated_timeline_one_time_above_the_card`.
+
+Agent: m3-tbacon · mkinney (the fix); egg-mk · mkinney (the refresh)
