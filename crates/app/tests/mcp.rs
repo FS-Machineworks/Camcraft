@@ -101,6 +101,9 @@ mod multiaxis_deburr_rotary;
 // #3592: a setup's trunnion pivot and work datum.
 #[path = "mcp/setup_trunnion.rs"]
 mod setup_trunnion;
+// #5605: closed DXF sketch chains as area include / exclude boundaries.
+#[path = "mcp/area_sketch.rs"]
+mod area_sketch;
 
 use camcraft_app::mcp::{self, Server};
 
