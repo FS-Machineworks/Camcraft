@@ -1,8 +1,9 @@
 //! The start page (#2384): a Home button in the application bar (#5232),
 //! and a page over the dock that lists the recent projects. A click on a
 //! project opens it through Open's own command (`OpenRecent`, so the
-//! unsaved-changes prompt is Open's); a gone file is greyed and names
-//! itself missing. The page shows at a start with no file named, and it
+//! unsaved-changes prompt is Open's); a gone file is marked "Missing" and
+//! its click is refused by name in the status strip (the kit's row has no
+//! disabled state, #5961). The page shows at a start with no file named, and it
 //! closes by itself when the document changes (an open, New, an import,
 //! any command), so a refused open or a cancelled prompt keeps it up.
 //! The page and its door are view state: no command, no undo. The list
@@ -13,7 +14,9 @@
 //! Provenance: our own data over the kit's public page component (used
 //! with the maintainers' permission, decision 655). No HSMWorks material.
 
-use camcraft_app::recent::{RecentEntry, RecentKind};
+use std::borrow::Cow;
+
+use camcraft_app::recent::RecentKind;
 use egui::Ui;
 use solidcraft_ui_kit::start_page::{self, Back, Body, Page, RailEntry, RailItem, Recent, Start, Tile, Tiles};
 
@@ -61,10 +64,8 @@ pub(crate) fn at_start(state: &mut State, files: &[String]) {
     }
 }
 
-/// The text of a project's row: its name, and "(missing)" for a gone file.
-pub(crate) fn row_label(e: &RecentEntry) -> String {
-    if e.missing { format!("{} (missing)", e.name) } else { e.name.clone() }
-}
+/// What a gone file's row says in its `when` field.
+pub(crate) const MISSING: &str = "Missing";
 
 /// A stored path as the page shows it. The list keeps canonical paths,
 /// which carry the `\\?\` verbatim prefix on Windows; the page shows the
@@ -110,9 +111,9 @@ pub(super) fn page(ui: &mut Ui, state: &mut State) {
         .recent_entries(RecentKind::Project)
         .into_iter()
         .map(|e| Recent {
-            title: row_label(&e).into(),
+            title: e.name.into(),
             path: shown_path(&e.path).into(),
-            when: if e.missing { "Missing".into() } else { "".into() },
+            when: if e.missing { MISSING.into() } else { "".into() },
             kind: "Project".into(),
             security: None,
             thumbnail: None,
@@ -122,15 +123,15 @@ pub(super) fn page(ui: &mut Ui, state: &mut State) {
         })
         .collect();
     let document = state.project_path.as_deref().and_then(|p| p.file_name()).map_or_else(|| "Untitled".to_owned(), |n| n.to_string_lossy().into_owned());
-    let tip = super::tips::start_tip_text(state, ui.ctx().os().is_mac());
+    let tip = super::tips::start_tip_text(state, ui.ctx());
     let page = Page {
         id: "start",
         name: TITLE.into(),
         interactive: true,
-        back: Some(Back { template: format!("{BACK} {{name}}").into(), document: document.into(), shortcut: "Esc".into(), chosen: Pick::Back, escape: true }),
+        back: Some(Back { template: format!("{BACK} {{name}}").into(), document: document.into(), shortcut: "Esc".into(), chosen: Pick::Back, escape: state.unsaved_prompt.is_none() }),
         rail: vec![RailItem::Entry(RailEntry { id: RAIL_HOME.into(), label: TITLE.into(), shortcut: "".into(), selected: true, enabled: true, chosen: Pick::Back })],
         title: TITLE.into(),
-        hint: tip.map_or_else(|| "Open a project or start a new one".into(), Into::into),
+        hint: tip.as_deref().map_or(Cow::Borrowed("Open a project or start a new one"), Cow::Borrowed),
         error: None,
         body: Body::Start(Box::new(Start {
             banner: None,
