@@ -38,8 +38,8 @@ pub(in crate::egui_app) const FEEDBACK: &str = "Feedback";
 const FEEDBACK_TIP: &str = "Report an issue or request a feature";
 /// The Help button: its AccessKit name and hover text.
 pub(in crate::egui_app) const HELP: &str = "Help";
-/// Help opens the user guide in the repository (#5232 decision).
-pub(in crate::egui_app) const HELP_URL: &str = "https://github.com/NeoTech/Camcraft/tree/main/docs/user-guide";
+/// Help opens the rendered user guide on the docs site (#5986).
+pub(in crate::egui_app) const HELP_URL: &str = "https://neotech.github.io/Camcraft/guide/";
 /// The × of the Donate pill.
 pub(in crate::egui_app) const HIDE_DONATE: &str = "Hide Donate";
 /// The File button's AccessKit name: the other menus say "menu" too.
