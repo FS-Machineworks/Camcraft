@@ -32,6 +32,9 @@ mod rotary_flow_spiral;
 // #4303: the 2D Contour finish sequence.
 #[path = "operations/contour_finish.rs"]
 mod contour_finish;
+// #5978: a 2D Contour tab taller than the cut depth is refused.
+#[path = "operations/contour_tab_depth.rs"]
+mod contour_tab_depth;
 #[path = "operations/slot_round_floor.rs"]
 mod slot_round_floor;
 #[path = "operations/thread_bore_mouth.rs"]
