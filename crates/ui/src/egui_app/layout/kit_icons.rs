@@ -74,6 +74,7 @@ static KIT_ICONS: IconSet = IconSet::new(DATA);
 /// install is process-wide and keeps the first set, so one call covers
 /// every window and every test context, and a later call does nothing.
 pub(crate) fn ensure_installed() {
+    super::kit_text::ensure_installed();
     icons::install(&KIT_ICONS);
 }
 
