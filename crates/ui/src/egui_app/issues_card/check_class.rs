@@ -144,7 +144,14 @@ mod tests {
         for w in every_kind() {
             seen.insert(kind_index(&w));
         }
-        let all: std::collections::BTreeSet<usize> = (0..29).collect();
+        // The count is read off `kind_index` itself: one arm per kind, so a
+        // new kind raises it and `every_kind` must then carry a sample.
+        let arms = include_str!("check_class.rs")
+            .split("fn kind_index")
+            .nth(1)
+            .and_then(|rest| rest.split("\n    }\n").next())
+            .map_or(0, |body| body.matches("Warning::").count());
+        let all: std::collections::BTreeSet<usize> = (0..arms).collect();
         assert_eq!(seen, all, "every_kind lacks a sample of a warning kind");
     }
 
