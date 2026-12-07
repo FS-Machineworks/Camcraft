@@ -1,0 +1,18 @@
+## #5837 - Certified Finish3D links, feed-height plunges, and under-plane retract re-reading
+
+**What was decided.**
+- Kept standalone `camcraft_motion::finishing3d` generators (`parallel`, `waterline`, `emit_runs`) unchanged, and added `finishing3d::certify_links` in `crates/motion/src/finishing3d/certified_links.rs`, invoked from `crates/app/src/operation/generate.rs` with both the model triangles and `StockCeiling` (`prior_surface` for conservative cylinder clearance on rapid hops and plunges, `prior_ball_surface` for ball-shape clearance on surface-following feed links).
+- Internal links between cut spans or waterline rings follow the model and cleared prior stock along a `gaplink::straight_ok`-verified `MoveKind::Feed` polyline when continuous (`dist_xy <= 2 * d`, stock rest `<= max(0.5 * d, 1.5)`), or else hop to the stock-cleared ceiling (`+ 1.0`) when `retract_z` is `None`. Explicit `retract_z` stays at `retract_z` when the model clears it so traverses through standing prior stock still fail `RapidInStock`.
+- Vertical plunges from any hop (including initial entry) rapid down to `DEFAULT_PLUNGE_HEIGHT` (2.0 mm) over the higher of model and remaining stock before feeding at `plunge_feed`.
+- Extended `clearance_stock::reread_under_plane` to `OpParams::Finish3D { .. }` and added a scoped `finish3d-links-retract-5837` stamp salt in `crates/app/src/operation/stamp.rs`.
+
+**Why.**
+- Standalone `finishing3d` has no prior stock grid; lowering hops or plunges unconditionally in `march.rs`/`rings.rs` would crash into unroughed raw stock and break existing unit and golden CL contracts. Passing `StockCeiling` into `finishing3d::certify_links` keeps all geometric certification in `camcraft-motion` while respecting unroughed stock and explicit `retract_z`.
+- Scoping the stamp salt to `Finish3D` invalidates saved `Finish3D` caches once without churning `3D Pocket1` or `2d/first-part`.
+
+**Considered and dropped.**
+- Changing default `march.rs` and `rings.rs` hop heights globally without prior stock: unsafe over unroughed stock and breaks existing standalone `waterline`/`hop_tests`/`golden_cl` invariants.
+- Raising explicit `retract_z` automatically above prior stock: hides user-specified unsafe retract planes such as `retract_z: 15` over a Z16 cap instead of refusing them.
+
+**Cost to change.**
+- Low and localized to `crates/motion/src/finishing3d/certified_links.rs`, `crates/sim/src/verify/prior.rs`, `crates/app/src/operation/{clearance_stock,stamp,generate}.rs`.

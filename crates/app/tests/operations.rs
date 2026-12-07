@@ -4468,11 +4468,7 @@ fn the_split_and_the_floors_generate_through_the_operation_layer() {
         *pattern = q;
         ask
     };
-    for (name, src, q) in [
-        ("FP", "plateau", camcraft_app::finishing3d::FinishPattern::Parallel),
-        ("FS", "plateau", camcraft_app::finishing3d::FinishPattern::SteepShallow),
-        ("FF", "plateau", camcraft_app::finishing3d::FinishPattern::Flat),
-    ] {
+    let run = |history: &mut History, name: &str, src: &str, q: camcraft_app::finishing3d::FinishPattern| {
         history.execute(
             &world,
             CreateOperation::new(&world, name, "BN-0600", SrcRef::Entity(src.into()), pat(q))
@@ -4480,9 +4476,16 @@ fn the_split_and_the_floors_generate_through_the_operation_layer() {
         );
         history.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
         assert_eq!(status(&world, name), OpStatus::Ok, "{name} must seat and cut");
-    }
+    };
     let moves = |n: &str| cache(&world, n).expect("cached").path.moves;
-    let (fp, fs) = (moves("FP"), moves("FS"));
+    run(&mut history, "FP", "plateau", camcraft_app::finishing3d::FinishPattern::Parallel);
+    let fp = moves("FP");
+    // Delete FP before generating FS so both strategies see identical raw stock
+    // instead of FS reading FP's cleared prior stock for its entry plunge.
+    history.execute(&world, DeleteOperation::new(&world, "FP").expect("delete"));
+    run(&mut history, "FS", "plateau", camcraft_app::finishing3d::FinishPattern::SteepShallow);
+    run(&mut history, "FF", "plateau", camcraft_app::finishing3d::FinishPattern::Flat);
+    let fs = moves("FS");
     // The border law speaks only where a ring would ride shallow
     // tangency; on prismatic ground the march already owns every
     // floor and the wall rings stand all-steep, so the split rides

@@ -149,8 +149,13 @@ fn stamp_salted(
     }
     // #5766: an upright drill's hole-to-hole rapid at its R plane is
     // re-read against the program ahead now; only drill caches read Stale.
-    if super::clearance_stock::reread_under_plane(params) && !skip_r_plane_salt() {
+    if matches!(params, OpParams::Drill { cross, .. } if cross.is_empty()) && !skip_r_plane_salt() {
         h.write(b"drill-r-plane-prior-5766");
+    }
+    // #5837: 3D Finish links, plunges, and under-plane retracts now read
+    // simulated prior stock; only Finish3D caches read Stale once.
+    if matches!(params, OpParams::Finish3D { .. }) {
+        h.write(b"finish3d-links-retract-5837");
     }
     // #3077: the cross drill's first rapid from the turret's index
     // position is judged now; only its caches read Stale once.

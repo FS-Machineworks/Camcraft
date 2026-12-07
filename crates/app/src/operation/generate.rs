@@ -1844,6 +1844,15 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // path, byte for byte.
             let seam = finishing3d::RasterSeam::of(&params.path_picks());
             let seamed_ends = std::cell::Cell::new(None);
+            let prior_cols = verify_prior.get().map(crate::stock_sim::Columns::of_grid);
+            let finish_r = d * 0.5;
+            let cyl_q = |q: Point2| prior_cols.as_ref().and_then(|c| crate::verify::prior_surface(c, q, finish_r));
+            let ball_q = |q: Point2| prior_cols.as_ref().and_then(|c| crate::verify::prior_ball_surface(c, q, finish_r));
+            let stock_ceil = finishing3d::StockCeiling {
+                cylinder_at: &cyl_q,
+                ball_at: &ball_q,
+                raw_top_z: stock_top_z,
+            };
             let run = |fp: &Finish3DParams| -> Result<Toolpath, GenError> {
                 let whole = match fp.pattern {
                 _ if !seam.is_empty() => {
@@ -1929,7 +1938,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // chain under the guard's `entry_ramp` retry, from the
                 // solid's top (infinite for a centre-cutting tool, so
                 // its re-entry stays the plunge it may make).
-                match &clip {
+                let clipped = match &clip {
                     Some(c) => super::finish_clip::clip_path(whole, c, fp, solid_top).map_err(|e| {
                         match avoid_spec.as_ref() {
                             Some(spec) => GenError::Invalid(format!(
@@ -1937,9 +1946,17 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             )),
                             None => e,
                         }
-                    }),
-                    None => Ok(whole),
-                }
+                    })?,
+                    None => whole,
+                };
+                Ok(finishing3d::certify_links(
+                    clipped,
+                    drive,
+                    fp,
+                    &stock_ceil,
+                    clip.as_ref(),
+                    camcraft_motion::approach::DEFAULT_PLUNGE_HEIGHT,
+                ))
             };
             let mut path = finishing3d::center_cut_guard(tool.center_cutting, &solid, &fp, run)?;
             // #3329: the clip of the area controls may cut the picked
