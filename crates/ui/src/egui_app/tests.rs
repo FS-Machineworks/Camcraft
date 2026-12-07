@@ -96,6 +96,7 @@ mod pane_fold;
 mod operation_state;
 mod fold_card;
 mod fold_shots;
+mod issues_shots;
 mod page_layout_fold;
 mod issues_card;
 mod failed_opens_issues;

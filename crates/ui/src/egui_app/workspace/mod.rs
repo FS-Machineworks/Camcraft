@@ -96,6 +96,8 @@ pub(crate) struct Workspace {
     refusal: Option<String>,
     /// A refusal not yet on the status line.
     tell: Option<String>,
+    /// The Issues pill's kit state (#5953): view state, never saved.
+    issues_pill: solidcraft_ui_kit::StatusPresentation,
 }
 
 impl Workspace {
@@ -109,7 +111,7 @@ impl Workspace {
                 None
             }
         };
-        Self { engine, folds: Vec::new(), view: Rect::NOTHING, tell: refusal.clone(), refusal }
+        Self { engine, folds: Vec::new(), view: Rect::NOTHING, tell: refusal.clone(), refusal, issues_pill: Default::default() }
     }
 
     /// The default layout: Browser | view | Properties.
@@ -350,7 +352,7 @@ impl Workspace {
         let Some(engine) = self.engine.as_mut() else { return };
         fold_header::paint(ui, engine, state, pal);
         // #5503: the Issues pill at the lower left, while its card is folded.
-        if let Err(why) = issues_fold::pill(ui, engine, state, pal) {
+        if let Err(why) = issues_fold::pill(ui, engine, state, &mut self.issues_pill, pal) {
             self.note(Err(why));
         }
     }
