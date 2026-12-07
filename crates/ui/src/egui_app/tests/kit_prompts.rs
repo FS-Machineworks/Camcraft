@@ -109,3 +109,46 @@ fn the_dxf_buttons_queue_their_own_unit() {
     assert_eq!(dxf_answer("Millimeters"), Some(Some(Unit::Millimeters)));
     assert_eq!(dxf_answer("Inches"), Some(Some(Unit::Inches)));
 }
+
+#[test]
+fn enter_on_the_dxf_prompt_answers_no_unit() {
+    let mut h = dxf_prompt();
+    press_enter_once(&mut h);
+    let st = &h.state().state;
+    assert!(!st.pending.iter().any(|c| matches!(c, CommandKind::ResolveDxfUnits(_))), "Enter picks no unit");
+    assert!(st.dxf_units_prompt.is_some(), "the question stays");
+}
+
+/// The STEP unit prompt with the unsaved prompt drawn over it (the window
+/// close request while the unit question waits).
+fn stacked() -> Harness<'static, ShellUi> {
+    let mut h = shell_harness();
+    h.state_mut().state.step_units_ask =
+        Some(crate::state::StepUnitsAsk { path: std::path::PathBuf::from("no-such-dir/plate.step"), as_fixture: None });
+    h.state_mut().state.unsaved_prompt = Some(CommandKind::NewDocument);
+    h.run_steps(3);
+    h
+}
+
+fn step_answers(h: &Harness<'static, ShellUi>) -> usize {
+    h.state().state.pending.iter().filter(|c| matches!(c, CommandKind::ResolveStepUnits(_))).count()
+}
+
+#[test]
+fn only_the_top_prompt_takes_enter() {
+    let mut h = stacked();
+    press_enter_once(&mut h);
+    assert_eq!(step_answers(&h), 0, "the buried unit prompt answered nothing");
+    assert!(h.state().state.step_units_ask.is_some());
+    assert!(h.state().state.unsaved_prompt.is_none(), "the top prompt took Enter (Save)");
+}
+
+#[test]
+fn only_the_top_prompt_takes_escape() {
+    let mut h = stacked();
+    h.key_press(egui::Key::Escape);
+    h.step();
+    assert_eq!(step_answers(&h), 0, "the buried unit prompt answered nothing");
+    assert!(h.state().state.step_units_ask.is_some(), "one Escape closes one prompt");
+    assert!(h.state().state.unsaved_prompt.is_none(), "the top prompt took Escape");
+}

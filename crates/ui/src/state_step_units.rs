@@ -72,3 +72,23 @@ impl State {
         self.step_units_next.take().and_then(|(p, unit)| (p == path).then_some(unit))
     }
 }
+
+#[cfg(test)]
+mod worker_lost_tests {
+    use super::*;
+    use crate::state::StepUnitsAsk;
+
+    /// #5958 review: when the import worker dies, the waiting unit question
+    /// is shown, not stranded.
+    #[test]
+    fn a_lost_import_worker_promotes_the_waiting_question() {
+        let mut state = State::new();
+        state.step_units_waiting.push_back(StepUnitsAsk { path: PathBuf::from("waiting.step"), as_fixture: None });
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(tx);
+        state.import_rx = Some(rx);
+        state.poll_import();
+        assert!(state.status.contains("worker lost"), "{}", state.status);
+        assert_eq!(state.step_units_ask.as_ref().map(|a| a.path.clone()), Some(PathBuf::from("waiting.step")));
+    }
+}

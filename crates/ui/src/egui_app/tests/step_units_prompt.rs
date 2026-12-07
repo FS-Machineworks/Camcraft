@@ -82,8 +82,7 @@ fn each_unit_button_queues_its_own_unit() {
 }
 
 #[test]
-fn enter_answers_millimeters() {
-    use camcraft_app::units::Unit;
+fn enter_answers_no_unit() {
     let mut h = asking();
     h.input_mut().events.push(egui::Event::Key {
         key: egui::Key::Enter,
@@ -93,5 +92,6 @@ fn enter_answers_millimeters() {
         modifiers: egui::Modifiers::NONE,
     });
     h.step();
-    assert_eq!(queued_answer(&h), Some(Some(Unit::Millimeters)));
+    assert_eq!(queued_answer(&h), None, "Enter picks no unit");
+    assert!(h.state().state.step_units_ask.is_some(), "the question stays");
 }

@@ -4646,6 +4646,8 @@ impl State {
                 self.import_started = None;
                 self.status = String::from("import failed: worker lost");
                 diag_warn!("import: worker thread exited without a result");
+                // The questions that waited behind this import are not lost.
+                self.promote_step_units_question();
             }
             None => {}
         }

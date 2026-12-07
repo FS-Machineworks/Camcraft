@@ -2,8 +2,8 @@
 //! that states no unit waits on `state.dxf_units_prompt`. It shows the
 //! drawing's size read each way, in millimeters and in inches, and asks
 //! the user to choose. Millimeters and Inches answer through the command
-//! queue; Cancel, Escape or the close button places nothing. The
-//! unit is never guessed.
+//! queue; Cancel, Escape or the close button places nothing. Enter
+//! answers nothing and the unit is never guessed.
 //!
 //! Provenance: our own layout over the kit's `Confirm` (`kit_prompt`, #5958), after the unsaved
 //! prompt (#107); no vendor material consulted.
@@ -51,8 +51,8 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     };
     let file = prompt.source.label();
     let [mm, inch] = readings(prompt.width, prompt.height);
-    let labels = super::kit_prompt::Labels { ok: "Millimeters", left: "Inches", cancel: "Cancel" };
-    let answer = super::kit_prompt::ask(ctx, Id::unique("dxf-units-prompt"), ("help", "DXF units", Tone::Info), &labels, |ui| {
+    let labels = super::kit_prompt::Labels { ok: "Millimeters", left: "Inches", cancel: "Cancel", enter: false };
+    let answer = super::kit_prompt::ask(ctx, Id::unique("dxf-units-prompt"), ("help", "DXF units", Tone::Info), &labels, super::kit_prompt::takes_keys(state, super::kit_prompt::Prompt::DxfUnits), |ui| {
         super::kit_prompt::message(ui, format!("{file} does not state its units. Choose the unit of its coordinates."));
         ui.add_space(4.0);
         super::kit_prompt::message(ui, mm);

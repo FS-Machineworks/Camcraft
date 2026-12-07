@@ -3,7 +3,8 @@
 //! so the user states the unit that it was drawn in; the answer goes
 //! through the command queue (`CommandKind::ResolveStepUnits`) and imports
 //! the file again in that unit. Escape or the close button is
-//! Cancel, which imports nothing. Drawn by the kit `Confirm` (`kit_prompt`, #5958).
+//! Cancel, which imports nothing. Enter answers nothing: a unit is a safety
+//! choice (a wrong one scales the part), so only a click picks it. Drawn by the kit `Confirm` (`kit_prompt`, #5958).
 //! Provenance: our own layout over the kit's `Confirm`, the same as
 //! the unsaved-changes prompt. No HSMWorks material consulted.
 
@@ -28,8 +29,8 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         .path
         .file_name()
         .map_or_else(|| ask.path.display().to_string(), |n| n.to_string_lossy().into_owned());
-    let labels = super::kit_prompt::Labels { ok: MILLIMETERS, left: INCHES, cancel: CANCEL };
-    let answer = super::kit_prompt::ask(ctx, Id::unique("step-units-prompt"), ("help", TITLE, Tone::Info), &labels, |ui| {
+    let labels = super::kit_prompt::Labels { ok: MILLIMETERS, left: INCHES, cancel: CANCEL, enter: false };
+    let answer = super::kit_prompt::ask(ctx, Id::unique("step-units-prompt"), ("help", TITLE, Tone::Info), &labels, super::kit_prompt::takes_keys(state, super::kit_prompt::Prompt::StepUnits), |ui| {
         super::kit_prompt::message(ui, format!("{name} states no length unit."));
         super::kit_prompt::message(ui, "Choose the unit that the model was drawn in. CamCraft does not guess the unit.");
     });
