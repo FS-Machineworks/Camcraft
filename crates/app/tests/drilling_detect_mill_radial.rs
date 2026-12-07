@@ -4,7 +4,7 @@
 //! generates instead of refusing "Z holes AND cross holes".
 //!
 //! Gate map: covers camcraft_app::operation::cross_reach,
-//! camcraft_app::operation::material (detect_holes) and
+//! camcraft_app::operation::material_holes (detect_holes) and
 //! camcraft_app::mcp::edit (detect_holes).
 //!
 //! Provenance: the issue's MCP reproduction rebuilt on our own synthetic
