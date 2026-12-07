@@ -5,7 +5,7 @@ use std::thread;
 use std::time::Duration;
 
 use camcraft_cl::cl::text::from_text;
-use camcraft_cl::cl::{CompSide, CompSpan, CycleKind, Move, MoveKind, Toolpath};
+use camcraft_cl::cl::{ArcPlane, CompSide, CompSpan, CycleKind, Move, MoveKind, Toolpath};
 use camcraft_cl::geo2d::Point2;
 use camcraft_cl::geometry::Point3;
 use camcraft_gcode::readback::{plan_op, OpFacts, OpPlan, PlanError, PlanFrame, PlanKind};
@@ -246,4 +246,35 @@ fn a_cycle_that_does_not_fit_its_moves_is_named_unsupported() {
         let e = err(&p, &facts("Op", 1, 5.0, 5.0), &PlanFrame::IDENTITY);
         assert_eq!(e, PlanError::Unsupported { op: "Op".into(), what: "a cycle that does not fit its moves" });
     }
+}
+
+#[test]
+fn a_frame_that_overflows_a_finite_input_is_refused_by_name() {
+    let frame = PlanFrame { origin: [-1e308, 0.0, 0.0], sign: [1.0; 3] };
+    let p = Toolpath::new(vec![line(p3(0.0, 0.0, 0.0), p3(1e308, 1.0, 0.0))]);
+    let e = err(&p, &facts("Op", 1, 5.0, 5.0), &frame);
+    assert_eq!(e, PlanError::NonFinite { op: "Op".into(), at: 0 });
+    // A height that overflows is a bad fact.
+    let frame = PlanFrame { origin: [0.0, 0.0, -1e308], sign: [1.0; 3] };
+    let p = Toolpath::new(vec![line(p3(0.0, 0.0, 0.0), p3(1.0, 0.0, 0.0))]);
+    let e = err(&p, &facts("Op", 1, 1e308, 1e308), &frame);
+    assert_eq!(e, PlanError::BadFacts { op: "Op".into() });
+}
+
+#[test]
+fn two_cycles_on_one_first_move_are_refused_not_merged() {
+    let mut p = path(DRILL);
+    p.cycles[1].first_move = p.cycles[0].first_move;
+    let e = err(&p, &facts("Op", 1, 5.0, 5.0), &PlanFrame::IDENTITY);
+    assert_eq!(e, PlanError::Unsupported { op: "Op".into(), what: "a cycle that does not fit its moves" });
+}
+
+#[test]
+fn a_vertical_arc_with_equal_end_z_is_no_level_pass() {
+    let arc = |plane| {
+        let m = Move::new(MoveKind::Feed, p3(0.0, 0.0, 0.0), p3(10.0, 0.0, 0.0), Some(500.0)).with_arc_in(Point2::new(5.0, 0.0), true, plane);
+        plan_op(&Toolpath::new(vec![m]), &facts("Arc", 1, 5.0, 5.0), &PlanFrame::IDENTITY).expect("plans")
+    };
+    assert!(arc(ArcPlane::Xz).pass_depths.is_empty(), "an Xz arc is not a level pass");
+    assert_eq!(arc(ArcPlane::Xy).pass_depths, vec![0.0], "the flat arc still is");
 }
