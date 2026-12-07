@@ -1,25 +1,33 @@
-## #5890 - Alt+click takes the one flat face under the cursor
+## #5890 - a plain click picks one face, a double-click the tangent faces
 
-**Decided.** A plain face click keeps its welded one-click wall: the weld
-joins facets under 40 degrees, so a flat top, its fillets and its walls are
-one `Patch` (the same rule gives the rounded pocket its one-click wall,
-#1808). The Alt pick (`EdgeUnit::Segment`, already "the one segment under
-the cursor" for edges) now also takes the one planar face under the cursor
-for a face click: `selection_of` returns `FeatureSel::Face(<exact id>)`. The
-"Click selects" hint says so. A Face operation needs no pick at all: the
-seeded Face stands on the stock top, and "model top" is a height reference
-(pinned by `face_from_top_height`).
+**Decided (owner, conforms to SolidCraft).** A plain face click picks the
+single face under the cursor: a flat top beside fillets alone, or one
+fillet / one cylinder wall as one curved face. A double-click picks the
+tangent faces round it - the whole smooth band (flat, fillets, walls) as
+one `Patch`, what a plain click took before. Alt keeps only its edge
+meaning (the one segment). The Face mode shows a visible line: "Click: one
+face - Double-click: tangent faces".
 
-**Why.** A first try made a wide flat leave its weld by a width ratio. It
-split the rounded pocket's one-click wall (`sinker_electrode_body`, #1808)
-too: a tangent flat beside corner strips is the same shape in a pocket wall
-and in a filleted top, so geometry cannot tell which the user means. The
-modifier lets the user say it, with no change to a saved pick, a weld id or
-any generator output.
+**How.** `feature::weld_keys` sets which faces stand alone: a planar face
+whose width (2 x area / perimeter) is at least 4 x the median width of its
+weld group is a flat of its own; the curved strips left are re-split by
+connection. `face_patches` names those curved faces, `tangent_patches` the
+bands; `patches` lists both, so every stored `Patch` id resolves as before.
+A pure cylinder wall is both with one id. `WeldedFace` carries `sel` (plain)
+and `tangent` (double); `tangent_selection` reads the second.
 
-**Dropped.** A width-ratio weld split (breaks #1808's one-click wall);
-lowering the 40 degree weld (changes every wall and chain); a viewport-bar
-toggle (new state and layout for what one modifier does).
+**Why the ratio.** The weld joins facets under 40 degrees, so geometry sees
+a flat beside fillets and a rounded pocket's flat wall beside corner strips
+as the same shape. Under the owner's rule both mean "one face per click",
+so the one rule serves both; equal-strip walls (ratio near 1) stay one face.
 
-**Cost to change.** A later toggle can map to the same `EdgeUnit::Segment`
-branch in `selection_of`.
+**Dropped.** An Alt modifier (first version of this PR); a toolbar toggle;
+lowering the 40 degree weld (changes every wall and chain).
+
+**Behaviour change.** A plain click on a welded wall that held a flat now
+takes the flat or one curved face; a saved `Patch` id of a whole band still
+resolves (`patches` lists bands). MCP picks by explicit face or patch id, so
+no MCP parameter is needed. A Ctrl+double-click adds the band beside the
+one face the first click added; the command dedupes the shared faces.
+
+**Cost to change.** The ratio is one constant (`FLAT_WIDTH_RATIO`).

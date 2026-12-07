@@ -27,8 +27,7 @@ pub enum EdgeUnit {
     Chain,
     /// The run: one straight stretch or one arc (a boundary, an axis).
     Run,
-    /// That one segment alone (the Alt pick); for a face, the one flat
-    /// under the cursor, never the welded band around it (#5890).
+    /// That one segment alone (the Alt pick).
     Segment,
 }
 
@@ -59,15 +58,6 @@ fn edge_selection(g: &FeatureGraph, edge: u32, unit: EdgeUnit) -> Option<Feature
 pub fn selection_of(graph: &FeatureGraph, pick: &FeaturePick, unit: EdgeUnit) -> Option<FeatureSel> {
     match &pick.target {
         PickTarget::Point(p) => Some(FeatureSel::Vertex(p.id)),
-        // #5890: the Alt pick takes the one flat under the cursor, even
-        // where the weld joined it to its tangent fillets into a Patch.
-        PickTarget::Face { facet, sel, .. } if unit == EdgeUnit::Segment => {
-            let own = graph.features.facet_face.get(*facet).and_then(|&f| graph.features.faces.get(f as usize));
-            match own {
-                Some(f) if f.kind == feature::FaceKind::Planar => Some(FeatureSel::Face(f.id)),
-                _ => sel.clone(),
-            }
-        }
         PickTarget::Face { sel, .. } => sel.clone(),
         PickTarget::Edge { edge } => edge_selection(graph, *edge, unit),
         PickTarget::Centre { arc } => super::centre::centre_selection(graph, *arc),
@@ -164,4 +154,13 @@ pub fn check_pickable(world: &World, g: &GeoSel) -> Result<(), String> {
             g.entity
         )),
     }
+}
+
+/// What a double-click on a face takes (#5890): the tangent band the face
+/// belongs to, else what a plain click takes. A plain click picks the one
+/// face - a flat or one curved wall - never the band.
+#[must_use]
+pub fn tangent_selection(graph: &FeatureGraph, pick: &FeaturePick) -> Option<FeatureSel> {
+    let PickTarget::Face { face, sel, .. } = &pick.target else { return None };
+    graph.faces.get(*face as usize).and_then(|w| w.tangent.clone()).or_else(|| sel.clone())
 }

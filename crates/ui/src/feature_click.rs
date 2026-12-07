@@ -195,7 +195,7 @@ pub(crate) fn hover(state: &mut State, p: [f32; 2]) {
 /// the list).
 pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
     let ask = ask(state, mods);
-    let Some((found, sel)) = feature_at(state, p, ask) else {
+    let Some((found, mut sel)) = feature_at(state, p, ask) else {
         state.hover = None;
         state.status = if state.text_pick_collecting() {
             "Click the top face of the stock".into()
@@ -204,6 +204,13 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
         };
         return;
     };
+    // #5890: a plain click took the one face; the second click of a
+    // double-click takes the tangent faces round it instead.
+    if mods.double
+        && let Some(band) = pick::graph_of(&state.world, &found.entity).and_then(|g| pick::tangent_selection(&g, &found))
+    {
+        sel = Some(band);
+    }
     // Mirror the pick in the hover so highlight and click agree.
     state.hover = Some(hover_of(&found, sel.clone()));
     if state.text_pick_collecting() {

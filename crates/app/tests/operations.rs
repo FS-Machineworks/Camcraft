@@ -3,7 +3,7 @@
 //! at command construction (validate early), and staleness is derived,
 //! never stored.
 //!
-//! Gate map (M4.4): covers cl::cl, app::commands, motion::drilling, motion::finishing3d, geometry::geo2d, app::geometry, motion::machining2d, motion::machining3d, motion::multiaxis, motion::plunge_law, app::model, app::operation, app::schema, geometry::geometry::stock, tools::tools, sim::verify, app::world (the motion generators these tests drive end to end, #1068).
+//! Gate map (M4.4): covers cl::cl, app::commands, motion::drilling, motion::finishing3d, geometry::geo2d, app::geometry, motion::machining2d, motion::machining3d, motion::multiaxis, motion::plunge_law, app::model, app::operation, app::schema, geometry::geometry::stock, tools::tools, sim::verify, app::world, app::pick, geometry::feature (the motion generators these tests drive end to end, #1068).
 //!
 //! Lane shape (M13.8): the debug ladder runs every test here in seconds.
 //! The six slow generate-and-verify laws (swarf, the swarf ladder,
@@ -49,6 +49,9 @@ mod contour_arc_lead_ramp;
 // #1449 (third slice): the Slot's pre-drilled entry.
 #[path = "operations/predrilled_slot.rs"]
 mod predrilled_slot;
+// #5890: a plain click picks one face (the flat top beside fillets), a double-click the tangent faces.
+#[path = "operations/fillet_top_face.rs"]
+mod fillet_top_face;
 
 use flecs_ecs::prelude::World;
 

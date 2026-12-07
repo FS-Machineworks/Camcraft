@@ -43,18 +43,21 @@ pub struct Mods {
     pub command: bool,
     pub shift: bool,
     pub alt: bool,
+    /// The click is the second of a double-click: a face pick takes the
+    /// tangent faces (the whole smooth band), not the one face (#5890).
+    pub double: bool,
 }
 
 impl From<ModifiersState> for Mods {
     fn from(m: ModifiersState) -> Self {
         let command = if cfg!(target_os = "macos") { m.super_key() } else { m.control_key() };
-        Mods { command, shift: m.shift_key(), alt: m.alt_key() }
+        Mods { command, shift: m.shift_key(), alt: m.alt_key(), double: false }
     }
 }
 
 impl From<egui::Modifiers> for Mods {
     fn from(m: egui::Modifiers) -> Self {
-        Mods { command: m.command, shift: m.shift, alt: m.alt }
+        Mods { command: m.command, shift: m.shift, alt: m.alt, double: false }
     }
 }
 
