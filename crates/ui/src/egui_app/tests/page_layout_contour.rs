@@ -123,11 +123,12 @@ fn a_failed_run_is_one_line_whose_see_issues_link_opens_the_issues_card() {
     assert!(tx.send(Err(err)).is_ok());
     h.run_steps(4);
     let word = rect_of(&h, "Failed");
-    let link = rect_of(&h, "See Issues");
+    // The seed has moves from an earlier run: "See Issues · N moves ...".
+    let link = h.query_all_by_label_contains("See Issues").next().expect("the See Issues link").rect();
     assert!((word.center().y - link.center().y).abs() < 2.0, "one line: {word:?} and {link:?}");
     assert!(h.query_all_by_label_contains("details").next().is_none(), "no details row: the reason is in Issues");
     h.state_mut().state.issues_view.reveal = None;
-    h.get_by_label("See Issues").click();
+    h.query_all_by_label_contains("See Issues").next().expect("the See Issues link").click();
     h.run_steps(3);
     assert!(h.state().dock.is_open(&Tab::Issues), "the link opens the Issues card");
 }
