@@ -10,8 +10,11 @@ import unittest
 
 GUIDE = Path(__file__).resolve().parents[1] / "content" / "guide"
 
-# (page relative to the guide, reference text, reason the reader must act on it).
-# Empty on purpose: add an entry only for an open issue the reader must act on.
+# (page relative to the guide, reference text, reason it stays).
+# These are the `#<digits>` and issue references that main's guide already has
+# and this change did not touch: G-code macro variables, a face number, and two
+# older issue references. Add an entry only for text that is not an issue
+# reference or that names an open issue the reader must act on.
 ALLOWED = [
     ("check-and-post/machines.md", "#3408", "main's text links the open collision-check issue"),
     ("check-and-post/machines.md", "issues/3408", "main's text links the open collision-check issue"),
@@ -63,6 +66,10 @@ class GuideIssueReferences(unittest.TestCase):
                      'style="color:#000"', "color:#000", "```\n#5221 (see #796)\n```"]:
             with self.subTest(text=text):
                 self.assertFalse(list(references(text)))
+
+    def test_scan_has_no_rust_twin_binary(self):
+        twin = Path(__file__).resolve().parents[2] / "crates" / "app" / "tests" / "guide_no_issue_refs.rs"
+        self.assertFalse(twin.exists(), "the guide scan lives in site/tests only")
 
     def test_guide_has_no_issue_references(self):
         allowed = {(page, ref) for page, ref, _ in ALLOWED}
