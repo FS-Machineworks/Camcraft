@@ -28,11 +28,28 @@ fn press(h: &mut Harness<'static, State>, key: Key) {
     h.run_steps(3);
 }
 
-/// Enter does not pick Post or Apply: the dialog stays open and queues nothing.
+/// Enter does not pick Post or Apply, with no field focused: the dialog
+/// stays open and queues nothing.
 #[test]
 fn enter_never_posts_or_applies() {
     let mut h = open();
     let done = h.state().history.done_len();
+    press(&mut h, Key::Enter);
+    assert!(h.state().post_dialog.is_some(), "Enter leaves the dialog open");
+    assert!(h.state().pending.is_empty(), "Enter queues no command");
+    assert_eq!(h.state().history.done_len(), done, "Enter changes nothing");
+}
+
+/// The same with a text field focused (the way a user types a value and
+/// presses Enter): the field keeps Enter, nothing posts or applies.
+#[test]
+fn enter_in_a_focused_field_never_posts_or_applies() {
+    let mut h = open();
+    let done = h.state().history.done_len();
+    h.get_by_role_and_label(Role::TextInput, "Program number").click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::TextInput, "Program number").type_text("7");
+    h.run_steps(2);
     press(&mut h, Key::Enter);
     assert!(h.state().post_dialog.is_some(), "Enter leaves the dialog open");
     assert!(h.state().pending.is_empty(), "Enter queues no command");

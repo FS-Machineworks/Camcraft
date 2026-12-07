@@ -17,7 +17,6 @@ use camcraft_app::{posting, setup_post_options};
 use egui::RichText;
 use solidcraft_ui_kit::Action;
 
-use super::colorvision::text_inks;
 use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section};
 use super::post_script_options;
 use crate::state::{CommandKind, State};
@@ -126,14 +125,29 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     };
     super::icons::ensure_kit_icons();
     // The kit window is a fixed-width card: its width in kit card units.
-    let cards = (560.0 / solidcraft_theme::Tokens::get().form_card_width).max(1.0);
+    let card = solidcraft_theme::Tokens::get().form_card_width.max(1.0);
+    let cards = (640.0 / card).max(1.0);
+    // A refusal stays visible whatever the body's scroll: it stands in the
+    // footer's left slot, which the kit pins under the scrolled body.
+    let error = dlg.error.clone();
+    let error_ink = super::colorvision::palette_of(&state.world).text_on(ctx.global_style().visuals.panel_fill).error;
     // `fields`: Enter belongs to the text fields and never picks Post or
-    // Apply. Escape and the header's close are Cancel.
-    let (closed, answer) = solidcraft_ui_kit::Window::new(egui::Id::unique("post-dialog"), "settings", "Post")
+    // Apply. Escape and the header's close are Cancel. A stable id keeps the
+    // body's scroll offset from one frame to the next.
+    let (closed, answer) = solidcraft_ui_kit::Window::new(egui::Id::new("post-dialog"), "settings", "Post")
         .fields()
         .cards(cards)
         .actions("Post…", "Cancel", Some("Apply"))
-        .show(ctx, true, |ui| body(ui, state, &mut dlg));
+        .show_with_left(
+            ctx,
+            true,
+            |ui| body(ui, state, &mut dlg),
+            |ui| {
+                if let Some(err) = &error {
+                    ui.add(egui::Label::new(RichText::new(err).small().color(error_ink)).wrap());
+                }
+            },
+        );
 
     if closed || answer == Action::Cancel {
         return;
@@ -280,10 +294,9 @@ fn queue_post_after_apply(
     }
 }
 
-/// The window's content: the tabs and the scope line, the error, then the
-/// active tab. The kit window scrolls it and keeps its footer in place.
+/// The window's content: the tabs and the scope line, then the active tab
+/// (the error stands in the footer). The kit window scrolls it and keeps its footer in place.
 fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
-    let inks = text_inks(ui, &state.world);
     ui.horizontal(|ui| {
         ui.selectable_value(&mut dlg.tab, PostDialogTab::Settings, "Settings");
         ui.selectable_value(&mut dlg.tab, PostDialogTab::Operations, "Operations");
@@ -305,11 +318,6 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
         });
     });
     ui.separator();
-
-    if let Some(err) = &dlg.error {
-        ui.colored_label(inks.error, err);
-        ui.add_space(4.0);
-    }
 
     // #3384: the floating scroll bar lies over the right edge of the
     // content. Keep a gutter, so that a right-aligned checkbox stays
