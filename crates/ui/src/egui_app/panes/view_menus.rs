@@ -57,7 +57,11 @@ pub(super) fn panels(ui: &mut Ui, state: &mut State) {
 pub(super) fn theme(ui: &mut Ui, state: &mut State) {
     let current = theme_of(&state.world);
     let vision = color_vision_of(&state.world);
-    for (label, cmd) in state.theme_options() {
+    for (label, cmd) in state.theme_door_options() {
+        if matches!(cmd, CommandKind::SelectThemeDialog) && ui.button(dots(crate::egui_app::theme_drop::MORE_THEMES)).clicked() {
+            // #5964: the kit's themes are in the Settings window's list.
+            crate::egui_app::settings_window::open_at(state, crate::egui_app::settings_window::Section::Appearance);
+        }
         let why = if state.browser_build { crate::browser_files::refusal(&cmd, false) } else { None };
         let live = why.is_none();
         let text = dots(&label);

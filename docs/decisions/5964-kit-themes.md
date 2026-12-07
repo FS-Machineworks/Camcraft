@@ -8,6 +8,11 @@
   `ThemeRef::Named(<kit id>)`. The kit's reader
   (`solidcraft_ui_kit::theme_files::read_builtin`, then `resolve` with the
   options at their defaults) reads them.
+- The short theme lists (the ribbon's Theme door and View > Theme) do
+  not list the kit's themes: about thirty rows would run the door's list
+  off a 720-point window, past its colour-vision rows. They get one row,
+  "More themes...", that opens the Settings window on Appearance, whose
+  theme list (a scrolling combo box) has every theme.
 - Each kit theme becomes a CamCraft token table through the existing map
   `from_solidcraft`. The kit palette gives the chrome: grounds, text,
   hairlines, accent, field fills, selection, the viewport ground, radii and
@@ -55,6 +60,10 @@ wore before (Dark and Light) are already SolidCraft's dark and light
 palettes, so they do not change and no snapshot pixel moves.
 
 **Considered and dropped.**
+
+- A second column of kit themes in the Theme door: the door's geometry
+  (one 260-point column, clamped on a narrow window) is pinned by the
+  dropdown tests, and two columns do not fit a narrow window.
 
 - Replacing CamCraft's `Tokens` with `solidcraft_theme::Tokens`, and
   deleting the classic tables: the kit has no field for the CAM groups and
