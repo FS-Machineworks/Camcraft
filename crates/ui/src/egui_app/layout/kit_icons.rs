@@ -1,5 +1,5 @@
 //! The icons that SolidCraft's kit paints inside its own controls (#655,
-//! decision 655-solidcraft-ui-kit): the drop-down chevron (`chevron`) and
+//! RECOMMENDED.md entries "#655 - ..."): the drop-down chevron (`chevron`) and
 //! the closed disclosure chevron (`chevron_right`), and since #5232 the
 //! application bar's glyphs (`home`, `settings`, `help`, `bug_report`,
 //! `heart`, `close`) and, since #5961, the start page's `new` and `folder`. The kit resolves them
