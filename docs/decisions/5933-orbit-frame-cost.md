@@ -15,6 +15,15 @@ upload gate compares the scene by identity before it walks floats:
   the pose bits. The triad length (`interact::gizmo_len`, three calls a
   frame) and the floor (`floor::floor_z`, the grid and the shadow key)
   read it.
+- `setup_align::models_aabb_in` (the Top/Bottom of Model heights, which
+  the operation status resolves several times a frame for every
+  operation in the browser, the status bar and the operation page)
+  folds the bounds in place instead of copying every model's mesh twice,
+  and keeps its answer for its exact inputs (`setup_align_memo.rs`:
+  each body's facet `Weak`, length and pose bits, in order). A kept
+  answer is bit for bit the walk's answer (pinned against the old copy
+  in `setup_align_bounds_tests.rs`), so the stamp, the heights and the
+  generated paths read the same value; nothing posted changes.
 - `egui_app::scene_gate::SceneGate` replaces the `u64` digest gate. It
   holds the cache allocations the scene shares (path lines, model and
   stock vertices, shade data) and compares them by pointer and range;
@@ -34,9 +43,14 @@ other content while the gate still names it.
 - Changing `GpuPart.verts` to an `Arc` to drop the per-frame vertex copy
   in `collect_parts`: 32 constructors across the UI tests; the copy
   measured about 1-4 ms, so it stays for a later issue.
-- Caching inside `camcraft_app::model::solid_world_aabb`: the app crate
-  has no frame cache; the verify and stock-fit paths keep reading the
-  world directly, and no display cache reaches them.
+- Caching `operation::status_of` per frame in the UI: it would hide the
+  cost, not remove it, and a frame-scoped status cache needs a key for
+  every input of the stamp. The bounds memo removes the walk at its
+  source, for the generator and the stock fit too.
+- A frame cache for `camcraft_app::model::solid_world_aabb` itself: its
+  per-frame caller is the triad, now on the UI's body bounds; the app's
+  other callers run on commands, not frames.
 
-**Cost to change later.** Small: both caches sit behind the functions
-that read them (`gizmo_len`, `floor::lower`, `view_pass::sync_scene`).
+**Cost to change later.** Small: each cache sits behind the function
+that reads it (`gizmo_len`, `floor::lower`, the Model page,
+`models_aabb_in`, `view_pass::sync_scene`).

@@ -220,7 +220,7 @@ pub fn solid_aabb_in(world: &World, declared: Option<&str>) -> Option<Aabb> {
     if alignment(world, declared).is_none() {
         return model::solid_world_aabb(world);
     }
-    models_aabb_in(world, declared, |_| true)
+    models_aabb_in(world, declared, Kept::Every, |_| true)
 }
 
 /// The PARTS' bounds in a setup's frame - every model but the fixtures
@@ -229,18 +229,42 @@ pub fn solid_aabb_in(world: &World, declared: Option<&str>) -> Option<Aabb> {
 /// by the collision laws, never measured as the part.
 #[must_use]
 pub fn part_aabb_in(world: &World, declared: Option<&str>) -> Option<Aabb> {
-    models_aabb_in(world, declared, |e| !model::is_fixture(world, e))
+    models_aabb_in(world, declared, Kept::Parts, |e| !model::is_fixture(world, e))
 }
 
-fn models_aabb_in(world: &World, declared: Option<&str>, keep: impl Fn(&Entity) -> bool) -> Option<Aabb> {
-    let tris: Vec<Triangle> = model::model_entities(world)
+/// #5933: the points of [`facets_in`], in the same order and under the
+/// same pose, folded in place. A call copied every model's mesh twice,
+/// and the operation status reads it several times a frame, so the
+/// answer is kept for its inputs: each kept body's facet allocation (a
+/// `Weak`, so a replaced or released mesh never hits), its length and
+/// its pose bits, in order.
+fn models_aabb_in(world: &World, declared: Option<&str>, kept: Kept, keep: impl Fn(&Entity) -> bool) -> Option<Aabb> {
+    let aligned = alignment(world, declared);
+    let bodies: Vec<_> = model::model_entities(world)
         .into_iter()
         .filter(|(_, e)| keep(e))
-        .filter_map(|(_, e)| facets_in(world, &e, declared))
-        .flatten()
+        .filter_map(|(_, e)| {
+            let tris = model::facets_of(world, &e)?;
+            let loc = model::transform_of(world, &e).unwrap_or_default();
+            Some((tris, aligned.filter(|_| is_part(world, &e)).map_or(loc, |a| compose(a, loc))))
+        })
         .collect();
-    bounds(tris.iter().flat_map(|t| [t.a, t.b, t.c]))
+    let key = memo::key(bodies.iter().map(|(tris, loc)| (tris, loc)));
+    memo::cached(kept, key, || {
+        bounds(bodies.iter().flat_map(|(tris, loc)| {
+            tris.iter().flat_map(move |t| [t.a, t.b, t.c].map(|p| transform_point(p, loc.pos, loc.rot)))
+        }))
+    })
 }
+
+use memo::Kept;
+
+#[path = "setup_align_memo.rs"]
+mod memo;
+
+#[cfg(test)]
+#[path = "setup_align_bounds_tests.rs"]
+mod bounds_tests;
 
 /// [`model::solid_world_radius_about`] in a setup's frame.
 #[must_use]
