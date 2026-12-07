@@ -2,8 +2,9 @@
 //! decision 655-solidcraft-ui-kit): the drop-down chevron (`chevron`) and
 //! the closed disclosure chevron (`chevron_right`), and since #5232 the
 //! application bar's glyphs (`home`, `settings`, `help`, `bug_report`,
-//! `heart`, `close`), and since #5952 the Browser row's marks (`eye`,
-//! `suppress`, `warning`, `error`). The kit resolves them
+//! `heart`, `close`), since #5952 the Browser row's marks (`eye`,
+//! `suppress`, `warning`, `error`) and, since #5961, the start page's `new`
+//! and `folder`. The kit resolves them
 //! from the icon set that the host installs; with none installed it paints
 //! nothing, and a kit drop-down looked like a number field. CamCraft
 //! installs a set of its own with only these masters, not SolidCraft's
@@ -40,6 +41,9 @@ const EYE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"
 const SUPPRESS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M6 32A30 22 0 0 1 58 32A30 22 0 0 1 6 32Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M12 12L52 52" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 const WARNING: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 8L58 54L6 54Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M32 24L32 38" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="32" cy="46" r="3" fill="currentColor"/></svg>"#;
 const ERROR: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M22 22L42 42M42 22L22 42" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+/// #5961: the start page's tiles, our own strokes on the 64 grid.
+const NEW: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M38 10L16 10L16 54L48 54L48 20ZM38 10L38 20L48 20M32 28L32 44M24 36L40 36" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+const FOLDER: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M8 18L8 50L56 50L56 24L30 24L24 16L8 16Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 
 /// CamCraft's kit icon data: one colour role (`line`, the stroke of both
 /// masters) and the masters. The role's light and dark values only
@@ -64,6 +68,8 @@ const DATA: IconData = IconData {
         (KIT_GLYPHS[9], "flat", SUPPRESS),
         (KIT_GLYPHS[10], "flat", WARNING),
         (KIT_GLYPHS[11], "flat", ERROR),
+        (KIT_GLYPHS[12], "flat", NEW),
+        (KIT_GLYPHS[13], "flat", FOLDER),
     ],
     aliases: &[],
     icon_accents: &[],
