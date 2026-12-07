@@ -1,7 +1,7 @@
 //! Tests of the report and of rule `readable`: rule ids, the reader error split, the finding cap.
 
 use camcraft_gcode::readback::{machine_frame_words, RuleId, Status, REPORT_CAP};
-use camcraft_gcode::{parse_with, GcodeError};
+use camcraft_gcode::{parse_with, CutterRadii, GcodeError};
 
 use super::{fanuc_pocket, has, insert_line, mutate, status};
 
@@ -28,6 +28,18 @@ fn a_word_with_no_value_fails_readable_on_its_line() {
     for c in r.checks.iter().filter(|c| c.rule != RuleId::Readable) {
         assert!(matches!(c.status, Status::NotChecked(_)), "{:?}", c.rule);
     }
+    assert!(r.blocks_post());
+}
+
+#[test]
+fn a_cutter_comp_reader_error_fails_readable_on_its_line() {
+    let mut case = fanuc_pocket();
+    case.options.cutter_radii = CutterRadii { d_registers: vec![(1, 2.0)], tool_radii: Vec::new() };
+    let text = "G21 G90 G17\nG0 X20. Y0. Z0.\nG3 G41 X0. Y20. I-20. J0. D1 F300\nM30\n".to_string();
+    assert!(matches!(parse_with(&text, &case.options), Err(GcodeError::CutterComp { line: 3, .. })));
+    let r = case.with_text(text).run();
+    assert!(has(&r, RuleId::Readable, 3), "{:#?}", r.findings);
+    assert_eq!(status(&r, RuleId::Readable), Status::Fail);
     assert!(r.blocks_post());
 }
 
