@@ -3526,11 +3526,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     tool: &tool,
                     holes,
                 })
-                .and_then(|t| {
+                .and_then(|mut t| {
                     // Issue #84: flute reach and holder from the stock;
                     // #89: a raw-stock refusal is re-read against what
                     // the setup's earlier operations left standing.
-                    let reach = |prior| {
+                    let reach = |prior: Option<super::drill_prior::PriorRead<'_>>| {
                         super::drill_reach::axial_reach(
                             &t,
                             holes,
@@ -3542,11 +3542,29 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             unit,
                         )
                     };
-                    if let Err(raw) = reach(None) {
+                    let (r_tops, used_prior) = match reach(None) {
+                        Ok(tops) => (tops, false),
+                        Err(raw) => match verify_prior.get() {
+                            Some(dex) => (reach(Some(super::drill_prior::PriorRead { dex, revolved: lathe_axial }))?, true),
+                            None => return Err(raw),
+                        },
+                    };
+                    // #5613: emit an advisory note when the R plane sits on a
+                    // hole's material top with no approach gap (or tap run-in).
+                    // If the raw stock triggered the note, credit earlier ops
+                    // first so a faced stock does not warn falsely.
+                    let note_tops = if !used_prior
+                        && drilling::r_plane_on_top_note(&t.cycles, &r_tops, unit).is_some()
+                    {
                         match verify_prior.get() {
                             Some(dex) => reach(Some(super::drill_prior::PriorRead { dex, revolved: lathe_axial }))?,
-                            None => return Err(raw),
+                            None => r_tops,
                         }
+                    } else {
+                        r_tops
+                    };
+                    if let Some(note) = drilling::r_plane_on_top_note(&t.cycles, &note_tops, unit) {
+                        t.notes.push(note);
                     }
                     // #5180: a tap cuts only the thread form - each hole
                     // must be drilled ahead in the stock the program
@@ -5054,6 +5072,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 path_world.notes.extend(av_notes);
                 warns.extend(av_warns);
             }
+            // #3035 / #3380: Adaptive areas cut by Offset rings warn in a
+            // tilted setup too, from the same helper as the untilted arm.
+            // Read on the world path: tilting chords the arcs, so its move
+            // index is the one the returned path carries.
+            warns.extend(strategy_fallback(&path_world));
             Ok((path_world, warns))
         }
     }

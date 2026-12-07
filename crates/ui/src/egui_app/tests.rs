@@ -377,6 +377,7 @@ mod ribbon_tabs;
 mod command_table;
 // #4498: the revD menu set, View > Panels and Theme, the overflow.
 mod menu_set;
+mod menu_shots;
 // #5232: the kit's application bar, its document tab and quick actions.
 mod app_bar;
 // #1946: native AI chat dock panel, worker, Inbox::channel MCP dispatch, and offline UI tests.
@@ -2899,7 +2900,7 @@ fn tips_match_the_imgui_table() {
     // The command keys are the platform's: Cmd on macOS, Ctrl elsewhere.
     use crate::shortcut_keys::chord;
     let new_doc = format!("New document\t{}", chord("N"));
-    let model_open = format!("Open a mesh model\t{}", chord("I"));
+    let model_open = format!("Import a model\t{}", chord("I"));
     let project_open = format!("Open a project\t{}", chord("O"));
     let run_tip = format!("Generate the selected operation\t{}", chord("G"));
     let sim_tip = format!("Simulate tool moves (transport bar)\t{}", chord("M"));
