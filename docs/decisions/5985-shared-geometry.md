@@ -22,7 +22,7 @@ seven, and adds only the entity, its commands and its file rows:
   keeps its definition, and its undo restores it.
 - File: a geometry is a row of kind `geometry` with a `geometry` record
   (`label`, `order`, `items`, the existing pick format). Each save of a
-  document that holds a geometry writes version 95, a conditional step in the
+  document that holds a geometry writes version 96, a conditional step in the
   style of v91 (`SHARED_GEOMETRY_PROJECT_VERSION`,
   `crates/app/src/project/shared_geometry_dto.rs`). A file without a
   geometry writes and reads exactly as before, and keeps its version.
@@ -46,7 +46,7 @@ geometry yet, so no stamp, generator or post output changes.
   already a tool component record (`component_wire.rs`). The record is
   `SharedGeometryDto`. The module is `shared_geometry`, because
   `crate::geometry` already names the geometry crate.
-- The version number is 95, the first free step above v94 on `main` today.
+- The version number is 96, the first free step above v95 (#4670) on `main` today.
   If a different step merges first, the number moves at the merge refresh.
 - `DeleteGeometry` has no "refuse or detach all" mode yet. No operation can
   link to a geometry before slice 2, so a geometry has no users. Slice 4 adds

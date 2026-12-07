@@ -114,6 +114,7 @@ fn a_committed_project_without_geometries_loads_and_saves_as_before() {
 #[test]
 fn an_older_reader_refuses_a_geometry_file_by_its_version() {
     const { assert!(project::SHARED_GEOMETRY_PROJECT_VERSION > project::PROJECT_VERSION) };
+    const { assert!(project::SHARED_GEOMETRY_PROJECT_VERSION > project::COARSE_CAUSE_PROJECT_VERSION) };
     const { assert!(project::SHARED_GEOMETRY_PROJECT_VERSION > project::PREDRILLED_ONLY_PROJECT_VERSION) };
     const { assert!(project::SHARED_GEOMETRY_PROJECT_VERSION > project::RETRACT_FEED_PROJECT_VERSION) };
     const { assert!(project::SHARED_GEOMETRY_PROJECT_VERSION > project::MODEL_GROUP_PROJECT_VERSION) };

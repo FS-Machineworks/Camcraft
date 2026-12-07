@@ -14,28 +14,29 @@ use super::*;
 use crate::schema::GeometryDef;
 use crate::shared_geometry;
 
-/// v95 (#5985), conditional: the document holds a shared geometry (an
+/// v96 (#5985), conditional: the document holds a shared geometry (an
 /// entity of kind `geometry`). Older readers must refuse these files with a
 /// version refusal, not fail on the unknown kind. Files without a geometry
 /// keep the version they had. A geometry file has the current
 /// PROJECT_VERSION shape plus the geometry rows, and may also hold the v89,
-/// v90, v91, v93 and v94 records (`apply.rs`). The step stands above v94 so
-/// that each reader of an earlier step refuses a geometry file.
-pub const SHARED_GEOMETRY_PROJECT_VERSION: u32 = 95;
+/// v90, v91, v93, v94 and v95 records (`apply.rs`). The step stands above
+/// v95 so that each reader of an earlier step refuses a geometry file.
+pub const SHARED_GEOMETRY_PROJECT_VERSION: u32 = 96;
 const _: () = assert!(
-    SHARED_GEOMETRY_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION
+    SHARED_GEOMETRY_PROJECT_VERSION > COARSE_CAUSE_PROJECT_VERSION
+        && SHARED_GEOMETRY_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION
         && SHARED_GEOMETRY_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
         && SHARED_GEOMETRY_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
         && SHARED_GEOMETRY_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION
         && SHARED_GEOMETRY_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
     "the shared geometry step of #5985 must stand above every other conditional step"
 );
-// v95 is not the next ladder number. If PROJECT_VERSION moves, a v95 file
+// v96 is not the next ladder number. If PROJECT_VERSION moves, a v96 file
 // (the v88 shape plus the rows) would read as the new version and skip its
-// migrations. Stop the build so that a person maps v95 again.
+// migrations. Stop the build so that a person maps v96 again.
 const _: () = assert!(
     PROJECT_VERSION == 88,
-    "v95 (#5985) reads as the v88 shape: map the shared geometry step again when PROJECT_VERSION moves"
+    "v96 (#5985) reads as the v88 shape: map the shared geometry step again when PROJECT_VERSION moves"
 );
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -65,6 +66,7 @@ pub(super) fn holds_geometry(entities: &[EntityDto]) -> bool {
 fn has_foreign_payload(dto: &EntityDto) -> bool {
     dto.facets.is_some()
         || dto.rev != 0
+        || !dto.coarse_cause.is_default()
         || dto.coarse_mm.is_some()
         || dto.file_tolerance
         || dto.fidelity_unknown
