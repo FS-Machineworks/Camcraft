@@ -329,7 +329,7 @@ fn display_menu_at(size: Vec2) -> (H, egui::Rect, egui::Rect) {
     let mut h = Harness::builder().with_size(size).build_ui_state(frame, ShellUi::seeded());
     h.run();
     let pane = super::layout::leaf_rect(&h.state().dock, &Tab::Viewport).expect("viewport leaf");
-    let button = hud(h.state()).nav_rect(viewcube::Nav::Display);
+    let button = hud(h.state()).nav_rect(viewport_hud::Nav::Display);
     let bar = crate::egui_app::viewport_bar::bar_rect(pane);
     assert!(bar.contains_rect(button), "the Display button sits in the toolbar");
     click_viewport(&mut h, button.center());

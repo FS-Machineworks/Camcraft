@@ -30,7 +30,7 @@ fn pose(state: &State) -> (f64, f64, f64, [f64; 3]) {
 }
 
 fn view_name(state: &State) -> String {
-    viewcube::caption::view_name(&state.cam)
+    viewport_hud::caption::view_name(&state.cam)
 }
 
 /// The default set: view and orientation controls first (the standard

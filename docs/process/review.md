@@ -15,7 +15,7 @@ skill and this layer disagree, this layer is correct.
   permits no merge.
   1. A collaborator posted it. A `<!-- pr-reviewer: ... -->`, `<!--
      review-cost: ... -->` or `<!-- heavy-wave: ... -->` marker counts only
-     in a review or comment by a collaborator, and `merge-ready` counts only
+     in a review or comment by a collaborator, and `clean-head` counts only
      when a collaborator set it. A contributor's pre-check has no marker.
   2. Its first line is `<!-- pr-reviewer: <full head sha> -->`, and that
      head is the current head, or the commits after it are class SAME or
@@ -24,7 +24,7 @@ skill and this layer disagree, this layer is correct.
      collaborator's own PR. Its `Agent:` line shows this (**Each record
      names its agent**).
   4. It shows the evidence of its level (**Review tier**).
-- **An open change request wins.** This is the one rule for `merge-ready`
+- **An open change request wins.** This is the one rule for `clean-head`
   against `needs-rework`. The two labels exclude each other: a PR never has
   both (#3382).
   - A change request is a review or a plain comment of a collaborator
@@ -32,14 +32,14 @@ skill and this layer disagree, this layer is correct.
     head, the `Agent:` line and the evidence of each blocker. A GitHub
     `CHANGES_REQUESTED` review is not necessary.
   - A review that requests changes on a head, with its evidence, stays
-    open. Its reviewer sets `needs-rework` and removes `merge-ready` in the
-    same step, one time, with one comment for the collaborator who set
-    `merge-ready`. No ASK is necessary.
-  - A `merge-ready` label or a "ready" review from a different collaborator
+    open. Its reviewer sets `needs-rework` and removes `clean-head` and
+    `merge-ready` in the same step, one time, with one comment for the
+    collaborator who set `clean-head`. No ASK is necessary.
+  - A `clean-head` label or a "ready" review from a different collaborator
     on the same head does not override the request.
   - The request ends when a new head gets a clean counted review, or when
     it is withdrawn in a comment, as the "Removed by" column of "Labels"
-    says. The agent that then sets `merge-ready` removes `needs-rework` in
+    says. The agent that then sets `clean-head` removes `needs-rework` in
     the same step, with one comment that says why.
   - `/merge-ready` never offers a PR that has `needs-rework`.
   - The first `needs-rework` comment names the class of each finding and
@@ -137,7 +137,7 @@ skill and this layer disagree, this layer is correct.
   - A review posted before the merge of PR #5253 counts by the rules of its
     day. The merger that finds a later review without a row of its level
     posts one comment that names the row. The reviewer's account adds the
-    row or removes `merge-ready`.
+    row or removes `clean-head` (and `merge-ready` in the same step).
 - **Review audit.** Quality is checked by audit, not by a model name. For
   each merge batch the merger gives one counted review of the batch to a
   different agent. That agent reads the review against the standard and
