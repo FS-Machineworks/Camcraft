@@ -80,6 +80,7 @@ mod contour_wall_ramp;
 mod contour_whole;
 mod contour_whole_fence;
 mod contour_whole_finish;
+mod contour_whole_gap;
 mod contour_whole_reach;
 mod contour_whole_slice;
 mod air_entry;
