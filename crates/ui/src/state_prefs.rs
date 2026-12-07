@@ -67,6 +67,10 @@ impl State {
     }
 
     pub(crate) fn persist_prefs(&self) {
+        // #5957: the Settings window holds the file until Apply or OK.
+        if self.prefs_hold.skip_prefs() {
+            return;
+        }
         let Some(path) = &self.prefs_store else { return };
         // #1873, #3812: the cadmpeg path is kept by its own setter
         // (`set_cadmpeg_path`, #1876) and no control sets the external MCP
@@ -189,6 +193,9 @@ pub fn theme_label(world: &World) -> String {
 impl State {
     /// The cadmpeg path that the preferences file states, if any.
     pub(crate) fn cadmpeg_path(&self) -> Option<String> {
+        if let Some(held) = self.prefs_hold.cadmpeg() {
+            return held.clone();
+        }
         self.prefs_store.as_deref().and_then(|p| prefs::load(p).0.cadmpeg_path)
     }
 
@@ -196,10 +203,10 @@ impl State {
     /// then searches PATH). A path that the converter could not start is
     /// refused by name and changes nothing. True when the path was kept.
     pub(crate) fn set_cadmpeg_path(&mut self, text: &str) -> bool {
-        let Some(store) = self.prefs_store.clone() else {
+        if self.prefs_store.is_none() {
             self.refuse(ErrorScope::Setup, "cadmpeg path not kept: this session has no preferences file".into());
             return false;
-        };
+        }
         let path = match checked_cadmpeg_path(text) {
             Ok(path) => path,
             Err(why) => {
@@ -207,10 +214,8 @@ impl State {
                 return false;
             }
         };
-        let (mut stated, _) = prefs::load(&store);
-        stated.cadmpeg_path.clone_from(&path);
-        if let Err(why) = prefs::save(&store, &stated) {
-            self.refuse(ErrorScope::Setup, format!("cadmpeg path not kept: {why}"));
+        // #5957: while the Settings window is open the path waits for Apply.
+        if !self.prefs_hold.hold_cadmpeg(path.clone()) && self.write_cadmpeg_path(path.clone()).is_err() {
             return false;
         }
         self.status = match path {
@@ -218,6 +223,18 @@ impl State {
             None => "cadmpeg path cleared: an import searches PATH for cadmpeg".to_owned(),
         };
         true
+    }
+
+    /// Write `path` as the file's cadmpeg path; a refused write is named.
+    pub(super) fn write_cadmpeg_path(&mut self, path: Option<String>) -> Result<(), String> {
+        let Some(store) = self.prefs_store.clone() else { return Ok(()) };
+        let (mut stated, _) = prefs::load(&store);
+        stated.cadmpeg_path = path;
+        prefs::save(&store, &stated).map_err(|why| {
+            let why = format!("cadmpeg path not kept: {why}");
+            self.refuse(ErrorScope::Setup, why.clone());
+            why
+        })
     }
 }
 

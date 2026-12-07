@@ -42,7 +42,9 @@ fn the_cadmpeg_path_row_keeps_refuses_and_clears() {
     let dirty = h.state().state.history.is_dirty();
 
     enter(&mut h, &program);
-    assert_eq!(prefs::load(&file).0.cadmpeg_path.as_deref(), Some(program.as_str()), "kept at once: {}", h.state().state.status);
+    assert_eq!(prefs::load(&file).0.cadmpeg_path, None, "held until Apply");
+    super::apply(&mut h);
+    assert_eq!(prefs::load(&file).0.cadmpeg_path.as_deref(), Some(program.as_str()), "kept on Apply: {}", h.state().state.status);
 
     enter(&mut h, "bin/cadmpeg");
     let said = h.state().state.status.clone();
@@ -56,6 +58,7 @@ fn the_cadmpeg_path_row_keeps_refuses_and_clears() {
     assert_eq!(prefs::load(&file).0.cadmpeg_path.as_deref(), Some(program.as_str()), "a refusal keeps the path");
 
     enter(&mut h, "");
+    super::apply(&mut h);
     assert_eq!(prefs::load(&file).0.cadmpeg_path, None, "an empty field clears the path: {}", h.state().state.status);
     assert_eq!(h.state().state.history.is_dirty(), dirty, "a setting is not an unsaved change");
     assert!(h.state().state.pending.is_empty(), "a setting, never a command");

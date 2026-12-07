@@ -25,18 +25,31 @@ Leave it empty to search PATH.";
 
 /// Draw the row, and keep a changed path when the field is left.
 pub(crate) fn row(ui: &mut Ui, state: &mut State) {
+    crate::egui_app::settings_rows::row(ui, CADMPEG_PATH, Some(HELP), |ui| field(ui, state));
+}
+
+fn field(ui: &mut Ui, state: &mut State) {
     let id = egui::Id::unique("settings-cadmpeg-path");
-    let held: Option<String> = ui.data_mut(|d| d.get_temp(id));
-    let mut text = held.unwrap_or_else(|| state.cadmpeg_path().unwrap_or_default());
+    let stored = state.cadmpeg_path().unwrap_or_default();
+    // #5957: the typed text stays while the kept path does; Cancel puts
+    // the kept path back, and the field then shows it again.
+    let held: Option<(String, String)> = ui.data_mut(|d| d.get_temp(id));
+    let mut text = match held {
+        Some((text, kept)) if kept == stored => text,
+        _ => stored.clone(),
+    };
     let r = layout::text_row(ui, CADMPEG_PATH, &mut text, "settings-cadmpeg-path", 260.0).on_hover_text(HELP);
-    if r.lost_focus() {
-        let stored = state.cadmpeg_path().unwrap_or_default();
-        if text.trim() != stored {
-            state.set_cadmpeg_path(&text);
-            // The field shows what the file now states: a refused text
-            // goes back to the kept path.
-            text = state.cadmpeg_path().unwrap_or_default();
-        }
+    if r.has_focus() {
+        // #5957: the window sends typing to its search unless a field
+        // that holds the keys says so.
+        solidcraft_ui_kit::settings_search::note_key_sink(ui.ctx());
     }
-    ui.data_mut(|d| d.insert_temp(id, text));
+    if r.lost_focus() && text.trim() != stored {
+        state.set_cadmpeg_path(&text);
+        // The field shows what is now kept: a refused text goes back to
+        // the kept path.
+        text = state.cadmpeg_path().unwrap_or_default();
+    }
+    let kept = state.cadmpeg_path().unwrap_or_default();
+    ui.data_mut(|d| d.insert_temp(id, (text, kept)));
 }

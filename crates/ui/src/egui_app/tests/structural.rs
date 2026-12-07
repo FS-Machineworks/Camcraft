@@ -611,7 +611,7 @@ fn origin_names_paint_on_and_quiet_off_letters_and_lines_always() {
         Some(egui::accesskit::Toggled::False),
         "the checkbox reads unchecked after the click"
     );
-    h.state_mut().state.settings_open = false;
+    h.state_mut().state.settings.open = false;
     h.run_steps(2);
     let texts = painted(&h);
     let st = &h.state().state;

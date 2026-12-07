@@ -1,7 +1,7 @@
 //! #4563: the UI scale. A user on a display that reports a scale of 1.0
 //! makes the whole UI larger: in the Settings window (Appearance) or with
 //! Ctrl+Plus / Ctrl+Minus / Ctrl+0. Each choice zooms egui at once, goes
-//! to the per-user view file, queues no command, and "Reset to defaults"
+//! to the per-user view file, queues no command, and "Restore page defaults"
 //! puts 100 % back.
 //! Gate map: covers ui::egui_app::ui_scale, ui::egui_app::settings_window,
 //! ui::state_view, app::view through the State handoff.
@@ -13,6 +13,7 @@ use egui_kittest::kittest::NodeT;
 
 use super::super::settings_drop::SETTINGS;
 use super::super::settings_window::{self as settings, Section};
+use solidcraft_ui_kit::prefs_window::Button;
 use super::*;
 
 type H = Harness<'static, ShellUi>;
@@ -73,8 +74,7 @@ fn the_appearance_ui_scale_pick_zooms_and_reset_restores_it() {
     h.get_by_role_and_label(Role::Button, SETTINGS).click();
     // The window is centred: let its sizing pass settle before a click.
     h.run_steps(4);
-    h.get_by_label(Section::Appearance.label()).click();
-    h.run_steps(2);
+    super::settings_window::tab(&mut h, Section::Appearance);
     let value = h.get_by_role_and_label(Role::ComboBox, settings::UI_SCALE).accesskit_node().value();
     assert_eq!(value.as_deref(), Some("100 %"));
     h.get_by_role_and_label(Role::ComboBox, settings::UI_SCALE).click();
@@ -83,10 +83,15 @@ fn the_appearance_ui_scale_pick_zooms_and_reset_restores_it() {
     h.run_steps(3);
     assert_eq!(h.state().state.ui_scale, UiScale::P150);
     assert!((zoom(&h) - 1.5).abs() < 1e-6, "egui draws at 150 %");
-    assert_eq!(view::load(&file).0.ui_scale, UiScale::P150, "kept at once");
+    // At 150 % the window's footer can sit below the harness's screen:
+    // press its buttons as a command does.
+    let press = |h: &mut H, b| settings::press(&mut h.state_mut().state, b).expect("pressed");
+    press(&mut h, Button::Apply);
+    assert_eq!(view::load(&file).0.ui_scale, UiScale::P150, "kept on Apply");
     h.run_steps(4);
-    h.get_by_label(settings::RESET).click();
+    press(&mut h, Button::Defaults);
     h.run_steps(3);
     assert_eq!(h.state().state.ui_scale, UiScale::P100, "the reset puts 100 % back");
+    press(&mut h, Button::Apply);
     assert_eq!(view::load(&file).0.ui_scale, UiScale::P100, "the reset is kept");
 }

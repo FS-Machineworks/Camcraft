@@ -63,6 +63,10 @@ impl State {
     /// anti-aliasing). The headless suites have no file and write nothing.
     /// A failed write is logged by `view::save`; the session stays right.
     pub(crate) fn persist_view(&self) {
+        // #5957: the Settings window holds the file until Apply or OK.
+        if self.prefs_hold.skip_view() {
+            return;
+        }
         let Some(path) = &self.view_store else { return };
         let prefs = view::ViewPrefs {
             show_gizmo_names: self.show_gizmo_names,

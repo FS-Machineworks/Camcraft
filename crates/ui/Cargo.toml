@@ -36,6 +36,9 @@ solidcraft-ui-registry = { git = "https://github.com/tangency-labs/solidcraft", 
 # workspace seam builds its layouts, saved setups and the converter of old
 # setups on its types. Decision docs/decisions/5229-panel-layout-engine.md.
 solidcraft-panel-layout = { git = "https://github.com/tangency-labs/solidcraft", rev = "93b055fe32389f43c3dcffe5593ed1097a174eed" }
+# #5957: the kit's message catalog (already in the lock through the kit):
+# CamCraft installs the words that the kit's Preferences window reads by id.
+solidcraft-ui-text = { git = "https://github.com/tangency-labs/solidcraft", rev = "93b055fe32389f43c3dcffe5593ed1097a174eed" }
 flecs_ecs = { workspace = true }
 winit = { workspace = true }
 image = { workspace = true }
