@@ -50,6 +50,7 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
             format!("{reason} \u{b7} {moves} moves cached, not current{tail}")
         }
         Word::PostRefused => format!("{moves} moves \u{b7} {}", os.refusal_line().unwrap_or_default()),
+        Word::Incomplete => format!("{moves} moves \u{b7} {}{tail}", os.incomplete_line().unwrap_or_default()),
         Word::Failed => {
             // #5887: the reason is in the Issues card, once.
             if moves > 0 { format!("See Issues \u{b7} {moves} moves from an earlier run, not current") } else { "See Issues".to_owned() }

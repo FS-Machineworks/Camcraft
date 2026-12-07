@@ -126,6 +126,11 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
             let why = operation::stale_reason(w, e).unwrap_or_else(|| "its inputs changed".to_owned());
             row(Level::Stale, format!("{name} is stale: {why}. The old path shows as not current."), Fix::Regenerate(name))
         }
+        // #5942: the path is correct but leaves edge stretches uncut.
+        Word::Incomplete => {
+            let line = st.incomplete_line().unwrap_or_default();
+            row(Level::Review, format!("{name}: {line}. See the path notes."), Fix::Open(name))
+        }
         Word::Review if st.warnings > 0 => {
             row(Level::Review, format!("{name} has {} to review.", st.warning_count_text()), Fix::Open(name))
         }

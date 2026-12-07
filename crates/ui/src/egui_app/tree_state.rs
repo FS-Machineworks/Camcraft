@@ -106,6 +106,7 @@ pub(crate) fn row_tag(word: crate::operation_state::Word) -> &'static str {
         Word::Stale => "stale",
         Word::PostRefused => "refused",
         Word::Failed => "failed",
+        Word::Incomplete => "incomplete",
         Word::Review => "review",
         Word::UpToDate => "current",
         Word::Blocked => "blocked",
@@ -119,7 +120,7 @@ pub(crate) fn row_state_glyph(word: crate::operation_state::Word) -> Icon {
         Word::Never => Icon::BadgeNever,
         Word::Stale => Icon::BadgeStale,
         Word::UpToDate => Icon::BadgeOk,
-        Word::PostRefused | Word::Failed | Word::Review | Word::Blocked => Icon::BadgeWarning,
+        Word::PostRefused | Word::Failed | Word::Incomplete | Word::Review | Word::Blocked => Icon::BadgeWarning,
     }
 }
 
