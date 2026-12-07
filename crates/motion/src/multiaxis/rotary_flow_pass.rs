@@ -155,7 +155,8 @@ pub(super) fn ball_center(
     // The lateral shift (#6037): a ball whose shifted line passes
     // the band's own radius plus its radius touches nothing there -
     // refused, never a made-up centre in the air beside the band.
-    if b.shift != 0.0 && !(b.shift.abs() < rho + r) {
+    // A NaN on either side is not `Less`, so it is refused too.
+    if b.shift != 0.0 && b.shift.abs().partial_cmp(&(rho + r)) != Some(std::cmp::Ordering::Less) {
         return Err(PushFail::OutOfReach);
     }
     // The seed: the chains' carried radius, descended to the radial

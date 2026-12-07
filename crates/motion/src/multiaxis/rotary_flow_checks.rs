@@ -121,7 +121,8 @@ pub(super) fn validate_reach(p: &RotaryFlowParams, rho_mesh: f64, r: f64) -> Res
         }
     }
     let d = p.lateral_shift;
-    if d != 0.0 && !(d.abs() < rho_mesh + r) {
+    // A NaN on either side is not `Less`, so it is refused too.
+    if d != 0.0 && d.abs().partial_cmp(&(rho_mesh + r)) != Some(std::cmp::Ordering::Less) {
         return Err(GenError::Invalid(format!(
             "Rotary Flow: the {d:.3} mm lateral shift puts the ball beside the work - the work's \
              {rho_mesh:.3} mm radius plus the {r:.3} mm ball does not reach it; the band is out of \
