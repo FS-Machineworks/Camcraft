@@ -1,0 +1,40 @@
+## #6021 - Swarf ruled pose gets a flank proof; the flank proof is dense
+
+**Decided.**
+
+1. The ruled branch of the swarf pose law (`stamp_pose::pose_law`) states
+   the projected ruling only when its flute column is proved in air
+   (`flank_clear`). An unproved ruling pose falls through to the lean law
+   and its existing proven ladder (`swarf_fallback`: the lean, then the
+   ruling toward the air side, then the other end; then the hold of the
+   pose coming in), which refuses the path by name where no pose clears.
+2. `flank_clear` proves every point of the column, not only its samples
+   (new module `stamp_flank`). For two samples a span L apart that both
+   stand at least `f` from the mesh, every point between them stands at
+   least `sqrt(f^2 - L^2/4)`. Spans whose bound falls short of the floor
+   `r - tol` are halved until proved, a sample is in, or a budget of 8192
+   distance reads is spent; a spent budget fails closed (not proved). The
+   ball centre is now a sample too.
+
+**Why.** The ruled pose was taken as "surface truth", which holds only if
+the direction is a ruling of a developable flank; the field analysis
+accepts a region with 5 percent ruled area, so a twisted blade got ruled
+poses with the flank up to 0.076 mm in the mesh at a 0.05 mm tolerance.
+The half-radius sampling of the old proof let a point between two clear
+samples stand up to 0.095 mm deeper for a 3 mm radius.
+
+**Considered and dropped.**
+
+- A fixed finer step chosen from the sagitta (samples tested against a
+  raised floor): it tightens every pose's floor by a share of the
+  tolerance and costs a fixed number of reads on every column; the
+  adaptive halving keeps the floor exactly `r - tol` and spends reads
+  only near the mesh.
+- Tightening `ruling::analyze` (the 5 percent rule): it changes which
+  regions are swarf-cut at all, a wider change than the missing proof.
+- A shank escape for the ruled case: the ladder that exists is enough to
+  either state a proved pose or refuse.
+
+**Cost to change later.** Small: the proof is one function behind
+`flank_clear`; the ruled-branch check is one condition. A twisted-ruling
+proof (draft #6023) can share or replace `stamp_flank::column_proved`.
