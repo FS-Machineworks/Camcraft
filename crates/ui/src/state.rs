@@ -2073,6 +2073,9 @@ pub struct State {
     pub import_tool_holders: bool,
     /// #2428: check GitHub for a newer release once per day on startup.
     pub check_for_updates: bool,
+    /// #5892: the floating viewport toolbar's buttons by command-table id,
+    /// a per-user preference. `None` is the default set.
+    pub viewport_toolbar: Option<Vec<String>>,
     /// #2428: UTC Unix timestamp (seconds) of the last update check.
     pub last_update_check_utc: Option<u64>,
     /// #2428: strictly newer release discovered by the startup check (or test injection).
@@ -2609,6 +2612,7 @@ impl State {
             prefs_store: None,
             import_tool_holders: true,
             check_for_updates: true,
+            viewport_toolbar: None,
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),
@@ -5023,16 +5027,9 @@ fn pick_mesh_file() -> Option<PathBuf> {
 /// async picker (#31) ask with the same one.
 fn mesh_dialog() -> crate::file_dialog::FileDialog {
     // STEP arrives tessellated through truck (mesh, not B-rep).
-    crate::file_dialog::FileDialog::new().add_filter("Mesh", MODEL_EXTENSIONS)
+    // #1876: the model files of this build (`model_files`).
+    crate::file_dialog::FileDialog::new().add_filter("Mesh", &crate::model_files::extensions())
 }
-
-/// The model files Model > Open and a viewport drop read, lower case. A
-/// Solidcraft `.sc`/`.solidcraft` imports its cached final body; the browser
-/// build does not read it, so its picker does not offer it.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) const MODEL_EXTENSIONS: &[&str] = &["stl", "obj", "step", "stp", "sc", "solidcraft"];
-#[cfg(target_arch = "wasm32")]
-pub(crate) const MODEL_EXTENSIONS: &[&str] = &["stl", "obj", "step", "stp"];
 
 fn project_dialog() -> crate::file_dialog::FileDialog {
     crate::file_dialog::FileDialog::new().add_filter("CamCraft Project", &["camproj"])

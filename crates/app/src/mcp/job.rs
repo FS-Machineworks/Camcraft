@@ -304,6 +304,13 @@ pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Re
             // #3449: every accepted field, optional ones and enum values too.
             let traced = super::kind_fields::complete(&key, &defaults, &mut fields);
             super::kind_ranges::annotate(&key, &mut fields); // #5639
+            if key == "drill"
+                && let Some(top) = fields.iter_mut().find(|f| f["name"] == "top_z")
+            {
+                top["description"] = json!(
+                    "R plane (feed starts here): where the canned cycle rapid stops and feed begins, not the hole mouth; defaults to 2 mm above model top for approach clearance and tap run-in."
+                );
+            }
             let mut kind = json!({
                 "label": k.label,
                 "key": key,
@@ -318,6 +325,10 @@ pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Re
             }
             if !k.mounts_tool() {
                 kind["note"] = json!("mounts no library tool: add_operation takes no \"tool\" for this kind");
+            } else if key == "drill" {
+                kind["note"] = json!(
+                    "top_z is the drilling cycle R plane (where the rapid stops and feed starts, not the hole mouth); it defaults to 2 mm above model top."
+                );
             }
             kind
         })
@@ -357,6 +368,7 @@ pub(super) fn finding(op: &str, w: &Warning) -> Value {
         Warning::HolderHit { at, .. } => ("holder_hit", *at),
         Warning::SweepHit { at, .. } => ("sweep_hit", *at),
         Warning::RapidInStock { at } => ("rapid_in_stock", *at),
+        Warning::CenterCutPlunge { at } => ("center_cut_plunge", *at),
         Warning::RapidInPart { at } => ("rapid_in_part", *at),
         Warning::FirstTraverseLow { at, .. } => ("first_traverse_low", *at),
         Warning::FirstTraverseUnderTable { at, .. } => ("first_traverse_under_table", *at),
@@ -431,6 +443,8 @@ mod tests {
         for (warning, kind, message) in [
             (Warning::RapidInPart { at: 7 }, "rapid_in_part", "tool meets the part on rapid move 7"),
             (Warning::RapidInStock { at: 7 }, "rapid_in_stock", "rapid move 7 travels through stock (below the clearance plane, or at it below the stock top)"),
+            // #5681: law (d4), a face mill's plunge into stock.
+            (Warning::CenterCutPlunge { at: 7 }, "center_cut_plunge", "move 7: a tool that is not centre-cutting plunges into stock that the cuts before it left standing - use a ramp or helix entry, or a centre-cutting tool"),
         ] {
             let f = finding("op", &warning);
             assert_eq!(f["kind"], kind, "{f}");

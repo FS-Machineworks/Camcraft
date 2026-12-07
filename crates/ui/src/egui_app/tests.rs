@@ -136,6 +136,7 @@ mod transport_precalc;
 mod sim_work_turn;
 mod sim_turn_shots;
 mod sim_op_steps;
+mod playback_card;
 mod page_layout;
 mod page_layout_windows;
 mod page_layout_1366;
@@ -336,6 +337,7 @@ mod browser_setup_files;
 // #645: the browser's "Show origin names" switch and the per-user view file.
 mod view_names;
 mod prefs_door;
+mod viewport_toolbar;
 // #509: the Fixtures page rows fit the pane.
 mod fixture_rows;
 mod fixtures_page;
@@ -375,6 +377,7 @@ mod ribbon_tabs;
 mod command_table;
 // #4498: the revD menu set, View > Panels and Theme, the overflow.
 mod menu_set;
+mod menu_shots;
 // #5232: the kit's application bar, its document tab and quick actions.
 mod app_bar;
 // #1946: native AI chat dock panel, worker, Inbox::channel MCP dispatch, and offline UI tests.
@@ -2808,7 +2811,7 @@ fn tips_match_the_imgui_table() {
     // The command keys are the platform's: Cmd on macOS, Ctrl elsewhere.
     use crate::shortcut_keys::chord;
     let new_doc = format!("New document\t{}", chord("N"));
-    let model_open = format!("Open a mesh model\t{}", chord("I"));
+    let model_open = format!("Import a model\t{}", chord("I"));
     let project_open = format!("Open a project\t{}", chord("O"));
     let run_tip = format!("Generate the selected operation\t{}", chord("G"));
     let sim_tip = format!("Simulate tool moves (transport bar)\t{}", chord("M"));
@@ -3176,13 +3179,10 @@ fn the_nav_bar_drives_view_state() {
     }
 
     // Wireframe: the same field the Solids radios own, flipped twice.
-    let p = {
-        let h = hud(harness.state());
-        h.nav_rect(viewcube::Nav::Wire).center()
-    };
-    click_viewport(&mut harness, p);
+    // #5892: Wireframe is no longer a default toolbar button; the press runs its command.
+    press_nav(&mut harness, viewcube::Nav::Wire);
     assert_eq!(harness.state().state.display, crate::state::DisplayMode::Wireframe);
-    click_viewport(&mut harness, p);
+    press_nav(&mut harness, viewcube::Nav::Wire);
     assert_eq!(
         harness.state().state.display,
         crate::state::DisplayMode::ShadedEdges
@@ -4494,7 +4494,7 @@ fn deviate_readout_sentences_each_truth() {
 
 /// The same verdict told through the inch lens: every number divides by
 /// 25.4 with two extra decimals (the `len` law), volumes a third more,
-/// and the suffix words ride along - the `sim_readout` sibling, the
+/// and the suffix words ride along - the `sim_place` sibling, the
 /// same rule. The mm sentences above are pinned byte-identical.
 #[test]
 fn deviate_readout_rides_the_units_lens() {
@@ -4569,25 +4569,26 @@ fn deviate_cell_stores_the_verdict_as_view_state() {
     assert!(!panes::toggled(Cmd::Deviate, st));
 }
 
-/// The readout string is a pure law too - the bar's whole job is this
-/// text, and the seeded contour pins op name, verb progression and the
-/// units lens without opening a window.
+/// The place line is a pure law - the playback card's middle row shows this
+/// text over its timeline, and the seeded contour pins op name, verb
+/// progression and the units lens without opening a window. The seconds
+/// the old bar printed are the card's clock now (`timeline::time_text`).
 #[test]
-fn sim_readout_names_the_op_and_the_verb() {
+fn sim_place_names_the_op_and_the_verb() {
     let sh = ShellUi::seeded();
     let sc = super::shell::sim_script(&sh.state);
     assert!(!sc.is_empty() && sc.total > 0.0, "the seed must produce a timed path");
     assert_eq!(sc.ops.len(), 1);
-    let s = super::shell::sim_readout(&sc, 0.0, Unit::Millimeters);
-    assert!(s.starts_with("Contour1 · STANDBY · "), "before the first move: {s}");
+    let s = super::shell::sim_place(&sc, 0.0, Unit::Millimeters);
+    assert!(s.starts_with("Contour1 · STANDBY"), "before the first move: {s}");
     // #2901: the opening rapid starts over its entry; a zero-length
     // opening takes no time, so probe the first rapid that does.
     let ri = sc.segs.iter().position(|g| g.secs > 0.0).expect("a timed segment");
     let r0 = if ri == 0 { 0.0 } else { sc.cum[ri - 1] };
-    let r = super::shell::sim_readout(&sc, r0 + (sc.cum[ri] - r0) * 0.5, Unit::Millimeters);
-    assert!(r.starts_with("Contour1 · RAPID · "), "the contour opens on a rapid: {r}");
-    let e = super::shell::sim_readout(&sc, sc.total, Unit::Millimeters);
-    assert!(e.starts_with("Contour1 · END · "), "the finish says so: {e}");
+    let r = super::shell::sim_place(&sc, r0 + (sc.cum[ri] - r0) * 0.5, Unit::Millimeters);
+    assert!(r.starts_with("Contour1 · RAPID"), "the contour opens on a rapid: {r}");
+    let e = super::shell::sim_place(&sc, sc.total, Unit::Millimeters);
+    assert!(e.starts_with("Contour1 · END"), "the finish says so: {e}");
     // The first cutting move names its feed in the active unit system.
     let fi = sc
         .segs
@@ -4596,20 +4597,23 @@ fn sim_readout_names_the_op_and_the_verb() {
         .expect("a contour has feed moves");
     let start = if fi == 0 { 0.0 } else { sc.cum[fi - 1] };
     let mid = start + (sc.cum[fi] - start) * 0.5;
-    let f = super::shell::sim_readout(&sc, mid, Unit::Millimeters);
+    let f = super::shell::sim_place(&sc, mid, Unit::Millimeters);
     assert!(f.starts_with("Contour1 · F ") && f.contains("mm/min"), "feed verb: {f}");
-    let i = super::shell::sim_readout(&sc, mid, Unit::Inches);
+    let i = super::shell::sim_place(&sc, mid, Unit::Inches);
     assert!(i.contains("in/min"), "the verb rides the units lens: {i}");
     // An empty script has no name to show and must not pretend.
-    let none = super::shell::sim_readout(
+    let none = super::shell::sim_place(
         &camcraft_app::sim::Script::default(),
         0.0,
         Unit::Millimeters,
     );
     // The empty script is spent by sim.rs law (no segments, done at once),
-    // so the verb is END - the bar itself never shows it (the total==0 arm
+    // so the verb is END - the card itself never shows it (the total==0 arm
     // prints "nothing to run"); this row pins the name, not the verb.
-    assert!(none.starts_with("(none) · END · "), "degenerate: {none}");
+    assert!(none.starts_with("(none) · END"), "degenerate: {none}");
+    // The seconds are the card's clock, not part of the place line.
+    assert!(!e.contains(" s"), "no seconds in the place line: {e}");
+    assert_eq!(super::playback_card::timeline::time_text(sc.total, sc.total), format!("{0} / {0}", super::playback_card::timeline::clock(sc.total)));
 }
 
 #[test]
