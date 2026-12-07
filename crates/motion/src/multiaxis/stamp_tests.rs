@@ -379,29 +379,6 @@ fn a_row_no_pose_clears_refuses_the_swarf_path_by_name() {
     assert!(msg.contains("swarf pose at move 0") && msg.contains("under the horizon"), "{msg}");
 }
 
-// #6021: a facet the analysis CLAIMS ruled is no proof that the ruling
-// is in air - the analysis accepts a region on a share of its area. The
-// same walls as above stand across both ends of the ruling; with the
-// ceiling claimed ruled, the ruled pose (level, into a wall) is stated
-// only with its flank proved, so the stamp falls to the lean law and its
-// ladder and refuses by name - never posts the flank in the wall.
-#[test]
-fn a_ruled_pose_into_a_wall_is_not_stated_as_surface_truth() {
-    use super::stamp::stamp_axes_ruled;
-    let c = AxisControl { lead_deg: 15.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) };
-    let mut world = ceiling();
-    for x in [4.5, -4.5] {
-        world.push(Triangle::new(p(x, -20.0, -10.0), p(x, 20.0, -10.0), p(x, 0.0, 20.0)));
-    }
-    let err = stamp_axes_ruled(&under_the_ceiling(), &world, 3.0, &c, p(1.0, 0.0, 0.0), &[true, false, false], 0.05)
-        .expect_err("a ruling into a wall at both ends leaves no pose, claimed ruled or not");
-    let msg = match err {
-        GenError::Invalid(m) => m,
-        other => panic!("the refusal is a named Invalid, got {other:?}"),
-    };
-    assert!(msg.contains("swarf pose at move 0"), "{msg}");
-}
-
 // #3414's upright arms (the arc arm): an upright FEED ARC reached out
 // of air under a lean swings back to upright at a standstill first -
 // the rotaries never turn on the arc that reaches the part. The first

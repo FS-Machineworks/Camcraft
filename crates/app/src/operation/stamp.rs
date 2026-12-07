@@ -155,6 +155,10 @@ fn stamp_salted(
     if super::clearance_stock::reread_under_plane(params) && !skip_r_plane_salt() {
         h.write(b"drill-r-plane-prior-5766");
     }
+    // #6021: a swarf ruled pose is stated only with its flank proved.
+    if let Some(salt) = swarf::salt(params) {
+        h.write(salt);
+    }
     // #3077: the cross drill's first rapid from the turret's index
     // position is judged now; only its caches read Stale once.
     if matches!(params, OpParams::Drill { cross, .. } if !cross.is_empty()) {
@@ -659,6 +663,9 @@ fn write_sketch_digest(sketch: &crate::schema::Sketch, h: &mut std::hash::Defaul
     }
     h.write_usize(chains.rejected.len());
 }
+
+#[path = "stamp_swarf.rs"]
+mod swarf;
 
 #[cfg(test)]
 #[path = "stamp_tests.rs"]

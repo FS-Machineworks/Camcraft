@@ -42,3 +42,36 @@ samples stand up to 0.095 mm deeper for a 3 mm radius.
 **Cost to change later.** Small: the proof is one function behind
 `flank_clear`; the ruled-branch check is one condition. A twisted-ruling
 proof (draft #6023) can share or replace `stamp_flank::column_proved`.
+
+## #6021 - Review follow-up: fail closed on NaN and bad axes; salt the swarf stamp
+
+**Decided.**
+
+1. `column_proved` checks each sample of a span on its own (finite and at
+   least the floor) before it takes their minimum: `fa.min(NaN)` is `fa`,
+   so the old `min` then `is_nan` check passed a one-sided NaN read.
+2. `column_proved` and `flank_clear` fail closed unless the axis is finite
+   and unit length (`stamp_flank::unit_axis`, |a|^2 within 1e-6 of 1).
+3. `pose_law` returns a `level_ruling` pose directly: `level_ruling`
+   already proved its flank, so the second `flank_clear` call was the
+   same proof twice. Output is unchanged.
+4. A scoped stamp salt for `Swarf` and `AdvancedSwarf` only
+   (`operation/stamp_swarf.rs`, the #5681 / #5766 pattern): a cache saved
+   before this change can hold a ruled flank in a twisted blade, so it
+   reads Stale once and the post refuses it until regenerated.
+5. The wall test moved from `multiaxis/stamp_tests.rs` to the test module
+   of `stamp_flank.rs`, so that file stays at its `main` size.
+
+**Why.** Prime Directive (a NaN read or a garbage axis must never prove
+air) and #3704 (a change of generator output that fixes a defect makes
+old caches stale).
+
+**Considered and dropped.**
+
+- Bumping `GENERATOR_OUTPUT_VERSION`: it would make every kind's cache
+  read Stale, not only the swarf kinds.
+- Writing the salt and its test seam inline in `operation/stamp.rs`: that
+  file is already past 400 lines; the new module keeps its growth to a
+  few lines.
+
+**Cost to change later.** Small: one predicate and one salt string.

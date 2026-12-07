@@ -49,7 +49,7 @@ use crate::finishing3d::closest_pt_tri;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::stamp_flank::{column_proved, nearest_capped};
+use super::stamp_flank::{column_proved, nearest_capped, unit_axis};
 
 use super::retip::{along, UP};
 
@@ -291,8 +291,7 @@ fn retract_length(
 /// (`bounds`, the facets' box, grown by `r`), stands at least
 /// `r - tol` from every facet at every point (`stamp_flank`, #6021) -
 /// in air to the plan's own tolerance. A ray standing outside the
-/// shell and leaving it is clear; a pose that frames no exit (a
-/// non-unit garbage axis) fails closed.
+/// shell and leaving it is clear; a non-unit or NaN axis fails closed.
 pub(super) fn flank_clear(
     c: Point3,
     a: [f64; 3],
@@ -302,6 +301,9 @@ pub(super) fn flank_clear(
     boxes: &[[f64; 6]],
     bounds: &[f64; 6],
 ) -> bool {
+    if !unit_axis(a) {
+        return false;
+    }
     let min = (r - tol.max(0.0)).max(1e-6);
     let p = [c.x, c.y, c.z];
     let mut exit = f64::INFINITY;
