@@ -66,16 +66,14 @@ fn copy_details_copies_the_whole_cause_by_the_keyboard() {
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
     h.get_by_label("Copy details").click();
-    h.step();
-    let copied: Vec<String> = h
-        .output()
-        .platform_output
-        .commands
-        .iter()
-        .filter_map(|c| match c {
+    // The copy command is in the output of the frame that handles the click.
+    let mut copied: Vec<String> = Vec::new();
+    for _ in 0..4 {
+        h.step();
+        copied.extend(h.output().platform_output.commands.iter().filter_map(|c| match c {
             egui::OutputCommand::CopyText(t) => Some(t.clone()),
             _ => None,
-        })
-        .collect();
+        }));
+    }
     assert!(copied.iter().any(|t| *t == row.cause), "the whole cause ({} chars) is copied: {copied:?}", row.cause.len());
 }
