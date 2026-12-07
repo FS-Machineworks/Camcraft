@@ -14,8 +14,6 @@ use std::sync::{Arc, Mutex, Weak};
 use camcraft_app::geometry::{Triangle, transform_point};
 use camcraft_app::schema::Location;
 
-const CAP: usize = 64;
-
 /// The bounds of one body's finite coordinates, per axis, in the frame
 /// of its pose. `any` is false when no coordinate was finite.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -91,26 +89,28 @@ impl BodyExtents {
     /// pose changed, read from the cache on every other call.
     pub(crate) fn bounds(&self, facets: &Arc<[Triangle]>, loc: &Location) -> Bounds {
         let pose = crate::frame_cache::pose_bits(loc);
-        let matches = |e: &Entry| {
-            e.facets.strong_count() > 0
-                && std::ptr::eq(e.facets.as_ptr(), Arc::as_ptr(facets))
-                && e.len == facets.len()
-                && e.pose == pose
+        let same_mesh = |e: &Entry| {
+            e.facets.strong_count() > 0 && std::ptr::eq(e.facets.as_ptr(), Arc::as_ptr(facets)) && e.len == facets.len()
         };
         {
             let mut inner = self.lock();
             inner.entries.retain(|e| e.facets.strong_count() > 0);
-            if let Some(e) = inner.entries.iter().find(|e| matches(e)) {
+            if let Some(e) = inner.entries.iter().find(|e| same_mesh(e) && e.pose == pose) {
                 return e.bounds;
             }
         }
         let bounds = Bounds::of(facets, loc);
         let mut inner = self.lock();
         inner.walks = inner.walks.saturating_add(1);
-        if inner.entries.len() >= CAP {
-            inner.entries.remove(0);
+        // One entry per live mesh: a new pose replaces its mesh's entry,
+        // and a released mesh's entry is dropped above. The size follows
+        // the body count, so no number of bodies evicts a live entry.
+        if let Some(e) = inner.entries.iter_mut().find(|e| same_mesh(e)) {
+            e.pose = pose;
+            e.bounds = bounds;
+        } else {
+            inner.entries.push(Entry { facets: Arc::downgrade(facets), len: facets.len(), pose, bounds });
         }
-        inner.entries.push(Entry { facets: Arc::downgrade(facets), len: facets.len(), pose, bounds });
         bounds
     }
 

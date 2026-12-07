@@ -96,3 +96,29 @@ fn a_released_mesh_never_hits() {
     assert_eq!(cache.walks(), 2);
     assert_eq!(Bounds::empty().union(b), b);
 }
+
+/// More bodies than any fixed cap: each frame reads every body in order.
+#[test]
+fn a_hundred_bodies_walk_once_each_and_an_orbit_frame_walks_none() {
+    let cache = BodyExtents::default();
+    let loc = Location::default();
+    let meshes: Vec<_> = (0..100).map(|i| cube(Point3::ZERO, Point3::new(1.0 + f64::from(i), 1.0, 1.0)).facets).collect();
+    for m in &meshes {
+        let _ = cache.bounds(m, &loc);
+    }
+    assert_eq!(cache.walks(), 100, "the first frame walks each body once");
+    for _ in 0..3 {
+        for m in &meshes {
+            let _ = cache.bounds(m, &loc);
+        }
+    }
+    assert_eq!(cache.walks(), 100, "later frames rebuild nothing");
+    // A moved body replaces its own entry and leaves the others.
+    let moved = Location { pos: Point3::new(1.0, 2.0, 3.0), ..Location::default() };
+    let _ = cache.bounds(&meshes[0], &moved);
+    let _ = cache.bounds(&meshes[0], &moved);
+    for m in &meshes[1..] {
+        let _ = cache.bounds(m, &loc);
+    }
+    assert_eq!(cache.walks(), 101, "one pose change walks one body once");
+}

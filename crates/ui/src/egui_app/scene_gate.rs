@@ -118,7 +118,8 @@ pub(crate) fn identity(scene: &Scene) -> Identity {
         // A part is held only when it is still a copy of its source; a
         // list that does not match is fed by its floats. `collect_parts`
         // pushes a plain clone of the source: code that ever changes a
-        // part's vertices after the clone must drop its `sources` entry.
+        // part's vertices after the clone must drop its `sources` entry;
+        // `each_held_part_equals_its_source_in_full` pins the invariant.
         match src {
             Some(s) if s.len() == p.verts.len() && s.first() == p.verts.first() && s.last() == p.verts.last() => {
                 id.hold(Held::Verts(Arc::clone(s)));

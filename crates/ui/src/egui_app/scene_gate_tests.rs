@@ -146,3 +146,39 @@ fn the_gate_holds_the_lists_it_saw() {
     drop(scene);
     assert!(std::sync::Arc::strong_count(&src) >= before, "the gate keeps the list alive");
 }
+
+/// The gate holds a part by its source when the first, the last and the
+/// length match. That is sound only while `collect_parts` pushes a plain
+/// clone of the source: every held part equals its source in full.
+#[test]
+fn each_held_part_equals_its_source_in_full() {
+    let mut state = seeded();
+    for name in [None, Some(OP)] {
+        select(&mut state, name);
+        let scene = world::collect(&state);
+        assert!(!scene.sources.is_empty(), "the seed has cached vertex lists");
+        for (at, src) in &scene.sources {
+            let part = scene.parts.get(*at).expect("a source names a part");
+            assert_eq!(part.verts.as_slice(), src.as_slice(), "part {at} is a full copy of its source");
+        }
+    }
+}
+
+/// A part that is not held (its source dropped) is fed by its floats, so
+/// an edit of a middle vertex changes the identity and uploads.
+#[test]
+fn a_mid_vertex_edit_of_an_unheld_part_uploads() {
+    let state = seeded();
+    let mut gate = SceneGate::default();
+    let mut scene = world::collect(&state);
+    scene.sources.clear();
+    assert!(gate.changed(&scene));
+    let (part, mid) = scene
+        .parts
+        .iter_mut()
+        .find(|p| p.verts.len() >= 3)
+        .map(|p| { let m = p.verts.len() / 2; (p, m) })
+        .expect("a part with a middle vertex");
+    part.verts[mid][0] += 1.0;
+    assert!(gate.changed(&scene), "the middle vertex is seen");
+}
