@@ -79,7 +79,7 @@ fn setting(ui: &egui::Ui, state: &State, counts: issues_card::rows::Counts, room
     if let Some(job) = issues_card::jobs::pill_text(state) {
         let both = format!("{text} \u{b7} {job}");
         let font = egui::FontId::monospace(solidcraft_theme::Tokens::get().font_small);
-        if ui.painter().layout_no_wrap(both.clone(), font, egui::Color32::WHITE).size().x <= room {
+        if ui.painter().layout_no_wrap(both.clone(), font, egui::Color32::PLACEHOLDER).size().x <= room {
             text = both;
         }
     }
