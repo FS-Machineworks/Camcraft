@@ -70,6 +70,11 @@ pub(super) fn draw(ui: &mut Ui, name: &str, tool: &Tool, holder: bool) {
     let to = egui::emath::TSTransform::new(rect.min.to_vec2(), scale);
     ui.painter().extend(shapes.iter().cloned().map(|mut s| {
         s.transform(to);
+        // The transform scales a line's width too: keep the thin line of
+        // a tool without a size one point wide (`scale` is at least 0.1).
+        if let Shape::LineSegment { stroke, .. } = &mut s {
+            stroke.width /= scale;
+        }
         s
     }));
 }

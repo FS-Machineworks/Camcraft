@@ -48,7 +48,15 @@ the vertical scroll target too, so a row that took the keyboard (Tab) or
 got an AccessKit scroll-into-view did not reach the list's vertical area
 (`every_catalog_row_paints_its_kind_glyph` showed it for the 11th row).
 Such a row now asks the kit to reveal it (`Table::reveal_row`), the kit's
-own way to reach the outer area.
+own way to reach the outer area: when the kit's row button or a cell
+takes the keyboard, and when a cell gets the AccessKit request (read
+before egui consumes it, by the cell's id). Pinned by
+`a_focused_row_below_the_fold_scrolls_into_view` and
+`every_catalog_row_paints_its_kind_glyph`.
+
+**Sort order.** A to Z and Z to A both put a row without the value (no
+tool number, no flute count, no holder, no gauge) last; equal values go
+by name. The row drawing keeps its one-point line when it is scaled.
 
 **Considered and dropped.** The kit `Grid` with read-only cells (it gives
 range select and TSV copy for free): its cells read as "column, row" to

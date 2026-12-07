@@ -49,9 +49,9 @@ pub(super) fn header(ui: &mut Ui, column: usize, label: &str) -> bool {
     true
 }
 
-/// What a row is sorted by in one column.
+/// What a row is sorted by in one column; `None` is a row without it.
 enum Key<'a> {
-    Text(&'a str),
+    Text(Option<&'a str>),
     Number(Option<f64>),
 }
 
@@ -59,32 +59,34 @@ fn key_of(r: &ToolRow, column: usize) -> Key<'_> {
     let t = &r.tool;
     match column {
         1 => Key::Number(r.number.map(f64::from)),
-        3 => Key::Text(kind_name(t.kind)),
+        3 => Key::Text(Some(kind_name(t.kind))),
         4 => Key::Number(Some(t.diameter)),
         5 => Key::Number(Some(t.flute_len)),
         6 => Key::Number(t.flutes.map(f64::from)),
-        7 => Key::Text(r.holder.as_deref().unwrap_or("")),
+        7 => Key::Text(r.holder.as_deref()),
         8 => Key::Number(r.gauge),
         // A count of rows stays far inside f64's exact integers.
         9 => Key::Number(Some(t.cutting.len() as f64)),
-        _ => Key::Text(&r.name),
+        _ => Key::Text(Some(&r.name)),
     }
 }
 
-/// Two numbers in ascending order; a row without the number goes last.
-fn numbers(a: Option<f64>, b: Option<f64>) -> Ordering {
+/// Two values in the sort's direction; a row without the value goes last
+/// in both directions.
+fn present<T>(a: Option<T>, b: Option<T>, cmp: impl Fn(T, T) -> Ordering, descending: bool) -> Ordering {
     match (a, b) {
-        (Some(a), Some(b)) => a.total_cmp(&b),
+        (Some(a), Some(b)) if descending => cmp(b, a),
+        (Some(a), Some(b)) => cmp(a, b),
         (None, None) => Ordering::Equal,
         (None, Some(_)) => Ordering::Greater,
         (Some(_), None) => Ordering::Less,
     }
 }
 
-fn ascending(a: &ToolRow, b: &ToolRow, column: usize) -> Ordering {
+fn compare(a: &ToolRow, b: &ToolRow, column: usize, descending: bool) -> Ordering {
     match (key_of(a, column), key_of(b, column)) {
-        (Key::Number(x), Key::Number(y)) => numbers(x, y),
-        (Key::Text(x), Key::Text(y)) => natural_cmp(x, y),
+        (Key::Number(x), Key::Number(y)) => present(x, y, |x: f64, y: f64| x.total_cmp(&y), descending),
+        (Key::Text(x), Key::Text(y)) => present(x, y, natural_cmp, descending),
         _ => Ordering::Equal,
     }
     // Equal keys keep a fixed order: by name.
@@ -95,8 +97,8 @@ fn ascending(a: &ToolRow, b: &ToolRow, column: usize) -> Ordering {
 pub(super) fn apply(rows: &mut [&ToolRow], order: Order) {
     match order.sort {
         Sort::Listed => {}
-        Sort::Ascending => rows.sort_by(|a, b| ascending(a, b, order.column)),
-        Sort::Descending => rows.sort_by(|a, b| ascending(b, a, order.column)),
+        Sort::Ascending => rows.sort_by(|a, b| compare(a, b, order.column, false)),
+        Sort::Descending => rows.sort_by(|a, b| compare(a, b, order.column, true)),
     }
 }
 
@@ -104,12 +106,45 @@ pub(super) fn apply(rows: &mut [&ToolRow], order: Order) {
 mod tests {
     use super::*;
 
+    /// A row of a catalog tool with this name, number and diameter.
+    fn row(name: &str, number: Option<u32>, diameter: f64) -> ToolRow {
+        let Some((_, mut tool)) = camcraft_app::tools::catalog().into_iter().next() else {
+            panic!("the catalog has a tool");
+        };
+        tool.diameter = diameter;
+        ToolRow { name: name.to_owned(), tool, number, holder: None, gauge: None, in_document: false, text: String::new() }
+    }
+
+    fn names(rows: &[&ToolRow]) -> Vec<String> {
+        rows.iter().map(|r| r.name.clone()).collect()
+    }
+
     #[test]
-    fn numbers_sort_by_value_and_a_missing_number_goes_last() {
-        assert_eq!(numbers(Some(2.0), Some(10.0)), Ordering::Less);
-        assert_eq!(numbers(Some(6.5), Some(6.25)), Ordering::Greater);
-        assert_eq!(numbers(None, Some(1.0)), Ordering::Greater);
-        assert_eq!(numbers(Some(1.0), None), Ordering::Less);
-        assert_eq!(numbers(None, None), Ordering::Equal);
+    fn a_number_column_sorts_by_value_and_a_missing_number_goes_last_both_ways() {
+        let all = [row("b", Some(10), 6.0), row("a", None, 12.0), row("c", Some(2), 3.0)];
+        let mut rows: Vec<&ToolRow> = all.iter().collect();
+        apply(&mut rows, Order { column: 1, sort: Sort::Ascending });
+        assert_eq!(names(&rows), ["c", "b", "a"], "T, A to Z: 2, 10, then no number");
+        apply(&mut rows, Order { column: 1, sort: Sort::Descending });
+        assert_eq!(names(&rows), ["b", "c", "a"], "T, Z to A: 10, 2, then no number");
+        apply(&mut rows, Order { column: 4, sort: Sort::Ascending });
+        assert_eq!(names(&rows), ["c", "b", "a"], "the diameter column reads the diameter: 3, 6, 12");
+        apply(&mut rows, Order { column: 4, sort: Sort::Descending });
+        assert_eq!(names(&rows), ["a", "b", "c"], "the diameter Z to A: 12, 6, 3");
+        let listed = names(&rows);
+        apply(&mut rows, Order { column: 4, sort: Sort::Listed });
+        assert_eq!(names(&rows), listed, "the listed order leaves the rows");
+    }
+
+    #[test]
+    fn a_text_column_puts_a_row_without_the_text_last_both_ways() {
+        let mut all = [row("a", None, 1.0), row("b", None, 1.0), row("c", None, 1.0)];
+        all[0].holder = Some("ER32".into());
+        all[2].holder = Some("BT40".into());
+        let mut rows: Vec<&ToolRow> = all.iter().collect();
+        apply(&mut rows, Order { column: 7, sort: Sort::Ascending });
+        assert_eq!(names(&rows), ["c", "a", "b"], "Holder, A to Z: BT40, ER32, then none");
+        apply(&mut rows, Order { column: 7, sort: Sort::Descending });
+        assert_eq!(names(&rows), ["a", "c", "b"], "Holder, Z to A: ER32, BT40, then none");
     }
 }

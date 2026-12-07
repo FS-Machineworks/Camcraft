@@ -208,3 +208,66 @@ fn the_name_head_sorts_the_rows_and_lands_no_command() {
     assert_eq!(h.state().state.history.done_len(), done, "the sort lands no command");
     quiet(&h);
 }
+
+/// The name cell of the row `name` (the kit's row is a button named by
+/// the tool too).
+fn name_cell<'t>(h: &'t H, name: &'t str) -> egui_kittest::Node<'t> {
+    library_window(h)
+        .query_all_by_label(name)
+        .find(|n| n.accesskit_node().role() != Role::Button)
+        .unwrap_or_else(|| panic!("the row {name} has its name cell"))
+}
+
+/// The tool open in the window's editor, if any.
+fn editing(h: &H) -> Option<String> {
+    h.state().state.tool_library.as_ref().and_then(|v| v.editor.as_ref()).map(|e| e.draft.name.clone())
+}
+
+/// #5960: the Document row's name is the kit's name cell. A click on it,
+/// and Enter on it with the keyboard, open the tool in this window's
+/// editor (#3893); that is view state, so no command lands.
+#[test]
+fn a_click_or_enter_on_a_document_row_name_opens_the_tool_in_the_editor() {
+    let mut h = open_on(ToolSource::Document);
+    let Some(name) = h.state().state.tool_names().into_iter().next() else {
+        panic!("the seeded document has a tool");
+    };
+    let done = h.state().state.history.done_len();
+    assert_eq!(editing(&h), None, "the list shows no editor");
+    name_cell(&h, &name).click();
+    h.run_steps(3);
+    assert_eq!(editing(&h).as_deref(), Some(name.as_str()), "a click on the name opens {name}");
+    h.state_mut().state.close_tool_in_library();
+    h.run_steps(3);
+    name_cell(&h, &name).focus();
+    h.run_steps(2);
+    h.input_mut().events.push(Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+    h.run_steps(3);
+    assert_eq!(editing(&h).as_deref(), Some(name.as_str()), "Enter on the focused name opens {name}");
+    assert_eq!(h.state().state.history.done_len(), done, "opening the editor lands no command");
+    quiet(&h);
+}
+
+/// #5960: the kit table's sideways area takes the vertical scroll target;
+/// a row below the fold that takes the keyboard (as Tab gives it) still
+/// scrolls into the list's view (`Table::reveal_row`).
+#[test]
+fn a_focused_row_below_the_fold_scrolls_into_view() {
+    let mut h = open_on(ToolSource::Catalog);
+    let hits = h.state_mut().state.tool_hits(ToolSource::Catalog, "");
+    let Some(name) = hits.hits.last().and_then(|i| hits.rows.get(*i)).map(|r| r.name.clone()) else {
+        panic!("the catalog lists tools");
+    };
+    let win = library_window(&h).rect();
+    let before = name_cell(&h, &name).rect();
+    assert!(!win.contains(before.center()), "the last row {name} starts below the fold: {before:?} in {win:?}");
+    let Some(row) = library_window(&h).query_all_by_role_and_label(Role::Button, &name).next() else {
+        panic!("the row {name} is the kit's row button");
+    };
+    row.focus();
+    h.run_steps(4);
+    assert!(library_window(&h).query_all_by_role_and_label(Role::Button, &name).next().is_some_and(|n| n.is_focused()), "the row has the keyboard");
+    let after = name_cell(&h, &name).rect();
+    assert!(win.contains(after.center()), "the focused row {name} scrolled into view: {after:?} in {win:?}");
+    quiet(&h);
+}

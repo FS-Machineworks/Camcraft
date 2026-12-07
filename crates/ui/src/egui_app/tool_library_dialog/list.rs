@@ -205,7 +205,9 @@ fn rows(ui: &mut Ui, state: &mut State, source: ToolSource, rows: &[&ToolRow]) {
         table.headers(ui, |ui, col| sort::header(ui, col, heads.get(col).map_or("", String::as_str)));
         for r in rows {
             let row = table.row(ui, &r.name, false, |row| cells(row, r, source, u, &mut picked));
-            if std::mem::take(&mut picked.reveal) {
+            // The row itself takes the keyboard on Tab (it is the kit's
+            // row button); a cell asks through `revealed`.
+            if std::mem::take(&mut picked.reveal) || row.gained_focus() {
                 table.reveal_row(row.rect);
             }
         }
