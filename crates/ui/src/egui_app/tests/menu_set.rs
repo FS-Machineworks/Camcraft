@@ -18,11 +18,13 @@ fn open_menu(h: &mut H, title: &str) {
     h.run_steps(2);
 }
 
-/// The submenu row of an open menu: the ribbon's door has the same name,
-/// and only the ribbon's cell is a toggle.
-fn door<'a>(h: &'a H, label: &'a str) -> egui_kittest::Node<'a> {
+/// The submenu row of `title`'s menu: the ribbon's door has the same name,
+/// so the row is the one button that the menu's opening added.
+fn door<'a>(h: &'a mut H, title: &str, label: &'a str) -> egui_kittest::Node<'a> {
+    let before: Vec<egui::Rect> = h.query_all_by_role_and_label(Role::Button, label).map(|n| n.rect()).collect();
+    open_menu(h, title);
     h.query_all_by_role_and_label(Role::Button, label)
-        .find(|n| n.accesskit_node().toggled().is_none())
+        .find(|n| !before.contains(&n.rect()))
         .unwrap_or_else(|| panic!("no menu row {label:?}"))
 }
 
@@ -64,9 +66,9 @@ fn every_command_in_the_table_appears_in_exactly_one_menu() {
 fn view_menu_has_panels_and_theme_submenus() {
     let mut h = shell_harness();
     h.run();
-    open_menu(&mut h, "View");
-    door(&h, "Panels").hover();
-    h.run_steps(2);
+    door(&mut h, "View", "Panels").click();
+    // #5959: a click opens the kit flyout; it measures for a frame first.
+    assert!(super::menu_acts::run_until(&mut h, |h| h.query_by_role_and_label(Role::CheckBox, "Machines").is_some()), "Panels shows");
     for row in ["Browser", "Properties", "Machines"] {
         assert!(h.query_by_role_and_label(Role::CheckBox, row).is_some(), "View > Panels row {row:?}");
     }
@@ -80,14 +82,15 @@ fn view_menu_has_panels_and_theme_submenus() {
     assert!(h.state().state.panels_open.get(crate::state::Panel::Machines), "View > Panels > Machines opens the pane");
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
-    open_menu(&mut h, "View");
-    door(&h, "Theme").hover();
-    h.run_steps(2);
+    door(&mut h, "View", "Theme").click();
+    assert!(super::menu_acts::run_until(&mut h, |h| h.query_by_role_and_label(Role::CheckBox, "Light").is_some()), "Theme shows");
     for row in ["Dark", "Light"] {
         assert!(h.query_by_role_and_label(Role::CheckBox, row).is_some(), "View > Theme row {row:?}");
     }
     assert!(button(&h, "Browse\u{2026}"), "View > Theme > Browse… opens a file pick");
-    assert!(h.query_by_label("Colour vision").is_some(), "the colour-vision caption");
+    // #5959: the caption is the kit's heading, painted in capitals.
+    let painted: Vec<String> = super::structural::painted(&h).into_iter().map(|(t, _)| t).collect();
+    assert!(painted.iter().any(|t| *t == panes::COLOUR_VISION.to_uppercase()), "the colour-vision caption");
     assert!(h.query_all_by_role(Role::CheckBox).count() >= 2 + camcraft_app::schema::ColorVision::ALL.len(), "the colour-vision modes");
     h.get_by_role_and_label(Role::CheckBox, "Light").click();
     h.run_steps(3);
@@ -174,8 +177,8 @@ fn each_menu_reachable_at(width: f32) {
                 .query_all_by_role_and_label(Role::Button, menu)
                 .find(|n| n.rect().top() >= bar_bottom - 1.0)
                 .unwrap_or_else(|| panic!("{width} px: {menu} is neither in the bar nor in More"));
-            door.hover();
-            h.run_steps(2);
+            door.click();
+            h.run_steps(4);
         }
         assert!(button(&h, row), "{width} px: the {menu} menu lists {row:?}");
         h.key_press(egui::Key::Escape);
