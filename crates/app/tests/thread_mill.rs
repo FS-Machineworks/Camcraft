@@ -256,7 +256,10 @@ fn a_whitworth_mill_threads_g_one_eighth_clean_and_posts_helical_moves() {
 fn a_whitworth_mill_whose_roots_meet_the_part_is_a_gouge() {
     // The root law at the Whitworth depth: the hole list says the G 1/8 minor wall, the model's hole is Ø6.2 -
     // the body under the teeth would cut the wall, so the generator convicts it and the post gate stays shut.
-    let (world, mut history) = world_with(3.1, &[(WHITWORTH, whitworth_mill())]);
+    // The drill ahead is the G 1/8 tap drill (it gouges the narrow model itself), so the entry law (#992)
+    // lets the thread mill in and the root law is what judges the thread.
+    let (world, mut history) = bare_world(3.1, &[(WHITWORTH, whitworth_mill())]);
+    drill_ahead(&world, &mut history, tap_drill_for(R_G18), DRILL_FLOOR);
     make(&world, &mut history, WHITWORTH, thread(R_G18, None, ThreadHand::Right, true));
     assert!(!blocking(&world).is_empty(), "the tooth roots enter the wall");
     assert!(!posting::verification_gate(&world).is_empty());

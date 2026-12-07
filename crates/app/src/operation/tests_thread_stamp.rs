@@ -84,6 +84,11 @@ fn thread_stamp_follows_every_pass_control() {
     }
 }
 
+/// The tool digest of `thread_mill(6.0, 1.25, 0.0, 12.0)` as the thread
+/// mill arm wrote it before #987 (no form byte). Stamps are saved in the
+/// project file, so a move here turns every saved thread Stale.
+const PRE_987_ISO_MILL_DIGEST: u64 = 7_949_892_191_436_239_192;
+
 /// #987: the tool stamp of a thread mill follows its form, and an ISO
 /// mill writes no byte for it (its digest is the #894 one).
 #[test]
@@ -101,9 +106,9 @@ fn thread_mill_tool_stamp_follows_the_thread_form() {
     let unstated = crate::tools::Tool { tip_angle: 55.0, ..thread_mill(6.0, 1.25, 0.0, 12.0) };
     let whitworth = crate::tools::Tool { thread_form: ThreadForm::Whitworth55, ..unstated.clone() };
     assert_ne!(tool_digest(whitworth), tool_digest(unstated.clone()), "the form must move the stamp");
-    // The explicit ISO form is the default: the same bytes as a record from before #987.
-    let iso = crate::tools::Tool { thread_form: ThreadForm::Iso60, ..unstated.clone() };
-    assert_eq!(tool_digest(iso), tool_digest(unstated));
+    // The ISO form writes no byte: the digest of an ISO mill is the one from before #987.
+    let iso = crate::tools::Tool { thread_form: ThreadForm::Iso60, ..thread_mill(6.0, 1.25, 0.0, 12.0) };
+    assert_eq!(tool_digest(iso), PRE_987_ISO_MILL_DIGEST, "an ISO mill's stamp must not move");
 }
 
 /// The #1849 module split must keep #419's chip-break stamp bytes and

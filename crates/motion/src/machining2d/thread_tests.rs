@@ -184,7 +184,11 @@ fn the_teeth_never_leave_the_thread_form_on_the_lead_arcs() {
                     let backed_out = (big - r).abs();
                     assert!(backed_out + 1e-3 >= back_out * off_helix, "external {external} {form:?}: {backed_out} vs {off_helix}");
                     if !external {
-                        assert!(off_helix < 2e-6, "the semicircle from the axis is on the helix: {off_helix}");
+                        // The ISO pin keeps its 2e-6. The Whitworth pass radii are not on the path's micron
+                        // lattice (2.240122625 is written 2.240123), and near the axis that half micron
+                        // turns the angle: 2.7e-6 mm at 0.09 mm from the axis, 2.15 mm out of the groove.
+                        let exact = if form == ThreadForm::Iso60 { 2e-6 } else { 5e-6 };
+                        assert!(off_helix < exact, "the semicircle from the axis is on the helix: {off_helix} at radius {r} of {big}");
                     }
                 }
             }

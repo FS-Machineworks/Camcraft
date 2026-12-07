@@ -63,6 +63,15 @@
 - Trapezoidal, ACME and taper pipe forms, pitch entry in threads per
   inch, and catalog tools of the new form (slices 2 to 6 of #987).
 
+**A reading that is new, with its cause.**
+
+- In that test, the lead-in of a hole is on the helix within `2e-6` mm
+  for the ISO form (not changed) and within `5e-6` mm for the Whitworth
+  form. The measured value is `2.7e-6` mm. The cause is the micron
+  lattice of the path: the Whitworth pass radius `2.240122625` is written
+  as `2.240123`. Near the axis (0.09 mm from it) that half micron turns
+  the angle. The tooth is 2.15 mm out of the groove at that point.
+
 **Not proved here.**
 
 - The lead-arc law is pinned at a single start. A thread with several
