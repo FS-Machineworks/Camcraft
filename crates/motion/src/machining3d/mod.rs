@@ -115,6 +115,7 @@ mod reentry;
 mod rest;
 mod shell;
 mod short_moves;
+mod thin_rest;
 mod tool_fit;
 mod troch;
 
@@ -140,5 +141,6 @@ pub use params::{engagement_step, Entry3D, Pocket3DParams};
 pub use picked::pocket3d_picked;
 pub use predrilled::{PREDRILLED_HSM, PREDRILLED_NOT_CENTER_CUTTING, PREDRILLED_PASS_START, pocket3d_predrilled};
 pub use rest::material_above;
+pub use thin_rest::THIN_REST;
 pub use tool_fit::{FIT_STEP, SKIPPED_LEVELS};
 pub use troch::{TROCH_SETTINGS, pocket3d_trochoidal};
