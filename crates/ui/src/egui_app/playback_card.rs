@@ -234,7 +234,8 @@ pub(crate) fn draw_bare(ui: &mut Ui, state: &mut State, view: Rect, sc: &Script)
     let width = big + small + pal.item_spacing_x + 2.0 * pal.window_margin;
     let height = big + 2.0 * pal.window_margin;
     let top = (view.bottom() - PILL_INSET - height).max(view.top());
-    let strip = Rect::from_min_size(pos2(view.left() + PILL_INSET, top), vec2(width, height));
+    let left = (view.right() - PILL_INSET - width).max(view.left());
+    let strip = Rect::from_min_size(pos2(left, top), vec2(width, height));
     paint_card(ui, strip, &pal);
     let mut stop = false;
     ui.scope_builder(UiBuilder::new().max_rect(strip.shrink(pal.window_margin)).layout(Layout::left_to_right(Align::Center)), |ui| {
