@@ -38,7 +38,9 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::StockChamferGouge { .. }
         | Warning::AvoidHit { .. }
         | Warning::StockDeburrGouge { .. }
-        | Warning::UndercutLift { .. } => CheckClass::Collision,
+        | Warning::UndercutLift { .. }
+        // #5681: a plunge of a tool with no centre edge into standing stock holds the post.
+        | Warning::CenterCutPlunge { .. } => CheckClass::Collision,
         Warning::FixtureHit { .. }
         | Warning::FirstTraverseLow { fixture: true, .. }
         | Warning::FirstTraverseUnderTable { .. } => CheckClass::Fixture,
@@ -73,6 +75,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::FirstTraverseLow { at: 0, height_mm: 8.0, top_mm: 10.0, fixture: true, tilted: false },
         Warning::FirstTraverseUnderTable { at: 0, height_mm: 5.0, limit_mm: 2.0 },
         Warning::HolderHit { at: 0, part: true, short_mm: 1.0 },
+        Warning::CenterCutPlunge { at: 0 },
         Warning::FixtureHit { at: 0, fixture_part: FixturePart::Holder },
         Warning::NonFinite { at: 0 },
         Warning::Envelope { at: 0, gouge_mm: 0.1, rest_mm: 0.0 },
