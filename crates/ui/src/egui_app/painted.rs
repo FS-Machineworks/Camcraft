@@ -1,6 +1,7 @@
-//! The draw-list port, graduated from the spike: ribbon cells as
-//! Shape/Painter custom paint, not stock widgets. The browser rows left
-//! for the SolidCraft kit's Browser (#5952, `browser_kit`).
+//! The draw-list port, graduated from the spike. The ribbon cells left for
+//! the SolidCraft kit's ribbon row (#5889) and the browser rows for the
+//! kit's Browser (#5952, `browser_kit`); what stays is the shared paint
+//! helpers (the full-texel uv, the AccessKit menu-item node).
 //!
 //! In the imgui shell these strips are one `get_window_draw_list()` call
 //! per mark (ribbon.rs's `cell`, browser.rs's row loop): background rects,
@@ -19,16 +20,10 @@
 //! Provenance: our own port, specced from imgui browser.rs/ribbon.rs
 //! (our code) and the egui vendored sources.
 
-use egui::text::{LayoutJob, TextWrapping};
-use egui::{FontId, Pos2, Rect, Response, Stroke, TextFormat, Ui};
-
-use super::theme::{Tokens, clamp};
+use egui::{Pos2, Rect, Response};
 
 /// The full-texel uv of an uploaded image.
 pub(super) const UV_FULL: Rect = Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(1.0, 1.0));
-
-/// The ribbon cell lives in its own module (#2752).
-pub use super::ribbon_cell::cell;
 
 /// Attach an AccessKit `MenuItem` node to a custom-painted dropdown row.
 pub(super) fn menu_item(resp: &Response, label: &str, enabled: bool, checked: Option<bool>) {
@@ -38,46 +33,4 @@ pub(super) fn menu_item(resp: &Response, label: &str, enabled: bool, checked: Op
     });
     resp.ctx
         .accesskit_node_builder(resp.id, |b| b.set_role(egui::accesskit::Role::MenuItem));
-}
-
-/// A group caption in its own row, its top at `row_top`, centred on
-/// `mid_x`, dim ink. Painted only when it fits inside `width` (the
-/// group's own span and its half of each divider gap): a caption wider than its group would run under the
-/// neighbour's, so single-door groups - whose cell already names the
-/// section - skip it (#948). Returns whether it was painted.
-pub fn caption(
-    ui: &Ui,
-    mid_x: f32,
-    width: f32,
-    title: &str,
-    strip: Rect,
-    pal: &Tokens,
-    row_top: f32,
-) -> bool {
-    let ink = pal.text_dim;
-    let mut job = LayoutJob {
-        wrap: TextWrapping::no_max_width(),
-        ..LayoutJob::default()
-    };
-    job.append(
-        &title.to_uppercase(),
-        0.0,
-        TextFormat::simple(FontId::proportional(clamp::range(pal.font_caption, clamp::FONT)), ink),
-    );
-    let galley = ui.painter().layout_job(job);
-    if galley.size().x > width {
-        return false;
-    }
-    let y = row_top.min(strip.bottom() - galley.size().y);
-    ui.painter()
-        .galley(Pos2::new(mid_x - galley.size().x * 0.5, y), galley, ink);
-    true
-}
-
-/// A group divider: one vertical hairline, ink only.
-pub fn divider(painter: &egui::Painter, x: f32, rect: Rect, pal: &Tokens) {
-    painter.line_segment(
-        [Pos2::new(x, rect.top() + 4.0), Pos2::new(x, rect.bottom() - 4.0)],
-        Stroke::new(1.0, pal.border),
-    );
 }
