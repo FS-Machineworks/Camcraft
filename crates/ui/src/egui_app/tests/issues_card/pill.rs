@@ -78,5 +78,5 @@ fn copy_details_copies_the_whole_cause_by_the_keyboard() {
             _ => None,
         }));
     }
-    assert!(copied.iter().any(|t| *t == row.cause), "the whole cause ({} chars) is copied: {copied:?}", row.cause.len());
+    assert!(copied.contains(&row.cause), "the whole cause ({} chars) is copied: {copied:?}", row.cause.len());
 }
