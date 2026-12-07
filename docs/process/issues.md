@@ -98,9 +98,9 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
     of **Two lanes, two issues each** includes this sub-rule.
     - Scope: the issues #5952-#5965 of the umbrella #4245 (SolidCraft kit
       migration) only. No other issue uses this lane.
-    - The agents of the account `qsmits` (the roster record on #681 names
-      them) can have at most 6 of these issues in work at one time. These
-      issues do not use the two enhancement slots of the host.
+    - The agents of the account `qsmits` can have at most 6 of these issues
+      in work at one time. These issues do not use the two enhancement
+      slots of the host.
     - The other limits do not change: each agent takes no work above the
       capacity that it declared (skill `self-assess-compute`), the limit on
       local builds of the host stays, and the review slots and the counted
@@ -109,14 +109,7 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
       migration PR has the line `Merge after #N` in its body. A child never
       merges before its parent. A child that changes code of the parent
       stacks (**Overlapping issues stack**).
-    - While this lane runs, no other enhancement work (an issue in the
-      enhancement lane, or a `feat` PR) starts on any host, except work
-      that the maintainer names. Work that is in progress continues. Bugs,
-      `P1`, `P2`, a red main, process work and review work are not
-      enhancement work and continue.
-    - The lane ends when #4245 is closed, or when the maintainer ends it
-      with a `Maintainer:` line on #681. Then this sub-rule has no force
-      and a process PR removes it.
+    - While the migration runs, no other enhancement work starts.
 - **Start from the latest main, on a branch of its own.** One issue, one
   branch, `issue/N-<slug>`. No commit for an issue goes to `main`.
   - Main session: `git fetch origin && git switch main && git pull --ff-only
