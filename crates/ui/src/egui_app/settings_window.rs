@@ -124,7 +124,8 @@ pub(crate) fn open_at(state: &mut State, section: Section) {
 
 /// Close the window as Cancel does: every setting goes back.
 pub(crate) fn cancel(state: &mut State) {
-    prefs_window::close(state, true);
+    // Cancel asks nothing of the host's drafts: it cannot be refused.
+    let _ = press(state, prefs_window::Button::Cancel);
 }
 
 /// Press a footer button (or Restore page defaults) without the pointer,
