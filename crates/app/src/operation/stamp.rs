@@ -53,6 +53,8 @@ thread_local! {
     static SKIP_R_PLANE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Test seam (#5636): digest as a document saved before the deburr loop salt did.
     static SKIP_DEBURR_LOOP_5636_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test seam (#5943): digest as a document saved before the convex corner salt did.
+    static SKIP_DEBURR_CONVEX_5943_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -72,6 +74,16 @@ fn skip_deburr_loop_5636_salt() -> bool {
 
 #[cfg(not(test))]
 const fn skip_deburr_loop_5636_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_deburr_convex_5943_salt() -> bool {
+    SKIP_DEBURR_CONVEX_5943_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_deburr_convex_5943_salt() -> bool {
     false
 }
 
@@ -262,6 +274,13 @@ fn stamp_salted(
     // any other operation's stamp.
     if matches!(params, OpParams::MultiAxisDeburr { .. }) && !skip_deburr_loop_5636_salt() {
         h.write(b"multiaxis-deburr-loop-5636");
+    }
+    // #5943: Multi-Axis Deburr rides joined convex corners in one piece and
+    // declares outward corner breaks. A cache saved before this PR can hold
+    // the old partial path under `OpStatus::Ok`; mark it Stale once without
+    // moving any other operation's stamp.
+    if matches!(params, OpParams::MultiAxisDeburr { .. }) && !skip_deburr_convex_5943_salt() {
+        h.write(b"multiaxis-deburr-convex-5943");
     }
     // #2848: a rotary op's picks named the whole model before. A path
     // cached under that reading is stale until the op is generated again.
@@ -690,3 +709,7 @@ mod thin_stock_tests;
 #[cfg(test)]
 #[path = "stamp_5636_tests.rs"]
 mod deburr_loop_5636_tests;
+
+#[cfg(test)]
+#[path = "stamp_5943_tests.rs"]
+mod deburr_convex_5943_tests;
