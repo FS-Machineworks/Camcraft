@@ -31,3 +31,11 @@ library menus follow in a second PR (`Refs #5959`).
 cases; a gap goes to SolidCraft as a proposal, no look-alike copy stays.
 Proposals for SolidCraft: a drop-down row inside `Item`, and a heading row
 with an AccessKit label.
+
+**Gap: no SolidCraft screens beside ours.** The Done-means line "screenshots
+next to the SolidCraft screens" is not met. The kit gallery is not built on a
+lane through the pinned dependency in this PR, so the kit's own menu was not
+rendered beside ours. The menus draw through the kit's own `Menu`, so the
+look is the kit's by construction; the before and after shots of CamCraft stay
+on the external evidence branch. A side-by-side with the kit gallery is left
+to the reviewer or the maintainer.

@@ -353,6 +353,9 @@ fn layout_window_display_menu() {
         crate::egui_app::viewport_bar::label(crate::egui_app::viewport_bar::MENU_TOOLS[0]),
         crate::egui_app::viewport_bar::label(crate::egui_app::viewport_bar::MENU_TOOLS[1]),
     ]);
+    // #4491 on the kit popup: a small, narrow window (compact pill, long menu).
+    // `display_menu_at` pins the first row inside the pane and above the button.
+    let _ = display_menu_at(Vec2::new(900.0, 520.0));
 }
 
 /// #4493: the Settings window at the plan's smallest screen (1366 x 768).

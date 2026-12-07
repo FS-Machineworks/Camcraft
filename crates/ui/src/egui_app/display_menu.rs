@@ -1,6 +1,7 @@
 //! The viewport's Display menu (#2818): the toolbar's Display button opens
-//! it above the ribbon. Three groups: the display mode (one choice), Look
-//! at, and the view switches (what the view shows, and the projection).
+//! it above the ribbon. Groups, top to bottom: Tools, the pill's own View
+//! buttons (compact pill only), the display mode (a flyout), Look at, and
+//! View options (what the view shows, and the projection).
 //! Each entry is view state: a direct field write, never a command. The
 //! display mode and the grid switch are kept preferences (`state_view`).
 //! #4493: the overlay line width and the anti-aliasing (#2958) moved to
@@ -67,13 +68,13 @@ pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: e
 /// The menu as kit items: the groups in order, Tools first. A choice is a
 /// radio row, a switch is a check row; both carry their state to AccessKit.
 /// The rows that change view state keep the menu open.
-pub(crate) fn items(state: &State, compact: bool, nav: &[super::viewport_bar::Nav]) -> Vec<Item> {
+fn items(state: &State, compact: bool, nav: &[super::viewport_bar::Nav]) -> Vec<Item> {
     let mut rows = vec![Item::heading(GROUP_TOOLS)];
-    rows.extend(nav_items(state, &super::viewport_bar::MENU_TOOLS));
+    rows.extend(nav_items(state, "tools", &super::viewport_bar::MENU_TOOLS));
     rows.push(Item::sep());
     if compact {
         rows.push(Item::heading(GROUP_PILL));
-        rows.extend(nav_items(state, nav));
+        rows.extend(nav_items(state, "pill", nav));
         rows.push(Item::sep());
     }
     // One flyout instead of five radio rows: the menu keeps its height for
@@ -127,13 +128,14 @@ fn armed(id: &str, label: &str, on: bool, tip: &str) -> Item {
 }
 
 /// One row for each button kind: the button's own accessible name, its
-/// lit state as the check, and its own `act` (#5497).
-fn nav_items(state: &State, kinds: &[super::viewport_bar::Nav]) -> Vec<Item> {
+/// lit state as the check, and its own `act` (#5497). The id carries the
+/// group, so Orbit, Pan and Zoom (in Tools and on a compact pill) stay unique.
+fn nav_items(state: &State, group: &str, kinds: &[super::viewport_bar::Nav]) -> Vec<Item> {
     use super::viewport_bar::{is_active, label, tooltip};
     kinds
         .iter()
         .map(|&kind| {
-            let id = format!("{NAV_PREFIX}{kind:?}");
+            let id = format!("{NAV_PREFIX}{group}:{kind:?}");
             Item { checked: Some(is_active(state, kind)), keep_open: true, ..base(&id, label(kind), &tooltip(kind, state)) }
         })
         .collect()
@@ -147,14 +149,15 @@ fn nav_items(state: &State, kinds: &[super::viewport_bar::Nav]) -> Vec<Item> {
 fn pick(state: &mut State, id: &str, nav: &[super::viewport_bar::Nav]) -> bool {
     if let Some(key) = id.strip_prefix(MODE_PREFIX) {
         if let Some(&mode) = DisplayMode::ALL.iter().find(|m| m.key() == key) {
-            state.display = mode;
-            state.persist_view();
+            if state.display != mode {
+                state.display = mode;
+                state.persist_view();
+            }
         }
         return false;
     }
-    if let Some(name) = id.strip_prefix(NAV_PREFIX) {
-        let kind = super::viewport_bar::MENU_TOOLS.iter().chain(nav).copied().find(|k| format!("{k:?}") == name);
-        if let Some(kind) = kind {
+    if let Some(rest) = id.strip_prefix(NAV_PREFIX) {
+        if let Some(kind) = nav_kind(rest, nav) = kind {
             super::viewport_toolbar::press(state, kind);
             return matches!(kind, super::viewport_bar::Nav::Move | super::viewport_bar::Nav::Rotate);
         }
@@ -179,4 +182,45 @@ fn pick(state: &mut State, id: &str, nav: &[super::viewport_bar::Nav]) -> bool {
         _ => {}
     }
     false
+}
+
+/// The button kind of a nav row id (`group:Kind`, without the prefix).
+fn nav_kind(rest: &str, nav: &[super::viewport_bar::Nav]) -> Option<super::viewport_bar::Nav> {
+    let (group, name) = rest.split_once(':')?;
+    let kinds: &[super::viewport_bar::Nav] = match group {
+        "tools" => &super::viewport_bar::MENU_TOOLS,
+        "pill" => nav,
+        _ => return None,
+    };
+    kinds.iter().copied().find(|k| format!("{k:?}") == name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #6019: in compact mode Tools and the pill share Orbit, Pan and Zoom;
+    /// each row keeps its own id and every nav row resolves to its command.
+    #[test]
+    fn compact_menu_ids_are_unique_and_every_nav_row_resolves() {
+        let state = State::default();
+        let nav = super::super::viewport_toolbar::items(&state);
+        let rows = items(&state, true, &nav);
+        let mut seen = std::collections::HashSet::new();
+        fn walk(rows: &[Item], seen: &mut std::collections::HashSet<String>) {
+            for r in rows {
+                if r.checked.is_some() || !r.children.is_empty() {
+                    assert!(seen.insert(r.id.clone()), "duplicate id {}", r.id);
+                }
+                walk(&r.children, seen);
+            }
+        }
+        walk(&rows, &mut seen);
+        let navs: Vec<&String> = seen.iter().filter(|i| i.starts_with(NAV_PREFIX)).collect();
+        assert_eq!(navs.len(), super::super::viewport_bar::MENU_TOOLS.len() + nav.len());
+        for id in navs {
+            let rest = id.strip_prefix(NAV_PREFIX).unwrap_or_default();
+            assert!(nav_kind(rest, &nav).is_some(), "{id} resolves to a button kind");
+        }
+    }
 }
