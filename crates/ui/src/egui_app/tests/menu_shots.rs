@@ -24,7 +24,7 @@ fn render_menu_evidence_5959() {
     // The Display menu.
     let mut h = Harness::builder().with_size(size).build_ui_state(frame, ShellUi::seeded());
     h.run_steps(3);
-    let p = hud(h.state()).nav_rect(viewcube::Nav::Display).center();
+    let p = hud(h.state()).nav_rect(viewport_hud::Nav::Display).center();
     click_viewport(&mut h, p);
     shot(&mut h, &out, "display_menu.png");
     // The more-menu of the operation page.
