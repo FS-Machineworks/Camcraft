@@ -16,6 +16,7 @@ use egui::{Rect, Ui, pos2, vec2};
 use solidcraft_ui_kit::browser::{Browser, BrowserState, Dragged, Drops, Event, Node, NodeId, NodeMenu, Rename, Selectable, Style, Zone};
 use solidcraft_ui_kit::{Row as KitRow, Status, TreeAction};
 
+use super::browser_kit_fonts::weights_bound;
 use super::browser_tree::Leaf;
 use super::icons::IconSet;
 use super::tree_rows::{Kind, Row, has_eye};
@@ -309,49 +310,6 @@ pub(crate) fn glyph_ink(ctx: &egui::Context, selected: bool, dim: bool) -> egui:
     }
 }
 
-/// Whether the kit's weight families (its row text) have faces. A context
-/// without them would fail the text layout: they are bound over the fonts
-/// in use (`workspace::bind_weights`, as the panel cards do) and the rows
-/// draw from the next pass on.
-fn weights_bound(ctx: &egui::Context) -> bool {
-    // A still frame checks; only a context that lacks them copies its fonts.
-    if ctx.fonts(|f| super::workspace::weights_bound(f.definitions())) {
-        ctx.data_mut(|d| d.remove::<String>(refusal_id()));
-        return true;
-    }
-    let fonts = ctx.fonts(|f| f.definitions().clone());
-    match super::workspace::bind_weights(fonts) {
-        Ok(fonts) => {
-            ctx.set_fonts(fonts);
-            ctx.request_repaint();
-        }
-        Err(why) => {
-            if note_refusal(ctx, &why) {
-                tracing::warn!("the Browser rows are not drawn: {why}");
-            }
-        }
-    }
-    false
-}
-
-fn refusal_id() -> egui::Id {
-    egui::Id::unique("camcraft.browser_kit.weights_refused")
-}
-
-/// Keep why the rows are not drawn; true the first time this reason is
-/// kept (the one time it is logged, not on each frame). No line in the
-/// pane says it: a refusal means the interface font has no regular face,
-/// and egui draws no text at all (a label would panic) until one exists.
-fn note_refusal(ctx: &egui::Context, why: &str) -> bool {
-    ctx.data_mut(|d| {
-        let same = d.get_temp::<String>(refusal_id()).is_some_and(|kept| kept == why);
-        if !same {
-            d.insert_temp(refusal_id(), why.to_owned());
-        }
-        !same
-    })
-}
-
 /// CamCraft's row glyph in the kit's icon slot: 16 points, left of the
 /// label (the kit lays the slot out and paints nothing there for
 /// `HOST_GLYPH`). Kept until the row glyphs are kit masters (#5889).
@@ -398,18 +356,5 @@ fn act(event: Event, index: &HashMap<NodeId, usize>) -> Option<Act> {
         }
         Event::Action { id, action, .. } if action.starts_with(SHOW_ISSUES) => ix(&id).map(Act::ShowIssues),
         _ => None,
-    }
-}
-
-#[cfg(test)]
-mod refusal_tests {
-    use super::*;
-
-    #[test]
-    fn a_refusal_is_kept_and_logged_one_time() {
-        let ctx = egui::Context::default();
-        assert!(note_refusal(&ctx, "no regular face"), "the first time is logged");
-        assert!(!note_refusal(&ctx, "no regular face"), "the next frames are not");
-        assert!(note_refusal(&ctx, "another reason"), "a new reason is logged");
     }
 }
