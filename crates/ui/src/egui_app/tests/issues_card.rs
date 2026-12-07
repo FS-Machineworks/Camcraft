@@ -27,10 +27,13 @@ fn pill_label() -> String {
     camcraft_ui_kit::fold::chip_label("Issues")
 }
 
-/// Open the Issues card by its pill, as the user does.
+/// Open the Issues card by its pill, as the user does. A refused
+/// generation opens the card by itself, so a card that stands open stays.
 fn open_card(h: &mut H) {
-    h.get_by_label(&pill_label()).click();
-    h.run_steps(3);
+    if h.state().dock.is_folded(&Tab::Issues) {
+        h.get_by_label(&pill_label()).click();
+        h.run_steps(3);
+    }
     assert!(!h.state().dock.is_folded(&Tab::Issues), "the pill opens the card");
 }
 
