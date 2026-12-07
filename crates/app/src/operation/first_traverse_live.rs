@@ -14,8 +14,8 @@ use crate::model;
 use crate::verify::Warning;
 
 use super::first_traverse::{
-    Over, Turned, answers, judge, local_start_path, mill_order, rides_of, rotaries_of,
-    tilted_stock_top, turned_axis,
+    Over, Turned, answers, judge, local_start_path, mill_order, newly_judged, rides_of,
+    rotaries_of, tilted_stock_top, turned_axis,
 };
 use super::{OpFrame, OpParams, Operation, SrcRef};
 
@@ -26,9 +26,9 @@ use super::{OpFrame, OpParams, Operation, SrcRef};
 /// preserve the cached verdicts instead of failing open.
 ///
 /// `script` is the text of the post script that writes the program, when
-/// the caller posts through a given script: the rotary order of the first
-/// traverse is then that script's, not the mount's (`None`: the setup's
-/// mounted post).
+/// the caller posts through a given script: the rotary order and the entry
+/// order of the first traverse (`first_traverse_entry`) are then that
+/// script's, not the mount's (`None`: the setup's mounted post).
 fn live_warnings(
     world: &World,
     op_name: &str,
@@ -125,10 +125,28 @@ fn live_warnings(
         }
         None => path,
     };
+    // The entry order of the script that writes the program: where it
+    // makes the first X/Y traverse at the top of the tool axis, the
+    // clearance height governs only the descent onto the start point, so
+    // the upright law reads the steel in that column. Each case that
+    // another law reads (a 3+2 plane, a rotary or multi-axis kind, a cross
+    // drill, a posed turn, a mill-turn) keeps all the steel.
+    let upright_mill = machine_kind == crate::machine::Kind::Mill
+        && !lathe_tool
+        && frame.is_none()
+        && turned.is_none()
+        && posed_turn.is_none()
+        && !newly_judged(&op.params);
+    let column = (upright_mill && super::first_traverse_entry::at_axis_top(world, setup, script))
+        .then(|| super::first_traverse_entry::in_start_column(judged_path, &tool, &fixtures, &names));
+    let (upright_names, upright_fixtures) = match column.as_ref() {
+        Some((n, f)) => (n.as_slice(), f.as_slice()),
+        None => (names.as_slice(), fixtures.as_slice()),
+    };
     let over = Over {
         stock_top,
-        fixtures: &fixtures,
-        names: &names,
+        fixtures: upright_fixtures,
+        names: upright_names,
         rotaries: rots,
         turned,
         clearance,

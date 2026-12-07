@@ -28,12 +28,19 @@
 
 **Cost to change later:** Low; contained to `first_traverse_live::merged`.
 
-## #5769 - Deferred: the Klartext `M140 MB MAX` entry is not read as a safe first traverse
+## #5769 - The live recheck reads the entry order of the script that writes the program (`traverseAtAxisTop`)
 
-**What was decided:** Not implemented in this PR. The review's should-fix asked the live recheck to accept the Klartext entry that retracts with `M140 MB MAX` before the first traverse.
+**What was decided:** A post script can declare `traverseAtAxisTop = true` in its manifest: in each section it retracts the tool axis to the top of its travel, stops for the operator's check of the tip height and the X/Y path, makes the first X/Y traverse at that top, and descends to the programmed start only in the column of the start point. `post::dialect::traverses_at_axis_top` reads the declaration, and `heidenhain-klartext.cps` declares it (its `onSection` writes `L M140 MB MAX`, the check comments, `M0`, the X/Y block, then the Z block, for each section). The live recheck (`first_traverse_live::live_warnings`, through `first_traverse_entry`) then reads the clearance height against the stock top as before, and of the setup's steel only against the boxes that stand in the column of the start point (the footprint grown by the largest radius of tool, shank and holder). This replaces the earlier entry "Deferred: the Klartext `M140 MB MAX` entry", which a review thread of PR #5822 did not accept: the live recheck of this PR refused, for a far 30 mm clamp and a 25 mm clearance, a program that `main` writes when the clamp is mounted after the generation.
 
-**Why:** It loosens a safety refusal, and it needs a new declaration of the post script (as `rotariesBeforeTraverse` is one) with a posting test of the real order for each shipped post that declares it. That is its own change with its own review, not a review fix.
+The declaration is read the strict way wherever it is not proven:
 
-**What was considered and dropped:** Reading the post name or the script text for `M140` (a guess about the written order, not a declaration).
+- only for a script whose text is, to the byte, a post of the registry (each shipped post that declares it has a posting test of the real order; for the Klartext post `successive_sections_with_the_same_tool_recheck_transfer_without_another_exchange` in the post crate and `a_far_clamp_over_the_clearance_height_posts_where_the_script_traverses_at_the_axis_top` in the app). A user's own script, also an edited copy that still declares it, is read at the clearance height;
+- from the script that writes the program (the script given at post time, else the mount), as the rotary order is;
+- only for an upright milling or hole operation on a mill (no 3+2 plane, no rotary or multi-axis kind, no cross drill, no posed turn). Each other case keeps the full law;
+- a script that does not load, a post that is gone, a start point or a tool width that is not finite: the full law.
 
-**Cost to change later:** Medium; a new post declaration, its reader in `post::dialect`, and the tests of each declaring post.
+**Why:** The law refuses a first X/Y traverse at the clearance height from an unknown X/Y. That post does not write this traverse. A refusal for a move that the program does not make is a wrong verdict, and it tells the user to raise a height that does not govern the move. The top of the tool axis is not a proof of clearance by itself (posts law "The first traverse states its height", #1614); the post answers that with its stop and the operator's check before each traverse, which the machine installation must have verified (`tooling.manual_change_verified`, else the post refuses by name).
+
+**What was considered and dropped:** Reading the script text or the post name for `M140` (a guess, not a declaration). Dropping the fixture verdict whole under the declaration (a clamp under the descent would pass; no other check reads the start column). Taking a user's script at its word, as `rotariesBeforeTraverse` does with a path note (there is no path note at post time, and this declaration removes a refusal). Computing the height of the axis top over the fixtures from the machine travel and the tool length (the post states that `M140` has no completion signal and can stop short; the operator's check is its answer). Known limits: the verdict that the generation caches is still computed at the clearance height, so the operation page (the per-frame readers of #5886) can show a fixture warning that the post, MCP `verify` and the refusal summary no longer raise; a user's copy of the Klartext post is refused for a far clamp over the clearance height until its order has a test of its own.
+
+**Cost to change later:** Low; the reader in `post::dialect`, `first_traverse_entry.rs`, and one branch in `first_traverse_live::live_warnings`. A second declaring post needs its posting test of the real order.

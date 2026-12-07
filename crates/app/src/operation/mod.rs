@@ -311,6 +311,7 @@ pub mod kept_rejudge;
 pub(crate) mod fidelity_law;
 mod clearance_stock;
 mod first_traverse;
+mod first_traverse_entry;
 mod first_traverse_live;
 pub use first_traverse_live::{
     effective_warnings as first_traverse_effective_warnings,
