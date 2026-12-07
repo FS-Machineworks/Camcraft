@@ -167,7 +167,8 @@ fn a_neck_too_narrow_to_hold_the_load_is_refused_by_name() {
     let err = rest_adaptive(&region, &rest_params(), &stock);
     assert!(err.as_ref().is_err_and(|e| e.location().is_some()), "the refusal names its place");
     let msg = refusal(err);
-    assert!(msg.contains("cannot hold the optimal load at (") && msg.contains("choose Waterline or Offset rings"), "{msg}");
+    assert!(msg.contains("cannot hold the optimal load at (") && msg.contains("a gap too narrow for this tool"), "{msg}");
+    assert!(msg.contains("use a smaller tool") && msg.contains("choose Waterline or Offset rings"), "{msg}");
 }
 
 #[test]
@@ -178,7 +179,8 @@ fn a_pocket_corner_too_sharp_to_turn_in_within_the_load_is_refused_by_name() {
     let mut sim = Sim::new(&region);
     let stock = roughed(&region, &mut sim, BOTTOM);
     let msg = refusal(rest_adaptive(&region, &rest_params(), &stock));
-    assert!(msg.contains("cannot hold the optimal load at ("), "{msg}");
+    assert!(msg.contains("cannot hold the optimal load at (") && msg.contains("a corner too sharp"), "{msg}");
+    assert!(msg.contains("a larger corner radius") && msg.contains("choose Waterline or Offset rings"), "{msg}");
 }
 
 #[test]
