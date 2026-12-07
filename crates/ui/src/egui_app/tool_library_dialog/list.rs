@@ -131,7 +131,6 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
                 .collect();
             sort::apply(&mut shown, sort::current(ui.ctx()));
             ui.weak(count_text(shown.len(), hits.rows.len()));
-            // The kit table scrolls sideways itself; this area scrolls the rows.
             egui::ScrollArea::vertical()
                 .id_salt("tool_library_rows")
                 .auto_shrink([false, false])
@@ -201,10 +200,14 @@ fn rows(ui: &mut Ui, state: &mut State, source: ToolSource, rows: &[&ToolRow]) {
     let heads = heads(u);
     let layout = columns(ui, &heads);
     let mut picked = Picked::default();
+    // The kit table scrolls sideways; the list's area scrolls the rows.
     table_custom(ui, TABLE, &layout, NO_MATCH, |ui, table| {
         table.headers(ui, |ui, col| sort::header(ui, col, heads.get(col).map_or("", String::as_str)));
         for r in rows {
-            table.row(ui, &r.name, false, |row| cells(row, r, source, u, &mut picked));
+            let row = table.row(ui, &r.name, false, |row| cells(row, r, source, u, &mut picked));
+            if std::mem::take(&mut picked.reveal) {
+                table.reveal_row(row.rect);
+            }
         }
     });
     if let Some(name) = picked.edit {
@@ -215,11 +218,26 @@ fn rows(ui: &mut Ui, state: &mut State, source: ToolSource, rows: &[&ToolRow]) {
     }
 }
 
-/// What a click in the rows asks for: open a tool, or add a catalog tool.
+/// What a click in the rows asks for: open a tool, or add a catalog tool;
+/// and whether the row is to scroll into view.
 #[derive(Default)]
 struct Picked {
     edit: Option<String>,
     add: Option<(String, Tool)>,
+    reveal: bool,
+}
+
+/// Draw a cell's widget; note when it took the keyboard or got an
+/// AccessKit scroll-into-view. The kit table's own scroll area takes that
+/// scroll target, so the row then asks the kit to reveal it
+/// (`Table::reveal_row`), which reaches the list's area. egui consumes the
+/// request when the widget is made, so it is read first, by the widget's id.
+fn revealed(ui: &mut Ui, reveal: &mut bool, draw: impl FnOnce(&mut Ui) -> egui::Response) -> egui::Response {
+    let id = ui.next_auto_id();
+    let asked = ui.input(|i| i.has_accesskit_action_request(id, egui::accesskit::Action::ScrollIntoView));
+    let response = draw(ui);
+    *reveal |= asked || response.gained_focus();
+    response
 }
 
 fn cells(row: &mut TableRow<'_>, r: &ToolRow, source: ToolSource, u: Unit, picked: &mut Picked) {
@@ -232,13 +250,14 @@ fn cells(row: &mut TableRow<'_>, r: &ToolRow, source: ToolSource, u: Unit, picke
     row.cell(|ui| text(ui, &r.number.map_or_else(|| "-".to_owned(), |n| n.to_string())));
     row.cell(|ui| {
         if source == ToolSource::Document {
-            if solidcraft_ui_kit::name_cell_with_hint(ui, &r.name, false, EDIT_HINT).clicked() {
+            let name = revealed(ui, &mut picked.reveal, |ui| solidcraft_ui_kit::name_cell_with_hint(ui, &r.name, false, EDIT_HINT));
+            if name.clicked() {
                 picked.edit = Some(r.name.clone());
             }
         } else {
             // The kind's glyph and the name share one cell (#661).
             tool_icons::glyph(ui, tool_icons::catalog_row_icon(t));
-            text(ui, &r.name);
+            revealed(ui, &mut picked.reveal, |ui| text(ui, &r.name));
         }
     });
     row.cell(|ui| text(ui, kind_name(t.kind)));
@@ -262,7 +281,7 @@ fn cells(row: &mut TableRow<'_>, r: &ToolRow, source: ToolSource, u: Unit, picke
             text(ui, IN_DOCUMENT).on_hover_text("the document has a tool of this name");
         }
         ToolSource::Catalog => {
-            let add = solidcraft_ui_kit::button(ui, ADD, Button::Small)
+            let add = revealed(ui, &mut picked.reveal, |ui| solidcraft_ui_kit::button(ui, ADD, Button::Small))
                 .on_hover_text("put this catalog tool into the document (one undo step)");
             if add.clicked() {
                 picked.add = Some((r.name.clone(), t.clone()));

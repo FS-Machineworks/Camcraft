@@ -21,7 +21,7 @@ of slice 11 that is a table (a row per tool, columns of facts).
 - Range select, TSV copy and paste, fill down, clear: these are the kit
   `Grid`'s gestures for editable cells. The list has no editable cell (a
   tool changes in the editor through `ChangeTool`, a catalog tool enters
-  through `AddTool`), so this PR uses `table_custom` without `Grid` and
+  through `AddTool`), so this PR uses the kit table without `Grid` and
   the gestures are off. Reason: no command edits one field of several
   tools at once today, and a paste with no command behind it would be a
   silent edit path. They come with the first editable table (the
@@ -42,6 +42,13 @@ of slice 11 that is a table (a row per tool, columns of facts).
   cell text style.
 - The setup Tools page table, the machine grid and the G-code list are
   not in this PR.
+
+**Rows scrolled into view.** The kit table's sideways scroll area takes
+the vertical scroll target too, so a row that took the keyboard (Tab) or
+got an AccessKit scroll-into-view did not reach the list's vertical area
+(`every_catalog_row_paints_its_kind_glyph` showed it for the 11th row).
+Such a row now asks the kit to reveal it (`Table::reveal_row`), the kit's
+own way to reach the outer area.
 
 **Considered and dropped.** The kit `Grid` with read-only cells (it gives
 range select and TSV copy for free): its cells read as "column, row" to
