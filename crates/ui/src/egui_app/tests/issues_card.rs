@@ -33,7 +33,8 @@ fn pill_text(h: &H) -> String {
     if counts.total() == 0 { "No issues".to_owned() } else { counts.text() }
 }
 
-/// Open the Issues card by its pill's counts, as the user does.
+/// Open the Issues card by its pill's counts, as the user does. A refused
+/// generation opens the card by itself, so a card that stands open stays.
 fn open_card(h: &mut H) {
     // A refused generation opens the card by itself (#5887).
     if !h.state().dock.is_folded(&Tab::Issues) {

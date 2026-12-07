@@ -20,7 +20,7 @@ use super::places;
 use crate::egui_app::issues_card;
 use crate::egui_app::shell::Tab;
 use crate::egui_app::theme::Tokens;
-use crate::egui_app::viewcube;
+use crate::egui_app::viewport_hud;
 use crate::state::State;
 
 /// The space between the pill and the edge of the view, and between the
@@ -49,7 +49,7 @@ fn last_size(ctx: &egui::Context) -> Vec2 {
 /// the pill beside the bar.
 fn pill_top(view: Rect, size: Vec2) -> f32 {
     let low = view.bottom() - INSET - size.y;
-    let Some(hud) = viewcube::Hud::with_controls(view, true) else { return low };
+    let Some(hud) = viewport_hud::Hud::with_controls(view, true) else { return low };
     if view.left() + INSET + size.x + GAP > hud.bar.left() { hud.bar.top() - GAP - size.y } else { low }
 }
 

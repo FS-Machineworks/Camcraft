@@ -24,13 +24,13 @@ use flecs_ecs::prelude::Entity;
 
 use crate::state::{ErrorScope, State};
 
-/// How the message of a refused generation starts: the refusal that the
-/// operation's page carries (#5887: the page does not repeat a stored one).
-pub(crate) const GENERATE_FAILED: &str = "generate failed:";
-
 pub mod ended;
 mod land;
 use ended::{Ended, JobEnd};
+
+/// How the message of a refused generation starts: the refusal that the
+/// operation's page carries (#5887: the page does not repeat a stored one).
+pub(crate) const GENERATE_FAILED: &str = "generate failed:";
 
 type Outcome = Result<GenerateOperation, CommandError>;
 

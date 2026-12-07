@@ -1,6 +1,8 @@
-//! The words that SolidCraft's kit reads by id (#5953): the report card's
-//! Delete / Report / Copy details and the viewport status's close and
-//! details buttons. The kit has no text of its own for them (its host
+//! The words that SolidCraft's kit reads by id: the view compass's hover
+//! text (#5963) and (#5953) the report card's Delete / Report / Copy
+//! details and the viewport status's close and details buttons. This is
+//! the shell's one catalog list: the kit keeps only the first list
+//! installed, so every id the shell's kit widgets read is here. The kit has no text of its own for them (its host
 //! installs the catalog), so without one a button reads its id.
 //! CamCraft installs a small English catalog of its own words. The kit
 //! draws a Delete button on its report card and a close button on its
@@ -13,8 +15,9 @@
 
 use solidcraft_ui_text::Catalog;
 
-/// The ids the Issues card and its pill ask for.
+/// The ids the view compass, the Issues card and its pill ask for.
 const ENGLISH: &str = r#"{
+  "ui.view_compass_tip": "View from {axis}. Click again to reverse. Drag to orbit.",
   "ui.delete": "Delete - not available for issues",
   "ui.crash_card.report": "Report",
   "ui.crash_card.copy_details": "Copy details",
@@ -34,6 +37,26 @@ pub(crate) fn ensure_installed() {
 
 #[cfg(test)]
 mod tests {
+    /// Every id that the shell's kit widgets draw (the compass tip, the
+    /// report card's buttons, the status pill's buttons) reads as words,
+    /// not as its id: one list holds them all.
+    #[test]
+    fn every_kit_id_we_draw_reads_as_a_word() {
+        super::ensure_installed();
+        for id in [
+            "ui.view_compass_tip",
+            "ui.delete",
+            "ui.crash_card.report",
+            "ui.crash_card.copy_details",
+            "ui.viewport_status_clear",
+            "ui.viewport_status_clear_hint",
+            "ui.viewport_status_key",
+        ] {
+            let text = solidcraft_ui_text::format(id, &[("name", "Issues"), ("axis", "Z")]);
+            assert!(!text.is_empty() && text != id && !text.starts_with("ui."), "{id} reads as its id: {text}");
+        }
+    }
+
     #[test]
     fn the_kit_reads_our_words_for_its_ids() {
         super::ensure_installed();
