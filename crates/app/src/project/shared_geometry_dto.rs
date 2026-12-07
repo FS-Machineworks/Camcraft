@@ -92,8 +92,9 @@ fn has_foreign_payload(dto: &EntityDto) -> bool {
         || dto.flip.is_some()
 }
 
-/// Validate one geometry row's shape before any world write.
-pub(super) fn validate(dto: &EntityDto, kind: EntityKind) -> Result<(), ProjectError> {
+/// Validate one row: a geometry row's shape, and no geometry record on
+/// any other kind.
+fn validate(dto: &EntityDto, kind: EntityKind) -> Result<(), ProjectError> {
     let is_geometry = matches!(kind, EntityKind::Geometry);
     if dto.geometry.is_some() != is_geometry {
         return Err(corrupt(format!(
@@ -156,7 +157,11 @@ pub(super) fn validate(dto: &EntityDto, kind: EntityKind) -> Result<(), ProjectE
 
 /// Validate keys, labels and orders over the complete file before the
 /// first world write (load) or the write of the file (save).
+/// Each row's shape is checked here too, so `validate.rs` needs no call.
 pub(super) fn validate_all(entities: &[EntityDto]) -> Result<(), ProjectError> {
+    for dto in entities {
+        validate(dto, dto.kind.unwrap_or(EntityKind::Model))?;
+    }
     let mut rows = HashMap::<&str, usize>::new();
     for entity in entities {
         *rows.entry(entity.name.as_str()).or_default() += 1;

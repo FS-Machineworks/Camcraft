@@ -165,6 +165,19 @@ fn corrupt_geometry_rows_are_refused_by_name() {
     refused(&edit(&|d| geometry_rows(d)[1]["geometry"]["label"] = json!("Part")), "uses stable key 'Part'");
     refused(&edit(&|d| geometry_rows(d)[1]["geometry"]["order"] = json!(0)), "share display order");
     refused(&edit(&|d| row(d, 0, "translation", json!([1.0, 0.0, 0.0]))), "non-identity transform");
+    // A payload of another kind on a geometry row (`has_foreign_payload`).
+    refused(&edit(&|d| row(d, 0, "rev", json!(3))), "is a geometry, not a model or another document kind");
+    refused(&edit(&|d| row(d, 0, "raw_stock_only", json!(true))), "is a geometry, not a model or another document kind");
+    // The same stable key twice, with its own label and order.
+    refused(
+        &edit(&|d| {
+            let mut copy = Value::Object(geometry_rows(d)[0].clone());
+            copy["geometry"]["label"] = json!("Copy");
+            copy["geometry"]["order"] = json!(7);
+            d["entities"].as_array_mut().expect("entities").push(copy);
+        }),
+        "geometry stable key 'Geometry1' is duplicated in the file",
+    );
     refused(
         &edit(&|d| {
             geometry_rows(d)[0].remove("geometry");

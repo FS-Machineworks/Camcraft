@@ -14,7 +14,8 @@ use crate::schema::GeometryDef;
 use crate::shared_geometry;
 
 /// The checked label: trimmed, printable, and not the key or label of any
-/// other row. `own_key` is the geometry being named.
+/// other row. `own_key` is the geometry being named. A model group label
+/// may equal a geometry label: the two are separate Browser sections.
 fn label(world: &World, own_key: &str, input: &str) -> Result<String, CommandError> {
     let label = input.trim();
     if !shared_geometry::is_valid_label(label) {

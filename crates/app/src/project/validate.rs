@@ -19,7 +19,6 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
     super::program_entry_dto::validate(dto, kind)?; // #155
     super::pattern_dto::validate(dto, kind)?; // #3012
     super::model_group_dto::validate(dto, kind)?; // #4596
-    super::shared_geometry_dto::validate(dto, kind)?; // #5985
     super::sketch_dto::validate(dto, kind)?; // #1862
     // #1720: a flip rides a WCS row and nothing else.
     if dto.flip.is_some() && !matches!(kind, EntityKind::Wcs) {
