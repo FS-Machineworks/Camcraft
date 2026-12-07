@@ -112,3 +112,25 @@ fn a_press_on_a_nav_button_runs_it() {
     assert!(click(&mut state, &h, h.nav_rect(Nav::Iso).center()));
     assert_eq!((state.cam.yaw, state.cam.pitch), (-0.9, 0.5));
 }
+
+#[test]
+fn the_tip_text_names_the_view_and_promises_no_shift_snap() {
+    ensure_kit_host();
+    let id = if SNAP_HINT { "ui.view_compass_tip_snap" } else { "ui.view_compass_tip" };
+    let text = solidcraft_ui_text::format(id, &[("axis", "Z")]);
+    assert_eq!(text, "View from Z. Click again to reverse. Drag to orbit.");
+    assert!(!text.contains("Shift"), "a drag on the compass has no snap");
+}
+
+#[test]
+fn the_view_menu_has_a_row_for_each_standard_view_and_frame() {
+    use crate::egui_app::panes::{Cmd, Menu, TABLE};
+    for kind in [Nav::Front, Nav::Back, Nav::Left, Nav::Right, Nav::Top, Nav::Bottom, Nav::Iso, Nav::Frame] {
+        let cmd = viewport_toolbar::cmd_of(kind).expect("a view button has a command");
+        assert!(
+            TABLE.iter().any(|r| r.cmd == cmd && r.menu == Some(Menu::View)),
+            "{kind:?} ({cmd:?}) has no View menu row, so the compass would be its only mouse route"
+        );
+        assert!(matches!(cmd, Cmd::Nav(_) | Cmd::Frame));
+    }
+}

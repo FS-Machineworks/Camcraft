@@ -47,6 +47,17 @@ set of CamCraft already holds.
    and AccessKit parity is the command table (the rows above carry labels,
    roles and shortcuts), not the compass itself.
 
+6. **A second click on the view already shown reverses it.** The old cube
+   never did; the kit's tip text promises it ("Click again to reverse"), so
+   `apply` turns to the opposite standard view. New behaviour, not a copy.
+7. **No Shift-snap hint.** The kit's tip can add "hold Shift to snap"; a drag
+   here has no snap (the viewport's own orbit has none), so `SNAP_HINT` is
+   off and the catalogue holds only the plain tip text.
+8. **The pick footprint is the 108 px square**, as the cube's box was, so the
+   corners of the square outside the 49.5 pt circle still swallow a press
+   (never arming a viewport gesture); only the circle starts an orbit.
+9. The cleanup of the unread cube inks is #6036.
+
 **Why.** Owner decision of 6 Dec 2026 (#5963): CamCraft conforms to SolidCraft
 in all cases; no local look-alike copy stays. The compass keeps the TOP /
 BOTTOM roll behaviour that #622 fixed because a tip goes through

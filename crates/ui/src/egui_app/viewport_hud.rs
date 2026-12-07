@@ -166,12 +166,19 @@ pub(crate) fn apply(state: &mut State, action: ViewAction) {
     }
 }
 
+/// The tip's hover text mentions holding Shift to snap only when a drag here snaps: it does not
+/// (the viewport's own orbit has no snap), so the hint stays off.
+const SNAP_HINT: bool = false;
+
 /// Install what the kit's compass draws from, once per process: the icon set (its Home
 /// chip), SolidCraft's code-drawn glyphs (its axis ends) and the hover texts.
 fn ensure_kit_host() {
-    super::layout::ensure_kit_icons();
-    solidcraft_look::glyphs::install();
-    solidcraft_ui_text::install(&LOCALES);
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        super::layout::ensure_kit_icons();
+        solidcraft_look::glyphs::install();
+        solidcraft_ui_text::install(&LOCALES);
+    });
 }
 
 static LOCALES: [&solidcraft_ui_text::Catalog; 1] = [&TEXTS];
@@ -180,8 +187,7 @@ static TEXTS: solidcraft_ui_text::Catalog = solidcraft_ui_text::Catalog::new(
     "en",
     "English",
     r#"{
-  "ui.view_compass_tip": "View from {axis}. Click again to reverse. Drag to orbit.",
-  "ui.view_compass_tip_snap": "View from {axis}. Click again to reverse. Drag to orbit; hold Shift to snap."
+  "ui.view_compass_tip": "View from {axis}. Click again to reverse. Drag to orbit."
 }"#,
 );
 
@@ -211,7 +217,7 @@ pub(crate) fn draw(
         axes: view_axes(&state.cam),
         hover: hover.filter(|p| h.compass.contains(*p)),
         orbiting: orbit.orbiting,
-        snap_hint: true,
+        snap_hint: SNAP_HINT,
         home_label: "Home".to_owned(),
         turn_around_label: None,
     };
