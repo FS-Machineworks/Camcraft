@@ -23,7 +23,12 @@ use super::*;
 /// 3 (#4798): the drill kernels changed an entered peck below 0.25 d, and
 /// a radial through hole stopped without the drill point; a cache with the
 /// old pecks or the old depth reads Stale.
-pub const GENERATOR_OUTPUT_VERSION: u64 = 3;
+/// 4 (#5781): under a WCS yaw a 2D Pocket plunged down a typed pre-drilled
+/// entry point at the turned place; a cache with the old plunge reads Stale.
+/// 5 (#5640): a pocket-family include that adds no area refuses by name
+/// (`INCLUDE_ADDS_NOTHING`) instead of cutting the whole area; a cache from
+/// the 4 law (#5781 only) reads Stale and the post refuses it.
+pub const GENERATOR_OUTPUT_VERSION: u64 = 5;
 
 #[must_use]
 /// `setup` is the operation's declared setup (M3.2 A): the stock entity,
@@ -42,10 +47,26 @@ pub fn current_stamp(
     stamp_at(world, tool_name, src, params, op_name, setup, GENERATOR_OUTPUT_VERSION)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Test seam (#5766): digest as a document saved before the salt did.
+    static SKIP_R_PLANE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn skip_r_plane_salt() -> bool {
+    SKIP_R_PLANE_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_r_plane_salt() -> bool {
+    false
+}
+
 /// The digest at an explicit generator-output version - the test seam for
 /// the #3704 rule: version - 1 is the stamp a document saved before a bump
 /// carries.
-fn stamp_at(
+pub(super) fn stamp_at(
     world: &World,
     tool_name: &str,
     src: &SrcRef,
@@ -131,6 +152,11 @@ fn stamp_salted(
     // salt above stays, so no other kind's stamp moves.
     if super::first_traverse::newly_judged(params) {
         h.write(b"first-traverse-2965");
+    }
+    // #5766: an upright drill's hole-to-hole rapid at its R plane is
+    // re-read against the program ahead now; only drill caches read Stale.
+    if super::clearance_stock::reread_under_plane(params) && !skip_r_plane_salt() {
+        h.write(b"drill-r-plane-prior-5766");
     }
     // #3077: the cross drill's first rapid from the turret's index
     // position is judged now; only its caches read Stale once.

@@ -208,6 +208,8 @@ pub use selection_memo::{contour_auto_side_fresh, selection_account_fresh, selec
 mod boundary;
 pub use boundary::AreaCtx;
 use boundary::AreaApplied;
+mod boundary_include;
+pub use boundary_include::INCLUDE_ADDS_NOTHING;
 mod boundary_turn;
 use camcraft_geometry::boundary_chains;
 
@@ -230,6 +232,7 @@ mod contour_sketch;
 mod contour_sketch_open;
 mod contour_chain_rows;
 pub(crate) use contour_chain_rows::{reconcile_chain_rows, side_edit_sane, side_pick_sane};
+mod chamfer_edge_z;
 mod chamfer_sketch;
 pub(crate) use chamfer_sketch::is_sketch_chamfer;
 pub(crate) mod area_sketch;

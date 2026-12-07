@@ -8,7 +8,6 @@ use crate::geometry::Triangle;
 use crate::machine::{Machine, MachineCheck, SourceLocation};
 use crate::verify::{self, Cutter, SolidLaw, Warning};
 use camcraft_sim::fixture::FixtureBox;
-use camcraft_tools::holder_profile::HolderStack;
 
 use super::tools::NcTool;
 use super::{NcFinding, NcFindingKind};
@@ -84,10 +83,12 @@ pub(super) fn verify_sections(
             warns.extend(verify::solid_hits(&s.path, target, &cutter, &law));
         }
         if !fixtures.is_empty() {
-            // #4824: the stack the post gate reads (`fixture_struck`): an
-            // electrode reaches its farthest corner, a lollipop its pole.
-            let holder = HolderStack::cylinder(&geom);
-            let steel = crate::undercut::fixture_geom(&s.tool.tool);
+            // #4824, #5854: the stack the post gate reads (`fixture_struck`):
+            // the installed body bands and neck (a plain cylinder with none);
+            // an electrode reaches its farthest corner, a lollipop its pole.
+            let installed = &s.tool.installed;
+            let holder = installed.stack(&s.tool.tool);
+            let steel = crate::undercut::fixture_geom(&installed.judged);
             warns.extend(verify::bands_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle, tol));
             warns.extend(verify::rapids_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle));
         }
@@ -110,7 +111,9 @@ pub(super) fn machine_findings(machine: &Machine, sections: &[Resolved<'_>]) -> 
     let mut out = Vec::new();
     for s in sections {
         let first = s.lines.first().copied().unwrap_or(0);
-        let t = &s.tool.tool;
+        // #368, #5903: the installed tool, as `machine::check_ops` reads it:
+        // a holder body sets the length that the magazine and the Z slide see.
+        let t = &s.tool.installed.judged;
         let mut c = MachineCheck::default();
         c.check_tool_size(machine, Some(SourceLocation::NcLine(first)), &s.tool.name, t.flute_len + t.shank_len + t.holder_len, t.diameter);
         if let Some(rpm) = s.rpm {
@@ -133,7 +136,10 @@ pub(super) fn machine_findings(machine: &Machine, sections: &[Resolved<'_>]) -> 
             frames.push((s, camcraft_post::machine::Extent::new()));
             frames.len() - 1
         });
-        frames[at].1.add_path(&s.path);
+        // #5903: the Z slide reaches the gauge line, tip plus the length of
+        // the installed tool (the stored record misses a holder body).
+        let t = &s.tool.installed.judged;
+        frames[at].1.add_path(&s.path, &s.tool.name, t.flute_len + t.shank_len + t.holder_len);
     }
     for (s, extent) in &frames {
         let line = s.lines.first().copied().unwrap_or(0);
