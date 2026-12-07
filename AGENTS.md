@@ -107,7 +107,7 @@ of a rule, this file is correct.
 | Reproduce a reported bug before fixing it | `repro-first` |
 | Set or check an `effort:*` label | `classify-effort` |
 | Review open pull requests | `review-prs` |
-| Merge a batch of `merge-ready` PRs | `merge-ready` |
+| Merge a batch of reviewed PRs (`clean-head`, `merge-ready`) | `merge-ready` |
 | Refresh a conflicting PR, or re-check `conflicts` PRs | `resolve-conflicts` |
 | Run a gate, select tests, use the compile cache | `gate` |
 | Cut a release | `release-cut` |

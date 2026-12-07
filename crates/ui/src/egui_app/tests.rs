@@ -207,7 +207,7 @@ mod anchors;
 mod stock_fit;
 mod stock_source_default;
 mod ribbon_rows;
-mod ribbon_cell_fill;
+mod ribbon_kit_row;
 mod theme_op_tabs_tree;
 mod theme_strong_ink;
 mod theme_tree_hits;
@@ -504,7 +504,7 @@ fn shell_harness() -> Harness<'static, ShellUi> {
 }
 
 /// #5500: a 1024-point shell on its 2D tab, where the tab is too narrow
-/// for every kind and its tail folds behind the "More" door.
+/// for every kind (#5889: the Create group's label opens all of them).
 fn narrow_2d_harness(sh: ShellUi) -> Harness<'static, ShellUi> {
     let mut h = Harness::builder().with_size(Vec2::new(1024.0, 720.0)).build_ui_state(frame, sh);
     h.run();
@@ -2459,95 +2459,6 @@ fn op_count(state: &State) -> usize {
         .count()
 }
 
-fn create_at(cmds: &[panes::Cell]) -> Vec<usize> {
-    cmds.iter()
-        .filter_map(|c| match c.cmd {
-            Cmd::Create(i) => Some(i),
-            _ => None,
-        })
-        .collect()
-}
-
-/// The reach law (M6.2): whatever the machine, every kind it can run
-/// has exactly one home this frame - inline in its section, or behind
-/// that section's door - and a kind it cannot run has none (the
-/// hiding law; a dark cell would be a lie with a new taxonomy).
-#[test]
-fn every_kind_has_a_home_on_every_machine() {
-    use camcraft_app::machine::Kind;
-    for machine in [Kind::Mill, Kind::Lathe, Kind::MillTurn] {
-        for w in [1280.0, 900.0] {
-            let strip =
-                egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(w, super::shell::RIBBON_H));
-            let pal = theme::current();
-            let plan = panes::ribbon_plan(machine, &[]);
-            let (cells, _, _, drops) = panes::ribbon_cells(strip, &pal, &plan);
-            let inline = create_at(&cells);
-            let behind: Vec<usize> = drops
-                .iter()
-                .flat_map(|d| d.rows.iter())
-                .filter_map(|(c, _)| match c {
-                    Cmd::Create(i) => Some(*i),
-                    _ => None,
-                })
-                .collect();
-            for (i, k) in camcraft_app::operation::KindInfo::ALL.iter().enumerate() {
-                let homes = inline.iter().filter(|j| **j == i).count()
-                    + behind.iter().filter(|j| **j == i).count();
-                // The command door's own word (M13.5 B): the lathe's
-                // Drill cell has its home behind the Drilling door.
-                let want = usize::from(k.admits(machine));
-                assert_eq!(
-                    homes, want,
-                    "kind {i} ({}) has {homes} homes on a {} at {w}px, wants {want}",
-                    k.label,
-                    machine.word()
-                );
-            }
-        }
-    }
-}
-
-/// The fold is structural now (the ribbon law, retiring M6.2's width
-/// law): whatever the window's width, a section's kinds live behind
-/// their door - no unpinned Create cell stands on the bar, every
-/// section the machine can run answers with its button, and no door
-/// fronts an empty list. The user asked for exactly this: a crowd
-/// that only folds when squeezed is still a crowd.
-#[test]
-fn every_section_lives_behind_its_door_at_every_width() {
-    // #5500: renamed law, same name - a section's kinds stand inline on
-    // their own tab, and fold behind the tab's "More" door only when the
-    // tab is too narrow; inline cells and door rows hold every kind once.
-    use camcraft_app::machine::Kind;
-    use camcraft_app::operation::Section;
-    let pal = theme::current();
-    let tab = crate::ribbon_tabs::WorkTab::Ops(Section::Mill2D);
-    let plan = panes::tab_plan(tab, Kind::Mill, &[]);
-    let all = Section::Mill2D.kinds_for(Kind::Mill);
-    for w in [2400.0, 1280.0, 900.0, 600.0] {
-        let strip = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(w, super::shell::RIBBON_H));
-        let (cells, _, _, doors) = panes::ribbon_cells(strip, &pal, &plan);
-        let mut reach = create_at(&cells);
-        for d in &doors {
-            assert_eq!(d.section, Section::Mill2D);
-            assert!(!d.rows.is_empty(), "a door must front a real list");
-            assert!(cells.iter().any(|c| c.cmd == Cmd::More(d.section)), "each door's button must be on the ribbon");
-            reach.extend(d.rows.iter().filter_map(|(c, _)| if let Cmd::Create(i) = c { Some(*i) } else { None }));
-        }
-        reach.sort_unstable();
-        let mut want = all.clone();
-        want.sort_unstable();
-        assert_eq!(reach, want, "every kind once, inline or behind the door (at {w}px)");
-        if w >= 1280.0 {
-            assert!(doors.is_empty(), "a wide 2D tab shows every kind inline (at {w}px)");
-        }
-        if w <= 900.0 {
-            assert_eq!(doors.len(), 1, "a narrow 2D tab folds its tail (at {w}px)");
-        }
-    }
-}
-
 /// The dropdown is not scenery: pressing a folded door opens it (the
 /// state names the section), and pressing a row creates exactly that
 /// operation through the actions law - then the door closes on its
@@ -2558,7 +2469,7 @@ fn the_dropdown_reaches_a_folded_kind() {
     use egui_kittest::kittest::NodeT;
     let mut harness = narrow_2d_harness(ShellUi::seeded());
     let ops_before = op_count(&harness.state().state);
-    harness.get_by_role_and_label(Role::Button, panes::MORE_DOOR).click();
+    harness.get_by_role_and_label(Role::Button, &panes::group_name(panes::CREATE)).click();
     harness.run_steps(2);
     assert_eq!(
         harness.state().state.ribbon_more,
@@ -2623,7 +2534,7 @@ fn the_dropdown_reaches_a_folded_kind() {
 fn a_gated_dropdown_row_click_answers_and_closes() {
     use egui::accesskit::Role;
     let mut harness = narrow_2d_harness(ShellUi::blank());
-    harness.get_by_role_and_label(Role::Button, panes::MORE_DOOR).click();
+    harness.get_by_role_and_label(Role::Button, &panes::group_name(panes::CREATE)).click();
     harness.run_steps(2);
     assert_eq!(
         harness.state().state.ribbon_more,
@@ -2785,7 +2696,7 @@ fn changing_the_machine_heals_a_stale_door() {
     let mut harness = narrow_2d_harness(ShellUi::seeded());
     let section = Section::Mill2D;
     harness
-        .get_by_role_and_label(egui::accesskit::Role::Button, panes::MORE_DOOR)
+        .get_by_role_and_label(egui::accesskit::Role::Button, &panes::group_name(panes::CREATE))
         .click();
     harness.run_steps(2);
     assert_eq!(
