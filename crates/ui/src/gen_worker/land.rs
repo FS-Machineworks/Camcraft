@@ -10,7 +10,7 @@
 use camcraft_app::commands::{CommandError, GenerateOperation, RecordGenerationFailure};
 use camcraft_app::{model, operation};
 
-use super::Read;
+use super::{GENERATE_FAILED, Read};
 use super::ended::job_end;
 use crate::state::{ErrorScope, State};
 
@@ -74,11 +74,12 @@ impl State {
                 if !recorded {
                     self.gen_jobs.ended.fail(name, &err.to_string());
                 }
-                self.refuse(ErrorScope::Operation, format!("generate failed: {err}"));
+                self.refuse(ErrorScope::Operation, format!("{GENERATE_FAILED} {err}"));
                 // #261 part 2: where the generator refused, if it said.
                 self.feedback_at = err.location().map(|p| [p.x, p.y, p.z]);
                 // Part 3: the moves it had built, drawn as a ghost.
                 self.feedback_ghost = err.ghost().cloned();
+                crate::issues_view::tell_in_issues(self, name);
             }
         }
     }

@@ -28,6 +28,10 @@ pub mod ended;
 mod land;
 use ended::{Ended, JobEnd};
 
+/// How the message of a refused generation starts: the refusal that the
+/// operation's page carries (#5887: the page does not repeat a stored one).
+pub(crate) const GENERATE_FAILED: &str = "generate failed:";
+
 type Outcome = Result<GenerateOperation, CommandError>;
 
 /// Which inputs a finished run read, for the failure record (#4480).
@@ -307,7 +311,7 @@ impl State {
                 Some(result) => self.land_generation(&name, result, true, read),
                 None => {
                     self.gen_jobs.ended.fail(&name, "the worker stopped without a result");
-                    self.refuse(ErrorScope::Operation, format!("generate failed: {name}: the worker stopped without a result"));
+                    self.refuse(ErrorScope::Operation, format!("generation of {name} failed: the worker stopped without a result"));
                 }
             }
         }
@@ -374,7 +378,7 @@ impl State {
                     Some(job) => self.land_generation(&name, job.finish(), false, Read::Now),
                     None => {
                         self.gen_jobs.ended.fail(&name, "the worker could not start");
-                        self.refuse(ErrorScope::Operation, format!("generate failed: {name}: the worker could not start"));
+                        self.refuse(ErrorScope::Operation, format!("generation of {name} failed: the worker could not start"));
                     }
                 }
             }
