@@ -136,6 +136,7 @@ mod rest2d;
 mod rest_prior;
 mod rest_prior_adaptive;
 mod rest_anchor;
+mod rest_entry;
 mod rest_rings;
 mod chord_clear;
 mod ring;
