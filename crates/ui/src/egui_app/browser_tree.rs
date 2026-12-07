@@ -188,7 +188,7 @@ pub(crate) fn browser_rows(state: &State) -> (Vec<tree_rows::Row>, Vec<Leaf>) {
     // The document's tool LIBRARY (decision #343 (b)): every setup's Tool
     // list is a view over these entries.
     let tools_open = state.section_open(BrowserSection::Tools);
-    push_row(&mut rows, &mut leaves, "TOOLS".into(), String::new(), tree_rows::Kind::Parent(tools_open), None, false, false, 0, Leaf::Parent(BrowserSection::Tools));
+    push_row(&mut rows, &mut leaves, "Project tools".into(), String::new(), tree_rows::Kind::Parent(tools_open), None, false, false, 0, Leaf::Parent(BrowserSection::Tools));
     if tools_open {
         let tools: Vec<(String, camcraft_app::tools::Tool)> = model::named_entities(&state.world)
             .into_iter()
@@ -248,7 +248,7 @@ fn setup_children(
             op_row(state, t, key, entity, depth + 1, rows, leaves);
         }
     }
-    push_row(rows, leaves, "Tool list".to_owned(), tools, tree_rows::Kind::Section, Some(Icon::Tools), page_open(SetupPage::Tools), false, depth, Leaf::Page(name.to_owned(), SetupPage::Tools));
+    push_row(rows, leaves, "Tools in this setup".to_owned(), tools, tree_rows::Kind::Section, Some(Icon::Tools), page_open(SetupPage::Tools), false, depth, Leaf::Page(name.to_owned(), SetupPage::Tools));
     let fixtures = camcraft_app::fixture::tagged(w, ctx);
     push_row(rows, leaves, "Fixtures".to_owned(), count(fixtures.len(), "fixture"), tree_rows::Kind::Section, Some(Icon::Fixture), page_open(SetupPage::Fixtures), false, depth, Leaf::Page(name.to_owned(), SetupPage::Fixtures));
     for (fixture, entity) in fixtures {

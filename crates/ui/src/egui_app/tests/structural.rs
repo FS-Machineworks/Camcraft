@@ -116,11 +116,11 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     assert!(!shows("Viewport"), "no \"Viewport\" tab title over the view");
     // #343: each setup owns its WCS, Stock, Machine, Post, Fixtures and
     // Tool list rows; the kit row (#5952) paints its name, then its value.
-    for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block", "TOOLS"] {
+    for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block", "Project tools"] {
         assert!(shows(row), "the browser paints the {row:?} row");
     }
     assert!(shows_prefix("Operations", ""), "the setup's Operations row must show in the browser");
-    for (name, value) in [("WCS", "G54"), ("Machine", ""), ("Post", ""), ("Tool list", "")] {
+    for (name, value) in [("WCS", "G54"), ("Machine", ""), ("Post", ""), ("Tools in this setup", "")] {
         let value_shows = value.is_empty() || texts.iter().any(|(t, _)| t.contains(value));
         assert!(shows_prefix(name, "") && value_shows, "the setup's {name} row ({value:?}) must show in the browser");
     }

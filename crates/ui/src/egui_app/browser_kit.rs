@@ -113,6 +113,16 @@ pub(crate) fn node_id(key: &str) -> NodeId {
     h.finish()
 }
 
+/// What a tools row holds (owner, 7 Dec): the project's tool library and a
+/// setup's view of it read alike without it.
+pub(crate) fn what_it_holds(leaf: &Leaf) -> Option<&'static str> {
+    match leaf {
+        Leaf::Parent(super::browser_tree::BrowserSection::Tools) => Some("Every tool in this project"),
+        Leaf::Page(_, crate::state::SetupPage::Tools) => Some("The tools that this setup's operations use, with their tool numbers"),
+        _ => None,
+    }
+}
+
 /// The rows that open a menu on a secondary click (`browser_pane`).
 fn has_menu(leaf: &Leaf) -> bool {
     matches!(
@@ -164,7 +174,9 @@ pub(crate) fn show(
     // kit row cuts its trailing texts to share the width with the name.
     let tips: Vec<String> = rows
         .iter()
-        .map(|row| match &row.state {
+        .zip(leaves)
+        .map(|(row, leaf)| match &row.state {
+            None => what_it_holds(leaf).unwrap_or_default().to_owned(),
             Some(st) => {
                 let mut tip = if st.tone == Tone::Refused { format!("{}: {}", st.word, st.hover) } else { st.hover.clone() };
                 if !row.suffix.is_empty() {
@@ -173,7 +185,6 @@ pub(crate) fn show(
                 }
                 tip
             }
-            None => String::new(),
         })
         .collect();
     let targets: Vec<String> = keys.iter().map(|k| format!("{SHOW_ISSUES}{k}")).collect();
