@@ -181,3 +181,35 @@ fn a_double_click_leaves_an_armed_pickers_status_alone() {
     assert_eq!(st.status, "sentinel", "the second click of a double-click does not rewrite the picker's line");
     assert!(picks(&h, &name).is_empty(), "and adds no geometry");
 }
+
+/// The open boundary row's draft picks (no history: Apply commits them).
+fn open_boundary(h: &Harness<'static, ShellUi>) -> Vec<GeoSel> {
+    h.state().state.op_ui.area.open.as_ref().map(|o| o.picks.clone()).unwrap_or_default()
+}
+
+#[test]
+fn a_ctrl_double_click_in_a_boundary_row_keeps_no_face_beside_its_band() {
+    let (mut h, _) = harness();
+    h.state_mut().state.boundary_pick = Some(crate::state::BoundaryPick::Open);
+    click(&mut h, fillet(), Mods::default());
+    click(&mut h, top(), ctrl());
+    assert_eq!(open_boundary(&h).len(), 2, "a fillet and a flat: {:?}", open_boundary(&h));
+    click(&mut h, top(), Mods { command: true, double: true, ..Default::default() });
+    let got = open_boundary(&h);
+    assert!(matches!(got.as_slice(), [GeoSel { feature: FeatureSel::Patch(_), .. }]), "only the band: {got:?}");
+    click(&mut h, top(), ctrl());
+    assert_eq!(open_boundary(&h), got, "a face the band holds is refused, not added");
+    assert!(h.state().state.status.contains("already part of the picked tangent faces"), "{}", h.state().state.status);
+}
+
+#[test]
+fn a_double_click_in_the_do_not_touch_row_protects_the_band_once() {
+    let (mut h, _) = harness();
+    h.state_mut().state.boundary_pick = Some(crate::state::BoundaryPick::DoNotTouch);
+    click(&mut h, top(), Mods::default());
+    let one = h.state().state.op_ui.area.do_not_touch.picks.clone();
+    assert!(matches!(one.as_slice(), [GeoSel { feature: FeatureSel::Face(_), .. }]), "a plain click protects one face: {one:?}");
+    click(&mut h, top(), dbl());
+    let two = h.state().state.op_ui.area.do_not_touch.picks.clone();
+    assert!(matches!(two.as_slice(), [GeoSel { feature: FeatureSel::Patch(_), .. }]), "the band replaced the face: {two:?}");
+}
