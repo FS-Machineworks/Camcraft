@@ -25,9 +25,23 @@ so the one rule serves both; equal-strip walls (ratio near 1) stay one face.
 lowering the 40 degree weld (changes every wall and chain).
 
 **Behaviour change.** A plain click on a welded wall that held a flat now
-takes the flat or one curved face; a saved `Patch` id of a whole band still
-resolves (`patches` lists bands). MCP picks by explicit face or patch id, so
-no MCP parameter is needed. A Ctrl+double-click adds the band beside the
-one face the first click added; the command dedupes the shared faces.
+takes the flat or one curved face; a saved band `Patch` id still resolves
+(`patches` lists bands and single curved faces). A box select takes one item
+per flat or curved face, and a Do-not-touch or avoid pick by plain click
+protects one face, not the band. The tangent pick is mouse-only (a
+double-click); there is no keyboard route yet, and MCP picks by explicit
+face or patch id, so it needs no parameter.
+
+**One undo step.** The first click of a double-click is a full pick. The
+second runs `ReplaceOperationGeometry`: it undoes the pick step the first
+click made (only while that step is still the newest) and then sets the
+band, so one Undo returns to the state before the pair. The setup pickers
+(plane, locate, axis, ...) take their face on the first click and ignore the
+second, so their status line stays.
+
+**No overlap in the list.** The command dedupes only exact repeats, so the
+list rule is ours (`pick_overlap::fold`): adding a band takes the faces and
+curved faces it holds out of the list; adding a face a listed band holds is
+refused by name ("is already part of the picked tangent faces").
 
 **Cost to change.** The ratio is one constant (`FLAT_WIDTH_RATIO`).
