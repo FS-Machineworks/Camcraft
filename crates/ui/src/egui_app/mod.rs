@@ -103,6 +103,7 @@ pub(crate) mod machine_editor;
 mod machine_edm;
 // #548: the sinker EDM section of the Machine window.
 mod machine_edm_editor;
+mod kit_table;
 mod machine_grid;
 // pub(crate) for the same reason: `State::post_refusal` names its type.
 pub(crate) mod post_refusal;
@@ -407,6 +408,8 @@ mod after_op_tests;
 mod program_info_tests;
 #[cfg(test)]
 mod post_dialog_tests;
+#[cfg(test)]
+mod post_dialog_keys_tests;
 #[cfg(test)]
 mod post_dialog_overflow_tests;
 #[cfg(test)]
