@@ -174,6 +174,9 @@ fn stamp_full(
     if !pre_5680 && crate::rest::thicker_leave_ahead(world, op_name, params) {
         h.write(b"pocket3d-skin-lift-5680");
     }
+    // #5821: the 2D start-side air entry reads a model stock's whole
+    // silhouette; only those caches read Stale once.
+    super::stamp_air_stock::write(world, setup, params, &mut h);
     // #2965: the multi-axis, rotary and cross-drill kinds answer to the
     // first-traverse law now. Only their caches read Stale once; the
     // salt above stays, so no other kind's stamp moves.
