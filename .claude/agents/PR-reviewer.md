@@ -89,8 +89,7 @@ role. A review counts by its evidence and by the independence of its agent
    labels. It still checks for live owners and moved heads. Failed authority
    reads are not permission to claim collaborator ownership. Use the same
    cleanup step 9 for every exit, including skip, moved head and failure.
-1. **Skip check.** `collabs=$(gh api repos/NeoTech/Camcraft/collaborators --jq '.[] | select(.permissions.push) | .login')` (collaborators of the base repository the PR targets; a fork's own owner is not one by being the fork's owner), then
-   `gh pr view <N> --json headRefOid,reviews,comments,state,isDraft,author,headRepositoryOwner`.
+1. **Skip check.** `gh pr view <N> --json headRefOid,reviews,comments,state,isDraft,author,headRepositoryOwner`.
    If the PR is closed, merged or a draft, report "skipped: <why>" and stop.
    Then count the counted reviews of the exact head (`<number> <author> <headRefOid> <have>/<need> <agents_csv>`):
 
@@ -98,7 +97,7 @@ role. A review counts by its evidence and by the independence of its agent
    cargo xtask merge-plan --reviewed-heads <N> --repo NeoTech/Camcraft
    ```
 
-   The command checks collaborator push access, the `<!-- pr-reviewer: <headRefOid> -->` marker, an `Agent:` id differing from the PR body (or a legacy marker without `Agent:` posted before `RULE_FROM`, the merge time of PR #5253), the `Level:` line and the presence of a markdown evidence table, GraphQL edit history (`editor` vs `author`), safety-floor path prefixes, and current or open-time `P1` on linked issues. It does not check the specific rows of the level (Review tier), or the `collision|collid|gouge` diff-content trigger: open each record and check the rows of its level yourself. If the command prints an error or exits non-zero, stop and report the error. The head is reviewed when `<have> >= <need>`.
+   The command checks collaborator push access, the `<!-- pr-reviewer: <headRefOid> -->` marker, an `Agent:` id and account matching the record author (and differing from the PR body, or a legacy marker without `Agent:` posted before `RULE_FROM`, the merge time of PR #5253), the `Level:` line and the presence of a markdown evidence table, GraphQL edit history (`editor` vs `author`, and `lastEditedAt`), safety-floor path prefixes, and current or open-time `P1` on linked issues. It does not check the specific rows of the level (Review tier), or the diff-content trigger of **A safety PR is read from the diff**: open each record and check the rows of its level yourself. If the command prints an error or exits non-zero, stop and report the error. The head is reviewed when `<have> >= <need>`.
    Then report "skipped: already reviewed at <sha7>" and stop. A
    non-collaborator's marker is ignored (AGENTS.md "Only collaborators'
    reviews count"). A review without the `Agent:` line counts only when it

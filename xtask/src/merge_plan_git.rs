@@ -72,6 +72,14 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
             s => a.prs.push(s.parse().map_err(|_| format!("'{s}' is not a PR number\n{USAGE}"))?),
         }
     }
+    if a.reviewed_heads {
+        if a.delta.is_some() || a.label.is_some() || a.check || a.json {
+            return Err(format!("--reviewed-heads cannot be used with --delta, --label, --check, or --json\n{USAGE}"));
+        }
+        if a.prs.len() > 1 {
+            return Err(format!("--reviewed-heads takes at most one PR number\n{USAGE}"));
+        }
+    }
     if a.check && a.delta.is_some() {
         return Err(format!("--check cannot be used with --delta\n{USAGE}"));
     }

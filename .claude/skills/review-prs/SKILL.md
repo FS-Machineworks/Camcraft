@@ -71,10 +71,9 @@ cargo xtask merge-plan --reviewed-heads --repo NeoTech/Camcraft
 Each line prints `<number> <author> <headRefOid> <have>/<need> <agents_csv>`. Take PRs where `<have> < <need>`.
 
 If the command prints an error or exits with a code that is not 0, this is
-not "no PRs need review": stop and report the error. Each `--json` field of
-the command is a field of `gh pr list` in `gh` 2.46.0. That version has no
-`closingIssuesReferences` field: the scan reads the issue numbers from the
-`Fixes #N` and `Refs #N` strings of the PR body.
+not "no PRs need review": stop and report the error. The scan reads linked
+issue numbers from GraphQL `closingIssuesReferences`, the PR body, and
+commit messages.
 
 The scan tests "a counted review is on this exact head", not "a marker
 exists". A record is counted by the scan only when each of these is true:
@@ -89,7 +88,7 @@ exists". A record is counted by the scan only when each of these is true:
 `$need` is the number of counted reviews that AGENTS.md **Review tier**
 requires: two by different agent ids for a `P1` PR, one for each other PR
 (a PR under the safety floor included). The last column is `have/need`.
-The scan does not read the specific evidence rows of the level (open each record and check the rows of its level), or the `collision|collid|gouge` diff-content trigger (`PR-reviewer.md` step 1). A review without the `Agent:` line counts
+The scan does not read the specific evidence rows of the level (open each record and check the rows of its level), or the diff-content trigger of **A safety PR is read from the diff** (`PR-reviewer.md` step 1). A review without the `Agent:` line counts
 only when it was posted before the merge of PR #5253 (`RULE_FROM`). The
 scan does not print such a head.
 
