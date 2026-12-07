@@ -47,9 +47,7 @@ mod donate;
 #[path = "structural/status_chips.rs"]
 mod status_chips;
 
-/// Every painted text of the last frame with its top-left, in paint order,
-/// then the view cube's face labels with the centre of each printed box
-/// (#5425: a label printed on its face is a glyph mesh, not a text shape).
+/// Every painted text of the last frame with its top-left, in paint order.
 pub(super) fn painted(h: &Harness<'static, ShellUi>) -> Vec<(String, egui::Pos2)> {
     fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Pos2)>) {
         match shape {
@@ -62,7 +60,6 @@ pub(super) fn painted(h: &Harness<'static, ShellUi>) -> Vec<(String, egui::Pos2)
     for s in &h.output().shapes {
         walk(&s.shape, &mut out);
     }
-    out.extend(crate::egui_app::viewcube::label::printed(&h.ctx));
     out
 }
 
@@ -124,9 +121,7 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
         assert!(shows_prefix(name, value), "the setup's {name} row ({value:?}) must show in the browser");
     }
     assert!(shows_prefix("Contour1", ""), "the seed's operation row must show in the browser");
-    for t in ["TOP", "RIGHT", "FRONT"] {
-        assert!(shows(t), "the view cube paints its {t:?} face");
-    }
+    assert!(shows("G54 \u{b7} Top front right"), "the view compass's caption names the WCS and the view");
     // View switches live behind the browser's View door now.
     assert!(h.query_by_label("View").is_some(), "browser View door");
     // Properties: the seed's page, its sections, and the draft law's
