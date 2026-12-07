@@ -33,6 +33,8 @@ use crate::machining2d::GenError;
 
 use super::avoid::Shank;
 use super::deburr_clear;
+use super::deburr_obstacle;
+pub use super::deburr_obstacle::{DeburrBand, DeburrObstacle};
 use super::deburr_pose::{add, ang, cross, dot, scale, sub, unit, Cross, DeburrAxisMode, Lean, Pose};
 
 /// The largest tilt cap, degrees: the escape cone of stage F.
@@ -116,8 +118,21 @@ struct Station {
 /// Break the exposed edges of `facets` with a tilted cone. See the
 /// module notes for the laws.
 pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &DeburrEdges<'_>) -> Result<Toolpath, GenError> {
+    multiaxis_deburr_with_obstacles(facets, p, edges, &[], &[])
+}
+
+/// Break the exposed edges of `facets` with a tilted cone while keeping
+/// the cutter, shank, holder, and any extra bands clear of `obstacles`.
+pub fn multiaxis_deburr_with_obstacles(
+    facets: &[Triangle],
+    p: &AxisDeburrParams,
+    edges: &DeburrEdges<'_>,
+    obstacles: &[DeburrObstacle<'_>],
+    extra_bands: &[DeburrBand],
+) -> Result<Toolpath, GenError> {
     p.validate(facets)?;
     let b0 = &p.base;
+    let obs_boxes = deburr_obstacle::prepare(obstacles, extra_bands)?;
     let half = 0.5 * b0.tip_angle_deg.to_radians();
     let lean = Lean {
         mode: p.mode,
@@ -169,20 +184,49 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
     let mut runs: Vec<Vec<Point3>> = groups.values().flat_map(|g| crease::chain(g)).collect();
     runs.sort_by(|a, b| crease::cmp_pt(a[0], b[0]));
 
-    let clear = |st: &Station, pose: &Pose| -> Option<Station> {
-        let probe = clipped(st, &lean, pose, b0, p.shank.as_ref())?;
-        b0.sizing
-            .pass_setbacks(probe.s)
-            .all(|sk| {
-                let tips = (lean.tip(&probe.cr, pose, probe.p, sk), lean.tip(&probe.cr, pose, probe.q, sk));
-                deburr_clear::clear(&lean, pose, &probe.cr, sk, probe.edge, tips, b0.clearance_z, p.shank.as_ref(), facets)
-            })
-            .then_some(probe)
+    let diameter = 2.0 * lean.flank * lean.half.sin();
+    let exit_of = |st: &Station| -> (Point3, [f64; 3]) {
+        let last_sk = b0.sizing.pass_setbacks(st.s).last().unwrap_or(st.s);
+        let tip = lean.tip(&st.cr, &st.pose, st.q, last_sk);
+        let top = deburr_clear::above(tip, st.pose.a, b0.clearance_z, diameter).unwrap_or(Point3::new(0.0, 0.0, b0.clearance_z));
+        (top, st.pose.a)
+    };
+    let check_pose = |st: &Station, pose: &Pose, rapid_from: Option<(Point3, [f64; 3])>| -> Result<Station, Vec<usize>> {
+        let Some(probe) = clipped(st, &lean, pose, b0, p.shank.as_ref()) else {
+            return Err(Vec::new());
+        };
+        let mut blocked = Vec::new();
+        for sk in b0.sizing.pass_setbacks(probe.s) {
+            let tips = (lean.tip(&probe.cr, pose, probe.p, sk), lean.tip(&probe.cr, pose, probe.q, sk));
+            if !deburr_clear::clear(&lean, pose, &probe.cr, sk, probe.edge, tips, b0.clearance_z, p.shank.as_ref(), facets) {
+                return Err(Vec::new());
+            }
+            if !obs_boxes.is_empty() {
+                blocked.extend(deburr_obstacle::blocking(
+                    &lean,
+                    pose,
+                    &probe.cr,
+                    tips,
+                    b0.clearance_z,
+                    p.shank.as_ref(),
+                    extra_bands,
+                    rapid_from,
+                    &obs_boxes,
+                ));
+            }
+        }
+        if blocked.is_empty() {
+            Ok(probe)
+        } else {
+            Err(blocked)
+        }
     };
 
     // Pose every segment; cut a run where a segment is unreachable or
     // the pose or plane changes: no unchecked interpolation at contact.
     let (mut no_pose, mut holder) = (0usize, 0usize);
+    let mut blocked_obs = vec![false; obs_boxes.len()];
+    let mut committed_exit = (Point3::new(0.0, 0.0, b0.clearance_z), [0.0, 0.0, 1.0]);
     let mut pieces: Vec<Vec<Station>> = Vec::new();
     for run in &runs {
         let mut cur: Vec<Station> = Vec::new();
@@ -190,67 +234,102 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
         let mut plane: Option<Point3> = None;
         for (probe, t) in stretches(run, &book, w, p.tool_diameter, &lean) {
             let cands = lean.candidates(&probe.cr, t, probe.cr.chord(probe.s));
+            let rapid_for = |pose: &Pose| -> Option<(Point3, [f64; 3])> {
+                if cur.is_empty() {
+                    Some(committed_exit)
+                } else if splits_piece(&cur, plane, prev, &probe, pose) {
+                    Some(exit_of(&cur[cur.len() - 1]))
+                } else {
+                    None
+                }
+            };
             let pick = match cands.first() {
                 None => None,
-                Some(first) if clear(&probe, first).is_some() => clear(&probe, first),
-                Some(_) => {
-                    let mut rest = cands[1..].to_vec();
-                    let toward = prev.unwrap_or(cands[0].a);
-                    rest.sort_by(|x, y| ang(x.a, toward).total_cmp(&ang(y.a, toward)));
-                    let got = rest.into_iter().find_map(|c| clear(&probe, &c));
-                    holder += usize::from(got.is_none());
-                    got
-                }
+                Some(first) => match check_pose(&probe, first, rapid_for(first)) {
+                    Ok(st) => Some(st),
+                    Err(mut seg_obs) => {
+                        let mut rest = cands[1..].to_vec();
+                        let toward = prev.unwrap_or(cands[0].a);
+                        rest.sort_by(|x, y| ang(x.a, toward).total_cmp(&ang(y.a, toward)));
+                        let mut got = None;
+                        for c in &rest {
+                            match check_pose(&probe, c, rapid_for(c)) {
+                                Ok(st) => {
+                                    got = Some(st);
+                                    break;
+                                }
+                                Err(more) => seg_obs.extend(more),
+                            }
+                        }
+                        if got.is_none() {
+                            holder += 1;
+                            for idx in seg_obs {
+                                if let Some(slot) = blocked_obs.get_mut(idx) {
+                                    *slot = true;
+                                }
+                            }
+                        }
+                        got
+                    }
+                },
             };
             no_pose += usize::from(cands.is_empty());
             let Some(probe) = pick else {
-                pieces.extend((!cur.is_empty()).then(|| std::mem::take(&mut cur)));
+                if !cur.is_empty() {
+                    committed_exit = exit_of(&cur[cur.len() - 1]);
+                    pieces.push(std::mem::take(&mut cur));
+                }
                 prev = None;
                 plane = None;
                 continue;
             };
             let pose = probe.pose;
-            // A turn at the contact stays on one chamfer plane (or near
-            // one, on a faceted curve): where the plane turns at a
-            // corner, the tip between two planes would cut the corner.
-            let turns = plane.is_some_and(|n| n != probe.cr.n);
-            let gap = cur.last().is_some_and(|last| dot(sub(last.q, probe.p), sub(last.q, probe.p)) > 1e-16);
-            let shape_change = cur.last().is_some_and(|last| {
-                last.s != probe.s || last.cr.o1 != probe.cr.o1 || last.cr.c != probe.cr.c || last.cr.wedge_deg != probe.cr.wedge_deg
-            });
-            if turns || gap || shape_change || prev.is_some_and(|pa| pa != pose.a) {
+            if splits_piece(&cur, plane, prev, &probe, &pose) {
+                committed_exit = exit_of(&cur[cur.len() - 1]);
                 pieces.push(std::mem::take(&mut cur));
             }
             prev = Some(pose.a);
             plane = Some(probe.cr.n);
             cur.push(Station { pose, ..probe });
         }
-        pieces.extend((!cur.is_empty()).then_some(cur));
+        if !cur.is_empty() {
+            committed_exit = exit_of(&cur[cur.len() - 1]);
+            pieces.push(cur);
+        }
     }
+
+    let obs_list = deburr_obstacle::blocked_names(&obs_boxes, &blocked_obs);
 
     let unreachable = no_pose + holder;
     if unreachable > 0 && b0.unreachable == UnreachableEdges::Refuse {
+        let obs_clause = if obs_list.is_empty() { String::new() } else { format!(", or obstacle ({obs_list})") };
         return Err(GenError::Invalid(format!(
-            "multi-axis deburr: {unreachable} edge segments have no clear pose ({no_pose} outside the max tilt, the rotary plane or the cone's flank; {holder} blocked by the shank or holder, cone, bottom window or entry/exit sweep), and Unreachable edges is set to Refuse; raise Max tilt, use Axis5, or set it to Skip with note"
+            "multi-axis deburr: {unreachable} edge segments have no clear pose ({no_pose} outside the max tilt, the rotary plane or the cone's flank; {holder} blocked by the shank or holder, cone, bottom window or entry/exit sweep{obs_clause}), and Unreachable edges is set to Refuse; raise Max tilt, use Axis5, or set it to Skip with note"
         )));
     }
     if pieces.is_empty() {
-        if let Some(why) = filter.empty() {
+        if unreachable == 0 && let Some(why) = filter.empty() {
             return Err(why);
         }
+        let obs_clause = if obs_list.is_empty() { String::new() } else { format!("; blocked by {obs_list}") };
         return Err(GenError::Empty(format!(
-            "multi-axis deburr found no edge it can break inside the programmed window ({unreachable} edge segments have no clear pose) - an exposed edge is an open mesh's rim or a convex crease"
+            "multi-axis deburr found no edge it can break inside the programmed window ({unreachable} edge segments have no clear pose{obs_clause}) - an exposed edge is an open mesh's rim or a convex crease"
         )));
     }
 
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, b0.clearance_z));
+    let holder_note = if obs_list.is_empty() {
+        "edge segments where every pose touches the cone, shank or holder, crosses the bottom window or has an unsafe entry/exit sweep were skipped".to_owned()
+    } else {
+        format!("edge segments where every pose touches the cone, shank or holder, crosses the bottom window, has an unsafe entry/exit sweep or strikes {obs_list} were skipped")
+    };
     for (n, what) in [
-        (flips, "shared edges skipped for inconsistent winding"),
-        (manifold, "edges touch more than two facets and were skipped"),
-        (degenerate, "edges have degenerate faces and were skipped"),
-        (out_of_size, "edges have a wedge angle outside the break size's range and were skipped"),
-        (no_pose, "edge segments have no pose inside the max tilt, the rotary plane or the cone's flank and were skipped"),
-        (holder, "edge segments where every pose touches the cone, shank or holder, crosses the bottom window or has an unsafe entry/exit sweep were skipped"),
+        (flips, "shared edges skipped for inconsistent winding".to_owned()),
+        (manifold, "edges touch more than two facets and were skipped".to_owned()),
+        (degenerate, "edges have degenerate faces and were skipped".to_owned()),
+        (out_of_size, "edges have a wedge angle outside the break size's range and were skipped".to_owned()),
+        (no_pose, "edge segments have no pose inside the max tilt, the rotary plane or the cone's flank and were skipped".to_owned()),
+        (holder, holder_note),
     ] {
         if n > 0 {
             b.note(format!("multi-axis deburr: {n} {what}"));
@@ -268,6 +347,17 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
     }
     path.breaks = pieces.iter().filter_map(|pc| declared(pc)).filter(EdgeBreak::is_sane).collect();
     Ok(path)
+}
+
+/// Whether starting `probe` at `pose` breaks the current continuous run
+/// (chamfer plane corner, spatial gap, chamfer shape change, or axis turn).
+fn splits_piece(cur: &[Station], plane: Option<Point3>, prev: Option<[f64; 3]>, probe: &Station, pose: &Pose) -> bool {
+    let turns = plane.is_some_and(|n| n != probe.cr.n);
+    let gap = cur.last().is_some_and(|last| dot(sub(last.q, probe.p), sub(last.q, probe.p)) > 1e-16);
+    let shape_change = cur.last().is_some_and(|last| {
+        last.s != probe.s || last.cr.o1 != probe.cr.o1 || last.cr.c != probe.cr.c || last.cr.wedge_deg != probe.cr.wedge_deg
+    });
+    !cur.is_empty() && (turns || gap || shape_change || prev.is_some_and(|pa| pa != pose.a))
 }
 
 /// The run's stretches in travel order, each with its travel tangent

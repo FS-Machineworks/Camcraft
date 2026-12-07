@@ -107,6 +107,19 @@ pub(super) fn clear(
 }
 
 #[allow(clippy::too_many_arguments)]
+pub(super) fn band_planes(sweep: (Point3, Point3), a: Point3, v: Point3, side: Point3, cr_n: Point3, z: f64, radius: f64, length: f64) -> Vec<Plane> {
+    let mut band = planes(sweep, a, v, side, z, z + length, radius, 0.0);
+    // Axial/radial supports alone lose their correlation during
+    // a sweep. Preserve the exact support toward the chamfer so
+    // a tangent cutting flute does not falsely enter the part.
+    let n = scale(cr_n, -1.0);
+    let na = dot(n, a);
+    let support = (z * na).max((z + length) * na) + radius * (dot(n, n) - na * na).max(0.0).sqrt();
+    band.push(Plane { n, d: dot(n, sweep.0) + support + dot(n, sub(sweep.1, sweep.0)).max(0.0) });
+    band
+}
+
+#[allow(clippy::too_many_arguments)]
 fn sweep_clear(
     lean: &Lean,
     pose: &Pose,
@@ -149,14 +162,7 @@ fn sweep_clear(
         if [z, radius, length].iter().any(|v| !v.is_finite()) {
             return false;
         }
-        let mut band = planes(sweep, a, v, side, z, z + length, radius, 0.0);
-        // Axial/radial supports alone lose their correlation during
-        // a sweep. Preserve the exact support toward the chamfer so
-        // a tangent cutting flute does not falsely enter the part.
-        let n = scale(cr.n, -1.0);
-        let na = dot(n, a);
-        let support = (z * na).max((z + length) * na) + radius * (dot(n, n) - na * na).max(0.0).sqrt();
-        band.push(Plane { n, d: dot(n, sweep.0) + support + dot(n, sub(sweep.1, sweep.0)).max(0.0) });
+        let band = band_planes(sweep, a, v, side, cr.n, z, radius, length);
         facets.iter().all(|f| {
             intersection(f, &band).is_some_and(|poly| {
                 // The flute continuation cuts the same requested wedge.
@@ -196,7 +202,7 @@ fn holder_compatible((p, q): (Point3, Point3), a: [f64; 3], r: f64, sh: &Shank, 
 /// Moving each support plane by its maximum endpoint projection
 /// encloses every intermediate translated solid, not only endpoints.
 #[allow(clippy::too_many_arguments)]
-fn planes((p, q): (Point3, Point3), a: Point3, v: Point3, side: Point3, lo: f64, hi: f64, radius: f64, slope: f64) -> Vec<Plane> {
+pub(super) fn planes((p, q): (Point3, Point3), a: Point3, v: Point3, side: Point3, lo: f64, hi: f64, radius: f64, slope: f64) -> Vec<Plane> {
     let delta = sub(q, p);
     let mut out = Vec::with_capacity(2 * SIDES + 2);
     let mut push = |n: Point3, offset: f64| {

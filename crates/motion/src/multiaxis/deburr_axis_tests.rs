@@ -8,7 +8,7 @@ use crate::geometry::{cube, Point3, Triangle};
 use crate::machining2d::GenError;
 
 use super::avoid::{shank_hits_at, Shank};
-use super::deburr_axis::{multiaxis_deburr, AxisDeburrParams};
+use super::deburr_axis::{multiaxis_deburr, multiaxis_deburr_with_obstacles, AxisDeburrParams, DeburrBand, DeburrObstacle};
 use super::deburr_pose::DeburrAxisMode;
 
 fn boxy() -> Vec<Triangle> {
@@ -206,6 +206,44 @@ fn a_run_ends_where_the_chamfer_plane_turns_at_a_corner() {
             assert!(d > 10f64.to_radians().cos() - 1e-9, "a run turns its chamfer plane: {n0:?} to {:?}", f.outward);
         }
     }
+}
+
+#[test]
+fn obstacle_tilts_clear_or_refuses_naming_fixture_and_extra_band() {
+    let f = boxy();
+    let clamp = cube(Point3::new(18.0, -9.0, 0.0), Point3::new(22.0, -5.0, 60.0)).facets.to_vec();
+    let obstacles = [DeburrObstacle { name: "front_clamp", facets: &clamp }];
+    let mut p = params(DeburrAxisMode::Axis5, 0.0);
+    p.base.clearance_z = 50.0;
+    p.base.unreachable = UnreachableEdges::Refuse;
+    p.shank = Some(Shank { flute_len: 8.0, shank_r: 4.0, shank_len: 12.0, holder_r: 8.0, holder_len: 40.0 });
+    // Upright (0 deg tilt) strikes front_clamp and names it.
+    let err = multiaxis_deburr_with_obstacles(&f, &p, &DeburrEdges::default(), &obstacles, &[])
+        .expect_err("upright holder hits front_clamp");
+    let msg = format!("{err:?}");
+    assert!(msg.contains("front_clamp"), "refusal should name blocking fixture: {msg}");
+
+    // With tilt headroom, segments near front_clamp tilt clear (rather than skipping the edge).
+    p.max_tilt_deg = 45.0;
+    p.base.unreachable = UnreachableEdges::SkipWithNote;
+    let path = multiaxis_deburr_with_obstacles(&f, &p, &DeburrEdges::default(), &obstacles, &[])
+        .expect("tilted pose dodges front_clamp");
+    assert!(
+        feeds(&path).any(|(pt, a)| pt.y < 1.0 && pt.z > 12.0 && (pt.x - 20.0).abs() < 8.0 && a[2] < 0.99),
+        "tool axis tilts near front_clamp to avoid it"
+    );
+
+    // Extra spindle band (wide above holder) strikes a high jaw and names it.
+    let jaw = cube(Point3::new(15.0, -18.0, 65.0), Point3::new(25.0, -14.0, 95.0)).facets.to_vec();
+    let jaw_obs = [DeburrObstacle { name: "high_jaw", facets: &jaw }];
+    let spindle_band = [DeburrBand { z: 60.0, radius: 20.0, length: 40.0 }];
+    let mut p_jaw = params(DeburrAxisMode::Axis5, 0.0);
+    p_jaw.base.clearance_z = 110.0;
+    p_jaw.base.unreachable = UnreachableEdges::Refuse;
+    p_jaw.shank = p.shank;
+    let err_jaw = multiaxis_deburr_with_obstacles(&f, &p_jaw, &DeburrEdges::default(), &jaw_obs, &spindle_band)
+        .expect_err("spindle band strikes high_jaw");
+    assert!(format!("{err_jaw:?}").contains("high_jaw"), "{err_jaw:?}");
 }
 
 
