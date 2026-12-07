@@ -20,9 +20,9 @@ Every camera action goes through the command table's own door,
 | Home chip | `inspect.frame` (Frame all) | Toolbar Frame, F key, View menu |
 | Drag on the compass | orbit of `state.cam` by the pointer travel, as a viewport drag does | Orbit tool, viewport drag |
 
-The kit's tip texts come from a two-message English catalogue that the hud
-installs (`ui.view_compass_tip`, `ui.view_compass_tip_snap`, the same ids and
-words as SolidCraft's). The kit's glyphs come from `solidcraft_look::glyphs`
+The kit's tip text comes from a one-message English catalogue that the hud
+installs (`ui.view_compass_tip`, the same id and words as SolidCraft's; the
+kit's `ui.view_compass_tip_snap` is not installed because `SNAP_HINT` is off). The kit's glyphs come from `solidcraft_look::glyphs`
 (already a dependency); the Home chip uses the `home` master that the kit icon
 set of CamCraft already holds.
 

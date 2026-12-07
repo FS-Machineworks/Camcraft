@@ -1860,7 +1860,7 @@ mod height_plane_tests {
 }
 
 #[cfg(test)]
-mod view_cube_tests {
+mod view_compass_tests {
     //! The M1.5 laws: the standard-orientation rule `Camera::toward`
     //! bakes, the hud's layout off the pane rect alone, and the compass's
     //! poses and actions (#5963).
