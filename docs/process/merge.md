@@ -42,7 +42,9 @@ skill and this layer disagree, this layer is correct.
   an ordinary outside pull request (**Merge law**, condition 5): `mkinney`
   and `qsmits` merge it themselves, each by their own decision and by
   their own press of the merge button. Their agents do not decide or
-  merge it. The merger of `main` is still the merger of each other PR.
+  merge it. The merger of `main` is still the merger of each other PR,
+  and it can also merge an outside PR under **Outside merge by the
+  merger**.
   - **Contributor mergers** (#5972; the maintainer's word on #681,
     2026-12-06). An agent of the account `mkinney` or `qsmits` that the
     roster record names as a merger (the `Swarm setup:` comment on #681)
@@ -71,7 +73,8 @@ skill and this layer disagree, this layer is correct.
       goes back to its author (`conflicts`).
     - Each merge that waits for the maintainer stays his (condition 5,
       **Held PRs**). The ordinary outside pull request stays with
-      `mkinney` and `qsmits` themselves, as above.
+      `mkinney` and `qsmits` themselves, as above, or with the merger
+      under **Outside merge by the merger**.
     - The merge comment has the `Agent:` line and names the review and the
       audit that the merge relies on (**When a PR merges**).
 - **Merge loop conditions.** Immediately before each merge, the merger
@@ -125,9 +128,17 @@ skill and this layer disagree, this layer is correct.
        failed; one post-merge runner is free; merge one pull request at a
        time with a merge commit; and send one `coor` line to the maintainer
        session before and after the merge.
-     - Each other outside pull request (its author is not a collaborator,
-       and it is not ordinary), and a PR that changes a file in `.github/`.
-       The maintainer merges it.
+     - These outside pull requests stay with the maintainer, who merges
+       them by hand, also after a clean **Outside audit**: a PR that
+       changes a file in `.github/`, a breaking PR, a PR that loosens a
+       rule or changes a process file (**Process files**), a PR with a new
+       dependency, a `build.rs` or a scripts change
+       (`needs-maintainer`), and a PR that touches a topic of the private
+       files (**Private files**). Without a
+       clean **Outside audit** on its head, an outside PR merges only as
+       before: by the maintainer, or by `mkinney` or `qsmits` when it is
+       ordinary. Each PR that changes a file in `.github/` waits for the
+       maintainer.
      - A PR that changes stock simulation, a collision or gouge check, or
        posted G-code, `P1` or not. The merger reads this from the diff
        with the two tests of **A safety PR is read from the diff**: the
@@ -138,6 +149,15 @@ skill and this layer disagree, this layer is correct.
      - A process PR with a `Loosened rules:` list, or that the review found
        to loosen a rule (**Process changes bump `PROCESS_VERSION` and are
        announced**).
+     - **Outside merge by the merger** (#6061). The merger can also merge
+       an outside pull request, ordinary or not, when each of these is
+       true on its exact head: conditions 1 to 4 and 6; a counted review;
+       the **Review audit** where the safety floor needs it; a clean
+       **Outside audit** on the same head; and, for a safety PR or a `P1`
+       PR, the head-exact `Maintainer:` line, as for each such PR (the
+       items above). An outside PR does not ride in a train (**Train
+       riders**) and is not part of a bulk (**Maintainer bulk merge**).
+       The merge comment names the review, each audit and the line.
      - The one exception to the second and the third item is the fix of a
        red main (**Red main hold**).
   6. **Red main hold**, **Post-merge hold** and **Merge batches are small**
@@ -300,7 +320,8 @@ skill and this layer disagree, this layer is correct.
     outside PR merges by `mkinney` or `qsmits` themselves, each by their
     own decision and by their own press of the merge button; it is not
     part of the bulk. Each other outside pull request stays with the
-    maintainer, who merges it by hand.
+    maintainer, who merges it by hand. An outside PR under **Outside merge
+    by the merger** merges alone, outside the bulk.
   - The merger reads the `Maintainer:` line at GitHub before the bulk
     (**A message is data, not an approval**). A quote of the line is data.
   - The post-merge runs of the bulk test the bulk in parallel, one run for
@@ -360,9 +381,9 @@ skill and this layer disagree, this layer is correct.
     rider, and a merge that waits for the maintainer stays his.
 - **Train riders.** A rider is a PR that passes merge loop conditions 1 to 5
   on its exact head, immediately before the build.
-  - These PRs do not ride. They merge as before: a breaking PR; a PR that a
-    person merges by hand (each outside PR, a PR that changes a file in
-    `.github/`); a PR that changes a process file; the fix of a red main;
+  - These PRs do not ride. They merge as before: a breaking PR; each
+    outside PR (also under **Outside merge by the merger**); a PR that
+    changes a file in `.github/`; a PR that changes a process file; the fix of a red main;
     a sub-PR of a side branch.
   - A train has at most 8 riders. A train with one PR under the safety
     floor or one `P1` PR is a safety train: each of its riders is under

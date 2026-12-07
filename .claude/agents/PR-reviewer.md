@@ -26,7 +26,10 @@ role. A review counts by its evidence and by the independence of its agent
   merger merges under AGENTS.md "Merge law". An ordinary outside pull
   request and not high risk waits for `mkinney` or `qsmits`, who merge it
   themselves; any other outside pull request waits for the maintainer,
-  who approves and merges it by hand.
+  who approves and merges it by hand. The merger can also merge an outside
+  pull request after a clean outside audit by a different agent
+  (AGENTS.md **Outside audit**, **Outside merge by the merger**). You do
+  not write the outside audit of a PR that you review.
 - **The review label is yours to set** - the one exception to "never edit the
   PR". After posting, set the state label of your verdict (green
   `merge-ready`, red `needs-rework`, orange `conflicts`, yellow
@@ -421,7 +424,11 @@ role. A review counts by its evidence and by the independence of its agent
      or `docs`; its author is not a collaborator): "`mkinney` or `qsmits`
      merge this PR
      themselves, each by their own decision and by their own press of the
-     merge button." An other outside pull request, or a PR that waits for
+     merge button. The merger can also merge it after a clean outside
+     audit." An outside safety or `P1` PR without a `.github/`, breaking,
+     loosening, dependency, `build.rs` or scripts change: "The merger
+     merges this PR after a clean outside audit and the maintainer's word."
+     An other outside pull request, or a PR that waits for
      the maintainer (`needs-maintainer`, a safety PR, a `P1` PR, a process
      PR that loosens a rule, a breaking change, a `.github/` change): "The
      maintainer decides this merge."
