@@ -226,9 +226,10 @@ const ARRAY_TYPES: &[&str] = &[":[f32;3]=[", ":[f32;4]=[", ":[u8;3]=[", ":[u8;4]
 
 /// The plain-number colour arrays of one file (#4209): a binding or a
 /// const declared as a colour array type and set to numbers written in
-/// place (`const X: [f32; 3] = [0.1, 0.2, 0.3];`). A row of a table
-/// (`LineInks::DARK_GROUND.region`) is not a literal. A comment does not
-/// count. Whitespace does not change the result.
+/// place (`const X: [f32; 3] = [0.1, 0.2, 0.3];` or the repeat form
+/// `[0.5; 3]`). A row of a table (`LineInks::DARK_GROUND.region`) is not a
+/// literal. A comment does not count. Whitespace does not change the
+/// result.
 pub(super) fn count_arrays(text: &str) -> usize {
     let code: String = strip_comments(text)
         .chars()
@@ -241,8 +242,10 @@ pub(super) fn count_arrays(text: &str) -> usize {
                 .filter(|(i, _)| {
                     let body = &code[i + pat.len()..];
                     body.find(']').is_some_and(|end| {
-                        let items: Vec<&str> =
-                            body[..end].split(',').filter(|a| !a.is_empty()).collect();
+                        let items: Vec<&str> = body[..end]
+                            .split([',', ';'])
+                            .filter(|a| !a.is_empty())
+                            .collect();
                         !items.is_empty() && items.iter().all(|a| is_number(a))
                     })
                 })
@@ -260,11 +263,14 @@ fn the_array_counter_sees_a_typed_colour_array_only() {
                 const E: [f32; 3] = LineInks::DARK_GROUND.region;\n\
                 const F: [f64; 3] = [1.0, 2.0, 3.0];\n\
                 let g: [f32; 3] = [r, g, b];\n\
-                let h = [0.70, 0.35, 0.00];\n";
+                let h = [0.70, 0.35, 0.00];\n\
+                const I: [f32; 3] = [0.5; 3];\n\
+                const J: [u8; 4] = [255; 4];\n\
+                let k: [f32; 3] = [v; 3];\n";
     assert_eq!(
         count_arrays(text),
-        3,
-        "the f32 const, the split u8 const and the f32 alpha binding; \
+        5,
+        "the f32 const, the split u8 const, the f32 alpha binding and the two repeat forms; \
          not the comment, a table row, an f64 point, variables or an untyped array"
     );
 }

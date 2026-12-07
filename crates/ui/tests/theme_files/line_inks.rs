@@ -152,6 +152,7 @@ fn no_theme_key_sets_a_line_ink() {
         "retract",
         "cut",
         "pick",
+        "pick8",
         "sketch",
         "open_end",
         "envelope",
