@@ -62,6 +62,7 @@ use super::{theme, world};
 
 mod gpu_meshes;
 mod source_size;
+mod viewport_placeholder;
 mod faint_ink;
 
 mod face_origin;
@@ -69,6 +70,7 @@ mod harness_check;
 mod geo_row_hover;
 mod selection_frame_cost;
 mod generate_progress;
+mod generate_cancel;
 mod frame_cost_caches;
 mod frame_cost_probe;
 mod display_mode_pick;
@@ -77,6 +79,7 @@ mod spindle_row;
 mod kit_review_5268;
 mod stock_size;
 mod dxf_profile;
+mod stock_text;
 mod stock_sketch_edit;
 mod stock_quick_op;
 mod stock_axis;
@@ -92,7 +95,11 @@ mod raw_stock_row;
 mod layout;
 mod pane_fold;
 mod operation_state;
-mod fold_pill;
+mod fold_card;
+mod fold_shots;
+mod page_layout_fold;
+mod issues_card;
+mod failed_opens_issues;
 mod panel_setups;
 mod machines_pane;
 mod machines_edit;
@@ -134,13 +141,17 @@ mod page_layout_windows;
 mod page_layout_1366;
 // #5228: the workspace card frame and the seam check.
 mod page_layout_shell;
-// #5230: the setup page layout checks, split from page_layout.rs.
-mod page_layout_setup;
 // #5354: the 3D view under the cards, and the pointer routing over it.
 mod view_under_cards;
+// UX review 4 Dec (#5229 panel host): the Properties card body scrolls, the Display strip stays.
+mod small_screens;
+// #5230: the setup page layout checks, split from page_layout.rs.
+mod page_layout_setup;
 mod pocket_climb;
 // #4601: Contour Feeds -> Climb milling through the kit checkbox.
 mod contour_climb;
+mod contour_page;
+mod page_layout_contour;
 mod contour_plunge_feed;
 // #4310: the Contour finish sequence and the finish feed override.
 mod contour_finish;
@@ -237,9 +248,10 @@ mod pick_through;
 mod display_menu;
 // #5231: revD slice 5 - the Display pill, the hint line, the heights key.
 mod viewport_overlays;
-// #2834 and #2958: the Display menu's quality, line width and
-// anti-aliasing entries.
+// #2834 and #2958: the Display menu's Look at entries, and the line width
+// and anti-aliasing of the Settings window.
 mod display_quality;
+mod settings_graphics;
 mod see_through;
 // #1198 b: move handles drag a body - one undo step per drag.
 mod body_drag;
@@ -314,6 +326,7 @@ mod window_chrome;
 // #1431: the browser build's Save, Save As and Post as downloads; the rest refused by name.
 mod browser_files;
 mod browser_delete;
+mod browser_rows;
 mod model_groups;
 mod model_groups_picker;
 // #1450: a model file dropped on the window.
@@ -323,6 +336,7 @@ mod browser_setup_files;
 // #645: the browser's "Show origin names" switch and the per-user view file.
 mod view_names;
 mod prefs_door;
+mod viewport_toolbar;
 // #509: the Fixtures page rows fit the pane.
 mod fixture_rows;
 mod fixtures_page;
@@ -355,6 +369,8 @@ mod setup_post_options_bleed;
 mod import_outward;
 // #1988: painted ribbon cells, tabs, and dropdown rows expose AccessKit nodes.
 mod ribbon_accesskit;
+mod ribbon_fold;
+mod ribbon_search;
 mod ribbon_tabs;
 // #4484: the one command table, the menu bar and its layout test.
 mod command_table;
@@ -381,6 +397,8 @@ struct ShellUi {
     viewport_points: [f32; 2],
     left_press: Option<[f32; 2]>,
     viewport_tex: Option<egui::TextureHandle>,
+    /// The ground colour the placeholder view texture wears (#5545).
+    viewport_ground: Option<egui::Color32>,
     /// The icon set, built lazily like `Shell`'s - the registration is
     /// CPU-side (`ctx.load_texture`), so the harness proves the PNG path,
     /// not just the painted fallback.
@@ -403,6 +421,7 @@ impl ShellUi {
             viewport_points: [1280.0, 649.0],
             left_press: None,
             viewport_tex: None,
+            viewport_ground: None,
             icons: None,
             themed: false,
         }
@@ -431,11 +450,7 @@ fn frame(ui: &mut egui::Ui, sh: &mut ShellUi) {
         sh.themed = true;
     }
     sh.state.drain_actions();
-    let img = ColorImage::new([8, 8], vec![egui::Color32::from_rgb(24, 26, 31); 64]);
-    let tex = sh
-        .viewport_tex
-        .get_or_insert_with(|| ctx.load_texture("egui-viewport", img, TextureOptions::NEAREST))
-        .id();
+    let tex = viewport_placeholder::stand_in(sh, &ctx);
     if sh.icons.is_none() {
         sh.icons = Some(IconSet::load(&ctx));
     }
@@ -460,11 +475,7 @@ fn frame_undrained(ui: &mut egui::Ui, sh: &mut ShellUi) {
         theme::apply(&ctx);
         sh.themed = true;
     }
-    let img = ColorImage::new([8, 8], vec![egui::Color32::from_rgb(24, 26, 31); 64]);
-    let tex = sh
-        .viewport_tex
-        .get_or_insert_with(|| ctx.load_texture("egui-viewport", img, TextureOptions::NEAREST))
-        .id();
+    let tex = viewport_placeholder::stand_in(sh, &ctx);
     if sh.icons.is_none() {
         sh.icons = Some(IconSet::load(&ctx));
     }
@@ -1009,7 +1020,8 @@ fn drag_and_type_edit_the_same_staged_number() {
     // "Stock to leave" is on the Passes tab - navigate there first; the
     // helper still pins the DragValue by its field label's row, and the
     // scroll brings it on screen before measuring.
-    harness.get_by_label("Passes").click();
+    let st = &mut harness.state_mut().state; // #5502: open only the Passes group
+    st.op_groups.show_only(camcraft_app::operation::OpType::Contour, super::op_tabs::SEC_PASSES);
     harness.run();
     harness.get_by_label("Stock to leave").scroll_to_me();
     harness.run();
@@ -1126,25 +1138,9 @@ fn every_field_lives_on_exactly_one_section() {
                 ("Feeds", vec!["Feed", "Plunge feed", "Climb milling"]),
             ],
         ),
-        (
-            "Contour",
-            vec![
-                ("Geometry", vec!["Click selects:", "Side", "Tolerance"]),
-                (
-                    "Heights",
-                    vec![
-                        "Clearance Z",
-                        "Retract Z (between passes)",
-                        "Top Z",
-                        "Bottom Z",
-                        "Stepdown",
-                    ],
-                ),
-                ("Passes", vec!["Stock to leave"]),
-                ("Lead in / Lead out", vec!["Lead in/out", "Entry", "Level to level", "Between levels", "Between passes", "Plunge", "Ramp / helix / arc feed", "Entry plunge feed", "Lead-in feed", "Engagement", "Lead out", "Before lead-in", "After lead-out", "Vertical lead-in height", "Overlap past the start", "Start point", "Exit point", "Compensation", "Tab count", "Tab width", "Tab height"]),
-                ("Feeds", vec!["Feed", "Plunge feed", "Climb milling"]),
-            ],
-        ),
+        // #5502: the Contour is plan B (fold groups); its placement table
+        // is contour_page::a_folded_group_draws_none_of_its_rows_...
+        ("Contour", vec![]),
         (
             "Pocket",
             vec![
@@ -1428,6 +1424,7 @@ fn every_field_lives_on_exactly_one_section() {
     for (ki, (kind_name, sections)) in table.iter().enumerate() {
         let cur = harness.state().state.op_ui.params.clone();
         let retyped = crate::operations::retype(&cur, ki);
+        if crate::op_groups::plan_b(retyped.kind()) { continue; }
         harness.state_mut().state.op_ui.params = retyped;
         let mut placement: Vec<(&str, usize)> = Vec::new();
         for (sname, labels) in sections {
@@ -1472,7 +1469,11 @@ fn every_field_lives_on_exactly_one_section() {
 fn tab_click_navigates_and_queues_nothing() {
     let mut harness = shell_harness();
     harness.run();
-    assert!(harness.query_by_label("Side").is_some(), "Geometry opens by default");
+    // #5502: the Contour draws fold groups; the tab bar is a Pocket's.
+    let cur = harness.state().state.op_ui.params.clone();
+    harness.state_mut().state.op_ui.params = crate::operations::retype(&cur, 2);
+    harness.run();
+    assert!(harness.query_by_label("Click selects:").is_some(), "Geometry opens by default");
     assert!(harness.query_by_label("Clearance Z").is_none(), "Heights waits behind its tab");
     harness.get_by_label("Heights").click();
     harness.run();
@@ -1482,7 +1483,7 @@ fn tab_click_navigates_and_queues_nothing() {
         assert!(st.pending.is_empty(), "opening a section must not queue a command");
     }
     assert!(harness.query_by_label("Clearance Z").is_some());
-    assert!(harness.query_by_label("Side").is_none(), "the closed tab's fields leave the tree");
+    assert!(harness.query_by_label("Click selects:").is_none(), "the closed tab's fields leave the tree");
 
     // Reselecting the same op: the drafts resync, the tab stays.
     harness.state_mut().state.sync_ops_ui();
@@ -1490,7 +1491,7 @@ fn tab_click_navigates_and_queues_nothing() {
     assert_eq!(harness.state().state.op_tab, 1, "a resync must not reset the open tab");
     assert!(harness.query_by_label("Clearance Z").is_some());
 
-    // Lead in / Lead out is the level-ladder kinds': open it on the Contour, then show
+    // Lead in / Lead out is the level-ladder kinds': open it on the Pocket, then show
     // a Face (no ladder to link) - the tab falls back to Geometry; Heights stays.
     harness.get_by_label("Lead in / Lead out").click();
     harness.run();
@@ -1574,6 +1575,7 @@ fn every_registry_kind_gets_its_tab_bar() {
                 k.label,
             );
         }
+        if crate::op_groups::plan_b(kind) { continue; } // #5502: no tab bar
         let mut per_tab: Vec<(usize, Vec<String>)> = Vec::new();
         for (si, sname) in secs.iter().enumerate() {
             harness.state_mut().state.op_tab = si;
@@ -2298,15 +2300,15 @@ fn file_keys_queue_their_commands() {
         &mut harness,
         ctrl,
         Key::O,
-        |c| matches!(c, CommandKind::OpenModelDialog),
+        |c| matches!(c, CommandKind::OpenProjectDialog),
         "Ctrl+O",
     );
     expect(
         &mut harness,
-        ctrl_shift,
-        Key::O,
-        |c| matches!(c, CommandKind::OpenProjectDialog),
-        "Ctrl+Shift+O",
+        ctrl,
+        Key::I,
+        |c| matches!(c, CommandKind::OpenModelDialog),
+        "Ctrl+I",
     );
     expect(
         &mut harness,
@@ -2896,8 +2898,10 @@ fn tips_match_the_imgui_table() {
     // The command keys are the platform's: Cmd on macOS, Ctrl elsewhere.
     use crate::shortcut_keys::chord;
     let new_doc = format!("New document\t{}", chord("N"));
-    let model_open = format!("Open a mesh model\t{}", chord("O"));
-    let project_open = format!("Open a project\t{}", chord("Shift+O"));
+    let model_open = format!("Open a mesh model\t{}", chord("I"));
+    let project_open = format!("Open a project\t{}", chord("O"));
+    let run_tip = format!("Generate the selected operation\t{}", chord("G"));
+    let sim_tip = format!("Simulate tool moves (transport bar)\t{}", chord("M"));
     let save = format!("Save the project\t{}", chord("S"));
     let save_as = format!("Save the project under a new name\t{}", chord("Shift+S"));
     let post = format!("Post NC program (validation gate), then review it\t{}", chord("P"));
@@ -2916,11 +2920,11 @@ fn tips_match_the_imgui_table() {
         (Cmd::Tools, "Tool library"),
         (Cmd::Undo, undo.as_str()),
         (Cmd::Redo, redo.as_str()),
-        (Cmd::Run, "Generate the selected operation"),
+        (Cmd::Run, &run_tip),
         (Cmd::Delete, "Delete the selection\tDel"),
         (Cmd::Frame, "Frame all\tF"),
         (Cmd::Paths, "Show every cached toolpath"),
-        (Cmd::Simulate, "Simulate tool moves (transport bar)"),
+        (Cmd::Simulate, &sim_tip),
         (Cmd::Deviate, "Judge the program's stock against the model (deviation map)"),
         (
             Cmd::View,
@@ -3249,7 +3253,7 @@ fn the_nav_bar_drives_view_state() {
     set_pos(&mut harness, c + egui::vec2(30.0, 0.0));
     button_at(&mut harness, egui::PointerButton::Primary, c + egui::vec2(30.0, 0.0), false);
     harness.run_steps(2);
-    assert_ne!(harness.state().state.cam.yaw, 0.9, "the orbit must move yaw");
+    assert_ne!(harness.state().state.cam.yaw, -0.9, "the orbit must move yaw");
     let p = {
         let h = hud(harness.state());
         h.nav_rect(viewcube::Nav::Iso).center()
@@ -3257,18 +3261,15 @@ fn the_nav_bar_drives_view_state() {
     click_viewport(&mut harness, p);
     {
         let sh = harness.state();
-        assert_eq!(sh.state.cam.yaw, 0.9, "Iso is the house yaw, exactly");
+        assert_eq!(sh.state.cam.yaw, -0.9, "Iso is the house yaw, exactly");
         assert_eq!(sh.state.cam.pitch, 0.5);
     }
 
     // Wireframe: the same field the Solids radios own, flipped twice.
-    let p = {
-        let h = hud(harness.state());
-        h.nav_rect(viewcube::Nav::Wire).center()
-    };
-    click_viewport(&mut harness, p);
+    // #5892: Wireframe is no longer a default toolbar button; the press runs its command.
+    press_nav(&mut harness, viewcube::Nav::Wire);
     assert_eq!(harness.state().state.display, crate::state::DisplayMode::Wireframe);
-    click_viewport(&mut harness, p);
+    press_nav(&mut harness, viewcube::Nav::Wire);
     assert_eq!(
         harness.state().state.display,
         crate::state::DisplayMode::ShadedEdges
@@ -4996,10 +4997,13 @@ fn a_deleted_tool_marks_the_row_and_the_page_blocked() {
         let (rows, _) = panes::browser_rows(st);
         rows.iter()
             .find(|r| r.label == "Contour1")
-            .map(|r| r.suffix.clone())
+            .map(|r| {
+                let st = r.state.as_ref().expect("state column");
+                format!("{} {} {}", r.suffix, st.word, st.hover)
+            })
             .expect("the op row stays visible")
     };
-    assert!(!row_suffix(&harness.state().state).contains("BLOCKED"));
+    assert!(!row_suffix(&harness.state().state).contains("blocked"));
     harness
         .state_mut()
         .state
@@ -5007,14 +5011,14 @@ fn a_deleted_tool_marks_the_row_and_the_page_blocked() {
         .push_back(CommandKind::DeleteByName("EM-0600-4FL".into()));
     harness.run();
     let suffix = row_suffix(&harness.state().state);
-    assert!(suffix.contains("BLOCKED") && suffix.contains(why), "{suffix}");
-    let page = format!("Blocked · {why}");
-    assert!(harness.query_by_label_contains(&page).is_some(), "the page names the block");
+    assert!(suffix.contains("blocked") && suffix.contains(why), "{suffix}");
+    // #5502: the Contour band shows the word, the reason in its sub line.
+    assert!(harness.query_by_label("Blocked").is_some() && harness.query_by_label_contains(why).is_some(), "the page names the block");
 
     harness.state_mut().state.pending.push_back(CommandKind::Undo);
     harness.run();
     let suffix = row_suffix(&harness.state().state);
-    assert!(!suffix.contains("BLOCKED") && suffix.contains("POST REFUSED"), "the seed is refused, not blocked: {suffix}");
+    assert!(!suffix.contains("blocked") && suffix.contains("refused"), "the seed is refused, not blocked: {suffix}");
     assert!(harness.query_by_label_contains("Status: BLOCKED").is_none(), "undo clears the page");
 }
 
@@ -5298,11 +5302,15 @@ fn operation_menu_suppresses_and_sets_the_after_action() {
 fn rename_button_edits_the_browser_label_through_the_command() {
     let mut harness = shell_harness();
     harness.run();
+    harness.get_by_label(super::op_page::MENU_NAME).click(); harness.run(); // #5502: the more-menu
     harness.get_by_label("Rename").click();
     harness.run();
     assert_eq!(harness.state().state.rename_draft.as_ref().map(|(key, _)| key.as_str()), Some("Contour1"));
+    // The ribbon's command search (#5499) is a text input too: skip it.
+    use egui_kittest::kittest::NodeT as _;
+    let not_search = |n: &egui_kittest::Node<'_>| n.accesskit_node().label().as_deref() != Some(panes::SEARCH_NAME);
     let field = harness.get_all_by_role(egui::accesskit::Role::TextInput)
-        .next().expect("rename field under Name");
+        .find(not_search).expect("rename field under Name");
     field.click();
     harness.run();
     harness.input_mut().events.push(Event::ModifiersChanged(Modifiers::COMMAND));
@@ -5313,7 +5321,7 @@ fn rename_button_edits_the_browser_label_through_the_command() {
     harness.run();
     harness.input_mut().events.push(Event::ModifiersChanged(Modifiers::NONE));
     harness.get_all_by_role(egui::accesskit::Role::TextInput)
-        .next().expect("focused rename field")
+        .find(not_search).expect("focused rename field")
         .type_text("Finish contour");
     harness.run();
     let apply = harness.get_by_label("Apply name").rect().center();
@@ -5363,7 +5371,7 @@ fn vertex_mode_hover_and_click_pick_a_corner() {
     let (_, corner, p) = best.expect("the block shows a corner to the default camera");
 
     // Hover a couple of px off the corner: still within the pick radius.
-    set_pos(&mut harness, p + egui::vec2(2.0, 1.0));
+    set_pos(&mut harness, p + egui::vec2(-2.0, 1.0));
     let hovered = harness.state().state.hover.clone().expect("the corner lights under the cursor");
     assert_eq!(hovered.entity, "Block");
     let Some(FeatureSel::Vertex(hid)) = hovered.feature else {
@@ -5486,21 +5494,7 @@ fn a_lathe_over_a_mill_post_offers_the_lathe_post_and_rides_undo() {
 }
 
 
-#[test]
-fn clipboard_keeps_review_notes_after_source_is_deleted() {
-    let mut shell = ShellUi::seeded();
-    let source = model::find_by_name(&shell.state.world, "Contour1").expect("source");
-    let mut meta = model::operation_meta_of(&shell.state.world, &source);
-    meta.needs_review = vec!["Legacy rest settings were dropped".into()];
-    source.entity_view(&shell.state.world).set(meta.clone());
-    shell.state.copy_operation("Contour1");
-    shell.state.history.execute(&shell.state.world,
-        camcraft_app::commands::DeleteOperation::new(&shell.state.world, "Contour1").expect("delete source"));
-    shell.state.paste_operation();
-    shell.state.drain_actions();
-    let copy = model::find_by_name(&shell.state.world, "Contour1 Copy").expect("copy");
-    assert_eq!(model::operation_meta_of(&shell.state.world, &copy).needs_review, meta.needs_review);
-}
+mod clipboard_review_notes;
 
 mod dropdown_icon_rows;
 mod dropdown_theme;

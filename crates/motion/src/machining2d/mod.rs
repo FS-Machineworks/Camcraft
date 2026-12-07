@@ -40,6 +40,7 @@ mod chamfer_body_walls;
 mod chamfer_open;
 mod chamfer_ride;
 mod chamfer_side;
+mod chamfer_wall;
 mod circular;
 mod circular_helix;
 mod thread_mill;
@@ -79,11 +80,13 @@ mod contour_step;
 mod contour_wall_ramp;
 mod contour_whole;
 mod contour_whole_fence;
+mod contour_whole_finish;
 mod contour_whole_reach;
 mod contour_whole_slice;
 mod air_entry;
 mod descent;
 mod descent_dive;
+mod descent_helix;
 mod descent_xy;
 mod entry_warn;
 mod equal_steps;
@@ -190,7 +193,7 @@ pub use bore_helix::{
 pub use bore_core::{bore_core_gap, bore_floor_reach, bore_leaves_core, cutting_radius_at, max_bore_diameter};
 pub use chamfer::{chamfer, chamfer_picked, chamfer_with_tolerance, ChamferParams};
 pub use chamfer_body::ChamferBody;
-pub use chamfer_open::{chamfer_open_runs, chamfer_open_runs_with_body};
+pub use chamfer_open::{chamfer_open_runs, chamfer_open_runs_on_edges, chamfer_open_runs_with_body};
 pub use chamfer_ride::{ride_loops as chamfer_ride_loops, wall_lean as chamfer_wall_lean};
 pub use circular::{circular, CircularParams};
 pub use contour::{contour, contour_on_bodies, contour_on_part, contour_on_picked, ContourParams, Lead, Side};
@@ -198,6 +201,7 @@ pub use contour_avoid::{contour_avoid, contour_on_bodies_avoid, contour_on_part_
 pub use contour_avoid_open::{contour_along_chain_avoid, contour_open_run_avoid, contour_open_run_sided_avoid};
 pub use contour_avoid_whole::contour_whole_bodies_with_avoid;
 pub use contour_whole::{contour_whole_bodies, contour_whole_bodies_with};
+pub use contour_whole_finish::contour_finish_whole;
 pub use contour_finish::{
     BandKind, ContourFinish, MAX_CONTOUR_SPRING_PASSES, MAX_FINISH_PASSES, PickedPart, RadialBand, contour_finish_bands, contour_finish_each,
     finish_feed_refusal, finish_schedule,
