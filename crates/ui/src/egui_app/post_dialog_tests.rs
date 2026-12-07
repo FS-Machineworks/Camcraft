@@ -15,6 +15,12 @@ use crate::egui_app::test_harness::Harness;
 use crate::state::{CommandKind, State};
 
 pub(super) fn frame(ui: &mut egui::Ui, st: &mut State) {
+    // The kit window draws kit faces: install them once per context (#5958).
+    let fonts = egui::Id::unique("post-dialog-tests-fonts");
+    if ui.ctx().data(|d| d.get_temp::<bool>(fonts)).is_none() {
+        super::theme::apply(ui.ctx());
+        ui.ctx().data_mut(|d| d.insert_temp(fonts, true));
+    }
     super::panes::shortcuts(ui, st);
     st.drain_actions();
     super::post_dialog::window(ui.ctx(), st);
@@ -30,8 +36,10 @@ fn desktop_post_command_opens_dialog_and_applies_declared_script_options_undoabl
     state.drain_actions();
     assert!(state.post_dialog.is_some(), "PostProgramDialog opens in-app Post dialog on desktop");
 
+    // The kit window is as high as the screen allows and scrolls its body
+    // under a fixed footer: the screen is high enough for every row here.
     let mut h = Harness::builder()
-        .with_size(Vec2::new(1100.0, 900.0))
+        .with_size(Vec2::new(1100.0, 1300.0))
         .build_ui_state(frame, state);
     h.run();
 

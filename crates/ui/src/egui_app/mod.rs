@@ -409,6 +409,8 @@ mod program_info_tests;
 #[cfg(test)]
 mod post_dialog_tests;
 #[cfg(test)]
+mod post_dialog_keys_tests;
+#[cfg(test)]
 mod post_dialog_overflow_tests;
 #[cfg(test)]
 mod setup_post_gap_tests;
