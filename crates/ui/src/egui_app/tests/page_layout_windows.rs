@@ -182,6 +182,23 @@ fn layout_window_overwrite_prompt() {
 }
 
 #[test]
+fn layout_window_step_units_prompt() {
+    // #1874, #3659: a STEP file with no length unit opens the unit prompt.
+    let _g = snapshot_guard();
+    let mut h = shell_harness();
+    h.state_mut().state.step_units_ask =
+        Some(crate::state::StepUnitsAsk { path: std::path::PathBuf::from("plate.step"), as_fixture: None });
+    h.run_steps(3);
+    assert_modal_layout(
+        &h,
+        "step-units-prompt",
+        "STEP units modal",
+        &["Length unit", "Choose the unit that the model was drawn in. CamCraft does not guess the unit.", "Millimeters (mm)"],
+        "Cancel",
+    );
+}
+
+#[test]
 fn layout_window_dxf_units() {
     // #1863: a drawing with no $INSUNITS opens the units prompt.
     let _g = snapshot_guard();

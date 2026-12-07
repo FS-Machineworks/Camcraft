@@ -26,13 +26,28 @@ pub struct StepUnitsAsk {
 impl State {
     /// Ask for the length unit of `path` (the import was refused for it).
     pub(super) fn ask_step_units(&mut self, path: PathBuf, as_fixture: Option<Option<String>>) {
+        // #3659: a second file never replaces the question of the first; the
+        // same file asks once (by path).
+        let known = self.step_units_ask.iter().chain(self.step_units_waiting.iter()).any(|a| a.path == path);
+        if known {
+            return;
+        }
         self.status = format!("{} states no length unit - choose the unit it was drawn in", file_label(&path));
         let ask = StepUnitsAsk { path, as_fixture };
         if self.step_units_ask.is_none() {
             self.step_units_ask = Some(ask);
-        } else if self.step_units_ask.as_ref() != Some(&ask) && !self.step_units_waiting.contains(&ask) {
-            // #3659: a second file never replaces the question of the first.
+        } else {
             self.step_units_waiting.push_back(ask);
+        }
+    }
+
+    /// Show the next waiting question when none is on screen. Called when an
+    /// import has landed (or the previous question was cancelled), never while
+    /// a re-import runs: the fixture binding of the next file must not reach
+    /// the import in flight (#3659, #3166 review).
+    pub(super) fn promote_step_units_question(&mut self) {
+        if self.step_units_ask.is_none() {
+            self.step_units_ask = self.step_units_waiting.pop_front();
         }
     }
 
@@ -40,9 +55,9 @@ impl State {
     /// with `None`, import nothing. Without a question it does nothing.
     pub(crate) fn resolve_step_units(&mut self, unit: Option<Unit>) {
         let Some(ask) = self.step_units_ask.take() else { return };
-        self.step_units_ask = self.step_units_waiting.pop_front();
         let Some(unit) = unit else {
             self.status = format!("import of {} cancelled: the file states no length unit", file_label(&ask.path));
+            self.promote_step_units_question();
             return;
         };
         self.import_as_fixture = ask.as_fixture;

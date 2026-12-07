@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use camcraft_app::model;
 use camcraft_app::units::Unit;
 
-use crate::state::{CommandKind, State};
+use crate::state::{CommandKind, State, StepUnitsAsk};
 
 fn testdata(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(name)
@@ -149,4 +149,19 @@ fn two_unitless_files_opened_back_to_back_ask_in_order_and_lose_none() {
     state.pending.push_back(CommandKind::ResolveStepUnits(None));
     settle(&mut state);
     assert!(state.step_units_ask.is_none(), "both questions are answered");
+}
+
+#[test]
+fn the_next_question_waits_until_the_answered_file_is_imported_and_keeps_its_own_binding() {
+    // #3659 / #3166 review: the second question is not shown while the
+    // first file's re-import runs, so its fixture binding cannot reach it.
+    let (first, second) = (unitless_file("race-a"), unitless_file("race-b"));
+    let mut state = State::new();
+    state.step_units_ask = Some(StepUnitsAsk { path: first.clone(), as_fixture: Some(Some("a".into())) });
+    state.step_units_waiting.push_back(StepUnitsAsk { path: second.clone(), as_fixture: Some(Some("b".into())) });
+    state.resolve_step_units(Some(Unit::Inches));
+    assert_eq!(state.import_as_fixture, Some(Some("a".into())), "the first import carries its own binding");
+    assert!(state.step_units_ask.is_none(), "the next question is not shown while the re-import runs");
+    settle(&mut state);
+    assert_eq!(state.step_units_ask.as_ref().map(|a| a.path.clone()), Some(second), "it follows once the import landed");
 }

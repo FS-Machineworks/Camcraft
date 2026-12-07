@@ -3,7 +3,7 @@
 //! with only CamCraft's message inside. The prompts (`unsaved_prompt`,
 //! `overwrite_prompt`, `step_units_prompt`, `dxf_units_dialog`) answer through
 //! the command queue; this helper only turns the kit's answer into one value.
-//! Escape and the close button are Cancel; Enter is the `selected` action.
+//! Escape and the close button are Cancel; Enter answers `Ok`, the primary.
 //!
 //! Provenance: our own glue over the kit's public `Confirm`; no vendor material.
 

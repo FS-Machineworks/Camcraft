@@ -26,15 +26,27 @@ fn overwrite_prompt_offers_its_three_answers_through_the_kit() {
     }
 }
 
+/// One Enter press as the shell receives it, then exactly one frame, so the
+/// queue still holds what the prompt answered.
+fn press_enter_once(h: &mut Harness<'static, ShellUi>) {
+    h.input_mut().events.push(egui::Event::Key {
+        key: egui::Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.step();
+}
+
 #[test]
 fn enter_on_the_overwrite_prompt_answers_save_as_and_never_overwrites() {
     let mut h = held_overwrite();
-    h.key_press(egui::Key::Enter);
-    h.run_steps(3);
+    press_enter_once(&mut h);
     let st = &h.state().state;
     assert!(st.save_guard.held.is_none(), "the prompt is answered");
-    assert!(!st.status.starts_with("save cancelled"), "Enter is Save As, not Cancel: {}", st.status);
-    assert!(!std::path::Path::new("job.camproj").exists(), "Enter wrote nothing over the file");
+    assert!(st.pending.iter().any(|c| matches!(c, CommandKind::SaveProjectAsDialog)), "Enter answers Save As");
+    assert!(!st.pending.iter().any(|c| matches!(c, CommandKind::SaveProjectFile(_))), "Enter queued no write over the file");
 }
 
 #[test]
@@ -75,6 +87,25 @@ fn the_dxf_prompt_states_both_readings_and_cancel_places_nothing() {
     assert!(h.query_by_label_contains("Read in millimeters").is_some());
     assert!(h.state().state.dxf_units_prompt.is_some());
     h.get_by_label("Cancel").click();
-    h.run_steps(3);
-    assert!(h.state().state.dxf_units_prompt.is_none(), "Cancel closes the question");
+    h.step();
+    let queued = h.state().state.pending.iter().any(|c| matches!(c, CommandKind::ResolveDxfUnits(None)));
+    assert!(queued, "Cancel places nothing");
+}
+
+/// The unit that reaches the queue is the unit of the button that was pressed.
+fn dxf_answer(label: &str) -> Option<Option<camcraft_app::units::Unit>> {
+    let mut h = dxf_prompt();
+    h.get_by_label(label).click();
+    h.step();
+    h.state().state.pending.iter().find_map(|c| match c {
+        CommandKind::ResolveDxfUnits(u) => Some(*u),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_dxf_buttons_queue_their_own_unit() {
+    use camcraft_app::units::Unit;
+    assert_eq!(dxf_answer("Millimeters"), Some(Some(Unit::Millimeters)));
+    assert_eq!(dxf_answer("Inches"), Some(Some(Unit::Inches)));
 }
