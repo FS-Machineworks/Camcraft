@@ -94,6 +94,8 @@ enum Pick {
     New,
     Open,
     Back,
+    /// The rail's row of the page that is already shown: nothing to do.
+    Stay,
 }
 
 /// The rail's one entry, and the page's id in the kit's registry.
@@ -102,6 +104,14 @@ const RAIL_HOME: &str = "start:home";
 /// The kit's tile for one action.
 fn tile(id: &'static str, icon: &'static str, title: &'static str, hint: &'static str, primary: bool, chosen: Pick) -> Tile<'static, Pick> {
     Tile { id: id.into(), icon: icon.into(), title: title.into(), hint: hint.into(), primary, chosen }
+}
+
+/// Whether Escape is the Back row's key now. Not while Open's
+/// unsaved-changes prompt is up (Escape is its Cancel), nor while the Tips
+/// window is up over the page (Escape is for that window). The kit itself
+/// leaves Escape alone while an egui popup or a kit menu is open.
+fn escape_is_back(state: &State) -> bool {
+    state.unsaved_prompt.is_none() && !state.tips_open
 }
 
 /// The page, in place of the dock: the kit draws it, and what it returns
@@ -128,8 +138,8 @@ pub(super) fn page(ui: &mut Ui, state: &mut State) {
         id: "start",
         name: TITLE.into(),
         interactive: true,
-        back: Some(Back { template: format!("{BACK} {{name}}").into(), document: document.into(), shortcut: "Esc".into(), chosen: Pick::Back, escape: state.unsaved_prompt.is_none() }),
-        rail: vec![RailItem::Entry(RailEntry { id: RAIL_HOME.into(), label: TITLE.into(), shortcut: "".into(), selected: true, enabled: true, chosen: Pick::Back })],
+        back: Some(Back { template: format!("{BACK} {{name}}").into(), document: document.into(), shortcut: "Esc".into(), chosen: Pick::Back, escape: escape_is_back(state) }),
+        rail: vec![RailItem::Entry(RailEntry { id: RAIL_HOME.into(), label: TITLE.into(), shortcut: "".into(), selected: true, enabled: true, chosen: Pick::Stay })],
         title: TITLE.into(),
         hint: tip.as_deref().map_or(Cow::Borrowed("Open a project or start a new one"), Cow::Borrowed),
         error: None,
@@ -157,6 +167,6 @@ pub(super) fn page(ui: &mut Ui, state: &mut State) {
         Some(Pick::New) => actions::new_document(state),
         Some(Pick::Open) => actions::open_project(state),
         Some(Pick::Back) => close(state),
-        None => {}
+        Some(Pick::Stay) | None => {}
     }
 }

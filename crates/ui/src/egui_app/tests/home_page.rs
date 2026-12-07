@@ -220,6 +220,34 @@ fn escape_closes_the_start_page_like_back() {
     assert!(h.query_by_role_and_label(Role::Pane, "Properties").is_some(), "the dock is back");
 }
 
+/// #5961: with the Tips window up over the page, Escape is not Back: the
+/// page stays.
+#[test]
+fn escape_with_the_tips_window_up_leaves_the_page() {
+    let (mut h, _) = with_recent("esc-tips");
+    press_home(&mut h);
+    h.state_mut().state.tips_open = true;
+    h.run_steps(2);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert!(page_up(&h), "Escape did not close the page behind the Tips window");
+}
+
+/// #5961: the rail's one row is the page that is shown; a click on it is not
+/// Back and the page stays.
+#[test]
+fn a_click_on_the_selected_rail_row_keeps_the_page() {
+    let (mut h, _) = with_recent("rail");
+    press_home(&mut h);
+    let rows = h.get_all_by_label(TITLE).count();
+    assert!(rows >= 1, "the rail row is on the page");
+    for ix in 0..rows {
+        h.get_all_by_label(TITLE).nth(ix).expect("row").click();
+        h.run_steps(3);
+        assert!(page_up(&h), "a click on a `{TITLE}` row left the page up");
+    }
+}
+
 /// #5961 screenshot capture (run by hand): the page over two recent
 /// projects, written as a PNG to `CAMCRAFT_HOME_SHOT`. The before and
 /// after heads run this same test.
