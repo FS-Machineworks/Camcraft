@@ -239,7 +239,7 @@ pub fn ribbon(
         }
     }
     // The recent-files lists under Open and Model (#662): recent_drop.rs.
-    crate::egui_app::recent_drop::draw(ui, state, pal, base.with("recent-drop"), &cells, body);
+    crate::egui_app::recent_drop::draw(ui, state, base.with("recent-drop"), &cells, body);
     // The source/build label is the rightmost toolbar item. At small window
     // widths it contracts to version plus source, then version alone; the
     // full text remains available on hover.
