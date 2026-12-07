@@ -232,7 +232,8 @@ pub fn kit_palette(t: &Tokens) -> Sc {
     k.form_ink = t.text;
     k.form_dim = t.text_dim;
     // A theme file has no card fill of its own: SolidCraft's default for a
-    // theme file that omits it, from the ink above (#5956).
+    // theme file that omits it, from the ink above and the built-in
+    // `dialog_body` of this ground (no CamCraft surface draws it yet, #5956).
     k.card_fill = k.derived_card_fill();
     k.font_label = t.font_label;
     k.space_14 = t.style(&egui::Style::default()).spacing.icon_width;

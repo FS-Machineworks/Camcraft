@@ -41,7 +41,7 @@ between the two revs; egui and winit unchanged):
 |---|---|---|
 | 25c0dfe96f | cards fill from `card_fill`; built-in values equal the old `table_fill` | none on the built-ins; a theme file gets the derived fill |
 | 6872e8e355 | accent recipe; the default also tints manipulators and the add preview | none: CamCraft draws neither from the kit tokens |
-| a895c3a92d | kit number fields accept a typed fraction (`3/4`, `1 1/2`) as its value | small: such text in a kit number field is a value, not an error |
+| a895c3a92d | kit number fields accept a typed fraction (`3/4`, `1 1/2`) as its value | CamCraft's numeric fields (`fields_numeric::add`, every feed, depth, stepover, offset, tool and setup field) commit it, where the old rev refused it. The fraction is read in the field's display unit: `3/4` in an mm field is 0.75 mm, in an inch field 3/4 in (19.05 mm). `3/0`, `1/2/3` and an overflow are refused by name; the field range still clamps. Pinned by `egui_app::tests::numeric_fraction` |
 | 4f281d6596, 69cc29fa42 | suggestion popups sized to the screen; menu heading drawing | small: popup sizing only |
 | a30899ec1f, 2685f71fb4 | sketch dimension colours changed in Dark and Light | none: CamCraft has no sketch UI |
 | others (ribbon gallery, principal axes, hover feature edge, nav bar, compass, assistant tab dots) | additions | none: not called |
@@ -49,6 +49,11 @@ between the two revs; egui and winit unchanged):
 No built-in token that CamCraft draws with (accent, panel, text, border,
 control, radius, spacing, font) changed value, so the main window looks the
 same in Dark and Light (screenshots in the PR).
+Upstream also changed drawing code of kit controls without a token
+change: a checked checkbox inks in `form_primary` (was `form_ink`), compact
+buttons centre their glyph, the shortcut chip draws differently, and the
+registry's dialog handle reads "OK" for "Done". Pixels of kit checkboxes
+and buttons in dialogs can change; the main window renders byte-identical.
 
 **Dropped.** Taking new kit features (the Appearance page, `CardSurface`,
 table density) in this PR: they belong to their own slices (#5957, #5964).
