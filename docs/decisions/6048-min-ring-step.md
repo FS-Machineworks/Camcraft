@@ -132,3 +132,23 @@ post.
    captured again here and the comment names the #6048 bump. The
    save/reopen half of the test passed with the stale constants: only the
    pin moved, not the cache path.
+8. **The second main merge; the head re-gates on the merged tree.** Main
+   moved twice during the round: 3627077b0 -> 7352432d6 (#5821's scoped
+   air-stock salt, #5922's carried-stock peck floor, kit work) and on to
+   f218c0776 (#5958's kit Post dialog; a UI-only delta). The review asked
+   for a quick plan on a green main. The #5821 salt also touches
+   `pass_start_stock.rs` and the new `stamp_air_stock.rs`, the light
+   lane's `pocket_pass_start` and `offset_pass_start` territory, so the
+   light rows of 27f47f071 do not carry to a merged tree. The branch
+   merges f218c0776 - clean; the delta since 7352432d6 touches only
+   `crates/ui` and docs - and the quick gate and the light lane re-run on
+   the merged tree.
+   **The salt moves none of this branch's pins.** #5821's salt writes for
+   the `Pocket`, `Offset2D` and `Adaptive2D` kinds only, and only on
+   `FromModel` stock (`stamp_air_stock::applies`); its own test pins that
+   a Contour keeps its stamp. The three compat baselines are Contour. The
+   deburr and wire pins are Deburr and Wire kinds. The catalog and
+   first-part fixtures do not match `applies()`: `examples/` is untouched
+   across the whole main move, and main stayed green with the salt code
+   already in it. The merged-tree gate re-runs the catalog and first-part
+   suites on the v6 stamps against the salt code; the rows are in the PR.
