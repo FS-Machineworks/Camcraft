@@ -74,9 +74,9 @@ fn off_is_the_house_look_exactly() {
     assert_eq!(off.unjudged, [0.45, 0.46, 0.48]);
     assert_eq!(off.select_hot, [0.98, 0.72, 0.20]);
     assert_eq!(off.select_warm, [0.55, 0.35, 0.05]);
-    assert_eq!(off.feed, crate::interact::FEED_RGB);
-    assert_eq!(off.rapid, crate::interact::RAPID_RGB);
-    assert_eq!(off.plunge, crate::interact::PLUNGE_RGB);
+    assert_eq!(off.feed, [0.20, 0.85, 0.35]);
+    assert_eq!(off.rapid, [0.30, 0.50, 0.95]);
+    assert_eq!(off.plunge, [0.92, 0.30, 0.25]);
     assert_eq!(colorvision::ink(off.rest), egui::Color32::from_rgb(250, 184, 51));
     assert_eq!(colorvision::ink(off.gouge), egui::Color32::from_rgb(230, 46, 36));
     for t in [Tokens::DARK, Tokens::LIGHT] {
