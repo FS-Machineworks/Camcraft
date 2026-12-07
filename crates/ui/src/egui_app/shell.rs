@@ -429,9 +429,12 @@ fn viewport_panel(
     // global pointer coords imgui's viewport_rect fed the raw-event path.
     let ([rx0, ry0], [rx1, ry1]) = (parr(resp.rect.min), parr(resp.rect.max));
     state.viewport_rect = ([rx0, ry0], [rx1, ry1]);
-    if let (Some(card), Some(sc)) = (card, &sim_script)
-        && super::playback_card::draw(ui, state, card, sc)
-    {
+    let stopped = match (card, &sim_script) {
+        (Some(card), Some(sc)) => super::playback_card::draw(ui, state, card, sc),
+        (None, Some(sc)) => super::playback_card::draw_bare(ui, state, at, sc),
+        _ => false,
+    };
+    if stopped {
         state.sim = None;
     }
     if let (Some(sim), Some(sc)) = (state.sim, &sim_script)
