@@ -99,8 +99,9 @@ fn layout_page_operation_pocket_at_1366() {
     let mut h = laptop();
     h.get_by_role_and_label(Role::Button, "Operations menu").click();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Milling 2D").hover();
-    h.run_steps(2);
+    // #5959: a click opens the kit flyout; it measures for a frame.
+    h.get_by_role_and_label(Role::Button, "Milling 2D").click();
+    h.run_steps(4);
     h.get_by_role_and_label(Role::Button, "Pocket").click();
     h.run_steps(4);
     let all = texts(&h);
