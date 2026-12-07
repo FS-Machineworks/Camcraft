@@ -4729,6 +4729,15 @@ impl State {
         self.theme_key = next.clone();
         match theme_files::resolve(&mut self.theme_cache, &next) {
             Ok((tokens, notes)) => {
+                // #5964: the colour-vision gate holds on every theme. A
+                // theme that the active remap cannot read (its warning or
+                // refusal text, as that eye sees it) is refused by name,
+                // as a remap that the theme cannot carry is refused.
+                let mode = camcraft_app::commands::color_vision_of(&self.world);
+                if let Some(why) = crate::egui_app::colorvision::gate(mode, &tokens) {
+                    self.status = format!("theme refused: {why} (keeping the current look)");
+                    return;
+                }
                 theme::set_current(&tokens);
                 theme::apply(ctx);
                 if !notes.is_empty() {
@@ -4744,7 +4753,8 @@ impl State {
         }
     }
 
-    /// The switcher's rows (M6.1 C): the two built-ins, the discovered
+    /// The switcher's rows (M6.1 C): the two built-ins, the kit's
+    /// built-in themes (#5964), the discovered
     /// files (label: the descriptor name when it parses, the file stem
     /// when it does not - a listed file is pickable enough to name why
     /// not), and Browse for anywhere else. Labels are screen furniture;
@@ -4758,6 +4768,11 @@ impl State {
                 CommandKind::SelectTheme(ThemeRef::Named("light".into())),
             ),
         ];
+        // #5964: the kit's built-in themes, in the kit's order.
+        theme_files::install();
+        for k in theme_files::kit_themes() {
+            rows.push((k.name.clone(), CommandKind::SelectTheme(ThemeRef::Named(k.id.clone()))));
+        }
         for path in &self.theme_paths {
             let label = match self.theme_cache.peek_label(path) {
                 Some(name) => name,
@@ -5066,12 +5081,10 @@ fn pick_post_file() -> Option<PathBuf> {
         .pick_file()
 }
 
+/// A built-in theme name as the switcher shows it: a kit theme's own
+/// name, else the name capitalised (#5964).
 fn titled(s: &str) -> String {
-    let mut chars = s.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-        None => String::new(),
-    }
+    theme_files::named_label(s)
 }
 
 fn pick_theme_file() -> Option<PathBuf> {

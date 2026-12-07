@@ -120,17 +120,79 @@ fn rgb(c: egui::Color32) -> [f64; 3] {
 fn every_remap_keeps_warning_and_error_text_readable_and_apart() {
     for mode in REMAPS {
         for (col, t) in [("dark", Tokens::DARK), ("light", Tokens::LIGHT)] {
-            assert_eq!(colorvision::text_gate(mode, &t), None, "{mode:?} {col}");
-            let inks = colorvision::palette(mode).text_on(t.ink);
-            for c in [inks.warn, inks.error, inks.missing] {
-                for bg in [t.ink, t.ink_alt] {
-                    let r = contrast::ratio(colorvision::seen_ink(c, mode), colorvision::seen_ink(bg, mode));
-                    assert!(r >= contrast::BODY, "{mode:?} {col}: {c:?} on {bg:?} reads {r:.2}:1");
-                }
+            assert_eq!(text_failures(mode, col, &t), Vec::<String>::new());
+        }
+    }
+}
+
+/// The colour-vision text gate of one table under one remap: each failing
+/// check by name (WCAG body tier for the warning, refusal and missing inks
+/// on both page grounds; CIEDE2000 `MIN_DE00` for the text pairs).
+fn text_failures(mode: ColorVision, col: &str, t: &Tokens) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(why) = colorvision::text_gate(mode, t) {
+        out.push(format!("{mode:?} {col}: {why}"));
+    }
+    let inks = colorvision::palette(mode).text_on(t.ink);
+    for c in [inks.warn, inks.error, inks.missing] {
+        for bg in [t.ink, t.ink_alt] {
+            let r = contrast::ratio(colorvision::seen_ink(c, mode), colorvision::seen_ink(bg, mode));
+            if r < contrast::BODY {
+                out.push(format!("{mode:?} {col}: {c:?} on {bg:?} reads {r:.2}:1"));
             }
-            for (name, a, b) in colorvision::palette(mode).text_pairs(&t) {
-                let d = cvd::seen_apart(rgb(a), rgb(b), mode);
-                assert!(d >= MIN_DE00, "{mode:?} {col} {name}: CIEDE2000 {d:.1}");
+        }
+    }
+    for (name, a, b) in colorvision::palette(mode).text_pairs(t) {
+        let d = cvd::seen_apart(rgb(a), rgb(b), mode);
+        if d < MIN_DE00 {
+            out.push(format!("{mode:?} {col} {name}: CIEDE2000 {d:.1}"));
+        }
+    }
+    out
+}
+
+/// #5964: the colour-vision gate holds on every theme the switcher can
+/// wear. Dark, Light and each committed theme file clear it under each
+/// remap; each kit theme reads in Off, and under a remap it either clears
+/// the gate or the shell refuses to wear it there, by name, keeping the
+/// current look (no kit colour is changed locally).
+#[test]
+fn every_theme_clears_the_colour_vision_gate() {
+    use super::theme_files;
+    theme_files::install();
+    let mut house: Vec<(String, Tokens)> = vec![("dark".into(), Tokens::DARK), ("light".into(), Tokens::LIGHT)];
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/themes");
+    let (files, _) = theme_files::discover(&dir);
+    assert!(files.len() >= 2, "the committed theme files are found in {dir:?}");
+    for path in files {
+        let theme = theme_files::load(&path).unwrap_or_else(|e| panic!("{e}"));
+        house.push((path.display().to_string(), theme.tokens));
+    }
+    let mut failures = Vec::new();
+    for mode in REMAPS {
+        for (col, t) in &house {
+            failures.extend(text_failures(mode, col, t));
+        }
+    }
+    assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
+
+    let kit = theme_files::kit_themes();
+    let refused = theme_files::builtin_refusals().len();
+    assert_eq!(kit.len() + refused, solidcraft_look::themes::BUILTIN.len(), "every kit theme is listed or refused");
+    let ctx = egui::Context::default();
+    for k in kit {
+        assert_eq!(colorvision::gate(ColorVision::Off, &k.tokens), None, "{} reads in Off", k.id);
+        for mode in REMAPS {
+            let mut state = State::new();
+            camcraft_app::commands::color_vision_set(&state.world, mode);
+            camcraft_app::commands::theme_set(&state.world, &camcraft_app::schema::ThemeRef::Named(k.id.clone()));
+            super::theme::set_current(&Tokens::DARK);
+            state.sync_theme(&ctx);
+            if colorvision::gate(mode, &k.tokens).is_none() {
+                assert_eq!(super::theme::current(), k.tokens, "{} worn under {mode:?}", k.id);
+            } else {
+                assert_eq!(super::theme::current(), Tokens::DARK, "{} not worn under {mode:?}", k.id);
+                assert!(state.status.starts_with("theme refused: "), "{}: {}", k.id, state.status);
             }
         }
     }
