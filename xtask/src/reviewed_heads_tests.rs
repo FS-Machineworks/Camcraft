@@ -34,14 +34,12 @@ fn marker_without_agent_counts_only_before_rule_from() {
     let legacy_before = ReviewRecord {
         author: "mkinney".into(),
         editor: None,
-        last_edited_at: None,
         timestamp: "2026-11-30T10:00:00Z".into(),
         body: format!("<!-- pr-reviewer: {HEAD} -->\nReady to merge"),
     };
     let legacy_after = ReviewRecord {
         author: "qsmits".into(),
         editor: None,
-        last_edited_at: None,
         timestamp: "2026-12-02T10:00:00Z".into(),
         body: format!("<!-- pr-reviewer: {HEAD} -->\nReady to merge"),
     };
@@ -57,7 +55,6 @@ fn author_own_agent_id_is_ignored() {
     let same_agent = ReviewRecord {
         author: "mkinney".into(),
         editor: None,
-        last_edited_at: None,
         timestamp: "2026-12-05T01:00:00Z".into(),
         body: good_body("worker-1", "normal"),
     };
@@ -72,7 +69,6 @@ fn p1_pr_with_one_review_needs_two_including_when_p1_was_removed_after_open() {
     let rev = ReviewRecord {
         author: "mkinney".into(),
         editor: None,
-        last_edited_at: None,
         timestamp: "2026-12-05T01:00:00Z".into(),
         body: good_body("rev-1", "safety floor"),
     };
@@ -97,7 +93,6 @@ fn record_edited_by_different_account_is_ignored() {
     let edited = ReviewRecord {
         author: "mkinney".into(),
         editor: Some("paulsvc".into()),
-        last_edited_at: Some("2026-12-05T02:00:00Z".into()),
         timestamp: "2026-12-05T01:00:00Z".into(),
         body: good_body("rev-1", "normal"),
     };
@@ -112,11 +107,16 @@ fn missing_evidence_rows_or_not_built_is_ignored() {
     let no_table = ReviewRecord {
         author: "mkinney".into(),
         editor: None,
-        last_edited_at: None,
         timestamp: "2026-12-05T01:00:00Z".into(),
         body: format!("<!-- pr-reviewer: {HEAD} -->\nAgent: rev-1 · mkinney\nLevel: normal\nReady to merge"),
     };
     let p = pr("Agent: worker-1 · paulsvc\nFixes #100", &["crates/app/src/lib.rs"], vec![no_table]);
     let c = count_pr(&p, &collabs(), RULE_FROM, &BTreeSet::new());
     assert_eq!(c.have, 0);
+}
+
+#[test]
+fn is_safety_pr_includes_geometry() {
+    assert!(crate::reviewed_heads::is_safety_pr(&["crates/geometry/src/lib.rs".into()]));
+    assert!(!crate::reviewed_heads::is_safety_pr(&["crates/app/src/lib.rs".into()]));
 }

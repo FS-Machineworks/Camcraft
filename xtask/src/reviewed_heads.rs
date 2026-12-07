@@ -14,7 +14,6 @@ use regex::Regex;
 pub struct ReviewRecord {
     pub author: String,
     pub editor: Option<String>,
-    pub last_edited_at: Option<String>,
     pub timestamp: String,
     pub body: String,
 }
@@ -69,7 +68,7 @@ pub fn linked_issues(body: &str) -> Vec<u32> {
 pub fn is_safety_pr(files: &[String]) -> bool {
     files.iter().any(|p| {
         p.starts_with("assets/posts/")
-            || ["motion", "pathkernel", "sim", "post", "gcode", "cl"]
+            || ["motion", "pathkernel", "sim", "post", "gcode", "cl", "geometry"]
                 .iter()
                 .any(|k| p.starts_with(&format!("crates/{k}/")))
     })
@@ -139,7 +138,6 @@ pub fn count_pr(
         {
             continue;
         }
-        let _ = &rec.last_edited_at;
         let Some(agent) = extract_agent(&rec.body) else {
             if !rec.timestamp.is_empty() && rec.timestamp.as_str() < rule_from {
                 counted.insert(format!("old:{}", rec.author));
@@ -226,32 +224,37 @@ pub fn run(repo: Option<&str>, filter_pr: Option<u32>, mut gh: impl FnMut(&[&str
 
     let mut prs = Vec::new();
     let mut timeline_cache: BTreeMap<u32, Vec<(String, String, String)>> = BTreeMap::new();
-    let query = "query($owner:String!, $name:String!, $number:Int!) { repository(owner:$owner, name:$name) { pullRequest(number:$number) { number isDraft state createdAt headRefOid body author { login } files(first:100) { nodes { path } } reviews(first:100) { nodes { author { login } editor { login } lastEditedAt submittedAt body } } comments(first:100) { nodes { author { login } editor { login } lastEditedAt createdAt body } } } } }";
-    let jq_pr = ".data.repository.pullRequest | select(.isDraft|not) | select(.state==\"OPEN\") | [\"PR\", (.number|tostring), (.author.login // \"\"), .headRefOid, .createdAt, (.files.nodes|map(.path)|join(\"\\u001f\")), (.body|@base64)] | @tsv";
-    let jq_recs = ".data.repository.pullRequest | ((.reviews.nodes[] | [\"REC\", (.author.login // \"\"), (.editor.login // \"\"), (.lastEditedAt // \"\"), (.submittedAt // \"\"), (.body|@base64)]), (.comments.nodes[] | [\"REC\", (.author.login // \"\"), (.editor.login // \"\"), (.lastEditedAt // \"\"), (.createdAt // \"\"), (.body|@base64)])) | @tsv";
+    let query = "query($owner:String!, $name:String!, $number:Int!) { repository(owner:$owner, name:$name) { pullRequest(number:$number) { number isDraft state createdAt headRefOid body author { login } files(first:100) { pageInfo { hasNextPage } nodes { path } } reviews(first:100) { pageInfo { hasNextPage } nodes { author { login } editor { login } submittedAt body } } comments(first:100) { pageInfo { hasNextPage } nodes { author { login } editor { login } createdAt body } } } } }";
+    let jq_pr = ".data.repository.pullRequest | select(.isDraft|not) | select(.state==\"OPEN\") | [\"PR\", (.number|tostring), (.author.login // \"\"), .headRefOid, .createdAt, ((.files.pageInfo.hasNextPage or .reviews.pageInfo.hasNextPage or .comments.pageInfo.hasNextPage)|tostring), (.files.nodes|map(.path)|join(\"\\u001f\")), (.body|@base64)] | @tsv";
+    let jq_recs = ".data.repository.pullRequest | ((.reviews.nodes[] | [\"REC\", (.author.login // \"\"), (.editor.login // \"\"), (.submittedAt // \"\"), (.body|@base64)]), (.comments.nodes[] | [\"REC\", (.author.login // \"\"), (.editor.login // \"\"), (.createdAt // \"\"), (.body|@base64)])) | @tsv";
 
     for num in pr_numbers {
         let num_s = num.to_string();
         let pr_row = gh(&["api", "graphql", "-f", &format!("query={query}"), "-F", &format!("owner={owner}"), "-F", &format!("name={name}"), "-F", &format!("number={num_s}"), "--jq", jq_pr])?;
         let line = pr_row.trim();
         if line.is_empty() {
+            if filter_pr.is_some() {
+                return Err(format!("PR #{num} is not open or is a draft"));
+            }
             continue;
         }
         let cols: Vec<&str> = line.split('\t').collect();
-        let [_, _, author, head, created_at, files_raw, body_b64] = cols.as_slice() else {
+        let [_, _, author, head, created_at, truncated, files_raw, body_b64] = cols.as_slice() else {
             return Err(format!("bad graphql PR row for #{num}"));
         };
+        if *truncated == "true" {
+            return Err(format!("PR #{num} has more than 100 files, reviews, or comments; paging required"));
+        }
         let rec_rows = gh(&["api", "graphql", "-f", &format!("query={query}"), "-F", &format!("owner={owner}"), "-F", &format!("name={name}"), "-F", &format!("number={num_s}"), "--jq", jq_recs])?;
         let mut records = Vec::new();
         for rline in rec_rows.lines().filter(|l| !l.trim().is_empty()) {
             let rcols: Vec<&str> = rline.split('\t').collect();
-            let [_, rauthor, reditor, redited, rts, rbody_b64] = rcols.as_slice() else {
+            let [_, rauthor, reditor, rts, rbody_b64] = rcols.as_slice() else {
                 continue;
             };
             records.push(ReviewRecord {
                 author: (*rauthor).to_string(),
                 editor: (!reditor.is_empty()).then(|| (*reditor).to_string()),
-                last_edited_at: (!redited.is_empty()).then(|| (*redited).to_string()),
                 timestamp: (*rts).to_string(),
                 body: decode_b64(rbody_b64)?,
             });

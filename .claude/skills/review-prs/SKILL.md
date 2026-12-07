@@ -89,9 +89,7 @@ exists". A record is counted by the scan only when each of these is true:
 `$need` is the number of counted reviews that AGENTS.md **Review tier**
 requires: two by different agent ids for a `P1` PR, one for each other PR
 (a PR under the safety floor included). The last column is `have/need`.
-The scan does not read the evidence rows of the level, the edit history of
-a record, or a `P1` label that the issue had before. The reviewer reads
-those (`PR-reviewer.md` step 1). A review without the `Agent:` line counts
+The scan does not read the specific evidence rows of the level (open each record and check the rows of its level), or the `collision|collid|gouge` diff-content trigger (`PR-reviewer.md` step 1). A review without the `Agent:` line counts
 only when it was posted before the merge of PR #5253 (`RULE_FROM`). The
 scan does not print such a head.
 

@@ -98,7 +98,7 @@ role. A review counts by its evidence and by the independence of its agent
    cargo xtask merge-plan --reviewed-heads <N> --repo NeoTech/Camcraft
    ```
 
-   The command checks collaborator push access, the `<!-- pr-reviewer: <headRefOid> -->` marker, an `Agent:` id differing from the PR body (or a legacy marker without `Agent:` posted before `RULE_FROM`, the merge time of PR #5253), the `Level:` line and evidence table rows, GraphQL edit history (`editor` vs `author`), and current or open-time `P1` on linked issues. If the command prints an error or exits non-zero, stop and report the error. The head is reviewed when `<have> >= <need>`.
+   The command checks collaborator push access, the `<!-- pr-reviewer: <headRefOid> -->` marker, an `Agent:` id differing from the PR body (or a legacy marker without `Agent:` posted before `RULE_FROM`, the merge time of PR #5253), the `Level:` line and the presence of a markdown evidence table, GraphQL edit history (`editor` vs `author`), safety-floor path prefixes, and current or open-time `P1` on linked issues. It does not check the specific rows of the level (Review tier), or the `collision|collid|gouge` diff-content trigger: open each record and check the rows of its level yourself. If the command prints an error or exits non-zero, stop and report the error. The head is reviewed when `<have> >= <need>`.
    Then report "skipped: already reviewed at <sha7>" and stop. A
    non-collaborator's marker is ignored (AGENTS.md "Only collaborators'
    reviews count"). A review without the `Agent:` line counts only when it
