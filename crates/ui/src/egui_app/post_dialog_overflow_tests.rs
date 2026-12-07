@@ -14,7 +14,8 @@ use egui::accesskit::Role;
 use egui::Vec2;
 use egui_kittest::kittest::Queryable;
 
-use super::post_dialog_tests::{frame, postable_face};
+use super::post_dialog_keys_tests::frame;
+use super::post_dialog_tests::postable_face;
 use crate::egui_app::test_harness::Harness;
 use crate::state::CommandKind;
 
