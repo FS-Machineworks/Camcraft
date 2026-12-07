@@ -165,9 +165,15 @@ fn assert_lap_held(load: f64, floor: f64, pitch: f64) {
 
 /// The same, with a stepdown: the cap is that of the shallowest bite of the ladder.
 fn assert_lap_held_by(load: f64, floor: f64, pitch: f64, stepdown: f64) {
+    assert_lap_held_with(load, floor, pitch, stepdown, 0.0);
+}
+
+/// The same, with a stated helix angle (degrees; 0 for none).
+fn assert_lap_held_with(load: f64, floor: f64, pitch: f64, stepdown: f64, angle: f64) {
     let region = pocket_region();
     let mut p = params(load, floor, pitch);
     p.stepdown = stepdown;
+    p.links.approach.helix_angle = angle;
     let path = match pocket(&region, &p) {
         Ok(path) => path,
         Err(e) => {
@@ -185,7 +191,7 @@ fn assert_lap_held_by(load: f64, floor: f64, pitch: f64, stepdown: f64) {
     let worst = lap_volumes(&entry, c).into_iter().fold(0.0_f64, f64::max);
     assert!(
         worst <= cap * 1.1,
-        "load {load}, floor {floor}, pitch {pitch}: the lap after the helix takes {worst:.3} mm3 per mm; the planner's own cap is {cap:.3}"
+        "load {load}, floor {floor}, pitch {pitch}, angle {angle}: the lap after the helix takes {worst:.3} mm3 per mm; the planner's own cap is {cap:.3}"
     );
 }
 
@@ -213,4 +219,11 @@ fn a_short_last_level_holds_its_own_cap() {
     // Floor -4.3 with a 2 mm step: levels at 2 mm, 2 mm and a last bite of 0.3 mm.
     // One pitch serves each helix, so it follows the shallowest bite.
     assert_lap_held_by(0.10, -4.3, 0.0, 2.0);
+}
+
+#[test]
+fn a_stated_helix_angle_above_the_cap_is_held_to_the_cap() {
+    // 15 degrees on a 2.54 mm helix radius is a pitch of 4.28 mm: one turn
+    // takes the whole 4.03 mm level, against a cap pitch of 0.806 mm.
+    assert_lap_held_with(0.10, FLOOR, 0.0, 25.4, 15.0);
 }

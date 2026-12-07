@@ -19,6 +19,8 @@ the pins run inside the test budget.
 
 **Review fix 2 (PR #5807).** One pitch serves each helix of the pocket, so it follows the shallowest bite of the real ladder (`cut_levels_for`), not the stepdown. A short last level (floor -4.3 with a 2 mm step: 2, 2 and 0.3 mm) then holds its own cap too. Pin: `a_short_last_level_holds_its_own_cap`.
 
+**Review fix 3 (PR #5807).** The catalog program `2d/adaptive-pocket` is built again for the shallowest-bite law (the helix pitch of its entry goes from 0.833 to 0.714 mm; the program was stale on the head of review fix 2). The sweep table below was measured on the program of the first law (0.833 mm); it was not run again for 0.714 mm. Each changed line of the program is a G03 arc of a helix (the entry and a level change), with the same X, Y, I, J and feed; only their count and Z change. A stated helix angle gets its own pin, `a_stated_helix_angle_above_the_cap_is_held_to_the_cap` (15 degrees: a 4.28 mm pitch; without the cap the lap takes 24.0 mm3 per mm against a cap of 10.2).
+
 **Cause.** The helix leaves a ramp ring up to one pitch deep. The flat lap
 after it removes that ring in one pass. The plan reads the bore as cut to
 full depth, so it never sees the lap. On the pocket of the report (140 x 74
