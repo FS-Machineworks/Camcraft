@@ -8,14 +8,21 @@
    one point on each pass, with the turn toward the tool or no turn.
    The pass turns at that meeting point (a mitre). It does not go to
    the vertex.
-2. *The excuse of a joined stretch.* `deburr_clear` excuses a point of
-   the part inside the tool sweep when (a) it is not deeper than the
-   chamfer plane of any joined neighbour within one tool diameter along
-   the run, and (b) it is in the finite removal prism of one of them, or
-   in the corner between two joined ones (past the end of the first,
-   before the start of the second, inside the section of one of the
-   two, no more than one chord from the vertex). The two ends of the
-   joined span stay closed, as each segment end was before.
+2. *The excuse of a joined stretch.* `deburr_clear` excuses a clipped facet
+   polygon inside the tool sweep when (a) every vertex is not deeper than
+   the chamfer plane of any joined neighbour within one tool diameter along
+   the run (convex intersection), and (b) the whole polygon is covered by
+   the union of those neighbours' finite removal prisms and joined corner
+   zones (past the end of the first, before the start of the second, inside
+   the section of one of the two, no more than one chord from the vertex).
+   Coverage is proved by subtracting each convex prism and corner piece
+   through halfspace clipping (`facet_clip::covered_by_union`), never by
+   testing vertices alone, because the union of prisms around an opening is
+   non-convex: a facet spanning a blind pocket floor or corner shelf can
+   have every vertex on a wall while its interior sits in the opening. When
+   a short closed loop fits inside the neighbour span, the wrap-around joint
+   is included too. The two ends of an open span stay closed, as each
+   segment end was before.
 3. *The cone polyhedron gets the exact support plane toward each
    joined neighbour's chamfer plane.* The 32 circumscribed sides stand
    about 0.01 mm through a plane that the round cone only touches.
@@ -31,7 +38,12 @@
    one cap, not deeper than the chamfer plane of the other, no more
    than one cap width from the vertex. A closed polyline has that
    corner at its seam too.
-7. *The remaining parts of the report stay with their own issues.* The
+7. *Scoped cache stamp salt (#3704).* `crates/app/src/operation/stamp.rs`
+   writes a scoped salt (`multiaxis-deburr-loop-5636`) for
+   `OpParams::MultiAxisDeburr` only, so a `.camproj` saved before this PR
+   reads `OpStatus::Stale` and regenerates without churning unrelated
+   operation stamps.
+8. *The remaining parts of the report stay with their own issues.* The
    fixture as an obstacle is #5810. The gouge verdict at the end of a
    kept chamfer is #5638. The status of a path with skipped segments
    and the corner that turns away from the tool get new issues (named

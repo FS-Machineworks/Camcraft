@@ -164,7 +164,7 @@ impl EdgeBreakVolume {
                 continue;
             };
             let slabs = [past, before, cross, inside, above];
-            let bounds = slabs.iter().fold((0.0_f64, 2.0 * (self.width + depth)), |b, s| (b.0.max(s.lo), b.1.min(s.hi)));
+            let bounds = slabs.iter().fold((0.0_f64, f64::INFINITY), |b, s| (b.0.max(s.lo), b.1.min(s.hi)));
             if !(bounds.0.is_finite() && bounds.1.is_finite() && bounds.1 > bounds.0) {
                 continue;
             }

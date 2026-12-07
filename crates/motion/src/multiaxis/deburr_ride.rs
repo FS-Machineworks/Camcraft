@@ -79,8 +79,9 @@ impl Net {
     }
 
     /// The segments joined to `i` within `reach` of its ends, as counts
-    /// before and after it.
-    fn span(&self, i: usize, reach: f64) -> (usize, usize) {
+    /// before and after it, and whether the span closes all the way round
+    /// a closed loop through the live joint after `hi`.
+    fn span(&self, i: usize, reach: f64) -> (usize, usize, bool) {
         // No segment twice on a short closed run: the two walks share
         // the run's other segments.
         let others = self.segs.len().saturating_sub(1);
@@ -94,11 +95,12 @@ impl Net {
             let Some(j) = self.next(hi).filter(|_| self.link[hi]) else { break };
             (hi, right, far) = (j, right + 1, far + self.segs[j].len);
         }
-        (left, right)
+        let wrap = self.closed && others > 0 && left + right == others && self.link[hi];
+        (left, right, wrap)
     }
 
     /// The breaks of that span in travel order.
-    fn near(&self, i: usize, (left, right): (usize, usize)) -> Vec<Near> {
+    fn near(&self, i: usize, (left, right, wrap): (usize, usize, bool)) -> Vec<Near> {
         let mut at = i;
         for _ in 0..left {
             at = self.prev(at).unwrap_or(at);
@@ -106,7 +108,7 @@ impl Net {
         let mut out = Vec::with_capacity(left + right + 1);
         for k in 0..=left + right {
             let g = &self.segs[at];
-            out.push(Near { cr: g.cr, edge: g.edge, joined: k < left + right });
+            out.push(Near { cr: g.cr, edge: g.edge, joined: k < left + right || wrap });
             at = self.next(at).unwrap_or(at);
         }
         out
@@ -209,7 +211,7 @@ impl Ride<'_> {
     /// The pose of one stretch: the first admitted pose, with its
     /// joints and the breaks of its neighbours; where that one is not
     /// clear, the clear pose nearest the previous axis, on its own.
-    fn pick(&self, net: &Net, k: usize, st: &Station, span: (usize, usize), toward: Option<[f64; 3]>) -> Pick {
+    fn pick(&self, net: &Net, k: usize, st: &Station, span: (usize, usize, bool), toward: Option<[f64; 3]>) -> Pick {
         let g = &net.segs[st.seg];
         let cands = self.lean.candidates(&g.cr, g.t, g.cr.chord(g.s));
         let Some(first) = cands.first() else { return Err(Skip::NoPose) };
@@ -245,7 +247,7 @@ impl Ride<'_> {
 
 /// What decides the pose of one stretch: the joined span about its
 /// segment, its own live joints and the axis it turns toward.
-type Key = ((usize, usize), (bool, bool), Option<[u64; 3]>);
+type Key = ((usize, usize, bool), (bool, bool), Option<[u64; 3]>);
 
 fn same_axis(a: [f64; 3], b: [f64; 3]) -> bool {
     a.iter().zip(&b).all(|(x, y)| (x - y).abs() <= 1e-9)
@@ -266,4 +268,3 @@ fn rides_on(last: &Station, st: &Station) -> bool {
         && last.pose.a == st.pose.a;
     joint || same
 }
-

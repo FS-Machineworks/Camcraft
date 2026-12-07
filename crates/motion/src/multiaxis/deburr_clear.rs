@@ -11,7 +11,7 @@ use crate::geometry::{Point3, Triangle};
 
 use super::avoid::{shank_hits_at, Shank};
 use super::deburr_pose::{add, dot, scale, sub, unit, Cross, Lean, Pose};
-use super::facet_clip::{intersection, Plane};
+use super::facet_clip::{all_inside, covered_by_union, intersection, Plane};
 
 const SIDES: usize = 32;
 const EPS: f64 = 1e-9;
@@ -144,14 +144,27 @@ fn sweep_clear(
     };
     let side = a.cross(v);
     let near = excuse.unwrap_or(&[]);
-    let excused = |q: Point3| excuse.is_some() && in_breaks(q, cr, setback, edge, near);
+    let region = match excuse {
+        Some(n) if !n.is_empty() => {
+            let Some(reg) = BreakRegion::new(setback, n) else {
+                return false;
+            };
+            Some(reg)
+        }
+        _ => None,
+    };
+    let excused_poly = |poly: &[Point3]| match (excuse, &region) {
+        (None, _) => false,
+        (Some(_), Some(reg)) => reg.covers(poly),
+        (Some(_), None) => poly.iter().all(|&q| in_break(q, cr, setback, edge)),
+    };
     let mut cone = planes(sweep, a, v, side, 0.0, h, 0.0, lean.half.tan());
     // The exact support of the cone toward each neighbour's chamfer
     // plane: the circumscribed sides alone would stand through a plane
     // that the round cone only touches.
     let others = || near.iter().filter(|k| k.cr.n != cr.n);
     cone.extend(others().map(|k| toward(k, a, sweep, 0.0, h, 0.0, r)));
-    if !facets.iter().all(|f| intersection(f, &cone).is_some_and(|poly| poly.is_empty() || poly.into_iter().all(excused))) {
+    if !facets.iter().all(|f| intersection(f, &cone).is_some_and(|poly| poly.is_empty() || excused_poly(&poly))) {
         return false;
     }
     let Some(sh) = shank else { return true };
@@ -182,7 +195,7 @@ fn sweep_clear(
             intersection(f, &band).is_some_and(|poly| {
                 // The flute continuation cuts the same requested wedge.
                 // True shank/holder bands never receive this exemption.
-                poly.is_empty() || (cutting && poly.into_iter().all(excused))
+                poly.is_empty() || (cutting && excused_poly(&poly))
             })
         })
     })
@@ -270,26 +283,84 @@ fn in_break(q: Point3, cr: &Cross, s: f64, edge: (Point3, Point3)) -> bool {
     in_section(q, cr, s, edge).is_some_and(|(inside, along, len)| inside && along >= -EPS && along <= len + EPS)
 }
 
-/// The removal of a joined stretch (#5636). `q` is excused when it is
-/// not deeper than the chamfer plane of any break in `near`, and it is
-/// in the finite prism of one of them or in the corner between two
-/// joined ones: past the end of the first, before the start of the
-/// second, and inside the section of one of the two. The two ends of
-/// the span stay closed. An empty `near` is the prism of `edge` alone.
-fn in_breaks(q: Point3, cr: &Cross, s: f64, edge: (Point3, Point3), near: &[Near]) -> bool {
-    if near.is_empty() {
-        return in_break(q, cr, s, edge);
+/// The removal region of a joined stretch (#5636): the convex `above`
+/// halfspaces (not deeper than any neighbour chamfer plane) intersected with
+/// the non-convex union of each neighbour's finite removal prism and each
+/// joined corner zone. Proving `poly` is covered by subtracting every convex
+/// piece guarantees no obstacle interior spanning across an opening can be
+/// excused merely because its vertices touch wall prisms.
+struct BreakRegion {
+    above: Vec<Plane>,
+    pieces: Vec<Vec<Plane>>,
+}
+
+impl BreakRegion {
+    fn new(s: f64, near: &[Near]) -> Option<Self> {
+        let mut above = Vec::with_capacity(near.len());
+        let mut segs = Vec::with_capacity(near.len());
+        for k in near {
+            let (p, end) = k.edge;
+            let t = unit(sub(end, p))?;
+            let depth = k.cr.depth(s);
+            let chord = k.cr.chord(s);
+            let spread = 0.5 * chord / depth;
+            if ![depth, chord, spread].iter().all(|v| v.is_finite() && *v > 0.0) {
+                return None;
+            }
+            let neg_n = scale(k.cr.n, -1.0);
+            let below_plane = Plane { n: neg_n, d: dot(neg_n, p) + depth + EPS };
+            above.push(below_plane);
+            let n3 = add(k.cr.c, scale(k.cr.n, spread));
+            let n4 = add(scale(k.cr.c, -1.0), scale(k.cr.n, spread));
+            let section = [
+                below_plane,
+                Plane { n: k.cr.n, d: dot(k.cr.n, p) + EPS },
+                Plane { n: n3, d: dot(n3, p) + EPS },
+                Plane { n: n4, d: dot(n4, p) + EPS },
+            ];
+            segs.push((p, end, t, chord, section));
+        }
+        let mut pieces = Vec::with_capacity(near.len() * 3);
+        for &(p, end, t, _, section) in &segs {
+            let neg_t = scale(t, -1.0);
+            let mut prism = Vec::with_capacity(6);
+            prism.extend_from_slice(&section);
+            prism.push(Plane { n: neg_t, d: dot(neg_t, p) + EPS });
+            prism.push(Plane { n: t, d: dot(t, end) + EPS });
+            pieces.push(prism);
+        }
+        // Each joined corner ends one chord from the vertex, as the declared
+        // cap does (`cl::EdgeBreakVolume`), so a sharp reversal has no tongue.
+        // A wrapped closed span sets `joined` on its last entry too.
+        if near.len() >= 2 {
+            for (i, k) in near.iter().enumerate() {
+                if !k.joined {
+                    continue;
+                }
+                let j = (i + 1) % near.len();
+                let (_, end0, t0, chord0, sec0) = segs[i];
+                let (p1, _, t1, _, sec1) = segs[j];
+                let far = chord0 + EPS;
+                let neg_t0 = scale(t0, -1.0);
+                let neg_t1 = scale(t1, -1.0);
+                let slab = [
+                    Plane { n: neg_t0, d: dot(neg_t0, end0) + EPS },
+                    Plane { n: t0, d: dot(t0, end0) + far },
+                    Plane { n: t1, d: dot(t1, p1) + EPS },
+                    Plane { n: neg_t1, d: dot(neg_t1, p1) + far },
+                ];
+                for sec in [sec0, sec1] {
+                    let mut corner = Vec::with_capacity(8);
+                    corner.extend_from_slice(&sec);
+                    corner.extend_from_slice(&slab);
+                    pieces.push(corner);
+                }
+            }
+        }
+        Some(Self { above, pieces })
     }
-    let Some(at) = near.iter().map(|k| in_section(q, &k.cr, s, k.edge)).collect::<Option<Vec<_>>>() else {
-        return false;
-    };
-    let above = near.iter().all(|k| dot(sub(q, k.edge.0), k.cr.n) >= -k.cr.depth(s) - EPS);
-    let prism = at.iter().any(|&(inside, along, len)| inside && along >= -EPS && along <= len + EPS);
-    // The corner ends one chord from the vertex, as the declared cap
-    // does (`cl::EdgeBreakVolume`), so a sharp reversal has no tongue.
-    let corner = near.iter().zip(at.windows(2)).any(|(k, w)| {
-        let far = k.cr.chord(s) + EPS;
-        k.joined && w[0].1 >= w[0].2 - EPS && w[0].1 <= w[0].2 + far && w[1].1 <= EPS && w[1].1 >= -far && (w[0].0 || w[1].0)
-    });
-    above && (prism || corner)
+
+    fn covers(&self, poly: &[Point3]) -> bool {
+        all_inside(poly, &self.above) == Some(true) && covered_by_union(poly, &self.pieces)
+    }
 }

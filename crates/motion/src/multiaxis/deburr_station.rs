@@ -25,8 +25,10 @@ use super::deburr_pose::{add, dot, scale, sub, unit, Cross, Lean, Pose};
 
 /// The most posed stretches one edge segment is cut into.
 const MAX_STRETCHES: usize = 256;
-/// Two points nearer than this (squared, mm2) are one vertex.
-pub(super) const WELD2: f64 = 1e-16;
+/// Two points nearer than this (squared, mm2) are one vertex. Matches
+/// `cl::edge_volume::GAP` (1e-9 mm) so every seam joined by `deburr_ride`
+/// receives seam corner credit in `EdgeBreakVolume`.
+pub(super) const WELD2: f64 = 1e-18;
 /// The tip lines of a joint meet within this distance, mm.
 const MEET: f64 = 1e-9;
 

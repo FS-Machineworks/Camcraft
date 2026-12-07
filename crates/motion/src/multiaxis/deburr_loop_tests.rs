@@ -232,3 +232,147 @@ fn a_segment_beside_a_blocked_one_is_not_cut_into() {
     let first_facet = (mouth(6)[0], mouth(6)[1]);
     assert!(uncut_segments(&path, &mouth(6)).contains(&first_facet), "the clear facet beside the blocked one is left out");
 }
+
+/// A closed 20 x 20 x 20 block with a square blind pocket `[0, side]^2`
+/// of depth `depth` in its top face (`z = TOP`).
+fn blind_pocket_block(side: f64, depth: f64) -> Vec<Triangle> {
+    let (lo, hi, floor_z) = (-10.0, 10.0, TOP - depth);
+    let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
+    let mut f = Vec::new();
+    let mut quad = |a: Point3, b: Point3, c: Point3, d: Point3| {
+        f.push(Triangle { a, b, c });
+        f.push(Triangle { a, b: c, c: d });
+    };
+    // Top face around the pocket (normal +Z): 4 strips.
+    quad(p(lo, lo, TOP), p(hi, lo, TOP), p(hi, 0.0, TOP), p(lo, 0.0, TOP));
+    quad(p(lo, side, TOP), p(hi, side, TOP), p(hi, hi, TOP), p(lo, hi, TOP));
+    quad(p(lo, 0.0, TOP), p(0.0, 0.0, TOP), p(0.0, side, TOP), p(lo, side, TOP));
+    quad(p(side, 0.0, TOP), p(hi, 0.0, TOP), p(hi, side, TOP), p(side, side, TOP));
+    // Pocket floor (normal +Z).
+    quad(p(0.0, 0.0, floor_z), p(side, 0.0, floor_z), p(side, side, floor_z), p(0.0, side, floor_z));
+    // Four pocket walls (normals inward into the pocket).
+    quad(p(0.0, 0.0, floor_z), p(0.0, 0.0, TOP), p(side, 0.0, TOP), p(side, 0.0, floor_z));
+    quad(p(side, 0.0, floor_z), p(side, 0.0, TOP), p(side, side, TOP), p(side, side, floor_z));
+    quad(p(side, side, floor_z), p(side, side, TOP), p(0.0, side, TOP), p(0.0, side, floor_z));
+    quad(p(0.0, side, floor_z), p(0.0, side, TOP), p(0.0, 0.0, TOP), p(0.0, 0.0, floor_z));
+    // Bottom face (normal -Z) and four outer walls (normals outward).
+    quad(p(lo, lo, 0.0), p(lo, hi, 0.0), p(hi, hi, 0.0), p(hi, lo, 0.0));
+    quad(p(lo, lo, 0.0), p(hi, lo, 0.0), p(hi, lo, TOP), p(lo, lo, TOP));
+    quad(p(hi, lo, 0.0), p(hi, hi, 0.0), p(hi, hi, TOP), p(hi, lo, TOP));
+    quad(p(hi, hi, 0.0), p(lo, hi, 0.0), p(lo, hi, TOP), p(hi, hi, TOP));
+    quad(p(lo, hi, 0.0), p(lo, lo, 0.0), p(lo, lo, TOP), p(lo, hi, TOP));
+    f
+}
+
+#[test]
+fn a_shallow_blind_pocket_floor_is_not_excused_by_its_wall_breaks() {
+    use crate::finishing3d::DeburrEdges;
+    use crate::multiaxis::multiaxis_deburr;
+    let side = 2.1;
+    let chains = [vec![
+        Point3::new(0.0, 0.0, TOP),
+        Point3::new(side, 0.0, TOP),
+        Point3::new(side, side, TOP),
+        Point3::new(0.0, side, TOP),
+        Point3::new(0.0, 0.0, TOP),
+    ]];
+    let edges = DeburrEdges { include: &chains, exclude: &[] };
+    let p = mouth_params(DeburrAxisMode::Axis5, 30.0);
+    // Floor at z = 19.6 (0.4 mm deep): every floor vertex lies on a wall
+    // prism, while the floor interior sits 1.6 mm above the cone tip.
+    let err = multiaxis_deburr(&blind_pocket_block(side, 0.4), &p, &edges)
+        .expect_err("a shallow blind pocket floor must refuse, never plunge through solid");
+    assert!(err.to_string().contains("no pose reaches"), "{err}");
+    // Control: with the floor well below the z = 18.0 tip, the loop cuts.
+    let deep = multiaxis_deburr(&blind_pocket_block(side, 3.0), &p, &edges).expect("a deep blind pocket breaks");
+    assert_eq!(deep.breaks.len(), 1, "the clear blind pocket cuts in one piece");
+}
+
+#[test]
+fn a_corner_shelf_inside_the_window_opening_is_not_excused_by_joined_walls() {
+    use crate::finishing3d::DeburrEdges;
+    use crate::multiaxis::multiaxis_deburr;
+    let mut facets = window_block(0);
+    let shelf_z = TOP - 0.4;
+    // A triangular corner shelf at z = 19.6 spanning across the (15, 10)
+    // inner corner: all 3 vertices lie on the walls (excused by their prisms),
+    // while the interior (14.5, 9.5, 19.6) lies inside the opening.
+    facets.push(Triangle {
+        a: Point3::new(15.0, 10.0, shelf_z),
+        b: Point3::new(14.0, 10.0, shelf_z),
+        c: Point3::new(15.0, 9.0, shelf_z),
+    });
+    let loop_pts = mouth(0);
+    let mut chain: Vec<Point3> = loop_pts.iter().map(|&(x, y)| Point3::new(x, y, TOP)).collect();
+    chain.push(chain[0]);
+    let edges = DeburrEdges { include: &[chain], exclude: &[] };
+    let path = multiaxis_deburr(&facets, &mouth_params(DeburrAxisMode::Axis5, 0.0), &edges)
+        .expect("the clear edges away from the shelf still break");
+    let mid = (14.5_f64, 9.5_f64);
+    for tip in cut_tips(&path) {
+        // A 90-deg upright cone at height (shelf_z - tip.z) above its tip has
+        // radius (shelf_z - tip.z). The shelf midpoint must stay outside it.
+        let cone_r = (shelf_z - tip.z).max(0.0);
+        let dist = (tip.x - mid.0).hypot(tip.y - mid.1);
+        assert!(dist >= cone_r - 1e-6, "tip {tip:?} gouges the corner shelf midpoint (dist {dist} < cone radius {cone_r})");
+    }
+}
+
+/// A closed 20 mm tall block with a regular hexagonal through-hole of
+/// circumradius `r` about the origin.
+fn hex_hole_block(r: f64) -> (Vec<Triangle>, Vec<(f64, f64)>) {
+    let inner: Vec<(f64, f64)> = (0..6)
+        .map(|k| {
+            let th = std::f64::consts::TAU * k as f64 / 6.0;
+            (r * th.cos(), r * th.sin())
+        })
+        .collect();
+    let n = inner.len();
+    let at = |(x, y): (f64, f64), k: f64, z: f64| Point3::new(x * k, y * k, z);
+    let mut f = Vec::new();
+    for i in 0..n {
+        let j = (i + 1) % n;
+        let (it0, it1, ot0, ot1) = (at(inner[i], 1.0, TOP), at(inner[j], 1.0, TOP), at(inner[i], 10.0, TOP), at(inner[j], 10.0, TOP));
+        let (ib0, ib1, ob0, ob1) = (at(inner[i], 1.0, 0.0), at(inner[j], 1.0, 0.0), at(inner[i], 10.0, 0.0), at(inner[j], 10.0, 0.0));
+        for (a, b, c) in [
+            (it0, ot0, ot1),
+            (it0, ot1, it1),
+            (ib0, ob1, ob0),
+            (ib0, ib1, ob1),
+            (ob0, ob1, ot1),
+            (ob0, ot1, ot0),
+            (ib0, it1, ib1),
+            (ib0, it0, it1),
+        ] {
+            f.push(Triangle { a, b, c });
+        }
+    }
+    (f, inner)
+}
+
+#[test]
+fn a_small_closed_hexagonal_hole_cuts_all_the_way_round_through_the_wrap_joint() {
+    use crate::finishing3d::DeburrEdges;
+    use crate::multiaxis::multiaxis_deburr;
+    // Perimeter 6 * 1.45 = 8.70 mm with D = 6.0 mm: Net::span walks all 5
+    // other segments on the left walk and relies on the wrap-around joint.
+    let (facets, hex) = hex_hole_block(1.45);
+    let mut chain: Vec<Point3> = hex.iter().map(|&(x, y)| Point3::new(x, y, TOP)).collect();
+    chain.push(chain[0]);
+    let edges = DeburrEdges { include: &[chain], exclude: &[] };
+    let mut p = mouth_params(DeburrAxisMode::Axis5, 30.0);
+    p.base.width = 0.8;
+    let path = multiaxis_deburr(&facets, &p, &edges).expect("the small hex hole breaks all the way round");
+    assert_eq!(path.breaks.len(), 1, "one closed piece round the hex hole; notes: {:?}", path.notes);
+    let cut: f64 = path.breaks[0].edge.windows(2).map(|w| len(w[0], w[1])).sum();
+    let all = round(&hex);
+    assert!((cut - all).abs() < 1e-6, "breaks {cut:.3} mm of {all:.3} mm; notes: {:?}", path.notes);
+    let tips = cut_tips(&path);
+    assert!(!tips.is_empty());
+    let setback = p.base.width / (2.0 * 45f64.to_radians().sin());
+    let d = TOOL_R - (TOP - tips[0].z);
+    assert!((TOP - tips[0].z - d - setback).abs() < 1e-9);
+    for tip in &tips {
+        assert!(wall_dist(&hex, tip) >= d - 1e-9, "tip {tip:?} stands too near a hex wall");
+    }
+}
