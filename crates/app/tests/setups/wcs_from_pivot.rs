@@ -12,8 +12,8 @@
 
 use super::{CreateSetup, History, World, add_tool, catalog_tool, face_params, new_world, refused, run};
 use camcraft_app::commands::{
-    CreateOperation, GenerateOperation, ImportModel, LoadMachine, SetSetupWcsFromPivot, SetStock, SetWcsOrigin,
-    TagFixture,
+    AddTool, CreateOperation, GenerateOperation, ImportModel, LoadMachine, SetSetupWcsFromPivot, SetStock,
+    SetWcsOrigin, TagFixture,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::machine;
@@ -344,4 +344,110 @@ fn the_figure_saves_under_a_version_an_older_reader_refuses() {
     assert_eq!(hit, 1, "one setup");
     let err = project::open(&new_world(), &file.to_string()).expect_err("refused");
     assert!(err.to_string().contains("WCS origin from the rotary pivot"), "{err}");
+}
+
+/// Add a second tool of total length `len` (nose to tip) and a second face op
+/// on the same block so a tool change occurs with the table as `Setup1` left it.
+fn add_second_face(world: &World, history: &mut History, tool_name: &str, len: f64, top: f64) {
+    let mut t = catalog_tool(TOOL);
+    t.flute_len = 15.0;
+    t.shank_len = 15.0;
+    t.holder_len = len - t.flute_len - t.shank_len;
+    assert!(t.holder_len > 0.0, "holder absorbs the remainder of {len}");
+    run(world, history, AddTool::new(world, tool_name, t), "second tool");
+    let mut params = face_params();
+    if let OpParams::Face { cut_z, clearance_z, .. } = &mut params {
+        *cut_z = Height::fixed(top - 0.5);
+        *clearance_z = Height::fixed(top + 5.0);
+    }
+    run(world, history, CreateOperation::new(world, "Face2", tool_name, SrcRef::Stock, params), "second face");
+    run(world, history, GenerateOperation::new(world, "Face2"), "generate second face");
+}
+
+fn change_lines(report: &GateReport) -> Vec<&String> {
+    report.problems.iter().filter(|p| p.contains("tool change")).collect()
+}
+
+#[test]
+fn a_second_op_tool_change_measures_work_height_from_the_stated_pivot() {
+    // Case 1 (#5455): 100 mm block with WCS on its top, 121 mm above the A line.
+    // A second-op tool change puts the incoming tip 120 mm above the A line:
+    // 1 mm into the block. Measuring from the WCS origin read height 0 and passed.
+    let up1 = 100.0 + PLATE[2] - A_OVER_FACE;
+    let mut m1 = trunnion(350.0, true);
+    m1.change_drop = Some(100.0);
+    let (world, mut history) = job(m1, -100.0, 100.0);
+    add_second_face(&world, &mut history, "LONG1", 130.0 + tool_len(), 0.0);
+    // Before stating the pivot, WCS Z=0 reads height 0 -> second-op change passes.
+    let before = posting::verification_report(&world);
+    assert!(change_lines(&before).is_empty() && not_stated(&before), "{before:?}");
+    run(&world, &mut history, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0, 0.0, up1])), "state pivot");
+    let report = posting::verification_report(&world);
+    assert!(swing(&report).is_empty(), "index swing clears: {:?}", report.problems);
+    let lines = change_lines(&report);
+    assert_eq!(lines.len(), 1, "Case 1 second-op change strikes block by 1 mm: {:?}", report.problems);
+    assert!(lines[0].starts_with("Face2: the tool change to LONG1"), "{}", lines[0]);
+    assert!(lines[0].contains("is then 120.000 mm above the A centerline"), "{}", lines[0]);
+    assert!(
+        lines[0].contains("stand 121.000 mm above it as setup Setup1 holds them, a clearance of -1.000 mm"),
+        "{}",
+        lines[0]
+    );
+    assert!(!not_stated(&report), "{:?}", report.not_judged);
+
+    // Case 2 (#5455): 200 mm block with WCS on the plate top, 21 mm above the A line.
+    // Second-op change puts the tip 210 mm above the A line: 11 mm into the block
+    // (top stands 221 mm above A, not 200 mm).
+    let up2 = PLATE[2] - A_OVER_FACE;
+    let mut m2 = trunnion(360.0, true);
+    m2.change_drop = Some(100.0);
+    let (world, mut history) = job(m2, 0.0, 200.0);
+    add_second_face(&world, &mut history, "LONG2", 50.0 + tool_len(), 200.0);
+    let before = posting::verification_report(&world);
+    assert!(change_lines(&before).is_empty() && not_stated(&before), "{before:?}");
+    run(&world, &mut history, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0, 0.0, up2])), "state pivot");
+    let report = posting::verification_report(&world);
+    assert!(swing(&report).is_empty(), "index swing clears: {:?}", report.problems);
+    let lines = change_lines(&report);
+    assert_eq!(lines.len(), 1, "Case 2 second-op change strikes block by 11 mm: {:?}", report.problems);
+    assert!(lines[0].starts_with("Face2: the tool change to LONG2"), "{}", lines[0]);
+    assert!(lines[0].contains("is then 210.000 mm above the A centerline"), "{}", lines[0]);
+    assert!(
+        lines[0].contains("stand 221.000 mm above it as setup Setup1 holds them, a clearance of -11.000 mm"),
+        "{}",
+        lines[0]
+    );
+    assert!(!not_stated(&report), "{:?}", report.not_judged);
+}
+
+#[test]
+fn a_first_op_tool_change_refusal_names_the_stated_rotary_pivot() {
+    // Case 2, stacked rotaries: first-op tool change clears the index swing
+    // but fails the change against the swept radius (WCS origin before stating,
+    // stated rotary pivot after stating).
+    let up = PLATE[2] - A_OVER_FACE;
+    let from_wcs = dist([BLOCK[0], BLOCK[1], 200.0]);
+    let from_pivot = dist([BLOCK[0], BLOCK[1], 200.0 + up]);
+    let mut m = trunnion(320.0, true);
+    m.change_drop = Some(100.0);
+    let (world, mut history) = job(m, 0.0, 200.0);
+    let before = posting::verification_report(&world);
+    let lines = change_lines(&before);
+    assert_eq!(lines.len(), 1, "{:?}", before.problems);
+    assert!(
+        lines[0].contains(&format!("sweep {from_wcs:.3} mm (from the WCS origin: more than one rotary turns the work)")),
+        "{}",
+        lines[0]
+    );
+    run(&world, &mut history, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0, 0.0, up])), "state pivot");
+    let report = posting::verification_report(&world);
+    assert!(swing(&report).is_empty(), "index swing clears: {:?}", report.problems);
+    let lines = change_lines(&report);
+    assert_eq!(lines.len(), 1, "{:?}", report.problems);
+    assert!(lines[0].starts_with("Face1: the tool change to "), "{}", lines[0]);
+    assert!(
+        lines[0].contains(&format!("sweep {from_pivot:.3} mm (from the stated rotary pivot: more than one rotary turns the work)")),
+        "{}",
+        lines[0]
+    );
 }

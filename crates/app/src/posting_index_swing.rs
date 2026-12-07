@@ -61,7 +61,7 @@
 //!   happens is not known, so the work's highest point is under it; but
 //!   the post indexes at a section's first motion, after the change, so
 //!   the table holds the work as the LAST op's setup turned it: that
-//!   setup's turning bodies, highest above the WCS origin. The first op's
+//!   setup's turning bodies, highest above that setup's rotary pivot. The first op's
 //!   change finds the table in any pose: the whole sweep.
 //! - **What stands still** (#1107): the same swept work against the
 //!   face the rotary stands on and the fixed fixtures is the sibling
@@ -461,7 +461,7 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
             let at = nose - (drop + len).max(reach);
             let (under, work) = match &left_in {
                 Some(prev) => {
-                    let h = highest(world, prev.as_deref(), super::wcs_context(world, prev.as_deref()).1);
+                    let h = highest(world, prev.as_deref(), super::swing_pivot::about(world, prev.as_deref()).point);
                     let held = prev.as_deref().map_or_else(|| "the setup".to_string(), |s| format!("setup {s}"));
                     (h, format!("stand {h:.3} mm above it as {held} holds them"))
                 }
@@ -469,7 +469,7 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
                     swept,
                     format!(
                         "sweep {swept:.3} mm{}{}",
-                        if stacked { " (from the WCS origin: more than one rotary turns the work)" } else { "" },
+                        about.whence(stacked),
                         if after_stop { " (after a stop: the table may have moved)" } else { "" }
                     ),
                 ),

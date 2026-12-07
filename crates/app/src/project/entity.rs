@@ -344,7 +344,7 @@ pub struct SetupDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work_datum: Option<crate::setup_trunnion::WorkDatum>,
     /// #5455: the setup's WCS origin from its rotary pivot (mm, document
-    /// axes), v92. Absent states none. Older readers must refuse the
+    /// axes), v95. Absent states none. Older readers must refuse the
     /// version rather than discard the figure and judge the index swing
     /// about the WCS origin.
     #[serde(default, skip_serializing_if = "Option::is_none")]

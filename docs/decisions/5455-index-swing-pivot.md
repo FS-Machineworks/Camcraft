@@ -8,11 +8,12 @@ rotaries that turn the work, it is the point where their lines meet.
 `set_setup_wcs_from_pivot` calls that command (a `LimitEdit` under the live
 permission gate). `get_rotary_stack` reads it back.
 
-The index-swing clause (`posting_index_swing.rs`) and the standing-fixture
-clause (`posting_swing_standing.rs`) take the point they measure from in one
-place, `posting_swing_pivot.rs::about`: the WCS origin less the stated
-figure. The tip height stays `nose_to_axis - tool length` above the rotary's
-line, which is a machine figure and does not depend on the WCS.
+The index-swing clause (`posting_index_swing.rs`, including its tool-change
+check, #5329) and the standing-fixture clause (`posting_swing_standing.rs`)
+take the point they measure from in one place, `posting_swing_pivot.rs::about`:
+the WCS origin less the stated figure. The tip height stays
+`nose_to_axis - tool length` above the rotary's line, which is a machine
+figure and does not depend on the WCS.
 
 A setup that states no figure keeps the reading that it had before: the WCS
 origin is read as the pivot. The gate report then names the setup on its
@@ -76,8 +77,6 @@ built.
 
 **Not in this PR.**
 
-- The tool-change judgement of #5329 has no code on `main`. When it is
-  written, it must take its point from `posting_swing_pivot.rs::about`.
 - The indexed post and the generator also use the law "the work offset is on
   the rotary centreline" for the cut coordinates (#1970). This PR changes
   the swing clauses only.
