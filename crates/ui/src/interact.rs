@@ -10,8 +10,10 @@
 //! [`CLICK_TRAVEL_PX`] travel from a held Left promotes to an orbit; a
 //! Left release under that threshold picks - anchor markers first in pick
 //! mode, else the routing of [`GeoPick`]; idle motion refreshes the hover
-//! highlight; the wheel dollies toward the cursor. Everything persistent
-//! rides `State::pending` as a command - picking queues, it never writes
+//! highlight; the wheel dollies toward the cursor. Direct two-finger touch
+//! is owned by `egui_app::viewport_touch`, which suppresses this
+//! one-pointer path while the gesture is live. Everything persistent rides
+//! `State::pending` as a command - picking queues, it never writes
 //! (AGENTS.md).
 //!
 //! The 3D overlay (`overlay_parts` and its producers) and the screen
@@ -95,25 +97,17 @@ pub(crate) fn ray_at(state: &State, p: [f32; 2]) -> Option<([f64; 3], [f64; 3])>
 
 /// #1514: is the open operation's selection locked? Picking is a mode: a
 /// viewport click edits an operation's geometry only while its Geometry
-/// tab shows (`op_tab == 0`) or a pick row is armed (a boundary entry; the
-/// setup-page drafts - locate, points, plane, axis, WCS - are their own
-/// modes and are never locked). On any other tab the click does nothing:
-/// the picked geometry stays and the dialog says "Picking off". Ephemeral
-/// view state derived each time from the tab and the drafts; never a
-/// command (selection changes stay undoable commands).
+/// tab shows (`op_tab == 0`) or a pick collector collects (a boundary
+/// entry, a Start/Exit pick, the setup-page drafts: each is its own mode
+/// and owns the click, `pick_collectors`, #5866). On any other tab the
+/// click does nothing: the picked geometry stays and the dialog says
+/// "Picking off". Ephemeral view state derived each time from the tab and
+/// the drafts; never a command (selection changes stay undoable commands).
 pub fn op_pick_locked(state: &State) -> bool {
+    use crate::pick_collectors::{Gesture, owner_accepts};
     !state.op_ui.name.is_empty()
         && !state.section_shown(0)
-        && state.boundary_pick.is_none()
-        && state.locate_pick.is_none()
-        && state.points_pick.is_none()
-        && !state.wcs_ui.pick_circle
-        && !crate::wcs_pick::collecting(state)
-        && !crate::plane_pick::collecting(state)
-        && !crate::model_align_pick::collecting(state)
-        && !crate::axis_pick::collecting(state)
-        && !crate::start_exit_pick::collecting(state)
-        && !state.text_pick_collecting()
+        && owner_accepts(state, Gesture::Click) != Some(true)
 }
 
 /// A click inside the viewport, routed by the pick mode: models,
@@ -803,14 +797,15 @@ pub(crate) fn gizmo_segments(state: &State, aspect: f64) -> Vec<([f32; 2], [f32;
 
 // ------------------------------------------------------ the ground grid
 
-/// The viewport's clear colour (viewport.rs's `LoadOp::Clear`): the grid
-/// fades toward it at its rim, so the floor never ends on a hard edge.
-const VIEWPORT_BG: [f32; 3] = [0.09, 0.10, 0.12];
+/// The dark ground the grid fades toward at its rim, so the floor never
+/// ends on a hard edge. The live clear colour is the `viewport` token; this
+/// is the line-ink table's `grid_fade` row (#4209).
+const VIEWPORT_BG: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.grid_fade;
 
 /// Minor / major ground-grid ink, a step above [`VIEWPORT_BG`] so the floor
 /// reads as a surface without competing with the part or the toolpath.
-const GRID_MINOR: [f32; 3] = [0.16, 0.17, 0.20];
-const GRID_MAJOR: [f32; 3] = [0.23, 0.25, 0.29];
+const GRID_MINOR: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.grid_minor;
+const GRID_MAJOR: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.grid_major;
 
 /// Grid lines from the camera target to the rim, per axis. The rim sits
 /// beyond what the default framing shows, so no hard edge is ever on
@@ -951,12 +946,9 @@ pub(crate) fn overlay_parts(
     out
 }
 
-/// Overlay palette for cached paths: feed green, rapid blue, plunge red.
-/// Provenance: our own display choice; the three-way move vocabulary
-/// follows the RS-274 motion words, not any vendor's screen.
-pub(crate) const FEED_RGB: [f32; 3] = [0.20, 0.85, 0.35];
-pub(crate) const RAPID_RGB: [f32; 3] = [0.30, 0.50, 0.95];
-pub(crate) const PLUNGE_RGB: [f32; 3] = [0.92, 0.30, 0.25];
+// The move-kind inks of cached paths (feed green, rapid blue, plunge red)
+// are rows of the verdict palettes (`Semantic`, #4209); the move
+// vocabulary follows the RS-274 motion words, not any vendor's screen.
 /// Vertex budget for the overlay buffer (24 bytes each, ~25 MB). Past it
 /// the line list is truncated with a logged diagnostic - never silently,
 /// and never by refusing to draw at all.
@@ -1053,9 +1045,9 @@ fn visit_region_outlines(
     }
 }
 
-/// The region outline's orange, shared by `region_lines` and the height
-/// planes so the "what gets cut" level reads as one thing.
-pub(crate) const REGION_RGB: [f32; 3] = [0.95, 0.58, 0.15];
+// The region outline's orange is shared by `region_lines` and the height
+// planes, so the "what gets cut" level reads as one thing: the
+// `LineInks::region` row through `overlay(Overlay::Region)` (#4209).
 
 /// What `region_lines` actually paints, per SELECTED operation whose
 /// source resolves geometry: the operation's committed `region_z` and its
@@ -1101,10 +1093,10 @@ pub(crate) fn shown_region_levels(state: &State) -> Vec<f64> {
 }
 /// Safety level (our own palette): the clearance plane everything starts
 /// above, and - Contour only - the shorter retract between passes.
-pub(crate) const CLEARANCE_RGB: [f32; 3] = [0.55, 0.60, 0.68];
-pub(crate) const RETRACT_RGB: [f32; 3] = [0.40, 0.70, 0.95];
-/// The depth the stock is cut to: red, unmistakably the low water mark.
-pub(crate) const CUT_RGB: [f32; 3] = [0.90, 0.35, 0.30];
+pub(crate) const CLEARANCE_RGB: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.clearance;
+pub(crate) const RETRACT_RGB: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.retract;
+// The depth the stock is cut to is red, unmistakably the low water mark:
+// the `LineInks::cut` row through `overlay(Overlay::Cut)` (#4209).
 
 /// One level of the open operation's draft parameters to mark in the viewport.
 pub(crate) struct HeightPlane {
@@ -1687,8 +1679,8 @@ pub(crate) fn shown_picks(state: &State) -> Vec<GeoSel> {
     }
 }
 
-/// The pick violet: the 3D outlines and the picked points' screen marks.
-pub(crate) const PICK_RGB: [f32; 3] = [0.72, 0.44, 0.86];
+// The pick violet of the 3D outlines and the picked points' screen marks
+// is the `LineInks::pick` row through `overlay(Overlay::Pick)` (#4209).
 
 /// The picks' outlines in 3D, violet (see [`selection_feature_lines`]).
 fn feature_lines(state: &State, items: &[GeoSel]) -> Vec<[f32; 6]> {

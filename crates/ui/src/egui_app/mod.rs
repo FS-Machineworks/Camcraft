@@ -103,6 +103,7 @@ pub(crate) mod machine_editor;
 mod machine_edm;
 // #548: the sinker EDM section of the Machine window.
 mod machine_edm_editor;
+mod kit_table;
 mod machine_grid;
 // pub(crate) for the same reason: `State::post_refusal` names its type.
 pub(crate) mod post_refusal;
@@ -129,7 +130,6 @@ mod painted;
 mod sim_steps;
 // #5506: the Simulate playback card at the bottom of the view.
 mod playback_card;
-mod ribbon_cell;
 mod tree_badges;
 pub(crate) mod tree_state;
 mod tree_glyphs;
@@ -339,6 +339,8 @@ pub(crate) mod display_menu;
 pub(crate) mod move_handles;
 pub(crate) mod turn_handles;
 pub(crate) mod viewport_layout;
+pub(crate) mod viewport_touch;
+pub(crate) mod viewport_trackpad;
 // #5231 (revD slice 5): the hint line under the Display pill and the
 // heights key card at the view's top-left.
 pub(crate) mod viewport_hint;
@@ -408,6 +410,8 @@ mod after_op_tests;
 mod program_info_tests;
 #[cfg(test)]
 mod post_dialog_tests;
+#[cfg(test)]
+mod post_dialog_keys_tests;
 #[cfg(test)]
 mod post_dialog_overflow_tests;
 #[cfg(test)]
