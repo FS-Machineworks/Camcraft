@@ -1,7 +1,7 @@
 //! #2055: Protection commands, generation and the post gate.
 //! Gate map (M4.4): covers app::operation, app::commands::operation::do_not_touch,
 //! app::mcp, app::posting, motion::machining2d::pocket, motion::machining2d::contour_avoid,
-//! motion::machining3d, sim::verify::avoid.
+//! motion::machining3d, sim::verify::avoid, sim::verify::avoid_approach.
 
 mod common;
 mod do_not_touch_support;

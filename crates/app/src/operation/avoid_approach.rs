@@ -11,6 +11,10 @@
 //! turn_of`, #3084, #3100), read the way generate reads it. A tilted or
 //! posed read is not a Z height in the user's frame (a tilt origin off the
 //! WCS shifts it), so its refusal names the shortfall alone (#2991).
+//! An explicit post script is the order that runs, not the mounted post's
+//! declaration (#760, #1174): [`skipped_by_mount`] names the operations
+//! whose mounted post declares `rotariesBeforeTraverse` while the script
+//! that posts does not, and the poster re-reads those through every pose.
 //! Provenance: our own reading of the shop rule "never traverse through
 //! what must not be touched"; no vendor material consulted.
 
@@ -27,9 +31,15 @@ use crate::verify::{self, AVOID_VERIFY_TOL, AvoidSpec, PosedTurn};
 /// rotaries first). A rotary line that cannot be bounded is `Err`, as
 /// generate refuses it. Each mill and mill-turn setup reads the mill
 /// order, as `first_traverse_posed::newly_judged` does: stricter, never
-/// looser.
-fn approach_turn(world: &World, setup: Option<&str>, params: &OpParams) -> Result<Option<PosedTurn>, String> {
-    if super::first_traverse_posed::post_order(world, setup, params).first {
+/// looser. `script` is the text of the script that posts when it is not
+/// the mounted post's (an explicit script): its declaration, not the
+/// mount's, decides the order.
+fn approach_turn(world: &World, setup: Option<&str>, params: &OpParams, script: Option<&str>) -> Result<Option<PosedTurn>, String> {
+    let first = match script {
+        Some(text) => super::first_traverse_posed::declares_first(text),
+        None => super::first_traverse_posed::post_order(world, setup, params).first,
+    };
+    if first {
         return Ok(None);
     }
     let mill = matches!(crate::machine::kind_of_setup(world, setup), Kind::Mill | Kind::MillTurn);
@@ -38,10 +48,25 @@ fn approach_turn(world: &World, setup: Option<&str>, params: &OpParams) -> Resul
     super::first_traverse_posed::turn_of(params, mill, Some(&rotaries), wcs_origin)
 }
 
+/// PR #5824 review: the mounted post of `setup` declares that it turns the
+/// rotaries first, so the live read judged the operation at its own pose,
+/// but `script`, which posts instead, does not declare it.
+pub(super) fn skipped_by_mount(world: &World, setup: Option<&str>, params: &OpParams, script: &str) -> bool {
+    super::first_traverse_posed::post_order(world, setup, params).first && !super::first_traverse_posed::declares_first(script)
+}
+
 /// The live problems of `path`'s opening traverse against `spec`, for an
-/// operation of `params` on `setup`.
-pub(super) fn live_problems(world: &World, setup: Option<&str>, params: &OpParams, path: &Toolpath, spec: &AvoidSpec) -> Vec<String> {
-    match approach_turn(world, setup, params) {
+/// operation of `params` on `setup`, posted through `script` when given
+/// (else the mounted post).
+pub(super) fn live_problems(
+    world: &World,
+    setup: Option<&str>,
+    params: &OpParams,
+    path: &Toolpath,
+    spec: &AvoidSpec,
+    script: Option<&str>,
+) -> Vec<String> {
+    match approach_turn(world, setup, params, script) {
         Ok(turn) => approach_problems(path, spec, turn.as_ref()),
         Err(e) => vec![format!("cannot judge the opening traverse against 'Do not touch' {}: {e}", spec.names_list())],
     }
@@ -60,7 +85,11 @@ fn approach_problems(path: &Toolpath, spec: &AvoidSpec, turn: Option<&PosedTurn>
                 if !l.tilted && !l.posed {
                     return format!(
                         "the opening traverse from the tool-change position runs at Z {:.3} over an unknown X/Y and can pass within {:.2} mm of 'Do not touch' {} (top Z {:.3}): raise the clearance height to at least Z {:.3}",
-                        l.height_mm, spec.clearance, l.label, l.top_mm, l.need_mm
+                        l.height_mm,
+                        spec.clearance,
+                        l.label,
+                        l.top_mm,
+                        up_to_micron(l.need_mm)
                     );
                 }
                 let read = if l.posed {
@@ -121,6 +150,19 @@ mod tests {
         let p = approach_problems(&path, &s, Some(&turn));
         assert_eq!(p.len(), 1, "{p:?}");
         assert!(p[0].contains("every pose") && p[0].contains("by at least 0.927 mm"), "{p:?}");
+    }
+
+    #[test]
+    fn an_upright_refusal_rounds_the_needed_z_up_to_the_micron() {
+        // Top 24.0004 + 5 = 29.0004: `{:.3}` alone prints 29.000, which
+        // stays 0.4 um under the need (over the 0.1 um tolerance) and
+        // still refuses. Rounded up, the printed Z clears.
+        let s = spec(0.0, 24.0004, 5.0);
+        let at = |z: f64| approach_problems(&opening(Point3::new(40.0, 40.0, z), [0.0, 0.0, 1.0]), &s, None);
+        let p = at(26.0);
+        assert!(p.len() == 1 && p[0].contains("at least Z 29.001"), "{p:?}");
+        assert!(at(29.001).is_empty(), "the printed Z clears");
+        assert!(!at(29.0).is_empty(), "the Z {{:.3}} alone would print still refuses");
     }
 
     #[test]

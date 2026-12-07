@@ -12,7 +12,7 @@
 //! dimensions; the machine is the posed suite's table A rig.
 
 use super::do_not_touch_support::{Client, setup_plate_and_tower_on};
-use camcraft_app::{operation, project, world::new_world};
+use camcraft_app::{operation, posting, project, world::new_world};
 use serde_json::json;
 use std::path::Path;
 
@@ -43,6 +43,19 @@ const TABLE_A: &str = r#"{
 /// at `dnt` mm. Generation succeeds; returns the live 'Do not touch'
 /// problems of the saved project.
 fn tilted_face_problems(c: &mut Client, dir: &Path, tower_top: &str, clearance_z: f64, dnt: f64, tilt: serde_json::Value) -> Vec<String> {
+    tilted_face_read(c, dir, tower_top, clearance_z, dnt, tilt, operation::avoid::live_avoid_problems)
+}
+
+/// [`tilted_face_problems`] read by `read` on the loaded project.
+fn tilted_face_read(
+    c: &mut Client,
+    dir: &Path,
+    tower_top: &str,
+    clearance_z: f64,
+    dnt: f64,
+    tilt: serde_json::Value,
+    read: impl Fn(&flecs_ecs::prelude::World) -> Vec<String>,
+) -> Vec<String> {
     let added = c.ok("add_operation", json!({
         "kind": "Face",
         "tool": "SteppedMill",
@@ -62,7 +75,7 @@ fn tilted_face_problems(c: &mut Client, dir: &Path, tower_top: &str, clearance_z
     c.ok("save_project", json!({ "path": file }));
     let w = new_world();
     project::load(&w, &file).expect("load the saved project");
-    let problems = operation::avoid::live_avoid_problems(&w);
+    let problems = read(&w);
     c.ok("delete_operation", json!({ "name": op }));
     problems
 }
@@ -88,6 +101,35 @@ fn a_work_turning_table_reads_the_protected_item_through_every_pose() {
     // A plane over the turned top and its standoff posts.
     let problems = tilted_face_problems(&mut c, &dir, &tower_top, 66.5, 5.0, tilt);
     assert!(!problems.iter().any(|p| p.contains("opening traverse")), "{problems:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_explicit_script_that_does_not_turn_the_rotaries_first_reads_every_pose() {
+    // The posed rig of the test above, mounted with the Haas post, which
+    // declares rotariesBeforeTraverse: the live read judges the A 5 axis
+    // alone. Posted through an explicit Fanuc script, which does not
+    // declare it, the work can stand at any pose again (#760, #1174).
+    let (dir, mut c, _plate, tower_top, _edge, _vert) = setup_plate_and_tower_on("approach_explicit", [30.0, 20.0, 70.0, 60.0]);
+    c.ok("move_model", json!({ "name": "tower", "position": [0.0, 50.0, 0.0] }));
+    let mch = dir.join("table-a.mch");
+    std::fs::write(&mch, TABLE_A).expect("write machine");
+    c.ok("load_machine", json!({ "path": mch.display().to_string() }));
+    c.ok("select_post", json!({ "post": "Haas" }));
+    let tilt = json!({ "a_deg": 5.0, "b_deg": 0.0, "origin": [0.0, 0.0, 0.0] });
+    let mounted = tilted_face_problems(&mut c, &dir, &tower_top, 65.0, 5.0, tilt.clone());
+    assert!(!mounted.iter().any(|p| p.contains("opening traverse")), "the Haas order reads the own pose: {mounted:?}");
+    let by = |post: &'static str| {
+        let text = posting::builtin_post_text(post).expect("shipped post").to_owned();
+        move |w: &flecs_ecs::prelude::World| operation::avoid::script_avoid_problems(w, &|_| Some(text.clone()))
+    };
+    let fanuc = tilted_face_read(&mut c, &dir, &tower_top, 65.0, 5.0, tilt.clone(), by("Fanuc"));
+    assert!(
+        fanuc.iter().any(|p| p.contains("opening traverse") && p.contains("tower") && p.contains("every pose")),
+        "an explicit script that turns the rotaries after the traverse must refuse by name: {fanuc:?}"
+    );
+    let haas = tilted_face_read(&mut c, &dir, &tower_top, 65.0, 5.0, tilt, by("Haas"));
+    assert!(haas.is_empty(), "the mounted script's own order adds nothing: {haas:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
