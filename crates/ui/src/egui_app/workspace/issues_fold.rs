@@ -45,10 +45,11 @@ fn last_size(ctx: &egui::Context) -> Vec2 {
 }
 
 /// The pill's top edge: at the view's lower left, or just over the view's
-/// control bar when a narrow view would put the pill beside the bar.
+/// control bar (and its Move / Rotate strip) when a narrow view would put
+/// the pill beside the bar.
 fn pill_top(view: Rect, size: Vec2) -> f32 {
     let low = view.bottom() - INSET - size.y;
-    let Some(hud) = viewcube::Hud::with_controls(view, false) else { return low };
+    let Some(hud) = viewcube::Hud::with_controls(view, true) else { return low };
     if view.left() + INSET + size.x + GAP > hud.bar.left() { hud.bar.top() - GAP - size.y } else { low }
 }
 
@@ -91,6 +92,11 @@ fn setting(ui: &egui::Ui, state: &State, counts: issues_card::rows::Counts, room
 /// drawn (false when the card is open or the view has no room).
 pub(super) fn pill(ui: &mut egui::Ui, engine: &mut Engine, state: &mut State, status: &mut StatusPresentation, _pal: &Tokens) -> Result<bool, String> {
     if !is_pilled(engine) {
+        return Ok(false);
+    }
+    // The kit draws in its weight families: with none bound (the engine
+    // refused the fonts, and says so) the pill does not draw.
+    if !ui.ctx().fonts(|f| engine::weights_bound(f.definitions())) {
         return Ok(false);
     }
     let ([x0, y0], [x1, y1]) = state.viewport_rect;
