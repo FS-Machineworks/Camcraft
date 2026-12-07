@@ -27,13 +27,20 @@ impl State {
     /// Ask for the length unit of `path` (the import was refused for it).
     pub(super) fn ask_step_units(&mut self, path: PathBuf, as_fixture: Option<Option<String>>) {
         self.status = format!("{} states no length unit - choose the unit it was drawn in", file_label(&path));
-        self.step_units_ask = Some(StepUnitsAsk { path, as_fixture });
+        let ask = StepUnitsAsk { path, as_fixture };
+        if self.step_units_ask.is_none() {
+            self.step_units_ask = Some(ask);
+        } else if self.step_units_ask.as_ref() != Some(&ask) && !self.step_units_waiting.contains(&ask) {
+            // #3659: a second file never replaces the question of the first.
+            self.step_units_waiting.push_back(ask);
+        }
     }
 
     /// The answer to the question: import the file again in `unit`, or,
     /// with `None`, import nothing. Without a question it does nothing.
     pub(crate) fn resolve_step_units(&mut self, unit: Option<Unit>) {
         let Some(ask) = self.step_units_ask.take() else { return };
+        self.step_units_ask = self.step_units_waiting.pop_front();
         let Some(unit) = unit else {
             self.status = format!("import of {} cancelled: the file states no length unit", file_label(&ask.path));
             return;

@@ -52,9 +52,12 @@ fn assert_modal_layout(h: &H, id: &str, who: &str, anchors: &[&str], dismiss: &s
     let Some(modal) = modal else { panic!("{who}: modal area is not laid out") };
     assert!(screen.contains_rect(modal), "{who}: {modal:?} leaves the screen {screen:?}");
     assert_stack_in(h, modal, who, anchors);
-    let body = h.get_by_label(anchors[0]).parent().unwrap_or_else(|| panic!("{who}: missing modal body"));
-    let button = body.get_by_role_and_label(egui::accesskit::Role::Button, dismiss).rect();
-    assert!(modal.expand(1.0).contains_rect(button), "{who}: {dismiss} {button:?} leaves {modal:?}");
+    // The kit's footer is not a child of the message node: find the dismiss
+    // button by its place inside the modal.
+    let inside = h
+        .get_all_by_role_and_label(egui::accesskit::Role::Button, dismiss)
+        .any(|b| modal.expand(1.0).contains_rect(b.rect()));
+    assert!(inside, "{who}: no {dismiss} button inside {modal:?}");
 }
 
 // #2397: the tool shape editor window - the Body / Profile tabs, then
