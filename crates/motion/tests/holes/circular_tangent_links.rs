@@ -14,7 +14,7 @@ use std::f64::consts::PI;
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
-use camcraft_motion::links::Links;
+use camcraft_motion::links::{Link, Links};
 use camcraft_motion::machining2d::{CircularParams, PassStart, circular};
 use camcraft_motion::verify::crossed_pairs;
 
@@ -228,5 +228,48 @@ fn circular_flat_inside_tangent_link_avoids_full_width_stepover_spike() {
     assert!(
         peak_deg < 105.0,
         "tangent arc peak engagement must stay well under the old 176 deg full-stepover spike, got {peak_deg:.1} deg"
+    );
+}
+
+/// #5872 quick-pass fix: on Outside multi-ring flat Circular when a lifted link
+/// restarts onto an inner ring (`rho < rc`) with a wide helix radius (`2*r - rho > rc`),
+/// the concentric fallback must stay inside `rho + stepover` so it never proposes
+/// a helix/link crossing an already-cut outer ring.
+#[test]
+fn circular_flat_outside_inner_ring_restart_bounds_concentric_helix() {
+    let center = Point2::new(0.0, 0.0);
+    let mut links = Links::PLANAR;
+    links.pass = Link::Retract;
+    // tool_r = 10, rc = 6, stepover = 2 -> rings 6, 4, 2.
+    // On inner ring rho = 2 with r = 5: 2*r - rho = 8 > rc = 6 (direct fails)
+    // and r = 5 > rho + stepover = 4 (concentric fallback must not cross ring 4).
+    let p = CircularParams {
+        pass_start: PassStart::Outside,
+        links,
+        center,
+        radius: 16.0,
+        vault: false,
+        bottom_z: 17.0,
+        top_z: 20.0,
+        tool_diameter: 20.0,
+        stock_to_leave: 0.0,
+        stepover: 2.0,
+        stepdown: 3.0,
+        clearance_z: 30.0,
+        retract_z: Some(25.0),
+        feed: 1000.0,
+        plunge_feed: 300.0,
+        climb: true,
+        entry: Entry3D::Helix,
+        helix_radius: 5.0,
+    };
+    let path = circular(&dummy_region(center, 25.0), &p).expect("legal outside circular with retract links");
+    assert!(crossed_pairs(&path, 0.01).is_empty(), "crossings at 0.01");
+    assert!(crossed_pairs(&path, 0.001).is_empty(), "crossings at 0.001");
+    // Every ring (6, 4, 2) must be entered cleanly without a crossing stand-down note.
+    assert!(
+        !path.notes.iter().any(|n| n.contains("stands down")),
+        "bounded concentric fallback should pick a smaller valid helix instead of standing down: {:?}",
+        path.notes
     );
 }

@@ -25,12 +25,15 @@ margin `r + 1e-3 <= rc` (preserving the stand-down to a ring ramp when
   safe ring band and join `p_h` to `e` by a `ring_ccw` S-turn half-circle arc
   tangent to both the helix and the ring.
 
-In `crates/sim/src/verify/crossing.rs`, add `planar_circles_non_crossing`
-(shared by both `crossed_pairs` and `crossed_pairs_all`) with lattice tolerance
-`3e-6` mm so internally/externally tangent or disjoint constant-radius planar
-XY circular arcs are not falsely convicted by secant-chord sagitta at tight
-stepovers, while coincident arcs, spirals, helices, and genuine overlaps
-(`>= 4 um`) remain judged by the chord predicate.
+In `crates/sim/src/verify/crossing_arcs.rs` (wired from `crossing.rs` for both
+`crossed_pairs` and `crossed_pairs_all`), add `planar_feed_runs` and
+`planar_circles_non_crossing` with lattice tolerance `3e-6` mm (`3 nm`, three
+lattice quanta) so internally/externally tangent or disjoint constant-radius
+planar XY circular arcs in the same continuous planar feed run are not falsely
+convicted by secant-chord sagitta at tight stepovers. Separate rapid-lifted
+passes, circles that are coincident within `chord_tol`, non-finite inputs,
+spirals, helices, and genuine overlaps (`>= 4 nm`) remain judged by the chord
+predicate.
 
 Update the seven flat `kernel_circular_*.cl` baselines (vault baselines stay
 unchanged), the `disc Outside` reading in `laws_holes.rs` (`over 4 -> 2`,

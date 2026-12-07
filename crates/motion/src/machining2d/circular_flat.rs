@@ -8,8 +8,8 @@
 
 use std::f64::consts::PI;
 
-use crate::cl::{MoveKind, PathBuilder, lattice};
-use crate::entry::chord_hits_plan;
+use crate::cl::{Move, MoveKind, PathBuilder, lattice};
+use crate::entry::{chord_hits_plan, helix_about};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::links::{TOO_LONG, helix_turns};
@@ -193,12 +193,10 @@ pub(in super::super) fn plan_helix(
             // Concentric fallback when 2*r - rho > rc: ends on the opposite ray
             // and joins `e` via a tangent half-circle only when the band
             // [min(r, rho), max(r, rho)] crosses no adjacent ring.
+            let r_inner = disk.radius - disk.stepover * disk.rings.saturating_sub(1) as f64;
             let clear_of_rings = disk.rings <= 1
-                || if disk.inside_out {
-                    r <= rho + disk.stepover + 1e-9
-                } else {
-                    r >= rho - disk.stepover - 1e-9
-                };
+                || (r <= rho + disk.stepover + 1e-9
+                    && (rho <= r_inner + 1e-9 || r >= rho - disk.stepover - 1e-9));
             if clear_of_rings {
                 let start = Point2::new(disk.center.x - r * ux, disk.center.y - r * uy);
                 let c = Point2::new(lattice(disk.center.x), lattice(disk.center.y));
@@ -229,8 +227,7 @@ pub(in super::super) fn plan_helix(
             let lo = if !disk.inside_out && disk.rings > 1 {
                 helix_lo.max((rho - disk.stepover).max(0.0))
             } else {
-                let mono = helix_lo.max(0.0);
-                if mono <= hi { mono } else { helix_lo.max(-rho + MIN_ARC_CHORD) }
+                helix_lo.max(0.0)
             };
             if lo <= hi {
                 let target = rho - (0.5 * disk.stepover).min(r);
@@ -269,6 +266,33 @@ pub(in super::super) fn push_helix_link(
 ) -> Cuts {
     b.push_arc(MoveKind::Feed, Point3::new(e.x, e.y, z), Some(feed), arc_c, arc_ccw);
     vec![half_arc_samples(start, e, arc_c, arc_ccw, (0.25 * dist(start, e)).max(0.05))]
+}
+
+/// Check that a flat Circular helix and its planned tangent link arc clear all
+/// `prior` moves (called by `descent_dive::helix_is_clear`).
+#[allow(clippy::too_many_arguments)]
+pub(in super::super) fn helix_link_clears_prior(
+    prior: &[Move],
+    start: Point2,
+    center: Point2,
+    from: f64,
+    turns: f64,
+    e: Option<Point2>,
+    arc_c: Point2,
+    arc_ccw: bool,
+    z: f64,
+    m: &Motion,
+) -> bool {
+    if prior.is_empty() {
+        return true;
+    }
+    let a = &m.links.approach;
+    let mut probe = PathBuilder::new(Point3::new(start.x, start.y, from));
+    helix_about(&mut probe, start, center, from, z, turns, a.descent_feed(m.feed), !a.helix_cw);
+    if let Some(e) = e {
+        probe.push_arc(MoveKind::Feed, Point3::new(e.x, e.y, z), Some(a.lead_feed(m.feed)), arc_c, arc_ccw);
+    }
+    !super::super::arc_cross::moves_cross_prior(probe.moves(), prior)
 }
 
 /// Check that the lattice-snapped half-turns of a helix about `center` starting
@@ -310,4 +334,53 @@ fn half_arc_samples(from: Point2, to: Point2, center: Point2, ccw: bool, step: f
 
 fn dist(a: Point2, b: Point2) -> f64 {
     (b.x - a.x).hypot(b.y - a.y)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::entry::Entry3D;
+    use crate::links::Links;
+
+    /// #5872 quick-pass fix: on `!inside_out` with `rings > 1`, calling
+    /// `plan_helix` on an inner ring (`rho < disk.radius`) must bound the
+    /// concentric fallback under `rho + stepover` so it does not propose a
+    /// link arc crossing the outer neighbor ring.
+    #[test]
+    fn plan_helix_bounds_concentric_fallback_inside_outer_neighbor_ring() {
+        let disk = CircularDisk {
+            center: Point2::new(0.0, 0.0),
+            radius: 6.0,
+            climb: true,
+            stepover: 2.0,
+            inside_out: false,
+            rings: 3,
+        };
+        let fixed = Motion::new(30.0, Some(25.0), 1000.0, 300.0)
+            .with_entry(Entry3D::Helix, 5.0)
+            .with_arc_radius(20.0)
+            .with_links(Links::PLANAR, 5.0)
+            .with_top(20.0);
+        // Fixed r = 5.0 on inner ring rho = 2.0 fails direct (2*5 - 2 = 8 > 6)
+        // and exceeds outer neighbor ring rho + stepover = 4.0, so it must refuse
+        // rather than propose a crossing concentric link arc.
+        assert!(plan_helix(&disk, Point2::new(2.0, 0.0), 17.0, 21.0, |_| 2.0, &fixed).is_err());
+
+        // When shrinking is allowed (helix_min_radius = 1.0), plan_helix skips
+        // the crossing r = 5.0 concentric candidate and picks a radius <= 4.0.
+        let mut shrink_links = Links::PLANAR;
+        shrink_links.approach.helix_min_radius = 1.0;
+        let shrink = Motion::new(30.0, Some(25.0), 1000.0, 300.0)
+            .with_entry(Entry3D::Helix, 5.0)
+            .with_arc_radius(20.0)
+            .with_links(shrink_links, 5.0)
+            .with_top(20.0);
+        let hel = plan_helix(&disk, Point2::new(2.0, 0.0), 17.0, 21.0, |_| 2.0, &shrink)
+            .expect("smaller radius fits inside outer neighbor ring");
+        assert!(
+            hel.r <= 4.0 + 1e-9,
+            "concentric fallback must not exceed outer neighbor ring 4.0, got r={}",
+            hel.r
+        );
+    }
 }

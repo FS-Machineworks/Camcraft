@@ -9,16 +9,12 @@
 //! reports is the all-pairs law's exactly ([`crossed_pairs_all`], kept
 //! as the reference the equivalence tests hold it to).
 
+use super::crossing_arcs::{planar_circles_non_crossing, planar_feed_runs};
 use super::laws::proper_cross_touch;
 use super::types::{Mode, VerifyContext, Warning};
 
-use crate::cl::{ArcPlane, Move, MoveKind, Toolpath};
+use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::Point2;
-
-/// Lattice rounding slack for exact-circle tangency checks (3 um = 3 lattice
-/// quanta): absorbs 1 um snapping on endpoints and arc centers while still
-/// rejecting any real transverse overlap (>= 4 um).
-const CIRCLE_TANGENT_EPS: f64 = 3e-6;
 
 /// A Feed chord: its move, its XY ends, the move's Z ends.
 type Chord = (usize, Point2, Point2, f64, f64);
@@ -109,51 +105,20 @@ fn crosses(a: &Chord, b: &Chord) -> bool {
     z_hit && proper_cross_touch(a0, a1, b0, b1)
 }
 
-/// Two planar XY constant-radius circular arcs whose true circles are wholly
-/// disjoint or internally/externally tangent (within lattice rounding) cannot
-/// cross transversely (#5872): any chord intersection between them is a
-/// polygonalization artifact near tangency (e.g. a tangent link arc meeting
-/// its ring at tight stepover). Coincident circles, spirals, and descending
-/// helices return `false` so the chord test judges them as always.
-fn planar_circles_non_crossing(a: &Move, b: &Move) -> bool {
-    if a.from.z != a.to.z || b.from.z != b.to.z {
-        return false;
-    }
-    let (Some(aa), Some(ab)) = (a.arc, b.arc) else {
-        return false;
-    };
-    if aa.plane != ArcPlane::Xy || ab.plane != ArcPlane::Xy {
-        return false;
-    }
-    let ra0 = (a.from.x - aa.center.x).hypot(a.from.y - aa.center.y);
-    let ra1 = (a.to.x - aa.center.x).hypot(a.to.y - aa.center.y);
-    let rb0 = (b.from.x - ab.center.x).hypot(b.from.y - ab.center.y);
-    let rb1 = (b.to.x - ab.center.x).hypot(b.to.y - ab.center.y);
-    if (ra0 - ra1).abs() > CIRCLE_TANGENT_EPS || (rb0 - rb1).abs() > CIRCLE_TANGENT_EPS {
-        return false;
-    }
-    let (ra_min, ra_max) = (ra0.min(ra1), ra0.max(ra1));
-    let (rb_min, rb_max) = (rb0.min(rb1), rb0.max(rb1));
-    if ra_min <= 0.0 || rb_min <= 0.0 {
-        return false;
-    }
-    let d = (aa.center.x - ab.center.x).hypot(aa.center.y - ab.center.y);
-    if d <= CIRCLE_TANGENT_EPS && (ra_max - rb_min).abs() <= CIRCLE_TANGENT_EPS {
-        return false;
-    }
-    d >= ra_max + rb_max - CIRCLE_TANGENT_EPS
-        || d + ra_max <= rb_min + CIRCLE_TANGENT_EPS
-        || d + rb_max <= ra_min + CIRCLE_TANGENT_EPS
-}
-
 /// Pair crossing predicate shared by both [`crossed_pairs`] and
 /// [`crossed_pairs_all`] so the grid broad phase and all-pairs reference agree.
-fn crosses_moves(path: &Toolpath, a: &Chord, b: &Chord) -> bool {
+fn crosses_moves(path: &Toolpath, runs: &[usize], chord_tol: f64, a: &Chord, b: &Chord) -> bool {
     if !crosses(a, b) {
         return false;
     }
+    let (Some(ra), Some(rb)) = (runs.get(a.0), runs.get(b.0)) else {
+        return true;
+    };
+    if ra != rb {
+        return true;
+    }
     match (path.moves.get(a.0), path.moves.get(b.0)) {
-        (Some(ma), Some(mb)) => !planar_circles_non_crossing(ma, mb),
+        (Some(ma), Some(mb)) => !planar_circles_non_crossing(ma, mb, chord_tol),
         _ => true,
     }
 }
@@ -164,10 +129,11 @@ fn crosses_moves(path: &Toolpath, a: &Chord, b: &Chord) -> bool {
 #[must_use]
 pub fn crossed_pairs_all(path: &Toolpath, chord_tol: f64) -> Vec<[usize; 2]> {
     let feeds = chords(path, chord_tol);
+    let runs = planar_feed_runs(path);
     let mut crossed = Vec::new();
     for (k, a) in feeds.iter().enumerate() {
         for b in feeds.iter().skip(k + 1) {
-            if crosses_moves(path, a, b) {
+            if crosses_moves(path, &runs, chord_tol, a, b) {
                 crossed.push([a.0.min(b.0), a.0.max(b.0)]);
             }
         }
@@ -240,6 +206,7 @@ impl Grid {
 #[must_use]
 pub fn crossed_pairs(path: &Toolpath, chord_tol: f64) -> Vec<[usize; 2]> {
     let feeds = chords(path, chord_tol);
+    let runs = planar_feed_runs(path);
     let grid = Grid::over(&feeds);
     let spans: Vec<Option<[usize; 4]>> = feeds.iter().map(|c| grid.span(c)).collect();
     let mut cells: Vec<Vec<usize>> = vec![Vec::new(); grid.nx.saturating_mul(grid.ny)];
@@ -262,7 +229,7 @@ pub fn crossed_pairs(path: &Toolpath, chord_tol: f64) -> Vec<[usize; 2]> {
     let mut test = |p: usize, q: usize| {
         let (lo, hi) = (p.min(q), p.max(q));
         if let (Some(a), Some(b)) = (feeds.get(lo), feeds.get(hi))
-            && crosses_moves(path, a, b)
+            && crosses_moves(path, &runs, chord_tol, a, b)
         {
             crossed.push([a.0.min(b.0), a.0.max(b.0)]);
         }
@@ -294,55 +261,4 @@ pub fn crossed_pairs(path: &Toolpath, chord_tol: f64) -> Vec<[usize; 2]> {
     crossed.sort_unstable();
     crossed.dedup();
     crossed
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::cl::ArcMove;
-    use crate::geometry::Point3;
-
-    fn xy_arc(from: (f64, f64), to: (f64, f64), center: (f64, f64), ccw: bool) -> Move {
-        Move {
-            arc: Some(ArcMove {
-                center: Point2::new(center.0, center.1),
-                ccw,
-                plane: ArcPlane::Xy,
-            }),
-            ..Move::new(
-                MoveKind::Feed,
-                Point3::new(from.0, from.1, 0.0),
-                Point3::new(to.0, to.1, 0.0),
-                Some(500.0),
-            )
-        }
-    }
-
-    /// #5872: exact internally tangent planar circular arcs at tight stepover
-    /// must not produce a chord-secant false crossing, while a genuine overlap
-    /// of 0.01 mm is still convicted in both the grid and all-pairs laws.
-    #[test]
-    fn tangent_planar_circles_do_not_false_cross_but_overlapping_circles_do() {
-        for (r1, r2) in [(5.0, 4.5), (10.0, 9.75), (100.0, 99.5)] {
-            let cx = 0.5 * (r1 - r2);
-            let path = Toolpath::new(vec![
-                xy_arc((r1, 0.0), (-r1, 0.0), (0.0, 0.0), true),
-                xy_arc((-r1, 0.0), (r1, 0.0), (0.0, 0.0), true),
-                xy_arc((r1, 0.0), (-r2, 0.0), (cx, 0.0), true),
-                xy_arc((-r2, 0.0), (r2, 0.0), (0.0, 0.0), true),
-                xy_arc((r2, 0.0), (-r2, 0.0), (0.0, 0.0), true),
-            ]);
-            for tol in [0.01, 0.001] {
-                assert_eq!(crossed_pairs(&path, tol), Vec::<[usize; 2]>::new(), "r1={r1} r2={r2} tol={tol}");
-                assert_eq!(crossed_pairs_all(&path, tol), Vec::<[usize; 2]>::new(), "all r1={r1} r2={r2} tol={tol}");
-            }
-        }
-        // Real transverse overlap: second circle extends 0.02 mm past first.
-        let bad = Toolpath::new(vec![
-            xy_arc((5.0, 0.0), (-5.0, 0.0), (0.0, 0.0), true),
-            xy_arc((5.02, 0.0), (-4.5, 0.0), (0.26, 0.0), true),
-        ]);
-        assert_eq!(crossed_pairs(&bad, 0.01), vec![[0, 1]]);
-        assert_eq!(crossed_pairs_all(&bad, 0.01), vec![[0, 1]]);
-    }
 }

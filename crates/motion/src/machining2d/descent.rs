@@ -375,12 +375,16 @@ pub(super) fn push(b: &mut PathBuilder, d: &Descent, l: &Lvl, z: f64, tz: f64, m
         }
         Descent::Helix(h) => {
             let mut chosen = (h.start, h.center, h.turns, h.r);
-            if m.solid_restart && !super::descent_dive::helix_clears_prior(b.moves(), l, h.start, h.center, h.from, z, h.turns, m) {
+            let mut use_link_arc = h.link_arc;
+            if m.solid_restart && !super::descent_dive::helix_is_clear(b.moves(), l, d, z, m) {
                 let zig = m.links.transition == Some(Entry3D::Helix)
                     && crate::links::helix_turns(h.from - z, h.r, m.links.helix_pitch)
                         .is_some_and(|t| (t - h.turns).abs() < 1e-9);
                 match super::descent_dive::find_clear_helix_raw(b.moves(), l, h.from, z, zig, m, !a.center_cutting) {
-                    Some(found) => chosen = found,
+                    Some(found) => {
+                        chosen = found;
+                        use_link_arc = None;
+                    }
                     None => return super::descent_dive::helix_cross_fallback(b, l, e, z, h.from, tz, m),
                 }
             }
@@ -403,11 +407,11 @@ pub(super) fn push(b: &mut PathBuilder, d: &Descent, l: &Lvl, z: f64, tz: f64, m
             }
             crate::fed_retract::lift_approach(b, h.from, l.lift_mat_top, m.hop_z, a);
             helix_about(b, start, center, h.from, z, turns, fd, !a.helix_cw);
-            match h.link_arc {
-                Some((arc_c, arc_ccw)) if start == h.start => {
+            match use_link_arc {
+                Some((arc_c, arc_ccw)) => {
                     super::circular::circular_flat::push_helix_link(b, start, e, arc_c, arc_ccw, z, a.lead_feed(m.feed))
                 }
-                _ => link(dive_link(b, l, start, e, z, m)),
+                None => link(dive_link(b, l, start, e, z, m)),
             }
         }
         Descent::Arc(lead, zf) => {

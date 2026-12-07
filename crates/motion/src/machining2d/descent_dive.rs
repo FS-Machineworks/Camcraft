@@ -209,19 +209,12 @@ pub(super) fn moves_clear(b: &PathBuilder, d: &Descent, l: &Lvl, z: f64, plane: 
         .is_some_and(|moves| !super::arc_cross::moves_cross_prior(moves, b.moves()))
 }
 
-fn helix_is_clear(prior: &[Move], l: &Lvl, d: &Descent, z: f64, m: &Motion) -> bool {
+pub(super) fn helix_is_clear(prior: &[Move], l: &Lvl, d: &Descent, z: f64, m: &Motion) -> bool {
     let Some((s, c, from, turns, _)) = helix_parts(d) else { return true };
     if let Some((arc_c, arc_ccw)) = helix_link_arc(d) {
-        if prior.is_empty() {
-            return true;
-        }
-        let a = &m.links.approach;
-        let mut probe = PathBuilder::new(Point3::new(s.x, s.y, from));
-        helix_about(&mut probe, s, c, from, z, turns, a.descent_feed(m.feed), !a.helix_cw);
-        if let Some(&e) = l.pass.first() {
-            probe.push_arc(MoveKind::Feed, Point3::new(e.x, e.y, z), Some(a.lead_feed(m.feed)), arc_c, arc_ccw);
-        }
-        return !super::arc_cross::moves_cross_prior(probe.moves(), prior);
+        return super::circular::circular_flat::helix_link_clears_prior(
+            prior, s, c, from, turns, l.pass.first().copied(), arc_c, arc_ccw, z, m,
+        );
     }
     helix_clears_prior(prior, l, s, c, from, z, turns, m)
 }
