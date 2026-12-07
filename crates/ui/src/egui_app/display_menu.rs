@@ -148,16 +148,16 @@ fn nav_items(state: &State, group: &str, kinds: &[super::viewport_bar::Nav]) -> 
 /// pill, where the open menu would cover them.
 fn pick(state: &mut State, id: &str, nav: &[super::viewport_bar::Nav]) -> bool {
     if let Some(key) = id.strip_prefix(MODE_PREFIX) {
-        if let Some(&mode) = DisplayMode::ALL.iter().find(|m| m.key() == key) {
-            if state.display != mode {
-                state.display = mode;
-                state.persist_view();
-            }
+        if let Some(&mode) = DisplayMode::ALL.iter().find(|m| m.key() == key)
+            && state.display != mode
+        {
+            state.display = mode;
+            state.persist_view();
         }
         return false;
     }
     if let Some(rest) = id.strip_prefix(NAV_PREFIX) {
-        if let Some(kind) = nav_kind(rest, nav) = kind {
+        if let Some(kind) = nav_kind(rest, nav) {
             super::viewport_toolbar::press(state, kind);
             return matches!(kind, super::viewport_bar::Nav::Move | super::viewport_bar::Nav::Rotate);
         }
