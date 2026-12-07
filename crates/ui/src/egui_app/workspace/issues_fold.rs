@@ -128,11 +128,11 @@ pub(super) fn pill(ui: &mut egui::Ui, engine: &mut Engine, state: &mut State, st
             }
         }
     }
-    if let Some(drawn) = solidcraft_ui_registry::rect_of("viewport_status:row") {
-        if (drawn.size() - size).abs().max_elem() > 0.5 {
-            ctx.data_mut(|d| d.insert_temp(size_key(), drawn.size()));
-            ctx.request_repaint();
-        }
+    if let Some(drawn) = solidcraft_ui_registry::rect_of("viewport_status:row")
+        && (drawn.size() - size).abs().max_elem() > 0.5
+    {
+        ctx.data_mut(|d| d.insert_temp(size_key(), drawn.size()));
+        ctx.request_repaint();
     }
     if unfold {
         places::show(engine, &Tab::Issues)?;

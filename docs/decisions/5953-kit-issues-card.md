@@ -33,9 +33,20 @@ drawn from scratch (`layout/kit_icons.rs`).
   go); the pill has no details card (`has_key: false`) because it would open
   below the bottom edge: the Issues card is the details. Proposal:
   `StatusItem.clearable` and an anchor for the card above the pill.
+- The kit's card has no marked state: the row that the card was opened at
+  (#5887) stays first and is scrolled into view, but the 1 px accent edge
+  is gone. The card does not open that row by itself: an open row is
+  taller than the 172 pt card and would push the tab row out of reach.
 - The kit has no count-by-level summary: the CamCraft text is the setting.
   The running job's words are dropped, not cut, when the pill has no room.
 - The failure toast with a "See Issues" link is not in this PR (below).
+
+**New dependency.** `solidcraft-ui-text` (same git rev as the kit, already
+in `Cargo.lock` through it) is a direct dependency of `camcraft-ui`: the kit
+reads its words by id and the host installs the catalog. CamCraft installs a
+six-id English catalog of its own words (`layout/kit_text.rs`); without it
+the report card reads `ui.crash_card.report`. This is the one item that
+needs the maintainer's word before the merge.
 
 **Considered and dropped.** A local `report_card`-like row; a hidden Delete
 button (the kit cannot hide it); a pill at the top centre (it meets the

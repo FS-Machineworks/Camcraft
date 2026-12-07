@@ -101,7 +101,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     for row in &rows {
         let mark = row.operation().is_some() && row.operation() == marked.as_deref() && row.level == Level::Failed;
         let arrive = mark && state.issues_view.scroll;
-        let (clicked, rect) = draw_row(ui, state, row, arrive);
+        let (clicked, rect) = draw_row(ui, state, row);
         if arrive {
             ui.scroll_to_rect(rect, None);
             scrolled = true;
@@ -124,7 +124,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
 /// derived issue, so it says how the issue goes (a deviation, see
 /// `docs/decisions/5953-kit-issues-card.md`).
 /// Returns whether the fix button was clicked, and the row's rectangle.
-fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, open_now: bool) -> (bool, egui::Rect) {
+fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow) -> (bool, egui::Rect) {
     crate::egui_app::icons::ensure_kit_icons();
     let inks = colorvision::text_inks(ui, &state.world);
     let ink = match row.level {
@@ -134,7 +134,7 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, open_now: bool) -> (
     };
     let key = row.key();
     let open_id = ui.make_persistent_id(("issue-row-open", key.as_str()));
-    let mut expanded = open_now || ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
+    let mut expanded = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
     let subject = row.subject().unwrap_or_default().to_owned();
     let fields = [("level", "Level", row.level.word()), ("subject", "Operation", subject.as_str())];
     let mut asked = None;
