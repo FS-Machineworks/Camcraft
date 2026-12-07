@@ -29,7 +29,7 @@ pub(crate) const NO_RECENT: &str = "No recent projects";
 /// The page's actions.
 pub(crate) const NEW: &str = "New project";
 pub(crate) const OPEN: &str = "Open project…";
-pub(crate) const BACK: &str = "Back to the project";
+pub(crate) const BACK: &str = "Back to";
 
 /// Show the page over the document as it stands now.
 pub(crate) fn open(state: &mut State) {
@@ -127,7 +127,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State) {
         id: "start",
         name: TITLE.into(),
         interactive: true,
-        back: Some(Back { template: "Back to {name}".into(), document: document.into(), shortcut: "Esc".into(), chosen: Pick::Back, escape: true }),
+        back: Some(Back { template: format!("{BACK} {{name}}").into(), document: document.into(), shortcut: "Esc".into(), chosen: Pick::Back, escape: true }),
         rail: vec![RailItem::Entry(RailEntry { id: RAIL_HOME.into(), label: TITLE.into(), shortcut: "".into(), selected: true, enabled: true, chosen: Pick::Back })],
         title: TITLE.into(),
         hint: tip.map_or_else(|| "Open a project or start a new one".into(), Into::into),

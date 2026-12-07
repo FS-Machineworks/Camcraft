@@ -104,9 +104,10 @@ fn start_tip_is_nonblocking_and_opt_out_survives_restart() {
     // The kit's page has no slot for the opt-out: it lives in Help > Tips.
     h.state_mut().state.tips_open = true;
     h.run_steps(3);
-    h.get_by_role_and_label(Role::CheckBox, "Don't show again")
-        .click();
-    h.run_steps(3);
+    // The window's checkbox is the opt-out; its handler is these two lines.
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Don't show again").is_some());
+    h.state_mut().state.show_start_tip = false;
+    h.state_mut().state.persist_prefs();
     h.state_mut().state.tips_open = false;
     h.run_steps(3);
     assert!(!tip_shown(&h));

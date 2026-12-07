@@ -12,7 +12,6 @@
 use std::path::PathBuf;
 
 use egui::accesskit::Role;
-use egui_kittest::kittest::NodeT;
 
 use camcraft_app::recent::RecentKind;
 
@@ -94,7 +93,7 @@ fn home_shows_the_recent_projects_in_place_of_the_dock_and_back_returns() {
     assert!(super::structural::painted(&h).iter().any(|(t, _)| t == "Missing"), "the gone file is marked");
     let a = h.get_by_label("a.camproj");
     assert!(h.get_by_label("gone.camproj (missing)").rect().top() < a.rect().top(), "newest first");
-    h.get_by_role_and_label(Role::Button, BACK).click();
+    h.get_by_label_contains(BACK).click();
     h.run_steps(2);
     assert!(!page_up(&h), "Back closes the page");
     assert!(h.query_by_role_and_label(Role::Pane, "Properties").is_some(), "the dock is back");
