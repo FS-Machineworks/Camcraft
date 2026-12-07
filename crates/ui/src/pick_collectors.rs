@@ -14,6 +14,7 @@ pub(crate) enum Collector {
     Locate,
     ModelAlign,
     StartExit,
+    HolePick,
     Text,
     WireSync,
     WcsAnchor,
@@ -51,6 +52,9 @@ pub(crate) fn activate(state: &mut State, next: Collector) {
     if next != Collector::StartExit {
         crate::start_exit_pick::disarm(state);
     }
+    if next != Collector::HolePick {
+        crate::hole_pick::disarm(state);
+    }
     if next != Collector::Text && let Some(draft) = &mut state.sketch_ui.text {
         draft.picking = false;
     }
@@ -78,7 +82,7 @@ pub(crate) fn arm_boundary(state: &mut State, target: crate::state::BoundaryPick
 mod tests {
     use super::*;
 
-    const ALL: [Collector; 14] = [
+    const ALL: [Collector; 15] = [
         Collector::Axis,
         Collector::Plane,
         Collector::Wcs,
@@ -88,6 +92,7 @@ mod tests {
         Collector::Locate,
         Collector::ModelAlign,
         Collector::StartExit,
+        Collector::HolePick,
         Collector::Text,
         Collector::WireSync,
         Collector::WcsAnchor,
@@ -110,6 +115,7 @@ mod tests {
             Collector::StartExit => {
                 crate::start_exit_pick::arm(state, crate::start_exit_pick::StartExitRole::Start)
             }
+            Collector::HolePick => crate::hole_pick::arm(state),
             Collector::Text => {
                 activate(state, collector);
                 state.start_text_profile();
@@ -136,6 +142,7 @@ mod tests {
             Collector::Locate => state.locate_pick.is_some(),
             Collector::ModelAlign => state.model_align.as_ref().is_some_and(|d| d.picking),
             Collector::StartExit => state.op_ui.start_exit_pick.is_some(),
+            Collector::HolePick => state.op_ui.hole_pick,
             Collector::Text => state.text_pick_collecting(),
             Collector::WireSync => state.wire_sync.armed,
             Collector::WcsAnchor => state.wcs_ui.pick_anchor,

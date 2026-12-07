@@ -542,6 +542,13 @@ pub enum CommandKind {
         /// The skipped and the undersize holes' sentences (#1556, #2496).
         notes: Vec<String>,
     },
+    /// #6098: one picked hole in or out of the list - the same edit, with
+    /// the sentence the status line says once it is stored.
+    PickedHole {
+        name: String,
+        params: OpParams,
+        said: String,
+    },
     /// The same draft with its Boundary group (M11.5): one undo unit.
     EditOperationBoundary {
         name: String,
@@ -1147,6 +1154,9 @@ pub struct OpUi {
     pub area: AreaControls,
     /// #1448 / #1473 item 2: armed Contour start/exit viewport pick role.
     pub start_exit_pick: Option<crate::start_exit_pick::StartExitRole>,
+    /// #6098: the Geometry tab's hole pick is armed (a click adds or
+    /// removes one hole of the Drill, Bore or Thread list).
+    pub hole_pick: bool,
 }
 
 impl Default for OpUi {
@@ -1159,6 +1169,7 @@ impl Default for OpUi {
             geo: Vec::new(),
             area: AreaControls::default(),
             start_exit_pick: None,
+            hole_pick: false,
             // A facing pass over a small billet, in references: 25 above
             // the stock top, skimming the stock top itself. `retype`
             // carries this clearance into every kind, so the draft
@@ -1204,6 +1215,7 @@ impl OpUi {
             params: op.params.clone(),
             area: op.area.clone(),
             start_exit_pick: None,
+            hole_pick: false,
         }
     }
 
@@ -2912,7 +2924,11 @@ impl State {
         if let Some(entity) = model::find_by_name(&self.world, &name)
             && let Some(op) = model::operation_of(&self.world, &entity)
         {
+            // #6098: a landed hole pick re-mirrors the same page; the pick
+            // stays armed there so the next click picks the next hole.
+            let hole_pick = self.op_ui.hole_pick && self.op_ui.name == name;
             self.op_ui = OpUi::from_op(&name, &op);
+            self.op_ui.hole_pick = hole_pick;
         }
     }
 
@@ -3322,6 +3338,7 @@ impl State {
         self.boundary_pick = None;
         self.boundary_view.shown = false;
         self.op_ui.start_exit_pick = None;
+        self.op_ui.hole_pick = false;
         self.rename_draft = None;
         self.close_model_group_editors();
     }
@@ -3994,6 +4011,14 @@ impl State {
                     }
                 }
             }
+            CommandKind::PickedHole { name, params, said } => match EditOperationParams::new(&self.world, &name, params) {
+                Ok(command) => {
+                    self.history.execute(&self.world, command);
+                    self.doc_version += 1;
+                    self.status = said;
+                }
+                Err(err) => self.refuse(ErrorScope::Operation, format!("hole list not updated: {err}")),
+            },
             CommandKind::DetectedHoles { name, params, notes } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {
