@@ -94,6 +94,29 @@ fn haas_refuses_a_tool_number_above_the_machine_limit_and_posts_the_limit() {
     }
 }
 
+/// A real program has several tools: T1 is within the limit, T24 later is
+/// not. The engine judges every `TOOL` record, so the program is refused by
+/// the later tool's number and no output is returned (an `Err`, no program).
+#[test]
+fn a_later_tool_above_the_limit_refuses_the_whole_program_by_name() {
+    let program = stream("haas.cps", 1) + &stream("haas.cps", 24).replace("Drill A", "Drill B");
+    for mch in haas_inputs() {
+        match engine::run(&script("haas.cps"), &mch, &program) {
+            Err(PostError::Refused(why)) => {
+                assert!(why.contains("tool number 24"), "{why}");
+                assert!(why.contains("tooling.max_tool_number"), "{why}");
+                assert!(why.contains(&LIMIT.to_string()), "{why}");
+            }
+            Err(other) => panic!("later tool 24 must be refused by the tool table limit, got {other}"),
+            Ok(out) => panic!("later tool 24 above the limit {LIMIT} posted:\n{}", out.program),
+        }
+    }
+    // Both tools within the limit post both.
+    let ok = stream("haas.cps", 1) + &stream("haas.cps", LIMIT).replace("Drill A", "Drill B");
+    let out = engine::run(&script("haas.cps"), &haas_inputs()[0], &ok).expect("both tools within the limit post");
+    assert!(out.program.contains("T1 M6") && out.program.contains("T18 M6"), "{}", out.program);
+}
+
 /// One family each: above the limit is refused, at and below it post.
 /// A `>=` in place of `>` fails the at-limit row.
 #[test]
