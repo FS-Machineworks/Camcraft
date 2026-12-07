@@ -2940,8 +2940,15 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // never cut across the wall. The room judges the AUTHORED
             // slot: an end extension (#1731) runs past the picks by the
             // user's choice, and the gouge laws judge where it goes.
+            // #2912: a curved DXF centerline is followed, at the typed width.
+            let mut curve = None;
             if let Some(room) = slot_bound.take() {
-                room?.judge(*a, *b, *width)?;
+                let room = room?;
+                room.judge(*a, *b, *width)?;
+                curve = room.center_path().cloned();
+            }
+            if curve.is_some() {
+                super::slot_sketch_path::refuse_straight_only(&params, lk.approach.predrilled)?;
             }
             let (ea, eb) = machining2d::slot_extended_ends(*a, *b, *extend_start, *extend_end)?;
             let sp = SlotParams {
@@ -2975,7 +2982,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             } else {
                 (Vec::new(), Vec::new())
             };
-            let mut path = if *floor_radius > 0.0 {
+            let mut path = if let Some(c) = &curve {
+                super::slot_sketch_path::cut(c, *a, &sp)?
+            } else if *floor_radius > 0.0 {
                 if lk.approach.predrilled {
                     hole_notes.push(super::predrilled_entry::ROUND_FLOOR_NOTE.to_string());
                 }
@@ -2992,6 +3001,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 m_gen,
                 frame.as_ref(),
             )?;
+            // #2912: the machine area of a curved slot is its swept walk.
+            let region = match &curve {
+                Some(c) => super::slot_sketch_path::area(c, *width)?,
+                None => region,
+            };
             (region, path)
         }
         // #1444: the undercut's Z moves stand at its entry station only.
@@ -3029,10 +3043,16 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // it - refused by name, never cut across a wall into the
             // model and reported OK.
             // #1868: sketch picks are judged by their slot room instead.
+            let mut curve = None;
             if let Some(room) = slot_bound.take() {
-                room?.judge(*a, *b, *width)?;
+                let room = room?;
+                room.judge(*a, *b, *width)?;
+                curve = room.center_path().cloned();
             } else if matches!(src, SrcRef::Selection(_)) {
                 super::slot_fit::refuse_unfit_slot(params.kind().info().label, *a, *b, *width, &region)?;
+            }
+            if curve.is_some() {
+                super::slot_sketch_path::refuse_straight_only(&params, false)?;
             }
             // Judge reach and report pick coordinates in the authored frame.
             // The resulting direction then orders the generation-frame ends.
@@ -3047,8 +3067,18 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     camcraft_motion::approach::CENTER_CUT_REFUSAL
                 )));
             }
-            let chain = if starts_at_a { [*a, *b] } else { [*b, *a] };
-            let path = machining2d::trochoidal_slot(&chain, &tp)?;
+            // #2912: a curved DXF centerline is the chain, from the end
+            // the slot starts at; its swept walk is the machine area.
+            let (path, region) = match &curve {
+                Some(c) => {
+                    let walk = super::slot_sketch_path::from_end(c, if starts_at_a { *a } else { *b });
+                    (machining2d::trochoidal_slot(&walk.sample(machining2d::SLOT_PATH_SAG), &tp)?, super::slot_sketch_path::area(c, *width)?)
+                }
+                None => {
+                    let chain = if starts_at_a { [*a, *b] } else { [*b, *a] };
+                    (machining2d::trochoidal_slot(&chain, &tp)?, region)
+                }
+            };
             (region, path)
         }
         // The engrave twin (M2.4 B) shares the trace's machinery: the
