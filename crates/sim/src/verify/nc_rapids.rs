@@ -7,7 +7,7 @@ use super::probe::Cutter;
 use super::types::Warning;
 use crate::cl::{Move, MoveKind};
 use crate::geo2d::Point2;
-use crate::stock_sim::{check_ops, first_posed, subtract_moves, Dexel, SimOp, StockError, POSED_REFUSAL};
+use crate::stock_sim::{check_ops, subtract_moves, Dexel, SimOp, StockError, POSED_REFUSAL};
 
 /// Maximum 3D stations sampled along one rapid segment before failing closed,
 /// matching `verify::rapids::MAX_STATIONS`.
@@ -30,6 +30,10 @@ pub struct StockRapidSection<'a> {
 /// rapid already clear before pending cuts stays clear after them; only a rapid
 /// that hits before flushing triggers a flush of prior cuts in the section and
 /// a re-probe on the exact up-to-date grid.
+///
+/// Operates on column heights only (`Dexel` top array) and clears `dex.history`
+/// as subtractions lower columns (does not run side-on `carry_history`).
+/// Refuses any posed move (cutting moves and rapids alike) with [`POSED_REFUSAL`].
 pub fn simulate_and_check_rapids(
     dex: &mut Dexel,
     sections: &[StockRapidSection<'_>],
@@ -39,7 +43,7 @@ pub fn simulate_and_check_rapids(
     let ops: Vec<SimOp<'_>> = sections.iter().map(|s| s.op).collect();
     check_ops(&ops)?;
     for (i, op) in ops.iter().enumerate() {
-        if let Some(k) = first_posed(op.moves) {
+        if let Some(k) = first_non_upright(op.moves) {
             return Err(StockError::Invalid(format!("op {i} move {k}: {POSED_REFUSAL}")));
         }
     }
@@ -76,8 +80,25 @@ pub fn simulate_and_check_rapids(
     Ok(out)
 }
 
+fn first_non_upright(moves: &[Move]) -> Option<usize> {
+    moves.iter().position(|m| {
+        m.axis.is_some_and(|a| !(a[0] == 0.0 && a[1] == 0.0 && a[2].is_finite() && a[2] > 0.0))
+    })
+}
+
 fn rapid_hits_dex(dex: &Dexel, m: &Move, cutter: &Cutter, tol: f64, z_tol: f64) -> bool {
-    if !(m.from.is_finite() && m.to.is_finite() && tol.is_finite() && tol >= 0.0 && z_tol.is_finite() && z_tol >= 0.0) {
+    if !(m.from.is_finite()
+        && m.to.is_finite()
+        && cutter.radius.is_finite()
+        && cutter.radius > 0.0
+        && dex.stock_z.is_finite()
+        && dex.cell.is_finite()
+        && dex.cell > 0.0
+        && tol.is_finite()
+        && tol >= 0.0
+        && z_tol.is_finite()
+        && z_tol >= 0.0)
+    {
         return true;
     }
     let d = (cutter.radius - tol.max(dex.cell * 0.25)).max(0.0);
@@ -124,7 +145,16 @@ fn rapid_hits_dex(dex: &Dexel, m: &Move, cutter: &Cutter, tol: f64, z_tol: f64) 
 }
 
 fn disc_hits_dex(dex: &Dexel, q: Point2, z: f64, d: f64, cutter: &Cutter, z_tol: f64) -> bool {
-    if !(q.x.is_finite() && q.y.is_finite() && z.is_finite() && d.is_finite() && d >= 0.0 && dex.cell > 0.0) {
+    if !(q.x.is_finite()
+        && q.y.is_finite()
+        && z.is_finite()
+        && d.is_finite()
+        && d >= 0.0
+        && cutter.radius.is_finite()
+        && cutter.radius > 0.0
+        && dex.cell.is_finite()
+        && dex.cell > 0.0)
+    {
         return true;
     }
     let cell = dex.cell;
@@ -136,8 +166,13 @@ fn disc_hits_dex(dex: &Dexel, q: Point2, z: f64, d: f64, cutter: &Cutter, z_tol:
 
     let hits_col = |top: f64, rho: f64| top.is_nan() || z + cutter.lift_at(rho) < top - z_tol;
 
-    if let Some(k) = dex.col(q) && hits_col(dex.top_at(k), 0.0) {
-        return true;
+    if let Some(k) = dex.col(q) {
+        let c = dex.center(k % dex.nx, k / dex.nx);
+        let dist = (c.x - q.x).hypot(c.y - q.y);
+        let rho = if dist <= cutter.radius { dist } else { 0.0 };
+        if hits_col(dex.top_at(k), rho) {
+            return true;
+        }
     }
     let d2 = d * d;
     for iy in iy0..iy1 {
@@ -145,11 +180,8 @@ fn disc_hits_dex(dex: &Dexel, q: Point2, z: f64, d: f64, cutter: &Cutter, z_tol:
             let c = dex.center(ix, iy);
             let (ex, ey) = (c.x - q.x, c.y - q.y);
             let dist2 = ex * ex + ey * ey;
-            if dist2 <= d2 {
-                let rho = (dist2.sqrt() - cell * 0.5).max(0.0);
-                if hits_col(dex.top_at(ix + iy * dex.nx), rho) {
-                    return true;
-                }
+            if dist2 <= d2 && hits_col(dex.top_at(ix + iy * dex.nx), dist2.sqrt()) {
+                return true;
             }
         }
     }
@@ -162,16 +194,24 @@ mod tests {
     use crate::geometry::Point3;
     use crate::tools::ToolGeom;
 
-    fn flat_cutter(radius: f64) -> Cutter {
-        Cutter::flat(&ToolGeom {
+    fn geom(radius: f64) -> ToolGeom {
+        ToolGeom {
             radius,
             nose_radius: 0.0,
-            flute_len: 20.0,
+            flute_len: 25.0,
             shank_radius: radius,
             shank_len: 20.0,
             holder_radius: 10.0,
             holder_len: 30.0,
-        })
+        }
+    }
+
+    fn flat_cutter(radius: f64) -> Cutter {
+        Cutter::flat(&geom(radius))
+    }
+
+    fn run_one(dex: &mut Dexel, op: SimOp<'_>, cutter: Cutter) -> Result<Vec<(usize, Vec<Warning>)>, StockError> {
+        simulate_and_check_rapids(dex, &[StockRapidSection { op, cutter }], 0.02, 1e-6)
     }
 
     #[test]
@@ -182,30 +222,20 @@ mod tests {
             Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 12.0), Point3::new(0.0, 0.0, 8.0), Some(300.0)),
             Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 8.0), Point3::new(0.0, 0.0, 25.0), None),
         ];
-        let sections = [StockRapidSection {
-            op: SimOp { moves: &moves, radius: 2.0, ball: false, cone: None, corner: None },
-            cutter: flat_cutter(2.0),
-        }];
-        let res = simulate_and_check_rapids(&mut dex, &sections, 0.02, 1e-6).expect("sim");
+        let op = SimOp { moves: &moves, radius: 2.0, ball: false, cone: None, corner: None };
+        let res = run_one(&mut dex, op, flat_cutter(2.0)).expect("sim");
         assert_eq!(res, vec![(0, vec![Warning::RapidInStock { at: 0 }])]);
     }
 
     #[test]
     fn outside_cylinder_stock_is_air_and_inside_uncut_cylinder_convicts() {
-        let mut dex = Dexel::from_shape(
-            &crate::stock::StockShape::Cylinder { diameter: 20.0, height: 20.0 },
-            0.25,
-        )
-        .expect("cyl");
+        let mut dex = Dexel::from_shape(&crate::stock::StockShape::Cylinder { diameter: 20.0, height: 20.0 }, 0.25).expect("cyl");
         let moves = vec![
             Move::new(MoveKind::Rapid, Point3::new(-15.0, 0.0, 25.0), Point3::new(-15.0, 0.0, 10.0), None),
             Move::new(MoveKind::Rapid, Point3::new(-15.0, 0.0, 10.0), Point3::new(15.0, 0.0, 10.0), None),
         ];
-        let sections = [StockRapidSection {
-            op: SimOp { moves: &moves, radius: 2.0, ball: false, cone: None, corner: None },
-            cutter: flat_cutter(2.0),
-        }];
-        let res = simulate_and_check_rapids(&mut dex, &sections, 0.02, 1e-6).expect("sim");
+        let op = SimOp { moves: &moves, radius: 2.0, ball: false, cone: None, corner: None };
+        let res = run_one(&mut dex, op, flat_cutter(2.0)).expect("sim");
         assert_eq!(res, vec![(0, vec![Warning::RapidInStock { at: 1 }])]);
     }
 
@@ -214,47 +244,64 @@ mod tests {
         let mut dex_flat = Dexel::block(-20.0, -20.0, 20.0, 20.0, 20.0, 0.25).expect("block");
         let mut dex_ball = dex_flat.clone();
         let moves = vec![
-            // Clear a 4 mm-wide slot along Y=0 down to Z=10, leaving uncut Z=20 walls at |X| > 2.
             Move::new(MoveKind::Rapid, Point3::new(0.0, -25.0, 25.0), Point3::new(0.0, -25.0, 10.0), None),
             Move::new(MoveKind::Feed, Point3::new(0.0, -25.0, 10.0), Point3::new(0.0, 25.0, 10.0), Some(300.0)),
             Move::new(MoveKind::Rapid, Point3::new(0.0, 25.0, 10.0), Point3::new(0.0, 25.0, 25.0), None),
-            // Rapid vertically down at X=0 to Z=19.6 with a radius-4 cutter:
-            // at rho = 2.0 (the uncut wall edge), a radius-4 ball rises by 4 - sqrt(12) = 0.536 mm,
-            // so the ball's surface clears Z=20 while a flat radius-4 cutter hits at Z=19.6.
             Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 25.0), Point3::new(0.0, 0.0, 19.6), None),
         ];
-        let flat_geom = ToolGeom {
-            radius: 4.0,
-            nose_radius: 0.0,
-            flute_len: 20.0,
-            shank_radius: 4.0,
-            shank_len: 20.0,
-            holder_radius: 10.0,
-            holder_len: 30.0,
-        };
-        let ball = Cutter { corner_r: 4.0, ..Cutter::flat(&flat_geom) };
-        let res_flat = simulate_and_check_rapids(
-            &mut dex_flat,
-            &[StockRapidSection {
-                op: SimOp { moves: &moves, radius: 2.0, ball: false, cone: None, corner: None },
-                cutter: Cutter::flat(&flat_geom),
-            }],
-            0.02,
-            1e-6,
-        )
-        .expect("flat");
-        assert_eq!(res_flat, vec![(0, vec![Warning::RapidInStock { at: 3 }])]);
-
-        let res_ball = simulate_and_check_rapids(
-            &mut dex_ball,
-            &[StockRapidSection {
-                op: SimOp { moves: &moves, radius: 2.0, ball: false, cone: None, corner: None },
-                cutter: ball,
-            }],
-            0.02,
-            1e-6,
-        )
-        .expect("ball");
+        let ball = Cutter { corner_r: 4.0, ..flat_cutter(4.0) };
+        let op = SimOp { moves: &moves, radius: 2.0, ball: false, cone: None, corner: None };
+        assert_eq!(run_one(&mut dex_flat, op, flat_cutter(4.0)).expect("flat"), vec![(0, vec![Warning::RapidInStock { at: 3 }])]);
+        let res_ball = run_one(&mut dex_ball, op, ball).expect("ball");
         assert!(res_ball.is_empty(), "ball lift clears the Z=20 rim at rho >= 2: {res_ball:?}");
+    }
+
+    #[test]
+    fn self_cleared_ball_and_drill_passages_stay_clean_while_deeper_rapid_convicts() {
+        let ball = Cutter { corner_r: 4.0, ..flat_cutter(4.0) };
+        let mut dex = Dexel::block(-20.0, -20.0, 20.0, 20.0, 20.0, 0.25).expect("block");
+        let ball_clear = vec![
+            Move::new(MoveKind::Rapid, Point3::new(0.0, -25.0, 25.0), Point3::new(0.0, -25.0, 10.0), None),
+            Move::new(MoveKind::Feed, Point3::new(0.0, -25.0, 10.0), Point3::new(0.0, 25.0, 10.0), Some(300.0)),
+            Move::new(MoveKind::Rapid, Point3::new(0.0, 25.0, 10.0), Point3::new(0.0, 25.0, 10.1), None),
+            Move::new(MoveKind::Rapid, Point3::new(0.0, 25.0, 10.1), Point3::new(0.0, -25.0, 10.1), None),
+        ];
+        let res = run_one(&mut dex, SimOp { moves: &ball_clear, radius: 4.0, ball: true, cone: None, corner: None }, ball).expect("ball");
+        assert!(res.is_empty(), "ball rapid 0.1 mm above its own slot must stay clean: {res:?}");
+
+        let drill = Cutter { tip_angle: 90.0, ..flat_cutter(5.0) };
+        let drill_moves = |z_reenter: f64| {
+            vec![
+                Move::new(MoveKind::Rapid, Point3::new(0.2, 0.2, 25.0), Point3::new(0.2, 0.2, 20.5), None),
+                Move::new(MoveKind::Feed, Point3::new(0.2, 0.2, 20.5), Point3::new(0.2, 0.2, 10.0), Some(200.0)),
+                Move::new(MoveKind::Rapid, Point3::new(0.2, 0.2, 10.0), Point3::new(0.2, 0.2, 25.0), None),
+                Move::new(MoveKind::Rapid, Point3::new(0.2, 0.2, 25.0), Point3::new(0.2, 0.2, z_reenter), None),
+            ]
+        };
+        let mut dex_clear = Dexel::block(-20.0, -20.0, 20.0, 20.0, 20.0, 0.625).expect("block");
+        let clear = drill_moves(10.2);
+        let res_clear = run_one(&mut dex_clear, SimOp { moves: &clear, radius: 5.0, ball: false, cone: Some(1.0), corner: None }, drill).expect("clear");
+        assert!(res_clear.is_empty(), "90-deg drill rapid 0.2 mm above its own bore must stay clean: {res_clear:?}");
+
+        let mut dex_hit = Dexel::block(-20.0, -20.0, 20.0, 20.0, 20.0, 0.625).expect("block");
+        let hit = drill_moves(9.8);
+        let res_hit = run_one(&mut dex_hit, SimOp { moves: &hit, radius: 5.0, ball: false, cone: Some(1.0), corner: None }, drill).expect("hit");
+        assert_eq!(res_hit, vec![(0, vec![Warning::RapidInStock { at: 3 }])]);
+    }
+
+    #[test]
+    fn posed_rapid_is_refused_and_nan_cutter_fails_closed() {
+        let mut dex = Dexel::block(-10.0, -10.0, 10.0, 10.0, 20.0, 0.5).expect("block");
+        let mut posed = Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 25.0), Point3::new(5.0, 0.0, 25.0), None);
+        posed.axis = Some([1.0, 0.0, 0.0]);
+        let err = run_one(&mut dex, SimOp { moves: &[posed], radius: 2.0, ball: false, cone: None, corner: None }, flat_cutter(2.0))
+            .expect_err("posed rapid must be refused");
+        assert!(err.to_string().contains(POSED_REFUSAL), "{err}");
+
+        let bad_cutter = Cutter { radius: f64::NAN, ..flat_cutter(2.0) };
+        let air_rapid = [Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 30.0), Point3::new(5.0, 0.0, 30.0), None)];
+        let res = run_one(&mut dex, SimOp { moves: &air_rapid, radius: 2.0, ball: false, cone: None, corner: None }, bad_cutter)
+            .expect("nan cutter fails closed");
+        assert_eq!(res, vec![(0, vec![Warning::RapidInStock { at: 0 }])]);
     }
 }

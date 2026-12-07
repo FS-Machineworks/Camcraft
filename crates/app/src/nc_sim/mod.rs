@@ -357,7 +357,7 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
         .collect();
     let mut findings = checks::verify_sections(&resolved, &target, &fixtures, spindle, tol);
     for (sec_idx, warns) in stock_warns {
-        checks::push_warnings(&resolved[sec_idx], warns, &mut findings);
+        if let Some(sec) = resolved.get(sec_idx) { checks::push_warnings(sec, warns, &mut findings); }
     }
     let mut program_problems = Vec::new();
     match &prep.machine {

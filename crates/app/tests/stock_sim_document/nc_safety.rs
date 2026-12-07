@@ -323,3 +323,25 @@ fn nc_supplied_spindle_housing_still_strikes_the_clamp() {
     assert!(!r.notes.iter().any(|n| n.contains("spindle housing")), "{:?}", r.notes);
     assert!(!r.is_clean());
 }
+
+#[test]
+fn nc_ball_nose_rapid_through_own_cleared_slot_stays_clean() {
+    let world = world();
+    let ball = camcraft_app::tools::Tool {
+        kind: camcraft_app::tools::ToolKind::BallNose,
+        diameter: 8.0,
+        corner_r: 4.0,
+        ..tool("EM-0400-2FL")
+    };
+    let mut opts = known_opts();
+    opts.target = Some(Vec::new());
+    opts.fixtures = Some(Vec::new());
+    opts.tool_map.push((2, "BN-0800".into()));
+    opts.library.push(LibraryTool::bare("BN-0800", ball));
+
+    let text = "G21 G90 G54\nT2 M6\nG0 X0 Y-34 Z25\nG1 Z10 F300\nG1 Y34 F600\nG0 Z10.1\nG0 Y-34\nG0 Z40\nM30";
+    let parsed = parsed_from(text, Point3::new(-34.0, -34.0, 40.0));
+    let report = simulate_nc(&world, &parsed, &opts).expect("ball slot simulates");
+    assert!(report.findings.is_empty(), "self-cleared ball slot rapid must stay clean: {:?}", report.findings);
+    assert!(report.is_clean());
+}

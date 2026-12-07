@@ -89,7 +89,6 @@ pub(super) fn verify_sections(
 ) -> Vec<NcFinding> {
     let mut out = Vec::new();
     for s in sections {
-        let geom = s.tool.tool.geom();
         let mut warns = Vec::new();
         if !target.is_empty() {
             let cutter = judged_cutter(s.tool);
