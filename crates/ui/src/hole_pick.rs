@@ -5,7 +5,10 @@
 //! `remove_picked_hole` tools): the hole's centre, axis and diameter come
 //! from recognition in the operation's source, never from the click, and
 //! a click on no recognised hole is refused by name and changes nothing.
-//! Each landed pick is one undoable `EditOperationParams`.
+//! Each landed pick is one undoable `EditOperationParams` built on the
+//! STORED operation, with only its hole list changed; while the page holds
+//! edits that are not applied, a pick is refused by name, so it never
+//! commits them and never drops them (review of #6134).
 //!
 //! Provenance: our own viewport pick over general CAM hole selection; no
 //! vendor material consulted.
@@ -74,19 +77,23 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         state.refuse_drop(format!("no operation named '{name}'"));
         return;
     };
+    let label = op.params.kind().info().label;
     if let Some(why) = operation::hole_pick_frame_problem(&state.world, op.setup.as_deref()) {
-        state.refuse_drop(format!("{}: {why}", state.op_ui.params.kind().info().label));
+        state.refuse_drop(format!("{label}: {why}"));
+        return;
+    }
+    if op.params != state.op_ui.params || op.area != state.op_ui.area || op.tool != state.op_ui.tool {
+        state.refuse_drop(format!("{label}: the page has edits that are not applied - Apply them (or close the page to drop them) before you pick holes"));
         return;
     }
     let pick = HolePick { picked: Some(&found.entity), at: found.at, action: HolePickAction::Toggle };
-    let done = match operation::pick_hole(&state.world, &name, &state.op_ui.params, op.setup.as_deref(), &op.src, pick) {
+    let done = match operation::pick_hole(&state.world, &name, &op.params, op.setup.as_deref(), &op.src, pick) {
         Ok(done) => done,
         Err(why) => {
             state.refuse_drop(why);
             return;
         }
     };
-    let label = state.op_ui.params.kind().info().label;
     let u = state.units();
     let h = done.hole;
     let count = match &done.params {

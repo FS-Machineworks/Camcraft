@@ -184,12 +184,8 @@ fn remove(params: &OpParams, list: &[Hole], i: usize, label: &str) -> Result<Pic
     if let Some(holes) = holes_mut(&mut next) {
         holes.remove(i);
     }
-    // A start or exit point on the removed hole would point at no hole.
-    if params.pick_refusal().is_none()
-        && let Some(why) = next.pick_refusal()
-    {
-        return Err(format!("{label}: hole {} carries the first or last hole of the cut order ({why}) - clear that point first", i + 1));
-    }
+    // A start or exit point keeps its hole, or the removal is refused.
+    super::hole_pick_order::picks_follow(params, &next, Some(i), label)?;
     Ok(PickedHole { params: next, hole, added: false, number: i + 1, notes: Vec::new() })
 }
 
@@ -211,6 +207,8 @@ fn add(world: &World, name: &str, params: &OpParams, hole: Hole, label: &str) ->
         holes.push(hole);
         number = holes.len();
     }
+    // A new hole nearer a start or exit point would take that point over.
+    super::hole_pick_order::picks_follow(params, &next, None, label)?;
     Ok(PickedHole { params: next, hole, added: true, number, notes })
 }
 

@@ -153,3 +153,93 @@ fn the_hole_work_example_posts_the_same_program_after_a_pick_and_its_undo() {
     assert_eq!(post(&mut c, "after"), before, "the same program after a pick and its undo");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_remove_on_an_unlisted_hole_and_a_pick_on_a_non_hole_kind_are_refused_by_name() {
+    let (mut d, _) = milling_test("drill", true);
+    let h = holes(&mut d, "drill")[0].clone();
+    let (mut c, model) = milling_test("drill", false);
+    let why = c.refused("remove_picked_hole", json!({ "name": "H1", "at": wall_point(&h), "model": model }));
+    assert!(why.contains("on no hole of the list") && why.contains("nothing to remove"), "{why}");
+    assert!(holes(&mut c, "drill").is_empty(), "nothing changed");
+
+    c.ok("add_tool", json!({ "catalog": "EM-1000-4FL" }));
+    c.ok("add_operation", json!({ "kind": "pocket", "tool": "EM-1000-4FL", "source": model, "name": "P1" }));
+    let why = c.refused("add_picked_hole", json!({ "name": "P1", "at": wall_point(&h) }));
+    assert!(why.contains("only Drill, Bore and Thread keep a hole list"), "{why}");
+}
+
+/// A recognised hole whose listed twin no longer holds the click (its
+/// heights were edited) is still found in the list by centre and radius:
+/// refused as already listed, never listed twice.
+#[test]
+fn a_recognised_hole_already_listed_under_other_heights_is_not_added_twice() {
+    let (mut c, model) = part(PLATE, "drill", true);
+    let mut all = holes(&mut c, "drill");
+    let first = all[0].clone();
+    all[0]["entry_z"] = json!(100.0);
+    all[0]["floor_z"] = json!(99.0);
+    c.ok("edit_operation", json!({ "name": "H1", "params": { "holes": all } }));
+    let why = c.refused("add_picked_hole", json!({ "name": "H1", "at": wall_point(&first), "model": model }));
+    assert!(why.contains("already in the list as number 1"), "{why}");
+    assert_eq!(holes(&mut c, "drill"), all, "nothing changed");
+}
+
+/// An external Thread lists bosses: a pick on a boss's round wall adds that
+/// recognised boss (its diameter from recognition), and a second pick takes
+/// it out.
+#[test]
+fn an_external_thread_picks_a_boss_in_and_out() {
+    let dir = tmp_dir("hole-pick-boss");
+    let stl = dir.join("boss.stl");
+    // A 20 mm base disc 5 tall with an 8 mm boss up to Z15.
+    let m = super::common::bore::revolve(&[(0.0, 0.0), (10.0, 0.0), (10.0, 5.0), (4.0, 5.0), (4.0, 15.0), (0.0, 15.0)]);
+    let mut s = String::from("solid boss\n");
+    for t in m.facets.iter() {
+        s.push_str(" facet normal 0 0 0\n  outer loop\n");
+        for p in [t.a, t.b, t.c] {
+            s.push_str(&format!("   vertex {} {} {}\n", p.x, p.y, p.z));
+        }
+        s.push_str("  endloop\n endfacet\n");
+    }
+    s.push_str("endsolid boss\n");
+    std::fs::write(&stl, s).expect("write stl");
+    let mut c = Client::new();
+    c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
+    let model = c.ok("import_model", json!({ "path": stl.display().to_string() }))["model"].as_str().expect("model").to_owned();
+    c.ok("add_tool", json!({ "catalog": "TMS-0600-P050-150" }));
+    c.ok("add_operation", json!({ "kind": "thread", "tool": "TMS-0600-P050-150", "source": model, "name": "H1", "params": { "external": true } }));
+    let out = c.ok("add_picked_hole", json!({ "name": "H1", "at": [4.0, 0.0, 10.0], "model": model }));
+    assert_eq!(out["added"], json!(true), "{out}");
+    let d = out["hole"]["diameter"].as_f64().expect("diameter");
+    assert!((d - 8.0).abs() < 0.2, "the boss's recognised diameter: {out}");
+    let out = c.ok("remove_picked_hole", json!({ "name": "H1", "at": [0.0, -4.0, 15.0] }));
+    assert_eq!(out["added"], json!(false), "{out}");
+    assert!(holes(&mut c, "thread").is_empty(), "the boss came out");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The cut order's start and exit points keep their holes: a pick that
+/// would take a point's hole out (also the last hole) is refused by name
+/// and changes nothing; another hole still comes out.
+#[test]
+fn a_hole_under_the_start_or_exit_point_is_not_removed_by_a_pick() {
+    let (mut c, model) = part(PLATE, "drill", true);
+    let all = holes(&mut c, "drill");
+    let xy = |h: &Value| json!([h["xy"][0], h["xy"][1]]);
+    c.ok("edit_operation", json!({ "name": "H1", "params": { "picks": { "start": [xy(&all[1])], "exit": [xy(&all[2])] } } }));
+    for (i, word) in [(1, "start point"), (2, "exit point")] {
+        let why = c.refused("remove_picked_hole", json!({ "name": "H1", "at": wall_point(&all[i]), "model": model }));
+        assert!(why.contains(&format!("hole {} is the", i + 1)) && why.contains(word), "{why}");
+    }
+    assert_eq!(holes(&mut c, "drill"), all, "a refusal changes nothing");
+    let out = c.ok("remove_picked_hole", json!({ "name": "H1", "at": wall_point(&all[0]) }));
+    assert_eq!(out["added"], json!(false), "{out}");
+
+    let (mut one, model) = milling_test("drill", true);
+    let h = holes(&mut one, "drill")[0].clone();
+    one.ok("edit_operation", json!({ "name": "H1", "params": { "picks": { "start": [xy(&h)] } } }));
+    let why = one.refused("remove_picked_hole", json!({ "name": "H1", "at": wall_point(&h), "model": model }));
+    assert!(why.contains("hole 1 is the first hole"), "the last hole under the start point: {why}");
+    assert_eq!(holes(&mut one, "drill"), vec![h], "it stays listed");
+}

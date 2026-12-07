@@ -142,7 +142,64 @@ fn a_wall_click_toggles_one_recognised_hole_and_each_pick_is_one_undo_step() {
         let st = h.state_mut();
         st.history.undo(&st.world);
         assert_eq!(stored(h.state()).len(), found.len() - 1, "{label}: undo takes the last added hole out");
+        let st = h.state_mut();
+        st.history.redo(&st.world);
+        assert!(same(&stored(h.state()), &found), "{label}: redo puts the added hole back");
     }
+}
+
+/// A pick never commits, and never drops, page edits that are not applied:
+/// it is refused by name while the draft differs from the operation.
+#[test]
+fn a_pick_on_a_page_with_unapplied_edits_is_refused_and_commits_nothing() {
+    let mut h = part_page("Drill");
+    let found = recognised(h.state());
+    let feed_of = |p: &OpParams| match p {
+        OpParams::Drill { feed, .. } => *feed,
+        _ => f64::NAN,
+    };
+    let stored_feed = {
+        let st = h.state();
+        let op = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("Op");
+        feed_of(&op.params)
+    };
+    h.get_by_label(PICK_HOLES).click();
+    h.run();
+    if let OpParams::Drill { feed, .. } = &mut h.state_mut().op_ui.params {
+        *feed += 7.0;
+    }
+    click(&mut h, PART, wall(&found[0]));
+    let st = h.state();
+    assert!(st.status.contains("edits that are not applied"), "{}", st.status);
+    assert!(stored(st).is_empty(), "no hole is stored");
+    let op = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("Op");
+    assert_eq!(feed_of(&op.params), stored_feed, "the stored feed is unchanged");
+    assert_eq!(feed_of(&st.op_ui.params), stored_feed + 7.0, "the typed feed stays on the page");
+}
+
+/// The viewport picks in the active setup's frame: when it aligns the part
+/// differently from the operation's setup, the pick is refused by name.
+#[test]
+fn a_pick_across_a_different_setup_alignment_is_refused_by_name() {
+    use camcraft_app::geometry::Point3;
+    use camcraft_app::schema::Location;
+    let mut h = part_page("Drill");
+    let found = recognised(h.state());
+    {
+        let st = h.state_mut();
+        st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        st.drain_actions();
+        let shifted = Location { pos: Point3::new(5.0, 0.0, 0.0), ..Default::default() };
+        let align = camcraft_app::commands::AlignPartToSetup::new(&st.world, "Setup2", Some(shifted)).expect("align Setup2");
+        st.history.execute(&st.world, align);
+        st.pending.push_back(CommandKind::ActivateSetup(Some("Setup2".into())));
+        st.drain_actions();
+        st.op_ui.hole_pick = true;
+    }
+    click(&mut h, PART, wall(&found[0]));
+    assert!(h.state().status.contains("activate this operation's setup"), "{}", h.state().status);
+    assert!(stored(h.state()).is_empty(), "nothing is stored");
 }
 
 #[test]
@@ -182,11 +239,13 @@ fn the_pick_holes_button_is_reached_by_keyboard_and_shows_on_the_geometry_tab_on
     assert_eq!(h.get_by_label(PICK_HOLES).accesskit_node().toggled(), Some(Toggled::False));
 
     let mut other = part_page("Drill");
+    hole_pick::arm(other.state_mut());
     other.state_mut().op_tab = crate::egui_app::op_tabs::SEC_HEIGHTS;
     let k = other.state().op_ui.params.kind();
     other.state_mut().op_groups.show_only(k, crate::egui_app::op_tabs::SEC_HEIGHTS);
     other.run();
     assert!(other.query_by_label(PICK_HOLES).is_none(), "no Pick holes off the Geometry tab");
+    assert!(!other.state().op_ui.hole_pick, "leaving the Geometry tab stops the pick");
 
     // Another collector retires the hole pick (one collector at a time).
     let st = h.state_mut();
