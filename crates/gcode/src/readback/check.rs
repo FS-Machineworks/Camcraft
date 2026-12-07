@@ -228,6 +228,7 @@ fn unread(e: &GcodeError, text: &str) -> Report {
         | GcodeError::InvalidArc { line, .. }
         | GcodeError::InvalidCycle { line, .. }
         | GcodeError::InvalidModal { line, .. }
-        | GcodeError::OutOfRange { line, .. } => malformed(*line),
+        | GcodeError::OutOfRange { line, .. }
+        | GcodeError::CutterComp { line, .. } => malformed(*line),
     }
 }
