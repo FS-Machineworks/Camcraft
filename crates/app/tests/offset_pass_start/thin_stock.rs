@@ -6,13 +6,13 @@
 //! room reads the stock's whole silhouette now: the plunge stands off the
 //! flange too, or the level takes another named entry.
 //!
+//! Suite member of `offset_pass_start.rs`.
+//!
 //! Gate map (#5821): covers app::operation (generate's Pocket and Offset2D
 //! arms, pass_start_stock, air_stock), motion::machining2d (air_entry).
 //! Provenance: our own regression of the report; no vendor material.
 
-mod area_support;
-
-use area_support::*;
+use crate::area_support::*;
 use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::Mesh;
 use camcraft_app::machining2d::PassStart;
