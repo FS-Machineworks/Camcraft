@@ -24,6 +24,10 @@ by the merger** in merge loop condition 5 (`docs/process/merge.md`).
   and private-file topics.
 - With the labels of #6057, the merger sets `merge-ready` on an outside PR
   only when **Outside merge by the merger** holds for it.
+- Each account with write access and its agents can merge under the rule,
+  with the one merge lease of the base branch (the maintainer's answer on
+  #6062, 2026-12-07). The recommended option, only the merger of the account
+  `NeoTech`, was dropped by that answer.
 - The delegation to `mkinney` and `qsmits` for ordinary outside PRs does
   not change.
 

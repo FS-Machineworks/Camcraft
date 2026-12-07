@@ -159,6 +159,12 @@ skill and this layer disagree, this layer is correct.
        The merge comment names the review, each audit and the line. Without
        a clean **Outside audit** on its head, an outside PR merges only by
        the maintainer, or by `mkinney` or `qsmits` when it is ordinary.
+       Each account with write access (a collaborator) and its agents can
+       merge under this rule, not only the accounts of **Contributor
+       mergers**; the merging agent holds the one merge lease of the base
+       branch (**One merger for each base branch**), and an account without
+       write access never merges (the maintainer's word on #6062,
+       2026-12-07).
      - The one exception to the second and the third item is the fix of a
        red main (**Red main hold**).
   6. **Red main hold**, **Post-merge hold** and **Merge batches are small**
