@@ -99,6 +99,7 @@ mod fold_card;
 mod fold_shots;
 mod page_layout_fold;
 mod issues_card;
+mod failed_opens_issues;
 mod panel_setups;
 mod machines_pane;
 mod machines_edit;
@@ -335,6 +336,7 @@ mod browser_setup_files;
 // #645: the browser's "Show origin names" switch and the per-user view file.
 mod view_names;
 mod prefs_door;
+mod viewport_toolbar;
 // #509: the Fixtures page rows fit the pane.
 mod fixture_rows;
 mod fixtures_page;
@@ -3264,13 +3266,10 @@ fn the_nav_bar_drives_view_state() {
     }
 
     // Wireframe: the same field the Solids radios own, flipped twice.
-    let p = {
-        let h = hud(harness.state());
-        h.nav_rect(viewcube::Nav::Wire).center()
-    };
-    click_viewport(&mut harness, p);
+    // #5892: Wireframe is no longer a default toolbar button; the press runs its command.
+    press_nav(&mut harness, viewcube::Nav::Wire);
     assert_eq!(harness.state().state.display, crate::state::DisplayMode::Wireframe);
-    click_viewport(&mut harness, p);
+    press_nav(&mut harness, viewcube::Nav::Wire);
     assert_eq!(
         harness.state().state.display,
         crate::state::DisplayMode::ShadedEdges
