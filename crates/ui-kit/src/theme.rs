@@ -200,6 +200,8 @@ pub struct Tokens {
     pub highlight_stroke_px: f32,
     /// Dropdown width, recent-list width, trigger gap and row inset in points (#2065).
     pub menu_width: f32,
+    /// Accepted from theme files, has no effect since #5959: the
+    /// recent-files list is the SolidCraft kit's menu, which sizes itself.
     pub recent_width: f32,
     pub menu_gap: f32,
     pub menu_pad_x: f32,
