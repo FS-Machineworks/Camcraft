@@ -98,6 +98,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         mut section_z,
         mut picked_region,
         mut contour_sel,
+        chamfer_edge_z,
         mut sketch_contour,
         mut sketch_mark,
         mut drive_chains,
@@ -485,6 +486,19 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     stock_facets.as_deref().unwrap_or(&material.facets),
                     analytic_stock.then_some(&mut verify_prior),
                 )
+            } else {
+                None
+            }
+        };
+    }
+    // #5641: only a readable prior over the whole cutting region can
+    // lower the stock top that chooses a 2D ladder's first level.
+    macro_rules! remaining_top {
+        ($region:expr) => {
+            if frame.is_none() && analytic_stock && stock_aabb.is_some() {
+                stock_facets.as_deref().and_then(|stock| {
+                    super::top_stock::remaining($region, stock, &mut verify_prior)
+                })
             } else {
                 None
             }
@@ -1004,7 +1018,28 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             Ok((path, reach))
                         }
                     };
+                    // Read the complete stock cover before planning, so a
+                    // fully faced block does not first plan from its raw top.
+                    // No mesh projection or part-only fallback proves this.
+                    if let Some(stock) = stock_facets.as_deref()
+                        && let Some(cover) = camcraft_geometry::geometry::stock_cover::footprint(
+                            Some(stock), stock, stock_cover_allowance, |s| s.to_vec(),
+                        )
+                        && let Some(m) = remaining_top!(&cover)
+                    {
+                        cp.links.approach.stock_top = Some(m);
+                        lk = cp.links;
+                    }
                     let (mut path, reach) = run(&cp)?;
+                    // A local predecessor may clear these bands while stock
+                    // elsewhere stays taller. Credit their entire reach only.
+                    if let Some(m) = remaining_top!(&reach)
+                        && cp.links.approach.stock_top != Some(m)
+                    {
+                        cp.links.approach.stock_top = Some(m);
+                        lk = cp.links;
+                        (path, _) = run(&cp)?;
+                    }
                     if let Some(m) = carry_need!(&reach, &path) {
                         cp.links.approach.material_top = Some(m);
                         lk = cp.links;
@@ -1050,6 +1085,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             } else {
                 (Vec::new(), Vec::new())
             };
+            // #1449: "pre-drilled only" with no proved hole is refused
+            // here, with the reason each hole was left out.
+            if let Some(why) = super::predrilled_entry::only_refusal(&lk.approach, &holes, &hole_notes) {
+                return Err(GenError::Invalid(why));
+            }
             let mut pp = PocketParams {
                     links: lk,
                     tool_diameter: d,
@@ -1073,8 +1113,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             pp.validate()?;
             // #1449: a typed entry point joins the proved holes on the
             // user's choice "the hole exists", or refuses by name.
+            // #5781: the point is in Setup S; under WCS yaw it enters W_gen there.
+            let yaw_now = yaw_ctx.as_ref().map(|(yw, _)| *yw);
             let (holes, hole_notes) =
-                super::predrilled_typed::with_typed(holes, hole_notes, &pp.links.approach, d, &region, frame.is_some())
+                super::predrilled_typed::with_typed(holes, hole_notes, &pp.links.approach, d, &region, frame.is_some(), yaw_now)
                     .map_err(GenError::Invalid)?;
             super::predrilled_typed::clear_of_avoid(&pp.links.approach, avoid_spec.as_ref(), pp.bottom_z, pp.clearance_z.max(pp.top_z))
                 .map_err(GenError::Invalid)?;
@@ -1137,13 +1179,17 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 (Some(r), None) => machining2d::rest_pocket_with_relief(&region, pp, r, corner_relief),
                 (None, None) => machining2d::pocket_started(&region, pp, &holes, corner_relief, *pass_start),
             };
+            if let Some(m) = remaining_top!(&relieved_region) {
+                pp.links.approach.stock_top = Some(m);
+                lk = pp.links;
+            }
             let mut path = pocket(&pp)?;
             if let Some(m) = carry_need!(&relieved_region, &path) {
                 pp.links.approach.material_top = Some(m);
                 lk = pp.links;
                 path = pocket(&pp)?;
             }
-            super::predrilled_entry::say(&mut path, hole_notes);
+            super::predrilled_typed::say(&mut path, hole_notes, &pp.links.approach, yaw_now);
             // #1449: a typed hole that ends above the deepest cut.
             super::predrilled_typed::deep_enough(&pp.links.approach, &path).map_err(GenError::Invalid)?;
             // #3354: rest machining walks its own rest areas, not the
@@ -3192,8 +3238,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         let section_at = |z: f64| cut(&m_gen.facets, &m_gen.bodies, z);
                         // #4735: the tool's body above the top plane must
                         // clear the model - a run into a wall is refused.
-                        let body = machining2d::ChamferBody::over(&m_gen.facets, cp.top_z, tool.diameter * 0.5);
-                        let mut next = machining2d::chamfer_open_runs_with_body(&runs, &cp, &section_at, &body)
+                        // #5621: Top Z above a picked edge reads the wall under that edge.
+                        let mut next = machining2d::chamfer_open_runs_on_edges(&runs, &chamfer_edge_z, &cp, &section_at, &m_gen.facets, tool.diameter * 0.5)
                             .map_err(|e| e.after_moves(&path.moves))?;
                         let notes = std::mem::take(&mut next.notes);
                         let breaks = std::mem::take(&mut next.breaks);

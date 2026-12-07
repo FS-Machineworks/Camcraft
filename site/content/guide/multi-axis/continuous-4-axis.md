@@ -1,34 +1,29 @@
 +++
 title = "Continuous 4-axis: rotary operations"
-description = "Rotary Contour, Rotary Parallel and Rotary Offset: finishing and roughing a turned shape on a rotary."
+description = "Rotary Contour, Rotary Parallel, Rotary Offset and Rotary Flow: finishing and roughing work on a rotary."
 weight = 3
 +++
 
 In continuous 4-axis work the rotary turns while the tool cuts. In CamCraft
-this is the three **Rotary** operations (Rotary Contour, Rotary Parallel and
-Rotary Offset), which machine a shape of revolution such as a shaft or a
-cam blank. Their settings, defaults and refusals are in the
+this includes four **Rotary** operations: Rotary Contour, Rotary Parallel,
+Rotary Offset and Rotary Flow. The first three machine a shape of revolution,
+such as a shaft or cam blank. Rotary Flow follows picked guide chains.
+Their settings, defaults and refusals are in the
 [Multi-axis operations](@/guide/multi-axis/operations-multiaxis.md) reference; this page
 covers what the reference does not: how the axis meets the machine, feed, posts
 and a worked recipe.
 
 ## How the axis is found
 
-You do not state the rotary's position. The generator fits the axis of
-revolution from the model's mesh. A mesh with no axis of revolution is
-refused by name, and the message points at the 5-axis operations; a part
-standing on its axis is pointed at Rotary Contour from Rotary Parallel and
-back.
+On the Passes tab, **Rotation axis** states the operation's axis direction.
+Without an operation axis, CamCraft uses the mounted machine's rotary line
+through the work offset. With neither stated, it fits the axis from the mesh.
+The model must agree with the resolved axis. A mismatch is refused by name.
 
-The fitted axis then has to match a rotary the mounted machine states. If
-the machine file lists rotaries with directions and none lies on that line,
-the operation is refused by name. The letter that posts is the machine's: A
-on the Doosan DNM, the microARC 4 or the HRT210 file (A about X), C on `millturn.mch`.
-If the machine states no rotary directions, nothing is checked at
-generation and the machine check at post catches it.
-
-So the model must be placed so its axis lies along the rotary's line. On an
-A table the axis goes along X.
+Place the work offset on the rotary centreline. On an A table about X,
+the axis runs along X. The posted letter comes from the mounted machine:
+A on the Doosan DNM, microARC 4 or HRT210, and C on `millturn.mch`.
+The machine check at post still judges reach and travel.
 
 ## Feed on a rotary move
 
@@ -64,8 +59,9 @@ Posts with TCP output write a rotary that changes while cutting:
 changes inside an operation without TCP: it turns each point into the
 table's frame itself, keeps A counting past 360 (PathPilot does not roll A
 over), and writes the moves that turn A in inverse time (`G93`), held to
-the feed and to the machine's stated A rate. The others
-refuse any tilt. See
+the feed and to the machine's stated A rate. `haas.cps` also posts
+continuous A-about-X moves without TCP, with the feed rules above. Posts
+that do not support that mode refuse it. See
 [Machines, kinematics and TCP](@/guide/multi-axis/machines-and-tcp.md).
 
 ## Checks
@@ -102,25 +98,26 @@ does not verify the control settings, cables or fixtures of a real machine.
    the rotary's centreline.
 3. Add **Rotary Offset** to rough: set the radial **Stepdown** and the
    top and bottom stations.
-4. Add **Rotary Contour** with the ball tool, Cusp height 0.05, lead and
+4. Add **Rotary Parallel** with the ball tool, Cusp height 0.05, lead and
    lag at zero.
 5. Run both and read the refusals, if any. Post with the Doosan post.
 
-## Rotary Flow availability
+## Rotary Flow
 
-Rotary Flow is a four-axis finishing kernel for a ball-nose tool. It
-uses two or more on-model guide chains that wind in the same direction
-around a stated rotary axis. It makes flow-line passes between adjacent
-guides and checks the swept ball against the part. The desktop and MCP
-operation lists do not offer Rotary Flow yet.
+Choose **Rotary Flow** in the desktop's **Multi-axis** group, or create a
+`rotary_flow` operation through MCP. Use a ball-nose tool and pick guide
+chains on the model. Two chains bound one band; three or more machine
+successive bands. One helical chain can define a full revolution.
+The operation checks the swept ball against the part. Its axis controls,
+settings and refusals are in the
+[Rotary Flow reference](@/guide/multi-axis/operations-multiaxis.md#rotary-flow).
 
 ## Not implemented
 
 - Wrapping a 2D drawing (engraving text or a pattern) around a cylinder.
   Engrave and Trace cut flat planes; no operation unrolls a drawing onto a
   rotary.
-- A stated rotary position: the axis comes from the mesh.
-- Inverse-time feed in posts other than `tormach.cps`; Tormach supports
-  `G93` for simultaneous A-about-X moves only.
+- Inverse-time feed for arbitrary rotary configurations. The Tormach and
+  Haas continuous modes cover an A table about X.
 - A setting for an axial limit of Rotary Parallel. The stock alone decides
   which end face is left.

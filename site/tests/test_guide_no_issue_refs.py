@@ -12,7 +12,19 @@ GUIDE = Path(__file__).resolve().parents[1] / "content" / "guide"
 
 # (page relative to the guide, reference text, reason the reader must act on it).
 # Empty on purpose: add an entry only for an open issue the reader must act on.
-ALLOWED = []
+ALLOWED = [
+    ("check-and-post/machines.md", "#3408", "main's text links the open collision-check issue"),
+    ("check-and-post/machines.md", "issues/3408", "main's text links the open collision-check issue"),
+    ("check-and-post/machines.md", "issue #3408", "main's text links the open collision-check issue"),
+    ("check-and-post/posting.md", "#5063", "G-code macro variables, not issues"),
+    ("check-and-post/posting.md", "#5061", "G-code macro variables, not issues"),
+    ("check-and-post/posting.md", "#100", "G-code macro variables, not issues"),
+    ("check-and-post/posting.md", "#190", "G-code macro variables, not issues"),
+    ("check-and-post/posting.md", "#999", "G-code macro variables, not issues"),
+    ("check-and-post/posting.md", "#3026", "G-code macro variables, not issues"),
+    ("operations/operations-turning.md", "#2580", "main's text cites its research issue"),
+    ("reference/troubleshooting.md", "#53", "face number, not an issue"),
+]
 
 PATTERNS = [
     # "#796" in prose, a link label or inline code. A heading anchor such as

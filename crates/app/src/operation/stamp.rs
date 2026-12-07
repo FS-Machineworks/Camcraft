@@ -23,7 +23,9 @@ use super::*;
 /// 3 (#4798): the drill kernels changed an entered peck below 0.25 d, and
 /// a radial through hole stopped without the drill point; a cache with the
 /// old pecks or the old depth reads Stale.
-pub const GENERATOR_OUTPUT_VERSION: u64 = 3;
+/// 4 (#5781): under a WCS yaw a 2D Pocket plunged down a typed pre-drilled
+/// entry point at the turned place; a cache with the old plunge reads Stale.
+pub const GENERATOR_OUTPUT_VERSION: u64 = 4;
 
 #[must_use]
 /// `setup` is the operation's declared setup (M3.2 A): the stock entity,
@@ -99,6 +101,12 @@ fn stamp_at(
     let sketch_chamfer = super::is_sketch_chamfer(world, src, params);
     if sketch_chamfer {
         h.write(b"closed-sketch-chamfer-selection-4649-v2");
+    }
+    // #5609: a pocket on a picked layer could cache a path made without a
+    // loop that the chainer rejected. Those caches read Stale; a layer that
+    // chains whole keeps its stamp.
+    if super::area_sketch::lost_picked_geometry(world, src, params) {
+        h.write(b"picked-layer-lost-loop-5609");
     }
     // #2965: the multi-axis, rotary and cross-drill kinds answer to the
     // first-traverse law now. Only their caches read Stale once; the
@@ -440,10 +448,18 @@ pub fn status_of(world: &World, entity: &flecs_ecs::prelude::Entity) -> OpStatus
     let Some(op) = model::operation_of(world, entity) else {
         return OpStatus::Never;
     };
+    let name = model::name_of(world, entity).unwrap_or_default();
+    // #4480: a failure record for the inputs as they are now comes first.
+    // A record about the program ahead applies while it is still not ready.
+    if super::failure_of(world, entity).is_some_and(|f| {
+        Some(f.stamp) == op_stamp(world, &op, &name)
+            && (!f.ahead || super::rest_op::ahead_not_ready(world, &name, &op))
+    }) {
+        return OpStatus::Failed;
+    }
     if !model::toolpath_nonempty(world, entity) {
         return OpStatus::Never; // no cache or a cache with no moves is no cache
     }
-    let name = model::name_of(world, entity).unwrap_or_default();
     match (op.stamp, op_stamp(world, &op, &name)) {
         (Some(stored), Some(now)) if stored == now => OpStatus::Ok,
         _ => OpStatus::Stale,

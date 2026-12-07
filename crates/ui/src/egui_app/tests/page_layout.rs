@@ -125,6 +125,7 @@ pub(super) fn assert_shell_layout(h: &H) {
     // #5233: the units chip is on the strip, right of the status line.
     let units = at(&texts, h.state().state.units().suffix());
     assert!(units.y >= props.bottom() - 1.0 && units.x > s.x, "shell: the units chip {units:?} is right of the status line {s:?}");
+    super::issues_card::assert_issues_pill_layout(h);
 }
 
 #[test]
@@ -264,14 +265,16 @@ fn layout_page_tool() {
 #[test]
 fn layout_page_operation() {
     let _g = snapshot_guard();
-    let h = page(UiTarget::Operation("Contour1".into()));
+    let mut h = page(UiTarget::Operation("Contour1".into()));
+    // #5502: the plan-B page, every group folded; Delete lives in the
+    // more-menu now.
+    let tab = h.state().state.op_tab;
+    h.state_mut().state.op_groups.fold_all(camcraft_app::operation::OpType::Contour, tab);
+    h.run_steps(2);
     assert_page_layout(
         &h,
         "Operation",
-        // #1992: Delete operation stands in the leaf, under Generate. The
-        // pick-mode radios wrap with the card's width (Edges may share the
-        // Models row), so only the row's first radio anchors it.
-        &["Operation: Contour1", "Geometry", "Lead in / Lead out", "Models", "Generate", "Delete operation"],
+        &["Operation: Contour1", "Tool and cutting data", "Geometry", "Heights", "Passes", "Lead in / Lead out", "Accuracy and output", "Generate"],
     );
 }
 
