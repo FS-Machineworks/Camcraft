@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::cl::{lattice, Move, ThreadCycle, ThreadHand};
+use crate::cl::{Move, ThreadCycle, ThreadHand};
 use crate::geometry::Point3;
 use crate::machining2d::{PassSchedule, ThreadPasses};
 
@@ -76,9 +76,9 @@ pub struct ThreadCycleDto {
 
 impl ThreadCycleDto {
     pub(super) fn from_cycle(t: &ThreadCycle) -> Self {
-        // The points take the lattice snap `MoveDto` gives the moves
-        // they sit on, so the record still opens on its move on load.
-        let lat = |p: Point3| [lattice(p.x), lattice(p.y), lattice(p.z)];
+        // The points are written exact, as `MoveDto` writes the moves
+        // they sit on (#5790), so the record opens on its move on load.
+        let lat = |p: Point3| [p.x, p.y, p.z];
         ThreadCycleDto {
             start: lat(t.start),
             end: lat(t.end),
