@@ -46,8 +46,9 @@ pub fn cross_holes_of(
 /// with its source's holes, read NOW, written into whichever hole list
 /// the kind has - the drill, the boring ride and the thread mill store
 /// the same `holes` shape - plus the drill's radial list when the
-/// mesh has directed holes. Detection keeps those findings on a mill;
-/// generation refuses unsupported directions. `name` words the refusals. The caller
+/// mesh has directed holes and the machine has a turret. On a mill
+/// (#3448) no radial hole is stored: each one is named in
+/// [`DetectedHoles::skipped`]. `name` words the refusals. The caller
 /// commits the result as one undoable `EditOperationParams`, so the
 /// app's Detect holes button and the MCP `detect_holes` tool store the
 /// same list. A Bore op keeps only the holes its tool's one ring clears
