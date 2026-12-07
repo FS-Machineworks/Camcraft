@@ -85,7 +85,7 @@ pub(crate) fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
             (None, Some(_)) => return Ordering::Less,
             (Some(_), None) => return Ordering::Greater,
             (Some(p), Some(q)) if p.is_ascii_digit() && q.is_ascii_digit() => {
-                let mut run = |it: &mut std::iter::Peekable<std::str::Chars<'_>>| {
+                let run = |it: &mut std::iter::Peekable<std::str::Chars<'_>>| {
                     let mut d = String::new();
                     while let Some(c) = it.next_if(char::is_ascii_digit) {
                         d.push(c);
