@@ -21,3 +21,5 @@ unstated T map entry: a short guess passes a set-up that the slide cannot
 reach. A serial lock on the two stamp tests: one file each is the cause fix.
 
 **Cost to change later.** One helper at each of the two callers.
+
+Review record: the first review slot of the head 8be5157ae stayed open without a review for more than two hours. The head was moved with this note only, so that a new review slot could be taken. No code changed.
