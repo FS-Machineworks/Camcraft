@@ -14,6 +14,7 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::machining2d::{fit_arcs, Seg};
 
+use super::corner_room::run_clear;
 use super::laws::FIT_TOL;
 use super::ring::dist;
 
@@ -59,10 +60,12 @@ pub fn cross(a: Point2, b: Point2) -> f64 {
     a.x * b.y - a.y * b.x
 }
 
-/// Does every point of the stretch keep the kerf off the part?
+/// Does the polyline `pts` keep the kerf off the part? Each chord is
+/// tested exactly, so a thin neighbour between two samples is never
+/// missed (#5450); a non-finite point is never clear.
 #[must_use]
 pub fn clear(forbidden: Option<&Region>, pts: &[Point2]) -> bool {
-    forbidden.is_none_or(|f| pts.iter().all(|p| !f.contains(*p)))
+    run_clear(forbidden, pts)
 }
 
 /// Points along a quarter-arc lead (for the room test).
