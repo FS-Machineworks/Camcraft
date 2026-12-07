@@ -85,7 +85,9 @@ pub(super) fn stamp_axes(
 /// is the region's unit XY direction, `ruled` the per-facet verdict
 /// of [`super::ruling::analyze`], `tol` the plan's tolerance - the
 /// band a station is read as contact to, since the plan's own chords
-/// promise nothing tighter.
+/// promise nothing tighter. The law tests' door: the swarf kinds enter
+/// through [`stamp_axes_twisted`].
+#[cfg(test)]
 pub(super) fn stamp_axes_ruled(
     path: &Toolpath,
     facets: &[Triangle],
@@ -93,6 +95,23 @@ pub(super) fn stamp_axes_ruled(
     c: &AxisControl,
     dir: Point3,
     ruled: &[bool],
+    tol: f64,
+) -> Result<Toolpath, GenError> {
+    stamp_axes_twisted(path, facets, r, c, dir, ruled, &[], tol)
+}
+
+/// The swarf law with the TWISTED rulings of #5793: `twist` is the
+/// per-facet ruling of [`super::ruling::Field::twist`] (empty where the
+/// region holds none - then this is [`stamp_axes_ruled`] exactly).
+#[allow(clippy::too_many_arguments)] // the swarf stamp's flat read
+pub(super) fn stamp_axes_twisted(
+    path: &Toolpath,
+    facets: &[Triangle],
+    r: f64,
+    c: &AxisControl,
+    dir: Point3,
+    ruled: &[bool],
+    twist: &[Option<[f64; 3]>],
     tol: f64,
 ) -> Result<Toolpath, GenError> {
     if !(tol.is_finite() && tol >= 0.0) {
@@ -103,7 +122,7 @@ pub(super) fn stamp_axes_ruled(
     // The ruled reads stay out of stage F: on a ruled facet the tool
     // lies WITH the blade - that direction is surface truth, not a
     // free axis to dodge with (RECOMMENDED.md).
-    stamp_inner(path, facets, r, c, Some(Ruled { dir, ruled, tol }), None)
+    stamp_inner(path, facets, r, c, Some(Ruled { dir, ruled, twist, tol }), None)
 }
 
 /// One station of the expanded ladder: a move's end (an arc's chord

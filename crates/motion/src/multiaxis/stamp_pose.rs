@@ -61,12 +61,14 @@ impl<'a> Mesh<'a> {
 }
 
 /// The swarf read of a stamp: the region's unit XY ruling, the
-/// per-facet verdict of [`super::ruling::analyze`], and the plan's
-/// tolerance - the band a swarf station is read as contact to.
+/// per-facet verdict of [`super::ruling::analyze`], the per-facet
+/// twisted ruling (#5793; empty where the region holds none), and the
+/// plan's tolerance - the band a swarf station is read as contact to.
 #[derive(Clone, Copy)]
 pub(super) struct Ruled<'a> {
     pub(super) dir: Point3,
     pub(super) ruled: &'a [bool],
+    pub(super) twist: &'a [Option<[f64; 3]>],
     pub(super) tol: f64,
 }
 
@@ -143,6 +145,13 @@ pub(super) fn pose_law(
     // EDGE under the ball, not the flank) holds no ruling at all:
     // the projection would turn with the edge as the ball rolls over
     // it, and the lean law speaks for an edge as it does for a cap.
+    // #5793: a facet that holds a TWISTED ruling poses on it, lifted
+    // until its flank is proved in air (`stamp_twist`).
+    if let Some((rl, d)) = ruling.and_then(|rl| rl.twist.get(fi).copied().flatten().map(|d| (rl, d)))
+        && let Some(a) = super::stamp_twist::pose(s, mesh, r, rl, n, d, held, last_lean)?
+    {
+        return Ok((Some(a), n, false));
+    }
     if let Some(rl) = ruling.filter(|rl| rl.ruled.get(fi).copied().unwrap_or(false)) {
         let dn = rl.dir.dot(n);
         let d3 = Point3::new(rl.dir.x - n.x * dn, rl.dir.y - n.y * dn, rl.dir.z - n.z * dn);

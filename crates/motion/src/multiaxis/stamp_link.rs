@@ -300,8 +300,14 @@ pub(super) fn flank_clear(
     boxes: &[[f64; 6]],
     bounds: &[f64; 6],
 ) -> bool {
-    let min = (r - tol.max(0.0)).max(1e-6);
-    let step = (r * 0.5).max(1e-3);
+    flank_floor(c, a, r, (r - tol.max(0.0)).max(1e-6), (r * 0.5).max(1e-3), facets, boxes, bounds)
+}
+
+/// [`flank_clear`]'s sweep with its two numbers stated (#5793, the
+/// twisted pose): every sample of the column, `step` apart at most,
+/// stands at least `min` from every facet.
+#[allow(clippy::too_many_arguments)] // the sweep's flat read
+pub(super) fn flank_floor(c: Point3, a: [f64; 3], r: f64, min: f64, step: f64, facets: &[Triangle], boxes: &[[f64; 6]], bounds: &[f64; 6]) -> bool {
     let p = [c.x, c.y, c.z];
     let mut exit = f64::INFINITY;
     for i in 0..3 {
@@ -320,7 +326,11 @@ pub(super) fn flank_clear(
     if exit <= 1e-9 {
         return true;
     }
-    let k = ((exit / step).ceil() as usize).clamp(1, 4096);
+    let k = ((exit / step).ceil() as usize).max(1);
+    if k > 4096 && step < r * 0.5 {
+        return false; // a stated finer step the cap cannot hold proves nothing
+    }
+    let k = k.min(4096);
     (1..=k).all(|j| {
         let s = exit * j as f64 / k as f64;
         nearest_within(along(c, a, s), facets, boxes, min) >= min
