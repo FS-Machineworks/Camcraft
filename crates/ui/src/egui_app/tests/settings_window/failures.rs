@@ -83,10 +83,61 @@ fn restore_page_defaults_then_cancel_in_one_frame_keeps_the_theme() {
     h.run_steps(4);
     let st = &mut h.state_mut().state;
     settings::press(st, Button::Defaults).expect("Restore page defaults");
-    assert!(!st.pending.is_empty(), "the default theme is queued");
+    assert_eq!(theme_of(&st.world), ThemeRef::Dark, "the default theme is set at once, not queued");
+    assert!(st.pending.is_empty(), "nothing waits for a later frame");
     settings::press(st, Button::Cancel).expect("Cancel");
     h.run_steps(3);
-    assert_eq!(theme_of(&h.state().state.world), light, "the queued theme went with the window");
+    assert_eq!(theme_of(&h.state().state.world), light, "Cancel in the same frame puts the theme back");
+}
+
+#[test]
+fn cancel_keeps_a_change_made_outside_the_window() {
+    let dir = temp_dir("outside");
+    let mut h = open_on(&dir, Section::Graphics);
+    h.get_by_label("3 pt").click();
+    h.run_steps(2);
+    // The window is not modal: the zoom keys still work while it is open.
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Plus);
+    h.run_steps(3);
+    assert_eq!(h.state().state.ui_scale, view::UiScale::P125, "Ctrl+Plus works with the window open");
+    press(&mut h, settings::CANCEL);
+    let st = &h.state().state;
+    assert_eq!(st.line_width, LineWidth::Normal, "the window's change goes back");
+    assert_eq!(st.ui_scale, view::UiScale::P125, "the change from outside stays");
+    assert_eq!(view::load(&dir.join(view::FILE_NAME)).0.ui_scale, view::UiScale::P125, "and is kept");
+}
+
+#[test]
+fn cancel_after_a_partly_failed_apply_puts_the_cadmpeg_path_back_in_the_file() {
+    let dir = temp_dir("partly");
+    let blocker = dir.join("blocker");
+    std::fs::write(&blocker, b"not a folder").expect("write the blocker");
+    let program = dir.join("cadmpeg-stand-in");
+    std::fs::write(&program, b"#!/bin/sh\n").expect("write the stand-in program");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("make it runnable");
+    }
+    let program = program.to_string_lossy().into_owned();
+    let mut h = shell_harness();
+    h.state_mut().state.load_prefs_from(dir.join(prefs::FILE_NAME));
+    h.state_mut().state.view_store = Some(blocker.join(view::FILE_NAME));
+    h.run();
+    settings::open_at(&mut h.state_mut().state, Section::Tools);
+    h.run_steps(4);
+    super::snapshot::enter_cadmpeg(&mut h, &program);
+    assert_eq!(h.state().state.cadmpeg_path().as_deref(), Some(program.as_str()), "{}", h.state().state.status);
+    tab(&mut h, Section::Graphics);
+    h.get_by_label("3 pt").click();
+    h.run_steps(2);
+    press(&mut h, settings::APPLY);
+    assert!(window_open(&h), "the view file is refused");
+    let file = dir.join(prefs::FILE_NAME);
+    assert_eq!(prefs::load(&file).0.cadmpeg_path.as_deref(), Some(program.as_str()), "the path was written first");
+    press(&mut h, settings::CANCEL);
+    assert_eq!(prefs::load(&file).0.cadmpeg_path, None, "Cancel puts the file's path back");
+    assert_eq!(h.state().state.cadmpeg_path(), None);
 }
 
 #[cfg(not(target_arch = "wasm32"))]

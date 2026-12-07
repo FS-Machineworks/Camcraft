@@ -20,6 +20,7 @@ use camcraft_app::view::{Antialias, LineWidth, UiScale};
 use solidcraft_ui_kit::prefs_window;
 
 use super::{CommandKind, ErrorScope, State};
+use camcraft_app::prefs;
 
 /// Every setting that a page of the Settings window changes.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,6 +47,9 @@ pub struct SettingValues {
 pub struct SettingsSnapshot {
     values: SettingValues,
     update_notice: Option<ReleaseInfo>,
+    /// The cadmpeg path the file stated when the snapshot was taken: a
+    /// partly failed Apply can have written a new one.
+    cadmpeg_file: Option<String>,
 }
 
 /// The hold on the per-user files while the Settings window is open: a
@@ -56,6 +60,19 @@ pub struct PrefsHold {
     /// A field of the window holds the keys (the cadmpeg path): the
     /// window's search leaves them and Esc does not close the window.
     pub(crate) keys: bool,
+    /// The field that holds the keys drew this frame; when it did not
+    /// (another page is shown), it holds them no longer.
+    pub(crate) keys_drawn: bool,
+    /// The cadmpeg path being typed, not yet kept: it is kept when the
+    /// field is left, the page changes, or OK / Apply is pressed, and it
+    /// goes with the window on Cancel.
+    pub(crate) cadmpeg_draft: Option<String>,
+    /// What Cancel puts back: the kit's snapshot, with each setting that
+    /// changed from outside the window (a shortcut, a menu) moved along,
+    /// so Cancel takes back only what the window changed.
+    base: Option<SettingValues>,
+    /// The settings as the window last left them.
+    seen: Option<SettingValues>,
     prefs: AtomicBool,
     view: AtomicBool,
     cadmpeg: Option<Option<String>>,
@@ -136,6 +153,57 @@ impl State {
         if failed.is_empty() { Ok(()) } else { Err(failed.join("; ")) }
     }
 
+    /// A theme or colour-vision pick of the window, made at once (a
+    /// queued command would land after the window's frame, where Cancel
+    /// would take it for a change from outside).
+    pub(crate) fn settings_pick(&mut self, cmd: CommandKind) {
+        match cmd {
+            CommandKind::SelectTheme(theme) => self.select_theme(theme),
+            CommandKind::SelectColorVision(mode) => self.select_color_vision(mode),
+            other => self.pending.push_back(other),
+        }
+    }
+
+    /// Before the window draws: a setting that changed since it last drew
+    /// was changed from outside it; Cancel keeps that change.
+    pub(crate) fn settings_frame_start(&mut self) {
+        self.prefs_hold.keys_drawn = false;
+        let now = self.setting_values();
+        if let (Some(seen), Some(base)) = (self.prefs_hold.seen.as_ref(), self.prefs_hold.base.as_mut()) {
+            follow(base, seen, &now);
+        }
+    }
+
+    /// After the window drew: the field that holds the keys lets them go
+    /// when it was not drawn (its draft is kept, or refused by name), and
+    /// the window's state is noted for the next frame.
+    pub(crate) fn settings_frame_end(&mut self) {
+        if !self.settings.open {
+            self.prefs_hold.keys = false;
+            self.prefs_hold.base = None;
+            self.prefs_hold.seen = None;
+            return;
+        }
+        if !self.prefs_hold.keys_drawn {
+            self.prefs_hold.keys = false;
+            let _ = self.commit_cadmpeg_draft();
+        }
+        if self.prefs_hold.base.is_none() {
+            self.prefs_hold.base = self.settings.snapshot().map(|s| s.values.clone());
+        }
+        self.prefs_hold.seen = Some(self.setting_values());
+    }
+
+    /// Keep the typed cadmpeg path, if one is typed and differs from the
+    /// kept one; a refusal is named where it happens.
+    pub(crate) fn commit_cadmpeg_draft(&mut self) -> Result<(), String> {
+        let Some(text) = self.prefs_hold.cadmpeg_draft.take() else { return Ok(()) };
+        if text.trim() == self.cadmpeg_path().unwrap_or_default() || self.set_cadmpeg_path(&text) {
+            return Ok(());
+        }
+        Err(self.status.clone())
+    }
+
     fn setting_values(&self) -> SettingValues {
         SettingValues {
             theme: theme_of(&self.world),
@@ -161,10 +229,8 @@ impl State {
     /// back: that is named in the Issues card, the current one stays, and
     /// the rest goes back, so the window still closes.
     fn restore_settings(&mut self, snapshot: &SettingsSnapshot) {
-        // A theme command queued this frame (Restore page defaults) would
-        // land after the restore: it goes with the window.
-        self.pending.retain(|c| !matches!(c, CommandKind::SelectTheme(_) | CommandKind::SelectColorVision(_)));
-        let s = &snapshot.values;
+        let base = self.prefs_hold.base.clone();
+        let s = base.as_ref().unwrap_or(&snapshot.values);
         let now = self.setting_values();
         let mut failed = Vec::new();
         if now.theme != s.theme {
@@ -200,6 +266,12 @@ impl State {
         }
         self.viewport_toolbar.clone_from(&s.viewport_toolbar);
         self.prefs_hold.cadmpeg.clone_from(&s.cadmpeg);
+        // A partly failed Apply can have written a new path already.
+        if let Some(store) = self.prefs_store.clone()
+            && prefs::load(&store).0.cadmpeg_path != snapshot.cadmpeg_file
+        {
+            let _ = self.write_cadmpeg_path(snapshot.cadmpeg_file.clone());
+        }
         if prefs_changed {
             self.persist_prefs();
         }
@@ -225,11 +297,12 @@ impl prefs_window::Host for State {
     }
 
     fn take_snapshot(&self) -> SettingsSnapshot {
-        SettingsSnapshot { values: self.setting_values(), update_notice: self.update_available.clone() }
+        let cadmpeg_file = self.prefs_store.as_deref().and_then(|p| prefs::load(p).0.cadmpeg_path);
+        SettingsSnapshot { values: self.setting_values(), update_notice: self.update_available.clone(), cadmpeg_file }
     }
 
     fn matches(&self, snapshot: &SettingsSnapshot) -> bool {
-        self.setting_values() == snapshot.values
+        self.setting_values() == *self.prefs_hold.base.as_ref().unwrap_or(&snapshot.values)
     }
 
     fn restore(&mut self, snapshot: &SettingsSnapshot) -> Result<(), String> {
@@ -240,10 +313,13 @@ impl prefs_window::Host for State {
     /// OK and Apply write the held files first: a refused write keeps the
     /// window open and editable (the kit's draft check).
     fn confirm(&mut self) -> Result<(), String> {
+        self.commit_cadmpeg_draft()?;
         self.write_held_prefs(true)
     }
 
     fn apply(&mut self) -> Result<(), String> {
+        // The kit takes the new snapshot next; the base follows it.
+        self.prefs_hold.base = None;
         self.status = "settings applied".to_owned();
         Ok(())
     }
@@ -254,7 +330,25 @@ impl prefs_window::Host for State {
 
     fn closed(&mut self) {
         self.prefs_hold.keys = false;
+        self.prefs_hold.cadmpeg_draft = None;
+        self.prefs_hold.base = None;
+        self.prefs_hold.seen = None;
         // A refused write is already named in the Issues card.
         let _ = self.write_held_prefs(false);
     }
+}
+
+/// Move each setting of `base` that changed between `seen` and `now`.
+fn follow(base: &mut SettingValues, seen: &SettingValues, now: &SettingValues) {
+    macro_rules! moved {
+        ($($field:ident),*) => {$(
+            if now.$field != seen.$field {
+                base.$field.clone_from(&now.$field);
+            }
+        )*};
+    }
+    moved!(
+        theme, color_vision, ui_scale, line_width, antialias, ground_shadow, ambient_occlusion, show_gizmo_names,
+        import_tool_holders, ai_offline_only, check_for_updates, viewport_toolbar, cadmpeg
+    );
 }

@@ -225,7 +225,7 @@ impl State {
             return false;
         }
         self.status = match path {
-            Some(p) if self.prefs_hold.cadmpeg().is_some() => format!("cadmpeg path set: {p} (kept on Apply)"),
+            Some(p) if self.prefs_hold.cadmpeg().is_some() => format!("cadmpeg path set: {p} (kept on Apply; an import uses it from then on)"),
             Some(p) => format!("cadmpeg path set: {p}"),
             None => "cadmpeg path cleared: an import searches PATH for cadmpeg".to_owned(),
         };

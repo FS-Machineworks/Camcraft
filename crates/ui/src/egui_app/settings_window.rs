@@ -175,6 +175,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         layout::ensure_kit_text();
         layout::ensure_kit_icons();
         state.hold_prefs();
+        state.settings_frame_start();
     } else if state.holds_prefs() {
         // Closed by a path other than the kit's close: what is held is
         // written (as OK would), never kept back for the session.
@@ -195,7 +196,11 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         sidebar_footer: None,
         above_page: None,
     };
+    let was_open = state.settings.open;
     prefs_window::show(ctx, state, PAGES, &options, |_| {});
+    if was_open {
+        state.settings_frame_end();
+    }
 }
 
 /// One page of the list: the section's name and its drawing.
@@ -234,8 +239,9 @@ const PAGES: &[Page<State>] = &[
     page(Section::About, "prefs_about", |ui, _| super::settings_about::draw(ui), |_| {}),
 ];
 
-/// Theme and colour vision. A pick queues the same `SelectTheme` /
-/// `SelectColorVision` that the Theme door queues (theme_drop.rs).
+/// Theme and colour vision. A pick runs the same `SelectTheme` /
+/// `SelectColorVision` that the Theme door queues (theme_drop.rs), at
+/// once (`State::settings_pick`).
 fn appearance(ui: &mut Ui, state: &mut State) {
     let theme = theme_of(&state.world);
     let vision = color_vision_of(&state.world);
@@ -278,10 +284,10 @@ fn appearance(ui: &mut Ui, state: &mut State) {
     });
     ui_scale_row(ui, state);
     if let Some((_, cmd)) = chose_theme.and_then(|k| options.into_iter().nth(k)) {
-        state.pending.push_back(cmd);
+        state.settings_pick(cmd);
     }
     if let Some(cmd) = chose {
-        state.pending.push_back(cmd);
+        state.settings_pick(cmd);
     }
 }
 
@@ -290,10 +296,10 @@ fn appearance(ui: &mut Ui, state: &mut State) {
 fn appearance_defaults(state: &mut State) {
     let d = camcraft_app::prefs::ViewPrefs::default();
     if theme_of(&state.world) != d.theme {
-        state.pending.push_back(CommandKind::SelectTheme(d.theme));
+        state.settings_pick(CommandKind::SelectTheme(d.theme));
     }
     if color_vision_of(&state.world) != d.color_vision {
-        state.pending.push_back(CommandKind::SelectColorVision(d.color_vision));
+        state.settings_pick(CommandKind::SelectColorVision(d.color_vision));
     }
     if state.ui_scale != UiScale::default() {
         state.select_ui_scale(UiScale::default());

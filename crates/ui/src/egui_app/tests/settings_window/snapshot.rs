@@ -64,6 +64,17 @@ fn program(dir: &std::path::Path) -> String {
     program.to_string_lossy().into_owned()
 }
 
+/// Type `text` into the cadmpeg field (on the Tools page) and press Enter:
+/// a change the window makes (one set from outside it, Cancel keeps).
+pub(super) fn enter_cadmpeg(h: &mut H, text: &str) {
+    h.get_by_role_and_label(Role::TextInput, "cadmpeg program").click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::TextInput, "cadmpeg program").type_text(text);
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+}
+
 /// Pick `entry` in the combo box `combo`.
 fn pick(h: &mut H, combo: &str, entry: &str) {
     h.get_by_role_and_label(Role::ComboBox, combo).click();
@@ -90,7 +101,8 @@ fn change_every_page(h: &mut H, dir: &std::path::Path) {
     h.get_by_label(moved::IMPORT_HOLDERS).click();
     h.run_steps(2);
     let program = program(dir);
-    assert!(h.state_mut().state.set_cadmpeg_path(&program), "{}", h.state().state.status);
+    enter_cadmpeg(h, &program);
+    assert_eq!(h.state().state.cadmpeg_path().as_deref(), Some(program.as_str()), "{}", h.state().state.status);
     tab(h, Section::Ai);
     h.get_by_label(moved::OFFLINE_ONLY).click();
     h.run_steps(2);

@@ -20,25 +20,41 @@ the snapshot taken when the window opened (or at the last Apply). A file
 is written on Cancel only when a value in it changed while the window was
 open (it then gets the old values back); Cancel of an unchanged window
 writes no file. A cadmpeg path typed while the window is open waits for
-Apply too (the status says so, and an import started meanwhile uses it).
+Apply too: an import reads the file, so an import started meanwhile uses
+the path kept before (the status line says the new one counts from Apply
+on). The path being typed is the window's draft in `State`: it is kept
+when the field is left, when the page changes, and on OK or Apply, and
+it goes with the window on Cancel or any other close.
+
+**Changes from outside the window.** The window is not modal: a shortcut
+(Ctrl+Plus), a menu or a command can change a setting while it is open.
+Cancel takes back only what the window changed: before each frame of the
+window, a setting that changed since its last frame moves the value
+Cancel puts back (`PrefsHold::base`). Its file write waits with the rest
+and is made on the close. The window's own theme and colour-vision picks
+run at once (not queued), so they never look like a change from outside.
 
 **Failures.** Apply and OK write the held files first (the kit's
 `confirm`): a file that cannot be written is named in the Issues card,
 the window stays open and editable, and the change stays held for the
-next Apply or OK. A theme file that went away while the window was open
+next Apply or OK. Cancel after a partly failed Apply (the cadmpeg path
+written, the view file refused) writes the old cadmpeg path back into
+the file. A theme file that went away while the window was open
 cannot come back on Cancel: that is named in the Issues card, the theme
 in force stays, every other setting goes back, and the window closes
 (the kit would keep a window whose restore fails open, and a missing
-file would never let it close). A theme command that Restore page
-defaults queued in the same frame as Cancel goes with the window.
+file would never let it close). Restore page defaults sets the theme at
+once, so a Cancel in the same frame puts it back.
 
 **Keys.** While the cadmpeg field has the focus it holds the keys
 (`Host::keys_captured`): typing goes to the field, not the search, and
-Esc leaves the field, not the window.
+Esc leaves the field, not the window. When the field is not drawn in a
+frame (another page is shown) it lets the keys go and its draft is kept.
 
 **Quit with the window open.** The held writes are not made: a quit is
-not OK. That includes a write the window did not ask for (the tip
-dismissal, the last update check time) made while it was open.
+not OK. That includes a write the window did not ask for (a change from
+outside, the tip dismissal, the last update check time) made while it
+was open.
 
 **Undo.** None of these settings is undoable today (they are per-user,
 outside the project and the history, #877), so Apply makes no undo step.
