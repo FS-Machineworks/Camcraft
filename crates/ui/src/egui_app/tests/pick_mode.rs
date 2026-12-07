@@ -303,3 +303,45 @@ fn an_ordinary_modified_box_drag_adds_operation_geometry() {
         assert!(before.iter().all(|g| after.contains(g)), "the box only adds: {mode:?}");
     }
 }
+
+/// #5866: before/after evidence. The shell at 1366x768, dark and light,
+/// with the Leads tab's Start/Exit pick armed and a Ctrl+drag held in the
+/// viewport in Edge mode: before the fix the pick box is drawn, after it
+/// the drag is the camera's. Opt-in: an ignored test that writes PNGs only
+/// when `CAMCRAFT_5866_SHOTS_OUT` names a folder; asserts nothing.
+/// Provenance: our own test, specced from the egui_kittest vendored
+/// sources; no HSMWorks material involved.
+#[test]
+#[ignore = "evidence generator: opt-in with CAMCRAFT_5866_SHOTS_OUT"]
+fn render_pick_routing_evidence_5866() {
+    let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
+    let Some(out) = std::env::var_os("CAMCRAFT_5866_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
+    let _ = std::fs::create_dir_all(&out);
+    let mods = Modifiers::COMMAND;
+    for theme in ["dark", "light"] {
+        let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
+        theme_set(&h.state_mut().state.world, &ThemeRef::Named(theme.to_owned()));
+        h.run_steps(3);
+        crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
+        h.run();
+        h.state_mut().state.geo_pick = GeoPick::Edge;
+        show_only(&mut h, super::super::op_tabs::SEC_LEADS);
+        crate::start_exit_pick::arm(&mut h.state_mut().state, crate::start_exit_pick::StartExitRole::Start);
+        h.run_steps(3);
+        let ([x0, y0], [x1, y1]) = h.state().state.viewport_rect;
+        let a = egui::pos2(x0 + (x1 - x0) * 0.25, y0 + (y1 - y0) * 0.25);
+        let b = egui::pos2(x0 + (x1 - x0) * 0.75, y0 + (y1 - y0) * 0.75);
+        let btn = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: mods };
+        h.input_mut().events.push(Event::ModifiersChanged(mods));
+        h.input_mut().events.push(Event::PointerMoved(a));
+        h.run();
+        h.input_mut().events.push(btn(a, true));
+        h.run();
+        h.input_mut().events.push(Event::PointerMoved(a + (b - a) * 0.5));
+        h.run();
+        h.input_mut().events.push(Event::PointerMoved(b));
+        h.run_steps(2);
+        let tag = std::env::var("CAMCRAFT_5866_SHOTS_TAG").unwrap_or_else(|_| "after".to_owned());
+        h.render().expect("render").save(out.join(format!("{tag}_{theme}_1366.png"))).expect("save image");
+    }
+}
