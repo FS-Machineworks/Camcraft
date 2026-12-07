@@ -103,7 +103,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         let arrive = mark && state.issues_view.scroll;
         let (clicked, rect) = draw_row(ui, state, row, arrive);
         if arrive {
-            ui.scroll_to_rect(rect, Some(Align::Center));
+            ui.scroll_to_rect(rect, None);
             scrolled = true;
         }
         if clicked {
