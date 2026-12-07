@@ -31,6 +31,20 @@ fn a_word_with_no_value_fails_readable_on_its_line() {
 }
 
 #[test]
+fn a_refused_cutter_compensation_fails_readable_on_its_line() {
+    let case = fanuc_pocket();
+    let text = insert_line(&case.text, 15, "G18 G41 X4. Y4.");
+    assert!(matches!(parse_with(&text, &case.options), Err(GcodeError::CutterComp { line: 15, .. })));
+    let r = case.with_text(text).run();
+    assert!(has(&r, RuleId::Readable, 15), "{:#?}", r.findings);
+    assert_eq!(r.findings.len(), 1);
+    assert!(r.findings[0].message.contains("cutter radius compensation"), "{}", r.findings[0].message);
+    assert_eq!(status(&r, RuleId::Readable), Status::Fail);
+    assert!(!r.passed());
+    assert!(r.blocks_post());
+}
+
+#[test]
 fn an_unread_word_makes_every_rule_not_checked_with_its_line() {
     let case = fanuc_pocket();
     let text = insert_line(&case.text, 15, "G65 P9000");
