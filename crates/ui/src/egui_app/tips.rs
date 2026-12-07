@@ -130,12 +130,13 @@ pub(super) fn start_tip_text(state: &State, ctx: &egui::Context) -> Option<std::
     // Browser builds have no system clock syscall; keep the first tip.
     #[cfg(target_arch = "wasm32")]
     let day = 0;
-    let id = egui::Id::new("start-tip-text");
+    let id = egui::Id::NULL.with("start-tip-text");
     type Cached = (u64, bool, Option<std::sync::Arc<str>>);
-    if let Some((d, m, text)) = ctx.data(|data| data.get_temp::<Cached>(id)) {
-        if d == day && m == mac {
-            return text;
-        }
+    if let Some((d, m, text)) = ctx.data(|data| data.get_temp::<Cached>(id))
+        && d == day
+        && m == mac
+    {
+        return text;
     }
     let text: Option<std::sync::Arc<str>> = match tips::all() {
         Ok([]) => None,

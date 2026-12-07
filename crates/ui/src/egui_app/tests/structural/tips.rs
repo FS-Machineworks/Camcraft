@@ -104,9 +104,14 @@ fn start_tip_is_nonblocking_and_opt_out_survives_restart() {
     // The kit's page has no slot for the opt-out: it lives in Help > Tips.
     h.state_mut().state.tips_open = true;
     h.run_steps(3);
+    let boxes: Vec<_> = h.query_all_by_role_and_label(Role::CheckBox, "Don't show again").map(|n| n.rect()).collect();
+    assert_eq!(boxes.len(), 1, "one opt-out checkbox: {boxes:?}");
+    // The window scrolls: bring the checkbox into view before the click.
+    h.get_by_role_and_label(Role::CheckBox, "Don't show again").scroll_to_me();
+    h.run_steps(3);
     h.get_by_role_and_label(Role::CheckBox, "Don't show again").click();
     h.run_steps(3);
-    assert!(!h.state().state.show_start_tip, "the checkbox is the opt-out");
+    assert!(!h.state().state.show_start_tip, "the checkbox is the opt-out (box was at {boxes:?})");
     h.state_mut().state.tips_open = false;
     h.run_steps(3);
     assert!(!tip_shown(&h));
