@@ -89,10 +89,10 @@ fn home_shows_the_recent_projects_in_place_of_the_dock_and_back_returns() {
         .map(|l| (*l).to_owned())
         .collect();
     assert_eq!(rows, ["gone.camproj (missing)", "a.camproj"], "both entries, the gone file named missing");
-    let gone = h.get_by_label("gone.camproj (missing)");
-    assert!(gone.accesskit_node().is_disabled(), "a gone file is greyed and takes no click");
+    // The kit's row has no disabled state (a gap, #5961): the gone file
+    // says "Missing" and a click goes to Open, which refuses by name.
+    assert!(super::structural::painted(&h).iter().any(|(t, _)| t == "Missing"), "the gone file is marked");
     let a = h.get_by_label("a.camproj");
-    assert!(!a.accesskit_node().is_disabled());
     assert!(h.get_by_label("gone.camproj (missing)").rect().top() < a.rect().top(), "newest first");
     h.get_by_role_and_label(Role::Button, BACK).click();
     h.run_steps(2);
@@ -142,7 +142,7 @@ fn an_empty_list_says_so_and_new_project_closes_the_page() {
     h.state_mut().state.recent = Default::default();
     h.run();
     press_home(&mut h);
-    assert!(h.query_by_label(NO_RECENT).is_some(), "an empty list says so");
+    assert!(super::structural::painted(&h).iter().any(|(t, _)| t == NO_RECENT), "an empty list says so");
     h.get_by_role_and_label(Role::Button, NEW).click();
     h.run_steps(3);
     if h.state().state.unsaved_prompt.is_some() {
