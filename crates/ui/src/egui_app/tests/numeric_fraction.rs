@@ -70,9 +70,8 @@ fn a_typed_fraction_keeps_the_field_range() {
         let mut h = Harness::builder().with_size(Vec2::new(300.0, 100.0)).build_ui_state(
             |ui, value: &mut f64| {
                 let label = ui.label("Value").id;
-                crate::egui_app::layout::named_by(ui, label, |ui| {
-                    super::super::fields::numeric::add(ui, value, 0.0..=1.0, super::super::fields::numeric::Field::new(0.1));
-                });
+                // The shipping ranged field (`numeric::add` with a range).
+                crate::egui_app::layout::named_by(ui, label, |ui| super::super::fields::int_range_row(ui, value, 0.0..=1.0))
             },
             0.5,
         );
