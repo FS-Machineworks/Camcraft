@@ -71,8 +71,8 @@ fn a_typed_fraction_keeps_the_field_range() {
             |ui, value: &mut f64| {
                 let label = ui.label("Value").id;
                 crate::egui_app::layout::named_by(ui, label, |ui| {
-                    super::super::fields::numeric::add(ui, value, 0.0..=1.0, super::super::fields::numeric::Field::new(0.1))
-                })
+                    super::super::fields::numeric::add(ui, value, 0.0..=1.0, super::super::fields::numeric::Field::new(0.1));
+                });
             },
             0.5,
         );
