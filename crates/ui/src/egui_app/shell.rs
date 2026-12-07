@@ -487,7 +487,9 @@ fn viewport_panel(
     // The M1.5 corner furniture, laid out from the pane rect alone: the
     // pointer law consults it before it arms any gesture, the overlay
     // pass draws it last, and both calls see the same rects.
-    let mut hud = viewcube::Hud::with_controls(resp.rect, state.move_handles || state.rotate_handles);
+    // #5892: the toolbar's buttons are the person's choice.
+    let toolbar = super::viewport_toolbar::items(state);
+    let mut hud = viewcube::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
 
     // One wheel notch must dolly by one line in both shells: egui bakes
     // `line_scroll_speed` pixels into smooth_scroll_delta, so undo it here
@@ -532,7 +534,12 @@ fn viewport_panel(
             && left_pressed
             && viewcube::click(state, h, p)
         {
-            hud = viewcube::Hud::with_controls(resp.rect, state.move_handles || state.rotate_handles);
+            let toolbar = super::viewport_toolbar::items(state);
+            hud = viewcube::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
+        }
+        // #5892: a right-click on the toolbar opens its settings page.
+        if over_hud && right_press && hud.as_ref().is_some_and(|h| h.bar.contains(p)) {
+            super::settings_window::open_at(state, super::settings_window::Section::Toolbar);
         }
         if !over_hud && interact::inside_viewport(state, parr(p)) {
             if state.look_at_plane_armed && left_pressed {
@@ -927,7 +934,7 @@ fn viewport_panel(
             !empty,
             hud.as_ref().map(|h| h.cube),
             &font,
-            hud.as_ref().map_or_else(|| super::viewport_bar::bar_rect(resp.rect), |h| h.bar),
+            hud.as_ref().map_or_else(|| super::viewport_bar::bar_rect_for(resp.rect, toolbar.len()), |h| h.bar),
         );
         if let (Some(r), Some(g)) = (furn.placed.empty, &furn.empty_text) {
             ui.painter().galley_with_override_text_color(
