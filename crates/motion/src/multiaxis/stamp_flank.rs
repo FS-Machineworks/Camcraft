@@ -18,11 +18,38 @@
 //! on the nearest point); our own design notes. No vendor material
 //! consulted.
 
-use crate::geometry::Point3;
+use crate::finishing3d::closest_pt_tri;
+use crate::geometry::{Point3, Triangle};
 
 /// The most distance reads one column proof may spend; a column that
 /// would need more is not proved.
 const MAX_READS: usize = 8192;
+
+/// The distance from `p` to the NEAREST facet, or `cap` when none
+/// stands nearer - the read [`column_proved`] needs. A first-hit read
+/// that stops at any facet under `cap` is not the nearest and would
+/// overstate the air; this one prunes only boxes that cannot win.
+pub(super) fn nearest_capped(p: Point3, facets: &[Triangle], boxes: &[[f64; 6]], cap: f64) -> f64 {
+    let mut best = cap;
+    for (f, bx) in facets.iter().zip(boxes) {
+        let gx = (bx[0] - p.x).max(0.0).max(p.x - bx[3]);
+        let gy = (bx[1] - p.y).max(0.0).max(p.y - bx[4]);
+        let gz = (bx[2] - p.z).max(0.0).max(p.z - bx[5]);
+        if (gx * gx + gy * gy + gz * gz).sqrt() >= best {
+            continue;
+        }
+        let q = closest_pt_tri(p, &[f.a, f.b, f.c]);
+        let (dx, dy, dz) = (p.x - q.x, p.y - q.y, p.z - q.z);
+        let d = (dx * dx + dy * dy + dz * dz).sqrt();
+        // A NaN read fails closed: it is never taken as air.
+        if d.is_nan() {
+            best = 0.0;
+        } else if d < best {
+            best = d;
+        }
+    }
+    best
+}
 
 /// Whether every point `c + s a`, `s` in `[0, exit]`, stands at least
 /// `min` from every facet. `read(p, cap)` is the distance from `p` to
@@ -58,7 +85,7 @@ pub(super) fn column_proved(
         prev = next;
         while let Some((sa, fa, sb, fb)) = stack.pop() {
             let f = fa.min(fb);
-            if !(f >= min) {
+            if f.is_nan() || f < min {
                 return false;
             }
             let h = (sb - sa) * 0.5;
@@ -76,4 +103,43 @@ pub(super) fn column_proved(
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A sliver whose tip stands `x` off the Z axis at height `z`,
+    /// running away from the axis along +X.
+    fn sliver(x: f64, z: f64) -> Triangle {
+        Triangle::new(Point3::new(x, 0.0, z), Point3::new(x + 2.0, 0.5, z), Point3::new(x + 2.0, -0.5, z))
+    }
+
+    fn proved(facets: &[Triangle]) -> bool {
+        let boxes: Vec<[f64; 6]> = facets
+            .iter()
+            .map(|f| {
+                let (a, b, c) = (f.a, f.b, f.c);
+                [a.x.min(b.x).min(c.x), a.y.min(b.y).min(c.y), a.z.min(b.z).min(c.z),
+                 a.x.max(b.x).max(c.x), a.y.max(b.y).max(c.y), a.z.max(b.z).max(c.z)]
+            })
+            .collect();
+        column_proved(Point3::ZERO, [0.0, 0.0, 1.0], 2.95, 10.0, |p, cap| nearest_capped(p, facets, &boxes, cap))
+    }
+
+    #[test]
+    fn a_tip_between_two_clear_samples_is_caught() {
+        // r 3, tol 0.05: the coarse step is 1.475, so the samples at Z 0
+        // and Z 1.475 both see the tip at 2.99 - clear - yet the column
+        // passes it at 2.90, inside the floor.
+        assert!(!proved(&[sliver(2.90, 0.7375)]));
+        assert!(proved(&[sliver(3.00, 0.7375)]));
+    }
+
+    #[test]
+    fn the_read_is_the_nearest_facet_not_the_first_under_the_cap() {
+        // A facet just under the cap listed first must not hide a
+        // nearer one listed after it.
+        assert!(!proved(&[sliver(2.97, 0.7375), sliver(2.90, 0.7375)]));
+    }
 }

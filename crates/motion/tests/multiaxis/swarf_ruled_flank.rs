@@ -198,7 +198,7 @@ fn every_posed_swarf_cut_on_a_twisted_blade_is_clear_or_refused() {
             worst = (d, i, s);
         }
         if d < R - TOL - 1e-6 {
-            bad.push((i, a, R - d, s));
+            bad.push((i, m.kind, a, R - d, s));
         }
     }
     eprintln!(

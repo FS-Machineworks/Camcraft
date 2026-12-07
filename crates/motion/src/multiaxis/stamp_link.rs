@@ -49,7 +49,7 @@ use crate::finishing3d::closest_pt_tri;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::stamp_flank::column_proved;
+use super::stamp_flank::{column_proved, nearest_capped};
 
 use super::retip::{along, UP};
 
@@ -323,7 +323,7 @@ pub(super) fn flank_clear(
     }
     // #6021: every point of the column, not only its samples (a facet
     // between two clear half-radius samples can stand deeper than tol).
-    column_proved(c, a, min, exit, |s, cap| nearest_within(s, facets, boxes, cap))
+    column_proved(c, a, min, exit, |s, cap| nearest_capped(s, facets, boxes, cap))
 }
 
 /// The distance from `s` to the nearest facet, or `min` when no

@@ -15,6 +15,10 @@
    `r - tol` are halved until proved, a sample is in, or a budget of 8192
    distance reads is spent; a spent budget fails closed (not proved). The
    ball centre is now a sample too.
+3. The proof reads the distance to the NEAREST facet (`nearest_capped`),
+   not the first-hit read `nearest_within`, which stops at any facet
+   under its cap and so can overstate the air. With the first-hit read
+   one cut on the pinning blade stood 0.051 mm in at 0.05 mm.
 
 **Why.** The ruled pose was taken as "surface truth", which holds only if
 the direction is a ruling of a developable flank; the field analysis
