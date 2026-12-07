@@ -45,7 +45,8 @@ pub(crate) fn cell_width<'a>(ui: &Ui, texts: impl IntoIterator<Item = &'a str>, 
 
 /// The room of a column that holds one kit `Small` button named `label`.
 pub(crate) fn button_width(ui: &Ui, label: &str) -> f32 {
+    let t = solidcraft_theme::Tokens::get();
     let font = egui::TextStyle::Small.resolve(ui.style());
-    let text = ui.painter().layout_no_wrap(label.to_owned(), font, egui::Color32::WHITE).size().x;
-    (text + ui.spacing().button_padding.x * 2.0 + solidcraft_theme::Tokens::get().space_4).ceil()
+    let text = ui.painter().layout_no_wrap(label.to_owned(), font, t.form_ink).size().x;
+    (text + ui.spacing().button_padding.x * 2.0 + t.space_4).ceil()
 }
