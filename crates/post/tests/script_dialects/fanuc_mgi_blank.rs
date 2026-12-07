@@ -195,14 +195,19 @@ fn post_tilting(s: &str) -> (String, Vec<String>) {
     (out.program, out.warnings)
 }
 
+/// One section: a rapid that states the rotaries at zero (as `post::dump`
+/// opens a stream that leans), then a feed at `b` millidegrees about B.
+fn turned(b: i32) -> String {
+    stream(BOX)
+        .replacen("Rapid 0 0 10000\n", "Rapid 0 0 10000 A 0 B 0 C 0\n", 1)
+        .replace("F300000\n", &format!("A 0 B {b} C 0 F300000\n"))
+}
+
 /// #3364: the blank block states no work plane, so a first operation that
 /// turns a rotary gets the comment, not the block.
 #[test]
 fn a_tilted_first_operation_posts_a_comment_not_a_block() {
-    let lean = stream(BOX).replace("F300000
-", "A 0 B 20000 C 0 F300000
-");
-    let (p, w) = post_tilting(&lean);
+    let (p, w) = post_tilting(&turned(20000));
     assert!(w.is_empty(), "{w:?}");
     assert!(p.contains("G43.4"), "the move is posted tilted: {p}");
     assert!(!p.contains("G190"), "no blank block: {p}");
@@ -210,9 +215,7 @@ fn a_tilted_first_operation_posts_a_comment_not_a_block() {
         .unwrap_or_else(|| panic!("a refusal comment: {p}"));
     assert!(Some(at) < line_of(&p, "G90"), "{p}");
     // The same machine with the rotaries stated at zero keeps the block.
-    let (p, w) = post_tilting(&stream(BOX).replace("F300000
-", "A 0 B 0 C 0 F300000
-"));
+    let (p, w) = post_tilting(&turned(0));
     assert!(w.is_empty(), "{w:?}");
     assert!(p.contains("G1902"), "{p}");
 }
