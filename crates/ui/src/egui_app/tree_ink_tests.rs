@@ -42,7 +42,7 @@ fn tree_row_glyph_takes_the_kit_label_tiers() {
 /// "Show <name> in Issues" action on the selection band too, so the
 /// refusal never hides behind the selection.
 #[test]
-fn a_failed_state_glyph_keeps_the_error_ink_on_a_selected_row() {
+fn a_failed_row_keeps_its_error_mark_and_action_when_selected() {
     use std::collections::HashMap;
 
     use solidcraft_ui_kit::browser::BrowserState;
@@ -57,7 +57,7 @@ fn a_failed_state_glyph_keeps_the_error_ink_on_a_selected_row() {
         suffix: String::new(),
         kind: Kind::Op,
         icon: None,
-        state: Some(super::tree_state::row_state(Word::Failed, "2D Contour", None)),
+        state: Some(super::tree_state::row_state(Word::Failed, "2D Contour")),
         selected: true,
         hidden: false,
         depth: 1,

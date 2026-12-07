@@ -21,6 +21,10 @@ use super::icons::IconSet;
 use super::tree_rows::{Kind, Row, has_eye};
 use super::tree_state::Tone;
 
+/// Every row is one kind of item to the kit, so its keyboard cursor walks
+/// them all (arrows, Enter, F2). CamCraft's selection stays one entity: a
+/// kit `Select` is the row's click (`Act::Click`), whatever its modifiers.
+const ROW: Selectable = Selectable::Yes(0);
 /// The drag kind of operation rows and Pause / Home entries.
 const OP_DRAG: u32 = 1;
 /// The Browser's drag scope: rows dragged in another scope never land.
@@ -152,6 +156,25 @@ pub(crate) fn word_on_row(state: Option<&super::tree_state::RowState>) -> &'stat
     }
 }
 
+/// A row's tooltip. A row with a state keeps its name and its word on the
+/// row; its other text (warnings, flow marks) rides the tooltip, as the kit
+/// row cuts its trailing texts to share the width with the name. A refused
+/// row's tooltip starts with its word. It never carries the reason of a
+/// refusal: failure texts are told in the Issues card only (owner, 7 Dec).
+pub(crate) fn row_tip(row: &Row, leaf: &Leaf) -> String {
+    match &row.state {
+        None => what_it_holds(leaf).unwrap_or_default().to_owned(),
+        Some(st) => {
+            let mut tip = if st.tone == Tone::Refused { format!("{} - {}", st.word, st.hover) } else { st.hover.clone() };
+            if !row.suffix.is_empty() {
+                tip.push('\n');
+                tip.push_str(&row.suffix);
+            }
+            tip
+        }
+    }
+}
+
 /// The kit's mark for a row state: none for a quiet one.
 pub(crate) fn status_of(tone: Tone) -> Option<Status> {
     match tone {
@@ -179,24 +202,7 @@ pub(crate) fn show(
     let index: HashMap<NodeId, usize> = ids.iter().enumerate().map(|(ix, id)| (*id, ix)).collect();
     let setup_of: HashMap<NodeId, Option<&str>> =
         setups.iter().filter_map(|(ix, s)| ids.get(*ix).map(|id| (*id, s.as_deref()))).collect();
-    // A row with a state keeps its name and its word on the row; its other
-    // text (warnings, flow marks) rides the tooltip with the reason, as the
-    // kit row cuts its trailing texts to share the width with the name.
-    let tips: Vec<String> = rows
-        .iter()
-        .zip(leaves)
-        .map(|(row, leaf)| match &row.state {
-            None => what_it_holds(leaf).unwrap_or_default().to_owned(),
-            Some(st) => {
-                let mut tip = if st.tone == Tone::Refused { format!("{}: {}", st.word, st.hover) } else { st.hover.clone() };
-                if !row.suffix.is_empty() {
-                    tip.push('\n');
-                    tip.push_str(&row.suffix);
-                }
-                tip
-            }
-        })
-        .collect();
+    let tips: Vec<String> = rows.iter().zip(leaves).map(|(row, leaf)| row_tip(row, leaf)).collect();
     let targets: Vec<String> = keys.iter().map(|k| format!("{SHOW_ISSUES}{k}")).collect();
     let labels: Vec<String> = rows.iter().map(|row| show_issues_label(&row.label)).collect();
     let actions: Vec<Vec<TreeAction<'_>>> = rows
@@ -220,7 +226,7 @@ pub(crate) fn show(
         for (ix, (row, leaf)) in rows.iter().zip(leaves).enumerate() {
             let (Some(id), Some(key), Some(acts), Some(tip)) = (ids.get(ix), keys.get(ix), actions.get(ix), tips.get(ix)) else { continue };
             if !list.next_visible() {
-                list.skip(*id, Selectable::No);
+                list.skip(*id, ROW);
                 continue;
             }
             let op = matches!(leaf, Leaf::Op(_) | Leaf::Entry(_));
@@ -254,7 +260,7 @@ pub(crate) fn show(
                 id: *id,
                 key,
                 row: kit,
-                select: Selectable::No,
+                select: ROW,
                 rename: if matches!(leaf, Leaf::ModelGroup(_)) { Rename::Host } else { Rename::Never },
                 drag: op.then_some(OP_DRAG),
                 drops: Drops { before: op, into: op },
@@ -303,29 +309,22 @@ pub(crate) fn glyph_ink(ctx: &egui::Context, selected: bool, dim: bool) -> egui:
     }
 }
 
-/// Whether the kit's weight families (its row and editor text) have faces.
-/// A context without them would fail the text layout: they are bound over
-/// the fonts in use, the rows draw from the next pass on (as the panel
-/// cards do, `workspace::engine`).
+/// Whether the kit's weight families (its row text) have faces. A context
+/// without them would fail the text layout: they are bound over the fonts
+/// in use (`workspace::bind_weights`, as the panel cards do) and the rows
+/// draw from the next pass on.
 fn weights_bound(ctx: &egui::Context) -> bool {
-    let bound = |fonts: &egui::FontDefinitions| {
-        solidcraft_ui_kit::type_face::sans_families().iter().all(|f| fonts.families.get(f).is_some_and(|faces| !faces.is_empty()))
-    };
-    if ctx.fonts(|f| bound(f.definitions())) {
+    // A still frame checks; only a context that lacks them copies its fonts.
+    if ctx.fonts(|f| super::workspace::weights_bound(f.definitions())) {
         return true;
     }
-    let mut fonts = ctx.fonts(|f| f.definitions().clone());
-    for family in solidcraft_ui_kit::type_face::sans_families() {
-        if fonts.families.get(&family).is_some_and(Vec::is_empty) {
-            fonts.families.remove(&family);
+    let fonts = ctx.fonts(|f| f.definitions().clone());
+    match super::workspace::bind_weights(fonts) {
+        Ok(fonts) => {
+            ctx.set_fonts(fonts);
+            ctx.request_repaint();
         }
-    }
-    let fonts = solidcraft_ui_kit::type_face::with_weight_families(fonts);
-    if bound(&fonts) {
-        ctx.set_fonts(fonts);
-        ctx.request_repaint();
-    } else {
-        tracing::warn!("the Browser rows are not drawn: the interface font has no regular face");
+        Err(why) => tracing::warn!("the Browser rows are not drawn: {why}"),
     }
     false
 }
@@ -363,7 +362,8 @@ fn name_controls(ui: &mut Ui, row: &Row, id: NodeId, out: &solidcraft_ui_kit::br
 fn act(event: Event, index: &HashMap<NodeId, usize>) -> Option<Act> {
     let ix = |id: &NodeId| index.get(id).copied();
     match event {
-        Event::Click(id) | Event::Select { id, .. } => ix(&id).map(Act::Click),
+        // A double-click, or Enter on the cursor's row, opens it as a click does.
+        Event::Click(id) | Event::Select { id, .. } | Event::Open(id) => ix(&id).map(Act::Click),
         Event::Fold { id, open } => ix(&id).map(|i| Act::Fold(i, open)),
         Event::Eye { id, .. } => ix(&id).map(Act::Eye),
         Event::Activate(id) => ix(&id).map(Act::Activate),

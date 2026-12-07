@@ -11,7 +11,6 @@
 //! list); no HSMWorks material consulted.
 
 use camcraft_app::model;
-use camcraft_app::operation;
 use camcraft_app::tools::ToolKind;
 use camcraft_app::{setup, setup_mount};
 
@@ -361,20 +360,13 @@ fn op_row(
     });
     let meta = model::operation_meta_of(w, entity);
     let review = if meta.needs_review.is_empty() { "" } else { "  needs review" };
-    let problem = operation::tool_gate::tool_problem_of(w, entity);
     // The kind word left the row (#5498): it rides the hover text, the icon
     // says it too. The state is the fixed column, not part of the suffix.
     let suffix = format!("{review}{warn_text}{flow}").trim_start().to_owned();
-    let mut state_col = row_state(op_state.word, &kind, problem.as_deref());
+    let mut state_col = row_state(op_state.word, &kind);
     // #661 section 7: warnings or a review ask mark a quiet row too.
     if state_col.tone == Tone::Quiet && (op_state.warnings > 0 || !review.is_empty()) {
         state_col.tone = Tone::Warn;
-    }
-    // #4480: a failed op names its reason on the hover text, as a blocked one does.
-    if problem.is_none()
-        && let Some(why) = &op_state.failure
-    {
-        state_col.hover = format!("{kind}: failed - {why}");
     }
     let hidden = state.hidden_paths.iter().any(|p| p == name);
     let selected = matches!(t, UiTarget::Operation(n) if n == name);

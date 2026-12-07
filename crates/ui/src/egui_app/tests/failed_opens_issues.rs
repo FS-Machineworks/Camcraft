@@ -121,3 +121,19 @@ fn a_failure_reveal_keeps_the_focus_of_a_text_field() {
     assert!(!h.state().dock.is_folded(&Tab::Issues), "the card opened");
     assert_eq!(h.ctx.memory(|m| m.focused()), Some(held), "the reveal took no focus");
 }
+
+#[test]
+fn the_browser_row_tooltip_carries_no_reason() {
+    // Owner, 7 Dec: failure texts are told in the Issues card only. The
+    // failed row's tooltip and accessible value say "failed", not why.
+    let mut h = seeded();
+    refuse_contour(&mut h);
+    let (rows, leaves) = panes::browser_rows(&h.state().state);
+    let ix = rows.iter().position(|r| r.label == "Contour1").expect("the op row");
+    let (row, leaf) = (&rows[ix], &leaves[ix]);
+    let tip = crate::egui_app::browser_kit::row_tip(row, leaf);
+    assert!(tip.starts_with("failed"), "{tip}");
+    assert!(!tip.contains("the test refuses it"), "the reason left the row: {tip}");
+    let value = h.get_by_label("Browser: Contour1").value();
+    assert_eq!(value.as_deref(), Some("failed"));
+}
