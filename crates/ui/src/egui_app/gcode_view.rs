@@ -32,6 +32,7 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
             d.remove_temp::<(u64, usize, usize)>(Id::unique(PIN_ID));
             d.remove_temp::<usize>(Id::unique(PENDING_ID));
             d.remove_temp::<f32>(Id::unique(MAX_OFFSET_ID));
+            d.remove_temp::<f32>(Id::unique(LEAD_ID));
         });
         return;
     }
@@ -191,17 +192,20 @@ fn gcode_listing(
     let pend_id = Id::unique(PENDING_ID);
     let pin_id = Id::unique(PIN_ID);
     let max_id = Id::unique(MAX_OFFSET_ID);
-    let pending = ui.ctx().data_mut(|d| d.remove_temp::<usize>(pend_id));
     let lead_id = Id::unique(LEAD_ID);
     let n_rows = program.lines().count();
     // #5960: every line is one row of the SolidCraft kit's table, all of
     // the kit's row height; the first row starts `lead` below the
     // content's top (the kit card's margin), as the last frame laid it out.
+    // Until a frame has measured it, the cursor and a queued click wait:
+    // a guessed lead could publish a wrong row for one frame.
+    let measured = ui.ctx().data(|d| d.get_temp::<f32>(lead_id));
+    let pending = match measured {
+        Some(_) => ui.ctx().data_mut(|d| d.remove_temp::<usize>(pend_id)),
+        None => None,
+    };
     let row_h = solidcraft_ui_kit::table_row_height();
-    let lead = ui
-        .ctx()
-        .data(|d| d.get_temp::<f32>(lead_id))
-        .unwrap_or(solidcraft_theme::Tokens::get().space_12);
+    let lead = measured.unwrap_or(solidcraft_theme::Tokens::get().space_12);
     let mut area = ScrollArea::vertical()
         .id_salt("gcode-scroll")
         .auto_shrink([false, false]);
@@ -259,19 +263,22 @@ fn gcode_listing(
             Some((r, UNSETTLED)) if pending.is_none() => Some((r, mid)),
             p => p,
         };
-        *line = match pin {
-            Some((r, UNSETTLED)) => r,
-            Some((r, m)) if m == mid => r,
-            _ => mid,
-        };
-        ui.ctx().data_mut(|d| match pin {
-            Some((r, m)) if m == mid || m == UNSETTLED => {
-                d.insert_temp(pin_id, (key, r, m));
-            }
-            _ => {
-                d.remove_temp::<(u64, usize, usize)>(pin_id);
-            }
-        });
+        // An empty listing has no row to measure; its cursor is row 0.
+        if measured.is_some() || n == 0 {
+            *line = match pin {
+                Some((r, UNSETTLED)) => r,
+                Some((r, m)) if m == mid => r,
+                _ => mid,
+            };
+            ui.ctx().data_mut(|d| match pin {
+                Some((r, m)) if m == mid || m == UNSETTLED => {
+                    d.insert_temp(pin_id, (key, r, m));
+                }
+                _ => {
+                    d.remove_temp::<(u64, usize, usize)>(pin_id);
+                }
+            });
+        }
         let want = trace_on
             .then(|| {
                 blocks
@@ -326,7 +333,7 @@ fn gcode_listing(
         // frame's cursor arithmetic; a change lays out once more.
         if let Some(y) = first_top {
             let now = y - top;
-            if (now - lead).abs() > 0.01 {
+            if measured.is_none() || (now - lead).abs() > 0.01 {
                 ui.ctx().data_mut(|d| d.insert_temp(lead_id, now));
                 ui.ctx().request_repaint();
             }

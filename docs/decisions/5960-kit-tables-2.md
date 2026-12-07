@@ -4,7 +4,7 @@
 `table_custom` (kit columns, kit rows, kit cells), and their own
 `egui::Grid` or hand-laid row drawing is deleted:
 - The setup's Tool list page (`tool_list_page.rs`): the "Tools in this
-  setup" table (heads T, Tool, Size, Ops; a fourth, headless column holds
+  setup" table (heads T, Tool, Size, Ops; a fifth, headless column holds
   the kit `Small` Edit button) and the "Time and travel" readout (heads
   Tool, Ops, Changes, Cut, Rapid, Est (min)). The own horizontal scroll
   area and the #1992 scroll bar gutter go: the kit table scrolls sideways
@@ -15,7 +15,10 @@
   selected row (and the AccessKit selected item); the own cursor fill
   (`cursor_fill`) is deleted. The cursor law (the middle row of the view
   is the cursor) now counts in the kit's row height, from the first
-  row's top as the last frame laid it out.
+  row's top as the last frame laid it out. Until a frame has measured
+  that lead (a newly opened viewer), the cursor keeps its row and a
+  queued click waits, so no guessed row is published; closing the viewer
+  drops the measurement with the other view state.
 
 The PR is `Refs #5960`: the tool settings grid stays with the form seam
 (part 1's decision) and the machine overview waits for the kit bump

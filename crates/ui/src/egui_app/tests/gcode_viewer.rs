@@ -335,3 +335,33 @@ fn enter_on_a_focused_row_below_the_fold_moves_the_cursor_there() {
     harness.run_steps(30);
     assert_eq!(cursor(&harness), target, "Enter on the focused row became the cursor");
 }
+
+/// #5960: the cursor counts rows from the first kit row's measured top.
+/// A newly opened viewer publishes no guessed row: its first frame keeps
+/// the cursor, a later frame moves it to the middle row; closing the
+/// viewer drops the measurement so a reopen measures again.
+#[test]
+fn a_new_viewer_publishes_no_cursor_row_before_it_measures_its_rows() {
+    let lead = || egui::Id::unique("gcode-row-lead");
+    let mut harness = shell_harness();
+    harness.state_mut().state.post_view = Some(PostView {
+        path: std::path::PathBuf::from("p.nc"),
+        program: (0..300).map(|i| format!("G01 X{i}.5 Y0. F200.")).collect::<Vec<_>>().join("\n"),
+        line_pos: vec![None; 300],
+        open: true,
+        line: 250,
+        blocks: Vec::new(),
+        trace: false,
+        not_judged: None,
+    });
+    harness.step();
+    assert_eq!(cursor(&harness), 250, "the unmeasured first frame keeps the cursor");
+    assert!(harness.ctx.data(|d| d.get_temp::<f32>(lead())).is_some(), "the first frame measured the rows");
+    harness.run_steps(5);
+    assert!(cursor(&harness) < 30, "then the middle row of the top page is the cursor: {}", cursor(&harness));
+    if let Some(v) = harness.state_mut().state.post_view.as_mut() {
+        v.open = false;
+    }
+    harness.run_steps(2);
+    assert!(harness.ctx.data(|d| d.get_temp::<f32>(lead())).is_none(), "closing drops the measurement");
+}

@@ -50,3 +50,24 @@ pub(crate) fn button_width(ui: &Ui, label: &str) -> f32 {
     let text = ui.painter().layout_no_wrap(label.to_owned(), font, t.form_ink).size().x;
     (text + ui.spacing().button_padding.x * 2.0 + t.space_4).ceil()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each face measures in its own font: the monospaced face gives a
+    /// narrow letter a full cell, and the widest text sets the room.
+    #[test]
+    fn each_face_measures_in_its_own_font_and_the_widest_text_wins() {
+        let got = std::cell::Cell::new((0.0_f32, 0.0_f32, 0.0_f32));
+        let mut h = egui_kittest::Harness::new_ui(|ui| {
+            let cell = cell_width(ui, ["iiii"], Face::Cell);
+            let mono = cell_width(ui, ["iiii"], Face::Mono);
+            got.set((cell, mono, cell_width(ui, ["i", "iiii"], Face::Cell)));
+        });
+        h.run();
+        let (cell, mono, widest) = got.get();
+        assert!(mono > cell, "the mono face gives 'iiii' more room: {mono} vs {cell}");
+        assert!((widest - cell).abs() < 0.01, "the widest text sets the room: {widest} vs {cell}");
+    }
+}
