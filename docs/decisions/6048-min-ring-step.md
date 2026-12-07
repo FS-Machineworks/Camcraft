@@ -55,3 +55,45 @@ would refuse steps that post correctly; adding `Zigzag` to the `matches!`
 would extend the door to rows. The pinning tests in
 `crates/motion/tests/machining2d/tiny_step.rs` name both refusal wordings
 and a legal counter-case, so the bound is guarded.
+
+## Review-fix round - the counted review of `b9b59f645` (#6068)
+
+**What was decided.** The review (h2-tmike, via mkinney) requested three
+changes; all three are made on this branch. This section supersedes the
+first round's scoping where they disagree.
+
+1. **One rule for the class.** The `matches!` over the ring strategies is
+   gone: the `MIN_STEP` door reads `tiling_step()` for every strategy. The
+   defect class is the lattice rounding - a step below 1 um posts moves
+   whose rounded endpoints are the same word - not only #5980's
+   move-count explosion. A Zigzag row step below 1 um rounds to the same
+   Y word and its step link becomes a zero-word move, like the rings'.
+   One rule gives one reading of the law (Prime Directive). The review's
+   alternative (file a follow-up for Zigzag) is dropped: the class is
+   guarded here. The "Guard `Zigzag` too. Dropped" bullet above is
+   superseded; its second reason ("an existing rest-milling fixture also
+   relies on a sub-lattice zigzag stepover") is answered by the rescale
+   below, not by the exclusion.
+2. **`GENERATOR_OUTPUT_VERSION` 5 -> 6** (the #3704 law): the generator's
+   output changes - a sub-lattice step goes from Ok to refused - so the
+   number bumps in the same PR and a cache saved under 5 reads Stale once
+   and clears on regenerate. The committed example caches move with it,
+   as at the #5781 and #5640 bumps: the catalog caches are rebuilt
+   (`cargo xtask catalog`), the three first-part projects are rewritten
+   with WRITE_GOLDEN (their .nc kept), and the pins of
+   `deburr_cache_stamp` and `wire_stamp` are captured again.
+3. **The rest fixture moves to posting scale.** The class rule refuses
+   the old sub-micron fixture (1 um tool, 0.5 um stepover, a 20 x 15 um
+   pocket) by name. It is rescaled x1000 - 1 mm tool, 0.5 mm stepover,
+   a 20 x 15 mm pocket, a 30 mm previous tool - which keeps the plan it
+   pins (interior rows kept when the previous tool fits nowhere) and
+   posts real motion. Every length in the fixture scales; the assertions
+   are relative to the tool diameter and the region, unchanged.
+
+**Pins.** `a_pocket_step_below_the_posting_lattice_is_refused_by_name`
+carries a Zigzag and an Auto sub-lattice case (the review NIT);
+`a_pocket_step_at_or_above_the_lattice_still_generates` carries a legal
+Zigzag step. The "what it would cost to change later" above describes
+the first round's `matches!` scoping; the door is unscoped now, so
+lowering or removing `MIN_STEP` is the only way to re-open the zero-word
+post.
