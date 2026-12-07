@@ -468,7 +468,7 @@ LICENSE (verbatim):
 SolidCraft (https://github.com/tangency-labs/solidcraft), rev
 93b055fe32389f43c3dcffe5593ed1097a174eed, unchanged, as a git dependency
 (the same rev as the egui family above, #658). No source is copied into this
-repository. Decision: `docs/decisions/655-solidcraft-ui-kit.md`.
+repository. Decision: `RECOMMENDED.md`, entry "#655 - Use the SolidCraft UI kit from a pinned git revision".
 
 Licence. At this rev the SolidCraft workspace `Cargo.toml` states
 `license = "MIT OR Apache-2.0"`, and each SolidCraft crate below takes it from
