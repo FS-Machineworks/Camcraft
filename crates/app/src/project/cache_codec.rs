@@ -1,6 +1,7 @@
 //! Gzip + base64 encoding for large `OperationDto::cache` payloads (#5574).
 //! Small caches stay inline as `cache` JSON; larger caches encode into
 //! `cache_gz` while `open` accepts both formats seamlessly.
+//! Provenance: gzip per RFC 1952 (via flate2), base64 per RFC 4648.
 
 use std::io::{Read, Write};
 
@@ -12,6 +13,10 @@ use super::{corrupt, OperationDto, PathDto, ProjectError};
 
 /// Above this move count, `cache` is gzip-compressed into `cache_gz`.
 pub const COMPRESS_THRESHOLD_MOVES: usize = 5_000;
+
+/// Decompression cap for a single `cache_gz` payload (64 MiB) to guard against
+/// corrupt or crafted gzip bombs.
+const MAX_DECOMPRESSED_BYTES: usize = 64 * 1024 * 1024;
 
 /// Compress large `OperationDto::cache` payloads in `file` into `cache_gz`.
 pub(super) fn compress_file(file: &mut super::ProjectFile) -> Result<(), ProjectError> {
@@ -48,8 +53,13 @@ pub(super) fn decode_cache(op: &OperationDto, name: &str) -> Result<Option<PathD
             let gz = decode_b64(b64).map_err(|e| corrupt(format!("'{name}' bad cache_gz base64: {e}")))?;
             let mut dec = GzDecoder::new(&gz[..]);
             let mut raw = Vec::new();
-            dec.read_to_end(&mut raw)
+            dec.by_ref()
+                .take((MAX_DECOMPRESSED_BYTES + 1) as u64)
+                .read_to_end(&mut raw)
                 .map_err(|e| corrupt(format!("'{name}' bad cache_gz gzip: {e}")))?;
+            if raw.len() > MAX_DECOMPRESSED_BYTES {
+                return Err(corrupt(format!("'{name}' cache_gz exceeds decompressed size limit")));
+            }
             let dto: PathDto = serde_json::from_slice(&raw)
                 .map_err(|e| corrupt(format!("'{name}' bad cache_gz json: {e}")))?;
             Ok(Some(dto))
@@ -90,14 +100,23 @@ fn decode_b64(s: &str) -> Result<Vec<u8>, &'static str> {
     };
     let mut out = Vec::with_capacity(clean.len() * 3 / 4);
     let (chunks, _) = clean.as_chunks::<4>();
-    for chunk in chunks {
+    for (idx, chunk) in chunks.iter().enumerate() {
+        let is_last = idx + 1 == chunks.len();
         let a = val(chunk[0]).ok_or("invalid base64 byte")?;
         let b = val(chunk[1]).ok_or("invalid base64 byte")?;
         out.push((a << 2) | (b >> 4));
-        if chunk[2] != b'=' {
+        if chunk[2] == b'=' {
+            if !is_last || chunk[3] != b'=' {
+                return Err("non-canonical base64 padding");
+            }
+        } else {
             let c = val(chunk[2]).ok_or("invalid base64 byte")?;
             out.push((b << 4) | (c >> 2));
-            if chunk[3] != b'=' {
+            if chunk[3] == b'=' {
+                if !is_last {
+                    return Err("non-canonical base64 padding");
+                }
+            } else {
                 let d = val(chunk[3]).ok_or("invalid base64 byte")?;
                 out.push((c << 6) | d);
             }

@@ -11,9 +11,9 @@ use camcraft_app::project;
 use camcraft_app::schema::Toolpath;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
+use flecs_ecs::prelude::World;
 
-#[test]
-fn large_cached_toolpath_compresses_and_round_trips() {
+fn setup_world_with_moves(move_count: usize) -> (World, ClToolpath) {
     let world = new_world();
     let mut h = History::default();
     let mesh = cube(Point3::ZERO, Point3::new(40.0, 40.0, 10.0));
@@ -62,9 +62,9 @@ fn large_cached_toolpath_compresses_and_round_trips() {
         .expect("op"),
     );
 
-    let mut moves = Vec::with_capacity(6000);
+    let mut moves = Vec::with_capacity(move_count);
     let mut prev = Point3::new(0.0, 0.0, 5.0);
-    for i in 1..=6000 {
+    for i in 1..=move_count {
         let next = Point3::new((i % 100) as f64 * 0.25, (i / 100) as f64 * 0.25, -1.0);
         moves.push(Move::new(
             if i == 1 { MoveKind::Rapid } else { MoveKind::Feed },
@@ -75,9 +75,14 @@ fn large_cached_toolpath_compresses_and_round_trips() {
         prev = next;
     }
     let path = ClToolpath::new(moves);
-
     let op_e = model::find_by_name(&world, "Pocket1").expect("op");
     op_e.entity_view(&world).set(Toolpath::new(path.clone(), vec![]));
+    (world, path)
+}
+
+#[test]
+fn large_cached_toolpath_compresses_and_round_trips() {
+    let (world, path) = setup_world_with_moves(6000);
 
     let saved = project::save_text(&world).expect("save_text");
     let v: serde_json::Value = serde_json::from_str(&saved).expect("valid json");
@@ -98,4 +103,81 @@ fn large_cached_toolpath_compresses_and_round_trips() {
     assert_eq!(tp_back.path.moves.len(), 6000);
     assert_eq!(tp_back.path.moves[0], path.moves[0]);
     assert_eq!(tp_back.path.moves[5999], path.moves[5999]);
+}
+
+#[test]
+fn threshold_5000_moves_stays_inline_and_legacy_inline_opens() {
+    let (world, path) = setup_world_with_moves(5000);
+    let saved = project::save_text(&world).expect("save_text");
+    let v: serde_json::Value = serde_json::from_str(&saved).expect("valid json");
+    let op_json = v["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["name"] == "Pocket1")
+        .unwrap();
+    assert!(!op_json["operation"]["cache"].is_null(), "5000 moves stays inline");
+    assert!(op_json["operation"]["cache_gz"].is_null(), "5000 moves has no cache_gz");
+
+    let loaded = new_world();
+    project::open(&loaded, &saved).expect("reload inline");
+    let op_back = model::find_by_name(&loaded, "Pocket1").expect("op back");
+    let tp_back = model::toolpath_of(&loaded, &op_back).expect("cached toolpath back");
+    assert_eq!(tp_back.path.moves.len(), 5000);
+    assert_eq!(tp_back.path.moves[0], path.moves[0]);
+    assert_eq!(tp_back.path.moves[4999], path.moves[4999]);
+}
+
+#[test]
+fn corrupt_cache_gz_variants_are_refused() {
+    let (world, _) = setup_world_with_moves(6000);
+    let saved = project::save_text(&world).expect("save_text");
+    let base: serde_json::Value = serde_json::from_str(&saved).expect("valid json");
+
+    let with_op_patch = |patch: &dyn Fn(&mut serde_json::Map<String, serde_json::Value>)| -> String {
+        let mut doc = base.clone();
+        let op = doc["entities"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|e| e["name"] == "Pocket1")
+            .unwrap()["operation"]
+            .as_object_mut()
+            .unwrap();
+        patch(op);
+        serde_json::to_string(&doc).unwrap()
+    };
+
+    // 1. Bad base64 (invalid character / non-canonical padding).
+    let bad_b64 = with_op_patch(&|op| {
+        op.insert("cache_gz".into(), serde_json::Value::String("not!valid!b64".into()));
+    });
+    assert!(project::open(&new_world(), &bad_b64).is_err(), "bad base64 refused");
+
+    let bad_pad = with_op_patch(&|op| {
+        op.insert("cache_gz".into(), serde_json::Value::String("AB=C".into()));
+    });
+    assert!(project::open(&new_world(), &bad_pad).is_err(), "non-canonical padding refused");
+
+    // 2. Truncated / corrupt gzip.
+    let bad_gzip = with_op_patch(&|op| {
+        op.insert("cache_gz".into(), serde_json::Value::String("AAAA".into()));
+    });
+    assert!(project::open(&new_world(), &bad_gzip).is_err(), "bad gzip refused");
+
+    // 3. Both `cache` and `cache_gz` set at once.
+    let (small_world, _) = setup_world_with_moves(10);
+    let small_saved: serde_json::Value =
+        serde_json::from_str(&project::save_text(&small_world).unwrap()).unwrap();
+    let small_cache = small_saved["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["name"] == "Pocket1")
+        .unwrap()["operation"]["cache"]
+        .clone();
+    let both_set = with_op_patch(&|op| {
+        op.insert("cache".into(), small_cache.clone());
+    });
+    assert!(project::open(&new_world(), &both_set).is_err(), "both cache and cache_gz refused");
 }
