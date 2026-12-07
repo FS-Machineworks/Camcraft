@@ -146,7 +146,7 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, open_now: bool) -> (
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let button = kit_button(ui, true, false, row.fix.label()).on_hover_text(hover(&row.fix));
             clicked = button.clicked();
-            ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
+            ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 card = solidcraft_ui_kit::report_card(
                     ui,
                     &key,
