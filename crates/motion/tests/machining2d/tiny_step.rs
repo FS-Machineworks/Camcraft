@@ -92,8 +92,9 @@ fn a_small_but_real_step_still_generates() {
     assert!(c.is_ok(), "0.05 mm contour stepdown: {:?}", c.err());
 }
 
-// #6048: a 2D Pocket ring step below the 1 um posting lattice posts moves
-// that round to the same word. The door refuses it by name, never posts it.
+// #6048: a 2D Pocket step below the 1 um posting lattice posts moves that
+// round to the same word. The door refuses it by name, never posts it -
+// one rule for the class, every strategy (#6068 review).
 fn pk(diameter: f64, stepover: f64, strategy: PocketStrategy, load: f64) -> PocketParams {
     PocketParams {
         blend_radius: None,
@@ -145,6 +146,18 @@ fn a_pocket_step_below_the_posting_lattice_is_refused_by_name() {
         pocket(&square(2.0), &pk(1.0, 4e-4, PocketStrategy::Waterline, DEFAULT_OPTIMAL_LOAD)),
         "stepover",
     );
+    // #6068 review: one rule for the class - every strategy's passes are
+    // spaced by the step, so the door guards them all.
+    pocket_by_name(
+        "pocket Zigzag stepover4e-4",
+        pocket(&square(2.0), &pk(1.0, 4e-4, PocketStrategy::Zigzag, DEFAULT_OPTIMAL_LOAD)),
+        "stepover",
+    );
+    pocket_by_name(
+        "pocket Auto stepover4e-4",
+        pocket(&square(2.0), &pk(1.0, 4e-4, PocketStrategy::Auto, DEFAULT_OPTIMAL_LOAD)),
+        "stepover",
+    );
 }
 
 #[test]
@@ -155,4 +168,7 @@ fn a_pocket_step_at_or_above_the_lattice_still_generates() {
     // Optimal-load step at load 0.05 on a 0.1 mm tool = 0.005 mm, above the lattice.
     let o = pocket(&square(2.0), &pk(0.1, 5.0, PocketStrategy::OffsetRings, 0.05));
     assert!(o.is_ok(), "0.005 mm optimal-load step: {:?}", o.err());
+    // #6068 review: the class rule keeps a legal Zigzag step too.
+    let z = pocket(&square(2.0), &pk(1.0, 0.05, PocketStrategy::Zigzag, DEFAULT_OPTIMAL_LOAD));
+    assert!(z.is_ok(), "0.05 mm zigzag stepover: {:?}", z.err());
 }
