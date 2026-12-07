@@ -45,8 +45,10 @@ Browser menus stay with PR #5995. The issue stays open (`Refs #5959`).
 - An empty examples folder greys the "Open example" row, and its hover
   says "No example projects"; before, that text was a greyed row inside the
   submenu.
-- The recent list's width is the kit's. The theme's `recent_width` token no
-  longer sizes it.
+- The recent list's width is the kit's. The theme token `recent_width` is
+  accepted, has no effect since #5959: theme files that set it still load
+  (a test pins that it loads and sizes nothing). Issue #6083 proposes its
+  removal.
 - The kit has no mnemonics (Alt+letter) and no F10 bar activation; the old
   egui menu bar had none either, so nothing is lost.
 
@@ -55,7 +57,9 @@ cases; a gap goes to SolidCraft as a proposal, no look-alike copy stays.
 Proposals for SolidCraft: an AccessKit `MenuItem` role for menu rows, a
 heading row with an AccessKit label, an enabled row with a faint label
 (for a row that refuses by name), and menu titles as data in `AppBar`
-(today the bar takes only the File title and reports its click).
+(today the bar takes only the File title and reports its click). A painted
+group heading has no AccessKit label (the kit draws it as paint only), so a
+screen reader does not read "Colour vision" or "A name the document has".
 
 **Dropped.** Keeping the hand-painted recent list (a look-alike of the kit
 menu), and drawing the bar's titles through the kit's File button alone

@@ -378,6 +378,8 @@ mod command_table;
 // #4498: the revD menu set, View > Panels and Theme, the overflow.
 mod menu_set;
 mod menu_shots;
+// #5959: each kind of app bar menu row, and the title hover switch.
+mod menu_acts;
 // #5232: the kit's application bar, its document tab and quick actions.
 mod app_bar;
 // #1946: native AI chat dock panel, worker, Inbox::channel MCP dispatch, and offline UI tests.

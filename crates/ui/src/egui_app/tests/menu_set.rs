@@ -66,8 +66,8 @@ fn view_menu_has_panels_and_theme_submenus() {
     h.run();
     open_menu(&mut h, "View");
     door(&h, "Panels").click();
-    // #5959: a click opens the kit flyout; it measures for a frame.
-    h.run_steps(4);
+    // #5959: a click opens the kit flyout; it measures for a frame first.
+    assert!(super::menu_acts::run_until(&mut h, |h| h.query_by_role_and_label(Role::CheckBox, "Machines").is_some()), "Panels shows");
     for row in ["Browser", "Properties", "Machines"] {
         assert!(h.query_by_role_and_label(Role::CheckBox, row).is_some(), "View > Panels row {row:?}");
     }
@@ -83,8 +83,7 @@ fn view_menu_has_panels_and_theme_submenus() {
     h.run_steps(2);
     open_menu(&mut h, "View");
     door(&h, "Theme").click();
-    // #5959: a click opens the kit flyout; it measures for a frame.
-    h.run_steps(4);
+    assert!(super::menu_acts::run_until(&mut h, |h| h.query_by_role_and_label(Role::CheckBox, "Light").is_some()), "Theme shows");
     for row in ["Dark", "Light"] {
         assert!(h.query_by_role_and_label(Role::CheckBox, row).is_some(), "View > Theme row {row:?}");
     }
