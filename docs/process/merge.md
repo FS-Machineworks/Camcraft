@@ -44,7 +44,9 @@ skill and this layer disagree, this layer is correct.
   their own press of the merge button. Their agents do not decide or
   merge it. The merger of `main` is still the merger of each other PR,
   and it can also merge an outside PR under **Outside merge by the
-  merger**.
+  merger**. Under that rule each collaborator and its agents can merge an
+  outside PR with the merge lease, also where the sentences above name the
+  setup record or say that their agents do not merge it.
   - **Contributor mergers** (#5972; the maintainer's word on #681,
     2026-12-06). An agent of the account `mkinney` or `qsmits` that the
     roster record names as a merger (the `Swarm setup:` comment on #681)
@@ -164,7 +166,9 @@ skill and this layer disagree, this layer is correct.
        mergers**; the merging agent holds the one merge lease of the base
        branch (**One merger for each base branch**), and an account without
        write access never merges (the maintainer's word on #6062,
-       2026-12-07).
+       2026-12-07). The merging agent wrote no commit of that PR and is not
+       the agent of a review of it; it is not the auditor of its **Outside
+       audit**.
      - The one exception to the second and the third item is the fix of a
        red main (**Red main hold**).
   6. **Red main hold**, **Post-merge hold** and **Merge batches are small**

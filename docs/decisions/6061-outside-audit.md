@@ -28,6 +28,8 @@ by the merger** in merge loop condition 5 (`docs/process/merge.md`).
   with the one merge lease of the base branch (the maintainer's answer on
   #6062, 2026-12-07). The recommended option, only the merger of the account
   `NeoTech`, was dropped by that answer.
+- The merging agent wrote no commit of the PR, did not review it and did
+  not audit it (the maintainer's answer on #6062, 2026-12-07).
 - The delegation to `mkinney` and `qsmits` for ordinary outside PRs does
   not change.
 

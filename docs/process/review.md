@@ -198,7 +198,7 @@ skill and this layer disagree, this layer is correct.
        project directory or the temporary directory of a test;
     6. `unsafe`, and each secret, token or credential;
     7. a test that is removed, ignored or weakened, or that hides a fault;
-    8. a binary file, and each file that the reviewer could not read.
+    8. a binary file, and each file that the auditor could not read.
   - **Outside audit marker.** The audit is one comment of a collaborator.
     Its first line is `<!-- outside-audit: <full head sha> -->`. It has
     the table (row, what it read, result), one verdict line `Verdict:
