@@ -35,7 +35,7 @@ fn harness(state: State) -> Harness<'static, State> {
     Harness::builder().with_size(Vec2::new(900.0, 900.0)).build_ui_state(
         |ui, st: &mut State| {
             // The kit prompt draws kit faces: install them once per context.
-            let fonts = egui::Id::new("escape-tests-fonts");
+            let fonts = egui::Id::unique("escape-tests-fonts");
             if ui.ctx().data(|d| d.get_temp::<bool>(fonts)).is_none() {
                 super::theme::apply(ui.ctx());
                 ui.ctx().data_mut(|d| d.insert_temp(fonts, true));
