@@ -1,6 +1,6 @@
 //! The Issues card (#5503, revD slice 10): the bottom card under the view.
-//! Its tab row has the Issues tab with the count of open issues (the Jobs
-//! and Checks tabs of #5504 take the next places in `CardTab`). The Issues
+//! Its tab row has the Issues tab with the count of open issues, and the
+//! Jobs and Checks tabs of #5504 (`jobs`, `checks`). The Issues
 //! tab lists one row for each open issue (`rows`): the level as a glyph and
 //! a word, the cause in one sentence, and one fix button that runs an
 //! existing command or opens the page that fixes the cause. Folded, the
@@ -10,6 +10,10 @@
 //! Provenance: our own code, specced from the revD mockups of 2026-11-29
 //! (our design notes); no HSMWorks material involved.
 
+pub(crate) mod check_class;
+pub(crate) mod checks;
+pub(crate) mod checks_cache;
+pub(crate) mod jobs;
 pub(crate) mod rows;
 
 use egui::{Align, Layout, RichText, Ui};
@@ -20,20 +24,28 @@ use crate::egui_app::theme::Tokens;
 use crate::state::{CommandKind, SetupPage, State, UiTarget};
 use rows::{Counts, Fix, IssueRow, Level};
 
-/// The tabs of the card. #5504 adds Jobs and Checks here.
+/// The tabs of the card (#5503 Issues, #5504 Jobs and Checks).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CardTab {
     Issues,
+    Jobs,
+    Checks,
 }
 
 impl CardTab {
-    const ALL: [CardTab; 1] = [CardTab::Issues];
+    const ALL: [CardTab; 3] = [CardTab::Issues, CardTab::Jobs, CardTab::Checks];
 
-    /// The tab's words, with its count.
-    fn label(self, issues: usize) -> String {
-        match self {
-            CardTab::Issues => format!("Issues {issues}"),
-        }
+    /// The open tab: view state, kept in egui's memory (never a command).
+    pub(crate) fn open(ctx: &egui::Context) -> Self {
+        ctx.data(|d| d.get_temp(Self::key())).unwrap_or(CardTab::Issues)
+    }
+
+    pub(crate) fn set_open(self, ctx: &egui::Context) {
+        ctx.data_mut(|d| d.insert_temp(Self::key(), self));
+    }
+
+    fn key() -> egui::Id {
+        egui::Id::unique("issues-card-tab")
     }
 }
 
@@ -47,22 +59,63 @@ const FAILED_BAND: f32 = 0.16;
 pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     let rows = rows::collect(state);
     let counts = Counts::from_rows(&rows);
+    let job_rows = jobs::collect(state);
+    let check_rows = state.check_rows();
+    let open = CardTab::open(ui.ctx());
+    let mut cancel = false;
     ui.horizontal(|ui| {
         for tab in CardTab::ALL {
-            // One tab today: always the open one.
-            let _ = ui.selectable_label(true, tab.label(counts.total()));
+            let label = match tab {
+                CardTab::Issues => format!("Issues {}", counts.total()),
+                CardTab::Jobs => jobs::JobCounts::of(&job_rows).label(),
+                CardTab::Checks => checks::label(&check_rows),
+            };
+            if ui.selectable_label(open == tab, label).clicked() {
+                tab.set_open(ui.ctx());
+            }
+        }
+        // The running job in the header, while another tab is open.
+        if open != CardTab::Jobs
+            && let Some(p) = state.gen_progress()
+        {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| cancel = jobs::header(ui, &p, pal));
         }
     });
     ui.separator();
+    if cancel {
+        jobs::apply(state, jobs::JobAsk::CancelRunning);
+    }
+    match open {
+        CardTab::Issues => {}
+        CardTab::Jobs => {
+            if let Some(ask) = jobs::draw(ui, state, pal) {
+                jobs::apply(state, ask);
+            }
+            return;
+        }
+        CardTab::Checks => return checks::draw(ui, state, &check_rows, pal),
+    }
     if rows.is_empty() {
         ui.label(RichText::new("No open issues.").color(pal.text_dim));
         return;
     }
     let mut asked = None;
+    // #5887: the row the card was opened at is marked, and scrolled to once.
+    let marked = state.issues_view.selected.clone();
+    let mut scrolled = false;
     for row in &rows {
-        if draw_row(ui, state, pal, row) {
+        let mark = row.operation().is_some() && row.operation() == marked.as_deref() && row.level == Level::Failed;
+        let (clicked, rect) = draw_row(ui, state, pal, row, mark);
+        if mark && state.issues_view.scroll {
+            ui.scroll_to_rect(rect, Some(Align::Center));
+            scrolled = true;
+        }
+        if clicked {
             asked = Some(row.fix.clone());
         }
+    }
+    if scrolled {
+        state.issues_view.scroll = false;
     }
     if let Some(fix) = asked {
         apply(state, fix);
@@ -70,8 +123,8 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
 }
 
 /// One row: glyph and level word, the cause, the fix button at the right.
-/// Returns whether the fix button was clicked.
-fn draw_row(ui: &mut Ui, state: &State, pal: &Tokens, row: &IssueRow) -> bool {
+/// Returns whether the fix button was clicked, and the row's rectangle.
+fn draw_row(ui: &mut Ui, state: &State, pal: &Tokens, row: &IssueRow, marked: bool) -> (bool, egui::Rect) {
     let inks = colorvision::text_inks(ui, &state.world);
     let ink = match row.level {
         Level::Failed => inks.error,
@@ -80,7 +133,8 @@ fn draw_row(ui: &mut Ui, state: &State, pal: &Tokens, row: &IssueRow) -> bool {
     };
     let fill = if row.level == Level::Failed { ink.gamma_multiply(FAILED_BAND) } else { egui::Color32::TRANSPARENT };
     let mut clicked = false;
-    egui::Frame::new().fill(fill).inner_margin(egui::Margin::same(ROW_MARGIN)).show(ui, |ui| {
+    let edge = if marked { egui::Stroke::new(1.0, pal.accent) } else { egui::Stroke::NONE };
+    let shown = egui::Frame::new().fill(fill).stroke(edge).inner_margin(egui::Margin::same(ROW_MARGIN)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         // One row high, as the status strip: the button first at the right,
         // so a long cause never pushes it out of the card.
@@ -99,7 +153,7 @@ fn draw_row(ui: &mut Ui, state: &State, pal: &Tokens, row: &IssueRow) -> bool {
             });
         });
     });
-    clicked
+    (clicked, shown.response.rect)
 }
 
 /// What a fix button does, for its tooltip.

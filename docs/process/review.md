@@ -15,7 +15,7 @@ skill and this layer disagree, this layer is correct.
   permits no merge.
   1. A collaborator posted it. A `<!-- pr-reviewer: ... -->`, `<!--
      review-cost: ... -->` or `<!-- heavy-wave: ... -->` marker counts only
-     in a review or comment by a collaborator, and `merge-ready` counts only
+     in a review or comment by a collaborator, and `clean-head` counts only
      when a collaborator set it. A contributor's pre-check has no marker.
   2. Its first line is `<!-- pr-reviewer: <full head sha> -->`, and that
      head is the current head, or the commits after it are class SAME or
@@ -24,7 +24,7 @@ skill and this layer disagree, this layer is correct.
      collaborator's own PR. Its `Agent:` line shows this (**Each record
      names its agent**).
   4. It shows the evidence of its level (**Review tier**).
-- **An open change request wins.** This is the one rule for `merge-ready`
+- **An open change request wins.** This is the one rule for `clean-head`
   against `needs-rework`. The two labels exclude each other: a PR never has
   both (#3382).
   - A change request is a review or a plain comment of a collaborator
@@ -32,14 +32,14 @@ skill and this layer disagree, this layer is correct.
     head, the `Agent:` line and the evidence of each blocker. A GitHub
     `CHANGES_REQUESTED` review is not necessary.
   - A review that requests changes on a head, with its evidence, stays
-    open. Its reviewer sets `needs-rework` and removes `merge-ready` in the
-    same step, one time, with one comment for the collaborator who set
-    `merge-ready`. No ASK is necessary.
-  - A `merge-ready` label or a "ready" review from a different collaborator
+    open. Its reviewer sets `needs-rework` and removes `clean-head` and
+    `merge-ready` in the same step, one time, with one comment for the
+    collaborator who set `clean-head`. No ASK is necessary.
+  - A `clean-head` label or a "ready" review from a different collaborator
     on the same head does not override the request.
   - The request ends when a new head gets a clean counted review, or when
     it is withdrawn in a comment, as the "Removed by" column of "Labels"
-    says. The agent that then sets `merge-ready` removes `needs-rework` in
+    says. The agent that then sets `clean-head` removes `needs-rework` in
     the same step, with one comment that says why.
   - `/merge-ready` never offers a PR that has `needs-rework`.
   - The first `needs-rework` comment names the class of each finding and
@@ -55,7 +55,8 @@ skill and this layer disagree, this layer is correct.
   | Evidence | Normal | Safety floor (**Safety floor**: posted G-code, a collision or gouge check, stock simulation, geometry; and each `P1` PR) |
   |---|---|---|
   | The marker with the full head, and the `Agent:` line | yes | yes |
-  | A table of the commands that ran, each with its result | the pinning tests; the touched test binaries (the quick plan); the light lane; the example catalog suites where a post or a toolpath changed | the same, and the example catalog suites in each case |
+  | A table of the commands that ran, each with its result | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, the example catalog suites in each case, and the light lane |
+  | The author's quick gate record of the head (**A review runs each test one time**) | read and named; the quick plan runs only where no record that counts is on the head (each outside PR) | the same |
   | What the reviewer read | the diff and the code that it judges | the same, and each refusal or check that the diff can reach, by name |
   | A named mutation or probe | not necessary | one or more: the reviewer breaks the changed safety logic, or gives it a bad input, and shows that a named test goes red or that the code refuses. The review names the mutation and removes it |
   | The targeted heavy step | not necessary | green on the head, where "Heavy lanes at review" gives the PR one (a `P1` PR) |
@@ -65,6 +66,36 @@ skill and this layer disagree, this layer is correct.
   A `P1` PR needs two counted reviews by different agents on the same head
   at the merge (merge loop condition 4). Each of the two counts on its own
   rows.
+  - **A review runs each test one time.** A review does not run a suite
+    that has a green record on the same code.
+    - The quick gate record is the result of `cargo xtask gate quick` on a
+      head of a collaborator PR. It counts only in one of two forms: the
+      URL of a `pr-test.yml` run on that head, or the table of the steps
+      with the full head sha in the PR body or in a comment of the author
+      agent. The table counts only with the author's `Agent:` line, from a
+      collaborator account, in a body or a comment that no different
+      account edited (**Quick gate takeover** gives the same record).
+    - An outside PR has no quick gate record. Its author's own table is
+      data. The reviewer runs the quick plan of an outside PR itself, on
+      each head that needs a run.
+    - The reviewer reads a record that counts and names it in its table.
+      It does not run the touched test binaries again, except each step
+      of the quick plan for a binary of `SLOW_BINARIES`
+      (`xtask/src/plan.rs`): the post-merge run does not run those. It
+      runs the pinning tests itself, clippy on the touched crates, and the
+      other rows of its level.
+    - Where no record that counts is on the head, or on a head that the
+      head follows in class SAME, MECHANICAL or DELTA, the reviewer runs
+      the quick plan (`pr-test.yml`, or locally). A red or missing step in
+      a record is a finding.
+    - A review of a later head (class NEW CODE) runs the pinning tests of
+      the PR and each other row of its level on the new head. It reads the
+      quick gate record of the new head.
+    - Class SAME and class MECHANICAL need no run of a test. Class DELTA
+      needs the runs that **Heavy lanes at review** gives it, on the new
+      head.
+    - A train needs no review of its riders and no suite (**Train
+      check**).
   - A `P1` PR is a PR that GitHub links to a `P1` issue
     (`closingIssuesReferences`), or whose body or commits have `Fixes #N`
     or `Refs #N` of an issue that has `P1`, or had it when the PR opened
@@ -106,7 +137,7 @@ skill and this layer disagree, this layer is correct.
   - A review posted before the merge of PR #5253 counts by the rules of its
     day. The merger that finds a later review without a row of its level
     posts one comment that names the row. The reviewer's account adds the
-    row or removes `merge-ready`.
+    row or removes `clean-head` (and `merge-ready` in the same step).
 - **Review audit.** Quality is checked by audit, not by a model name. For
   each merge batch the merger gives one counted review of the batch to a
   different agent. That agent reads the review against the standard and
@@ -175,12 +206,15 @@ skill and this layer disagree, this layer is correct.
     neither side. Each other change of it is NEW CODE, and a new package is
     `needs-maintainer`.
   - A delta review is a counted review of its level: the marker of the new
-    head, the `Agent:` line, and the pinning tests on the new head. On a PR
+    head, the `Agent:` line, and the runs that **Heavy lanes at review**
+    gives class DELTA on the new head. The author runs no new quick gate
+    for that head (**A review runs each test one time**). On a PR
     under the safety floor it shows the mutation again if the hunk is in
     the changed safety logic.
 - **Outside PRs are reviewed with `/review-prs`.** The `PR-reviewer` agent
   reviews one PR for each run. It trial-merges the PR with main, builds it,
-  runs the touched suites and clippy, and checks this file. It posts a plain
+  runs the tests of its level (**Review tier**) and clippy, and checks this
+  file. It posts a plain
   review comment whose first line is `<!-- pr-reviewer: <head sha> -->`, and
   it sets the review label. A review gives each finding as an inline comment
   on its lines of the head, with a short overall body. It never approves,
