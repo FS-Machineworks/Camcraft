@@ -322,7 +322,7 @@ fn loosened_rules_check_is_pinned_across_reviewer_and_merger_skills() {
     let reviewer_item = PR_REVIEWER
         .split("- Loosened rules:")
         .nth(1)
-        .and_then(|s| s.split("\n  - Process:").next())
+        .and_then(|s| s.split("\n   - Process:").next())
         .unwrap_or_default();
     let reviewer_item = words(reviewer_item);
     assert!(reviewer_item.contains("make your own list from the diff"));
