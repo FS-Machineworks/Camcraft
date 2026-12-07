@@ -126,7 +126,7 @@ fn every_catalog_row_paints_its_kind_glyph() {
 
 /// #5960: a catalog row's name cell. The kit table's row is a button
 /// named by the tool too; the name cell is the label beside the glyph.
-fn name_cell<'t>(win: &egui_kittest::Node<'t>, name: &str) -> egui_kittest::Node<'t> {
+fn name_cell<'t>(win: &egui_kittest::Node<'t>, name: &'t str) -> egui_kittest::Node<'t> {
     use egui_kittest::kittest::NodeT;
     win.query_all_by_label(name)
         .find(|n| n.accesskit_node().role() != egui::accesskit::Role::Button)
