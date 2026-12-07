@@ -383,6 +383,8 @@ mod wire;
 pub use wire::{wire_clause, WireClause, WIRE_VERDICT};
 #[path = "posting_per_op.rs"]
 mod per_op;
+#[path = "posting_write.rs"]
+mod write;
 #[path = "posting_suppressed.rs"]
 mod suppressed;
 #[path = "posting_wcs_rotation.rs"]
@@ -573,7 +575,7 @@ pub use mounts::{
 };
 #[path = "posting_preview.rs"]
 mod preview;
-pub use preview::program_context;
+pub use preview::{program_context, ProgramContext};
 pub use per_op::{
     file_stem, post_per_op, post_per_op_for_post_with_options, post_per_op_script, post_per_op_script_with_options,
     post_per_op_with_script_options, PostedFile,
@@ -693,13 +695,10 @@ pub fn post_setup_unwritten(world: &World) -> Result<Posted, String> {
     posted
 }
 
-/// Write a gated program to `out_path`; a failed write removes what it
-/// left, because a half-written program is the silent wrong answer.
+/// Write a gated program to `out_path` atomically (#5852): a failed
+/// write leaves the previous file as it was, never a half-written one.
 fn write_program(out_path: &Path, posted: Posted) -> Result<Posted, String> {
-    std::fs::write(out_path, posted.program.as_bytes()).map_err(|e| {
-        let _ = std::fs::remove_file(out_path);
-        format!("cannot write {}: {e}", out_path.display())
-    })?;
+    write::write_one(out_path, &posted.program)?;
     Ok(posted)
 }
 
@@ -712,7 +711,7 @@ fn post_script_body_with(
 ) -> Result<Posted, String> {
     // The one mount, its records and the blocking checks (#2074: shared
     // with the MCP document preview, so the two cannot disagree).
-    let preview::Gated { mount, records, not_judged, setup: mount_setup } = preview::gate(world, cps, label)?;
+    let preview::Gated { mount, records, not_judged, setup: mount_setup } = preview::gate(world, cps, label, post, extra)?;
     let machine = mount.machine;
     let stream = cnc::serialize(&records);
     let id = document_program_id(world, 1)?;
@@ -757,15 +756,13 @@ fn post_script_body_with(
 /// viewport draws, so a highlighted line and a highlighted move cannot
 /// disagree.
 fn viewer_map(records: &[cnc::Record], out: &engine::PostOutput) -> Vec<Option<[f64; 3]>> {
+    // A cycle's anchor counts Move records alone (`join_streams`, #5800):
+    // a probe's touch, retreat and protected move resolve below by their
+    // own records, and are not in this list.
     let moves: Vec<[f64; 3]> = records
         .iter()
         .filter_map(|r| match r {
             cnc::Record::Move(m) => Some([m.x, m.y, m.z]),
-            // Probing (#108): each touch, retreat and protected move (#174)
-            // stands for one move.
-            cnc::Record::Touch(t) => Some(t.expect),
-            cnc::Record::Retreat(t) => Some(t.expect),
-            cnc::Record::Guard(g) => Some(g.to),
             _ => None,
         })
         .collect();
@@ -1032,11 +1029,13 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
         (s, w) => s.or(w),
     };
     // #5455: a swing judged about a WCS origin nobody placed on the pivot,
-    // #3012 pattern copies, and #5722 the part-in-spindle contacts.
+    // #3012 pattern copies, #5722 the part-in-spindle contacts, and #5775
+    // a spindle housing the fixture check could not judge.
     let not_judged = [
         swing_pivot::not_stated(world),
         pattern::not_judged(world),
         crate::part_in_spindle::not_judged(world),
+        crate::fixture_struck::housing_not_judged(world),
     ]
     .into_iter()
     .flatten()
@@ -1170,13 +1169,14 @@ pub(crate) fn join_streams(streams: Vec<(String, Vec<cnc::Record>)>) -> Vec<cnc:
                 }
             }
         }
-        // The emitted motion records, not the path's moves: a
+        // The emitted Move records, not the path's moves: a
         // control-compensated span (M13.11) writes its programmed
-        // contour in place of its centre moves.
-        moved += recs
-            .iter()
-            .filter(|r| matches!(r, cnc::Record::Move(_) | cnc::Record::Touch(_) | cnc::Record::Retreat(_) | cnc::Record::Guard(_)))
-            .count();
+        // contour in place of its centre moves. Move records ALONE
+        // (#5800): an anchor is seated by `post::normalize_program_order`,
+        // which counts Move records - a probe's touch, retreat and
+        // protected move are not among them, and counting them here
+        // seated every cycle after a Probe operation that many moves late.
+        moved += recs.iter().filter(|r| matches!(r, cnc::Record::Move(_))).count();
         records.extend(recs);
     }
     records
@@ -1360,6 +1360,7 @@ pub(crate) fn op_streams_by(world: &World, by_post: bool) -> Result<Vec<(String,
             origin,
             wcs_yaw: wcs_yaw(world, setup),
             wcs_flip: crate::setup_wcs_flip::of_setup(world, setup),
+            part_turn: part_turn(world, setup),
             wcs_rotation_control: wcs_yaw(world, setup).is_some()
                 && crate::setup_post_options::of(world, op.setup.as_deref()).wcs_rotation
                     == crate::schema::WcsRotationOutput::Control,
@@ -1428,6 +1429,20 @@ pub fn wcs_context(world: &World, setup: Option<&str>) -> (u32, [f64; 3]) {
         .and_then(|e| model::transform_of(world, &e))
         .map_or([0.0; 3], |t| [t.pos.x, t.pos.y, t.pos.z]);
     (index, origin)
+}
+
+/// The setup's part turn (#326) for the stream: the rotation row by row,
+/// then the translation, document frame to setup frame. `None` as
+/// modelled, so an unturned setup's stream is unchanged.
+pub(crate) fn part_turn(world: &World, setup: Option<&str>) -> Option<[f64; 12]> {
+    use crate::geometry::{Point3, quat_rotate_point};
+    let a = crate::setup_align::alignment(world, setup)?;
+    let (x, y, z) = (
+        quat_rotate_point(a.rot, Point3::new(1.0, 0.0, 0.0)),
+        quat_rotate_point(a.rot, Point3::new(0.0, 1.0, 0.0)),
+        quat_rotate_point(a.rot, Point3::new(0.0, 0.0, 1.0)),
+    );
+    Some([x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z, a.pos.x, a.pos.y, a.pos.z])
 }
 
 /// #760: signed Z-axis rotation in degrees (`yaw_deg`) for a setup's
