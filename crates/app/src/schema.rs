@@ -89,15 +89,6 @@ pub struct FeatureNamesMemo {
     pub table: std::sync::Arc<crate::geometry::feature::FeatureNames>,
 }
 
-/// A model whose mesh stands for its curved surfaces more coarsely than
-/// the STEP importer promises (#864): `chord_mm` is the chord error the
-/// import actually kept, always above `step::CHORD_CAP`. Present ONLY on
-/// such a model - one that met the promise and an STL or OBJ mesh carry
-/// no component and read as full fidelity. A stock copied from such a
-/// model carries it too (#1056: the same facets). A mesh of a project
-/// saved before v59 with no recorded chord carries the sentinel
-/// `model_fidelity::UNKNOWN_MM` (#1056: fidelity unknown, refused). Written by the import, update and
-/// stock commands and the project loader, through `model_fidelity::set`.
 /// Why a STEP import kept a coarser mesh than `step::CHORD_CAP` (#4670).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -118,11 +109,21 @@ impl CoarseCause {
     }
 }
 
+/// A model whose mesh stands for its curved surfaces more coarsely than
+/// the STEP importer promises (#864): `chord_mm` is the chord error the
+/// import actually kept, always above `step::CHORD_CAP`. Present ONLY on
+/// such a model - one that met the promise and an STL or OBJ mesh carry
+/// no component and read as full fidelity. A stock copied from such a
+/// model carries it too (#1056: the same facets). A mesh of a project
+/// saved before v59 with no recorded chord carries the sentinel
+/// `model_fidelity::UNKNOWN_MM` (#1056: fidelity unknown, refused). Written by the import, update and
+/// stock commands and the project loader, through `model_fidelity::set`.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct ReducedFidelity {
     pub chord_mm: f64,
     /// File tolerance alone caused this chord; false keeps the strict law.
     pub file_tolerance: bool,
+    /// Why the STEP import kept a coarser mesh (#4670).
     pub cause: CoarseCause,
 }
 

@@ -259,6 +259,18 @@ pub fn file_tolerance_behind(world: &World, name: &str) -> bool {
     }
 }
 
+/// The recorded import cause behind `name`, or behind its `FromModel` source (#4670).
+#[must_use]
+pub fn cause_behind(world: &World, name: &str) -> CoarseCause {
+    let Some(e) = model::find_by_name(world, name) else { return CoarseCause::General; };
+    if chord_of(world, &e).is_some() { return cause_of(world, &e); }
+    match model::stock_def_of(world, &e) {
+        Some(StockShape::FromModel { source }) => model::find_by_name(world, &source)
+            .map_or(CoarseCause::General, |src| cause_of(world, &src)),
+        _ => CoarseCause::General,
+    }
+}
+
 /// The loader's last pass (#1056): a `FromModel` stock from a file that
 /// predates the copy's own flag takes its source's, so deleting that
 /// source later keeps the stock judged as coarse as its facets are.
