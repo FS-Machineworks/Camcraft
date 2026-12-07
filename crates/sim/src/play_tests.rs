@@ -171,7 +171,8 @@ fn pins_b_cut_after_its_first_move(sc: &Script) {
     let (k, f) = read(&ix, sc, c1 + 0.5 * sc.segs[2].secs);
     assert!(k == 1 && (f - 0.5).abs() < 1e-6, "mid first kept move: {k} {f}");
     assert_eq!(read(&ix, sc, sc.total), (2, 0.0), "the retained end stops after the kept move");
-    assert_eq!(read(&ix, sc, sc.total + 1.0), (2, 0.0), "past the end too");
+    // `+ 1.0` is the same value as `total` near 1e308, so it repeats the endpoint.
+    assert_eq!(read(&ix, sc, sc.total.next_up()), (2, 0.0), "past the end too");
 }
 
 #[test]
@@ -214,7 +215,7 @@ fn a_stop_where_only_the_connector_fits_cuts_nothing_of_the_op() {
         assert!(sc.truncated && sc.segs.len() == 2 && sc.connectors == [1], "{:?}", sc.connectors);
         assert_eq!(read(&ix, &sc, sc.cum[0]), (1, 0.0), "the connector cuts nothing");
         assert_eq!(read(&ix, &sc, sc.total), (1, 0.0), "no move of B is cut");
-        assert_eq!(read(&ix, &sc, sc.total + 1.0), (1, 0.0));
+        assert_eq!(read(&ix, &sc, sc.total.next_up()), (1, 0.0));
     }
 }
 
@@ -231,7 +232,7 @@ fn a_stop_with_no_connector_ends_at_the_last_kept_move() {
         let (k, f) = read(&ix, &sc, 0.5 * sc.segs[0].secs);
         assert!(k == 0 && (f - 0.5).abs() < 1e-6, "mid the kept move: {k} {f}");
         assert_eq!(read(&ix, &sc, sc.total), (1, 0.0));
-        assert_eq!(read(&ix, &sc, sc.total + 1.0), (1, 0.0));
+        assert_eq!(read(&ix, &sc, sc.total.next_up()), (1, 0.0));
     }
 }
 
