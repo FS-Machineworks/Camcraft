@@ -105,8 +105,10 @@ skill and this layer disagree, this layer is correct.
     thread with a blocker is open; the PR is `MERGEABLE`; no hold label and
     no `HOLD #<PR>`; the audit and the `Maintainer:` line that the safety
     floor or `P1` need are on the PR; its kind can merge now. Thus an
-    outside PR, a PR with `needs-maintainer` or `held-for-merge`, a PR that
-    changes `.github/`, and a breaking PR outside its cut do not get it.
+    outside PR gets it only when the merger can merge it under **Outside
+    merge by the merger**. A PR with `needs-maintainer` or
+    `held-for-merge`, a PR that changes `.github/`, and a breaking PR
+    outside its cut do not get it.
   - The merger removes `merge-ready`, with one comment that names the
     condition, when a condition fails. A stop that holds all PRs (a red
     `main`, the **Post-merge hold**, `HOLD merges`, `FREEZE`) does not
