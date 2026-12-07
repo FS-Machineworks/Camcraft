@@ -1,6 +1,6 @@
-//! The caption under the view cube: the active WCS and the view name (#5495).
+//! The caption under the view compass: the active WCS and the view name (#5495).
 //!
-//! Provenance: names the camera's eye direction by the cube's own faces
+//! Provenance: names the camera's eye direction by the standard views' names
 //! (top / front / right ...), the plain drafting words for a view; no
 //! vendor material.
 

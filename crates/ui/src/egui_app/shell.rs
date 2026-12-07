@@ -30,7 +30,7 @@ use super::pages;
 use super::panes;
 use super::post_refusal;
 use super::theme;
-use super::viewcube;
+use super::viewport_hud;
 
 pub(crate) const VIEW3D_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// Ribbon strip height: the rows and gaps of the theme plus its cell box
@@ -456,7 +456,7 @@ fn viewport_panel(
     // pass draws it last, and both calls see the same rects.
     // #5892: the toolbar's buttons are the person's choice.
     let toolbar = super::viewport_toolbar::items(state);
-    let mut hud = viewcube::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
+    let mut hud = viewport_hud::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
 
     // One wheel notch must dolly by one line in both shells: egui bakes
     // `line_scroll_speed` pixels into smooth_scroll_delta, so undo it here
@@ -500,10 +500,10 @@ fn viewport_panel(
         if let Some(h) = &hud
             && over_hud
             && left_pressed
-            && viewcube::click(state, h, p)
+            && viewport_hud::click(state, h, p)
         {
             let toolbar = super::viewport_toolbar::items(state);
-            hud = viewcube::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
+            hud = viewport_hud::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
         }
         // #5892: a right-click on the toolbar opens its settings page.
         if over_hud && right_press && hud.as_ref().is_some_and(|h| h.bar.contains(p)) {
@@ -900,7 +900,7 @@ fn viewport_panel(
             ui.ctx(),
             resp.rect,
             !empty,
-            hud.as_ref().map(|h| h.cube),
+            hud.as_ref().map(|h| h.compass),
             &font,
             hud.as_ref().map_or_else(|| super::viewport_bar::bar_rect_for(resp.rect, toolbar.len()), |h| h.bar),
         );
@@ -914,7 +914,7 @@ fn viewport_panel(
         // #5231: the hint line under the Display pill (or the live mode
         // while dragging), and the heights key card at the top-left.
         super::viewport_hint::paint(ui, &furn, state, &font);
-        let cube = hud.as_ref().map(|h| h.cube);
+        let cube = hud.as_ref().map(|h| h.compass);
         let key = crate::frame_cost::time("ui/viewport.heights_key", || {
             super::heights_key::paint(ui, resp.rect, state, cube, furn.placed.bar, &font)
         });
@@ -926,7 +926,7 @@ fn viewport_panel(
         });
         // #5505: the move-type key takes the same place; it draws only when the heights key does not.
         crate::frame_cost::time("ui/viewport.move_key", || {
-            super::move_key::paint(ui, resp.rect, state, hud.as_ref().map(|h| h.cube), furn.placed.bar, &font);
+            super::move_key::paint(ui, resp.rect, state, hud.as_ref().map(|h| h.compass), furn.placed.bar, &font);
         });
         // The corner furniture paints last of all: opaque over the scene,
         // and it lights the feature a click would command.
@@ -936,15 +936,17 @@ fn viewport_panel(
             } else {
                 None
             };
-            viewcube::draw(ui, h, &state.cam, state, hp, font);
+            if let Some(action) = viewport_hud::draw(ui, h, state, hp, font) {
+                viewport_hud::apply(state, action);
+            }
             if let Some(controls) = h.controls {
                 super::viewport_bar::controls::draw(ui, state, controls);
             }
-            super::display_menu::draw(ui, state, h.nav_rect(viewcube::Nav::Display), resp.rect);
+            super::display_menu::draw(ui, state, h.nav_rect(viewport_hud::Nav::Display), resp.rect);
         }
     }
     // The furniture asks for the pointer's hand, not the crosshair.
-    if hot && hud.as_ref().is_some_and(|h| pos.is_some_and(|p| h.nav_or_cube_contains(p))) {
+    if hot && hud.as_ref().is_some_and(|h| pos.is_some_and(|p| h.nav_contains(p))) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
 }
