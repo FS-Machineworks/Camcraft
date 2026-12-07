@@ -224,7 +224,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &Script) -> b
 }
 
 /// The bare controls of a run when the room has no card (#6018): Play or
-/// Pause and Stop, in a small strip at the view's bottom left. Returns true
+/// Pause and Stop, in a small strip at the view's bottom right. Returns true
 /// when Stop was pressed: the shell then leaves the simulation.
 pub(crate) fn draw_bare(ui: &mut Ui, state: &mut State, view: Rect, sc: &Script) -> bool {
     let pal = theme::current();
