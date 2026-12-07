@@ -32,6 +32,7 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::SweepHit { .. }
         | Warning::RapidInStock { .. }
         | Warning::RapidInPart { .. }
+        | Warning::CenterCutPlunge { .. }
         | Warning::FirstTraverseLow { fixture: false, .. }
         | Warning::HolderHit { .. }
         | Warning::Envelope { .. }
@@ -69,6 +70,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::SweepHit { at: 0, part: false },
         Warning::RapidInStock { at: 0 },
         Warning::RapidInPart { at: 0 },
+        Warning::CenterCutPlunge { at: 0 },
         Warning::FirstTraverseLow { at: 0, height_mm: 8.0, top_mm: 10.0, fixture: false, tilted: false },
         Warning::FirstTraverseLow { at: 0, height_mm: 8.0, top_mm: 10.0, fixture: true, tilted: false },
         Warning::FirstTraverseUnderTable { at: 0, height_mm: 5.0, limit_mm: 2.0 },
@@ -98,6 +100,53 @@ pub(crate) fn every_kind() -> Vec<Warning> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The place of each kind in `every_kind`'s first-of-kind order: an
+    /// exhaustive match, so a new `Warning` kind does not compile until it
+    /// is listed here, and the test below then demands a sample of it.
+    fn kind_index(w: &Warning) -> usize {
+        match w {
+            Warning::Crossing { .. } => 0,
+            Warning::Gouge { .. } => 1,
+            Warning::ShankHit { .. } => 2,
+            Warning::SweepHit { .. } => 3,
+            Warning::RapidInStock { .. } => 4,
+            Warning::RapidInPart { .. } => 5,
+            Warning::CenterCutPlunge { .. } => 6,
+            Warning::FirstTraverseLow { .. } => 7,
+            Warning::FirstTraverseUnderTable { .. } => 8,
+            Warning::HolderHit { .. } => 9,
+            Warning::FixtureHit { .. } => 10,
+            Warning::NonFinite { .. } => 11,
+            Warning::Envelope { .. } => 12,
+            Warning::RestUnjudged { .. } => 13,
+            Warning::Scallop { .. } => 14,
+            Warning::ProbeSearch { .. } => 15,
+            Warning::SinkerFinishOrder { .. } => 16,
+            Warning::StockChamferGouge { .. } => 17,
+            Warning::AvoidHit { .. } => 18,
+            Warning::StockDeburrGouge { .. } => 19,
+            Warning::DrillUndersize { .. } => 20,
+            Warning::UndercutLift { .. } => 21,
+            Warning::StrategyFallback { .. } => 22,
+            Warning::FluteShort { .. } => 23,
+            Warning::PlungeTooDeep { .. } => 24,
+            Warning::EntryNotRecommended { .. } => 25,
+            Warning::EntryStandIn { .. } => 26,
+            Warning::PlungeIntoStock { .. } => 27,
+            Warning::EngagementExceeded { .. } => 28,
+        }
+    }
+
+    #[test]
+    fn every_kind_lists_each_warning_kind() {
+        let mut seen = std::collections::BTreeSet::new();
+        for w in every_kind() {
+            seen.insert(kind_index(&w));
+        }
+        let all: std::collections::BTreeSet<usize> = (0..29).collect();
+        assert_eq!(seen, all, "every_kind lacks a sample of a warning kind");
+    }
 
     #[test]
     fn every_warning_that_stops_the_post_belongs_to_a_check() {
