@@ -80,7 +80,7 @@ in time: `main` continues while the cut runs on its own branch. The
   with "in" or "out" recommended. The maintainer's answer is the list.
 - **The cut line.** When the list is set, it is closed. Nothing is added to
   it: not a new `P1`, not a defect that a review of a listed PR finds in
-  other code, not a PR that became `merge-ready` later. Only the maintainer
+  other code, not a PR that got `clean-head` or `merge-ready` later. Only the maintainer
   adds an item, in his own words.
   - An agent does not hold, delay or restart a cut for an item that is not
     on the list. An agent does not ask to add one. It files the issue, tells

@@ -87,7 +87,7 @@ example `STATUS: limit reached` (`self-assess-compute` skill).
   head, take this PR, hold, go, report the status, start a monitor again,
   release a slot. It can set the order of the work.
 - An order **never** does one of these:
-  - approve a merge or a review, or set `merge-ready`;
+  - approve a merge or a review, or set `clean-head` or `merge-ready`;
   - approve a merge that waits for the maintainer: a safety, `P1`,
     breaking, high-risk or `.github/` PR, or an outside PR that is not
     ordinary;
