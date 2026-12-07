@@ -180,4 +180,30 @@ fn corrupt_cache_gz_variants_are_refused() {
         op.insert("cache".into(), small_cache.clone());
     });
     assert!(project::open(&new_world(), &both_set).is_err(), "both cache and cache_gz refused");
+
+    // 4. Oversized (> 64 MiB) decompressed payload is refused.
+    use std::io::Write;
+    let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    let zeros = vec![0u8; 64 * 1024];
+    for _ in 0..1024 {
+        enc.write_all(&zeros).unwrap();
+    }
+    enc.write_all(&[0u8]).unwrap();
+    let gz = enc.finish().unwrap();
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut b64 = String::with_capacity(gz.len().div_ceil(3) * 4);
+    for chunk in gz.chunks(3) {
+        let b0 = chunk[0] as usize;
+        let b1 = chunk.get(1).copied().unwrap_or(0) as usize;
+        let b2 = chunk.get(2).copied().unwrap_or(0) as usize;
+        b64.push(TABLE[b0 >> 2] as char);
+        b64.push(TABLE[((b0 & 0x03) << 4) | (b1 >> 4)] as char);
+        b64.push(if chunk.len() > 1 { TABLE[((b1 & 0x0f) << 2) | (b2 >> 6)] as char } else { '=' });
+        b64.push(if chunk.len() > 2 { TABLE[b2 & 0x3f] as char } else { '=' });
+    }
+    let bomb = with_op_patch(&|op| {
+        op.insert("cache_gz".into(), serde_json::Value::String(b64.clone()));
+    });
+    let err = project::open(&new_world(), &bomb).unwrap_err().to_string();
+    assert!(err.contains("limit"), "oversized cache_gz must fail with size limit error: {err}");
 }
