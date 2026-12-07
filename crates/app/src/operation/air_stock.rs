@@ -39,10 +39,10 @@ pub(super) fn missed(whole: Option<&Region>, footprint: Option<&Region>) -> Opti
     (!d.is_empty()).then_some(d)
 }
 
-/// Test seam (#5681, #5989): a test that turns the silhouette proof off
-/// sees what the post gate's law (d4) makes of a footprint-only air entry.
-/// The flag is per thread, so parallel tests never see each other's
-/// setting; [`FootprintOnly`] resets it when it drops, also on a panic.
+// Test seam (#5681, #5989): a test that turns the silhouette proof off
+// sees what the post gate's law (d4) makes of a footprint-only air entry.
+// The flag is per thread, so parallel tests never see each other's
+// setting; [`FootprintOnly`] resets it when it drops, also on a panic.
 #[cfg(test)]
 thread_local! {
     static FOOTPRINT_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
