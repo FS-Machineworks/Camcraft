@@ -252,3 +252,6 @@ mod safety;
 
 #[path = "deburr_degenerate_tests.rs"]
 mod degenerate;
+
+#[path = "deburr_unreached_tests.rs"]
+mod unreached;
