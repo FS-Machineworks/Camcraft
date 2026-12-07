@@ -33,10 +33,10 @@ fn checked(h: &Harness<'static, ShellUi>, label: &str) -> Option<Toggled> {
 #[test]
 fn the_display_button_opens_and_closes_the_menu_and_the_labels_exist() {
     let mut h = open_menu();
-    // The kit paints a heading; the Display mode row is a node (a flyout).
+    // The kit paints a heading in capitals; the Display mode row is a node (a flyout).
     let painted: Vec<String> = super::structural::painted(&h).into_iter().map(|(t, _)| t).collect();
     for group in [menu::GROUP_TOOLS, menu::GROUP_LOOK_AT, menu::GROUP_VIEW] {
-        assert!(painted.iter().any(|t| t == group), "group title {group:?} is painted");
+        assert!(painted.iter().any(|t| *t == group.to_uppercase()), "group title {group:?} is painted");
     }
     assert!(h.query_by_label(menu::GROUP_MODE).is_some(), "the Display mode row");
     // The five modes are radio rows of one flyout; the default carries the check.
