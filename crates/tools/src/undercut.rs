@@ -263,6 +263,7 @@ pub fn cutter(kind: ToolKind, d: f64, head_h: f64, neck_d: f64, neck_len: f64, a
         diameter: d,
         corner_r: 0.0,
         tip_angle: angle,
+        thread_form: Default::default(),
         pitch: 0.0,
         pitch_min: 0.0,
         thread_hand: Default::default(),

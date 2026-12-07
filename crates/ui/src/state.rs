@@ -1331,6 +1331,9 @@ pub struct ToolUi {
     /// Included degrees of a drill's conical point; inert on the other
     /// kinds (the same rule the app's `Tool` field follows).
     pub tip_angle: f64,
+    /// A thread mill's form (#987), carried through an edit as the tool
+    /// states it; no row edits it yet.
+    pub thread_form: camcraft_app::thread_mill::ThreadForm,
     /// Thread pitch, mm per turn; the tap cycle feeds at rpm x pitch.
     pub pitch: f64,
     /// A single-form thread mill's finest pitch (#894); inert elsewhere.
@@ -1437,6 +1440,7 @@ impl ToolUi {
             diameter: t.diameter,
             corner_r: t.corner_r,
             tip_angle: t.tip_angle,
+            thread_form: t.thread_form,
             pitch: t.pitch,
             pitch_min: t.pitch_min,
             thread_hand: t.thread_hand,
@@ -1531,6 +1535,7 @@ impl ToolUi {
             diameter: self.diameter,
             corner_r: self.corner_r,
             tip_angle: self.tip_angle,
+            thread_form: self.thread_form,
             pitch: self.pitch,
             pitch_min: self.pitch_min,
             thread_hand: self.thread_hand,

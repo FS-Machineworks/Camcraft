@@ -649,6 +649,13 @@ pub struct ToolDto {
     /// inert 0.0 both fields were behaviorally equal to before.
     #[serde(default)]
     pub tip_angle: f64,
+    /// #987 addition, additive (no version step): a thread mill's form.
+    /// Absent from every older file and written only when it is not the
+    /// ISO 60-degree form; absent is that form. A word with no depth law
+    /// is refused at the read, by name. An older build reads a Whitworth
+    /// mill as a 55-degree ISO record and refuses its Thread operation.
+    #[serde(default, skip_serializing_if = "camcraft_tools::thread_form::ThreadForm::is_iso60")]
+    pub thread_form: camcraft_tools::thread_form::ThreadForm,
     #[serde(default)]
     pub pitch: f64,
     /// #894 addition, additive (no version step): a single-form thread
@@ -911,6 +918,7 @@ impl ToolDto {
             diameter: t.diameter,
             corner_r: t.corner_r,
             tip_angle: t.tip_angle,
+            thread_form: t.thread_form,
             pitch: t.pitch,
             // Written only when set, as before #3662 (0 is absent).
             pitch_min: (t.pitch_min != 0.0).then_some(t.pitch_min),
@@ -1002,6 +1010,7 @@ impl ToolDto {
             diameter: self.diameter,
             corner_r: self.corner_r,
             tip_angle: self.tip_angle,
+            thread_form: self.thread_form,
             pitch: self.pitch,
             pitch_min: self.pitch_min.unwrap_or(0.0),
             thread_hand: self.thread_hand,

@@ -234,6 +234,10 @@ pub struct Tool {
     /// forms); inert for the rest - every other kind reads it as 0.0
     /// and draws flat.
     pub tip_angle: f64,
+    /// The profile a thread mill's teeth are ground to (#987): it decides
+    /// the thread depth, and `tip_angle` must agree with it. Inert on
+    /// every other kind; older tools default to the ISO 60-degree form.
+    pub thread_form: crate::thread_form::ThreadForm,
     /// Thread pitch in mm per turn (ISO coarse for the catalog taps).
     /// Inert unless kind is Tap, where the cycle feeds at rpm x pitch,
     /// or a thread mill (#894): the multi-form's one pitch, the
@@ -571,6 +575,7 @@ pub fn probe_tool(ball_d: f64, stylus_len: f64) -> Tool {
         diameter: ball_d,
         corner_r: ball_d * 0.5,
         tip_angle: 0.0,
+        thread_form: Default::default(),
         pitch: 0.0,
         pitch_min: 0.0,
         thread_hand: Default::default(),
@@ -610,6 +615,7 @@ pub fn torch_tool(kerf: f64) -> Tool {
         diameter: kerf,
         corner_r: 0.0,
         tip_angle: 0.0,
+        thread_form: Default::default(),
         pitch: 0.0,
         pitch_min: 0.0,
         thread_hand: Default::default(),

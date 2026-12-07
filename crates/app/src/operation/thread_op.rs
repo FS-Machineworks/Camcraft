@@ -20,7 +20,7 @@
 
 use camcraft_tools::thread_mill as form;
 
-use crate::machining2d::{self, GenError, ThreadHole, ThreadParams};
+use crate::machining2d::{GenError, ThreadHole, ThreadParams};
 use crate::tools::Tool;
 use crate::geometry::Triangle;
 use crate::verify::{self, Cutter, Warning};
@@ -28,10 +28,11 @@ use crate::verify::{self, Cutter, Warning};
 use super::heights::ResolvedHeights;
 use super::types::OpParams;
 
-/// The thread's radial depth for `pitch`, mm: ISO 724's in a hole, the
-/// ISO 965-1 design root on a boss.
-fn depth_of(pitch: f64, external: bool) -> f64 {
-    pitch * if external { machining2d::EXTERNAL_THREAD_DEPTH_PER_PITCH } else { machining2d::THREAD_DEPTH_PER_PITCH }
+/// The thread's radial depth for `pitch`, mm, by the depth law of the
+/// tool's form (#987): ISO 724's in a hole and the ISO 965-1 design root
+/// on a boss for the ISO form, BS 84's for the Whitworth form.
+fn depth_of(tool: &Tool, pitch: f64, external: bool) -> f64 {
+    tool.thread_form.depth(pitch, external)
 }
 
 /// The door (#894): why `tool` cannot cut the thread `params` states, by
@@ -83,7 +84,7 @@ pub fn door(tool: &Tool, params: &OpParams) -> Option<String> {
         }
         Err(why) => return Some(why),
     };
-    let h = depth_of(pitch, *external);
+    let h = depth_of(tool, pitch, *external);
     if tool.diameter * 0.5 <= h {
         return Some(format!(
             "a {} mm thread mill is no wider than twice the {h} mm thread depth of a {pitch} mm pitch - its teeth leave no core",
@@ -122,7 +123,7 @@ pub(super) fn kernel_params(tool: &Tool, params: &OpParams, hl: &ResolvedHeights
     }
     // #985: the reach beside a boss again, now against the resolved bottom.
     if *external
-        && let Some(why) = super::thread_boss::door(tool, holes, Some(depth_of(pitch, true)), Some(hl.bottom))
+        && let Some(why) = super::thread_boss::door(tool, holes, Some(depth_of(tool, pitch, true)), Some(hl.bottom))
     {
         return Err(GenError::Invalid(why));
     }
@@ -143,6 +144,8 @@ pub(super) fn kernel_params(tool: &Tool, params: &OpParams, hl: &ResolvedHeights
             })
             .collect(),
         pitch,
+        // #987: the form the door passed; the ride cuts to its depth.
+        form: tool.thread_form,
         tool_diameter: tool.diameter,
         rows: form::rows(tool),
         infeed: *infeed,
@@ -195,7 +198,7 @@ pub(super) fn bores(tool: &Tool, params: &OpParams, round: bool) -> Vec<verify::
         return Vec::new();
     }
     match form::resolve_pitch(tool, *pitch) {
-        Ok(p) => super::thread_rims::thread_bores(params, p),
+        Ok(p) => super::thread_rims::thread_bores(params, p, tool.thread_form),
         Err(_) => Vec::new(),
     }
 }
@@ -213,7 +216,7 @@ pub(super) fn root_cutter(cutter: Cutter, tool: &Tool, params: &OpParams) -> Cut
         return cutter;
     };
     match form::resolve_pitch(tool, *pitch) {
-        Ok(p) if cutter.radius > depth_of(p, true) => Cutter { radius: cutter.radius - depth_of(p, true), ..cutter },
+        Ok(p) if cutter.radius > depth_of(tool, p, true) => Cutter { radius: cutter.radius - depth_of(tool, p, true), ..cutter },
         _ => cutter,
     }
 }
@@ -228,7 +231,7 @@ pub fn sim_radius(tool: &Tool, params: &OpParams) -> Result<f64, String> {
     if let OpParams::Thread { pitch, external: true, .. } = params
         && let Ok(p) = form::resolve_pitch(tool, *pitch)
     {
-        let root = tool.diameter * 0.5 - depth_of(p, true);
+        let root = tool.diameter * 0.5 - depth_of(tool, p, true);
         if root.is_finite() && root > 0.0 {
             return Ok(root);
         }
@@ -329,6 +332,41 @@ mod tests {
         // An internal thread keeps the tool's own certain removal.
         assert!((sim_radius(&tool, &thread(None)).expect("core") - (3.0 - 0.5413 * 1.5)).abs() < 1e-12);
         assert_eq!(sim_radius(&tool, &other_kind()), Ok(3.0 - 0.5413 * 1.5));
+    }
+
+    /// #987: each gouge reading and each door of a Whitworth mill takes
+    /// the BS 84 depth (0.640327 x pitch), not the ISO depth.
+    #[test]
+    fn a_whitworth_mill_reads_the_whitworth_depth_in_each_gouge_reading() {
+        let h = 0.640327 * 1.5;
+        let w = Tool { tip_angle: 55.0, thread_form: form::ThreadForm::Whitworth55, ..form::thread_mill(6.0, 1.5, 0.0, 12.0) };
+        assert_eq!(door(&w, &thread(None)), None);
+        // The bore grant: the major circle the ride cuts to, no wider.
+        let b = bores(&w, &thread(None), true);
+        assert!((b[0].major - b[0].minor - h).abs() < 1e-12, "{b:?}");
+        // The roots on a boss, the simulated radius on a boss and in a hole.
+        let mut boss = thread(None);
+        if let OpParams::Thread { external, .. } = &mut boss {
+            *external = true;
+        }
+        assert!((root_cutter(Cutter::of(&w), &w, &boss).radius - (3.0 - h)).abs() < 1e-12);
+        assert!((sim_radius(&w, &boss).expect("root") - (3.0 - h)).abs() < 1e-12);
+        assert!((sim_radius(&w, &thread(None)).expect("core") - (3.0 - h)).abs() < 1e-12);
+        // A tap keeps the ISO core: only a thread mill reads its form.
+        let tap = Tool { kind: crate::tools::ToolKind::Tap, ..w.clone() };
+        assert_eq!(super::super::tool_law::cutting_radius(&tap), Ok(3.0 - 0.5413 * 1.5));
+        // The infeed door: 0.9 mm is past the ISO depth (0.812 mm) and inside the Whitworth depth (0.960 mm).
+        let mut deep = thread(None);
+        if let OpParams::Thread { infeed, .. } = &mut deep {
+            *infeed = 0.9;
+        }
+        assert_eq!(door(&w, &deep), None);
+        let iso = form::thread_mill(6.0, 1.5, 0.0, 12.0);
+        assert!(door(&iso, &deep).is_some_and(|m| m.contains("more than the")));
+        // A form that the angle does not agree with stays refused by name.
+        for bad in [Tool { tip_angle: 55.0, ..iso.clone() }, Tool { tip_angle: 30.0, ..iso.clone() }, Tool { tip_angle: 29.0, ..w.clone() }] {
+            assert!(door(&bad, &thread(None)).is_some_and(|m| m.contains("ground to")), "{}", bad.tip_angle);
+        }
     }
 
     #[test]

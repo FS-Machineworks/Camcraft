@@ -43,6 +43,7 @@ pub mod lathe_insert_zone;
 // #630: the lathe tool orientation code and its control point.
 pub mod orientation;
 // #894: the thread mills - form constants, sanity and the pitch door.
+pub mod thread_form;
 pub mod thread_mill;
 pub mod thread_hand;
 // #4031: a rotating cutter's hand (right M3, left M4), separate from the tap's thread hand.

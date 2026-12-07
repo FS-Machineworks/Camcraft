@@ -84,6 +84,28 @@ fn thread_stamp_follows_every_pass_control() {
     }
 }
 
+/// #987: the tool stamp of a thread mill follows its form, and an ISO
+/// mill writes no byte for it (its digest is the #894 one).
+#[test]
+fn thread_mill_tool_stamp_follows_the_thread_form() {
+    use crate::thread_mill::{thread_mill, ThreadForm};
+    let tool_digest = |tool: crate::tools::Tool| {
+        let world = crate::world::new_world();
+        let mut history = crate::commands::History::default();
+        history.execute(&world, crate::commands::AddTool::new(&world, "TM", tool).expect("a sane tool"));
+        let mut h = std::hash::DefaultHasher::new();
+        super::stamp_tool::write(&world, "TM", &thread(ThreadPasses::default()), &mut h).expect("the tool is in the world");
+        h.finish()
+    };
+    // The same record, 55 degrees, with and without the Whitworth form.
+    let unstated = crate::tools::Tool { tip_angle: 55.0, ..thread_mill(6.0, 1.25, 0.0, 12.0) };
+    let whitworth = crate::tools::Tool { thread_form: ThreadForm::Whitworth55, ..unstated.clone() };
+    assert_ne!(tool_digest(whitworth), tool_digest(unstated.clone()), "the form must move the stamp");
+    // The explicit ISO form is the default: the same bytes as a record from before #987.
+    let iso = crate::tools::Tool { thread_form: ThreadForm::Iso60, ..unstated.clone() };
+    assert_eq!(tool_digest(iso), tool_digest(unstated));
+}
+
 /// The #1849 module split must keep #419's chip-break stamp bytes and
 /// the pre-existing hand/plan bytes: either edit invalidates cached NC.
 #[test]
