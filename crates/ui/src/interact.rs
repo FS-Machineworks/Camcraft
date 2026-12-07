@@ -265,6 +265,14 @@ pub(crate) fn update_hover(state: &mut State, p: [f32; 2], held: bool) {
 /// commands from the other end - viewport and chips are two entrances to
 /// one list, pinned together in `tests/operations.rs`.
 pub fn queue_feature_pick(state: &mut State, pick: GeoSel, append: bool) {
+    queue_feature_pick_as(state, pick, append, false);
+}
+
+/// [`queue_feature_pick`], and with `replace` (the second click of a
+/// double-click, #5890) one that folds into the pick step before it. A
+/// pick that overlaps what the list holds (a face of a picked tangent
+/// band, or the band over faces already picked) never doubles a face.
+pub fn queue_feature_pick_as(state: &mut State, pick: GeoSel, append: bool, replace: bool) {
     let name = state.op_ui.name.clone();
     if name.is_empty() {
         state.status = String::from("open an operation first - geometry picks fill the open one");
@@ -291,10 +299,20 @@ pub fn queue_feature_pick(state: &mut State, pick: GeoSel, append: bool) {
         state.status = format!("{what} is already selected");
         return;
     }
-    let mut items = base;
-    items.push(pick.clone());
+    let items = match crate::pick_overlap::fold(&state.world, base, &pick) {
+        Ok(items) => items,
+        Err(why) => {
+            state.status = format!("{what} {why}");
+            return;
+        }
+    };
     state.status = format!("{what} added to {name}");
-    state.pending.push_back(CommandKind::SetOperationGeometry { name, items });
+    let kind = if replace {
+        CommandKind::ReplaceOperationGeometry { name, items }
+    } else {
+        CommandKind::SetOperationGeometry { name, items }
+    };
+    state.pending.push_back(kind);
 }
 
 // ------------------------------------------------- gizmos and anchors
