@@ -77,6 +77,7 @@ mod rotary_flow;
 mod rotary_flow_checks;
 mod rotary_flow_cross;
 mod rotary_flow_emit;
+mod rotary_flow_frame;
 mod rotary_flow_guard;
 mod rotary_flow_pass;
 mod rotary_flow_ramp;
