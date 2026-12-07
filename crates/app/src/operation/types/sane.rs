@@ -18,6 +18,18 @@ pub const RETRACT_FEED_POCKET_ONLY: &str =
 pub const POCKET_ADAPTIVE_RETIRED: &str =
     "Adaptive clearing lives in the 2D Adaptive operation now - use 2D Adaptive instead of Pocket with Adaptive";
 
+/// The largest stock to leave a 2D Contour accepts, in mm (#5979). No
+/// machine travels a metre past the part, so a larger value is a typo or a
+/// hostile file; 1e9 mm made generation allocate without bound.
+pub const MAX_STOCK_TO_LEAVE_MM: f64 = 1000.0;
+
+/// The by-name refusal of a stock to leave past [`MAX_STOCK_TO_LEAVE_MM`].
+fn stock_bound_refusal(stock_to_leave: f64) -> Option<String> {
+    (stock_to_leave.is_finite() && stock_to_leave > MAX_STOCK_TO_LEAVE_MM).then(|| {
+        format!("stock_to_leave must be at most {MAX_STOCK_TO_LEAVE_MM} mm (got {stock_to_leave})")
+    })
+}
+
 /// The refusal of a corner-arc radius no control can cut (#1733); the
 /// bound by the tool radius is the generator's (it owns the tool).
 pub const ARC_RADIUS_DOOR: &str = "corner arc radius must be a number of at least 0.01 mm";
@@ -179,8 +191,9 @@ impl OpParams {
                 Some("tip offset must be finite and non-negative".into())
             }
             // #4303: the finish sequence and the finish feed, by field and value.
-            OpParams::Contour { stock_to_leave, finish, finish_feed, .. } => finish
-                .and_then(|f| f.refusal(*stock_to_leave))
+            // #5979: a stock to leave past the bound, by name.
+            OpParams::Contour { stock_to_leave, finish, finish_feed, .. } => stock_bound_refusal(*stock_to_leave)
+                .or_else(|| finish.and_then(|f| f.refusal(*stock_to_leave)))
                 .or_else(|| crate::machining2d::finish_feed_refusal(*finish_feed)),
             // #5639: the lean and the tilt cap, by field, range and value.
             OpParams::MultiAxisDeburr { lead_deg, lag_deg, max_tilt_deg, .. } => {
@@ -330,6 +343,7 @@ impl OpParams {
                 });
                 overrides_ok
                     && nneg(*stock_to_leave)
+                    && stock_bound_refusal(*stock_to_leave).is_none()
                     && clearance_z.is_sane()
                     && retract_z.is_sane()
                     && top_z.is_sane()
