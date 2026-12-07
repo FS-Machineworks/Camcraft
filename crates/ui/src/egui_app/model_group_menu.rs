@@ -55,7 +55,7 @@ pub(super) fn tree_picker(
         state.model_groups.model_group_picker = None;
         return;
     };
-    let Some(row) = drawn.rect(row) else {
+    let Some(row) = drawn.anchor(row) else {
         return;
     };
     let (anchor, width) = pal.dropdown().tree_anchor(row, ui.ctx().content_rect(), 0, row.height());

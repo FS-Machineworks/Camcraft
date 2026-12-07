@@ -53,16 +53,26 @@ pub(crate) enum Act {
 }
 
 /// The rows as drawn this frame: each row's screen rect (`None` off screen).
-#[derive(Default)]
 pub(crate) struct Drawn {
     pub rects: Vec<Option<Rect>>,
     /// Where each row's name is drawn (a host editor goes there).
     pub labels: Vec<Option<Rect>>,
+    /// The rows' area this frame.
+    pub area: Rect,
 }
 
 impl Drawn {
     pub(crate) fn rect(&self, ix: usize) -> Option<Rect> {
         self.rects.get(ix).copied().flatten()
+    }
+
+    /// The rect a row's menu hangs under: the row, or the top of the rows'
+    /// area when the row is out of view (the menu still shows).
+    pub(crate) fn anchor(&self, ix: usize) -> Option<Rect> {
+        self.rect(ix).or_else(|| {
+            let top = self.rects.iter().flatten().next().map_or(24.0, |r| r.height());
+            Some(Rect::from_min_size(self.area.min, egui::vec2(self.area.width(), top))).filter(|r| r.is_positive())
+        })
     }
 
     pub(crate) fn label(&self, ix: usize) -> Option<Rect> {
@@ -162,7 +172,7 @@ pub(crate) fn show(
     icons: Option<&IconSet>,
 ) -> (Drawn, Vec<Act>) {
     if !weights_bound(ui.ctx()) {
-        return (Drawn::default(), Vec::new());
+        return (Drawn { rects: Vec::new(), labels: Vec::new(), area: Rect::NOTHING }, Vec::new());
     }
     let keys = keys(rows, leaves);
     let ids: Vec<NodeId> = keys.iter().map(|k| node_id(k)).collect();
@@ -203,7 +213,8 @@ pub(crate) fn show(
         d.class == OP_DRAG
             && setup_of.get(&target).is_some_and(|t| d.ids.iter().all(|id| *id != target && setup_of.get(id) == Some(t)))
     };
-    let mut drawn = Drawn { rects: vec![None; rows.len()], labels: vec![None; rows.len()] };
+    let mut drawn = Drawn { rects: vec![None; rows.len()], labels: vec![None; rows.len()], area: Rect::NOTHING };
+    let top = ui.cursor().min;
     let inks: Vec<egui::Color32> = rows.iter().map(|r| glyph_ink(ui.ctx(), r.selected, r.hidden)).collect();
     let out = Browser::new(browser, Style::default(), SCOPE).accept(&accept).keyboard(true).scroll(false).show(ui, |list| {
         for (ix, (row, leaf)) in rows.iter().zip(leaves).enumerate() {
@@ -274,6 +285,7 @@ pub(crate) fn show(
             }
         }
     });
+    drawn.area = Rect::from_min_max(top, pos2(ui.max_rect().right(), top.y + out.content_height.max(0.0)));
     let acts = out.events.into_iter().filter_map(|e| act(e, &index)).collect();
     (drawn, acts)
 }

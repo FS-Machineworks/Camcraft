@@ -190,10 +190,12 @@ fn anchor_row(target: &TreeMenuTarget, leaves: &[Leaf]) -> Option<usize> {
 /// command and closes the menu.
 pub(super) fn fixture_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, drawn: &Drawn, leaves: &[Leaf], target: &TreeMenuTarget) {
     let lines = menu_rows(state, target);
-    let Some((ix, row)) = anchor_row(target, leaves).filter(|_| !lines.is_empty()).and_then(|ix| drawn.rect(ix).map(|row| (ix, row))) else {
+    let Some(ix) = anchor_row(target, leaves).filter(|_| !lines.is_empty()) else {
         state.tree_menu = None;
         return;
     };
+    // No rows drawn this pass (the fonts bind first): the menu waits.
+    let Some(row) = drawn.anchor(ix) else { return };
     let g = pal.dropdown();
     let (anchor, width) = g.tree_anchor(row, ui.ctx().content_rect(), 0, row.height());
     let panel = Rect::from_min_size(anchor, Vec2::new(width, lines.len() as f32 * pal.row_height));

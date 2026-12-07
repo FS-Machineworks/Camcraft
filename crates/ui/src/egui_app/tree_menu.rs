@@ -80,11 +80,13 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, drawn: &Dr
         | TreeMenuTarget::Tool { .. }
         | TreeMenuTarget::Fixtures(_) => None,
     });
-    let Some((ix, row)) = row_ix.and_then(|ix| drawn.rect(ix).map(|row| (ix, row))) else {
+    let Some(ix) = row_ix else {
         state.tree_menu = None;
         state.retype_confirm = None;
         return;
     };
+    // No rows drawn this pass (the fonts bind first): the menu waits.
+    let Some(row) = drawn.anchor(ix) else { return };
     // #155: a Pause / Home entry's own menu (gone - the menu closes).
     let entry = match &target {
         TreeMenuTarget::Entry(n) => {
