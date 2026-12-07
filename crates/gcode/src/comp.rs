@@ -129,12 +129,6 @@ impl<'a> Interpreter<'a> {
                 Mode::Active(h) => h.cancel = Some(line),
             }
         }
-        if matches!(b.stop_or_end, Some(StopOrEnd::EndM2 | StopOrEnd::EndM30))
-            && self.comp_has_pending_cancel()
-            && let Mode::Active(held) = std::mem::take(&mut self.comp.mode)
-        {
-            self.lay_down(*held, None)?;
-        }
         Ok(())
     }
 

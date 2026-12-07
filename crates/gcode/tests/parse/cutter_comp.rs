@@ -357,3 +357,65 @@ M30";
     let err = parse_in_time(nc, &with_d(&[(1, 1.0)])).expect_err("arc cancel after G40 Z retract must be refused");
     assert_eq!(err.line(), 7, "{err}");
 }
+
+#[test]
+fn g40_z_retract_same_block_m30_retracts_at_offset_xy() {
+    let nc = "\
+G21 G90 G17
+G0 X0. Y-5. Z0.
+G1 G41 X0. Y0. D1 F300
+G1 X10.
+G1 Y10.
+G40 G0 Z25. M30";
+    let p = parse_in_time(nc, &with_d(&[(1, 1.0)])).expect("same-block G40 Z retract + M30 must succeed");
+    assert_centre_path(&p, 3, 6, &[
+        line(3, (0.0, -5.0), (0.0, 1.0)),
+        line(4, (0.0, 1.0), (9.0, 1.0)),
+        line(5, (9.0, 1.0), (9.0, 10.0)),
+        line(6, (9.0, 10.0), (9.0, 10.0)),
+    ]);
+    let retract = moves_between(&p, 6, 6);
+    assert_eq!(retract.len(), 1);
+    assert!((retract[0].1.from.z - 0.0).abs() <= TOL && (retract[0].1.to.z - 25.0).abs() <= TOL);
+}
+
+#[test]
+fn g40_z_retract_followed_by_m2_or_eof_retracts_at_offset_xy() {
+    let body = "\
+G21 G90 G17
+G0 X0. Y-5. Z0.
+G1 G41 X0. Y0. D1 F300
+G1 X10.
+G1 Y10.
+G40 G0 Z25.";
+    for nc in [format!("{body}\nM2"), body.to_string()] {
+        let p = parse_in_time(&nc, &with_d(&[(1, 1.0)])).expect("G40 Z-only retract before M2/EOF");
+        assert_centre_path(&p, 3, 6, &[
+            line(3, (0.0, -5.0), (0.0, 1.0)),
+            line(4, (0.0, 1.0), (9.0, 1.0)),
+            line(5, (9.0, 1.0), (9.0, 10.0)),
+            line(6, (9.0, 10.0), (9.0, 10.0)),
+        ]);
+        let retract = moves_between(&p, 6, 6);
+        assert_eq!(retract.len(), 1);
+        assert!((retract[0].1.from.z - 0.0).abs() <= TOL && (retract[0].1.to.z - 25.0).abs() <= TOL);
+    }
+}
+
+#[test]
+fn g40_xy_cancel_same_block_m30_records_cancel_move_in_span() {
+    let nc = "\
+G21 G90 G17
+G0 X0. Y-5. Z0.
+G1 G41 X0. Y0. D1 F300
+G1 X10.
+G1 Y10.
+G40 G0 X15. Y15. M30";
+    let p = parse_in_time(nc, &with_d(&[(1, 1.0)])).expect("same-block G40 XY + M30");
+    assert_centre_path(&p, 3, 6, &[
+        line(3, (0.0, -5.0), (0.0, 1.0)),
+        line(4, (0.0, 1.0), (9.0, 1.0)),
+        line(5, (9.0, 1.0), (9.0, 10.0)),
+        line(6, (9.0, 10.0), (15.0, 15.0)),
+    ]);
+}
