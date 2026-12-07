@@ -34,7 +34,9 @@
 //! (they say where the tool goes), for an open-edge band (#1735, its
 //! lane law), and for every source but picks on a part. #5181: a 3D
 //! Pocket kept to its picked faces (#5184) takes the same law
-//! (`past_open_picks`). Where the floor has an open notch narrower than
+//! (`past_open_picks`); #5678: it keeps the law where its one Boundary
+//! edit is a positive offset, which grows the picks' footprint
+//! (`grown_by_offset`). Where the floor has an open notch narrower than
 //! the cutter, the growth would let the op cut its mouth from the air
 //! and leave the rest: both laws refuse that by name instead
 //! (`refuse_narrow_notch`).
@@ -168,6 +170,27 @@ pub(super) fn past_open_picks(
         }
         None => Ok(region),
     }
+}
+
+/// #5678: the picked `footprint` of a 3D Pocket grown by a positive
+/// Boundary offset (`grow`: mm and corner style), inside `area` (the
+/// region that the area controls give: the silhouette under the same
+/// offset, so never more than the whole-model clear of this offset). The
+/// material of the setup's other parts (`neighbours`) standing above
+/// `floor` is taken out. The level law still sections the picked model
+/// at every plane, so a wall holds the cutter where it held it before.
+pub(super) fn grown_by_offset(
+    area: &Region,
+    footprint: &Region,
+    grow: (f64, super::types::CornerStyle),
+    neighbours: &[Triangle],
+    floor: f64,
+) -> Result<Region, GenError> {
+    let grown = super::boundary::grow(footprint, grow.0, grow.1)?.intersect(area)?;
+    if neighbours.is_empty() {
+        return Ok(grown);
+    }
+    Ok(grown.difference(&standing(neighbours, &[floor])?.offset(WALL_END_GUARD)?)?)
 }
 
 /// #5181: a picked floor that the cutter cannot enter is refused by

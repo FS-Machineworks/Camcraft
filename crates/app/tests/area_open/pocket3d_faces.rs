@@ -149,6 +149,113 @@ fn a_3d_pocket_with_no_picks_still_clears_every_pocket() {
     assert!(lo < -30.0 && hi > 30.0, "both pockets are cleared: X {lo}..{hi}");
 }
 
+const LEDGE: f64 = 28.0;
+const LEDGE_TOP: f64 = 30.0;
+/// The wall of the ledge (Y) and its open edge, the block's own side.
+const WALL_Y: f64 = 22.0;
+const OPEN_Y: f64 = 30.0;
+
+/// #5678: a 100 x 60 x 30 block with a ledge 8 wide and 2 deep along its
+/// +Y side, open to the air at Y 30 and at both ends; narrower than the
+/// 10 mm tool.
+fn ledge() -> World {
+    let mesh = voxel_mesh(&[-50.0, 50.0], &[-30.0, WALL_Y, OPEN_Y], &[0.0, LEDGE, LEDGE_TOP], |_, j, k| !(k == 1 && j == 1));
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", mesh));
+    let stock = StockShape::Box { dx: 100.0, dy: 60.0, dz: LEDGE_TOP };
+    h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
+    world
+}
+
+/// The ledge's floor picked, cleared in two levels, under `offset`.
+fn ledge_op(world: &World, offset: f64) -> Operation {
+    let floor = face_where(world, |p| (p.z - LEDGE).abs() < 1e-9);
+    let mut params = pocket3d();
+    if let OpParams::Pocket3D { top_z, bottom_z, stepdown, .. } = &mut params {
+        *top_z = Height::fixed(LEDGE_TOP);
+        *bottom_z = Height::fixed(LEDGE);
+        *stepdown = 1.0;
+    }
+    op(SrcRef::Selection(vec![floor]), params, AreaControls { offset, ..Default::default() })
+}
+
+/// The Y span of the cutting moves' tool centres below the block's top.
+fn y_span(t: &Toolpath) -> (f64, f64) {
+    let ys: Vec<f64> = feeds(t).iter().filter(|p| p.z < LEDGE_TOP - 1e-6).map(|p| p.y).collect();
+    (ys.iter().copied().fold(f64::INFINITY, f64::min), ys.iter().copied().fold(f64::NEG_INFINITY, f64::max))
+}
+
+/// The least distance (mm) from a cutting centre below the block's top to
+/// the solid that stands above the ledge (X -50..50, Y -30..`WALL_Y`): 0
+/// for a centre inside it. Under the tool radius is a gouge.
+fn wall_gap(t: &Toolpath) -> f64 {
+    let gap = |p: &Point3| ((p.x.abs() - 50.0).max(0.0)).hypot((p.y - WALL_Y).max(-30.0 - p.y).max(0.0));
+    feeds(t).iter().filter(|p| p.z < LEDGE_TOP - 1e-6).map(gap).fold(f64::INFINITY, f64::min)
+}
+
+/// #5678, the issue's reading: the picked ledge with a positive Boundary
+/// offset was refused "too narrow". The offset grows the selection's
+/// footprint: the centre runs out to the grown edge less a radius, and
+/// the block still holds the cutter a radius off - along the ledge's
+/// wall, and round its ends where the grown footprint passes them.
+#[test]
+fn a_positive_offset_grows_a_picked_open_ledge() {
+    let world = ledge();
+    let off = 12.0;
+    let (path, _) = run(&world, &ledge_op(&world, off)).unwrap_or_else(|e| panic!("the picked ledge generates under +{off}: {e}"));
+    let (lo, hi) = y_span(&path);
+    assert!((OPEN_Y + off - R - 0.3..=OPEN_Y + off - R + 0.05).contains(&hi), "the centre reaches the grown edge: max Y {hi}");
+    assert!(lo >= WALL_Y - off + R - 0.05, "the offset bounds the wall side: min Y {lo}");
+    assert!(wall_gap(&path) >= R - 0.05, "the cutter stays a radius off the block: {}", wall_gap(&path));
+    let (x_lo, x_hi) = x_span(&path);
+    assert!(x_lo >= -50.0 - off + R - 0.05 && x_hi <= 50.0 + off - R + 0.05, "the offset bounds the ends: X {x_lo}..{x_hi}");
+}
+
+/// #5678: a small positive offset never ends narrower than no offset.
+/// With none, the open-edge law (#5181) carries the centre past the open
+/// edge; +1 mm alone would leave 9 mm for the 10 mm tool.
+#[test]
+fn a_small_positive_offset_keeps_the_open_edge_growth() {
+    let world = ledge();
+    let (plain, _) = run(&world, &ledge_op(&world, 0.0)).unwrap_or_else(|e| panic!("the picked ledge generates with no offset: {e}"));
+    let (path, _) = run(&world, &ledge_op(&world, 1.0)).unwrap_or_else(|e| panic!("the picked ledge generates under +1: {e}"));
+    let ((_, plain_hi), (_, hi)) = (y_span(&plain), y_span(&path));
+    assert!(plain_hi > OPEN_Y, "with no offset the centre passes the open edge: max Y {plain_hi}");
+    assert!(hi >= plain_hi - 0.05, "+1 reaches as far as no offset: max Y {hi} against {plain_hi}");
+    assert!(wall_gap(&path) >= R - 0.05 && wall_gap(&plain) >= R - 0.05, "the cutter stays a radius off the block: {}, {}", wall_gap(&path), wall_gap(&plain));
+}
+
+/// #5678: the offset grows the footprint, never the cut into the part.
+/// The left pocket's floor under +3: its walls stand at every level, so
+/// the centres stay where they were, and the right pocket is not reached.
+#[test]
+fn a_positive_offset_on_a_walled_pocket_cuts_no_wall() {
+    let world = two_pockets();
+    let floor = face_where(&world, |p| (p.z - FLOOR).abs() < 1e-9 && p.x < -19.0);
+    let o = op(SrcRef::Selection(vec![floor]), pocket3d(), AreaControls { offset: 3.0, ..Default::default() });
+    let (path, _) = run(&world, &o).unwrap_or_else(|e| panic!("the picked pocket generates under +3: {e}"));
+    let below: Vec<Point3> = feeds(&path).into_iter().filter(|p| p.z < TOP - 1e-6).collect();
+    assert!(!below.is_empty(), "the pocket is cut");
+    for p in &below {
+        assert!((-40.0 + R - 0.05..=-20.0 - R + 0.05).contains(&p.x) && p.y.abs() <= 10.0 - R + 0.05, "a cutting move leaves the left pocket: {p:?}");
+    }
+}
+
+/// #5678: only a positive offset that is the one region control grows the
+/// selection; a closed area ignores the outer offset.
+#[test]
+fn only_a_lone_positive_offset_grows_the_selection() {
+    let round = AreaControls::default().corner;
+    assert_eq!(AreaControls { offset: 3.0, outer_offset: 3.0, ..Default::default() }.grows_selection(), Some((3.0, round)));
+    assert_eq!(AreaControls::default().grows_selection(), None);
+    assert_eq!(AreaControls { offset: -3.0, ..Default::default() }.grows_selection(), None);
+    assert_eq!(AreaControls { offset: 3.0, extension: 1.0, ..Default::default() }.grows_selection(), None);
+    assert_eq!(AreaControls { offset: f64::NAN, ..Default::default() }.grows_selection(), None);
+}
+
 /// A wall stands along the tool axis: it cannot limit the clearing, so
 /// the pick is refused by name - never the whole model.
 #[test]
