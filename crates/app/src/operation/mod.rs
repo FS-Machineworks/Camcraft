@@ -69,7 +69,7 @@ use crate::verify::{self, VerifyContext, Warning};
 mod heights;
 pub use heights::*;
 mod radial_heights;
-pub use radial_heights::{RadialContext, ResolvedRadial, radial_context, radial_context_about, radial_fields, radial_gate, resolve_one, resolve_radial};
+pub use radial_heights::{RadialContext, ResolvedRadial, radial_context, radial_context_about, radial_context_about_scoped, radial_fields, radial_gate, resolve_one, resolve_radial};
 mod heights_sel;
 pub use heights_sel::*;
 mod kinds;
@@ -87,6 +87,8 @@ mod slot_fit;
 pub mod slot_floor;
 mod trochoid_op;
 pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
+mod failure;
+pub use failure::{GenFailure, failure_of};
 mod stamp;
 mod stamp_tool;
 pub use stamp::*;
@@ -227,6 +229,7 @@ mod contour_sketch;
 mod contour_sketch_open;
 mod contour_chain_rows;
 pub(crate) use contour_chain_rows::{reconcile_chain_rows, side_edit_sane, side_pick_sane};
+mod chamfer_edge_z;
 mod chamfer_sketch;
 pub(crate) use chamfer_sketch::is_sketch_chamfer;
 pub(crate) mod area_sketch;
@@ -280,6 +283,7 @@ pub use predrilled_typed::{TYPED_HOLE_NEEDS_ENTRY, TYPED_HOLE_POCKET_ONLY, TYPED
 mod predrilled_entry;
 pub mod rest_op;
 pub use rest_op::REST_PREDRILLED;
+pub use predrilled_entry::{PREDRILLED_ONLY_NEEDS_ENTRY, PREDRILLED_ONLY_POCKET_ONLY};
 #[cfg(test)]
 mod rest_op_tests;
 #[cfg(test)]
@@ -301,6 +305,8 @@ pub mod keep_law;
 // #1749: the 3D Pocket's footprint past its open edges.
 mod open_side;
 pub use open_side::AIR_BAND_FIXTURE;
+// #5681: the stock's whole silhouette, for the air entry and the post gate.
+mod air_stock;
 // #1628: the post's live re-judge of the parts `keep_law` keeps.
 pub mod kept_rejudge;
 // #864: what a kind's gouge laws need of its model's fidelity.

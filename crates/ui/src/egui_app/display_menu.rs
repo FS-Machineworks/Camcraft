@@ -5,19 +5,14 @@
 //! display mode and the grid switch are kept preferences (`state_view`).
 //! #4493: the overlay line width and the anti-aliasing (#2958) moved to
 //! the Settings window (`settings_window.rs`), and the group that held
-//! them here is now "View options".
-//!
-//! Each setting here draws through the one wgpu pass that the native window
-//! and the browser shell share (`view_pass`), so no entry is hidden on wasm.
-//! That holds for the ground shadow and the ambient occlusion too (#2834):
-//! they are vertex buffers and alpha blending, with no texture (`shade_pass`).
-//! The two wireframe modes draw neither, so the two switches are disabled
-//! there and say so.
+//! them here is now "View options". #5534: the presets, the ground shadow
+//! and the ambient occlusion (#2834) moved there too
+//! (`settings_graphics.rs`): the menu keeps what a user changes while
+//! working, so it fits a 1366 x 768 window without a scroll.
 //!
 //! Provenance: our own menu, written from the group list of issue #2818 and
 //! published CAD viewport practice; our own wording. No vendor material.
 
-use crate::display_quality::QualityPreset;
 use crate::state::{DisplayMode, State};
 use crate::viewport::ProjectionMode;
 
@@ -35,8 +30,6 @@ pub(crate) const SHOW_AXES: &str = "Origin axes";
 pub(crate) const PERSPECTIVE: &str = "Perspective view";
 pub(crate) const ORTHOGRAPHIC: &str = "Orthographic view";
 pub(crate) const LOOK_AT_PLANE: &str = "Look at a work plane";
-pub(crate) const GROUND_SHADOW: &str = "Ground shadow";
-pub(crate) const AMBIENT_OCCLUSION: &str = "Ambient occlusion";
 
 /// The id of the display-mode drop-down, and its least width.
 pub(crate) const MODE_DROPDOWN: &str = "viewport-display-mode";
@@ -49,7 +42,8 @@ const GAP: f32 = 8.0;
 /// the menu stands above it, and a press on the button is the button's own
 /// (it closes the menu there), not a "click elsewhere".
 pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: egui::Rect) {
-    let compact = super::viewport_bar::is_compact(pane);
+    let items = super::viewport_toolbar::items(state);
+    let compact = super::viewport_bar::is_compact_for(pane, items.len());
     if !state.display_menu_open {
         return;
     }
@@ -68,7 +62,7 @@ pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: e
         .constrain_to(pane)
         .show(ui.ctx(), |ui| {
             frame.show(ui, |ui| {
-                egui::ScrollArea::vertical().max_height(room).show(ui, |ui| entries(ui, state, compact));
+                egui::ScrollArea::vertical().max_height(room).show(ui, |ui| entries(ui, state, compact, &items));
             });
         });
     let on_button = ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| button.contains(p));
@@ -90,7 +84,7 @@ const MIN_ROWS: f32 = 24.0;
 
 /// The groups, Tools first. Radios and check boxes carry the check mark of the
 /// active entry and its AccessKit checked state.
-fn entries(ui: &mut egui::Ui, state: &mut State, compact: bool) {
+fn entries(ui: &mut egui::Ui, state: &mut State, compact: bool, items: &[super::viewport_bar::Nav]) {
     // The part-moving tools come first (#5497): Move and Rotate are one
     // open menu away, without a scroll on a low window.
     ui.strong(GROUP_TOOLS);
@@ -98,7 +92,7 @@ fn entries(ui: &mut egui::Ui, state: &mut State, compact: bool) {
     ui.separator();
     if compact {
         ui.strong(GROUP_PILL);
-        nav_rows(ui, state, &super::viewport_bar::PILL_NAVS[1..]);
+        nav_rows(ui, state, items);
         ui.separator();
     }
     ui.strong(GROUP_MODE);
@@ -143,51 +137,20 @@ fn entries(ui: &mut egui::Ui, state: &mut State, compact: bool) {
         .on_hover_text("Far objects look smaller, as the eye sees them.");
     ui.radio_value(&mut state.cam.projection, ProjectionMode::Orthographic, ORTHOGRAPHIC)
         .on_hover_text("Parallel edges stay parallel. Sizes do not change with distance.");
-    ui.separator();
-    kept |= quality(ui, state);
     if kept {
         state.persist_view();
     }
-}
-
-/// The quality rows of the View options group (#2834): the two presets (one
-/// choice, or none after a switch changed by hand) and the two shading
-/// switches. True when a kept value changed.
-fn quality(ui: &mut egui::Ui, state: &mut State) -> bool {
-    let mut kept = false;
-    let active = QualityPreset::active(state.effects());
-    for preset in QualityPreset::ALL {
-        if ui.radio(active == Some(preset), preset.label()).on_hover_text(preset.tooltip()).clicked() {
-            preset.apply(state);
-            kept = true;
-        }
-    }
-    // The two wireframe modes draw no lit face and no shadow of one. The
-    // switches keep their values for the next shaded mode.
-    let shaded = !state.display.is_wireframe();
-    const NOT_IN_WIREFRAME: &str = "The wireframe modes do not draw this. Select a shaded mode.";
-    kept |= ui
-        .add_enabled(shaded, egui::Checkbox::new(&mut state.ground_shadow, GROUND_SHADOW))
-        .on_hover_text("Draw a soft shadow of the model on the floor.")
-        .on_disabled_hover_text(NOT_IN_WIREFRAME)
-        .changed();
-    kept |= ui
-        .add_enabled(shaded, egui::Checkbox::new(&mut state.ambient_occlusion, AMBIENT_OCCLUSION))
-        .on_hover_text("Make the faces of the model darker in their corners.")
-        .on_disabled_hover_text(NOT_IN_WIREFRAME)
-        .changed();
-    kept
 }
 
 /// One row for each button kind: the button's own accessible name, its
 /// lit state as the check, and its own `act` (#5497). The pill's buttons and
 /// the rows share one effect.
 fn nav_rows(ui: &mut egui::Ui, state: &mut State, kinds: &[super::viewport_bar::Nav]) {
-    use super::viewport_bar::{act, is_active, label, tooltip};
+    use super::viewport_bar::{is_active, label, tooltip};
     for &kind in kinds {
         let tip = tooltip(kind, state);
         if ui.selectable_label(is_active(state, kind), label(kind)).on_hover_text(tip).clicked() {
-            act(state, kind);
+            super::viewport_toolbar::press(state, kind);
             // The Move / Rotate controls stand above the pill, where the open
             // menu would cover them: the menu closes after these two rows.
             if matches!(kind, super::viewport_bar::Nav::Move | super::viewport_bar::Nav::Rotate) {

@@ -10,7 +10,7 @@
 //! native window (winit's loop, the surface, GPU bring-up, the per-frame
 //! draw) lives in `shell_window`, built only off wasm32.
 //! Provenance: our own code, graduated from our own spike, specced from the
-//! egui/egui-wgpu/egui_dock docs and vendored sources; no HSMWorks material
+//! egui/egui-wgpu docs and vendored sources; no HSMWorks material
 //! involved.
 
 // The unified-wgpu guarantee from the S0 resolution test: every wgpu type in
@@ -50,6 +50,9 @@ pub(crate) enum Tab {
     /// because a saved panel setup can name it; `setups::decode` drops it.
     Tools,
     DebugInfo,
+    /// #5503: the Issues card (revD slice 10), the bottom card under the
+    /// view; folded, it is the Issues pill at the view's lower left.
+    Issues,
 }
 
 impl Tab {
@@ -62,6 +65,7 @@ impl Tab {
             Tab::AiChat => "AI Chat",
             Tab::Tools => "Tool library",
             Tab::DebugInfo => "Debug info",
+            Tab::Issues => "Issues",
         }
     }
 }
@@ -130,9 +134,8 @@ pub(crate) fn shell_layout(
             panes::status(ui, &mut *state, &pal, icons);
         });
     // #667: the Setups page pick sweep runs here, once a frame, whatever
-    // the dock shows. Viewport clicks route inside the dock (egui_dock
-    // draws leaves breadth-first, so in the default layout the viewport
-    // draws before the properties leaf), so the sweep brackets it:
+    // the workspace shows. Viewport clicks route inside the workspace (the
+    // view draws before the cards, #5229), so the sweep brackets it:
     // a properties pane that will not draw this frame - closed, or behind
     // another tab in its leaf - disarms every pick BEFORE the dock, and a
     // drawn pane's rows mark their setups during it, the rest disarmed
@@ -159,8 +162,8 @@ pub(crate) fn shell_layout(
             super::home::page(ui, state, &pal);
             return;
         }
-        // #4483: the fold law holds folded side panes at chip width.
-        if dock.hold_folds(&mut state.pane_folds) {
+        // #4483: the fold law turns folded side cards into pills.
+        if dock.hold_folds() {
             ui.ctx().request_repaint();
         }
         // #5354: the 3D view is the ground under the cards; the target
@@ -293,6 +296,11 @@ impl PaneBody for ShellTabs<'_> {
             }
             Tab::AiChat => super::ai_chat::draw(ui, self.state),
             Tab::DebugInfo => super::debug_info::draw(ui, self.state),
+            Tab::Issues => {
+                let _s = crate::frame_cost::span("ui/issues");
+                let pal = theme::current();
+                super::issues_card::draw(ui, self.state, &pal);
+            }
         }
     }
 }
@@ -379,7 +387,7 @@ fn viewport_panel(
                 ui.label(sim_readout(&sc, t, unit));
             } else {
                 ui.label(if sc.truncated {
-                    "timeline truncated - too many moves to time"
+                    "timeline truncated - too many moves or too long to time"
                 } else {
                     "nothing to run"
                 });
@@ -479,7 +487,9 @@ fn viewport_panel(
     // The M1.5 corner furniture, laid out from the pane rect alone: the
     // pointer law consults it before it arms any gesture, the overlay
     // pass draws it last, and both calls see the same rects.
-    let mut hud = viewcube::Hud::with_controls(resp.rect, state.move_handles || state.rotate_handles);
+    // #5892: the toolbar's buttons are the person's choice.
+    let toolbar = super::viewport_toolbar::items(state);
+    let mut hud = viewcube::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
 
     // One wheel notch must dolly by one line in both shells: egui bakes
     // `line_scroll_speed` pixels into smooth_scroll_delta, so undo it here
@@ -524,7 +534,12 @@ fn viewport_panel(
             && left_pressed
             && viewcube::click(state, h, p)
         {
-            hud = viewcube::Hud::with_controls(resp.rect, state.move_handles || state.rotate_handles);
+            let toolbar = super::viewport_toolbar::items(state);
+            hud = viewcube::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
+        }
+        // #5892: a right-click on the toolbar opens its settings page.
+        if over_hud && right_press && hud.as_ref().is_some_and(|h| h.bar.contains(p)) {
+            super::settings_window::open_at(state, super::settings_window::Section::Toolbar);
         }
         if !over_hud && interact::inside_viewport(state, parr(p)) {
             if state.look_at_plane_armed && left_pressed {
@@ -704,9 +719,9 @@ fn viewport_panel(
             if interact::is_axis_label(&text) {
                 // Bigger, with a shadow, so a letter reads on any ground.
                 ui.painter().text(at + egui::vec2(1.0, 1.0), egui::Align2::LEFT_TOP, &text, axis_font.clone(), shade);
-                ui.painter().text(at, egui::Align2::LEFT_TOP, text, axis_font.clone(), rgb8(rgb));
+                ui.painter().text(at, egui::Align2::LEFT_TOP, text, axis_font.clone(), super::ground_ink::text_ink(rgb));
             } else {
-                ui.painter().text(at, egui::Align2::LEFT_TOP, text, font.clone(), rgb8(rgb));
+                ui.painter().text(at, egui::Align2::LEFT_TOP, text, font.clone(), super::ground_ink::text_ink(rgb));
             }
         }
         // #738: the alignment draft's picks - filled faces, bold edges, discs.
@@ -919,7 +934,7 @@ fn viewport_panel(
             !empty,
             hud.as_ref().map(|h| h.cube),
             &font,
-            hud.as_ref().map_or_else(|| super::viewport_bar::bar_rect(resp.rect), |h| h.bar),
+            hud.as_ref().map_or_else(|| super::viewport_bar::bar_rect_for(resp.rect, toolbar.len()), |h| h.bar),
         );
         if let (Some(r), Some(g)) = (furn.placed.empty, &furn.empty_text) {
             ui.painter().galley_with_override_text_color(
@@ -938,7 +953,7 @@ fn viewport_panel(
         crate::frame_cost::time("ui/viewport.height_labels", || {
             let labels = interact::height_plane_labels(state, aspect)
                 .into_iter()
-                .map(|(uv, rgb, name)| (to_px(uv), rgb8(rgb), name));
+                .map(|(uv, rgb, name)| (to_px(uv), super::ground_ink::text_ink(rgb), name));
             paint_height_labels(ui.painter(), resp.rect, &font, [key, cube], labels);
         });
         // #5505: the move-type key takes the same place; it draws only when the heights key does not.

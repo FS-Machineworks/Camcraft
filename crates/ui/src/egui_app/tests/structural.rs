@@ -109,9 +109,11 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     // here; the ribbon paints "v… · test" or the version alone.
     let ver = crate::build_info::toolbar_version();
     assert!(shows_prefix(&ver, ""), "no painted build identity starting {ver:?}");
-    for t in ["Browser", "Viewport", "Properties"] {
-        assert!(shows(t), "the dock paints the {t:?} tab title");
+    for t in ["Browser", "Properties"] {
+        assert!(shows(t), "the workspace paints the {t:?} card title");
     }
+    // #5229 (revD): the view is no card and has no tab title.
+    assert!(!shows("Viewport"), "no \"Viewport\" tab title over the view");
     // #343: each setup owns its WCS, Stock, Machine, Post, Fixtures and
     // Tool list rows; a row paints its name and value as one text.
     for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block", "TOOLS"] {
@@ -121,7 +123,7 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     for (name, value) in [("WCS", "G54"), ("Machine", ""), ("Post", ""), ("Tool list", "")] {
         assert!(shows_prefix(name, value), "the setup's {name} row ({value:?}) must show in the browser");
     }
-    assert!(shows_prefix("Contour1", "2D Contour"), "the seed's operation row must show in the browser");
+    assert!(shows_prefix("Contour1", ""), "the seed's operation row must show in the browser");
     for t in ["TOP", "RIGHT", "FRONT"] {
         assert!(shows(t), "the view cube paints its {t:?} face");
     }
@@ -129,7 +131,7 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     assert!(h.query_by_label("View").is_some(), "browser View door");
     // Properties: the seed's page, its sections, and the draft law's
     // disabled Apply (nothing staged on a fresh frame).
-    for label in ["Operation: Contour1", "Type: 2D Contour", "Geometry", "Heights", "Passes", "Lead in / Lead out", "Feeds"] {
+    for label in ["Operation: Contour1", "Type: 2D Contour", "Tool and cutting data", "Geometry", "Heights", "Passes", "Lead in / Lead out", "Accuracy and output"] {
         assert!(h.query_by_label(label).is_some(), "property page must show {label:?}");
     }
     assert!(!disabled(h, "Generate"), "Generate is live on a valid op");
@@ -564,7 +566,8 @@ fn origin_names_paint_on_and_quiet_off_letters_and_lines_always() {
     // and the shared projection law agrees.
     h.run_steps(2);
     let texts = painted(&h);
-    let v = at(&texts, "Viewport").x;
+    // #5229: the view has no tab title; its room is the seam's.
+    let v = h.state().dock.rect_of(&Tab::Viewport).expect("the view").left();
     let p = at(&texts, "Properties").x;
     let in_viewport = |(t, q): &(String, egui::Pos2)| t == "G54" && q.x > v && q.x < p;
     let letters = |labels: &[([f32; 2], [f32; 3], String)]| -> Vec<String> {
