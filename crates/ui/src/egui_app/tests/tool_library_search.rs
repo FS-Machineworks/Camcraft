@@ -160,3 +160,51 @@ fn a_still_frame_builds_no_hits_and_a_change_builds_once() {
     h.run_steps(3);
     assert_eq!(h.state().state.tool_list.builds(), b2, "and then holds");
 }
+
+/// #5960: the list is the SolidCraft kit's table; a click on the Name head
+/// sorts the rows A to Z, a second Z to A, a third back to the listed
+/// order. The order is view state: no command lands or queues.
+#[test]
+fn the_name_head_sorts_the_rows_and_lands_no_command() {
+    let mut h = open_on(ToolSource::Document);
+    let Some(seeded) = h.state().state.tool_names().into_iter().next() else {
+        panic!("the seeded document has a tool");
+    };
+    // A second tool whose name sorts first.
+    let tool = super::tool_library_editor::tool(&h, &seeded);
+    h.state_mut().state.pending.push_back(CommandKind::AddTool { name: "AA-sort".into(), tool });
+    h.run_steps(3);
+    let listed = h.state().state.tool_names();
+    assert!(listed.len() >= 2, "the document has two tools: {listed:?}");
+    let done = h.state().state.history.done_len();
+    let order = |h: &H| -> Vec<String> {
+        let mut at: Vec<(f32, String)> = listed
+            .iter()
+            .map(|n| {
+                let top = library_window(h).query_all_by_label(n).next().map_or(f32::MAX, |node| node.rect().top());
+                (top, n.clone())
+            })
+            .collect();
+        at.sort_by(|a, b| a.0.total_cmp(&b.0));
+        at.into_iter().map(|(_, n)| n).collect()
+    };
+    let mut az = listed.clone();
+    az.sort_by(|a, b| solidcraft_ui_kit::natural_cmp(a, b).then_with(|| a.cmp(b)));
+    let za: Vec<String> = az.iter().rev().cloned().collect();
+    let click_name = |h: &mut H| {
+        let Some(head) = library_window(h).query_all_by_role_and_label(Role::Button, "Name").next() else {
+            panic!("the Name head is a sort button");
+        };
+        head.click();
+        h.run_steps(3);
+    };
+    let first = order(&h);
+    click_name(&mut h);
+    assert_eq!(order(&h), az, "one click: A to Z");
+    click_name(&mut h);
+    assert_eq!(order(&h), za, "two clicks: Z to A");
+    click_name(&mut h);
+    assert_eq!(order(&h), first, "three clicks: the listed order");
+    assert_eq!(h.state().state.history.done_len(), done, "the sort lands no command");
+    quiet(&h);
+}
