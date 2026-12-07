@@ -72,6 +72,9 @@ mod trunnion_fields;
 // #4500: the tilt-head replay turns the chain's joint angles.
 #[path = "machine/tilt_replay.rs"]
 mod tilt_replay;
+
+#[path = "machine/picomax_span.rs"]
+mod picomax_span;
 // #5191: the Haas post's A that turns inside an operation (G93) on the
 // VF-2 + HRT210, in this suite's directory (#3187).
 #[path = "machine/haas_wrapped_a.rs"]
@@ -1050,3 +1053,5 @@ fn rows_state_each_fact_and_never_a_bare_question_mark() {
     let inch = m.rows(Unit::Inches);
     assert!(inch.iter().any(|(l, v)| *l == "Axes" && v.contains("11.8") && v.contains("in")), "{inch:?}");
 }
+#[path = "machine/shipped_tool_limits.rs"]
+mod shipped_tool_limits;
