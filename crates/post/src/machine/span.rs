@@ -51,8 +51,13 @@ impl Extent {
 
     /// Add every position that one move reaches; `lift` is the tool length
     /// added to Z, `None` when the length is unknown (Z is then not counted).
+    /// A tip Z that is not a finite number is recorded with or without a
+    /// length, so that it is refused on a machine that states no stroke too.
     fn add_move(&mut self, mv: &Move, lift: Option<f64>) {
         for p in move_extremes(mv) {
+            if !p.z.is_finite() {
+                self.bad = true;
+            }
             let z = lift.map(|l| p.z + l);
             for (k, v) in [Some(p.x), Some(p.y), z].into_iter().enumerate() {
                 let Some(v) = v else { continue };
@@ -213,6 +218,20 @@ mod tests {
     fn a_position_that_is_not_a_number_is_refused() {
         let out = judged(&machine(None), vec![line([0.0, 0.0, 0.0], [f64::NAN, 0.0, 0.0])]);
         assert!(out.problems.iter().any(|p| p.contains("not a finite number")), "{:?}", out.problems);
+    }
+
+    #[test]
+    fn a_z_that_is_not_a_number_is_refused_without_a_tool_length() {
+        // #5903: an unknown length leaves Z out of the span, never out of
+        // the finite check, also on a machine that states no stroke.
+        for z in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            for len in [0.0, f64::NAN, 50.0] {
+                let out = lifted(&machine(None), &[(vec![line([0.0, 0.0, 0.0], [10.0, 0.0, z])], len)]);
+                assert!(out.problems.iter().any(|p| p.contains("not a finite number")), "z {z}, length {len}: {:?}", out.problems);
+            }
+        }
+        let fine = lifted(&machine(None), &[(vec![line([0.0, 0.0, 0.0], [10.0, 0.0, -5.0])], 0.0)]);
+        assert!(fine.problems.is_empty(), "a finite Z is no finding: {:?}", fine.problems);
     }
 
     #[test]

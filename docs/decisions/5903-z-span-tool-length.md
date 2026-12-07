@@ -29,6 +29,23 @@ Z stroke. App pin `two_tool_lengths_in_one_setup_past_the_z_slide_are_refused_an
 verification report holds it, and `post_setup` is an error. The pins that
 existed keep passing: with one tool the span does not change.
 
+**After the quick pass (two findings, each confirmed in the code).** One:
+the NC program check read the stored tool record (`NcTool.tool`), while the
+document check reads the installed tool. Since #5881 the installed tool of an
+NC section is `NcTool.installed.judged` (`tool_body::judged` for a document
+tool, `judged_body` for a library row). `machine_findings` now reads it for
+the Z span, and for the tool table too, so the two numbers of one tool agree
+in both checks. Pin `a_holder_body_past_the_z_slide_is_refused_by_the_nc_machine_check`
+(`stock_sim_document`): a library row with a 185 mm holder body over a stored
+35 mm holder spans 155 mm in Z on a 147 mm slide and is 237 mm long on a
+150 mm tool table; the same row with no body gives no finding. Two: with an
+unknown tool length `Extent::add_move` left Z out of the finite check too, so
+a NaN or infinite Z passed on a machine that states no stroke. A tip Z that is
+not a finite number is now recorded in each case. Pin
+`a_z_that_is_not_a_number_is_refused_without_a_tool_length`. Dropped: a change
+of the tool table only in a later PR. Then one section would report two
+lengths for one tool, and the longer one would pass the tool table silently.
+
 **Stamp.** No bump of `GENERATOR_OUTPUT_VERSION` or of the stamp salt. The
 span check runs at post time over the cached moves (`check_ops`,
 `machine_findings`); no generator emits a different move, and no cache
