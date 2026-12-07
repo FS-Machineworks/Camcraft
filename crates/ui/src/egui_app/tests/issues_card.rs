@@ -20,6 +20,8 @@ mod checks_review;
 mod issues_checks;
 mod issues_jobs;
 mod jobs_agree;
+// #5953: the pill and the kit words, in their own file.
+pub(super) mod pill;
 
 fn rows_of(h: &H) -> Vec<rows::IssueRow> {
     rows::collect(&h.state().state)
@@ -53,7 +55,7 @@ fn open_card(h: &mut H) {
 pub(super) fn assert_issues_pill_layout(h: &H) {
     let dock = &h.state().dock;
     assert!(dock.is_folded(&Tab::Issues), "shell: the Issues card starts as its pill");
-    let pill = super::pane_fold::issues_pill(h).expect("the Issues pill");
+    let pill = pill::issues_pill(h).expect("the Issues pill");
     let view = dock.rect_of(&Tab::Viewport).expect("the view's room");
     assert!(view.contains_rect(pill), "shell: the Issues pill {pill:?} is on the view {view:?}");
     assert!(pill.left() < view.center().x && pill.top() > view.center().y, "shell: the Issues pill {pill:?} is at the lower left");

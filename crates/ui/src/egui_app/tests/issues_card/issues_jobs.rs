@@ -181,7 +181,7 @@ fn a_narrow_pill_drops_the_job_and_keeps_the_failed_count() {
         label: "Outer wall roughing with a long name".into(),
     });
     h.run_steps(4);
-    let pill = super::super::pane_fold::issues_pill(&h).expect("the Issues pill");
+    let pill = super::pill::issues_pill(&h).expect("the Issues pill");
     let counts = crate::egui_app::issues_card::rows::Counts::of(&h.state().state).text();
     assert!(counts.starts_with("1 failed"), "the seed's count: {counts}");
     let texts = chip_texts(&h, &Tab::Issues).join(" ");

@@ -21,11 +21,29 @@ drawn from scratch (`layout/kit_icons.rs`).
   slot for a row's own action. Report opens the Report door (a real action).
   Delete cannot delete a derived issue: it says on the status line that an
   issue goes when its cause is fixed. The row's fix button is the kit
-  button right under the card. Proposal: optional actions on `report_card`.
+  button right under the card. Proposals for SolidCraft: optional (hideable or disabled) actions and a row
+  action slot on `report_card`; `StatusItem.clearable`; an "Open Issues"
+  accessible name on the status pill.
 - The card paints one line of its summary and three lines of its code; a
   long cause is cut with the whole text in the hover and in "Copy details".
-  The old row wrapped a failed cause. The text is whole in the hover, the
-  copy and the expanded code, and the fields.
+  The old row wrapped a failed cause. The whole cause is in the card's
+  accessible name, its hover and "Copy details" (a test pins the keyboard
+  route: focus the row, Enter, Copy details). The expanded fields are only
+  Level and Operation, and the code line is the cause cut to one line.
+- Every level (failed, stale, review, note) gets the kit's `warning` tile;
+  they differ by its tint and the subtitle word only.
+- The fix button floats beside the card and is not centred on it; two cards
+  can have different right edges.
+- The pill's accessible button is named by the counts only ("1 failed"),
+  not "Open Issues".
+- When the kit's weight fonts are not bound (the panel engine refused the
+  fonts and says so) the pill is not drawn, and neither are the cards: the
+  counts and a refusal then show only on the status line.
+- The two inert kit controls keep the kit look and say what they are in our
+  catalog (`layout/kit_text.rs`): Delete is named "Delete - not available
+  for issues", the pill's close "Issues cannot be cleared", its hover "Issues
+  go when their cause is fixed" (no Esc: no key is wired). A click says the
+  same on the status line. Tests pin both.
 - `viewport_status_row` hangs from the top centre of the room it is given
   and always draws a close button; its details card opens below the pill.
   CamCraft gives it a room whose top centre is the pill's lower-left place;
