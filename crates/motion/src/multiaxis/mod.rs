@@ -39,6 +39,7 @@ mod deburr_pose;
 mod deburr_clear;
 mod deburr_ride;
 mod deburr_station;
+mod deburr_unreached;
 mod entry_ramp;
 mod facet_clip;
 mod linalg;

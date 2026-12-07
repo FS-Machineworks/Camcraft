@@ -217,3 +217,6 @@ mod degenerate;
 
 #[path = "deburr_loop_tests.rs"]
 mod loop_pass;
+
+#[path = "deburr_unreached_tests.rs"]
+mod unreached;

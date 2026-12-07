@@ -36,8 +36,9 @@ use crate::machining2d::GenError;
 use super::avoid::Shank;
 use super::deburr_clear;
 use super::deburr_pose::{cross, dot, sub, DeburrAxisMode, Lean};
-use super::deburr_ride::{Ride, Tally};
+use super::deburr_ride::Ride;
 use super::deburr_station::{pair, Book, Station};
+use super::deburr_unreached::Unreached;
 
 /// The largest tilt cap, degrees: the escape cone of stage F.
 pub const MAX_TILT_CAP_DEG: f64 = 85.0;
@@ -159,26 +160,26 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
 
     // Pose every segment and cut each run into its pieces (`deburr_ride`).
     let ride = Ride { lean: &lean, base: b0, shank: p.shank.as_ref(), facets, step: p.tool_diameter };
-    let mut tally = Tally::default();
+    let mut miss = Unreached::default();
     let mut pieces: Vec<Vec<Station>> = Vec::new();
     for run in &runs {
-        pieces.extend(ride.pieces(run, &book, w, &mut tally));
+        pieces.extend(ride.pieces(run, &book, w, &mut miss));
     }
-    let (no_pose, holder) = (tally.no_pose, tally.blocked);
 
-    let unreachable = no_pose + holder;
-    if unreachable > 0 && b0.unreachable == UnreachableEdges::Refuse {
-        return Err(GenError::Invalid(format!(
-            "multi-axis deburr: {unreachable} edge segments have no clear pose ({no_pose} outside the max tilt, the rotary plane or the cone's flank; {holder} blocked by the shank or holder, cone, bottom window or entry/exit sweep), and Unreachable edges is set to Refuse; raise Max tilt, use Axis5, or set it to Skip with note"
-        )));
+    if miss.total() > 0 && b0.unreachable == UnreachableEdges::Refuse {
+        return Err(miss.refuse());
     }
     if pieces.is_empty() {
+        // Kept edges that no pose reaches are not "no exposed edge" (#5635).
+        if miss.total() > 0 {
+            return Err(miss.nothing_reached(!edges.include.is_empty(), p.max_tilt_deg));
+        }
         if let Some(why) = filter.empty() {
             return Err(why);
         }
-        return Err(GenError::Empty(format!(
-            "multi-axis deburr found no edge it can break inside the programmed window ({unreachable} edge segments have no clear pose) - an exposed edge is an open mesh's rim or a convex crease"
-        )));
+        return Err(GenError::Empty(
+            "multi-axis deburr found no edge it can break inside the programmed window (0 edge segments have no clear pose) - an exposed edge is an open mesh's rim or a convex crease".into(),
+        ));
     }
 
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, b0.clearance_z));
@@ -187,8 +188,8 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
         (manifold, "edges touch more than two facets and were skipped"),
         (degenerate, "edges have degenerate faces and were skipped"),
         (out_of_size, "edges have a wedge angle outside the break size's range and were skipped"),
-        (no_pose, "edge segments have no pose inside the max tilt, the rotary plane or the cone's flank and were skipped"),
-        (holder, "edge segments where every pose touches the cone, shank or holder, crosses the bottom window or has an unsafe entry/exit sweep were skipped"),
+        (miss.no_pose, "edge segments have no pose inside the max tilt, the rotary plane or the cone's flank and were skipped"),
+        (miss.blocked, "edge segments where every pose touches the cone, shank or holder, crosses the bottom window or has an unsafe entry/exit sweep were skipped"),
     ] {
         if n > 0 {
             b.note(format!("multi-axis deburr: {n} {what}"));

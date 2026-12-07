@@ -26,6 +26,7 @@ use super::avoid::Shank;
 use super::deburr_clear::{self, Near};
 use super::deburr_pose::{ang, Lean, Pose};
 use super::deburr_station::{clipped, dist2, layout, meet, Book, Seg, Side, Station, WELD2};
+use super::deburr_unreached::Unreached;
 
 /// The most neighbour breaks on each side that one stretch is checked
 /// against. A run with more of them inside the tool's reach is closed
@@ -43,15 +44,6 @@ enum Skip {
 
 /// What one stretch came to: its posed station, or why it has none.
 type Pick = Result<Station, Skip>;
-
-/// The skipped stretches of a ride, by cause.
-#[derive(Default)]
-pub(super) struct Tally {
-    /// No pose inside the max tilt, the rotary plane or the flank.
-    pub no_pose: usize,
-    /// Every admitted pose fails the clearance check.
-    pub blocked: usize,
-}
 
 /// The fixed inputs of one ride.
 pub(super) struct Ride<'a> {
@@ -126,7 +118,7 @@ impl Ride<'_> {
     /// and one retract. A piece ends where a stretch is unreachable,
     /// and where the pose or the plane changes without a joint: no
     /// unchecked interpolation at contact.
-    pub fn pieces(&self, run: &[Point3], book: &Book, w: f64, tally: &mut Tally) -> Vec<Vec<Station>> {
+    pub fn pieces(&self, run: &[Point3], book: &Book, w: f64, miss: &mut Unreached) -> Vec<Vec<Station>> {
         let (segs, stations) = layout(run, book, w, self.step, self.lean);
         let n = segs.len();
         let closed = n >= 3 && run.first().zip(run.last()).is_some_and(|(a, b)| dist2(*a, *b) <= WELD2);
@@ -163,7 +155,7 @@ impl Ride<'_> {
 
         let mut out: Vec<Vec<Station>> = Vec::new();
         let mut cur: Vec<Station> = Vec::new();
-        for (_, pick) in &picks {
+        for (k, (_, pick)) in picks.iter().enumerate() {
             match pick {
                 Ok(st) => {
                     if cur.last().is_some_and(|last| !rides_on(last, st)) {
@@ -172,8 +164,7 @@ impl Ride<'_> {
                     cur.push(*st);
                 }
                 Err(why) => {
-                    tally.no_pose += usize::from(matches!(why, Skip::NoPose));
-                    tally.blocked += usize::from(matches!(why, Skip::Blocked));
+                    miss.add(matches!(why, Skip::NoPose), stations[k].p);
                     out.extend((!cur.is_empty()).then(|| std::mem::take(&mut cur)));
                 }
             }
