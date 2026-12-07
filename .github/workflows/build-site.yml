@@ -20,7 +20,7 @@ on:
         type: string
         default: '"ubuntu-latest"'
       wasm_run:
-        description: Earlier build-wasm or release run id providing wasm-app (empty for none)
+        description: Earlier build-wasm or release run id providing wasm-app, at most 14 days old (empty for none)
         required: false
         type: string
         default: ''
@@ -42,7 +42,7 @@ on:
         type: string
         default: '"ubuntu-latest"'
       wasm_run:
-        description: Earlier build-wasm or release run id providing wasm-app (empty for none)
+        description: Earlier build-wasm or release run id providing wasm-app, at most 14 days old (empty for none)
         required: false
         type: string
         default: ''

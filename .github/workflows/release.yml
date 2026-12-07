@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       wasm_run:
-        description: With site_only, run id of an earlier build-wasm or release run for app/ (empty for none)
+        description: With site_only, run id of an earlier build-wasm or release run for app/, at most 14 days old (wasm-app retention; empty for none)
         type: string
         default: ''
       app_run_id:

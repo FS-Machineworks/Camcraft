@@ -17,6 +17,7 @@ Keeping inline `publish` scripts in `release.yml` pushed it to ~300 lines; extra
 - Keeping `aur-package.yml` under its old name: dropped to keep the eight build workflow names consistent (`build-*.yml`).
 - Building Linux binaries inside `build-aur.yml`, `build-snap.yml`, and `build-flatpak.yml` on standalone dispatch: dropped because it triples build cost and breaks `#3773` binary identity with `linux-packages`.
 - Dropping `app_run_id` from `release.yml`: dropped to keep `#3276` backwards compatible.
+- A longer retention for `wasm-app` only (review of head `a00b8a31d`): dropped, because the issue asks for a short retention. Consequence: a `site_only` redeploy of a past release's site with `wasm_run` / `app_run_id` works only while that run's `wasm-app` artifact exists (14 days). After that, the download in `build-site.yml` fails and nothing deploys; run `build-wasm.yml` again on the release tag (`ref`) and pass that new run id. The `wasm_run` input texts say so.
 
 **Cost to change later.**
 Low: each workflow is self-contained; renaming an input or adjusting `retention-days` touches one file and its assertion in `xtask/tests/release_site_tests.rs`.
