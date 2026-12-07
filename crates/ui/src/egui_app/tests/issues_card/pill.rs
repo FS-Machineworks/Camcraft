@@ -65,7 +65,11 @@ fn copy_details_copies_the_whole_cause_by_the_keyboard() {
     h.run_steps(2);
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
-    h.get_by_label("Copy details").click();
+    let copy = h.get_by_label("Copy details");
+    assert!(!copy.accesskit_node().is_disabled(), "Copy details is available");
+    copy.focus();
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
     // The copy command is in the output of the frame that handles the click.
     let mut copied: Vec<String> = Vec::new();
     for _ in 0..4 {
