@@ -98,6 +98,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         mut section_z,
         mut picked_region,
         mut contour_sel,
+        chamfer_edge_z,
         mut sketch_contour,
         mut sketch_mark,
         mut drive_chains,
@@ -1112,8 +1113,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             pp.validate()?;
             // #1449: a typed entry point joins the proved holes on the
             // user's choice "the hole exists", or refuses by name.
+            // #5781: the point is in Setup S; under WCS yaw it enters W_gen there.
+            let yaw_now = yaw_ctx.as_ref().map(|(yw, _)| *yw);
             let (holes, hole_notes) =
-                super::predrilled_typed::with_typed(holes, hole_notes, &pp.links.approach, d, &region, frame.is_some())
+                super::predrilled_typed::with_typed(holes, hole_notes, &pp.links.approach, d, &region, frame.is_some(), yaw_now)
                     .map_err(GenError::Invalid)?;
             super::predrilled_typed::clear_of_avoid(&pp.links.approach, avoid_spec.as_ref(), pp.bottom_z, pp.clearance_z.max(pp.top_z))
                 .map_err(GenError::Invalid)?;
@@ -1186,7 +1189,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 lk = pp.links;
                 path = pocket(&pp)?;
             }
-            super::predrilled_entry::say(&mut path, hole_notes);
+            super::predrilled_typed::say(&mut path, hole_notes, &pp.links.approach, yaw_now);
             // #1449: a typed hole that ends above the deepest cut.
             super::predrilled_typed::deep_enough(&pp.links.approach, &path).map_err(GenError::Invalid)?;
             // #3354: rest machining walks its own rest areas, not the
@@ -3235,8 +3238,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         let section_at = |z: f64| cut(&m_gen.facets, &m_gen.bodies, z);
                         // #4735: the tool's body above the top plane must
                         // clear the model - a run into a wall is refused.
-                        let body = machining2d::ChamferBody::over(&m_gen.facets, cp.top_z, tool.diameter * 0.5);
-                        let mut next = machining2d::chamfer_open_runs_with_body(&runs, &cp, &section_at, &body)
+                        // #5621: Top Z above a picked edge reads the wall under that edge.
+                        let mut next = machining2d::chamfer_open_runs_on_edges(&runs, &chamfer_edge_z, &cp, &section_at, &m_gen.facets, tool.diameter * 0.5)
                             .map_err(|e| e.after_moves(&path.moves))?;
                         let notes = std::mem::take(&mut next.notes);
                         let breaks = std::mem::take(&mut next.breaks);

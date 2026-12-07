@@ -23,7 +23,9 @@ use super::*;
 /// 3 (#4798): the drill kernels changed an entered peck below 0.25 d, and
 /// a radial through hole stopped without the drill point; a cache with the
 /// old pecks or the old depth reads Stale.
-pub const GENERATOR_OUTPUT_VERSION: u64 = 3;
+/// 4 (#5781): under a WCS yaw a 2D Pocket plunged down a typed pre-drilled
+/// entry point at the turned place; a cache with the old plunge reads Stale.
+pub const GENERATOR_OUTPUT_VERSION: u64 = 4;
 
 #[must_use]
 /// `setup` is the operation's declared setup (M3.2 A): the stock entity,
