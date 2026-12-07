@@ -231,13 +231,17 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
       merged;
     - GitHub or `coor` records that wait (the lease holder, the review
       request or slot, the parent PR);
-    - the wait started more than 30 minutes ago.
+    - the wait started more than 30 minutes ago. The start is the UTC time
+      of the record that names the wait: the `coor` lease or slot, the
+      review request or the comment that asks for the review, or the PR
+      body or comment that names the parent PR, as `coor` or GitHub shows
+      it.
 
     This exception does not apply to a PR with an open change request, a
     failing gate of its own branch, or an open finding for its author. The
-    agent sends one `coor` line for each PR that it skips: `skip own
-    blocked #N: waits on <who/what>`. It does not send the line again for
-    the same wait. When the wait ends, the PR comes first again.
+    agent sends one `coor` line for each PR that it skips: a line that
+    names the PR and what it waits for. It does not send the line again
+    for the same wait. When the wait ends, the PR comes first again.
 - **Claim before any code.** Run `gh issue edit N --add-label claimed
   --add-assignee @me`, then comment `claimed: <session or agent name> · <UTC
   time> · worktree/branch <name> · plan: <one line>`. Do not work an issue
