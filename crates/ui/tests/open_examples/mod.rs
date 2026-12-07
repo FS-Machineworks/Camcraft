@@ -53,8 +53,8 @@ fn menu(mut state: State, kind: RecentKind) -> Harness<'static, State> {
     let mut harness = Harness::builder().with_size(Vec2::new(800.0, 600.0)).build_ui_state(
         |ui, state| {
             let button = Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(100.0, 30.0));
-            let cells = [Cell { cmd: Cmd::Project, rect: button, salt: 0 },
-                         Cell { cmd: Cmd::Model, rect: button, salt: 1 }];
+            let cells = [Cell { cmd: Cmd::Project, rect: button },
+                         Cell { cmd: Cmd::Model, rect: button }];
             draw(ui, state, egui::Id::unique("example-menu"), &cells, ui.max_rect());
         }, state);
     harness.run();
