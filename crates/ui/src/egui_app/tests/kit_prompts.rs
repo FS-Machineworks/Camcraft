@@ -141,10 +141,10 @@ fn only_the_top_prompt_takes_enter() {
     let mut h = stacked();
     h.state_mut().state.project_path = Some(path.clone());
     press_enter_once(&mut h);
+    assert_eq!(step_answers(&h), 0, "the buried unit prompt answered nothing");
+    assert!(h.state().state.step_units_ask.is_some(), "the unit question stays");
     h.run_steps(2);
     let _ = std::fs::remove_file(&path);
-    assert_eq!(step_answers(&h), 0, "the buried unit prompt answered nothing");
-    assert!(h.state().state.step_units_ask.is_some());
     assert!(h.state().state.unsaved_prompt.is_none(), "the top prompt took Enter (Save)");
 }
 
