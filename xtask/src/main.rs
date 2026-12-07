@@ -97,6 +97,7 @@ mod plan;
 mod process_bump;
 mod queue;
 mod reviewed_heads;
+mod reviewed_heads_graphql;
 #[cfg(test)]
 mod reviewed_heads_tests;
 #[cfg(test)]
