@@ -14,10 +14,15 @@
 //! app::commands::face_to_size, app::mcp::face_to_size_tools (#3196),
 //! app::commands::align_model, app::mcp::model_align_tools (#4565),
 //! app::mcp::tool_catalog_tools (#3543).
+//! #5127 adds app::commands::duplicate_model and linked batch import through
+//! app::commands::linked_model_update and app::mcp::model_tools.
 
 mod common;
 #[path = "mcp/tips.rs"]
 mod tips;
+// #1511: stock soft-jaw presets, by command, MCP and script.
+#[path = "mcp/soft_jaw_presets.rs"]
+mod soft_jaw_presets;
 #[path = "mcp/add_tool_spindle_warning.rs"]
 mod add_tool_spindle_warning;
 #[path = "mcp/background_generate.rs"]
@@ -29,6 +34,9 @@ mod mcp_approach_distance;
 // #2443: the drill cycle word `deep` (G83).
 #[path = "mcp/drill_deep.rs"]
 mod drill_deep;
+// #5613: default Drill R plane clearance, MCP R-plane schema and on-face note.
+#[path = "mcp/drill_r_plane.rs"]
+mod drill_r_plane;
 #[path = "mcp/finish3d_direction.rs"]
 mod mcp_finish3d_direction;
 #[path = "mcp/finish3d_pass_start.rs"]
@@ -53,6 +61,8 @@ mod laser_profile;
 // #3012: pattern folders - commands, project file, MCP and the post.
 #[path = "mcp/model_groups.rs"]
 mod model_groups;
+#[path = "mcp/model_duplicate.rs"]
+mod model_duplicate;
 #[path = "mcp/pattern_folder.rs"]
 mod pattern_folder;
 #[path = "mcp/pattern_folder_law.rs"]
@@ -65,6 +75,11 @@ mod post_tools;
 // #3631: a 2D Pocket tool that no position fits, warned at edit time.
 #[path = "mcp/pocket_tool_fit.rs"]
 mod pocket_tool_fit;
+// #5182: an opening through a pocket floor is not an island.
+#[path = "mcp/pocket_floor_holes.rs"]
+mod pocket_floor_holes;
+#[path = "pocket_support/mod.rs"]
+mod pocket_support;
 // #3915: import_model's `changes` when it updates a model.
 #[path = "mcp/reimport_changes.rs"]
 mod reimport_changes;
@@ -98,12 +113,18 @@ mod contour_finish;
 // #3568: the Multi-Axis Deburr's Axis4 reads the machine's tilting rotary.
 #[path = "mcp/multiaxis_deburr_rotary.rs"]
 mod multiaxis_deburr_rotary;
+// #5639: the Deburr tilt cap and lean refused by name; their ranges listed.
+#[path = "mcp/multiaxis_deburr_range.rs"]
+mod multiaxis_deburr_range;
 // #3592: a setup's trunnion pivot and work datum.
 #[path = "mcp/setup_trunnion.rs"]
 mod setup_trunnion;
 // #5605: closed DXF sketch chains as area include / exclude boundaries.
 #[path = "mcp/area_sketch.rs"]
 mod area_sketch;
+// #5949: set_stock keeps the stock's placement; origin places it.
+#[path = "mcp/set_stock_placement.rs"]
+mod set_stock_placement;
 
 use camcraft_app::mcp::{self, Server};
 

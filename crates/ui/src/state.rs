@@ -20,10 +20,9 @@ use camcraft_app::commands::{
     ActivateSetup, SetSetupRelative, SetSetupStockSource, SetSetupWorkOffset, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
     ClearToolpath, CreateSetup, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
     EditOperationLinks, EditOperationParams, History, ImportModel,
-    MoveModel, PasteOperation, RegenerateAll, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel, SelectEntity, SetOperationGeometry,
+    MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel, SelectEntity, SetOperationGeometry,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
-    SetWorkMaterial, TagFixture, UntagFixture, ImportFixture,
-    UpdateModel, theme_of,
+    SetWorkMaterial, TagFixture, UntagFixture, theme_of,
 };
 use camcraft_app::geometry::{
     Point3, feature, quat_from_euler, quat_from_yaw, quat_to_euler, transform_point,
@@ -42,6 +41,12 @@ use camcraft_app::{machine, model, posting, project, world::new_world};
 
 #[path = "state_model_group.rs"]
 mod model_group_ui;
+#[path = "state_duplicate_model.rs"]
+mod duplicate_model_ui;
+#[path = "state_linked_import.rs"]
+mod linked_import_ui;
+#[path = "state_import.rs"]
+mod import_ui;
 #[path = "state_per_op.rs"]
 mod per_op;
 #[path = "state_paste.rs"]
@@ -105,6 +110,8 @@ mod component_views;
 pub use component_views::{
     ComponentRow, ComponentViews, Derived as ComponentDerived, StackValues, StackView, SwapOffer, ViewBuilds, candidates,
 };
+#[cfg(test)]
+pub(crate) use component_views::innermost_overhang;
 #[path = "state_tool_list.rs"]
 mod tool_list;
 pub use tool_list::{ListBuilds, ToolHits, ToolListCache, ToolRow};
@@ -245,6 +252,7 @@ pub enum CommandKind {
     Redo,
     DeleteSelected,
     DeleteByName(String),
+    DuplicateModel(String),
     Select(Option<String>),
     ModelGroup(ModelGroupAction),
     FrameAll,
@@ -2065,6 +2073,9 @@ pub struct State {
     pub import_tool_holders: bool,
     /// #2428: check GitHub for a newer release once per day on startup.
     pub check_for_updates: bool,
+    /// #5892: the floating viewport toolbar's buttons by command-table id,
+    /// a per-user preference. `None` is the default set.
+    pub viewport_toolbar: Option<Vec<String>>,
     /// #2428: UTC Unix timestamp (seconds) of the last update check.
     pub last_update_check_utc: Option<u64>,
     /// #2428: strictly newer release discovered by the startup check (or test injection).
@@ -2091,13 +2102,6 @@ pub struct State {
     pub setup_name_draft: String,
     /// The window's pending dock ask (see [`PanelSetupAsk`]).
     pub panel_setup_ask: Option<PanelSetupAsk>,
-    /// #4483: each folded side pane, its open share and its split width
-    /// (`workspace::fold::PaneFolds`). View state, like the dock it belongs to.
-    pub(crate) pane_folds: Vec<(crate::egui_app::shell::Tab, f32, f32)>,
-    /// #5231 on #5230: the bottom edge (screen y) of the lowest fold pill
-    /// at the view's left, as the last frame drew it; `None` when no pill
-    /// stands there. The heights key card starts below it. View state.
-    pub(crate) left_pill_bottom: Option<f32>,
     /// The browser row whose retype menu stands open (M9.1): the op's
     /// name, anchored to its row and recomputed per frame like the
     /// ribbon's dropdowns - a frame fact, not a document fact; the
@@ -2153,6 +2157,8 @@ pub struct State {
     /// #2257: toolpath generation on a worker, for the viewport's
     /// progress overlay (`crate::gen_worker`).
     pub gen_jobs: crate::gen_worker::GenJobs,
+    /// #5504: the Issues card's Checks rows, keyed by their inputs.
+    pub(crate) checks_cache: crate::egui_app::issues_card::checks_cache::ChecksCache,
     /// Setup pane drafts (ephemeral; see [`StockUi`]).
     pub stock_ui: StockUi,
     pub wcs_ui: WcsUi,
@@ -2177,6 +2183,9 @@ pub struct State {
     /// #1874: a STEP import that waits for its length unit (the prompt
     /// shows while it is set). View state, never on the history.
     pub step_units_ask: Option<StepUnitsAsk>,
+    /// Later files that wait for their unit question, in the order they were
+    /// opened (#3659); each is asked after the answer to the one before.
+    pub step_units_waiting: std::collections::VecDeque<StepUnitsAsk>,
     /// #1874: the unit chosen for the next import of that file.
     pub(crate) step_units_next: Option<(PathBuf, camcraft_app::units::Unit)>,
     /// #1054: the STEP facet budget the next import runs under (an import
@@ -2288,6 +2297,8 @@ pub struct State {
     /// [`OpUi`]: the drafts rebuild on every sync, and a tab reset on
     /// Apply or on reselecting the same op would read as a bug.
     pub op_tab: usize,
+    /// The open fold groups of a plan-B operation page (#5502); view state.
+    pub op_groups: crate::op_groups::OpGroups,
     /// Whether Properties is the visible dock tab this frame.
     pub properties_shown: bool,
     pub tool_ui: ToolUi,
@@ -2380,6 +2391,8 @@ pub struct State {
     /// Display-only and ephemeral: never cached on the operation, freed
     /// with the refusal it belongs to.
     pub feedback_ghost: Option<camcraft_app::machining2d::Ghost>,
+    /// #5887: the Issues card's marked row and the ask to open it there.
+    pub issues_view: crate::issues_view::IssuesView,
     /// #2201: the resolved pick outlines, keyed by their inputs (the picks,
     /// each body's features and pose), not by a document counter.
     pub(crate) pick_highlight: crate::pick_highlight::HighlightCache,
@@ -2475,6 +2488,14 @@ impl UiTarget {
     }
 }
 
+fn timed_import_status(secs: f64, verb: &str, note: &str) -> String {
+    if secs >= 2.0 {
+        format!("{verb}{note} in {secs:.1}s")
+    } else {
+        format!("{verb}{note}")
+    }
+}
+
 impl State {
     #[must_use]
     pub fn new() -> Self {
@@ -2531,6 +2552,7 @@ impl State {
             properties_shown: true,
             geo_row_marked: Vec::new(),
             op_tab: 0,
+            op_groups: Default::default(),
             hidden_models: Vec::new(),
             model_groups: ModelGroupViewState::default(),
             dxf_units_prompt: None,
@@ -2595,6 +2617,7 @@ impl State {
             prefs_store: None,
             import_tool_holders: true,
             check_for_updates: true,
+            viewport_toolbar: None,
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),
@@ -2605,8 +2628,6 @@ impl State {
             panel_setups_open: false,
             setup_name_draft: String::new(),
             panel_setup_ask: None,
-            pane_folds: Vec::new(),
-            left_pill_bottom: None,
             tree_menu: None,
             retype_confirm: None,
             rename_draft: None,
@@ -2628,6 +2649,7 @@ impl State {
             import_queue: VecDeque::new(),
             link_watch: crate::model_link_watch::LinkWatch::default(),
             gen_jobs: crate::gen_worker::GenJobs::default(),
+            checks_cache: Default::default(),
             stock_ui: StockUi::default(),
             wcs_ui: WcsUi {
                 // Neutral highlight: center-middle, before any pick.
@@ -2642,6 +2664,7 @@ impl State {
             pocket_scan: PocketScan::default(),
             import_as_fixture: None,
             step_units_ask: None,
+            step_units_waiting: std::collections::VecDeque::new(),
             step_units_next: None,
             step_budget: StepBudgetUi::default(),
             vouch_by: String::new(),
@@ -2695,6 +2718,7 @@ impl State {
             feedback_ctx: None,
             feedback_at: None,
             feedback_ghost: None,
+            issues_view: Default::default(),
             pick_highlight: Default::default(),
             frame_cache: Default::default(),
         }
@@ -3705,6 +3729,7 @@ impl State {
                 }
                 Err(err) => self.refuse(ErrorScope::Setup, format!("delete failed: {err}")),
             },
+            CommandKind::DuplicateModel(name) => self.run_duplicate_model(&name),
             CommandKind::SetStock {
                 shape,
                 pos,
@@ -4141,35 +4166,10 @@ impl State {
             CommandKind::RegenerateAll => {
                 // Construction decides everything (validate early: each
                 // stale op's generator runs before anything is written),
-                // so an empty batch touches no history at all.
-                let command = RegenerateAll::new(&self.world);
-                let skipped: Vec<String> = command
-                    .skipped()
-                    .iter()
-                    .map(|(name, err)| format!("{name}: {err}"))
-                    .collect();
-                if command.is_empty() {
-                    match command.skipped().first() {
-                        Some((name, err)) => self.refuse(
-                            ErrorScope::Operation,
-                            format!("nothing regenerated - {name}: {err}"),
-                        ),
-                        None => self.status = "nothing is stale".to_owned(),
-                    }
-                } else {
-                    let n = command.regenerated();
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    self.status = if skipped.is_empty() {
-                        format!("regenerated {n} operation(s)")
-                    } else {
-                        format!(
-                            "regenerated {n} operation(s); {} skipped - {}",
-                            skipped.len(),
-                            skipped.join("; ")
-                        )
-                    };
-                }
+                // so an empty batch touches no history at all. In the
+                // interactive app its rounds run on a worker, as a single
+                // Generate does (`crate::gen_batch`).
+                self.regenerate_all();
             }
             CommandKind::CreateSetup { name, datum_from } => {
                 match CreateSetup::new(&self.world, name.as_deref(), datum_from.as_deref()) {
@@ -4624,119 +4624,6 @@ impl State {
         }
     }
 
-    /// Called on this thread when a worker result arrives (or inline
-    /// fallback completes). Execution stays a normal history command.
-    fn finish_import(&mut self, result: Result<ImportModel, CommandError>) {
-        // #662: the file a landed import came from joins the recent models.
-        let file = self.import_file.take();
-        let secs = self
-            .import_started
-            .take()
-            .map_or(0.0, |t| t.elapsed().as_secs_f64());
-        match result {
-            Ok(command) => {
-                // #2463: a file a model is linked to lands on that model,
-                // whatever the file is called. #3686: the link keeps its
-                // text (a relative link stays relative to the project).
-                let linked = file
-                    .as_deref()
-                    .and_then(|f| crate::model_link_watch::linked_to(&self.world, f, self.project_path.as_deref()));
-                let command = match linked {
-                    Some((linked, link)) => {
-                        let mut command = if linked == command.name { command } else { command.renamed(&linked) };
-                        if let Some(source) = command.source.as_mut() {
-                            // #3691: the folder the text is read against rides too.
-                            source.path = link.path;
-                            source.base = link.base;
-                        }
-                        command
-                    }
-                    None => command,
-                };
-                let name = command.name.clone();
-                // #1573 review: what the importer changed (a STEP face
-                // flipped to agree with its neighbours) is said by name.
-                let changed = if command.notes.is_empty() { String::new() } else { format!(" - {}", command.notes.join("; ")) };
-                let timed = |verb: &str, note: &str| {
-                    if secs >= 2.0 {
-                        format!("{verb} {name}{note} in {secs:.1}s")
-                    } else {
-                        format!("{verb} {name}{note}")
-                    }
-                };
-                // M3.1: a name that already carries a model is an UPDATE,
-                // not a silently-dropped re-import. The decision lives here,
-                // on the main thread, because only the world can say whether
-                // the name exists; the worker stayed world-blind on purpose.
-                // UpdateModel::new classifies further: setup furniture
-                // under this name is refused as Invalid, never overwritten.
-                // #339 slice 4: an import-as-fixture lands mesh and
-                // marker as ONE undo unit (`ImportFixture`) - one Ctrl+Z
-                // takes the whole import away.
-                if let Some(binding) = self.import_as_fixture.take() {
-                    match ImportFixture::new(&self.world, command, binding.as_deref()) {
-                        Ok(cmd) => {
-                            let verb = match cmd.update_summary() {
-                                Some(summary) => timed("updated", &format!(" ({summary})")),
-                                None => timed("imported", ""),
-                            };
-                            self.history.execute(&self.world, cmd);
-                            self.doc_version += 1;
-                            self.note_recent_model(file.as_deref());
-                            self.status = match &binding {
-                                Some(s) => format!("{verb}; marked as {s}'s fixture{changed}"),
-                                None => format!("{verb}; marked as a fixture{changed}"),
-                            };
-                        }
-                        Err(err) => self.refuse(ErrorScope::Setup, format!("fixture not imported: {err}")),
-                    }
-                    return;
-                }
-                if model::find_by_name(&self.world, &name).is_some() {
-                    let (coarse, budget, hole) = (command.coarse_mm, command.facet_budget, command.hole);
-                    match UpdateModel::new(&self.world, &name, command.mesh).map(|u| u.with_fidelity(coarse).with_file_tolerance(command.file_tolerance).with_hole(hole).with_budget(budget).with_step_source(command.step_source).with_source(command.source).with_source_faces(command.source_faces)) {
-                        Ok(upd) => {
-                            // #3915: with the picks that followed SolidCraft names.
-                            let summary = upd.summary();
-                            self.history.execute(&self.world, upd);
-                            self.doc_version += 1;
-                            self.note_recent_model(file.as_deref());
-                            self.status = format!("{}{changed}", timed("updated", &format!(" ({summary})")));
-                        }
-                        Err(err) => self.status = format!("import refused: {err}"),
-                    }
-                } else if self.refuse_model_group_name(&name) {} else {
-                    // Fresh model: the spawn path, unchanged.
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    self.note_recent_model(file.as_deref());
-                    self.status = format!("{}{changed}", timed("imported", ""));
-                }
-                // #864: an import kept coarser than promised is said, not
-                // only logged.
-                if let Some((e, chord)) = model::find_by_name(&self.world, &name)
-                    .and_then(|e| camcraft_app::model_fidelity::chord_of(&self.world, &e).map(|c| (e, c)))
-                {
-                    let said = camcraft_app::mesh_open::summary(&self.world, &e, chord);
-                    self.status = format!("{} - {said}", self.status);
-                }
-            }
-            // #1874: a STEP file that states no length unit is never read
-            // in a guessed one: ask for the unit, then import it again.
-            Err(CommandError::Import(camcraft_app::geometry::ImportError::StepUnitsMissing)) if file.is_some() => {
-                let as_fixture = self.import_as_fixture.take();
-                if let Some(path) = file {
-                    self.ask_step_units(path, as_fixture);
-                }
-            }
-            Err(err) => {
-                // A refused import-as-fixture must not tag the NEXT import.
-                self.import_as_fixture = None;
-                self.status = format!("import refused: {err}");
-            }
-        }
-    }
-
     /// Non-blocking worker check; call once per frame. Also starts the next
     /// queued import when the worker is free.
     fn poll_import(&mut self) {
@@ -4762,6 +4649,8 @@ impl State {
                 self.import_started = None;
                 self.status = String::from("import failed: worker lost");
                 diag_warn!("import: worker thread exited without a result");
+                // The questions that waited behind this import are not lost.
+                self.promote_step_units_question();
             }
             None => {}
         }
@@ -4793,8 +4682,9 @@ impl State {
     /// Drop any live/queued imports because the document is being replaced.
     /// A worker still running finishes in the background and discards itself.
     fn abandon_imports(&mut self) {
-        // #2257: a generation of the old document never lands in the new.
-        self.gen_jobs.abandon();
+        // #2257: a generation of the old document never lands in the new;
+        // #5504: nor do its job ends.
+        self.gen_jobs.replace_document();
         if self.import_rx.take().is_some() {
             diag_warn!("import: document changed; pending import discarded");
         }
@@ -4803,6 +4693,7 @@ impl State {
         self.import_started = None;
         self.import_as_fixture = None;
         self.step_units_ask = None;
+        self.step_units_waiting.clear();
         self.step_units_next = None;
     }
 
@@ -5063,11 +4954,7 @@ impl State {
             Err(err) => {
                 let reason = err.to_string();
                 self.status = format!("post refused: {reason}");
-                self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal {
-                    path,
-                    reason,
-                    doc_version: self.doc_version,
-                });
+                self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, path, reason));
             }
         }
     }
@@ -5151,16 +5038,9 @@ fn pick_mesh_file() -> Option<PathBuf> {
 /// async picker (#31) ask with the same one.
 fn mesh_dialog() -> crate::file_dialog::FileDialog {
     // STEP arrives tessellated through truck (mesh, not B-rep).
-    crate::file_dialog::FileDialog::new().add_filter("Mesh", MODEL_EXTENSIONS)
+    // #1876: the model files of this build (`model_files`).
+    crate::file_dialog::FileDialog::new().add_filter("Mesh", &crate::model_files::extensions())
 }
-
-/// The model files Model > Open and a viewport drop read, lower case. A
-/// Solidcraft `.sc`/`.solidcraft` imports its cached final body; the browser
-/// build does not read it, so its picker does not offer it.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) const MODEL_EXTENSIONS: &[&str] = &["stl", "obj", "step", "stp", "sc", "solidcraft"];
-#[cfg(target_arch = "wasm32")]
-pub(crate) const MODEL_EXTENSIONS: &[&str] = &["stl", "obj", "step", "stp"];
 
 fn project_dialog() -> crate::file_dialog::FileDialog {
     crate::file_dialog::FileDialog::new().add_filter("CamCraft Project", &["camproj"])
