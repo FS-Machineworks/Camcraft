@@ -12,8 +12,13 @@ impl State {
     /// previous pick made - only if it is still the newest - so a
     /// double-click is one undo step, never two.
     pub(crate) fn set_geometry(&mut self, name: &str, items: Vec<GeoSel>, replace: bool) {
+        // Only the step the first click of this very double-click made, on
+        // this very operation (#5890): `last_pick_entry` is cleared when a
+        // click makes no step, and carries the operation it was made on.
+        let prior = self.last_pick_entry.take();
         if replace
-            && let Some(id) = self.last_pick_entry.take()
+            && let Some((op, id)) = prior
+            && op == name
             && self.history.undo_if_top(&self.world, id)
         {
             self.doc_version += 1;
@@ -21,7 +26,7 @@ impl State {
         match SetOperationGeometry::new(&self.world, name, items) {
             Ok(command) => {
                 self.history.execute(&self.world, command);
-                self.last_pick_entry = self.history.top_id();
+                self.last_pick_entry = self.history.top_id().map(|id| (name.to_owned(), id));
                 self.doc_version += 1;
                 self.status = format!("geometry selection updated for {name}");
             }

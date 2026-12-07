@@ -1910,7 +1910,7 @@ pub struct State {
     pub pick_through: bool,
     /// The undo step the last geometry pick made (#5890): a double-click
     /// folds its second pick into it. View state, never saved.
-    pub last_pick_entry: Option<u64>,
+    pub last_pick_entry: Option<(String, u64)>,
     /// The bar's Move mode (#1198 b): the one selected part wears drag
     /// handles. View state like the pick-through toggle - not undoable,
     /// not saved; off by default so a plain click-drag still orbits.

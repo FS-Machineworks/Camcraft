@@ -213,3 +213,43 @@ fn a_double_click_in_the_do_not_touch_row_protects_the_band_once() {
     let two = h.state().state.op_ui.area.do_not_touch.picks.clone();
     assert!(matches!(two.as_slice(), [GeoSel { feature: FeatureSel::Patch(_), .. }]), "the band replaced the face: {two:?}");
 }
+
+/// A second Face operation beside the harness's `Op2`.
+fn add_op(h: &mut Harness<'static, ShellUi>, name: &str) {
+    let st = &mut h.state_mut().state;
+    let seed = model::find_by_name(&st.world, "Contour1").and_then(|e| model::operation_of(&st.world, &e)).expect("seed op");
+    st.pending.push_back(CommandKind::CreateOperation {
+        name: name.to_owned(),
+        tool: seed.tool.clone(),
+        src: SrcRef::Stock,
+        params: operation::retype_params(&seed.params, OpType::Face.ordinal()),
+    });
+    st.drain_actions();
+}
+
+fn open_op(h: &mut Harness<'static, ShellUi>, name: &str) {
+    crate::actions::target(&mut h.state_mut().state, UiTarget::Operation(name.to_owned()));
+    h.run();
+}
+
+/// mkinney's review probe: the first click of a double-click is refused
+/// ("already selected"), so it makes no step - and the second click must not
+/// undo the newest step of ANOTHER operation.
+#[test]
+fn a_double_click_whose_first_click_made_no_step_undoes_nothing_of_another_operation() {
+    let (mut h, op2) = harness();
+    add_op(&mut h, "Op3");
+    open_op(&mut h, "Op3");
+    click(&mut h, top(), Mods::default());
+    assert!(matches!(picks(&h, "Op3").as_slice(), [GeoSel { feature: FeatureSel::Face(_), .. }]), "Op3 holds the top face");
+    open_op(&mut h, &op2);
+    click(&mut h, fillet(), Mods::default());
+    let op2_before = picks(&h, &op2);
+    assert_eq!(op2_before.len(), 1, "Op2 holds its fillet");
+    open_op(&mut h, "Op3");
+    click(&mut h, top(), Mods { command: true, ..Default::default() }); // already selected: no step
+    click(&mut h, top(), Mods { command: true, double: true, ..Default::default() });
+    let op3 = picks(&h, "Op3");
+    assert!(matches!(op3.as_slice(), [GeoSel { feature: FeatureSel::Patch(_), .. }]), "Op3 holds the band: {op3:?}");
+    assert_eq!(picks(&h, &op2), op2_before, "Op2's newest pick step was left alone");
+}

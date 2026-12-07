@@ -273,6 +273,12 @@ pub fn queue_feature_pick(state: &mut State, pick: GeoSel, append: bool) {
 /// pick that overlaps what the list holds (a face of a picked tangent
 /// band, or the band over faces already picked) never doubles a face.
 pub fn queue_feature_pick_as(state: &mut State, pick: GeoSel, append: bool, replace: bool) {
+    // A fresh pick forgets the step of the last one; it is set again only
+    // when this pick makes a step, so a double-click whose first click made
+    // none (already selected, refused) folds into nothing (#5890).
+    if !replace {
+        state.last_pick_entry = None;
+    }
     let name = state.op_ui.name.clone();
     if name.is_empty() {
         state.status = String::from("open an operation first - geometry picks fill the open one");
