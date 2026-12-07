@@ -96,6 +96,8 @@ pub enum NcFindingKind {
     RapidInPart,
     /// A rapid move in the remaining stock.
     RapidInStock,
+    /// A rapid the station budget did not finish (#6030).
+    RapidNotJudged,
     /// The shank or holder in the target model.
     Body,
     /// The tool, holder or spindle in a fixture or the table.

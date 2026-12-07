@@ -322,6 +322,11 @@ pub enum Warning {
     /// Rapid `move` travels through stock: under the clearance plane,
     /// or (#2121) at it under the stock top.
     RapidInStock { at: usize },
+    /// Rapid `at` was not probed to the end (#6030). The program station
+    /// budget is spent, or this one segment asks for more stations than
+    /// the per-segment cap. This is not a conviction that the rapid hits
+    /// stock. It holds the post: an unjudged rapid is never clean.
+    RapidNotJudged { at: usize },
     /// The tool assembly meets the finished part on rapid move `at` (#3520).
     RapidInPart { at: usize },
     /// #2901: the path starts at `height_mm`, under the `top_mm` of the
@@ -556,6 +561,9 @@ impl core::fmt::Display for Warning {
             ),
             Warning::RapidInStock { at } => {
                 write!(f, "rapid move {at} travels through stock (below the clearance plane, or at it below the stock top)")
+            }
+            Warning::RapidNotJudged { at } => {
+                write!(f, "rapid move {at} was not judged (station budget spent)")
             }
             Warning::RapidInPart { at } => {
                 write!(f, "tool meets the part on rapid move {at}")

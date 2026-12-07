@@ -359,6 +359,9 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             Warning::EngagementExceeded { .. } => (230, false),
             // #5681: a plunge of a tool that is not centre-cutting into stock - holds the post.
             Warning::CenterCutPlunge { .. } => (231, false),
+            // #6030: the station budget stopped before this rapid was
+            // judged. It holds the post, and it is not a stock hit.
+            Warning::RapidNotJudged { .. } => (232, false),
             // A lathe holder's rub (#369) splits part from stock too.
             Warning::HolderHit { part, .. } => (212 + *part as u8, false),
         }
@@ -373,6 +376,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::HolderHit { at, .. }
             | Warning::SweepHit { at, .. }
             | Warning::RapidInStock { at }
+            | Warning::RapidNotJudged { at }
             | Warning::CenterCutPlunge { at }
             | Warning::RapidInPart { at }
             | Warning::UndercutLift { at }
