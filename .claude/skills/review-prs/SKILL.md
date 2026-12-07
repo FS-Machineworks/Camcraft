@@ -13,7 +13,10 @@ approves, merges or pushes: the merger merges under AGENTS.md "Merge law";
 an ordinary outside pull request and not high risk (a `fix`, `perf`,
 `refactor`, `feat` or `docs`; its author is not a collaborator) waits for
 `mkinney` or `qsmits`, who merge it themselves, and any other outside pull
-request waits for the maintainer, who merges it by hand.
+request waits for the maintainer, who merges it by hand. The merger can also
+merge an outside pull request after a clean outside audit (AGENTS.md
+**Outside audit**, **Outside merge by the merger**); the agent of the review
+does not write that audit.
 
 A review counts by its evidence and by the independence of its agent
 (AGENTS.md **Review tier**, **Each record names its agent**). The model and
