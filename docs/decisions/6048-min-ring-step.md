@@ -97,3 +97,27 @@ Zigzag step. The "what it would cost to change later" above describes
 the first round's `matches!` scoping; the door is unscoped now, so
 lowering or removing `MIN_STEP` is the only way to re-open the zero-word
 post.
+
+4. **The continuous .nc stays byte-identical.** Under WRITE_GOLDEN the
+   committed `examples/first-continuous-4axis-part.nc` moved 3 lines
+   (`A-54.141` -> `A-54.14`): a 0.001-degree rounding tie that
+   `wrapped_nc::compare` tolerates by name ("allow one 0.001-degree
+   step ... All other text remains exact"), and the test's own comment
+   says a saved toolpath can differ in a last digit. The #5789 bump kept
+   every .nc byte-identical, so this drift is reverted; only the
+   .camproj stamp moves.
+5. **The rebuilds' non-stamp lines stay.** `cargo xtask catalog` also
+   wrote the current save-path output the committed projects lagged:
+   `"max_tool_number": 1000` (wrapped.camproj, first-4axis-part.camproj)
+   and the R-plane hole-top note strings (hole-work.camproj). The project
+   comparison (`continuous_project::compare`) requires equal key sets, so
+   a stamp-only edit of those files would fail the posting tests; the
+   rebuild output is the sanctioned form. No catalog .nc moved.
+6. **main moved under the branch; the two affected catalogs are
+   regenerated after the merge.** origin/main advanced to 3627077b0:
+   #5619 changed the stepover values of adaptive-pocket and indexed and
+   rebuilt their caches (no stamp bump - main stays at 5). The branch
+   merges it; `cargo xtask catalog` runs again on the merged tree so the
+   v6 stamps of those two files sit on #5619's new parameters. The other
+   17 catalog files and the three first-part projects are untouched by
+   that merge and keep the recapture committed before it.
