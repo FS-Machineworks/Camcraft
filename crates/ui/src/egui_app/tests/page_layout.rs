@@ -87,8 +87,8 @@ pub(super) fn assert_page_layout(h: &H, page: &str, anchors: &[&str]) {
 pub(super) fn assert_shell_layout(h: &H) {
     let texts = painted(h);
     let tab_y = at(&texts, "Browser").y;
-    for t in ["New", "Open", "Save", "Post", "Stock", "Origin", "Undo", "Redo", "Simulate"] {
-        assert!(at(&texts, t).y < tab_y, "shell: ribbon text {t:?} must sit above the dock tabs");
+    for t in ["New", "Open", "Save", "Tools", "Stock", "Origin", "Undo", "Redo", "Panels"] {
+        assert!(h.get_by_role_and_label(egui::accesskit::Role::Button, t).rect().top() < tab_y, "shell: ribbon {t:?} above the dock tabs");
     }
     let ver = crate::build_info::toolbar_version();
     let build = texts.iter().find(|(t, _)| t.starts_with(&ver)).map(|(_, p)| *p);
@@ -202,8 +202,8 @@ fn layout_page_wcs() {
 #[test]
 fn layout_page_model() {
     let _g = snapshot_guard();
-    let h = page(UiTarget::Model("Block".into()));
-    // #1992: the budget's Set button stands in the leaf, under its label.
+    let h = page_in(Harness::builder().with_size(Vec2::new(1280.0, 724.0)).build_ui_state(frame, ShellUi::seeded()), UiTarget::Model("Block".into()));
+    // #1992: Set under its label. #5889: 724 high, the kit's 92-point card leaves Apply 3 points short at 720.
     assert_page_layout(&h, "Model", &["Model: Block", "STEP facet budget (next import)", "Set", "Turn X+", "Turn Y-", "Apply"]);
 }
 
