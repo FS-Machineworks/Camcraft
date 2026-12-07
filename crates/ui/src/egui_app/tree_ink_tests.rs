@@ -16,12 +16,41 @@ const THEMES: [(&str, Tokens); 2] = [("dark", Tokens::DARK), ("light", Tokens::L
 #[test]
 fn tree_row_ink_clears_body_contrast_on_every_row_ground() {
     let ctx = egui::Context::default();
-    let t = solidcraft_theme::Tokens::get();
-    for (ground, bg) in [("panel", t.panel), ("hover", t.hover)] {
-        let body = contrast::ratio(glyph_ink(&ctx, false, false), bg);
-        assert!(body >= contrast::BODY, "a row glyph on the kit {ground} reads {body:.2}:1");
-        let dim = contrast::ratio(glyph_ink(&ctx, false, true), bg);
-        assert!(dim >= contrast::DIM, "a hidden row glyph on the kit {ground} reads {dim:.2}:1");
+    for (name, dark) in [("dark", true), ("light", false)] {
+        let _theme = KitTheme::set(dark);
+        let t = solidcraft_theme::Tokens::get();
+        let accent = solidcraft_theme::TabAccent::current(&ctx);
+        for (ground, bg) in [("panel", t.panel), ("hover", t.hover)] {
+            let body = contrast::ratio(glyph_ink(&ctx, false, false), bg);
+            assert!(body >= contrast::BODY, "{name}: a row glyph on the kit {ground} reads {body:.2}:1");
+            let dim = contrast::ratio(glyph_ink(&ctx, false, true), bg);
+            assert!(dim >= contrast::DIM, "{name}: a hidden row glyph on the kit {ground} reads {dim:.2}:1");
+        }
+        // The selected row's glyph (an icon mark: the 3:1 tier) on the
+        // kit's selection grounds, hidden or not.
+        for (ground, bg) in [("selected_bg", t.selected_bg), ("accent_soft", accent.soft)] {
+            for hidden in [false, true] {
+                let r = contrast::ratio(glyph_ink(&ctx, true, hidden), bg);
+                assert!(r >= contrast::DIM, "{name}: a selected glyph (hidden={hidden}) on the kit {ground} reads {r:.2}:1");
+            }
+        }
+    }
+}
+
+/// Puts the kit's theme (a per-thread state) to one appearance and back.
+struct KitTheme(bool);
+
+impl KitTheme {
+    fn set(dark: bool) -> Self {
+        let before = solidcraft_theme::is_dark();
+        solidcraft_theme::set_dark(dark);
+        Self(before)
+    }
+}
+
+impl Drop for KitTheme {
+    fn drop(&mut self) {
+        solidcraft_theme::set_dark(self.0);
     }
 }
 

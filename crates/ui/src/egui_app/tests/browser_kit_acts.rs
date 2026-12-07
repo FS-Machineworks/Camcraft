@@ -100,3 +100,34 @@ fn f2_on_a_model_group_asks_for_its_rename() {
     h.run_steps(3);
     assert_eq!(take(&mut h), vec![Act::Rename(0)], "F2 asks CamCraft's own name field (Rename::Host)");
 }
+
+/// Decision 7: a drop into the middle of an operation row lands after it
+/// (`after: true`); a drop on its top quarter lands before it.
+#[test]
+fn a_drop_into_an_operation_row_lands_after_it_and_a_drop_on_its_top_before_it() {
+    for (fraction, after) in [(0.5, true), (0.75, true), (0.25, false)] {
+        let rows = vec![row("A", tree_rows::Kind::Op, 1), row("B", tree_rows::Kind::Op, 1)];
+        let leaves = vec![Leaf::Op("A".into()), Leaf::Op("B".into())];
+        let setups: HashMap<usize, Option<String>> = HashMap::from([(0, Some("S".into())), (1, Some("S".into()))]);
+        let mut h = Harness::builder().with_size(Vec2::new(300.0, 240.0)).build_ui_state(
+            move |ui, (state, acts): &mut (BrowserState, Vec<Act>)| {
+                let (_, next) = browser_kit::show(ui, state, &rows, &leaves, &setups, None);
+                acts.extend(next);
+            },
+            (BrowserState::default(), Vec::new()),
+        );
+        h.run_steps(3);
+        let a = h.get_by_label("Browser: A").rect();
+        let b = h.get_by_label("Browser: B").rect();
+        let (from, to) = (a.center(), egui::pos2(b.center().x, b.top() + b.height() * fraction));
+        let press = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        for event in [Event::PointerMoved(from), press(from, true), Event::PointerMoved(to)] {
+            h.input_mut().events.push(event);
+            h.run_steps(3);
+        }
+        h.input_mut().events.push(press(to, false));
+        h.run_steps(3);
+        let moves: Vec<Act> = take(&mut h).into_iter().filter(|a| matches!(a, Act::Move { .. })).collect();
+        assert_eq!(moves, vec![Act::Move { source: 0, target: 1, after }], "a drop at {fraction} of the row");
+    }
+}
