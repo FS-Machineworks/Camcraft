@@ -8,7 +8,6 @@
 //! Provenance: our own tests over our own menus; no vendor material.
 
 use egui::accesskit::Role;
-use egui_kittest::kittest::NodeT;
 
 use super::*;
 
