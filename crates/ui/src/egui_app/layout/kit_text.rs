@@ -3,9 +3,10 @@
 //! control reads its id. The kit keeps the FIRST catalog list installed in
 //! a process and ignores a later one, so CamCraft has exactly one list:
 //! this file. Each kit surface adds its ids to `ENGLISH` and to `KIT_IDS`
-//! here, never a catalog of its own. #5957: the Settings window (the kit's
-//! Preferences window): its search field, its empty result, Restore page
-//! defaults and the title bar's close button.
+//! here, never a catalog of its own. #5963: the view compass's hover
+//! text. #5957: the Settings window (the kit's Preferences window): its
+//! search field, its empty result, Restore page defaults and the title
+//! bar's close button.
 //! Provenance: our own words for the ids that the kit's public API asks
 //! for; no SolidCraft catalog text copied.
 
@@ -13,6 +14,7 @@ use solidcraft_ui_text::Catalog;
 
 /// The one English list, one block of ids for each kit surface.
 const ENGLISH: &str = r#"{
+  "ui.view_compass_tip": "View from {axis}. Click again to reverse. Drag to orbit.",
   "prefs.search": "Search settings",
   "prefs.search_empty": "No setting matches",
   "prefs.restore_page_defaults": "Restore page defaults",
@@ -22,10 +24,10 @@ const ENGLISH: &str = r#"{
 /// Every id that a kit surface CamCraft draws reads, by surface. The test
 /// below holds each one to a word, so no control shows a raw id.
 #[cfg(test)]
-const KIT_IDS: &[(&str, &[&str])] = &[(
-    "Settings window (prefs_window, #5957)",
-    &["prefs.search", "prefs.search_empty", "prefs.restore_page_defaults", "ui.close"],
-)];
+const KIT_IDS: &[(&str, &[&str])] = &[
+    ("View compass (view_compass, #5963)", &["ui.view_compass_tip"]),
+    ("Settings window (prefs_window, #5957)", &["prefs.search", "prefs.search_empty", "prefs.restore_page_defaults", "ui.close"]),
+];
 
 static EN: Catalog = Catalog::new("en", "English", ENGLISH);
 static CATALOGS: [&Catalog; 1] = [&EN];
@@ -40,9 +42,8 @@ pub(crate) fn ensure_installed() {
 mod tests {
     use super::KIT_IDS;
 
-    /// The string ids that CamCraft's own code passes to the kit's text
-    /// calls (`tr_by_id`, `tr_label`, `format`).
-    fn ids_in_our_calls() -> Vec<String> {
+    /// Every `.rs` file of the crate's sources, with its text.
+    fn sources() -> Vec<(std::path::PathBuf, String)> {
         let mut out = Vec::new();
         let mut dirs = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
         while let Some(dir) = dirs.pop() {
@@ -52,17 +53,40 @@ mod tests {
                     dirs.push(path);
                 } else if path.extension().is_some_and(|x| x == "rs") {
                     let text = std::fs::read_to_string(&path).unwrap_or_default();
-                    for call in ["solidcraft_ui_text::tr_by_id(\"", "solidcraft_ui_text::tr_label(\"", "solidcraft_ui_text::format(\""] {
-                        for part in text.split(call).skip(1) {
-                            if let Some((id, _)) = part.split_once('"') {
-                                out.push(id.to_owned());
-                            }
-                        }
+                    out.push((path, text));
+                }
+            }
+        }
+        out
+    }
+
+    /// The string ids that CamCraft's own code passes to the kit's text
+    /// calls (`tr_by_id`, `tr_label`, `format`).
+    fn ids_in_our_calls() -> Vec<String> {
+        let mut out = Vec::new();
+        for (_, text) in sources() {
+            for call in ["solidcraft_ui_text::tr_by_id(\"", "solidcraft_ui_text::tr_label(\"", "solidcraft_ui_text::format(\""] {
+                for part in text.split(call).skip(1) {
+                    if let Some((id, _)) = part.split_once('"') {
+                        out.push(id.to_owned());
                     }
                 }
             }
         }
         out
+    }
+
+    /// The kit keeps the first catalog list installed: one install, here,
+    /// so no surface's words can lose to another list.
+    #[test]
+    fn the_catalog_is_installed_from_one_place() {
+        let call = ["solidcraft_ui_text", "::install("].concat();
+        let places: Vec<_> = sources()
+            .into_iter()
+            .filter(|(_, text)| text.contains(&call))
+            .map(|(path, _)| path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+            .collect();
+        assert_eq!(places, ["kit_text.rs"], "one catalog list for the process");
     }
 
     #[test]

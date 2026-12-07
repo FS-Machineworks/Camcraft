@@ -68,16 +68,17 @@ a small adapter (`settings_rows::row`) that makes the kit's public
 row is found by its label or its help; a page's name finds its rows.
 
 **Words.** The kit reads its own words by id (`prefs.search`,
-`prefs.search_empty`, `prefs.restore_page_defaults`, `ui.close`). CamCraft
-installs a small English catalog of its own words for them
-(`layout/kit_text.rs`), through the new direct dependency
-`solidcraft-ui-text` (same pin as the kit, already in the lock through the
-kit). The kit keeps the FIRST catalog list installed in a process, so
-CamCraft has one list: `layout/kit_text.rs`, one block of ids for each kit
-surface, and a test that every id a kit surface we draw reads (and every
-id our own code passes to the kit's text calls) has a word. PRs #6026 and
-#6035 add the same dependency and catalogs of their own; this PR merges
-after them and moves their entries into the one list.
+`prefs.search_empty`, `prefs.restore_page_defaults`, `ui.close`). The kit
+keeps the FIRST catalog list installed in a process, so CamCraft has one
+list: `layout/kit_text.rs`, one block of ids for each kit surface, and
+the one `solidcraft_ui_text::install` call. #6035 (the view compass) came
+to main with a catalog of its own in `viewport_hud.rs`; this PR moves its
+entry into the one list and has the compass install that list. Tests:
+every id a kit surface we draw reads (and every id our own code passes
+to the kit's text calls) has a word, and the crate installs a catalog
+from one place only. The dependency `solidcraft-ui-text` is main's (it
+came with #6035); this PR adds no Cargo change. #6026, when it lands,
+adds its ids to the same list.
 
 **Unavoidable deviations, listed.**
 - Enter in the window does not press OK: the kit's Preferences window
