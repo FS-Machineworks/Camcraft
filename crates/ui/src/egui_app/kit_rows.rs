@@ -59,7 +59,7 @@ pub(crate) fn rows(ui: &mut Ui, spec: &Spec<'_>, sections: &[Section]) -> Option
         table.headers(ui, |_, _| false);
         for (s, keys) in sections.iter().zip(&keys) {
             if !s.label.is_empty() {
-                let fold = egui::Id::new((spec.id, "fold", &s.key));
+                let fold = ui.scope_id().with((spec.id, "fold", &s.key));
                 let mut open = ui.data_mut(|d| *d.get_temp_mut_or(fold, true));
                 if table.group(ui, &s.key, &s.label, s.rows.len(), &mut open).changed() {
                     ui.data_mut(|d| d.insert_temp(fold, open));
