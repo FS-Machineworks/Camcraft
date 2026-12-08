@@ -228,7 +228,8 @@ fn unread(e: &GcodeError, text: &str) -> Report {
         | GcodeError::InvalidArc { line, .. }
         | GcodeError::InvalidCycle { line, .. }
         | GcodeError::InvalidModal { line, .. }
-        | GcodeError::OutOfRange { line, .. }
-        | GcodeError::CutterComp { line, .. } => malformed(*line),
+        | GcodeError::OutOfRange { line, .. } => malformed(*line),
+        // A G41/G42 program the reader refuses fails `readable`: a refused program never reads as passed.
+        GcodeError::CutterComp { line, .. } => malformed(*line),
     }
 }

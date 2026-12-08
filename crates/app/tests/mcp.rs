@@ -25,6 +25,8 @@ mod tips;
 mod soft_jaw_presets;
 #[path = "mcp/add_tool_spindle_warning.rs"]
 mod add_tool_spindle_warning;
+#[path = "mcp/cutting_default_machine.rs"]
+mod cutting_default_machine;
 #[path = "mcp/background_generate.rs"]
 mod background_generate;
 #[path = "mcp/background_streams.rs"]
@@ -34,6 +36,9 @@ mod mcp_approach_distance;
 // #2443: the drill cycle word `deep` (G83).
 #[path = "mcp/drill_deep.rs"]
 mod drill_deep;
+// #5613: default Drill R plane clearance, MCP R-plane schema and on-face note.
+#[path = "mcp/drill_r_plane.rs"]
+mod drill_r_plane;
 #[path = "mcp/finish3d_direction.rs"]
 mod mcp_finish3d_direction;
 #[path = "mcp/finish3d_pass_start.rs"]

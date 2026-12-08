@@ -15,8 +15,8 @@
 //! live once. At M-g imgui retired and this is the shell
 //! (docs/spike-egui-go-no-go.md, migration law); the generators, commands
 //! and persistence underneath were shared and untouched throughout. Since
-//! M1.5 the viewport wears its corner furniture - `viewcube` owns the
-//! cube's drawing, its face/edge/corner pick law and the nav bar, and
+//! M1.5 the viewport wears its corner furniture - `viewport_hud` hosts the
+//! kit's view compass (#5963), the hud layout and the nav bar, and
 //! keeps the gesture-eating rule (a press on the furniture arms nothing)
 //! in one place.
 //! Provenance: our own code, from our own spike.
@@ -103,6 +103,7 @@ pub(crate) mod machine_editor;
 mod machine_edm;
 // #548: the sinker EDM section of the Machine window.
 mod machine_edm_editor;
+mod kit_table;
 mod machine_grid;
 // pub(crate) for the same reason: `State::post_refusal` names its type.
 pub(crate) mod post_refusal;
@@ -129,7 +130,6 @@ mod painted;
 mod sim_steps;
 // #5506: the Simulate playback card at the bottom of the view.
 mod playback_card;
-mod ribbon_cell;
 mod tree_badges;
 pub(crate) mod tree_state;
 mod tree_glyphs;
@@ -275,6 +275,7 @@ mod turning_more_page;
 mod thread_infeed_page;
 mod turning_page;
 // #107: Save / Don't Save / Cancel over unsaved changes.
+mod kit_prompt;
 mod unsaved_prompt;
 // #1874: the length unit of a STEP file that states none.
 pub(crate) mod step_units_prompt;
@@ -332,12 +333,14 @@ pub mod theme_files;
 // pub(crate) past egui_app: the crate-level law tests read the scene
 // digest straight (the imgui panels' fold checks moved there at M-g), and
 // the view cube's pick law straight.
-pub(crate) mod viewcube;
+pub(crate) mod viewport_hud;
 pub(crate) mod viewport_bar;
 pub(crate) mod display_menu;
 pub(crate) mod move_handles;
 pub(crate) mod turn_handles;
 pub(crate) mod viewport_layout;
+pub(crate) mod viewport_touch;
+pub(crate) mod viewport_trackpad;
 // #5231 (revD slice 5): the hint line under the Display pill and the
 // heights key card at the view's top-left.
 pub(crate) mod viewport_hint;
@@ -407,6 +410,8 @@ mod after_op_tests;
 mod program_info_tests;
 #[cfg(test)]
 mod post_dialog_tests;
+#[cfg(test)]
+mod post_dialog_keys_tests;
 #[cfg(test)]
 mod post_dialog_overflow_tests;
 #[cfg(test)]
