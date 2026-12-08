@@ -363,7 +363,7 @@ fn op_row(
     // The kind word left the row (#5498): it rides the hover text, the icon
     // says it too. The state is the fixed column, not part of the suffix.
     let suffix = format!("{review}{warn_text}{flow}").trim_start().to_owned();
-    let problem = operation::tool_gate::tool_problem_of(w, entity);
+    let problem = camcraft_app::operation::tool_gate::tool_problem_of(w, entity);
     let mut state_col = row_state(op_state.word, &kind, problem.as_deref());
     // #4480: a failed op names its reason on the hover text, as a blocked one does.
     if problem.is_none()
