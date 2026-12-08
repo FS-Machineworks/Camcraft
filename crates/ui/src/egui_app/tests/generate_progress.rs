@@ -67,7 +67,8 @@ fn a_refusal_ends_the_overlay_and_keeps_its_message() {
     h.run_steps(2);
     assert!(overlay(&h).is_none(), "a refusal ends the overlay");
     let said = status(&h);
-    assert!(said.starts_with("generate failed:") && said.contains("Contour1: the test refuses it"), "{said}");
+    // #5887: a stored failure is told in the Issues card; the bar points there.
+    assert!(said.contains("Contour1 failed - see Issues") && !said.contains("the test refuses it"), "{said}");
 }
 
 #[test]
@@ -192,7 +193,7 @@ fn cancel_drops_a_running_regenerate_all() {
 
 #[test]
 fn the_overlay_text_counts_a_batch() {
-    let one = GenProgress { label: "Adaptive1".into(), index: 1, total: 1, secs: 3.2 };
+    let one = GenProgress { label: "Adaptive1".into(), index: 1, total: 1, secs: 3.2, ..GenProgress::default() };
     assert_eq!(overlay_text(&one), "Generating Adaptive1 - 3 s");
     let many = GenProgress { index: 2, total: 5, ..one };
     assert_eq!(overlay_text(&many), "Generating Adaptive1 (2 of 5) - 3 s");

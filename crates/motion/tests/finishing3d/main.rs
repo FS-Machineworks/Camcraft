@@ -20,3 +20,5 @@ mod finish3d_waterlines;
 mod link_clear;
 mod refusal_ghost_frames;
 mod scallop_ceiling;
+
+mod refused_waterline_entry;
