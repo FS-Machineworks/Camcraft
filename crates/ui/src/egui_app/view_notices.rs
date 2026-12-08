@@ -25,7 +25,7 @@ pub(super) use toasts::{DETAILS, RELEASE_NOTES, STATUS_SECONDS};
 const GAP: f32 = 8.0;
 
 fn rects_id() -> Id {
-    Id::new("view-notices-rects")
+    Id::unique("view-notices-rects")
 }
 
 /// Does a notice of the last frame cover `pos`? The viewport's pointer

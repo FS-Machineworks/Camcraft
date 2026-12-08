@@ -69,7 +69,7 @@ fn refusal(ui: &Ui, free: Rect, state: &mut State) -> Option<toast::Shown> {
 
 /// The status message; a refusal stays until it is closed or replaced.
 fn status(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
-    let id = Id::new("view-notices-status");
+    let id = Id::unique("view-notices-status");
     let mut st: StatusToast = ui.ctx().data(|d| d.get_temp(id)).unwrap_or_default();
     if st.text != state.status {
         let alert = status_alert::is_alert(state);
@@ -98,7 +98,7 @@ fn status(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
 fn update(ui: &Ui, free: Rect, state: &mut State) -> Option<toast::Shown> {
     update_notice::take_browser_result(ui.ctx(), state);
     let info = update_notice::visible_update(state)?.clone();
-    let id = Id::new("view-notices-update-closed");
+    let id = Id::unique("view-notices-update-closed");
     if ui.ctx().data(|d| d.get_temp::<String>(id)).as_deref() == Some(info.version.as_str()) {
         return None;
     }

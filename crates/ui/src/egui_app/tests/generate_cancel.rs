@@ -114,7 +114,7 @@ fn a_real_worker_cancelled_at_once_leaves_no_toolpath() {
 /// #5955: the reading of the kit progress meter in the progress card
 /// ("40%"), from its AccessKit progress node.
 fn meter(h: &Harness<'static, ShellUi>) -> Option<String> {
-    h.query_all_by_role(egui::accesskit::Role::ProgressIndicator).find_map(|n| n.accesskit_node().label().map(str::to_owned))
+    h.query_all_by_role(egui::accesskit::Role::ProgressIndicator).find_map(|n| n.accesskit_node().label())
 }
 
 #[test]
