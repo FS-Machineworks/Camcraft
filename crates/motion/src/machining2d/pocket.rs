@@ -9,6 +9,7 @@ use crate::geo2d::Region;
 use crate::geometry::Point3;
 use crate::links::Links;
 
+use crate::machining3d::LevelSeam;
 use super::corner_relief::{CornerRelief, ResolvedRelief, plan_corner_reliefs};
 use super::face::GenError;
 use super::arcs::ARC_FIT_TOL;
@@ -247,6 +248,19 @@ pub fn pocket_started_on(
     relief: &CornerRelief,
     side: &StartSide,
 ) -> Result<Toolpath, GenError> {
+    pocket_seated_on(region, p, holes, relief, side, &LevelSeam::default())
+}
+
+/// [`pocket_started_on`] with each level's rings seated under the 2D
+/// Offset's picks (#3325, `offset_picks`); an empty seam changes nothing.
+pub(super) fn pocket_seated_on(
+    region: &Region,
+    p: &PocketParams,
+    holes: &[PreHole],
+    relief: &CornerRelief,
+    side: &StartSide,
+    seam: &LevelSeam,
+) -> Result<Toolpath, GenError> {
     p.validate()?;
     relief.validate()?;
     if region.is_empty() {
@@ -259,7 +273,7 @@ pub fn pocket_started_on(
         return Err(GenError::Invalid("pocket is narrower than the tool".into()));
     }
     let plan = plan_corner_reliefs(region, &center, off, relief)?;
-    pocket_over_with_relief(region, &center, p, Vec::new(), false, holes, &plan.reliefs, side)
+    pocket_over_with_relief(region, &center, p, Vec::new(), false, holes, &plan.reliefs, side, seam)
 }
 
 /// The pocket passes over a given cutter-center area: [`pocket`]'s body
@@ -281,6 +295,7 @@ pub(super) fn pocket_over_with_relief(
     holes: &[PreHole],
     corner_reliefs: &[ResolvedRelief],
     side: &StartSide,
+    seam: &LevelSeam,
 ) -> Result<Toolpath, GenError> {
     // Auto commits to a shape here, from the region's own outline - the
     // outermost loop (largest area; holes and islands never decide the
@@ -370,6 +385,7 @@ pub(super) fn pocket_over_with_relief(
                 _ => super::ring_links::for_side(side, strategy, p.tool_diameter * 0.5, None)?,
             },
             air,
+            seam: *seam,
         },
     )
 }

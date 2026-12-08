@@ -773,6 +773,20 @@ between them. The choice changes only the start side and the ring order:
 Each cut of the full tool width is named on the path. Read these notes
 before you post.
 
+**Start point and Exit point** (Lead in / Lead out tab) set where each
+level enters and leaves. Type model X and Y, or click **Pick start** or
+**Pick exit** and then click the viewport.
+
+- The first ring of each level starts at its point nearest the start
+  point. The entry goes down there. **Pass starts at** selects which
+  ring is first.
+- The last ring of each level runs on to its point nearest the exit
+  point, and the tool lifts there.
+- A point can be up to 1.5 tool diameters from its ring. A farther point,
+  or an entry that does not fit there, is refused by name. The point is
+  not moved.
+- A tilted (3+2) 2D Offset does not take these points.
+
 **Approach distance** (**Lead in / Lead out** tab, group **Approach**)
 applies when **Pass starts at** is **Inside** or **Outside**. It is the
 distance outside the stock edge at which the tool goes down to the cut
