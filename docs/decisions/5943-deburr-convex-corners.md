@@ -39,10 +39,16 @@
    unjoined corners (`lead_deg = 10`, distinct axes per edge) still end each
    piece at the corner without dragging across a plane change, and shared-axis
    upright corners ride in one closed mitred piece.
-5. *Scoped cache stamp salt (`#3704`).* `crates/app/src/operation/stamp.rs`
+5. *Scoped cache stamp salt (`#3704`).* `crates/app/src/operation/stamp_deburr.rs`
    adds `multiaxis-deburr-convex-5943` for `OpParams::MultiAxisDeburr` only, so
    a project saved before `#5943` reads `OpStatus::Stale` and refuses to post
-   until regenerated while unrelated operations keep their stamps.
+   until regenerated while unrelated operations keep their stamps. A scoped
+   salt is chosen over a `GENERATOR_OUTPUT_VERSION` bump: the bump would make
+   the cache of every operation kind Stale for a change to one kind. The
+   deburr salts live in one sibling module with one version (the count of its
+   salts), so `stamp.rs` keeps one call and does not grow (review 6249425004).
+   Dropped: a bump of `GENERATOR_OUTPUT_VERSION`; one more salt block in
+   `stamp.rs`.
 
 **Why**
 

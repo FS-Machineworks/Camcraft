@@ -4,7 +4,8 @@
 //! its stamp unchanged. Provenance: our own staleness design (`stamp`), the
 //! #3704 / #5766 / #5681 / #5636 scoped-salt pattern.
 
-use super::*;
+use crate::operation::stamp::*;
+use crate::operation::*;
 
 use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use crate::finishing3d::{DeburrBreak, UnreachableEdges};
@@ -17,9 +18,7 @@ use crate::tools::catalog;
 const CONE: &str = "CM-0600-90";
 
 fn stamp_before_5943(world: &World, op: &crate::schema::Operation, name: &str) -> GenStamp {
-    SKIP_DEBURR_CONVEX_5943_SALT.with(|c| c.set(true));
-    let old = current_stamp(world, &op.tool, &op.src, &op.params, name, op.setup.as_deref());
-    SKIP_DEBURR_CONVEX_5943_SALT.with(|c| c.set(false));
+    let old = super::at_version(1, || current_stamp(world, &op.tool, &op.src, &op.params, name, op.setup.as_deref()));
     old.expect("pre-#5943 stamp digests")
 }
 
