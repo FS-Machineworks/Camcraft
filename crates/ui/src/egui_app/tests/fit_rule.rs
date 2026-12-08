@@ -135,7 +135,8 @@ fn seen_whole<S>(h: &Harness<'_, S>, id: NodeId, label: &str, room: egui::Rect) 
     }
     let clip = h.ctx.viewport(|v| {
         let find = |w: &egui::WidgetRects| w.layers().flat_map(|(_, ws)| ws.iter()).find(|w| w.id.accesskit_id() == id).map(|w| w.interact_rect);
-        find(&v.this_pass.widgets).or_else(|| find(&v.prev_pass.widgets))
+        // egui swaps the passes at the end of a frame: `prev_pass` is the frame just drawn.
+        find(&v.prev_pass.widgets)
     });
     // A node with no widget rect (a window's own node) is judged by its rect.
     clip.is_none_or(|ir| ir.expand(1.0).contains_rect(r))
