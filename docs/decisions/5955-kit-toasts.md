@@ -8,18 +8,24 @@ show through the SolidCraft kit, over the view (`egui_app/view_notices`):
   kit's countdown ring; the pointer on it pauses the count). A message that
   `status_alert::is_alert` reads as a refusal has the error dot and no
   lifetime; it stays until its close is clicked or the next status replaces
-  it. The status strip keeps its chips, the Report and Debug info doors,
+  it. A message that carries a warning ("warning:" or "WARNING", e.g. an
+  interpenetration after a move, or a post whose stock was not judged) has
+  no lifetime too. The same words written to the status again show again:
+  each write is a new string, and the toast keys on the words and the
+  string's buffer, so a repeated refusal is never silent. The status strip keeps its chips, the Report and Debug info doors,
   the MCP note and the "Regenerate all stale" button; its text line, its
   alert band and its "Copy message" menu are gone. A status longer than
   240 characters is cut in its toast, with the whole text on the hover of
   its words. While an import runs, an ordinary status toast does not show (the
-  progress row says it), and a refused post's status does not show (its own
-  toast says it).
+  progress row says it), and the standing post refusal's own status
+  ("post refused: <its reason>") does not show (its toast says it); a post
+  refused for another reason shows.
 - Each toast's words are an AccessKit label node over the toast's text
   (clear of its buttons and its close), with the whole text, because the
   kit toast paints its text only. A refusal on the status reads with the
   "! " marker that the strip's line had (#192).
-- A refused post is a kit toast with the error dot, no lifetime and no
+- A refused post (the whole program, one file per machine and post, or one
+  file per operation) is a kit toast with the error dot, no lifetime and no
   close. It goes only when a later post succeeds or the document is
   switched. Its Details button opens the kit's `Confirm` (danger tone) with
   the cause, the fix, the grouped findings, the whole gate report under
@@ -28,18 +34,26 @@ show through the SolidCraft kit, over the view (`egui_app/view_notices`):
   again. The `egui::Window` "Post refused" is gone.
 - The generation progress overlay (`gen_overlay.rs`, deleted) is a kit
   `progress_action` row in a card with the kit's toast surface at the top
-  centre of the view, with its "Cancel generation" button. A running
-  import has a second row, "Importing <file>", with the seconds and a
-  "Cancel import" button.
+  centre of the view, on its own layer, with its "Cancel generation"
+  button. A running import has a second row, "Importing <file>", with the
+  seconds and a "Cancel import" button. The card is at least 280 points
+  wide and stays inside the window, so in a narrow view it reaches over
+  the panels beside the view and its Cancel stays live.
 - Cancel import (`State::cancel_import`) drops the running import and the
-  queued ones and writes "import of <file> cancelled - the document is
-  unchanged". The worker thread is not stopped: it finishes in the
-  background, and its result has no receiver, so nothing lands in the
-  document and no history entry is written (the same law as a document
-  switch, `abandon_imports`). This is how SolidCraft's file load treats a
-  cancelled request: its result is discarded.
-- A failed import (the importer's error, a refused linked import, a lost
-  worker) keeps `State::import_failure`. It is a "failed" row of the Issues
+  queued ones, forgets a unit chosen for a dropped file, and writes "import
+  of <file> cancelled - the document is unchanged". It sets the worker's
+  stop flag: `ImportModel::within_in_stoppable` runs the read under
+  `camcraft_geometry::with_user_stop`, and the import's watchdog cancels
+  the kernel's token within 0.1 s, so a STEP or Solidcraft read stops at
+  the kernel's next cancellation point. Parts of the kernel have no such
+  point, and an STL or OBJ read has none: those run to their end. In every
+  case the result has no receiver, so nothing lands in the document and no
+  history entry is written. A document switch stops the worker the same
+  way. Until a cancelled worker has ended, a new import waits ("waiting" on
+  its row): one import worker at most.
+- A failed import (the importer's error, a refused linked import, a
+  refused update of a model in place, a name that a model group keeps, a
+  lost worker) keeps `State::import_failure`. It is a "failed" row of the Issues
   card ("Import of <file> failed: <reason>. The document is unchanged.",
   fix "Show details") until an import lands or the document is switched,
   and it opens the kit's `Confirm` (warning tone) with the file, the reason
@@ -64,13 +78,24 @@ issue), and its text is in the Issues card.
   refusal leave the view; dropped for the stricter reading.
 - A toast for the generation progress (`Lead::Spinner`): the issue names
   `progress_action`, and SolidCraft's own file-load row uses it.
-- A cancel flag inside `ImportModel::within_in`: it is in `camcraft-app`
-  and the geometry readers; a follow-up can stop the worker early. The
-  document result is the same now.
+- Discard-only Cancel (the worker runs on): the owner asked that Cancel
+  stops the import; the kernel's own cancellation token makes that
+  possible for STEP and Solidcraft reads.
+- A cancel point inside the STL and OBJ readers: they are streaming reads
+  of one file; their result is discarded, and the next import waits for
+  them.
+- A per-write status counter: the status is written in about 430 places;
+  the toast keys on each write's string instead.
 - An activity sweep for a generation without a step count: the kit meter
   has none; it stays empty and the words give the step count.
 - Kit text ids in `layout/kit_text.rs`: this change passes its words as
   plain text and asks no new kit id, so the one catalog is not touched.
+
+**Limits.** A toast that does not fit the free part of the view is not
+drawn (`toast::show` returns none): the refused post is drawn first, the
+status next, the update last. A refused post is always in the Issues
+card, and its pill counts it. The toasts have no Copy; a failure's whole
+text is in the Issues card and in its notice.
 
 **Gaps (proposals to SolidCraft).** The kit has no status bar component:
 the chips stay as CamCraft's strip. The kit has no toast stack: CamCraft
@@ -79,4 +104,5 @@ stacks its toasts in one column itself.
 **Cost to change.** The notices are in `egui_app/view_notices/`
 (`progress_card.rs`, `toasts.rs`), `post_refusal.rs` and
 `import_failure.rs`; the state is `State::post_refusal`,
-`State::import_failure` and `State::cancel_import`.
+`State::import_failure` and `State::cancel_import`; the user's Cancel of a
+kernel read is `camcraft_geometry::with_user_stop` (`kernel_import.rs`).

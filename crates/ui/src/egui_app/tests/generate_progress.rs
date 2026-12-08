@@ -22,7 +22,8 @@ use super::*;
 use crate::gen_worker::{GenProgress, overlay_text};
 
 fn overlay(h: &Harness<'static, ShellUi>) -> Option<(String, egui::Pos2)> {
-    painted(h).into_iter().find(|(t, _)| t.starts_with("Generating "))
+    // The card's row ends in its seconds; the op page's line does not.
+    painted(h).into_iter().find(|(t, _)| t.starts_with("Generating ") && t.ends_with(" s"))
 }
 
 fn ready(h: &Harness<'static, ShellUi>) -> GenerateOperation {

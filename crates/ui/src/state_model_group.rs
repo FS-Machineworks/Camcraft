@@ -2,7 +2,7 @@
 //!
 //! Provenance: CamCraft's own Browser grouping and undoable command law.
 use std::collections::HashSet;
-use camcraft_app::{commands, model, model_group};
+use camcraft_app::{commands, model_group};
 use crate::actions;
 use crate::egui_app::browser_tree::BrowserSection;
 use crate::state::{CommandKind, ErrorScope, LayoutRequest, Panel, State, TreeMenuTarget, UiTarget};

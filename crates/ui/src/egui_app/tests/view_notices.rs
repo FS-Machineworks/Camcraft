@@ -133,6 +133,9 @@ fn close_status_toast(h: &mut Harness<'static, ShellUi>) {
     let close = h.query_all_by_role(egui::accesskit::Role::Button).find(|n| n.rect().contains(spot)).expect("the close button");
     close.click();
     h.run_steps(2);
+    // The pointer leaves: a toast under it would be held.
+    h.event(egui::Event::PointerGone);
+    h.run_steps(1);
 }
 
 #[test]
