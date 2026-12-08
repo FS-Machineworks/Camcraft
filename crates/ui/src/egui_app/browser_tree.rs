@@ -364,7 +364,9 @@ fn op_row(
     let badge = status_badge(status, problem.is_some() || !review.is_empty() || op_state.word == crate::operation_state::Word::PostRefused, warns);
     // The kind word left the row (#5498): it rides the hover text, the icon
     // says it too. The state is the fixed column, not part of the suffix.
-    let suffix = format!("{review}{warn_text}{flow}").trim_start().to_owned();
+    // #6108: a current op's estimated time, small, just before the state column.
+    let est = crate::operation_state::estimate_text(w, entity, op_state.word).map_or_else(String::new, |t| format!("  {t}"));
+    let suffix = format!("{review}{warn_text}{flow}{est}").trim_start().to_owned();
     let mut state_col = row_state(op_state.word, &kind, problem.as_deref());
     // #4480: a failed op names its reason on the hover text, as a blocked one does.
     if problem.is_none()

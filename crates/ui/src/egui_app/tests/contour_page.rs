@@ -161,6 +161,42 @@ fn the_band_shows_one_state_word_and_one_sub_line() {
     assert!(h.query_by_label("Never generated").is_some());
 }
 
+/// Whether `text` carries an estimate: "est " and a clock ("0:48").
+fn est_in(text: &str) -> bool {
+    text.match_indices("est ").any(|(i, _)| {
+        let rest = &text[i + 4..];
+        let digits = rest.chars().take_while(char::is_ascii_digit).count();
+        digits > 0 && rest[digits..].starts_with(':')
+    })
+}
+
+/// Whether a text painted in the Browser leaf (an operation row) carries an estimate.
+fn painted_est(h: &H) -> bool {
+    let leaf = super::layout::leaf_rect(&h.state().dock, &Tab::Browser).expect("the Browser leaf is laid out");
+    super::structural::painted(h).iter().any(|(t, at)| leaf.contains(*at) && est_in(t))
+}
+
+/// Whether a label of the Properties pane (the status band) carries an estimate.
+fn band_est(h: &H) -> bool {
+    h.get_by_role_and_label(Role::Pane, "Properties")
+        .children_recursive()
+        .filter_map(|n| n.accesskit_node().value().map(|v| v.to_string()))
+        .any(|v| est_in(&v))
+}
+
+/// #6108: a generated op shows its estimated time on the status band
+/// (after its state word) and on its Browser row; a stale one shows no
+/// time (not 0).
+#[test]
+fn the_band_and_browser_row_show_the_estimate_until_stale() {
+    let mut h = contour();
+    assert!(band_est(&h), "the band carries the estimate: {:?}", pane_labels(&h));
+    assert!(painted_est(&h), "the Browser row carries the estimate");
+    make_stale(&mut h);
+    assert!(!band_est(&h), "no time on a stale band: {:?}", pane_labels(&h));
+    assert!(!painted_est(&h), "no time on a stale row");
+}
+
 #[test]
 fn a_failed_generation_shows_failed_and_points_to_the_issues_card_when_all_groups_are_folded() {
     let mut h = contour();
