@@ -198,6 +198,9 @@ mod view_prefs_ui;
 mod components_location_ui;
 #[path = "state_prefs.rs"]
 mod prefs_ui;
+#[path = "state_settings.rs"]
+mod settings_ui;
+pub use settings_ui::{PrefsHold, SettingsSnapshot};
 pub use prefs_ui::theme_label;
 #[path = "state_setups.rs"]
 mod setups_ui;
@@ -2103,10 +2106,11 @@ pub struct State {
     pub last_update_check_utc: Option<u64>,
     /// #2428: strictly newer release discovered by the startup check (or test injection).
     pub update_available: Option<camcraft_app::update_check::ReleaseInfo>,
-    /// #4493: the Settings window is open (view state, closed on a fresh State).
-    pub settings_open: bool,
-    /// #4493: the Settings window's shown section.
-    pub settings_section: crate::egui_app::settings_window::Section,
+    /// #4493, #5957: the Settings window (the kit's Preferences window):
+    /// open, the page shown, the search and the snapshot Cancel puts back.
+    pub settings: solidcraft_ui_kit::prefs_window::State<SettingsSnapshot>,
+    /// #5957: the per-user files wait for Apply while the window is open.
+    pub prefs_hold: PrefsHold,
     /// #2428: non-blocking watcher for the one-shot startup update check.
     pub(crate) update_watcher: crate::update_check::UpdateWatcher,
     /// The dock's closable panels as of this frame (see [`PanelsOpen`]).
@@ -2630,8 +2634,8 @@ impl State {
             ribbon_view_open: false,
             ribbon_theme_open: false,
             ribbon_view: crate::ribbon_tabs::RibbonView::default(),
-            settings_open: false,
-            settings_section: crate::egui_app::settings_window::Section::Appearance,
+            settings: solidcraft_ui_kit::prefs_window::State::default(),
+            prefs_hold: PrefsHold::default(),
             home_page: None,
             tips_open: false,
             shortcuts_open: false,
