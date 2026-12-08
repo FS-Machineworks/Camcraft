@@ -40,6 +40,14 @@ pub fn resolve_thread_steps(facets: &[Triangle], plan: &mut ThreadParams) -> Res
         let at = |m: String| GenError::invalid_at(m, mouth);
         // `+ 0.0`: a recognised axis at -0 is named at 0.
         let (x, y, d) = (h.xy.x + 0.0, h.xy.y + 0.0, h.radius * 2.0);
+        // A vertex that is no number could stand anywhere: the step and
+        // the bore cannot be read past it, so nothing is assumed.
+        if facets.iter().any(|t| [t.a, t.b, t.c].iter().any(|p| !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()))) {
+            return Err(at(format!(
+                "the stepped hole at ({x:.3}, {y:.3}): the model holds a vertex that is not a finite number, so the \
+                 step above the thread cannot be read"
+            )));
+        }
         let Some(top) = narrow_top(facets, h) else {
             return Err(at(format!(
                 "the stepped hole at ({x:.3}, {y:.3}): its {d:.3} mm bore does not run unbroken down to the \
@@ -159,3 +167,7 @@ fn xy_distance(poly: &[Point3], x: f64, y: f64) -> f64 {
     // point: only its edges are near.
     if under && sign.is_some() { 0.0 } else { least }
 }
+
+#[cfg(test)]
+#[path = "thread_step_tests.rs"]
+mod tests;

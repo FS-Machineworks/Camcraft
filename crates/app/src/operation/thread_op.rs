@@ -200,6 +200,21 @@ pub(super) fn walls_round(facets: &[Triangle], plan: &ThreadParams) -> bool {
     })
 }
 
+/// The solid law's thread grant an internal Thread `params` earns on the
+/// model `facets`, as generation read it: its steps resolved (#6125,
+/// [`resolve_steps`]) and its holes read for round walls. A step that
+/// cannot be read is no grant - the teeth judged at full radius, the
+/// stricter law.
+#[must_use]
+pub(super) fn grant_of(facets: &[Triangle], tool: &Tool, params: &OpParams, hl: &ResolvedHeights) -> Vec<verify::ThreadBore> {
+    let mut params = params.clone();
+    if resolve_steps(facets, tool, &mut params, hl).is_err() {
+        return Vec::new();
+    }
+    let round = kernel_params(tool, &params, hl).is_ok_and(|plan| walls_round(facets, &plan));
+    bores(tool, &params, round)
+}
+
 /// The solid law's thread grant for this operation (#1071 x #894): the
 /// bores `thread_rims::thread_bores` reads, at the pitch the THREAD is
 /// cut at - a single-form mill's own `pitch` is only its coarsest, and
@@ -364,3 +379,7 @@ mod tests {
         assert_eq!(warns, vec![Warning::Gouge { at: 3 }]);
     }
 }
+
+#[cfg(test)]
+#[path = "thread_grant_tests.rs"]
+mod grant_tests;

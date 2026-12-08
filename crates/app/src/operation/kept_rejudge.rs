@@ -216,13 +216,7 @@ fn thread_grant(job: &super::GenJob) -> Vec<crate::verify::ThreadBore> {
         retract: job.hs.retract.map(|v| v - oz),
     };
     let facets = job.frame.as_ref().map_or_else(|| job.material.facets.clone(), |f| f.local_facets(&job.material.facets));
-    // #6125: the thread's start under a step, as generation read it.
-    let mut params = job.params.clone();
-    if super::thread_op::resolve_steps(&facets, &job.tool, &mut params, &hl).is_err() {
-        return Vec::new();
-    }
-    let round = super::thread_op::kernel_params(&job.tool, &params, &hl).is_ok_and(|plan| super::thread_op::walls_round(&facets, &plan));
-    super::thread_op::bores(&job.tool, &params, round)
+    super::thread_op::grant_of(&facets, &job.tool, &job.params, &hl)
 }
 
 /// A posted (world) path back in a 3+2 frame's local coordinates: every
