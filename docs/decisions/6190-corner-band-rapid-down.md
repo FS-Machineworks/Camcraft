@@ -40,6 +40,31 @@ its own height keeps its old reading.
 and the other `prior_leave` and `skin_lift` pins stay green: their lifts
 start where a feed at the same height ended.
 
+**Saved projects.** The scoped skin-law salt of #5680 moves: the stamp now
+writes `pocket3d-skin-lift-6190` where it wrote `pocket3d-skin-lift-5680`
+(`SKIN_SALT`, `crates/app/src/operation/stamp.rs`). Why: the generator and
+verify of a 3D Pocket behind a thicker leave read a new law, so a cache
+saved under the 5680 law would load Ok and post the rapid that this change
+convicts. With the moved salt that cache reads Stale once and the post
+refuses it until a regenerate. The scope stays `thicker_leave_ahead`
+(`crates/app/src/rest.rs`): the skin law runs only for a 3D Pocket that
+keeps less stock than an operation ahead of it (`generate.rs`, the
+`LeaveLaw::of` call and verify's `convict_rapids_through_leave`), so no
+other cache can hold output of the old law. Pins: `stamp_skin_tests.rs`,
+`a_floor_pass_cache_saved_under_the_5680_law_reads_stale_and_does_not_post`
+(a stamp with the 5680 salt bytes reads Stale and does not post) and
+`the_6190_salt_moves_only_the_stamps_the_5680_salt_moved`.
+Dropped:
+- A bump of `GENERATOR_OUTPUT_VERSION`: it is global and makes each cache
+  of each kind (the examples too) read Stale for a change of one law in one
+  kind. The repository takes a scoped salt for such a change (#5680, #5681,
+  #5766).
+- A narrower scope to ball and bull-nose tools: a flat end mill (corner 0)
+  reads the same skin height under both laws, so its stamp need not move.
+  But the scope would then read the tool in the stamp for a one-time
+  Stale read of the few flat-tool 3D Pockets behind a thicker leave. The
+  superset is the cheap and safe side, as #5680 chose.
+
 **Cost to change later.** One function (`cleared_to`) and its pins. A
 finer corner-reach law can replace the start rule without a change to the
 callers.
