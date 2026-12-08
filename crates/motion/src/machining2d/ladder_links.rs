@@ -319,3 +319,7 @@ fn link_proof(
         Err(NOT_PROVED)
     }
 }
+
+#[cfg(test)]
+#[path = "ladder_links_tests.rs"]
+mod tests;

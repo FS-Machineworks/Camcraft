@@ -99,7 +99,8 @@ fn plunge_warnings(t: &Toolpath) -> Vec<Warning> {
 /// is named and counted in one advisory stand-in dive warning.
 fn assert_warned(case: &str, t: &Toolpath, top_z: f64, tool_r: f64) {
     let dives = axial_dives(t, top_z, tool_r);
-    let w = plunge_warnings(t);    if dives == 0 {
+    let w = plunge_warnings(t);
+    if dives == 0 {
         assert!(w.is_empty(), "{case}: no dive, no warning: {w:?}");
         return;
     }
@@ -141,12 +142,14 @@ fn a_slot_with_no_room_refuses_a_tool_that_is_not_centre_cutting() {
 }
 
 /// A Bore always certifies its cutter-centre disk, so a tight hole enters
-/// by a ramp; this pins that any axial dive it ever posts is warned.
+/// by a ramp and posts no axial dive into the stock; a Bore that starts to
+/// dive is visible here, and any dive it ever posts must be warned.
 #[test]
 fn a_tight_bore_warns_of_each_stand_in_plunge() {
     for entry in [Entry3D::Ramp, Entry3D::Helix] {
         let case = format!("bore {entry:?}");
         let t = run_bore(entry, true).unwrap_or_else(|e| panic!("{case}: {e}"));
+        assert_eq!(axial_dives(&t, 0.0, 3.0), 0, "{case}: the certified disk takes the entry, no dive: {:?}", t.notes);
         assert_warned(&case, &t, 0.0, 3.0);
     }
 }

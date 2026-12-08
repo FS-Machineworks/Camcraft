@@ -1923,7 +1923,7 @@ fn rectangular_pocket_stays_zigzag_under_auto() {
 
 // ---- slot and trace -----------------------------------------------------
 
-fn sp() -> SlotParams {
+pub(super) fn sp() -> SlotParams {
     SlotParams {
         links: camcraft_motion::links::Links::PLANAR,
         tool_diameter: 10.0,
@@ -2218,33 +2218,6 @@ fn slot_ramp_walks_down_the_certified_channel() {
             .filter(|m| m.kind == MoveKind::Plunge && m.to.z == z)
             .count();
         assert_eq!(vdives, 0, "level {z} still drilled the wall");
-    }
-}
-
-#[test]
-fn slot_full_width_admits_no_arm_and_says_so() {
-    // sp() is the full-width channel: h = 0, a line, no area a descent
-    // could stand in. The law substitutes the axial dive it always
-    // posted - byte for byte - and names it: each dive, and (#5784) the
-    // stand-in dive marker that Verify turns into one warning.
-    let (a, b) = (Point2::new(0.0, 0.0), Point2::new(40.0, 0.0));
-    let base = slot(a, b, &sp()).expect("valid");
-    assert!(base.notes.is_empty(), "Plunge default says nothing: {:?}", base.notes);
-    for entry in [Entry3D::Ramp, Entry3D::Helix] {
-        let t = slot(a, b, &SlotParams { entry, ..sp() }).expect("valid");
-        assert!(
-            t.notes[0].contains("no room the descent could stand in"),
-            "refused without naming it: {:?}",
-            t.notes
-        );
-        let dives = t.notes.iter().filter(|n| camcraft_motion::machining2d::is_stand_in_dive(n)).count();
-        assert!(dives >= 1, "{entry:?}: each dive is named: {:?}", t.notes);
-        assert!(
-            t.notes.iter().any(|n| n == camcraft_motion::machining2d::STAND_IN_DIVE_NOTE),
-            "{entry:?}: marked for the stand-in dive warning: {:?}",
-            t.notes
-        );
-        assert_eq!(t.moves, base.moves, "{entry:?} in a channelless slot must post the old dive");
     }
 }
 
