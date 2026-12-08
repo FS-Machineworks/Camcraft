@@ -5,7 +5,7 @@
 //! (`tree_menu::lines`, `fixture_menu::menu_rows`) and runs the picked one
 //! as the same undoable command as before. A tool's Delete, "Stop using as
 //! fixture" and a retype are submenus with one confirming child, so Enter on
-//! a fresh menu never answers a decision.
+//! a fresh menu never answers a decision (the child cursor starts on Cancel).
 //! Provenance: our own mapping onto the public menu `Item` of the SolidCraft
 //! UI kit (MIT OR Apache-2.0, the pinned rev); no HSMWorks material consulted.
 
@@ -30,10 +30,16 @@ pub(super) fn target_of(leaves: &[Leaf], ix: usize) -> Option<TreeMenuTarget> {
     }
 }
 
-/// A decision's item: a submenu whose one child runs it.
+/// The id of a decision submenu's harmless first child: it closes the menu
+/// and queues nothing.
+pub(super) const CANCEL: &str = "cancel";
+
+/// A decision's item: a submenu whose first child is "Cancel" (the kit's
+/// child cursor starts there) and whose second child runs the command.
 fn decision_item(id: &str, text: &str, confirm: &str, on: bool, why: Option<String>) -> Item {
+    let cancel = Item::action(CANCEL, "Cancel", "");
     let child = Item::action(id, confirm, "").on(on).off_because(why.clone());
-    Item { enabled: on, tip: why, ..Item::submenu(&format!("ask:{id}"), text, "", vec![child]) }
+    Item { enabled: on, tip: why, ..Item::submenu(&format!("ask:{id}"), text, "", vec![cancel, child]) }
 }
 
 /// The kit items of row `ix`'s menu (built only while the menu is open).
@@ -54,9 +60,9 @@ pub(super) fn items(state: &State, leaves: &[Leaf], ix: usize) -> Vec<Item> {
             .map(|(k, (text, cmd))| {
                 let Some(cmd) = cmd else { return Item::heading(&text) };
                 let why = fixture_menu::refused(state, &cmd).map(str::to_owned);
-                if fixture_menu::decision(&target, &cmd) {
+                if let Some(confirm) = fixture_menu::decision(&target, &cmd) {
                     let on = why.is_none();
-                    return decision_item(&k.to_string(), &text, &format!("Confirm {}", text.to_lowercase()), on, why);
+                    return decision_item(&k.to_string(), &text, &confirm, on, why);
                 }
                 Item::action(&k.to_string(), &text, "").off_because(why)
             })

@@ -14,9 +14,9 @@ the accessible names.
 - CamCraft's own menu panels are deleted: the hand-drawn Areas in
   `tree_menu.rs` and `fixture_menu.rs`, and their row geometry.
 - `Act::Menu(ix)` stays, as the note that a menu opened: it activates the
-  setup of a setup's Operations or Fixtures row (as before), clears an armed
-  retype, and records the target in `state.tree_menu`. The kit owns open and
-  closed.
+  setup of a setup's Operations or Fixtures row (as before) and records the
+  target in `state.tree_menu`. The kit owns open and closed; CamCraft keeps
+  no armed state.
 
 **Why.** Owner decision of 6 Dec 2026: CamCraft conforms to SolidCraft in all
 cases, uses the kit component as is, and puts only its own content inside.
@@ -27,8 +27,11 @@ cases, uses the kit component as is, and puts only its own content inside.
    live row. Two rows are decisions and can be that row: a tool's Delete (the
    only live row of a tool's menu) and "Stop using as fixture" (first live row
    of a fixture model's menu; it leaves the workholding and the fixture
-   collision check). Each is a kit submenu with one child, "Confirm ...", that
-   runs the command; Enter on the row only opens the submenu. The operation
+   collision check). Each is a kit submenu with two children: a harmless
+   "Cancel" first (the kit puts the child cursor on the first child, so Enter,
+   Enter and Right, Enter land on Cancel) and "Confirm ..." second (with the
+   tool's or model's name), which runs the command. Enter on the row only
+   opens the submenu. The operation
    retype list works the same way (a kind row opens "Confirm change to
    ..."), so the old `retype_confirm` state is gone: no state can go stale
    when the kit closes a menu. An operation's own Delete is not the first

@@ -17,7 +17,7 @@ fn delete_from_menu(harness: &mut Harness<'static, ShellUi>, name: &str) {
         .last().expect("the menu Delete button").click();
     harness.run_steps(2);
     // A tool's Delete is a decision: its first pick only arms it (#5952).
-    if let Some(confirm) = harness.query_by_label("Confirm delete") {
+    if let Some(confirm) = harness.query_by_label(&format!("Confirm delete {name}")) {
         confirm.click();
         harness.run_steps(2);
     }

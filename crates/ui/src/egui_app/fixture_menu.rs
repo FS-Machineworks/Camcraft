@@ -166,13 +166,15 @@ pub(super) fn refused(state: &State, cmd: &CommandKind) -> Option<&'static str> 
 /// A decision row: a tool's Delete, and "Stop using as fixture" (it leaves
 /// the workholding and the fixture collision check). The kit's first Enter
 /// picks the first live row, so a decision there must not run on it: its
-/// item is a submenu whose one child ("Confirm ...") runs it, and Enter on the
-/// row only opens the submenu.
-pub(super) fn decision(target: &TreeMenuTarget, cmd: &CommandKind) -> bool {
-    matches!(
-        (target, cmd),
-        (TreeMenuTarget::Tool { .. }, CommandKind::DeleteTool(_)) | (TreeMenuTarget::Model { .. }, CommandKind::UntagFixture(_))
-    )
+/// item is a submenu whose first child is a harmless "Cancel" (the kit puts
+/// the child cursor on the first child) and whose second child, the text
+/// returned here, runs it. Enter on the row only opens the submenu.
+pub(super) fn decision(target: &TreeMenuTarget, cmd: &CommandKind) -> Option<String> {
+    match (target, cmd) {
+        (TreeMenuTarget::Tool { name, .. }, CommandKind::DeleteTool(_)) => Some(format!("Confirm delete {name}")),
+        (TreeMenuTarget::Model { name, .. }, CommandKind::UntagFixture(_)) => Some(format!("Confirm stop using {name} as fixture")),
+        _ => None,
+    }
 }
 
 /// Queue the command of the item `id` (the row's index in `menu_rows`).

@@ -50,8 +50,9 @@ fn the_operation_menu_keeps_its_rows_order_and_dark_rows() {
     let current = items.iter().find(|i| i.label.ends_with("(current)")).expect("the current kind is listed");
     assert!(!current.enabled, "the current kind is dark");
     let face = by("Face");
-    assert!(face.enabled && face.children.len() == 1, "a kind row is a submenu with one confirming child");
-    assert_eq!(face.children[0].label, "Confirm change to Face");
+    assert!(face.enabled && face.children.len() == 2, "a kind row is a submenu: Cancel, then the confirming child");
+    assert_eq!(face.children[0].label, "Cancel");
+    assert_eq!(face.children[1].label, "Confirm change to Face");
 }
 
 #[test]
@@ -62,7 +63,10 @@ fn a_kind_runs_from_its_confirming_child_and_a_dark_paste_queues_nothing() {
     let state = &mut h.state_mut().state;
     let items = browser_menu::items(state, &leaves, ix);
     let row = items.iter().find(|i| i.label == "Face" && !i.is_heading()).expect("the Face row");
-    assert_eq!(row.children[0].id, face, "the child carries the kind");
+    assert_eq!(row.children[1].id, face, "the confirming child carries the kind");
+    let before = state.pending.len();
+    browser_menu::pick(state, &leaves, ix, browser_menu::CANCEL);
+    assert_eq!(state.pending.len(), before, "Cancel queues nothing");
     browser_menu::pick(state, &leaves, ix, &face);
     assert!(state.pending.iter().any(|c| matches!(c, CommandKind::ChangeOperationKind { .. })), "the child queues ChangeOperationKind");
     assert!(state.tree_menu.is_none());
@@ -78,9 +82,12 @@ fn a_tools_delete_is_a_submenu_with_a_confirming_child() {
     let state = &mut h.state_mut().state;
     let items = browser_menu::items(state, &leaves, ix);
     assert_eq!(labels(&items), ["Tool", "Delete"]);
-    assert_eq!(items[1].children.len(), 1, "Enter on Delete only opens its submenu");
-    assert_eq!(items[1].children[0].label, "Confirm delete");
-    browser_menu::pick(state, &leaves, ix, &items[1].children[0].id);
+    assert_eq!(items[1].children.len(), 2, "Enter on Delete only opens its submenu");
+    assert_eq!(items[1].children[0].label, "Cancel", "the child cursor starts on the harmless row");
+    assert_eq!(items[1].children[1].label, "Confirm delete EM-0600-4FL");
+    browser_menu::pick(state, &leaves, ix, browser_menu::CANCEL);
+    assert!(!state.pending.iter().any(|c| matches!(c, CommandKind::DeleteTool(_))), "Cancel deletes nothing");
+    browser_menu::pick(state, &leaves, ix, &items[1].children[1].id);
     assert!(state.pending.iter().any(|c| matches!(c, CommandKind::DeleteTool(_))), "the child queues the undoable DeleteTool");
 }
 
@@ -130,9 +137,12 @@ fn stop_using_as_fixture_is_a_submenu_with_a_confirming_child() {
     let state = &mut h.state_mut().state;
     let items = browser_menu::items(state, &leaves, ix);
     assert_eq!(labels(&items)[..2], ["Fixture", "Stop using as fixture"], "{:?}", labels(&items));
-    assert_eq!(items[1].children.len(), 1);
-    assert_eq!(items[1].children[0].label, "Confirm stop using as fixture");
-    browser_menu::pick(state, &leaves, ix, &items[1].children[0].id);
+    assert_eq!(items[1].children.len(), 2);
+    assert_eq!(items[1].children[0].label, "Cancel");
+    assert_eq!(items[1].children[1].label, "Confirm stop using Block as fixture");
+    browser_menu::pick(state, &leaves, ix, browser_menu::CANCEL);
+    assert!(!state.pending.iter().any(|c| matches!(c, CommandKind::UntagFixture(_))), "Cancel queues nothing");
+    browser_menu::pick(state, &leaves, ix, &items[1].children[1].id);
     assert!(state.pending.iter().any(|c| matches!(c, CommandKind::UntagFixture(_))), "the child queues the undoable UntagFixture");
 }
 
@@ -188,4 +198,76 @@ fn a_kit_menu_near_the_right_edge_stays_inside_the_window() {
         let r = h.get_by_label(label).rect();
         assert!(r.right() <= screen.x + 0.5 && r.left() >= -0.5, "{label} stays inside the window: {r:?}");
     }
+}
+
+/// The kit puts the child cursor on the first child of a submenu: Shift+F10,
+/// Enter, Enter (and Right, Enter) must land on Cancel, never on Confirm.
+#[test]
+fn two_enters_on_a_fresh_decision_menu_run_nothing() {
+    for open_with_right in [false, true] {
+        let mut h = shell_harness();
+        h.run_steps(2);
+        h.get_by_label("Browser: EM-0600-4FL").focus();
+        h.run_steps(2);
+        h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+        h.run_steps(3);
+        assert!(h.state().state.tree_menu.is_some(), "the menu opened");
+        h.key_press(if open_with_right { egui::Key::ArrowRight } else { egui::Key::Enter });
+        h.run_steps(3);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(3);
+        let state = &h.state().state;
+        assert!(model::find_by_name(&state.world, "EM-0600-4FL").is_some(), "the tool stands");
+        assert!(!state.pending.iter().any(|c| matches!(c, CommandKind::DeleteTool(_))), "no DeleteTool was queued");
+    }
+}
+
+/// The Confirm child is picked explicitly, by its name.
+#[test]
+fn the_confirm_child_deletes_when_picked_by_name() {
+    let mut h = shell_harness();
+    h.run_steps(2);
+    h.get_by_label("Browser: EM-0600-4FL").click_secondary();
+    h.run_steps(3);
+    h.get_all_by_role_and_label(egui::accesskit::Role::Button, "Delete").last().expect("the menu Delete").click();
+    h.run_steps(3);
+    h.get_by_label("Confirm delete EM-0600-4FL").click();
+    h.run_steps(3);
+    assert!(model::find_by_name(&h.state().state.world, "EM-0600-4FL").is_none(), "the confirmed tool is deleted");
+}
+
+/// The submenu's children are named for a screen reader: buttons, live.
+#[test]
+fn the_decision_children_have_accessible_names() {
+    let mut h = shell_harness();
+    h.run_steps(2);
+    h.get_by_label("Browser: EM-0600-4FL").click_secondary();
+    h.run_steps(3);
+    h.get_all_by_role_and_label(egui::accesskit::Role::Button, "Delete").last().expect("the menu Delete").click();
+    h.run_steps(3);
+    for name in ["Cancel", "Confirm delete EM-0600-4FL"] {
+        let node = h.get_by_role_and_label(egui::accesskit::Role::Button, name);
+        assert!(!node.accesskit_node().is_disabled(), "{name} is live");
+    }
+}
+
+/// A pick on a setup's Fixtures row activates that setup first, as on the
+/// Operations row (the kit can open the menu without `Act::Menu`).
+#[test]
+fn a_pick_on_a_fixtures_row_activates_that_setup() {
+    let mut h = shell_harness();
+    h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: Some("Second".into()), datum_from: None });
+    h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: Some("Third".into()), datum_from: None });
+    h.run_steps(3);
+    let state = &mut h.state_mut().state;
+    let active = camcraft_app::setup::active(&state.world).unwrap_or_default();
+    let (leaves, ix) = row_of(state, |l| matches!(l, Leaf::Page(s, crate::state::SetupPage::Fixtures) if *s != active));
+    let Leaf::Page(setup, _) = leaves[ix].clone() else { panic!("a Fixtures row") };
+    let items = browser_menu::items(state, &leaves, ix);
+    let add = items.iter().find(|i| i.label == "Add built-in vise\u{2026}").expect("a live fixture row").id.clone();
+    state.pending.clear();
+    browser_menu::pick(state, &leaves, ix, &add);
+    let order: Vec<_> = state.pending.iter().collect();
+    assert!(matches!(order.first(), Some(CommandKind::ActivateSetup(Some(s))) if *s == setup), "activate first: {}", order.len());
+    assert!(matches!(order.get(1), Some(CommandKind::BuiltinViseDialog(_))), "then the dialog");
 }
