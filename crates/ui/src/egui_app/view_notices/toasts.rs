@@ -1,0 +1,118 @@
+//! #5955: the kit toasts at the bottom right of the view, one column, the
+//! most urgent lowest: a refused post (an error dot, no lifetime and no
+//! close: it goes only when a later post succeeds or the document is
+//! switched; Details opens its notice), the status message (an error dot
+//! and no lifetime for a refusal, until it is closed or replaced; else
+//! [`STATUS_SECONDS`] with the kit's countdown ring, paused while the
+//! pointer is on it), and an available update (Release notes, closed for
+//! this session by its close). While an import runs, its progress row
+//! says what an ordinary status would.
+//! Provenance: our own glue over the SolidCraft kit's public toast and
+//! `NoticeLifetime`; no HSMWorks material.
+
+use egui::{Id, Rect, Ui};
+use solidcraft_ui_kit::toast::{self, Action, Extras, Lead, NoticeLifetime, Place};
+
+use crate::egui_app::{status_alert, update_notice};
+use crate::state::State;
+
+/// How long an ordinary status message stays.
+pub(crate) const STATUS_SECONDS: f64 = 6.0;
+/// The refused post's button.
+pub(crate) const DETAILS: &str = "Details";
+/// The update toast's button.
+pub(crate) const RELEASE_NOTES: &str = "Release notes";
+
+/// The status toast's view state, kept in egui's memory: the text it
+/// shows, whether that is a refusal, its lifetime and whether it was
+/// closed, and where it was drawn (its hover pauses the countdown).
+#[derive(Clone, Default)]
+struct StatusToast {
+    text: String,
+    alert: bool,
+    life: Option<NoticeLifetime>,
+    closed: bool,
+    rect: Option<Rect>,
+}
+
+/// Paint the toasts into `free`, the lowest first, and return their rects.
+pub(super) fn paint(ui: &Ui, free: Rect, state: &mut State) -> Vec<Rect> {
+    let mut rects = Vec::new();
+    let mut free = free;
+    let shown = refusal(ui, free, state);
+    stack(shown, &mut rects, &mut free);
+    let shown = status(ui, free, state);
+    stack(shown, &mut rects, &mut free);
+    let shown = update(ui, free, state);
+    stack(shown, &mut rects, &mut free);
+    rects
+}
+
+/// The next toast goes above a drawn one.
+fn stack(shown: Option<toast::Shown>, rects: &mut Vec<Rect>, free: &mut Rect) {
+    if let Some(s) = shown {
+        rects.push(s.rect);
+        free.max.y = s.rect.top() - 8.0;
+    }
+}
+
+/// A refused post: never timed, never closed here.
+fn refusal(ui: &Ui, free: Rect, state: &mut State) -> Option<toast::Shown> {
+    let doc_version = state.doc_version;
+    let refusal = state.post_refusal.as_mut()?;
+    let shown = toast::show(ui, free, Place::Corner, refusal.toast_text(doc_version), Lead::Dot(true), &[(DETAILS, Action::Primary)], Extras::default());
+    if shown.as_ref().is_some_and(|s| s.clicked == Some(0)) {
+        refusal.recall();
+    }
+    shown
+}
+
+/// The status message; a refusal stays until it is closed or replaced.
+fn status(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
+    let id = Id::new("view-notices-status");
+    let mut st: StatusToast = ui.ctx().data(|d| d.get_temp(id)).unwrap_or_default();
+    if st.text != state.status {
+        let alert = status_alert::is_alert(state);
+        st = StatusToast { text: state.status.clone(), alert, life: (!alert).then(|| NoticeLifetime::new(STATUS_SECONDS)), closed: false, rect: None };
+    }
+    let now = ui.input(|i| i.time);
+    let held = st.rect.is_some_and(|r| ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| r.contains(p)));
+    let expired = st.life.as_mut().is_some_and(|life| life.advance(now, held));
+    let quiet = !st.alert && state.import_in_progress();
+    let shown = if st.text.is_empty() || st.closed || expired || quiet {
+        None
+    } else {
+        let countdown = st.life.as_ref().map(|life| ((life.remaining() / STATUS_SECONDS) as f32, STATUS_SECONDS));
+        let extras = Extras { close: Some("toast:status:close"), countdown, ..Extras::default() };
+        toast::show(ui, free, Place::Corner, st.text.clone(), Lead::Dot(st.alert), &[], extras)
+    };
+    st.rect = shown.as_ref().map(|s| s.rect);
+    if shown.as_ref().is_some_and(|s| s.closed) {
+        st.closed = true;
+    }
+    ui.ctx().data_mut(|d| d.insert_temp(id, st));
+    shown
+}
+
+/// An available update, until its close is clicked (for this session).
+fn update(ui: &Ui, free: Rect, state: &mut State) -> Option<toast::Shown> {
+    update_notice::take_browser_result(ui.ctx(), state);
+    let info = update_notice::visible_update(state)?.clone();
+    let id = Id::new("view-notices-update-closed");
+    if ui.ctx().data(|d| d.get_temp::<String>(id)).as_deref() == Some(info.version.as_str()) {
+        return None;
+    }
+    let tip = update_notice::tooltip_text(&info);
+    let tips = [tip.as_str()];
+    let extras = Extras { close: Some("toast:update:close"), tips: &tips, ..Extras::default() };
+    let shown = toast::show(ui, free, Place::Corner, update_notice::notice_text(&info), Lead::Dot(false), &[(RELEASE_NOTES, Action::Primary)], extras);
+    if let Some(s) = &shown {
+        if s.clicked == Some(0) {
+            update_notice::open_notes(ui, state, &info);
+        }
+        if s.closed {
+            ui.ctx().data_mut(|d| d.insert_temp(id, info.version.clone()));
+        }
+    }
+    shown
+}

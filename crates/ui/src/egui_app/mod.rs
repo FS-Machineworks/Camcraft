@@ -107,6 +107,7 @@ mod kit_table;
 mod machine_grid;
 // pub(crate) for the same reason: `State::post_refusal` names its type.
 pub(crate) mod post_refusal;
+pub(crate) mod import_failure;
 // #5503: the Issues card (revD slice 10); pub(crate) for the workspace's pill.
 pub(crate) mod issues_card;
 // #867: the one copyable error widget.
@@ -288,7 +289,7 @@ mod recent_drop;
 mod file_drop;
 // #2950: dropped .mch and .cps files go to the machine and post lists.
 mod setup_file_drop;
-mod gen_overlay;
+mod view_notices;
 // #343: the browser tree, split from panes (rows / pane / operation menu).
 pub(crate) mod browser_tree;
 // #155: Pause / Home entry rows and their menu.

@@ -1,8 +1,8 @@
-//! The status strip's alert reading (#192): a refusal on the status line
-//! is drawn so it cannot be missed - the palette's error ink, bold, on an
-//! error-tinted band, behind a "!" marker - until the next status
-//! replaces it. Ordinary status text (saved, generated, ready) stays as
-//! it was, dim. Provenance: our own UI law.
+//! The status message's alert reading (#192): a refusal is shown so it
+//! cannot be missed. #5955: its kit toast has the error dot and no
+//! lifetime, until it is closed or the next status replaces it; ordinary
+//! status text (saved, generated) goes after a few seconds.
+//! Provenance: our own UI law.
 
 use crate::state::State;
 

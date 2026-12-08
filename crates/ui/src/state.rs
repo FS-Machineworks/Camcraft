@@ -1977,11 +1977,14 @@ pub struct State {
     /// M1.7d G-code viewer: None after any document switch or refused
     /// post, `Some` while a posted program is being reviewed.
     pub post_view: Option<PostView>,
-    /// #265: the last post's refusal, `Some` from a refused post until
-    /// the user closes its window, a later post succeeds, or the
-    /// document is switched. The status line says it too, but the next
-    /// click or command writes over that line; this keeps the reason.
+    /// #265: the last post's refusal, `Some` from a refused post until a
+    /// later post succeeds or the document is switched (#5955: the toast
+    /// has no close). The status says it too, but the next click or
+    /// command writes over the status; this keeps the reason.
     pub post_refusal: Option<crate::egui_app::post_refusal::PostRefusal>,
+    /// #5955: the last failed import, `Some` until an import lands or the
+    /// document is switched. Its row stands in the Issues card.
+    pub import_failure: Option<crate::egui_app::import_failure::ImportFailure>,
     /// #157, #2262: the Debug info panel is in the dock (docked or
     /// floating). Mirrored from the dock each frame by `Workspace::settle`;
     /// view state - never a command.
@@ -2598,6 +2601,7 @@ impl State {
             sim: None,
             post_view: None,
             post_refusal: None,
+            import_failure: None,
             program_sim: None,
             field_view: None,
             field_play: None,
@@ -4653,9 +4657,14 @@ impl State {
                 // Thread died without sending (a panic in the parser): the
                 // Prime Directive says surface it, never hang waiting.
                 self.import_rx = None;
-                self.import_file = None;
+                let file = self.import_file.take().map_or_else(|| "The model".to_owned(), |p| file_label(&p));
                 self.import_started = None;
                 self.status = String::from("import failed: worker lost");
+                // #5955: the failure is told in the Issues card and a notice.
+                self.import_failure = Some(crate::egui_app::import_failure::ImportFailure::new(
+                    file,
+                    "the import worker stopped without a result".to_owned(),
+                ));
                 diag_warn!("import: worker thread exited without a result");
                 // The questions that waited behind this import are not lost.
                 self.promote_step_units_question();
@@ -4700,6 +4709,8 @@ impl State {
         self.import_file = None;
         self.import_started = None;
         self.import_as_fixture = None;
+        // #5955: a failed import of the old document is not the new one's.
+        self.import_failure = None;
         self.step_units_ask = None;
         self.step_units_waiting.clear();
         self.step_units_next = None;

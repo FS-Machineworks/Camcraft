@@ -25,6 +25,8 @@ impl State {
             .map_or(0.0, |time| time.elapsed().as_secs_f64());
         match result {
             Ok(mut command) => {
+                // #5955: a landed import ends the row of an earlier failure.
+                self.import_failure = None;
                 let changed = if command.notes.is_empty() {
                     String::new()
                 } else {
@@ -67,7 +69,7 @@ impl State {
                         Ok(true) => return,
                         Ok(false) => {}
                         Err(error) => {
-                            self.status = format!("import refused: {error}");
+                            self.import_failed(Some(path), error.to_string());
                             return;
                         }
                     }
@@ -86,10 +88,56 @@ impl State {
 
             Err(error) => {
                 self.import_as_fixture = None;
-                self.status = format!("import refused: {error}");
+                self.import_failed(file.as_deref(), error.to_string());
             }
         }
 
+    }
+
+    /// #5955: a failed import says so on the status, in the Issues card
+    /// and in the kit's notice; the document is unchanged.
+    fn import_failed(&mut self, file: Option<&std::path::Path>, reason: String) {
+        self.status = format!("import refused: {reason}");
+        let file = file.map_or_else(|| "The model".to_owned(), super::file_label);
+        self.import_failure = Some(crate::egui_app::import_failure::ImportFailure::new(file, reason));
+    }
+
+    /// #5955: Cancel of the import progress. The running import and the
+    /// queued ones are dropped; a worker still running finishes in the
+    /// background and its result is discarded (no receiver), so nothing
+    /// lands in the document and no history entry is written.
+    pub(crate) fn cancel_import(&mut self) {
+        let running = self.import_rx.take().is_some();
+        let queued = self.import_queue.len();
+        self.import_queue.clear();
+        let file = self.import_file.take();
+        self.import_started = None;
+        self.import_as_fixture = None;
+        if !running && queued == 0 {
+            return;
+        }
+        let name = file.as_deref().map_or_else(|| "the model".to_owned(), super::file_label);
+        self.status = format!("import of {name} cancelled - the document is unchanged");
+        diag_info!("import: cancelled ({name}, {queued} queued dropped)");
+        // The questions that waited behind this import are not lost.
+        self.promote_step_units_question();
+    }
+
+    /// The running import's file and seconds, `None` while none runs.
+    pub(crate) fn import_progress(&self) -> Option<(String, f64)> {
+        self.import_rx.as_ref()?;
+        let name = self.import_file.as_deref().map_or_else(|| "model".to_owned(), super::file_label);
+        let secs = self.import_started.map_or(0.0, |t| t.elapsed().as_secs_f64());
+        Some((name, secs))
+    }
+
+    /// Tests: an import whose result comes through `rx`, which the test
+    /// holds, so no frame races a real importer.
+    #[cfg(test)]
+    pub(crate) fn import_with_for_test(&mut self, path: std::path::PathBuf, rx: std::sync::mpsc::Receiver<Result<ImportModel, CommandError>>) {
+        self.import_file = Some(path);
+        self.import_started = Some(std::time::Instant::now());
+        self.import_rx = Some(rx);
     }
 
     fn finish_fixture_import(

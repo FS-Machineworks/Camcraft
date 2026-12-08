@@ -122,28 +122,50 @@ fn layout_window_tool_shape() {
 
 #[test]
 fn layout_window_post_refusal() {
+    // #5955: the Details notice of a refused post, the kit's Confirm.
     let _g = snapshot_guard();
     let mut h = shell_harness();
     let st = &mut h.state_mut().state;
-    st.post_refusal = Some(super::super::post_refusal::PostRefusal::new(
+    let mut refusal = super::super::post_refusal::PostRefusal::new(
         st,
         std::path::PathBuf::from("program.nc"),
         "Refused move at X0".to_owned(),
-    ));
+    );
+    refusal.recall();
+    st.post_refusal = Some(refusal);
     st.doc_version += 1;
     h.run_steps(3);
-    assert_window_layout(
+    assert_modal_layout(
         &h,
-        "Post refused",
+        "post-refusal",
+        "Post refused notice",
         &[
+            "Post refused",
             "Refused move at X0",
             "Nothing was written to program.nc; a program already there is unchanged.",
             "The document has changed since this post was refused - post again to check it.",
         ],
+        "OK",
     );
-    let dialog = h.get_by_role_and_label(egui::accesskit::Role::Window, "Post refused").rect();
-    let center = vp_center(h.state());
-    assert!(dialog.center().distance(center) <= 2.0, "{dialog:?} must be centred over the view at {center:?}");
+}
+
+#[test]
+fn layout_window_import_failure() {
+    // #5955: a failed import's notice, the kit's Confirm with OK.
+    let _g = snapshot_guard();
+    let mut h = shell_harness();
+    h.state_mut().state.import_failure = Some(super::super::import_failure::ImportFailure::new(
+        "bracket.step".to_owned(),
+        "the file has no solid".to_owned(),
+    ));
+    h.run_steps(3);
+    assert_modal_layout(
+        &h,
+        "import-failure",
+        "Import failed notice",
+        &["Import failed", "bracket.step could not be imported. The document is unchanged.", "the file has no solid"],
+        "OK",
+    );
 }
 
 #[test]

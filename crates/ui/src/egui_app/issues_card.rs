@@ -163,7 +163,8 @@ fn hover(fix: &Fix) -> String {
         Fix::ChooseTool(n) => format!("Open {n} to choose its tool"),
         Fix::Open(n) => format!("Open {n}"),
         Fix::ChooseMachine(_) => "Open the setup's Machine page".to_owned(),
-        Fix::ShowRefusal => "Show the Post refused window".to_owned(),
+        Fix::ShowRefusal => "Show the Post refused details".to_owned(),
+        Fix::ShowImportFailure => "Show the Import failed details".to_owned(),
     }
 }
 
@@ -179,6 +180,11 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {
                 refusal.recall();
+            }
+        }
+        Fix::ShowImportFailure => {
+            if let Some(failure) = state.import_failure.as_mut() {
+                failure.notice_open = true;
             }
         }
     }

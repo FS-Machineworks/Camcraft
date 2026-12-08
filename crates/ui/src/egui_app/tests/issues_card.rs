@@ -284,32 +284,45 @@ fn a_failed_row_wraps_its_whole_cause_and_is_not_cut() {
     assert!(note.height() < cause.height() / 3.0, "a note row stays one line: {note:?}");
 }
 
-/// The topmost "Middle" window layer's rect: the window in front.
-fn front_window_rect(h: &H) -> egui::Rect {
-    let top = h.ctx.memory(|m| m.layer_ids().filter(|l| l.order == egui::Order::Middle).last());
-    let top = top.expect("a window stands");
-    h.ctx.memory(|m| m.area_rect(top.id)).expect("its rect")
-}
-
 #[test]
-fn show_refusal_brings_the_window_to_the_front_again() {
+fn show_refusal_opens_the_refusal_details_again() {
     let mut h = seeded();
     refuse(&mut h, "Contour1: the tool collides with the fixture");
     open_card(&mut h);
-    let refusal = h.get_by_role_and_label(egui::accesskit::Role::Window, "Post refused").rect();
-    assert!(front_window_rect(&h).intersects(refusal) && (front_window_rect(&h).center() - refusal.center()).length() < 2.0, "the refusal window is in front first");
-    // Another window opens over it (the Panel setups window).
-    h.state_mut().state.panel_setups_open = true;
-    h.run_steps(3);
-    let over = front_window_rect(&h);
-    assert!((over.center() - refusal.center()).length() > 2.0, "the Panel setups window is now in front: {over:?} vs {refusal:?}");
+    let line = "Nothing was written to out.nc; a program already there is unchanged.";
+    assert!(h.query_by_label(line).is_none(), "the details wait for a click");
     let done = h.state().state.history.done_len();
     h.get_by_label("Show refusal").click();
     h.run_steps(3);
-    let front = front_window_rect(&h);
-    assert!((front.center() - refusal.center()).length() < 2.0, "Show refusal brings the Post refused window to the front: {front:?} vs {refusal:?}");
+    assert!(h.query_by_label(line).is_some(), "Show refusal opens the Post refused details");
+    h.get_by_label("OK").click();
+    h.run_steps(3);
+    assert!(h.query_by_label(line).is_none(), "OK closes them");
     assert!(h.state().state.post_refusal.is_some(), "showing it does not lift it");
-    assert_eq!(h.state().state.history.done_len(), done, "showing a window is no command");
+    assert_eq!(h.state().state.history.done_len(), done, "showing a notice is no command");
+}
+
+#[test]
+fn a_failed_import_is_a_failed_row_and_show_details_opens_its_notice() {
+    let mut h = seeded();
+    h.state_mut().state.import_failure = Some(crate::egui_app::import_failure::ImportFailure::new(
+        "bracket.step".to_owned(),
+        "the file has no solid.".to_owned(),
+    ));
+    h.run_steps(2);
+    let row = rows_of(&h).into_iter().find(|r| r.fix == Fix::ShowImportFailure).expect("the failure is a row");
+    assert_eq!(row.level, Level::Failed, "a failed import is a failure");
+    assert_eq!(row.cause, "Import of bracket.step failed: the file has no solid. The document is unchanged.");
+    // The notice stands first; OK ends it, never the row.
+    assert!(h.query_by_label("the file has no solid.").is_some(), "the notice shows its reason");
+    h.get_by_label("OK").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("the file has no solid.").is_none(), "OK closes the notice");
+    assert!(rows_of(&h).iter().any(|r| r.fix == Fix::ShowImportFailure), "the row stays");
+    open_card(&mut h);
+    h.get_by_label("Show details").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("the file has no solid.").is_some(), "Show details opens the notice again");
 }
 
 #[test]
