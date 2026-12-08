@@ -67,6 +67,14 @@ impl ImportModel {
         units: Option<Unit>,
         stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     ) -> Result<Self, CommandError> {
+        // The browser build has no kernel read to stop (and no worker
+        // thread); its import is refused or lands as `within_in` says.
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = stop;
+            Self::within_in(path, facet_budget, units)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         camcraft_geometry::with_user_stop(stop, || Self::within_in(path, facet_budget, units))
     }
 
