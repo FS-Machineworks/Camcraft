@@ -7,14 +7,10 @@
 //!   radial hole is named, never stored;
 //! - turned about Z only: still radial, named with its turned direction.
 //!
-//! Gate map: covers camcraft_app::operation::cross_reach,
-//! camcraft_app::operation::material_holes (detect_holes) and
-//! camcraft_app::setup_align.
-//!
 //! Provenance: our own synthetic bar (the cross-drilling fixture) and
 //! plain rigid-body math; no vendor material consulted.
 
-mod punched_bar;
+use crate::punched_bar;
 
 use camcraft_app::commands::{AlignPartToSetup, CreateSetup, History, ImportModel};
 use camcraft_app::drilling::CrossHole;
