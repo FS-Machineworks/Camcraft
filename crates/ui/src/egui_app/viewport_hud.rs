@@ -171,13 +171,13 @@ pub(crate) fn apply(state: &mut State, action: ViewAction) {
 const SNAP_HINT: bool = false;
 
 /// Install what the kit's compass draws from, once per process: the icon set (its Home
-/// chip), SolidCraft's code-drawn glyphs (its axis ends) and the hover texts.
+/// chip) with the shell's one text catalog (its hover texts, `layout/kit_text.rs`) and
+/// SolidCraft's code-drawn glyphs (its axis ends).
 fn ensure_kit_host() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         super::layout::ensure_kit_icons();
         solidcraft_look::glyphs::install();
-        super::layout::ensure_kit_text();
     });
 }
 

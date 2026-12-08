@@ -39,7 +39,6 @@ pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
         return;
     }
     super::super::icons::ensure_kit_icons();
-    super::super::layout::ensure_kit_text();
     let screen = ctx.viewport_rect();
     let (w, left) = width(screen);
     let t = solidcraft_theme::Tokens::get();
