@@ -12,15 +12,15 @@
 use solidcraft_ui_text::Catalog;
 
 /// The word of the kit window's close button (`ui.close`): its AccessKit
-/// name. "Close window", so it never reads like a footer's Close. The
-/// tests find the button by it; `ENGLISH` holds the same word.
+/// name, SolidCraft's own word. The tests find the button by it; `ENGLISH`
+/// holds the same word.
 #[cfg(test)]
-pub(crate) const KIT_CLOSE: &str = "Close window";
+pub(crate) const KIT_CLOSE: &str = "Close";
 
 /// The one English list, one block of ids for each kit surface.
 const ENGLISH: &str = r#"{
   "ui.view_compass_tip": "View from {axis}. Click again to reverse. Drag to orbit.",
-  "ui.close": "Close window"
+  "ui.close": "Close"
 }"#;
 
 /// Every id that a kit surface CamCraft draws reads, by surface. The test

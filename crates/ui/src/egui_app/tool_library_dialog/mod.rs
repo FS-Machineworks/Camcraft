@@ -83,6 +83,8 @@ pub(crate) mod tool_tab;
 /// #5958: the frame on the kit `Window`.
 mod window;
 pub(crate) use window::tool_library_window;
+#[cfg(test)]
+pub(crate) use window::page_height;
 
 use egui::Ui;
 

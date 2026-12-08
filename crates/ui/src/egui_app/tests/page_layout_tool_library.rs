@@ -78,14 +78,19 @@ fn layout_window_tool_library() {
         .copied()
         .min_by(|a, b| (a.center().y - tools.center().y).abs().total_cmp(&(b.center().y - tools.center().y).abs()))
         .unwrap_or_else(|| panic!("the header names the window"));
-    let x = rect(frame::CLOSE_WINDOW);
+    // The title row's close and the footer's Close share SolidCraft's word:
+    // the title row's is the topmost, the footer's the lowest.
+    let closes: Vec<egui::Rect> = node.query_all_by_role_and_label(egui::accesskit::Role::Button, frame::CLOSE).map(|n| n.rect()).collect();
+    let x = closes.iter().copied().min_by(|a, b| a.top().total_cmp(&b.top())).unwrap_or_else(|| panic!("no close button"));
     assert!(title.right() <= tools.left() + 1.0 && (title.center().y - tools.center().y).abs() < 4.0, "the title {title:?} heads the tabs {tools:?}");
     let bar = titles.iter().copied().find(|r| r.bottom() <= tools.top() + 1.0).unwrap_or_else(|| panic!("the kit's title row names the window: {titles:?}"));
     assert!(x.left() > holders.right() && x.center().y >= bar.top() && x.center().y <= bar.bottom(), "the close button {x:?} ends the title row {bar:?}");
     assert!(win.expand(1.0).contains_rect(x), "the close button {x:?} stays in the window {win:?}");
     assert!(title.bottom() <= rect(NEW).top() + 1.0, "the header {title:?} stands above the page");
     // #4334: the footer under the rows: the hint at the left, Close at the right.
-    let (hint, close) = (rect(frame::HINT_TOOLS), rect(frame::CLOSE));
+    let close = closes.iter().copied().max_by(|a, b| a.top().total_cmp(&b.top())).unwrap_or_else(|| panic!("no footer Close"));
+    assert!(closes.len() == 2 && close.top() > x.bottom(), "the title row's close {x:?} and the footer's Close {close:?}");
+    let hint = rect(frame::HINT_TOOLS);
     assert!(close.top() > rect(RECIPES).bottom(), "Close {close:?} stands under the rows");
     assert!(hint.right() < close.left() && (hint.center().y - close.center().y).abs() < 4.0, "the hint {hint:?} and Close {close:?} share the footer row");
     assert!(win.expand(1.0).contains_rect(close), "Close {close:?} stays in the window {win:?}");
