@@ -35,10 +35,12 @@ semibold face of `NameCell` is not used (the label is no longer bold).
 
 **Deviations.** The label column is no longer bold; the editor's rows
 are about 10 points taller than the old grid's. The window therefore grows
-longer (its animation, about 23 points a frame) when a condition is added:
-`add_condition_then_apply_is_one_undo_step` waits 15 frames instead of 10
-before it clicks Apply, since the click missed a button that was still
-moving.
+longer (its animation) when a condition is added, and
+`add_condition_then_apply_is_one_undo_step` now steps until Apply has
+stood still for three frames (at most 40) before it clicks, since the
+click missed a button that was still moving. A test, `the_machine_editor_overview_renders_for_evidence`,
+renders the editor to a PNG only when `CAMCRAFT_MACHINE_EVIDENCE_DIR` is set (PR
+evidence, no golden).
 
 **Considered and dropped.** Moving the Machine page with a local row
 height: it would be a look-alike of the kit.
