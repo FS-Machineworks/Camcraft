@@ -8,6 +8,7 @@ use crate::geometry::Triangle;
 use crate::machine::{Machine, MachineCheck, SourceLocation};
 use crate::verify::{self, Cutter, SolidLaw, Warning};
 use camcraft_sim::fixture::FixtureBox;
+use camcraft_tools::holder_profile::HolderStack;
 
 use super::tools::NcTool;
 use super::{NcFinding, NcFindingKind};
@@ -19,9 +20,18 @@ pub(super) const Z_TOL: f64 = 1e-6;
 /// value the operation solid laws use).
 const SOLID_STEP: f64 = 0.25;
 
-/// Judged cutter assembly matching the solid law's tool stack.
+/// The one cutter every NC law judges a tool by (#5883): the installed
+/// tool's tip with the installed body bands and neck, the stack the CAM
+/// laws read (`operation::generate`), never the stored cylinder. The
+/// rapid-in-stock check and the solid law both read it.
 pub(super) fn judged_cutter(tool: &NcTool) -> Cutter {
-    Cutter::judged(&tool.tool.geom(), Some(Cutter::of(&tool.tool)))
+    installed_cutter(tool, &tool.installed.stack(&tool.tool))
+}
+
+/// [`judged_cutter`] over a stack the caller already built.
+fn installed_cutter(tool: &NcTool, holder: &HolderStack) -> Cutter {
+    let geom = tool.installed.judged.geom();
+    Cutter::judged(&geom, Some(Cutter::of(&tool.installed.judged).with_body(&geom, holder)))
 }
 
 /// One section, resolved: its world path, its tool, its frame and its NC lines.
@@ -98,8 +108,7 @@ pub(super) fn verify_sections(
         if !target.is_empty() {
             // #5883: the stack the CAM keep law reads - the judged tool's
             // tip with the same installed bands, never the stored cylinder.
-            let geom = installed.judged.geom();
-            let cutter = Cutter::judged(&geom, Some(Cutter::of(&installed.judged).with_body(&geom, &holder)));
+            let cutter = installed_cutter(s.tool, &holder);
             let law = SolidLaw { step: SOLID_STEP, allow: tol, hole_walls: false };
             warns.extend(verify::solid_hits(&s.path, target, &cutter, &law));
         }

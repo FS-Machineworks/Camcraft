@@ -7,7 +7,10 @@ body's holder bands and the drawn neck), then `Cutter::judged` as before.
 This is the cutter the CAM keep law reads (`operation::generate`,
 `Cutter::of(&tool).with_body(&geom, &holder)`). A tool with no body and no
 neck reads the plain holder and shank cylinders, as before. The solid law
-and the fixture laws now read the same installed stack.
+and the fixture laws now read the same installed stack. The rapid-in-stock
+check (#5770) reads the same cutter: `checks::judged_cutter` is the one
+source for both. Its verdict does not move: that law reads only the radius
+and the tip, which the installed and the stored tool share.
 
 **Why.** A collar wider than the holder cylinder struck the part with no
 NC finding (a silent pass), and a drawn neck that clears was refused by the
