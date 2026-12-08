@@ -290,7 +290,10 @@ skill and this layer disagree, this layer is correct.
     changed file. It runs no changed workflow or script by hand. It runs
     the tests of its level in its own worktree (`pr-test.yml` refuses the
     diff), gives a counted review and does not set `needs-maintainer` for
-    this change. A new dependency, a `build.rs` or a scripts change in the
+    this change. The review states, by file, if the change removes or
+    weakens a check or a hold of a rule, and if it changes a trigger,
+    `permissions`, a secret use or a runner label. Each of these keeps the
+    merge with the maintainer (merge loop condition 5). A new dependency, a `build.rs` or a scripts change in the
     same PR keeps its rule.
   - A collaborator's PR is handled as our own: reviewed here when it is
     ready, then merged under "Merge law".

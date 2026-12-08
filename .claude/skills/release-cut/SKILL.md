@@ -104,7 +104,11 @@ Review and merge:
      the cut list, by number and title.
    - Add a "Process changes" section: each `PROCESS_VERSION` since the
      previous tag up to the split point, from the pinned issue #681.
-7. Write the `CHANGELOG.md` rows for each PR of the cut range: one row for
+7. `cargo xtask release-notes` reads each train PR, not its riders. For
+   each train of the range, read its riders from the train body. Put each
+   breaking rider in the "Breaking" part of the release notes, and write the
+   changelog row of each rider. Then write the `CHANGELOG.md` rows for each
+   PR of the cut range: one row for
    each behaviour PR, from its `Changelog:` line, plus the rows marked
    `Unreleased`. Fix PRs merge between cuts, thus include them. A PR that
    merged after the split gets no row, unless it is a cut fix. The row

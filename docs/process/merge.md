@@ -30,8 +30,9 @@ skill and this layer disagree, this layer is correct.
     gouge check, or posted G-code, and a collaborator's `P1` PR, merge
     without the maintainer's word. Each keeps the evidence of its level
     (merge loop condition 5).
-  - A change that loosens a rule of the agents merges only with the
-    maintainer's word (merge loop condition 5).
+  - A change that loosens a rule of the agents, and a change in `.github/`
+    of a trigger, `permissions`, a secret use or a `runs-on` label, merge
+    only with the maintainer's word (merge loop condition 5).
   - A cut holds no merge to `main` (**No cut freeze**). The release PR
     merges only after its tag (**The release PR**).
 - **One merger for each base branch.** The merger is the agent that holds
@@ -156,6 +157,10 @@ skill and this layer disagree, this layer is correct.
        to loosen a rule (**Process changes bump `PROCESS_VERSION` and are
        announced**). This includes a change in `.github/` that removes or
        weakens a check or a hold that a rule of this file uses.
+     - A PR with a change in `.github/` of a trigger, `permissions`, a
+       secret use or a self-hosted runner label (`runs-on`), also of a
+       collaborator. It merges only with the maintainer's word for that PR
+       (**The maintainer's word**). In doubt, it waits.
      - A collaborator's safety PR and `P1` PR are not on this list: they do
        not wait for the maintainer. The merger reads from the diff if a PR is a safety PR,
        with the two tests of **A safety PR is read from the diff**: the
@@ -185,7 +190,10 @@ skill and this layer disagree, this layer is correct.
        2026-12-07). The merging agent wrote no commit of that PR and is not
        the agent of a review of it; it is not the auditor of its **Outside
        audit**.
-     - The fix of a red main follows **Red main hold**.
+     - The one exception to the outside items above is the fix of a red main
+       (**Red main hold**). It is no exception to the item for a change that
+       loosens a rule, or to the item for a `.github/` change of a trigger,
+       `permissions`, a secret use or a runner label.
   6. **Red main hold**, **Post-merge hold** and **Merge batches are small**
      permit it. A **Maintainer bulk merge** line in force lifts only the
      parts of the last two that it names.
@@ -205,8 +213,10 @@ skill and this layer disagree, this layer is correct.
     `Fixes #N` string in a different PR does not make that PR the fix.
   - The fix merges on one counted review with the evidence of its level,
     also when the issue is a `P1` (the one exception to the two reviews of
-    condition 4) and when the fix is under the safety floor. It does not wait for the maintainer's word. The merger tells the
-    maintainer in one line.
+    condition 4) and when the fix is under the safety floor. It does not
+    wait for the maintainer's word, except where merge loop condition 5
+    says that its exception does not apply. The merger tells the maintainer
+    in one line.
   - This hold is for `main` only. It does not hold the gate or the tag of a
     cut, and a red cut gate does not hold `main` (**No cut freeze**).
   - A red run names the commit of that run (`headSha`), not the newest
@@ -463,6 +473,9 @@ skill and this layer disagree, this layer is correct.
   4. One push. No force-push. One PR to `main`, ready, with the title
      `train <n>: #A, #B, ...`. Its body lists each rider: the PR, the
      reviewed head and the review. It has the `Agent:` line of the builder.
+     For each breaking rider, the body also has one line that starts with
+     `BREAKING CHANGE:` and names the PR and what breaks: `cargo xtask
+     release-notes` reads the train PR, not its riders.
   - A train is not changed after the push. To remove a rider, the builder
     closes the train PR and builds a new train with the next number.
   - The train holds the reviewed head of each rider. If the head of a
@@ -477,7 +490,9 @@ skill and this layer disagree, this layer is correct.
   1. Each rider is in the train, and no other work is. The agent reads the
      reviewed head of each rider at GitHub, from the marker of its counted
      review, not from the train body. For an outside rider, it also reads
-     the clean **Outside audit** of that head at GitHub. `git log --first-parent
+     the clean **Outside audit** of that head at GitHub. For each breaking
+     rider, the train body has its `BREAKING CHANGE:` line (**Train
+     build**); a missing line is a finding. `git log --first-parent
      origin/main..<train head>` shows one merge commit for each rider, and
      no other commit. For each merge commit, `git rev-parse <merge
      commit>^2` is the reviewed head of its rider, and each commit of

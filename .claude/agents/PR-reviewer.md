@@ -315,6 +315,12 @@ role. A review counts by its evidence and by the independence of its agent
      of that file is a requested change. Exempt: the bump PR itself
      (`chore(process): PROCESS_VERSION <n>`, one line, MECHANICAL, read by the
      merger, no review needed) and #1488, which introduced the rule.
+   - CI change: for a PR with a file in `.github/`, state by file if it
+     removes or weakens a check or a hold of a rule, and if it changes a
+     trigger, `permissions`, a secret use or a runner label (`runs-on`).
+     Each of these merges only with the maintainer's word (AGENTS.md
+     **Merge loop conditions**, condition 5). A weakened check or hold also
+     goes under `Loosened rules:` in the PR body.
    - Loosened rules: for a process PR, make your own list from the diff of
      each rule of AGENTS.md that it removes or loosens, and of each check
      of an agent file, a skill or `xtask/` that it makes weaker. Each item
@@ -425,8 +431,9 @@ role. A review counts by its evidence and by the independence of its agent
      outside audit." (With a post script in `assets/posts/`: "... after a
      clean outside audit and the maintainer's word.") Each other outside
      pull request, and each PR that waits for the maintainer
-     (`needs-maintainer`, a change that loosens a rule): "The maintainer
-     decides this merge."
+     (`needs-maintainer`, a change that loosens a rule, a CI change that
+     condition 5 holds), a collaborator's included: "The maintainer decides
+     this merge."
    The body has no "What looks good" list, no numbered list of requested
    changes and no notes section: these are inline comments now.
 

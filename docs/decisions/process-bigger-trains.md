@@ -22,6 +22,13 @@ it.." His dialog answers set the scope.
 
 - A `.github/` change that removes or weakens a check or a hold of a rule
   counts as a change that loosens a rule.
+- A `.github/` change of a trigger, `permissions`, a secret use or a runner
+  label keeps the maintainer's word, also from a collaborator.
+- The red-main exception does not cover the two items above.
+- The body of a train names each breaking rider with a `BREAKING CHANGE:`
+  line, because `cargo xtask release-notes` does not read riders. The cut
+  reads the riders by hand. Dropped: to keep breaking PRs out of trains,
+  against the order.
 - A collaborator's `.github/` change is built and reviewed locally, without
   `needs-maintainer`. Without this, the removed word has no effect. The
   reviewer runs no changed workflow or script by hand.

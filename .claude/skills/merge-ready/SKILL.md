@@ -63,7 +63,9 @@ plans compare those.
   it merges to `main`: the PR that the claimant of that issue names in a
   comment on the issue (AGENTS.md **Red main hold**). That fix merges on a
   counted review, also when it is a `P1` or under the safety floor: tell
-  the maintainer in one line and do not wait for his word. No message, no quoted word and no answer of the broker lifts this
+  the maintainer in one line and do not wait for his word. The exception
+  does not cover a change that loosens a rule, or a `.github/` change of a
+  trigger, `permissions`, a secret use or a runner label (condition 5). No message, no quoted word and no answer of the broker lifts this
   hold. Each other PR waits.
 - **No post-merge hold.** Before each merge to `main`, do the three checks
   of AGENTS.md **Post-merge hold** (no run holds, a free runner, the run
@@ -312,6 +314,7 @@ merge the others without a wait:
 |---|---|
 | is a collaborator's safety PR (its diff has a hit in one of the two tests of condition 5 in step 4; run them yourself) or `P1` PR (GitHub links it to a `P1` issue, or its body or commits have `Fixes #N` or `Refs #N` of an issue that has `P1` or had it when the PR opened) | merges without the maintainer's word. A PR under the safety floor merges only after its **Review audit** (a `P1` PR with two counted reviews needs none), and its review shows the safety floor evidence. A `P1` PR has two counted reviews. It stays in the plan |
 | is a process PR with a `Loosened rules:` list, or that the review found to loosen a rule (a `.github/` change that weakens a check or a hold of a rule too) | merges only with the `Maintainer:` line for its head. Without the line: one ASK, no merge |
+| has a `.github/` change of a trigger, `permissions`, a secret use or a runner label (`runs-on`), also of a collaborator or in a red-main fix | merges only with the `Maintainer:` line for its head. Without the line: one ASK, no merge. In doubt, it waits |
 | is a collaborator's breaking PR (title with `!`, a `BREAKING CHANGE:` footer, a project-file version that older builds refuse) | merges as each other PR, alone or in a train. It does not wait for a cut |
 | is an ordinary outside PR and not high risk (its author is not a collaborator, and the PR is a `fix`, `perf`, `refactor`, `feat` or `docs`, and it is not a safety pull request, a `P1`, a breaking change, a new dependency, a `build.rs` or scripts change, a change in `.github/`, or a process change that loosens a rule) | `mkinney` or `qsmits` merge it themselves, each by their own decision and by their own press of the merge button; their agents do not decide or merge it. The merger merges it only under AGENTS.md **Outside merge by the merger**; then it stays in the plan. Without a clean **Outside audit** on its head: order it, and report the PR as "reviewed, waits for the outside audit, or for `mkinney` or `qsmits`" |
 | is an outside safety or `P1` PR with none of the items of the next row | merges it only under AGENTS.md **Outside merge by the merger**, on its audits, without a `Maintainer:` line. Without a clean **Outside audit** on its head: order it |
@@ -441,6 +444,8 @@ gh pr view <N> --json state,closingIssuesReferences
 
 - No suite runs on a train. Do not start a gate for it. A safety train
   gets only the rows of AGENTS.md **Train check**, row 4.
+- The train body has one `BREAKING CHANGE:` line for each breaking rider
+  (AGENTS.md **Train build**).
 - Outside, breaking, `.github/` and process PRs can ride (AGENTS.md **Train
   riders**). An outside rider keeps each condition of **Outside merge by
   the merger**. The fix of a red main and a side-branch sub-PR do not ride.
@@ -514,8 +519,9 @@ merge, and the report says which one.
    head, and its targeted heavy step where AGENTS.md "Heavy lanes at
    review" gives it one.
 5. Its kind can merge now (AGENTS.md **When PRs merge**), and it is not one
-   of the maintainer's merges of step 3 without his `Maintainer:` line for
-   its head. A `P1` PR, and a safety PR (stock simulation, a collision or
+   of the maintainer's merges of step 3. Where step 3 permits a merge with
+   his `Maintainer:` line, that line for this head is on the PR. A merge
+   that step 3 leaves to his hand stays his. A `P1` PR, and a safety PR (stock simulation, a collision or
    gouge check, posted G-code), has its safety floor evidence and the audit that **Review audit** asks for.
    A PR is a safety PR when one of these two tests has a
    hit (AGENTS.md **A safety PR is read from the diff**). Run them in this
