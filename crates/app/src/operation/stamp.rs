@@ -25,7 +25,10 @@ use super::*;
 /// old pecks or the old depth reads Stale.
 /// 4 (#5781): under a WCS yaw a 2D Pocket plunged down a typed pre-drilled
 /// entry point at the turned place; a cache with the old plunge reads Stale.
-pub const GENERATOR_OUTPUT_VERSION: u64 = 4;
+/// 5 (#5640): a pocket-family include that adds no area refuses by name
+/// (`INCLUDE_ADDS_NOTHING`) instead of cutting the whole area; a cache from
+/// the 4 law (#5781 only) reads Stale and the post refuses it.
+pub const GENERATOR_OUTPUT_VERSION: u64 = 5;
 
 #[must_use]
 /// `setup` is the operation's declared setup (M3.2 A): the stock entity,
@@ -63,7 +66,7 @@ const fn skip_r_plane_salt() -> bool {
 /// The digest at an explicit generator-output version - the test seam for
 /// the #3704 rule: version - 1 is the stamp a document saved before a bump
 /// carries.
-fn stamp_at(
+pub(super) fn stamp_at(
     world: &World,
     tool_name: &str,
     src: &SrcRef,
@@ -141,6 +144,9 @@ fn stamp_salted(
     if super::area_sketch::lost_picked_geometry(world, src, params) {
         h.write(b"picked-layer-lost-loop-5609");
     }
+    // #5821: the 2D start-side air entry reads a model stock's whole
+    // silhouette; only those caches read Stale once.
+    super::stamp_air_stock::write(world, setup, params, &mut h);
     // #2965: the multi-axis, rotary and cross-drill kinds answer to the
     // first-traverse law now. Only their caches read Stale once; the
     // salt above stays, so no other kind's stamp moves.
