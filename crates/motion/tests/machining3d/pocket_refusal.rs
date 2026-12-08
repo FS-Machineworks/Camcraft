@@ -148,3 +148,31 @@ fn only_air_above_the_model_cut_is_named() {
         assert!(!path.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)), "{:?}", path.notes);
     }
 }
+
+/// #6124: a level the program ahead already cleared (the mask leaves no
+/// centre) counts as cut beside the model, so one deeper level too narrow
+/// for the tool keeps only the skipped-level note, never the "cut no level
+/// beside the model" note the app refuses on.
+#[test]
+fn a_level_the_program_ahead_cleared_counts_as_cut_beside_the_model() {
+    use camcraft_motion::machining3d::{NO_LEVEL_ON_MODEL, SKIPPED_LEVELS, pocket3d_prev};
+    use camcraft_motion::stock_sim::{Columns, Dexel};
+    // The model below Z -5 left of X -4 (a 14 mm strip beside it at Z -6
+    // and -8), and a step to Z -9 left of X 4 (a 6 mm strip at Z -10).
+    let mut facets = box_facets([-20.0, -20.0, -20.0], [-4.0, 20.0, -5.0]);
+    facets.extend(box_facets([-4.0, -20.0, -20.0], [4.0, 20.0, -9.0]));
+    let p = Pocket3DParams { stepdown: 2.0, ..params() };
+    // The op ahead cleared every column right of X -4 down to Z -9.
+    let Ok(mut grid) = Dexel::block(-12.0, -12.0, 12.0, 12.0, 1.0, 0.5) else { panic!("dexel") };
+    for iy in 0..grid.ny {
+        for ix in 0..grid.nx {
+            if grid.x0 + (ix as f64 + 0.5) * grid.cell > -4.0 {
+                grid.set(iy * grid.nx + ix, -9.0);
+            }
+        }
+    }
+    let cols = Columns::of_grid(&grid);
+    let path = pocket3d_prev(&facets, &boundary(), &p, Some(&cols)).unwrap_or_else(|e| panic!("the levels above the model cut: {e}"));
+    assert!(path.notes.iter().any(|n| n.starts_with(SKIPPED_LEVELS)), "Z -10 is named skipped: {:?}", path.notes);
+    assert!(!path.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)), "{:?}", path.notes);
+}

@@ -228,3 +228,21 @@ fn multi_axis_rough_cutting_only_above_the_model_refuses_by_name() {
     };
     assert_refused(params, BALL, "Multi-Axis Rough");
 }
+
+/// The refusal's other half: a block whose stock is its own footprint has
+/// no stock beside it, so a run that cuts only the stock above the block
+/// is the real cut. It reads ok, and the ladder's note still names the
+/// skipped levels beside the block.
+#[test]
+fn stock_flush_with_the_part_cuts_above_it_and_reads_ok_with_the_note() {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, PART_TOP))));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 30.0, dy: 30.0, dz: STOCK_TOP }, Location::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
+    let o = op(SrcRef::Entity("part".into()), rough(PocketStrategy::OffsetRings), AreaControls::default());
+    let (path, _) = run(&world, &o).unwrap_or_else(|e| panic!("stock flush with the part reads ok: {e}"));
+    assert!(path.notes.iter().any(|n| n.starts_with(camcraft_app::machining3d::NO_LEVEL_ON_MODEL)), "{:?}", path.notes);
+    assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed), "the stock above the block is cut");
+}

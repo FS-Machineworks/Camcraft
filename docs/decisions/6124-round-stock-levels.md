@@ -39,14 +39,17 @@
      the reach of the stock beside the other faces, never along the whole
      face. Those are air cuts. `a_flush_face_grows_only_near_its_corners`
      pins this.
-3. *Cache.* The stamp gets a scoped salt `wall-reach-6124` for a
-   whole-model (`SrcRef::Entity`) 3D Pocket or Multi-Axis Rough
-   (`stamp_6124_tests`). Their caches read Stale once. A picked area keeps
-   its stamp, because its footprint and its refusal law did not change;
-   it only gains the new note. The
-   the committed examples that hold a 3D Pocket are restamped (stamp
-   lines only). `GENERATOR_OUTPUT_VERSION` is not bumped, so the stamp of
-   no other kind moves.
+3. *Cache.* The stamp gets a scoped salt `wall-reach-6124` for a 3D
+   Pocket or Multi-Axis Rough whose source is a model entity
+   (`SrcRef::Entity`, `stamp_6124_tests`). Those caches read Stale once.
+   An op with another source (the stock, picked faces, a sketch) keeps
+   its stamp: its footprint and its refusal law did not change, and it
+   only gains the new note. A whole-model op with area controls is
+   salted too, although its footprint did not change; it reads Stale
+   once for nothing, which is harmless. The committed examples that hold
+   a whole-model 3D Pocket are restamped (stamp lines only).
+   `GENERATOR_OUTPUT_VERSION` is not bumped, so the stamp of no other
+   kind moves.
 
 **Why.**
 - The Prime Directive: a result that leaves the stock beside the part
@@ -74,6 +77,17 @@ built a new path and dropped the ladder's notes. Multi-Axis Rough
 therefore never named its skipped levels, and the refusal could not see
 them. `multiaxis_rough_prev` now carries the ladder's notes in front of
 its own. They are status text only: no move changes.
+
+**What is refused, and what is not.** The refusal fires only when every
+level that meets the model is skipped and no level beside it cut. A
+partial skip, where some levels beside the model cut and some are too
+narrow, keeps the #4739 note and reads ok, as before. Every whole-model
+3D Pocket ladder reaches this law: Offset rings, Waterline, the offset
+shells, the rest leg's coarse ladder, Trochoidal, Adaptive (both plans),
+the predrilled, picked-start and Do-not-touch ladders, and Multi-Axis
+Rough. Rotary Offset unwraps each level into the same ladder, but its
+stock beside the model has to be read in the unwrapped frame. It is
+#6168, a follow-up.
 
 **Known limit.** `stock_beside` reads the stock outline, not what earlier
 operations left. A whole-model pocket that runs after a contour has cleared

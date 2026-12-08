@@ -215,10 +215,16 @@ mod law {
     /// The footprint before #6124 (the band alone) and now, for a 20 mm
     /// square silhouette in `stock`, a rings op (not the air band).
     fn old_and_new(stock: &Region, leave: f64) -> (Region, Region) {
+        old_and_new_air(stock, leave, false)
+    }
+
+    /// `air`: the Adaptive air band (`stock_band(r, true) + leave`).
+    fn old_and_new_air(stock: &Region, leave: f64, air: bool) -> (Region, Region) {
         let sil = square(10.0);
-        let old = machining3d::open_sides(&sil, R, &Region::empty(), Some(stock), machining3d::stock_band(R, false)).expect("old");
+        let band = machining3d::stock_band(R, air) + if air { leave } else { 0.0 };
+        let old = machining3d::open_sides(&sil, R, &Region::empty(), Some(stock), band).expect("old");
         let src = SrcRef::Entity("part".into());
-        let new = open_footprint(sil, true, false, &src, &[], Some(stock), R, false, leave).expect("new");
+        let new = open_footprint(sil, true, false, &src, &[], Some(stock), R, air, leave).expect("new");
         (old, new)
     }
 
@@ -271,5 +277,44 @@ mod law {
         assert!(!old.contains(at(-14.0, 12.0)) && new.contains(at(-14.0, 12.0)), "a corner of the flush face grows");
         assert!(!new.contains(at(-15.5, 0.0)), "the middle of the flush face does not grow");
         assert!(old.difference(&new).expect("old - new").area().abs() < 1e-9, "the growth only adds");
+    }
+    /// The Adaptive air band already reaches `2r + 0.01 + leave` past the
+    /// stock: it keeps its footprint from a margin of about `0.09 + leave`,
+    /// and grows only under that.
+    #[test]
+    fn the_air_band_keeps_its_footprint_above_a_tenth_of_a_millimetre() {
+        for (m, leave) in [(0.2, 0.0), (1.0, 0.0), (0.7, 0.5)] {
+            let (old, new) = old_and_new_air(&square(10.0 + m), leave, true);
+            assert!(same(&old, &new), "air band, margin {m}, leave {leave}: kept");
+        }
+        for (m, leave) in [(0.08, 0.0), (0.5, 0.5)] {
+            let (old, new) = old_and_new_air(&square(10.0 + m), leave, true);
+            assert!(new.area().abs() > old.area().abs() + 1e-4, "air band, margin {m}, leave {leave}: grows");
+        }
+    }
+
+    /// Stock stands beside a whole model's silhouette only: a stock equal
+    /// to the part, a picked area and another source read none.
+    #[test]
+    fn stock_beside_reads_a_whole_model_with_stock_outside_it_only() {
+        let part = SrcRef::Entity("part".into());
+        let beside = |region: Region, built: bool, src: &SrcRef, stock: Option<&Region>| stock_beside(&region, built, src, stock).expect("beside");
+        assert!(beside(square(10.0), true, &part, Some(&square(11.0))), "1 mm beside a whole model");
+        assert!(!beside(square(10.0), true, &part, Some(&square(10.0))), "stock equal to the part");
+        assert!(!beside(square(10.0), true, &part, Some(&square(10.04))), "a sliver under the chord sag");
+        assert!(!beside(square(10.0), false, &part, Some(&square(11.0))), "a picked or controlled area");
+        assert!(!beside(square(10.0), true, &SrcRef::Stock, Some(&square(11.0))), "another source");
+        assert!(!beside(square(10.0), true, &part, None), "no stock");
+    }
+
+    /// The refusal needs both the ladder's note and stock beside the model.
+    #[test]
+    fn the_uncut_note_refuses_only_with_stock_beside() {
+        let mut path = Toolpath::default();
+        assert!(uncut_beside(&path, true).is_ok(), "no note: ok");
+        path.notes.push(format!("{}: test", machining3d::NO_LEVEL_ON_MODEL));
+        assert!(uncut_beside(&path, false).is_ok(), "the note alone, no stock beside: ok with the note");
+        let err = uncut_beside(&path, true).expect_err("the note and stock beside refuse");
+        assert!(err.to_string().contains("stock beside the model stays standing"), "{err}");
     }
 }
