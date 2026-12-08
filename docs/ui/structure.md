@@ -27,7 +27,7 @@ file.
 | App bar | `panes/app_bar.rs`, `panes/app_bar_doc.rs` | The CamCraft mark, the menus, Save, Undo, Redo, Home, the document tab, Donate, Feedback, Help, Settings | Fixed buttons and the document name | A message, a state word, a reason |
 | Menus | `panes/menu_bar.rs`, `panes/menu_rows.rs`, `panes/table.rs` | File, Edit, View, Operations, Window, Help, read from the one command table | Commands with their shortcuts | A command that is not in the command table |
 | Ribbon | `panes/ribbon_strip.rs`, `panes/mode_tabs.rs`, `panes/ribbon_row.rs` | The machine-mode button, the workflow tabs and their groups | Command buttons, the build badge, the update notice (see gaps) | Status text or a reason |
-| Browser | `browser_pane.rs`, `browser_tree.rs`, `tree_state.rs`, `tree_badges.rs` | The tree of setups, models, fixtures, tools and operations | The name, the glyph, a status badge and ONE state word in the state column | A reason text, also not on hover ([#6006], [#5995]) |
+| Browser | `browser_pane.rs`, `browser_tree.rs`, `tree_state.rs`, `tree_badges.rs` | The tree of setups, models, fixtures, tools and operations | The name, the glyph and the state. On `main`: a status badge (`tree_badges.rs`) and ONE state word in the state column. With [#5995] (open): the kit error mark and a "Show <name> in Issues" action; the state word is the tooltip and the accessible value; `tree_badges.rs` goes away ([5952-kit-browser], deviation 1) | A reason text, also not on hover ([#6006], [#5995]) |
 | Properties (operation pages) | `op_page/` (band, header, groups, actions), `pages.rs`, `layout/form.rs`, `layout/status.rs` | The editor of the selected node | Fields; the status band with ONE state word and one line of facts; "See Issues" for Blocked and Post refused | A blocked, failed or refusal reason ([#6006], [#6146]) |
 | Setup pages | `setup_pages.rs`, `setup_*_page.rs`, `stock_page.rs`, `wcs_page.rs`, `machine_page.rs`, `fixtures_page.rs` | The controls that act on ONE setup ([#1104]) | That setup's fields | Controls of another setup; the setup list's controls |
 | Viewport | `shell.rs` (view body), `view_pass.rs` | The 3D view | The model, the stock, the paths and the pick highlights | Text messages |
@@ -38,7 +38,7 @@ file.
 | Toasts | `view_notices` (arrives with [#6153]) | A short notice over the view ([#5955]) | One sentence that times out | A reason that has no row in the Issues card; a refusal toast that times out |
 | Progress | `gen_overlay.rs` today; the kit's `progress_action` with [#6153] | Long work: generation, file import | The job, the place in the batch, the time, a bar, Cancel | Work without Cancel |
 | Dialogs and confirms | `kit_prompt.rs`, `unsaved_prompt.rs`, `overwrite_prompt.rs`, `step_units_prompt.rs`, `dxf_units_dialog.rs`, `post_dialog*.rs`, `tool_library_dialog/`, `fixture_*_dialog.rs` | A form the user fills, or a decision only the user can make ([#5958]) | The kit `Window` or `Confirm` frame with CamCraft's body | A notice that needs no answer (use a toast) |
-| Settings window | `settings_window.rs`, `settings_*.rs` | The per-user settings (`prefs.json`, `view.json`), outside the project and the undo history | Appearance, Graphics, Tools and import, AI, Updates, About | Project data |
+| Settings window | `settings_window.rs`, `settings_*.rs` | The per-user settings (`prefs.json`, `view.json`), outside the project and the undo history | Appearance, Graphics, Graphics device, Tools and import, AI, Viewport toolbar, Updates, About | Project data |
 | Start page | `home.rs`, `tips.rs` | The recent projects and the start tip ([#5961]) | Recent files; "Missing" on a gone file | — |
 | Status line | `panes/status_bar.rs`, `panes/status_chips.rs`, `status_alert.rs` | The chips at the right: units, work offset, post ([#5233]) | The chips. Today also one line of feedback (see gaps) | After [#5955]: no message text; the chips stay |
 
@@ -49,7 +49,7 @@ that row.
 
 | Kind of message | Where it goes | Source |
 |---|---|---|
-| The state of a node (Blocked, Failed, Post refused, Stale, Needs review, "box only" on a fixture) | ONE state word on the Browser row, on the page's status band, on the pill counts | [#5502], [#6006], [#6176 decisions] |
+| The state of a node (Blocked, Failed, Post refused, Stale, Needs review, "box only" on a fixture) | The state on the Browser row (one word; with [#5995], the kit mark with the word as tooltip and accessible value); ONE state word on the page's status band; the pill counts | [#5502], [#6006], [#6176 decisions] |
 | The reason (why it is blocked, why it failed, why the post refused, why it is stale, why a fixture is box only) | ONLY the Issues card, and the Issues pill's hover tooltip. The page band says "See Issues" and opens the card at that operation | [#6006], [#6146], [#6176] |
 | A failure of work that the user started (a failed import) | A row in the Issues card, and also the kit's error notice with OK, because the user waits for the result | [#5955] owner feedback |
 | A short notice (saved, generated, a file written) | A toast that times out | [#5955] |
@@ -99,13 +99,15 @@ Rules for the Enter key on a decision prompt, as decided:
   keyboard can use too, and it has an AccessKit name and role. Behaviour
   tests assert labels, roles and enabled state, not pixels
   (`tests/structural.rs`; `crates/ui/AGENTS.md`, "Tests"). Examples: kit
-  table rows take Tab and Enter ([5960-kit-tables-2]); the Browser takes the
-  arrows, Left/Right fold, Enter and F2 ([#5995]); an Issues row has the
-  keyboard route to Copy details ([5953-kit-issues-card]).
-- **The window owns the draft state.** A window holds its changes while it is
-  open. OK writes and closes, Apply writes and stays, Cancel, Escape and the
+  table rows take Tab and Enter ([5960-kit-tables-2]); with [#5995] (open)
+  the Browser takes the arrows, Left/Right fold, Enter and F2; an Issues row
+  has the keyboard route to Copy details ([5953-kit-issues-card]).
+- **The Settings window owns its draft state.** The Settings window holds its
+  changes while it is open. OK writes and closes, Apply writes and stays, Cancel, Escape and the
   close button put every value back and write nothing. A write that fails
   is named in the Issues card, and the change stays held ([#6058], [#5957]).
+  This is decided for the Settings window only, and it arrives with [#6058]
+  (gap 9).
 - **Compact table row: 28 pt.** The kit's compact row is `control_height`,
   28 pt. A denser row is a kit gap ([5960-kit-tables-3], [#6159] items 1, 2
   and 5).
@@ -114,7 +116,8 @@ Rules for the Enter key on a decision prompt, as decided:
 
 ## 4. Known gaps on `main` (c5aa918fb)
 
-Each gap has an issue or an open PR. This guide does not fix code.
+Each gap names its issue or open PR, or says none exists yet. This guide
+does not fix code.
 
 1. **Browser row hover names the reason.** `tree_state.rs::row_state` puts
    "kind: blocked - why" on the hover text, and `browser_tree.rs` (#4480
@@ -151,7 +154,7 @@ Each gap has an issue or an open PR. This guide does not fix code.
 11. **Colour literals.** Several non-test files in `egui_app/` still name a
     `Color32` constant or literal (for example `shell.rs`, `heights_key.rs`,
     `gcode_highlight.rs`). Some can be view-ink tables; each needs a check
-    against the token rule.
+    against the token rule. No issue exists yet.
 12. **A raw button on a page banner.** The post offer in `pages.rs` uses `layout::status_banner`
     with a raw `ui.button` beside it, not the form seam ([#1122]).
 
@@ -171,7 +174,7 @@ Each gap has an issue or an open PR. This guide does not fix code.
 - [ ] No colour literal; colours and sizes from the theme tokens (section 3).
 - [ ] Keyboard and AccessKit work for each new control, with a structural
       test (section 3).
-- [ ] A window holds its draft until OK or Apply; Cancel writes nothing
+- [ ] The Settings window holds its draft until OK or Apply; Cancel writes nothing
       (section 3).
 - [ ] A state change is an undoable command (`crates/ui/AGENTS.md`).
 - [ ] The PR does not add a gap from section 4. If it closes one, it says so.
@@ -207,6 +210,7 @@ Each gap has an issue or an open PR. This guide does not fix code.
 [5953-kit-issues-card]: https://github.com/NeoTech/Camcraft/blob/c5aa918fb/docs/decisions/5953-kit-issues-card.md
 [5958-kit-dialogs]: https://github.com/NeoTech/Camcraft/blob/c5aa918fb/docs/decisions/5958-kit-dialogs.md
 [5958-kit-dialogs-2]: https://github.com/NeoTech/Camcraft/blob/c5aa918fb/docs/decisions/5958-kit-dialogs-2.md
+[5952-kit-browser]: https://github.com/NeoTech/Camcraft/pull/5995/files
 [5960-kit-tables-2]: https://github.com/NeoTech/Camcraft/blob/c5aa918fb/docs/decisions/5960-kit-tables-2.md
 [5960-kit-tables-3]: https://github.com/NeoTech/Camcraft/blob/c5aa918fb/docs/decisions/5960-kit-tables-3.md
 [5964-kit-themes]: https://github.com/NeoTech/Camcraft/blob/c5aa918fb/docs/decisions/5964-kit-themes.md
