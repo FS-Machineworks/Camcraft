@@ -54,7 +54,9 @@ fn the_chips_sit_in_order_on_the_strip_and_the_status_is_a_toast_over_the_view()
     let [(units, _), (offset, _), (post, _)] = super::super::super::panes::status_chip_texts(&h.state().state);
     let all = painted(&h);
     let x = |t: &str| all.iter().find(|(s, _)| s == t).map(|(_, p)| *p).expect("painted");
-    let line = x(&status);
+    // A long status is cut in its toast (#5955): find it by its start.
+    let head: String = status.chars().take(40).collect();
+    let line = all.iter().find(|(s, _)| s.starts_with(&head)).map(|(_, p)| *p).expect("the status toast is painted");
     let (u, o, p) = (x(&units), x(&offset), x(&post));
     assert!(u.x < o.x && o.x < p.x, "units | offset | post: {u:?} {o:?} {p:?}");
     assert!((o.y - u.y).abs() < 12.0 && (p.y - u.y).abs() < 12.0, "the chips share the strip's row");

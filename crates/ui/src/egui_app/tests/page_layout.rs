@@ -115,7 +115,9 @@ pub(super) fn assert_shell_layout(h: &H) {
     // Debug info door and the units chip on it. #5955: the status message
     // is a kit toast over the view, not on the strip.
     let status = h.state().state.status.clone();
-    let s = at(&texts, &status);
+    // A long status is cut in its toast: find it by its start.
+    let head: String = status.chars().take(40).collect();
+    let s = texts.iter().find(|(t, _)| t.starts_with(&head)).map(|(_, p)| *p).expect("the status toast is painted");
     let props = super::layout::leaf_rect(&h.state().dock, &Tab::Properties);
     let Some(props) = props else { panic!("shell: the Properties leaf is not laid out") };
     assert!(view.contains(s) && s.y < props.bottom(), "shell: the status toast {s:?} lies over the view {view:?}");

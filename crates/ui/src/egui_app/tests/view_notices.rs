@@ -16,6 +16,7 @@ use camcraft_app::commands::CommandError;
 use super::super::view_notices::{CANCEL_IMPORT, STATUS_SECONDS};
 use super::structural::painted;
 use super::*;
+use egui_kittest::kittest::NodeT;
 
 fn import_row(h: &Harness<'static, ShellUi>) -> Option<String> {
     painted(h).into_iter().map(|(t, _)| t).find(|t| t.starts_with("Importing "))
@@ -104,4 +105,19 @@ fn an_ordinary_status_toast_goes_and_a_refusal_stays_until_closed() {
     h.run_steps(2);
     assert!(!shows(&h, "import refused: the file has no solid"), "its close ends it");
     assert_eq!(h.state().state.status, "import refused: the file has no solid", "the status itself is not changed");
+}
+
+#[test]
+fn a_long_status_is_cut_in_its_toast_and_whole_for_accesskit() {
+    let mut h = shell_harness();
+    h.run();
+    let long = format!("saved {}", "x".repeat(400));
+    h.state_mut().state.status = long.clone();
+    h.run_steps(2);
+    let shown = painted(&h).into_iter().map(|(t, _)| t).find(|t| t.starts_with("saved xxx")).expect("the toast paints the status");
+    assert!(shown.ends_with('\u{2026}') && shown.chars().count() < long.chars().count(), "a long status is cut: {}", shown.len());
+    assert!(
+        h.query_all_by_label_contains("saved xxx").any(|n| n.accesskit_node().value().is_some_and(|v| v == long)),
+        "its whole text is in the AccessKit tree"
+    );
 }

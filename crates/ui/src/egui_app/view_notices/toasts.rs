@@ -6,7 +6,9 @@
 //! [`STATUS_SECONDS`] with the kit's countdown ring, paused while the
 //! pointer is on it), and an available update (Release notes, closed for
 //! this session by its close). While an import runs, its progress row
-//! says what an ordinary status would.
+//! says what an ordinary status would, and a refused post's status is told
+//! by its own toast. A status longer than [`STATUS_CHARS`] is cut, with
+//! the whole text on hover.
 //! Provenance: our own glue over the SolidCraft kit's public toast and
 //! `NoticeLifetime`; no HSMWorks material.
 
@@ -18,6 +20,8 @@ use crate::state::State;
 
 /// How long an ordinary status message stays.
 pub(crate) const STATUS_SECONDS: f64 = 6.0;
+/// The longest status the toast shows whole.
+const STATUS_CHARS: usize = 240;
 /// The refused post's button.
 pub(crate) const DETAILS: &str = "Details";
 /// The update toast's button.
@@ -80,13 +84,23 @@ fn status(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
     let now = ui.input(|i| i.time);
     let held = st.rect.is_some_and(|r| ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| r.contains(p)));
     let expired = st.life.as_mut().is_some_and(|life| life.advance(now, held));
-    let quiet = !st.alert && state.import_in_progress();
+    // While an import runs its progress row says what an ordinary status
+    // would; a refused post's status is told by its own toast.
+    let quiet = (!st.alert && state.import_in_progress()) || (state.post_refusal.is_some() && st.text.starts_with("post refused: "));
     let shown = if st.text.is_empty() || st.closed || expired || quiet {
         None
     } else {
         let countdown = st.life.as_ref().map(|life| ((life.remaining() / STATUS_SECONDS) as f32, STATUS_SECONDS));
-        let extras = Extras { close: Some("toast:status:close"), countdown, ..Extras::default() };
-        toast::show(ui, free, Place::Corner, st.text.clone(), Lead::Dot(st.alert), &[], extras)
+        // A long message is cut so its toast fits the view; its hover has
+        // the whole text.
+        let words = if st.text.chars().count() > STATUS_CHARS {
+            format!("{}\u{2026}", st.text.chars().take(STATUS_CHARS).collect::<String>())
+        } else {
+            st.text.clone()
+        };
+        let hint = (words != st.text).then_some(st.text.as_str());
+        let extras = Extras { close: Some("toast:status:close"), countdown, card_hint: hint, ..Extras::default() };
+        toast::show(ui, free, Place::Corner, words, Lead::Dot(st.alert), &[], extras)
     };
     announce(ui, shown.as_ref(), &st.text, "status");
     st.rect = shown.as_ref().map(|s| s.rect);

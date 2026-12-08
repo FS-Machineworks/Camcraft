@@ -99,14 +99,15 @@ pub(crate) fn details(ctx: &egui::Context, state: &mut State) {
         .actions("OK", "", None)
         .show(ctx, true, |ui| {
             if let Some(cause) = refusal.summary.as_ref().and_then(|summary| summary.cause.as_deref()) {
-                ui.label(cause);
-                ui.label(RichText::new(summary::FLUTE_FIX).strong());
+                // The kit's window cuts a plain label: every line wraps.
+                ui.add(egui::Label::new(cause).wrap());
+                ui.add(egui::Label::new(RichText::new(summary::FLUTE_FIX).strong()).wrap());
                 ui.separator();
             }
             ScrollArea::vertical().max_height(REASON_MAX_HEIGHT).show(ui, |ui| {
                 if let Some(summary) = &refusal.summary {
                     for finding in &summary.findings {
-                        ui.label(RichText::new(finding).color(error_ink));
+                        ui.add(egui::Label::new(RichText::new(finding).color(error_ink)).wrap());
                     }
                     ui.collapsing("Gate report", |ui| {
                         super::error_text::error_text(ui, error_ink, &refusal.reason);

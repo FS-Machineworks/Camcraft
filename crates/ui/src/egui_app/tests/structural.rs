@@ -139,7 +139,9 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     // #1696: the Report door stands beside it. The window it opens stays
     // closed by the next pin (no floating window open by default).
     assert!(h.get_by_label("Report an issue").rect().min.y > 600.0, "the Report door is on the status strip");
-    assert!(shows(&status), "the status toast paints {status:?}");
+    // A long status is cut in its toast (#5955): its start is painted.
+    let head: String = status.chars().take(40).collect();
+    assert!(shows_prefix(&head, ""), "the status toast paints {status:?}");
     assert!(h.query_by_label("Debug info").is_some(), "the Debug info door");
     // Every floating surface is closed by default.
     let titled: Vec<_> = h

@@ -10,7 +10,14 @@ show through the SolidCraft kit, over the view (`egui_app/view_notices`):
   lifetime; it stays until its close is clicked or the next status replaces
   it. The status strip keeps its chips, the Report and Debug info doors,
   the MCP note and the "Regenerate all stale" button; its text line, its
-  alert band and its "Copy message" menu are gone.
+  alert band and its "Copy message" menu are gone. A status longer than
+  240 characters is cut in its toast, with the whole text on the toast's
+  hover. While an import runs, an ordinary status toast does not show (the
+  progress row says it), and a refused post's status does not show (its own
+  toast says it).
+- Each toast's words are an AccessKit label node over the toast's text
+  (clear of its buttons and its close), with the whole text, because the
+  kit toast paints its text only.
 - A refused post is a kit toast with the error dot, no lifetime and no
   close. It goes only when a later post succeeds or the document is
   switched. Its Details button opens the kit's `Confirm` (danger tone) with
