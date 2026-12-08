@@ -177,19 +177,9 @@ fn ensure_kit_host() {
     ONCE.call_once(|| {
         super::layout::ensure_kit_icons();
         solidcraft_look::glyphs::install();
-        solidcraft_ui_text::install(&LOCALES);
+        super::layout::ensure_kit_text();
     });
 }
-
-static LOCALES: [&solidcraft_ui_text::Catalog; 1] = [&TEXTS];
-
-static TEXTS: solidcraft_ui_text::Catalog = solidcraft_ui_text::Catalog::new(
-    "en",
-    "English",
-    r#"{
-  "ui.view_compass_tip": "View from {axis}. Click again to reverse. Drag to orbit."
-}"#,
-);
 
 /// Show the furniture. `hover` (the pointer, when it may act on the hud) lights the compass
 /// tip a click would take. Returns the compass's choice, which the caller runs with
