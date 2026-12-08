@@ -60,7 +60,9 @@ fn stack(shown: Option<toast::Shown>, rects: &mut Vec<Rect>, free: &mut Rect) {
 fn refusal(ui: &Ui, free: Rect, state: &mut State) -> Option<toast::Shown> {
     let doc_version = state.doc_version;
     let refusal = state.post_refusal.as_mut()?;
-    let shown = toast::show(ui, free, Place::Corner, refusal.toast_text(doc_version), Lead::Dot(true), &[(DETAILS, Action::Primary)], Extras::default());
+    let text = refusal.toast_text(doc_version);
+    let shown = toast::show(ui, free, Place::Corner, text.clone(), Lead::Dot(true), &[(DETAILS, Action::Primary)], Extras::default());
+    announce(ui, shown.as_ref(), &text, "refusal");
     if shown.as_ref().is_some_and(|s| s.clicked == Some(0)) {
         refusal.recall();
     }
@@ -86,6 +88,7 @@ fn status(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
         let extras = Extras { close: Some("toast:status:close"), countdown, ..Extras::default() };
         toast::show(ui, free, Place::Corner, st.text.clone(), Lead::Dot(st.alert), &[], extras)
     };
+    announce(ui, shown.as_ref(), &st.text, "status");
     st.rect = shown.as_ref().map(|s| s.rect);
     if shown.as_ref().is_some_and(|s| s.closed) {
         st.closed = true;
@@ -105,7 +108,9 @@ fn update(ui: &Ui, free: Rect, state: &mut State) -> Option<toast::Shown> {
     let tip = update_notice::tooltip_text(&info);
     let tips = [tip.as_str()];
     let extras = Extras { close: Some("toast:update:close"), tips: &tips, ..Extras::default() };
-    let shown = toast::show(ui, free, Place::Corner, update_notice::notice_text(&info), Lead::Dot(false), &[(RELEASE_NOTES, Action::Primary)], extras);
+    let text = update_notice::notice_text(&info);
+    let shown = toast::show(ui, free, Place::Corner, text.clone(), Lead::Dot(false), &[(RELEASE_NOTES, Action::Primary)], extras);
+    announce(ui, shown.as_ref(), &text, "update");
     if let Some(s) = &shown {
         if s.clicked == Some(0) {
             update_notice::open_notes(ui, state, &info);
@@ -115,4 +120,18 @@ fn update(ui: &Ui, free: Rect, state: &mut State) -> Option<toast::Shown> {
         }
     }
     shown
+}
+
+/// The toast's words for AccessKit (a label node over the text, clear of
+/// its buttons and its close), so a screen reader and the behaviour tests
+/// read what the toast paints.
+fn announce(ui: &Ui, shown: Option<&toast::Shown>, text: &str, key: &str) {
+    let Some(s) = shown else {
+        return;
+    };
+    let right = s.close.map_or(s.rect.right(), |c| c.left());
+    let bottom = s.buttons.iter().map(|b| b.top()).fold(s.rect.bottom(), f32::min);
+    let words = Rect::from_min_max(s.rect.min, egui::pos2(right.max(s.rect.left()), bottom.max(s.rect.top())));
+    let response = ui.interact(words, Id::unique(("view-toast-words", key)), egui::Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
 }

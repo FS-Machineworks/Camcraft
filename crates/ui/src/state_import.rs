@@ -94,11 +94,16 @@ impl State {
 
     }
 
+    /// #5955: the file's name as the user picked it, its extension kept.
+    pub(super) fn file_name(path: &std::path::Path) -> String {
+        path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
+    }
+
     /// #5955: a failed import says so on the status, in the Issues card
     /// and in the kit's notice; the document is unchanged.
     fn import_failed(&mut self, file: Option<&std::path::Path>, reason: String) {
         self.status = format!("import refused: {reason}");
-        let file = file.map_or_else(|| "The model".to_owned(), super::file_label);
+        let file = file.map_or_else(|| "The model".to_owned(), Self::file_name);
         self.import_failure = Some(crate::egui_app::import_failure::ImportFailure::new(file, reason));
     }
 
@@ -116,7 +121,7 @@ impl State {
         if !running && queued == 0 {
             return;
         }
-        let name = file.as_deref().map_or_else(|| "the model".to_owned(), super::file_label);
+        let name = file.as_deref().map_or_else(|| "the model".to_owned(), Self::file_name);
         self.status = format!("import of {name} cancelled - the document is unchanged");
         diag_info!("import: cancelled ({name}, {queued} queued dropped)");
         // The questions that waited behind this import are not lost.
@@ -126,7 +131,7 @@ impl State {
     /// The running import's file and seconds, `None` while none runs.
     pub(crate) fn import_progress(&self) -> Option<(String, f64)> {
         self.import_rx.as_ref()?;
-        let name = self.import_file.as_deref().map_or_else(|| "model".to_owned(), super::file_label);
+        let name = self.import_file.as_deref().map_or_else(|| "model".to_owned(), Self::file_name);
         let secs = self.import_started.map_or(0.0, |t| t.elapsed().as_secs_f64());
         Some((name, secs))
     }

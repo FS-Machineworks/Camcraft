@@ -4657,7 +4657,7 @@ impl State {
                 // Thread died without sending (a panic in the parser): the
                 // Prime Directive says surface it, never hang waiting.
                 self.import_rx = None;
-                let file = self.import_file.take().map_or_else(|| "The model".to_owned(), |p| file_label(&p));
+                let file = self.import_file.take().map_or_else(|| "The model".to_owned(), |p| Self::file_name(&p));
                 self.import_started = None;
                 self.status = String::from("import failed: worker lost");
                 // #5955: the failure is told in the Issues card and a notice.

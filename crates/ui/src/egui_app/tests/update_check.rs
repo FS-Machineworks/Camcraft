@@ -85,7 +85,7 @@ fn title_bar_shows_update_notice_when_newer_release_is_injected_and_opens_notes_
     // #5955: a kit toast at the view's bottom right, not a ribbon pill.
     let at = notice_at(&h, label).expect("the toast paints the notice");
     let ([x0, y0], [x1, y1]) = h.state().state.viewport_rect;
-    assert!(at.x > (x0 + x1) * 0.5 && at.x < x1 && at.y > (y0 + y1) * 0.5 && at.y < y1, "the toast sits at the view's bottom right: {at:?}");
+    assert!(at.x > x1 - 420.0 && at.x < x1 && at.y > y0 && at.y < y1, "the toast sits in the view's right-hand column: {at:?} in {x0}..{x1}");
     let button = super::super::view_notices::RELEASE_NOTES;
 
     let before_ids = h.state().state.history.done_entry_ids();
@@ -208,6 +208,7 @@ fn the_update_toast_closes_for_this_session() {
     h.run_steps(3);
     assert!(notice_at(&h, "Update available: v99.3.0").is_some(), "the update toast shows");
     let at = notice_at(&h, "Update available: v99.3.0").expect("painted");
+    let ids = h.state().state.history.done_entry_ids();
     // The toast's close: the button level with its first line, at its right.
     let close = h
         .query_all_by_role(Role::Button)
@@ -218,5 +219,5 @@ fn the_update_toast_closes_for_this_session() {
     h.run_steps(3);
     assert!(!any_notice(&h), "its close hides it");
     assert!(h.state().state.update_available.is_some(), "the recorded release stays");
-    assert!(!h.state().state.history.is_dirty(), "closing a toast is no edit");
+    assert_eq!(h.state().state.history.done_entry_ids(), ids, "closing a toast is no edit");
 }

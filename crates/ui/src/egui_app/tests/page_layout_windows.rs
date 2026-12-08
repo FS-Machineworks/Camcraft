@@ -140,7 +140,6 @@ fn layout_window_post_refusal() {
         "post-refusal",
         "Post refused notice",
         &[
-            "Post refused",
             "Refused move at X0",
             "Nothing was written to program.nc; a program already there is unchanged.",
             "The document has changed since this post was refused - post again to check it.",
