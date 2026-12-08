@@ -127,14 +127,14 @@ fn the_box_skips_stock_and_wcs_and_the_setup_is_valid_with_defaults() {
     open(&mut h);
     assert!(h.query_by_role_and_label(Role::CheckBox, SET_STOCK_WCS).is_some());
     assert!(draft(&mut h).set_stock_wcs, "on by default");
-    let next = rect(&h, Role::Button, "Next");
     h.get_by_role_and_label(Role::CheckBox, SET_STOCK_WCS).click();
     h.run_steps(3);
     assert!(!draft(&mut h).set_stock_wcs);
     assert!(h.query_by_label("Step 1 of 2: Machine").is_some());
     click(&mut h, "Next");
     assert!(h.query_by_label("Step 2 of 2: Review").is_some());
-    same_place(rect(&h, Role::Button, "Finish"), next, "Finish");
+    // #6191: Finish is reachable (was: "at Next's place", a pixel pin).
+    super::fit_rule::reachable_at_min_window(&mut h, "guided setup review", super::fit_rule::Room::Screen, &["Finish"]);
     click(&mut h, "Back");
     assert!(h.query_by_label("Step 1 of 2: Machine").is_some());
     click(&mut h, "Next");
