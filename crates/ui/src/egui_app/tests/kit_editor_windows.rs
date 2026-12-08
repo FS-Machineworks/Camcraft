@@ -25,7 +25,7 @@ fn machine_harness() -> MachineH {
     state.machine_editor = Some(MachineEditor { path: "kit.mch".to_owned(), machine: m });
     let mut h = Harness::builder()
         .with_size(egui::Vec2::new(900.0, 900.0))
-        .build_ui_state(|ui, st: &mut crate::state::State| super::super::machine_editor::window(ui.ctx(), st), state);
+        .build_ui_state(crate::egui_app::machine_editor::test_frame(), state);
     h.run_steps(3);
     h
 }

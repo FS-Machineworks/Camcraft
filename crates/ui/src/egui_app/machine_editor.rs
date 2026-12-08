@@ -359,3 +359,17 @@ fn opt(ui: &mut Ui, name: &str, show: impl FnOnce(&mut Ui, &mut f64, &str), v: &
         }
     }
 }
+
+/// A harness frame that draws only this window: it installs the theme
+/// (the kit window needs its fonts) on the first frame, then draws.
+#[cfg(test)]
+pub(crate) fn test_frame() -> impl FnMut(&mut Ui, &mut State) {
+    let mut themed = false;
+    move |ui, st| {
+        if !themed {
+            super::theme::apply(ui.ctx());
+            themed = true;
+        }
+        window(ui.ctx(), st);
+    }
+}
