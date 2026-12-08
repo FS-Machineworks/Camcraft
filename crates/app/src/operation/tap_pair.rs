@@ -120,12 +120,13 @@ fn threads_of(tool: &Tool, params: &OpParams) -> Vec<Thread> {
     }
 }
 
-/// What the Tap and Thread operations of its setup make of a plain Drill
-/// operation (`op_name`, mounting `tool_name`, with `params`, in `setup`),
-/// or `None` - the full verdict, nothing said. [`TapPair::Over`] when a
-/// hole stands within [`PAIR_AXIS_TOL`] of a thread whose 6H band
-/// (D1 .. D1 + TD1) the drill is larger than; else [`TapPair::Band`] when
-/// EVERY hole is so threaded; else `None`.
+/// What the unsuppressed Tap and Thread operations of its setup make of a
+/// plain Drill operation (`op_name`, mounting `tool_name`, with `params`,
+/// in `setup`), or `None` - the full verdict, nothing said.
+/// [`TapPair::Over`] when a hole stands within [`PAIR_AXIS_TOL`] of a
+/// thread whose 6H band (D1 .. D1 + TD1) the drill is larger than; else
+/// [`TapPair::Band`] when EVERY hole is so threaded and the drill lies
+/// inside each band (D1 <= d <= D1 + TD1); else `None`.
 #[must_use]
 pub fn pair_of(world: &World, op_name: &str, tool_name: &str, params: &OpParams, setup: Option<&str>) -> Option<TapPair> {
     let OpParams::Drill { holes, cross, .. } = params else { return None };
@@ -142,7 +143,9 @@ pub fn pair_of(world: &World, op_name: &str, tool_name: &str, params: &OpParams,
         .into_iter()
         .filter(|(name, _)| name != op_name)
         .filter_map(|(_, e)| model::operation_of(world, &e))
-        .filter(|op| crate::setup::effective(world, op.setup.as_deref()) == here)
+        // A suppressed thread is not posted: it cuts no thread, so it
+        // pairs nothing (and its suppression moves the drill's stamp).
+        .filter(|op| !op.suppressed && crate::setup::effective(world, op.setup.as_deref()) == here)
         .flat_map(|op| match model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) {
             Some(t) => threads_of(&t, &op.params),
             None => Vec::new(),
@@ -156,6 +159,13 @@ pub fn pair_of(world: &World, op_name: &str, tool_name: &str, params: &OpParams,
             continue;
         }
         for t in on_axis {
+            // Under the thread's minor diameter the drill needs no grant
+            // and gets none: its full verdict stands (a drill of another
+            // size on the axis, or a pilot).
+            if d < t.minor() - 1e-9 || !d.is_finite() {
+                allow = None;
+                continue;
+            }
             let td1 = td1_6h(t.pitch).filter(|v| v.is_finite());
             let top = td1.map(|v| t.minor() + v);
             match (td1, top) {
@@ -201,4 +211,29 @@ pub(super) fn noted(mut path: crate::cl::Toolpath, pair: Option<&TapPair>) -> cr
         path.notes.push(why.clone());
     }
     path
+}
+
+/// #6125: the pair as an input of a Drill operation's stamp: `P` and the
+/// allowance, or `O` and the sentence; nothing for a drill with no
+/// thread on its axes, so its stamp does not move. Creating, editing,
+/// suppressing or deleting the paired operation reads the drill Stale.
+pub(super) fn stamp_into(h: &mut impl std::hash::Hasher, world: &World, op_name: &str, tool_name: &str, params: &OpParams, setup: Option<&str>) {
+    match pair_of(world, op_name, tool_name, params, setup) {
+        Some(TapPair::Band { allow }) => {
+            h.write_u8(b'P');
+            h.write_u64(allow.to_bits());
+        }
+        Some(TapPair::Over(why)) => {
+            h.write_u8(b'O');
+            h.write(why.as_bytes());
+        }
+        None => {}
+    }
+}
+
+/// The allowance and `path` [`super::tap_core::acquit`] re-reads a paired
+/// drill with, or `None` (full verdict).
+#[must_use]
+pub(super) fn on_path<'a>(pair: Option<&TapPair>, path: &'a crate::cl::Toolpath) -> Option<(f64, &'a crate::cl::Toolpath)> {
+    allowance(pair).map(|a| (a, path))
 }

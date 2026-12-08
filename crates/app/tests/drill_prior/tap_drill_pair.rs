@@ -16,10 +16,11 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::ThreadHand;
-use camcraft_app::commands::{AddTool, CreateOperation, DeleteOperation, GenerateOperation, History};
+use camcraft_app::commands::{AddTool, CreateOperation, DeleteOperation, EditOperationParams, GenerateOperation, History};
 use camcraft_app::drilling::CycleChoice;
 use camcraft_app::geo2d::Point2;
 use camcraft_app::model;
+use camcraft_app::operation::tap_pair::{TapPair, pair_of};
 use camcraft_app::operation::{self, OpParams, OpStatus, SrcRef};
 use camcraft_app::tools::{Tool, ToolKind};
 
@@ -134,4 +135,122 @@ fn a_drill_off_the_threads_axis_stays_a_gouge() {
     add_thread(&world, &mut history);
     regenerate(&world, &mut history, "Drill1");
     assert!(gouges(&blocking_of(&world, "Drill1")), "an off-axis drill is a gouge");
+}
+
+/// The pair Drill1's own params make in its world, as its stamp reads it.
+fn pair(world: &World) -> Option<TapPair> {
+    let op = model::find_by_name(world, "Drill1").and_then(|e| model::operation_of(world, &e)).expect("Drill1");
+    pair_of(world, "Drill1", DRILL, &op.params, op.setup.as_deref())
+}
+
+/// A Tap-kind tool `name` of `diameter` and `pitch` and a tapping op
+/// "Tap1" in `cycle` at the origin (created, not generated).
+fn add_tap(world: &World, history: &mut History, diameter: f64, pitch: f64, cycle: CycleChoice) {
+    let tap = Tool { kind: ToolKind::Tap, diameter, shank_d: diameter.min(6.0), pitch, flute_len: 20.0, ..catalog_tool("DR-0600") };
+    history.execute(world, AddTool::new(world, "TAP", tap).expect("tap"));
+    let mut params = drill(R_M8, FLOOR);
+    if let OpParams::Drill { cycle: c, .. } = &mut params {
+        *c = cycle;
+    }
+    history.execute(world, CreateOperation::new(world, "Tap1", "TAP", SrcRef::Entity("disc".into()), params).expect("create tap"));
+}
+
+#[test]
+fn a_suppressed_thread_pairs_nothing() {
+    // Suppressed, the thread is not posted: the Ø6.8 drill would cut past
+    // the Ø6.647 wall with no thread after it. Suppression moves the
+    // drill's stamp, and the regenerated drill is a gouge again.
+    let (world, mut history) = drilled(6.8, Point2::new(0.0, 0.0));
+    add_thread(&world, &mut history);
+    regenerate(&world, &mut history, "Drill1");
+    assert_eq!(blocking_of(&world, "Drill1"), Vec::<String>::new(), "paired");
+    history.execute(&world, EditOperationParams::with_suppressed(&world, "Thread1", true).expect("suppress"));
+    assert_eq!(status(&world, "Drill1"), OpStatus::Stale, "suppressing the pair moves the drill's stamp");
+    regenerate(&world, &mut history, "Drill1");
+    assert!(gouges(&blocking_of(&world, "Drill1")), "no posted thread: the full verdict");
+}
+
+#[test]
+fn a_drill_under_the_threads_minor_is_not_paired_and_keeps_its_stamp() {
+    // Ø6.6 under the M8's Ø6.647 minor needs no grant and gets none, so
+    // the thread op beside it does not move the drill's stamp.
+    let (world, mut history) = drilled(6.6, Point2::new(0.0, 0.0));
+    add_thread(&world, &mut history);
+    assert_eq!(pair(&world), None);
+    assert_eq!(status(&world, "Drill1"), OpStatus::Ok);
+}
+
+#[test]
+fn one_unthreaded_hole_keeps_the_whole_op_at_its_full_verdict() {
+    let (world, mut history) = drilled(6.8, Point2::new(0.0, 0.0));
+    add_thread(&world, &mut history);
+    assert!(matches!(pair(&world), Some(TapPair::Band { .. })), "one threaded hole: paired");
+    let op = model::find_by_name(&world, "Drill1").and_then(|e| model::operation_of(&world, &e)).expect("Drill1");
+    let mut two = op.params.clone();
+    if let OpParams::Drill { holes, .. } = &mut two {
+        let mut other = holes[0].clone();
+        other.xy = Point2::new(10.0, 0.0);
+        holes.push(other);
+    }
+    assert_eq!(pair_of(&world, "Drill1", DRILL, &two, None), None, "a hole with no thread: no pair for any hole");
+}
+
+#[test]
+fn a_thread_of_another_size_on_the_axis_pairs_nothing_or_names_the_drill() {
+    // M12 x 1.75 (minor Ø10.106): the Ø6.8 drill is under it - no pair.
+    let (world, mut history) = drilled(6.8, Point2::new(0.0, 0.0));
+    add_tap(&world, &mut history, 12.0, 1.75, CycleChoice::Tap);
+    assert_eq!(pair(&world), None);
+    // M6 x 1 (band Ø4.917 to Ø5.153): the Ø6.8 drill is over it - named.
+    let (world, mut history) = drilled(6.8, Point2::new(0.0, 0.0));
+    add_tap(&world, &mut history, 6.0, 1.0, CycleChoice::Tap);
+    assert!(matches!(pair(&world), Some(TapPair::Over(ref s)) if s.contains("tap drill band of M6 x 1")), "{:?}", pair(&world));
+}
+
+#[test]
+fn a_pitch_under_the_iso_table_is_named_never_granted() {
+    // 0.15 mm pitch: under ISO 965-1's finest row, so no band is known.
+    let (world, mut history) = drilled(7.9, Point2::new(0.0, 0.0));
+    add_tap(&world, &mut history, 8.0, 0.15, CycleChoice::Tap);
+    assert!(matches!(pair(&world), Some(TapPair::Over(ref s)) if s.contains("none in ISO 965-1 for this pitch")), "{:?}", pair(&world));
+}
+
+#[test]
+fn the_auto_and_floating_tap_cycles_pair_too() {
+    for cycle in [CycleChoice::Auto, CycleChoice::FloatingTap] {
+        let (world, mut history) = drilled(6.8, Point2::new(0.0, 0.0));
+        add_tap(&world, &mut history, 8.0, 1.25, cycle);
+        assert!(matches!(pair(&world), Some(TapPair::Band { .. })), "{cycle:?}: {:?}", pair(&world));
+    }
+}
+
+#[test]
+fn a_re_pitched_thread_moves_the_drills_stamp() {
+    let (world, mut history) = drilled(6.8, Point2::new(0.0, 0.0));
+    history.execute(&world, AddTool::new(&world, SINGLE, catalog_tool(SINGLE)).expect("single-form mill"));
+    let op = CreateOperation::new(&world, "Thread1", SINGLE, SrcRef::Entity("disc".into()), thread(R_M8, Some(1.25), ThreadHand::Right, true));
+    history.execute(&world, op.expect("create thread"));
+    regenerate(&world, &mut history, "Drill1");
+    assert_eq!(status(&world, "Drill1"), OpStatus::Ok);
+    let edit = EditOperationParams::new(&world, "Thread1", thread(R_M8, Some(1.0), ThreadHand::Right, true));
+    history.execute(&world, edit.expect("re-pitch"));
+    assert_eq!(status(&world, "Drill1"), OpStatus::Stale, "the band follows the pitch: TD1 0.265 -> 0.236");
+}
+
+#[test]
+fn a_thread_in_another_setup_pairs_nothing() {
+    let (world, mut history) = drilled(6.8, Point2::new(0.0, 0.0));
+    add_thread(&world, &mut history);
+    let op = model::find_by_name(&world, "Drill1").and_then(|e| model::operation_of(&world, &e)).expect("Drill1");
+    assert_eq!(pair_of(&world, "Drill1", DRILL, &op.params, Some("Another setup")), None);
+}
+
+#[test]
+fn the_hole_work_example_keeps_its_stamps() {
+    // Its "Tap drill" (Ø6.6) is under the M8 "Thread"'s minor: no pair,
+    // so the committed stamp still reads fresh.
+    let world = camcraft_app::world::new_world();
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/catalog/2d/hole-work/hole-work.camproj");
+    camcraft_app::project::load_noted(&world, &path).expect("hole-work loads");
+    assert_eq!(status(&world, "Tap drill"), OpStatus::Ok);
 }

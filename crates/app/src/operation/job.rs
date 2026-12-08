@@ -94,12 +94,7 @@ pub struct GenJob {
     /// The Drill ops ahead, for the turned family's rapid law (#103).
     pub(super) drills_ahead: Vec<crate::rest::DrillAhead>,
     /// The turning ops ahead, for the same law (#159).
-    pub(super) turned_ahead: Vec<crate::rest::TurnedAhead>,
-    /// #6125: what the Tap and Thread ops on a plain Drill op's axes make
-    /// of it (`tap_pair::pair_of`): the minor-band allowance it is judged
-    /// with, or the sentence naming a drill larger than that band; `None`
-    /// is the full verdict.
-    pub(super) tap_pair: Option<super::tap_pair::TapPair>,
+    pub(super) turned_ahead: Vec<crate::rest::TurnedAhead>, /** #6125: `tap_pair::pair_of`. */ pub(super) tap_pair: Option<super::tap_pair::TapPair>,
     pub(super) is_mill: bool,
     /// The document's machine kind (M13.5): the lathe routes the Drill
     /// kind down the spindle axis, and the rotary kinds read their
@@ -498,7 +493,6 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let drills_ahead =
         if turned || predrilled { crate::rest::drills_ahead(world, op_name, setup) } else { Vec::new() };
     let turned_ahead = if turned { crate::rest::turned_ahead(world, op_name, setup) } else { Vec::new() };
-    let tap_pair = super::tap_pair::pair_of(world, op_name, &op.tool, &op.params, setup);
     let area = area_ctx(world, op, tool.diameter * 0.5, &material, part_solid);
     // #5185: a picked 2D Pocket passes its open edges.
     let picked_region = super::open_edge::past_open_edges(world, op, tool.diameter * 0.5, picked_region);
@@ -611,8 +605,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         prior_staged,
         verify_prior,
         drills_ahead,
-        turned_ahead,
-        tap_pair,
+        turned_ahead, tap_pair: super::tap_pair::pair_of(world, op_name, &op.tool, &op.params, setup),
         is_mill,
         machine_kind,
         machine_rotaries,
