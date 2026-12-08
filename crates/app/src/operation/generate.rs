@@ -417,6 +417,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let (region, path, relief_zones, turn_note, thread_round, mut broke, lk) = match (|| -> Result<_, GenError> {
     let stock_region = &stock_region_gen;
     let m_gen = material_local.as_ref().unwrap_or(&material);
+    // #6125: a thread under a counterbore starts at its step floor - the
+    // kernel, the crest rims and the solid law's grant all read it there.
+    super::thread_op::resolve_steps(&m_gen.facets, &tool, &mut params, &hl)?;
 
     // The area controls (M11.5): the region every arm takes is the
     // controlled one, resolved here once into the slot `region_for_job`
@@ -2908,8 +2911,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // clear retract links (cl::unwind_c) - a limited C travel
             // cannot hold the continuous wind. Refused by name before
             // a move is planned; the Lift link style is the way back.
-            if *link_style == crate::multiaxis::RotaryLinkStyle::Spiral
-                && spindle_c.is_some()
+            // #5584: the lap+link spiral held the same law.
+            if matches!(
+                *link_style,
+                crate::multiaxis::RotaryLinkStyle::Spiral
+                    | crate::multiaxis::RotaryLinkStyle::SpiralLap
+            ) && spindle_c.is_some()
                 && let Some((c_lo, c_hi)) = super::rotary_gate::c_travel(machine_rotaries.as_ref())
             {
                 let model = machine_rotaries.as_ref().map_or("this machine", |m| m.0.as_str());
@@ -3409,9 +3416,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // mill's; these holes are plunged by live tooling from
                 // a turret station, so three refusals come first - a
                 // document that mixes the two lists (one program, two
-                // stories about where the tool stands), a plain mill
-                // with nothing to plunge them with, and a bottom
-                // plane, which is a Z coordinate no radial hole owns.
+                // stories about where the tool stands), a machine with
+                // no turret to plunge them (a mill, a cutting table or
+                // an EDM), and a bottom plane, which is a Z coordinate
+                // no radial hole owns.
                 // The heights ride as STANDOFFS: the bar's face is
                 // curved, so no world plane says "clear of it" - the
                 // kernel adds `stock_r` itself.
@@ -3420,10 +3428,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         "this op lists Z holes AND cross holes - drill either the mill's holes or the turret's, not both (M5.2 v1)".into(),
                     ));
                 }
-                if is_mill {
-                    return Err(GenError::Invalid(
-                        "cross holes are live-tooling work - the mounted machine is a mill with no turret".into(),
-                    ));
+                if let Some(why) = super::cross_turret::cross_holes_need_a_turret(machine_kind) {
+                    return Err(GenError::Invalid(why));
                 }
                 if hl.bottom.is_some() {
                     return Err(GenError::Invalid(
