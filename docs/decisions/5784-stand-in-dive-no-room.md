@@ -17,7 +17,11 @@ A tool that is not centre-cutting keeps the refusal by name: `descend`
 already writes `CENTER_CUT_REFUSAL` in the `None` arm, and the generators
 return it through `approach::refusal`. The `pass_link` fall-through with no
 certified area now writes the same refusal for a dive into solid, so the
-refusal does not depend on the first level alone.
+refusal does not depend on the first level alone. Today the public
+generators reach that fall-through only after the level descent has already
+named the dive or refused the op (a Slot as wide as the tool has one pass for
+each level), so unit pins in `ladder_links_tests.rs` drive it on hand-built
+levels: two passes of one level with no certified area.
 
 **Why:** a note alone let Verify return ok for a plunge the user did not ask
 for (Prime Directive). The issue asks for a warning that names the plunge;
@@ -33,7 +37,7 @@ named by `plunge_into_stock`) or a flat Circular ring link (already marked
 
 **Bore:** a Bore always certifies its cutter-centre disk, so it does not
 reach the `None` arm; a tight Bore ramps. The new test pins that a Bore with
-Ramp or Helix posts no unwarned axial dive and that a tool that is not
+Ramp or Helix posts no axial dive into the stock and that a tool that is not
 centre-cutting is refused or does not dive.
 
 **Dropped:** (1) a separate warning kind for "no certified room" - same
