@@ -52,12 +52,10 @@ use flecs_ecs::prelude::World;
 
 /// The refusal's head: a feed move reaches carried material outside the
 /// declared stock (the post gate refuses on it).
-pub const CARRIED_OUTSIDE_DECLARED: &str =
-    "post refused: a feed move cuts stock carried from an earlier setup that stands outside this setup's declared stock";
+pub const CARRIED_OUTSIDE_DECLARED: &str = "post refused: a feed move cuts stock carried from an earlier setup that stands outside this setup's declared stock";
 
 /// The note's head when the overhang exists but no feed move reaches it.
-pub const CARRIED_OUTSIDE_NOTED: &str =
-    "the stock carried from an earlier setup stands outside this setup's declared stock, clear of every feed move";
+pub const CARRIED_OUTSIDE_NOTED: &str = "the stock carried from an earlier setup stands outside this setup's declared stock, clear of every feed move";
 
 /// Containment slack: float noise of a carried corner, never material.
 const TOL: f64 = 1e-6;
@@ -96,7 +94,11 @@ pub(super) struct Incoming {
 /// read: nothing judged from above meets material under the floor.
 fn holds(outer: (Point3, Point3), inner: (Point3, Point3)) -> bool {
     let ((o0, o1), (i0, i1)) = (outer, inner);
-    i0.x >= o0.x - TOL && i0.y >= o0.y - TOL && i1.x <= o1.x + TOL && i1.y <= o1.y + TOL && i1.z <= o1.z + TOL
+    i0.x >= o0.x - TOL
+        && i0.y >= o0.y - TOL
+        && i1.x <= o1.x + TOL
+        && i1.y <= o1.y + TOL
+        && i1.z <= o1.z + TOL
 }
 
 /// What `op_name`'s job judges in `setup`: the default when the declared
@@ -105,17 +107,34 @@ fn holds(outer: (Point3, Point3), inner: (Point3, Point3)) -> bool {
 /// # Errors
 /// A carry the lattice refuses or an origin setup with no stock, named:
 /// the stock this setup starts from is unknown, so nothing judges it.
-pub(super) fn judged(world: &World, op_name: &str, setup: Option<&str>, tool_r: f64) -> Result<Judged, GenError> {
+pub(super) fn judged(
+    world: &World,
+    op_name: &str,
+    setup: Option<&str>,
+    tool_r: f64,
+) -> Result<Judged, GenError> {
     let named = |e: String| GenError::Invalid(format!("{op_name}: {e}"));
-    let Some((origin, block)) = crate::rest::carried_stock_block(world, op_name, setup).map_err(named)? else {
+    let Some((origin, block)) =
+        crate::rest::carried_stock_block(world, op_name, setup).map_err(named)?
+    else {
         return Ok(Judged::default());
     };
     let declared = model::stock_world_aabb_for(world, setup).map(|b| (b.min, b.max));
     let distrust_prior = declared.is_some_and(|(d0, d1)| {
-        d0.x < block.0.x - TOL || d0.y < block.0.y - TOL || d1.x > block.1.x + TOL || d1.y > block.1.y + TOL
+        d0.x < block.0.x - TOL
+            || d0.y < block.0.y - TOL
+            || d1.x > block.1.x + TOL
+            || d1.y > block.1.y + TOL
     });
-    let incoming = Incoming { origin: Some(origin.clone()).filter(|o| !o.is_empty()), block };
-    let unchanged = |incoming| Judged { distrust_prior, incoming: Some(incoming), ..Judged::default() };
+    let incoming = Incoming {
+        origin: Some(origin.clone()).filter(|o| !o.is_empty()),
+        block,
+    };
+    let unchanged = |incoming| Judged {
+        distrust_prior,
+        incoming: Some(incoming),
+        ..Judged::default()
+    };
     let boxed = crate::setup::stock_entity(world, setup)
         .and_then(|e| model::stock_def_of(world, &e))
         .is_some_and(|s| matches!(s, StockShape::Box { .. }));
@@ -144,14 +163,21 @@ pub(super) fn judged(world: &World, op_name: &str, setup: Option<&str>, tool_r: 
         ),
         None => (Point3::new(body.0.x, body.0.y, block.0.z), body.1),
     };
-    let overhang = declared.filter(|d| !holds(*d, body)).map(|declared| Overhang {
-        declared,
-        body,
-        grid,
-        origin,
-        to: setup.unwrap_or_default().to_owned(),
-    });
-    Ok(Judged { stock: Some((cube(lo, hi).facets.to_vec(), (lo, hi))), incoming: Some(incoming), overhang, distrust_prior })
+    let overhang = declared
+        .filter(|d| !holds(*d, body))
+        .map(|declared| Overhang {
+            declared,
+            body,
+            grid,
+            origin,
+            to: setup.unwrap_or_default().to_owned(),
+        });
+    Ok(Judged {
+        stock: Some((cube(lo, hi).facets.to_vec(), (lo, hi))),
+        incoming: Some(incoming),
+        overhang,
+        distrust_prior,
+    })
 }
 
 /// Carried material standing outside the declared stock (#319): the
@@ -172,32 +198,51 @@ impl Overhang {
     fn engaged_by(&self, path: &crate::cl::Toolpath, r: f64) -> Option<usize> {
         let ((d0, d1), (b0, b1)) = (self.declared, self.body);
         let above = b1.z > d1.z + TOL;
-        path.moves.iter().enumerate().filter(|(_, m)| m.kind != crate::cl::MoveKind::Rapid).find_map(|(i, m)| {
-            if m.from.z.min(m.to.z) >= b1.z - TOL {
-                return None; // the tip rides at or above the carried top
-            }
-            let tip = m.from.z.min(m.to.z);
-            let reach = m.chords(0.01).into_iter().any(|(a, b)| {
-                // The chord's footprint box, clipped to the carried body.
-                let (x0, x1) = ((a.x.min(b.x) - r).max(b0.x), (a.x.max(b.x) + r).min(b1.x));
-                let (y0, y1) = ((a.y.min(b.y) - r).max(b0.y), (a.y.max(b.y) + r).min(b1.y));
-                if !(x1 > x0 + TOL && y1 > y0 + TOL) {
-                    return false;
+        path.moves
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.kind != crate::cl::MoveKind::Rapid)
+            .find_map(|(i, m)| {
+                if m.from.z.min(m.to.z) >= b1.z - TOL {
+                    return None; // the tip rides at or above the carried top
                 }
-                match &self.grid {
-                    Some(g) => self.columns_reach(&crate::stock_sim::Columns::of_grid(g), (x0, x1, y0, y1), tip),
-                    None => x0 < d0.x - TOL || y0 < d0.y - TOL || x1 > d1.x + TOL || y1 > d1.y + TOL || above,
-                }
-            });
-            reach.then_some(i)
-        })
+                let tip = m.from.z.min(m.to.z);
+                let reach = m.chords(0.01).into_iter().any(|(a, b)| {
+                    // The chord's footprint box, clipped to the carried body.
+                    let (x0, x1) = ((a.x.min(b.x) - r).max(b0.x), (a.x.max(b.x) + r).min(b1.x));
+                    let (y0, y1) = ((a.y.min(b.y) - r).max(b0.y), (a.y.max(b.y) + r).min(b1.y));
+                    if !(x1 > x0 + TOL && y1 > y0 + TOL) {
+                        return false;
+                    }
+                    match &self.grid {
+                        Some(g) => self.columns_reach(
+                            &crate::stock_sim::Columns::of_grid(g),
+                            (x0, x1, y0, y1),
+                            tip,
+                        ),
+                        None => {
+                            x0 < d0.x - TOL
+                                || y0 < d0.y - TOL
+                                || x1 > d1.x + TOL
+                                || y1 > d1.y + TOL
+                                || above
+                        }
+                    }
+                });
+                reach.then_some(i)
+            })
     }
 
     /// Does a carried column under the footprint box stand above the tip
     /// where the declared stock does not hold it - beside the declared box,
     /// or above its top? A column cut through still reads its top (more
     /// material, never less); a column that cannot be read reaches.
-    fn columns_reach(&self, g: &crate::stock_sim::Columns<'_>, (x0, x1, y0, y1): (f64, f64, f64, f64), tip: f64) -> bool {
+    fn columns_reach(
+        &self,
+        g: &crate::stock_sim::Columns<'_>,
+        (x0, x1, y0, y1): (f64, f64, f64, f64),
+        tip: f64,
+    ) -> bool {
         let (d0, d1) = self.declared;
         let (cell, o) = (g.cell(), g.origin());
         if !(cell > 0.0 && cell.is_finite()) {
@@ -219,7 +264,10 @@ impl Overhang {
                     continue;
                 }
                 let c = g.center(ix, iy);
-                let beside = c.x - h < d0.x - TOL || c.y - h < d0.y - TOL || c.x + h > d1.x + TOL || c.y + h > d1.y + TOL;
+                let beside = c.x - h < d0.x - TOL
+                    || c.y - h < d0.y - TOL
+                    || c.x + h > d1.x + TOL
+                    || c.y + h > d1.y + TOL;
                 if beside || t > d1.z + TOL {
                     return true;
                 }
@@ -232,15 +280,21 @@ impl Overhang {
     /// overhang, the plain note otherwise.
     pub(super) fn note(&self, path: &crate::cl::Toolpath, r: f64) -> String {
         let ((d0, d1), (b0, b1)) = (self.declared, self.body);
-        let side = [d0.x - b0.x, d0.y - b0.y, b1.x - d1.x, b1.y - d1.y].into_iter().fold(0.0, f64::max);
+        let side = [d0.x - b0.x, d0.y - b0.y, b1.x - d1.x, b1.y - d1.y]
+            .into_iter()
+            .fold(0.0, f64::max);
         let above = (b1.z - d1.z).max(0.0);
         let (from, to) = (&self.origin, &self.to);
-        let overhang = format!("from setup '{from}' into setup '{to}': up to {side:.2} mm beside it, {above:.2} mm above its top");
+        let overhang = format!(
+            "from setup '{from}' into setup '{to}': up to {side:.2} mm beside it, {above:.2} mm above its top"
+        );
         match self.engaged_by(path, r) {
             Some(i) => format!(
                 "{CARRIED_OUTSIDE_DECLARED} ({overhang}; feed move {i} reaches it) - enlarge setup '{to}'s stock to cover what setup '{from}' leaves"
             ),
-            None => format!("{CARRIED_OUTSIDE_NOTED} ({overhang}) - rapids, entries and links were judged against both"),
+            None => format!(
+                "{CARRIED_OUTSIDE_NOTED} ({overhang}) - rapids, entries and links were judged against both"
+            ),
         }
     }
 }

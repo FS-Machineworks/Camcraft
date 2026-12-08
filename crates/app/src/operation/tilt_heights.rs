@@ -35,7 +35,10 @@ pub fn fold_height(
         return resolve_height(world, setup, src, h);
     };
     let span = |facets: &[Triangle]| -> Option<(f64, f64)> {
-        let mut it = facets.iter().flat_map(|t| [t.a, t.b, t.c]).map(|p| f.z_local(p));
+        let mut it = facets
+            .iter()
+            .flat_map(|t| [t.a, t.b, t.c])
+            .map(|p| f.z_local(p));
         let first = it.next()?;
         Some(it.fold((first, first), |(lo, hi), z| (lo.min(z), hi.max(z))))
     };
@@ -45,7 +48,11 @@ pub fn fold_height(
         | HeightReference::BottomOfSelection => return resolve_height(world, setup, src, h),
         HeightReference::TopOfModel | HeightReference::BottomOfModel => {
             let (lo, hi) = span(&crate::setup_align::parts_facets_in(world, setup))?;
-            if matches!(h.reference, HeightReference::TopOfModel) { hi } else { lo }
+            if matches!(h.reference, HeightReference::TopOfModel) {
+                hi
+            } else {
+                lo
+            }
         }
         HeightReference::TopOfStock | HeightReference::BottomOfStock => {
             let name = crate::setup::stock_entity_name(world, setup);
@@ -54,7 +61,11 @@ pub fn fold_height(
                 return None;
             }
             let (lo, hi) = span(&model::world_facets(world, &entity)?)?;
-            if matches!(h.reference, HeightReference::TopOfStock) { hi } else { lo }
+            if matches!(h.reference, HeightReference::TopOfStock) {
+                hi
+            } else {
+                lo
+            }
         }
         HeightReference::WorkOffset => {
             let entity = crate::setup::wcs_entity(world, setup)?;
@@ -74,5 +85,7 @@ pub fn resolve_params_folded(
     params: &OpParams,
     frame: Option<&TiltedFrame>,
 ) -> Result<ResolvedHeights, String> {
-    resolve_params_with(world, setup, src, params, &|h| fold_height(world, setup, src, frame, h))
+    resolve_params_with(world, setup, src, params, &|h| {
+        fold_height(world, setup, src, frame, h)
+    })
 }

@@ -1,5 +1,3 @@
-
-
 use super::*;
 
 /// Largest tilt from horizontal, in degrees, a Face operation accepts for
@@ -180,16 +178,17 @@ pub(super) fn selection_geometry_impl(
     params: &OpParams,
     notes: Option<&mut Vec<String>>,
 ) -> Result<SelectionGeometry, GenError> {
-    let (loops, mut chains, auto) = selection_geometry_in(world, setup, items, params, notes, None)?;
+    let (loops, mut chains, auto) =
+        selection_geometry_in(world, setup, items, params, notes, None)?;
     if matches!(
         params,
         OpParams::Contour { .. }
             | OpParams::PlasmaProfile(_)
-            | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_)
+            | OpParams::WaterjetProfile(_)
+            | OpParams::LaserProfile(_)
             | OpParams::WireContour(_)
             | OpParams::Chamfer2D { .. }
-    )
-        && !chains.is_empty()
+    ) && !chains.is_empty()
     {
         chains = boundary_chains::join_open_runs(chains);
     }
@@ -255,14 +254,20 @@ pub(super) fn selection_geometry_in(
     let mut envelope = None;
     let mut chain_only = false;
     if facing {
-        chain_only = items.iter().all(|g| !matches!(g.feature, FeatureSel::Face(_)));
+        chain_only = items
+            .iter()
+            .all(|g| !matches!(g.feature, FeatureSel::Face(_)));
         // A picked face supplies its own closed boundary. The material and
         // stock silhouettes are only needed to extend an open chain or to
         // decide which side of a chain-only selection is metal. Projecting
         // both entire solids here made a face click on a rotated part spend
         // its time in 16 full-mesh sections before it could even check the
         // face's orientation.
-        if chain_only || items.iter().any(|g| matches!(g.feature, FeatureSel::Chain(_))) {
+        if chain_only
+            || items
+                .iter()
+                .any(|g| matches!(g.feature, FeatureSel::Chain(_)))
+        {
             let material = material_of(world, setup, &SrcRef::Selection(items.to_vec()))?;
             let sil = silhouette(&material.facets);
             let stock_name = crate::setup::stock_entity_name(world, setup);
@@ -301,7 +306,16 @@ pub(super) fn selection_geometry_in(
         ));
     }
     // #1735: two open edges of a pocket-family pick are a band's walls.
-    let band = open_band::of_selection(world, setup, items, params, frame, &stitched, &mut loops, notes.as_deref_mut())?;
+    let band = open_band::of_selection(
+        world,
+        setup,
+        items,
+        params,
+        frame,
+        &stitched,
+        &mut loops,
+        notes.as_deref_mut(),
+    )?;
     for (gi, g) in items.iter().enumerate() {
         let Some(entity) = model::find_by_name(world, &g.entity) else {
             return Err(GenError::Invalid(format!(
@@ -343,7 +357,9 @@ pub(super) fn selection_geometry_in(
                 if facing && n.z.abs() < FACE_TILT_MAX_DEG.to_radians().cos() {
                     // #1510: a face level only in a tilted WCS says why.
                     if let Some(why) = crate::setup_wcs_tilt::setup_problem(world, setup) {
-                        return Err(GenError::Invalid(format!("{label} is not horizontal - a facing pass needs a floor on the machine, and {why}")));
+                        return Err(GenError::Invalid(format!(
+                            "{label} is not horizontal - a facing pass needs a floor on the machine, and {why}"
+                        )));
                     }
                     return Err(GenError::Invalid(format!(
                         "{label} is not horizontal - a facing pass needs a floor; machine its boundary with a 2D Contour instead"
@@ -363,7 +379,10 @@ pub(super) fn selection_geometry_in(
                         .iter()
                         .filter_map(|&vi| features.verts.get(vi as usize))
                         .map(|p| {
-                            plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), frame)
+                            plane_xy(
+                                transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot),
+                                frame,
+                            )
                         })
                         .collect();
                     push_loop(&label, pts, &mut loops, &mut rims)?;
@@ -377,7 +396,12 @@ pub(super) fn selection_geometry_in(
                 };
                 let xy: Vec<Point2> = feature::chain_points(&features, &c)
                     .iter()
-                    .map(|p| plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), frame))
+                    .map(|p| {
+                        plane_xy(
+                            transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot),
+                            frame,
+                        )
+                    })
                     .collect();
                 if !c.closed {
                     if stitched.contains_key(&gi) {
@@ -450,7 +474,10 @@ pub(super) fn selection_geometry_in(
                         .iter()
                         .filter_map(|&vi| features.verts.get(vi as usize))
                         .map(|p| {
-                            plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), frame)
+                            plane_xy(
+                                transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot),
+                                frame,
+                            )
                         })
                         .collect();
                     push_loop(&label, pts, &mut loops, &mut rims)?;
@@ -508,12 +535,21 @@ pub(super) fn selection_geometry_in(
         loops = region.loops().to_vec();
     }
     let mut auto = machining2d::AutoSide::Outside;
-    if matches!(params, OpParams::Contour { side: Side::Auto, .. }) && !loops.is_empty() {
+    if matches!(
+        params,
+        OpParams::Contour {
+            side: Side::Auto,
+            ..
+        }
+    ) && !loops.is_empty()
+    {
         // #1933: Auto asks which side of the rings holds the material AT
         // THE RINGS' OWN LEVEL - a blind bore's floor fills the XY
         // silhouette, never the section at the mouth. The loop count and
         // winding are untouched either way (M1.5.4 issue 2).
-        auto = super::contour_auto_pick::auto_side_of_picks(world, setup, items, &loops, &stitched, frame)?;
+        auto = super::contour_auto_pick::auto_side_of_picks(
+            world, setup, items, &loops, &stitched, frame,
+        )?;
         if let (machining2d::AutoSide::Inside, Some(n)) = (&auto, &mut notes) {
             n.push("machining inside the ring - the selection bounds air".into());
         }
@@ -565,9 +601,14 @@ pub(super) fn selection_region(
     // outline first and takes the part's material out after (user hand
     // test 2026-11-06: a picked underside the part fills is the band
     // around the part, not a refusal).
-    let past_edge = matches!(area.containment, Some(Containment::On | Containment::Outside));
+    let past_edge = matches!(
+        area.containment,
+        Some(Containment::On | Containment::Outside)
+    );
     let region = match pocket_ladder(world, setup, items, params)? {
-        Some((part, planes)) if !past_edge => super::pocket_memo::pocket_region_memo(loops, &part, &planes, crate::units::of(world))?,
+        Some((part, planes)) if !past_edge => {
+            super::pocket_memo::pocket_region_memo(loops, &part, &planes, crate::units::of(world))?
+        }
         _ => Region::new(loops)?,
     };
     // The area controls run after this, at the seam's call sites (the

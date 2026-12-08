@@ -48,11 +48,13 @@ use flecs_ecs::prelude::World;
 use crate::commands::fixture::check_location;
 use crate::commands::{Command, CommandError};
 use crate::fixture::MACHINE_TABLE;
-use crate::geometry::{Point3, Triangle, quat_conjugate, quat_mul, transform_inverse_point, transform_point};
+use crate::geometry::{
+    Point3, Triangle, quat_conjugate, quat_mul, transform_inverse_point, transform_point,
+};
 use crate::model;
 use crate::schema::Location;
-use crate::setup_align;
 use crate::schema::StockDef;
+use crate::setup_align;
 use crate::stock::{self, StockShape};
 use crate::stock_follow;
 
@@ -85,7 +87,10 @@ fn turns(prev: [f64; 4], next: [f64; 4]) -> bool {
 
 /// The part's vertices placed at `at`.
 fn placed(tris: &[Triangle], at: Location) -> Vec<Point3> {
-    tris.iter().flat_map(|t| [t.a, t.b, t.c]).map(|p| transform_point(p, at.pos, at.rot)).collect()
+    tris.iter()
+        .flat_map(|t| [t.a, t.b, t.c])
+        .map(|p| transform_point(p, at.pos, at.rot))
+        .collect()
 }
 
 /// Place a model: the same rigid transform any page sets, applied to
@@ -115,7 +120,12 @@ impl MoveModel {
         Self::build(world, name, location, true)
     }
 
-    fn build(world: &World, name: &str, location: Location, check: bool) -> Result<Self, CommandError> {
+    fn build(
+        world: &World,
+        name: &str,
+        location: Location,
+        check: bool,
+    ) -> Result<Self, CommandError> {
         if name == MACHINE_TABLE {
             return Err(CommandError::Invalid(
                 "the machine table is derived from the machine file - it is not a part you can move".into(),
@@ -148,7 +158,11 @@ impl MoveModel {
         let prev = model::transform_of(world, &entity).unwrap_or_default();
         // #571: only a move that turns the part re-fits a square stock; a
         // pure translation keeps the rigid follow, bytes for bytes.
-        let part_tris = if turns(prev.rot, next.rot) { model::facets_of(world, &entity) } else { None };
+        let part_tris = if turns(prev.rot, next.rot) {
+            model::facets_of(world, &entity)
+        } else {
+            None
+        };
         let single_part = model::model_entities(world)
             .iter()
             .filter(|(_, entity)| !model::is_fixture(world, entity))
@@ -156,7 +170,9 @@ impl MoveModel {
             == 1;
         let mut stock = Vec::new();
         for (stock_name, entity) in model::named_entities(world) {
-            let Some(shape) = model::stock_def_of(world, &entity) else { continue };
+            let Some(shape) = model::stock_def_of(world, &entity) else {
+                continue;
+            };
             let follows = match &shape {
                 StockShape::FromModel { source } => source == name,
                 _ => single_part,
@@ -192,7 +208,12 @@ impl MoveModel {
                             Ok::<_, CommandError>(((shape.clone(), old), (sized, Arc::from(mesh))))
                         })
                         .transpose()?;
-                    stock.push(StockMove { name: stock_name, before, after, reshape });
+                    stock.push(StockMove {
+                        name: stock_name,
+                        before,
+                        after,
+                        reshape,
+                    });
                     continue;
                 }
             }
@@ -201,7 +222,8 @@ impl MoveModel {
             // conjugated by the setup's alignment.
             let after = if let Some(a) = owner {
                 let delta = setup_align::compose(next, setup_align::inverse(prev));
-                let seen = setup_align::compose(a, setup_align::compose(delta, setup_align::inverse(a)));
+                let seen =
+                    setup_align::compose(a, setup_align::compose(delta, setup_align::inverse(a)));
                 setup_align::compose(seen, before)
             } else {
                 let local = transform_inverse_point(before.pos, prev.pos, prev.rot);
@@ -213,13 +235,36 @@ impl MoveModel {
             // #2177: a move that does not turn the part leaves the stock's
             // turn as it was - the composed quaternions' float noise (a
             // locate's solve, q * q^-1) never lands on a square stock.
-            let after = if turns(prev.rot, next.rot) { after } else { Location { rot: before.rot, ..after } };
+            let after = if turns(prev.rot, next.rot) {
+                after
+            } else {
+                Location {
+                    rot: before.rot,
+                    ..after
+                }
+            };
             let after = check_location(after, &format!("stock '{stock_name}'"))?;
-            stock.push(StockMove { name: stock_name, before, after, reshape: None });
+            stock.push(StockMove {
+                name: stock_name,
+                before,
+                after,
+                reshape: None,
+            });
         }
-        let mut command = MoveModel { name: name.to_string(), prev, next, stock, warning: None };
+        let mut command = MoveModel {
+            name: name.to_string(),
+            prev,
+            next,
+            stock,
+            warning: None,
+        };
         if check {
-            command.warning = crate::fixture_clash::after_part_move(world, name, next, &command.moved_stock(world));
+            command.warning = crate::fixture_clash::after_part_move(
+                world,
+                name,
+                next,
+                &command.moved_stock(world),
+            );
         }
         Ok(command)
     }
@@ -260,11 +305,13 @@ impl MoveModel {
                 let at = m.after;
                 let tris = mesh
                     .iter()
-                    .map(|t| Triangle::new(
-                        transform_point(t.a, at.pos, at.rot),
-                        transform_point(t.b, at.pos, at.rot),
-                        transform_point(t.c, at.pos, at.rot),
-                    ))
+                    .map(|t| {
+                        Triangle::new(
+                            transform_point(t.a, at.pos, at.rot),
+                            transform_point(t.b, at.pos, at.rot),
+                            transform_point(t.c, at.pos, at.rot),
+                        )
+                    })
                     .collect();
                 Some((m.name.clone(), tris))
             })
@@ -273,12 +320,19 @@ impl MoveModel {
 }
 
 /// Write one stock's placement and, when it was re-sized, its block.
-fn write_stock(world: &World, name: &str, at: Location, block: Option<&(StockShape, Arc<[Triangle]>)>) {
+fn write_stock(
+    world: &World,
+    name: &str,
+    at: Location,
+    block: Option<&(StockShape, Arc<[Triangle]>)>,
+) {
     if let Some(entity) = model::find_by_name(world, name) {
         model::set_transform(world, &entity, at);
         if let Some((shape, mesh)) = block {
             model::set_facets(world, &entity, mesh.clone());
-            entity.entity_view(world).set(StockDef { shape: shape.clone() });
+            entity.entity_view(world).set(StockDef {
+                shape: shape.clone(),
+            });
         }
     }
 }
@@ -289,7 +343,12 @@ impl Command for MoveModel {
             model::set_transform(world, &entity, self.next);
         }
         for m in &self.stock {
-            write_stock(world, &m.name, m.after, m.reshape.as_ref().map(|(_, after)| after));
+            write_stock(
+                world,
+                &m.name,
+                m.after,
+                m.reshape.as_ref().map(|(_, after)| after),
+            );
         }
     }
 
@@ -298,7 +357,12 @@ impl Command for MoveModel {
             model::set_transform(world, &entity, self.prev);
         }
         for m in &self.stock {
-            write_stock(world, &m.name, m.before, m.reshape.as_ref().map(|(before, _)| before));
+            write_stock(
+                world,
+                &m.name,
+                m.before,
+                m.reshape.as_ref().map(|(before, _)| before),
+            );
         }
     }
 }

@@ -8,8 +8,10 @@
 
 use super::*;
 
-use super::plasma_leads_dto::{number, ContourLeadDto, LeadStyleDto};
-use super::plasma_rules_dto::{ActionPointDto, CornerRuleDto, EndRuleDto, LeadInRuleDto, SignalSpanDto};
+use super::plasma_leads_dto::{ContourLeadDto, LeadStyleDto, number};
+use super::plasma_rules_dto::{
+    ActionPointDto, CornerRuleDto, EndRuleDto, LeadInRuleDto, SignalSpanDto,
+};
 use crate::cl::{ContourRole, Move, PlasmaCut, TorchSpan};
 use crate::operation::{PlasmaComp, PlasmaOp};
 use crate::plasma::{LeadPlan, PathRules};
@@ -110,13 +112,26 @@ impl PlasmaDto {
             corner_rule: p.rules.corner.as_ref().map(CornerRuleDto::from_rule),
             cut_end_rule: p.rules.cut_end.as_ref().map(EndRuleDto::from_rule),
             lead_in_rule: p.rules.lead_in.as_ref().map(LeadInRuleDto::from_rule),
-            action_points: p.rules.actions.iter().map(ActionPointDto::from_point).collect(),
-            tabs: p.tabs.as_ref().map(super::waterjet_dto::JetTabsDto::from_op),
+            action_points: p
+                .rules
+                .actions
+                .iter()
+                .map(ActionPointDto::from_point)
+                .collect(),
+            tabs: p
+                .tabs
+                .as_ref()
+                .map(super::waterjet_dto::JetTabsDto::from_op),
             lead_in_style: LeadStyleDto::from_style(p.leads.style_in),
             lead_out_style: LeadStyleDto::from_style(p.leads.style_out),
             corner_start: p.leads.corner_start,
             edge_start: p.leads.edge_start,
-            contour_leads: p.leads.contours.iter().map(ContourLeadDto::from_lead).collect(),
+            contour_leads: p
+                .leads
+                .contours
+                .iter()
+                .map(ContourLeadDto::from_lead)
+                .collect(),
             cut_sequence: p.leads.order.iter().map(|&n| number(n)).collect(),
             corner_loops: p.finish.corner_loops.map(CornerLoopsDto::from_loops),
             overcut: p.finish.overcut,
@@ -149,15 +164,26 @@ impl PlasmaDto {
                 corner: self.corner_rule.as_ref().map(CornerRuleDto::to_rule),
                 cut_end: self.cut_end_rule.as_ref().map(EndRuleDto::to_rule),
                 lead_in: self.lead_in_rule.as_ref().map(LeadInRuleDto::to_rule),
-                actions: self.action_points.iter().map(ActionPointDto::to_point).collect(),
+                actions: self
+                    .action_points
+                    .iter()
+                    .map(ActionPointDto::to_point)
+                    .collect(),
             },
-            tabs: self.tabs.as_ref().map(super::waterjet_dto::JetTabsDto::to_op),
+            tabs: self
+                .tabs
+                .as_ref()
+                .map(super::waterjet_dto::JetTabsDto::to_op),
             leads: LeadPlan {
                 style_in: self.lead_in_style.to_style(),
                 style_out: self.lead_out_style.to_style(),
                 corner_start: self.corner_start,
                 edge_start: self.edge_start,
-                contours: self.contour_leads.iter().map(ContourLeadDto::to_lead).collect(),
+                contours: self
+                    .contour_leads
+                    .iter()
+                    .map(ContourLeadDto::to_lead)
+                    .collect(),
                 order: self.cut_sequence.iter().map(|&n| n as usize).collect(),
             },
             finish: finish_of(self.corner_loops, self.overcut),
@@ -277,7 +303,11 @@ impl PlasmaCutDto {
             Some(m) => Some(crate::cl::MarkSet {
                 dwell: m.dwell,
                 head: m.head,
-                at: m.at.iter().map(|&i| usize::try_from(i).ok()).collect::<Option<Vec<_>>>()?,
+                at: m
+                    .at
+                    .iter()
+                    .map(|&i| usize::try_from(i).ok())
+                    .collect::<Option<Vec<_>>>()?,
             }),
             None => None,
         };
@@ -293,7 +323,11 @@ impl PlasmaCutDto {
             torches,
             marks,
             signals: {
-                let mut v = self.signals.iter().map(SignalSpanDto::to_span).collect::<Option<Vec<_>>>()?;
+                let mut v = self
+                    .signals
+                    .iter()
+                    .map(SignalSpanDto::to_span)
+                    .collect::<Option<Vec<_>>>()?;
                 crate::cl::canonical_signals(&mut v);
                 v
             },

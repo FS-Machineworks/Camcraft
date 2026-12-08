@@ -49,7 +49,10 @@ pub(super) fn footprint(
         None => (judged.map(<[Triangle]>::to_vec), stock_region.cloned()),
         Some(f) => {
             let local = judged.map(|t| f.local_facets(t));
-            let sliced = local.as_deref().and_then(|t| slice::project(t, FOOTPRINT_SAMPLES).ok()).filter(|r| !r.is_empty());
+            let sliced = local
+                .as_deref()
+                .and_then(|t| slice::project(t, FOOTPRINT_SAMPLES).ok())
+                .filter(|r| !r.is_empty());
             (local, sliced)
         }
     };

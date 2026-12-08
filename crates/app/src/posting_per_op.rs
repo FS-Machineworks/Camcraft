@@ -17,7 +17,8 @@
 
 use super::write::write_all;
 use super::{
-    mounts::posted_machine_for, op_streams_through, post_of_setup, script_of, script_source, viewer_map, Posted,
+    Posted, mounts::posted_machine_for, op_streams_through, post_of_setup, script_of,
+    script_source, viewer_map,
 };
 use crate::post::{cnc, engine, options::OptionValue};
 use crate::schema::PostRef;
@@ -58,7 +59,11 @@ const NAME_MAX: usize = 48;
 pub(super) fn sanitise(name: &str, fallback: &str) -> String {
     let mut out = String::with_capacity(name.len());
     for c in name.chars() {
-        let c = if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' };
+        let c = if c.is_ascii_alphanumeric() || c == '-' {
+            c
+        } else {
+            '_'
+        };
         if c == '_' && out.ends_with('_') {
             continue;
         }
@@ -66,7 +71,11 @@ pub(super) fn sanitise(name: &str, fallback: &str) -> String {
     }
     let cut: String = out.trim_matches('_').chars().take(NAME_MAX).collect();
     let cut = cut.trim_end_matches('_');
-    if cut.is_empty() { fallback.to_owned() } else { cut.to_owned() }
+    if cut.is_empty() {
+        fallback.to_owned()
+    } else {
+        cut.to_owned()
+    }
 }
 
 /// The file stem of operation `index` (1-based, program order):
@@ -74,7 +83,11 @@ pub(super) fn sanitise(name: &str, fallback: &str) -> String {
 /// digits so a folder listing sorts in program order.
 #[must_use]
 pub fn file_stem(program: &str, index: usize, op_name: &str) -> String {
-    format!("{}_{index:02}_{}", sanitise(program, "program"), sanitise(op_name, "op"))
+    format!(
+        "{}_{index:02}_{}",
+        sanitise(program, "program"),
+        sanitise(op_name, "op")
+    )
 }
 
 /// Post every program operation into `dir` as its own standalone
@@ -103,7 +116,10 @@ pub fn post_per_op_with_script_options(
         scripts.push((m.setups, (Some(label), text)));
     }
     post_per_op_with(world, dir, program, ScriptPost::Setup, extra, |setup| {
-        scripts.iter().find(|(s, _)| s.contains(&setup.to_owned())).map(|(_, t)| t.clone())
+        scripts
+            .iter()
+            .find(|(s, _)| s.contains(&setup.to_owned()))
+            .map(|(_, t)| t.clone())
     })
 }
 
@@ -130,7 +146,9 @@ pub fn post_per_op_script_with_options(
     cps: &str,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedFile>, String> {
-    post_per_op_with(world, dir, program, ScriptPost::Anonymous, extra, |_| Some((None, cps.to_owned())))
+    post_per_op_with(world, dir, program, ScriptPost::Anonymous, extra, |_| {
+        Some((None, cps.to_owned()))
+    })
 }
 
 /// Post every operation through a resolved post, retaining its identity so
@@ -175,7 +193,11 @@ fn post_per_op_with(
     })?;
     // #3012: a by-part pattern folder posts an operation in several
     // sections; one file per operation cannot hold that order.
-    if let Some((dup, _)) = streams.iter().enumerate().find_map(|(i, (n, _))| streams[..i].iter().find(|(m, _)| m == n)) {
+    if let Some((dup, _)) = streams
+        .iter()
+        .enumerate()
+        .find_map(|(i, (n, _))| streams[..i].iter().find(|(m, _)| m == n))
+    {
         return Err(format!(
             "{dup}: a by-part pattern folder posts it once per copy - post one program, or set the folder to by tool"
         ));
@@ -193,13 +215,16 @@ fn post_per_op_with(
         let effective = crate::setup::effective(world, setup.as_deref()).unwrap_or_default();
         let native = match script_post {
             ScriptPost::Explicit(post) => super::agie::is_native(post),
-            ScriptPost::Setup => super::agie::is_native(&super::post_of_setup(world, setup.as_deref())),
+            ScriptPost::Setup => {
+                super::agie::is_native(&super::post_of_setup(world, setup.as_deref()))
+            }
             ScriptPost::Anonymous => false,
         };
         if native {
             return Err("Choose One program to create an Agie Wire EDM job directory".into());
         }
-        let (label, cps) = script(&effective).ok_or_else(|| format!("{name}: no post resolved for its setup"))?;
+        let (label, cps) =
+            script(&effective).ok_or_else(|| format!("{name}: no post resolved for its setup"))?;
         crate::lathe_voice::at_post(world, [name.as_str()], &cps, label.as_deref())?;
         match by_setup.iter_mut().find(|(s, ..)| *s == effective) {
             Some((_, ops, ..)) => ops.push(name.as_str()),
@@ -209,8 +234,16 @@ fn post_per_op_with(
     }
     let mut unserved = Vec::new();
     for (setup, ops, label, cps) in &by_setup {
-        let machine = crate::setup_mount::machine_of(world, Some(setup.as_str()).filter(|s| !s.is_empty()));
-        unserved.extend(super::serves::refusal(world, std::slice::from_ref(setup), ops, &machine, cps, label.as_deref())?);
+        let machine =
+            crate::setup_mount::machine_of(world, Some(setup.as_str()).filter(|s| !s.is_empty()));
+        unserved.extend(super::serves::refusal(
+            world,
+            std::slice::from_ref(setup),
+            ops,
+            &machine,
+            cps,
+            label.as_deref(),
+        )?);
     }
     // #1174: the workholding clause reads each op's own script's dialect
     // (keyed by effective setup name, as `script` is); unreadable reads
@@ -218,7 +251,8 @@ fn post_per_op_with(
     let voice = |declared: Option<&str>| {
         let setup = crate::setup::effective(world, declared).unwrap_or_default();
         script(&setup).map_or(crate::post::dialect::WorkVoice::Undeclared, |(_, c)| {
-            crate::post::dialect::work_voice(&c).unwrap_or(crate::post::dialect::WorkVoice::Undeclared)
+            crate::post::dialect::work_voice(&c)
+                .unwrap_or(crate::post::dialect::WorkVoice::Undeclared)
         })
     };
     let mut report = crate::posting::verification_report_by(world, &voice);
@@ -272,7 +306,10 @@ fn post_per_op_with(
             },
         });
     }
-    let texts: Vec<(&Path, &str)> = files.iter().map(|f| (f.path.as_path(), f.posted.program.as_str())).collect();
+    let texts: Vec<(&Path, &str)> = files
+        .iter()
+        .map(|f| (f.path.as_path(), f.posted.program.as_str()))
+        .collect();
     write_all(&texts)?;
     Ok(files)
 }

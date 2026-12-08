@@ -39,7 +39,8 @@ pub fn rows(world: &World, ctx: Option<&str>) -> Vec<ExportRow> {
     crate::tool_list::for_setup(world, ctx)
         .into_iter()
         .map(|row| {
-            let tool = model::find_by_name(world, &row.tool).and_then(|e| model::tool_of(world, &e));
+            let tool =
+                model::find_by_name(world, &row.tool).and_then(|e| model::tool_of(world, &e));
             let ops = row
                 .ops
                 .iter()
@@ -49,10 +50,17 @@ pub fn rows(world: &World, ctx: Option<&str>) -> Vec<ExportRow> {
                 })
                 .collect();
             ExportRow {
-                number: tool_numbers::number_of(world, &row.tool).map_or_else(|| "?".to_owned(), |n| n.to_string()),
-                size: tool.as_ref().map_or_else(|| "missing".to_owned(), |t| mm(t.diameter)),
-                kind: tool.as_ref().map_or_else(String::new, |t| t.kind.to_string()),
-                holder: tool.as_ref().map_or_else(String::new, |t| holder(t.holder_d, t.holder_len)),
+                number: tool_numbers::number_of(world, &row.tool)
+                    .map_or_else(|| "?".to_owned(), |n| n.to_string()),
+                size: tool
+                    .as_ref()
+                    .map_or_else(|| "missing".to_owned(), |t| mm(t.diameter)),
+                kind: tool
+                    .as_ref()
+                    .map_or_else(String::new, |t| t.kind.to_string()),
+                holder: tool
+                    .as_ref()
+                    .map_or_else(String::new, |t| holder(t.holder_d, t.holder_len)),
                 name: row.tool,
                 ops,
             }
@@ -78,7 +86,10 @@ pub fn csv(world: &World, ctx: Option<&str>) -> String {
     line(&mut out, HEADER.iter().map(|h| (*h).to_owned()).collect());
     for r in rows(world, ctx) {
         let ops = r.ops.join("; ");
-        line(&mut out, vec![r.number, r.name, r.size, r.kind, r.holder, ops]);
+        line(
+            &mut out,
+            vec![r.number, r.name, r.size, r.kind, r.holder, ops],
+        );
     }
     out
 }
@@ -132,7 +143,10 @@ pub fn text(world: &World, ctx: Option<&str>) -> String {
 /// plain text otherwise.
 #[must_use]
 pub fn for_path(world: &World, ctx: Option<&str>, path: &std::path::Path) -> String {
-    let is_csv = path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("csv"));
+    let is_csv = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("csv"));
     if is_csv {
         csv(world, ctx)
     } else {

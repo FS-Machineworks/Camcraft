@@ -2,8 +2,8 @@
 //! 5-axis, rotary and swarf kinds. Provenance: moved verbatim from
 //! `params.rs`; our own digest law.
 
-use super::*;
 use super::digest::{self, w};
+use super::*;
 
 impl OpParams {
     /// The digest bytes of the 5-axis, rotary and swarf kinds;
@@ -17,7 +17,9 @@ impl OpParams {
         h: &mut std::hash::DefaultHasher,
     ) {
         let wh = |h: &mut std::hash::DefaultHasher, v: Height| digest::wh(world, setup, src, h, v);
-        let wh_opt = |h: &mut std::hash::DefaultHasher, v: Option<Height>| digest::wh_opt(world, setup, src, h, v);
+        let wh_opt = |h: &mut std::hash::DefaultHasher, v: Option<Height>| {
+            digest::wh_opt(world, setup, src, h, v)
+        };
         match self {
             // The 5-axis twins and plain swarf (tags 8/9/10): the
             // finish's scalar law with the pattern byte dropped - the

@@ -17,7 +17,10 @@ pub struct DoNotTouch {
 
 impl Default for DoNotTouch {
     fn default() -> Self {
-        Self { clearance: 0.0, picks: Vec::new() }
+        Self {
+            clearance: 0.0,
+            picks: Vec::new(),
+        }
     }
 }
 
@@ -41,7 +44,9 @@ impl DoNotTouch {
                 !g.entity.is_empty()
                     && !matches!(
                         g.feature,
-                        FeatureSel::Vertex(_) | FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)
+                        FeatureSel::Vertex(_)
+                            | FeatureSel::SketchChain(_)
+                            | FeatureSel::SketchLayer(_)
                     )
             })
     }

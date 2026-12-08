@@ -4,13 +4,13 @@
 //! invented its own arithmetic would be a second truth, and the
 //! batch lane exists to avoid exactly that.
 
-use super::fnum;
-use super::api::ops_view;
 use super::Env;
+use super::api::ops_view;
+use super::fnum;
 
 use crate::tool_list;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub(crate) fn summary(env: &Env) -> Value {
     let rows = tool_list::program(&env.world);
@@ -70,7 +70,10 @@ pub(crate) fn posted_view(
     with_program: bool,
     warning: Option<&str>,
 ) -> Value {
-    let items: Vec<_> = files.iter().map(|f| (f.path.as_path(), &f.posted)).collect();
+    let items: Vec<_> = files
+        .iter()
+        .map(|f| (f.path.as_path(), &f.posted))
+        .collect();
     let mut out = posted_header(env, &items);
     if let Some(w) = warning {
         out["warning"] = json!(w);
@@ -82,7 +85,9 @@ pub(crate) fn posted_view(
         out["files"] = json!(file.posted.bundle_files);
         out["working_steps_generated"] = json!(false);
         out["controller_review"] = json!(file.posted.controller_review);
-        if let Some(fields) = out.as_object_mut() { fields.remove("lines"); }
+        if let Some(fields) = out.as_object_mut() {
+            fields.remove("lines");
+        }
         return out;
     }
     if files.len() <= 1 {
@@ -91,7 +96,12 @@ pub(crate) fn posted_view(
         }
         return out;
     }
-    out["files"] = json!(files.iter().map(|f| f.path.display().to_string()).collect::<Vec<_>>());
+    out["files"] = json!(
+        files
+            .iter()
+            .map(|f| f.path.display().to_string())
+            .collect::<Vec<_>>()
+    );
     let mounts: Vec<Value> = files
         .iter()
         .map(|f| {
@@ -120,9 +130,17 @@ pub(crate) fn posted_per_op_view(
     files: Vec<crate::posting::PostedFile>,
     with_program: bool,
 ) -> Value {
-    let items: Vec<_> = files.iter().map(|f| (f.path.as_path(), &f.posted)).collect();
+    let items: Vec<_> = files
+        .iter()
+        .map(|f| (f.path.as_path(), &f.posted))
+        .collect();
     let mut out = posted_header(env, &items);
-    out["files"] = json!(files.iter().map(|f| f.path.display().to_string()).collect::<Vec<_>>());
+    out["files"] = json!(
+        files
+            .iter()
+            .map(|f| f.path.display().to_string())
+            .collect::<Vec<_>>()
+    );
     if files.len() == 1 {
         if with_program && let Some(f) = files.first() {
             out["program"] = json!(f.posted.program);
@@ -151,13 +169,18 @@ pub(crate) fn posted_per_op_view(
 /// for `post_per_op`; folder paths use the `"program"` prefix inside that folder.
 pub(super) fn per_op_target(to: &std::path::Path) -> Result<(&std::path::Path, &str), String> {
     if to.as_os_str().is_empty() {
-        return Err("a \"to\" path is required - a program that exists nowhere is not a result".into());
+        return Err(
+            "a \"to\" path is required - a program that exists nowhere is not a result".into(),
+        );
     }
     let s = to.as_os_str().to_string_lossy();
     if to.is_dir() || s.ends_with('/') || s.ends_with('\\') {
         return Ok((to, "program"));
     }
-    let dir = to.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+    let dir = to
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(std::path::Path::new("."));
     let program = to.file_stem().and_then(|s| s.to_str()).unwrap_or("program");
     Ok((dir, program))
 }

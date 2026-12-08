@@ -46,9 +46,13 @@ pub fn seed_multiaxis_deburr(c: &Carried) -> OpParams {
 #[must_use]
 pub fn lean_refusal(lead_deg: f64, lag_deg: f64, max_tilt_deg: f64) -> Option<String> {
     let cap = crate::multiaxis::MAX_TILT_CAP_DEG;
-    let out_of_range = [("max_tilt_deg", max_tilt_deg), ("lead_deg", lead_deg), ("lag_deg", lag_deg)]
-        .into_iter()
-        .find(|(_, v)| !(v.is_finite() && (0.0..=cap).contains(v)));
+    let out_of_range = [
+        ("max_tilt_deg", max_tilt_deg),
+        ("lead_deg", lead_deg),
+        ("lag_deg", lag_deg),
+    ]
+    .into_iter()
+    .find(|(_, v)| !(v.is_finite() && (0.0..=cap).contains(v)));
     if let Some((key, v)) = out_of_range {
         return Some(format!("{key} must be from 0 to {cap} degrees (got {v})"));
     }
@@ -151,9 +155,16 @@ pub fn kernel_params(
 /// limit law of `rotary_gate`). Every other inventory is refused by
 /// name: no tilting rotary (a C alone) or two tilting rotaries off X.
 /// `Axis5` reads no rotary and is never refused here.
-pub fn axis4_rotary(params: &OpParams, machine: Option<&(String, Vec<AxisLimits>)>) -> Result<Point3, GenError> {
+pub fn axis4_rotary(
+    params: &OpParams,
+    machine: Option<&(String, Vec<AxisLimits>)>,
+) -> Result<Point3, GenError> {
     let x = Point3::new(1.0, 0.0, 0.0);
-    let OpParams::MultiAxisDeburr { axis_mode: DeburrAxisMode::Axis4, .. } = params else {
+    let OpParams::MultiAxisDeburr {
+        axis_mode: DeburrAxisMode::Axis4,
+        ..
+    } = params
+    else {
         return Ok(x);
     };
     let Some((model, rotaries)) = machine else {
@@ -164,7 +175,12 @@ pub fn axis4_rotary(params: &OpParams, machine: Option<&(String, Vec<AxisLimits>
         .filter_map(|a| {
             let v = a.axis?;
             let len = v[0].hypot(v[1]).hypot(v[2]);
-            (len.is_finite() && len > 1e-12).then(|| (a.name.as_str(), Point3::new(v[0] / len, v[1] / len, v[2] / len)))
+            (len.is_finite() && len > 1e-12).then(|| {
+                (
+                    a.name.as_str(),
+                    Point3::new(v[0] / len, v[1] / len, v[2] / len),
+                )
+            })
         })
         .collect();
     if stated.is_empty() {
@@ -173,12 +189,20 @@ pub fn axis4_rotary(params: &OpParams, machine: Option<&(String, Vec<AxisLimits>
     if stated.iter().any(|(_, v)| v.x.abs() >= SAME_LINE) {
         return Ok(x);
     }
-    let tilting: Vec<&(&str, Point3)> = stated.iter().filter(|(_, v)| v.z.abs() <= SQUARE).collect();
+    let tilting: Vec<&(&str, Point3)> =
+        stated.iter().filter(|(_, v)| v.z.abs() <= SQUARE).collect();
     match tilting.as_slice() {
         [(_, v)] => Ok(*v),
         _ => {
-            let names: Vec<String> = stated.iter().map(|(n, v)| format!("{n} ({:.3}, {:.3}, {:.3})", v.x, v.y, v.z)).collect();
-            let what = if tilting.is_empty() { "no rotary that tilts the tool axis" } else { "more than one tilting rotary off the X line" };
+            let names: Vec<String> = stated
+                .iter()
+                .map(|(n, v)| format!("{n} ({:.3}, {:.3}, {:.3})", v.x, v.y, v.z))
+                .collect();
+            let what = if tilting.is_empty() {
+                "no rotary that tilts the tool axis"
+            } else {
+                "more than one tilting rotary off the X line"
+            };
             Err(GenError::Invalid(format!(
                 "Multi-Axis Deburr Axis4 keeps the tool axis square to one tilting rotary; {model} states {what} (its rotaries: {}) - use Axis5 or mount a machine with one A or B rotary",
                 names.join(", ")
@@ -225,8 +249,11 @@ pub(super) fn audit_stock(
         keys.sort_unstable();
         Some(keys)
     }
-    let local = stock.map(|facets| frame.map_or_else(|| facets.to_vec(), |f| f.local_facets(facets)));
-    let same = local.as_deref().and_then(boundary)
+    let local =
+        stock.map(|facets| frame.map_or_else(|| facets.to_vec(), |f| f.local_facets(facets)));
+    let same = local
+        .as_deref()
+        .and_then(boundary)
         .zip(boundary(&material.facets))
         .is_some_and(|(stock, part)| stock == part);
     if !same {

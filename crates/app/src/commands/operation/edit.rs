@@ -11,8 +11,9 @@ use crate::operation::{self, OpParams, SrcRef};
 use crate::schema::Operation;
 
 use super::gates::{
-    area_gate, chamfer_pick_source_gate, family_gate, heights_gate, infeed_plan_gate, rotary_radial_gate,
-    sinker_gate, slot_gate, tool_door, tool_gate, valid_boundary_src, valid_src, wire_gate,
+    area_gate, chamfer_pick_source_gate, family_gate, heights_gate, infeed_plan_gate,
+    rotary_radial_gate, sinker_gate, slot_gate, tool_door, tool_gate, valid_boundary_src,
+    valid_src, wire_gate,
 };
 
 /// Replace an operation's parameters. The cache is left alone and the
@@ -64,8 +65,15 @@ impl EditOperationParams {
         };
         let prev = model::operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
-        let next = Operation { coolant, ..prev.clone() };
-        Ok(EditOperationParams { name: name.to_string(), prev, next })
+        let next = Operation {
+            coolant,
+            ..prev.clone()
+        };
+        Ok(EditOperationParams {
+            name: name.to_string(),
+            prev,
+            next,
+        })
     }
 
     /// Change only the after-operation action (#110): one undo unit,
@@ -77,17 +85,35 @@ impl EditOperationParams {
         after: operation::AfterOperation,
     ) -> Result<Self, CommandError> {
         let prev = Self::current(world, name)?;
-        let next = Operation { after, ..prev.clone() };
-        Ok(EditOperationParams { name: name.to_string(), prev, next })
+        let next = Operation {
+            after,
+            ..prev.clone()
+        };
+        Ok(EditOperationParams {
+            name: name.to_string(),
+            prev,
+            next,
+        })
     }
 
     /// Suppress the operation, or bring it back (#110): one undo unit.
     /// The toolpath and the stamp stay - a suppressed op still
     /// generates and is simply left out of the posted program.
-    pub fn with_suppressed(world: &World, name: &str, suppressed: bool) -> Result<Self, CommandError> {
+    pub fn with_suppressed(
+        world: &World,
+        name: &str,
+        suppressed: bool,
+    ) -> Result<Self, CommandError> {
         let prev = Self::current(world, name)?;
-        let next = Operation { suppressed, ..prev.clone() };
-        Ok(EditOperationParams { name: name.to_string(), prev, next })
+        let next = Operation {
+            suppressed,
+            ..prev.clone()
+        };
+        Ok(EditOperationParams {
+            name: name.to_string(),
+            prev,
+            next,
+        })
     }
 
     fn current(world: &World, name: &str) -> Result<Operation, CommandError> {
@@ -133,19 +159,25 @@ impl EditOperationParams {
         chamfer_pick_source_gate(world, &prev.src, &params)?;
         // #1445: a dwell that is not a time from 0 to the bound, or a fine
         // bore with no usable shift, by name.
-        if let Some(why) = params.dwell_refusal().or_else(|| params.fine_bore_refusal()) {
+        if let Some(why) = params
+            .dwell_refusal()
+            .or_else(|| params.fine_bore_refusal())
+        {
             return Err(CommandError::Invalid(why));
         }
         sinker_gate(world, prev.setup.as_deref(), &params)?;
         if !params.is_sane() {
-            return Err(CommandError::Invalid(super::field_refusal::unusable(&params)));
+            return Err(CommandError::Invalid(super::field_refusal::unusable(
+                &params,
+            )));
         }
         heights_gate(world, prev.setup.as_deref(), &prev.src, &params)?;
         // #2774: a rotary height read as a radius must clear the bar.
         rotary_radial_gate(world, prev.setup.as_deref(), &prev.src, &params)?;
         // #894: a thread's pitch, infeed and holes against the mounted thread mill.
         super::gates::thread_gate(world, &params, &prev.tool)?;
-        crate::operation::plasma_op::torch_gate(world, &params, &prev.tool).map_err(CommandError::Invalid)?;
+        crate::operation::plasma_op::torch_gate(world, &params, &prev.tool)
+            .map_err(CommandError::Invalid)?;
         // #1489: the rest group's previous tool against the mounted one.
         super::gates::rest_gate(world, &params, &prev.tool)?;
         // #3631: a Slot width or wall stock edit that leaves the mounted
@@ -153,14 +185,25 @@ impl EditOperationParams {
         // an older document editable.
         // #4741: a floor radius edit asks the floor law by the same door.
         if let (
-            OpParams::Slot { width, stock_to_leave, floor_radius, .. },
-            OpParams::Slot { width: w0, stock_to_leave: l0, floor_radius: f0, .. },
+            OpParams::Slot {
+                width,
+                stock_to_leave,
+                floor_radius,
+                ..
+            },
+            OpParams::Slot {
+                width: w0,
+                stock_to_leave: l0,
+                floor_radius: f0,
+                ..
+            },
         ) = (&params, &prev.params)
             && (width != w0 || stock_to_leave != l0 || floor_radius != f0)
         {
             slot_gate(world, prev.setup.as_deref(), &prev.src, &params, &prev.tool)?;
         }
-        if let Some(msg) = crate::operation::side_edit_sane(world, &params, &prev.params, &prev.src) {
+        if let Some(msg) = crate::operation::side_edit_sane(world, &params, &prev.params, &prev.src)
+        {
             return Err(CommandError::Invalid(msg));
         }
         // #532 / #2011: an edited wire cut still agrees with its wire tool
@@ -184,14 +227,20 @@ impl EditOperationParams {
         }
         let picks: Vec<_> = area.picks().cloned().collect();
         if !picks.is_empty() {
-            valid_boundary_src(world, prev.setup.as_deref(), &SrcRef::Selection(picks), &params)?;
+            valid_boundary_src(
+                world,
+                prev.setup.as_deref(),
+                &SrcRef::Selection(picks),
+                &params,
+            )?;
         }
         // The Apply door for the boundary shapes (M11.5 UX): an include /
         // exclude spelling an open chain is refused here, by name, never
         // first at Generate. Only a moved Boundary group is judged - a
         // plain parameter edit of an older document keeps working.
         if area != prev.area
-            && let Some(msg) = operation::area_pick_issue(world, prev.setup.as_deref(), &area, &params)
+            && let Some(msg) =
+                operation::area_pick_issue(world, prev.setup.as_deref(), &area, &params)
         {
             return Err(CommandError::Invalid(msg));
         }
@@ -201,7 +250,11 @@ impl EditOperationParams {
             area,
             ..prev.clone()
         };
-        Ok(EditOperationParams { name: name.to_string(), prev, next })
+        Ok(EditOperationParams {
+            name: name.to_string(),
+            prev,
+            next,
+        })
     }
 }
 
@@ -243,7 +296,9 @@ impl ChangeOperationKind {
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
         let mut params = operation::retype_params(&prev.params, kind);
         // #3475: a Slot made by the retype holds the op's own tool.
-        if let Some(t) = model::find_by_name(world, &prev.tool).and_then(|e| model::tool_of(world, &e)) {
+        if let Some(t) =
+            model::find_by_name(world, &prev.tool).and_then(|e| model::tool_of(world, &e))
+        {
             operation::seed_slot_for_tool(&mut params, t.diameter);
         }
         if params.kind() == prev.params.kind() {
@@ -262,7 +317,9 @@ impl ChangeOperationKind {
             return Err(CommandError::Invalid(why));
         }
         if !params.is_sane() {
-            return Err(CommandError::Invalid(super::field_refusal::unusable(&params)));
+            return Err(CommandError::Invalid(super::field_refusal::unusable(
+                &params,
+            )));
         }
         heights_gate(world, prev.setup.as_deref(), &prev.src, &params)?;
         // #2774: a rotary height read as a radius must clear the bar.
@@ -289,8 +346,17 @@ impl ChangeOperationKind {
         } else {
             operation::AreaControls::default()
         };
-        let next = Operation { params, stamp: None, area, ..prev.clone() };
-        Ok(ChangeOperationKind { name: name.to_string(), prev, next })
+        let next = Operation {
+            params,
+            stamp: None,
+            area,
+            ..prev.clone()
+        };
+        Ok(ChangeOperationKind {
+            name: name.to_string(),
+            prev,
+            next,
+        })
     }
 }
 
@@ -343,7 +409,8 @@ impl EditOperationLinks {
                 // #890: the new tool's row for the document material
                 // seeds the op's milling feed; #2598: a Drill or Thread
                 // op takes the new tool's stated feed (same undo step).
-                if let Some(t) = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e))
+                if let Some(t) =
+                    model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e))
                     && let Some(p) = crate::cutting_rows::retargeted_params(
                         &next.params,
                         &t,
@@ -371,7 +438,8 @@ impl EditOperationLinks {
             // is refused by name here. Params that never read the
             // selection pass exactly as before.
             let mut reads_sel = false;
-            next.params.for_each_height(|h| reads_sel |= h.reference.is_selection());
+            next.params
+                .for_each_height(|h| reads_sel |= h.reference.is_selection());
             if reads_sel {
                 heights_gate(world, prev.setup.as_deref(), &src, &next.params)?;
             }
@@ -389,7 +457,11 @@ impl EditOperationLinks {
             }
             next.src = src;
         }
-        Ok(EditOperationLinks { name: name.to_string(), prev, next })
+        Ok(EditOperationLinks {
+            name: name.to_string(),
+            prev,
+            next,
+        })
     }
 }
 

@@ -43,10 +43,16 @@ impl ImportFixture {
     /// (`None` = the implicit first setup). A name that already carries a
     /// model updates it (M3.1) and marks it; setup furniture under the
     /// name is refused by `UpdateModel` itself.
-    pub fn new(world: &World, import: ImportModel, setup_name: Option<&str>) -> Result<Self, CommandError> {
+    pub fn new(
+        world: &World,
+        import: ImportModel,
+        setup_name: Option<&str>,
+    ) -> Result<Self, CommandError> {
         let name = import.name.clone();
         if name == MACHINE_TABLE {
-            return Err(CommandError::Invalid("'Machine/Table' names the derived machine table".into()));
+            return Err(CommandError::Invalid(
+                "'Machine/Table' names the derived machine table".into(),
+            ));
         }
         if let Some(s) = setup_name
             && !setup::exists(world, s)
@@ -97,7 +103,10 @@ impl ImportFixture {
                 mod_jaw: None,
                 accessory: None,
                 profile: None,
-                plate: crate::plate::PlateLink { plate: None, mount: prev.as_ref().and_then(|d| d.plate.mount.clone()) },
+                plate: crate::plate::PlateLink {
+                    plate: None,
+                    mount: prev.as_ref().and_then(|d| d.plate.mount.clone()),
+                },
             },
             riders,
             prev,
@@ -141,7 +150,9 @@ impl Command for ImportFixture {
                     entity.entity_view(world).set(def.clone());
                 }
                 None => {
-                    let _ = entity.entity_view(world).remove(world.component::<FixtureDef>());
+                    let _ = entity
+                        .entity_view(world)
+                        .remove(world.component::<FixtureDef>());
                 }
             }
         }

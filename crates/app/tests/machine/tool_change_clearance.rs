@@ -13,7 +13,8 @@
 //! numbers, no real machine's data) and a made-up block of stock.
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SetPostOptions, SetStock,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SetPostOptions,
+    SetStock,
 };
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::Point3;
@@ -63,9 +64,26 @@ fn ok<T, E: std::fmt::Debug>(r: Result<T, E>, what: &str) -> T {
 fn doc(station: &str, h: f64, lens: &[f64]) -> World {
     let world = camcraft_app::world::new_world();
     let mut hist = History::default();
-    let m = ok(parse_mch(&MILL.replace("{STATION}", station)), "the example mill parses");
-    hist.execute(&world, ok(LoadMachine::new(&world, "test".into(), Some(m)), "machine"));
-    let stock = SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: h }, Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() });
+    let m = ok(
+        parse_mch(&MILL.replace("{STATION}", station)),
+        "the example mill parses",
+    );
+    hist.execute(
+        &world,
+        ok(LoadMachine::new(&world, "test".into(), Some(m)), "machine"),
+    );
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 100.0,
+            dy: 100.0,
+            dz: h,
+        },
+        Location {
+            pos: Point3::new(0.0, 0.0, 0.0),
+            ..Location::default()
+        },
+    );
     hist.execute(&world, ok(stock, "stock"));
     for (i, len) in lens.iter().enumerate() {
         add_op(&world, &mut hist, i, *len, h);
@@ -77,7 +95,11 @@ fn doc(station: &str, h: f64, lens: &[f64]) -> World {
 /// facing the top of a block `h` tall, in the active setup.
 fn add_op(world: &World, hist: &mut History, i: usize, len: f64, h: f64) {
     let tool = format!("EM{i}");
-    let mut t = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+    let mut t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
     t.diameter = 10.0;
     t.shank_d = 10.0;
     t.rpm = 6000.0;
@@ -85,7 +107,10 @@ fn add_op(world: &World, hist: &mut History, i: usize, len: f64, h: f64) {
     t.flute_len = 15.0;
     t.shank_len = 15.0;
     t.holder_len = len - t.flute_len - t.shank_len;
-    assert!(t.holder_len > 0.0, "the holder takes up the rest of the length");
+    assert!(
+        t.holder_len > 0.0,
+        "the holder takes up the rest of the length"
+    );
     hist.execute(world, ok(AddTool::new(world, &tool, t), "tool"));
     let flat = OpParams::Slot {
         a: Point2::new(-30.0, 0.0),
@@ -113,7 +138,13 @@ fn add_op(world: &World, hist: &mut History, i: usize, len: f64, h: f64) {
         picks: Default::default(),
     };
     let op = format!("OP{i}");
-    hist.execute(world, ok(CreateOperation::new(world, &op, &tool, SrcRef::Stock, flat), "op"));
+    hist.execute(
+        world,
+        ok(
+            CreateOperation::new(world, &op, &tool, SrcRef::Stock, flat),
+            "op",
+        ),
+    );
     hist.execute(world, ok(GenerateOperation::new(world, &op), "generate"));
 }
 
@@ -123,12 +154,35 @@ fn add_op(world: &World, hist: &mut History, i: usize, len: f64, h: f64) {
 fn two_setups(h1: f64, h2: f64) -> World {
     let world = camcraft_app::world::new_world();
     let mut hist = History::default();
-    let m = ok(parse_mch(&MILL.replace("{STATION}", CHANGER)), "the example mill parses");
-    hist.execute(&world, ok(LoadMachine::new(&world, "test".into(), Some(m)), "machine"));
+    let m = ok(
+        parse_mch(&MILL.replace("{STATION}", CHANGER)),
+        "the example mill parses",
+    );
+    hist.execute(
+        &world,
+        ok(LoadMachine::new(&world, "test".into(), Some(m)), "machine"),
+    );
     for (i, (h, len)) in [(h1, 100.0), (h2, 150.0)].into_iter().enumerate() {
         hist.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
-        let at = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() };
-        hist.execute(&world, ok(SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: h }, at), "stock"));
+        let at = Location {
+            pos: Point3::new(0.0, 0.0, 0.0),
+            ..Location::default()
+        };
+        hist.execute(
+            &world,
+            ok(
+                SetStock::new(
+                    &world,
+                    StockShape::Box {
+                        dx: 100.0,
+                        dy: 100.0,
+                        dz: h,
+                    },
+                    at,
+                ),
+                "stock",
+            ),
+        );
         add_op(&world, &mut hist, i, len, h);
     }
     world
@@ -136,12 +190,21 @@ fn two_setups(h1: f64, h2: f64) -> World {
 
 /// Run straight on at the setup change: no re-clamp stop between them.
 fn run_on(world: &World) {
-    let next = PostOptions { between_setups: BetweenSetups::Continue, ..post_options(world) };
-    History::default().execute(world, SetPostOptions::new(world, next).expect("between setups"));
+    let next = PostOptions {
+        between_setups: BetweenSetups::Continue,
+        ..post_options(world)
+    };
+    History::default().execute(
+        world,
+        SetPostOptions::new(world, next).expect("between setups"),
+    );
 }
 
 fn change_lines(world: &World) -> Vec<String> {
-    verification_gate(world).into_iter().filter(|p| p.contains("tool change")).collect()
+    verification_gate(world)
+        .into_iter()
+        .filter(|p| p.contains("tool change"))
+        .collect()
 }
 
 /// The block's farthest corner from the pivot.
@@ -153,7 +216,11 @@ fn sweep(h: f64) -> f64 {
 fn a_tool_that_clears_the_change_posts() {
     // 400 - 100 - 100 = 200 over a sweep of 165.8.
     let world = doc(CHANGER, 150.0, &[100.0]);
-    assert!(verification_gate(&world).is_empty(), "{:?}", verification_gate(&world));
+    assert!(
+        verification_gate(&world).is_empty(),
+        "{:?}",
+        verification_gate(&world)
+    );
 }
 
 #[test]
@@ -163,13 +230,27 @@ fn a_tool_that_clears_the_index_but_not_the_change_is_refused_by_name() {
     let lines = verification_gate(&world);
     assert_eq!(lines.len(), 1, "only the change is refused: {lines:?}");
     let l = &lines[0];
-    assert!(l.starts_with("OP0: the tool change to EM0 pulls it 100.000 mm below the spindle nose over the work"), "{l}");
-    assert!(l.contains("its tip (150.000 mm long) is then 150.000 mm above the A centerline"), "{l}");
+    assert!(
+        l.starts_with(
+            "OP0: the tool change to EM0 pulls it 100.000 mm below the spindle nose over the work"
+        ),
+        "{l}"
+    );
+    assert!(
+        l.contains("its tip (150.000 mm long) is then 150.000 mm above the A centerline"),
+        "{l}"
+    );
     assert!(l.contains(&format!("sweep {:.3} mm", sweep(150.0))), "{l}");
     let clearance = 150.0 - sweep(150.0);
-    assert!(l.contains(&format!("a clearance of {clearance:.3} mm against the {MARGIN_MM:.1} mm needed")), "{l}");
+    assert!(
+        l.contains(&format!(
+            "a clearance of {clearance:.3} mm against the {MARGIN_MM:.1} mm needed"
+        )),
+        "{l}"
+    );
     let out = std::env::temp_dir().join(format!("camcraft_change_{}.nc", std::process::id()));
-    let err = camcraft_app::posting::post_setup(&world, &out).expect_err("a change that hits must not post");
+    let err = camcraft_app::posting::post_setup(&world, &out)
+        .expect_err("a change that hits must not post");
     assert!(err.contains("OP0: the tool change to EM0"), "{err}");
     assert!(!out.exists(), "a refused post writes nothing");
 }
@@ -180,8 +261,18 @@ fn the_changers_own_steel_is_judged_under_a_short_tool() {
     let world = doc(CHANGER, 250.0, &[40.0]);
     let lines = change_lines(&world);
     assert_eq!(lines.len(), 1, "{lines:?}");
-    assert!(lines[0].contains("the changer's own steel, 160.000 mm below the nose, is then 240.000 mm above"), "{}", lines[0]);
-    assert!(lines[0].contains(&format!("a clearance of {:.3} mm", 240.0 - sweep(250.0))), "{}", lines[0]);
+    assert!(
+        lines[0].contains(
+            "the changer's own steel, 160.000 mm below the nose, is then 240.000 mm above"
+        ),
+        "{}",
+        lines[0]
+    );
+    assert!(
+        lines[0].contains(&format!("a clearance of {:.3} mm", 240.0 - sweep(250.0))),
+        "{}",
+        lines[0]
+    );
 }
 
 #[test]
@@ -189,11 +280,20 @@ fn one_change_is_judged_once_and_each_change_by_its_own_tool() {
     // Two ops on one tool: one change. A second, longer tool: a second
     // change, judged on that tool's length.
     let world = doc(CHANGER, 150.0, &[150.0, 150.0]);
-    assert_eq!(change_lines(&world).len(), 2, "two tools, two changes: {:?}", change_lines(&world));
+    assert_eq!(
+        change_lines(&world).len(),
+        2,
+        "two tools, two changes: {:?}",
+        change_lines(&world)
+    );
     let world = doc(CHANGER, 150.0, &[100.0, 150.0]);
     let lines = change_lines(&world);
     assert_eq!(lines.len(), 1, "{lines:?}");
-    assert!(lines[0].starts_with("OP1: the tool change to EM1"), "{}", lines[0]);
+    assert!(
+        lines[0].starts_with("OP1: the tool change to EM1"),
+        "{}",
+        lines[0]
+    );
 }
 
 #[test]
@@ -204,15 +304,29 @@ fn a_change_is_judged_where_the_last_op_left_the_table() {
     // Running straight on: no stop lets the table move before the change.
     let world = two_setups(50.0, 150.0);
     run_on(&world);
-    assert!(verification_gate(&world).is_empty(), "{:?}", verification_gate(&world));
+    assert!(
+        verification_gate(&world).is_empty(),
+        "{:?}",
+        verification_gate(&world)
+    );
     // After Setup1's 150 mm block it clears by nothing, though Setup2's
     // 50 mm block sweeps only 86.6.
     let world = two_setups(150.0, 50.0);
     run_on(&world);
     let lines = verification_gate(&world);
     assert_eq!(lines.len(), 1, "{lines:?}");
-    assert!(lines[0].starts_with("OP1: the tool change to EM1"), "{}", lines[0]);
-    assert!(lines[0].contains("stand 150.000 mm above it as setup Setup1 holds them, a clearance of 0.000 mm"), "{}", lines[0]);
+    assert!(
+        lines[0].starts_with("OP1: the tool change to EM1"),
+        "{}",
+        lines[0]
+    );
+    assert!(
+        lines[0].contains(
+            "stand 150.000 mm above it as setup Setup1 holds them, a clearance of 0.000 mm"
+        ),
+        "{}",
+        lines[0]
+    );
 }
 
 #[test]
@@ -224,27 +338,57 @@ fn a_change_after_a_stop_is_judged_on_the_whole_sweep() {
     let world = two_setups(50.0, 150.0);
     let lines = change_lines(&world);
     assert_eq!(lines.len(), 1, "{lines:?}");
-    assert!(lines[0].starts_with("OP1: the tool change to EM1"), "{}", lines[0]);
-    assert!(lines[0].contains(&format!("sweep {:.3} mm", sweep(150.0))), "{}", lines[0]);
-    assert!(lines[0].contains("(after a stop: the table may have moved)"), "{}", lines[0]);
+    assert!(
+        lines[0].starts_with("OP1: the tool change to EM1"),
+        "{}",
+        lines[0]
+    );
+    assert!(
+        lines[0].contains(&format!("sweep {:.3} mm", sweep(150.0))),
+        "{}",
+        lines[0]
+    );
+    assert!(
+        lines[0].contains("(after a stop: the table may have moved)"),
+        "{}",
+        lines[0]
+    );
     // Running straight on, the table stays where Setup1 left it.
     run_on(&world);
-    assert!(change_lines(&world).is_empty(), "{:?}", change_lines(&world));
+    assert!(
+        change_lines(&world).is_empty(),
+        "{:?}",
+        change_lines(&world)
+    );
 }
 
 #[test]
 fn a_machine_that_states_no_drop_is_unaffected() {
     let world = doc(r#""max_tool_length": 300.0"#, 150.0, &[150.0]);
-    assert!(verification_gate(&world).is_empty(), "{:?}", verification_gate(&world));
+    assert!(
+        verification_gate(&world).is_empty(),
+        "{:?}",
+        verification_gate(&world)
+    );
 }
 
 #[test]
 fn a_garbled_changer_length_refuses_the_file_by_name() {
-    for bad in [r#""change_drop": "deep""#, r#""change_drop": -1.0"#, r#""change_reach": true"#] {
+    for bad in [
+        r#""change_drop": "deep""#,
+        r#""change_drop": -1.0"#,
+        r#""change_reach": true"#,
+    ] {
         let err = parse_mch(&MILL.replace("{STATION}", bad)).expect_err("never read as unstated");
-        assert!(err.contains("tool_station.change_") && err.contains("must be a length of 0 or more"), "{bad}: {err}");
+        assert!(
+            err.contains("tool_station.change_") && err.contains("must be a length of 0 or more"),
+            "{bad}: {err}"
+        );
     }
-    let m = ok(parse_mch(&MILL.replace("{STATION}", r#""change_drop": null"#)), "null states nothing");
+    let m = ok(
+        parse_mch(&MILL.replace("{STATION}", r#""change_drop": null"#)),
+        "null states nothing",
+    );
     assert_eq!(m.change_drop, None);
     let m = ok(parse_mch(&MILL.replace("{STATION}", CHANGER)), "stated");
     assert_eq!((m.change_drop, m.change_reach), (Some(100.0), Some(160.0)));

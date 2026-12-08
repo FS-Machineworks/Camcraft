@@ -64,8 +64,19 @@ impl JetTabsOp {
             width: self.width,
             at: self.at.iter().map(|p| Point2::new(p[0], p[1])).collect(),
             auto: self.auto,
-            overrides: self.overrides.iter().map(|o| TabOverride { near: Point2::new(o.near[0], o.near[1]), auto: o.auto }).collect(),
-            suppress: self.suppress.iter().map(|p| Point2::new(p[0], p[1])).collect(),
+            overrides: self
+                .overrides
+                .iter()
+                .map(|o| TabOverride {
+                    near: Point2::new(o.near[0], o.near[1]),
+                    auto: o.auto,
+                })
+                .collect(),
+            suppress: self
+                .suppress
+                .iter()
+                .map(|p| Point2::new(p[0], p[1]))
+                .collect(),
         }
     }
 

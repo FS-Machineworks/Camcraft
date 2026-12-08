@@ -43,7 +43,9 @@ fn parse_unit(s: Option<&str>) -> Result<Option<Unit>, String> {
         return Ok(None);
     };
     match u.trim().to_ascii_lowercase().as_str() {
-        "mm" | "millimetre" | "millimetres" | "millimeter" | "millimeters" => Ok(Some(Unit::Millimeters)),
+        "mm" | "millimetre" | "millimetres" | "millimeter" | "millimeters" => {
+            Ok(Some(Unit::Millimeters))
+        }
         "in" | "inch" | "inches" => Ok(Some(Unit::Inches)),
         other => Err(format!(
             "\"units\" must be \"mm\" or \"inch\", got \"{other}\""
@@ -93,8 +95,7 @@ fn convert_tool_step_to_profile(env: &mut Env, a: &Map<String, Value>) -> Result
     let cmd = SetToolBody::from_step_profile(&env.world, tool, step_path).map_err(cmd_err)?;
     if let Some(out) = dxf_out {
         let dxf = cmd.profile_dxf()?;
-        std::fs::write(out, dxf)
-            .map_err(|e| format!("failed to write DXF \"{out}\": {e}"))?;
+        std::fs::write(out, dxf).map_err(|e| format!("failed to write DXF \"{out}\": {e}"))?;
     }
     env.history.execute(&env.world, cmd);
     Ok(json!({

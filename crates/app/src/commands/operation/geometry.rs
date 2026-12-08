@@ -60,7 +60,10 @@ impl SetOperationGeometry {
         // zero-wide sliver where it bounds.
         let mut deduped: Vec<GeoSel> = Vec::with_capacity(items.len());
         for g in items {
-            if !deduped.iter().any(|d| d.entity == g.entity && d.feature == g.feature) {
+            if !deduped
+                .iter()
+                .any(|d| d.entity == g.entity && d.feature == g.feature)
+            {
                 deduped.push(g);
             }
         }
@@ -73,7 +76,8 @@ impl SetOperationGeometry {
         // new picks must answer them, in order, before the swap lands.
         // Params that never read the selection pass exactly as before.
         let mut reads_sel = false;
-        prev.params.for_each_height(|h| reads_sel |= h.reference.is_selection());
+        prev.params
+            .for_each_height(|h| reads_sel |= h.reference.is_selection());
         if reads_sel {
             super::gates::heights_gate(world, prev.setup.as_deref(), &src, &prev.params)?;
         }
@@ -83,18 +87,31 @@ impl SetOperationGeometry {
         // A probe's pick seeds its touch (#171) in this same command, so
         // one undo takes back the pick and the seed together; a pick the
         // probe cannot touch is refused here, by name.
-        let mut params = match crate::operation::probe_from_picks(world, prev.setup.as_deref(), &prev.params, src_items(&src)) {
+        let mut params = match crate::operation::probe_from_picks(
+            world,
+            prev.setup.as_deref(),
+            &prev.params,
+            src_items(&src),
+        ) {
             Some(seeded) => seeded.map_err(CommandError::Invalid)?,
             None => prev.params.clone(),
         };
         // #1504: a Slot's picks seed the slot that fills them, in this
         // same command - one undo takes back the pick and the seed.
-        params = crate::operation::slot_from_picks(world, prev.setup.as_deref(), &params, src_items(&src)).unwrap_or(params);
+        params = crate::operation::slot_from_picks(
+            world,
+            prev.setup.as_deref(),
+            &params,
+            src_items(&src),
+        )
+        .unwrap_or(params);
         super::gates::slot_gate(world, prev.setup.as_deref(), &src, &params, &prev.tool)?;
         let explicit_rows = overrides.is_some();
         if let Some(ovs) = overrides {
             match &mut params {
-                OpParams::Contour { chain_overrides, .. } => {
+                OpParams::Contour {
+                    chain_overrides, ..
+                } => {
                     *chain_overrides = ovs;
                     if !params.is_sane() {
                         return Err(CommandError::Invalid(
@@ -111,10 +128,14 @@ impl SetOperationGeometry {
                 _ => {}
             }
         }
-        if !explicit_rows { crate::operation::reconcile_chain_rows(world, &src, &mut params); }
+        if !explicit_rows {
+            crate::operation::reconcile_chain_rows(world, &src, &mut params);
+        }
         let side_issue = if explicit_rows {
             crate::operation::side_pick_sane(world, &params, &src)
-        } else { crate::operation::side_sane(world, &params, &src) };
+        } else {
+            crate::operation::side_sane(world, &params, &src)
+        };
         if let Some(why) = side_issue {
             return Err(CommandError::Invalid(why));
         }
@@ -128,8 +149,16 @@ impl SetOperationGeometry {
         {
             return Err(CommandError::Invalid(why));
         }
-        let next = Operation { src, params, ..prev.clone() };
-        Ok(SetOperationGeometry { name: name.to_string(), prev, next })
+        let next = Operation {
+            src,
+            params,
+            ..prev.clone()
+        };
+        Ok(SetOperationGeometry {
+            name: name.to_string(),
+            prev,
+            next,
+        })
     }
 }
 

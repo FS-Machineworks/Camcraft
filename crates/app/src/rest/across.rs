@@ -24,12 +24,12 @@
 //!   the chain is the same-setup walk and no extra term is written, so
 //!   single-setup stamps and paths are bit-for-bit unchanged.
 
-use super::ahead::{all_ahead, Ahead};
-use crate::stock_sim::carry::{self, Entry};
+use super::ahead::{Ahead, all_ahead};
 use crate::geometry::Point3;
+use crate::stock_sim::carry::{self, Entry};
 use crate::stock_sim::{Body, CarryTurn, Dexel, SimOp};
-use std::sync::Arc;
 use flecs_ecs::prelude::World;
+use std::sync::Arc;
 
 /// An axis-aligned box, `(min, max)`.
 pub type Bounds = (Point3, Point3);
@@ -94,23 +94,39 @@ impl Chain {
 /// # Errors
 /// [`REST_CARRY_REFUSAL`] with the carry's own reason (naming both
 /// setups) when a boundary the chain must cross refuses.
-pub(super) fn chain_of(world: &World, name: &str, setup: Option<&str>, with_moves: bool) -> Result<Chain, String> {
+pub(super) fn chain_of(
+    world: &World,
+    name: &str,
+    setup: Option<&str>,
+    with_moves: bool,
+) -> Result<Chain, String> {
     let consumer = crate::setup::effective(world, setup);
     let mut segments: Vec<Segment> = Vec::new();
     for a in all_ahead(world, name, with_moves) {
         match segments.last_mut() {
             Some(s) if s.setup == a.setup => s.ops.push(a),
-            _ => segments.push(Segment { setup: a.setup.clone(), turn: None, ops: vec![a] }),
+            _ => segments.push(Segment {
+                setup: a.setup.clone(),
+                turn: None,
+                ops: vec![a],
+            }),
         }
     }
     if segments.last().is_none_or(|s| s.setup != consumer) {
-        segments.push(Segment { setup: consumer, turn: None, ops: Vec::new() });
+        segments.push(Segment {
+            setup: consumer,
+            turn: None,
+            ops: Vec::new(),
+        });
     }
     // Back from the consumer: every carried boundary extends the chain,
     // the first clip or new block (#320, "Its own stock") ends it.
     let mut start = segments.len() - 1;
     while start > 0 {
-        let (from, to) = (segments[start - 1].setup.as_deref(), segments[start].setup.as_deref());
+        let (from, to) = (
+            segments[start - 1].setup.as_deref(),
+            segments[start].setup.as_deref(),
+        );
         match carry::entry(world, from, to) {
             Ok(Entry::Clip | Entry::NewBlock) => break,
             Ok(Entry::Carry(t)) => {
@@ -132,12 +148,24 @@ pub(super) fn chain_of(world: &World, name: &str, setup: Option<&str>, with_move
 /// nothing it reads has moved.
 /// `through_consumer: false` stops at the body the consumer's setup is
 /// ENTERED with (#319): its own setup's earlier cuts are not swept.
-pub(super) fn carried_body(world: &World, chain: &Chain, min_r: f64, through_consumer: bool) -> Result<Arc<Body>, String> {
-    super::carried_cache::body(world, chain, min_r, through_consumer, || sweep(world, chain, min_r, through_consumer))
+pub(super) fn carried_body(
+    world: &World,
+    chain: &Chain,
+    min_r: f64,
+    through_consumer: bool,
+) -> Result<Arc<Body>, String> {
+    super::carried_cache::body(world, chain, min_r, through_consumer, || {
+        sweep(world, chain, min_r, through_consumer)
+    })
 }
 
 /// [`carried_body`]'s tops: the rest grid.
-pub(super) fn carried_grid(world: &World, chain: &Chain, min_r: f64, through_consumer: bool) -> Result<Dexel, String> {
+pub(super) fn carried_grid(
+    world: &World,
+    chain: &Chain,
+    min_r: f64,
+    through_consumer: bool,
+) -> Result<Dexel, String> {
     carried_body(world, chain, min_r, through_consumer).map(|b| b.dex.clone())
 }
 
@@ -159,14 +187,32 @@ fn sweep(world: &World, chain: &Chain, min_r: f64, through_consumer: bool) -> Re
             .ops
             .iter()
             .filter(|a| a.cut)
-            .map(|a| (SimOp { moves: &a.moves, radius: a.radius, ball: a.ball, cone: a.cone, corner: a.corner }, a.drill))
+            .map(|a| {
+                (
+                    SimOp {
+                        moves: &a.moves,
+                        radius: a.radius,
+                        ball: a.ball,
+                        cone: a.cone,
+                        corner: a.corner,
+                    },
+                    a.drill,
+                )
+            })
             .collect();
         let mut idx = 0;
         while idx < ops.len() {
             let drill = ops[idx].1;
-            let end = ops[idx..].iter().position(|o| o.1 != drill).map_or(ops.len(), |d| idx + d);
+            let end = ops[idx..]
+                .iter()
+                .position(|o| o.1 != drill)
+                .map_or(ops.len(), |d| idx + d);
             let batch: Vec<SimOp> = ops[idx..end].iter().map(|o| o.0).collect();
-            let r = if drill { body.simulate_drill(&batch) } else { body.simulate(&batch) };
+            let r = if drill {
+                body.simulate_drill(&batch)
+            } else {
+                body.simulate(&batch)
+            };
             r.map_err(|e| e.to_string())?;
             idx = end;
         }
@@ -179,13 +225,19 @@ fn sweep(world: &World, chain: &Chain, min_r: f64, through_consumer: bool) -> Re
 /// uncut. Cuts only remove material, so the real incoming body never
 /// stands outside it - the cheap superset, read with no simulation.
 /// `None` when the chain crosses no carried boundary.
-pub(super) fn carried_block(world: &World, chain: &Chain) -> Result<Option<(Point3, Point3)>, String> {
+pub(super) fn carried_block(
+    world: &World,
+    chain: &Chain,
+) -> Result<Option<(Point3, Point3)>, String> {
     if !chain.crosses() {
         return Ok(None);
     }
     let origin = crate::setup::effective(world, chain.origin());
     let b = crate::model::stock_world_aabb_for(world, origin.as_deref()).ok_or_else(|| {
-        format!("setup '{}' has no stock to carry", origin.as_deref().unwrap_or_default())
+        format!(
+            "setup '{}' has no stock to carry",
+            origin.as_deref().unwrap_or_default()
+        )
     })?;
     let mut pts: Vec<Point3> = (0..8)
         .map(|i| {
@@ -232,7 +284,9 @@ pub(super) fn carried_body_bounds(
             pts.push(Point3::new(c.x + h, c.y + h, t));
         }
     }
-    let Some((lo, hi)) = bounds_of(&pts) else { return Ok(None) };
+    let Some((lo, hi)) = bounds_of(&pts) else {
+        return Ok(None);
+    };
     let (b0, b1) = block;
     let lo = Point3::new(lo.x.max(b0.x), lo.y.max(b0.y), b0.z);
     let hi = Point3::new(hi.x.min(b1.x), hi.y.min(b1.y), hi.z.min(b1.z));
@@ -243,7 +297,10 @@ pub(super) fn carried_body_bounds(
 fn bounds_of(pts: &[Point3]) -> Option<(Point3, Point3)> {
     let mut lo = Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
     let mut hi = Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
-    for p in pts.iter().filter(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite()) {
+    for p in pts
+        .iter()
+        .filter(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite())
+    {
         lo = Point3::new(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
         hi = Point3::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
     }
@@ -257,7 +314,11 @@ fn bounds_of(pts: &[Point3]) -> Option<(Point3, Point3)> {
 /// # Errors
 /// [`REST_CARRY_REFUSAL`] with the carry's reason, or an origin setup
 /// with no stock - the stock this setup starts from is then unknown.
-pub fn carried_stock_block(world: &World, name: &str, setup: Option<&str>) -> Result<Option<(String, Bounds)>, String> {
+pub fn carried_stock_block(
+    world: &World,
+    name: &str,
+    setup: Option<&str>,
+) -> Result<Option<(String, Bounds)>, String> {
     let chain = chain_of(world, name, setup, false)?;
     let origin = chain.origin().unwrap_or_default().to_owned();
     Ok(carried_block(world, &chain)?.map(|b| (origin, b)))
@@ -280,7 +341,11 @@ pub fn carried_stock_body(
     if !chain.crosses() {
         return Ok(None);
     }
-    let min_r = chain.ops().filter(|a| a.cut && a.radius > 0.0).map(|a| a.radius).fold(tool_r, f64::min);
+    let min_r = chain
+        .ops()
+        .filter(|a| a.cut && a.radius > 0.0)
+        .map(|a| a.radius)
+        .fold(tool_r, f64::min);
     carried_body_bounds(world, &chain, min_r, block)
 }
 
@@ -302,7 +367,11 @@ pub fn entered_body(
     if !chain.crosses() {
         return Ok(None);
     }
-    let min_r = chain.ops().filter(|a| a.cut && a.radius > 0.0).map(|a| a.radius).fold(tool_r, f64::min);
+    let min_r = chain
+        .ops()
+        .filter(|a| a.cut && a.radius > 0.0)
+        .map(|a| a.radius)
+        .fold(tool_r, f64::min);
     let origin = chain.origin().unwrap_or_default().to_owned();
     carried_body(world, &chain, min_r, false).map(|b| Some((origin, b)))
 }

@@ -20,13 +20,15 @@ use crate::machining2d::PocketStrategy;
 use crate::model;
 use crate::operation::OpParams;
 use crate::schema::WorkMaterialDef;
-use camcraft_tools::cutting::{self, MaterialRow};
 use crate::tools::{Tool, ToolKind, ToolMaterial, WorkMaterial};
+use camcraft_tools::cutting::{self, MaterialRow};
 
 /// The document's stated workpiece material; `None` when unstated.
 #[must_use]
 pub fn material_of(world: &World) -> Option<WorkMaterial> {
-    world.try_get::<&WorkMaterialDef>(|m| m.0).unwrap_or_default()
+    world
+        .try_get::<&WorkMaterialDef>(|m| m.0)
+        .unwrap_or_default()
 }
 
 /// Write the singleton. For `SetWorkMaterial` and the project reader.
@@ -40,7 +42,10 @@ pub fn material_set(world: &World, m: Option<WorkMaterial>) {
 /// own table (#891, [`crate::cutting_turn::tabulated`]).
 #[must_use]
 pub fn tabulated(kind: ToolKind) -> bool {
-    matches!(kind, ToolKind::EndMill | ToolKind::BallNose | ToolKind::BullNose | ToolKind::Taper)
+    matches!(
+        kind,
+        ToolKind::EndMill | ToolKind::BallNose | ToolKind::BullNose | ToolKind::Taper
+    )
 }
 
 /// The operation's adaptive load (ae/D) where it rides one: the
@@ -49,11 +54,21 @@ pub fn tabulated(kind: ToolKind) -> bool {
 pub fn adaptive_load(p: &OpParams) -> Option<f64> {
     match p {
         OpParams::Adaptive2D { optimal_load, .. } => Some(*optimal_load),
-        OpParams::Pocket { strategy: PocketStrategy::Adaptive, optimal_load, .. }
-        | OpParams::Pocket3D { strategy: PocketStrategy::Adaptive, optimal_load, .. }
-        | OpParams::MultiAxisRough { strategy: PocketStrategy::Adaptive, optimal_load, .. } => {
-            Some(*optimal_load)
+        OpParams::Pocket {
+            strategy: PocketStrategy::Adaptive,
+            optimal_load,
+            ..
         }
+        | OpParams::Pocket3D {
+            strategy: PocketStrategy::Adaptive,
+            optimal_load,
+            ..
+        }
+        | OpParams::MultiAxisRough {
+            strategy: PocketStrategy::Adaptive,
+            optimal_load,
+            ..
+        } => Some(*optimal_load),
         _ => None,
     }
 }
@@ -85,9 +100,12 @@ pub fn engagement(p: &OpParams, d: f64) -> Option<(f64, f64)> {
         | OpParams::TrochoidalSlot { stepdown, .. }
         | OpParams::Pocket3D { stepdown, .. }
         | OpParams::MultiAxisRough { stepdown, .. } => Some((*stepdown, d)),
-        OpParams::Face { stepdown: Some(ap), top_z: Some(_), stepover, .. } => {
-            Some((*ap, stepover.min(d)))
-        }
+        OpParams::Face {
+            stepdown: Some(ap),
+            top_z: Some(_),
+            stepover,
+            ..
+        } => Some((*ap, stepover.min(d))),
         _ => None,
     }
 }
@@ -165,8 +183,10 @@ pub struct TurnPlan {
 /// Compute the suggestion for operation `name`, or say by name why the
 /// table cannot speak for it.
 pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
-    let e = model::find_by_name(world, name).ok_or_else(|| format!("no operation named '{name}'"))?;
-    let op = model::operation_of(world, &e).ok_or_else(|| format!("'{name}' is not an operation"))?;
+    let e =
+        model::find_by_name(world, name).ok_or_else(|| format!("no operation named '{name}'"))?;
+    let op =
+        model::operation_of(world, &e).ok_or_else(|| format!("'{name}' is not an operation"))?;
     // #1110: a kind that mounts no library tool (a wire cut) has no tool
     // for the table to read - said so, not "tool  is not in the library".
     if !op.params.kind().info().mounts_tool() {
@@ -189,14 +209,27 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
         return crate::cutting_turn::suggest(world, &op, &tool, material);
     }
     if !tabulated(tool.kind) {
-        return Err(format!("the cutting-data table does not speak for a {}", tool.kind));
+        return Err(format!(
+            "the cutting-data table does not speak for a {}",
+            tool.kind
+        ));
     }
     let tm = tool
         .tool_material
         .ok_or_else(|| format!("tool {} states no tool material (HSS or carbide)", op.tool))?;
-    let z = tool.flutes.ok_or_else(|| format!("tool {} states no flute count", op.tool))?;
+    let z = tool
+        .flutes
+        .ok_or_else(|| format!("tool {} states no flute count", op.tool))?;
     let (machine, default) = judged_machine(world, op.setup.as_deref());
-    let mut s = compute(&op.tool, &tool, z, tm, material, adaptive_load(&op.params), machine.as_ref())?;
+    let mut s = compute(
+        &op.tool,
+        &tool,
+        z,
+        tm,
+        material,
+        adaptive_load(&op.params),
+        machine.as_ref(),
+    )?;
     if default {
         for n in &mut s.notes {
             *n = n.replace("the machine's", "the default machine's");
@@ -216,7 +249,12 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
 fn judged_machine(world: &World, setup: Option<&str>) -> (Option<crate::machine::Machine>, bool) {
     match crate::machine::of_setup(world, setup).1 {
         Some(m) => (Some(m), false),
-        None => (crate::posting::default_machine_checked().ok().map(|v| crate::posting::default_limits(&v)), true),
+        None => (
+            crate::posting::default_machine_checked()
+                .ok()
+                .map(|v| crate::posting::default_limits(&v)),
+            true,
+        ),
     }
 }
 
@@ -245,7 +283,11 @@ pub fn compute(
     // #3068: a V-bit cuts mostly near its tip, so on a router material
     // its chip load is the one of a cutter half its diameter. The metal
     // rows keep their reading at the full diameter.
-    let d_chip = if material.router() && tool.kind == ToolKind::Taper { 0.5 * tool.diameter } else { tool.diameter };
+    let d_chip = if material.router() && tool.kind == ToolKind::Taper {
+        0.5 * tool.diameter
+    } else {
+        tool.diameter
+    };
     let fz = 0.5 * (win.fz10.0 + win.fz10.1) * material.chip_scale(d_chip);
     let thinning = load.map(cutting::thinning_factor).filter(|f| *f < 1.0);
     let fz_prog = fz / thinning.unwrap_or(1.0);
@@ -267,7 +309,9 @@ pub fn compute(
         if let Some(lo) = m.spindle_min
             && rpm < lo
         {
-            notes.push(format!("{rpm:.0} rpm raised to the machine's minimum {lo:.0}"));
+            notes.push(format!(
+                "{rpm:.0} rpm raised to the machine's minimum {lo:.0}"
+            ));
             rpm = lo.ceil();
         }
     }
@@ -284,7 +328,18 @@ pub fn compute(
         notes.push(format!("{feed:.0} mm/min held to the machine's {ceil:.0}"));
         feed = ceil.floor();
     }
-    Ok(Suggestion { tool: tool_name.to_owned(), material, tool_material: tm, vc, fz, thinning, rpm, feed, notes, turning: None })
+    Ok(Suggestion {
+        tool: tool_name.to_owned(),
+        material,
+        tool_material: tm,
+        vc,
+        fz,
+        thinning,
+        rpm,
+        feed,
+        notes,
+        turning: None,
+    })
 }
 
 /// The row a material reads (re-exported for the pages' readouts).
@@ -357,16 +412,28 @@ mod tests {
 
     #[test]
     fn compute_refuses_non_positive_or_non_finite_diameter() {
-        let machine = crate::machine::Machine { spindle_max: Some(12_000.0), ..Default::default() };
+        let machine = crate::machine::Machine {
+            spindle_max: Some(12_000.0),
+            ..Default::default()
+        };
         for d in [0.0, -0.0, -6.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-            for (kind, mat) in [(ToolKind::EndMill, WorkMaterial::Aluminium6061), (ToolKind::Taper, WorkMaterial::Softwood)] {
+            for (kind, mat) in [
+                (ToolKind::EndMill, WorkMaterial::Aluminium6061),
+                (ToolKind::Taper, WorkMaterial::Softwood),
+            ] {
                 let tool = made_up_tool(kind, d);
                 for m in [None, Some(&machine)] {
                     let err = compute("EM-BAD-D", &tool, 4, ToolMaterial::Carbide, mat, None, m)
                         .expect_err("non-positive or non-finite diameter must be refused");
                     assert!(err.contains("EM-BAD-D"), "missing tool name for {d}: {err}");
-                    assert!(err.contains("diameter"), "missing diameter word for {d}: {err}");
-                    assert!(err.contains(&d.to_string()), "missing diameter value {d}: {err}");
+                    assert!(
+                        err.contains("diameter"),
+                        "missing diameter word for {d}: {err}"
+                    );
+                    assert!(
+                        err.contains(&d.to_string()),
+                        "missing diameter value {d}: {err}"
+                    );
                 }
             }
         }
@@ -375,10 +442,21 @@ mod tests {
     #[test]
     fn compute_refuses_subnormal_diameter_that_overflows_rpm() {
         let tool = made_up_tool(ToolKind::EndMill, 1e-320);
-        let machine = crate::machine::Machine { spindle_max: Some(12_000.0), ..Default::default() };
+        let machine = crate::machine::Machine {
+            spindle_max: Some(12_000.0),
+            ..Default::default()
+        };
         for m in [None, Some(&machine)] {
-            let err = compute("EM-TINY-D", &tool, 4, ToolMaterial::Carbide, WorkMaterial::Aluminium6061, None, m)
-                .expect_err("subnormal diameter overflowing rpm must be refused");
+            let err = compute(
+                "EM-TINY-D",
+                &tool,
+                4,
+                ToolMaterial::Carbide,
+                WorkMaterial::Aluminium6061,
+                None,
+                m,
+            )
+            .expect_err("subnormal diameter overflowing rpm must be refused");
             assert!(err.contains("EM-TINY-D"), "missing tool name: {err}");
             assert!(err.contains("diameter"), "missing diameter word: {err}");
         }
@@ -393,7 +471,10 @@ mod tests {
         let params = crate::operation::seed_params(slot_idx);
         for d in [0.0, -6.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let tool = made_up_tool(ToolKind::EndMill, d);
-            assert!(power_of(&params, &tool, WorkMaterial::Aluminium6061).is_none(), "expected None for {d}");
+            assert!(
+                power_of(&params, &tool, WorkMaterial::Aluminium6061).is_none(),
+                "expected None for {d}"
+            );
         }
     }
 }

@@ -16,17 +16,19 @@ use crate::schema::{
 use crate::stock::StockShape;
 
 mod chain_memo;
-mod patch_memo;
 mod geometry;
-mod toolpath;
+mod patch_memo;
 mod tool_attachment;
+mod toolpath;
 
-pub use chain_memo::{chain_walks, resolve_chain};
-pub use patch_memo::{patch_builds, patch_rings, patches};
-pub use toolpath::toolpath_nonempty;
-pub use tool_attachment::{ToolAttachment, tool_attachment_of};
-pub use geometry::{feature_digests, features_of, features_of_local, features_of_shared, geometry_signature};
 use crate::tools::Tool;
+pub use chain_memo::{chain_walks, resolve_chain};
+pub use geometry::{
+    feature_digests, features_of, features_of_local, features_of_shared, geometry_signature,
+};
+pub use patch_memo::{patch_builds, patch_rings, patches};
+pub use tool_attachment::{ToolAttachment, tool_attachment_of};
+pub use toolpath::toolpath_nonempty;
 
 /// Create a named model entity at the origin with no geometry yet.
 #[must_use]
@@ -87,7 +89,9 @@ pub fn remove(world: &World, entity: &Entity) {
 /// at any kernel seam.
 #[must_use]
 pub fn facets_of(world: &World, entity: &Entity) -> Option<std::sync::Arc<[Triangle]>> {
-    entity.entity_view(world).try_get::<&Facets>(|f| f.tris.clone())
+    entity
+        .entity_view(world)
+        .try_get::<&Facets>(|f| f.tris.clone())
 }
 
 /// Translation only - the common read for position-oriented code. Use
@@ -134,20 +138,27 @@ pub fn name_is_free(world: &World, name: &str) -> bool {
 /// Optional presentation data; old documents and test worlds use defaults.
 #[must_use]
 pub fn operation_meta_of(world: &World, entity: &Entity) -> OperationMeta {
-    entity.entity_view(world).try_get::<&OperationMeta>(Clone::clone).unwrap_or_default()
+    entity
+        .entity_view(world)
+        .try_get::<&OperationMeta>(Clone::clone)
+        .unwrap_or_default()
 }
 
 /// The name shown to people, separate from the stable entity key.
 #[must_use]
 pub fn operation_label(world: &World, key: &str, entity: &Entity) -> String {
-    operation_meta_of(world, entity).label.unwrap_or_else(|| key.to_owned())
+    operation_meta_of(world, entity)
+        .label
+        .unwrap_or_else(|| key.to_owned())
 }
 
 /// `operation_label` for an entity held across frames: `None` once it is
 /// deleted, so a reader never touches a dead entity (#2257).
 #[must_use]
 pub fn live_operation_label(world: &World, key: &str, entity: &Entity) -> Option<String> {
-    world.is_alive(*entity).then(|| operation_label(world, key, entity))
+    world
+        .is_alive(*entity)
+        .then(|| operation_label(world, key, entity))
 }
 
 /// All named entities, sorted by name - the serializer's iteration order.
@@ -213,7 +224,10 @@ pub fn set_rev(world: &World, entity: &Entity, rev: u64) {
 
 #[must_use]
 pub fn is_stock(world: &World, entity: &Entity) -> bool {
-    entity.entity_view(world).try_get::<&StockDef>(|_| ()).is_some()
+    entity
+        .entity_view(world)
+        .try_get::<&StockDef>(|_| ())
+        .is_some()
 }
 
 #[must_use]
@@ -224,12 +238,17 @@ pub fn is_wcs(world: &World, entity: &Entity) -> bool {
 /// The stock parameters of this entity, if it is the stock solid.
 #[must_use]
 pub fn stock_def_of(world: &World, entity: &Entity) -> Option<StockShape> {
-    entity.entity_view(world).try_get::<&StockDef>(|s| s.shape.clone())
+    entity
+        .entity_view(world)
+        .try_get::<&StockDef>(|s| s.shape.clone())
 }
 
 #[must_use]
 pub fn is_tool(world: &World, entity: &Entity) -> bool {
-    entity.entity_view(world).try_get::<&ToolDef>(|_| ()).is_some()
+    entity
+        .entity_view(world)
+        .try_get::<&ToolDef>(|_| ())
+        .is_some()
 }
 
 /// The current name of a tool that may have been renamed or deleted.
@@ -243,7 +262,10 @@ pub fn live_tool_name(world: &World, entity: &Entity) -> Option<String> {
 
 #[must_use]
 pub fn is_operation(world: &World, entity: &Entity) -> bool {
-    entity.entity_view(world).try_get::<&Operation>(|_| ()).is_some()
+    entity
+        .entity_view(world)
+        .try_get::<&Operation>(|_| ())
+        .is_some()
 }
 
 /// A setup entity (M3.2 stage A): the third kind of CAM data - setup
@@ -271,7 +293,9 @@ pub fn is_fixture(world: &World, entity: &Entity) -> bool {
 /// The tool definition, if this entity is a tool.
 #[must_use]
 pub fn tool_of(world: &World, entity: &Entity) -> Option<Tool> {
-    entity.entity_view(world).try_get::<&ToolDef>(|t| t.tool.clone())
+    entity
+        .entity_view(world)
+        .try_get::<&ToolDef>(|t| t.tool.clone())
 }
 
 /// The tool's own controller number (#221), if one was set. `None` both
@@ -288,7 +312,9 @@ pub fn tool_number_of(world: &World, entity: &Entity) -> Option<u32> {
 /// The operation definition, if this entity is an operation.
 #[must_use]
 pub fn operation_of(world: &World, entity: &Entity) -> Option<Operation> {
-    entity.entity_view(world).try_get::<&Operation>(|o| o.clone())
+    entity
+        .entity_view(world)
+        .try_get::<&Operation>(|o| o.clone())
 }
 
 /// The entity's name, if it wears one. The cheap inverse of
@@ -302,13 +328,19 @@ pub fn name_of(world: &World, entity: &Entity) -> Option<String> {
 /// The cached path and its warnings, if this operation has been generated.
 #[must_use]
 pub fn toolpath_of(world: &World, entity: &Entity) -> Option<Toolpath> {
-    entity.entity_view(world).try_get::<&Toolpath>(|t| t.clone())
+    entity
+        .entity_view(world)
+        .try_get::<&Toolpath>(|t| t.clone())
 }
 
 /// Read the cached path in place - [`toolpath_of`] without the clone,
 /// for per-frame readers (#2201: an 8000-move path cloned per frame per
 /// reader cost the UI whole milliseconds). `None` when not generated.
-pub fn with_toolpath<R>(world: &World, entity: &Entity, f: impl FnOnce(&Toolpath) -> R) -> Option<R> {
+pub fn with_toolpath<R>(
+    world: &World,
+    entity: &Entity,
+    f: impl FnOnce(&Toolpath) -> R,
+) -> Option<R> {
     entity.entity_view(world).try_get::<&Toolpath>(f)
 }
 
@@ -330,11 +362,13 @@ pub fn world_facets(world: &World, entity: &Entity) -> Option<Vec<Triangle>> {
     let loc = transform_of(world, entity).unwrap_or_default();
     Some(
         tris.iter()
-            .map(|t| Triangle::new(
-                transform_point(t.a, loc.pos, loc.rot),
-                transform_point(t.b, loc.pos, loc.rot),
-                transform_point(t.c, loc.pos, loc.rot),
-            ))
+            .map(|t| {
+                Triangle::new(
+                    transform_point(t.a, loc.pos, loc.rot),
+                    transform_point(t.b, loc.pos, loc.rot),
+                    transform_point(t.c, loc.pos, loc.rot),
+                )
+            })
             .collect(),
     )
 }

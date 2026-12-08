@@ -77,7 +77,10 @@ pub fn follow_running(prev: &Tool, next: &mut Tool, material: Option<WorkMateria
     // An editor shows the derived row and hands it back untouched: it
     // stays derived, so it follows the new numbers by itself.
     if rows::unknown_row(&prev.cutting).is_none()
-        && let Some(i) = next.cutting.iter().position(|r| rows::is_derived_unknown(r, prev.rpm, prev.feed))
+        && let Some(i) = next
+            .cutting
+            .iter()
+            .position(|r| rows::is_derived_unknown(r, prev.rpm, prev.feed))
     {
         next.cutting.remove(i);
     }
@@ -100,13 +103,27 @@ pub fn follow_running(prev: &Tool, next: &mut Tool, material: Option<WorkMateria
 /// only when staged) and the 2-D contour's stepdown.
 pub fn steps_mut(p: &mut OpParams) -> (Option<&mut f64>, Option<&mut f64>) {
     match p {
-        OpParams::Pocket { stepdown, stepover, .. }
-        | OpParams::Adaptive2D { stepdown, stepover, .. }
-        | OpParams::Offset2D { stepdown, stepover, .. }
-        | OpParams::Slot { stepdown, stepover, .. }
-        | OpParams::Pocket3D { stepdown, stepover, .. }
-        | OpParams::MultiAxisRough { stepdown, stepover, .. } => (Some(stepdown), Some(stepover)),
-        OpParams::Face { stepdown, stepover, .. } => (stepdown.as_mut(), Some(stepover)),
+        OpParams::Pocket {
+            stepdown, stepover, ..
+        }
+        | OpParams::Adaptive2D {
+            stepdown, stepover, ..
+        }
+        | OpParams::Offset2D {
+            stepdown, stepover, ..
+        }
+        | OpParams::Slot {
+            stepdown, stepover, ..
+        }
+        | OpParams::Pocket3D {
+            stepdown, stepover, ..
+        }
+        | OpParams::MultiAxisRough {
+            stepdown, stepover, ..
+        } => (Some(stepdown), Some(stepover)),
+        OpParams::Face {
+            stepdown, stepover, ..
+        } => (stepdown.as_mut(), Some(stepover)),
         OpParams::Contour { stepdown, .. } => (Some(stepdown), None),
         _ => (None, None),
     }
@@ -194,7 +211,11 @@ pub fn retargeted_params(
 /// `params` seeded from `tool`'s rows for `material` (see
 /// [`seed_feed_for_tool`]), or `None` when nothing would move.
 #[must_use]
-pub fn reseeded_params(params: &OpParams, tool: &Tool, material: Option<WorkMaterial>) -> Option<OpParams> {
+pub fn reseeded_params(
+    params: &OpParams,
+    tool: &Tool,
+    material: Option<WorkMaterial>,
+) -> Option<OpParams> {
     let mut next = params.clone();
     seed_into(&mut next, tool, material).then_some(next)
 }

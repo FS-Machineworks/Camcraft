@@ -378,7 +378,10 @@ pub struct AlignmentDto {
 impl AlignmentDto {
     #[must_use]
     pub fn from_location(l: &crate::schema::Location) -> Self {
-        AlignmentDto { translation: [l.pos.x, l.pos.y, l.pos.z], rotation: l.rot }
+        AlignmentDto {
+            translation: [l.pos.x, l.pos.y, l.pos.z],
+            rotation: l.rot,
+        }
     }
 
     /// The stored transform, or `None` when it is not rigid (a non-finite
@@ -388,10 +391,16 @@ impl AlignmentDto {
         let [x, y, z] = self.translation;
         let q = self.rotation;
         let n2 = q.iter().map(|v| v * v).sum::<f64>();
-        if !(x.is_finite() && y.is_finite() && z.is_finite()) || !n2.is_finite() || (n2 - 1.0).abs() > 1e-9 {
+        if !(x.is_finite() && y.is_finite() && z.is_finite())
+            || !n2.is_finite()
+            || (n2 - 1.0).abs() > 1e-9
+        {
             return None;
         }
-        Some(crate::schema::Location { pos: crate::geometry::Point3::new(x, y, z), rot: q })
+        Some(crate::schema::Location {
+            pos: crate::geometry::Point3::new(x, y, z),
+            rot: q,
+        })
     }
 }
 
@@ -475,11 +484,17 @@ pub struct OperationDto {
     /// `through-tool`. Absent reads flood - every earlier file's post -
     /// and flood writes no key, so older files round-trip byte for byte
     /// with no version bump (the `area` precedent).
-    #[serde(default, skip_serializing_if = "crate::operation::CoolantMode::is_default")]
+    #[serde(
+        default,
+        skip_serializing_if = "crate::operation::CoolantMode::is_default"
+    )]
     pub coolant: crate::operation::CoolantMode,
     /// The op's after-action (#110), `optional-stop` / `program-stop` /
     /// `go-home`; absent reads none (carry on), the coolant's law.
-    #[serde(default, skip_serializing_if = "crate::operation::AfterOperation::is_default")]
+    #[serde(
+        default,
+        skip_serializing_if = "crate::operation::AfterOperation::is_default"
+    )]
     pub after: crate::operation::AfterOperation,
     /// Left out of the posted program (#110); absent reads false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -565,10 +580,29 @@ impl PathDto {
             cycles: t.path.cycles.iter().map(CycleDto::from_cycle).collect(),
             notes: t.path.notes.clone(),
             comps: t.path.comps.iter().map(CompSpanDto::from_span).collect(),
-            threads: t.path.threads.iter().map(super::thread_dto::ThreadCycleDto::from_cycle).collect(),
-            probes: t.path.probes.iter().map(super::touch_dto::ProbeTouchDto::from_touch).collect(),
-            breaks: t.path.breaks.iter().map(super::break_dto::EdgeBreakDto::from_break).collect(),
-            plasma: t.path.plasma.as_ref().map(super::plasma_dto::PlasmaCutDto::from_cut),
+            threads: t
+                .path
+                .threads
+                .iter()
+                .map(super::thread_dto::ThreadCycleDto::from_cycle)
+                .collect(),
+            probes: t
+                .path
+                .probes
+                .iter()
+                .map(super::touch_dto::ProbeTouchDto::from_touch)
+                .collect(),
+            breaks: t
+                .path
+                .breaks
+                .iter()
+                .map(super::break_dto::EdgeBreakDto::from_break)
+                .collect(),
+            plasma: t
+                .path
+                .plasma
+                .as_ref()
+                .map(super::plasma_dto::PlasmaCutDto::from_cut),
         }
     }
 
@@ -591,7 +625,11 @@ impl PathDto {
             .filter(|c| c.is_sane(&path.moves))
             .collect();
         path.probes = super::touch_dto::load(&self.probes, &path.moves);
-        path.threads = self.threads.iter().filter_map(|t| t.to_cycle(&path.moves)).collect();
+        path.threads = self
+            .threads
+            .iter()
+            .filter_map(|t| t.to_cycle(&path.moves))
+            .collect();
         path.breaks = super::break_dto::load(&self.breaks);
         path.plasma = self.plasma.as_ref().and_then(|p| p.load(&path.moves));
         ToolpathCache::new(path, self.warnings.clone())
@@ -640,7 +678,10 @@ pub struct EntityDto {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub file_tolerance: bool,
     /// #4670 (v95): why a STEP import kept a coarser mesh. Absent means general.
-    #[serde(default, skip_serializing_if = "crate::schema::CoarseCause::is_default")]
+    #[serde(
+        default,
+        skip_serializing_if = "crate::schema::CoarseCause::is_default"
+    )]
     pub coarse_cause: crate::schema::CoarseCause,
     /// #1056 (v59): this mesh's fidelity is not known - a model or stock
     /// copy from a file saved before CamCraft recorded it. Its operations

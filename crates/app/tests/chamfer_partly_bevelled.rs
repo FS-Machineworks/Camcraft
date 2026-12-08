@@ -7,7 +7,9 @@
 //! Gate map (#2887): covers app::operation (material_source, the
 //! Chamfer2D region), motion::machining2d (chamfer_ride).
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::operation::{self, Height, HeightReference, OpParams, OpType, SrcRef};
 use camcraft_app::stock::StockShape;
@@ -31,38 +33,96 @@ fn quad(facets: &mut Vec<Triangle>, a: Point3, b: Point3, c: Point3, d: Point3) 
 fn one_side_bevelled_plate(extra_vertex: bool) -> Mesh {
     let p = Point3::new;
     let mut facets = Vec::new();
-    quad(&mut facets, p(0.0, 40.0, 0.0), p(60.0, 40.0, 0.0), p(60.0, 0.0, 0.0), p(0.0, 0.0, 0.0));
+    quad(
+        &mut facets,
+        p(0.0, 40.0, 0.0),
+        p(60.0, 40.0, 0.0),
+        p(60.0, 0.0, 0.0),
+        p(0.0, 0.0, 0.0),
+    );
 
     // Side y = 0, a pentagon fanned from its first vertex.
-    let v = [p(0.0, 0.0, 0.0), p(60.0, 0.0, 0.0), p(60.0, 0.0, 10.0), p(1.0, 0.0, 10.0), p(0.0, 0.0, 9.0)];
+    let v = [
+        p(0.0, 0.0, 0.0),
+        p(60.0, 0.0, 0.0),
+        p(60.0, 0.0, 10.0),
+        p(1.0, 0.0, 10.0),
+        p(0.0, 0.0, 9.0),
+    ];
     facets.push(Triangle::new(v[0], v[1], v[2]));
     facets.push(Triangle::new(v[0], v[2], v[3]));
     facets.push(Triangle::new(v[0], v[3], v[4]));
 
     // Side x = 60.
-    quad(&mut facets, p(60.0, 0.0, 0.0), p(60.0, 40.0, 0.0), p(60.0, 40.0, 10.0), p(60.0, 0.0, 10.0));
+    quad(
+        &mut facets,
+        p(60.0, 0.0, 0.0),
+        p(60.0, 40.0, 0.0),
+        p(60.0, 40.0, 10.0),
+        p(60.0, 0.0, 10.0),
+    );
 
     // Side y = 40, a pentagon fanned from its first vertex.
-    let v = [p(60.0, 40.0, 0.0), p(0.0, 40.0, 0.0), p(0.0, 40.0, 9.0), p(1.0, 40.0, 10.0), p(60.0, 40.0, 10.0)];
+    let v = [
+        p(60.0, 40.0, 0.0),
+        p(0.0, 40.0, 0.0),
+        p(0.0, 40.0, 9.0),
+        p(1.0, 40.0, 10.0),
+        p(60.0, 40.0, 10.0),
+    ];
     facets.push(Triangle::new(v[0], v[1], v[2]));
     facets.push(Triangle::new(v[0], v[2], v[3]));
     facets.push(Triangle::new(v[0], v[3], v[4]));
 
     // Wall x = 0, up to the bevel's foot at z 9.
-    quad(&mut facets, p(0.0, 40.0, 0.0), p(0.0, 0.0, 0.0), p(0.0, 0.0, 9.0), p(0.0, 40.0, 9.0));
+    quad(
+        &mut facets,
+        p(0.0, 40.0, 0.0),
+        p(0.0, 0.0, 0.0),
+        p(0.0, 0.0, 9.0),
+        p(0.0, 40.0, 9.0),
+    );
 
     // The bevel face, with or without the extra vertex at (1, 20, 10).
     if extra_vertex {
-        facets.push(Triangle::new(p(0.0, 40.0, 9.0), p(0.0, 0.0, 9.0), p(1.0, 0.0, 10.0)));
-        facets.push(Triangle::new(p(0.0, 40.0, 9.0), p(1.0, 0.0, 10.0), p(1.0, 20.0, 10.0)));
-        facets.push(Triangle::new(p(0.0, 40.0, 9.0), p(1.0, 20.0, 10.0), p(1.0, 40.0, 10.0)));
+        facets.push(Triangle::new(
+            p(0.0, 40.0, 9.0),
+            p(0.0, 0.0, 9.0),
+            p(1.0, 0.0, 10.0),
+        ));
+        facets.push(Triangle::new(
+            p(0.0, 40.0, 9.0),
+            p(1.0, 0.0, 10.0),
+            p(1.0, 20.0, 10.0),
+        ));
+        facets.push(Triangle::new(
+            p(0.0, 40.0, 9.0),
+            p(1.0, 20.0, 10.0),
+            p(1.0, 40.0, 10.0),
+        ));
     } else {
-        quad(&mut facets, p(0.0, 40.0, 9.0), p(0.0, 0.0, 9.0), p(1.0, 0.0, 10.0), p(1.0, 40.0, 10.0));
+        quad(
+            &mut facets,
+            p(0.0, 40.0, 9.0),
+            p(0.0, 0.0, 9.0),
+            p(1.0, 0.0, 10.0),
+            p(1.0, 40.0, 10.0),
+        );
     }
 
     // Top face: a ring between the outer top ring T and the pocket rim R.
-    let t = [p(1.0, 0.0, 10.0), p(60.0, 0.0, 10.0), p(60.0, 40.0, 10.0), p(1.0, 40.0, 10.0)];
-    let r = [p(20.0, 15.0, 10.0), p(40.0, 15.0, 10.0), p(40.0, 25.0, 10.0), p(20.0, 25.0, 10.0)];
+    let t = [
+        p(1.0, 0.0, 10.0),
+        p(60.0, 0.0, 10.0),
+        p(60.0, 40.0, 10.0),
+        p(1.0, 40.0, 10.0),
+    ];
+    let r = [
+        p(20.0, 15.0, 10.0),
+        p(40.0, 15.0, 10.0),
+        p(40.0, 25.0, 10.0),
+        p(20.0, 25.0, 10.0),
+    ];
     for i in 0..3 {
         let j = i + 1;
         quad(&mut facets, t[i], t[j], r[j], r[i]);
@@ -77,7 +137,12 @@ fn one_side_bevelled_plate(extra_vertex: bool) -> Mesh {
     }
 
     // Pocket walls and floor at z 5.
-    let f = [p(20.0, 15.0, 5.0), p(40.0, 15.0, 5.0), p(40.0, 25.0, 5.0), p(20.0, 25.0, 5.0)];
+    let f = [
+        p(20.0, 15.0, 5.0),
+        p(40.0, 15.0, 5.0),
+        p(40.0, 25.0, 5.0),
+        p(20.0, 25.0, 5.0),
+    ];
     for i in 0..4 {
         let j = (i + 1) % 4;
         quad(&mut facets, r[i], r[j], f[j], f[i]);
@@ -116,11 +181,27 @@ fn refusal(mesh: Mesh) -> String {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("plate", mesh));
-    let stock = SetStock::new(&world, StockShape::FromModel { source: "plate".into() }, Default::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::FromModel {
+            source: "plate".into(),
+        },
+        Default::default(),
+    );
     h.execute(&world, stock.expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == CONE).map(|(_, t)| t).expect("catalog cone");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == CONE)
+        .map(|(_, t)| t)
+        .expect("catalog cone");
     h.execute(&world, AddTool::new(&world, CONE, tool).expect("tool"));
-    let op = CreateOperation::new(&world, "OP", CONE, SrcRef::Entity("plate".into()), chamfer(1.0));
+    let op = CreateOperation::new(
+        &world,
+        "OP",
+        CONE,
+        SrcRef::Entity("plate".into()),
+        chamfer(1.0),
+    );
     h.execute(&world, op.expect("create"));
     GenerateOperation::new(&world, "OP")
         .map(|_| ())

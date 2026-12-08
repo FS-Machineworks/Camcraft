@@ -13,7 +13,10 @@ use crate::schema::{Location, Operation, OperationMeta, Toolpath};
 use crate::setup;
 use crate::verify::Warning;
 
-use super::gates::{area_gate, family_gate, heights_gate, infeed_plan_gate, rotary_radial_gate, sinker_gate, slot_gate, tool_door, tool_gate, valid_src, wire_gate};
+use super::gates::{
+    area_gate, family_gate, heights_gate, infeed_plan_gate, rotary_radial_gate, sinker_gate,
+    slot_gate, tool_door, tool_gate, valid_src, wire_gate,
+};
 
 /// Create an operation entity. Deliberately does not generate: a new
 /// operation reads "never generated" until `GenerateOperation` runs, the
@@ -35,7 +38,10 @@ pub(in crate::commands) type Reordered = Vec<(String, OperationMeta, OperationMe
 /// program position (0..n) and return those changes with the next free
 /// index `n` - so a new op lands last even when an older project's
 /// siblings carry no stored order (their name order is kept, made explicit).
-pub(in crate::commands) fn append_position(world: &World, context: Option<&str>) -> Result<(Reordered, u32), CommandError> {
+pub(in crate::commands) fn append_position(
+    world: &World,
+    context: Option<&str>,
+) -> Result<(Reordered, u32), CommandError> {
     let effective = setup::effective(world, context);
     // #155: the list's Pause / Home entries hold positions too.
     let siblings: Vec<_> = crate::program_entry::sequence(world)
@@ -59,7 +65,9 @@ pub(in crate::commands) fn append_position(world: &World, context: Option<&str>)
 fn set_metas(world: &World, rows: &Reordered, after: bool) {
     for (name, before, next) in rows {
         if let Some(entity) = model::find_by_name(world, name) {
-            entity.entity_view(world).set(if after { next.clone() } else { before.clone() });
+            entity
+                .entity_view(world)
+                .set(if after { next.clone() } else { before.clone() });
         }
     }
 }
@@ -96,7 +104,9 @@ impl CreateOperation {
         chain: crate::geometry::sketch_chains::ChainId,
         start: [f64; 2],
     ) -> Result<Self, CommandError> {
-        use crate::operation::{FeatureSel, GeoSel, Height, HeightReference, WireContourOp, WireSide};
+        use crate::operation::{
+            FeatureSel, GeoSel, Height, HeightReference, WireContourOp, WireSide,
+        };
         let src = SrcRef::Selection(vec![GeoSel {
             entity: drawing.into(),
             feature: FeatureSel::SketchChain(chain),
@@ -107,7 +117,9 @@ impl CreateOperation {
             bottom_z: Height::of(HeightReference::BottomOfStock, 0.0),
             side: WireSide::Die,
             picks: crate::path_picks::PathPicks {
-                start: vec![crate::path_picks::PathPick::xy(crate::geo2d::Point2::new(start[0], start[1]))],
+                start: vec![crate::path_picks::PathPick::xy(crate::geo2d::Point2::new(
+                    start[0], start[1],
+                ))],
                 exit: Vec::new(),
             },
             tabs: None,
@@ -137,7 +149,9 @@ impl CreateOperation {
         named_entry: bool,
     ) -> Result<Self, CommandError> {
         if name.is_empty() {
-            return Err(CommandError::Invalid("operation name must not be empty".into()));
+            return Err(CommandError::Invalid(
+                "operation name must not be empty".into(),
+            ));
         }
         if !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_string()));
@@ -151,7 +165,10 @@ impl CreateOperation {
         valid_src(world, setup.as_deref(), &src, &params)?;
         // #1504: a Slot created on picks takes the slot that fills them.
         let params = match &src {
-            SrcRef::Selection(items) => crate::operation::slot_from_picks(world, setup.as_deref(), &params, items).unwrap_or(params),
+            SrcRef::Selection(items) => {
+                crate::operation::slot_from_picks(world, setup.as_deref(), &params, items)
+                    .unwrap_or(params)
+            }
             _ => params,
         };
         // #3863: a 2D Offset created with Inside or Outside takes Arc unless named.
@@ -163,12 +180,17 @@ impl CreateOperation {
         }
         // #1445: a dwell that is not a time from 0 to the bound, or a fine
         // bore with no usable shift, by name.
-        if let Some(why) = params.dwell_refusal().or_else(|| params.fine_bore_refusal()) {
+        if let Some(why) = params
+            .dwell_refusal()
+            .or_else(|| params.fine_bore_refusal())
+        {
             return Err(CommandError::Invalid(why));
         }
         sinker_gate(world, setup.as_deref(), &params)?;
         if !params.is_sane() {
-            return Err(CommandError::Invalid(super::field_refusal::unusable(&params)));
+            return Err(CommandError::Invalid(super::field_refusal::unusable(
+                &params,
+            )));
         }
         // Ordering needs resolved heights, and the world is in hand right
         // here: an operation that would cut upward is refused at creation
@@ -193,10 +215,16 @@ impl CreateOperation {
         // so its first post never asks for a fluid the machine lacks.
         let coolant = crate::setup_mount::machine_of(world, setup.as_deref())
             .1
-            .map_or_else(Default::default, |m| crate::operation::CoolantMode::machine_default(&m.coolants));
+            .map_or_else(Default::default, |m| {
+                crate::operation::CoolantMode::machine_default(&m.coolants)
+            });
         let cmd = CreateOperation {
             name: name.to_string(),
-            meta: OperationMeta { label: None, order: Some(order), needs_review: Vec::new() },
+            meta: OperationMeta {
+                label: None,
+                order: Some(order),
+                needs_review: Vec::new(),
+            },
             reordered,
             operation: Operation {
                 tool: tool.to_string(),
@@ -211,7 +239,8 @@ impl CreateOperation {
             },
         };
         if inspection {
-            crate::operation::prepare_inspection(world, &cmd.operation).map_err(CommandError::Invalid)?;
+            crate::operation::prepare_inspection(world, &cmd.operation)
+                .map_err(CommandError::Invalid)?;
         }
         Ok(cmd)
     }
@@ -270,7 +299,9 @@ impl PasteOperation {
             return Err(CommandError::Invalid(why));
         }
         if !operation.params.is_sane() {
-            return Err(CommandError::Invalid("copied operation parameters are not usable".into()));
+            return Err(CommandError::Invalid(
+                "copied operation parameters are not usable".into(),
+            ));
         }
         heights_gate(world, context, &operation.src, &operation.params)?;
         // #2774: a rotary height read as a radius must clear the bar.
@@ -280,7 +311,13 @@ impl PasteOperation {
         }
         family_gate(world, context, &operation.params)?;
         tool_gate(world, &operation.params, &operation.tool)?;
-        slot_gate(world, context, &operation.src, &operation.params, &operation.tool)?;
+        slot_gate(
+            world,
+            context,
+            &operation.src,
+            &operation.params,
+            &operation.tool,
+        )?;
         wire_gate(world, context, &operation.tool, &operation.params)?;
         area_gate(world, context, &operation.src, &operation.params)?;
         operation.stamp = None;
@@ -289,7 +326,11 @@ impl PasteOperation {
         Ok(Self {
             name: name.to_owned(),
             operation,
-            meta: OperationMeta { label: None, order: Some(order), needs_review },
+            meta: OperationMeta {
+                label: None,
+                order: Some(order),
+                needs_review,
+            },
             reordered,
         })
     }
@@ -368,7 +409,9 @@ impl Command for DeleteOperation {
         entity.entity_view(world).set(self.operation.clone());
         entity.entity_view(world).set(self.meta.clone());
         if let Some((path, warnings)) = &self.cache {
-            entity.entity_view(world).set(Toolpath::new(path.clone(), warnings.clone()));
+            entity
+                .entity_view(world)
+                .set(Toolpath::new(path.clone(), warnings.clone()));
         }
         if let Some(f) = &self.failure {
             entity.entity_view(world).set(f.clone());

@@ -70,7 +70,11 @@ pub fn sim_clause(world: &World) -> SimClause {
     let mut clause = judge_clause(world);
     // #1168: a verdict the field engine judged says so, never silently.
     // #874: and a verdict read on stock turned side-on.
-    let notes = [crate::stock_source::void_note(world), crate::stock_sim::carry_engine_note(), crate::stock_sim::carry::side_on_note(world)];
+    let notes = [
+        crate::stock_source::void_note(world),
+        crate::stock_sim::carry_engine_note(),
+        crate::stock_sim::carry::side_on_note(world),
+    ];
     for note in notes.into_iter().flatten() {
         clause.not_judged = Some(match clause.not_judged.take() {
             Some(line) => format!("{line}; note: {note}"),
@@ -84,7 +88,10 @@ fn judge_clause(world: &World) -> SimClause {
     // #1094: a stock source marked raw stock only, with no other model,
     // leaves nothing judged as the part - refused by name, never passed.
     if let Some(why) = crate::stock_source::nothing_judged(world) {
-        return SimClause { problem: Some(why), not_judged: None };
+        return SimClause {
+            problem: Some(why),
+            not_judged: None,
+        };
     }
     match crate::stock_sim::simulate_for_post(world) {
         Ok((dev, inherited)) if dev.gouge_cells > 0 => {
@@ -105,7 +112,10 @@ fn judge_clause(world: &World) -> SimClause {
             // already blocks, so it never refuses a program on its own.
             // #2313: and a stock-source chamfer or deburr convicted at
             // generation names the part it breaks into, and the way out.
-            let moved = kept_moved(world).or_else(|| stock_edge_named(world)).map(|why| format!(" - {why}")).unwrap_or_default();
+            let moved = kept_moved(world)
+                .or_else(|| stock_edge_named(world))
+                .map(|why| format!(" - {why}"))
+                .unwrap_or_default();
             SimClause {
                 problem: Some(format!(
                     "gouge: program cuts below the model in {} cell(s), worst {} {}{at}{}{moved}",
@@ -122,7 +132,11 @@ fn judge_clause(world: &World) -> SimClause {
         // clean, so the kept parts are judged again live here too - once
         // every op is covered, as in the not-judged arm.
         Ok((_, inherited)) => SimClause {
-            problem: if uncovered(world).is_none() { kept_moved(world) } else { None },
+            problem: if uncovered(world).is_none() {
+                kept_moved(world)
+            } else {
+                None
+            },
             not_judged: inherited,
         },
         Err(reason) => {
@@ -156,7 +170,11 @@ fn judge_clause(world: &World) -> SimClause {
 fn uncovered(world: &World) -> Option<String> {
     let ops = match crate::posting::program_ops(world) {
         Ok(ops) => ops,
-        Err(e) => return Some(format!("no operation's generator verdict can be read ({e})")),
+        Err(e) => {
+            return Some(format!(
+                "no operation's generator verdict can be read ({e})"
+            ));
+        }
     };
     for (name, e) in &ops {
         let Some(op) = model::operation_of(world, e) else {
@@ -203,8 +221,16 @@ fn stock_edge_named(world: &World) -> Option<String> {
     let ops = crate::posting::program_ops(world).ok()?;
     ops.iter().find_map(|(name, e)| {
         let tp = model::toolpath_of(world, e)?;
-        let w = tp.warnings.iter().find(|w| matches!(w, Warning::StockChamferGouge { .. } | Warning::StockDeburrGouge { .. }))?;
+        let w = tp.warnings.iter().find(|w| {
+            matches!(
+                w,
+                Warning::StockChamferGouge { .. } | Warning::StockDeburrGouge { .. }
+            )
+        })?;
         let op = model::operation_of(world, e)?;
-        Some(operation::kept_rejudge::stock_edge_problem(world, name, &op, &tp.path).unwrap_or_else(|| format!("{name}: {w}")))
+        Some(
+            operation::kept_rejudge::stock_edge_problem(world, name, &op, &tp.path)
+                .unwrap_or_else(|| format!("{name}: {w}")),
+        )
     })
 }

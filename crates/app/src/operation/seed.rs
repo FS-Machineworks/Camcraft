@@ -5,7 +5,7 @@
 //!
 //! Provenance: our own defaults over this repo's operation registry.
 
-use super::{retype_params, Height, HeightReference, OpParams};
+use super::{Height, HeightReference, OpParams, retype_params};
 
 /// The seed params of operation kind `kind` (an index into `KindInfo::ALL`).
 #[must_use]
@@ -21,7 +21,8 @@ pub fn seed_params(kind: usize) -> OpParams {
         feed: 1200.0,
         plunge_feed: 300.0,
         climb: true,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         picks: Default::default(),
     };
     retype_params(&base, kind)

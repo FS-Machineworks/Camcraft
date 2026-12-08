@@ -70,7 +70,9 @@ impl fmt::Display for LibraryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             LibraryError::Refused(why) => write!(f, "{why}"),
-            LibraryError::Exists(names) => write!(f, "already in the library: {}", names.join(", ")),
+            LibraryError::Exists(names) => {
+                write!(f, "already in the library: {}", names.join(", "))
+            }
             LibraryError::NotFound(n) => write!(f, "no fixture '{n}' in the library"),
             LibraryError::Io(e) => write!(f, "{e}"),
         }
@@ -95,9 +97,13 @@ pub fn save(path: &Path, entries: &[FixtureEntry]) -> Result<(), LibraryError> {
     use std::io::Write;
     let text = to_text(entries).map_err(LibraryError::Refused)?;
     let io = |e: std::io::Error| LibraryError::Io(format!("{}: {e}", path.display()));
-    let dir = path.parent().ok_or_else(|| LibraryError::Io(format!("{} has no folder", path.display())))?;
+    let dir = path
+        .parent()
+        .ok_or_else(|| LibraryError::Io(format!("{} has no folder", path.display())))?;
     std::fs::create_dir_all(dir).map_err(io)?;
-    let name = path.file_name().map_or_else(|| "fixtures".into(), |n| n.to_string_lossy().into_owned());
+    let name = path
+        .file_name()
+        .map_or_else(|| "fixtures".into(), |n| n.to_string_lossy().into_owned());
     let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
     let wrote = (|| {
         let mut f = std::fs::File::create(&tmp)?;
@@ -125,12 +131,18 @@ pub fn add_entries(path: &Path, new: Vec<FixtureEntry>, replace: bool) -> Result
     for (i, e) in new.iter().enumerate() {
         check_entry(e).map_err(LibraryError::Refused)?;
         if new[..i].iter().any(|o| o.name == e.name) {
-            return Err(LibraryError::Refused(format!("fixture '{}' is saved twice", e.name)));
+            return Err(LibraryError::Refused(format!(
+                "fixture '{}' is saved twice",
+                e.name
+            )));
         }
     }
     let mut lib = load(path)?;
-    let clash: Vec<String> =
-        new.iter().filter(|e| lib.iter().any(|o| o.name == e.name)).map(|e| e.name.clone()).collect();
+    let clash: Vec<String> = new
+        .iter()
+        .filter(|e| lib.iter().any(|o| o.name == e.name))
+        .map(|e| e.name.clone())
+        .collect();
     if !clash.is_empty() && !replace {
         return Err(LibraryError::Exists(clash));
     }

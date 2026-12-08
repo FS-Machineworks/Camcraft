@@ -61,7 +61,10 @@ pub struct FaceToSize {
 
 impl std::fmt::Debug for FaceToSize {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("FaceToSize").field("operation", &self.operation).field("stock_set", &self.stock_set).finish_non_exhaustive()
+        f.debug_struct("FaceToSize")
+            .field("operation", &self.operation)
+            .field("stock_set", &self.stock_set)
+            .finish_non_exhaustive()
     }
 }
 
@@ -83,24 +86,40 @@ fn check_numbers(s: &FaceToSizeSpec) -> Result<(), CommandError> {
         return Err(invalid(format!("the {what} {v} is not a number")));
     }
     if s.final_z >= s.top_z {
-        return Err(invalid(format!("the final Z {} must be below the top Z {}", s.final_z, s.top_z)));
+        return Err(invalid(format!(
+            "the final Z {} must be below the top Z {}",
+            s.final_z, s.top_z
+        )));
     }
     if s.stepdown <= 0.0 {
-        return Err(invalid(format!("the depth per pass {} must be more than 0", s.stepdown)));
+        return Err(invalid(format!(
+            "the depth per pass {} must be more than 0",
+            s.stepdown
+        )));
     }
     if s.stepover <= 0.0 {
-        return Err(invalid(format!("the stepover {} must be more than 0", s.stepover)));
+        return Err(invalid(format!(
+            "the stepover {} must be more than 0",
+            s.stepover
+        )));
     }
     if s.feed <= 0.0 || s.plunge_feed <= 0.0 {
-        return Err(invalid(format!("the feed {} and the plunge feed {} must be more than 0", s.feed, s.plunge_feed)));
+        return Err(invalid(format!(
+            "the feed {} and the plunge feed {} must be more than 0",
+            s.feed, s.plunge_feed
+        )));
     }
     if let Some(size) = s.stock
         && !size.iter().all(|v| v.is_finite() && *v > 0.0)
     {
-        return Err(invalid(format!("the stock size {size:?} must be three numbers more than 0")));
+        return Err(invalid(format!(
+            "the stock size {size:?} must be three numbers more than 0"
+        )));
     }
     if s.tool.trim().is_empty() {
-        return Err(CommandError::Needs("face to size needs a tool - add a facing tool first".into()));
+        return Err(CommandError::Needs(
+            "face to size needs a tool - add a facing tool first".into(),
+        ));
     }
     Ok(())
 }
@@ -108,8 +127,10 @@ fn check_numbers(s: &FaceToSizeSpec) -> Result<(), CommandError> {
 /// The tool must be a document tool at least as wide as the stepover:
 /// a wider stepover leaves ribs standing between the rows.
 fn check_tool(world: &World, s: &FaceToSizeSpec) -> Result<(), CommandError> {
-    let entity = model::find_by_name(world, &s.tool).ok_or_else(|| CommandError::NotFound(s.tool.clone()))?;
-    let tool = model::tool_of(world, &entity).ok_or_else(|| invalid(format!("'{}' is not a tool", s.tool)))?;
+    let entity = model::find_by_name(world, &s.tool)
+        .ok_or_else(|| CommandError::NotFound(s.tool.clone()))?;
+    let tool = model::tool_of(world, &entity)
+        .ok_or_else(|| invalid(format!("'{}' is not a tool", s.tool)))?;
     if s.stepover > tool.diameter {
         return Err(invalid(format!(
             "the stepover {} is wider than the tool '{}' ({} mm): ribs would stand between the rows",
@@ -125,7 +146,13 @@ fn op_name(world: &World, asked: Option<&str>) -> String {
         return n.to_owned();
     }
     (1..)
-        .map(|i| if i == 1 { DEFAULT_NAME.to_owned() } else { format!("{DEFAULT_NAME} {i}") })
+        .map(|i| {
+            if i == 1 {
+                DEFAULT_NAME.to_owned()
+            } else {
+                format!("{DEFAULT_NAME} {i}")
+            }
+        })
         .find(|n| model::name_is_free(world, n))
         .unwrap_or_else(|| DEFAULT_NAME.to_owned())
 }
@@ -158,7 +185,13 @@ fn face_params(s: &FaceToSizeSpec, top: f64, bottom: f64) -> OpParams {
 
 /// The stock the face cuts must hold the final Z, and its top must not
 /// stand over the top Z: the first pass would cut more than one depth.
-fn check_against_stock(stock_top: f64, stock_bottom: f64, top: f64, bottom: f64, s: &FaceToSizeSpec) -> Result<(), CommandError> {
+fn check_against_stock(
+    stock_top: f64,
+    stock_bottom: f64,
+    top: f64,
+    bottom: f64,
+    s: &FaceToSizeSpec,
+) -> Result<(), CommandError> {
     if top < stock_top - TOP_SLACK_MM {
         return Err(invalid(format!(
             "the top Z {} is below the stock top (Z{:.3} here): the first pass would cut more than the depth per pass",
@@ -195,13 +228,25 @@ impl FaceToSize {
                 check_against_stock(top, top - dz, top, bottom, spec)?;
                 // Kept where the stock sat in XY; at the WCS when none.
                 let (cx, cy) = model::stock_world_aabb_for(world, setup.as_deref())
-                    .map_or((zero[0], zero[1]), |b| ((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0));
-                let at = Location { pos: crate::geometry::Point3 { x: cx, y: cy, z: top - dz }, ..Location::default() };
+                    .map_or((zero[0], zero[1]), |b| {
+                        ((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0)
+                    });
+                let at = Location {
+                    pos: crate::geometry::Point3 {
+                        x: cx,
+                        y: cy,
+                        z: top - dz,
+                    },
+                    ..Location::default()
+                };
                 Some(SetStock::new(world, StockShape::Box { dx, dy, dz }, at)?)
             }
             None => {
                 let b = model::stock_world_aabb_for(world, setup.as_deref()).ok_or_else(|| {
-                    CommandError::Needs("face to size needs stock - give the stock size, or set up the stock first".into())
+                    CommandError::Needs(
+                        "face to size needs stock - give the stock size, or set up the stock first"
+                            .into(),
+                    )
                 })?;
                 check_against_stock(b.max.z, b.min.z, top, bottom, spec)?;
                 None
@@ -223,7 +268,11 @@ impl FaceToSize {
             steps.push(Box::new(s));
         }
         steps.push(Box::new(op));
-        Ok(Self { operation: name, stock_set, batch: BatchCommand::new("Face to size", steps) })
+        Ok(Self {
+            operation: name,
+            stock_set,
+            batch: BatchCommand::new("Face to size", steps),
+        })
     }
 
     /// The operation this step creates.

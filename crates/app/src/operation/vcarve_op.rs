@@ -11,9 +11,9 @@ use crate::geo2d::Region;
 use crate::machining2d::{self, GenError, VCarveParams};
 use crate::tools::{Tool, ToolKind};
 
+use super::ResolvedHeights;
 use super::kinds::Carried;
 use super::types::{Height, OpParams};
-use super::ResolvedHeights;
 
 /// The kind's name in its refusals.
 pub const LABEL: &str = "V-Carve";
@@ -53,8 +53,18 @@ pub(super) fn carve(
     hl: &ResolvedHeights,
     params: &OpParams,
 ) -> Result<Toolpath, GenError> {
-    let OpParams::VCarve { stepdown, feed, plunge_feed, flat_clear, flat_stepover, .. } = params else {
-        return Err(GenError::Invalid(format!("{LABEL} was handed another operation's parameters")));
+    let OpParams::VCarve {
+        stepdown,
+        feed,
+        plunge_feed,
+        flat_clear,
+        flat_stepover,
+        ..
+    } = params
+    else {
+        return Err(GenError::Invalid(format!(
+            "{LABEL} was handed another operation's parameters"
+        )));
     };
     if tool.kind != ToolKind::Taper {
         return Err(GenError::Invalid(format!(

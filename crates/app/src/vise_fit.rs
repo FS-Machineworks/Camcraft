@@ -58,7 +58,11 @@ pub fn has_stock(world: &World, setup: Option<&str>) -> bool {
 
 /// Fit vise `params` to `setup`'s stock: the vise (opening set) and the
 /// pose of its frame.
-pub fn fit(world: &World, params: &ViseParams, setup: Option<&str>) -> Result<(ViseParams, crate::schema::Location), FitRefusal> {
+pub fn fit(
+    world: &World,
+    params: &ViseParams,
+    setup: Option<&str>,
+) -> Result<(ViseParams, crate::schema::Location), FitRefusal> {
     let stock = model::stock_world_aabb_for(world, setup).ok_or_else(|| {
         FitRefusal::NoStock(format!(
             "{} - or place the vise by position instead",
@@ -74,7 +78,11 @@ pub enum VisePreview {
     /// No stock body: Fit cannot be used.
     NoStock,
     /// The vise would land here with its jaws open this far (mm).
-    Fits { opening: f64, at: Point3, centred: bool },
+    Fits {
+        opening: f64,
+        at: Point3,
+        centred: bool,
+    },
     /// The stock is there but the fit is refused (named).
     Refused(String),
 }

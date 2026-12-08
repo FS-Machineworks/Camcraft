@@ -18,7 +18,10 @@ const OP: &str = "Face1";
 fn world_with_face() -> (World, History) {
     let world = block_world();
     let mut h = History::default();
-    h.execute(&world, CreateOperation::new(&world, OP, TOOL, SrcRef::Stock, face(9.0)).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, OP, TOOL, SrcRef::Stock, face(9.0)).expect("create"),
+    );
     (world, h)
 }
 
@@ -37,27 +40,48 @@ fn staged_then_finished_lands_what_the_one_shot_command_lands() {
     h.execute(&world, done);
     let a = path_of(&world).expect("a path");
     assert!(h.undo(&world));
-    h.execute(&world, GenerateOperation::new(&world, OP).expect("one shot"));
-    assert_eq!(path_of(&world).expect("a path"), a, "the same path either way");
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, OP).expect("one shot"),
+    );
+    assert_eq!(
+        path_of(&world).expect("a path"),
+        a,
+        "the same path either way"
+    );
 }
 
 #[test]
 fn a_result_is_stale_after_an_edit_a_generation_or_a_delete() {
     let (world, mut h) = world_with_face();
-    let done = StagedGeneration::new(&world, OP).and_then(StagedGeneration::finish).expect("generates");
+    let done = StagedGeneration::new(&world, OP)
+        .and_then(StagedGeneration::finish)
+        .expect("generates");
     // An edit of the parameters.
     let p = face(8.0);
-    h.execute(&world, EditOperationParams::new(&world, OP, p).expect("edit"));
+    h.execute(
+        &world,
+        EditOperationParams::new(&world, OP, p).expect("edit"),
+    );
     assert!(!done.still_current(&world), "an edit makes it stale");
     assert!(h.undo(&world));
-    assert!(done.still_current(&world), "undoing the edit restores the staged state");
+    assert!(
+        done.still_current(&world),
+        "undoing the edit restores the staged state"
+    );
     // Another generation landed meanwhile: the cache moved.
-    h.execute(&world, GenerateOperation::new(&world, OP).expect("generate"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, OP).expect("generate"),
+    );
     assert!(!done.still_current(&world), "a newer cache makes it stale");
     assert!(h.undo(&world));
     // The operation is gone.
     h.execute(&world, DeleteOperation::new(&world, OP).expect("delete"));
-    assert!(!done.still_current(&world), "a deleted operation takes nothing");
+    assert!(
+        !done.still_current(&world),
+        "a deleted operation takes nothing"
+    );
 }
 
 /// #3035: staging a 3D Pocket after a cut reads the world only. The
@@ -67,14 +91,24 @@ fn a_result_is_stale_after_an_edit_a_generation_or_a_delete() {
 #[test]
 fn a_rest_reading_pocket_simulates_the_program_ahead_in_its_job_not_at_staging() {
     let (world, mut h) = world_with_face();
-    h.execute(&world, GenerateOperation::new(&world, OP).expect("the face cuts"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, OP).expect("the face cuts"),
+    );
     let p3d = operation::retype_params(&pocket(10.0, 5.0), OpType::Pocket3D as usize);
     let src = SrcRef::Entity("part".into());
-    h.execute(&world, CreateOperation::new(&world, "Rough3D", TOOL, src, p3d).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Rough3D", TOOL, src, p3d).expect("create"),
+    );
 
     let before = camcraft_app::rest::prior_simulations();
     let staged = StagedGeneration::new(&world, "Rough3D").expect("stages");
-    assert_eq!(camcraft_app::rest::prior_simulations(), before, "staging simulates nothing");
+    assert_eq!(
+        camcraft_app::rest::prior_simulations(),
+        before,
+        "staging simulates nothing"
+    );
     let (done, simulated) = std::thread::spawn(move || {
         let n = camcraft_app::rest::prior_simulations();
         let done = staged.finish();
@@ -86,10 +120,17 @@ fn a_rest_reading_pocket_simulates_the_program_ahead_in_its_job_not_at_staging()
     let done = done.expect("finishes");
     assert!(done.still_current(&world));
     h.execute(&world, done);
-    let staged_path = model::find_by_name(&world, "Rough3D").and_then(|e| model::toolpath_of(&world, &e)).expect("a path");
+    let staged_path = model::find_by_name(&world, "Rough3D")
+        .and_then(|e| model::toolpath_of(&world, &e))
+        .expect("a path");
     assert!(h.undo(&world));
-    h.execute(&world, GenerateOperation::new(&world, "Rough3D").expect("one shot"));
-    let one_shot = model::find_by_name(&world, "Rough3D").and_then(|e| model::toolpath_of(&world, &e)).expect("a path");
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Rough3D").expect("one shot"),
+    );
+    let one_shot = model::find_by_name(&world, "Rough3D")
+        .and_then(|e| model::toolpath_of(&world, &e))
+        .expect("a path");
     assert_eq!(staged_path, one_shot, "the same path either way");
 }
 
@@ -98,8 +139,8 @@ fn a_rest_reading_pocket_simulates_the_program_ahead_in_its_job_not_at_staging()
 /// generates as `finish` does.
 #[test]
 fn a_cancelled_staged_generation_refuses_with_no_path() {
-    use std::sync::atomic::AtomicBool;
     use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
     let (world, _h) = world_with_face();
     let staged = StagedGeneration::new(&world, OP).expect("stages");
     let Err(e) = staged.finish_cancellable(Arc::new(AtomicBool::new(true))) else {
@@ -108,5 +149,10 @@ fn a_cancelled_staged_generation_refuses_with_no_path() {
     let text = e.to_string();
     assert!(text.contains(OP) && text.contains("cancelled"), "{text}");
     let staged = StagedGeneration::new(&world, OP).expect("stages");
-    assert!(staged.finish_cancellable(Arc::new(AtomicBool::new(false))).is_ok(), "a clear flag generates");
+    assert!(
+        staged
+            .finish_cancellable(Arc::new(AtomicBool::new(false)))
+            .is_ok(),
+        "a clear flag generates"
+    );
 }

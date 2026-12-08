@@ -16,7 +16,12 @@ use super::OpParams;
 
 /// Write the tool named `tool_name` into `h`. `None` when the tool is
 /// gone - an unresolvable digest is never equal to a stored one.
-pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut std::hash::DefaultHasher) -> Option<()> {
+pub(super) fn write(
+    world: &World,
+    tool_name: &str,
+    params: &OpParams,
+    h: &mut std::hash::DefaultHasher,
+) -> Option<()> {
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     h.write(tool_name.as_bytes());
     h.write_u8(0xff);

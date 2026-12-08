@@ -1,5 +1,3 @@
-
-
 use super::*;
 
 /// Inputs an operation depends on: tool (name and numerics), parameters,
@@ -44,7 +42,15 @@ pub fn current_stamp(
     op_name: &str,
     setup: Option<&str>,
 ) -> Option<GenStamp> {
-    stamp_at(world, tool_name, src, params, op_name, setup, GENERATOR_OUTPUT_VERSION)
+    stamp_at(
+        world,
+        tool_name,
+        src,
+        params,
+        op_name,
+        setup,
+        GENERATOR_OUTPUT_VERSION,
+    )
 }
 
 #[cfg(test)]
@@ -75,7 +81,16 @@ pub(super) fn stamp_at(
     setup: Option<&str>,
     generator_version: u64,
 ) -> Option<GenStamp> {
-    stamp_salted(world, tool_name, src, params, op_name, setup, generator_version, true)
+    stamp_salted(
+        world,
+        tool_name,
+        src,
+        params,
+        op_name,
+        setup,
+        generator_version,
+        true,
+    )
 }
 
 /// [`stamp_at`] with the #5681 thin-stock salt on or off - the test seam
@@ -176,7 +191,8 @@ fn stamp_salted(
         h.write(b"first-traverse-mill-turn-3083");
     }
     // #3096: a rotary kind on a lathe or a mill-turn setup, likewise.
-    if super::rotary_traverse::newly_judged_on(crate::machine::kind_of_setup(world, setup), params) {
+    if super::rotary_traverse::newly_judged_on(crate::machine::kind_of_setup(world, setup), params)
+    {
         h.write(b"live-traverse-rotary-3096");
     }
     // #3084: a multi-axis or rotary kind read through every pose of its
@@ -194,7 +210,11 @@ fn stamp_salted(
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
     if crate::part_in_spindle::of(world, setup).is_some() {
-        h.write(crate::part_in_spindle::work_kind(world, setup).word().as_bytes());
+        h.write(
+            crate::part_in_spindle::work_kind(world, setup)
+                .word()
+                .as_bytes(),
+        );
     }
     super::stamp_tool::write(world, tool_name, params, &mut h)?;
     if let OpParams::WireContour(op) = params {
@@ -244,13 +264,20 @@ fn stamp_salted(
     }
     params.stamp_with(world, setup, Some(src), &mut h);
     super::contour_sketch_pick::stamp_authored_direction(world, src, params, &mut h);
-    if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
+    if let OpParams::Deburr { exclude_edges, .. }
+    | OpParams::MultiAxisDeburr { exclude_edges, .. } = params
+    {
         super::deburr_picks::stamp_inputs(world, setup, src, exclude_edges, &mut h)?;
     }
     // #2848: a rotary op's picks named the whole model before. A path
     // cached under that reading is stale until the op is generated again.
     if matches!(src, SrcRef::Selection(_))
-        && matches!(params, OpParams::RotaryContour { .. } | OpParams::RotaryParallel { .. } | OpParams::RotaryOffset { .. })
+        && matches!(
+            params,
+            OpParams::RotaryContour { .. }
+                | OpParams::RotaryParallel { .. }
+                | OpParams::RotaryOffset { .. }
+        )
     {
         h.write(b"rotary-picked-faces-v1");
     }
@@ -259,7 +286,10 @@ fn stamp_salted(
     // reads law (d4) there. A cache made before can hold a plunge through
     // a thin flange with no verdict on it: it reads Stale once. A box or
     // cylinder stock keeps its stamp.
-    if thin_stock_5681 && matches!(params, OpParams::Pocket3D { .. }) && super::stamp_stock::stock_from_model(world, setup) {
+    if thin_stock_5681
+        && matches!(params, OpParams::Pocket3D { .. })
+        && super::stamp_stock::stock_from_model(world, setup)
+    {
         h.write(b"thin-stock-air-5681");
     }
     // #3452: a part-off cached before the kerf moved to the chuck side of
@@ -274,14 +304,18 @@ fn stamp_salted(
     // as-modelled setup changes.
     if let Some(a) = crate::setup_align::alignment(world, setup) {
         h.write(b"part-alignment");
-        for v in [a.pos.x, a.pos.y, a.pos.z, a.rot[0], a.rot[1], a.rot[2], a.rot[3]] {
+        for v in [
+            a.pos.x, a.pos.y, a.pos.z, a.rot[0], a.rot[1], a.rot[2], a.rot[3],
+        ] {
             w(&mut h, v);
         }
     }
     // #320: a picked stock source is a moved input for every op of the
     // setup (the material it machines). Written only once picked, so no
     // stamp of an untouched setup changes.
-    if let Some(src) = crate::setup::effective(world, setup).and_then(|s| crate::setup_stock::stored(world, &s)) {
+    if let Some(src) =
+        crate::setup::effective(world, setup).and_then(|s| crate::setup_stock::stored(world, &s))
+    {
         h.write(b"stock-source");
         h.write(src.word().as_bytes());
     }
@@ -317,14 +351,18 @@ fn stamp_salted(
     // the refusal, never a silent axis.
     if matches!(
         params,
-        OpParams::RotaryContour { .. } | OpParams::RotaryParallel { .. } | OpParams::RotaryOffset { .. }
+        OpParams::RotaryContour { .. }
+            | OpParams::RotaryParallel { .. }
+            | OpParams::RotaryOffset { .. }
             | OpParams::RotaryFlow { .. }
     ) {
         match crate::rotary_stated::axis_lines(world, setup, params) {
             Some(Ok(lines)) => {
                 h.write(b"rotary-stated-axis");
                 for (_, l) in &lines {
-                    for v in [l.origin.x, l.origin.y, l.origin.z, l.dir.x, l.dir.y, l.dir.z] {
+                    for v in [
+                        l.origin.x, l.origin.y, l.origin.z, l.dir.x, l.dir.y, l.dir.z,
+                    ] {
                         w(&mut h, v);
                     }
                 }
@@ -355,7 +393,15 @@ fn stamp_salted(
             let entity = model::find_by_name(world, name)?;
             if let Some(sketch) = crate::sketch::sketch_of(world, &entity) {
                 let pose = crate::sketch::world_pose(world, &entity)?;
-                for v in [pose.pos.x, pose.pos.y, pose.pos.z, pose.rot[0], pose.rot[1], pose.rot[2], pose.rot[3]] {
+                for v in [
+                    pose.pos.x,
+                    pose.pos.y,
+                    pose.pos.z,
+                    pose.rot[0],
+                    pose.rot[1],
+                    pose.rot[2],
+                    pose.rot[3],
+                ] {
                     w(&mut h, v);
                 }
                 write_sketch_digest(&sketch, &mut h);
@@ -366,7 +412,9 @@ fn stamp_salted(
                 // #326: the pose in the setup's frame (as modelled: the
                 // document `Location`, the bytes every older stamp read).
                 let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
-                for v in [loc.pos.x, loc.pos.y, loc.pos.z, loc.rot[0], loc.rot[1], loc.rot[2], loc.rot[3]] {
+                for v in [
+                    loc.pos.x, loc.pos.y, loc.pos.z, loc.rot[0], loc.rot[1], loc.rot[2], loc.rot[3],
+                ] {
                     w(&mut h, v);
                 }
                 // M3.1 A: the revision signature, not count + bounds. Facet
@@ -431,14 +479,10 @@ fn stamp_salted(
                             h.write_u64(sketch.data.primitive_signature());
                         }
                     } else {
-                        let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
+                        let loc =
+                            crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
                         for v in [
-                            loc.pos.x,
-                            loc.pos.y,
-                            loc.pos.z,
-                            loc.rot[0],
-                            loc.rot[1],
-                            loc.rot[2],
+                            loc.pos.x, loc.pos.y, loc.pos.z, loc.rot[0], loc.rot[1], loc.rot[2],
                             loc.rot[3],
                         ] {
                             w(&mut h, v);
@@ -568,7 +612,9 @@ pub fn stale_reason(
                 if let Some(sketch) = crate::sketch::sketch_of(world, &e) {
                     let ok = match &g.feature {
                         FeatureSel::SketchChain(id) => sketch.data.chains().find(*id).is_some(),
-                        FeatureSel::SketchLayer(layer) => sketch.data.layers().iter().any(|l| l == layer),
+                        FeatureSel::SketchLayer(layer) => {
+                            sketch.data.layers().iter().any(|l| l == layer)
+                        }
                         _ => false,
                     };
                     if !ok {
@@ -597,10 +643,14 @@ pub fn stale_reason(
                         "edge chain",
                     ),
                     FeatureSel::Vertex(id) => (
-                        crate::geometry::feature::vertex_ids(&features).binary_search(&id).is_ok(),
+                        crate::geometry::feature::vertex_ids(&features)
+                            .binary_search(&id)
+                            .is_ok(),
                         "vertex",
                     ),
-                    FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => (false, "sketch feature"),
+                    FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
+                        (false, "sketch feature")
+                    }
                 };
                 if !present {
                     return Some(format!(

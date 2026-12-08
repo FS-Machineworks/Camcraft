@@ -86,7 +86,11 @@ pub fn join(mut all: Vec<String>) -> Option<String> {
 /// Every setup context of the document: each setup, or the implicit one.
 fn contexts(world: &World) -> Vec<Option<String>> {
     let names = crate::setup::names(world);
-    if names.is_empty() { vec![None] } else { names.into_iter().map(Some).collect() }
+    if names.is_empty() {
+        vec![None]
+    } else {
+        names.into_iter().map(Some).collect()
+    }
 }
 
 /// After a Model-page move (#582): the part `part` placed at `at` (its
@@ -94,7 +98,12 @@ fn contexts(world: &World) -> Vec<Option<String>> {
 /// move leaves them, judged against every fixture of every setup. `None`
 /// when clear or when no setup has a fixture.
 #[must_use]
-pub fn after_part_move(world: &World, part: &str, at: Location, stocks: &[(String, Vec<Triangle>)]) -> Option<String> {
+pub fn after_part_move(
+    world: &World,
+    part: &str,
+    at: Location,
+    stocks: &[(String, Vec<Triangle>)],
+) -> Option<String> {
     let entity = model::find_by_name(world, part)?;
     if !setup_align::is_part(world, &entity) {
         return None;
@@ -111,11 +120,16 @@ pub fn after_part_move(world: &World, part: &str, at: Location, stocks: &[(Strin
         }
         // A part without facets has no body to judge; its stock still is,
         // and warnings from earlier setups stand.
-        let pose = setup_align::alignment(world, ctx.as_deref()).map_or(at, |a| setup_align::compose(a, at));
-        let body: Option<Vec<Triangle>> = tris.as_ref().map(|raw| raw.iter().map(|t| place(*t, pose)).collect());
+        let pose = setup_align::alignment(world, ctx.as_deref())
+            .map_or(at, |a| setup_align::compose(a, at));
+        let body: Option<Vec<Triangle>> = tris
+            .as_ref()
+            .map(|raw| raw.iter().map(|t| place(*t, pose)).collect());
         let own = crate::setup::stock_entity_name(world, ctx.as_deref());
         for (fname, fe) in steel_list {
-            let Some(steel) = model::world_facets(world, &fe) else { continue };
+            let Some(steel) = model::world_facets(world, &fe) else {
+                continue;
+            };
             if let Some(hit) = body.as_deref().and_then(|b| clash(b, &steel)) {
                 warnings.push(part_message(part, &fname, hit, MOVE_HINT));
             }
@@ -141,7 +155,12 @@ pub fn after_fixture_move(world: &World, fixture: &str, at: Location) -> Option<
 /// The same check for fixture `fixture` with the mesh `facets` (its own
 /// frame - a plate edit judges the plate's NEW slab before it lands).
 #[must_use]
-pub fn after_fixture_shape(world: &World, fixture: &str, facets: &[Triangle], at: Location) -> Option<String> {
+pub fn after_fixture_shape(
+    world: &World,
+    fixture: &str,
+    facets: &[Triangle],
+    at: Location,
+) -> Option<String> {
     let fe = model::find_by_name(world, fixture)?;
     let ctx = crate::fixture::def_of(world, &fe).and_then(|d| d.setup);
     let steel: Vec<Triangle> = facets.iter().map(|t| place(*t, at)).collect();
@@ -150,16 +169,29 @@ pub fn after_fixture_shape(world: &World, fixture: &str, facets: &[Triangle], at
         if !setup_align::is_part(world, &pe) {
             continue;
         }
-        let Some(body) = setup_align::facets_in(world, &pe, ctx.as_deref()) else { continue };
+        let Some(body) = setup_align::facets_in(world, &pe, ctx.as_deref()) else {
+            continue;
+        };
         if let Some(hit) = clash(&body, &steel) {
-            warnings.push(part_message(&pname, fixture, hit, "check the fixture's place"));
+            warnings.push(part_message(
+                &pname,
+                fixture,
+                hit,
+                "check the fixture's place",
+            ));
         }
     }
     let own = crate::setup::stock_entity_name(world, ctx.as_deref());
-    if let Some(body) = model::find_by_name(world, &own).and_then(|e| model::world_facets(world, &e))
+    if let Some(body) =
+        model::find_by_name(world, &own).and_then(|e| model::world_facets(world, &e))
         && let Some(hit) = clash(&body, &steel)
     {
-        warnings.push(stock_message(&own, fixture, hit, "check the fixture's place, or the stock's allowance"));
+        warnings.push(stock_message(
+            &own,
+            fixture,
+            hit,
+            "check the fixture's place, or the stock's allowance",
+        ));
     }
     join(warnings)
 }
@@ -176,23 +208,36 @@ pub const HELD_MM: f64 = 0.1;
 /// stock last.
 #[must_use]
 pub fn held_by(world: &World, fixture: &str, at: Location) -> Vec<String> {
-    let Some(fe) = model::find_by_name(world, fixture) else { return Vec::new() };
-    let Some(own) = model::facets_of(world, &fe) else { return Vec::new() };
+    let Some(fe) = model::find_by_name(world, fixture) else {
+        return Vec::new();
+    };
+    let Some(own) = model::facets_of(world, &fe) else {
+        return Vec::new();
+    };
     let steel: Vec<Triangle> = own.iter().map(|t| place(*t, at)).collect();
-    let Some(sb) = bounds(&steel) else { return Vec::new() };
+    let Some(sb) = bounds(&steel) else {
+        return Vec::new();
+    };
     let ctx = crate::fixture::def_of(world, &fe).and_then(|d| d.setup);
     let meets = |body: &[Triangle]| {
-        bounds(body).is_some_and(|(lo, hi)| (0..3).all(|i| lo[i] <= sb.1[i] + HELD_MM && sb.0[i] <= hi[i] + HELD_MM))
+        bounds(body).is_some_and(|(lo, hi)| {
+            (0..3).all(|i| lo[i] <= sb.1[i] + HELD_MM && sb.0[i] <= hi[i] + HELD_MM)
+        })
     };
     let mut out: Vec<String> = model::model_entities(world)
         .into_iter()
         .filter(|(n, pe)| n != fixture && setup_align::is_part(world, pe))
-        .filter(|(_, pe)| setup_align::facets_in(world, pe, ctx.as_deref()).is_some_and(|b| meets(&b)))
+        .filter(|(_, pe)| {
+            setup_align::facets_in(world, pe, ctx.as_deref()).is_some_and(|b| meets(&b))
+        })
         .map(|(n, _)| n)
         .collect();
     out.sort();
     let stock = crate::setup::stock_entity_name(world, ctx.as_deref());
-    if model::find_by_name(world, &stock).and_then(|e| model::world_facets(world, &e)).is_some_and(|b| meets(&b)) {
+    if model::find_by_name(world, &stock)
+        .and_then(|e| model::world_facets(world, &e))
+        .is_some_and(|b| meets(&b))
+    {
         out.push(stock);
     }
     out

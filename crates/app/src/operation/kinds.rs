@@ -761,7 +761,8 @@ fn seed_face(c: &Carried) -> OpParams {
         climb: c.climb,
         // Turning-point blends are opt-in (M11.1 A): a fresh face is
         // the sharp serpentine every golden and every saved file knows.
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         // M13.11: a fresh face lifts over its holes - a bore or a boss
         // is bridged in the air; cutting across is the user's choice.
         holes: Default::default(),
@@ -793,7 +794,8 @@ fn seed_contour(c: &Carried) -> OpParams {
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
         // Turning-point blends are opt-in (M11.1 B), as on Face.
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         // Retract and re-enter: the transition every earlier contour
         // posted; staying down is the user's pick on Lead in / Lead out.
         links: crate::links::Links::PLANAR,
@@ -845,7 +847,8 @@ fn seed_pocket(c: &Carried) -> OpParams {
 /// (optimal_load) stays visible.
 fn seed_adaptive2d(c: &Carried) -> OpParams {
     OpParams::Adaptive2D {
-        blend_radius: None, blend_turns: false,
+        blend_radius: None,
+        blend_turns: false,
         corner_relief: crate::machining2d::CornerRelief::default(),
         links: crate::links::Links::PLANAR,
         stepover: c.stepover,
@@ -875,7 +878,8 @@ fn seed_adaptive2d(c: &Carried) -> OpParams {
 /// the pane must not show.
 fn seed_offset2d(c: &Carried) -> OpParams {
     OpParams::Offset2D {
-        blend_radius: None, blend_turns: false,
+        blend_radius: None,
+        blend_turns: false,
         corner_relief: crate::machining2d::CornerRelief::default(),
         links: crate::links::Links::PLANAR,
         stepover: c.stepover,
@@ -977,7 +981,9 @@ fn seed_slot(c: &Carried) -> OpParams {
         plunge_feed: c.plunge,
         climb: c.climb,
         entry: Entry3D::Plunge,
-        helix_radius: 1.0, blend_turns: false, blend_radius: None,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
         tilt: c.tilt,
         extend_start: 0.0,
         extend_end: 0.0,
@@ -997,7 +1003,9 @@ fn seed_trochoidal_slot(c: &Carried) -> OpParams {
         loop_width: None,
         step: 1.0,
         max_engagement: crate::machining2d::DEFAULT_MAX_ENGAGEMENT,
-        ret: crate::machining2d::TrochoidReturn::Microlift { height: crate::machining2d::DEFAULT_MICROLIFT },
+        ret: crate::machining2d::TrochoidReturn::Microlift {
+            height: crate::machining2d::DEFAULT_MICROLIFT,
+        },
         smoothing: 1.0,
         stock_to_leave: 0.0,
         clearance_z: c.clearance,
@@ -3003,7 +3011,10 @@ pub fn retype_params(cur: &OpParams, kind: usize) -> OpParams {
     if top_of(cur).is_none()
         && let OpParams::Drill { top_z, .. } = &mut out
     {
-        *top_z = Height::of(HeightReference::TopOfModel, crate::drilling::DEFAULT_R_CLEARANCE);
+        *top_z = Height::of(
+            HeightReference::TopOfModel,
+            crate::drilling::DEFAULT_R_CLEARANCE,
+        );
     }
     out
 }

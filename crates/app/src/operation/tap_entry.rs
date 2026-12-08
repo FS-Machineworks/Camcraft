@@ -14,12 +14,12 @@
 //! program sim sweeps); the prior-grid reading is #992's. No vendor
 //! material consulted.
 
-use crate::cl::Toolpath;
-use crate::drilling::Hole;
-use crate::machining2d::GenError;
 use super::drill_prior::{PriorCell, PriorRead};
 use super::thread_entry::lowest_in;
+use crate::cl::Toolpath;
+use crate::drilling::Hole;
 use crate::geometry::Triangle;
+use crate::machining2d::GenError;
 
 /// Float slack on the grid's stored heights, mm: a column cut exactly to
 /// the tap's lowest point is air there.
@@ -57,7 +57,9 @@ pub(super) fn judge(
     revolved: bool,
 ) -> Result<(), GenError> {
     let (diameter, pitch) = (tool.diameter, tool.pitch);
-    let core = super::tool_law::cutting_radius(tool).ok().filter(|c| *c > RIM && pitch.is_finite() && pitch > 0.0);
+    let core = super::tool_law::cutting_radius(tool)
+        .ok()
+        .filter(|c| *c > RIM && pitch.is_finite() && pitch > 0.0);
     for hole in holes {
         let Some(low) = lowest_in(path, hole) else {
             continue;
@@ -80,7 +82,9 @@ pub(super) fn judge(
         }
         let Some(dex) = prior.get() else {
             let stands = match raw.flatten() {
-                Some(z) => format!("the stock stands at z {z:.3} inside it, above the tap's lowest point at z {low:.3}"),
+                Some(z) => format!(
+                    "the stock stands at z {z:.3} inside it, above the tap's lowest point at z {low:.3}"
+                ),
                 None => "the setup has no stock to read it from".to_owned(),
             };
             return Err(GenError::Invalid(format!(

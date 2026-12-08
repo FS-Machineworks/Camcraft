@@ -48,7 +48,10 @@ pub struct SharedGeometryDto {
 }
 
 /// Collect a geometry payload, `None` on every other entity.
-pub(super) fn collect(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<SharedGeometryDto> {
+pub(super) fn collect(
+    world: &World,
+    entity: &flecs_ecs::prelude::Entity,
+) -> Option<SharedGeometryDto> {
     shared_geometry::definition_of(world, entity).map(|def| SharedGeometryDto {
         label: def.label,
         order: def.order,
@@ -63,33 +66,21 @@ pub(super) fn holds_geometry(entities: &[EntityDto]) -> bool {
         .any(|entity| matches!(entity.kind, Some(EntityKind::Geometry)))
 }
 
-fn has_foreign_payload(dto: &EntityDto) -> bool {
-    dto.facets.is_some()
-        || dto.rev != 0
-        || !dto.coarse_cause.is_default()
-        || dto.coarse_mm.is_some()
-        || dto.file_tolerance
-        || dto.fidelity_unknown
-        || dto.mesh_open.is_some()
-        || dto.solids.is_some()
-        || dto.fidelity_vouched.is_some()
-        || dto.facet_budget.is_some()
-        || dto.step_source.is_some()
-        || dto.source.is_some()
-        || dto.source_faces.is_some()
-        || dto.stock.is_some()
-        || dto.raw_stock_only
-        || dto.raw_stock_print.is_some()
-        || dto.stock_material.is_some()
-        || dto.tool.is_some()
-        || dto.operation.is_some()
-        || dto.setup.is_some()
-        || dto.fixture.is_some()
-        || dto.entry.is_some()
-        || dto.pattern.is_some()
-        || dto.model_group.is_some()
-        || dto.sketch.is_some()
-        || dto.flip.is_some()
+/// The only keys a geometry row may write (allow-list). Every other
+/// `EntityDto` field skips its key at its default, so a field that a
+/// later change adds is refused here without being named.
+const GEOMETRY_ROW_KEYS: [&str; 5] = ["name", "translation", "rotation", "kind", "geometry"];
+
+/// The first key of the row outside `GEOMETRY_ROW_KEYS`, if any. A row
+/// that cannot be written out is treated as foreign too.
+fn foreign_payload_key(dto: &EntityDto) -> Option<String> {
+    match serde_json::to_value(dto) {
+        Ok(serde_json::Value::Object(map)) => map
+            .keys()
+            .find(|key| !GEOMETRY_ROW_KEYS.contains(&key.as_str()))
+            .cloned(),
+        _ => Some(String::from("<unreadable row>")),
+    }
 }
 
 /// Validate one row: a geometry row's shape, and no geometry record on
@@ -116,7 +107,7 @@ fn validate(dto: &EntityDto, kind: EntityKind) -> Result<(), ProjectError> {
             dto.name
         )));
     }
-    if has_foreign_payload(dto) {
+    if foreign_payload_key(dto).is_some() {
         return Err(corrupt(format!(
             "'{}' is a geometry, not a model or another document kind",
             dto.name

@@ -76,7 +76,10 @@ impl TrochoidDto {
         };
         let (ret, lift) = match ret {
             TrochoidReturn::Microlift { height } => (TrochoidReturnDto::Microlift, *height),
-            TrochoidReturn::Retract => (TrochoidReturnDto::Retract, crate::machining2d::DEFAULT_MICROLIFT),
+            TrochoidReturn::Retract => (
+                TrochoidReturnDto::Retract,
+                crate::machining2d::DEFAULT_MICROLIFT,
+            ),
         };
         TrochoidDto {
             a: [a.x, a.y],

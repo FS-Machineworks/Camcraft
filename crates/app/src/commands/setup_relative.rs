@@ -43,13 +43,20 @@ impl SetSetupRelative {
     /// Place `name` relative to `parent`, turned by `deg` (about X, then
     /// Y, then Z, degrees) in `parent`'s frame about the parts' centre.
     /// All zero is "the same as `parent`".
-    pub fn link(world: &World, name: &str, parent: &str, deg: [f64; 3]) -> Result<Self, CommandError> {
+    pub fn link(
+        world: &World,
+        name: &str,
+        parent: &str,
+        deg: [f64; 3],
+    ) -> Result<Self, CommandError> {
         let prev_link = held_link(world, name)?;
         if !setup::exists(world, parent) {
             return Err(CommandError::NotFound(parent.to_string()));
         }
         if parent == name {
-            return Err(CommandError::Invalid(format!("setup '{name}' cannot be placed relative to itself")));
+            return Err(CommandError::Invalid(format!(
+                "setup '{name}' cannot be placed relative to itself"
+            )));
         }
         if setup_relative::links_back_to(world, parent, name) {
             return Err(CommandError::Invalid(format!(
@@ -57,7 +64,8 @@ impl SetSetupRelative {
             )));
         }
         let rot = setup_relative::rotation(deg).map_err(CommandError::Invalid)?;
-        let next = setup_relative::relative_alignment(world, parent, rot).map_err(CommandError::Invalid)?;
+        let next = setup_relative::relative_alignment(world, parent, rot)
+            .map_err(CommandError::Invalid)?;
         let held = crate::setup_align::stored(world, name);
         let align = if setup_relative::same(held, next) {
             None
@@ -65,18 +73,32 @@ impl SetSetupRelative {
             Some(AlignPartToSetup::new(world, name, next)?)
         };
         if align.is_none() && prev_link.as_deref() == Some(parent) {
-            return Err(CommandError::Invalid(format!("setup '{name}' already sits that way relative to '{parent}'")));
+            return Err(CommandError::Invalid(format!(
+                "setup '{name}' already sits that way relative to '{parent}'"
+            )));
         }
-        Ok(SetSetupRelative { setup: name.to_string(), prev_link, next_link: Some(parent.to_string()), align })
+        Ok(SetSetupRelative {
+            setup: name.to_string(),
+            prev_link,
+            next_link: Some(parent.to_string()),
+            align,
+        })
     }
 
     /// Unlink `name`: the part stays where it is.
     pub fn unlink(world: &World, name: &str) -> Result<Self, CommandError> {
         let prev_link = held_link(world, name)?;
         if prev_link.is_none() {
-            return Err(CommandError::Invalid(format!("setup '{name}' is not placed relative to another setup")));
+            return Err(CommandError::Invalid(format!(
+                "setup '{name}' is not placed relative to another setup"
+            )));
         }
-        Ok(SetSetupRelative { setup: name.to_string(), prev_link, next_link: None, align: None })
+        Ok(SetSetupRelative {
+            setup: name.to_string(),
+            prev_link,
+            next_link: None,
+            align: None,
+        })
     }
 
     fn write(&self, world: &World, link: Option<String>) {
@@ -92,7 +114,8 @@ impl SetSetupRelative {
 
 /// The link a live setup holds now.
 fn held_link(world: &World, name: &str) -> Result<Option<String>, CommandError> {
-    let entity = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_string()))?;
+    let entity =
+        model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_string()))?;
     entity
         .entity_view(world)
         .try_get::<&SetupDef>(|d| d.relative_to.clone())

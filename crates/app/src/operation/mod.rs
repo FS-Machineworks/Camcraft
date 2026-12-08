@@ -69,7 +69,10 @@ use crate::verify::{self, VerifyContext, Warning};
 mod heights;
 pub use heights::*;
 mod radial_heights;
-pub use radial_heights::{RadialContext, ResolvedRadial, radial_context, radial_context_about, radial_context_about_scoped, radial_fields, radial_gate, resolve_one, resolve_radial};
+pub use radial_heights::{
+    RadialContext, ResolvedRadial, radial_context, radial_context_about,
+    radial_context_about_scoped, radial_fields, radial_gate, resolve_one, resolve_radial,
+};
 mod heights_sel;
 pub use heights_sel::*;
 mod kinds;
@@ -78,13 +81,13 @@ mod pick_kinds;
 pub use pick_kinds::*;
 mod seed;
 pub use seed::seed_params;
-pub mod tool_law;
-pub mod tool_gate;
-mod params;
 mod hole_digest;
 mod hole_openings;
+mod params;
 mod slot_fit;
 pub mod slot_floor;
+pub mod tool_gate;
+pub mod tool_law;
 mod trochoid_op;
 pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
 mod failure;
@@ -115,12 +118,14 @@ mod circle_fit;
 mod slot_pick;
 // #1868: the same room read off DXF sketch chains.
 mod slot_sketch;
-pub use slot_pick::{seed_slot_for_tool, slot_bound_of, slot_fit_of, slot_from_picks, slot_width_is_stated};
 pub use circle_fit::{CIRCLE_FIT_TOL, circle_of_region, circular_fit_of};
+pub use slot_pick::{
+    seed_slot_for_tool, slot_bound_of, slot_fit_of, slot_from_picks, slot_width_is_stated,
+};
 mod material_source;
 // #1071: the thread mill's major-circle rims and solid-law bores.
-mod thread_rims;
 mod footprint;
+mod thread_rims;
 pub use footprint::machined_footprint;
 mod probe;
 // #108: the Probe operation's generation and protected-move law.
@@ -136,27 +141,29 @@ mod laser_sketch;
 // #4587: the center punch's seed and generation glue.
 pub mod punch_op;
 // #894: the thread-milling operation's door, kernel plan and its two verdict readings.
-pub mod thread_op;
-mod thread_entry;
 mod tap_entry;
+mod thread_entry;
+pub mod thread_op;
 mod thread_r_plane;
 // #985: external threads - the boss door, the crest region, the neighbour law.
 mod thread_boss;
 pub mod wire_op;
 // #4134: the Wire Contour's control / wear offset spans.
-pub mod wire_comp;
-mod agie_profile;
 mod agie_die;
+mod agie_profile;
 mod planner_switch;
-pub use planner_switch::{PHASE1_KINDS, check_engine, planner_engine};
+pub mod wire_comp;
 pub(crate) use agie_profile::{AgieSketch, agie_job, agie_quality, agie_sketch_job};
+pub use planner_switch::{PHASE1_KINDS, check_engine, planner_engine};
+mod agie_inspection;
+mod agie_opening;
 mod wire_ruled;
 pub(crate) mod wire_sketch;
 pub(crate) mod wire_sketch_arcs;
-mod agie_inspection;
-mod agie_opening;
 pub(crate) use agie_inspection::prepare_inspection;
-pub use agie_inspection::{AgieInspectionReceipt, export_agie_inspection, has_agie_inspection_source};
+pub use agie_inspection::{
+    AgieInspectionReceipt, export_agie_inspection, has_agie_inspection_source,
+};
 // #534: the wire laws' inputs, read live at the post.
 pub mod wire_verify;
 // #541: the sinker EDM burn to depth.
@@ -170,19 +177,21 @@ pub mod sinker_wear_op;
 // #545: the Sinker Side Burn's seed, laws and generation.
 pub mod sinker_side_op;
 // #1444: the Slot Undercut's seed and generation glue.
+/// #1894: the Multi-Axis Deburr operation's seed, tool doors and kernel numbers.
+pub mod multiaxis_deburr_op;
 pub mod slot_undercut_op;
 /// #1443: the V-Carve operation's seed and tool doors.
 pub mod vcarve_op;
-/// #1894: the Multi-Axis Deburr operation's seed, tool doors and kernel numbers.
-pub mod multiaxis_deburr_op;
 // #171: the Probe op seeded from one picked face, edge, vertex or round wall.
 mod probe_pick;
 mod probe_pick_round;
-pub use probe_pick::{PROBE_AXIS_TOL_DEG, ProbeSeed, probe_account, probe_from_picks, probe_seed, seeded_params};
 pub(crate) use probe::*;
-mod selection;
-mod deburr_picks;
+pub use probe_pick::{
+    PROBE_AXIS_TOL_DEG, ProbeSeed, probe_account, probe_from_picks, probe_seed, seeded_params,
+};
 mod contour_auto_pick;
+mod deburr_picks;
+mod selection;
 pub use selection::*;
 mod picks;
 pub use picks::*;
@@ -197,17 +206,19 @@ use run_out::*;
 mod area;
 #[cfg(test)]
 mod stock_top_frame;
-use camcraft_motion::stock_top_frame::stock_top_in_frame;
 use area::*;
+use camcraft_motion::stock_top_frame::stock_top_in_frame;
 pub mod avoid;
-pub use avoid::{overlap_issue as avoid_overlap_issue, route_links as route_avoid_links, verify_avoid};
+pub use avoid::{
+    overlap_issue as avoid_overlap_issue, route_links as route_avoid_links, verify_avoid,
+};
 mod pocket_memo;
 pub use pocket_memo::pocket_slices;
 mod selection_memo;
 pub use selection_memo::{contour_auto_side_fresh, selection_account_fresh, selection_walks};
 mod boundary;
-pub use boundary::AreaCtx;
 use boundary::AreaApplied;
+pub use boundary::AreaCtx;
 mod boundary_include;
 pub use boundary_include::INCLUDE_ADDS_NOTHING;
 mod boundary_turn;
@@ -226,27 +237,28 @@ mod sketch_mark;
 mod sketch_memo;
 pub use contour_sketch_pick::{SketchChainInfo, sketch_chain_infos_fresh, sketch_z_range_fresh};
 pub use sketch_memo::{
-    display_heights, sketch_chain_info_builds, sketch_chain_infos, sketch_z_builds, sketch_z_fresh_reads,
+    display_heights, sketch_chain_info_builds, sketch_chain_infos, sketch_z_builds,
+    sketch_z_fresh_reads,
 };
+mod contour_chain_rows;
 mod contour_sketch;
 mod contour_sketch_open;
-mod contour_chain_rows;
 pub(crate) use contour_chain_rows::{reconcile_chain_rows, side_edit_sane, side_pick_sane};
 mod chamfer_edge_z;
 mod chamfer_sketch;
 pub(crate) use chamfer_sketch::is_sketch_chamfer;
 pub(crate) mod area_sketch;
-mod finish_clip;
-mod finish_picks;
-mod finish_entry;
 mod boundary_ctx;
 mod boundary_picks;
+mod finish_clip;
+mod finish_entry;
+mod finish_picks;
+pub use boundary_ctx::op_stamp;
+use boundary_ctx::*;
 pub use boundary_picks::{
     PickShape, area_pick_issue, area_refusal, boundary_pick_shape, extend_to_loop,
     extend_to_loop_in, run_pick, toggle_run,
 };
-pub use boundary_ctx::op_stamp;
-use boundary_ctx::*;
 // #763: the one machining-frame seam — the composed door for an
 // operation's world reads and CL wrap (part_alignment x Tilt).
 mod frame;
@@ -254,30 +266,30 @@ pub use frame::OpFrame;
 // #2389: a tilted op's reference heights read along its tool axis.
 mod tilt_heights;
 pub use tilt_heights::{fold_height, resolve_params_folded};
-mod wcs_yaw;
-pub(crate) mod corner_relief;
-mod pass_start_stock;
-mod corner_relief_sim;
 mod contour_stock;
+pub(crate) mod corner_relief;
+mod corner_relief_sim;
 mod job;
+mod pass_start_stock;
+mod wcs_yaw;
 pub use job::*;
-mod generate;
 pub mod body_judged;
-/// #339 slice 5: links routed over the setup's fixtures.
-pub mod fixture_route;
+mod bore_reach;
 mod cross_entry;
-mod cross_sag;
 mod cross_part;
+mod cross_sag;
 mod cross_spindle;
 mod cross_stock;
 mod cross_traverse;
 mod drill_reach;
-mod bore_reach;
-use camcraft_motion::break_through;
+/// #339 slice 5: links routed over the setup's fixtures.
+pub mod fixture_route;
+mod generate;
 pub use bore_reach::DetectedHoles;
 pub use break_through::BELOW_STOCK_NOTE;
-mod drill_prior;
+use camcraft_motion::break_through;
 mod carried_stock;
+mod drill_prior;
 pub use carried_stock::{CARRIED_OUTSIDE_DECLARED, CARRIED_OUTSIDE_NOTED, carried_problems};
 pub(crate) use drill_prior::reads_prior;
 mod plunge_solid;
@@ -285,22 +297,22 @@ mod predrilled_typed;
 pub use predrilled_typed::{TYPED_HOLE_NEEDS_ENTRY, TYPED_HOLE_POCKET_ONLY, TYPED_HOLE_POSED};
 mod predrilled_entry;
 pub mod rest_op;
-pub use rest_op::REST_PREDRILLED;
 pub use predrilled_entry::{PREDRILLED_ONLY_NEEDS_ENTRY, PREDRILLED_ONLY_POCKET_ONLY};
+pub use rest_op::REST_PREDRILLED;
 #[cfg(test)]
-mod rest_op_tests;
+mod authored_law_tests;
 #[cfg(test)]
 mod predrilled_entry_tests;
 #[cfg(test)]
-mod authored_law_tests;
+mod rest_op_tests;
 mod rotary_law;
 mod rotary_window;
 pub(crate) mod spindle_law;
-pub use spindle_law::{spindle_reading, SpindleReading, SPINDLE_TOL};
-mod rotary_gate;
-mod rotary_traverse;
-mod rotary_picks;
+pub use spindle_law::{SPINDLE_TOL, SpindleReading, spindle_reading};
 mod air_law;
+mod rotary_gate;
+mod rotary_picks;
+mod rotary_traverse;
 // #1595: the depth law an Engrave or Trace on the part carries itself.
 pub mod mark_law;
 // #1603: the part a pocket-family op keeps, judged on the op.
@@ -313,8 +325,8 @@ mod air_stock;
 // #1628: the post's live re-judge of the parts `keep_law` keeps.
 pub mod kept_rejudge;
 // #864: what a kind's gouge laws need of its model's fidelity.
-pub(crate) mod fidelity_law;
 mod clearance_stock;
+pub(crate) mod fidelity_law;
 mod first_traverse;
 mod first_traverse_entry;
 mod first_traverse_live;
@@ -325,8 +337,8 @@ pub use first_traverse_live::{
 };
 mod first_traverse_posed;
 mod first_traverse_table;
-mod top_stock;
 mod stock_top_law;
+mod top_stock;
 // #266: a tap judged at its thread's core.
 mod tap_core;
 pub use clearance_stock::{CLEARANCE_STOCK_WARNING, creation_advice as clearance_in_stock_advice};
@@ -334,9 +346,9 @@ pub use clearance_stock::{CLEARANCE_STOCK_WARNING, creation_advice as clearance_
 mod pocket_fit;
 pub use pocket_fit::pocket_fit_advice;
 pub use top_stock::{CARRIED_STOCK_NOTE, TOP_STOCK_WARNING};
-mod turning_credit;
 mod g76_start;
 mod turning_axis;
+mod turning_credit;
 mod turning_feeds;
 mod turning_holder;
 pub(crate) use turning_holder::body_axes as lathe_body_axes;
@@ -346,8 +358,8 @@ mod turning_holder_steel;
 pub use turning_holder_steel::STEEL_UNREAD_NOTE;
 pub(crate) use turning_holder_steel::lathe_steel_hits;
 mod turning_outline;
-mod turning_rapids;
 mod turning_pick_verdict;
+mod turning_rapids;
 pub(crate) use turning_pick_verdict::fixture_pick_links;
 mod turning_pick_steel;
 pub(crate) use turning_pick_steel::picked_tool_steel_hits;

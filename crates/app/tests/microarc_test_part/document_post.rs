@@ -19,7 +19,10 @@ fn executable_lines(path: &Path) -> Vec<String> {
 
 fn regenerate(world: &World, history: &mut History) {
     for (name, _) in setup::operation_order(world) {
-        history.execute(world, GenerateOperation::new(world, &name).expect("regenerate for the selected post"));
+        history.execute(
+            world,
+            GenerateOperation::new(world, &name).expect("regenerate for the selected post"),
+        );
     }
 }
 
@@ -35,23 +38,46 @@ fn wrapped_document_post_matches_the_setup_post() {
 
     posting::post_mounts(&world, &document_nc).expect("explicit document PathPilot posts");
     let mut h = History::default();
-    h.execute(&world, SelectPost::new(&world, PostRef::Builtin).expect("select default Fanuc"));
+    h.execute(
+        &world,
+        SelectPost::new(&world, PostRef::Builtin).expect("select default Fanuc"),
+    );
     regenerate(&world, &mut h);
     let verify = posting::verification_report(&world);
     assert!(verify.problems.is_empty(), "{:?}", verify.problems);
     let refusal = posting::post_mounts(&world, &default_nc).expect_err("Fanuc refuses the wrap");
     assert!(!default_nc.exists(), "a refusal writes no program");
 
-    h.execute(&world, CreateSetup::new(&world, Some("Wrap"), None).expect("create setup"));
-    h.execute(&world, SetSetupPost::new(&world, "Wrap", Some(pathpilot)).expect("select setup PathPilot"));
+    h.execute(
+        &world,
+        CreateSetup::new(&world, Some("Wrap"), None).expect("create setup"),
+    );
+    h.execute(
+        &world,
+        SetSetupPost::new(&world, "Wrap", Some(pathpilot)).expect("select setup PathPilot"),
+    );
     regenerate(&world, &mut h);
     posting::post_mounts(&world, &setup_nc).expect("explicit setup PathPilot posts");
     let document = executable_lines(&document_nc);
     assert_eq!(document, executable_lines(&setup_nc));
     assert!(document.iter().any(|line| line.starts_with("G93 G1")));
-    assert!(document.iter().any(|line| line.split_whitespace().any(|word| word.starts_with('A'))));
-    assert!(!document.iter().any(|line| line.split_whitespace().any(|word| word.starts_with('B'))));
+    assert!(
+        document
+            .iter()
+            .any(|line| line.split_whitespace().any(|word| word.starts_with('A')))
+    );
+    assert!(
+        !document
+            .iter()
+            .any(|line| line.split_whitespace().any(|word| word.starts_with('B')))
+    );
 
-    assert!(refusal.contains("tilted move commands B - the machine states no B rotary"), "{refusal}");
-    assert!(refusal.contains("Fanuc") && refusal.contains("Tormach PathPilot"), "{refusal}");
+    assert!(
+        refusal.contains("tilted move commands B - the machine states no B rotary"),
+        "{refusal}"
+    );
+    assert!(
+        refusal.contains("Fanuc") && refusal.contains("Tormach PathPilot"),
+        "{refusal}"
+    );
 }

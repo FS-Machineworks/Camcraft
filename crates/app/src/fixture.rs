@@ -84,7 +84,8 @@ pub(crate) fn profile_collision_chord_error(world: &World, entity: &Entity) -> f
     if crate::step_source::of(world, entity).is_some() {
         return 0.0;
     }
-    def_of(world, entity).and_then(|d| d.profile)
+    def_of(world, entity)
+        .and_then(|d| d.profile)
         .map_or(0.0, |p| p.collision_chord_error())
 }
 
@@ -99,10 +100,8 @@ pub fn tagged(world: &World, declared: Option<&str>) -> Vec<(String, Entity)> {
         .into_iter()
         .filter(|(_, e)| {
             model::is_fixture(world, e)
-                && setup::effective(
-                    world,
-                    def_of(world, e).and_then(|d| d.setup).as_deref(),
-                ) == want
+                && setup::effective(world, def_of(world, e).and_then(|d| d.setup).as_deref())
+                    == want
         })
         // A tagged entity that is also setup furniture (a hand-corrupted
         // document) is not workholding steel - it is someone's stock.
@@ -134,7 +133,11 @@ pub fn table_of(m: &machine::Machine) -> Option<FixtureBox> {
             .and_then(machine::AxisLimits::program_travel)
     };
     let (x, y, z) = (span("X")?, span("Y")?, span("Z")?);
-    if !(x.0.is_finite() && x.1.is_finite() && y.0.is_finite() && y.1.is_finite() && z.0.is_finite())
+    if !(x.0.is_finite()
+        && x.1.is_finite()
+        && y.0.is_finite()
+        && y.1.is_finite()
+        && z.0.is_finite())
     {
         return None;
     }
@@ -150,7 +153,10 @@ pub fn table_of(m: &machine::Machine) -> Option<FixtureBox> {
 /// [`crate::verify::VerifyContext::fixtures`].
 #[must_use]
 pub fn boxes_for(world: &World, declared: Option<&str>) -> Vec<FixtureBox> {
-    named_boxes_for(world, declared).into_iter().map(|(_, b)| b).collect()
+    named_boxes_for(world, declared)
+        .into_iter()
+        .map(|(_, b)| b)
+        .collect()
 }
 
 /// [`boxes_for`] with each box's name beside it, in the same order: the
@@ -176,10 +182,14 @@ fn steel_box(world: &World, e: &Entity) -> Option<FixtureBox> {
     // broad phase, and never let those facets acquit the resulting box hit.
     let profile_error = profile_collision_chord_error(world, e);
     let imported_error = crate::model_fidelity::chord_of(world, e)
-        .filter(|g| !crate::model_fidelity::is_unknown(*g)).unwrap_or(0.0);
+        .filter(|g| !crate::model_fidelity::is_unknown(*g))
+        .unwrap_or(0.0);
     let g = profile_error.max(imported_error);
     if g == 0.0 {
-        return Some(FixtureBox { min: b.min, max: b.max });
+        return Some(FixtureBox {
+            min: b.min,
+            max: b.max,
+        });
     }
     Some(FixtureBox {
         min: Point3::new(b.min.x - g, b.min.y - g, b.min.z - g),
@@ -192,7 +202,10 @@ fn steel_box(world: &World, e: &Entity) -> Option<FixtureBox> {
 /// those declared fixed, then the machine table - a table never turns.
 /// Both lists together are exactly [`boxes_for`]'s boxes.
 #[must_use]
-pub fn workholding_for(world: &World, declared: Option<&str>) -> (Vec<FixtureBox>, Vec<FixtureBox>) {
+pub fn workholding_for(
+    world: &World,
+    declared: Option<&str>,
+) -> (Vec<FixtureBox>, Vec<FixtureBox>) {
     let (mut turning, mut fixed) = (Vec::new(), Vec::new());
     for_each_workholding_box(world, declared, |_, b, is_fixed| {
         if is_fixed {
@@ -211,7 +224,9 @@ pub(crate) fn for_each_workholding_box(
     mut visit: impl FnMut(&str, FixtureBox, bool),
 ) {
     for (name, e) in tagged(world, declared) {
-        let Some(b) = steel_box(world, &e) else { continue };
+        let Some(b) = steel_box(world, &e) else {
+            continue;
+        };
         visit(&name, b, def_of(world, &e).is_some_and(|d| d.fixed));
     }
     if let Some(table) = table_box(world, declared) {
@@ -224,7 +239,11 @@ pub(crate) fn for_each_workholding_box(
 /// box law passes over, so a law that must not pass it silently names it.
 #[must_use]
 pub fn unreadable_for(world: &World, declared: Option<&str>) -> Vec<String> {
-    tagged(world, declared).into_iter().filter(|(_, e)| steel_box(world, e).is_none()).map(|(n, _)| n).collect()
+    tagged(world, declared)
+        .into_iter()
+        .filter(|(_, e)| steel_box(world, e).is_none())
+        .map(|(n, _)| n)
+        .collect()
 }
 
 /// Every tagged model's world mesh, paired with the very box
@@ -242,7 +261,14 @@ pub fn meshes_for(world: &World, declared: Option<&str>) -> Vec<MeshedFixture> {
         .filter_map(|(name, e)| {
             let b = model::entity_world_aabb(world, &e)?;
             let tris = model::world_facets(world, &e)?;
-            Some(MeshedFixture::new(name, FixtureBox { min: b.min, max: b.max }, tris.into()))
+            Some(MeshedFixture::new(
+                name,
+                FixtureBox {
+                    min: b.min,
+                    max: b.max,
+                },
+                tris.into(),
+            ))
         })
         .collect()
 }
@@ -284,7 +310,9 @@ pub fn rotary_axis_of(
     let flow = matches!(op.params, OpParams::RotaryFlow { .. });
     if !matches!(
         op.params,
-        OpParams::RotaryContour { .. } | OpParams::RotaryParallel { .. } | OpParams::RotaryOffset { .. }
+        OpParams::RotaryContour { .. }
+            | OpParams::RotaryParallel { .. }
+            | OpParams::RotaryOffset { .. }
     ) && !flow
     {
         return None;
@@ -302,9 +330,13 @@ pub fn rotary_axis_of(
         }
         _ => return None,
     };
-    let resolved = crate::rotary_stated::resolve_axis(world, op.setup.as_deref(), &op.params, &facets)?;
+    let resolved =
+        crate::rotary_stated::resolve_axis(world, op.setup.as_deref(), &op.params, &facets)?;
     let ax = resolved.line;
-    Some(camcraft_sim::verify::RotaryAxis { origin: ax.origin, dir: [ax.dir.x, ax.dir.y, ax.dir.z] })
+    Some(camcraft_sim::verify::RotaryAxis {
+        origin: ax.origin,
+        dir: [ax.dir.x, ax.dir.y, ax.dir.z],
+    })
 }
 
 /// Every name that occupies the context: the tagged models, then the
@@ -313,10 +345,12 @@ pub fn rotary_axis_of(
 /// as read-only prose.
 #[must_use]
 pub fn list(world: &World, declared: Option<&str>) -> Vec<String> {
-    let mut out: Vec<String> = tagged(world, declared).into_iter().map(|(n, _)| n).collect();
+    let mut out: Vec<String> = tagged(world, declared)
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
     if table_box(world, declared).is_some() {
         out.push(MACHINE_TABLE.to_string());
     }
     out
 }
-

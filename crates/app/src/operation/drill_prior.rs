@@ -22,7 +22,10 @@ use crate::stock_sim::{Columns, Dexel};
 /// pilot and facing credits are read exactly when no 3+2 frame stands
 /// (`job::collect_job`'s `verify_prior`). A posed op reads none of it.
 pub(crate) fn reads_prior(params: &super::OpParams) -> bool {
-    matches!(params.kind(), super::OpType::Pocket3D | super::OpType::Drill) || params.tilt().is_none()
+    matches!(
+        params.kind(),
+        super::OpType::Pocket3D | super::OpType::Drill
+    ) || params.tilt().is_none()
 }
 
 /// The plan, simulated on first [`PriorCell::get`]. A plan that cannot
@@ -37,7 +40,12 @@ pub struct PriorCell {
 
 impl PriorCell {
     pub(super) fn new(plan: Option<PriorPlan>) -> Self {
-        Self { plan, dex: None, yaw: None, rot_dex: None }
+        Self {
+            plan,
+            dex: None,
+            yaw: None,
+            rot_dex: None,
+        }
     }
 
     pub(super) fn set_yaw(&mut self, origin: [f64; 2], angle_rad: f64) {
@@ -56,7 +64,9 @@ impl PriorCell {
         if let Some(plan) = self.plan.take() {
             match plan.simulate() {
                 Ok(d) => self.dex = Some(d),
-                Err(e) => tracing::warn!("the program ahead could not be cut, the raw stock stands: {e}"),
+                Err(e) => {
+                    tracing::warn!("the program ahead could not be cut, the raw stock stands: {e}")
+                }
             }
         }
         if let Some((origin, angle_rad)) = self.yaw {
@@ -65,7 +75,9 @@ impl PriorCell {
             {
                 match d.rotated_z_conservative(origin, angle_rad) {
                     Ok(r) => self.rot_dex = Some(r),
-                    Err(e) => tracing::warn!("the rotated prior stock could not be built, the raw stock stands: {e}"),
+                    Err(e) => tracing::warn!(
+                        "the rotated prior stock could not be built, the raw stock stands: {e}"
+                    ),
                 }
             }
             return self.rot_dex.as_ref();
@@ -90,7 +102,11 @@ impl PriorRead<'_> {
     pub(super) fn surface(&self, q: Point2, r: f64) -> Option<f64> {
         let r = r + self.dex.cell.abs() * std::f64::consts::FRAC_1_SQRT_2;
         let cols = Columns::of_grid(self.dex);
-        if self.revolved { revolved_surface(&cols, q, r) } else { crate::verify::prior_surface(&cols, q, r) }
+        if self.revolved {
+            revolved_surface(&cols, q, r)
+        } else {
+            crate::verify::prior_surface(&cols, q, r)
+        }
     }
 }
 

@@ -5,9 +5,9 @@
 //! app::sketch_model, app::project, app::stock_sim, app::posting, app::mcp.
 //! Provenance: original fixtures using public DXF group codes and planar geometry.
 
-mod common;
 #[path = "sketch_engrave_trace/avoid.rs"]
 mod avoid;
+mod common;
 #[path = "sketch_engrave_trace/mcp.rs"]
 mod mcp;
 #[path = "sketch_engrave_trace/precision.rs"]
@@ -20,10 +20,15 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{ArcPlane, Move, MoveKind};
-use camcraft_app::commands::{AddTool, CreateOperation, DxfOptions, GenerateOperation, History, ImportDxf, MoveSketch, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, DxfOptions, GenerateOperation, History, ImportDxf, MoveSketch,
+    SetStock,
+};
 use camcraft_app::geometry::Point3;
 use camcraft_app::model;
-use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpStatus, OpType, SrcRef};
+use camcraft_app::operation::{
+    self, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpStatus, OpType, SrcRef,
+};
 use camcraft_app::project;
 use camcraft_app::schema::{Location, Toolpath};
 use camcraft_app::stock::StockShape;
@@ -69,7 +74,10 @@ fn drawing_job_with(stock_height: f64, dxf: &str, options: &DxfOptions) -> (Worl
         dy: 120.0,
         dz: stock_height,
     };
-    history.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
+    history.execute(
+        &world,
+        SetStock::new(&world, shape, Location::default()).expect("stock"),
+    );
     let tool = catalog()
         .into_iter()
         .find(|(n, _)| *n == TOOL)
@@ -80,7 +88,10 @@ fn drawing_job_with(stock_height: f64, dxf: &str, options: &DxfOptions) -> (Worl
         &world,
         ImportDxf::from_bytes(&world, None, "mark.dxf", dxf.as_bytes(), options).expect("import"),
     );
-    history.execute(&world, MoveSketch::new(&world, PROFILE, 16.0, 8.0, 90.0).expect("place"));
+    history.execute(
+        &world,
+        MoveSketch::new(&world, PROFILE, 16.0, 8.0, 90.0).expect("place"),
+    );
     (world, history)
 }
 
@@ -145,13 +156,19 @@ fn add_op(world: &World, history: &mut History, src: SrcRef, params: OpParams) {
 }
 
 fn generated(world: &World, history: &mut History) -> Toolpath {
-    history.execute(world, GenerateOperation::new(world, OP).expect("generate mark"));
+    history.execute(
+        world,
+        GenerateOperation::new(world, OP).expect("generate mark"),
+    );
     let entity = model::find_by_name(world, OP).expect("mark operation");
     model::toolpath_of(world, &entity).expect("mark toolpath")
 }
 
 fn near(actual: f64, expected: f64) {
-    assert!((actual - expected).abs() < EPS, "{actual:.12} should be {expected:.12}");
+    assert!(
+        (actual - expected).abs() < EPS,
+        "{actual:.12} should be {expected:.12}"
+    );
 }
 
 fn near_xy(p: Point3, [x, y]: [f64; 2]) -> bool {
@@ -199,7 +216,10 @@ fn assert_levels(moves: &[Move]) {
             MoveKind::Feed => {
                 near(m.from.z, m.to.z);
                 assert_eq!(m.feed, Some(180.0));
-                assert!([5.8, 5.6, 5.5].iter().any(|z| (m.to.z - z).abs() < EPS), "{m:?}");
+                assert!(
+                    [5.8, 5.6, 5.5].iter().any(|z| (m.to.z - z).abs() < EPS),
+                    "{m:?}"
+                );
             }
             MoveKind::Rapid => {}
         }
@@ -213,7 +233,12 @@ fn assert_levels(moves: &[Move]) {
 
 fn assert_geometry(moves: &[Move], climb: bool) {
     let open_ends = ([7.0, 10.0], [7.0, 18.0], [11.0, 22.0]);
-    let short_end = |angle: f64| [-6.0 - 8.0 * angle.to_radians().sin(), 19.0 + 8.0 * angle.to_radians().cos()];
+    let short_end = |angle: f64| {
+        [
+            -6.0 - 8.0 * angle.to_radians().sin(),
+            19.0 + 8.0 * angle.to_radians().cos(),
+        ]
+    };
 
     for level in [5.8, 5.6, 5.5] {
         let mut lines = [0; 2];
@@ -221,7 +246,10 @@ fn assert_geometry(moves: &[Move], climb: bool) {
         let mut arcs_at = [0; 4];
         let mut circle_direction = None;
         let mut semicircle_ends = [false; 2];
-        for m in moves.iter().filter(|m| m.kind == MoveKind::Feed && (m.to.z - level).abs() < EPS) {
+        for m in moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Feed && (m.to.z - level).abs() < EPS)
+        {
             if let Some(a) = m.arc {
                 assert_eq!(a.plane, ArcPlane::Xy);
                 let (radius, sweep) = a.radius_sweep(m.from, m.to);
@@ -236,14 +264,26 @@ fn assert_geometry(moves: &[Move], climb: bool) {
                     0 => {
                         assert_eq!(a.ccw, !climb, "{m:?}");
                         let (_, middle, end) = open_ends;
-                        assert!(if climb { ends(m, middle, end) } else { ends(m, end, middle) }, "{m:?}");
+                        assert!(
+                            if climb {
+                                ends(m, middle, end)
+                            } else {
+                                ends(m, end, middle)
+                            },
+                            "{m:?}"
+                        );
                     }
                     1 => {
-                        for (reached, p) in semicircle_ends.iter_mut().zip([[13.0, 35.0], [5.0, 35.0]]) {
+                        for (reached, p) in
+                            semicircle_ends.iter_mut().zip([[13.0, 35.0], [5.0, 35.0]])
+                        {
                             *reached |= near_xy(m.from, p) || near_xy(m.to, p);
                         }
                         let middle = a.point_at(m.from, m.to, 0.5).expect("semicircle midpoint");
-                        assert!(m.from.y >= 35.0 - EPS && m.to.y >= 35.0 - EPS && middle.y > 35.0, "{m:?}");
+                        assert!(
+                            m.from.y >= 35.0 - EPS && m.to.y >= 35.0 - EPS && middle.y > 35.0,
+                            "{m:?}"
+                        );
                     }
                     2 => assert_eq!(*circle_direction.get_or_insert(a.ccw), a.ccw, "{m:?}"),
                     3 => assert!(oriented_ends(m, short_end(15.0), short_end(16.0)), "{m:?}"),
@@ -263,10 +303,20 @@ fn assert_geometry(moves: &[Move], climb: bool) {
             }
         }
         assert_eq!(lines, [1; 2], "each source line is cut once at Z={level}");
-        assert_eq!([arcs_at[0], arcs_at[3]], [1; 2], "each short source arc is cut once at Z={level}");
-        assert_eq!(semicircle_ends, [true; 2], "the closed stroke reaches both ends of the semicircle");
+        assert_eq!(
+            [arcs_at[0], arcs_at[3]],
+            [1; 2],
+            "each short source arc is cut once at Z={level}"
+        );
+        assert_eq!(
+            semicircle_ends, [true; 2],
+            "the closed stroke reaches both ends of the semicircle"
+        );
         assert!(arcs_at[2] >= 2, "a full circle needs distinct CL endpoints");
-        for (actual, expected) in sweeps.into_iter().zip([FRAC_PI_2, PI, TAU, 1.0_f64.to_radians()]) {
+        for (actual, expected) in sweeps
+            .into_iter()
+            .zip([FRAC_PI_2, PI, TAU, 1.0_f64.to_radians()])
+        {
             near(actual, expected);
         }
     }
@@ -277,10 +327,19 @@ fn placed_sketch_marks_keep_open_and_closed_arcs_and_retract_between_strokes() {
     for kind in KINDS {
         for climb in [true, false] {
             let (world, mut history) = job(TOP);
-            let src = SrcRef::Selection(vec![layer("closed"), layer("open"), open_pick(&world), layer("short")]);
+            let src = SrcRef::Selection(vec![
+                layer("closed"),
+                layer("open"),
+                open_pick(&world),
+                layer("short"),
+            ]);
             add_op(&world, &mut history, src, params(kind, climb, 0.5, 0.2));
             let mark = generated(&world, &mut history);
-            assert!(mark.warnings.iter().all(|w| !w.blocks_post()), "{kind:?}: {:?}", mark.warnings);
+            assert!(
+                mark.warnings.iter().all(|w| !w.blocks_post()),
+                "{kind:?}: {:?}",
+                mark.warnings
+            );
             assert_levels(&mark.path.moves);
             assert_geometry(&mark.path.moves, climb);
         }
@@ -296,7 +355,8 @@ fn sketch_pick_placement_and_path_reopen_and_post_without_a_part() {
         let before = generated(&world, &mut history);
 
         let fresh = new_world();
-        project::open(&fresh, &project::save_text(&world).expect("save project")).expect("reopen project");
+        project::open(&fresh, &project::save_text(&world).expect("save project"))
+            .expect("reopen project");
         assert!(!sketch_model::has_part(&fresh));
         let entity = model::find_by_name(&fresh, OP).expect("reopened operation");
         let op = model::operation_of(&fresh, &entity).expect("operation");
@@ -309,8 +369,16 @@ fn sketch_pick_placement_and_path_reopen_and_post_without_a_part() {
         assert_eq!(before.path.moves, after.path.moves);
 
         let report = posting::verification_report(&fresh);
-        assert!(report.problems.is_empty(), "{kind:?}: {:?}", report.problems);
-        assert!(report.not_judged.is_none(), "{kind:?}: {:?}", report.not_judged);
+        assert!(
+            report.problems.is_empty(),
+            "{kind:?}: {:?}",
+            report.problems
+        );
+        assert!(
+            report.not_judged.is_none(),
+            "{kind:?}: {:?}",
+            report.not_judged
+        );
         let sim = stock_sim::simulate_document(&fresh).expect("stock sim with no part");
         assert_eq!(sim.dev.gouge_cells, 0);
         assert!(
@@ -320,12 +388,15 @@ fn sketch_pick_placement_and_path_reopen_and_post_without_a_part() {
 
         let post = posting::post_setup_unwritten(&fresh).expect("post sketch mark");
         assert!(
-            post.program
-                .lines()
-                .any(|l| l.split_whitespace().any(|word| matches!(word, "G02" | "G2"))),
+            post.program.lines().any(|l| l
+                .split_whitespace()
+                .any(|word| matches!(word, "G02" | "G2"))),
             "the reversed quarter-circle posts as a clockwise arc: {}",
             post.program
         );
-        common::write_golden("sketch_engrave_trace.cl", &common::gen_to_cltext(&before.path));
+        common::write_golden(
+            "sketch_engrave_trace.cl",
+            &common::gen_to_cltext(&before.path),
+        );
     }
 }

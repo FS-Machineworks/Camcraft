@@ -58,7 +58,11 @@ mod tests {
     /// One part facet whose top vertex stands at Z 10.
     fn part() -> Vec<Triangle> {
         let p = Point3::new;
-        vec![Triangle::new(p(0.0, 0.0, 0.0), p(10.0, 0.0, 0.0), p(0.0, 10.0, 10.0))]
+        vec![Triangle::new(
+            p(0.0, 0.0, 0.0),
+            p(10.0, 0.0, 0.0),
+            p(0.0, 10.0, 10.0),
+        )]
     }
 
     fn pass(z: f64) -> Toolpath {
@@ -80,10 +84,22 @@ mod tests {
         assert_eq!(t.notes.len(), 1);
         // Between the part top and the stock top: it may cut stock, so
         // no proof and no note.
-        assert!(air_noted(pass(11.0), Mode::Envelope, &f, 12.0, &geom()).notes.is_empty());
+        assert!(
+            air_noted(pass(11.0), Mode::Envelope, &f, 12.0, &geom())
+                .notes
+                .is_empty()
+        );
         // Down at the part: it cuts.
-        assert!(air_noted(pass(5.0), Mode::Envelope, &f, 12.0, &geom()).notes.is_empty());
+        assert!(
+            air_noted(pass(5.0), Mode::Envelope, &f, 12.0, &geom())
+                .notes
+                .is_empty()
+        );
         // Not a finish: the other kinds' air is their own laws' matter.
-        assert!(air_noted(pass(15.0), Mode::Boundary, &f, 12.0, &geom()).notes.is_empty());
+        assert!(
+            air_noted(pass(15.0), Mode::Boundary, &f, 12.0, &geom())
+                .notes
+                .is_empty()
+        );
     }
 }

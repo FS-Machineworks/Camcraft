@@ -8,7 +8,7 @@
 
 use flecs_ecs::prelude::World;
 
-use super::{op_kind_of, operation_for, Pocket};
+use super::{Pocket, op_kind_of, operation_for};
 use crate::model;
 use crate::operation::{self, KindInfo, OpParams, SrcRef};
 
@@ -29,7 +29,12 @@ pub struct Planned {
 ///
 /// # Errors
 /// A feature with no usable depth or width (`operation_for`).
-pub fn plan_operation(world: &World, p: &Pocket, tool: &str, name: Option<&str>) -> Result<Planned, String> {
+pub fn plan_operation(
+    world: &World,
+    p: &Pocket,
+    tool: &str,
+    name: Option<&str>,
+) -> Result<Planned, String> {
     let kind = op_kind_of(p) as usize;
     let mut base = operation::seed_params(kind);
     if let Some(t) = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)) {
@@ -45,5 +50,10 @@ pub fn plan_operation(world: &World, p: &Pocket, tool: &str, name: Option<&str>)
             .find(|c| model::name_is_free(world, c))
             .unwrap_or_else(|| label.to_owned()),
     };
-    Ok(Planned { name, label, src, params })
+    Ok(Planned {
+        name,
+        label,
+        src,
+        params,
+    })
 }

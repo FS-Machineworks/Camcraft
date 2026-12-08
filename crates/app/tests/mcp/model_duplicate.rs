@@ -155,7 +155,10 @@ fn a_missing_unrelated_source_does_not_block_a_free_explicit_import_name() {
         "import_model",
         json!({ "path": fresh.display().to_string(), "name": "Part" }),
     );
-    assert!(refused.contains("cannot resolve linked model path"), "{refused}");
+    assert!(
+        refused.contains("cannot resolve linked model path"),
+        "{refused}"
+    );
 }
 
 #[test]

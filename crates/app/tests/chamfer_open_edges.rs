@@ -10,10 +10,10 @@
 mod area_support;
 mod common;
 // #4735: an open run that ends at a wall is refused by name.
-#[path = "chamfer_open_edges/wall.rs"]
-mod wall;
 #[path = "chamfer_open_edges/picks.rs"]
 mod picks;
+#[path = "chamfer_open_edges/wall.rs"]
+mod wall;
 // #5621: Top Z above the picked edge reads the wall under that edge.
 #[path = "chamfer_open_edges/lifted.rs"]
 mod lifted;
@@ -175,8 +175,7 @@ fn a_selected_open_edge_offsets_by_the_minimum_radius() {
         .filter(|m| m.kind == MoveKind::Feed && (m.to.z - 7.0).abs() < 1e-9)
         .collect();
     assert!(
-        tip.iter()
-            .any(|m| (m.to.y - 22.0).abs() < 1e-9),
+        tip.iter().any(|m| (m.to.y - 22.0).abs() < 1e-9),
         "the axis is 2 mm beyond the selected north wall: {tip:?}"
     );
     assert!(
@@ -260,10 +259,7 @@ fn open_chamfer_runs_with_boundary_area_settings_refuse_by_name() {
     );
     o.tool = CONE.into();
     let why = run(&w, &o).expect_err("Boundary settings cannot shape open chamfer runs");
-    assert!(
-        why.contains("Boundary settings shape an area"),
-        "{why}"
-    );
+    assert!(why.contains("Boundary settings shape an area"), "{why}");
     assert!(why.contains("open chamfer runs"), "{why}");
     assert!(why.contains("reset them"), "{why}");
 }

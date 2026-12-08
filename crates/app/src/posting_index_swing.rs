@@ -136,7 +136,12 @@ pub(super) enum Verdict {
     /// first rotary whose one is unstated or garbled), and whether another
     /// rotary also turns the work (then lines move: the sweep is taken
     /// about the WCS origin, which every line passes through).
-    Judged { letter: String, line: [f64; 3], nose: Result<f64, Nose>, stacked: bool },
+    Judged {
+        letter: String,
+        line: [f64; 3],
+        nose: Result<f64, Nose>,
+        stacked: bool,
+    },
     /// A rotary turning the work about a line nobody stated (#813).
     Unlined(String),
     /// A rotary turning the work about a leaning or garbled line (#818).
@@ -152,7 +157,10 @@ pub(super) enum Verdict {
 /// it passed through the origin.
 #[must_use]
 pub fn off_origin(a: &crate::machine::AxisLimits) -> bool {
-    [a.pivot, a.offset].iter().flatten().any(|v| v.iter().any(|c| !(c.is_finite() && c.abs() <= 1e-9)))
+    [a.pivot, a.offset]
+        .iter()
+        .flatten()
+        .any(|v| v.iter().any(|c| !(c.is_finite() && c.abs() <= 1e-9)))
 }
 
 /// Why a judged rotary's `nose_to_axis` cannot be used: its letter.
@@ -165,7 +173,11 @@ pub(super) enum Nose {
 /// leaning line refuses first, then every horizontal one is judged;
 /// vertical ones alone are safe. None when nothing needs judging.
 pub(super) fn verdict(m: &crate::machine::Machine) -> Option<Verdict> {
-    let turning: Vec<_> = m.axes.iter().filter(|a| a.rotary && a.turns_part == Some(true)).collect();
+    let turning: Vec<_> = m
+        .axes
+        .iter()
+        .filter(|a| a.rotary && a.turns_part == Some(true))
+        .collect();
     let lines: Vec<_> = turning.iter().map(|a| (*a, rotary_line(a))).collect();
     if let Some((a, _)) = lines.iter().find(|(_, l)| *l == RotaryLine::Unknown) {
         return Some(Verdict::Unlined(a.name.clone()));
@@ -177,7 +189,10 @@ pub(super) fn verdict(m: &crate::machine::Machine) -> Option<Verdict> {
     // level one, or any line of two turning rotaries, is read through the
     // WCS origin.
     let stacked = turning.len() > 1;
-    if let Some((a, _)) = lines.iter().find(|(a, l)| off_origin(a) && (stacked || *l != RotaryLine::Vertical)) {
+    if let Some((a, _)) = lines
+        .iter()
+        .find(|(a, l)| off_origin(a) && (stacked || *l != RotaryLine::Vertical))
+    {
         return Some(Verdict::OffOrigin(a.name.clone()));
     }
     let level: Vec<_> = lines
@@ -197,7 +212,12 @@ pub(super) fn verdict(m: &crate::machine::Machine) -> Option<Verdict> {
             (e, _) => e,
         };
     }
-    Some(Verdict::Judged { letter: first.name.clone(), line, nose, stacked })
+    Some(Verdict::Judged {
+        letter: first.name.clone(),
+        line,
+        nose,
+        stacked,
+    })
 }
 
 /// The angle an op indexes to about `line` (horizontal, unit): the
@@ -209,7 +229,9 @@ pub(super) fn index_angle(path: &crate::cl::Toolpath, line: [f64; 3]) -> f64 {
     path.moves
         .iter()
         .find_map(|mv| mv.axis.filter(|a| !crate::cl::is_vertical(a)))
-        .map_or(0.0, |t| (t[0] * side[0] + t[1] * side[1]).atan2(t[2]).to_degrees())
+        .map_or(0.0, |t| {
+            (t[0] * side[0] + t[1] * side[1]).atan2(t[2]).to_degrees()
+        })
 }
 
 /// The distance of `p - origin` from the line through `origin` along
@@ -219,7 +241,11 @@ fn distance(p: [f64; 3], origin: [f64; 3], line: Option<[f64; 3]>) -> f64 {
     match line {
         None => v[0].hypot(v[1]).hypot(v[2]),
         Some(u) => {
-            let c = [v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]];
+            let c = [
+                v[1] * u[2] - v[2] * u[1],
+                v[2] * u[0] - v[0] * u[2],
+                v[0] * u[1] - v[1] * u[0],
+            ];
             c[0].hypot(c[1]).hypot(c[2])
         }
     }
@@ -267,7 +293,11 @@ pub(super) fn highest(world: &World, declared: Option<&str>, origin: [f64; 3]) -
         for t in setup_align::facets_in(world, &e, declared).unwrap_or_default() {
             for p in [t.a, t.b, t.c] {
                 let h = p.z - origin[2];
-                top = if h.is_finite() { top.max(h) } else { f64::INFINITY };
+                top = if h.is_finite() {
+                    top.max(h)
+                } else {
+                    f64::INFINITY
+                };
             }
         }
     }
@@ -276,19 +306,33 @@ pub(super) fn highest(world: &World, declared: Option<&str>, origin: [f64; 3]) -
 
 /// The farthest point of the setup's turning bodies from `line` (or,
 /// None, from `origin`), and their span along it.
-pub(super) fn swept(world: &World, declared: Option<&str>, origin: [f64; 3], line: Option<[f64; 3]>) -> Swept {
+pub(super) fn swept(
+    world: &World,
+    declared: Option<&str>,
+    origin: [f64; 3],
+    line: Option<[f64; 3]>,
+) -> Swept {
     let mut out = Swept { r: 0.0, span: None };
     for e in turning_bodies(world, declared) {
         for t in setup_align::facets_in(world, &e, declared).unwrap_or_default() {
             for p in [t.a, t.b, t.c] {
                 // A vertex nobody can place sweeps without bound: refused.
                 let d = distance([p.x, p.y, p.z], origin, line);
-                out.r = if d.is_finite() { out.r.max(d) } else { f64::INFINITY };
+                out.r = if d.is_finite() {
+                    out.r.max(d)
+                } else {
+                    f64::INFINITY
+                };
                 if let Some(u) = line {
-                    let a = (p.x - origin[0]) * u[0] + (p.y - origin[1]) * u[1] + (p.z - origin[2]) * u[2];
+                    let a = (p.x - origin[0]) * u[0]
+                        + (p.y - origin[1]) * u[1]
+                        + (p.z - origin[2]) * u[2];
                     // A non-finite one already made `r` infinite: every check strikes.
                     if a.is_finite() {
-                        out.span = Some(out.span.map_or((a, a), |(lo, hi): (f64, f64)| (lo.min(a), hi.max(a))));
+                        out.span = Some(
+                            out.span
+                                .map_or((a, a), |(lo, hi): (f64, f64)| (lo.min(a), hi.max(a))),
+                        );
                     }
                 }
             }
@@ -316,19 +360,29 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
             .is_some_and(|op| crate::setup_post_options::of(world, op.setup.as_deref()).skip_stops)
     })
     .and_then(|mut a| super::setup_change::fold(world, &ops, &mut a, false).map(|_| a));
-    let stops_after =
-        |name: &str| afters.as_ref().map_or(true, |a| a.get(name).is_some_and(|x| *x != crate::post::AfterOperation::None));
+    let stops_after = |name: &str| {
+        afters.as_ref().map_or(true, |a| {
+            a.get(name)
+                .is_some_and(|x| *x != crate::post::AfterOperation::None)
+        })
+    };
     let mut last_name: Option<String> = None;
     for (name, e) in ops {
-        let after_stop = last_name.replace(name.clone()).is_some_and(|p| stops_after(&p));
-        let Some(op) = model::operation_of(world, &e) else { continue };
+        let after_stop = last_name
+            .replace(name.clone())
+            .is_some_and(|p| stops_after(&p));
+        let Some(op) = model::operation_of(world, &e) else {
+            continue;
+        };
         // A tool change comes before each op whose tool is not the last op's.
         let changed = last_tool.as_deref() != Some(op.tool.as_str());
         last_tool = Some(op.tool.clone());
         // ...with the table where the last op's setup turned it (None: the first op).
         let left_in = last_setup.replace(op.setup.clone());
         let left_in = if after_stop { None } else { left_in };
-        let Some(m) = crate::machine::of_setup(world, op.setup.as_deref()).1 else { continue };
+        let Some(m) = crate::machine::of_setup(world, op.setup.as_deref()).1 else {
+            continue;
+        };
         let (letter, line, nose, stacked) = match verdict(&m) {
             None => continue,
             Some(Verdict::Unlined(r)) => {
@@ -358,7 +412,12 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
                 ));
                 continue;
             }
-            Some(Verdict::Judged { letter, line, nose, stacked }) => (letter, line, nose, stacked),
+            Some(Verdict::Judged {
+                letter,
+                line,
+                nose,
+                stacked,
+            }) => (letter, line, nose, stacked),
         };
         let a = model::toolpath_of(world, &e).map_or(0.0, |c| index_angle(&c.path, line));
         // #821: a rotary raised by a stack is judged from its raised line.
@@ -369,7 +428,9 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
                 // past the machine's own, or past the machine's less the
                 // stack the setup models.
                 let checked = match nose {
-                    Ok(n) if n.is_finite() => crate::rotary_stack::check_stated(world, op.setup.as_deref(), v, n),
+                    Ok(n) if n.is_finite() => {
+                        crate::rotary_stack::check_stated(world, op.setup.as_deref(), v, n)
+                    }
                     _ => Ok(()),
                 };
                 if let Err(why) = checked {
@@ -379,11 +440,18 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
                     ));
                     continue;
                 }
-                (Ok(v), format!(" (the setup's stated nose_to_axis {v:.3} mm)"))
+                (
+                    Ok(v),
+                    format!(" (the setup's stated nose_to_axis {v:.3} mm)"),
+                )
             }
             Rise::Stack(s) => (
                 nose.map(|n| n - s.thickness),
-                format!(" (nose_to_axis less the {:.3} mm stack under the rotary: {})", s.thickness, s.describe()),
+                format!(
+                    " (nose_to_axis less the {:.3} mm stack under the rotary: {})",
+                    s.thickness,
+                    s.describe()
+                ),
             ),
             Rise::Refused(why) => {
                 out.push(format!(
@@ -393,7 +461,13 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
                 continue;
             }
         };
-        let finite = |n: f64| if n.is_finite() { Ok(n) } else { Err(Nose::NotFinite(letter.clone())) };
+        let finite = |n: f64| {
+            if n.is_finite() {
+                Ok(n)
+            } else {
+                Err(Nose::NotFinite(letter.clone()))
+            }
+        };
         let nose = match nose.and_then(finite) {
             Ok(n) => n,
             Err(Nose::NotFinite(r)) => {
@@ -421,12 +495,19 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
             continue;
         }
         // A lost tool is the machine clause's refusal, by name, already.
-        let Some(tool_e) = model::find_by_name(world, &op.tool) else { continue };
-        let Some(tool) = model::tool_of(world, &tool_e) else { continue };
+        let Some(tool_e) = model::find_by_name(world, &op.tool) else {
+            continue;
+        };
+        let Some(tool) = model::tool_of(world, &tool_e) else {
+            continue;
+        };
         let tool = match crate::tool_body::judged(world, &tool_e, tool) {
             Ok((t, _)) => t,
             Err(why) => {
-                out.push(format!("{name}: tool {}: {why} - the {letter} index clearance cannot be judged", op.tool));
+                out.push(format!(
+                    "{name}: tool {}: {why} - the {letter} index clearance cannot be judged",
+                    op.tool
+                ));
                 continue;
             }
         };
@@ -434,7 +515,13 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
         let (_, origin) = super::wcs_context(world, op.setup.as_deref());
         // Two rotaries turning the work move each other's lines: only the
         // distance from the WCS origin, on every line, survives both turns.
-        let swept = swept(world, op.setup.as_deref(), origin, (!stacked).then_some(line)).r;
+        let swept = swept(
+            world,
+            op.setup.as_deref(),
+            origin,
+            (!stacked).then_some(line),
+        )
+        .r;
         let tip = nose - len;
         let clearance = tip - swept;
         if !(clearance.is_finite() && clearance >= MARGIN_MM) {
@@ -459,16 +546,30 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
             let at = nose - (drop + len).max(reach);
             let (under, work) = match &left_in {
                 Some(prev) => {
-                    let h = highest(world, prev.as_deref(), super::wcs_context(world, prev.as_deref()).1);
-                    let held = prev.as_deref().map_or_else(|| "the setup".to_string(), |s| format!("setup {s}"));
+                    let h = highest(
+                        world,
+                        prev.as_deref(),
+                        super::wcs_context(world, prev.as_deref()).1,
+                    );
+                    let held = prev
+                        .as_deref()
+                        .map_or_else(|| "the setup".to_string(), |s| format!("setup {s}"));
                     (h, format!("stand {h:.3} mm above it as {held} holds them"))
                 }
                 None => (
                     swept,
                     format!(
                         "sweep {swept:.3} mm{}{}",
-                        if stacked { " (from the WCS origin: more than one rotary turns the work)" } else { "" },
-                        if after_stop { " (after a stop: the table may have moved)" } else { "" }
+                        if stacked {
+                            " (from the WCS origin: more than one rotary turns the work)"
+                        } else {
+                            ""
+                        },
+                        if after_stop {
+                            " (after a stop: the table may have moved)"
+                        } else {
+                            ""
+                        }
                     ),
                 ),
             };

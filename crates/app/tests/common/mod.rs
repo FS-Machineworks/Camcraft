@@ -45,7 +45,10 @@ pub fn create_past_the_tool_law(
     params: OpParams,
 ) {
     let refused = CreateOperation::new(world, name, tool, src.clone(), params.clone());
-    assert!(refused.is_err(), "the tool law must refuse '{tool}' for {name} at the door");
+    assert!(
+        refused.is_err(),
+        "the tool law must refuse '{tool}' for {name} at the door"
+    );
     let entity = model::find_by_name(world, tool).expect("the tool is on the rack");
     let own = model::tool_of(world, &entity).expect("a tool definition");
     let info = params.kind().info();
@@ -55,9 +58,18 @@ pub fn create_past_the_tool_law(
         .find(|t| info.accepts(t.kind))
         .expect("the catalog holds a fitting tool for every kind");
     history.execute(world, DeleteTool::new(world, tool).expect("delete"));
-    history.execute(world, AddTool::new(world, tool, stand_in).expect("stand-in"));
-    history.execute(world, CreateOperation::new(world, name, tool, src, params).expect("create"));
-    history.execute(world, DeleteTool::new(world, tool).expect("delete stand-in"));
+    history.execute(
+        world,
+        AddTool::new(world, tool, stand_in).expect("stand-in"),
+    );
+    history.execute(
+        world,
+        CreateOperation::new(world, name, tool, src, params).expect("create"),
+    );
+    history.execute(
+        world,
+        DeleteTool::new(world, tool).expect("delete stand-in"),
+    );
     history.execute(world, AddTool::new(world, tool, own).expect("restore"));
 }
 
@@ -133,7 +145,10 @@ pub fn gen_to_cltext(t: &Toolpath) -> String {
     } else {
         1
     };
-    let mut s = format!("; HSMW-CL v{version} scale={CL_SCALE}mm moves={}\n", t.len());
+    let mut s = format!(
+        "; HSMW-CL v{version} scale={CL_SCALE}mm moves={}\n",
+        t.len()
+    );
     match t.start() {
         Some(p) => s.push_str(&format!("START {} {} {}\n", q(p.x), q(p.y), q(p.z))),
         None => s.push_str("START\n"),
@@ -223,7 +238,9 @@ pub fn gen_to_cltext(t: &Toolpath) -> String {
 }
 
 fn golden_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("golden")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("golden")
 }
 
 /// Compare `text` against `tests/golden/<name>`; with WRITE_GOLDEN set in
@@ -242,7 +259,10 @@ pub fn write_golden(name: &str, text: &str) {
         return;
     }
     let want = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!("cannot read golden {}: {e}; create it with WRITE_GOLDEN=1 cargo test", path.display())
+        panic!(
+            "cannot read golden {}: {e}; create it with WRITE_GOLDEN=1 cargo test",
+            path.display()
+        )
     });
     // A working copy checked out under git core.autocrlf carries CRLF where
     // the generator writes LF. The toolpath is compared byte-exactly; the
@@ -250,7 +270,12 @@ pub fn write_golden(name: &str, text: &str) {
     // the generator's convention before comparing. Content regressions still
     // fail identically - only `\r\n` -> `\n` is absorbed.
     let want = want.replace("\r\n", "\n");
-    assert_eq!(want, text, "golden {} is stale; regenerate with WRITE_GOLDEN=1 cargo test", path.display());
+    assert_eq!(
+        want,
+        text,
+        "golden {} is stale; regenerate with WRITE_GOLDEN=1 cargo test",
+        path.display()
+    );
 }
 
 /// The text a posted golden of a hand-built posting fixture (no

@@ -50,7 +50,8 @@ pub(super) fn claim_number(
         return Ok(n);
     }
     let taken: Vec<u32> = owners.iter().map(|(_, n)| *n).collect();
-    let n = crate::tool_reservations::allocate(world, name, kind, &taken).map_err(CommandError::Invalid)?;
+    let n = crate::tool_reservations::allocate(world, name, kind, &taken)
+        .map_err(CommandError::Invalid)?;
     owners.push((name.to_owned(), n));
     Ok(n)
 }

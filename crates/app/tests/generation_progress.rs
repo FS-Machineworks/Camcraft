@@ -12,10 +12,13 @@
 
 mod pocket_support;
 
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, GenerationProgress, History, ImportModel, SetStock, StagedGeneration};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, GenerationProgress, History, ImportModel,
+    SetStock, StagedGeneration,
+};
 use camcraft_app::links::Links;
 use camcraft_app::machining2d::{AdaptiveMethod, PocketStrategy};
 use camcraft_app::machining3d::Entry3D;
@@ -35,8 +38,24 @@ fn job() -> World {
     let mut h = History::default();
     let part = block_with_pocket(30.0, 20.0, &rounded_rect(17.0, 8.0, 0.0, 1), 14.0, 20.0);
     h.execute(&world, ImportModel::from_mesh("part", part));
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 40.0, dz: 20.0 }, Default::default()).expect("stock"));
-    let t = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 60.0,
+                dy: 40.0,
+                dz: 20.0,
+            },
+            Default::default(),
+        )
+        .expect("stock"),
+    );
+    let t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, t).expect("tool"));
     let params = OpParams::Pocket3D {
         pass_start: Default::default(),
@@ -61,7 +80,11 @@ fn job() -> World {
         method: AdaptiveMethod::Spiral,
         picks: Default::default(),
     };
-    h.execute(&world, CreateOperation::new(&world, "R1", TOOL, SrcRef::Entity("part".into()), params).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "R1", TOOL, SrcRef::Entity("part".into()), params)
+            .expect("create"),
+    );
     world
 }
 
@@ -97,7 +120,9 @@ fn a_cancelled_generation_refuses_with_no_path_and_never_reads_complete() {
     let result = StagedGeneration::new(&world, "R1")
         .expect("stages")
         .finish_watched(Arc::new(AtomicBool::new(true)), Arc::clone(&progress));
-    let Err(err) = result else { panic!("a cancelled job must refuse") };
+    let Err(err) = result else {
+        panic!("a cancelled job must refuse")
+    };
     assert!(err.to_string().contains("cancelled"), "{err}");
     let r = progress.reading();
     assert!(!r.complete, "a cancel is never a complete result");

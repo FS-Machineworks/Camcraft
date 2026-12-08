@@ -52,7 +52,12 @@ pub(super) fn open_footprint(
     } else {
         slice::project(neighbours, FOOTPRINT_SAMPLES).map_err(from_slice)?
     };
-    let band = machining3d::stock_band(r, air) + if air && leave.is_finite() { leave.max(0.0) } else { 0.0 };
+    let band = machining3d::stock_band(r, air)
+        + if air && leave.is_finite() {
+            leave.max(0.0)
+        } else {
+            0.0
+        };
     machining3d::open_sides(&region, r, &keep_out, stock, band)
 }
 
@@ -78,7 +83,11 @@ pub(super) fn air_band_refusal(
     if fixtures.is_empty() {
         return Ok(());
     }
-    let reach = if leave.is_finite() && leave > 0.0 { footprint.offset(-leave)? } else { footprint.clone() };
+    let reach = if leave.is_finite() && leave > 0.0 {
+        footprint.offset(-leave)?
+    } else {
+        footprint.clone()
+    };
     let band = reach.difference(stock)?;
     if band.is_empty() {
         return Ok(());
@@ -91,7 +100,9 @@ pub(super) fn air_band_refusal(
         let (x0, x1) = (b.min.x.min(b.max.x) - t, b.max.x.max(b.min.x) + t);
         let (y0, y1) = (b.min.y.min(b.max.y) - t, b.max.y.max(b.min.y) + t);
         if ![x0, x1, y0, y1].iter().all(|v| v.is_finite()) {
-            return Err(GenError::Invalid(format!("the fixture '{name}' has a box that cannot be read, so the air band cannot be judged against it")));
+            return Err(GenError::Invalid(format!(
+                "the fixture '{name}' has a box that cannot be read, so the air band cannot be judged against it"
+            )));
         }
         let rect = Region::new(vec![Loop::new(vec![
             Point2::new(x0, y0),
@@ -101,11 +112,16 @@ pub(super) fn air_band_refusal(
         ])?])?;
         if !band.intersect(&rect)?.is_empty() {
             let (who, way) = if rings {
-                ("a tool that is not centre-cutting, on rings started Outside,", "use a centre-cutting tool, or set Pass start to Inside or Auto")
+                (
+                    "a tool that is not centre-cutting, on rings started Outside,",
+                    "use a centre-cutting tool, or set Pass start to Inside or Auto",
+                )
             } else {
                 ("the Adaptive strategy", "select the Offset rings strategy")
             };
-            return Err(GenError::Invalid(format!("{who} {AIR_BAND_FIXTURE} '{name}' - move the fixture out of that band, or {way}")));
+            return Err(GenError::Invalid(format!(
+                "{who} {AIR_BAND_FIXTURE} '{name}' - move the fixture out of that band, or {way}"
+            )));
         }
     }
     Ok(())
@@ -124,15 +140,20 @@ mod law {
 
     fn square(h: f64) -> Region {
         let p = |x: f64, y: f64| Point2::new(x, y);
-        Region::new(vec![Loop::new(vec![p(-h, -h), p(h, -h), p(h, h), p(-h, h)]).expect("loop")]).expect("region")
+        Region::new(vec![
+            Loop::new(vec![p(-h, -h), p(h, -h), p(h, h), p(-h, h)]).expect("loop"),
+        ])
+        .expect("region")
     }
 
     #[test]
     fn a_tilted_whole_model_refuses_by_name() {
         let src = SrcRef::Entity("part".into());
-        let err = open_footprint(square(10.0), true, true, &src, &[], None, 3.0, false, 0.0).expect_err("a tilted whole model refuses");
+        let err = open_footprint(square(10.0), true, true, &src, &[], None, 3.0, false, 0.0)
+            .expect_err("a tilted whole model refuses");
         assert!(err.to_string().contains("tilted (3+2) plane"), "{err}");
-        let picked = open_footprint(square(10.0), false, true, &src, &[], None, 3.0, false, 0.0).expect("a picked region stays as given");
+        let picked = open_footprint(square(10.0), false, true, &src, &[], None, 3.0, false, 0.0)
+            .expect("a picked region stays as given");
         assert!((picked.area().abs() - 400.0).abs() < 1e-6);
     }
 }

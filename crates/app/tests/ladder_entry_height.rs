@@ -32,7 +32,9 @@
 //! Lane shape: all tests here run in seconds.
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::drilling::Hole;
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube, feature};
@@ -68,7 +70,10 @@ fn block_with_hole() -> Mesh {
         f.push(Triangle::new(a, c, d));
     };
     let mut f = Vec::new();
-    let outer = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, MOUTH));
+    let outer = cube(
+        Point3::new(-20.0, -20.0, 0.0),
+        Point3::new(20.0, 20.0, MOUTH),
+    );
     f.extend(outer.facets[4..12].iter().cloned());
     let o = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
     let i = [(-H, -H), (H, -H), (H, H), (-H, H)];
@@ -90,10 +95,21 @@ fn scene(lift: f64) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", block_with_hole()));
-    let loc = Location { pos: Point3::new(0.0, 0.0, -10.0), ..Default::default() };
-    let shape = StockShape::Box { dx: 60.0, dy: 60.0, dz: MOUTH + 10.0 + lift };
+    let loc = Location {
+        pos: Point3::new(0.0, 0.0, -10.0),
+        ..Default::default()
+    };
+    let shape = StockShape::Box {
+        dx: 60.0,
+        dy: 60.0,
+        dz: MOUTH + 10.0 + lift,
+    };
     h.execute(&world, SetStock::new(&world, shape, loc).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     (world, h)
 }
@@ -107,19 +123,31 @@ fn floor_pick(world: &World) -> SrcRef {
         .iter()
         .filter(|face| face.normal[2] > 0.99)
         .find(|face| {
-            face.loops.iter().filter(|l| l.kind == feature::LoopKind::Outer).any(|l| {
-                l.verts
-                    .iter()
-                    .filter_map(|&v| f.verts.get(v as usize))
-                    .all(|p| (p[2] - FLOOR).abs() < 1e-4 && p[0].abs() <= H + 1e-4 && p[1].abs() <= H + 1e-4)
-            })
+            face.loops
+                .iter()
+                .filter(|l| l.kind == feature::LoopKind::Outer)
+                .any(|l| {
+                    l.verts
+                        .iter()
+                        .filter_map(|&v| f.verts.get(v as usize))
+                        .all(|p| {
+                            (p[2] - FLOOR).abs() < 1e-4
+                                && p[0].abs() <= H + 1e-4
+                                && p[1].abs() <= H + 1e-4
+                        })
+                })
         })
         .expect("the floor face");
-    SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(face.id) }])
+    SrcRef::Selection(vec![GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Face(face.id),
+    }])
 }
 
 fn pocket() -> OpParams {
-    OpParams::Pocket { pass_start: Default::default(), rest: None,
+    OpParams::Pocket {
+        pass_start: Default::default(),
+        rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         stepover: 3.0,
@@ -162,7 +190,14 @@ fn bore() -> OpParams {
         plunge_feed: 150.0,
         climb: true,
         tolerance: 0.01,
-        holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius: 8.0, entry_z: MOUTH, floor_z: FLOOR, through: false, stepped: false }],
+        holes: vec![Hole {
+            xy: Point2::new(0.0, 0.0),
+            radius: 8.0,
+            entry_z: MOUTH,
+            floor_z: FLOOR,
+            through: false,
+            stepped: false,
+        }],
         picks: Default::default(),
     }
 }
@@ -188,7 +223,8 @@ fn contour() -> OpParams {
         tab_height: 0.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -201,7 +237,8 @@ fn contour() -> OpParams {
 fn face() -> OpParams {
     OpParams::Face {
         holes: Default::default(),
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         stepover: 5.0,
         clearance_z: Height::fixed(40.0),
@@ -234,20 +271,41 @@ fn run(kind: Kind, lift: f64, faced: bool) -> ((usize, f64), Vec<Warning>, Resul
         Kind::Contour => (SrcRef::Entity("part".into()), contour()),
     };
     if faced {
-        h.execute(&world, CreateOperation::new(&world, "Op1Face", TOOL, SrcRef::Stock, face()).expect("create face"));
-        h.execute(&world, GenerateOperation::new(&world, "Op1Face").expect("generate face"));
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "Op1Face", TOOL, SrcRef::Stock, face())
+                .expect("create face"),
+        );
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "Op1Face").expect("generate face"),
+        );
     }
-    h.execute(&world, CreateOperation::new(&world, "Op2", TOOL, src, params).expect("create op"));
-    h.execute(&world, GenerateOperation::new(&world, "Op2").expect("generate op"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Op2", TOOL, src, params).expect("create op"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Op2").expect("generate op"),
+    );
     let e = model::find_by_name(&world, "Op2").expect("op");
     let cache = model::toolpath_of(&world, &e).unwrap_or_else(|| panic!("{kind:?}: no toolpath"));
     let moves = &cache.path.moves;
     let entry = moves
         .iter()
-        .position(|m| m.kind == MoveKind::Rapid && m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z)
+        .position(|m| {
+            m.kind == MoveKind::Rapid
+                && m.from.x == m.to.x
+                && m.from.y == m.to.y
+                && m.to.z < m.from.z
+        })
         .and_then(|i| moves.get(i).map(|m| (i, m.to.z)))
         .unwrap_or_else(|| panic!("{kind:?}: no entry rapid"));
-    let out = std::env::temp_dir().join(format!("camcraft-1066-{kind:?}-{lift}-{faced}-{}.nc", std::process::id()));
+    let out = std::env::temp_dir().join(format!(
+        "camcraft-1066-{kind:?}-{lift}-{faced}-{}.nc",
+        std::process::id()
+    ));
     let _ = std::fs::remove_file(&out);
     let posted = posting::post_setup(&world, &out).map(|_| ());
     let _ = std::fs::remove_file(&out);
@@ -259,8 +317,14 @@ fn a_bore_entry_rapid_under_a_taller_block_is_named_and_blocks_the_post() {
     // The block stands 5 mm over the mouth: the Bore's entry rapid from
     // clearance to the plunge height (Z 22) ends 3 mm inside uncut stock.
     let ((at, z), warns, posted) = run(Kind::Bore, 5.0, false);
-    assert!(z < MOUTH + 5.0 - 1e-6, "the fixture must rapid down under the block's top, not to Z {z}");
-    assert!(warns.contains(&Warning::RapidInStock { at }), "the entry dive went unnamed: {warns:?}");
+    assert!(
+        z < MOUTH + 5.0 - 1e-6,
+        "the fixture must rapid down under the block's top, not to Z {z}"
+    );
+    assert!(
+        warns.contains(&Warning::RapidInStock { at }),
+        "the entry dive went unnamed: {warns:?}"
+    );
     match posted {
         Ok(()) => panic!("a program with a rapid into the block posted"),
         Err(e) => assert!(
@@ -278,8 +342,16 @@ fn a_pocket_or_contour_under_a_taller_block_enters_over_it_and_posts() {
     // program posts.
     for kind in [Kind::Pocket, Kind::Contour] {
         let ((_, z), warns, posted) = run(kind, 5.0, false);
-        assert!(z >= MOUTH + 5.0 - 1e-6, "{kind:?}: the entry rapid dove under the block's top to Z {z}");
-        assert!(!warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{kind:?}: {warns:?}");
+        assert!(
+            z >= MOUTH + 5.0 - 1e-6,
+            "{kind:?}: the entry rapid dove under the block's top to Z {z}"
+        );
+        assert!(
+            !warns
+                .iter()
+                .any(|w| matches!(w, Warning::RapidInStock { .. })),
+            "{kind:?}: {warns:?}"
+        );
         assert!(posted.is_ok(), "{kind:?}: {posted:?}");
     }
 }
@@ -290,8 +362,16 @@ fn a_block_standing_inside_the_plunge_height_is_fed_through_silently() {
     // the rapid stops above the block and the descent feeds through it.
     for kind in [Kind::Pocket, Kind::Bore, Kind::Contour] {
         let ((_, z), warns, posted) = run(kind, 1.5, false);
-        assert!(z >= MOUTH + 1.5, "{kind:?}: the entry rapid dove under the block's top to Z {z}");
-        assert!(!warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{kind:?}: {warns:?}");
+        assert!(
+            z >= MOUTH + 1.5,
+            "{kind:?}: the entry rapid dove under the block's top to Z {z}"
+        );
+        assert!(
+            !warns
+                .iter()
+                .any(|w| matches!(w, Warning::RapidInStock { .. })),
+            "{kind:?}: {warns:?}"
+        );
         assert!(posted.is_ok(), "{kind:?}: {posted:?}");
     }
 }
@@ -301,7 +381,12 @@ fn stock_to_the_mouth_is_silent_and_posts() {
     for kind in [Kind::Pocket, Kind::Bore, Kind::Contour] {
         let ((_, z), warns, posted) = run(kind, 0.0, false);
         assert!(z >= MOUTH, "{kind:?}: Z {z}");
-        assert!(!warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{kind:?}: {warns:?}");
+        assert!(
+            !warns
+                .iter()
+                .any(|w| matches!(w, Warning::RapidInStock { .. })),
+            "{kind:?}: {warns:?}"
+        );
         assert!(posted.is_ok(), "{kind:?}: {posted:?}");
     }
 }
@@ -312,8 +397,16 @@ fn a_face_ahead_to_the_mouth_acquits_the_entry_rapid() {
     // falls through air the program ahead already cut.
     for kind in [Kind::Pocket, Kind::Bore, Kind::Contour] {
         let ((_, z), warns, posted) = run(kind, 5.0, true);
-        assert!(z < MOUTH + 5.0 - 1e-6, "{kind:?}: the dive still goes under the raw block's top, not to Z {z}");
-        assert!(!warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{kind:?}: {warns:?}");
+        assert!(
+            z < MOUTH + 5.0 - 1e-6,
+            "{kind:?}: the dive still goes under the raw block's top, not to Z {z}"
+        );
+        assert!(
+            !warns
+                .iter()
+                .any(|w| matches!(w, Warning::RapidInStock { .. })),
+            "{kind:?}: {warns:?}"
+        );
         assert!(posted.is_ok(), "{kind:?}: {posted:?}");
     }
 }

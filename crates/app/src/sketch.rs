@@ -34,7 +34,10 @@ pub const MAX_OFFSET: f64 = 1.0e6;
 
 #[must_use]
 pub fn is_sketch(world: &World, entity: &Entity) -> bool {
-    entity.entity_view(world).try_get::<&Sketch>(|_| ()).is_some()
+    entity
+        .entity_view(world)
+        .try_get::<&Sketch>(|_| ())
+        .is_some()
 }
 
 #[must_use]
@@ -52,7 +55,10 @@ pub fn find(world: &World, name: &str) -> Option<(Entity, Sketch)> {
 /// Every profile of the document, name-sorted.
 #[must_use]
 pub fn sketches(world: &World) -> Vec<(String, Entity)> {
-    model::named_entities(world).into_iter().filter(|(_, e)| is_sketch(world, e)).collect()
+    model::named_entities(world)
+        .into_iter()
+        .filter(|(_, e)| is_sketch(world, e))
+        .collect()
 }
 
 /// The profiles placed in a declared setup context, name-sorted. `None`
@@ -63,7 +69,8 @@ pub fn placed_in(world: &World, declared: Option<&str>) -> Vec<String> {
     sketches(world)
         .into_iter()
         .filter(|(_, e)| {
-            sketch_of(world, e).is_some_and(|s| crate::setup::effective(world, s.setup.as_deref()) == target)
+            sketch_of(world, e)
+                .is_some_and(|s| crate::setup::effective(world, s.setup.as_deref()) == target)
         })
         .map(|(name, _)| name)
         .collect()
@@ -89,7 +96,8 @@ pub const NO_TOP_FACE: &str = "the stock has no flat top face - a cylinder that 
 
 /// #5441: the refusal for a stock with no finite top (an empty or
 /// broken mesh, or a size that is not a number).
-pub const NO_STOCK_TOP: &str = "the stock has no finite top - its mesh is empty or broken; make the stock again";
+pub const NO_STOCK_TOP: &str =
+    "the stock has no finite top - its mesh is empty or broken; make the stock again";
 
 /// The frame profiles of a setup are placed in: the top face of the
 /// setup's stock, at the stock origin, turned with the stock. `None`
@@ -133,7 +141,13 @@ pub fn stock_face(world: &World, declared: Option<&str>) -> Result<Option<Locati
         (shape, at)
     };
     let top = stock_top(world, &stock, &shape).ok_or(NO_STOCK_TOP)?;
-    Ok(Some(compose(at, Location { pos: Point3::new(0.0, 0.0, top), rot: IDENTITY_Q })))
+    Ok(Some(compose(
+        at,
+        Location {
+            pos: Point3::new(0.0, 0.0, top),
+            rot: IDENTITY_Q,
+        },
+    )))
 }
 
 /// #5441: a stock copied from a model and turned with the setup's part
@@ -144,7 +158,12 @@ pub fn stock_face(world: &World, declared: Option<&str>) -> Result<Option<Locati
 /// before the alignment, so the alignment does not move the profile (the
 /// law of this module). A tilt that the alignment does not explain is
 /// [`NO_TOP_FACE`].
-fn turned_model_face(world: &World, stock: &Entity, declared: Option<&str>, at: Location) -> Result<Location, &'static str> {
+fn turned_model_face(
+    world: &World,
+    stock: &Entity,
+    declared: Option<&str>,
+    at: Location,
+) -> Result<Location, &'static str> {
     let before = crate::setup_align::alignment(world, declared)
         .map_or(at, |a| compose(crate::setup_align::inverse(a), at));
     let up = crate::geometry::quat_rotate_point(before.rot, Point3::new(0.0, 0.0, 1.0));
@@ -172,7 +191,10 @@ fn turned_model_face(world: &World, stock: &Entity, declared: Option<&str>, at: 
 pub fn world_pose(world: &World, entity: &Entity) -> Option<Location> {
     let sketch = sketch_of(world, entity)?;
     let face = face_frame(world, sketch.setup.as_deref())?;
-    Some(compose(face, model::transform_of(world, entity).unwrap_or_default()))
+    Some(compose(
+        face,
+        model::transform_of(world, entity).unwrap_or_default(),
+    ))
 }
 
 /// A face placement: `x`, `y` on the face in mm and a turn of
@@ -180,7 +202,10 @@ pub fn world_pose(world: &World, entity: &Entity) -> Option<Location> {
 #[must_use]
 pub fn on_face(x: f64, y: f64, angle_deg: f64) -> Location {
     let half = angle_deg.to_radians() / 2.0;
-    Location { pos: Point3::new(x, y, 0.0), rot: [0.0, 0.0, half.sin(), half.cos()] }
+    Location {
+        pos: Point3::new(x, y, 0.0),
+        rot: [0.0, 0.0, half.sin(), half.cos()],
+    }
 }
 
 /// A `Location` read as a face placement (`x`, `y`, angle in degrees,

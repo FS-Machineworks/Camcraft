@@ -7,15 +7,15 @@ use std::path::Path;
 use flecs_ecs::prelude::World;
 
 use super::{Posted, mounts};
+use crate::model;
 use crate::post::{cnc, options::OptionValue};
 use crate::schema::{PostOptions, PostRef};
-use crate::model;
 
 #[path = "posting_agie_group.rs"]
 mod group;
 
-pub(crate) use camcraft_post::agie::{AgieJob, AgieSide, MAX_PUNCH_WORKS, Quality};
 pub use camcraft_post::agie::valid_name;
+pub(crate) use camcraft_post::agie::{AgieJob, AgieSide, MAX_PUNCH_WORKS, Quality};
 
 /// The registry name of the Agie Wire EDM post, the one place it is spelled (#3537, #4000).
 /// Its old names are hidden aliases in [`super::aliases`].
@@ -59,12 +59,16 @@ pub(super) fn post(
 ) -> Result<Posted, String> {
     let mount = mounts::single(world, false)?;
     let Some(machine) = mount.machine.1.as_ref() else {
-        return Err(format!("The Agie Wire EDM job requires the {MODEL} machine profile"));
+        return Err(format!(
+            "The Agie Wire EDM job requires the {MODEL} machine profile"
+        ));
     };
     if machine.model != MODEL
         || crate::machine::kind(Some(machine)) != crate::machine::Kind::WireEdm
     {
-        return Err(format!("The Agie Wire EDM job requires the {MODEL} machine profile"));
+        return Err(format!(
+            "The Agie Wire EDM job requires the {MODEL} machine profile"
+        ));
     }
     if let Some(axis) = machine.axes.iter().find(|axis| {
         axis.travel.is_some()
@@ -79,7 +83,9 @@ pub(super) fn post(
         .ok_or("Choose a new Agie Wire EDM job directory named with 1 to 8 uppercase letters or digits, starting with a letter")?;
     let ops = super::program_ops(world)?;
     if !(1..=MAX_PUNCH_WORKS).contains(&ops.len()) {
-        return Err(format!("An Agie Wire EDM job requires one active Wire Contour operation, 2 to {MAX_PUNCH_WORKS} for a group of captured punches, or two for the openings of one die plate"));
+        return Err(format!(
+            "An Agie Wire EDM job requires one active Wire Contour operation, 2 to {MAX_PUNCH_WORKS} for a group of captured punches, or two for the openings of one die plate"
+        ));
     }
     let operations = ops
         .iter()
@@ -100,7 +106,9 @@ pub(super) fn post(
         return Err("The works of a group must use the same setup and wire tool".into());
     }
     if crate::setup_post_options::of(world, setup) != PostOptions::default() {
-        return Err("Agie Wire EDM jobs require default post options and One program output".into());
+        return Err(
+            "Agie Wire EDM jobs require default post options and One program output".into(),
+        );
     }
     if crate::units::of(world) != crate::units::Unit::Millimeters {
         return Err("Agie Wire EDM jobs require a millimetre document".into());
@@ -138,7 +146,11 @@ pub(super) fn post(
         }
         _ => None,
     };
-    let jobs = if round.is_some() { Vec::new() } else { group::jobs(world, &operations)? };
+    let jobs = if round.is_some() {
+        Vec::new()
+    } else {
+        group::jobs(world, &operations)?
+    };
     // The control checked CCB035 on one 20 mm polygon punch only (#2966), and
     // CCD030 and CCD070 on one 40 mm polygon punch only (#2986).
     let qualities = operations
@@ -180,12 +192,14 @@ pub(super) fn post(
         .and_then(|v| v.as_f64())
         .ok_or("The Agie Wire EDM post must declare its separation cut length in millimetres")?;
     let (bundle, works) = match &round {
-        Some((job, crate::operation::AgieSketch::Punch(shape))) => {
-            (camcraft_post::agie::export_round_with_review(job, shape, dest, name, separation)?, 1)
-        }
-        Some((job, crate::operation::AgieSketch::Die(walls))) => {
-            (camcraft_post::agie::export_opening_with_review(job, walls, dest, name, separation)?, 1)
-        }
+        Some((job, crate::operation::AgieSketch::Punch(shape))) => (
+            camcraft_post::agie::export_round_with_review(job, shape, dest, name, separation)?,
+            1,
+        ),
+        Some((job, crate::operation::AgieSketch::Die(walls))) => (
+            camcraft_post::agie::export_opening_with_review(job, walls, dest, name, separation)?,
+            1,
+        ),
         None => match (quality, jobs.as_slice()) {
             (Quality::Ccb035 | Quality::Ccd030 | Quality::Ccd070, [job]) => (
                 camcraft_post::agie::export_punch_with_review(

@@ -47,7 +47,9 @@ pub(super) fn at_axis_top(world: &World, setup: Option<&str>, script: Option<&st
 
 /// Whether `text` is, to the byte, the text of a post in the registry.
 fn shipped(text: &str) -> bool {
-    crate::posting::BUILTINS.iter().any(|(name, _)| crate::posting::builtin_post_text(name).is_ok_and(|t| t == text))
+    crate::posting::BUILTINS
+        .iter()
+        .any(|(name, _)| crate::posting::builtin_post_text(name).is_ok_and(|t| t == text))
 }
 
 /// The most script texts [`declares`] keeps.
@@ -79,15 +81,30 @@ fn declares(text: &str) -> bool {
 /// and its holder, holds the path's start. `names` stay beside their
 /// boxes. A start or a radius that is not finite keeps every box (the
 /// strict reading).
-pub(super) fn in_start_column(path: &Toolpath, tool: &Tool, fixtures: &[FixtureBox], names: &[String]) -> (Vec<String>, Vec<FixtureBox>) {
+pub(super) fn in_start_column(
+    path: &Toolpath,
+    tool: &Tool,
+    fixtures: &[FixtureBox],
+    names: &[String],
+) -> (Vec<String>, Vec<FixtureBox>) {
     let widths = [tool.diameter, tool.shank_d, tool.holder_d];
-    let r = if widths.iter().all(|d| d.is_finite()) { widths.iter().fold(0.0_f64, |a, d| a.max(d * 0.5)) } else { f64::INFINITY };
+    let r = if widths.iter().all(|d| d.is_finite()) {
+        widths.iter().fold(0.0_f64, |a, d| a.max(d * 0.5))
+    } else {
+        f64::INFINITY
+    };
     let start = path.start().filter(|p| p.x.is_finite() && p.y.is_finite());
     let inside = |b: &FixtureBox| match start {
-        Some(p) if r.is_finite() => p.x >= b.min.x - r && p.x <= b.max.x + r && p.y >= b.min.y - r && p.y <= b.max.y + r,
+        Some(p) if r.is_finite() => {
+            p.x >= b.min.x - r && p.x <= b.max.x + r && p.y >= b.min.y - r && p.y <= b.max.y + r
+        }
         _ => true,
     };
-    let finite = |b: &FixtureBox| [b.min.x, b.max.x, b.min.y, b.max.y].iter().all(|v| v.is_finite());
+    let finite = |b: &FixtureBox| {
+        [b.min.x, b.max.x, b.min.y, b.max.y]
+            .iter()
+            .all(|v| v.is_finite())
+    };
     fixtures
         .iter()
         .enumerate()

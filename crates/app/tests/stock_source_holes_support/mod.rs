@@ -12,11 +12,13 @@ use crate::common::solid_part::{circle, plate, rect};
 
 // #5180: the tap cases' drill ahead and the lid case.
 mod tap;
+use tap::tap_drill_ahead;
 #[allow(unused_imports)] // only the #1631 suite runs the lid case
 pub use tap::{tap_refused_on_a_turned_stock, tap_through_a_lid};
-use tap::tap_drill_ahead;
 
-pub use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+pub use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 pub use camcraft_app::drilling::{CycleChoice, Hole};
 pub use camcraft_app::geo2d::Point2;
 pub use camcraft_app::geometry::{Mesh, Point3};
@@ -27,11 +29,11 @@ pub use camcraft_app::operation::{Height, OpParams, SrcRef};
 pub use camcraft_app::posting;
 pub use camcraft_app::schema::Location;
 pub use camcraft_app::stock::StockShape;
-pub use camcraft_app::tools::{catalog, Tool};
+pub use camcraft_app::tools::{Tool, catalog};
 pub use camcraft_app::verify::Warning;
 pub use camcraft_app::world::new_world;
 pub use flecs_ecs::prelude::World;
-pub use serde_json::{json, Value};
+pub use serde_json::{Value, json};
 
 /// The plate's top; the stock's top stands flush with it.
 pub const TOP: f64 = 20.0;
@@ -60,19 +62,33 @@ impl Model {
     /// these radii - past the 0.01 gouge tolerance, so a tool at the
     /// hole's size passes only by the containment law's wall excuse.
     pub fn hole(r: f64, floor: f64) -> Self {
-        Model { r, floor, sides: 32 }
+        Model {
+            r,
+            floor,
+            sides: 32,
+        }
     }
 
     /// A 96-gon, for a thread mill (#1205: a thread's crest allowance
     /// holds against a finely faceted hole, not a coarse one - on a part
     /// source as well).
     pub fn fine(r: f64, floor: f64) -> Self {
-        Model { r, floor, sides: 96 }
+        Model {
+            r,
+            floor,
+            sides: 96,
+        }
     }
 
     pub fn mesh(self) -> Mesh {
         let mut f = Vec::new();
-        plate(&rect(-15.0, -15.0, 15.0, 15.0), Some((&circle((0.0, 0.0), self.r, self.sides), self.floor)), 0.0, TOP, &mut f);
+        plate(
+            &rect(-15.0, -15.0, 15.0, 15.0),
+            Some((&circle((0.0, 0.0), self.r, self.sides), self.floor)),
+            0.0,
+            TOP,
+            &mut f,
+        );
         Mesh::from_facets(f)
     }
 }
@@ -92,7 +108,14 @@ impl Cut {
     }
 
     fn hole(self) -> Hole {
-        Hole { xy: Point2::new(self.x, self.y), radius: self.r, entry_z: TOP, floor_z: self.floor, through: false, stepped: false }
+        Hole {
+            xy: Point2::new(self.x, self.y),
+            radius: self.r,
+            entry_z: TOP,
+            floor_z: self.floor,
+            through: false,
+            stepped: false,
+        }
     }
 }
 
@@ -106,26 +129,54 @@ pub enum Kind {
 }
 
 fn catalog_tool(name: &str) -> Tool {
-    catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog entry")
+    catalog()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| t)
+        .expect("catalog entry")
 }
 
 /// A 6 mm multi-form thread mill of pitch 1 (#894: the pitch is the
 /// tool's own).
 fn thread_tool() -> Tool {
-    Tool { material_group: "steel".into(), ..camcraft_app::thread_mill::thread_mill(6.0, 1.0, 0.0, 25.0) }
+    Tool {
+        material_group: "steel".into(),
+        ..camcraft_app::thread_mill::thread_mill(6.0, 1.0, 0.0, 25.0)
+    }
 }
 
 fn tools(world: &World, h: &mut History) {
     let mut drill = catalog_tool(DRILL);
     drill.flute_len = 30.0; // long series: the holes run 10 mm and more
-    for (name, tool) in [(DRILL, drill), (BAR, catalog_tool(BAR)), (THREAD, thread_tool()), (CHAMFER, catalog_tool(CHAMFER)), (TAP, catalog_tool(TAP))] {
+    for (name, tool) in [
+        (DRILL, drill),
+        (BAR, catalog_tool(BAR)),
+        (THREAD, thread_tool()),
+        (CHAMFER, catalog_tool(CHAMFER)),
+        (TAP, catalog_tool(TAP)),
+    ] {
         h.execute(world, AddTool::new(world, name, tool).expect("tool"));
     }
 }
 
 fn stock(world: &World, h: &mut History, half: f64, rotated: bool) {
-    let at = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: crate::pocket_support::stock_turn(rotated) };
-    h.execute(world, SetStock::new(world, StockShape::Box { dx: 2.0 * half, dy: 2.0 * half, dz: TOP }, at).expect("stock"));
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, 0.0),
+        rot: crate::pocket_support::stock_turn(rotated),
+    };
+    h.execute(
+        world,
+        SetStock::new(
+            world,
+            StockShape::Box {
+                dx: 2.0 * half,
+                dy: 2.0 * half,
+                dz: TOP,
+            },
+            at,
+        )
+        .expect("stock"),
+    );
 }
 
 /// The plate as "part" with `model`'s hole in a `2 half` square stock
@@ -235,8 +286,14 @@ pub fn chamfer(width: f64) -> OpParams {
 /// Create and generate the stock-source "S1" with `tool`; its cached
 /// warnings.
 pub fn generated(world: &World, h: &mut History, tool: &str, params: OpParams) -> Vec<Warning> {
-    h.execute(world, CreateOperation::new(world, "S1", tool, SrcRef::Stock, params).expect("create"));
-    h.execute(world, GenerateOperation::new(world, "S1").expect("generate"));
+    h.execute(
+        world,
+        CreateOperation::new(world, "S1", tool, SrcRef::Stock, params).expect("create"),
+    );
+    h.execute(
+        world,
+        GenerateOperation::new(world, "S1").expect("generate"),
+    );
     let e = model::find_by_name(world, "S1").expect("op");
     let tp = model::toolpath_of(world, &e).expect("cached path");
     assert!(!tp.path.moves.is_empty(), "the cut was generated");
@@ -261,11 +318,32 @@ pub fn hole_op(world: &World, h: &mut History, kind: Kind, cut: Cut) -> Vec<Warn
         Kind::Bore => generated(world, h, BAR, bore(cut)),
         Kind::Thread => {
             let d = cut.r * 2.0;
-            let tool = Tool { diameter: d, shank_d: d, flute_len: 30.0, ..catalog_tool(DRILL) };
-            h.execute(world, AddTool::new(world, TAP_DRILL, tool).expect("tap drill"));
-            let ahead = drill(Cut { floor: cut.floor - 3.0, ..cut }, CycleChoice::Drill);
-            h.execute(world, CreateOperation::new(world, "S0", TAP_DRILL, SrcRef::Stock, ahead).expect("create drill"));
-            h.execute(world, GenerateOperation::new(world, "S0").expect("generate drill"));
+            let tool = Tool {
+                diameter: d,
+                shank_d: d,
+                flute_len: 30.0,
+                ..catalog_tool(DRILL)
+            };
+            h.execute(
+                world,
+                AddTool::new(world, TAP_DRILL, tool).expect("tap drill"),
+            );
+            let ahead = drill(
+                Cut {
+                    floor: cut.floor - 3.0,
+                    ..cut
+                },
+                CycleChoice::Drill,
+            );
+            h.execute(
+                world,
+                CreateOperation::new(world, "S0", TAP_DRILL, SrcRef::Stock, ahead)
+                    .expect("create drill"),
+            );
+            h.execute(
+                world,
+                GenerateOperation::new(world, "S0").expect("generate drill"),
+            );
             generated(world, h, THREAD, thread(cut))
         }
     }
@@ -277,12 +355,35 @@ pub fn hole_op(world: &World, h: &mut History, kind: Kind, cut: Cut) -> Vec<Warn
 /// and the setup never posts. Returns the refusal.
 pub fn thread_refused_on_a_turned_stock(world: &World, h: &mut History, cut: Cut) -> String {
     let d = cut.r * 2.0;
-    let tool = Tool { diameter: d, shank_d: d, flute_len: 30.0, ..catalog_tool(DRILL) };
-    h.execute(world, AddTool::new(world, TAP_DRILL, tool).expect("tap drill"));
-    let ahead = drill(Cut { floor: cut.floor - 3.0, ..cut }, CycleChoice::Drill);
-    h.execute(world, CreateOperation::new(world, "S0", TAP_DRILL, SrcRef::Stock, ahead).expect("create drill"));
-    h.execute(world, GenerateOperation::new(world, "S0").expect("generate drill"));
-    h.execute(world, CreateOperation::new(world, "S1", THREAD, SrcRef::Stock, thread(cut)).expect("create"));
+    let tool = Tool {
+        diameter: d,
+        shank_d: d,
+        flute_len: 30.0,
+        ..catalog_tool(DRILL)
+    };
+    h.execute(
+        world,
+        AddTool::new(world, TAP_DRILL, tool).expect("tap drill"),
+    );
+    let ahead = drill(
+        Cut {
+            floor: cut.floor - 3.0,
+            ..cut
+        },
+        CycleChoice::Drill,
+    );
+    h.execute(
+        world,
+        CreateOperation::new(world, "S0", TAP_DRILL, SrcRef::Stock, ahead).expect("create drill"),
+    );
+    h.execute(
+        world,
+        GenerateOperation::new(world, "S0").expect("generate drill"),
+    );
+    h.execute(
+        world,
+        CreateOperation::new(world, "S1", THREAD, SrcRef::Stock, thread(cut)).expect("create"),
+    );
     match GenerateOperation::new(world, "S1") {
         Ok(_) => panic!("a thread off a turned stock generated"),
         Err(e) => format!("{e:?}"),
@@ -290,11 +391,23 @@ pub fn thread_refused_on_a_turned_stock(world: &World, h: &mut History, cut: Cut
 }
 
 pub fn gouges(w: &[Warning]) -> usize {
-    w.iter().filter(|w| matches!(w, Warning::Gouge { .. } | Warning::StockChamferGouge { .. } | Warning::StockDeburrGouge { .. })).count()
+    w.iter()
+        .filter(|w| {
+            matches!(
+                w,
+                Warning::Gouge { .. }
+                    | Warning::StockChamferGouge { .. }
+                    | Warning::StockDeburrGouge { .. }
+            )
+        })
+        .count()
 }
 
 fn nc(tag: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("camcraft-stock-source-holes-{tag}-{}.nc", std::process::id()))
+    std::env::temp_dir().join(format!(
+        "camcraft-stock-source-holes-{tag}-{}.nc",
+        std::process::id()
+    ))
 }
 
 /// The post is refused and nothing is written. `by_op`: the refusal
@@ -306,8 +419,14 @@ pub fn assert_post_refused(world: &World, tag: &str, by_op: bool) {
     let err = posting::post_setup(world, &out).expect_err("a gouge blocks the post");
     assert!(err.contains("post blocked"), "{tag}: {err}");
     if by_op {
-        assert!(err.contains("S1: move") && err.contains("cuts past the finish surface"), "{tag}: {err}");
-        assert!(crate::pocket_support::oblique_refused(world), "{tag}: the device holds: the program sim does not judge this stock");
+        assert!(
+            err.contains("S1: move") && err.contains("cuts past the finish surface"),
+            "{tag}: {err}"
+        );
+        assert!(
+            crate::pocket_support::oblique_refused(world),
+            "{tag}: the device holds: the program sim does not judge this stock"
+        );
     }
     assert!(!out.exists(), "{tag}: blocked output is never written");
 }
@@ -324,7 +443,8 @@ pub fn assert_not_posted(world: &World, tag: &str, why: &str) {
 pub fn assert_posts(world: &World, tag: &str) {
     let out = nc(tag);
     let _ = std::fs::remove_file(&out);
-    posting::post_setup(world, &out).unwrap_or_else(|e| panic!("{tag}: a legal stock-source cut posts: {e}"));
+    posting::post_setup(world, &out)
+        .unwrap_or_else(|e| panic!("{tag}: a legal stock-source cut posts: {e}"));
     assert!(out.exists(), "{tag}: the program was written");
     let _ = std::fs::remove_file(&out);
 }
@@ -337,24 +457,47 @@ fn call(s: &mut Server, id: &mut i64, name: &str, args: Value) -> Value {
         "params": { "name": name, "arguments": args } });
     let reply = s.handle(&msg).expect("a request gets a response");
     let result = &reply["result"];
-    assert_ne!(result["isError"], json!(true), "{name} refused: {}", result["content"][0]["text"]);
+    assert_ne!(
+        result["isError"],
+        json!(true),
+        "{name} refused: {}",
+        result["content"][0]["text"]
+    );
     result["structuredContent"].clone()
 }
 
 /// The plate (r 3 hole to Z 8) over MCP in a `2 half` square stock: a
 /// stock-source `kind` with `params`; verify's reply.
 pub fn mcp_verify(tag: &str, half: f64, kind: &str, tool: &str, params: Value) -> Value {
-    let dir = std::env::temp_dir().join(format!("camcraft-stock-source-holes-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "camcraft-stock-source-holes-{tag}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
     let stl = dir.join("part.stl");
     crate::pocket_support::write_stl(&Model::hole(3.0, 8.0).mesh(), &stl);
     let (mut s, mut id) = (Server::new(), 0);
     let _ = s.handle(&json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {} }));
-    call(&mut s, &mut id, "import_model", json!({ "name": "part", "path": stl.display().to_string() }));
-    call(&mut s, &mut id, "set_stock", json!({ "box": { "dx": 2.0 * half, "dy": 2.0 * half, "dz": TOP } }));
+    call(
+        &mut s,
+        &mut id,
+        "import_model",
+        json!({ "name": "part", "path": stl.display().to_string() }),
+    );
+    call(
+        &mut s,
+        &mut id,
+        "set_stock",
+        json!({ "box": { "dx": 2.0 * half, "dy": 2.0 * half, "dz": TOP } }),
+    );
     call(&mut s, &mut id, "add_tool", json!({ "catalog": tool }));
-    call(&mut s, &mut id, "add_operation", json!({ "kind": kind, "tool": tool, "name": "S1", "params": params }));
+    call(
+        &mut s,
+        &mut id,
+        "add_operation",
+        json!({ "kind": kind, "tool": tool, "name": "S1", "params": params }),
+    );
     let g = call(&mut s, &mut id, "generate", json!({}));
     assert_eq!(g["generated"][0]["status"], json!("ok"), "{g}");
     let ver = call(&mut s, &mut id, "verify", json!({}));
@@ -364,7 +507,13 @@ pub fn mcp_verify(tag: &str, half: f64, kind: &str, tool: &str, params: Value) -
 
 /// The operation's own blocking gouge findings (not the program gate's).
 pub fn op_gouges(ver: &Value) -> usize {
-    ver["findings"]
-        .as_array()
-        .map_or(0, |f| f.iter().filter(|x| x["kind"] == json!("gouge") && x["op"] == json!("S1") && x["blocks_post"] == json!(true)).count())
+    ver["findings"].as_array().map_or(0, |f| {
+        f.iter()
+            .filter(|x| {
+                x["kind"] == json!("gouge")
+                    && x["op"] == json!("S1")
+                    && x["blocks_post"] == json!(true)
+            })
+            .count()
+    })
 }

@@ -11,11 +11,11 @@
 
 use super::tools::opt_str;
 use crate::geometry::{Aabb, Point3};
-use crate::raster::{Camera, Canvas, ViewDir, MAX_EDGE, MIN_EDGE};
-use crate::script::{fnum, Env};
+use crate::raster::{Camera, Canvas, MAX_EDGE, MIN_EDGE, ViewDir};
+use crate::script::{Env, fnum};
 use crate::stock_sim::{ProgramSim, SimSurface};
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 
 /// The reserved key a handler's answer carries its PNG under; `tool_ok`
@@ -24,7 +24,12 @@ pub(super) const PNG_KEY: &str = "_png_base64";
 
 const BACKGROUND: [u8; 3] = [236, 238, 241];
 /// Paints by deviation class: clean, rest, gouge, unjudged.
-const CLASS_PAINT: [[u8; 3]; 4] = [[150, 170, 196], [235, 170, 50], [220, 45, 45], [165, 150, 200]];
+const CLASS_PAINT: [[u8; 3]; 4] = [
+    [150, 170, 196],
+    [235, 170, 50],
+    [220, 45, 45],
+    [165, 150, 200],
+];
 const RAPID: [u8; 3] = [210, 40, 40];
 const FEED: [u8; 3] = [20, 110, 230];
 const PLUNGE: [u8; 3] = [230, 160, 0];
@@ -50,7 +55,9 @@ fn edge(a: &Map<String, Value>, key: &str, default: u32) -> Result<u32, String> 
             .as_u64()
             .and_then(|n| u32::try_from(n).ok())
             .filter(|n| (MIN_EDGE..=MAX_EDGE).contains(n))
-            .ok_or_else(|| format!("\"{key}\" must be an integer from {MIN_EDGE} to {MAX_EDGE}, got {v}")),
+            .ok_or_else(|| {
+                format!("\"{key}\" must be an integer from {MIN_EDGE} to {MAX_EDGE}, got {v}")
+            }),
     }
 }
 
@@ -63,7 +70,11 @@ pub(super) fn render_stock(env: &mut Env, a: &Map<String, Value>) -> Result<Valu
     let view = match opt_str(a, "view")? {
         None | Some("iso") => ViewDir::Iso,
         Some("top") => ViewDir::Top,
-        Some(other) => return Err(format!("\"view\" must be \"iso\" or \"top\", got \"{other}\"")),
+        Some(other) => {
+            return Err(format!(
+                "\"view\" must be \"iso\" or \"top\", got \"{other}\""
+            ));
+        }
     };
     let toolpath = match a.get("toolpath") {
         None | Some(Value::Null) => false,
@@ -71,16 +82,26 @@ pub(super) fn render_stock(env: &mut Env, a: &Map<String, Value>) -> Result<Valu
         Some(other) => return Err(format!("\"toolpath\" must be a boolean, got {other}")),
     };
     let w = &env.world;
-    let sim = crate::stock_sim::simulate_document(w).map_err(|e| format!("no stock simulation to render: {e}"))?;
-    let floor = crate::model::stock_world_aabb_for(w, crate::setup::active(w).as_deref()).map(|b| b.min.z);
+    let sim = crate::stock_sim::simulate_document(w)
+        .map_err(|e| format!("no stock simulation to render: {e}"))?;
+    let floor =
+        crate::model::stock_world_aabb_for(w, crate::setup::active(w).as_deref()).map(|b| b.min.z);
     let tris = scene(&sim.surface, floor, sim.dev.cell);
     if tris.is_empty() {
         return Err("the simulated stock has no surface to render (no material stands above the stock floor)".into());
     }
-    let moves = if toolpath { overlay_moves(w)? } else { Vec::new() };
+    let moves = if toolpath {
+        overlay_moves(w)?
+    } else {
+        Vec::new()
+    };
 
-    let pts = tris.iter().flat_map(|(t, _)| t.iter().copied()).chain(moves.iter().flat_map(|(a, b, _)| [*a, *b]));
-    let cam = Camera::fit(view, pts, width, height).ok_or("the simulated stock has no finite extent to frame")?;
+    let pts = tris
+        .iter()
+        .flat_map(|(t, _)| t.iter().copied())
+        .chain(moves.iter().flat_map(|(a, b, _)| [*a, *b]));
+    let cam = Camera::fit(view, pts, width, height)
+        .ok_or("the simulated stock has no finite extent to frame")?;
     let mut canvas = Canvas::new(cam, BACKGROUND);
     for (t, cls) in &tris {
         canvas.triangle(t[0], t[1], t[2], paint(*cls));
@@ -99,7 +120,15 @@ pub(super) fn render_stock(env: &mut Env, a: &Map<String, Value>) -> Result<Valu
 fn paint(cls: f32) -> [u8; 3] {
     // Classes are 0..=3 exactly (`color_classes`); anything else reads
     // as unjudged, never as clean.
-    let k = if cls == 0.0 { 0 } else if cls == 1.0 { 1 } else if cls == 2.0 { 2 } else { 3 };
+    let k = if cls == 0.0 {
+        0
+    } else if cls == 1.0 {
+        1
+    } else if cls == 2.0 {
+        2
+    } else {
+        3
+    };
     CLASS_PAINT[k]
 }
 
@@ -128,7 +157,11 @@ fn at(p: Option<Point3>) -> Value {
 fn summary(sim: &ProgramSim, tris: &[([Point3; 3], f32)]) -> Value {
     let s = &sim.surface;
     let d = &sim.dev;
-    let rest_pts = s.tris.iter().filter(|t| class_of(s, t) == 1.0).flat_map(|t| t.iter().filter_map(|&i| s.verts.get(i as usize).copied()));
+    let rest_pts = s
+        .tris
+        .iter()
+        .filter(|t| class_of(s, t) == 1.0)
+        .flat_map(|t| t.iter().filter_map(|&i| s.verts.get(i as usize).copied()));
     json!({
         "clean": d.is_clean(),
         "cell": fnum(d.cell),
@@ -159,13 +192,30 @@ fn class_of(s: &SimSurface, t: &[u32; 3]) -> f32 {
 fn scene(s: &SimSurface, floor: Option<f64>, cell: f64) -> Vec<([Point3; 3], f32)> {
     let mut out: Vec<([Point3; 3], f32)> = Vec::with_capacity(s.tris.len() * 2);
     let vert = |i: u32| s.verts.get(i as usize).copied();
-    let q = if cell.is_finite() && cell > 0.0 { cell * 0.01 } else { 1e-6 };
-    let z_min = s.verts.iter().map(|p| p.z).filter(|z| z.is_finite()).fold(f64::INFINITY, f64::min);
-    let Some(floor) = floor.filter(|f| f.is_finite()).or((z_min - q * 100.0).is_finite().then_some(z_min - q * 100.0))
+    let q = if cell.is_finite() && cell > 0.0 {
+        cell * 0.01
+    } else {
+        1e-6
+    };
+    let z_min = s
+        .verts
+        .iter()
+        .map(|p| p.z)
+        .filter(|z| z.is_finite())
+        .fold(f64::INFINITY, f64::min);
+    let Some(floor) = floor
+        .filter(|f| f.is_finite())
+        .or((z_min - q * 100.0).is_finite().then_some(z_min - q * 100.0))
     else {
         return out;
     };
-    let key = |p: Point3| ((p.x / q).round() as i64, (p.y / q).round() as i64, (p.z / q).round() as i64);
+    let key = |p: Point3| {
+        (
+            (p.x / q).round() as i64,
+            (p.y / q).round() as i64,
+            (p.z / q).round() as i64,
+        )
+    };
     let ekey = |a: Point3, b: Point3| {
         let (ka, kb) = (key(a), key(b));
         if ka <= kb { (ka, kb) } else { (kb, ka) }
@@ -174,7 +224,9 @@ fn scene(s: &SimSurface, floor: Option<f64>, cell: f64) -> Vec<([Point3; 3], f32
     let mut uses: HashMap<_, u32> = HashMap::new();
     let mut flat: Vec<(Point3, Point3, f32)> = Vec::new();
     for t in &s.tris {
-        let (Some(a), Some(b), Some(c)) = (vert(t[0]), vert(t[1]), vert(t[2])) else { continue };
+        let (Some(a), Some(b), Some(c)) = (vert(t[0]), vert(t[1]), vert(t[2])) else {
+            continue;
+        };
         if a.z <= floor && b.z <= floor && c.z <= floor {
             continue; // cut to the floor or through it: air
         }
@@ -206,7 +258,8 @@ fn scene(s: &SimSurface, floor: Option<f64>, cell: f64) -> Vec<([Point3; 3], f32
 /// linearly across them (a display, not the post's arc).
 fn overlay_moves(w: &flecs_ecs::prelude::World) -> Result<Vec<(Point3, Point3, [u8; 3])>, String> {
     use crate::cl::MoveKind;
-    let planned = crate::stock_sim::plan_program(w).map_err(|e| format!("no toolpath to overlay: {e}"))?;
+    let planned =
+        crate::stock_sim::plan_program(w).map_err(|e| format!("no toolpath to overlay: {e}"))?;
     let mut segs = Vec::new();
     for p in &planned {
         for m in &p.moves {
@@ -223,7 +276,11 @@ fn overlay_moves(w: &flecs_ecs::prelude::World) -> Result<Vec<(Point3, Point3, [
             let n = chords.len().max(1) as f64;
             for (i, (u, v)) in chords.iter().enumerate() {
                 let z = |k: f64| m.from.z + (m.to.z - m.from.z) * (k / n);
-                segs.push((Point3::new(u.x, u.y, z(i as f64)), Point3::new(v.x, v.y, z(i as f64 + 1.0)), c));
+                segs.push((
+                    Point3::new(u.x, u.y, z(i as f64)),
+                    Point3::new(v.x, v.y, z(i as f64 + 1.0)),
+                    c,
+                ));
             }
         }
     }
@@ -235,7 +292,11 @@ pub(super) fn base64(bytes: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut s = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for ch in bytes.chunks(3) {
-        let b = [ch.first().copied().unwrap_or(0), ch.get(1).copied().unwrap_or(0), ch.get(2).copied().unwrap_or(0)];
+        let b = [
+            ch.first().copied().unwrap_or(0),
+            ch.get(1).copied().unwrap_or(0),
+            ch.get(2).copied().unwrap_or(0),
+        ];
         let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
         let sym = |shift: u32| char::from(A[((n >> shift) & 63) as usize]);
         s.push(sym(18));

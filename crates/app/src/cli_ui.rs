@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use crate::mcp::{link, LinkError, Select};
+use crate::mcp::{LinkError, Select, link};
 
 pub const UI_USAGE: &str = "\
 camcraft-cli --ui [--window <pid|project>] <verb>
@@ -67,7 +67,10 @@ pub fn run_in(dir: Option<PathBuf>, args: &[String]) -> i32 {
         return 2;
     }
     let Some(dir) = dir else {
-        eprintln!("camcraft-cli: --ui: no user folder to look for windows in (set {})", link::DIR_ENV);
+        eprintln!(
+            "camcraft-cli: --ui: no user folder to look for windows in (set {})",
+            link::DIR_ENV
+        );
         return 3;
     };
     match rest {
@@ -76,7 +79,9 @@ pub fn run_in(dir: Option<PathBuf>, args: &[String]) -> i32 {
                 None => Value::Object(serde_json::Map::new()),
                 Some(Ok(v @ Value::Object(_))) => v,
                 Some(Ok(_)) => {
-                    eprintln!("camcraft-cli: --ui call {tool}: the arguments must be a JSON object");
+                    eprintln!(
+                        "camcraft-cli: --ui call {tool}: the arguments must be a JSON object"
+                    );
                     return 2;
                 }
                 Some(Err(e)) => {
@@ -87,14 +92,17 @@ pub fn run_in(dir: Option<PathBuf>, args: &[String]) -> i32 {
             call(&dir, &select, tool, &args)
         }
         [verb] if verb == "mcp" => {
-            match crate::mcp::link_bridge(&dir, &select, std::io::stdin(), std::io::stdout().lock()) {
+            match crate::mcp::link_bridge(&dir, &select, std::io::stdin(), std::io::stdout().lock())
+            {
                 Ok(()) => 0,
                 Err(e) => fail(&e),
             }
         }
         [verb] if verb == "windows" => windows(&dir),
         _ => {
-            eprintln!("camcraft-cli: --ui takes call <tool> [<json-args>], mcp or windows (try --ui --help)");
+            eprintln!(
+                "camcraft-cli: --ui takes call <tool> [<json-args>], mcp or windows (try --ui --help)"
+            );
             2
         }
     }
@@ -133,11 +141,17 @@ fn call(dir: &std::path::Path, select: &Select, tool: &str, args: &Value) -> i32
 fn windows(dir: &std::path::Path) -> i32 {
     let entries = link::entries(dir);
     if entries.is_empty() {
-        eprintln!("camcraft-cli: --ui: no running CamCraft window: no link file in {}", dir.display());
+        eprintln!(
+            "camcraft-cli: --ui: no running CamCraft window: no link file in {}",
+            dir.display()
+        );
         return 3;
     }
     for e in entries {
-        let project = e.project.map_or_else(|| "(unsaved)".to_owned(), |p: PathBuf| p.display().to_string());
+        let project = e.project.map_or_else(
+            || "(unsaved)".to_owned(),
+            |p: PathBuf| p.display().to_string(),
+        );
         println!("{}\t{}\t{}", e.pid, e.app_version, project);
     }
     0

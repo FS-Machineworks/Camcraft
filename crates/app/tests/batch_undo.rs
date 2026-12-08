@@ -4,9 +4,7 @@
 //!
 //! Gate map (M4.4): covers app::commands (batch, mod).
 
-use camcraft_app::commands::{
-    AddTool, BatchCommand, CreateOperation, History, SetStock,
-};
+use camcraft_app::commands::{AddTool, BatchCommand, CreateOperation, History, SetStock};
 use camcraft_app::model;
 use camcraft_app::operation::{OpParams, SrcRef};
 use camcraft_app::schema::Location;
@@ -47,14 +45,8 @@ fn begin_and_commit_group_folds_multi_command_turn_into_one_undo_step() {
     let tool_cmd = AddTool::new(&world, "EM-0400-2FL", tool).expect("valid tool");
     history.execute(&world, tool_cmd);
 
-    let op_cmd = CreateOperation::new(
-        &world,
-        "Face1",
-        "EM-0400-2FL",
-        SrcRef::Stock,
-        face_params(),
-    )
-    .expect("valid operation");
+    let op_cmd = CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face_params())
+        .expect("valid operation");
     history.execute(&world, op_cmd);
 
     assert!(history.commit_group());
@@ -72,7 +64,11 @@ fn begin_and_commit_group_folds_multi_command_turn_into_one_undo_step() {
     assert!(!history.is_dirty());
     assert!(model::find_by_name(&world, "Face1").is_none());
     assert!(model::find_by_name(&world, "EM-0400-2FL").is_none());
-    assert!(setup::stock_entity(&world, None).and_then(|e| model::stock_def_of(&world, &e)).is_none());
+    assert!(
+        setup::stock_entity(&world, None)
+            .and_then(|e| model::stock_def_of(&world, &e))
+            .is_none()
+    );
 
     // One redo brings all three back in forward order.
     assert!(history.redo(&world));
@@ -80,7 +76,11 @@ fn begin_and_commit_group_folds_multi_command_turn_into_one_undo_step() {
     assert!(history.is_dirty());
     assert!(model::find_by_name(&world, "Face1").is_some());
     assert!(model::find_by_name(&world, "EM-0400-2FL").is_some());
-    assert!(setup::stock_entity(&world, None).and_then(|e| model::stock_def_of(&world, &e)).is_some());
+    assert!(
+        setup::stock_entity(&world, None)
+            .and_then(|e| model::stock_def_of(&world, &e))
+            .is_some()
+    );
 }
 
 #[test]
@@ -102,7 +102,9 @@ fn empty_and_nested_groups_and_direct_batch_command_behave_cleanly() {
         .expect("catalog tool");
     let batch = BatchCommand::new(
         "direct",
-        vec![Box::new(AddTool::new(&world, "EM-0400-2FL", tool.clone()).expect("tool"))],
+        vec![Box::new(
+            AddTool::new(&world, "EM-0400-2FL", tool.clone()).expect("tool"),
+        )],
     );
     assert_eq!(batch.label(), "direct");
     assert_eq!(batch.len(), 1);
@@ -163,7 +165,10 @@ fn cancel_group_keeps_existing_commands_separate() {
         .into_iter()
         .find(|(n, _)| *n == "EM-0400-2FL")
         .expect("catalog tool");
-    history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
+    history.execute(
+        &world,
+        AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"),
+    );
     assert!(history.cancel_group());
     assert!(!history.in_group());
     assert_eq!(history.done_len(), 2);

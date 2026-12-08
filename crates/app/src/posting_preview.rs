@@ -7,7 +7,10 @@
 //! #196); the gate laws are the post's own - no vendor implementation
 //! inspected.
 
-use super::{join_streams, mounts, op_streams_through, serves, verification_report_by, wcs_rotation, wcs_slot};
+use super::{
+    join_streams, mounts, op_streams_through, serves, verification_report_by, wcs_rotation,
+    wcs_slot,
+};
 use crate::post::{self, cnc, options::OptionValue};
 use crate::schema::PostRef;
 use crate::setup_mount::Mount;
@@ -66,14 +69,31 @@ pub(super) fn gate(
     // One file, one register per word (#196): two setups posting the same
     // word from different placements refuse here - per-op files are exempt.
     // An options error is the post's to name; here it reads as not indexed.
-    let setup = mount.setups.first().cloned().or_else(|| crate::setup::active(world));
-    let indexed = super::program_options_for_script(world, cps, Some(post.unwrap_or(&mount.post)), setup.as_deref(), extra)
-        .is_ok_and(|o| o.get("trunnionSetups").and_then(Value::as_str) == Some("index"));
-    report.problems.extend(wcs_slot::shared_word_problems(world, indexed));
+    let setup = mount
+        .setups
+        .first()
+        .cloned()
+        .or_else(|| crate::setup::active(world));
+    let indexed = super::program_options_for_script(
+        world,
+        cps,
+        Some(post.unwrap_or(&mount.post)),
+        setup.as_deref(),
+        extra,
+    )
+    .is_ok_and(|o| o.get("trunnionSetups").and_then(Value::as_str) == Some("index"));
+    report
+        .problems
+        .extend(wcs_slot::shared_word_problems(world, indexed));
     if !report.problems.is_empty() {
         return Err(format!("post blocked - {}", report.problems.join("; ")));
     }
-    Ok(Gated { mount, records, not_judged: report.not_judged, setup })
+    Ok(Gated {
+        mount,
+        records,
+        not_judged: report.not_judged,
+        setup,
+    })
 }
 
 /// What a preview of the document stream reads (#2074): the records, the
@@ -91,7 +111,11 @@ pub struct ProgramContext {
 }
 
 /// Read the document stream and its coverage message after the post gate.
-pub fn program_context(world: &World, cps: &str, label: Option<&str>) -> Result<ProgramContext, String> {
+pub fn program_context(
+    world: &World,
+    cps: &str,
+    label: Option<&str>,
+) -> Result<ProgramContext, String> {
     mounts::refuse_per_op(world, "one combined stream")?;
     let gated = gate(world, cps, label, None, None)?;
     // #2319: no mounted machine and a bad default file refuses by name.

@@ -16,8 +16,18 @@ use crate::rotary_stack::{self, Rise};
 use crate::script::{Env, fnum};
 
 pub(super) const TOOLS: &[Tool] = &[
-    Tool { name: "get_rotary_stack", description: "Read how a setup's rotary is raised (#821): the rotary subplates in the setup and every plate under each (top down, with thicknesses), the setup's stated nose_to_axis if any, and the machine's work-turning rotaries' nose_to_axis - the figures the index-swing check judges with (the stated figure wins; else the machine's less the tallest stack). `refused` names why the check cannot judge (an imported plate with no stated thickness under a subplate, a stated figure that is no length).", schema: s_get, run: get_rotary_stack },
-    Tool { name: "set_setup_nose_to_axis", description: "State a setup's own spindle-nose-to-rotary-centerline figure, mm, measured on the stack the rotary stands on (a subplate on a fixture plate) - it wins over the machine file's figure less the stack. null clears it. One undoable step; a figure that is not a length over zero (or over 5000 mm) is refused.", schema: s_set, run: set_setup_nose_to_axis },
+    Tool {
+        name: "get_rotary_stack",
+        description: "Read how a setup's rotary is raised (#821): the rotary subplates in the setup and every plate under each (top down, with thicknesses), the setup's stated nose_to_axis if any, and the machine's work-turning rotaries' nose_to_axis - the figures the index-swing check judges with (the stated figure wins; else the machine's less the tallest stack). `refused` names why the check cannot judge (an imported plate with no stated thickness under a subplate, a stated figure that is no length).",
+        schema: s_get,
+        run: get_rotary_stack,
+    },
+    Tool {
+        name: "set_setup_nose_to_axis",
+        description: "State a setup's own spindle-nose-to-rotary-centerline figure, mm, measured on the stack the rotary stands on (a subplate on a fixture plate) - it wins over the machine file's figure less the stack. null clears it. One undoable step; a figure that is not a length over zero (or over 5000 mm) is refused.",
+        schema: s_set,
+        run: set_setup_nose_to_axis,
+    },
 ];
 
 fn rise_view(env: &Env, setup: Option<&str>) -> Value {
@@ -58,9 +68,14 @@ fn get_rotary_stack(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
 fn set_setup_nose_to_axis(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let setup = req_str(a, "setup")?.to_owned();
     let next = match a.get("nose_to_axis") {
-        None => return Err("\"nose_to_axis\" is required: a number of mm, or null to clear".into()),
+        None => {
+            return Err("\"nose_to_axis\" is required: a number of mm, or null to clear".into());
+        }
         Some(Value::Null) => None,
-        Some(v) => Some(v.as_f64().ok_or("\"nose_to_axis\" must be a number of mm or null")?),
+        Some(v) => Some(
+            v.as_f64()
+                .ok_or("\"nose_to_axis\" must be a number of mm or null")?,
+        ),
     };
     let cmd = SetSetupNoseToAxis::new(&env.world, &setup, next).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
@@ -68,7 +83,10 @@ fn set_setup_nose_to_axis(env: &mut Env, a: &Map<String, Value>) -> Result<Value
 }
 
 fn s_get() -> Value {
-    obj(json!({ "setup": { "type": "string", "description": "The setup; defaults to the active one." } }), &[])
+    obj(
+        json!({ "setup": { "type": "string", "description": "The setup; defaults to the active one." } }),
+        &[],
+    )
 }
 
 fn s_set() -> Value {

@@ -33,7 +33,10 @@ impl ResolvedRadial {
     /// Whether any field is radial - the op's switch from Z planes.
     #[must_use]
     pub fn any(&self) -> bool {
-        self.clearance.is_some() || self.retract.is_some() || self.top.is_some() || self.bottom.is_some()
+        self.clearance.is_some()
+            || self.retract.is_some()
+            || self.top.is_some()
+            || self.bottom.is_some()
     }
 }
 
@@ -53,13 +56,23 @@ impl From<ResolvedRadial> for crate::multiaxis::RadialHeights {
 /// viewport read the same four slots the gate and the generators do.
 pub fn radial_fields(params: &OpParams) -> Option<[Option<RadialHeight>; 4]> {
     match params {
-        OpParams::RotaryContour { clearance_r, retract_r, top_r, bottom_r, .. }
-        | OpParams::RotaryParallel { clearance_r, retract_r, top_r, bottom_r, .. } => {
-            Some([*clearance_r, *retract_r, *top_r, *bottom_r])
+        OpParams::RotaryContour {
+            clearance_r,
+            retract_r,
+            top_r,
+            bottom_r,
+            ..
         }
-        OpParams::RotaryOffset { clearance_r, top_r, .. } => {
-            Some([*clearance_r, None, *top_r, None])
-        }
+        | OpParams::RotaryParallel {
+            clearance_r,
+            retract_r,
+            top_r,
+            bottom_r,
+            ..
+        } => Some([*clearance_r, *retract_r, *top_r, *bottom_r]),
+        OpParams::RotaryOffset {
+            clearance_r, top_r, ..
+        } => Some([*clearance_r, None, *top_r, None]),
         _ => None,
     }
 }
@@ -176,22 +189,28 @@ pub fn radial_context_about_scoped(
 ) -> Result<RadialContext, String> {
     let part = super::material::source_facets(world, setup, src)?;
     let ax = match crate::rotary_stated::axis_lines_of(world, setup, stated) {
-        Some(Ok(lines)) => {
-            if flow {
-                crate::multiaxis::axis_stated::judged_any_scoped(&part, &lines)
-            } else {
-                crate::multiaxis::axis_stated::judged_any(&part, &lines)
-            }
-            .map_err(|e| e.to_string())?
+        Some(Ok(lines)) => if flow {
+            crate::multiaxis::axis_stated::judged_any_scoped(&part, &lines)
+        } else {
+            crate::multiaxis::axis_stated::judged_any(&part, &lines)
         }
+        .map_err(|e| e.to_string())?,
         Some(Err(e)) => return Err(e.to_string()),
         None => axis::fit(&part).map_err(|e| e.to_string())?,
     };
-    let part_rho = rho_max(&part, &ax).ok_or_else(|| "the model has no radius about its axis".to_string())?;
+    let part_rho =
+        rho_max(&part, &ax).ok_or_else(|| "the model has no radius about its axis".to_string())?;
     let stock = crate::model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
         .and_then(|e| crate::model::world_facets(world, &e));
-    let stock_rho = stock.as_deref().and_then(|s| rho_max(s, &ax)).filter(|r| *r > 0.0);
-    Ok(RadialContext { axis: ax, part_rho, stock_rho })
+    let stock_rho = stock
+        .as_deref()
+        .and_then(|s| rho_max(s, &ax))
+        .filter(|r| *r > 0.0);
+    Ok(RadialContext {
+        axis: ax,
+        part_rho,
+        stock_rho,
+    })
 }
 
 /// Resolve every radial height of `params` against the world. A non-rotary
@@ -208,10 +227,12 @@ pub fn resolve_radial(
     if clearance.is_none() && retract.is_none() && top.is_none() && bottom.is_none() {
         return Ok(ResolvedRadial::default());
     }
-    let src = src.ok_or_else(|| "the operation has no source to read its radii about".to_string())?;
+    let src =
+        src.ok_or_else(|| "the operation has no source to read its radii about".to_string())?;
     let c = radial_context(world, setup, src, params)?;
     let one = |name: &str, h: Option<RadialHeight>| -> Result<Option<f64>, String> {
-        h.map(|h| resolve_one(name, h, c.part_rho, c.stock_rho)).transpose()
+        h.map(|h| resolve_one(name, h, c.part_rho, c.stock_rho))
+            .transpose()
     };
     Ok(ResolvedRadial {
         clearance: one("Clearance radius", clearance)?,
@@ -236,7 +257,12 @@ pub fn resolve_radial(
 /// set, or when the axis itself cannot be read (the generator names that
 /// one), so an old Z-plane op and a non-turning model never gain a new
 /// wall.
-pub fn radial_gate(world: &World, setup: Option<&str>, src: &super::types::SrcRef, params: &OpParams) -> Option<String> {
+pub fn radial_gate(
+    world: &World,
+    setup: Option<&str>,
+    src: &super::types::SrcRef,
+    params: &OpParams,
+) -> Option<String> {
     let [clearance, retract, top, bottom] = radial_fields(params)?;
     if clearance.is_none() && retract.is_none() && top.is_none() && bottom.is_none() {
         return None;
@@ -248,10 +274,14 @@ pub fn radial_gate(world: &World, setup: Option<&str>, src: &super::types::SrcRe
     // result that is not finite) refuses by name - never silently
     // skipped - and a resolved radius is a distance above the axis.
     let mut resolved = [None; 4];
-    for (i, (name, h)) in
-        [("Clearance radius", clearance), ("Retract radius", retract), ("Top radius", top), ("Bottom radius", bottom)]
-            .into_iter()
-            .enumerate()
+    for (i, (name, h)) in [
+        ("Clearance radius", clearance),
+        ("Retract radius", retract),
+        ("Top radius", top),
+        ("Bottom radius", bottom),
+    ]
+    .into_iter()
+    .enumerate()
     {
         let Some(h) = h else { continue };
         let v = match resolve_one(name, h, c.part_rho, c.stock_rho) {

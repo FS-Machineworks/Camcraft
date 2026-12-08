@@ -2,8 +2,8 @@
 //! hole-list kinds (drill, bore, probe, thread). Provenance: moved
 //! verbatim from `params.rs`; our own digest law.
 
-use super::*;
 use super::digest::{self, w};
+use super::*;
 
 impl OpParams {
     /// The digest bytes of the hole-list kinds (drill, bore, probe,
@@ -17,7 +17,9 @@ impl OpParams {
         h: &mut std::hash::DefaultHasher,
     ) {
         let wh = |h: &mut std::hash::DefaultHasher, v: Height| digest::wh(world, setup, src, h, v);
-        let wh_opt = |h: &mut std::hash::DefaultHasher, v: Option<Height>| digest::wh_opt(world, setup, src, h, v);
+        let wh_opt = |h: &mut std::hash::DefaultHasher, v: Option<Height>| {
+            digest::wh_opt(world, setup, src, h, v)
+        };
         match self {
             OpParams::Drill {
                 clearance_z,
@@ -32,7 +34,8 @@ impl OpParams {
                 holes,
                 cross,
                 break_through,
-                break_through_from, picks: _
+                break_through_from,
+                picks: _,
             } => {
                 // #1557: the break-through, written only when stated,
                 // so every older op keeps the digest it was cached under.
@@ -67,7 +70,11 @@ impl OpParams {
                 });
                 // #1445: the fine-bore shift is params data; only a fine
                 // bore writes it, so every other op keeps its digest.
-                if let CycleChoice::FineBore { shift_x_um, shift_y_um } = cycle {
+                if let CycleChoice::FineBore {
+                    shift_x_um,
+                    shift_y_um,
+                } = cycle
+                {
                     h.write_i32(*shift_x_um);
                     h.write_i32(*shift_y_um);
                 }
@@ -176,8 +183,18 @@ impl OpParams {
                 h.write_u8(*dir as u8);
                 h.write_u8(*dir_y as u8);
                 for v in [
-                    target[0], target[1], target[2], *radius, *approach, *overtravel, *backoff,
-                    *fast_feed, *slow_feed, *depth, *inset, *tolerance,
+                    target[0],
+                    target[1],
+                    target[2],
+                    *radius,
+                    *approach,
+                    *overtravel,
+                    *backoff,
+                    *fast_feed,
+                    *slow_feed,
+                    *depth,
+                    *inset,
+                    *tolerance,
                 ] {
                     w(h, v);
                 }
@@ -197,7 +214,8 @@ impl OpParams {
                 hand,
                 external,
                 passes,
-                break_through, picks: _
+                break_through,
+                picks: _,
             } => {
                 // #1557: the break-through, written only when stated,
                 // so every older op keeps the digest it was cached under.

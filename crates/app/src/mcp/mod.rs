@@ -18,9 +18,9 @@
 pub mod provider;
 // #1947: the tool reference and local prompt, generated from the tool table.
 pub mod catalog;
-pub mod tips;
-mod provider_calls;
 mod fallback;
+mod provider_calls;
+pub mod tips;
 // #3425: the system prompt of a Native chat turn.
 mod native_system;
 mod nested_keys;
@@ -43,34 +43,34 @@ mod edit;
 // #5619: a stated stepover under a strategy that spaces by load.
 mod stepover_unread;
 // #3812: external stdio MCP servers - their tools' names, and the client.
-pub mod external_tools;
 #[cfg(not(target_arch = "wasm32"))]
 mod external_child;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod external_client;
+pub mod external_tools;
 mod features;
 mod fixture_profile_tools;
 mod fixture_tools;
 mod fixture_turn_tools;
-mod holders;
 mod holder_dxf_tools;
+mod holders;
 mod job;
 mod kind_fields;
 mod kind_ranges;
-mod listen;
 pub mod link;
 mod link_client;
 pub mod link_owner;
-mod port_flag;
-mod wire;
+mod listen;
 mod live;
 mod model_align_tools;
 mod model_tools;
+mod port_flag;
+mod wire;
 // #4596: persistent Browser groups over ordinary part models.
 mod model_group_tools;
 // #1862: DXF profiles placed on a setup's stock.
-mod sketch_tools;
 mod sketch_recipe_tools;
+mod sketch_tools;
 mod svg_tools;
 // #3072: typed text in an outline font as a profile of closed shapes.
 mod outline_text_tools;
@@ -87,28 +87,28 @@ mod box_pick;
 mod pockets;
 // #1534: document and per-setup post options (`SetPostOptions` / `SetSetupPostOptions`).
 mod agie_inspection;
-mod post_options_tools;
 mod output_schemas;
 mod post_files;
-mod post_tools;
 mod post_offer_view;
+mod post_options_tools;
+mod post_tools;
 // #3915: what a re-import moved, in the `import_model` answer.
 mod reimport_changes;
 mod render;
 mod selection;
 mod setup_tools;
 // #3915: SolidCraft face names on features and picks.
+mod accessory_tools;
+mod modvise_tools;
+mod plate_tools;
 mod source_names;
 mod tool_delete;
 mod tool_duplicate;
-mod tool_rename;
 mod tool_edit;
+mod tool_rename;
 mod tools;
-mod wcs_circle;
 mod vise_tools;
-mod accessory_tools;
-mod plate_tools;
-mod modvise_tools;
+mod wcs_circle;
 // #547: a sinker electrode generated from a cavity's picked faces.
 mod sinker_tools;
 mod units_tools;
@@ -123,11 +123,11 @@ mod wcs_flip_tools;
 // #2463: link a model to its source file, or unlink it.
 mod model_link_tools;
 // #1339: vouch for a mesh of unknown fidelity.
-mod vouch_tools;
 mod rotary_tools;
+mod vouch_tools;
 // #3592: a setup's trunnion pivot and work datum.
-mod trunnion_tools;
 mod thread_infeed_tools;
+mod trunnion_tools;
 mod workholding_tools;
 // #3070: the guided sheet job.
 mod sheet_job_tools;
@@ -144,30 +144,32 @@ mod recipe_tools;
 // #3647: tool components, assemblies and the component library.
 mod assembly_tools;
 mod component_library_tools;
-mod component_tools;
 mod component_mesh_tools;
+mod component_tools;
 // #4391: edit a user holder by its shape fields (the holder form's door).
 mod holder_shape_tools;
 // #4389: holder files.
-mod holder_file_tools;
 mod convert_tools;
+mod holder_file_tools;
 
 // #183: the same tool table served live from inside the GUI, over a
 // loopback socket, against the app's own document and History.
 pub use bridge::bridge;
-pub use link_client::{bridge as link_bridge, call as link_call, connect as link_connect, LinkError, Select};
-pub use listen::{Inbox, Request, Wake, HELLO_TIMEOUT, IDLE_TIMEOUT};
-pub use port_flag::{idle_timeout_from, port_from};
-pub use live::{
-    answer_live, answer_live_with, requires_approval, ApprovedCall, GateKind, LiveAnswer,
-    LiveGate, LiveOptions,
+pub use link_client::{
+    LinkError, Select, bridge as link_bridge, call as link_call, connect as link_connect,
 };
+pub use listen::{HELLO_TIMEOUT, IDLE_TIMEOUT, Inbox, Request, Wake};
+pub use live::{
+    ApprovedCall, GateKind, LiveAnswer, LiveGate, LiveOptions, answer_live, answer_live_with,
+    requires_approval,
+};
+pub use port_flag::{idle_timeout_from, port_from};
 pub use selection::{PickMode, SelectionContext};
 pub(crate) use tools::call;
 
 use crate::script::Env;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 
 /// The protocol revisions this server speaks, newest first. A client
@@ -199,7 +201,11 @@ impl Default for Server {
 impl Server {
     #[must_use]
     pub fn new() -> Self {
-        Self { env: Env::fresh(), bg: None, gate: None }
+        Self {
+            env: Env::fresh(),
+            bg: None,
+            gate: None,
+        }
     }
 
     /// Test hook (#3035): each generate worker that [`serve_with`] starts
@@ -236,7 +242,11 @@ impl Server {
         }
         let reply = match serde_json::from_str::<Value>(text) {
             Ok(msg) => self.handle(&msg),
-            Err(e) => Some(rpc_error(Value::Null, PARSE_ERROR, &format!("parse error: {e}"))),
+            Err(e) => Some(rpc_error(
+                Value::Null,
+                PARSE_ERROR,
+                &format!("parse error: {e}"),
+            )),
         };
         reply.map(|v| v.to_string())
     }
@@ -247,12 +257,20 @@ impl Server {
         let Value::Object(obj) = msg else {
             // Batches left the protocol at 2025-06-18; a bare array or
             // scalar is an invalid request, answered once.
-            return Some(rpc_error(Value::Null, INVALID_REQUEST, "a single JSON-RPC object was expected"));
+            return Some(rpc_error(
+                Value::Null,
+                INVALID_REQUEST,
+                "a single JSON-RPC object was expected",
+            ));
         };
         let id = obj.get("id").cloned();
         if id == Some(Value::Null) {
             // MCP: a request id is a string or a number, never null.
-            return Some(rpc_error(Value::Null, INVALID_REQUEST, "\"id\" must be a string or a number, not null"));
+            return Some(rpc_error(
+                Value::Null,
+                INVALID_REQUEST,
+                "\"id\" must be a string or a number, not null",
+            ));
         }
         if obj.get("jsonrpc") != Some(&json!("2.0")) {
             return id.map(|id| rpc_error(id, INVALID_REQUEST, "\"jsonrpc\" must be \"2.0\""));
@@ -296,10 +314,14 @@ impl Server {
         // generator must still come back as a refusal, not kill the
         // session the agent is driving.
         let env = &mut self.env;
-        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tools::call(env, name, &args)));
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            tools::call(env, name, &args)
+        }));
         let outcome = match run {
             Ok(r) => r,
-            Err(_) => Err(format!("{name}: internal error - the tool stopped unexpectedly (a bug; please report it)")),
+            Err(_) => Err(format!(
+                "{name}: internal error - the tool stopped unexpectedly (a bug; please report it)"
+            )),
         };
         Ok(match outcome {
             Ok(value) => tool_ok(value),
@@ -319,8 +341,8 @@ fn initialize(params: &Value) -> Value {
         "capabilities": { "tools": { "listChanged": false } },
         "serverInfo": { "name": "camcraft", "version": env!("CARGO_PKG_VERSION") },
         "instructions": "CamCraft headless CAM document. Typical flow: import_model, set_stock, \
-add_tool, add_operation, generate, verify, post. Every change is undoable (undo / redo); \
-get_job shows the whole document; list_operation_types shows each kind's parameters.",
+    add_tool, add_operation, generate, verify, post. Every change is undoable (undo / redo); \
+    get_job shows the whole document; list_operation_types shows each kind's parameters.",
     })
 }
 
@@ -334,7 +356,9 @@ fn tool_ok(value: Value) -> Value {
         Value::Object(_) => value,
         other => json!({ "result": other }),
     };
-    let png = structured.as_object_mut().and_then(|m| m.remove(render::PNG_KEY));
+    let png = structured
+        .as_object_mut()
+        .and_then(|m| m.remove(render::PNG_KEY));
     let text = serde_json::to_string_pretty(&structured).unwrap_or_default();
     let mut content = vec![json!({ "type": "text", "text": text })];
     if let Some(Value::String(data)) = png {
@@ -377,7 +401,11 @@ pub fn serve(input: impl BufRead + Send + 'static, output: impl Write) -> std::i
 
 /// [`serve`] over a given session (tests set [`Server::hold_generations`]).
 #[doc(hidden)]
-pub fn serve_with(server: Server, input: impl BufRead + Send + 'static, output: impl Write) -> std::io::Result<()> {
+pub fn serve_with(
+    server: Server,
+    input: impl BufRead + Send + 'static,
+    output: impl Write,
+) -> std::io::Result<()> {
     background::serve_with(server, input, output)
 }
 

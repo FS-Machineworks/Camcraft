@@ -24,7 +24,9 @@ use crate::tools::WorkMaterial;
 
 mod store;
 
-pub use store::{ENV_VAR, LIBRARY_FILE, LibraryError, add, find, library_path, load, user_dir, user_dir_for};
+pub use store::{
+    ENV_VAR, LIBRARY_FILE, LibraryError, add, find, library_path, load, user_dir, user_dir_for,
+};
 
 /// The envelope's `format` tag.
 pub const FORMAT: &str = "camcraft-recipes";
@@ -57,8 +59,14 @@ impl CutRecipe {
         let op = model::find_by_name(world, operation)
             .and_then(|e| model::operation_of(world, &e))
             .ok_or_else(|| format!("no operation named '{operation}'"))?;
-        let material = crate::stock_material::in_force(world, op.setup.as_deref()).map(|m| m.word().to_owned());
-        Ok(Self { name: name.to_owned(), tool: op.tool, material, params: op.params })
+        let material = crate::stock_material::in_force(world, op.setup.as_deref())
+            .map(|m| m.word().to_owned());
+        Ok(Self {
+            name: name.to_owned(),
+            tool: op.tool,
+            material,
+            params: op.params,
+        })
     }
 
     /// The recipe's material as the table knows it. A word the table no
@@ -66,9 +74,12 @@ impl CutRecipe {
     pub fn material(&self) -> Result<Option<WorkMaterial>, String> {
         match &self.material {
             None => Ok(None),
-            Some(w) => WorkMaterial::from_word(w)
-                .map(Some)
-                .ok_or_else(|| format!("cut recipe '{}': its material '{w}' is not a known workpiece material", self.name)),
+            Some(w) => WorkMaterial::from_word(w).map(Some).ok_or_else(|| {
+                format!(
+                    "cut recipe '{}': its material '{w}' is not a known workpiece material",
+                    self.name
+                )
+            }),
         }
     }
 }
@@ -76,7 +87,10 @@ impl CutRecipe {
 fn entry_to_json(r: &CutRecipe) -> Result<Value, String> {
     let params = project::params_to_json(&r.params);
     if params.is_null() {
-        return Err(format!("cut recipe '{}': its parameters cannot be written", r.name));
+        return Err(format!(
+            "cut recipe '{}': its parameters cannot be written",
+            r.name
+        ));
     }
     Ok(json!({ "name": r.name, "tool": r.tool, "material": r.material, "params": params }))
 }
@@ -98,9 +112,17 @@ fn entry_from_json(v: &Value, index: usize) -> Result<CutRecipe, String> {
         Some(Value::String(m)) => Some(m.clone()),
         Some(_) => return Err(format!("cut recipe '{name}': material is not a word")),
     };
-    let params = v.get("params").ok_or_else(|| format!("cut recipe '{name}' has no params"))?;
-    let params = project::params_from_stored_json(params).map_err(|e| format!("cut recipe '{name}': {e}"))?;
-    Ok(CutRecipe { name, tool, material, params })
+    let params = v
+        .get("params")
+        .ok_or_else(|| format!("cut recipe '{name}' has no params"))?;
+    let params = project::params_from_stored_json(params)
+        .map_err(|e| format!("cut recipe '{name}': {e}"))?;
+    Ok(CutRecipe {
+        name,
+        tool,
+        material,
+        params,
+    })
 }
 
 /// The library text for `recipes`. Two recipes with one name are refused.
@@ -119,15 +141,25 @@ pub fn to_text(recipes: &[CutRecipe]) -> Result<String, String> {
 /// Read a library text. A wrong envelope, a malformed entry or a name
 /// used twice refuses the whole file, by entry name.
 pub fn parse(text: &str) -> Result<Vec<CutRecipe>, String> {
-    let doc: Value = serde_json::from_str(text).map_err(|e| format!("not a cut recipe library: {e}"))?;
+    let doc: Value =
+        serde_json::from_str(text).map_err(|e| format!("not a cut recipe library: {e}"))?;
     if doc.get("format").and_then(Value::as_str) != Some(FORMAT) {
-        return Err(format!("not a cut recipe library (format is not '{FORMAT}')"));
+        return Err(format!(
+            "not a cut recipe library (format is not '{FORMAT}')"
+        ));
     }
     match doc.get("version").and_then(Value::as_u64) {
         Some(VERSION) => {}
-        other => return Err(format!("cut recipe library version {other:?} is not {VERSION}")),
+        other => {
+            return Err(format!(
+                "cut recipe library version {other:?} is not {VERSION}"
+            ));
+        }
     }
-    let list = doc.get("recipes").and_then(Value::as_array).ok_or("cut recipe library has no recipes list")?;
+    let list = doc
+        .get("recipes")
+        .and_then(Value::as_array)
+        .ok_or("cut recipe library has no recipes list")?;
     let mut out: Vec<CutRecipe> = Vec::with_capacity(list.len());
     for (i, v) in list.iter().enumerate() {
         let r = entry_from_json(v, i)?;

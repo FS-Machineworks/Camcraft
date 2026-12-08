@@ -6,11 +6,11 @@
 //! Provenance: our own tool surface over this repo's fixture command.
 
 use super::setup_tools::{cmd_err, loc_view, obj};
-use super::tools::{req_str, Tool};
+use super::tools::{Tool, req_str};
 use crate::commands::TurnFixture;
 use crate::model;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "turn_fixture",
@@ -25,7 +25,11 @@ fn turn_fixture(env: &mut crate::script::Env, a: &Map<String, Value>) -> Result<
         "x" => 0,
         "y" => 1,
         "z" => 2,
-        other => return Err(format!("\"axis\" is \"x\", \"y\" or \"z\", not \"{other}\"")),
+        other => {
+            return Err(format!(
+                "\"axis\" is \"x\", \"y\" or \"z\", not \"{other}\""
+            ));
+        }
     };
     let degrees = a
         .get("degrees")
@@ -34,7 +38,8 @@ fn turn_fixture(env: &mut crate::script::Env, a: &Map<String, Value>) -> Result<
     let cmd = TurnFixture::new(&env.world, name, axis, degrees).map_err(cmd_err)?;
     let warning = cmd.warning().map(str::to_owned);
     env.history.execute(&env.world, cmd);
-    let placed = model::find_by_name(&env.world, name).and_then(|e| model::transform_of(&env.world, &e));
+    let placed =
+        model::find_by_name(&env.world, name).and_then(|e| model::transform_of(&env.world, &e));
     let mut out = loc_view(&placed.unwrap_or_default());
     out["fixture"] = json!(name);
     out["warning"] = json!(warning);

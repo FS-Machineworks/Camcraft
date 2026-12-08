@@ -59,7 +59,12 @@ pub(super) struct Ahead {
 /// `with_moves` clones each cutting predecessor's moves; the digest and
 /// the stale story pass `false` and read only the path signature stored
 /// with the cache (#109 review B1: `status_of` asks every frame).
-pub(super) fn ahead_of(world: &World, name: &str, consumer_setup: Option<&str>, with_moves: bool) -> Vec<Ahead> {
+pub(super) fn ahead_of(
+    world: &World,
+    name: &str,
+    consumer_setup: Option<&str>,
+    with_moves: bool,
+) -> Vec<Ahead> {
     let consumer = crate::setup::effective(world, consumer_setup);
     // another setup's cut is not this block's rest
     collect(world, name, with_moves, |s| *s == consumer)
@@ -74,12 +79,14 @@ pub(super) fn all_ahead(world: &World, name: &str, with_moves: bool) -> Vec<Ahea
 
 /// The walk both readings share: the program in order up to `name`,
 /// keeping the operations whose effective setup `keep` accepts.
-fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<String>) -> bool) -> Vec<Ahead> {
+fn collect(
+    world: &World,
+    name: &str,
+    with_moves: bool,
+    keep: impl Fn(&Option<String>) -> bool,
+) -> Vec<Ahead> {
     let ops = crate::setup::operation_order(world);
-    let Some(self_ix) = ops
-        .iter()
-        .position(|(n, _)| n == name)
-    else {
+    let Some(self_ix) = ops.iter().position(|(n, _)| n == name) else {
         return Vec::new();
     };
     let mut out = Vec::with_capacity(self_ix);
@@ -91,8 +98,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
         if !keep(&setup) {
             continue;
         }
-        let tool = model::find_by_name(world, &op.tool)
-            .and_then(|t| model::tool_of(world, &t));
+        let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t));
         // The cached PATH is the truth for the digest: an edited op's
         // moved parameters are its OWN staleness, and its cache still
         // says exactly what the program would post today. Cutting
@@ -120,19 +126,34 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             e.entity_view(world)
                 .try_get::<&crate::schema::Toolpath>(|t| {
                     let cut = !t.path.moves.is_empty();
-                    (cut, t.path_sig(), if cut && with_moves { t.path.moves.clone() } else { Vec::new() })
+                    (
+                        cut,
+                        t.path_sig(),
+                        if cut && with_moves {
+                            t.path.moves.clone()
+                        } else {
+                            Vec::new()
+                        },
+                    )
                 })
                 .unwrap_or((false, 0, Vec::new()))
         };
         let cone = tool
             .as_ref()
-            .filter(|t| matches!(t.kind, crate::tools::ToolKind::Taper | crate::tools::ToolKind::Drill))
+            .filter(|t| {
+                matches!(
+                    t.kind,
+                    crate::tools::ToolKind::Taper | crate::tools::ToolKind::Drill
+                )
+            })
             .filter(|t| t.tip_angle.is_finite() && t.tip_angle > 0.0 && t.tip_angle < 180.0)
             .map(|t| (t.tip_angle.to_radians() * 0.5).tan())
             .filter(|x| x.is_finite() && *x > 0.0)
             .map(|x| 1.0 / x);
         let drill = cone.is_some()
-            && tool.as_ref().is_some_and(|t| t.kind == crate::tools::ToolKind::Drill);
+            && tool
+                .as_ref()
+                .is_some_and(|t| t.kind == crate::tools::ToolKind::Drill);
         out.push(Ahead {
             name: n.clone(),
             kind: op.params.kind(),
@@ -152,7 +173,12 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
                 .as_ref()
                 // A boring bar's moves carry its nose centre too (#146
                 // review B1): the feed law credits its whole nose kerf.
-                .filter(|t| matches!(t.kind, crate::tools::ToolKind::Turning | crate::tools::ToolKind::Bore))
+                .filter(|t| {
+                    matches!(
+                        t.kind,
+                        crate::tools::ToolKind::Turning | crate::tools::ToolKind::Bore
+                    )
+                })
                 .map(|t| t.nose_radius)
                 .filter(|n| n.is_finite() && *n > 0.0),
             band: tool

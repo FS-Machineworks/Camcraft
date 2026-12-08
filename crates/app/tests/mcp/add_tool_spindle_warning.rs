@@ -8,7 +8,7 @@
 //! app::posting (the machine check's problem line).
 
 use super::Client;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const MACHINE: &str = "Tormach 770MX (ML)";
 const FIX: &str = "set the tool's speed (edit_tool) or apply_cutting_data";
@@ -30,11 +30,18 @@ fn add_tool_warns_of_a_speed_above_the_mounted_machine() {
     let added = c.ok("add_tool", json!({ "catalog": "EM-0300-2FL" }));
     assert_eq!(
         added["warning"],
-        json!(format!("EM-0300-2FL runs 15000 rpm, above the {MACHINE}'s 10000 - the post will be held; {FIX}")),
+        json!(format!(
+            "EM-0300-2FL runs 15000 rpm, above the {MACHINE}'s 10000 - the post will be held; {FIX}"
+        )),
         "{added}"
     );
     // The holder note stays its own line.
-    assert!(added["note"].as_str().is_some_and(|n| n.contains("BT30 ER20")), "{added}");
+    assert!(
+        added["note"]
+            .as_str()
+            .is_some_and(|n| n.contains("BT30 ER20")),
+        "{added}"
+    );
     // The add does not change the stated speed.
     let job = c.ok("get_job", json!({})).to_string();
     assert!(job.contains("15000"), "the tool keeps its 15000 rpm: {job}");
@@ -44,10 +51,15 @@ fn add_tool_warns_of_a_speed_above_the_mounted_machine() {
 fn add_tool_warns_of_a_speed_below_the_mounted_machine() {
     let mut c = Client::new();
     c.ok("load_machine", json!({ "builtin": MACHINE }));
-    let added = c.ok("add_tool", json!({ "name": "Slow", "definition": end_mill(100.0) }));
+    let added = c.ok(
+        "add_tool",
+        json!({ "name": "Slow", "definition": end_mill(100.0) }),
+    );
     assert_eq!(
         added["warning"],
-        json!(format!("Slow runs 100 rpm, below the {MACHINE}'s 250 - the post will be held; {FIX}")),
+        json!(format!(
+            "Slow runs 100 rpm, below the {MACHINE}'s 250 - the post will be held; {FIX}"
+        )),
         "{added}"
     );
 }
@@ -64,7 +76,10 @@ fn add_tool_does_not_warn_inside_the_range_or_without_a_machine() {
     let added = c.ok("add_tool", json!({ "catalog": "EM-1000-4FL" }));
     assert_eq!(added["warning"], Value::Null, "{added}");
     for (name, rpm) in [("AtMax", 10000.0), ("AtMin", 250.0)] {
-        let added = c.ok("add_tool", json!({ "name": name, "definition": end_mill(rpm) }));
+        let added = c.ok(
+            "add_tool",
+            json!({ "name": name, "definition": end_mill(rpm) }),
+        );
         assert_eq!(added["warning"], Value::Null, "{added}");
     }
 }
@@ -73,16 +88,32 @@ fn add_tool_does_not_warn_inside_the_range_or_without_a_machine() {
 fn verify_still_holds_the_post_and_names_the_fix() {
     let mut c = Client::new();
     c.ok("load_machine", json!({ "builtin": MACHINE }));
-    c.ok("set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 10.0 } }));
+    c.ok(
+        "set_stock",
+        json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 10.0 } }),
+    );
     c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
-    c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL", "name": "Face1" }));
+    c.ok(
+        "add_operation",
+        json!({ "kind": "Face", "tool": "EM-0400-2FL", "name": "Face1" }),
+    );
     let generated = c.ok("generate", json!({}));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    assert_eq!(
+        generated["generated"][0]["status"],
+        json!("ok"),
+        "{generated}"
+    );
     let ver = c.ok("verify", json!({}));
-    assert_eq!(ver["gate"]["ok"], json!(false), "the machine check holds the program: {ver}");
+    assert_eq!(
+        ver["gate"]["ok"],
+        json!(false),
+        "the machine check holds the program: {ver}"
+    );
     let text = ver.to_string();
     assert!(
-        text.contains(&format!("Face1: tool EM-0400-2FL runs 12000 rpm, above the machine's 10000 - {FIX}")),
+        text.contains(&format!(
+            "Face1: tool EM-0400-2FL runs 12000 rpm, above the machine's 10000 - {FIX}"
+        )),
         "{text}"
     );
 }

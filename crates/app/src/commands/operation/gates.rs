@@ -11,13 +11,23 @@ use crate::operation::{self, OpParams, SrcRef};
 
 /// The source door: the source names something an operation can stand
 /// on, and (#1862) the profile law has nothing against this kind on it.
-pub(super) fn valid_src(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Result<(), CommandError> {
+pub(super) fn valid_src(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+    params: &OpParams,
+) -> Result<(), CommandError> {
     src_exists(world, setup, src)?;
     sketch_gate(world, setup, src, params)
 }
 
 /// Boundary features are a separate selection, never the cutting source.
-pub(super) fn valid_boundary_src(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Result<(), CommandError> {
+pub(super) fn valid_boundary_src(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+    params: &OpParams,
+) -> Result<(), CommandError> {
     src_exists(world, setup, src)?;
     profile_gate(world, setup, src, params)
 }
@@ -26,19 +36,33 @@ pub(super) fn valid_boundary_src(world: &World, setup: Option<&str>, src: &SrcRe
 /// source for the 2D cut kinds of its own setup only, and a 3D kind
 /// refuses a setup whose model is virtual. For the doors that change the
 /// kind or the setup without a new source.
-pub(in crate::commands) fn sketch_gate(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Result<(), CommandError> {
+pub(in crate::commands) fn sketch_gate(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+    params: &OpParams,
+) -> Result<(), CommandError> {
     profile_gate(world, setup, src, params)?;
     chamfer_pick_source_gate(world, src, params)
 }
 
-fn profile_gate(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Result<(), CommandError> {
+fn profile_gate(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+    params: &OpParams,
+) -> Result<(), CommandError> {
     match crate::sketch_model::source_problem(world, setup, src, params) {
         Some(why) => Err(CommandError::Invalid(why)),
         None => Ok(()),
     }
 }
 
-pub(super) fn chamfer_pick_source_gate(world: &World, src: &SrcRef, params: &OpParams) -> Result<(), CommandError> {
+pub(super) fn chamfer_pick_source_gate(
+    world: &World,
+    src: &SrcRef,
+    params: &OpParams,
+) -> Result<(), CommandError> {
     if let OpParams::Chamfer2D { picks, .. } = params
         && !picks.is_empty()
         && operation::is_sketch_chamfer(world, src, params)
@@ -56,9 +80,9 @@ fn src_exists(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<(), Co
             let name = crate::setup::stock_entity_name(world, setup);
             match model::find_by_name(world, &name) {
                 Some(e) if model::is_stock(world, &e) => Ok(()),
-                Some(_) => {
-                    Err(CommandError::Invalid(format!("'{name}' exists but is not stock")))
-                }
+                Some(_) => Err(CommandError::Invalid(format!(
+                    "'{name}' exists but is not stock"
+                ))),
                 None => Err(CommandError::Invalid("no stock: set up stock first".into())),
             }
         }
@@ -126,7 +150,12 @@ pub(super) fn tool_door(world: &World, _params: &OpParams, tool: &str) -> Result
 /// The wire door (#531, #532, #2011): a wire EDM kind's mounted wire tool and
 /// setup condition must agree and state a valid spark gap - refused by name here,
 /// at command creation, never first in the generator.
-pub(super) fn wire_gate(world: &World, setup: Option<&str>, tool: &str, params: &OpParams) -> Result<(), CommandError> {
+pub(super) fn wire_gate(
+    world: &World,
+    setup: Option<&str>,
+    tool: &str,
+    params: &OpParams,
+) -> Result<(), CommandError> {
     match params {
         OpParams::WireContour(w) => {
             if let Some(why) = operation::wire_op::tabs_taper_refusal(w) {
@@ -139,7 +168,8 @@ pub(super) fn wire_gate(world: &World, setup: Option<&str>, tool: &str, params: 
             if let Some(why) = operation::wire_comp::refusal(w) {
                 return Err(CommandError::Invalid(why));
             }
-            let cond = operation::wire_op::condition_of(world, setup, tool, w).map_err(CommandError::Invalid)?;
+            let cond = operation::wire_op::condition_of(world, setup, tool, w)
+                .map_err(CommandError::Invalid)?;
             // #3991: the arc lead radius against the resolved kerf offset.
             if let Some(why) = operation::wire_sketch_arcs::lead_arc_radius_refusal(w, &cond) {
                 return Err(CommandError::Invalid(why));
@@ -147,7 +177,8 @@ pub(super) fn wire_gate(world: &World, setup: Option<&str>, tool: &str, params: 
             // #1800: a taper the mounted machine cannot post is refused
             // here, by the machine check's own words, not first at the post.
             if let Some(m) = crate::machine::of_setup(world, setup).1 {
-                crate::machine::wire_edm::taper_door(&m, w.taper_deg).map_err(CommandError::Invalid)?;
+                crate::machine::wire_edm::taper_door(&m, w.taper_deg)
+                    .map_err(CommandError::Invalid)?;
             }
             Ok(())
         }
@@ -172,7 +203,11 @@ pub(super) fn check_tool(world: &World, tool: &str) -> Result<(), CommandError> 
 /// The ribbon's darkening is a courtesy; this door is the law - an
 /// op whose family the steel cannot spin never enters the document,
 /// and the refusal names both sides by name.
-pub(super) fn family_gate(world: &World, context: Option<&str>, params: &OpParams) -> Result<(), CommandError> {
+pub(super) fn family_gate(
+    world: &World,
+    context: Option<&str>,
+    params: &OpParams,
+) -> Result<(), CommandError> {
     use crate::operation::Family;
     // #3406: a part-in-spindle setup on a mill has its own door.
     if let Some(verdict) = crate::part_in_spindle::door(world, context, params) {
@@ -212,7 +247,11 @@ pub(super) fn family_gate(world: &World, context: Option<&str>, params: &OpParam
             params.kind(),
             family.work(),
             machine.label(),
-            if family == Family::WireEdm { "mount a wire EDM first" } else { "a wire EDM cuts only wire EDM operations (a Wire Contour)" },
+            if family == Family::WireEdm {
+                "mount a wire EDM first"
+            } else {
+                "a wire EDM cuts only wire EDM operations (a Wire Contour)"
+            },
         )));
     }
     // #1291: an unmounted setup reads as a mill (the kind_of law), so
@@ -266,7 +305,11 @@ pub(super) fn family_gate(world: &World, context: Option<&str>, params: &OpParam
 /// The sinker side burn's door (#545): its numbers, and against a named
 /// condition its allowance, refused by name before the op exists
 /// (`sinker_side_op::creation_refusal`). Every other kind passes.
-pub(super) fn sinker_gate(world: &World, context: Option<&str>, params: &OpParams) -> Result<(), CommandError> {
+pub(super) fn sinker_gate(
+    world: &World,
+    context: Option<&str>,
+    params: &OpParams,
+) -> Result<(), CommandError> {
     // #543: a rough or finish names what it lacks before `is_sane`'s
     // generic refusal would.
     if let OpParams::SinkerBurn(p) = params
@@ -286,7 +329,12 @@ pub(super) fn sinker_gate(world: &World, context: Option<&str>, params: &OpParam
 /// and setup name. Runs at construction, before any entity exists, so
 /// every surface (UI, CLI, scripts, undo replay) meets the same wall.
 pub(super) fn tool_gate(world: &World, params: &OpParams, tool: &str) -> Result<(), CommandError> {
-    if let Some(msg) = operation::tool_gate::tool_refusal(world, params.kind().info(), tool, operation::tool_gate::requests_reverse(params)) {
+    if let Some(msg) = operation::tool_gate::tool_refusal(
+        world,
+        params.kind().info(),
+        tool,
+        operation::tool_gate::requests_reverse(params),
+    ) {
         return Err(CommandError::Invalid(msg));
     }
     thread_gate(world, params, tool)?;
@@ -300,8 +348,19 @@ pub(super) fn tool_gate(world: &World, params: &OpParams, tool: &str) -> Result<
 /// kind, for a width that only falls back from picks that seed no slot
 /// (generation names those picks), and for a tool name that does not
 /// resolve (the tool door names that one).
-pub(super) fn slot_gate(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams, tool: &str) -> Result<(), CommandError> {
-    let OpParams::Slot { width, stock_to_leave, .. } = params else {
+pub(super) fn slot_gate(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+    params: &OpParams,
+    tool: &str,
+) -> Result<(), CommandError> {
+    let OpParams::Slot {
+        width,
+        stock_to_leave,
+        ..
+    } = params
+    else {
         return Ok(());
     };
     let stated = operation::slot_width_is_stated(world, setup, src, params);
@@ -315,7 +374,13 @@ pub(super) fn slot_gate(world: &World, setup: Option<&str>, src: &SrcRef, params
     match model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)) {
         Some(def) => {
             let unit = crate::units::of(world);
-            match operation::tool_gate::slot_fit_refusal(tool, def.diameter, *width, *stock_to_leave, unit) {
+            match operation::tool_gate::slot_fit_refusal(
+                tool,
+                def.diameter,
+                *width,
+                *stock_to_leave,
+                unit,
+            ) {
                 Some(msg) => Err(CommandError::Invalid(msg)),
                 None => Ok(()),
             }
@@ -348,7 +413,11 @@ pub(super) fn rest_gate(world: &World, params: &OpParams, tool: &str) -> Result<
 /// hole's minor diameter - refused by name when the operation is made,
 /// edited or re-tooled. Open for every other kind and for a tool that
 /// is no thread mill (the tool law names that one).
-pub(super) fn thread_gate(world: &World, params: &OpParams, tool: &str) -> Result<(), CommandError> {
+pub(super) fn thread_gate(
+    world: &World,
+    params: &OpParams,
+    tool: &str,
+) -> Result<(), CommandError> {
     match model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)) {
         Some(def) => match operation::thread_op::door(&def, params) {
             Some(msg) => Err(CommandError::Invalid(msg)),
@@ -429,8 +498,18 @@ pub(super) fn area_gate(
 /// is read when the named tool is a threading insert; any other tool is
 /// the tool gate's to refuse. The kernel asks the same question at
 /// Generate (a later tool change meets it there).
-pub(super) fn infeed_plan_gate(world: &World, params: &OpParams, tool: &str) -> Result<(), CommandError> {
-    let OpParams::Threading { depth, infeed, infeed_plan, .. } = params else {
+pub(super) fn infeed_plan_gate(
+    world: &World,
+    params: &OpParams,
+    tool: &str,
+) -> Result<(), CommandError> {
+    let OpParams::Threading {
+        depth,
+        infeed,
+        infeed_plan,
+        ..
+    } = params
+    else {
         return Ok(());
     };
     let angle = model::find_by_name(world, tool)

@@ -139,7 +139,10 @@ impl ViseParams {
     /// The same vise with the jaws `opening` apart.
     #[must_use]
     pub fn with_opening(&self, opening: f64) -> Self {
-        Self { opening, ..self.clone() }
+        Self {
+            opening,
+            ..self.clone()
+        }
     }
 
     /// The checked vise's closed shell in its own frame.
@@ -158,7 +161,9 @@ impl ViseParams {
     pub fn opening_to_stock(&self, pose: &Location, stock: &Aabb) -> Result<f64, String> {
         match &self.style {
             ViseStyle::Standard => opening_from_stock(pose, stock),
-            ViseStyle::SelfCentering(sc) => self_centering::opening_from_stock(self, sc, pose, stock),
+            ViseStyle::SelfCentering(sc) => {
+                self_centering::opening_from_stock(self, sc, pose, stock)
+            }
         }
     }
 
@@ -178,7 +183,11 @@ impl ViseParams {
     #[must_use]
     pub fn base_name(&self) -> String {
         let s = self.size.trim();
-        if s.is_empty() { "Vise".to_owned() } else { format!("Vise {s}") }
+        if s.is_empty() {
+            "Vise".to_owned()
+        } else {
+            format!("Vise {s}")
+        }
     }
 }
 
@@ -206,7 +215,13 @@ pub fn fit_to_stock(p: &ViseParams, stock: &Aabb) -> Result<(ViseParams, Locatio
     let fitted = p.with_opening(across);
     fitted.check()?;
     let pos = Point3::new(0.5 * (stock.min.x + stock.max.x), stock.max.y, stock.min.z);
-    Ok((fitted, Location { pos, rot: crate::geometry::IDENTITY_Q }))
+    Ok((
+        fitted,
+        Location {
+            pos,
+            rot: crate::geometry::IDENTITY_Q,
+        },
+    ))
 }
 
 /// The opening that puts the moving jaw against stock box `stock` for a
@@ -223,7 +238,10 @@ pub fn opening_from_stock(pose: &Location, stock: &Aabb) -> Result<f64, String> 
             if k & 2 == 0 { stock.min.y } else { stock.max.y },
             if k & 4 == 0 { stock.min.z } else { stock.max.z },
         );
-        let local = quat_rotate_point(inv, Point3::new(c.x - pose.pos.x, c.y - pose.pos.y, c.z - pose.pos.z));
+        let local = quat_rotate_point(
+            inv,
+            Point3::new(c.x - pose.pos.x, c.y - pose.pos.y, c.z - pose.pos.z),
+        );
         lo = lo.min(local.y);
         hi = hi.max(local.y);
     }

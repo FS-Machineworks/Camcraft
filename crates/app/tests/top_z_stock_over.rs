@@ -27,11 +27,33 @@ const TOOL: &str = "EM-0600-4FL";
 fn generated(params: OpParams) -> Toolpath {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 80.0,
+                dy: 60.0,
+                dz: 20.0,
+            },
+            Location::default(),
+        )
+        .expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    h.execute(&world, CreateOperation::new(&world, "Op1", TOOL, SrcRef::Stock, params).expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "Op1").expect("generate"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Op1", TOOL, SrcRef::Stock, params).expect("create"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Op1").expect("generate"),
+    );
     let e = model::find_by_name(&world, "Op1").expect("op");
     model::toolpath_of(&world, &e).expect("cached path").path
 }
@@ -66,7 +88,11 @@ fn a_trace_under_stock_over_top_z_keeps_the_level_at_top_z() {
         tilt: None,
         picks: Default::default(),
     });
-    assert_eq!(levels(&t), vec![18.0, 15.0, 12.0], "the first bite is 2 mm, not 5 mm");
+    assert_eq!(
+        levels(&t),
+        vec![18.0, 15.0, 12.0],
+        "the first bite is 2 mm, not 5 mm"
+    );
 }
 
 #[test]
@@ -92,7 +118,11 @@ fn a_trochoidal_slot_under_stock_over_top_z_keeps_the_level_at_top_z() {
         climb: true,
         picks: Default::default(),
     });
-    assert_eq!(levels(&t), vec![18.0, 15.0, 12.0], "the first bite is 2 mm, not 5 mm");
+    assert_eq!(
+        levels(&t),
+        vec![18.0, 15.0, 12.0],
+        "the first bite is 2 mm, not 5 mm"
+    );
 }
 
 /// #2004 review: the staged Face reads the stock top too. On the box
@@ -101,7 +131,8 @@ fn a_trochoidal_slot_under_stock_over_top_z_keeps_the_level_at_top_z() {
 fn a_staged_face_under_stock_over_top_z_keeps_the_level_at_top_z() {
     let t = generated(OpParams::Face {
         holes: Default::default(),
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         stepover: 4.0,
         clearance_z: Height::fixed(30.0),
@@ -113,7 +144,11 @@ fn a_staged_face_under_stock_over_top_z_keeps_the_level_at_top_z() {
         climb: true,
         picks: Default::default(),
     });
-    assert_eq!(levels(&t), vec![18.0, 15.0, 12.0], "the first bite is 2 mm, not 5 mm");
+    assert_eq!(
+        levels(&t),
+        vec![18.0, 15.0, 12.0],
+        "the first bite is 2 mm, not 5 mm"
+    );
 }
 
 /// #2004 review: the vault rim ring reads the stock top. On the box
@@ -141,7 +176,11 @@ fn a_vault_under_stock_over_top_z_cuts_its_rim_ring_at_top_z() {
         tilt: None,
         picks: Default::default(),
     });
-    assert_eq!(levels(&t).first().copied(), Some(18.0), "the rim ring cuts at Top Z");
+    assert_eq!(
+        levels(&t).first().copied(),
+        Some(18.0),
+        "the rim ring cuts at Top Z"
+    );
 }
 
 /// Indexed stock caps include rotation and translation, not only origin.z.
@@ -150,7 +189,8 @@ fn indexed_face(tilt: camcraft_app::operation::Tilt, stock_top: f64) {
     let top = stock_top - 2.0;
     let t = generated(OpParams::Face {
         holes: Default::default(),
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: Some(tilt),
         stepover: 4.0,
         clearance_z: Height::fixed(70.0),

@@ -211,7 +211,10 @@ pub enum ParamsDto {
         level_link: LevelLinkDto,
         /// The stay-down ramp's maximum angle, degrees; absent is the
         /// 3 deg default, written only when it differs.
-        #[serde(default = "default_level_ramp_angle", skip_serializing_if = "is_default_level_ramp")]
+        #[serde(
+            default = "default_level_ramp_angle",
+            skip_serializing_if = "is_default_level_ramp"
+        )]
         ramp_angle: f64,
         /// 3+2 index; see the Face arm.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1989,7 +1992,10 @@ pub enum CycleChoiceDto {
     /// #1445: fine boring (G76) with its required shift, mm along X and Y
     /// of the hole list: `{"fine_bore": {"shift_x": 0.3, "shift_y": 0.0}}`.
     /// There is no default shift. Older files never carry it.
-    FineBore { shift_x: f64, shift_y: f64 },
+    FineBore {
+        shift_x: f64,
+        shift_y: f64,
+    },
 }
 
 /// The reference part of a stored height. Serialized as a plain string;
@@ -2101,13 +2107,19 @@ pub enum RadialSourceDto {
 
 impl From<crate::operation::RadialHeight> for RadialHeightDto {
     fn from(h: crate::operation::RadialHeight) -> Self {
-        RadialHeightDto { source: h.source.into(), offset: h.offset }
+        RadialHeightDto {
+            source: h.source.into(),
+            offset: h.offset,
+        }
     }
 }
 
 impl From<RadialHeightDto> for crate::operation::RadialHeight {
     fn from(d: RadialHeightDto) -> Self {
-        crate::operation::RadialHeight { source: d.source.into(), offset: d.offset }
+        crate::operation::RadialHeight {
+            source: d.source.into(),
+            offset: d.offset,
+        }
     }
 }
 

@@ -9,17 +9,17 @@
 
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
-use crate::geometry::slice;
 use crate::geometry::Triangle;
-use crate::laser::{laser_profile, LaserParams, LeadShape, OpenSide};
+use crate::geometry::slice;
+use crate::laser::{LaserParams, LeadShape, OpenSide, laser_profile};
 use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
 
+use super::ResolvedHeights;
 use super::kinds::Carried;
 use super::material::FOOTPRINT_SAMPLES;
 use super::types::{JetLead, JetSide, LaserOp, OpParams};
-use super::ResolvedHeights;
 
 /// The laser draft: the carried heights (sheet top and bottom), the
 /// head's own kerf, computer compensation, arc leads of 2 mm in and
@@ -51,7 +51,12 @@ pub(super) fn seed_laser_profile(c: &Carried) -> OpParams {
 ///
 /// `model_excess` is how much coarser than promised the model the part
 /// silhouette is read from is (#1053): the kerf law gives it back.
-pub fn laser_params(op: &LaserOp, tool: &Tool, hs: &ResolvedHeights, model_excess: f64) -> Result<LaserParams, GenError> {
+pub fn laser_params(
+    op: &LaserOp,
+    tool: &Tool,
+    hs: &ResolvedHeights,
+    model_excess: f64,
+) -> Result<LaserParams, GenError> {
     if tool.kind != ToolKind::Laser {
         return Err(GenError::Invalid(format!(
             "a laser profile mounts a laser head, not a {} - its diameter is the kerf width",
@@ -62,7 +67,9 @@ pub fn laser_params(op: &LaserOp, tool: &Tool, hs: &ResolvedHeights, model_exces
         return Err(GenError::Invalid(format!("laser profile: {why}")));
     }
     let (Some(top), Some(bottom)) = (hs.top, hs.bottom) else {
-        return Err(GenError::Invalid("laser profile: the sheet's top and bottom must both resolve".into()));
+        return Err(GenError::Invalid(
+            "laser profile: the sheet's top and bottom must both resolve".into(),
+        ));
     };
     if !(top.is_finite() && bottom.is_finite()) || bottom > top {
         return Err(GenError::Invalid(format!(
@@ -112,8 +119,11 @@ pub(super) fn generate_laser(
     let part = if facets.is_empty() {
         Region::empty()
     } else {
-        slice::project(facets, FOOTPRINT_SAMPLES)
-            .map_err(|e| GenError::Invalid(format!("laser profile: the part's silhouette is unreadable: {e}")))?
+        slice::project(facets, FOOTPRINT_SAMPLES).map_err(|e| {
+            GenError::Invalid(format!(
+                "laser profile: the part's silhouette is unreadable: {e}"
+            ))
+        })?
     };
     let (loops, chains) = match picks {
         Some(geom) => geom,

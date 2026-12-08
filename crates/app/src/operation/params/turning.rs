@@ -3,8 +3,8 @@
 //! rides). Provenance: moved verbatim from `params.rs`; our own digest
 //! law.
 
-use super::*;
 use super::digest::{self, w};
+use super::*;
 
 impl OpParams {
     /// The digest bytes of the lathe kinds (facing, profile, groove,
@@ -33,7 +33,8 @@ impl OpParams {
                 bottom_z,
                 stepdown,
                 feed,
-                plunge_feed, picks: _
+                plunge_feed,
+                picks: _,
             } => {
                 w(h, *tolerance);
                 wh(h, *clearance_z);
@@ -55,7 +56,8 @@ impl OpParams {
                 stepdown,
                 stock_to_leave,
                 feed,
-                plunge_feed, picks: _
+                plunge_feed,
+                picks: _,
             } => {
                 w(h, *tolerance);
                 wh(h, *clearance_z);
@@ -71,7 +73,8 @@ impl OpParams {
                 top_z,
                 bottom_z,
                 feed,
-                plunge_feed, picks: _
+                plunge_feed,
+                picks: _,
             } => {
                 w(h, *tolerance);
                 wh(h, *clearance_z);
@@ -95,7 +98,8 @@ impl OpParams {
                 stepdown,
                 stock_to_leave,
                 feed,
-                plunge_feed, picks: _
+                plunge_feed,
+                picks: _,
             } => {
                 w(h, *tolerance);
                 wh(h, *clearance_z);
@@ -111,7 +115,8 @@ impl OpParams {
                 top_z,
                 bottom_z,
                 feed,
-                plunge_feed, picks: _
+                plunge_feed,
+                picks: _,
             } => {
                 w(h, *tolerance);
                 wh(h, *clearance_z);
@@ -134,7 +139,8 @@ impl OpParams {
                 bar_unload,
                 bar_transfer,
                 inspect_tol,
-                kerf, picks: _
+                kerf,
+                picks: _,
             } => {
                 w(h, *tolerance);
                 wh(h, *clearance_z);
@@ -160,7 +166,14 @@ impl OpParams {
                 // Folded only when not the default, so the stamp of
                 // every op saved before the setting stays the same.
                 if *kerf != crate::turning::PartKerf::default() {
-                    w(h, if kerf.kept == crate::turning::PartKept::Chuck { 1.0 } else { 0.0 });
+                    w(
+                        h,
+                        if kerf.kept == crate::turning::PartKept::Chuck {
+                            1.0
+                        } else {
+                            0.0
+                        },
+                    );
                     w(h, kerf.back_stock);
                 }
             }
@@ -181,7 +194,8 @@ impl OpParams {
                 feed,
                 plunge_feed,
                 infeed_plan,
-                hand, picks: _
+                hand,
+                picks: _,
             } => {
                 w(h, *tolerance);
                 wh(h, *clearance_z);
@@ -207,7 +221,11 @@ impl OpParams {
                     // every earlier plan's digest is unchanged.
                     if infeed_plan.dips.is_on() {
                         h.write_u8(0xD6);
-                        for v in [infeed_plan.dips.interval, infeed_plan.dips.height, infeed_plan.dips.length] {
+                        for v in [
+                            infeed_plan.dips.interval,
+                            infeed_plan.dips.height,
+                            infeed_plan.dips.length,
+                        ] {
                             w(h, v);
                         }
                     }
@@ -218,7 +236,11 @@ impl OpParams {
                         h.write_u8(0xDA);
                         h.write_u8(infeed_plan.starts);
                     }
-                    for v in [infeed_plan.flank_angle, infeed_plan.min_depth, infeed_plan.finish_allowance] {
+                    for v in [
+                        infeed_plan.flank_angle,
+                        infeed_plan.min_depth,
+                        infeed_plan.finish_allowance,
+                    ] {
                         w(h, v);
                     }
                 }
@@ -246,7 +268,8 @@ impl OpParams {
                 bottom_z,
                 angle_deg,
                 feed,
-                plunge_feed, picks: _
+                plunge_feed,
+                picks: _,
             } => {
                 w(h, *tolerance);
                 wh(h, *clearance_z);
@@ -264,7 +287,8 @@ impl OpParams {
                 bottom_dia,
                 top_dia,
                 feed,
-                plunge_feed, picks: _
+                plunge_feed,
+                picks: _,
             } => {
                 w(h, *tolerance);
                 wh(h, *clearance_z);
@@ -283,7 +307,8 @@ impl OpParams {
                 stock_to_leave,
                 passes,
                 feed,
-                plunge_feed, picks: _
+                plunge_feed,
+                picks: _,
             } => {
                 w(h, *tolerance);
                 wh(h, *clearance_z);
@@ -308,7 +333,8 @@ impl OpParams {
                 top_z,
                 bottom_z,
                 feed,
-                plunge_feed, picks: _
+                plunge_feed,
+                picks: _,
             } => {
                 w(h, *tolerance);
                 wh(h, *clearance_z);
@@ -330,7 +356,8 @@ impl OpParams {
                 top_z,
                 bottom_z,
                 feed,
-                plunge_feed, picks: _
+                plunge_feed,
+                picks: _,
             } => {
                 w(h, *tolerance);
                 wh(h, *clearance_z);

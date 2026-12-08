@@ -52,7 +52,10 @@ fn s_edit() -> Value {
 fn opt_num(a: &Map<String, Value>, key: &str) -> Result<Option<f64>, String> {
     match a.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(v) => v.as_f64().map(Some).ok_or_else(|| format!("\"{key}\" must be a number, got {v}")),
+        Some(v) => v
+            .as_f64()
+            .map(Some)
+            .ok_or_else(|| format!("\"{key}\" must be a number, got {v}")),
     }
 }
 
@@ -63,10 +66,17 @@ fn clamp_of(word: &str) -> Result<ShapeClamp, String> {
     if word.eq_ignore_ascii_case("shrink") {
         return Ok(ShapeClamp::Shrink);
     }
-    ER_SIZES.iter().find(|e| e.name.eq_ignore_ascii_case(word)).map(|e| ShapeClamp::Er(*e)).ok_or_else(|| {
-        let names: Vec<&str> = ER_SIZES.iter().map(|e| e.name).collect();
-        format!("unknown clamp '{word}' - one of {}, weldon, shrink", names.join(", "))
-    })
+    ER_SIZES
+        .iter()
+        .find(|e| e.name.eq_ignore_ascii_case(word))
+        .map(|e| ShapeClamp::Er(*e))
+        .ok_or_else(|| {
+            let names: Vec<&str> = ER_SIZES.iter().map(|e| e.name).collect();
+            format!(
+                "unknown clamp '{word}' - one of {}, weldon, shrink",
+                names.join(", ")
+            )
+        })
 }
 
 fn clamp_word(c: ShapeClamp) -> &'static str {
@@ -82,10 +92,14 @@ fn stated(held: HolderShape, a: &Map<String, Value>) -> Result<HolderShape, Stri
     let mut s = held;
     if let Some(t) = opt_str(a, "taper")? {
         let all = tapers();
-        s.taper = all.iter().find(|x| x.name.eq_ignore_ascii_case(t.trim())).copied().ok_or_else(|| {
-            let names: Vec<&str> = all.iter().map(|x| x.name).collect();
-            format!("unknown taper '{t}' - one of {}", names.join(", "))
-        })?;
+        s.taper = all
+            .iter()
+            .find(|x| x.name.eq_ignore_ascii_case(t.trim()))
+            .copied()
+            .ok_or_else(|| {
+                let names: Vec<&str> = all.iter().map(|x| x.name).collect();
+                format!("unknown taper '{t}' - one of {}", names.join(", "))
+            })?;
     }
     if let Some(c) = opt_str(a, "clamp")? {
         s.clamp = clamp_of(c.trim())?;
@@ -115,19 +129,24 @@ fn shape_json(s: &HolderShape) -> Value {
 
 fn edit_user_holder(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let id = req_str(a, "id")?.trim();
-    let row = ta::component(&env.world, id).ok_or_else(|| format!("the document holds no tool component '{id}'"))?;
+    let row = ta::component(&env.world, id)
+        .ok_or_else(|| format!("the document holds no tool component '{id}'"))?;
     let held = HolderShape::of(row.component.kind(), &row.geometry, ADAPTIVE_PORT).ok_or_else(|| {
         format!("the tool component '{id}' has no holder shape outline - its shape fields cannot be edited (use upsert_tool_component)")
     })?;
     let shape = stated(held, a)?;
-    let name = opt_str(a, "name")?.map_or_else(|| row.component.name().to_owned(), |n| n.trim().to_owned());
+    let name = opt_str(a, "name")?
+        .map_or_else(|| row.component.name().to_owned(), |n| n.trim().to_owned());
     if name.is_empty() {
         return Err("holder not changed: the holder needs a name".to_owned());
     }
     // The same build as the holder form's Apply: refuses `NotKept` with
     // the form's text (#4455).
-    let (kind, geometry) = shape.component(ADAPTIVE_PORT).map_err(|e| format!("holder not changed: {e}"))?;
-    let component = ToolComponent::new(id, &name, kind).map_err(|e| format!("holder not changed: {e}"))?;
+    let (kind, geometry) = shape
+        .component(ADAPTIVE_PORT)
+        .map_err(|e| format!("holder not changed: {e}"))?;
+    let component =
+        ToolComponent::new(id, &name, kind).map_err(|e| format!("holder not changed: {e}"))?;
     let cmd = EditDocumentComponent::new(&env.world, component, geometry).map_err(cmd_err)?;
     let updated = cmd.updated_tools();
     env.history.execute(&env.world, cmd);

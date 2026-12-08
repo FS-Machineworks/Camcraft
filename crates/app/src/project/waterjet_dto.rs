@@ -84,7 +84,14 @@ impl JetTabsDto {
             width: t.width,
             at: t.at.clone(),
             auto: t.auto.map(TabAutoDto::from_auto),
-            overrides: t.overrides.iter().map(|o| TabOverrideDto { near: o.near, auto: o.auto.map(TabAutoDto::from_auto) }).collect(),
+            overrides: t
+                .overrides
+                .iter()
+                .map(|o| TabOverrideDto {
+                    near: o.near,
+                    auto: o.auto.map(TabAutoDto::from_auto),
+                })
+                .collect(),
             suppress: t.suppress.clone(),
         }
     }
@@ -95,7 +102,14 @@ impl JetTabsDto {
             width: self.width,
             at: self.at.clone(),
             auto: self.auto.map(TabAutoDto::to_auto),
-            overrides: self.overrides.iter().map(|o| TabOverrideOp { near: o.near, auto: o.auto.map(TabAutoDto::to_auto) }).collect(),
+            overrides: self
+                .overrides
+                .iter()
+                .map(|o| TabOverrideOp {
+                    near: o.near,
+                    auto: o.auto.map(TabAutoDto::to_auto),
+                })
+                .collect(),
             suppress: self.suppress.clone(),
         }
     }

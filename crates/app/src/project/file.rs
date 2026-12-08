@@ -375,14 +375,46 @@ const _: () = assert!(
 pub const TIP_FORM_PROJECT_VERSION: u32 = 79;
 /// The newest version this build reads, including conditional steps.
 pub const NEWEST_PROJECT_VERSION: u32 = {
-    let ordinary = if TIP_FORM_PROJECT_VERSION > PROJECT_VERSION { TIP_FORM_PROJECT_VERSION } else { PROJECT_VERSION };
-    let spindle = if PART_IN_SPINDLE_PROJECT_VERSION > ordinary { PART_IN_SPINDLE_PROJECT_VERSION } else { ordinary };
-    let trunnion = if TRUNNION_MOUNT_PROJECT_VERSION > spindle { TRUNNION_MOUNT_PROJECT_VERSION } else { spindle };
-    let finish = if CONTOUR_FINISH_PROJECT_VERSION > trunnion { CONTOUR_FINISH_PROJECT_VERSION } else { trunnion };
-    let group = if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish };
-    let retract = if RETRACT_FEED_PROJECT_VERSION > group { RETRACT_FEED_PROJECT_VERSION } else { group };
-    let predrilled = if PREDRILLED_ONLY_PROJECT_VERSION > retract { PREDRILLED_ONLY_PROJECT_VERSION } else { retract };
-    let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
+    let ordinary = if TIP_FORM_PROJECT_VERSION > PROJECT_VERSION {
+        TIP_FORM_PROJECT_VERSION
+    } else {
+        PROJECT_VERSION
+    };
+    let spindle = if PART_IN_SPINDLE_PROJECT_VERSION > ordinary {
+        PART_IN_SPINDLE_PROJECT_VERSION
+    } else {
+        ordinary
+    };
+    let trunnion = if TRUNNION_MOUNT_PROJECT_VERSION > spindle {
+        TRUNNION_MOUNT_PROJECT_VERSION
+    } else {
+        spindle
+    };
+    let finish = if CONTOUR_FINISH_PROJECT_VERSION > trunnion {
+        CONTOUR_FINISH_PROJECT_VERSION
+    } else {
+        trunnion
+    };
+    let group = if MODEL_GROUP_PROJECT_VERSION > finish {
+        MODEL_GROUP_PROJECT_VERSION
+    } else {
+        finish
+    };
+    let retract = if RETRACT_FEED_PROJECT_VERSION > group {
+        RETRACT_FEED_PROJECT_VERSION
+    } else {
+        group
+    };
+    let predrilled = if PREDRILLED_ONLY_PROJECT_VERSION > retract {
+        PREDRILLED_ONLY_PROJECT_VERSION
+    } else {
+        retract
+    };
+    let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled {
+        COARSE_CAUSE_PROJECT_VERSION
+    } else {
+        predrilled
+    };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     if shared > coarse { shared } else { coarse }
 };
@@ -396,7 +428,11 @@ const _: () = assert!(
 /// else [`PROJECT_VERSION`].
 #[must_use]
 pub fn written_project_version(holds_tip_form: bool) -> u32 {
-    if holds_tip_form { PROJECT_VERSION.max(TIP_FORM_PROJECT_VERSION) } else { PROJECT_VERSION }
+    if holds_tip_form {
+        PROJECT_VERSION.max(TIP_FORM_PROJECT_VERSION)
+    } else {
+        PROJECT_VERSION
+    }
 }
 
 /// #3368: a v79 tip-form file reads as the v78 file it is (plus the tip
@@ -672,11 +708,17 @@ pub struct ToolDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pitch_min: Option<f64>,
     /// Tap thread hand; older tools default to right-hand.
-    #[serde(default, skip_serializing_if = "camcraft_tools::thread_hand::ThreadHand::is_right")]
+    #[serde(
+        default,
+        skip_serializing_if = "camcraft_tools::thread_hand::ThreadHand::is_right"
+    )]
     pub thread_hand: camcraft_tools::thread_hand::ThreadHand,
     /// #4031 (v83): the cutter's hand (right M3, left M4); older tools
     /// default to right-hand. Written only when left.
-    #[serde(default, skip_serializing_if = "camcraft_tools::cutter_hand::CutterHand::is_right")]
+    #[serde(
+        default,
+        skip_serializing_if = "camcraft_tools::cutter_hand::CutterHand::is_right"
+    )]
     pub cutter_hand: camcraft_tools::cutter_hand::CutterHand,
     /// M5.2 addition (v33): absent from any older file, serde-defaults
     /// to the inert 0.0 every mill kind already meant - the `tip_angle`
@@ -779,7 +821,10 @@ pub struct ToolDto {
     /// sharp tip, what every older file meant; written only for a flat
     /// or ball tip. Such a file says [`TIP_FORM_PROJECT_VERSION`], so an
     /// older build refuses it and never reads the tip as sharp.
-    #[serde(default, skip_serializing_if = "camcraft_tools::taper::TaperTip::is_sharp")]
+    #[serde(
+        default,
+        skip_serializing_if = "camcraft_tools::taper::TaperTip::is_sharp"
+    )]
     pub tip_form: camcraft_tools::taper::TaperTip,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub tip_diameter: f64,
@@ -1087,7 +1132,11 @@ impl<'de> Deserialize<'de> for ChainIdDto {
         let s = String::deserialize(d)?;
         crate::geometry::sketch_chains::parse_chain_id_hex(&s)
             .map(ChainIdDto)
-            .ok_or_else(|| serde::de::Error::custom(format!("invalid sketch chain id '{s}' - expected 32 lowercase hex digits")))
+            .ok_or_else(|| {
+                serde::de::Error::custom(format!(
+                    "invalid sketch chain id '{s}' - expected 32 lowercase hex digits"
+                ))
+            })
     }
 }
 
@@ -1095,14 +1144,26 @@ impl<'de> Deserialize<'de> for ChainIdDto {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum FeatureSelDto {
-    Face { id: u64 },
-    Chain { id: u64 },
-    Patch { id: u64 },
+    Face {
+        id: u64,
+    },
+    Chain {
+        id: u64,
+    },
+    Patch {
+        id: u64,
+    },
     /// M13.4: additive - files written before it never carry the tag,
     /// so they load unchanged.
-    Vertex { id: u64 },
+    Vertex {
+        id: u64,
+    },
     /// #1864: canonical 32-digit hex `ChainId` on a DXF sketch entity.
-    SketchChain { id: ChainIdDto },
+    SketchChain {
+        id: ChainIdDto,
+    },
     /// #1864: named layer on a DXF sketch entity.
-    SketchLayer { layer: String },
+    SketchLayer {
+        layer: String,
+    },
 }

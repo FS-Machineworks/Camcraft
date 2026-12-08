@@ -76,7 +76,9 @@ fn box_distance(ranges: &[(f64, f64)]) -> Option<f64> {
         }
     };
     let gaps: Vec<f64> = ranges.iter().map(|r| gap(*r)).collect();
-    gaps.iter().any(|g| *g > 0.0).then(|| gaps.iter().fold(0.0_f64, |d, g| d.hypot(*g)))
+    gaps.iter()
+        .any(|g| *g > 0.0)
+        .then(|| gaps.iter().fold(0.0_f64, |d, g| d.hypot(*g)))
 }
 
 /// The ranges of `f` over `pts`.
@@ -119,15 +121,23 @@ fn fixed_strike(
                 return Ok(None);
             };
             let side = [u[1], -u[0]]; // u x Z
-            let [t, sd, z] = ranges(&pts, |v| [v[0] * u[0] + v[1] * u[1], v[0] * side[0] + v[1] * side[1], v[2]]);
+            let [t, sd, z] = ranges(&pts, |v| {
+                [
+                    v[0] * u[0] + v[1] * u[1],
+                    v[0] * side[0] + v[1] * side[1],
+                    v[2],
+                ]
+            });
             if t.1 <= w0 + TOUCH_MM || t.0 >= w1 - TOUCH_MM {
                 return Ok(None); // beside the work along the line: the swing never reaches it
             }
-            box_distance(&[sd, z])
-                .ok_or_else(|| format!("it reaches across the {letter} centerline over the work's length"))?
+            box_distance(&[sd, z]).ok_or_else(|| {
+                format!("it reaches across the {letter} centerline over the work's length")
+            })?
         }
-        None => box_distance(&ranges(&pts, |v| v))
-            .ok_or_else(|| "it holds the WCS origin the stacked rotaries turn the work about".to_string())?,
+        None => box_distance(&ranges(&pts, |v| v)).ok_or_else(|| {
+            "it holds the WCS origin the stacked rotaries turn the work about".to_string()
+        })?,
     };
     Ok((s.r + MARGIN_MM > d).then_some(d))
 }
@@ -152,18 +162,33 @@ pub(super) fn standing_problems(world: &World) -> Standing {
         let Some(m) = crate::machine::of_setup(world, op.setup.as_deref()).1 else {
             continue;
         };
-        let Some(Verdict::Judged { letter, line, stacked, .. }) = verdict(&m) else {
+        let Some(Verdict::Judged {
+            letter,
+            line,
+            stacked,
+            ..
+        }) = verdict(&m)
+        else {
             continue;
         };
         let a = model::toolpath_of(world, &e).map_or(0.0, |c| index_angle(&c.path, line));
         let (_, origin) = super::wcs_context(world, op.setup.as_deref());
-        let s = swept(world, op.setup.as_deref(), origin, (!stacked).then_some(line));
+        let s = swept(
+            world,
+            op.setup.as_deref(),
+            origin,
+            (!stacked).then_some(line),
+        );
         let about = if stacked {
             "the WCS origin (more than one rotary turns the work)".to_string()
         } else {
             format!("the {letter} centerline")
         };
-        let face = m.axes.iter().find(|x| x.name == letter).and_then(|x| x.axis_to_table);
+        let face = m
+            .axes
+            .iter()
+            .find(|x| x.name == letter)
+            .and_then(|x| x.axis_to_table);
         match face {
             _ if stacked => note(
                 &mut out,

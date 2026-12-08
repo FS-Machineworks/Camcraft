@@ -19,8 +19,8 @@
 use flecs_ecs::prelude::World;
 
 use crate::geo2d::{Loop, Point2, Region};
-use crate::geometry::feature;
 use crate::geometry::Triangle;
+use crate::geometry::feature;
 use crate::machining2d::GenError;
 use crate::model;
 use crate::schema::Operation;
@@ -29,7 +29,11 @@ use super::types::{FeatureSel, GeoSel, OpParams, SrcRef};
 
 /// The label of the kind that a selection drives (its refusals and notes name it).
 fn kind_of(params: &OpParams) -> &'static str {
-    if matches!(params, OpParams::Pocket3D { .. }) { "3D Pocket" } else { "3D Finish" }
+    if matches!(params, OpParams::Pocket3D { .. }) {
+        "3D Pocket"
+    } else {
+        "3D Finish"
+    }
 }
 /// Below this (mm^2) a projected facet, or the whole footprint, is nothing.
 const AREA_EPS: f64 = 1e-6;
@@ -40,7 +44,12 @@ pub(super) enum Picked {
     /// facet list, and the labels of the picks that are not faces.
     /// `open`: the footprint may grow past its open edges (#5181: a 3D
     /// Pocket whose Boundary settings are not edited).
-    Faces { facets: Vec<u32>, faces: usize, others: Vec<String>, open: bool },
+    Faces {
+        facets: Vec<u32>,
+        faces: usize,
+        others: Vec<String>,
+        open: bool,
+    },
     /// The selection cannot limit the path; the reason, said by name.
     Unusable(String),
 }
@@ -48,9 +57,15 @@ pub(super) enum Picked {
 /// The picks of a 3D Finish whose source is a selection; None for every
 /// other kind and source (the whole-model read, untouched).
 pub(super) fn picks_of(world: &World, op: &Operation) -> Option<Result<Picked, GenError>> {
-    let SrcRef::Selection(items) = &op.src else { return None };
+    let SrcRef::Selection(items) = &op.src else {
+        return None;
+    };
     let open = matches!(op.params, OpParams::Pocket3D { .. }) && !op.area.has_boundary_edits();
-    matches!(op.params, OpParams::Finish3D { .. } | OpParams::Pocket3D { .. }).then(|| resolve(world, items, kind_of(&op.params), open))
+    matches!(
+        op.params,
+        OpParams::Finish3D { .. } | OpParams::Pocket3D { .. }
+    )
+    .then(|| resolve(world, items, kind_of(&op.params), open))
 }
 
 fn resolve(world: &World, items: &[GeoSel], kind: &str, open: bool) -> Result<Picked, GenError> {
@@ -58,9 +73,16 @@ fn resolve(world: &World, items: &[GeoSel], kind: &str, open: bool) -> Result<Pi
         return Ok(Picked::Unusable("the selection is empty".into()));
     };
     if let Some(other) = items.iter().find(|g| g.entity != first.entity) {
-        return Ok(Picked::Unusable(format!("the picks are on different models ('{}' and '{}')", first.entity, other.entity)));
+        return Ok(Picked::Unusable(format!(
+            "the picks are on different models ('{}' and '{}')",
+            first.entity, other.entity
+        )));
     }
-    let gone = |label: &str| GenError::Invalid(format!("{kind}: {label} is no longer in the model: re-pick it"));
+    let gone = |label: &str| {
+        GenError::Invalid(format!(
+            "{kind}: {label} is no longer in the model: re-pick it"
+        ))
+    };
     let name = first.entity.as_str();
     let mut facets: Vec<u32> = Vec::new();
     let mut faces = 0usize;
@@ -71,23 +93,41 @@ fn resolve(world: &World, items: &[GeoSel], kind: &str, open: bool) -> Result<Pi
         let fids = match g.feature {
             FeatureSel::Face(_) | FeatureSel::Patch(_) => {
                 if features.is_none() {
-                    features = model::find_by_name(world, name).and_then(|e| model::features_of(world, &e));
+                    features = model::find_by_name(world, name)
+                        .and_then(|e| model::features_of(world, &e));
                 }
-                let fs = features.as_ref().ok_or_else(|| gone(&format!("'{name}'")))?;
+                let fs = features
+                    .as_ref()
+                    .ok_or_else(|| gone(&format!("'{name}'")))?;
                 match g.feature {
-                    FeatureSel::Patch(pid) => feature::patches(fs).into_iter().find(|p| p.id == pid).ok_or_else(|| gone(&label))?.faces,
+                    FeatureSel::Patch(pid) => {
+                        feature::patches(fs)
+                            .into_iter()
+                            .find(|p| p.id == pid)
+                            .ok_or_else(|| gone(&label))?
+                            .faces
+                    }
                     FeatureSel::Face(fid) => vec![fid],
                     _ => Vec::new(),
                 }
             }
-            FeatureSel::Chain(_) | FeatureSel::Vertex(_) | FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
+            FeatureSel::Chain(_)
+            | FeatureSel::Vertex(_)
+            | FeatureSel::SketchChain(_)
+            | FeatureSel::SketchLayer(_) => {
                 others.push(label);
                 continue;
             }
         };
-        let Some(fs) = features.as_ref() else { continue };
+        let Some(fs) = features.as_ref() else {
+            continue;
+        };
         for fid in fids {
-            let face = fs.faces.iter().find(|f| f.id == fid).ok_or_else(|| gone(&label))?;
+            let face = fs
+                .faces
+                .iter()
+                .find(|f| f.id == fid)
+                .ok_or_else(|| gone(&label))?;
             facets.extend(face.facets.iter().copied());
         }
         faces += 1;
@@ -95,7 +135,12 @@ fn resolve(world: &World, items: &[GeoSel], kind: &str, open: bool) -> Result<Pi
     if faces == 0 {
         return Ok(Picked::Unusable(format!("{} is not a face", list(&others))));
     }
-    Ok(Picked::Faces { facets, faces, others, open })
+    Ok(Picked::Faces {
+        facets,
+        faces,
+        others,
+        open,
+    })
 }
 
 fn list(labels: &[String]) -> String {
@@ -139,41 +184,84 @@ fn whole(kind: &str, reason: &str, refuse: bool) -> Result<Limit, GenError> {
 /// The picks read against `material` (the picked model's facets, in the
 /// job's own frame, +Z the tool axis). No selection limits nothing and
 /// says nothing.
-pub(super) fn limit(picks: Option<Result<Picked, GenError>>, material: &[Triangle], kind: &str, refuse: bool) -> Result<Limit, GenError> {
-    let Some(picks) = picks else { return Ok(Limit { footprint: None, note: None, open_floor: None }) };
+pub(super) fn limit(
+    picks: Option<Result<Picked, GenError>>,
+    material: &[Triangle],
+    kind: &str,
+    refuse: bool,
+) -> Result<Limit, GenError> {
+    let Some(picks) = picks else {
+        return Ok(Limit {
+            footprint: None,
+            note: None,
+            open_floor: None,
+        });
+    };
     let (facets, faces, others, open) = match picks? {
         Picked::Unusable(reason) => return whole(kind, &reason, refuse),
-        Picked::Faces { facets, faces, others, open } => (facets, faces, others, open),
+        Picked::Faces {
+            facets,
+            faces,
+            others,
+            open,
+        } => (facets, faces, others, open),
     };
     let mut loops = Vec::with_capacity(facets.len());
     let mut floor = f64::INFINITY;
     for i in facets {
         let Some(t) = material.get(i as usize) else {
-            return Err(GenError::Invalid(format!("{kind}: a picked face is no longer in the model: re-pick it")));
+            return Err(GenError::Invalid(format!(
+                "{kind}: a picked face is no longer in the model: re-pick it"
+            )));
         };
-        let (a, b, c) = (Point2::new(t.a.x, t.a.y), Point2::new(t.b.x, t.b.y), Point2::new(t.c.x, t.c.y));
+        let (a, b, c) = (
+            Point2::new(t.a.x, t.a.y),
+            Point2::new(t.b.x, t.b.y),
+            Point2::new(t.c.x, t.c.y),
+        );
         let twice = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
         if !twice.is_finite() || twice.abs() < 2.0 * AREA_EPS {
             continue; // seen edge-on along the tool axis, or degenerate
         }
         // The union wants material counter-clockwise, whichever way the face looks.
-        let pts = if twice > 0.0 { vec![a, b, c] } else { vec![a, c, b] };
+        let pts = if twice > 0.0 {
+            vec![a, b, c]
+        } else {
+            vec![a, c, b]
+        };
         if let Ok(l) = Loop::new(pts) {
             loops.push(l);
             floor = floor.min(t.a.z).min(t.b.z).min(t.c.z);
         }
     }
     if loops.is_empty() {
-        let what = if faces == 1 { "the picked face stands" } else { "the picked faces stand" };
-        return whole(kind, &format!("{what} along the tool axis and bound no area"), refuse);
+        let what = if faces == 1 {
+            "the picked face stands"
+        } else {
+            "the picked faces stand"
+        };
+        return whole(
+            kind,
+            &format!("{what} along the tool axis and bound no area"),
+            refuse,
+        );
     }
     let footprint = Region::union_all(loops)?;
     if footprint.area().abs() < AREA_EPS {
         return whole(kind, "the picked faces bound no area", refuse);
     }
-    let note = (!others.is_empty()).then(|| format!("{kind} keeps to the picked faces; {} is not a face and does not limit the path", list(&others)));
+    let note = (!others.is_empty()).then(|| {
+        format!(
+            "{kind} keeps to the picked faces; {} is not a face and does not limit the path",
+            list(&others)
+        )
+    });
     let open_floor = (open && floor.is_finite()).then_some(floor);
-    Ok(Limit { footprint: Some(footprint), note, open_floor })
+    Ok(Limit {
+        footprint: Some(footprint),
+        note,
+        open_floor,
+    })
 }
 
 /// The 3D Pocket's region kept to the picked faces (#5184): the model's

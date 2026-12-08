@@ -13,7 +13,7 @@ use camcraft_sim::fixture::FixtureBox;
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geometry::Point3;
 
-use super::checks::{verify_sections, Resolved};
+use super::checks::{Resolved, verify_sections};
 use super::{NcFinding, NcFindingKind, NcTool, NcToolSource};
 
 /// A 10 x 30 electrode pushed down the Z axis at the origin to Z 22,
@@ -32,7 +32,12 @@ fn move_against(kind: MoveKind, lo: [f64; 2], hi: [f64; 2]) -> Vec<NcFinding> {
         tool: electrode,
         source: NcToolSource::Explicit,
     };
-    let down = Move::new(kind, Point3::new(0.0, 0.0, 40.0), Point3::new(0.0, 0.0, 22.0), Some(50.0));
+    let down = Move::new(
+        kind,
+        Point3::new(0.0, 0.0, 40.0),
+        Point3::new(0.0, 0.0, 22.0),
+        Some(50.0),
+    );
     let lines = [3usize];
     let section = Resolved {
         index: 0,
@@ -43,7 +48,10 @@ fn move_against(kind: MoveKind, lo: [f64; 2], hi: [f64; 2]) -> Vec<NcFinding> {
         origin: [0.0; 3],
         flip: [false; 3],
     };
-    let clamp = FixtureBox { min: Point3::new(lo[0], lo[1], 20.0), max: Point3::new(hi[0], hi[1], 24.0) };
+    let clamp = FixtureBox {
+        min: Point3::new(lo[0], lo[1], 20.0),
+        max: Point3::new(hi[0], hi[1], 24.0),
+    };
     verify_sections(&[section], &[], &[clamp], None, 0.01)
 }
 
@@ -52,7 +60,12 @@ fn nc_verify_reports_steel_under_the_long_side_of_an_electrode() {
     // X -2..2, Y 9..13: 9 mm from the axis at its nearest - outside X/2
     // (5 mm), inside the 10 x 30 face that the electrode pushes down.
     let found = burn_against([-2.0, 9.0], [2.0, 13.0]);
-    assert!(found.iter().any(|f| f.kind == NcFindingKind::Fixture && f.line == 3), "{found:?}");
+    assert!(
+        found
+            .iter()
+            .any(|f| f.kind == NcFindingKind::Fixture && f.line == 3),
+        "{found:?}"
+    );
 }
 
 #[test]
@@ -67,5 +80,10 @@ fn nc_verify_reports_a_rapid_into_steel_under_the_long_side_of_an_electrode() {
     // The rapid law reads the same stack as the feed law: the same clamp
     // as above, struck by a G0 move, is a fixture finding on line 3.
     let found = move_against(MoveKind::Rapid, [-2.0, 9.0], [2.0, 13.0]);
-    assert!(found.iter().any(|f| f.kind == NcFindingKind::Fixture && f.line == 3), "{found:?}");
+    assert!(
+        found
+            .iter()
+            .any(|f| f.kind == NcFindingKind::Fixture && f.line == 3),
+        "{found:?}"
+    );
 }

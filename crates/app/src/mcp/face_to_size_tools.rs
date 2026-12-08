@@ -10,7 +10,7 @@ use super::tools::Tool;
 use crate::commands::{FaceToSize, FaceToSizeSpec};
 use crate::script::Env;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 /// The feeds a face takes when the caller states none (the seed's).
 const FEED: f64 = 1200.0;
@@ -26,7 +26,10 @@ pub(super) const TOOLS: &[Tool] = &[Tool {
 fn num(a: &Map<String, Value>, key: &str) -> Result<Option<f64>, String> {
     match a.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::Number(n)) => n.as_f64().map(Some).ok_or_else(|| format!("\"{key}\" {n} is not a number")),
+        Some(Value::Number(n)) => n
+            .as_f64()
+            .map(Some)
+            .ok_or_else(|| format!("\"{key}\" {n} is not a number")),
         Some(other) => Err(format!("\"{key}\" must be a number, got {other}")),
     }
 }
@@ -39,7 +42,9 @@ fn stock(a: &Map<String, Value>) -> Result<Option<[f64; 3]>, String> {
     match a.get("stock") {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Object(s)) => Ok(Some([need(s, "dx")?, need(s, "dy")?, need(s, "dz")?])),
-        Some(other) => Err(format!("\"stock\" must be {{\"dx\", \"dy\", \"dz\"}} in mm, got {other}")),
+        Some(other) => Err(format!(
+            "\"stock\" must be {{\"dx\", \"dy\", \"dz\"}} in mm, got {other}"
+        )),
     }
 }
 

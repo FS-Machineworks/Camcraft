@@ -33,7 +33,10 @@ fn cr_to_dto(cr: &crate::machining2d::CornerRelief) -> CornerReliefDto {
 }
 
 fn cr_from_dto(dto: &CornerReliefDto) -> crate::machining2d::CornerRelief {
-    use crate::machining2d::{CornerRelief, CornerReliefChoice as C, CornerReliefKind as K, CornerReliefOverride, TBoneDirection as D};
+    use crate::machining2d::{
+        CornerRelief, CornerReliefChoice as C, CornerReliefKind as K, CornerReliefOverride,
+        TBoneDirection as D,
+    };
     CornerRelief {
         kind: match dto.kind {
             CornerReliefKindDto::None => K::None,
@@ -66,7 +69,10 @@ fn cr_from_dto(dto: &CornerReliefDto) -> crate::machining2d::CornerRelief {
 
 fn legacy_picks(picks: &PathPicksDto, links: Option<&LinksDto>) -> crate::path_picks::PathPicks {
     let approach = links.and_then(|l| l.approach.as_ref());
-    picks.with_legacy(approach.and_then(|a| a.start_point), approach.and_then(|a| a.exit_point))
+    picks.with_legacy(
+        approach.and_then(|a| a.start_point),
+        approach.and_then(|a| a.exit_point),
+    )
 }
 
 impl ParamsDto {
@@ -129,7 +135,9 @@ impl ParamsDto {
                     picks: PathPicksDto::from_picks(picks),
                 })
             }
-            OpParams::TrochoidalSlot { .. } => ParamsDto::TrochoidalSlot(TrochoidDto::from_params(p)),
+            OpParams::TrochoidalSlot { .. } => {
+                ParamsDto::TrochoidalSlot(TrochoidDto::from_params(p))
+            }
             OpParams::Face {
                 stepover,
                 clearance_z,
@@ -139,7 +147,8 @@ impl ParamsDto {
                 feed,
                 plunge_feed,
                 climb,
-                blend_turns, blend_radius,
+                blend_turns,
+                blend_radius,
                 holes,
                 tilt,
                 picks,
@@ -152,7 +161,8 @@ impl ParamsDto {
                 climb: *climb,
                 top_z: (*top_z).map(Into::into),
                 stepdown: *stepdown,
-                blend_turns: *blend_turns, blend_radius: *blend_radius,
+                blend_turns: *blend_turns,
+                blend_radius: *blend_radius,
                 holes: (*holes).into(),
                 tilt: (*tilt).map(Into::into),
                 picks: PathPicksDto::from_picks(picks),
@@ -175,7 +185,8 @@ impl ParamsDto {
                 side,
                 entry,
                 helix_radius,
-                blend_turns, blend_radius,
+                blend_turns,
+                blend_radius,
                 links,
                 tilt,
                 chain_overrides,
@@ -215,7 +226,8 @@ impl ParamsDto {
                     Entry3D::Arc => EntryDto::Arc,
                 },
                 helix_radius: *helix_radius,
-                blend_turns: *blend_turns, blend_radius: *blend_radius,
+                blend_turns: *blend_turns,
+                blend_radius: *blend_radius,
                 // The old keys where they say it all, else `links`.
                 level_link: contour_links_dto(links).0,
                 ramp_angle: contour_links_dto(links).1,
@@ -327,7 +339,9 @@ impl ParamsDto {
                     Some(crate::machining2d::TrochoidReturn::Microlift { height }) => {
                         (AdaptiveTrochReturnDto::Microlift, Some(height))
                     }
-                    Some(crate::machining2d::TrochoidReturn::Retract) => (AdaptiveTrochReturnDto::Retract, None),
+                    Some(crate::machining2d::TrochoidReturn::Retract) => {
+                        (AdaptiveTrochReturnDto::Retract, None)
+                    }
                 };
                 ParamsDto::Adaptive2D {
                     links: links_to_dto(links, &p.default_links()),
@@ -352,7 +366,9 @@ impl ParamsDto {
                     optimal_load: Some(*optimal_load),
                     method: match method {
                         crate::machining2d::AdaptiveMethod::Spiral => AdaptiveMethodDto::Spiral,
-                        crate::machining2d::AdaptiveMethod::Trochoidal => AdaptiveMethodDto::Trochoidal,
+                        crate::machining2d::AdaptiveMethod::Trochoidal => {
+                            AdaptiveMethodDto::Trochoidal
+                        }
                     },
                     blend_turns: *blend_turns,
                     blend_radius: *blend_radius,
@@ -704,22 +720,22 @@ impl ParamsDto {
             } => {
                 let (break_mode, break_depth, break_profile, passes) = break_dto(sizing);
                 ParamsDto::Deburr {
-                width: *width,
-                clearance_z: (*clearance_z).into(),
-                top_z: (*top_z).into(),
-                bottom_z: (*bottom_z).into(),
-                feed: *feed,
-                plunge_feed: *plunge_feed,
-                exclude_edges: super::area::sel_dto(exclude_edges),
-                min_edge_angle_deg: *min_edge_angle_deg,
-                exclude_holes: *exclude_holes,
-                hole_min_diameter: *hole_min_diameter,
-                hole_max_diameter: *hole_max_diameter,
-                unreachable: (*unreachable).into(),
-                break_mode,
-                break_depth,
-                break_profile,
-                passes,
+                    width: *width,
+                    clearance_z: (*clearance_z).into(),
+                    top_z: (*top_z).into(),
+                    bottom_z: (*bottom_z).into(),
+                    feed: *feed,
+                    plunge_feed: *plunge_feed,
+                    exclude_edges: super::area::sel_dto(exclude_edges),
+                    min_edge_angle_deg: *min_edge_angle_deg,
+                    exclude_holes: *exclude_holes,
+                    hole_min_diameter: *hole_min_diameter,
+                    hole_max_diameter: *hole_max_diameter,
+                    unreachable: (*unreachable).into(),
+                    break_mode,
+                    break_depth,
+                    break_profile,
+                    passes,
                     picks: PathPicksDto::from_picks(picks),
                 }
             }
@@ -1437,7 +1453,9 @@ impl ParamsDto {
                 plunge_feed,
                 climb,
                 entry,
-                helix_radius, blend_turns, blend_radius,
+                helix_radius,
+                blend_turns,
+                blend_radius,
                 tilt,
                 extend_start,
                 extend_end,
@@ -1464,7 +1482,9 @@ impl ParamsDto {
                     Entry3D::Helix => EntryDto::Helix,
                     Entry3D::Arc => EntryDto::Arc,
                 },
-                helix_radius: *helix_radius, blend_turns: *blend_turns, blend_radius: *blend_radius,
+                helix_radius: *helix_radius,
+                blend_turns: *blend_turns,
+                blend_radius: *blend_radius,
                 tilt: (*tilt).map(Into::into),
                 extend_start: *extend_start,
                 extend_end: *extend_end,
@@ -1512,7 +1532,9 @@ impl ParamsDto {
             } => ParamsDto::Drill {
                 break_through: *break_through,
                 break_through_from: Some(match break_through_from {
-                    crate::drilling::BreakThroughFrom::FullDiameter => BreakThroughFromDto::FullDiameter,
+                    crate::drilling::BreakThroughFrom::FullDiameter => {
+                        BreakThroughFromDto::FullDiameter
+                    }
                     crate::drilling::BreakThroughFrom::Tip => BreakThroughFromDto::Tip,
                 }),
                 clearance_z: (*clearance_z).into(),
@@ -1530,7 +1552,10 @@ impl ParamsDto {
                     CycleChoice::Bore => CycleChoiceDto::Bore,
                     CycleChoice::BackBore => CycleChoiceDto::BackBore,
                     CycleChoice::Ream => CycleChoiceDto::Ream,
-                    CycleChoice::FineBore { shift_x_um, shift_y_um } => CycleChoiceDto::FineBore {
+                    CycleChoice::FineBore {
+                        shift_x_um,
+                        shift_y_um,
+                    } => CycleChoiceDto::FineBore {
                         shift_x: f64::from(*shift_x_um) / 1000.0,
                         shift_y: f64::from(*shift_y_um) / 1000.0,
                     },
@@ -1568,7 +1593,10 @@ impl ParamsDto {
                 entry: super::links::entry_dto(*entry),
                 break_through: *break_through,
                 helical: matches!(strategy, crate::machining2d::BoreStrategy::Helical { .. }),
-                spring_pass: matches!(strategy, crate::machining2d::BoreStrategy::Helical { spring_pass: true }),
+                spring_pass: matches!(
+                    strategy,
+                    crate::machining2d::BoreStrategy::Helical { spring_pass: true }
+                ),
                 pass_start: (*pass_start).into(),
                 links: links_to_dto(links, &p.default_links()),
                 clearance_z: (*clearance_z).into(),
@@ -1645,7 +1673,8 @@ impl ParamsDto {
                 feed,
                 plunge_feed,
                 climb,
-                blend_turns, blend_radius,
+                blend_turns,
+                blend_radius,
                 holes,
                 tilt,
                 picks,
@@ -1658,7 +1687,8 @@ impl ParamsDto {
                 feed: *feed,
                 plunge_feed: *plunge_feed,
                 climb: *climb,
-                blend_turns: *blend_turns, blend_radius: *blend_radius,
+                blend_turns: *blend_turns,
+                blend_radius: *blend_radius,
                 holes: (*holes).into(),
                 tilt: (*tilt).map(Into::into),
                 picks: picks.to_picks(),
@@ -1681,7 +1711,8 @@ impl ParamsDto {
                 side,
                 entry,
                 helix_radius,
-                blend_turns, blend_radius,
+                blend_turns,
+                blend_radius,
                 level_link,
                 ramp_angle,
                 links,
@@ -1725,7 +1756,8 @@ impl ParamsDto {
                     EntryDto::Arc => Entry3D::Arc,
                 },
                 helix_radius: *helix_radius,
-                blend_turns: *blend_turns, blend_radius: *blend_radius,
+                blend_turns: *blend_turns,
+                blend_radius: *blend_radius,
                 // The pre-M11.2 keys migrate in memory (a stay-down ramp
                 // is level Keep down + a Ramp transition); `links` lays
                 // over them.
@@ -1865,10 +1897,14 @@ impl ParamsDto {
                     },
                     ret: match troch_return {
                         AdaptiveTrochReturnDto::Auto => None,
-                        AdaptiveTrochReturnDto::Microlift => Some(crate::machining2d::TrochoidReturn::Microlift {
-                            height: lift.unwrap_or(crate::machining2d::DEFAULT_MICROLIFT),
-                        }),
-                        AdaptiveTrochReturnDto::Retract => Some(crate::machining2d::TrochoidReturn::Retract),
+                        AdaptiveTrochReturnDto::Microlift => {
+                            Some(crate::machining2d::TrochoidReturn::Microlift {
+                                height: lift.unwrap_or(crate::machining2d::DEFAULT_MICROLIFT),
+                            })
+                        }
+                        AdaptiveTrochReturnDto::Retract => {
+                            Some(crate::machining2d::TrochoidReturn::Retract)
+                        }
                     },
                     return_feed: *return_feed,
                     loop_width: *loop_width,
@@ -2924,7 +2960,9 @@ impl ParamsDto {
                 plunge_feed,
                 climb,
                 entry,
-                helix_radius, blend_turns, blend_radius,
+                helix_radius,
+                blend_turns,
+                blend_radius,
                 tilt,
                 extend_start,
                 extend_end,
@@ -2951,7 +2989,9 @@ impl ParamsDto {
                     EntryDto::Helix => Entry3D::Helix,
                     EntryDto::Arc => Entry3D::Arc,
                 },
-                helix_radius: *helix_radius, blend_turns: *blend_turns, blend_radius: *blend_radius,
+                helix_radius: *helix_radius,
+                blend_turns: *blend_turns,
+                blend_radius: *blend_radius,
                 tilt: (*tilt).map(Into::into),
                 extend_start: *extend_start,
                 extend_end: *extend_end,
@@ -2999,7 +3039,9 @@ impl ParamsDto {
             } => OpParams::Drill {
                 break_through: *break_through,
                 break_through_from: match break_through_from.unwrap_or_default() {
-                    BreakThroughFromDto::FullDiameter => crate::drilling::BreakThroughFrom::FullDiameter,
+                    BreakThroughFromDto::FullDiameter => {
+                        crate::drilling::BreakThroughFrom::FullDiameter
+                    }
                     BreakThroughFromDto::Tip => crate::drilling::BreakThroughFrom::Tip,
                 },
                 clearance_z: (*clearance_z).into(),
@@ -3061,7 +3103,9 @@ impl ParamsDto {
                 entry: super::links::entry_of(*entry),
                 break_through: *break_through,
                 strategy: if *helical {
-                    crate::machining2d::BoreStrategy::Helical { spring_pass: *spring_pass }
+                    crate::machining2d::BoreStrategy::Helical {
+                        spring_pass: *spring_pass,
+                    }
                 } else {
                     crate::machining2d::BoreStrategy::Rings
                 },
@@ -3123,7 +3167,9 @@ impl ParamsDto {
 pub(super) fn settle_drill_break_through(entities: &mut [EntityDto]) {
     for row in entities {
         if let Some(op) = &mut row.operation
-            && let ParamsDto::Drill { break_through_from, .. } = &mut op.params
+            && let ParamsDto::Drill {
+                break_through_from, ..
+            } = &mut op.params
             && break_through_from.is_none()
         {
             *break_through_from = Some(BreakThroughFromDto::Tip);
@@ -3141,7 +3187,8 @@ mod face_holes_law {
     fn face(holes: FaceHoles) -> OpParams {
         OpParams::Face {
             holes,
-            blend_turns: false, blend_radius: None,
+            blend_turns: false,
+            blend_radius: None,
             tilt: None,
             stepover: 3.0,
             clearance_z: Height::fixed(25.0),
@@ -3159,14 +3206,27 @@ mod face_holes_law {
     /// so every earlier save stays byte-identical and reads as `lift`.
     #[test]
     fn the_file_carries_the_hole_law_only_away_from_its_default() {
-        let s = serde_json::to_string(&ParamsDto::from_params(&face(FaceHoles::Lift))).expect("json");
+        let s =
+            serde_json::to_string(&ParamsDto::from_params(&face(FaceHoles::Lift))).expect("json");
         assert!(!s.contains("holes"), "{s}");
         let back: ParamsDto = serde_json::from_str(&s).expect("read");
-        assert!(matches!(back.to_params(), OpParams::Face { holes: FaceHoles::Lift, .. }));
-        let s = serde_json::to_string(&ParamsDto::from_params(&face(FaceHoles::CutAir))).expect("json");
+        assert!(matches!(
+            back.to_params(),
+            OpParams::Face {
+                holes: FaceHoles::Lift,
+                ..
+            }
+        ));
+        let s =
+            serde_json::to_string(&ParamsDto::from_params(&face(FaceHoles::CutAir))).expect("json");
         assert!(s.contains("\"holes\":\"cut_air\""), "{s}");
         let back: ParamsDto = serde_json::from_str(&s).expect("read");
-        assert!(matches!(back.to_params(), OpParams::Face { holes: FaceHoles::CutAir, .. }));
+        assert!(matches!(
+            back.to_params(),
+            OpParams::Face {
+                holes: FaceHoles::CutAir,
+                ..
+            }
+        ));
     }
 }
-

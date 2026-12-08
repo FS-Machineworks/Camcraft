@@ -17,9 +17,9 @@ use std::collections::{HashMap, HashSet};
 
 use flecs_ecs::prelude::{Entity, World};
 
-use crate::cl::transform::copies;
 use crate::cl::Toolpath as ClPath;
-use crate::machine::{kind, Extent, Kind};
+use crate::cl::transform::copies;
+use crate::machine::{Extent, Kind, kind};
 use crate::model;
 use crate::pattern_folder::{enabled_offsets, folders, member_problem};
 use crate::schema::{PatternDef, PatternOrder};
@@ -37,15 +37,24 @@ pub(super) struct Unit {
 }
 
 /// The path a unit posts: the cache itself, or its joined copies.
-pub(super) fn path_for<'a>(unit: &Unit, path: &'a ClPath, link_z: f64) -> Result<Cow<'a, ClPath>, String> {
+pub(super) fn path_for<'a>(
+    unit: &Unit,
+    path: &'a ClPath,
+    link_z: f64,
+) -> Result<Cow<'a, ClPath>, String> {
     if unit.offsets.is_empty() {
         return Ok(Cow::Borrowed(path));
     }
-    copies(path, &unit.offsets, link_z).map(Cow::Owned).map_err(|e| e.to_string())
+    copies(path, &unit.offsets, link_z)
+        .map(Cow::Owned)
+        .map_err(|e| e.to_string())
 }
 
 fn label(world: &World, key: &str) -> String {
-    model::find_by_name(world, key).map_or_else(|| key.to_owned(), |e| model::operation_label(world, key, &e))
+    model::find_by_name(world, key).map_or_else(
+        || key.to_owned(),
+        |e| model::operation_label(world, key, &e),
+    )
 }
 
 /// The folders that make copies (not suppressed, with a posted member),
@@ -55,8 +64,12 @@ fn active(world: &World, ops: &[(String, Entity)]) -> Vec<Active> {
         .into_iter()
         .filter(|(_, def)| !def.suppressed)
         .filter_map(|(name, def)| {
-            let posted: Vec<String> =
-                def.members.iter().filter(|m| ops.iter().any(|(n, _)| n == *m)).cloned().collect();
+            let posted: Vec<String> = def
+                .members
+                .iter()
+                .filter(|m| ops.iter().any(|(n, _)| n == *m))
+                .cloned()
+                .collect();
             (!posted.is_empty()).then_some((name, def, posted))
         })
         .collect()
@@ -67,7 +80,12 @@ type Active = (String, PatternDef, Vec<String>);
 
 /// A folder the post cannot write, by name. `all` is every active
 /// folder: an operation that two of them name has no one shift.
-fn refusal(world: &World, (name, def, posted): &Active, all: &[Active], ops: &[(String, Entity)]) -> Option<String> {
+fn refusal(
+    world: &World,
+    (name, def, posted): &Active,
+    all: &[Active],
+    ops: &[(String, Entity)],
+) -> Option<String> {
     let folder = label(world, name);
     for (other, _, theirs) in all.iter().filter(|(other, _, _)| other != name) {
         if let Some(m) = posted.iter().find(|m| theirs.contains(*m)) {
@@ -81,8 +99,17 @@ fn refusal(world: &World, (name, def, posted): &Active, all: &[Active], ops: &[(
     let setup = def.setup.as_deref();
     let square = crate::setup::wcs_entity(world, setup)
         .and_then(|e| model::transform_of(world, &e))
-        .is_none_or(|loc| matches!(super::wcs_rotation::offset_frame(&loc), super::wcs_rotation::OffsetFrame::Square));
-    if !square || crate::setup_wcs_flip::of_setup(world, setup).iter().any(|f| *f) {
+        .is_none_or(|loc| {
+            matches!(
+                super::wcs_rotation::offset_frame(&loc),
+                super::wcs_rotation::OffsetFrame::Square
+            )
+        });
+    if !square
+        || crate::setup_wcs_flip::of_setup(world, setup)
+            .iter()
+            .any(|f| *f)
+    {
         return Some(format!(
             "{folder}: the setup's WCS is turned or flipped - a pattern folder copies along an unturned WCS only"
         ));
@@ -90,18 +117,26 @@ fn refusal(world: &World, (name, def, posted): &Active, all: &[Active], ops: &[(
     let home = crate::setup::effective(world, setup);
     for m in &def.members {
         let Some(e) = model::find_by_name(world, m) else {
-            return Some(format!("{folder}: member '{m}' is gone - set the folder's members again"));
+            return Some(format!(
+                "{folder}: member '{m}' is gone - set the folder's members again"
+            ));
         };
         if let Some(why) = member_problem(world, m, &e) {
             return Some(format!("{folder}: {why}"));
         }
         if crate::program_entry::effective_setup(world, &e) != home {
-            return Some(format!("{folder}: member '{}' is in another setup - move it back or take it out", label(world, m)));
+            return Some(format!(
+                "{folder}: member '{}' is in another setup - move it back or take it out",
+                label(world, m)
+            ));
         }
     }
     // The posted members stand together, in folder order (the row law).
     let at = ops.iter().position(|(n, _)| *n == posted[0]);
-    let together = at.is_some_and(|i| ops.get(i..i + posted.len()).is_some_and(|s| s.iter().map(|(n, _)| n).eq(posted.iter())));
+    let together = at.is_some_and(|i| {
+        ops.get(i..i + posted.len())
+            .is_some_and(|s| s.iter().map(|(n, _)| n).eq(posted.iter()))
+    });
     if !together {
         return Some(format!(
             "{folder}: its member operations must stand directly after it, in folder order - reorder them"
@@ -125,7 +160,12 @@ pub(super) fn plan(world: &World, ops: &[(String, Entity)]) -> Result<Vec<Unit>,
     let mut written: HashSet<usize> = HashSet::new();
     for (name, entity) in ops {
         let Some(f) = owner.get(name.as_str()).copied() else {
-            out.push(Unit { name: name.clone(), entity: *entity, offsets: Vec::new(), last: true });
+            out.push(Unit {
+                name: name.clone(),
+                entity: *entity,
+                offsets: Vec::new(),
+                last: true,
+            });
             continue;
         };
         // A folder writes all its sections where its first member stands
@@ -134,13 +174,18 @@ pub(super) fn plan(world: &World, ops: &[(String, Entity)]) -> Result<Vec<Unit>,
         let Some((_, def, posted)) = active.get(f).filter(|_| written.insert(f)) else {
             continue;
         };
-        let members: Vec<(String, Entity)> =
-            posted.iter().filter_map(|m| ops.iter().find(|(n, _)| n == m).cloned()).collect();
+        let members: Vec<(String, Entity)> = posted
+            .iter()
+            .filter_map(|m| ops.iter().find(|(n, _)| n == m).cloned())
+            .collect();
         let shifts: Vec<[f64; 3]> = enabled_offsets(def).into_iter().map(|(_, o)| o).collect();
         match def.order_mode {
-            PatternOrder::ByTool => out.extend(
-                members.into_iter().map(|(name, entity)| Unit { name, entity, offsets: shifts.clone(), last: true }),
-            ),
+            PatternOrder::ByTool => out.extend(members.into_iter().map(|(name, entity)| Unit {
+                name,
+                entity,
+                offsets: shifts.clone(),
+                last: true,
+            })),
             PatternOrder::ByPart => {
                 for (k, shift) in shifts.iter().enumerate() {
                     let last = k + 1 == shifts.len();
@@ -178,10 +223,18 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
         let (_, machine) = crate::machine::of_setup(world, def.setup.as_deref());
         let (turning, fixed) = crate::fixture::workholding_for(world, def.setup.as_deref());
         let meshes = crate::fixture::meshes_for(world, def.setup.as_deref());
-        for (copy, shift) in enabled_offsets(def).into_iter().filter(|(_, o)| *o != [0.0; 3]) {
+        for (copy, shift) in enabled_offsets(def)
+            .into_iter()
+            .filter(|(_, o)| *o != [0.0; 3])
+        {
             for m in posted {
-                let Some(e) = model::find_by_name(world, m) else { continue };
-                let (Some(op), Some(cache)) = (model::operation_of(world, &e), model::toolpath_of(world, &e)) else {
+                let Some(e) = model::find_by_name(world, m) else {
+                    continue;
+                };
+                let (Some(op), Some(cache)) = (
+                    model::operation_of(world, &e),
+                    model::toolpath_of(world, &e),
+                ) else {
                     continue; // the post's own walk refuses a lost op by name
                 };
                 let at = format!("{} copy {copy} ({})", label(world, m), label(world, name));
@@ -198,10 +251,13 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
                     let source = Some(crate::machine::SourceLocation::Operation(&at));
                     check.check_path(machine, source, &path, origin, [false; 3], true);
                     out.extend(check.problems);
-                    let at = spans.iter().position(|(s, _)| *s == op.setup).unwrap_or_else(|| {
-                        spans.push((op.setup.clone(), Extent::new()));
-                        spans.len() - 1
-                    });
+                    let at = spans
+                        .iter()
+                        .position(|(s, _)| *s == op.setup)
+                        .unwrap_or_else(|| {
+                            spans.push((op.setup.clone(), Extent::new()));
+                            spans.len() - 1
+                        });
                     if let Some((_, extent)) = spans.get_mut(at) {
                         extent.add_path(&path, &op.tool, tool_length(world, &op.tool));
                     }
@@ -209,9 +265,19 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
                 match crate::fixture_struck::op_hits(world, &op, &path, &turning, &fixed, &meshes) {
                     Ok(hits) if !hits.is_empty() => {
                         let messages = crate::fixture_struck::live_messages(
-                            world, &op, &path, def.setup.as_deref(), (&turning, &fixed), &meshes, &hits,
+                            world,
+                            &op,
+                            &path,
+                            def.setup.as_deref(),
+                            (&turning, &fixed),
+                            &meshes,
+                            &hits,
                         );
-                        out.extend(messages.into_iter().map(|message| format!("{at}: {message}")));
+                        out.extend(
+                            messages
+                                .into_iter()
+                                .map(|message| format!("{at}: {message}")),
+                        );
                     }
                     Ok(_) => {}
                     Err(why) => out.push(format!("{at}: {why}")),
@@ -227,17 +293,30 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
 /// operations (the set that `machine::check_ops` spans) together with the
 /// copies - against each stated slide length. A setup without copies is
 /// judged by the program's own clause only, so no refusal is said twice.
-fn copy_spans(world: &World, ops: &[(String, Entity)], spans: Vec<(Option<String>, Extent)>) -> Vec<String> {
+fn copy_spans(
+    world: &World,
+    ops: &[(String, Entity)],
+    spans: Vec<(Option<String>, Extent)>,
+) -> Vec<String> {
     let mut out = Vec::new();
     for (setup, mut extent) in spans {
-        let (_, Some(machine)) = crate::machine::of_setup(world, setup.as_deref()) else { continue };
+        let (_, Some(machine)) = crate::machine::of_setup(world, setup.as_deref()) else {
+            continue;
+        };
         // The kinds whose slides `check_ops` does not span (a lathe judges
         // its posted meridian; the sheet and wire kinds have their own walk).
-        if matches!(kind(Some(&machine)), Kind::Lathe | Kind::Waterjet | Kind::Laser | Kind::Plasma | Kind::WireEdm) {
+        if matches!(
+            kind(Some(&machine)),
+            Kind::Lathe | Kind::Waterjet | Kind::Laser | Kind::Plasma | Kind::WireEdm
+        ) {
             continue;
         }
         for (_, e) in ops {
-            let (Some(op), Some(cache)) = (model::operation_of(world, e), model::toolpath_of(world, e)) else { continue };
+            let (Some(op), Some(cache)) =
+                (model::operation_of(world, e), model::toolpath_of(world, e))
+            else {
+                continue;
+            };
             if op.setup == setup {
                 extent.add_path(&cache.path, &op.tool, tool_length(world, &op.tool));
             }
@@ -259,8 +338,12 @@ fn copy_spans(world: &World, ops: &[(String, Entity)], spans: Vec<(Option<String
 /// whose body cannot be judged gives NaN, so the span check refuses the Z
 /// span by the tool's name; it never guesses a length.
 fn tool_length(world: &World, name: &str) -> f64 {
-    let Some(entity) = model::find_by_name(world, name) else { return f64::NAN };
-    let Some(tool) = model::tool_of(world, &entity) else { return f64::NAN };
+    let Some(entity) = model::find_by_name(world, name) else {
+        return f64::NAN;
+    };
+    let Some(tool) = model::tool_of(world, &entity) else {
+        return f64::NAN;
+    };
     crate::tool_body::judged(world, &entity, tool)
         .map_or(f64::NAN, |(t, _)| t.flute_len + t.shank_len + t.holder_len)
 }

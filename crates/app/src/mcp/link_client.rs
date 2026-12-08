@@ -14,7 +14,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::link::{self, Entry};
 use super::link_owner::{self, Owner};
@@ -97,10 +97,10 @@ impl fmt::Display for LinkError {
 }
 
 fn describe(entry: &Entry) -> String {
-    let project = entry
-        .project
-        .as_ref()
-        .map_or_else(|| "an unsaved document".to_owned(), |p| p.display().to_string());
+    let project = entry.project.as_ref().map_or_else(
+        || "an unsaved document".to_owned(),
+        |p| p.display().to_string(),
+    );
     format!("pid {} ({project})", entry.pid)
 }
 
@@ -108,13 +108,15 @@ fn describe(entry: &Entry) -> String {
 fn open(entry: &Entry) -> std::io::Result<Stream> {
     let stream = match entry.transport.as_str() {
         "tcp" => {
-            let addr: std::net::SocketAddr = entry
-                .address
-                .parse()
-                .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "not a socket address"))?;
+            let addr: std::net::SocketAddr = entry.address.parse().map_err(|_| {
+                std::io::Error::new(std::io::ErrorKind::InvalidData, "not a socket address")
+            })?;
             // Never send a token off this machine, whatever the file says.
             if !addr.ip().is_loopback() {
-                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "not a loopback address"));
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "not a loopback address",
+                ));
             }
             Stream::Tcp(std::net::TcpStream::connect_timeout(&addr, HELLO_TIMEOUT)?)
         }
@@ -134,19 +136,33 @@ fn open(entry: &Entry) -> std::io::Result<Stream> {
     writeln!(writer, "{}", link::hello_line(&entry.token, &nonce))?;
     writer.flush()?;
     let mut answer = String::new();
-    BufReader::new(stream.try_clone()?).take(4096).read_line(&mut answer)?;
+    BufReader::new(stream.try_clone()?)
+        .take(4096)
+        .read_line(&mut answer)?;
     let Ok(resp) = serde_json::from_str::<Value>(answer.trim()) else {
-        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "unreadable hello answer"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "unreadable hello answer",
+        ));
     };
     if resp.get("ok") != Some(&json!(true)) {
-        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "the window refused the link token"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "the window refused the link token",
+        ));
     }
     let expected_proof = link::token_proof(&entry.token, &nonce, "server");
     let Some(proof) = resp.get("proof").and_then(Value::as_str) else {
-        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "the window did not prove the link token"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "the window did not prove the link token",
+        ));
     };
     if !link::constant_time_eq(proof.as_bytes(), expected_proof.as_bytes()) {
-        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "the window failed to prove the link token"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "the window failed to prove the link token",
+        ));
     }
     // A tool may run for minutes (generate): no read deadline from here.
     stream.set_read_timeout(None)?;
@@ -197,8 +213,15 @@ pub fn connect(dir: &Path, select: &Select) -> Result<(Entry, Stream), LinkError
                 None => open_ones.push((entry.clone(), stream)),
                 Some(why) => unproved.push(why),
             },
-            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => refused = Some(describe(entry)),
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) => {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                refused = Some(describe(entry))
+            }
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                ) =>
+            {
                 tracing::info!("ui link: {} is busy: {e}", describe(entry));
                 busy = Some(describe(entry));
             }
@@ -207,7 +230,9 @@ pub fn connect(dir: &Path, select: &Select) -> Result<(Entry, Stream), LinkError
         }
     }
     match open_ones.len() {
-        1 => open_ones.pop().ok_or_else(|| LinkError::Failed("ui link: lost the open session".into())),
+        1 => open_ones
+            .pop()
+            .ok_or_else(|| LinkError::Failed("ui link: lost the open session".into())),
         0 => Err(if let Some(who) = refused {
             LinkError::Failed(format!(
                 "the CamCraft window {who} refused the link token in its link file (nothing ran)"
@@ -220,7 +245,11 @@ pub fn connect(dir: &Path, select: &Select) -> Result<(Entry, Stream), LinkError
             LinkError::NoWindow(format!(
                 "no running CamCraft window answered: the link files in {} are stale or unproved{} (nothing ran)",
                 dir.display(),
-                if unproved.is_empty() { String::new() } else { format!(": {}", unproved.join("; ")) }
+                if unproved.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {}", unproved.join("; "))
+                }
             ))
         }),
         n => {
@@ -239,13 +268,19 @@ fn not_alive(dir: &Path, entry: &Entry) -> Option<String> {
     match link_owner::owner(dir, entry.pid) {
         Owner::Alive => None,
         Owner::Gone => {
-            let why = format!("{} is stale: its window has ended; its link file is removed", describe(entry));
+            let why = format!(
+                "{} is stale: its window has ended; its link file is removed",
+                describe(entry)
+            );
             tracing::warn!("ui link: {why}");
             link_owner::remove_stale(dir, entry.pid);
             Some(why)
         }
         Owner::Unproved(reason) => {
-            let why = format!("{} is not used: nothing proves that its window runs ({reason})", describe(entry));
+            let why = format!(
+                "{} is not used: nothing proves that its window runs ({reason})",
+                describe(entry)
+            );
             tracing::warn!("ui link: {why}");
             Some(why)
         }
@@ -271,7 +306,10 @@ impl fmt::Display for ReadLineError {
         match self {
             Self::Eof => write!(f, "end of input"),
             Self::TooLong { limit, bytes_read } => {
-                write!(f, "line exceeded limit of {limit} bytes (read {bytes_read} bytes)")
+                write!(
+                    f,
+                    "line exceeded limit of {limit} bytes (read {bytes_read} bytes)"
+                )
             }
             Self::Io(e) => write!(f, "I/O error: {e}"),
         }
@@ -287,8 +325,12 @@ pub fn read_answer_line(reader: &mut impl BufRead, limit: usize) -> Result<Strin
     let cap = u64::try_from(limit).unwrap_or(u64::MAX).saturating_add(1);
     match reader.by_ref().take(cap).read_until(b'\n', &mut buf) {
         Ok(0) => Err(ReadLineError::Eof),
-        Ok(n) if n > limit => Err(ReadLineError::TooLong { limit, bytes_read: n }),
-        Ok(_) => String::from_utf8(buf).map_err(|e| ReadLineError::Io(format!("the line is not UTF-8: {e}"))),
+        Ok(n) if n > limit => Err(ReadLineError::TooLong {
+            limit,
+            bytes_read: n,
+        }),
+        Ok(_) => String::from_utf8(buf)
+            .map_err(|e| ReadLineError::Io(format!("the line is not UTF-8: {e}"))),
         Err(e) => Err(ReadLineError::Io(e.to_string())),
     }
 }
@@ -300,10 +342,14 @@ pub fn read_answer_line(reader: &mut impl BufRead, limit: usize) -> Result<Strin
 /// See [`connect`]; or the session broke before the answer came.
 pub fn call(dir: &Path, select: &Select, tool: &str, args: &Value) -> Result<Value, LinkError> {
     let (entry, stream) = connect(dir, select)?;
-    let lost = |e: std::io::Error| LinkError::Failed(format!("the link to {} broke: {e}", describe(&entry)));
+    let lost = |e: std::io::Error| {
+        LinkError::Failed(format!("the link to {} broke: {e}", describe(&entry)))
+    };
     let mut writer = stream.try_clone().map_err(lost)?;
     let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } });
-    writeln!(writer, "{line}").and_then(|()| writer.flush()).map_err(lost)?;
+    writeln!(writer, "{line}")
+        .and_then(|()| writer.flush())
+        .map_err(lost)?;
     let mut reader = BufReader::new(stream);
     loop {
         let text = match read_answer_line(&mut reader, MAX_ANSWER_LINE) {
@@ -321,10 +367,15 @@ pub fn call(dir: &Path, select: &Select, tool: &str, args: &Value) -> Result<Val
                 )));
             }
             Err(ReadLineError::Io(e)) => {
-                return Err(LinkError::Failed(format!("the link to {} broke: {e}", describe(&entry))));
+                return Err(LinkError::Failed(format!(
+                    "the link to {} broke: {e}",
+                    describe(&entry)
+                )));
             }
         };
-        let Ok(msg) = serde_json::from_str::<Value>(text.trim()) else { continue };
+        let Ok(msg) = serde_json::from_str::<Value>(text.trim()) else {
+            continue;
+        };
         // A notification (an idle note) has no id; only our answer counts.
         if msg.get("id") != Some(&json!(1)) {
             continue;
@@ -332,8 +383,12 @@ pub fn call(dir: &Path, select: &Select, tool: &str, args: &Value) -> Result<Val
         if let Some(result) = msg.get("result") {
             return Ok(result.clone());
         }
-        let why = msg["error"]["message"].as_str().unwrap_or("an unreadable answer");
-        return Err(LinkError::Failed(format!("the window refused the call: {why}")));
+        let why = msg["error"]["message"]
+            .as_str()
+            .unwrap_or("an unreadable answer");
+        return Err(LinkError::Failed(format!(
+            "the window refused the call: {why}"
+        )));
     }
 }
 
@@ -342,9 +397,16 @@ pub fn call(dir: &Path, select: &Select, tool: &str, args: &Value) -> Result<Val
 ///
 /// # Errors
 /// See [`connect`]; or a stream failed.
-pub fn bridge(dir: &Path, select: &Select, input: impl Read + Send + 'static, mut output: impl Write) -> Result<(), LinkError> {
+pub fn bridge(
+    dir: &Path,
+    select: &Select,
+    input: impl Read + Send + 'static,
+    mut output: impl Write,
+) -> Result<(), LinkError> {
     let (entry, mut from_app) = connect(dir, select)?;
-    let lost = |e: std::io::Error| LinkError::Failed(format!("the link to {} broke: {e}", describe(&entry)));
+    let lost = |e: std::io::Error| {
+        LinkError::Failed(format!("the link to {} broke: {e}", describe(&entry)))
+    };
     let mut to_app = from_app.try_clone().map_err(lost)?;
     // Detached on purpose: a blocked stdin read cannot be interrupted.
     std::thread::Builder::new()
@@ -378,7 +440,13 @@ mod tests {
         let data = b"0123456789extra_bytes\n";
         let mut reader = Cursor::new(data);
         let err = read_answer_line(&mut reader, 10).expect_err("oversized line");
-        assert_eq!(err, ReadLineError::TooLong { limit: 10, bytes_read: 11 });
+        assert_eq!(
+            err,
+            ReadLineError::TooLong {
+                limit: 10,
+                bytes_read: 11
+            }
+        );
     }
 
     #[test]
@@ -386,6 +454,12 @@ mod tests {
         let data = b"0123456789extra_bytes_no_nl";
         let mut reader = Cursor::new(data);
         let err = read_answer_line(&mut reader, 10).expect_err("oversized line without newline");
-        assert_eq!(err, ReadLineError::TooLong { limit: 10, bytes_read: 11 });
+        assert_eq!(
+            err,
+            ReadLineError::TooLong {
+                limit: 10,
+                bytes_read: 11
+            }
+        );
     }
 }

@@ -6,8 +6,8 @@ use std::path::Path;
 use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
-use crate::geometry::import::{self, native, step_budget};
 use crate::geometry::Mesh;
+use crate::geometry::import::{self, native, step_budget};
 use crate::model;
 use crate::units::Unit;
 
@@ -64,7 +64,11 @@ impl ImportModel {
     /// keeps it, and the note says that the given unit is not used. A unit
     /// given for a file that is not STEP is refused by name, before any
     /// parsing, as a facet budget is.
-    pub fn within_in(path: &Path, facet_budget: Option<u64>, units: Option<Unit>) -> Result<Self, CommandError> {
+    pub fn within_in(
+        path: &Path,
+        facet_budget: Option<u64>,
+        units: Option<Unit>,
+    ) -> Result<Self, CommandError> {
         let budget = checked_budget(path, facet_budget)?;
         checked_units(path, units)?;
         // #1873: a qualified native file is converted to STEP first. The
@@ -85,7 +89,11 @@ impl ImportModel {
         {
             let (graded, sha256) = import::load_model_open_sourced(path, budget, units)?;
             let mut cmd = Self::graded(path, graded, facet_budget);
-            cmd.source = Some(crate::schema::ModelSource { path: path.to_string_lossy().into_owned(), sha256, base: None });
+            cmd.source = Some(crate::schema::ModelSource {
+                path: path.to_string_lossy().into_owned(),
+                sha256,
+                base: None,
+            });
             Ok(cmd)
         }
         #[cfg(target_arch = "wasm32")]
@@ -104,13 +112,22 @@ impl ImportModel {
     /// A qualified native format (#1873) is refused by name: the external
     /// converter reads a file on disk, and bytes in hand have none (in the
     /// browser, #1876, the refusal names the desktop app as the way out).
-    pub fn from_bytes(file_name: &str, data: &[u8], facet_budget: Option<u64>) -> Result<Self, CommandError> {
+    pub fn from_bytes(
+        file_name: &str,
+        data: &[u8],
+        facet_budget: Option<u64>,
+    ) -> Result<Self, CommandError> {
         Self::from_bytes_in(file_name, data, facet_budget, None)
     }
 
     /// [`ImportModel::from_bytes`] with the caller's length unit for a STEP
     /// file that states none (#1874), as [`ImportModel::within_in`].
-    pub fn from_bytes_in(file_name: &str, data: &[u8], facet_budget: Option<u64>, units: Option<Unit>) -> Result<Self, CommandError> {
+    pub fn from_bytes_in(
+        file_name: &str,
+        data: &[u8],
+        facet_budget: Option<u64>,
+        units: Option<Unit>,
+    ) -> Result<Self, CommandError> {
         let path = Path::new(file_name);
         let budget = checked_budget(path, facet_budget)?;
         checked_units(path, units)?;
@@ -134,7 +151,11 @@ impl ImportModel {
             .to_string();
         // #1610: a mesh with a hole is of unknown fidelity, on every path
         // its chord rides (an update, a fixture, a stock copy).
-        let coarse = if graded.open.is_some() { Some(crate::model_fidelity::UNKNOWN_MM) } else { graded.coarse_mm };
+        let coarse = if graded.open.is_some() {
+            Some(crate::model_fidelity::UNKNOWN_MM)
+        } else {
+            graded.coarse_mm
+        };
         let mut cmd = Self::from_mesh(&name, graded.mesh).with_fidelity(coarse);
         cmd.file_tolerance = graded.file_tolerance;
         cmd.facet_budget = step_budget::recorded(facet_budget);
@@ -164,7 +185,10 @@ impl ImportModel {
     /// The same import under another name - mesh and fidelity together.
     #[must_use]
     pub fn renamed(self, name: &str) -> Self {
-        ImportModel { name: name.to_string(), ..self }
+        ImportModel {
+            name: name.to_string(),
+            ..self
+        }
     }
 
     /// Record that only the file tolerance required a coarser chord.
@@ -194,13 +218,26 @@ impl ImportModel {
 /// A qualified native file (#1873): the external cadmpeg program converts
 /// it to STEP, and the STEP importer reads the result.
 #[cfg(not(target_arch = "wasm32"))]
-fn converted(path: &Path, budget: usize, units: Option<Unit>) -> Result<import::Graded, CommandError> {
-    import::cadmpeg::load_open_within(path, budget, &import::cadmpeg::Settings::from_prefs(), units)
+fn converted(
+    path: &Path,
+    budget: usize,
+    units: Option<Unit>,
+) -> Result<import::Graded, CommandError> {
+    import::cadmpeg::load_open_within(
+        path,
+        budget,
+        &import::cadmpeg::Settings::from_prefs(),
+        units,
+    )
 }
 
 /// A browser cannot start a program: refuse by name.
 #[cfg(target_arch = "wasm32")]
-fn converted(path: &Path, _budget: usize, _units: Option<Unit>) -> Result<import::Graded, CommandError> {
+fn converted(
+    path: &Path,
+    _budget: usize,
+    _units: Option<Unit>,
+) -> Result<import::Graded, CommandError> {
     Err(CommandError::Needs(no_converter(path)))
 }
 
@@ -231,7 +268,9 @@ fn no_converter(path: &Path) -> String {
 fn checked_budget(path: &Path, facet_budget: Option<u64>) -> Result<usize, CommandError> {
     let route = native::route(path);
     if route == native::Route::Unqualified {
-        return Err(CommandError::UnsupportedType(native::extension(path).to_ascii_uppercase()));
+        return Err(CommandError::UnsupportedType(
+            native::extension(path).to_ascii_uppercase(),
+        ));
     }
     match facet_budget {
         None => Ok(import::MAX_FACETS),
@@ -283,7 +322,13 @@ impl Command for ImportModel {
         // re-import is routed to UpdateModel by the caller, never here.
         model::set_rev(world, &entity, 1);
         crate::mesh_solids::set(world, &entity, self.mesh.solid_ranges());
-        crate::model_fidelity::set_with_reason(world, &entity, self.coarse_mm, self.file_tolerance, self.coarse_cause);
+        crate::model_fidelity::set_with_reason(
+            world,
+            &entity,
+            self.coarse_mm,
+            self.file_tolerance,
+            self.coarse_cause,
+        );
         crate::model_fidelity::set_budget(world, &entity, self.facet_budget);
         crate::mesh_open::set(world, &entity, self.hole.as_deref());
         crate::step_source::set(world, &entity, self.step_source.as_deref());
@@ -312,7 +357,10 @@ mod refusal_tests {
     #[test]
     fn the_desktop_refusal_says_a_file_on_disk() {
         let text = no_converter(Path::new("Bracket.SLDPRT"));
-        assert!(text.contains(".sldprt") && text.contains("a file on disk"), "{text}");
+        assert!(
+            text.contains(".sldprt") && text.contains("a file on disk"),
+            "{text}"
+        );
         assert!(!text.contains("in the browser"), "{text}");
     }
 }

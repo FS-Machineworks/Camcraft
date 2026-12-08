@@ -161,8 +161,8 @@ impl ViewPrefs {
             ThemeRef::Named(n) => Some(ThemeOnDisk::Named(n.clone())),
             ThemeRef::File(p) => Some(ThemeOnDisk::File(p.clone())),
         };
-        let color_vision =
-            (self.color_vision != ColorVision::Off).then(|| vision_word(self.color_vision).to_owned());
+        let color_vision = (self.color_vision != ColorVision::Off)
+            .then(|| vision_word(self.color_vision).to_owned());
         let skip_tool_holders = self.skip_tool_holders;
         let import_tool_holders = skip_tool_holders.then_some(false);
         let ai_offline_only = self.ai_offline_only.then_some(true);
@@ -196,7 +196,8 @@ impl ViewPrefs {
     /// whole file; a theme name or colour-vision word this build does not
     /// know falls back to that preference's default, named in the notes.
     pub fn from_json(text: &str) -> Result<(Self, Vec<String>), String> {
-        let disk: OnDisk = serde_json::from_str(text).map_err(|e| format!("not a preferences file ({e})"))?;
+        let disk: OnDisk =
+            serde_json::from_str(text).map_err(|e| format!("not a preferences file ({e})"))?;
         if disk.format != FORMAT {
             return Err(format!("format '{}' is not {FORMAT}", disk.format));
         }
@@ -205,7 +206,9 @@ impl ViewPrefs {
             None => ThemeRef::Dark,
             Some(ThemeOnDisk::File(p)) => ThemeRef::File(p),
             Some(ThemeOnDisk::Named(n)) if n == "dark" => ThemeRef::Dark,
-            Some(ThemeOnDisk::Named(n)) if crate::commands::theme::BUILTINS.contains(&n.as_str()) => {
+            Some(ThemeOnDisk::Named(n))
+                if crate::commands::theme::BUILTINS.contains(&n.as_str()) =>
+            {
                 ThemeRef::Named(n)
             }
             Some(ThemeOnDisk::Named(n)) => {
@@ -231,7 +234,9 @@ impl ViewPrefs {
         // #5396: a relative folder would resolve against the working directory.
         let component_library_dir = match component_library_dir {
             Some(p) if !std::path::Path::new(&p).is_absolute() => {
-                notes.push(format!("componentLibraryDir '{p}' is not an absolute folder - using the default"));
+                notes.push(format!(
+                    "componentLibraryDir '{p}' is not an absolute folder - using the default"
+                ));
                 None
             }
             other => other,
@@ -242,13 +247,16 @@ impl ViewPrefs {
             Some(v) => match v.as_u64() {
                 Some(ts) => Some(ts),
                 None => {
-                    notes.push(String::from("lastUpdateCheckUtc is not a UTC epoch integer - ignored"));
+                    notes.push(String::from(
+                        "lastUpdateCheckUtc is not a UTC epoch integer - ignored",
+                    ));
                     None
                 }
             },
         };
         let external_mcp_servers_stated = disk.external_mcp_servers.filter(|v| !v.is_null());
-        let external_mcp_servers = crate::prefs_mcp::from_value(external_mcp_servers_stated.clone(), &mut notes);
+        let external_mcp_servers =
+            crate::prefs_mcp::from_value(external_mcp_servers_stated.clone(), &mut notes);
         Ok((
             Self {
                 theme,
@@ -272,7 +280,8 @@ impl ViewPrefs {
 /// This process's preferences file, if a config folder resolves.
 #[must_use]
 pub fn store_path() -> Option<PathBuf> {
-    crate::recent::config_dir_for(std::env::consts::OS, |k| std::env::var_os(k)).map(|d| d.join(FILE_NAME))
+    crate::recent::config_dir_for(std::env::consts::OS, |k| std::env::var_os(k))
+        .map(|d| d.join(FILE_NAME))
 }
 
 /// Read the preferences file. No file yet is a quiet default start; an
@@ -283,7 +292,10 @@ pub fn load(path: &Path) -> (ViewPrefs, Option<String>) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (ViewPrefs::default(), None),
         Err(e) => {
-            let why = format!("preferences not read ({}): {e} - using the defaults", path.display());
+            let why = format!(
+                "preferences not read ({}): {e} - using the defaults",
+                path.display()
+            );
             tracing::warn!("{why}");
             return (ViewPrefs::default(), Some(why));
         }
@@ -296,7 +308,10 @@ pub fn load(path: &Path) -> (ViewPrefs, Option<String>) {
             (p, Some(why))
         }
         Err(e) => {
-            let why = format!("preferences ignored ({}): {e} - using the defaults", path.display());
+            let why = format!(
+                "preferences ignored ({}): {e} - using the defaults",
+                path.display()
+            );
             tracing::warn!("{why}");
             (ViewPrefs::default(), Some(why))
         }

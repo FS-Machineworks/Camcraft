@@ -9,13 +9,13 @@
 //! Clean-room, public sources only.
 
 use super::selection::SelectionContext;
-use super::{tool_err, Server};
+use super::{Server, tool_err};
 use crate::commands::History;
 use crate::project::DiskStamp;
 use crate::script::Env;
 
 use flecs_ecs::prelude::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
 
 /// Tools the live session refuses, with the reason an agent reads. The
@@ -154,7 +154,11 @@ impl LiveGate {
         let Some(kind) = requires_approval(tool, args) else {
             return Ok(());
         };
-        if self.approved.as_ref().is_some_and(|a| a.matches(tool, args)) {
+        if self
+            .approved
+            .as_ref()
+            .is_some_and(|a| a.matches(tool, args))
+        {
             return Ok(());
         }
         if self.auto_approve_non_critical && kind.allows_auto_approve() {
@@ -175,9 +179,9 @@ fn refusal_message(tool: &str, kind: GateKind) -> String {
         GateKind::LimitEdit => format!(
             "{tool}: explicit user approval is required before changing post or workholding limits"
         ),
-        GateKind::FileWrite => format!(
-            "{tool}: explicit user approval is required before writing files"
-        ),
+        GateKind::FileWrite => {
+            format!("{tool}: explicit user approval is required before writing files")
+        }
         GateKind::FilePathAccess => format!(
             "{tool}: explicit user approval is required before accessing file-path arguments"
         ),
@@ -217,7 +221,12 @@ pub struct LiveAnswer {
 /// Answer one wire line against `world` and `history` using the default
 /// unapproved [`LiveGate`] (blocking unconfirmed posting, file writes,
 /// file-path arguments, and machine/post/workholding limit edits).
-pub fn answer_live(world: &World, history: &mut History, doc_path: Option<&Path>, line: &str) -> LiveAnswer {
+pub fn answer_live(
+    world: &World,
+    history: &mut History,
+    doc_path: Option<&Path>,
+    line: &str,
+) -> LiveAnswer {
     answer_live_with(world, history, doc_path, line, &LiveOptions::default())
 }
 
@@ -235,23 +244,30 @@ pub fn answer_live_with(
         .as_ref()
         .filter(|m| m.get("method").and_then(Value::as_str) == Some("tools/call"))
         .and_then(|m| m.get("params"));
-    let tool = call_params
-        .and_then(|p| p.get("name")?.as_str().map(str::to_owned));
+    let tool = call_params.and_then(|p| p.get("name")?.as_str().map(str::to_owned));
     let args = call_params
         .and_then(|p| p.get("arguments").cloned())
         .map_or_else(|| json!({}), normalize_args);
     if let (Some(msg), Some(name)) = (&parsed, &tool) {
         if let Some((_, why)) = LIVE_REFUSED.iter().find(|(n, _)| n == name) {
-            let reply = msg
-                .get("id")
-                .map(|id| json!({ "jsonrpc": "2.0", "id": id, "result": tool_err(why) }).to_string());
-            return LiveAnswer { reply, tool: None, doc_stamp: None };
+            let reply = msg.get("id").map(|id| {
+                json!({ "jsonrpc": "2.0", "id": id, "result": tool_err(why) }).to_string()
+            });
+            return LiveAnswer {
+                reply,
+                tool: None,
+                doc_stamp: None,
+            };
         }
         if let Err(why) = options.gate.check(name, &args) {
-            let reply = msg
-                .get("id")
-                .map(|id| json!({ "jsonrpc": "2.0", "id": id, "result": tool_err(&why) }).to_string());
-            return LiveAnswer { reply, tool: None, doc_stamp: None };
+            let reply = msg.get("id").map(|id| {
+                json!({ "jsonrpc": "2.0", "id": id, "result": tool_err(&why) }).to_string()
+            });
+            return LiveAnswer {
+                reply,
+                tool: None,
+                doc_stamp: None,
+            };
         }
     }
     let mut server = Server {
@@ -276,5 +292,9 @@ pub fn answer_live_with(
     };
     let reply = server.handle_line(line);
     *history = std::mem::take(&mut server.env.history);
-    LiveAnswer { reply, tool, doc_stamp: server.env.doc_stamp.take() }
+    LiveAnswer {
+        reply,
+        tool,
+        doc_stamp: server.env.doc_stamp.take(),
+    }
 }

@@ -100,7 +100,8 @@ const SPECS: [Spec; 7] = [
 ];
 
 fn shipped(name: &str) -> Machine {
-    let (_, text) = camcraft_app::posting::shipped_machines().expect("the shipped machines read")
+    let (_, text) = camcraft_app::posting::shipped_machines()
+        .expect("the shipped machines read")
         .iter()
         .find(|(n, _)| *n == name)
         .unwrap_or_else(|| panic!("{name} must appear in the machine picker"));
@@ -208,7 +209,8 @@ fn judged(m: &Machine, to: [f64; 3], feed: f64, rpm: f64) -> machine::MachineChe
             params: OpParams::Face {
                 holes: Default::default(),
                 tilt: None,
-                blend_turns: false, blend_radius: None,
+                blend_turns: false,
+                blend_radius: None,
                 stepover: 1.0,
                 clearance_z: Height::fixed(10.0),
                 cut_z: Height::fixed(0.0),

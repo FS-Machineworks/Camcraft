@@ -19,8 +19,8 @@
 //! post::cnc, cl::text.
 
 use camcraft_app::geometry::Point3;
-use camcraft_app::post::{self, cnc, Dump};
-use camcraft_app::probing::{probe_cycle, ProbeDir, ProbeMode, ProbeParams};
+use camcraft_app::post::{self, Dump, cnc};
+use camcraft_app::probing::{ProbeDir, ProbeMode, ProbeParams, probe_cycle};
 
 #[path = "recorded_post_streams/drill.rs"]
 mod drill;
@@ -75,11 +75,17 @@ fn probe() -> String {
         clearance_z: 50.0,
         retract_z: 50.0,
         wcs: 1,
-        probe_result: Some(post::probe_rec::ProbeResult { set_wcs: Some(1), tol_mm: 0.5 }),
+        probe_result: Some(post::probe_rec::ProbeResult {
+            set_wcs: Some(1),
+            tol_mm: 0.5,
+        }),
         ..Dump::default()
     };
     let recs = post::dump(&t, &d);
-    assert!(!recs.iter().any(|r| matches!(r, cnc::Record::Warn { .. })), "a sane probe path carries no WARN");
+    assert!(
+        !recs.iter().any(|r| matches!(r, cnc::Record::Warn { .. })),
+        "a sane probe path carries no WARN"
+    );
     cnc::serialize(&recs)
 }
 
@@ -94,7 +100,9 @@ fn probe_stream_is_current() {
 // inverted_probe) read these recordings instead of calling probe_cycle.
 
 fn input(name: &str) -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../post/tests/recorded/inputs").join(name)
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../post/tests/recorded/inputs")
+        .join(name)
 }
 
 fn guard_input(name: &str, text: &str) -> Option<String> {
@@ -139,11 +147,21 @@ const fn pr(
     set_wcs: Option<u8>,
     origin: [f64; 3],
 ) -> Probe {
-    Probe { name, mode, dir, dir_y, target, radius, tool, set_wcs, origin }
+    Probe {
+        name,
+        mode,
+        dir,
+        dir_y,
+        target,
+        radius,
+        tool,
+        set_wcs,
+        origin,
+    }
 }
 
 use ProbeDir::{XNeg, XPos, YNeg, YPos, ZNeg};
-use ProbeMode::{Boss, Bore, Corner, Edge, Face};
+use ProbeMode::{Bore, Boss, Corner, Edge, Face};
 
 const BORE: [f64; 3] = [30.0, 30.0, 20.0];
 const FACE: [f64; 3] = [10.0, 5.0, 20.0];
@@ -200,10 +218,20 @@ const PATHS: [(&str, ProbeMode, ProbeDir, [f64; 3], f64); 5] = [
 /// Recorded inputs other suites generate and guard: motion's
 /// vertical_arc_entry (the contour paths) and post's inverted_post (the
 /// hand-built inverted-axis stream).
-const GUARDED_ELSEWHERE: [&str; 4] =
-    ["vertical_arc_x.cl", "vertical_arc_y.cl", "vertical_arc_oblique.cl", "inverted_probe.cnc"];
+const GUARDED_ELSEWHERE: [&str; 4] = [
+    "vertical_arc_x.cl",
+    "vertical_arc_y.cl",
+    "vertical_arc_oblique.cl",
+    "inverted_probe.cnc",
+];
 
-fn params(mode: ProbeMode, dir: ProbeDir, dir_y: ProbeDir, t: [f64; 3], radius: f64) -> ProbeParams {
+fn params(
+    mode: ProbeMode,
+    dir: ProbeDir,
+    dir_y: ProbeDir,
+    t: [f64; 3],
+    radius: f64,
+) -> ProbeParams {
     ProbeParams {
         mode,
         dir,
@@ -234,17 +262,27 @@ fn probe_stream(p: &Probe) -> String {
         retract_z: 50.0,
         wcs: 1,
         origin: p.origin,
-        probe_result: Some(post::probe_rec::ProbeResult { set_wcs: p.set_wcs, tol_mm: 0.5 }),
+        probe_result: Some(post::probe_rec::ProbeResult {
+            set_wcs: p.set_wcs,
+            tol_mm: 0.5,
+        }),
         ..Dump::default()
     };
     let recs = post::dump(&t, &d);
-    assert!(!recs.iter().any(|r| matches!(r, cnc::Record::Warn { .. })), "{}: a sane probe path carries no WARN", p.name);
+    assert!(
+        !recs.iter().any(|r| matches!(r, cnc::Record::Warn { .. })),
+        "{}: a sane probe path carries no WARN",
+        p.name
+    );
     cnc::serialize(&recs)
 }
 
 #[test]
 fn every_recorded_probe_stream_is_current() {
-    let stale: Vec<String> = PROBES.iter().filter_map(|p| guard_input(p.name, &probe_stream(p))).collect();
+    let stale: Vec<String> = PROBES
+        .iter()
+        .filter_map(|p| guard_input(p.name, &probe_stream(p)))
+        .collect();
     assert!(
         stale.is_empty(),
         "recorded probe streams are stale: {stale:?} - their generator writes something else now; regenerate with WRITE_GOLDEN=1, then re-read every post golden they feed"
@@ -257,10 +295,16 @@ fn every_recorded_probe_path_is_current() {
         .iter()
         .filter_map(|(name, mode, dir, t, r)| {
             let path = probe_cycle(&params(*mode, *dir, YPos, *t, *r)).expect("probe cycle");
-            guard_input(name, &camcraft_app::cl::text::to_text(&path).expect("finite path"))
+            guard_input(
+                name,
+                &camcraft_app::cl::text::to_text(&path).expect("finite path"),
+            )
         })
         .collect();
-    assert!(stale.is_empty(), "recorded probe paths are stale: {stale:?} - regenerate with WRITE_GOLDEN=1");
+    assert!(
+        stale.is_empty(),
+        "recorded probe paths are stale: {stale:?} - regenerate with WRITE_GOLDEN=1"
+    );
 }
 
 /// Every file under recorded/inputs has a generator that guards it: here,
@@ -273,7 +317,16 @@ fn every_recorded_input_has_a_generator() {
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
         .collect();
     on_disk.sort();
-    let mut known: Vec<String> = PROBES.iter().map(|p| p.name).chain(PATHS.iter().map(|p| p.0)).chain(GUARDED_ELSEWHERE).map(String::from).collect();
+    let mut known: Vec<String> = PROBES
+        .iter()
+        .map(|p| p.name)
+        .chain(PATHS.iter().map(|p| p.0))
+        .chain(GUARDED_ELSEWHERE)
+        .map(String::from)
+        .collect();
     known.sort();
-    assert_eq!(on_disk, known, "recorded/inputs holds exactly the guarded recordings");
+    assert_eq!(
+        on_disk, known,
+        "recorded/inputs holds exactly the guarded recordings"
+    );
 }

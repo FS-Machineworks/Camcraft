@@ -53,13 +53,18 @@ pub(super) const TOOLS: &[Tool] = &[
 fn opt_f64(a: &Map<String, Value>, key: &str) -> Result<Option<f64>, String> {
     match a.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(v) => v.as_f64().map(Some).ok_or_else(|| format!("\"{key}\" must be a number")),
+        Some(v) => v
+            .as_f64()
+            .map(Some)
+            .ok_or_else(|| format!("\"{key}\" must be a number")),
     }
 }
 
 fn fixture_view(env: &Env, name: &str) -> Result<Value, String> {
-    let e = model::find_by_name(&env.world, name).ok_or_else(|| format!("no fixture named '{name}'"))?;
-    let def = fixture::def_of(&env.world, &e).ok_or_else(|| format!("'{name}' is not a fixture"))?;
+    let e = model::find_by_name(&env.world, name)
+        .ok_or_else(|| format!("no fixture named '{name}'"))?;
+    let def =
+        fixture::def_of(&env.world, &e).ok_or_else(|| format!("'{name}' is not a fixture"))?;
     let facets = model::facets_of(&env.world, &e).map_or(0, |f| f.len());
     let has_step_source = crate::step_source::of(&env.world, &e).is_some();
     Ok(json!({
@@ -86,26 +91,54 @@ fn import_dxf_fixture(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         .unwrap_or("Fixture");
     let name = opt_str(a, "name")?.unwrap_or(default_name);
     let setup = setup_or_active(env, a)?;
-    let pos = opt_nums::<3>(a, "position")?.map_or(camcraft_geometry::geometry::Point3::ZERO, point);
+    let pos =
+        opt_nums::<3>(a, "position")?.map_or(camcraft_geometry::geometry::Point3::ZERO, point);
     let rot = opt_nums::<4>(a, "rotation")?.unwrap_or(IDENTITY_Q);
     let loc = Location { pos, rot };
-    let units = match opt_str(a, "units")?.map(|u| u.trim().to_ascii_lowercase()).as_deref() {
+    let units = match opt_str(a, "units")?
+        .map(|u| u.trim().to_ascii_lowercase())
+        .as_deref()
+    {
         None => None,
         Some("mm") => Some(Unit::Millimeters),
         Some("in" | "inch") => Some(Unit::Inches),
-        Some(other) => return Err(format!("\"units\" must be \"mm\" or \"inch\", got \"{other}\"")),
+        Some(other) => {
+            return Err(format!(
+                "\"units\" must be \"mm\" or \"inch\", got \"{other}\""
+            ));
+        }
     };
     let cmd = match kind.trim().to_ascii_lowercase().as_str() {
-        "spun" => InsertProfileFixture::from_dxf_spun(&env.world, name, &bytes, units, setup.as_deref(), loc),
+        "spun" => InsertProfileFixture::from_dxf_spun(
+            &env.world,
+            name,
+            &bytes,
+            units,
+            setup.as_deref(),
+            loc,
+        ),
         "extruded" => {
             let axis = match opt_str(a, "axis")? {
                 Some(ax) => ExtrudeAxis::parse(ax)?,
                 None => ExtrudeAxis::Z,
             };
             let depth = opt_f64(a, "depth")?;
-            InsertProfileFixture::from_dxf_extruded(&env.world, name, &bytes, units, setup.as_deref(), axis, depth, loc)
+            InsertProfileFixture::from_dxf_extruded(
+                &env.world,
+                name,
+                &bytes,
+                units,
+                setup.as_deref(),
+                axis,
+                depth,
+                loc,
+            )
         }
-        other => return Err(format!("unknown DXF fixture kind '{other}' (expected \"spun\" or \"extruded\")")),
+        other => {
+            return Err(format!(
+                "unknown DXF fixture kind '{other}' (expected \"spun\" or \"extruded\")"
+            ));
+        }
     }
     .map_err(cmd_err)?;
     let landed = cmd.name().to_owned();
@@ -137,7 +170,11 @@ fn derive_fixture_profile(env: &mut Env, a: &Map<String, Value>) -> Result<Value
             };
             DeriveFixtureProfile::extruded(&env.world, name, axis)
         }
-        other => return Err(format!("unknown profile kind '{other}' (expected \"spun\" or \"extruded\")")),
+        other => {
+            return Err(format!(
+                "unknown profile kind '{other}' (expected \"spun\" or \"extruded\")"
+            ));
+        }
     }
     .map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
@@ -150,7 +187,8 @@ fn get_fixture_profile(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
 
 fn export_fixture_dxf(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
-    let e = model::find_by_name(&env.world, name).ok_or_else(|| format!("no fixture named '{name}'"))?;
+    let e = model::find_by_name(&env.world, name)
+        .ok_or_else(|| format!("no fixture named '{name}'"))?;
     let prof = fixture::def_of(&env.world, &e)
         .ok_or_else(|| format!("'{name}' is not a fixture"))?
         .profile
@@ -163,7 +201,10 @@ fn export_fixture_dxf(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
 }
 
 fn s_fixture_name() -> Value {
-    obj(json!({ "name": { "type": "string", "description": "Fixture entity name." } }), &["name"])
+    obj(
+        json!({ "name": { "type": "string", "description": "Fixture entity name." } }),
+        &["name"],
+    )
 }
 
 fn s_import_dxf() -> Value {

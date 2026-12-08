@@ -76,7 +76,9 @@ pub(crate) fn bull_corner(tool: &crate::tools::Tool) -> Result<Option<f64>, Stri
     }
     let (c, r) = (tool.corner_r, tool.diameter * 0.5);
     if !(c.is_finite() && r.is_finite() && c >= 0.0 && r > 0.0) {
-        return Err(format!("bull nose carries no sane corner (corner radius {c}, radius {r})"));
+        return Err(format!(
+            "bull nose carries no sane corner (corner radius {c}, radius {r})"
+        ));
     }
     Ok((c > 0.0).then_some(c.min(r)))
 }
@@ -98,7 +100,10 @@ pub(crate) fn plan_program_until_ungenerated(
     Ok((plan_ops(world, &ops)?, rest))
 }
 
-fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelude::Entity)]) -> Result<Vec<Planned>, String> {
+fn plan_ops(
+    world: &flecs_ecs::prelude::World,
+    ops: &[(String, flecs_ecs::prelude::Entity)],
+) -> Result<Vec<Planned>, String> {
     use crate::model;
 
     // Tools and cached paths, resolved once, in program order. The
@@ -113,8 +118,8 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
     // `tool_law::cutting_radius`).
     let mut planned: Vec<Planned> = Vec::with_capacity(ops.len());
     for (name, e) in ops {
-        let op = model::operation_of(world, e)
-            .ok_or_else(|| format!("{name}: lost its operation"))?;
+        let op =
+            model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
         if wire::skips(&op) || waterjet::skips(&op) {
             continue;
         }
@@ -143,11 +148,16 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
         // order, kerf crossings, the through-cut) are #672's laws, and
         // the generator certified that no lit move's kerf reaches the
         // part - so the torch carves nothing here, said not silenced.
-        if matches!(tool.kind, crate::tools::ToolKind::Probe | crate::tools::ToolKind::Torch | crate::tools::ToolKind::Wire) {
+        if matches!(
+            tool.kind,
+            crate::tools::ToolKind::Probe
+                | crate::tools::ToolKind::Torch
+                | crate::tools::ToolKind::Wire
+        ) {
             continue;
         }
-        let cache = model::toolpath_of(world, e)
-            .ok_or_else(|| format!("{name}: lost its toolpath"))?;
+        let cache =
+            model::toolpath_of(world, e).ok_or_else(|| format!("{name}: lost its toolpath"))?;
         if let Some(why) = camcraft_tools::hole_kinds::simulation_refusal(&tool) {
             return Err(format!("{name}: tool {}: {why}", op.tool));
         }
@@ -157,7 +167,11 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
         let (cone, drill) = match tool.kind {
             crate::tools::ToolKind::Taper => {
                 let tan_half = (tool.tip_angle.to_radians() * 0.5).tan();
-                if tan_half.is_finite() && tan_half > 0.0 && tool.tip_angle > 0.0 && tool.tip_angle < 180.0 {
+                if tan_half.is_finite()
+                    && tan_half > 0.0
+                    && tool.tip_angle > 0.0
+                    && tool.tip_angle < 180.0
+                {
                     (Some(1.0 / tan_half), false)
                 } else {
                     return Err(format!(
@@ -171,7 +185,11 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
                     (None, false)
                 } else {
                     let tan_half = (tool.tip_angle.to_radians() * 0.5).tan();
-                    if tan_half.is_finite() && tan_half > 0.0 && tool.tip_angle > 0.0 && tool.tip_angle < 180.0 {
+                    if tan_half.is_finite()
+                        && tan_half > 0.0
+                        && tool.tip_angle > 0.0
+                        && tool.tip_angle < 180.0
+                    {
                         (Some(1.0 / tan_half), true)
                     } else {
                         return Err(format!(
@@ -197,16 +215,22 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
         // outline (#1152) - grown by the condition's spark gap; its
         // radius is the least half extent, which only the cell law reads.
         let electrode = match &op.params {
-            crate::operation::OpParams::SinkerBurn(sb) if tool.kind == crate::tools::ToolKind::Electrode => {
-                let gap = crate::operation::sinker_op::condition_gap(world, op.setup.as_deref(), sb)
-                    .map_err(|e| format!("{name}: {e}"))?;
+            crate::operation::OpParams::SinkerBurn(sb)
+                if tool.kind == crate::tools::ToolKind::Electrode =>
+            {
+                let gap =
+                    crate::operation::sinker_op::condition_gap(world, op.setup.as_deref(), sb)
+                        .map_err(|e| format!("{name}: {e}"))?;
                 Some(held::ElectrodeAtom::of(&tool, gap))
             }
             // #545: the side burn sweeps the same box atom along its
             // lateral move.
-            crate::operation::OpParams::SinkerSideBurn(sb) if tool.kind == crate::tools::ToolKind::Electrode => {
-                let gap = crate::operation::sinker_side_op::side_gap(world, op.setup.as_deref(), sb)
-                    .map_err(|e| format!("{name}: {e}"))?;
+            crate::operation::OpParams::SinkerSideBurn(sb)
+                if tool.kind == crate::tools::ToolKind::Electrode =>
+            {
+                let gap =
+                    crate::operation::sinker_side_op::side_gap(world, op.setup.as_deref(), sb)
+                        .map_err(|e| format!("{name}: {e}"))?;
                 Some(held::ElectrodeAtom::of(&tool, gap))
             }
             _ => None,
@@ -214,34 +238,57 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
         let radius = match (lathe, &electrode) {
             (Some(plan), _) => plan.feature(),
             (None, Some(e)) => e.half[0].min(e.half[1]),
-            (None, None) => crate::operation::thread_op::sim_radius(&tool, &op.params).map_err(|e| format!("{name}: {e}"))?,
+            (None, None) => crate::operation::thread_op::sim_radius(&tool, &op.params)
+                .map_err(|e| format!("{name}: {e}"))?,
         };
         // #546: a wear-compensated burn is judged as the worn electrode burns it.
-        let moves = crate::operation::sinker_wear_op::judged(world, &op, electrode.as_ref().map(|e| e.gap), cache.path.moves)
-            .map_err(|e| format!("{name}: {e}"))?;
+        let moves = crate::operation::sinker_wear_op::judged(
+            world,
+            &op,
+            electrode.as_ref().map(|e| e.gap),
+            cache.path.moves,
+        )
+        .map_err(|e| format!("{name}: {e}"))?;
         // #1444: an undercut cutter's moves ride its own plan.
         let undercut = if camcraft_tools::undercut::is_kind(tool.kind) {
             let cutter = camcraft_tools::undercut::Undercut::of(&tool).ok_or_else(|| {
                 format!(
                     "{name}: {}",
-                    camcraft_tools::undercut::refusal(&tool).unwrap_or_else(|| "its tool reads as no undercut cutter".into())
+                    camcraft_tools::undercut::refusal(&tool)
+                        .unwrap_or_else(|| "its tool reads as no undercut cutter".into())
                 )
             })?;
-            Some(UndercutPlan { cutter, neck_len: tool.shank_len, moves: moves.clone() })
+            Some(UndercutPlan {
+                cutter,
+                neck_len: tool.shank_len,
+                moves: moves.clone(),
+            })
         } else {
             None
         };
-        let moves = if undercut.is_some() { Vec::new() } else { moves };
+        let moves = if undercut.is_some() {
+            Vec::new()
+        } else {
+            moves
+        };
         let corner_reliefs = crate::operation::corner_relief::zones_for_op(world, &op, name);
         planned.push(Planned {
             name: name.clone(),
             moves,
             // #529: only what the op itself declared, never wider. #2308:
             // and never a stock edge's bevel over a part.
-            breaks: if breaks::breaks_stock_edge(world, &op) { Vec::new() } else { breaks::bounded(name, &op.params, cache.path.breaks) },
+            breaks: if breaks::breaks_stock_edge(world, &op) {
+                Vec::new()
+            } else {
+                breaks::bounded(name, &op.params, cache.path.breaks)
+            },
             walled: matches!(op.params, crate::operation::OpParams::Chamfer2D { .. }),
             auto_edges: breaks::auto_edges(&op),
-            mark: crate::operation::mark_law::sim_mark_of(world, &op, crate::operation::mark_law::cutter_depth_limit(&op.params, &tool)),
+            mark: crate::operation::mark_law::sim_mark_of(
+                world,
+                &op,
+                crate::operation::mark_law::cutter_depth_limit(&op.params, &tool),
+            ),
             radius,
             ball: tool.kind == crate::tools::ToolKind::BallNose,
             cone,

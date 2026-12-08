@@ -38,7 +38,8 @@ mod common;
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock, SetWcsOrigin,
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
+    SetWcsOrigin,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::model;
@@ -56,7 +57,14 @@ const MICROARC: &str = "Tormach 770MX + microARC 4";
 const MILLTURN: &str = "Mill-turn";
 
 /// The turned bar's meridian (rho, s): wall r6, shoulder, neck r5.
-const MERIDIAN: [(f64, f64); 6] = [(0.0, -16.0), (6.0, -16.0), (6.0, -2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)];
+const MERIDIAN: [(f64, f64); 6] = [
+    (0.0, -16.0),
+    (6.0, -16.0),
+    (6.0, -2.0),
+    (5.0, 2.0),
+    (5.0, 16.0),
+    (0.0, 16.0),
+];
 
 /// The bar revolved about `axis` (0 = world X, laid; 2 = world Z,
 /// standing), 16 facets around, centred on the origin.
@@ -107,7 +115,10 @@ fn screw(turns: f64) -> Vec<Triangle> {
     for thi in 0..nth {
         let tk = (thi + 1) % nth;
         for st in 0..nx {
-            let (x0, x1) = (-16.0 + 32.0 * st as f64 / nx as f64, -16.0 + 32.0 * (st + 1) as f64 / nx as f64);
+            let (x0, x1) = (
+                -16.0 + 32.0 * st as f64 / nx as f64,
+                -16.0 + 32.0 * (st + 1) as f64 / nx as f64,
+            );
             let (a1, a2, b1, b2) = (pt(thi, x0), pt(tk, x0), pt(thi, x1), pt(tk, x1));
             f.push(Triangle::new(a1, a2, b2));
             f.push(Triangle::new(a1, b2, b1));
@@ -119,7 +130,11 @@ fn screw(turns: f64) -> Vec<Triangle> {
         for thi in 0..nth {
             let tk = (thi + 1) % nth;
             let (a, b) = (pt(thi, x), pt(tk, x));
-            f.push(if outward { Triangle::new(c, a, b) } else { Triangle::new(c, b, a) });
+            f.push(if outward {
+                Triangle::new(c, a, b)
+            } else {
+                Triangle::new(c, b, a)
+            });
         }
     };
     cap(&mut f, -16.0, false);
@@ -205,20 +220,44 @@ fn moved(facets: &[Triangle], off: [f64; 3]) -> Vec<Triangle> {
 fn world_moved(mesh: Vec<Triangle>, params: OpParams, stock: [f64; 3]) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
-    let (dx, dz) = if mesh.first().is_some_and(|t| t.a.x.abs() > t.a.z.abs()) { (34.0, 14.0) } else { (14.0, 34.0) };
+    let (dx, dz) = if mesh.first().is_some_and(|t| t.a.x.abs() > t.a.z.abs()) {
+        (34.0, 14.0)
+    } else {
+        (14.0, 34.0)
+    };
     h.execute(
         &world,
         SetStock::new(
             &world,
             StockShape::Box { dx, dy: 14.0, dz },
-            Location { pos: Point3::new(stock[0], stock[1], stock[2]), ..Location::default() },
+            Location {
+                pos: Point3::new(stock[0], stock[1], stock[2]),
+                ..Location::default()
+            },
         )
         .expect("stock"),
     );
-    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(mesh)));
-    h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("bar".into()), params).expect("create"));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("bar", Mesh::from_facets(mesh)),
+    );
+    h.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "OP",
+            "BN-0600",
+            SrcRef::Entity("bar".into()),
+            params,
+        )
+        .expect("create"),
+    );
     world
 }
 
@@ -259,18 +298,44 @@ fn offset(stated_axis: Option<[f64; 3]>) -> OpParams {
 fn world_on(mesh: Vec<Triangle>, params: OpParams, machine: Option<&str>) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
     if let Some(m) = machine {
         h.execute(&world, LoadMachine::builtin(&world, m).expect("machine"));
     }
-    let (dx, dz) = if mesh.first().is_some_and(|t| t.a.x.abs() > t.a.z.abs()) { (34.0, 14.0) } else { (14.0, 34.0) };
+    let (dx, dz) = if mesh.first().is_some_and(|t| t.a.x.abs() > t.a.z.abs()) {
+        (34.0, 14.0)
+    } else {
+        (14.0, 34.0)
+    };
     h.execute(
         &world,
-        SetStock::new(&world, StockShape::Box { dx, dy: 14.0, dz }, Location::default()).expect("stock"),
+        SetStock::new(
+            &world,
+            StockShape::Box { dx, dy: 14.0, dz },
+            Location::default(),
+        )
+        .expect("stock"),
     );
-    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(mesh)));
-    h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("bar".into()), params).expect("create"));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("bar", Mesh::from_facets(mesh)),
+    );
+    h.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "OP",
+            "BN-0600",
+            SrcRef::Entity("bar".into()),
+            params,
+        )
+        .expect("create"),
+    );
     world
 }
 
@@ -286,7 +351,10 @@ fn generate(world: &World) -> Result<(), String> {
 /// The op's cached moves, when a path exists.
 fn moves(world: &World) -> Vec<camcraft_app::cl::Move> {
     let e = model::find_by_name(world, "OP").expect("op");
-    model::toolpath_of(world, &e).expect("a cached path").path.moves
+    model::toolpath_of(world, &e)
+        .expect("a cached path")
+        .path
+        .moves
 }
 
 #[test]
@@ -302,16 +370,41 @@ fn a_stated_machine_line_generates_the_fitted_path() {
     let stated = world_on(bar(0), parallel(None), Some(MICROARC));
     generate(&stated).expect("the stated A holds the laid bar");
     let stated_moves = moves(&stated);
-    assert_eq!(fitted.len(), stated_moves.len(), "the stated axis generates the same program length");
+    assert_eq!(
+        fitted.len(),
+        stated_moves.len(),
+        "the stated axis generates the same program length"
+    );
     for (a, b) in fitted.iter().zip(&stated_moves) {
-        assert_eq!((a.from, a.to, a.kind, a.axis, a.feed), (b.from, b.to, b.kind, b.axis, b.feed), "move for move the fitted path");
+        assert_eq!(
+            (a.from, a.to, a.kind, a.axis, a.feed),
+            (b.from, b.to, b.kind, b.axis, b.feed),
+            "move for move the fitted path"
+        );
     }
     // The judge's own reading: the stated line and the free fit agree.
     let e = model::find_by_name(&stated, "OP").expect("op");
     let op = model::operation_of(&stated, &e).expect("operation");
     let read = fixture::rotary_axis_of(&stated, &op).expect("the stated axis answers the verify");
     let fit = multiaxis::axis::fit(&common::rotary_bar::laid()).expect("the bar is a revolve");
-    assert_eq!([read.dir[0], read.dir[1], read.dir[2], read.origin.x, read.origin.y, read.origin.z], [fit.dir.x, fit.dir.y, fit.dir.z, fit.origin.x, fit.origin.y, fit.origin.z]);
+    assert_eq!(
+        [
+            read.dir[0],
+            read.dir[1],
+            read.dir[2],
+            read.origin.x,
+            read.origin.y,
+            read.origin.z
+        ],
+        [
+            fit.dir.x,
+            fit.dir.y,
+            fit.dir.z,
+            fit.origin.x,
+            fit.origin.y,
+            fit.origin.z
+        ]
+    );
 }
 
 #[test]
@@ -348,12 +441,19 @@ fn the_millturns_stated_c_carries_the_standing_bar() {
     let world = world_on(bar(2), contour_at(None, 40.0), Some(MILLTURN));
     generate(&world).expect("the stated C holds the standing bar");
     let path = moves(&world);
-    assert!(path.iter().all(|m| m.rotary.is_some()), "every move states its C");
+    assert!(
+        path.iter().all(|m| m.rotary.is_some()),
+        "every move states its C"
+    );
     let e = model::find_by_name(&world, "OP").expect("op");
     let op = model::operation_of(&world, &e).expect("operation");
     let read = fixture::rotary_axis_of(&world, &op).expect("the stated axis answers the verify");
     assert_eq!(read.dir, [0.0, 0.0, 1.0], "the C's stated line, signed up");
-    assert_eq!([read.origin.x, read.origin.y], [0.0, 0.0], "anchored through the work offset origin");
+    assert_eq!(
+        [read.origin.x, read.origin.y],
+        [0.0, 0.0],
+        "anchored through the work offset origin"
+    );
 }
 
 #[test]
@@ -365,11 +465,17 @@ fn the_screw_rotor_on_a_stated_line_is_refused_by_name() {
     // coming answer. No path is cached.
     let world = world_on(screw(2.0), parallel(None), Some(MICROARC));
     let err = generate(&world).expect_err("the radial kinds stay locked on helical lobes");
-    assert!(err.contains("disagree with the stated rotary line (A)"), "{err}");
+    assert!(
+        err.contains("disagree with the stated rotary line (A)"),
+        "{err}"
+    );
     assert!(err.contains("share no rotation axis"), "{err}");
     assert!(err.contains("not supported yet (#2772)"), "{err}");
     let e = model::find_by_name(&world, "OP").expect("op");
-    assert!(model::toolpath_of(&world, &e).is_none(), "no path is cached for a refused op");
+    assert!(
+        model::toolpath_of(&world, &e).is_none(),
+        "no path is cached for a refused op"
+    );
 }
 
 #[test]
@@ -391,7 +497,10 @@ fn a_stated_line_away_from_the_part_names_the_parts_own_axis() {
     // stated line is a fact about the work, whatever checks it).
     let world = world_on(bar(0), parallel(Some([0.0, 0.0, 1.0])), None);
     let err = generate(&world).expect_err("the laid bar does not turn about Z");
-    assert!(err.contains("disagree with the stated rotary line"), "{err}");
+    assert!(
+        err.contains("disagree with the stated rotary line"),
+        "{err}"
+    );
     assert!(err.contains("they turn about their own axis"), "{err}");
     assert!(err.contains("Align the part on the stated line"), "{err}");
     assert!(err.contains("move the work offset"), "{err}");
@@ -416,7 +525,11 @@ fn a_stated_line_the_part_holds_on_a_machine_that_has_it_generates() {
     let stated_moves = moves(&stated);
     assert_eq!(fitted.len(), stated_moves.len());
     for (a, b) in fitted.iter().zip(&stated_moves) {
-        assert_eq!((a.from, a.to), (b.from, b.to), "either sign of the direction is one line");
+        assert_eq!(
+            (a.from, a.to),
+            (b.from, b.to),
+            "either sign of the direction is one line"
+        );
     }
 }
 
@@ -429,10 +542,20 @@ fn a_work_offset_move_moves_the_stated_line_and_refuses() {
     let mut h = History::default();
     h.execute(
         &world,
-        SetWcsOrigin::new(&world, Location { pos: Point3::new(0.0, 30.0, 0.0), ..Location::default() }).expect("place"),
+        SetWcsOrigin::new(
+            &world,
+            Location {
+                pos: Point3::new(0.0, 30.0, 0.0),
+                ..Location::default()
+            },
+        )
+        .expect("place"),
     );
     let err = generate(&world).expect_err("the stated line moved off the part with the offset");
-    assert!(err.contains("disagree with the stated rotary line (A)"), "{err}");
+    assert!(
+        err.contains("disagree with the stated rotary line (A)"),
+        "{err}"
+    );
     assert!(err.contains("they turn about their own axis"), "{err}");
     assert!(err.contains("move the work offset"), "{err}");
     // And with nothing stated, the same moved offset changes nothing:
@@ -441,7 +564,14 @@ fn a_work_offset_move_moves_the_stated_line_and_refuses() {
     let mut h = History::default();
     h.execute(
         &world,
-        SetWcsOrigin::new(&world, Location { pos: Point3::new(0.0, 30.0, 0.0), ..Location::default() }).expect("place"),
+        SetWcsOrigin::new(
+            &world,
+            Location {
+                pos: Point3::new(0.0, 30.0, 0.0),
+                ..Location::default()
+            },
+        )
+        .expect("place"),
     );
     generate(&world).expect("the free fit ignores the work offset");
 }
@@ -463,8 +593,14 @@ fn a_common_translation_does_not_defeat_the_stated_line_judge() {
     let mut h = History::default();
     h.execute(
         &world,
-        SetWcsOrigin::new(&world, Location { pos: Point3::new(off[0], off[1], off[2]), ..Location::default() })
-            .expect("place"),
+        SetWcsOrigin::new(
+            &world,
+            Location {
+                pos: Point3::new(off[0], off[1], off[2]),
+                ..Location::default()
+            },
+        )
+        .expect("place"),
     );
     generate(&world).expect("the stated line runs through the moved part");
     assert!(!moves(&world).is_empty(), "the control generates a program");
@@ -475,11 +611,20 @@ fn a_common_translation_does_not_defeat_the_stated_line_judge() {
         let mut h = History::default();
         h.execute(
             &world,
-            SetWcsOrigin::new(&world, Location { pos: Point3::new(off[0], off[1] + dy, off[2]), ..Location::default() })
-                .expect("place"),
+            SetWcsOrigin::new(
+                &world,
+                Location {
+                    pos: Point3::new(off[0], off[1] + dy, off[2]),
+                    ..Location::default()
+                },
+            )
+            .expect("place"),
         );
         let err = generate(&world).expect_err("the stated line stands off the moved part");
-        assert!(err.contains("disagree with the stated rotary line"), "{err}");
+        assert!(
+            err.contains("disagree with the stated rotary line"),
+            "{err}"
+        );
         assert!(err.contains("they turn about their own axis"), "{err}");
     }
 }
@@ -490,11 +635,17 @@ fn the_stated_axis_round_trips_the_project_file() {
     // back whole; a v77 file (no key) opens as unstated, following the
     // machine, else the fit.
     let world = world_on(bar(0), parallel(Some([0.0, 1.0, 0.0])), None);
-    let out = std::env::temp_dir().join(format!("camcraft_stated_axis_{}.camproj", std::process::id()));
+    let out = std::env::temp_dir().join(format!(
+        "camcraft_stated_axis_{}.camproj",
+        std::process::id()
+    ));
     project::save(&world, &out).expect("save");
     let text = std::fs::read_to_string(&out).expect("the saved document");
     let _ = std::fs::remove_file(&out);
-    assert!(text.contains("stated_axis"), "the stated direction is written: {text}");
+    assert!(
+        text.contains("stated_axis"),
+        "the stated direction is written: {text}"
+    );
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&text).expect("json")["version"],
         serde_json::json!(project::PROJECT_VERSION),
@@ -510,7 +661,11 @@ fn the_stated_axis_round_trips_the_project_file() {
             _ => panic!("the op kept its kind"),
         }
     };
-    assert_eq!(read_back(&text), Some([0.0, 1.0, 0.0]), "the stated direction survives the round trip");
+    assert_eq!(
+        read_back(&text),
+        Some([0.0, 1.0, 0.0]),
+        "the stated direction survives the round trip"
+    );
     // A v77 file (the key pried out of the saved document) opens as
     // unstated: absent means follow the machine, else the fit.
     let mut old: serde_json::Value = serde_json::from_str(&text).expect("json");
@@ -523,7 +678,11 @@ fn the_stated_axis_round_trips_the_project_file() {
                 .remove("stated_axis");
         }
     }
-    assert_eq!(read_back(&serde_json::to_string(&old).expect("json")), None, "absent is unstated");
+    assert_eq!(
+        read_back(&serde_json::to_string(&old).expect("json")),
+        None,
+        "absent is unstated"
+    );
 }
 
 #[test]
@@ -532,20 +691,35 @@ fn a_v77_file_opens_and_a_newer_file_is_refused() {
     // upstream's v78, and its v79 tip-form build - must refuse this
     // file rather than drop a stated axis and turn the part about one
     // the user never named. A v77 file steps up unchanged.
-    const { assert!(project::PROJECT_VERSION >= 81, "the stated rotation axis needs a distinct version older readers refuse") };
+    const {
+        assert!(
+            project::PROJECT_VERSION >= 81,
+            "the stated rotation axis needs a distinct version older readers refuse"
+        )
+    };
     let world = world_on(bar(0), parallel(None), Some(MICROARC));
-    let out = std::env::temp_dir().join(format!("camcraft_stated_version_{}.camproj", std::process::id()));
+    let out = std::env::temp_dir().join(format!(
+        "camcraft_stated_version_{}.camproj",
+        std::process::id()
+    ));
     project::save(&world, &out).expect("save");
     let text = std::fs::read_to_string(&out).expect("the saved document");
     let _ = std::fs::remove_file(&out);
     let saved: serde_json::Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(saved["version"], serde_json::json!(project::PROJECT_VERSION), "{text}");
+    assert_eq!(
+        saved["version"],
+        serde_json::json!(project::PROJECT_VERSION),
+        "{text}"
+    );
     let mut future = saved.clone();
     future["version"] = serde_json::json!(project::NEWEST_PROJECT_VERSION + 1);
     let back = camcraft_app::world::new_world();
     let raw = serde_json::to_string(&future).expect("json");
     let err = project::open(&back, &raw).expect_err("a future version is refused");
-    assert!(err.to_string().contains("unsupported project version"), "{err}");
+    assert!(
+        err.to_string().contains("unsupported project version"),
+        "{err}"
+    );
 }
 
 #[test]
@@ -555,20 +729,36 @@ fn a_stated_axis_on_every_rotary_kind_needs_the_new_reader() {
     // a version upstream's v78 reader - and its v79 tip-form build -
     // refuses rather than drop the statement and re-save the op about
     // an axis the user never named.
-    const { assert!(project::PROJECT_VERSION >= 81, "the stated rotation axis needs a distinct version older readers refuse") };
+    const {
+        assert!(
+            project::PROJECT_VERSION >= 81,
+            "the stated rotation axis needs a distinct version older readers refuse"
+        )
+    };
     for (kind, params) in [
         ("rotary_contour", contour(Some([1.0, 0.0, 0.0]))),
         ("rotary_parallel", parallel(Some([1.0, 0.0, 0.0]))),
         ("rotary_offset", offset(Some([1.0, 0.0, 0.0]))),
     ] {
         let world = world_on(bar(0), params, None);
-        let out = std::env::temp_dir().join(format!("camcraft_stated_kind_{}_{}.camproj", kind, std::process::id()));
+        let out = std::env::temp_dir().join(format!(
+            "camcraft_stated_kind_{}_{}.camproj",
+            kind,
+            std::process::id()
+        ));
         project::save(&world, &out).expect("save");
         let text = std::fs::read_to_string(&out).expect("the saved document");
         let _ = std::fs::remove_file(&out);
-        assert!(text.contains("stated_axis"), "{kind}: the stated direction is written: {text}");
+        assert!(
+            text.contains("stated_axis"),
+            "{kind}: the stated direction is written: {text}"
+        );
         let saved: serde_json::Value = serde_json::from_str(&text).expect("json");
-        assert_eq!(saved["version"], serde_json::json!(project::PROJECT_VERSION), "{kind}: {text}");
+        assert_eq!(
+            saved["version"],
+            serde_json::json!(project::PROJECT_VERSION),
+            "{kind}: {text}"
+        );
         assert!(
             saved["version"].as_u64().is_some_and(|v| v >= 81),
             "{kind}: a v79 reader must refuse a file that states a rotation axis"
@@ -584,7 +774,11 @@ fn a_stated_axis_on_every_rotary_kind_needs_the_new_reader() {
             | OpParams::RotaryOffset { stated_axis, .. } => stated_axis,
             _ => panic!("{kind}: the op kept its kind"),
         };
-        assert_eq!(read, Some([1.0, 0.0, 0.0]), "{kind}: the stated direction survives the round trip");
+        assert_eq!(
+            read,
+            Some([1.0, 0.0, 0.0]),
+            "{kind}: the stated direction survives the round trip"
+        );
     }
 }
 
@@ -593,7 +787,10 @@ fn a_stated_axis_on_every_rotary_kind_needs_the_new_reader() {
 /// leaves the bar whole; a Fixed pair is the stations and clips.
 fn laid_offset_with(top: Height, bottom: Height) -> (Vec<camcraft_app::cl::Move>, Vec<String>) {
     let mut params = offset(None);
-    if let OpParams::RotaryOffset { top_z, bottom_z, .. } = &mut params {
+    if let OpParams::RotaryOffset {
+        top_z, bottom_z, ..
+    } = &mut params
+    {
         (*top_z, *bottom_z) = (top, bottom);
     }
     let world = world_on(bar(0), params, None);
@@ -608,7 +805,9 @@ fn cut_x(moves: &[camcraft_app::cl::Move]) -> (f64, f64) {
         .iter()
         .filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed)
         .map(|m| m.to.x)
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| (lo.min(x), hi.max(x)))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+            (lo.min(x), hi.max(x))
+        })
 }
 
 #[test]
@@ -618,14 +817,26 @@ fn a_laid_bar_with_model_heights_is_roughed_whole() {
         Height::of(HeightReference::BottomOfModel, 0.0),
     );
     let (lo, hi) = cut_x(&moves);
-    assert!(lo < -12.0 && hi > 12.0, "the default heights clipped the bar: {lo}..{hi}");
-    assert!(notes.iter().all(|n| !n.contains("height window")), "{notes:?}");
+    assert!(
+        lo < -12.0 && hi > 12.0,
+        "the default heights clipped the bar: {lo}..{hi}"
+    );
+    assert!(
+        notes.iter().all(|n| !n.contains("height window")),
+        "{notes:?}"
+    );
 }
 
 #[test]
 fn a_laid_bar_with_fixed_heights_is_roughed_between_them() {
     let (moves, notes) = laid_offset_with(Height::fixed(10.0), Height::fixed(-6.0));
     let (lo, hi) = cut_x(&moves);
-    assert!(lo >= -9.0 - 1e-6 && hi <= 13.0 + 1e-6 && lo > -12.0 && hi < 12.0, "cuts left the window +- the ball radius: {lo}..{hi}");
-    assert!(notes.iter().any(|n| n.contains("height window")), "{notes:?}");
+    assert!(
+        lo >= -9.0 - 1e-6 && hi <= 13.0 + 1e-6 && lo > -12.0 && hi < 12.0,
+        "cuts left the window +- the ball radius: {lo}..{hi}"
+    );
+    assert!(
+        notes.iter().any(|n| n.contains("height window")),
+        "{notes:?}"
+    );
 }

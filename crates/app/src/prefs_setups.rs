@@ -43,7 +43,11 @@ pub struct PanelSetups {
 
 impl Default for PanelSetups {
     fn default() -> Self {
-        Self { auto_load: true, last: None, setups: Vec::new() }
+        Self {
+            auto_load: true,
+            last: None,
+            setups: Vec::new(),
+        }
     }
 }
 
@@ -76,7 +80,9 @@ pub fn setup_name(raw: &str) -> Result<&str, String> {
         return Err(String::from("the setup needs a name"));
     }
     if name.chars().count() > SETUP_NAME_MAX {
-        return Err(format!("the setup name is longer than {SETUP_NAME_MAX} characters"));
+        return Err(format!(
+            "the setup name is longer than {SETUP_NAME_MAX} characters"
+        ));
     }
     if name.chars().any(char::is_control) {
         return Err(String::from("the setup name has a control character"));
@@ -95,7 +101,10 @@ impl PanelSetups {
             setups: self
                 .setups
                 .iter()
-                .map(|s| SavedOnDisk { name: s.name.clone(), dock: s.dock.clone() })
+                .map(|s| SavedOnDisk {
+                    name: s.name.clone(),
+                    dock: s.dock.clone(),
+                })
                 .collect(),
         };
         serde_json::to_string_pretty(&disk).unwrap_or_else(|e| {
@@ -124,21 +133,30 @@ impl PanelSetups {
                 }
             };
             if !raw.dock.is_object() {
-                notes.push(format!("setup '{name}' is dropped: its arrangement is not a saved dock"));
+                notes.push(format!(
+                    "setup '{name}' is dropped: its arrangement is not a saved dock"
+                ));
                 continue;
             }
             if setups.iter().any(|s| s.name == name) {
-                notes.push(format!("setup '{name}' stands twice - the second one is dropped"));
+                notes.push(format!(
+                    "setup '{name}' stands twice - the second one is dropped"
+                ));
                 continue;
             }
-            setups.push(SavedSetup { name, dock: raw.dock });
+            setups.push(SavedSetup {
+                name,
+                dock: raw.dock,
+            });
         }
         let auto_load = disk.auto_load.unwrap_or(true);
         let last = match disk.last.as_deref().map(setup_name) {
             None => None,
             Some(Ok(n)) if setups.iter().any(|s| s.name == n) => Some(n.to_owned()),
             Some(Ok(n)) => {
-                notes.push(format!("the last setup '{n}' is not in the file - starting with the default"));
+                notes.push(format!(
+                    "the last setup '{n}' is not in the file - starting with the default"
+                ));
                 None
             }
             Some(Err(why)) => {
@@ -146,7 +164,14 @@ impl PanelSetups {
                 None
             }
         };
-        Ok((Self { auto_load, last, setups }, notes))
+        Ok((
+            Self {
+                auto_load,
+                last,
+                setups,
+            },
+            notes,
+        ))
     }
 
     /// The setup under `name`, if it is saved.
@@ -160,7 +185,10 @@ impl PanelSetups {
     pub fn upsert(&mut self, name: &str, dock: serde_json::Value) {
         match self.setups.iter_mut().find(|s| s.name == name) {
             Some(saved) => saved.dock = dock,
-            None => self.setups.push(SavedSetup { name: name.to_owned(), dock }),
+            None => self.setups.push(SavedSetup {
+                name: name.to_owned(),
+                dock,
+            }),
         }
         self.last = Some(name.to_owned());
     }
@@ -194,7 +222,10 @@ pub fn load_setups(path: &Path) -> (PanelSetups, Option<String>) {
             return (PanelSetups::default(), None);
         }
         Err(e) => {
-            let why = format!("panel setups not read ({}): {e} - the defaults are used", path.display());
+            let why = format!(
+                "panel setups not read ({}): {e} - the defaults are used",
+                path.display()
+            );
             tracing::warn!("{why}");
             return (PanelSetups::default(), Some(why));
         }
@@ -207,7 +238,10 @@ pub fn load_setups(path: &Path) -> (PanelSetups, Option<String>) {
             (p, Some(why))
         }
         Err(e) => {
-            let why = format!("panel setups ignored ({}): {e} - the defaults are used", path.display());
+            let why = format!(
+                "panel setups ignored ({}): {e} - the defaults are used",
+                path.display()
+            );
             tracing::warn!("{why}");
             (PanelSetups::default(), Some(why))
         }

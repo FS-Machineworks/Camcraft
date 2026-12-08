@@ -67,8 +67,7 @@ pub const LATHE_THREAD_REFUSAL: &str = "the lathe stock sim does not cut threads
 
 /// The refusal of any other turning program that arcs about its
 /// spindle (a helix, not a meridian move), said once.
-pub const LATHE_HELIX_REFUSAL: &str =
-    "a move arcs about the spindle (a helix, not a move in one meridian) - the lathe stock sim revolves only meridian moves - not simulated";
+pub const LATHE_HELIX_REFUSAL: &str = "a move arcs about the spindle (a helix, not a move in one meridian) - the lathe stock sim revolves only meridian moves - not simulated";
 
 /// Whether `m` is an arc whose plane does not hold the spindle line:
 /// its normal is not square to the axis, so the arc winds about it
@@ -88,12 +87,26 @@ pub use camcraft_sim::stock_sim::LathePlan;
 pub(crate) fn profile_of(tool: &Tool) -> Option<LatheProfile> {
     let height = tool.flute_len;
     Some(match tool.kind {
-        ToolKind::Turning | ToolKind::Bore => LatheProfile::Nose { radius: tool.nose_radius },
+        ToolKind::Turning | ToolKind::Bore => LatheProfile::Nose {
+            radius: tool.nose_radius,
+        },
         // The tool's own numbers, unclamped: a nonsense corner or
         // crown refuses by name at the gate below.
-        ToolKind::Groove => LatheProfile::Blade { width: tool.width, corner: tool.corner_r, height },
-        ToolKind::Thread => LatheProfile::Thread { width: tool.width, angle: tool.tip_angle, height },
-        ToolKind::Form => LatheProfile::Form { width: tool.width, crown: tool.nose_radius, height },
+        ToolKind::Groove => LatheProfile::Blade {
+            width: tool.width,
+            corner: tool.corner_r,
+            height,
+        },
+        ToolKind::Thread => LatheProfile::Thread {
+            width: tool.width,
+            angle: tool.tip_angle,
+            height,
+        },
+        ToolKind::Form => LatheProfile::Form {
+            width: tool.width,
+            crown: tool.nose_radius,
+            height,
+        },
         _ => return None,
     })
 }
@@ -123,15 +136,21 @@ pub(crate) fn lathe_plan(
     if let LatheProfile::Nose { radius } = profile
         && !(radius.is_finite() && radius > 0.0)
     {
-        return Err(format!("{name}: the insert carries no sane nose radius ({radius}) - not simulated"));
+        return Err(format!(
+            "{name}: the insert carries no sane nose radius ({radius}) - not simulated"
+        ));
     }
-    profile.validate().map_err(|e| format!("{name}: {e} - not simulated"))?;
+    profile
+        .validate()
+        .map_err(|e| format!("{name}: {e} - not simulated"))?;
     let facets = crate::operation::source_facets(world, op.setup.as_deref(), &op.src)
         .map_err(|e| format!("{name}: the lathe frame needs the op's source: {e}"))?;
-    let frame = crate::turning::profile::Frame::about(&facets)
-        .map_err(|e| format!("{name}: no spindle fits the op's source, so its turn has no frame to cut in: {e}"))?;
+    let frame = crate::turning::profile::Frame::about(&facets).map_err(|e| {
+        format!("{name}: no spindle fits the op's source, so its turn has no frame to cut in: {e}")
+    })?;
     let (o, p) = (frame.point(0.0, 0.0), frame.point(0.0, 1.0));
-    let axis = LatheAxis::new(o, [p.x - o.x, p.y - o.y, p.z - o.z]).map_err(|e| format!("{name}: {e}"))?;
+    let axis =
+        LatheAxis::new(o, [p.x - o.x, p.y - o.y, p.z - o.z]).map_err(|e| format!("{name}: {e}"))?;
     // A helix about the spindle (the Threading kernel's half-turn
     // arcs) is no meridian chord: it is refused here by name, never
     // as a "skewed chord" deep in the field walk (the law above).

@@ -50,7 +50,11 @@ pub fn part_radius_about_in(world: &World, declared: Option<&str>, c: [f64; 2]) 
 
 /// The fitted stock shape and its position for the setup `declared`, or
 /// why there is none (refused by name).
-pub fn fitted(world: &World, declared: Option<&str>, kind: FitKind) -> Result<(StockShape, Point3), String> {
+pub fn fitted(
+    world: &World,
+    declared: Option<&str>,
+    kind: FitKind,
+) -> Result<(StockShape, Point3), String> {
     check_kind(kind)?;
     let bounds = part_bounds(world, declared).ok_or_else(|| nothing_to_fit(world))?;
     fit_shape(&bounds, kind, |c| part_radius_about_in(world, declared, c))
@@ -61,7 +65,12 @@ pub fn fitted(world: &World, declared: Option<&str>, kind: FitKind) -> Result<(S
 /// the fit is made there, and its base point is turned onto the setup's
 /// frame. A stock laid along X or Y (or tilted) thus wraps the parts on
 /// its own axes, never a world-frame size put on a turned solid.
-pub fn fitted_turned(world: &World, declared: Option<&str>, kind: FitKind, rot: [f64; 4]) -> Result<(StockShape, Point3), String> {
+pub fn fitted_turned(
+    world: &World,
+    declared: Option<&str>,
+    kind: FitKind,
+    rot: [f64; 4],
+) -> Result<(StockShape, Point3), String> {
     if is_upright(rot) {
         return fitted(world, declared, kind);
     }
@@ -75,9 +84,14 @@ pub fn fitted_turned(world: &World, declared: Option<&str>, kind: FitKind, rot: 
         .flat_map(|t| [t.a, t.b, t.c])
         .map(|p| quat_rotate_point(back, p))
         .collect();
-    let bounds = setup_align::bounds(points.iter().copied()).ok_or_else(|| nothing_to_fit(world))?;
+    let bounds =
+        setup_align::bounds(points.iter().copied()).ok_or_else(|| nothing_to_fit(world))?;
     let radius = |c: [f64; 2]| {
-        points.iter().map(|p| (p.x - c[0]).hypot(p.y - c[1])).filter(|r| r.is_finite()).reduce(f64::max)
+        points
+            .iter()
+            .map(|p| (p.x - c[0]).hypot(p.y - c[1]))
+            .filter(|r| r.is_finite())
+            .reduce(f64::max)
     };
     let (shape, base) = fit_shape(&bounds, kind, radius)?;
     Ok((shape, quat_rotate_point(rot, base)))
@@ -89,11 +103,18 @@ fn is_upright(rot: [f64; 4]) -> bool {
 }
 
 /// The fit itself, from the parts' bounds and their radius about a centre.
-fn fit_shape(bounds: &Aabb, kind: FitKind, radius: impl Fn([f64; 2]) -> Option<f64>) -> Result<(StockShape, Point3), String> {
+fn fit_shape(
+    bounds: &Aabb,
+    kind: FitKind,
+    radius: impl Fn([f64; 2]) -> Option<f64>,
+) -> Result<(StockShape, Point3), String> {
     let fit = match kind {
         FitKind::Box(margin) => stock::fit_box(bounds, margin),
         FitKind::Cylinder(margin) => {
-            let c = [(bounds.min.x + bounds.max.x) * 0.5, (bounds.min.y + bounds.max.y) * 0.5];
+            let c = [
+                (bounds.min.x + bounds.max.x) * 0.5,
+                (bounds.min.y + bounds.max.y) * 0.5,
+            ];
             radius(c).and_then(|r| stock::fit_cylinder_about(bounds, r, margin))
         }
         FitKind::Sides(sides) => stock::fit_box_sides(bounds, sides),
@@ -111,7 +132,9 @@ fn check_kind(kind: FitKind) -> Result<(), String> {
     if let FitKind::Box(margin) | FitKind::Cylinder(margin) = kind
         && !(margin.is_finite() && margin >= 0.0)
     {
-        return Err(format!("stock fit refused: the margin must be zero or more (got {margin} mm)"));
+        return Err(format!(
+            "stock fit refused: the margin must be zero or more (got {margin} mm)"
+        ));
     }
     Ok(())
 }
@@ -119,7 +142,10 @@ fn check_kind(kind: FitKind) -> Result<(), String> {
 /// Why there is nothing to fit: no models at all, or only fixtures -
 /// which are never measured as the part.
 fn nothing_to_fit(world: &World) -> String {
-    if model::model_entities(world).iter().any(|(_, e)| model::is_fixture(world, e)) {
+    if model::model_entities(world)
+        .iter()
+        .any(|(_, e)| model::is_fixture(world, e))
+    {
         "nothing to fit: no part models - fixtures are not measured".into()
     } else {
         "nothing to fit: no models in the document".into()
@@ -145,7 +171,11 @@ pub fn fit_command(world: &World, kind: FitKind) -> Result<(SetStock, StockShape
 /// so a refused pair queues nothing and the fit is never built on a turn
 /// the document does not hold. The GUI and MCP fits keep the world's own
 /// turn through [`fit_command`].
-pub fn fit_command_turned(world: &World, kind: FitKind, rot: [f64; 4]) -> Result<(SetStock, StockShape), String> {
+pub fn fit_command_turned(
+    world: &World,
+    kind: FitKind,
+    rot: [f64; 4],
+) -> Result<(SetStock, StockShape), String> {
     let active = crate::setup::active(world);
     let (shape, pos) = fitted_turned(world, active.as_deref(), kind, rot)?;
     SetStock::new(world, shape.clone(), Location { pos, rot })

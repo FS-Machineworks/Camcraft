@@ -8,11 +8,12 @@ use crate::commands::DeleteTool;
 use crate::model;
 use crate::script::Env;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(super) fn delete_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
-    let entity = model::find_by_name(&env.world, name).ok_or_else(|| format!("no tool named '{name}'"))?;
+    let entity =
+        model::find_by_name(&env.world, name).ok_or_else(|| format!("no tool named '{name}'"))?;
     if model::tool_of(&env.world, &entity).is_none() {
         return Err(format!("'{name}' is not a tool"));
     }

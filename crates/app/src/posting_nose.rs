@@ -59,16 +59,30 @@ pub fn nose_contacts(params: &OpParams, tool: &Tool) -> Option<&'static [Contact
 /// The orientation `tool` posts `params` with, or a refusal by name
 /// when its nose cannot present the cut's contacts. Ok(None) for an
 /// operation that posts no nose centre.
-pub fn checked_orientation(params: &OpParams, tool_name: &str, tool: &Tool) -> Result<Option<u8>, String> {
-    let Some(need) = nose_contacts(params, tool) else { return Ok(None) };
-    let Some(q) = tool.lathe_orientation().filter(|q| orientation::is_valid(*q)) else {
-        return Err(format!("tool '{tool_name}' states no lathe orientation (1-9) - set it in the tool editor"));
+pub fn checked_orientation(
+    params: &OpParams,
+    tool_name: &str,
+    tool: &Tool,
+) -> Result<Option<u8>, String> {
+    let Some(need) = nose_contacts(params, tool) else {
+        return Ok(None);
+    };
+    let Some(q) = tool
+        .lathe_orientation()
+        .filter(|q| orientation::is_valid(*q))
+    else {
+        return Err(format!(
+            "tool '{tool_name}' states no lathe orientation (1-9) - set it in the tool editor"
+        ));
     };
     if need.iter().all(|c| orientation::covers(q, *c)) {
         return Ok(Some(q));
     }
     let needs: Vec<String> = need.iter().map(ToString::to_string).collect();
-    let fit: Vec<String> = orientation::fitting(need).iter().map(ToString::to_string).collect();
+    let fit: Vec<String> = orientation::fitting(need)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
     Err(format!(
         "a {} cut needs the {} nose contact{}, which call for orientation [{}]; tool '{tool_name}' is orientation {q} - \
          set the tool's orientation to match how it is mounted, or pick a tool that is",
@@ -84,22 +98,34 @@ pub fn checked_orientation(params: &OpParams, tool_name: &str, tool: &Tool) -> R
 #[must_use]
 pub fn is_blade_cut(params: &OpParams, tool: &Tool) -> bool {
     tool.kind == ToolKind::Groove
-        && matches!(params, OpParams::GrooveRough { .. } | OpParams::GrooveFinish { .. } | OpParams::Part { .. })
+        && matches!(
+            params,
+            OpParams::GrooveRough { .. } | OpParams::GrooveFinish { .. } | OpParams::Part { .. }
+        )
 }
 
 /// The blade's touched-off corner as (orientation, Z shift in mm from
 /// the middle of the tip edge), or a refusal by name when the code
 /// states no OD blade or the width is no width. Ok(None) for a cut
 /// that is not a blade's.
-pub fn checked_blade_corner(params: &OpParams, tool_name: &str, tool: &Tool) -> Result<Option<(u8, f64)>, String> {
+pub fn checked_blade_corner(
+    params: &OpParams,
+    tool_name: &str,
+    tool: &Tool,
+) -> Result<Option<(u8, f64)>, String> {
     if !is_blade_cut(params, tool) {
         return Ok(None);
     }
     let Some(q) = tool.lathe_orientation() else {
-        return Err(format!("blade '{tool_name}' states no touched-off corner - set its lathe orientation in the tool editor"));
+        return Err(format!(
+            "blade '{tool_name}' states no touched-off corner - set its lathe orientation in the tool editor"
+        ));
     };
     let Some(side) = orientation::blade_corner(q) else {
-        let fit: Vec<String> = orientation::BLADE_FITTING.iter().map(ToString::to_string).collect();
+        let fit: Vec<String> = orientation::BLADE_FITTING
+            .iter()
+            .map(ToString::to_string)
+            .collect();
         return Err(format!(
             "a {} plunges an OD blade toward the axis, touched off on a corner or the centre of its tip edge, which \
              call for orientation [{}]; blade '{tool_name}' is orientation {q} (an ID or face blade) - set the \
@@ -110,7 +136,9 @@ pub fn checked_blade_corner(params: &OpParams, tool_name: &str, tool: &Tool) -> 
     };
     let w = tool.width;
     if !w.is_finite() || w <= 0.0 {
-        return Err(format!("blade '{tool_name}' has no usable width to find its corner by"));
+        return Err(format!(
+            "blade '{tool_name}' has no usable width to find its corner by"
+        ));
     }
     Ok(Some((q, side * w * 0.5)))
 }

@@ -58,12 +58,12 @@ pub use holders::{holder_lookup, parse_mch, tooling_refusal, tooling_refusals};
 // #287: the Machines pane's catalogue, property sheet and validator.
 pub mod library;
 // #669: the machine check on a plasma table.
-mod plasma;
-mod waterjet;
 mod laser;
-pub mod wire_edm;
+mod plasma;
 mod sheet;
 pub mod validate;
+mod waterjet;
+pub mod wire_edm;
 // #383: the machine editor - property grid, draft, user folder and save.
 pub mod chain;
 // #2756: the axis chain's rows, built once per edit (#2238).
@@ -138,7 +138,11 @@ pub fn check_document(world: &World, machine: &Machine) -> Result<MachineCheck, 
 
 /// [`check_document`] over a slice of the program (#388): the ops one
 /// machine runs, when setups mount different machines.
-pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs::prelude::Entity)]) -> Result<MachineCheck, String> {
+pub fn check_ops(
+    world: &World,
+    machine: &Machine,
+    program: &[(String, flecs_ecs::prelude::Entity)],
+) -> Result<MachineCheck, String> {
     if kind(Some(machine)) == Kind::Waterjet {
         return waterjet::check_waterjet_ops(world, machine, program);
     }
@@ -158,21 +162,27 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
     // tools than the drum holds physically cannot run, however each
     // tool passes on its own. Counted by name, the same identity the
     // ops and the library agree on.
-    let names: Vec<String> = ops.iter()
+    let names: Vec<String> = ops
+        .iter()
         .filter_map(|(_, e)| model::operation_of(world, e).map(|op| op.tool.clone()))
         .collect();
-    out.check_tool_count(machine, &names.iter().map(String::as_str).collect::<Vec<_>>());
+    out.check_tool_count(
+        machine,
+        &names.iter().map(String::as_str).collect::<Vec<_>>(),
+    );
 
     // #5767: the positions that each set-up reaches, for the span of its slides.
     let mut spans: Vec<(Option<String>, camcraft_post::machine::Extent)> = Vec::new();
     for (name, e) in &ops {
-        let op = model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
+        let op =
+            model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
         let tool_entity = model::find_by_name(world, &op.tool)
             .ok_or_else(|| format!("{name}: tool {} is not in the library", op.tool))?;
         let tool = model::tool_of(world, &tool_entity)
             .ok_or_else(|| format!("{name}: tool {} is not in the library", op.tool))?;
         if let Some(number) = crate::tool_numbers::number_of(world, &op.tool)
-            && let Err(why) = crate::tool_reservations::on_machine(machine, &op.tool, tool.kind, number)
+            && let Err(why) =
+                crate::tool_reservations::on_machine(machine, &op.tool, tool.kind, number)
         {
             say(&mut out, format!("{name}: {why}"));
         }
@@ -180,7 +190,8 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         let tool = crate::tool_body::judged(world, &tool_entity, tool)
             .map_err(|e| format!("{name}: tool {}: {e}", op.tool))?
             .0;
-        let cache = model::toolpath_of(world, e).ok_or_else(|| format!("{name}: lost its toolpath"))?;
+        let cache =
+            model::toolpath_of(world, e).ok_or_else(|| format!("{name}: lost its toolpath"))?;
         // Travel numbers in the file are PROGRAM coordinates; the
         // cached moves are world millimeters. This is the post's own
         // origin law (one copy, in posting), so a G54 slide shifts
@@ -193,7 +204,12 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // which is never spun, is not judged against the spindle range
         // (#565); every cutter is, by its own rpm.
         let rpm = posting::posted_rpm(&tool);
-        out.check_spindle(machine, Some(SourceLocation::Operation(name)), &op.tool, rpm);
+        out.check_spindle(
+            machine,
+            Some(SourceLocation::Operation(name)),
+            &op.tool,
+            rpm,
+        );
         // Spindle power (M13.2): the estimate the cutting data makes
         // of the op's own engagement against the stated motor. Every
         // input must be stated - machine power, document material,
@@ -220,14 +236,22 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // to the tip - what the magazine's clearance measures: cutter,
         // shank, and the holder the setup assumes above them.
         let length = tool.flute_len + tool.shank_len + tool.holder_len;
-        out.check_tool_size(machine, Some(SourceLocation::Operation(name)), &op.tool, length, tool.diameter);
+        out.check_tool_size(
+            machine,
+            Some(SourceLocation::Operation(name)),
+            &op.tool,
+            length,
+            tool.diameter,
+        );
         // The handoff step (M5.3 C): a parting op that asks for its
         // part to move to a second spindle wants steel the machine
         // may not have. Stated spindles check, unstated check
         // nothing - the same floor the tilt refusal stands on, and
         // the number a `PART TRANSFER 1 2` comment would have the
         // operator reach for a hand that isn't there.
-        if let crate::operation::OpParams::Part { bar_transfer: true, .. } = &op.params
+        if let crate::operation::OpParams::Part {
+            bar_transfer: true, ..
+        } = &op.params
             && let Some(n) = machine.spindles
             && n < 2
         {
@@ -247,23 +271,41 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
 
         // #647: on a lathe the slides are judged on the POSTED path's
         // meridian radius (`lathe_stroke`), not on the cache's world X.
-        let lathe_judged = lathe_stroke::judge(&mut out, name, &op.params, &op.tool, &tool, &cache.path, machine, origin);
+        let lathe_judged = lathe_stroke::judge(
+            &mut out,
+            name,
+            &op.params,
+            &op.tool,
+            &tool,
+            &cache.path,
+            machine,
+            origin,
+        );
 
         out.check_path(
-            machine, Some(SourceLocation::Operation(name)), &cache.path,
-            origin, flip, !lathe_judged,
+            machine,
+            Some(SourceLocation::Operation(name)),
+            &cache.path,
+            origin,
+            flip,
+            !lathe_judged,
         );
         if !lathe_judged {
-            let at = spans.iter().position(|(setup, _)| *setup == op.setup).unwrap_or_else(|| {
-                spans.push((op.setup.clone(), camcraft_post::machine::Extent::new()));
-                spans.len() - 1
-            });
+            let at = spans
+                .iter()
+                .position(|(setup, _)| *setup == op.setup)
+                .unwrap_or_else(|| {
+                    spans.push((op.setup.clone(), camcraft_post::machine::Extent::new()));
+                    spans.len() - 1
+                });
             // #5903: the Z slide reaches the gauge line, tip plus this length.
             spans[at].1.add_path(&cache.path, &op.tool, length);
         }
     }
     for (setup, extent) in &spans {
-        let label = setup.as_ref().map_or_else(|| "the program".to_owned(), |n| format!("setup {n}"));
+        let label = setup
+            .as_ref()
+            .map_or_else(|| "the program".to_owned(), |n| format!("setup {n}"));
         out.check_span(machine, &label, extent);
     }
     Ok(out)

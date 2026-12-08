@@ -40,7 +40,9 @@ fn w(h: &mut impl Hasher, v: f64) {
 
 fn write_placement(world: &World, entity: &Entity, h: &mut impl Hasher) {
     let loc = model::transform_of(world, entity).unwrap_or_default();
-    for v in [loc.pos.x, loc.pos.y, loc.pos.z, loc.rot[0], loc.rot[1], loc.rot[2], loc.rot[3]] {
+    for v in [
+        loc.pos.x, loc.pos.y, loc.pos.z, loc.rot[0], loc.rot[1], loc.rot[2], loc.rot[3],
+    ] {
         w(h, v);
     }
 }
@@ -49,7 +51,11 @@ fn write_placement(world: &World, entity: &Entity, h: &mut impl Hasher) {
 /// and for stock from a model the copied mesh's signature. These bytes
 /// are the pre-#156 `SrcRef::Stock` arm's, unchanged, so no stock-
 /// sourced op churns. `None` when the entity carries no stock.
-pub(super) fn write_stock_source(world: &World, entity: &Entity, h: &mut impl Hasher) -> Option<()> {
+pub(super) fn write_stock_source(
+    world: &World,
+    entity: &Entity,
+    h: &mut impl Hasher,
+) -> Option<()> {
     write_placement(world, entity, h);
     match model::stock_def_of(world, entity)? {
         StockShape::Box { dx, dy, dz } => {
@@ -88,7 +94,11 @@ pub(super) fn write_stock_source(world: &World, entity: &Entity, h: &mut impl Ha
 /// term names the stock's definition, not only its tessellation.
 /// `None` when a present stock has no geometry left to digest - an
 /// unresolvable stamp, which reads Stale.
-pub(crate) fn write_setup_stock(world: &World, setup: Option<&str>, h: &mut impl Hasher) -> Option<()> {
+pub(crate) fn write_setup_stock(
+    world: &World,
+    setup: Option<&str>,
+    h: &mut impl Hasher,
+) -> Option<()> {
     h.write_u8(b'X');
     match model::find_by_name(world, &crate::setup::stock_entity_name(world, setup)) {
         None => h.write_u8(0),
@@ -123,8 +133,12 @@ pub(crate) fn write_setup_stock(world: &World, setup: Option<&str>, h: &mut impl
 /// #5681: whether the setup's stock is read from a model - not a box or a
 /// cylinder, whose sliced footprint is its whole silhouette.
 pub(crate) fn stock_from_model(world: &World, setup: Option<&str>) -> bool {
-    model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
-        .is_some_and(|e| !matches!(model::stock_def_of(world, &e), Some(StockShape::Box { .. } | StockShape::Cylinder { .. })))
+    model::find_by_name(world, &crate::setup::stock_entity_name(world, setup)).is_some_and(|e| {
+        !matches!(
+            model::stock_def_of(world, &e),
+            Some(StockShape::Box { .. } | StockShape::Cylinder { .. })
+        )
+    })
 }
 
 #[cfg(test)]

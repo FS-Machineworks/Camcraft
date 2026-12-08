@@ -14,16 +14,16 @@ mod features_sketch;
 use super::pick::{feature_id, req_model};
 use super::tools::req_str;
 use crate::geometry::feature::{self, FaceKind, Features, LoopKind};
-use crate::geometry::{transform_point, Point3};
+use crate::geometry::{Point3, transform_point};
 use crate::model;
 use crate::operation::{FeatureSel, GeoSel};
 use crate::pick::align::outward_normal;
 use crate::pick::{FeatureGraph, feature_chains, feature_graph_shared};
 use crate::schema::Location;
-use crate::script::{fnum, Env};
+use crate::script::{Env, fnum};
 
 use flecs_ecs::prelude::World;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 
 /// Rows per feature kind unless `limit` says otherwise: enough for any
@@ -93,7 +93,12 @@ fn edge_chains(g: &FeatureGraph) -> HashMap<(u32, u32), u64> {
     out
 }
 
-fn loop_view(lp: &feature::Loop, by_edge: &HashMap<(u32, u32), u64>, loc: &Location, f: &Features) -> Value {
+fn loop_view(
+    lp: &feature::Loop,
+    by_edge: &HashMap<(u32, u32), u64>,
+    loc: &Location,
+    f: &Features,
+) -> Value {
     let closed = !matches!(lp.kind, LoopKind::Open);
     let n = lp.verts.len();
     let spans = if closed { n } else { n.saturating_sub(1) };
@@ -110,7 +115,10 @@ fn loop_view(lp: &feature::Loop, by_edge: &HashMap<(u32, u32), u64>, loc: &Locat
             None => complete = false,
         }
     }
-    let chains: Vec<String> = ids.into_iter().map(|id| feature_id(&FeatureSel::Chain(id))).collect();
+    let chains: Vec<String> = ids
+        .into_iter()
+        .map(|id| feature_id(&FeatureSel::Chain(id)))
+        .collect();
     json!({
         "kind": match lp.kind { LoopKind::Outer => "outer", LoopKind::Hole => "hole", LoopKind::Open => "open" },
         "vertices": n,
@@ -130,10 +138,16 @@ fn loop_view(lp: &feature::Loop, by_edge: &HashMap<(u32, u32), u64>, loc: &Locat
 /// says so: `Err` carries the reason. The row never guesses a side, and a
 /// listing does not fail on one face.
 fn outward(w: &World, model: &str, fa: &feature::Face) -> Result<[f64; 3], String> {
-    let sel = GeoSel { entity: model.to_owned(), feature: FeatureSel::Face(fa.id) };
+    let sel = GeoSel {
+        entity: model.to_owned(),
+        feature: FeatureSel::Face(fa.id),
+    };
     match outward_normal(w, &sel, model::transform_of) {
         Ok(Some(n)) => Ok(n),
-        Ok(None) => Err(format!("{} is not a flat face", crate::pick::geo_label(w, &sel))),
+        Ok(None) => Err(format!(
+            "{} is not a flat face",
+            crate::pick::geo_label(w, &sel)
+        )),
         Err(why) => Err(why),
     }
 }
@@ -155,7 +169,11 @@ fn faces_view(
             patch_of.insert(fid, p.id);
         }
     }
-    let planar: Vec<&feature::Face> = f.faces.iter().filter(|fa| matches!(fa.kind, FaceKind::Planar)).collect();
+    let planar: Vec<&feature::Face> = f
+        .faces
+        .iter()
+        .filter(|fa| matches!(fa.kind, FaceKind::Planar))
+        .collect();
     let rows = planar
         .iter()
         .take(limit)
@@ -239,7 +257,11 @@ fn patches_view(
         .iter()
         .take(limit)
         .map(|p| {
-            let faces: Vec<String> = p.faces.iter().map(|id| feature_id(&FeatureSel::Face(*id))).collect();
+            let faces: Vec<String> = p
+                .faces
+                .iter()
+                .map(|id| feature_id(&FeatureSel::Face(*id)))
+                .collect();
             json!({
                 "id": feature_id(&FeatureSel::Patch(p.id)),
                 "name": crate::pick::label_in_table(names, name, &FeatureSel::Patch(p.id)),
@@ -272,7 +294,10 @@ fn vertices_view(
     (all.into_iter().take(limit).collect(), total)
 }
 
-fn wanted_kinds(a: &Map<String, Value>, default: &[&'static str]) -> Result<Vec<&'static str>, String> {
+fn wanted_kinds(
+    a: &Map<String, Value>,
+    default: &[&'static str],
+) -> Result<Vec<&'static str>, String> {
     match a.get("kinds") {
         None | Some(Value::Null) => Ok(default.to_vec()),
         Some(Value::Array(items)) => items
@@ -280,7 +305,9 @@ fn wanted_kinds(a: &Map<String, Value>, default: &[&'static str]) -> Result<Vec<
             .map(|v| {
                 v.as_str()
                     .and_then(|s| ALL_KINDS.iter().find(|k| **k == s).copied())
-                    .ok_or_else(|| format!("\"kinds\" entries are {}; got {v}", ALL_KINDS.join(", ")))
+                    .ok_or_else(|| {
+                        format!("\"kinds\" entries are {}; got {v}", ALL_KINDS.join(", "))
+                    })
             })
             .collect(),
         Some(other) => Err(format!("\"kinds\" must be an array, got {other}")),
@@ -294,7 +321,9 @@ fn limit_of(a: &Map<String, Value>) -> Result<usize, String> {
             .as_u64()
             .filter(|n| (1..=MAX_LIMIT as u64).contains(n))
             .map(|n| n as usize)
-            .ok_or_else(|| format!("\"limit\" must be a whole number from 1 to {MAX_LIMIT}, got {v}")),
+            .ok_or_else(|| {
+                format!("\"limit\" must be a whole number from 1 to {MAX_LIMIT}, got {v}")
+            }),
     }
 }
 
@@ -318,7 +347,8 @@ pub(super) fn list_features(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         Some(e) if model::is_stock(w, &e) => e,
         _ => req_model(env, name)?,
     };
-    let tris = model::facets_of(w, &e).ok_or_else(|| format!("'{name}' has no geometry to pick from"))?;
+    let tris =
+        model::facets_of(w, &e).ok_or_else(|| format!("'{name}' has no geometry to pick from"))?;
     let g = feature_graph_shared(&tris);
     let names = crate::pick::feature_names_of(w, &e);
     let f = &*g.features;
@@ -336,7 +366,11 @@ pub(super) fn list_features(env: &mut Env, a: &Map<String, Value>) -> Result<Val
             _ => (Vec::new(), 0),
         };
         truncated |= rows.len() < total;
-        let rows = if compact { super::compact::compact_rows(k, rows) } else { rows };
+        let rows = if compact {
+            super::compact::compact_rows(k, rows)
+        } else {
+            rows
+        };
         let rows = source.annotate(k, rows);
         out[k] = Value::Array(rows);
         out[format!("{k}_total")] = json!(total);

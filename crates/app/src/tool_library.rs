@@ -130,7 +130,14 @@ impl LibraryTool {
     /// A library tool with no body and no explicit controller number.
     #[must_use]
     pub fn bare(name: impl Into<String>, tool: Tool) -> Self {
-        Self { name: name.into(), tool, body: None, number: None, cutter: None, assembly: None }
+        Self {
+            name: name.into(),
+            tool,
+            body: None,
+            number: None,
+            cutter: None,
+            assembly: None,
+        }
     }
 }
 
@@ -146,7 +153,9 @@ pub fn export_tool_library(world: &World) -> Result<String, String> {
     let mut version = VERSION;
     let mut used: Vec<String> = Vec::new();
     for (n, e) in model::named_entities(world) {
-        let Some(t) = model::tool_of(world, &e) else { continue };
+        let Some(t) = model::tool_of(world, &e) else {
+            continue;
+        };
         if t.kind == crate::tools::ToolKind::Tap
             && t.thread_hand == camcraft_tools::thread_hand::ThreadHand::Left
         {
@@ -161,7 +170,10 @@ pub fn export_tool_library(world: &World) -> Result<String, String> {
         if t.cutter_hand == camcraft_tools::cutter_hand::CutterHand::Left {
             version = version.max(CUTTER_HAND_VERSION);
         }
-        if matches!(t.kind, crate::tools::ToolKind::Reamer | crate::tools::ToolKind::Counterbore) {
+        if matches!(
+            t.kind,
+            crate::tools::ToolKind::Reamer | crate::tools::ToolKind::Counterbore
+        ) {
             version = version.max(HOLE_KINDS_VERSION);
         }
         let mut def = project::tool_to_json(&t);
@@ -213,20 +225,32 @@ pub fn export_tool_library(world: &World) -> Result<String, String> {
 /// tool. Accepts the envelope or the bare `[{name, definition}]` array
 /// (what MCP's `get_job` lists), so either can be pasted into a file.
 pub fn parse_tool_library(text: &str) -> Result<Vec<LibraryTool>, String> {
-    let root: Value = serde_json::from_str(text).map_err(|e| format!("not a tool library (bad JSON: {e})"))?;
+    let root: Value =
+        serde_json::from_str(text).map_err(|e| format!("not a tool library (bad JSON: {e})"))?;
     let mut version: Option<u64> = None;
     let rows = match &root {
         Value::Array(rows) => rows,
         Value::Object(o) => {
             match o.get("format").and_then(Value::as_str) {
                 Some(FORMAT) => {}
-                Some(other) => return Err(format!("not a tool library: format is '{other}', not '{FORMAT}'")),
+                Some(other) => {
+                    return Err(format!(
+                        "not a tool library: format is '{other}', not '{FORMAT}'"
+                    ));
+                }
                 None => return Err(format!("not a tool library: no \"format\": \"{FORMAT}\"")),
             }
             match o.get("version").and_then(Value::as_u64) {
                 Some(
-                    VERSION | LEFT_HAND_VERSION | CUTTING_STEPS_VERSION | HOLDER_REF_VERSION | CUTTER_VERSION
-                        | TIP_FORM_VERSION | CUTTER_HAND_VERSION | ASSEMBLY_VERSION | HOLE_KINDS_VERSION,
+                    VERSION
+                    | LEFT_HAND_VERSION
+                    | CUTTING_STEPS_VERSION
+                    | HOLDER_REF_VERSION
+                    | CUTTER_VERSION
+                    | TIP_FORM_VERSION
+                    | CUTTER_HAND_VERSION
+                    | ASSEMBLY_VERSION
+                    | HOLE_KINDS_VERSION,
                 ) => version = o.get("version").and_then(Value::as_u64),
                 Some(v) => {
                     return Err(format!(
@@ -238,7 +262,9 @@ pub fn parse_tool_library(text: &str) -> Result<Vec<LibraryTool>, String> {
             if let Some(u) = o.get("units").and_then(Value::as_str)
                 && u != "mm"
             {
-                return Err(format!("tool library units '{u}' are not supported (lengths are mm)"));
+                return Err(format!(
+                    "tool library units '{u}' are not supported (lengths are mm)"
+                ));
             }
             o.get("tools")
                 .and_then(Value::as_array)
@@ -259,7 +285,9 @@ pub fn parse_tool_library(text: &str) -> Result<Vec<LibraryTool>, String> {
         if out.iter().any(|t| t.name == name) {
             return Err(format!("tool '{name}' appears twice in the library"));
         }
-        let def = row.get("definition").ok_or_else(|| format!("tool '{name}' has no definition"))?;
+        let def = row
+            .get("definition")
+            .ok_or_else(|| format!("tool '{name}' has no definition"))?;
         let tool = project::tool_from_json(def).map_err(|e| format!("tool '{name}': {e}"))?;
         if let Some(why) = tool.torch_refusal() {
             return Err(format!("tool '{name}' is refused: {why}"));
@@ -270,13 +298,26 @@ pub fn parse_tool_library(text: &str) -> Result<Vec<LibraryTool>, String> {
         }
         let body = read_body(def, &tool, name)?;
         let cutter = read_cutter(def, &tool, name)?;
-        let (assembly, body) = assembly::read_assembly(def, name, tool.kind, &table, version, body)?;
-        out.push(LibraryTool { name: name.to_owned(), tool, body, number: None, cutter, assembly });
+        let (assembly, body) =
+            assembly::read_assembly(def, name, tool.kind, &table, version, body)?;
+        out.push(LibraryTool {
+            name: name.to_owned(),
+            tool,
+            body,
+            number: None,
+            cutter,
+            assembly,
+        });
     }
     if out.is_empty() {
         return Err("the tool library holds no tools".into());
     }
-    assembly::refuse_unused(&table, &out.iter().filter_map(|t| t.assembly.as_ref()).collect::<Vec<_>>())?;
+    assembly::refuse_unused(
+        &table,
+        &out.iter()
+            .filter_map(|t| t.assembly.as_ref())
+            .collect::<Vec<_>>(),
+    )?;
     Ok(out)
 }
 
@@ -297,15 +338,23 @@ fn needs_steps_version(t: &Tool) -> bool {
 fn read_body(def: &Value, tool: &Tool, name: &str) -> Result<Option<ToolBody>, String> {
     let key = |k: &str| def.get(k).filter(|v| !v.is_null());
     let dto: Option<ToolBodyDto> = key("body")
-        .map(|raw| serde_json::from_value(raw.clone()).map_err(|e| format!("tool '{name}': body is malformed: {e}")))
+        .map(|raw| {
+            serde_json::from_value(raw.clone())
+                .map_err(|e| format!("tool '{name}': body is malformed: {e}"))
+        })
         .transpose()?;
     // #2016: a library holder by reference, drawn from this build's
     // library; an unknown entry refuses the file by name.
     let holder: Option<HolderRefDto> = key("holder")
-        .map(|raw| serde_json::from_value(raw.clone()).map_err(|e| format!("tool '{name}': holder is malformed: {e}")))
+        .map(|raw| {
+            serde_json::from_value(raw.clone())
+                .map_err(|e| format!("tool '{name}': holder is malformed: {e}"))
+        })
         .transpose()?;
     let what = if holder.is_some() { "holder" } else { "body" };
-    let Some(body) = project::stated_body(holder.as_ref(), dto.as_ref(), name).map_err(|e| format!("{e} ({what} refused)"))? else {
+    let Some(body) = project::stated_body(holder.as_ref(), dto.as_ref(), name)
+        .map_err(|e| format!("{e} ({what} refused)"))?
+    else {
         return Ok(None);
     };
     tool_body::fits(tool, &body).map_err(|e| format!("tool '{name}': {what} refused: {e}"))?;
@@ -319,9 +368,16 @@ fn read_cutter(def: &Value, tool: &Tool, name: &str) -> Result<Option<SpunProfil
     let Some(raw) = def.get("cutter").filter(|v| !v.is_null()) else {
         return Ok(None);
     };
-    let pts: Vec<[f64; 3]> =
-        serde_json::from_value(raw.clone()).map_err(|e| format!("tool '{name}': cutter is malformed: {e}"))?;
-    let points = pts.iter().map(|p| SpunPoint { z: p[0], r: p[1], arc: p[2] }).collect();
+    let pts: Vec<[f64; 3]> = serde_json::from_value(raw.clone())
+        .map_err(|e| format!("tool '{name}': cutter is malformed: {e}"))?;
+    let points = pts
+        .iter()
+        .map(|p| SpunPoint {
+            z: p[0],
+            r: p[1],
+            arc: p[2],
+        })
+        .collect();
     camcraft_tools::cutter_profile::check(tool, points)
         .map(Some)
         .map_err(|e| format!("tool '{name}': cutter profile: {e}"))

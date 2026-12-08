@@ -9,11 +9,11 @@ use crate::geometry::Aabb;
 use crate::model;
 use crate::operation::{self, KindInfo, SrcRef};
 use crate::project;
-use crate::script::{api, fnum, inventory, Env};
+use crate::script::{Env, api, fnum, inventory};
 use crate::setup;
 use crate::verify::Warning;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 fn aabb(b: &Aabb) -> Value {
     json!({
@@ -87,7 +87,12 @@ fn setups_view(env: &Env) -> Vec<Value> {
 
 /// One operation with its whole definition: what `edit_operation`
 /// patches is `params[<kind key>]`.
-fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operation::OpStatus) -> Value {
+fn op_full(
+    env: &Env,
+    key: &str,
+    e: &flecs_ecs::prelude::Entity,
+    status: operation::OpStatus,
+) -> Value {
     let w = &env.world;
     let op = model::operation_of(w, e);
     let warnings = operation::first_traverse_entity_warnings(w, e).len();
@@ -159,18 +164,23 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         .collect();
     let tools: Vec<Value> = model::named_entities(w)
         .iter()
-        .filter_map(|(n, e)| model::tool_of(w, e).map(|t| {
-            let mut row = super::tool_number_tools::number_view(env, n);
-            row["definition"] = project::tool_to_json(&t);
-            row["name"] = json!(n);
-            if let Some(o) = row.as_object_mut() {
-                o.remove("tool");
-            }
-            row["holder"] = super::holders::holder_view(w, n);
-            row
-        }))
+        .filter_map(|(n, e)| {
+            model::tool_of(w, e).map(|t| {
+                let mut row = super::tool_number_tools::number_view(env, n);
+                row["definition"] = project::tool_to_json(&t);
+                row["name"] = json!(n);
+                if let Some(o) = row.as_object_mut() {
+                    o.remove("tool");
+                }
+                row["holder"] = super::holders::holder_view(w, n);
+                row
+            })
+        })
         .collect();
-    let ops: Vec<Value> = inventory(env).iter().map(|(k, e, s)| op_full(env, k, e, *s)).collect();
+    let ops: Vec<Value> = inventory(env)
+        .iter()
+        .map(|(k, e, s)| op_full(env, k, e, *s))
+        .collect();
     let mut job = json!({
         "document": env.doc_path.as_ref().map(|p| p.display().to_string()),
         // #902: the document's unit - display and posted program.
@@ -234,7 +244,10 @@ fn push_missing_fields(fields: &mut Vec<Value>, extra: &[(&str, &str, Value)]) {
     }
 }
 
-pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
+pub(super) fn list_operation_types(
+    _env: &mut Env,
+    a: &Map<String, Value>,
+) -> Result<Value, String> {
     let kinds: Vec<Value> = KindInfo::ALL
         .iter()
         .enumerate()
@@ -351,7 +364,9 @@ fn start_exit(k: &KindInfo) -> Value {
         // #3331: a turning pick is [x, y, z] - the lathe (Z, X) plane needs the z.
         operation::PickCapability::Meridian => {
             out["field"] = json!("picks");
-            out["plane"] = json!("lathe (Z, X): each pick states its z; the radius is read about the turning axis");
+            out["plane"] = json!(
+                "lathe (Z, X): each pick states its z; the radius is read about the turning axis"
+            );
         }
         _ => out["field"] = json!("picks"),
     }
@@ -363,7 +378,9 @@ fn start_exit(k: &KindInfo) -> Value {
 pub(super) fn finding(op: &str, w: &Warning) -> Value {
     let (kind, at) = match w {
         Warning::Crossing { moves } => ("crossing", moves[0]),
-        Warning::Gouge { at } | Warning::StockChamferGouge { at } | Warning::StockDeburrGouge { at } => ("gouge", *at),
+        Warning::Gouge { at }
+        | Warning::StockChamferGouge { at }
+        | Warning::StockDeburrGouge { at } => ("gouge", *at),
         Warning::ShankHit { at, .. } => ("shank_hit", *at),
         Warning::HolderHit { at, .. } => ("holder_hit", *at),
         Warning::SweepHit { at, .. } => ("sweep_hit", *at),
@@ -405,11 +422,17 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     let mut report = api::v_verify(env, args)?;
     let scope: Vec<String> = report["operations"]
         .as_array()
-        .map(|ops| ops.iter().filter_map(|o| o["key"].as_str().map(str::to_owned)).collect())
+        .map(|ops| {
+            ops.iter()
+                .filter_map(|o| o["key"].as_str().map(str::to_owned))
+                .collect()
+        })
         .unwrap_or_default();
     let mut findings = Vec::new();
     for key in &scope {
-        let Some(e) = model::find_by_name(&env.world, key) else { continue };
+        let Some(e) = model::find_by_name(&env.world, key) else {
+            continue;
+        };
         let label = model::operation_label(&env.world, key, &e);
         findings.extend(
             operation::first_traverse_entity_warnings(&env.world, &e)
@@ -443,10 +466,22 @@ mod tests {
     #[test]
     fn part_and_stock_rapids_keep_their_kind_message_and_blocking_state() {
         for (warning, kind, message) in [
-            (Warning::RapidInPart { at: 7 }, "rapid_in_part", "tool meets the part on rapid move 7"),
-            (Warning::RapidInStock { at: 7 }, "rapid_in_stock", "rapid move 7 travels through stock (below the clearance plane, or at it below the stock top)"),
+            (
+                Warning::RapidInPart { at: 7 },
+                "rapid_in_part",
+                "tool meets the part on rapid move 7",
+            ),
+            (
+                Warning::RapidInStock { at: 7 },
+                "rapid_in_stock",
+                "rapid move 7 travels through stock (below the clearance plane, or at it below the stock top)",
+            ),
             // #5681: law (d4), a face mill's plunge into stock.
-            (Warning::CenterCutPlunge { at: 7 }, "center_cut_plunge", "move 7: a tool that is not centre-cutting plunges into stock that the cuts before it left standing - use a ramp or helix entry, or a centre-cutting tool"),
+            (
+                Warning::CenterCutPlunge { at: 7 },
+                "center_cut_plunge",
+                "move 7: a tool that is not centre-cutting plunges into stock that the cuts before it left standing - use a ramp or helix entry, or a centre-cutting tool",
+            ),
         ] {
             let f = finding("op", &warning);
             assert_eq!(f["kind"], kind, "{f}");
@@ -461,7 +496,14 @@ mod tests {
     #[test]
     fn a_pass_start_fallback_keeps_the_strategy_fallback_kind() {
         for cause in [FallbackCause::Adaptive, FallbackCause::PassStart] {
-            let f = finding("op", &Warning::StrategyFallback { at: 3, areas: 1, cause });
+            let f = finding(
+                "op",
+                &Warning::StrategyFallback {
+                    at: 3,
+                    areas: 1,
+                    cause,
+                },
+            );
             assert_eq!(f["kind"], "strategy_fallback", "{f}");
             assert_eq!(f["move"], 3, "{f}");
             assert_eq!(f["blocks_post"], false, "{f}");

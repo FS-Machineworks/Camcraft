@@ -8,7 +8,9 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
+};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
@@ -16,7 +18,7 @@ use camcraft_app::machine::Machine;
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::schema::Location;
-use camcraft_app::tools::{catalog, Tool};
+use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 
 pub const TAU: f64 = std::f64::consts::TAU;
@@ -61,7 +63,12 @@ pub fn revolve(meridian: &[(f64, f64)]) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -115,14 +122,27 @@ pub fn bore_world() -> (World, History) {
             // Bar-sized stock (#103): the blank's own diameter over
             // its Z span - the turning kernels never cut stock beyond
             // the part (#130), so a wider blank is a real crash.
-            camcraft_app::stock::StockShape::Cylinder { diameter: 2.0 * BLANK, height: 100.0 },
-            Location { pos: Point3::new(0.0, 0.0, -50.0), ..Location::default() },
+            camcraft_app::stock::StockShape::Cylinder {
+                diameter: 2.0 * BLANK,
+                height: 100.0,
+            },
+            Location {
+                pos: Point3::new(0.0, 0.0, -50.0),
+                ..Location::default()
+            },
         )
         .expect("bar stock"),
     );
     let cmd = LoadMachine::new(&world, "lathe.mch".into(), Some(machine("lathe")));
     history.execute(&world, cmd.expect("lathe"));
-    history.execute(&world, camcraft_app::commands::SelectPost::new(&world, camcraft_app::schema::PostRef::Named("Fanuc Lathe".into())).expect("lathe post"));
+    history.execute(
+        &world,
+        camcraft_app::commands::SelectPost::new(
+            &world,
+            camcraft_app::schema::PostRef::Named("Fanuc Lathe".into()),
+        )
+        .expect("lathe post"),
+    );
     add_tool(&world, &mut history, "BR-1000");
     add_tool(&world, &mut history, "TN-1600-0R8");
     add_tool(&world, &mut history, "EM-0400-2FL");
@@ -131,10 +151,16 @@ pub fn bore_world() -> (World, History) {
     // a Ø4 it cannot pass.
     let mut long = catalog_tool("DR-0400");
     long.flute_len = 70.0;
-    history.execute(&world, AddTool::new(&world, "DR-0400-L", long.clone()).expect("a sane drill"));
+    history.execute(
+        &world,
+        AddTool::new(&world, "DR-0400-L", long.clone()).expect("a sane drill"),
+    );
     long.diameter = 11.2;
     long.shank_d = 11.2;
-    history.execute(&world, AddTool::new(&world, "DR-1100-L", long).expect("a sane drill"));
+    history.execute(
+        &world,
+        AddTool::new(&world, "DR-1100-L", long).expect("a sane drill"),
+    );
     history.execute(&world, ImportModel::from_mesh("bar", bored()));
     history.execute(&world, ImportModel::from_mesh("wall", wall()));
     (world, history)
@@ -152,13 +178,23 @@ pub fn bore_params() -> OpParams {
     }
 }
 
-pub fn create_on(world: &World, history: &mut History, name: &str, tool: &str, src: &str, params: OpParams) {
+pub fn create_on(
+    world: &World,
+    history: &mut History,
+    name: &str,
+    tool: &str,
+    src: &str,
+    params: OpParams,
+) {
     history.execute(
         world,
         CreateOperation::new(world, name, tool, SrcRef::Entity(src.into()), params)
             .expect("create"),
     );
-    history.execute(world, GenerateOperation::new(world, name).expect("generate"));
+    history.execute(
+        world,
+        GenerateOperation::new(world, name).expect("generate"),
+    );
 }
 
 pub fn create(world: &World, history: &mut History, name: &str, params: OpParams) {
@@ -176,7 +212,14 @@ pub fn pilot(world: &World, history: &mut History) {
 }
 
 pub fn pilot_of(world: &World, history: &mut History, drill: &str, radius: f64) {
-    let hole = Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: 50.0, floor_z: -16.0, through: false, stepped: false };
+    let hole = Hole {
+        xy: Point2::new(0.0, 0.0),
+        radius,
+        entry_z: 50.0,
+        floor_z: -16.0,
+        through: false,
+        stepped: false,
+    };
     let params = OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),

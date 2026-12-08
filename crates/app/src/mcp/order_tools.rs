@@ -11,18 +11,33 @@
 
 use super::edit::find_op;
 use super::pattern_tools::find_row;
-use super::tools::{opt_str, req_str, Tool};
+use super::tools::{Tool, opt_str, req_str};
 use crate::commands::{MarkOperationReviewed, RenameOperation, ReorderOperation};
 use crate::model;
 use crate::program_entry;
 use crate::script::Env;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[
-    Tool { name: "rename_operation", description: "Change an operation's display name. Its stable key (what scripts, saved files and other tools address it by) and its place in the program do not change; naming it back to its key clears the display name. Names are unique and cannot take another operation's key. One undo step.", schema: s_rename, run: rename_operation },
-    Tool { name: "reorder_operation", description: "Move an operation before or after another operation of the SAME setup, as the browser's drag and drop does. The order is saved with the project and is the order the program posts, simulates and computes rest material in; moving between setups is refused. Answers with that setup's operations in their new order. One undo step.", schema: s_reorder, run: reorder_operation },
-    Tool { name: "mark_operation_reviewed", description: "Clear an operation's migration needs-review warning once you have inspected the migrated operation. Refused by name when the operation is not flagged. One undo step.", schema: s_mark_reviewed, run: mark_operation_reviewed },
+    Tool {
+        name: "rename_operation",
+        description: "Change an operation's display name. Its stable key (what scripts, saved files and other tools address it by) and its place in the program do not change; naming it back to its key clears the display name. Names are unique and cannot take another operation's key. One undo step.",
+        schema: s_rename,
+        run: rename_operation,
+    },
+    Tool {
+        name: "reorder_operation",
+        description: "Move an operation before or after another operation of the SAME setup, as the browser's drag and drop does. The order is saved with the project and is the order the program posts, simulates and computes rest material in; moving between setups is refused. Answers with that setup's operations in their new order. One undo step.",
+        schema: s_reorder,
+        run: reorder_operation,
+    },
+    Tool {
+        name: "mark_operation_reviewed",
+        description: "Clear an operation's migration needs-review warning once you have inspected the migrated operation. Refused by name when the operation is not flagged. One undo step.",
+        schema: s_mark_reviewed,
+        run: mark_operation_reviewed,
+    },
 ];
 
 fn rename_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
@@ -31,7 +46,8 @@ fn rename_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
     let label = req_str(a, "new_name")?;
     let cmd = RenameOperation::new(&env.world, &key, label).map_err(|e| e.to_string())?;
     env.history.execute(&env.world, cmd);
-    let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    let e = model::find_by_name(&env.world, &key)
+        .ok_or_else(|| format!("no operation named '{key}'"))?;
     Ok(json!({ "operation": key, "name": model::operation_label(&env.world, &key, &e) }))
 }
 
@@ -42,7 +58,11 @@ fn reorder_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     let after = match opt_str(a, "place")? {
         Some("after") => true,
         Some("before") | None => false,
-        Some(other) => return Err(format!("\"place\" must be \"before\" or \"after\", got \"{other}\"")),
+        Some(other) => {
+            return Err(format!(
+                "\"place\" must be \"before\" or \"after\", got \"{other}\""
+            ));
+        }
     };
     let cmd = ReorderOperation::new(&env.world, &key, &target, after).map_err(|e| e.to_string())?;
     env.history.execute(&env.world, cmd);

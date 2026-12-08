@@ -60,7 +60,8 @@ fn change_of(
     setup: &str,
     alignment: Option<Location>,
 ) -> Result<(Option<Location>, Option<Location>), CommandError> {
-    let entity = model::find_by_name(world, setup).ok_or_else(|| CommandError::NotFound(setup.to_string()))?;
+    let entity = model::find_by_name(world, setup)
+        .ok_or_else(|| CommandError::NotFound(setup.to_string()))?;
     let prev = entity
         .entity_view(world)
         .try_get::<&SetupDef>(|d| d.part_alignment)
@@ -74,7 +75,9 @@ fn change_of(
         }
     };
     if next == prev {
-        return Err(CommandError::Invalid(format!("setup '{setup}' already holds the part that way")));
+        return Err(CommandError::Invalid(format!(
+            "setup '{setup}' already holds the part that way"
+        )));
     }
     Ok((prev, next))
 }
@@ -98,18 +101,31 @@ pub struct AlignPartToSetup {
 
 impl AlignPartToSetup {
     /// Any rigid transform document -> setup frame; `None` clears.
-    pub fn new(world: &World, setup: &str, alignment: Option<Location>) -> Result<Self, CommandError> {
+    pub fn new(
+        world: &World,
+        setup: &str,
+        alignment: Option<Location>,
+    ) -> Result<Self, CommandError> {
         Self::build(world, setup, alignment, false)
     }
 
     /// The alignment a locate writes (#561): this setup's square box or
     /// cylinder stock keeps its allowance on each side round the part
     /// (`crate::stock_follow`) instead of re-fitting the turned block.
-    pub fn locating(world: &World, setup: &str, alignment: Option<Location>) -> Result<Self, CommandError> {
+    pub fn locating(
+        world: &World,
+        setup: &str,
+        alignment: Option<Location>,
+    ) -> Result<Self, CommandError> {
         Self::build(world, setup, alignment, true)
     }
 
-    fn build(world: &World, setup: &str, alignment: Option<Location>, square: bool) -> Result<Self, CommandError> {
+    fn build(
+        world: &World,
+        setup: &str,
+        alignment: Option<Location>,
+        square: bool,
+    ) -> Result<Self, CommandError> {
         let (prev, next) = change_of(world, setup, alignment)?;
         let stock = following_stock(world, setup, prev, next, square)?;
         let mut carried = Vec::new();
@@ -123,11 +139,27 @@ impl AlignPartToSetup {
                     "setup '{child}' is placed relative to '{setup}' and must follow the change, but {why}"
                 ))
             };
-            let c_next = c_next.map(|a| check_location(a, "the carried part alignment")).transpose().map_err(follow)?;
+            let c_next = c_next
+                .map(|a| check_location(a, "the carried part alignment"))
+                .transpose()
+                .map_err(follow)?;
             let stock = following_stock(world, &child, c_prev, c_next, false).map_err(follow)?;
-            carried.push(Step { setup: child, prev: c_prev, next: c_next, stock });
+            carried.push(Step {
+                setup: child,
+                prev: c_prev,
+                next: c_next,
+                stock,
+            });
         }
-        Ok(AlignPartToSetup { main: Step { setup: setup.to_string(), prev, next, stock }, carried })
+        Ok(AlignPartToSetup {
+            main: Step {
+                setup: setup.to_string(),
+                prev,
+                next,
+                stock,
+            },
+            carried,
+        })
     }
 
     /// The main setup's following stock where the change leaves it
@@ -140,11 +172,13 @@ impl AlignPartToSetup {
             .map(|(name, _, (_, at, mesh))| {
                 let tris = mesh
                     .iter()
-                    .map(|t| Triangle::new(
-                        transform_point(t.a, at.pos, at.rot),
-                        transform_point(t.b, at.pos, at.rot),
-                        transform_point(t.c, at.pos, at.rot),
-                    ))
+                    .map(|t| {
+                        Triangle::new(
+                            transform_point(t.a, at.pos, at.rot),
+                            transform_point(t.b, at.pos, at.rot),
+                            transform_point(t.c, at.pos, at.rot),
+                        )
+                    })
                     .collect();
                 (name.clone(), tris)
             })
@@ -166,7 +200,8 @@ impl AlignPartToSetup {
         picks: &[crate::operation::GeoSel],
         lay: crate::pick::PlaneLay,
     ) -> Result<(), CommandError> {
-        let at = crate::pick::lay_on_plane_in(world, setup, picks, lay).map_err(CommandError::Invalid)?;
+        let at = crate::pick::lay_on_plane_in(world, setup, picks, lay)
+            .map_err(CommandError::Invalid)?;
         change_of(world, setup, Some(at)).map(|_| ())
     }
 
@@ -180,7 +215,8 @@ impl AlignPartToSetup {
         picks: &[crate::operation::GeoSel],
         lay: crate::pick::PlaneLay,
     ) -> Result<Self, CommandError> {
-        let at = crate::pick::lay_on_plane_in(world, setup, picks, lay).map_err(CommandError::Invalid)?;
+        let at = crate::pick::lay_on_plane_in(world, setup, picks, lay)
+            .map_err(CommandError::Invalid)?;
         Self::new(world, setup, Some(at))
     }
 
@@ -192,7 +228,8 @@ impl AlignPartToSetup {
         picks: &[crate::operation::GeoSel],
         pl: crate::pick::PointsLay,
     ) -> Result<(), CommandError> {
-        let at = crate::pick::lay_on_points_in(world, setup, picks, pl).map_err(CommandError::Invalid)?;
+        let at = crate::pick::lay_on_points_in(world, setup, picks, pl)
+            .map_err(CommandError::Invalid)?;
         change_of(world, setup, Some(at)).map(|_| ())
     }
 
@@ -206,13 +243,18 @@ impl AlignPartToSetup {
         picks: &[crate::operation::GeoSel],
         pl: crate::pick::PointsLay,
     ) -> Result<Self, CommandError> {
-        let at = crate::pick::lay_on_points_in(world, setup, picks, pl).map_err(CommandError::Invalid)?;
+        let at = crate::pick::lay_on_points_in(world, setup, picks, pl)
+            .map_err(CommandError::Invalid)?;
         Self::new(world, setup, Some(at))
     }
 
     /// Would [`Self::turn_in_plane`] be accepted? The same refusals, by
     /// name, without building the command (the Setups page's Apply).
-    pub fn check_turn(world: &World, setup: &str, axes: &crate::pick::InPlaneAxes) -> Result<(), CommandError> {
+    pub fn check_turn(
+        world: &World,
+        setup: &str,
+        axes: &crate::pick::InPlaneAxes,
+    ) -> Result<(), CommandError> {
         let at = crate::pick::turn_in_plane(world, setup, axes).map_err(CommandError::Invalid)?;
         change_of(world, setup, Some(at)).map(|_| ())
     }
@@ -221,14 +263,22 @@ impl AlignPartToSetup {
     /// or two points for +Y and/or +X, read by
     /// [`crate::pick::turn_in_plane`] in the setup's current frame and
     /// composed onto its alignment. Refused by name before any write.
-    pub fn turn_in_plane(world: &World, setup: &str, axes: &crate::pick::InPlaneAxes) -> Result<Self, CommandError> {
+    pub fn turn_in_plane(
+        world: &World,
+        setup: &str,
+        axes: &crate::pick::InPlaneAxes,
+    ) -> Result<Self, CommandError> {
         let at = crate::pick::turn_in_plane(world, setup, axes).map_err(CommandError::Invalid)?;
         Self::new(world, setup, Some(at))
     }
 
     /// Would [`Self::align_from_axes`] be accepted? The same refusals,
     /// by name, without building the command (the Setups page's Apply).
-    pub fn check_align(world: &World, setup: &str, axes: &crate::pick::InPlaneAxes) -> Result<(), CommandError> {
+    pub fn check_align(
+        world: &World,
+        setup: &str,
+        axes: &crate::pick::InPlaneAxes,
+    ) -> Result<(), CommandError> {
         let at = crate::pick::align_from_axes(world, setup, axes).map_err(CommandError::Invalid)?;
         change_of(world, setup, Some(at)).map(|_| ())
     }
@@ -240,7 +290,11 @@ impl AlignPartToSetup {
     /// [`crate::pick::align_from_axes`] through the setup's current
     /// alignment. One picked axis keeps the in-plane turn (#557).
     /// Refused by name before any write.
-    pub fn align_from_axes(world: &World, setup: &str, axes: &crate::pick::InPlaneAxes) -> Result<Self, CommandError> {
+    pub fn align_from_axes(
+        world: &World,
+        setup: &str,
+        axes: &crate::pick::InPlaneAxes,
+    ) -> Result<Self, CommandError> {
         let at = crate::pick::align_from_axes(world, setup, axes).map_err(CommandError::Invalid)?;
         Self::new(world, setup, Some(at))
     }
@@ -292,8 +346,14 @@ impl AlignPartToSetup {
 
     /// Turn the parts to X, then Y, then Z (degrees, from as modelled)
     /// about `pivot` (#606). All zero is "as modelled".
-    pub fn turn(world: &World, setup: &str, deg: [f64; 3], pivot: TurnPivot) -> Result<Self, CommandError> {
-        let at = crate::setup_turn::turned(world, setup, rotation(deg)?, pivot).map_err(CommandError::Invalid)?;
+    pub fn turn(
+        world: &World,
+        setup: &str,
+        deg: [f64; 3],
+        pivot: TurnPivot,
+    ) -> Result<Self, CommandError> {
+        let at = crate::setup_turn::turned(world, setup, rotation(deg)?, pivot)
+            .map_err(CommandError::Invalid)?;
         Self::new(world, setup, at)
     }
 
@@ -301,8 +361,14 @@ impl AlignPartToSetup {
     /// where they sit now (#738, [`crate::setup_turn::turned_by`]): the
     /// Setups page's preset and "Turn by" rows, composed onto every move
     /// before them. One undo step.
-    pub fn turn_by(world: &World, setup: &str, deg: [f64; 3], pivot: TurnPivot) -> Result<Self, CommandError> {
-        let at = crate::setup_turn::turned_by(world, setup, rotation(deg)?, pivot).map_err(CommandError::Invalid)?;
+    pub fn turn_by(
+        world: &World,
+        setup: &str,
+        deg: [f64; 3],
+        pivot: TurnPivot,
+    ) -> Result<Self, CommandError> {
+        let at = crate::setup_turn::turned_by(world, setup, rotation(deg)?, pivot)
+            .map_err(CommandError::Invalid)?;
         Self::new(world, setup, at)
     }
 }
@@ -329,7 +395,9 @@ impl Step {
             // the box moves it, and its geometry revision stays put.
             if before.0 != after.0 {
                 model::set_facets(world, &entity, facets.clone());
-                entity.entity_view(world).set(StockDef { shape: shape.clone() });
+                entity.entity_view(world).set(StockDef {
+                    shape: shape.clone(),
+                });
             }
         }
     }
@@ -338,13 +406,21 @@ impl Step {
 impl Command for AlignPartToSetup {
     fn apply(&self, world: &World) {
         for step in std::iter::once(&self.main).chain(&self.carried) {
-            step.write(world, step.next, step.stock.as_ref().map(|(_, _, after)| after));
+            step.write(
+                world,
+                step.next,
+                step.stock.as_ref().map(|(_, _, after)| after),
+            );
         }
     }
 
     fn invert(&self, world: &World) {
         for step in self.carried.iter().rev().chain(std::iter::once(&self.main)) {
-            step.write(world, step.prev, step.stock.as_ref().map(|(_, before, _)| before));
+            step.write(
+                world,
+                step.prev,
+                step.stock.as_ref().map(|(_, before, _)| before),
+            );
         }
     }
 }

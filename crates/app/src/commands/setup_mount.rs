@@ -94,7 +94,11 @@ impl SetSetupMachine {
                 Some(_) => format!("setup '{setup}' already mounts that machine"),
             }));
         }
-        Ok(Self { setup: setup.to_owned(), prev: def.machine, next })
+        Ok(Self {
+            setup: setup.to_owned(),
+            prev: def.machine,
+            next,
+        })
     }
 
     /// Mount a shipped library machine by NAME (the `LoadMachine::builtin`
@@ -102,14 +106,23 @@ impl SetSetupMachine {
     pub fn builtin(world: &World, setup: &str, name: &str) -> Result<Self, CommandError> {
         let text = crate::posting::builtin_machine_text(name).map_err(CommandError::Invalid)?;
         let m = crate::machine::parse_mch(text).map_err(CommandError::Invalid)?;
-        Self::new(world, setup, Some((crate::posting::builtin_path(name), Some(m))))
+        Self::new(
+            world,
+            setup,
+            Some((crate::posting::builtin_path(name), Some(m))),
+        )
     }
 
     /// Read and parse a `.mch` file, then mount it; the refusal names the file.
-    pub fn from_file(world: &World, setup: &str, path: &std::path::Path) -> Result<Self, CommandError> {
+    pub fn from_file(
+        world: &World,
+        setup: &str,
+        path: &std::path::Path,
+    ) -> Result<Self, CommandError> {
         let text = crate::session_files::read_machine(path)
             .map_err(|e| CommandError::Invalid(format!("machine file {}: {e}", path.display())))?;
-        let m = crate::machine::parse_mch(&text).map_err(|e| CommandError::Invalid(format!("{}: {e}", path.display())))?;
+        let m = crate::machine::parse_mch(&text)
+            .map_err(|e| CommandError::Invalid(format!("{}: {e}", path.display())))?;
         Self::new(world, setup, Some((path.display().to_string(), Some(m))))
     }
 
@@ -121,7 +134,8 @@ impl SetSetupMachine {
         setup: &str,
         source: &crate::machine::library::MachineSource,
     ) -> Result<Self, CommandError> {
-        let (path, m) = crate::machine::library::read_for_assign(source).map_err(CommandError::Invalid)?;
+        let (path, m) =
+            crate::machine::library::read_for_assign(source).map_err(CommandError::Invalid)?;
         Self::new(world, setup, Some((path, Some(m))))
     }
 
@@ -164,7 +178,11 @@ impl SetSetupPost {
                 Some(_) => format!("setup '{setup}' already posts with that post"),
             }));
         }
-        Ok(Self { setup: setup.to_owned(), prev: def.post, next })
+        Ok(Self {
+            setup: setup.to_owned(),
+            prev: def.post,
+            next,
+        })
     }
 }
 

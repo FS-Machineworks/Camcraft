@@ -6,7 +6,7 @@ use crate::commands::{CommandError, SetOperationDoNotTouch};
 use crate::model;
 use crate::operation::{DoNotTouch, status_of};
 use crate::script::{Env, api};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 fn cmd_err(e: CommandError) -> String {
     e.to_string()
@@ -19,7 +19,10 @@ pub(super) fn view(w: &flecs_ecs::prelude::World, dnt: &DoNotTouch) -> Value {
     })
 }
 
-pub(super) fn set_operation_do_not_touch(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
+pub(super) fn set_operation_do_not_touch(
+    env: &mut Env,
+    a: &Map<String, Value>,
+) -> Result<Value, String> {
     for k in a.keys() {
         if !matches!(k.as_str(), "operation" | "clearance" | "picks") {
             return Err(format!("set_operation_do_not_touch: unknown field '{k}'"));
@@ -28,22 +31,28 @@ pub(super) fn set_operation_do_not_touch(env: &mut Env, a: &Map<String, Value>) 
     let key = edit::find_op(env, req_str(a, "operation")?)?;
     let clearance = match a.get("clearance") {
         None => 0.0,
-        Some(v) => v
-            .as_f64()
-            .ok_or_else(|| "set_operation_do_not_touch: \"clearance\" must be a number (mm)".to_owned())?,
+        Some(v) => v.as_f64().ok_or_else(|| {
+            "set_operation_do_not_touch: \"clearance\" must be a number (mm)".to_owned()
+        })?,
     };
     let picks = match a.get("picks") {
         None => Vec::new(),
         Some(v) => pick::picks_of(env, Some(v), "picks")?,
     };
-    let cmd = SetOperationDoNotTouch::new_if_changed(&env.world, &key, DoNotTouch { clearance, picks })
-        .map_err(cmd_err)?;
+    let cmd =
+        SetOperationDoNotTouch::new_if_changed(&env.world, &key, DoNotTouch { clearance, picks })
+            .map_err(cmd_err)?;
     let changed = cmd.is_some();
     if let Some(cmd) = cmd {
         env.history.execute(&env.world, cmd);
     }
-    let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
-    let status = if changed { "stale" } else { api::st_str(status_of(&env.world, &e)) };
+    let e = model::find_by_name(&env.world, &key)
+        .ok_or_else(|| format!("no operation named '{key}'"))?;
+    let status = if changed {
+        "stale"
+    } else {
+        api::st_str(status_of(&env.world, &e))
+    };
     let dnt = model::operation_of(&env.world, &e)
         .map(|o| o.area.do_not_touch)
         .unwrap_or_default();
@@ -55,15 +64,20 @@ pub(super) fn set_operation_do_not_touch(env: &mut Env, a: &Map<String, Value>) 
     }))
 }
 
-pub(super) fn get_operation_do_not_touch(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
+pub(super) fn get_operation_do_not_touch(
+    env: &mut Env,
+    a: &Map<String, Value>,
+) -> Result<Value, String> {
     for k in a.keys() {
         if k != "operation" {
             return Err(format!("get_operation_do_not_touch: unknown field '{k}'"));
         }
     }
     let key = edit::find_op(env, req_str(a, "operation")?)?;
-    let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
+    let e = model::find_by_name(&env.world, &key)
+        .ok_or_else(|| format!("no operation named '{key}'"))?;
+    let op = model::operation_of(&env.world, &e)
+        .ok_or_else(|| format!("'{key}' is not an operation"))?;
     Ok(json!({
         "operation": key,
         "clearance": op.area.do_not_touch.clearance,

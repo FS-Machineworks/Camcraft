@@ -101,7 +101,10 @@ impl OpParams {
     /// for any file loaded past the command door, keeping the saved
     /// approach value intact.
     pub(in crate::operation) fn generation_links(&self) -> Links {
-        let mut links = self.links().copied().unwrap_or_else(|| self.default_links());
+        let mut links = self
+            .links()
+            .copied()
+            .unwrap_or_else(|| self.default_links());
         if !self.reads_feed_start() {
             links.approach.feed_start = FeedStart::Auto;
         }
@@ -117,7 +120,9 @@ impl OpParams {
     /// kind without links keeps `stepdown`.
     #[must_use]
     pub fn ladder_stepdown(&self, top: f64, bottom: f64, stepdown: f64) -> f64 {
-        self.links().map_or(stepdown, |l| crate::machining2d::ladder_stepdown(&l.approach, top, bottom, stepdown))
+        self.links().map_or(stepdown, |l| {
+            crate::machining2d::ladder_stepdown(&l.approach, top, bottom, stepdown)
+        })
     }
 
     /// The links a kind posted before M11.2 - what a file without the
@@ -127,9 +132,9 @@ impl OpParams {
     #[must_use]
     pub fn default_links(&self) -> Links {
         match self {
-            OpParams::Pocket3D { .. } | OpParams::RotaryOffset { .. } | OpParams::MultiAxisRough { .. } => {
-                Links::ROUGH3D
-            }
+            OpParams::Pocket3D { .. }
+            | OpParams::RotaryOffset { .. }
+            | OpParams::MultiAxisRough { .. } => Links::ROUGH3D,
             _ => Links::PLANAR,
         }
     }

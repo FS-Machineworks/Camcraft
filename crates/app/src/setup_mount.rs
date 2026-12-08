@@ -161,7 +161,11 @@ pub fn program_mounts(world: &World, by_post: bool) -> Vec<Mount> {
             .find(|m| m.machine == machine && (!by_post || m.post == post))
         {
             Some(m) => m.setups.push(name),
-            None => out.push(Mount { setups: vec![name], machine, post }),
+            None => out.push(Mount {
+                setups: vec![name],
+                machine,
+                post,
+            }),
         }
     }
     out

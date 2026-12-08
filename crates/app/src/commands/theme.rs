@@ -24,7 +24,9 @@ pub const BUILTINS: [&str; 2] = ["dark", "light"];
 /// never been themed).
 #[must_use]
 pub fn theme_of(world: &World) -> ThemeRef {
-    world.try_get::<&ThemeRef>(|t| t.clone()).unwrap_or_default()
+    world
+        .try_get::<&ThemeRef>(|t| t.clone())
+        .unwrap_or_default()
 }
 
 /// Write the singleton: a pick that passed [`check_theme`], or the
@@ -47,7 +49,10 @@ pub fn check_theme(next: &ThemeRef) -> Result<(), String> {
         }
         ThemeRef::Named(name) => {
             if !BUILTINS.contains(&name.as_str()) {
-                return Err(format!("built-in theme {name} is not one of {}", BUILTINS.join(", ")));
+                return Err(format!(
+                    "built-in theme {name} is not one of {}",
+                    BUILTINS.join(", ")
+                ));
             }
         }
         ThemeRef::Dark => {}
