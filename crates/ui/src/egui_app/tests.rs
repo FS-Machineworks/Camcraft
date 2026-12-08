@@ -5034,7 +5034,7 @@ fn close_operation_editor_clears_the_page_without_deleting_the_operation() {
     harness.state_mut().state.pending.push_back(CommandKind::Select(Some("Contour1".into())));
     harness.run_steps(2);
     assert_eq!(harness.state().state.selected_operation().as_deref(), Some("Contour1"));
-    harness.get_by_label("Close").click();
+    harness.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").click();
     harness.run_steps(2);
 
     let state = &harness.state().state;
@@ -5061,7 +5061,7 @@ fn close_property_editors_keep_stock_offsets_models_and_tools() {
     for target in targets {
         harness.state_mut().state.ui_target = target;
         harness.run_steps(2);
-        harness.get_by_label("Close").click();
+        harness.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").click();
         harness.run_steps(2);
         let state = &harness.state().state;
         assert_eq!(state.pane_target(), UiTarget::None);
@@ -5083,7 +5083,7 @@ fn close_tool_shape_editor_keeps_the_tool() {
     // A library holder pick is a shape draft: it goes with the window.
     harness.state_mut().state.pick_library_holder("BT30 ER20");
     assert!(harness.state().state.tool_profile_ui.library.is_some());
-    harness.get_by_label("Close").click();
+    harness.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").click();
     harness.run_steps(2);
     let state = &harness.state().state;
     assert!(state.tool_shape_editor.is_none());

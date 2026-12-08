@@ -273,7 +273,7 @@ fn tool_page_keeps_its_buttons_and_add_tool_beside_close_without_scrolling() {
     select_tool(&mut h);
     let leaf = super::super::layout::leaf_rect(&h.state().dock, &Tab::Properties).expect("Properties leaf");
     let door = h.get_by_label(EDIT_IN_LIBRARY).rect();
-    let close = h.get_by_label("Close").rect();
+    let close = h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").rect();
     assert!(leaf.expand(1.0).contains_rect(door), "{EDIT_IN_LIBRARY} {door:?} must stay visible in Properties {leaf:?}");
     assert!(leaf.expand(1.0).contains_rect(close), "Close {close:?} must stay visible in Properties {leaf:?} without scrolling");
     assert!(h.query_by_label("Apply").is_none(), "a summary has nothing to apply");
@@ -281,7 +281,7 @@ fn tool_page_keeps_its_buttons_and_add_tool_beside_close_without_scrolling() {
     crate::actions::begin_new_tool(&mut h.state_mut().state);
     h.run_steps(3);
     let add = h.get_by_label("Add tool").rect();
-    let close = h.get_by_label("Close").rect();
+    let close = h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").rect();
     assert!(leaf.expand(1.0).contains_rect(add), "Add tool {add:?} must stay visible in Properties {leaf:?} without scrolling");
     assert!(leaf.expand(1.0).contains_rect(close), "Close {close:?} must stay visible in Properties {leaf:?} without scrolling");
     assert!((add.center().y - close.center().y).abs() < 4.0, "Add tool {add:?} and Close {close:?} share a row");
@@ -293,7 +293,7 @@ fn tool_page_keeps_its_buttons_and_add_tool_beside_close_without_scrolling() {
     h.run_steps(3);
     let warn = h.get_by_label("Name the tool first.").rect();
     let add = h.get_by_label("Add tool").rect();
-    let close = h.get_by_label("Close").rect();
+    let close = h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").rect();
     assert!(leaf.expand(1.0).contains_rect(warn), "block message {warn:?} stays visible in {leaf:?}");
     assert!(leaf.expand(1.0).contains_rect(add), "Add tool {add:?} stays visible with message in {leaf:?}");
     assert!(leaf.expand(1.0).contains_rect(close), "Close {close:?} stays visible with message in {leaf:?}");
