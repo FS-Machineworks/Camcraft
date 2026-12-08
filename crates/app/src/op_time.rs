@@ -40,12 +40,17 @@ impl OpTime {
 
 /// The tally of the operation's cached path, whatever its freshness
 /// (the tool list's law: a stale cached path still counts in its row).
+/// Memoised on the path's digest ([`crate::op_time_memo`]), so a
+/// per-frame caller walks each path's moves once, not once a frame.
 #[must_use]
 pub fn cached(world: &World, e: &Entity) -> Option<OpTime> {
-    model::with_toolpath(world, e, |tp| {
-        let (cut_mm, rapid_mm, cut_s, rapid_s) = crate::tool_list::tally(&tp.path.moves, &tp.path.cycles);
-        OpTime { cut_mm: finite(cut_mm), rapid_mm: finite(rapid_mm), cut_s: finite(cut_s), rapid_s: finite(rapid_s) }
-    })
+    model::with_toolpath(world, e, |tp| crate::op_time_memo::of(tp, tally))
+}
+
+/// The walk itself: every move and cycle of one path.
+fn tally(tp: &crate::schema::Toolpath) -> OpTime {
+    let (cut_mm, rapid_mm, cut_s, rapid_s) = crate::tool_list::tally(&tp.path.moves, &tp.path.cycles);
+    OpTime { cut_mm: finite(cut_mm), rapid_mm: finite(rapid_mm), cut_s: finite(cut_s), rapid_s: finite(rapid_s) }
 }
 
 /// The estimate a person or an agent is shown: only for a current
@@ -90,7 +95,41 @@ fn finite(v: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::clock;
+    use super::{cached, clock};
+    use crate::cl::{Move, MoveKind, Toolpath as ClPath};
+    use crate::geometry::Point3;
+    use flecs_ecs::prelude::IdOperations;
+    use crate::op_time_memo::walks;
+    use crate::schema::Toolpath;
+
+    /// A one-move path at `feed`, of a length no other test uses.
+    fn path(feed: f64) -> Toolpath {
+        let mv = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(61.1, 0.0, 0.0), Some(feed));
+        Toolpath::new(ClPath { moves: vec![mv], ..Default::default() }, Vec::new())
+    }
+
+    #[test]
+    fn the_estimate_walks_a_path_once_not_once_a_frame() {
+        let world = crate::world::new_world();
+        let e = world.entity().set(path(611.0)).id();
+        // The memo is process-global, shared with every other test: this
+        // relies on the entry of this path not being evicted between two
+        // reads, which takes 512 other new paths in this window.
+        let before = walks();
+        let first = cached(&world, &e);
+        assert_eq!(walks(), before + 1, "the first read walks the path");
+        for _ in 0..5 {
+            assert_eq!(cached(&world, &e), first, "a later frame reads the same estimate");
+        }
+        assert_eq!(walks(), before + 1, "a later frame does not walk the path again");
+        let t = first.unwrap_or_default();
+        assert!((t.cut_s - 6.0).abs() < 1e-9, "61.1 mm at 611 mm/min is 6 s: {t:?}");
+        // A regenerated (different) path is walked anew, and reads its own time.
+        world.entity_from_id(e).set(path(305.4));
+        let regen = cached(&world, &e).unwrap_or_default();
+        assert_eq!(walks(), before + 2, "a new path is walked once");
+        assert!(regen.cut_s > t.cut_s, "half the feed takes longer: {regen:?}");
+    }
 
     #[test]
     fn clock_reads_minutes_and_hours() {

@@ -11,6 +11,7 @@
    - **Browser:** the time ("est 2:06") goes into the row's small suffix text, just before the state column. The state word and its glyph are one fixed column at the row's right edge, and its width law is untouched.
    - **Properties:** the time goes on the status band's word row ("Post refused · est 2:06"), not on the sub line. At 1366 x 768 the longer sub line wrapped into its own scroll area (the app-bar layout test caught it). The word row has room, and the sub line keeps its length.
 4. **MCP keys.** Each `get_job` operation row carries `est_s`, `est_cut_s` and `est_rapid_s`, all in seconds. Cut time includes cycle dwells. The keys are absent (not 0) for an operation that is not current.
+5. **A memo of the tally (review of #6152).** `op_time::cached` keeps each path's tally under the path's digest (`op_time_memo`: its stored signature, move count and cycle dwells; the signature is the `sig` field that `Toolpath::new` computes once, so a read of the key walks no move), at most 512 paths. The Browser, the band and the Tool list read an estimate each frame, and the moves are walked once for each path, not once for each frame. The memo is keyed on content, so documents and regenerated paths never share a wrong answer.
 
 **Why.** The issue asks for both "a stale operation shows no time" and "the operations sum to the tool row". Under the existing tool-list law the two conflict while an operation is stale. Changing that law would change the setup sheet and the tool-list export, which the issue does not ask for. Spreading the tool-change allowance over operations would make an operation's time depend on its neighbours.
 
@@ -19,9 +20,8 @@
 - Charging the allowance to the first operation of each load.
 - Putting the Browser time to the right of "current".
 - Putting the band time on the sub line.
-- A digest-keyed cache of the per-operation tally.
 
 **Cost to change later.**
 - The stale law is one condition in `op_time::estimate` and one in `tool_list::rows`.
 - The placements are one line each in `browser_tree.rs` and `op_page/band.rs`.
-- If the per-frame tally walk shows on a very large path, a cache keyed on the toolpath digest can be added inside `op_time::cached` without changing a caller.
+- The memo is one module (`op_time_memo.rs`) behind `op_time::cached`; no caller knows of it.

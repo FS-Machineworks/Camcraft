@@ -124,6 +124,9 @@ mod setup_trunnion;
 // #5949: set_stock keeps the stock's placement; origin places it.
 #[path = "mcp/set_stock_placement.rs"]
 mod set_stock_placement;
+// #6108: get_job carries each operation's estimated time.
+#[path = "mcp/op_time.rs"]
+mod op_time;
 
 use camcraft_app::mcp::{self, Server};
 
