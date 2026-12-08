@@ -144,12 +144,19 @@ impl Band<'_> {
 
 /// The levels a ladder skipped because the tool and its leave do not
 /// fit, kept for one note. #6124: also whether a skipped level met the
-/// model, and whether any level that meets it cut - a run that cut only
-/// above the model says so in a second note ([`NO_LEVEL_ON_MODEL`]), which
-/// the caller that knows the stock beside the model refuses on.
+/// model, and whether any level that meets it was not skipped (it cut,
+/// the program ahead had cleared it, or nothing stood there) - a run whose
+/// every level beside the model was skipped says so in a second note
+/// ([`NO_LEVEL_ON_MODEL`]), which the caller that knows the stock beside
+/// the model refuses on.
 #[derive(Default)]
 pub(super) struct Skipped {
     zs: Vec<f64>,
+    /// The footprint's area: a level whose target is smaller meets the model.
+    footprint_area: f64,
+    /// The level being read meets the model / was skipped.
+    meets: bool,
+    skipped: bool,
     on_model: bool,
     cut_on_model: bool,
 }
@@ -158,25 +165,34 @@ pub(super) struct Skipped {
 /// meets the model was too narrow, while only the levels above it cut.
 pub const NO_LEVEL_ON_MODEL: &str = "3D Pocket cut no level beside the model";
 
-/// #6124: the level's target (`full`, the footprint minus the part
-/// material above it) is smaller than the footprint, so the level meets
-/// the model.
-pub(super) fn meets_model(footprint_area: f64, full: &Region) -> bool {
-    footprint_area - full.area().abs() > MEETS_EPS
-}
-
 /// The area (mm²) the model must take out of the footprint to meet it.
 const MEETS_EPS: f64 = 1e-6;
 
 impl Skipped {
-    pub(super) fn level(&mut self, z: f64, meets: bool) {
-        self.zs.push(z);
-        self.on_model |= meets;
+    pub(super) fn new(footprint: &Region) -> Self {
+        Self { footprint_area: footprint.area().abs(), ..Self::default() }
     }
 
-    /// A level cut; `meets`: it meets the model.
-    pub(super) fn cut(&mut self, meets: bool) {
-        self.cut_on_model |= meets;
+    /// #6124: the next level's target (`full`, the footprint minus the
+    /// part material above it), passed through; smaller than the
+    /// footprint, the level meets the model.
+    pub(super) fn read(&mut self, full: Region) -> Region {
+        self.settle();
+        self.meets = self.footprint_area - full.area().abs() > MEETS_EPS;
+        full
+    }
+
+    /// The level just read is done: one that meets the model and was not
+    /// skipped is covered.
+    fn settle(&mut self) {
+        self.cut_on_model |= self.meets && !self.skipped;
+        (self.meets, self.skipped) = (false, false);
+    }
+
+    pub(super) fn level(&mut self, z: f64) {
+        self.zs.push(z);
+        self.on_model |= self.meets;
+        self.skipped = true;
     }
 
     pub(super) fn any(&self) -> bool {
@@ -186,7 +202,8 @@ impl Skipped {
     /// Name each skipped level and the reason on the path. Not a held
     /// warning: no move is unsafe (decision #4739), but the material
     /// that stays must never read as a clean result.
-    pub(super) fn say(&self, b: &mut PathBuilder, p: &Pocket3DParams) {
+    pub(super) fn say(&mut self, b: &mut PathBuilder, p: &Pocket3DParams) {
+        self.settle();
         if self.zs.is_empty() {
             return;
         }

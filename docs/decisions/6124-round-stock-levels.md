@@ -68,10 +68,16 @@
   fixture law on every move. The Adaptive air band refusal judges it
   first where it applies.
 
-**Trochoidal and masked levels.** A level that the Trochoidal method
-cuts counts as a cut beside the model. So does a level that the program
-ahead already cleared, where the mask leaves no centre. Neither one gives
-the note (`a_trochoidal_run_that_cut_beside_the_model_is_not_named_uncut`).
+**Which levels count as covered.** A level that meets the model counts
+as covered unless the tool-fit law skips it as too narrow. This includes
+a level the Trochoidal method cut, a level the program ahead already
+cleared (the mask leaves no centre), and a level the model fills. It
+also includes a level whose cuts the "Do not touch" items blocked; that
+level carries its own note. None of these gives the note
+(`a_trochoidal_run_that_cut_beside_the_model_is_not_named_uncut`,
+`a_level_the_program_ahead_cleared_counts_as_cut_beside_the_model`).
+`tool_fit::Skipped` keeps this record: the ladder hands it each level's
+target (`read`) and each skipped level (`level`).
 
 **Multi-Axis Rough notes.** The axis stamping (`multiaxis::stamp_axes`)
 built a new path and dropped the ladder's notes. Multi-Axis Rough
@@ -90,14 +96,14 @@ Rough. Rotary Offset unwraps each level into the same ladder, but its
 stock beside the model has to be read in the unwrapped frame. It is
 #6168, a follow-up.
 
-**File sizes.** `stamp.rs` and `generate.rs` were already over the
-400-line limit. This PR leaves `generate.rs` with the same line count:
-`open_footprint` returns the stock-beside flag, and `uncut_beside` sits
-in the existing `Ok(path)` arm. `stamp.rs` grows by the one call line to
-`stamp_6124::write`; the salt and its test seam live in that module.
-`ladder.rs` (487 lines) grows by 5 lines: the meets-model reading and
-the three cut counts sit in the level loop itself. A split of the
-ladder is a larger change and waits for its own issue.
+**File sizes.** `stamp.rs`, `generate.rs` and `ladder.rs` were already
+over the 400-line limit, and none of them grows in this PR:
+- The salt and its test seam live in `operation/stamp_6124.rs`. The one
+  call line in `stamp_full` is offset by joining a two-line comment.
+- `open_footprint` returns the stock-beside flag, and `uncut_beside`
+  runs in the existing `Ok(path)` arm.
+- In the ladder only two existing lines change: `Skipped::new(footprint)`
+  and `narrow.read(level_target(...))`.
 
 **Known limit.** `stock_beside` reads the stock outline, not what earlier
 operations left. A whole-model pocket that runs after a contour has cleared

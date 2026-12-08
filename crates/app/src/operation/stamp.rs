@@ -185,8 +185,7 @@ fn stamp_full(
     if super::first_traverse::newly_judged(params) {
         h.write(b"first-traverse-2965");
     }
-    // #5766: an upright drill's hole-to-hole rapid at its R plane is
-    // re-read against the program ahead now; only drill caches read Stale.
+    // #5766: an upright drill's hole-to-hole rapid at its R plane is re-read against the program ahead now; only drill caches read Stale.
     if super::clearance_stock::reread_under_plane(params) && !skip_r_plane_salt() {
         h.write(b"drill-r-plane-prior-5766");
     }

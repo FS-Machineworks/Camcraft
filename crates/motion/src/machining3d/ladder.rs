@@ -118,8 +118,7 @@ pub(super) fn ladder(
     // (The previous level's dive link rides in it too: a planar cut at
     // that plane, which the Crossing law reads like any pass.)
     let mut lifted = LinkTally::default();
-    let mut narrow = tool_fit::Skipped::default();
-    let fp_area = footprint.area().abs(); // #6124: a level meets the model below it
+    let mut narrow = tool_fit::Skipped::new(footprint);
     let mut avoid_blocked = 0usize;
     let mut masked_empty = false;
     // #1591: the Trochoidal method's levels (`troch`). Its levels can
@@ -140,7 +139,7 @@ pub(super) fn ladder(
         // material standing above `z - axial_leave` - its cross-section and
         // the shadow of anything hanging over it - so tops, shallow slopes,
         // and floors keep their axial stock allowance too.
-        let full = level_target(facets, footprint, z - axial_leave)?;
+        let full = narrow.read(level_target(facets, footprint, z - axial_leave)?); // #6124
         let target = match rest {
             // The level law on rest terms: only columns the simulated
             // state still has standing above this plane. The islands
@@ -170,9 +169,8 @@ pub(super) fn ladder(
         // #4739: by the tool's true tip where the flat law finds no room.
         let between = rest.is_some() && !coarse_planes.iter().any(|c| (c - z).abs() < 1e-6);
         let center = tool_fit::center(facets, footprint, p, z, axial_leave, if between { &full } else { &target })?;
-        let meets = tool_fit::meets_model(fp_area, &full);
         if center.is_empty() {
-            narrow.level(z, meets);
+            narrow.level(z);
             continue; // narrower than the tool at this level: named in
                       // the path's note, never a silent skip (#4739)
         }
@@ -208,14 +206,12 @@ pub(super) fn ladder(
         };
         if center.is_empty() {
             masked_empty = true;
-            narrow.cut(meets); // #6124: the program ahead cleared this level
             continue;
         }
         // The level's plan: the strategy's tiling, or the HSM plan
         // (M11.4, `hsm`) - whose entry bore the level's params carry.
         // #871: a part-way refusal hands back the levels so far.
         if tr.level(&mut b, &center, p, z, hop_z).map_err(|e| e.with_ghost_moves(b.moves()))? {
-            narrow.cut(meets); // #6124: a Trochoidal level cut
             continue;
         }
         let mut lp = hsm::plan_level(&mut b, &center, p, z, hop_z, rest.is_some(), shell, seam, stock)
@@ -336,7 +332,6 @@ pub(super) fn ladder(
             level_seam::columns(&[moved.as_slice(), dove.as_slice()].concat(), |q| lvl.tip(q, 0.0), r, p.clearance_z, facets)?;
         }
         last_z = Some(z);
-        narrow.cut(meets);
         lvl.tz = p.clearance_z;
         lvl.kept = false;
         walk_pass(&mut b, first_pass, &lvl, 0, /*skip_first=*/ true);
