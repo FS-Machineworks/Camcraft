@@ -1,7 +1,8 @@
 //! #5958 (part 5): the machine editor and the tool shape editor draw
 //! through the kit's `Window`. The kit's title row names each window and
 //! its close button drops the draft; Enter and Escape never apply or drop
-//! it. The machine editor's Apply and Revert stand in the kit footer.
+//! it. The machine editor's Apply and Revert stand in the kit footer. The
+//! editors consume no key: Escape reaches the window or prompt on top.
 //! Provenance: our own tests over our own windows; no vendor material.
 //!
 //! Gate map (#5958): covers ui::egui_app::kit_window, ui::egui_app::machine_editor,
@@ -126,4 +127,51 @@ fn the_tool_shape_editor_closes_by_its_title_row_and_never_by_a_key() {
     close.click();
     h.run_steps(3);
     assert!(h.state().state.tool_shape_editor.is_none(), "the title row's close closes the shape editor");
+}
+
+/// Both editors open over the shell, as the shell draws them first.
+fn both_editors() -> H {
+    let mut h = shape_harness();
+    h.state_mut().state.machine_editor =
+        Some(MachineEditor { path: "kit.mch".to_owned(), machine: camcraft_app::machine::Machine::default() });
+    h.run_steps(3);
+    h
+}
+
+#[test]
+fn escape_closes_tips_over_the_editors_and_leaves_them_open() {
+    let mut h = both_editors();
+    h.state_mut().state.tips_open = true;
+    h.run_steps(3);
+    press_shell(&mut h, egui::Key::Escape);
+    assert!(!h.state().state.tips_open, "Escape closes the window on top of the editors");
+    assert!(h.state().state.machine_editor.is_some(), "the machine draft stays");
+    assert!(h.state().state.tool_shape_editor.is_some(), "the shape editor stays");
+}
+
+#[test]
+fn escape_cancels_the_unsaved_prompt_over_the_editors() {
+    let mut h = both_editors();
+    h.state_mut().state.unsaved_prompt = Some(CommandKind::NewDocument);
+    h.run_steps(3);
+    press_shell(&mut h, egui::Key::Escape);
+    assert!(h.state().state.unsaved_prompt.is_none(), "Escape reaches the prompt: Cancel");
+    assert!(h.state().state.machine_editor.is_some() && h.state().state.tool_shape_editor.is_some(), "the editors stay");
+}
+
+#[test]
+fn a_tool_refusal_stands_in_the_shape_window_above_the_shape() {
+    let mut h = shape_harness();
+    h.state_mut().state.refuse(crate::state::ErrorScope::Tool, "Pinned tool refusal.".to_owned());
+    h.run_steps(3);
+    let title = format!("Tool shape: {TOOL}");
+    let win = h
+        .query_all_by_role(Role::Window)
+        .find(|n| n.accesskit_node().label().as_deref() == Some(title.as_str()))
+        .expect("the shape window")
+        .rect();
+    let msg = h.query_all_by_label_contains("Pinned tool refusal.").next().expect("the refusal is drawn").rect();
+    assert!(win.contains_rect(msg), "the refusal {msg:?} is on screen inside the window {win:?}");
+    let first_tab = h.get_by_label("Body").rect();
+    assert!(msg.bottom() <= first_tab.top() + 1.0, "the refusal {msg:?} stands above the shape {first_tab:?}");
 }

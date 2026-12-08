@@ -508,7 +508,7 @@ pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State) {
     let unit = state.units();
     let err = state.error_for(ErrorScope::Tool).map(str::to_owned);
     // The kit window: its title row closes it; the shape scrolls inside the
-    // kit's bounded body, and a refusal stands under the shape (#2397, #5958).
+    // kit's bounded body, and a refusal stands above the shape (#2397, #5958).
     let (closed, _) = super::kit_window::editor(
         ctx,
         Id::unique("tool-shape-editor"),
@@ -516,10 +516,11 @@ pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State) {
         560.0,
         ("", None),
         |ui| {
-            super::tool_profile_page::editor(ui, state, exists, unit);
+            // A refusal stands above the shape, never below the fold.
             if let Some(msg) = &err {
                 super::error_text::error_text(ui, super::colorvision::text_inks(ui, &state.world).error, msg);
             }
+            super::tool_profile_page::editor(ui, state, exists, unit);
         },
     );
     if closed {

@@ -36,12 +36,16 @@ pub(crate) fn closable(
     closed || escape_closes(ctx, id)
 }
 
-/// A closable editor window over a draft the user is typing (#5958): the
-/// kit's `fields` form. Enter belongs to the fields, and Escape never
-/// closes it, so a press cannot throw the draft away. Only the title row's
-/// close does. `footer` is the primary action and an optional second one
-/// (an empty primary draws no footer). Returns whether the title row's close was
-/// clicked, and which footer action was clicked this frame.
+/// A closable editor window over a draft the user is typing (#5958).
+/// Only the title row's close closes it: no key does, so a press cannot
+/// throw the draft away. It consumes no key either: Escape stays for the
+/// window or prompt on top of it (the shell draws the editors before
+/// them), and Enter is consumed only when a footer exists, where it must
+/// not pick the primary action (the kit's `fields` form). `footer` is the
+/// primary action and an optional second one (an empty primary draws no
+/// footer). A footer's Escape answer (`Action::Cancel`) is ignored by the
+/// callers. Returns whether the title row's close was clicked, and which
+/// footer action was clicked this frame.
 pub(crate) fn editor(
     ctx: &Context,
     id: Id,
@@ -51,12 +55,9 @@ pub(crate) fn editor(
     body: impl FnOnce(&mut Ui),
 ) -> (bool, Action) {
     super::icons::ensure_kit_icons();
-    solidcraft_ui_kit::Window::new(id, icon, title)
-        .fields()
-        .keep_open_on_escape()
-        .cards(cards(width))
-        .actions(footer.0, "", footer.1)
-        .show(ctx, true, body)
+    let window = solidcraft_ui_kit::Window::new(id, icon, title).cards(cards(width)).actions(footer.0, "", footer.1);
+    let window = if footer.0.is_empty() { window } else { window.fields() };
+    window.show(ctx, true, body)
 }
 
 /// Help and notes in a kit window wrap to its width: the kit's scope cuts
