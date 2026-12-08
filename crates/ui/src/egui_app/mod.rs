@@ -320,6 +320,7 @@ pub(crate) mod shell_window;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod shell_web;
 // #31: the 3D pass and repaint law both shells share.
+pub(crate) mod scene_gate;
 pub(crate) mod view_pass;
 // #5354: the view under the cards - the visible view's lens in the ground.
 pub(crate) mod view_lens;

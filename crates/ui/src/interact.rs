@@ -453,14 +453,18 @@ pub(crate) const GIZMO_OUTLINE_PX: f32 = 5.0;
 const AXIS_NAMES: [&str; 3] = ["X", "Y", "Z"];
 
 /// Triad extent for the current document (never smaller than 10 mm).
+/// The bounds are `model::solid_world_aabb`'s, each body's read from the
+/// frame cache (#5933: three uncached triangle walks a frame before).
 pub(crate) fn gizmo_len(state: &State) -> f64 {
-    let extent = model::solid_world_aabb(&state.world)
-        .map(|b| {
-            (b.max.x - b.min.x)
-                .max(b.max.y - b.min.y)
-                .max(b.max.z - b.min.z)
-        })
-        .unwrap_or(0.0);
+    let b = model::model_entities(&state.world)
+        .into_iter()
+        .filter_map(|(_, e)| crate::body_extent::world_bounds(state, &e))
+        .fold(crate::body_extent::Bounds::empty(), crate::body_extent::Bounds::union);
+    let extent = if b.any {
+        (b.max[0] - b.min[0]).max(b.max[1] - b.min[1]).max(b.max[2] - b.min[2])
+    } else {
+        0.0
+    };
     // #195: shorter - the triad marks the origin, it does not span the part.
     (extent * 0.15).max(8.0)
 }

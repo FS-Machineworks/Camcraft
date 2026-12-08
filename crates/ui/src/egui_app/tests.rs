@@ -73,6 +73,7 @@ mod generate_cancel;
 mod view_notices;
 mod frame_cost_caches;
 mod frame_cost_probe;
+mod orbit_frame_cost;
 mod display_mode_pick;
 mod pick_mode;
 mod spindle_row;
