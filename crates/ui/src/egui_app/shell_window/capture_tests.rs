@@ -16,7 +16,9 @@ fn harness() -> Harness<'static, State> {
                 .show(ui, |ui| {
                     panes::status(ui, state, &pal, None);
                 });
-            // #5955: the status message is a kit toast over the view.
+            // #5955: the status message is a kit toast over the view, in
+            // the kit's faces.
+            theme::apply(ui.ctx());
             let view = ui.available_rect_before_wrap();
             crate::egui_app::view_notices::paint(ui, view, view.bottom(), state);
         },
