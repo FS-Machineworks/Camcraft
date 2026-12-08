@@ -5083,7 +5083,10 @@ fn close_tool_shape_editor_keeps_the_tool() {
     // A library holder pick is a shape draft: it goes with the window.
     harness.state_mut().state.pick_library_holder("BT30 ER20");
     assert!(harness.state().state.tool_profile_ui.library.is_some());
-    harness.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").click();
+    // The status toast has a Close of its own; this test clicks the window's.
+    harness.state_mut().state.status.clear();
+    harness.run_steps(2);
+    harness.get_by_label("Close").click();
     harness.run_steps(2);
     let state = &harness.state().state;
     assert!(state.tool_shape_editor.is_none());
