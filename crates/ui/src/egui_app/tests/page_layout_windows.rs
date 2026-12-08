@@ -82,19 +82,18 @@ fn layout_window_tool_shape() {
         &["Body", "Holder profile", "Parametric", "Apply profile"],
     );
     assert!(h.query_by_label("Apply holder").is_none(), "the shape window has no holder library");
-    // Close is the window's fixed footer, under the shape.
+    // #5958: Close is the kit title row's button, above the shape.
     let win = h
         .query_all_by_role(egui::accesskit::Role::Window)
         .find(|n| n.accesskit_node().label().as_deref() == Some("Tool shape: EM-0600-4FL"))
         .expect("the shape window");
-    let close = win.get_by_label("Close");
+    let close = h
+        .get_all_by_role_and_label(egui::accesskit::Role::Button, crate::egui_app::layout::KIT_CLOSE)
+        .find(|b| win.rect().expand(1.0).contains_rect(b.rect()))
+        .expect("the title row's close button stands inside the shape window");
     assert!(
-        win.rect().contains_rect(close.rect()),
-        "Close {close:?} stands inside the shape window {win:?}"
-    );
-    assert!(
-        close.rect().top() > h.get_by_label("Apply profile").rect().top(),
-        "Close is the window's footer, under the profile controls"
+        close.rect().top() < h.get_by_label("Apply profile").rect().top(),
+        "Close is the title row's, above the profile controls"
     );
     // #2007 through #2397: the fixed frame keeps every door inside it.
     let win_rect = win.rect();
