@@ -39,7 +39,8 @@ pub(super) fn paint(ui: &mut Ui, view: Rect, state: &mut State) -> Option<Rect> 
     }
     let room = Rect::from_min_size(pos2(view.center().x - width * 0.5, view.top() + PAD), vec2(width, view.height() - 2.0 * PAD));
     let t = solidcraft_theme::Tokens::get();
-    let frame = Container::new(ui.ctx(), Surface::Toast).frame(ui.ctx(), t.panel, Side::Left);
+    // The kit's toast surface; its text sits inside the card's edge.
+    let frame = Container::new(ui.ctx(), Surface::Toast).frame(ui.ctx(), t.panel, Side::Left).inner_margin(egui::Margin::symmetric(12, 6));
     let inner = (width - frame.total_margin().sum().x).max(0.0);
     let mut card = ui.new_child(UiBuilder::new().max_rect(room).layout(egui::Layout::top_down(egui::Align::Min)));
     let (mut stop_generation, mut stop_import) = (false, false);
