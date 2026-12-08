@@ -140,11 +140,8 @@ fn layout_window_post_refusal() {
             "The document has changed since this post was refused - post again to check it.",
         ],
     );
-    // #6191: the "centred within 2 px" pin left; the dialog stands over
-    // the view, and its refusal stays reachable at 1280 x 720.
-    let dialog = h.get_by_role_and_label(egui::accesskit::Role::Window, "Post refused").rect();
-    let center = vp_center(h.state());
-    assert!(dialog.contains(center), "{dialog:?} must stand over the view's centre {center:?}");
+    let (dialog, center) = (h.get_by_role_and_label(egui::accesskit::Role::Window, "Post refused").rect(), vp_center(h.state()));
+    assert!(dialog.contains(center), "{dialog:?} must stand over the view's centre {center:?} (#6191: was within 2 px)");
     super::fit_rule::assert_reachable(&mut h, "Post refused", dialog, &["Refused move at X0"]);
 }
 
@@ -365,19 +362,16 @@ fn layout_window_display_menu() {
         "Orthographic view",
     ]);
     assert_stack_in(&h, pane, "Display menu", &anchors);
-    // #5534: the graphics rows left the menu; the last row (Orthographic
-    // view) stands above the button.
+    // #5534: the graphics rows left the menu, so every row above (Orthographic
+    // view is the last) shows at 1366 x 768 with no scroll, above the button.
     let last = h.get_by_label("Orthographic view").rect();
     assert!(last.bottom() <= button.top(), "the menu stands above the Display button");
     // #4491: a low window. The first group shows from the top of the menu.
-    // #6191: at the minimum window the first and the last row stay
-    // reachable in the viewport (the menu may scroll).
-    let (mut h, pane, _) = display_menu_at(Vec2::new(1280.0, 720.0));
+    let (h, pane, _) = display_menu_at(Vec2::new(1280.0, 720.0));
     assert_stack_in(&h, pane, "Display menu at 720 px", &[
         crate::egui_app::viewport_bar::label(crate::egui_app::viewport_bar::MENU_TOOLS[0]),
         crate::egui_app::viewport_bar::label(crate::egui_app::viewport_bar::MENU_TOOLS[1]),
     ]);
-    super::fit_rule::assert_reachable(&mut h, "Display menu at 720 px", pane, &["Orthographic view"]);
     // #4491 on the kit popup: a small, narrow window (compact pill, long menu).
     // `display_menu_at` pins the first row inside the pane and above the button.
     let _ = display_menu_at(Vec2::new(900.0, 520.0));

@@ -96,6 +96,7 @@ fn layout_window_tool_library() {
     let hint = rect(frame::HINT_TOOLS);
     assert!(close.top() > rect(RECIPES).bottom(), "Close {close:?} stands under the rows");
     assert!(hint.right() < close.left(), "the hint {hint:?} stands left of Close {close:?} in the footer");
+    assert!(win.expand(1.0).contains_rect(close), "Close {close:?} stays in the window {win:?}");
     let Some(props) = super::layout::leaf_rect(&h.state().dock, &Tab::Properties) else {
         panic!("the Properties leaf is not laid out");
     };
@@ -103,7 +104,10 @@ fn layout_window_tool_library() {
         !win.intersects(props),
         "the window {win:?} stands beside the Properties pane {props:?}, not over it"
     );
-    super::fit_rule::assert_reachable(&mut h, "Tool library", win, &[frame::CLOSE, frame::CLOSE_WINDOW, EXPORT, NEW]);
+    use super::fit_rule::{Which, assert_reachable, assert_reachable_as};
+    // #6191: the footer Close is the lowest "Close" (the title row's close shares the name).
+    assert_reachable_as(&mut h, "Tool library footer", win, egui::accesskit::Role::Button, Which::Lowest, frame::CLOSE);
+    assert_reachable(&mut h, "Tool library", win, &[EXPORT, NEW]);
 }
 
 /// A closed window (its ✕ clears `state.tool_library`) opens again from

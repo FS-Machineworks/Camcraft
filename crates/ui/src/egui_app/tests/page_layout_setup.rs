@@ -6,7 +6,8 @@
 //! Provenance: our own page law over the egui_kittest AccessKit tree; no
 //! HSMWorks material involved.
 
-use super::page_layout::{assert_page_layout, assert_page_reachable, page};
+use super::fit_rule::assert_page_reachable;
+use super::page_layout::{assert_page_layout, page};
 use super::*;
 use crate::state::SetupPage;
 

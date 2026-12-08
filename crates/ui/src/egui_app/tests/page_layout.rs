@@ -5,9 +5,7 @@
 //!
 //! Each page test asserts the coarse law only: the page's anchor widgets
 //! are in the Properties leaf and stack top to bottom in the given order.
-//! #6191: a page may scroll. Its primary actions pass the one fit rule
-//! (`fit_rule::reachable_at_min_window`, 1280 x 720) instead of a
-//! "starts above the leaf's bottom" pin.
+//! #6191: a page may scroll; its actions pass `fit_rule::assert_page_reachable`.
 //! The pages that also have a detailed layout test keep it:
 //! - Stock: `stock_size::the_stock_page_is_laid_out_in_groups_like_the_wcs_page`
 //! - setup Machine / Tool list / Settings / Fixtures: `machine_page`,
@@ -24,7 +22,7 @@
 //! HSMWorks material involved.
 
 
-use super::fit_rule::{Room, reachable_at_min_window};
+use super::fit_rule::assert_page_reachable;
 use super::structural::{at, at_where, painted};
 use super::*;
 use crate::state::SetupPage;
@@ -83,12 +81,6 @@ pub(super) fn assert_page_layout(h: &H, page: &str, anchors: &[&str]) {
         }
         last = Some((a, r.top()));
     }
-}
-
-/// #6191: the page's primary actions and refusals stay reachable in the
-/// Properties leaf at the minimum window (1280 x 720), scroll allowed.
-pub(super) fn assert_page_reachable(h: &mut H, page: &str, actions: &[&str]) {
-    reachable_at_min_window(h, &format!("{page} page"), Room::Leaf(Tab::Properties), actions);
 }
 
 /// Where the seeded shell's parts sit: the ribbon above the dock, the
@@ -183,7 +175,6 @@ fn layout_shell_light() {
 #[test]
 fn layout_page_stock() {
     let _g = snapshot_guard();
-    // #6191: at 1280 x 720, not in a 1100 px window; the body scrolls.
     let mut h = page(UiTarget::Stock);
     assert_page_layout(
         &h,
@@ -204,18 +195,15 @@ fn layout_page_wcs() {
         assert!(h.query_by_label(label).is_some(), "WCS feature table has {label}");
     }
     assert_page_layout(&h, "WCS", &["Turn X+", "Turn X-", "Level", "Bottom", "Pick markers in viewport", "NW", "SW"]);
-    // #870: the one "Set origin" sits in the footer; it and the compass's
-    // bottom row stay reachable.
+    // #870: the one "Set origin" sits in the footer; it and the grid stay reachable.
     assert_page_reachable(&mut h, "WCS", &["Set origin", "Pick origin", "SW"]);
 }
 
 #[test]
 fn layout_page_model() {
     let _g = snapshot_guard();
-    // #6191: at 1280 x 720 (was 724: #5889's kit card left Apply 3 points
-    // under the fold); the body scrolls to Apply.
     let mut h = page(UiTarget::Model("Block".into()));
-    // #1992: Set under its label.
+    // #1992: Set under its label. #6191: at 720 (was 724), the body scrolls to Apply.
     assert_page_layout(&h, "Model", &["Model: Block", "STEP facet budget (next import)", "Set", "Turn X+", "Turn Y-", "Apply"]);
     assert_page_reachable(&mut h, "Model", &["Set", "Apply"]);
 }
@@ -356,8 +344,7 @@ fn layout_page_setup_fixtures_mark() {
 
 /// The G-code viewer window: inside the screen, a line wider than the
 /// viewer stays on one row at the listing's left edge, and toggling trace
-/// keeps the window on the screen with its trace box reachable (#6191:
-/// was "the same size within 1 px").
+/// keeps the window on the screen with its trace box reachable (#6191).
 #[test]
 fn layout_window_gcode_wrap_and_trace() {
     let _g = snapshot_guard();

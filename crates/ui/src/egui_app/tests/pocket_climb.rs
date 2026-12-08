@@ -119,7 +119,8 @@ fn pocket_climb_milling_applies_once_and_undo_restores_the_original_value() {
 fn layout_page_pocket_feeds_climb_milling_is_reachable_at_1280x720() {
     // #6191: reachable at the minimum window, scroll allowed (was "fits").
     let mut h = pocket_feeds();
-    super::fit_rule::reachable_at_min_window(&mut h, "Pocket feeds", super::fit_rule::Room::Leaf(Tab::Properties), &[CLIMB]);
+    use super::fit_rule::{Room, Which, reachable_at_min_window_as};
+    reachable_at_min_window_as(&mut h, "Pocket feeds", Room::Leaf(Tab::Properties), Role::CheckBox, Which::Any, CLIMB);
     let caption = h.get_by_role_and_label(Role::Label, CLIMB).rect();
     let checkbox = h.get_by_role_and_label(Role::CheckBox, CLIMB).rect();
     assert!(
