@@ -28,7 +28,8 @@ pub(super) const TILTED_OPEN_SIDE: &str = "a whole-model 3D Pocket on a tilted (
 /// `leave` (the op's stock to leave) widens that band by itself: every
 /// level's centre area is the footprint shrunk by `r + leave`, so without
 /// it the start ring's disc overlaps the stock by the leave and no level
-/// is ever entered from the air.
+/// is ever entered from the air. #6124: with the footprint, whether stock
+/// stands beside the model ([`stock_beside`]), for [`uncut_beside`].
 #[allow(clippy::too_many_arguments)]
 pub(super) fn open_footprint(
     region: Region,
@@ -40,9 +41,9 @@ pub(super) fn open_footprint(
     r: f64,
     air: bool,
     leave: f64,
-) -> Result<Region, GenError> {
+) -> Result<(Region, bool), GenError> {
     if !source_built || !matches!(src, SrcRef::Entity(_)) {
-        return Ok(region);
+        return Ok((region, false));
     }
     if tilted {
         return Err(GenError::Invalid(TILTED_OPEN_SIDE.into()));
@@ -54,7 +55,8 @@ pub(super) fn open_footprint(
     };
     let band = machining3d::stock_band(r, air) + if air && leave.is_finite() { leave.max(0.0) } else { 0.0 };
     let footprint = machining3d::open_sides(&region, r, &keep_out, stock, band)?;
-    wall_reach(footprint, &region, &keep_out, stock, r, leave)
+    let beside = stock_beside(&region, source_built, src, stock)?;
+    Ok((wall_reach(footprint, &region, &keep_out, stock, r, leave)?, beside))
 }
 
 /// #6124: a level's cutter centre stands `r + leave` inside the footprint
@@ -110,11 +112,12 @@ pub(super) fn stock_beside(region: &Region, source_built: bool, src: &SrcRef, st
 /// [`machining3d::NO_LEVEL_ON_MODEL`] note) while stock stands beside it
 /// refuses by name: the stock there stays standing, and the op must
 /// never read ok. The moves built so far ride the refusal, display-only.
-pub(super) fn uncut_beside(path: &Toolpath, beside: bool) -> Result<(), GenError> {
+/// Otherwise the path passes through unchanged.
+pub(super) fn uncut_beside(path: Toolpath, beside: bool) -> Result<Toolpath, GenError> {
     let Some(note) = path.notes.iter().find(|n| n.starts_with(machining3d::NO_LEVEL_ON_MODEL)).filter(|_| beside) else {
-        return Ok(());
+        return Ok(path);
     };
-    Err(GenError::Invalid(format!("{note}, so the stock beside the model stays standing - use a smaller tool, or pick the area to clear")).with_ghost(path))
+    Err(GenError::Invalid(format!("{note}, so the stock beside the model stays standing - use a smaller tool, or pick the area to clear")).with_ghost(&path))
 }
 
 /// The width (mm) of the centre band the wall reach leaves beside the
@@ -199,9 +202,9 @@ mod law {
     #[test]
     fn a_tilted_whole_model_refuses_by_name() {
         let src = SrcRef::Entity("part".into());
-        let err = open_footprint(square(10.0), true, true, &src, &[], None, 3.0, false, 0.0).expect_err("a tilted whole model refuses");
+        let err = open_footprint(square(10.0), true, true, &src, &[], None, 3.0, false, 0.0).map(|(f, _)| f).expect_err("a tilted whole model refuses");
         assert!(err.to_string().contains("tilted (3+2) plane"), "{err}");
-        let picked = open_footprint(square(10.0), false, true, &src, &[], None, 3.0, false, 0.0).expect("a picked region stays as given");
+        let (picked, _) = open_footprint(square(10.0), false, true, &src, &[], None, 3.0, false, 0.0).expect("a picked region stays as given");
         assert!((picked.area().abs() - 400.0).abs() < 1e-6);
     }
 
@@ -224,7 +227,7 @@ mod law {
         let band = machining3d::stock_band(R, air) + if air { leave } else { 0.0 };
         let old = machining3d::open_sides(&sil, R, &Region::empty(), Some(stock), band).expect("old");
         let src = SrcRef::Entity("part".into());
-        let new = open_footprint(sil, true, false, &src, &[], Some(stock), R, air, leave).expect("new");
+        let (new, _) = open_footprint(sil, true, false, &src, &[], Some(stock), R, air, leave).expect("new");
         (old, new)
     }
 
@@ -311,10 +314,11 @@ mod law {
     #[test]
     fn the_uncut_note_refuses_only_with_stock_beside() {
         let mut path = Toolpath::default();
-        assert!(uncut_beside(&path, true).is_ok(), "no note: ok");
+        assert!(uncut_beside(path.clone(), true).is_ok(), "no note: ok");
         path.notes.push(format!("{}: test", machining3d::NO_LEVEL_ON_MODEL));
-        assert!(uncut_beside(&path, false).is_ok(), "the note alone, no stock beside: ok with the note");
-        let err = uncut_beside(&path, true).expect_err("the note and stock beside refuse");
+        let kept = uncut_beside(path.clone(), false).expect("the note alone, no stock beside: ok with the note");
+        assert_eq!(kept, path, "the path passes through unchanged");
+        let err = uncut_beside(path, true).expect_err("the note and stock beside refuse");
         assert!(err.to_string().contains("stock beside the model stays standing"), "{err}");
     }
 }

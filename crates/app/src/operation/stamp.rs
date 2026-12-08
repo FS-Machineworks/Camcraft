@@ -65,22 +65,6 @@ const fn skip_r_plane_salt() -> bool {
     false
 }
 
-#[cfg(test)]
-thread_local! {
-    /// Test seam (#6124): digest as a document saved before the salt did.
-    static SKIP_WALL_REACH_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-#[cfg(test)]
-fn skip_wall_reach_salt() -> bool {
-    SKIP_WALL_REACH_SALT.with(std::cell::Cell::get)
-}
-
-#[cfg(not(test))]
-const fn skip_wall_reach_salt() -> bool {
-    false
-}
-
 /// The digest at an explicit generator-output version - the test seam for
 /// the #3704 rule: version - 1 is the stamp a document saved before a bump
 /// carries.
@@ -206,13 +190,7 @@ fn stamp_full(
     if super::clearance_stock::reread_under_plane(params) && !skip_r_plane_salt() {
         h.write(b"drill-r-plane-prior-5766");
     }
-    // #6124: a whole-model 3D Pocket or Multi-Axis Rough that cut only
-    // above the model refuses now, and a thin stock margin widens its
-    // footprint; only those caches read Stale once (a picked area keeps
-    // its stamp: its footprint and its refusal law did not change).
-    if matches!(params, OpParams::Pocket3D { .. } | OpParams::MultiAxisRough { .. }) && matches!(src, SrcRef::Entity(_)) && !skip_wall_reach_salt() {
-        h.write(b"wall-reach-6124");
-    }
+    super::stamp_6124::write(src, params, &mut h); // #6124: whole-model 3D roughs
     // #3077: the cross drill's first rapid from the turret's index
     // position is judged now; only its caches read Stale once.
     if matches!(params, OpParams::Drill { cross, .. } if !cross.is_empty()) {
@@ -729,7 +707,3 @@ mod skin_tests;
 #[cfg(test)]
 #[path = "stamp_5681_tests.rs"]
 mod thin_stock_tests;
-
-#[cfg(test)]
-#[path = "stamp_6124_tests.rs"]
-mod wall_reach_tests;

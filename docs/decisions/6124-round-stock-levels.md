@@ -39,7 +39,8 @@
      the reach of the stock beside the other faces, never along the whole
      face. Those are air cuts. `a_flush_face_grows_only_near_its_corners`
      pins this.
-3. *Cache.* The stamp gets a scoped salt `wall-reach-6124` for a 3D
+3. *Cache.* The stamp gets a scoped salt `wall-reach-6124`
+   (`operation/stamp_6124.rs`, called from `stamp_full`) for a 3D
    Pocket or Multi-Axis Rough whose source is a model entity
    (`SrcRef::Entity`, `stamp_6124_tests`). Those caches read Stale once.
    An op with another source (the stock, picked faces, a sketch) keeps
@@ -88,6 +89,15 @@ the predrilled, picked-start and Do-not-touch ladders, and Multi-Axis
 Rough. Rotary Offset unwraps each level into the same ladder, but its
 stock beside the model has to be read in the unwrapped frame. It is
 #6168, a follow-up.
+
+**File sizes.** `stamp.rs` and `generate.rs` were already over the
+400-line limit. This PR leaves `generate.rs` with the same line count:
+`open_footprint` returns the stock-beside flag, and `uncut_beside` sits
+in the existing `Ok(path)` arm. `stamp.rs` grows by the one call line to
+`stamp_6124::write`; the salt and its test seam live in that module.
+`ladder.rs` (487 lines) grows by 5 lines: the meets-model reading and
+the three cut counts sit in the level loop itself. A split of the
+ladder is a larger change and waits for its own issue.
 
 **Known limit.** `stock_beside` reads the stock outline, not what earlier
 operations left. A whole-model pocket that runs after a contour has cleared
