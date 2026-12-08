@@ -47,12 +47,12 @@ pub(super) fn take_browser_result(ctx: &egui::Context, state: &mut State) {
         return;
     };
     match result {
-        Ok(()) => state.status = String::from("Update: Opened release notes in the browser"),
+        Ok(()) => *state.status = String::from("Update: Opened release notes in the browser"),
         Err(error) => {
             let fallback = visible_update(state)
                 .map(|u| u.release_notes_url.as_str())
                 .unwrap_or("https://github.com/NeoTech/Camcraft/releases");
-            state.status = format!("Update: Could not open the browser: {error}. Open {fallback}");
+            *state.status = format!("Update: Could not open the browser: {error}. Open {fallback}");
             diag_warn!("{}", state.status);
         }
     }

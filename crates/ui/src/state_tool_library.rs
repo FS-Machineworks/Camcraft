@@ -68,7 +68,7 @@ impl State {
         let written = tool_table::export(&self.world, format, unit)
             .and_then(|text| std::fs::write(path, text).map_err(|e| e.to_string()));
         match written {
-            Ok(()) => self.status = format!("tool library written to {}", path.display()),
+            Ok(()) => *self.status = format!("tool library written to {}", path.display()),
             Err(err) => self.refuse(ErrorScope::Tool, format!("tool library not exported: {err}")),
         }
     }
@@ -87,7 +87,7 @@ impl State {
                 let summary = command.report().summary();
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
-                self.status = summary;
+                *self.status = summary;
             }
             Err(err) => self.refuse(ErrorScope::Tool, format!("tool library not imported: {err}")),
         }

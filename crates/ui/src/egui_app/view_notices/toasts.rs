@@ -10,8 +10,8 @@
 //! standing post refusal's own status is told by its toast. A status
 //! longer than [`STATUS_CHARS`] is cut, with the whole text on hover and in
 //! its AccessKit node. The same words written again show again: each write
-//! of the status is a new string, and the toast keys on its text and its
-//! buffer.
+//! of the status bumps its serial (`StatusText`), and the toast keys on the
+//! words and the serial.
 //! Provenance: our own glue over the SolidCraft kit's public toast and
 //! `NoticeLifetime`; no HSMWorks material.
 
@@ -36,9 +36,9 @@ pub(crate) const RELEASE_NOTES: &str = "Release notes";
 #[derive(Clone, Default)]
 struct StatusToast {
     text: String,
-    /// The address of the status string it shows: a new write of the
-    /// same words is a new string.
-    key: usize,
+    /// The status's write serial when last seen: a new write of the same
+    /// words has a new serial.
+    key: u64,
     alert: bool,
     life: Option<NoticeLifetime>,
     closed: bool,
@@ -91,12 +91,12 @@ fn refusal(ui: &Ui, free: Rect, state: &mut State) -> Option<toast::Shown> {
 fn status(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
     let id = Id::unique("view-notices-status");
     let mut st: StatusToast = ui.ctx().data(|d| d.get_temp(id)).unwrap_or_default();
-    let key = state.status.as_ptr() as usize;
+    let key = state.status.serial();
     // New words, or the same words written again after the toast went.
-    if st.text != state.status || (st.key != key && (st.closed || st.expired)) {
+    if st.text != *state.status || (st.key != key && (st.closed || st.expired)) {
         let alert = status_alert::is_alert(state);
         let life = (!sticky(state)).then(|| NoticeLifetime::new(STATUS_SECONDS));
-        st = StatusToast { text: state.status.clone(), alert, life, ..StatusToast::default() };
+        st = StatusToast { text: state.status.to_string(), alert, life, ..StatusToast::default() };
     }
     st.key = key;
     let now = ui.input(|i| i.time);

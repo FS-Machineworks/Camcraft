@@ -56,7 +56,7 @@ impl State {
             None => color_vision_set(&self.world, stored.color_vision),
         }
         if !notes.is_empty() {
-            self.status = notes.join("; ");
+            *self.status = notes.join("; ");
         }
     }
 
@@ -112,7 +112,7 @@ impl State {
             theme_set(&self.world, &next);
             self.persist_prefs();
         }
-        self.status = format!("theme: {}", theme_label(&self.world));
+        *self.status = format!("theme: {}", theme_label(&self.world));
     }
 
     /// Choose the colour-vision remap, `select_theme`'s twin: the surface
@@ -128,7 +128,7 @@ impl State {
             color_vision_set(&self.world, next);
             self.persist_prefs();
         }
-        self.status = format!("colour vision: {}", next.label());
+        *self.status = format!("colour vision: {}", next.label());
     }
 
     /// #2428: spawn the once-per-day GitHub release check on native desktop startup.
@@ -213,7 +213,7 @@ impl State {
             self.refuse(ErrorScope::Setup, format!("cadmpeg path not kept: {why}"));
             return false;
         }
-        self.status = match path {
+        *self.status = match path {
             Some(p) => format!("cadmpeg path set: {p}"),
             None => "cadmpeg path cleared: an import searches PATH for cadmpeg".to_owned(),
         };

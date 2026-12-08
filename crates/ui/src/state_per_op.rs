@@ -30,7 +30,7 @@ impl State {
                 self.doc_version += 1;
                 self.pending.push_back(super::CommandKind::Select(Some(name.clone())));
                 self.ui_target = super::UiTarget::Operation(name.clone());
-                self.status = format!("{name} created for nominal inspection with no machining condition");
+                *self.status = format!("{name} created for nominal inspection with no machining condition");
             }
             Err(why) => self.refuse(ErrorScope::Operation, format!("Inspection opening refused: {why}")),
         }
@@ -45,7 +45,7 @@ impl State {
                 let name = cmd.name().to_owned();
                 self.history.execute(&self.world, cmd);
                 self.doc_version += 1;
-                self.status = format!("Imported DXF drawing {name}");
+                *self.status = format!("Imported DXF drawing {name}");
             }
             Err(why) => self.refuse(ErrorScope::Operation, format!("Drawing import refused: {why}")),
         }
@@ -63,7 +63,7 @@ impl State {
     }
 
     pub(crate) fn export_agie_inspection_to(&mut self, name: &str, path: &Path) {
-        self.status = match camcraft_app::operation::export_agie_inspection(&self.world, name, path) {
+        *self.status = match camcraft_app::operation::export_agie_inspection(&self.world, name, path) {
             Ok(r) => format!(
                 "{} {} • {} nominal spans • chain {} • {}",
                 r.review, path.display(), r.nominal_blocks, r.chain, r.setup
@@ -108,14 +108,14 @@ impl State {
                 self.post_refusal = None;
                 self.post_last_dir = Some(dir.clone());
                 let lines: usize = files.iter().map(|f| f.posted.lines).sum();
-                self.status = format!(
+                *self.status = format!(
                     "posted {} file(s), one per operation, {lines} lines in {} to {}",
                     files.len(),
                     posting::unit_word(self.units()),
                     dir.display()
                 );
                 if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {
-                    self.status = format!("{} - WARNING: {line}", self.status);
+                    *self.status = format!("{} - WARNING: {line}", self.status);
                 }
                 if let Some(first) = files.into_iter().next() {
                     let p = first.posted;
@@ -135,7 +135,7 @@ impl State {
             // Details and its Issues row, as the whole post has.
             Err(err) => {
                 let reason = err.to_string();
-                self.status = format!("post refused: {reason}");
+                *self.status = format!("post refused: {reason}");
                 self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, dir, reason));
             }
         }
@@ -151,9 +151,9 @@ impl State {
                 format!("{file} ({})", f.mount.setups.join(", "))
             })
             .collect();
-        self.status = format!("posted {} file(s) in {}, one per machine and post: {}", files.len(), posting::unit_word(self.units()), names.join("; "));
+        *self.status = format!("posted {} file(s) in {}, one per machine and post: {}", files.len(), posting::unit_word(self.units()), names.join("; "));
         if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {
-            self.status = format!("{} - WARNING: {line}", self.status);
+            *self.status = format!("{} - WARNING: {line}", self.status);
         }
         if let Some(first) = files.into_iter().next() {
             let p = first.posted;

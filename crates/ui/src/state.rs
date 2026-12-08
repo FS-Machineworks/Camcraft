@@ -1800,7 +1800,8 @@ pub enum TreeMenuTarget {
 pub struct State {
     pub world: World,
     pub history: History,
-    pub status: String,
+    /// The status message; each write bumps its serial (#5955).
+    pub status: crate::status_text::StatusText,
     /// Last successfully opened or saved project in this window.
     pub project_path: Option<PathBuf>,
     /// `project_path` is open read-only (`--read-only`, #3609): a save
@@ -2524,7 +2525,7 @@ impl State {
         State {
             world: new_world(),
             history: History::default(),
-            status,
+            status: status.into(),
             project_path: None,
             project_read_only: false,
             browser_build: cfg!(target_arch = "wasm32"),
@@ -2775,7 +2776,7 @@ impl State {
             Ok((command, _)) => {
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
-                self.status = String::from("stock fitted to models");
+                *self.status = String::from("stock fitted to models");
             }
             Err(err) => self.refuse(ErrorScope::Setup, err),
         }
@@ -2787,7 +2788,7 @@ impl State {
     /// A refused file drop (#1450): said on the status line, the document untouched.
     pub(crate) fn refuse_drop(&mut self, msg: String) {
         diag_warn!("{msg}");
-        self.status = msg;
+        *self.status = msg;
     }
 
     pub(crate) fn refuse(&mut self, scope: ErrorScope, msg: String) {
@@ -2950,7 +2951,7 @@ impl State {
             .as_ref()
             .is_some_and(|op| op.params == self.op_ui.params && op.area == self.op_ui.area);
         if unchanged {
-            self.status = String::from("parameters already applied - nothing changed");
+            *self.status = String::from("parameters already applied - nothing changed");
         } else {
             self.push_param_edit(name, live.is_some_and(|op| op.area != self.op_ui.area));
         }
@@ -3349,7 +3350,7 @@ impl State {
 
     pub(crate) fn close_operation_editor(&mut self, name: &str) {
         self.close_property_editor();
-        self.status = format!("closed operation {name}");
+        *self.status = format!("closed operation {name}");
     }
 
     /// Close the tool shape editor window and drop its shape drafts
@@ -3364,11 +3365,11 @@ impl State {
 
     pub(crate) fn copy_operation(&mut self, name: &str) {
         let Some(entity) = model::find_by_name(&self.world, name) else {
-            self.status = format!("copy failed: operation '{name}' was not found");
+            *self.status = format!("copy failed: operation '{name}' was not found");
             return;
         };
         let Some(operation) = model::operation_of(&self.world, &entity) else {
-            self.status = format!("copy failed: '{name}' is not an operation");
+            *self.status = format!("copy failed: '{name}' is not an operation");
             return;
         };
         let label = model::operation_label(&self.world, name, &entity);
@@ -3376,7 +3377,7 @@ impl State {
             label: label.clone(), operation,
             needs_review: model::operation_meta_of(&self.world, &entity).needs_review,
         });
-        self.status = format!("copied operation {label}");
+        *self.status = format!("copied operation {label}");
     }
 
     /// Names of the tool entities, in document order.
@@ -3588,7 +3589,7 @@ impl State {
             }
             if Instant::now() >= deadline {
                 self.abandon_imports();
-                self.status = String::from("import timed out");
+                *self.status = String::from("import timed out");
                 diag_warn!("settle: queued work did not finish before the deadline");
                 return;
             }
@@ -3664,7 +3665,7 @@ impl State {
                 // #3608: a new document has no file; a held Save is dropped.
                 self.save_guard = crate::save_guard::SaveGuard::default();
                 self.doc_version += 1;
-                self.status = String::from("new document");
+                *self.status = String::from("new document");
             }
             CommandKind::OpenProjectDialog => self.open_project_dialog(),
             CommandKind::OpenProjectFile(path) => self.open_project_path(path),
@@ -3698,7 +3699,7 @@ impl State {
             CommandKind::PostProgramFile(path) => self.post_program_path(path),
             CommandKind::PostProgramFolder(dir) => self.post_program_folder(dir),
             CommandKind::Undo => {
-                self.status = if self.history.undo(&self.world) {
+                *self.status = if self.history.undo(&self.world) {
                     self.doc_version += 1;
                     String::from("undo")
                 } else {
@@ -3706,7 +3707,7 @@ impl State {
                 };
             }
             CommandKind::Redo => {
-                self.status = if self.history.redo(&self.world) {
+                *self.status = if self.history.redo(&self.world) {
                     self.doc_version += 1;
                     String::from("redo")
                 } else {
@@ -3722,12 +3723,12 @@ impl State {
                             self.history.execute(&self.world, command);
                             done += 1;
                         }
-                        Err(err) => self.status = format!("delete failed: {err}"),
+                        Err(err) => *self.status = format!("delete failed: {err}"),
                     }
                 }
                 if done > 0 {
                     self.doc_version += 1;
-                    self.status = format!("deleted {done} model(s)");
+                    *self.status = format!("deleted {done} model(s)");
                 }
             }
             CommandKind::Select(name) => {
@@ -3746,7 +3747,7 @@ impl State {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
                     self.doc_version += 1;
-                    self.status = format!("deleted {name}");
+                    *self.status = format!("deleted {name}");
                 }
                 Err(err) => self.refuse(ErrorScope::Setup, format!("delete failed: {err}")),
             },
@@ -3767,7 +3768,7 @@ impl State {
                         if ops > 0 {
                             status.push_str(&format!(" - cutting data seeded on {ops} operation(s)"));
                         }
-                        self.status = status;
+                        *self.status = status;
                     }
                     Err(err) => self.refuse(ErrorScope::Setup, format!("stock material not set: {err}")),
                 }
@@ -3777,7 +3778,7 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = String::from(if on {
+                        *self.status = String::from(if on {
                             "the stock's source model is raw stock only"
                         } else {
                             "the stock's source model is judged as the part"
@@ -3790,7 +3791,7 @@ impl State {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
                     self.doc_version += 1;
-                    self.status = format!("units: {}", next.label());
+                    *self.status = format!("units: {}", next.label());
                 }
                 Err(err) => self.refuse(ErrorScope::Setup, format!("units not set: {err}")),
             },
@@ -3898,7 +3899,7 @@ impl State {
                         let n = command.number();
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = format!("tool {name} is now T{n}");
+                        *self.status = format!("tool {name} is now T{n}");
                     }
                     Err(err) => self.refuse(ErrorScope::Tool, format!("tool number not set: {err}")),
                 }
@@ -3924,7 +3925,7 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = format!("tool {name} updated");
+                        *self.status = format!("tool {name} updated");
                     }
                     Err(err) => self.refuse(ErrorScope::Tool, format!("tool not updated: {err}")),
                 }
@@ -3939,7 +3940,7 @@ impl State {
                     if tools + ops > 0 {
                         status.push_str(&format!(" - cutting data seeded on {tools} tool(s), {ops} operation(s)"));
                     }
-                    self.status = status;
+                    *self.status = status;
                 }
                 Err(err) => self.refuse(ErrorScope::Operation, format!("material not set: {err}")),
             },
@@ -3947,7 +3948,7 @@ impl State {
                 Ok(command) => {
                     let s = command.suggestion();
                     let u = self.units();
-                    self.status = format!(
+                    *self.status = format!(
                         "{name}: suggestion applied - {:.0} rpm, {} {}",
                         s.rpm,
                         units::feed(s.feed, u),
@@ -3962,7 +3963,7 @@ impl State {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
                     self.doc_version += 1;
-                    self.status = format!("deleted tool {name}");
+                    *self.status = format!("deleted tool {name}");
                 }
                 Err(err) => self.refuse(ErrorScope::Tool, format!("tool not deleted: {err}")),
             },
@@ -3978,7 +3979,7 @@ impl State {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
                     self.doc_version += 1;
-                    self.status = format!("operation {name} created");
+                    *self.status = format!("operation {name} created");
                 }
                 Err(err) => {
                     self.refuse(
@@ -3995,7 +3996,7 @@ impl State {
                         self.selection_version = self.selection_version.wrapping_add(1);
                         self.ui_target = UiTarget::Operation(name.clone());
                         self.doc_version += 1;
-                        self.status = format!("pasted operation {name}; generate its toolpath when ready");
+                        *self.status = format!("pasted operation {name}; generate its toolpath when ready");
                     }
                     Err(err) => self.refuse(ErrorScope::Operation, format!("paste failed: {err}")),
                 }
@@ -4005,7 +4006,7 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = format!("parameters updated for {name}");
+                        *self.status = format!("parameters updated for {name}");
                     }
                     Err(err) => {
                         self.refuse(
@@ -4020,7 +4021,7 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = if notes.is_empty() {
+                        *self.status = if notes.is_empty() {
                             format!("parameters updated for {name}")
                         } else {
                             format!("holes detected for {name}; {}", notes.join("; "))
@@ -4036,7 +4037,7 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = format!("parameters and boundary updated for {name}");
+                        *self.status = format!("parameters and boundary updated for {name}");
                     }
                     Err(err) => {
                         self.refuse(ErrorScope::Operation, format!("parameters not updated: {err}"));
@@ -4048,7 +4049,7 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = format!("coolant set to {} for {name}", coolant.label());
+                        *self.status = format!("coolant set to {} for {name}", coolant.label());
                     }
                     Err(err) => self.refuse(ErrorScope::Operation, format!("coolant not changed: {err}")),
                 }
@@ -4058,7 +4059,7 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = format!("after {name}: {}", after.label());
+                        *self.status = format!("after {name}: {}", after.label());
                     }
                     Err(err) => self.refuse(ErrorScope::Operation, format!("after-action not changed: {err}")),
                 }
@@ -4068,7 +4069,7 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = if suppressed {
+                        *self.status = if suppressed {
                             format!("{name} suppressed: left out of the posted program")
                         } else {
                             format!("{name} back in the posted program")
@@ -4091,7 +4092,7 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = format!("operation {name} retyped");
+                        *self.status = format!("operation {name} retyped");
                     }
                     Err(err) => {
                         self.refuse(
@@ -4107,7 +4108,7 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = format!("links updated for {name}");
+                        *self.status = format!("links updated for {name}");
                     }
                     Err(err) => {
                         self.refuse(ErrorScope::Operation, format!("links not updated: {err}"));
@@ -4119,7 +4120,7 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = format!("geometry selection updated for {name}");
+                        *self.status = format!("geometry selection updated for {name}");
                     }
                     Err(err) => {
                         self.refuse(
@@ -4133,7 +4134,7 @@ impl State {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
                     self.doc_version += 1;
-                    self.status = format!("deleted operation {name}");
+                    *self.status = format!("deleted operation {name}");
                 }
                 Err(err) => {
                     self.refuse(
@@ -4146,7 +4147,7 @@ impl State {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
                     self.doc_version += 1;
-                    self.status = format!("operation renamed to {label}");
+                    *self.status = format!("operation renamed to {label}");
                 }
                 Err(err) => self.refuse(ErrorScope::Operation, format!("rename failed: {err}")),
             },
@@ -4154,7 +4155,7 @@ impl State {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
                     self.doc_version += 1;
-                    self.status = format!("operation {name} moved");
+                    *self.status = format!("operation {name} moved");
                 }
                 Err(err) => self.refuse(ErrorScope::Operation, format!("reorder failed: {err}")),
             },
@@ -4162,7 +4163,7 @@ impl State {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
                     self.doc_version += 1;
-                    self.status = format!("marked {name} reviewed");
+                    *self.status = format!("marked {name} reviewed");
                 }
                 Err(err) => self.refuse(ErrorScope::Operation, format!("mark reviewed failed: {err}")),
             },
@@ -4178,7 +4179,7 @@ impl State {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
                     self.doc_version += 1;
-                    self.status = format!("cleared the toolpath of {name} - {} restores it", chord("Z"));
+                    *self.status = format!("cleared the toolpath of {name} - {} restores it", chord("Z"));
                 }
                 Err(err) => {
                     self.refuse(ErrorScope::Operation, format!("toolpath not cleared: {err}"))
@@ -4198,7 +4199,7 @@ impl State {
                         let made = command.name().to_owned();
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = format!("setup {made} created and active");
+                        *self.status = format!("setup {made} created and active");
                     }
                     Err(err) => {
                         self.refuse(ErrorScope::Setup, format!("setup not created: {err}"));
@@ -4210,7 +4211,7 @@ impl State {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
                     self.doc_version += 1;
-                    self.status = format!("deleted setup {name}");
+                    *self.status = format!("deleted setup {name}");
                 }
                 Err(err) => {
                     self.refuse(ErrorScope::Setup, format!("setup not deleted: {err}"));
@@ -4221,7 +4222,7 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = match &name {
+                        *self.status = match &name {
                             Some(n) => format!("setup {n} active"),
                             None => "active-setup cursor cleared".to_owned(),
                         };
@@ -4237,7 +4238,7 @@ impl State {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
                         let word = camcraft_app::setup::wcs_name(&self.world, Some(&setup));
-                        self.status = format!("{setup} WCS posts as {word}");
+                        *self.status = format!("{setup} WCS posts as {word}");
                     }
                     Err(err) => {
                         self.refuse(ErrorScope::Setup, format!("work offset not changed: {err}"));
@@ -4259,7 +4260,7 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = match camcraft_app::setup_relative::describe(&self.world, &setup) {
+                        *self.status = match camcraft_app::setup_relative::describe(&self.world, &setup) {
                             Some(words) => format!("{setup}: {words}"),
                             None => format!("{setup} is no longer placed relative to another setup"),
                         };
@@ -4275,7 +4276,7 @@ impl State {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
                         let words = camcraft_app::setup_stock::describe(&self.world, &setup).unwrap_or_default();
-                        self.status = format!("{setup} stock: {words}");
+                        *self.status = format!("{setup} stock: {words}");
                     }
                     Err(err) => {
                         self.refuse(ErrorScope::Setup, format!("stock source not changed: {err}"));
@@ -4289,7 +4290,7 @@ impl State {
                             let label = camcraft_app::setup::wcs_label(&self.world, Some(&setup));
                             self.history.execute(&self.world, command);
                             self.doc_version += 1;
-                            self.status = format!(
+                            *self.status = format!(
                                 "{setup} {label} origin placed: {:.3} {:.3} {:.3} (rotation kept)",
                                 location.pos.x,
                                 location.pos.y,
@@ -4310,7 +4311,7 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = format!(
+                        *self.status = format!(
                             "moved {name} to {}",
                             setup.as_deref().map_or_else(
                                 || "the first setup".to_owned(),
@@ -4329,7 +4330,7 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = match &setup {
+                        *self.status = match &setup {
                             Some(s) => format!("marked {name} as {s}'s fixture"),
                             None => format!("marked {name} as a fixture"),
                         };
@@ -4343,7 +4344,7 @@ impl State {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
                     self.doc_version += 1;
-                    self.status = format!("unmarked {name} - the solid is a plain model again");
+                    *self.status = format!("unmarked {name} - the solid is a plain model again");
                 }
                 Err(err) => {
                     self.refuse(ErrorScope::Setup, format!("fixture not unmarked: {err}"));
@@ -4353,7 +4354,7 @@ impl State {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
                     self.doc_version += 1;
-                    self.status = format!("unlinked {name} - its file is no longer checked");
+                    *self.status = format!("unlinked {name} - its file is no longer checked");
                 }
                 Err(err) => self.refuse_drop(format!("not unlinked: {err}")),
             },
@@ -4362,7 +4363,7 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        self.status = if fixed {
+                        *self.status = if fixed {
                             format!("{name} is fixed - it does not turn with the part")
                         } else {
                             format!("{name} turns with the part")
@@ -4382,7 +4383,7 @@ impl State {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
                     self.doc_version += 1;
-                    self.status = format!("deleted fixture {name}");
+                    *self.status = format!("deleted fixture {name}");
                 }
                 Err(err) => {
                     self.refuse(ErrorScope::Setup, format!("fixture not deleted: {err}"));
@@ -4427,7 +4428,7 @@ impl State {
                             pitch_deg,
                             yaw_deg,
                         };
-                        self.status = with_warning(format!("moved {name}"), warning);
+                        *self.status = with_warning(format!("moved {name}"), warning);
                     }
                     Err(err) => self.refuse(ErrorScope::Setup, format!("part not moved: {err}")),
                 }
@@ -4442,7 +4443,7 @@ impl State {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
                         self.repair_ui.last = Some((name.clone(), summary.clone()));
-                        self.status = format!("repaired {name}: {summary}");
+                        *self.status = format!("repaired {name}: {summary}");
                     }
                     Err(err) => self.refuse(ErrorScope::Setup, format!("{name} not repaired: {err}")),
                 }
@@ -4583,7 +4584,7 @@ impl State {
                 projection: self.cam.projection,
                 ..Camera::default().with_frame(self.cam.frame)
             };
-            self.status = String::from("nothing to frame");
+            *self.status = String::from("nothing to frame");
             return;
         }
         let center = std::array::from_fn(|i| (min[i] + max[i]) * 0.5);
@@ -4606,7 +4607,7 @@ impl State {
         // #5955: one import worker at most - a cancelled one that has not
         // stopped yet keeps the next import waiting.
         if self.import_rx.is_some() || self.import_draining() {
-            self.status = format!("queued {} for import", file_label(&path));
+            *self.status = format!("queued {} for import", file_label(&path));
             self.import_queue.push_back(path);
             return;
         }
@@ -4614,7 +4615,7 @@ impl State {
     }
 
     fn begin_import(&mut self, path: PathBuf) {
-        self.status = format!("importing {}…", file_label(&path));
+        *self.status = format!("importing {}…", file_label(&path));
         self.import_file = Some(path.clone());
         self.import_started = Some(Instant::now());
         let (tx, rx) = mpsc::channel();
@@ -4623,7 +4624,7 @@ impl State {
         // #1874: the unit chosen for a STEP file that states none.
         let units = self.take_step_units(&path);
         if let (Some(b), false) = (budget, self.step_budget.explicit) {
-            self.status = format!("importing {} under its recorded STEP facet budget of {b}…", file_label(&path));
+            *self.status = format!("importing {} under its recorded STEP facet budget of {b}…", file_label(&path));
         }
         let worker = ImportWorker::new();
         let (stop, ended) = (worker.stop.clone(), worker.ended.clone());
@@ -4680,7 +4681,7 @@ impl State {
                 self.import_stop = None;
                 let file = self.import_file.take().map_or_else(|| "The model".to_owned(), |p| Self::file_name(&p));
                 self.import_started = None;
-                self.status = String::from("import failed: worker lost");
+                *self.status = String::from("import failed: worker lost");
                 // #5955: the failure is told in the Issues card and a notice.
                 self.import_failure = Some(crate::egui_app::import_failure::ImportFailure::new(
                     file,
@@ -4702,7 +4703,7 @@ impl State {
                     .import_file
                     .as_deref()
                     .map_or_else(|| "model".to_string(), file_label);
-                self.status = format!("importing {label}… {secs:.0}s");
+                *self.status = format!("importing {label}… {secs:.0}s");
             }
         }
         if self.import_rx.is_none()
@@ -4778,11 +4779,11 @@ impl State {
                     // Reported, never silently dropped (B's law, kept
                     // through C's swap path): the first note rides the
                     // status line beside the theme's name.
-                    self.status = format!("theme: {} - {}", theme_label(&self.world), notes[0]);
+                    *self.status = format!("theme: {} - {}", theme_label(&self.world), notes[0]);
                 }
             }
             Err(why) => {
-                self.status = format!("theme refused: {why} (keeping the current look)");
+                *self.status = format!("theme refused: {why} (keeping the current look)");
             }
         }
     }
@@ -4852,13 +4853,13 @@ impl State {
                 self.history.mark_clean();
                 self.doc_version += 1;
                 // #342: what a migration changed is said, never silent.
-                self.status = if notes.is_empty() {
+                *self.status = if notes.is_empty() {
                     format!("opened {}", path.display())
                 } else {
                     format!("opened {} - {}", path.display(), notes.join("; "))
                 };
             }
-            Err(err) => self.status = format!("open failed: {}: {err}", path.display()),
+            Err(err) => *self.status = format!("open failed: {}: {err}", path.display()),
         }
     }
 
@@ -4951,7 +4952,7 @@ impl State {
                 self.post_refusal = None;
                 if !posted.bundle_files.is_empty() {
                     self.post_view = None;
-                    self.status = format!(
+                    *self.status = format!(
                         "Agie Wire EDM job prepared in {} ({} controller files, zero working steps)",
                         path.display(), posted.bundle_files.len()
                     );
@@ -4963,7 +4964,7 @@ impl State {
                     }
                     return;
                 }
-                self.status = format!(
+                *self.status = format!(
                     "posted {} op(s), {} lines in {} to {}",
                     posted.ops,
                     posted.lines,
@@ -4974,7 +4975,7 @@ impl State {
                 // only on its generator-time verdicts - and says so on
                 // the status line, never silently.
                 if let Some(line) = &posted.not_judged {
-                    self.status = format!("{} - WARNING: {line}", self.status);
+                    *self.status = format!("{} - WARNING: {line}", self.status);
                 }
                 // The viewer shows what the gate just wrote - text and
                 // positions from the same engine run, so highlighting a
@@ -4996,7 +4997,7 @@ impl State {
             // status line is overwritten by the next click or command.
             Err(err) => {
                 let reason = err.to_string();
-                self.status = format!("post refused: {reason}");
+                *self.status = format!("post refused: {reason}");
                 self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, path, reason));
             }
         }
@@ -5013,7 +5014,7 @@ impl State {
             _ => match camcraft_app::stock_view::field_view(&self.world) {
                 Ok(fv) => std::sync::Arc::new(fv),
                 Err(err) => {
-                    self.status = format!("stock export refused: {err}");
+                    *self.status = format!("stock export refused: {err}");
                     return;
                 }
             },
@@ -5021,13 +5022,13 @@ impl State {
         let (bytes, n) = match self.stock_mesh.get(&fv).and_then(|m| camcraft_app::stock_export::file_bytes(&m)) {
             Ok(b) => b,
             Err(err) => {
-                self.status = format!("stock export refused: {err}");
+                *self.status = format!("stock export refused: {err}");
                 return;
             }
         };
         match std::fs::write(&path, bytes) {
-            Ok(()) => self.status = format!("machined stock: {n} facets written to {}", path.display()),
-            Err(err) => self.status = format!("stock export write failed: {err}"),
+            Ok(()) => *self.status = format!("machined stock: {n} facets written to {}", path.display()),
+            Err(err) => *self.status = format!("stock export write failed: {err}"),
         }
     }
 
@@ -5048,13 +5049,13 @@ impl State {
         }
         match std::fs::write(&path, out) {
             Ok(()) => {
-                self.status = format!(
+                *self.status = format!(
                     "{} setup sheet(s) written to {}",
                     sheets.len(),
                     path.display()
                 )
             }
-            Err(err) => self.status = format!("sheet write failed: {err}"),
+            Err(err) => *self.status = format!("sheet write failed: {err}"),
         }
     }
 }

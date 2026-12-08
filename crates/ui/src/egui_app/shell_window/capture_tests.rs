@@ -31,7 +31,7 @@ fn report_request(ctx: &egui::Context) -> Request {
 #[test]
 fn failed_readback_reaches_visible_status_without_copying_an_image() {
     let mut h = harness();
-    h.state_mut().status = "copying the whole window".to_owned();
+    *h.state_mut().status = "copying the whole window".to_owned();
     let mut capture = Capture::new();
     capture.in_flight.store(true, Ordering::Release);
     capture.shot_since = Some(Instant::now());
@@ -77,7 +77,7 @@ fn cancelled_map_uses_the_real_callback_failure_path() {
     // device loss and requires no permanent fault-injection option.
     buffer.unmap();
     capture.pump(&gpu.device);
-    h.state_mut().status = "copying the whole window".to_owned();
+    *h.state_mut().status = "copying the whole window".to_owned();
     capture.drain(h.state_mut());
     h.step();
     assert_eq!(
@@ -105,7 +105,7 @@ fn foreign_failure_preserves_status_and_closed_report_still_gets_its_failure() {
             "Screenshot: picture was not copied - the text report is complete",
         ),
     ] {
-        h.state_mut().status = "keep me".to_owned();
+        *h.state_mut().status = "keep me".to_owned();
         capture.shot_since = Some(Instant::now());
         complete(&capture.tx, &capture.in_flight, vec![request], None);
         capture.drain(h.state_mut());
@@ -196,7 +196,7 @@ fn timeout_discards_late_replies_without_releasing_a_fresh_shot() {
         let fresh = capture
             .begin(&gpu.device, [2, 2], wgpu::TextureFormat::Rgba8UnormSrgb)
             .expect("fresh shot");
-        state.status = "fresh request".to_owned();
+        *state.status = "fresh request".to_owned();
         complete(&old.tx, &old.in_flight, old.requests.clone(), image);
         capture.drain(&mut state);
         assert_eq!(state.status, "fresh request");

@@ -105,7 +105,7 @@ impl State {
     /// #5955: a failed import says so on the status, in the Issues card
     /// and in the kit's notice; the document is unchanged.
     fn import_failed(&mut self, file: Option<&std::path::Path>, reason: String) {
-        self.status = format!("import refused: {reason}");
+        *self.status = format!("import refused: {reason}");
         let file = file.map_or_else(|| "The model".to_owned(), Self::file_name);
         self.import_failure = Some(crate::egui_app::import_failure::ImportFailure::new(file, reason));
     }
@@ -130,7 +130,7 @@ impl State {
             return;
         }
         let name = file.as_deref().map_or_else(|| "the model".to_owned(), Self::file_name);
-        self.status = format!("import of {name} cancelled - the document is unchanged");
+        *self.status = format!("import of {name} cancelled - the document is unchanged");
         diag_info!("import: cancelled ({name}, {queued} queued dropped)");
         // The questions that waited behind this import are not lost.
         self.promote_step_units_question();
@@ -201,7 +201,7 @@ impl State {
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
                 self.note_recent_model(file);
-                self.status = match binding {
+                *self.status = match binding {
                     Some(setup) => {
                         format!("{verb}; marked as {setup}'s fixture{changed}")
                     }
@@ -240,7 +240,7 @@ impl State {
                     self.history.execute(&self.world, update);
                     self.doc_version += 1;
                     self.note_recent_model(file);
-                    self.status = format!(
+                    *self.status = format!(
                         "{}{changed}",
                         timed_import_status(
                             secs,
@@ -259,7 +259,7 @@ impl State {
             self.history.execute(&self.world, command);
             self.doc_version += 1;
             self.note_recent_model(file);
-            self.status = format!(
+            *self.status = format!(
                 "{}{changed}",
                 timed_import_status(secs, &format!("imported {name}"), "")
             );
@@ -269,7 +269,7 @@ impl State {
                 .map(|chord| (entity, chord))
         }) {
             let said = camcraft_app::mesh_open::summary(&self.world, &entity, chord);
-            self.status = format!("{} - {said}", self.status);
+            *self.status = format!("{} - {said}", self.status);
         }
     }
 }

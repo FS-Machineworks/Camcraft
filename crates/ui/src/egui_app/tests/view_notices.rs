@@ -86,14 +86,14 @@ fn a_failed_import_lands_in_the_issues_card_and_its_notice() {
 fn an_ordinary_status_toast_goes_and_a_refusal_stays_until_closed() {
     let mut h = shell_harness();
     h.run();
-    h.state_mut().state.status = "saved part.camproj".to_owned();
+    *h.state_mut().state.status = "saved part.camproj".to_owned();
     h.run_steps(2);
     assert!(shows(&h, "saved part.camproj"), "the status shows as a toast");
     // The harness clock steps a quarter second a frame.
     let past = (STATUS_SECONDS * 4.0) as usize + 8;
     h.run_steps(past);
     assert!(!shows(&h, "saved part.camproj"), "an ordinary status goes by itself");
-    h.state_mut().state.status = "import refused: the file has no solid".to_owned();
+    *h.state_mut().state.status = "import refused: the file has no solid".to_owned();
     h.run_steps(past);
     assert!(shows(&h, "import refused: the file has no solid"), "a refusal never times out");
     // A refusal reads with its "! " marker; its close ends it.
@@ -111,7 +111,7 @@ fn a_long_status_is_cut_in_its_toast_and_whole_for_accesskit() {
     let mut h = shell_harness();
     h.run();
     let long = format!("saved {}", "x".repeat(400));
-    h.state_mut().state.status = long.clone();
+    *h.state_mut().state.status = long.clone();
     h.run_steps(2);
     let shown = painted(&h).into_iter().map(|(t, _)| t).find(|t| t.starts_with("saved xxx")).expect("the toast paints the status");
     assert!(shown.ends_with('\u{2026}') && shown.chars().count() < long.chars().count(), "a long status is cut: {}", shown.len());
@@ -143,20 +143,20 @@ fn the_same_refusal_written_again_after_its_close_shows_again() {
     let mut h = shell_harness();
     h.run();
     let why = "cannot add an operation: no tool in the library";
-    h.state_mut().state.status = why.to_owned();
+    *h.state_mut().state.status = why.to_owned();
     h.run_steps(2);
     assert!(shows(&h, why), "the refusal shows");
     close_status_toast(&mut h);
     assert!(!shows(&h, why), "its close ends it");
     // The same refusal again (a new write of the same words).
-    h.state_mut().state.status = why.to_owned();
+    *h.state_mut().state.status = why.to_owned();
     h.run_steps(2);
     assert!(shows(&h, why), "a repeated refusal is never silent");
     // And an ordinary message again after it went by itself.
-    h.state_mut().state.status = "saved part.camproj".to_owned();
+    *h.state_mut().state.status = "saved part.camproj".to_owned();
     h.run_steps(past());
     assert!(!shows(&h, "saved part.camproj"), "gone after its lifetime");
-    h.state_mut().state.status = "saved part.camproj".to_owned();
+    *h.state_mut().state.status = "saved part.camproj".to_owned();
     h.run_steps(2);
     assert!(shows(&h, "saved part.camproj"), "the next save says so again");
 }
@@ -166,7 +166,7 @@ fn a_status_with_a_warning_stays_until_it_is_closed() {
     let mut h = shell_harness();
     h.run();
     for said in ["moved Block - warning: it overlaps Fixture1 by 2.000 mm", "posted 1 file(s) to out - WARNING: the stock was not judged"] {
-        h.state_mut().state.status = said.to_owned();
+        *h.state_mut().state.status = said.to_owned();
         h.run_steps(past());
         assert!(shows(&h, said), "a warning does not go by itself: {said}");
         close_status_toast(&mut h);
@@ -180,11 +180,11 @@ fn a_status_is_cut_at_its_limit_and_not_before() {
     h.run();
     let whole = format!("saved {}", "y".repeat(STATUS_CHARS - 6));
     assert_eq!(whole.chars().count(), STATUS_CHARS);
-    h.state_mut().state.status = whole.clone();
+    *h.state_mut().state.status = whole.clone();
     h.run_steps(2);
     assert!(shows(&h, &whole), "a status of the limit shows whole");
     let over = format!("{whole}z");
-    h.state_mut().state.status = over.clone();
+    *h.state_mut().state.status = over.clone();
     h.run_steps(2);
     let cut = format!("{whole}\u{2026}");
     assert!(shows(&h, &cut), "one more character is cut at the limit");
@@ -196,10 +196,10 @@ fn an_ordinary_status_waits_behind_a_running_import_and_a_refusal_does_not() {
     h.run();
     let (_tx, rx) = mpsc::channel();
     let _flags = h.state_mut().state.import_with_for_test(std::path::PathBuf::from("bracket.step"), rx);
-    h.state_mut().state.status = "saved part.camproj".to_owned();
+    *h.state_mut().state.status = "saved part.camproj".to_owned();
     h.run_steps(2);
     assert!(!shows(&h, "saved part.camproj"), "the progress row speaks while the import runs");
-    h.state_mut().state.status = "cannot add an operation: no tool".to_owned();
+    *h.state_mut().state.status = "cannot add an operation: no tool".to_owned();
     h.run_steps(2);
     assert!(shows(&h, "cannot add an operation: no tool"), "a refusal shows during an import");
 }
@@ -210,10 +210,10 @@ fn a_refused_posts_status_is_its_toast_and_another_refusal_still_shows() {
     h.run();
     let refusal = crate::egui_app::post_refusal::PostRefusal::new(&h.state().state, std::path::PathBuf::from("out.nc"), "the tool collides".to_owned());
     h.state_mut().state.post_refusal = Some(refusal);
-    h.state_mut().state.status = "post refused: the tool collides".to_owned();
+    *h.state_mut().state.status = "post refused: the tool collides".to_owned();
     h.run_steps(2);
     assert!(!shows(&h, "post refused: the tool collides"), "the standing refusal's status is told by its own toast");
-    h.state_mut().state.status = "post refused: the holder collides".to_owned();
+    *h.state_mut().state.status = "post refused: the holder collides".to_owned();
     h.run_steps(2);
     assert!(shows(&h, "post refused: the holder collides"), "a refusal with another reason is not hidden");
 }
@@ -272,7 +272,7 @@ fn a_document_switch_stops_a_running_import() {
 fn the_pointer_on_a_status_toast_holds_it() {
     let mut h = shell_harness();
     h.run();
-    h.state_mut().state.status = "saved part.camproj".to_owned();
+    *h.state_mut().state.status = "saved part.camproj".to_owned();
     h.run_steps(2);
     h.get_by_label("saved part.camproj").hover();
     h.run_steps(past());
@@ -295,4 +295,21 @@ fn the_progress_card_keeps_its_cancel_in_a_narrow_view() {
     h.get_by_label(CANCEL).click();
     h.run_steps(2);
     assert!(!h.state().state.gen_jobs.busy(), "Cancel works in a narrow view");
+}
+
+#[test]
+fn the_same_words_written_twice_with_a_drop_between_show_again() {
+    let mut h = shell_harness();
+    h.run();
+    let said = "saved part.camproj";
+    *h.state_mut().state.status = said.to_owned();
+    h.run_steps(past());
+    assert!(!shows(&h, said), "gone after its lifetime");
+    // The old string is dropped and the same words are written again in
+    // the same frame: its buffer may come back from the allocator, the
+    // write serial does not.
+    *h.state_mut().state.status = String::new();
+    *h.state_mut().state.status = said.to_owned();
+    h.run_steps(2);
+    assert!(shows(&h, said), "a second write of the same words is a new message");
 }

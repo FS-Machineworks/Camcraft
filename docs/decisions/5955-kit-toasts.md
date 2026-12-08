@@ -11,8 +11,10 @@ show through the SolidCraft kit, over the view (`egui_app/view_notices`):
   it. A message that carries a warning ("warning:" or "WARNING", e.g. an
   interpenetration after a move, or a post whose stock was not judged) has
   no lifetime too. The same words written to the status again show again:
-  each write is a new string, and the toast keys on the words and the
-  string's buffer, so a repeated refusal is never silent. The status strip keeps its chips, the Report and Debug info doors,
+  `State::status` is a `StatusText`, whose every write (an assignment
+  through `*status = ...`, `+=`, `push_str`, a `&mut String` handed on)
+  goes through `DerefMut` and bumps a write serial; the toast keys on the
+  words and the serial, so a repeated refusal is never silent. The status strip keeps its chips, the Report and Debug info doors,
   the MCP note and the "Regenerate all stale" button; its text line, its
   alert band and its "Copy message" menu are gone. A status longer than
   240 characters is cut in its toast, with the whole text on the hover of
@@ -84,8 +86,9 @@ issue), and its text is in the Issues card.
 - A cancel point inside the STL and OBJ readers: they are streaming reads
   of one file; their result is discarded, and the next import waits for
   them.
-- A per-write status counter: the status is written in about 430 places;
-  the toast keys on each write's string instead.
+- Keying the toast on the status string's buffer address: an allocator
+  can hand a freed buffer back for the same words, and the repeat would be
+  silent. The serial is exact.
 - An activity sweep for a generation without a step count: the kit meter
   has none; it stays empty and the words give the step count.
 - Kit text ids in `layout/kit_text.rs`: this change passes its words as
