@@ -239,6 +239,7 @@ fn the_confirm_child_deletes_when_picked_by_name() {
 /// The submenu's children are named for a screen reader: buttons, live.
 #[test]
 fn the_decision_children_have_accessible_names() {
+    use egui_kittest::kittest::NodeT;
     let mut h = shell_harness();
     h.run_steps(2);
     h.get_by_label("Browser: EM-0600-4FL").click_secondary();
