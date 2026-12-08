@@ -91,7 +91,7 @@ fn reach<S>(h: &mut Harness<'_, S>, who: &str, room: egui::Rect, label: &str, ro
     assert!(!ids.is_empty(), "{who}: no widget labelled {label:?} (#6191 rule)");
     for id in &ids {
         // Scroll to it the way the wheel or the keyboard focus moves a body.
-        if let Some(n) = h.query_all_by_label_contains(label).find(|n| n.accesskit_node().id() == *id) {
+        if let Some(n) = h.query_all_by_label_contains(label).find(|n| n.accesskit_node().locate().0 == *id) {
             n.scroll_to_me();
         }
         h.run_steps(3);
@@ -99,7 +99,7 @@ fn reach<S>(h: &mut Harness<'_, S>, who: &str, room: egui::Rect, label: &str, ro
             return;
         }
     }
-    let rects: Vec<egui::Rect> = h.query_all_by_label_contains(label).filter(|n| ids.contains(&n.accesskit_node().id())).map(|n| n.rect()).collect();
+    let rects: Vec<egui::Rect> = h.query_all_by_label_contains(label).filter(|n| ids.contains(&n.accesskit_node().locate().0)).map(|n| n.rect()).collect();
     panic!("{who}: {label:?} {rects:?} is not reachable whole in {room:?} at {:?}, even after a scroll (#6191 rule)", screen.size());
 }
 
@@ -108,12 +108,12 @@ fn reach<S>(h: &mut Harness<'_, S>, who: &str, room: egui::Rect, label: &str, ro
 fn candidates<S>(h: &Harness<'_, S>, label: &str, role: Option<Role>, copy: Which) -> Vec<NodeId> {
     let fits = |r: Role| role.is_none_or(|want| want == r);
     let mut found: Vec<(NodeId, f32)> =
-        h.query_all_by_label(label).filter(|n| fits(n.accesskit_node().role())).map(|n| (n.accesskit_node().id(), n.rect().top())).collect();
+        h.query_all_by_label(label).filter(|n| fits(n.accesskit_node().role())).map(|n| (n.accesskit_node().locate().0, n.rect().top())).collect();
     if found.is_empty() {
         found = h
             .query_all_by_label_contains(label)
             .filter(|n| fits(n.accesskit_node().role()))
-            .map(|n| (n.accesskit_node().id(), n.rect().top()))
+            .map(|n| (n.accesskit_node().locate().0, n.rect().top()))
             .collect();
     }
     if let Which::Lowest = copy {
@@ -127,7 +127,7 @@ fn candidates<S>(h: &Harness<'_, S>, label: &str, role: Option<Role>, copy: Whic
 /// its interact rect (its rect cut by the clip rect of its scroll area,
 /// footer band or window) holds its rect.
 fn seen_whole<S>(h: &Harness<'_, S>, id: NodeId, label: &str, room: egui::Rect) -> bool {
-    let Some(r) = h.query_all_by_label_contains(label).find(|n| n.accesskit_node().id() == id).map(|n| n.rect()) else {
+    let Some(r) = h.query_all_by_label_contains(label).find(|n| n.accesskit_node().locate().0 == id).map(|n| n.rect()) else {
         return false;
     };
     if !r.is_positive() || !room.contains_rect(r) {
