@@ -221,29 +221,6 @@ fn thread_mills_round_trip_through_the_tool_json_and_the_project_file() {
     assert_eq!(model::operation_of(&loaded, &e).expect("operation").params, params);
 }
 
-/// #6125: an M8 hole modelled at its minor wall under the step `profile`
-/// draws, its record as recognition reads it, tap-drilled under the
-/// minor ahead (to `DRILL_FLOOR`) and threaded to `FLOOR`: the thread
-/// generate's result.
-fn stepped_thread(profile: &[(f64, f64)]) -> (World, Result<Toolpath, String>) {
-    let mesh = disc_with_profile(profile);
-    let rec = camcraft_app::drilling::recognize(&mesh.facets).first().cloned().expect("the hole is recognised");
-    let (world, mut history) = bare_world_of(mesh, &[(MULTI, catalog_tool(MULTI))]);
-    drill_ahead(&world, &mut history, tap_drill_for(R_M8), DRILL_FLOOR);
-    let mut params = thread(R_M8, None, ThreadHand::Right, true);
-    if let OpParams::Thread { holes, .. } = &mut params {
-        *holes = vec![camcraft_app::drilling::Hole { floor_z: FLOOR, ..rec }];
-    }
-    let op = CreateOperation::new(&world, "Thread1", MULTI, SrcRef::Entity("disc".into()), params).expect("create op");
-    history.execute(&world, op);
-    let made = GenerateOperation::new(&world, "Thread1").map_err(|e| e.to_string()).map(|c| {
-        history.execute(&world, c);
-        let e = model::find_by_name(&world, "Thread1").expect("op");
-        model::toolpath_of(&world, &e).expect("cached path").path
-    });
-    (world, made)
-}
-
 #[test]
 fn a_thread_below_a_counterbore_starts_at_its_floor_and_verifies_clean() {
     // #6125: a Ø13 x 5 counterbore over the M8 minor bore. Recognition

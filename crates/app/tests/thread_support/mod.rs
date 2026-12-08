@@ -215,3 +215,38 @@ pub fn assert_clean(world: &World) {
     let sim = simulate_document(world).expect("the thread program simulates");
     assert_eq!(sim.dev.gouge_cells, 0, "worst {:.3} mm at {:?}", sim.dev.max_gouge, sim.dev.max_gouge_at);
 }
+
+/// #6125: an M8 hole modelled at its minor wall under the step `profile`
+/// draws, its record as recognition reads it, tap-drilled under the
+/// minor ahead (to `DRILL_FLOOR`) and threaded to `FLOOR`: the thread
+/// generate's result.
+pub fn stepped_thread(profile: &[(f64, f64)]) -> (World, Result<Toolpath, String>) {
+    let mesh = disc_with_profile(profile);
+    let rec = camcraft_app::drilling::recognize(&mesh.facets).first().cloned().expect("the hole is recognised");
+    thread_on(mesh, Hole { floor_z: FLOOR, ..rec })
+}
+
+/// #6125: [`stepped_thread`] with the hand-entered record `hole` on the
+/// disc `mesh`.
+pub fn thread_on(mesh: Mesh, hole: Hole) -> (World, Result<Toolpath, String>) {
+    let (world, mut history) = bare_world_of(mesh, &[(MULTI, catalog_tool(MULTI))]);
+    drill_ahead(&world, &mut history, tap_drill_for(R_M8), DRILL_FLOOR);
+    let mut params = thread(R_M8, None, ThreadHand::Right, true);
+    if let OpParams::Thread { holes, .. } = &mut params {
+        *holes = vec![hole];
+    }
+    let op = CreateOperation::new(&world, "Thread1", MULTI, SrcRef::Entity("disc".into()), params).expect("create op");
+    history.execute(&world, op);
+    let made = GenerateOperation::new(&world, "Thread1").map_err(|e| e.to_string()).map(|c| {
+        history.execute(&world, c);
+        let e = model::find_by_name(&world, "Thread1").expect("op");
+        model::toolpath_of(&world, &e).expect("cached path").path
+    });
+    (world, made)
+}
+
+/// #6125: the M8 record a hand enters for a stepped hole: the minor wall,
+/// its mouth at `entry_z`, threaded to `FLOOR`.
+pub fn stepped_hole(entry_z: f64) -> Hole {
+    Hole { xy: Point2::new(0.0, 0.0), radius: R_M8, entry_z, floor_z: FLOOR, through: false, stepped: true }
+}
