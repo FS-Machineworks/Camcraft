@@ -27,16 +27,22 @@ that no scroll brings whole into view fails.
 - Same-row tolerances (1 px to 30 px), equal widths, shared left edges,
   "centred within 2 px", "same size within 1 px" and "fits without a
   scroll" pins became order checks plus the rule, or were dropped.
-- Kept unchanged, as they are not fit tests: tests that pin the kit's
-  own tokens (ribbon height and button size, dropdown metrics, app bar
-  height, menu title size, ribbon row floors), render tests (the gap
-  scan of `view_under_cards`), the folded-card place tests (revD
-  behaviour: a card folds and opens at its own place), the card frame
-  gaps, the overflow tiers of narrow cards and the narrow-window
-  reachability tests (they are stricter than the rule and still pass).
-  This keeps the kit conformance pins that the move to the kit needs.
-- No test was removed. The rewritten tests keep their count. Six tests
-  were renamed to match what they now assert.
+- Kept unchanged, as they pin a kit token, a render or a behaviour, not
+  a window fit: the kit's ribbon height and button size, dropdown
+  metrics, app bar height and menu title size; the gap scan of
+  `view_under_cards` (render); the folded-card place tests (revD
+  behaviour: a card folds and opens at its own place); the card frame
+  gaps; the overflow tiers of narrow cards; the narrow-window
+  reachability tests (stricter than the rule; they still pass).
+- Pixel-only pins found in the second pre-review: `bar_fits_its_buttons`
+  (pill width, centre and bottom edge to 1e-3), the key card test (20 px
+  under the view top) and `layout_shell_folded` (16 px edges, strip under
+  40 px, no tab-bar height) keep only their containment and behaviour
+  asserts. `each_theme_has_the_ribbon_rows_of_the_table_or_larger` held
+  only row-height floors and is removed (the maintainer's decision on
+  #6191 permits the drop). Six tests were renamed to match what they now
+  assert.
+- A node with no egui widget rect in the frame just drawn fails the rule.
 
 - One product fix: the rule found that the operation page's failed band
   cut its "See Issues · N moves from an earlier run, not current" link at
@@ -47,9 +53,9 @@ that no scroll brings whole into view fails.
   which fails on main. Truncating the label was dropped: it would hide the
   "earlier run" warning.
 
-**Dropped:** removing the 15 "REMOVE" rows of the coordinator's list. Most
-of them pin kit tokens or a behaviour, not a window fit; removing them would
-lower the test count with no gain for #6159.
+**Dropped:** removing the other "REMOVE" rows of the coordinator's list.
+They pin kit tokens, a render or a behaviour, not a window fit; removing
+them would lower the test count with no gain for #6159.
 
 **Cost to change later:** low. The minimum window is one constant,
 `fit_rule::MIN_WINDOW`.
