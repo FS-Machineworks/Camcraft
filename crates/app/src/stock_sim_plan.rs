@@ -218,7 +218,7 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
                 let r = crate::operation::thread_op::sim_radius(&tool, &op.params).map_err(|e| format!("{name}: {e}"))?;
                 // #6125: a tap drill paired with its thread sweeps inside the
                 // thread's minor band, as its verify reads it.
-                r - 0.5 * crate::operation::tap_pair::paired_allowance(world, &name, &op.tool, &op.params, op.setup.as_deref()).unwrap_or(0.0)
+                r - 0.5 * crate::operation::tap_pair::paired_allowance(world, name, &op.tool, &op.params, op.setup.as_deref()).unwrap_or(0.0)
             }
         };
         // #546: a wear-compensated burn is judged as the worn electrode burns it.

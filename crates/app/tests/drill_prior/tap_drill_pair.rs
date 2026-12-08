@@ -11,10 +11,7 @@
 //! Provenance: ISO 724 thread sizes (M8 x 1.25: minor Ø6.647, major Ø8),
 //! ISO 965-1 TD1; public handbook tap-drill sizes; our own fixtures.
 //!
-//! Gate map (M4.4): covers app::operation (tap_pair, tap_core, stamp, job), app::stock_sim (plan_program's paired drill radius).
-//! Lane shape (M4.4): all tests here run in seconds.
-
-mod thread_support;
+//! It reads the drill ahead of a thread, so it joins this suite.
 
 use flecs_ecs::prelude::World;
 
@@ -26,7 +23,7 @@ use camcraft_app::model;
 use camcraft_app::operation::{self, OpParams, OpStatus, SrcRef};
 use camcraft_app::tools::{Tool, ToolKind};
 
-use thread_support::*;
+use crate::thread_support::*;
 
 /// The blocking warnings of the generated op `name`.
 fn blocking_of(world: &World, name: &str) -> Vec<String> {
