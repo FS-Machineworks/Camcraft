@@ -110,6 +110,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         verify_prior,
         mut drills_ahead,
         turned_ahead,
+        tap_pair,
         is_mill,
         machine_kind,
         machine_rotaries,
@@ -4351,6 +4352,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         around_stock.as_ref()
     };
     let path = super::keep_law::narrow_noted(path, &params, &region, narrow_stock, d, cleared_around, unit);
+    // #6125: a drill larger than the tap drill band of the thread on its axis, named.
+    let path = super::tap_pair::noted(path, tap_pair.as_ref());
 
     // M3.2 stage B: what the program clamps to. The op's setup context
     // decides - user fixtures bound to it (tagged models, implicit-
@@ -4835,7 +4838,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 }
             }
             // #266: a tap's cutting moves re-read at its thread's core.
-            super::tap_core::acquit(&mut warns, &tool, &params, |core| {
+            super::tap_core::acquit(&mut warns, &tool, &params, super::tap_pair::allowance(tap_pair.as_ref()), |core| {
                 let g = core.geom();
                 let c = verify::Cutter::of(core).with_body(&g, &crate::tool_body::stack(&g, body.as_ref()).with_neck(holder.neck.clone()));
                 let mut w = verify::verify_bodies(&path, &VerifyContext { tool: &g, cutter: Some(c), ..ctx.clone() }, &material.bodies);

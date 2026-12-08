@@ -329,6 +329,7 @@ mod top_stock;
 mod stock_top_law;
 // #266: a tap judged at its thread's core.
 mod tap_core;
+pub mod tap_pair;
 pub use clearance_stock::{CLEARANCE_STOCK_WARNING, creation_advice as clearance_in_stock_advice};
 // #3631: a 2D Pocket's tool that no position in its region fits, said at edit time.
 mod pocket_fit;

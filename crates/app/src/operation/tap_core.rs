@@ -1,4 +1,4 @@
-//! Issue #266: a tap's feed moves judged at its thread's core - generate's re-reading of the cutting laws' `Gouge` convictions with `tool_law::cutting_radius` (ISO 724 basic minor diameter); our own reading of tapping practice (a tap rides a hole drilled at tap-drill size and cuts only the thread band), no vendor material consulted.
+//! Issue #266 (and #6125, a tap drill paired with its thread): a tap's feed moves judged at its thread's core - generate's re-reading of the cutting laws' `Gouge` convictions with `tool_law::cutting_radius` (ISO 724 basic minor diameter); our own reading of tapping practice (a tap rides a hole drilled at tap-drill size and cuts only the thread band), no vendor material consulted.
 
 use crate::drilling::CycleChoice;
 use crate::operation::OpParams;
@@ -11,8 +11,18 @@ use crate::verify::Warning;
 /// cycle (a thread mill or a cross hole keeps its full verdict), or a
 /// pitch too coarse to leave a core (`cutting_radius` refuses it, and
 /// the full-diameter verdict stands: it can only over-report).
+///
+/// #6125: a plain drill paired with its thread (`pair`, the diameter
+/// allowance [`super::tap_pair::pair_of`] gives: the thread's 6H TD1) is
+/// judged the same way, at its diameter less that allowance: it may cut
+/// the hole's wall inside the thread's minor-diameter band and no further.
 #[must_use]
-pub(super) fn core_tool(tool: &Tool, params: &OpParams) -> Option<Tool> {
+pub(super) fn core_tool(tool: &Tool, params: &OpParams, pair: Option<f64>) -> Option<Tool> {
+    if let Some(allow) = pair.filter(|_| tool.kind != ToolKind::Tap) {
+        let diameter = tool.diameter - allow;
+        return (matches!(params, OpParams::Drill { .. }) && diameter.is_finite() && diameter > 0.0 && diameter < tool.diameter)
+            .then(|| Tool { diameter, ..tool.clone() });
+    }
     if tool.kind != ToolKind::Tap {
         return None;
     }
@@ -46,25 +56,32 @@ pub(super) fn core_tool(tool: &Tool, params: &OpParams) -> Option<Tool> {
 /// `Gouge` is dropped, the core run's body verdicts on that move
 /// (`ShankHit`, `SweepHit`, `HolderHit`, `FixtureHit`) are carried in,
 /// one per kind and move: the acquittal covers the thread band only.
+///
+/// #6125: a paired drill (`pair`) re-reads its `RapidInPart` the same
+/// way: its rapid out of the hole runs in the band its own feed cut,
+/// inside the thread's minor band. A tap's rapids keep the full verdict.
 pub(super) fn acquit(
     warns: &mut Vec<Warning>,
     tool: &Tool,
     params: &OpParams,
+    pair: Option<f64>,
     judge: impl FnOnce(&Tool) -> Vec<Warning>,
 ) {
-    if !warns.iter().any(|w| matches!(w, Warning::Gouge { .. })) {
+    let rapids = pair.is_some() && tool.kind != ToolKind::Tap;
+    let reread = |w: &Warning| matches!(w, Warning::Gouge { .. }) || (rapids && matches!(w, Warning::RapidInPart { .. }));
+    if !warns.iter().any(reread) {
         return;
     }
-    let Some(core) = core_tool(tool, params) else { return };
+    let Some(core) = core_tool(tool, params, pair) else { return };
     let at_core = judge(&core);
     let dropped: Vec<usize> = warns
         .iter()
         .filter_map(|w| match w {
-            Warning::Gouge { at } if !at_core.contains(w) => Some(*at),
+            Warning::Gouge { at } | Warning::RapidInPart { at } if reread(w) && !at_core.contains(w) => Some(*at),
             _ => None,
         })
         .collect();
-    warns.retain(|w| !matches!(w, Warning::Gouge { .. }) || at_core.contains(w));
+    warns.retain(|w| !reread(w) || at_core.contains(w));
     for w in at_core {
         let Some(key) = body_key(&w) else { continue };
         if dropped.contains(&key.1) && !warns.iter().any(|k| body_key(k) == Some(key)) {

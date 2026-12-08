@@ -1,0 +1,44 @@
+## #6125 - A tap drill paired with its thread
+
+**Decided (maintainer).** `Maintainer: #6125 · decision: the gouge check accepts a tap drill only when a Tap or Thread operation exists on the same axis (option A) · "Pair with Tap op" · 2026-12-08`. A drill without such a pair keeps the full verdict, and the Drill operation gets no new parameter. The coordinator's brief first read the allowance as "up to the thread's major". The owner, a machinist, corrected that: a drill near the major leaves no thread. The allowance is therefore the thread's internal minor-diameter band only. This correction is stricter than the first reading.
+
+**How.** `operation::tap_pair::pair_of` reads a plain Drill operation: not a tapping cycle, no cross holes, not tilted. It looks for threads cut by the other operations of the same effective setup whose axis lies within 0.01 mm of a drill hole:
+- a Tap-kind tool in a tapping cycle, with nominal = tool Ø and pitch = `tool.pitch`;
+- an internal Thread operation, with nominal = modelled minor wall + 2 x thread depth, at its resolved pitch.
+
+Each such thread has the band D1 .. D1 + TD1:
+- D1 is the ISO 724 basic minor diameter.
+- TD1 is the ISO 965-1 grade-6 tolerance; the H position puts the band's floor at D1.
+- M8 x 1.25 gives Ø6.647 .. Ø6.912. The standard Ø6.8 tap drill lies inside it.
+- The thread's tolerance class is not recorded anywhere, so the 6H band is used for every thread.
+- For a pitch between table rows, the row of the largest pitch not above it is used. That is the narrower band.
+
+Three outcomes:
+- **Band.** Every hole has a thread on its axis and the drill lies in each band. The drill is judged at its diameter less the least TD1 (the same re-read a tap gets at its core, `tap_core::acquit`, #266). It may cut the modelled minor wall out to D1 + TD1 and no further. Its `RapidInPart` is re-read the same way, because the retract runs in its own kerf. The program simulation sweeps the drill at `d/2 - TD1/2`.
+- **Over.** A hole has a thread on its axis and the drill is larger than that band (Ø6.95 or Ø8 in M8). The full verdict stands, so the drill is a gouge. Its path carries the sentence "the 6.950 mm drill at (x, y) is larger than the tap drill band of M8 x 1.25 (Ø6.647 to Ø6.912, ISO 965-1 6H) ...".
+- **None.** No thread is on some hole's axis: the full verdict.
+
+**Stamp.** The pair is an input of the drill's stamp:
+- Band writes `P` and the allowance.
+- Over writes `O` and the sentence.
+- A drill with no thread on its axes writes nothing, so its stamp does not move. There is no `GENERATOR_OUTPUT_VERSION` bump: every changed output comes with a changed stamp.
+
+Creating, re-pitching or deleting the paired operation reads the drill Stale (pinned). A project that already holds a tap drill and its tap reads that drill Stale once, by design.
+
+**Pinned (tests/tap_drill_pair.rs).**
+- Ø6.8 paired with a thread mill: clean (the generator, the post gate and the sim).
+- Ø6.8 paired with a tap: clean.
+- Ø6.95 and Ø8 paired: a gouge, named on the path.
+- Ø6.8 off the axis by 0.3 mm: a gouge.
+- Ø6.8 unpaired: a gouge, both before the thread exists and after it is deleted.
+
+**Stated limit.** A Drill op where only some holes have a thread keeps the full verdict for the whole op. Split the op.
+
+**Considered and dropped.**
+- B, an explicit tap-drill parameter: the maintainer chose the pair.
+- C, inferring the thread from an ISO minor match: it is silent.
+- D, keeping the full law.
+- Allowing removal up to the major: it is wrong for a tap drill (the correction above).
+- A per-hole grant inside one op: it needs per-move axis bookkeeping in the solid law.
+
+**Cost to change.** `tap_pair.rs` holds the rule and the TD1 table. A recorded tolerance class would replace the fixed 6H row lookup.

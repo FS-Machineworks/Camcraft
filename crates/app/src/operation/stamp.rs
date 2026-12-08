@@ -480,6 +480,21 @@ fn stamp_salted(
         h.write_u8(b'R');
         h.write_u64(digest);
     }
+    // #6125: a plain drill paired with its thread is judged inside that
+    // thread's minor band (or named over it), so the pair is an input:
+    // removing or re-pitching the thread reads the drill Stale. A drill
+    // with no thread on its axes writes nothing - its stamp does not move.
+    match super::tap_pair::pair_of(world, op_name, tool_name, params, setup) {
+        Some(super::tap_pair::TapPair::Band { allow }) => {
+            h.write_u8(b'P');
+            h.write_u64(allow.to_bits());
+        }
+        Some(super::tap_pair::TapPair::Over(why)) => {
+            h.write_u8(b'O');
+            h.write(why.as_bytes());
+        }
+        None => {}
+    }
     // M3.2 B what-the-program-clamps-to is deliberately NOT here.
     // Workholding - user fixtures and the machine-derived table and
     // spindle bands - rides the post's LIVE verification gate, exactly
