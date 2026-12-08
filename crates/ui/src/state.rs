@@ -4743,7 +4743,10 @@ impl State {
                 // as a remap that the theme cannot carry is refused.
                 let mode = camcraft_app::commands::color_vision_of(&self.world);
                 if let Some(why) = crate::egui_app::colorvision::gate(mode, &tokens) {
-                    self.status = format!("theme refused: {why} (keeping the current look)");
+                    // A backstop: `select_theme` gates every pick, so this
+                    // is reached only by a reference set another way (MCP,
+                    // a script).
+                    self.refuse(ErrorScope::Setup, format!("theme refused: {why} (keeping the current look)"));
                     return;
                 }
                 theme::set_current(&tokens);

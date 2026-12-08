@@ -76,10 +76,17 @@ pub fn kit_palette_of(t: &Tokens) -> Option<Sc> {
 /// (`from_solidcraft`), the CAM groups and the dense geometry from the
 /// classic table of its ground, refused by name when its text cannot be
 /// read (the same gate as a `camcraft-theme/1` file).
+///
+/// The viewport is a CAM surface, not chrome: its ground is the built-in
+/// table's of the same ground (`Tokens::DARK` or `Tokens::LIGHT`), never
+/// the kit theme's. The toolpath move, overlay and wire inks are two
+/// fixed sets pinned at 3:1 against exactly those two grounds; on a kit
+/// viewport (SolidCraft 95's teal) a rapid move read 1.3:1.
 pub fn from_kit(sc: &Sc, origin: &str) -> Result<Tokens, String> {
     let dark = !contrast::light_ground(sc.panel);
     let base = if dark { Tokens::CLASSIC_DARK } else { Tokens::CLASSIC_LIGHT };
-    let tokens = from_solidcraft(sc, base, dark);
+    let mut tokens = from_solidcraft(sc, base, dark);
+    tokens.viewport = if dark { Tokens::DARK.viewport } else { Tokens::LIGHT.viewport };
     match contrast::readable(&tokens) {
         Some(why) => Err(format!("{origin}: {why}")),
         None => Ok(tokens),

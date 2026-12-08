@@ -74,6 +74,8 @@ fn a_kit_theme_s_cam_groups_stay_camcraft_s() {
             k.id
         );
         assert_eq!((t.control_height, t.row_height, t.recent_width), (c.control_height, c.row_height, c.recent_width));
+        let built_in = if light { Tokens::LIGHT } else { Tokens::DARK };
+        assert_eq!(t.viewport, built_in.viewport, "{}: the viewport ground is not chrome", k.id);
     }
 }
 
@@ -148,4 +150,21 @@ fn a_solidcraft_theme_file_loads_through_the_kit_reader() {
     assert_eq!(theme.name, k.name);
     let err = tf::parse_text(r#"{"format": "solidcraft-theme/1"}"#, "broken.json").unwrap_err();
     assert!(err.starts_with("broken.json: "), "{err}");
+}
+
+/// A `solidcraft-theme/1` file cannot carry CamCraft's CAM groups: a CAM
+/// colour key is refused by the kit's reader, by name. A top-level key the
+/// kit's format does not know is reported in a note, never silently
+/// dropped (as in a `camcraft-theme/1` file).
+#[test]
+fn a_solidcraft_theme_file_refuses_a_cam_colour_and_reports_a_stranger_key() {
+    tf::install();
+    let cam = r##"{"format": "solidcraft-theme/1", "name": "Shop", "base": "dark", "colors": {"tool_ground": "#202020"}}"##;
+    let err = tf::parse_text(cam, "shop.json").unwrap_err();
+    assert!(err.starts_with("shop.json: ") && err.contains("tool_ground"), "{err}");
+    let stranger = r##"{"format": "solidcraft-theme/1", "name": "Shop", "base": "dark", "comment": "mine"}"##;
+    let theme = tf::parse_text(stranger, "shop.json").unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(theme.name, "Shop");
+    assert!(theme.notes.iter().any(|n| n.contains("\"comment\"")), "{:?}", theme.notes);
+    assert_eq!(theme.tokens.viewport, Tokens::DARK.viewport, "the viewport ground stays the built-in one");
 }

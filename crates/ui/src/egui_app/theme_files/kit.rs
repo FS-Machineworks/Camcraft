@@ -6,13 +6,17 @@
 //! Provenance: our own glue over SolidCraft's public theme contract (used
 //! with the maintainers' permission, decision 655); no HSMWorks material.
 
-use camcraft_ui_kit::theme_files::{KitTheme, Theme, from_kit, install_kit};
+use camcraft_ui_kit::theme_files::{KitTheme, Theme, from_kit, install_kit, kit_themes};
 use solidcraft_ui_kit::theme_files::{self as kit_files, ThemeFile};
 
 /// Install the kit's built-in themes and its file reader, once per
-/// process. Cheap after the first call; every theme read calls it first.
+/// process, and hand their ids to the document's theme law
+/// (`camcraft_app::commands::theme`), so a pick and a stored preference
+/// of a kit theme pass. Cheap after the first call; every theme read,
+/// every pick and the preferences load call it first.
 pub fn install() {
     install_kit(builtins, read_file);
+    camcraft_app::commands::theme::install_builtins(|| kit_themes().iter().map(|k| k.id.clone()).collect());
 }
 
 /// The kit's built-in themes, in the kit's order. A theme that the kit's
@@ -60,6 +64,28 @@ fn read_builtins() -> (Vec<KitTheme>, Vec<String>) {
     (read.into_iter().map(|(_, theme)| theme).collect(), refusals)
 }
 
+/// The top-level keys of the kit's format (what its reader and writer
+/// know, and the built-ins' `order` and `provenance`).
+const KIT_KEYS: [&str; 14] = [
+    "format", "id", "name", "base", "requires", "colors", "radii", "borders", "icon_palette", "tabs", "options",
+    "overlays", "order", "provenance",
+];
+
+/// A note for each top-level key the kit's format does not know: the
+/// kit's reader passes over it, and CamCraft reports it, as the
+/// `camcraft-theme/1` reader does (never silently dropped). A colour key
+/// the kit does not know (a CAM colour such as `tool_ground`) is the kit
+/// reader's refusal, by name: a kit file cannot carry CamCraft's groups.
+fn unknown_keys(text: &str, origin: &str) -> Vec<String> {
+    let Ok(serde_json::Value::Object(top)) = serde_json::from_str::<serde_json::Value>(text) else {
+        return Vec::new();
+    };
+    top.keys()
+        .filter(|k| !KIT_KEYS.contains(&k.as_str()))
+        .map(|k| format!("{origin}: unknown top-level key \"{k}\" ignored (reported, not silently dropped)"))
+        .collect()
+}
+
 /// The theme's text without its `icon_palette` tables (its own and its
 /// overlays'), and whether it had one.
 /// The kit checks that table against the installed SVG icon set, and
@@ -90,7 +116,7 @@ fn read_file(text: &str, origin: &str) -> Result<Theme, String> {
     let (text, dropped) = without_icon_palette(text).map_err(|why| format!("{origin}: {why}"))?;
     let file: ThemeFile = kit_files::parse(&text).map_err(|why| format!("{origin}: {why}"))?;
     let tokens = from_kit(&kit_files::resolve(&file), origin)?;
-    let mut notes = Vec::new();
+    let mut notes = unknown_keys(&text, origin);
     if dropped {
         notes.push(format!("{origin}: icon_palette ignored - CamCraft draws its own icons, not the kit's SVG set"));
     }

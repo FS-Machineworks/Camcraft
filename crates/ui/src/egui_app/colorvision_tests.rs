@@ -6,7 +6,8 @@
 //! previous mode back; a refused mode never enters the history).
 //! Provenance: our own tests over our own palettes.
 
-use camcraft_app::commands::color_vision_of;
+use camcraft_app::commands::{color_vision_of, theme_of};
+use camcraft_app::schema::ThemeRef;
 use camcraft_app::schema::ColorVision;
 
 use super::colorvision::{self, MIN_DE00, Semantic};
@@ -185,17 +186,65 @@ fn every_theme_clears_the_colour_vision_gate() {
         for mode in REMAPS {
             let mut state = State::new();
             camcraft_app::commands::color_vision_set(&state.world, mode);
-            camcraft_app::commands::theme_set(&state.world, &camcraft_app::schema::ThemeRef::Named(k.id.clone()));
             super::theme::set_current(&Tokens::DARK);
+            pick(&mut state, ThemeRef::Named(k.id.clone()));
             state.sync_theme(&ctx);
             if colorvision::gate(mode, &k.tokens).is_none() {
+                assert_eq!(theme_of(&state.world), ThemeRef::Named(k.id.clone()), "{} picked under {mode:?}", k.id);
                 assert_eq!(super::theme::current(), k.tokens, "{} worn under {mode:?}", k.id);
             } else {
+                // Refused at the pick: nothing is set, the look stays,
+                // and the refusal is on the Issues card, by name.
+                assert_eq!(theme_of(&state.world), ThemeRef::Dark, "{} not set under {mode:?}", k.id);
                 assert_eq!(super::theme::current(), Tokens::DARK, "{} not worn under {mode:?}", k.id);
-                assert!(state.status.starts_with("theme refused: "), "{}: {}", k.id, state.status);
+                let Some((_, why)) = &state.feedback else { panic!("{} under {mode:?}: no refusal", k.id) };
+                assert!(why.starts_with("theme not selected: "), "{}: {why}", k.id);
+                assert_eq!(color_vision_of(&state.world), mode, "the remap stays");
             }
         }
     }
+}
+
+/// Queue a theme pick through the real command, as the switcher does.
+fn pick(state: &mut State, theme: ThemeRef) {
+    state.pending.push_back(CommandKind::SelectTheme(theme));
+    state.drain_actions();
+}
+
+/// #5964: a kit theme is picked through `SelectTheme`, written to the
+/// preferences, and worn again after a restart (the document law knows
+/// the kit's ids); a refused pick under a remap writes nothing.
+#[test]
+fn a_kit_theme_is_picked_stored_and_restored() {
+    use super::theme_files;
+    theme_files::install();
+    let dir = std::env::temp_dir().join(format!("camcraft_kit_theme_prefs_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+    let path = dir.join(camcraft_app::prefs::FILE_NAME);
+    let Some(k) = theme_files::kit_themes().iter().find(|k| k.id == "nord") else { panic!("nord is listed") };
+    let mut state = State::new();
+    state.load_prefs_from(path.clone());
+    pick(&mut state, ThemeRef::Named(k.id.clone()));
+    assert_eq!(state.feedback, None, "{}", state.status);
+    assert_eq!(theme_of(&state.world), ThemeRef::Named("nord".into()));
+    let mut again = State::new();
+    again.load_prefs_from(path.clone());
+    assert_eq!(theme_of(&again.world), ThemeRef::Named("nord".into()), "restored: {}", again.status);
+    // Under Deutan nord's refusal text reads 4.3:1 on its panel header:
+    // the pick of nord from Dark is refused and the file keeps Dark.
+    let mut third = State::new();
+    third.load_prefs_from(path.clone());
+    pick(&mut third, ThemeRef::Dark);
+    third.pending.push_back(CommandKind::SelectColorVision(ColorVision::Deutan));
+    third.drain_actions();
+    assert_eq!(color_vision_of(&third.world), ColorVision::Deutan);
+    pick(&mut third, ThemeRef::Named("nord".into()));
+    assert_eq!(theme_of(&third.world), ThemeRef::Dark, "refused: nothing set");
+    let (stored, _) = camcraft_app::prefs::load(&path);
+    assert_eq!(stored.theme, ThemeRef::Dark, "refused: nothing stored");
+    assert_eq!(stored.color_vision, ColorVision::Deutan, "the remap is kept");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The text remap is not decoration either: the house warning orange and
