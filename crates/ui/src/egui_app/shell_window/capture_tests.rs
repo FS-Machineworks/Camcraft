@@ -6,7 +6,7 @@ use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::Queryable;
 
 fn harness() -> Harness<'static, State> {
-    Harness::builder().with_size(egui::vec2(1200.0, 400.0)).build_ui_state(
+    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 400.0)).build_ui_state(
         |ui, state| {
             report::window(ui.ctx(), state);
             let pal = theme::current();
@@ -16,14 +16,17 @@ fn harness() -> Harness<'static, State> {
                 .show(ui, |ui| {
                     panes::status(ui, state, &pal, None);
                 });
-            // #5955: the status message is a kit toast over the view, in
-            // the kit's faces.
-            theme::apply(ui.ctx());
+            // #5955: the status message is a kit toast over the view.
             let view = ui.available_rect_before_wrap();
             crate::egui_app::view_notices::paint(ui, view, view.bottom(), state);
         },
         State::new(),
-    )
+    );
+    // #5955: the toast draws in the kit's faces; they are in place from
+    // the next frame on, before any status is set.
+    theme::apply(&h.ctx);
+    h.step();
+    h
 }
 
 fn report_request(ctx: &egui::Context) -> Request {
