@@ -170,8 +170,12 @@ fn a_tool_refusal_stands_in_the_shape_window_above_the_shape() {
         .find(|n| n.accesskit_node().label().as_deref() == Some(title.as_str()))
         .expect("the shape window")
         .rect();
-    let msg = h.query_all_by_label_contains("Pinned tool refusal.").next().expect("the refusal is drawn").rect();
-    assert!(win.contains_rect(msg), "the refusal {msg:?} is on screen inside the window {win:?}");
+    // The status line repeats the text; the window's own line is the one inside it.
+    let msg = h
+        .query_all_by_label_contains("Pinned tool refusal.")
+        .map(|n| n.rect())
+        .find(|r| win.contains_rect(*r))
+        .unwrap_or_else(|| panic!("the refusal is not on screen inside the window {win:?}"));
     let first_tab = h.get_by_label("Body").rect();
     assert!(msg.bottom() <= first_tab.top() + 1.0, "the refusal {msg:?} stands above the shape {first_tab:?}");
 }
