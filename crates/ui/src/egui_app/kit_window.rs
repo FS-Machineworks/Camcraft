@@ -73,6 +73,32 @@ pub(crate) fn escape_closes(ctx: &Context, id: Id) -> bool {
     is_top(ctx, id) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
 }
 
+/// Show `show`, a kit window with a footer, under the same Escape rule. The
+/// kit's footer reads Escape as Cancel without taking it, so a window that
+/// is not on top must not see the key, and the top one takes it.
+pub(crate) fn under_escape_rule<R>(ctx: &Context, id: Id, show: impl FnOnce() -> R) -> R {
+    note_window(ctx, id);
+    let top = is_top(ctx, id);
+    let held: Vec<egui::Event> = if top {
+        Vec::new()
+    } else {
+        ctx.input_mut(|i| {
+            let (escape, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut i.events)
+                .into_iter()
+                .partition(|e| matches!(e, egui::Event::Key { key: Key::Escape, .. }));
+            i.events = kept;
+            escape
+        })
+    };
+    let shown = show();
+    if top {
+        ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+    } else if !held.is_empty() {
+        ctx.input_mut(|i| i.events.extend(held));
+    }
+    shown
+}
+
 /// The ids of the kit windows the shell has shown: a short list, since
 /// each window has one fixed id.
 #[derive(Clone, Default)]

@@ -83,3 +83,66 @@ fn the_title_row_close_drops_the_draft_and_stores_nothing() {
     assert!(settings.draft.is_empty(), "the close button drops the draft");
     assert!(backend.stored.lock().expect("stored").is_none(), "closing stored no key");
 }
+
+#[test]
+fn escape_with_the_key_field_focused_closes_and_drops_the_draft() {
+    let (mut h, backend) = setup_harness();
+    open_editor(&mut h);
+    field(&h).click();
+    h.run_steps(2);
+    field(&h).type_text(DRAFT);
+    h.run_steps(2);
+    assert_eq!(h.state().state.ai_chat.settings.draft, DRAFT, "the field took the draft");
+    h.key_press(egui::Key::Escape);
+    settle(&mut h);
+    let settings = &h.state().state.ai_chat.settings;
+    assert!(!settings.editing, "Escape in the field closes the entry");
+    assert!(settings.draft.is_empty(), "Escape drops the draft");
+    assert!(backend.stored.lock().expect("stored").is_none(), "Escape stored no key");
+}
+
+#[test]
+fn hiding_the_ai_pane_drops_the_typed_key() {
+    let (mut h, backend) = setup_harness();
+    open_editor(&mut h);
+    h.state_mut().state.ai_chat.settings.draft = DRAFT.into();
+    h.run_steps(2);
+    // The View door's menu stands behind the entry: hide the pane the way
+    // that door does, through the dock.
+    h.state_mut().dock.apply(crate::state::LayoutRequest::Toggle(crate::state::Panel::AiChat));
+    h.run_steps(2);
+    let settings = &h.state().state.ai_chat.settings;
+    assert!(!settings.editing, "the entry closes with its pane");
+    assert!(settings.draft.is_empty(), "the typed key is not kept out of sight");
+    assert!(backend.stored.lock().expect("stored").is_none(), "hiding stored no key");
+}
+
+/// Escape closes the top one of Tips and the key entry, never both.
+#[test]
+fn escape_closes_only_the_top_of_tips_and_the_key_entry() {
+    // Tips opened last: it is on top.
+    let (mut h, _) = setup_harness();
+    open_editor(&mut h);
+    h.state_mut().state.ai_chat.settings.draft = DRAFT.into();
+    h.state_mut().state.tips_open = true;
+    h.run_steps(3);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(!h.state().state.tips_open, "Escape closes Tips, the top window");
+    let settings = &h.state().state.ai_chat.settings;
+    assert!(settings.editing && settings.draft == DRAFT, "the key entry under it stays, with its draft");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(!h.state().state.ai_chat.settings.editing, "the next Escape closes the key entry");
+
+    // The key entry opened last: it is on top.
+    let (mut h, _) = setup_harness();
+    h.state_mut().state.tips_open = true;
+    h.run_steps(3);
+    open_editor(&mut h);
+    h.run_steps(2);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(!h.state().state.ai_chat.settings.editing, "Escape closes the key entry, the top window");
+    assert!(h.state().state.tips_open, "Tips under it stays open");
+}
