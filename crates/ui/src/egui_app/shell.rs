@@ -316,13 +316,13 @@ impl PaneBody for ShellTabs<'_> {
 /// gesture table), an LMB drag past the click-travel threshold orbits (a
 /// Ctrl/Shift drag in Edge/Face mode with an op open draws a pick box
 /// instead, #979 - `crate::box_pick`), MMB
-/// orbits, RMB pans, wheel dollies toward the cursor. A direct touch uses
-/// one finger as the mouse emulation path; `viewport_touch` takes ownership
-/// when two fingers appear, so their midpoint pans and pinch zooms without
-/// also orbiting or releasing a pick. egui's press/drag bookkeeping differs
-/// from winit's raw stream, so the gestures are read off `ui.input`
-/// directly, the same CLICK_TRAVEL_PX law applied by hand; the spike's
-/// simplified mapping is retired.
+/// orbits, RMB pans, wheel dollies toward the cursor. Direct touch keeps its
+/// tap/one-finger-orbit law even when a mouse nav tool is latched;
+/// `viewport_touch` takes ownership when two fingers appear, so their
+/// midpoint pans and pinch zooms without also orbiting or releasing a pick.
+/// egui's press/drag bookkeeping differs from winit's raw stream, so the
+/// gestures are read off `ui.input` directly, the same CLICK_TRAVEL_PX law
+/// applied by hand; the spike's simplified mapping is retired.
 fn viewport_panel(
     ui: &mut egui::Ui,
     state: &mut State,
@@ -487,6 +487,7 @@ fn viewport_panel(
         scroll,
         touch,
         any_touches,
+        touch_input,
     ) = ui.input(|a| {
         let p = &a.pointer;
         (
@@ -508,6 +509,7 @@ fn viewport_panel(
             a.smooth_scroll_delta,
             a.multi_touch(),
             a.any_touches(),
+            super::viewport_touch::owns_input(a),
         )
     });
     let touch_can_start = touch.is_some_and(|touch| {
@@ -521,7 +523,7 @@ fn viewport_panel(
         crate::move_drag::cancel(state);
         crate::turn_drag::cancel(state);
     }
-    let touch_owns_input = any_touches || touch_frame.active;
+    let touch_owns_input = touch_input || touch_frame.active;
     if mid_press || right_press || left_pressed {
         state.trackpad_navigation = false;
     }
@@ -557,10 +559,9 @@ fn viewport_panel(
                 // #2818: the armed "Look at" takes this one press. It is
                 // never remembered, so the release picks nothing.
                 crate::look_at::click(state, parr(p));
-            } else if let Some(tool) = state.nav_tool {
-                // A nav tool owns the drag whatever the button is;
-                // a press remembers nothing, so the release's pick
-                // law sees no press to resolve.
+            } else if !touch_owns_input && let Some(tool) = state.nav_tool {
+                // A nav tool owns every mouse button. Direct touch keeps
+                // the tap/orbit law and leaves the latched mouse tool intact.
                 if left_pressed || mid_press || right_press {
                     state.drag = Some(tool);
                 }

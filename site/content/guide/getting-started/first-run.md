@@ -140,8 +140,10 @@ has no room for a pill, the card keeps a small strip with an unfold button.
   button alone, and its menu lists the four view buttons as rows. It stays
   visible down to a view 128 points wide and 260 points high; below that the
   view shows no pill and no view cube.
-- **The hint line** under the pill reads "Left pick, drag orbit, middle pan,
-  wheel zoom, F fit all", and names the gesture while you drag.
+- **The hint line** under the pill names the active input. At rest it lists
+  the mouse actions. A touchscreen gesture shows tap, one-finger orbit,
+  two-finger pan and pinch zoom. A precision-trackpad gesture shows pan and
+  pinch zoom. The line also names the camera mode while a drag runs.
 - **The heights key** at the top left lists the height planes of the open
   operation, each with its colour and value.
 - **The Move types key** at the top left lists the kinds of move of the

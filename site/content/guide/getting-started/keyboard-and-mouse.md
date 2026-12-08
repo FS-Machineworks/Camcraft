@@ -1,11 +1,11 @@
 +++
 title = "Keyboard and mouse"
-description = "Every keyboard shortcut and mouse action, for Windows, Linux and macOS."
+description = "Every keyboard shortcut and pointer gesture, for Windows, Linux and macOS."
 weight = 3
 aliases = ["guide/keyboard-and-mouse/"]
 +++
 
-This page lists the keys and mouse gestures CamCraft binds today. Each row
+This page lists the keys and pointer gestures CamCraft binds today. Each row
 was checked against the code. The keys use the platform's command key: Ctrl
 on Windows and Linux, Cmd on macOS. Where a row says **Control**, the key is
 the physical Control key on every platform, not Cmd. Anything not in a table
@@ -55,16 +55,44 @@ work everywhere.
 
 | Action | Windows/Linux | macOS |
 |---|---|---|
-| Orbit | Drag with the left button (past a 4 px travel), or drag with the middle button | Drag with the left button (one finger on a trackpad). Middle-drag needs a middle button |
-| Pan | Drag with the right button | Drag with the right button (two-finger click and drag on a trackpad; not checked on hardware) |
-| Zoom | Mouse wheel, toward the cursor | Two-finger scroll, toward the cursor |
+| Orbit | Drag with the left button (past a 4 px travel), or drag with the middle button | Same. Middle-drag needs a middle button |
+| Pan | Drag with the right button | Same |
+| Zoom | Line or page mouse wheel, toward the cursor | Same |
 | Pick (select a model, or a face, edge or vertex in those modes) | Left-click without dragging | Left-click without dragging |
 | Snap to a view from the ViewCube | Left-click a face, edge or corner of the cube | Same |
 | ViewCube navigation buttons | Left-click a button | Same |
 
+The Orbit, Pan and Zoom buttons latch a tool for a **physical mouse**. The
+tool owns a mouse drag with any mouse button. Direct touch and precision
+trackpad gestures do not use this latched mouse tool.
+
 A plain click on empty space in model mode clears the selection. A
 right-click in the viewport does not open a menu; it starts a pan, so a
 right-click with no movement does nothing.
+
+## Viewport touch
+
+| Input | Action |
+|---|---|
+| Tap with one finger | Pick |
+| Drag with one finger | Orbit |
+| Drag with two fingers | Pan |
+| Pinch with two fingers | Zoom around the gesture midpoint |
+
+These touch actions stay the same when Orbit, Pan or Zoom is latched for
+the mouse. A touch drag never creates a document command. Tap and
+one-finger drag stop when the screen reports the last touch ended.
+
+## Precision touchpad
+
+| Input | Action |
+|---|---|
+| Two-finger swipe that arrives as point scroll | Pan on both axes |
+| Pinch | Zoom around the cursor |
+
+A conventional mouse wheel that arrives as line or page scroll keeps the
+mouse Zoom action. Direct touch owns the input while fingers are on the
+screen, so a synthesized scroll cannot add a second pan or zoom.
 
 ## Move and rotate in the viewport bar
 
