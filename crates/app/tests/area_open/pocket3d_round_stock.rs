@@ -178,7 +178,13 @@ const BALL: &str = "BN-0600";
 fn assert_refused(params: OpParams, tool: &str, what: &str) {
     let mut o = op(SrcRef::Entity("part".into()), params, AreaControls::default());
     o.tool = tool.into();
-    let err = run(&walled_world(), &o).err().unwrap_or_else(|| panic!("{what}: a run that cut only above the block must not read ok"));
+    let err = match run(&walled_world(), &o) {
+        Err(e) => e,
+        Ok((path, _)) => {
+            let low = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+            panic!("{what}: a run that cut only above the block must not read ok (lowest feed Z {low:.3}, notes {:?})", path.notes)
+        }
+    };
     println!("#6124 {what} refusal: {err}");
     assert!(err.contains(camcraft_app::machining3d::NO_LEVEL_ON_MODEL), "{what}: {err}");
     assert!(err.contains("stock beside the model stays standing"), "{what}: {err}");

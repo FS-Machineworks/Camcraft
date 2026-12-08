@@ -69,6 +69,12 @@ cuts counts as a cut beside the model. So does a level that the program
 ahead already cleared, where the mask leaves no centre. Neither one gives
 the note (`a_trochoidal_run_that_cut_beside_the_model_is_not_named_uncut`).
 
+**Multi-Axis Rough notes.** The axis stamping (`multiaxis::stamp_axes`)
+built a new path and dropped the ladder's notes. Multi-Axis Rough
+therefore never named its skipped levels, and the refusal could not see
+them. `multiaxis_rough_prev` now carries the ladder's notes in front of
+its own. They are status text only: no move changes.
+
 **Known limit.** `stock_beside` reads the stock outline, not what earlier
 operations left. A whole-model pocket that runs after a contour has cleared
 the area beside the part refuses even though that stock is gone, but only
