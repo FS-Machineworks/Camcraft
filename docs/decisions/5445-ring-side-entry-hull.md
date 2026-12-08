@@ -49,7 +49,8 @@ cannot be the proof. The hull cannot miss metal.
   still reads the sliced footprint only. It is the same hazard on a stock
   with a flange, and it is older than this PR. It is not changed here: the
   HSM plan starts its first pass in the air by its own plan, and the entry
-  that it takes when the proof fails is not tested. It needs its own issue.
+  that it takes when the proof fails is not tested. Its own issue is
+  #5681 (closed 2026-12-07, fixed on main).
 
 **Cost.** On a stock that is not convex (an L shape), a ring start in the
 notch is in the air, but inside the hull. That start now takes the entry
