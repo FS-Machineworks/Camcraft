@@ -172,7 +172,6 @@ pub(crate) fn samples_line(offered: &[u32]) -> String {
 /// Apply over a snapshot (#5957). The files wait for Apply or OK.
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     if state.settings.open {
-        layout::ensure_kit_text();
         layout::ensure_kit_icons();
         state.hold_prefs();
         state.settings_frame_start();

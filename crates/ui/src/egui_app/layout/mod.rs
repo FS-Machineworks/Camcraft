@@ -19,7 +19,7 @@ mod searchable_combo;
 mod solidcraft;
 // #655: the two icons that the kit paints inside its controls.
 mod kit_icons;
-// #5957: the words that the kit reads by id.
+// #5953: the words that the kit reads by id.
 mod kit_text;
 // #2516: Tab, Shift+Tab and Enter over the pane's value fields.
 pub mod field_ring;
@@ -31,7 +31,6 @@ pub(crate) use status::*;
 pub(crate) use row_name::*;
 pub(crate) use searchable_combo::{SearchItem, searchable_combo};
 pub(crate) use kit_icons::ensure_installed as ensure_kit_icons;
-pub(crate) use kit_text::ensure_installed as ensure_kit_text;
 pub(crate) use scroll_gutter::{band_reserve, keep_scroll_gutter, note_band};
 pub(crate) use solidcraft::{kit_bevel, kit_button, kit_checkbox, kit_dropdown, kit_frame_start, kit_number_field_preserving, kit_primary, solidcraft_check_row};
 #[cfg(test)]
