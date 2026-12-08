@@ -72,6 +72,7 @@ mod generate_progress;
 mod generate_cancel;
 mod frame_cost_caches;
 mod frame_cost_probe;
+mod orbit_frame_cost;
 mod display_mode_pick;
 mod pick_mode;
 mod spindle_row;
@@ -96,6 +97,8 @@ mod pane_fold;
 mod operation_state;
 mod fold_card;
 mod fold_shots;
+mod issues_shots;
+mod double_click_pick;
 mod compass;
 mod page_layout_fold;
 mod issues_card;
@@ -251,6 +254,8 @@ mod pick_through;
 mod display_menu;
 // #5231: revD slice 5 - the Display pill, the hint line, the heights key.
 mod viewport_overlays;
+mod touch_viewport;
+mod trackpad_viewport;
 // #2834 and #2958: the Display menu's Look at entries, and the line width
 // and anti-aliasing of the Settings window.
 mod display_quality;
@@ -4869,8 +4874,8 @@ fn a_deleted_tool_marks_the_row_and_the_page_blocked() {
     harness.run();
     let suffix = row_suffix(&harness.state().state);
     assert!(suffix.contains("blocked") && suffix.contains(why), "{suffix}");
-    // #5502: the Contour band shows the word, the reason in its sub line.
-    assert!(harness.query_by_label("Blocked").is_some() && harness.query_by_label_contains(why).is_some(), "the page names the block");
+    // #6006: the Contour band shows the word, not the reason (the Issues card has it).
+    assert!(harness.query_by_label("Blocked").is_some() && harness.query_by_label_contains(why).is_none(), "the page names the block");
 
     harness.state_mut().state.pending.push_back(CommandKind::Undo);
     harness.run();
@@ -5360,4 +5365,5 @@ mod guide_projects;
 mod guide_images;
 mod step_units_prompt;
 mod kit_prompts;
+mod kit_windows;
 mod chord_row;
