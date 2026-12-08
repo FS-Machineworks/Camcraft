@@ -87,7 +87,7 @@ fn incomplete_model_page_and_import_status_name_the_hole_and_post_refusal() {
         .find(|node| {
             node.accesskit_node()
                 .value()
-                .is_some_and(|v| v == line)
+                .is_some_and(|v| v.trim_start_matches("! ") == line)
         })
         .expect("the real import status is accessible in the status toast");
     let status = status_node.accesskit_node().value().expect("status text");

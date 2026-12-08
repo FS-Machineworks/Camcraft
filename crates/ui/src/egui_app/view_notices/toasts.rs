@@ -8,7 +8,7 @@
 //! this session by its close). While an import runs, its progress row
 //! says what an ordinary status would, and a refused post's status is told
 //! by its own toast. A status longer than [`STATUS_CHARS`] is cut, with
-//! the whole text on hover.
+//! the whole text on hover and in its AccessKit node.
 //! Provenance: our own glue over the SolidCraft kit's public toast and
 //! `NoticeLifetime`; no HSMWorks material.
 
@@ -98,11 +98,12 @@ fn status(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
         } else {
             st.text.clone()
         };
-        let hint = (words != st.text).then_some(st.text.as_str());
-        let extras = Extras { close: Some("toast:status:close"), countdown, card_hint: hint, ..Extras::default() };
+        let extras = Extras { close: Some("toast:status:close"), countdown, ..Extras::default() };
         toast::show(ui, free, Place::Corner, words, Lead::Dot(st.alert), &[], extras)
     };
-    announce(ui, shown.as_ref(), &st.text, "status");
+    // #192: a refusal reads with its "! " marker, as the strip's line did.
+    let said = if st.alert { format!("! {}", st.text) } else { st.text.clone() };
+    announce(ui, shown.as_ref(), &said, "status");
     st.rect = shown.as_ref().map(|s| s.rect);
     if shown.as_ref().is_some_and(|s| s.closed) {
         st.closed = true;
@@ -148,4 +149,6 @@ fn announce(ui: &Ui, shown: Option<&toast::Shown>, text: &str, key: &str) {
     let words = Rect::from_min_max(s.rect.min, egui::pos2(right.max(s.rect.left()), bottom.max(s.rect.top())));
     let response = ui.interact(words, Id::unique(("view-toast-words", key)), egui::Sense::hover());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    // A cut toast has its whole text on hover.
+    response.on_hover_text(text);
 }

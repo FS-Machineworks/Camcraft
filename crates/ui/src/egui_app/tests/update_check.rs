@@ -209,12 +209,10 @@ fn the_update_toast_closes_for_this_session() {
     assert!(notice_at(&h, "Update available: v99.3.0").is_some(), "the update toast shows");
     let at = notice_at(&h, "Update available: v99.3.0").expect("painted");
     let ids = h.state().state.history.done_entry_ids();
-    // The toast's close: the button level with its first line, at its right.
-    let close = h
-        .query_all_by_role(Role::Button)
-        .filter(|n| n.rect().center().x > at.x + 40.0 && (n.rect().center().y - at.y).abs() < 16.0)
-        .min_by(|a, b| (a.rect().center().y - at.y).abs().total_cmp(&(b.rect().center().y - at.y).abs()))
-        .expect("the toast's close");
+    // The toast's close, where the kit published its handle.
+    let (_, spot) = solidcraft_ui_registry::handles("toast:update:close").into_iter().next().expect("the toast's close");
+    assert!(spot.x > at.x, "the close is at the toast's right");
+    let close = h.query_all_by_role(Role::Button).find(|n| n.rect().contains(spot)).expect("the close button");
     close.click();
     h.run_steps(3);
     assert!(!any_notice(&h), "its close hides it");

@@ -94,13 +94,10 @@ fn an_ordinary_status_toast_goes_and_a_refusal_stays_until_closed() {
     h.state_mut().state.status = "import refused: the file has no solid".to_owned();
     h.run_steps(past);
     assert!(shows(&h, "import refused: the file has no solid"), "a refusal never times out");
-    // Its close (level with its words, at its right) ends it.
-    let at = painted(&h).into_iter().find(|(t, _)| t == "import refused: the file has no solid").map(|(_, p)| p).expect("painted");
-    let close = h
-        .query_all_by_role(egui::accesskit::Role::Button)
-        .filter(|n| n.rect().center().x > at.x + 40.0 && (n.rect().center().y - at.y).abs() < 16.0)
-        .min_by(|a, b| (a.rect().center().y - at.y).abs().total_cmp(&(b.rect().center().y - at.y).abs()))
-        .expect("the toast's close");
+    // A refusal reads with its "! " marker; its close ends it.
+    assert!(h.query_by_label("! import refused: the file has no solid").is_some(), "the refusal's words are accessible");
+    let (_, spot) = solidcraft_ui_registry::handles("toast:status:close").into_iter().next().expect("the toast's close");
+    let close = h.query_all_by_role(egui::accesskit::Role::Button).find(|n| n.rect().contains(spot)).expect("the close button");
     close.click();
     h.run_steps(2);
     assert!(!shows(&h, "import refused: the file has no solid"), "its close ends it");
