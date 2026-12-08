@@ -87,7 +87,7 @@ pub(super) fn assert_reachable_as<S>(h: &mut Harness<'_, S>, who: &str, room: eg
 fn reach<S>(h: &mut Harness<'_, S>, who: &str, room: egui::Rect, label: &str, role: Option<Role>, copy: Which) {
     let screen = h.ctx.content_rect();
     let room = room.intersect(screen).expand(1.0);
-    let ids = candidates(h, label, role, copy);
+    let ids = candidates(h, label, role, copy, room);
     assert!(!ids.is_empty(), "{who}: no widget labelled {label:?} (#6191 rule)");
     for id in &ids {
         // Scroll to it the way the wheel or the keyboard focus moves a body.
@@ -104,23 +104,28 @@ fn reach<S>(h: &mut Harness<'_, S>, who: &str, room: egui::Rect, label: &str, ro
 }
 
 /// The AccessKit ids of the copies of `label` (exact name first, else
-/// each name that holds it), of `role` when given, in tree order.
-fn candidates<S>(h: &Harness<'_, S>, label: &str, role: Option<Role>, copy: Which) -> Vec<NodeId> {
+/// each name that holds it), of `role` when given, in tree order; the
+/// copies in the room's columns when there are any (a page's Close, not
+/// the Close of a window beside it).
+fn candidates<S>(h: &Harness<'_, S>, label: &str, role: Option<Role>, copy: Which, room: egui::Rect) -> Vec<NodeId> {
     let fits = |r: Role| role.is_none_or(|want| want == r);
-    let mut found: Vec<(NodeId, f32)> =
-        h.query_all_by_label(label).filter(|n| fits(n.accesskit_node().role())).map(|n| (n.accesskit_node().locate().0, n.rect().top())).collect();
+    let mut found: Vec<(NodeId, f32, f32)> =
+        h.query_all_by_label(label).filter(|n| fits(n.accesskit_node().role())).map(|n| (n.accesskit_node().locate().0, n.rect().center().x, n.rect().top())).collect();
     if found.is_empty() {
         found = h
             .query_all_by_label_contains(label)
             .filter(|n| fits(n.accesskit_node().role()))
-            .map(|n| (n.accesskit_node().locate().0, n.rect().top()))
+            .map(|n| (n.accesskit_node().locate().0, n.rect().center().x, n.rect().top()))
             .collect();
     }
+    if found.iter().any(|(_, x, _)| room.x_range().contains(*x)) {
+        found.retain(|(_, x, _)| room.x_range().contains(*x));
+    }
     if let Which::Lowest = copy {
-        found.sort_by(|a, b| b.1.total_cmp(&a.1));
+        found.sort_by(|a, b| b.2.total_cmp(&a.2));
         found.truncate(1);
     }
-    found.into_iter().map(|(id, _)| id).collect()
+    found.into_iter().map(|(id, _, _)| id).collect()
 }
 
 /// The copy `id` stands whole in `room`, and egui's clip leaves it whole:
