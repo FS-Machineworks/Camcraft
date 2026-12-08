@@ -153,3 +153,37 @@ fn a_viewport_click_on_the_top_face_is_refused_by_name() {
     assert!(stored(st).is_empty(), "a refusal changes nothing: {}", st.status);
     assert!(st.status.contains("on no round Z-axis hole"), "the refusal names why: {}", st.status);
 }
+
+/// A hole picked by a viewport click is one undo step: undo takes it out,
+/// redo puts the same hole back.
+#[test]
+fn undo_and_redo_of_a_hole_picked_by_viewport_click() {
+    let mut h = armed("Drill");
+    let hole = recognised(&h.state().state)[0];
+    look_at(&mut h, far_wall(&hole), 2.0 * hole.radius + 10.0);
+    click_at(&mut h, far_wall(&hole), Mods::default());
+    assert_eq!(stored(&h.state().state).len(), 1, "the click adds the hole: {}", h.state().state.status);
+    let st = &mut h.state_mut().state;
+    st.history.undo(&st.world);
+    assert!(stored(&h.state().state).is_empty(), "undo takes the picked hole out");
+    let st = &mut h.state_mut().state;
+    st.history.redo(&st.world);
+    let list = stored(&h.state().state);
+    assert!(list.len() == 1 && same(&list[0], &hole), "redo puts the same hole back: {list:?}");
+}
+
+/// Stop picking holes gives the click back to the toolbar's Models mode:
+/// a wall click selects the model again and adds no hole.
+#[test]
+fn after_stop_picking_a_click_in_models_mode_selects_the_model() {
+    let mut h = armed("Thread");
+    h.get_by_label(crate::hole_pick::STOP_PICKING).click();
+    h.run_steps(2);
+    assert!(!crate::hole_pick::collecting(&h.state().state), "Pick holes is off");
+    let hole = recognised(&h.state().state)[0];
+    look_at(&mut h, far_wall(&hole), 2.0 * hole.radius + 10.0);
+    click_at(&mut h, far_wall(&hole), Mods::default());
+    let st = &h.state().state;
+    assert!(stored(st).is_empty(), "no hole is added: {}", st.status);
+    assert!(st.status.contains(&format!("selected {PART}")), "the click selects the model: {}", st.status);
+}
