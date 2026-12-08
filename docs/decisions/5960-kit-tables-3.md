@@ -8,7 +8,7 @@ file's `ROW_GAP` constant, which only the editor used, is gone.
 
 **Why the Machine page stays.** A first try moved the page too. At the
 kit's compact row height (`control_height`, 28 points; `TableDensity` has
-only `Regular` and `Compact`) the nine rows are far taller than the
+only `Regular` and `Compact`) its eight rows (the seven of `Machine::rows` and Source) are far taller than the
 roughly 18 points of the touching rows. Its "Change machine" title then
 fell into the Close footer band at 720 px, and
 `the_machine_page_buttons_fit_without_scrolling_at_720_px` (#2105) failed.
@@ -30,7 +30,9 @@ Before, values wrapped onto more lines.
 row that takes focus, or whose label cell gets an AccessKit
 scroll-into-view, asks the kit to reveal it (`Table::reveal_row`, through
 `kit_table::revealed`). The row is named "label value" so the label cell
-is the one node named with the label alone. Cells use `Text::Cell`; the
+is the one node named with the label alone (pinned by
+`each_row_is_named_label_and_value_and_its_label_is_one_node`; the reveal by
+`a_focused_row_below_the_fold_is_scrolled_into_view`). Cells use `Text::Cell`; the
 semibold face of `NameCell` is not used (the label is no longer bold).
 
 **Deviations.** The label column is no longer bold; the editor's rows

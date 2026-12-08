@@ -1,6 +1,7 @@
 //! The machine overview as a two-column property grid (#745): labels in
 //! one aligned column, values word-wrapping to the pane. Rows come from
-//! `Machine::rows`, so the page and the editor header cannot drift.
+//! `Machine::rows`, so the page and the editor header cannot drift (the editor
+//! header draws the same rows in `machine_table.rs`).
 //!
 //! Provenance: our own egui layout; no HSMWorks material involved.
 
