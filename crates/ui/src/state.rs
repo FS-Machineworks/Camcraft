@@ -57,6 +57,8 @@ mod stock_pose;
 pub use stock_pose::SIM_NOTE_TILTED;
 #[path = "state_browser.rs"]
 mod browser;
+#[path = "state_exports.rs"]
+mod exports;
 #[path = "state_picked.rs"]
 mod picked;
 #[cfg(test)]
@@ -196,6 +198,9 @@ mod view_prefs_ui;
 mod components_location_ui;
 #[path = "state_prefs.rs"]
 mod prefs_ui;
+#[path = "state_settings.rs"]
+mod settings_ui;
+pub use settings_ui::{PrefsHold, SettingsSnapshot};
 pub use prefs_ui::theme_label;
 #[path = "state_setups.rs"]
 mod setups_ui;
@@ -542,6 +547,8 @@ pub enum CommandKind {
         /// The skipped and the undersize holes' sentences (#1556, #2496).
         notes: Vec<String>,
     },
+    /// #6098: one picked hole in or out of the list.
+    PickedHole(crate::hole_pick::Picked),
     /// The same draft with its Boundary group (M11.5): one undo unit.
     EditOperationBoundary {
         name: String,
@@ -1153,6 +1160,8 @@ pub struct OpUi {
     pub area: AreaControls,
     /// #1448 / #1473 item 2: armed Contour start/exit viewport pick role.
     pub start_exit_pick: Option<crate::start_exit_pick::StartExitRole>,
+    /// #6098: the Geometry tab's hole pick is armed.
+    pub hole_pick: bool,
 }
 
 impl Default for OpUi {
@@ -1165,6 +1174,7 @@ impl Default for OpUi {
             geo: Vec::new(),
             area: AreaControls::default(),
             start_exit_pick: None,
+            hole_pick: false,
             // A facing pass over a small billet, in references: 25 above
             // the stock top, skimming the stock top itself. `retype`
             // carries this clearance into every kind, so the draft
@@ -1210,6 +1220,7 @@ impl OpUi {
             params: op.params.clone(),
             area: op.area.clone(),
             start_exit_pick: None,
+            hole_pick: false,
         }
     }
 
@@ -2095,10 +2106,11 @@ pub struct State {
     pub last_update_check_utc: Option<u64>,
     /// #2428: strictly newer release discovered by the startup check (or test injection).
     pub update_available: Option<camcraft_app::update_check::ReleaseInfo>,
-    /// #4493: the Settings window is open (view state, closed on a fresh State).
-    pub settings_open: bool,
-    /// #4493: the Settings window's shown section.
-    pub settings_section: crate::egui_app::settings_window::Section,
+    /// #4493, #5957: the Settings window (the kit's Preferences window):
+    /// open, the page shown, the search and the snapshot Cancel puts back.
+    pub settings: solidcraft_ui_kit::prefs_window::State<SettingsSnapshot>,
+    /// #5957: the per-user files wait for Apply while the window is open.
+    pub prefs_hold: PrefsHold,
     /// #2428: non-blocking watcher for the one-shot startup update check.
     pub(crate) update_watcher: crate::update_check::UpdateWatcher,
     /// The dock's closable panels as of this frame (see [`PanelsOpen`]).
@@ -2622,8 +2634,8 @@ impl State {
             ribbon_view_open: false,
             ribbon_theme_open: false,
             ribbon_view: crate::ribbon_tabs::RibbonView::default(),
-            settings_open: false,
-            settings_section: crate::egui_app::settings_window::Section::Appearance,
+            settings: solidcraft_ui_kit::prefs_window::State::default(),
+            prefs_hold: PrefsHold::default(),
             home_page: None,
             tips_open: false,
             shortcuts_open: false,
@@ -2930,7 +2942,7 @@ impl State {
         if let Some(entity) = model::find_by_name(&self.world, &name)
             && let Some(op) = model::operation_of(&self.world, &entity)
         {
-            self.op_ui = OpUi::from_op(&name, &op);
+            crate::hole_pick::remirror(self, &name, &op);
         }
     }
 
@@ -3340,6 +3352,7 @@ impl State {
         self.boundary_pick = None;
         self.boundary_view.shown = false;
         self.op_ui.start_exit_pick = None;
+        self.op_ui.hole_pick = false;
         self.rename_draft = None;
         self.close_model_group_editors();
     }
@@ -4012,6 +4025,7 @@ impl State {
                     }
                 }
             }
+            CommandKind::PickedHole(picked) => crate::hole_pick::apply(self, picked),
             CommandKind::DetectedHoles { name, params, notes } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {
@@ -4483,19 +4497,11 @@ impl State {
             }
             CommandKind::SetModJaw { name, params } => self.set_mod_jaw(&name, params),
             CommandKind::RefitModVise { adjustable } => self.refit_mod_vise(&adjustable),
-            CommandKind::SetupSheetDialog => {
-                if let Some(path) = save_sheet_dialog() {
-                    self.setup_sheet_path(path);
-                }
-            }
+            CommandKind::SetupSheetDialog => self.setup_sheet_dialog(),
             CommandKind::SetupSheetFile(path) => self.setup_sheet_path(path),
             CommandKind::ToolListExportDialog(setup) => self.tool_list_export_dialog(setup),
             CommandKind::ToolListExportFile { setup, path } => self.tool_list_export_path(setup.as_deref(), &path),
-            CommandKind::ExportStockDialog => {
-                if let Some(path) = save_stl_dialog() {
-                    self.export_stock_path(path);
-                }
-            }
+            CommandKind::ExportStockDialog => self.export_stock_dialog(),
             CommandKind::ExportStockFile(path) => self.export_stock_path(path),
         }
     }
@@ -4995,62 +5001,6 @@ impl State {
             }
         }
     }
-
-    /// M7.2 D: extract the machined stock and write it as STL. The view
-    /// the viewport traces is reused when it is the whole program (the
-    /// mesh cache keys on it); otherwise - transport up, or no GPU eye
-    /// asked yet - the whole program is walked here. A refusal (no
-    /// stock, an open extraction, a write error) is the status line.
-    fn export_stock_path(&mut self, path: PathBuf) {
-        let fv = match &self.field_view {
-            Some(Ok(fv)) if self.sim.is_none() => std::sync::Arc::clone(fv),
-            _ => match camcraft_app::stock_view::field_view(&self.world) {
-                Ok(fv) => std::sync::Arc::new(fv),
-                Err(err) => {
-                    self.status = format!("stock export refused: {err}");
-                    return;
-                }
-            },
-        };
-        let (bytes, n) = match self.stock_mesh.get(&fv).and_then(|m| camcraft_app::stock_export::file_bytes(&m)) {
-            Ok(b) => b,
-            Err(err) => {
-                self.status = format!("stock export refused: {err}");
-                return;
-            }
-        };
-        match std::fs::write(&path, bytes) {
-            Ok(()) => self.status = format!("machined stock: {n} facets written to {}", path.display()),
-            Err(err) => self.status = format!("stock export write failed: {err}"),
-        }
-    }
-
-    /// Setup sheets (M3.2 stage D): write every setup's sheet as one
-    /// text file, form feeds between pages so any print path paginates
-    /// the same way the screen does. A pure read like posting - the
-    /// sheet is derived from the document, nothing about it goes in
-    /// the history, and the status line is the only effect.
-    fn setup_sheet_path(&mut self, path: PathBuf) {
-        let sheets = camcraft_app::setup_sheet::render_all(&self.world);
-        let mut out = String::new();
-        for (i, (_title, sheet)) in sheets.iter().enumerate() {
-            if i > 0 {
-                out.push('\u{0c}');
-                out.push('\n');
-            }
-            out.push_str(sheet);
-        }
-        match std::fs::write(&path, out) {
-            Ok(()) => {
-                self.status = format!(
-                    "{} setup sheet(s) written to {}",
-                    sheets.len(),
-                    path.display()
-                )
-            }
-            Err(err) => self.status = format!("sheet write failed: {err}"),
-        }
-    }
 }
 
 /// Short human name for a file path, for status text.
@@ -5140,20 +5090,4 @@ pub(crate) fn save_program_dialog(target: &crate::post_file::PostTarget, ext: &s
         dialog = dialog.set_directory(dir);
     }
     dialog.set_file_name(&target.file_name).save_file()
-}
-
-fn save_stl_dialog() -> Option<PathBuf> {
-    crate::file_dialog::FileDialog::new()
-        .add_filter("STL", &["stl"])
-        .set_file_name("machined-stock.stl")
-        .save_file()
-}
-
-fn save_sheet_dialog() -> Option<PathBuf> {
-    // Plain text on purpose: the sheet is meant to be read on paper
-    // next to the machine, so the format is whatever Notepad opens.
-    crate::file_dialog::FileDialog::new()
-        .add_filter("Text", &["txt"])
-        .set_file_name("setup-sheets.txt")
-        .save_file()
 }
