@@ -62,8 +62,8 @@ The owners' words:
 
 - 7 Dec 2026: failure and refusal reason texts appear only in the Issues
   card ([#6006]).
-- 8 Dec 2026: "the row should just say something is blocked. All the actual
-  error messages go into the issues card." (owner, 8 Dec 2026; the rule is recorded in [#6176])
+- 8 Dec 2026, UI owner: "the row should just say something is blocked. All
+  the actual error messages go into the issues card." ([#6176 owner comment])
 - 7 Dec 2026, on a real STEP import: failure texts go to the status/Issues
   card, and a long import shows progress with Cancel ([#5955] comment).
 
@@ -118,10 +118,11 @@ Each gap has an issue or an open PR. This guide does not fix code.
    block) puts "kind: failed - why". Fix in flight: PR [#5995] ([#5952]).
 2. **Fixture rows name a reason in the row.** `browser_tree.rs::fixture_row_suffix`
    shows "box only: <reason>" (`crates/app/src/fixture_view.rs`). No issue
-   names it yet.
+   names it yet. Asked, not decided (see "Questions for the UI owners").
 3. **The Stale band names the stale reason.** `op_page/band.rs` writes the
    reason in the sub line. The owners' rule names error and refusal
-   reasons. A stale reason is not decided.
+   reasons. A stale reason is not decided. Asked, not decided (see
+   "Questions for the UI owners").
 4. **No toasts yet.** The status line still carries the one-line feedback
    and the refusal alert (`panes/status_bar.rs`, `status_alert.rs`). A
    refused post shows in its own window (`post_refusal.rs`). The update
@@ -134,7 +135,8 @@ Each gap has an issue or an open PR. This guide does not fix code.
 7. **Enter on the unsaved and overwrite prompts answers the primary**
    (Save, Save As; `Labels::enter` is true, `kit_prompt.rs`). This is the
    [5958-kit-dialogs] decision. [#6176] asks for "no default answer on a
-   decision prompt". The two texts do not agree; the UI owners decide.
+   decision prompt". The two texts do not agree. Asked, not decided (see
+   "Questions for the UI owners").
 8. **Dialog frames not yet on the kit.** `window_chrome.rs` still draws its
    own title row. Tracked in [#5958]; the tool library frame is PR [#6158].
 9. **Settings window not yet on the kit Preferences window** (OK, Cancel,
@@ -143,12 +145,24 @@ Each gap has an issue or an open PR. This guide does not fix code.
     `egui::Grid`, the dense tool library body, painted menu group headings
     without an AccessKit node, host token groups in a theme file. All are
     on [#6159].
-11. **Colour literals.** Ten non-test files in `egui_app/` still name a
+11. **Colour literals.** Several non-test files in `egui_app/` still name a
     `Color32` constant or literal (for example `shell.rs`, `heights_key.rs`,
     `gcode_highlight.rs`). Some can be view-ink tables; each needs a check
     against the token rule.
 12. **A raw button on a page banner.** The post offer in `pages.rs` uses `layout::status_banner`
     with a raw `ui.button` beside it, not the form seam ([#1122]).
+
+### Questions for the UI owners
+
+These are asked, not decided. Until the UI owners answer, the code stays as
+it is, and this guide makes no rule for them.
+
+- Gap 7: may Enter answer the safe primary (Save, Save As) on the unsaved and
+  overwrite prompts, or does a decision prompt get no Enter answer at all?
+- Gap 2: does the fixture row's "box only: <reason>" move to the Issues card,
+  with only a state word on the row?
+- Gap 3: does the Stale band keep its stale reason, or does it say "Stale"
+  and point to the Issues card?
 
 ## 5. Checklist for a UI PR
 
@@ -196,6 +210,7 @@ Each gap has an issue or an open PR. This guide does not fix code.
 [#6158]: https://github.com/NeoTech/Camcraft/pull/6158
 [#6159]: https://github.com/NeoTech/Camcraft/issues/6159
 [#6176]: https://github.com/NeoTech/Camcraft/issues/6176
+[#6176 owner comment]: https://github.com/NeoTech/Camcraft/issues/6176#issuecomment-7513185766
 [5953-kit-issues-card]: https://github.com/NeoTech/Camcraft/blob/c5aa918fb/docs/decisions/5953-kit-issues-card.md
 [5958-kit-dialogs]: https://github.com/NeoTech/Camcraft/blob/c5aa918fb/docs/decisions/5958-kit-dialogs.md
 [5958-kit-dialogs-2]: https://github.com/NeoTech/Camcraft/blob/c5aa918fb/docs/decisions/5958-kit-dialogs-2.md
