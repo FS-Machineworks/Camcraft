@@ -17,7 +17,7 @@ pub(crate) const NAME: &str = "What the Issues pill counts";
 
 /// The tooltip text: the cause of each row of the card, one to a line.
 /// Empty when the card has no row.
-pub(super) fn text(rows: &[IssueRow]) -> String {
+pub(crate) fn text(rows: &[IssueRow]) -> String {
     rows.iter().map(|r| r.cause.as_str()).collect::<Vec<_>>().join("\n")
 }
 
@@ -26,7 +26,7 @@ pub(super) fn show(ctx: &egui::Context, pill: Rect, tip: &str) {
     if tip.is_empty() {
         return;
     }
-    let id = Id::new("issues-pill-tip");
+    let id = Id::NULL.with("issues-pill-tip");
     egui::Area::new(id)
         .order(Order::Background)
         .fixed_pos(pill.min)
