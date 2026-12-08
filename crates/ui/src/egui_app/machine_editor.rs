@@ -62,7 +62,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         ctx,
         egui::Id::unique("machine-editor"),
         ("settings", &title),
-        760.0,
+        940.0,
         ("Apply", Some("Revert to mounted")),
         |ui| {
             ui.horizontal_wrapped(|ui| {
