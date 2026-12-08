@@ -66,8 +66,15 @@ fn harness() -> Harness<'static, State> {
     state.history.execute(&state.world, ImportModel::from_mesh("plate", holed_plate()));
     state.doc_version += 1;
     state.geo_pick = GeoPick::Model;
+    // The Display menu is the kit's menu popup: it paints in the kit's
+    // faces, so the harness installs them once, as the app's theme does.
+    let mut fonts = false;
     Harness::builder().with_size(Vec2::new(1000.0, 900.0)).build_ui_state(
-        |ui, st: &mut State| {
+        move |ui, st: &mut State| {
+            if !fonts {
+                solidcraft_look::fonts::install(ui.ctx());
+                fonts = true;
+            }
             st.drain_actions();
             menu::draw(ui, st, BUTTON, PANE);
         },
