@@ -23,4 +23,6 @@ mod lobes;
 mod rotor;
 mod seams;
 mod shift;
+mod spiral_band;
+mod spiral_rotors;
 mod sweep;
