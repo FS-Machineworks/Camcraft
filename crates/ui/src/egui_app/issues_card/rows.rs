@@ -96,6 +96,7 @@ impl IssueRow {
             Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
             Fix::ChooseMachine(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
+            Fix::ShowImportFailure => Some("Import"),
         }
     }
 

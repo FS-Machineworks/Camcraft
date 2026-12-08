@@ -26,7 +26,7 @@ impl State {
                 .tool_library_text(ToolTableFormat::CamTools)
                 .and_then(|text| crate::browser_files::offer(&name, text.as_bytes(), "application/json"));
             match offered {
-                Ok(()) => self.status = format!("tool library saved as {name} (downloaded)"),
+                Ok(()) => *self.status = format!("tool library saved as {name} (downloaded)"),
                 Err(err) => self.refuse(ErrorScope::Tool, format!("tool library not exported: {err}")),
             }
             return;
