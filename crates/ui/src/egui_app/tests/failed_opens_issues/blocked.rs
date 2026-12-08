@@ -29,11 +29,11 @@ fn state_of(h: &H) -> OperationState {
     OperationState::of(w, &model::find_by_name(w, "Contour1").expect("the seed's op"))
 }
 
+/// Open the card by its pill, as the user does. Since #5953 the pill's name
+/// is its counts, not a fold title: the Issues card's own helper finds it
+/// (#6175).
 fn unfold_issues(h: &mut H) {
-    if h.state().dock.is_folded(&Tab::Issues) {
-        h.get_by_label("Unfold Issues").click();
-        h.run_steps(3);
-    }
+    super::super::issues_card::open_card(h);
     assert!(!h.state().dock.is_folded(&Tab::Issues));
 }
 
