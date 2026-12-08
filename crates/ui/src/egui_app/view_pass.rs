@@ -342,9 +342,13 @@ mod tests {
     fn a_browser_frame_repaints_while_cpu_stock_work_is_pending() {
         // #5867: the browser shell must schedule a frame for pending stock
         // work, and may sleep when nothing else asks for one.
-        let state = crate::state::State::default();
+        let mut state = crate::state::State::default();
         assert_eq!(super::browser_redraw_delay(&state, true), Some(Duration::ZERO));
         assert_eq!(super::browser_redraw_delay(&state, false), None);
+        // Nothing pending on the stock eye, but the document has a queued
+        // command: the browser still follows `state_redraw_delay`.
+        state.pending.push_back(crate::state::CommandKind::NewDocument);
+        assert_eq!(super::browser_redraw_delay(&state, false), Some(Duration::ZERO));
     }
 
     #[test]
