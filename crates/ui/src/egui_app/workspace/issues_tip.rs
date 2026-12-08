@@ -3,7 +3,7 @@
 //! words that the Issues card shows for each row (`IssueRow::cause`), so a
 //! reason never has a second text. The kit's status pill has no tooltip
 //! of its own, so a hover-only overlay stands over the pill's rectangle.
-//! It takes no click (the pill keeps them), it is a keyboard stop that
+//! It is click-through (the pill keeps every click) and reads the hover from the pointer, it is a keyboard stop that
 //! shows the tooltip on focus, and AccessKit carries the same text as the
 //! overlay's description.
 //! Provenance: our own code; no HSMWorks material involved.
@@ -32,7 +32,7 @@ pub(super) fn show(ctx: &egui::Context, pill: Rect, tip: &str) {
         .fixed_pos(pill.min)
         .movable(false)
         .constrain(false)
-        .sense(Sense::hover())
+        .interactable(false)
         .show(ctx, |ui| {
             let r = ui.allocate_rect(pill, Sense::focusable_noninteractive());
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, NAME));
@@ -40,10 +40,12 @@ pub(super) fn show(ctx: &egui::Context, pill: Rect, tip: &str) {
                 node.set_label(NAME);
                 node.set_description(tip);
             });
-            if r.has_focus() {
-                egui::Tooltip::for_widget(&r).show(|ui| ui.label(tip));
-            } else {
-                r.on_hover_text(tip);
+            // The area is click-through (the pill keeps every click), so
+            // the hover is read from the pointer, not from the widget.
+            let over = ctx.input(|i| i.pointer.hover_pos()).is_some_and(|p| pill.contains(p));
+            if over || r.has_focus() {
+                egui::Tooltip::always_open(ctx.clone(), r.layer_id, r.id, egui::PopupAnchor::ParentRect(pill))
+                    .show(|ui| ui.label(tip));
             }
         });
     // A click on the pill raises the kit's area: stay above it.
