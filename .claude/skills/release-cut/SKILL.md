@@ -29,8 +29,8 @@ replaces the start condition of #1424):
 2. List the candidates one time:
    - each open `P1` and `P2` issue
      (`gh issue list --state open --search 'label:P1,P2' --limit 200`);
-   - each open breaking PR that waits for the cut. A `feat` PR is not a
-     candidate: it merges when it is reviewed (AGENTS.md "When PRs merge").
+   - each open breaking PR. A `feat` PR is not a candidate. Each of the two
+     merges when it is reviewed (AGENTS.md "When PRs merge").
 3. Ask the maintainer one time, in the question dialog (`AskUserQuestion`):
    each candidate with "in" or "out" recommended and one line of reason.
    Recommend "in" only for an item that has a PR open or a fix that takes
@@ -70,8 +70,9 @@ Review and merge:
    --delete-branch`. Use merge commits, never squash
    or rebase: the branch commits keep the hashes that the issue comments
    name.
-6. A breaking PR of the list merges before the split (step 2). A breaking PR
-   that is not on the list does not merge before that split.
+6. A breaking PR of the list that the cut waits for merges before the split
+   (step 2). A breaking PR does not wait for a cut (AGENTS.md "When PRs
+   merge").
 
 ## Step 2 - Split point and release branch
 
