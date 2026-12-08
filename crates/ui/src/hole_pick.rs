@@ -13,17 +13,48 @@
 //! Provenance: our own viewport pick over general CAM hole selection; no
 //! vendor material consulted.
 
+use camcraft_app::commands::EditOperationParams;
 use camcraft_app::model;
 use camcraft_app::operation::{self, HolePick, HolePickAction, OpParams};
 use camcraft_app::pick::FeaturePick;
 use camcraft_app::units;
 
 use crate::egui_app::op_tabs::SEC_GEO;
-use crate::state::{CommandKind, State, UiTarget};
+use crate::state::{CommandKind, ErrorScope, OpUi, State, UiTarget};
 
 /// The pick button's words, as the page and its tests find them.
 pub const PICK_HOLES: &str = "Pick holes";
 pub const STOP_PICKING: &str = "Stop picking holes";
+
+/// One landed pick: the same edit, with the sentence the status line says
+/// once it is stored.
+#[derive(Debug)]
+pub struct Picked {
+    pub name: String,
+    pub params: OpParams,
+    pub said: String,
+}
+
+/// Store one picked hole as one undoable edit (the `PickedHole` command).
+pub(crate) fn apply(state: &mut State, picked: Picked) {
+    let Picked { name, params, said } = picked;
+    match EditOperationParams::new(&state.world, &name, params) {
+        Ok(command) => {
+            state.history.execute(&state.world, command);
+            state.doc_version += 1;
+            state.status = said;
+        }
+        Err(err) => state.refuse(ErrorScope::Operation, format!("hole list not updated: {err}")),
+    }
+}
+
+/// A landed hole pick re-mirrors the same page; the pick stays armed there
+/// so the next click picks the next hole.
+pub(crate) fn remirror(state: &mut State, name: &str, op: &camcraft_app::schema::Operation) {
+    let armed = state.op_ui.hole_pick && state.op_ui.name == name;
+    state.op_ui = OpUi::from_op(name, op);
+    state.op_ui.hole_pick = armed;
+}
 
 /// Does this draft keep a hole list that a pick can edit?
 #[must_use]
@@ -114,5 +145,5 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         said.push_str(note);
     }
     state.op_ui.params = done.params.clone();
-    state.pending.push_back(CommandKind::PickedHole { name, params: done.params, said });
+    state.pending.push_back(CommandKind::PickedHole(Picked { name, params: done.params, said }));
 }

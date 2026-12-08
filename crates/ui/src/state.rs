@@ -542,13 +542,8 @@ pub enum CommandKind {
         /// The skipped and the undersize holes' sentences (#1556, #2496).
         notes: Vec<String>,
     },
-    /// #6098: one picked hole in or out of the list - the same edit, with
-    /// the sentence the status line says once it is stored.
-    PickedHole {
-        name: String,
-        params: OpParams,
-        said: String,
-    },
+    /// #6098: one picked hole in or out of the list.
+    PickedHole(crate::hole_pick::Picked),
     /// The same draft with its Boundary group (M11.5): one undo unit.
     EditOperationBoundary {
         name: String,
@@ -1154,8 +1149,7 @@ pub struct OpUi {
     pub area: AreaControls,
     /// #1448 / #1473 item 2: armed Contour start/exit viewport pick role.
     pub start_exit_pick: Option<crate::start_exit_pick::StartExitRole>,
-    /// #6098: the Geometry tab's hole pick is armed (a click adds or
-    /// removes one hole of the Drill, Bore or Thread list).
+    /// #6098: the Geometry tab's hole pick is armed.
     pub hole_pick: bool,
 }
 
@@ -2932,11 +2926,7 @@ impl State {
         if let Some(entity) = model::find_by_name(&self.world, &name)
             && let Some(op) = model::operation_of(&self.world, &entity)
         {
-            // #6098: a landed hole pick re-mirrors the same page; the pick
-            // stays armed there so the next click picks the next hole.
-            let hole_pick = self.op_ui.hole_pick && self.op_ui.name == name;
-            self.op_ui = OpUi::from_op(&name, &op);
-            self.op_ui.hole_pick = hole_pick;
+            crate::hole_pick::remirror(self, &name, &op);
         }
     }
 
@@ -4019,14 +4009,7 @@ impl State {
                     }
                 }
             }
-            CommandKind::PickedHole { name, params, said } => match EditOperationParams::new(&self.world, &name, params) {
-                Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    self.status = said;
-                }
-                Err(err) => self.refuse(ErrorScope::Operation, format!("hole list not updated: {err}")),
-            },
+            CommandKind::PickedHole(picked) => crate::hole_pick::apply(self, picked),
             CommandKind::DetectedHoles { name, params, notes } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {
