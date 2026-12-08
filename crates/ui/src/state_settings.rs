@@ -240,16 +240,21 @@ impl State {
         let s = base.as_ref().unwrap_or(&snapshot.values);
         let now = self.setting_values();
         let mut failed = Vec::new();
-        if now.theme != s.theme {
-            self.select_theme(s.theme.clone());
-            if theme_of(&self.world) != s.theme {
-                failed.push("colour theme");
+        // The pair goes back as one: it was valid when the window opened.
+        // Only a pair that no longer passes goes back one by one.
+        let look_changed = now.theme != s.theme || now.color_vision != s.color_vision;
+        if look_changed && !self.restore_theme_pair(&s.theme, s.color_vision) {
+            if now.theme != s.theme {
+                self.select_theme(s.theme.clone());
+                if theme_of(&self.world) != s.theme {
+                    failed.push("colour theme");
+                }
             }
-        }
-        if now.color_vision != s.color_vision {
-            self.select_color_vision(s.color_vision);
-            if color_vision_of(&self.world) != s.color_vision {
-                failed.push("colour vision");
+            if now.color_vision != s.color_vision {
+                self.select_color_vision(s.color_vision);
+                if color_vision_of(&self.world) != s.color_vision {
+                    failed.push("colour vision");
+                }
             }
         }
         let view = |v: &SettingValues| {

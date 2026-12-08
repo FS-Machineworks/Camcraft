@@ -159,6 +159,37 @@ impl State {
         self.status = format!("colour vision: {}", next.label());
     }
 
+    /// #5957: put a theme and colour-vision pair back as one (the Settings
+    /// window's Cancel). The pair is checked as a whole, against the
+    /// tokens of the theme to put back: one pick after the other, each
+    /// pick's gate would see the other half not yet back and refuse a pair
+    /// that was valid. False, with nothing set, when the pair no longer
+    /// passes (its theme file went away or changed); the caller then puts
+    /// back one by one, so each refusal is named.
+    pub(super) fn restore_theme_pair(&mut self, theme: &ThemeRef, mode: ColorVision) -> bool {
+        theme_files::install();
+        if check_theme(theme).is_err() {
+            return false;
+        }
+        let Ok((tokens, _)) = theme_files::resolve(&mut self.theme_cache, theme) else { return false };
+        if colorvision::gate(mode, &tokens).is_some() {
+            return false;
+        }
+        let mut changed = false;
+        if theme_of(&self.world) != *theme {
+            theme_set(&self.world, theme);
+            changed = true;
+        }
+        if color_vision_of(&self.world) != mode {
+            color_vision_set(&self.world, mode);
+            changed = true;
+        }
+        if changed {
+            self.persist_prefs();
+        }
+        true
+    }
+
     /// #2428: spawn the once-per-day GitHub release check on native desktop startup.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn start_update_check(&mut self, wake: crate::update_check::WakeFn) {

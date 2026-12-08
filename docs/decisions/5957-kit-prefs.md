@@ -33,6 +33,13 @@ window, a setting that changed since its last frame moves the value
 Cancel puts back (`PrefsHold::base`). Its file write waits with the rest
 and is made on the close. The window's own theme and colour-vision picks
 run at once (not queued), so they never look like a change from outside.
+Cancel puts the theme and the colour vision back as one pair
+(`State::restore_theme_pair`): the colour-vision gate runs one time, on
+the pair, against the tokens of the theme to put back. One pick after the
+other, each pick's gate would see a half-restored pair and refuse a pair
+that was valid at open. Only a pair that no longer passes (a theme file
+went away or changed) goes back one setting at a time, with each refusal
+named.
 
 **Failures.** Apply and OK write the held files first (the kit's
 `confirm`): a file that cannot be written is named in the Issues card,

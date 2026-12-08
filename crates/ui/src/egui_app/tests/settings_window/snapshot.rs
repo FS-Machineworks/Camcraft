@@ -76,7 +76,7 @@ pub(super) fn enter_cadmpeg(h: &mut H, text: &str) {
 }
 
 /// Pick `entry` in the combo box `combo`.
-fn pick(h: &mut H, combo: &str, entry: &str) {
+pub(super) fn pick(h: &mut H, combo: &str, entry: &str) {
     h.get_by_role_and_label(Role::ComboBox, combo).click();
     h.run();
     h.get_by_label(entry).click();

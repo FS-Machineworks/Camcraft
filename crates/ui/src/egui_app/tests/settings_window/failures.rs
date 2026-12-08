@@ -2,15 +2,92 @@
 //! that cannot be written is named in the Issues card, Apply and OK keep
 //! the window open, and the change stays held for the next try. A theme
 //! file that went away while the window was open cannot come back on
-//! Cancel: that is named, and every other setting goes back. Restore page
+//! Cancel: that is named, and every other setting goes back. A theme and
+//! colour-vision pair that was valid at open goes back as one, in each
+//! order of the picks. Restore page
 //! defaults and Cancel in one frame leave the theme as it was. Esc in a
 //! field that holds the keys leaves the window open.
 //! Gate map: covers ui::state_settings, ui::egui_app::settings_window.
 //! Provenance: our own tests over our own window; no vendor material.
 
+use camcraft_app::commands::color_vision_set;
 use solidcraft_ui_kit::prefs_window::Button;
 
+use super::snapshot::pick;
 use super::*;
+use crate::egui_app::theme_files;
+
+/// A shell with both per-user files in `dir` that wears `theme` and
+/// `mode`, the window open on the Appearance page.
+fn open_wearing(dir: &std::path::Path, theme: &ThemeRef, mode: ColorVision) -> H {
+    let mut h = shell_harness();
+    h.state_mut().state.load_prefs_from(dir.join(prefs::FILE_NAME));
+    h.state_mut().state.view_store = Some(dir.join(view::FILE_NAME));
+    theme_set(&h.state_mut().state.world, theme);
+    color_vision_set(&h.state_mut().state.world, mode);
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, SETTINGS).click();
+    h.run_steps(4);
+    tab(&mut h, Section::Appearance);
+    h
+}
+
+/// The kit theme `nord` (under Deuteranopia its refusal text is below the
+/// floor) and its row label.
+fn nord() -> (ThemeRef, String) {
+    theme_files::install();
+    let name = theme_files::kit_themes().iter().find(|k| k.id == "nord").map(|k| k.name.clone());
+    (ThemeRef::Named("nord".into()), name.expect("nord is listed"))
+}
+
+/// Cancel after picks, then the theme and colour vision in the state and
+/// in the preferences file.
+fn cancel_and_read(h: &mut H, dir: &std::path::Path) -> ((ThemeRef, ColorVision), (ThemeRef, ColorVision)) {
+    press(h, settings::CANCEL);
+    assert!(!window_open(h), "Cancel closes the window");
+    let st = &h.state().state;
+    assert!(!st.status.contains("no longer passes"), "a pair valid at open is not refused: {}", st.status);
+    let stated = prefs::load(&dir.join(prefs::FILE_NAME)).0;
+    ((theme_of(&st.world), color_vision_of(&st.world)), (stated.theme, stated.color_vision))
+}
+
+/// Review of b79dd2acc: the theme went back first, through the pick gate,
+/// against the colour vision still picked in the window; `nord` was
+/// refused and Dark was saved.
+#[test]
+fn cancel_puts_back_a_theme_that_the_picked_colour_vision_refuses() {
+    let _g = snapshot_guard();
+    let _restore = RestoreDark;
+    let dir = temp_dir("pair-theme");
+    let (nord, label) = nord();
+    let mut h = open_wearing(&dir, &nord, ColorVision::Off);
+    pick(&mut h, settings::THEME, "Dark");
+    pick(&mut h, settings::COLOR_VISION, ColorVision::Deutan.label());
+    let st = &h.state().state;
+    assert_eq!((theme_of(&st.world), color_vision_of(&st.world)), (ThemeRef::Dark, ColorVision::Deutan), "{label}");
+    let (now, stated) = cancel_and_read(&mut h, &dir);
+    assert_eq!(now, (nord.clone(), ColorVision::Off), "Cancel puts the pair back");
+    assert_eq!(stated, (nord, ColorVision::Off), "and the file keeps the pair");
+}
+
+/// Review of b79dd2acc: the colour vision went back against the look of
+/// the theme still picked in the window (`nord`); Deuteranopia was
+/// refused and Off was saved.
+#[test]
+fn cancel_puts_back_a_colour_vision_that_the_picked_theme_refuses() {
+    let _g = snapshot_guard();
+    let _restore = RestoreDark;
+    let dir = temp_dir("pair-vision");
+    let (nord, label) = nord();
+    let mut h = open_wearing(&dir, &ThemeRef::Dark, ColorVision::Deutan);
+    pick(&mut h, settings::COLOR_VISION, ColorVision::Off.label());
+    pick(&mut h, settings::THEME, &label);
+    let st = &h.state().state;
+    assert_eq!((theme_of(&st.world), color_vision_of(&st.world)), (nord, ColorVision::Off), "{}", st.status);
+    let (now, stated) = cancel_and_read(&mut h, &dir);
+    assert_eq!(now, (ThemeRef::Dark, ColorVision::Deutan), "Cancel puts the pair back");
+    assert_eq!(stated, (ThemeRef::Dark, ColorVision::Deutan), "and the file keeps the pair");
+}
 
 #[test]
 fn a_refused_write_is_named_and_keeps_the_window_open() {
