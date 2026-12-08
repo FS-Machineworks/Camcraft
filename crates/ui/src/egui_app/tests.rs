@@ -77,6 +77,7 @@ mod display_mode_pick;
 mod pick_mode;
 mod spindle_row;
 mod kit_review_5268;
+mod kit_rows_surfaces;
 mod stock_size;
 mod dxf_profile;
 mod stock_text;
