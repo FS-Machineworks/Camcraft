@@ -10,7 +10,7 @@ use crate::geometry::Point3;
 use crate::links::Links;
 
 use crate::machining3d::LevelSeam;
-use super::corner_relief::{CornerRelief, ResolvedRelief, plan_corner_reliefs};
+use super::corner_relief::{CornerRelief, ResolvedRelief};
 use super::face::GenError;
 use super::arcs::ARC_FIT_TOL;
 use super::fillet_tally::corner_arc_radius;
@@ -262,44 +262,8 @@ pub fn pocket_started(
     pocket_started_on(region, p, holes, relief, &StartSide::from(start))
 }
 
-/// [`pocket_started`] with the stock known: Inside and Outside walk the
-/// level curves of one side (`level_rings`), each full-width cut named.
-/// The Adaptive plan reads `side.stock` and `side.start` through
-/// `pocket_hsm_start::adaptive_passes_from` (#3355).
-pub fn pocket_started_on(
-    region: &Region,
-    p: &PocketParams,
-    holes: &[PreHole],
-    relief: &CornerRelief,
-    side: &StartSide,
-) -> Result<Toolpath, GenError> {
-    pocket_seated_on(region, p, holes, relief, side, &LevelSeam::default())
-}
-
-/// [`pocket_started_on`] with each level's rings seated under the 2D
-/// Offset's picks (#3325, `offset_picks`); an empty seam changes nothing.
-pub(super) fn pocket_seated_on(
-    region: &Region,
-    p: &PocketParams,
-    holes: &[PreHole],
-    relief: &CornerRelief,
-    side: &StartSide,
-    seam: &LevelSeam,
-) -> Result<Toolpath, GenError> {
-    p.validate()?;
-    relief.validate()?;
-    if region.is_empty() {
-        return Err(GenError::Empty("empty pocket region".into()));
-    }
-    let off = p.tool_diameter * 0.5 + p.stock_to_leave;
-    let center = non_sliver_center(region, off)?;
-    if center.is_empty() {
-        // Material exists that no legal tool position can reach.
-        return Err(GenError::Invalid("pocket is narrower than the tool".into()));
-    }
-    let plan = plan_corner_reliefs(region, &center, off, relief)?;
-    pocket_over_with_relief(region, &center, p, Vec::new(), false, holes, &plan.reliefs, side, seam)
-}
+pub use super::pocket_seat::pocket_started_on;
+pub(super) use super::pocket_seat::pocket_seated_on;
 
 /// The pocket passes over a given cutter-center area: [`pocket`]'s body
 /// once the area is known, shared with rest machining (`rest2d`, #1446),

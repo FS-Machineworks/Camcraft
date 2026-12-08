@@ -119,6 +119,7 @@ mod pocket;
 mod pocket_plan;
 mod pocket_emit;
 mod offset_picks;
+mod pocket_seat;
 mod pocket_zigzag;
 mod pocket_hsm;
 mod pocket_hsm_start;
