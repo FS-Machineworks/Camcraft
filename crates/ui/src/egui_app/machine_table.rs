@@ -48,7 +48,7 @@ pub(super) fn machine_table(ui: &mut Ui, id: &str, m: &Machine, unit: Unit) {
 mod tests {
     use super::*;
     use crate::egui_app::test_harness::Harness;
-    use egui_kittest::kittest::{NodeT, Queryable};
+    use egui_kittest::kittest::Queryable;
 
     fn machine() -> Machine {
         crate::egui_app::sinker_machine_tests::sinker()
