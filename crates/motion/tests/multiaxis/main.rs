@@ -2,6 +2,7 @@
 //! Provenance: Cargo's directory-suite layout; each module is a former flat suite and keeps its own
 //! header and coverage paragraph, which the gate reads through this file.
 
+mod base_notes;
 mod multiaxis;
 mod multiaxis_avoid;
 mod multiaxis_rough;
