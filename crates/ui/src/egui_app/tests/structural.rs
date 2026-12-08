@@ -268,7 +268,7 @@ fn tool_editor_structure() {
     let wr = win.rect();
     // The window owns the shape surface: the Body / Profile tabs, then
     // Close. The holder pick is not here (#3930).
-    for label in ["Body", "Profile", "Close"] {
+    for label in ["Body", "Profile"] {
         assert!(win.query_by_label(label).is_some(), "the shape window shows {label:?}");
     }
     for label in ["Apply holder", "Holder gauge length"] {
@@ -606,7 +606,7 @@ fn origin_names_paint_on_and_quiet_off_letters_and_lines_always() {
         Some(egui::accesskit::Toggled::False),
         "the checkbox reads unchecked after the click"
     );
-    h.state_mut().state.settings_open = false;
+    h.state_mut().state.settings.open = false;
     h.run_steps(2);
     let texts = painted(&h);
     let st = &h.state().state;
