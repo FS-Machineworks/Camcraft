@@ -4874,9 +4874,18 @@ fn a_deleted_tool_marks_the_row_and_the_page_blocked() {
         .push_back(CommandKind::DeleteByName("EM-0600-4FL".into()));
     harness.run();
     let suffix = row_suffix(&harness.state().state);
-    assert!(suffix.contains("blocked") && suffix.contains(why), "{suffix}");
+    // Owner, 8 Dec: "the row should just say something is blocked. All the
+    // actual error messages go into the Issues card." No reason on the row
+    // (suffix, state word or hover), none in the band; the Issues row has it.
+    assert!(suffix.contains("blocked") && !suffix.contains(why) && !suffix.contains("EM-0600-4FL"), "{suffix}");
     // #6006: the Contour band shows the word, not the reason (the Issues card has it).
     assert!(harness.query_by_label("Blocked").is_some() && harness.query_by_label_contains(why).is_none(), "the page names the block");
+    let issue = crate::egui_app::issues_card::rows::collect(&harness.state().state)
+        .into_iter()
+        .find(|r| r.operation() == Some("Contour1"))
+        .map(|r| r.cause)
+        .expect("the Issues card has the operation's row");
+    assert!(issue.contains("EM-0600-4FL") && issue.contains("is gone"), "the reason is in the Issues card: {issue}");
 
     harness.state_mut().state.pending.push_back(CommandKind::Undo);
     harness.run();

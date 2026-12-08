@@ -160,8 +160,8 @@ pub(crate) fn word_on_row(state: Option<&super::tree_state::RowState>) -> &'stat
 /// A row's tooltip. A row with a state keeps its name and its word on the
 /// row; its other text (warnings, flow marks) rides the tooltip, as the kit
 /// row cuts its trailing texts to share the width with the name. A refused
-/// row's tooltip starts with its word and carries the reason of a
-/// refusal; the reason rides the hover text with the kind (#6006).
+/// row's tooltip starts with its word. It never carries the reason of a
+/// refusal: failure texts are told in the Issues card only (owner, 7 Dec).
 pub(crate) fn row_tip(row: &Row, leaf: &Leaf) -> String {
     match &row.state {
         None => what_it_holds(leaf).unwrap_or_default().to_owned(),

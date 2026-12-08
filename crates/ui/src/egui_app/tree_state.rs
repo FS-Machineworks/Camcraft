@@ -23,8 +23,7 @@ pub enum Tone {
 pub struct RowState {
     pub word: &'static str,
     pub tone: Tone,
-    /// Hover text of the whole row: the operation's kind, and the reason of a
-    /// refusal (#4480, #6006).
+    /// Hover text of the whole row: the operation's kind, never a reason.
     pub hover: String,
 }
 
@@ -66,15 +65,11 @@ pub(crate) fn row_tone(word: crate::operation_state::Word) -> Tone {
     }
 }
 
-/// The state of an operation row (#5498). The kind and the reason of a
-/// blocked row ride the hover text (#6006, as on main); the Contour band
-/// shows the word only.
-pub(crate) fn row_state(word: crate::operation_state::Word, kind: &str, why: Option<&str>) -> RowState {
-    let hover = match why {
-        Some(why) => format!("{kind}: blocked - {why}"),
-        None => kind.to_owned(),
-    };
-    RowState { word: row_tag(word), tone: row_tone(word), hover }
+/// The state of an operation row (#5498). The kind rides the hover text.
+/// The reason of a refusal does not: failure texts are told in the Issues
+/// card only (owner, 7 Dec; #5887).
+pub(crate) fn row_state(word: crate::operation_state::Word, kind: &str) -> RowState {
+    RowState { word: row_tag(word), tone: row_tone(word), hover: kind.to_owned() }
 }
 
 /// The setup hint at the foot of the Browser (revD, #5498): shown while the

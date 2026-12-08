@@ -48,12 +48,10 @@ cases, uses the kit component as is, and puts only its own content inside.
      and warnings, error for a refusal;
    - the word: never, current, stale, review;
    - the Properties band's state line, which is unchanged.
-3. *The reason rides the tooltip.* A refused row's tooltip is its word, the
-   operation's kind and the reason of a blocked or failed row, as on main
-   (#4480, #6006; main's rule won over this PR's earlier "no reason on the
-   row" rule at the third refresh). The Contour band shows the word only. A
-   row with a state carries its other text (warnings, flow marks) in the
-   tooltip too, so the name keeps its room.
+3. *No reason on the row.* A refused row's tooltip is its word and the
+   operation's kind; the reason of the refusal is told in the Issues card
+   only (owner, 7 Dec; #5887). A row with a state carries its other text
+   (warnings, flow marks) in the tooltip too, so the name keeps its room.
 4. *Row glyphs.* The kit draws icons by name from the installed set, on a
    fixed 64-unit grid with no `viewBox`. CamCraft's row glyphs are 24-grid
    SVGs and PNGs, and SolidCraft's own artwork needs written permission

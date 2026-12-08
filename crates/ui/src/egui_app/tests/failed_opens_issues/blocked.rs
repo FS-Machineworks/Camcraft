@@ -9,7 +9,7 @@ use super::{REASON, refuse_contour};
 use crate::egui_app::op_page;
 use crate::operation_state::{OperationState, Word};
 
-/// The deleted tool's reason, as the Issues row and the Browser hover say it.
+/// The deleted tool's reason, as the Issues row says it.
 const GONE_WHY: &str = "Contour1's tool 'EM-0600-4FL' is gone";
 /// The post refusal's count line.
 const STOP: &str = "warnings stop the post";
