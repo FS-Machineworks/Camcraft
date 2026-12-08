@@ -28,8 +28,7 @@ pub struct RowState {
 }
 
 /// The state word of the Browser row, read from the one `OperationState`
-/// word (#5488): no second rule for what a row says. A blocked row shows its
-/// own reason on the hover text.
+/// word (#5488): no second rule for what a row says.
 pub(crate) fn row_tag(word: crate::operation_state::Word) -> &'static str {
     use crate::operation_state::Word;
     match word {

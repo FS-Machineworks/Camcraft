@@ -111,8 +111,7 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     }
     // #5229 (revD): the view is no card and has no tab title.
     assert!(!shows("Viewport"), "no \"Viewport\" tab title over the view");
-    // #343: each setup owns its WCS, Stock, Machine, Post, Fixtures and
-    // Tool list rows; the kit row (#5952) paints its name, then its value.
+    // #343: each setup owns its WCS, Stock, Machine, Post, Fixtures and Tool list rows; the kit row (#5952) paints its name, then its value.
     for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block", "Project tools"] {
         assert!(shows(row), "the browser paints the {row:?} row");
     }

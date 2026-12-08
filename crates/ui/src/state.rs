@@ -41,8 +41,6 @@ use camcraft_app::{machine, model, posting, project, world::new_world};
 
 #[path = "state_model_group.rs"]
 mod model_group_ui;
-#[path = "state_browser_folds.rs"]
-mod browser_folds;
 #[path = "state_duplicate_model.rs"]
 mod duplicate_model_ui;
 #[path = "state_linked_import.rs"]
@@ -1910,8 +1908,7 @@ pub struct State {
     /// The kept operator-side arrow, built when its input changes (#2632).
     pub operator_side_cache: std::sync::Mutex<crate::operator_side::Cache>,
     pub operation_clipboard: Option<OperationClipboard>,
-    /// Open and closed Browser rows by key (#5952): the Setup, Models and
-    /// Tools sections and the model groups. View state, never a command.
+    /// Open and closed Browser rows by key (#5952). View state, never a command.
     pub browser_folds: solidcraft_ui_kit::browser::FoldMemory,
 
     /// Show the dimmed world origin axes in the viewport. View state like
@@ -2138,8 +2135,7 @@ pub struct State {
     pub retype_confirm: Option<(String, usize)>,
     /// Inline rename editor: stable key and current draft.
     pub rename_draft: Option<(String, String)>,
-    /// What the kit Browser keeps between frames (#5952): the drag, the
-    /// name editor, the search text. Gesture state, never a command.
+    /// The kit Browser's drag, cursor and search (#5952); gesture state only.
     pub browser: solidcraft_ui_kit::browser::BrowserState,
     pub pending: VecDeque<CommandKind>,
     /// #31: true while `run_click_actions` runs the queue inside the

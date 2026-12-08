@@ -6,7 +6,9 @@ use camcraft_app::{commands, model, model_group};
 use crate::actions;
 use crate::egui_app::browser_tree::BrowserSection;
 use crate::state::{CommandKind, ErrorScope, LayoutRequest, Panel, State, TreeMenuTarget, UiTarget};
-use super::browser_folds::model_group_fold_key;
+#[path = "state_browser_folds.rs"]
+mod browser_folds;
+use browser_folds::model_group_fold_key;
 #[derive(Clone, Debug, Default)]
 pub struct ModelGroupViewState {
     pub hidden_model_groups: Vec<String>,

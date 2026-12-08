@@ -23,8 +23,11 @@ use super::tree_rows::{Kind, Row, has_eye};
 use super::tree_state::Tone;
 
 /// Every row is one kind of item to the kit, so its keyboard cursor walks
-/// them all (arrows, Enter, F2). CamCraft's selection stays one entity: a
-/// kit `Select` is the row's click (`Act::Click`), whatever its modifiers.
+/// them all (arrows, Enter, F2), also the rows out of view (the kit scrolls
+/// the cursor's row in). The kit keyboard waits while a widget has focus: a
+/// model group's name field takes its own Enter, Escape and arrows. CamCraft's
+/// selection stays one entity: a kit `Select` is the row's click
+/// (`Act::Click`), whatever its modifiers.
 const ROW: Selectable = Selectable::Yes(0);
 /// The drag kind of operation rows and Pause / Home entries.
 const OP_DRAG: u32 = 1;
@@ -62,7 +65,8 @@ pub(crate) struct Drawn {
     pub rects: Vec<Option<Rect>>,
     /// Where each row's name is drawn (a host editor goes there).
     pub labels: Vec<Option<Rect>>,
-    /// The rows' area this frame.
+    /// The visible part of the rows' area this frame (the clip, not the
+    /// scrolled content origin).
     pub area: Rect,
 }
 
@@ -223,13 +227,10 @@ pub(crate) fn show(
     let mut drawn = Drawn { rects: vec![None; rows.len()], labels: vec![None; rows.len()], area: Rect::NOTHING };
     let top = ui.cursor().min;
     let inks: Vec<egui::Color32> = rows.iter().map(|r| glyph_ink(ui.ctx(), r.selected, r.hidden)).collect();
-    let out = Browser::new(browser, Style::default(), SCOPE).accept(&accept).keyboard(true).scroll(false).show(ui, |list| {
+    let keys_free = ui.memory(|m| m.focused().is_none());
+    let out = Browser::new(browser, Style::default(), SCOPE).accept(&accept).keyboard(keys_free).scroll(false).show(ui, |list| {
         for (ix, (row, leaf)) in rows.iter().zip(leaves).enumerate() {
             let (Some(id), Some(key), Some(acts), Some(tip)) = (ids.get(ix), keys.get(ix), actions.get(ix), tips.get(ix)) else { continue };
-            if !list.next_visible() {
-                list.skip(*id, ROW);
-                continue;
-            }
             let op = matches!(leaf, Leaf::Op(_) | Leaf::Entry(_));
             let state = row.state.as_ref();
             let kit = KitRow {
@@ -292,7 +293,7 @@ pub(crate) fn show(
             }
         }
     });
-    drawn.area = Rect::from_min_max(top, pos2(ui.max_rect().right(), top.y + out.content_height.max(0.0)));
+    drawn.area = Rect::from_min_max(top, pos2(ui.max_rect().right(), top.y + out.content_height.max(0.0))).intersect(ui.clip_rect());
     let acts = out.events.into_iter().filter_map(|e| act(e, &index)).collect();
     (drawn, acts)
 }

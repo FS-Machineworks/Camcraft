@@ -68,14 +68,17 @@ cases, uses the kit component as is, and puts only its own content inside.
    "Expand/Collapse model group <name>" nodes over the kit's own targets.
    These draw nothing, and a click there lands on the kit row.
 7. *Drop after.* The kit has drops before a row and into it. An operation row
-   takes both: before is "before" (the top quarter of the row, the kit's
+   takes both: before is "before" (the top 30 percent of the row, the kit's
    zone) and into is "after" (`ReorderOperation.after`).
 8. *Model group rename.* This uses the kit's `Rename::Host`. The kit reports
    F2 or a slower second click, and CamCraft's own name field
    (`model_group_menu::tree_rename`) opens over the kit row's label rect.
    Enter commits and Escape cancels, as before. The kit's inline editor
    commits when it loses focus, which closed the group page's
-   "Add models…" picker.
+   "Add models…" picker. The kit keyboard waits while a widget has focus,
+   so the name field gets its own Enter, Escape and arrow keys. The arrow
+   keys walk all rows, also the rows out of view: each row is a kit
+   `row`, and the kit scrolls the cursor's row into view.
 9. *Fonts.* `browser_kit::show` binds the kit's weight families when the
    context lacks them (`workspace::bind_weights`, as the panel cards do) and
    draws the rows from the next pass. Without the families, the kit's text

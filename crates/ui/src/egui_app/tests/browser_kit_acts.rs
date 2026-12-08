@@ -102,7 +102,7 @@ fn f2_on_a_model_group_asks_for_its_rename() {
 }
 
 /// Decision 7: a drop into the middle of an operation row lands after it
-/// (`after: true`); a drop on its top quarter lands before it.
+/// (`after: true`); a drop on its top 30 percent lands before it.
 #[test]
 fn a_drop_into_an_operation_row_lands_after_it_and_a_drop_on_its_top_before_it() {
     for (fraction, after) in [(0.5, true), (0.75, true), (0.25, false)] {
@@ -130,4 +130,74 @@ fn a_drop_into_an_operation_row_lands_after_it_and_a_drop_on_its_top_before_it()
         let moves: Vec<Act> = take(&mut h).into_iter().filter(|a| matches!(a, Act::Move { .. })).collect();
         assert_eq!(moves, vec![Act::Move { source: 0, target: 1, after }], "a drop at {fraction} of the row");
     }
+}
+
+/// Review of 7c5e66f: the arrow keys walk past the last visible row, the
+/// kit scrolls the cursor's row into view, and the rows' area (where a row
+/// menu hangs when its row is out of view) is the visible part only.
+#[test]
+fn the_arrow_keys_walk_past_the_visible_rows_and_scroll_them_in() {
+    type Seen = (BrowserState, Vec<Act>, Option<(egui::Rect, egui::Rect)>);
+    let labels: Vec<String> = (0..20).map(|i| format!("R{i}")).collect();
+    let rows: Vec<tree_rows::Row> = labels.iter().map(|l| row(l, tree_rows::Kind::Op, 1)).collect();
+    let leaves: Vec<Leaf> = labels.iter().map(|l| Leaf::Op(l.clone())).collect();
+    let mut h = Harness::builder().with_size(Vec2::new(300.0, 240.0)).build_ui_state(
+        move |ui, (state, acts, seen): &mut Seen| {
+            egui::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
+                let (drawn, next) = browser_kit::show(ui, state, &rows, &leaves, &HashMap::new(), None);
+                acts.extend(next);
+                *seen = drawn.anchor(0).map(|a| (a, ui.clip_rect()));
+            });
+        },
+        (BrowserState::default(), Vec::new(), None),
+    );
+    h.run_steps(3);
+    assert!(h.query_by_label("Browser: R12").is_none(), "R12 starts out of view");
+    h.get_by_label("Browser: R0").click();
+    h.run_steps(3);
+    std::mem::take(&mut h.state_mut().1);
+    for _ in 0..12 {
+        h.key_press(egui::Key::ArrowDown);
+        h.run_steps(3);
+    }
+    assert_eq!(std::mem::take(&mut h.state_mut().1).last(), Some(&Act::Click(12)), "ArrowDown walks on to R12");
+    assert!(h.query_by_label("Browser: R12").is_some(), "the kit scrolls the cursor's row into view");
+    assert!(h.query_by_label("Browser: R0").is_none(), "R0 is scrolled out of view");
+    let (anchor, clip) = h.state().2.expect("R0's menu anchors on the rows");
+    assert!(anchor.top() >= clip.top() - 0.5, "the anchor {anchor:?} is in the visible rows {clip:?}");
+}
+
+/// Review of 7c5e66f: a model group's name field keeps its keys. Escape
+/// drops the rename that a new group starts; click, F2, type and Enter
+/// commit through the undoable `ModelGroupAction::Rename`.
+#[test]
+fn the_model_group_name_field_takes_enter_and_escape() {
+    use crate::state::ModelGroupAction;
+    use camcraft_app::model_group;
+    let label = |h: &Harness<'static, ShellUi>| model_group::group_label(&h.state().state.world, "ModelGroup1");
+    let mut h = shell_harness();
+    let create = ModelGroupAction::Create { label: None, members: vec!["Block".into()] };
+    h.state_mut().state.pending.extend([CommandKind::Select(Some("Block".into())), CommandKind::ModelGroup(create)]);
+    h.run_steps(3);
+    assert!(h.state().state.model_groups.rename_model_group.is_some(), "a new group opens its name field");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert_eq!(h.state().state.model_groups.rename_model_group, None, "Escape closes the field");
+    assert_eq!(label(&h).as_deref(), Some("ModelGroup1"), "Escape keeps the name");
+
+    h.get_by_label("Browser: ModelGroup1").click();
+    h.run_steps(3);
+    h.key_press(egui::Key::F2);
+    h.run_steps(3);
+    h.get_by_label("Model group name").type_text("Assembly");
+    h.run_steps(3);
+    let draft = h.state().state.model_groups.rename_model_group.clone().map(|(_, d)| d).unwrap_or_default();
+    assert!(draft.ends_with("Assembly"), "the field takes the typed text: {draft:?}");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert_eq!(h.state().state.model_groups.rename_model_group, None, "Enter closes the field");
+    assert_eq!(label(&h), Some(draft), "Enter commits the typed name");
+    h.state_mut().state.pending.push_back(CommandKind::Undo);
+    h.run_steps(3);
+    assert_eq!(label(&h).as_deref(), Some("ModelGroup1"), "the rename is one undoable step");
 }

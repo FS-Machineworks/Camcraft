@@ -17,7 +17,6 @@ const DISABLED_SITES: [(&str, &str); 8] = [
     ("panes/section_drop.rs", "a disabled section row"),
     ("recent_drop.rs", "a recent file that is gone"),
     ("theme_drop.rs", "a theme row that is current or not live"),
-    ("tree_glyphs.rs", "the eye of a hidden body"),
     ("tree_menu.rs", "a menu row that cannot run"),
 ];
 
