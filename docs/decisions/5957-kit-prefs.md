@@ -38,8 +38,9 @@ run at once (not queued), so they never look like a change from outside.
 `confirm`): a file that cannot be written is named in the Issues card,
 the window stays open and editable, and the change stays held for the
 next Apply or OK. Cancel after a partly failed Apply (the cadmpeg path
-written, the view file refused) writes the old cadmpeg path back into
-the file. A theme file that went away while the window was open
+written by this window, the view file refused) writes the old cadmpeg
+path back into the file; a path another writer put in the file while the
+window was open stays (`PrefsHold::wrote_cadmpeg`). A theme file that went away while the window was open
 cannot come back on Cancel: that is named in the Issues card, the theme
 in force stays, every other setting goes back, and the window closes
 (the kit would keep a window whose restore fails open, and a missing
@@ -73,7 +74,9 @@ keeps the FIRST catalog list installed in a process, so CamCraft has one
 list: `layout/kit_text.rs`, one block of ids for each kit surface, and
 the one `solidcraft_ui_text::install` call. #6035 (the view compass) came
 to main with a catalog of its own in `viewport_hud.rs`; this PR moves its
-entry into the one list and has the compass install that list. Tests:
+entry into the one list and has the compass install that list. The
+Post dialog (#6087, a kit Window) installs the same list too, so its
+close button reads "Close" whichever surface installs first. Tests:
 every id a kit surface we draw reads (and every id our own code passes
 to the kit's text calls) has a word, and the crate installs a catalog
 from one place only. The dependency `solidcraft-ui-text` is main's (it

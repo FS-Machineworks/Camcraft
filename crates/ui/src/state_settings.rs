@@ -76,6 +76,10 @@ pub struct PrefsHold {
     prefs: AtomicBool,
     view: AtomicBool,
     cadmpeg: Option<Option<String>>,
+    /// This window wrote a cadmpeg path into the file in an Apply that did
+    /// not finish (another file was refused): Cancel writes the old one
+    /// back. A path another writer put there is never touched.
+    wrote_cadmpeg: bool,
 }
 
 impl PrefsHold {
@@ -125,13 +129,16 @@ impl State {
     pub(crate) fn write_held_prefs(&mut self, keep: bool) -> Result<(), String> {
         self.prefs_hold.on = false;
         let mut failed = Vec::new();
-        if let Some(path) = self.prefs_hold.cadmpeg.take()
-            && let Err(why) = self.write_cadmpeg_path(path.clone())
-        {
-            if keep {
-                self.prefs_hold.cadmpeg = Some(path);
+        if let Some(path) = self.prefs_hold.cadmpeg.take() {
+            match self.write_cadmpeg_path(path.clone()) {
+                Ok(()) => self.prefs_hold.wrote_cadmpeg = true,
+                Err(why) => {
+                    if keep {
+                        self.prefs_hold.cadmpeg = Some(path);
+                    }
+                    failed.push(why);
+                }
             }
-            failed.push(why);
         }
         if self.prefs_hold.prefs.swap(false, Ordering::Relaxed)
             && let Err(why) = self.save_prefs()
@@ -266,8 +273,10 @@ impl State {
         }
         self.viewport_toolbar.clone_from(&s.viewport_toolbar);
         self.prefs_hold.cadmpeg.clone_from(&s.cadmpeg);
-        // A partly failed Apply can have written a new path already.
-        if let Some(store) = self.prefs_store.clone()
+        // A partly failed Apply of this window can have written a new path
+        // already; a path another writer put in the file stays.
+        if std::mem::take(&mut self.prefs_hold.wrote_cadmpeg)
+            && let Some(store) = self.prefs_store.clone()
             && prefs::load(&store).0.cadmpeg_path != snapshot.cadmpeg_file
         {
             let _ = self.write_cadmpeg_path(snapshot.cadmpeg_file.clone());
@@ -314,7 +323,11 @@ impl prefs_window::Host for State {
     /// window open and editable (the kit's draft check).
     fn confirm(&mut self) -> Result<(), String> {
         self.commit_cadmpeg_draft()?;
-        self.write_held_prefs(true)
+        self.write_held_prefs(true)?;
+        // Every file is written: the path is the new snapshot's, not a
+        // half-done Apply's.
+        self.prefs_hold.wrote_cadmpeg = false;
+        Ok(())
     }
 
     fn apply(&mut self) -> Result<(), String> {
@@ -331,6 +344,7 @@ impl prefs_window::Host for State {
     fn closed(&mut self) {
         self.prefs_hold.keys = false;
         self.prefs_hold.cadmpeg_draft = None;
+        self.prefs_hold.wrote_cadmpeg = false;
         self.prefs_hold.base = None;
         self.prefs_hold.seen = None;
         // A refused write is already named in the Issues card.

@@ -157,3 +157,23 @@ fn escape_in_the_cadmpeg_field_leaves_the_window_open() {
     h.run_steps(3);
     assert!(!window_open(&h), "the next Esc is Cancel");
 }
+
+/// Third review: a cadmpeg path another writer put in the file while the
+/// window was open is not this window's to take back on Cancel.
+#[test]
+fn cancel_leaves_a_cadmpeg_path_written_from_outside() {
+    let dir = temp_dir("outside-path");
+    let file = dir.join(prefs::FILE_NAME);
+    let mut h = open_on(&dir, Section::Tools);
+    let (mut stated, _) = prefs::load(&file);
+    stated.cadmpeg_path = Some("/written/by/another/writer".into());
+    prefs::save(&file, &stated).expect("an outside write");
+    h.run_steps(2);
+    press(&mut h, settings::CANCEL);
+    assert!(!window_open(&h), "Cancel closes the window");
+    assert_eq!(
+        prefs::load(&file).0.cadmpeg_path.as_deref(),
+        Some("/written/by/another/writer"),
+        "Cancel of an unchanged window leaves the outside write"
+    );
+}

@@ -4,9 +4,9 @@
 //! a process and ignores a later one, so CamCraft has exactly one list:
 //! this file. Each kit surface adds its ids to `ENGLISH` and to `KIT_IDS`
 //! here, never a catalog of its own. #5963: the view compass's hover
-//! text. #5957: the Settings window (the kit's Preferences window): its
-//! search field, its empty result, Restore page defaults and the title
-//! bar's close button.
+//! text. #6087: the Post dialog's close button. #5957: the Settings
+//! window (the kit's Preferences window): its search field, its empty
+//! result, Restore page defaults and the title bar's close button.
 //! Provenance: our own words for the ids that the kit's public API asks
 //! for; no SolidCraft catalog text copied.
 
@@ -26,6 +26,7 @@ const ENGLISH: &str = r#"{
 #[cfg(test)]
 const KIT_IDS: &[(&str, &[&str])] = &[
     ("View compass (view_compass, #5963)", &["ui.view_compass_tip"]),
+    ("Post dialog (panel::Window, #6087)", &["ui.close"]),
     ("Settings window (prefs_window, #5957)", &["prefs.search", "prefs.search_empty", "prefs.restore_page_defaults", "ui.close"]),
 ];
 

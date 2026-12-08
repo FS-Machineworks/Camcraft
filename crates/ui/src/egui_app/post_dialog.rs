@@ -124,6 +124,8 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         return;
     };
     super::icons::ensure_kit_icons();
+    // The kit's own words (its close button), from the one catalog list.
+    super::layout::ensure_kit_text();
     // The kit window is a fixed-width card: its width in kit card units.
     let card = solidcraft_theme::Tokens::get().form_card_width.max(1.0);
     let cards = (640.0 / card).max(1.0);
