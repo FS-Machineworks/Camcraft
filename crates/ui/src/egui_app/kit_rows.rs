@@ -84,6 +84,10 @@ pub(crate) fn rows(ui: &mut Ui, spec: &Spec<'_>, sections: &[Section]) -> Option
                         cell_click |= clicked;
                     }
                 });
+                // The kit row says "selected" as a button state; the picked
+                // row is also the AccessKit selected item, as the old
+                // selectable name was.
+                ui.ctx().accesskit_node_builder(row.id, |b| b.set_selected(selected));
                 if cell_click || row.clicked() {
                     picked = Some(r.id.clone());
                 }
