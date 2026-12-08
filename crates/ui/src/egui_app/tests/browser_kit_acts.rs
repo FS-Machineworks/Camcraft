@@ -57,11 +57,11 @@ fn a_secondary_click_opens_the_row_menu() {
 fn a_row_menu_hangs_under_its_row_or_the_rows() {
     let area = egui::Rect::from_min_size(egui::pos2(10.0, 50.0), Vec2::new(200.0, 300.0));
     let first = egui::Rect::from_min_size(egui::pos2(10.0, 50.0), Vec2::new(200.0, 24.0));
-    let drawn = Drawn { rects: vec![Some(first), None], labels: vec![None, None], area, menu_open: false };
+    let drawn = Drawn { rects: vec![Some(first), None], labels: vec![None, None], area };
     assert_eq!(drawn.anchor(0), Some(first), "a row in view: its own rect");
     let top = drawn.anchor(1).expect("a row out of view still anchors");
     assert_eq!((top.min, top.height()), (area.min, 24.0), "the top of the rows, one row high");
-    let none = Drawn { rects: vec![None], labels: vec![None], area: egui::Rect::NOTHING, menu_open: false };
+    let none = Drawn { rects: vec![None], labels: vec![None], area: egui::Rect::NOTHING };
     assert_eq!(none.anchor(0), None, "no rows drawn this pass: the menu waits");
 }
 

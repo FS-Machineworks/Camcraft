@@ -33,17 +33,17 @@ pub(super) struct Line {
     pub text: String,
     pub on: bool,
     pub code: Option<usize>,
-    /// A kind row that is not yet confirmed: its pick arms the second
-    /// pick, so the menu stays open.
-    pub arms: bool,
+    /// A decision row: its item is a submenu whose one child, with this
+    /// text, runs it. Enter on the row only opens the submenu.
+    pub confirm: Option<String>,
 }
 
 impl Line {
     fn head(text: &str) -> Self {
-        Self { text: text.to_owned(), on: false, code: None, arms: false }
+        Self { text: text.to_owned(), on: false, code: None, confirm: None }
     }
     fn item(text: &str, on: bool, code: usize) -> Self {
-        Self { text: text.to_owned(), on, code: Some(code), arms: false }
+        Self { text: text.to_owned(), on, code: Some(code), confirm: None }
     }
 }
 
@@ -78,17 +78,17 @@ fn entry_of(state: &State, target: &TreeMenuTarget) -> Option<(String, camcraft_
 /// header fronts the axial Drill alone, every other row of it dark),
 /// and the current kind's section staying listed even when the
 /// machine says no, so a mid-edit machine swap never erases the
-/// operation's own name. A kind row needs a second pick before it queues
-/// `ChangeOperationKind` - one undo unit, the numbers carried by the
-/// one retype law below. A kind row that the machine does not admit is a
-/// dark (disabled) item; the command door (`family_gate`) still refuses
-/// the retype for any other path.
+/// operation's own name. A kind row is a submenu whose one child
+/// ("Confirm change to ...") queues `ChangeOperationKind` - one undo unit,
+/// the numbers carried by the one retype law. A kind that the machine does
+/// not admit is a dark (disabled) item; the command door (`family_gate`)
+/// still refuses the retype for any other path.
 /// Empty when the target no longer stands (the menu then closes).
 pub(super) fn lines(state: &State, target: &TreeMenuTarget) -> Vec<Line> {
     if let Some((_, e)) = entry_of(state, target) {
         return tree_entry::entry_lines(&e)
             .into_iter()
-            .map(|(text, on, code)| Line { text: text.to_owned(), on, code, arms: false })
+            .map(|(text, on, code)| Line { text: text.to_owned(), on, code, confirm: None })
             .collect();
     }
     let op = op_of(state, target);
@@ -142,31 +142,24 @@ pub(super) fn lines(state: &State, target: &TreeMenuTarget) -> Vec<Line> {
         for i in rows {
             let Some(k) = operation::KindInfo::ALL.get(i) else { continue };
             let current = Some(i) == here;
-            let armed = name.is_some_and(|n| state.retype_confirm.as_ref() == Some(&(n.to_owned(), i)));
-            let text = if current {
-                format!("{} (current)", k.label)
-            } else if armed {
-                format!("Confirm change to {}", k.label)
-            } else {
-                k.label.to_owned()
-            };
-            lines.push(Line { text, on: k.admits(machine) && !current, code: Some(i), arms: !current && !armed });
+            let text = if current { format!("{} (current)", k.label) } else { k.label.to_owned() };
+            let confirm = (!current).then(|| format!("Confirm change to {}", k.label));
+            lines.push(Line { text, on: k.admits(machine) && !current, code: Some(i), confirm });
         }
     }
     lines
 }
 
 /// Act on the item `code` of an operation, setup-Operations or entry menu:
-/// one undoable command (or the first pick of a retype). Returns `true`
-/// when the menu closes.
-pub(super) fn act(state: &mut State, target: &TreeMenuTarget, code: usize) -> bool {
+/// one undoable command.
+pub(super) fn act(state: &mut State, target: &TreeMenuTarget, code: usize) {
     if let Some((n, e)) = entry_of(state, target) {
         tree_entry::act(state, code, &n, &e);
-        return true;
+        return;
     }
     let op = op_of(state, target);
     if matches!(target, TreeMenuTarget::Operation(_) | TreeMenuTarget::Entry(_)) && op.is_none() {
-        return true;
+        return;
     }
     let name = op.as_ref().map(|(n, _)| n.as_str());
     if tree_entry::add(state, code, name) {
@@ -196,17 +189,11 @@ pub(super) fn act(state: &mut State, target: &TreeMenuTarget, code: usize) -> bo
                 let after = all.get((k + 1) % all.len()).copied().unwrap_or_default();
                 state.pending.push_back(CommandKind::EditOperationAfter { name, after });
             }
+            // The kit item is a submenu whose child confirms (`Line::confirm`).
             kind if kind < FIRST_VERB && kind != o.params.kind().ordinal() => {
-                let choice = (name.clone(), kind);
-                if state.retype_confirm.as_ref() == Some(&choice) {
-                    state.pending.push_back(CommandKind::ChangeOperationKind { name, kind });
-                } else {
-                    state.retype_confirm = Some(choice);
-                    return false;
-                }
+                state.pending.push_back(CommandKind::ChangeOperationKind { name, kind });
             }
             _ => {}
         }
     }
-    true
 }

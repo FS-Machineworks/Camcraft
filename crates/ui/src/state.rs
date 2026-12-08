@@ -2134,9 +2134,6 @@ pub struct State {
     /// that its picks act on - a frame fact, not a document fact; a pick
     /// retires it.
     pub tree_menu: Option<TreeMenuTarget>,
-    /// A decision chosen once in a Browser menu (an operation's type
-    /// change, a tool's Delete); a second pick confirms it.
-    pub retype_confirm: Option<(String, usize)>,
     /// Inline rename editor: stable key and current draft.
     pub rename_draft: Option<(String, String)>,
     /// The kit Browser's drag, cursor and search (#5952); gesture state only.
@@ -2659,7 +2656,6 @@ impl State {
             setup_name_draft: String::new(),
             panel_setup_ask: None,
             tree_menu: None,
-            retype_confirm: None,
             rename_draft: None,
             browser: solidcraft_ui_kit::browser::BrowserState::default(),
             pending: VecDeque::new(),

@@ -14,7 +14,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use egui::{Rect, Ui, pos2, vec2};
 use solidcraft_ui_kit::browser::{Browser, BrowserState, Dragged, Drops, Event, Node, NodeId, NodeMenu, Rename, Selectable, Style, Zone};
-use solidcraft_ui_kit::menu::{Item, Menu};
+use solidcraft_ui_kit::menu::Item;
 use solidcraft_ui_kit::{Row as KitRow, Status, TreeAction};
 
 use super::browser_kit_fonts::weights_bound;
@@ -73,9 +73,6 @@ pub(crate) struct Drawn {
     /// The visible part of the rows' area this frame (the clip, not the
     /// scrolled content origin).
     pub area: Rect,
-    /// A row's kit menu is open this frame. An armed second pick lives only
-    /// while it is (`browser_pane`).
-    pub menu_open: bool,
 }
 
 impl Drawn {
@@ -210,7 +207,7 @@ pub(crate) fn show_with_menus(
     menus: &dyn Fn(usize) -> Vec<Item>,
 ) -> (Drawn, Vec<Act>) {
     if !weights_bound(ui.ctx()) {
-        return (Drawn { rects: Vec::new(), labels: Vec::new(), area: Rect::NOTHING, menu_open: true }, Vec::new());
+        return (Drawn { rects: Vec::new(), labels: Vec::new(), area: Rect::NOTHING }, Vec::new());
     }
     let keys = keys(rows, leaves);
     let ids: Vec<NodeId> = keys.iter().map(|k| node_id(k)).collect();
@@ -234,7 +231,7 @@ pub(crate) fn show_with_menus(
         d.class == OP_DRAG
             && setup_of.get(&target).is_some_and(|t| d.ids.iter().all(|id| *id != target && setup_of.get(id) == Some(t)))
     };
-    let mut drawn = Drawn { rects: vec![None; rows.len()], labels: vec![None; rows.len()], area: Rect::NOTHING, menu_open: false };
+    let mut drawn = Drawn { rects: vec![None; rows.len()], labels: vec![None; rows.len()], area: Rect::NOTHING };
     let top = ui.cursor().min;
     let inks: Vec<egui::Color32> = rows.iter().map(|r| glyph_ink(ui.ctx(), r.selected, r.hidden)).collect();
     let keys_free = ui.memory(|m| m.focused().is_none());
@@ -288,9 +285,6 @@ pub(crate) fn show_with_menus(
                 })
             {
                 opened.push(Act::Menu(ix));
-            }
-            if has_menu(leaf) && out.response.as_ref().is_some_and(Menu::context_active) {
-                drawn.menu_open = true;
             }
             if let Some(rect) = out.rect.filter(|_| out.response.is_some()) {
                 if let Some(slot) = drawn.rects.get_mut(ix) {

@@ -5094,8 +5094,6 @@ fn operation_type_menu_requires_confirmation() {
 
     harness.get_by_label("Face").click();
     harness.run();
-    assert_eq!(harness.state().state.retype_confirm,
-        Some(("Contour1".into(), camcraft_app::operation::OpType::Face as usize)));
     let entity = model::find_by_name(&harness.state().state.world, "Contour1").unwrap();
     assert_eq!(model::operation_of(&harness.state().state.world, &entity).unwrap().params.kind(),
         camcraft_app::operation::OpType::Contour);

@@ -1,7 +1,7 @@
 //! #5952 part 2: the Browser row menus are the kit's `NodeMenu::Items`.
 //! The items keep the old menus' rows, order and disabled states; a pick
-//! queues the same undoable command; a retype and a tool's Delete need a
-//! second pick, and Enter on a fresh menu never answers a decision.
+//! queues the same undoable command; a retype, a tool's Delete and Stop using
+//! as fixture are submenus with one confirming child, and Enter on a fresh menu never answers a decision.
 //! Gate map: covers ui::egui_app::browser_menu, tree_menu, fixture_menu.
 //! Provenance: our own tests over the SolidCraft kit's Browser menus.
 
@@ -46,48 +46,42 @@ fn the_operation_menu_keeps_its_rows_order_and_dark_rows() {
     assert!(items[0].is_heading(), "the first row names the menu and runs nothing");
     let by = |label: &str| items.iter().find(|i| i.label == label && !i.is_heading()).expect(label);
     assert!(!by("Paste operation").enabled, "nothing copied: Paste is dark");
-    assert!(by("Delete operation (undoable)").enabled && !by("Delete operation (undoable)").keep_open);
+    assert!(by("Delete operation (undoable)").enabled && by("Delete operation (undoable)").children.is_empty());
     let current = items.iter().find(|i| i.label.ends_with("(current)")).expect("the current kind is listed");
     assert!(!current.enabled, "the current kind is dark");
     let face = by("Face");
-    assert!(face.enabled && face.keep_open, "a kind row arms its second pick and keeps the menu open");
+    assert!(face.enabled && face.children.len() == 1, "a kind row is a submenu with one confirming child");
+    assert_eq!(face.children[0].label, "Confirm change to Face");
 }
 
 #[test]
-fn a_kind_row_needs_a_second_pick_and_a_dark_paste_queues_nothing() {
+fn a_kind_runs_from_its_confirming_child_and_a_dark_paste_queues_nothing() {
     let mut h = shell_harness();
     let (leaves, ix) = row_of(&h.state().state, |l| matches!(l, Leaf::Op(n) if n == "Contour1"));
     let face = (camcraft_app::operation::OpType::Face as usize).to_string();
     let state = &mut h.state_mut().state;
-    state.tree_menu = browser_menu::target_of(&leaves, ix);
-    let retyped = |s: &State| s.pending.iter().any(|c| matches!(c, CommandKind::ChangeOperationKind { .. }));
-    browser_menu::pick(state, &leaves, ix, &face);
-    assert!(!retyped(state), "the first pick queues nothing");
-    assert!(state.tree_menu.is_some(), "and the menu stays");
     let items = browser_menu::items(state, &leaves, ix);
-    let armed = items.iter().find(|i| i.label == "Confirm change to Face").expect("the armed row says so");
-    assert!(!armed.keep_open, "the second pick closes the menu");
+    let row = items.iter().find(|i| i.label == "Face" && !i.is_heading()).expect("the Face row");
+    assert_eq!(row.children[0].id, face, "the child carries the kind");
     browser_menu::pick(state, &leaves, ix, &face);
-    assert!(retyped(state), "the second pick queues ChangeOperationKind");
-    assert!(state.tree_menu.is_none() && state.retype_confirm.is_none());
+    assert!(state.pending.iter().any(|c| matches!(c, CommandKind::ChangeOperationKind { .. })), "the child queues ChangeOperationKind");
+    assert!(state.tree_menu.is_none());
     let before = state.pending.len();
     browser_menu::pick(state, &leaves, ix, &(usize::MAX - 4).to_string());
     assert_eq!(state.pending.len(), before, "a dark Paste queues nothing");
 }
 
 #[test]
-fn a_tools_delete_needs_a_second_pick() {
+fn a_tools_delete_is_a_submenu_with_a_confirming_child() {
     let mut h = shell_harness();
     let (leaves, ix) = row_of(&h.state().state, |l| matches!(l, Leaf::Tool(n) if n == "EM-0600-4FL"));
     let state = &mut h.state_mut().state;
-    let delete = |s: &State| s.pending.iter().any(|c| matches!(c, CommandKind::DeleteTool(_)));
     let items = browser_menu::items(state, &leaves, ix);
     assert_eq!(labels(&items), ["Tool", "Delete"]);
-    browser_menu::pick(state, &leaves, ix, "1");
-    assert!(!delete(state), "the first pick arms Delete");
-    assert!(labels(&browser_menu::items(state, &leaves, ix)).contains(&"Confirm delete".to_owned()));
-    browser_menu::pick(state, &leaves, ix, "1");
-    assert!(delete(state), "the second pick queues the undoable DeleteTool");
+    assert_eq!(items[1].children.len(), 1, "Enter on Delete only opens its submenu");
+    assert_eq!(items[1].children[0].label, "Confirm delete");
+    browser_menu::pick(state, &leaves, ix, &items[1].children[0].id);
+    assert!(state.pending.iter().any(|c| matches!(c, CommandKind::DeleteTool(_))), "the child queues the undoable DeleteTool");
 }
 
 #[test]
@@ -100,15 +94,13 @@ fn the_model_and_fixtures_menus_keep_their_rows() {
     let items = browser_menu::items(state, &leaves, ix);
     assert_eq!(labels(&items)[..3], ["Model", "Duplicate model", "Fixture"]);
     assert!(items[3].label.starts_with("Use as fixture"), "{:?}", labels(&items));
-    assert!(items.iter().all(|i| !i.keep_open), "no model row arms a second pick");
     let (leaves, ix) = row_of(state, |l| matches!(l, Leaf::Page(_, crate::state::SetupPage::Fixtures)));
     let items = browser_menu::items(state, &leaves, ix);
     assert_eq!(labels(&items)[0], "Fixtures");
     assert!(items.iter().skip(1).all(|i| i.enabled), "outside the browser build every fixture row is live");
 }
 
-/// Shift+F10 on a focused row opens the kit menu; Enter on the fresh menu
-/// answers its first live row: for a tool that is Delete, which only arms.
+/// Shift+F10 on a focused row opens the kit menu; 
 #[test]
 fn enter_on_a_fresh_tool_menu_deletes_nothing() {
     let mut h = shell_harness();
@@ -126,10 +118,10 @@ fn enter_on_a_fresh_tool_menu_deletes_nothing() {
 }
 
 /// "Stop using as fixture" takes a workpiece out of the workholding and the
-/// fixture collision check: it is the first live row of its menu, so it
-/// needs a second pick like a tool's Delete.
+/// fixture collision check: it is the first live row of its menu, so it is a
+/// submenu with a confirming child, like a tool's Delete.
 #[test]
-fn stop_using_as_fixture_needs_a_second_pick() {
+fn stop_using_as_fixture_is_a_submenu_with_a_confirming_child() {
     let mut h = shell_harness();
     h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     h.state_mut().state.pending.push_back(CommandKind::TagFixture { name: "Block".into(), setup: None });
@@ -138,29 +130,10 @@ fn stop_using_as_fixture_needs_a_second_pick() {
     let state = &mut h.state_mut().state;
     let items = browser_menu::items(state, &leaves, ix);
     assert_eq!(labels(&items)[..2], ["Fixture", "Stop using as fixture"], "{:?}", labels(&items));
-    let untag = |s: &State| s.pending.iter().any(|c| matches!(c, CommandKind::UntagFixture(_)));
-    browser_menu::pick(state, &leaves, ix, "1");
-    assert!(!untag(state), "the first pick arms it");
-    assert!(labels(&browser_menu::items(state, &leaves, ix)).contains(&"Confirm stop using as fixture".to_owned()));
-    browser_menu::pick(state, &leaves, ix, "1");
-    assert!(untag(state), "the second pick queues the undoable UntagFixture");
-}
-
-/// An armed second pick lives only while its kit menu is open: Escape
-/// closes the menu and clears the arm, so a later Enter cannot finish it.
-#[test]
-fn an_armed_delete_is_cleared_when_the_menu_closes() {
-    let mut h = shell_harness();
-    h.run_steps(2);
-    h.get_by_label("Browser: EM-0600-4FL").click_secondary();
-    h.run_steps(3);
-    h.get_all_by_role_and_label(egui::accesskit::Role::Button, "Delete").last().expect("the menu Delete").click();
-    h.run_steps(3);
-    assert!(h.state().state.retype_confirm.is_some(), "the first pick arms Delete and the menu stays");
-    h.key_press(egui::Key::Escape);
-    h.run_steps(4);
-    assert!(h.state().state.retype_confirm.is_none(), "closing the menu clears the arm");
-    assert!(!h.state().state.pending.iter().any(|c| matches!(c, CommandKind::DeleteTool(_))));
+    assert_eq!(items[1].children.len(), 1);
+    assert_eq!(items[1].children[0].label, "Confirm stop using as fixture");
+    browser_menu::pick(state, &leaves, ix, &items[1].children[0].id);
+    assert!(state.pending.iter().any(|c| matches!(c, CommandKind::UntagFixture(_))), "the child queues the undoable UntagFixture");
 }
 
 /// The kit can open a menu on a press that is no click, which raises no

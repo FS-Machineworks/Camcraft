@@ -27,14 +27,15 @@ cases, uses the kit component as is, and puts only its own content inside.
    live row. Two rows are decisions and can be that row: a tool's Delete (the
    only live row of a tool's menu) and "Stop using as fixture" (first live row
    of a fixture model's menu; it leaves the workholding and the fixture
-   collision check). Each needs a second pick: the first pick arms it, and the
-   row then reads "Confirm ...", as the operation retype already does. The arm
-   lives only while that row's kit menu is open: any close (Escape, a click
-   outside) clears it. An operation's own Delete is not the first live row and
-   is undoable. A single Enter on a fresh Operations or Entry menu still runs
-   its first live row (an M0 entry added, or the entry's action stepped); both
-   are one undoable command. A kit gap, on #6159: a menu cursor should not
-   start on a decision row.
+   collision check). Each is a kit submenu with one child, "Confirm ...", that
+   runs the command; Enter on the row only opens the submenu. The operation
+   retype list works the same way (a kind row opens "Confirm change to
+   ..."), so the old `retype_confirm` state is gone: no state can go stale
+   when the kit closes a menu. An operation's own Delete is not the first
+   live row and is undoable. A single Enter on a fresh Operations or Entry
+   menu still runs its first live row (an M0 entry added, or the entry's
+   action stepped); both are one undoable command. A kit gap, on #6159: a
+   menu cursor should not start on a decision row.
 2. *Dark kind rows.* A kind that the machine does not admit is now a dark
    (disabled) kit item. The old menu showed it dim in the picture, reported
    it as not live, but still queued the retype so that the command door
