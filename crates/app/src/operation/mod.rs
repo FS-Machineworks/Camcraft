@@ -247,6 +247,7 @@ mod finish_picks;
 mod finish_entry;
 mod boundary_ctx;
 mod boundary_picks;
+pub(crate) mod boundary_sketch;
 pub use boundary_picks::{
     PickShape, area_pick_issue, area_refusal, boundary_pick_shape, extend_to_loop,
     extend_to_loop_in, run_pick, toggle_run,
@@ -360,6 +361,8 @@ pub(crate) use turning_pick_steel::picked_tool_steel_hits;
 mod turning_stock;
 pub use air_law::AIR_NOTE;
 pub use generate::*;
+// #5680: the program ahead (`crate::rest`) reads each operation's leave.
+pub(crate) use generate::stock_to_leave_of;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
