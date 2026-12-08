@@ -31,7 +31,9 @@ pub(crate) use status::*;
 pub(crate) use row_name::*;
 pub(crate) use searchable_combo::{SearchItem, searchable_combo};
 pub(crate) use kit_icons::ensure_installed as ensure_kit_icons;
-pub(crate) use kit_text::{KIT_CLOSE, ensure_installed as ensure_kit_text};
+pub(crate) use kit_text::ensure_installed as ensure_kit_text;
+#[cfg(test)]
+pub(crate) use kit_text::KIT_CLOSE;
 pub(crate) use scroll_gutter::{band_reserve, keep_scroll_gutter, note_band};
 pub(crate) use solidcraft::{kit_bevel, kit_button, kit_checkbox, kit_dropdown, kit_frame_start, kit_number_field_preserving, kit_primary, solidcraft_check_row};
 #[cfg(test)]

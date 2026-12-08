@@ -12,7 +12,9 @@
 use solidcraft_ui_text::Catalog;
 
 /// The word of the kit window's close button (`ui.close`): its AccessKit
-/// name. "Close window", so it never reads like a footer's Close.
+/// name. "Close window", so it never reads like a footer's Close. The
+/// tests find the button by it; `ENGLISH` holds the same word.
+#[cfg(test)]
 pub(crate) const KIT_CLOSE: &str = "Close window";
 
 /// The one English list, one block of ids for each kit surface.

@@ -24,6 +24,7 @@ pub(crate) const BACK: &str = "‹ List";
 pub(crate) const CLOSE: &str = "Close";
 /// #5958: the kit title row's close button: its AccessKit name is the
 /// kit's `ui.close` word (`layout::kit_text`).
+#[cfg(test)]
 pub(crate) const CLOSE_WINDOW: &str = crate::egui_app::layout::KIT_CLOSE;
 pub(crate) const DUPLICATE: &str = "Duplicate";
 pub(crate) const CANCEL: &str = "Cancel";
