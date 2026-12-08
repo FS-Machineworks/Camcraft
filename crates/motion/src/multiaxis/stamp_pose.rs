@@ -150,10 +150,10 @@ pub(super) fn pose_law(
         if l > SIN_MIN && dn.abs() <= SIN_MIN {
             let a = ruled_sign(Point3::new(d3.x / l, d3.y / l, d3.z / l), held, last_lean);
             // A level reading comes back with its flank already proved.
-            if a[2] < -1e-9 {
-                if let Some(b) = level_ruling(s, mesh, r, rl, fi, held, last_lean) {
-                    return Ok((Some(b), n, false));
-                }
+            if a[2] < -1e-9
+                && let Some(b) = level_ruling(s, mesh, r, rl, fi, held, last_lean)
+            {
+                return Ok((Some(b), n, false));
             }
             // #6021: the ruling is surface truth only on a developable
             // flank, and the analysis accepts a region on a share of its

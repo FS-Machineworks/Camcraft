@@ -1,6 +1,6 @@
 //! #6021 pinning test: every posed swarf cut on a twisted blade has its
-//! flute column in air to the plan's tolerance, or the call refuses by
-//! name. The blade (a 24 x 6 mm rectangle at Z10 and the same rectangle
+//! flute column in air to the plan's tolerance at the end of its move, and
+//! the call does not refuse the blade. The blade (a 24 x 6 mm rectangle at Z10 and the same rectangle
 //! turned 150 deg about Z at Z22, four bilinear sides and a flat cap,
 //! facets of about 1.5 mm) is twisted, not developable, yet the field
 //! analysis reads some of its facets as ruled: the ruled pose there must
@@ -16,7 +16,6 @@
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern};
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::machining2d::GenError;
 use camcraft_motion::multiaxis::{swarf5d, AxisControl};
 
 const R: f64 = 3.0;
@@ -172,19 +171,10 @@ fn column_low(c: V, a: V, facets: &[Triangle]) -> (f64, f64) {
 fn every_posed_swarf_cut_on_a_twisted_blade_is_clear_or_refused() {
     let facets = blade();
     assert_eq!(facets.len(), 768);
-    let path = match swarf5d(&facets, &params(), &AxisControl::default()) {
-        Ok(path) => path,
-        Err(e) => {
-            let msg = match e {
-                GenError::Invalid(s) | GenError::Empty(s) | GenError::Model(s) => s,
-                GenError::At { msg, .. } | GenError::Ghosted { msg, .. } => msg,
-                other => panic!("swarf refused without a named reason: {other:?}"),
-            };
-            eprintln!("#6021 reading: refused by name: {msg}");
-            assert!(msg.contains("refused") || msg.contains("swarf"), "an unnamed refusal: {msg}");
-            return;
-        }
-    };
+    // This blade posts a path (3646 posed cuts at the time of #6021): a
+    // refusal here is an over-refusal, not a pass.
+    let path = swarf5d(&facets, &params(), &AxisControl::default())
+        .unwrap_or_else(|e| panic!("swarf refused a blade that it cuts: {e:?}"));
     let mut bad = Vec::new();
     let mut worst = (f64::INFINITY, 0usize, 0.0);
     let mut posed = 0usize;
@@ -210,5 +200,7 @@ fn every_posed_swarf_cut_on_a_twisted_blade_is_clear_or_refused() {
         worst.2,
         path.notes
     );
+    // A lower bound, so that a change that drops most poses does not pass.
+    assert!(posed >= 1000, "only {posed} posed swarf cuts on the blade (3646 at #6021)");
     assert!(bad.is_empty(), "posed swarf cuts with the flank in the part past {TOL} mm: {:?}", &bad[..bad.len().min(10)]);
 }
