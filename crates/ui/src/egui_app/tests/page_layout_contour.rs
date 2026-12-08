@@ -125,7 +125,11 @@ fn a_failed_run_is_one_line_whose_see_issues_link_opens_the_issues_card() {
     let word = rect_of(&h, "Failed");
     // The seed has moves from an earlier run: "See Issues · N moves ...".
     let link = h.query_all_by_label_contains("See Issues").next().expect("the See Issues link").rect();
-    assert!((word.center().y - link.center().y).abs() < 2.0, "one line: {word:?} and {link:?}");
+    // #6191: the "one line within 2 px" pin left; the refusal word and its
+    // link stay reachable on the card.
+    assert!(word.left() < link.left(), "the word {word:?} comes before the link {link:?}");
+    let card = leaf(&h);
+    super::fit_rule::assert_reachable(&mut h, "Failed band", card, &["Failed", "See Issues"]);
     assert!(h.query_all_by_label_contains("details").next().is_none(), "no details row: the reason is in Issues");
     h.state_mut().state.issues_view.reveal = None;
     h.query_all_by_label_contains("See Issues").next().expect("the See Issues link").click();

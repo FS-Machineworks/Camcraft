@@ -5,6 +5,9 @@
 //!
 //! Each page test asserts the coarse law only: the page's anchor widgets
 //! are in the Properties leaf and stack top to bottom in the given order.
+//! #6191: a page may scroll. Its primary actions pass the one fit rule
+//! (`fit_rule::reachable_at_min_window`, 1280 x 720) instead of a
+//! "starts above the leaf's bottom" pin.
 //! The pages that also have a detailed layout test keep it:
 //! - Stock: `stock_size::the_stock_page_is_laid_out_in_groups_like_the_wcs_page`
 //! - setup Machine / Tool list / Settings / Fixtures: `machine_page`,
@@ -21,6 +24,7 @@
 //! HSMWorks material involved.
 
 
+use super::fit_rule::{Room, reachable_at_min_window};
 use super::structural::{at, at_where, painted};
 use super::*;
 use crate::state::SetupPage;
@@ -42,7 +46,9 @@ fn page_in(mut h: H, t: UiTarget) -> H {
 }
 
 /// The page law: each anchor is drawn, lies across the Properties leaf's
-/// width, starts inside its height, and the anchors stack top to bottom.
+/// width, starts at or under its top, and the anchors stack top to bottom.
+/// #6191: an anchor may start under the leaf's bottom (the body scrolls);
+/// the page's primary actions pass [`assert_page_reachable`].
 pub(super) fn assert_page_layout(h: &H, page: &str, anchors: &[&str]) {
     super::name_census::census(h, &format!("page: {page}"));
     let Some(leaf) = super::layout::leaf_rect(&h.state().dock, &Tab::Properties) else {
@@ -69,14 +75,20 @@ pub(super) fn assert_page_layout(h: &H, page: &str, anchors: &[&str]) {
             "{page} page: {a:?} {r:?} leaves the Properties leaf {leaf:?} across"
         );
         assert!(
-            r.top() >= leaf.top() - 1.0 && r.top() < leaf.bottom(),
-            "{page} page: {a:?} {r:?} starts outside the Properties leaf {leaf:?}"
+            r.top() >= leaf.top() - 1.0,
+            "{page} page: {a:?} {r:?} starts above the Properties leaf {leaf:?}"
         );
         if let Some((prev, y)) = last {
             assert!(r.top() > y, "{page} page: {a:?} (top {}) must be under {prev:?} (top {y})", r.top());
         }
         last = Some((a, r.top()));
     }
+}
+
+/// #6191: the page's primary actions and refusals stay reachable in the
+/// Properties leaf at the minimum window (1280 x 720), scroll allowed.
+pub(super) fn assert_page_reachable(h: &mut H, page: &str, actions: &[&str]) {
+    reachable_at_min_window(h, &format!("{page} page"), Room::Leaf(Tab::Properties), actions);
 }
 
 /// Where the seeded shell's parts sit: the ribbon above the dock, the
@@ -99,7 +111,7 @@ pub(super) fn assert_shell_layout(h: &H) {
     let view = h.state().dock.rect_of(&Tab::Viewport).expect("the view's room");
     let v = view.left_top();
     assert!(b.x < v.x && v.x < p.x, "shell: order must be Browser | Viewport | Properties");
-    assert!((b.y - p.y).abs() < 1.0, "shell: the card titles share a row");
+    // #6191: the "card titles share a row within 1 px" pin left (pixel only).
     let in_browser = |q: egui::Pos2| q.y > b.y && q.x < v.x;
     for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block", "TOOLS"] {
         at_where(&texts, row, in_browser);
@@ -171,40 +183,41 @@ fn layout_shell_light() {
 #[test]
 fn layout_page_stock() {
     let _g = snapshot_guard();
-    let tall = Harness::builder()
-        .with_size(Vec2::new(1280.0, 1100.0))
-        .build_ui_state(frame, ShellUi::seeded());
-    let h = page_in(tall, UiTarget::Stock);
+    // #6191: at 1280 x 720, not in a 1100 px window; the body scrolls.
+    let mut h = page(UiTarget::Stock);
     assert_page_layout(
         &h,
         "Stock",
         &["Shape", "Size", "Position and rotation", "Stock axis", "Fit to models", "Apply", "Profiles", "Add text…", "Quick op", "Add quick op"],
     );
+    assert_page_reachable(&mut h, "Stock", &["Fit to models", "Apply", "Add text…", "Add quick op"]);
 }
 
 #[test]
 fn layout_page_wcs() {
     let _g = snapshot_guard();
     // #870: the origin line under the heading makes the page one row
-    // taller; at 720 px the compass's bottom row scrolls under the footer,
-    // so this page is laid out in a 900 px window.
-    let tall = Harness::builder()
-        .with_size(Vec2::new(1280.0, 900.0))
-        .build_ui_state(frame, ShellUi::seeded());
-    let h = page_in(tall, UiTarget::Wcs);
+    // taller; at 720 px the compass's bottom row scrolls under the footer.
+    // #6191: that is allowed; the page is laid out at 1280 x 720.
+    let mut h = page(UiTarget::Wcs);
     for label in ["Pick origin", "Pick X axis", "Pick Y axis", "Pick Z axis", "Clear"] {
         assert!(h.query_by_label(label).is_some(), "WCS feature table has {label}");
     }
-    // #870: the one "Set origin" sits in the footer, under the page body.
-    assert_page_layout(&h, "WCS", &["Turn X+", "Turn X-", "Level", "Bottom", "Pick markers in viewport", "NW", "SW", "Set origin"]);
+    assert_page_layout(&h, "WCS", &["Turn X+", "Turn X-", "Level", "Bottom", "Pick markers in viewport", "NW", "SW"]);
+    // #870: the one "Set origin" sits in the footer; it and the compass's
+    // bottom row stay reachable.
+    assert_page_reachable(&mut h, "WCS", &["Set origin", "Pick origin", "SW"]);
 }
 
 #[test]
 fn layout_page_model() {
     let _g = snapshot_guard();
-    let h = page_in(Harness::builder().with_size(Vec2::new(1280.0, 724.0)).build_ui_state(frame, ShellUi::seeded()), UiTarget::Model("Block".into()));
-    // #1992: Set under its label. #5889: 724 high, the kit's 92-point card leaves Apply 3 points short at 720.
+    // #6191: at 1280 x 720 (was 724: #5889's kit card left Apply 3 points
+    // under the fold); the body scrolls to Apply.
+    let mut h = page(UiTarget::Model("Block".into()));
+    // #1992: Set under its label.
     assert_page_layout(&h, "Model", &["Model: Block", "STEP facet budget (next import)", "Set", "Turn X+", "Turn Y-", "Apply"]);
+    assert_page_reachable(&mut h, "Model", &["Set", "Apply"]);
 }
 
 #[test]
@@ -233,12 +246,13 @@ fn layout_page_model_group_narrow() {
             "Delete group (keep models)",
         ],
     );
+    assert_page_reachable(&mut h, "Model Group", &["Rename group", "Add models…", "Delete group (keep models)"]);
 }
 
 #[test]
 fn layout_page_tool() {
     let _g = snapshot_guard();
-    let h = page(UiTarget::Tool("EM-0600-4FL".into()));
+    let mut h = page(UiTarget::Tool("EM-0600-4FL".into()));
     // #3930: the selected tool's page is a read-only summary: the heading,
     // the door row ("Edit in tool library", "Edit tool shape", "Delete"),
     // then the label-left rows.
@@ -254,6 +268,7 @@ fn layout_page_tool() {
         let r = h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label(b).rect();
         assert!(r.top() >= door.top() - 1.0 && r.bottom() <= first + 1.0, "{b:?} {r:?} stands in the door row {door:?}");
     }
+    assert_page_reachable(&mut h, "Tool", &[crate::egui_app::tool_summary::EDIT_IN_LIBRARY, "Edit tool shape"]);
 }
 
 /// #2007 / #2397: the tool page's Profile tab moved into the tool shape
@@ -274,6 +289,7 @@ fn layout_page_operation() {
         "Operation",
         &["Operation: Contour1", "Tool and cutting data", "Geometry", "Heights", "Passes", "Lead in / Lead out", "Accuracy and output", "Generate"],
     );
+    assert_page_reachable(&mut h, "Operation", &["Generate"]);
 }
 
 /// The Debug info panel (a dock tab since #2262): inside the screen, its
@@ -319,7 +335,8 @@ fn layout_window_debug_info() {
 }
 
 /// The Setup fixtures page with one selected model: its Mark button sits
-/// below the add buttons, shares their left edge and matches their width.
+/// below the add buttons. #6191: the same left edge and width (pixel pins)
+/// left; Mark and the adds stay reachable at 1280 x 720.
 #[test]
 fn layout_page_setup_fixtures_mark() {
     let _g = snapshot_guard();
@@ -333,14 +350,14 @@ fn layout_page_setup_fixtures_mark() {
     let mark = h.get_by_label("Mark Block as fixture").rect();
     let plate = h.get_by_label("Add fixture plate…").rect();
     let import = h.get_by_label("Import fixture…").rect();
-    assert!(mark.top() > plate.bottom(), "Mark under the adds: {mark:?} vs {plate:?}");
-    assert_eq!(mark.left(), import.left(), "Mark starts at the left edge: {mark:?} vs {import:?}");
-    assert!((mark.width() - import.width()).abs() < 3.0, "Mark is as wide as the adds: {mark:?} vs {import:?}");
+    assert!(mark.top() > plate.bottom() && plate.top() > import.top(), "Mark under the adds: {mark:?} vs {plate:?} vs {import:?}");
+    assert_page_reachable(&mut h, "Setup fixtures", &["Import fixture…", "Add fixture plate…", "Mark Block as fixture"]);
 }
 
 /// The G-code viewer window: inside the screen, a line wider than the
 /// viewer stays on one row at the listing's left edge, and toggling trace
-/// keeps the window the same size.
+/// keeps the window on the screen with its trace box reachable (#6191:
+/// was "the same size within 1 px").
 #[test]
 fn layout_window_gcode_wrap_and_trace() {
     let _g = snapshot_guard();
@@ -384,15 +401,11 @@ fn layout_window_gcode_wrap_and_trace() {
     h.get_by_label("trace").click();
     h.run_steps(5);
     let after = gcode_rect(&h);
-    assert!(
-        (after.width() - before.width()).abs() < 1.0 && (after.height() - before.height()).abs() < 1.0,
-        "G-code window went {before:?} -> {after:?} when trace was ticked"
-    );
+    assert!(screen.contains_rect(after), "G-code window went {before:?} -> {after:?} off the screen when trace was ticked");
+    super::fit_rule::assert_reachable(&mut h, "G-code window (trace on)", after, &["trace"]);
     h.get_by_label("trace").click();
     h.run_steps(5);
     let back = gcode_rect(&h);
-    assert!(
-        (back.width() - before.width()).abs() < 1.0 && (back.height() - before.height()).abs() < 1.0,
-        "G-code window went {before:?} -> {back:?} when trace was cleared"
-    );
+    assert!(screen.contains_rect(back), "G-code window went {before:?} -> {back:?} off the screen when trace was cleared");
+    super::fit_rule::assert_reachable(&mut h, "G-code window (trace off)", back, &["trace"]);
 }

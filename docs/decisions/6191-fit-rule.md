@@ -1,0 +1,41 @@
+## #6191 - one layout fit rule replaces the pixel-exact fit tests
+
+**Decided (maintainer, on #6191: "Yes, 1280x720").** At the minimum
+window of 1280 x 720 logical px, each window and page keeps its primary
+actions (OK, Cancel, Apply, Post, Next, Back and the like) and each
+refusal or Blocked state reachable. The body may scroll. A primary action
+that no scroll brings whole into view fails.
+
+**Decided by the worker (unattended):**
+
+- One shared helper, `crates/ui/src/egui_app/tests/fit_rule.rs`:
+  `reachable_at_min_window(h, who, room, labels)` sets the window to
+  1280 x 720 and calls `assert_reachable`, which scrolls each label into
+  view with the AccessKit `ScrollIntoView` action (kittest
+  `scroll_to_me`, what a user does with the wheel) and asserts that a copy
+  of it stands whole in the room (the Properties leaf, the screen, or a
+  window rect) and on the screen. Two tests pin the helper: a scrolled
+  button passes, and a button below the window with no scroll fails.
+- The page law `assert_page_layout` keeps its order and its "across the
+  leaf" checks. It loses "starts above the leaf's bottom" (the no-scroll
+  pin). Each page test adds `assert_page_reachable` for its actions.
+- Same-row tolerances (1 px to 30 px), equal widths, shared left edges,
+  "centred within 2 px", "same size within 1 px" and "fits without a
+  scroll" pins became order checks plus the rule, or were dropped.
+- Kept unchanged, as they are not fit tests: tests that pin the kit's
+  own tokens (ribbon height and button size, dropdown metrics, app bar
+  height, menu title size, ribbon row floors), render tests (the gap
+  scan of `view_under_cards`), the folded-card place tests (revD
+  behaviour: a card folds and opens at its own place), the card frame
+  gaps, the overflow tiers of narrow cards and the narrow-window
+  reachability tests (they are stricter than the rule and still pass).
+  This keeps the kit conformance pins that the move to the kit needs.
+- No test was removed. The rewritten tests keep their count. Six tests
+  were renamed to match what they now assert.
+
+**Dropped:** removing the 15 "REMOVE" rows of the coordinator's list. Most
+of them pin kit tokens or a behaviour, not a window fit; removing them would
+lower the test count with no gain for #6159.
+
+**Cost to change later:** low. The minimum window is one constant,
+`fit_rule::MIN_WINDOW`.
