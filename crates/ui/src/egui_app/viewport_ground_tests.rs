@@ -362,3 +362,38 @@ fn text_ink_ends_on_a_mid_grey_ground() {
     assert_ne!(out, ground, "the ink left the ground colour");
     assert!(contrast::ratio(out, ground) >= contrast::BODY, "the better pole reaches the body tier here");
 }
+
+/// #5964: a kit theme drives the chrome, never the viewport ground. Its
+/// viewport is the built-in table's of the same ground, so every move,
+/// arrow, overlay and wire ink - fixed sets, chosen by that ground - reads
+/// on it exactly as on the built-in table, in each colour-vision mode, and
+/// clears 3:1 wherever it does there (SolidCraft 95's own teal viewport
+/// dropped a rapid move to 1.3:1).
+#[test]
+fn every_kit_theme_keeps_the_built_in_viewport_ground() {
+    super::theme_files::install();
+    let kit = super::theme_files::kit_themes();
+    assert!(!kit.is_empty(), "the kit's themes are installed");
+    for k in kit {
+        let light = light_ground(k.tokens.viewport);
+        let built_in = if light { Tokens::LIGHT } else { Tokens::DARK };
+        assert_eq!(k.tokens.viewport, built_in.viewport, "{}: the viewport ground is the built-in one", k.id);
+        assert_eq!(light, contrast::light_ground(k.tokens.ink), "{}: one ground for the CAM groups and the inks", k.id);
+        for mode in [ColorVision::Off, ColorVision::Protan, ColorVision::Deutan, ColorVision::Tritan] {
+            let p = palette_for(mode, light);
+            let mut inks: Vec<(String, [f32; 3])> = vec![
+                ("feed".into(), p.feed),
+                ("rapid".into(), p.rapid),
+                ("plunge".into(), p.plunge),
+                ("arrow".into(), p.arrow),
+                ("wire".into(), wire_ink(light)),
+            ];
+            inks.extend(OVERLAYS.iter().map(|o| (format!("{o:?}"), overlay_ink(*o, light))));
+            for (name, c) in inks {
+                let here = contrast::ratio(ink(c), k.tokens.viewport);
+                let there = contrast::ratio(ink(c), built_in.viewport);
+                assert!(here >= there.min(GRAPHIC), "{} {mode:?}: {name} reads {here:.2}:1", k.id);
+            }
+        }
+    }
+}

@@ -4734,6 +4734,18 @@ impl State {
         self.theme_key = next.clone();
         match theme_files::resolve(&mut self.theme_cache, &next) {
             Ok((tokens, notes)) => {
+                // #5964: the colour-vision gate holds on every theme. A
+                // theme that the active remap cannot read (its warning or
+                // refusal text, as that eye sees it) is refused by name,
+                // as a remap that the theme cannot carry is refused.
+                let mode = camcraft_app::commands::color_vision_of(&self.world);
+                if let Some(why) = crate::egui_app::colorvision::gate(mode, &tokens) {
+                    // A backstop: `select_theme` gates every pick, so this
+                    // is reached only by a reference set another way (MCP,
+                    // a script).
+                    self.refuse(ErrorScope::Setup, format!("theme refused: {why} (keeping the current look)"));
+                    return;
+                }
                 theme::set_current(&tokens);
                 theme::apply(ctx);
                 if !notes.is_empty() {
@@ -4749,7 +4761,8 @@ impl State {
         }
     }
 
-    /// The switcher's rows (M6.1 C): the two built-ins, the discovered
+    /// The switcher's rows (M6.1 C): the two built-ins, the kit's
+    /// built-in themes (#5964), the discovered
     /// files (label: the descriptor name when it parses, the file stem
     /// when it does not - a listed file is pickable enough to name why
     /// not), and Browse for anywhere else. Labels are screen furniture;
@@ -4763,6 +4776,11 @@ impl State {
                 CommandKind::SelectTheme(ThemeRef::Named("light".into())),
             ),
         ];
+        // #5964: the kit's built-in themes, in the kit's order.
+        theme_files::install();
+        for k in theme_files::kit_themes() {
+            rows.push((k.name.clone(), CommandKind::SelectTheme(ThemeRef::Named(k.id.clone()))));
+        }
         for path in &self.theme_paths {
             let label = match self.theme_cache.peek_label(path) {
                 Some(name) => name,
@@ -4779,6 +4797,20 @@ impl State {
         }
         rows.push(("Browse...".into(), CommandKind::SelectThemeDialog));
         rows
+    }
+
+    /// The rows of the short theme lists (the ribbon's Theme door and View >
+    /// Theme): `theme_options` without the kit's themes (#5964), which only
+    /// the Settings window's list offers - thirty rows would run the door's
+    /// list off a 720-point window. The door adds one row that opens it.
+    #[must_use]
+    pub fn theme_door_options(&self) -> Vec<(String, CommandKind)> {
+        self.theme_options()
+            .into_iter()
+            .filter(|(_, cmd)| {
+                !matches!(cmd, CommandKind::SelectTheme(ThemeRef::Named(id)) if theme_files::kit_theme(id).is_some())
+            })
+            .collect()
     }
 
     /// The switcher's selected text: which row the document matches.
@@ -5071,12 +5103,10 @@ fn pick_post_file() -> Option<PathBuf> {
         .pick_file()
 }
 
+/// A built-in theme name as the switcher shows it: a kit theme's own
+/// name, else the name capitalised (#5964).
 fn titled(s: &str) -> String {
-    let mut chars = s.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-        None => String::new(),
-    }
+    theme_files::named_label(s)
 }
 
 fn pick_theme_file() -> Option<PathBuf> {
