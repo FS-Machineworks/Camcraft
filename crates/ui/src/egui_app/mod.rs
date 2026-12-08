@@ -305,6 +305,7 @@ mod browser_models;
 mod tree_entry;
 mod browser_pane;
 mod tree_menu;
+mod browser_menu;
 pub(crate) mod fixture_menu;
 mod model_group_menu;
 mod model_group_page;
