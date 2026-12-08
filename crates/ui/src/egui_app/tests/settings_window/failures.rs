@@ -81,7 +81,12 @@ fn cancel_puts_back_a_colour_vision_that_the_picked_theme_refuses() {
     let (nord, label) = nord();
     let mut h = open_wearing(&dir, &ThemeRef::Dark, ColorVision::Deutan);
     pick(&mut h, settings::COLOR_VISION, ColorVision::Off.label());
-    pick(&mut h, settings::THEME, &label);
+    // The kit themes sit low in the long list: the pointer can miss the
+    // row, so it is pressed through AccessKit.
+    h.get_by_role_and_label(Role::ComboBox, settings::THEME).click();
+    h.run();
+    h.get_by_label(&label).click_accesskit();
+    h.run_steps(3);
     let st = &h.state().state;
     assert_eq!((theme_of(&st.world), color_vision_of(&st.world)), (nord, ColorVision::Off), "{}", st.status);
     let (now, stated) = cancel_and_read(&mut h, &dir);
