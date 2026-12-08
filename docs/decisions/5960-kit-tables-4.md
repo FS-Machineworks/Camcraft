@@ -11,12 +11,15 @@ document component rows. Their own `egui::Grid` drawing is deleted.
 cells, or by Enter or Space on the focused row (the kit row is a button,
 reached by Tab). The pick does what the old name click did: a holder
 opens its view or the component editor, a component row becomes the
-picked row (view state). A Post dialog row picks nothing. A taper section
+picked row (view state). A Post dialog row is a kit row button, so it
+is a Tab stop, but a click, Enter or Space on it picks nothing and lands
+no command (the old rows were plain labels). A taper section
 folds and opens (pointer, Enter or Space on its heading); the fold is view
 state in egui memory, not a command. A row that takes the keyboard, or
 whose name cell gets an AccessKit scroll-into-view, asks the kit to reveal
 it (`Table::reveal_row`). The kit's selected row shows the picked
-component.
+component, and the picked row is also the AccessKit selected item (the
+kit row reports "selected" as a button state only).
 
 **AccessKit names.** A row is named by its record's name (the first
 cell). When two shown rows share a name, each is named "name (id)", so no

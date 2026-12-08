@@ -356,12 +356,18 @@ fn table(ui: &mut Ui, rows: &[Row], users: &HashMap<String, Vec<String>>, machin
         .into_iter()
         .filter_map(|t| {
             let shown: Vec<KitRow> = hits.library.iter().filter_map(|n| rows.get(*n)).filter(|r| r.taper == t).map(|r| holder_row(r, users, u)).collect();
-            let mark = if machine.is_some_and(|m| m.eq_ignore_ascii_case(t)) { " (the machine's taper)" } else { "" };
-            (!shown.is_empty()).then(|| Section { key: t.to_owned(), label: format!("{}{mark}", group_name(t)), rows: shown })
+            (!shown.is_empty()).then(|| Section { key: t.to_owned(), label: taper_label(t, machine), rows: shown })
         })
         .collect();
     let spec = Spec { id: "tool_library_holder_rows", heads: &HEADS, selected: None, hint: "open this holder", empty: "" };
     kit_rows::rows(ui, &spec, &sections)
+}
+
+/// A taper section's heading: the taper's name, marked when the mounted
+/// machine takes it.
+pub(crate) fn taper_label(taper: &str, machine: Option<&str>) -> String {
+    let mark = if machine.is_some_and(|m| m.eq_ignore_ascii_case(taper)) { " (the machine's taper)" } else { "" };
+    format!("{}{mark}", group_name(taper))
 }
 
 /// One library holder's cells; its id is its name.

@@ -190,7 +190,8 @@ pub(super) fn draw_operations_tab(ui: &mut Ui, state: &State) {
         ui.colored_label(inks.error, p);
     }
     ui.separator();
-    // #5960: the kit rows. A row is read-only: a pick does nothing.
+    // #5960: the kit rows. A row is read-only: a click, Enter or Space
+    // on it picks nothing (the kit row is a button and a Tab stop).
     let spec = Spec { id: "post_dlg_ops", heads: &OPS_HEADS, selected: None, hint: "", empty: NO_OPS };
     let _ = kit_rows::rows(ui, &spec, &[Section::plain(op_rows(state))]);
 }
@@ -208,17 +209,21 @@ fn op_rows(state: &State) -> Vec<Row> {
         .filter_map(|(name, e)| {
             let op = model::operation_of(&state.world, &e)?;
             let setup_name = setup::effective(&state.world, op.setup.as_deref()).unwrap_or_else(|| "Default".to_owned());
-            let status = if op.suppressed {
-                "Suppressed"
-            } else {
-                match operation::status_of(&state.world, &e) {
-                    operation::OpStatus::Ok => "Ready",
-                    operation::OpStatus::Stale => "Stale",
-                    operation::OpStatus::Never => "Ungenerated",
-                    operation::OpStatus::Failed => "Failed",
-                }
-            };
+            let status = status_word(op.suppressed, operation::status_of(&state.world, &e));
             Some(Row { id: name.clone(), cells: vec![name, setup_name, op.params.kind().to_string(), status.to_owned()] })
         })
         .collect()
+}
+
+/// The Status cell: a suppressed operation says so whatever its path.
+pub(super) fn status_word(suppressed: bool, status: operation::OpStatus) -> &'static str {
+    if suppressed {
+        return "Suppressed";
+    }
+    match status {
+        operation::OpStatus::Ok => "Ready",
+        operation::OpStatus::Stale => "Stale",
+        operation::OpStatus::Never => "Ungenerated",
+        operation::OpStatus::Failed => "Failed",
+    }
 }

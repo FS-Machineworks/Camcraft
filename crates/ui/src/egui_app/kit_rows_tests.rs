@@ -87,6 +87,18 @@ fn a_click_or_enter_on_a_row_picks_its_id() {
     assert_eq!(h.state().picked.as_deref(), Some("id:1"), "Enter on the focused row picks it");
 }
 
+/// Space on the focused row picks it, as Enter does.
+#[test]
+fn space_on_a_focused_row_picks_it() {
+    let mut h = harness(600.0, sections());
+    h.run();
+    row_of(&h, "Second").focus();
+    h.run_steps(2);
+    h.event(egui::Event::Key { key: egui::Key::Space, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
+    h.run_steps(2);
+    assert_eq!(h.state().picked.as_deref(), Some("id:2"), "Space on the focused row picks it");
+}
+
 /// A section heading folds its rows and opens them again; the fold is
 /// view state and picks nothing.
 #[test]
