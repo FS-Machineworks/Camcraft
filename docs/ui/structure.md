@@ -34,7 +34,7 @@ file.
 | Viewport HUD | `viewport_hud.rs`, `viewport_bar.rs`, `viewport_toolbar.rs`, `viewport_hint.rs`, `compass_caption.rs` | The view compass, the bottom control bar, the toolbar, the one-line mouse hint | View controls; the hint line names controls or the live drag mode | A result, a warning or a reason |
 | Playback card | `playback_card.rs` | The Simulate transport at the bottom of the view ([#5506]) | Play, the timeline, the time, the speed, Stop | Check results (they go to the Checks tab) |
 | Issues card | `issues_card.rs`, `issues_card/` (rows, jobs, checks) | The one home of every reason text | Issues tab: one row per open issue (level, cause, one fix button). Jobs tab: running and waiting generations with Cancel. Checks tab: each check as passed, failed or did not run | A softened refusal: a refused post stays "failed" until the gate lifts it |
-| Issues pill | `workspace/issues_fold.rs` | The folded Issues card ([#5953]) | The counts ("1 failed · 1 stale · 1 note"); a click unfolds the card | Nothing hides it: the counts never leave the screen |
+| Issues pill | `workspace/issues_fold.rs` | The folded Issues card ([#5953]) | The counts ("1 failed · 1 stale · 1 note"); a click unfolds the card; on hover, a tooltip with the same explanation text that the Issues card shows ([#6176 decisions]) | Nothing hides it: the counts never leave the screen |
 | Toasts | `view_notices` (arrives with [#6153]) | A short notice over the view ([#5955]) | One sentence that times out | A reason that has no row in the Issues card; a refusal toast that times out |
 | Progress | `gen_overlay.rs` today; the kit's `progress_action` with [#6153] | Long work: generation, file import | The job, the place in the batch, the time, a bar, Cancel | Work without Cancel |
 | Dialogs and confirms | `kit_prompt.rs`, `unsaved_prompt.rs`, `overwrite_prompt.rs`, `step_units_prompt.rs`, `dxf_units_dialog.rs`, `post_dialog*.rs`, `tool_library_dialog/`, `fixture_*_dialog.rs` | A form the user fills, or a decision only the user can make ([#5958]) | The kit `Window` or `Confirm` frame with CamCraft's body | A notice that needs no answer (use a toast) |
@@ -49,8 +49,8 @@ that row.
 
 | Kind of message | Where it goes | Source |
 |---|---|---|
-| The state of a node (Blocked, Failed, Post refused, Stale, Needs review) | ONE state word on the Browser row, on the page's status band, on the pill counts | [#5502], [#6006] |
-| The reason (why it is blocked, why it failed, why the post refused) | ONLY the Issues card. The page band says "See Issues" and opens the card at that operation | [#6006], [#6146], [#6176] |
+| The state of a node (Blocked, Failed, Post refused, Stale, Needs review, "box only" on a fixture) | ONE state word on the Browser row, on the page's status band, on the pill counts | [#5502], [#6006], [#6176 decisions] |
+| The reason (why it is blocked, why it failed, why the post refused, why it is stale, why a fixture is box only) | ONLY the Issues card, and the Issues pill's hover tooltip. The page band says "See Issues" and opens the card at that operation | [#6006], [#6146], [#6176] |
 | A failure of work that the user started (a failed import) | A row in the Issues card, and also the kit's error notice with OK, because the user waits for the result | [#5955] owner feedback |
 | A short notice (saved, generated, a file written) | A toast that times out | [#5955] |
 | A refused post | A toast with no lifetime (it never times out and never hides) and its row in the Issues card | [#5955] |
@@ -69,10 +69,13 @@ The owners' words:
 
 Rules for the Enter key on a decision prompt, as decided:
 
+- A decision prompt has no default answer on Enter. This includes the
+  unsaved-changes and overwrite prompts. It replaces the "Enter answers the
+  primary" rule of [5958-kit-dialogs] (UI owner, 8 Dec 2026,
+  [#6176 decisions]).
+
 - A unit prompt (STEP, DXF) gives Enter no answer. A unit is a safety
   choice: a wrong one scales the part by 25.4 ([5958-kit-dialogs]).
-- The overwrite prompt's primary is Save As, so Enter never overwrites
-  ([5958-kit-dialogs]).
 - In the Post dialog, Enter belongs to the fields. It never presses Post or
   Apply ([5958-kit-dialogs-2]).
 - Only the topmost prompt takes keys. One Escape closes one prompt.
@@ -117,12 +120,13 @@ Each gap has an issue or an open PR. This guide does not fix code.
    "kind: blocked - why" on the hover text, and `browser_tree.rs` (#4480
    block) puts "kind: failed - why". Fix in flight: PR [#5995] ([#5952]).
 2. **Fixture rows name a reason in the row.** `browser_tree.rs::fixture_row_suffix`
-   shows "box only: <reason>" (`crates/app/src/fixture_view.rs`). No issue
-   names it yet. Asked, not decided (see "Questions for the UI owners").
+   shows "box only: <reason>" (`crates/app/src/fixture_view.rs`). Decided:
+   the row shows only "box only", and the reason goes to the Issues card
+   ([#6176 decisions]). Fix in [#6185].
 3. **The Stale band names the stale reason.** `op_page/band.rs` writes the
-   reason in the sub line. The owners' rule names error and refusal
-   reasons. A stale reason is not decided. Asked, not decided (see
-   "Questions for the UI owners").
+   reason in the sub line. Decided: the band shows only "Stale"; the reason
+   goes to the Issues card and to the Issues pill's hover tooltip
+   ([#6176 decisions]). Fix in [#6185].
 4. **No toasts yet.** The status line still carries the one-line feedback
    and the refusal alert (`panes/status_bar.rs`, `status_alert.rs`). A
    refused post shows in its own window (`post_refusal.rs`). The update
@@ -133,10 +137,9 @@ Each gap has an issue or an open PR. This guide does not fix code.
 6. **Progress draws with CamCraft's own overlay** (`gen_overlay.rs`), not the
    kit's `progress_action`. Fix in flight: PR [#6153].
 7. **Enter on the unsaved and overwrite prompts answers the primary**
-   (Save, Save As; `Labels::enter` is true, `kit_prompt.rs`). This is the
-   [5958-kit-dialogs] decision. [#6176] asks for "no default answer on a
-   decision prompt". The two texts do not agree. Asked, not decided (see
-   "Questions for the UI owners").
+   (Save, Save As; `Labels::enter` is true, `kit_prompt.rs`). Decided: a
+   decision prompt has no default answer on Enter ([#6176 decisions]). Fix
+   in [#5958].
 8. **Dialog frames not yet on the kit.** `window_chrome.rs` still draws its
    own title row. Tracked in [#5958]; the tool library frame is PR [#6158].
 9. **Settings window not yet on the kit Preferences window** (OK, Cancel,
@@ -152,18 +155,6 @@ Each gap has an issue or an open PR. This guide does not fix code.
 12. **A raw button on a page banner.** The post offer in `pages.rs` uses `layout::status_banner`
     with a raw `ui.button` beside it, not the form seam ([#1122]).
 
-### Questions for the UI owners
-
-These are asked, not decided. Until the UI owners answer, the code stays as
-it is, and this guide makes no rule for them.
-
-- Gap 7: may Enter answer the safe primary (Save, Save As) on the unsaved and
-  overwrite prompts, or does a decision prompt get no Enter answer at all?
-- Gap 2: does the fixture row's "box only: <reason>" move to the Issues card,
-  with only a state word on the row?
-- Gap 3: does the Stale band keep its stale reason, or does it say "Stale"
-  and point to the Issues card?
-
 ## 5. Checklist for a UI PR
 
 - [ ] Each new control or message is on the surface that section 1 gives it.
@@ -172,7 +163,7 @@ it is, and this guide makes no rule for them.
 - [ ] A short notice is a toast; a refusal toast never times out; long work
       has progress with Cancel; a confirm asks only for a user decision
       (section 2).
-- [ ] Enter makes no safety choice and never overwrites or posts
+- [ ] Enter gives no answer on a decision prompt
       (section 2).
 - [ ] The surface uses the kit component. A kit gap is on [#6159] with a
       decision file (section 3).
@@ -211,6 +202,8 @@ it is, and this guide makes no rule for them.
 [#6159]: https://github.com/NeoTech/Camcraft/issues/6159
 [#6176]: https://github.com/NeoTech/Camcraft/issues/6176
 [#6176 owner comment]: https://github.com/NeoTech/Camcraft/issues/6176#issuecomment-7513185766
+[#6176 decisions]: https://github.com/NeoTech/Camcraft/issues/6176#issuecomment-7513967657
+[#6185]: https://github.com/NeoTech/Camcraft/issues/6185
 [5953-kit-issues-card]: https://github.com/NeoTech/Camcraft/blob/c5aa918fb/docs/decisions/5953-kit-issues-card.md
 [5958-kit-dialogs]: https://github.com/NeoTech/Camcraft/blob/c5aa918fb/docs/decisions/5958-kit-dialogs.md
 [5958-kit-dialogs-2]: https://github.com/NeoTech/Camcraft/blob/c5aa918fb/docs/decisions/5958-kit-dialogs-2.md
