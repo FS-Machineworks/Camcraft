@@ -95,8 +95,11 @@ fn add_condition_then_apply_is_one_undo_step() {
     assert!(h.query_by_label("Condition 2 id").is_some(), "the new row stands in the draft");
     assert_eq!(conditions(&h), 1, "nothing is a command before Apply");
     // The fields scroll and Apply stands below them (#535): bring it in reach.
+    // The window grows to the taller draft by about 23 points a frame
+    // (#5960: the overview is a kit table, whose rows are taller), so it
+    // needs 15 frames to stand still before the click.
     h.get_by_label("Apply").scroll_to_me();
-    h.run_steps(10);
+    h.run_steps(15);
     h.get_by_label("Apply").click();
     h.run_steps(3);
     h.state_mut().drain_actions();
