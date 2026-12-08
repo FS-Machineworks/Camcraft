@@ -33,6 +33,15 @@ that no scroll brings whole into view fails.
 - No test was removed. The rewritten tests keep their count. Six tests
   were renamed to match what they now assert.
 
+- One product fix: the rule found that the operation page's failed band
+  cut its "See Issues · N moves from an earlier run, not current" link at
+  the card's right edge at 1280 x 720 (and at 1024 x 640). The link label
+  now wraps in the room right of the state word (`op_page/band.rs`),
+  as the band's other sub lines already do. Pinned by
+  `page_layout_contour::a_failed_run_is_one_line_whose_see_issues_link_opens_the_issues_card`,
+  which fails on main. Truncating the label was dropped: it would hide the
+  "earlier run" warning.
+
 **Dropped:** removing the 15 "REMOVE" rows of the coordinator's list. Most
 of them pin kit tokens or a behaviour, not a window fit; removing them would
 lower the test count with no gain for #6159.
