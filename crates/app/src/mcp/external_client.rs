@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::METHOD_NOT_FOUND;
 use super::external_child::ServerProcess;
 use super::external_tools::{self, ExternalTool};
+use super::METHOD_NOT_FOUND;
 use crate::prefs::ExternalMcpServer;
 
 /// The one protocol revision this client speaks.
@@ -88,23 +88,13 @@ pub struct ExternalClient {
 impl ExternalClient {
     /// Start an enabled server and shake hands. On an error the child is
     /// stopped before this returns.
-    pub fn connect(
-        server: &ExternalMcpServer,
-        limits: Limits,
-        cancel: &AtomicBool,
-    ) -> Result<Self, ClientError> {
+    pub fn connect(server: &ExternalMcpServer, limits: Limits, cancel: &AtomicBool) -> Result<Self, ClientError> {
         server.check().map_err(ClientError::Refused)?;
         if !server.enabled {
             return Err(ClientError::Disabled(server.id.clone()));
         }
-        let process = ServerProcess::spawn(
-            &server.command,
-            &server.args,
-            &server.pass_env,
-            limits.max_line,
-            limits.shutdown,
-        )
-        .map_err(ClientError::Closed)?;
+        let process = ServerProcess::spawn(&server.command, &server.args, &server.pass_env, limits.max_line, limits.shutdown)
+            .map_err(ClientError::Closed)?;
         let mut client = Self {
             server_id: server.id.clone(),
             process: Some(process),
@@ -145,48 +135,33 @@ impl ExternalClient {
         for _ in 0..MAX_PAGES {
             let mut page = self.request("tools/list", params, self.limits.call, cancel)?;
             let Value::Array(more) = page["tools"].take() else {
-                return Err(ClientError::BadAnswer(
-                    "tools/list has no list of tools".into(),
-                ));
+                return Err(ClientError::BadAnswer("tools/list has no list of tools".into()));
             };
             rows.extend(more);
             if rows.len() > MAX_TOOLS {
-                return Err(ClientError::BadAnswer(format!(
-                    "it lists more than {MAX_TOOLS} tools"
-                )));
+                return Err(ClientError::BadAnswer(format!("it lists more than {MAX_TOOLS} tools")));
             }
             match page["nextCursor"].as_str() {
                 Some(cursor) => params = json!({ "cursor": cursor }),
                 None => {
-                    let (tools, refused) = external_tools::from_list(&self.server_id, &rows)
-                        .map_err(ClientError::Refused)?;
+                    let (tools, refused) =
+                        external_tools::from_list(&self.server_id, &rows).map_err(ClientError::Refused)?;
                     self.tools.clone_from(&tools);
                     return Ok(Listing { tools, refused });
                 }
             }
         }
-        Err(ClientError::BadAnswer(format!(
-            "its tool list has more than {MAX_PAGES} pages"
-        )))
+        Err(ClientError::BadAnswer(format!("its tool list has more than {MAX_PAGES} pages")))
     }
 
     /// Call a tool of the last [`Self::list_tools`] by its full name. The
     /// answer is the MCP result as it came, with its `isError`.
-    pub fn call_tool(
-        &mut self,
-        full_name: &str,
-        arguments: &Value,
-        cancel: &AtomicBool,
-    ) -> Result<Value, ClientError> {
+    pub fn call_tool(&mut self, full_name: &str, arguments: &Value, cancel: &AtomicBool) -> Result<Value, ClientError> {
         let Some(tool) = self.tools.iter().find(|t| t.full_name() == full_name) else {
-            return Err(ClientError::Refused(format!(
-                "unknown external tool '{full_name}'"
-            )));
+            return Err(ClientError::Refused(format!("unknown external tool '{full_name}'")));
         };
         if !arguments.is_object() {
-            return Err(ClientError::Refused(format!(
-                "{full_name}.arguments must be an object"
-            )));
+            return Err(ClientError::Refused(format!("{full_name}.arguments must be an object")));
         }
         let params = json!({ "name": tool.remote_name(), "arguments": arguments });
         let result = self.request("tools/call", params, self.limits.call, cancel)?;
@@ -199,13 +174,7 @@ impl ExternalClient {
 
     /// Send one request and wait for its answer. An answer to an earlier
     /// request, late or repeated, is dropped.
-    fn request(
-        &mut self,
-        method: &'static str,
-        params: Value,
-        limit: Duration,
-        cancel: &AtomicBool,
-    ) -> Result<Value, ClientError> {
+    fn request(&mut self, method: &'static str, params: Value, limit: Duration, cancel: &AtomicBool) -> Result<Value, ClientError> {
         let started = Instant::now();
         if cancel.load(Ordering::Relaxed) {
             return Err(ClientError::Cancelled(method));
@@ -244,10 +213,7 @@ impl ExternalClient {
                 return match (message.get("error").is_some(), message["result"].take()) {
                     (true, _) => Err(ClientError::Rpc {
                         code: message["error"]["code"].as_i64().unwrap_or_default(),
-                        message: message["error"]["message"]
-                            .as_str()
-                            .unwrap_or_default()
-                            .to_owned(),
+                        message: message["error"]["message"].as_str().unwrap_or_default().to_owned(),
                     }),
                     (false, result @ Value::Object(_)) => Ok(result),
                     (false, _) => Err(ClientError::BadAnswer(format!("{method} has no result"))),
@@ -278,11 +244,7 @@ impl ExternalClient {
         let reply = if message["method"] == "ping" {
             json!({ "jsonrpc": "2.0", "id": id, "result": {} })
         } else {
-            super::rpc_error(
-                id.clone(),
-                METHOD_NOT_FOUND,
-                "this client offers no methods",
-            )
+            super::rpc_error(id.clone(), METHOD_NOT_FOUND, "this client offers no methods")
         };
         self.send(&reply)
     }

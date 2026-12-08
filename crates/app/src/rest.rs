@@ -60,21 +60,17 @@ mod carried_cache;
 mod pilots;
 mod staged;
 
-pub use pilots::{DrillAhead, TurnedAhead, drills_ahead, turned_ahead};
-pub use staged::{StagedPrior, prior_simulations, stage as stage_prior};
+pub use pilots::{drills_ahead, turned_ahead, DrillAhead, TurnedAhead};
+pub use staged::{prior_simulations, stage as stage_prior, StagedPrior};
 
+pub use across::{REST_CARRY_REFUSAL, carried_digest, carried_stock_block, carried_stock_body, entered_body};
+pub use carried_cache::{CAP as CARRIED_CACHE_CAP, clear as clear_carried_cache, computes as carried_body_computes};
+use across::{carried_grid, chain_of};
+use ahead::{ahead_of, digest_of, Ahead};
 use crate::cl::Move;
 use crate::machining2d::GenError;
 use crate::stock_sim::carry::Held;
 use crate::stock_sim::{self, Dexel, SimOp};
-pub use across::{
-    REST_CARRY_REFUSAL, carried_digest, carried_stock_block, carried_stock_body, entered_body,
-};
-use across::{carried_grid, chain_of};
-use ahead::{Ahead, ahead_of, digest_of};
-pub use carried_cache::{
-    CAP as CARRIED_CACHE_CAP, clear as clear_carried_cache, computes as carried_body_computes,
-};
 use flecs_ecs::prelude::World;
 
 /// What the program in front of one operation contributes: the grid it
@@ -86,6 +82,7 @@ pub struct PriorState {
     pub grid: Option<Dexel>,
     pub digest: Option<u64>,
 }
+
 
 /// The cheap half of the story, for the stamp: `Some(digest)` exactly
 /// when this operation has predecessors whose work it may consume.
@@ -194,9 +191,7 @@ impl PriorPlan {
             held = match held {
                 Held::Carried(c) => Held::Carried(c.carry_through(turn)?),
                 // `prior_plan` builds every crossing plan carried.
-                Held::Plain(_) => {
-                    return Err("a plain prior stock cannot be carried between setups".into());
-                }
+                Held::Plain(_) => return Err("a plain prior stock cannot be carried between setups".into()),
             };
             sweep(&mut held, ops)?;
         }
@@ -232,26 +227,8 @@ fn sweep(held: &mut Held, ahead: &[Ahead]) -> Result<(), String> {
             .iter()
             .zip(&tips)
             .map(|(a, tip)| match a.nose {
-                Some(n) => (
-                    SimOp {
-                        moves: tip,
-                        radius: n,
-                        ball: true,
-                        cone: None,
-                        corner: None,
-                    },
-                    false,
-                ),
-                None => (
-                    SimOp {
-                        moves: &a.moves,
-                        radius: a.radius,
-                        ball: a.ball,
-                        cone: a.cone,
-                        corner: a.corner,
-                    },
-                    a.drill,
-                ),
+                Some(n) => (SimOp { moves: tip, radius: n, ball: true, cone: None, corner: None }, false),
+                None => (SimOp { moves: &a.moves, radius: a.radius, ball: a.ball, cone: a.cone, corner: a.corner }, a.drill),
             })
             .collect();
         simulate_ahead(held, &ops)
@@ -263,10 +240,7 @@ fn simulate_ahead(held: &mut Held, ops: &[(SimOp, bool)]) -> Result<(), String> 
     let mut i = 0;
     while i < ops.len() {
         let drill = ops[i].1;
-        let end = ops[i..]
-            .iter()
-            .position(|o| o.1 != drill)
-            .map_or(ops.len(), |d| i + d);
+        let end = ops[i..].iter().position(|o| o.1 != drill).map_or(ops.len(), |d| i + d);
         let batch: Vec<SimOp> = ops[i..end].iter().map(|o| o.0).collect();
         if drill {
             held.simulate_drill(&batch)?;
@@ -282,34 +256,16 @@ fn simulate_ahead(held: &mut Held, ops: &[(SimOp, bool)]) -> Result<(), String> 
 /// prior reading: `Ok(None)` when nothing ahead has cut (the raw stock
 /// IS the prior), an error when the stock grid cannot be built (the
 /// caller treats that as an unknown prior - raw stock).
-pub fn prior_plan(
-    world: &World,
-    name: &str,
-    setup: Option<&str>,
-    tool_r: f64,
-) -> Result<Option<PriorPlan>, String> {
+pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Result<Option<PriorPlan>, String> {
     let chain = chain_of(world, name, setup, true)?;
     let crosses = chain.crosses();
     let origin = crate::setup::effective(world, chain.origin());
     let mut segs = chain.segments.into_iter();
-    let first: Vec<Ahead> = segs
-        .next()
-        .map(|s| s.ops)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|a| a.cut)
-        .collect();
+    let first: Vec<Ahead> = segs.next().map(|s| s.ops).unwrap_or_default().into_iter().filter(|a| a.cut).collect();
     let carried: Vec<(crate::stock_sim::CarryTurn, Vec<Ahead>)> = segs
-        .filter_map(|s| {
-            s.turn
-                .map(|t| (t, s.ops.into_iter().filter(|a| a.cut).collect()))
-        })
+        .filter_map(|s| s.turn.map(|t| (t, s.ops.into_iter().filter(|a| a.cut).collect())))
         .collect();
-    let every = || {
-        first
-            .iter()
-            .chain(carried.iter().flat_map(|(_, o)| o.iter()))
-    };
+    let every = || first.iter().chain(carried.iter().flat_map(|(_, o)| o.iter()));
     // A crossing plan is read even when nothing cut: the carried block
     // is not the consumer's own (#318).
     if !crosses && first.is_empty() {
@@ -333,29 +289,13 @@ pub fn prior_plan(
             a.name
         ));
     }
-    let min_r = ahead
-        .iter()
-        .map(|a| a.nose.unwrap_or(a.radius))
-        .filter(|r| *r > 0.0)
-        .fold(tool_r, f64::min);
+    let min_r = ahead.iter().map(|a| a.nose.unwrap_or(a.radius)).filter(|r| *r > 0.0).fold(tool_r, f64::min);
     if !crosses {
         let held = stock_sim::carry::first_held(world, setup, min_r)?;
-        return Ok(Some(PriorPlan {
-            held,
-            ahead: first,
-            carried,
-        }));
+        return Ok(Some(PriorPlan { held, ahead: first, carried }));
     }
-    let held = Held::Carried(stock_sim::carry::first_carried(
-        world,
-        origin.as_deref(),
-        min_r,
-    )?);
-    Ok(Some(PriorPlan {
-        held,
-        ahead: first,
-        carried,
-    }))
+    let held = Held::Carried(stock_sim::carry::first_carried(world, origin.as_deref(), min_r)?);
+    Ok(Some(PriorPlan { held, ahead: first, carried }))
 }
 
 /// The staleness story re-machining adds to `stale_reason`'s list of

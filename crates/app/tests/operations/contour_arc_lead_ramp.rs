@@ -18,10 +18,7 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        Self {
-            server: Server::new(),
-            next: 1,
-        }
+        Self { server: Server::new(), next: 1 }
     }
 
     fn ok(&mut self, name: &str, args: Value) -> Value {
@@ -35,10 +32,7 @@ impl Client {
         });
         let reply = self.server.handle(&msg).expect("a request gets a response");
         let result = &reply["result"];
-        assert!(
-            result.is_object(),
-            "tools/call answers with a result: {reply}"
-        );
+        assert!(result.is_object(), "tools/call answers with a result: {reply}");
         assert_ne!(result["isError"], json!(true), "{name} refused: {result}");
         result["structuredContent"].clone()
     }
@@ -46,69 +40,53 @@ impl Client {
 
 fn setup_arc_ramp_job() -> Client {
     let mut c = Client::new();
-    c.ok(
-        "set_stock",
-        json!({ "box": { "dx": 101.0, "dy": 151.0, "dz": 108.0 } }),
-    );
-    c.ok(
-        "add_tool",
-        json!({
-            "name": "FM-D50-R4",
-            "definition": {
-                "kind": "bull_nose",
-                "diameter": 50.0,
-                "corner_r": 4.0,
-                "flute_len": 30.0,
-                "shank_d": 32.0,
-                "shank_len": 40.0,
-                "holder_d": 50.0,
-                "holder_len": 40.0,
-                "center_cutting": false,
-                "material_group": "general",
-                "rpm": 2000.0,
-                "feed": 1500.0
-            }
-        }),
-    );
-    c.ok(
-        "add_sketch_recipe",
-        json!({
-            "name": "Boss",
-            "recipe": {
-                "shape": "rectangle",
-                "width": 80.0,
-                "height": 133.0,
-                "corner_radius": 10.0
-            }
-        }),
-    );
-    c.ok(
-        "add_operation",
-        json!({
-            "kind": "2D Contour",
-            "name": "C1",
-            "tool": "FM-D50-R4",
-            "source": "Boss",
-            "params": {
-                "side": "outside",
-                "climb": true,
-                "stock_to_leave": 0.3,
-                "top_z": { "reference": "top_of_stock", "offset": -4.575 },
-                "bottom_z": { "reference": "top_of_stock", "offset": -18.3 },
-                "stepdown": 4.575,
-                "entry": "ramp",
-                "lead": { "linear": null, "arc": { "radius": 20.0 } },
-                "links": { "approach": { "ramp_angle": 3.0 } },
-                "tolerance": 0.01
-            }
-        }),
-    );
+    c.ok("set_stock", json!({ "box": { "dx": 101.0, "dy": 151.0, "dz": 108.0 } }));
+    c.ok("add_tool", json!({
+        "name": "FM-D50-R4",
+        "definition": {
+            "kind": "bull_nose",
+            "diameter": 50.0,
+            "corner_r": 4.0,
+            "flute_len": 30.0,
+            "shank_d": 32.0,
+            "shank_len": 40.0,
+            "holder_d": 50.0,
+            "holder_len": 40.0,
+            "center_cutting": false,
+            "material_group": "general",
+            "rpm": 2000.0,
+            "feed": 1500.0
+        }
+    }));
+    c.ok("add_sketch_recipe", json!({
+        "name": "Boss",
+        "recipe": {
+            "shape": "rectangle",
+            "width": 80.0,
+            "height": 133.0,
+            "corner_radius": 10.0
+        }
+    }));
+    c.ok("add_operation", json!({
+        "kind": "2D Contour",
+        "name": "C1",
+        "tool": "FM-D50-R4",
+        "source": "Boss",
+        "params": {
+            "side": "outside",
+            "climb": true,
+            "stock_to_leave": 0.3,
+            "top_z": { "reference": "top_of_stock", "offset": -4.575 },
+            "bottom_z": { "reference": "top_of_stock", "offset": -18.3 },
+            "stepdown": 4.575,
+            "entry": "ramp",
+            "lead": { "linear": null, "arc": { "radius": 20.0 } },
+            "links": { "approach": { "ramp_angle": 3.0 } },
+            "tolerance": 0.01
+        }
+    }));
     let generated = c.ok("generate", json!({ "name": "C1" }));
-    assert_eq!(
-        generated["generated"][0]["status"],
-        json!("ok"),
-        "{generated}"
-    );
+    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
     let ver = c.ok("verify", json!({}));
     assert_eq!(ver["ok"], json!(true), "{ver}");
     c
@@ -122,10 +100,7 @@ fn arc_lead_ramp_posts_helical_arcs_in_fanuc_and_grbl_without_tiny_g1_chords() {
 
     for (post_name, file_name) in [("Fanuc", "fanuc.nc"), ("Grbl 1.1", "grbl.nc")] {
         let out = dir.join(file_name);
-        c.ok(
-            "post",
-            json!({ "output": out.display().to_string(), "post": post_name }),
-        );
+        c.ok("post", json!({ "output": out.display().to_string(), "post": post_name }));
         let nc = std::fs::read_to_string(&out).expect("read posted nc");
         let lines: Vec<&str> = nc.lines().collect();
         assert!(
@@ -144,17 +119,12 @@ fn arc_lead_ramp_posts_helical_arcs_in_fanuc_and_grbl_without_tiny_g1_chords() {
             let z_val = trimmed
                 .split_whitespace()
                 .find_map(|tok| tok.strip_prefix('Z').and_then(|s| s.parse::<f64>().ok()));
-            let has_xy = trimmed
-                .split_whitespace()
-                .any(|t| t.starts_with('X') || t.starts_with('Y'));
+            let has_xy = trimmed.split_whitespace().any(|t| t.starts_with('X') || t.starts_with('Y'));
             let z_changed = match (cur_z, z_val) {
                 (Some(prev), Some(next)) => (prev - next).abs() > 1e-6,
                 _ => false,
             };
-            if (trimmed.contains("G02")
-                || trimmed.contains("G03")
-                || trimmed.contains("G2 ")
-                || trimmed.contains("G3 "))
+            if (trimmed.contains("G02") || trimmed.contains("G03") || trimmed.contains("G2 ") || trimmed.contains("G3 "))
                 && z_changed
                 && (trimmed.contains('I') || trimmed.contains('J'))
             {

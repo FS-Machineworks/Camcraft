@@ -3,15 +3,12 @@
 
 use flecs_ecs::prelude::World;
 
-use super::tool::ToolRecords;
 use crate::commands::{Command, CommandError};
 use crate::geometry::Triangle;
 use crate::model;
-use crate::schema::{
-    FixtureDef, Location, ModelGroupDef, Operation, OperationMeta, ProgramEntry, StockDef,
-    Toolpath, Wcs,
-};
+use crate::schema::{FixtureDef, Location, ModelGroupDef, Operation, OperationMeta, ProgramEntry, StockDef, Toolpath, Wcs};
 use crate::stock::StockShape;
+use super::tool::ToolRecords;
 
 pub struct DeleteEntity {
     name: String,
@@ -165,13 +162,7 @@ impl Command for DeleteEntity {
         }
         model::set_rev(world, &entity, self.revision);
         crate::model_vouch::set(world, &entity, self.fidelity_vouched.clone());
-        crate::model_fidelity::set_with_reason(
-            world,
-            &entity,
-            self.coarse_mm,
-            self.file_tolerance,
-            self.coarse_cause,
-        );
+        crate::model_fidelity::set_with_reason(world, &entity, self.coarse_mm, self.file_tolerance, self.coarse_cause);
         crate::model_fidelity::set_budget(world, &entity, self.facet_budget);
         crate::mesh_open::set(world, &entity, self.hole.as_deref());
         crate::mesh_solids::set(world, &entity, &self.solids);
@@ -179,9 +170,9 @@ impl Command for DeleteEntity {
         crate::model_source::set(world, &entity, self.source.as_ref());
         crate::source_faces::set(world, &entity, self.source_faces.as_ref());
         if let Some(shape) = &self.stock {
-            entity.entity_view(world).set(StockDef {
-                shape: shape.clone(),
-            });
+            entity
+                .entity_view(world)
+                .set(StockDef { shape: shape.clone() });
             crate::stock_material::land_entity(world, &entity, self.stock_material);
         }
         if self.wcs {

@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::cl::{Move, ProbeTouch, lattice};
+use crate::cl::{lattice, Move, ProbeTouch};
 use crate::geometry::Point3;
 
 /// One cached probing touch: the move index, the measurement ordinal
@@ -23,11 +23,7 @@ impl ProbeTouchDto {
         ProbeTouchDto {
             index: p.index as u64,
             measure: p.measure,
-            target: [
-                lattice(p.target.x),
-                lattice(p.target.y),
-                lattice(p.target.z),
-            ],
+            target: [lattice(p.target.x), lattice(p.target.y), lattice(p.target.z)],
         }
     }
 }

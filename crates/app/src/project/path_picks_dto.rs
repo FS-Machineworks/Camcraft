@@ -32,10 +32,7 @@ impl<'de> Deserialize<'de> for PathPickDto {
         }
         let pick = match Repr::deserialize(d)? {
             Repr::Xy([x, y]) => PathPick::xy(Point2::new(x, y)),
-            Repr::Xyz([x, y, z]) => PathPick {
-                xy: Point2::new(x, y),
-                z: Some(z),
-            },
+            Repr::Xyz([x, y, z]) => PathPick { xy: Point2::new(x, y), z: Some(z) },
         };
         Ok(Self(pick))
     }
@@ -78,14 +75,10 @@ impl PathPicksDto {
     #[must_use]
     pub fn with_legacy(&self, start: Option<[f64; 2]>, exit: Option<[f64; 2]>) -> PathPicks {
         let mut out = self.to_picks();
-        if out.start.is_empty()
-            && let Some([x, y]) = start
-        {
+        if out.start.is_empty() && let Some([x, y]) = start {
             out.start.push(PathPick::xy(Point2::new(x, y)));
         }
-        if out.exit.is_empty()
-            && let Some([x, y]) = exit
-        {
+        if out.exit.is_empty() && let Some([x, y]) = exit {
             out.exit.push(PathPick::xy(Point2::new(x, y)));
         }
         out
@@ -102,14 +95,8 @@ pub fn migrate_legacy_patch(key: &str, patch: &mut serde_json::Map<String, serde
         legacy_start = patch.remove("start");
     }
     let mut empty_links = false;
-    if let Some(links) = patch
-        .get_mut("links")
-        .and_then(serde_json::Value::as_object_mut)
-    {
-        if let Some(approach) = links
-            .get_mut("approach")
-            .and_then(serde_json::Value::as_object_mut)
-        {
+    if let Some(links) = patch.get_mut("links").and_then(serde_json::Value::as_object_mut) {
+        if let Some(approach) = links.get_mut("approach").and_then(serde_json::Value::as_object_mut) {
             if approach.contains_key("start_point") {
                 legacy_start = approach.remove("start_point");
             }
@@ -117,10 +104,7 @@ pub fn migrate_legacy_patch(key: &str, patch: &mut serde_json::Map<String, serde
                 legacy_exit = approach.remove("exit_point");
             }
         }
-        if links
-            .get("approach")
-            .is_some_and(|a| a.as_object().is_some_and(|m| m.is_empty()))
-        {
+        if links.get("approach").is_some_and(|a| a.as_object().is_some_and(|m| m.is_empty())) {
             links.remove("approach");
         }
         if links.is_empty() {
@@ -131,10 +115,7 @@ pub fn migrate_legacy_patch(key: &str, patch: &mut serde_json::Map<String, serde
         patch.remove("links");
     }
     let mut empty_approach = false;
-    if let Some(approach) = patch
-        .get_mut("approach")
-        .and_then(serde_json::Value::as_object_mut)
-    {
+    if let Some(approach) = patch.get_mut("approach").and_then(serde_json::Value::as_object_mut) {
         if approach.contains_key("start_point") {
             legacy_start = approach.remove("start_point");
         }
@@ -150,48 +131,29 @@ pub fn migrate_legacy_patch(key: &str, patch: &mut serde_json::Map<String, serde
     }
     if let Some(val) = legacy_start {
         if val.is_null() {
-            let picks = patch
-                .entry(String::from("picks"))
-                .or_insert_with(|| serde_json::json!({}))
-                .as_object_mut();
+            let picks = patch.entry(String::from("picks")).or_insert_with(|| serde_json::json!({})).as_object_mut();
             if let Some(picks) = picks {
                 picks.insert("start".into(), serde_json::json!([]));
             }
         } else if let Some(arr) = val.as_array() {
-            let picks = patch
-                .entry(String::from("picks"))
-                .or_insert_with(|| serde_json::json!({}))
-                .as_object_mut();
+            let picks = patch.entry(String::from("picks")).or_insert_with(|| serde_json::json!({})).as_object_mut();
             if let Some(picks) = picks
                 && !picks.contains_key("start")
             {
                 picks.insert("start".into(), serde_json::json!([arr]));
             }
         } else {
-            patch.insert(
-                if key == "wire_contour" {
-                    "start".into()
-                } else {
-                    "start_point".into()
-                },
-                val,
-            );
+            patch.insert(if key == "wire_contour" { "start".into() } else { "start_point".into() }, val);
         }
     }
     if let Some(val) = legacy_exit {
         if val.is_null() {
-            let picks = patch
-                .entry(String::from("picks"))
-                .or_insert_with(|| serde_json::json!({}))
-                .as_object_mut();
+            let picks = patch.entry(String::from("picks")).or_insert_with(|| serde_json::json!({})).as_object_mut();
             if let Some(picks) = picks {
                 picks.insert("exit".into(), serde_json::json!([]));
             }
         } else if let Some(arr) = val.as_array() {
-            let picks = patch
-                .entry(String::from("picks"))
-                .or_insert_with(|| serde_json::json!({}))
-                .as_object_mut();
+            let picks = patch.entry(String::from("picks")).or_insert_with(|| serde_json::json!({})).as_object_mut();
             if let Some(picks) = picks
                 && !picks.contains_key("exit")
             {

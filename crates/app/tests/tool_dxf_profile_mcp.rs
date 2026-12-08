@@ -15,10 +15,7 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        let mut c = Self {
-            server: Server::new(),
-            next: 1,
-        };
+        let mut c = Self { server: Server::new(), next: 1 };
         c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
         c
     }
@@ -33,10 +30,7 @@ impl Client {
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
         let reply = self.request("tools/call", json!({ "name": name, "arguments": args }));
         let result = &reply["result"];
-        assert!(
-            result.is_object(),
-            "tools/call answers with result: {reply}"
-        );
+        assert!(result.is_object(), "tools/call answers with result: {reply}");
         let is_err = result["isError"] == json!(true);
         let body = if is_err {
             result["content"][0]["text"].clone()
@@ -89,11 +83,7 @@ fn mcp_holder_dxf_and_step_profile_tools_list_round_trip_undo_and_refuse() {
     }
     let listed: Vec<String> = tools["result"]["tools"]
         .as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|v| v["name"].as_str().map(str::to_owned))
-                .collect()
-        })
+        .map(|a| a.iter().filter_map(|v| v["name"].as_str().map(str::to_owned)).collect())
         .unwrap_or_default();
     for want in [
         "import_tool_holder_dxf",
@@ -104,14 +94,10 @@ fn mcp_holder_dxf_and_step_profile_tools_list_round_trip_undo_and_refuse() {
     }
 
     let tool = "holder_mcp_tool";
-    c.ok(
-        "add_tool",
-        json!({ "name": tool, "catalog": "EM-0400-2FL", "holder": "none" }),
-    );
+    c.ok("add_tool", json!({ "name": tool, "catalog": "EM-0400-2FL", "holder": "none" }));
 
     // Exporting when no body is attached must refuse by tool name.
-    let dxf_path =
-        std::env::temp_dir().join(format!("camcraft_mcp_holder_{}.dxf", std::process::id()));
+    let dxf_path = std::env::temp_dir().join(format!("camcraft_mcp_holder_{}.dxf", std::process::id()));
     let no_body_err = c.refused(
         "export_tool_holder_dxf",
         json!({ "tool": tool, "path": dxf_path }),
@@ -134,36 +120,21 @@ fn mcp_holder_dxf_and_step_profile_tools_list_round_trip_undo_and_refuse() {
             "dxf_out_path": dxf_path,
         }),
     );
-    assert!(
-        conv["holder"]["points"]
-            .as_array()
-            .is_some_and(|p| p.len() >= 4)
-    );
+    assert!(conv["holder"]["points"].as_array().is_some_and(|p| p.len() >= 4));
     assert!(dxf_path.exists());
 
     c.ok("undo", json!({}));
     // Exporting again fails because undo restored no-holder state.
-    c.refused(
-        "export_tool_holder_dxf",
-        json!({ "tool": tool, "path": dxf_path }),
-    );
+    c.refused("export_tool_holder_dxf", json!({ "tool": tool, "path": dxf_path }));
 
     // Re-import the exported DXF via import_tool_holder_dxf and verify undo/export round trip.
     let imp = c.ok(
         "import_tool_holder_dxf",
         json!({ "tool": tool, "path": dxf_path }),
     );
-    assert!(
-        imp["holder"]["points"]
-            .as_array()
-            .is_some_and(|p| p.len() >= 4)
-    );
-    let dxf2 =
-        std::env::temp_dir().join(format!("camcraft_mcp_holder_re_{}.dxf", std::process::id()));
-    let exp = c.ok(
-        "export_tool_holder_dxf",
-        json!({ "tool": tool, "path": dxf2 }),
-    );
+    assert!(imp["holder"]["points"].as_array().is_some_and(|p| p.len() >= 4));
+    let dxf2 = std::env::temp_dir().join(format!("camcraft_mcp_holder_re_{}.dxf", std::process::id()));
+    let exp = c.ok("export_tool_holder_dxf", json!({ "tool": tool, "path": dxf2 }));
     assert_eq!(exp["units"], "mm");
     assert!(exp["points"].as_u64().unwrap_or(0) >= 4);
 

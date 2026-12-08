@@ -57,13 +57,8 @@ pub const THREAD_MILL: &[ToolKind] = &[ToolKind::ThreadMill, ToolKind::ThreadMil
 /// user-chosen spot), a tap taps, a boring bar bores, a reamer reams
 /// and a counterbore plunges once (#3573). Spot is never automatic, and
 /// no spot-specific kind exists to claim here.
-pub const HOLE_CYCLES: &[ToolKind] = &[
-    ToolKind::Drill,
-    ToolKind::Tap,
-    ToolKind::Bore,
-    ToolKind::Reamer,
-    ToolKind::Counterbore,
-];
+pub const HOLE_CYCLES: &[ToolKind] =
+    &[ToolKind::Drill, ToolKind::Tap, ToolKind::Bore, ToolKind::Reamer, ToolKind::Counterbore];
 
 /// The 3D rough ladder (3D Pocket): planes cut with a cylinder of the
 /// tool's diameter. Every mill form at the same tip sits inside that
@@ -148,18 +143,12 @@ pub fn cutting_radius(tool: &crate::tools::Tool) -> Result<f64, String> {
     let radius = tool.diameter * 0.5;
     // A thread mill sweeps its tooth roots the same way (#894): the
     // teeth cut only the thread band, at its coarsest pitch.
-    if !matches!(
-        tool.kind,
-        ToolKind::Tap | ToolKind::ThreadMill | ToolKind::ThreadMillSingle
-    ) {
+    if !matches!(tool.kind, ToolKind::Tap | ToolKind::ThreadMill | ToolKind::ThreadMillSingle) {
         return Ok(radius);
     }
     let core = radius - crate::machining2d::THREAD_DEPTH_PER_PITCH * tool.pitch;
     if !(core.is_finite() && core > 0.0) {
-        return Err(format!(
-            "{} leaves no thread core (diameter {}, pitch {})",
-            tool.kind, tool.diameter, tool.pitch
-        ));
+        return Err(format!("{} leaves no thread core (diameter {}, pitch {})", tool.kind, tool.diameter, tool.pitch));
     }
     Ok(core)
 }
@@ -171,12 +160,7 @@ pub const ELECTRODE: &[ToolKind] = &[ToolKind::Electrode];
 /// The undercut cutters (#1444): a head wider than its neck cuts
 /// sideways only, so only the Slot Undercut kind mounts them, and it
 /// mounts nothing else - an end mill has no overhang to cut a roof with.
-pub const UNDERCUT: &[ToolKind] = &[
-    ToolKind::TSlot,
-    ToolKind::Keyseat,
-    ToolKind::Dovetail,
-    ToolKind::Lollipop,
-];
+pub const UNDERCUT: &[ToolKind] = &[ToolKind::TSlot, ToolKind::Keyseat, ToolKind::Dovetail, ToolKind::Lollipop];
 
 /// The wire EDM wire (#2011): the wire operations mount nothing else,
 /// and no cutting kind mounts a wire.

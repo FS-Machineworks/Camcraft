@@ -82,11 +82,7 @@ pub fn links_to_dto(l: &Links, def: &Links) -> Option<LinksDto> {
     }
     let num = |v: f64, d: f64| (v.to_bits() != d.to_bits()).then_some(v);
     Some(LinksDto {
-        transition: if l.transition == def.transition {
-            None
-        } else {
-            l.transition.map(entry_dto)
-        },
+        transition: if l.transition == def.transition { None } else { l.transition.map(entry_dto) },
         ramp_angle: num(l.ramp_angle, def.ramp_angle),
         helix_pitch: num(l.helix_pitch, def.helix_pitch),
         level: (l.level != def.level).then(|| link_dto(l.level)),
@@ -110,11 +106,7 @@ pub fn links_from_dto(d: Option<&LinksDto>, def: Links) -> Links {
         level: d.level.map_or(def.level, link_of),
         pass: d.pass.map_or(def.pass, link_of),
         max_stay_down: d.max_stay_down.unwrap_or(def.max_stay_down),
-        approach: if d.approach.is_some() {
-            approach_from_dto(d.approach.as_ref())
-        } else {
-            def.approach
-        },
+        approach: if d.approach.is_some() { approach_from_dto(d.approach.as_ref()) } else { def.approach },
     }
 }
 
@@ -125,10 +117,7 @@ pub fn links_from_dto(d: Option<&LinksDto>, def: Links) -> Links {
 #[must_use]
 pub fn contour_links(level_link: LevelLinkDto, ramp_angle: f64, d: Option<&LinksDto>) -> Links {
     let base = match level_link {
-        LevelLinkDto::RetractReenter => Links {
-            ramp_angle,
-            ..Links::PLANAR
-        },
+        LevelLinkDto::RetractReenter => Links { ramp_angle, ..Links::PLANAR },
         LevelLinkDto::StayDownRamp => Links {
             transition: Some(Entry3D::Ramp),
             level: Link::KeepDown,
@@ -154,9 +143,5 @@ pub fn contour_links_dto(l: &Links) -> (LevelLinkDto, f64, Option<LinksDto>) {
         return (LevelLinkDto::StayDownRamp, l.ramp_angle, None);
     }
     let def = Links::PLANAR;
-    (
-        LevelLinkDto::RetractReenter,
-        def.ramp_angle,
-        links_to_dto(l, &def),
-    )
+    (LevelLinkDto::RetractReenter, def.ramp_angle, links_to_dto(l, &def))
 }

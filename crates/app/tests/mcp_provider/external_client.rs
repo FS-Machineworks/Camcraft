@@ -11,11 +11,7 @@ static GO: AtomicBool = AtomicBool::new(false);
 
 /// Long limits: what must be answered is, on a slow machine too.
 fn patient() -> Limits {
-    Limits {
-        handshake: Duration::from_secs(60),
-        call: Duration::from_secs(60),
-        ..Limits::default()
-    }
+    Limits { handshake: Duration::from_secs(60), call: Duration::from_secs(60), ..Limits::default() }
 }
 
 fn server(command: &str, args: &[&str]) -> ExternalMcpServer {
@@ -36,37 +32,20 @@ fn a_real_stdio_server_answers_handshake_list_and_call() {
     let listing = client.list_tools(&GO).expect("tools/list");
     assert!(listing.refused.is_empty(), "{:?}", listing.refused);
     assert_eq!(listing.tools.len(), super::live_tools().len());
-    let job = client
-        .call_tool("solidcraft__get_job", &json!({}), &GO)
-        .expect("tools/call");
+    let job = client.call_tool("solidcraft__get_job", &json!({}), &GO).expect("tools/call");
     assert_eq!(job["isError"], false, "{job}");
     // A refusal of the tool is an answer, not an error of the session.
-    let refused = client
-        .call_tool("solidcraft__generate", &json!({"name":"no such"}), &GO)
-        .expect("an answer");
+    let refused = client.call_tool("solidcraft__generate", &json!({"name":"no such"}), &GO).expect("an answer");
     assert_eq!(refused["isError"], true, "{refused}");
-    for (name, args) in [
-        ("get_job", json!({})),
-        ("solidcraft__none", json!({})),
-        ("solidcraft__get_job", json!([])),
-    ] {
-        assert!(
-            matches!(
-                client.call_tool(name, &args, &GO),
-                Err(ClientError::Refused(_))
-            ),
-            "{name}"
-        );
+    for (name, args) in [("get_job", json!({})), ("solidcraft__none", json!({})), ("solidcraft__get_job", json!([]))] {
+        assert!(matches!(client.call_tool(name, &args, &GO), Err(ClientError::Refused(_))), "{name}");
     }
 }
 
 #[test]
 fn a_program_that_is_missing_is_an_error() {
     let missing = server("camcraft-no-such-program", &[]);
-    assert!(matches!(
-        ExternalClient::connect(&missing, patient(), &GO),
-        Err(ClientError::Closed(_))
-    ));
+    assert!(matches!(ExternalClient::connect(&missing, patient(), &GO), Err(ClientError::Closed(_))));
 }
 
 #[cfg(unix)]
@@ -82,25 +61,19 @@ mod stub {
 
     impl Bench {
         fn new(tag: &str) -> Self {
-            let dir = std::env::temp_dir()
-                .join(format!("camcraft_mcp_client_{tag}_{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("camcraft_mcp_client_{tag}_{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).expect("folder");
             Self(dir)
         }
 
         fn server(&self, mode: &str) -> ExternalMcpServer {
-            let stub =
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/stubs/mcp_stub.sh");
-            server(
-                "sh",
-                &[&stub.to_string_lossy(), mode, &self.0.to_string_lossy()],
-            )
+            let stub = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/stubs/mcp_stub.sh");
+            server("sh", &[&stub.to_string_lossy(), mode, &self.0.to_string_lossy()])
         }
 
         fn listed(&self, mode: &str, limits: Limits) -> ExternalClient {
-            let mut client =
-                ExternalClient::connect(&self.server(mode), limits, &GO).expect("handshake");
+            let mut client = ExternalClient::connect(&self.server(mode), limits, &GO).expect("handshake");
             client.list_tools(&GO).expect("tools/list");
             client
         }
@@ -113,12 +86,7 @@ mod stub {
         fn gone(&self) -> bool {
             let pid = self.read("pid");
             assert!(!pid.trim().is_empty(), "the stand-in started");
-            !Command::new("kill")
-                .args(["-0", pid.trim()])
-                .output()
-                .expect("kill -0")
-                .status
-                .success()
+            !Command::new("kill").args(["-0", pid.trim()]).output().expect("kill -0").status.success()
         }
     }
 
@@ -130,10 +98,7 @@ mod stub {
 
     fn echo(client: &mut ExternalClient, cancel: &AtomicBool) -> Result<String, ClientError> {
         let answer = client.call_tool("solidcraft__echo", &json!({}), cancel)?;
-        Ok(answer["content"][0]["text"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned())
+        Ok(answer["content"][0]["text"].as_str().unwrap_or_default().to_owned())
     }
 
     /// Wait for the stand-in to have read `word`, then set the flag.
@@ -150,18 +115,11 @@ mod stub {
     #[test]
     fn a_disabled_server_is_never_started() {
         let bench = Bench::new("disabled");
-        let off = ExternalMcpServer {
-            enabled: false,
-            ..bench.server("ok")
-        };
-        assert!(matches!(
-            ExternalClient::connect(&off, patient(), &GO),
-            Err(ClientError::Disabled(_))
-        ));
+        let off = ExternalMcpServer { enabled: false, ..bench.server("ok") };
+        assert!(matches!(ExternalClient::connect(&off, patient(), &GO), Err(ClientError::Disabled(_))));
         let mut secret = bench.server("ok");
         secret.args.push("--token=HUSH".into());
-        let Err(ClientError::Refused(why)) = ExternalClient::connect(&secret, patient(), &GO)
-        else {
+        let Err(ClientError::Refused(why)) = ExternalClient::connect(&secret, patient(), &GO) else {
             panic!("a command line with a secret is refused");
         };
         assert!(!why.contains("HUSH"), "{why}");
@@ -171,51 +129,22 @@ mod stub {
     #[test]
     fn handshake_list_pages_and_call() {
         let bench = Bench::new("ok");
-        let mut client =
-            ExternalClient::connect(&bench.server("ok"), patient(), &GO).expect("handshake");
+        let mut client = ExternalClient::connect(&bench.server("ok"), patient(), &GO).expect("handshake");
         let listing = client.list_tools(&GO).expect("tools/list");
         let names: Vec<_> = listing.tools.iter().map(|t| t.full_name()).collect();
-        assert_eq!(
-            names,
-            ["solidcraft__echo", "solidcraft__undo"],
-            "two pages, under the prefix"
-        );
+        assert_eq!(names, ["solidcraft__echo", "solidcraft__undo"], "two pages, under the prefix");
         assert_eq!(listing.refused.len(), 1, "{:?}", listing.refused);
         assert_eq!(echo(&mut client, &GO).as_deref(), Ok("fresh"));
-        let seen: Vec<Value> = bench
-            .read("seen")
-            .lines()
-            .map(|l| serde_json::from_str(l).expect("one JSON message on each line"))
-            .collect();
+        let seen: Vec<Value> =
+            bench.read("seen").lines().map(|l| serde_json::from_str(l).expect("one JSON message on each line")).collect();
         let methods: Vec<_> = seen.iter().filter_map(|m| m["method"].as_str()).collect();
-        assert_eq!(
-            methods,
-            [
-                "initialize",
-                "notifications/initialized",
-                "tools/list",
-                "tools/list",
-                "tools/call"
-            ]
-        );
+        assert_eq!(methods, ["initialize", "notifications/initialized", "tools/list", "tools/list", "tools/call"]);
         assert_eq!(seen[0]["params"]["protocolVersion"], "2025-06-18");
         assert!(seen.iter().all(|m| m["jsonrpc"] == "2.0"));
-        let reply = |id: &str| {
-            seen.iter()
-                .find(|m| m["id"] == id)
-                .unwrap_or_else(|| panic!("a reply to {id}"))
-        };
+        let reply = |id: &str| seen.iter().find(|m| m["id"] == id).unwrap_or_else(|| panic!("a reply to {id}"));
         assert_eq!(reply("ask-1")["result"], json!({}), "a ping is answered");
-        assert_eq!(
-            reply("ask-2")["error"]["code"],
-            -32601,
-            "any other request is refused"
-        );
-        assert_eq!(
-            seen.last().expect("a call")["params"],
-            json!({"name":"echo","arguments":{}}),
-            "the server's own name"
-        );
+        assert_eq!(reply("ask-2")["error"]["code"], -32601, "any other request is refused");
+        assert_eq!(seen.last().expect("a call")["params"], json!({"name":"echo","arguments":{}}), "the server's own name");
         drop(client);
         assert!(bench.gone());
     }
@@ -223,9 +152,7 @@ mod stub {
     #[test]
     fn a_wrong_protocol_version_is_refused() {
         let bench = Bench::new("version");
-        let Err(ClientError::Closed(why)) =
-            ExternalClient::connect(&bench.server("oldversion"), patient(), &GO)
-        else {
+        let Err(ClientError::Closed(why)) = ExternalClient::connect(&bench.server("oldversion"), patient(), &GO) else {
             panic!("an older revision is refused");
         };
         assert!(why.contains("2025-06-18"), "{why}");
@@ -242,12 +169,7 @@ mod stub {
         });
         assert_eq!(end, Some(ClientError::Cancelled("initialize")));
         assert!(bench.gone());
-        assert_eq!(
-            bench.read("seen").lines().count(),
-            1,
-            "initialize only: {}",
-            bench.read("seen")
-        );
+        assert_eq!(bench.read("seen").lines().count(), 1, "initialize only: {}", bench.read("seen"));
     }
 
     #[test]
@@ -255,18 +177,11 @@ mod stub {
         let bench = Bench::new("timeout");
         let mut client = bench.listed("hang", patient());
         client.set_call_limit(Duration::from_millis(50));
-        assert_eq!(
-            echo(&mut client, &GO),
-            Err(ClientError::Timeout("tools/call"))
-        );
+        assert_eq!(echo(&mut client, &GO), Err(ClientError::Timeout("tools/call")));
         client.set_call_limit(Duration::from_secs(60));
         // The stand-in now sends the late answer first: it is not taken.
         assert_eq!(echo(&mut client, &GO).as_deref(), Ok("fresh"));
-        assert!(
-            bench.read("seen").contains("notifications/cancelled"),
-            "{}",
-            bench.read("seen")
-        );
+        assert!(bench.read("seen").contains("notifications/cancelled"), "{}", bench.read("seen"));
     }
 
     #[test]
@@ -281,14 +196,8 @@ mod stub {
         assert_eq!(end, Err(ClientError::Cancelled("tools/call")));
         assert_eq!(echo(&mut client, &GO).as_deref(), Ok("fresh"));
         let seen = bench.read("seen");
-        let note = seen
-            .lines()
-            .find(|l| l.contains("notifications/cancelled"))
-            .expect("the server was told");
-        let call = seen
-            .lines()
-            .find(|l| l.contains("tools/call"))
-            .expect("the call");
+        let note = seen.lines().find(|l| l.contains("notifications/cancelled")).expect("the server was told");
+        let call = seen.lines().find(|l| l.contains("tools/call")).expect("the call");
         let parse = |l: &str| serde_json::from_str::<Value>(l).expect("json");
         assert_eq!(parse(note)["params"]["requestId"], parse(call)["id"]);
     }
@@ -297,15 +206,9 @@ mod stub {
     fn a_crashed_child_is_an_error_and_reconnects() {
         let bench = Bench::new("crash");
         let mut client = bench.listed("crash", patient());
-        assert!(matches!(
-            echo(&mut client, &GO),
-            Err(ClientError::Closed(_))
-        ));
+        assert!(matches!(echo(&mut client, &GO), Err(ClientError::Closed(_))));
         assert!(bench.gone());
-        assert!(
-            matches!(echo(&mut client, &GO), Err(ClientError::Closed(_))),
-            "it stays closed"
-        );
+        assert!(matches!(echo(&mut client, &GO), Err(ClientError::Closed(_))), "it stays closed");
         let mut again = bench.listed("ok", patient());
         assert_eq!(echo(&mut again, &GO).as_deref(), Ok("fresh"));
     }
@@ -313,16 +216,8 @@ mod stub {
     #[test]
     fn an_endless_line_is_refused() {
         let bench = Bench::new("flood");
-        let mut client = bench.listed(
-            "flood",
-            Limits {
-                max_line: 100_000,
-                ..patient()
-            },
-        );
-        let Err(ClientError::Closed(why)) = echo(&mut client, &GO) else {
-            panic!("an endless line is refused")
-        };
+        let mut client = bench.listed("flood", Limits { max_line: 100_000, ..patient() });
+        let Err(ClientError::Closed(why)) = echo(&mut client, &GO) else { panic!("an endless line is refused") };
         assert!(why.contains("longer than 100000"), "{why}");
         assert!(bench.gone());
     }
@@ -331,9 +226,7 @@ mod stub {
     fn a_non_json_line_closes_the_session() {
         let bench = Bench::new("noise");
         let mut client = bench.listed("noise", patient());
-        let Err(ClientError::Closed(why)) = echo(&mut client, &GO) else {
-            panic!("noise is refused")
-        };
+        let Err(ClientError::Closed(why)) = echo(&mut client, &GO) else { panic!("noise is refused") };
         assert!(why.contains("not a JSON-RPC message"), "{why}");
         assert!(bench.gone());
     }
@@ -353,8 +246,7 @@ mod stub {
     /// (`passEnv`) reach the child; no list of secret names is complete.
     #[test]
     fn secrets_of_the_environment_do_not_reach_the_child() {
-        const NAME: &str =
-            "external_client::stub::secrets_of_the_environment_do_not_reach_the_child";
+        const NAME: &str = "external_client::stub::secrets_of_the_environment_do_not_reach_the_child";
         const MARK: &str = "CAMCRAFT_TEST_MCP_CHILD";
         if std::env::var_os(MARK).is_none() {
             let mut again = Command::new(std::env::current_exe().expect("this test"));
@@ -390,14 +282,8 @@ mod stub {
         client.list_tools(&GO).expect("tools/list");
         drop(client);
         let env = bench.read("env");
-        assert!(
-            env.contains(&format!("{MARK}=kept")),
-            "a variable that the entry names is passed on"
-        );
-        assert!(
-            env.lines().any(|l| l.starts_with("PATH=")),
-            "PATH is passed on: {env}"
-        );
+        assert!(env.contains(&format!("{MARK}=kept")), "a variable that the entry names is passed on");
+        assert!(env.lines().any(|l| l.starts_with("PATH=")), "PATH is passed on: {env}");
         assert!(!env.contains("HUSH"), "{env}");
     }
 }

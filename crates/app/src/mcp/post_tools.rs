@@ -9,11 +9,11 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 use super::post_files;
 use super::setup_tools::{cmd_err, obj};
-use super::tools::{Tool, opt_str, req_str};
+use super::tools::{opt_str, req_str, Tool};
 use crate::commands::SelectPost;
 use crate::post::options::OptionValue;
 use crate::post::preview::{DEFAULT_VMC_JSON, SAMPLES};
@@ -95,23 +95,11 @@ fn user_folder(env: &Env) -> Option<std::path::PathBuf> {
 }
 
 fn list_posts(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    let builtin: Vec<Value> = posting::BUILTINS
-        .iter()
-        .map(|(n, _)| post_files::builtin_row(n))
-        .collect();
+    let builtin: Vec<Value> = posting::BUILTINS.iter().map(|(n, _)| post_files::builtin_row(n)).collect();
     let folder = user_folder(env);
     let (user, problem) = match folder.as_deref().map(post_files::user_files) {
-        None => (
-            Vec::new(),
-            Some(format!(
-                "no user posts folder (set {} or a home folder)",
-                post_files::ENV_VAR
-            )),
-        ),
-        Some(Ok(files)) => (
-            files.iter().map(|p| post_files::user_row(p)).collect(),
-            None,
-        ),
+        None => (Vec::new(), Some(format!("no user posts folder (set {} or a home folder)", post_files::ENV_VAR))),
+        Some(Ok(files)) => (files.iter().map(|p| post_files::user_row(p)).collect(), None),
         Some(Err(why)) => (Vec::new(), Some(why)),
     };
     Ok(json!({
@@ -124,55 +112,39 @@ fn list_posts(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
 }
 
 fn select_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let next =
-        match a.get("post") {
-            None => return Err(
-                "\"post\" is required (a built-in post name, a .cps path, or null for the default)"
-                    .into(),
-            ),
-            Some(Value::Null) => PostRef::Builtin,
-            Some(Value::String(s)) if s.trim().is_empty() => {
-                return Err("\"post\" must not be empty (null selects the default)".into());
-            }
-            Some(Value::String(s)) if s.trim().to_ascii_lowercase().ends_with(".cps") => {
-                PostRef::File(s.trim().to_owned())
-            }
-            Some(Value::String(s)) => PostRef::Named(s.trim().to_owned()),
-            Some(other) => return Err(format!("\"post\" must be a string or null, got {other}")),
-        };
+    let next = match a.get("post") {
+        None => return Err("\"post\" is required (a built-in post name, a .cps path, or null for the default)".into()),
+        Some(Value::Null) => PostRef::Builtin,
+        Some(Value::String(s)) if s.trim().is_empty() => return Err("\"post\" must not be empty (null selects the default)".into()),
+        Some(Value::String(s)) if s.trim().to_ascii_lowercase().ends_with(".cps") => PostRef::File(s.trim().to_owned()),
+        Some(Value::String(s)) => PostRef::Named(s.trim().to_owned()),
+        Some(other) => return Err(format!("\"post\" must be a string or null, got {other}")),
+    };
     let previous = posting::post_ref_label(&posting::document_post_of(&env.world));
     let cmd = SelectPost::new(&env.world, next).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
-    Ok(
-        json!({ "post": posting::post_ref_label(&posting::document_post_of(&env.world)), "previous": previous }),
-    )
+    Ok(json!({ "post": posting::post_ref_label(&posting::document_post_of(&env.world)), "previous": previous }))
 }
 
 fn preview_script(a: &Map<String, Value>) -> Result<(String, Option<PostRef>), String> {
     match (opt_str(a, "source")?, opt_str(a, "path")?) {
         (Some(s), None) => Ok((s.to_owned(), None)),
         (None, Some(p)) => {
-            let cps =
-                crate::session_files::read_post(p).map_err(|e| format!("post script {p}: {e}"))?;
+            let cps = crate::session_files::read_post(p).map_err(|e| format!("post script {p}: {e}"))?;
             Ok((cps, Some(PostRef::File(p.to_owned()))))
         }
         _ => Err("give exactly one of \"source\" or \"path\"".into()),
     }
 }
 
-fn option_overrides(
-    a: &Map<String, Value>,
-) -> Result<Option<BTreeMap<String, OptionValue>>, String> {
+fn option_overrides(a: &Map<String, Value>) -> Result<Option<BTreeMap<String, OptionValue>>, String> {
     let Some(raw) = a.get("post_options") else {
         return Ok(None);
     };
-    let map = raw
-        .as_object()
-        .ok_or("\"post_options\" must be an object")?;
+    let map = raw.as_object().ok_or("\"post_options\" must be an object")?;
     let mut out = BTreeMap::new();
     for (k, v) in map {
-        let parsed: OptionValue = serde_json::from_value(v.clone())
-            .map_err(|_| format!("invalid value for post option '{k}'"))?;
+        let parsed: OptionValue = serde_json::from_value(v.clone()).map_err(|_| format!("invalid value for post option '{k}'"))?;
         out.insert(k.clone(), parsed);
     }
     Ok(Some(out))
@@ -184,32 +156,19 @@ fn named_machine(a: &Map<String, Value>) -> Result<Option<Value>, String> {
         return Ok(None);
     };
     let text = posting::builtin_machine_text(name)?;
-    serde_json::from_str(text)
-        .map(Some)
-        .map_err(|e| format!("machine file: {e}"))
+    serde_json::from_str(text).map(Some).map_err(|e| format!("machine file: {e}"))
 }
 
 /// The 1-based line of the script that an engine message names, when
 /// it names one (`user.cps:3:5`, or `line 3`).
 fn error_line(msg: &str) -> Option<u64> {
-    let digits = |s: &str| {
-        s.chars()
-            .take_while(char::is_ascii_digit)
-            .collect::<String>()
-            .parse::<u64>()
-            .ok()
-    };
+    let digits = |s: &str| s.chars().take_while(char::is_ascii_digit).collect::<String>().parse::<u64>().ok();
     if let Some(i) = msg.find("user.cps:") {
         return digits(&msg[i + "user.cps:".len()..]);
     }
     // "line" as its own word: "outline 4" or "spline 3" names no line.
     msg.match_indices("line ")
-        .find(|(i, _)| {
-            msg[..*i]
-                .chars()
-                .next_back()
-                .is_none_or(|c| !c.is_alphanumeric())
-        })
+        .find(|(i, _)| msg[..*i].chars().next_back().is_none_or(|c| !c.is_alphanumeric()))
         .and_then(|(i, _)| digits(&msg[i + "line ".len()..]))
 }
 
@@ -217,15 +176,10 @@ fn preview_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     let (cps, post) = preview_script(a)?;
     let sample = match opt_str(a, "sample")? {
         None => None,
-        Some(n) => Some(
-            SAMPLES
-                .iter()
-                .find(|s| s.name.eq_ignore_ascii_case(n))
-                .ok_or_else(|| {
-                    let names: Vec<&str> = SAMPLES.iter().map(|s| s.name).collect();
-                    format!("no sample named '{n}' - samples: {}", names.join(", "))
-                })?,
-        ),
+        Some(n) => Some(SAMPLES.iter().find(|s| s.name.eq_ignore_ascii_case(n)).ok_or_else(|| {
+            let names: Vec<&str> = SAMPLES.iter().map(|s| s.name).collect();
+            format!("no sample named '{n}' - samples: {}", names.join(", "))
+        })?),
     };
     // The document stream passes the gate of `post` with an explicit
     // script, and reads the records, the machine and the setup that post
@@ -236,25 +190,14 @@ fn preview_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     // the default VMC, or the named machine.
     let document = sample.is_none();
     if document && a.get("machine").is_some_and(|v| !v.is_null()) {
-        return Err(
-            "\"machine\" applies to a sample only; the document uses the machine of its mount"
-                .into(),
-        );
+        return Err("\"machine\" applies to a sample only; the document uses the machine of its mount".into());
     }
     let named = named_machine(a)?;
     let (stream, id, post, mch, setup, not_judged) = match sample {
         Some(s) => {
-            let vmc =
-                || serde_json::from_str(DEFAULT_VMC_JSON).map_err(|e| format!("machine file: {e}"));
+            let vmc = || serde_json::from_str(DEFAULT_VMC_JSON).map_err(|e| format!("machine file: {e}"));
             let mch = named.map_or_else(vmc, Ok)?;
-            (
-                s.stream().map_err(|e| format!("sample {}: {e}", s.name))?,
-                Default::default(),
-                None,
-                mch,
-                setup::active(&env.world),
-                None,
-            )
+            (s.stream().map_err(|e| format!("sample {}: {e}", s.name))?, Default::default(), None, mch, setup::active(&env.world), None)
         }
         None => {
             let label = match &post {
@@ -264,50 +207,35 @@ fn preview_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
             let context = posting::program_context(&env.world, &cps, label)?;
             let stream = cnc::serialize(&context.records);
             let id = posting::document_program_id(&env.world, 1)?;
-            (
-                stream,
-                id,
-                post.as_ref(),
-                context.machine,
-                context.setup,
-                context.not_judged,
-            )
+            (stream, id, post.as_ref(), context.machine, context.setup, context.not_judged)
         }
     };
     let extra = option_overrides(a)?;
     let fail = |msg: String| json!({ "ok": false, "errors": [{ "message": msg, "line": error_line(&msg) }] });
-    let opts = match posting::program_options_for_script(
-        &env.world,
-        &cps,
-        post,
-        setup.as_deref(),
-        extra.as_ref(),
-    ) {
+    let opts = match posting::program_options_for_script(&env.world, &cps, post, setup.as_deref(), extra.as_ref()) {
         Ok(o) => o,
         Err(why) => return Ok(fail(why)),
     };
-    Ok(
-        match engine::run_program_with(&cps, &mch, &stream, &opts, &id) {
-            // `post` writes no program with engine warnings; neither does a
-            // document preview. A sample keeps its program for the author.
-            Ok(out) if document && !out.warnings.is_empty() => json!({
-                "ok": false,
-                "errors": [{ "message": format!("post blocked - {} warning(s): {}", out.warnings.len(), out.warnings.join("; ")), "line": null }],
+    Ok(match engine::run_program_with(&cps, &mch, &stream, &opts, &id) {
+        // `post` writes no program with engine warnings; neither does a
+        // document preview. A sample keeps its program for the author.
+        Ok(out) if document && !out.warnings.is_empty() => json!({
+            "ok": false,
+            "errors": [{ "message": format!("post blocked - {} warning(s): {}", out.warnings.len(), out.warnings.join("; ")), "line": null }],
+            "warnings": out.warnings,
+        }),
+        Ok(mut out) => {
+            out.warnings.extend(not_judged);
+            json!({
+                "ok": true,
+                "program": out.program,
+                "lines": out.program.lines().count(),
                 "warnings": out.warnings,
-            }),
-            Ok(mut out) => {
-                out.warnings.extend(not_judged);
-                json!({
-                    "ok": true,
-                    "program": out.program,
-                    "lines": out.program.lines().count(),
-                    "warnings": out.warnings,
-                    "swallowed": out.swallowed,
-                })
-            }
-            Err(e) => fail(e.to_string()),
-        },
-    )
+                "swallowed": out.swallowed,
+            })
+        }
+        Err(e) => fail(e.to_string()),
+    })
 }
 
 /// The refusal of a post file write in a session without the opt-in (#4688).
@@ -324,12 +252,7 @@ fn save_post_script(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         Some(Value::Bool(b)) => *b,
         Some(other) => return Err(format!("\"overwrite\" must be true or false, got {other}")),
     };
-    let dir = user_folder(env).ok_or_else(|| {
-        format!(
-            "no user posts folder (set {} or a home folder)",
-            post_files::ENV_VAR
-        )
-    })?;
+    let dir = user_folder(env).ok_or_else(|| format!("no user posts folder (set {} or a home folder)", post_files::ENV_VAR))?;
     let (path, replaced) = post_files::save(&dir, file, source, overwrite)?;
     Ok(json!({ "path": path.display().to_string(), "replaced": replaced, "bytes": source.len() }))
 }
@@ -363,10 +286,7 @@ fn post_between_setups(env: &mut Env, word: &str, opts: Value) -> Result<Value, 
     use crate::schema::{BetweenSetups, PostOptions};
     let want = BetweenSetups::from_word(word).ok_or_else(|| {
         let words: Vec<&str> = BetweenSetups::ALL.iter().map(|b| b.word()).collect();
-        format!(
-            "unknown between_setups '{word}' - one of: {}",
-            words.join(", ")
-        )
+        format!("unknown between_setups '{word}' - one of: {}", words.join(", "))
     })?;
     let active = crate::setup::active(&env.world);
     if let Some(name) = active.as_deref()
@@ -375,22 +295,15 @@ fn post_between_setups(env: &mut Env, word: &str, opts: Value) -> Result<Value, 
         if own.between_setups == want {
             return crate::script::api::v_post(env, vec![opts]);
         }
-        let next = PostOptions {
-            between_setups: want,
-            ..own
-        };
-        let cmd = crate::commands::SetSetupPostOptions::new(&env.world, name, Some(next))
-            .map_err(|e| e.to_string())?;
+        let next = PostOptions { between_setups: want, ..own };
+        let cmd = crate::commands::SetSetupPostOptions::new(&env.world, name, Some(next)).map_err(|e| e.to_string())?;
         return post_under(env, cmd, opts);
     }
     let doc = crate::setup_post_options::document(&env.world);
     if doc.between_setups == want {
         return crate::script::api::v_post(env, vec![opts]);
     }
-    let next = PostOptions {
-        between_setups: want,
-        ..doc
-    };
+    let next = PostOptions { between_setups: want, ..doc };
     let cmd = crate::commands::SetPostOptions::new(&env.world, next).map_err(|e| e.to_string())?;
     post_under(env, cmd, opts)
 }
@@ -398,11 +311,7 @@ fn post_between_setups(env: &mut Env, word: &str, opts: Value) -> Result<Value, 
 /// Post with `cmd` applied (#4783). A refused post takes the change back
 /// and leaves the history as it was. A program that posts makes the
 /// change one undo step.
-fn post_under(
-    env: &mut Env,
-    cmd: impl crate::commands::Command + 'static,
-    opts: Value,
-) -> Result<Value, String> {
+fn post_under(env: &mut Env, cmd: impl crate::commands::Command + 'static, opts: Value) -> Result<Value, String> {
     cmd.apply(&env.world);
     let out = crate::script::api::v_post(env, vec![opts]);
     cmd.invert(&env.world);
@@ -418,14 +327,8 @@ mod tests {
 
     #[test]
     fn the_error_line_reads_the_script_position() {
-        assert_eq!(
-            error_line("SyntaxError: bad token at user.cps:3:5"),
-            Some(3)
-        );
-        assert_eq!(
-            error_line("post script: unexpected token at line 12, col 1"),
-            Some(12)
-        );
+        assert_eq!(error_line("SyntaxError: bad token at user.cps:3:5"), Some(3));
+        assert_eq!(error_line("post script: unexpected token at line 12, col 1"), Some(12));
         assert_eq!(error_line("post script: onOpen threw"), None);
         assert_eq!(error_line("bad outline 4 at line 7"), Some(7));
         assert_eq!(error_line("spline 3 has no knots"), None);

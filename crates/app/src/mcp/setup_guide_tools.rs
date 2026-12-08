@@ -7,14 +7,14 @@
 //! Provenance: our own tool surface over this repo's guided setup command (#4568).
 
 use super::setup_tools::{cmd_err, obj, opt_nums, point};
-use super::tools::{Tool, opt_str};
+use super::tools::{opt_str, Tool};
 use crate::commands::setup::guide::{SetupGuideBlock, SetupGuideDraft};
 use crate::machine::library::MachineSource;
 use crate::schema::{Location, PostRef};
 use crate::script::Env;
 use crate::setup;
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "finish_setup_guide",
@@ -40,29 +40,16 @@ fn block(a: &Map<String, Value>) -> Result<Option<SetupGuideBlock>, String> {
     let stock = match a.get("stock") {
         None | Some(Value::Null) => return Ok(None),
         Some(Value::Object(s)) => s,
-        Some(other) => {
-            return Err(format!(
-                "\"stock\" must be an object {{size, position?}}, got {other}"
-            ));
-        }
+        Some(other) => return Err(format!("\"stock\" must be an object {{size, position?}}, got {other}")),
     };
-    if let Some(k) = stock
-        .keys()
-        .find(|k| !["size", "position"].contains(&k.as_str()))
-    {
-        return Err(format!(
-            "\"stock\" has no field \"{k}\" - give size and an optional position"
-        ));
+    if let Some(k) = stock.keys().find(|k| !["size", "position"].contains(&k.as_str())) {
+        return Err(format!("\"stock\" has no field \"{k}\" - give size and an optional position"));
     }
-    let size =
-        opt_nums::<3>(stock, "size")?.ok_or("\"stock.size\" is required: [x, y, z] in mm")?;
+    let size = opt_nums::<3>(stock, "size")?.ok_or("\"stock.size\" is required: [x, y, z] in mm")?;
     let pos = opt_nums::<3>(stock, "position")?.unwrap_or([0.0; 3]);
     Ok(Some(SetupGuideBlock {
         size,
-        location: Location {
-            pos: point(pos),
-            ..Default::default()
-        },
+        location: Location { pos: point(pos), ..Default::default() },
     }))
 }
 
@@ -80,11 +67,7 @@ fn finish_setup_guide(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
     let confirm = match a.get("confirm_unassigned_operations") {
         None | Some(Value::Null) => false,
         Some(Value::Bool(b)) => *b,
-        Some(other) => {
-            return Err(format!(
-                "\"confirm_unassigned_operations\" must be true or false, got {other}"
-            ));
-        }
+        Some(other) => return Err(format!("\"confirm_unassigned_operations\" must be true or false, got {other}")),
     };
     let draft = SetupGuideDraft {
         name: opt_str(a, "name")?.map(str::to_owned),
@@ -94,12 +77,8 @@ fn finish_setup_guide(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         origin: opt_nums::<3>(a, "origin")?.map(point),
         confirm_unassigned_operations: confirm,
     };
-    let name = draft
-        .finish(&env.world, &mut env.history)
-        .map_err(cmd_err)?;
-    Ok(
-        json!({ "setup": name, "active": setup::active(&env.world), "setups": setup::names(&env.world) }),
-    )
+    let name = draft.finish(&env.world, &mut env.history).map_err(cmd_err)?;
+    Ok(json!({ "setup": name, "active": setup::active(&env.world), "setups": setup::names(&env.world) }))
 }
 
 fn s_finish_setup_guide() -> Value {

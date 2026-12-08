@@ -23,11 +23,7 @@ impl LoadMachine {
     /// Mount a parsed machine, loaded from `path` for display. Passing
     /// `None` clears the setup - the checker then checks nothing, by
     /// the unstated-limit law, and that is stated, not silent.
-    pub fn new(
-        world: &World,
-        path: String,
-        machine: Option<Machine>,
-    ) -> Result<Self, CommandError> {
+    pub fn new(world: &World, path: String, machine: Option<Machine>) -> Result<Self, CommandError> {
         if let Some(r) = machine.as_ref().and_then(machine::tooling_refusal) {
             return Err(CommandError::Invalid(format!("machine {r}")));
         }
@@ -41,11 +37,9 @@ impl LoadMachine {
         let kind = machine::kind(machine.as_ref());
         if kind != machine::Kind::Mill {
             for (setup, entity) in crate::setup::setups(world) {
-                let follows = entity
-                    .entity_view(world)
-                    .try_get::<&crate::schema::SetupDef>(|def| {
-                        def.machine.is_none() && def.part_in_spindle.is_some()
-                    });
+                let follows = entity.entity_view(world).try_get::<&crate::schema::SetupDef>(
+                    |def| def.machine.is_none() && def.part_in_spindle.is_some(),
+                );
                 if follows == Some(true) {
                     return Err(super::setup_mount::spindle_mode_mount_error(&setup, kind));
                 }
@@ -71,8 +65,7 @@ impl LoadMachine {
     pub fn from_file(world: &World, path: &std::path::Path) -> Result<Self, CommandError> {
         let text = crate::session_files::read_machine(path)
             .map_err(|e| CommandError::Invalid(format!("machine file {}: {e}", path.display())))?;
-        let m = crate::machine::parse_mch(&text)
-            .map_err(|e| CommandError::Invalid(format!("{}: {e}", path.display())))?;
+        let m = crate::machine::parse_mch(&text).map_err(|e| CommandError::Invalid(format!("{}: {e}", path.display())))?;
         Self::new(world, path.display().to_string(), Some(m))
     }
 
@@ -96,8 +89,7 @@ impl LoadMachine {
         world: &World,
         source: &crate::machine::library::MachineSource,
     ) -> Result<Self, CommandError> {
-        let (path, m) =
-            crate::machine::library::read_for_assign(source).map_err(CommandError::Invalid)?;
+        let (path, m) = crate::machine::library::read_for_assign(source).map_err(CommandError::Invalid)?;
         Self::new(world, path, Some(m))
     }
 }

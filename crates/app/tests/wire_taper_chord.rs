@@ -15,15 +15,11 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::parse_mch;
 use camcraft_app::model;
-use camcraft_app::operation::{
-    FeatureSel, GeoSel, Height, OpParams, SrcRef, WireContourOp, WireSide,
-};
+use camcraft_app::operation::{FeatureSel, GeoSel, Height, OpParams, SrcRef, WireContourOp, WireSide};
 use camcraft_app::posting;
 use camcraft_app::world::new_world;
 
@@ -77,19 +73,11 @@ fn top_face(world: &World) -> GeoSel {
         .faces
         .iter()
         .filter(|fa| fa.normal[2].abs() > 0.99)
-        .filter(|fa| {
-            fa.loops
-                .iter()
-                .flat_map(|l| &l.verts)
-                .any(|&v| (f.verts[v as usize][2] - H).abs() < 1e-9)
-        })
+        .filter(|fa| fa.loops.iter().flat_map(|l| &l.verts).any(|&v| (f.verts[v as usize][2] - H).abs() < 1e-9))
         .max_by(|a, b| a.area.total_cmp(&b.area))
         .map(|fa| fa.id)
         .expect("a top face");
-    GeoSel {
-        entity: "part".into(),
-        feature: FeatureSel::Face(id),
-    }
+    GeoSel { entity: "part".into(), feature: FeatureSel::Face(id) }
 }
 
 /// The cone imported as "part" and a capture punch cut around its top
@@ -98,19 +86,8 @@ fn punch(taper_deg: f64) -> World {
     let world = new_world();
     let mut h = History::default();
     let m = parse_mch(UV).expect("the fixture parses");
-    h.execute(
-        &world,
-        LoadMachine::new(&world, "wire-chord.mch".into(), Some(m)).expect("mount"),
-    );
-    h.execute(
-        &world,
-        AddTool::new(
-            &world,
-            "EDM-W025",
-            camcraft_app::wire_tools::wire_tool(0.25),
-        )
-        .expect("wire"),
-    );
+    h.execute(&world, LoadMachine::new(&world, "wire-chord.mch".into(), Some(m)).expect("mount"));
+    h.execute(&world, AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25)).expect("wire"));
     h.execute(&world, ImportModel::from_mesh("part", cone()));
     let src = SrcRef::Selection(vec![top_face(&world)]);
     let op = WireContourOp {
@@ -121,12 +98,7 @@ fn punch(taper_deg: f64) -> World {
         bottom_z: Height::fixed(0.0),
         condition: "C110".into(),
         side: WireSide::Punch,
-        picks: camcraft_app::path_picks::PathPicks {
-            start: vec![camcraft_app::path_picks::PathPick::xy(
-                camcraft_app::geo2d::Point2::new(-10.0, 0.0),
-            )],
-            exit: Vec::new(),
-        },
+        picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-10.0, 0.0))], exit: Vec::new() },
         tabs: None,
         capture: true,
         both_pieces_restrained: false,
@@ -138,8 +110,7 @@ fn punch(taper_deg: f64) -> World {
         skims: Vec::new(),
         sharp_corners: false,
     };
-    let c = CreateOperation::new(&world, "Punch1", "EDM-W025", src, OpParams::WireContour(op))
-        .expect("op");
+    let c = CreateOperation::new(&world, "Punch1", "EDM-W025", src, OpParams::WireContour(op)).expect("op");
     h.execute(&world, c);
     let g = GenerateOperation::new(&world, "Punch1").expect("the cone generates");
     h.execute(&world, g);
@@ -147,10 +118,7 @@ fn punch(taper_deg: f64) -> World {
 }
 
 fn post(world: &World, tag: &str) -> Result<String, String> {
-    let out = std::env::temp_dir().join(format!(
-        "camcraft-wire-chord-{tag}-{}.nc",
-        std::process::id()
-    ));
+    let out = std::env::temp_dir().join(format!("camcraft-wire-chord-{tag}-{}.nc", std::process::id()));
     let cps = posting::builtin_post_text(WIRE).expect("registered");
     let posted = posting::post_script(world, &out, cps);
     let _ = std::fs::remove_file(&out);
@@ -163,20 +131,12 @@ fn post(world: &World, tag: &str) -> Result<String, String> {
 fn a_meshed_cone_posts_at_its_true_angle_under_the_chord_tolerance() {
     let world = punch(ANGLE);
     let e = model::find_by_name(&world, "Punch1").expect("op");
-    let OpParams::WireContour(op) = model::operation_of(&world, &e).expect("op").params else {
-        panic!("wire")
-    };
-    assert!(
-        !op.sharp_corners,
-        "the chord fixture keeps sharp corners off"
-    );
+    let OpParams::WireContour(op) = model::operation_of(&world, &e).expect("op").params else { panic!("wire") };
+    assert!(!op.sharp_corners, "the chord fixture keeps sharp corners off");
     let clause = posting::wire_clause(&world);
     assert!(clause.problems.is_empty(), "{:?}", clause.problems);
     let line = clause.line.expect("the report line");
-    assert!(
-        line.contains("kerf judged under the model's chord tolerance 0.0050 mm"),
-        "{line}"
-    );
+    assert!(line.contains("kerf judged under the model's chord tolerance 0.0050 mm"), "{line}");
     post(&world, "true").expect("the true angle posts");
 }
 
@@ -186,14 +146,8 @@ fn a_meshed_cone_posts_at_its_true_angle_under_the_chord_tolerance() {
 fn a_taper_past_the_wall_is_refused_as_an_undercut() {
     let world = punch(5.3);
     let err = post(&world, "steep").expect_err("an undercut never posts");
-    assert!(
-        err.starts_with("post blocked") && err.contains("Punch1: wire undercut: the kerf of move "),
-        "{err}"
-    );
-    assert!(
-        err.contains("past the model's chord tolerance 0.0050 mm"),
-        "{err}"
-    );
+    assert!(err.starts_with("post blocked") && err.contains("Punch1: wire undercut: the kerf of move "), "{err}");
+    assert!(err.contains("past the model's chord tolerance 0.0050 mm"), "{err}");
     assert!(!err.contains("wire gouge"), "{err}");
 }
 
@@ -203,8 +157,5 @@ fn a_taper_past_the_wall_is_refused_as_an_undercut() {
 fn a_taper_short_of_the_wall_still_gouges() {
     let world = punch(5.1);
     let err = post(&world, "shallow").expect_err("a gouge never posts");
-    assert!(
-        err.starts_with("post blocked") && err.contains("Punch1: wire gouge"),
-        "{err}"
-    );
+    assert!(err.starts_with("post blocked") && err.contains("Punch1: wire gouge"), "{err}");
 }

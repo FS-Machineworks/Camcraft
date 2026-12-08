@@ -47,7 +47,7 @@ use crate::commands::{Command, CommandError};
 use crate::geometry::Triangle;
 use crate::model;
 use crate::schema::{
-    LEGACY_WCS_NAMES, Location, Operation, OperationMeta, STOCK_NAME, SetupDef, StockDef, Wcs,
+    Location, Operation, OperationMeta, SetupDef, StockDef, Wcs, STOCK_NAME, LEGACY_WCS_NAMES,
 };
 use crate::setup;
 use crate::stock::StockShape;
@@ -167,12 +167,8 @@ impl CreateSetup {
                 part_alignment: datum_from.and_then(|f| crate::setup_align::stored(world, f)),
                 // #343: a datum transfer is the same clamping system moved
                 // to a new setup - it keeps the source's machine and post.
-                machine: datum_from
-                    .and_then(|f| setup::def_of(world, f))
-                    .and_then(|d| d.machine),
-                post: datum_from
-                    .and_then(|f| setup::def_of(world, f))
-                    .and_then(|d| d.post),
+                machine: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.machine),
+                post: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.post),
                 // #316: a datum transfer starts in the source's frame (the
                 // transform between them is the identity) but links nothing:
                 // the clone does not follow the source's later edits.
@@ -180,34 +176,22 @@ impl CreateSetup {
                 // #320: a new setup takes the default stock source.
                 stock_source: None,
                 // #389: the post's options ride the post (#343's transfer).
-                post_options: datum_from
-                    .and_then(|f| setup::def_of(world, f))
-                    .and_then(|d| d.post_options),
-                post_properties: datum_from
-                    .and_then(|f| setup::def_of(world, f))
-                    .and_then(|d| d.post_properties),
+                post_options: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.post_options),
+                post_properties: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.post_properties),
                 // #821: the stated nose figure rides the machine (#343's
                 // transfer: the same clamping system).
-                nose_to_axis: datum_from
-                    .and_then(|f| setup::def_of(world, f))
-                    .and_then(|d| d.nose_to_axis),
+                nose_to_axis: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.nose_to_axis),
                 // #1031: the same clamping system keeps its chuck's rating -
                 // dropping a limit would silently lift a safety ceiling.
-                workholding_max_rpm: datum_from
-                    .and_then(|f| setup::def_of(world, f))
-                    .and_then(|d| d.workholding_max_rpm),
+                workholding_max_rpm: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.workholding_max_rpm),
                 // #3070: a new setup holds other stock - the sheet job's
                 // numbers do not describe it.
                 sheet_job: None,
                 part_in_spindle: None,
                 // #3592: the trunnion mount rides the machine with the
                 // datum transfer (the same clamping system, the same G54).
-                trunnion_pivot: datum_from
-                    .and_then(|f| setup::def_of(world, f))
-                    .and_then(|d| d.trunnion_pivot),
-                work_datum: datum_from
-                    .and_then(|f| setup::def_of(world, f))
-                    .and_then(|d| d.work_datum),
+                trunnion_pivot: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.trunnion_pivot),
+                work_datum: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.work_datum),
                 // #3447: a setup added later posts later, whatever its name.
                 order: Some(order),
             }
@@ -239,8 +223,7 @@ impl CreateSetup {
                 });
             }
             if let Some((loc, flip)) = setup::wcs_entity(world, Some(from)).and_then(|entity| {
-                model::transform_of(world, &entity)
-                    .map(|l| (l, crate::setup_wcs_flip::of_entity(world, &entity)))
+                model::transform_of(world, &entity).map(|l| (l, crate::setup_wcs_flip::of_entity(world, &entity)))
             }) {
                 wcs = Some((def.wcs.clone(), loc, flip));
             }
@@ -273,13 +256,7 @@ impl Command for CreateSetup {
             };
             model::set_transform(world, &e, s.location);
             model::set_facets(world, &e, s.facets.clone());
-            crate::model_fidelity::set_with_reason(
-                world,
-                &e,
-                s.coarse_mm,
-                s.file_tolerance,
-                s.coarse_cause,
-            );
+            crate::model_fidelity::set_with_reason(world, &e, s.coarse_mm, s.file_tolerance, s.coarse_cause);
             crate::mesh_open::set(world, &e, s.hole.as_deref());
             e.entity_view(world).set(StockDef {
                 shape: s.shape.clone(),
@@ -366,7 +343,11 @@ pub struct SetOperationSetup {
 }
 
 impl SetOperationSetup {
-    pub fn new(world: &World, op_name: &str, target: Option<&str>) -> Result<Self, CommandError> {
+    pub fn new(
+        world: &World,
+        op_name: &str,
+        target: Option<&str>,
+    ) -> Result<Self, CommandError> {
         let entity = model::find_by_name(world, op_name)
             .ok_or_else(|| CommandError::NotFound(op_name.to_string()))?;
         let prev = model::operation_of(world, &entity)
@@ -383,9 +364,7 @@ impl SetOperationSetup {
             )));
         }
         // #3406: a part-in-spindle setup takes no milling operation.
-        crate::part_in_spindle::door(world, target, &prev.params)
-            .transpose()
-            .map_err(CommandError::Invalid)?;
+        crate::part_in_spindle::door(world, target, &prev.params).transpose().map_err(CommandError::Invalid)?;
         // #1862: a DXF profile belongs to one setup - an operation on it
         // does not move to a different one, and a 3D kind does not move
         // into a setup whose model is virtual.
@@ -405,10 +384,7 @@ impl SetOperationSetup {
         let mut pinned = Vec::new();
         if setup::effective(world, prev.setup.as_deref()) != setup::effective(world, target) {
             let (siblings, order) = super::operation::append_position(world, target)?;
-            pinned = siblings
-                .into_iter()
-                .filter(|(key, _, _)| key != op_name)
-                .collect();
+            pinned = siblings.into_iter().filter(|(key, _, _)| key != op_name).collect();
             next_meta.order = Some(order);
         }
         Ok(SetOperationSetup {
@@ -425,9 +401,7 @@ impl SetOperationSetup {
 fn set_pinned(world: &World, rows: &[(String, OperationMeta, OperationMeta)], after: bool) {
     for (key, before, next) in rows {
         if let Some(entity) = model::find_by_name(world, key) {
-            entity
-                .entity_view(world)
-                .set(if after { next.clone() } else { before.clone() });
+            entity.entity_view(world).set(if after { next.clone() } else { before.clone() });
         }
     }
 }

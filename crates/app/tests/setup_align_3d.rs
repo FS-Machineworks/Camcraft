@@ -342,8 +342,5 @@ fn enabling_aligned_3d_keeps_tilt_refused_and_passes_2d_area() {
     *tilt = None;
     op.area.offset = 0.25;
     // #2210: the 2D area controls resolve in the setup frame now.
-    assert_eq!(
-        camcraft_app::setup_align::generation_problem(&world, &op),
-        None
-    );
+    assert_eq!(camcraft_app::setup_align::generation_problem(&world, &op), None);
 }

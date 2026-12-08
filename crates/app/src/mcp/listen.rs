@@ -16,14 +16,14 @@
 //! [`IDLE_TIMEOUT`] by default ([`HELLO_TIMEOUT`] before hello) is dropped
 //! so the next client can be served. A zero idle window disables only idle expiry.
 
-use crate::clock::Instant;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::Arc;
 use std::thread::JoinHandle;
+use crate::clock::Instant;
 use std::time::Duration;
 
 use super::link::{self, Registration};
@@ -93,13 +93,7 @@ impl Request {
     #[must_use]
     pub fn pair(line: impl Into<String>) -> (Self, Receiver<Option<String>>) {
         let (reply, rx) = mpsc::channel();
-        (
-            Self {
-                line: line.into(),
-                reply,
-            },
-            rx,
-        )
+        (Self { line: line.into(), reply }, rx)
     }
 
     #[must_use]
@@ -155,32 +149,13 @@ impl Inbox {
         let flag = Arc::clone(&stop);
         let thread = std::thread::Builder::new()
             .name("camcraft-mcp".into())
-            .spawn(move || {
-                accept_loop(
-                    &Listener::Tcp(listener),
-                    &tx,
-                    &flag,
-                    &wake,
-                    idle,
-                    None,
-                    HELLO_TIMEOUT,
-                )
-            })?;
+            .spawn(move || accept_loop(&Listener::Tcp(listener), &tx, &flag, &wake, idle, None, HELLO_TIMEOUT))?;
         if idle.is_zero() {
             tracing::info!("mcp: listening on {addr} (idle expiry disabled)");
         } else {
-            tracing::info!(
-                "mcp: listening on {addr} (an idle client is dropped after {}s)",
-                idle.as_secs()
-            );
+            tracing::info!("mcp: listening on {addr} (an idle client is dropped after {}s)", idle.as_secs());
         }
-        Ok(Self {
-            rx,
-            addr: Some(addr),
-            stop,
-            thread: Some(thread),
-            link: None,
-        })
+        Ok(Self { rx, addr: Some(addr), stop, thread: Some(thread), link: None })
     }
 
     /// Open the UI link (#3751) in the link folder `dir`: a local socket
@@ -194,12 +169,7 @@ impl Inbox {
     }
 
     /// [`Inbox::link`] with custom deadlines (#3873: tests use a short one).
-    pub fn link_with_timeouts(
-        dir: &Path,
-        wake: Wake,
-        idle: Duration,
-        hello_timeout: Duration,
-    ) -> std::io::Result<Self> {
+    pub fn link_with_timeouts(dir: &Path, wake: Wake, idle: Duration, hello_timeout: Duration) -> std::io::Result<Self> {
         let (listener, registration, token) = link::open(dir)?;
         listener.set_nonblocking(true)?;
         let (tx, rx) = mpsc::channel();
@@ -207,29 +177,9 @@ impl Inbox {
         let flag = Arc::clone(&stop);
         let thread = std::thread::Builder::new()
             .name("camcraft-ui-link".into())
-            .spawn(move || {
-                accept_loop(
-                    &listener,
-                    &tx,
-                    &flag,
-                    &wake,
-                    idle,
-                    Some(&token),
-                    hello_timeout,
-                )
-            })?;
-        tracing::info!(
-            "ui link: {} {} (camcraft-cli --ui)",
-            registration.entry().transport,
-            registration.entry().address
-        );
-        Ok(Self {
-            rx,
-            addr: None,
-            stop,
-            thread: Some(thread),
-            link: Some(registration),
-        })
+            .spawn(move || accept_loop(&listener, &tx, &flag, &wake, idle, Some(&token), hello_timeout))?;
+        tracing::info!("ui link: {} {} (camcraft-cli --ui)", registration.entry().transport, registration.entry().address);
+        Ok(Self { rx, addr: None, stop, thread: Some(thread), link: Some(registration) })
     }
 
     /// The UI link's discovery entry, when this inbox is one.
@@ -251,16 +201,7 @@ impl Inbox {
     #[must_use]
     pub fn channel() -> (Sender<Request>, Self) {
         let (tx, rx) = mpsc::channel();
-        (
-            tx,
-            Self {
-                rx,
-                addr: None,
-                stop: Arc::new(AtomicBool::new(false)),
-                thread: None,
-                link: None,
-            },
-        )
+        (tx, Self { rx, addr: None, stop: Arc::new(AtomicBool::new(false)), thread: None, link: None })
     }
 
     /// The next waiting request, never blocking.
@@ -288,26 +229,13 @@ impl Drop for Inbox {
     }
 }
 
-fn accept_loop(
-    listener: &Listener,
-    tx: &Sender<Request>,
-    stop: &AtomicBool,
-    wake: &Wake,
-    idle: Duration,
-    token: Option<&str>,
-    hello: Duration,
-) {
+fn accept_loop(listener: &Listener, tx: &Sender<Request>, stop: &AtomicBool, wake: &Wake, idle: Duration, token: Option<&str>, hello: Duration) {
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
             Ok((stream, peer)) => match serve_client(stream, tx, stop, wake, idle, token, hello) {
                 Ok(End::Closed) => tracing::info!("mcp: client {peer} left"),
-                Ok(End::Idle(after)) => tracing::warn!(
-                    "mcp: client {peer} dropped: idle ({:.1}s)",
-                    after.as_secs_f64()
-                ),
-                Ok(End::Refused) => {
-                    tracing::warn!("mcp: client {peer} refused: no valid UI link token")
-                }
+                Ok(End::Idle(after)) => tracing::warn!("mcp: client {peer} dropped: idle ({:.1}s)", after.as_secs_f64()),
+                Ok(End::Refused) => tracing::warn!("mcp: client {peer} refused: no valid UI link token"),
                 Err(e) => tracing::warn!("mcp: client {peer} dropped: {e}"),
             },
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(POLL),
@@ -322,15 +250,7 @@ fn accept_loop(
 /// One client until it hangs up, the app stops, or idle/hello expires (#567, #3873).
 /// The end is sent explicitly: on Windows a child process can inherit the
 /// socket, and a drop alone leaves the connection open (#4252).
-fn serve_client(
-    mut stream: Stream,
-    tx: &Sender<Request>,
-    stop: &AtomicBool,
-    wake: &Wake,
-    idle: Duration,
-    token: Option<&str>,
-    hello: Duration,
-) -> std::io::Result<End> {
+fn serve_client(mut stream: Stream, tx: &Sender<Request>, stop: &AtomicBool, wake: &Wake, idle: Duration, token: Option<&str>, hello: Duration) -> std::io::Result<End> {
     let end = serve_session(&mut stream, tx, stop, wake, idle, token, hello);
     // Best effort: the client may have closed the connection already.
     let _ = stream.shutdown_write();
@@ -357,11 +277,7 @@ fn serve_session(
         if stop.load(Ordering::Relaxed) {
             return Ok(End::Closed);
         }
-        let cap = if gate.is_some() {
-            MAX_HELLO_LINE
-        } else {
-            MAX_LINE
-        };
+        let cap = if gate.is_some() { MAX_HELLO_LINE } else { MAX_LINE };
         // Zero disables only the authenticated/live idle window, never hello.
         let left = if gate.is_none() && idle.is_zero() {
             POLL
@@ -370,8 +286,7 @@ fn serve_session(
             let quiet = active.elapsed();
             let Some(left) = deadline.checked_sub(quiet).filter(|d| !d.is_zero()) else {
                 if gate.is_some() {
-                    let _ =
-                        writeln!(writer, "{}", link::HELLO_REFUSED).and_then(|()| writer.flush());
+                    let _ = writeln!(writer, "{}", link::HELLO_REFUSED).and_then(|()| writer.flush());
                     return Ok(End::Refused);
                 }
                 let note = format!(
@@ -395,9 +310,7 @@ fn serve_session(
             Some(Err(e))
                 if matches!(
                     e.kind(),
-                    std::io::ErrorKind::WouldBlock
-                        | std::io::ErrorKind::TimedOut
-                        | std::io::ErrorKind::Interrupted
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted
                 ) =>
             {
                 continue;
@@ -421,8 +334,7 @@ fn serve_session(
             let line = std::mem::replace(&mut buf, rest);
             if let Some(want) = gate.take() {
                 let Some(proof) = link::hello_matches(&line, want) else {
-                    let _ =
-                        writeln!(writer, "{}", link::HELLO_REFUSED).and_then(|()| writer.flush());
+                    let _ = writeln!(writer, "{}", link::HELLO_REFUSED).and_then(|()| writer.flush());
                     return Ok(End::Refused);
                 };
                 writeln!(writer, "{}", link::hello_ok(&proof))?;
@@ -451,17 +363,9 @@ fn serve_session(
 /// Hand one line to the owning thread and write its answer. `Ok(false)`
 /// when the session cannot go on (the app is stopping or gone, or the
 /// client is not speaking JSON-RPC).
-fn forward(
-    bytes: &[u8],
-    tx: &Sender<Request>,
-    writer: &mut Stream,
-    stop: &AtomicBool,
-    wake: &Wake,
-) -> std::io::Result<bool> {
+fn forward(bytes: &[u8], tx: &Sender<Request>, writer: &mut Stream, stop: &AtomicBool, wake: &Wake) -> std::io::Result<bool> {
     if !is_json_rpc_line(bytes) {
-        tracing::warn!(
-            "mcp: a client sent a line that is not JSON-RPC (an HTTP request?) - connection closed"
-        );
+        tracing::warn!("mcp: a client sent a line that is not JSON-RPC (an HTTP request?) - connection closed");
         let refusal = r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"not a JSON-RPC message - the connection is closed"}}"#;
         let _ = writeln!(writer, "{refusal}").and_then(|()| writer.flush());
         return Ok(false);
@@ -494,6 +398,4 @@ fn forward(
     }
 }
 
-#[cfg(test)]
-#[path = "listen_tests.rs"]
-mod tests;
+#[cfg(test)] #[path = "listen_tests.rs"] mod tests;

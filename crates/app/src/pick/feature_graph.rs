@@ -115,10 +115,7 @@ impl FeatureGraph {
     #[must_use]
     pub fn edge_ends(&self, edge: u32) -> Option<([f64; 3], [f64; 3])> {
         let e = self.features.edges.get(edge as usize)?;
-        Some((
-            *self.features.verts.get(e.a as usize)?,
-            *self.features.verts.get(e.b as usize)?,
-        ))
+        Some((*self.features.verts.get(e.a as usize)?, *self.features.verts.get(e.b as usize)?))
     }
 }
 
@@ -216,11 +213,7 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 /// Cosine of the angle between two vectors; `None` when either is null
@@ -232,11 +225,7 @@ fn cos_between(a: [f64; 3], b: [f64; 3]) -> Option<f64> {
 }
 
 fn facet_normal(t: &Triangle) -> [f64; 3] {
-    let (a, b, c) = (
-        [t.a.x, t.a.y, t.a.z],
-        [t.b.x, t.b.y, t.b.z],
-        [t.c.x, t.c.y, t.c.z],
-    );
+    let (a, b, c) = ([t.a.x, t.a.y, t.a.z], [t.b.x, t.b.y, t.b.z], [t.c.x, t.c.y, t.c.z]);
     cross(sub(b, a), sub(c, a))
 }
 
@@ -257,15 +246,8 @@ fn welded_faces(f: &Features) -> (Vec<u32>, Vec<WeldedFace>) {
                 .facet_face
                 .get(t)
                 .and_then(|&fi| f.faces.get(fi as usize))
-                .map(|fa| {
-                    patch_of
-                        .get(&fa.id)
-                        .map_or(FeatureSel::Face(fa.id), |p| FeatureSel::Patch(*p))
-                });
-            faces.push(WeldedFace {
-                facets: Vec::new(),
-                sel,
-            });
+                .map(|fa| patch_of.get(&fa.id).map_or(FeatureSel::Face(fa.id), |p| FeatureSel::Patch(*p)));
+            faces.push(WeldedFace { facets: Vec::new(), sel });
             (faces.len() - 1) as u32
         });
         if let Some(face) = faces.get_mut(k as usize) {
@@ -289,9 +271,7 @@ fn has_area(tris: &[Triangle], t: u32) -> bool {
 
 /// Is `features.edges[i]` a real model edge (see the module doc)?
 fn is_feature_edge(f: &Features, tris: &[Triangle], i: usize) -> bool {
-    let Some(e) = f.edges.get(i) else {
-        return false;
-    };
+    let Some(e) = f.edges.get(i) else { return false };
     let incident = &e.facets[..(e.n_facets.min(3) as usize)];
     let real = incident.iter().filter(|&&t| has_area(tris, t)).count();
     match e.kind {
@@ -320,10 +300,7 @@ fn is_feature_edge(f: &Features, tris: &[Triangle], i: usize) -> bool {
 fn graph_of(features: Arc<Features>, tris: &[Triangle]) -> FeatureGraph {
     let f = &*features;
     let (face_of_facet, faces) = welded_faces(f);
-    let edges: Vec<u32> = (0..f.edges.len())
-        .filter(|&i| is_feature_edge(f, tris, i))
-        .map(|i| i as u32)
-        .collect();
+    let edges: Vec<u32> = (0..f.edges.len()).filter(|&i| is_feature_edge(f, tris, i)).map(|i| i as u32).collect();
 
     // Vertex -> incident feature edges.
     let mut incident: HashMap<u32, Vec<u32>> = HashMap::new();
@@ -348,27 +325,17 @@ fn graph_of(features: Arc<Features>, tris: &[Triangle]) -> FeatureGraph {
             1 => Some(PointKind::End),
             2 => {
                 let turn = (|| {
-                    let (p, a, b) = (
-                        vert(v)?,
-                        vert(other_end(es[0], v)?)?,
-                        vert(other_end(es[1], v)?)?,
-                    );
+                    let (p, a, b) = (vert(v)?, vert(other_end(es[0], v)?)?, vert(other_end(es[1], v)?)?);
                     // Directions along the run: in from `a`, out to `b`.
                     cos_between(sub(p, a), sub(b, p))
                 })();
                 // A turn that refuses to measure is shown, not hidden.
-                turn.is_none_or(|c| c < TURN_DEG.to_radians().cos())
-                    .then_some(PointKind::Turn)
+                turn.is_none_or(|c| c < TURN_DEG.to_radians().cos()).then_some(PointKind::Turn)
             }
             _ => Some(PointKind::Corner),
         };
         if let (Some(kind), Some(at), Some(id)) = (kind, vert(v), feature::vertex_id(f, v)) {
-            points.push(FeaturePoint {
-                vert: v,
-                id,
-                kind,
-                at,
-            });
+            points.push(FeaturePoint { vert: v, id, kind, at });
         }
     }
 
@@ -376,35 +343,32 @@ fn graph_of(features: Arc<Features>, tris: &[Triangle]) -> FeatureGraph {
     let is_point = |v: u32| points.binary_search_by_key(&v, |p| p.vert).is_ok();
     let mut used = vec![false; f.edges.len()];
     let mut arcs = Vec::new();
-    let walk =
-        |start_v: u32, start_e: u32, used: &mut Vec<bool>| -> (Vec<u32>, Vec<[f64; 3]>, bool) {
-            let mut run = Vec::new();
-            let mut pts: Vec<[f64; 3]> = vert(start_v).into_iter().collect();
-            let (mut v, mut e) = (start_v, start_e);
-            while let Some(flag) = used.get_mut(e as usize) {
-                if *flag {
-                    break;
-                }
-                *flag = true;
-                run.push(e);
-                let Some(n) = other_end(e, v) else { break };
-                pts.extend(vert(n));
-                if n == start_v {
-                    return (run, pts, true);
-                }
-                if is_point(n) {
-                    break;
-                }
-                let next = incident
-                    .get(&n)
-                    .and_then(|es| es.iter().copied().find(|&x| x != e));
-                match next {
-                    Some(x) => (v, e) = (n, x),
-                    None => break,
-                }
+    let walk = |start_v: u32, start_e: u32, used: &mut Vec<bool>| -> (Vec<u32>, Vec<[f64; 3]>, bool) {
+        let mut run = Vec::new();
+        let mut pts: Vec<[f64; 3]> = vert(start_v).into_iter().collect();
+        let (mut v, mut e) = (start_v, start_e);
+        while let Some(flag) = used.get_mut(e as usize) {
+            if *flag {
+                break;
             }
-            (run, pts, false)
-        };
+            *flag = true;
+            run.push(e);
+            let Some(n) = other_end(e, v) else { break };
+            pts.extend(vert(n));
+            if n == start_v {
+                return (run, pts, true);
+            }
+            if is_point(n) {
+                break;
+            }
+            let next = incident.get(&n).and_then(|es| es.iter().copied().find(|&x| x != e));
+            match next {
+                Some(x) => (v, e) = (n, x),
+                None => break,
+            }
+        }
+        (run, pts, false)
+    };
     let mut starts: Vec<(u32, u32)> = Vec::new();
     for p in &points {
         for &ei in incident.get(&p.vert).map(Vec::as_slice).unwrap_or(&[]) {
@@ -426,14 +390,5 @@ fn graph_of(features: Arc<Features>, tris: &[Triangle]) -> FeatureGraph {
         }
     }
 
-    FeatureGraph {
-        features,
-        face_of_facet,
-        faces,
-        edges,
-        points,
-        arcs,
-        chains: OnceLock::new(),
-        runs: OnceLock::new(),
-    }
+    FeatureGraph { features, face_of_facet, faces, edges, points, arcs, chains: OnceLock::new(), runs: OnceLock::new() }
 }

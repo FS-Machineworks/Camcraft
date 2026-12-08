@@ -19,7 +19,5 @@ pub use crate::schema::GenFailure;
 /// The failure record of `entity`, if one is stored (applying or not).
 #[must_use]
 pub fn failure_of(world: &World, entity: &Entity) -> Option<GenFailure> {
-    entity
-        .entity_view(world)
-        .try_get::<&GenFailure>(Clone::clone)
+    entity.entity_view(world).try_get::<&GenFailure>(Clone::clone)
 }

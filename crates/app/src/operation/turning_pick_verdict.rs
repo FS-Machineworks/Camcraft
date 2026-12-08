@@ -22,11 +22,7 @@ fn axial(path: &Toolpath, i: usize, f: &Frame) -> bool {
 /// no credit for removing stock. The selected exit always comes from the
 /// native retract, radial or axial. On entry only the centred axial feed is
 /// a split rapid; the radial plunge cuts, as do the native wall feeds.
-pub(super) fn boring_rapids<'a>(
-    params: &OpParams,
-    path: &'a Toolpath,
-    f: &Frame,
-) -> Cow<'a, Toolpath> {
+pub(super) fn boring_rapids<'a>(params: &OpParams, path: &'a Toolpath, f: &Frame) -> Cow<'a, Toolpath> {
     let mut proof = Cow::Borrowed(path);
     let OpParams::BoringTurning { picks, .. } = params else {
         return proof;
@@ -52,9 +48,7 @@ pub(super) fn boring_rapids<'a>(
 
 pub(super) fn picks(params: &OpParams) -> Option<&crate::path_picks::PathPicks> {
     match params {
-        OpParams::Part { picks, .. }
-        | OpParams::FormTurning { picks, .. }
-        | OpParams::BoringTurning { picks, .. }
+        OpParams::Part { picks, .. } | OpParams::FormTurning { picks, .. } | OpParams::BoringTurning { picks, .. }
             if !picks.is_empty() =>
         {
             Some(picks)
@@ -76,14 +70,9 @@ impl Links {
         let first = path.moves.iter().position(|m| m.kind == MoveKind::Feed)?;
         let last = path.moves.iter().rposition(|m| m.kind == MoveKind::Feed)?;
         let exterior = !matches!(params, OpParams::BoringTurning { .. });
-        let start_end = (!picks.start.is_empty())
-            .then(|| first + usize::from(exterior && axial(path, first, frame)));
-        let exit_begin = (!picks.exit.is_empty())
-            .then(|| last.saturating_sub(usize::from(axial(path, last, frame))));
-        Some(Self {
-            start_end,
-            exit_begin,
-        })
+        let start_end = (!picks.start.is_empty()).then(|| first + usize::from(exterior && axial(path, first, frame)));
+        let exit_begin = (!picks.exit.is_empty()).then(|| last.saturating_sub(usize::from(axial(path, last, frame))));
+        Some(Self { start_end, exit_begin })
     }
 
     pub(crate) fn role(&self, at: usize) -> Option<PickRole> {
@@ -107,12 +96,7 @@ pub(crate) fn fixture_pick_links(
     Links::of(&op.params, path, &Frame::about(&part.facets).ok()?)
 }
 
-pub(super) fn refusal(
-    params: &OpParams,
-    path: &Toolpath,
-    warnings: &[Warning],
-    part: &[Triangle],
-) -> Option<String> {
+pub(super) fn refusal(params: &OpParams, path: &Toolpath, warnings: &[Warning], part: &[Triangle]) -> Option<String> {
     if warnings.is_empty() || picks(params).is_none() {
         return None;
     }

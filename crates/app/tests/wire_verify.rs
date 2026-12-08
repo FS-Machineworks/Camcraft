@@ -13,9 +13,7 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
-};
+use camcraft_app::commands::{CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::parse_mch;
 use camcraft_app::operation::{Height, OpParams, SrcRef, WireContourOp, WireSide};
@@ -26,19 +24,13 @@ use camcraft_app::world::new_world;
 
 const WIRE: &str = include_str!("edm/wire-edm.mch");
 /// Synthetic: wire 0.25, gap 0.04 - a kerf offset of 0.165.
-const TABLE: &str =
-    r#"[{ "id": "C110", "name": "rough", "gap": 0.04, "wire_diameter": 0.25, "role": "rough" }]"#;
+const TABLE: &str = r#"[{ "id": "C110", "name": "rough", "gap": 0.04, "wire_diameter": 0.25, "role": "rough" }]"#;
 
 /// A 40 x 20 outline with 2 mm corners in 3-degree facets, CCW.
 fn outline() -> Vec<(f64, f64)> {
     let (r, hx, hy) = (2.0, 18.0, 8.0);
     let mut pts = Vec::new();
-    for (cx, cy, a0) in [
-        (hx, hy, 0.0_f64),
-        (-hx, hy, 90.0),
-        (-hx, -hy, 180.0),
-        (hx, -hy, 270.0),
-    ] {
+    for (cx, cy, a0) in [(hx, hy, 0.0_f64), (-hx, hy, 90.0), (-hx, -hy, 180.0), (hx, -hy, 270.0)] {
         for s in 0..=30 {
             let t = (a0 + 3.0 * f64::from(s)).to_radians();
             pts.push((cx + r * t.cos(), cy + r * t.sin()));
@@ -70,77 +62,24 @@ fn doc(dz: f64) -> (World, History) {
     let mut v: serde_json::Value = serde_json::from_str(WIRE).expect("template json");
     v["edm"]["conditions"] = serde_json::from_str(TABLE).expect("conditions json");
     let m = parse_mch(&v.to_string()).expect("parses");
+    h.execute(&world, LoadMachine::new(&world, "wire.mch".into(), Some(m)).expect("mount"));
     h.execute(
         &world,
-        LoadMachine::new(&world, "wire.mch".into(), Some(m)).expect("mount"),
-    );
-    h.execute(
-        &world,
-        camcraft_app::commands::AddTool::new(
-            &world,
-            "EDM-W025",
-            camcraft_app::wire_tools::wire_tool(0.25),
-        )
-        .expect("wire"),
+        camcraft_app::commands::AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25))
+            .expect("wire"),
     );
     h.execute(&world, ImportModel::from_mesh("part", prism(&outline())));
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz,
-        },
-        Location::default(),
-    )
-    .expect("stock");
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz }, Location::default()).expect("stock");
     h.execute(&world, stock);
     (world, h)
 }
 
 fn cut(world: &World, h: &mut History, name: &str, side: WireSide, start: Option<[f64; 2]>) {
-    let op = WireContourOp {
-        lead_arc_radius: None,
-        compensation: Default::default(),
-        top_z: Height::fixed(12.0),
-        bottom_z: Height::fixed(0.0),
-        condition: "C110".into(),
-        side,
-        picks: camcraft_app::path_picks::PathPicks {
-            start: start
-                .map(|[x, y]| {
-                    camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(x, y))
-                })
-                .into_iter()
-                .collect(),
-            exit: Vec::new(),
-        },
-        tabs: None,
-        capture: true,
-        both_pieces_restrained: false,
-        stock_centered_in_xy_travel: false,
-        burnout: None,
-        taper_deg: 0.0,
-        clearance: camcraft_app::operation::DEFAULT_CLEARANCE,
-        four_axis: None,
-        skims: Vec::new(),
-        sharp_corners: false,
-        overlap: 0.0,
-    };
-    let c = CreateOperation::new(
-        world,
-        name,
-        "EDM-W025",
-        SrcRef::Entity("part".into()),
-        OpParams::WireContour(op),
-    )
-    .expect("op");
+    let op = WireContourOp { lead_arc_radius: None, compensation: Default::default(), top_z: Height::fixed(12.0), bottom_z: Height::fixed(0.0), condition: "C110".into(), side, picks: camcraft_app::path_picks::PathPicks { start: start.map(|[x, y]| camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(x, y))).into_iter().collect(), exit: Vec::new() }, tabs: None, capture: true, both_pieces_restrained: false, stock_centered_in_xy_travel: false, burnout: None, taper_deg: 0.0, clearance: camcraft_app::operation::DEFAULT_CLEARANCE, four_axis: None, skims: Vec::new(), sharp_corners: false, overlap: 0.0 };
+    let c = CreateOperation::new(world, name, "EDM-W025", SrcRef::Entity("part".into()), OpParams::WireContour(op)).expect("op");
     h.execute(world, c);
     if start.is_some() {
-        h.execute(
-            world,
-            GenerateOperation::new(world, name).expect("generates"),
-        );
+        h.execute(world, GenerateOperation::new(world, name).expect("generates"));
     }
 }
 
@@ -150,46 +89,22 @@ fn cut(world: &World, h: &mut History, name: &str, side: WireSide, start: Option
 fn a_correct_die_and_a_correct_punch_pass_and_name_the_piece_they_free() {
     let (world, mut h) = doc(12.0);
     cut(&world, &mut h, "Die1", WireSide::Die, Some([0.0, 0.0]));
-    cut(
-        &world,
-        &mut h,
-        "Punch1",
-        WireSide::Punch,
-        Some([-25.0, 0.0]),
-    );
+    cut(&world, &mut h, "Punch1", WireSide::Punch, Some([-25.0, 0.0]));
     let c = posting::wire_clause(&world);
     assert!(c.problems.is_empty(), "{:?}", c.problems);
     let line = c.line.expect("the judged line");
     assert!(line.starts_with(posting::WIRE_VERDICT), "{line}");
     let (die, punch) = line.split_once("; Punch1").expect("both judged");
-    assert!(
-        die.contains("Die1 frees") && die.contains("(waste) into the stated capture"),
-        "the die's slug is waste: {line}"
-    );
-    assert!(
-        punch.contains("frees") && punch.contains("(the part) into the stated capture"),
-        "the punch drops: {line}"
-    );
+    assert!(die.contains("Die1 frees") && die.contains("(waste) into the stated capture"), "the die's slug is waste: {line}");
+    assert!(punch.contains("frees") && punch.contains("(the part) into the stated capture"), "the punch drops: {line}");
     // #3215: the 2 mm fillets are cut as arcs read from the facets, judged
     // under the model's chord, and the line says so.
     for cut in [die, punch] {
-        assert!(
-            cut.contains("kerf judged under the model's chord tolerance 0.0060 mm"),
-            "{line}"
-        );
+        assert!(cut.contains("kerf judged under the model's chord tolerance 0.0060 mm"), "{line}");
     }
     let report = posting::verification_report(&world);
-    assert!(
-        report.problems.iter().all(|p| !p.contains("wire")),
-        "{:?}",
-        report.problems
-    );
-    assert!(
-        report
-            .not_judged
-            .is_some_and(|n| n.contains(posting::WIRE_VERDICT)),
-        "said, not silent"
-    );
+    assert!(report.problems.iter().all(|p| !p.contains("wire")), "{:?}", report.problems);
+    assert!(report.not_judged.is_some_and(|n| n.contains(posting::WIRE_VERDICT)), "said, not silent");
 }
 
 /// Done means: a cut that enters the part blocks the post by name. The
@@ -200,20 +115,9 @@ fn a_kerf_into_the_part_blocks_the_post_naming_the_move() {
     let (world, mut h) = doc(20.0);
     cut(&world, &mut h, "Die1", WireSide::Die, Some([0.0, 0.0]));
     let problems = posting::verification_gate(&world);
-    let gouge = problems
-        .iter()
-        .find(|p| p.contains("gouge"))
-        .expect("blocked");
-    assert!(
-        gouge.starts_with("Die1: wire gouge: the kerf of move 1 enters the part"),
-        "{gouge}"
-    );
-    assert!(
-        problems
-            .iter()
-            .any(|p| p.contains("Die1") && p.contains("not clear for threading")),
-        "{problems:?}"
-    );
+    let gouge = problems.iter().find(|p| p.contains("gouge")).expect("blocked");
+    assert!(gouge.starts_with("Die1: wire gouge: the kerf of move 1 enters the part"), "{gouge}");
+    assert!(problems.iter().any(|p| p.contains("Die1") && p.contains("not clear for threading")), "{problems:?}");
 }
 
 /// Done means: a missing start hole is refused by name at the gate.
@@ -222,10 +126,5 @@ fn a_missing_start_hole_blocks_the_post() {
     let (world, mut h) = doc(12.0);
     cut(&world, &mut h, "Die1", WireSide::Die, None);
     let problems = posting::verification_gate(&world);
-    assert!(
-        problems
-            .iter()
-            .any(|p| p.starts_with("Die1: wire no start hole is stated")),
-        "{problems:?}"
-    );
+    assert!(problems.iter().any(|p| p.starts_with("Die1: wire no start hole is stated")), "{problems:?}");
 }

@@ -17,9 +17,9 @@ pub mod fixture_plate;
 pub mod fixture_turn;
 pub mod mod_vise;
 // #832: edit and re-fit a placed mod vise pair.
+pub mod mod_vise_edit;
 pub mod import_fixture;
 pub mod import_model;
-pub mod mod_vise_edit;
 // #1862: a DXF profile placed on a setup's stock, and its move on the stock face.
 pub mod import_dxf;
 pub mod import_svg;
@@ -34,11 +34,11 @@ pub mod insert_outline_text;
 // #339 slice 6: a fixture library entry placed into a setup.
 pub mod insert_fixture;
 // #744: DXF/profile fixtures and STEP profile derivation.
-pub mod load_machine;
 pub mod profile_fixture;
+pub mod load_machine;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
-pub mod align_model;
 pub mod locate;
+pub mod align_model;
 pub mod move_model;
 pub mod operation;
 pub mod post;
@@ -47,21 +47,21 @@ pub mod post_script_options;
 // #258: the document's program number and comment.
 pub mod program_info;
 // #155: Pause / Home entries of the operation list.
-pub mod pattern_folder;
 pub mod program_entry;
+pub mod pattern_folder;
 // M13.11: mesh repair (weld + fill holes) as one undo unit over UpdateModel.
 pub mod repair_model;
 // Issue #143: ribbon pins are saved with the project, so they are a command.
 pub mod ribbon_pins;
 pub mod select_entity;
 pub mod set_stock;
+pub mod stock_source_only;
+pub mod stock_material;
 pub mod setup;
 pub mod setup_delete;
-pub mod stock_material;
-pub mod stock_source_only;
 // #196: a setup's picked program offset.
-mod align_stock;
 pub mod setup_align;
+mod align_stock;
 pub mod setup_wcs;
 // #343: a setup's own machine and post.
 pub mod setup_mount;
@@ -79,8 +79,8 @@ pub mod face_to_size;
 // #316: a setup placed relative to another (flip / turn presets).
 pub mod setup_relative;
 // #320: a setup's stock source.
-pub mod set_units;
 pub mod setup_stock;
+pub mod set_units;
 // M6.1 C / #877: the theme, a user preference (not undoable, not saved
 // with the project - `app::prefs` keeps it).
 pub mod theme;
@@ -89,11 +89,11 @@ pub mod color_vision;
 pub mod set_wcs;
 pub mod set_wcs_flip;
 // #739: the WCS origin on a picked circle's centre.
-pub mod tool;
 pub mod wcs_circle;
+pub mod tool;
 // #368: a tool's modelled body.
-pub mod tool_assembly;
 pub mod tool_body;
+pub mod tool_assembly;
 // #4339: standalone tools converted to component stacks in one step.
 pub mod tool_convert;
 // #3645: the undoable pull of a user library component.
@@ -114,9 +114,9 @@ pub mod update_model_follow;
 // #2463: link a model to its source file, or unlink it.
 pub mod model_group;
 // #5985: named pick lists that operations can share.
-pub mod linked_model_update;
-pub mod model_link;
 pub mod shared_geometry;
+pub mod model_link;
+pub mod linked_model_update;
 // #3691: a save into another folder keeps relative model links on their files.
 pub mod model_link_rebase;
 // #1339: a person vouches for a mesh of unknown fidelity.
@@ -127,7 +127,6 @@ pub mod electrode;
 use flecs_ecs::prelude::World;
 
 pub use accessory::{AccessoryPlacement, InsertAccessory, SetAccessory};
-pub use align_model::AlignModelToZPlane;
 pub use batch::BatchCommand;
 pub use builtin_vise::{InsertVise, SetVise, VisePlacement};
 pub use cutting_data::{ApplyCuttingData, SetWorkMaterial};
@@ -136,89 +135,88 @@ pub use duplicate_model::DuplicateModel;
 pub use fixture::{
     AddFixtureModel, DeleteFixture, MoveFixture, SetFixtureFixed, TagFixture, UntagFixture,
 };
-pub use fixture_plate::{InsertPlate, PlaceOnPlate, PlatePlacement, SetPlate, SetPlateGrid};
 pub use fixture_turn::TurnFixture;
-pub use import_dxf::{DxfOptions, ImportDxf};
-pub use import_fixture::ImportFixture;
-pub use import_model::ImportModel;
-pub use import_svg::ImportSvg;
-pub use insert_fixture::InsertFixture;
-pub use insert_outline_text::{InsertOutlineText, OutlineTextOptions};
-pub use insert_text::{InsertText, TextOptions};
-pub use load_machine::LoadMachine;
-pub use locate::{Locate, LocateFixture, LocatePart};
+pub use fixture_plate::{InsertPlate, PlaceOnPlate, PlatePlacement, SetPlate, SetPlateGrid};
 pub use mod_vise::PlaceModVisePair;
 pub use mod_vise_edit::{RefitModVise, SetModJaw};
 pub use model_group::{CreateModelGroup, DeleteModelGroup, RenameModelGroup, SetModelGroupMembers};
-pub use move_model::MoveModel;
-pub use move_sketch::MoveSketch;
-pub use operation::{
-    ApplyCutRecipe, ChangeOperationKind, ClearToolpath, CreateOperation, DeleteOperation,
-    EditOperationLinks, EditOperationParams, FinishedRound, GenerateOperation,
-    MarkOperationReviewed, PasteOperation, RecordGenerationFailure, RegenerateAll, RegenerateBatch,
-    RegenerateRound, RenameOperation, ReorderOperation, SetOperationDoNotTouch,
-    SetOperationGeometry, StagedGeneration,
-};
-pub use profile_fixture::{DeriveFixtureProfile, InsertProfileFixture, SetFixtureProfile};
 pub use shared_geometry::{CreateGeometry, DeleteGeometry, RenameGeometry};
+pub use import_fixture::ImportFixture;
+pub use import_dxf::{DxfOptions, ImportDxf};
+pub use import_svg::ImportSvg;
+pub use import_model::ImportModel;
+pub use insert_text::{InsertText, TextOptions};
+pub use insert_outline_text::{InsertOutlineText, OutlineTextOptions};
+pub use move_sketch::MoveSketch;
 pub use sketch_edit::{MoveChainsToLayer, SplitSketch};
 pub use sketch_recipe::{AddQuickOp, CreateSketchRecipe, EditSketchRecipe, RecipePlacement};
+pub use insert_fixture::InsertFixture;
+pub use profile_fixture::{DeriveFixtureProfile, InsertProfileFixture, SetFixtureProfile};
+pub use load_machine::LoadMachine;
+pub use locate::{Locate, LocateFixture, LocatePart};
+pub use align_model::AlignModelToZPlane;
+pub use move_model::MoveModel;
+pub use operation::{
+    ApplyCutRecipe, ChangeOperationKind, ClearToolpath, CreateOperation, DeleteOperation, EditOperationLinks,
+    EditOperationParams, FinishedRound, GenerateOperation, MarkOperationReviewed, PasteOperation,
+    RecordGenerationFailure, RegenerateAll, RegenerateBatch, RegenerateRound, RenameOperation, ReorderOperation,
+    SetOperationDoNotTouch, SetOperationGeometry,
+    StagedGeneration,
+};
 // #4444: the live progress of a background generation, for the UI.
 pub use camcraft_motion::progress::Progress as GenerationProgress;
-pub use color_vision::{color_vision_of, color_vision_set};
-pub use component_mesh::{ComponentMeshFile, MeshJudge, SetComponentMesh};
-pub use component_sync::SyncDocumentComponent;
-pub use electrode::ElectrodeFromFaces;
-pub use face_to_size::{FaceToSize, FaceToSizeSpec};
-pub use holder_file::{ImportHolders, export_holders};
-pub use linked_model_update::LinkedModelUpdate;
-pub use model_link::SetModelSource;
-pub use model_link_rebase::RebaseModelLinks;
-pub use part_in_spindle::{SetPartInSpindle, SetTableStation};
-pub use pattern_folder::{
-    CreatePatternFolder, DeletePatternFolder, EditPatternFolder, PatternEdit,
-    SetPatternInstanceEnabled, SetPatternMembers,
-};
 pub use post::SelectPost;
 pub use post_options::SetPostOptions;
 pub use post_script_options::{
     PostSettingsEdit, SetPostScriptOptions, SetPostSettings, SetSetupPostScriptOptions,
 };
-pub use program_entry::{AddProgramEntry, EditProgramEntry};
 pub use program_info::SetProgramInfo;
+pub use program_entry::{AddProgramEntry, EditProgramEntry};
+pub use pattern_folder::{
+    CreatePatternFolder, DeletePatternFolder, EditPatternFolder, PatternEdit, SetPatternInstanceEnabled,
+    SetPatternMembers,
+};
+pub use model_link::SetModelSource;
+pub use linked_model_update::LinkedModelUpdate;
+pub use model_link_rebase::RebaseModelLinks;
 pub use repair_model::RepairModel;
+pub use vouch_fidelity::VouchModelFidelity;
 pub use ribbon_pins::SetRibbonPins;
 pub use select_entity::SelectEntity;
 pub use set_stock::SetStock;
-pub use set_units::SetUnits;
-pub use set_wcs::{BoxPoint, OriginAt, SetWcsOrigin, place_setup_origin};
-pub use set_wcs_flip::SetWcsFlip;
+pub use stock_source_only::SetStockSourceOnly;
+pub use stock_material::SetStockMaterial;
 pub use setup::{ActivateSetup, CreateSetup, DeleteSetup, SetOperationSetup};
 pub use setup_align::AlignPartToSetup;
-pub use setup_mount::{SetSetupMachine, SetSetupPost};
-pub use setup_nose::SetSetupNoseToAxis;
-pub use setup_post_options::SetSetupPostOptions;
-pub use setup_relative::SetSetupRelative;
-pub use setup_stock::SetSetupStockSource;
-pub use setup_trunnion::SetSetupTrunnion;
 pub use setup_wcs::SetSetupWorkOffset;
+pub use setup_mount::{SetSetupMachine, SetSetupPost};
+pub use setup_post_options::SetSetupPostOptions;
+pub use setup_nose::SetSetupNoseToAxis;
+pub use setup_trunnion::SetSetupTrunnion;
 pub use setup_workholding::SetSetupWorkholdingRpm;
 pub use sheet_job::SetSheetJob;
-pub use stock_material::SetStockMaterial;
-pub use stock_source_only::SetStockSourceOnly;
+pub use part_in_spindle::{SetPartInSpindle, SetTableStation};
+pub use face_to_size::{FaceToSize, FaceToSizeSpec};
+pub use setup_relative::SetSetupRelative;
+pub use setup_stock::SetSetupStockSource;
+pub use set_units::SetUnits;
 pub use theme::{check_theme, theme_of, theme_set};
+pub use color_vision::{color_vision_of, color_vision_set};
+pub use set_wcs::{BoxPoint, OriginAt, SetWcsOrigin, place_setup_origin};
+pub use wcs_circle::SetWcsAtCircleCentre;
+pub use set_wcs_flip::SetWcsFlip;
 pub use tool::{AddTool, ChangeTool, DeleteTool, DuplicateTool, HolderPick, RenameTool};
-pub use tool_assembly::{
-    DeleteDocumentComponent, EditDocumentComponent, SetToolAssembly, UpsertDocumentComponent,
-};
 pub use tool_body::{LatheBodySpec, SetToolBody, ToolBodySpec};
+pub use tool_assembly::{DeleteDocumentComponent, EditDocumentComponent, SetToolAssembly, UpsertDocumentComponent};
+pub use component_sync::SyncDocumentComponent;
+pub use component_mesh::{ComponentMeshFile, MeshJudge, SetComponentMesh};
+pub use holder_file::{ImportHolders, export_holders};
 pub use tool_convert::ConvertToComponents;
 pub use tool_cutter::{ReshapeTool, SetToolCutter};
 pub use tool_import::{ImportMode, ImportReport, ImportTools};
+pub use electrode::ElectrodeFromFaces;
 pub use tool_number::SetToolNumber;
 pub use update_model::UpdateModel;
-pub use vouch_fidelity::VouchModelFidelity;
-pub use wcs_circle::SetWcsAtCircleCentre;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CommandError {
@@ -255,20 +253,13 @@ pub enum CommandError {
     /// of the part (#261 part 2): `at` is world coordinates. Reads as
     /// `Machining` does.
     #[error("could not generate the toolpath: {msg}")]
-    MachiningAt {
-        msg: String,
-        at: crate::geometry::Point3,
-    },
+    MachiningAt { msg: String, at: crate::geometry::Point3 },
     /// A [`Machining`](CommandError::Machining) refusal that handed back
     /// the moves it had built (#261 part 3), world coordinates, with the
     /// spot it names if any. Display-only: the moves are never cached,
     /// so the operation still has no toolpath. Reads as `Machining` does.
     #[error("could not generate the toolpath: {msg}")]
-    MachiningGhost {
-        msg: String,
-        at: Option<crate::geometry::Point3>,
-        ghost: crate::machining2d::Ghost,
-    },
+    MachiningGhost { msg: String, at: Option<crate::geometry::Point3>, ghost: crate::machining2d::Ghost },
 }
 
 impl CommandError {

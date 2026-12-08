@@ -33,9 +33,7 @@ pub fn origin_words(world: &World, ctx: Option<&str>, len: &dyn Fn(f64) -> Strin
 
 /// `pos` against box `b` (named `what`: "stock" or "model").
 pub fn words_on(pos: Point3, b: &Aabb, what: &str, len: &dyn Fn(f64) -> String) -> String {
-    let finite = [
-        pos.x, pos.y, pos.z, b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z,
-    ];
+    let finite = [pos.x, pos.y, pos.z, b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z];
     if !finite.iter().all(|v| v.is_finite()) {
         return format!("not known (the origin or the {what} box is not finite)");
     }
@@ -50,11 +48,7 @@ pub fn words_on(pos: Point3, b: &Aabb, what: &str, len: &dyn Fn(f64) -> String) 
             None
         }
     };
-    let at = (
-        side(pos.x, b.min.x, b.max.x),
-        side(pos.y, b.min.y, b.max.y),
-        side(pos.z, b.min.z, b.max.z),
-    );
+    let at = (side(pos.x, b.min.x, b.max.x), side(pos.y, b.min.y, b.max.y), side(pos.z, b.min.z, b.max.z));
     let (Some(x), Some(y), Some(z)) = at else {
         return format!(
             "off the {what}'s corners: X {} from its left side, Y {} from its front, Z {} from its top",
@@ -77,11 +71,7 @@ pub fn words_on(pos: Point3, b: &Aabb, what: &str, len: &dyn Fn(f64) -> String) 
 
 fn signed(v: f64, len: &dyn Fn(f64) -> String) -> String {
     let v = if v.abs() < NEAR { 0.0 } else { v };
-    if v > 0.0 {
-        format!("+{}", len(v))
-    } else {
-        len(v)
-    }
+    if v > 0.0 { format!("+{}", len(v)) } else { len(v) }
 }
 
 #[cfg(test)]
@@ -93,10 +83,7 @@ mod tests {
     }
 
     fn block() -> Aabb {
-        Aabb {
-            min: Point3::new(-50.0, -25.0, 0.0),
-            max: Point3::new(50.0, 25.0, 20.0),
-        }
+        Aabb { min: Point3::new(-50.0, -25.0, 0.0), max: Point3::new(50.0, 25.0, 20.0) }
     }
 
     #[test]
@@ -106,10 +93,7 @@ mod tests {
         assert_eq!(w(-50.0, -25.0, 20.0), "top of stock, front-left corner");
         assert_eq!(w(50.0, 25.0, 0.0), "bottom of stock, back-right corner");
         assert_eq!(w(0.0, 0.0, 20.0), "top of stock, centre");
-        assert_eq!(
-            w(0.0, -25.0, 10.0),
-            "mid-height of stock, front edge, centred"
-        );
+        assert_eq!(w(0.0, -25.0, 10.0), "mid-height of stock, front edge, centred");
         assert_eq!(w(50.0, 0.0, 20.0), "top of stock, right edge, centred");
         // Within the tolerance the anchor buttons' exact writes sit in.
         assert_eq!(w(-50.0004, -25.0, 20.0), "top of stock, front-left corner");
@@ -119,10 +103,7 @@ mod tests {
     fn a_point_off_the_anchors_is_given_as_distances_never_as_a_corner() {
         let b = block();
         let w = words_on(Point3::new(-38.0, -25.0, 21.5), &b, "model", &mm);
-        assert_eq!(
-            w,
-            "off the model's corners: X +12.00 mm from its left side, Y 0.00 mm from its front, Z +1.50 mm from its top"
-        );
+        assert_eq!(w, "off the model's corners: X +12.00 mm from its left side, Y 0.00 mm from its front, Z +1.50 mm from its top");
         let below = words_on(Point3::new(-50.0, -25.0, 0.5), &b, "stock", &mm);
         assert!(below.contains("Z -19.50 mm from its top"), "{below}");
     }
@@ -130,13 +111,8 @@ mod tests {
     #[test]
     fn a_non_finite_origin_or_box_says_so() {
         let b = block();
-        assert!(
-            words_on(Point3::new(f64::NAN, 0.0, 0.0), &b, "stock", &mm).starts_with("not known")
-        );
-        let bad = Aabb {
-            min: Point3::new(0.0, 0.0, f64::INFINITY),
-            ..block()
-        };
+        assert!(words_on(Point3::new(f64::NAN, 0.0, 0.0), &b, "stock", &mm).starts_with("not known"));
+        let bad = Aabb { min: Point3::new(0.0, 0.0, f64::INFINITY), ..block() };
         assert!(words_on(Point3::new(0.0, 0.0, 0.0), &bad, "stock", &mm).starts_with("not known"));
     }
 }

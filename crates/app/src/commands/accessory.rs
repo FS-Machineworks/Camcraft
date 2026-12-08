@@ -61,19 +61,14 @@ impl InsertAccessory {
     ) -> Result<Self, CommandError> {
         let (params, pick, lift) = match placement {
             AccessoryPlacement::At(loc) => (params.clone(), loc, None),
-            AccessoryPlacement::UnderStockInVise { vise, above } => {
-                fit_under_stock(world, params, setup, &vise, above)?
-            }
+            AccessoryPlacement::UnderStockInVise { vise, above } => fit_under_stock(world, params, setup, &vise, above)?,
             AccessoryPlacement::OnStock => fit_on_stock(world, params, setup)?,
         };
         let facets = params.mesh().map_err(CommandError::Invalid)?;
         let entry = FixtureEntry {
             name: params.label().to_owned(),
             note: None,
-            datum: Location {
-                pos: Point3::ZERO,
-                rot: IDENTITY_Q,
-            },
+            datum: Location { pos: Point3::ZERO, rot: IDENTITY_Q },
             facets,
             step_source: None,
             profile: None,
@@ -109,17 +104,13 @@ fn fit_under_stock(
     vise: &str,
     above: f64,
 ) -> Result<(Accessory, Location, Option<MoveFixture>), CommandError> {
-    let Accessory::Parallels {
-        thickness, length, ..
-    } = *params
-    else {
+    let Accessory::Parallels { thickness, length, .. } = *params else {
         return Err(CommandError::Invalid(format!(
             "only parallels fit under the stock in a vise, not a {}",
             params.label().to_lowercase()
         )));
     };
-    let entity =
-        model::find_by_name(world, vise).ok_or_else(|| CommandError::NotFound(vise.to_owned()))?;
+    let entity = model::find_by_name(world, vise).ok_or_else(|| CommandError::NotFound(vise.to_owned()))?;
     let vp = fixture::def_of(world, &entity)
         .and_then(|d| d.vise)
         .ok_or_else(|| CommandError::Invalid(format!("'{vise}' is not a built-in vise")))?;
@@ -131,20 +122,11 @@ fn fit_under_stock(
         )));
     }
     let pose = model::transform_of(world, &entity).unwrap_or_default();
-    let stock = model::stock_world_aabb_for(world, setup).ok_or_else(|| {
-        CommandError::Needs(crate::vise_fit::no_stock_message(
-            setup,
-            "the parallels under",
-        ))
-    })?;
+    let stock = model::stock_world_aabb_for(world, setup)
+        .ok_or_else(|| CommandError::Needs(crate::vise_fit::no_stock_message(setup, "the parallels under")))?;
     let fit = accessory::fit_parallels(&pose, vp.jaw_height, vp.opening, &stock, thickness, above)
         .map_err(|e| CommandError::Invalid(format!("parallels in '{vise}': {e}")))?;
-    let fitted = Accessory::Parallels {
-        height: fit.height,
-        thickness,
-        length,
-        spacing: fit.spacing,
-    };
+    let fitted = Accessory::Parallels { height: fit.height, thickness, length, spacing: fit.spacing };
     let lift = MoveFixture::locating(world, vise, fit.vise)?;
     Ok((fitted, fit.parallels, Some(lift)))
 }
@@ -161,19 +143,11 @@ fn fit_on_stock(
             params.label().to_lowercase()
         )));
     }
-    let stock = model::stock_world_aabb_for(world, setup).ok_or_else(|| {
-        CommandError::Needs(crate::vise_fit::no_stock_message(setup, "the chuck on"))
-    })?;
+    let stock = model::stock_world_aabb_for(world, setup)
+        .ok_or_else(|| CommandError::Needs(crate::vise_fit::no_stock_message(setup, "the chuck on")))?;
     let (fit, at) = accessory::chuck::fit_to_stock(params, &stock)
         .map_err(|e| CommandError::Invalid(format!("{} on the stock: {e}", params.label())))?;
-    Ok((
-        fit,
-        Location {
-            pos: at,
-            rot: IDENTITY_Q,
-        },
-        None,
-    ))
+    Ok((fit, Location { pos: at, rot: IDENTITY_Q }, None))
 }
 
 impl Command for InsertAccessory {
@@ -214,25 +188,15 @@ impl SetAccessory {
                 params.label().to_lowercase()
             )));
         }
-        let facets = params
-            .mesh()
-            .map_err(|e| CommandError::Invalid(format!("'{name}': {e}")))?;
+        let facets = params.mesh().map_err(|e| CommandError::Invalid(format!("'{name}': {e}")))?;
         if let Some(m) = &prev.plate.mount
             && accessory::subplate::figures(&params).is_some()
         {
             crate::commands::fixture_plate::still_seated(world, name, m, &params, &facets)?;
         }
         let update = UpdateModel::new(world, name, Mesh::from_facets(facets))?;
-        let next = FixtureDef {
-            accessory: Some(params),
-            ..prev.clone()
-        };
-        Ok(Self {
-            name: name.to_owned(),
-            update,
-            prev,
-            next,
-        })
+        let next = FixtureDef { accessory: Some(params), ..prev.clone() };
+        Ok(Self { name: name.to_owned(), update, prev, next })
     }
 
     /// The parameters the edit lands.
@@ -244,8 +208,7 @@ impl SetAccessory {
 
 /// The accessory marker of fixture `name`, or why not.
 pub fn accessory_def(world: &World, name: &str) -> Result<FixtureDef, CommandError> {
-    let entity =
-        model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+    let entity = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
     let def = fixture::def_of(world, &entity)
         .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
     if def.accessory.is_none() {

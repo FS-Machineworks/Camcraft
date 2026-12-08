@@ -48,9 +48,7 @@ fn nc_a_piloted_counterbore_is_refused_by_name() {
     assert_eq!(piloted.why_not_sane(), None, "the tool itself is sane");
     let err = run(&world, &text, &mapped("CB-P", piloted)).expect_err("no check reads the pilot");
     match &err {
-        NcSimError::Refused(why) => {
-            assert!(why.contains("T7 'CB-P'") && why.contains("pilot"), "{why}")
-        }
+        NcSimError::Refused(why) => assert!(why.contains("T7 'CB-P'") && why.contains("pilot"), "{why}"),
         other => panic!("wrong refusal: {other}"),
     }
 }
@@ -70,18 +68,14 @@ fn nc_playback_refuses_a_chamfered_reamer_by_name() {
     let text = "G21 G17 G90 G94 G54\nT7 M6\nG0 X0 Y0 Z25\nG1 Z6 F100\nM30";
     let parsed = parse_with(text, &known_parse()).expect("NC program");
     let opts = mapped("RM-0600", tool("RM-0600"));
-    let err = play_seed(&world, &parsed, &opts, 4096.0)
-        .expect_err("no cylinder may remove the chamfer's stock");
+    let err = play_seed(&world, &parsed, &opts, 4096.0).expect_err("no cylinder may remove the chamfer's stock");
     assert_lead_refusal(err);
 }
 
 fn assert_lead_refusal(err: NcSimError) {
     match err {
         NcSimError::Refused(why) => {
-            assert!(
-                why.contains("T7 'RM-0600'") && why.contains("lead chamfer"),
-                "{why}"
-            );
+            assert!(why.contains("T7 'RM-0600'") && why.contains("lead chamfer"), "{why}");
         }
         other => panic!("wrong refusal: {other}"),
     }

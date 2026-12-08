@@ -21,32 +21,19 @@ use crate::verify::{self, Warning};
 fn judged(params: &OpParams) -> bool {
     matches!(
         params,
-        OpParams::Pocket { .. }
-            | OpParams::Adaptive2D { .. }
-            | OpParams::Offset2D { .. }
-            | OpParams::Contour { .. }
+        OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. } | OpParams::Contour { .. }
     )
 }
 
 /// The findings of the body above the flutes: the shank and holder laws.
 fn body_hit(w: &Warning) -> bool {
-    matches!(
-        w,
-        Warning::ShankHit { .. } | Warning::HolderHit { .. } | Warning::SweepHit { .. }
-    )
+    matches!(w, Warning::ShankHit { .. } | Warning::HolderHit { .. } | Warning::SweepHit { .. })
 }
 
 /// Put the flute-reach note first in the path's notes and, when the body
 /// was convicted, its warning first in `warns`. Nothing for another kind,
 /// or when the cut stays within the flute length.
-pub(super) fn name_first(
-    params: &OpParams,
-    path: &mut Toolpath,
-    warns: &mut Vec<Warning>,
-    geom: &ToolGeom,
-    tool_name: &str,
-    stock_top_z: f64,
-) {
+pub(super) fn name_first(params: &OpParams, path: &mut Toolpath, warns: &mut Vec<Warning>, geom: &ToolGeom, tool_name: &str, stock_top_z: f64) {
     if !judged(params) {
         return;
     }

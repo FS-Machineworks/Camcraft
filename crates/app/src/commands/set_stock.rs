@@ -106,9 +106,7 @@ impl SetStock {
         location.rot = normalize_quat(location.rot)
             .ok_or_else(|| CommandError::Invalid("stock rotation is not a quaternion".into()))?;
         if !location.pos.is_finite() {
-            return Err(CommandError::Invalid(
-                "stock placement must be finite".into(),
-            ));
+            return Err(CommandError::Invalid("stock placement must be finite".into()));
         }
 
         let (coarse_mm, hole) = match &shape {
@@ -148,8 +146,8 @@ impl SetStock {
                 if location == Location::default() {
                     // Copy the source's placement too: same facets, same spot -
                     // the spot the setup holds it at (#326's part alignment).
-                    location =
-                        crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
+                    location = crate::setup_align::pose_in(world, &entity, setup)
+                        .unwrap_or_default();
                 }
                 tris
             }
@@ -202,20 +200,12 @@ impl Command for SetStock {
         };
         model::set_transform(world, &entity, self.location);
         model::set_facets(world, &entity, self.facets.clone());
+        entity.entity_view(world).remove(world.component::<GeoSig>());
+        crate::model_fidelity::set_with_reason(world, &entity, self.coarse_mm, self.file_tolerance, self.coarse_cause);
+        crate::mesh_open::set(world, &entity, self.hole.as_deref());
         entity
             .entity_view(world)
-            .remove(world.component::<GeoSig>());
-        crate::model_fidelity::set_with_reason(
-            world,
-            &entity,
-            self.coarse_mm,
-            self.file_tolerance,
-            self.coarse_cause,
-        );
-        crate::mesh_open::set(world, &entity, self.hole.as_deref());
-        entity.entity_view(world).set(StockDef {
-            shape: self.shape.clone(),
-        });
+            .set(StockDef { shape: self.shape.clone() });
         self.marks.write(world, true);
     }
 
@@ -247,17 +237,9 @@ impl Command for SetStock {
                     }
                 }
                 view.remove(world.component::<GeoSig>());
-                crate::model_fidelity::set_with_reason(
-                    world,
-                    &entity,
-                    prev.coarse_mm,
-                    prev.file_tolerance,
-                    prev.coarse_cause,
-                );
+                crate::model_fidelity::set_with_reason(world, &entity, prev.coarse_mm, prev.file_tolerance, prev.coarse_cause);
                 crate::mesh_open::set(world, &entity, prev.hole.as_deref());
-                view.set(StockDef {
-                    shape: prev.shape.clone(),
-                });
+                view.set(StockDef { shape: prev.shape.clone() });
             }
             None => model::remove(world, &entity), // we created it
         }

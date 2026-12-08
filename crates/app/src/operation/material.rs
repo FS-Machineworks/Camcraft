@@ -60,14 +60,8 @@ pub(super) struct Material {
 /// `material_of`'s read, for a consumer outside the generator that
 /// must re-derive what the generator derived from them (the stock
 /// sim's lathe frame, #19: the turning kernels fit their axis here).
-pub(crate) fn source_facets(
-    world: &World,
-    setup: Option<&str>,
-    src: &SrcRef,
-) -> Result<Vec<Triangle>, String> {
-    material_of(world, setup, src)
-        .map(|m| m.facets)
-        .map_err(|e| e.to_string())
+pub(crate) fn source_facets(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<Vec<Triangle>, String> {
+    material_of(world, setup, src).map(|m| m.facets).map_err(|e| e.to_string())
 }
 
 pub(super) fn material_of(
@@ -80,9 +74,7 @@ pub(super) fn material_of(
             let name = crate::setup::stock_entity_name(world, setup);
             named_material(world, setup, &name, "no stock: set it up in Setup first")
         }
-        SrcRef::Entity(name) => {
-            named_material(world, setup, name, &format!("no entity named '{name}'"))
-        }
+        SrcRef::Entity(name) => named_material(world, setup, name, &format!("no entity named '{name}'")),
         SrcRef::Selection(items) => {
             // Union of the distinct selected entities (stock is a legal
             // pick): what the generators stand in and what verification
@@ -109,8 +101,7 @@ pub(super) fn material_of(
                 let start = facets.len();
                 facets.extend(m.facets);
                 bodies.extend(m.bodies.iter().map(|b| b.start + start..b.end + start));
-                if m.bodies.is_empty() && facets.len() > start {
-                    // #917: or its own solids
+                if m.bodies.is_empty() && facets.len() > start { // #917: or its own solids
                     bodies.push(start..facets.len());
                 }
                 top = top.max(m.top);
@@ -135,11 +126,7 @@ pub(super) fn material_of(
 /// coarser model than the part must tighten them too. One number for
 /// every law - the worst of the two - so it only ever tightens, and the
 /// program gate reads the same pair (`model_fidelity::op_problem`).
-pub(super) fn judged_material(
-    world: &World,
-    setup: Option<&str>,
-    src: &SrcRef,
-) -> Result<Material, GenError> {
+pub(super) fn judged_material(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<Material, GenError> {
     let mut m = material_of(world, setup, src)?;
     if !matches!(src, SrcRef::Stock) {
         let stock = crate::setup::stock_entity_name(world, setup);
@@ -168,11 +155,7 @@ pub fn holes_of(
 /// The boss list of one source (#985): the same world-transformed
 /// facets, read for upright convex cylinders - what an external Thread
 /// operation mills its thread on.
-pub fn bosses_of(
-    world: &World,
-    setup: Option<&str>,
-    src: &SrcRef,
-) -> Result<Vec<crate::drilling::Hole>, GenError> {
+pub fn bosses_of(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<Vec<crate::drilling::Hole>, GenError> {
     let m = material_of(world, setup, src)?;
     Ok(crate::drilling::recognize_bosses(&m.facets))
 }
@@ -209,34 +192,18 @@ pub fn detect_holes(
 ) -> Result<DetectedHoles, String> {
     let mut params = params.clone();
     // #985: an external Thread operation lists bosses, read the same way.
-    if let OpParams::Thread {
-        external: true,
-        holes,
-        ..
-    } = &mut params
-    {
+    if let OpParams::Thread { external: true, holes, .. } = &mut params {
         let found = bosses_of(world, setup, src).map_err(|e| e.to_string())?;
         if found.is_empty() {
-            let (place, hint) = (
-                super::detect_source::searched(src),
-                super::detect_source::stock_hint(world, name, src),
-            );
-            return Err(format!(
-                "no upright round bosses found in {place} - an external thread is milled on one{hint}"
-            ));
+            let (place, hint) = (super::detect_source::searched(src), super::detect_source::stock_hint(world, name, src));
+            return Err(format!("no upright round bosses found in {place} - an external thread is milled on one{hint}"));
         }
         *holes = found;
-        return Ok(DetectedHoles {
-            params,
-            skipped: Vec::new(),
-            undersize: Vec::new(),
-        });
+        return Ok(DetectedHoles { params, skipped: Vec::new(), undersize: Vec::new() });
     }
     let is_drill = matches!(params, OpParams::Drill { .. });
     let holes: &mut Vec<_> = match &mut params {
-        OpParams::Drill { holes, .. }
-        | OpParams::Bore { holes, .. }
-        | OpParams::Thread { holes, .. } => holes,
+        OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes,
         _ => return Err(format!("'{name}' is not a drilling operation")),
     };
     let axial = holes_of(world, setup, src).map_err(|e| e.to_string())?;
@@ -250,25 +217,11 @@ pub fn detect_holes(
     let (radial, side) = super::cross_reach::keep_reachable(world, setup, radial);
     if axial.is_empty() && radial.is_empty() {
         return Err(if !side.is_empty() {
-            format!(
-                "no hole this Drill op can make along Z: {}",
-                side.join("; ")
-            )
+            format!("no hole this Drill op can make along Z: {}", side.join("; "))
         } else {
-            let (place, hint) = (
-                super::detect_source::searched(src),
-                super::detect_source::stock_hint(world, name, src),
-            );
-            let what = if is_drill {
-                "drilled holes"
-            } else {
-                "Z-axis holes"
-            };
-            let note = if is_drill {
-                "Z or radial"
-            } else {
-                "this ride reads only those"
-            };
+            let (place, hint) = (super::detect_source::searched(src), super::detect_source::stock_hint(world, name, src));
+            let what = if is_drill { "drilled holes" } else { "Z-axis holes" };
+            let note = if is_drill { "Z or radial" } else { "this ride reads only those" };
             format!("no {what} found in {place} - {note}{hint}")
         });
     }
@@ -282,22 +235,13 @@ pub fn detect_holes(
     }
     // #2496: a hole wider than the drill stays (a pilot), named by size.
     let undersize = super::drill_size::detect_notes(world, name, &params);
-    Ok(DetectedHoles {
-        params,
-        skipped,
-        undersize,
-    })
+    Ok(DetectedHoles { params, skipped, undersize })
 }
 
 /// A named entity's facets in its setup's frame (#326: a part of an
 /// aligned setup reads turned; the stock and an unaligned setup read
 /// exactly the world facets they always did).
-pub(super) fn named_material(
-    world: &World,
-    setup: Option<&str>,
-    name: &str,
-    gone: &str,
-) -> Result<Material, GenError> {
+pub(super) fn named_material(world: &World, setup: Option<&str>, name: &str, gone: &str) -> Result<Material, GenError> {
     let Some(entity) = model::find_by_name(world, name) else {
         return Err(GenError::Invalid(gone.to_string()));
     };
@@ -307,13 +251,7 @@ pub(super) fn named_material(
                 "DXF profile '{name}' has no stock to lie on - set up stock first"
             )));
         };
-        return Ok(Material {
-            facets: Vec::new(),
-            top: pose.pos.z,
-            bodies: Vec::new(),
-            excess: 0.0,
-            file_tolerance: false,
-        });
+        return Ok(Material { facets: Vec::new(), top: pose.pos.z, bodies: Vec::new(), excess: 0.0, file_tolerance: false });
     }
     let facets = crate::setup_align::facets_in(world, &entity, setup).unwrap_or_default();
     let top = crate::setup_align::entity_aabb_in(world, &entity, setup)
@@ -338,22 +276,14 @@ pub(super) fn usable(facets: Vec<Triangle>, top: f64, label: &str) -> Result<Mat
             "'{label}' has no usable geometry to machine"
         )));
     }
-    Ok(Material {
-        facets,
-        top,
-        bodies: Vec::new(),
-        excess: 0.0,
-        file_tolerance: false,
-    })
+    Ok(Material { facets, top, bodies: Vec::new(), excess: 0.0, file_tolerance: false })
 }
 
 pub(super) fn from_slice(e: SliceError) -> GenError {
     match e {
         SliceError::Geo(g) => GenError::Geo(g),
         // #1407: a model fault, named as one - never "machining parameters".
-        e @ (SliceError::Open { .. } | SliceError::NonManifold { .. }) => {
-            GenError::Model(e.to_string())
-        }
+        e @ (SliceError::Open { .. } | SliceError::NonManifold { .. }) => GenError::Model(e.to_string()),
         other => GenError::Invalid(other.to_string()),
     }
 }
@@ -366,11 +296,7 @@ pub(super) fn from_slice(e: SliceError) -> GenError {
 /// and reads "no material" over a part that is plainly there. The
 /// section is only ever taken at Top of Part Z (`section_z_of`), so an
 /// empty answer names that height and the span that would answer.
-pub(super) fn section(
-    facets: &[Triangle],
-    bodies: &[std::ops::Range<usize>],
-    z: f64,
-) -> Result<Region, GenError> {
+pub(super) fn section(facets: &[Triangle], bodies: &[std::ops::Range<usize>], z: f64) -> Result<Region, GenError> {
     let first = match slice::slice_of(facets, bodies, z) {
         Ok(r) if !r.is_empty() => return Ok(r),
         other => other,
@@ -393,9 +319,7 @@ fn empty_at(facets: &[Triangle], z: f64) -> GenError {
         .iter()
         .flat_map(|t| [t.a.z, t.b.z, t.c.z])
         .filter(|v| v.is_finite())
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
-            (lo.min(v), hi.max(v))
-        });
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
     if lo <= hi {
         GenError::Empty(format!(
             "no material at z = {z:.3} - the source spans Z{lo:.3} to Z{hi:.3}; set Top of Part Z inside that span, or pick the face or edges to machine"
@@ -452,10 +376,7 @@ pub(super) fn stadium(a: Point2, b: Point2, h: f64) -> Result<Region, GenError> 
     let phi = std::f64::consts::PI / n as f64;
     let rc = h / (phi * 0.5).cos();
     let mut pts = Vec::with_capacity(2 * n);
-    for (c, t0) in [
-        (b, -std::f64::consts::FRAC_PI_2),
-        (a, std::f64::consts::FRAC_PI_2),
-    ] {
+    for (c, t0) in [(b, -std::f64::consts::FRAC_PI_2), (a, std::f64::consts::FRAC_PI_2)] {
         for i in 0..n {
             let th = t0 + phi * (i as f64 + 0.5);
             let (ca, sa) = (th.cos(), th.sin());

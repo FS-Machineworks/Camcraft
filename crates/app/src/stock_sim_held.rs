@@ -41,8 +41,8 @@ use flecs_ecs::prelude::World;
 
 use crate::geometry::Triangle;
 use crate::stock_sim::{
-    Backend, Body, CarriedStock, Deviation, Dexel, FIELD_BAND, FieldBody, SimOp, Stock,
-    clip_columns_under, lattice_of_grid, stock_grid,
+    clip_columns_under, lattice_of_grid, stock_grid, Backend, Body, CarriedStock, Deviation, Dexel, FieldBody, SimOp,
+    Stock, FIELD_BAND,
 };
 
 /// The environment variable that sets the process's default carry engine
@@ -71,9 +71,7 @@ pub const CARRY_ENGINE_SWITCH_HONOURED: bool = cfg!(debug_assertions);
 #[must_use]
 pub fn engine_from_switch(value: Option<&str>, honoured: bool) -> Backend {
     match value {
-        Some(v) if honoured && v.trim().eq_ignore_ascii_case("field") => {
-            Backend::Field { band: FIELD_BAND }
-        }
+        Some(v) if honoured && v.trim().eq_ignore_ascii_case("field") => Backend::Field { band: FIELD_BAND },
         _ => Backend::Column,
     }
 }
@@ -136,42 +134,27 @@ pub(crate) enum Held {
 pub(crate) fn first_body(world: &World, setup: Option<&str>, dex: Dexel) -> Result<Body, String> {
     use crate::{model, stock::StockShape};
     let name = crate::setup::stock_entity_name(world, setup);
-    let e =
-        model::find_by_name(world, &name).ok_or_else(|| format!("no stock '{name}' to carry"))?;
+    let e = model::find_by_name(world, &name).ok_or_else(|| format!("no stock '{name}' to carry"))?;
     let shape = model::stock_def_of(world, &e).ok_or("the stock entity lost its shape")?;
-    let (shape, loc) =
-        crate::stock_follow::sim_frame(&shape, model::transform_of(world, &e).unwrap_or_default())?;
+    let (shape, loc) = crate::stock_follow::sim_frame(&shape, model::transform_of(world, &e).unwrap_or_default())?;
     Ok(match shape {
-        StockShape::FromModel { .. } => {
-            Body::on_mesh(dex, &model::world_facets(world, &e).unwrap_or_default())
-        }
+        StockShape::FromModel { .. } => Body::on_mesh(dex, &model::world_facets(world, &e).unwrap_or_default()),
         _ => Body::on_floor(dex, loc.pos.z),
     })
 }
 
 /// The setup's stock as a field body over `dex`'s lattice (the module
 /// law).
-fn first_field(
-    world: &World,
-    setup: Option<&str>,
-    dex: &Dexel,
-    band: u32,
-) -> Result<FieldBody, String> {
+fn first_field(world: &World, setup: Option<&str>, dex: &Dexel, band: u32) -> Result<FieldBody, String> {
     use crate::{model, stock::StockShape};
     let name = crate::setup::stock_entity_name(world, setup);
-    let e =
-        model::find_by_name(world, &name).ok_or_else(|| format!("no stock '{name}' to carry"))?;
+    let e = model::find_by_name(world, &name).ok_or_else(|| format!("no stock '{name}' to carry"))?;
     let shape = model::stock_def_of(world, &e).ok_or("the stock entity lost its shape")?;
-    let (shape, loc) =
-        crate::stock_follow::sim_frame(&shape, model::transform_of(world, &e).unwrap_or_default())?;
+    let (shape, loc) = crate::stock_follow::sim_frame(&shape, model::transform_of(world, &e).unwrap_or_default())?;
     let lat = lattice_of_grid(dex);
     match shape {
         StockShape::Box { .. } => FieldBody::block(lat, loc.pos.z, dex.stock_z, band),
-        StockShape::FromModel { .. } => FieldBody::mesh(
-            lat,
-            &model::world_facets(world, &e).unwrap_or_default(),
-            band,
-        ),
+        StockShape::FromModel { .. } => FieldBody::mesh(lat, &model::world_facets(world, &e).unwrap_or_default(), band),
         StockShape::Cylinder { .. } => return Err(FIELD_CARRY_SHAPE_REFUSAL.into()),
     }
     .map_err(|e| e.to_string())
@@ -186,8 +169,7 @@ pub(crate) fn first_held(world: &World, setup: Option<&str>, min_r: f64) -> Resu
     let dex = stock_grid(world, setup, min_r)?;
     match engine() {
         Backend::Column => Ok(Held::Plain(Stock::Column(dex))),
-        Backend::Field { band } => first_field(world, setup, &dex, band)
-            .map(|f| Held::Carried(CarriedStock::Field(Box::new(f)))),
+        Backend::Field { band } => first_field(world, setup, &dex, band).map(|f| Held::Carried(CarriedStock::Field(Box::new(f)))),
     }
 }
 
@@ -196,11 +178,7 @@ pub(crate) fn first_held(world: &World, setup: Option<&str>, min_r: f64) -> Resu
 ///
 /// # Errors
 /// As [`first_held`], and a stock entity that cannot be read as a body.
-pub(crate) fn first_carried(
-    world: &World,
-    setup: Option<&str>,
-    min_r: f64,
-) -> Result<CarriedStock, String> {
+pub(crate) fn first_carried(world: &World, setup: Option<&str>, min_r: f64) -> Result<CarriedStock, String> {
     first_held(world, setup, min_r)?.into_carried(world, setup)
 }
 
@@ -218,14 +196,8 @@ pub(crate) struct ElectrodeAtom {
 impl ElectrodeAtom {
     pub(crate) fn of(tool: &crate::tools::Tool, gap: f64) -> Self {
         let (hx, hy) = camcraft_tools::electrode::half_sizes(tool);
-        let outline = camcraft_tools::electrode::outline(tool)
-            .map(<[_]>::to_vec)
-            .unwrap_or_default();
-        Self {
-            half: [hx, hy],
-            gap,
-            outline,
-        }
+        let outline = camcraft_tools::electrode::outline(tool).map(<[_]>::to_vec).unwrap_or_default();
+        Self { half: [hx, hy], gap, outline }
     }
 }
 
@@ -242,33 +214,15 @@ impl Held {
 
     fn simulate_with(&mut self, ops: &[SimOp], drill: bool) -> Result<(), String> {
         match self {
-            Held::Plain(s) => {
-                if drill {
-                    s.simulate_drill(ops)
-                } else {
-                    s.simulate(ops)
-                }
-            }
-            Held::Carried(c) => {
-                if drill {
-                    c.simulate_drill(ops)
-                } else {
-                    c.simulate(ops)
-                }
-            }
+            Held::Plain(s) => if drill { s.simulate_drill(ops) } else { s.simulate(ops) },
+            Held::Carried(c) => if drill { c.simulate_drill(ops) } else { c.simulate(ops) },
         }
         .map_err(|e| e.to_string())
     }
 
     /// Burn a sinker electrode's box atom (#541) into the column grid;
     /// the field engine has no box atom and refuses by name.
-    pub(crate) fn simulate_box(
-        &mut self,
-        moves: &[crate::cl::Move],
-        hx: f64,
-        hy: f64,
-        gap: f64,
-    ) -> Result<(), String> {
+    pub(crate) fn simulate_box(&mut self, moves: &[crate::cl::Move], hx: f64, hy: f64, gap: f64) -> Result<(), String> {
         let dex = match self {
             Held::Plain(Stock::Column(d)) => d,
             Held::Carried(CarriedStock::Column(b)) => &mut b.dex,
@@ -281,12 +235,7 @@ impl Held {
 
     /// Burn a sinker body electrode's outline atom (#1152) into the
     /// column grid; the field engine has none and refuses by name.
-    pub(crate) fn simulate_outline(
-        &mut self,
-        moves: &[crate::cl::Move],
-        outline: &[[f64; 2]],
-        gap: f64,
-    ) -> Result<(), String> {
+    pub(crate) fn simulate_outline(&mut self, moves: &[crate::cl::Move], outline: &[[f64; 2]], gap: f64) -> Result<(), String> {
         let dex = match self {
             Held::Plain(Stock::Column(d)) => d,
             Held::Carried(CarriedStock::Column(b)) => &mut b.dex,
@@ -309,11 +258,7 @@ impl Held {
 
     /// The stock as carried stock: a plain column grid takes its floor
     /// from `origin`'s stock entity ([`first_body`]).
-    pub(crate) fn into_carried(
-        self,
-        world: &World,
-        origin: Option<&str>,
-    ) -> Result<CarriedStock, String> {
+    pub(crate) fn into_carried(self, world: &World, origin: Option<&str>) -> Result<CarriedStock, String> {
         match self {
             Held::Plain(Stock::Column(d)) => first_body(world, origin, d).map(CarriedStock::Column),
             Held::Plain(Stock::Field(_)) => Err(PLAIN_FIELD_REFUSAL.into()),
@@ -331,8 +276,7 @@ impl Held {
     ) -> Result<Deviation, String> {
         let body = match self {
             Held::Plain(Stock::Column(d)) => {
-                let mut dev =
-                    crate::stock_sim::deviate(d, facets, tol).map_err(|e| e.to_string())?;
+                let mut dev = crate::stock_sim::deviate(d, facets, tol).map_err(|e| e.to_string())?;
                 credit(&mut dev, d);
                 return Ok(dev);
             }
@@ -340,17 +284,12 @@ impl Held {
             Held::Carried(CarriedStock::Column(b)) => std::borrow::Cow::Borrowed(b),
             Held::Carried(CarriedStock::Field(f)) => std::borrow::Cow::Owned(f.body()?),
         };
-        body.deviate_with_top_credit(facets, tol, credit)
-            .map_err(|e| e.to_string())
+        body.deviate_with_top_credit(facets, tol, credit).map_err(|e| e.to_string())
     }
 
     /// The verdict and the tops the viewer draws (a carried body's
     /// `display`: a column cut through is air, not a sheet).
-    pub(crate) fn verdict(
-        self,
-        facets: &[Triangle],
-        tol: f64,
-    ) -> Result<(Deviation, Dexel), String> {
+    pub(crate) fn verdict(self, facets: &[Triangle], tol: f64) -> Result<(Deviation, Dexel), String> {
         match self {
             Held::Plain(Stock::Column(d)) => {
                 let dev = crate::stock_sim::deviate(&d, facets, tol).map_err(|e| e.to_string())?;

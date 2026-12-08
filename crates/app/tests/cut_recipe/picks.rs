@@ -49,10 +49,7 @@ fn refuses_command(which: Pick, at: Point2) {
         .err()
         .unwrap_or_else(|| panic!("{which:?} pick refused"))
         .to_string();
-    assert!(
-        err.contains("Box contour") && err.contains("saved geometry"),
-        "{which:?}: {err}"
-    );
+    assert!(err.contains("Box contour") && err.contains("saved geometry"), "{which:?}: {err}");
     assert!(model::find_by_name(&world, "New").is_none());
 }
 
@@ -70,35 +67,19 @@ fn cut_recipe_refuses_a_saved_contour_exit_point() {
 fn cut_recipe_applies_a_contour_without_saved_picks() {
     let (world, mut history) = job();
     let recipe = contour_recipe(None);
-    let cmd =
-        ApplyCutRecipe::new(&world, &recipe, "New", SrcRef::Stock).expect("no picks: applies");
+    let cmd = ApplyCutRecipe::new(&world, &recipe, "New", SrcRef::Stock).expect("no picks: applies");
     history.execute(&world, cmd);
     assert!(model::find_by_name(&world, "New").is_some());
 }
 
 fn refuses_mcp(which: Pick, at: [f64; 2]) {
-    let dir = std::env::temp_dir().join(format!(
-        "camcraft-recipe-pick-{}-{}",
-        which.key(),
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("camcraft-recipe-pick-{}-{}", which.key(), std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    let lib = dir
-        .join("recipes.camrecipes")
-        .to_string_lossy()
-        .into_owned();
+    let lib = dir.join("recipes.camrecipes").to_string_lossy().into_owned();
     let mut server = Server::new();
-    ok(
-        &mut server,
-        "set_stock",
-        json!({"box": {"dx": 60.0, "dy": 40.0, "dz": 20.0}}),
-    );
+    ok(&mut server, "set_stock", json!({"box": {"dx": 60.0, "dy": 40.0, "dz": 20.0}}));
     ok(&mut server, "add_tool", json!({"catalog": TOOL}));
-    ok(
-        &mut server,
-        "add_operation",
-        json!({"kind": "Contour", "tool": TOOL, "name": "C"}),
-    );
+    ok(&mut server, "add_operation", json!({"kind": "Contour", "tool": TOOL, "name": "C"}));
     let patch = json!({"name": "C", "params": {"picks": {which.key(): [at]}}});
     ok(&mut server, "edit_operation", patch);
     ok(
@@ -113,10 +94,7 @@ fn refuses_mcp(which: Pick, at: [f64; 2]) {
     );
     assert_eq!(refused["isError"], json!(true), "{which:?}: {refused}");
     let text = refused["content"][0]["text"].as_str().expect("error text");
-    assert!(
-        text.contains("Box contour") && text.contains("saved geometry"),
-        "{which:?}: {text}"
-    );
+    assert!(text.contains("Box contour") && text.contains("saved geometry"), "{which:?}: {text}");
     let job = ok(&mut server, "get_job", json!({}));
     assert!(
         !job["operations"]

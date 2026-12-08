@@ -27,10 +27,8 @@ pub(super) fn core_tool(tool: &Tool, params: &OpParams) -> Option<Tool> {
     }
     let core = super::tool_law::cutting_radius(tool).ok()?;
     let diameter = core * 2.0;
-    (diameter.is_finite() && diameter > 0.0 && diameter < tool.diameter).then(|| Tool {
-        diameter,
-        ..tool.clone()
-    })
+    (diameter.is_finite() && diameter > 0.0 && diameter < tool.diameter)
+        .then(|| Tool { diameter, ..tool.clone() })
 }
 
 /// Drop each `Gouge` in `warns` that the same laws, run with the tap's
@@ -57,9 +55,7 @@ pub(super) fn acquit(
     if !warns.iter().any(|w| matches!(w, Warning::Gouge { .. })) {
         return;
     }
-    let Some(core) = core_tool(tool, params) else {
-        return;
-    };
+    let Some(core) = core_tool(tool, params) else { return };
     let at_core = judge(&core);
     let dropped: Vec<usize> = warns
         .iter()

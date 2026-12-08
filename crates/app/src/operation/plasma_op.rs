@@ -13,14 +13,14 @@ use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Triangle;
 use crate::geometry::slice;
 use crate::machining2d::GenError;
-use crate::plasma::{PlasmaParams, SMALL_HOLE_DIA, SMALL_HOLE_FEED, plasma_profile_on_plate};
+use crate::plasma::{plasma_profile_on_plate, PlasmaParams, SMALL_HOLE_DIA, SMALL_HOLE_FEED};
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
 
-use super::ResolvedHeights;
 use super::kinds::Carried;
 use super::material::FOOTPRINT_SAMPLES;
 use super::types::{OpParams, PlasmaComp, PlasmaOp};
+use super::ResolvedHeights;
 
 /// The plasma draft: the carried heights (plate top and bottom), the
 /// torch's own kerf, computer compensation, arc leads of 5 mm in and
@@ -55,13 +55,7 @@ pub(super) fn seed_plasma_profile(c: &Carried) -> OpParams {
 ///
 /// `model_excess` is how much coarser than promised the model the part
 /// silhouette is read from is (#1053): the kerf law gives it back.
-pub fn plasma_params(
-    op: &PlasmaOp,
-    tool: &Tool,
-    hs: &ResolvedHeights,
-    model_excess: f64,
-    file_tolerance: bool,
-) -> Result<PlasmaParams, GenError> {
+pub fn plasma_params(op: &PlasmaOp, tool: &Tool, hs: &ResolvedHeights, model_excess: f64, file_tolerance: bool) -> Result<PlasmaParams, GenError> {
     if tool.kind != ToolKind::Torch {
         return Err(GenError::Invalid(format!(
             "a plasma profile mounts a plasma torch, not a {} - its diameter is the kerf width",
@@ -72,9 +66,7 @@ pub fn plasma_params(
         return Err(GenError::Invalid(why));
     }
     let (Some(top), Some(bottom)) = (hs.top, hs.bottom) else {
-        return Err(GenError::Invalid(
-            "plasma profile: the plate's top and bottom must both resolve".into(),
-        ));
+        return Err(GenError::Invalid("plasma profile: the plate's top and bottom must both resolve".into()));
     };
     if !(top.is_finite() && bottom.is_finite()) || bottom > top {
         return Err(GenError::Invalid(format!(
@@ -125,11 +117,8 @@ pub(super) fn generate_plasma(
     let part = if facets.is_empty() {
         Region::empty()
     } else {
-        slice::project(facets, FOOTPRINT_SAMPLES).map_err(|e| {
-            GenError::Invalid(format!(
-                "plasma profile: the part's silhouette is unreadable: {e}"
-            ))
-        })?
+        slice::project(facets, FOOTPRINT_SAMPLES)
+            .map_err(|e| GenError::Invalid(format!("plasma profile: the part's silhouette is unreadable: {e}")))?
     };
     let (loops, chains) = match picks {
         Some(geom) => geom,
@@ -148,23 +137,14 @@ pub(super) fn generate_plasma(
 /// tool that is no torch, and for sane leads.
 #[must_use]
 pub fn torch_leads_refusal(params: &OpParams, tool: Option<&Tool>) -> Option<String> {
-    let OpParams::PlasmaProfile(op) = params else {
-        return None;
-    };
-    let torch = tool
-        .filter(|t| t.kind == ToolKind::Torch)
-        .map(|t| t.diameter);
+    let OpParams::PlasmaProfile(op) = params else { return None };
+    let torch = tool.filter(|t| t.kind == ToolKind::Torch).map(|t| t.diameter);
     op.leads_refusal_with(torch)
 }
 
 /// [`torch_leads_refusal`] with the op's tool read from the world by
 /// name: the command door of every make, edit and re-tool.
-pub fn torch_gate(
-    world: &flecs_ecs::prelude::World,
-    params: &OpParams,
-    tool: &str,
-) -> Result<(), String> {
-    let def =
-        crate::model::find_by_name(world, tool).and_then(|e| crate::model::tool_of(world, &e));
+pub fn torch_gate(world: &flecs_ecs::prelude::World, params: &OpParams, tool: &str) -> Result<(), String> {
+    let def = crate::model::find_by_name(world, tool).and_then(|e| crate::model::tool_of(world, &e));
     torch_leads_refusal(params, def.as_ref()).map_or(Ok(()), Err)
 }

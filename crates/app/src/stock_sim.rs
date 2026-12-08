@@ -14,45 +14,37 @@ pub use camcraft_sim::stock_sim::*;
 #[path = "stock_sim_rotary.rs"]
 pub mod rotary;
 pub use rotary::{
-    ROTARY_KIND_UNMEASURED, ROTARY_VERDICT_REFUSAL, rotary_kind_lift, rotary_pose_tol,
-    simulate_rotary_slice,
+    rotary_kind_lift, rotary_pose_tol, simulate_rotary_slice, ROTARY_KIND_UNMEASURED, ROTARY_VERDICT_REFUSAL,
 };
 
 // The lathe clause (#19): the nose and the spindle in the plan, the
 // blade's refusal, the verdict's refusal.
 #[path = "stock_sim_lathe.rs"]
 pub mod lathe;
-pub use lathe::{LATHE_HELIX_REFUSAL, LATHE_THREAD_REFUSAL, LATHE_VERDICT_REFUSAL, LathePlan};
+pub use lathe::{LathePlan, LATHE_HELIX_REFUSAL, LATHE_THREAD_REFUSAL, LATHE_VERDICT_REFUSAL};
 
 // The carry across setups (#317): the machined body moved into the
 // next setup's frame through the transform between the two.
 #[path = "stock_sim_carry.rs"]
 pub mod carry;
 // The stock as the walk holds it, and the engine that carries it (#637).
-#[path = "stock_sim_breaks.rs"]
-pub mod breaks;
 #[path = "stock_sim_held.rs"]
 pub mod held;
+#[path = "stock_sim_breaks.rs"]
+pub mod breaks;
 // #1595: the marks an Engrave or Trace on the part declares.
 #[path = "stock_sim_marks.rs"]
 mod marks;
 // The wire clause (#1110): a wire cut stays out of the plan, by name.
-#[path = "stock_sim_waterjet.rs"]
-pub mod waterjet;
 #[path = "stock_sim_wire.rs"]
 pub mod wire;
+#[path = "stock_sim_waterjet.rs"]
+pub mod waterjet;
 pub use carry::{
-    CARRY_MACHINE_CHANGE_REFUSAL, CARRY_MACHINE_REFUSAL, carry_machine_refusal, incoming_body,
-    machine_kind_name,
+    CARRY_MACHINE_CHANGE_REFUSAL, CARRY_MACHINE_REFUSAL, carry_machine_refusal, incoming_body, machine_kind_name,
 };
-pub use held::{
-    CARRY_ENGINE_ENV, CARRY_ENGINE_SWITCH_HONOURED, FIELD_CARRY_SHAPE_REFUSAL,
-    engine as carry_engine,
-};
-pub use held::{
-    engine_from_switch as carry_engine_from_switch, engine_note as carry_engine_note,
-    with_engine as with_carry_engine,
-};
+pub use held::{CARRY_ENGINE_ENV, CARRY_ENGINE_SWITCH_HONOURED, FIELD_CARRY_SHAPE_REFUSAL, engine as carry_engine};
+pub use held::{engine_from_switch as carry_engine_from_switch, engine_note as carry_engine_note, with_engine as with_carry_engine};
 
 use crate::geometry::Triangle;
 
@@ -65,7 +57,7 @@ pub use grid::stock_grid;
 // The plan both the verdict and the field eye walk (#2528 split).
 #[path = "stock_sim_plan.rs"]
 mod plan;
-pub(crate) use plan::{Planned, bull_corner, plan_program, plan_program_until_ungenerated};
+pub(crate) use plan::{bull_corner, plan_program, plan_program_until_ungenerated, Planned};
 
 /// Simulate the whole document's program: the operations in posting
 /// order (through [`crate::posting::program_ops`] - so what the sim
@@ -76,7 +68,9 @@ pub(crate) use plan::{Planned, bull_corner, plan_program, plan_program_until_ung
 /// shifts; the stock grid is built on that same frame. Refusals name
 /// their reason (an op that never generated, a rotated stock, a grid
 /// too fine) and change nothing.
-pub fn simulate_document(world: &flecs_ecs::prelude::World) -> Result<ProgramSim, String> {
+pub fn simulate_document(
+    world: &flecs_ecs::prelude::World,
+) -> Result<ProgramSim, String> {
     let (dev, display, _) = simulate_program(world, false)?;
     let surface = display.surface(&color_classes(&dev));
     Ok(ProgramSim { dev, surface })
@@ -118,23 +112,11 @@ fn simulate_program(
     let (mut dev, display) = walked.held.verdict(&model_facets, tol)?;
     // #303: the op owns its break - a chamfer's or deburr's declared
     // bevel is part of the finished part, judged by its own depth.
-    let breaks = breaks::program_breaks(
-        world,
-        &planned,
-        walked.spanned,
-        &walked.frame,
-        &model_facets,
-        tol,
-    );
+    let breaks = breaks::program_breaks(world, &planned, walked.spanned, &walked.frame, &model_facets, tol);
     credit_breaks(&mut dev, &display, &model_facets, &breaks);
     // #1595: and its mark - an Engrave's or Trace's own sweep, within
     // the budget the operation's own law holds it to.
-    credit_marks(
-        &mut dev,
-        &display,
-        &model_facets,
-        &marks::program_marks(world, &planned, walked.spanned, &walked.frame),
-    );
+    credit_marks(&mut dev, &display, &model_facets, &marks::program_marks(world, &planned, walked.spanned, &walked.frame));
     // #2400: declared pocket/slot corner reliefs, bounded by cutter radius and cut floor.
     let reliefs = program_corner_reliefs(world, &planned, walked.spanned, &walked.frame);
     credit_corner_reliefs(&mut dev, &display, &model_facets, &reliefs);
@@ -218,9 +200,7 @@ pub(crate) fn part_facets(world: &flecs_ecs::prelude::World) -> Result<Vec<Trian
     }
     let mut setups: Vec<Option<String>> = Vec::new();
     for (_, e) in crate::setup::operation_order(world) {
-        let Some(op) = crate::model::operation_of(world, &e) else {
-            continue;
-        };
+        let Some(op) = crate::model::operation_of(world, &e) else { continue };
         if op.suppressed {
             continue;
         }
@@ -252,13 +232,11 @@ fn part_facets_as_modelled(world: &flecs_ecs::prelude::World) -> Vec<Triangle> {
         }
         let tris = model::facets_of(world, &e).unwrap_or_default();
         let l = model::transform_of(world, &e).unwrap_or_default();
-        model_facets.extend(tris.iter().map(|t| {
-            Triangle::new(
-                transform_point(t.a, l.pos, l.rot),
-                transform_point(t.b, l.pos, l.rot),
-                transform_point(t.c, l.pos, l.rot),
-            )
-        }));
+        model_facets.extend(tris.iter().map(|t| Triangle::new(
+            transform_point(t.a, l.pos, l.rot),
+            transform_point(t.b, l.pos, l.rot),
+            transform_point(t.c, l.pos, l.rot),
+        )));
     }
     model_facets
 }

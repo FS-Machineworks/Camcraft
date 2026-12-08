@@ -28,9 +28,7 @@ impl Grid {
             return Err(format!("grid cell must be finite and positive, got {cell}"));
         }
         if !pad.is_finite() || pad < 0.0 {
-            return Err(format!(
-                "grid pad must be finite and non-negative, got {pad}"
-            ));
+            return Err(format!("grid pad must be finite and non-negative, got {pad}"));
         }
         let Some((lo, hi)) = region.bounds() else {
             return Err("expected region is empty".into());
@@ -41,9 +39,7 @@ impl Grid {
         let y1 = (hi.y + pad).ceil();
         let w = ((x1 - x0) / cell).ceil().max(1.0) as usize;
         let h = ((y1 - y0) / cell).ceil().max(1.0) as usize;
-        let total = w
-            .checked_mul(h)
-            .ok_or_else(|| "grid size overflow".to_string())?;
+        let total = w.checked_mul(h).ok_or_else(|| "grid size overflow".to_string())?;
         if total > MAX_CELLS {
             return Err(format!("grid {w}x{h} ({total} cells) exceeds {MAX_CELLS}"));
         }

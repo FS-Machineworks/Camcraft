@@ -109,47 +109,14 @@ mod tests {
 
     #[test]
     fn every_located_kind_names_its_move_and_the_unjudged_note_names_none() {
-        assert_eq!(
-            moves_named(&Warning::Crossing { moves: [3, 9] }),
-            [Some(3), Some(9)]
-        );
-        assert_eq!(
-            first_move(&Warning::ShankHit { at: 84, part: true }),
-            Some(84)
-        );
+        assert_eq!(moves_named(&Warning::Crossing { moves: [3, 9] }), [Some(3), Some(9)]);
+        assert_eq!(first_move(&Warning::ShankHit { at: 84, part: true }), Some(84));
         assert_eq!(first_move(&Warning::RapidInStock { at: 2 }), Some(2));
-        assert_eq!(
-            first_move(&Warning::FixtureHit {
-                at: 5,
-                fixture_part: FixturePart::Holder
-            }),
-            Some(5)
-        );
+        assert_eq!(first_move(&Warning::FixtureHit { at: 5, fixture_part: FixturePart::Holder }), Some(5));
         // #460: a lathe holder rubbing the stock names its move too.
-        assert_eq!(
-            moves_named(&Warning::HolderHit {
-                at: 11,
-                part: true,
-                short_mm: 0.4
-            }),
-            [Some(11), None]
-        );
-        assert_eq!(
-            first_move(&Warning::Envelope {
-                at: 7,
-                gouge_mm: 0.1,
-                rest_mm: 0.0
-            }),
-            Some(7)
-        );
-        assert_eq!(
-            moves_named(&Warning::RestUnjudged {
-                at: 0,
-                cells: 1,
-                claims: 1
-            }),
-            [None, None]
-        );
+        assert_eq!(moves_named(&Warning::HolderHit { at: 11, part: true, short_mm: 0.4 }), [Some(11), None]);
+        assert_eq!(first_move(&Warning::Envelope { at: 7, gouge_mm: 0.1, rest_mm: 0.0 }), Some(7));
+        assert_eq!(moves_named(&Warning::RestUnjudged { at: 0, cells: 1, claims: 1 }), [None, None]);
     }
 
     #[test]
@@ -157,40 +124,21 @@ mod tests {
         let w = [
             Warning::Gouge { at: 1 },
             Warning::Crossing { moves: [3, 99] },
-            Warning::ShankHit {
-                at: usize::MAX,
-                part: false,
-            },
+            Warning::ShankHit { at: usize::MAX, part: false },
         ];
         assert_eq!(warned_mask(&w, 5), vec![false, true, false, true, false]);
-        assert!(
-            warned_mask(&[], 5).is_empty(),
-            "a clean path allocates nothing"
-        );
+        assert!(warned_mask(&[], 5).is_empty(), "a clean path allocates nothing");
         assert!(warned_mask(&w, 0).is_empty(), "an empty path marks nothing");
-        assert!(
-            warned_mask(&[Warning::Gouge { at: 9 }], 3).is_empty(),
-            "all out of range"
-        );
+        assert!(warned_mask(&[Warning::Gouge { at: 9 }], 3).is_empty(), "all out of range");
     }
 
     #[test]
     fn the_focus_is_the_move_midpoint_and_refuses_past_the_end() {
-        let m = Move::new(
-            MoveKind::Feed,
-            Point3::new(0.0, 0.0, -1.0),
-            Point3::new(10.0, 4.0, -3.0),
-            Some(500.0),
-        );
+        let m = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, -1.0), Point3::new(10.0, 4.0, -3.0), Some(500.0));
         let f = move_focus(&[m], 0).map(|p| (p.x, p.y, p.z));
         assert_eq!(f, Some((5.0, 2.0, -2.0)));
         assert!(move_focus(&[m], 1).is_none());
-        let bad = Move::new(
-            MoveKind::Feed,
-            Point3::new(f64::NAN, 0.0, 0.0),
-            Point3::new(1.0, 0.0, 0.0),
-            None,
-        );
+        let bad = Move::new(MoveKind::Feed, Point3::new(f64::NAN, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), None);
         assert!(move_focus(&[bad], 0).is_none());
     }
 }

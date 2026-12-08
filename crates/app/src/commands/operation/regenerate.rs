@@ -110,13 +110,7 @@ impl RegenerateBatch {
     #[must_use]
     pub fn new(world: &World) -> Self {
         let cap = crate::setup::operation_order(world).len().max(1);
-        Self {
-            parts: Vec::new(),
-            skipped: Vec::new(),
-            rounds: 0,
-            cap,
-            done: false,
-        }
+        Self { parts: Vec::new(), skipped: Vec::new(), rounds: 0, cap, done: false }
     }
 
     /// Stage the next round against the world with the earlier rounds'
@@ -174,10 +168,7 @@ impl RegenerateBatch {
             applied += 1;
         }
         if current {
-            current = round
-                .0
-                .iter()
-                .all(|(_, r)| r.as_ref().map_or(true, |p| p.still_current(world)));
+            current = round.0.iter().all(|(_, r)| r.as_ref().map_or(true, |p| p.still_current(world)));
         }
         for part in self.parts[..applied].iter().rev() {
             part.invert(world);
@@ -196,12 +187,7 @@ impl RegenerateBatch {
     /// refuses it anyway.
     #[must_use]
     pub fn finish(self, world: &World) -> RegenerateAll {
-        let RegenerateBatch {
-            parts,
-            mut skipped,
-            rounds,
-            ..
-        } = self;
+        let RegenerateBatch { parts, mut skipped, rounds, .. } = self;
         for part in &parts {
             part.apply(world);
         }
@@ -209,10 +195,7 @@ impl RegenerateBatch {
             if operation::status_of(world, &entity) == operation::OpStatus::Stale
                 && !skipped.iter().any(|(n, _)| *n == name)
             {
-                skipped.push((
-                    name,
-                    format!("still stale after {rounds} regeneration round(s)"),
-                ));
+                skipped.push((name, format!("still stale after {rounds} regeneration round(s)")));
             }
         }
         for part in parts.iter().rev() {

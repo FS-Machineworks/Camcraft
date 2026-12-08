@@ -47,20 +47,12 @@ const SLACK: f64 = 1e-6;
 /// material's row alone - the running feed speaks for a different
 /// material there.
 #[must_use]
-pub fn rated_feed(
-    tool: &Tool,
-    material: Option<WorkMaterial>,
-    document: Option<WorkMaterial>,
-) -> Option<f64> {
+pub fn rated_feed(tool: &Tool, material: Option<WorkMaterial>, document: Option<WorkMaterial>) -> Option<f64> {
     let usable = |f: f64| (f.is_finite() && f > 0.0).then_some(f);
     let Some(row) = crate::cutting_rows::row_in(tool, material) else {
         return usable(tool.feed);
     };
-    let running = if material == document {
-        usable(tool.feed)
-    } else {
-        None
-    };
+    let running = if material == document { usable(tool.feed) } else { None };
     match (usable(row.feed), running) {
         (Some(r), Some(t)) => Some(r.min(t)),
         (r, t) => r.or(t),
@@ -86,17 +78,9 @@ pub fn seed_into(
         moved
     };
     match params {
-        OpParams::Drill {
-            feed, plunge_feed, ..
-        } => set(feed, rated) | set(plunge_feed, rated),
-        OpParams::Thread {
-            feed, plunge_feed, ..
-        } => {
-            let plunge = if plunge_feed.is_finite() {
-                plunge_feed.min(rated)
-            } else {
-                rated
-            };
+        OpParams::Drill { feed, plunge_feed, .. } => set(feed, rated) | set(plunge_feed, rated),
+        OpParams::Thread { feed, plunge_feed, .. } => {
+            let plunge = if plunge_feed.is_finite() { plunge_feed.min(rated) } else { rated };
             set(feed, rated) | set(plunge_feed, plunge)
         }
         _ => false,
@@ -123,9 +107,7 @@ fn judged_feed(tool: &Tool, params: &OpParams, path: Option<&Toolpath>) -> Optio
                 .filter(|f| f.is_finite())
                 .reduce(f64::max)
         }
-        OpParams::Thread {
-            feed, plunge_feed, ..
-        } => Some(feed.max(*plunge_feed)),
+        OpParams::Thread { feed, plunge_feed, .. } => Some(feed.max(*plunge_feed)),
         _ => None,
     }
 }

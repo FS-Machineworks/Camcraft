@@ -28,10 +28,7 @@ pub(super) fn apply_includes(mut area: Region, ctx: &AreaCtx) -> Result<Region, 
         if ctx.family == Family::Clearing && b.difference(&area)?.area().abs() < AREA_EPS {
             let inside = match earlier {
                 None => "the area the operation already machines".to_owned(),
-                Some(k) => format!(
-                    "the area already machined or added by include boundary {}",
-                    k + 1
-                ),
+                Some(k) => format!("the area already machined or added by include boundary {}", k + 1),
             };
             return Err(GenError::Invalid(format!(
                 "include boundary {} lies wholly inside {inside} and {INCLUDE_ADDS_NOTHING} - an include adds area and never limits it; to keep the cut inside that loop, set it as the Boundary on the side that holds the loop (Side B, side 'outside', when the loop holds less of the operation's area than its outside), or exclude what must stay uncut",

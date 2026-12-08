@@ -56,18 +56,9 @@ pub(super) fn rotary_into(
     axis: Option<&crate::verify::RotaryAxis>,
 ) {
     let hits = match axis
-        .map(|a| verify::RotaryAxis {
-            origin: a.origin,
-            dir: a.dir,
-        })
-        .or_else(|| {
-            crate::multiaxis::axis::fit(part)
-                .ok()
-                .map(|ax| verify::RotaryAxis {
-                    origin: ax.origin,
-                    dir: [ax.dir.x, ax.dir.y, ax.dir.z],
-                })
-        }) {
+        .map(|a| verify::RotaryAxis { origin: a.origin, dir: a.dir })
+        .or_else(|| crate::multiaxis::axis::fit(part).ok().map(|ax| verify::RotaryAxis { origin: ax.origin, dir: [ax.dir.x, ax.dir.y, ax.dir.z] }))
+    {
         Some(ax) => verify::rotary_hits(
             path,
             &ax,
@@ -82,9 +73,7 @@ pub(super) fn rotary_into(
             },
         ),
         None => {
-            tracing::warn!(
-                "rotary verdict: no axis can be read for the radial law; the path is not judged clean"
-            );
+            tracing::warn!("rotary verdict: no axis can be read for the radial law; the path is not judged clean");
             path.moves
                 .iter()
                 .position(|m| m.kind != crate::cl::MoveKind::Rapid)

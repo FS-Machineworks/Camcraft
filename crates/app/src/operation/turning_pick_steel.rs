@@ -20,15 +20,11 @@ use super::turning_rapids::SignedMeridian;
 /// the nose. The holder, if modelled, has its own independent steel check.
 fn tool_bands(tool: &Tool) -> Result<Vec<(f64, f64, Reach, FixturePart)>, String> {
     let profile = crate::stock_sim::lathe::profile_of(tool).ok_or("no turning tool profile")?;
-    let (outline, round) = profile
-        .swept_outline(0.0, 0.0, 0.0, 0.0)
-        .map_err(|e| e.to_string())?;
+    let (outline, round) = profile.swept_outline(0.0, 0.0, 0.0, 0.0).map_err(|e| e.to_string())?;
     let span = |axis: usize| {
-        outline
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
-                (lo.min(p[axis] - round), hi.max(p[axis] + round))
-            })
+        outline.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+            (lo.min(p[axis] - round), hi.max(p[axis] + round))
+        })
     };
     let reach = |(x_lo, x_hi), half| Reach {
         x_lo,
@@ -72,8 +68,7 @@ pub(super) fn hits(
         return Ok(Vec::new());
     }
     let frame = Frame::about(part).map_err(|e| e.to_string())?;
-    let links = Links::of(params, path, &frame)
-        .ok_or("no turning pick path to check against the fixtures")?;
+    let links = Links::of(params, path, &frame).ok_or("no turning pick path to check against the fixtures")?;
     let sm = SignedMeridian::of(&frame, path);
     let boxes = turning
         .iter()
@@ -88,27 +83,16 @@ pub(super) fn hits(
         .collect::<Result<Vec<_>, _>>()?;
     let bands = tool_bands(tool)?;
     let mut hits = Vec::new();
-    for (i, m) in path
-        .moves
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| links.role(*i).is_some())
-    {
-        if m.arc.is_some() || !sm.in_plane(m.from, super::Z_TOL) || !sm.in_plane(m.to, super::Z_TOL)
-        {
-            return Err(
-                "cannot check a turning pick link outside the straight meridian path".into(),
-            );
+    for (i, m) in path.moves.iter().enumerate().filter(|(i, _)| links.role(*i).is_some()) {
+        if m.arc.is_some() || !sm.in_plane(m.from, super::Z_TOL) || !sm.in_plane(m.to, super::Z_TOL) {
+            return Err("cannot check a turning pick link outside the straight meridian path".into());
         }
         let (p, q) = (sm.sr(m.from), sm.sr(m.to));
         if let Some((_, _, _, band)) = bands.iter().find(|(z0, z1, reach, _)| {
             steel.iter().any(|(st, turns)| {
                 // A circular boring bar's full signed diameter already gives
                 // both extreme radii against spinning steel.
-                let revolved = Reach {
-                    y_hi: 0.0,
-                    ..*reach
-                };
+                let revolved = Reach { y_hi: 0.0, ..*reach };
                 let band = if *turns && tool.kind == ToolKind::Bore {
                     &revolved
                 } else {
@@ -122,10 +106,7 @@ pub(super) fn hits(
             } else {
                 *band
             };
-            hits.push(Warning::FixtureHit {
-                at: i,
-                fixture_part,
-            });
+            hits.push(Warning::FixtureHit { at: i, fixture_part });
         }
     }
     Ok(hits)
@@ -143,8 +124,7 @@ pub(crate) fn picked_tool_steel_hits(
     if picks(&op.params).is_none() || (steel.0.is_empty() && steel.1.is_empty()) {
         return Ok(Vec::new());
     }
-    let part =
-        super::material_of(world, op.setup.as_deref(), &op.src).map_err(|e| e.to_string())?;
+    let part = super::material_of(world, op.setup.as_deref(), &op.src).map_err(|e| e.to_string())?;
     hits(&op.params, path, &part.facets, tool, steel)
 }
 

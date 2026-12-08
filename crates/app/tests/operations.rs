@@ -17,35 +17,35 @@ mod common;
 #[path = "operations/finish_entry_refusal.rs"]
 mod finish_entry_refusal;
 // #5189 and its duplicate #5158: an opening under a declared hole is not a wall of it.
-#[path = "operations/chord_tolerance.rs"]
-mod chord_tolerance;
-#[path = "operations/coaxial_hole.rs"]
-mod coaxial_hole;
-#[path = "operations/flecs_module.rs"]
-mod flecs_module;
 #[path = "operations/hole_over_opening.rs"]
 mod hole_over_opening;
+#[path = "operations/coaxial_hole.rs"]
+mod coaxial_hole;
+#[path = "operations/chord_tolerance.rs"]
+mod chord_tolerance;
+#[path = "operations/flecs_module.rs"]
+mod flecs_module;
 #[path = "operations/rotary_contact.rs"]
 mod rotary_contact;
 #[path = "operations/rotary_flow_spiral.rs"]
 mod rotary_flow_spiral;
 // #4303: the 2D Contour finish sequence.
-#[path = "operations/carried_stock_depths.rs"]
-mod carried_stock_depths;
-#[path = "operations/contour_arc_lead_ramp.rs"]
-mod contour_arc_lead_ramp;
-#[path = "operations/contour_dive_carried.rs"]
-mod contour_dive_carried;
-#[path = "operations/contour_dive_carry_precision.rs"]
-mod contour_dive_carry_precision;
-#[path = "operations/contour_dive_stock.rs"]
-mod contour_dive_stock;
 #[path = "operations/contour_finish.rs"]
 mod contour_finish;
 #[path = "operations/slot_round_floor.rs"]
 mod slot_round_floor;
 #[path = "operations/thread_bore_mouth.rs"]
 mod thread_bore_mouth;
+#[path = "operations/contour_dive_stock.rs"]
+mod contour_dive_stock;
+#[path = "operations/contour_dive_carried.rs"]
+mod contour_dive_carried;
+#[path = "operations/carried_stock_depths.rs"]
+mod carried_stock_depths;
+#[path = "operations/contour_dive_carry_precision.rs"]
+mod contour_dive_carry_precision;
+#[path = "operations/contour_arc_lead_ramp.rs"]
+mod contour_arc_lead_ramp;
 // #1449 (third slice): the Slot's pre-drilled entry.
 #[path = "operations/predrilled_slot.rs"]
 mod predrilled_slot;
@@ -61,7 +61,7 @@ use camcraft_app::geometry::{IDENTITY_Q, Mesh, Point3, cube};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::model;
 use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef};
-use camcraft_app::schema::{Location, Operation, STOCK_NAME, ToolDef, Toolpath};
+use camcraft_app::schema::{Location, Operation, ToolDef, STOCK_NAME, Toolpath};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
@@ -83,10 +83,7 @@ fn at(x: f64, y: f64, z: f64) -> Location {
 
 /// Face parameters for the 60x60x20 box stock with a 4 mm cutter.
 fn face_params() -> OpParams {
-    OpParams::Face {
-        holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+    OpParams::Face { holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -120,8 +117,7 @@ fn contour_params() -> OpParams {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -150,9 +146,7 @@ fn slot_params() -> OpParams {
         plunge_feed: 200.0,
         climb: true,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
-        helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        helix_radius: 1.0, blend_turns: false, blend_radius: None,
         tilt: None,
         extend_start: 0.0,
         extend_end: 0.0,
@@ -165,13 +159,7 @@ fn slot_params() -> OpParams {
 /// rough already took the box away and nothing but the part stands
 /// for a leaning holder to meet.
 fn model_stock(world: &World, history: &mut History, source: &str) {
-    let cmd = SetStock::new(
-        world,
-        StockShape::FromModel {
-            source: source.into(),
-        },
-        Location::default(),
-    );
+    let cmd = SetStock::new(world, StockShape::FromModel { source: source.into() }, Location::default());
     history.execute(world, cmd.expect("from-model stock"));
 }
 
@@ -399,10 +387,7 @@ fn create_operation_validates_every_reference() {
             "O",
             "EM-0400-2FL",
             SrcRef::Stock,
-            OpParams::Face {
-                holes: Default::default(),
-                blend_turns: false,
-                blend_radius: None,
+            OpParams::Face { holes: Default::default(), blend_turns: false, blend_radius: None,
                 tilt: None,
                 stepover: f64::NAN,
                 clearance_z: Height::fixed(25.0),
@@ -474,10 +459,7 @@ fn edit_params_clears_the_stamp_not_the_cache() {
     let (world, mut history) = face_world();
     let first = cache(&world, "Face1").expect("generated").path;
 
-    let lower = OpParams::Face {
-        holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+    let lower = OpParams::Face { holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -647,20 +629,22 @@ fn prism_10x10x5() -> Mesh {
         Point3::new(5.0, 10.0, 5.0),
         Point3::new(0.0, 5.0, 5.0),
     );
-    Mesh::from_facets(vec![
-        Triangle::new(a, b, c),
-        Triangle::new(a, c, d),
-        Triangle::new(a1, c1, b1),
-        Triangle::new(a1, d1, c1),
-        Triangle::new(a, b, b1),
-        Triangle::new(a, b1, a1),
-        Triangle::new(b, c, c1),
-        Triangle::new(b, c1, b1),
-        Triangle::new(c, d, d1),
-        Triangle::new(c, d1, c1),
-        Triangle::new(d, a, a1),
-        Triangle::new(d, a1, d1),
-    ])
+    Mesh::from_facets(
+        vec![
+            Triangle::new(a, b, c),
+            Triangle::new(a, c, d),
+            Triangle::new(a1, c1, b1),
+            Triangle::new(a1, d1, c1),
+            Triangle::new(a, b, b1),
+            Triangle::new(a, b1, a1),
+            Triangle::new(b, c, c1),
+            Triangle::new(b, c1, b1),
+            Triangle::new(c, d, d1),
+            Triangle::new(c, d1, c1),
+            Triangle::new(d, a, a1),
+            Triangle::new(d, a1, d1),
+        ],
+    )
 }
 
 #[test]
@@ -791,11 +775,7 @@ fn an_entry_edit_marks_the_contour_stale_and_the_wall_regen_ramps() {
     // which no cached path carries any more (the regen stamped it with
     // the Helix digest) - Stale again, honestly, until a regen.
     assert!(history.undo(&world));
-    assert_eq!(
-        status(&world, "Contour1"),
-        OpStatus::Stale,
-        "derived, both ways"
-    );
+    assert_eq!(status(&world, "Contour1"), OpStatus::Stale, "derived, both ways");
     assert!(history.redo(&world));
     assert_eq!(status(&world, "Contour1"), OpStatus::Ok, "and exact");
 }
@@ -810,29 +790,8 @@ fn height_notes_only(world: &World) -> bool {
     use camcraft_app::operation::TOP_STOCK_WARNING;
     use camcraft_app::verify::Warning;
     let tp = cache(world, "Slot1").expect("cached");
-    let first_low = tp
-        .warnings
-        .iter()
-        .filter(|w| {
-            matches!(
-                w,
-                Warning::FirstTraverseLow {
-                    at: 0,
-                    fixture: false,
-                    ..
-                }
-            )
-        })
-        .count();
-    tp.path.notes.len() == 1
-        && tp
-            .path
-            .notes
-            .iter()
-            .filter(|n| n.starts_with(TOP_STOCK_WARNING))
-            .count()
-            == 1
-        && first_low == 1
+    let first_low = tp.warnings.iter().filter(|w| matches!(w, Warning::FirstTraverseLow { at: 0, fixture: false, .. })).count();
+    tp.path.notes.len() == 1 && tp.path.notes.iter().filter(|n| n.starts_with(TOP_STOCK_WARNING)).count() == 1 && first_low == 1
 }
 
 #[test]
@@ -847,8 +806,14 @@ fn an_entry_edit_marks_the_slot_stale_and_the_orbit_proves_itself() {
     box_stock(&world, &mut history, 60.0, 60.0, 20.0);
     history.execute(
         &world,
-        CreateOperation::new(&world, "Slot1", "EM-0600-4FL", SrcRef::Stock, slot_params())
-            .expect("create"),
+        CreateOperation::new(
+            &world,
+            "Slot1",
+            "EM-0600-4FL",
+            SrcRef::Stock,
+            slot_params(),
+        )
+        .expect("create"),
     );
     history.execute(
         &world,
@@ -856,18 +821,9 @@ fn an_entry_edit_marks_the_slot_stale_and_the_orbit_proves_itself() {
     );
     assert_eq!(status(&world, "Slot1"), OpStatus::Ok);
     let before = cache(&world, "Slot1").expect("cached").path;
-    assert!(
-        height_notes_only(&world),
-        "no entry fallback, only the independent height warnings: {:?}",
-        before.notes
-    );
+    assert!(height_notes_only(&world), "no entry fallback, only the independent height warnings: {:?}", before.notes);
     // An orbit descends; the planar arcs are the slot's wall lap (#2906).
-    let orbits = |p: &camcraft_app::cl::Toolpath| {
-        p.moves
-            .iter()
-            .filter(|m| m.arc.is_some() && m.from.z != m.to.z)
-            .count()
-    };
+    let orbits = |p: &camcraft_app::cl::Toolpath| p.moves.iter().filter(|m| m.arc.is_some() && m.from.z != m.to.z).count();
     assert_eq!(orbits(&before), 0, "Plunge means no orbit in the file");
 
     let mut edited = slot_params();
@@ -900,11 +856,7 @@ fn an_entry_edit_marks_the_slot_stale_and_the_orbit_proves_itself() {
         orbits(&after) > 0,
         "a channel this wide certifies the orbit - it must land"
     );
-    assert!(
-        height_notes_only(&world),
-        "a certified orbit adds no entry note; only the height warnings remain: {:?}",
-        after.notes
-    );
+    assert!(height_notes_only(&world), "a certified orbit adds no entry note; only the height warnings remain: {:?}", after.notes);
     assert_ne!(
         before.moves, after.moves,
         "the entry edit changed the path, not just the stamp"
@@ -912,11 +864,7 @@ fn an_entry_edit_marks_the_slot_stale_and_the_orbit_proves_itself() {
 
     // Undo re-derives in both directions, the contour's law unchanged.
     assert!(history.undo(&world));
-    assert_eq!(
-        status(&world, "Slot1"),
-        OpStatus::Stale,
-        "derived, both ways"
-    );
+    assert_eq!(status(&world, "Slot1"), OpStatus::Stale, "derived, both ways");
     assert!(history.redo(&world));
     assert_eq!(status(&world, "Slot1"), OpStatus::Ok, "and exact");
 }
@@ -958,10 +906,7 @@ fn a_reimport_with_unchanged_geometry_keeps_operations_ok() {
 
 /// Face parameters for the 10 x 10 x 5 solid the stock tests below cut.
 fn face_params_5() -> OpParams {
-    OpParams::Face {
-        holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+    OpParams::Face { holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(10.0),
@@ -1233,10 +1178,7 @@ fn stale_reason_names_a_height_whose_source_is_gone() {
         )
         .expect("box stock"),
     );
-    let params = OpParams::Face {
-        holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+    let params = OpParams::Face { holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::of(HeightReference::TopOfStock, 5.0),
@@ -1484,8 +1426,9 @@ fn the_shell_switch_sends_the_pocket_to_the_offset_engine() {
             unreachable!()
         };
         *s = shell;
-        let cmd = CreateOperation::new(&world, "P", "BN-0600", SrcRef::Entity("part".into()), p)
-            .expect("create op");
+        let cmd =
+            CreateOperation::new(&world, "P", "BN-0600", SrcRef::Entity("part".into()), p)
+                .expect("create op");
         history.execute(&world, cmd);
         let cmd = GenerateOperation::new(&world, "P").expect("generate op");
         history.execute(&world, cmd);
@@ -1593,16 +1536,8 @@ fn threaded_batch_matches_the_serial_loop_bit_for_bit() {
         history_b.execute(&world_b, part);
     }
     for name in &stale {
-        assert_eq!(
-            status(&world_a, name),
-            OpStatus::Ok,
-            "{name}: one batch converges"
-        );
-        assert_eq!(
-            status(&world_b, name),
-            OpStatus::Ok,
-            "{name}: the ordered loop converges"
-        );
+        assert_eq!(status(&world_a, name), OpStatus::Ok, "{name}: one batch converges");
+        assert_eq!(status(&world_b, name), OpStatus::Ok, "{name}: the ordered loop converges");
     }
 
     // Bit-for-bit: the path bytes, the warnings, and the stamps agree.
@@ -1627,24 +1562,13 @@ fn threaded_batch_matches_the_serial_loop_bit_for_bit() {
     // round runs sees the old paths; the finished command writes the same
     // bytes as the one-call batch.
     let (world_c, mut history_c) = build();
-    let before: Vec<_> = stale
-        .iter()
-        .map(|n| (cache(&world_c, n), status(&world_c, n)))
-        .collect();
+    let before: Vec<_> = stale.iter().map(|n| (cache(&world_c, n), status(&world_c, n))).collect();
     let mut stepped = RegenerateBatch::new(&world_c);
     while let Some(round) = stepped.next_round(&world_c) {
-        let after: Vec<_> = stale
-            .iter()
-            .map(|n| (cache(&world_c, n), status(&world_c, n)))
-            .collect();
+        let after: Vec<_> = stale.iter().map(|n| (cache(&world_c, n), status(&world_c, n))).collect();
         assert_eq!(after, before, "staging a round leaves the world untouched");
-        let finished = std::thread::spawn(move || round.finish())
-            .join()
-            .expect("the round's thread");
-        assert!(
-            stepped.still_current(&world_c, &finished),
-            "nothing changed while the round ran"
-        );
+        let finished = std::thread::spawn(move || round.finish()).join().expect("the round's thread");
+        assert!(stepped.still_current(&world_c, &finished), "nothing changed while the round ran");
         stepped.land(finished);
     }
     assert!(stepped.rounds() >= 1);
@@ -1653,16 +1577,8 @@ fn threaded_batch_matches_the_serial_loop_bit_for_bit() {
     assert_eq!(stepped.regenerated(), 3);
     history_c.execute(&world_c, stepped);
     for name in &stale {
-        assert_eq!(
-            status(&world_c, name),
-            OpStatus::Ok,
-            "{name}: the stepped batch converges"
-        );
-        assert_eq!(
-            cache(&world_c, name),
-            cache(&world_a, name),
-            "{name}: the stepped batch's path bytes"
-        );
+        assert_eq!(status(&world_c, name), OpStatus::Ok, "{name}: the stepped batch converges");
+        assert_eq!(cache(&world_c, name), cache(&world_a, name), "{name}: the stepped batch's path bytes");
         let e_a = model::find_by_name(&world_a, name).expect("op exists");
         let e_c = model::find_by_name(&world_c, name).expect("op exists");
         assert_eq!(
@@ -1674,11 +1590,7 @@ fn threaded_batch_matches_the_serial_loop_bit_for_bit() {
     // One undo step takes the whole stepped batch back.
     assert!(history_c.undo(&world_c));
     for name in &stale {
-        assert_eq!(
-            status(&world_c, name),
-            OpStatus::Stale,
-            "{name}: one undo restores the batch"
-        );
+        assert_eq!(status(&world_c, name), OpStatus::Stale, "{name}: one undo restores the batch");
     }
 }
 
@@ -1698,14 +1610,8 @@ fn a_regenerate_round_is_not_current_after_an_edit_of_its_operation() {
     if let OpParams::Face { stepover, .. } = &mut params {
         *stepover *= 0.5;
     }
-    history.execute(
-        &world,
-        EditOperationParams::new(&world, "Face1", params).expect("edit"),
-    );
-    assert!(
-        !batch.still_current(&world, &finished),
-        "the edit makes the round stale"
-    );
+    history.execute(&world, EditOperationParams::new(&world, "Face1", params).expect("edit"));
+    assert!(!batch.still_current(&world, &finished), "the edit makes the round stale");
 }
 
 #[test]
@@ -1855,10 +1761,7 @@ fn region_of_is_the_preview_of_what_generate_would_cut() {
         after: Default::default(),
         suppressed: false,
     };
-    assert_eq!(
-        operation::region_z(&world, None, None, &trace.params),
-        Some(10.0)
-    );
+    assert_eq!(operation::region_z(&world, None, None, &trace.params), Some(10.0));
     let region = operation::region_of(&world, &trace).expect("a box sections cleanly at 10 mm");
     assert_eq!(region.loops().len(), 1);
     // The section keeps the mesh's per-face triangle splits, so the ring
@@ -1881,10 +1784,7 @@ fn region_of_is_the_preview_of_what_generate_would_cut() {
     let face = Operation {
         tool: String::new(),
         src: SrcRef::Stock,
-        params: OpParams::Face {
-            holes: Default::default(),
-            blend_turns: false,
-            blend_radius: None,
+        params: OpParams::Face { holes: Default::default(), blend_turns: false, blend_radius: None,
             tilt: None,
             stepover: 3.0,
             clearance_z: Height::fixed(25.0),
@@ -1903,10 +1803,7 @@ fn region_of_is_the_preview_of_what_generate_would_cut() {
         after: Default::default(),
         suppressed: false,
     };
-    assert_eq!(
-        operation::region_z(&world, None, None, &face.params),
-        Some(19.5)
-    );
+    assert_eq!(operation::region_z(&world, None, None, &face.params), Some(19.5));
     assert!(
         !operation::region_of(&world, &face)
             .expect("footprint")
@@ -2003,10 +1900,7 @@ fn sel(entity: &str, feature: FeatureSel) -> SrcRef {
 }
 
 fn face_sel_params() -> OpParams {
-    OpParams::Face {
-        holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+    OpParams::Face { holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -2209,9 +2103,7 @@ fn pocket_refuses_an_open_run() {
     let op = Operation {
         tool: "EM-0600-4FL".into(),
         src: sel("part", open),
-        params: OpParams::Pocket {
-            pass_start: Default::default(),
-            rest: None,
+        params: OpParams::Pocket { pass_start: Default::default(), rest: None,
             blend_radius: None,
             links: camcraft_app::links::Links::PLANAR,
             tilt: None,
@@ -2454,13 +2346,9 @@ fn an_open_run_contours_on_its_air_side() {
     let (a, b) = (pts[0], pts[1]);
     let l = (b[0] - a[0]).hypot(b[1] - a[1]);
     let n = (-(b[1] - a[1]) / l, (b[0] - a[0]) / l);
-    let outside =
-        |x: f64, y: f64| !(-1e-9..=10.0 + 1e-9).contains(&x) || !(-1e-9..=10.0 + 1e-9).contains(&y);
+    let outside = |x: f64, y: f64| !(-1e-9..=10.0 + 1e-9).contains(&x) || !(-1e-9..=10.0 + 1e-9).contains(&y);
     let off = |e: [f64; 3]| {
-        let (p, q) = (
-            (e[0] + 3.0 * n.0, e[1] + 3.0 * n.1),
-            (e[0] - 3.0 * n.0, e[1] - 3.0 * n.1),
-        );
+        let (p, q) = ((e[0] + 3.0 * n.0, e[1] + 3.0 * n.1), (e[0] - 3.0 * n.0, e[1] - 3.0 * n.1));
         if outside(p.0, p.1) { p } else { q }
     };
     let ends = [off(a), off(b)];
@@ -2476,16 +2364,9 @@ fn an_open_run_contours_on_its_air_side() {
         .collect();
     assert_eq!(plunges.len(), levels.len());
     let start = plunges[0].to;
-    let first = ends
-        .iter()
-        .position(|e| near(start.x, start.y, *e))
-        .expect("the plunge enters at an offset end of the run");
+    let first = ends.iter().position(|e| near(start.x, start.y, *e)).expect("the plunge enters at an offset end of the run");
     for (lvl, m) in plunges.iter().enumerate() {
-        assert!(
-            near(m.to.x, m.to.y, ends[first]),
-            "plunge {lvl} enters at the same offset end: {:?}",
-            m.to
-        );
+        assert!(near(m.to.x, m.to.y, ends[first]), "plunge {lvl} enters at the same offset end: {:?}", m.to);
         assert_eq!(m.to.z, levels[lvl]);
     }
     for (lvl, &z) in levels.iter().enumerate() {
@@ -2494,21 +2375,14 @@ fn an_open_run_contours_on_its_air_side() {
             .iter()
             .filter(|m| m.kind == MoveKind::Feed && m.to.z == z)
             .collect();
-        assert_eq!(
-            feeds.len(),
-            1,
-            "one feed along the straight offset, level {lvl}"
-        );
+        assert_eq!(feeds.len(), 1, "one feed along the straight offset, level {lvl}");
         let last = feeds[0];
         assert!(
             near(last.to.x, last.to.y, ends[1 - first]),
             "the ride stops at the run's other offset end, never beyond: {:?}",
             last.to
         );
-        assert!(
-            outside(last.to.x, last.to.y),
-            "the tool centre stays off the part"
-        );
+        assert!(outside(last.to.x, last.to.y), "the tool centre stays off the part");
     }
     assert!(
         path.notes.iter().any(|s| s.contains("air side")),
@@ -2748,8 +2622,7 @@ fn a_closed_chain_routes_the_boundary_path_not_a_centerline() {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -2991,12 +2864,14 @@ fn bored_plate() -> camcraft_app::geometry::Mesh {
 /// side by the material score, not by a coin flip.
 fn scribed_sheet() -> camcraft_app::geometry::Mesh {
     let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
-    camcraft_app::geometry::Mesh::from_facets(vec![
-        Triangle::new(p(-30.0, -10.0), p(0.0, -10.0), p(0.0, 10.0)),
-        Triangle::new(p(-30.0, -10.0), p(0.0, 10.0), p(-30.0, 10.0)),
-        Triangle::new(p(0.0, -10.0), p(30.0, -10.0), p(30.0, 10.0)),
-        Triangle::new(p(0.0, -10.0), p(30.0, 10.0), p(0.0, 10.0)),
-    ])
+    camcraft_app::geometry::Mesh::from_facets(
+        vec![
+            Triangle::new(p(-30.0, -10.0), p(0.0, -10.0), p(0.0, 10.0)),
+            Triangle::new(p(-30.0, -10.0), p(0.0, 10.0), p(-30.0, 10.0)),
+            Triangle::new(p(0.0, -10.0), p(30.0, -10.0), p(30.0, 10.0)),
+            Triangle::new(p(0.0, -10.0), p(30.0, 10.0), p(0.0, 10.0)),
+        ],
+    )
 }
 
 /// The open half-runs of a `bored_plate` bore rim: long runs that hug
@@ -3572,8 +3447,7 @@ fn selection_notes_report_stitching_and_extension() {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -3624,8 +3498,7 @@ fn contour_at(side: Side, z: f64) -> OpParams {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -3822,14 +3695,8 @@ fn contour_outside_forces_outside_on_bore() {
         .err()
         .expect("an Outside ring around a bore stands in the plate - refused");
     let err = err.to_string();
-    assert!(
-        err.contains("meets its wall at no level below the part top"),
-        "{err}"
-    );
-    assert!(
-        err.contains("the cutter Outside this ring stands in the part material"),
-        "{err}"
-    );
+    assert!(err.contains("meets its wall at no level below the part top"), "{err}");
+    assert!(err.contains("the cutter Outside this ring stands in the part material"), "{err}");
     assert!(err.contains("set Side to Inside"), "{err}");
 }
 
@@ -4112,10 +3979,7 @@ fn drill_op_recognizes_from_the_model_then_machines_clean() {
             t
         })
         .expect("DR-0400 in catalog");
-    history.execute(
-        &world,
-        AddTool::new(&world, "DR-0400-16", dr4).expect("tool"),
-    );
+    history.execute(&world, AddTool::new(&world, "DR-0400-16", dr4).expect("tool"));
     let e = model::find_by_name(&world, "pblock").expect("part");
     let facets = model::facets_of(&world, &e).expect("mesh");
     let holes = drilling::recognize(&facets);
@@ -4186,21 +4050,11 @@ fn a_hole_deeper_than_the_drill_reaches_is_refused_by_name() {
         )
         .expect("create"),
     );
-    let err = GenerateOperation::new(&world, "Deep1")
-        .err()
-        .map(|e| e.to_string())
-        .unwrap_or_default();
-    for s in [
-        "132.202 mm deep from the stock surface",
-        "DR-0400",
-        "12.000 mm",
-    ] {
+    let err = GenerateOperation::new(&world, "Deep1").err().map(|e| e.to_string()).unwrap_or_default();
+    for s in ["132.202 mm deep from the stock surface", "DR-0400", "12.000 mm"] {
         assert!(err.contains(s), "the refusal names '{s}': {err:?}");
     }
-    assert!(
-        cache(&world, "Deep1").is_none(),
-        "a refused hole caches no path"
-    );
+    assert!(cache(&world, "Deep1").is_none(), "a refused hole caches no path");
 }
 
 #[test]
@@ -4245,10 +4099,7 @@ fn moving_the_part_marks_the_drill_op_stale_until_regen() {
         // the rapid onto R would cross it (issue #91, refused).
         let mut drill = catalog_tool("DR-0400");
         drill.flute_len = 20.0;
-        history.execute(
-            &world,
-            AddTool::new(&world, "DR-0400", drill).expect("tool"),
-        );
+        history.execute(&world, AddTool::new(&world, "DR-0400", drill).expect("tool"));
         let e = model::find_by_name(&world, "pblock").expect("part");
         let holes = drilling::recognize(&model::facets_of(&world, &e).expect("mesh"));
         history.execute(
@@ -4478,14 +4329,7 @@ fn ramp_flag_case(bottom_z: f64) {
         GenerateOperation::new(&world, "Ramp1").expect("regen"),
     );
     let t = cache(&world, "Ramp1").expect("cached").path;
-    assert!(
-        t.notes.len() == 1
-            && t.notes
-                .iter()
-                .all(|n| n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING)),
-        "a gentle tangent adds no entry note; only the Top/stock warning remains: {:?}",
-        t.notes
-    );
+    assert!(t.notes.len() == 1 && t.notes.iter().all(|n| n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING)), "a gentle tangent adds no entry note; only the Top/stock warning remains: {:?}", t.notes);
     assert_eq!(t.moves, base.moves, "silent skip means the same path");
 
     // Undo the regen, then the edit: the default flag is a digest
@@ -4494,10 +4338,7 @@ fn ramp_flag_case(bottom_z: f64) {
     assert_eq!(status(&world, "Ramp1"), OpStatus::Stale);
     history.undo(&world);
     assert_eq!(status(&world, "Ramp1"), OpStatus::Ok);
-    assert_eq!(
-        cache(&world, "Ramp1").expect("cached").path.moves,
-        base.moves
-    );
+    assert_eq!(cache(&world, "Ramp1").expect("cached").path.moves, base.moves);
 }
 
 #[test]
@@ -4554,16 +4395,12 @@ fn ladder_number_case(bottom_z: f64) {
         OpStatus::Stale,
         "the ladder byte rides the digest"
     );
-    history.execute(&world, GenerateOperation::new(&world, "L1").expect("regen"));
-    let t = cache(&world, "L1").expect("cached").path;
-    assert!(
-        t.notes.len() == 1
-            && t.notes
-                .iter()
-                .all(|n| n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING)),
-        "the inert word adds no note; only the Top/stock warning remains: {:?}",
-        t.notes
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "L1").expect("regen"),
     );
+    let t = cache(&world, "L1").expect("cached").path;
+    assert!(t.notes.len() == 1 && t.notes.iter().all(|n| n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING)), "the inert word adds no note; only the Top/stock warning remains: {:?}", t.notes);
     assert_eq!(t.moves, base.moves, "inert means the same path");
 
     // Two steps back lands on the unstamped digest again.
@@ -4632,36 +4469,17 @@ fn the_split_and_the_floors_generate_through_the_operation_layer() {
         ask
     };
     for (name, src, q) in [
-        (
-            "FP",
-            "plateau",
-            camcraft_app::finishing3d::FinishPattern::Parallel,
-        ),
-        (
-            "FS",
-            "plateau",
-            camcraft_app::finishing3d::FinishPattern::SteepShallow,
-        ),
-        (
-            "FF",
-            "plateau",
-            camcraft_app::finishing3d::FinishPattern::Flat,
-        ),
+        ("FP", "plateau", camcraft_app::finishing3d::FinishPattern::Parallel),
+        ("FS", "plateau", camcraft_app::finishing3d::FinishPattern::SteepShallow),
+        ("FF", "plateau", camcraft_app::finishing3d::FinishPattern::Flat),
     ] {
         history.execute(
             &world,
             CreateOperation::new(&world, name, "BN-0600", SrcRef::Entity(src.into()), pat(q))
                 .expect("create"),
         );
-        history.execute(
-            &world,
-            GenerateOperation::new(&world, name).expect("generate"),
-        );
-        assert_eq!(
-            status(&world, name),
-            OpStatus::Ok,
-            "{name} must seat and cut"
-        );
+        history.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+        assert_eq!(status(&world, name), OpStatus::Ok, "{name} must seat and cut");
     }
     let moves = |n: &str| cache(&world, n).expect("cached").path.moves;
     let (fp, fs) = (moves("FP"), moves("FS"));
@@ -4679,7 +4497,8 @@ fn the_split_and_the_floors_generate_through_the_operation_layer() {
     assert!(
         moves("FF")
             .iter()
-            .filter(|m| matches!(m.kind, MoveKind::Feed | MoveKind::Plunge) && m.to.z < 25.0 - 1e-6)
+            .filter(|m| matches!(m.kind, MoveKind::Feed | MoveKind::Plunge)
+                && m.to.z < 25.0 - 1e-6)
             .all(|m| (m.to.z - 5.0).abs() <= 1e-6),
         "a floor row sank off the floor"
     );
@@ -4704,11 +4523,7 @@ fn the_split_and_the_floors_generate_through_the_operation_layer() {
         panic!("expected a machining refusal");
     };
     assert!(msg.contains("no floor"), "{msg}");
-    assert_eq!(
-        status(&world, "FT"),
-        OpStatus::Never,
-        "a refusal cuts nothing"
-    );
+    assert_eq!(status(&world, "FT"), OpStatus::Never, "a refusal cuts nothing");
 }
 
 #[test]
@@ -4781,23 +4596,13 @@ fn the_blend_pattern_generates_through_the_operation_layer() {
             CreateOperation::new(&world, name, "BN-0600", SrcRef::Entity("sheet38".into()), a)
                 .expect("create"),
         );
-        history.execute(
-            &world,
-            GenerateOperation::new(&world, name).expect("generate"),
-        );
-        assert_eq!(
-            status(&world, name),
-            OpStatus::Ok,
-            "{name} must seat and cut"
-        );
+        history.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+        assert_eq!(status(&world, name), OpStatus::Ok, "{name} must seat and cut");
     };
     op("FD", ask(FinishPattern::Blend));
     op("FE", ask(FinishPattern::SteepShallow));
     let moves = |n: &str| cache(&world, n).expect("cached").path.moves;
-    assert!(
-        !moves("FD").is_empty(),
-        "the blend went silent on the sheet"
-    );
+    assert!(!moves("FD").is_empty(), "the blend went silent on the sheet");
     assert_ne!(
         moves("FD"),
         moves("FE"),
@@ -4872,24 +4677,11 @@ fn the_morph_pattern_generates_through_the_operation_layer() {
     let mut op = |name: &str, a: OpParams| {
         history.execute(
             &world,
-            CreateOperation::new(
-                &world,
-                name,
-                "BN-0600",
-                SrcRef::Entity("sheet38m".into()),
-                a,
-            )
-            .expect("create"),
+            CreateOperation::new(&world, name, "BN-0600", SrcRef::Entity("sheet38m".into()), a)
+                .expect("create"),
         );
-        history.execute(
-            &world,
-            GenerateOperation::new(&world, name).expect("generate"),
-        );
-        assert_eq!(
-            status(&world, name),
-            OpStatus::Ok,
-            "{name} must seat and cut"
-        );
+        history.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+        assert_eq!(status(&world, name), OpStatus::Ok, "{name} must seat and cut");
     };
     op("FF", ask(FinishPattern::Morph));
     op("FH", ask(FinishPattern::Waterline));
@@ -4965,10 +4757,7 @@ fn the_flow_pattern_generates_through_the_operation_layer() {
             facets.push(Triangle::new(c, a, b));
         }
     }
-    history.execute(
-        &world,
-        ImportModel::from_mesh("barrel5e", Mesh::from_facets(facets)),
-    );
+    history.execute(&world, ImportModel::from_mesh("barrel5e", Mesh::from_facets(facets)));
     let ask = |q: FinishPattern| {
         let mut a = finish_params(20.0, 12.0, 0.1);
         let OpParams::Finish3D { pattern, .. } = &mut a else {
@@ -4980,35 +4769,16 @@ fn the_flow_pattern_generates_through_the_operation_layer() {
     let mut op = |name: &str, a: OpParams| {
         history.execute(
             &world,
-            CreateOperation::new(
-                &world,
-                name,
-                "BN-0600",
-                SrcRef::Entity("barrel5e".into()),
-                a,
-            )
-            .expect("create"),
+            CreateOperation::new(&world, name, "BN-0600", SrcRef::Entity("barrel5e".into()), a)
+                .expect("create"),
         );
-        history.execute(
-            &world,
-            GenerateOperation::new(&world, name).expect("generate"),
-        );
-        assert_eq!(
-            status(&world, name),
-            OpStatus::Ok,
-            "{name} must seat and cut"
-        );
+        history.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+        assert_eq!(status(&world, name), OpStatus::Ok, "{name} must seat and cut");
     };
     op("FG", ask(FinishPattern::Flow));
     op("F5", ask(FinishPattern::Waterline));
     let path = |n: &str| cache(&world, n).expect("cached").path;
-    let feeds = |n: &str| {
-        path(n)
-            .moves
-            .iter()
-            .filter(|m| m.kind == MoveKind::Feed)
-            .count()
-    };
+    let feeds = |n: &str| path(n).moves.iter().filter(|m| m.kind == MoveKind::Feed).count();
     assert!(feeds("FG") > 0, "the flow door went silent on the barrel");
     assert!(
         path("FG").is_prismatic(),
@@ -5122,11 +4892,7 @@ fn rapid_pose_contract(name: &str, m: &camcraft_app::cl::Move, held: Option<[f64
     }
     let up = [0.0, 0.0, 1.0];
     let (p, q) = (held.unwrap_or(up), m.axis.unwrap_or(up));
-    let c0 = [
-        m.from.x + r * p[0],
-        m.from.y + r * p[1],
-        m.from.z + r * p[2],
-    ];
+    let c0 = [m.from.x + r * p[0], m.from.y + r * p[1], m.from.z + r * p[2]];
     let c1 = [m.to.x + r * q[0], m.to.y + r * q[1], m.to.z + r * q[2]];
     let d = ((c0[0] - c1[0]).powi(2) + (c0[1] - c1[1]).powi(2) + (c0[2] - c1[2]).powi(2)).sqrt();
     assert!(
@@ -5146,10 +4912,7 @@ fn rapid_pose_contract(name: &str, m: &camcraft_app::cl::Move, held: Option<[f64
 fn verifies_clean(world: &World, op: &str) {
     let t = cache(world, op).expect("cached");
     let blocking: Vec<_> = t.warnings.iter().filter(|w| w.blocks_post()).collect();
-    assert!(
-        blocking.is_empty(),
-        "{op} must verify with zero blocking warnings: {blocking:?}"
-    );
+    assert!(blocking.is_empty(), "{op} must verify with zero blocking warnings: {blocking:?}");
 }
 
 fn flow5d_params(top_z: f64, bottom_z: f64) -> OpParams {
@@ -5308,9 +5071,7 @@ fn contour5d_case(bottom_z: f64) {
         .map(|m| m.to.z + r * m.axis.map_or(1.0, |a| a[2]))
         .collect();
     assert!(
-        plunges
-            .last()
-            .is_some_and(|z| (z - (bottom_z + r)).abs() < 1e-9),
+        plunges.last().is_some_and(|z| (z - (bottom_z + r)).abs() < 1e-9),
         "the bottom ring snaps to the bottom: {plunges:?}"
     );
 }
@@ -5464,21 +5225,11 @@ fn axis_twins_refuse_nonsense_pose_at_creation() {
             op,
         )
     };
-    let OpParams::Contour5D {
-        tolerance,
-        chord_tolerance: None,
-        ..
-    } = contour5d_params(18.0, DOME_RIM_Z)
-    else {
+    let OpParams::Contour5D { tolerance, chord_tolerance: None, .. } = contour5d_params(18.0, DOME_RIM_Z) else {
         unreachable!()
     };
     let mut zero_tol = contour5d_params(18.0, DOME_RIM_Z);
-    if let OpParams::Contour5D {
-        tolerance: t,
-        chord_tolerance: None,
-        ..
-    } = &mut zero_tol
-    {
+    if let OpParams::Contour5D { tolerance: t, chord_tolerance: None, .. } = &mut zero_tol {
         *t = 0.0;
     }
     assert!(
@@ -5835,12 +5586,7 @@ fn advanced_swarf_refuses_passes_nonsense_at_creation() {
     mk(advanced_swarf_params(11.0, -11.0, 1), "SwOne").expect("1 is the plain ladder alone");
     mk(advanced_swarf_params(11.0, -11.0, 4), "SwFour").expect("4 is the ladder's reach");
     let mut zero_tol = swarf_params(11.0, -11.0);
-    if let OpParams::Swarf {
-        tolerance,
-        chord_tolerance: None,
-        ..
-    } = &mut zero_tol
-    {
+    if let OpParams::Swarf { tolerance, chord_tolerance: None, .. } = &mut zero_tol {
         *tolerance = 0.0;
     }
     assert!(matches!(
@@ -5907,17 +5653,19 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<camcraft_app::geometry
 /// it. 16 turns clear the fit's coarseness gate - an honest lathe,
 /// not a pretending polygon.
 fn lathe_mesh() -> camcraft_app::geometry::Mesh {
-    camcraft_app::geometry::Mesh::from_facets(revolve(
-        16,
-        &[
-            (0.0, -16.0),
-            (6.0, -16.0),
-            (6.0, -2.0),
-            (5.0, 2.0),
-            (5.0, 16.0),
-            (0.0, 16.0),
-        ],
-    ))
+    camcraft_app::geometry::Mesh::from_facets(
+        revolve(
+            16,
+            &[
+                (0.0, -16.0),
+                (6.0, -16.0),
+                (6.0, -2.0),
+                (5.0, 2.0),
+                (5.0, 16.0),
+                (0.0, 16.0),
+            ],
+        ),
+    )
 }
 
 /// The same bar laid down: its axis is world x, its crown world z.
@@ -6071,11 +5819,7 @@ fn radial_pose_law(name: &str, path: &camcraft_app::cl::Toolpath, axial: usize) 
         // state it too - the post keeps the tilt modal, so a rapid
         // stating nothing would hold the last cut's direction while it
         // laps the bar.
-        let mut d = [
-            m.to.x + 3.0 * a[0],
-            m.to.y + 3.0 * a[1],
-            m.to.z + 3.0 * a[2],
-        ];
+        let mut d = [m.to.x + 3.0 * a[0], m.to.y + 3.0 * a[1], m.to.z + 3.0 * a[2]];
         d[axial] = 0.0;
         let dn = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
         if dn < 0.5 {
@@ -6132,12 +5876,8 @@ fn rotary_contour_generates_radial_axes_and_verifies_clean() {
     // height field is blind under the equator; the field EYE chords the
     // turn, the radial verdict at generation stands) - never judged as
     // a chord, never silently clean.
-    let err = camcraft_app::stock_sim::simulate_document(&world)
-        .expect_err("a rotary program is not judged by the column verdict");
-    assert!(
-        err.contains("RC1") && err.contains("rotary program"),
-        "{err}"
-    );
+    let err = camcraft_app::stock_sim::simulate_document(&world).expect_err("a rotary program is not judged by the column verdict");
+    assert!(err.contains("RC1") && err.contains("rotary program"), "{err}");
     // The bottom ring's BALL snaps to the bottom (M13 pivot law: the
     // tip of a lying ball stands at its center's height, so the plane
     // the ladder named is met by the ball's lowest point, center - r).
@@ -6195,8 +5935,7 @@ fn rotary_parallel_generates_radial_axes_and_verifies_clean() {
         (m.to.y + 3.0 * a[1], m.to.z + 3.0 * a[2])
     };
     let low = |m: &camcraft_app::cl::Move| center(m).1 - 3.0; // A's reading
-    let on_clearance =
-        |m: &&camcraft_app::cl::Move| (m.to.y * m.to.y + m.to.z * m.to.z).sqrt() >= 25.0 - 1e-6;
+    let on_clearance = |m: &&camcraft_app::cl::Move| (m.to.y * m.to.y + m.to.z * m.to.z).sqrt() >= 25.0 - 1e-6;
     let cuts: Vec<_> = t
         .moves
         .iter()
@@ -6216,23 +5955,10 @@ fn rotary_parallel_generates_radial_axes_and_verifies_clean() {
         }
         // #4983: a cut that touches nothing also keeps its tip over the Bottom.
         let tip = camcraft_app::geometry::Point3::new(m.to.x, m.to.y, m.to.z);
-        let bound = rotary_contact::bottom_bound(
-            &mesh,
-            tip,
-            m.axis.unwrap_or([0.0, 0.0, 1.0]),
-            3.0,
-            0.1,
-            -4.0,
-        );
-        assert!(
-            bound.is_ok(),
-            "a cut touches under the Bottom: {bound:?}, {m:?}"
-        );
+        let bound = rotary_contact::bottom_bound(&mesh, tip, m.axis.unwrap_or([0.0, 0.0, 1.0]), 3.0, 0.1, -4.0);
+        assert!(bound.is_ok(), "a cut touches under the Bottom: {bound:?}, {m:?}");
     }
-    assert!(
-        over > 20 && under > 20,
-        "both halves cut: {over} over the axis plane, {under} under it"
-    );
+    assert!(over > 20 && under > 20, "both halves cut: {over} over the axis plane, {under} under it");
     // #2970: the passes go all the way round - every 30-degree sector
     // about the axis holds a cutting ball center out on the turned
     // surface (off the axis by more than the ball).
@@ -6244,10 +5970,7 @@ fn rotary_parallel_generates_radial_axes_and_verifies_clean() {
             hit[k.min(11)] = true;
         }
     }
-    assert!(
-        hit.iter().all(|h| *h),
-        "sectors (30 deg, 0 = +y) with no pass: {hit:?}"
-    );
+    assert!(hit.iter().all(|h| *h), "sectors (30 deg, 0 = +y) with no pass: {hit:?}");
     let on_bottom = t
         .moves
         .iter()
@@ -6329,10 +6052,7 @@ fn a_laid_bar_cuts_rotary_contour_rings_about_x() {
     radial_pose_law("laid rotary contour", &t, 0);
     let err = camcraft_app::stock_sim::simulate_document(&world)
         .expect_err("a rotary program is not judged by the column verdict");
-    assert!(
-        err.contains("RCx") && err.contains("rotary program"),
-        "{err}"
-    );
+    assert!(err.contains("RCx") && err.contains("rotary program"), "{err}");
     // The ball center (the tip plus r along the pose) stays inside the
     // axial station window, and the rings stand at several stations.
     let mut stations: Vec<i64> = Vec::new();
@@ -6437,12 +6157,7 @@ fn rotary_twins_refuse_nonsense_pose_at_creation() {
         CreateOperation::new(&world, name, "BN-0600", SrcRef::Entity("lathe".into()), op)
     };
     let mut zero_tol = rotary_contour_params(14.0, -14.0);
-    if let OpParams::RotaryContour {
-        tolerance,
-        chord_tolerance: None,
-        ..
-    } = &mut zero_tol
-    {
+    if let OpParams::RotaryContour { tolerance, chord_tolerance: None, .. } = &mut zero_tol {
         *tolerance = 0.0;
     }
     assert!(matches!(
@@ -6526,11 +6241,7 @@ fn rotary_offset_peels_the_wrap_ladder_and_verifies_clean() {
         "the wrap ladder verifies inside its budget"
     );
     let c = cache(&world, "RO1").expect("cached");
-    assert!(
-        c.warnings.is_empty(),
-        "the wrap ladder on its bar verifies silent: {:?}",
-        c.warnings
-    );
+    assert!(c.warnings.is_empty(), "the wrap ladder on its bar verifies silent: {:?}", c.warnings);
     let t = c.path;
     radial_pose_law("RO1", &t, 2);
     // The ladder really DESCENDED: the top ring's TIP stands on the
@@ -6548,10 +6259,7 @@ fn rotary_offset_peels_the_wrap_ladder_and_verifies_clean() {
         },
     );
     let tol = 0.1; // the operation's tolerance
-    assert!(
-        hi > 6.0 && hi <= 6.2 + 1e-6,
-        "no ring at the stock skin, or one over it (max rho {hi})"
-    );
+    assert!(hi > 6.0 && hi <= 6.2 + 1e-6, "no ring at the stock skin, or one over it (max rho {hi})");
     assert!(
         lo >= 5.5 - tol && lo < 6.0,
         "the ladder lost the radial leave below the skin: {lo}..{hi}"
@@ -6694,12 +6402,7 @@ fn slab_boss_mesh() -> Mesh {
     )
     .facets
     .to_vec();
-    facets.extend(
-        cube(Point3::new(-5.0, -5.0, -11.0), Point3::new(5.0, 5.0, 0.0))
-            .facets
-            .iter()
-            .cloned(),
-    );
+    facets.extend(cube(Point3::new(-5.0, -5.0, -11.0), Point3::new(5.0, 5.0, 0.0)).facets.iter().cloned());
     Mesh::from_facets(facets)
 }
 
@@ -6766,11 +6469,7 @@ fn ladder_job(tag: &str, stamped: bool) -> (World, History, camcraft_app::cl::To
 }
 
 /// [`ladder_job`] on a square stock `side` mm across (#1774).
-fn ladder_job_on(
-    tag: &str,
-    stamped: bool,
-    side: f64,
-) -> (World, History, camcraft_app::cl::Toolpath) {
+fn ladder_job_on(tag: &str, stamped: bool, side: f64) -> (World, History, camcraft_app::cl::Toolpath) {
     let world = new_world();
     let mut history = History::default();
     let cmd = SetStock::new(
@@ -6823,34 +6522,15 @@ fn multiaxis_rough_clears_the_far_stock_the_pocket_clears() {
     let (_pw, _ph, near) = ladder_job_on("P3N", false, 40.0);
     let (_fw, _fh, plain) = ladder_job_on("P3F", false, 70.0);
     let (_rw, _rh, rough) = ladder_job_on("MARF", true, 70.0);
-    assert!(
-        plain.moves.len() > near.moves.len(),
-        "the far stock adds cuts: {} vs {}",
-        plain.moves.len(),
-        near.moves.len()
-    );
+    assert!(plain.moves.len() > near.moves.len(), "the far stock adds cuts: {} vs {}", plain.moves.len(), near.moves.len());
     // #3414: the posed twin adds a zero-travel rotary index per stamp,
     // so the count that must agree is the cutting ladder's.
-    let cuts = |t: &camcraft_app::cl::Toolpath| {
-        t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).count()
-    };
-    assert_eq!(
-        cuts(&plain),
-        cuts(&rough),
-        "one ladder, two readings, on the far stock too"
-    );
+    let cuts = |t: &camcraft_app::cl::Toolpath| t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).count();
+    assert_eq!(cuts(&plain), cuts(&rough), "one ladder, two readings, on the far stock too");
     let reach = |t: &camcraft_app::cl::Toolpath| {
-        t.moves
-            .iter()
-            .filter(|m| m.kind == MoveKind::Feed)
-            .map(|m| m.to.x.abs().max(m.to.y.abs()))
-            .fold(0.0, f64::max)
+        t.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.x.abs().max(m.to.y.abs())).fold(0.0, f64::max)
     };
-    assert!(
-        reach(&rough) > 31.0,
-        "Multi-Axis Rough reaches the far stock: {}",
-        reach(&rough)
-    );
+    assert!(reach(&rough) > 31.0, "Multi-Axis Rough reaches the far stock: {}", reach(&rough));
 }
 
 #[test]
@@ -6862,10 +6542,12 @@ fn multiaxis_rough_peels_the_same_ladder_and_poses_its_walls() {
     let (_rw, _rh, rough) = ladder_job("MAR1", true);
     // #3414: the posed twin adds a zero-travel rotary index per stamp,
     // so the count that must agree is the cutting ladder's.
-    let cuts = |t: &camcraft_app::cl::Toolpath| {
-        t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).count()
-    };
-    assert_eq!(cuts(&plain), cuts(&rough), "one ladder, two readings");
+    let cuts = |t: &camcraft_app::cl::Toolpath| t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).count();
+    assert_eq!(
+        cuts(&plain),
+        cuts(&rough),
+        "one ladder, two readings"
+    );
     let mut posed = 0usize;
     let mut floor_air = 0usize;
     // The pivot law: the BALLS are the plain ladder's (the tips follow
@@ -6892,11 +6574,7 @@ fn multiaxis_rough_peels_the_same_ladder_and_poses_its_walls() {
                 // 10 x 10 boss, so each ring chord claims the wall. A pose
                 // stays within the ball's reach (r 3) of the boss.
                 let (dx, dy) = ((a.to.x.abs() - 5.0).max(0.0), (a.to.y.abs() - 5.0).max(0.0));
-                assert!(
-                    dx.hypot(dy) <= 3.5,
-                    "a pose leaked past the boss walls at {:?}",
-                    a.to
-                );
+                assert!(dx.hypot(dy) <= 3.5, "a pose leaked past the boss walls at {:?}", a.to);
                 let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
                 assert!((l - 1.0).abs() < 1e-6, "a pose of length {l}");
                 assert!(v.iter().all(|c| c.is_finite()));
@@ -7039,11 +6717,7 @@ fn balls_of(path: &camcraft_app::cl::Toolpath, r: f64) -> Vec<camcraft_app::geom
                 held = Some(a);
             }
             let h = held.unwrap_or([0.0, 0.0, 1.0]);
-            camcraft_app::geometry::Point3::new(
-                m.to.x + r * h[0],
-                m.to.y + r * h[1],
-                m.to.z + r * h[2],
-            )
+            camcraft_app::geometry::Point3::new(m.to.x + r * h[0], m.to.y + r * h[1], m.to.z + r * h[2])
         })
         .collect()
 }
@@ -7059,9 +6733,7 @@ fn no_swings(t: &camcraft_app::cl::Toolpath) -> Vec<&camcraft_app::cl::Move> {
     t.moves
         .iter()
         .filter(|m| {
-            let swing = m.kind == MoveKind::Rapid
-                && m.from == m.to
-                && m.axis != held
+            let swing = m.kind == MoveKind::Rapid && m.from == m.to && m.axis != held
                 && !(held.is_none() && m.axis.is_some_and(|a| camcraft_app::cl::is_vertical(&a)));
             if !swing {
                 held = m.axis.or(held);
@@ -7089,10 +6761,7 @@ fn rapids_inherit(path: &camcraft_app::cl::Toolpath, r: f64) {
 fn same_balls(a: &camcraft_app::cl::Toolpath, b: &camcraft_app::cl::Toolpath, r: f64) {
     for (i, (x, y)) in balls_of(a, r).iter().zip(balls_of(b, r)).enumerate() {
         let d = *x - y;
-        assert!(
-            d.dot(d).sqrt() < 1e-9,
-            "the ball moved at {i}: {x:?} vs {y:?}"
-        );
+        assert!(d.dot(d).sqrt() < 1e-9, "the ball moved at {i}: {x:?} vs {y:?}");
     }
 }
 
@@ -7110,8 +6779,7 @@ fn stub_tool() -> Tool {
         shank_len: 20.0,
         holder_d: 16.0,
         holder_len: 10.0,
-        material_group: "aluminum".into(),
-        center_cutting: true,
+        material_group: "aluminum".into(), center_cutting: true,
         rpm: 4000.0,
         feed: 800.0,
         tool_material: None,
@@ -7167,9 +6835,7 @@ fn multiaxis_rough_poses_around_the_shank_and_moves_nothing() {
     let on = avoid_job("MAR", true);
     // #3414: the posed twin adds a zero-travel rotary index per stamp;
     // the dodge must add no CUT move.
-    let cuts = |t: &camcraft_app::cl::Toolpath| {
-        t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).count()
-    };
+    let cuts = |t: &camcraft_app::cl::Toolpath| t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).count();
     assert_eq!(cuts(&off), cuts(&on), "the dodge added a move");
     let mut escaped = 0usize;
     let mut plus: Vec<[f64; 3]> = Vec::new();
@@ -7188,18 +6854,9 @@ fn multiaxis_rough_poses_around_the_shank_and_moves_nothing() {
             // shank touched (the stub's 5-radius shank under a lean
             // dead on a wall dips under its 4-radius ball), and inside
             // the cone about that same normal.
-            let (x, n) = (
-                b.axis.unwrap_or([0.0, 0.0, 1.0]),
-                a.axis.unwrap_or([0.0, 0.0, 1.0]),
-            );
-            let d = (x[0] * n[0] + x[1] * n[1] + x[2] * n[2])
-                .clamp(-1.0, 1.0)
-                .acos()
-                .to_degrees();
-            assert!(
-                d <= 85.0001,
-                "F's re-answer left the cone at {i}: {x:?} about {n:?}"
-            );
+            let (x, n) = (b.axis.unwrap_or([0.0, 0.0, 1.0]), a.axis.unwrap_or([0.0, 0.0, 1.0]));
+            let d = (x[0] * n[0] + x[1] * n[1] + x[2] * n[2]).clamp(-1.0, 1.0).acos().to_degrees();
+            assert!(d <= 85.0001, "F's re-answer left the cone at {i}: {x:?} about {n:?}");
         }
         if b.kind == MoveKind::Rapid {
             continue;
@@ -7224,7 +6881,10 @@ fn multiaxis_rough_poses_around_the_shank_and_moves_nothing() {
             escaped += 1;
         }
         if a.to.z == -10.0 && a.to.x.abs() >= 12.0 {
-            assert!(!leans(b.axis), "a clean floor row got posed anyway at {i}");
+            assert!(
+                !leans(b.axis),
+                "a clean floor row got posed anyway at {i}"
+            );
         }
     }
     assert!(
@@ -7308,14 +6968,10 @@ fn flipping_shank_avoid_ages_the_path() {
     // centre stands the stub's 4 mm radius over the -10 floor.
     let balls = balls_of(&posed, 4.0);
     assert!(
-        posed
-            .moves
-            .iter()
-            .zip(&balls)
-            .any(|(m, c)| m.kind != MoveKind::Rapid
-                && (c.z - (-10.0 + 4.0)).abs() < 1e-9
-                && (8.0 < c.x.abs() && c.x.abs() < 10.0)
-                && leans(m.axis)),
+        posed.moves.iter().zip(&balls).any(|(m, c)| m.kind != MoveKind::Rapid
+            && (c.z - (-10.0 + 4.0)).abs() < 1e-9
+            && (8.0 < c.x.abs() && c.x.abs() < 10.0)
+            && leans(m.axis)),
         "the regenerated ladder never dodged"
     );
 }
@@ -7339,16 +6995,9 @@ fn multiaxis_rough_refuses_a_slot_the_cone_cannot_clear() {
                 Point3::new(-20.0, -20.0, -11.0),
                 Point3::new(-4.5, 20.0, 5.0),
             )
-            .facets
-            .iter()
-            .cloned(),
+            .facets.iter().cloned(),
         );
-        facets.extend(
-            cube(Point3::new(4.5, -20.0, -11.0), Point3::new(20.0, 20.0, 5.0))
-                .facets
-                .iter()
-                .cloned(),
-        );
+        facets.extend(cube(Point3::new(4.5, -20.0, -11.0), Point3::new(20.0, 20.0, 5.0)).facets.iter().cloned());
         Mesh::from_facets(facets)
     };
     let job = |dodging: bool| {
@@ -7379,9 +7028,7 @@ fn multiaxis_rough_refuses_a_slot_the_cone_cannot_clear() {
     };
     let (world, _history) = job(true);
     let cmd = GenerateOperation::new(&world, "SLOT");
-    let err = cmd
-        .err()
-        .expect("a 10-wide shank must refuse a 9-wide slot");
+    let err = cmd.err().expect("a 10-wide shank must refuse a 9-wide slot");
     // #1015: the shank refusal hands back the plan before its move as a
     // ghost, so it arrives as `MachiningGhost`, which reads as `Machining`.
     assert!(err.ghost().is_some(), "the shank refusal carries its ghost");
@@ -7595,36 +7242,17 @@ fn multiaxis_contour_walks_the_picked_edges_and_leans_at_the_fold() {
     {
         cut += 1;
         let a = m.axis.expect("a station poses");
-        let c = camcraft_app::geometry::Point3::new(
-            m.to.x + r * a[0],
-            m.to.y + r * a[1],
-            m.to.z + r * a[2],
-        );
+        let c = camcraft_app::geometry::Point3::new(m.to.x + r * a[0], m.to.y + r * a[1], m.to.z + r * a[2]);
         // Distance from the centre to the 10x10x5 box (a convex solid:
         // the clamp to its extent is the nearest point).
-        let q = camcraft_app::geometry::Point3::new(
-            c.x.clamp(0.0, 10.0),
-            c.y.clamp(0.0, 10.0),
-            c.z.clamp(0.0, 5.0),
-        );
+        let q = camcraft_app::geometry::Point3::new(c.x.clamp(0.0, 10.0), c.y.clamp(0.0, 10.0), c.z.clamp(0.0, 5.0));
         let d = c - q;
         let d = d.dot(d).sqrt();
-        assert!(
-            (d - r).abs() < 1e-6,
-            "a station's ball stands {d} off the box, not r: {c:?}"
-        );
+        assert!((d - r).abs() < 1e-6, "a station's ball stands {d} off the box, not r: {c:?}");
         if m.kind == MoveKind::Feed {
-            assert!(
-                (m.to.z - 5.0).abs() < 1e-6,
-                "a feed tip left the rim's plane: {:?}",
-                m.to
-            );
+            assert!((m.to.z - 5.0).abs() < 1e-6, "a feed tip left the rim's plane: {:?}", m.to);
             let reach = (m.to.x - 5.0).abs().max((m.to.y - 5.0).abs());
-            assert!(
-                (reach - 5.0).abs() < 1e-6,
-                "a feed tip left the rim: {:?}",
-                m.to
-            );
+            assert!((reach - 5.0).abs() < 1e-6, "a feed tip left the rim: {:?}", m.to);
         }
     }
     assert!(
@@ -7937,25 +7565,17 @@ fn rotary_flow_posts_on_its_radial_verdict() {
         .expect("a cut");
     assert_eq!(status(&world, "OP"), OpStatus::Ok);
     assert!(
-        !tp.warnings
-            .iter()
-            .any(|w| matches!(w, Warning::Gouge { at } if *at == first_cut)),
+        !tp.warnings.iter().any(|w| matches!(w, Warning::Gouge { at } if *at == first_cut)),
         "a proves-not Gouge at the first cut holds every flow: {:?}",
         tp.warnings
     );
     assert!(
-        !tp.warnings
-            .iter()
-            .any(|w| matches!(w, Warning::Gouge { .. })),
+        !tp.warnings.iter().any(|w| matches!(w, Warning::Gouge { .. })),
         "the radial verdict stands, no cut may be convicted: {:?}",
         tp.warnings
     );
     let gate = posting::verification_report(&world);
-    assert!(
-        gate.problems.is_empty(),
-        "the post gate holds the flow: {:?}",
-        gate.problems
-    );
+    assert!(gate.problems.is_empty(), "the post gate holds the flow: {:?}", gate.problems);
 }
 
 #[test]
@@ -8017,100 +7637,24 @@ fn the_crease_pair_generates_through_the_operation_layer() {
     let (t, f) = (10.0, 5.0); // pocket top, floor
     let pt = Point3::new;
     let mut facets = Vec::new();
-    facets.extend(quad([
-        pt(-12.0, -12.0, t),
-        pt(12.0, -12.0, t),
-        pt(12.0, -6.0, t),
-        pt(-12.0, -6.0, t),
-    ]));
-    facets.extend(quad([
-        pt(-12.0, 6.0, t),
-        pt(12.0, 6.0, t),
-        pt(12.0, 12.0, t),
-        pt(-12.0, 12.0, t),
-    ]));
-    facets.extend(quad([
-        pt(-12.0, -6.0, t),
-        pt(-6.0, -6.0, t),
-        pt(-6.0, 6.0, t),
-        pt(-12.0, 6.0, t),
-    ]));
-    facets.extend(quad([
-        pt(6.0, -6.0, t),
-        pt(12.0, -6.0, t),
-        pt(12.0, 6.0, t),
-        pt(6.0, 6.0, t),
-    ]));
-    facets.extend(quad([
-        pt(6.0, -6.0, f),
-        pt(-6.0, -6.0, f),
-        pt(-6.0, -6.0, t),
-        pt(6.0, -6.0, t),
-    ]));
-    facets.extend(quad([
-        pt(6.0, 6.0, f),
-        pt(6.0, -6.0, f),
-        pt(6.0, -6.0, t),
-        pt(6.0, 6.0, t),
-    ]));
-    facets.extend(quad([
-        pt(-6.0, 6.0, f),
-        pt(6.0, 6.0, f),
-        pt(6.0, 6.0, t),
-        pt(-6.0, 6.0, t),
-    ]));
-    facets.extend(quad([
-        pt(-6.0, -6.0, f),
-        pt(-6.0, 6.0, f),
-        pt(-6.0, 6.0, t),
-        pt(-6.0, -6.0, t),
-    ]));
-    facets.extend(quad([
-        pt(-6.0, -6.0, f),
-        pt(6.0, -6.0, f),
-        pt(6.0, 6.0, f),
-        pt(-6.0, 6.0, f),
-    ]));
-    facets.extend(quad([
-        pt(-12.0, -12.0, 0.0),
-        pt(12.0, -12.0, 0.0),
-        pt(12.0, -12.0, t),
-        pt(-12.0, -12.0, t),
-    ]));
-    facets.extend(quad([
-        pt(12.0, -12.0, 0.0),
-        pt(12.0, 12.0, 0.0),
-        pt(12.0, 12.0, t),
-        pt(12.0, -12.0, t),
-    ]));
-    facets.extend(quad([
-        pt(12.0, 12.0, 0.0),
-        pt(-12.0, 12.0, 0.0),
-        pt(-12.0, 12.0, t),
-        pt(12.0, 12.0, t),
-    ]));
-    facets.extend(quad([
-        pt(-12.0, 12.0, 0.0),
-        pt(-12.0, -12.0, 0.0),
-        pt(-12.0, -12.0, t),
-        pt(-12.0, 12.0, t),
-    ]));
-    history.execute(
-        &world,
-        ImportModel::from_mesh("pocket", Mesh::from_facets(facets)),
-    );
-    history.execute(
-        &world,
-        ImportModel::from_mesh("cube", cube(pt(0.0, 0.0, 0.0), pt(10.0, 10.0, 10.0))),
-    );
+    facets.extend(quad([pt(-12.0, -12.0, t), pt(12.0, -12.0, t), pt(12.0, -6.0, t), pt(-12.0, -6.0, t)]));
+    facets.extend(quad([pt(-12.0, 6.0, t), pt(12.0, 6.0, t), pt(12.0, 12.0, t), pt(-12.0, 12.0, t)]));
+    facets.extend(quad([pt(-12.0, -6.0, t), pt(-6.0, -6.0, t), pt(-6.0, 6.0, t), pt(-12.0, 6.0, t)]));
+    facets.extend(quad([pt(6.0, -6.0, t), pt(12.0, -6.0, t), pt(12.0, 6.0, t), pt(6.0, 6.0, t)]));
+    facets.extend(quad([pt(6.0, -6.0, f), pt(-6.0, -6.0, f), pt(-6.0, -6.0, t), pt(6.0, -6.0, t)]));
+    facets.extend(quad([pt(6.0, 6.0, f), pt(6.0, -6.0, f), pt(6.0, -6.0, t), pt(6.0, 6.0, t)]));
+    facets.extend(quad([pt(-6.0, 6.0, f), pt(6.0, 6.0, f), pt(6.0, 6.0, t), pt(-6.0, 6.0, t)]));
+    facets.extend(quad([pt(-6.0, -6.0, f), pt(-6.0, 6.0, f), pt(-6.0, 6.0, t), pt(-6.0, -6.0, t)]));
+    facets.extend(quad([pt(-6.0, -6.0, f), pt(6.0, -6.0, f), pt(6.0, 6.0, f), pt(-6.0, 6.0, f)]));
+    facets.extend(quad([pt(-12.0, -12.0, 0.0), pt(12.0, -12.0, 0.0), pt(12.0, -12.0, t), pt(-12.0, -12.0, t)]));
+    facets.extend(quad([pt(12.0, -12.0, 0.0), pt(12.0, 12.0, 0.0), pt(12.0, 12.0, t), pt(12.0, -12.0, t)]));
+    facets.extend(quad([pt(12.0, 12.0, 0.0), pt(-12.0, 12.0, 0.0), pt(-12.0, 12.0, t), pt(12.0, 12.0, t)]));
+    facets.extend(quad([pt(-12.0, 12.0, 0.0), pt(-12.0, -12.0, 0.0), pt(-12.0, -12.0, t), pt(-12.0, 12.0, t)]));
+    history.execute(&world, ImportModel::from_mesh("pocket", Mesh::from_facets(facets)));
+    history.execute(&world, ImportModel::from_mesh("cube", cube(pt(0.0, 0.0, 0.0), pt(10.0, 10.0, 10.0))));
     let pat = |which: camcraft_app::finishing3d::FinishPattern, d: Option<f64>| {
         let mut ask = finish_params(t, f, 0.1);
-        let OpParams::Finish3D {
-            pattern,
-            pencil_reference,
-            ..
-        } = &mut ask
-        else {
+        let OpParams::Finish3D { pattern, pencil_reference, .. } = &mut ask else {
             panic!("finish3d params expected");
         };
         *pattern = which;
@@ -8118,35 +7662,16 @@ fn the_crease_pair_generates_through_the_operation_layer() {
         ask
     };
     for (name, ask) in [
-        (
-            "KC",
-            pat(camcraft_app::finishing3d::FinishPattern::Corner, None),
-        ),
-        (
-            "KP",
-            pat(camcraft_app::finishing3d::FinishPattern::Pencil, Some(8.0)),
-        ),
+        ("KC", pat(camcraft_app::finishing3d::FinishPattern::Corner, None)),
+        ("KP", pat(camcraft_app::finishing3d::FinishPattern::Pencil, Some(8.0))),
     ] {
         history.execute(
             &world,
-            CreateOperation::new(
-                &world,
-                name,
-                "BN-0600",
-                SrcRef::Entity("pocket".into()),
-                ask,
-            )
-            .expect("create"),
+            CreateOperation::new(&world, name, "BN-0600", SrcRef::Entity("pocket".into()), ask)
+                .expect("create"),
         );
-        history.execute(
-            &world,
-            GenerateOperation::new(&world, name).expect("generate"),
-        );
-        assert_eq!(
-            status(&world, name),
-            OpStatus::Ok,
-            "{name} must seat and cut"
-        );
+        history.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+        assert_eq!(status(&world, name), OpStatus::Ok, "{name} must seat and cut");
         let moves = cache(&world, name).expect("cached").path.moves;
         // Moves speak tips: the ring's locus stands at floor + r
         // (z 8.0), its TOOLPATH points at floor level (z 5.0).
@@ -8171,18 +7696,11 @@ fn the_crease_pair_generates_through_the_operation_layer() {
         )
         .expect("create"),
     );
-    let CommandError::Machining(msg) = GenerateOperation::new(&world, "KR")
-        .err()
-        .expect("a pen that is not fatter must refuse")
-    else {
+    let CommandError::Machining(msg) = GenerateOperation::new(&world, "KR").err().expect("a pen that is not fatter must refuse") else {
         panic!("expected a machining refusal");
     };
     assert!(msg.contains("does not exceed"), "{msg}");
-    assert_eq!(
-        status(&world, "KR"),
-        OpStatus::Never,
-        "a refusal cuts nothing"
-    );
+    assert_eq!(status(&world, "KR"), OpStatus::Never, "a refusal cuts nothing");
     // And a convex part has no corner at all: the Empty answer
     // reaches the user the same way, by name.
     history.execute(
@@ -8196,10 +7714,7 @@ fn the_crease_pair_generates_through_the_operation_layer() {
         )
         .expect("create"),
     );
-    let CommandError::Machining(msg) = GenerateOperation::new(&world, "KB")
-        .err()
-        .expect("a cube has no concave corner")
-    else {
+    let CommandError::Machining(msg) = GenerateOperation::new(&world, "KB").err().expect("a cube has no concave corner") else {
         panic!("expected a machining refusal");
     };
     assert!(msg.contains("no concave corner"), "{msg}");
@@ -8260,10 +7775,7 @@ fn the_deburr_rides_the_bricks_top_rim_through_the_operation_layer() {
         &world,
         ImportModel::from_mesh(
             "brick",
-            cube(
-                Point3::new(-20.0, -10.0, 0.0),
-                Point3::new(20.0, 10.0, 10.0),
-            ),
+            cube(Point3::new(-20.0, -10.0, 0.0), Point3::new(20.0, 10.0, 10.0)),
         ),
     );
     history.execute(
@@ -8277,31 +7789,14 @@ fn the_deburr_rides_the_bricks_top_rim_through_the_operation_layer() {
         )
         .expect("create"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "BRK").expect("generate"),
-    );
-    assert_eq!(
-        status(&world, "BRK"),
-        OpStatus::Ok,
-        "the rim ride must seat and cut"
-    );
+    history.execute(&world, GenerateOperation::new(&world, "BRK").expect("generate"));
+    assert_eq!(status(&world, "BRK"), OpStatus::Ok, "the rim ride must seat and cut");
     let t = cache(&world, "BRK").expect("cached");
-    let feeds = t
-        .path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed)
-        .count();
+    let feeds = t.path.moves.iter().filter(|m| m.kind == MoveKind::Feed).count();
     assert!(feeds > 0, "the deburr went silent on the brick");
+    assert!(t.path.is_prismatic(), "the deburr leaked a posed axis into a 3-axis program");
     assert!(
-        t.path.is_prismatic(),
-        "the deburr leaked a posed axis into a 3-axis program"
-    );
-    assert!(
-        !t.warnings
-            .iter()
-            .any(|w| matches!(w, camcraft_app::verify::Warning::Gouge { .. })),
+        !t.warnings.iter().any(|w| matches!(w, camcraft_app::verify::Warning::Gouge { .. })),
         "the ride gouged: {:?}",
         t.warnings
     );
@@ -8310,16 +7805,8 @@ fn the_deburr_rides_the_bricks_top_rim_through_the_operation_layer() {
     // floor or breach the clearance - the clipping law's own bounds,
     // read off the program.
     for m in &t.path.moves {
-        assert!(
-            m.to.z >= 6.0 - 1e-9,
-            "a cut point under the window floor: {:?}",
-            m.to
-        );
-        assert!(
-            m.to.z <= 25.0 + 1e-9,
-            "a move over the clearance: {:?}",
-            m.to
-        );
+        assert!(m.to.z >= 6.0 - 1e-9, "a cut point under the window floor: {:?}", m.to);
+        assert!(m.to.z <= 25.0 + 1e-9, "a move over the clearance: {:?}", m.to);
     }
 }
 
@@ -8332,7 +7819,10 @@ fn deburr_refuses_a_plain_end_mill_by_name() {
     let mut history = History::default();
     box_stock(&world, &mut history, 60.0, 60.0, 25.0);
     add_tool(&world, &mut history, "EM-0600-4FL");
-    history.execute(&world, ImportModel::from_mesh("brick", deburr_brick()));
+    history.execute(
+        &world,
+        ImportModel::from_mesh("brick", deburr_brick()),
+    );
     common::create_past_the_tool_law(
         &world,
         &mut history,
@@ -8347,11 +7837,7 @@ fn deburr_refuses_a_plain_end_mill_by_name() {
         panic!("expected a machining refusal");
     };
     assert!(msg.contains("needs a chamfer mill"), "{msg}");
-    assert_eq!(
-        status(&world, "DB"),
-        OpStatus::Never,
-        "the refusal leaves no path behind"
-    );
+    assert_eq!(status(&world, "DB"), OpStatus::Never, "the refusal leaves no path behind");
 }
 
 #[test]
@@ -8382,10 +7868,7 @@ fn deburr_refuses_a_cone_that_rules_no_chamfer() {
     );
     model::spawn(&world, "FLAT-CONE")
         .entity_view(&world)
-        .set(ToolDef {
-            tool: flat,
-            number: None,
-        });
+        .set(ToolDef { tool: flat, number: None });
     history.execute(&world, ImportModel::from_mesh("brick", deburr_brick()));
     history.execute(
         &world,
@@ -8493,11 +7976,7 @@ fn the_deburr_seed_carries_the_heights_and_a_hand_break_width() {
     assert_eq!(bottom_z, carried.bottom);
     assert_eq!(feed, 500.0);
     assert_eq!(plunge_feed, 100.0);
-    assert_eq!(
-        unreachable,
-        camcraft_app::finishing3d::UnreachableEdges::SkipWithNote,
-        "#1889: the seed skips with a note"
-    );
+    assert_eq!(unreachable, camcraft_app::finishing3d::UnreachableEdges::SkipWithNote, "#1889: the seed skips with a note");
 }
 
 /// The ride's model: a 40 x 20 x 10 brick standing on the stock floor,
@@ -8523,109 +8002,31 @@ fn land_pocket_world() -> (World, History) {
     let mut history = History::default();
     box_stock(&world, &mut history, 60.0, 60.0, 25.0);
     add_tool(&world, &mut history, "BN-0600");
-    let quad = |p: [Point3; 4]| {
-        vec![
-            Triangle::new(p[0], p[1], p[2]),
-            Triangle::new(p[0], p[2], p[3]),
-        ]
-    };
+    let quad = |p: [Point3; 4]| vec![Triangle::new(p[0], p[1], p[2]), Triangle::new(p[0], p[2], p[3])];
     let (t, f) = (10.0, 5.0);
     let pt = Point3::new;
     let mut facets = Vec::new();
-    facets.extend(quad([
-        pt(-12.0, -12.0, t),
-        pt(12.0, -12.0, t),
-        pt(12.0, -6.0, t),
-        pt(-12.0, -6.0, t),
-    ]));
-    facets.extend(quad([
-        pt(-12.0, 6.0, t),
-        pt(12.0, 6.0, t),
-        pt(12.0, 12.0, t),
-        pt(-12.0, 12.0, t),
-    ]));
-    facets.extend(quad([
-        pt(-12.0, -6.0, t),
-        pt(-6.0, -6.0, t),
-        pt(-6.0, 6.0, t),
-        pt(-12.0, 6.0, t),
-    ]));
-    facets.extend(quad([
-        pt(6.0, -6.0, t),
-        pt(12.0, -6.0, t),
-        pt(12.0, 6.0, t),
-        pt(6.0, 6.0, t),
-    ]));
-    facets.extend(quad([
-        pt(6.0, -6.0, f),
-        pt(-6.0, -6.0, f),
-        pt(-6.0, -6.0, t),
-        pt(6.0, -6.0, t),
-    ]));
-    facets.extend(quad([
-        pt(6.0, 6.0, f),
-        pt(6.0, -6.0, f),
-        pt(6.0, -6.0, t),
-        pt(6.0, 6.0, t),
-    ]));
-    facets.extend(quad([
-        pt(-6.0, 6.0, f),
-        pt(6.0, 6.0, f),
-        pt(6.0, 6.0, t),
-        pt(-6.0, 6.0, t),
-    ]));
-    facets.extend(quad([
-        pt(-6.0, -6.0, f),
-        pt(-6.0, 6.0, f),
-        pt(-6.0, 6.0, t),
-        pt(-6.0, -6.0, t),
-    ]));
-    facets.extend(quad([
-        pt(-6.0, -6.0, f),
-        pt(6.0, -6.0, f),
-        pt(6.0, 6.0, f),
-        pt(-6.0, 6.0, f),
-    ]));
-    facets.extend(quad([
-        pt(-12.0, -12.0, 0.0),
-        pt(12.0, -12.0, 0.0),
-        pt(12.0, -12.0, t),
-        pt(-12.0, -12.0, t),
-    ]));
-    facets.extend(quad([
-        pt(12.0, -12.0, 0.0),
-        pt(12.0, 12.0, 0.0),
-        pt(12.0, 12.0, t),
-        pt(12.0, -12.0, t),
-    ]));
-    facets.extend(quad([
-        pt(12.0, 12.0, 0.0),
-        pt(-12.0, 12.0, 0.0),
-        pt(-12.0, 12.0, t),
-        pt(12.0, 12.0, t),
-    ]));
-    facets.extend(quad([
-        pt(-12.0, 12.0, 0.0),
-        pt(-12.0, -12.0, 0.0),
-        pt(-12.0, -12.0, t),
-        pt(-12.0, 12.0, t),
-    ]));
-    history.execute(
-        &world,
-        ImportModel::from_mesh("pocket", Mesh::from_facets(facets)),
-    );
+    facets.extend(quad([pt(-12.0, -12.0, t), pt(12.0, -12.0, t), pt(12.0, -6.0, t), pt(-12.0, -6.0, t)]));
+    facets.extend(quad([pt(-12.0, 6.0, t), pt(12.0, 6.0, t), pt(12.0, 12.0, t), pt(-12.0, 12.0, t)]));
+    facets.extend(quad([pt(-12.0, -6.0, t), pt(-6.0, -6.0, t), pt(-6.0, 6.0, t), pt(-12.0, 6.0, t)]));
+    facets.extend(quad([pt(6.0, -6.0, t), pt(12.0, -6.0, t), pt(12.0, 6.0, t), pt(6.0, 6.0, t)]));
+    facets.extend(quad([pt(6.0, -6.0, f), pt(-6.0, -6.0, f), pt(-6.0, -6.0, t), pt(6.0, -6.0, t)]));
+    facets.extend(quad([pt(6.0, 6.0, f), pt(6.0, -6.0, f), pt(6.0, -6.0, t), pt(6.0, 6.0, t)]));
+    facets.extend(quad([pt(-6.0, 6.0, f), pt(6.0, 6.0, f), pt(6.0, 6.0, t), pt(-6.0, 6.0, t)]));
+    facets.extend(quad([pt(-6.0, -6.0, f), pt(-6.0, 6.0, f), pt(-6.0, 6.0, t), pt(-6.0, -6.0, t)]));
+    facets.extend(quad([pt(-6.0, -6.0, f), pt(6.0, -6.0, f), pt(6.0, 6.0, f), pt(-6.0, 6.0, f)]));
+    facets.extend(quad([pt(-12.0, -12.0, 0.0), pt(12.0, -12.0, 0.0), pt(12.0, -12.0, t), pt(-12.0, -12.0, t)]));
+    facets.extend(quad([pt(12.0, -12.0, 0.0), pt(12.0, 12.0, 0.0), pt(12.0, 12.0, t), pt(12.0, -12.0, t)]));
+    facets.extend(quad([pt(12.0, 12.0, 0.0), pt(-12.0, 12.0, 0.0), pt(-12.0, 12.0, t), pt(12.0, 12.0, t)]));
+    facets.extend(quad([pt(-12.0, 12.0, 0.0), pt(-12.0, -12.0, 0.0), pt(-12.0, -12.0, t), pt(-12.0, 12.0, t)]));
+    history.execute(&world, ImportModel::from_mesh("pocket", Mesh::from_facets(facets)));
     (world, history)
 }
 
 /// The fixture's 3D finish ask: Parallel, the stated land width.
 fn land_ask(fill: Option<f64>) -> OpParams {
     let mut a = finish_params(10.0, 0.0, 0.1);
-    let OpParams::Finish3D {
-        pattern,
-        fill_openings,
-        ..
-    } = &mut a
-    else {
+    let OpParams::Finish3D { pattern, fill_openings, .. } = &mut a else {
         panic!("finish3d params expected");
     };
     *pattern = camcraft_app::finishing3d::FinishPattern::Parallel;
@@ -8639,63 +8040,27 @@ fn finish3d_fill_openings_lands_over_a_pocket_and_verifies_on_the_model() {
     let t = 10.0;
     let ask = land_ask;
     let inside_low = |name: &str| {
-        cache(&world, name)
-            .expect("cached")
-            .path
-            .moves
-            .iter()
-            .any(|m| {
-                matches!(m.kind, camcraft_app::cl::MoveKind::Feed)
-                    && m.to.x.abs() < 3.0
-                    && m.to.y.abs() < 3.0
-                    && m.to.z < t - 0.5
-            })
+        cache(&world, name).expect("cached").path.moves.iter().any(|m| {
+            matches!(m.kind, camcraft_app::cl::MoveKind::Feed)
+                && m.to.x.abs() < 3.0
+                && m.to.y.abs() < 3.0
+                && m.to.z < t - 0.5
+        })
     };
     for (name, fill) in [("LOFF", None), ("LON", Some(14.0))] {
         history.execute(
             &world,
-            CreateOperation::new(
-                &world,
-                name,
-                "BN-0600",
-                SrcRef::Entity("pocket".into()),
-                ask(fill),
-            )
-            .expect("create"),
+            CreateOperation::new(&world, name, "BN-0600", SrcRef::Entity("pocket".into()), ask(fill)).expect("create"),
         );
-        history.execute(
-            &world,
-            GenerateOperation::new(&world, name).expect("generate"),
-        );
-        assert_eq!(
-            status(&world, name),
-            OpStatus::Ok,
-            "{name} must cut and verify clean on the real model"
-        );
+        history.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+        assert_eq!(status(&world, name), OpStatus::Ok, "{name} must cut and verify clean on the real model");
     }
     assert!(inside_low("LOFF"), "off: the finish rides the pocket floor");
-    assert!(
-        !inside_low("LON"),
-        "on: the finish never descends into the lidded pocket"
-    );
+    assert!(!inside_low("LON"), "on: the finish never descends into the lidded pocket");
     let notes = cache(&world, "LON").expect("cached").path.notes;
-    assert!(
-        notes
-            .iter()
-            .any(|n| n.starts_with("land: 1 closed opening")),
-        "{notes:?}"
-    );
+    assert!(notes.iter().any(|n| n.starts_with("land: 1 closed opening")), "{notes:?}");
     // A nonsense width never reaches the generator: refused at the door.
-    assert!(
-        CreateOperation::new(
-            &world,
-            "LBAD",
-            "BN-0600",
-            SrcRef::Entity("pocket".into()),
-            ask(Some(-1.0))
-        )
-        .is_err()
-    );
+    assert!(CreateOperation::new(&world, "LBAD", "BN-0600", SrcRef::Entity("pocket".into()), ask(Some(-1.0))).is_err());
 }
 
 /// #1196 review: Pencil and Corner walk crease loci off the mesh's
@@ -8707,10 +8072,7 @@ fn finish3d_fill_openings_lands_over_a_pocket_and_verifies_on_the_model() {
 fn finish3d_fill_openings_refuses_pencil_and_corner_by_name() {
     let (world, mut history) = land_pocket_world();
     use camcraft_app::finishing3d::FinishPattern;
-    for (name, pat, word) in [
-        ("LPEN", FinishPattern::Pencil, "Pencil"),
-        ("LCOR", FinishPattern::Corner, "Corner"),
-    ] {
+    for (name, pat, word) in [("LPEN", FinishPattern::Pencil, "Pencil"), ("LCOR", FinishPattern::Corner, "Corner")] {
         let mut a = land_ask(Some(14.0));
         let OpParams::Finish3D { pattern, .. } = &mut a else {
             panic!("finish3d params expected");
@@ -8718,8 +8080,7 @@ fn finish3d_fill_openings_refuses_pencil_and_corner_by_name() {
         *pattern = pat;
         history.execute(
             &world,
-            CreateOperation::new(&world, name, "BN-0600", SrcRef::Entity("pocket".into()), a)
-                .expect("create"),
+            CreateOperation::new(&world, name, "BN-0600", SrcRef::Entity("pocket".into()), a).expect("create"),
         );
         let CommandError::Machining(msg) = GenerateOperation::new(&world, name)
             .err()
@@ -8727,15 +8088,8 @@ fn finish3d_fill_openings_refuses_pencil_and_corner_by_name() {
         else {
             panic!("expected a machining refusal");
         };
-        assert!(
-            msg.contains(word) && msg.contains("cannot fill them") && msg.contains("Fill openings"),
-            "{msg}"
-        );
-        assert_eq!(
-            status(&world, name),
-            OpStatus::Never,
-            "a refusal cuts nothing"
-        );
+        assert!(msg.contains(word) && msg.contains("cannot fill them") && msg.contains("Fill openings"), "{msg}");
+        assert_eq!(status(&world, name), OpStatus::Never, "a refusal cuts nothing");
     }
 }
 
@@ -8745,10 +8099,7 @@ fn finish3d_waterlines_off_stamps_digest_skips_rings_notes_steep_flanks_and_leav
     let mut history = History::default();
     box_stock(&world, &mut history, 40.0, 40.0, 12.0);
     add_tool(&world, &mut history, "BN-0600");
-    let prism = cube(
-        Point3::new(-10.0, -10.0, 0.0),
-        Point3::new(10.0, 10.0, 10.0),
-    );
+    let prism = cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 10.0));
     history.execute(&world, ImportModel::from_mesh("prism", prism));
 
     let mut base = finish_params(10.0, 0.0, 0.1);
@@ -8757,48 +8108,23 @@ fn finish3d_waterlines_off_stamps_digest_skips_rings_notes_steep_flanks_and_leav
     }
     history.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "F1",
-            "BN-0600",
-            SrcRef::Entity("prism".into()),
-            base.clone(),
-        )
-        .expect("create F1"),
+        CreateOperation::new(&world, "F1", "BN-0600", SrcRef::Entity("prism".into()), base.clone()).expect("create F1"),
     );
     // Downstream operation so `rest::prior_state` evaluates carried stock after F1.
     history.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "F2",
-            "BN-0600",
-            SrcRef::Entity("prism".into()),
-            base.clone(),
-        )
-        .expect("create F2"),
+        CreateOperation::new(&world, "F2", "BN-0600", SrcRef::Entity("prism".into()), base.clone()).expect("create F2"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "F1").expect("generate F1 on"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "F1").expect("generate F1 on"));
     assert_eq!(status(&world, "F1"), OpStatus::Ok);
 
     let tp_on = cache(&world, "F1").expect("cached F1 on");
     assert!(
-        tp_on
-            .path
-            .moves
-            .iter()
-            .any(|m| m.kind == camcraft_app::cl::MoveKind::Feed && m.to.z < 5.0),
+        tp_on.path.moves.iter().any(|m| m.kind == camcraft_app::cl::MoveKind::Feed && m.to.z < 5.0),
         "waterlines on cuts ring levels down the steep walls"
     );
     assert!(
-        !tp_on
-            .path
-            .notes
-            .iter()
-            .any(|n| n.starts_with(camcraft_app::finishing3d::WATERLINES_OFF_NOTE)),
+        !tp_on.path.notes.iter().any(|n| n.starts_with(camcraft_app::finishing3d::WATERLINES_OFF_NOTE)),
         "waterlines on emits no steep-flank warning: {:?}",
         tp_on.path.notes
     );
@@ -8819,61 +8145,35 @@ fn finish3d_waterlines_off_stamps_digest_skips_rings_notes_steep_flanks_and_leav
         min_top
     };
     let top_with_rings = flank_min_top(&world);
-    assert!(
-        top_with_rings < 3.0,
-        "waterlines on must cut steep wall flank down, got min top {top_with_rings}"
-    );
+    assert!(top_with_rings < 3.0, "waterlines on must cut steep wall flank down, got min top {top_with_rings}");
 
     let mut off = base.clone();
     if let OpParams::Finish3D { waterlines, .. } = &mut off {
         *waterlines = false;
     }
-    history.execute(
-        &world,
-        EditOperationParams::new(&world, "F1", off).expect("edit F1 off"),
-    );
-    assert_eq!(
-        status(&world, "F1"),
-        OpStatus::Stale,
-        "waterlines flip must stamp the digest"
-    );
+    history.execute(&world, EditOperationParams::new(&world, "F1", off).expect("edit F1 off"));
+    assert_eq!(status(&world, "F1"), OpStatus::Stale, "waterlines flip must stamp the digest");
 
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "F1").expect("generate F1 off"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "F1").expect("generate F1 off"));
     assert_eq!(status(&world, "F1"), OpStatus::Ok);
     let tp_off = cache(&world, "F1").expect("cached F1 off");
     assert!(
-        tp_off
-            .path
-            .moves
-            .iter()
-            .filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed)
-            .all(|m| m.from.z >= 9.5 && m.to.z >= 9.5),
+        tp_off.path.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed).all(|m| m.from.z >= 9.5 && m.to.z >= 9.5),
         "waterlines off must cut only the top surface, no wall rings"
     );
     assert!(
-        tp_off.path.notes.iter().any(|n| n
-            .starts_with(camcraft_app::finishing3d::WATERLINES_OFF_NOTE)
-            && n.contains("8 steep flank")),
+        tp_off.path.notes.iter().any(|n| n.starts_with(camcraft_app::finishing3d::WATERLINES_OFF_NOTE) && n.contains("8 steep flank")),
         "waterlines off must report 8 steep flank facets on prism: {:?}",
         tp_off.path.notes
     );
     let top_without_rings = flank_min_top(&world);
-    assert!(
-        top_without_rings >= 10.0,
-        "waterlines off must leave steep wall stock uncut for downstream rest, got {top_without_rings}"
-    );
+    assert!(top_without_rings >= 10.0, "waterlines off must leave steep wall stock uncut for downstream rest, got {top_without_rings}");
 
     history.undo(&world);
     assert_eq!(status(&world, "F1"), OpStatus::Stale);
     history.undo(&world);
     assert_eq!(status(&world, "F1"), OpStatus::Ok);
-    assert_eq!(
-        cache(&world, "F1").expect("restored").path.moves,
-        tp_on.path.moves
-    );
+    assert_eq!(cache(&world, "F1").expect("restored").path.moves, tp_on.path.moves);
 }
 
 #[test]
@@ -8886,35 +8186,16 @@ fn finish3d_waterlines_off_refuses_all_steep_and_ring_only_patterns_in_app() {
     box_stock(&world, &mut history, 40.0, 40.0, 12.0);
     add_tool(&world, &mut history, "BN-0600");
     let wall = vec![
-        Triangle::new(
-            Point3::new(-5.0, 0.0, 0.0),
-            Point3::new(5.0, 0.0, 5.0),
-            Point3::new(5.0, 0.0, 0.0),
-        ),
-        Triangle::new(
-            Point3::new(-5.0, 0.0, 0.0),
-            Point3::new(-5.0, 0.0, 5.0),
-            Point3::new(5.0, 0.0, 5.0),
-        ),
+        Triangle::new(Point3::new(-5.0, 0.0, 0.0), Point3::new(5.0, 0.0, 5.0), Point3::new(5.0, 0.0, 0.0)),
+        Triangle::new(Point3::new(-5.0, 0.0, 0.0), Point3::new(-5.0, 0.0, 5.0), Point3::new(5.0, 0.0, 5.0)),
     ];
-    history.execute(
-        &world,
-        ImportModel::from_mesh("wall", Mesh::from_facets(wall)),
-    );
-    let prism = cube(
-        Point3::new(-10.0, -10.0, 0.0),
-        Point3::new(10.0, 10.0, 10.0),
-    );
+    history.execute(&world, ImportModel::from_mesh("wall", Mesh::from_facets(wall)));
+    let prism = cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 10.0));
     history.execute(&world, ImportModel::from_mesh("prism", prism));
 
     let make_off = |pat: FinishPattern, top: f64| {
         let mut p = finish_params(top, 0.0, 0.1);
-        if let OpParams::Finish3D {
-            pattern,
-            waterlines,
-            ..
-        } = &mut p
-        {
+        if let OpParams::Finish3D { pattern, waterlines, .. } = &mut p {
             *pattern = pat;
             *waterlines = false;
         }
@@ -8922,18 +8203,10 @@ fn finish3d_waterlines_off_refuses_all_steep_and_ring_only_patterns_in_app() {
     };
     history.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "SteepOnly",
-            "BN-0600",
-            SrcRef::Entity("wall".into()),
-            make_off(FinishPattern::Parallel, 5.0),
-        )
-        .expect("create steep"),
+        CreateOperation::new(&world, "SteepOnly", "BN-0600", SrcRef::Entity("wall".into()), make_off(FinishPattern::Parallel, 5.0))
+            .expect("create steep"),
     );
-    let err = GenerateOperation::new(&world, "SteepOnly")
-        .err()
-        .expect("all-steep off must refuse");
+    let err = GenerateOperation::new(&world, "SteepOnly").err().expect("all-steep off must refuse");
     assert!(matches!(err, CommandError::Machining(_)), "{err:?}");
     assert_eq!(status(&world, "SteepOnly"), OpStatus::Never);
 
@@ -8944,52 +8217,24 @@ fn finish3d_waterlines_off_refuses_all_steep_and_ring_only_patterns_in_app() {
     ] {
         history.execute(
             &world,
-            CreateOperation::new(
-                &world,
-                name,
-                "BN-0600",
-                SrcRef::Entity("prism".into()),
-                make_off(pat, 10.0),
-            )
-            .expect("create ring pattern"),
+            CreateOperation::new(&world, name, "BN-0600", SrcRef::Entity("prism".into()), make_off(pat, 10.0))
+                .expect("create ring pattern"),
         );
-        let err = GenerateOperation::new(&world, name)
-            .err()
-            .expect("ring pattern off must refuse");
+        let err = GenerateOperation::new(&world, name).err().expect("ring pattern off must refuse");
         assert!(matches!(err, CommandError::Machining(_)), "{name}: {err:?}");
         assert_eq!(status(&world, name), OpStatus::Never);
     }
 
     history.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "ROff",
-            "BN-0600",
-            SrcRef::Entity("prism".into()),
-            make_off(FinishPattern::Ramp, 10.0),
-        )
-        .expect("create ramp off"),
+        CreateOperation::new(&world, "ROff", "BN-0600", SrcRef::Entity("prism".into()), make_off(FinishPattern::Ramp, 10.0))
+            .expect("create ramp off"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "ROff").expect("generate ramp off"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "ROff").expect("generate ramp off"));
     assert_eq!(status(&world, "ROff"), OpStatus::Ok);
     let tp = cache(&world, "ROff").expect("cached ramp off");
-    assert!(
-        tp.path
-            .moves
-            .iter()
-            .filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed)
-            .all(|m| m.from.z >= 9.5 && m.to.z >= 9.5)
-    );
-    assert!(
-        tp.path
-            .notes
-            .iter()
-            .any(|n| n.starts_with(camcraft_app::finishing3d::WATERLINES_OFF_NOTE))
-    );
+    assert!(tp.path.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed).all(|m| m.from.z >= 9.5 && m.to.z >= 9.5));
+    assert!(tp.path.notes.iter().any(|n| n.starts_with(camcraft_app::finishing3d::WATERLINES_OFF_NOTE)));
 }
 
 #[test]
@@ -9005,18 +8250,10 @@ fn finish3d_waterlines_flag_changes_op_stamp_directly() {
         *waterlines = false;
     }
 
-    history.execute(
-        &world,
-        CreateOperation::new(&world, "FOn", "BN-0600", SrcRef::Stock, p_on).expect("on"),
-    );
-    history.execute(
-        &world,
-        CreateOperation::new(&world, "FOff", "BN-0600", SrcRef::Stock, p_off).expect("off"),
-    );
-    let op_on = model::operation_of(&world, &model::find_by_name(&world, "FOn").expect("FOn"))
-        .expect("op on");
-    let op_off = model::operation_of(&world, &model::find_by_name(&world, "FOff").expect("FOff"))
-        .expect("op off");
+    history.execute(&world, CreateOperation::new(&world, "FOn", "BN-0600", SrcRef::Stock, p_on).expect("on"));
+    history.execute(&world, CreateOperation::new(&world, "FOff", "BN-0600", SrcRef::Stock, p_off).expect("off"));
+    let op_on = model::operation_of(&world, &model::find_by_name(&world, "FOn").expect("FOn")).expect("op on");
+    let op_off = model::operation_of(&world, &model::find_by_name(&world, "FOff").expect("FOff")).expect("op off");
 
     assert_ne!(
         operation::op_stamp(&world, &op_on, "F3"),

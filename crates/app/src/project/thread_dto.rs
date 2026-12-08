@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::cl::{Move, ThreadCycle, ThreadHand, lattice};
+use crate::cl::{lattice, Move, ThreadCycle, ThreadHand};
 use crate::geometry::Point3;
 use crate::machining2d::{PassSchedule, ThreadPasses};
 

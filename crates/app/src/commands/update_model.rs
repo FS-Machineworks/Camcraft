@@ -133,29 +133,20 @@ impl UpdateModel {
         // prevents, not a state it must describe).
         let copies = stock_copies(world, name);
         let prev_stock = copies.first().and_then(|s| model::facets_of(world, s));
-        let prev_stock_coarse_mm = copies
-            .first()
-            .and_then(|s| crate::model_fidelity::chord_of(world, s));
-        let prev_stock_hole = copies
-            .first()
-            .and_then(|s| crate::mesh_open::hole_of(world, s));
+        let prev_stock_coarse_mm = copies.first().and_then(|s| crate::model_fidelity::chord_of(world, s));
+        let prev_stock_hole = copies.first().and_then(|s| crate::mesh_open::hole_of(world, s));
         Ok(UpdateModel {
             name: name.to_string(),
             mesh,
             prev_facets: model::facets_of(world, &entity),
             prev_rev: model::rev_of(world, &entity),
             prev_stock,
-            prev_stock_revisions: copies
-                .iter()
-                .filter_map(|stock| {
-                    model::name_of(world, stock).map(|name| {
-                        let revision = stock
-                            .entity_view(world)
-                            .try_get::<&Revision>(|revision| *revision);
-                        (name, revision)
-                    })
+            prev_stock_revisions: copies.iter().filter_map(|stock| {
+                model::name_of(world, stock).map(|name| {
+                    let revision = stock.entity_view(world).try_get::<&Revision>(|revision| *revision);
+                    (name, revision)
                 })
-                .collect(),
+            }).collect(),
             prev_stock_coarse_mm,
             prev_stock_hole,
             coarse_mm: None,
@@ -163,18 +154,13 @@ impl UpdateModel {
             coarse_cause: crate::schema::CoarseCause::General,
             prev_file_tolerance: crate::model_fidelity::file_tolerance_of(world, &entity),
             prev_coarse_cause: crate::model_fidelity::cause_of(world, &entity),
-            prev_stock_causes: copies
-                .iter()
-                .filter_map(|s| {
-                    model::name_of(world, s).map(|name| {
-                        (
-                            name,
-                            crate::model_fidelity::file_tolerance_of(world, s),
-                            crate::model_fidelity::cause_of(world, s),
-                        )
-                    })
-                })
-                .collect(),
+            prev_stock_causes: copies.iter().filter_map(|s| {
+                model::name_of(world, s).map(|name| (
+                    name,
+                    crate::model_fidelity::file_tolerance_of(world, s),
+                    crate::model_fidelity::cause_of(world, s),
+                ))
+            }).collect(),
             prev_coarse_mm: crate::model_fidelity::chord_of(world, &entity),
             hole: None,
             prev_hole: crate::mesh_open::hole_of(world, &entity),
@@ -273,12 +259,7 @@ impl UpdateModel {
     pub fn with_source_faces(mut self, source_faces: Option<Arc<SourceFaces>>) -> Self {
         self.source_faces = source_faces;
         // #3915: the new record is here, so the picks can follow it.
-        self.follow.plan(
-            &self.name,
-            self.prev_facets.as_ref(),
-            &self.mesh.facets,
-            self.source_faces.as_ref(),
-        );
+        self.follow.plan(&self.name, self.prev_facets.as_ref(), &self.mesh.facets, self.source_faces.as_ref());
         self
     }
 
@@ -332,13 +313,7 @@ impl Command for UpdateModel {
         model::set_facets(world, &entity, self.mesh.facets.clone());
         model::set_rev(world, &entity, self.prev_rev + 1);
         crate::mesh_solids::set(world, &entity, self.mesh.solid_ranges());
-        crate::model_fidelity::set_with_reason(
-            world,
-            &entity,
-            self.coarse_mm,
-            self.file_tolerance,
-            self.coarse_cause,
-        );
+        crate::model_fidelity::set_with_reason(world, &entity, self.coarse_mm, self.file_tolerance, self.coarse_cause);
         crate::model_fidelity::set_budget(world, &entity, self.facet_budget);
         crate::mesh_open::set(world, &entity, self.hole.as_deref());
         crate::step_source::set(world, &entity, self.step_source.as_deref());
@@ -353,13 +328,7 @@ impl Command for UpdateModel {
         if self.prev_stock.is_some() {
             for stock in stock_copies(world, &self.name) {
                 model::set_facets(world, &stock, self.mesh.facets.clone());
-                crate::model_fidelity::set_with_reason(
-                    world,
-                    &stock,
-                    self.coarse_mm,
-                    self.file_tolerance,
-                    self.coarse_cause,
-                );
+                crate::model_fidelity::set_with_reason(world, &stock, self.coarse_mm, self.file_tolerance, self.coarse_cause);
                 crate::mesh_open::set(world, &stock, self.hole.as_deref());
             }
         }
@@ -380,20 +349,12 @@ impl Command for UpdateModel {
                 None => {
                     // No facet component to restore: the id, not the Rust
                     // type, is what `remove` takes (flecs_ecs 0.2.2 law).
-                    entity
-                        .entity_view(world)
-                        .remove(world.component::<Facets>());
+                    entity.entity_view(world).remove(world.component::<Facets>());
                 }
             }
             model::set_rev(world, &entity, self.prev_rev);
             crate::mesh_solids::set(world, &entity, &self.prev_solids);
-            crate::model_fidelity::set_with_reason(
-                world,
-                &entity,
-                self.prev_coarse_mm,
-                self.prev_file_tolerance,
-                self.prev_coarse_cause,
-            );
+            crate::model_fidelity::set_with_reason(world, &entity, self.prev_coarse_mm, self.prev_file_tolerance, self.prev_coarse_cause);
             crate::model_fidelity::set_budget(world, &entity, self.prev_facet_budget);
             crate::mesh_open::set(world, &entity, self.prev_hole.as_deref());
             crate::step_source::set(world, &entity, self.prev_step_source.as_deref());
@@ -407,21 +368,10 @@ impl Command for UpdateModel {
         if let Some(tris) = &self.prev_stock {
             for stock in stock_copies(world, &self.name) {
                 model::set_facets(world, &stock, tris.clone());
-                let (file_tolerance, coarse_cause) = model::name_of(world, &stock)
-                    .and_then(|name| {
-                        self.prev_stock_causes
-                            .iter()
-                            .find(|(saved, _, _)| saved == &name)
-                            .map(|(_, tol, cause)| (*tol, *cause))
-                    })
-                    .unwrap_or((false, crate::schema::CoarseCause::General));
-                crate::model_fidelity::set_with_reason(
-                    world,
-                    &stock,
-                    self.prev_stock_coarse_mm,
-                    file_tolerance,
-                    coarse_cause,
-                );
+                let (file_tolerance, coarse_cause) = model::name_of(world, &stock).and_then(|name| {
+                    self.prev_stock_causes.iter().find(|(saved, _, _)| saved == &name).map(|(_, tol, cause)| (*tol, *cause))
+                }).unwrap_or((false, crate::schema::CoarseCause::General));
+                crate::model_fidelity::set_with_reason(world, &stock, self.prev_stock_coarse_mm, file_tolerance, coarse_cause);
                 crate::mesh_open::set(world, &stock, self.prev_stock_hole.as_deref());
                 if let Some(saved) = model::name_of(world, &stock).and_then(|name| {
                     self.prev_stock_revisions
@@ -432,9 +382,7 @@ impl Command for UpdateModel {
                     match saved {
                         Some(revision) => model::set_rev(world, &stock, revision.0),
                         None => {
-                            stock
-                                .entity_view(world)
-                                .remove(world.component::<Revision>());
+                            stock.entity_view(world).remove(world.component::<Revision>());
                         }
                     }
                 }

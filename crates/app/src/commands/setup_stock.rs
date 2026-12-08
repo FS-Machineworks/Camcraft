@@ -34,8 +34,7 @@ pub struct SetSetupStockSource {
 impl SetSetupStockSource {
     /// Make `name` start from `source`.
     pub fn new(world: &World, name: &str, source: StockSource) -> Result<Self, CommandError> {
-        let entity = model::find_by_name(world, name)
-            .ok_or_else(|| CommandError::NotFound(name.to_string()))?;
+        let entity = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_string()))?;
         let prev = entity
             .entity_view(world)
             .try_get::<&SetupDef>(|d| d.stock_source)
@@ -56,11 +55,7 @@ impl SetSetupStockSource {
                 setup_stock::describe(world, name).unwrap_or_default()
             )));
         }
-        Ok(SetSetupStockSource {
-            setup: name.to_string(),
-            prev,
-            next: source,
-        })
+        Ok(SetSetupStockSource { setup: name.to_string(), prev, next: source })
     }
 
     fn write(&self, world: &World, source: Option<StockSource>) {

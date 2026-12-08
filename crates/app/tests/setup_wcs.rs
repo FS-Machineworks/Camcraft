@@ -33,8 +33,7 @@ const TOOL: &str = "EM-0400-2FL";
 fn face_params() -> OpParams {
     OpParams::Face {
         holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -52,26 +51,11 @@ fn face_params() -> OpParams {
 fn faced_block() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Default::default(),
-    );
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
     h.execute(&world, stock.expect("box stock"));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("materialize Setup1"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
     let op = CreateOperation::new(&world, "Face1", TOOL, SrcRef::Stock, face_params());
     h.execute(&world, op.expect("create"));
     generate(&world, &mut h, "Face1");
@@ -79,26 +63,17 @@ fn faced_block() -> (World, History) {
 }
 
 fn generate(world: &World, h: &mut History, name: &str) {
-    h.execute(
-        world,
-        GenerateOperation::new(world, name).expect("generate"),
-    );
+    h.execute(world, GenerateOperation::new(world, name).expect("generate"));
 }
 
 /// Place the active setup's one WCS.
 fn place(world: &World, h: &mut History, x: f64, y: f64, z: f64) {
-    let loc = Location {
-        pos: Point3::new(x, y, z),
-        rot: IDENTITY_Q,
-    };
+    let loc = Location { pos: Point3::new(x, y, z), rot: IDENTITY_Q };
     h.execute(world, SetWcsOrigin::new(world, loc).expect("place the WCS"));
 }
 
 fn pick(world: &World, h: &mut History, setup: &str, slot: Option<usize>) {
-    h.execute(
-        world,
-        SetSetupWorkOffset::new(world, setup, slot).expect("pick"),
-    );
+    h.execute(world, SetSetupWorkOffset::new(world, setup, slot).expect("pick"));
 }
 
 fn tmp(tag: &str) -> std::path::PathBuf {
@@ -152,10 +127,7 @@ fn a_relabelled_wcs_posts_its_word_and_placing_it_moves_coordinates_by_exactly_t
     // #342: the label is only the word - the same origin, the same numbers.
     pick(&world, &mut h, "Setup1", Some(1));
     let relabelled = post(&world, "g55-label").expect("the G55 setup posts");
-    assert!(
-        relabelled.contains("G55") && !relabelled.contains("G54"),
-        "{relabelled}"
-    );
+    assert!(relabelled.contains("G55") && !relabelled.contains("G54"), "{relabelled}");
     assert_eq!(g54.replace("G54", "G55"), relabelled, "only the word moved");
 
     // Placing the setup's WCS moves every coordinate by exactly it.
@@ -163,11 +135,7 @@ fn a_relabelled_wcs_posts_its_word_and_placing_it_moves_coordinates_by_exactly_t
     // A milling path is world geometry: the placement moves no input, so
     // the cached path stays fresh and posts through the new origin.
     let g55 = post(&world, "g55").expect("the placed G55 setup posts");
-    assert_eq!(
-        shape(&g54).replace("G54", "G55"),
-        shape(&g55),
-        "only the word and the numbers move"
-    );
+    assert_eq!(shape(&g54).replace("G54", "G55"), shape(&g55), "only the word and the numbers move");
     let (a, b) = (axis_words(&g54), axis_words(&g55));
     assert_eq!(a.len(), b.len());
     assert!(!a.is_empty());
@@ -185,11 +153,7 @@ fn a_relabelled_wcs_posts_its_word_and_placing_it_moves_coordinates_by_exactly_t
 #[test]
 fn the_pick_undoes_and_redoes_exactly() {
     let (world, mut h) = faced_block();
-    assert_eq!(
-        setup::work_offset(&world, "Setup1"),
-        None,
-        "a new setup picks nothing"
-    );
+    assert_eq!(setup::work_offset(&world, "Setup1"), None, "a new setup picks nothing");
     pick(&world, &mut h, "Setup1", Some(3));
     assert_eq!(setup::work_offset(&world, "Setup1"), Some(3));
     assert!(h.undo(&world));
@@ -207,10 +171,7 @@ fn the_pick_undoes_and_redoes_exactly() {
 fn a_datum_transfer_carries_the_pick() {
     let (world, mut h) = faced_block();
     pick(&world, &mut h, "Setup1", Some(2));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, Some("Setup1")).expect("transfer"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("transfer"));
     assert_eq!(setup::work_offset(&world, "Setup2"), Some(2));
 }
 
@@ -245,14 +206,8 @@ fn the_pick_round_trips_and_old_files_read_the_inferred_law() {
     project::open(&w, old).expect("a v50 setup reads");
     assert_eq!(setup::work_offset(&w, "Setup1"), None);
     let bad = old
-        .replace(
-            "\"version\": 50",
-            &format!("\"version\": {}", project::PROJECT_VERSION),
-        )
-        .replace(
-            "\"wcs\": [\"G54\", \"G55\"]",
-            "\"wcs\": \"G54\", \"work_offset\": \"G60\"",
-        );
+        .replace("\"version\": 50", &format!("\"version\": {}", project::PROJECT_VERSION))
+        .replace("\"wcs\": [\"G54\", \"G55\"]", "\"wcs\": \"G54\", \"work_offset\": \"G60\"");
     let err = project::open(&new_world(), &bad).expect_err("G60 is no slot");
     assert!(err.to_string().contains("G60"), "{err}");
 }
@@ -264,18 +219,12 @@ fn a_relabel_moves_no_height_and_undoes_to_the_old_word() {
     // a height reads: the op stays fresh, and undo restores the word.
     let (world, mut h) = faced_block();
     let mut p = face_params();
-    if let OpParams::Face {
-        clearance_z, cut_z, ..
-    } = &mut p
-    {
+    if let OpParams::Face { clearance_z, cut_z, .. } = &mut p {
         *clearance_z = Height::of(HeightReference::WorkOffset, 25.0);
         *cut_z = Height::of(HeightReference::WorkOffset, 19.5);
     }
     place(&world, &mut h, 0.0, 0.0, -3.0);
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "Face1", p).expect("edit"),
-    );
+    h.execute(&world, EditOperationParams::new(&world, "Face1", p).expect("edit"));
     generate(&world, &mut h, "Face1");
     let ctx = Some("Setup1");
     let cut = Height::of(HeightReference::WorkOffset, 19.5);
@@ -284,11 +233,7 @@ fn a_relabel_moves_no_height_and_undoes_to_the_old_word() {
     assert!(g54.contains("G54") && !g54.contains("G56"), "{g54}");
 
     pick(&world, &mut h, "Setup1", Some(2));
-    assert_eq!(
-        cut.z_for(&world, ctx),
-        Some(16.5),
-        "the label moved no height"
-    );
+    assert_eq!(cut.z_for(&world, ctx), Some(16.5), "the label moved no height");
     // The stamp digests the word a work-offset height posts under (kept
     // from #329 so migrated stamps stay byte-identical): the op asks for
     // one regenerate, which lands the very same path.
@@ -299,11 +244,7 @@ fn a_relabel_moves_no_height_and_undoes_to_the_old_word() {
     assert!(h.undo(&world)); // the regenerate
     assert!(h.undo(&world));
     assert_eq!(setup::work_offset(&world, "Setup1"), None);
-    assert_eq!(
-        post(&world, "wo-undo").expect("posts"),
-        g54,
-        "undo restores the old word"
-    );
+    assert_eq!(post(&world, "wo-undo").expect("posts"), g54, "undo restores the old word");
     assert!(h.redo(&world));
     assert_eq!(setup::work_offset(&world, "Setup1"), Some(2));
 }
@@ -311,19 +252,8 @@ fn a_relabel_moves_no_height_and_undoes_to_the_old_word() {
 #[test]
 fn two_setups_on_one_word_from_different_placements_refuse_one_file() {
     let (world, mut h) = faced_block();
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup2"),
-    );
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Default::default(),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
     h.execute(&world, stock.expect("Setup2 stock"));
     place(&world, &mut h, 100.0, 0.0, 0.0); // Setup2/WCS, the active setup's
     let op = CreateOperation::new(&world, "Face2", TOOL, SrcRef::Stock, face_params());
@@ -365,22 +295,10 @@ fn the_setup_sheet_says_where_the_origin_is_in_words() {
     let b = camcraft_app::model::stock_world_aabb_for(&world, Some("Setup1")).expect("stock box");
     place(&world, &mut h, b.min.x, b.min.y, b.max.z);
     let sheet = setup_sheet::render(&world, Some("Setup1")).expect("sheet");
-    assert!(
-        sheet.contains("  origin: top of stock, front-left corner (X0 Y0 Z0)\n"),
-        "{sheet}"
-    );
-    place(
-        &world,
-        &mut h,
-        (b.min.x + b.max.x) * 0.5,
-        (b.min.y + b.max.y) * 0.5,
-        b.max.z,
-    );
+    assert!(sheet.contains("  origin: top of stock, front-left corner (X0 Y0 Z0)\n"), "{sheet}");
+    place(&world, &mut h, (b.min.x + b.max.x) * 0.5, (b.min.y + b.max.y) * 0.5, b.max.z);
     let sheet = setup_sheet::render(&world, Some("Setup1")).expect("sheet");
-    assert!(
-        sheet.contains("  origin: top of stock, centre (X0 Y0 Z0)\n"),
-        "{sheet}"
-    );
+    assert!(sheet.contains("  origin: top of stock, centre (X0 Y0 Z0)\n"), "{sheet}");
     // Off every anchor point: distances, never a corner it is not on.
     place(&world, &mut h, b.min.x + 12.0, b.min.y, b.max.z + 1.5);
     let sheet = setup_sheet::render(&world, Some("Setup1")).expect("sheet");

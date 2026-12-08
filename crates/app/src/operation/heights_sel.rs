@@ -54,8 +54,8 @@ pub fn selection_z_range(
             .map(|b| (b.min.z, b.max.z))
             .ok_or("no stock yet - set it up in Setup > Stock")?,
         SrcRef::Entity(name) => {
-            let e =
-                model::find_by_name(world, name).ok_or("the operation's source entity is gone")?;
+            let e = model::find_by_name(world, name)
+                .ok_or("the operation's source entity is gone")?;
             // #326: the source as its setup holds it.
             crate::setup_align::entity_aabb_in(world, &e, setup)
                 .map(|b| (b.min.z, b.max.z))
@@ -72,11 +72,7 @@ pub fn selection_z_range(
 }
 
 /// The picks' half of [`selection_z_range`].
-fn picks_z_range(
-    world: &World,
-    setup: Option<&str>,
-    items: &[GeoSel],
-) -> Result<(f64, f64), &'static str> {
+fn picks_z_range(world: &World, setup: Option<&str>, items: &[GeoSel]) -> Result<(f64, f64), &'static str> {
     if items.is_empty() {
         return Err(SELECTION_EMPTY);
     }
@@ -99,10 +95,7 @@ fn picks_z_range(
         match g.feature {
             FeatureSel::Face(fid) => {
                 let f = features.faces.iter().find(|f| f.id == fid).ok_or(gone)?;
-                f.loops
-                    .iter()
-                    .flat_map(|l| l.verts.iter())
-                    .for_each(|&v| take(v));
+                f.loops.iter().flat_map(|l| l.verts.iter()).for_each(|&v| take(v));
             }
             FeatureSel::Patch(pid) => {
                 let p = feature::patches(&features)
@@ -110,10 +103,7 @@ fn picks_z_range(
                     .find(|p| p.id == pid)
                     .ok_or(gone)?;
                 for f in features.faces.iter().filter(|f| p.faces.contains(&f.id)) {
-                    f.loops
-                        .iter()
-                        .flat_map(|l| l.verts.iter())
-                        .for_each(|&v| take(v));
+                    f.loops.iter().flat_map(|l| l.verts.iter()).for_each(|&v| take(v));
                 }
             }
             FeatureSel::Vertex(vid) => {
@@ -232,13 +222,7 @@ pub fn contour_finish_work_refusal(
     src: &SrcRef,
     params: &OpParams,
 ) -> Option<String> {
-    let OpParams::Contour {
-        finish: Some(finish),
-        stepdown,
-        links,
-        ..
-    } = params
-    else {
+    let OpParams::Contour { finish: Some(finish), stepdown, links, .. } = params else {
         return None;
     };
     let opframe = OpFrame::new(setup.map(str::to_owned), params.tilt());
@@ -246,13 +230,13 @@ pub fn contour_finish_work_refusal(
     let heights = resolve_params_folded(world, setup, Some(src), params, frame.as_ref()).ok()?;
     let material = opframe.material_of(world, src).ok()?;
     let mut approach = links.approach;
-    approach.stock_top =
-        super::area::stock_top(world, setup, &material.facets, material.top, frame.as_ref());
+    approach.stock_top = super::area::stock_top(world, setup, &material.facets, material.top, frame.as_ref());
     match crate::machining2d::cut_levels_for(heights.top?, &approach, heights.bottom?, *stepdown) {
         Ok(levels) => finish.work_refusal(levels.len()),
         Err(why) => Some(why.to_string()),
     }
 }
+
 
 #[cfg(test)]
 mod tests {
@@ -261,11 +245,9 @@ mod tests {
     use crate::geometry::cube;
 
     fn face(clearance_z: Height) -> OpParams {
-        OpParams::Face {
-            holes: Default::default(),
+        OpParams::Face { holes: Default::default(),
             tilt: None,
-            blend_turns: false,
-            blend_radius: None,
+            blend_turns: false, blend_radius: None,
             stepover: 8.0,
             clearance_z,
             cut_z: Height::fixed(-0.5),
@@ -302,16 +284,8 @@ mod tests {
         assert_eq!(digest(&world, &fixed, &lo), digest(&world, &fixed, &hi));
         let sel = face(Height::of(HeightReference::TopOfSelection, 25.0));
         assert_ne!(digest(&world, &sel, &lo), digest(&world, &sel, &hi));
-        assert_ne!(
-            digest(&world, &sel, &lo),
-            digest(&world, &fixed, &lo),
-            "the tag is its own"
-        );
+        assert_ne!(digest(&world, &sel, &lo), digest(&world, &fixed, &lo), "the tag is its own");
         let bot = face(Height::of(HeightReference::BottomOfSelection, 25.0));
-        assert_ne!(
-            digest(&world, &sel, &lo),
-            digest(&world, &bot, &lo),
-            "the two ends differ"
-        );
+        assert_ne!(digest(&world, &sel, &lo), digest(&world, &bot, &lo), "the two ends differ");
     }
 }

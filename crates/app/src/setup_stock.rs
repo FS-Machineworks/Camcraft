@@ -89,10 +89,7 @@ pub fn implicit(world: &World, from: &str, to: &str) -> StockSource {
 /// Do two setups hold the part the same way?
 #[must_use]
 pub fn same_hold(world: &World, from: &str, to: &str) -> bool {
-    setup_relative::same(
-        setup_align::stored(world, from),
-        setup_align::stored(world, to),
-    )
+    setup_relative::same(setup_align::stored(world, from), setup_align::stored(world, to))
 }
 
 /// The source the program uses entering `to` from `from`: the stored
@@ -117,9 +114,7 @@ pub fn effective(world: &World, name: &str) -> Option<StockSource> {
 #[must_use]
 pub fn carry_refusal(world: &World, name: &str) -> Option<String> {
     let Some(prev) = previous(world, name) else {
-        return Some(format!(
-            "'{name}' is the first setup - there is no setup before it to take stock from"
-        ));
+        return Some(format!("'{name}' is the first setup - there is no setup before it to take stock from"));
     };
     crate::stock_sim::carry::carry_turn(world, &prev, name).err()
 }
@@ -152,12 +147,6 @@ pub struct Incoming {
 /// and a body with no material left.
 pub fn incoming(world: &World, name: &str) -> Result<Incoming, String> {
     let body = crate::stock_sim::incoming_body(world, name)?;
-    let (lo, hi) = body
-        .bounds()
-        .ok_or_else(|| format!("no material reaches setup '{name}'"))?;
-    Ok(Incoming {
-        min: [lo.x, lo.y, lo.z],
-        max: [hi.x, hi.y, hi.z],
-        volume: body.volume(),
-    })
+    let (lo, hi) = body.bounds().ok_or_else(|| format!("no material reaches setup '{name}'"))?;
+    Ok(Incoming { min: [lo.x, lo.y, lo.z], max: [hi.x, hi.y, hi.z], volume: body.volume() })
 }

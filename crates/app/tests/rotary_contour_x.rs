@@ -7,7 +7,7 @@ use camcraft_app::commands::{
     AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SelectPost,
     SetStock,
 };
-use camcraft_app::geometry::{Mesh, Point3, Triangle, quat_from_axis_angle};
+use camcraft_app::geometry::{quat_from_axis_angle, Mesh, Point3, Triangle};
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::posting;

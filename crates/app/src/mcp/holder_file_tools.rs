@@ -29,10 +29,7 @@ pub(super) const TOOLS: &[Tool] = &[
 ];
 
 fn s_export() -> Value {
-    obj(
-        json!({ "path": { "type": "string", "description": "The holder file to write (.camcomponents)." } }),
-        &["path"],
-    )
+    obj(json!({ "path": { "type": "string", "description": "The holder file to write (.camcomponents)." } }), &["path"])
 }
 
 fn s_import() -> Value {
@@ -55,22 +52,14 @@ fn export_holders(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
 
 fn import_holders(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let path = req_str(a, "path")?.trim();
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("holder file {path} is not read: {e}"))?;
+    let text = std::fs::read_to_string(path).map_err(|e| format!("holder file {path} is not read: {e}"))?;
     // A new id keeps clear of the library ids. An unreadable library is
     // refused by name: without its ids, a new id could equal a library id.
     let library = full_library(a)
         .map_err(|e| format!("holders not imported: the component library is not read, so its ids are not kept clear: {e}"))?;
-    let reserved: Vec<String> = library
-        .iter()
-        .map(|c| c.component.id().to_owned())
-        .collect();
+    let reserved: Vec<String> = library.iter().map(|c| c.component.id().to_owned()).collect();
     let cmd = ImportHolders::from_text(&env.world, &text, &reserved).map_err(cmd_err)?;
-    let imported: Vec<Value> = cmd
-        .imported()
-        .iter()
-        .map(|i| json!({ "file_id": i.file_id, "id": i.id }))
-        .collect();
+    let imported: Vec<Value> = cmd.imported().iter().map(|i| json!({ "file_id": i.file_id, "id": i.id })).collect();
     let summary = cmd.summary();
     env.history.execute(&env.world, cmd);
     Ok(json!({ "imported": imported, "summary": summary }))

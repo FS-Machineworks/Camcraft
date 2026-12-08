@@ -86,9 +86,7 @@ fn footprint(b: &FixtureBox) -> Option<(f64, f64, f64, f64)> {
     let (bx0, bx1) = (b.min.x.min(b.max.x), b.max.x.max(b.min.x));
     let (by0, by1) = (b.min.y.min(b.max.y), b.max.y.max(b.min.y));
     let all = [bx0, bx1, by0, by1, b.min.z, b.max.z];
-    all.iter()
-        .all(|v| v.is_finite())
-        .then_some((bx0, bx1, by0, by1))
+    all.iter().all(|v| v.is_finite()).then_some((bx0, bx1, by0, by1))
 }
 
 /// Walk the columns `b`'s footprint holds (centre strictly inside), and
@@ -133,11 +131,7 @@ fn scan(
     // A footprint narrower than a cell holds no column centre: the column
     // under its own centre speaks for it, never nothing.
     let mid = Point2::new((bx0 + bx1) * 0.5, (by0 + by1) * 0.5);
-    if !any_inside
-        && !body.has_continuous_history()
-        && let Some(k) = dex.col(mid)
-        && !body.empty_at(k)
-    {
+    if !any_inside && !body.has_continuous_history() && let Some(k) = dex.col(mid) && !body.empty_at(k) {
         let d = judge(k, mid, false, worst);
         take(&mut worst, d);
     }
@@ -158,19 +152,14 @@ fn material(body: &Body, k: usize) -> Vec<(f64, f64)> {
             return spans;
         }
     }
-    body.material_spans_at(k)
-        .unwrap_or_else(|_| vec![(body.floor_at(k), body.dex.top_at(k))])
+    body.material_spans_at(k).unwrap_or_else(|_| vec![(body.floor_at(k), body.dex.top_at(k))])
 }
 
 fn shared_spans(a: &[(f64, f64)], b: &[(f64, f64)]) -> Vec<(f64, f64)> {
-    a.iter()
-        .flat_map(|&(lo, hi)| {
-            b.iter().filter_map(move |&(l, h)| {
-                let span = (lo.max(l), hi.min(h));
-                (span.0 < span.1).then_some(span)
-            })
-        })
-        .collect()
+    a.iter().flat_map(|&(lo, hi)| b.iter().filter_map(move |&(l, h)| {
+        let span = (lo.max(l), hi.min(h));
+        (span.0 < span.1).then_some(span)
+    })).collect()
 }
 
 /// How deep `b` stands in `body`'s material: the largest Z overlap of a
@@ -178,18 +167,13 @@ fn shared_spans(a: &[(f64, f64)], b: &[(f64, f64)]) -> Vec<(f64, f64)> {
 /// `None` when no column overlaps beyond [`FIXTURE_HIT_TOL`].
 #[must_use]
 pub fn penetration(body: &Body, b: &FixtureBox) -> Option<f64> {
-    let worst = scan(body, b, |k, _, _, _| {
-        Some(box_depth(body, b, k)).filter(|d| d.is_finite() && *d > FIXTURE_HIT_TOL)
-    });
+    let worst = scan(body, b, |k, _, _, _| Some(box_depth(body, b, k)).filter(|d| d.is_finite() && *d > FIXTURE_HIT_TOL));
     boundary_box_penetration(body, b, worst)
 }
 
 /// Material `lo..hi` overlapped by `spans`, in millimetres.
 fn overlap(spans: &[(f64, f64)], lo: f64, hi: f64) -> f64 {
-    spans
-        .iter()
-        .map(|&(a, b)| (b.min(hi) - a.max(lo)).max(0.0))
-        .sum()
+    spans.iter().map(|&(a, b)| (b.min(hi) - a.max(lo)).max(0.0)).sum()
 }
 
 /// The facets one fixture's mesh judgement may visit (#1530): past it
@@ -205,12 +189,7 @@ pub const MESH_VISIT_BUDGET: u64 = 50_000_000;
 /// ([`MESH_VISIT_BUDGET`] for one fixture), shared by both; whatever it
 /// leaves unread keeps the box's depth.
 #[must_use]
-pub fn mesh_penetration(
-    body: &Body,
-    b: &FixtureBox,
-    mesh: &FixtureMesh,
-    budget: &mut u64,
-) -> Option<f64> {
+pub fn mesh_penetration(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64) -> Option<f64> {
     let worst = on_columns(body, b, mesh, budget);
     let between = between_columns(body, b, mesh, budget, worst);
     let coarse = match (worst, between) {
@@ -239,11 +218,8 @@ fn on_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64)
         let stock = material(body, k);
         let mut depth = f64::INFINITY;
         for (dx, dy) in [(0.0, 0.0), (t, 0.0), (-t, 0.0), (0.0, t), (0.0, -t)] {
-            let d = mesh
-                .steel_on_line(c.x + dx, c.y + dy, budget)
-                .map_or(boxed, |s| {
-                    stock.iter().map(|&(lo, hi)| overlap(&s, lo, hi)).sum()
-                });
+            let d = mesh.steel_on_line(c.x + dx, c.y + dy, budget)
+                .map_or(boxed, |s| stock.iter().map(|&(lo, hi)| overlap(&s, lo, hi)).sum());
             depth = depth.min(d);
             if depth <= t {
                 return None; // one line clear within the tolerance: contact
@@ -261,13 +237,7 @@ fn on_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64)
 /// the pitch slips between the column lines. An unread rectangle keeps
 /// the box's depth over that shared material. `worst` is the depth
 /// already found; a rectangle that cannot beat it is not read.
-fn between_columns(
-    body: &Body,
-    b: &FixtureBox,
-    mesh: &FixtureMesh,
-    budget: &mut u64,
-    mut worst: Option<f64>,
-) -> Option<f64> {
+fn between_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64, mut worst: Option<f64>) -> Option<f64> {
     let t = CARRIED_CONTACT_TOL;
     let dex = &body.dex;
     let (bx0, bx1, by0, by1) = footprint(b)?;
@@ -276,18 +246,11 @@ fn between_columns(
     let (iy0, iy1) = cell_span(by0, by1, dex.y0, dex.cell, dex.ny);
     for iy in iy0..iy1.min(dex.ny.saturating_sub(1)) {
         for ix in ix0..ix1.min(dex.nx.saturating_sub(1)) {
-            let ks = [
-                ix + iy * dex.nx,
-                ix + 1 + iy * dex.nx,
-                ix + (iy + 1) * dex.nx,
-                ix + 1 + (iy + 1) * dex.nx,
-            ];
+            let ks = [ix + iy * dex.nx, ix + 1 + iy * dex.nx, ix + (iy + 1) * dex.nx, ix + 1 + (iy + 1) * dex.nx];
             if ks.iter().any(|&k| body.empty_at(k)) {
                 continue; // a boundary of the material: judged on its columns
             }
-            let shared = ks.iter().skip(1).fold(material(body, ks[0]), |s, &k| {
-                shared_spans(&s, &material(body, k))
-            });
+            let shared = ks.iter().skip(1).fold(material(body, ks[0]), |s, &k| shared_spans(&s, &material(body, k)));
             for (lo, hi) in shared {
                 let reach = hi.min(bz1) - lo.max(bz0);
                 if !(reach.is_finite() && reach > t) || worst.is_some_and(|w| reach <= w) {
@@ -304,11 +267,7 @@ fn between_columns(
                 if !slim && (x0.max(bx0) > x1.min(bx1) || y0.max(by0) > y1.min(by1)) {
                     continue; // the rectangle is off the footprint: no steel
                 }
-                let reading = if slim {
-                    PrismReading::Unread
-                } else {
-                    mesh.steel_in_prism((x0, x1), (y0, y1), (lo, hi), t, budget)
-                };
+                let reading = if slim { PrismReading::Unread } else { mesh.steel_in_prism((x0, x1), (y0, y1), (lo, hi), t, budget) };
                 let d = match reading {
                     PrismReading::Clear => continue,
                     PrismReading::Steel(d) => d.min(reach).max(f64::MIN_POSITIVE),
@@ -326,17 +285,12 @@ fn between_columns(
 /// refuses keeps the box verdict, logged.
 fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body) -> Option<f64> {
     let a = model::entity_world_aabb(world, fe)?;
-    let b = FixtureBox {
-        min: a.min,
-        max: a.max,
-    };
+    let b = FixtureBox { min: a.min, max: a.max };
     let boxed = penetration(body, &b)?;
     if crate::model_fidelity::chord_of(world, fe).is_some() {
         return Some(boxed);
     }
-    let Some(tris) = model::world_facets(world, fe) else {
-        return Some(boxed);
-    };
+    let Some(tris) = model::world_facets(world, fe) else { return Some(boxed) };
     match FixtureMesh::build(&tris) {
         Ok(mesh) => {
             let mut budget = MESH_VISIT_BUDGET;
@@ -362,9 +316,7 @@ pub fn carried_fixture_problems(world: &World) -> Vec<String> {
     let mut out = Vec::new();
     let mut seen: Vec<Option<String>> = Vec::new();
     for (name, e) in crate::setup::operation_order(world) {
-        let Some(op) = model::operation_of(world, &e) else {
-            continue;
-        };
+        let Some(op) = model::operation_of(world, &e) else { continue };
         let setup = crate::setup::effective(world, op.setup.as_deref());
         if seen.contains(&setup) {
             continue;
@@ -378,9 +330,7 @@ pub fn carried_fixture_problems(world: &World) -> Vec<String> {
             .and_then(|t| model::tool_of(world, &t))
             .map_or(0.0, |t| t.diameter * 0.5);
         // A refused carry is refused by every op's own generation.
-        let Ok(Some((origin, body))) =
-            crate::rest::entered_body(world, &name, setup.as_deref(), tool_r)
-        else {
+        let Ok(Some((origin, body))) = crate::rest::entered_body(world, &name, setup.as_deref(), tool_r) else {
             continue;
         };
         let to = setup.as_deref().unwrap_or_default();

@@ -9,7 +9,7 @@
 //! `RepairModel` commands; no vendor material consulted.
 
 use super::setup_tools::{cmd_err, loc_view, obj, opt_nums, point};
-use super::tools::{Tool, req_str};
+use super::tools::{req_str, Tool};
 use crate::commands::{DeleteEntity, DuplicateModel, MoveModel, RepairModel};
 use crate::model;
 use crate::operation::SrcRef;
@@ -17,7 +17,7 @@ use crate::schema::Location;
 use crate::script::Env;
 use crate::stock::StockShape;
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 /// The Model page's repair defaults (`RepairUi::default` in the UI
 /// crate), so a headless repair with no arguments does what the GUI's
@@ -77,7 +77,9 @@ fn duplicate_model(env: &mut Env, args: &Map<String, Value>) -> Result<Value, St
     env.history.execute(&env.world, command);
     let entity = model::find_by_name(&env.world, &copy)
         .ok_or_else(|| format!("duplicated model '{copy}' is missing after the command"))?;
-    let mut out = loc_view(&model::transform_of(&env.world, &entity).unwrap_or_default());
+    let mut out = loc_view(
+        &model::transform_of(&env.world, &entity).unwrap_or_default(),
+    );
     out["source"] = json!(source);
     out["copy"] = json!(copy);
     out["model"] = json!(copy);
@@ -89,10 +91,7 @@ fn duplicate_model(env: &mut Env, args: &Map<String, Value>) -> Result<Value, St
 }
 
 fn s_delete_model() -> Value {
-    obj(
-        json!({ "name": { "type": "string", "description": "An imported part's name." } }),
-        &["name"],
-    )
+    obj(json!({ "name": { "type": "string", "description": "An imported part's name." } }), &["name"])
 }
 
 fn delete_model(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
@@ -108,16 +107,11 @@ fn delete_model(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
             };
             if source || op.area.picks().any(|p| p.entity == name) {
                 let label = model::operation_label(&env.world, &key, &entity);
-                return Err(format!(
-                    "model '{name}' is used by operation '{label}' - remove its model references first; nothing deleted"
-                ));
+                return Err(format!("model '{name}' is used by operation '{label}' - remove its model references first; nothing deleted"));
             }
         }
-        if matches!(model::stock_def_of(&env.world, &entity), Some(StockShape::FromModel { source }) if source == name)
-        {
-            return Err(format!(
-                "model '{name}' is used by stock '{key}' - change that stock's source first; nothing deleted"
-            ));
+        if matches!(model::stock_def_of(&env.world, &entity), Some(StockShape::FromModel { source }) if source == name) {
+            return Err(format!("model '{name}' is used by stock '{key}' - change that stock's source first; nothing deleted"));
         }
     }
     let cmd = DeleteEntity::new(&env.world, name).map_err(cmd_err)?;
@@ -139,15 +133,7 @@ fn move_model(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         Some(q) => q,
         None => pose_of(env, name).rot,
     };
-    let cmd = MoveModel::new(
-        &env.world,
-        name,
-        Location {
-            pos: point(pos),
-            rot,
-        },
-    )
-    .map_err(cmd_err)?;
+    let cmd = MoveModel::new(&env.world, name, Location { pos: point(pos), rot }).map_err(cmd_err)?;
     // `execute` takes the command, so read who rides along first.
     let followers: Vec<String> = cmd.following_stock().map(str::to_owned).collect();
     env.history.execute(&env.world, cmd);
@@ -184,9 +170,7 @@ fn s_move_model() -> Value {
 fn opt_mm(a: &Map<String, Value>, key: &str, default: f64) -> Result<f64, String> {
     match a.get(key) {
         None | Some(Value::Null) => Ok(default),
-        Some(v) => v
-            .as_f64()
-            .ok_or_else(|| format!("\"{key}\" must be a number in mm, got {v}")),
+        Some(v) => v.as_f64().ok_or_else(|| format!("\"{key}\" must be a number in mm, got {v}")),
     }
 }
 

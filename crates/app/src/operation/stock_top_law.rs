@@ -27,10 +27,7 @@ pub(super) fn acquit(
     warns: &mut Vec<Warning>,
 ) {
     let Some(stock) = stock else { return };
-    if !warns
-        .iter()
-        .any(|w| matches!(w, Warning::RapidInStock { .. }))
-    {
+    if !warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })) {
         return;
     }
     verify::acquit_by_stock_top(path, mode, &[stock, part], tool, Z_TOL, excess, warns);

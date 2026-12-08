@@ -24,13 +24,7 @@ pub(super) type TableChange = (Vec<DocumentComponent>, Vec<DocumentComponent>);
 /// The whole row except the library link: the comparison of a
 /// link-only edit (`EditDocumentComponent`).
 fn same_content(a: &DocumentComponent, b: &DocumentComponent) -> bool {
-    DocumentComponent {
-        library_ref: None,
-        ..a.clone()
-    } == DocumentComponent {
-        library_ref: None,
-        ..b.clone()
-    }
+    DocumentComponent { library_ref: None, ..a.clone() } == DocumentComponent { library_ref: None, ..b.clone() }
 }
 
 fn differs(id: &str) -> CommandError {
@@ -46,10 +40,7 @@ pub(super) fn check_skipped(world: &World, skipped: &LibraryAssembly) -> Result<
     let table = ta::components(world);
     for (_, row) in &skipped.rows {
         let id = row.component.id();
-        if table
-            .iter()
-            .any(|doc| doc.component.id() == id && !same_content(doc, row))
-        {
+        if table.iter().any(|doc| doc.component.id() == id && !same_content(doc, row)) {
             return Err(differs(id));
         }
     }
@@ -67,8 +58,7 @@ pub(super) fn plan(world: &World, landing: &[&LibraryAssembly]) -> Result<TableP
     let mut added: Vec<String> = Vec::new();
     let mut reused: Vec<String> = Vec::new();
     // The file's table order, so an export after the import is the same.
-    let mut rows: Vec<&(usize, DocumentComponent)> =
-        landing.iter().flat_map(|a| a.rows.iter()).collect();
+    let mut rows: Vec<&(usize, DocumentComponent)> = landing.iter().flat_map(|a| a.rows.iter()).collect();
     rows.sort_by_key(|(i, _)| *i);
     for (_, row) in rows {
         let id = row.component.id();
@@ -86,11 +76,7 @@ pub(super) fn plan(world: &World, landing: &[&LibraryAssembly]) -> Result<TableP
     }
     added.sort();
     reused.sort();
-    let change = if added.is_empty() {
-        None
-    } else {
-        Some((prev, next))
-    };
+    let change = if added.is_empty() { None } else { Some((prev, next)) };
     Ok((change, added, reused))
 }
 

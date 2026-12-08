@@ -52,24 +52,15 @@ fn same(ax: f64, ay: f64, bx: f64, by: f64) -> bool {
 /// A rapid is not counted: it cuts nothing and enters nothing.
 fn descents(moves: &[Move]) -> Vec<Descent> {
     let mut out: Vec<Descent> = Vec::new();
-    for m in moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none())
-    {
-        let finite = [m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.to.z]
-            .iter()
-            .all(|v| v.is_finite());
+    for m in moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none()) {
+        let finite = [m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.to.z].iter().all(|v| v.is_finite());
         let vertical = (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= 1e-9;
         if !(finite && vertical && m.to.z < m.from.z) {
             continue;
         }
         match out.iter_mut().find(|d| same(d.x, d.y, m.to.x, m.to.y)) {
             Some(d) => d.z = d.z.min(m.to.z),
-            None => out.push(Descent {
-                x: m.to.x,
-                y: m.to.y,
-                z: m.to.z,
-            }),
+            None => out.push(Descent { x: m.to.x, y: m.to.y, z: m.to.z }),
         }
     }
     out
@@ -87,9 +78,7 @@ fn drilled_ahead(world: &World, name: &str, target: Option<&String>) -> Vec<Dril
         let Some(op) = model::operation_of(world, &e) else {
             continue;
         };
-        if op.params.kind() != OpType::Drill
-            || setup::effective(world, op.setup.as_deref()).as_ref() != target
-        {
+        if op.params.kind() != OpType::Drill || setup::effective(world, op.setup.as_deref()).as_ref() != target {
             continue;
         }
         let Some(diameter) = model::find_by_name(world, &op.tool)
@@ -111,13 +100,7 @@ fn drilled_ahead(world: &World, name: &str, target: Option<&String>) -> Vec<Dril
                     h.by.clone_from(&by);
                     h.tool.clone_from(&op.tool);
                 }
-                None => out.push(Drilled {
-                    x: d.x,
-                    y: d.y,
-                    diameter,
-                    by: by.clone(),
-                    tool: op.tool.clone(),
-                }),
+                None => out.push(Drilled { x: d.x, y: d.y, diameter, by: by.clone(), tool: op.tool.clone() }),
             }
         }
     }
@@ -151,12 +134,7 @@ pub(super) fn render_predrilled(
     let holes = drilled_ahead(world, name, target);
     let entries: Vec<(Descent, &Drilled)> = descents(&path.path.moves)
         .into_iter()
-        .filter_map(|d| {
-            holes
-                .iter()
-                .find(|h| same(h.x, h.y, d.x, d.y))
-                .map(|h| (d, h))
-        })
+        .filter_map(|d| holes.iter().find(|h| same(h.x, h.y, d.x, d.y)).map(|h| (d, h)))
         .collect();
     if entries.is_empty() {
         out.push_str(

@@ -35,40 +35,27 @@ impl SetStockMaterial {
         let stock_name = setup::stock_entity_name(world, active.as_deref());
         let entity = model::find_by_name(world, &stock_name)
             .filter(|e| model::is_stock(world, e))
-            .ok_or_else(|| {
-                CommandError::Invalid(format!("no stock '{stock_name}' - set the stock first"))
-            })?;
+            .ok_or_else(|| CommandError::Invalid(format!("no stock '{stock_name}' - set the stock first")))?;
         let prev = stock_material::of_entity(world, &entity);
         if prev == next {
-            return Err(CommandError::Invalid(format!(
-                "'{stock_name}' already states that workpiece material"
-            )));
+            return Err(CommandError::Invalid(format!("'{stock_name}' already states that workpiece material")));
         }
         let material = next.or_else(|| crate::cutting::material_of(world));
         let here = setup::effective(world, active.as_deref());
         let mut ops = Vec::new();
         for (name, e) in model::named_entities(world) {
-            let Some(op) = model::operation_of(world, &e) else {
-                continue;
-            };
+            let Some(op) = model::operation_of(world, &e) else { continue };
             if setup::effective(world, op.setup.as_deref()) != here {
                 continue;
             }
-            let Some(tool) =
-                model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t))
-            else {
+            let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else {
                 continue;
             };
             if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, material) {
                 ops.push(EditOperationParams::new(world, &name, params)?);
             }
         }
-        Ok(Self {
-            stock_name,
-            prev,
-            next,
-            ops,
-        })
+        Ok(Self { stock_name, prev, next, ops })
     }
 
     /// How many operations the material's rows re-seeded.

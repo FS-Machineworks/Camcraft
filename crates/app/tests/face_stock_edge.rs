@@ -31,32 +31,13 @@ const CUT_Z: f64 = 34.0;
 fn job(part: Option<camcraft_app::geometry::Mesh>) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == MILL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == MILL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, MILL, tool).expect("tool"));
     if let Some(m) = part {
         h.execute(&world, ImportModel::from_mesh("part", m));
     }
-    let at = Location {
-        pos: Point3::new(30.0, 30.0, 0.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 64.0,
-                dy: 64.0,
-                dz: 32.0,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
+    let at = Location { pos: Point3::new(30.0, 30.0, 0.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 64.0, dy: 64.0, dz: 32.0 }, at).expect("stock"));
     (world, h)
 }
 
@@ -64,56 +45,26 @@ fn job(part: Option<camcraft_app::geometry::Mesh>) -> (World, History) {
 /// its cached path's warnings and its last cutting row's move number.
 fn face_on_stock(world: &World, h: &mut History) -> (Vec<Warning>, usize) {
     let mut p = face(CUT_Z);
-    if let OpParams::Face {
-        stepover,
-        clearance_z,
-        ..
-    } = &mut p
-    {
+    if let OpParams::Face { stepover, clearance_z, .. } = &mut p {
         *stepover = 3.0;
         *clearance_z = Height::fixed(45.0);
     }
-    h.execute(
-        world,
-        CreateOperation::new(world, "F1", MILL, SrcRef::Stock, p).expect("create"),
-    );
-    h.execute(
-        world,
-        GenerateOperation::new(world, "F1").expect("generate"),
-    );
+    h.execute(world, CreateOperation::new(world, "F1", MILL, SrcRef::Stock, p).expect("create"));
+    h.execute(world, GenerateOperation::new(world, "F1").expect("generate"));
     let e = model::find_by_name(world, "F1").expect("op");
     let tp = model::toolpath_of(world, &e).expect("cached path");
-    let last = tp
-        .path
-        .moves
-        .iter()
-        .rposition(|m| m.kind == MoveKind::Feed)
-        .expect("a cutting row");
+    let last = tp.path.moves.iter().rposition(|m| m.kind == MoveKind::Feed).expect("a cutting row");
     let row = &tp.path.moves[last];
-    assert!(
-        (row.from.y - 60.0).abs() < 1e-9 && (row.to.y - 60.0).abs() < 1e-9,
-        "the last row is y 60: {row:?}"
-    );
+    assert!((row.from.y - 60.0).abs() < 1e-9 && (row.to.y - 60.0).abs() < 1e-9, "the last row is y 60: {row:?}");
     (tp.warnings.clone(), last)
 }
 
 fn gouges(w: &[Warning]) -> Vec<usize> {
-    w.iter()
-        .filter_map(|w| {
-            if let Warning::Gouge { at } = w {
-                Some(*at)
-            } else {
-                None
-            }
-        })
-        .collect()
+    w.iter().filter_map(|w| if let Warning::Gouge { at } = w { Some(*at) } else { None }).collect()
 }
 
 fn nc(tag: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!(
-        "camcraft-face-stock-edge-{tag}-{}.nc",
-        std::process::id()
-    ))
+    std::env::temp_dir().join(format!("camcraft-face-stock-edge-{tag}-{}.nc", std::process::id()))
 }
 
 #[test]
@@ -121,10 +72,7 @@ fn a_face_row_tangent_to_the_stock_edge_in_air_with_no_part_is_clean_and_posts()
     let (world, mut h) = job(None);
     let (warns, last) = face_on_stock(&world, &mut h);
     assert_eq!(last, 42, "the issue's move 42");
-    assert!(
-        warns.iter().all(|w| !w.blocks_post()),
-        "no part, no material in the way: {warns:?}"
-    );
+    assert!(warns.iter().all(|w| !w.blocks_post()), "no part, no material in the way: {warns:?}");
     let out = nc("clean");
     let _ = std::fs::remove_file(&out);
     posting::post_setup(&world, &out).unwrap_or_else(|e| panic!("the clean Face posts: {e}"));
@@ -148,10 +96,7 @@ fn the_same_face_over_a_part_whose_top_stands_above_cut_z_is_refused() {
     let part = cube(Point3::new(10.0, 10.0, 0.0), Point3::new(50.0, 50.0, 36.0));
     let (world, mut h) = job(Some(part));
     let (warns, _) = face_on_stock(&world, &mut h);
-    assert!(
-        !gouges(&warns).is_empty(),
-        "a row through the part is a gouge: {warns:?}"
-    );
+    assert!(!gouges(&warns).is_empty(), "a row through the part is a gouge: {warns:?}");
     assert_refused(&world, "part-top");
 }
 
@@ -163,10 +108,6 @@ fn a_tangent_last_row_0_02_mm_into_a_part_is_refused() {
     let part = cube(Point3::new(10.0, 61.98, 0.0), Point3::new(50.0, 66.0, 36.0));
     let (world, mut h) = job(Some(part));
     let (warns, last) = face_on_stock(&world, &mut h);
-    assert_eq!(
-        gouges(&warns),
-        vec![last],
-        "only the tangent row cuts into the part: {warns:?}"
-    );
+    assert_eq!(gouges(&warns), vec![last], "only the tangent row cuts into the part: {warns:?}");
     assert_refused(&world, "tangent-0.02");
 }

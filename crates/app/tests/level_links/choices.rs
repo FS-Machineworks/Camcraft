@@ -8,44 +8,15 @@ use super::*;
 fn roundtrip(params: OpParams, key: Option<&str>) -> OpParams {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Default::default(),
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Op1", TOOL, SrcRef::Stock, params).expect("create"),
-    );
-    let path = std::env::temp_dir().join(format!(
-        "camcraft-level-links-{}-{}.camproj",
-        key.map_or(String::from("none"), |k| k
-            .chars()
-            .filter(char::is_ascii_alphanumeric)
-            .collect::<String>()),
-        std::process::id()
-    ));
+    h.execute(&world, CreateOperation::new(&world, "Op1", TOOL, SrcRef::Stock, params).expect("create"));
+    let path = std::env::temp_dir().join(format!("camcraft-level-links-{}-{}.camproj", key.map_or(String::from("none"), |k| k.chars().filter(char::is_ascii_alphanumeric).collect::<String>()), std::process::id()));
     project::save(&world, &path).expect("save");
     let first = std::fs::read_to_string(&path).expect("read");
     match key {
-        None => assert!(
-            !first.contains("\"links\""),
-            "a default links choice writes no key: {first}"
-        ),
+        None => assert!(!first.contains("\"links\""), "a default links choice writes no key: {first}"),
         Some(k) => assert!(first.contains(k), "{k} missing: {first}"),
     }
     let world2 = new_world();
@@ -60,8 +31,7 @@ fn roundtrip(params: OpParams, key: Option<&str>) -> OpParams {
 
 #[test]
 fn links_round_trip_and_the_defaults_write_no_key() {
-    let pocket2d = |links: Links| OpParams::Pocket {
-        pass_start: Default::default(),
+    let pocket2d = |links: Links| OpParams::Pocket { pass_start: Default::default(),
         rest: None,
         blend_radius: None,
         stepover: 3.0,
@@ -85,10 +55,7 @@ fn links_round_trip_and_the_defaults_write_no_key() {
         picks: Default::default(),
     };
     let back = roundtrip(pocket2d(Links::PLANAR), None);
-    assert!(
-        matches!(back, OpParams::Pocket { rest: None, .. }),
-        "default pocket stays non-rest after loading"
-    );
+    assert!(matches!(back, OpParams::Pocket { rest: None, .. }), "default pocket stays non-rest after loading");
     let picked = Links {
         transition: Some(Entry3D::Helix),
         helix_pitch: 0.75,
@@ -99,36 +66,18 @@ fn links_round_trip_and_the_defaults_write_no_key() {
     };
     let back = roundtrip(pocket2d(picked), Some("\"level\": \"keep_down\""));
     assert_eq!(back.links(), Some(&picked));
-    assert!(
-        matches!(back, OpParams::Pocket { rest: None, .. }),
-        "picked links preserve the non-rest pocket"
-    );
+    assert!(matches!(back, OpParams::Pocket { rest: None, .. }), "picked links preserve the non-rest pocket");
     // The 3-D ladder's default is its own (pass links keep down): no key.
     let _ = roundtrip(pocket_op(Entry3D::Plunge, Links::ROUGH3D), None);
-    let p3 = Links {
-        pass: Link::Retract,
-        ..Links::ROUGH3D
-    };
-    let back = roundtrip(
-        pocket_op(Entry3D::Plunge, p3),
-        Some("\"pass\": \"retract\""),
-    );
+    let p3 = Links { pass: Link::Retract, ..Links::ROUGH3D };
+    let back = roundtrip(pocket_op(Entry3D::Plunge, p3), Some("\"pass\": \"retract\""));
     assert_eq!(back.links(), Some(&p3));
     // The contour's new choices ride the `links` object; the old stay-down
     // ramp still writes the old keys (the previous build reads it right).
-    let c = Links {
-        level: Link::Retract,
-        transition: Some(Entry3D::Plunge),
-        ..Links::PLANAR
-    };
+    let c = Links { level: Link::Retract, transition: Some(Entry3D::Plunge), ..Links::PLANAR };
     let back = roundtrip(contour_op(c), Some("\"links\""));
     assert_eq!(back.links(), Some(&c));
-    let old = Links {
-        level: Link::KeepDown,
-        transition: Some(Entry3D::Ramp),
-        ramp_angle: 4.0,
-        ..Links::PLANAR
-    };
+    let old = Links { level: Link::KeepDown, transition: Some(Entry3D::Ramp), ramp_angle: 4.0, ..Links::PLANAR };
     let back = roundtrip(contour_op(old), Some("\"level_link\": \"stay_down_ramp\""));
     assert_eq!(back.links(), Some(&old));
 }
@@ -137,54 +86,17 @@ fn links_round_trip_and_the_defaults_write_no_key() {
 fn the_stamp_tells_the_choices_apart() {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Default::default(),
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    let stamp = |l: Links| {
-        operation::current_stamp(
-            &world,
-            TOOL,
-            &SrcRef::Stock,
-            &pocket_op(Entry3D::Plunge, l),
-            "X",
-            None,
-        )
-    };
+    let stamp = |l: Links| operation::current_stamp(&world, TOOL, &SrcRef::Stock, &pocket_op(Entry3D::Plunge, l), "X", None);
     let base = stamp(Links::ROUGH3D);
     assert!(base.is_some());
     for other in [
-        Links {
-            level: Link::Retract,
-            ..Links::ROUGH3D
-        },
-        Links {
-            pass: Link::Retract,
-            ..Links::ROUGH3D
-        },
-        Links {
-            transition: Some(Entry3D::Ramp),
-            ..Links::ROUGH3D
-        },
-        Links {
-            max_stay_down: 3.0,
-            ..Links::ROUGH3D
-        },
+        Links { level: Link::Retract, ..Links::ROUGH3D },
+        Links { pass: Link::Retract, ..Links::ROUGH3D },
+        Links { transition: Some(Entry3D::Ramp), ..Links::ROUGH3D },
+        Links { max_stay_down: 3.0, ..Links::ROUGH3D },
     ] {
         assert_ne!(stamp(other), base, "{other:?}");
     }
@@ -193,19 +105,9 @@ fn the_stamp_tells_the_choices_apart() {
 #[test]
 fn nonsense_links_are_refused_at_the_door() {
     for bad in [
-        Links {
-            transition: Some(Entry3D::Ramp),
-            ramp_angle: 0.0,
-            ..Links::PLANAR
-        },
-        Links {
-            helix_pitch: f64::NAN,
-            ..Links::PLANAR
-        },
-        Links {
-            max_stay_down: -1.0,
-            ..Links::PLANAR
-        },
+        Links { transition: Some(Entry3D::Ramp), ramp_angle: 0.0, ..Links::PLANAR },
+        Links { helix_pitch: f64::NAN, ..Links::PLANAR },
+        Links { max_stay_down: -1.0, ..Links::PLANAR },
     ] {
         assert!(!contour_op(bad).is_sane(), "{bad:?}");
         assert!(!pocket_op(Entry3D::Plunge, bad).is_sane(), "{bad:?}");

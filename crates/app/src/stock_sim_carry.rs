@@ -59,18 +59,14 @@ pub const CARRY_MACHINE_CHANGE_REFUSAL: &str = "the setups are on different mach
 /// and judged stock of generation, and so the post - says this by name.
 /// This is the stable prefix; [`carry_machine_refusal`] appends the
 /// machine kind's name (#1182).
-pub const CARRY_MACHINE_REFUSAL: &str =
-    "a part flip or sub-spindle hand-off is not supported yet on a";
+pub const CARRY_MACHINE_REFUSAL: &str = "a part flip or sub-spindle hand-off is not supported yet on a";
 
 /// The full carry refusal for a setup on a `kind` machine: the stable
 /// [`CARRY_MACHINE_REFUSAL`] prefix, then the kind named ("lathe",
 /// "sinker EDM", ...) so the reader sees what the setup really is.
 #[must_use]
 pub fn carry_machine_refusal(kind: crate::machine::Kind) -> String {
-    format!(
-        "{CARRY_MACHINE_REFUSAL} {} machine",
-        machine_kind_name(kind)
-    )
+    format!("{CARRY_MACHINE_REFUSAL} {} machine", machine_kind_name(kind))
 }
 
 /// The name a refusal gives a machine kind ("lathe", "sinker EDM", ...) -
@@ -106,11 +102,7 @@ pub(crate) enum Entry {
 fn matrix_of(rot: [f64; 4]) -> [[f64; 3]; 3] {
     use crate::geometry::{Point3, transform_point};
     let col = |e: Point3| transform_point(e, Point3::ZERO, rot);
-    let (x, y, z) = (
-        col(Point3::new(1.0, 0.0, 0.0)),
-        col(Point3::new(0.0, 1.0, 0.0)),
-        col(Point3::new(0.0, 0.0, 1.0)),
-    );
+    let (x, y, z) = (col(Point3::new(1.0, 0.0, 0.0)), col(Point3::new(0.0, 1.0, 0.0)), col(Point3::new(0.0, 0.0, 1.0)));
     [[x.x, y.x, z.x], [x.y, y.y, z.y], [x.z, y.z, z.z]]
 }
 
@@ -149,11 +141,7 @@ pub(crate) fn one_machine(
 /// Setups on different machines (#404), a transform that cannot be
 /// carried exactly, a machine kind the carry is not verified on, or a
 /// setup `transform_between` refuses - each named with both setups.
-pub(crate) fn carry_turn(
-    world: &flecs_ecs::prelude::World,
-    from: &str,
-    to: &str,
-) -> Result<CarryTurn, String> {
+pub(crate) fn carry_turn(world: &flecs_ecs::prelude::World, from: &str, to: &str) -> Result<CarryTurn, String> {
     let head = carry_head(from, to);
     // #404: the machine is the two setups' own (#343), never the active
     // setup's - the body never crosses a machine change. #388: with both
@@ -164,8 +152,7 @@ pub(crate) fn carry_turn(
     if kind != crate::machine::Kind::Mill {
         return Err(format!("{head}: {}", carry_machine_refusal(kind)));
     }
-    let t = crate::setup_relative::transform_between(world, from, to)
-        .map_err(|e| format!("{head}: {e}"))?;
+    let t = crate::setup_relative::transform_between(world, from, to).map_err(|e| format!("{head}: {e}"))?;
     CarryTurn::from_matrix(matrix_of(t.rot), [t.pos.x, t.pos.y, t.pos.z]).map_err(|e| {
         if e == crate::stock_sim::CARRY_TURN_REFUSAL {
             // #866: say WHICH turn, in the words the alignment row uses.
@@ -183,15 +170,9 @@ pub(crate) fn carry_turn(
 ///
 /// # Errors
 /// As [`carry_turn`], when the body is to be carried.
-pub(crate) fn entry(
-    world: &flecs_ecs::prelude::World,
-    from: Option<&str>,
-    to: Option<&str>,
-) -> Result<Entry, String> {
+pub(crate) fn entry(world: &flecs_ecs::prelude::World, from: Option<&str>, to: Option<&str>) -> Result<Entry, String> {
     use crate::setup_stock::{self, StockSource};
-    let (Some(from), Some(to)) = (from, to) else {
-        return Ok(Entry::Clip);
-    };
+    let (Some(from), Some(to)) = (from, to) else { return Ok(Entry::Clip) };
     match setup_stock::between(world, from, to) {
         StockSource::FromPrevious => carry_turn(world, from, to).map(Entry::Carry),
         StockSource::Own if setup_stock::same_hold(world, from, to) => Ok(Entry::Clip),
@@ -231,18 +212,13 @@ fn keep_gouges(left: &mut Option<Deviation>, dev: Deviation) {
 pub fn side_on_note(world: &flecs_ecs::prelude::World) -> Option<String> {
     let mut frame: Option<Option<String>> = None;
     for (_, e) in crate::setup::operation_order(world) {
-        let Some(op) = crate::model::operation_of(world, &e) else {
-            continue;
-        };
+        let Some(op) = crate::model::operation_of(world, &e) else { continue };
         let eff = crate::setup::effective(world, op.setup.as_deref());
-        let Some(before) = frame.replace(eff.clone()) else {
-            continue;
-        };
+        let Some(before) = frame.replace(eff.clone()) else { continue };
         if before == eff {
             continue;
         }
-        if matches!(entry(world, before.as_deref(), eff.as_deref()), Ok(Entry::Carry(t)) if t.side_on())
-        {
+        if matches!(entry(world, before.as_deref(), eff.as_deref()), Ok(Entry::Carry(t)) if t.side_on()) {
             return Some(format!(
                 "the stock carried from setup '{}' into setup '{}' is turned side-on - its turned faces are read up to one grid cell outside the real stock, never inside it, and a gouge cut before the turn is counted from the setup that cut it",
                 before.unwrap_or_default(),
@@ -275,21 +251,13 @@ pub(crate) fn walk(
     planned: &[Planned],
     until: Option<&str>,
 ) -> Result<Walked, String> {
-    let min_r = planned
-        .iter()
-        .map(|p| p.radius)
-        .fold(f64::INFINITY, f64::min);
+    let min_r = planned.iter().map(|p| p.radius).fold(f64::INFINITY, f64::min);
     let steps = step_setups(world, planned)?;
     // The block the program starts on is the FIRST step's setup stock -
     // the implicit-setup law makes that the legacy `Stock` entity
     // exactly, so a single-setup document walks this identical to before.
-    let first_eff = steps
-        .first()
-        .cloned()
-        .unwrap_or_else(|| crate::setup::effective(world, None));
-    let first = planned
-        .first()
-        .map_or(first_eff.as_deref(), |p| p.setup.as_deref());
+    let first_eff = steps.first().cloned().unwrap_or_else(|| crate::setup::effective(world, None));
+    let first = planned.first().map_or(first_eff.as_deref(), |p| p.setup.as_deref());
     let mut held = first_held(world, first, min_r)?;
     let mut frame = first_eff.clone();
     let mut origin = first_eff;
@@ -318,10 +286,7 @@ pub(crate) fn walk(
                     if turn.side_on() {
                         keep_gouges(&mut left, judge(world, &held, &frame, cut)?);
                     }
-                    held = Held::Carried(
-                        held.into_carried(world, origin.as_deref())?
-                            .carry_through(&turn)?,
-                    );
+                    held = Held::Carried(held.into_carried(world, origin.as_deref())?.carry_through(&turn)?);
                 }
                 Entry::NewBlock => {
                     keep_gouges(&mut left, judge(world, &held, &frame, cut)?);
@@ -332,17 +297,9 @@ pub(crate) fn walk(
             frame = eff;
         }
         if until.is_some() && frame.as_deref() == until {
-            return Ok(Walked {
-                held,
-                frame,
-                spanned,
-                origin,
-                left,
-            });
+            return Ok(Walked { held, frame, spanned, origin, left });
         }
-        let Some(p) = planned.get(index) else {
-            continue;
-        };
+        let Some(p) = planned.get(index) else { continue };
         // #541: a sinker electrode burns its box atom; #1152: a body
         // electrode its outline atom.
         if let Some(e) = &p.electrode {
@@ -354,13 +311,7 @@ pub(crate) fn walk(
             burned.map_err(|why| format!("{}: {why}", p.name))?;
             continue;
         }
-        let sim_ops = [SimOp {
-            moves: &p.moves,
-            radius: p.radius,
-            ball: p.ball,
-            cone: p.cone,
-            corner: p.corner,
-        }];
+        let sim_ops = [SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner }];
         if p.drill {
             held.simulate_drill(&sim_ops)?;
         } else {
@@ -370,34 +321,19 @@ pub(crate) fn walk(
     if let Some(u) = until {
         return Err(format!("the program never enters setup '{u}'"));
     }
-    Ok(Walked {
-        held,
-        frame,
-        spanned,
-        origin,
-        left,
-    })
+    Ok(Walked { held, frame, spanned, origin, left })
 }
 
 /// The setup of each step the walk takes, in program order: each cutting
 /// op's, or - for a program that cuts nothing (probes or torches only,
 /// which the plan skips) - each program op's, so that program is judged
 /// on the stock of the setup it runs in, never on the first setup's.
-fn step_setups(
-    world: &flecs_ecs::prelude::World,
-    planned: &[Planned],
-) -> Result<Vec<Option<String>>, String> {
+fn step_setups(world: &flecs_ecs::prelude::World, planned: &[Planned]) -> Result<Vec<Option<String>>, String> {
     if planned.is_empty() {
         let ops = crate::posting::program_ops(world)?;
-        return Ok(ops
-            .iter()
-            .map(|(_, e)| crate::program_entry::effective_setup(world, e))
-            .collect());
+        return Ok(ops.iter().map(|(_, e)| crate::program_entry::effective_setup(world, e)).collect());
     }
-    Ok(planned
-        .iter()
-        .map(|p| crate::setup::effective(world, p.setup.as_deref()))
-        .collect())
+    Ok(planned.iter().map(|p| crate::setup::effective(world, p.setup.as_deref())).collect())
 }
 
 /// A program that cuts nothing (probes or torches only, no wire job) and runs
@@ -410,18 +346,12 @@ pub(crate) fn cuts_nothing_across_setups(world: &flecs_ecs::prelude::World) -> b
     if !crate::stock_sim::plan_program(world).is_ok_and(|planned| planned.is_empty()) {
         return false;
     }
-    let Ok(ops) = crate::posting::program_ops(world) else {
-        return false;
-    };
-    if ops.iter().any(|(_, e)| {
-        crate::model::operation_of(world, e).is_some_and(|op| super::wire::skips(&op))
-    }) {
+    let Ok(ops) = crate::posting::program_ops(world) else { return false };
+    if ops.iter().any(|(_, e)| crate::model::operation_of(world, e).is_some_and(|op| super::wire::skips(&op))) {
         return false;
     }
-    let setups: std::collections::BTreeSet<_> = ops
-        .iter()
-        .map(|(_, e)| crate::program_entry::effective_setup(world, e))
-        .collect();
+    let setups: std::collections::BTreeSet<_> =
+        ops.iter().map(|(_, e)| crate::program_entry::effective_setup(world, e)).collect();
     setups.len() > 1
 }
 
@@ -477,10 +407,7 @@ fn clip_to_setup_stock(
     let Some(entity) = crate::setup::stock_entity(world, setup) else {
         return Ok(());
     };
-    if matches!(
-        model::stock_def_of(world, &entity),
-        Some(StockShape::FromModel { .. })
-    ) {
+    if matches!(model::stock_def_of(world, &entity), Some(StockShape::FromModel { .. })) {
         return Err(
             "the program sim cannot clip to a later setup's from-model stock - choose what the setup before it leaves behind as its stock so the machined stock is carried instead"
                 .into(),

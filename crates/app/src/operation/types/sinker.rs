@@ -90,9 +90,7 @@ impl SinkerBurnOp {
         if let Some(s) = self.layer
             && !(s.is_finite() && s > 0.0)
         {
-            return Some(format!(
-                "sinker burn: the layer step {s} must be a positive depth"
-            ));
+            return Some(format!("sinker burn: the layer step {s} must be a positive depth"));
         }
         self.wear_refusal()
     }
@@ -162,10 +160,7 @@ impl SinkerBurnOp {
             ));
         }
         if !self.cavity_outline.is_empty() {
-            return crate::sinker_undersize::cavity_outline_size_refusal(
-                &self.cavity_outline,
-                (self.cavity_x, self.cavity_y),
-            );
+            return crate::sinker_undersize::cavity_outline_size_refusal(&self.cavity_outline, (self.cavity_x, self.cavity_y));
         }
         None
     }
@@ -194,11 +189,7 @@ impl SinkerSideBurnOp {
     /// The side's numbers as the motion crate reads them.
     #[must_use]
     pub fn side(&self) -> SinkerSide {
-        SinkerSide {
-            direction: self.direction,
-            amount: self.amount,
-            undersize: self.undersize,
-        }
+        SinkerSide { direction: self.direction, amount: self.amount, undersize: self.undersize }
     }
 
     /// The ends at which the side move starts and ends under the start

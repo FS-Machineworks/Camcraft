@@ -171,10 +171,7 @@ impl AreaControls {
                 BoundaryShape::Picks(p) => !p.is_empty(),
                 BoundaryShape::Stock | BoundaryShape::Silhouette => true,
             })
-            && self
-                .open
-                .as_ref()
-                .is_none_or(|o| !o.picks.is_empty() && o.side.is_material_side())
+            && self.open.as_ref().is_none_or(|o| !o.picks.is_empty() && o.side.is_material_side())
     }
 
     /// Every pick the controls reference (boundaries, open chain, and Do not touch),

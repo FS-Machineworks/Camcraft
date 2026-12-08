@@ -18,8 +18,8 @@ use std::path::{Path, PathBuf};
 use flecs_ecs::prelude::World;
 use serde_json::Value;
 
-use super::validate::{Refusal, validate_text};
-use super::{Kind, kind, parse_mch};
+use super::validate::{validate_text, Refusal};
+use super::{kind, parse_mch, Kind};
 use crate::posting;
 
 pub use super::sheet::PropGroup;
@@ -114,52 +114,27 @@ impl MachineEntry {
         let parsed = parse_mch(text).ok();
         let kind = parsed.as_ref().map(|m| kind(Some(m)));
         let (axes, rotaries) = parsed.as_ref().map_or_else(Default::default, |m| {
-            let pick = |rot: bool| {
-                m.axes
-                    .iter()
-                    .filter(|a| a.rotary == rot)
-                    .map(|a| a.name.clone())
-                    .collect()
-            };
+            let pick = |rot: bool| m.axes.iter().filter(|a| a.rotary == rot).map(|a| a.name.clone()).collect();
             (pick(false), pick(true))
         });
-        let units = if parsed.as_ref().and_then(|m| m.units.as_deref()) == Some("inch") {
-            "inch"
-        } else {
-            "mm"
-        };
+        let units = if parsed.as_ref().and_then(|m| m.units.as_deref()) == Some("inch") { "inch" } else { "mm" };
         let posts: Vec<&'static str> = kind.map_or_else(Vec::new, |k| {
-            posting::BUILTINS
-                .iter()
-                .map(|(n, _)| *n)
-                .filter(|n| posting::post_serves(n, k))
-                .collect()
+            posting::BUILTINS.iter().map(|(n, _)| *n).filter(|n| posting::post_serves(n, k)).collect()
         });
         let groups = match (&raw, &parsed) {
             (Some(v), Some(m)) => super::sheet::groups(v, m, kind, &posts),
             _ => Vec::new(),
         };
-        Self {
-            name: name.to_owned(),
-            source,
-            kind,
-            axes,
-            rotaries,
-            units,
-            posts,
-            groups,
-            refusals,
-        }
+        Self { name: name.to_owned(), source, kind, axes, rotaries, units, posts, groups, refusals }
     }
 
     /// Read an entry from a `.mch` file. An unreadable file is an
     /// entry naming the read failure, never an error the caller drops.
     #[must_use]
     pub fn from_file(path: &Path) -> Self {
-        let file_name = path.file_name().map_or_else(
-            || path.display().to_string(),
-            |n| n.to_string_lossy().into_owned(),
-        );
+        let file_name = path
+            .file_name()
+            .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
         match crate::session_files::read_machine(path) {
             Ok(text) => {
                 let model = parse_mch(&text)
@@ -170,12 +145,8 @@ impl MachineEntry {
                 Self::from_text(&name, MachineSource::File(path.to_path_buf()), &text)
             }
             Err(e) => {
-                let mut entry =
-                    Self::from_text(&file_name, MachineSource::File(path.to_path_buf()), "{}");
-                entry.refusals = vec![Refusal {
-                    key: "file".to_owned(),
-                    rule: format!("cannot be read ({e})"),
-                }];
+                let mut entry = Self::from_text(&file_name, MachineSource::File(path.to_path_buf()), "{}");
+                entry.refusals = vec![Refusal { key: "file".to_owned(), rule: format!("cannot be read ({e})") }];
                 entry
             }
         }
@@ -192,14 +163,12 @@ impl MachineEntry {
 pub fn read_for_assign(source: &MachineSource) -> Result<(String, super::Machine), String> {
     let text: String = match source {
         MachineSource::Builtin(name) => posting::builtin_machine_text(name)?.to_owned(),
-        MachineSource::File(path) => crate::session_files::read_machine(path)
-            .map_err(|e| format!("machine file {}: {e}", path.display()))?,
+        MachineSource::File(path) => {
+            crate::session_files::read_machine(path).map_err(|e| format!("machine file {}: {e}", path.display()))?
+        }
     };
     if let Some(first) = validate_text(&text).first() {
-        return Err(format!(
-            "{} fails validation - {first}",
-            source.mount_path()
-        ));
+        return Err(format!("{} fails validation - {first}", source.mount_path()));
     }
     let m = parse_mch(&text)?;
     Ok((source.mount_path(), m))
@@ -225,10 +194,7 @@ pub fn builtins_of(scan: &posting::FolderScan) -> Vec<MachineEntry> {
             // The file went between the scan and the read: list it with its refusal.
             Err(why) => {
                 let mut entry = MachineEntry::from_text(name, MachineSource::Builtin(name), "{}");
-                entry.refusals = vec![Refusal {
-                    key: "file".to_owned(),
-                    rule: why,
-                }];
+                entry.refusals = vec![Refusal { key: "file".to_owned(), rule: why }];
                 entry
             }
         })
@@ -241,11 +207,7 @@ pub fn builtins_of(scan: &posting::FolderScan) -> Vec<MachineEntry> {
 #[must_use]
 pub fn shipped_entries(scan: &posting::FolderScan) -> Vec<MachineEntry> {
     let mut out = builtins_of(scan);
-    out.extend(
-        scan.extra
-            .iter()
-            .map(|(_, path)| MachineEntry::from_file(path)),
-    );
+    out.extend(scan.extra.iter().map(|(_, path)| MachineEntry::from_file(path)));
     out
 }
 
@@ -254,9 +216,7 @@ pub fn shipped_entries(scan: &posting::FolderScan) -> Vec<MachineEntry> {
 /// name); an unreadable FILE is listed with its refusal.
 #[must_use]
 pub fn scan_dir(dir: &Path) -> Vec<MachineEntry> {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
+    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut paths: Vec<PathBuf> = rd
         .filter_map(Result::ok)
         .map(|e| e.path())
@@ -271,8 +231,9 @@ pub fn scan_dir(dir: &Path) -> Vec<MachineEntry> {
 pub fn text_of(source: &MachineSource) -> Result<String, String> {
     match source {
         MachineSource::Builtin(name) => posting::builtin_machine_text(name).map(str::to_owned),
-        MachineSource::File(p) => crate::session_files::read_machine(p)
-            .map_err(|e| format!("{} cannot be read ({e})", p.display())),
+        MachineSource::File(p) => {
+            crate::session_files::read_machine(p).map_err(|e| format!("{} cannot be read ({e})", p.display()))
+        }
     }
 }
 
@@ -293,13 +254,9 @@ pub fn enumerate_with(world: &World, user_dir: Option<&Path>) -> Vec<MachineEntr
     }
     let (path, _) = super::of(world);
     let listed = |p: &Path| {
-        out.iter()
-            .any(|e| matches!(&e.source, MachineSource::File(f) if f == p))
+        out.iter().any(|e| matches!(&e.source, MachineSource::File(f) if f == p))
     };
-    if !path.is_empty()
-        && !path.starts_with(&posting::builtin_path(""))
-        && !listed(Path::new(&path))
-    {
+    if !path.is_empty() && !path.starts_with(&posting::builtin_path("")) && !listed(Path::new(&path)) {
         out.push(MachineEntry::from_file(Path::new(&path)));
     }
     out

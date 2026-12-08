@@ -8,9 +8,9 @@
 use flecs_ecs::core::EntityViewGet; // not re-exported in prelude (0.2.2)
 use flecs_ecs::prelude::{Entity, World};
 
-use crate::geometry::Triangle;
 use crate::geometry::feature::{self, Features};
 use crate::geometry::revision;
+use crate::geometry::Triangle;
 use crate::schema::{Facets, GeoSig};
 
 use super::{facets_of, rev_of};
@@ -180,11 +180,7 @@ mod tests {
         assert_eq!(rev_of(&world, &e), 2, "even an identical re-land moves it");
         set_rev(&world, &e, 7);
         model::set_facets(&world, &e, box_at(5.0));
-        assert_eq!(
-            rev_of(&world, &e),
-            8,
-            "the landing counts from the pinned value"
-        );
+        assert_eq!(rev_of(&world, &e), 8, "the landing counts from the pinned value");
     }
 
     #[test]
@@ -227,19 +223,11 @@ mod tests {
         // the counter back where the memo first saw them.
         model::set_facets(&world, &e, box_at(10.0));
         set_rev(&world, &e, 1);
-        assert_eq!(
-            geometry_signature(&world, &e),
-            a,
-            "undo replays the original digest"
-        );
+        assert_eq!(geometry_signature(&world, &e), a, "undo replays the original digest");
         // Redo: the command's own mesh again, own revision again.
         model::set_facets(&world, &e, box_at(5.0));
         set_rev(&world, &e, 2);
-        assert_eq!(
-            geometry_signature(&world, &e),
-            b,
-            "redo replays the update's digest"
-        );
+        assert_eq!(geometry_signature(&world, &e), b, "redo replays the update's digest");
     }
 
     #[test]
@@ -249,22 +237,14 @@ mod tests {
         model::set_facets(&world, &e, box_at(10.0));
         let a = geometry_signature(&world, &e);
         model::set_location(&world, &e, Point3::new(100.0, 0.0, 25.0));
-        assert_eq!(
-            geometry_signature(&world, &e),
-            a,
-            "local-frame content, placement elsewhere"
-        );
+        assert_eq!(geometry_signature(&world, &e), a, "local-frame content, placement elsewhere");
     }
 
     #[test]
     fn a_hit_still_asks_whether_geometry_is_mounted() {
         let world = new_world();
         let e = model::spawn(&world, "m");
-        assert_eq!(
-            geometry_signature(&world, &e),
-            None,
-            "no facets, no signature"
-        );
+        assert_eq!(geometry_signature(&world, &e), None, "no facets, no signature");
         model::set_facets(&world, &e, box_at(10.0));
         let a = geometry_signature(&world, &e);
         assert!(a.is_some());
@@ -290,15 +270,8 @@ mod tests {
         let entry = e
             .entity_view(&world)
             .try_get::<&GeoSig>(|g| *g)
-            .unwrap_or(GeoSig {
-                rev: u64::MAX,
-                sig: 0,
-            });
-        assert_eq!(
-            entry.rev,
-            rev_of(&world, &e),
-            "the entry names a live revision"
-        );
+            .unwrap_or(GeoSig { rev: u64::MAX, sig: 0 });
+        assert_eq!(entry.rev, rev_of(&world, &e), "the entry names a live revision");
         assert_eq!(entry.sig, a.unwrap_or_default());
         model::set_facets(&world, &e, box_at(5.0));
         let _ = geometry_signature(&world, &e);

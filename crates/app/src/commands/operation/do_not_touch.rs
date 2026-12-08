@@ -34,10 +34,7 @@ pub(super) fn validate_do_not_touch(
         let desc = describe_sel(g);
         // #1864: a DXF sketch pick is a 2D profile, not a model surface;
         // protection guards model faces and edge chains only.
-        if matches!(
-            g.feature,
-            FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)
-        ) {
+        if matches!(g.feature, FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)) {
             return Err(CommandError::Invalid(format!(
                 "{desc} is a sketch pick - 'Do not touch' protects model faces or edge chains, not DXF sketch chains or layers"
             )));
@@ -63,9 +60,7 @@ pub(super) fn validate_do_not_touch(
             FeatureSel::Face(id) => features.faces.iter().any(|f| f.id == id),
             FeatureSel::Patch(id) => feature::patches(&features).iter().any(|p| p.id == id),
             FeatureSel::Chain(id) => feature::resolve_chain(&features, id).is_some(),
-            FeatureSel::Vertex(_) | FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
-                false
-            }
+            FeatureSel::Vertex(_) | FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => false,
         };
         if !found {
             return Err(CommandError::Invalid(format!(

@@ -48,9 +48,7 @@ pub(super) fn carried(
     // Simulate only when the raw comparison finds stock above the top;
     // share the same lazy prior used by reach/rapid laws. Unknown
     // removal never counts as air.
-    let remaining = prior
-        .and_then(|p| lowered_top(raw, region, p))
-        .unwrap_or(raw);
+    let remaining = prior.and_then(|p| lowered_top(raw, region, p)).unwrap_or(raw);
     (remaining > top + Z_TOL).then_some(remaining)
 }
 
@@ -212,8 +210,12 @@ fn prior_top(region: &Region, dex: &Columns<'_>) -> Option<f64> {
     let (lo, hi) = padded.bounds()?;
     let ix0 = ((lo.x - o.x) / cell).floor().max(0.0) as usize;
     let iy0 = ((lo.y - o.y) / cell).floor().max(0.0) as usize;
-    let ix1 = ((hi.x - o.x) / cell).ceil().clamp(0.0, dex.nx() as f64) as usize;
-    let iy1 = ((hi.y - o.y) / cell).ceil().clamp(0.0, dex.ny() as f64) as usize;
+    let ix1 = ((hi.x - o.x) / cell)
+        .ceil()
+        .clamp(0.0, dex.nx() as f64) as usize;
+    let iy1 = ((hi.y - o.y) / cell)
+        .ceil()
+        .clamp(0.0, dex.ny() as f64) as usize;
     let mut top: Option<f64> = None;
     for iy in iy0..iy1 {
         for ix in ix0..ix1 {

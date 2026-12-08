@@ -9,22 +9,11 @@ use serde_json::{Map, Value, json};
 
 pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, Value>) {
     // Typed rows keep explicit clearing patches known without hiding unknown keys.
-    if let OpParams::Contour {
-        chain_overrides, ..
-    } = next
-    {
-        back.insert(
-            "chain_overrides".into(),
-            json!(
-                chain_overrides
-                    .iter()
-                    .map(|row| json!({
-                        "entity": row.entity, "chain": row.chain.to_string(),
-                        "side": row.side.map(ChainSide::word), "reverse": row.reverse,
-                    }))
-                    .collect::<Vec<_>>()
-            ),
-        );
+    if let OpParams::Contour { chain_overrides, .. } = next {
+        back.insert("chain_overrides".into(), json!(chain_overrides.iter().map(|row| json!({
+            "entity": row.entity, "chain": row.chain.to_string(),
+            "side": row.side.map(ChainSide::word), "reverse": row.reverse,
+        })).collect::<Vec<_>>()));
     }
     // #5169: an empty `tabs.suppress` / `tabs.overrides` is skipped on save,
     // so a patch that clears the list with `[]` stays a known field.
@@ -35,10 +24,7 @@ pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, 
         _ => None,
     };
     if let (Some(t), Some(Value::Object(bt))) = (tabs, back.get_mut("tabs")) {
-        for (k, empty) in [
-            ("suppress", t.suppress.is_empty()),
-            ("overrides", t.overrides.is_empty()),
-        ] {
+        for (k, empty) in [("suppress", t.suppress.is_empty()), ("overrides", t.overrides.is_empty())] {
             if empty && !bt.contains_key(k) {
                 bt.insert(k.into(), json!([]));
             }
@@ -66,23 +52,12 @@ pub(super) fn merged_key_context(base: &Value, merged: &Value, path: &str, out: 
     };
     for (key, value) in merged {
         if let Some(old) = base.get(key) {
-            let child = if path.is_empty() {
-                key.clone()
-            } else {
-                format!("{path}.{key}")
-            };
+            let child = if path.is_empty() { key.clone() } else { format!("{path}.{key}") };
             merged_key_context(old, value, &child, out);
         }
     }
-    if !path.is_empty()
-        && base.len() == 1
-        && merged.len() > 1
-        && base.keys().all(|k| merged.contains_key(k))
-    {
-        out.push(format!(
-            "{path}: {}",
-            merged.keys().cloned().collect::<Vec<_>>().join(", ")
-        ));
+    if !path.is_empty() && base.len() == 1 && merged.len() > 1 && base.keys().all(|k| merged.contains_key(k)) {
+        out.push(format!("{path}: {}", merged.keys().cloned().collect::<Vec<_>>().join(", ")));
     }
 }
 

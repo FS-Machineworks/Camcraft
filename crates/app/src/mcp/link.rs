@@ -28,7 +28,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use super::wire::Listener;
 
@@ -120,24 +120,14 @@ pub fn hello_ok(proof: &str) -> String {
 /// Constant-time comparison of two byte slices.
 #[must_use]
 pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len()
-        && a.iter()
-            .zip(b.iter())
-            .fold(0_u8, |acc, (x, y)| acc | (x ^ y))
-            == 0
+    a.len() == b.len() && a.iter().zip(b.iter()).fold(0_u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 /// Keyed proof that proves knowledge of the token without revealing it (#3874).
 #[must_use]
 pub fn token_proof(token: &str, nonce: &str, role: &str) -> String {
-    let k0 = token
-        .get(..16)
-        .and_then(|s| u64::from_str_radix(s, 16).ok())
-        .unwrap_or(0);
-    let k1 = token
-        .get(16..32)
-        .and_then(|s| u64::from_str_radix(s, 16).ok())
-        .unwrap_or(0);
+    let k0 = token.get(..16).and_then(|s| u64::from_str_radix(s, 16).ok()).unwrap_or(0);
+    let k1 = token.get(16..32).and_then(|s| u64::from_str_radix(s, 16).ok()).unwrap_or(0);
     let msg = format!("{role}:{nonce}");
     format!("{:016x}", siphash24(k0, k1, msg.as_bytes()))
 }
@@ -163,20 +153,10 @@ fn siphash24(k0: u64, k1: u64, msg: &[u8]) -> u64 {
         let m = u64::from_le_bytes(*chunk);
         v3 ^= m;
         for _ in 0..2 {
-            v0 = v0.wrapping_add(v1);
-            v1 = v1.rotate_left(13);
-            v1 ^= v0;
-            v0 = v0.rotate_left(32);
-            v2 = v2.wrapping_add(v3);
-            v3 = v3.rotate_left(16);
-            v3 ^= v2;
-            v0 = v0.wrapping_add(v3);
-            v3 = v3.rotate_left(21);
-            v3 ^= v0;
-            v2 = v2.wrapping_add(v1);
-            v1 = v1.rotate_left(17);
-            v1 ^= v2;
-            v2 = v2.rotate_left(32);
+            v0 = v0.wrapping_add(v1); v1 = v1.rotate_left(13); v1 ^= v0; v0 = v0.rotate_left(32);
+            v2 = v2.wrapping_add(v3); v3 = v3.rotate_left(16); v3 ^= v2;
+            v0 = v0.wrapping_add(v3); v3 = v3.rotate_left(21); v3 ^= v0;
+            v2 = v2.wrapping_add(v1); v1 = v1.rotate_left(17); v1 ^= v2; v2 = v2.rotate_left(32);
         }
         v0 ^= m;
     }
@@ -185,38 +165,18 @@ fn siphash24(k0: u64, k1: u64, msg: &[u8]) -> u64 {
     }
     v3 ^= b;
     for _ in 0..2 {
-        v0 = v0.wrapping_add(v1);
-        v1 = v1.rotate_left(13);
-        v1 ^= v0;
-        v0 = v0.rotate_left(32);
-        v2 = v2.wrapping_add(v3);
-        v3 = v3.rotate_left(16);
-        v3 ^= v2;
-        v0 = v0.wrapping_add(v3);
-        v3 = v3.rotate_left(21);
-        v3 ^= v0;
-        v2 = v2.wrapping_add(v1);
-        v1 = v1.rotate_left(17);
-        v1 ^= v2;
-        v2 = v2.rotate_left(32);
+        v0 = v0.wrapping_add(v1); v1 = v1.rotate_left(13); v1 ^= v0; v0 = v0.rotate_left(32);
+        v2 = v2.wrapping_add(v3); v3 = v3.rotate_left(16); v3 ^= v2;
+        v0 = v0.wrapping_add(v3); v3 = v3.rotate_left(21); v3 ^= v0;
+        v2 = v2.wrapping_add(v1); v1 = v1.rotate_left(17); v1 ^= v2; v2 = v2.rotate_left(32);
     }
     v0 ^= b;
     v2 ^= 0xff;
     for _ in 0..4 {
-        v0 = v0.wrapping_add(v1);
-        v1 = v1.rotate_left(13);
-        v1 ^= v0;
-        v0 = v0.rotate_left(32);
-        v2 = v2.wrapping_add(v3);
-        v3 = v3.rotate_left(16);
-        v3 ^= v2;
-        v0 = v0.wrapping_add(v3);
-        v3 = v3.rotate_left(21);
-        v3 ^= v0;
-        v2 = v2.wrapping_add(v1);
-        v1 = v1.rotate_left(17);
-        v1 ^= v2;
-        v2 = v2.rotate_left(32);
+        v0 = v0.wrapping_add(v1); v1 = v1.rotate_left(13); v1 ^= v0; v0 = v0.rotate_left(32);
+        v2 = v2.wrapping_add(v3); v3 = v3.rotate_left(16); v3 ^= v2;
+        v0 = v0.wrapping_add(v3); v3 = v3.rotate_left(21); v3 ^= v0;
+        v2 = v2.wrapping_add(v1); v1 = v1.rotate_left(17); v1 ^= v2; v2 = v2.rotate_left(32);
     }
     v0 ^ v1 ^ v2 ^ v3
 }
@@ -228,25 +188,19 @@ pub fn hello_line(token: &str, nonce: &str) -> String {
         "camcraft_link": FORMAT,
         "token_proof": token_proof(token, nonce, "client"),
         "nonce": nonce
-    })
-    .to_string()
+    }).to_string()
 }
 
 /// Whether a first line is the hello with this token. Returns the server proof if valid.
 #[must_use]
 pub fn hello_matches(line: &[u8], token: &str) -> Option<String> {
-    let Ok(v) = serde_json::from_slice::<Value>(line) else {
-        return None;
-    };
+    let Ok(v) = serde_json::from_slice::<Value>(line) else { return None };
     if v.get("camcraft_link").and_then(Value::as_u64) != Some(u64::from(FORMAT)) {
         return None;
     }
     let nonce = v.get("nonce").and_then(Value::as_str).unwrap_or("");
     if let Some(proof) = v.get("token_proof").and_then(Value::as_str)
-        && constant_time_eq(
-            proof.as_bytes(),
-            token_proof(token, nonce, "client").as_bytes(),
-        )
+        && constant_time_eq(proof.as_bytes(), token_proof(token, nonce, "client").as_bytes())
     {
         return Some(token_proof(token, nonce, "server"));
     } else if let Some(got) = v.get("token").and_then(Value::as_str)
@@ -341,13 +295,7 @@ pub(crate) fn open(dir: &Path) -> std::io::Result<(Listener, Registration, Strin
     };
     // Built before the write, so a failed write still removes the socket.
     let file = dir.join(format!("{pid}.json"));
-    let registration = Registration {
-        file,
-        socket,
-        entry,
-        lock_file,
-        lock,
-    };
+    let registration = Registration { file, socket, entry, lock_file, lock };
     write_entry(&registration.file, &registration.entry)?;
     Ok((listener, registration, token))
 }
@@ -363,20 +311,12 @@ fn prepare_dir(dir: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(unix)]
-fn bind(
-    dir: &Path,
-    pid: u32,
-) -> std::io::Result<(Listener, &'static str, String, Option<PathBuf>)> {
+fn bind(dir: &Path, pid: u32) -> std::io::Result<(Listener, &'static str, String, Option<PathBuf>)> {
     use std::os::unix::fs::PermissionsExt;
     let path = dir.join(format!("{pid}.sock"));
     let address = path
         .to_str()
-        .ok_or_else(|| {
-            std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "the link folder path is not UTF-8",
-            )
-        })?
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "the link folder path is not UTF-8"))?
         .to_owned();
     // A file of a crashed process with the same pid: nobody serves it.
     let _ = std::fs::remove_file(&path);
@@ -386,10 +326,7 @@ fn bind(
 }
 
 #[cfg(not(unix))]
-fn bind(
-    _dir: &Path,
-    _pid: u32,
-) -> std::io::Result<(Listener, &'static str, String, Option<PathBuf>)> {
+fn bind(_dir: &Path, _pid: u32) -> std::io::Result<(Listener, &'static str, String, Option<PathBuf>)> {
     let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))?;
     let address = listener.local_addr()?.to_string();
     Ok((Listener::Tcp(listener), "tcp", address, None))
@@ -418,9 +355,7 @@ fn write_entry(file: &Path, entry: &Entry) -> std::io::Result<()> {
 /// not one (a temp file, another format) is skipped and logged.
 #[must_use]
 pub fn entries(dir: &Path) -> Vec<Entry> {
-    let Ok(read) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
+    let Ok(read) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut found: Vec<Entry> = read
         .filter_map(Result::ok)
         .map(|e| e.path())
@@ -431,10 +366,7 @@ pub fn entries(dir: &Path) -> Vec<Entry> {
                 .and_then(|t| serde_json::from_str::<Entry>(&t).ok())
                 .filter(|e| e.format == FORMAT);
             if parsed.is_none() {
-                tracing::info!(
-                    "ui link: {} is not a link file of this version; skipped",
-                    p.display()
-                );
+                tracing::info!("ui link: {} is not a link file of this version; skipped", p.display());
             }
             parsed
         })

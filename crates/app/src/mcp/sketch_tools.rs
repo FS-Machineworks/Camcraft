@@ -13,14 +13,14 @@
 //! commands; no vendor material consulted.
 
 use super::setup_tools::{cmd_err, obj};
-use super::tools::{Tool, opt_str, req_str};
+use super::tools::{opt_str, req_str, Tool};
 use crate::commands::{MoveChainsToLayer, MoveSketch, SplitSketch};
 use crate::model;
 use crate::operation::FeatureSel;
-use crate::script::{Env, dxf, text};
+use crate::script::{dxf, text, Env};
 use crate::sketch;
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 pub(super) const TOOLS: &[Tool] = &[
     Tool {
@@ -56,13 +56,7 @@ pub(super) const TOOLS: &[Tool] = &[
 ];
 
 fn insert_text(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    text::v_insert_text(
-        env,
-        vec![
-            Value::String(req_str(a, "text")?.to_owned()),
-            Value::Object(a.clone()),
-        ],
-    )
+    text::v_insert_text(env, vec![Value::String(req_str(a, "text")?.to_owned()), Value::Object(a.clone())])
 }
 
 fn s_insert_text() -> Value {
@@ -91,10 +85,7 @@ fn import_dxf(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     if let Some(v) = a.get("join_tol").filter(|v| !v.is_null()) {
         options.insert("join_tol".to_owned(), v.clone());
     }
-    dxf::v_import_dxf(
-        env,
-        vec![json!(req_str(a, "path")?), Value::Object(options)],
-    )
+    dxf::v_import_dxf(env, vec![json!(req_str(a, "path")?), Value::Object(options)])
 }
 
 fn s_import_dxf() -> Value {
@@ -112,16 +103,13 @@ fn s_import_dxf() -> Value {
 
 fn move_dxf_profile(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
-    let [x, y] =
-        super::setup_tools::opt_nums::<2>(a, "position")?.ok_or("\"position\" is required")?;
+    let [x, y] = super::setup_tools::opt_nums::<2>(a, "position")?.ok_or("\"position\" is required")?;
     let angle = match a.get("angle") {
         None | Some(Value::Null) => model::find_by_name(&env.world, name)
             .and_then(|e| model::transform_of(&env.world, &e))
             .and_then(sketch::face_placement)
             .map_or(0.0, |(_, _, angle)| angle),
-        Some(v) => v
-            .as_f64()
-            .ok_or_else(|| format!("\"angle\" must be a number in degrees, got {v}"))?,
+        Some(v) => v.as_f64().ok_or_else(|| format!("\"angle\" must be a number in degrees, got {v}"))?,
     };
     let cmd = MoveSketch::new(&env.world, name, x, y, angle).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
@@ -145,29 +133,18 @@ fn move_profile_chains(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
     let layer = req_str(a, "layer")?;
     let chain = |v: &Value| match v.as_str().map(super::pick::parse_feature_id) {
         Some(Ok(FeatureSel::SketchChain(id))) => Ok(id),
-        _ => Err(format!(
-            "\"chains\" takes sketch_chain ids that list_features prints, got {v}"
-        )),
+        _ => Err(format!("\"chains\" takes sketch_chain ids that list_features prints, got {v}")),
     };
     let chains = match a.get("chains") {
         None | Some(Value::Null) => Vec::new(),
         Some(Value::Array(items)) => items.iter().map(chain).collect::<Result<Vec<_>, _>>()?,
-        Some(other) => {
-            return Err(format!(
-                "\"chains\" must be a list of sketch_chain ids, got {other}"
-            ));
-        }
+        Some(other) => return Err(format!("\"chains\" must be a list of sketch_chain ids, got {other}")),
     };
     let cmd = MoveChainsToLayer::new(&env.world, name, &chains, layer).map_err(cmd_err)?;
     let id = |id| super::pick::feature_id(&FeatureSel::SketchChain(id));
-    let moved: Vec<Value> = cmd
-        .moved()
-        .iter()
-        .map(|(from, to)| json!({ "from": id(*from), "to": id(*to) }))
-        .collect();
+    let moved: Vec<Value> = cmd.moved().iter().map(|(from, to)| json!({ "from": id(*from), "to": id(*to) })).collect();
     env.history.execute(&env.world, cmd);
-    let mut out = dxf::profile_view(&env.world, name)
-        .ok_or_else(|| format!("'{name}' is not a DXF profile"))?;
+    let mut out = dxf::profile_view(&env.world, name).ok_or_else(|| format!("'{name}' is not a DXF profile"))?;
     out["moved"] = json!(moved);
     Ok(out)
 }
@@ -189,10 +166,7 @@ fn split_profile(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String>
     let cmd = SplitSketch::new(&env.world, name).map_err(cmd_err)?;
     let names: Vec<String> = cmd.parts().map(str::to_owned).collect();
     env.history.execute(&env.world, cmd);
-    let parts: Vec<Value> = names
-        .iter()
-        .filter_map(|part| dxf::profile_view(&env.world, part))
-        .collect();
+    let parts: Vec<Value> = names.iter().filter_map(|part| dxf::profile_view(&env.world, part)).collect();
     if parts.len() != names.len() {
         return Err(format!("the parts of '{name}' did not land"));
     }
@@ -200,19 +174,13 @@ fn split_profile(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String>
 }
 
 fn s_split_profile() -> Value {
-    obj(
-        json!({ "name": { "type": "string", "description": "A placed DXF or SVG profile's name (get_job lists them under \"profiles\")." } }),
-        &["name"],
-    )
+    obj(json!({ "name": { "type": "string", "description": "A placed DXF or SVG profile's name (get_job lists them under \"profiles\")." } }), &["name"])
 }
 
 /// The `get_job` rows: every placed profile, and for each setup what
 /// stands for its model ("solid", "virtual" with its profiles, or none).
 pub(super) fn profiles_view(env: &Env) -> Vec<Value> {
-    sketch::sketches(&env.world)
-        .iter()
-        .filter_map(|(name, _)| dxf::profile_view(&env.world, name))
-        .collect()
+    sketch::sketches(&env.world).iter().filter_map(|(name, _)| dxf::profile_view(&env.world, name)).collect()
 }
 
 /// What stands for a setup's model: a part (`"solid"`), the virtual

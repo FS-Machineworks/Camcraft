@@ -19,22 +19,15 @@ const CHORD: f64 = 0.005;
 
 /// Every chain of the whole DXF profile `src` names, placed; `None` when
 /// `src` names no DXF profile (a solid's silhouette is cut instead).
-pub(super) fn whole_profile(
-    world: &World,
-    src: &SrcRef,
-) -> Option<Result<SelectionGeometry, GenError>> {
-    if !matches!(src, SrcRef::Entity(_))
-        || crate::sketch_model::source_profiles(world, src).is_empty()
-    {
+pub(super) fn whole_profile(world: &World, src: &SrcRef) -> Option<Result<SelectionGeometry, GenError>> {
+    if !matches!(src, SrcRef::Entity(_)) || crate::sketch_model::source_profiles(world, src).is_empty() {
         return None;
     }
     let mut loops: Vec<Loop> = Vec::new();
     let mut runs: Vec<Vec<Point2>> = Vec::new();
     let read = visit_src_chains(world, src, |name, pose, chain, label| {
         let Some(pose) = pose else {
-            return Err(GenError::Invalid(format!(
-                "DXF profile '{name}' has no stock to lie on - set up stock first"
-            )));
+            return Err(GenError::Invalid(format!("DXF profile '{name}' has no stock to lie on - set up stock first")));
         };
         let mut pts = transform_chain_pts(pose, &chain.sample(CHORD))?;
         if !chain.is_closed() {
@@ -44,21 +37,10 @@ pub(super) fn whole_profile(
         if pts.len() > 1 && pts.first() == pts.last() {
             pts.pop();
         }
-        let ring = Loop::new(pts).map_err(|e| {
-            GenError::Invalid(format!(
-                "laser profile: {label} of DXF profile '{name}' is not a cuttable ring: {e}"
-            ))
-        })?;
+        let ring = Loop::new(pts)
+            .map_err(|e| GenError::Invalid(format!("laser profile: {label} of DXF profile '{name}' is not a cuttable ring: {e}")))?;
         loops.push(ring);
         Ok(())
     });
-    Some(read.map(|()| {
-        (
-            loops,
-            runs,
-            AutoSide::Undecided(
-                "a laser profile reads the side from the nesting of its rings".into(),
-            ),
-        )
-    }))
+    Some(read.map(|()| (loops, runs, AutoSide::Undecided("a laser profile reads the side from the nesting of its rings".into()))))
 }

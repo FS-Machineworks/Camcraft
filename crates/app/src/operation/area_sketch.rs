@@ -63,11 +63,7 @@ pub(crate) fn lost_picked_geometry(world: &World, src: &SrcRef, params: &OpParam
 }
 
 /// The region that the picked closed chains and layers bound.
-pub(crate) fn resolve_region(
-    world: &World,
-    src: &SrcRef,
-    params: &OpParams,
-) -> Result<Region, GenError> {
+pub(crate) fn resolve_region(world: &World, src: &SrcRef, params: &OpParams) -> Result<Region, GenError> {
     resolve(world, src, params).map(|r| r.region)
 }
 
@@ -82,9 +78,7 @@ pub(crate) fn account(
             let closed = r.closed;
             let islands = r.islands;
             (
-                vec![format!(
-                    "DXF sketch area: {closed} closed chains, {islands} as islands"
-                )],
+                vec![format!("DXF sketch area: {closed} closed chains, {islands} as islands")],
                 None,
                 None,
             )
@@ -101,11 +95,7 @@ fn resolve(world: &World, src: &SrcRef, params: &OpParams) -> Result<Resolved, G
         OpParams::Pocket { climb, tilt, .. }
         | OpParams::Adaptive2D { climb, tilt, .. }
         | OpParams::Offset2D { climb, tilt, .. } => (*climb, tilt.is_some()),
-        _ => {
-            return Err(GenError::Invalid(
-                "not a 2D Pocket, Adaptive or Offset operation".into(),
-            ));
-        }
+        _ => return Err(GenError::Invalid("not a 2D Pocket, Adaptive or Offset operation".into())),
     };
     if tilted {
         return Err(GenError::Invalid(
@@ -134,16 +124,10 @@ fn resolve(world: &World, src: &SrcRef, params: &OpParams) -> Result<Resolved, G
         let region = Region::new(vec![Loop::new(item.pts.clone())?])?;
         let area = region.area();
         if area <= TOUCH_AREA_MM2 {
-            return Err(GenError::Invalid(format!(
-                "{} encloses no area",
-                item.label
-            )));
+            return Err(GenError::Invalid(format!("{} encloses no area", item.label)));
         }
         let Some(bounds) = region.bounds() else {
-            return Err(GenError::Invalid(format!(
-                "{} encloses no area",
-                item.label
-            )));
+            return Err(GenError::Invalid(format!("{} encloses no area", item.label)));
         };
         pieces.push(Piece {
             entity: item.entity.clone(),
@@ -164,11 +148,7 @@ fn resolve(world: &World, src: &SrcRef, params: &OpParams) -> Result<Resolved, G
             if shared <= TOUCH_AREA_MM2 {
                 continue;
             }
-            let (small, big) = if pieces[i].area <= pieces[j].area {
-                (i, j)
-            } else {
-                (j, i)
-            };
+            let (small, big) = if pieces[i].area <= pieces[j].area { (i, j) } else { (j, i) };
             let small_area = pieces[small].area;
             let big_area = pieces[big].area;
             let slack = TOUCH_AREA_MM2 + NEST_AREA_REL * small_area;
@@ -207,9 +187,7 @@ fn resolve(world: &World, src: &SrcRef, params: &OpParams) -> Result<Resolved, G
         total = total.union(&region)?;
     }
     if total.area() <= TOUCH_AREA_MM2 {
-        return Err(GenError::Invalid(
-            "the picked chains leave no area to pocket".into(),
-        ));
+        return Err(GenError::Invalid("the picked chains leave no area to pocket".into()));
     }
     let islands = pieces.iter().filter(|p| p.depth % 2 == 1).count();
     Ok(Resolved {

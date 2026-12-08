@@ -4,15 +4,12 @@
 //! Gate map (M4.4): covers app::commands, app::geometry, app::schema, geometry::geometry::stock.
 
 use camcraft_app::commands::{Command, ImportModel};
-use camcraft_app::geometry::{Mesh, Point3, cube, quat_from_yaw};
+use camcraft_app::geometry::{cube, Mesh, Point3, quat_from_yaw};
 use camcraft_app::schema::Location;
 use camcraft_app::{model, pick, world::new_world};
 
 fn cube_at(origin: Point3) -> Mesh {
-    cube(
-        origin,
-        Point3::new(origin.x + 1.0, origin.y + 1.0, origin.z + 1.0),
-    )
+    cube(origin, Point3::new(origin.x + 1.0, origin.y + 1.0, origin.z + 1.0))
 }
 
 #[test]
@@ -45,14 +42,8 @@ fn non_finite_ray_is_none_not_crash() {
     let world = new_world();
     ImportModel::from_mesh("a", cube_at(Point3::ZERO)).apply(&world);
     let nan = f64::NAN;
-    assert_eq!(
-        pick::first_hit(&world, [nan, 0.0, 0.0], [0.0, 0.0, -1.0]),
-        None
-    );
-    assert_eq!(
-        pick::first_hit(&world, [0.0, 0.0, 0.0], [f64::INFINITY, 0.0, 0.0]),
-        None
-    );
+    assert_eq!(pick::first_hit(&world, [nan, 0.0, 0.0], [0.0, 0.0, -1.0]), None);
+    assert_eq!(pick::first_hit(&world, [0.0, 0.0, 0.0], [f64::INFINITY, 0.0, 0.0]), None);
 }
 
 #[test]
@@ -98,20 +89,14 @@ fn first_hit_f_reports_facet_and_world_point() {
         panic!("the cube top is on the ray");
     };
     assert_eq!(name, "a");
-    assert!(
-        facet < n_facets,
-        "the index must be into this entity's facets"
-    );
+    assert!(facet < n_facets, "the index must be into this entity's facets");
     let near = |v: f64, w: f64| (v - w).abs() < 1e-9;
     assert!(
         near(xyz[0], 0.5) && near(xyz[1], 0.5) && near(xyz[2], 1.0),
         "world hit point on the top face, got {xyz:?}"
     );
     // The wrapper agrees about who was hit.
-    assert_eq!(
-        pick::first_hit(&world, [0.5, 0.5, 10.0], [0.0, 0.0, -1.0]).as_deref(),
-        Some("a")
-    );
+    assert_eq!(pick::first_hit(&world, [0.5, 0.5, 10.0], [0.0, 0.0, -1.0]).as_deref(), Some("a"));
 }
 
 #[test]

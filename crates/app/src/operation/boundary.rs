@@ -25,8 +25,8 @@
 //! textbook construction of closing an open polyline against a far
 //! circle. No vendor material consulted.
 
-use super::boundary_turn::{grow_apart, sides_of_chain, snap_turn};
 use super::*;
+use super::boundary_turn::{grow_apart, sides_of_chain, snap_turn};
 
 /// Below this (mm^2) an area is nothing - the island law's noise floor.
 const AREA_EPS: f64 = 1e-4;
@@ -104,18 +104,13 @@ impl AreaCtx {
     /// known: on the Inside the ring is ridden from inside.
     pub(super) fn contour_side(&mut self, inside: bool) {
         if self.family == Family::Contour {
-            self.native = if inside {
-                Native::ToolInside
-            } else {
-                Native::ToolOutside
-            };
+            self.native = if inside { Native::ToolInside } else { Native::ToolOutside };
         }
     }
 
     /// Whether this runs `Containment::Outside` clearing (no open boundary), and whether stock exists.
     pub(crate) fn outside_clearing_stock(&self) -> Option<bool> {
-        let out = self.family == Family::Clearing
-            && self.controls.containment == Some(Containment::Outside);
+        let out = self.family == Family::Clearing && self.controls.containment == Some(Containment::Outside);
         (out && self.open.is_none()).then_some(self.stock.is_some())
     }
 }
@@ -195,16 +190,10 @@ fn reach_past_edge(
             return Ok(pre_free);
         }
         let (reached, _) = pick(local_grown.union(sr)?.difference(&holes)?)?;
-        if reached.area().abs() > AREA_EPS {
-            return Ok(reached);
-        }
+        if reached.area().abs() > AREA_EPS { return Ok(reached); }
     }
     let (reached, area) = pick(local_grown)?;
-    Ok(if reached.area().abs() > AREA_EPS {
-        reached
-    } else {
-        area
-    })
+    Ok(if reached.area().abs() > AREA_EPS { reached } else { area })
 }
 
 /// The families whose exclude boundaries shape the ring they ride,
@@ -239,8 +228,7 @@ pub(super) fn resolve(base: Region, ctx: &AreaCtx) -> Result<AreaApplied, GenErr
             }
             let Some(stock) = &ctx.stock else {
                 return Err(GenError::Invalid(
-                    "an open boundary is closed off by the stock outline - this setup has no stock"
-                        .into(),
+                    "an open boundary is closed off by the stock outline - this setup has no stock".into(),
                 ));
             };
             // Face's own overrun is its air start; the clearing kinds
@@ -256,32 +244,20 @@ pub(super) fn resolve(base: Region, ctx: &AreaCtx) -> Result<AreaApplied, GenErr
                     (l, rt, Some(d), None)
                 }
                 OpenGeom::Chains(cs) => {
-                    let (between, beyond, t) =
-                        super::boundary_chains::sides_of_chains(cs, &reach, &base)
-                            .map_err(super::boundary_chain_error)?;
+                    let (between, beyond, t) = super::boundary_chains::sides_of_chains(cs, &reach, &base).map_err(super::boundary_chain_error)?;
                     (between, beyond, None, Some(t))
                 }
-                OpenGeom::Ring(ring) => {
-                    (reach.intersect(ring)?, reach.difference(ring)?, None, None)
-                }
+                OpenGeom::Ring(ring) => (reach.intersect(ring)?, reach.difference(ring)?, None, None),
             };
             outer = Some(reach);
             // Separate chains name their Inside themselves (between them).
             let left_inside = laid.is_some() || pick_side_left(&base, &left, &right)?;
             let keep_left = super::boundary_turn::material_inside(*side)? == left_inside;
-            let (keep, drop) = if keep_left {
-                (left, right)
-            } else {
-                (right, left)
-            };
+            let (keep, drop) = if keep_left { (left, right) } else { (right, left) };
             if let Some(theta) = dir {
                 // Rows parallel to the chain, the machined side below it:
                 // the band starts at the far edge and works in.
-                turn = snap_turn(if keep_left {
-                    std::f64::consts::PI - theta
-                } else {
-                    -theta
-                });
+                turn = snap_turn(if keep_left { std::f64::consts::PI - theta } else { -theta });
             }
             if let Some(t) = laid {
                 turn = t;
@@ -293,10 +269,7 @@ pub(super) fn resolve(base: Region, ctx: &AreaCtx) -> Result<AreaApplied, GenErr
     // 2. Offset: the picked line by `offset`, an open boundary's outer
     //    line by `outer_offset` (#3338); one value is the old law.
     area = match &outer {
-        Some(reach) if c.outer_offset != c.offset => check(
-            grow_apart(&area, reach, c.offset, c.outer_offset, c.corner)?,
-            "outer boundary offset",
-        )?,
+        Some(reach) if c.outer_offset != c.offset => check(grow_apart(&area, reach, c.offset, c.outer_offset, c.corner)?, "outer boundary offset")?,
         _ => check(grow(&area, c.offset, c.corner)?, "boundary offset")?,
     };
     if let Some(f) = &mut far_side {
@@ -367,10 +340,7 @@ pub(super) fn resolve(base: Region, ctx: &AreaCtx) -> Result<AreaApplied, GenErr
                 .then(|| ctx.stock.as_ref().map(|s| s.offset(2.0 * r)))
                 .flatten()
                 .transpose()?;
-            area = check(
-                reach_past_edge(&pre_islands, d, sr.as_ref(), &islands)?,
-                "tool containment (the part fills the area)",
-            )?;
+            area = check(reach_past_edge(&pre_islands, d, sr.as_ref(), &islands)?, "tool containment (the part fills the area)")?;
         } else {
             area = check(grow(&area, d, CornerStyle::Round)?, "tool containment")?;
             if !rides(ctx.family) {
@@ -400,21 +370,13 @@ pub(super) fn resolve(base: Region, ctx: &AreaCtx) -> Result<AreaApplied, GenErr
             forbidden.push(("part material standing above Cut Z", b.clone()));
         }
     }
-    Ok(AreaApplied {
-        region: area,
-        forbidden,
-        turn,
-    })
+    Ok(AreaApplied { region: area, forbidden, turn })
 }
 
 /// Whether the left side of an open boundary is its Inside: the side
 /// holding more of the operation's own area `base` (a near tie, within
 /// 1 %, reads as left).
-pub(super) fn pick_side_left(
-    base: &Region,
-    left: &Region,
-    right: &Region,
-) -> Result<bool, GenError> {
+pub(super) fn pick_side_left(base: &Region, left: &Region, right: &Region) -> Result<bool, GenError> {
     let in_l = left.intersect(base)?.area().abs();
     let in_r = right.intersect(base)?.area().abs();
     Ok((in_l - in_r).abs() <= 0.01 * in_l.max(in_r) || in_l > in_r)

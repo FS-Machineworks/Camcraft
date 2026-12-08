@@ -5,7 +5,7 @@
 //!
 //! Provenance: our own view over this repo's operation parameter rules.
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 /// A field with a closed range: (name, min, max, unit).
 type Bounded = (&'static str, f64, f64, &'static str);
@@ -16,11 +16,7 @@ fn bounded(key: &str) -> Vec<Bounded> {
     match key {
         "multi_axis_deburr" => {
             let cap = crate::multiaxis::MAX_TILT_CAP_DEG;
-            vec![
-                ("max_tilt_deg", 0.0, cap, "deg"),
-                ("lead_deg", 0.0, cap, "deg"),
-                ("lag_deg", 0.0, cap, "deg"),
-            ]
+            vec![("max_tilt_deg", 0.0, cap, "deg"), ("lead_deg", 0.0, cap, "deg"), ("lag_deg", 0.0, cap, "deg")]
         }
         _ => Vec::new(),
     }

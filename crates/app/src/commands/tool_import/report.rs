@@ -21,9 +21,7 @@ impl ImportMode {
             "add" => Ok(Self::Add),
             "update" => Ok(Self::Update),
             "replace" => Ok(Self::Replace),
-            other => Err(format!(
-                "unknown import mode '{other}' (use add, update or replace)"
-            )),
+            other => Err(format!("unknown import mode '{other}' (use add, update or replace)")),
         }
     }
 
@@ -79,17 +77,10 @@ impl ImportReport {
             .saturating_add(self.replaced.len())
             .saturating_add(self.removed.len());
         if n > 0 || in_place == 0 {
-            parts.push(format!(
-                "imported {n} tool{}",
-                if n == 1 { "" } else { "s" }
-            ));
+            parts.push(format!("imported {n} tool{}", if n == 1 { "" } else { "s" }));
         }
         if !self.renamed.is_empty() {
-            let l: Vec<String> = self
-                .renamed
-                .iter()
-                .map(|(a, b)| format!("{a} -> {b}"))
-                .collect();
+            let l: Vec<String> = self.renamed.iter().map(|(a, b)| format!("{a} -> {b}")).collect();
             parts.push(format!("{} renamed ({})", self.renamed.len(), l.join(", ")));
         }
         for (what, names) in [
@@ -102,11 +93,7 @@ impl ImportReport {
             }
         }
         if !self.skipped.is_empty() {
-            parts.push(format!(
-                "{} already in the document ({})",
-                self.skipped.len(),
-                list(&self.skipped)
-            ));
+            parts.push(format!("{} already in the document ({})", self.skipped.len(), list(&self.skipped)));
         }
         if self.holders > 0 {
             parts.push(format!(
@@ -117,17 +104,10 @@ impl ImportReport {
         }
         if self.holders_left_out > 0 {
             let s = if self.holders_left_out == 1 { "" } else { "s" };
-            parts.push(format!(
-                "{} holder{s} in the file not imported",
-                self.holders_left_out
-            ));
+            parts.push(format!("{} holder{s} in the file not imported", self.holders_left_out));
         }
         if !self.components_added.is_empty() {
-            let s = if self.components_added.len() == 1 {
-                ""
-            } else {
-                "s"
-            };
+            let s = if self.components_added.len() == 1 { "" } else { "s" };
             parts.push(format!(
                 "{} tool component{s} added ({})",
                 self.components_added.len(),

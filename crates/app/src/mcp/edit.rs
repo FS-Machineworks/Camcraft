@@ -12,16 +12,13 @@ use params::{fields_of, merged_key_context};
 
 use super::nested_keys::lost;
 use super::tools::{opt_str, req_str};
-use crate::commands::{
-    AddTool, CommandError, CreateOperation, DeleteOperation, EditOperationLinks,
-    EditOperationParams, HolderPick,
-};
+use crate::commands::{AddTool, CommandError, CreateOperation, DeleteOperation, EditOperationLinks, EditOperationParams, HolderPick};
 use crate::model;
 use crate::operation::{self, KindInfo, OpParams, SrcRef};
 use crate::project;
-use crate::script::{Env, inventory};
+use crate::script::{inventory, Env};
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 fn cmd_err(e: CommandError) -> String {
     e.to_string()
@@ -39,9 +36,7 @@ pub(super) fn kind_index(name: &str) -> Result<usize, String> {
     let want = name.trim().to_ascii_lowercase();
     (0..KindInfo::ALL.len())
         .find(|&i| {
-            KindInfo::ALL
-                .get(i)
-                .is_some_and(|k| k.label.to_ascii_lowercase() == want)
+            KindInfo::ALL.get(i).is_some_and(|k| k.label.to_ascii_lowercase() == want)
                 || super::job::kind_defaults(i).0 == want
         })
         .ok_or_else(|| format!("unknown operation kind '{name}' - see list_operation_types"))
@@ -75,12 +70,8 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
     let patch = &patch_owned;
     if patch.contains_key("pass_start") {
         let reason = match base {
-            OpParams::Face { .. } => Some(
-                "Face has no pass order: its rows run edge to edge across the face, so there is no inside or outside to start from",
-            ),
-            OpParams::Slot { .. } => Some(
-                "Slot has no pass order. Each depth has one continuous pass. A tool-width cut follows the centerline. A wider cut connects rows.",
-            ),
+            OpParams::Face { .. } => Some("Face has no pass order: its rows run edge to edge across the face, so there is no inside or outside to start from"),
+            OpParams::Slot { .. } => Some("Slot has no pass order. Each depth has one continuous pass. A tool-width cut follows the centerline. A wider cut connects rows."),
             OpParams::TrochoidalSlot { .. } => Some(operation::TROCHOIDAL_SLOT_NO_PASS_ORDER),
             _ => None,
         };
@@ -100,31 +91,17 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
     let next = project::params_from_json(&tagged).map_err(|e| {
         let mut context = Vec::new();
         if e.contains("expected map with a single key") {
-            merged_key_context(
-                &Value::Object(fields_of(base)),
-                &tagged[&key],
-                "",
-                &mut context,
-            );
+            merged_key_context(&Value::Object(fields_of(base)), &tagged[&key], "", &mut context);
         }
-        let detail = if context.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "; merged object keys: {}; use null to remove unwanted keys before changing shape",
-                context.join("; ")
-            )
+        let detail = if context.is_empty() { String::new() } else {
+            format!("; merged object keys: {}; use null to remove unwanted keys before changing shape", context.join("; "))
         };
         format!("bad params patch: {e}{detail}")
     })?;
     let Value::Object(back) = project::params_to_json(&next) else {
         return Err("the patched parameters could not be read back".into());
     };
-    let mut back = back
-        .get(&key)
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
+    let mut back = back.get(&key).and_then(Value::as_object).cloned().unwrap_or_default();
     // The project DTO omits a zero wire taper. Use the typed value when
     // checking the patch so an explicit return to vertical is accepted.
     if let OpParams::WireContour(wire) = &next {
@@ -138,26 +115,16 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
     for (k, v) in patch {
         let opt_in = (*v == Value::Bool(false) || v.as_f64() == Some(0.0))
             && opt_in_kept(&key, &fields_of(base), k, v.is_boolean());
-        let corner_relief = k == "corner_relief" && corner_relief_kept(&key, &fields_of(base));
+        let corner_relief =
+            k == "corner_relief" && corner_relief_kept(&key, &fields_of(base));
         if !back.contains_key(k) && (opt_in || corner_relief) {
             back.insert(k.clone(), v.clone());
-        } else if k == "pass_start"
-            && *v == json!("auto")
-            && !back.contains_key(k)
-            && pass_start_kept(&key, &fields_of(base))
-        {
+        } else if k == "pass_start" && *v == json!("auto") && !back.contains_key(k) && pass_start_kept(&key, &fields_of(base)) {
             // #3316: `auto` is never written, so it never comes back.
             back.insert(k.clone(), v.clone());
-        } else if k == "picks"
-            && base.kind() != operation::OpType::Probe
-            && let Some(req) = v.as_object()
-        {
+        } else if k == "picks" && base.kind() != operation::OpType::Probe && let Some(req) = v.as_object() {
             // #3339: empty `picks` / empty role lists are skipped on save.
-            let mut bp = back
-                .get("picks")
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default();
+            let mut bp = back.get("picks").and_then(Value::as_object).cloned().unwrap_or_default();
             for role in ["start", "exit"] {
                 if req.get(role) == Some(&json!([])) && !bp.contains_key(role) {
                     bp.insert(role.into(), json!([]));
@@ -167,9 +134,7 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
         }
     }
     if let Some(path) = lost(patch, &back, "") {
-        return Err(format!(
-            "bad params patch: unknown field {path} - a {key} operation has no field \"{path}\"; see list_operation_types"
-        ));
+        return Err(format!("bad params patch: unknown field {path} - a {key} operation has no field \"{path}\"; see list_operation_types"));
     }
     // #4783: `lost` does not see into a list; a key there is probed.
     let reads = |probe: &Map<String, Value>| {
@@ -178,9 +143,7 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
         project::params_from_json(&json!({ key.as_str(): fields })).is_ok()
     };
     if let Some(path) = super::nested_keys::in_lists(patch, &back, &reads) {
-        return Err(format!(
-            "bad params patch: unknown field {path} - a {key} operation has no field \"{path}\"; see list_operation_types"
-        ));
+        return Err(format!("bad params patch: unknown field {path} - a {key} operation has no field \"{path}\"; see list_operation_types"));
     }
     Ok(next)
 }
@@ -200,11 +163,7 @@ fn opt_in_kept(key: &str, fields: &Map<String, Value>, k: &str, boolean: bool) -
     let mut probe = fields.clone();
     probe.insert(
         k.to_owned(),
-        if boolean {
-            Value::Bool(true)
-        } else {
-            Value::from(1.0)
-        },
+        if boolean { Value::Bool(true) } else { Value::from(1.0) },
     );
     project::params_from_json(&json!({ key: probe }))
         .map(|p| {
@@ -261,12 +220,7 @@ pub(super) fn add_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
             if d.get("holder").is_some_and(|h| !h.is_null()) {
                 return Err("bad tool definition: its \"holder\" reference is not read by add_tool - name the library holder in add_tool's own \"holder\" (set_tool_holder sets the gauge length and projection)".into());
             }
-            (
-                None,
-                project::tool_from_json(d)
-                    .map(super::tool_edit::settled)
-                    .map_err(|e| format!("bad tool definition: {e}"))?,
-            )
+            (None, project::tool_from_json(d).map(super::tool_edit::settled).map_err(|e| format!("bad tool definition: {e}"))?)
         }
         _ => return Err("give exactly one of \"catalog\" or \"definition\"".into()),
     };
@@ -302,11 +256,7 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     // none: an absent or empty "tool" is no tool. A tool named anyway
     // goes to the command, which refuses it in its own words.
     let mounts = KindInfo::ALL.get(kind).is_none_or(|k| k.mounts_tool());
-    let tool = if mounts {
-        req_str(a, "tool")?
-    } else {
-        opt_str(a, "tool")?.unwrap_or("")
-    };
+    let tool = if mounts { req_str(a, "tool")? } else { opt_str(a, "tool")?.unwrap_or("") };
     let label = KindInfo::ALL.get(kind).map_or("Operation", |k| k.label);
     let name = match opt_str(a, "name")? {
         Some(n) => n.to_owned(),
@@ -322,25 +272,19 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     };
     let mut params = seed(kind);
     // The seed helix follows the tool, as the app's quick-add does.
-    if let Some(t) =
-        model::find_by_name(&env.world, tool).and_then(|e| model::tool_of(&env.world, &e))
-    {
+    if let Some(t) = model::find_by_name(&env.world, tool).and_then(|e| model::tool_of(&env.world, &e)) {
         operation::seed_helix_for_tool(&mut params, t.diameter);
         operation::seed_slot_for_tool(&mut params, t.diameter);
         // #890: the feed from the tool's row for the document material;
         // an explicit params patch below still wins.
         crate::cutting_rows::seed_feed_for_tool(&env.world, &mut params, &t);
     }
-    let named_entry = a
-        .get("params")
-        .and_then(Value::as_object)
-        .is_some_and(|p| p.contains_key("entry"));
+    let named_entry = a.get("params").and_then(Value::as_object).is_some_and(|p| p.contains_key("entry"));
     if let Some(patch) = a.get("params") {
         params = patched(&params, patch)?;
         super::stepover_unread::refuse_unread(&params, patch)?;
     }
-    let cmd = CreateOperation::with_named_entry(&env.world, &name, tool, src, params, named_entry)
-        .map_err(cmd_err)?;
+    let cmd = CreateOperation::with_named_entry(&env.world, &name, tool, src, params, named_entry).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
     let mut out = json!({ "operation": name, "kind": label, "status": "never" });
     clearance_warning(env, &name, &mut out);
@@ -351,10 +295,8 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
     let name = req_str(a, "name")?;
     let key = find_op(env, name)?;
     let patch = a.get("params").ok_or("\"params\" is required")?;
-    let e = model::find_by_name(&env.world, &key)
-        .ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(&env.world, &e)
-        .ok_or_else(|| format!("'{key}' is not an operation"))?;
+    let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     let named_entry = patch.as_object().is_some_and(|p| p.contains_key("entry"));
     let next = patched(&op.params, patch).map_err(|error| {
         // #3476: suggest only a lossless, matching-kind patch that the edit door accepts.
@@ -372,8 +314,7 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
         format!("{error}. Use flat parameter fields without the kind wrapper. Corrected call: edit_operation {call}")
     })?;
     super::stepover_unread::refuse_unread(&next, patch)?;
-    let cmd = EditOperationParams::with_named_entry(&env.world, &key, next, named_entry)
-        .map_err(cmd_err)?;
+    let cmd = EditOperationParams::with_named_entry(&env.world, &key, next, named_entry).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
     let params = model::operation_of(&env.world, &e).map(|o| project::params_to_json(&o.params));
     let mut out = json!({ "operation": key, "status": "stale", "params": params });
@@ -387,19 +328,8 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
 /// #3631: a 2D Pocket whose tool fits nowhere in its region is said too.
 pub(super) fn clearance_warning(env: &Env, key: &str, out: &mut Value) {
     let op = model::find_by_name(&env.world, key).and_then(|e| model::operation_of(&env.world, &e));
-    let clearance = op.and_then(|o| {
-        operation::clearance_in_stock_advice(
-            &env.world,
-            o.setup.as_deref(),
-            &o.src,
-            &o.params,
-            Some(key),
-        )
-    });
-    let said: Vec<String> = clearance
-        .into_iter()
-        .chain(operation::pocket_fit_advice(&env.world, key))
-        .collect();
+    let clearance = op.and_then(|o| operation::clearance_in_stock_advice(&env.world, o.setup.as_deref(), &o.src, &o.params, Some(key)));
+    let said: Vec<String> = clearance.into_iter().chain(operation::pocket_fit_advice(&env.world, key)).collect();
     if !said.is_empty() {
         out["warning"] = json!(said.join("; "));
     }
@@ -412,15 +342,10 @@ pub(super) fn clearance_warning(env: &Env, key: &str, out: &mut Value) {
 /// hole left out because the op cannot make it.
 pub(super) fn detect_holes(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "name")?)?;
-    let e = model::find_by_name(&env.world, &key)
-        .ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(&env.world, &e)
-        .ok_or_else(|| format!("'{key}' is not an operation"))?;
-    let operation::DetectedHoles {
-        params: next,
-        skipped,
-        undersize,
-    } = operation::detect_holes(&env.world, &key, &op.params, op.setup.as_deref(), &op.src)?;
+    let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
+    let operation::DetectedHoles { params: next, skipped, undersize } =
+        operation::detect_holes(&env.world, &key, &op.params, op.setup.as_deref(), &op.src)?;
     let (holes, radial) = match &next {
         OpParams::Drill { holes, cross, .. } => (holes.len(), cross.len()),
         OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => (holes.len(), 0),
@@ -431,9 +356,7 @@ pub(super) fn detect_holes(env: &mut Env, a: &Map<String, Value>) -> Result<Valu
     // #1556: each hole the op's kind could not take, named - the GUI's
     // status line reads the same sentences. #2496: each hole kept but
     // drilled undersize (wider than the drill), named the same way.
-    Ok(
-        json!({ "operation": key, "holes": holes, "radial_holes": radial, "skipped": skipped, "undersize": undersize, "status": "stale" }),
-    )
+    Ok(json!({ "operation": key, "holes": holes, "radial_holes": radial, "skipped": skipped, "undersize": undersize, "status": "stale" }))
 }
 
 pub(super) fn delete_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {

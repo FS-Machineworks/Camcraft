@@ -21,11 +21,7 @@ fn cavity() -> Mesh {
     let mut facets = outer.facets[0..2].to_vec();
     facets.extend_from_slice(&outer.facets[4..12]);
     facets.extend_from_slice(&floor.facets[2..4]);
-    facets.extend(
-        inner.facets[4..12]
-            .iter()
-            .map(|t| Triangle::new(t.a, t.c, t.b)),
-    );
+    facets.extend(inner.facets[4..12].iter().map(|t| Triangle::new(t.a, t.c, t.b)));
     let outer = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
     let inner = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
     for k in 0..4 {
@@ -38,33 +34,14 @@ fn cavity() -> Mesh {
 }
 
 fn tool() -> Tool {
-    catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0600-4FL")
-        .map(|(_, t)| t)
-        .expect("catalog tool")
+    catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog tool")
 }
 
-fn generate(
-    tool: Tool,
-    bottom: f64,
-) -> Result<(Toolpath, Vec<camcraft_app::verify::Warning>), String> {
+fn generate(tool: Tool, bottom: f64) -> Result<(Toolpath, Vec<camcraft_app::verify::Warning>), String> {
     let world = new_world();
     let mut history = History::default();
     history.execute(&world, ImportModel::from_mesh("cavity", cavity()));
-    history.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 40.0,
-                dy: 40.0,
-                dz: 40.0,
-            },
-            Location::default(),
-        )
-        .expect("stock"),
-    );
+    history.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 40.0 }, Location::default()).expect("stock"));
     history.execute(&world, AddTool::new(&world, NAME, tool).expect("tool"));
     let params = OpParams::Pocket3D {
         pass_start: Default::default(),
@@ -89,29 +66,17 @@ fn generate(
         method: camcraft_app::machining2d::AdaptiveMethod::Spiral,
         picks: Default::default(),
     };
-    let mut operation = op(
-        SrcRef::Entity("cavity".into()),
-        params,
-        AreaControls::default(),
-    );
+    let mut operation = op(SrcRef::Entity("cavity".into()), params, AreaControls::default());
     operation.tool = NAME.into();
     operation::generate(&world, &operation, "R1").map_err(|e| e.to_string())
 }
 
 fn refusal(tool: Tool, band: &str) {
     let error = generate(tool, 10.0)
-        .map(|(path, warnings)| {
-            format!("{} moves and {} warnings", path.moves.len(), warnings.len())
-        })
+        .map(|(path, warnings)| format!("{} moves and {} warnings", path.moves.len(), warnings.len()))
         .expect_err("the unreachable cavity must refuse before returning a path");
-    assert!(
-        error.contains("3D Pocket") && error.contains(band),
-        "name the operation and obstruction: {error}"
-    );
-    assert!(
-        error.contains("Bottom") && error.contains(NAME),
-        "name the tool and remedy: {error}"
-    );
+    assert!(error.contains("3D Pocket") && error.contains(band), "name the operation and obstruction: {error}");
+    assert!(error.contains("Bottom") && error.contains(NAME), "name the tool and remedy: {error}");
 }
 
 #[test]
@@ -121,79 +86,37 @@ fn a_closed_cavity_refuses_the_wider_shank_by_name() {
 
 #[test]
 fn a_closed_cavity_refuses_the_holder_with_a_flute_width_shank() {
-    refusal(
-        Tool {
-            shank_d: 6.0,
-            shank_len: 10.0,
-            ..tool()
-        },
-        "holder",
-    );
+    refusal(Tool { shank_d: 6.0, shank_len: 10.0, ..tool() }, "holder");
 }
 
 #[test]
 fn a_shallower_bottom_keeps_the_wider_shank_above_the_wall() {
     let (path, warnings) = generate(tool(), 30.0).expect("10 mm depth is within the 15 mm flutes");
     assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed));
-    assert!(
-        !warnings.iter().any(|w| w.blocks_post()),
-        "the shallow cut verifies clean: {warnings:?}"
-    );
+    assert!(!warnings.iter().any(|w| w.blocks_post()), "the shallow cut verifies clean: {warnings:?}");
 }
 
 #[test]
 fn longer_flutes_reach_the_closed_cavity_floor() {
-    let (path, warnings) = generate(
-        Tool {
-            flute_len: 35.0,
-            ..tool()
-        },
-        10.0,
-    )
-    .expect("flutes reach the 30 mm cavity");
-    assert!(
-        path.moves
-            .iter()
-            .any(|m| m.kind == MoveKind::Feed && (m.to.z - 10.0).abs() < 1e-6)
-    );
-    assert!(
-        !warnings.iter().any(|w| w.blocks_post()),
-        "the reaching tool verifies clean: {warnings:?}"
-    );
+    let (path, warnings) = generate(Tool { flute_len: 35.0, ..tool() }, 10.0).expect("flutes reach the 30 mm cavity");
+    assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z - 10.0).abs() < 1e-6));
+    assert!(!warnings.iter().any(|w| w.blocks_post()), "the reaching tool verifies clean: {warnings:?}");
 }
 
 #[test]
 fn a_wider_shank_touching_the_wall_top_is_refused() {
     let error = generate(tool(), 25.0)
-        .map(|(path, warnings)| {
-            format!("{} moves and {} warnings", path.moves.len(), warnings.len())
-        })
+        .map(|(path, warnings)| format!("{} moves and {} warnings", path.moves.len(), warnings.len()))
         .expect_err("the wider shank touches the top at exactly the flute length");
-    assert!(
-        error.contains("shank") && error.contains("Bottom"),
-        "{error}"
-    );
+    assert!(error.contains("shank") && error.contains("Bottom"), "{error}");
     let (_, warnings) = generate(tool(), 25.001).expect("a positive gap clears the wall top");
-    assert!(
-        !warnings.iter().any(|w| w.blocks_post()),
-        "the gap verifies clean: {warnings:?}"
-    );
+    assert!(!warnings.iter().any(|w| w.blocks_post()), "the gap verifies clean: {warnings:?}");
 }
 
 #[test]
 fn a_flute_width_shank_can_extend_below_the_wall_top() {
-    let (_, warnings) = generate(
-        Tool {
-            shank_d: 6.0,
-            ..tool()
-        },
-        10.0,
-    )
-    .expect("the equal-width shank fits and the holder stays above the wall");
-    assert!(
-        !warnings.iter().any(|w| w.blocks_post()),
-        "the flute-width shank verifies clean: {warnings:?}"
-    );
+    let (_, warnings) = generate(Tool { shank_d: 6.0, ..tool() }, 10.0).expect("the equal-width shank fits and the holder stays above the wall");
+    assert!(!warnings.iter().any(|w| w.blocks_post()), "the flute-width shank verifies clean: {warnings:?}");
 }
 
 /// The #4739 block: a through slot along Y, half width 3.1, a half-cylinder floor about the axis
@@ -241,11 +164,7 @@ fn slot_block() -> Mesh {
 
 /// The catalog's 6 mm ball.
 fn ball() -> Tool {
-    catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("catalog ball")
+    catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball")
 }
 
 /// A 3D Pocket of the slot block with `ball`, from Z20 down to Z14.1 in steps of 1.5.
@@ -253,19 +172,7 @@ fn slot_pocket(ball: Tool) -> (Toolpath, Vec<camcraft_app::verify::Warning>) {
     let world = new_world();
     let mut history = History::default();
     history.execute(&world, ImportModel::from_mesh("slot", slot_block()));
-    history.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 40.0,
-                dy: 30.0,
-                dz: 20.0,
-            },
-            Location::default(),
-        )
-        .expect("stock"),
-    );
+    history.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 30.0, dz: 20.0 }, Location::default()).expect("stock"));
     history.execute(&world, AddTool::new(&world, "ball-6", ball).expect("tool"));
     let params = OpParams::Pocket3D {
         pass_start: Default::default(),
@@ -290,11 +197,7 @@ fn slot_pocket(ball: Tool) -> (Toolpath, Vec<camcraft_app::verify::Warning>) {
         method: camcraft_app::machining2d::AdaptiveMethod::Spiral,
         picks: Default::default(),
     };
-    let mut operation = op(
-        SrcRef::Entity("slot".into()),
-        params,
-        AreaControls::default(),
-    );
+    let mut operation = op(SrcRef::Entity("slot".into()), params, AreaControls::default());
     operation.tool = "ball-6".into();
     operation::generate(&world, &operation, "R1").expect("the ball fits the slot")
 }
@@ -311,22 +214,11 @@ fn a_ball_reaches_the_round_floor_of_a_slot_a_little_wider_than_itself() {
     // the axis. So the tip reaches Z14.1 with the centre on the axis. A flat 6 mm end stops at
     // Z17: the section at Z15.5 is only 2 x sqrt(3.1^2 - 1.6^2) = 5.31 mm wide.
     let (path, warnings) = slot_pocket(ball());
-    assert!(
-        !warnings.iter().any(|w| w.blocks_post()),
-        "the ball path verifies clean: {warnings:?}"
-    );
+    assert!(!warnings.iter().any(|w| w.blocks_post()), "the ball path verifies clean: {warnings:?}");
     for m in path.moves.iter().filter(in_slot) {
-        assert!(
-            m.to.x.abs() <= 0.1 + 1e-6,
-            "centre {:?} is within 0.1 of the slot axis",
-            m.to
-        );
+        assert!(m.to.x.abs() <= 0.1 + 1e-6, "centre {:?} is within 0.1 of the slot axis", m.to);
     }
-    let floor = path
-        .moves
-        .iter()
-        .filter(in_slot)
-        .any(|m| m.kind == MoveKind::Feed && (m.to.z - 14.1).abs() < 1e-6);
+    let floor = path.moves.iter().filter(in_slot).any(|m| m.kind == MoveKind::Feed && (m.to.z - 14.1).abs() < 1e-6);
     assert!(floor, "the ball cuts the slot at Z14.1: {:?}", path.notes);
 }
 
@@ -339,26 +231,10 @@ fn a_ball_with_a_flute_under_its_radius_stops_where_its_body_meets_the_round_flo
     // At Z15.5 the body sits at Z16.5, where the slot half-width is sqrt(3.1^2 - 0.6^2) = 3.041 mm,
     // so the 3 mm body keeps |x| <= 0.0414 mm.
     // The shank is as wide as the ball: a wider one is refused by the #1844 reach check.
-    let (path, warnings) = slot_pocket(Tool {
-        flute_len: 1.0,
-        shank_d: 6.0,
-        ..ball()
-    });
-    assert!(
-        !warnings.iter().any(|w| w.blocks_post()),
-        "the short-flute ball verifies clean: {warnings:?}"
-    );
-    let cut = |z: f64| {
-        path.moves
-            .iter()
-            .filter(in_slot)
-            .any(|m| m.kind == MoveKind::Feed && (m.to.z - z).abs() < 1e-6)
-    };
-    assert!(
-        cut(15.5),
-        "the short ball cuts the slot at Z15.5: {:?}",
-        path.notes
-    );
+    let (path, warnings) = slot_pocket(Tool { flute_len: 1.0, shank_d: 6.0, ..ball() });
+    assert!(!warnings.iter().any(|w| w.blocks_post()), "the short-flute ball verifies clean: {warnings:?}");
+    let cut = |z: f64| path.moves.iter().filter(in_slot).any(|m| m.kind == MoveKind::Feed && (m.to.z - z).abs() < 1e-6);
+    assert!(cut(15.5), "the short ball cuts the slot at Z15.5: {:?}", path.notes);
     let z15_5_bound = (3.1f64 * 3.1 - 0.6 * 0.6).sqrt() - 3.0;
     for m in path.moves.iter().filter(in_slot) {
         assert!(m.to.z >= 15.5 - 1e-6, "no move under Z15.5: {:?}", m.to);
@@ -370,12 +246,6 @@ fn a_ball_with_a_flute_under_its_radius_stops_where_its_body_meets_the_round_flo
             );
         }
     }
-    let named = path.notes.iter().any(|n| {
-        n.starts_with(camcraft_app::machining3d::SKIPPED_LEVELS) && n.ends_with(": Z14.1")
-    });
-    assert!(
-        named,
-        "the note names the skipped level Z14.1: {:?}",
-        path.notes
-    );
+    let named = path.notes.iter().any(|n| n.starts_with(camcraft_app::machining3d::SKIPPED_LEVELS) && n.ends_with(": Z14.1"));
+    assert!(named, "the note names the skipped level Z14.1: {:?}", path.notes);
 }

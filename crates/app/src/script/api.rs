@@ -5,7 +5,7 @@
 //! do its whole job returns `Err(reason)`; the dispatcher records it,
 //! and the script sees a catchable `Error` whose text is the reason.
 
-use super::{Env, arg_opt, arg_str, inventory, only_keys};
+use super::{arg_opt, arg_str, inventory, only_keys, Env};
 
 use crate::commands::{GenerateOperation, History, ImportMode, ImportModel, ImportTools};
 use crate::model;
@@ -13,7 +13,7 @@ use crate::operation::OpStatus;
 use crate::posting;
 
 use flecs_ecs::prelude::Entity;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 /// `cam.load(path)` - open a project file into this run's world. The
@@ -47,29 +47,19 @@ pub(crate) fn v_load(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
 /// program changed it since, unless `options.overwrite` is true.
 pub(crate) fn v_save(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     if args.len() > 2 {
-        return Err(format!(
-            "save takes a path and one options object, got {} arguments",
-            args.len()
-        ));
+        return Err(format!("save takes a path and one options object, got {} arguments", args.len()));
     }
     let path = match arg_opt(&args, 0, "a project path")? {
         Some(p) => PathBuf::from(p),
-        None => env
-            .doc_path
-            .clone()
-            .ok_or("no document was loaded to save over - pass a path")?,
+        None => env.doc_path.clone().ok_or("no document was loaded to save over - pass a path")?,
     };
     crate::project::refuse_read_only_save(env.doc_path.as_deref(), env.doc_read_only, &path)?;
     super::save_guard::check(env.doc_stamp.as_ref(), &path, args.get(1))?;
     // #3691: a save into another folder keeps relative model links on
     // their files (one history step, undone when the save fails).
-    let (saved, _) = crate::commands::model_link_rebase::save_rebased(
-        &env.world,
-        &mut env.history,
-        env.doc_path.as_deref(),
-        &path,
-        |w| crate::project::save(w, &path),
-    );
+    let (saved, _) = crate::commands::model_link_rebase::save_rebased(&env.world, &mut env.history, env.doc_path.as_deref(), &path, |w| {
+        crate::project::save(w, &path)
+    });
     saved.map_err(|e| e.to_string())?;
     env.doc_stamp = crate::project::DiskStamp::of(&path);
     env.doc_path = Some(path.clone());
@@ -95,32 +85,24 @@ pub(crate) fn v_import(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     let explicit = crate::geometry::import::step_budget::from_json(args.get(2))?;
     // #1185: no budget given -> a re-import keeps the model's recorded one.
     let given_name = arg_opt(&args, 1, "a model name")?;
-    let budget = explicit.or_else(|| {
-        crate::model_fidelity::reimport_budget(&env.world, &path, given_name.as_deref())
-    });
+    let budget = explicit.or_else(|| crate::model_fidelity::reimport_budget(&env.world, &path, given_name.as_deref()));
     let units = match arg_opt(&args, 3, "a length unit")? {
         None => None,
-        Some(u) => Some(
-            crate::units::Unit::parse(&u)
-                .ok_or_else(|| format!("the length unit must be \"mm\" or \"in\", got \"{u}\""))?,
-        ),
+        Some(u) => Some(crate::units::Unit::parse(&u).ok_or_else(|| format!("the length unit must be \"mm\" or \"in\", got \"{u}\""))?),
     };
     let imp = ImportModel::within_in(&path, budget, units).map_err(|e| e.to_string())?;
     let notes = imp.notes.clone();
-    let landed = super::model_import::land(env, &path, imp, given_name.as_deref())?;
+    let landed =
+        super::model_import::land(env, &path, imp, given_name.as_deref())?;
     let entity = model::find_by_name(&env.world, &landed.name);
-    let facets = entity
-        .and_then(|e| model::facets_of(&env.world, &e))
-        .map_or(0, |a| a.len());
+    let facets = entity.and_then(|e| model::facets_of(&env.world, &e)).map_or(0, |a| a.len());
     let mut out = json!({ "model": landed.name, "facets": facets });
     if let Some(names) = landed.updated_models {
         out["updated_models"] = json!(names);
     }
     // #864: a mesh imported coarser than the importer promises says so,
     // with the error it carries; a full-fidelity import adds nothing.
-    if let Some((e, chord)) =
-        entity.and_then(|e| crate::model_fidelity::chord_of(&env.world, &e).map(|c| (e, c)))
-    {
+    if let Some((e, chord)) = entity.and_then(|e| crate::model_fidelity::chord_of(&env.world, &e).map(|c| (e, c))) {
         out["reduced_fidelity"] = crate::mesh_open::facts(&env.world, &e, chord);
     }
     if let Some(b) = entity.and_then(|e| crate::model_fidelity::budget_of(&env.world, &e)) {
@@ -144,10 +126,7 @@ pub(crate) fn v_import(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
 /// table, or a Hurco WinMax `.TCM` tool library (#300, #2566).
 pub(crate) fn v_export_tools(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     if args.is_empty() || args.len() > 3 {
-        return Err(format!(
-            "exportTools takes 1 to 3 arguments, got {}",
-            args.len()
-        ));
+        return Err(format!("exportTools takes 1 to 3 arguments, got {}", args.len()));
     }
     let path = PathBuf::from(arg_str(&args, 0, "a tool library path")?);
     let explicit_format = match arg_opt(&args, 1, "format")? {
@@ -191,10 +170,7 @@ pub(crate) fn export_tools(
 /// `ImportTools`, one undo step (#300, #889, #899, #2566).
 pub(crate) fn v_import_tools(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     if args.is_empty() || args.len() > 5 {
-        return Err(format!(
-            "importTools takes 1 to 5 arguments, got {}",
-            args.len()
-        ));
+        return Err(format!("importTools takes 1 to 5 arguments, got {}", args.len()));
     }
     let path = PathBuf::from(arg_str(&args, 0, "a tool library path")?);
     let mode = match args.get(1) {
@@ -236,8 +212,8 @@ pub(crate) fn import_tools(
         unit,
         explicit_unit.is_some(),
     )?;
-    let cmd =
-        ImportTools::with_options(&env.world, library, mode, holders).map_err(|e| e.to_string())?;
+    let cmd = ImportTools::with_options(&env.world, library, mode, holders)
+        .map_err(|e| e.to_string())?;
     let report = cmd.report().clone();
     env.history.execute(&env.world, cmd);
     let renamed: Vec<Value> = report
@@ -295,15 +271,14 @@ pub(crate) fn v_generate(env: &mut Env, args: Vec<Value>) -> Result<Value, Strin
 pub(crate) fn generate_targets(env: &Env, args: &[Value]) -> Result<Vec<(String, Entity)>, String> {
     let all = inventory(env);
     Ok(if args.is_empty() {
-        all.iter().map(|(n, e, _)| (n.clone(), *e)).collect()
+        all.iter()
+            .map(|(n, e, _)| (n.clone(), *e))
+            .collect()
     } else {
         let mut out = Vec::with_capacity(args.len());
         for i in 0..args.len() {
             let name = arg_str(args, i, "an operation name")?;
-            match all
-                .iter()
-                .find(|(n, e, _)| *n == name || model::operation_label(&env.world, n, e) == name)
-            {
+            match all.iter().find(|(n, e, _)| *n == name || model::operation_label(&env.world, n, e) == name) {
                 Some((key, e, _)) => out.push((key.clone(), *e)),
                 None => return Err(format!("no operation named '{name}'")),
             }
@@ -335,9 +310,7 @@ pub fn refusal_text(name: &str, e: &crate::commands::CommandError) -> String {
 /// generation status, so it said `true` for a program the post refused.
 fn holds_post(env: &Env, entity: &Entity) -> bool {
     let suppressed = model::operation_of(&env.world, entity).is_some_and(|op| op.suppressed);
-    let needs_review = !model::operation_meta_of(&env.world, entity)
-        .needs_review
-        .is_empty();
+    let needs_review = !model::operation_meta_of(&env.world, entity).needs_review.is_empty();
     !suppressed
         && (needs_review
             || crate::operation::first_traverse_entity_warnings(&env.world, entity)
@@ -363,20 +336,14 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
         let mut out = Vec::with_capacity(args.len());
         for i in 0..args.len() {
             let name = arg_str(&args, i, "an operation name")?;
-            match all
-                .iter()
-                .find(|(n, e, _)| *n == name || model::operation_label(&env.world, n, e) == name)
-            {
+            match all.iter().find(|(n, e, _)| *n == name || model::operation_label(&env.world, n, e) == name) {
                 Some(row) => out.push(row.clone()),
                 None => return Err(format!("no operation named '{name}'")),
             }
         }
         out
     };
-    let mut operations: Vec<Value> = scope
-        .iter()
-        .map(|(n, e, _)| op_view(env, n, e, true))
-        .collect();
+    let mut operations: Vec<Value> = scope.iter().map(|(n, e, _)| op_view(env, n, e, true)).collect();
     // The gate judges the PROGRAM, which is the whole document - so it
     // runs (or not) on the document's freshness, whatever slice the
     // caller named. A judgment that could not run never reads as passed.
@@ -421,10 +388,8 @@ fn gate_warnings(env: &Env, warnings: &[posting::GateWarning], operations: &mut 
         {
             list.push(json!(w.message));
         }
-        let label = model::find_by_name(&env.world, &w.op).map_or_else(
-            || w.op.clone(),
-            |e| model::operation_label(&env.world, &w.op, &e),
-        );
+        let label = model::find_by_name(&env.world, &w.op)
+            .map_or_else(|| w.op.clone(), |e| model::operation_label(&env.world, &w.op, &e));
         out.push(json!({ "op": label, "kind": w.kind, "message": w.message }));
     }
     Value::Array(out)
@@ -450,11 +415,7 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     let to = match opts.get("to") {
         Some(Value::String(s)) => PathBuf::from(s),
         Some(_) => return Err("\"to\" must be a path string".into()),
-        None => {
-            return Err(
-                "a \"to\" path is required - a program that exists nowhere is not a result".into(),
-            );
-        }
+        None => return Err("a \"to\" path is required - a program that exists nowhere is not a result".into()),
     };
     // Omitted: each mount's own post (#388); named: that script for all.
     let cps = match opts.get("cps") {
@@ -513,13 +474,9 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     }
     let files = match &cps {
         None => posting::post_mounts_with_script_options(&env.world, &to, extra.as_ref()),
-        Some((post_ref, text)) => posting::post_mounts_for_post_with_options(
-            &env.world,
-            &to,
-            post_ref,
-            text,
-            extra.as_ref(),
-        ),
+        Some((post_ref, text)) => {
+            posting::post_mounts_for_post_with_options(&env.world, &to, post_ref, text, extra.as_ref())
+        }
     }
     .map_err(|e| e.to_string())?;
     let warning = cps.as_ref().and_then(|(post_ref, _)| {
@@ -529,12 +486,7 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     if let Some(w) = &warning {
         env.logs.push(w.clone());
     }
-    Ok(super::report::posted_view(
-        env,
-        files,
-        with_program,
-        warning.as_deref(),
-    ))
+    Ok(super::report::posted_view(env, files, with_program, warning.as_deref()))
 }
 
 /// `cam.report()` - the job on one page: the tree, the tool list, the
@@ -588,21 +540,17 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
     });
     let tp = model::toolpath_of(&env.world, entity);
     if warnings {
-        let warns: Vec<String> =
-            crate::operation::first_traverse_entity_warnings(&env.world, entity)
-                .into_iter()
-                .map(|w| w.to_string())
-                .collect();
+        let warns: Vec<String> = crate::operation::first_traverse_entity_warnings(&env.world, entity)
+            .into_iter()
+            .map(|w| w.to_string())
+            .collect();
         row["warnings"] = json!(warns);
         let review = model::operation_meta_of(&env.world, entity).needs_review;
         if !review.is_empty() {
             row["needs_review"] = json!(review);
         }
     }
-    if let Some(notes) = tp
-        .filter(|t| !t.path.notes.is_empty())
-        .map(|t| t.path.notes)
-    {
+    if let Some(notes) = tp.filter(|t| !t.path.notes.is_empty()).map(|t| t.path.notes) {
         row["notes"] = json!(notes);
     }
     if let Some(f) = failure_view(&env.world, entity, status) {
@@ -614,11 +562,7 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
 /// #4480: why a failed operation failed (`message`, and the spot `at` or
 /// null), for every operation row of MCP and the scripts; `None` unless
 /// the status is Failed, so the key is absent otherwise.
-pub(crate) fn failure_view(
-    world: &flecs_ecs::prelude::World,
-    entity: &Entity,
-    status: OpStatus,
-) -> Option<Value> {
+pub(crate) fn failure_view(world: &flecs_ecs::prelude::World, entity: &Entity, status: OpStatus) -> Option<Value> {
     if status != OpStatus::Failed {
         return None;
     }
@@ -633,3 +577,4 @@ pub(crate) fn st_str(s: OpStatus) -> &'static str {
         OpStatus::Failed => "failed",
     }
 }
+

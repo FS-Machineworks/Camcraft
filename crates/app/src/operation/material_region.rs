@@ -60,10 +60,8 @@ pub(super) fn region_turn_of(world: &World, op: &Operation) -> Option<RegionTurn
                 let inside = match side {
                     Side::Inside => true,
                     Side::Outside => false,
-                    Side::Auto => {
-                        contour_auto_side(world, op.setup.as_deref(), &op.src, &op.params)
-                            .unwrap_or(false)
-                    }
+                    Side::Auto => contour_auto_side(world, op.setup.as_deref(), &op.src, &op.params)
+                        .unwrap_or(false),
                 };
                 c.contour_side(inside);
             }
@@ -76,29 +74,18 @@ pub(super) fn region_turn_of(world: &World, op: &Operation) -> Option<RegionTurn
     // picks the side, as generation returns it - shown only while the
     // pass can be built, so the preview never outlines a refused one.
     let open_contour = match (&op.params, &ctx) {
-        (OpParams::Contour { stock_to_leave, .. }, Some(c)) if c.open.is_some() => {
-            Some(*stock_to_leave)
-        }
+        (OpParams::Contour { stock_to_leave, .. }, Some(c)) if c.open.is_some() => Some(*stock_to_leave),
         _ => None,
     };
     let controlled = |r: Option<Region>| {
         let r = r?;
         if let (Some(stl), Some(c)) = (open_contour, ctx.as_ref()) {
-            return super::contour_open::open_run(&r, c, stl)
-                .ok()
-                .map(|_| (r, 0.0));
+            return super::contour_open::open_run(&r, c, stl).ok().map(|_| (r, 0.0));
         }
-        apply_area_full(r, ctx.as_ref())
-            .ok()
-            .map(|a| (a.region, a.turn))
+        apply_area_full(r, ctx.as_ref()).ok().map(|a| (a.region, a.turn))
     };
     let (region, turn, local) = region_turn_core(world, op, frame.as_ref(), controlled)?;
-    Some(RegionTurn {
-        region,
-        turn,
-        ctx,
-        local,
-    })
+    Some(RegionTurn { region, turn, ctx, local })
 }
 
 /// The world region, the turn, and - under a tilt - the local region
@@ -123,8 +110,7 @@ fn region_turn_core(
             super::chamfer_sketch::resolve_plan(world, &op.src, &op.params)
         } else {
             super::contour_sketch::resolve_plan(world, &op.src, &op.params)
-        }
-        .ok()?;
+        }.ok()?;
         let (r, turn) = controlled(plan.region().ok()?)?;
         return Some((r, turn, None));
     }
@@ -164,10 +150,7 @@ fn region_turn_core(
                 | OpParams::RotaryFlow { .. }
         )
     {
-        return controlled(
-            selection_region(world, op.setup.as_deref(), items, &op.params, &op.area).ok(),
-        )
-        .map(|(r, t)| (r, t, None));
+        return controlled(selection_region(world, op.setup.as_deref(), items, &op.params, &op.area).ok()).map(|(r, t)| (r, t, None));
     }
     // A whole part under the pocket family: the stock around it, drawn
     // as generation cuts it (issue #12) - local under a tilt.
@@ -176,36 +159,22 @@ fn region_turn_core(
         return match frame {
             None => Some((r, turn, None)),
             Some(f) => {
-                let zl = resolve_height(
-                    world,
-                    op.setup.as_deref(),
-                    Some(&op.src),
-                    op.params.region_height(),
-                )? - f.origin.z;
-                f.world_region(&r, zl)
-                    .ok()
-                    .map(|w| (w, turn, Some((r, zl))))
+                let zl = resolve_height(world, op.setup.as_deref(), Some(&op.src), op.params.region_height())?
+                    - f.origin.z;
+                f.world_region(&r, zl).ok().map(|w| (w, turn, Some((r, zl))))
             }
         };
     }
     let material = material_of(world, op.setup.as_deref(), &op.src).ok()?;
     match frame {
         None => controlled(
-            region_for(
-                world,
-                op.setup.as_deref(),
-                Some(&op.src),
-                &material,
-                &op.params,
-                None,
-            )
-            .ok(),
+            region_for(world, op.setup.as_deref(), Some(&op.src), &material, &op.params, None).ok(),
         )
         .map(|(r, t)| (r, t, None)),
         Some(f) => {
             let local = Material {
                 excess: material.excess,
-                file_tolerance: material.file_tolerance,
+        file_tolerance: material.file_tolerance,
                 facets: f.local_facets(&material.facets),
                 top: material.top - f.origin.z,
                 bodies: material.bodies.clone(),
@@ -219,20 +188,15 @@ fn region_turn_core(
                 Some(f),
             )
             .ok()?;
-            let zl = resolve_height(
-                world,
-                op.setup.as_deref(),
-                Some(&op.src),
-                op.params.region_height(),
-            )? - f.origin.z;
+            let zl =
+                resolve_height(world, op.setup.as_deref(), Some(&op.src), op.params.region_height())?
+                    - f.origin.z;
             // The area controls run in the frame too (M11.5 owed): the
             // context was built through the same door, so the law
             // applies to the local region and the result rides the
             // wrap out - exactly `run_job`'s order.
             let (local, turn) = controlled(Some(local))?;
-            f.world_region(&local, zl)
-                .ok()
-                .map(|r| (r, turn, Some((local, zl))))
+            f.world_region(&local, zl).ok().map(|r| (r, turn, Some((local, zl))))
         }
     }
 }

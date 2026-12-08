@@ -56,11 +56,7 @@ fn mounting_saving_and_reopening_the_picomax_preserves_its_installation() {
     let travel = |n: &str| m.axes.iter().find(|a| a.name == n).and_then(|a| a.travel);
     assert_eq!(
         (travel("X"), travel("Y"), travel("Z")),
-        (
-            Some((-500.0, 500.0)),
-            Some((-255.0, 255.0)),
-            Some((-147.0, 147.0))
-        )
+        (Some((-500.0, 500.0)), Some((-255.0, 255.0)), Some((-147.0, 147.0)))
     );
     let feed = |n: &str| m.axes.iter().find(|a| a.name == n).and_then(|a| a.feed);
     assert_eq!(
@@ -143,10 +139,7 @@ fn the_picomax_states_travel_and_rigid_tapping_and_no_parameter_file_name() {
     let entry = MachineEntry::from_text(NAME, MachineSource::Builtin(NAME), PICOMAX);
     assert!(entry.is_valid());
     let file: Value = serde_json::from_str(PICOMAX).unwrap();
-    assert!(
-        !PICOMAX.contains(".MP"),
-        "the description names no parameter file"
-    );
+    assert!(!PICOMAX.contains(".MP"), "the description names no parameter file");
     let head = &file["kinematics"]["default"]["parts"][1]["parts"][0]["spindle"];
     assert_eq!(head["rigid_tapping"], json!(true));
     assert_eq!(head["max_speed"], json!(9000));
@@ -168,63 +161,31 @@ fn a_face_wider_than_the_picomax_x_stroke_is_refused_naming_the_op_and_the_strok
     let m = camcraft_app::machine::parse_mch(PICOMAX).expect("the picomax file reads");
     let world = new_world();
     let mut history = History::default();
-    let loc = Location {
-        pos: Point3::new(0.0, 0.0, 0.0),
-        rot: IDENTITY_Q,
-    };
+    let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: IDENTITY_Q };
     // 1100 mm wide: the path swings past X +/- 500 (the file's full stroke each way).
-    let stock = StockShape::Box {
-        dx: 1100.0,
-        dy: 60.0,
-        dz: 20.0,
-    };
+    let stock = StockShape::Box { dx: 1100.0, dy: 60.0, dz: 20.0 };
     history.execute(&world, SetStock::new(&world, stock, loc).expect("stock"));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t)
-        .expect("tool");
-    history.execute(
-        &world,
-        AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"),
-    );
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("tool");
+    history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
     history.execute(
         &world,
         camcraft_app::commands::ImportModel::from_mesh(
             "part",
-            cube(
-                Point3::new(-550.0, -30.0, 0.0),
-                Point3::new(550.0, 30.0, 18.0),
-            ),
+            cube(Point3::new(-550.0, -30.0, 0.0), Point3::new(550.0, 30.0, 18.0)),
         ),
     );
     let op = OpParams::Face {
-        holes: Default::default(),
-        tilt: None,
-        blend_turns: false,
-        blend_radius: None,
-        stepover: 3.0,
-        clearance_z: Height::fixed(25.0),
-        cut_z: Height::fixed(18.0),
-        top_z: None,
-        stepdown: None,
-        feed: 1200.0,
-        plunge_feed: 300.0,
-        climb: true,
+        holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+        stepover: 3.0, clearance_z: Height::fixed(25.0), cut_z: Height::fixed(18.0),
+        top_z: None, stepdown: None, feed: 1200.0, plunge_feed: 300.0, climb: true,
         picks: Default::default(),
     };
     let cmd = CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, op);
     history.execute(&world, cmd.expect("create face"));
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate face"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate face"));
     let c = check_document(&world, &m).expect("checks");
     assert!(
-        c.problems.iter().any(|p| p.starts_with("Face1:")
-            && p.contains("in X")
-            && p.contains("the stroke is -500.000..500.000")),
-        "{:?}",
-        c.problems
+        c.problems.iter().any(|p| p.starts_with("Face1:") && p.contains("in X") && p.contains("the stroke is -500.000..500.000")),
+        "{:?}", c.problems
     );
 }

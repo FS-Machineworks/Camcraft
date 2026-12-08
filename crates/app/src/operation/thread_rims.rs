@@ -25,9 +25,7 @@ pub(super) fn major_rims(region: Region, holes: &[Hole], depth: f64) -> Result<R
         return Ok(region);
     }
     if !(depth.is_finite() && depth >= 0.0) {
-        return Err(GenError::Invalid(format!(
-            "thread depth {depth} is not a length"
-        )));
+        return Err(GenError::Invalid(format!("thread depth {depth} is not a length")));
     }
     let mut minor: Vec<f64> = holes.iter().map(|h| h.radius).collect();
     let mut loops: Vec<Loop> = Vec::new();
@@ -68,16 +66,10 @@ fn loop_nearest(l: &Loop, c: Point2) -> (f64, f64) {
     let n = pts.len();
     let (mut edge, mut vertex) = (f64::INFINITY, f64::INFINITY);
     for i in 0..n {
-        let (Some(a), Some(b)) = (pts.get(i), pts.get((i + 1) % n)) else {
-            continue;
-        };
+        let (Some(a), Some(b)) = (pts.get(i), pts.get((i + 1) % n)) else { continue };
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let dd = dx * dx + dy * dy;
-        let t = if dd > f64::EPSILON {
-            (((c.x - a.x) * dx + (c.y - a.y) * dy) / dd).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let t = if dd > f64::EPSILON { (((c.x - a.x) * dx + (c.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
         let d = (a.x + t * dx - c.x).hypot(a.y + t * dy - c.y);
         let v = (a.x - c.x).hypot(a.y - c.y);
         edge = if d.is_finite() { edge.min(d) } else { 0.0 };
@@ -91,9 +83,7 @@ fn loop_nearest(l: &Loop, c: Point2) -> (f64, f64) {
 /// is cut to. Empty for every other kind, and for a pitch that is not a
 /// length (the Thread arm refuses that before any path).
 pub(super) fn thread_bores(params: &OpParams, pitch: f64) -> Vec<crate::verify::ThreadBore> {
-    let OpParams::Thread { holes, passes, .. } = params else {
-        return Vec::new();
-    };
+    let OpParams::Thread { holes, passes, .. } = params else { return Vec::new() };
     if !(pitch.is_finite() && pitch > 0.0) {
         return Vec::new();
     }

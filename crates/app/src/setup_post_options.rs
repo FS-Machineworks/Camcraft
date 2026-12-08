@@ -100,9 +100,7 @@ pub fn script_document_set(world: &World, mut next: PostScriptOptions) {
 /// inherits from the document (#258).
 #[must_use]
 pub fn script_own(world: &World, declared: Option<&str>) -> Option<PostScriptOptions> {
-    let name = declared
-        .map(str::to_owned)
-        .or_else(|| setup::first(world))?;
+    let name = declared.map(str::to_owned).or_else(|| setup::first(world))?;
     setup::def_of(world, &name).and_then(|d| d.post_properties)
 }
 
@@ -201,8 +199,8 @@ pub fn unapplied_script_warning(
                 }
                 (diff, mount_setup.filter(|n| !n.is_empty()))
             };
-            let from_doc = setup_mount::own_post(world, declared).is_none()
-                && script_own(world, declared).is_none();
+            let from_doc =
+                setup_mount::own_post(world, declared).is_none() && script_own(world, declared).is_none();
             entries.push(Unapplied {
                 setup: declared,
                 from_doc,
@@ -223,9 +221,7 @@ pub fn unapplied_script_warning(
             _ => String::new(),
         };
         let reason = match e.combined_into {
-            Some(first) => {
-                format!("because the program posted one file using setup '{first}'s options")
-            }
+            Some(first) => format!("because the program posted one file using setup '{first}'s options"),
             None => format!("because the program posted with {chosen_label}"),
         };
         format!(

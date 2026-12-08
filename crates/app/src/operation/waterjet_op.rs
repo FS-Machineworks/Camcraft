@@ -10,17 +10,17 @@
 
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
-use crate::geometry::Triangle;
 use crate::geometry::slice;
+use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
-use crate::waterjet::{LeadShape, OpenSide, WaterjetParams, waterjet_profile};
+use crate::waterjet::{waterjet_profile, LeadShape, OpenSide, WaterjetParams};
 
-use super::ResolvedHeights;
 use super::kinds::Carried;
 use super::material::FOOTPRINT_SAMPLES;
 use super::types::{JetLead, JetSide, OpParams, WaterjetOp};
+use super::ResolvedHeights;
 
 /// The waterjet draft: the carried heights (sheet top and bottom), the
 /// nozzle's own kerf, computer compensation, arc leads of 3 mm in and
@@ -52,12 +52,7 @@ pub(super) fn seed_waterjet_profile(c: &Carried) -> OpParams {
 ///
 /// `model_excess` is how much coarser than promised the model the part
 /// silhouette is read from is (#1053): the kerf law gives it back.
-pub fn waterjet_params(
-    op: &WaterjetOp,
-    tool: &Tool,
-    hs: &ResolvedHeights,
-    model_excess: f64,
-) -> Result<WaterjetParams, GenError> {
+pub fn waterjet_params(op: &WaterjetOp, tool: &Tool, hs: &ResolvedHeights, model_excess: f64) -> Result<WaterjetParams, GenError> {
     if tool.kind != ToolKind::Waterjet {
         return Err(GenError::Invalid(format!(
             "a waterjet profile mounts a waterjet nozzle, not a {} - its diameter is the kerf width",
@@ -68,9 +63,7 @@ pub fn waterjet_params(
         return Err(GenError::Invalid(format!("waterjet profile: {why}")));
     }
     let (Some(top), Some(bottom)) = (hs.top, hs.bottom) else {
-        return Err(GenError::Invalid(
-            "waterjet profile: the sheet's top and bottom must both resolve".into(),
-        ));
+        return Err(GenError::Invalid("waterjet profile: the sheet's top and bottom must both resolve".into()));
     };
     if !(top.is_finite() && bottom.is_finite()) || bottom > top {
         return Err(GenError::Invalid(format!(
@@ -121,11 +114,8 @@ pub(super) fn generate_waterjet(
     let part = if facets.is_empty() {
         Region::empty()
     } else {
-        slice::project(facets, FOOTPRINT_SAMPLES).map_err(|e| {
-            GenError::Invalid(format!(
-                "waterjet profile: the part's silhouette is unreadable: {e}"
-            ))
-        })?
+        slice::project(facets, FOOTPRINT_SAMPLES)
+            .map_err(|e| GenError::Invalid(format!("waterjet profile: the part's silhouette is unreadable: {e}")))?
     };
     let (loops, chains) = match picks {
         Some(geom) => geom,

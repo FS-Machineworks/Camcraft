@@ -26,31 +26,31 @@ pub mod fixture_profile;
 pub mod fixture_library;
 // #3645: the user tool component library and its sync status.
 pub mod component_library;
-pub mod fixture_carried;
-pub mod model_source;
 pub mod step_source;
+pub mod model_source;
+pub mod fixture_carried;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
-pub mod accessory;
 pub mod fixture_clash;
 pub mod fixture_locate;
 pub mod fixture_struck;
 pub mod fixture_view;
-pub mod modvise;
-pub mod plate;
 pub mod vise;
 pub mod vise_fit;
-pub use camcraft_geometry::geo2d;
+pub mod accessory;
+pub mod plate;
+pub mod modvise;
 pub use camcraft_motion::finishing3d;
+pub use camcraft_geometry::geo2d;
 pub mod geometry;
 pub use camcraft_motion::links;
+pub use camcraft_motion::path_picks;
 pub use camcraft_motion::load;
 pub use camcraft_motion::machining2d;
 pub use camcraft_motion::machining3d;
 pub use camcraft_motion::multiaxis;
-pub use camcraft_motion::path_picks;
+pub use camcraft_motion::turning;
 /// #4055: the path kernel, through motion (no direct app edge).
 pub use camcraft_motion::pathkernel;
-pub use camcraft_motion::turning;
 pub mod logging;
 pub mod machine;
 // #25: deviation classes on the machined mesh.
@@ -69,20 +69,20 @@ pub mod fidelity_note;
 pub mod mesh_open;
 pub mod mesh_solids;
 // #3915: the SolidCraft face names of a model's facets.
+pub mod source_faces;
 pub mod model_vouch;
 pub mod operation;
 pub mod pick;
-pub mod source_faces;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;
 // #2950: the browser's own .mch and .cps files, kept for the session.
 pub use camcraft_post::session_files;
 // #530: the op-family door at post.
+mod posting_family;
 /// Which spindle a lathe post turns for a section, and the door that
 /// keeps a milling operation off the work spindle (#1190).
 pub mod lathe_voice;
-mod posting_family;
 // #2218: simulate and verify an external NC program (camcraft-gcode).
 pub mod nc_sim;
 // #155: standalone Pause / Home entries in the operation list.
@@ -95,9 +95,9 @@ pub use camcraft_motion::{sheet, waterjet};
 // #4081: the laser profile generator (the waterjet's laws, its own voice).
 pub use camcraft_motion::laser;
 // #4587: the center punch generator (marks at circle centres).
-pub use camcraft_motion::probing;
 pub use camcraft_motion::sheet::punch as center_punch;
 pub use camcraft_motion::wire_edm;
+pub use camcraft_motion::probing;
 // #541: sinker EDM burn to depth.
 pub use camcraft_motion::sinker;
 // #543: sinker rough and finish with undersize.
@@ -123,11 +123,11 @@ mod prefs_setups;
 // #3812: the external MCP servers of prefs.json.
 mod prefs_mcp;
 // #2428: startup update check against GitHub Releases (native only for HTTP).
+pub mod update_check;
 pub mod recent;
 pub mod rest;
 pub mod ribbon;
 pub mod rotary_stack;
-pub mod update_check;
 // #3592: a setup's trunnion pivot and work datum.
 pub mod setup_trunnion;
 // #2772 parts 1-2: the stated rotation-axis resolver (the op's own
@@ -143,10 +143,10 @@ pub use camcraft_geometry::sketch_edit;
 pub use camcraft_geometry::sketch_recipe;
 // #1863: the DXF primitives a sketch's data holds, for the viewport's drawing.
 pub use camcraft_geometry::dxf;
-pub mod setup;
-pub mod setup_offsets;
 pub mod sketch;
 pub mod sketch_model;
+pub mod setup;
+pub mod setup_offsets;
 // #326: the part's alignment per setup.
 pub mod setup_align;
 // #343: each setup's own machine and post, and the one-mount law.
@@ -160,8 +160,8 @@ pub mod setup_relative;
 // #1510: a tilted milling WCS is refused at generation.
 pub mod setup_wcs_tilt;
 // #1720, #1649: a flipped WCS axis is stored; the post mirrors X/Y and refuses the rest.
-pub mod setup_post_options;
 pub mod setup_wcs_flip;
+pub mod setup_post_options;
 // #1031: a setup's workholding (chuck/collet) rpm limit.
 pub mod setup_workholding;
 // #3070: the guided sheet job - stock, Z zero, allowance, clamp plane.
@@ -177,18 +177,18 @@ pub mod setup_stock_view;
 pub mod setup_stock_shell;
 // #606: the pivot of a typed part-alignment turn.
 pub mod setup_turn;
-pub use camcraft_geometry::geometry::stock;
-pub use camcraft_sim::sim;
 pub use camcraft_sim::solid_rest;
+pub use camcraft_sim::sim;
+pub use camcraft_geometry::geometry::stock;
 pub mod stock_sim;
 // #1094: the model that is only the stock's source is not the part.
-pub mod stock_material;
 pub mod stock_source;
+pub mod stock_material;
 // #1538: fit-to-models measures the parts, never the fixtures.
 pub mod stock_fit;
 // #1094: the geometry fingerprint a raw-stock-only mark is checked by.
-pub mod stock_export;
 pub mod stock_print;
+pub mod stock_export;
 // #561: a square stock keeps its allowance round a located part.
 pub mod stock_follow;
 pub mod stock_play;
@@ -197,10 +197,10 @@ pub mod stock_play_worker;
 pub mod stock_turn;
 pub mod stock_view;
 pub mod tool_library;
-pub mod tool_list;
-pub mod tool_list_export;
 pub mod tool_picker_inputs;
 pub mod tool_table;
+pub mod tool_list;
+pub mod tool_list_export;
 // #221: the number a tool posts as, and the clash law.
 pub mod tool_numbers;
 mod tool_reservations;
@@ -210,9 +210,9 @@ pub use camcraft_tools::thread_mill;
 // #1444: the undercut cutters' record law and profile.
 pub use camcraft_tools::undercut;
 // #630: the lathe tool orientation code (LinuxCNC 1-9) and its control point.
+pub use camcraft_tools::orientation;
 pub use camcraft_tools::catalog_fields;
 pub use camcraft_tools::cutting_rows as tool_cutting_rows;
-pub use camcraft_tools::orientation;
 pub use camcraft_tools::turning_data;
 pub use camcraft_tools::waterjet as waterjet_tools;
 // #4081: the laser head's constructor and door.
@@ -243,9 +243,7 @@ pub use camcraft_tools::{component, component_geometry, connection_code};
 // tool library window (the UI reaches the tools crate through app only);
 // `milling_cutter` for a row's #3646 cutter facts, `lathe_assembly` for its
 // #4278 lathe body.
-pub use camcraft_tools::{
-    component_fit, frame, insert_iso1832, insert_seat, lathe_assembly, milling_cutter,
-};
+pub use camcraft_tools::{component_fit, frame, insert_iso1832, insert_seat, lathe_assembly, milling_cutter};
 // #371: the editor's placement preview and picks, the sim's posed body.
 pub mod tool_body_view;
 // #369: lathe-held tool bodies (the turning tool frame).

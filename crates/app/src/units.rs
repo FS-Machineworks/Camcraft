@@ -25,14 +25,16 @@ use flecs_ecs::prelude::World;
 use crate::schema::Units;
 
 pub use crate::geometry::units::{
-    MM_PER_INCH, Unit, area, feed, from_display, len, len_signed, to_display, vol,
+    Unit, MM_PER_INCH, area, feed, from_display, len, len_signed, to_display, vol,
 };
 
 /// The document's unit; a document that never set one displays
 /// millimeters, which is what every pre-v8 project file meant.
 #[must_use]
 pub fn of(world: &World) -> Unit {
-    world.try_get::<&Units>(|u| u.0).unwrap_or_default()
+    world
+        .try_get::<&Units>(|u| u.0)
+        .unwrap_or_default()
 }
 
 /// Write the document's unit. For the [`crate::commands::SetUnits`]

@@ -3,8 +3,8 @@
 //! chamfer, circular). Provenance: moved verbatim from `params.rs`; our
 //! own digest law.
 
-use super::digest::{self, w, wp2, wt};
 use super::*;
+use super::digest::{self, w, wp2, wt};
 
 impl OpParams {
     /// The digest bytes of the 2D milling rides past the pocket family
@@ -19,9 +19,7 @@ impl OpParams {
         h: &mut std::hash::DefaultHasher,
     ) {
         let wh = |h: &mut std::hash::DefaultHasher, v: Height| digest::wh(world, setup, src, h, v);
-        let wh_opt = |h: &mut std::hash::DefaultHasher, v: Option<Height>| {
-            digest::wh_opt(world, setup, src, h, v)
-        };
+        let wh_opt = |h: &mut std::hash::DefaultHasher, v: Option<Height>| digest::wh_opt(world, setup, src, h, v);
         match self {
             OpParams::Offset2D {
                 blend_turns,
@@ -41,8 +39,7 @@ impl OpParams {
                 entry,
                 helix_radius,
                 tilt,
-                pass_start,
-                picks: _,
+                pass_start, picks: _
             } => {
                 w(h, *stepover);
                 w(h, *stock_to_leave);
@@ -88,14 +85,10 @@ impl OpParams {
                 plunge_feed,
                 climb,
                 entry,
-                helix_radius,
-                blend_turns,
-                blend_radius,
+                helix_radius, blend_turns, blend_radius,
                 tilt,
                 extend_start,
-                extend_end,
-                floor_radius,
-                picks: _,
+                extend_end, floor_radius, picks: _
             } => {
                 wp2(h, *a);
                 wp2(h, *b);
@@ -161,19 +154,11 @@ impl OpParams {
                 feed,
                 return_feed,
                 plunge_feed,
-                climb,
-                picks: _,
+                climb, picks: _
             } => {
                 wp2(h, *a);
                 wp2(h, *b);
-                for v in [
-                    *width,
-                    loop_width.unwrap_or(-1.0),
-                    *step,
-                    *max_engagement,
-                    *smoothing,
-                    *stock_to_leave,
-                ] {
+                for v in [*width, loop_width.unwrap_or(-1.0), *step, *max_engagement, *smoothing, *stock_to_leave] {
                     w(h, v);
                 }
                 match ret {
@@ -201,8 +186,7 @@ impl OpParams {
                 feed,
                 plunge_feed,
                 climb,
-                tilt,
-                picks: _,
+                tilt, picks: _
             } => {
                 wh(h, *clearance_z);
                 wh(h, *top_z);
@@ -225,8 +209,7 @@ impl OpParams {
                 feed,
                 plunge_feed,
                 climb,
-                tilt,
-                picks: _,
+                tilt, picks: _
             } => {
                 wh(h, *clearance_z);
                 wh(h, *top_z);
@@ -255,8 +238,7 @@ impl OpParams {
                 climb,
                 side,
                 tolerance,
-                tilt,
-                picks: _,
+                tilt, picks: _
             } => {
                 wh(h, *clearance_z);
                 wh(h, *top_z);
@@ -297,8 +279,7 @@ impl OpParams {
                 climb,
                 entry,
                 helix_radius,
-                tilt,
-                picks: _,
+                tilt, picks: _
             } => {
                 wp2(h, *center);
                 w(h, *radius);
@@ -334,8 +315,7 @@ impl OpParams {
                 plunge_feed,
                 flat_clear,
                 flat_stepover,
-                tilt,
-                picks: _,
+                tilt, picks: _
             } => {
                 wh(h, *clearance_z);
                 wh(h, *top_z);

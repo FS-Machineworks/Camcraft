@@ -1,9 +1,10 @@
 //! #5127: several models linked to one path update as one history entry.
 //! Provenance: CamCraft's own linked-model fixtures.
 
+use super::{Dir, imported, source_of};
 use super::area_support;
 use super::source_names::{FRONT, block, plain, reversed};
-use super::{Dir, imported, source_of};
+use std::path::Path;
 use camcraft_app::commands::{
     DuplicateModel, ImportModel, LinkedModelUpdate, MoveModel, SetModelSource, SetStock,
 };
@@ -12,7 +13,6 @@ use camcraft_app::model;
 use camcraft_app::operation::{AreaControls, FeatureSel, GeoSel, SrcRef};
 use camcraft_app::schema::{Location, ModelSource};
 use camcraft_app::stock::StockShape;
-use std::path::Path;
 
 fn revision(world: &flecs_ecs::prelude::World, name: &str) -> u64 {
     model::find_by_name(world, name).map_or(0, |entity| model::rev_of(world, &entity))

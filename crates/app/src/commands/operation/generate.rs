@@ -47,11 +47,7 @@ fn machining(name: &str, e: &crate::machining2d::GenError) -> CommandError {
     let msg = format!("{name}: {e}");
     // #261 part 3: the moves built before the refusal ride it, display-only.
     if let Some(ghost) = e.ghost() {
-        return CommandError::MachiningGhost {
-            msg,
-            at: e.location(),
-            ghost: ghost.clone(),
-        };
+        return CommandError::MachiningGhost { msg, at: e.location(), ghost: ghost.clone() };
     }
     match e.location() {
         Some(at) => CommandError::MachiningAt { msg, at },
@@ -72,8 +68,7 @@ pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, Comm
         return Err(CommandError::Machining(why));
     }
     let prev_cache = model::toolpath_of(world, &entity);
-    let job =
-        operation::collect_job(world, &prev_operation, name).map_err(|e| machining(name, &e))?;
+    let job = operation::collect_job(world, &prev_operation, name).map_err(|e| machining(name, &e))?;
     let stamp = operation::op_stamp(world, &prev_operation, name);
     Ok(Staged {
         name: name.to_string(),
@@ -87,8 +82,7 @@ pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, Comm
 
 impl Staged {
     pub(super) fn finish(self) -> Result<GenerateOperation, CommandError> {
-        let (path, warnings) =
-            operation::run_job(self.job).map_err(|e| machining(&self.name, &e))?;
+        let (path, warnings) = operation::run_job(self.job).map_err(|e| machining(&self.name, &e))?;
         let stamp = self.stamp.ok_or_else(|| {
             CommandError::Machining(format!(
                 "{}: its tool or geometry source vanished mid-generation",
@@ -170,10 +164,7 @@ impl StagedGeneration {
     /// #3035: [`finish`](Self::finish) with `cancel` as this thread's
     /// cancel flag. When the flag is set, the job stops at its next cancel
     /// point and refuses with no path.
-    pub fn finish_cancellable(
-        self,
-        cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    ) -> Result<GenerateOperation, CommandError> {
+    pub fn finish_cancellable(self, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Result<GenerateOperation, CommandError> {
         let _scope = camcraft_motion::cancel::Scope::install(cancel);
         self.0.finish()
     }
@@ -202,10 +193,10 @@ impl Command for GenerateOperation {
             return; // the tree deleted it underneath us; nothing to write
         };
         entity.entity_view(world).set(self.next_operation.clone());
-        entity.entity_view(world).set(self.output.clone());
         entity
             .entity_view(world)
-            .remove(operation::GenFailure::entity_id(world));
+            .set(self.output.clone());
+        entity.entity_view(world).remove(operation::GenFailure::entity_id(world));
     }
 
     fn invert(&self, world: &World) {
@@ -218,9 +209,7 @@ impl Command for GenerateOperation {
                 entity.entity_view(world).set(f.clone());
             }
             None => {
-                entity
-                    .entity_view(world)
-                    .remove(operation::GenFailure::entity_id(world));
+                entity.entity_view(world).remove(operation::GenFailure::entity_id(world));
             }
         }
         match &self.prev_cache {
@@ -231,7 +220,9 @@ impl Command for GenerateOperation {
                 // No cache existed before: remove the component by its id
                 // (flecs removals are id-based for data components; the
                 // value form only works for tags).
-                entity.entity_view(world).remove(Toolpath::entity_id(world));
+                entity
+                    .entity_view(world)
+                    .remove(Toolpath::entity_id(world));
             }
         }
     }

@@ -13,8 +13,8 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError, UpdateModel};
 use crate::geo2d::GeoError;
-use crate::geometry::Mesh;
 use crate::geometry::repair::{self, RepairReport};
+use crate::geometry::Mesh;
 use crate::model;
 
 pub struct RepairModel {
@@ -48,9 +48,7 @@ impl RepairModel {
             )));
         }
         let Some(facets) = model::facets_of(world, &entity) else {
-            return Err(CommandError::Invalid(format!(
-                "'{name}' has no geometry to repair"
-            )));
+            return Err(CommandError::Invalid(format!("'{name}' has no geometry to repair")));
         };
         if !weld_tol.is_finite() || weld_tol < 0.0 {
             return Err(CommandError::Invalid(format!(

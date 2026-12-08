@@ -7,81 +7,30 @@
 //! Provenance: our own tool surface over this repo's setup commands;
 //! work-offset semantics per RS-274 / ISO 6983 (G54-G59).
 
-use super::tools::{Tool, opt_str, req_str};
+use super::tools::{opt_str, req_str, Tool};
 use crate::commands::{
-    ActivateSetup, CommandError, CreateSetup, DeleteSetup, LoadMachine, SetOperationSetup,
-    SetProgramInfo, SetSetupMachine, SetSetupPost, SetSetupWorkOffset, SetStockSourceOnly,
-    SetWcsOrigin,
+    ActivateSetup, CommandError, CreateSetup, DeleteSetup, LoadMachine, SetOperationSetup, SetProgramInfo, SetSetupMachine, SetSetupPost,
+    SetSetupWorkOffset, SetStockSourceOnly, SetWcsOrigin,
 };
-use crate::geometry::{IDENTITY_Q, Point3};
+use crate::geometry::{Point3, IDENTITY_Q};
 use crate::model;
 use crate::schema::{Location, PostRef};
-use crate::script::{Env, api, fnum, inventory};
+use crate::script::{api, fnum, inventory, Env};
 use crate::setup;
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 pub(super) const TOOLS: &[Tool] = &[
-    Tool {
-        name: "add_setup",
-        description: "Declare a new setup and make it active. With datum_from, it starts as a copy of that setup's stock and WCS placement. The first setup on a document without setups adopts the existing stock and G54.",
-        schema: s_add_setup,
-        run: add_setup,
-    },
-    Tool {
-        name: "activate_setup",
-        description: "Make a declared setup the active one: where new operations, stock and WCS edits go.",
-        schema: s_setup_name,
-        run: activate_setup,
-    },
-    Tool {
-        name: "set_operation_setup",
-        description: "Move an operation into another declared setup (setup null: the implicit first position). The stamp is kept, so the operation reads ok or stale by the staleness law. One undo step. Refused by name: an unknown operation or setup, a move to where it already is.",
-        schema: s_set_operation_setup,
-        run: set_operation_setup,
-    },
-    Tool {
-        name: "delete_setup",
-        description: "Delete a declared setup with its private stock and WCS; one undo restores them. Refused by name while an operation still machines in it (move or delete it first) or another setup is placed relative to it.",
-        schema: s_setup_name,
-        run: delete_setup,
-    },
-    Tool {
-        name: "set_wcs",
-        description: "Place the active setup's work coordinate system: an absolute origin, or a point of the stock's bounding box (min/center/max per axis) plus an optional offset. Rotation is a unit quaternion [x, y, z, w]; omitted keeps the current one.",
-        schema: s_set_wcs,
-        run: set_wcs,
-    },
-    Tool {
-        name: "set_work_offset",
-        description: "Set the work offset the post uses for a declared setup's WCS: index is 1-based (G54-G59 accepted as aliases of 1-6), bounded by the setup's own post - an offset it cannot express is refused by setup name. null clears it (offset 1). Returns index and the post's name for it (word is an alias of name). Moves no origin.",
-        schema: s_work_offset,
-        run: set_work_offset,
-    },
-    Tool {
-        name: "set_program",
-        description: "State the document's program number (1 to 9999: the O-word O0001-O9999) and program comment (the program's name on Heidenhain and SINUMERIK). An omitted key keeps its value; null clears it (O0001 and the machine's name). One undo step.",
-        schema: s_set_program,
-        run: set_program,
-    },
-    Tool {
-        name: "set_raw_stock_only",
-        description: "For a stock made from a model (set_stock from_model): say whether that source model is raw stock only - a casting or blank you cut into, not the finished part - so the post's gouge verdict does not judge it (on), or is judged like every model (off, the default). An operation that machines the model judges it again. With report_inherited_deficits also on, the post reports the stock's deficits that the program leaves at their incoming heights as a located note instead of gouges; it resets when the project is opened. One undo step.",
-        schema: s_raw_stock_only,
-        run: set_raw_stock_only,
-    },
-    Tool {
-        name: "load_machine",
-        description: "Mount a machine: a built-in by name or a .mch file, or clear it. With setup, the machine is that setup's own (clear: the setup follows the document's machine again); without, it is the document's.",
-        schema: s_load_machine,
-        run: load_machine,
-    },
-    Tool {
-        name: "set_setup_post",
-        description: "Give a declared setup its own post: a built-in post name or a .cps path; null clears it (the setup follows the document's post again). One undo step. This sets the field only - posting judges whether the post serves the setup's machine.",
-        schema: s_setup_post,
-        run: set_setup_post,
-    },
+    Tool { name: "add_setup", description: "Declare a new setup and make it active. With datum_from, it starts as a copy of that setup's stock and WCS placement. The first setup on a document without setups adopts the existing stock and G54.", schema: s_add_setup, run: add_setup },
+    Tool { name: "activate_setup", description: "Make a declared setup the active one: where new operations, stock and WCS edits go.", schema: s_setup_name, run: activate_setup },
+    Tool { name: "set_operation_setup", description: "Move an operation into another declared setup (setup null: the implicit first position). The stamp is kept, so the operation reads ok or stale by the staleness law. One undo step. Refused by name: an unknown operation or setup, a move to where it already is.", schema: s_set_operation_setup, run: set_operation_setup },
+    Tool { name: "delete_setup", description: "Delete a declared setup with its private stock and WCS; one undo restores them. Refused by name while an operation still machines in it (move or delete it first) or another setup is placed relative to it.", schema: s_setup_name, run: delete_setup },
+    Tool { name: "set_wcs", description: "Place the active setup's work coordinate system: an absolute origin, or a point of the stock's bounding box (min/center/max per axis) plus an optional offset. Rotation is a unit quaternion [x, y, z, w]; omitted keeps the current one.", schema: s_set_wcs, run: set_wcs },
+    Tool { name: "set_work_offset", description: "Set the work offset the post uses for a declared setup's WCS: index is 1-based (G54-G59 accepted as aliases of 1-6), bounded by the setup's own post - an offset it cannot express is refused by setup name. null clears it (offset 1). Returns index and the post's name for it (word is an alias of name). Moves no origin.", schema: s_work_offset, run: set_work_offset },
+    Tool { name: "set_program", description: "State the document's program number (1 to 9999: the O-word O0001-O9999) and program comment (the program's name on Heidenhain and SINUMERIK). An omitted key keeps its value; null clears it (O0001 and the machine's name). One undo step.", schema: s_set_program, run: set_program },
+    Tool { name: "set_raw_stock_only", description: "For a stock made from a model (set_stock from_model): say whether that source model is raw stock only - a casting or blank you cut into, not the finished part - so the post's gouge verdict does not judge it (on), or is judged like every model (off, the default). An operation that machines the model judges it again. With report_inherited_deficits also on, the post reports the stock's deficits that the program leaves at their incoming heights as a located note instead of gouges; it resets when the project is opened. One undo step.", schema: s_raw_stock_only, run: set_raw_stock_only },
+    Tool { name: "load_machine", description: "Mount a machine: a built-in by name or a .mch file, or clear it. With setup, the machine is that setup's own (clear: the setup follows the document's machine again); without, it is the document's.", schema: s_load_machine, run: load_machine },
+    Tool { name: "set_setup_post", description: "Give a declared setup its own post: a built-in post name or a .cps path; null clears it (the setup follows the document's post again). One undo step. This sets the field only - posting judges whether the post serves the setup's machine.", schema: s_setup_post, run: set_setup_post },
 ];
 
 // ---- shared readers (the fixture tools use them too) --------------------
@@ -91,10 +40,7 @@ pub(super) fn cmd_err(e: CommandError) -> String {
 }
 
 /// `n` finite numbers under `key`, or `None` when absent.
-pub(super) fn opt_nums<const N: usize>(
-    a: &Map<String, Value>,
-    key: &str,
-) -> Result<Option<[f64; N]>, String> {
+pub(super) fn opt_nums<const N: usize>(a: &Map<String, Value>, key: &str) -> Result<Option<[f64; N]>, String> {
     let v = match a.get(key) {
         None | Some(Value::Null) => return Ok(None),
         Some(v) => v,
@@ -136,13 +82,10 @@ pub(super) fn obj(props: Value, required: &[&str]) -> Value {
 // ---- handlers ---------------------------------------------------------
 
 fn add_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let cmd = CreateSetup::new(&env.world, opt_str(a, "name")?, opt_str(a, "datum_from")?)
-        .map_err(cmd_err)?;
+    let cmd = CreateSetup::new(&env.world, opt_str(a, "name")?, opt_str(a, "datum_from")?).map_err(cmd_err)?;
     let name = cmd.name().to_owned();
     env.history.execute(&env.world, cmd);
-    Ok(
-        json!({ "setup": name, "active": setup::active(&env.world), "setups": setup::names(&env.world) }),
-    )
+    Ok(json!({ "setup": name, "active": setup::active(&env.world), "setups": setup::names(&env.world) }))
 }
 
 fn activate_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
@@ -158,11 +101,7 @@ fn activate_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
 fn set_operation_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let op = req_str(a, "operation")?;
     let target = match a.get("setup") {
-        None => {
-            return Err(
-                "\"setup\" is required (a declared setup, or null for the first position)".into(),
-            );
-        }
+        None => return Err("\"setup\" is required (a declared setup, or null for the first position)".into()),
         Some(Value::Null) => None,
         Some(Value::String(s)) => Some(s.as_str()),
         Some(other) => return Err(format!("\"setup\" must be a string or null, got {other}")),
@@ -180,9 +119,7 @@ fn delete_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     let name = req_str(a, "name")?;
     let cmd = DeleteSetup::new(&env.world, name).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
-    Ok(
-        json!({ "deleted": name, "active": setup::active(&env.world), "setups": setup::names(&env.world) }),
-    )
+    Ok(json!({ "deleted": name, "active": setup::active(&env.world), "setups": setup::names(&env.world) }))
 }
 
 /// One axis of a `stock_point`: where on the stock box's span it sits.
@@ -191,9 +128,7 @@ fn pick(span: (f64, f64), word: Option<&str>, axis: &str) -> Result<f64, String>
         Some("min") => Ok(span.0),
         Some("max") => Ok(span.1),
         Some("center") => Ok(0.5 * (span.0 + span.1)),
-        _ => Err(format!(
-            "\"stock_point.{axis}\" must be \"min\", \"center\" or \"max\""
-        )),
+        _ => Err(format!("\"stock_point.{axis}\" must be \"min\", \"center\" or \"max\"")),
     }
 }
 
@@ -205,17 +140,13 @@ fn set_wcs(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let pos = match (origin, a.get("stock_point")) {
         (Some(o), None) => {
             if offset.is_some() {
-                return Err(
-                    "\"offset\" goes with \"stock_point\", not with an absolute \"origin\"".into(),
-                );
+                return Err("\"offset\" goes with \"stock_point\", not with an absolute \"origin\"".into());
             }
             point(o)
         }
         (None, Some(Value::Object(sp))) => {
             if let Some(k) = sp.keys().find(|k| !["x", "y", "z"].contains(&k.as_str())) {
-                return Err(format!(
-                    "\"stock_point\" has no axis \"{k}\" - give x, y and z"
-                ));
+                return Err(format!("\"stock_point\" has no axis \"{k}\" - give x, y and z"));
             }
             let b = model::stock_world_aabb_for(w, active.as_deref())
                 .ok_or("the active setup has no stock to measure from - set_stock first")?;
@@ -227,11 +158,7 @@ fn set_wcs(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
                 pick((b.min.z, b.max.z), word("z"), "z")? + d[2],
             )
         }
-        (None, Some(other)) => {
-            return Err(format!(
-                "\"stock_point\" must be an object {{x, y, z}}, got {other}"
-            ));
-        }
+        (None, Some(other)) => return Err(format!("\"stock_point\" must be an object {{x, y, z}}, got {other}")),
         _ => return Err("give exactly one of \"origin\" or \"stock_point\"".into()),
     };
     // Omitted rotation keeps the WCS's current one (identity when unplaced).
@@ -243,9 +170,7 @@ fn set_wcs(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let cmd = SetWcsOrigin::new(w, Location { pos, rot }).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
     let w = &env.world;
-    let placed = setup::wcs_entity(w, active.as_deref())
-        .and_then(|e| model::transform_of(w, &e))
-        .unwrap_or_default();
+    let placed = setup::wcs_entity(w, active.as_deref()).and_then(|e| model::transform_of(w, &e)).unwrap_or_default();
     let mut out = loc_view(&placed);
     out["setup"] = json!(active);
     out["label"] = json!(setup::wcs_label(w, active.as_deref()));
@@ -271,12 +196,9 @@ fn set_work_offset(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
         (Some(i), Some(w)) if i == w => i,
         (Some(_), Some(_)) => return Err("\"index\" and \"word\" name different work offsets - give one".into()),
     };
-    let slot = n
-        .and_then(|n| usize::try_from(n).ok())
-        .map(|n| n.saturating_sub(1));
-    let name = setup_or_active(env, a)?.ok_or(
-        "no setup is declared - add_setup first (a document without setups posts at work offset 1)",
-    )?;
+    let slot = n.and_then(|n| usize::try_from(n).ok()).map(|n| n.saturating_sub(1));
+    let name = setup_or_active(env, a)?
+        .ok_or("no setup is declared - add_setup first (a document without setups posts at work offset 1)")?;
     let cmd = SetSetupWorkOffset::new(&env.world, &name, slot).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
     let w = &env.world;
@@ -296,12 +218,8 @@ fn set_program(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         None => {}
         Some(Value::Null) => next.number = None,
         Some(v) => {
-            let n = v.as_u64().ok_or_else(|| {
-                format!("\"number\" must be a whole number 1 to 9999 or null, got {v}")
-            })?;
-            next.number = Some(
-                u32::try_from(n).map_err(|_| format!("program number {n} is outside 1 to 9999"))?,
-            );
+            let n = v.as_u64().ok_or_else(|| format!("\"number\" must be a whole number 1 to 9999 or null, got {v}"))?;
+            next.number = Some(u32::try_from(n).map_err(|_| format!("program number {n} is outside 1 to 9999"))?);
         }
     }
     match a.get("comment") {
@@ -319,16 +237,10 @@ fn set_program(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
 /// #1233: `SetSetupPost` through the session History, as the Setup pane runs it.
 fn set_setup_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let next = match a.get("post") {
-        None => {
-            return Err("\"post\" is required (a post name or .cps path, or null to clear)".into());
-        }
+        None => return Err("\"post\" is required (a post name or .cps path, or null to clear)".into()),
         Some(Value::Null) => None,
-        Some(Value::String(s)) if s.trim().is_empty() => {
-            return Err("\"post\" must not be empty (null clears it)".into());
-        }
-        Some(Value::String(s)) if s.trim().to_ascii_lowercase().ends_with(".cps") => {
-            Some(PostRef::File(s.trim().to_owned()))
-        }
+        Some(Value::String(s)) if s.trim().is_empty() => return Err("\"post\" must not be empty (null clears it)".into()),
+        Some(Value::String(s)) if s.trim().to_ascii_lowercase().ends_with(".cps") => Some(PostRef::File(s.trim().to_owned())),
         Some(Value::String(s)) => Some(PostRef::Named(s.trim().to_owned())),
         Some(other) => return Err(format!("\"post\" must be a string or null, got {other}")),
     };
@@ -360,10 +272,7 @@ fn load_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     if let Some(b) = builtin
         && !crate::posting::MACHINES.iter().any(|(n, _)| *n == b)
     {
-        return Err(format!(
-            "no built-in machine named '{b}' - names: {}",
-            machine_names().join(", ")
-        ));
+        return Err(format!("no built-in machine named '{b}' - names: {}", machine_names().join(", ")));
     }
     let w = &env.world;
     let target = match opt_str(a, "setup")? {
@@ -395,9 +304,7 @@ fn load_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
         None => crate::machine::document_of(&env.world),
     };
     // #2374: the mount never changes the post; it says which one the machine asks for.
-    let offered = target
-        .map(str::to_owned)
-        .or_else(|| crate::setup::active(&env.world));
+    let offered = target.map(str::to_owned).or_else(|| crate::setup::active(&env.world));
     let post_offer = super::post_offer_view::offer_view(&env.world, offered.as_deref());
     Ok(json!({
         "setup": target,
@@ -420,11 +327,7 @@ fn load_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
 /// the same scan the Machine page lists.
 fn machine_names() -> Vec<&'static str> {
     let scan = crate::posting::machine_scan();
-    crate::posting::MACHINES
-        .iter()
-        .map(|(n, _)| *n)
-        .filter(|n| scan.present.contains(n))
-        .collect()
+    crate::posting::MACHINES.iter().map(|(n, _)| *n).filter(|n| scan.present.contains(n)).collect()
 }
 
 // ---- input schemas ----------------------------------------------------
@@ -440,30 +343,21 @@ fn s_add_setup() -> Value {
 }
 
 fn s_raw_stock_only() -> Value {
-    obj(
-        json!({
-            "on": { "type": "boolean", "description": "true: the source model is raw stock only; false: judge it as the part (default)." },
-            "report_inherited_deficits": { "type": "boolean", "description": "For a single upright setup on a model of previously cut stock, report unchanged deficits separately from gouges introduced by this program. Defaults to false and resets when the project is opened." }
-        }),
-        &["on"],
-    )
+    obj(json!({
+        "on": { "type": "boolean", "description": "true: the source model is raw stock only; false: judge it as the part (default)." },
+        "report_inherited_deficits": { "type": "boolean", "description": "For a single upright setup on a model of previously cut stock, report unchanged deficits separately from gouges introduced by this program. Defaults to false and resets when the project is opened." }
+    }), &["on"])
 }
 
 /// #1094: the stock page's checkbox, through the same command.
 fn set_raw_stock_only(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let on = a
-        .get("on")
-        .and_then(Value::as_bool)
-        .ok_or("\"on\" must be true or false")?;
+    let on = a.get("on").and_then(Value::as_bool).ok_or("\"on\" must be true or false")?;
     let report_inherited_deficits = match a.get("report_inherited_deficits") {
-        Some(v) => v
-            .as_bool()
-            .ok_or("\"report_inherited_deficits\" must be true or false")?,
+        Some(v) => v.as_bool().ok_or("\"report_inherited_deficits\" must be true or false")?,
         None => false,
     };
-    let cmd =
-        SetStockSourceOnly::with_inherited_deficits(&env.world, on, report_inherited_deficits)
-            .map_err(cmd_err)?;
+    let cmd = SetStockSourceOnly::with_inherited_deficits(&env.world, on, report_inherited_deficits)
+        .map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
     let mut reply = json!({ "raw_stock_only": on, "judged_out": crate::stock_source::stock_only_model(&env.world).and_then(|e| model::name_of(&env.world, &e)) });
     if a.contains_key("report_inherited_deficits") {
@@ -473,10 +367,7 @@ fn set_raw_stock_only(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
 }
 
 fn s_setup_name() -> Value {
-    obj(
-        json!({ "name": { "type": "string", "description": "A declared setup's name." } }),
-        &["name"],
-    )
+    obj(json!({ "name": { "type": "string", "description": "A declared setup's name." } }), &["name"])
 }
 
 fn s_set_operation_setup() -> Value {
@@ -509,12 +400,9 @@ fn s_set_wcs() -> Value {
 fn s_work_offset() -> Value {
     let pick = json!({ "type": ["integer", "string", "null"] });
     let mut index = pick.clone();
-    index["description"] = json!(
-        "The 1-based work offset to post, up to the setup's post's maximum; the words G54-G59 are aliases of 1-6; null clears it (offset 1)."
-    );
+    index["description"] = json!("The 1-based work offset to post, up to the setup's post's maximum; the words G54-G59 are aliases of 1-6; null clears it (offset 1).");
     let mut word = pick;
-    word["description"] =
-        json!("Alias of index, kept for older callers: G54-G59 (or a number); null clears it.");
+    word["description"] = json!("Alias of index, kept for older callers: G54-G59 (or a number); null clears it.");
     obj(
         json!({
             "index": index,

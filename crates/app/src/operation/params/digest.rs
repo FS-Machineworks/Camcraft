@@ -102,12 +102,7 @@ pub(super) fn write_rest(
     };
     if entered {
         h.write_u8(0xD7);
-        for v in [
-            r.previous_tool_diameter,
-            r.previous_corner_radius,
-            r.previous_stock_to_leave,
-            r.allowance,
-        ] {
+        for v in [r.previous_tool_diameter, r.previous_corner_radius, r.previous_stock_to_leave, r.allowance] {
             w(h, v);
         }
     } else {
@@ -142,10 +137,7 @@ pub(super) fn wh(
         HeightReference::BottomOfModel => (4, 0),
         // #329: the slot is the setup's; digesting the resolved
         // one keeps every migrated stamp exactly as it was.
-        HeightReference::WorkOffset => (
-            5,
-            u8::try_from(crate::setup::wcs_slot(world, setup)).unwrap_or(u8::MAX),
-        ),
+        HeightReference::WorkOffset => (5, u8::try_from(crate::setup::wcs_slot(world, setup)).unwrap_or(u8::MAX)),
         HeightReference::TopOfSelection => (6, 0),
         HeightReference::BottomOfSelection => (7, 0),
     };
@@ -188,7 +180,10 @@ pub(super) fn wp2(h: &mut std::hash::DefaultHasher, p: Point2) {
 
 /// #2774: a radial height - a source word plus an offset; the digest
 /// carries both so a change to either regenerates once.
-pub(super) fn wr_opt(h: &mut std::hash::DefaultHasher, v: Option<RadialHeight>) {
+pub(super) fn wr_opt(
+    h: &mut std::hash::DefaultHasher,
+    v: Option<RadialHeight>,
+) {
     match v {
         None => h.write_u8(0),
         Some(r) => {
@@ -238,14 +233,10 @@ impl OpParams {
         // regenerates the same path - the mechanism saying so.)
         // (The runtime centre-cutting flag, tip corner and flute are the tool's, never the op's.)
         if let Some(l) = self.links().map(|l| crate::links::Links {
-            approach: crate::links::Approach {
-                center_cutting: true,
-                tool_corner: 0.0,
-                tool_flute: f64::INFINITY,
-                ..l.approach
-            },
+            approach: crate::links::Approach { center_cutting: true, tool_corner: 0.0, tool_flute: f64::INFINITY, ..l.approach },
             ..*l
-        }) && l != self.default_links()
+        })
+            && l != self.default_links()
         {
             h.write_u8(0xC2);
             let link = |k: crate::links::Link| match k {
@@ -272,23 +263,10 @@ impl OpParams {
             if !a.is_default() {
                 h.write_u8(0xC3);
                 for v in [
-                    a.ramp_angle,
-                    a.ramp_max_len,
-                    a.helix_min_radius,
-                    a.helix_pitch,
-                    a.helix_angle,
-                    a.arc_radius,
-                    a.arc_sweep,
-                    a.plunge_height,
-                    a.ramp_feed,
-                    a.plunge_feed,
-                    a.lead_feed_pct,
-                    a.max_engagement,
-                    a.ext_in,
-                    a.ext_out,
-                    a.lead_height,
-                    a.overlap,
-                    a.axis_tol,
+                    a.ramp_angle, a.ramp_max_len, a.helix_min_radius, a.helix_pitch, a.helix_angle,
+                    a.arc_radius, a.arc_sweep, a.plunge_height, a.ramp_feed, a.plunge_feed,
+                    a.lead_feed_pct, a.max_engagement, a.ext_in, a.ext_out, a.lead_height,
+                    a.overlap, a.axis_tol,
                 ] {
                     w(h, v);
                 }
@@ -311,9 +289,7 @@ impl OpParams {
                 // #3745: the approach distance outside the stock - bytes
                 // only when it differs from the default, so every earlier
                 // approach keeps its digest.
-                if a.approach_distance.to_bits()
-                    != crate::links::Approach::DEFAULT.approach_distance.to_bits()
-                {
+                if a.approach_distance.to_bits() != crate::links::Approach::DEFAULT.approach_distance.to_bits() {
                     h.write_u8(0xCA);
                     w(h, a.approach_distance);
                 }
@@ -396,11 +372,7 @@ impl OpParams {
             return;
         }
         if matches!(self, OpParams::WireContour(_)) {
-            let has_z = picks
-                .start
-                .iter()
-                .chain(picks.exit.iter())
-                .any(|p| p.z.is_some());
+            let has_z = picks.start.iter().chain(picks.exit.iter()).any(|p| p.z.is_some());
             if !has_z && picks.start.len() <= 1 && picks.exit.is_empty() {
                 return;
             }

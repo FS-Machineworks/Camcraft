@@ -55,11 +55,7 @@ fn edge_selection(g: &FeatureGraph, edge: u32, unit: EdgeUnit) -> Option<Feature
 /// centre whose run no longer reads as a circle, or a face the topology
 /// could not name.
 #[must_use]
-pub fn selection_of(
-    graph: &FeatureGraph,
-    pick: &FeaturePick,
-    unit: EdgeUnit,
-) -> Option<FeatureSel> {
+pub fn selection_of(graph: &FeatureGraph, pick: &FeaturePick, unit: EdgeUnit) -> Option<FeatureSel> {
     match &pick.target {
         PickTarget::Point(p) => Some(FeatureSel::Vertex(p.id)),
         PickTarget::Face { sel, .. } => sel.clone(),
@@ -89,23 +85,14 @@ pub fn pick_selection(
 /// Does every edge of `chain` lie on a feature edge of `graph`?
 #[must_use]
 pub fn is_feature_chain(graph: &FeatureGraph, chain: &Chain) -> bool {
-    !chain.edges.is_empty()
-        && chain
-            .edges
-            .iter()
-            .all(|e| graph.edges.binary_search(e).is_ok())
+    !chain.edges.is_empty() && chain.edges.iter().all(|e| graph.edges.binary_search(e).is_ok())
 }
 
 /// The model's tangent chains a click can land on: those made of feature
 /// edges only (never the facet seams of a smooth wall).
 #[must_use]
 pub fn feature_chains(graph: &FeatureGraph) -> Vec<Chain> {
-    graph
-        .chains()
-        .iter()
-        .filter(|c| is_feature_chain(graph, c))
-        .cloned()
-        .collect()
+    graph.chains().iter().filter(|c| is_feature_chain(graph, c)).cloned().collect()
 }
 
 /// The one rule read backwards, for a pick made by id: a vertex must be a
@@ -131,10 +118,7 @@ pub fn check_pickable(world: &World, g: &GeoSel) -> Result<(), String> {
                 if sketch.data.layers().iter().any(|l| l == layer) {
                     Ok(())
                 } else {
-                    Err(format!(
-                        "layer '{layer}' is not in DXF profile '{}'",
-                        g.entity
-                    ))
+                    Err(format!("layer '{layer}' is not in DXF profile '{}'", g.entity))
                 }
             }
             _ => Err(format!(
@@ -143,9 +127,7 @@ pub fn check_pickable(world: &World, g: &GeoSel) -> Result<(), String> {
             )),
         };
     }
-    let Some(graph) = graph_of(world, &g.entity) else {
-        return Ok(());
-    };
+    let Some(graph) = graph_of(world, &g.entity) else { return Ok(()) };
     match &g.feature {
         FeatureSel::Vertex(id) => {
             let known = feature::resolve_vertex(&graph.features, *id).is_some();

@@ -2,8 +2,8 @@
 //! pocket, the 3D finish family and the deburr ride. Provenance: moved
 //! verbatim from `params.rs`; our own digest law.
 
-use super::digest::{self, w};
 use super::*;
+use super::digest::{self, w};
 
 impl OpParams {
     /// The digest bytes of the 3D pocket, the 3D finish family and the
@@ -17,9 +17,7 @@ impl OpParams {
         h: &mut std::hash::DefaultHasher,
     ) {
         let wh = |h: &mut std::hash::DefaultHasher, v: Height| digest::wh(world, setup, src, h, v);
-        let wh_opt = |h: &mut std::hash::DefaultHasher, v: Option<Height>| {
-            digest::wh_opt(world, setup, src, h, v)
-        };
+        let wh_opt = |h: &mut std::hash::DefaultHasher, v: Option<Height>| digest::wh_opt(world, setup, src, h, v);
         match self {
             OpParams::Pocket3D {
                 links: _,
@@ -41,8 +39,7 @@ impl OpParams {
                 feed_opt,
                 shell,
                 method,
-                pass_start,
-                picks: _,
+                pass_start, picks: _
             } => {
                 w(h, *stepover);
                 w(h, *stock_to_leave);
@@ -87,9 +84,7 @@ impl OpParams {
                 h.write_u8(u8::from(*shell));
                 // #1591: written only where the method is read and off
                 // its default, so every earlier op keeps its digest.
-                if *strategy == PocketStrategy::Adaptive
-                    && *method == crate::machining2d::AdaptiveMethod::Trochoidal
-                {
+                if *strategy == PocketStrategy::Adaptive && *method == crate::machining2d::AdaptiveMethod::Trochoidal {
                     h.write_u8(0xA5);
                 }
                 // #3361: written only off Auto, so every earlier op keeps
@@ -117,9 +112,7 @@ impl OpParams {
                 fill_openings,
                 gap_link,
                 waterlines,
-                chord_tolerance,
-                pass_start,
-                picks: _,
+                chord_tolerance, pass_start, picks: _
             } => {
                 // v16: the pattern chooses a different kinematic (and
                 // the raster fields only answer to Parallel), so they
@@ -216,9 +209,7 @@ impl OpParams {
                 }
                 // Keep the old stamp for the default direction and for
                 // patterns whose paths do not depend on this angle.
-                if *pattern == crate::finishing3d::FinishPattern::Parallel
-                    && *direction_angle != 0.0
-                {
+                if *pattern == crate::finishing3d::FinishPattern::Parallel && *direction_angle != 0.0 {
                     h.write_u8(0x50);
                     w(h, *direction_angle);
                 }
@@ -255,8 +246,7 @@ impl OpParams {
                 hole_min_diameter,
                 hole_max_diameter,
                 unreachable,
-                sizing,
-                picks: _,
+                sizing, picks: _
             } => {
                 wh(h, *clearance_z);
                 wh(h, *top_z);
@@ -289,13 +279,9 @@ impl OpParams {
                 // Width chamfer pass, the ride of each earlier Deburr.
                 if *sizing != crate::finishing3d::DeburrBreak::default() {
                     h.write_u8(0x53);
-                    h.write_u8(u8::from(
-                        sizing.mode == crate::finishing3d::BreakMode::ConstantDepth,
-                    ));
+                    h.write_u8(u8::from(sizing.mode == crate::finishing3d::BreakMode::ConstantDepth));
                     w(h, sizing.depth);
-                    h.write_u8(u8::from(
-                        sizing.profile == crate::finishing3d::BreakProfile::Round,
-                    ));
+                    h.write_u8(u8::from(sizing.profile == crate::finishing3d::BreakProfile::Round));
                     h.write_u32(sizing.passes);
                 }
             }
@@ -319,21 +305,13 @@ impl OpParams {
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
-                shank_avoid,
-                picks: _,
+                shank_avoid, picks: _
             } => {
                 h.write_u8(0x5A);
                 wh(h, *clearance_z);
                 wh(h, *top_z);
                 wh(h, *bottom_z);
-                for v in [
-                    *width,
-                    *feed,
-                    *plunge_feed,
-                    *min_edge_angle_deg,
-                    *hole_min_diameter,
-                    *hole_max_diameter,
-                ] {
+                for v in [*width, *feed, *plunge_feed, *min_edge_angle_deg, *hole_min_diameter, *hole_max_diameter] {
                     w(h, v);
                 }
                 h.write_u8(u8::from(*exclude_holes));
@@ -342,20 +320,12 @@ impl OpParams {
                     h.write(g.entity.as_bytes());
                     h.write_u64(g.feature.id());
                 }
-                h.write_u8(u8::from(
-                    *unreachable == crate::finishing3d::UnreachableEdges::Refuse,
-                ));
-                h.write_u8(u8::from(
-                    sizing.mode == crate::finishing3d::BreakMode::ConstantDepth,
-                ));
+                h.write_u8(u8::from(*unreachable == crate::finishing3d::UnreachableEdges::Refuse));
+                h.write_u8(u8::from(sizing.mode == crate::finishing3d::BreakMode::ConstantDepth));
                 w(h, sizing.depth);
-                h.write_u8(u8::from(
-                    sizing.profile == crate::finishing3d::BreakProfile::Round,
-                ));
+                h.write_u8(u8::from(sizing.profile == crate::finishing3d::BreakProfile::Round));
                 h.write_u32(sizing.passes);
-                h.write_u8(u8::from(
-                    *axis_mode == crate::multiaxis::DeburrAxisMode::Axis4,
-                ));
+                h.write_u8(u8::from(*axis_mode == crate::multiaxis::DeburrAxisMode::Axis4));
                 for v in [*lead_deg, *lag_deg, *max_tilt_deg] {
                     w(h, v);
                 }

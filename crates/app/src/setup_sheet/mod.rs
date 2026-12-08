@@ -173,3 +173,4 @@ fn sim_line(world: &World) -> String {
         Err(e) => format!("SIM: not judged - {e}"),
     }
 }
+

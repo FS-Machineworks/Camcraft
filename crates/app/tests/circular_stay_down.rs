@@ -116,7 +116,11 @@ fn circular_stay_down_keeps_stock_entry_safe_and_does_not_gouge() {
                 .iter()
                 .filter(|m| m.kind == MoveKind::Rapid && m.to.z > m.from.z + 1e-9)
                 .collect();
-            assert_eq!(lifts.len(), 1, "only the final level retracts: {lifts:?}");
+            assert_eq!(
+                lifts.len(),
+                1,
+                "only the final level retracts: {lifts:?}"
+            );
             let simulation =
                 simulate_document(&world).expect("a verified circular program simulates");
             assert_eq!(

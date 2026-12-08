@@ -36,9 +36,7 @@ pub fn resolve_chain(features: &Arc<Features>, id: ChainId) -> Option<Chain> {
     let hit = MEMO.with(|m| {
         let mut m = m.borrow_mut();
         m.retain(|(w, _)| w.strong_count() > 0);
-        m.iter()
-            .find(|(w, _)| w.ptr_eq(&key))
-            .and_then(|(_, map)| map.get(&id).cloned())
+        m.iter().find(|(w, _)| w.ptr_eq(&key)).and_then(|(_, map)| map.get(&id).cloned())
     });
     if let Some(answer) = hit {
         return answer;
@@ -88,19 +86,12 @@ mod tests {
         }
         let before = chain_walks();
         assert!(resolve_chain(&f, 12345).is_none());
-        assert!(
-            resolve_chain(&f, 12345).is_none(),
-            "a miss is remembered too"
-        );
+        assert!(resolve_chain(&f, 12345).is_none(), "a miss is remembered too");
         assert_eq!(chain_walks() - before, 1);
         // A new feature set (a landing) is a new key: it walks again.
         let g = Arc::new(features_of_facets(&tris));
         let before = chain_walks();
         let _ = resolve_chain(&g, ids[0]);
-        assert_eq!(
-            chain_walks() - before,
-            1,
-            "another allocation never reads this one's answers"
-        );
+        assert_eq!(chain_walks() - before, 1, "another allocation never reads this one's answers");
     }
 }

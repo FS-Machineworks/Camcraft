@@ -19,9 +19,9 @@
 //! semantics) and the textbook offset-curve-as-Minkowski-boundary
 //! construction; the laws are ours. No vendor material consulted.
 
+use super::*;
 use super::boundary::{Family, OpenGeom, pick_side_left};
 use super::boundary_turn::sides_of_chain;
-use super::*;
 use crate::machining2d::{ContourParams, contour_along_chain};
 use crate::units::Unit;
 
@@ -84,11 +84,7 @@ pub(super) fn open_band(
     ext_out: f64,
 ) -> Result<Region, GenError> {
     let (run, _) = open_run(base, ctx, stock_to_leave)?;
-    let (e0, e1) = if climb {
-        (ext_in, ext_out)
-    } else {
-        (ext_out, ext_in)
-    };
+    let (e0, e1) = if climb { (ext_in, ext_out) } else { (ext_out, ext_in) };
     Ok(Region::sweep(&[extended_ends(&run, e0, e1)], ctx.tool_r)?)
 }
 
@@ -97,11 +93,7 @@ pub(super) fn open_band(
 /// the chosen side by the containment's placement, the Boundary offset
 /// and the stock to leave, ordered with the material on its right (the
 /// climb order, #1555). Every refusal of the pass is named here.
-pub(super) fn open_run(
-    base: &Region,
-    ctx: &AreaCtx,
-    stock_to_leave: f64,
-) -> Result<(Vec<Point2>, f64), GenError> {
+pub(super) fn open_run(base: &Region, ctx: &AreaCtx, stock_to_leave: f64) -> Result<(Vec<Point2>, f64), GenError> {
     let Some((geom, side)) = &ctx.open else {
         return Err(unreached("contour open boundary"));
     };
@@ -145,12 +137,9 @@ pub(super) fn open_run(
     let inside = match side {
         ChainSide::Inside => true,
         ChainSide::Outside => false,
-        ChainSide::Left | ChainSide::Right => {
-            return Err(GenError::Invalid(format!(
-                "Boundary {} side needs a sketch Contour pick; use Inside or Outside here",
-                side.word()
-            )));
-        }
+        ChainSide::Left | ChainSide::Right => return Err(GenError::Invalid(format!(
+            "Boundary {} side needs a sketch Contour pick; use Inside or Outside here", side.word()
+        ))),
     };
     let mut tool_left = inside == pick_side_left(base, &left, &right)?;
     // Where the tool centre stands: one radius out (its edge on the
@@ -164,9 +153,7 @@ pub(super) fn open_run(
     };
     let mut d = place + c.offset + stock_to_leave;
     if !d.is_finite() {
-        return Err(GenError::Invalid(
-            "the open boundary's offset is not a finite distance".into(),
-        ));
+        return Err(GenError::Invalid("the open boundary's offset is not a finite distance".into()));
     }
     if d < 0.0 {
         tool_left = !tool_left;
@@ -178,11 +165,7 @@ pub(super) fn open_run(
     // offset comes back along the CCW tube, the chain - the material's
     // side - on its left, so it turns round; a run on the chain itself
     // keeps the chain's order when the tool stands left of it.
-    let mut run = if d < TOL {
-        ext
-    } else {
-        offset_run(&ext, d, tool_left, ctx.unit)?
-    };
+    let mut run = if d < TOL { ext } else { offset_run(&ext, d, tool_left, ctx.unit)? };
     if d >= TOL || !tool_left {
         run.reverse();
     }
@@ -195,23 +178,17 @@ fn normalized(raw: &[Point2]) -> Result<Vec<Point2>, GenError> {
     let mut p: Vec<Point2> = Vec::with_capacity(raw.len());
     for q in raw {
         if !(q.x.is_finite() && q.y.is_finite()) {
-            return Err(GenError::Invalid(
-                "the open boundary holds a non-finite point - re-pick it".into(),
-            ));
+            return Err(GenError::Invalid("the open boundary holds a non-finite point - re-pick it".into()));
         }
         if p.last().is_none_or(|l: &Point2| dist(*l, *q) > SAME) {
             p.push(*q);
         }
     }
     let (Some(&first), Some(&last)) = (p.first(), p.last()) else {
-        return Err(GenError::Invalid(
-            "the open boundary holds no points - re-pick it".into(),
-        ));
+        return Err(GenError::Invalid("the open boundary holds no points - re-pick it".into()));
     };
     if p.len() < 2 {
-        return Err(GenError::Invalid(
-            "the open boundary is a single point - re-pick a real edge".into(),
-        ));
+        return Err(GenError::Invalid("the open boundary is a single point - re-pick a real edge".into()));
     }
     if dist(first, last) <= TOL {
         return Err(GenError::Invalid(
@@ -240,10 +217,7 @@ pub(super) fn seg_seg(a: Point2, b: Point2, c: Point2, d: Point2) -> f64 {
         return 0.0;
     }
     let pd = |p: Point2, a: Point2, b: Point2| foot(p, a, b).1;
-    pd(a, c, d)
-        .min(pd(b, c, d))
-        .min(pd(c, a, b))
-        .min(pd(d, a, b))
+    pd(a, c, d).min(pd(b, c, d)).min(pd(c, a, b)).min(pd(d, a, b))
 }
 
 /// The unclamped parameter of `p`'s foot on ab and the clamped distance.
@@ -324,33 +298,17 @@ mod tests {
         assert!((run[0].x - 0.0).abs() < 1e-9 && (run[run.len() - 1].x - 10.0).abs() < 1e-9);
         let run = offset_run(&ext, 2.0, true, Unit::Millimeters).expect("run");
         assert!(run.iter().all(|q| (q.y - 2.0).abs() < 1e-3), "{run:?}");
-        assert!(
-            run[0].x > run[run.len() - 1].x,
-            "the left side runs against the chain"
-        );
+        assert!(run[0].x > run[run.len() - 1].x, "the left side runs against the chain");
     }
 
     #[test]
     fn a_crossing_chain_and_a_folding_offset_are_refused() {
-        let x = [
-            Point2::new(0.0, 0.0),
-            Point2::new(10.0, 10.0),
-            Point2::new(10.0, 0.0),
-            Point2::new(0.0, 10.0),
-        ];
+        let x = [Point2::new(0.0, 0.0), Point2::new(10.0, 10.0), Point2::new(10.0, 0.0), Point2::new(0.0, 10.0)];
         assert!(crosses_itself(&x));
         // A hairpin 1 mm wide offset by 2 mm folds.
-        let u = vec![
-            Point2::new(0.0, 0.0),
-            Point2::new(20.0, 0.0),
-            Point2::new(20.0, 1.0),
-            Point2::new(0.0, 1.0),
-        ];
+        let u = vec![Point2::new(0.0, 0.0), Point2::new(20.0, 0.0), Point2::new(20.0, 1.0), Point2::new(0.0, 1.0)];
         assert!(!crosses_itself(&u));
-        assert!(
-            offset_run(&u, 2.0, true, Unit::Millimeters).is_err()
-                || offset_run(&u, 2.0, false, Unit::Millimeters).is_err()
-        );
+        assert!(offset_run(&u, 2.0, true, Unit::Millimeters).is_err() || offset_run(&u, 2.0, false, Unit::Millimeters).is_err());
         assert!(normalized(&[Point2::new(1.0, 1.0), Point2::new(1.0, 1.0)]).is_err());
     }
 }

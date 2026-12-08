@@ -26,7 +26,7 @@ use crate::machining2d::GenError;
 use crate::multiaxis::axis::Axis;
 use crate::multiaxis::axis_stated::canonical;
 use crate::operation::{FeatureSel, OpParams, OpType, SrcRef};
-use crate::posting::index_swing::{RotaryLine, rotary_line};
+use crate::posting::index_swing::{rotary_line, RotaryLine};
 
 /// The operation's own stated rotation axis (`stated_axis`, None on
 /// every other kind and every older file): a direction ratio, never
@@ -95,10 +95,7 @@ pub fn lines_of(
     }
     // `rotary_line` hands out finite non-zero directions, so no
     // candidate is dropped here; the filter stands for the law.
-    let out: Vec<(String, Axis)> = out
-        .into_iter()
-        .filter_map(|(n, l)| l.map(|ax| (n, ax)))
-        .collect();
+    let out: Vec<(String, Axis)> = out.into_iter().filter_map(|(n, l)| l.map(|ax| (n, ax))).collect();
     (!out.is_empty()).then_some(Ok(out))
 }
 
@@ -175,10 +172,7 @@ pub(crate) fn resolve_axis(
             };
             (line, source)
         }
-        None => (
-            crate::multiaxis::axis::fit(facets).ok()?,
-            AxisSource::Fitted,
-        ),
+        None => (crate::multiaxis::axis::fit(facets).ok()?, AxisSource::Fitted),
     };
     Some(ResolvedAxis { line, source })
 }
@@ -205,10 +199,7 @@ pub fn preview_axis_of(
                 })
             }) => {}
         (OpType::RotaryFlow, SrcRef::Selection(items))
-            if !items.is_empty()
-                && items
-                    .iter()
-                    .all(|item| matches!(item.feature, FeatureSel::Chain(_))) => {}
+            if !items.is_empty() && items.iter().all(|item| matches!(item.feature, FeatureSel::Chain(_))) => {}
         _ => return None,
     }
     let facets = crate::operation::source_facets(world, setup, src).ok()?;

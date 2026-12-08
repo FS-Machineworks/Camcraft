@@ -22,16 +22,8 @@ fn an_idle_session_ends_the_connection_while_another_handle_is_open() {
     let stop = AtomicBool::new(false);
     let wake: Wake = Box::new(|| {});
     let idle = Duration::from_millis(100);
-    let end = serve_client(
-        Stream::Tcp(server),
-        &tx,
-        &stop,
-        &wake,
-        idle,
-        None,
-        HELLO_TIMEOUT,
-    )
-    .expect("served");
+    let end = serve_client(Stream::Tcp(server), &tx, &stop, &wake, idle, None, HELLO_TIMEOUT)
+        .expect("served");
     assert!(matches!(end, End::Idle(_)));
     let mut reader = BufReader::new(client);
     let mut line = String::new();

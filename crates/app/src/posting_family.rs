@@ -26,14 +26,10 @@ pub(crate) fn family_at_post(world: &World, ops: &[(String, Entity)]) -> Result<
         if let Some(op) = model::operation_of(world, e) {
             let machine = crate::machine::kind_of_setup(world, op.setup.as_deref());
             // #3406: a part-in-spindle setup's own door, by its own words.
-            if let Some(Err(why)) =
-                crate::part_in_spindle::door(world, op.setup.as_deref(), &op.params)
-            {
+            if let Some(Err(why)) = crate::part_in_spindle::door(world, op.setup.as_deref(), &op.params) {
                 return Err(format!("{name}: {why}"));
             }
-            if !crate::part_in_spindle::active(world, op.setup.as_deref())
-                && !op.params.kind().info().admits(machine)
-            {
+            if !crate::part_in_spindle::active(world, op.setup.as_deref()) && !op.params.kind().info().admits(machine) {
                 return Err(format!(
                     "{name}: a {} operation cannot run on its setup's {} machine - mount a machine that runs it, or suppress the operation",
                     op.params.kind(),
@@ -49,9 +45,7 @@ pub(crate) fn family_at_post(world: &World, ops: &[(String, Entity)]) -> Result<
             // condition word only a wire EDM post voices; any other
             // tool-less kind is refused by name, never posted (and before
             // any tool is read: it has none).
-            if !op.params.kind().info().mounts_tool()
-                && !matches!(op.params, OpParams::WireContour(_))
-            {
+            if !op.params.kind().info().mounts_tool() && !matches!(op.params, OpParams::WireContour(_)) {
                 return Err(format!(
                     "{name}: a {} operation has no post section yet - nothing is posted",
                     op.params.kind()

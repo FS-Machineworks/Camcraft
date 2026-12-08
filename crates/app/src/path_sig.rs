@@ -13,7 +13,7 @@
 //! Provenance: our own design (a content hash memoised at the write, the
 //! same idea as M5.3 A's geometry signature); no vendor material.
 
-use crate::cl::{Move, lattice};
+use crate::cl::{lattice, Move};
 
 /// One float as the project file stores it: snapped to the lattice.
 /// Values already on the lattice hash exactly as they always did.

@@ -10,9 +10,7 @@ use std::path::Path;
 
 use flecs_ecs::prelude::World;
 
-pub use camcraft_tools::tool_table::{
-    ToolTableEntry, ToolTableExportRow, ToolTableFormat, detect_format, parse_unit,
-};
+pub use camcraft_tools::tool_table::{ToolTableEntry, ToolTableExportRow, ToolTableFormat, detect_format, parse_unit};
 
 use crate::model;
 use crate::tool_body;
@@ -44,14 +42,7 @@ pub fn parse_import(
             let entries = camcraft_tools::tool_table::parse_controller_table(format, text, unit)?;
             let lib = entries
                 .into_iter()
-                .map(|e| LibraryTool {
-                    name: e.name,
-                    tool: e.tool,
-                    body: None,
-                    number: Some(e.number),
-                    cutter: None,
-                    assembly: None,
-                })
+                .map(|e| LibraryTool { name: e.name, tool: e.tool, body: None, number: Some(e.number), cutter: None, assembly: None })
                 .collect();
             Ok((format, lib))
         }
@@ -78,12 +69,8 @@ pub fn export(world: &World, format: ToolTableFormat, unit: Unit) -> Result<Stri
     }
     let mut items: Vec<OwnedRow> = Vec::with_capacity(assigned.len());
     for (name, number) in assigned {
-        let Some(entity) = model::find_by_name(world, &name) else {
-            continue;
-        };
-        let Some(tool) = model::tool_of(world, &entity) else {
-            continue;
-        };
+        let Some(entity) = model::find_by_name(world, &name) else { continue };
+        let Some(tool) = model::tool_of(world, &entity) else { continue };
         let (tool, gauge_len) = match tool_body::body_of(world, &entity) {
             Some(b) => {
                 let (judged, _) = tool_body::judged(world, &entity, tool)
@@ -96,12 +83,7 @@ pub fn export(world: &World, format: ToolTableFormat, unit: Unit) -> Result<Stri
             }
             None => (tool, None),
         };
-        items.push(OwnedRow {
-            number,
-            name,
-            tool,
-            gauge_len,
-        });
+        items.push(OwnedRow { number, name, tool, gauge_len });
     }
     items.sort_by_key(|r| (r.number, r.name.clone()));
     let rows: Vec<ToolTableExportRow<'_>> = items

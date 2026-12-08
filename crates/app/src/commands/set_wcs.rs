@@ -54,11 +54,7 @@ impl SetWcsOrigin {
         let entity_name = crate::setup::wcs_entity_name(world, setup);
         let location = Self::normalized_pose(&label, location)?;
         let prev = Self::previous(world, &entity_name)?;
-        Ok(Self {
-            entity_name,
-            location,
-            prev,
-        })
+        Ok(Self { entity_name, location, prev })
     }
 
     /// Prepare a translation of a WCS named by the setup being created.
@@ -71,16 +67,9 @@ impl SetWcsOrigin {
         pos: Point3,
     ) -> Result<Self, CommandError> {
         let prev = Self::previous(world, entity_name)?;
-        let location = Location {
-            pos,
-            ..prev.flatten().unwrap_or_default()
-        };
+        let location = Location { pos, ..prev.flatten().unwrap_or_default() };
         let location = Self::normalized_pose(label, location)?;
-        Ok(Self {
-            entity_name: entity_name.to_owned(),
-            location,
-            prev,
-        })
+        Ok(Self { entity_name: entity_name.to_owned(), location, prev })
     }
 
     fn normalized_pose(label: &str, mut location: Location) -> Result<Location, CommandError> {
@@ -93,9 +82,7 @@ impl SetWcsOrigin {
             CommandError::Invalid(format!("{label}: rotation is degenerate (zero norm)"))
         })?;
         if !location.pos.is_finite() {
-            return Err(CommandError::Invalid(format!(
-                "{label}: origin must be finite"
-            )));
+            return Err(CommandError::Invalid(format!("{label}: origin must be finite")));
         }
         // The editor validated and normalized at construction, then
         // model::set_transform normalized again. Store that same pose
@@ -106,10 +93,7 @@ impl SetWcsOrigin {
         Ok(location)
     }
 
-    fn previous(
-        world: &World,
-        entity_name: &str,
-    ) -> Result<Option<Option<Location>>, CommandError> {
+    fn previous(world: &World, entity_name: &str) -> Result<Option<Option<Location>>, CommandError> {
         match model::find_by_name(world, entity_name) {
             Some(entity) => {
                 if !model::is_wcs(world, &entity) {
@@ -160,11 +144,7 @@ pub enum OriginAt {
 /// current rotation (the frame comes from the plane side, #771; the
 /// point only moves the origin). Refused by name, never a guessed
 /// point.
-pub fn place_setup_origin(
-    world: &World,
-    setup: &str,
-    at: &OriginAt,
-) -> Result<Location, CommandError> {
+pub fn place_setup_origin(world: &World, setup: &str, at: &OriginAt) -> Result<Location, CommandError> {
     let label = crate::setup::wcs_label(world, Some(setup));
     let wcs = crate::setup::wcs_entity_name(world, Some(setup));
     let rot = model::find_by_name(world, &wcs)
@@ -174,8 +154,7 @@ pub fn place_setup_origin(
     let pos = match at {
         OriginAt::Vertex(g) => crate::pick::align::vertex_with_pose(world, g, |world, entity| {
             crate::setup_align::pose_in(world, entity, Some(setup))
-        })
-        .map_err(CommandError::Invalid),
+        }).map_err(CommandError::Invalid),
         OriginAt::ModelBox(point) => box_point(
             crate::setup_align::solid_aabb_in(world, Some(setup)),
             *point,
@@ -189,18 +168,12 @@ pub fn place_setup_origin(
     }?;
     let pos = crate::geometry::Point3::new(pos[0], pos[1], pos[2]);
     if !pos.is_finite() {
-        return Err(CommandError::Invalid(format!(
-            "{label}: origin must be finite"
-        )));
+        return Err(CommandError::Invalid(format!("{label}: origin must be finite")));
     }
     Ok(Location { pos, rot })
 }
 
-fn box_point(
-    aabb: Option<crate::geometry::Aabb>,
-    point: BoxPoint,
-    empty: &str,
-) -> Result<[f64; 3], CommandError> {
+fn box_point(aabb: Option<crate::geometry::Aabb>, point: BoxPoint, empty: &str) -> Result<[f64; 3], CommandError> {
     let b = aabb.ok_or_else(|| CommandError::Invalid(empty.to_string()))?;
     Ok(match point {
         BoxPoint::Corner => [b.min.x, b.min.y, b.min.z],
@@ -233,9 +206,7 @@ impl Command for SetWcsOrigin {
                 entity.entity_view(world).set(location);
             }
             Some(None) => {
-                entity
-                    .entity_view(world)
-                    .remove(world.component::<Location>());
+                entity.entity_view(world).remove(world.component::<Location>());
             }
             None => model::remove(world, &entity), // we created it
         }

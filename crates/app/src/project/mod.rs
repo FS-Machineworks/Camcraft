@@ -97,8 +97,8 @@ use crate::machining3d::Entry3D;
 use crate::model;
 use crate::operation::{FeatureSel, GenStamp, GeoSel, OpParams, SrcRef};
 use crate::schema::{
-    FixtureDef, LEGACY_WCS_NAMES, Location, Operation, OperationMeta, STOCK_NAME, SetupDef,
-    StockDef, ToolDef, Toolpath as ToolpathCache, Wcs,
+    FixtureDef, Location, Operation, OperationMeta, STOCK_NAME, SetupDef, StockDef, ToolDef,
+    Toolpath as ToolpathCache, LEGACY_WCS_NAMES, Wcs,
 };
 use crate::stock::{self, StockShape};
 use crate::tools::{Tool, ToolKind};
@@ -114,7 +114,7 @@ pub use params::*;
 mod pass_start_dto;
 pub use pass_start_dto::PassStartDto;
 mod path_picks_dto;
-pub use path_picks_dto::{PathPickDto, PathPicksDto, migrate_legacy_patch};
+pub use path_picks_dto::{migrate_legacy_patch, PathPickDto, PathPicksDto};
 mod entity;
 // #2463: a linked model's source file and its digest.
 mod source_dto;
@@ -124,10 +124,10 @@ mod source_faces_dto;
 // #1339: who vouched for a mesh of unknown fidelity.
 mod vouch_dto;
 pub use vouch_dto::VouchDto;
-mod fixture_keys;
-mod modvise_dto;
-mod plate_dto;
 mod vise_dto;
+mod fixture_keys;
+mod plate_dto;
+mod modvise_dto;
 pub use vise_dto::ViseDto;
 mod thread_dto;
 // #3469: the part-off's kept piece and back stock.
@@ -138,14 +138,12 @@ mod unreachable_dto;
 use unreachable_dto::UnreachableDto;
 // #1890: the Deburr break sizing's file words and the v75 chord step.
 mod deburr_break_dto;
+use deburr_break_dto::{break_dto, break_of, default_break_depth, default_passes, BreakModeDto, BreakProfileDto};
 pub use break_dto::EdgeBreakDto;
-use deburr_break_dto::{
-    BreakModeDto, BreakProfileDto, break_dto, break_of, default_break_depth, default_passes,
-};
 // #416: the threading infeed plan's file mirror.
 mod thread_infeed_dto;
-pub use thread_dto::{PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadPassesDto};
 pub use thread_infeed_dto::{DepthScheduleDto, InfeedMethodDto, ThreadInfeedDto};
+pub use thread_dto::{PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadPassesDto};
 mod touch_dto;
 pub use touch_dto::ProbeTouchDto;
 mod params_impl;
@@ -197,8 +195,8 @@ pub use rest_dto::*;
 mod approach;
 pub use approach::*;
 mod links;
-pub use entity::*;
 pub use links::*;
+pub use entity::*;
 mod wire;
 pub use wire::*;
 mod save;
@@ -218,7 +216,7 @@ mod content_hash;
 pub use content_hash::content_hash;
 pub(crate) use content_hash::content_hash_with_facts;
 mod assembly_wire;
-pub use assembly_wire::{LinkDto, MountDto, assembly_from_dto, assembly_to_dto, stack_from_dto};
+pub use assembly_wire::{assembly_from_dto, assembly_to_dto, stack_from_dto, LinkDto, MountDto};
 mod apply;
 mod feed_start_settle;
 mod fidelity_migrate;
@@ -244,22 +242,22 @@ pub use mount_dto::{SetupMachineDto, SetupPostDto};
 mod setup_options_dto;
 pub use setup_options_dto::SetupPostOptionsDto;
 // #316: setup links (v56), checked before any world write.
-mod part_in_spindle_wire;
 mod setup_links;
+mod part_in_spindle_wire;
 // #368: a tool's modelled body on file (v57).
 mod tool_body_wire;
-pub use tool_body_wire::{HolderRefDto, ToolBodyDto, body_to_dto, stated_body};
+pub use tool_body_wire::{body_to_dto, stated_body, HolderRefDto, ToolBodyDto};
 // #155: Pause / Home entries of the operation list.
 mod program_entry_dto;
 // #3012: pattern folders of the operation list.
 mod model_group_dto;
 // #5985: shared geometries (named pick lists).
-mod pattern_dto;
 mod shared_geometry_dto;
+mod pattern_dto;
 // #4480: the stored failure record of an operation.
 mod failure_dto;
 pub use failure_dto::FailureDto;
 pub use model_group_dto::ModelGroupDto;
-pub use pattern_dto::{PatternDto, PatternLayoutDto, PatternOrderDto};
+pub use shared_geometry_dto::{SharedGeometryDto, SHARED_GEOMETRY_PROJECT_VERSION};
 pub use program_entry_dto::ProgramEntryDto;
-pub use shared_geometry_dto::{SHARED_GEOMETRY_PROJECT_VERSION, SharedGeometryDto};
+pub use pattern_dto::{PatternDto, PatternLayoutDto, PatternOrderDto};

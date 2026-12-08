@@ -25,10 +25,7 @@ pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let note = job.spindle_note.take();
     let carried = job.carried_overhang.take();
     // #3100: a user's own post taken at its declared order says so.
-    let declared = job
-        .post_order
-        .custom
-        .then(|| crate::operation::first_traverse_posed::DECLARED_NOTE.to_owned());
+    let declared = job.post_order.custom.then(|| crate::operation::first_traverse_posed::DECLARED_NOTE.to_owned());
     let tool_r = job.tool.diameter * 0.5;
     let kind = job.params.kind();
     // #261 part 2: a refusal's spot is in the frame the generators ran
@@ -39,10 +36,7 @@ pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // judged the cylinder enclosing that body - #842: only where it did,
     // a body whose band stack does not fit the record.
     let judged_tool = job.tool.clone();
-    let body = job
-        .body
-        .clone()
-        .filter(|p| crate::operation::body_judged::falls_back(&judged_tool, p));
+    let body = job.body.clone().filter(|p| crate::operation::body_judged::falls_back(&judged_tool, p));
     let outside_clearing = job
         .area
         .as_ref()
@@ -112,10 +106,7 @@ impl StockBandRefusal {
         Some(Self {
             region: job.picked_region.as_ref()?.as_ref().ok()?.clone(),
             area: job.area.as_ref().and_then(|a| a.as_ref().ok()).cloned(),
-            stock: job.frame.as_ref().map_or_else(
-                || job.material.facets.clone(),
-                |f| f.local_facets(&job.material.facets),
-            ),
+            stock: job.frame.as_ref().map_or_else(|| job.material.facets.clone(), |f| f.local_facets(&job.material.facets)),
             diameter: job.tool.diameter,
             leave,
             unit: job.unit,
@@ -169,24 +160,12 @@ fn surrounds_kept_material(region: &Region, stock: &[Triangle]) -> bool {
         return false;
     };
     let fill = |l: &crate::geo2d::Loop| Region::from_slices(vec![l.clone()]).ok();
-    let outline: Vec<Region> = outline
-        .loops()
-        .iter()
-        .filter(|l| l.is_ccw())
-        .filter_map(fill)
-        .collect();
+    let outline: Vec<Region> = outline.loops().iter().filter(|l| l.is_ccw()).filter_map(fill).collect();
     let small = |a: &Region, b: &Region| a.difference(b).is_ok_and(|d| d.area().abs() < NOISE);
-    region
-        .loops()
-        .iter()
-        .filter(|l| l.is_ccw())
-        .filter_map(fill)
-        .any(|outer| {
-            outline.iter().any(|o| small(&outer, o) && small(o, &outer))
-                && outer
-                    .difference(region)
-                    .is_ok_and(|kept| kept.area().abs() >= NOISE)
-        })
+    region.loops().iter().filter(|l| l.is_ccw()).filter_map(fill).any(|outer| {
+        outline.iter().any(|o| small(&outer, o) && small(o, &outer))
+            && outer.difference(region).is_ok_and(|kept| kept.area().abs() >= NOISE)
+    })
 }
 
 /// Only quote a side margin for a rectangular stock/part ring. Bounds
@@ -203,10 +182,8 @@ fn rectangular_band_width(region: &Region) -> Option<f64> {
     };
     let (lo, hi) = bounds(true)?;
     let (inner_lo, inner_hi) = bounds(false)?;
-    let width = (inner_lo.x - lo.x)
-        .min(inner_lo.y - lo.y)
-        .min(hi.x - inner_hi.x)
-        .min(hi.y - inner_hi.y);
+    let width = (inner_lo.x - lo.x).min(inner_lo.y - lo.y)
+        .min(hi.x - inner_hi.x).min(hi.y - inner_hi.y);
     (width.is_finite() && width > 0.0).then_some(width)
 }
 
@@ -221,28 +198,19 @@ fn pocket_reach(job: &GenJob) -> Result<(), GenError> {
         return Ok(());
     }
     let bottom = req_z(job.hs.bottom, "Bottom of Part Z")?;
-    let top = job
-        .material
-        .top
-        .max(job.stock_aabb.map_or(job.material.top, |(_, hi)| hi.z));
+    let top = job.material.top.max(job.stock_aabb.map_or(job.material.top, |(_, hi)| hi.z));
     let depth = top - bottom;
     let geom = job.tool.geom();
     let stack = crate::tool_body::stack(&geom, job.body.as_ref()).with_neck(job.neck.clone());
     // Read exactly the bands used by verification, including its
     // enclosing-cylinder fallback for a body that does not fit.
     let cutter = verify::Cutter::of(&job.tool).with_body(&geom, &stack);
-    for (name, bands) in [
-        ("shank", cutter.shank_bands()),
-        ("holder", cutter.holder_bands()),
-    ] {
+    for (name, bands) in [("shank", cutter.shank_bands()), ("holder", cutter.holder_bands())] {
         for (above, radius, len) in bands {
             if len > 0.0 && radius > cutter.radius && depth >= above {
                 return Err(GenError::Invalid(format!(
                     "3D Pocket cannot prove {name} clearance for tool '{}': Bottom of Part Z is {:.3} mm below the material top, but its wider {name} starts {:.3} mm above the tip. Raise Bottom of Part Z above {:.3} mm or use a longer-reaching tool. This conservative reach check does not credit lateral clearance or previously removed stock.",
-                    job.tool_name,
-                    depth,
-                    above,
-                    top - above,
+                    job.tool_name, depth, above, top - above,
                 )));
             }
         }

@@ -32,18 +32,8 @@ fn assert_curved_fixture_keeps_hit(profile: FixtureProfile, angle: f64, check_y_
 /// refinement.
 fn assert_world_keeps_hit(world: &flecs_ecs::prelude::World, angle: f64, check_y_bound: bool) {
     let status = camcraft_app::fixture_view::mesh_states(world, None);
-    assert_eq!(
-        status[0].1,
-        camcraft_app::fixture_view::MeshState::BoxOnly(
-            camcraft_app::fixture_view::BoxReason::ProfileChord
-        )
-    );
-    assert!(
-        status[0]
-            .1
-            .detail()
-            .contains("approximates curved surfaces")
-    );
+    assert_eq!(status[0].1, camcraft_app::fixture_view::MeshState::BoxOnly(camcraft_app::fixture_view::BoxReason::ProfileChord));
+    assert!(status[0].1.detail().contains("approximates curved surfaces"));
     let boxes = fixture::boxes_for(world, None);
     if check_y_bound {
         assert!(
@@ -145,33 +135,22 @@ fn generated_fixture_refuses_reference_derivation_and_keeps_its_collision_bound(
     let mut history = History::default();
     history.execute(
         &world,
-        InsertProfileFixture::new(
-            &world,
-            "Curved",
-            cylinder_r1000(),
-            None,
-            Location::default(),
-        )
-        .unwrap(),
+        InsertProfileFixture::new(&world, "Curved", cylinder_r1000(), None, Location::default())
+            .unwrap(),
     );
     let entity = model::find_by_name(&world, "Curved").unwrap();
     assert_derivation_refused(&world, "Curved", "generated from its own profile");
-    assert_eq!(
-        fixture::def_of(&world, &entity).unwrap().profile,
-        Some(cylinder_r1000())
-    );
+    assert_eq!(fixture::def_of(&world, &entity).unwrap().profile, Some(cylinder_r1000()));
     assert_world_keeps_hit(&world, PI / 32.0, false);
     assert!(history.undo(&world), "the insert is the only history step");
     assert!(model::find_by_name(&world, "Curved").is_none());
-    assert!(
-        !history.undo(&world),
-        "a refused derivation adds no history step"
-    );
+    assert!(!history.undo(&world), "a refused derivation adds no history step");
     assert!(history.redo(&world));
     assert_world_keeps_hit(&world, PI / 32.0, false);
 
-    let entry = fixture_library::entry_from_model(&world, "Curved", DatumChoice::ModelOrigin, None)
-        .unwrap();
+    let entry =
+        fixture_library::entry_from_model(&world, "Curved", DatumChoice::ModelOrigin, None)
+            .unwrap();
     assert_eq!(entry.profile, Some(cylinder_r1000()));
     let entries = fixture_library::parse(&fixture_library::to_text(&[entry]).unwrap()).unwrap();
     let fresh = new_world();

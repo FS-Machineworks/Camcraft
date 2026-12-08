@@ -10,12 +10,12 @@
 use std::path::Path;
 
 use super::setup_tools::{cmd_err, obj};
-use super::tools::{Tool, req_str};
+use super::tools::{req_str, Tool};
 use crate::commands::SetModelSource;
 use crate::model;
 use crate::script::Env;
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "set_model_link",
@@ -34,8 +34,7 @@ fn set_model_link(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
     }
     .map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
-    let source =
-        model::find_by_name(&env.world, name).and_then(|e| crate::model_source::of(&env.world, &e));
+    let source = model::find_by_name(&env.world, name).and_then(|e| crate::model_source::of(&env.world, &e));
     Ok(json!({
         "model": name,
         "source": source.map(|s| json!({ "path": s.path, "sha256": s.sha256 })),

@@ -40,9 +40,7 @@ impl SetWorkMaterial {
     pub fn new(world: &World, next: Option<WorkMaterial>) -> Result<Self, CommandError> {
         let prev = cutting::material_of(world);
         if prev == next {
-            return Err(CommandError::Invalid(
-                "that workpiece material is already stated".to_owned(),
-            ));
+            return Err(CommandError::Invalid("that workpiece material is already stated".to_owned()));
         }
         let mut tools = Vec::new();
         let mut ops = Vec::new();
@@ -55,12 +53,8 @@ impl SetWorkMaterial {
             }
         }
         for (name, e) in &named {
-            let Some(op) = model::operation_of(world, e) else {
-                continue;
-            };
-            let Some(tool) =
-                model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t))
-            else {
+            let Some(op) = model::operation_of(world, e) else { continue };
+            let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else {
                 continue;
             };
             // #2015: a setup whose stock states its own material keeps
@@ -70,12 +64,7 @@ impl SetWorkMaterial {
                 ops.push(EditOperationParams::new(world, name, params)?);
             }
         }
-        Ok(Self {
-            prev,
-            next,
-            tools,
-            ops,
-        })
+        Ok(Self { prev, next, tools, ops })
     }
 
     /// How many tools and operations the material's rows re-seeded.
@@ -125,48 +114,29 @@ impl ApplyCuttingData {
             .and_then(|t| model::tool_of(world, &t))
             .ok_or_else(|| CommandError::NotFound(op.tool.clone()))?;
         let mut params = op.params.clone();
-        let mut next = crate::tools::Tool {
-            rpm: s.rpm,
-            ..tool.clone()
-        };
+        let mut next = crate::tools::Tool { rpm: s.rpm, ..tool.clone() };
         let edit = if let Some(plan) = s.turning {
             // #891: a turning op takes the feed AND the plunge at the
             // suggested rpm, and the tool keeps the Vc and feed per rev
             // it now runs (its own max-rpm clamp stays as stated).
-            let (feed, plunge) =
-                crate::cutting_turn::turn_feeds_mut(&mut params).ok_or_else(|| {
-                    CommandError::Invalid(format!(
-                        "a {} operation has no turning feed to suggest",
-                        op.params.kind()
-                    ))
-                })?;
+            let (feed, plunge) = crate::cutting_turn::turn_feeds_mut(&mut params).ok_or_else(|| {
+                CommandError::Invalid(format!("a {} operation has no turning feed to suggest", op.params.kind()))
+            })?;
             *feed = s.feed;
             *plunge = plan.plunge_feed;
-            next.turning = Some(TurningData {
-                vc: s.vc,
-                feed_per_rev: s.fz,
-                max_rpm: plan.max_rpm,
-            });
+            next.turning =
+                Some(TurningData { vc: s.vc, feed_per_rev: s.fz, max_rpm: plan.max_rpm });
             (params != op.params).then_some(params)
         } else {
             let feed = cutting::feed_mut(&mut params).ok_or_else(|| {
-                CommandError::Invalid(format!(
-                    "a {} operation has no milling feed to suggest",
-                    op.params.kind()
-                ))
+                CommandError::Invalid(format!("a {} operation has no milling feed to suggest", op.params.kind()))
             })?;
             let moved = *feed != s.feed;
             *feed = s.feed;
             moved.then_some(params)
         };
-        let edit = edit
-            .map(|p| EditOperationParams::new(world, name, p))
-            .transpose()?;
-        let change = if next == tool {
-            None
-        } else {
-            Some(ChangeTool::new(world, &op.tool, next)?)
-        };
+        let edit = edit.map(|p| EditOperationParams::new(world, name, p)).transpose()?;
+        let change = if next == tool { None } else { Some(ChangeTool::new(world, &op.tool, next)?) };
         if edit.is_none() && change.is_none() {
             let u = crate::units::of(world);
             return Err(CommandError::Invalid(format!(
@@ -176,11 +146,7 @@ impl ApplyCuttingData {
                 u.feed_suffix()
             )));
         }
-        Ok(Self {
-            edit,
-            tool: change,
-            suggestion: s,
-        })
+        Ok(Self { edit, tool: change, suggestion: s })
     }
 
     /// What was applied, for the status line.

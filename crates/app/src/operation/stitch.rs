@@ -73,10 +73,7 @@ pub(super) fn gather_runs(
         let FeatureSel::Chain(cid) = g.feature else {
             continue;
         };
-        if let Some(r) = runs
-            .iter_mut()
-            .find(|r| r.entity == g.entity && r.cid == cid)
-        {
+        if let Some(r) = runs.iter_mut().find(|r| r.entity == g.entity && r.cid == cid) {
             r.items.push(i);
             continue;
         }
@@ -95,12 +92,7 @@ pub(super) fn gather_runs(
         let loc = opframe.pose_in_setup(world, &entity).unwrap_or_default();
         let local: Vec<Point3> = feature::chain_points(&features, &c)
             .iter()
-            .map(|p| {
-                plane_local(
-                    transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot),
-                    frame,
-                )
-            })
+            .map(|p| plane_local(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), frame))
             .collect();
         let pts: Vec<Point2> = local.iter().map(|l| Point2::new(l.x, l.y)).collect();
         let (Some(first), Some(last)) = (pts.first().copied(), pts.last().copied()) else {
@@ -169,11 +161,7 @@ pub(super) fn stitch_open_runs(
             continue;
         };
         let pts = compose_ring(&runs, &seq, rings.len(), &mut consumed);
-        rings.push((
-            format!("{STITCHED_RIM} '{}'", runs[s].entity),
-            pts,
-            seq.len(),
-        ));
+        rings.push((format!("{STITCHED_RIM} '{}'", runs[s].entity), pts, seq.len()));
     }
     stitch_across(&runs, &mut rings, &mut consumed)?;
     Ok((rings, consumed))

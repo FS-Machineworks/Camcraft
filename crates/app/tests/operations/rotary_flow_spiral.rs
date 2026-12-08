@@ -16,7 +16,7 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{AddTool, History, ImportModel, LoadMachine, SetStock};
-use camcraft_app::geometry::{Mesh, Point3, feature};
+use camcraft_app::geometry::{feature, Mesh, Point3};
 use camcraft_app::machine::{AxisLimits, Machine};
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, GeoSel, OpParams};
@@ -32,21 +32,9 @@ fn mill_turn_with_c_travel() -> Machine {
         model: "TestBench mill-turn".into(),
         kind: Some("mill-turn".into()),
         axes: vec![
-            AxisLimits {
-                name: "X".into(),
-                feed: Some(4000.0),
-                ..Default::default()
-            },
-            AxisLimits {
-                name: "Y".into(),
-                feed: Some(4000.0),
-                ..Default::default()
-            },
-            AxisLimits {
-                name: "Z".into(),
-                feed: Some(4000.0),
-                ..Default::default()
-            },
+            AxisLimits { name: "X".into(), feed: Some(4000.0), ..Default::default() },
+            AxisLimits { name: "Y".into(), feed: Some(4000.0), ..Default::default() },
+            AxisLimits { name: "Z".into(), feed: Some(4000.0), ..Default::default() },
             AxisLimits {
                 name: "C".into(),
                 rotary: true,
@@ -70,14 +58,7 @@ fn mill_turn_unlimited_c() -> Machine {
 }
 
 /// The standing bar's meridian (rho, z), the rotary suite's own.
-const MERIDIAN: [(f64, f64); 6] = [
-    (0.0, -16.0),
-    (6.0, -16.0),
-    (6.0, -2.0),
-    (5.0, 2.0),
-    (5.0, 16.0),
-    (0.0, 16.0),
-];
+const MERIDIAN: [(f64, f64); 6] = [(0.0, -16.0), (6.0, -16.0), (6.0, -2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)];
 
 fn revolve(n: usize) -> Vec<camcraft_app::geometry::Triangle> {
     let pt = |rho: f64, z: f64, j: usize| {
@@ -121,23 +102,11 @@ fn band_picks(world: &World) -> camcraft_app::operation::SrcRef {
             let key = pts.iter().fold([0.0f64; 3], |a, p| {
                 [a[0] + p[0] / n, a[1] + p[1] / n, a[2] + p[2] / n]
             });
-            on_band.then(|| {
-                (
-                    key,
-                    GeoSel {
-                        entity: "bar".into(),
-                        feature: FeatureSel::Chain(c.id),
-                    },
-                )
-            })
+            on_band.then(|| (key, GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(c.id) }))
         })
         .collect();
     items.sort_by(|a, b| a.0[2].total_cmp(&b.0[2]));
-    assert!(
-        items.len() >= 2,
-        "the shoulder rings must exist, got {}",
-        items.len()
-    );
+    assert!(items.len() >= 2, "the shoulder rings must exist, got {}", items.len());
     camcraft_app::operation::SrcRef::Selection(items.into_iter().map(|(_, g)| g).collect())
 }
 
@@ -146,29 +115,12 @@ fn band_picks(world: &World) -> camcraft_app::operation::SrcRef {
 fn bar_world(machine: Machine) -> World {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("catalog ball");
+    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
-    let stock = SetStock::new(
-        &world,
-        StockShape::Cylinder {
-            diameter: 12.4,
-            height: 32.0,
-        },
-        Location::default(),
-    );
+    let stock = SetStock::new(&world, StockShape::Cylinder { diameter: 12.4, height: 32.0 }, Location::default());
     h.execute(&world, stock.expect("bar stock"));
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(revolve(72))),
-    );
-    h.execute(
-        &world,
-        LoadMachine::new(&world, "millturn.mch".into(), Some(machine)).expect("machine"),
-    );
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(revolve(72))));
+    h.execute(&world, LoadMachine::new(&world, "millturn.mch".into(), Some(machine)).expect("machine"));
     world
 }
 
@@ -203,9 +155,7 @@ fn generate(world: &World, spiral: bool) -> Result<(), String> {
         after: Default::default(),
         suppressed: false,
     };
-    camcraft_app::operation::generate(world, &op, "B")
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    camcraft_app::operation::generate(world, &op, "B").map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[test]

@@ -56,16 +56,11 @@ fn live_warnings(
         && matches!(&op.params, OpParams::Drill { cross, .. } if !cross.is_empty());
     let opframe = OpFrame::of(op);
     let frame = opframe.checked_frame().ok()?;
-    let mill = if frame.is_some() {
-        mill_order
-    } else {
-        mill_order || mill_post_cross
-    };
+    let mill = if frame.is_some() { mill_order } else { mill_order || mill_post_cross };
     if !answers(&op.params, mill) {
         return Some(Live::default());
     }
-    let hs = super::resolve_params_folded(world, setup, Some(&op.src), &op.params, frame.as_ref())
-        .ok()?;
+    let hs = super::resolve_params_folded(world, setup, Some(&op.src), &op.params, frame.as_ref()).ok()?;
     let clearance = hs.clearance - frame.as_ref().map_or(0.0, |f| f.origin.z);
     let material = opframe.material_of(world, &op.src).ok()?;
     let carried = super::carried_stock::judged(world, op_name, setup, tool.diameter * 0.5).ok()?;
@@ -82,14 +77,10 @@ fn live_warnings(
     }
     let stock_top = match frame.as_ref() {
         Some(f) => tilted_stock_top(f, stock_aabb, &material.facets),
-        None => material
-            .top
-            .max(stock_aabb.map(|(_, b)| b.z).unwrap_or(f64::NEG_INFINITY)),
+        None => material.top.max(stock_aabb.map(|(_, b)| b.z).unwrap_or(f64::NEG_INFINITY)),
     };
     let (names, fixtures): (Vec<String>, Vec<FixtureBox>) =
-        crate::fixture::named_boxes_for(world, setup)
-            .into_iter()
-            .unzip();
+        crate::fixture::named_boxes_for(world, setup).into_iter().unzip();
     let workholding = crate::fixture::workholding_for(world, setup);
     let rotary_axis = crate::fixture::rotary_axis_of(world, op);
     let mounted = crate::machine::of_setup(world, setup).1;
@@ -106,9 +97,7 @@ fn live_warnings(
     let (_, wcs_origin) = crate::posting::wcs_context(world, setup);
     let turned_axis = turned_axis(&op.params, mill_order, rotary_axis, &material.facets).ok()?;
     let post_order = match script {
-        Some(text) => {
-            super::first_traverse_posed::post_order_through(world, setup, &op.params, text)
-        }
+        Some(text) => super::first_traverse_posed::post_order_through(world, setup, &op.params, text),
         None => super::first_traverse_posed::post_order(world, setup, &op.params),
     };
     let rots = rotaries_of(machine_rotaries.as_ref());
@@ -149,9 +138,7 @@ fn live_warnings(
         && posed_turn.is_none()
         && !newly_judged(&op.params);
     let column = (upright_mill && super::first_traverse_entry::at_axis_top(world, setup, script))
-        .then(|| {
-            super::first_traverse_entry::in_start_column(judged_path, &tool, &fixtures, &names)
-        });
+        .then(|| super::first_traverse_entry::in_start_column(judged_path, &tool, &fixtures, &names));
     let (upright_names, upright_fixtures) = match column.as_ref() {
         Some((n, f)) => (n.as_slice(), f.as_slice()),
         None => (names.as_slice(), fixtures.as_slice()),
@@ -168,14 +155,7 @@ fn live_warnings(
     let mut warns = Vec::new();
     // The note says that the mounted machine gives no table to judge: the
     // live read then has no table verdict, safe or unsafe.
-    let table_unjudged = judge(
-        judged_path,
-        &op.params,
-        mill,
-        frame.as_ref(),
-        &over,
-        &mut warns,
-    );
+    let table_unjudged = judge(judged_path, &op.params, mill, frame.as_ref(), &over, &mut warns);
     let posed = super::first_traverse_posed::Posed {
         turn: posed_turn,
         rides: &rides,
@@ -185,10 +165,7 @@ fn live_warnings(
         rotaries: rots,
     };
     super::first_traverse_posed::judge(judged_path, &op.params, frame.as_ref(), &posed, &mut warns);
-    Some(Live {
-        warns,
-        table_unjudged,
-    })
+    Some(Live { warns, table_unjudged })
 }
 
 /// What one live read gives: its verdicts, and the note of a machine
@@ -202,10 +179,7 @@ struct Live {
 /// A cached verdict that can come from the machine table: the table
 /// verdict itself, and a steel top (the table's face counts as steel).
 fn of_table(w: &Warning) -> bool {
-    matches!(
-        w,
-        Warning::FirstTraverseUnderTable { .. } | Warning::FirstTraverseLow { fixture: true, .. }
-    )
+    matches!(w, Warning::FirstTraverseUnderTable { .. } | Warning::FirstTraverseLow { fixture: true, .. })
 }
 
 /// The cached verdicts merged with one live read.
@@ -222,28 +196,15 @@ struct Merged {
 /// it: the cached table verdicts then stand ([`of_table`]), so a refusal
 /// never clears on a machine that states less. An incomplete live read
 /// keeps `cached` unchanged.
-fn merged(
-    world: &World,
-    op_name: &str,
-    op: &Operation,
-    path: &Toolpath,
-    cached: &[Warning],
-    script: Option<&str>,
-) -> Merged {
+fn merged(world: &World, op_name: &str, op: &Operation, path: &Toolpath, cached: &[Warning], script: Option<&str>) -> Merged {
     let Some(live) = live_warnings(world, op_name, op, path, script) else {
-        return Merged {
-            warnings: cached.to_vec(),
-            held: None,
-        };
+        return Merged { warnings: cached.to_vec(), held: None };
     };
     let unjudged = live.table_unjudged.is_some();
     let mut kept: Vec<Warning> = Vec::new();
     let mut out: Vec<Warning> = Vec::with_capacity(cached.len() + live.warns.len());
     for w in cached {
-        let first_traverse = matches!(
-            w,
-            Warning::FirstTraverseLow { .. } | Warning::FirstTraverseUnderTable { .. }
-        );
+        let first_traverse = matches!(w, Warning::FirstTraverseLow { .. } | Warning::FirstTraverseUnderTable { .. });
         if first_traverse && !(unjudged && of_table(w)) {
             continue;
         }
@@ -257,14 +218,8 @@ fn merged(
             out.push(w);
         }
     }
-    let held = live
-        .table_unjudged
-        .filter(|_| !kept.is_empty())
-        .map(|note| (kept, note));
-    Merged {
-        warnings: out,
-        held,
-    }
+    let held = live.table_unjudged.filter(|_| !kept.is_empty()).map(|note| (kept, note));
+    Merged { warnings: out, held }
 }
 
 /// Cache-backed operation warnings updated with live first-traverse

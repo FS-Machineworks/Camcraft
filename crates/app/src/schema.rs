@@ -11,9 +11,7 @@ use flecs_ecs::prelude::*;
 
 use crate::cl::Toolpath as ClPath;
 use crate::geometry::{IDENTITY_Q, Point3, Triangle};
-use crate::operation::types::{
-    AfterOperation, AreaControls, CoolantMode, GenStamp, GeoSel, OpParams, SrcRef,
-};
+use crate::operation::types::{AfterOperation, AreaControls, CoolantMode, GenStamp, GeoSel, OpParams, SrcRef};
 use crate::stock::StockShape;
 use crate::tools::Tool;
 use crate::verify::Warning;
@@ -431,15 +429,7 @@ impl DocumentComponent {
         component: camcraft_tools::component::ToolComponent,
         geometry: camcraft_tools::component_geometry::ComponentGeometry,
     ) -> Self {
-        Self {
-            component,
-            geometry,
-            library_ref: None,
-            milling: None,
-            running: None,
-            lathe_body: None,
-            mesh: None,
-        }
+        Self { component, geometry, library_ref: None, milling: None, running: None, lathe_body: None, mesh: None }
     }
 }
 
@@ -727,19 +717,8 @@ pub enum PatternOrder {
 /// is the members' own place.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PatternKind {
-    Linear {
-        dir: [f64; 3],
-        count: u32,
-        spacing: f64,
-    },
-    Grid {
-        dir1: [f64; 3],
-        count1: u32,
-        spacing1: f64,
-        dir2: [f64; 3],
-        count2: u32,
-        spacing2: f64,
-    },
+    Linear { dir: [f64; 3], count: u32, spacing: f64 },
+    Grid { dir1: [f64; 3], count1: u32, spacing1: f64, dir2: [f64; 3], count2: u32, spacing2: f64 },
 }
 
 /// A pattern folder in the operation list (#3012): member operations of
@@ -805,11 +784,7 @@ impl Toolpath {
     #[must_use]
     pub fn new(path: ClPath, warnings: Vec<Warning>) -> Self {
         let sig = crate::path_sig::of(&path.moves);
-        Self {
-            path,
-            warnings,
-            sig,
-        }
+        Self { path, warnings, sig }
     }
 
     /// The stored signature of `path` (see the type's doc).
@@ -882,9 +857,7 @@ impl PostScriptOptions {
     /// True when every post entry is empty.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.by_post
-            .values()
-            .all(std::collections::BTreeMap::is_empty)
+        self.by_post.values().all(std::collections::BTreeMap::is_empty)
     }
 
     /// Borrow the overrides map for `key`, or an empty map when none are set.
@@ -922,9 +895,7 @@ impl PostScriptOptions {
             .collect();
         for old in aliased {
             if let Some(v) = self.by_post.remove(&old) {
-                self.by_post
-                    .entry(crate::posting::aliases::current_key(&old))
-                    .or_insert(v);
+                self.by_post.entry(crate::posting::aliases::current_key(&old)).or_insert(v);
             }
         }
     }
@@ -1034,12 +1005,7 @@ pub enum BetweenSetups {
 
 impl BetweenSetups {
     /// Every choice, in the order the post page lists them.
-    pub const ALL: [BetweenSetups; 4] = [
-        Self::Pause,
-        Self::OptionalStop,
-        Self::Continue,
-        Self::FilePerSetup,
-    ];
+    pub const ALL: [BetweenSetups; 4] = [Self::Pause, Self::OptionalStop, Self::Continue, Self::FilePerSetup];
 
     /// The project file's and MCP's word.
     #[must_use]
@@ -1151,12 +1117,8 @@ pub enum ColorVision {
 
 impl ColorVision {
     /// Every mode, Off first - the picker's row order.
-    pub const ALL: [ColorVision; 4] = [
-        ColorVision::Off,
-        ColorVision::Protan,
-        ColorVision::Deutan,
-        ColorVision::Tritan,
-    ];
+    pub const ALL: [ColorVision; 4] =
+        [ColorVision::Off, ColorVision::Protan, ColorVision::Deutan, ColorVision::Tritan];
 
     /// The picker's label.
     #[must_use]

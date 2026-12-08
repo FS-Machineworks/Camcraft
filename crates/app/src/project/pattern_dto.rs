@@ -25,19 +25,8 @@ pub enum PatternOrderDto {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum PatternLayoutDto {
-    Linear {
-        dir: [f64; 3],
-        count: u32,
-        spacing: f64,
-    },
-    Grid {
-        dir1: [f64; 3],
-        count1: u32,
-        spacing1: f64,
-        dir2: [f64; 3],
-        count2: u32,
-        spacing2: f64,
-    },
+    Linear { dir: [f64; 3], count: u32, spacing: f64 },
+    Grid { dir1: [f64; 3], count1: u32, spacing1: f64, dir2: [f64; 3], count2: u32, spacing2: f64 },
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -70,30 +59,10 @@ fn is_by_tool(o: &PatternOrderDto) -> bool {
 
 fn to_kind(layout: &PatternLayoutDto) -> PatternKind {
     match *layout {
-        PatternLayoutDto::Linear {
-            dir,
-            count,
-            spacing,
-        } => PatternKind::Linear {
-            dir,
-            count,
-            spacing,
-        },
-        PatternLayoutDto::Grid {
-            dir1,
-            count1,
-            spacing1,
-            dir2,
-            count2,
-            spacing2,
-        } => PatternKind::Grid {
-            dir1,
-            count1,
-            spacing1,
-            dir2,
-            count2,
-            spacing2,
-        },
+        PatternLayoutDto::Linear { dir, count, spacing } => PatternKind::Linear { dir, count, spacing },
+        PatternLayoutDto::Grid { dir1, count1, spacing1, dir2, count2, spacing2 } => {
+            PatternKind::Grid { dir1, count1, spacing1, dir2, count2, spacing2 }
+        }
     }
 }
 
@@ -101,30 +70,10 @@ fn to_kind(layout: &PatternLayoutDto) -> PatternKind {
 pub(super) fn collect(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<PatternDto> {
     crate::pattern_folder::pattern_of(world, entity).map(|p| PatternDto {
         layout: match p.kind {
-            PatternKind::Linear {
-                dir,
-                count,
-                spacing,
-            } => PatternLayoutDto::Linear {
-                dir,
-                count,
-                spacing,
-            },
-            PatternKind::Grid {
-                dir1,
-                count1,
-                spacing1,
-                dir2,
-                count2,
-                spacing2,
-            } => PatternLayoutDto::Grid {
-                dir1,
-                count1,
-                spacing1,
-                dir2,
-                count2,
-                spacing2,
-            },
+            PatternKind::Linear { dir, count, spacing } => PatternLayoutDto::Linear { dir, count, spacing },
+            PatternKind::Grid { dir1, count1, spacing1, dir2, count2, spacing2 } => {
+                PatternLayoutDto::Grid { dir1, count1, spacing1, dir2, count2, spacing2 }
+            }
         },
         order_mode: match p.order_mode {
             PatternOrder::ByTool => PatternOrderDto::ByTool,
@@ -148,11 +97,7 @@ pub(super) fn validate(dto: &EntityDto, kind: EntityKind) -> Result<(), ProjectE
         return Err(corrupt(format!(
             "'{}' {}",
             dto.name,
-            if is_pattern {
-                "is a pattern folder without its pattern"
-            } else {
-                "carries a pattern but is not a pattern folder"
-            }
+            if is_pattern { "is a pattern folder without its pattern" } else { "carries a pattern but is not a pattern folder" }
         )));
     }
     let Some(p) = &dto.pattern else {
@@ -161,50 +106,24 @@ pub(super) fn validate(dto: &EntityDto, kind: EntityKind) -> Result<(), ProjectE
     if dto.name.is_empty() {
         return Err(corrupt("a pattern folder must be named"));
     }
-    if dto.facets.is_some()
-        || dto.stock.is_some()
-        || dto.tool.is_some()
-        || dto.operation.is_some()
-        || dto.setup.is_some()
-    {
-        return Err(corrupt(format!(
-            "'{}' is a pattern folder, not a solid, tool, operation or setup",
-            dto.name
-        )));
+    if dto.facets.is_some() || dto.stock.is_some() || dto.tool.is_some() || dto.operation.is_some() || dto.setup.is_some() {
+        return Err(corrupt(format!("'{}' is a pattern folder, not a solid, tool, operation or setup", dto.name)));
     }
-    let kind = checked_kind(&to_kind(&p.layout))
-        .map_err(|why| corrupt(format!("pattern folder '{}': {why}", dto.name)))?;
+    let kind = checked_kind(&to_kind(&p.layout)).map_err(|why| corrupt(format!("pattern folder '{}': {why}", dto.name)))?;
     let copies = copy_count(&kind);
-    if p.disabled.iter().any(|n| *n == 0 || *n > copies)
-        || p.disabled.len() >= usize::try_from(copies).unwrap_or(usize::MAX)
-    {
-        return Err(corrupt(format!(
-            "pattern folder '{}' turns off copies it does not have, or all of them",
-            dto.name
-        )));
+    if p.disabled.iter().any(|n| *n == 0 || *n > copies) || p.disabled.len() >= usize::try_from(copies).unwrap_or(usize::MAX) {
+        return Err(corrupt(format!("pattern folder '{}' turns off copies it does not have, or all of them", dto.name)));
     }
     for (i, m) in p.members.iter().enumerate() {
         if m.is_empty() || p.members[..i].contains(m) {
-            return Err(corrupt(format!(
-                "pattern folder '{}' names an empty or repeated member",
-                dto.name
-            )));
+            return Err(corrupt(format!("pattern folder '{}' names an empty or repeated member", dto.name)));
         }
     }
-    if p.label
-        .as_deref()
-        .is_some_and(|l| l.trim().is_empty() || l.len() > 120 || l.chars().any(char::is_control))
-    {
-        return Err(corrupt(format!(
-            "pattern folder '{}' has a display name that is not 1-120 printable characters",
-            dto.name
-        )));
+    if p.label.as_deref().is_some_and(|l| l.trim().is_empty() || l.len() > 120 || l.chars().any(char::is_control)) {
+        return Err(corrupt(format!("pattern folder '{}' has a display name that is not 1-120 printable characters", dto.name)));
     }
     if p.setup.as_deref().is_some_and(str::is_empty) {
-        return Err(corrupt(format!(
-            "pattern folder '{}' names an empty setup",
-            dto.name
-        )));
+        return Err(corrupt(format!("pattern folder '{}' names an empty setup", dto.name)));
     }
     Ok(())
 }
@@ -219,14 +138,9 @@ pub(super) fn validate_members(entities: &[EntityDto]) -> Result<(), ProjectErro
     for dto in entities {
         let Some(p) = &dto.pattern else { continue };
         for m in &p.members {
-            let is_op = entities
-                .iter()
-                .any(|e| e.name == *m && matches!(e.kind, Some(EntityKind::Operation)));
+            let is_op = entities.iter().any(|e| e.name == *m && matches!(e.kind, Some(EntityKind::Operation)));
             if !is_op {
-                return Err(corrupt(format!(
-                    "pattern folder '{}' names member '{m}', which is not an operation of this file",
-                    dto.name
-                )));
+                return Err(corrupt(format!("pattern folder '{}' names member '{m}', which is not an operation of this file", dto.name)));
             }
             if let Some(other) = owner.insert(m.as_str(), dto.name.as_str()) {
                 return Err(corrupt(format!(
@@ -240,11 +154,7 @@ pub(super) fn validate_members(entities: &[EntityDto]) -> Result<(), ProjectErro
 }
 
 /// Land a folder row (validated already).
-pub(super) fn apply(
-    world: &World,
-    entity: &flecs_ecs::prelude::Entity,
-    dto: Option<PatternDto>,
-) -> Result<(), ProjectError> {
+pub(super) fn apply(world: &World, entity: &flecs_ecs::prelude::Entity, dto: Option<PatternDto>) -> Result<(), ProjectError> {
     let p = dto.ok_or_else(|| corrupt("pattern folder entity without its pattern"))?;
     let kind = checked_kind(&to_kind(&p.layout)).map_err(corrupt)?;
     let mut disabled = p.disabled;
@@ -262,11 +172,7 @@ pub(super) fn apply(
         disabled_instances: disabled,
     });
     if p.order.is_some() || p.label.is_some() {
-        entity.entity_view(world).set(OperationMeta {
-            order: p.order,
-            label: p.label,
-            ..Default::default()
-        });
+        entity.entity_view(world).set(OperationMeta { order: p.order, label: p.label, ..Default::default() });
     }
     Ok(())
 }

@@ -17,10 +17,10 @@ use camcraft_app::commands::{
 };
 use camcraft_app::model;
 use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef};
-use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tool_list::{self, RAPID_MM_S, TOOL_CHANGE_S};
-use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::tools::{catalog, Tool};
+use camcraft_app::schema::Location;
 use camcraft_app::world::new_world;
 
 fn catalog_tool(name: &str) -> Tool {
@@ -37,11 +37,7 @@ fn catalog_tool(name: &str) -> Tool {
 /// hand. The plunge keeps a fixed quarter of the table feed, so a
 /// doubled parameter set doubles every feed word on the path.
 fn face_params(cut_z: f64, feed: f64) -> OpParams {
-    OpParams::Face {
-        holes: Default::default(),
-        tilt: None,
-        blend_turns: false,
-        blend_radius: None,
+    OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
         cut_z: Height::fixed(cut_z),
@@ -170,10 +166,7 @@ fn rows_follow_first_use_order_and_count_switches() {
     assert_eq!(rows.len(), 2, "two tools, first-use order");
     assert_eq!(rows[0].tool, "EM-0400-2FL");
     assert_eq!(rows[1].tool, "EM-0600-4FL");
-    assert_eq!(
-        rows[0].ops,
-        vec!["A_Face".to_string(), "C_Face".to_string()]
-    );
+    assert_eq!(rows[0].ops, vec!["A_Face".to_string(), "C_Face".to_string()]);
     assert_eq!(rows[1].ops, vec!["B_Face".to_string()]);
     // Loaded at A, switched away, switched BACK at C: two loads.
     assert_eq!(rows[0].changes, 2);
@@ -207,12 +200,7 @@ fn time_uses_each_moves_feed() {
     let row = &rows[0];
     assert_eq!(row.ops, vec!["Face1".to_string(), "Face2".to_string()]);
     assert_eq!(row.changes, 1, "same tool twice is one load");
-    assert!(
-        near(row.cut_mm, cut1 + cut2),
-        "{} vs {}",
-        row.cut_mm,
-        cut1 + cut2
-    );
+    assert!(near(row.cut_mm, cut1 + cut2), "{} vs {}", row.cut_mm, cut1 + cut2);
     assert!(near(row.rapid_mm, rap1 + rap2));
     let want = (secs1 + secs2) / 60.0 + TOOL_CHANGE_S / 60.0;
     assert!(near(row.minutes, want), "{} vs {}", row.minutes, want);
@@ -279,10 +267,7 @@ fn per_setup_lists_split_at_the_setup_boundary() {
     let none = tool_list::for_setup(&world, None);
     assert_eq!(none, s1);
     let ghost = tool_list::for_setup(&world, Some("Setup9"));
-    assert_eq!(
-        ghost, s1,
-        "an unknown name is the first setup, as rank says"
-    );
+    assert_eq!(ghost, s1, "an unknown name is the first setup, as rank says");
 
     let s2 = tool_list::for_setup(&world, Some("Setup2"));
     assert_eq!(s2.len(), 1);
@@ -325,19 +310,12 @@ fn program_rollup_charges_a_change_per_switch_across_setups() {
 
     let prog = tool_list::program(&world);
     assert_eq!(prog.len(), 1);
-    assert_eq!(
-        prog[0].changes, 1,
-        "a re-clamp does not reload a standing tool"
-    );
+    assert_eq!(prog[0].changes, 1, "a re-clamp does not reload a standing tool");
     assert_eq!(prog[0].ops, vec!["Face1".to_string(), "Face2".to_string()]);
     let per: usize = tool_list::for_setup(&world, Some("Setup1"))
         .into_iter()
         .map(|r| r.changes)
-        .chain(
-            tool_list::for_setup(&world, Some("Setup2"))
-                .into_iter()
-                .map(|r| r.changes),
-        )
+        .chain(tool_list::for_setup(&world, Some("Setup2")).into_iter().map(|r| r.changes))
         .sum();
     assert_eq!(per, 2);
     assert!(

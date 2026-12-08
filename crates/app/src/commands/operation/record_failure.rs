@@ -63,12 +63,7 @@ impl RecordGenerationFailure {
     /// cannot be stamped (`read` is `None`: the stock or the source is
     /// gone) get no record either: nothing could tell later whether it
     /// still applies. The refusal itself is still shown by the caller.
-    pub fn for_inputs(
-        world: &World,
-        name: &str,
-        err: &CommandError,
-        read: Option<GenStamp>,
-    ) -> Result<Self, CommandError> {
+    pub fn for_inputs(world: &World, name: &str, err: &CommandError, read: Option<GenStamp>) -> Result<Self, CommandError> {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
@@ -76,38 +71,24 @@ impl RecordGenerationFailure {
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
         let live = operation::op_stamp(world, &op, name);
         if live != read {
-            return Err(CommandError::Invalid(format!(
-                "'{name}' changed while it generated: no failure recorded for the new inputs"
-            )));
+            return Err(CommandError::Invalid(format!("'{name}' changed while it generated: no failure recorded for the new inputs")));
         }
         let Some(stamp) = read else {
-            return Err(CommandError::Invalid(format!(
-                "'{name}': its inputs are incomplete, so no failure is recorded"
-            )));
+            return Err(CommandError::Invalid(format!("'{name}': its inputs are incomplete, so no failure is recorded")));
         };
         let next = GenFailure {
             stamp,
             message: reason(err),
             // A spot that is not a finite point is no spot (a file could
             // not hold it): the record keeps the reason without it.
-            at: err
-                .location()
-                .map(|p| [p.x, p.y, p.z])
-                .filter(|p| p.iter().all(|c| c.is_finite())),
+            at: err.location().map(|p| [p.x, p.y, p.z]).filter(|p| p.iter().all(|c| c.is_finite())),
             ahead: operation::rest_op::ahead_not_ready(world, name, &op),
         };
         let prev = operation::failure_of(world, &entity);
         if prev.as_ref() == Some(&next) && op.stamp.is_none() {
-            return Err(CommandError::Invalid(format!(
-                "'{name}' already records this failure"
-            )));
+            return Err(CommandError::Invalid(format!("'{name}' already records this failure")));
         }
-        Ok(Self {
-            name: name.to_string(),
-            prev,
-            prev_stamp: op.stamp,
-            next,
-        })
+        Ok(Self { name: name.to_string(), prev, prev_stamp: op.stamp, next })
     }
 }
 
@@ -130,9 +111,7 @@ impl Command for RecordGenerationFailure {
             }
             // Data components are removed by id (the value form is for tags).
             None => {
-                entity
-                    .entity_view(world)
-                    .remove(GenFailure::entity_id(world));
+                entity.entity_view(world).remove(GenFailure::entity_id(world));
             }
         }
         set_success_stamp(world, &entity, self.prev_stamp);

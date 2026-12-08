@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::cl::{BreakFrame, BreakProfile, EdgeBreak, EdgeBreakVolume, lattice};
+use crate::cl::{lattice, BreakFrame, BreakProfile, EdgeBreak, EdgeBreakVolume};
 use crate::geometry::Point3;
 
 /// One cached edge break: the edge polyline on the micron lattice, the
@@ -49,14 +49,7 @@ impl VolumeDto {
     fn from_volume(v: &EdgeBreakVolume) -> Self {
         Self {
             width: v.width,
-            frames: v
-                .frames
-                .iter()
-                .map(|f| FrameDto {
-                    outward: f.outward,
-                    across: f.across,
-                })
-                .collect(),
+            frames: v.frames.iter().map(|f| FrameDto { outward: f.outward, across: f.across }).collect(),
             profile: match v.profile {
                 BreakProfile::Flat => ProfileDto::Flat,
                 BreakProfile::ConcaveBall { radius } => ProfileDto::ConcaveBall { radius },
@@ -68,14 +61,7 @@ impl VolumeDto {
     fn into_volume(self) -> EdgeBreakVolume {
         EdgeBreakVolume {
             width: self.width,
-            frames: self
-                .frames
-                .into_iter()
-                .map(|f| BreakFrame {
-                    outward: f.outward,
-                    across: f.across,
-                })
-                .collect(),
+            frames: self.frames.into_iter().map(|f| BreakFrame { outward: f.outward, across: f.across }).collect(),
             profile: match self.profile {
                 ProfileDto::Flat => BreakProfile::Flat,
                 ProfileDto::ConcaveBall { radius } => BreakProfile::ConcaveBall { radius },
@@ -90,25 +76,14 @@ impl EdgeBreakDto {
         EdgeBreakDto {
             // Framed caps need the original endpoints: snapping a short
             // oblique edge would make its frame non-orthogonal on load.
-            edge: b
-                .edge
-                .iter()
-                .map(|p| {
-                    if b.volume.is_some() {
-                        [p.x, p.y, p.z]
-                    } else {
-                        [lattice(p.x), lattice(p.y), lattice(p.z)]
-                    }
-                })
-                .collect(),
+            edge: b.edge.iter().map(|p| {
+                if b.volume.is_some() { [p.x, p.y, p.z] } else { [lattice(p.x), lattice(p.y), lattice(p.z)] }
+            }).collect(),
             depth: b.depth,
             slope: b.slope,
             // A serialization failure keeps an invalid extension rather
             // than turning the record into a legacy cone.
-            volume: b.volume.as_ref().map(|v| {
-                serde_json::to_value(VolumeDto::from_volume(v))
-                    .unwrap_or(serde_json::Value::Bool(false))
-            }),
+            volume: b.volume.as_ref().map(|v| serde_json::to_value(VolumeDto::from_volume(v)).unwrap_or(serde_json::Value::Bool(false))),
         }
     }
 }
@@ -159,14 +134,9 @@ mod volume_tests {
                 "frames": [{"outward": [0.0, 0.0, 1.0], "across": [0.0, 1.0, 0.0]}],
                 "profile": {"kind": "flat"}
             }
-        }))
-        .expect("the framed record is valid project JSON");
+        })).expect("the framed record is valid project JSON");
         let loaded = load(&[record]);
-        assert_eq!(
-            loaded.len(),
-            1,
-            "a valid 3D edge break must survive loading"
-        );
+        assert_eq!(loaded.len(), 1, "a valid 3D edge break must survive loading");
         assert!(loaded[0].is_sane());
     }
 
@@ -190,10 +160,7 @@ mod volume_tests {
         let loaded = load(&[dto]);
         assert_eq!(loaded.len(), 1);
         assert!(loaded[0].volume.is_none());
-        assert_eq!(
-            serde_json::to_value(EdgeBreakDto::from_break(&loaded[0])).expect("write"),
-            old
-        );
+        assert_eq!(serde_json::to_value(EdgeBreakDto::from_break(&loaded[0])).expect("write"), old);
         assert_eq!(loaded[0].floor_at(0.0, 0.25), Some((9.75, 10.0)));
     }
 
@@ -203,9 +170,7 @@ mod volume_tests {
             let mut json = framed_json();
             json["volume"]["profile"] = if kind == "flat" {
                 serde_json::json!({"kind": kind})
-            } else {
-                serde_json::json!({"kind": kind, "radius": 0.75})
-            };
+            } else { serde_json::json!({"kind": kind, "radius": 0.75}) };
             let dto: EdgeBreakDto = serde_json::from_value(json).expect("framed record");
             let loaded = load(&[dto]);
             assert_eq!(loaded.len(), 1);
@@ -213,10 +178,7 @@ mod volume_tests {
             let text = serde_json::to_string(&saved).expect("write");
             let saved: EdgeBreakDto = serde_json::from_str(&text).expect("read");
             assert_eq!(load(&[saved]), loaded, "{kind}");
-            assert_eq!(
-                loaded[0].slope, 0.0,
-                "old readers must drop 3D records instead of applying a cone"
-            );
+            assert_eq!(loaded[0].slope, 0.0, "old readers must drop 3D records instead of applying a cone");
         }
     }
 
@@ -249,23 +211,13 @@ mod volume_tests {
     #[test]
     fn framed_endpoints_keep_precision_needed_for_short_oblique_edges() {
         use crate::cl::TiltedFrame;
-        let frame = TiltedFrame::new(
-            Point3::new(0.123456789, 0.234567891, 0.345678912),
-            [1.0, 2.0, 3.0],
-        )
-        .expect("frame");
+        let frame = TiltedFrame::new(Point3::new(0.123456789, 0.234567891, 0.345678912), [1.0, 2.0, 3.0]).expect("frame");
         let end = frame.to_world(Point3::new(0.0, 0.0, 0.000012345));
         let b = EdgeBreak {
-            edge: vec![frame.origin, end],
-            depth: 0.5,
-            slope: 0.0,
+            edge: vec![frame.origin, end], depth: 0.5, slope: 0.0,
             volume: Some(EdgeBreakVolume {
-                width: 1.0,
-                profile: BreakProfile::Flat,
-                frames: vec![BreakFrame {
-                    outward: frame.u,
-                    across: frame.v,
-                }],
+                width: 1.0, profile: BreakProfile::Flat,
+                frames: vec![BreakFrame { outward: frame.u, across: frame.v }],
             }),
         };
         assert!(b.is_sane());
