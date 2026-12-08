@@ -144,11 +144,14 @@ pub(crate) fn pick_at(state: &mut State, p: [f32; 2], mods: Mods) {
 /// edges whatever the toolbar's mode (`feature_click::ask`), so with
 /// "Click selects" on Models its clicks must still reach the row, not
 /// select the whole model. The page clears the row when the group closes.
+/// #6098: an armed Pick holes is the same - in Models mode its click
+/// selected the model, so no hole could be picked.
 pub(crate) fn feature_routed(state: &State) -> bool {
     state.geo_pick != GeoPick::Model
         || state.boundary_pick.is_some()
         || crate::wcs_pick::collecting(state)
         || crate::start_exit_pick::collecting(state)
+        || crate::hole_pick::collecting(state)
         || state.text_pick_collecting()
 }
 
