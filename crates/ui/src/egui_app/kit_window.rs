@@ -56,10 +56,7 @@ pub(crate) fn editor(
         .keep_open_on_escape()
         .cards(cards(width))
         .actions(footer.0, "", footer.1)
-        .show(ctx, true, |ui| {
-            wrap_text(ui);
-            body(ui);
-        })
+        .show(ctx, true, body)
 }
 
 /// Help and notes in a kit window wrap to its width: the kit's scope cuts
