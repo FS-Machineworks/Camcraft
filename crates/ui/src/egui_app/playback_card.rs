@@ -223,6 +223,28 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &Script) -> b
     stop
 }
 
+/// The bare controls of a run when the room has no card (#6018): Play or
+/// Pause and Stop, in a small strip at the view's bottom right. Returns true
+/// when Stop was pressed: the shell then leaves the simulation.
+pub(crate) fn draw_bare(ui: &mut Ui, state: &mut State, view: Rect, sc: &Script) -> bool {
+    let pal = theme::current();
+    let total = sc.total.max(0.0);
+    let Some(sim) = state.sim.as_mut() else { return false };
+    let (small, big) = (glyphs::edge(&pal, false), glyphs::edge(&pal, true));
+    let width = big + small + pal.item_spacing_x + 2.0 * pal.window_margin;
+    let height = big + 2.0 * pal.window_margin;
+    let top = (view.bottom() - PILL_INSET - height).max(view.top());
+    let left = (view.right() - PILL_INSET - width).max(view.left());
+    let strip = Rect::from_min_size(pos2(left, top), vec2(width, height));
+    paint_card(ui, strip, &pal);
+    let mut stop = false;
+    ui.scope_builder(UiBuilder::new().max_rect(strip.shrink(pal.window_margin)).layout(Layout::left_to_right(Align::Center)), |ui| {
+        play_button(ui, sim, total);
+        stop = glyphs::button(ui, Glyph::Stop, STOP, "Leave simulation", true, false).clicked();
+    });
+    stop
+}
+
 /// The card's ground: the side cards' fill, edge and shadow.
 fn paint_card(ui: &Ui, card: Rect, pal: &Tokens) {
     let painter = ui.painter();

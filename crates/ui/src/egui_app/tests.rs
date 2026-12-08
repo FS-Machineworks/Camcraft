@@ -224,6 +224,8 @@ mod ma_deburr_page;
 mod radial_step_field;
 mod auto_input_manual;
 mod numeric_commit;
+// #5956: typed fractions (kit parse_number) in the display unit.
+mod numeric_fraction;
 // #5038: number fields left without typing write nothing.
 pub(super) mod untouched_fields;
 mod untouched_fields_ops;
@@ -249,6 +251,8 @@ mod pick_through;
 mod display_menu;
 // #5231: revD slice 5 - the Display pill, the hint line, the heights key.
 mod viewport_overlays;
+mod touch_viewport;
+mod trackpad_viewport;
 // #2834 and #2958: the Display menu's Look at entries, and the line width
 // and anti-aliasing of the Settings window.
 mod display_quality;
@@ -378,6 +382,8 @@ mod command_table;
 // #4498: the revD menu set, View > Panels and Theme, the overflow.
 mod menu_set;
 mod menu_shots;
+// #5959: each kind of app bar menu row, and the title hover switch.
+mod menu_acts;
 // #5232: the kit's application bar, its document tab and quick actions.
 mod app_bar;
 // #1946: native AI chat dock panel, worker, Inbox::channel MCP dispatch, and offline UI tests.
