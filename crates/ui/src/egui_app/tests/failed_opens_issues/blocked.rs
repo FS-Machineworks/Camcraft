@@ -31,7 +31,7 @@ fn state_of(h: &H) -> OperationState {
 
 fn unfold_issues(h: &mut H) {
     if h.state().dock.is_folded(&Tab::Issues) {
-        h.get_by_label("Unfold Issues").click();
+        h.state_mut().dock.unfold(&Tab::Issues);
         h.run_steps(3);
     }
     assert!(!h.state().dock.is_folded(&Tab::Issues));
