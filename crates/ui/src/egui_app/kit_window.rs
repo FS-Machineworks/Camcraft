@@ -47,7 +47,7 @@ struct KitWindows(Vec<Id>);
 
 fn note_window(ctx: &Context, id: Id) {
     ctx.data_mut(|d| {
-        let known = d.get_temp_mut_or_default::<KitWindows>(Id::new("camcraft-kit-windows"));
+        let known = d.get_temp_mut_or_default::<KitWindows>(Id::unique("camcraft-kit-windows"));
         if !known.0.contains(&id) {
             known.0.push(id);
         }
@@ -58,7 +58,7 @@ fn note_window(ctx: &Context, id: Id) {
 /// kit windows count: the viewport's own areas come to the top when they
 /// are clicked, and they are no window that Escape closes.
 fn is_top(ctx: &Context, id: Id) -> bool {
-    let known = ctx.data(|d| d.get_temp::<KitWindows>(Id::new("camcraft-kit-windows"))).unwrap_or_default();
+    let known = ctx.data(|d| d.get_temp::<KitWindows>(Id::unique("camcraft-kit-windows"))).unwrap_or_default();
     let me = LayerId::new(Order::Middle, id);
     ctx.memory(|m| {
         if m.top_modal_layer().is_some() {

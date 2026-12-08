@@ -49,7 +49,7 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
     }
     let _span = crate::frame_cost::span("ui/tips");
     // #5958: the kit's window; its body scrolls, its title row closes it.
-    let closed = super::kit_window::closable(ctx, egui::Id::new("help-tips"), ("help", "Tips"), 500.0, |ui| {
+    let closed = super::kit_window::closable(ctx, egui::Id::unique("help-tips"), ("help", "Tips"), 500.0, |ui| {
         match tips::all() {
             Ok(tips) => {
                 for tip in tips {
@@ -78,7 +78,7 @@ fn shortcuts_window(ctx: &egui::Context, state: &mut State) {
     }
     let closed = super::kit_window::closable(
         ctx,
-        egui::Id::new("help-shortcuts"),
+        egui::Id::unique("help-shortcuts"),
         ("help", "Keyboard shortcuts"),
         380.0,
         |ui| {

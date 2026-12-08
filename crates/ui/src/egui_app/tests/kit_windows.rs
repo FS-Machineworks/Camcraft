@@ -9,6 +9,7 @@
 
 use super::*;
 use egui::accesskit::Role;
+use egui_kittest::kittest::NodeT;
 
 type H = Harness<'static, ShellUi>;
 

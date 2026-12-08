@@ -7,6 +7,7 @@
 
 use super::settings::{open_editor, settle, setup_harness};
 use super::*;
+use egui_kittest::kittest::NodeT;
 
 const TITLE: &str = "Set API key";
 const DRAFT: &str = "placeholder-window-not-a-key";
