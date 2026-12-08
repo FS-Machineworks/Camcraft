@@ -299,8 +299,6 @@ mod do_not_touch;
 mod do_not_touch_engrave;
 // #3335: real viewport clicks into the "Do not touch" group.
 mod do_not_touch_click;
-// #6098: Pick holes takes real viewport clicks in Models mode.
-mod hole_pick_click;
 // #371: the tool editor's Body section.
 mod tool_body;
 mod tool_body_assembly;

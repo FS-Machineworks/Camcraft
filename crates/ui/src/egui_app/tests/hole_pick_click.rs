@@ -13,7 +13,7 @@ use camcraft_app::commands::{AddTool, CreateOperation};
 use camcraft_app::drilling::Hole;
 use camcraft_app::operation::KindInfo;
 
-use super::*;
+use super::super::*;
 use crate::egui_app::op_tabs::SEC_GEO;
 use crate::hole_pick::PICK_HOLES;
 use crate::interact::Mods;
