@@ -163,10 +163,23 @@ pub(super) fn refused(state: &State, cmd: &CommandKind) -> Option<&'static str> 
     state.browser_build.then(|| crate::browser_files::refusal(cmd, false)).flatten()
 }
 
+/// A row that needs a second pick: a tool's Delete, and "Stop using as
+/// fixture" (it leaves the workholding and the fixture collision check). The
+/// kit's first Enter picks the first live row, so a decision there must not
+/// run on it. Returns the name that the arm is kept under.
+pub(super) fn decision<'a>(target: &'a TreeMenuTarget, cmd: &CommandKind) -> Option<&'a str> {
+    match (target, cmd) {
+        (TreeMenuTarget::Tool { name, .. }, CommandKind::DeleteTool(_)) | (TreeMenuTarget::Model { name, .. }, CommandKind::UntagFixture(_)) => {
+            Some(name)
+        }
+        _ => None,
+    }
+}
+
 /// Act on the item `id` (the row's index in `menu_rows`): queue its
-/// command. A tool's Delete needs a second pick (its first pick arms it),
-/// so that Enter on a fresh menu never deletes. Returns `true` when the
-/// menu closes.
+/// command. A decision row (`decision`) needs a second pick: its first pick
+/// arms it, so that Enter on a fresh menu never answers it. Returns `true`
+/// when the menu closes.
 pub(super) fn pick(state: &mut State, target: &TreeMenuTarget, id: &str) -> bool {
     let Some((_, Some(cmd))) = id.parse::<usize>().ok().and_then(|k| menu_rows(state, target).into_iter().nth(k)) else {
         return true;
@@ -174,8 +187,8 @@ pub(super) fn pick(state: &mut State, target: &TreeMenuTarget, id: &str) -> bool
     if refused(state, &cmd).is_some() {
         return false;
     }
-    if let (TreeMenuTarget::Tool { name, .. }, CommandKind::DeleteTool(_)) = (target, &cmd) {
-        let arm = (name.clone(), super::tree_menu::MENU_DELETE);
+    if let Some(name) = decision(target, &cmd) {
+        let arm = (name.to_owned(), super::tree_menu::MENU_DELETE);
         if state.retype_confirm.as_ref() != Some(&arm) {
             state.retype_confirm = Some(arm);
             return false;

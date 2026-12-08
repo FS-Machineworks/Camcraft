@@ -66,6 +66,11 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
     let mut kit = std::mem::take(&mut state.browser);
     let (drawn, acts) = browser_kit::show_with_menus(ui, &mut kit, &rows, &leaves, &setups, icons, &|ix| super::browser_menu::items(state, &leaves, ix));
     state.browser = kit;
+    // An armed second pick (a retype, a Delete) lives only while the kit
+    // menu it was armed in stays open: Escape or a click outside clears it.
+    if !drawn.menu_open {
+        state.retype_confirm = None;
+    }
     let rename_row = super::model_group_menu::tree_rename(ui, state, &drawn, &leaves);
     for act in acts {
         // The row under the name field takes no click of its own.

@@ -46,12 +46,10 @@ pub(super) fn items(state: &State, leaves: &[Leaf], ix: usize) -> Vec<Item> {
             .map(|(k, (text, cmd))| {
                 let Some(cmd) = cmd else { return Item::heading(&text) };
                 let why = fixture_menu::refused(state, &cmd).map(str::to_owned);
-                let delete = matches!((&target, &cmd), (TreeMenuTarget::Tool { .. }, crate::state::CommandKind::DeleteTool(_)));
-                let armed = delete
-                    && matches!((&target, &state.retype_confirm),
-                        (TreeMenuTarget::Tool { name, .. }, Some((n, c))) if n == name && *c == tree_menu::MENU_DELETE);
+                let decision = fixture_menu::decision(&target, &cmd);
+                let armed = decision.is_some_and(|name| matches!(&state.retype_confirm, Some((n, c)) if n == name && *c == tree_menu::MENU_DELETE));
                 let text = if armed { format!("Confirm {}", text.to_lowercase()) } else { text };
-                Item::action(&k.to_string(), &text, "").off_because(why).keep_open(delete && !armed)
+                Item::action(&k.to_string(), &text, "").off_because(why).keep_open(decision.is_some() && !armed)
             })
             .collect(),
     }
@@ -61,6 +59,11 @@ pub(super) fn items(state: &State, leaves: &[Leaf], ix: usize) -> Vec<Item> {
 /// second pick leaves the menu target as it is.
 pub(super) fn pick(state: &mut State, leaves: &[Leaf], ix: usize, id: &str) {
     let Some(target) = target_of(leaves, ix) else { return };
+    // The kit also opens a menu on a press that is no click, which raises no
+    // `Act::Menu`: the pick makes the row's setup the active one itself.
+    if let Some(Leaf::SetupOps(setup) | Leaf::Page(setup, SetupPage::Fixtures)) = leaves.get(ix) {
+        super::browser_pane::focus(state, setup);
+    }
     let closed = match &target {
         TreeMenuTarget::Operation(_) | TreeMenuTarget::Operations | TreeMenuTarget::Entry(_) => {
             match id.parse::<usize>() {

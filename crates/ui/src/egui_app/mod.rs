@@ -47,7 +47,6 @@ mod report;
 // #2744: the shared report names each path by its last component only.
 mod report_scrub;
 mod status_alert;
-
 mod stock_info;
 mod browser_open;
 mod donate;
