@@ -51,6 +51,8 @@ pub(crate) enum Fix {
     ChooseMachine(String),
     /// Bring the "Post refused" window to the front.
     ShowRefusal,
+    /// Select the fixture, whose page says how its steel is judged.
+    ShowFixture(String),
 }
 
 impl Fix {
@@ -62,6 +64,7 @@ impl Fix {
             Fix::Open(_) => "Show warnings",
             Fix::ChooseMachine(_) => "Choose machine",
             Fix::ShowRefusal => "Show refusal",
+            Fix::ShowFixture(_) => "Show fixture",
         }
     }
 }
@@ -80,7 +83,7 @@ impl IssueRow {
     pub(crate) fn operation(&self) -> Option<&str> {
         match &self.fix {
             Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
-            Fix::ChooseMachine(_) | Fix::ShowRefusal => None,
+            Fix::ChooseMachine(_) | Fix::ShowRefusal | Fix::ShowFixture(_) => None,
         }
     }
 }
@@ -93,6 +96,7 @@ impl IssueRow {
             Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
             Fix::ChooseMachine(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
+            Fix::ShowFixture(n) => Some(n),
         }
     }
 
@@ -161,6 +165,22 @@ fn setup_rows(state: &State, out: &mut Vec<IssueRow>) {
     }
 }
 
+/// The rows of the fixtures that the gate judges by their bounding box
+/// (#6185): the Browser row says only "box only", and the reason is here,
+/// once. A fixture with a closed mesh is no issue.
+fn fixture_rows(state: &State, out: &mut Vec<IssueRow>) {
+    let states = state.fixture_mesh_states();
+    let mut boxed: Vec<_> = states
+        .iter()
+        .filter(|(_, m)| matches!(m, camcraft_app::fixture_view::MeshState::BoxOnly(_)))
+        .collect();
+    boxed.sort_by(|a, b| a.0.cmp(b.0));
+    for (name, mesh) in boxed {
+        let cause = format!("{name} is {}.", mesh.detail());
+        out.push(row(Level::Note, cause, Fix::ShowFixture(name.clone())));
+    }
+}
+
 /// The row of a refused post, while its window stands.
 fn refusal_row(state: &State) -> Option<IssueRow> {
     let r = state.post_refusal.as_ref()?;
@@ -184,6 +204,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
         }
     }
     setup_rows(state, &mut out);
+    fixture_rows(state, &mut out);
     out.sort_by_key(|r| r.level);
     out
 }

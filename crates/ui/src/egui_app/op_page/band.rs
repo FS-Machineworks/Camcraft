@@ -10,9 +10,6 @@
 
 use egui::{Label, RichText, ScrollArea, Sense, Ui, Vec2};
 
-use camcraft_app::model;
-use camcraft_app::operation;
-
 use crate::operation_state::{OperationState, Word};
 use crate::state::State;
 
@@ -44,10 +41,8 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
         Word::Review if count.is_empty() => format!("{moves} moves \u{b7} entry notes to review"),
         Word::Review => format!("{moves} moves \u{b7} {count}"),
         Word::Stale => {
-            let reason = model::find_by_name(&state.world, target)
-                .and_then(|e| operation::stale_reason(&state.world, &e))
-                .unwrap_or_else(|| "inputs moved since generation".to_owned());
-            format!("{reason} \u{b7} {moves} moves cached, not current{tail}")
+            // #6185: the reason is in the Issues card, once.
+            format!("{moves} moves cached, not current{tail}")
         }
         // #6006: a refusal's reason is in the Issues card, once; the page
         // keeps the word and the link.

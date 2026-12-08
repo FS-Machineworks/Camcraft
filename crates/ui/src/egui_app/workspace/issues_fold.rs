@@ -16,6 +16,7 @@ use solidcraft_panel_layout::Mutation;
 use solidcraft_ui_kit::{StatusAction, StatusItem, StatusKind, StatusPresentation};
 
 use super::engine::{self, Engine};
+use super::issues_tip;
 use super::places;
 use crate::egui_app::issues_card;
 use crate::egui_app::shell::Tab;
@@ -139,6 +140,9 @@ pub(super) fn pill(ui: &mut egui::Ui, engine: &mut Engine, state: &mut State, st
     {
         ctx.data_mut(|d| d.insert_temp(size_key(), drawn.size()));
         ctx.request_repaint();
+    }
+    if let Some(drawn) = solidcraft_ui_registry::rect_of("viewport_status:row") {
+        issues_tip::show(&ctx, drawn, &issues_tip::text(&issues_card::rows::collect(state)));
     }
     if unfold {
         places::show(engine, &Tab::Issues)?;

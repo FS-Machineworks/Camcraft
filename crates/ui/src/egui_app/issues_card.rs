@@ -184,6 +184,7 @@ fn hover(fix: &Fix) -> String {
         Fix::Open(n) => format!("Open {n}"),
         Fix::ChooseMachine(_) => "Open the setup's Machine page".to_owned(),
         Fix::ShowRefusal => "Show the Post refused window".to_owned(),
+        Fix::ShowFixture(n) => format!("Open {n} to see how its steel is judged"),
     }
 }
 
@@ -196,6 +197,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             state.pending.push_back(CommandKind::Select(Some(name)));
         }
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
+        Fix::ShowFixture(name) => actions::target(state, UiTarget::Model(name)),
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {
                 refusal.recall();

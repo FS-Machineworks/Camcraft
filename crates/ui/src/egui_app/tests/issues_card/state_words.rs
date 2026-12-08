@@ -1,0 +1,85 @@
+//! #6185: a state shows as one word, and its reason is only in the Issues
+//! card. The Stale band keeps no reason; every reason that the band lost is
+//! a row of the card; the pill's hover tooltip says the card's text, and
+//! AccessKit and the keyboard reach the same text.
+//! Gate map: covers ui::egui_app::op_page (band), ui::egui_app::issues_card
+//! (rows) and ui::egui_app::workspace (issues_tip).
+//! Provenance: our own tests over our own UI; no HSMWorks material.
+
+use egui_kittest::kittest::{NodeT, Queryable};
+
+use super::super::pane_fold::seeded;
+use super::*;
+use crate::egui_app::op_page;
+use crate::egui_app::workspace::issues_tip;
+use crate::operation_state::{OperationState, Word};
+
+const STALE_FALLBACK: &str = "inputs moved since generation";
+
+/// The stale Contour1 of the seed: the reason as the card words it, the
+/// band's sub line and the page's status line.
+fn stale_case() -> (H, String, String, String) {
+    let mut h = seeded();
+    make_stale(&mut h);
+    let st = &h.state().state;
+    let e = model::find_by_name(&st.world, "Contour1").expect("the seed's op");
+    let why = camcraft_app::operation::stale_reason(&st.world, &e).unwrap_or_else(|| "its inputs changed".to_owned());
+    let os = OperationState::of(&st.world, &e);
+    assert_eq!(os.word, Word::Stale);
+    let (line, tone, details) = op_page::status_text(st, "Contour1");
+    let sub = op_page::band_of(st, "Contour1", &os, tone, details).sub;
+    (h, why, sub, line)
+}
+
+/// The band and the status line say that the path is stale and how much is
+/// cached, not why. The card says why, once.
+#[test]
+fn the_stale_band_shows_no_reason_and_the_card_shows_it() {
+    let (h, why, sub, line) = stale_case();
+    for text in [&sub, &line] {
+        assert!(!text.contains(&why), "no stale reason on the page: {text}");
+        assert!(!text.contains(STALE_FALLBACK), "no stale reason on the page: {text}");
+    }
+    assert!(line.starts_with("Stale"), "the word stays: {line}");
+    assert!(sub.contains("moves cached, not current"), "the facts stay: {sub}");
+    let row = rows_of(&h).into_iter().find(|r| r.level == Level::Stale).expect("a stale row");
+    assert!(row.cause.contains(&why), "the card keeps the reason: {}", row.cause);
+}
+
+/// The pill's tooltip has the card's text, line for line, on hover.
+#[test]
+fn the_pill_hover_shows_the_card_text() {
+    let mut h = seeded();
+    h.ctx.all_styles_mut(|s| {
+        s.interaction.tooltip_delay = 0.0;
+        s.interaction.show_tooltips_only_when_still = false;
+    });
+    make_stale(&mut h);
+    let rows = rows_of(&h);
+    assert!(rows.iter().any(|r| r.level == Level::Stale), "a stale row");
+    let pill = pill::issues_pill(&h).expect("the Issues pill");
+    h.hover_at(egui::pos2(0.0, 0.0));
+    h.run_steps(3);
+    assert!(h.query_by_label_contains(&rows[0].cause).is_none(), "no tooltip away from the pill");
+    h.hover_at(pill.center());
+    h.run_steps(4);
+    for r in &rows {
+        assert!(h.query_by_label_contains(&r.cause).is_some(), "the tooltip says: {}", r.cause);
+    }
+}
+
+/// AccessKit and the keyboard: the pill's node carries the same text as its
+/// description, and focus shows the tooltip.
+#[test]
+fn the_pill_description_and_focus_carry_the_card_text() {
+    let mut h = seeded();
+    make_stale(&mut h);
+    let tip = issues_tip::text(&rows_of(&h));
+    assert!(!tip.is_empty());
+    let node = h.get_by_label(issues_tip::NAME);
+    assert_eq!(node.accesskit_node().description().as_deref(), Some(tip.as_str()), "the same text, as the description");
+    node.focus();
+    h.run_steps(4);
+    let first = rows_of(&h)[0].cause.clone();
+    assert!(h.query_by_label_contains(&first).is_some(), "focus shows the tooltip");
+}
