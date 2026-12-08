@@ -1,6 +1,6 @@
 //! Browser file-menu structural checks for #1431.
 //! Provenance: our own tests over our own shell; no vendor material.
-//! Gate map (M4.4): covers ui::egui_app::theme_drop, ui::egui_app::fixture_menu.
+//! Gate map (M4.4): covers ui::egui_app::panes::theme_door, ui::egui_app::fixture_menu.
 
 use super::*;
 

@@ -8,6 +8,8 @@ use crate::state::SetupPage;
 use camcraft_app::commands::{color_vision_of, theme_of};
 use camcraft_app::schema::ColorVision;
 
+mod theme_menu;
+
 #[test]
 fn the_stock_page_has_no_machine_post_or_theme_controls() {
     let mut harness = shell_harness();
