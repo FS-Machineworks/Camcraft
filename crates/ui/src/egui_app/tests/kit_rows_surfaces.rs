@@ -91,9 +91,9 @@ fn fold(h: &mut H, taper: &str) {
 /// The kit row whose name starts with `name` (a row carries a selected
 /// state; a clickable cell does not). Its name is "name (id)" when two
 /// library parts share the name.
-fn row_named<'a>(h: &'a H, name: &str) -> egui_kittest::Node<'a> {
+fn row_named<'a>(h: &'a H, name: &'a str) -> egui_kittest::Node<'a> {
     let mut rows = library_window(h)
-        .query_all_by(|n| n.role() == Role::Button && n.label().is_some_and(|l| l.starts_with(name)) && n.is_selected().is_some());
+        .query_all_by(move |n| n.role() == Role::Button && n.label().is_some_and(|l| l.starts_with(name)) && n.is_selected().is_some());
     rows.next().unwrap_or_else(|| panic!("a kit row is named {name:?}"))
 }
 

@@ -31,8 +31,8 @@ struct Probe {
 
 /// The kit row named `name`: the row button carries a selected state,
 /// a clickable cell does not.
-fn row_of<'a>(h: &'a Harness<'static, Probe>, name: &str) -> egui_kittest::Node<'a> {
-    let mut rows = h.query_all_by(|n| n.role() == Role::Button && n.label().as_deref() == Some(name) && n.is_selected().is_some());
+fn row_of<'a>(h: &'a Harness<'static, Probe>, name: &'a str) -> egui_kittest::Node<'a> {
+    let mut rows = h.query_all_by(move |n| n.role() == Role::Button && n.label().as_deref() == Some(name) && n.is_selected().is_some());
     match (rows.next(), rows.next()) {
         (Some(r), None) => r,
         _ => panic!("one kit row is named {name:?}"),
