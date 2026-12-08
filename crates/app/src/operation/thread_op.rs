@@ -160,6 +160,30 @@ pub(super) fn kernel_params(tool: &Tool, params: &OpParams, hl: &ResolvedHeights
     })
 }
 
+/// #6125: every stepped hole of an internal Thread `params` resolved
+/// against the model `facets` ([`machining2d::resolve_thread_steps`]):
+/// its entry moves down to the top of its narrow bore and it is no
+/// longer stepped, so the kernel, the crest rims and the solid law's
+/// grant all read the thread where it is cut. A refusal by name when the
+/// thread cannot be cut below its step; nothing changes otherwise.
+pub(super) fn resolve_steps(facets: &[Triangle], tool: &Tool, params: &mut OpParams, hl: &ResolvedHeights) -> Result<(), GenError> {
+    let OpParams::Thread { holes, external: false, .. } = &*params else {
+        return Ok(());
+    };
+    if !holes.iter().any(|h| h.stepped) {
+        return Ok(());
+    }
+    let mut plan = kernel_params(tool, params, hl)?;
+    machining2d::resolve_thread_steps(facets, &mut plan)?;
+    if let OpParams::Thread { holes, .. } = params {
+        for (h, k) in holes.iter_mut().zip(&plan.holes).filter(|(h, _)| h.stepped) {
+            h.entry_z = k.top_z;
+            h.stepped = false;
+        }
+    }
+    Ok(())
+}
+
 /// Whether every threaded hole of `plan` is a round wall in the part
 /// (#894 x #1205): its wall facets the crests can reach (to the major
 /// circle, plus [`verify::WALL_SAG`]) over the thread's span read as a

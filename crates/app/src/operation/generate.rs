@@ -413,6 +413,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let (region, path, relief_zones, turn_note, thread_round, mut broke, lk) = match (|| -> Result<_, GenError> {
     let stock_region = &stock_region_gen;
     let m_gen = material_local.as_ref().unwrap_or(&material);
+    // #6125: a thread under a counterbore starts at its step floor - the
+    // kernel, the crest rims and the solid law's grant all read it there.
+    super::thread_op::resolve_steps(&m_gen.facets, &tool, &mut params, &hl)?;
 
     // The area controls (M11.5): the region every arm takes is the
     // controlled one, resolved here once into the slot `region_for_job`
