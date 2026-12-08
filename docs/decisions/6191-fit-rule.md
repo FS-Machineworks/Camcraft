@@ -14,8 +14,13 @@ that no scroll brings whole into view fails.
   view with the AccessKit `ScrollIntoView` action (kittest
   `scroll_to_me`, what a user does with the wheel) and asserts that a copy
   of it stands whole in the room (the Properties leaf, the screen, or a
-  window rect) and on the screen. Two tests pin the helper: a scrolled
-  button passes, and a button below the window with no scroll fails.
+  window rect), on the screen and inside egui's clip (its interact rect
+  holds its whole rect, so a scroll area or a footer band cannot cut it).
+  `Which::Lowest` and a role pick one copy of a shared name (the footer
+  Close, the climb check box). Three tests pin the helper: a scrolled
+  button passes; a button below the window with no scroll, and a button
+  on the screen but clipped, fail. Chosen over a hover hit-test: the
+  interact rect is egui's own clipped hit area, and it needs no pointer.
 - The page law `assert_page_layout` keeps its order and its "across the
   leaf" checks. It loses "starts above the leaf's bottom" (the no-scroll
   pin). Each page test adds `assert_page_reachable` for its actions.
