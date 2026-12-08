@@ -56,12 +56,10 @@ fn a_taper_heading_folds_its_holders() {
     let before = calm(&h);
     let has = |h: &H, label: &str| library_window(h).query_all_by_label(label).next().is_some();
     assert!(has(&h, "CAT40 ER32"), "the CAT40 holders show");
-    library_window(&h).get_by_role_and_label(Role::DisclosureTriangle, "CAT40").click();
-    h.run_steps(3);
+    fold(&mut h, "CAT40");
     assert!(!has(&h, "CAT40 ER32"), "the folded taper hides its holders");
     assert!(has(&h, "BT30 ER20"), "another taper keeps its holders");
-    library_window(&h).get_by_role_and_label(Role::DisclosureTriangle, "CAT40").click();
-    h.run_steps(3);
+    fold(&mut h, "CAT40");
     assert!(has(&h, "CAT40 ER32"), "the taper opens again");
     assert_eq!(calm(&h), before, "a fold lands no command and queues none");
 }
@@ -82,6 +80,23 @@ fn enter_on_a_focused_holder_row_opens_it() {
     assert_eq!(calm(&h), before, "opening a holder lands no command");
 }
 
+/// Focus a taper heading (it may be below the fold of the list) and
+/// press Enter on it.
+fn fold(h: &mut H, taper: &str) {
+    library_window(h).get_by_role_and_label(Role::DisclosureTriangle, taper).focus();
+    h.run_steps(2);
+    enter(h);
+}
+
+/// The kit row whose name starts with `name` (a row carries a selected
+/// state; a clickable cell does not). Its name is "name (id)" when two
+/// library parts share the name.
+fn row_named<'a>(h: &'a H, name: &str) -> egui_kittest::Node<'a> {
+    let mut rows = library_window(h)
+        .query_all_by(|n| n.role() == Role::Button && n.label().is_some_and(|l| l.starts_with(name)) && n.is_selected().is_some());
+    rows.next().unwrap_or_else(|| panic!("a kit row is named {name:?}"))
+}
+
 /// Enter on a focused library component row picks it (the buttons then
 /// act on it); the pick is view state.
 #[test]
@@ -90,13 +105,12 @@ fn enter_on_a_focused_component_row_picks_it() {
     let mut h = shell(&dir);
     open_library(&mut h);
     let before = calm(&h);
-    library_window(&h).get_by_role_and_label(Role::Button, "BT40 ER32").focus();
+    row_named(&h, "BT40 ER32").focus();
     h.run_steps(2);
     enter(&mut h);
     let picked = h.state().state.tool_library.as_ref().and_then(|v| v.components.selected.clone());
     assert_eq!(picked.as_deref(), Some("builtin:holder:BT40 ER32"), "the row is picked");
-    let row = library_window(&h).get_by_role_and_label(Role::Button, "BT40 ER32");
-    assert_eq!(row.accesskit_node().is_selected(), Some(true), "the picked row is the kit's selected row");
+    assert_eq!(row_named(&h, "BT40 ER32").accesskit_node().is_selected(), Some(true), "the picked row is the kit's selected row");
     assert_eq!(calm(&h), before, "a pick lands no command");
     let _ = std::fs::remove_dir_all(&dir);
 }

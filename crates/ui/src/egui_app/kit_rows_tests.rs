@@ -20,16 +20,33 @@ fn sections() -> Vec<Section> {
     ]
 }
 
-/// The picked id of the last frame, and the selected id.
+/// The picked id of the last frame, the selected id, and whether the
+/// kit's weight faces are installed (they bind on the next frame).
 #[derive(Default)]
 struct Probe {
     picked: Option<String>,
     selected: Option<String>,
+    faces: bool,
+}
+
+/// The kit row named `name`: the row button carries a selected state,
+/// a clickable cell does not.
+fn row_of<'a>(h: &'a Harness<'static, Probe>, name: &str) -> egui_kittest::Node<'a> {
+    let mut rows = h.query_all_by(|n| n.role() == Role::Button && n.label().as_deref() == Some(name) && n.is_selected().is_some());
+    match (rows.next(), rows.next()) {
+        (Some(r), None) => r,
+        _ => panic!("one kit row is named {name:?}"),
+    }
 }
 
 fn harness(height: f32, sections: Vec<Section>) -> Harness<'static, Probe> {
     Harness::builder().with_size(egui::vec2(520.0, height)).build_ui_state(
         move |ui, p: &mut Probe| {
+            if !std::mem::replace(&mut p.faces, true) {
+                solidcraft_ui_kit::type_face::install_weight_families(ui.ctx());
+                ui.ctx().request_repaint();
+                return;
+            }
             egui::ScrollArea::vertical().show(ui, |ui| {
                 let spec = Spec { id: "t", heads: &HEADS, selected: p.selected.as_deref(), hint: "open this row", empty: "No rows." };
                 if let Some(id) = rows(ui, &spec, &sections) {
@@ -51,10 +68,8 @@ fn the_heads_show_and_each_row_is_a_button_named_by_its_record() {
     for head in HEADS {
         assert!(h.query_by_label(head).is_some(), "the head {head:?} shows");
     }
-    let second = h.get_by_role_and_label(Role::Button, "Second");
-    assert!(second.accesskit_node().is_selected() == Some(true), "the selected id is the selected row");
-    let first = h.get_by_role_and_label(Role::Button, "First");
-    assert!(first.accesskit_node().is_selected() != Some(true), "another row is not selected");
+    assert_eq!(row_of(&h, "Second").accesskit_node().is_selected(), Some(true), "the selected id is the selected row");
+    assert_eq!(row_of(&h, "First").accesskit_node().is_selected(), Some(false), "another row is not selected");
 }
 
 /// A click on a row gives its id to the caller; so does Enter on the
@@ -63,11 +78,11 @@ fn the_heads_show_and_each_row_is_a_button_named_by_its_record() {
 fn a_click_or_enter_on_a_row_picks_its_id() {
     let mut h = harness(600.0, sections());
     h.run();
-    h.get_by_role_and_label(Role::Button, "Second").click();
+    row_of(&h, "Second").click();
     h.run();
     assert_eq!(h.state().picked.as_deref(), Some("id:2"), "a click picks the row");
     h.state_mut().picked = None;
-    h.get_by_role_and_label(Role::Button, "First").focus();
+    row_of(&h, "First").focus();
     h.run_steps(2);
     h.event(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
     h.run_steps(2);
@@ -98,7 +113,7 @@ fn rows_that_share_a_name_are_told_apart_by_their_id() {
     let mut h = harness(400.0, vec![Section::plain(vec![row("id:a", "Same"), row("id:b", "Same"), row("id:c", "Other")])]);
     h.run();
     assert!(h.query_by_label("Same (id:a)").is_some() && h.query_by_label("Same (id:b)").is_some(), "both rows have their own name");
-    assert!(h.query_by_role_and_label(Role::Button, "Other").is_some(), "a unique name stays as it is");
+    let _ = row_of(&h, "Other");
 }
 
 /// With no row, the table says its empty text.
@@ -117,8 +132,8 @@ fn a_focused_row_below_the_fold_is_scrolled_into_view() {
     h.run();
     let view = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(520.0, 140.0));
     let last = || "Row 11";
-    assert!(!view.contains(h.get_by_role_and_label(Role::Button, last()).rect().center()), "the last row starts below the fold");
-    h.get_by_role_and_label(Role::Button, last()).focus();
+    assert!(!view.contains(row_of(&h, last()).rect().center()), "the last row starts below the fold");
+    row_of(&h, last()).focus();
     h.run_steps(10);
-    assert!(view.contains(h.get_by_role_and_label(Role::Button, last()).rect().center()), "the focused row scrolled into view");
+    assert!(view.contains(row_of(&h, last()).rect().center()), "the focused row scrolled into view");
 }
