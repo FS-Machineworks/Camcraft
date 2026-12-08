@@ -9,6 +9,8 @@ Chosen: four windows draw through the kit `Window` (`solidcraft_ui_kit::Window`)
 - The API key entry is a kit window with `fields`: Enter belongs to the key field and never saves. Save key (primary, disabled while a check runs) and Cancel key entry stand in the kit footer. Escape, the title row's close and Cancel key entry drop the draft and store nothing. Tests: `ai_chat::key_window`.
 - The title "Set API key..." is now "Set API key": the window title names the window; the ellipsis stays on the button that opens it.
 - The close button's AccessKit name is "Close" through the one catalog `layout/kit_text.rs` (`ui.close`). The hunk is the same as in #6158, so the two merge cleanly in either order.
+- Help text wraps to the window's width (`kit_window::wrap_text`): the kit's scope cuts a long line with an ellipsis, which suits its compact rows but hides most of a tip. Test: `a_long_tip_wraps_inside_the_window_and_is_not_cut`.
+- The AI pane draws inside a surface whose labels are already translated, so the key window opens a `solidcraft_ui_text::catalog_labels()` scope (the kit's own call for embedded content); without it the title row's close reads `ui.close`.
 - The windows have the kit's fixed width (500, 380, 420 and 440 points as before, in kit card units) and are not resizable; they are movable.
 
 Not moved in this part (named in the PR): the G-code viewer and the machine editor (resizable windows with their own scroll areas, the gap of part 2), the tool shape editor, the fixture library modal and its two inline confirms, the two guided-setup wizards (the pinned kit has no public modal `Window` for a form), and the windows that open PRs hold: Post refused and Report an issue (#6153), Settings (#6058), the tool library (#6158).
