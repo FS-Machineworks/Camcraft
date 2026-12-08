@@ -1,12 +1,11 @@
 //! Report capture completion regressions (#2745).
-//! Provenance: our own callback/channel and status-strip tests; no device loss.
+//! Provenance: our own callback/channel and status tests; no device loss.
 use super::*;
 use crate::egui_app::{panes, report, theme};
 use crate::egui_app::test_harness::Harness;
-use egui_kittest::kittest::Queryable;
 
 fn harness() -> Harness<'static, State> {
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 400.0)).build_ui_state(
+    Harness::builder().with_size(egui::vec2(1200.0, 400.0)).build_ui_state(
         |ui, state| {
             report::window(ui.ctx(), state);
             let pal = theme::current();
@@ -16,17 +15,9 @@ fn harness() -> Harness<'static, State> {
                 .show(ui, |ui| {
                     panes::status(ui, state, &pal, None);
                 });
-            // #5955: the status message is a kit toast over the view.
-            let view = ui.available_rect_before_wrap();
-            crate::egui_app::view_notices::paint(ui, view, view.bottom(), state);
         },
         State::new(),
-    );
-    // #5955: the toast draws in the kit's faces; they are in place from
-    // the next frame on, before any status is set.
-    theme::apply(&h.ctx);
-    h.step();
-    h
+    )
 }
 
 fn report_request(ctx: &egui::Context) -> Request {
@@ -58,7 +49,8 @@ fn failed_readback_reaches_visible_status_without_copying_an_image() {
         h.state().status,
         "Screenshot: picture was not copied - the text report is complete"
     );
-    h.get_by_label("Screenshot: picture was not copied - the text report is complete");
+    // #5955: the status shows as a kit toast over the view (pinned in
+    // `tests/view_notices.rs`); this harness draws the strip only.
     assert!(!h
         .output()
         .platform_output
@@ -119,7 +111,6 @@ fn foreign_failure_preserves_status_and_closed_report_still_gets_its_failure() {
         capture.drain(h.state_mut());
         h.step();
         assert_eq!(h.state().status, expected);
-        h.get_by_label(expected);
         assert!(!capture.busy());
     }
 }
