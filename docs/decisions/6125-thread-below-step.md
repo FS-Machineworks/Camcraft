@@ -19,4 +19,4 @@ The kept-path re-judge (`kept_rejudge::thread_round`) runs the same step resolut
 - The tap-drill gouge: a drill wider than a hole modelled at the minor diameter. That is a policy choice that went to the maintainer (#6125).
 - An 82-degree countersink (half angle under 45 degrees) is not recognised as a hole at all: the cone facets fail the circle fit. A 90-degree countersink is a cap to recognition and threads clean (pinned). The 82-degree case is filed as a follow-up.
 
-**Cost to change.** The resolution is one module (`crates/motion/src/machining2d/thread_step.rs`) with one call in generate and one in kept_rejudge. A later saved step field would replace `narrow_top` only.
+**Cost to change.** The resolution is one module (`crates/motion/src/machining2d/thread_step.rs`) plus `thread_op::resolve_steps`, which writes the resolved entry into the operation's working params, with one call in generate and one in kept_rejudge. A later saved step field would replace `narrow_top` only.
