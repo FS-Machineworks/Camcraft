@@ -143,8 +143,8 @@ fn seen_whole<S>(h: &Harness<'_, S>, id: NodeId, label: &str, room: egui::Rect) 
         // egui swaps the passes at the end of a frame: `prev_pass` is the frame just drawn.
         find(&v.prev_pass.widgets)
     });
-    // A node with no widget rect (a window's own node) is judged by its rect.
-    clip.is_none_or(|ir| ir.expand(1.0).contains_rect(r))
+    // A node with no widget rect of the frame just drawn is not shown: it fails.
+    clip.is_some_and(|ir| ir.expand(1.0).contains_rect(r))
 }
 
 /// The rule itself: a button deep in a scrolled body is reachable (the
@@ -183,6 +183,8 @@ fn a_button_below_the_window_with_no_scroll_fails_the_rule() {
 /// The rule itself: a primary action on the screen but cut by a clip rect
 /// (as a footer band or a short scroll area cuts a body) is not reachable
 /// when no scroll can bring it whole into view, and the helper fails it.
+/// The button's rect is whole on the screen, so only the clip check can
+/// fail it: the geometry check alone would pass it.
 #[test]
 #[should_panic(expected = "#6191 rule")]
 fn a_button_on_the_screen_but_clipped_fails_the_rule() {
@@ -193,6 +195,8 @@ fn a_button_on_the_screen_but_clipped_fails_the_rule() {
     });
     h.run_steps(2);
     let screen = h.ctx.content_rect();
-    assert!(screen.contains_rect(h.get_by_label("Clipped apply").rect()), "the test button is on the screen");
+    let button = h.get_by_label("Clipped apply").rect();
+    assert!(screen.contains_rect(button), "the test button is on the screen");
+    assert!(button.top() > 100.0, "the test button lies under the 100 px clip");
     assert_reachable(&mut h, "clipped body", screen, &["Clipped apply"]);
 }
