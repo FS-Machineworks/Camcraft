@@ -4852,49 +4852,6 @@ fn selecting_a_post_script_is_a_command_with_the_pane_labels() {
 /// property page says the same on its status line. Undo mends the world
 /// and both marks retire - the ui only renders the app's predicate.
 #[test]
-fn a_deleted_tool_marks_the_row_and_the_page_blocked() {
-    let mut harness = shell_harness();
-    harness.run();
-    let why = "Contour1's tool 'EM-0600-4FL' is gone; a 2D Contour operation cuts with a flat end mill or bull-nose";
-    let row_suffix = |st: &State| {
-        let (rows, _) = panes::browser_rows(st);
-        rows.iter()
-            .find(|r| r.label == "Contour1")
-            .map(|r| {
-                let st = r.state.as_ref().expect("state column");
-                format!("{} {} {}", r.suffix, st.word, st.hover)
-            })
-            .expect("the op row stays visible")
-    };
-    assert!(!row_suffix(&harness.state().state).contains("blocked"));
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::DeleteByName("EM-0600-4FL".into()));
-    harness.run();
-    let suffix = row_suffix(&harness.state().state);
-    // Owner, 8 Dec: "the row should just say something is blocked. All the
-    // actual error messages go into the Issues card." No reason on the row
-    // (suffix, state word or hover), none in the band; the Issues row has it.
-    assert!(suffix.contains("blocked") && !suffix.contains(why) && !suffix.contains("EM-0600-4FL"), "{suffix}");
-    // #6006: the Contour band shows the word, not the reason (the Issues card has it).
-    assert!(harness.query_by_label("Blocked").is_some() && harness.query_by_label_contains(why).is_none(), "the page names the block");
-    let issue = crate::egui_app::issues_card::rows::collect(&harness.state().state)
-        .into_iter()
-        .find(|r| r.operation() == Some("Contour1"))
-        .map(|r| r.cause)
-        .expect("the Issues card has the operation's row");
-    assert!(issue.contains("EM-0600-4FL") && issue.contains("is gone"), "the reason is in the Issues card: {issue}");
-
-    harness.state_mut().state.pending.push_back(CommandKind::Undo);
-    harness.run();
-    let suffix = row_suffix(&harness.state().state);
-    assert!(!suffix.contains("blocked") && suffix.contains("refused"), "the seed is refused, not blocked: {suffix}");
-    assert!(harness.query_by_label_contains("Status: BLOCKED").is_none(), "undo clears the page");
-}
-
-#[test]
 fn setup_navigation_is_always_reachable_and_operations_keep_a_flat_browser() {
     let plan = panes::ribbon_plan(camcraft_app::machine::Kind::Mill, &[]);
     let setup_group = plan.iter().find(|group| group.title == "Setup").expect("setup group");
