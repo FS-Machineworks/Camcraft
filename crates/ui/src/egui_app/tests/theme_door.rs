@@ -51,6 +51,7 @@ fn the_theme_door_switches_the_theme_and_undo_leaves_it() {
     harness.run();
     assert_eq!(theme_of(&harness.state().state.world), ThemeRef::Dark);
     harness.get_by_role_and_label(egui::accesskit::Role::Button, "Theme").click();
+    harness.run_steps(2);
     assert!(harness.state().state.ribbon_theme_open, "pressing the door opens its list");
     assert!(
         super::menu_acts::run_until(&mut harness, |h| h.query_by_role_and_label(egui::accesskit::Role::Button, "Browse\u{2026}").is_some()),
