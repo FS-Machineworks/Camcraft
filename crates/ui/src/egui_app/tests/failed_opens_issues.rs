@@ -10,6 +10,8 @@ use super::pane_fold::{seeded, H};
 use super::*;
 use crate::egui_app::tree_state::Tone;
 
+mod blocked;
+
 const REASON: &str = "Contour1: the test refuses it";
 
 /// Contour1's generation is refused, through a channel the test holds.
@@ -124,9 +126,9 @@ fn a_failure_reveal_keeps_the_focus_of_a_text_field() {
 }
 
 #[test]
-fn the_browser_row_tooltip_carries_no_reason() {
-    // Owner, 7 Dec: failure texts are told in the Issues card only. The
-    // failed row's tooltip and accessible value say "failed", not why.
+fn the_browser_row_tooltip_carries_the_reason() {
+    // #4480, #6006 (main's rule): the failed row's tooltip names the reason;
+    // the accessible value stays the word "failed".
     let mut h = seeded();
     refuse_contour(&mut h);
     let (rows, leaves) = panes::browser_rows(&h.state().state);
@@ -134,7 +136,7 @@ fn the_browser_row_tooltip_carries_no_reason() {
     let (row, leaf) = (&rows[ix], &leaves[ix]);
     let tip = crate::egui_app::browser_kit::row_tip(row, leaf);
     assert!(tip.starts_with("failed"), "{tip}");
-    assert!(!tip.contains("the test refuses it"), "the reason left the row: {tip}");
+    assert!(tip.contains("the test refuses it"), "the reason rides the row's tooltip: {tip}");
     let value = h.get_by_label("Browser: Contour1").value();
     assert_eq!(value.as_deref(), Some("failed"));
 }

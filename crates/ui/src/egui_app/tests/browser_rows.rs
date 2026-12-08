@@ -79,8 +79,8 @@ fn the_state_word_is_never_truncated_at_1366_and_1024() {
     for width in CARD_WIDTHS {
         // A refused row shows its mark and "Show in Issues", not the word
         // (`word_on_row`); the other words are drawn whole.
-        for word in ALL.into_iter().filter(|w| !word_on_row(Some(&row_state(*w, ""))).is_empty()) {
-            let (label_right, word_rect) = paint_one(width, row_state(word, "2D Contour"));
+        for word in ALL.into_iter().filter(|w| !word_on_row(Some(&row_state(*w, "", None))).is_empty()) {
+            let (label_right, word_rect) = paint_one(width, row_state(word, "2D Contour", None));
             assert!(word_rect.right() <= width, "{word:?} at {width}: the word ends inside the card");
             // The name took the cut: it ends before the word starts.
             assert!(label_right <= word_rect.left() + 0.5, "{word:?} at {width}: name {label_right} word {}", word_rect.left());
@@ -100,7 +100,7 @@ fn each_state_has_a_word_and_a_mark_from_operation_state() {
     ];
     for (word, text, mark) in table {
         assert_eq!(row_tag(word), text);
-        let st = row_state(word, "2D Contour");
+        let st = row_state(word, "2D Contour", None);
         assert_eq!((st.word, status_of(st.tone)), (text, mark));
     }
     // The seed's row reads the same word as OperationState says.
@@ -145,11 +145,11 @@ fn the_setup_hint_shows_while_the_program_has_no_operation() {
 /// offers nothing.
 #[test]
 fn a_refused_row_offers_show_in_issues() {
-    let mut h = one_row(248.0, "Op".into(), row_state(Word::Failed, "2D Contour"));
+    let mut h = one_row(248.0, "Op".into(), row_state(Word::Failed, "2D Contour", None));
     h.get_by_label(&show_issues_label("Op")).click();
     h.run_steps(2);
     assert_eq!(h.state().1, vec![Act::ShowIssues(0)]);
     assert_eq!(h.get_by_label("Browser: Op").value().as_deref(), Some("failed"), "the word stays the row's value");
-    let stale = one_row(248.0, "Op".into(), row_state(Word::Stale, "2D Contour"));
+    let stale = one_row(248.0, "Op".into(), row_state(Word::Stale, "2D Contour", None));
     assert!(stale.query_by_label(&show_issues_label("Op")).is_none(), "a stale row is no refusal");
 }
