@@ -84,7 +84,7 @@ fn tap_hand_hint_names_the_post_refusal() {
 /// The kit window draws kit faces: install the theme (and its faces) once
 /// per context, as the app does (#5958).
 fn themed(ctx: &egui::Context) {
-    let id = egui::Id::new("tool-library-tests-theme");
+    let id = egui::Id::unique("tool-library-tests-theme");
     if ctx.data(|d| d.get_temp::<bool>(id)).is_none() {
         crate::egui_app::theme::apply(ctx);
         ctx.data_mut(|d| d.insert_temp(id, true));
