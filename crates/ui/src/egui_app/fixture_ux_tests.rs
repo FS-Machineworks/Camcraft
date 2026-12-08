@@ -330,7 +330,7 @@ fn an_unresolvable_hit_is_said_in_the_banner_not_guessed() {
 }
 
 #[test]
-fn the_fixtures_page_shows_the_refusal_text_without_logs() {
+fn the_fixtures_page_shows_the_state_word_and_the_card_the_reason() {
     use egui_kittest::kittest::Queryable;
     let mut state = State::new();
     let mut open = cube(p(0.0, 0.0, 0.0), p(10.0, 5.0, 20.0));
@@ -341,5 +341,10 @@ fn the_fixtures_page_shows_the_refusal_text_without_logs() {
         .with_size(egui::Vec2::new(700.0, 400.0))
         .build_ui_state(|ui, st: &mut State| super::pages::fixtures_section(ui, st, None), state);
     harness.run();
-    let _ = harness.get_by_label_contains("Collision: judged by its bounding box: the fixture mesh is not closed");
+    let reason = "the fixture mesh is not closed";
+    harness.get_by_label("Collision: box only");
+    assert!(harness.query_by_label_contains(reason).is_none(), "no reason on the page");
+    // #6185: no reason is lost: the Issues card has it.
+    let rows = super::issues_card::rows::collect(harness.state());
+    assert!(rows.iter().any(|r| r.cause.contains(reason)), "the card keeps the reason: {rows:?}");
 }
