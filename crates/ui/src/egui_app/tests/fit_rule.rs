@@ -15,14 +15,13 @@ use super::*;
 /// The stated minimum window of the rule, in logical px.
 pub(super) const MIN_WINDOW: Vec2 = Vec2::new(1280.0, 720.0);
 
-/// Where a reachable action must stand, whole, after the scroll.
+/// Where a reachable action must stand, whole, after the scroll. A test
+/// with a window, a modal or a card rect calls [`assert_reachable`].
 pub(super) enum Room {
     /// The window's own screen.
     Screen,
     /// A dock leaf (a page stands in the Properties leaf).
     Leaf(Tab),
-    /// A rect the caller read (a floating window, a modal, a card).
-    Rect(egui::Rect),
 }
 
 /// The rule for the shell: sets the window to [`MIN_WINDOW`], then, for
@@ -35,7 +34,6 @@ pub(super) fn reachable_at_min_window(h: &mut Harness<'static, ShellUi>, who: &s
         Room::Screen => h.ctx.content_rect(),
         Room::Leaf(tab) => super::layout::leaf_rect(&h.state().dock, &tab)
             .unwrap_or_else(|| panic!("{who}: the {} leaf is not laid out at {MIN_WINDOW:?}", tab.title())),
-        Room::Rect(r) => r,
     };
     assert_reachable(h, who, rect, labels);
 }
