@@ -268,7 +268,7 @@ fn tool_editor_structure() {
     let wr = win.rect();
     // The window owns the shape surface: the Body / Profile tabs, then
     // Close. The holder pick is not here (#3930).
-    for label in ["Body", "Profile", "Close"] {
+    for label in ["Body", "Profile"] {
         assert!(win.query_by_label(label).is_some(), "the shape window shows {label:?}");
     }
     for label in ["Apply holder", "Holder gauge length"] {

@@ -6,6 +6,7 @@
 //! (public crate); no HSMWorks material involved.
 
 use egui::{Context, Id, Key, LayerId, Modifiers, Order, Ui};
+use solidcraft_ui_kit::Action;
 
 /// The kit window's width in kit card units for a body about `px` points
 /// wide: the kit card is a fixed width, set in card units.
@@ -33,6 +34,32 @@ pub(crate) fn closable(
             body(ui);
         });
     closed || escape_closes(ctx, id)
+}
+
+/// A closable editor window over a draft the user is typing (#5958): the
+/// kit's `fields` form. Enter belongs to the fields, and Escape never
+/// closes it, so a press cannot throw the draft away. Only the title row's
+/// close does. `footer` is the primary action and an optional second one
+/// (an empty primary draws no footer). Returns whether the title row's close was
+/// clicked, and which footer action was clicked this frame.
+pub(crate) fn editor(
+    ctx: &Context,
+    id: Id,
+    (icon, title): (&str, &str),
+    width: f32,
+    footer: (&str, Option<&str>),
+    body: impl FnOnce(&mut Ui),
+) -> (bool, Action) {
+    super::icons::ensure_kit_icons();
+    solidcraft_ui_kit::Window::new(id, icon, title)
+        .fields()
+        .keep_open_on_escape()
+        .cards(cards(width))
+        .actions(footer.0, "", footer.1)
+        .show(ctx, true, |ui| {
+            wrap_text(ui);
+            body(ui);
+        })
 }
 
 /// Help and notes in a kit window wrap to its width: the kit's scope cuts
