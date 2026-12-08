@@ -211,7 +211,7 @@ pub(crate) fn show(
         .zip(targets.iter().zip(&labels))
         .map(|(row, (target, label))| match &row.state {
             Some(st) if st.tone == Tone::Refused => {
-                vec![TreeAction { icon: "warning", hover_only: false, label, reason: None, target }]
+                vec![TreeAction { icon: "row_warning", hover_only: false, label, reason: None, target }]
             }
             _ => Vec::new(),
         })
