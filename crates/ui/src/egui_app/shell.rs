@@ -185,6 +185,8 @@ pub(crate) fn shell_layout(
     }
     // A locate draft whose form the dock did not draw is dropped (#566).
     crate::locate_pick::sweep(state);
+    // #5958: an API key entry that no pane drew drops the typed key.
+    state.ai_chat.settings.sweep_editor();
     state.sweep_text_profile();
     crate::axis_pick::disarm_hidden(state); // #664/#667: undrawn rows' picks stop
     // Last, so it floats over the dock: the #2397 tool shape editor - the
@@ -489,7 +491,8 @@ fn viewport_panel(
         let p = &a.pointer;
         (
             p.interact_pos().or_else(|| p.hover_pos()),
-            interact::Mods::from(a.modifiers),
+            // #5890: the release of a double-click picks tangent faces.
+            interact::Mods { double: p.button_double_clicked(egui::PointerButton::Primary), ..interact::Mods::from(a.modifiers) },
             p.button_pressed(egui::PointerButton::Middle),
             p.button_pressed(egui::PointerButton::Secondary),
             p.button_pressed(egui::PointerButton::Primary),

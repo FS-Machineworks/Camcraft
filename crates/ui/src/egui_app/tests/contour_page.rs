@@ -138,8 +138,7 @@ fn the_band_shows_one_state_word_and_one_sub_line() {
     let b = band(&h);
     assert_eq!(b.state, Word::PostRefused);
     assert_eq!(b.word, "Post refused");
-    let os = state_of(&h);
-    assert_eq!(b.sub, format!("{} moves \u{b7} {}", os.moves, os.refusal_line().unwrap_or_default()));
+    assert_eq!(b.sub, "See Issues");
     assert!(h.query_by_label("Post refused").is_some(), "the word is on the card");
     assert!(h.query_by_label(&b.sub).is_some(), "the sub line is on the card: {}", b.sub);
     for node in h.get_all_by_role(Role::Label) {
@@ -170,10 +169,11 @@ fn est_in(text: &str) -> bool {
     })
 }
 
-/// Whether a text painted in the Browser leaf (an operation row) carries an estimate.
-fn painted_est(h: &H) -> bool {
-    let leaf = super::layout::leaf_rect(&h.state().dock, &Tab::Browser).expect("the Browser leaf is laid out");
-    super::structural::painted(h).iter().any(|(t, at)| leaf.contains(*at) && est_in(t))
+/// Whether the Browser row of the op carries an estimate on its tooltip:
+/// since #5952 a state row shows its suffix texts there (`row_tip`).
+fn row_tip_est(h: &H) -> bool {
+    let (rows, leaves) = panes::browser_rows(&h.state().state);
+    rows.iter().zip(&leaves).any(|(row, leaf)| row.label == "Contour1" && est_in(&crate::egui_app::browser_kit::row_tip(row, leaf)))
 }
 
 /// Whether a label of the Properties pane (the status band) carries an estimate.
@@ -185,16 +185,16 @@ fn band_est(h: &H) -> bool {
 }
 
 /// #6108: a generated op shows its estimated time on the status band
-/// (after its state word) and on its Browser row; a stale one shows no
+/// (after its state word) and on its Browser row's tooltip; a stale one shows no
 /// time (not 0).
 #[test]
 fn the_band_and_browser_row_show_the_estimate_until_stale() {
     let mut h = contour();
     assert!(band_est(&h), "the band carries the estimate: {:?}", pane_labels(&h));
-    assert!(painted_est(&h), "the Browser row carries the estimate");
+    assert!(row_tip_est(&h), "the Browser row's tooltip carries the estimate");
     make_stale(&mut h);
     assert!(!band_est(&h), "no time on a stale band: {:?}", pane_labels(&h));
-    assert!(!painted_est(&h), "no time on a stale row");
+    assert!(!row_tip_est(&h), "no time on a stale row");
 }
 
 #[test]
