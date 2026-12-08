@@ -85,6 +85,10 @@ fn draw_editor(ui: &mut Ui, settings: &mut Settings, name: KeyName) {
     }
     let ctx = ui.ctx().clone();
     crate::egui_app::icons::ensure_kit_icons();
+    // The AI pane draws inside a surface whose labels are already
+    // translated; the kit window reads its own words (the title row's
+    // close) from the catalog again.
+    let _labels = solidcraft_ui_text::catalog_labels();
     let busy = settings.busy();
     // #5958: the kit's window. `fields`: Enter belongs to the key field and
     // never saves. Escape, the title row's close and Cancel key entry drop
