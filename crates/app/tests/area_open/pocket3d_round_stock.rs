@@ -164,14 +164,20 @@ fn walled_world() -> World {
     }
     let stock = StockShape::Box { dx: 32.0, dy: 32.0, dz: STOCK_TOP };
     h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
-    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
+    for name in [TOOL, BALL] {
+        let tool = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog");
+        h.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
+    }
     world
 }
 
-/// The refusal both whole-model kinds give on [`walled_world`].
-fn assert_refused(params: OpParams, what: &str) {
-    let o = op(SrcRef::Entity("part".into()), params, AreaControls::default());
+/// Multi-Axis Rough's ball-nose tool (6 mm).
+const BALL: &str = "BN-0600";
+
+/// The refusal both whole-model kinds give on [`walled_world`] with `tool`.
+fn assert_refused(params: OpParams, tool: &str, what: &str) {
+    let mut o = op(SrcRef::Entity("part".into()), params, AreaControls::default());
+    o.tool = tool.into();
     let err = run(&walled_world(), &o).err().unwrap_or_else(|| panic!("{what}: a run that cut only above the block must not read ok"));
     println!("#6124 {what} refusal: {err}");
     assert!(err.contains(camcraft_app::machining3d::NO_LEVEL_ON_MODEL), "{what}: {err}");
@@ -183,10 +189,12 @@ fn assert_refused(params: OpParams, what: &str) {
 /// refuses by name, never reads ok with a note.
 #[test]
 fn cutting_only_above_the_model_with_stock_beside_it_refuses_by_name() {
-    assert_refused(rough(PocketStrategy::OffsetRings), "3D Pocket");
+    assert_refused(rough(PocketStrategy::OffsetRings), TOOL, "3D Pocket");
 }
 
-/// The same law on the 3D Pocket's stamped twin, Multi-Axis Rough.
+/// The same law on the 3D Pocket's stamped twin, Multi-Axis Rough, with
+/// its ball-nose tool: the walls stand above every level, so the ball's
+/// full radius guards them and no centre fits in the 1 mm beside the block.
 #[test]
 fn multi_axis_rough_cutting_only_above_the_model_refuses_by_name() {
     let params = OpParams::MultiAxisRough {
@@ -212,5 +220,5 @@ fn multi_axis_rough_cutting_only_above_the_model_refuses_by_name() {
         shank_avoid: false,
         picks: Default::default(),
     };
-    assert_refused(params, "Multi-Axis Rough");
+    assert_refused(params, BALL, "Multi-Axis Rough");
 }
