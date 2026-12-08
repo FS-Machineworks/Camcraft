@@ -93,12 +93,15 @@ fn draw_editor(ui: &mut Ui, settings: &mut Settings, name: KeyName) {
     // #5958: the kit's window. `fields`: Enter belongs to the key field and
     // never saves. Escape, the title row's close and Cancel key entry drop
     // the draft; only Save key stores it.
+    // Escape closes only the top kit window (`kit_window`).
+    settings.editor_drawn = true;
     let id = egui::Id::unique("ai_key_editor");
-    let (closed, answer) = solidcraft_ui_kit::Window::new(id, "settings", "Set API key")
+    let window = solidcraft_ui_kit::Window::new(id, "settings", "Set API key")
         .fields()
         .cards(crate::egui_app::kit_window::cards(440.0))
-        .actions("Save key", "Cancel key entry", None)
-        .show(&ctx, !busy, |ui| {
+        .actions("Save key", "Cancel key entry", None);
+    let (closed, answer) = crate::egui_app::kit_window::under_escape_rule(&ctx, id, || {
+        window.show(&ctx, !busy, |ui| {
             crate::egui_app::kit_window::wrap_text(ui);
             ui.label(format!("{} API key", name.label()));
             ui.label(
@@ -110,7 +113,8 @@ fn draw_editor(ui: &mut Ui, settings: &mut Settings, name: KeyName) {
             ui.label(&settings.status);
             provider_help(ui, name);
             keychain_help(ui);
-        });
+        })
+    });
     if answer == Action::Ok && !busy {
         settings.save();
     } else if closed || answer == Action::Cancel {

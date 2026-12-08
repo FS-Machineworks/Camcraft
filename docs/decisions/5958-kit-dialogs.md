@@ -14,4 +14,4 @@ Deviations from the old prompts:
 
 Dropped: a local look-alike frame (no look-alike copy stays); Enter = Millimeters on the unit prompts.
 
-Cost to change later: small. The prompts are one glue file (`kit_prompt.rs`) and four callers; (Since part 4 Enter answers no prompt, and the `Labels::enter` flag is gone.)
+Cost to change later: small. The prompts are one glue file (`kit_prompt.rs`) and four callers; Since part 4, Enter answers no prompt and the `Labels::enter` flag is gone.
