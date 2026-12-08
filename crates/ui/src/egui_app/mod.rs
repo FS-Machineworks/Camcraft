@@ -59,6 +59,8 @@ mod settings_about;
 mod settings_drop;
 pub(crate) mod settings_graphics;
 pub(crate) mod settings_moved;
+// #5957: a Settings row as the kit's settings search sees it.
+mod settings_rows;
 pub(crate) mod settings_toolbar;
 pub(crate) mod settings_window;
 // #4563: the UI scale (egui zoom) and its keys.
@@ -103,6 +105,7 @@ pub(crate) mod machine_editor;
 mod machine_edm;
 // #548: the sinker EDM section of the Machine window.
 mod machine_edm_editor;
+mod kit_rows;
 mod kit_table;
 mod machine_grid;
 mod machine_table;
@@ -280,6 +283,8 @@ mod thread_infeed_page;
 mod turning_page;
 // #107: Save / Don't Save / Cancel over unsaved changes.
 mod kit_prompt;
+// #5958: closable windows on the kit's `Window` frame.
+mod kit_window;
 mod unsaved_prompt;
 // #1874: the length unit of a STEP file that states none.
 pub(crate) mod step_units_prompt;
