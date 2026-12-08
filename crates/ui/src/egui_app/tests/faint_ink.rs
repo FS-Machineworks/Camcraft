@@ -10,7 +10,7 @@ use std::path::Path;
 
 /// The files that may read `pal.text_faint`, and why (each is a disabled,
 /// not-live or hidden state).
-const DISABLED_SITES: [(&str, &str); 8] = [
+const DISABLED_SITES: [(&str, &str); 7] = [
     ("colorvision.rs", "the colour-vision copy of the token table"),
     ("layout/mod.rs", "a drop-down row that is not live"),
     ("panes/mode_tabs.rs", "the current mode in the mode menu (no action)"),
