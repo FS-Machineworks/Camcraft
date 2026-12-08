@@ -208,12 +208,14 @@ pub(super) fn ladder(
         };
         if center.is_empty() {
             masked_empty = true;
+            narrow.cut(meets); // #6124: the program ahead cleared this level
             continue;
         }
         // The level's plan: the strategy's tiling, or the HSM plan
         // (M11.4, `hsm`) - whose entry bore the level's params carry.
         // #871: a part-way refusal hands back the levels so far.
         if tr.level(&mut b, &center, p, z, hop_z).map_err(|e| e.with_ghost_moves(b.moves()))? {
+            narrow.cut(meets); // #6124: a Trochoidal level cut
             continue;
         }
         let mut lp = hsm::plan_level(&mut b, &center, p, z, hop_z, rest.is_some(), shell, seam, stock)

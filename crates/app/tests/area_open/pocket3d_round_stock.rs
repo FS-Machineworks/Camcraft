@@ -151,13 +151,10 @@ fn a_thin_margin_round_part_is_roughed_at_every_level() {
     }
 }
 
-/// The rule behind the fix: a 30 mm block in 32 mm stock (1 mm beside
-/// it) with the setup's other parts standing all round past the stock, so
-/// the footprint cannot grow past the stock. Every level beside the block
-/// is too narrow, only the level above it cuts, and the stock beside it
-/// stands: the op refuses by name, never reads ok with a note.
-#[test]
-fn cutting_only_above_the_model_with_stock_beside_it_refuses_by_name() {
+/// A 30 mm block in 32 mm stock (1 mm beside it) with the setup's other
+/// parts standing all round past the stock, so the footprint cannot grow
+/// past the stock.
+fn walled_world() -> World {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, PART_TOP))));
@@ -169,9 +166,51 @@ fn cutting_only_above_the_model_with_stock_beside_it_refuses_by_name() {
     h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    let o = op(SrcRef::Entity("part".into()), rough(PocketStrategy::OffsetRings), AreaControls::default());
-    let err = run(&world, &o).err().unwrap_or_else(|| panic!("a run that cut only above the block must not read ok"));
-    println!("#6124 refusal: {err}");
-    assert!(err.contains(camcraft_app::machining3d::NO_LEVEL_ON_MODEL), "{err}");
-    assert!(err.contains("stock beside the model stays standing"), "{err}");
+    world
+}
+
+/// The refusal both whole-model kinds give on [`walled_world`].
+fn assert_refused(params: OpParams, what: &str) {
+    let o = op(SrcRef::Entity("part".into()), params, AreaControls::default());
+    let err = run(&walled_world(), &o).err().unwrap_or_else(|| panic!("{what}: a run that cut only above the block must not read ok"));
+    println!("#6124 {what} refusal: {err}");
+    assert!(err.contains(camcraft_app::machining3d::NO_LEVEL_ON_MODEL), "{what}: {err}");
+    assert!(err.contains("stock beside the model stays standing"), "{what}: {err}");
+}
+
+/// The rule behind the fix: every level beside the block is too narrow,
+/// only the level above it cuts, and the stock beside it stands: the op
+/// refuses by name, never reads ok with a note.
+#[test]
+fn cutting_only_above_the_model_with_stock_beside_it_refuses_by_name() {
+    assert_refused(rough(PocketStrategy::OffsetRings), "3D Pocket");
+}
+
+/// The same law on the 3D Pocket's stamped twin, Multi-Axis Rough.
+#[test]
+fn multi_axis_rough_cutting_only_above_the_model_refuses_by_name() {
+    let params = OpParams::MultiAxisRough {
+        links: Links::ROUGH3D,
+        tolerance: 0.1,
+        stepover: 4.0,
+        stock_to_leave: 0.0,
+        clearance_z: Height::fixed(40.0),
+        retract_z: None,
+        top_z: Height::fixed(STOCK_TOP),
+        bottom_z: Height::fixed(BOTTOM),
+        stepdown: 4.0,
+        feed: 1200.0,
+        plunge_feed: 300.0,
+        climb: true,
+        strategy: PocketStrategy::OffsetRings,
+        entry: Entry3D::Plunge,
+        helix_radius: 2.0,
+        optimal_load: camcraft_app::load::DEFAULT_OPTIMAL_LOAD,
+        lead_deg: 0.0,
+        lag_deg: 0.0,
+        max_tilt_deg: 1.0,
+        shank_avoid: false,
+        picks: Default::default(),
+    };
+    assert_refused(params, "Multi-Axis Rough");
 }

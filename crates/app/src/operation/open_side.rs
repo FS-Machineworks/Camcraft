@@ -204,4 +204,72 @@ mod law {
         let picked = open_footprint(square(10.0), false, true, &src, &[], None, 3.0, false, 0.0).expect("a picked region stays as given");
         assert!((picked.area().abs() - 400.0).abs() < 1e-6);
     }
+
+    fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
+        let p = |x: f64, y: f64| Point2::new(x, y);
+        Region::new(vec![Loop::new(vec![p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1)]).expect("loop")]).expect("region")
+    }
+
+    const R: f64 = 3.0;
+
+    /// The footprint before #6124 (the band alone) and now, for a 20 mm
+    /// square silhouette in `stock`, a rings op (not the air band).
+    fn old_and_new(stock: &Region, leave: f64) -> (Region, Region) {
+        let sil = square(10.0);
+        let old = machining3d::open_sides(&sil, R, &Region::empty(), Some(stock), machining3d::stock_band(R, false)).expect("old");
+        let src = SrcRef::Entity("part".into());
+        let new = open_footprint(sil, true, false, &src, &[], Some(stock), R, false, leave).expect("new");
+        (old, new)
+    }
+
+    fn same(a: &Region, b: &Region) -> bool {
+        a.difference(b).expect("a - b").area().abs() < 1e-9 && b.difference(a).expect("b - a").area().abs() < 1e-9
+    }
+
+    /// The threshold: a margin of at least `r + 0.11 + 2 leave` on every
+    /// side keeps the footprint as it was; under it the footprint reaches
+    /// `2 (r + leave) + 0.1` past the silhouette.
+    #[test]
+    fn a_margin_under_the_wall_reach_grows_the_footprint_and_a_wide_one_keeps_it() {
+        for m in [3.12, 4.0, 20.0] {
+            let (old, new) = old_and_new(&square(10.0 + m), 0.0);
+            assert!(same(&old, &new), "a margin of {m} keeps the footprint");
+        }
+        for m in [1.0, 2.5, 3.05] {
+            let (old, new) = old_and_new(&square(10.0 + m), 0.0);
+            assert!(new.area().abs() > old.area().abs() + 1e-3, "a margin of {m} grows the footprint");
+            let reach = square(10.0).offset(2.0 * R + 0.1 - 1e-3).expect("reach");
+            assert!(reach.difference(&new).expect("reach - new").area().abs() < 1e-6, "a margin of {m} reaches 2r + 0.1 past the wall");
+            let past = new.difference(&square(10.0).offset(2.0 * R + 0.1 + 1e-3).expect("ring")).expect("past");
+            assert!(past.difference(&old).expect("past - old").area().abs() < 1e-6, "a margin of {m}: the growth stays within the reach");
+        }
+    }
+
+    /// The stock to leave moves the threshold by twice the leave.
+    #[test]
+    fn the_stock_to_leave_moves_the_threshold() {
+        let (old, new) = old_and_new(&square(13.5), 0.0);
+        assert!(same(&old, &new), "a 3.5 mm margin, no leave: kept");
+        let (old, new) = old_and_new(&square(13.5), 0.5);
+        assert!(new.area().abs() > old.area().abs() + 1e-3, "a 3.5 mm margin, 0.5 mm leave: grows");
+    }
+
+    /// A stock equal to the part has nothing beside the walls: no growth.
+    #[test]
+    fn a_stock_equal_to_the_part_keeps_the_footprint() {
+        let (old, new) = old_and_new(&square(10.0), 0.0);
+        assert!(same(&old, &new));
+    }
+
+    /// One face flush with the stock, a wide margin elsewhere: the growth
+    /// reaches past the flush face only near its corners, within the reach
+    /// of the stock beside the other faces - never along the whole face.
+    #[test]
+    fn a_flush_face_grows_only_near_its_corners() {
+        let (old, new) = old_and_new(&rect(-10.0, -15.0, 15.0, 15.0), 0.0);
+        let at = |x: f64, y: f64| Point2::new(x, y);
+        assert!(!old.contains(at(-14.0, 12.0)) && new.contains(at(-14.0, 12.0)), "a corner of the flush face grows");
+        assert!(!new.contains(at(-15.5, 0.0)), "the middle of the flush face does not grow");
+        assert!(old.difference(&new).expect("old - new").area().abs() < 1e-9, "the growth only adds");
+    }
 }

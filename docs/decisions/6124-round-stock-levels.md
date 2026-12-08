@@ -22,12 +22,28 @@
    - stock stands outside the silhouette (more than 0.05 mm beside it).
 
    The growth is cut to the reach of that stock, and the setup's other
-   parts stay out (the `keep_out` of `open_sides`). Where the margin is
-   at least about r, and where the stock is the part's own footprint, the
-   function returns the footprint unchanged. Those outputs stay
-   byte-identical.
-3. *Cache.* The stamp gets a scoped salt `wall-reach-6124` for the 3D
-   Pocket and Multi-Axis Rough kinds. Their caches read Stale once, and
+   parts stay out (the `keep_out` of `open_sides`).
+
+   The output is unchanged in these cases:
+   - every side has a stock margin of at least `r + 0.11 + 2 leave`
+     (Offset rings and the other non-air bands);
+   - for the Adaptive air band, every side has a margin of at least
+     about `0.09 + leave`;
+   - the stock is the part's own footprint.
+
+   These are pinned by `open_side::law`. The output changes in two
+   cases:
+   - a margin under that threshold. Every level beside the wall now cuts.
+   - one face flush with the stock while the margin elsewhere is wider.
+     The footprint then grows past the flush face near its corners, within
+     the reach of the stock beside the other faces, never along the whole
+     face. Those are air cuts. `a_flush_face_grows_only_near_its_corners`
+     pins this.
+3. *Cache.* The stamp gets a scoped salt `wall-reach-6124` for a
+   whole-model (`SrcRef::Entity`) 3D Pocket or Multi-Axis Rough
+   (`stamp_6124_tests`). Their caches read Stale once. A picked area keeps
+   its stamp, because its footprint and its refusal law did not change;
+   it only gains the new note. The
    the committed examples that hold a 3D Pocket are restamped (stamp
    lines only). `GENERATOR_OUTPUT_VERSION` is not bumped, so the stamp of
    no other kind moves.
@@ -48,6 +64,17 @@
   fixture law on every move. The Adaptive air band refusal judges it
   first where it applies.
 
+**Trochoidal and masked levels.** A level that the Trochoidal method
+cuts counts as a cut beside the model. So does a level that the program
+ahead already cleared, where the mask leaves no centre. Neither one gives
+the note (`a_trochoidal_run_that_cut_beside_the_model_is_not_named_uncut`).
+
+**Known limit.** `stock_beside` reads the stock outline, not what earlier
+operations left. A whole-model pocket that runs after a contour has cleared
+the area beside the part refuses even though that stock is gone, but only
+when `keep_out` blocks the growth and every level beside the part is
+skipped. This is rare, and it errs on the safe side.
+
 **Considered and dropped.**
 - A global `GENERATOR_OUTPUT_VERSION` bump: every kind's caches would go
   Stale, and every committed example would need a restamp, for a change
@@ -61,8 +88,8 @@
 **Adaptive.** The air band (`2r + leave` past the stock) already reaches.
 On the round repro the HSM plan is refused or over load at every level,
 and it falls back to Offset rings, which now cut the skin to the bottom.
-No Adaptive test is committed: one run of the round part takes about
-10 minutes in debug. The readings are in the PR.
+No Adaptive test is committed: one run of both round parts took
+1157 s (about 19 minutes) in debug. The readings are in the PR.
 
 **Cost to change later.** These can change in one place each:
 - the refusal text and condition: `uncut_beside` and `stock_beside`;
