@@ -489,7 +489,8 @@ fn viewport_panel(
         let p = &a.pointer;
         (
             p.interact_pos().or_else(|| p.hover_pos()),
-            interact::Mods::from(a.modifiers),
+            // #5890: the release of a double-click picks tangent faces.
+            interact::Mods { double: p.button_double_clicked(egui::PointerButton::Primary), ..interact::Mods::from(a.modifiers) },
             p.button_pressed(egui::PointerButton::Middle),
             p.button_pressed(egui::PointerButton::Secondary),
             p.button_pressed(egui::PointerButton::Primary),

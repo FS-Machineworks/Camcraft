@@ -98,6 +98,7 @@ mod pane_fold;
 mod operation_state;
 mod fold_card;
 mod fold_shots;
+mod double_click_pick;
 mod compass;
 mod page_layout_fold;
 mod issues_card;

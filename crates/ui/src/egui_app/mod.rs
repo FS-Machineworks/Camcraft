@@ -105,6 +105,7 @@ mod machine_edm;
 mod machine_edm_editor;
 mod kit_table;
 mod machine_grid;
+mod machine_table;
 // pub(crate) for the same reason: `State::post_refusal` names its type.
 pub(crate) mod post_refusal;
 pub(crate) mod import_failure;
