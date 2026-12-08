@@ -11,8 +11,8 @@
 //!
 //! Gate map (#89, #122): covers app::operation (drill_reach, drill_top,
 //! drill_prior, the Drill arm of generate, the Drill stamp), app::rest
-//! (PriorPlan), app::posting (the gate), app::operation (tap_pair,
-//! tap_core, the paired drill's stamp, #6125), app::stock_sim (plan_program).
+//! (PriorPlan), app::posting (the gate), camcraft_motion::machining2d
+//! (thread_step, #6125), app::operation (kept_rejudge, tap_pair, tap_core).
 //! Lane shape (M4.4): all tests here run in seconds.
 
 mod common;
@@ -28,9 +28,11 @@ mod reamer_counterbore_ops;
 // #5180: a tap into a hole the program ahead has not drilled is refused.
 #[path = "drill_prior/tap_entry.rs"]
 mod tap_entry;
-// #6125: a tap drill paired with its thread, judged inside the 6H minor band.
-#[path = "drill_prior/tap_drill_pair.rs"]
-mod tap_drill_pair;
+// #6125: a thread below a counterbore step, its boundaries and the
+// kept-path re-judge of its grant.
+#[path = "drill_prior/thread_step.rs"]
+mod thread_step;
+#[path = "drill_prior/tap_drill_pair.rs"] mod tap_drill_pair;
 mod thread_support;
 
 use flecs_ecs::prelude::World;
