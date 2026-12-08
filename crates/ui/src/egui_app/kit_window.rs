@@ -1,0 +1,73 @@
+//! Closable windows on SolidCraft's kit `Window` frame (#5958): Help's
+//! Tips and Keyboard shortcuts, the Panel setups window and the AI key
+//! entry. The kit draws the title row, its close button, the bounded body
+//! and the footer; the bodies stay CamCraft's.
+//! Provenance: our own glue over the SolidCraft ui-kit `panel::Window`
+//! (public crate); no HSMWorks material involved.
+
+use egui::{Context, Id, Key, LayerId, Modifiers, Order, Ui};
+
+/// The kit window's width in kit card units for a body about `px` points
+/// wide: the kit card is a fixed width, set in card units.
+pub(crate) fn cards(px: f32) -> f32 {
+    let card = solidcraft_theme::Tokens::get().form_card_width.max(1.0);
+    (px / card).max(1.0)
+}
+
+/// A closable window with no footer (the kit's `show_body`). It returns
+/// true when the user closed it this frame: the title row's close button,
+/// or Escape while it is the top window. The kit's `show_body` handles no
+/// key, so Escape is ours (a kit gap, noted for the SolidCraft proposal).
+pub(crate) fn closable(
+    ctx: &Context,
+    id: Id,
+    (icon, title): (&str, &str),
+    width: f32,
+    body: impl FnOnce(&mut Ui),
+) -> bool {
+    super::icons::ensure_kit_icons();
+    let closed = solidcraft_ui_kit::Window::new(id, icon, title)
+        .cards(cards(width))
+        .show_body(ctx, body);
+    closed || escape_closes(ctx, id)
+}
+
+/// Escape closes the window `id` only while it is the top one of the kit
+/// windows and no modal is open: one press closes one window, never the
+/// one under it.
+pub(crate) fn escape_closes(ctx: &Context, id: Id) -> bool {
+    note_window(ctx, id);
+    is_top(ctx, id) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+}
+
+/// The ids of the kit windows the shell has shown: a short list, since
+/// each window has one fixed id.
+#[derive(Clone, Default)]
+struct KitWindows(Vec<Id>);
+
+fn note_window(ctx: &Context, id: Id) {
+    ctx.data_mut(|d| {
+        let known = d.get_temp_mut_or_default::<KitWindows>(Id::new("camcraft-kit-windows"));
+        if !known.0.contains(&id) {
+            known.0.push(id);
+        }
+    });
+}
+
+/// Whether `id` was the topmost of the kit windows shown last frame. Only
+/// kit windows count: the viewport's own areas come to the top when they
+/// are clicked, and they are no window that Escape closes.
+fn is_top(ctx: &Context, id: Id) -> bool {
+    let known = ctx.data(|d| d.get_temp::<KitWindows>(Id::new("camcraft-kit-windows"))).unwrap_or_default();
+    let me = LayerId::new(Order::Middle, id);
+    ctx.memory(|m| {
+        if m.top_modal_layer().is_some() {
+            return false;
+        }
+        let areas = m.areas();
+        m.layer_ids()
+            .filter(|l| l.order == Order::Middle && known.0.contains(&l.id) && areas.visible_last_frame(l))
+            .last()
+            == Some(me)
+    })
+}

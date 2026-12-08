@@ -1,0 +1,18 @@
+## #5958 - Help, Panel setups and the API key entry on the kit Window (part 4)
+
+Decision taken unattended (owner decision of 6 Dec 2026: CamCraft conforms to SolidCraft).
+
+Chosen: four windows draw through the kit `Window` (`solidcraft_ui_kit::Window`): Help > Tips, Help > Keyboard shortcuts, View > Panel setups and the AI chat's API key entry. The kit supplies the title row, its close button, the bounded scrolled body and the footer. The bodies stay CamCraft's. A small glue file, `kit_window.rs`, holds the width conversion and the Escape rule; it draws nothing of its own.
+
+- Tips, Keyboard shortcuts and Panel setups are the kit's closable window without a footer (`Window::show_body`, SolidCraft's form for platform content). The title row's close closes them. Enter never closes them.
+- Escape closes the top kit window only, one window per press, and never while a modal is open. The kit's `show_body` handles no key at the pinned rev, so this rule is ours. It is a kit gap for the SolidCraft proposal (#6159): a closable body window should close on Escape when it is the top window. Tests: `escape_closes_each_window`, `escape_closes_the_top_window_and_leaves_the_one_under_it`.
+- The API key entry is a kit window with `fields`: Enter belongs to the key field and never saves. Save key (primary, disabled while a check runs) and Cancel key entry stand in the kit footer. Escape, the title row's close and Cancel key entry drop the draft and store nothing. Tests: `ai_chat::key_window`.
+- The title "Set API key..." is now "Set API key": the window title names the window; the ellipsis stays on the button that opens it.
+- The close button's AccessKit name is "Close" through the one catalog `layout/kit_text.rs` (`ui.close`). The hunk is the same as in #6158, so the two merge cleanly in either order.
+- The windows have the kit's fixed width (500, 380, 420 and 440 points as before, in kit card units) and are not resizable; they are movable.
+
+Not moved in this part (named in the PR): the G-code viewer and the machine editor (resizable windows with their own scroll areas, the gap of part 2), the tool shape editor, the fixture library modal and its two inline confirms, the two guided-setup wizards (the pinned kit has no public modal `Window` for a form), and the windows that open PRs hold: Post refused and Report an issue (#6153), Settings (#6058), the tool library (#6158).
+
+Dropped: a local look-alike frame; Escape handling inside each window file.
+
+Cost to change later: small (one glue file and four call sites). When the kit handles Escape for `show_body`, `kit_window::escape_closes` goes away.

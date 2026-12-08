@@ -5365,4 +5365,5 @@ mod guide_projects;
 mod guide_images;
 mod step_units_prompt;
 mod kit_prompts;
+mod kit_windows;
 mod chord_row;

@@ -279,6 +279,8 @@ mod thread_infeed_page;
 mod turning_page;
 // #107: Save / Don't Save / Cancel over unsaved changes.
 mod kit_prompt;
+// #5958: closable windows on the kit's `Window` frame.
+mod kit_window;
 mod unsaved_prompt;
 // #1874: the length unit of a STEP file that states none.
 pub(crate) mod step_units_prompt;
