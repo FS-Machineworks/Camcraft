@@ -2041,11 +2041,7 @@ fn origin_page_shows_the_anchor_grid_and_arms_pick_mode() {
     assert!(!harness.state().state.wcs_ui.pick_anchor, "pick mode starts off");
 
     // Scroll the properties pane so the anchor grid (bottom of the page)
-    // is in view.
-    for _ in 0..4 {
-        let pane = anchors::pane_center(&harness, &Tab::Properties);
-        wheel(&mut harness, pane, -220.0);
-    }
+    // is in view: the fit rule scrolls to its last cell as a user can.
     fit_rule::reachable_at_min_window(&mut harness, "Origin page", fit_rule::Room::Leaf(Tab::Properties), &["SE"]);
     harness.get_by_label("SE").click_accesskit();
     harness.run_steps(2);
