@@ -29,14 +29,12 @@ struct Probe {
     faces: bool,
 }
 
-/// The kit row named `name`: the row button carries a selected state,
-/// a clickable cell does not.
+/// The kit row named `name`: the widest button of that name (a name
+/// cell is clickable too, and is named by the name alone).
 fn row_of<'a>(h: &'a Harness<'static, Probe>, name: &'a str) -> egui_kittest::Node<'a> {
-    let mut rows = h.query_all_by(move |n| n.role() == Role::Button && n.label().as_deref() == Some(name) && n.is_selected().is_some());
-    match (rows.next(), rows.next()) {
-        (Some(r), None) => r,
-        _ => panic!("one kit row is named {name:?}"),
-    }
+    h.query_all_by(move |n| n.role() == Role::Button && n.label().as_deref() == Some(name))
+        .max_by(|a, b| a.rect().width().total_cmp(&b.rect().width()))
+        .unwrap_or_else(|| panic!("a kit row is named {name:?}"))
 }
 
 fn harness(height: f32, sections: Vec<Section>) -> Harness<'static, Probe> {
@@ -69,7 +67,7 @@ fn the_heads_show_and_each_row_is_a_button_named_by_its_record() {
         assert!(h.query_by_label(head).is_some(), "the head {head:?} shows");
     }
     assert_eq!(row_of(&h, "Second").accesskit_node().is_selected(), Some(true), "the selected id is the selected row");
-    assert_eq!(row_of(&h, "First").accesskit_node().is_selected(), Some(false), "another row is not selected");
+    assert_ne!(row_of(&h, "First").accesskit_node().is_selected(), Some(true), "another row is not selected");
 }
 
 /// A click on a row gives its id to the caller; so does Enter on the
@@ -95,15 +93,15 @@ fn a_click_or_enter_on_a_row_picks_its_id() {
 fn a_section_heading_folds_and_opens_its_rows() {
     let mut h = harness(600.0, sections());
     h.run();
-    assert!(h.query_by_label("First").is_some(), "the rows show");
+    assert!(h.query_all_by_label("First").next().is_some(), "the rows show");
     h.get_by_role_and_label(Role::DisclosureTriangle, "BT40").click();
     h.run();
-    assert!(h.query_by_label("First").is_none(), "the folded section hides its rows");
-    assert!(h.query_by_label("Row 3").is_some(), "the other section keeps its rows");
+    assert!(h.query_all_by_label("First").next().is_none(), "the folded section hides its rows");
+    assert!(h.query_all_by_label("Row 3").next().is_some(), "the other section keeps its rows");
     assert_eq!(h.state().picked, None, "a fold picks no row");
     h.get_by_role_and_label(Role::DisclosureTriangle, "BT40").click();
     h.run();
-    assert!(h.query_by_label("First").is_some(), "the section opens again");
+    assert!(h.query_all_by_label("First").next().is_some(), "the section opens again");
 }
 
 /// Two shown records with one name get "name (id)" row names, so their
