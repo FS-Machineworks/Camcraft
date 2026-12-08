@@ -6,6 +6,9 @@
 
 use super::form_seam_families::FAMILIES;
 
+/// The compact control width of the built-in tables (a theme token since #2067).
+const CTRL_W: f32 = 96.0;
+
 const RAW_PATTERNS: &[&str] = &[
     "ui.button(",
     "ui.small_button(",
@@ -157,7 +160,7 @@ fn assert_property_label_uses_spare_width(checkbox: bool) {
                 super::check_row(ui, LABEL, value);
             } else {
                 super::prop_row(ui, LABEL, |ui| {
-                    ui.add_sized(egui::Vec2::new(super::CTRL_W, 20.0), egui::Button::new("Value"));
+                    ui.add_sized(egui::Vec2::new(CTRL_W, 20.0), egui::Button::new("Value"));
                 });
             }
         },
@@ -200,9 +203,9 @@ fn property_controls_fit_a_narrow_panel_and_checkbox_caption_toggles() {
                 |ui, checked: &mut bool| {
                     let pane = ui.max_rect();
                     let value = super::prop_row(ui, "Maximum spindle acceleration", |ui| {
-                        ui.add_sized(egui::Vec2::new(super::CTRL_W, 20.0), egui::Button::new("Value"))
+                        ui.add_sized(egui::Vec2::new(CTRL_W, 20.0), egui::Button::new("Value"))
                     });
-                    assert!(value.rect.width() >= super::CTRL_W, "the label must reserve the compact control width");
+                    assert!(value.rect.width() >= CTRL_W, "the label must reserve the compact control width");
                     let checkbox = super::check_row(ui, "Synchronize spindle acceleration", checked);
                     for rect in [value.rect, checkbox.rect] {
                         assert!(pane.contains_rect(rect), "control {rect:?} extends outside pane {pane:?}");
@@ -229,7 +232,7 @@ fn truncated_property_label_shows_full_name_on_hover() {
         .with_size(egui::Vec2::new(260.0, 100.0))
         .build_ui(|ui| {
             super::prop_row(ui, LABEL, |ui| {
-                ui.add_sized(egui::Vec2::new(super::CTRL_W, 20.0), egui::Button::new("Value"));
+                ui.add_sized(egui::Vec2::new(CTRL_W, 20.0), egui::Button::new("Value"));
             });
         });
     h.run();

@@ -26,12 +26,14 @@ use crate::contrast;
 pub mod clamp;
 mod dropdown;
 mod legal;
+mod metrics;
 mod skin;
 mod tables;
 pub use skin::{
     AppBar, LIGHT_ERROR, LIGHT_MISSING, LIGHT_WARN, REVD_CELL_H, REVD_CELL_W, REVD_TAB_ROW, app_bar, from_solidcraft, kit_palette, on_accent, publish,
 };
 pub use dropdown::DropGeom;
+pub use metrics::{ribbon_h, status_h};
 
 /// One theme's whole truth: colours, then geometry.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -205,26 +207,15 @@ pub struct Tokens {
     pub recent_width: f32,
     pub menu_gap: f32,
     pub menu_pad_x: f32,
-}
-
-/// The ribbon strip's height: the tab row, its gap, the cell box, the
-/// caption gap, the caption row and the bottom gap, all from the theme
-/// (88 at the built-in tables). A theme that grows a row grows the ribbon.
-#[must_use]
-pub const fn ribbon_h(t: &Tokens) -> f32 {
-    t.ribbon_tab_h
-        + t.ribbon_cell_top_gap
-        + t.cell_h
-        + t.ribbon_caption_gap
-        + t.ribbon_caption_row_h
-        + t.ribbon_bottom_gap
-}
-
-/// Bottom status strip height (px), tracking typography and controls (#2064).
-#[must_use]
-pub const fn status_h(t: &Tokens) -> f32 {
-    let a = if t.control_height + 4.0 > t.status_h { t.control_height + 4.0 } else { t.status_h };
-    if t.font_row * 1.3 + 4.0 > a { t.font_row * 1.3 + 4.0 } else { a }
+    /// Property forms (#2067): label column and compact control width, the
+    /// gap after a group, the property grid's row gap, a group body's
+    /// left and bottom inset, and the page and action button height.
+    pub form_label_w: f32,
+    pub form_ctrl_w: f32,
+    pub form_group_gap: f32,
+    pub form_grid_gap_y: f32,
+    pub form_group_inset: f32,
+    pub button_h: f32,
 }
 
 impl Tokens {
@@ -274,6 +265,7 @@ impl Tokens {
             tree_indent: _, tree_eye_reserve: _, tree_pad_x: _, tree_pad_y: _,
             tree_suffix_gap: _, tree_header_boost: _, highlight_stroke_px: _,
             menu_width: _, recent_width: _, menu_gap: _, menu_pad_x: _,
+            form_label_w: _, form_ctrl_w: _, form_group_gap: _, form_grid_gap_y: _, form_group_inset: _, button_h: _,
         } = *self;
         // #655: the SolidCraft skinning model - windows on the panel ground with a hairline, header
         // fills one step up, hover and pressed fills that keep the ink.

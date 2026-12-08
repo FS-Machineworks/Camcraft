@@ -108,6 +108,12 @@ pub const MENU_WIDTH: &str = "menu_width";
 pub const RECENT_WIDTH: &str = "recent_width";
 pub const MENU_GAP: &str = "menu_gap";
 pub const MENU_PAD_X: &str = "menu_pad_x";
+pub const FORM_LABEL_W: &str = "form_label_w";
+pub const FORM_CTRL_W: &str = "form_ctrl_w";
+pub const FORM_GROUP_GAP: &str = "form_group_gap";
+pub const FORM_GRID_GAP_Y: &str = "form_grid_gap_y";
+pub const FORM_GROUP_INSET: &str = "form_group_inset";
+pub const BUTTON_H: &str = "button_h";
 
 pub const WINDOW_MARGIN: &str = "window_margin";
 pub const STATUS_H: &str = "status_h";
@@ -145,4 +151,5 @@ pub const GEOM_NAMES: &[&str] = &[
     TREE_HEADER_BOOST, HIGHLIGHT_STROKE_PX,
     WINDOW_MARGIN, STATUS_H, RIBBON_TAB_PAD_X, RIBBON_TAB_GAP, RIBBON_TAB_STROKE,
     MENU_WIDTH, RECENT_WIDTH, MENU_GAP, MENU_PAD_X,
+    FORM_LABEL_W, FORM_CTRL_W, FORM_GROUP_GAP, FORM_GRID_GAP_Y, FORM_GROUP_INSET, BUTTON_H,
 ];

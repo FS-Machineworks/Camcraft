@@ -33,6 +33,7 @@ const fn geom_legal(t: &Tokens) -> bool {
         tree_pad_x, tree_pad_y, tree_suffix_gap, tree_header_boost,
         highlight_stroke_px,
         menu_width, recent_width, menu_gap, menu_pad_x,
+        form_label_w, form_ctrl_w, form_group_gap, form_grid_gap_y, form_group_inset, button_h,
     } = *t;
     radius_widget <= clamp::RADIUS
         && radius_window <= clamp::RADIUS_WINDOW
@@ -119,6 +120,12 @@ const fn geom_legal(t: &Tokens) -> bool {
         && recent_width >= clamp::RECENT_W.0 && recent_width <= clamp::RECENT_W.1
         && menu_gap >= clamp::MENU_GAP.0 && menu_gap <= clamp::MENU_GAP.1
         && menu_pad_x >= clamp::MENU_PAD_X.0 && menu_pad_x <= clamp::MENU_PAD_X.1
+        && form_label_w >= clamp::FORM_LABEL_W.0 && form_label_w <= clamp::FORM_LABEL_W.1
+        && form_ctrl_w >= clamp::FORM_CTRL_W.0 && form_ctrl_w <= clamp::FORM_CTRL_W.1
+        && form_group_gap >= clamp::SPACING.0 && form_group_gap <= clamp::SPACING.1
+        && form_grid_gap_y >= clamp::SPACING.0 && form_grid_gap_y <= clamp::SPACING.1
+        && form_group_inset >= clamp::SPACING.0 && form_group_inset <= clamp::SPACING.1
+        && button_h >= clamp::CONTROL_H.0 && button_h <= clamp::CONTROL_H.1
 }
 
 const _: () = assert!(geom_legal(&Tokens::DARK));

@@ -13,7 +13,7 @@ use camcraft_app::units::Unit;
 use crate::state::{CommandKind, State};
 
 use super::fields::{combo, combo_owned, num_valid, numeric};
-use super::layout::{CTRL_W, button_enabled, prop_row, text_row};
+use super::layout::{ctrl_w, button_enabled, prop_row, text_row};
 
 pub(super) const GROUP: &str = "Quick op";
 
@@ -96,7 +96,7 @@ impl RecipeDraft {
                 length(ui, "Width", width);
             }
             SketchRecipe::Polygon { diameter, size, .. } => {
-                text_row(ui, "Sides", &mut self.sides, "recipe_sides", CTRL_W);
+                text_row(ui, "Sides", &mut self.sides, "recipe_sides", ctrl_w());
                 let mut measure = usize::from(*size == PolygonSize::AcrossCorners);
                 prop_row(ui, "Measure", |ui| {
                     combo(

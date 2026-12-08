@@ -18,10 +18,7 @@ use camcraft_app::{fixture, model, units};
 
 use crate::state::{CommandKind, FixtureUi, State};
 
-use super::layout::group;
-
-/// A button row's height (the WCS page's).
-const BUTTON_H: f32 = 24.0;
+use super::layout::{button_h, group};
 
 /// The workholding section of the Setups and Fixtures pages (M3.2 stage
 /// B): the solids the collision law sees in this context. `ctx` is the
@@ -80,7 +77,7 @@ fn holding(
 /// the rows above it never move.
 fn adds(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     let setup = ctx.unwrap_or_default().to_owned();
-    let size = Vec2::new(ui.available_width().max(24.0), BUTTON_H);
+    let size = Vec2::new(ui.available_width().max(24.0), button_h());
     let labels = [
         "Import fixture…",
         "Add built-in vise…",

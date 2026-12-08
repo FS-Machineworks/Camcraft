@@ -36,6 +36,7 @@ pub(super) fn apply_overlay(
         tree_eye_reserve, tree_pad_x, tree_pad_y, tree_suffix_gap,
         tree_header_boost, highlight_stroke_px,
         menu_width, recent_width, menu_gap, menu_pad_x,
+        form_label_w, form_ctrl_w, form_group_gap, form_grid_gap_y, form_group_inset, button_h,
         overlay_panel, overlay_edge, overlay_text, overlay_track, drop_veil, empty_hint, pick_halo, plate_hole, plate_dowel, gcode_line,
         tool_ground, tool_axis, tool_grid, tool_flute, tool_shank, tool_body, tool_edge, tool_holder, tool_note, tool_dim, thumb_flute, tool_model_flute, tool_model_shank, tool_model_holder, bad_ink, warn_ink, mount_axis, mount_radial, mount_tip, mount_origin, mount_hint,
         close_hover, close_ink,
@@ -177,5 +178,11 @@ pub(super) fn apply_overlay(
         recent_width: f(names::RECENT_WIDTH, recent_width, clamp::RECENT_W),
         menu_gap: f(names::MENU_GAP, menu_gap, clamp::MENU_GAP),
         menu_pad_x: f(names::MENU_PAD_X, menu_pad_x, clamp::MENU_PAD_X),
+        form_label_w: f(names::FORM_LABEL_W, form_label_w, clamp::FORM_LABEL_W),
+        form_ctrl_w: f(names::FORM_CTRL_W, form_ctrl_w, clamp::FORM_CTRL_W),
+        form_group_gap: f(names::FORM_GROUP_GAP, form_group_gap, clamp::SPACING),
+        form_grid_gap_y: f(names::FORM_GRID_GAP_Y, form_grid_gap_y, clamp::SPACING),
+        form_group_inset: f(names::FORM_GROUP_INSET, form_group_inset, clamp::SPACING),
+        button_h: f(names::BUTTON_H, button_h, clamp::CONTROL_H),
     }
 }

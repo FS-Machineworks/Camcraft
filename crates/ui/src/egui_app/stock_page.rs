@@ -30,10 +30,7 @@ use camcraft_app::stock_fit::{self, FitKind as StockFitKind};
 use crate::state::{CommandKind, ErrorScope, State};
 
 use super::fields::{combo_owned, num};
-use super::layout::{grid_row, group, prop_grid};
-
-/// A button row's height (the WCS page's).
-const BUTTON_H: f32 = 24.0;
+use super::layout::{button_h, grid_row, group, prop_grid};
 
 pub(super) fn stock_page(ui: &mut Ui, state: &mut State) {
     let u = state.units();
@@ -190,7 +187,7 @@ fn actions(ui: &mut Ui, state: &mut State) {
     };
     let avail = ui.available_width();
     let gaps = ui.spacing().item_spacing.x * labels.len().saturating_sub(1) as f32;
-    let size = Vec2::new(((avail - gaps) / labels.len() as f32).max(24.0), BUTTON_H);
+    let size = Vec2::new(((avail - gaps) / labels.len() as f32).max(24.0), button_h());
     match super::wcs_page::even_row(ui, labels, size).and_then(|i| labels.get(i)).copied() {
         Some("Apply") => apply(state),
         Some("Fit to Models") => fit(state),

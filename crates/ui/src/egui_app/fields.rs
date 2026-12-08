@@ -29,7 +29,7 @@ pub(super) use crate::state::State;
 pub(super) use super::heights_page::{HEIGHT_SRC_ID, LEVELS, corner_note, height_editor, radial_row, radial_rows, retract_hop, retract_note, retract_radius_hop};
 pub(super) use super::kind_editors::*;
 pub(super) use super::layout::{
-    CTRL_W, auto_opt, auto_value, button, button_enabled, check_row, consequence, drag_row, drag_sized_row, group,
+    ctrl_w, auto_opt, auto_value, button, button_enabled, check_row, consequence, drag_row, drag_sized_row, group,
     hint, list_row, list_row_truncated, prop_row, radio_pair, small_button, small_button_enabled, text_row,
 };
 pub(super) use super::lead_page;
@@ -97,7 +97,7 @@ pub(super) fn num_valid(ui: &mut Ui, u: Unit, v: &mut f64) -> bool {
 /// one-pixel radius; because of that speed law the radius is the same
 /// ±0.1 mm in both modes, so the assist is unit-fair.
 fn num_prec(ui: &mut Ui, u: Unit, v: &mut f64, prec: usize, unit: &str) -> egui::Response {
-    num_sized(ui, u, v, prec, &format!(" {unit}"), CTRL_W)
+    num_sized(ui, u, v, prec, &format!(" {unit}"), ctrl_w())
 }
 
 /// A narrow length field without a unit suffix, for a row of several
@@ -151,7 +151,7 @@ fn num_lens(ui: &mut Ui, u: Unit, v: &mut f64, prec: usize, suffix: &str, width:
 /// [`num`] named by the label beside it (#1119): the field's accessible
 /// name is that label's text. Nothing visible changes.
 pub(crate) fn num_by(ui: &mut Ui, u: Unit, v: &mut f64, label: egui::Id) {
-    num_sized(ui, u, v, 4, &format!(" {}", u.suffix()), CTRL_W).labelled_by(label);
+    num_sized(ui, u, v, 4, &format!(" {}", u.suffix()), ctrl_w()).labelled_by(label);
 }
 
 /// Feed rates (mm/min stored, in/min shown): same lens, coarser text.
@@ -161,7 +161,7 @@ pub(crate) fn num_feed(ui: &mut Ui, u: Unit, v: &mut f64) {
 
 fn plain_drag(ui: &mut Ui, v: &mut f64) -> egui::Response {
     let h = ui.spacing().interact_size.y;
-    let field = numeric::Field { size: Some([CTRL_W, h].into()), ..numeric::Field::new(0.1) };
+    let field = numeric::Field { size: Some([ctrl_w(), h].into()), ..numeric::Field::new(0.1) };
     let r = numeric::add(ui, v, numeric::UNBOUNDED, field);
     super::layout::name_by_row(ui, ring(ui, r))
 }
@@ -180,12 +180,12 @@ pub(super) fn num_plain_valid(ui: &mut Ui, v: &mut f64) -> bool {
 /// [`num`] with an accessible name (#1119), for inline fields without a
 /// dedicated row label.
 pub(crate) fn num_named(ui: &mut Ui, u: Unit, v: &mut f64, name: &str) {
-    named(num_sized(ui, u, v, 4, &format!(" {}", u.suffix()), CTRL_W), name);
+    named(num_sized(ui, u, v, 4, &format!(" {}", u.suffix()), ctrl_w()), name);
 }
 
 /// [`num_feed`] with an accessible name (#1119).
 pub(crate) fn num_feed_named(ui: &mut Ui, u: Unit, v: &mut f64, name: &str) {
-    named(num_sized(ui, u, v, 2, &format!(" {}", u.feed_suffix()), CTRL_W), name);
+    named(num_sized(ui, u, v, 2, &format!(" {}", u.feed_suffix()), ctrl_w()), name);
 }
 
 /// [`num_plain`] with an accessible name (#1119).
@@ -287,7 +287,7 @@ pub(super) fn combo_with_missing(ui: &mut Ui, id: &str, idx: &mut usize, names: 
     let before = *idx;
     if *idx >= names.len() {
         let label = missing.or_else(|| names.last().copied()).unwrap_or("");
-        let mut r = egui::ComboBox::from_id_salt(id).width(CTRL_W).selected_text(label).show_ui(ui, |ui| {
+        let mut r = egui::ComboBox::from_id_salt(id).width(ctrl_w()).selected_text(label).show_ui(ui, |ui| {
             for (i, n) in names.iter().enumerate() {
                 ui.selectable_value(idx, i, *n);
             }
@@ -298,7 +298,7 @@ pub(super) fn combo_with_missing(ui: &mut Ui, id: &str, idx: &mut usize, names: 
         return super::layout::name_by_row(ui, r.response);
     }
     let mut pick = *idx;
-    let mut r = super::layout::kit_dropdown(ui, id, &mut pick, names, CTRL_W);
+    let mut r = super::layout::kit_dropdown(ui, id, &mut pick, names, ctrl_w());
     if pick != *idx && pick < names.len() {
         *idx = pick;
     }

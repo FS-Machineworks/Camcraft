@@ -126,6 +126,12 @@ impl Tokens {
         recent_width: 300.0,
         menu_gap: 2.0,
         menu_pad_x: 8.0,
+        form_label_w: 120.0,
+        form_ctrl_w: 96.0,
+        form_group_gap: 6.0,
+        form_grid_gap_y: 4.0,
+        form_group_inset: 2.0,
+        button_h: 24.0,
     };
 
     /// The same shell, inverted: paper grounds, dark ink, the steel
@@ -250,5 +256,11 @@ impl Tokens {
         recent_width: 300.0,
         menu_gap: 2.0,
         menu_pad_x: 8.0,
+        form_label_w: 120.0,
+        form_ctrl_w: 96.0,
+        form_group_gap: 6.0,
+        form_grid_gap_y: 4.0,
+        form_group_inset: 2.0,
+        button_h: 24.0,
     };
 }

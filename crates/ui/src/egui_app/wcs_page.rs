@@ -23,13 +23,11 @@ use crate::interact;
 use crate::state::{CommandKind, State, quat_yaw_deg};
 
 use super::fields::{num, num_plain};
-use super::layout::{grid_row, group, name_by_row, prop_grid};
+use super::layout::{button_h, grid_row, group, name_by_row, prop_grid};
 
 /// The "Anchor on" choices; index 2 is the #739 circle centre.
 pub(super) const SOURCES: [&str; 3] = ["Stock box", "Model bounds", "Circle centre"];
 const CIRCLE: usize = 2;
-/// A button row's height, and the compass cells' size cap.
-const BUTTON_H: f32 = 24.0;
 /// The group holding the setup's work offset picker (#1648; drawn by `pages.rs`).
 pub(super) const OFFSET_GROUP: &str = "Work offset (G54-G59)";
 const CELL_MAX: Vec2 = Vec2::new(72.0, 30.0);
@@ -136,7 +134,7 @@ fn turn_row(ui: &mut Ui, row: &[(&str, usize, f64); 3], size: Vec2, is_mill: boo
 fn quarter_turns(ui: &mut Ui, state: &mut State, is_mill: bool) {
     ui.label(RichText::new("About the setup axes; applied at once.").small().weak());
     let avail = ui.available_width();
-    let size3 = Vec2::new(cell_w(ui, avail, 3), BUTTON_H);
+    let size3 = Vec2::new(cell_w(ui, avail, 3), button_h());
     for row in TURNS {
         if let Some(i) = turn_row(ui, &row, size3, is_mill)
             && let Some((_, axis, sign)) = row.get(i)
@@ -147,7 +145,7 @@ fn quarter_turns(ui: &mut Ui, state: &mut State, is_mill: bool) {
     flip_row(ui, state, size3);
     // #870: typed values apply from the footer's one "Set origin"
     // button (wcs_footer), so Level has the row to itself.
-    let size1 = Vec2::new(cell_w(ui, avail, 1), BUTTON_H);
+    let size1 = Vec2::new(cell_w(ui, avail, 1), button_h());
     if even_row(ui, &["Level"], size1).is_some() {
         state.wcs_ui.roll_deg = 0.0;
         state.wcs_ui.pitch_deg = 0.0;
@@ -307,7 +305,7 @@ pub(super) fn circle_line(state: &State) -> String {
 fn circle_anchor(ui: &mut Ui, state: &mut State) {
     let avail = ui.available_width();
     let armed = state.wcs_ui.pick_circle;
-    if ui.add_sized(Vec2::new(avail, BUTTON_H), super::pick_button::pick_widget(ui, armed, "Pick a circular edge")).clicked() {
+    if ui.add_sized(Vec2::new(avail, button_h()), super::pick_button::pick_widget(ui, armed, "Pick a circular edge")).clicked() {
         if armed {
             state.wcs_ui.pick_circle = false;
         } else {

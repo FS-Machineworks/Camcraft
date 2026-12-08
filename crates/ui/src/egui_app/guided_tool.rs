@@ -6,7 +6,7 @@ use crate::state::guided_tool::{GuidedTool, Review, Start, Step, UNAVAILABLE_TYP
 use crate::state::{CommandKind, State, is_spun_kind};
 
 use super::fields::search_combo_owned;
-use super::layout::{self, CTRL_W, group_open, guide, note, prop_row, text_row};
+use super::layout::{self, ctrl_w, group_open, guide, note, prop_row, text_row};
 use super::tool_library_dialog::assembly_group::short;
 use super::{tool_preview, tool_settings_grid as rows};
 
@@ -169,7 +169,7 @@ fn cutter(ui: &mut Ui, state: &mut State, guide: &mut GuidedTool) {
             "Name",
             &mut state.tool_ui.name,
             "guided_tool_name",
-            CTRL_W * 1.3,
+            ctrl_w() * 1.3,
         );
         let current = rows::kind_name(state.tool_ui.kind);
         if !rows::type_row_with(ui, state, &kinds, Some(current)) {

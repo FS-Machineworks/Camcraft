@@ -10,20 +10,20 @@ use egui::{TextEdit, Ui};
 
 use crate::state::ToolUi;
 
-use super::layout::{CTRL_W, prop_row, row_label_id, text_row};
+use super::layout::{ctrl_w, prop_row, row_label_id, text_row};
 
 /// The rows, in the Catalog group of the settings grid. #4336: without
 /// the helix angle (`helix` false) where the caller draws [`helix_row`].
 pub(super) fn catalog_rows(ui: &mut Ui, t: &mut ToolUi, helix: bool) {
-    text_row(ui, "Part number", &mut t.part_number, "tool_part_number", CTRL_W * 1.3);
-    text_row(ui, "Vendor", &mut t.vendor, "tool_vendor", CTRL_W * 1.3);
-    text_row(ui, "Coating", &mut t.coating, "tool_coating", CTRL_W * 1.3);
+    text_row(ui, "Part number", &mut t.part_number, "tool_part_number", ctrl_w() * 1.3);
+    text_row(ui, "Vendor", &mut t.vendor, "tool_vendor", ctrl_w() * 1.3);
+    text_row(ui, "Coating", &mut t.coating, "tool_coating", ctrl_w() * 1.3);
     if helix {
-        text_row(ui, "Helix angle (deg)", &mut t.helix_deg, "tool_helix", CTRL_W);
+        text_row(ui, "Helix angle (deg)", &mut t.helix_deg, "tool_helix", ctrl_w());
     }
     prop_row(ui, "Notes", |ui| {
         let mut r = ui
-            .add(TextEdit::multiline(&mut t.notes).id_salt("tool_notes").desired_width(CTRL_W * 1.3).desired_rows(2));
+            .add(TextEdit::multiline(&mut t.notes).id_salt("tool_notes").desired_width(ctrl_w() * 1.3).desired_rows(2));
         if let Some(l) = row_label_id(ui) {
             r = r.labelled_by(l);
         }
@@ -37,7 +37,7 @@ pub(super) fn catalog_rows(ui: &mut Ui, t: &mut ToolUi, helix: bool) {
 pub(super) fn helix_row(ui: &mut Ui, t: &mut ToolUi) {
     prop_row(ui, HELIX, |ui| {
         ui.weak("deg");
-        let mut r = ui.add(TextEdit::singleline(&mut t.helix_deg).id_salt("tool_helix").desired_width(CTRL_W - 30.0));
+        let mut r = ui.add(TextEdit::singleline(&mut t.helix_deg).id_salt("tool_helix").desired_width(ctrl_w() - 30.0));
         if let Some(l) = row_label_id(ui) {
             r = r.labelled_by(l);
         }

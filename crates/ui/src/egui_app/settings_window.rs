@@ -173,7 +173,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
 
 /// The reset button at the foot of a section.
 pub(crate) fn reset_button(ui: &mut Ui, help: &str) -> bool {
-    ui.add_space(layout::GROUP_GAP);
+    ui.add_space(layout::group_gap());
     ui.button(RESET).on_hover_text(help).clicked()
 }
 

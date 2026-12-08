@@ -17,7 +17,7 @@ use crate::state::State;
 use crate::state::guided_tool::KindChoices;
 
 use super::fields::{check_row, combo_with_missing, int_range_row, num_feed, num_plain_row, num_row};
-use super::layout::{CTRL_W, group_open, hint, prop_row, prop_row_hint, text_row};
+use super::layout::{ctrl_w, group_open, hint, prop_row, prop_row_hint, text_row};
 
 /// Tool kind labels, same order as `ToolKind` (mirrors `ToolUi::from_tool`).
 const TOOL_KINDS: [(tools::ToolKind, &str); 26] = [
@@ -62,7 +62,7 @@ const TOOL_KINDS: [(tools::ToolKind, &str); 26] = [
 pub(super) fn grid(ui: &mut Ui, state: &mut State) {
     if !state.tool_ui.exists {
         // Typing the name is not an event; it rides the Add command.
-        text_row(ui, "Name", &mut state.tool_ui.name, "tool_name", CTRL_W * 1.3);
+        text_row(ui, "Name", &mut state.tool_ui.name, "tool_name", ctrl_w() * 1.3);
     }
     group_open(ui, "Geometry", None, true, |ui| geometry(ui, state));
     group_open(ui, "Holder", None, true, |ui| holder(ui, state));
@@ -402,7 +402,7 @@ pub(super) fn catalog(ui: &mut Ui, state: &mut State) {
 /// Details tab draws them without the helix angle (`helix`), which its
 /// Tool tab shows with the cutter.
 pub(super) fn catalog_facts(ui: &mut Ui, state: &mut State, helix: bool) {
-    text_row(ui, "Material group", &mut state.tool_ui.material_group, "tool_material_group", CTRL_W * 1.3);
+    text_row(ui, "Material group", &mut state.tool_ui.material_group, "tool_material_group", ctrl_w() * 1.3);
     super::layout::hint(ui, "workpiece material these base speeds and feeds are set for");
     super::tool_catalog_rows::catalog_rows(ui, &mut state.tool_ui, helix);
 }

@@ -15,7 +15,7 @@ use camcraft_app::machine::chain_view::ChainView;
 use camcraft_app::machine::draft::MachineDraft;
 use camcraft_app::machine::validate::Refusal;
 
-use super::layout::{button, checkbox, group_open, list_row, list_row_wrapped, prop_grid, small_button, text_field, GROUP_GAP};
+use super::layout::{button, checkbox, group_open, list_row, list_row_wrapped, prop_grid, small_button, text_field, group_gap};
 use super::theme::Tokens;
 
 /// The directions a new rotary can turn about.
@@ -103,7 +103,7 @@ pub(crate) fn draw(
                 if let Some(e) = axis_rows(ui, view, i, refusals, pal, error) {
                     edit = Some(e);
                 }
-                ui.allocate_space(egui::vec2(0.0, GROUP_GAP));
+                ui.allocate_space(egui::vec2(0.0, group_gap()));
                 ui.end_row();
             }
             new_axis_form(ui, form);

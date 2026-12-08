@@ -39,6 +39,9 @@ pub const MENU_W: (f32, f32) = (100.0, 480.0);
 pub const RECENT_W: (f32, f32) = (120.0, 640.0);
 pub const MENU_GAP: (f32, f32) = (0.0, 24.0);
 pub const MENU_PAD_X: (f32, f32) = (0.0, 32.0);
+/// Property form label column and compact control width (px, #2067).
+pub const FORM_LABEL_W: (f32, f32) = (60.0, 320.0);
+pub const FORM_CTRL_W: (f32, f32) = (48.0, 320.0);
 
 #[must_use]
 pub fn range(v: f32, lo_hi: (f32, f32)) -> f32 {

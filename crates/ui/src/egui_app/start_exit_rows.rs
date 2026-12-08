@@ -22,7 +22,7 @@ use camcraft_app::units::Unit;
 use crate::start_exit_pick::{StartExitAct, StartExitRole, act_id, armed_id};
 
 use super::fields::num;
-use super::layout::{GROUP_GAP, check_row, checkbox, consequence, group, hint, list_row, note, prop_row, small_button};
+use super::layout::{group_gap, check_row, checkbox, consequence, group, hint, list_row, note, prop_row, small_button};
 use super::pick_button::pick_button;
 
 /// The two group titles, as the tab's structural tests find them.
@@ -364,7 +364,7 @@ fn point_group(ui: &mut Ui, u: Unit, rows: &PointRows, p: &mut Option<Point2>, s
                 });
         }
     });
-    ui.add_space(GROUP_GAP);
+    ui.add_space(group_gap());
 
     if cleared {
         on = false;

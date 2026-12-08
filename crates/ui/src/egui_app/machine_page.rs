@@ -23,12 +23,9 @@ use camcraft_app::{machine, posting};
 
 use crate::state::{CommandKind, State};
 
-use super::layout::{button, button_sized, group, list_row, prop_grid};
+use super::layout::{button, button_h, button_sized, group, list_row, prop_grid};
 use super::setup_pages::{ownership, Mount};
 use super::wcs_page::{cell_w, even_row};
-
-/// A button row's height (the WCS page's).
-const BUTTON_H: f32 = 24.0;
 /// #2105: the page's own vertical rhythm. The shell's item spacing leaves
 /// the action row below the visible bottom of a 720 px window: the page
 /// draws three titled groups, two radios, two help lines and eight
@@ -175,7 +172,7 @@ fn actions(ui: &mut Ui, state: &mut State, has_machine: bool) {
     let avail = ui.available_width();
     let why = state.browser_refusal_of(&CommandKind::LoadMachineDialog);
     if has_machine {
-        let size = Vec2::new(cell_w(ui, avail, 3), BUTTON_H);
+        let size = Vec2::new(cell_w(ui, avail, 3), button_h());
         let clicked = match why {
             None => even_row(ui, &["Load other", "Edit", "Clear"], size),
             Some(why) => {
@@ -200,7 +197,7 @@ fn actions(ui: &mut Ui, state: &mut State, has_machine: bool) {
             None => {}
         }
     } else {
-        let size = Vec2::new(cell_w(ui, avail, 1), BUTTON_H);
+        let size = Vec2::new(cell_w(ui, avail, 1), button_h());
         let load = match why {
             None => even_row(ui, &["Load machine (.mch)"], size).is_some(),
             Some(why) => crate::browser_files::button_sized(ui, Some(why), "Load machine (.mch)", "", size),
@@ -211,7 +208,7 @@ fn actions(ui: &mut Ui, state: &mut State, has_machine: bool) {
     }
     // #2950: a page has no machine or post folder; the browser picks one.
     if state.browser_build {
-        let size = Vec2::new(cell_w(ui, avail, 1), BUTTON_H);
+        let size = Vec2::new(cell_w(ui, avail, 1), button_h());
         if crate::browser_files::button_sized(ui, None, LOAD_FOLDER, FOLDER_HELP, size) {
             state.pending.push_back(CommandKind::LoadSetupFolderDialog);
         }

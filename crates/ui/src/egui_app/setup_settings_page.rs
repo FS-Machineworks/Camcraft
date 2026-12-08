@@ -19,12 +19,9 @@ use camcraft_app::setup;
 
 use crate::state::{CommandKind, SetupPage, State, UiTarget};
 
-use super::layout::group;
+use super::layout::{button_h, group};
 use super::setup_pages::{ACTIVE_SETUP_LABEL, WORKHOLDING_POINTER};
 use super::wcs_page::{cell_w, even_row};
-
-/// A button row's height (the WCS page's).
-const BUTTON_H: f32 = 24.0;
 /// The group titles, in page order (the structural twin reads them).
 pub(super) const GROUPS: [&str; 4] = ["Active setup", "Stock source", "Part orientation", "This setup"];
 /// The workholding group, drawn for a turning setup (or one that states a limit).
@@ -64,7 +61,7 @@ fn groups(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         group(ui, FIRST_GROUP, None, |ui| {
             ui.label(NO_SETUPS);
             ui.label(RichText::new(WORKHOLDING_POINTER).weak());
-            if even_row(ui, &["Create first setup"], Vec2::new(cell_w(ui, pane_w(ui), 1), BUTTON_H)).is_some() {
+            if even_row(ui, &["Create first setup"], Vec2::new(cell_w(ui, pane_w(ui), 1), button_h())).is_some() {
                 state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
             }
         });
@@ -101,7 +98,7 @@ fn groups(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
 /// Delete and Open fixtures as two equal buttons. Workholding is edited on
 /// the Fixtures page only (#1197): the click to it sits here.
 fn actions(ui: &mut Ui, state: &mut State, name: &str) {
-    let size = Vec2::new(cell_w(ui, pane_w(ui), 2), BUTTON_H);
+    let size = Vec2::new(cell_w(ui, pane_w(ui), 2), button_h());
     match even_row(ui, &[&format!("Delete {name}"), &format!("Open {name} fixtures")], size) {
         Some(0) => state.pending.push_back(CommandKind::DeleteSetup(name.to_owned())),
         Some(_) => {

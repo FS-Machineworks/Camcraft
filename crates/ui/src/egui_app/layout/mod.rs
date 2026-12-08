@@ -14,6 +14,8 @@ mod controls;
 pub(crate) mod guide;
 mod row_name;
 mod form;
+// #2067: the form sizes from the theme in force.
+mod form_metrics;
 mod scroll_gutter;
 mod searchable_combo;
 mod solidcraft;
@@ -25,6 +27,7 @@ pub mod field_ring;
 mod status;
 pub(crate) use controls::*;
 pub(crate) use form::*;
+pub(crate) use form_metrics::*;
 pub(crate) use status::*;
 pub(crate) use row_name::*;
 pub(crate) use searchable_combo::{SearchItem, searchable_combo};
@@ -39,6 +42,8 @@ mod form_seam_families;
 mod form_seam_tests;
 #[cfg(test)]
 mod form_seam_ops_tests;
+#[cfg(test)]
+mod form_theme_tests;
 
 use egui::{Rect, Sense, Ui, Vec2};
 

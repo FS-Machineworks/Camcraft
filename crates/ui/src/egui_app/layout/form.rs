@@ -29,14 +29,8 @@
 
 use egui::{Align, Id, Label, Layout, Response, RichText, TextEdit, Ui, Vec2};
 
+use super::form_metrics::{ctrl_w, grid_gap_y, group_gap, group_inset, label_w};
 use super::row_name::{name_by_row, named_by};
-
-/// The label column's minimum width when the pane has room.
-pub const LABEL_W: f32 = 120.0;
-/// A compact control's width (combos, numbers).
-pub const CTRL_W: f32 = 96.0;
-/// Space between two groups.
-pub const GROUP_GAP: f32 = 6.0;
 
 /// Where the last row's label response waits for a [`hint`] this frame.
 fn last_label_id() -> Id {
@@ -51,7 +45,7 @@ fn remember(ui: &Ui, r: &Response) {
 fn label_cell(ui: &mut Ui, label: &str) -> Response {
     let available = (ui.available_width() - ui.spacing().item_spacing.x).max(0.0);
     // Share spare width with labels while keeping a compact control reachable.
-    let width = (available * 0.5).max(LABEL_W).min((available - CTRL_W).max(0.0));
+    let width = (available * 0.5).max(label_w()).min((available - ctrl_w()).max(0.0));
     label_cell_w(ui, label, width)
 }
 
@@ -183,7 +177,7 @@ pub fn hint(ui: &mut Ui, help: &str) {
 /// may keep visible (e.g. what stands in when an entry cannot fit).
 pub fn consequence(ui: &mut Ui, text: &str) {
     ui.horizontal(|ui| {
-        ui.add_space(LABEL_W + ui.spacing().item_spacing.x);
+        ui.add_space(label_w() + ui.spacing().item_spacing.x);
         ui.add(Label::new(RichText::new(text).small().weak()).wrap());
     });
 }
@@ -199,12 +193,12 @@ pub fn consequence_wide(ui: &mut Ui, text: &str) {
 
 /// A two-column property grid (label | control) for pages that draw
 /// their rows inside one `egui::Grid`: `add` calls `ui.end_row()` after
-/// each row. The label column keeps [`LABEL_W`].
+/// each row. The label column keeps [`label_w`].
 pub fn prop_grid<R>(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
     egui::Grid::new(id)
         .num_columns(2)
-        .min_col_width(LABEL_W)
-        .spacing(Vec2::new(ui.spacing().item_spacing.x, 4.0))
+        .min_col_width(label_w())
+        .spacing(Vec2::new(ui.spacing().item_spacing.x, grid_gap_y()))
         .striped(false)
         .show(ui, add)
         .inner
@@ -288,12 +282,12 @@ fn group_inner<R>(
     }
     let body = header.body(|ui| {
         if on {
-            Some(egui::Frame::NONE.inner_margin(egui::Margin { left: 2, right: 0, top: 0, bottom: 2 }).show(ui, |ui| super::field_ring::in_group(ui, id, add)).inner)
+            Some(egui::Frame::NONE.inner_margin(group_inset()).show(ui, |ui| super::field_ring::in_group(ui, id, add)).inner)
         } else {
             None
         }
     });
-    ui.add_space(GROUP_GAP);
+    ui.add_space(group_gap());
     GroupOut { toggled, inner: body.2.and_then(|b| b.inner) }
 }
 
@@ -302,7 +296,7 @@ fn group_inner<R>(
 pub fn value_with_unit(ui: &mut Ui, v: &mut f64, unit: &str, speed: f64) -> Response {
     use super::super::fields::numeric;
     let suffix = if unit.is_empty() { String::new() } else { format!(" {unit}") };
-    let size = Vec2::new(CTRL_W, ui.spacing().interact_size.y);
+    let size = Vec2::new(ctrl_w(), ui.spacing().interact_size.y);
     let field = numeric::Field { suffix: &suffix, size: Some(size), ..numeric::Field::new(speed) };
     let r = numeric::add(ui, v, numeric::UNBOUNDED, field);
     name_by_row(ui, r)
