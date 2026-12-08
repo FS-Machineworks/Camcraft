@@ -20,7 +20,7 @@ use camcraft_app::commands::{
     ActivateSetup, SetSetupRelative, SetSetupStockSource, SetSetupWorkOffset, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
     ClearToolpath, CreateSetup, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
     EditOperationLinks, EditOperationParams, History, ImportModel,
-    MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel, SelectEntity, SetOperationGeometry,
+    MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel, SelectEntity,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
     SetWorkMaterial, TagFixture, UntagFixture, theme_of,
 };
@@ -591,6 +591,12 @@ pub enum CommandKind {
     /// The op's full feature pick list (Geometry section, M1.5 step 7
     /// drives this; adding a chip sends the list with it appended).
     SetOperationGeometry {
+        name: String,
+        items: Vec<GeoSel>,
+    },
+    /// The second click of a double-click (#5890): undo the pick step the
+    /// first click made, then set the list, so the pair is one undo step.
+    ReplaceOperationGeometry {
         name: String,
         items: Vec<GeoSel>,
     },
@@ -1835,6 +1841,12 @@ pub struct State {
     pub(crate) view_cut: crate::egui_app::view_lens::Cut,
     /// Live viewport drag (orbit/pan/zoom), driven by the shell's pointer layer.
     pub drag: Option<DragMode>,
+    /// A two-finger viewport gesture owns the pointer until every touch lifts.
+    /// View state like `drag`, never undoable and never saved.
+    pub touch_navigation: bool,
+    /// A precision-trackpad gesture is active over the viewport.
+    /// View state only; the hint returns to mouse mode when it ends.
+    pub trackpad_navigation: bool,
     /// The nav tool latched on the viewport's control ribbon: `None`
     /// keeps the stock gestures (LMB bends into orbit, MMB orbits, RMB
     /// pans); `Some` hands the next drag to that tool regardless of
@@ -1902,6 +1914,9 @@ pub struct State {
     /// Off by default, shown as off. View state like the axes toggle -
     /// not undoable, not saved; flipped from the viewport's nav column.
     pub pick_through: bool,
+    /// The undo step the last geometry pick made (#5890): a double-click
+    /// folds its second pick into it. View state, never saved.
+    pub last_pick_entry: Option<(String, u64)>,
     /// The bar's Move mode (#1198 b): the one selected part wears drag
     /// handles. View state like the pick-through toggle - not undoable,
     /// not saved; off by default so a plain click-drag still orbits.
@@ -2526,6 +2541,8 @@ impl State {
             ground_rect: ([0.0, 0.0], [0.0, 0.0]),
             view_cut: crate::egui_app::view_lens::Cut::default(),
             drag: None,
+            touch_navigation: false,
+            trackpad_navigation: false,
             nav_tool: None,
             pick_box: None,
             hover: None,
@@ -2569,6 +2586,7 @@ impl State {
             cam: Camera::default(),
             show_world_axes: true,
             pick_through: false,
+            last_pick_entry: None,
             move_handles: false,
             body_drag: None,
             rotate_handles: false,
@@ -4093,21 +4111,8 @@ impl State {
                     }
                 }
             }
-            CommandKind::SetOperationGeometry { name, items } => {
-                match SetOperationGeometry::new(&self.world, &name, items) {
-                    Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        self.status = format!("geometry selection updated for {name}");
-                    }
-                    Err(err) => {
-                        self.refuse(
-                            ErrorScope::Operation,
-                            format!("geometry selection not updated: {err}"),
-                        );
-                    }
-                }
-            }
+            CommandKind::SetOperationGeometry { name, items } => self.set_geometry(&name, items, false),
+            CommandKind::ReplaceOperationGeometry { name, items } => self.set_geometry(&name, items, true),
             CommandKind::DeleteOperation(name) => match DeleteOperation::new(&self.world, &name) {
                 Ok(command) => {
                     self.history.execute(&self.world, command);

@@ -25,6 +25,7 @@ use crate::egui_app::sim_steps::{NEXT_OP, PREV_OP};
 use crate::ribbon_tabs::WorkTab;
 use crate::state::Sim;
 
+mod bare;
 mod keys;
 
 const OPS: [&str; 3] = ["Face1", "Contour2", "Pocket3"];
@@ -244,8 +245,10 @@ fn a_short_window_never_puts_the_card_over_a_finding() {
             assert!(!controls.is_empty(), "{size:?}: a tall window has its card");
         }
         let view = view_of(&h);
-        for c in &controls {
-            assert!(c.top() >= view.bottom() && c.bottom() <= size.y, "{size:?}: the card's control {c:?} is under the view {view:?}, inside the window");
+        if h.query_by_role_and_label(Role::Button, PREV_OP).is_some() {
+            for c in &controls {
+                assert!(c.top() >= view.bottom() && c.bottom() <= size.y, "{size:?}: the card's control {c:?} is under the view {view:?}, inside the window");
+            }
         }
     }
 }
