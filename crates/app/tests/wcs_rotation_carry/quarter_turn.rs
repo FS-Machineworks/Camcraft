@@ -221,7 +221,7 @@ fn wall_contours_under(origin: [f64; 3], rot: [f64; 4]) -> Vec<Vec<Warning>> {
 /// turn. The issue reported 2 crossings on such a Contour at a -90 turn.
 /// Without the exact quarter turn of #5651 this pin fails too: the
 /// perpendicular lead kept down at depth then reads 1 crossing at +90 and
-/// at 180.
+/// at 180. It does not reproduce the issue's -90 findings (#6234).
 #[test]
 fn pocket_wall_contour_verifies_the_same_under_a_quarter_turned_wcs() {
     let unturned = wall_contours_under([0.0; 3], IDENTITY_Q);
