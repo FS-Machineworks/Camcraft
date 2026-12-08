@@ -119,6 +119,7 @@ pub(super) fn ladder(
     // that plane, which the Crossing law reads like any pass.)
     let mut lifted = LinkTally::default();
     let mut narrow = tool_fit::Skipped::default();
+    let fp_area = footprint.area().abs(); // #6124: a level meets the model below it
     let mut avoid_blocked = 0usize;
     let mut masked_empty = false;
     // #1591: the Trochoidal method's levels (`troch`). Its levels can
@@ -169,8 +170,9 @@ pub(super) fn ladder(
         // #4739: by the tool's true tip where the flat law finds no room.
         let between = rest.is_some() && !coarse_planes.iter().any(|c| (c - z).abs() < 1e-6);
         let center = tool_fit::center(facets, footprint, p, z, axial_leave, if between { &full } else { &target })?;
+        let meets = tool_fit::meets_model(fp_area, &full);
         if center.is_empty() {
-            narrow.level(z);
+            narrow.level(z, meets);
             continue; // narrower than the tool at this level: named in
                       // the path's note, never a silent skip (#4739)
         }
@@ -332,6 +334,7 @@ pub(super) fn ladder(
             level_seam::columns(&[moved.as_slice(), dove.as_slice()].concat(), |q| lvl.tip(q, 0.0), r, p.clearance_z, facets)?;
         }
         last_z = Some(z);
+        narrow.cut(meets);
         lvl.tz = p.clearance_z;
         lvl.kept = false;
         walk_pass(&mut b, first_pass, &lvl, 0, /*skip_first=*/ true);

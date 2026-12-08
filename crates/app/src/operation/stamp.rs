@@ -158,6 +158,12 @@ fn stamp_salted(
     if super::clearance_stock::reread_under_plane(params) && !skip_r_plane_salt() {
         h.write(b"drill-r-plane-prior-5766");
     }
+    // #6124: a 3D Pocket or Multi-Axis Rough that cut only above the model
+    // refuses now, and a thin stock margin widens the whole-model
+    // footprint; only those kinds' caches read Stale once.
+    if matches!(params, OpParams::Pocket3D { .. } | OpParams::MultiAxisRough { .. }) {
+        h.write(b"wall-reach-6124");
+    }
     // #3077: the cross drill's first rapid from the turret's index
     // position is judged now; only its caches read Stale once.
     if matches!(params, OpParams::Drill { cross, .. } if !cross.is_empty()) {

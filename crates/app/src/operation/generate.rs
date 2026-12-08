@@ -1535,6 +1535,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 && !*shell
                 && !*rest_rough;
             let air = (matches!(strategy, PocketStrategy::Adaptive) && !*shell && !*rest_rough && !troch) || rings_air;
+            // #6124: stock beside the model, for the cut-only-above refusal.
+            let beside = super::open_side::stock_beside(&region, source_built, &src, stock_region.as_ref())?;
             let region = super::open_side::open_footprint(region, source_built, frame.is_some(), &src, &neighbour_parts, stock_region.as_ref(), d * 0.5, air, *stock_to_leave)?;
             let air_stock = if air && source_built && matches!(src, SrcRef::Entity(_)) { stock_region.as_ref() } else { None };
             // #5681: the air plan and its entry read the stock's whole
@@ -1688,6 +1690,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // fit keeps the ladder's own reason (#4738).
                 Err(e) => return Err(machining3d::masked_empty(e, mask.is_some())),
             };
+            super::open_side::uncut_beside(&path, beside)?;
             // The feed modulation is a re-read of the finished path
             // against the sim (M2.1d): same moves, new F words - it
             // runs after both ladder variants, never instead of one.
@@ -2584,6 +2587,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 frame.as_ref(),
             )?;
             // #1950: Multi-Axis Rough keeps the old band (an open choice).
+            // #6124: stock beside the model, for the cut-only-above refusal.
+            let beside = super::open_side::stock_beside(&region, source_built, &src, stock_region.as_ref())?;
             let region = super::open_side::open_footprint(region, source_built, frame.is_some(), &src, &neighbour_parts, stock_region.as_ref(), d * 0.5, false, 0.0)?;
             let pp = Pocket3DParams {
                 links: lk,
@@ -2631,6 +2636,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // the truer sentence names the program, not the model.
                 Err(e) => return Err(machining3d::masked_empty(e, mask.is_some())),
             };
+            super::open_side::uncut_beside(&path, beside)?;
             // M11.3 owed (2): the pocket's own entry guard judged the
             // ladder before the stamp posed it; the law judges the
             // FINAL posed path along each move's axis.

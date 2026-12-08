@@ -122,3 +122,29 @@ fn stock_allowance_names_the_clearance_needed() {
         "nothing to cut: the open area is too narrow for the 8 mm tool and 2 mm stock to leave at every level",
     );
 }
+
+/// #6124: the levels above the model cut the whole boundary, and every
+/// level that meets the model is too narrow for the tool: the path names
+/// that in its own note (the app refuses on it where stock stands beside
+/// the model), so it never reads as a clean result.
+#[test]
+fn only_air_above_the_model_cut_is_named() {
+    use camcraft_motion::machining3d::{NO_LEVEL_ON_MODEL, SKIPPED_LEVELS};
+    // The 6 mm strip beside the model, under an 8 mm tool, below Z -5.
+    let facets = box_facets([-20.0, -20.0, -20.0], [4.0, 20.0, -5.0]);
+    let p = Pocket3DParams { stepdown: 2.0, ..params() };
+    let region = boundary();
+    for result in [pocket3d(&facets, &region, &p), pocket3d_offset(&facets, &region, &p)] {
+        let path = result.unwrap_or_else(|e| panic!("the levels above the model cut: {e}"));
+        let note = path.notes.iter().find(|n| n.starts_with(NO_LEVEL_ON_MODEL)).unwrap_or_else(|| panic!("named: {:?}", path.notes));
+        assert!(note.contains("too narrow for the 8 mm tool"), "{note}");
+        assert!(path.notes.iter().any(|n| n.starts_with(SKIPPED_LEVELS)), "{:?}", path.notes);
+    }
+    // A strip wide enough beside the model cuts there: no such note.
+    let wide = box_facets([-20.0, -20.0, -20.0], [-4.0, 20.0, -5.0]);
+    for result in [pocket3d(&wide, &region, &p), pocket3d_offset(&wide, &region, &p)] {
+        let path = result.unwrap_or_else(|e| panic!("a 14 mm strip cuts: {e}"));
+        assert!(path.moves.iter().any(|m| m.to.z < -5.0 - 1e-6), "the levels beside the model cut");
+        assert!(!path.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)), "{:?}", path.notes);
+    }
+}

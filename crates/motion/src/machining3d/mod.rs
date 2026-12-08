@@ -140,5 +140,5 @@ pub use params::{engagement_step, Entry3D, Pocket3DParams};
 pub use picked::pocket3d_picked;
 pub use predrilled::{PREDRILLED_HSM, PREDRILLED_NOT_CENTER_CUTTING, PREDRILLED_PASS_START, pocket3d_predrilled};
 pub use rest::material_above;
-pub use tool_fit::{FIT_STEP, SKIPPED_LEVELS};
+pub use tool_fit::{FIT_STEP, NO_LEVEL_ON_MODEL, SKIPPED_LEVELS};
 pub use troch::{TROCH_SETTINGS, pocket3d_trochoidal};

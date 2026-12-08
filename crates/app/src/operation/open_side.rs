@@ -53,8 +53,77 @@ pub(super) fn open_footprint(
         slice::project(neighbours, FOOTPRINT_SAMPLES).map_err(from_slice)?
     };
     let band = machining3d::stock_band(r, air) + if air && leave.is_finite() { leave.max(0.0) } else { 0.0 };
-    machining3d::open_sides(&region, r, &keep_out, stock, band)
+    let footprint = machining3d::open_sides(&region, r, &keep_out, stock, band)?;
+    wall_reach(footprint, &region, &keep_out, stock, r, leave)
 }
+
+/// #6124: a level's cutter centre stands `r + leave` inside the footprint
+/// and `r + leave` off the part, so the footprint must reach
+/// `2 (r + leave)` (plus [`WALL_REACH_PAD`]) past the silhouette for a
+/// centre to fit beside the wall. Where the stock's margin is narrower
+/// than that, the band above stops short and every level beside the
+/// model is skipped. The footprint is then grown to that reach, only
+/// within the same reach of the stock that stands outside the silhouette
+/// (in the air past the stock; the setup's other parts kept out). A
+/// footprint that already reaches it, or a stock with nothing outside the
+/// silhouette, is returned unchanged: a wide margin plans as before.
+fn wall_reach(footprint: Region, silhouette: &Region, keep_out: &Region, stock: Option<&Region>, r: f64, leave: f64) -> Result<Region, GenError> {
+    let leave = if leave.is_finite() { leave.max(0.0) } else { 0.0 };
+    let reach = 2.0 * (r + leave) + WALL_REACH_PAD;
+    let Some(stock) = stock.filter(|s| !s.is_empty()) else {
+        return Ok(footprint);
+    };
+    if silhouette.is_empty() || !reach.is_finite() || reach <= 0.0 {
+        return Ok(footprint);
+    }
+    let ring = silhouette.offset(reach)?;
+    if ring.difference(&footprint)?.area().abs() <= WALL_REACH_EPS {
+        return Ok(footprint);
+    }
+    // The stock beside the walls; a sliver under the chord sag is none.
+    let beside = stock.difference(&silhouette.offset(WALL_STOCK_MIN)?)?;
+    if beside.area().abs() <= WALL_REACH_EPS {
+        return Ok(footprint);
+    }
+    let grow = ring.intersect(&beside.offset(reach)?)?.difference(keep_out)?;
+    Ok(footprint.union(&grow)?)
+}
+
+/// The stock (mm) beside a wall that the wall reach reads as stock: a
+/// thinner sliver is the offsets' chord sag, not material.
+const WALL_STOCK_MIN: f64 = 0.05;
+
+/// #6124: on a whole model, whether the stock stands beside the model's
+/// silhouette (`region`, before [`open_footprint`] grows it), so that a
+/// level beside the model the ladder skipped leaves that stock standing.
+pub(super) fn stock_beside(region: &Region, source_built: bool, src: &SrcRef, stock: Option<&Region>) -> Result<bool, GenError> {
+    let Some(stock) = stock.filter(|s| !s.is_empty()) else {
+        return Ok(false);
+    };
+    if !source_built || !matches!(src, SrcRef::Entity(_)) || region.is_empty() {
+        return Ok(false);
+    }
+    Ok(stock.difference(&region.offset(WALL_STOCK_MIN)?)?.area().abs() > WALL_REACH_EPS)
+}
+
+/// #6124: a whole-model run that cut only above the model (the ladder's
+/// [`machining3d::NO_LEVEL_ON_MODEL`] note) while stock stands beside it
+/// refuses by name: the stock there stays standing, and the op must
+/// never read ok. The moves built so far ride the refusal, display-only.
+pub(super) fn uncut_beside(path: &Toolpath, beside: bool) -> Result<(), GenError> {
+    let Some(note) = path.notes.iter().find(|n| n.starts_with(machining3d::NO_LEVEL_ON_MODEL)).filter(|_| beside) else {
+        return Ok(());
+    };
+    Err(GenError::Invalid(format!("{note}, so the stock beside the model stays standing - use a smaller tool, or pick the area to clear")).with_ghost(path))
+}
+
+/// The width (mm) of the centre band the wall reach leaves beside the
+/// wall: room for one ring at `r + leave` off it, past the offsets' chords.
+const WALL_REACH_PAD: f64 = 0.1;
+
+/// The area (mm²) the wall reach must add before the footprint grows:
+/// below it the footprint already reaches, up to the offsets' arc chords.
+const WALL_REACH_EPS: f64 = 1e-3;
 
 /// Issue #1950: the air band (the footprint outside the stock outline, up
 /// to `stock_band(r, true)` past it) is cut, so steel that stands in it is

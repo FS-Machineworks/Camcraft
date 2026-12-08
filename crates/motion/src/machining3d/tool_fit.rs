@@ -143,15 +143,40 @@ impl Band<'_> {
 }
 
 /// The levels a ladder skipped because the tool and its leave do not
-/// fit, kept for one note.
+/// fit, kept for one note. #6124: also whether a skipped level met the
+/// model, and whether any level that meets it cut - a run that cut only
+/// above the model says so in a second note ([`NO_LEVEL_ON_MODEL`]), which
+/// the caller that knows the stock beside the model refuses on.
 #[derive(Default)]
 pub(super) struct Skipped {
     zs: Vec<f64>,
+    on_model: bool,
+    cut_on_model: bool,
 }
 
+/// #6124: the first words of the note of a run whose every level that
+/// meets the model was too narrow, while only the levels above it cut.
+pub const NO_LEVEL_ON_MODEL: &str = "3D Pocket cut no level beside the model";
+
+/// #6124: the level's target (`full`, the footprint minus the part
+/// material above it) is smaller than the footprint, so the level meets
+/// the model.
+pub(super) fn meets_model(footprint_area: f64, full: &Region) -> bool {
+    footprint_area - full.area().abs() > MEETS_EPS
+}
+
+/// The area (mm²) the model must take out of the footprint to meet it.
+const MEETS_EPS: f64 = 1e-6;
+
 impl Skipped {
-    pub(super) fn level(&mut self, z: f64) {
+    pub(super) fn level(&mut self, z: f64, meets: bool) {
         self.zs.push(z);
+        self.on_model |= meets;
+    }
+
+    /// A level cut; `meets`: it meets the model.
+    pub(super) fn cut(&mut self, meets: bool) {
+        self.cut_on_model |= meets;
     }
 
     pub(super) fn any(&self) -> bool {
@@ -172,6 +197,12 @@ impl Skipped {
             p.stock_to_leave,
             list.join(", "),
         ));
+        if self.on_model && !self.cut_on_model {
+            b.note(format!(
+                "{NO_LEVEL_ON_MODEL}: every level that meets the model is too narrow for the {} mm tool and {} mm stock to leave; only the levels above it cut",
+                p.tool_diameter, p.stock_to_leave,
+            ));
+        }
     }
 }
 
