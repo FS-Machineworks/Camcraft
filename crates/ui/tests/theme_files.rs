@@ -31,6 +31,8 @@ mod colour_scan;
 mod dropdown;
 #[path = "theme_files/form_geom.rs"]
 mod form_geom;
+#[path = "theme_files/kit_themes.rs"]
+mod kit_themes;
 #[path = "theme_files/line_inks.rs"]
 mod line_inks;
 #[path = "theme_files/tool_inks.rs"]

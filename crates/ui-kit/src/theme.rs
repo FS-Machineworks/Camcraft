@@ -30,7 +30,7 @@ mod metrics;
 mod skin;
 mod tables;
 pub use skin::{
-    AppBar, LIGHT_ERROR, LIGHT_MISSING, LIGHT_WARN, REVD_CELL_H, REVD_CELL_W, REVD_TAB_ROW, app_bar, from_solidcraft, kit_palette, on_accent, publish,
+    AppBar, LIGHT_ERROR, LIGHT_MISSING, LIGHT_WARN, REVD_CELL_H, REVD_CELL_W, REVD_TAB_ROW, app_bar, from_solidcraft, kit_palette, on_accent, publish, solidcraft_palette,
 };
 pub use dropdown::DropGeom;
 pub use metrics::{ribbon_h, status_h};
