@@ -75,33 +75,6 @@ pub fn cleanup_engagement_warning(path: &Toolpath) -> Option<Warning> {
     Some(Warning::EngagementExceeded { at, measured_deg, limit_deg })
 }
 
-/// #6094: cross holes are live tooling. A mill, and every kind with no
-/// turret and no live tool, refuses them by name. A lathe and a
-/// mill-turn still drill them. The mill sentence is the one already read.
-fn cross_holes_need_a_turret(kind: crate::machine::Kind) -> Option<&'static str> {
-    match kind {
-        crate::machine::Kind::Mill => {
-            Some("cross holes are live-tooling work - the mounted machine is a mill with no turret")
-        }
-        crate::machine::Kind::Plasma => {
-            Some("cross holes are live-tooling work - the mounted machine is a plasma table with no turret")
-        }
-        crate::machine::Kind::Waterjet => {
-            Some("cross holes are live-tooling work - the mounted machine is a waterjet with no turret")
-        }
-        crate::machine::Kind::Laser => {
-            Some("cross holes are live-tooling work - the mounted machine is a laser cutter with no turret")
-        }
-        crate::machine::Kind::WireEdm => {
-            Some("cross holes are live-tooling work - the mounted machine is a wire EDM with no turret")
-        }
-        crate::machine::Kind::SinkerEdm => {
-            Some("cross holes are live-tooling work - the mounted machine is a sinker EDM with no turret")
-        }
-        crate::machine::Kind::Lathe | crate::machine::Kind::MillTurn => None,
-    }
-}
-
 /// [`run_job`]'s body: every arm, unchanged.
 fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let GenJob {
@@ -3427,8 +3400,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         "this op lists Z holes AND cross holes - drill either the mill's holes or the turret's, not both (M5.2 v1)".into(),
                     ));
                 }
-                if let Some(why) = cross_holes_need_a_turret(machine_kind) {
-                    return Err(GenError::Invalid(why.into()));
+                if let Some(why) = super::cross_turret::cross_holes_need_a_turret(machine_kind) {
+                    return Err(GenError::Invalid(why));
                 }
                 if hl.bottom.is_some() {
                     return Err(GenError::Invalid(
