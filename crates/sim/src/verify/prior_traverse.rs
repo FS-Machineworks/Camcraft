@@ -16,11 +16,12 @@
 //! its low end over the whole capsule its footprint sweeps:
 //!
 //! - every prior column whose centre lies within the tool radius plus
-//!   one cell of the rapid's plan trace must stand at or under the tip
-//!   (less `z_tol`). `cut_chord` lowers a whole column when the disc
-//!   covers its centre, so stock can stand almost one cell past that
-//!   centre (#5873). One cell still covers a capsule that meets no
-//!   centre (#2121). Off the grid is outside the stock (air);
+//!   one cell diagonal of the rapid's plan trace must stand at or under
+//!   the tip (less `z_tol`). `cut_chord` lowers a whole column when the
+//!   disc covers its centre, so stock can stand up to one cell diagonal
+//!   from the nearest uncut centre (#5873). That pad still covers a
+//!   capsule that meets no centre (#2121). Off the grid is outside the
+//!   stock (air);
 //! - a column whose height is not a number is unknown: the raw stock;
 //! - the PART must stand under the tip too, by the highest vertex of any
 //!   facet whose plan comes within the tool radius of the trace
@@ -104,16 +105,17 @@ pub fn acquit_traverses_by_prior(
 }
 
 /// Whether every prior column under the capsule of radius `r` (padded by
-/// one cell) about the plan segment `a`-`b` stands at or under `low`
-/// (less `z_tol`). The pad is one cell because `cut_chord` marks a
-/// column cut when the disc covers its centre, while stock can stand
-/// almost one cell past that centre (#5873). One cell still covers the
+/// one cell diagonal) about the plan segment `a`-`b` stands at or under
+/// `low` (less `z_tol`). The pad is `cell * sqrt(2)` because `cut_chord`
+/// marks a column cut when the disc covers its centre, while a face edge
+/// midway between rows and a 90-degree outside corner can stand that far
+/// from the nearest uncut centre (#5873). The same pad still covers the
 /// #2121 case of a capsule that meets no centre. An unreadable column,
 /// or too many of them, is no proof.
 fn prior_clear(dex: &Columns<'_>, (a, b): (Point2, Point2), r: f64, low: f64, z_tol: f64) -> bool {
     let cell = dex.cell();
     let o = dex.origin();
-    let rr = r + cell;
+    let rr = r + cell * std::f64::consts::SQRT_2;
     // The capsule's box in lattice indices, clamped to the grid: a NaN
     // bound fails the count check below.
     let lo = |v: f64, o: f64| ((v - rr - o) / cell).floor().max(0.0);
@@ -271,9 +273,57 @@ mod tests {
     /// The face edge sits 0.02 past the centre at x = -0.5, so that cell
     /// reads as cut while stock still stands toward x = 0. The rapid rim
     /// enters that stock. A pad of half a cell diagonal does not reach the
-    /// next centre. A pad of one full cell does.
+    /// next centre. A pad of one cell diagonal does.
     #[test]
     fn a_rapid_rim_into_a_centre_cut_cell_stands() {
+        let dex = faced_edge();
+        // Rim at x = -0.30, 0.18 into the standing part of the cut cell.
+        let w = judged(&traverse(-10.0, -3.30, 8.0), &dex, &cx(&[], 8.0));
+        assert_eq!(w, vec![Warning::RapidInStock { at: 0 }]);
+        // Path ends 5.10 from the next uncut centre, past one cell diagonal.
+        let w = judged(&traverse(-10.0, -4.58, 8.0), &dex, &cx(&[], 8.0));
+        assert!(w.is_empty(), "{w:?}");
+    }
+
+    /// #5873: on y = 0 the nearest uncut centres sit half a cell off the
+    /// row, so one cell of pad still acquits a rim 0.01 into the standing
+    /// face. One cell diagonal reaches them.
+    #[test]
+    fn a_rapid_rim_between_cell_rows_stands() {
+        let dex = faced_edge();
+        let w = judged(&traverse(-10.0, -3.47, 8.0), &dex, &cx(&[], 8.0));
+        assert_eq!(w, vec![Warning::RapidInStock { at: 0 }]);
+    }
+
+    /// #5873: a 90-degree outside corner of uncut stock. The nearest
+    /// uncut centre is one cell diagonal from the corner, so a one-cell
+    /// pad acquits a rim that has entered the boss.
+    #[test]
+    fn a_rapid_rim_into_an_outside_corner_stands() {
+        let mut dex = faced_edge();
+        dex.cut_chord(
+            Point3::new(-2.0, -10.0, 5.0),
+            Point3::new(2.0, -10.0, 5.0),
+            9.52,
+        );
+        let mut into = traverse(-10.0, -2.35, 8.0);
+        if let Some(m) = into.moves.get_mut(0) {
+            m.from.y = -10.0;
+            m.to.y = -2.35;
+        }
+        let w = judged(&into, &dex, &cx(&[], 8.0));
+        assert_eq!(w, vec![Warning::RapidInStock { at: 0 }]);
+        let mut clear = traverse(-10.0, -3.20, 8.0);
+        if let Some(m) = clear.moves.get_mut(0) {
+            m.from.y = -10.0;
+            m.to.y = -3.20;
+        }
+        let w = judged(&clear, &dex, &cx(&[], 8.0));
+        assert!(w.is_empty(), "{w:?}");
+    }
+
+    /// Face at x = -0.48. Centres at x = -0.5 are cut; centres at x = 0.5 stay.
+    fn faced_edge() -> Dexel {
         let mut dex = match Dexel::block(-2.0, -2.0, 2.0, 2.0, 10.0, 1.0) {
             Ok(d) => d,
             Err(e) => panic!("block: {e:?}"),
@@ -283,11 +333,6 @@ mod tests {
             Point3::new(-10.0, 2.0, 5.0),
             9.52,
         );
-        // Rim at x = -0.30, 0.18 into the standing part of the cut cell.
-        let w = judged(&traverse(-10.0, -3.30, 8.0), &dex, &cx(&[], 8.0));
-        assert_eq!(w, vec![Warning::RapidInStock { at: 0 }]);
-        // Rim at x = -1.58, more than one cell clear of that stock.
-        let w = judged(&traverse(-10.0, -4.58, 8.0), &dex, &cx(&[], 8.0));
-        assert!(w.is_empty(), "{w:?}");
+        dex
     }
 }
