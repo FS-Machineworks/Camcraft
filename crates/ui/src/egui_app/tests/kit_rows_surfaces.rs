@@ -9,7 +9,7 @@
 use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 
-use super::tool_library_components::{lib_dir, open_library, shell};
+use super::tool_library_components::{lib_dir, open_library, pick, shell};
 use super::tool_library_editor::{H, library_window};
 use super::tool_library_holders_ui::{filter_to_holder, open_holders};
 use super::tool_library_mockup::HOLDER;
@@ -18,7 +18,7 @@ use super::tool_library_editor::click_window_button;
 use crate::egui_app::post_dialog::PostDialogTab;
 use crate::egui_app::post_dialog_tabs::{OPS_HEADS, status_word};
 use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, component_edit, components, holders, list};
-use crate::state::{ComponentGroup, LibraryPage};
+use crate::state::ComponentGroup;
 use camcraft_app::operation::OpStatus;
 
 fn enter(h: &mut H) {
@@ -136,12 +136,13 @@ fn enter_on_a_user_holder_row_opens_the_component_editor() {
 /// that document row picks it for the document buttons.
 #[test]
 fn the_component_cells_read_and_enter_on_a_document_row_picks_it() {
-    let (dir, mut h) = with_user_holder("kit-rows-doc");
-    if let Some(v) = h.state_mut().state.tool_library.as_mut() {
-        v.page = LibraryPage::Tools;
-    }
-    h.run_steps(2);
-    click_window_button(&mut h, components::SOURCE);
+    let dir = lib_dir("kit-rows-doc");
+    let mut h = shell(&dir);
+    open_library(&mut h);
+    // Add the built-in holder to the document (one command), so its
+    // library row has the in-document mark.
+    pick(&mut h, "builtin:holder:BT40 ER32");
+    click_window_button(&mut h, components::ADD);
     let has = |h: &H, label: &str| library_window(h).query_all_by_label(label).next().is_some();
     assert!(has(&h, "Built-in"), "a built-in part says so");
     assert!(has(&h, list::IN_DOCUMENT), "the library row the document holds has the mark");
@@ -158,7 +159,7 @@ fn the_component_cells_read_and_enter_on_a_document_row_picks_it() {
     h.run_steps(2);
     enter(&mut h);
     let picked = h.state().state.tool_library.as_ref().and_then(|v| v.components.doc_selected.clone());
-    assert_eq!(picked.as_deref(), Some("user:holder:BT40 ER32"), "the document row is picked");
+    assert_eq!(picked.as_deref(), Some("builtin:holder:BT40 ER32"), "the document row is picked");
     assert_eq!(calm(&h), before, "a pick lands no command");
     let _ = std::fs::remove_dir_all(&dir);
 }
