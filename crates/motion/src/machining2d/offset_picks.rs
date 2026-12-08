@@ -15,6 +15,8 @@
 //! last pass that closes no ring there, a start farther than the reach
 //! from the first ring, an entry that begins farther than the reach from
 //! the start, an operation that ends farther than the reach from the exit.
+//! The Arc entry is the exception on the third law: it plunges in air, off
+//! the stock, and the pick holds the point where its arc meets the ring.
 //! The last two laws read the posted moves, so no entry rule or link can
 //! move a pick unseen.
 //!
@@ -23,7 +25,7 @@
 //! chosen entry and exit position is the common vocabulary of published CAM
 //! practice. No vendor material consulted.
 
-use crate::cl::Toolpath;
+use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::{Point2, Region};
 use crate::machining3d::{LevelSeam, first_ring_end, last_ring_start, seam_reach, seat_level};
 use crate::path_picks::PickRole;
@@ -122,7 +124,9 @@ fn held(path: &Toolpath, p: &PocketParams, seam: &LevelSeam) -> Result<(), GenEr
         for z in cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)? {
             // A level that "Do not touch" blocks whole has no entry.
             let Some(at) = entry_of(path, z) else { continue };
-            if dist(at, s) > lim {
+            // The Arc entry's plunge stands in air. The pick holds the
+            // point where the flat arc meets the ring, not that plunge.
+            if dist(at, s) > lim && arc_meet(path, z).is_none_or(|j| dist(j, s) > lim) {
                 return Err(GenError::Invalid(format!(
                     "{}: the entry rule at Z {z:.3} begins its motion at ({:.3}, {:.3}), {:.3} mm from it, farther than \
                      the {lim:.3} mm a start point may sit from the entry - pick where the entry fits, change the entry, \
@@ -162,6 +166,32 @@ fn entry_of(path: &Toolpath, z: f64) -> Option<Point2> {
         k -= 1;
     }
     path.moves.get(k).map(|m| Point2::new(m.from.x, m.from.y))
+}
+
+/// Where an Arc entry's flat arc meets the ring at level `z`.
+///
+/// The posted shape is one vertical plunge (in air), an optional straight
+/// lead at the plane, then one flat arc onto the pass start. Later arcs
+/// are the ring. `None` for a plunge, a helix or a ramp: those begin at
+/// the descent [`entry_of`] reads.
+fn arc_meet(path: &Toolpath, z: f64) -> Option<Point2> {
+    let k = path.moves.iter().position(|m| {
+        m.kind == MoveKind::Plunge
+            && (m.to.z - z).abs() <= Z_EPS
+            && m.from.z > z + Z_EPS
+            && (m.from.x - m.to.x).abs() <= Z_EPS
+            && (m.from.y - m.to.y).abs() <= Z_EPS
+    })?;
+    let mut n = k + 1;
+    let lead = path.moves.get(n).is_some_and(|m| {
+        m.arc.is_none() && (m.from.z - m.to.z).abs() <= Z_EPS && (m.to.z - z).abs() <= Z_EPS
+    });
+    if lead {
+        n += 1;
+    }
+    let m = path.moves.get(n)?;
+    (m.arc.is_some() && (m.from.z - m.to.z).abs() <= Z_EPS && (m.to.z - z).abs() <= Z_EPS)
+        .then_some(Point2::new(m.to.x, m.to.y))
 }
 
 fn named(role: PickRole, q: Point2) -> String {

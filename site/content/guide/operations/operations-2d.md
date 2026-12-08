@@ -772,8 +772,9 @@ level enters and leaves. Type model X and Y, or click **Pick start** or
 **Pick exit** and then click the viewport.
 
 - The first ring of each level starts at its point nearest the start
-  point. The entry goes down there. **Pass starts at** selects which
-  ring is first.
+  point. A plunge, a helix or a ramp goes down there. An Arc entry goes
+  down in air outside the stock, and its arc meets the ring there.
+  **Pass starts at** selects which ring is first.
 - The last ring of each level runs on to its point nearest the exit
   point, and the tool lifts there.
 - A point can be up to 1.5 tool diameters from its ring. A farther point,

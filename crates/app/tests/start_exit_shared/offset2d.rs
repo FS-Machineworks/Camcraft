@@ -98,8 +98,18 @@ fn offset_round_a_part_starts_and_leaves_at_the_picks() {
     let t = generate(offset(Some((8.0, 0.0)), None, Side::Inside)).expect("the picked start");
     let levels = level_ends(&t);
     assert_eq!(levels.len(), 2, "{levels:?}");
-    for (z, first, _) in &levels {
-        assert!(close(*first, 8.0, 0.0), "Z {z}: the level starts at the pick: {first:?}");
+    // The plunge stands beside the ring and the next feed joins it at the
+    // pick (the same entry shape as the motion suite's outside wall).
+    for (z, _, _) in &levels {
+        let k = t
+            .moves
+            .iter()
+            .position(|m| m.kind == camcraft_app::cl::MoveKind::Plunge && (m.to.z - z).abs() < 1e-6)
+            .expect("a plunge");
+        let at = t.moves[k].to;
+        let on = t.moves[k + 1].to;
+        assert!(close(Point2::new(on.x, on.y), 8.0, 0.0), "Z {z}: the ring is joined at the pick: {on:?}");
+        assert!((at.x - 8.0).hypot(at.y) < 6.0 * 1.5, "Z {z}: the plunge stands by the pick: {at:?}");
     }
     no_gouge(&t);
     // The exit, on the last ring of the automatic plan.

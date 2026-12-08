@@ -159,3 +159,58 @@ fn a_stated_z_is_named_as_not_read() {
     let t = cut(Entry3D::Plunge, PassStart::Auto, &s).expect("picked");
     assert!(t.notes.iter().any(|n| n == OFFSET_PICK_Z_UNREAD), "{:?}", t.notes);
 }
+
+fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
+    let pts = vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)];
+    Region::new(vec![Loop::new(pts).expect("loop")]).expect("region")
+}
+
+/// Stock box round a square part. The band is the box grown by the tool
+/// radius, less the part: the 2D Offset's Outside area.
+fn band_around_part() -> (Region, Region) {
+    let part = rect(-5.0, -5.0, 5.0, 5.0);
+    let stock = rect(-20.0, -20.0, 20.0, 20.0);
+    let band = stock.offset(4.0).and_then(|s| s.difference(&part)).expect("band");
+    (stock, band)
+}
+
+/// The first flat arc at `z` (the Arc entry onto the ring) and the plunge
+/// that reaches that plane.
+fn arc_and_plunge(t: &Toolpath, z: f64) -> (camcraft_motion::geometry::Point3, camcraft_motion::geometry::Point3) {
+    let arc = t
+        .moves
+        .iter()
+        .find(|m| m.arc.is_some() && (m.from.z - m.to.z).abs() < 1e-6 && (m.to.z - z).abs() < 1e-6)
+        .expect("a flat arc");
+    let plunge = t.moves.iter().find(|m| m.kind == MoveKind::Plunge && (m.to.z - z).abs() < 1e-6).expect("a plunge");
+    (arc.to, plunge.to)
+}
+
+/// #3325: Outside + Arc plunges in air off the stock, then the arc joins
+/// the outer ring. A start pick on that join keeps the arc, including when
+/// the plunge itself is farther than 1.5 diameters from the join.
+#[test]
+fn outside_arc_joins_the_outer_ring_at_the_start_pick() {
+    let (stock, band) = band_around_part();
+    let side = StartSide { start: PassStart::Outside, stock: Some(stock), around_part: true };
+    let mut p = params(Entry3D::Arc);
+    // Radius 0 is the tool diameter. Radius 10 posts a quarter-turn whose
+    // chord is 14.1 mm, past the 12 mm reach, so the plunge cannot be what
+    // the pick is measured against.
+    for radius in [0.0, 10.0] {
+        p.links.approach.arc_radius = radius;
+        let auto = offset_picked_on(&band, &p, None, &CornerRelief::default(), &side, &LevelSeam::default())
+            .unwrap_or_else(|e| panic!("radius {radius}: {e}"));
+        let (join, plunge) = arc_and_plunge(&auto, -2.0);
+        let away = (plunge.x - join.x).hypot(plunge.y - join.y);
+        if radius == 10.0 {
+            assert!(away > 12.0, "radius 10: the plunge is {away:.3} mm from the join, not past the 12 mm reach");
+        }
+        let t = offset_picked_on(&band, &p, None, &CornerRelief::default(), &side, &seam(Some((join.x, join.y)), None))
+            .unwrap_or_else(|e| panic!("radius {radius}: a start on the join ({:.3}, {:.3}) must stand: {e}", join.x, join.y));
+        for z in [-2.0, -4.0] {
+            let (again, _) = arc_and_plunge(&t, z);
+            assert!(near(again, join.x, join.y), "radius {radius} Z {z}: the arc joins the pick: {again:?}");
+        }
+    }
+}

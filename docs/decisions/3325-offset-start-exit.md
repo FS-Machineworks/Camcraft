@@ -8,9 +8,11 @@
   This is the law of the 3D Pocket (#3329), and its seating code is used.
 - A pick can be up to 1.5 tool diameters from its ring (the same slack as
   the Contour and the 3D Pocket).
-- The posted moves are judged after generation: the entry of each level
-  begins within that slack of the start pick, and the last cut ends within
-  it of the exit pick. Else the operation is refused by name.
+- The posted moves are judged after generation. A plunge, a helix or a
+  ramp begins within that slack of the start pick. The Arc entry plunges
+  in air off the stock, so the pick holds the point where its arc meets
+  the ring, and that join lies within the slack. The last cut ends within
+  the slack of the exit pick. Else the operation is refused by name.
 - A first or last pass that closes no ring is refused by name.
 - A tilted (3+2) Offset refuses a pick.
 
