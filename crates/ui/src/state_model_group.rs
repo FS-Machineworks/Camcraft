@@ -367,12 +367,6 @@ impl State {
         true
     }
 
-    pub(crate) fn refuse_model_group_name(&mut self, name: &str) -> bool {
-        if model::name_is_free(&self.world, name) { return false; }
-        self.status = format!("import refused: '{name}' is reserved by a model group");
-        true
-    }
-
     pub(crate) fn run_model_group_action(&mut self, action: ModelGroupAction) {
         match action {
             ModelGroupAction::Create { label, members } => {

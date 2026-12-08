@@ -47,6 +47,7 @@ mod duplicate_model_ui;
 mod linked_import_ui;
 #[path = "state_import.rs"]
 mod import_ui;
+use import_ui::ImportWorker;
 #[path = "state_per_op.rs"]
 mod per_op;
 #[path = "state_paste.rs"]
@@ -2161,6 +2162,12 @@ pub struct State {
     import_started: Option<Instant>,
     /// Imports queued while one is already running (drained FIFO on finish).
     import_queue: VecDeque<PathBuf>,
+    /// #5955: the running import's stop flag (Cancel sets it) and its
+    /// worker's "ended" flag.
+    import_stop: Option<ImportWorker>,
+    /// #5955: the "ended" flag of a cancelled import's worker that has not
+    /// stopped yet. No new import starts while it runs: one worker at most.
+    import_draining: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// #2463: the check of the linked models' files (view state).
     pub(crate) link_watch: crate::model_link_watch::LinkWatch,
     /// #2257: toolpath generation on a worker, for the viewport's
@@ -2659,6 +2666,8 @@ impl State {
             import_file: None,
             import_started: None,
             import_queue: VecDeque::new(),
+            import_stop: None,
+            import_draining: None,
             link_watch: crate::model_link_watch::LinkWatch::default(),
             gen_jobs: crate::gen_worker::GenJobs::default(),
             checks_cache: Default::default(),
@@ -4594,7 +4603,9 @@ impl State {
         // Parsing happens at command construction, like everything else -
         // it just happens to be off-thread now, so a heavy STEP tessellates
         // while the window keeps painting.
-        if self.import_rx.is_some() {
+        // #5955: one import worker at most - a cancelled one that has not
+        // stopped yet keeps the next import waiting.
+        if self.import_rx.is_some() || self.import_draining() {
             self.status = format!("queued {} for import", file_label(&path));
             self.import_queue.push_back(path);
             return;
@@ -4614,11 +4625,16 @@ impl State {
         if let (Some(b), false) = (budget, self.step_budget.explicit) {
             self.status = format!("importing {} under its recorded STEP facet budget of {b}…", file_label(&path));
         }
+        let worker = ImportWorker::new();
+        let (stop, ended) = (worker.stop.clone(), worker.ended.clone());
         let spawned = std::thread::Builder::new()
             .name("camcraft-import".to_string())
             .spawn(move || {
+                // #5955: the flag says the worker ended, however it ends.
+                let _ended = ImportWorker::ended_on_drop(ended);
                 // No World here: pure file + geometry work, Send across.
-                let result = ImportModel::within_in(&worker_path, budget, units);
+                // Cancel stops a STEP read at the kernel's next point.
+                let result = ImportModel::within_in_stoppable(&worker_path, budget, units, stop);
                 // A dropped rx means the document changed or we are closing;
                 // the command is simply never applied.
                 if tx.send(result).is_err() {
@@ -4626,7 +4642,10 @@ impl State {
                 }
             });
         match spawned {
-            Ok(_) => self.import_rx = Some(rx),
+            Ok(_) => {
+                self.import_rx = Some(rx);
+                self.import_stop = Some(worker);
+            }
             Err(err) => {
                 // Thread exhaustion must not lose the import: run inline.
                 diag_warn!("import: worker spawn failed ({err}); running inline");
@@ -4651,12 +4670,14 @@ impl State {
         match outcome {
             Some(Ok(result)) => {
                 self.import_rx = None;
+                self.import_stop = None;
                 self.finish_import(result);
             }
             Some(Err(())) => {
                 // Thread died without sending (a panic in the parser): the
                 // Prime Directive says surface it, never hang waiting.
                 self.import_rx = None;
+                self.import_stop = None;
                 let file = self.import_file.take().map_or_else(|| "The model".to_owned(), |p| Self::file_name(&p));
                 self.import_started = None;
                 self.status = String::from("import failed: worker lost");
@@ -4685,6 +4706,7 @@ impl State {
             }
         }
         if self.import_rx.is_none()
+            && !self.import_draining()
             && let Some(next) = self.import_queue.pop_front()
         {
             self.begin_import(next);
@@ -4705,6 +4727,8 @@ impl State {
         if self.import_rx.take().is_some() {
             diag_warn!("import: document changed; pending import discarded");
         }
+        // #5955: the worker of the old document's import is told to stop.
+        self.stop_import_worker();
         self.import_queue.clear();
         self.import_file = None;
         self.import_started = None;

@@ -28,7 +28,7 @@ pub(crate) const CHANGED_NOTE: &str = "The document has changed since this post 
 const REASON_MAX_HEIGHT: f32 = 240.0;
 /// The longest cause the toast shows; the whole text is in Details and in
 /// the Issues card.
-const TOAST_CAUSE_CHARS: usize = 160;
+pub(crate) const TOAST_CAUSE_CHARS: usize = 160;
 
 /// One refused post: the reason the gate gave, and what it judged.
 #[derive(Clone, Debug)]

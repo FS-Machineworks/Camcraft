@@ -5,6 +5,9 @@ use camcraft_app::commands::{CommandError, ImportFixture, ImportModel, UpdateMod
 use camcraft_app::model;
 use camcraft_app::schema::ModelSource;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use super::{ErrorScope, State, timed_import_status};
 
 impl State {
@@ -108,16 +111,21 @@ impl State {
     }
 
     /// #5955: Cancel of the import progress. The running import and the
-    /// queued ones are dropped; a worker still running finishes in the
-    /// background and its result is discarded (no receiver), so nothing
-    /// lands in the document and no history entry is written.
+    /// queued ones are dropped and the worker is told to stop: a STEP or
+    /// Solidcraft read stops at the kernel's next cancellation point, any
+    /// other read runs to its end. Its result has no receiver, so nothing
+    /// lands in the document and no history entry is written. Until the
+    /// worker has stopped, a new import waits (one worker at most).
     pub(crate) fn cancel_import(&mut self) {
         let running = self.import_rx.take().is_some();
         let queued = self.import_queue.len();
         self.import_queue.clear();
+        self.stop_import_worker();
         let file = self.import_file.take();
         self.import_started = None;
         self.import_as_fixture = None;
+        // A unit chosen for a dropped file is not kept for a later import.
+        self.step_units_next = None;
         if !running && queued == 0 {
             return;
         }
@@ -128,21 +136,47 @@ impl State {
         self.promote_step_units_question();
     }
 
-    /// The running import's file and seconds, `None` while none runs.
-    pub(crate) fn import_progress(&self) -> Option<(String, f64)> {
-        self.import_rx.as_ref()?;
-        let name = self.import_file.as_deref().map_or_else(|| "model".to_owned(), Self::file_name);
-        let secs = self.import_started.map_or(0.0, |t| t.elapsed().as_secs_f64());
-        Some((name, secs))
+    /// #5955: tell the running worker to stop; it drains until it ends.
+    pub(super) fn stop_import_worker(&mut self) {
+        if let Some(worker) = self.import_stop.take() {
+            worker.stop.store(true, Ordering::Release);
+            self.import_draining = Some(worker.ended);
+        }
+    }
+
+    /// #5955: a cancelled worker has not stopped yet.
+    pub(super) fn import_draining(&self) -> bool {
+        self.import_draining.as_ref().is_some_and(|ended| !ended.load(Ordering::Acquire))
+    }
+
+    /// The import row of the progress card: the running import, or the
+    /// next queued one while a cancelled worker stops. `None` otherwise.
+    pub(crate) fn import_progress(&self) -> Option<ImportRow> {
+        if self.import_rx.is_some() {
+            let file = self.import_file.as_deref().map_or_else(|| "model".to_owned(), Self::file_name);
+            let secs = self.import_started.map_or(0.0, |t| t.elapsed().as_secs_f64());
+            return Some(ImportRow { file, secs, waiting: false });
+        }
+        let next = self.import_queue.front().filter(|_| self.import_draining())?;
+        Some(ImportRow { file: Self::file_name(next), secs: 0.0, waiting: true })
     }
 
     /// Tests: an import whose result comes through `rx`, which the test
-    /// holds, so no frame races a real importer.
+    /// holds, so no frame races a real importer. Returns the worker's stop
+    /// and "ended" flags, which the test plays.
     #[cfg(test)]
-    pub(crate) fn import_with_for_test(&mut self, path: std::path::PathBuf, rx: std::sync::mpsc::Receiver<Result<ImportModel, CommandError>>) {
+    pub(crate) fn import_with_for_test(
+        &mut self,
+        path: std::path::PathBuf,
+        rx: std::sync::mpsc::Receiver<Result<ImportModel, CommandError>>,
+    ) -> (Arc<AtomicBool>, Arc<AtomicBool>) {
         self.import_file = Some(path);
         self.import_started = Some(std::time::Instant::now());
         self.import_rx = Some(rx);
+        let worker = ImportWorker::new();
+        let flags = (worker.stop.clone(), worker.ended.clone());
+        self.import_stop = Some(worker);
+        flags
     }
 
     fn finish_fixture_import(
@@ -215,9 +249,11 @@ impl State {
                         )
                     );
                 }
-                Err(error) => self.status = format!("import refused: {error}"),
+                Err(error) => self.import_failed(file, error.to_string()),
             }
-        } else if self.refuse_model_group_name(&name) {
+        } else if !model::name_is_free(&self.world, &name) {
+            // A model group keeps its name: the import is refused by name.
+            self.import_failed(file, format!("'{name}' is reserved by a model group"));
             return;
         } else {
             self.history.execute(&self.world, command);
@@ -268,4 +304,40 @@ fn fixture_link_target(
             ))
         }
     }
+}
+
+/// #5955: the running import worker's flags: `stop` (Cancel sets it; the
+/// kernel read stops at its next point) and `ended` (the worker sets it
+/// when it ends, however it ends).
+pub(super) struct ImportWorker {
+    pub(super) stop: Arc<AtomicBool>,
+    pub(super) ended: Arc<AtomicBool>,
+}
+
+impl ImportWorker {
+    pub(super) fn new() -> Self {
+        Self { stop: Arc::new(AtomicBool::new(false)), ended: Arc::new(AtomicBool::new(false)) }
+    }
+
+    /// Sets `ended` when the returned guard drops: at the worker's end.
+    pub(super) fn ended_on_drop(ended: Arc<AtomicBool>) -> impl Drop {
+        struct Ended(Arc<AtomicBool>);
+        impl Drop for Ended {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Release);
+            }
+        }
+        Ended(ended)
+    }
+}
+
+/// #5955: the import row of the progress card.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ImportRow {
+    /// The file's name, its extension kept.
+    pub(crate) file: String,
+    /// Seconds since the import started.
+    pub(crate) secs: f64,
+    /// A cancelled worker still stops; this import waits for it.
+    pub(crate) waiting: bool,
 }

@@ -104,6 +104,8 @@ impl State {
     pub(super) fn post_program_folder_named(&mut self, dir: PathBuf, program: &str) {
         match posting::post_per_op(&self.world, &dir, program) {
             Ok(files) => {
+                // #5955: a program went out; an earlier refusal is retired.
+                self.post_refusal = None;
                 self.post_last_dir = Some(dir.clone());
                 let lines: usize = files.iter().map(|f| f.posted.lines).sum();
                 self.status = format!(
@@ -129,7 +131,13 @@ impl State {
                     });
                 }
             }
-            Err(err) => self.status = format!("post refused: {err}"),
+            // #5955: a refused per-operation post has its own toast, its
+            // Details and its Issues row, as the whole post has.
+            Err(err) => {
+                let reason = err.to_string();
+                self.status = format!("post refused: {reason}");
+                self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, dir, reason));
+            }
         }
     }
 

@@ -299,3 +299,35 @@ fn a_new_document_retires_the_refusal() {
     );
     assert!(toast(&harness).is_none(), "and its toast is gone");
 }
+
+#[test]
+fn the_refusal_toast_cuts_a_long_cause_at_its_limit_and_not_before() {
+    use crate::egui_app::post_refusal::{PostRefusal, TOAST_CAUSE_CHARS};
+    let h = shell_harness();
+    let st = &h.state().state;
+    let whole = "c".repeat(TOAST_CAUSE_CHARS);
+    let r = PostRefusal::new(st, std::path::PathBuf::from("out.nc"), whole.clone());
+    assert_eq!(r.toast_text(st.doc_version), format!("{TITLE}: {whole}. Nothing was written to out.nc."), "a cause of the limit shows whole");
+    let r = PostRefusal::new(st, std::path::PathBuf::from("out.nc"), format!("{whole}d"));
+    assert_eq!(r.toast_text(st.doc_version), format!("{TITLE}: {whole}\u{2026}. Nothing was written to out.nc."), "one more character is cut");
+}
+
+#[test]
+fn a_refused_per_operation_post_has_its_toast_and_issues_row() {
+    let mut harness = shell_harness();
+    harness.run();
+    let dir = std::env::temp_dir().join(format!("camcraft-refusal-perop-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    harness.state_mut().state.pending.push_back(CommandKind::PostProgramFolder(dir.clone()));
+    harness.run();
+    let st = &harness.state().state;
+    assert!(st.status.starts_with("post refused: "), "the seed's per-operation post is refused: {}", st.status);
+    let refusal = st.post_refusal.as_ref().expect("a per-operation refusal stands as the whole post's does");
+    assert_eq!(refusal.path, dir);
+    let (words, _) = toast(&harness).expect("its toast shows");
+    let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    assert!(words.contains(&format!("Nothing was written to {name}.")), "{words}");
+    let rows = crate::egui_app::issues_card::rows::collect(&harness.state().state);
+    assert!(rows.iter().any(|r| r.cause.starts_with("Post refused: ")), "and its Issues row: {rows:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

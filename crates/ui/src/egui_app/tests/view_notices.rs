@@ -13,7 +13,9 @@ use std::sync::mpsc;
 
 use camcraft_app::commands::CommandError;
 
-use super::super::view_notices::{CANCEL_IMPORT, STATUS_SECONDS};
+use std::sync::atomic::Ordering;
+
+use super::super::view_notices::{CANCEL, CANCEL_IMPORT, STATUS_CHARS, STATUS_SECONDS};
 use super::structural::painted;
 use super::*;
 use egui_kittest::kittest::NodeT;
@@ -117,4 +119,177 @@ fn a_long_status_is_cut_in_its_toast_and_whole_for_accesskit() {
         h.query_all_by_label_contains("saved xxx").any(|n| n.accesskit_node().value().is_some_and(|v| v == long)),
         "its whole text is in the AccessKit tree"
     );
+}
+
+/// Past an ordinary status toast's lifetime: the harness clock steps a
+/// quarter second a frame.
+fn past() -> usize {
+    (STATUS_SECONDS * 4.0) as usize + 8
+}
+
+/// Click the close of the status toast, where the kit published it.
+fn close_status_toast(h: &mut Harness<'static, ShellUi>) {
+    let (_, spot) = solidcraft_ui_registry::handles("toast:status:close").into_iter().next().expect("the toast's close");
+    let close = h.query_all_by_role(egui::accesskit::Role::Button).find(|n| n.rect().contains(spot)).expect("the close button");
+    close.click();
+    h.run_steps(2);
+}
+
+#[test]
+fn the_same_refusal_written_again_after_its_close_shows_again() {
+    let mut h = shell_harness();
+    h.run();
+    let why = "cannot add an operation: no tool in the library";
+    h.state_mut().state.status = why.to_owned();
+    h.run_steps(2);
+    assert!(shows(&h, why), "the refusal shows");
+    close_status_toast(&mut h);
+    assert!(!shows(&h, why), "its close ends it");
+    // The same refusal again (a new write of the same words).
+    h.state_mut().state.status = why.to_owned();
+    h.run_steps(2);
+    assert!(shows(&h, why), "a repeated refusal is never silent");
+    // And an ordinary message again after it went by itself.
+    h.state_mut().state.status = "saved part.camproj".to_owned();
+    h.run_steps(past());
+    assert!(!shows(&h, "saved part.camproj"), "gone after its lifetime");
+    h.state_mut().state.status = "saved part.camproj".to_owned();
+    h.run_steps(2);
+    assert!(shows(&h, "saved part.camproj"), "the next save says so again");
+}
+
+#[test]
+fn a_status_with_a_warning_stays_until_it_is_closed() {
+    let mut h = shell_harness();
+    h.run();
+    for said in ["moved Block - warning: it overlaps Fixture1 by 2.000 mm", "posted 1 file(s) to out - WARNING: the stock was not judged"] {
+        h.state_mut().state.status = said.to_owned();
+        h.run_steps(past());
+        assert!(shows(&h, said), "a warning does not go by itself: {said}");
+        close_status_toast(&mut h);
+        assert!(!shows(&h, said), "its close ends it: {said}");
+    }
+}
+
+#[test]
+fn a_status_is_cut_at_its_limit_and_not_before() {
+    let mut h = shell_harness();
+    h.run();
+    let whole = format!("saved {}", "y".repeat(STATUS_CHARS - 6));
+    assert_eq!(whole.chars().count(), STATUS_CHARS);
+    h.state_mut().state.status = whole.clone();
+    h.run_steps(2);
+    assert!(shows(&h, &whole), "a status of the limit shows whole");
+    let over = format!("{whole}z");
+    h.state_mut().state.status = over.clone();
+    h.run_steps(2);
+    let cut = format!("{whole}\u{2026}");
+    assert!(shows(&h, &cut), "one more character is cut at the limit");
+}
+
+#[test]
+fn an_ordinary_status_waits_behind_a_running_import_and_a_refusal_does_not() {
+    let mut h = shell_harness();
+    h.run();
+    let (_tx, rx) = mpsc::channel();
+    let _flags = h.state_mut().state.import_with_for_test(std::path::PathBuf::from("bracket.step"), rx);
+    h.state_mut().state.status = "saved part.camproj".to_owned();
+    h.run_steps(2);
+    assert!(!shows(&h, "saved part.camproj"), "the progress row speaks while the import runs");
+    h.state_mut().state.status = "cannot add an operation: no tool".to_owned();
+    h.run_steps(2);
+    assert!(shows(&h, "cannot add an operation: no tool"), "a refusal shows during an import");
+}
+
+#[test]
+fn a_refused_posts_status_is_its_toast_and_another_refusal_still_shows() {
+    let mut h = shell_harness();
+    h.run();
+    let refusal = crate::egui_app::post_refusal::PostRefusal::new(&h.state().state, std::path::PathBuf::from("out.nc"), "the tool collides".to_owned());
+    h.state_mut().state.post_refusal = Some(refusal);
+    h.state_mut().state.status = "post refused: the tool collides".to_owned();
+    h.run_steps(2);
+    assert!(!shows(&h, "post refused: the tool collides"), "the standing refusal's status is told by its own toast");
+    h.state_mut().state.status = "post refused: the holder collides".to_owned();
+    h.run_steps(2);
+    assert!(shows(&h, "post refused: the holder collides"), "a refusal with another reason is not hidden");
+}
+
+#[test]
+fn cancel_stops_the_worker_and_the_next_import_waits_until_it_has_stopped() {
+    let mut h = shell_harness();
+    h.run();
+    let (_tx, rx) = mpsc::channel();
+    let (stop, ended) = h.state_mut().state.import_with_for_test(std::path::PathBuf::from("bracket.step"), rx);
+    h.state_mut().state.step_units_next = Some((std::path::PathBuf::from("bracket.step"), camcraft_app::units::Unit::Millimeters));
+    h.run_steps(2);
+    h.get_by_label(CANCEL_IMPORT).click();
+    h.run_steps(2);
+    assert!(stop.load(Ordering::Acquire), "Cancel tells the worker to stop");
+    assert!(h.state().state.step_units_next.is_none(), "a unit chosen for the dropped file is not kept");
+    // A new import while the cancelled worker still runs waits for it.
+    let missing = std::env::temp_dir().join(format!("camcraft-5955-missing-{}.step", std::process::id()));
+    h.state_mut().state.pending.push_back(CommandKind::ImportFile(missing.clone()));
+    h.run_steps(3);
+    let row = h.state().state.import_progress().expect("the next import shows its row");
+    assert!(row.waiting, "it waits: one import worker at most");
+    assert!(shows(&h, "waiting"), "the row says it waits");
+    // The cancelled worker ends; the next import starts and is told.
+    ended.store(true, Ordering::Release);
+    for _ in 0..200 {
+        h.run_steps(1);
+        if h.state().state.import_failure.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let failure = h.state().state.import_failure.clone().expect("the next import ran");
+    assert!(failure.file.starts_with("camcraft-5955-missing-"), "{failure:?}");
+}
+
+#[test]
+fn a_document_switch_stops_a_running_import() {
+    let mut h = shell_harness();
+    h.run();
+    let before = h.state().state.history.done_len();
+    let (tx, rx) = mpsc::channel();
+    let (stop, _ended) = h.state_mut().state.import_with_for_test(std::path::PathBuf::from("bracket.step"), rx);
+    h.run_steps(2);
+    let pending = &mut h.state_mut().state.pending;
+    pending.push_back(CommandKind::NewDocument);
+    pending.push_back(CommandKind::ResolveUnsaved(crate::unsaved::UnsavedChoice::DontSave));
+    h.run_steps(3);
+    assert!(stop.load(Ordering::Acquire), "the old document's import is told to stop");
+    assert!(tx.send(Err(CommandError::Needs("late".into()))).is_err(), "its result lands nowhere");
+    assert!(import_row(&h).is_none(), "no row after the switch");
+    assert!(h.state().state.history.done_len() <= before, "nothing of the import is in the new document");
+}
+
+#[test]
+fn the_pointer_on_a_status_toast_holds_it() {
+    let mut h = shell_harness();
+    h.run();
+    h.state_mut().state.status = "saved part.camproj".to_owned();
+    h.run_steps(2);
+    h.get_by_label("saved part.camproj").hover();
+    h.run_steps(past());
+    assert!(shows(&h, "saved part.camproj"), "a toast under the pointer does not go");
+}
+
+#[test]
+fn the_progress_card_keeps_its_cancel_in_a_narrow_view() {
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(560.0, 420.0))
+        .build_ui_state(frame, ShellUi::seeded());
+    h.run_steps(4);
+    let ([x0, _], [x1, _]) = h.state().state.viewport_rect;
+    let (_tx, rx) = mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with("Contour1", rx);
+    h.run_steps(3);
+    let cancel = h.get_by_label(CANCEL).rect();
+    let screen = h.ctx.content_rect();
+    assert!(screen.contains_rect(cancel), "Cancel {cancel:?} stays in the window {screen:?} (view {x0}..{x1})");
+    h.get_by_label(CANCEL).click();
+    h.run_steps(2);
+    assert!(!h.state().state.gen_jobs.busy(), "Cancel works in a narrow view");
 }

@@ -19,7 +19,7 @@ mod toasts;
 #[cfg(test)]
 pub(super) use progress_card::{CANCEL, CANCEL_IMPORT};
 #[cfg(test)]
-pub(super) use toasts::{DETAILS, RELEASE_NOTES, STATUS_SECONDS};
+pub(super) use toasts::{DETAILS, RELEASE_NOTES, STATUS_CHARS, STATUS_SECONDS};
 
 /// The gap between the toasts and the view's bottom furniture.
 const GAP: f32 = 8.0;

@@ -2,13 +2,16 @@
 //! most urgent lowest: a refused post (an error dot, no lifetime and no
 //! close: it goes only when a later post succeeds or the document is
 //! switched; Details opens its notice), the status message (an error dot
-//! and no lifetime for a refusal, until it is closed or replaced; else
-//! [`STATUS_SECONDS`] with the kit's countdown ring, paused while the
-//! pointer is on it), and an available update (Release notes, closed for
-//! this session by its close). While an import runs, its progress row
-//! says what an ordinary status would, and a refused post's status is told
-//! by its own toast. A status longer than [`STATUS_CHARS`] is cut, with
-//! the whole text on hover and in its AccessKit node.
+//! and no lifetime for a refusal, and no lifetime for a warning, until it
+//! is closed or replaced; else [`STATUS_SECONDS`] with the kit's countdown
+//! ring, paused while the pointer is on it), and an available update
+//! (Release notes, closed for this session by its close). While an import
+//! runs, its progress row says what an ordinary status would, and the
+//! standing post refusal's own status is told by its toast. A status
+//! longer than [`STATUS_CHARS`] is cut, with the whole text on hover and in
+//! its AccessKit node. The same words written again show again: each write
+//! of the status is a new string, and the toast keys on its text and its
+//! buffer.
 //! Provenance: our own glue over the SolidCraft kit's public toast and
 //! `NoticeLifetime`; no HSMWorks material.
 
@@ -21,7 +24,7 @@ use crate::state::State;
 /// How long an ordinary status message stays.
 pub(crate) const STATUS_SECONDS: f64 = 6.0;
 /// The longest status the toast shows whole.
-const STATUS_CHARS: usize = 240;
+pub(crate) const STATUS_CHARS: usize = 240;
 /// The refused post's button.
 pub(crate) const DETAILS: &str = "Details";
 /// The update toast's button.
@@ -33,10 +36,21 @@ pub(crate) const RELEASE_NOTES: &str = "Release notes";
 #[derive(Clone, Default)]
 struct StatusToast {
     text: String,
+    /// The address of the status string it shows: a new write of the
+    /// same words is a new string.
+    key: usize,
     alert: bool,
     life: Option<NoticeLifetime>,
     closed: bool,
+    expired: bool,
     rect: Option<Rect>,
+}
+
+/// A status that stays until it is closed or replaced: a refusal, or a
+/// message that carries a warning ("moved ... - warning: ...", "posted ...
+/// - WARNING: ...").
+fn sticky(state: &State) -> bool {
+    status_alert::is_alert(state) || state.status.contains("warning:") || state.status.contains("WARNING")
 }
 
 /// Paint the toasts into `free`, the lowest first, and return their rects.
@@ -77,17 +91,22 @@ fn refusal(ui: &Ui, free: Rect, state: &mut State) -> Option<toast::Shown> {
 fn status(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
     let id = Id::unique("view-notices-status");
     let mut st: StatusToast = ui.ctx().data(|d| d.get_temp(id)).unwrap_or_default();
-    if st.text != state.status {
+    let key = state.status.as_ptr() as usize;
+    // New words, or the same words written again after the toast went.
+    if st.text != state.status || (st.key != key && (st.closed || st.expired)) {
         let alert = status_alert::is_alert(state);
-        st = StatusToast { text: state.status.clone(), alert, life: (!alert).then(|| NoticeLifetime::new(STATUS_SECONDS)), closed: false, rect: None };
+        let life = (!sticky(state)).then(|| NoticeLifetime::new(STATUS_SECONDS));
+        st = StatusToast { text: state.status.clone(), alert, life, ..StatusToast::default() };
     }
+    st.key = key;
     let now = ui.input(|i| i.time);
     let held = st.rect.is_some_and(|r| ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| r.contains(p)));
-    let expired = st.life.as_mut().is_some_and(|life| life.advance(now, held));
+    st.expired = st.life.as_mut().is_some_and(|life| life.advance(now, held));
     // While an import runs its progress row says what an ordinary status
-    // would; a refused post's status is told by its own toast.
-    let quiet = (!st.alert && state.import_in_progress()) || (state.post_refusal.is_some() && st.text.starts_with("post refused: "));
-    let shown = if st.text.is_empty() || st.closed || expired || quiet {
+    // would; the standing post refusal's own status is told by its toast.
+    let refusal_said = state.post_refusal.as_ref().is_some_and(|r| st.text == format!("post refused: {}", r.reason));
+    let quiet = (!st.alert && state.import_in_progress()) || refusal_said;
+    let shown = if st.text.is_empty() || st.closed || st.expired || quiet {
         None
     } else {
         let countdown = st.life.as_ref().map(|life| ((life.remaining() / STATUS_SECONDS) as f32, STATUS_SECONDS));
