@@ -302,30 +302,31 @@ const _: () = assert!(
     "the model group step of #4596 must stand above every other conditional step"
 );
 
-/// v95 (#5455), conditional: a setup states its WCS origin from its
+/// v96 (#5455), conditional: a setup states its WCS origin from its
 /// rotary pivot (`wcs_from_pivot`). Older readers must refuse these files
 /// rather than discard the figure and judge the index swing about the
 /// WCS origin, which can pass a turn that strikes the tool. Files without
-/// the figure keep the version they had. A v95 file has the current
+/// the figure keep the version they had. A v96 file has the current
 /// PROJECT_VERSION shape plus the key, and may also hold the v89, v90,
-/// v91, v93 and v94 records (`apply.rs`). The step stands above v94 so
-/// that each reader of an earlier step, the pre-drilled only reader
-/// included, refuses it.
-pub const WCS_FROM_PIVOT_PROJECT_VERSION: u32 = 95;
+/// v91, v93, v94 and v95 records (`apply.rs`). The step stands above v95
+/// so that each reader of an earlier step, the coarse-cause reader
+/// included, refuses it. v95 is #4670's coarse-cause step on main.
+pub const WCS_FROM_PIVOT_PROJECT_VERSION: u32 = 96;
 const _: () = assert!(
-    WCS_FROM_PIVOT_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION
+    WCS_FROM_PIVOT_PROJECT_VERSION > COARSE_CAUSE_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION
         && WCS_FROM_PIVOT_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
         && WCS_FROM_PIVOT_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
         && WCS_FROM_PIVOT_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION
         && WCS_FROM_PIVOT_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
     "the WCS-from-pivot step of #5455 must stand above every other conditional step"
 );
-// v95 is not the next ladder number either. If PROJECT_VERSION moves, a v95
+// v96 is not the next ladder number either. If PROJECT_VERSION moves, a v96
 // file (the v88 shape plus the key) would read as the new version and skip
-// its migrations. Stop the build so that a person maps v95 again.
+// its migrations. Stop the build so that a person maps v96 again.
 const _: () = assert!(
     PROJECT_VERSION == 88,
-    "v95 (#5455) reads as the v88 shape: map the WCS-from-pivot step again when PROJECT_VERSION moves"
+    "v96 (#5455) reads as the v88 shape: map the WCS-from-pivot step again when PROJECT_VERSION moves"
 );
 
 /// v93 (#4719), conditional: a 2D Pocket states an explicit vertical retract
@@ -363,6 +364,13 @@ const _: () = assert!(
 /// reader included, refuses it. v92 is not a version of this build: no
 /// release wrote it, and a v92 file is refused.
 pub const PREDRILLED_ONLY_PROJECT_VERSION: u32 = 94;
+/// #4670 (v95): conditional version when an entity carries a non-default
+/// `coarse_cause` (`EvalCap` or `Unmeasured`).
+pub const COARSE_CAUSE_PROJECT_VERSION: u32 = 95;
+const _: () = assert!(
+    COARSE_CAUSE_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION,
+    "the coarse_cause step of #4670 must stand above v94"
+);
 const _: () = assert!(
     PREDRILLED_ONLY_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
         && PREDRILLED_ONLY_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
@@ -401,7 +409,8 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let group = if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish };
     let retract = if RETRACT_FEED_PROJECT_VERSION > group { RETRACT_FEED_PROJECT_VERSION } else { group };
     let predrilled = if PREDRILLED_ONLY_PROJECT_VERSION > retract { PREDRILLED_ONLY_PROJECT_VERSION } else { retract };
-    if WCS_FROM_PIVOT_PROJECT_VERSION > predrilled { WCS_FROM_PIVOT_PROJECT_VERSION } else { predrilled }
+    let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
+    if WCS_FROM_PIVOT_PROJECT_VERSION > coarse { WCS_FROM_PIVOT_PROJECT_VERSION } else { coarse }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,

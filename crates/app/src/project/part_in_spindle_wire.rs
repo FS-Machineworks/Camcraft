@@ -51,16 +51,15 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
         .filter_map(|entity| entity.operation.as_ref())
         .any(|op| asks_predrilled_only(&op.params));
     let predrilled = if holds_predrilled_only { fed.max(super::file::PREDRILLED_ONLY_PROJECT_VERSION) } else { fed };
+    // #4670: a non-default coarse_cause steps above v94.
+    let holds_coarse_cause = entities.iter().any(|entity| !entity.coarse_cause.is_default());
+    let coarse = if holds_coarse_cause { predrilled.max(super::file::COARSE_CAUSE_PROJECT_VERSION) } else { predrilled };
     // #5455: a setup that states its WCS origin from its rotary pivot steps
-    // above every other step, the retract feed and pre-drilled only included:
-    // a file with all of them is v95.
+    // above every other step, coarse_cause included: a file with all of
+    // them is v96.
     let holds_wcs_from_pivot =
         entities.iter().filter_map(|entity| entity.setup.as_ref()).any(|setup| setup.wcs_from_pivot.is_some());
-    if holds_wcs_from_pivot {
-        predrilled.max(super::file::WCS_FROM_PIVOT_PROJECT_VERSION)
-    } else {
-        predrilled
-    }
+    if holds_wcs_from_pivot { coarse.max(super::file::WCS_FROM_PIVOT_PROJECT_VERSION) } else { coarse }
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

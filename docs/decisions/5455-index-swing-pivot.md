@@ -21,10 +21,11 @@ not-judged line: `rotary pivot not stated: <setups> - ... (state the setup's
 wcs_from_pivot)`. `[0, 0, 0]` states that the origin is on the pivot and
 removes the line.
 
-The figure is saved under a conditional project version, v95. A file
+The figure is saved under a conditional project version, v96. A file
 without the figure keeps the version that it had. A reader that does not
-know v95 refuses the file. It does not drop the key and judge the turn about
-the WCS origin.
+know v96 refuses the file. It does not drop the key and judge the turn about
+the WCS origin. The step was v95 until the refresh of 2026-12-08: main had
+taken v95 for the coarse-cause key (#4670), so this step stands above it.
 
 **Why.** A turn keeps the distance of each point from the line of the turn.
 Two turns keep only the distance from the point where the two lines meet.
@@ -72,7 +73,7 @@ built.
   not-judged line). Dropped: it is visible but throws away a measured
   figure for each small nudge of the origin, and the pivot did not move.
 - *Store the pivot as a document point instead of a figure.* Dropped: a
-  format change (v95 already ships the figure), and the operator measures
+  format change (v96 already ships the figure), and the operator measures
   the figure from the WCS, not the document.
 
 **Not in this PR.**
@@ -83,6 +84,6 @@ built.
 - The setup's rotary page of the UI shows `nose_to_axis` but has no field
   for the new figure. A follow-up issue has that.
 
-**Cost to change later.** The key is in the project file (v95). A change of
+**Cost to change later.** The key is in the project file (v96). A change of
 its meaning (for example to the WCS frame) needs a new version step. A
 change from the diagnostic to a refusal needs no format change.

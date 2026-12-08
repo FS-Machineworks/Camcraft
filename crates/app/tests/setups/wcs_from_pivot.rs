@@ -325,6 +325,7 @@ fn the_figure_saves_under_a_version_an_older_reader_refuses() {
     const { assert!(project::WCS_FROM_PIVOT_PROJECT_VERSION > project::MODEL_GROUP_PROJECT_VERSION) };
     const { assert!(project::WCS_FROM_PIVOT_PROJECT_VERSION > project::RETRACT_FEED_PROJECT_VERSION) };
     const { assert!(project::WCS_FROM_PIVOT_PROJECT_VERSION > project::PREDRILLED_ONLY_PROJECT_VERSION) };
+    const { assert!(project::WCS_FROM_PIVOT_PROJECT_VERSION > project::COARSE_CAUSE_PROJECT_VERSION) };
     const { assert!(project::NEWEST_PROJECT_VERSION >= project::WCS_FROM_PIVOT_PROJECT_VERSION) };
     let back = new_world();
     project::open(&back, &text).expect("the file reloads");
