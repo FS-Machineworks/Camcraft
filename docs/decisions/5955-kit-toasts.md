@@ -109,3 +109,9 @@ stacks its toasts in one column itself.
 `import_failure.rs`; the state is `State::post_refusal`,
 `State::import_failure` and `State::cancel_import`; the user's Cancel of a
 kernel read is `camcraft_geometry::with_user_stop` (`kernel_import.rs`).
+
+## Size law and the import run (refresh, 8 Dec)
+
+- The import run (`import_path`, `begin_import`, `poll_import`, `abandon_imports`) moved out of `state.rs` into `state_import_run.rs`: part 1 of #6166. Chosen so `state.rs` shrinks below its size on main instead of growing. Dropped: a separate sub-struct for the import fields (a wider change; the fields stay on `State`).
+- The new notice layout tests (`page_layout_notices.rs`) and the Issues card notice tests (`issues_card/notices.rs`) are new small files under the existing suites, so no listed file grows.
+

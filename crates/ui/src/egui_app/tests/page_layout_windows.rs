@@ -48,7 +48,7 @@ pub(super) fn assert_window_layout(h: &H, title: &str, anchors: &[&str]) {
 }
 
 /// Modal area: its full frame stays on screen, including every anchor and the dismiss button.
-fn assert_modal_layout(h: &H, id: &str, who: &str, anchors: &[&str], dismiss: &str) {
+pub(super) fn assert_modal_layout(h: &H, id: &str, who: &str, anchors: &[&str], dismiss: &str) {
     let screen = h.ctx.content_rect();
     let modal = h.ctx.memory(|m| m.area_rect(egui::Id::unique(id)));
     let Some(modal) = modal else { panic!("{who}: modal area is not laid out") };
@@ -117,53 +117,6 @@ fn layout_window_tool_shape() {
     let last = rows.iter().fold(f32::MIN, |m, r| m.max(r.bottom()));
     let under = win.query_all_by_label_contains("holder Ø").next().expect("the holder line under the table").rect();
     assert!(under.top() >= last - 1.0, "Tool shape window: the table hides rows - its last row ends at {last}, the line under it starts at {}", under.top());
-}
-
-#[test]
-fn layout_window_post_refusal() {
-    // #5955: the Details notice of a refused post, the kit's Confirm.
-    let _g = snapshot_guard();
-    let mut h = shell_harness();
-    let st = &mut h.state_mut().state;
-    let mut refusal = super::super::post_refusal::PostRefusal::new(
-        st,
-        std::path::PathBuf::from("program.nc"),
-        "Refused move at X0".to_owned(),
-    );
-    refusal.recall();
-    st.post_refusal = Some(refusal);
-    st.doc_version += 1;
-    h.run_steps(3);
-    assert_modal_layout(
-        &h,
-        "post-refusal",
-        "Post refused notice",
-        &[
-            "Refused move at X0",
-            "Nothing was written to program.nc; a program already there is unchanged.",
-            "The document has changed since this post was refused - post again to check it.",
-        ],
-        "OK",
-    );
-}
-
-#[test]
-fn layout_window_import_failure() {
-    // #5955: a failed import's notice, the kit's Confirm with OK.
-    let _g = snapshot_guard();
-    let mut h = shell_harness();
-    h.state_mut().state.import_failure = Some(super::super::import_failure::ImportFailure::new(
-        "bracket.step".to_owned(),
-        "the file has no solid".to_owned(),
-    ));
-    h.run_steps(3);
-    assert_modal_layout(
-        &h,
-        "import-failure",
-        "Import failed notice",
-        &["Import failed", "bracket.step could not be imported. The document is unchanged.", "the file has no solid"],
-        "OK",
-    );
 }
 
 #[test]

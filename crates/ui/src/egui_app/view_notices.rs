@@ -34,9 +34,10 @@ pub(super) fn covers(ctx: &egui::Context, pos: Pos2) -> bool {
     ctx.data(|d| d.get_temp::<Vec<Rect>>(rects_id())).is_some_and(|rects| rects.iter().any(|r| r.contains(pos)))
 }
 
-/// Paint the notices over `view`; the toasts stay above `free_bottom`
-/// (the top of the view's bottom furniture).
-pub(super) fn paint(ui: &mut Ui, view: Rect, free_bottom: f32, state: &mut State) {
+/// Paint the notices over `view`; the toasts stay above the view's bottom
+/// bar (the HUD's rect, else the default bar of `tools` toolbar buttons).
+pub(super) fn paint(ui: &mut Ui, view: Rect, hud_bar: Option<Rect>, tools: usize, state: &mut State) {
+    let free_bottom = hud_bar.unwrap_or_else(|| super::viewport_bar::bar_rect_for(view, tools)).top();
     let _span = crate::frame_cost::span("ui/view_notices");
     let mut rects = Vec::new();
     rects.extend(progress_card::paint(ui, view, state));

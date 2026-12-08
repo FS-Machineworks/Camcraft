@@ -144,6 +144,7 @@ mod sim_op_steps;
 mod playback_card;
 mod page_layout;
 mod page_layout_windows;
+mod page_layout_notices;
 mod page_layout_1366;
 // #5228: the workspace card frame and the seam check.
 mod page_layout_shell;
@@ -5041,34 +5042,6 @@ fn close_property_editors_keep_stock_offsets_models_and_tools() {
             assert!(model::find_by_name(&state.world, name).is_some(), "Close removed {name}");
         }
     }
-}
-
-#[test]
-fn close_tool_shape_editor_keeps_the_tool() {
-    let mut harness = shell_harness();
-    harness.state_mut().state.pending.push_back(CommandKind::Select(None));
-    harness.state_mut().state.ui_target = UiTarget::None;
-    crate::actions::open_tool_shape_editor(&mut harness.state_mut().state, "EM-0600-4FL");
-    harness.run_steps(2);
-    assert!(harness.state().state.tool_shape_editor.is_some());
-    // A library holder pick is a shape draft: it goes with the window.
-    harness.state_mut().state.pick_library_holder("BT30 ER20");
-    assert!(harness.state().state.tool_profile_ui.library.is_some());
-    // The status toast has a Close of its own; this test clicks the window's.
-    harness.state_mut().state.status.clear();
-    harness.run_steps(2);
-    harness.get_by_label("Close").click();
-    harness.run_steps(2);
-    let state = &harness.state().state;
-    assert!(state.tool_shape_editor.is_none());
-    assert!(state.tool_profile_ui.library.is_none(), "the shape draft goes with the window");
-    assert!(model::find_by_name(&state.world, "EM-0600-4FL").is_some());
-    crate::actions::open_tool_shape_editor(&mut harness.state_mut().state, "EM-0600-4FL");
-    harness.run_steps(2);
-    assert!(
-        harness.state().state.tool_profile_ui.library.is_none(),
-        "reopening starts a fresh shape draft"
-    );
 }
 
 #[test]

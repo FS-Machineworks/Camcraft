@@ -99,8 +99,7 @@ mod load_field;
 mod pass_start_row;
 // #2339: the Panel setups window (save, load and delete dock arrangements).
 mod panel_setups;
-// pub(crate) past egui_app: `State::machine_editor` names its draft
-// type (M3.3 stage C), so state.rs has to see through the door.
+// pub(crate): `State::machine_editor` names its draft type (M3.3 C).
 pub(crate) mod machine_editor;
 mod machine_edm;
 // #548: the sinker EDM section of the Machine window.

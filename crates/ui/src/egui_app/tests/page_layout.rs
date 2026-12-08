@@ -111,13 +111,10 @@ pub(super) fn assert_shell_layout(h: &H) {
     let caption = at(&texts, "G54 \u{b7} Top front right");
     assert!(caption.x > v.x && caption.x < p.x, "shell: the view compass's caption belongs to the viewport");
     assert!(h.get_by_label("Operation: Contour1").rect().min.x > v.x, "shell: the page is the right leaf");
-    // The status strip is the lowest painted row: under the dock, with the
-    // Debug info door and the units chip on it. #5955: the status message
-    // is a kit toast over the view, not on the strip.
+    // The status strip is the lowest painted row (Debug info door, units chip);
+    // #5955: the status is a kit toast over the view, found by its start.
     let status = h.state().state.status.clone();
-    // A long status is cut in its toast: find it by its start.
-    let head: String = status.chars().take(40).collect();
-    let s = texts.iter().find(|(t, _)| t.starts_with(&head)).map(|(_, p)| *p).expect("the status toast is painted");
+    let s = texts.iter().find(|(t, _)| t.starts_with(&status.chars().take(40).collect::<String>())).map(|(_, p)| *p).expect("the status toast is painted");
     let props = super::layout::leaf_rect(&h.state().dock, &Tab::Properties);
     let Some(props) = props else { panic!("shell: the Properties leaf is not laid out") };
     assert!(view.contains(s) && s.y < props.bottom(), "shell: the status toast {s:?} lies over the view {view:?}");

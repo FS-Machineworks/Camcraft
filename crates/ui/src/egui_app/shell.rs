@@ -206,8 +206,7 @@ pub(crate) fn shell_layout(
     // stands). None on a fresh State, closed by ✖, reopened by the next
     // successful post, so the snapshot never moves until a post happens.
     super::gcode_view::gcode_window(ui.ctx(), state);
-    // #265, #5955: a refused post's Details and a failed import's notice
-    // (the kit's Confirm). None on a fresh State, so no snapshot moves.
+    // #265, #5955: the post's Details and a failed import's notice (None on a fresh State).
     post_refusal::details(ui.ctx(), state);
     super::import_failure::notice(ui.ctx(), state);
     // M3.3 stage C: the machine editor - same window law as both above
@@ -455,8 +454,7 @@ fn viewport_panel(
     }
     let pal = theme::current();
     super::file_drop::paint_hint(ui, resp.rect, &pal);
-    // #2257, #5955: a press on a notice over the view (the progress card's
-    // Cancel, a toast's button) is the notice's, never a viewport pick.
+    // #2257, #5955: a press on a notice over the view is the notice's, never a pick.
     let over_overlay = ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| super::view_notices::covers(ui.ctx(), p));
     let hot = resp.hovered() && !over_overlay;
     state.viewport_hot = hot;
@@ -990,10 +988,8 @@ fn viewport_panel(
             super::display_menu::draw(ui, state, h.nav_rect(viewport_hud::Nav::Display), resp.rect);
         }
     }
-    // #5955: the progress card and the toasts, over everything the view
-    // draws, the toasts above its bottom furniture.
-    let bar = hud.as_ref().map_or_else(|| super::viewport_bar::bar_rect_for(resp.rect, toolbar.len()), |h| h.bar);
-    super::view_notices::paint(ui, resp.rect, bar.top(), state);
+    // #5955: the progress card and the toasts, over everything the view draws.
+    super::view_notices::paint(ui, resp.rect, hud.as_ref().map(|h| h.bar), toolbar.len(), state);
     // The furniture asks for the pointer's hand, not the crosshair.
     if hot && hud.as_ref().is_some_and(|h| pos.is_some_and(|p| h.nav_contains(p))) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
