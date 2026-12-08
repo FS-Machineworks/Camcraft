@@ -54,7 +54,11 @@ pub(super) fn theme(rows: &mut Rows, state: &State) -> Vec<Item> {
     let current = theme_of(&state.world);
     let vision = color_vision_of(&state.world);
     let mut out = Vec::new();
-    for (label, cmd) in state.theme_options() {
+    for (label, cmd) in state.theme_door_options() {
+        if matches!(cmd, CommandKind::SelectThemeDialog) {
+            // #5964: the kit's themes are in the Settings window's list.
+            out.push(rows.item(&dots(crate::egui_app::theme_drop::MORE_THEMES), Act::MoreThemes));
+        }
         let why = if state.browser_build { crate::browser_files::refusal(&cmd, false) } else { None };
         let text = dots(&label);
         let item = match cmd {
