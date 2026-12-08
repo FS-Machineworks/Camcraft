@@ -155,10 +155,13 @@ pub use align_model::AlignModelToZPlane;
 pub use move_model::MoveModel;
 pub use operation::{
     ApplyCutRecipe, ChangeOperationKind, ClearToolpath, CreateOperation, DeleteOperation, EditOperationLinks,
-    EditOperationParams, FinishedRound, GenerateOperation, MarkOperationReviewed, PasteOperation, RegenerateAll,
-    RegenerateBatch, RegenerateRound, RenameOperation, ReorderOperation, SetOperationDoNotTouch, SetOperationGeometry,
+    EditOperationParams, FinishedRound, GenerateOperation, MarkOperationReviewed, PasteOperation,
+    RecordGenerationFailure, RegenerateAll, RegenerateBatch, RegenerateRound, RenameOperation, ReorderOperation,
+    SetOperationDoNotTouch, SetOperationGeometry,
     StagedGeneration,
 };
+// #4444: the live progress of a background generation, for the UI.
+pub use camcraft_motion::progress::Progress as GenerationProgress;
 pub use post::SelectPost;
 pub use post_options::SetPostOptions;
 pub use post_script_options::{
@@ -376,6 +379,19 @@ impl History {
     #[must_use]
     pub fn top_label(&self) -> Option<&str> {
         self.done.last().and_then(|entry| entry.label.as_deref())
+    }
+
+    /// Id of the newest undo step, if any (#5890: the pick step a
+    /// double-click folds into).
+    #[must_use]
+    pub fn top_id(&self) -> Option<u64> {
+        self.done.last().map(|entry| entry.id)
+    }
+
+    /// Undo the newest step only when it is the step `id`; `false` and no
+    /// change otherwise.
+    pub fn undo_if_top(&mut self, world: &World, id: u64) -> bool {
+        self.top_id() == Some(id) && self.undo(world)
     }
 
     pub fn undo(&mut self, world: &World) -> bool {

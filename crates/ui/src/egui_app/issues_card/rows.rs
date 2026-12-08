@@ -8,7 +8,6 @@
 //! Provenance: our own code; no HSMWorks material involved.
 
 use camcraft_app::{model, operation, program_entry, setup, setup_mount};
-use camcraft_ui_kit::fold::{ChipState, ChipTone};
 
 use crate::operation_state::{OperationState, Word};
 use crate::state::State;
@@ -34,16 +33,6 @@ impl Level {
             Level::Stale => "stale",
             Level::Review => "review",
             Level::Note => "note",
-        }
-    }
-
-    /// The glyph in front of the word.
-    pub(crate) fn glyph(self) -> &'static str {
-        match self {
-            Level::Failed => "\u{2716}",
-            Level::Stale => "\u{1F553}",
-            Level::Review => "\u{26A0}",
-            Level::Note => "\u{2139}",
         }
     }
 }
@@ -86,6 +75,33 @@ pub(crate) struct IssueRow {
     pub(crate) fix: Fix,
 }
 
+impl IssueRow {
+    /// The operation this row is about, when it is one's.
+    pub(crate) fn operation(&self) -> Option<&str> {
+        match &self.fix {
+            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
+            Fix::ChooseMachine(_) | Fix::ShowRefusal => None,
+        }
+    }
+}
+
+impl IssueRow {
+    /// What the row is about, for its fields: the operation, the setup or
+    /// the post. `None` for the implicit setup.
+    pub(crate) fn subject(&self) -> Option<&str> {
+        match &self.fix {
+            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
+            Fix::ChooseMachine(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ShowRefusal => Some("Post"),
+        }
+    }
+
+    /// A key that stays with the row between frames (its open state).
+    pub(crate) fn key(&self) -> String {
+        format!("{}:{}", self.fix.label(), self.subject().unwrap_or_default())
+    }
+}
+
 fn row(level: Level, cause: String, fix: Fix) -> IssueRow {
     IssueRow { level, cause, fix }
 }
@@ -105,6 +121,12 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
         Word::PostRefused => {
             let line = st.refusal_line().unwrap_or_default();
             row(Level::Failed, format!("{name}: the post refuses it - {line}."), Fix::Open(name))
+        }
+        // #4480: a refused generation stands as a failure of the operation,
+        // with the generator's own reason; generating again is the fix.
+        Word::Failed => {
+            let why = st.failure.unwrap_or_else(|| "its generation was refused".to_owned());
+            row(Level::Failed, format!("{name} failed: {why}"), Fix::Regenerate(name))
         }
         Word::Stale => {
             let why = operation::stale_reason(w, e).unwrap_or_else(|| "its inputs changed".to_owned());
@@ -169,8 +191,9 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
 /// The counts of each level: the pill's text and the tab's number.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Counts {
-    /// Failed operations (blocked or post refused): the number the Browser
-    /// pill shows as blocked plus post refused.
+    /// Failed operations: blocked, post refused, or Failed (a stored
+    /// generation failure, #4480). The Browser chip shows the first two as
+    /// blocked and post refused, and Failed as its own "N failed" part.
     pub(crate) failed: usize,
     /// A standing "Post refused" window, its own item: it is not one more
     /// failed operation, and it is never left out of the pill.
@@ -212,15 +235,5 @@ impl Counts {
             .map(|(n, word)| format!("{n} {word}"))
             .collect::<Vec<_>>()
             .join(" \u{b7} ")
-    }
-
-    /// The pill's state line: the counts with the attention glyph, or "No
-    /// issues" with the check mark.
-    pub(crate) fn chip(self) -> ChipState {
-        if self.total() == 0 {
-            ChipState { tone: ChipTone::Ok, text: "No issues".to_owned(), detail: String::new() }
-        } else {
-            ChipState { tone: ChipTone::Attention, text: self.text(), detail: String::new() }
-        }
     }
 }
