@@ -24,8 +24,8 @@ fn run(style: LeadStyle, forbidden: &Region) -> (Option<(Point2, usize)>, Vec<St
 
 #[test]
 fn a_straight_lead_over_a_thin_neighbour_between_its_samples_is_refused() {
-    // The 10, 5, 2.5 and 1.25 mm tries have 8 samples each. A 0.14 mm strip
-    // at X 0.63..0.77 lies between two samples of every try.
+    // A 0.14 mm strip at X 0.63..0.77 crosses the 10, 5, 2.5 and 1.25 mm
+    // tries. Eight samples for each try would miss it.
     let thin = Region::new(vec![rect(0.63, -0.5, 0.77, 0.5)]).unwrap();
     let (got, notes) = run(LeadStyle::Perpendicular, &thin);
     assert_eq!(got, None, "the lead must not pass over the strip; notes: {notes:?}");
@@ -41,8 +41,8 @@ fn a_straight_lead_beside_a_thin_neighbour_keeps_its_full_length() {
 
 #[test]
 fn an_arc_lead_over_a_thin_neighbour_between_its_samples_is_shortened_by_name() {
-    // The quarter arc of the 10 mm lead has 17 samples. A 0.04 mm square
-    // at the middle of the chord between samples 8 and 9 is clear of both.
+    // A 0.04 mm square at the middle of chord 8 of 16 holds no sample
+    // point. The chords themselves must find it.
     let r = 2.0 * 10.0 / std::f64::consts::PI;
     let at = |k: f64| {
         let t = std::f64::consts::PI - (std::f64::consts::FRAC_PI_2) * k / 16.0;
@@ -65,4 +65,25 @@ fn clear_tests_a_polyline_chord_by_chord() {
     assert!(clear(Some(&thin), &beside));
     assert!(clear(None, &across));
     assert!(clear(Some(&thin), &[]));
+}
+
+#[test]
+fn a_long_arc_lead_is_tested_within_the_fit_tolerance() {
+    // 16 chords of a 40 mm lead stand 0.031 mm inside its arc. A 0.016 mm
+    // square on the arc, over the middle of chord 8, is outside those chords.
+    let r = 2.0 * 40.0 / std::f64::consts::PI;
+    let t = std::f64::consts::PI - std::f64::consts::FRAC_PI_2 * 8.5 / 16.0;
+    let (x, y) = (r + (r - 0.006) * t.cos(), (r - 0.006) * t.sin());
+    let thin = Region::new(vec![rect(x - 0.008, y - 0.008, x + 0.008, y + 0.008)]).unwrap();
+    let mut notes = Vec::new();
+    let long = LeadAsk { len: 40.0, ..ask(LeadStyle::Arc) };
+    let got = lead(long, Some(&thin), LEAD_TRIES, &mut notes, ("waterjet", "contour C0"));
+    assert!(got.is_some(), "a shorter arc has room: {notes:?}");
+    assert!(notes.iter().any(|n| n.contains("shortened")), "the long arc must be refused first: {notes:?}");
+}
+
+#[test]
+fn a_non_finite_point_is_never_clear_with_no_neighbour() {
+    assert!(!clear(None, &[Point2::new(0.0, 0.0), Point2::new(f64::INFINITY, 0.0)]));
+    assert!(!clear(None, &[Point2::new(f64::NAN, 0.0)]));
 }
