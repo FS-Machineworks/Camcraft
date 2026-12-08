@@ -1,4 +1,4 @@
-## #5958 - Help, Panel setups and the API key entry on the kit Window (part 4)
+## #5958 - Help, Panel setups and the API key entry on the kit Window; no Enter answer on the prompts (part 4)
 
 Decision taken unattended (owner decision of 6 Dec 2026: CamCraft conforms to SolidCraft).
 
@@ -11,6 +11,7 @@ Chosen: four windows draw through the kit `Window` (`solidcraft_ui_kit::Window`)
 - The close button's AccessKit name is "Close" through the one catalog `layout/kit_text.rs` (`ui.close`). The hunk is the same as in #6158, so the two merge cleanly in either order.
 - Help text wraps to the window's width (`kit_window::wrap_text`): the kit's scope cuts a long line with an ellipsis, which suits its compact rows but hides most of a tip. Test: `a_long_tip_wraps_inside_the_window_and_is_not_cut`.
 - The AI pane draws inside a surface whose labels are already translated, so the key window opens a `solidcraft_ui_text::catalog_labels()` scope (the kit's own call for embedded content); without it the title row's close reads `ui.close`.
+- The four kit prompts (Unsaved changes, the overwrite prompt, the STEP and DXF unit prompts) answer nothing on Enter. Source: the UI owner decision of 8 Dec 2026, recorded at https://github.com/NeoTech/Camcraft/issues/6176#issuecomment-7513967657: a decision prompt has no default answer on Enter. It replaces the rule "Enter = Save / Save As" of `5958-kit-dialogs.md`. Escape and the close button stay Cancel; each button still answers by a click. The `Labels::enter` flag is gone: `kit_prompt` drops the kit's Enter answer for every prompt. Tests: `enter_on_the_overwrite_prompt_answers_nothing`, `the_save_as_button_answers_save_as`, `the_cancel_button_on_the_overwrite_prompt_writes_nothing`, `enter_answers_neither_stacked_prompt`, `unsaved_prompt_save_is_primary_enter_answers_nothing_and_escape_cancels`, `enter_on_the_dxf_prompt_answers_no_unit`.
 - The windows have the kit's fixed width (500, 380, 420 and 440 points as before, in kit card units) and are not resizable; they are movable.
 
 Not moved in this part (named in the PR): the G-code viewer and the machine editor (resizable windows with their own scroll areas, the gap of part 2), the tool shape editor, the fixture library modal and its two inline confirms, the two guided-setup wizards (the pinned kit has no public modal `Window` for a form), and the windows that open PRs hold: Post refused and Report an issue (#6153), Settings (#6058), the tool library (#6158).
