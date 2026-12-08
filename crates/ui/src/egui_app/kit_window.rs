@@ -28,8 +28,17 @@ pub(crate) fn closable(
     super::icons::ensure_kit_icons();
     let closed = solidcraft_ui_kit::Window::new(id, icon, title)
         .cards(cards(width))
-        .show_body(ctx, body);
+        .show_body(ctx, |ui| {
+            wrap_text(ui);
+            body(ui);
+        });
     closed || escape_closes(ctx, id)
+}
+
+/// Help and notes in a kit window wrap to its width: the kit's scope cuts
+/// a long line with an ellipsis, made for its compact rows.
+pub(crate) fn wrap_text(ui: &mut Ui) {
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
 }
 
 /// Escape closes the window `id` only while it is the top one of the kit

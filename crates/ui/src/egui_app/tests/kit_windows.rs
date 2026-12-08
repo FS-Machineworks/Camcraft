@@ -138,3 +138,15 @@ fn a_closed_window_opens_again_from_its_door() {
     h.run_steps(3);
     assert!(window_rect(&h, "Tips").is_some(), "Help > Tips opens the window again");
 }
+
+#[test]
+fn a_long_tip_wraps_inside_the_window_and_is_not_cut() {
+    let h = opened(Win::Tips);
+    let Some(win) = window_rect(&h, "Tips") else { panic!("the Tips window is not open") };
+    let os = if h.ctx.os().is_mac() { "macos" } else { "linux" };
+    let tip = camcraft_app::mcp::tips::all().expect("the shared tips")[0].for_os(os);
+    let text = h.get_by_label(&tip.text).rect();
+    assert!(win.expand(1.0).contains_rect(text), "the tip {text:?} stays in the window {win:?}");
+    // Two lines or more: the text wraps to the window's width.
+    assert!(text.height() > 24.0, "the long tip wraps: {text:?}");
+}

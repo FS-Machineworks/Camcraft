@@ -99,6 +99,7 @@ fn draw_editor(ui: &mut Ui, settings: &mut Settings, name: KeyName) {
         .cards(crate::egui_app::kit_window::cards(440.0))
         .actions("Save key", "Cancel key entry", None)
         .show(&ctx, !busy, |ui| {
+            crate::egui_app::kit_window::wrap_text(ui);
             ui.label(format!("{} API key", name.label()));
             ui.label(
                 "Paste a new key. Save replaces the stored key. CamCraft never shows a saved key.",
