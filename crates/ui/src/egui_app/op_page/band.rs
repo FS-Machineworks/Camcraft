@@ -10,6 +10,8 @@
 
 use egui::{Label, RichText, ScrollArea, Sense, Ui, Vec2};
 
+use camcraft_app::model;
+
 use crate::operation_state::{OperationState, Word};
 use crate::state::State;
 
