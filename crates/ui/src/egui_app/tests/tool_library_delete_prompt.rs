@@ -91,6 +91,6 @@ fn escape_drops_only_the_question() {
     assert!(!asking(&h), "Escape drops the question");
     assert!(h.state().state.tool_library.is_some(), "the dialog stays open");
     assert!(kept(&dir));
-    assert!(library_window(&h).get_by_role_and_label(Role::Button, components::DELETE_LIB).accesskit_node().label().is_some());
+    assert!(library_window(&h).query_by_role_and_label(Role::Button, components::DELETE_LIB).is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }
