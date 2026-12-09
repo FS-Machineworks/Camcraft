@@ -29,6 +29,9 @@ const ARC: usize = 3;
 const INSERT: usize = 4;
 const REMOVE: usize = 5;
 
+/// The table's width: the side view's beside it (`tool_profile_page`).
+const WIDTH: f32 = 260.0;
+
 /// The column headings of the three value columns.
 pub(crate) const HEIGHT_HEAD: &str = "Height";
 pub(crate) const RADIUS_HEAD: &str = "Radius";
@@ -222,15 +225,21 @@ pub(crate) fn show(ui: &mut Ui, id: &str, pts: &mut [SpunPoint], u: Unit, editab
     if !editable && (refused(&ctx, id).is_some() || Grid::editing(&ctx, state(id)).is_some()) {
         forget(&ctx, id);
     }
-    ui.weak("height above the tool tip, radius from the axis, arc radius (0 is a straight line)");
-    if let Some(why) = refused(&ctx, id) {
-        super::super::error_text::error_text(ui, ink, &why);
-    }
     let ctl = ui.spacing().interact_size.y + ui.spacing().item_spacing.x * 2.0;
     let mut src = Points { pts: &*pts, u, editable, ctl, insert: None, remove: None };
-    // #2007: every row stays in view; the page scrolls, not the table
-    // (the kit rows are taller than the old ones).
-    let out = Grid::new(id).state(state(id)).compact().show(ui, &mut src);
+    // The view column of the shape window has the side view's width; the
+    // kit table fills the width it is given, so it gets that width (the
+    // column itself has none left over). #2007: every row stays in view;
+    // the page scrolls, not the table (the kit rows are taller).
+    let out = ui
+        .allocate_ui(egui::vec2(WIDTH, 0.0), |ui| {
+            ui.weak("height above the tool tip, radius from the axis, arc radius (0 is a straight line)");
+            if let Some(why) = refused(&ctx, id) {
+                super::super::error_text::error_text(ui, ink, &why);
+            }
+            Grid::new(id).state(state(id)).compact().show(ui, &mut src)
+        })
+        .inner;
     let (insert, remove) = (src.insert, src.remove);
     if let Some(why) = out.refused {
         ctx.data_mut(|d| d.insert_temp(refusal_key(id), why));
