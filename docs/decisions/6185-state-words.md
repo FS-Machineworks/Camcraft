@@ -6,6 +6,11 @@ Issues card. A Fixture row shows only "box only". The Stale band shows only
 "Stale". The Issues pill has a hover tooltip with the Issues-card text. A
 refusal toast may carry one short reason line.
 
+**Decided (owner, #6176 comment 7513967657, answer 3: "Show only
+'stale'").** The Stale band and the status line show the word "Stale" only.
+The facts ("N moves cached, not current", the warning count) are in the
+Stale row of the Issues card, with the reason, and so in the pill tooltip.
+
 **Decided by the worker (unattended):**
 
 - A fixture judged by its box gets a Note row in the Issues card with the

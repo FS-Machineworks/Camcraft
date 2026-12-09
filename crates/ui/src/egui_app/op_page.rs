@@ -255,8 +255,8 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
         Some((Word::Review, _)) => (format!("Review \u{b7} {moves} moves{tail}"), Tone::Warn),
         Some((Word::UpToDate, _)) => (format!("OK \u{b7} {moves} moves{tail}"), Tone::Ok),
         Some((Word::Stale, _)) => {
-            // #6185: which input moved is in the Issues card, once.
-            (format!("Stale \u{b7} {moves} moves cached{tail}"), Tone::Warn)
+            // #6185: the facts and the reason are in the Issues card, once.
+            ("Stale".to_owned(), Tone::Warn)
         }
     };
     // #4444: a generation in work says so first; the cached state follows.

@@ -45,10 +45,9 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
         Word::UpToDate => format!("{moves} moves"),
         Word::Review if count.is_empty() => format!("{moves} moves \u{b7} entry notes to review"),
         Word::Review => format!("{moves} moves \u{b7} {count}"),
-        Word::Stale => {
-            // #6185: the reason is in the Issues card, once.
-            format!("{moves} moves cached, not current{tail}")
-        }
+        // #6185 (owner, #6176): the Stale band is the word alone; the facts
+        // and the reason are in the Issues card, once.
+        Word::Stale => String::new(),
         // #6006: a refusal's reason is in the Issues card, once; the page
         // keeps the word and the link.
         // The word and the link are one short row: a long one pushes the page wide.
@@ -58,8 +57,11 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
             if moves > 0 { format!("See Issues \u{b7} {moves} moves from an earlier run, not current") } else { "See Issues".to_owned() }
         }
     };
+    let stale = os.word == Word::Stale;
+    let details = if stale { Vec::new() } else { details };
+    let word = if stale { "Stale" } else { os.headline() };
     let est = model::find_by_name(&state.world, target).and_then(|e| crate::operation_state::estimate_text(&state.world, &e, os.word));
-    Band { word: os.headline(), state: os.word, sub, tone, details, busy: state.generation_word(target), est }
+    Band { word, state: os.word, sub, tone, details, busy: state.generation_word(target), est }
 }
 
 /// Draw the band. `key` holds the Details open flag (view state);
@@ -107,7 +109,7 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
                 see_issues = r.on_hover_text("open the Issues card at this operation").clicked();
             }
         });
-        if !failed {
+        if !failed && !b.sub.is_empty() {
             ui.horizontal(|ui| {
                 ui.add_space(BAND_BAR_W + ui.spacing().item_spacing.x);
                 ScrollArea::vertical()

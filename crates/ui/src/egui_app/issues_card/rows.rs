@@ -134,7 +134,10 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
         }
         Word::Stale => {
             let why = operation::stale_reason(w, e).unwrap_or_else(|| "its inputs changed".to_owned());
-            row(Level::Stale, format!("{name} is stale: {why}. The old path shows as not current."), Fix::Regenerate(name))
+            let count = st.warning_count_text();
+            let tail = if count.is_empty() { String::new() } else { format!(" \u{b7} {count}") };
+            let facts = format!("{} moves cached, not current{tail}", st.moves);
+            row(Level::Stale, format!("{name} is stale: {why}. The old path shows as not current ({facts})."), Fix::Regenerate(name))
         }
         Word::Review if st.warnings > 0 => {
             row(Level::Review, format!("{name} has {} to review.", st.warning_count_text()), Fix::Open(name))
