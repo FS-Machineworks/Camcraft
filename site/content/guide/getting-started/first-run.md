@@ -299,7 +299,9 @@ cut. Failed rows come first, and the number on the tab counts all rows.
 
 An operation that was never generated has no row; the browser shows it as
 **never**. The rows read the same operation state as the browser, the
-Properties band and the status line, so the four never disagree. A refusal
+Properties band and the status line, so the four never disagree. The card
+is the one place that tells the reason of a failure: a failed generation
+opens the card at its row, and the band and the browser row point to it. A refusal
 row stays after you edit the document, and it adds "The document has changed
 since." The row goes when a post passes, when you close the **Post refused** window, or when you open or start another document.
 
