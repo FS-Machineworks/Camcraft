@@ -34,9 +34,12 @@ pub(crate) enum Prompt {
     Unsaved,
     /// The fixture library's Replace and Delete confirms (#5958).
     FixtureLibrary,
+    /// The tool library's "Delete from My library" confirm (#6294).
+    ToolLibraryDelete,
 }
 
-const ORDER: [Prompt; 6] = [
+const ORDER: [Prompt; 7] = [
+    Prompt::ToolLibraryDelete,
     Prompt::FixtureLibrary,
     Prompt::StepUnits,
     Prompt::DxfUnits,
@@ -52,6 +55,7 @@ fn active(state: &State, p: Prompt) -> bool {
         Prompt::Overwrite => state.save_guard.held.is_some(),
         Prompt::MachineMode => state.mode_prompt.is_some(),
         Prompt::Unsaved => state.unsaved_prompt.is_some(),
+        Prompt::ToolLibraryDelete => state.tool_library.as_ref().is_some_and(|v| v.components.delete_ask.is_some()),
         Prompt::FixtureLibrary => matches!(
             state.fixture_lib.as_ref(),
             Some(crate::state::FixtureLibDialog::Save(d)) if d.confirm_replace.is_some()
