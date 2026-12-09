@@ -132,9 +132,9 @@ fn between_ends(twist: f64, r: f64, tol: f64) -> (Option<String>, usize, f64, St
 /// The text of the between-ends refusal (`stamp_between`).
 pub(crate) const BETWEEN: &str = "between its move ends";
 
-/// The posted path, or - where the swept flank guard refused it by name
-/// - the path it refused, read from the refusal's ghost: the laws of
-/// the stamp and the links are read on it all the same (#6232).
+/// The posted path, or (where the swept flank guard refused it by name)
+/// the path it refused, read from the refusal's ghost: the laws of the
+/// stamp and the links are read on it all the same (#6232).
 pub(crate) fn posted_or_refused(got: Result<Toolpath, GenError>) -> Toolpath {
     match got {
         Ok(path) => path,
