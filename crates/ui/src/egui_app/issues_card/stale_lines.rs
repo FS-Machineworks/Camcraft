@@ -40,6 +40,20 @@ impl StaleLines {
     pub(crate) fn built(&self) -> usize {
         self.built.lock().map_or(0, |n| *n)
     }
+
+    /// How many operations hold cached lines (the prune test reads it).
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
+        self.by_op.lock().map_or(0, |m| m.len())
+    }
+
+    /// Keep only the entries of the operations in `live` (the Stale ones):
+    /// a deleted, renamed or regenerated operation leaves no entry behind.
+    pub(crate) fn retain(&self, live: &[String]) {
+        if let Ok(mut map) = self.by_op.lock() {
+            map.retain(|name, _| live.iter().any(|l| l == name));
+        }
+    }
 }
 
 /// The lines of operation `name`, from the cache while the key is unchanged.

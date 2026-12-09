@@ -211,6 +211,9 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
             out.extend(operation_row(state, &name, &e));
         }
     }
+    // #6185: the cached lines of an operation that is no longer Stale go.
+    let live: Vec<String> = out.iter().filter(|r| r.level == Level::Stale).filter_map(|r| r.subject().map(str::to_owned)).collect();
+    state.checks_cache.stale_lines.retain(&live);
     setup_rows(state, &mut out);
     fixture_rows(state, &mut out);
     out.sort_by_key(|r| r.level);

@@ -127,3 +127,45 @@ fn the_stale_lines_are_built_once_per_change() {
     let _ = rows_of(&h);
     assert_eq!(h.state().state.checks_cache.stale_lines.built(), built + 1);
 }
+
+/// The cache holds only the Stale operations: an operation that stops being
+/// Stale (regenerated or cleared), or goes, leaves no entry (no leak).
+#[test]
+fn the_stale_lines_cache_keeps_only_the_live_stale_operations() {
+    let (mut h, ..) = stale_case();
+    let _ = rows_of(&h);
+    let c = &h.state().state.checks_cache.stale_lines;
+    assert_eq!(c.len(), 1, "the one stale op");
+    // Two more names, as if two more operations had been stale, then gone.
+    {
+        let st = &h.state().state;
+        let (w, m) = (st.doc_version, 1);
+        for n in ["Gone1", "Gone2"] {
+            let _ = crate::egui_app::issues_card::stale_lines::lines_of(st, n, None, w as usize, m);
+        }
+    }
+    assert_eq!(h.state().state.checks_cache.stale_lines.len(), 3);
+    let _ = rows_of(&h);
+    assert_eq!(h.state().state.checks_cache.stale_lines.len(), 1, "the two that are not stale are dropped");
+    h.state_mut().state.pending.push_back(CommandKind::ClearToolpath("Contour1".into()));
+    h.run_steps(3);
+    let _ = rows_of(&h);
+    assert_eq!(h.state().state.checks_cache.stale_lines.len(), 0, "a cleared operation leaves no entry");
+}
+
+/// A change of only the warning count, or only the move count, builds the
+/// lines again; the same key does not.
+#[test]
+fn the_stale_lines_key_has_the_warning_and_move_counts() {
+    let (h, ..) = stale_case();
+    let st = &h.state().state;
+    let f = crate::egui_app::issues_card::stale_lines::lines_of;
+    let _ = f(st, "Keyed", None, 5, 7);
+    let n = st.checks_cache.stale_lines.built();
+    let _ = f(st, "Keyed", None, 5, 7);
+    assert_eq!(st.checks_cache.stale_lines.built(), n, "same key");
+    let _ = f(st, "Keyed", None, 6, 7);
+    assert_eq!(st.checks_cache.stale_lines.built(), n + 1, "only the warning count moved");
+    let _ = f(st, "Keyed", None, 6, 8);
+    assert_eq!(st.checks_cache.stale_lines.built(), n + 2, "only the move count moved");
+}
