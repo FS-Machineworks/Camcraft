@@ -32,7 +32,7 @@ const fn geom_legal(t: &Tokens) -> bool {
         tree_glyph_px, tree_inset_x, tree_indent, tree_eye_reserve,
         tree_pad_x, tree_pad_y, tree_suffix_gap, tree_header_boost,
         highlight_stroke_px,
-        menu_width, recent_width, menu_gap, menu_pad_x,
+        menu_width, menu_gap, menu_pad_x,
         form_label_w, form_ctrl_w, form_group_gap, form_grid_gap_y, form_group_inset, button_h,
     } = *t;
     radius_widget <= clamp::RADIUS
@@ -117,7 +117,6 @@ const fn geom_legal(t: &Tokens) -> bool {
         && highlight_stroke_px >= clamp::STROKE.0
         && highlight_stroke_px <= clamp::STROKE.1
         && menu_width >= clamp::MENU_W.0 && menu_width <= clamp::MENU_W.1
-        && recent_width >= clamp::RECENT_W.0 && recent_width <= clamp::RECENT_W.1
         && menu_gap >= clamp::MENU_GAP.0 && menu_gap <= clamp::MENU_GAP.1
         && menu_pad_x >= clamp::MENU_PAD_X.0 && menu_pad_x <= clamp::MENU_PAD_X.1
         && form_label_w >= clamp::FORM_LABEL_W.0 && form_label_w <= clamp::FORM_LABEL_W.1
