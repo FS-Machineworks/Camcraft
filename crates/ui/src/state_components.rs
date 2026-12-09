@@ -58,6 +58,9 @@ pub struct ComponentsView {
     pub selected: Option<String>,
     /// The document row the action buttons act on.
     pub doc_selected: Option<String>,
+    /// #6294: the library row whose "Delete from My library" waits for the
+    /// named confirm of the kit prompt.
+    pub delete_ask: Option<String>,
 }
 
 /// The editor draft of one document component: what the user typed,
