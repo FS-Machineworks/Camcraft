@@ -300,14 +300,16 @@ pub(super) fn flank_clear(
     boxes: &[[f64; 6]],
     bounds: &[f64; 6],
 ) -> bool {
-    flank_floor(c, a, r, (r - tol.max(0.0)).max(1e-6), (r * 0.5).max(1e-3), facets, boxes, bounds)
+    flank_floor(c, a, r, (r - tol.max(0.0)).max(1e-6), (r * 0.5).max(1e-3), false, facets, boxes, bounds)
 }
 
-/// [`flank_clear`]'s sweep with its two numbers stated (#5793, the
-/// twisted pose): every sample of the column, `step` apart at most,
-/// stands at least `min` from every facet.
+/// [`flank_clear`]'s sweep with its two numbers stated (#5793): every
+/// sample, `step` apart at most, stands at least `min` from every facet.
+/// `strict` (the twisted proof) leads with a sample at `step / 2`, which
+/// with the ball's own `r - tol` at `c` proves `(0, step / 2]`, and it
+/// fails closed where the 4096-sample cap cannot hold `step`.
 #[allow(clippy::too_many_arguments)] // the sweep's flat read
-pub(super) fn flank_floor(c: Point3, a: [f64; 3], r: f64, min: f64, step: f64, facets: &[Triangle], boxes: &[[f64; 6]], bounds: &[f64; 6]) -> bool {
+pub(super) fn flank_floor(c: Point3, a: [f64; 3], r: f64, min: f64, step: f64, strict: bool, facets: &[Triangle], boxes: &[[f64; 6]], bounds: &[f64; 6]) -> bool {
     let p = [c.x, c.y, c.z];
     let mut exit = f64::INFINITY;
     for i in 0..3 {
@@ -326,15 +328,13 @@ pub(super) fn flank_floor(c: Point3, a: [f64; 3], r: f64, min: f64, step: f64, f
     if exit <= 1e-9 {
         return true;
     }
-    let k = ((exit / step).ceil() as usize).max(1);
-    if k > 4096 && step < r * 0.5 {
+    let lead = if strict { (step * 0.5).min(exit) } else { 0.0 };
+    let k = (((exit - lead) / step).ceil() as usize).max(1);
+    if k > 4096 && strict {
         return false; // a stated finer step the cap cannot hold proves nothing
     }
-    let k = k.min(4096);
-    (1..=k).all(|j| {
-        let s = exit * j as f64 / k as f64;
-        nearest_within(along(c, a, s), facets, boxes, min) >= min
-    })
+    let (k, clear) = (k.min(4096), |s: f64| nearest_within(along(c, a, s), facets, boxes, min) >= min);
+    (!strict || clear(lead)) && (1..=k).all(|j| clear(lead + (exit - lead) * j as f64 / k as f64))
 }
 
 /// The distance from `s` to the nearest facet, or `min` when no

@@ -22,7 +22,7 @@
 //! which side that is (a cap face, a rim edge) and by the continuity
 //! rule ([`ruled_sign`]) where it does not (the tube's end columns,
 //! where the ruling lies in the flank). Either pose is stated only
-//! with its flank proved in air ([`flank_clear`]); a row where no
+//! with its flank proved in air ([`pose_clear`]); a row where no
 //! pose clears refuses the path by name - never upright in the wall.
 //!
 //! Provenance: the lean law is `tilt`'s (ISO 10791-10 tradition); the
@@ -35,7 +35,8 @@ use crate::machining2d::GenError;
 
 use super::retip::UP;
 use super::stamp::Station;
-use super::stamp_link::{flank_clear, ruled_sign, turn_deg, LINK_TURN_DEG, SIN_MIN};
+use super::stamp_link::{ruled_sign, turn_deg, LINK_TURN_DEG, SIN_MIN};
+use super::stamp_twist::pose_clear;
 use super::tilt::{command_axis, AxisControl};
 
 /// The facet list, its AABB shells, and the whole shell's box (the
@@ -202,7 +203,7 @@ pub(super) fn pose_law(
 /// plane the facet does not lie in, and the pose dips under level by
 /// as much. The facet's own plane holds the ruling exactly; where that
 /// reading is level or above and its flank is proved in air
-/// ([`flank_clear`]), it is the pose. None leaves the contact's
+/// ([`pose_clear`]), it is the pose. None leaves the contact's
 /// projection standing (still inside the band the laws allow).
 #[allow(clippy::too_many_arguments)] // one station's flat read
 fn level_ruling(
@@ -228,7 +229,7 @@ fn level_ruling(
         return None;
     }
     let a = ruled_sign(Point3::new(d3.x / l, d3.y / l, d3.z / l), held, last_lean);
-    (a[2] >= -1e-9 && flank_clear(s.to, a, r, rl.tol, mesh.facets, mesh.boxes, &mesh.bounds)).then_some(a)
+    (a[2] >= -1e-9 && pose_clear(s.to, a, r, rl, mesh)).then_some(a)
 }
 
 /// The swarf hold (#17): wherever the ball is in contact but the ruling
@@ -236,7 +237,7 @@ fn level_ruling(
 /// every contact station the lean law answers), a pose that would turn past
 /// the link threshold off the pose held coming in keeps the held pose
 /// instead, when that pose is a lean (not upright), not under level,
-/// and its flank is proved in air at this station ([`flank_clear`]).
+/// and its flank is proved in air at this station ([`pose_clear`]).
 /// The ball cuts the same surface under any pose about its centre, so
 /// the contact is unchanged; only the flank could differ, and it is
 /// proved. What it saves is the rim station's turn at a raster's ends
@@ -262,7 +263,7 @@ fn hold(
     if turn_deg(held, law.unwrap_or(UP)) <= LINK_TURN_DEG {
         return None;
     }
-    flank_clear(s.to, held, r, rl.tol, mesh.facets, mesh.boxes, &mesh.bounds).then_some(held)
+    pose_clear(s.to, held, r, rl, mesh).then_some(held)
 }
 
 /// The swarf kinds' second opinion on a lean-law pose (module
@@ -282,7 +283,7 @@ fn swarf_fallback(
     held: [f64; 3],
     last_lean: Option<[f64; 3]>,
 ) -> Result<[f64; 3], GenError> {
-    let clear = |b: [f64; 3]| flank_clear(s.to, b, r, rl.tol, mesh.facets, mesh.boxes, &mesh.bounds);
+    let clear = |b: [f64; 3]| pose_clear(s.to, b, r, rl, mesh);
     if a[2] >= 0.0 && clear(a) {
         return Ok(a);
     }

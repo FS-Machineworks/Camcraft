@@ -15,7 +15,7 @@ use crate::machining2d::GenError;
 use super::stamp::Station;
 use super::stamp_link::turn_deg;
 use super::stamp_pose::{Mesh, Ruled};
-use super::stamp_twist::{pose, LIFTS_DEG};
+use super::stamp_twist::{column_clear, pose, pose_clear, LIFTS_DEG};
 
 const R: f64 = 3.0;
 const TOL: f64 = 0.05;
@@ -107,6 +107,57 @@ fn a_twist_no_lift_of_the_ladder_clears_refuses_by_name() {
         }
         other => panic!("a flank in the wall was answered with {other:?}"),
     }
+}
+
+/// #6023 quick pass, item 1: a rim point `Q` that stands `2.9503 mm`
+/// from the ball centre (the ball is within the `0.05 mm` tolerance)
+/// but `2.937 mm` from the flank at `s = 0.28` - `0.063 mm` inside it,
+/// between the centre and the first sample (`s_1 = 13/17 = 0.765`,
+/// where `Q` stands `2.977 >= 2.975`). A far facet at z = 10 sets the
+/// column's exit at 13 mm, the reviewer's own numbers.
+fn first_stretch_fixture() -> (Vec<Triangle>, Vec<[f64; 6]>) {
+    let q = p(2.937, 0.0, 0.280);
+    let facets = vec![
+        Triangle::new(p(q.x, -0.001, q.z), p(q.x, 0.001, q.z), p(q.x + 0.001, 0.0, q.z)),
+        Triangle::new(p(20.0, -0.5, 10.0), p(20.0, 0.5, 10.0), p(20.5, 0.0, 9.5)),
+    ];
+    let boxes = facets
+        .iter()
+        .map(|f| {
+            [
+                f.a.x.min(f.b.x.min(f.c.x)),
+                f.a.y.min(f.b.y.min(f.c.y)),
+                f.a.z.min(f.b.z.min(f.c.z)),
+                f.a.x.max(f.b.x.max(f.c.x)),
+                f.a.y.max(f.b.y.max(f.c.y)),
+                f.a.z.max(f.b.z.max(f.c.z)),
+            ]
+        })
+        .collect();
+    (facets, boxes)
+}
+
+#[test]
+fn the_column_proof_covers_the_stretch_before_its_first_sample() {
+    let (facets, boxes) = first_stretch_fixture();
+    let mesh = Mesh::new(&facets, &boxes);
+    assert!(!column_clear(p(0.0, 0.0, 0.0), [0.0, 0.0, 1.0], R, TOL, &mesh), "a flank 0.063 mm in the part at s = 0.28 was proved in air");
+}
+
+#[test]
+fn every_pose_of_a_twisted_region_answers_to_the_column_proof() {
+    // #6023 quick pass, item 2: the hold, the fallback and the facet
+    // ruling read `pose_clear`. On a developable region it is the
+    // half-radius proof, which passes this fixture (its samples miss
+    // Q); on a twisted region it is the column proof, which refuses.
+    let (facets, boxes) = first_stretch_fixture();
+    let mesh = Mesh::new(&facets, &boxes);
+    let twist = [Some([0.0, 0.0, 1.0])];
+    let c = p(0.0, 0.0, 0.0);
+    let developable = Ruled { dir: p(0.0, 1.0, 0.0), ruled: &[], twist: &[], tol: TOL };
+    let twisted = Ruled { twist: &twist, ..developable };
+    assert!(pose_clear(c, [0.0, 0.0, 1.0], R, developable, &mesh), "the developable proof changed");
+    assert!(!pose_clear(c, [0.0, 0.0, 1.0], R, twisted, &mesh), "a twisted region's pose rested on the half-radius samples");
 }
 
 #[test]

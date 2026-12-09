@@ -31,6 +31,16 @@
    (`multiaxis/stamp_twist.rs`). The proof samples the column at a step `h`
    and a floor `m = r - tol/2` chosen so that `sqrt(m^2 - h^2/4) = r - tol`:
    then each point between two samples is proved, not only the samples.
+   The first sample is at `h/2` (the "strict" sweep of
+   `stamp_link::flank_floor`). With the ball centre itself at least `r - tol`
+   from the part (the plan's tolerance), that sample proves the stretch
+   `(0, h/2]` too: the squared distance from a point to the column is a
+   parabola of unit curvature in `s`, and with `(h/2)^2 = m^2 - (r - tol)^2`
+   its least value on `[0, h/2]` is at `s = 0`. The strict sweep fails closed
+   where the 4096-sample cap cannot hold `h`, also when `h` is the half
+   radius. (Added after the quick pass on PR #6023: without the lead sample a
+   rim point stood 0.063 mm in the flank at `r = 3`, `tol = 0.05`, between
+   the centre and the first sample.)
 5. **No step proved means the program is refused by name.** The refusal names
    the move, the ball centre, the ruling and the tolerance. It does not fall
    back to the lean law for that station.
@@ -41,6 +51,15 @@
    with rings, tangent to the model at the plan tolerance under each pose. The
    lift moves only the flank above the ball. The surface accuracy stays that
    of the ball path.
+8. **Each pose of a twisted region answers to the column proof.** On a region
+   that holds a twisted ruling, the poses that the twisted law does not state
+   (the hold, the lean law's fallback and the facet-plane ruling, at a rim or
+   cap edge, a level floor, or a rim facet whose ruled bit is cleared) are
+   proved by the same column proof as item 4 (`stamp_twist::pose_clear`). A
+   developable region keeps `flank_clear` unchanged, so no program that
+   generated before changes. The exit rise (`stamp_rise`) keeps
+   `flank_clear` as its precondition: its proof is the exact sweep of
+   `stamp_sweep` that follows. (Added after the same quick pass.)
 
 **Why**
 
@@ -53,7 +72,8 @@
   proves its samples only. With that step and a sample floor of `r - tol/2`,
   the independent sweep of the new test found a twisted pose 0.054 mm in the
   blade at a tolerance of 0.05 mm, between two samples at the blade rim. Item
-  4 closes that for the new law. The developable pose and the fallback laws
+  4 closes that for the new law, and item 8 for each other pose of a twisted
+  region. The developable pose and the fallback laws of a developable region
   keep the old sweep: #6021 has the reading on `main` (a flank 0.076 mm in
   the mesh at a tolerance of 0.05 mm).
 - Containment (item 1) keeps the change off each path that generates today:
