@@ -23,7 +23,7 @@ use solidcraft_ui_kit::{Icon, settings_page};
 
 use super::layout;
 use super::settings_graphics as graphics;
-use super::settings_rows::{block, row};
+use super::settings_rows::row;
 use crate::state::{CommandKind, State};
 
 /// The window title and its AccessKit name.
@@ -331,7 +331,7 @@ fn ui_scale_row(ui: &mut Ui, state: &mut State) {
 fn updates(ui: &mut Ui, state: &mut State) {
     let help = "Check GitHub for new releases once per day on startup";
     let mut on = state.check_for_updates;
-    let changed = block(ui, CHECK_FOR_UPDATES, Some(help), |ui| solidcraft_ui_kit::checkbox(ui, "", &mut on).changed());
+    let changed = solidcraft_ui_kit::checkbox(ui, CHECK_FOR_UPDATES, &mut on).backing_on_hover_text(help).changed();
     if changed {
         set_check_for_updates(state, on);
     }

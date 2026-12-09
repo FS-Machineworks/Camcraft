@@ -92,11 +92,16 @@ pub(crate) fn defaults(state: &mut State) {
 pub(crate) fn device(ui: &mut Ui, state: &State) {
     let (adapter, backend) = device_of(state.gpu_line.as_deref())
         .unwrap_or_else(|| ("Not known".to_owned(), "Not known".to_owned()));
-    block(ui, ADAPTER, None, |ui| solidcraft_ui_kit::value_row(ui, "", &adapter));
-    block(ui, BACKEND, None, |ui| solidcraft_ui_kit::value_row(ui, "", &backend));
+    block(ui, ADAPTER, None, |ui| named(ADAPTER, ui, &adapter));
+    block(ui, BACKEND, None, |ui| named(BACKEND, ui, &backend));
     let help = "The anti-aliasing sample counts that this device offers.";
-    block(ui, SAMPLES, Some(help), |ui| solidcraft_ui_kit::value_row(ui, "", &samples_line(&state.samples_offered)));
+    block(ui, SAMPLES, Some(help), |ui| named(SAMPLES, ui, &samples_line(&state.samples_offered)));
     layout::hint(ui, "Read-only: the device is chosen when CamCraft starts.");
+}
+
+/// A read-only value, named by its row for the accessibility tree.
+fn named(label: &str, ui: &mut Ui, value: &str) {
+    solidcraft_ui_kit::named_control(ui, label, |ui| solidcraft_ui_kit::value_row(ui, "", value));
 }
 
 /// The preset radios and the two shading switches. Each change is kept
