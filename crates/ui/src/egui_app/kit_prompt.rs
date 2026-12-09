@@ -32,10 +32,18 @@ pub(crate) enum Prompt {
     Overwrite,
     MachineMode,
     Unsaved,
+    /// The fixture library's Replace and Delete confirms (#5958).
+    FixtureLibrary,
 }
 
-const ORDER: [Prompt; 5] =
-    [Prompt::StepUnits, Prompt::DxfUnits, Prompt::Overwrite, Prompt::MachineMode, Prompt::Unsaved];
+const ORDER: [Prompt; 6] = [
+    Prompt::FixtureLibrary,
+    Prompt::StepUnits,
+    Prompt::DxfUnits,
+    Prompt::Overwrite,
+    Prompt::MachineMode,
+    Prompt::Unsaved,
+];
 
 fn active(state: &State, p: Prompt) -> bool {
     match p {
@@ -44,6 +52,13 @@ fn active(state: &State, p: Prompt) -> bool {
         Prompt::Overwrite => state.save_guard.held.is_some(),
         Prompt::MachineMode => state.mode_prompt.is_some(),
         Prompt::Unsaved => state.unsaved_prompt.is_some(),
+        Prompt::FixtureLibrary => matches!(
+            state.fixture_lib.as_ref(),
+            Some(crate::state::FixtureLibDialog::Save(d)) if d.confirm_replace.is_some()
+        ) || matches!(
+            state.fixture_lib.as_ref(),
+            Some(crate::state::FixtureLibDialog::Insert(d)) if d.confirm_delete.is_some()
+        ),
     }
 }
 
