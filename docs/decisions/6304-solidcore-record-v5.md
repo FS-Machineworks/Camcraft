@@ -76,6 +76,41 @@ The two `filleted_block` saves are the fixtures `filleted_block_0_59.sc`
 
 The other 14 tests of the `solidcraft_import` suite keep their readings.
 
+**STEP readings that moved.** The new solidcore changed six behaviors
+that 10 tests saw. Each one was traced to its cause in solidcore.
+
+1. The reader turns an inside-out solid outward itself, and it notes
+   "solid turned outward: its shells faced inward". The machining mesh then
+   sees a positive volume, so CamCraft's own turn and its #1617 message
+   stopped. Now `build_record` takes the reader's note into a new flag,
+   `StepSolid::turned_outward`, and the machining mesh reports the turn from
+   it. The user sees the same #1617 message as before.
+2. The reader certifies the side of each shell of a solid with voids. For
+   the box with a void whose outer shell points inward, it turns the outer
+   shell alone. The void stays a void, and the volume is the correct 0.875.
+   The test that expected a refusal now expects this turn, and the message.
+3. The reader raises an edge's tolerance to 3 times its gap in most places,
+   and to 1.5 times on the seams. CamCraft divided the tolerance by 1.5, so
+   a gap of 0.018 mm read as 0.036 mm, over the 0.02 mm cap, and the file
+   was refused. Now each raised edge is measured by the kernel's proved
+   bound on how far its trims stand from its curve
+   (`Body::edge_trim_gap_bound`). That bound is an upper bound over the
+   whole edge, not a sample. Where it is not proved, the edge counts at the
+   old estimate. The gap reads 0.018 mm again.
+4. The STEP lexer keeps a quote in its string unless `,` or `)` comes next.
+   The fixture `bad_entity_mid_data.step` had a missing comma after a
+   string, and that now parses as one string. The defect is now a missing
+   comma after a reference, which both lexers refuse with the entity and
+   the line.
+5. The reader keeps the dome of `spline_revolved.step` exact, as the
+   revolution of its spline profile. The earlier reader made it a
+   RationalSpline surface. The test now asks for two revolutions of spline
+   profiles. The sample count of the deviation sweep moved from 101841 to
+   102300. The gated figure and the worst face did not move.
+6. The volume port takes an accuracy of 0 or -1 and gives the exact volume.
+   CamCraft passes its own constant only. The test still refuses NaN and
+   infinity, and asks for the exact volume or a refusal at 0 and -1.
+
 **Dropped.**
 
 - The newest tangency-labs/solidcore main (9 Dec 2026). It is past the
