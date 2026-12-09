@@ -1875,22 +1875,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // path, byte for byte.
             let seam = finishing3d::RasterSeam::of(&params.path_picks());
             let seamed_ends = std::cell::Cell::new(None);
-            let prior_cols = verify_prior.get().map(crate::stock_sim::Columns::of_grid);
-            let finish_r = d * 0.5;
-            // The rapid ceiling reads the same capsule as the verify's
-            // prior-grid rapid check: the tool radius padded by one cell
-            // diagonal (#5873), or a low link that verify convicts.
-            let cyl_q = |q: Point2| {
-                prior_cols.as_ref().and_then(|c| {
-                    crate::verify::prior_surface(c, q, finish_r + c.cell() * std::f64::consts::SQRT_2)
-                })
-            };
-            let ball_q = |q: Point2| prior_cols.as_ref().and_then(|c| crate::verify::prior_ball_surface(c, q, finish_r));
-            let stock_ceil = finishing3d::StockCeiling {
-                cylinder_at: &cyl_q,
-                ball_at: &ball_q,
-                raw_top_z: stock_top_z,
-            };
+            let link_ceil = super::finish_links::LinkCeiling::of(verify_prior.get(), d * 0.5, stock_top_z);
             let run = |fp: &Finish3DParams| -> Result<Toolpath, GenError> {
                 let whole = match fp.pattern {
                 _ if !seam.is_empty() => {
@@ -1972,11 +1957,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     crate::multiaxis::flow3d(drive, fp)?
                 }
                 };
-                // M13.10: the clip's re-entries ramp along the kept
-                // chain under the guard's `entry_ramp` retry, from the
-                // solid's top (infinite for a centre-cutting tool, so
-                // its re-entry stays the plunge it may make).
-                let clipped = match &clip {
+                // M13.10: the clip's re-entries ramp along the kept chain under the guard's
+                // `entry_ramp` retry, from the solid's top (infinite for a centre-cutting
+                // tool, so its re-entry stays the plunge it may make). #5837: then the links.
+                match &clip {
                     Some(c) => super::finish_clip::clip_path(whole, c, fp, solid_top).map_err(|e| {
                         match avoid_spec.as_ref() {
                             Some(spec) => GenError::Invalid(format!(
@@ -1984,17 +1968,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             )),
                             None => e,
                         }
-                    })?,
-                    None => whole,
-                };
-                Ok(finishing3d::certify_links(
-                    clipped,
-                    drive,
-                    fp,
-                    &stock_ceil,
-                    clip.as_ref(),
-                    camcraft_motion::approach::DEFAULT_PLUNGE_HEIGHT,
-                ))
+                    }),
+                    None => Ok(whole),
+                }.map(|path| link_ceil.certify(path, drive, fp, clip.as_ref()))
             };
             let mut path = finishing3d::center_cut_guard(tool.center_cutting, &solid, &fp, run)?;
             // #3329: the clip of the area controls may cut the picked
