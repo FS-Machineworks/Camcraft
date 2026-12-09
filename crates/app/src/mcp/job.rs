@@ -90,7 +90,7 @@ fn setups_view(env: &Env) -> Vec<Value> {
 fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operation::OpStatus) -> Value {
     let w = &env.world;
     let op = model::operation_of(w, e);
-    let warnings = model::toolpath_of(w, e).map_or(0, |t| t.warnings.len());
+    let warnings = operation::first_traverse_entity_warnings(w, e).len();
     let needs_review = model::operation_meta_of(w, e).needs_review;
     let mut v = json!({
         "name": model::operation_label(w, key, e),
@@ -170,7 +170,7 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
             row
         }))
         .collect();
-    let ops: Vec<Value> = inventory(env).iter().map(|(k, e, s)| op_full(env, k, e, *s)).collect();
+    let ops: Vec<Value> = inventory(env).iter().map(|(k, e, s)| crate::op_time::with_json(op_full(env, k, e, *s), w, e)).collect();
     let mut job = json!({
         "document": env.doc_path.as_ref().map(|p| p.display().to_string()),
         // #902: the document's unit - display and posted program.
@@ -388,6 +388,7 @@ pub(super) fn finding(op: &str, w: &Warning) -> Value {
         Warning::EntryNotRecommended { at, .. } => ("entry_not_recommended", *at),
         Warning::EntryStandIn { at, .. } => ("entry_stand_in", *at),
         Warning::PlungeIntoStock { at } => ("plunge_into_stock", *at),
+        Warning::StandInDive { at, .. } => ("stand_in_dive", *at),
         Warning::EngagementExceeded { at, .. } => ("engagement_exceeded", *at),
     };
     json!({
@@ -411,9 +412,11 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     for key in &scope {
         let Some(e) = model::find_by_name(&env.world, key) else { continue };
         let label = model::operation_label(&env.world, key, &e);
-        if let Some(t) = model::toolpath_of(&env.world, &e) {
-            findings.extend(t.warnings.iter().map(|w| finding(&label, w)));
-        }
+        findings.extend(
+            operation::first_traverse_entity_warnings(&env.world, &e)
+                .iter()
+                .map(|w| finding(&label, w)),
+        );
     }
     // #3456: a program law's warning (a plasma tip-up, a kerf crossing)
     // names its op but no move; the law decides it holds nothing.
