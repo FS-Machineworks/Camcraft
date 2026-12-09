@@ -138,8 +138,7 @@ fn the_band_shows_one_state_word_and_one_sub_line() {
     let b = band(&h);
     assert_eq!(b.state, Word::PostRefused);
     assert_eq!(b.word, "Post refused");
-    let os = state_of(&h);
-    assert_eq!(b.sub, format!("{} moves \u{b7} {}", os.moves, os.refusal_line().unwrap_or_default()));
+    assert_eq!(b.sub, "See Issues");
     assert!(h.query_by_label("Post refused").is_some(), "the word is on the card");
     assert!(h.query_by_label(&b.sub).is_some(), "the sub line is on the card: {}", b.sub);
     for node in h.get_all_by_role(Role::Label) {
@@ -162,7 +161,7 @@ fn the_band_shows_one_state_word_and_one_sub_line() {
 }
 
 #[test]
-fn a_failed_generation_shows_failed_with_its_whole_reason_when_all_groups_are_folded() {
+fn a_failed_generation_shows_failed_and_points_to_the_issues_card_when_all_groups_are_folded() {
     let mut h = contour();
     fold_all(&mut h);
     let (tx, rx) = std::sync::mpsc::channel();
@@ -175,7 +174,9 @@ fn a_failed_generation_shows_failed_with_its_whole_reason_when_all_groups_are_fo
     let b = band(&h);
     assert_eq!(b.word, "Failed");
     assert_eq!(b.tone, crate::egui_app::layout::Tone::Error);
-    assert!(b.sub.contains(reason.trim_end()), "the whole reason: {}", b.sub);
+    // #5887: the whole reason is in the Issues card; the band does not repeat it.
+    assert!(b.sub.starts_with("See Issues") && !b.sub.contains("refuses"), "{}", b.sub);
+    assert!(crate::egui_app::issues_card::rows::collect(&h.state().state).iter().any(|r| r.cause.contains(reason.trim_end())), "the Issues row has the whole reason");
     assert!(h.query_by_label("Failed").is_some());
     assert!(h.query_by_label(&b.sub).is_some(), "not elided: {}", b.sub);
 }
