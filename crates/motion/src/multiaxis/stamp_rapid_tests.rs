@@ -127,7 +127,7 @@ fn the_guard_refuses_the_dogleg_rapid_by_name() {
     let mut low = Move::new(MoveKind::Rapid, p(0.0, -20.0, 10.0), p(10.0, -20.0, 0.0), None);
     low.axis = Some(LYING);
     // The turn to the lying pose happens high over the block: proved.
-    assert!(guard_between(&Toolpath::new(vec![high.clone()]), &f, R, TOL).is_ok());
+    assert!(guard_between(&Toolpath::new(vec![high]), &f, R, TOL).is_ok());
     let e = guard_between(&Toolpath::new(vec![high, low]), &f, R, TOL).err().map(|e| e.to_string());
     let e = e.unwrap_or_default();
     assert!(e.contains("swarf rapid between its move ends at move 1"), "{e}");

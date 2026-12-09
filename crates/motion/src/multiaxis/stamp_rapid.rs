@@ -163,7 +163,7 @@ impl Zono {
             }
         }
         // A NaN bound fails closed: the point reads as in.
-        !(t0 > t1)
+        t0 <= t1 || t0.is_nan() || t1.is_nan()
     }
 
     /// The boundary of the zonotope as parallelograms `(o, u, v)`: the six
