@@ -20,7 +20,7 @@
 
 use camcraft_tools::thread_mill as form;
 
-use crate::machining2d::{GenError, ThreadHole, ThreadParams};
+use crate::machining2d::{self, GenError, ThreadHole, ThreadParams};
 use crate::tools::Tool;
 use crate::geometry::Triangle;
 use crate::verify::{self, Cutter, Warning};
