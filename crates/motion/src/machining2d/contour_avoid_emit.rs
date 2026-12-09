@@ -260,13 +260,19 @@ pub(super) fn emit_band_avoid(
             let mut arced = false;
             if wall_arc_on && !tabbed && p.lead != Lead::None {
                 let first = lead.first().or(walk.first());
-                if wall_arc(b, &eng, e2, z, arc_top, hop_z, first).is_ok() {
-                    arced = true;
+                match wall_arc(b, &eng, e2, z, arc_top, hop_z, first) {
+                    Ok(()) => arced = true,
+                    // #6254: named, as `contour::emit_band` names it.
+                    Err(why) => say(
+                        &mut sink.lead_notes,
+                        format!("entry: no arc fits beside the wall at the lead-in ({:.3}, {:.3}) - {why}; grazing dive there instead", e2.x, e2.y),
+                    ),
                 }
             }
             let linked = !arced && ring_to_ring && {
                 let cut = if dives.0.to_bits() == z.to_bits() { dives.1.as_slice() } else { &[] };
-                ring_link(b, p, &legal_cut, &[&band.plan, cut, &link_leads, &prior_at_z.1], e2, z, hop_z, tabbed, &mut sink.lifted, enter_ring)
+                let asked = if rzi == 0 { p.entry } else { arm };
+                ring_link(b, p, &legal_cut, &[&band.plan, cut, &link_leads, &prior_at_z.1], e2, z, hop_z, tabbed, &mut sink.lifted, enter_ring, asked)
             };
             if !arced && !linked {
                 if k == 0 {
