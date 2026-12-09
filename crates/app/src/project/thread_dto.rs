@@ -78,10 +78,10 @@ impl ThreadCycleDto {
     pub(super) fn from_cycle(t: &ThreadCycle) -> Self {
         // The points are written exact, as `MoveDto` writes the moves
         // they sit on (#5790), so the record opens on its move on load.
-        let lat = |p: Point3| [p.x, p.y, p.z];
+        let xyz = |p: Point3| [p.x, p.y, p.z];
         ThreadCycleDto {
-            start: lat(t.start),
-            end: lat(t.end),
+            start: xyz(t.start),
+            end: xyz(t.end),
             major_diameter: t.major_diameter,
             minor_diameter: t.minor_diameter,
             lead: t.lead,

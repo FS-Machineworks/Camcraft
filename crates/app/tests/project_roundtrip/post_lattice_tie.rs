@@ -159,3 +159,42 @@ fn a_move_just_under_a_half_micron_tie_posts_the_same_before_save_and_after_open
     assert!(differ.is_empty(), "one job, one program: the session and the opened file differ, first at {differ:?}");
     assert_eq!(after, before, "one job, one program: before the save and after the open");
 }
+
+/// The arc center is loaded as the file states it: an off-lattice
+/// center (an upright 3+2 arc shifted by an off-lattice tilt origin
+/// gets one) is not snapped on open, so the reopened cache is the
+/// session's and save, open, save writes one file text.
+#[test]
+fn an_off_lattice_arc_center_opens_exact_and_saves_byte_identical() {
+    let world = job();
+
+    let mut t = cached(&world);
+    let mut shifted = 0;
+    for m in &mut t.path.moves {
+        if let Some(a) = m.arc.as_mut() {
+            a.center.x += 4e-7;
+            a.center.y -= 3e-7;
+            shifted += 1;
+        }
+    }
+    assert!(shifted > 0, "fixture: the chamfer path of the round bar has arcs");
+    let off = t.path.moves.iter().filter_map(|m| m.arc).find(|a| a.center.x != lattice(a.center.x));
+    assert!(off.is_some(), "fixture: an arc center is off the lattice");
+    let e = model::find_by_name(&world, "OP").expect("op");
+    e.entity_view(&world).set(Toolpath::new(t.path, t.warnings));
+    let session = cached(&world);
+
+    let path = super::tmp_path("arc_center_exact");
+    project::save(&world, &path).expect("save");
+    let world2 = new_world();
+    let first = std::fs::read_to_string(&path);
+    let loaded = project::load(&world2, &path);
+    let resaved = project::save(&world2, &path);
+    let second = std::fs::read_to_string(&path);
+    let _ = std::fs::remove_file(&path);
+    loaded.expect("load");
+    resaved.expect("save again");
+
+    assert_eq!(cached(&world2).path, session.path, "the opened arc centers are the session's bits");
+    assert_eq!(first.expect("read"), second.expect("read again"), "save, open, save: one file text");
+}

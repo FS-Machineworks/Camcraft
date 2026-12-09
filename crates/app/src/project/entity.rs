@@ -500,15 +500,15 @@ impl MoveDto {
     /// then posted two programs. A file that an earlier version wrote
     /// keeps its snapped values.
     fn from_move(m: &Move) -> Self {
-        let lat = |p: Point3| [p.x, p.y, p.z];
+        let xyz = |p: Point3| [p.x, p.y, p.z];
         MoveDto {
             kind: match m.kind {
                 MoveKind::Rapid => MoveKindDto::Rapid,
                 MoveKind::Feed => MoveKindDto::Feed,
                 MoveKind::Plunge => MoveKindDto::Plunge,
             },
-            from: lat(m.from),
-            to: lat(m.to),
+            from: xyz(m.from),
+            to: xyz(m.to),
             feed: m.feed,
             arc: m.arc.map(|a| ArcDto {
                 center: [a.center.x, a.center.y],
@@ -533,14 +533,22 @@ impl MoveDto {
             Point3::new(self.to[0], self.to[1], self.to[2]),
             self.feed,
         );
-        let m = match self.arc {
-            Some(a) => m.with_arc_in(
+        // VERBATIM, not `with_arc_in`: that door snaps the center to
+        // the lattice, and from_move writes the session's exact center
+        // (#5790). A snap here would move an off-lattice center (an
+        // upright 3+2 arc shifted by an off-lattice tilt origin) by up
+        // to 0.5 um, so the reopened path would differ from the
+        // session's and save-load-save would not be byte-identical. A
+        // non-finite center is still refused at load (validate.rs,
+        // `Move::is_finite`).
+        let mut m = m;
+        m.arc = self.arc.map(|a| {
+            crate::cl::ArcMove::in_plane(
                 Point2::new(a.center[0], a.center[1]),
                 a.ccw,
                 a.plane.to_plane(),
-            ),
-            None => m,
-        };
+            )
+        });
         // VERBATIM, not `with_axis`: the file's numbers are the law -
         // re-normalizing on load would move a saved axis by bits and
         // break the save-load-save byte identity (from_move writes
