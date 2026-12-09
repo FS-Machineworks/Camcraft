@@ -287,7 +287,7 @@ fn an_edit_that_breaks_a_tools_fit_is_refused_by_name() {
     let msg = h.state().state.error_for(ErrorScope::Tool).map(str::to_owned).unwrap_or_default();
     assert!(msg.contains("refused") && msg.contains(ID), "the refusal names the holder: {msg}");
     assert!(msg.contains(A) || msg.contains("fly-25"), "the refusal names what no longer fits: {msg}");
-    assert!(super::tool_library_reasons::row_has(&h, &msg), "the refusal is an Issues row");
+    assert!(super::tool_library_assembly::reasons::row_has(&h, &msg), "the refusal is an Issues row");
     assert!(!shows(&h, &msg), "the form prints no reason");
     assert_eq!(done(&h), n0, "a refused edit is no undo step");
     assert_eq!(row_shape(&h, ID), before, "the holder stays");

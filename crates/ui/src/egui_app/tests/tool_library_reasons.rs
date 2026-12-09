@@ -6,8 +6,8 @@
 //! Provenance: our own structural tests over the AccessKit tree; no HSMWorks
 //! material involved.
 
-use super::tool_library_assembly::{apply_holder, holder, pick, shows, window};
-use super::tool_library_editor::{H, click_window_button, draft, tool};
+use super::super::tool_library_editor::{H, click_window_button, draft, tool};
+use super::{apply_holder, holder, pick, shows, window};
 use crate::egui_app::issues_card::rows::{Level, collect};
 use crate::egui_app::issues_card::tool_library_reasons::{REFUSED, WARNING};
 
