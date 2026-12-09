@@ -291,6 +291,9 @@ fn the_machine_gate_refuses_the_post_by_name() {
         state.status
     );
     assert!(!nc.exists(), "the gate wrote nothing");
+    // #6239: the status line names the target path and says nothing was written.
+    let said = format!("nothing was written to {}", nc.display());
+    assert!(state.status.contains(&said), "the status names the path: {}", state.status);
 
     // Within limits the same click posts - the gate opens without
     // re-planning anything.
