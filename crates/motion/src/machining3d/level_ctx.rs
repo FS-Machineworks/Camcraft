@@ -9,7 +9,7 @@ use std::cell::Cell;
 use super::params::Pocket3DParams;
 use super::shell::Field;
 
-use crate::cl::{MoveKind, PathBuilder, lattice};
+use crate::cl::{Move, MoveKind, PathBuilder, lattice};
 use crate::entry::chord_hits_plan;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
@@ -55,6 +55,9 @@ pub(super) struct LevelCtx<'a> {
     /// The HSM plan's proved arc walks per pass (M11.4, `hsm`): `None`
     /// on every other strategy, where each pass walks its points.
     pub(super) arcs: Option<&'a [Vec<Seg>]>,
+    /// Prior moves from an earlier leg (e.g. coarse moves ahead of a rest
+    /// ladder) that crossing checks must see alongside `b.moves()` (#4698).
+    pub(super) prior: &'a [Move],
 }
 
 /// Traverse to `to` at the level's plane: a rapid at `tz` - or, after a
@@ -91,6 +94,18 @@ impl LevelCtx<'_> {
                 f.tip(q, self.z, self.p.tool_diameter + extra, self.p.stock_to_leave, floor_z)
             }
         }
+    }
+
+    /// Whether segment `(a, za) -> (b, zb)` crosses any prior cut (earlier leg or current builder).
+    pub(super) fn seg_crosses(&self, a: Point2, b: Point2, za: f64, zb: f64, cur: &[Move]) -> bool {
+        (!self.prior.is_empty() && crate::machining2d::seg_crosses_prior(a, b, za, zb, self.prior))
+            || crate::machining2d::seg_crosses_prior(a, b, za, zb, cur)
+    }
+
+    /// Whether any candidate move crosses any prior cut (earlier leg or current builder).
+    pub(super) fn moves_cross(&self, cand: &[Move], cur: &[Move]) -> bool {
+        (!self.prior.is_empty() && crate::machining2d::moves_cross_prior(cand, self.prior))
+            || crate::machining2d::moves_cross_prior(cand, cur)
     }
 }
 
@@ -132,7 +147,10 @@ fn hop_over_leg(b: &mut PathBuilder, lvl: &LevelCtx, q: Point2, zq: f64) {
 /// gouge). `extra` widens only the LAST vertex's decision disc.
 pub(super) fn feed_leg(b: &mut PathBuilder, lvl: &LevelCtx, to: Point2, extra: f64) {
     let z = lvl.z;
-    if lvl.field.is_none() {
+    if lvl.field.is_none()
+        && (lvl.prior.is_empty()
+            || !crate::machining2d::seg_crosses_prior(Point2::new(b.at().x, b.at().y), to, z, z, lvl.prior))
+    {
         cut(b, lvl, to, z, true);
         return;
     }
@@ -153,7 +171,7 @@ pub(super) fn feed_leg(b: &mut PathBuilder, lvl: &LevelCtx, to: Point2, extra: f
         let q = Point2::new(at.x + (to.x - at.x) * t, at.y + (to.y - at.y) * t);
         let zq = lvl.tip(q, if i == n { extra } else { 0.0 });
         let cur = b.at();
-        if crate::machining2d::seg_crosses_prior(Point2::new(cur.x, cur.y), q, cur.z, zq, b.moves()) {
+        if lvl.seg_crosses(Point2::new(cur.x, cur.y), q, cur.z, zq, b.moves()) {
             hop_over_leg(b, lvl, q, zq);
         } else {
             cut(b, lvl, q, zq, false);
@@ -208,7 +226,7 @@ fn cut(b: &mut PathBuilder, lvl: &LevelCtx, q: Point2, zq: f64, split: bool) {
 pub(super) fn dive_link(b: &mut PathBuilder, lvl: &LevelCtx, d: Point2, e: Point2) {
     // A restart's link can cross a join this level already fed; a shell
     // leg hops each crossing chord itself (`feed_leg`).
-    let fed = lvl.field.is_none() && crate::machining2d::seg_crosses_prior(d, e, lvl.z, lvl.z, b.moves());
+    let fed = lvl.field.is_none() && lvl.seg_crosses(d, e, lvl.z, lvl.z, b.moves());
     if chord_clears(lvl.cen, d, e) && !chord_hits_plan(d, e, lvl.passes) && !fed {
         feed_leg(b, lvl, e, 0.0);
     } else {
@@ -420,7 +438,7 @@ pub(super) fn push_if_clear(
     let mut trial = b.clone();
     let n0 = trial.moves().len();
     let dove = run(&mut trial);
-    if !crate::machining2d::moves_cross_prior(&trial.moves()[n0..], b.moves()) {
+    if !lvl.moves_cross(&trial.moves()[n0..], b.moves()) {
         *b = trial;
         Some(dove)
     } else {

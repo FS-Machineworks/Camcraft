@@ -193,15 +193,15 @@ fn bucketed_and_all_pairs_agree_across_dense_grid_and_wide_chords() {
     moves.push(mv((-100.0, 0.0, 0.0), (100.0, 0.0, -10.0)));
     // Wide ramp grazing z = -5.0 at its end depth (from 0.0 to -5.0): exempt.
     moves.push(mv((-100.0, 0.5, 0.0), (100.0, 0.5, -5.0)));
-    // Narrow ramp strictly spanning z = -5.0 crossing the comb at x = 2.25.
+    // Narrow ramp strictly spanning z = -5.0 crossing comb lines 4 (x = 2.0) and 5 (x = 2.5).
     moves.push(mv((1.75, 0.0, 0.0), (2.75, 0.0, -10.0)));
 
     let t = path(moves);
     let all = crossed_pairs_all(&t, 0.05);
     let bucketed = crossed_pairs(&t, 0.05);
     assert_eq!(bucketed, all);
-    // Comb indices 0..20 cross wide ramp (20), NOT exempt ramp (21), and comb 4 (x=2.0) crosses narrow ramp (22)?
-    // Wait: comb 4 is x=2.0, comb 5 is x=2.5; narrow ramp goes (1.75, 0) -> (2.75, 0), crossing x=2.0 and x=2.5!
+    // Comb indices 0..20 cross wide ramp (20), not exempt ramp (21).
+    // The narrow ramp (22) crosses comb lines 4 and 5.
     assert!(all.contains(&[0, 20]));
     assert!(all.contains(&[4, 22]));
     assert!(all.contains(&[5, 22]));

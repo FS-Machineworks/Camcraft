@@ -128,7 +128,7 @@ pub(super) fn probe_helix(b: &PathBuilder, lvl: &LevelCtx, a: &Ask, h: &Hel, z0:
     let turns = helix_turns(z0 - z_hel, h.r, pitch).unwrap_or(h.turns);
     let mut probe = PathBuilder::new(Point3::new(h.start.x, h.start.y, z0));
     helix_about(&mut probe, h.start, h.center, z0, z_hel, turns, ap.descent_feed(lvl.p.feed), !ap.helix_cw);
-    (!crate::machining2d::moves_cross_prior(probe.moves(), b.moves())).then_some((z_hel, turns))
+    (!lvl.moves_cross(probe.moves(), b.moves())).then_some((z_hel, turns))
 }
 
 /// Search candidate helix placements that clear both the level region and prior cuts.
