@@ -186,9 +186,9 @@ fn one_unthreaded_hole_keeps_the_whole_op_at_its_full_verdict() {
     add_thread(&world, &mut history);
     assert!(matches!(pair(&world), Some(TapPair::Band { .. })), "one threaded hole: paired");
     let op = model::find_by_name(&world, "Drill1").and_then(|e| model::operation_of(&world, &e)).expect("Drill1");
-    let mut two = op.params.clone();
+    let mut two = op.params;
     if let OpParams::Drill { holes, .. } = &mut two {
-        let mut other = holes[0].clone();
+        let mut other = holes[0];
         other.xy = Point2::new(10.0, 0.0);
         holes.push(other);
     }
