@@ -73,6 +73,7 @@ pub mod radial_drop;
 mod radial_drop_tests;
 mod rotary_seam;
 mod rotary_seam_angle;
+mod rotary_seam_cut;
 mod rotary_sheet;
 pub mod rotary_bar;
 mod rotary_ends;
