@@ -108,3 +108,22 @@ fn the_pill_tooltip_is_capped_in_lines() {
     let few = "a\nb";
     assert_eq!(issues_tip::capped(few), few);
 }
+
+/// A frame with no edit builds no Stale lines (the #2201 per-frame rule);
+/// an edit builds them once.
+#[test]
+fn the_stale_lines_are_built_once_per_change() {
+    let (mut h, ..) = stale_case();
+    let _ = rows_of(&h);
+    let built = h.state().state.checks_cache.stale_lines.built();
+    assert!(built >= 1, "the first collect builds them");
+    for _ in 0..10 {
+        let _ = rows_of(&h);
+    }
+    assert_eq!(h.state().state.checks_cache.stale_lines.built(), built, "10 frames with no edit build nothing");
+    h.state_mut().state.doc_version += 1;
+    let _ = rows_of(&h);
+    assert_eq!(h.state().state.checks_cache.stale_lines.built(), built + 1, "an edit builds them once");
+    let _ = rows_of(&h);
+    assert_eq!(h.state().state.checks_cache.stale_lines.built(), built + 1);
+}

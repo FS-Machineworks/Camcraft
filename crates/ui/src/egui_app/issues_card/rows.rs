@@ -139,7 +139,8 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
             let facts = format!("{} moves cached, not current{tail}", st.moves);
             // #6185: the band is the word alone; the warning lines and the
             // struck-fixture lines that it showed follow the cause here.
-            let lines = super::super::op_page::status_text(state, &name).2;
+            let stamp = model::operation_of(w, e).and_then(|o| o.stamp);
+            let lines = super::stale_lines::lines_of(state, &name, stamp, st.warnings, st.moves);
             let more: String = lines.iter().map(|l| format!("\n{l}")).collect();
             row(Level::Stale, format!("{name} is stale: {why}. The old path shows as not current ({facts}).{more}"), Fix::Regenerate(name))
         }

@@ -15,6 +15,7 @@ pub(crate) mod checks;
 pub(crate) mod checks_cache;
 pub(crate) mod jobs;
 pub(crate) mod rows;
+pub(crate) mod stale_lines;
 
 use egui::{Align, Layout, RichText, Ui};
 
