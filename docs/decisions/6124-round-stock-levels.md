@@ -86,6 +86,23 @@ pass. These pins hold it:
 target (`read`), each skipped level (`level`) and each positive event
 (`cut_at`, `cut_if`).
 
+**Multi-Axis Rough notes.** The axis stamping (`multiaxis::stamp_axes`)
+built a new path and dropped the ladder's notes. Multi-Axis Rough
+therefore never named its skipped levels, and the refusal could not see
+them. `multiaxis_rough_prev` now carries the ladder's notes in front of
+its own. They are status text only: no move changes.
+
+**What is refused, and what is not.** The refusal fires only when every
+level that meets the model is skipped and no level beside it cut. A
+partial skip, where some levels beside the model cut and some are too
+narrow, keeps the #4739 note and reads ok, as before. Every whole-model
+3D Pocket ladder reaches this law: Offset rings, Waterline, the offset
+shells, the rest leg's coarse ladder, Trochoidal, Adaptive (both plans),
+the predrilled, picked-start and Do-not-touch ladders, and Multi-Axis
+Rough. Rotary Offset unwraps each level into the same ladder, but its
+stock beside the model has to be read in the unwrapped frame. It is
+#6168, a follow-up.
+
 **File sizes.** `stamp.rs`, `generate.rs` and `ladder.rs` were already
 over the 400-line limit, and none of them grows in this PR:
 - The salt and its test seam live in `operation/stamp_6124.rs`. The one
