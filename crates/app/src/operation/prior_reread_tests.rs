@@ -3,7 +3,7 @@
 use super::*;
 use crate::cl::{Move, MoveKind};
 use crate::geometry::Point3;
-use crate::stock_sim::{simulate, sure_op, Dexel, SimOp};
+use crate::stock_sim::{simulate, simulate_sure, Dexel, SimOp};
 use crate::tools::ToolKind;
 
 fn mv(kind: MoveKind, from: (f64, f64, f64), to: (f64, f64, f64)) -> Move {
@@ -33,9 +33,8 @@ fn ridge() -> PriorCell {
         mv(MoveKind::Feed, (3.18, -10.0, 5.0), (3.18, 10.0, 5.0)),
     ];
     let op = SimOp { moves: &moves, radius: 3.0, ball: false, cone: None, corner: None };
-    let Some(sure) = sure_op(&op, block.cell) else { panic!("a 3 mm disc covers whole cells") };
     let (mut centre, mut kept) = (block.clone(), block);
-    if let Err(e) = simulate(&mut centre, &[op]).and_then(|()| simulate(&mut kept, &[sure.op()])) {
+    if let Err(e) = simulate(&mut centre, &[op]).and_then(|()| simulate_sure(&mut kept, &[op])) {
         panic!("simulate: {e:?}");
     }
     let ridge_top = |d: &Dexel| d.col(crate::geo2d::Point2::new(0.1, 0.0)).map(|k| d.top_at(k));
