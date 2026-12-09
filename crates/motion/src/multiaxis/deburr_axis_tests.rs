@@ -120,12 +120,15 @@ fn a_rotary_axis_that_is_not_unit_is_refused_at_the_door() {
 fn axis4_keeps_the_tangent_upright_pose_whatever_the_last_bit_of_the_half_angle() {
     // #6305: a level 90-deg edge along Y under a 90-deg cone and an A
     // axis about X. The upright axis is the one rotary-plane pose: a
-    // tangent root `q = sin(h) / cos(h) = 1`. Whether a libm rounds
-    // sin(45) above cos(45) must not drop it, so the half-angle is
-    // swept a few ulps each way.
+    // tangent root `q = sin(h) n.x / (cos(h) |c.x|) = 1`. The window
+    // mouth's walls give `n.x` one ulp above `|c.x|`; glibc and macOS
+    // round sin(45) one ulp under cos(45), the MSVC runtime rounds it
+    // equal, and `q` came out one ulp past 1 there. The cross carries
+    // those bits and the half-angle is swept a few ulps each way.
     use super::deburr_pose::{Cross, Lean};
     let s = std::f64::consts::FRAC_1_SQRT_2;
-    let cr = Cross { o1: Point3::new(-0.5, 0.0, -0.5), c: Point3::new(-s, 0.0, s), n: Point3::new(s, 0.0, s), wedge_deg: 90.0 };
+    let c = f64::from_bits(s.to_bits() - 1);
+    let cr = Cross { o1: Point3::new(-0.5, 0.0, -0.5), c: Point3::new(-c, 0.0, c), n: Point3::new(s, 0.0, s), wedge_deg: 90.0 };
     let t = Point3::new(0.0, 1.0, 0.0);
     let quarter = 45f64.to_radians();
     for ulps in -4i64..=4 {
