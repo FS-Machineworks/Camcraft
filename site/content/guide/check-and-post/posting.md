@@ -294,7 +294,11 @@ condition level, not a tolerance in mm.
 
 For example, enabling it at level 5 writes `G05.1 Q1 R5` after the
 operation preamble. `G05.1 Q0` cancels it at the operation's end and
-before a canned cycle. Probe sections do not enable it. A level outside
+before a canned cycle. Probe sections do not enable it, and `G05.1 Q0`
+stands before each G31 probe skip. In a section with tool centre point
+control, the post also writes `G05.1 Q0` before the `G43.4` block and
+enables it again after it, so the leaned cut still runs under AI contour
+control. A level outside
 1–10 is refused by name; the standalone post also reports "G05.1 Q1
 takes R1 to R10; not written" and emits no enable word.
 

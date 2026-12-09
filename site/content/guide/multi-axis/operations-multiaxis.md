@@ -339,8 +339,16 @@ duplicate edges, so it does not cut the same seam line twice. A boundary
 that does not wrap the seam closes normally. Inspect the generated path;
 this does not change the Adaptive seam refusals below.
 
+The wrap opens the part along one seam. Where no seam angle passes clear
+of the part's features, for example on a stepped drum from a STEP file
+with a pocket wrapped into its skin, the wrap cuts its seam straight
+through a plain band of the outer skin or an end cap, in the middle of the
+widest such band, away from every feature. Only where a feature goes all
+the way round, so that every angle meets it, is the part refused.
+
 **Common refusals:** "the rotary wrap needs a closed solid, but the mesh
-is open: ... edges bound one facet only (a hole in the skin)"; "a feature
+is open: ... edges bound one facet only (a hole in the skin)"; "at every
+angle the seam could take (a feature all the way round), ..."; "a feature
 that is not turned (a flat, a keyway, a cross hole) crosses the rotary
 wrap's seam ..."; "the wrapped work has no radial extent to rough"; "the
 height window leaves no station of the work to rough".
@@ -466,6 +474,12 @@ the same break.
 with the same edge filters and break size. The stock must be the source
 model itself, and the setup can hold no other part: the tilted tool is
 checked against this model only.
+
+A closed edge loop that turns toward the tool, such as the mouth of a
+window or the rim of a pocket, is cut all the way round in one piece. At
+each corner the tool turns where the tip lines of the two edges meet (the
+mitre), not at the vertex, so the corner and both ends of each straight
+edge get the break.
 
 **Tool:** a chamfer mill. Another tool kind is refused ("Multi-Axis Deburr
 lays a cone flank on the break - it needs a chamfer mill, ...").

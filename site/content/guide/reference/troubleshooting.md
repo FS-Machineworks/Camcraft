@@ -180,6 +180,12 @@ uncut stock.
 
 **Fix.** The same as above: more stickout or a smaller holder.
 
+The NC simulation of an external program (a program that CamCraft did not
+generate) reads the tool as it is installed too: its stick-out, its drawn
+neck and its holder body, judged against the part, not a plain cylinder.
+So a holder collar that strikes the part in such a program is reported
+as a body finding of the simulation, and is not a silent pass.
+
 ### `rapid move <n> travels through stock (below the clearance plane, or at it below the stock top)`
 
 **Means.** A fast move would run through stock instead of above it. The
