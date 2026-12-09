@@ -12,6 +12,15 @@ use super::cnc::{MoveRec, Record};
 use crate::cl::MoveKind;
 use serde_json::Value;
 
+/// The records a section is solved from - `positioned` when the post indexes to the section, else `None` (the chunk
+/// as it is) - and, for each of them, the index from `base` of the stream record it came from. The positioning
+/// rapid stands for the move it goes before.
+pub(super) fn opening(chunk: &[Record], index_at_start: bool, base: usize) -> (Option<Vec<Record>>, impl Fn(usize) -> usize) {
+    let opened = if index_at_start { positioned(chunk) } else { None };
+    let first = opened.as_deref().and_then(|c| c.iter().position(|r| matches!(r, Record::Move(_))));
+    (opened, move |k: usize| base.saturating_add(k).saturating_sub(usize::from(first.is_some_and(|f| k > f))))
+}
+
 /// `chunk` with a positioning rapid before its first move, when that move is a cut and the stream states a start
 /// away from the move's end. `None`: the section opens as the post expects, or states no start.
 pub(super) fn positioned(chunk: &[Record]) -> Option<Vec<Record>> {

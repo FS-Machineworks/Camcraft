@@ -283,12 +283,9 @@ fn section(
     });
     let who = format!("operation {}", op.unwrap_or("(unnamed)"));
     let refuse = |why: String| PostError::Refused(format!("{who}: {why}"));
-    // A section the post indexes to, opened by a cut: positioned where its path starts (`trunnion_opening`).
-    let opened = if index_at_start { super::trunnion_opening::positioned(chunk) } else { None };
+    // Opened by a cut, positioned where its path starts; `place`: each record's index in the stream.
+    let (opened, place) = super::trunnion_opening::opening(chunk, index_at_start, base);
     let chunk = opened.as_deref().unwrap_or(chunk);
-    // Each record's place in the stream; the positioning record stands for the move it goes before.
-    let first = chunk.iter().position(|r| matches!(r, Record::Move(_))).unwrap_or(0);
-    let place = |k: usize| base + k - usize::from(opened.is_some() && k > first);
     let mut ov = TrunnionOverrides::default();
     for r in chunk {
         if let Record::Param { name, value } = r {
