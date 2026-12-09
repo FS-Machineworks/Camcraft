@@ -79,7 +79,9 @@ pub(super) fn blocked_names(obs_boxes: &[Obstacle<'_>], blocked: &[bool]) -> Str
 }
 
 /// Return indices into `obstacles` struck by the swept tool (cutter,
-/// shank, holder, and any extra bands) without chamfer exemption.
+/// shank, holder, and any extra bands) without chamfer exemption: the
+/// cut from tip to tip, and the plunge and exit along the axis between
+/// each tip and the clearance plane.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn blocking(
     lean: &Lean,
@@ -89,7 +91,6 @@ pub(super) fn blocking(
     clearance: f64,
     shank: Option<&Shank>,
     extra_bands: &[DeburrBand],
-    rapid_from: Option<(Point3, [f64; 3])>,
     obstacles: &[Obstacle<'_>],
 ) -> Vec<usize> {
     if obstacles.is_empty() {
@@ -99,29 +100,57 @@ pub(super) fn blocking(
     let (Some(start), Some(end)) = (above(tips.0, pose.a, clearance, diameter), above(tips.1, pose.a, clearance, diameter)) else {
         return (0..obstacles.len()).collect();
     };
+    let sweeps = [((tips.0, tips.1), pose.a), ((start, tips.0), pose.a), ((tips.1, end), pose.a)];
+    strikes(lean, cr.n, &sweeps, shank, extra_bands, obstacles)
+}
+
+/// Return indices into `obstacles` struck by the rapid from the
+/// clearance point `from` (with its axis) to the clearance point `to`
+/// (with its axis), checked at the two axes and at their mean, as the
+/// emitter turns the axis in air. `cr_n` is the chamfer normal of the
+/// stretch that the rapid enters.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn rapid(
+    lean: &Lean,
+    cr_n: Point3,
+    from: (Point3, [f64; 3]),
+    to: (Point3, [f64; 3]),
+    shank: Option<&Shank>,
+    extra_bands: &[DeburrBand],
+    obstacles: &[Obstacle<'_>],
+) -> Vec<usize> {
+    if obstacles.is_empty() {
+        return Vec::new();
+    }
+    let ((p0, a0), (p1, a1)) = (from, to);
+    let mut sweeps = vec![((p0, p1), a1)];
+    if a0 != a1 {
+        sweeps.push(((p0, p1), a0));
+        if let Some(mid) = unit(Point3::new(a0[0] + a1[0], a0[1] + a1[1], a0[2] + a1[2])) {
+            sweeps.push(((p0, p1), [mid.x, mid.y, mid.z]));
+        }
+    }
+    strikes(lean, cr_n, &sweeps, shank, extra_bands, obstacles)
+}
+
+/// The obstacles that any of `sweeps` (a translation and a fixed axis)
+/// strikes with the whole tool.
+fn strikes(
+    lean: &Lean,
+    cr_n: Point3,
+    sweeps: &[((Point3, Point3), [f64; 3])],
+    shank: Option<&Shank>,
+    extra_bands: &[DeburrBand],
+    obstacles: &[Obstacle<'_>],
+) -> Vec<usize> {
     let bands = obstacle_bands(lean, shank, extra_bands);
     let h = lean.flank * lean.half.cos();
     let r = lean.flank * lean.half.sin();
     let max_z = bands.iter().fold(h, |acc, &(z, _, l)| acc.max(z + l));
     let max_r = bands.iter().fold(r, |acc, &(_, br, _)| acc.max(br));
 
-    let mut sweeps: Vec<((Point3, Point3), [f64; 3])> = vec![
-        ((tips.0, tips.1), pose.a),
-        ((start, tips.0), pose.a),
-        ((tips.1, end), pose.a),
-    ];
-    if let Some((prev_clear, prev_a)) = rapid_from {
-        sweeps.push(((prev_clear, start), pose.a));
-        if prev_a != pose.a {
-            sweeps.push(((prev_clear, start), prev_a));
-            if let Some(mid) = unit(Point3::new(prev_a[0] + pose.a[0], prev_a[1] + pose.a[1], prev_a[2] + pose.a[2])) {
-                sweeps.push(((prev_clear, start), [mid.x, mid.y, mid.z]));
-            }
-        }
-    }
-
     let mut blocked = vec![false; obstacles.len()];
-    for (sweep, axis_arr) in sweeps {
+    for &(sweep, axis_arr) in sweeps {
         let a = Point3::new(axis_arr[0], axis_arr[1], axis_arr[2]);
         let s_box = sweep_aabb(sweep, a, max_z, max_r);
         let hits: Vec<usize> = (0..obstacles.len())
@@ -130,14 +159,14 @@ pub(super) fn blocking(
         if hits.is_empty() {
             continue;
         }
-        let Some((v, side)) = basis_for_axis(a, cr.n, lean.half.sin()) else {
+        let Some((v, side)) = basis_for_axis(a, cr_n, lean.half.sin()) else {
             return (0..obstacles.len()).collect();
         };
         let mut solids = Vec::with_capacity(1 + bands.len());
         solids.push(planes(sweep, a, v, side, 0.0, h, 0.0, lean.half.tan()));
         for &(z, radius, length) in &bands {
             if length > 0.0 && radius > 0.0 && [z, radius, length].iter().all(|v| v.is_finite()) {
-                solids.push(band_planes(sweep, a, v, side, cr.n, z, radius, length));
+                solids.push(band_planes(sweep, a, v, side, cr_n, z, radius, length));
             }
         }
         for idx in hits {

@@ -313,7 +313,9 @@ fn holds_post(env: &Env, entity: &Entity) -> bool {
     let needs_review = !model::operation_meta_of(&env.world, entity).needs_review.is_empty();
     !suppressed
         && (needs_review
-            || model::toolpath_of(&env.world, entity).is_some_and(|t| t.warnings.iter().any(|w| w.blocks_post())))
+            || crate::operation::first_traverse_entity_warnings(&env.world, entity)
+                .iter()
+                .any(crate::verify::Warning::blocks_post))
 }
 
 /// `cam.verify(...names)` - what the post would say, without writing:
@@ -445,7 +447,7 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
                 extra.as_ref(),
             ),
         }
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| crate::post_refusal_note::refused_in_folder(e, dir))?;
         let warning = cps.as_ref().and_then(|(post_ref, _)| {
             let mut setups = Vec::new();
             for file in &files {
@@ -476,7 +478,7 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
             posting::post_mounts_for_post_with_options(&env.world, &to, post_ref, text, extra.as_ref())
         }
     }
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| crate::post_refusal_note::refused(e, &to))?;
     let warning = cps.as_ref().and_then(|(post_ref, _)| {
         let setups: Vec<Vec<String>> = files.iter().map(|f| f.mount.setups.clone()).collect();
         crate::setup_post_options::unapplied_script_warning(&env.world, &setups, post_ref)
@@ -538,10 +540,10 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
     });
     let tp = model::toolpath_of(&env.world, entity);
     if warnings {
-        let warns: Vec<String> = tp
-            .as_ref()
-            .map(|t| t.warnings.iter().map(|w| w.to_string()).collect())
-            .unwrap_or_default();
+        let warns: Vec<String> = crate::operation::first_traverse_entity_warnings(&env.world, entity)
+            .into_iter()
+            .map(|w| w.to_string())
+            .collect();
         row["warnings"] = json!(warns);
         let review = model::operation_meta_of(&env.world, entity).needs_review;
         if !review.is_empty() {
