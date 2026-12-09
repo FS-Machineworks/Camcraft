@@ -112,6 +112,9 @@ fn the_editor_keeps_its_reasons_for_the_issues_card_and_drops_them_on_close() {
     h.run_steps(5);
     let again = h.state().state.machines_pane.editor.as_ref().map_or(0, |e| e.reasons.len());
     assert_eq!(n, again, "replaced each frame, never appended");
+    // A refusal of a value that the file held shows a word, not the reason.
+    assert!(h.query_all_by_label_contains(LOADED_REFUSED).count() >= 1, "a loaded refusal shows the state word");
+    assert_eq!(h.query_all_by_label_contains(WHY).count(), 0, "no reason text in the editor");
     let rows = collect(&h.state().state);
     let first = h.state().state.machines_pane.editor.as_ref().and_then(|e| e.reasons.first().cloned()).unwrap_or_default();
     assert!(rows.iter().any(|r| r.cause.starts_with("Machine editor:") && r.cause.contains(&first)), "{rows:?}");

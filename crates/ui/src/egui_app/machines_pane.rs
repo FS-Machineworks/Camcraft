@@ -70,7 +70,9 @@ const KINDS: [Kind; 8] = [
 ];
 
 mod order;
-pub(crate) use order::{display_order, natural_cmp};
+pub(crate) use order::display_order;
+#[cfg(test)]
+pub(crate) use order::natural_cmp;
 
 /// The dropdown's first entry: no filter, New blank shut.
 pub(crate) const ALL_KINDS: &str = "All";
