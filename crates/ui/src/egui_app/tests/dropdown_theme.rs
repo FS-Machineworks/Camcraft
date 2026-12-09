@@ -6,6 +6,7 @@ use camcraft_app::machine::Kind as MachineKind;
 use camcraft_app::operation::Section;
 use camcraft_app::recent::RecentKind;
 use egui::{CornerRadius, Pos2, Rect, Stroke, TextureId, Vec2};
+use egui_kittest::kittest::Queryable;
 
 use super::super::{recent_drop, theme_drop};
 use super::*;
@@ -15,13 +16,11 @@ use crate::state::TreeMenuTarget;
 fn hostile_direct_dropdown_tokens_and_tiny_windows_stay_usable() {
     let mut pal = theme::Tokens::DARK;
     pal.menu_width = f32::NAN;
-    pal.recent_width = f32::INFINITY;
     pal.menu_gap = f32::NEG_INFINITY;
     pal.menu_pad_x = -900.0;
     pal.row_height = f32::NAN;
     let g = pal.dropdown();
     assert!(g.menu_width.is_finite() && g.menu_width > 0.0);
-    assert!(g.recent_width.is_finite() && g.recent_width > 0.0);
     assert!(g.gap.is_finite() && g.gap >= 0.0);
     assert!(g.pad_x.is_finite() && g.pad_x >= 0.0);
     assert!(g.icon_text_x.is_finite() && g.box_px.is_finite());
@@ -158,12 +157,8 @@ fn narrow_window_clamps_dropdown_widths_to_stay_on_screen() {
         assert!(r.width() <= narrow.width() && r.right() <= narrow.right(), "group menu row overflowed {narrow:?}: {r:?}");
     }
 
-    let recent_narrow = Rect::from_min_size(Pos2::ZERO, Vec2::new(220.0, super::super::shell::RIBBON_H));
-    let recent_rows = recent_drop::rows_of(&state, RecentKind::Project, near_right, recent_narrow, &pal);
-    for (_, r) in recent_rows {
-        assert!(r.width() <= recent_narrow.width() && r.right() <= recent_narrow.right(), "recent row overflowed {recent_narrow:?}: {r:?}");
-        assert!(r.width() >= 80.0);
-    }
+    // #5959: the recent list is the kit's menu popup; the kit sizes and
+    // places it (the screen clamp is the kit's own).
 
     let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(170.0, 480.0));
 
@@ -192,7 +187,6 @@ fn all_dropdown_drawers_follow_theme_tokens() {
         "base": "dark",
         "geometry": {
             "menu_width": 260.0,
-            "recent_width": 360.0,
             "menu_gap": 10.0,
             "menu_pad_x": 16.0
         }
@@ -300,17 +294,12 @@ fn all_dropdown_drawers_follow_theme_tokens() {
     std::fs::write(&dummy, b"{}").ok();
     h.state_mut().state.recent.add(RecentKind::Project, &dummy);
     let open_btn = btn(Cmd::Project);
-    let rrows = recent_drop::rows_of(&h.state().state, RecentKind::Project, open_btn, strip, &pal);
-    assert!((rrows[0].1.width() - 360.0).abs() < 0.01, "recent_width must be 360: {:?}", rrows[0].1);
-    assert!((rrows[0].1.top() - open_btn.bottom() - 10.0).abs() < 0.01);
     h.state_mut().state.ribbon_recent_open = Some(RecentKind::Project);
     h.run_steps(2);
-    let drawn = collect_drawn(&h);
-    let panel = popup_panel(&drawn, &pal, recent_drop::CLEAR);
-    assert!((panel.width() - 360.0).abs() < 0.01, "recent panel: {panel:?}");
-    let (txt_pos, clip) = text_entry(&drawn, recent_drop::CLEAR, panel);
-    assert!((txt_pos.x - (panel.left() + 16.0)).abs() < 0.5, "recent text x: {txt_pos:?}");
-    assert!((clip.left() - (panel.left() + 8.0)).abs() < 0.5, "recent clip inset: {clip:?}");
+    // #5959: the list is the kit's menu popup, sized by the kit (the
+    // `recent_width` token no longer applies); it opens under the button.
+    let clear = h.get_by_label(recent_drop::CLEAR).rect();
+    assert!(clear.top() >= open_btn.bottom(), "the recent list opens under Open: {clear:?} vs {open_btn:?}");
     h.state_mut().state.ribbon_recent_open = None;
 
     // 5. tree_menu & 6. fixture_menu: measure delta from default theme so dock chrome height cancels.
