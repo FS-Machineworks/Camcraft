@@ -9,7 +9,7 @@ use camcraft_app::units::Unit;
 
 use crate::state::{CommandKind, FixtureProfileDraft, ProfileKindChoice};
 
-use super::fields::{num_by, num_named, num_plain_by, num_plain_named};
+use super::fields::{num_by, num_plain_by};
 
 /// Outcome returned by [`body`] to the modal shell.
 pub(super) enum ProfileDialogAct {

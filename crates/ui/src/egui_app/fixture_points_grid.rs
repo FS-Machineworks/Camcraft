@@ -14,7 +14,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use egui::{Color32, Context, Id, Ui};
+use egui::{Context, Id, Ui};
 use solidcraft_ui_kit::{CellKind, Edit, Grid, GridColumn, GridSource, RowRef, bin_button};
 
 use camcraft_app::fixture_profile::{ProfilePoint, SpunPoint};
