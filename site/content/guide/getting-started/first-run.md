@@ -135,8 +135,10 @@ has no room for a pill, the card keeps a small strip with an unfold button.
 - **The Display pill** at the bottom centre is the viewport toolbar. It
   holds **Display** and, by default, the view controls: the front, top,
   right and isometric views, orbit, pan, zoom and fit all. Toolpaths and
-  the wireframe switch are not on the default bar; they stay in the
-  Display menu, and you can put them back. Right-click the toolbar, or open
+  the wireframe switch are not on the default bar. Show the toolpaths with
+  **Paths** in the Inspect group of the ribbon, and pick the wireframe look
+  in the Display menu, under **Display mode**. You can put both buttons
+  back on the bar. Right-click the toolbar, or open
   **Settings > Viewport toolbar**, to add a button (other views,
   projection, toolpaths, wireframe, Generate, Simulate, Post), remove one,
   move one left or right, or restore the default buttons. The bar holds up
