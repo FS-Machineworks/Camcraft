@@ -1,6 +1,6 @@
 //! #6294: "Delete from My library" asks first. The button only names the row
 //! (`ComponentsView::delete_ask`); this kit decision prompt (`kit_prompt`)
-//! has Cancel first and a confirm that names the component, and only that
+//! has a confirm that names the component, and only that
 //! confirm queues the delete. Enter answers nothing; Cancel, Escape and the
 //! close button drop only the question and keep the dialog (#6176).
 //!
@@ -25,7 +25,7 @@ pub(super) fn show(ctx: &egui::Context, state: &mut State) {
         return;
     };
     let keys = kit_prompt::takes_keys(state, Prompt::ToolLibraryDelete);
-    let ok = format!("Confirm delete {name}");
+    let ok = format!("Delete {name}");
     let labels = Labels { ok: &ok, left: "", cancel: "Cancel" };
     let answer = kit_prompt::ask(ctx, Id::unique("tool-library-delete-prompt"), ("delete", "Delete from My library", Tone::Danger), &labels, keys, |ui| {
         kit_prompt::message(ui, format!("Delete '{name}' from your library file? There is no undo: the file is not the document."));

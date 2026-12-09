@@ -193,7 +193,7 @@ fn my_library_lists_built_ins_and_the_user_file() {
     pick(&mut h, "user:holder:Mine");
     let before = done(&h);
     click_window_button(&mut h, components::DELETE_LIB);
-    h.get_by_label("Confirm delete My BT40 holder").click();
+    h.get_by_label("Delete My BT40 holder").click();
     h.run_steps(3);
     let left = store::load(&lib_file(&dir)).unwrap_or_else(|e| panic!("library file: {e}"));
     assert!(left.is_empty(), "the file no longer holds the component: {left:?}");

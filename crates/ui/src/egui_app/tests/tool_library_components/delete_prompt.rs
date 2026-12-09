@@ -1,5 +1,5 @@
 //! #6294: "Delete from My library" asks first. A click opens the kit decision
-//! prompt (Cancel first, a named confirm, no default answer); only the named
+//! prompt (a named confirm, no default answer); only the named
 //! confirm deletes the library entry. Enter, Enter deletes nothing; Escape
 //! drops only the question and keeps the dialog.
 //! Provenance: our own tests of the prompt pattern of #6176; no vendor material.
@@ -13,7 +13,7 @@ use crate::egui_app::tool_library_dialog::components;
 use camcraft_app::component_library::store;
 
 const NAME: &str = "My BT40 holder";
-const CONFIRM: &str = "Confirm delete My BT40 holder";
+const CONFIRM: &str = "Delete My BT40 holder";
 
 /// A library window with one user holder picked and "Delete from My
 /// library" clicked once.
