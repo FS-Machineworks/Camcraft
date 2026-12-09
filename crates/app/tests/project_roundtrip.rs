@@ -28,6 +28,9 @@ mod pocket_retract_feed;
 // #5790: the session's post and the opened file's post are one program.
 #[path = "project_roundtrip/post_lattice_tie.rs"]
 mod post_lattice_tie;
+// #5574: compact JSON + gzip-compressed toolpath cache round trip and error pins.
+#[path = "project_roundtrip/cache_compression.rs"]
+mod cache_compression;
 
 use std::path::PathBuf;
 
