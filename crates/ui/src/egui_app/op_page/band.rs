@@ -39,7 +39,6 @@ pub(crate) struct Band {
 pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone, details: Vec<String>) -> Band {
     let moves = os.moves;
     let count = os.warning_count_text();
-    let tail = if count.is_empty() { String::new() } else { format!(" \u{b7} {count}") };
     let sub = match os.word {
         Word::Never => "No toolpath yet. Generate computes it.".to_owned(),
         Word::UpToDate => format!("{moves} moves"),
