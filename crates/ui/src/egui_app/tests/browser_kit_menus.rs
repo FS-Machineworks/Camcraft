@@ -65,13 +65,13 @@ fn a_kind_runs_from_its_confirming_child_and_a_dark_paste_queues_nothing() {
     let row = items.iter().find(|i| i.label == "Face" && !i.is_heading()).expect("the Face row");
     assert_eq!(row.children[1].id, face, "the confirming child carries the kind");
     let before = state.pending.len();
-    browser_menu::pick(state, &leaves, ix, browser_menu::CANCEL);
+    browser_menu::pick(&egui::Context::default(), state, &leaves, ix, browser_menu::CANCEL);
     assert_eq!(state.pending.len(), before, "Cancel queues nothing");
-    browser_menu::pick(state, &leaves, ix, &face);
+    browser_menu::pick(&egui::Context::default(), state, &leaves, ix, &face);
     assert!(state.pending.iter().any(|c| matches!(c, CommandKind::ChangeOperationKind { .. })), "the child queues ChangeOperationKind");
     assert!(state.tree_menu.is_none());
     let before = state.pending.len();
-    browser_menu::pick(state, &leaves, ix, &(usize::MAX - 4).to_string());
+    browser_menu::pick(&egui::Context::default(), state, &leaves, ix, &(usize::MAX - 4).to_string());
     assert_eq!(state.pending.len(), before, "a dark Paste queues nothing");
 }
 
@@ -85,9 +85,9 @@ fn a_tools_delete_is_a_submenu_with_a_confirming_child() {
     assert_eq!(items[1].children.len(), 2, "Enter on Delete only opens its submenu");
     assert_eq!(items[1].children[0].label, "Cancel", "the child cursor starts on the harmless row");
     assert_eq!(items[1].children[1].label, "Confirm delete EM-0600-4FL");
-    browser_menu::pick(state, &leaves, ix, browser_menu::CANCEL);
+    browser_menu::pick(&egui::Context::default(), state, &leaves, ix, browser_menu::CANCEL);
     assert!(!state.pending.iter().any(|c| matches!(c, CommandKind::DeleteTool(_))), "Cancel deletes nothing");
-    browser_menu::pick(state, &leaves, ix, &items[1].children[1].id);
+    browser_menu::pick(&egui::Context::default(), state, &leaves, ix, &items[1].children[1].id);
     assert!(state.pending.iter().any(|c| matches!(c, CommandKind::DeleteTool(_))), "the child queues the undoable DeleteTool");
 }
 
@@ -140,9 +140,9 @@ fn stop_using_as_fixture_is_a_submenu_with_a_confirming_child() {
     assert_eq!(items[1].children.len(), 2);
     assert_eq!(items[1].children[0].label, "Cancel");
     assert_eq!(items[1].children[1].label, "Confirm stop using Block as fixture");
-    browser_menu::pick(state, &leaves, ix, browser_menu::CANCEL);
+    browser_menu::pick(&egui::Context::default(), state, &leaves, ix, browser_menu::CANCEL);
     assert!(!state.pending.iter().any(|c| matches!(c, CommandKind::UntagFixture(_))), "Cancel queues nothing");
-    browser_menu::pick(state, &leaves, ix, &items[1].children[1].id);
+    browser_menu::pick(&egui::Context::default(), state, &leaves, ix, &items[1].children[1].id);
     assert!(state.pending.iter().any(|c| matches!(c, CommandKind::UntagFixture(_))), "the child queues the undoable UntagFixture");
 }
 
@@ -162,7 +162,7 @@ fn a_pick_on_a_setup_row_activates_that_setup() {
     let items = browser_menu::items(state, &leaves, ix);
     let add = items.iter().find(|i| i.label == "Add pause (M0) after").expect("the add row").id.clone();
     state.pending.clear();
-    browser_menu::pick(state, &leaves, ix, &add);
+    browser_menu::pick(&egui::Context::default(), state, &leaves, ix, &add);
     let order: Vec<_> = state.pending.iter().collect();
     assert!(matches!(order.first(), Some(CommandKind::ActivateSetup(Some(s))) if *s == setup), "activate first: {}", order.len());
     assert!(matches!(order.get(1), Some(CommandKind::ProgramEntry(_))), "then the add");
@@ -267,7 +267,7 @@ fn a_pick_on_a_fixtures_row_activates_that_setup() {
     let items = browser_menu::items(state, &leaves, ix);
     let add = items.iter().find(|i| i.label == "Add built-in vise\u{2026}").expect("a live fixture row").id.clone();
     state.pending.clear();
-    browser_menu::pick(state, &leaves, ix, &add);
+    browser_menu::pick(&egui::Context::default(), state, &leaves, ix, &add);
     let order: Vec<_> = state.pending.iter().collect();
     assert!(matches!(order.first(), Some(CommandKind::ActivateSetup(Some(s))) if *s == setup), "activate first: {}", order.len());
     assert!(matches!(order.get(1), Some(CommandKind::BuiltinViseDialog(_))), "then the dialog");
