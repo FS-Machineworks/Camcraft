@@ -23,10 +23,13 @@ struct Key {
     moves: usize,
 }
 
+/// One operation's lines and the key they were built under.
+type Entry = (Key, Arc<Vec<String>>);
+
 /// The cached lines of each operation, and how many times they were built.
 #[derive(Default)]
 pub(crate) struct StaleLines {
-    by_op: Mutex<HashMap<String, (Key, Arc<Vec<String>>)>>,
+    by_op: Mutex<HashMap<String, Entry>>,
     #[cfg_attr(not(test), allow(dead_code))]
     built: Mutex<usize>,
 }
