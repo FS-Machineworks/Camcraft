@@ -28,11 +28,12 @@ fn the_operation_menu_keeps_its_rows_order_and_dark_rows() {
     let (leaves, ix) = row_of(state, |l| matches!(l, Leaf::Op(n) if n == "Contour1"));
     let items = browser_menu::items(state, &leaves, ix);
     assert_eq!(
-        labels(&items)[..11],
+        labels(&items)[..12],
         [
             "Operation",
             "Rename operation",
             "Copy operation",
+            "Save as Cut Recipe",
             "Paste operation",
             "Clear toolpath",
             "Delete operation (undoable)",
