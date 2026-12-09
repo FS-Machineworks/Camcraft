@@ -275,7 +275,7 @@ mod tests {
         );
         h.run();
         let short_w = h.get_by(|n| n.role() == Role::ComboBox).rect().width();
-        assert!(short_w >= 100.0 && short_w < 160.0, "a short value keeps the minimum: {short_w}");
+        assert!((100.0..160.0).contains(&short_w), "a short value keeps the minimum: {short_w}");
         *h.state_mut() = long.to_owned();
         h.run();
         let long_w = h.get_by(|n| n.role() == Role::ComboBox).rect().width();
