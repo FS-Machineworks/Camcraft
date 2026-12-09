@@ -129,7 +129,7 @@ impl State {
                     });
                 }
             }
-            Err(err) => self.status = format!("post refused: {}", camcraft_app::post_refusal_note::refused_in_folder(err, &dir)),
+            Err(err) => self.status = format!("post refused: {}", camcraft_app::post_refusal_note::status_line(err)),
         }
     }
 

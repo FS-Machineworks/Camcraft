@@ -396,3 +396,5 @@ fn a_live_session_asks_before_a_post_file_write_or_a_post_choice() {
     assert_eq!(requires_approval("preview_post", &json!({ "source": "" })), None);
     assert_eq!(requires_approval("list_posts", &json!({})), None);
 }
+#[path = "post_refusal.rs"]
+mod refusal;
