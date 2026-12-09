@@ -104,15 +104,9 @@ fn layout_window_tool_shape() {
     }
     // #2007 through #2397: the points table keeps all its rows - one
     // remove button for each point, and the holder line stands under
-    // the last row, not across the table body. The table sits in the
-    // view column, below its "height mm" header.
-    let below = win.get_by_label("height mm").rect().bottom();
-    let col = win.get_by_label("height mm").rect().left();
-    let rows: Vec<egui::Rect> = win
-        .query_all_by_label("×")
-        .map(|n| n.rect())
-        .filter(|r| r.top() > below && r.left() > col - 1.0)
-        .collect();
+    // the last row, not across the table body. #5960: the rows are kit
+    // grid rows, each remove button named by its point.
+    let rows: Vec<egui::Rect> = win.query_all_by_label_contains("Remove point ").map(|n| n.rect()).collect();
     assert_eq!(rows.len(), h.state().state.tool_profile_ui.points.len(), "one remove button for each point");
     let last = rows.iter().fold(f32::MIN, |m, r| m.max(r.bottom()));
     let under = win.query_all_by_label_contains("holder Ø").next().expect("the holder line under the table").rect();

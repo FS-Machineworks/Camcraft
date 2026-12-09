@@ -1,0 +1,65 @@
+## #5960 - The tool profile and cutter points on the SolidCraft kit Grid (sixth PR)
+
+**What was decided.** The points table of the tool shape window's
+Profile tab draws through the SolidCraft kit's editable `Grid` with a
+`GridSource` (`tool_points_grid.rs`). The table is shared: the holder
+outline ("Draw holder") and the cutter outline ("Draw cutter") use the
+same glue, so one PR moves both. The old `points_grid` (an `egui::Grid`
+with `DragValue` inputs) is deleted. Chosen as the next slice after the
+holder outline editor (#6274) because it reuses that glue most
+directly: the same point type (`SpunPoint`: height, radius, arc), one
+apply command for each outline, and a live outline check.
+
+**Behaviour.**
+- A row is one point: Point (its number, read-only), Height, Radius and
+  Arc (kit number cells in the unit in use, edited on a click), a kit
+  "+" button that inserts a point after it (not on the last point, as
+  before) and a kit bin button that removes it (every row, as before).
+- Parametric: the cells are read-only and the two buttons are greyed,
+  as before. An edit left open in Custom, and its refusal, are dropped
+  when the outline goes back to Parametric.
+- One grid gesture (a commit by Enter, Tab or leaving the cell, a paste,
+  a fill) changes the draft as one whole: when one cell of it is
+  refused, nothing of it lands. The draft stays view state; Apply
+  profile and Apply cutter stay the one undoable command each.
+- A value is a finite length in the unit in use, with or without the
+  unit (mm or in). This is main's range: the old inputs took any finite
+  number (`UNBOUNDED`), so no range is looser or tighter. Other text, an
+  empty cell, or a value that is not finite (also after the inch to mm
+  conversion) is refused by the cell's name, for example
+  `Point 2 height: "abc" is not a length in mm`. The kit keeps the cell
+  open with the reason, and the reason shows in red over the grid until
+  the next accepted edit, an Escape, or a press of "+" or a bin.
+- A commit of the text that the cell shows keeps the exact value: the
+  three (mm) or four (in) decimals of the cell do not round a point that
+  the user did not change.
+- Apply profile and Apply cutter take a value that is still being typed
+  (no Enter yet), as Enter would. When that text, or a refused value not
+  yet put right, is no length, the apply is refused by the cell's name
+  ("profile not changed: ..." or "cutter not changed: ...") and nothing
+  lands.
+- The outline checks are unchanged: `holder_check` and
+  `cutter_profile::check` still refuse a degenerate outline by name,
+  live and at Apply, whatever the cells hold.
+- The table has no inner scroll area any more: the kit rows are taller
+  than the old rows, and the old 150 px table hid rows. The page
+  scrolls. Apply profile and Apply cutter stand in the left column, over
+  the table, so they stay reachable at 1280 x 720.
+
+**AccessKit names.** A cell is named by the kit: "{column}, {row}", for
+example "Radius, Point 2". Before, the inputs were "Point 2 radius". The
+buttons are "Insert a point after point k" and "Remove point k" (before:
+"+" and "×").
+
+**Deviations.**
+- The rows use the kit compact density (28 pt). The kit has no denser
+  table yet (#6159).
+- A value is typed, not dragged: the kit number cell has no drag.
+- The head row reads Point, Height, Radius, Arc with no unit (the unit
+  is in each cell). The old heads had hover hints; one weak line over
+  the table now says what height, radius and arc mean.
+- Text with a decimal comma ("1,5") is refused by name.
+
+**Dropped.** Memoising `cutter_profile::check` per frame (the cutter
+view calls it each frame on main too): not part of the table move; it
+stays as it is.

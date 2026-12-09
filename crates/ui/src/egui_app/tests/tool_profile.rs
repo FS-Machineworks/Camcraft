@@ -8,6 +8,10 @@ use super::*;
 use crate::state::ErrorScope;
 use camcraft_app::spun::SpunPoint;
 
+// #5960: the points on the kit Grid (the cutter's too).
+#[path = "tool_points_grid.rs"]
+mod points_grid;
+
 const TOOL: &str = "EM-0600-4FL";
 
 fn editor() -> Harness<'static, ShellUi> {
