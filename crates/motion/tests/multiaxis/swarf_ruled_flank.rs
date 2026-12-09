@@ -168,7 +168,7 @@ fn column_low(c: V, a: V, facets: &[Triangle]) -> (f64, f64) {
 }
 
 #[test]
-fn every_posed_swarf_cut_on_a_twisted_blade_is_clear_or_refused() {
+fn every_posed_swarf_cut_on_a_twisted_blade_is_clear() {
     let facets = blade();
     assert_eq!(facets.len(), 768);
     // This blade posts a path (3646 posed cuts at the time of #6021): a

@@ -73,5 +73,11 @@ old caches stale).
 - Writing the salt and its test seam inline in `operation/stamp.rs`: that
   file is already past 400 lines; the new module keeps its growth to a
   few lines.
+- Keeping those few lines in `operation/stamp.rs` (review of 2026-12-09):
+  the file must not grow at all. The traverse-law salts of `stamp_full`
+  (#2965 to #3100, with the new #6021 salt in its place) moved to
+  `stamp_traverse.rs` with the byte order of the hash unchanged, so
+  `stamp.rs` ends shorter than on `main`. Dropped: a move of other salts,
+  which would split the one ordered list in two places.
 
 **Cost to change later.** Small: one predicate and one salt string.
