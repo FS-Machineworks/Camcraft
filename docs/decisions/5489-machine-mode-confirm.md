@@ -2,13 +2,17 @@
 
 **What was decided.**
 
-- A mode row of the machine-mode list mounts at once only on a document
-  without operations. With operations it holds the switch in
-  `State::mode_prompt` and shows a Switch / Cancel modal. The modal names
-  the operations whose kind the new machine does not run, and the post if
-  it does not serve that machine. Switch mounts the machine as the one
-  undoable `LoadBuiltinMachine` of before, so one Undo restores the old
-  machine. Cancel, Escape and a backdrop click change nothing.
+- A mode row of the machine-mode list mounts at once only when the target
+  setup (or the document, under `State::machine_target`) has no
+  operations whose machine changes. Otherwise it holds the switch in
+  `State::mode_prompt` and opens a Switch / Cancel confirm through
+  SolidCraft's `Confirm` (`kit_prompt`). The prompt names the operations
+  whose kind the new machine cannot run (skipping `part_in_spindle`
+  setups, matching `posting_family::misfit`) and the post if it does not
+  serve that machine. Switch mounts the machine as the one undoable
+  `LoadBuiltinMachine` of before, so one Undo restores the old machine.
+  Cancel, Escape and the close button change nothing; Enter gives no
+  answer, matching the UI owner decision for decision prompts (#6176).
 - An operation whose setup's machine cannot run its kind reads `Blocked`
   in the one operation state (#5488), with the reason as its text. The
   reason comes from `posting_family::misfit`, the same law the post

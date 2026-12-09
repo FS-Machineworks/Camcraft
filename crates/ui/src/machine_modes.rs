@@ -30,10 +30,10 @@ pub(crate) const MACHINE_MODES: [(MachineKind, &str, &str); 7] = [
     (MachineKind::Laser, "Laser cutting", "Grbl laser cutter (template)"),
 ];
 
-/// A mode switch held for the user's answer (#5489): the document has
-/// operations, so the tab asks before it mounts another machine. It says
-/// which operations the new machine cannot run and whether the post
-/// stops serving it. Ephemeral UI state - never on the history.
+/// A mode switch held for the user's answer (#5489): the target setup (or
+/// document) has operations, so the tab asks before it mounts another
+/// machine. It says which operations the new machine cannot run and whether
+/// the post stops serving it. Ephemeral UI state - never on the history.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModeSwitch {
     /// The workspace kind the tab asks for.
@@ -42,8 +42,8 @@ pub struct ModeSwitch {
     pub caption: &'static str,
     /// The built-in machine the switch mounts.
     pub machine: &'static str,
-    /// How many operations the document has.
-    pub operations: usize,
+    /// The setup `LoadBuiltinMachine` edits (`None` when it edits the document's).
+    pub target: Option<String>,
     /// The operations whose kind the new machine does not run.
     pub unfit: Vec<String>,
     /// The post that does not serve the new machine, if any.
@@ -54,7 +54,8 @@ impl ModeSwitch {
     /// The question of the prompt.
     #[must_use]
     pub fn question(&self) -> String {
-        format!("Switch the document to {} ({})?", self.caption, self.machine)
+        let scope = self.target.as_deref().unwrap_or("the document");
+        format!("Switch {scope} to {} ({})?", self.caption, self.machine)
     }
 
     /// What the switch leaves unfit, one line each; empty when all fits.
@@ -73,11 +74,12 @@ impl ModeSwitch {
     }
 }
 
-/// Switch the document's workspace kind by mounting that kind's
-/// reference machine. Selecting the active workspace leaves history
-/// unchanged. With operations in the document the switch waits for the
-/// user's answer (`mode_prompt`, #5489); an empty document switches at
-/// once. Either way the mount is one undoable `LoadBuiltinMachine`.
+/// Switch the document's (or active setup's, `State::machine_target`)
+/// workspace kind by mounting that kind's reference machine. Selecting the
+/// active workspace leaves history unchanged. With operations whose machine
+/// changes, the switch waits for the user's answer (`mode_prompt`, #5489);
+/// without any, it switches at once. Either way the mount is one undoable
+/// `LoadBuiltinMachine`.
 pub(crate) fn set_machine_mode(state: &mut State, kind: MachineKind) {
     if camcraft_app::machine::kind_of(&state.world) == kind {
         return;
@@ -85,19 +87,36 @@ pub(crate) fn set_machine_mode(state: &mut State, kind: MachineKind) {
     let Some((_, caption, name)) = MACHINE_MODES.iter().find(|(k, _, _)| *k == kind) else {
         return;
     };
+    let target = state.machine_target();
     let ops = camcraft_app::setup::operation_order(&state.world);
-    if ops.is_empty() {
+    let mut affected = 0usize;
+    let mut unfit = Vec::new();
+    for (op_name, e) in &ops {
+        let Some(op) = camcraft_app::model::operation_of(&state.world, e) else {
+            continue;
+        };
+        let setup_name = op.setup.as_deref();
+        let changes = match target.as_deref() {
+            Some(t) => setup_name == Some(t),
+            None => camcraft_app::setup_mount::own_machine(&state.world, setup_name).is_none(),
+        };
+        if !changes {
+            continue;
+        }
+        affected += 1;
+        // #5489 / #3406: matches `posting_family::misfit` - part-in-spindle
+        // setups answer through their own door and are not flagged here.
+        if !camcraft_app::part_in_spindle::active(&state.world, setup_name)
+            && !op.params.kind().info().admits(kind)
+        {
+            unfit.push(op_name.clone());
+        }
+    }
+    if affected == 0 {
         mount(state, caption, name);
         return;
     }
-    let unfit = ops
-        .iter()
-        .filter(|(_, e)| {
-            camcraft_app::model::operation_of(&state.world, e).is_some_and(|op| !op.params.kind().info().admits(kind))
-        })
-        .map(|(n, _)| n.clone())
-        .collect();
-    let switch = ModeSwitch { kind, caption, machine: name, operations: ops.len(), unfit, post: post_unfit_for(&state.world, kind) };
+    let switch = ModeSwitch { kind, caption, machine: name, target, unfit, post: post_unfit_for(&state.world, kind) };
     state.status = format!("machine mode: {caption}? - waiting for an answer");
     state.mode_prompt = Some(switch);
 }
