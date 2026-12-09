@@ -10,7 +10,7 @@
 
 use egui::Vec2;
 use crate::egui_app::test_harness::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 use camcraft_app::commands::{ImportModel, TagFixture};
 use camcraft_app::fixture;
@@ -197,7 +197,9 @@ fn enter_answers_neither_confirm_and_cancel_keeps_the_window() {
     press(&mut h, egui::Key::Enter);
     assert_eq!(library_names(h.state()), ["Vise"], "Enter deleted nothing");
     assert!(matches!(&h.state().fixture_lib, Some(FixtureLibDialog::Insert(d)) if d.confirm_delete.is_some()));
-    h.get_by_label("Cancel").click();
+    // The window's own footer also has a Cancel: click the prompt's.
+    let prompt = h.ctx.memory(|m| m.area_rect(egui::Id::unique("fixture-delete-prompt"))).expect("the prompt is laid out");
+    h.get_all_by_label("Cancel").find(|n| prompt.contains_rect(n.rect())).expect("the prompt's Cancel").click();
     h.run();
     assert!(matches!(&h.state().fixture_lib, Some(FixtureLibDialog::Insert(d)) if d.confirm_delete.is_none()), "Cancel: only the question goes");
     assert_eq!(library_names(h.state()), ["Vise"]);

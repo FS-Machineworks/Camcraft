@@ -73,6 +73,30 @@ pub(crate) fn editor(
     window.show(ctx, true, body)
 }
 
+/// A form dialog with a fixed footer (#5958, #6191): the primary action, the
+/// closing one and an optional third stay in the kit's footer, so a long
+/// body scrolls and its buttons never do. Enter picks nothing (the kit's
+/// `fields` form); Escape closes only while the window is the top one.
+/// Returns whether the title row's close was clicked, and the footer answer.
+pub(crate) fn dialog(
+    ctx: &Context,
+    id: Id,
+    (icon, title): (&str, &str),
+    width: f32,
+    footer: (&str, &str, Option<&str>),
+    valid: bool,
+    body: impl FnOnce(&mut Ui),
+) -> (bool, Action) {
+    super::icons::ensure_kit_icons();
+    #[cfg(test)]
+    test_theme(ctx);
+    let window = solidcraft_ui_kit::Window::new(id, icon, title).cards(cards(width)).actions(footer.0, footer.1, footer.2).fields();
+    under_escape_rule(ctx, id, || window.show(ctx, valid, |ui| {
+        wrap_text(ui);
+        body(ui);
+    }))
+}
+
 /// Help and notes in a kit window wrap to its width: the kit's scope cuts
 /// a long line with an ellipsis, made for its compact rows.
 pub(crate) fn wrap_text(ui: &mut Ui) {

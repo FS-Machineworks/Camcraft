@@ -19,9 +19,8 @@ use camcraft_app::fixture_library::DatumChoice;
 use crate::state::{CommandKind, FixtureLibDialog, InsertFixtureDraft, State};
 
 use super::fields::{num_by, num_plain_by};
-use super::fixture_accessory_dialog::AccessoryAct;
 use super::fixture_profile_dialog::ProfileDialogAct;
-use super::fixture_vise_dialog::ViseAct;
+use solidcraft_ui_kit::Action;
 
 /// What a click asked for; applied after the dialog is drawn.
 enum Act {
@@ -29,6 +28,8 @@ enum Act {
     LoadProfileDxf,
     Save { replace: bool },
     Insert(Box<CommandKind>),
+    /// Ask before the picked library entry is deleted.
+    AskDelete,
     /// Close the dialog and open the Stock page of this setup.
     OpenStock(String),
 }
@@ -47,6 +48,35 @@ pub(crate) fn insert_command(d: &InsertFixtureDraft) -> Option<CommandKind> {
 
 fn setup_label(setup: &str) -> &str {
     if setup.is_empty() { "the setup" } else { setup }
+}
+
+/// The footer of each dialog (#6191): its primary and closing buttons, an
+/// optional third one, and whether the primary one can be pressed. The
+/// buttons stay in the kit window's fixed footer, never in its scroll.
+fn footer(dialog: &FixtureLibDialog) -> (&'static str, &'static str, Option<&'static str>, bool) {
+    match dialog {
+        FixtureLibDialog::Save(_) => ("Save", "Cancel", None, true),
+        FixtureLibDialog::Insert(d) => ("Insert", "Cancel", Some("Delete from library…"), insert_command(d).is_some()),
+        FixtureLibDialog::Plate(_) | FixtureLibDialog::Accessory(_) => ("Place", "Cancel", None, true),
+        FixtureLibDialog::Vise(d) => ("Place", "Cancel", super::fixture_vise_dialog::no_stock(d).then_some("Open the Stock page"), true),
+        FixtureLibDialog::Profile(_) => ("Insert", "Cancel", None, true),
+    }
+}
+
+/// What a footer answer asks for.
+fn footer_act(dialog: &FixtureLibDialog, answer: Action) -> Option<Act> {
+    match (answer, dialog) {
+        (Action::Cancel, _) => Some(Act::Close),
+        (Action::Ok, FixtureLibDialog::Save(_)) => Some(Act::Save { replace: false }),
+        (Action::Ok, FixtureLibDialog::Insert(d)) => insert_command(d).map(|c| Act::Insert(Box::new(c))),
+        (Action::Ok, FixtureLibDialog::Plate(d)) => Some(Act::Insert(Box::new(super::fixture_plate_dialog::place_command(d)))),
+        (Action::Ok, FixtureLibDialog::Vise(d)) => Some(Act::Insert(Box::new(super::fixture_vise_dialog::place_command(d)))),
+        (Action::Ok, FixtureLibDialog::Accessory(d)) => Some(Act::Insert(Box::new(super::fixture_accessory_dialog::place_command(d)))),
+        (Action::Ok, FixtureLibDialog::Profile(d)) => Some(Act::Insert(Box::new(super::fixture_profile_dialog::insert_command(d)))),
+        (Action::Apply, FixtureLibDialog::Insert(d)) => d.selected.is_some().then_some(Act::AskDelete),
+        (Action::Apply, FixtureLibDialog::Vise(d)) => Some(Act::OpenStock(d.setup.clone())),
+        _ => None,
+    }
 }
 
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
@@ -69,7 +99,9 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         FixtureLibDialog::Accessory(_) => "Add accessory",
         FixtureLibDialog::Profile(_) => "Add profile fixture",
     };
-    let closed = super::kit_window::closable(ctx, Id::unique("fixture-library"), ("folder", title), 420.0, |ui| {
+    let (ok, cancel, third, valid) = footer(dialog);
+    let (closed, answer) =
+        super::kit_window::dialog(ctx, Id::unique("fixture-library"), ("folder", title), 420.0, (ok, cancel, third), valid, |ui| {
         ui.set_max_width(420.0);
         match dialog {
             FixtureLibDialog::Save(d) => {
@@ -89,42 +121,14 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                 if let Some(err) = &d.error {
                     super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
                 }
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if ui.button("Save").clicked() {
-                        act = Some(Act::Save { replace: false });
-                    }
-                    if ui.button("Cancel").clicked() {
-                        act = Some(Act::Close);
-                    }
-                });
             }
-            FixtureLibDialog::Plate(d) => {
-                act = super::fixture_plate_dialog::body(ui, u, d).map(|a| match a {
-                    ViseAct::Close => Act::Close,
-                    ViseAct::Place(cmd) => Act::Insert(cmd),
-                    ViseAct::OpenStock => Act::Close,
-                });
-            }
-            FixtureLibDialog::Vise(d) => {
-                act = super::fixture_vise_dialog::body(ui, u, d).map(|a| match a {
-                    ViseAct::Close => Act::Close,
-                    ViseAct::Place(cmd) => Act::Insert(cmd),
-                    ViseAct::OpenStock => Act::OpenStock(d.setup.clone()),
-                });
-            }
-            FixtureLibDialog::Accessory(d) => {
-                act = super::fixture_accessory_dialog::body(ui, u, d).map(|a| match a {
-                    AccessoryAct::Close => Act::Close,
-                    AccessoryAct::Place(cmd) => Act::Insert(cmd),
-                });
-            }
+            FixtureLibDialog::Plate(d) => super::fixture_plate_dialog::body(ui, u, d),
+            FixtureLibDialog::Vise(d) => super::fixture_vise_dialog::body(ui, u, d),
+            FixtureLibDialog::Accessory(d) => super::fixture_accessory_dialog::body(ui, u, d),
             FixtureLibDialog::Profile(d) => {
-                act = super::fixture_profile_dialog::body(ui, u, d, browser_why).map(|a| match a {
-                    ProfileDialogAct::Close => Act::Close,
-                    ProfileDialogAct::LoadDxf => Act::LoadProfileDxf,
-                    ProfileDialogAct::Insert(cmd) => Act::Insert(cmd),
-                });
+                if let Some(ProfileDialogAct::LoadDxf) = super::fixture_profile_dialog::body(ui, u, d, browser_why) {
+                    act = Some(Act::LoadProfileDxf);
+                }
             }
             FixtureLibDialog::Insert(d) => {
                 ui.label(RichText::new(&path).small());
@@ -160,32 +164,22 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                 if let Some(err) = &d.error {
                     super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
                 }
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    let cmd = insert_command(d);
-                    if ui.add_enabled(cmd.is_some(), egui::Button::new("Insert")).clicked()
-                        && let Some(cmd) = cmd
-                    {
-                        act = Some(Act::Insert(Box::new(cmd)));
-                    }
-                    if ui.add_enabled(d.selected.is_some(), egui::Button::new("Delete from library…")).clicked() {
-                        d.confirm_delete = d.selected.clone();
-                    }
-                    if ui.button("Close").clicked() {
-                        act = Some(Act::Close);
-                    }
-                });
             }
         }
     });
-    if act.is_none() && closed {
-        act = Some(Act::Close);
+    if act.is_none() {
+        act = if closed { Some(Act::Close) } else { state.fixture_lib.as_ref().and_then(|d| footer_act(d, answer)) };
     }
     match act {
         Some(Act::Close) => state.fixture_lib = None,
         Some(Act::LoadProfileDxf) => state.load_profile_dxf_dialog(),
         Some(Act::Save { replace }) => state.save_fixtures_to_library(replace),
         Some(Act::Insert(cmd)) => state.pending.push_back(*cmd),
+        Some(Act::AskDelete) => {
+            if let Some(FixtureLibDialog::Insert(d)) = state.fixture_lib.as_mut() {
+                d.confirm_delete = d.selected.clone();
+            }
+        }
         Some(Act::OpenStock(setup)) => {
             // The same path as the browser's Stock row.
             state.fixture_lib = None;
@@ -200,7 +194,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
 /// Cancel, Escape and the close button keep the window and drop only the
 /// question; Enter answers nothing.
 fn confirms(ctx: &egui::Context, state: &mut State) {
-    use solidcraft_ui_kit::{Action, Tone};
+    use solidcraft_ui_kit::Tone;
     use super::kit_prompt::{self, Labels, Prompt};
     let keys = kit_prompt::takes_keys(state, Prompt::FixtureLibrary);
     let (replace, delete) = match state.fixture_lib.as_ref() {

@@ -14,7 +14,6 @@ use camcraft_app::units::Unit;
 use crate::state::{CommandKind, PlateDraft};
 
 use super::fields::{num_by, num_plain_by};
-use super::fixture_vise_dialog::ViseAct;
 
 /// The Place button's command for this draft.
 #[must_use]
@@ -38,8 +37,7 @@ fn grid(ui: &mut Ui, id: &str, u: Unit, rows: Vec<(&str, &mut f64)>) {
     });
 }
 
-pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut PlateDraft) -> Option<ViseAct> {
-    let mut act = None;
+pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut PlateDraft) {
     ui.label(
         RichText::new(
             "A generic grid plate; edit the figures to match yours. Holes are named by row letter (A, B, ... along +Y) \
@@ -118,14 +116,4 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut PlateDraft) -> Option<ViseAct> 
     if let Some(err) = &d.error {
         super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
     }
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        if ui.button("Place").clicked() {
-            act = Some(ViseAct::Place(Box::new(place_command(d))));
-        }
-        if ui.button("Cancel").clicked() {
-            act = Some(ViseAct::Close);
-        }
-    });
-    act
 }

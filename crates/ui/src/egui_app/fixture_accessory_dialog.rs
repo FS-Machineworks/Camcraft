@@ -16,12 +16,6 @@ use crate::state::{AccessoryDraft, CommandKind};
 
 use super::fields::{num_by, num_plain_by};
 
-/// What the body's buttons asked for.
-pub(crate) enum AccessoryAct {
-    Close,
-    Place(Box<CommandKind>),
-}
-
 /// The Place button's command for this draft.
 #[must_use]
 pub(crate) fn place_command(d: &AccessoryDraft) -> CommandKind {
@@ -93,8 +87,7 @@ pub(crate) fn dims_grid(ui: &mut Ui, u: Unit, id: &str, a: &mut Accessory, fitte
     });
 }
 
-pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft) -> Option<AccessoryAct> {
-    let mut act = None;
+pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft) {
     ui.label(RichText::new("Generic workholding built from these figures; edit them to match yours.").small());
     ui.add_space(4.0);
     let mut picked = None;
@@ -163,14 +156,4 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft) -> Option<Acces
     if let Some(err) = &d.error {
         super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
     }
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        if ui.button("Place").clicked() {
-            act = Some(AccessoryAct::Place(Box::new(place_command(d))));
-        }
-        if ui.button("Cancel").clicked() {
-            act = Some(AccessoryAct::Close);
-        }
-    });
-    act
 }
