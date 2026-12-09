@@ -297,6 +297,8 @@ pub(crate) fn forget(ctx: &Context, id: &str) {
 /// draft; no command): an edit, or the remove button of a row.
 pub(crate) fn show<P: Vertex>(ui: &mut Ui, id: &str, pts: &mut Vec<P>, u: Unit) {
     let ctx = ui.ctx().clone();
+    // The bin is a kit glyph; the install is process-wide and runs once.
+    crate::egui_app::icons::ensure_kit_icons();
     follow(&ctx, id, pts);
     let ctl = ui.spacing().interact_size.y + ui.spacing().item_spacing.x;
     let mut src = Rows { pts: &*pts, u, can_remove: pts.len() > P::MIN, ctl, remove: None };
