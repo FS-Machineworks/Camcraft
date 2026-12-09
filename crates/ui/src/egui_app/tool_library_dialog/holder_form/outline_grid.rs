@@ -158,12 +158,13 @@ fn apply(pts: &mut [SpunPoint], edits: &[Edit]) -> Result<(), String> {
 }
 
 /// The last refusal of the grid of component `id`, shown over the grid
-/// until the next accepted edit or an Escape.
+/// until the next accepted edit, an Escape, Add point or a bin press.
 pub(crate) fn refused(ctx: &Context, id: &str) -> Option<String> {
     ctx.data(|d| d.get_temp::<String>(refusal_key(id)))
 }
 
-/// Forget the grid's view state and refusal of component `id`.
+/// Forget the grid's view state and refusal of component `id` (the
+/// editor closes, or a point comes or goes).
 pub(crate) fn forget(ctx: &Context, id: &str) {
     Grid::forget(ctx, state(id));
     ctx.data_mut(|d| d.remove::<String>(refusal_key(id)));
@@ -197,7 +198,7 @@ pub(crate) fn show(ui: &mut Ui, id: &str, pts: &mut Vec<SpunPoint>) -> Option<(S
     }
     if let Some(i) = remove {
         pts.remove(i);
-        Grid::forget(&ctx, state(id));
+        forget(&ctx, id);
         return None;
     }
     out.editing
@@ -228,7 +229,9 @@ mod tests {
         assert_eq!(parse(2, "height", " 7 "), Ok(7.0));
         assert_eq!(shown(12.5), "12.5 mm");
         assert_eq!(shown(3.0), "3 mm");
-        for bad in ["abc", "", "-1", "1001", "NaN", "inf"] {
+        assert_eq!(parse(2, "height", "0"), Ok(0.0), "0 mm is on the range");
+        assert_eq!(parse(2, "height", "1000 mm"), Ok(1000.0), "1000 mm is on the range");
+        for bad in ["abc", "", "-1", "1001", "-0.001", "1000.001", "NaN", "inf"] {
             let e = parse(2, "radius", bad).err().unwrap_or_default();
             assert!(e.starts_with("Point 2 radius"), "{bad:?} -> {e:?}");
         }
@@ -246,5 +249,24 @@ mod tests {
         assert_eq!((pts[1].r, pts[2].z), (12.0, 45.0));
         let new = Edit::Set { row: RowRef::New(0), col: HEIGHT, text: "1".into() };
         assert!(apply(&mut pts, &[new]).is_err(), "a paste below the last point adds none");
+        let gone = apply(&mut pts, &[set(9, HEIGHT, "1")]).err().unwrap_or_default();
+        assert_eq!(gone, "Point 9 is gone");
+        let named = apply(&mut pts, &[set(2, 0, "1")]).err().unwrap_or_default();
+        assert_eq!(named, "Point 2 cannot change here", "the number column takes no edit");
+        let mut src = Points { pts: &pts, bin: 0.0, remove: None };
+        assert!(src.set_cell(1, 0, "1").is_err() && src.set_cell(1, REMOVE, "1").is_err());
+        assert_eq!(pts.len(), 3);
+    }
+
+    #[test]
+    fn only_an_inner_point_of_four_or_more_has_a_bin() {
+        let line = |n: usize| (0..n).map(|i| SpunPoint::line(i as f64, 5.0)).collect::<Vec<_>>();
+        let three = line(3);
+        let src = Points { pts: &three, bin: 0.0, remove: None };
+        assert!((0..3).all(|i| !src.removable(i)), "three points: no bin (the profile needs three)");
+        let four = line(4);
+        let src = Points { pts: &four, bin: 0.0, remove: None };
+        let bins: Vec<bool> = (0..4).map(|i| src.removable(i)).collect();
+        assert_eq!(bins, [false, true, true, false], "four points: the two on the axis have none");
     }
 }

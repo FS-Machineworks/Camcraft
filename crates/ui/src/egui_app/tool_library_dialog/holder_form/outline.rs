@@ -162,6 +162,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, row: &DocumentComponent) -> b
     let open = grid::show(ui, &id, &mut pts);
     if add {
         add_point(&mut pts);
+        grid::forget(ui.ctx(), &id);
     }
     // Apply takes a value still being typed, as Enter would; text that is
     // no length refuses the apply by the cell's name.

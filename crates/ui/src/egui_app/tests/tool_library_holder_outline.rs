@@ -235,6 +235,23 @@ fn apply_takes_a_value_still_being_typed_or_refuses_it_by_name() {
 }
 
 #[test]
+fn add_point_or_a_bin_press_drops_a_stale_refusal() {
+    let mut h = form("5960-stale");
+    click_window_button(&mut h, holder_form::EDIT_OUTLINE);
+    type_into(&mut h, 2, 2, "abc");
+    assert!(outline::grid::refused(&h.ctx, ID).is_some(), "the refusal stands");
+    click_window_button(&mut h, outline::ADD);
+    assert_eq!(outline::grid::refused(&h.ctx, ID), None, "Add point drops it");
+    type_into(&mut h, 2, 2, "abc");
+    assert!(outline::grid::refused(&h.ctx, ID).is_some());
+    click_window_button(&mut h, &outline::grid::remove_label(3));
+    assert_eq!(outline::grid::refused(&h.ctx, ID), None, "a bin press drops it");
+    click_window_button(&mut h, outline::APPLY);
+    let msg = h.state().state.error_for(ErrorScope::Tool).map(str::to_owned).unwrap_or_default();
+    assert!(!msg.contains("is not a length"), "Apply is not blocked by the old reason: {msg}");
+}
+
+#[test]
 fn the_outline_editor_actions_are_reachable_at_the_minimum_window() {
     let mut h = form("5960-fit");
     click_window_button(&mut h, holder_form::EDIT_OUTLINE);

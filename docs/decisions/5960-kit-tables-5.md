@@ -23,7 +23,8 @@ tables (stack, cutting rows, profile points, fixture points) move.
   value over 1000 mm is refused by the cell's name (for example `Point 2
   height: "abc" is not a length in mm`): the kit keeps the cell open
   with the reason, and the reason also shows in red over the grid until
-  the next accepted edit or an Escape. A paste below the last point adds
+  the next accepted edit, an Escape, Add point or a bin press (a
+  point that comes or goes also closes an open cell edit). A paste below the last point adds
   no point (Add point does that).
 - Apply outline takes a value that is still being typed (no Enter yet),
   as Enter would. When that text, or a refused value not yet put right,
