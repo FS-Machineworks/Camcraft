@@ -145,20 +145,42 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, row: &DocumentComponent) -> b
     };
     ui.label(RichText::new(HEADING).small().weak());
     ui.weak("height from the body's foot (the nose face) and radius, mm; the first and the last point stand on the axis");
-    grid::show(ui, &id, &mut pts);
-    let checked = check(row, &pts);
-    let ink = super::super::super::colorvision::text_inks(ui, &state.world).error;
-    for why in grid::refused(ui.ctx(), &id).into_iter().chain(checked.as_ref().err().cloned()) {
-        super::super::super::error_text::error_text(ui, ink, &why);
-    }
-    let (mut apply, mut cancel) = (false, false);
+    // The actions and the reasons stand above the points, so they stay in
+    // view however many points the outline has (#6191 fit rule).
+    let (mut add, mut apply, mut cancel) = (false, false, false);
     ui.horizontal(|ui| {
-        if ui.button(ADD).on_hover_text("a new point halfway along the last side").clicked() {
-            add_point(&mut pts);
-        }
+        add = ui.button(ADD).on_hover_text("a new point halfway along the last side").clicked();
         apply = ui.button(APPLY).on_hover_text("land the outline; each tool built from the holder follows (one undo step)").clicked();
         cancel = ui.button(CANCEL).on_hover_text("drop the outline changes").clicked();
     });
+    let ink = super::super::super::colorvision::text_inks(ui, &state.world).error;
+    let shown = pts.clone();
+    let mut checked = check(row, &pts);
+    for why in grid::refused(ui.ctx(), &id).iter().chain(checked.as_ref().err()) {
+        super::super::super::error_text::error_text(ui, ink, why);
+    }
+    let open = grid::show(ui, &id, &mut pts);
+    if add {
+        add_point(&mut pts);
+    }
+    // Apply takes a value still being typed, as Enter would; text that is
+    // no length refuses the apply by the cell's name.
+    if apply
+        && let Some(edit) = open
+        && let Err(why) = grid::commit_open(ui.ctx(), &id, &mut pts, edit)
+    {
+        state.refuse(ErrorScope::Tool, format!("outline not changed: {why}"));
+        apply = false;
+    }
+    // A value the grid refused and the user has not put right yet blocks
+    // the apply too, by its name.
+    if apply && let Some(why) = grid::refused(ui.ctx(), &id) {
+        state.refuse(ErrorScope::Tool, format!("outline not changed: {why}"));
+        apply = false;
+    }
+    if pts != shown {
+        checked = check(row, &pts);
+    }
     let unchanged = row.geometry.body().is_some_and(|b| b.profile().points() == pts.as_slice());
     if cancel || (apply && unchanged) {
         close(ui.ctx(), &id);

@@ -5,7 +5,7 @@
 //! edits that changes the open draft; "Apply outline" stays the one
 //! command. A value that is not a length from 0 to 1000 mm is refused by
 //! the cell's name before it reaches the draft (Prime Directive: refuse
-//! early and by name), and the refusal shows under the grid.
+//! early and by name), and the refusal shows over the grid.
 //! Provenance: our own glue over the SolidCraft kit's grid; no HSMWorks
 //! material involved.
 
@@ -109,7 +109,7 @@ impl GridSource for Points<'_> {
             return Cow::Borrowed("");
         };
         match col {
-            0 => Cow::Owned(row_key(row + 1)),
+            0 => Cow::Owned((row + 1).to_string()),
             HEIGHT => Cow::Owned(shown(p.z)),
             RADIUS => Cow::Owned(shown(p.r)),
             _ => Cow::Borrowed(""),
@@ -157,8 +157,8 @@ fn apply(pts: &mut [SpunPoint], edits: &[Edit]) -> Result<(), String> {
     Ok(())
 }
 
-/// The last refusal of the grid of component `id`, shown under the grid
-/// until the next accepted edit.
+/// The last refusal of the grid of component `id`, shown over the grid
+/// until the next accepted edit or an Escape.
 pub(crate) fn refused(ctx: &Context, id: &str) -> Option<String> {
     ctx.data(|d| d.get_temp::<String>(refusal_key(id)))
 }
@@ -170,8 +170,9 @@ pub(crate) fn forget(ctx: &Context, id: &str) {
 }
 
 /// Draw the points of component `id`'s draft as the kit grid and apply
-/// what the user did to `pts` (view state; no command).
-pub(crate) fn show(ui: &mut Ui, id: &str, pts: &mut Vec<SpunPoint>) {
+/// what the user did to `pts` (view state; no command). Returns the cell
+/// still being typed in, if any: row key, column, text.
+pub(crate) fn show(ui: &mut Ui, id: &str, pts: &mut Vec<SpunPoint>) -> Option<(String, usize, String)> {
     let bin = ui.spacing().interact_size.y + ui.spacing().item_spacing.x * 2.0;
     let mut src = Points { pts: pts.as_slice(), bin, remove: None };
     let out = Grid::new(GRID).state(state(id)).compact().show(ui, &mut src);
@@ -179,6 +180,9 @@ pub(crate) fn show(ui: &mut Ui, id: &str, pts: &mut Vec<SpunPoint>) {
     let ctx = ui.ctx().clone();
     if let Some(why) = out.refused {
         ctx.data_mut(|d| d.insert_temp(refusal_key(id), why));
+    }
+    if out.cancelled.is_some() {
+        ctx.data_mut(|d| d.remove::<String>(refusal_key(id)));
     }
     if !out.edits.is_empty() {
         match apply(pts, &out.edits) {
@@ -194,7 +198,17 @@ pub(crate) fn show(ui: &mut Ui, id: &str, pts: &mut Vec<SpunPoint>) {
     if let Some(i) = remove {
         pts.remove(i);
         Grid::forget(&ctx, state(id));
+        return None;
     }
+    out.editing
+}
+
+/// Land the text of a cell still being typed in (Apply pressed before
+/// Enter), or why it is refused; the edit closes when it lands.
+pub(crate) fn commit_open(ctx: &Context, id: &str, pts: &mut [SpunPoint], (row, col, text): (String, usize, String)) -> Result<(), String> {
+    apply(pts, &[Edit::Set { row: RowRef::Existing(row), col, text }])?;
+    forget(ctx, id);
+    Ok(())
 }
 
 /// Open point `k`'s `col` cell (1 height, 2 radius) of component `id`

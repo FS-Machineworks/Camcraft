@@ -6,8 +6,9 @@
 //! value and changes nothing; Import model (STEP)… lands the model's
 //! outline in one undo step; the two buttons wait for a clean draft.
 //! #5960: the points are kit grid rows - a value typed into a cell lands
-//! in the draft (no command), bad text is refused by the cell's name, a
-//! row goes by its bin (never the two points on the axis), and the
+//! in the draft (no command), bad text is refused by the cell's name,
+//! Apply outline takes a value still being typed (or refuses it by name),
+//! a row goes by its bin (never the two points on the axis), and the
 //! editor's actions stay reachable at 1280 x 720.
 //! Gate map: covers ui::egui_app::tool_library_dialog, ui::state.
 //! Provenance: our own structural tests over the AccessKit tree and the
@@ -159,14 +160,19 @@ fn draft_points(h: &H) -> Vec<SpunPoint> {
 }
 
 /// Open point `k`'s cell in column `col` (1 height, 2 radius) as a
-/// double-click does, type `text` into it and press Enter.
-fn type_into(h: &mut H, k: usize, col: usize, text: &str) {
+/// double-click does and type `text` into it (no Enter).
+fn start_typing(h: &mut H, k: usize, col: usize, text: &str) {
     let ctx = h.ctx.clone();
     outline::grid::open_cell(&ctx, ID, k, col, String::new());
     h.run_steps(2);
     let name = if col == 1 { outline::height(k) } else { outline::radius(k) };
     library_window(h).get_by_role_and_label(Role::TextInput, &name).type_text(text);
     h.run_steps(1);
+}
+
+/// [`start_typing`], then Enter.
+fn type_into(h: &mut H, k: usize, col: usize, text: &str) {
+    start_typing(h, k, col, text);
     h.key_press(egui::Key::Enter);
     h.run_steps(2);
 }
@@ -207,6 +213,25 @@ fn a_point_row_goes_by_its_bin_and_the_axis_points_have_none() {
     let mut want = before;
     want.remove(1);
     assert_eq!(draft_points(&h), want, "the second point goes from the draft");
+}
+
+#[test]
+fn apply_takes_a_value_still_being_typed_or_refuses_it_by_name() {
+    let mut h = form("5960-pending");
+    click_window_button(&mut h, holder_form::EDIT_OUTLINE);
+    let (p0, n0) = (points(&h), done(&h));
+    start_typing(&mut h, 2, 2, "abc");
+    click_window_button(&mut h, outline::APPLY);
+    let msg = h.state().state.error_for(ErrorScope::Tool).map(str::to_owned).unwrap_or_default();
+    assert!(msg.contains("outline not changed") && msg.contains("Point 2 radius"), "{msg}");
+    assert_eq!((done(&h), points(&h)), (n0, p0.clone()), "a refused value lands nothing");
+    start_typing(&mut h, 2, 2, "21");
+    click_window_button(&mut h, outline::APPLY);
+    let err = h.state().state.error_for(ErrorScope::Tool).map(str::to_owned);
+    let mut want = p0;
+    want[1].r = 21.0;
+    assert_eq!(done(&h), n0 + 1, "one undo step (error {err:?})");
+    assert_eq!(points(&h), want, "the value being typed lands with Apply outline");
 }
 
 #[test]
