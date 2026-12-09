@@ -29,7 +29,6 @@ enum Act {
     LoadProfileDxf,
     Save { replace: bool },
     Insert(Box<CommandKind>),
-    Delete(String),
     /// Close the dialog and open the Stock page of this setup.
     OpenStock(String),
 }
@@ -187,7 +186,6 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         Some(Act::LoadProfileDxf) => state.load_profile_dxf_dialog(),
         Some(Act::Save { replace }) => state.save_fixtures_to_library(replace),
         Some(Act::Insert(cmd)) => state.pending.push_back(*cmd),
-        Some(Act::Delete(name)) => state.delete_library_entry(&name),
         Some(Act::OpenStock(setup)) => {
             // The same path as the browser's Stock row.
             state.fixture_lib = None;

@@ -42,7 +42,7 @@ pub(crate) fn closable(
 /// kit's faces: install them once per context.
 #[cfg(test)]
 fn test_theme(ctx: &Context) {
-    let done = Id::new("kit-window-test-theme");
+    let done = Id::unique("kit-window-test-theme");
     if ctx.data(|d| d.get_temp::<bool>(done)).is_none() {
         super::theme::apply(ctx);
         ctx.data_mut(|d| d.insert_temp(done, true));
