@@ -5,6 +5,10 @@
 //! again); an outline inside the bore the holder clamps is refused by the
 //! value and changes nothing; Import model (STEP)… lands the model's
 //! outline in one undo step; the two buttons wait for a clean draft.
+//! #5960: the points are kit grid rows - a value typed into a cell lands
+//! in the draft (no command), bad text is refused by the cell's name, a
+//! row goes by its bin (never the two points on the axis), and the
+//! editor's actions stay reachable at 1280 x 720.
 //! Gate map: covers ui::egui_app::tool_library_dialog, ui::state.
 //! Provenance: our own structural tests over the AccessKit tree and the
 //! command history; no HSMWorks material involved.
@@ -147,4 +151,67 @@ fn the_outline_buttons_wait_for_a_clean_draft() {
     let mut h = form("4390-dirty");
     draft(&mut h, |d| d.name = "Shrink 20 long".into());
     assert!(!button_enabled(&h, holder_form::EDIT_OUTLINE) && !button_enabled(&h, holder_form::IMPORT_STEP), "a field draft and an outline edit never mix");
+}
+
+/// The open editor's draft points.
+fn draft_points(h: &H) -> Vec<SpunPoint> {
+    outline::draft_points(&h.ctx, ID).unwrap_or_else(|| panic!("the outline editor is open"))
+}
+
+/// Open point `k`'s cell in column `col` (1 height, 2 radius) as a
+/// double-click does, type `text` into it and press Enter.
+fn type_into(h: &mut H, k: usize, col: usize, text: &str) {
+    let ctx = h.ctx.clone();
+    outline::grid::open_cell(&ctx, ID, k, col, String::new());
+    h.run_steps(2);
+    let name = if col == 1 { outline::height(k) } else { outline::radius(k) };
+    library_window(h).get_by_role_and_label(Role::TextInput, &name).type_text(text);
+    h.run_steps(1);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+}
+
+#[test]
+fn a_value_typed_into_a_point_cell_lands_in_the_draft_and_bad_text_is_refused_by_name() {
+    let mut h = form("5960-type");
+    click_window_button(&mut h, holder_form::EDIT_OUTLINE);
+    let n0 = done(&h);
+    let mut want = draft_points(&h);
+    type_into(&mut h, 2, 2, "17.5");
+    want[1].r = 17.5;
+    assert_eq!(draft_points(&h), want, "the typed radius lands in the draft");
+    assert_eq!(done(&h), n0, "a typed value is no command; Apply outline is");
+    type_into(&mut h, 2, 1, "abc");
+    let why = "Point 2 height: \"abc\" is not a length in mm";
+    assert!(super::super::structural::painted(&h).into_iter().any(|(t, _)| t.contains(why)), "the refusal names the cell");
+    assert_eq!(draft_points(&h), want, "a refused value changes nothing");
+    type_into(&mut h, 2, 2, "1200");
+    let off = "Point 2 radius must be from 0 to 1000 mm";
+    assert!(super::super::structural::painted(&h).into_iter().any(|(t, _)| t.contains(off)), "a value off the range is refused by name");
+    assert_eq!(draft_points(&h), want, "and changes nothing");
+    assert_eq!(done(&h), n0);
+}
+
+#[test]
+fn a_point_row_goes_by_its_bin_and_the_axis_points_have_none() {
+    let mut h = form("5960-bin");
+    click_window_button(&mut h, holder_form::EDIT_OUTLINE);
+    click_window_button(&mut h, outline::ADD);
+    h.run_steps(2);
+    let before = draft_points(&h);
+    let n = before.len();
+    assert!(n > 3, "Add point gives four points or more ({n})");
+    assert!(!shows(&h, &outline::grid::remove_label(1)) && !shows(&h, &outline::grid::remove_label(n)), "the points on the axis stay");
+    click_window_button(&mut h, &outline::grid::remove_label(2));
+    h.run_steps(2);
+    let mut want = before;
+    want.remove(1);
+    assert_eq!(draft_points(&h), want, "the second point goes from the draft");
+}
+
+#[test]
+fn the_outline_editor_actions_are_reachable_at_the_minimum_window() {
+    let mut h = form("5960-fit");
+    click_window_button(&mut h, holder_form::EDIT_OUTLINE);
+    super::super::fit_rule::reachable_at_min_window(&mut h, "holder outline editor", super::super::fit_rule::Room::Screen, &[outline::APPLY, outline::CANCEL, outline::ADD]);
 }

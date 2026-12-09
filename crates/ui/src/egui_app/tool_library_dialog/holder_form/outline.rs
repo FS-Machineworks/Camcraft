@@ -6,6 +6,7 @@
 //! the holder again in the same undo step. The outline must keep the
 //! steel the holder clamps (`ComponentGeometry::with_holder_outline`):
 //! a refusal names the value, and nothing is queued then.
+//! The points are rows of the SolidCraft kit `Grid` (#5960, `grid`).
 //! Frame cost (`crates/ui/AGENTS.md`): the check of the draft is kept for
 //! its input (`checks`); a still frame checks nothing.
 //! Provenance: our own editor over our own component geometry and
@@ -21,6 +22,9 @@ use camcraft_app::schema::DocumentComponent;
 use camcraft_app::spun::SpunPoint;
 
 use crate::state::{ComponentAction, ErrorScope, State};
+
+#[path = "outline_grid.rs"]
+pub(crate) mod grid;
 
 pub(crate) const APPLY: &str = "Apply outline";
 pub(crate) const CANCEL: &str = "Cancel outline";
@@ -41,17 +45,14 @@ pub(crate) fn checks() -> u64 {
     CHECKS.with(Cell::get)
 }
 
-/// The label of point `i` (from 1) and its height and radius inputs.
+/// The accessible names of point `i`'s (from 1) height and radius cells
+/// (the kit grid names a cell "{column}, {row}").
 pub(crate) fn height(i: usize) -> String {
-    format!("Point {i} height")
+    format!("{}, {}", grid::HEIGHT_HEAD, grid::row_key(i))
 }
 
 pub(crate) fn radius(i: usize) -> String {
-    format!("Point {i} radius")
-}
-
-fn remove(i: usize) -> String {
-    format!("Remove point {i}")
+    format!("{}, {}", grid::RADIUS_HEAD, grid::row_key(i))
 }
 
 fn key(id: &str) -> Id {
@@ -86,6 +87,13 @@ pub(crate) fn open(ctx: &Context, row: &DocumentComponent) {
 
 pub(crate) fn close(ctx: &Context, id: &str) {
     ctx.data_mut(|d| d.remove::<Vec<SpunPoint>>(key(id)));
+    grid::forget(ctx, id);
+}
+
+/// The open draft of `id` (tests).
+#[cfg(test)]
+pub(crate) fn draft_points(ctx: &Context, id: &str) -> Option<Vec<SpunPoint>> {
+    draft(ctx, id)
 }
 
 /// Change the open draft of `id` (tests: a value typed into a row).
@@ -116,12 +124,6 @@ fn check(row: &DocumentComponent, pts: &[SpunPoint]) -> Result<ComponentGeometry
     })
 }
 
-/// A point input with its own accessible name (two inputs share a row).
-fn named(r: egui::Response, name: &str) {
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, name));
-    r.on_hover_text(name);
-}
-
 /// A new point halfway along the last segment before the closing one.
 fn add_point(pts: &mut Vec<SpunPoint>) {
     let n = pts.len();
@@ -141,28 +143,11 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, row: &DocumentComponent) -> b
     };
     ui.label(RichText::new(HEADING).small().weak());
     ui.weak("height from the body's foot (the nose face) and radius, mm; the first and the last point stand on the axis");
-    let n = pts.len();
-    let mut drop = None;
-    egui::Grid::new(("holder_outline_points", &id)).num_columns(4).show(ui, |ui| {
-        for (i, p) in pts.iter_mut().enumerate() {
-            let k = i + 1;
-            ui.label(format!("Point {k}"));
-            let z = egui::DragValue::new(&mut p.z).speed(0.1).range(0.0..=1000.0).max_decimals(3);
-            named(ui.add(z), &height(k));
-            let r = egui::DragValue::new(&mut p.r).speed(0.1).range(0.0..=1000.0).max_decimals(3);
-            named(ui.add(r), &radius(k));
-            if i > 0 && i + 1 < n && n > 3 && ui.small_button("−").on_hover_text(remove(k)).clicked() {
-                drop = Some(i);
-            }
-            ui.end_row();
-        }
-    });
-    if let Some(i) = drop {
-        pts.remove(i);
-    }
+    grid::show(ui, &id, &mut pts);
     let checked = check(row, &pts);
-    if let Err(why) = &checked {
-        super::super::super::error_text::error_text(ui, super::super::super::colorvision::text_inks(ui, &state.world).error, why);
+    let ink = super::super::super::colorvision::text_inks(ui, &state.world).error;
+    for why in grid::refused(ui.ctx(), &id).into_iter().chain(checked.as_ref().err().cloned()) {
+        super::super::super::error_text::error_text(ui, ink, &why);
     }
     let (mut apply, mut cancel) = (false, false);
     ui.horizontal(|ui| {
