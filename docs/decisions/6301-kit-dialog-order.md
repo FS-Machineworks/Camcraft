@@ -27,8 +27,13 @@ for a named destructive button.
 of the file-changed prompt is not yet named with the file: its layout test
 in `tests/page_layout_windows.rs` is changed by open PRs #6153, #6284 and
 #6298. The saved cut recipe windows (`cut_recipe_dialog.rs`: Replace
-prompt, red text to the Issues card, Rename and Delete) wait for #6153,
-which changes that file. The dialogs that draw their own buttons (audit
+prompt, red text to the Issues card, Rename and Delete buttons) wait for
+#6153, which changes that file. This PR adds the library side now:
+`cut_recipe::rename` and `cut_recipe::remove` and the MCP tools
+`rename_cut_recipe` and `delete_cut_recipe`. A rename never replaces: a
+name that another recipe has is refused by name (`Exists`), and the new
+name is trimmed; an empty one is refused. Both are file edits with no
+undo step, as Save is. The dialogs that draw their own buttons (audit
 group E) are slice 2.
 
 **Cost to change.** Low: the order is the kit's; the label helper and the
