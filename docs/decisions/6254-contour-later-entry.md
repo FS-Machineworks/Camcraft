@@ -9,9 +9,11 @@ instead at (x, y) ...", a new tail of `entry_warn::STAND_IN_TAILS` that
 `is_stand_in_dive` reads) and the marker `STAND_IN_DIVE_NOTE`, so
 `entry_warnings` posts one `StandInDive` warning that counts them (#5730).
 This covers both paths of the issue: a later clipped piece of an avoid
-contour (asked entry: the level arm `p.links.arm(p.entry)`), and a ring
-after a keep-down link that failed its proof (asked entry: `p.entry` on the
-first level, the arm below it - as `ring_entry` reads it). The avoid
+contour, and a ring after a keep-down link that failed its proof. On both
+paths the asked entry is `p.entry` on the first level and the level arm
+`p.links.arm(p.entry)` below it, as `ring_entry` reads it: a level
+transition applies only from one level down to the next, so a Plunge
+transition does not make a first-level piece's plunge the asked entry. The avoid
 contour's failed wall arc now writes the same `entry:` note as the plain
 contour (`contour.rs`).
 

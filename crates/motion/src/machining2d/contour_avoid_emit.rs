@@ -116,7 +116,7 @@ pub(super) fn emit_band_avoid(
                 unclipped_last[li] = false;
                 for piece in pieces {
                     push_open_piece(
-                        b, &piece, z, hop_z, inside, tabbed, p, band, &legal_cut, &legal_entry,
+                        b, &piece, z, hop_z, inside, tabbed, rzi == 0, p, band, &legal_cut, &legal_entry,
                         &ko_cut, &ko_entry, &center_avoid, &cert_avoid, &m, &mut prior_at_z.1, &mut dives, &mut last_leads, sink,
                     )?;
                 }
@@ -140,7 +140,7 @@ pub(super) fn emit_band_avoid(
                     sink.clipped_any = true;
                     unclipped_last[li] = false;
                     push_open_piece(
-                        b, &seated, z, hop_z, inside, tabbed, p, band, &legal_cut, &legal_entry,
+                        b, &seated, z, hop_z, inside, tabbed, rzi == 0, p, band, &legal_cut, &legal_entry,
                         &ko_cut, &ko_entry, &center_avoid, &cert_avoid, &m, &mut prior_at_z.1, &mut dives, &mut last_leads, sink,
                     )?;
                     continue;
@@ -217,7 +217,7 @@ pub(super) fn emit_band_avoid(
                 sink.clipped_any = true;
                 unclipped_last[li] = false;
                 push_open_piece(
-                    b, &poly, z, hop_z, inside, tabbed, p, band, &legal_cut, &legal_entry,
+                    b, &poly, z, hop_z, inside, tabbed, rzi == 0, p, band, &legal_cut, &legal_entry,
                     &ko_cut, &ko_entry, &center_avoid, &cert_avoid, &m, &mut prior_at_z.1, &mut dives, &mut last_leads, sink,
                 )?;
                 continue;
