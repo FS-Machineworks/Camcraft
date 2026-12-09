@@ -1,4 +1,5 @@
-//! Save and apply recipes from the browser context menu.
+//! Save and apply recipes from the browser context menu and from
+//! Operations > Apply Cut Recipe…, in the kit Window (#5958).
 //! Provenance: our own dialog over CamCraft's recipe library and command.
 
 use std::path::PathBuf;
@@ -8,7 +9,7 @@ use camcraft_app::operation::SrcRef;
 use camcraft_app::{model, sketch};
 use egui::{Context, Id, ScrollArea, Ui};
 
-use crate::egui_app::{error_text, layout, window_chrome};
+use crate::egui_app::{error_text, kit_window, layout};
 use crate::state::{CommandKind, GeoPick, State, UiTarget};
 
 #[derive(Clone)]
@@ -122,21 +123,41 @@ fn operation_feature_pick(state: &State) -> Option<(SrcRef, String)> {
     Some((SrcRef::Selection(picks), label))
 }
 
-pub(super) fn window(ctx: &Context, state: &mut State) {
+/// The kit window's title of the save dialog (#5958).
+pub(in crate::egui_app) const SAVE_TITLE: &str = "Save as Cut Recipe";
+/// The kit window's title of the apply dialog (#5958).
+pub(in crate::egui_app) const APPLY_TITLE: &str = "Apply Cut Recipe";
+/// The body width in points; the kit sets the card width from it.
+const WIDTH: f32 = 360.0;
+
+pub(in crate::egui_app) fn window(ctx: &Context, state: &mut State) {
+    // Operations > Apply Cut Recipe… (the kit menu) asks through the state.
+    if std::mem::take(&mut state.cut_recipe_apply) {
+        open_apply(ctx, state);
+    }
     let Some(mut draft) =
         ctx.data_mut(|data| data.remove_temp::<Option<Dialog>>(draft_id()).flatten())
     else {
         return;
     };
     let _span = crate::frame_cost::span("browser/cut_recipe_dialog");
-    let mut response = window_chrome::modal(ctx, Id::unique("cut-recipe-dialog")).show(ctx, |ui| {
-        ui.set_width(360.0_f32.min(ctx.content_rect().width() * 0.8));
-        match &mut draft {
-            Dialog::Save(save) => draw_save(ui, save),
-            Dialog::Apply(apply) => draw_apply(ui, apply),
+    let id = Id::unique("cut-recipe-dialog");
+    let mut action = None;
+    // #5958: the kit Window draws the title row and its close. The save
+    // dialog holds a typed name, so only its title-row close drops it.
+    let closed = match &mut draft {
+        Dialog::Save(save) => {
+            kit_window::editor(ctx, id, ("settings", SAVE_TITLE), WIDTH, ("", None), |ui| {
+                action = draw_save(ui, save);
+            })
+            .0
         }
-    });
-    let close = match (&mut draft, response.inner.take()) {
+        Dialog::Apply(apply) => kit_window::closable(ctx, id, ("settings", APPLY_TITLE), WIDTH, |ui| {
+            action = draw_apply(ui, apply);
+        }),
+    };
+    let close = closed
+        || match (&mut draft, action) {
         (_, Some(Action::Cancel)) => true,
         (Dialog::Save(save), Some(Action::Save)) => save.submit(ctx, state),
         (Dialog::Apply(apply), Some(Action::Apply(src))) => {
@@ -150,7 +171,7 @@ pub(super) fn window(ctx: &Context, state: &mut State) {
             }
             true
         }
-        _ => response.should_close(),
+        _ => false,
     };
     if !close {
         ctx.data_mut(|data| data.insert_temp(draft_id(), Some(draft)));
@@ -158,7 +179,6 @@ pub(super) fn window(ctx: &Context, state: &mut State) {
 }
 
 fn draw_save(ui: &mut Ui, draft: &mut SaveDraft) -> Option<Action> {
-    layout::guide::modal_title(ui, "Save as Cut Recipe");
     let (label, enabled) = if let Some(recipe) = &draft.replace {
         ui.label(format!("Replace '{}' in the recipe library?", recipe.name));
         ("Replace", true)
@@ -218,7 +238,6 @@ impl SaveDraft {
 }
 
 fn draw_apply(ui: &mut Ui, draft: &mut ApplyDraft) -> Option<Action> {
-    layout::guide::modal_title(ui, "Apply Cut Recipe");
     match &draft.recipes {
         Ok(recipes) if recipes.is_empty() => {
             ui.label("The recipe library is empty.");

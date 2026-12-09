@@ -14,7 +14,7 @@ use super::{
     Event, Harness, Key, Modifiers, Queryable, ShellUi, SrcRef, TreeMenuTarget, click_viewport,
     model, shell_harness, vp_center,
 };
-use crate::egui_app::browser_pane::cut_recipe_dialog::set_test_library_path;
+use crate::egui_app::browser_pane::cut_recipe_dialog::{APPLY_TITLE, SAVE_TITLE, set_test_library_path};
 
 fn recipe_harness(tag: &str) -> (Harness<'static, ShellUi>, PathBuf) {
     let dir = std::env::temp_dir().join(format!(
@@ -38,10 +38,14 @@ fn from_context_menu(h: &mut Harness<'static, ShellUi>, row: &str, item: &str) {
     h.run();
 }
 
+/// The kit window (#5958) titled `title`: AccessKit role Window, labelled by its title.
+fn kit_window<'a>(h: &'a Harness<'static, ShellUi>, title: &str) -> Option<egui_kittest::Node<'a>> {
+    h.query_all_by_role(Role::Window).find(|n| n.accesskit_node().label().as_deref() == Some(title))
+}
+
 fn click_save_dialog_button(h: &mut Harness<'static, ShellUi>, label: &str) {
-    h.get_by_label("Save as Cut Recipe")
-        .parent()
-        .expect("recipe save dialog body")
+    kit_window(h, SAVE_TITLE)
+        .expect("the recipe save kit window")
         .get_by_role_and_label(Role::Button, label)
         .click();
     h.run();
@@ -288,5 +292,54 @@ fn saved_cut_recipe_menu_shows_refusal_without_creating_an_operation() {
         ["Contour1"]
     );
     assert_eq!(h.state().state.history.done_len(), history_before);
+    std::fs::remove_file(library).expect("remove the test library");
+}
+
+/// #5958: the save dialog is a kit Window; its title-row close drops the
+/// draft and writes no recipe and no command.
+#[test]
+fn saved_cut_recipe_save_dialog_is_a_kit_window_and_its_close_drops_the_draft() {
+    let (mut h, library) = recipe_harness("kit-close");
+    let history_before = h.state().state.history.done_len();
+    from_context_menu(&mut h, "Browser: Contour1", "Save as Cut Recipe");
+    enter_recipe_name(&mut h, "Dropped");
+    // The kit's close reads its word, not its catalog id (`ui.close`).
+    kit_window(&h, SAVE_TITLE)
+        .expect("the save dialog is a kit window")
+        .query_by_role_and_label(Role::Button, crate::egui_app::layout::KIT_CLOSE)
+        .expect("the kit title row's close button, named by the catalog")
+        .click();
+    h.run_steps(3);
+    assert!(kit_window(&h, SAVE_TITLE).is_none(), "the close button closes the window");
+    assert!(!library.exists(), "a closed draft saves no recipe");
+    assert_eq!(h.state().state.history.done_len(), history_before);
+}
+
+/// #5959: Operations > Apply Cut Recipe… in the kit menu opens the same
+/// kit window as the browser row, and its apply is one undoable command.
+#[test]
+fn operations_menu_apply_cut_recipe_opens_the_kit_window() {
+    let (mut h, library) = recipe_harness("menu");
+    let recipe = CutRecipe {
+        name: "Menu contour".into(),
+        tool: "EM-0600-4FL".into(),
+        material: None,
+        params: seed_params(OpType::Contour.ordinal()),
+    };
+    cut_recipe::add(&library, recipe.clone(), false).expect("fixture recipe");
+    assert!(kit_window(&h, APPLY_TITLE).is_none(), "closed at the start");
+    h.get_by_role_and_label(Role::Button, "Operations menu").click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, "Apply Cut Recipe…").click();
+    h.run_steps(3);
+    assert!(kit_window(&h, APPLY_TITLE).is_some(), "the menu row opens the kit window");
+    h.get_by_label(&recipe.name).click();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Apply to Stock").click();
+    h.run_steps(2);
+    let added = only_added_operation(&h);
+    assert_eq!(added.src, SrcRef::Stock);
+    assert_eq!(added.params, recipe.params);
+    assert!(kit_window(&h, APPLY_TITLE).is_none(), "an apply closes the window");
     std::fs::remove_file(library).expect("remove the test library");
 }

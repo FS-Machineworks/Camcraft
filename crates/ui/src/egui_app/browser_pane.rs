@@ -75,7 +75,6 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
     let pane = ui.min_rect();
     super::tree_menu::tree_menu(ui, state, pal, &drawn, &leaves);
     super::model_group_menu::tree_picker(ui, state, pal, &drawn, &leaves);
-    cut_recipe_dialog::window(ui.ctx(), state);
     if super::browser_tree::setup_hint_shown(state) {
         ui.add_space(8.0);
         // Wrap inside the card width, not the scroll area's virtual width.

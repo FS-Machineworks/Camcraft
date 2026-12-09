@@ -1915,6 +1915,8 @@ pub struct State {
     /// The kept operator-side arrow, built when its input changes (#2632).
     pub operator_side_cache: std::sync::Mutex<crate::operator_side::Cache>,
     pub operation_clipboard: Option<OperationClipboard>,
+    /// #3393: the menu asked for the cut recipe list. Ephemeral.
+    pub cut_recipe_apply: bool,
     /// Open and closed Browser rows by key (#5952). View state, never a command.
     pub browser_folds: solidcraft_ui_kit::browser::FoldMemory,
 
@@ -2598,6 +2600,7 @@ impl State {
             show_operator_side: true,
             operator_side_cache: std::sync::Mutex::default(),
             operation_clipboard: None,
+            cut_recipe_apply: false,
             browser_folds: solidcraft_ui_kit::browser::FoldMemory::default(),
             cam: Camera::default(),
             show_world_axes: true,
