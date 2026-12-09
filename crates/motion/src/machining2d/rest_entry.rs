@@ -113,10 +113,10 @@ pub(super) fn refuse_stock(entry: &RestEntry, g: Guards) -> Result<(), GenError>
     if g.stock && entry.stale {
         return Err(GenError::Invalid(REST_ENTRY_STALE.into()));
     }
-    if g.depth {
-        if let Some((z, to)) = entry.unsupported {
-            return Err(GenError::Invalid(unsupported_depth(z, to)));
-        }
+    if g.depth
+        && let Some((z, to)) = entry.unsupported
+    {
+        return Err(GenError::Invalid(unsupported_depth(z, to)));
     }
     Ok(())
 }
@@ -229,8 +229,7 @@ fn best_seat(
     let mut best: Option<(f64, usize, Point2)> = None;
     let closed = closed_pass(pass);
     let pts = if closed { &pass[..pass.len() - 1] } else { pass };
-    for idx in 0..n_vert {
-        let v = pass[idx];
+    for (idx, &v) in pass.iter().enumerate().take(n_vert) {
         let mut nearest: Option<(f64, Point2)> = None;
         for &q in spots {
             let d = dist(q, v);
@@ -244,10 +243,10 @@ fn best_seat(
             }
             nearest = Some((d, q));
         }
-        if let Some((d, q)) = nearest {
-            if best.as_ref().is_none_or(|(bd, _, _)| d < *bd) {
-                best = Some((d, idx, q));
-            }
+        if let Some((d, q)) = nearest
+            && best.as_ref().is_none_or(|(bd, _, _)| d < *bd)
+        {
+            best = Some((d, idx, q));
         }
     }
     best.map(|(_, idx, q)| (idx, q))
