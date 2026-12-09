@@ -260,6 +260,18 @@ pub fn groups(raw: &Value) -> Vec<FieldGroup> {
     }
     out.push(g.group);
 
+    let declared = raw.pointer("/general/kind").and_then(Value::as_str).and_then(Kind::from_word);
+    let kind = declared.or_else(|| super::parse_mch(&raw.to_string()).ok().map(|m| super::kind(Some(&m))));
+    if kind.is_some_and(camcraft_post::machine::marking_head::sheet_kind) {
+        let mut g = Grid::new(raw, "Marking head");
+        let both = s("tooling.marking_head");
+        g.add(s("Marking head X offset"), s("tooling.marking_head.dx"), s("/tooling/marking_head/dx"), N, &[both.clone(), s("tooling.marking_head.dx")]);
+        g.add(s("Marking head Y offset"), s("tooling.marking_head.dy"), s("/tooling/marking_head/dy"), N, &[both.clone(), s("tooling.marking_head.dy")]);
+        g.add(s("Marking head on M-code"), s("tooling.marking_head.on_code"), s("/tooling/marking_head/on_code"), N, &[both.clone(), s("tooling.marking_head.on_code")]);
+        g.add(s("Marking head off M-code"), s("tooling.marking_head.off_code"), s("/tooling/marking_head/off_code"), N, &[both, s("tooling.marking_head.off_code")]);
+        out.push(g.group);
+    }
+
     let mut g = Grid::new(raw, "Coolant codes");
     let mut lists: Vec<String> = heads.iter().map(|h| format!("{h}/tool_station/coolants")).collect();
     lists.push(s("/tooling/coolants"));

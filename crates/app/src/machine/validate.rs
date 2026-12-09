@@ -123,6 +123,7 @@ pub fn validate_text(text: &str) -> Vec<Refusal> {
     }
     // #828: the spindle mount and default holder, each refusal by name.
     out.extend(super::tooling_refusals(&v).into_iter().map(|(key, rule)| Refusal::new(key, rule)));
+    marking_head(&v, &mut out);
     required_by_kind(&v, text, &axes, &mut out);
     // Anything the reader still refuses that no rule above named (it
     // should be none - the reader's refusals are covered by name).
@@ -132,6 +133,27 @@ pub fn validate_text(text: &str) -> Vec<Refusal> {
         out.push(Refusal::new("file", e.trim_start_matches("machine file: ").to_owned()));
     }
     out
+}
+
+fn marking_head(v: &Value, out: &mut Vec<Refusal>) {
+    use camcraft_post::machine::marking_head::{sheet_kind, MarkingHead, KEY};
+    let Some(block) = v.pointer("/tooling/marking_head").filter(|b| !b.is_null()) else {
+        return;
+    };
+    let declared = v.pointer("/general/kind").and_then(Value::as_str).and_then(Kind::from_word);
+    if declared.is_some_and(|k| !sheet_kind(k)) {
+        out.push(Refusal::new(KEY, "only a plasma, waterjet or laser machine states a marking head"));
+        return;
+    }
+    match serde_json::from_value::<MarkingHead>(block.clone()) {
+        Ok(head) => {
+            if let Some(msg) = head.refusal() {
+                let (key, rule) = msg.split_once(": ").unwrap_or((KEY, &msg));
+                out.push(Refusal::new(key, rule));
+            }
+        }
+        Err(why) => out.push(Refusal::new(KEY, why.to_string())),
+    }
 }
 
 fn general(v: &Value, out: &mut Vec<Refusal>) {
