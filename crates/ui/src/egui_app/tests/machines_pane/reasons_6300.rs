@@ -6,10 +6,10 @@
 //! Gate map: covers ui::egui_app::machines_pane, ui::egui_app::machine_file_editor
 //! and ui::egui_app::issues_card (machine_reasons).
 
-use super::super::issues_card::rows::{collect, Level};
-use super::super::machine_file_editor::{MachineFileEditor, SAVE_FAILED};
-use super::super::machines_pane::{CANNOT_ASSIGN, OPEN_FAILED};
-use super::*;
+use super::super::super::issues_card::rows::{collect, Level};
+use super::super::super::machine_file_editor::{MachineFileEditor, SAVE_FAILED};
+use super::super::super::machines_pane::{CANNOT_ASSIGN, OPEN_FAILED};
+use super::super::*;
 use camcraft_app::machine::library::MachineEntry;
 
 const BAD: &str = r#"{

@@ -17,6 +17,8 @@ use super::*;
 mod assign;
 #[path = "machines_pane/order.rs"]
 mod order;
+#[path = "machines_pane/reasons_6300.rs"]
+mod reasons_6300;
 
 fn blank_harness() -> Harness<'static, ShellUi> {
     harness_with_user_dir(None)
