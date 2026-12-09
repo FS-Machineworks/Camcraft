@@ -28,14 +28,20 @@ const ROW: &str = "row-ext-Parallel block";
 fn dialog(kind: ProfileKindChoice) -> H {
     let mut st = State::new();
     st.pending.push_back(CommandKind::ProfileFixtureDialog(String::new()));
+    // The kit's fonts take effect from the second frame.
+    let mut themed = false;
     let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(
-        |ui, st: &mut State| {
+        move |ui, st: &mut State| {
+            if !themed {
+                theme::apply(ui.ctx());
+                themed = true;
+                return;
+            }
             st.drain_actions();
             crate::egui_app::fixture_library_dialog::window(ui.ctx(), st);
         },
         st,
     );
-    theme::apply(&h.ctx);
     h.run();
     with_mut(&mut h, |d| {
         d.kind = kind;
@@ -247,14 +253,19 @@ fn row_harness() -> H {
         depth: 15.0,
     };
     st.pending.push_back(CommandKind::InsertProfileFixture { setup: None, name: "Parallel block".into(), profile, pos: [0.0; 3], yaw_deg: 0.0 });
+    let mut themed = false;
     let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(
-        |ui, st: &mut State| {
+        move |ui, st: &mut State| {
+            if !themed {
+                theme::apply(ui.ctx());
+                themed = true;
+                return;
+            }
             st.drain_actions();
             egui::ScrollArea::vertical().show(ui, |ui| crate::egui_app::pages::fixtures_section(ui, st, None));
         },
         st,
     );
-    theme::apply(&h.ctx);
     h.run_steps(3);
     h
 }

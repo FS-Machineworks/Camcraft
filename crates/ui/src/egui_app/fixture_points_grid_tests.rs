@@ -14,7 +14,8 @@ fn spun() -> Vec<SpunPoint> {
 }
 
 fn tick(ctx: &Context) {
-    let _ = ctx.run_ui(egui::RawInput::default(), |_| {});
+    // The textures delta must be taken (egui panics when it is dropped).
+    ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
 }
 
 #[test]
