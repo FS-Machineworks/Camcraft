@@ -154,13 +154,8 @@ impl core::fmt::Display for Warning {
                 "{}, from move {at} (the post is not held: the cut is verified)",
                 super::entry_advice(*entry, *inside)
             ),
-            Warning::EntryStandIn { at, entries } => write!(
-                f,
-                "Pass starts at: the selected entry did not fit at {entries} pass start{} in material, from move {at}: \
-                 a stand-in entry is used there, and the notes name each one - set the stock so that an Arc entry can \
-                 start in the air outside it, or use a smaller stepover (the post is not held: the cut is verified)",
-                if *entries == 1 { "" } else { "s" }
-            ),
+            Warning::EntryStandIn { at, entries } => f.write_str(&super::entry_advice::stand_in(*at, *entries)),
+            Warning::StandInDive { at, dives } => f.write_str(&super::entry_advice::stand_in_dive(*at, *dives)),
             Warning::CenterCutPlunge { at } => write!(
                 f,
                 "move {at}: a tool that is not centre-cutting plunges into stock that the cuts before it left standing - \

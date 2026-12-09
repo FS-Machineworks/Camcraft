@@ -34,7 +34,7 @@ issues = [4555, 4615, 4636, 4556, 4557, 4629, 4648, 4652, 4800, 4619, 4679, 4745
 id = "pathkernel-2d-m2"
 name = "2D safety defects"
 goal = "No open 2D defect can post a gouge, a plunge into solid or a wrong depth."
-issues = [5640, 5730, 5784, 5821, 3323, 5619, 5613, 3926, 2032, 4559, 4570, 4272, 4300, 3292, 1929, 2269]
+issues = [5640, 5730, 5784, 5821, 3323, 5619, 5613, 3926, 2032, 4559, 4570, 4272, 4300, 3292, 1929, 2269, 6233, 6234]
 
 [[area.milestone]]
 id = "pathkernel-2d-m3"
@@ -290,7 +290,7 @@ issues = [5617, 5678, 5442, 1950, 3902, 1892]
 id = "3d-milling-m4"
 name = "3D quality"
 goal = "Fewer extra levels and laps, logged fallbacks, faster finishing."
-issues = [5445, 5446, 3621, 3877, 1851, 6, 3624, 3634, 2467, 5591, 3511, 3512, 4671, 2743, 3760, 2371, 5837, 5864, 5865]
+issues = [5445, 5446, 3621, 3877, 1851, 6, 3624, 3634, 2467, 5591, 3511, 3512, 4671, 2743, 3760, 2371, 5837, 5864, 5865, 5875]
 
 [[area.milestone]]
 id = "3d-milling-m5"
@@ -587,7 +587,7 @@ issues = [5153, 5344, 5346, 5720, 5648, 5279, 5368, 5420, 5480, 5844]
 id = "release-process-m2"
 name = "Red gates and broken releases"
 goal = "Release files and gates are green and honest."
-issues = [5832, 5833, 4730, 5727, 5655, 3601, 1690, 3163, 5836]
+issues = [5832, 5833, 4730, 5727, 5655, 3601, 1690, 3163, 5836, 6084]
 
 [[area.milestone]]
 id = "release-process-m3"

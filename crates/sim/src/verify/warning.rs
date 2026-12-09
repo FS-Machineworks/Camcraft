@@ -187,6 +187,10 @@ pub enum Warning {
     /// stock at a pass start that no earlier cut cleared, from the first
     /// cut at `at`. Advisory: the entry is the user's and is verified.
     PlungeIntoStock { at: usize },
+    /// #5730: a planar ladder (not start-side) where the selected entry did
+    /// not fit at `dives` levels, from the first cut at `at`: a named axial
+    /// dive into the stock at the plunge feed stood in. Advisory (verified).
+    StandInDive { at: usize, dives: usize },
     /// #5681: the feed plunge at move `at` of a tool that is not
     /// centre-cutting goes down into stock that the cuts before it left
     /// standing (law (d4), [`super::thin_stock`]). It holds the post: the
@@ -218,6 +222,7 @@ impl Warning {
                 | Warning::EntryNotRecommended { .. }
                 | Warning::EntryStandIn { .. }
                 | Warning::PlungeIntoStock { .. }
+                | Warning::StandInDive { .. }
                 | Warning::EngagementExceeded { .. })
     }
 
