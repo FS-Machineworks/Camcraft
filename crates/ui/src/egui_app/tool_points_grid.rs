@@ -15,7 +15,7 @@
 use std::borrow::Cow;
 
 use egui::{Color32, Context, Id, Ui};
-use solidcraft_ui_kit::{CellKind, Edit, Grid, GridColumn, GridSource, RowRef, bin_button, plus_button};
+use solidcraft_ui_kit::{CellKind, Edit, Grid, GridColumn, GridSource, RowRef, bin_button};
 
 use camcraft_app::spun::SpunPoint;
 use camcraft_app::units::{self, Unit};
@@ -31,6 +31,8 @@ const ACTIONS: usize = 4;
 
 /// The table's width: about the side view's below it (`tool_profile_page`).
 const WIDTH: f32 = 280.0;
+/// The point number column: two digits and the cell's insets.
+const NUMBER_W: f32 = 28.0;
 
 /// The column headings of the three value columns.
 pub(crate) const HEIGHT_HEAD: &str = "Height";
@@ -110,7 +112,7 @@ impl GridSource for Points<'_> {
             }
         };
         vec![
-            GridColumn::new("point", "#", 0.0, CellKind::ReadOnly),
+            GridColumn::new("point", "#", 0.0, CellKind::ReadOnly).min_content_width(NUMBER_W),
             value("height", HEIGHT_HEAD),
             value("radius", RADIUS_HEAD),
             value("arc", ARC_HEAD),
@@ -162,7 +164,14 @@ impl GridSource for Points<'_> {
         let r = ui.add_enabled_ui(on, |ui| {
             ui.horizontal(|ui| {
                 let bin = bin_button(ui, &remove_label(row + 1));
-                let plus = (!last).then(|| plus_button(ui, &insert_label(row + 1)));
+                // The kit's "plus" glyph is not in this app's icon set: a
+                // plain "+" button, named for its row (as before, #2007).
+                let plus = (!last).then(|| {
+                    let label = insert_label(row + 1);
+                    let r = ui.add(egui::Button::new("+").small()).on_hover_text(&label);
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
+                    r
+                });
                 (bin, plus)
             })
             .inner
