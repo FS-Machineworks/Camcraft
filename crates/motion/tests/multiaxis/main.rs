@@ -3,6 +3,7 @@
 //! header and coverage paragraph, which the gate reads through this file.
 
 mod base_notes;
+mod deburr_loop_credit;
 mod multiaxis;
 mod multiaxis_avoid;
 mod multiaxis_rough;
@@ -14,6 +15,7 @@ mod rotary_dflat;
 mod rotary_links;
 mod rotary_offset;
 mod rotary_offset_allowance;
+mod rotary_seam_cut;
 mod rotary_zigzag_rings;
 mod ruling;
 mod swarf_pose_continuity;
