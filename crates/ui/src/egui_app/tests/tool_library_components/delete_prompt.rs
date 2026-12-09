@@ -8,7 +8,6 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 
 use super::super::tool_library_editor::{H, click_window_button, library_window};
-use super::super::*;
 use super::{done, lib_dir, lib_file, open_library, pick, shell, shows, user_holder};
 use crate::egui_app::tool_library_dialog::components;
 use camcraft_app::component_library::store;
