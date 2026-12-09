@@ -176,3 +176,51 @@ fn a_level_the_program_ahead_cleared_counts_as_cut_beside_the_model() {
     assert!(path.notes.iter().any(|n| n.starts_with(SKIPPED_LEVELS)), "Z -10 is named skipped: {:?}", path.notes);
     assert!(!path.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)), "{:?}", path.notes);
 }
+
+/// #6124: a level beside the model whose cuts the "Do not touch" items
+/// blocked cut nothing, so it does not count as covered: with one deeper
+/// level too narrow for the tool the run still names that no level beside
+/// the model was cut (next to its own "Do not touch" note).
+#[test]
+fn a_level_do_not_touch_blocked_does_not_count_as_covered() {
+    use camcraft_motion::machining3d::{NO_LEVEL_ON_MODEL, SKIPPED_LEVELS, pocket3d_avoid};
+    use camcraft_motion::tools::ToolGeom;
+    use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
+    // As in the masked case: room beside the model at Z -6 and -8, a 6 mm
+    // strip at Z -10; a protected block fills Z -20 .. -5.5 across the area.
+    let mut facets = box_facets([-20.0, -20.0, -20.0], [-4.0, 20.0, -5.0]);
+    facets.extend(box_facets([-4.0, -20.0, -20.0], [4.0, 20.0, -9.0]));
+    let p = Pocket3DParams { stepdown: 2.0, ..params() };
+    let cutter = Cutter::flat(&ToolGeom {
+        radius: 4.0,
+        nose_radius: 0.0,
+        flute_len: 20.0,
+        shank_radius: 4.0,
+        shank_len: 20.0,
+        holder_radius: 12.0,
+        holder_len: 20.0,
+    });
+    let item = AvoidItem { label: "shield".into(), tris: box_facets([-12.0, -12.0, -20.0], [12.0, 12.0, -5.5]), edges: vec![] };
+    let spec = AvoidSpec { items: vec![item], cutter, clearance: 0.5 };
+    let path = pocket3d_avoid(&facets, &boundary(), &p, false, false, None, &spec).unwrap_or_else(|e| panic!("the levels above cut: {e}"));
+    assert!(path.notes.iter().any(|n| n.starts_with("Do not touch")), "Z -6 and -8 are blocked: {:?}", path.notes);
+    assert!(path.notes.iter().any(|n| n.starts_with(SKIPPED_LEVELS)), "Z -10 is named skipped: {:?}", path.notes);
+    assert!(path.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)), "{:?}", path.notes);
+}
+
+/// #6124: a level the model fills cut nothing, so it does not count as
+/// covered: levels too narrow beside the model above it still name that no
+/// level beside the model was cut.
+#[test]
+fn a_level_the_model_fills_does_not_count_as_covered() {
+    use camcraft_motion::machining3d::NO_LEVEL_ON_MODEL;
+    // The 6 mm strip beside the model at Z -6 and -8, and a slab under the
+    // whole boundary up to Z -9 (it fills Z -10).
+    let mut facets = box_facets([-20.0, -20.0, -20.0], [4.0, 20.0, -5.0]);
+    facets.extend(box_facets([4.0, -20.0, -20.0], [20.0, 20.0, -9.0]));
+    let p = Pocket3DParams { stepdown: 2.0, ..params() };
+    for result in [pocket3d(&facets, &boundary(), &p), pocket3d_offset(&facets, &boundary(), &p)] {
+        let path = result.unwrap_or_else(|e| panic!("the levels above the model cut: {e}"));
+        assert!(path.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)), "{:?}", path.notes);
+    }
+}

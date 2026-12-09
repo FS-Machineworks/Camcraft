@@ -155,14 +155,20 @@ fn a_thin_margin_round_part_is_roughed_at_every_level() {
 /// parts standing all round past the stock, so the footprint cannot grow
 /// past the stock.
 fn walled_world() -> World {
+    walled(cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, PART_TOP)), 32.0)
+}
+
+/// `part` in a square stock `side` mm across, the other parts all round
+/// from 16 mm off its axis.
+fn walled(part: Mesh, side: f64) -> World {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, PART_TOP))));
+    h.execute(&world, ImportModel::from_mesh("part", part));
     let walls = [([16.0, -40.0], [40.0, 40.0]), ([-40.0, -40.0], [-16.0, 40.0]), ([-16.0, 16.0], [16.0, 40.0]), ([-16.0, -40.0], [16.0, -16.0])];
     for (k, (lo, hi)) in walls.iter().enumerate() {
         h.execute(&world, ImportModel::from_mesh(&format!("wall{k}"), cube(Point3::new(lo[0], lo[1], 0.0), Point3::new(hi[0], hi[1], PART_TOP))));
     }
-    let stock = StockShape::Box { dx: 32.0, dy: 32.0, dz: STOCK_TOP };
+    let stock = StockShape::Box { dx: side, dy: side, dz: STOCK_TOP };
     h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
     for name in [TOOL, BALL] {
         let tool = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog");
@@ -245,4 +251,21 @@ fn stock_flush_with_the_part_cuts_above_it_and_reads_ok_with_the_note() {
     let (path, _) = run(&world, &o).unwrap_or_else(|e| panic!("stock flush with the part reads ok: {e}"));
     assert!(path.notes.iter().any(|n| n.starts_with(camcraft_app::machining3d::NO_LEVEL_ON_MODEL)), "{:?}", path.notes);
     assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed), "the stock above the block is cut");
+}
+
+/// The counted review's case: a 30 mm block on a 32 mm flange (Z 0 to 4)
+/// in 34 mm stock, the other parts flush with the flange. Every level
+/// beside the block is too narrow, and the flange fills the lowest one:
+/// a filled level cut nothing, so the op still refuses by name.
+#[test]
+fn a_flanged_block_whose_lowest_level_the_flange_fills_still_refuses() {
+    let mut f = cube(Point3::new(-16.0, -16.0, 0.0), Point3::new(16.0, 16.0, 4.0)).facets.to_vec();
+    f.extend(cube(Point3::new(-15.0, -15.0, 4.0), Point3::new(15.0, 15.0, PART_TOP)).facets.iter().cloned());
+    let mut o = op(SrcRef::Entity("part".into()), rough(PocketStrategy::OffsetRings), AreaControls::default());
+    o.tool = TOOL.into();
+    let err = match run(&walled(Mesh::from_facets(f), 34.0), &o) {
+        Err(e) => e,
+        Ok((path, _)) => panic!("a flanged block cut only above must not read ok (notes {:?})", path.notes),
+    };
+    assert!(err.contains(camcraft_app::machining3d::NO_LEVEL_ON_MODEL), "{err}");
 }

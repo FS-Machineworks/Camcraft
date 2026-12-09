@@ -69,32 +69,22 @@
   first where it applies.
 
 **Which levels count as covered.** A level that meets the model counts
-as covered unless the tool-fit law skips it as too narrow. This includes
-a level the Trochoidal method cut, a level the program ahead already
-cleared (the mask leaves no centre), and a level the model fills. It
-also includes a level whose cuts the "Do not touch" items blocked; that
-level carries its own note. None of these gives the note
-(`a_trochoidal_run_that_cut_beside_the_model_is_not_named_uncut`,
-`a_level_the_program_ahead_cleared_counts_as_cut_beside_the_model`).
-`tool_fit::Skipped` keeps this record: the ladder hands it each level's
-target (`read`) and each skipped level (`level`).
+as covered only on a positive event: a pass cut there, the Trochoidal
+method cut it, or the program ahead had already cleared it (the mask
+leaves no centre). Any other exit of the level loop cuts nothing beside
+the model and covers nothing. That includes a level the model fills, a
+level whose cuts the "Do not touch" items blocked, and a plan with no
+pass. These pins hold it:
+- `a_trochoidal_run_that_cut_beside_the_model_is_not_named_uncut`
+- `a_level_the_program_ahead_cleared_counts_as_cut_beside_the_model`
+- `a_level_the_model_fills_does_not_count_as_covered`
+- `a_level_do_not_touch_blocked_does_not_count_as_covered`
+- `a_flanged_block_whose_lowest_level_the_flange_fills_still_refuses`
+- the unit test in `tool_fit`
 
-**Multi-Axis Rough notes.** The axis stamping (`multiaxis::stamp_axes`)
-built a new path and dropped the ladder's notes. Multi-Axis Rough
-therefore never named its skipped levels, and the refusal could not see
-them. `multiaxis_rough_prev` now carries the ladder's notes in front of
-its own. They are status text only: no move changes.
-
-**What is refused, and what is not.** The refusal fires only when every
-level that meets the model is skipped and no level beside it cut. A
-partial skip, where some levels beside the model cut and some are too
-narrow, keeps the #4739 note and reads ok, as before. Every whole-model
-3D Pocket ladder reaches this law: Offset rings, Waterline, the offset
-shells, the rest leg's coarse ladder, Trochoidal, Adaptive (both plans),
-the predrilled, picked-start and Do-not-touch ladders, and Multi-Axis
-Rough. Rotary Offset unwraps each level into the same ladder, but its
-stock beside the model has to be read in the unwrapped frame. It is
-#6168, a follow-up.
+`tool_fit::Skipped` keeps the record. The ladder hands it each level's
+target (`read`), each skipped level (`level`) and each positive event
+(`cut_at`, `cut_if`).
 
 **File sizes.** `stamp.rs`, `generate.rs` and `ladder.rs` were already
 over the 400-line limit, and none of them grows in this PR:
@@ -102,8 +92,9 @@ over the 400-line limit, and none of them grows in this PR:
   call line in `stamp_full` is offset by joining a two-line comment.
 - `open_footprint` returns the stock-beside flag, and `uncut_beside`
   runs in the existing `Ok(path)` arm.
-- In the ladder only two existing lines change: `Skipped::new(footprint)`
-  and `narrow.read(level_target(...))`.
+- In the ladder only five existing lines change. They hand the level
+  record to `tool_fit::Skipped` (`new`, `read`, `cut_if` twice, `cut_at`),
+  and no line is added.
 
 **Known limit.** `stock_beside` reads the stock outline, not what earlier
 operations left. A whole-model pocket that runs after a contour has cleared

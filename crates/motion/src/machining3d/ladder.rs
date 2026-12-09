@@ -204,14 +204,14 @@ pub(super) fn ladder(
             None => (None, center),
             Some(dex) => ((!holes.is_empty()).then(|| center.clone()), mask_center(center, dex, z, r)?),
         };
-        if center.is_empty() {
+        if narrow.cut_if(center.is_empty()) { // #6124: cleared by the program ahead
             masked_empty = true;
             continue;
         }
         // The level's plan: the strategy's tiling, or the HSM plan
         // (M11.4, `hsm`) - whose entry bore the level's params carry.
         // #871: a part-way refusal hands back the levels so far.
-        if tr.level(&mut b, &center, p, z, hop_z).map_err(|e| e.with_ghost_moves(b.moves()))? {
+        if narrow.cut_if(tr.level(&mut b, &center, p, z, hop_z).map_err(|e| e.with_ghost_moves(b.moves()))?) {
             continue;
         }
         let mut lp = hsm::plan_level(&mut b, &center, p, z, hop_z, rest.is_some(), shell, seam, stock)
@@ -331,7 +331,7 @@ pub(super) fn ladder(
             sm.descent(dove, z, p.tool_diameter)?;
             level_seam::columns(&[moved.as_slice(), dove.as_slice()].concat(), |q| lvl.tip(q, 0.0), r, p.clearance_z, facets)?;
         }
-        last_z = Some(z);
+        last_z = Some(narrow.cut_at(z)); // #6124: a level that cut
         lvl.tz = p.clearance_z;
         lvl.kept = false;
         walk_pass(&mut b, first_pass, &lvl, 0, /*skip_first=*/ true);
