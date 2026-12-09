@@ -103,7 +103,8 @@ pub(super) fn body(
         });
     }
     ui.add_space(4.0);
-    egui::ScrollArea::vertical().max_height(180.0).show(ui, |ui| match d.kind {
+    // #5960: the kit rows are taller than the old ones; 180 hid "Add point".
+    egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| match d.kind {
         ProfileKindChoice::Spun => spun_points_editor(ui, u, "profile-dlg-spun", &mut d.spun_points),
         ProfileKindChoice::Extruded => {
             extruded_points_editor(ui, u, "profile-dlg-ext", &mut d.extrude_points)
