@@ -137,7 +137,11 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
             let count = st.warning_count_text();
             let tail = if count.is_empty() { String::new() } else { format!(" \u{b7} {count}") };
             let facts = format!("{} moves cached, not current{tail}", st.moves);
-            row(Level::Stale, format!("{name} is stale: {why}. The old path shows as not current ({facts})."), Fix::Regenerate(name))
+            // #6185: the band is the word alone; the warning lines and the
+            // struck-fixture lines that it showed follow the cause here.
+            let lines = super::super::op_page::status_text(state, &name).2;
+            let more: String = lines.iter().map(|l| format!("\n{l}")).collect();
+            row(Level::Stale, format!("{name} is stale: {why}. The old path shows as not current ({facts}).{more}"), Fix::Regenerate(name))
         }
         Word::Review if st.warnings > 0 => {
             row(Level::Review, format!("{name} has {} to review.", st.warning_count_text()), Fix::Open(name))
@@ -242,6 +246,8 @@ impl Counts {
         c
     }
 
+    /// The counts of a fresh collect (tests; the pill reuses its own rows).
+    #[cfg(test)]
     pub(crate) fn of(state: &State) -> Self {
         Self::from_rows(&collect(state))
     }

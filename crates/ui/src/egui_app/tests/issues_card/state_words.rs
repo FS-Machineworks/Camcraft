@@ -84,3 +84,27 @@ fn the_pill_description_and_focus_carry_the_card_text() {
     let first = rows_of(&h)[0].cause.clone();
     assert!(h.query_by_label_contains(&first).is_some(), "focus shows the tooltip");
 }
+
+/// The band is the word alone, so the warning lines and the struck-fixture
+/// lines that it used to hold are in the card's Stale row.
+#[test]
+fn the_stale_card_row_keeps_the_warning_lines_of_the_band() {
+    let (h, _why, _sub, _line) = stale_case();
+    let lines = crate::egui_app::op_page::status_text(&h.state().state, "Contour1").2;
+    assert!(!lines.is_empty(), "the seed's stale path has warning lines");
+    let row = rows_of(&h).into_iter().find(|r| r.level == Level::Stale).expect("a stale row");
+    for l in &lines {
+        assert!(row.cause.contains(l.as_str()), "the card keeps: {l}");
+    }
+}
+
+/// The pill tooltip stops at 8 lines and says how many more there are.
+#[test]
+fn the_pill_tooltip_is_capped_in_lines() {
+    let many = (0..20).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
+    let cut = issues_tip::capped(&many);
+    assert_eq!(cut.lines().count(), 9, "8 lines and the rest note: {cut}");
+    assert!(cut.ends_with("and 12 more"), "{cut}");
+    let few = "a\nb";
+    assert_eq!(issues_tip::capped(few), few);
+}

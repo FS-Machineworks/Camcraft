@@ -21,8 +21,14 @@ Stale row of the Issues card, with the reason, and so in the pill tooltip.
   (`workspace/issues_tip.rs`). Its text is the cause of each card row, one to
   a line, and the AccessKit description carries the same text, so keyboard
   focus shows it. Dropped: a second text source for the tooltip.
-- The Fixtures page keeps its own "Collision: <detail>" line. The page is not
-  a row or a band. Changing it is a follow-up if the owner wants it.
+- The Fixtures page line says "Collision: box only" (the word). The reason is
+  in the Issues card.
+- The Stale band no longer holds its warning and struck-fixture lines. They
+  follow the cause in the card's Stale row.
+- The pill tooltip stops at 8 lines ("...and N more") and wraps at a fixed
+  width. The AccessKit description keeps the whole text.
+- A fixture judged by its box is a Note row, so the pill no longer reads "No
+  issues" while such a fixture stands.
 
 **Cost to change later:** small. The words are in `MeshState::label()` and
 the band sub line. The reasons are in `issues_card/rows.rs`.

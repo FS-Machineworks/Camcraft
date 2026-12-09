@@ -21,6 +21,23 @@ pub(crate) fn text(rows: &[IssueRow]) -> String {
     rows.iter().map(|r| r.cause.as_str()).collect::<Vec<_>>().join("\n")
 }
 
+/// The most lines that the hover tooltip shows (#6185): a project with many
+/// issues gets "...and N more" and never a tooltip taller than the view.
+const MAX_LINES: usize = 8;
+/// The widest the tooltip grows, in points: a long line wraps.
+const MAX_WIDTH: f32 = 420.0;
+
+/// `tip` cut to `MAX_LINES` lines, then "...and N more" (pure; a test reads it).
+pub(crate) fn capped(tip: &str) -> String {
+    let lines: Vec<&str> = tip.lines().collect();
+    if lines.len() <= MAX_LINES {
+        return tip.to_owned();
+    }
+    let mut out = lines[..MAX_LINES].join("\n");
+    out.push_str(&format!("\n\u{2026}and {} more", lines.len() - MAX_LINES));
+    out
+}
+
 /// Stand over the pill (`pill` is its rectangle) with the tooltip `tip`.
 pub(super) fn show(ctx: &egui::Context, pill: Rect, tip: &str) {
     if tip.is_empty() {
@@ -45,7 +62,10 @@ pub(super) fn show(ctx: &egui::Context, pill: Rect, tip: &str) {
             let over = ctx.input(|i| i.pointer.hover_pos()).is_some_and(|p| pill.contains(p));
             if over || r.has_focus() {
                 egui::Tooltip::always_open(ctx.clone(), r.layer_id, r.id, egui::PopupAnchor::ParentRect(pill))
-                    .show(|ui| ui.label(tip));
+                    .show(|ui| {
+                        ui.set_max_width(MAX_WIDTH);
+                        ui.add(egui::Label::new(capped(tip)).wrap());
+                    });
             }
         });
     // A click on the pill raises the kit's area: stay above it.
