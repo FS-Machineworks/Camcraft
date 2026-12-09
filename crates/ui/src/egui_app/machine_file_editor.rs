@@ -133,10 +133,10 @@ fn finish(ed: &mut MachineFileEditor, out: &mut EditorOut, r: Result<PathBuf, Sa
     }
 }
 
-/// The one word the editor shows for a save that wrote nothing (#6300).
 /// What a field shows when the refusal is of a value the file already held.
 pub(crate) const LOADED_REFUSED: &str = "Refused - see Issues";
 
+/// The one word the editor shows for a save that wrote nothing (#6300).
 pub(crate) const SAVE_FAILED: &str = "Save failed - see Issues";
 
 fn prompt(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, out: &mut EditorOut, pal: &Tokens) {

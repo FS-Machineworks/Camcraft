@@ -148,12 +148,13 @@ pub(crate) fn refresh(state: &mut State) {
 /// the reason is a row of the Issues card (`issues_card::machine_reasons`).
 pub(crate) const OPEN_FAILED: &str = "Cannot open - see Issues";
 
-/// The pane's assign button label (a test finds it by these words).
+/// The words under a refused machine that cannot be assigned (#6300).
 pub(crate) const CANNOT_ASSIGN: &str = "Cannot assign - fails validation";
 
 /// Under a refused machine that is only viewed: its refusals open in the editor.
 pub(crate) const VIEWED_HINT: &str = "Edit machine shows each refusal in Issues";
 
+/// The pane's assign button label (a test finds it by these words).
 pub(crate) const USE_FOR_SETUP: &str = "Use for this setup";
 
 pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
