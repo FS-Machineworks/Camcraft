@@ -146,6 +146,12 @@ fn grown(world: &World, op: &Operation, tool_r: f64, region: &Region) -> Result<
 /// pass an open edge by half a radius, as on a 2D pick; a footprint with
 /// no open edge or no wall is returned as it is. The level law still
 /// sections the model at every plane, so the growth only adds air.
+/// `offset_grown` (#5678): the footprint grown by a positive Boundary
+/// offset (`grown_by_offset`), which the caller unites with the result.
+/// The narrow-notch refusal reads the cutter's room in both growths, the
+/// part material still taken out: an open ledge that the offset makes
+/// wide enough for the cutter is cleared, a walled notch is still
+/// refused.
 pub(super) fn past_open_picks(
     region: Region,
     facets: &[Triangle],
@@ -153,6 +159,7 @@ pub(super) fn past_open_picks(
     floor: f64,
     tool_r: f64,
     leave: f64,
+    offset_grown: Option<&Region>,
 ) -> Result<Region, GenError> {
     let reach = (1.0 + OPEN_PASS_PER_R) * tool_r + leave.max(0.0);
     if !(tool_r.is_finite() && tool_r > 0.0 && reach.is_finite() && floor.is_finite()) {
@@ -165,7 +172,11 @@ pub(super) fn past_open_picks(
     }
     match grow_past_open(&region, &blocked, reach)? {
         Some(all) => {
-            refuse_narrow_notch(&region, &all, tool_r, leave)?;
+            let room = match offset_grown {
+                Some(grown) => all.union(&grown.difference(&blocked)?)?,
+                None => all.clone(),
+            };
+            refuse_narrow_notch(&region, &room, tool_r, leave)?;
             Ok(all)
         }
         None => Ok(region),

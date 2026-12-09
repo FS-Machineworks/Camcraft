@@ -159,7 +159,17 @@ const OPEN_Y: f64 = 30.0;
 /// +Y side, open to the air at Y 30 and at both ends; narrower than the
 /// 10 mm tool.
 fn ledge() -> World {
-    let mesh = voxel_mesh(&[-50.0, 50.0], &[-30.0, WALL_Y, OPEN_Y], &[0.0, LEDGE, LEDGE_TOP], |_, j, k| !(k == 1 && j == 1));
+    ledge_from(WALL_Y)
+}
+
+/// The same block with its ledge's wall at `wall_y`.
+fn ledge_from(wall_y: f64) -> World {
+    let mesh = voxel_mesh(&[-50.0, 50.0], &[-30.0, wall_y, OPEN_Y], &[0.0, LEDGE, LEDGE_TOP], |_, j, k| !(k == 1 && j == 1));
+    block_world(mesh)
+}
+
+/// The world of a 100 x 60 x 30 block `mesh`, its stock and the tool.
+fn block_world(mesh: Mesh) -> World {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", mesh));
@@ -192,7 +202,12 @@ fn y_span(t: &Toolpath) -> (f64, f64) {
 /// the solid that stands above the ledge (X -50..50, Y -30..`WALL_Y`): 0
 /// for a centre inside it. Under the tool radius is a gouge.
 fn wall_gap(t: &Toolpath) -> f64 {
-    let gap = |p: &Point3| ((p.x.abs() - 50.0).max(0.0)).hypot((p.y - WALL_Y).max(-30.0 - p.y).max(0.0));
+    wall_gap_from(t, WALL_Y)
+}
+
+/// `wall_gap` with the ledge's wall at `wall_y`.
+fn wall_gap_from(t: &Toolpath, wall_y: f64) -> f64 {
+    let gap = |p: &Point3| ((p.x.abs() - 50.0).max(0.0)).hypot((p.y - wall_y).max(-30.0 - p.y).max(0.0));
     feeds(t).iter().filter(|p| p.z < LEDGE_TOP - 1e-6).map(gap).fold(f64::INFINITY, f64::min)
 }
 
@@ -226,6 +241,40 @@ fn a_small_positive_offset_keeps_the_open_edge_growth() {
     assert!(plain_hi > OPEN_Y, "with no offset the centre passes the open edge: max Y {plain_hi}");
     assert!(hi >= plain_hi - 0.05, "+1 reaches as far as no offset: max Y {hi} against {plain_hi}");
     assert!(wall_gap(&path) >= R - 0.05 && wall_gap(&plain) >= R - 0.05, "the cutter stays a radius off the block: {}, {}", wall_gap(&path), wall_gap(&plain));
+}
+
+/// #5678 (PR #5997 quick pass): an open ledge 2 mm wide - under half
+/// the radius of the 10 mm tool - was refused as a narrow notch before
+/// the offset's growth was read. With no offset (and under a +1 that still
+/// leaves no room) it stays refused by name; +12 gives the cutter room
+/// past the open side, so the ledge is cleared and the block still holds
+/// the cutter a radius off.
+#[test]
+fn a_positive_offset_clears_an_open_ledge_narrower_than_half_the_radius() {
+    let wall_y = OPEN_Y - 2.0;
+    let world = ledge_from(wall_y);
+    for off in [0.0, 1.0] {
+        let e = run(&world, &ledge_op(&world, off)).map(|_| ()).expect_err("no room for the cutter");
+        assert!(e.contains("open notch") && e.contains("narrower than"), "+{off}: refused by name: {e}");
+    }
+    let off = 12.0;
+    let (path, _) = run(&world, &ledge_op(&world, off)).unwrap_or_else(|e| panic!("the narrow ledge generates under +{off}: {e}"));
+    let (lo, hi) = y_span(&path);
+    assert!(lo <= wall_y + R + 0.05, "the cutter reaches the ledge's wall: min Y {lo}");
+    assert!(hi <= OPEN_Y + off - R + 0.05, "the offset bounds the open side: max Y {hi}");
+    assert!(wall_gap_from(&path, wall_y) >= R - 0.05, "the cutter stays a radius off the block: {}", wall_gap_from(&path, wall_y));
+}
+
+/// #5678 (PR #5997 quick pass): a notch 2 mm wide walled on three sides
+/// (X -1..1, Y 20..30, open only at the block's +Y side) stays refused
+/// under +12: the offset grows the footprint into the air past its mouth,
+/// but the walls still stand, so the cutter never enters the notch.
+#[test]
+fn a_positive_offset_never_clears_a_walled_notch_narrower_than_the_tool() {
+    let mesh = voxel_mesh(&[-50.0, -1.0, 1.0, 50.0], &[-30.0, 20.0, OPEN_Y], &[0.0, LEDGE, LEDGE_TOP], |i, j, k| !(k == 1 && j == 1 && i == 1));
+    let world = block_world(mesh);
+    let e = run(&world, &ledge_op(&world, 12.0)).map(|_| ()).expect_err("the cutter cannot enter the notch");
+    assert!(e.contains("open notch") && e.contains("narrower than"), "refused by name: {e}");
 }
 
 /// #5678: the offset grows the footprint, never the cut into the part.
