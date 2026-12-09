@@ -14,7 +14,7 @@ use crate::egui_app::issues_card::tool_library_reasons::{REFUSED, WARNING};
 const TOOL: &str = "EM-0600-4FL";
 
 /// Some row of the Issues card says `text` (the whole document's rows).
-pub(super) fn row_has(h: &H, text: &str) -> bool {
+pub(in crate::egui_app::tests) fn row_has(h: &H, text: &str) -> bool {
     collect(&h.state().state).iter().any(|r| r.cause.contains(text))
 }
 
