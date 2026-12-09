@@ -56,7 +56,7 @@ this on the committed program.
   12 mm tool cleared it. Its first level is at `Z14`, in the channel only.
   Its last level, at `Z4.2`, starts at NC line 2263.
 - The 6 mm program is 1,132 mm of cut (about 1.0 minute at feed). The 12 mm
-  program is 7,317 mm of cut (about 6.1 minutes at feed). The rest pass does not
+  program is 7,581 mm of cut (about 6.3 minutes at feed). The rest pass does not
   cut the large open areas again.
 - The two operations report `entry:` notes. The helix and the ramp do not
   fit at some pass starts, so they ramp along the pass.
