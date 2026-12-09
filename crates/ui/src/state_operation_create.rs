@@ -9,15 +9,22 @@ use camcraft_app::operation::SrcRef;
 use super::{ErrorScope, State};
 
 impl State {
-    pub(crate) fn next_operation_name(&self, label: &str) -> String {
-        (1..)
+    /// The first free `<label><n>` name, by the same door as each fresh
+    /// name (`model::name_is_free`: entities, model groups and shared
+    /// geometry). `None` only when no serial is free: the caller refuses
+    /// and never reuses a taken name.
+    pub(crate) fn next_operation_name(&self, label: &str) -> Option<String> {
+        (1..=u32::MAX)
             .map(|serial| format!("{label}{serial}"))
-            .find(|candidate| model::find_by_name(&self.world, candidate).is_none())
-            .unwrap_or_else(|| label.to_owned())
+            .find(|candidate| model::name_is_free(&self.world, candidate))
     }
 
     pub(super) fn apply_cut_recipe(&mut self, recipe: &CutRecipe, src: SrcRef) {
-        let name = self.next_operation_name(recipe.params.kind().info().label);
+        let label = recipe.params.kind().info().label;
+        let Some(name) = self.next_operation_name(label) else {
+            self.refuse(ErrorScope::Operation, format!("cannot apply cut recipe '{}': no free name for {label}", recipe.name));
+            return;
+        };
         match ApplyCutRecipe::new(&self.world, recipe, &name, src) {
             Ok(command) => {
                 self.history.execute(&self.world, command);
