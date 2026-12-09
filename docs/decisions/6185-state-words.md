@@ -54,9 +54,16 @@ on rows, bands and pages; reasons only in the Issues card).
   slot holds only the rows of the current revision. `doc_version` only grows, so
   opening a document replaces them. A test pins `len()` for a fixed refusal and
   for an opened document.
-- **Row key:** `IssueRow::key` now adds the level word and the first 30
-  characters of the cause, so two rows with the same fix and subject keep
-  their own open state.
+- **Row key:** `IssueRow::key` adds the level word and a hash of the whole
+  cause (fixed-key `DefaultHasher`), so two rows with the same fix and subject
+  keep their own open state, and one issue keeps its key from frame to frame.
+  A prefix of the cause is not unique (two index-swing rows share it).
+  Dropped: a text prefix. The key of a row whose cause text changes (a Stale
+  row's move count) changes with it; its open state then closes.
+- **Machine rows and the disk:** the trunnion and rotary rows read the machine
+  that the document holds (`machine::of_setup`), not the file. A changed file
+  reaches the rows through a mount command, which moves `doc_version`. The
+  refused-file rows read the library list, which is not cached by the rows.
 - **Status line (UI owner, #6176 comment 7557130513):** a refused post says
   "Post refused (nothing was written)" and no reason, in `state.rs`,
   `state_browser.rs` and `state_per_op.rs` through

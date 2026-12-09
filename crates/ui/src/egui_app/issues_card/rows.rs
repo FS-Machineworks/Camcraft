@@ -102,9 +102,13 @@ impl IssueRow {
 
     /// A key that stays with the row between frames (its open state).
     pub(crate) fn key(&self) -> String {
-        // The level word and the cause head keep two rows of one setup apart.
-        let head: String = self.cause.chars().take(30).collect();
-        format!("{}:{}:{}:{head}", self.fix.label(), self.subject().unwrap_or_default(), self.level.word())
+        // The label, the subject, the level and a hash of the whole cause keep
+        // two rows of one setup apart (#6185). `DefaultHasher::new()` has fixed
+        // keys, so the key is the same on each frame for the same issue.
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.cause.hash(&mut h);
+        format!("{}:{}:{}:{:016x}", self.fix.label(), self.subject().unwrap_or_default(), self.level.word(), h.finish())
     }
 }
 
