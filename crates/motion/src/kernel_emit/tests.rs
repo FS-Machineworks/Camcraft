@@ -294,3 +294,39 @@ fn a_plane_turned_by_a_hair_is_refused_where_the_copy_is_off() {
     let out = emit(WorkPlane::setup_xy(LEVEL).unwrap(), 1000.0).unwrap();
     assert!(out.path.moves.iter().any(|m| m.to == Point3::new(1000.0, 0.0, LEVEL)));
 }
+
+/// #4559: the retract of an exit is a height along the plane normal, so its
+/// point is checked as each other point. A plane tilted by 3e-7 rad copies
+/// the entry (3 above) within 9e-7 and the cut end (X 1) within 3e-7, but
+/// the retract 12 above at 3.6e-6 off in X: refused by name. The same plan
+/// with a retract that stays within the tolerance is emitted.
+#[test]
+fn an_exit_retract_on_a_hair_tilted_plane_is_checked_at_its_true_place() {
+    let (s, c) = 3e-7_f64.sin_cos();
+    let tilted = WorkPlane::planar([0.0, 0.0, LEVEL], [s, 0.0, c], [c, 0.0, -s]).unwrap();
+    let emit = |retract: f64| {
+        let plan = Plan::new(vec![entry_at(0.0, 0.0, 3.0), line((0.0, 0.0), (1.0, 0.0)), exit_to(retract)]).unwrap();
+        emit_plan(&plan, tilted, EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0).unwrap())
+    };
+    let off = emit(CLEAR - LEVEL).map(|_| ()).unwrap_err();
+    assert_eq!((off.reason(), off.step()), (NOT_SETUP_XY, Some(2)), "retract 12 above: 3.6e-6 off in X");
+    // A clearance height 1 above the stock top keeps the retract (3 above
+    // the level) within 9e-7 of its true place.
+    let low = |retract: f64| {
+        let plan = Plan::new(vec![entry_at(0.0, 0.0, 3.0), line((0.0, 0.0), (1.0, 0.0)), exit_to(retract)]).unwrap();
+        emit_plan(&plan, tilted, EmitHeights::new(1.0, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0).unwrap())
+    };
+    let out = low(3.0).unwrap();
+    assert_eq!(out.path.moves.last().map(|m| m.to.z), Some(LEVEL + 3.0), "the exit goes to its own height");
+}
+
+/// #4559: the copy is judged by its distance to the true place, not per
+/// axis. A plane moved by 8e-7 in X and in Y puts each point 1.13e-6 off:
+/// over the 1e-6 kernel tolerance, refused by name.
+#[test]
+fn a_copy_off_by_its_distance_is_refused_also_when_each_axis_is_within() {
+    let moved = WorkPlane::planar([8e-7, 8e-7, LEVEL], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]).unwrap();
+    let plan = Plan::new(vec![entry_at(0.0, 0.0, 3.0), line((0.0, 0.0), (1.0, 0.0)), exit()]).unwrap();
+    let out = emit_plan(&plan, moved, EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0).unwrap());
+    assert_eq!(out.map(|_| ()).unwrap_err().reason(), NOT_SETUP_XY);
+}

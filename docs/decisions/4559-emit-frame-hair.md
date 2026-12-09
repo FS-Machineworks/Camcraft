@@ -9,6 +9,13 @@ whose copy is off its true place by more than the kernel tolerance
 (`KERNEL_TOL`, 1e-6 mm) is refused with the existing reason `NOT_SETUP_XY`.
 The plane check of 1e-5 per component stays as the first test.
 
+The retract point of an exit is checked the same way: its height is along
+the plane normal, so on a tilted plane its true place moves in X or Y with
+the height (3e-7 rad at 12 mm above the level is 3.6e-6 mm). The copy is
+judged by its distance in space (`hypot` of the three axes, as the kernel's
+own `near` measures it), not by the largest axis, so that the 1e-6 bound
+holds in each direction.
+
 **Why.** The plane check accepted a turn, a tilt or a shift below 1e-5 and
 then dropped it: 9e-6 rad at local X 1000 put the tool 0.009 mm off in Y
 (or in Z for a tilt). The issue asks for "refused, or transformed to within
@@ -25,6 +32,7 @@ error grows with the reach, so a fixed check on the axes cannot bound the
 error at an unknown X; the per-point check bounds it where the point is.
 
 **Cost to change.** A later phase that supports tilted planes replaces
-`Frame::place` with the true transform; the pin
-`a_plane_turned_by_a_hair_is_refused_where_the_copy_is_off` then changes
-from a refusal to a check of the transformed place.
+`Frame::place` with the true transform; the pins
+`a_plane_turned_by_a_hair_is_refused_where_the_copy_is_off` and
+`an_exit_retract_on_a_hair_tilted_plane_is_checked_at_its_true_place` then
+change from a refusal to a check of the transformed place.

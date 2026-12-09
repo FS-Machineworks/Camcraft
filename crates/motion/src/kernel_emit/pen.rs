@@ -78,7 +78,8 @@ impl Frame {
         if !(q.x.is_finite() && q.y.is_finite() && q.z.is_finite() && t.iter().all(|v| v.is_finite())) {
             return Err(EmitRefusal::new(NOT_FINITE));
         }
-        let off = (q.x - t[0]).abs().max((q.y - t[1]).abs()).max((q.z - t[2]).abs());
+        // The distance in space, as the kernel's own `near` measures it.
+        let off = (q.x - t[0]).hypot(q.y - t[1]).hypot(q.z - t[2]);
         if off > KERNEL_TOL { Err(EmitRefusal::new(NOT_SETUP_XY)) } else { Ok(q) }
     }
 }
@@ -296,7 +297,10 @@ impl Pen {
         } else if self.state != State::Down {
             return Err(EmitRefusal::new(STEP_NOT_DOWN));
         }
-        let z = self.frame()?.z0 + x.retract();
+        // The retract is a height along the plane normal: its point is
+        // checked at its true place, as each other point (#4559).
+        let end = self.at().unwrap_or(at);
+        let z = self.frame()?.place(Point2::new(end.x, end.y), x.retract())?.z;
         self.retract(z)?;
         if let (Some(fb), Some(b)) = (x.fallback(), self.b.as_mut()) {
             b.note(format!("exit: {} instead of the {} - {}", fb.used(), fb.asked(), fb.reason()));
