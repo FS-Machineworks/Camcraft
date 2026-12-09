@@ -9,7 +9,7 @@
 use super::super::super::issues_card::rows::{collect, Level};
 use super::super::super::machine_file_editor::{MachineFileEditor, SAVE_FAILED};
 use super::super::super::machines_pane::{CANNOT_ASSIGN, OPEN_FAILED};
-use super::super::*;
+use super::*;
 use camcraft_app::machine::library::MachineEntry;
 
 const BAD: &str = r#"{
