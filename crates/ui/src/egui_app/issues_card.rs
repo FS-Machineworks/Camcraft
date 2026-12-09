@@ -15,6 +15,7 @@ pub(crate) mod checks;
 pub(crate) mod checks_cache;
 pub(crate) mod jobs;
 pub(crate) mod rows;
+pub(crate) mod tool_library_reasons;
 
 use egui::{Align, Layout, RichText, Ui};
 
@@ -184,6 +185,7 @@ fn hover(fix: &Fix) -> String {
         Fix::Open(n) => format!("Open {n}"),
         Fix::ChooseMachine(_) => "Open the setup's Machine page".to_owned(),
         Fix::ShowRefusal => "Show the Post refused window".to_owned(),
+        Fix::ToolLibrary(_) => "Open the tool library window".to_owned(),
     }
 }
 
@@ -196,6 +198,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             state.pending.push_back(CommandKind::Select(Some(name)));
         }
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
+        Fix::ToolLibrary(_) => state.open_tool_library(),
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {
                 refusal.recall();

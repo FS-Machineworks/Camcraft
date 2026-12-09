@@ -51,6 +51,8 @@ pub(crate) enum Fix {
     ChooseMachine(String),
     /// Bring the "Post refused" window to the front.
     ShowRefusal,
+    /// The tool library window, where the cause is (#6300): the site's key.
+    ToolLibrary(String),
 }
 
 impl Fix {
@@ -62,6 +64,7 @@ impl Fix {
             Fix::Open(_) => "Show warnings",
             Fix::ChooseMachine(_) => "Choose machine",
             Fix::ShowRefusal => "Show refusal",
+            Fix::ToolLibrary(_) => "Open tool library",
         }
     }
 }
@@ -80,7 +83,7 @@ impl IssueRow {
     pub(crate) fn operation(&self) -> Option<&str> {
         match &self.fix {
             Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
-            Fix::ChooseMachine(_) | Fix::ShowRefusal => None,
+            Fix::ChooseMachine(_) | Fix::ShowRefusal | Fix::ToolLibrary(_) => None,
         }
     }
 }
@@ -93,6 +96,7 @@ impl IssueRow {
             Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
             Fix::ChooseMachine(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
+            Fix::ToolLibrary(site) => Some(site.as_str()),
         }
     }
 
@@ -184,6 +188,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
         }
     }
     setup_rows(state, &mut out);
+    out.extend(super::tool_library_reasons::rows(state));
     out.sort_by_key(|r| r.level);
     out
 }

@@ -180,6 +180,8 @@ mod tool_library_drafts_4506;
 mod tool_library_preview;
 // #3895: the holder, gauge length and stick-out in the tool library window.
 mod tool_library_assembly;
+// #6300: the tool library window's reasons are rows of the Issues card.
+mod tool_library_reasons;
 // #3896: the Recipes tab of the tool library window's editor.
 mod tool_library_recipes;
 // #4453: the Recipes tab's surface speed and chip load inputs.

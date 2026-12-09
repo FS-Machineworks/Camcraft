@@ -160,10 +160,9 @@ fn a_lathe_stack_the_resolver_refuses_shows_the_refusal_by_name() {
     add_by_clicks(&mut h, "PCLNR2525M12");
     add_by_clicks(&mut h, "CNMG120408 in PCLNR2525M12 CSW1");
     let refusal = format!("The stack does not resolve: tool '{GROOVE}': a ");
-    assert!(
-        library_window(&h).query_all_by_label_contains(&refusal).next().is_some(),
-        "the group names the refusal"
-    );
+    assert!(super::tool_library_reasons::row_has(&h, &refusal), "the refusal is an Issues row");
+    assert!(library_window(&h).query_all_by_label_contains(&refusal).next().is_none(), "the page prints no reason");
+    assert!(library_window(&h).query_all_by_label_contains(stack::DOES_NOT_RESOLVE).next().is_some(), "the page shows the state word");
     assert!(library_window(&h).query_all_by_label_contains("assembly is not resolved yet").next().is_some());
     let steps = done(&h);
     click_window_button(&mut h, stack::APPLY);

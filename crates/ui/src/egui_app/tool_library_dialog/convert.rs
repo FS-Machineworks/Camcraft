@@ -52,8 +52,12 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     ui.strong(HEADING);
     ui.weak("Each standalone tool of the document with the component stack that gives it. The ticked rows convert in one undo step; a tool record never changes without your tick.");
     ui.weak(LINK_NOTE);
+    // The reasons are rows of the Issues card (#6300); the page keeps a state
+    // word for the preview and one for each row.
+    let mut reasons: Vec<(bool, &'static str, String)> = Vec::new();
     if let Some(e) = &view.error {
-        ui.weak(format!("No preview: {e}"));
+        ui.weak(NO_PREVIEW);
+        reasons.push((true, "convert-preview", format!("No preview: {e}")));
     }
     if view.at != done {
         ui.weak("The document changed after this preview: Refresh before you convert.");
@@ -75,7 +79,10 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
                     tick.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, can, *picked, &name));
                     ui.label(&row.tool);
                     ui.label(if row.names.is_empty() { "-".to_owned() } else { row.names.join(" > ") });
-                    ui.label(result_text(&row.verdict));
+                    ui.label(result_word(&row.verdict));
+                    if !matches!(row.verdict, Verdict::Same) {
+                        reasons.push((false, "convert-row", format!("{}: {}", row.tool, result_text(&row.verdict))));
+                    }
                     ui.end_row();
                 }
             });
@@ -119,6 +126,23 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         Some(Ask::Refresh) => state.open_convert(),
         Some(Ask::Close) => state.close_convert(),
         None => {}
+    }
+    for (failed, site, text) in reasons {
+        state.post_tool_reason(failed, site, text);
+    }
+}
+
+/// The state word of a preview that failed (#6300).
+pub(crate) const NO_PREVIEW: &str = "No preview - see Issues";
+
+/// The result column: the verdict only; the differences or the reason are
+/// a row of the Issues card (#6300).
+#[must_use]
+pub(crate) fn result_word(v: &Verdict) -> &'static str {
+    match v {
+        Verdict::Same => "same",
+        Verdict::Different(_) => "different",
+        Verdict::NoMatch(_) => "no match",
     }
 }
 
