@@ -26,11 +26,11 @@ pub(crate) const CUTTER: &str = "tool_cutter_points";
 const HEIGHT: usize = 1;
 const RADIUS: usize = 2;
 const ARC: usize = 3;
-const INSERT: usize = 4;
-const REMOVE: usize = 5;
+/// The row's buttons: its remove button and its "+".
+const ACTIONS: usize = 4;
 
-/// The table's width: the side view's beside it (`tool_profile_page`).
-const WIDTH: f32 = 260.0;
+/// The table's width: about the side view's below it (`tool_profile_page`).
+const WIDTH: f32 = 280.0;
 
 /// The column headings of the three value columns.
 pub(crate) const HEIGHT_HEAD: &str = "Height";
@@ -62,13 +62,14 @@ pub(crate) fn remove_label(k: usize) -> String {
 }
 
 /// A length as a cell shows it, in the unit in use: up to three decimals
-/// in mm, four in inches, and the unit.
+/// in mm, four in inches. The unit stands in the note over the table:
+/// the cells are narrow, and the kit draws them in a monospace face.
 fn shown(v: f64, u: Unit) -> String {
     let places = if u == Unit::Millimeters { 3 } else { 4 };
     let s = format!("{:.*}", places, units::to_display(v, u));
     let s = s.trim_end_matches('0').trim_end_matches('.');
     let s = if s == "-0" { "0" } else { s };
-    format!("{s} {}", u.suffix())
+    s.to_owned()
 }
 
 /// The length (mm) typed into the `what` cell of point `k`, or why it is
@@ -109,12 +110,11 @@ impl GridSource for Points<'_> {
             }
         };
         vec![
-            GridColumn::new("point", "Point", 1.0, CellKind::ReadOnly).flex(),
+            GridColumn::new("point", "#", 0.0, CellKind::ReadOnly),
             value("height", HEIGHT_HEAD),
             value("radius", RADIUS_HEAD),
             value("arc", ARC_HEAD),
-            GridColumn::new("insert", "Insert", 0.0, CellKind::Custom).icon_only().min_content_width(self.ctl),
-            GridColumn::new("remove", "Remove", 0.0, CellKind::Custom).icon_only().min_content_width(self.ctl),
+            GridColumn::new("actions", "Remove or insert", 0.0, CellKind::Custom).icon_only().min_content_width(self.ctl * 2.0),
         ]
     }
 
@@ -151,26 +151,30 @@ impl GridSource for Points<'_> {
     }
 
     fn draw(&mut self, ui: &mut Ui, row: usize, col: usize) -> Option<egui::Response> {
-        // Parametric shows the buttons greyed, as before (#2007).
-        let on = self.editable;
-        match col {
-            // The last point has no "+": a new point goes between two.
-            INSERT if row + 1 < self.pts.len() => {
-                let r = ui.add_enabled_ui(on, |ui| plus_button(ui, &insert_label(row + 1))).inner;
-                if on && r.clicked() {
-                    self.insert = Some(row);
-                }
-                Some(r)
-            }
-            REMOVE => {
-                let r = ui.add_enabled_ui(on, |ui| bin_button(ui, &remove_label(row + 1))).inner;
-                if on && r.clicked() {
-                    self.remove = Some(row);
-                }
-                Some(r)
-            }
-            _ => None,
+        if col != ACTIONS {
+            return None;
         }
+        // Parametric shows the buttons greyed, as before (#2007). The bin
+        // stands first, so the rows' bins line up: the last point has no
+        // "+" (a new point goes between two).
+        let on = self.editable;
+        let last = row + 1 >= self.pts.len();
+        let r = ui.add_enabled_ui(on, |ui| {
+            ui.horizontal(|ui| {
+                let bin = bin_button(ui, &remove_label(row + 1));
+                let plus = (!last).then(|| plus_button(ui, &insert_label(row + 1)));
+                (bin, plus)
+            })
+            .inner
+        });
+        let (bin, plus) = r.inner;
+        if on && bin.clicked() {
+            self.remove = Some(row);
+        }
+        if on && plus.as_ref().is_some_and(egui::Response::clicked) {
+            self.insert = Some(row);
+        }
+        Some(plus.map_or(bin.clone(), |p| bin | p))
     }
 }
 
@@ -233,7 +237,8 @@ pub(crate) fn show(ui: &mut Ui, id: &str, pts: &mut [SpunPoint], u: Unit, editab
     // the page scrolls, not the table (the kit rows are taller).
     let out = ui
         .allocate_ui(egui::vec2(WIDTH, 0.0), |ui| {
-            ui.weak("height above the tool tip, radius from the axis, arc radius (0 is a straight line)");
+            let note = format!("in {}: height from the tip, radius from the axis; arc 0 is a line", u.suffix());
+            ui.add(egui::Label::new(egui::RichText::new(note).weak()).wrap());
             if let Some(why) = refused(&ctx, id) {
                 super::super::error_text::error_text(ui, ink, &why);
             }
@@ -290,8 +295,8 @@ mod tests {
     fn a_length_reads_with_or_without_its_unit_and_bad_text_is_refused_by_name() {
         assert_eq!(parse(2, "height", "12.5 mm", MM), Ok(12.5));
         assert_eq!(parse(2, "height", " -7 ", MM), Ok(-7.0), "main's range: any finite length");
-        assert_eq!(shown(12.5, MM), "12.5 mm");
-        assert_eq!(shown(-0.0001, MM), "0 mm");
+        assert_eq!(shown(12.5, MM), "12.5");
+        assert_eq!(shown(-0.0001, MM), "0");
         // The edges of main's range (`UNBOUNDED`, finite): the largest
         // finite lengths land, one step past them is refused by name.
         assert_eq!(parse(2, "arc", "1.7976931348623157e308", MM), Ok(f64::MAX));
@@ -306,7 +311,7 @@ mod tests {
     fn an_inch_length_lands_in_mm_and_one_past_the_largest_is_refused() {
         let inch = Unit::Inches;
         assert_eq!(parse(1, "height", "1 in", inch), Ok(25.4));
-        assert_eq!(shown(25.4, inch), "1 in");
+        assert_eq!(shown(25.4, inch), "1");
         let e = parse(1, "height", "1e307", inch).err().unwrap_or_default();
         assert!(e.starts_with("Point 1 height must be a finite length in in"), "{e}");
     }
@@ -327,7 +332,7 @@ mod tests {
         let new = Edit::Set { row: RowRef::New(0), col: HEIGHT, text: "1".into() };
         assert!(apply(&mut pts, &[new], MM).is_err(), "a paste below the last point adds none");
         assert_eq!(apply(&mut pts, &[set(9, HEIGHT, "1")], MM).err().unwrap_or_default(), "Point 9 is gone");
-        assert_eq!(apply(&mut pts, &[set(2, INSERT, "1")], MM).err().unwrap_or_default(), "Point 2 cannot change here");
+        assert_eq!(apply(&mut pts, &[set(2, ACTIONS, "1")], MM).err().unwrap_or_default(), "Point 2 cannot change here");
     }
 
     #[test]
@@ -346,6 +351,6 @@ mod tests {
         assert_eq!(src.set_cell(1, HEIGHT, "1").err().unwrap_or_default(), "Point 2 changes in Custom only");
         let mut src = Points { editable: true, ..src };
         assert_eq!(src.set_cell(1, HEIGHT, "1"), Ok(()));
-        assert!(src.set_cell(1, 0, "1").is_err() && src.set_cell(1, REMOVE, "1").is_err());
+        assert!(src.set_cell(1, 0, "1").is_err() && src.set_cell(1, ACTIONS, "1").is_err());
     }
 }
