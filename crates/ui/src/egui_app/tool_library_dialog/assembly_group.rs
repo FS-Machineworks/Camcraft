@@ -89,8 +89,8 @@ fn notes(ui: &mut Ui, state: &mut State, u: Unit) {
         }
     });
     let check = clamp_check(&entry, resolved.as_ref().map_err(ToString::to_string), shank, u);
-    // The page shows the state words; each reason is a row of the Issues
-    // card (#6300).
+    // The page shows the state words; each reason is a hover text (#6300).
+    // A pick is no issue of the document, so no Issues row.
     let (mut refused, mut warned) = (false, false);
     match &check {
         Ok(text) => {
@@ -135,7 +135,7 @@ fn notes(ui: &mut Ui, state: &mut State, u: Unit) {
         warned = true;
     }
     if refused {
-        super::super::issues_card::tool_library_reasons::word(ui, state, true, super::super::issues_card::tool_library_reasons::REFUSED);
+        super::super::issues_card::tool_library_reasons::word(ui, state, true, super::super::issues_card::tool_library_reasons::DRAFT_REFUSED);
     }
     if warned {
         super::super::issues_card::tool_library_reasons::word(ui, state, false, super::super::issues_card::tool_library_reasons::WARNING);

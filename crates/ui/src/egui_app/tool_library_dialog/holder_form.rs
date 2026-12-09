@@ -223,10 +223,10 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
             egui::ScrollArea::vertical().id_salt("tool_library_holder_form").max_height(h).show(ui, |ui| {
                 if !outline::draw(ui, state, &row) {
                     fields(ui, &mut d.name, &mut s, largest_d);
-                    // The whole-draft check is a row of the Issues card (#6300).
+                    // The whole-draft check is the word's hover text (#6300).
                     if let Err(why) = &checked {
                         state.post_tool_reason(true, "holder-form", format!("holder not applied: {why}"));
-                        super::super::issues_card::tool_library_reasons::word(ui, state, true, super::super::issues_card::tool_library_reasons::REFUSED);
+                        super::super::issues_card::tool_library_reasons::word(ui, state, true, super::super::issues_card::tool_library_reasons::DRAFT_REFUSED);
                     }
                     outline_buttons(ui, state, &row, clean);
                 }

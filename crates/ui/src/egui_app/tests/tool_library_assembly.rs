@@ -130,7 +130,7 @@ fn a_shank_the_holder_cannot_take_is_warned() {
     let mut h = window();
     let done = h.state().state.history.done_len();
     pick(&mut h, "BT30 Weldon 12 mm");
-    assert!(reasons::row_has(&h, "does not fit"), "the Issues card names the shank it cannot take");
+    assert!(reasons::posted_has(&h, "does not fit"), "the word's hover text names the shank it cannot take");
     assert!(!shows(&h, "does not fit"), "the group prints no reason");
     apply_holder(&mut h);
     assert_eq!(reference(&h, TOOL), None, "nothing lands");
@@ -151,7 +151,7 @@ fn a_projection_in_the_flutes_is_named_before_apply() {
     h.run_steps(2);
     let err = last().holder_err.clone().unwrap_or_default();
     assert!(err.contains("reaches into the flutes"), "the preview names the refusal: {err:?}");
-    assert!(reasons::row_has(&h, "Apply holder refuses this"), "the Issues card shows it");
+    assert!(reasons::posted_has(&h, "Apply holder refuses this"), "the hover text shows it");
 }
 
 /// Review of #3931: Apply holder judges the STORED tool, so the refusal
@@ -167,7 +167,7 @@ fn the_refusal_judges_the_stored_tool_not_shorter_draft_flutes() {
     h.run_steps(2);
     let err = last().holder_err.clone().unwrap_or_default();
     assert!(err.contains("reaches into the flutes"), "the stored tool's refusal: {err:?}");
-    assert!(reasons::row_has(&h, "Apply holder refuses this"), "the Issues card shows it");
+    assert!(reasons::posted_has(&h, "Apply holder refuses this"), "the hover text shows it");
     let done = h.state().state.history.done_len();
     apply_holder(&mut h);
     assert_eq!(reference(&h, TOOL), None, "Apply holder refuses it too");
@@ -188,8 +188,8 @@ fn longer_draft_flutes_give_a_draft_note_not_an_apply_refusal() {
     assert_eq!(m.holder_err, None, "Apply holder accepts the stored tool");
     let note = m.draft_err.clone().unwrap_or_default();
     assert!(note.contains("reaches into the flutes"), "the draft numbers get a note: {note:?}");
-    assert!(!reasons::row_has(&h, "Apply holder refuses this"), "no false refusal");
-    assert!(reasons::row_has(&h, "unapplied tool numbers"), "the draft note says what it judges");
+    assert!(!reasons::posted_has(&h, "Apply holder refuses this"), "no false refusal");
+    assert!(reasons::posted_has(&h, "unapplied tool numbers"), "the draft note says what it judges");
     let gauge_len = holder(&mut h).gauge;
     apply_holder(&mut h);
     let want = HolderRef { entry: "ER20 chuck".into(), gauge_len, projection: 20.0 };
@@ -214,7 +214,7 @@ fn a_tool_length_change_reseeds_the_projection_draft_only() {
     assert_eq!(tool(&h, TOOL).shank_len, shank + 10.0, "the tool is longer: {}", h.state().state.status);
     let d = holder(&mut h).clone();
     assert_eq!((d.projection, d.reseeded), (65.0, true), "the draft follows the new stickout");
-    assert!(reasons::row_has(&h, "The tool length changed"), "the Issues card marks the re-seed");
+    assert!(reasons::posted_has(&h, "The tool length changed"), "the hover text marks the re-seed");
     assert_eq!(reference(&h, TOOL).map(|r| r.projection), Some(55.0), "the stored HolderRef does not change by itself");
     apply_holder(&mut h);
     assert_eq!(reference(&h, TOOL).map(|r| r.projection), Some(65.0), "Apply holder stores the re-seed");

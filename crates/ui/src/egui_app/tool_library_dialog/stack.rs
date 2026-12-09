@@ -43,8 +43,8 @@ pub(crate) const ADD: &str = "Add component";
 pub(crate) const REMOVE: &str = "Remove last component";
 pub(crate) const APPLY: &str = "Apply stack";
 pub(crate) const DETACH: &str = "Detach to standalone tool";
-/// The state word of a stack that the resolver refuses (#6300); the reason is an Issues row.
-pub(crate) const DOES_NOT_RESOLVE: &str = "Stack does not resolve - see Issues";
+/// The state word of a stack that the resolver refuses (#6300); the reasons are its hover text.
+pub(crate) const DOES_NOT_RESOLVE: &str = "Stack does not resolve";
 /// The labels of the derived values under the rows.
 pub(crate) const GAUGE: &str = "Gauge length";
 pub(crate) const DIAMETER: &str = "Cutting diameter";
@@ -137,8 +137,8 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
             }
         });
     }
-    // The warnings and the resolver's refusal are rows of the Issues card
-    // (#6300); the page shows a state word for each kind.
+    // The warnings and the resolver's refusal are the hover text of a state
+    // word (#6300): a draft stack is no issue of the document.
     let (failed, warned) = values_row(ui, state, view.values.as_ref(), applied);
     if failed {
         super::super::issues_card::tool_library_reasons::word(ui, state, true, DOES_NOT_RESOLVE);
