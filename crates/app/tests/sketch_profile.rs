@@ -450,7 +450,7 @@ fn off_stock_distance_handles_box_rotation_cylinder_and_from_model_stock() {
     assert!(dwarn.contains("disc") && dwarn.contains("9.5 mm"), "{dwarn}");
     history.execute(&world, imp_disc);
 
-    // FromModel stock: cube [-20, 20] x [-20, 20] x [0, 10] -> disc at (35, 35) r=10 reaches (35+7.07?, no corner dist hypot(15,15)+10 = 31.21 mm).
+    // FromModel stock: cube [-20, 20] x [-20, 20] x [0, 10] -> disc at (35, 35) r=10 reaches hypot(15, 15) + 10 = 31.21 mm off the corner.
     let blk = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 10.0));
     history.execute(&world, ImportModel::from_mesh("blank", blk));
     run(

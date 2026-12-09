@@ -4,3 +4,10 @@
 - **Why:** #3292 asks to keep placement permissive (a fixture or later stock edit can bring the profile inside) while visibly warning on the Stock page, import summary, and MCP replies. Checking transformed primitives against the cylinder disk and box corners avoids both false positives on rotated profiles and false negatives on rectangular corners sticking out of round stock.
 - **Considered and dropped:** Checking only the sketch's axis-aligned `SketchData::bounds()` corners rotated by `angle_deg` (over-estimates rotated rectangles and circles and misses round-stock corners) or refusing placement at construction (rejected by #3292).
 - **Cost to change:** Low. All distance logic is isolated in `crates/app/src/sketch_bounds.rs` and re-exported through `sketch`.
+
+## #3292 - Memoize the Stock page off-stock warning (frame cost)
+
+- **What was decided:** The Stock page profile row reads its warning through `crates/ui/src/off_stock_memo.rs`, a thread-local memo keyed by every input that `sketch::profile_off_stock_mm` reads: the profile name and entity, its `SketchData` allocation (`Weak`), its `Location`, its declared setup, the stock entity, `StockShape`, stock `Location`, stock facets allocation (`Weak`), the stock top face, and the display unit. A still frame measures nothing; a counter test and a Stock page still-frame test pin it. `format_mm` prints a positive value below the shown 0.0001 as `<0.0001`, never `0`.
+- **Why:** Quick pass on #5948 (crates/ui/AGENTS.md, Frame cost, #2238): the row scanned all primitives (and all stock facets for a model stock) on each frame.
+- **Considered and dropped:** A key on `doc_version` (forbidden alone by the frame-cost rule) or on the profile only (misses a stock edit). Showing more digits for tiny values (noise below any machine resolution).
+- **Cost to change:** Low. One module; the status line and MCP replies read the uncached function once per command.

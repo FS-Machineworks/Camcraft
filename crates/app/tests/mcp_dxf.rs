@@ -274,9 +274,6 @@ fn off_stock_profile_warns_with_name_and_distance_in_import_move_and_job() {
     let summary = r["summary"].as_str().expect("summary");
     assert!(summary.contains("warning:") && summary.contains("plate"), "{summary}");
 
-    // Moving the 101.6 x 50.8 mm rectangle to [-60.0, -25.0] leaves only 10 mm off -X (X in [-60, 41.6], Y in [-25, 25.8] -> wait Y +0.8).
-    // Moving to [-60.0, -25.4] centers Y in [-25.4, 25.4] (0.4 mm off Y) and X in [-60, 41.6] (10 mm off -X).
-    // Moving to [-50.8, -25.4] keeps X in [-50.8, 50.8] (0.8 mm off X) and Y in [-25.4, 25.4] (0.4 mm off Y).
     // A smaller 20 x 10 mm DXF fits completely inside at [-10, -5], and warns by 10 mm at [40, 0].
     let small_path = dir.join("small.dxf");
     std::fs::write(
@@ -292,9 +289,20 @@ fn off_stock_profile_warns_with_name_and_distance_in_import_move_and_job() {
     let moved_off = c.ok("move_dxf_profile", json!({ "name": "small", "position": [40.0, 0.0] }));
     let mwarn = moved_off["warning"].as_str().expect("move_dxf_profile must warn when moved off stock");
     assert!(mwarn.contains("small") && mwarn.contains("10 mm"), "{mwarn}");
+    let job_warning = |c: &mut Client, name: &str| {
+        let job = c.ok("get_job", json!({}));
+        let profiles = job["profiles"].as_array().cloned().unwrap_or_default();
+        let view = profiles.into_iter().find(|p| p["profile"] == name).expect("profile in get_job");
+        view["warning"].clone()
+    };
+    let jwarn = job_warning(&mut c, "small");
+    assert!(jwarn.as_str().is_some_and(|w| w.contains("small") && w.contains("10 mm")), "get_job off stock: {jwarn}");
+    let jplate = job_warning(&mut c, "plate");
+    assert!(jplate.as_str().is_some_and(|w| w.contains("57.69")), "get_job plate: {jplate}");
 
     let moved_in = c.ok("move_dxf_profile", json!({ "name": "small", "position": [-10.0, -5.0] }));
     assert!(moved_in["warning"].is_null(), "back inside stock clears the warning: {moved_in}");
+    assert!(job_warning(&mut c, "small").is_null(), "get_job in stock has no warning");
 
     let _ = std::fs::remove_dir_all(dir);
 }

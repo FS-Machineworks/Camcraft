@@ -198,12 +198,17 @@ pub fn profile_off_stock_mm(world: &World, name: &str) -> Option<f64> {
 }
 
 /// Format a non-negative distance without trailing zeros, keeping precision
-/// for sub-0.01 mm values so small overshoots never print as `0`.
+/// for sub-0.01 mm values so small overshoots never print as `0`: a positive
+/// value below the shown 0.0001 prints as `<0.0001`.
 #[must_use]
 pub fn format_mm(mm: f64) -> String {
     let raw = if mm < 0.01 { format!("{mm:.4}") } else { format!("{mm:.2}") };
     let trimmed = raw.trim_end_matches('0').trim_end_matches('.');
-    if trimmed.is_empty() { "0".to_owned() } else { trimmed.to_owned() }
+    if trimmed.is_empty() || trimmed == "0" || trimmed == "-0" {
+        if mm > 0.0 { "<0.0001".to_owned() } else { "0".to_owned() }
+    } else {
+        trimmed.to_owned()
+    }
 }
 
 /// Warning text naming `name` and its distance in mm off the stock top.
@@ -217,4 +222,24 @@ pub fn off_stock_warning_text(name: &str, mm: f64) -> String {
 #[must_use]
 pub fn off_stock_warning(world: &World, name: &str) -> Option<String> {
     profile_off_stock_mm(world, name).map(|mm| off_stock_warning_text(name, mm))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #5948 quick pass: an overshoot above the 1e-6 mm floor never prints as `0`.
+    #[test]
+    fn tiny_positive_overshoot_never_formats_as_zero() {
+        assert_eq!(format_mm(0.0), "0");
+        assert_eq!(format_mm(2e-6), "<0.0001");
+        assert_eq!(format_mm(4.9e-5), "<0.0001");
+        assert_eq!(format_mm(0.001 / 25.4), "<0.0001");
+        assert_eq!(format_mm(0.0005), "0.0005");
+        assert_eq!(format_mm(0.005), "0.005");
+        assert_eq!(format_mm(57.69), "57.69");
+        assert_eq!(format_mm(9.5), "9.5");
+        assert_eq!(format_mm(10.0), "10");
+        assert_eq!(format_mm(OFF_STOCK_TOL_MM * 2.0), "<0.0001");
+    }
 }
