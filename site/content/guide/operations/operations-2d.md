@@ -419,6 +419,14 @@ the heights from the stock, because a DXF profile has no model heights.
 | Heights | Stepdown | 5 |
 | Lead in / Lead out | Entry | Helix, radius 1 (Plunge, Ramp, Arc) |
 
+**Ramp with no ramp angle.** A **Ramp** entry with no ramp angle set
+descends at 3 degrees along the first cut, never steeper. Where that ramp
+does not fit, a helix stands in and the path note names it. Where no helix
+fits either, the operation is refused by name ("entry refused: no ramp at
+the default ramp angle and no helix fits"); try a smaller helix radius or
+another entry. The entry never plunges into solid stock in place of the
+ramp.
+
 ![2D pocket operation selected with Passes parameter panel and multi-level pocket toolpath in the viewport](../../../images/guide/op-2d-pocket-params.png)
 
 <div class="guide-pair">

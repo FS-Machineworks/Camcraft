@@ -36,7 +36,9 @@ class Release030BatchA(unittest.TestCase):
 
     def test_pill_sizes_are_in_points(self):
         text = flat("getting-started/first-run.md")
-        self.assertIn("below about 254 points of width", text)
+        # The compact width follows the number of toolbar buttons, so the
+        # guide names no fixed width for it.
+        self.assertIn("In a narrow view the pill shrinks to the Display button alone", text)
         self.assertIn("128 points wide and 260 points high", text)
 
 
