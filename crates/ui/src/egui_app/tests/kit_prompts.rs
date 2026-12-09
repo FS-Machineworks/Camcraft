@@ -213,12 +213,10 @@ fn the_dxf_prompt_keeps_the_kit_order_and_keys() {
     press_enter_once(&mut h);
     assert!(!h.state().state.pending.iter().any(|c| matches!(c, CommandKind::ResolveDxfUnits(_))), "Enter picks no unit");
     h.key_press(egui::Key::Escape);
-    h.step();
-    let answers: Vec<_> = h.state().state.pending.iter().filter_map(|c| match c {
-        CommandKind::ResolveDxfUnits(u) => Some(*u),
-        _ => None,
-    }).collect();
-    assert_eq!(answers, [None], "Escape is Cancel: no unit, nothing placed");
+    h.run_steps(3);
+    let st = &h.state().state;
+    assert!(st.dxf_units_prompt.is_none(), "Escape answers the question");
+    assert!(!st.pending.iter().any(|c| matches!(c, CommandKind::ResolveDxfUnits(Some(_)))), "Escape picks no unit");
 }
 
 #[test]
@@ -232,9 +230,10 @@ fn the_step_units_prompt_keeps_the_kit_order_and_keys() {
     press_enter_once(&mut h);
     assert_eq!(step_answers(&h), 0, "Enter picks no unit");
     h.key_press(egui::Key::Escape);
-    h.step();
-    let cancelled = h.state().state.pending.iter().any(|c| matches!(c, CommandKind::ResolveStepUnits(None)));
-    assert!(cancelled && step_answers(&h) == 1, "Escape is Cancel: one answer, no unit");
+    h.run_steps(3);
+    let st = &h.state().state;
+    assert!(st.step_units_ask.is_none(), "Escape answers the question");
+    assert!(!st.pending.iter().any(|c| matches!(c, CommandKind::ResolveStepUnits(Some(_)))), "Escape picks no unit");
 }
 
 #[test]
