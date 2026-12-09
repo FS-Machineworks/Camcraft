@@ -404,7 +404,7 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
         .get(kind)
         .map_or("Operation", |k| k.label);
     let Some(name) = state.next_operation_name(label) else {
-        state.status = format!("cannot add an operation: no free name for {label}");
+        *state.status = format!("cannot add an operation: no free name for {label}");
         return;
     };
     let mut params = quick_params(kind);
