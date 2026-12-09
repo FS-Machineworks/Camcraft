@@ -32,6 +32,9 @@ fn layout_window_post_refusal() {
         ],
         "OK",
     );
+    // #6191: the dismiss and the message stay reachable at 1280 x 720.
+    let modal = h.ctx.memory(|m| m.area_rect(egui::Id::unique("post-refusal"))).expect("modal area");
+    super::fit_rule::assert_reachable(&mut h, "Post refused", modal, &["Refused move at X0"]);
 }
 
 #[test]
