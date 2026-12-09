@@ -60,6 +60,13 @@ pub struct MachineFileEditor {
     pub prompt: Option<Prompt>,
     /// The last save's outcome: (it worked, the words).
     pub status: Option<(bool, String)>,
+    /// The draft's refusals as the last frame drew them (#6300): rows of
+    /// the Issues card. Replaced each frame, so it never outgrows the
+    /// draft's refusals; gone with the editor.
+    pub reasons: Vec<String>,
+    /// Why the last save did not write (#6300): the editor says only
+    /// "Save failed"; this is the Issues card row.
+    pub save_error: Option<String>,
 }
 
 /// What a frame of the editor asks of the pane.
@@ -84,6 +91,8 @@ impl MachineFileEditor {
             axis_form: AxisForm::default(),
             prompt: None,
             status: None,
+            reasons: Vec::new(),
+            save_error: None,
         }
     }
 }
@@ -106,15 +115,22 @@ fn finish(ed: &mut MachineFileEditor, out: &mut EditorOut, r: Result<PathBuf, Sa
     ed.prompt = None;
     match r {
         Ok(p) => {
+            ed.save_error = None;
             ed.status = Some((true, saved_words(&p)));
             out.saved = Some(p);
         }
         Err(SaveError::Exists(p)) => {
             ed.prompt = Some(Prompt::Replace(p.display().to_string()));
         }
-        Err(e) => ed.status = Some((false, e.to_string())),
+        Err(e) => {
+            ed.status = Some((false, SAVE_FAILED.to_owned()));
+            ed.save_error = Some(e.to_string());
+        }
     }
 }
+
+/// The one word the editor shows for a save that wrote nothing (#6300).
+pub(crate) const SAVE_FAILED: &str = "Save failed - see Issues";
 
 fn prompt(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, out: &mut EditorOut, pal: &Tokens) {
     let Some(p) = ed.prompt.clone() else { return };
@@ -221,7 +237,7 @@ pub(crate) fn draw(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, 
         let blocked = !refusals.is_empty();
         let save = button_enabled(ui, !blocked, "Save machine")
             .on_hover_text("Write this machine file (asks first)")
-            .on_disabled_hover_text("Fix every refusal first - a refused file is never written");
+            .on_disabled_hover_text("Save blocked - see Issues");
         if save.clicked() {
             ed.prompt = Some(match (&ed.draft.path, ed.draft.read_only) {
                 (Some(p), false) => Prompt::Save(p.clone()),
@@ -230,7 +246,7 @@ pub(crate) fn draw(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, 
         }
         let save_as = button_enabled(ui, !blocked, "Save machine as...")
             .on_hover_text("Write a copy to your machines folder")
-            .on_disabled_hover_text("Fix every refusal first - a refused file is never written");
+            .on_disabled_hover_text("Save blocked - see Issues");
         if save_as.clicked() {
             ed.prompt = Some(Prompt::SaveAs);
         }
@@ -253,8 +269,12 @@ pub(crate) fn draw(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, 
     // A refusal about an axis itself shows at its row in the chain. The
     // chain's rows, notes and keys are built once per edit (#2238).
     let chain = crate::frame_cost::time("ui/machines.editor.axis_chain.view", || ed.draft.chain_view());
-    for r in fields::unplaced(&groups, &refusals).into_iter().filter(|r| !chain.at_a_row(&r.key)) {
-        super::error_text::error_text(ui, error, &r.to_string());
+    // A refusal that sits at no field is a row of the Issues card only
+    // (#6300); the ones at a field or an axis row stay there, as the one
+    // line for the value being typed.
+    ed.reasons = refusals.iter().map(ToString::to_string).collect();
+    if fields::unplaced(&groups, &refusals).into_iter().any(|r| !chain.at_a_row(&r.key)) {
+        list_row(ui, RichText::new("See Issues").color(pal.text_dim));
     }
     ui.add_space(4.0);
 

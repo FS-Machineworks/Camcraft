@@ -1,0 +1,109 @@
+//! #6300 (UI audit #6292, group B): the Machines pane and its file editor show
+//! a state word and "See Issues"; every reason is a row of the Issues card,
+//! and the pane's own state stays bounded.
+//! Provenance: our own tests over our own UI; no HSMWorks material.
+//!
+//! Gate map: covers ui::egui_app::machines_pane, ui::egui_app::machine_file_editor
+//! and ui::egui_app::issues_card (machine_reasons).
+
+use super::super::issues_card::rows::{collect, Level};
+use super::super::machine_file_editor::{MachineFileEditor, SAVE_FAILED};
+use super::super::machines_pane::{CANNOT_ASSIGN, OPEN_FAILED};
+use super::*;
+use camcraft_app::machine::library::MachineEntry;
+
+const BAD: &str = r#"{
+  "general": { "model": "BACKWARDS MILL", "kind": "mill" },
+  "kinematics": { "default": { "units": { "length": "mm" }, "parts": [
+    { "name": "X", "type": "linear", "travel": { "min": 10.0, "max": 5.0 } },
+    { "name": "Y", "type": "linear" }, { "name": "Z", "type": "linear" }
+  ] } }
+}"#;
+const WHY: &str = "X travel: min 10 must be below max 5";
+
+fn bad_entry(tag: &str) -> MachineEntry {
+    let path = std::env::temp_dir().join(format!("camcraft_6300_{tag}_{}.mch", std::process::id()));
+    std::fs::write(&path, BAD).expect("write the fixture file");
+    let e = MachineEntry::from_file(&path);
+    let _ = std::fs::remove_file(&path);
+    e
+}
+
+fn harness() -> Harness<'static, ShellUi> {
+    let mut sh = ShellUi::blank();
+    sh.state.machines_pane.user_dir = Some(None);
+    Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, sh)
+}
+
+fn open(h: &mut Harness<'static, ShellUi>) {
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Panels").click();
+    h.run_steps(2);
+    h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "Machines").click();
+    h.run_steps(2);
+}
+
+#[test]
+fn a_refused_machine_shows_see_issues_and_its_reason_is_an_issues_row() {
+    let mut h = harness();
+    h.run();
+    open(&mut h);
+    let bad = bad_entry("sel");
+    {
+        let p = &mut h.state_mut().state.machines_pane;
+        let list = p.list.as_mut().expect("the catalogue was read");
+        list.push(bad);
+        p.selected = Some(list.len() - 1);
+    }
+    h.run_steps(3);
+    assert_eq!(h.query_all_by_label_contains(WHY).count(), 0, "the pane prints no reason");
+    h.get_by_label("See Issues");
+    h.get_by_label(CANNOT_ASSIGN);
+    let rows = collect(&h.state().state);
+    let hit = rows.iter().find(|r| r.cause.contains(WHY)).expect("the reason is an Issues row");
+    assert_eq!(hit.level, Level::Failed);
+    assert!(hit.cause.contains("BACKWARDS MILL") || hit.cause.starts_with("Machine "), "{}", hit.cause);
+}
+
+#[test]
+fn a_machine_file_that_does_not_open_says_cannot_open_and_the_reason_is_an_issues_row() {
+    let mut h = harness();
+    h.run();
+    open(&mut h);
+    h.state_mut().state.machines_pane.open_error = Some(("broken.mch".to_owned(), "the file is not JSON".to_owned()));
+    h.run_steps(3);
+    h.get_by_label(OPEN_FAILED);
+    assert_eq!(h.query_all_by_label_contains("the file is not JSON").count(), 0);
+    let rows = collect(&h.state().state);
+    assert!(rows.iter().any(|r| r.cause.contains("broken.mch") && r.cause.contains("the file is not JSON")), "{rows:?}");
+    // A re-read of the catalogue drops it: the field holds one entry at most.
+    h.state_mut().state.machines_pane.list = None;
+    h.run_steps(3);
+    assert!(h.state().state.machines_pane.open_error.is_none(), "a re-read clears the open error");
+}
+
+#[test]
+fn the_editor_keeps_its_reasons_for_the_issues_card_and_drops_them_on_close() {
+    let mut h = harness();
+    h.run();
+    open(&mut h);
+    let draft = camcraft_app::machine::draft::MachineDraft::blank(camcraft_app::machine::Kind::Mill);
+    h.state_mut().state.machines_pane.editor = Some(MachineFileEditor::new(draft));
+    h.run_steps(3);
+    let n = h.state().state.machines_pane.editor.as_ref().map_or(0, |e| e.reasons.len());
+    assert!(n >= 1, "the draft's refusals are cached");
+    h.run_steps(5);
+    let again = h.state().state.machines_pane.editor.as_ref().map_or(0, |e| e.reasons.len());
+    assert_eq!(n, again, "replaced each frame, never appended");
+    let rows = collect(&h.state().state);
+    let first = h.state().state.machines_pane.editor.as_ref().and_then(|e| e.reasons.first().cloned()).unwrap_or_default();
+    assert!(rows.iter().any(|r| r.cause.starts_with("Machine editor:") && r.cause.contains(&first)), "{rows:?}");
+    if let Some(e) = h.state_mut().state.machines_pane.editor.as_mut() {
+        e.save_error = Some("disk full".to_owned());
+    }
+    let rows = collect(&h.state().state);
+    assert!(rows.iter().any(|r| r.cause.contains("disk full")));
+    let _ = SAVE_FAILED;
+    h.state_mut().state.machines_pane.editor = None;
+    let rows = collect(&h.state().state);
+    assert!(rows.iter().all(|r| !r.cause.starts_with("Machine editor:")), "closing the editor drops its rows");
+}

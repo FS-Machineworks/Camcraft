@@ -106,6 +106,7 @@ mod issues_card;
 mod failed_opens_issues;
 mod panel_setups;
 mod machines_pane;
+mod machine_reasons_6300;
 mod machines_edit;
 mod machines_axis_chain;
 mod machine_wire_edm;

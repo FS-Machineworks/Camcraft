@@ -56,6 +56,11 @@ pub struct MachinesPane {
     /// `KINDS`. Filters the list and picks the kind New blank starts;
     /// under "All" New blank is disabled.
     pub kind_filter: Option<usize>,
+    /// The last machine file that did not open (#6300): its name and the
+    /// reason. The pane says only "Cannot open"; the reason is a row of
+    /// the Issues card. Dropped on a new pick, a good open and a re-read,
+    /// so it holds one entry at most.
+    pub open_error: Option<(String, String)>,
 }
 
 /// The kinds New blank offers, in the combo's order.
@@ -179,10 +184,17 @@ pub(crate) fn refresh(state: &mut State) {
         }
         p.list = Some(list);
         p.listed_for = path;
+        p.open_error = None;
     }
 }
 
+/// The one word the pane keeps for a machine file that did not open (#6300);
+/// the reason is a row of the Issues card (`issues_card::machine_reasons`).
+pub(crate) const OPEN_FAILED: &str = "Cannot open - see Issues";
+
 /// The pane's assign button label (a test finds it by these words).
+pub(crate) const CANNOT_ASSIGN: &str = "Cannot assign - see Issues";
+
 pub(crate) const USE_FOR_SETUP: &str = "Use for this setup";
 
 pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
@@ -257,11 +269,18 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         });
     }
     match open {
-        Some(Ok(d)) => p.editor = Some(MachineFileEditor::new(d)),
+        Some(Ok(d)) => {
+            p.open_error = None;
+            p.editor = Some(MachineFileEditor::new(d));
+        }
         Some(Err(e)) => {
-            super::error_text::error_text(ui, inks.error, &format!("Cannot open: {e}"));
+            let name = picked.as_ref().map_or_else(String::new, |s| s.label());
+            p.open_error = Some((name, e));
         }
         None => {}
+    }
+    if p.open_error.is_some() {
+        list_row(ui, RichText::new(OPEN_FAILED).color(inks.error));
     }
     ui.separator();
     let mut chose = None;
@@ -288,6 +307,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         });
     if let Some(i) = chose {
         p.selected = Some(i);
+        p.open_error = None;
     }
     // A selection the filter hides is dropped, so no hidden row stays
     // the target of Edit / Use for this setup.
@@ -314,8 +334,13 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
                 }
             }
             Some(why) => {
-                r.on_disabled_hover_text(format!("Cannot assign: {why}"));
-                list_row_wrapped(ui, RichText::new(format!("Cannot assign: {why}")).color(pal.text_dim));
+                // A refused machine says only that (#6300): its refusals are
+                // rows of the Issues card. "Already the setup's machine" is a
+                // state, not a refusal, and stays in words.
+                let words =
+                    if e.refusals.is_empty() { format!("Cannot assign: {why}") } else { CANNOT_ASSIGN.to_owned() };
+                r.on_disabled_hover_text(&words);
+                list_row_wrapped(ui, RichText::new(words).color(pal.text_dim));
             }
         }
     }
@@ -360,8 +385,9 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         list_row_wrapped(ui, RichText::new(e.source.label()).small().color(pal.text_dim));
         let ink = if e.is_valid() { pal.accent } else { inks.error };
         list_row(ui, RichText::new(verdict(e)).color(ink).strong());
-        for r in &e.refusals {
-            super::error_text::error_text(ui, inks.error, &r.to_string());
+        // The refusals themselves are rows of the Issues card (#6300).
+        if !e.refusals.is_empty() {
+            list_row(ui, RichText::new("See Issues").color(pal.text_dim));
         }
         ui.add_space(4.0);
         for g in &e.groups {
