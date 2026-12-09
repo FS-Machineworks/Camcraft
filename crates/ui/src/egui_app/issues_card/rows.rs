@@ -102,7 +102,9 @@ impl IssueRow {
 
     /// A key that stays with the row between frames (its open state).
     pub(crate) fn key(&self) -> String {
-        format!("{}:{}", self.fix.label(), self.subject().unwrap_or_default())
+        // The level word and the cause head keep two rows of one setup apart.
+        let head: String = self.cause.chars().take(30).collect();
+        format!("{}:{}:{}:{head}", self.fix.label(), self.subject().unwrap_or_default(), self.level.word())
     }
 }
 
@@ -216,6 +218,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     state.checks_cache.stale_lines.retain(&live);
     setup_rows(state, &mut out);
     fixture_rows(state, &mut out);
+    super::setup_refusals::collect(state, &mut out);
     out.sort_by_key(|r| r.level);
     out
 }

@@ -32,3 +32,30 @@ Stale row of the Issues card, with the reason, and so in the pill tooltip.
 
 **Cost to change later:** small. The words are in `MeshState::label()` and
 the band sub line. The reasons are in `issues_card/rows.rs`.
+
+## Part 2: chip, machine row, trunnion and rotary pages
+
+Owner rules: #6176 comments 7513185766, 7513967657, 7532441756 (state words
+on rows, bands and pages; reasons only in the Issues card).
+
+- **Chosen:** the Properties chip says "Blocked", "Failed", "Post refused
+  - count", "Review" or "Stale" with no tooltip text. "Stale" is the word of
+  the band. The operation rows of the card already hold the blocked, failure,
+  refusal and stale reasons, so nothing is lost there.
+- **Chosen:** the machine library row says "- refused". The reasons of a
+  refused machine file are one Note row of the card each, with the fix "Choose
+  machine". Dropped: a row only for the mounted machine. A refused file cannot
+  be mounted by the page, so its reasons would have no home. Cost: a bad file
+  in the user's machine folder adds one note to the pill.
+- **Chosen:** the trunnion page says "Post refused" and the rotary page says
+  "Index swing refused". Each reason is a Failed row of the card
+  (`issues_card/setup_refusals.rs`), with the fix "Choose machine".
+- **Cache:** the setup rows are built once per edit revision in one slot. The
+  slot holds only the rows of the current revision. `doc_version` only grows, so
+  opening a document replaces them. A test pins `len()` for a fixed refusal and
+  for an opened document.
+- **Row key:** `IssueRow::key` now adds the level word and the first 30
+  characters of the cause, so two rows with the same fix and subject keep
+  their own open state.
+- **Not changed:** the status line "post refused: {reason}" (the UI owner
+  decides it).
