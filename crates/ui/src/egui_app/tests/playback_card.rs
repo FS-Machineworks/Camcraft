@@ -27,6 +27,7 @@ use crate::state::Sim;
 
 mod bare;
 mod keys;
+mod reveal_order;
 
 const OPS: [&str; 3] = ["Face1", "Contour2", "Pocket3"];
 
@@ -173,27 +174,6 @@ fn the_issues_card_is_a_pill_on_the_simulate_tab() {
     h.state_mut().dock.unfold(&Tab::Issues);
     h.run_steps(3);
     assert!(!h.state().dock.is_folded(&Tab::Issues), "a click on the pill brings the card back");
-}
-
-/// #5994: in one settle frame, `fold_issues_on_simulate` runs before
-/// `issues_view.reveal`, so switching to Simulate in the same frame as a
-/// pending reveal leaves the Issues card unfolded.
-#[test]
-fn reveal_in_the_same_frame_as_simulate_keeps_issues_open() {
-    let mut h = armed(Vec2::new(1366.0, 768.0));
-    h.state_mut().dock.unfold(&Tab::Issues);
-    h.run_steps(3);
-    assert!(!h.state().dock.is_folded(&Tab::Issues));
-    {
-        let ui = h.state_mut();
-        panes::select_tab(&mut ui.state, WorkTab::Simulate);
-        ui.state.issues_view.reveal = Some("Pocket1".into());
-    }
-    h.run_steps(3);
-    assert!(
-        !h.state().dock.is_folded(&Tab::Issues),
-        "reveal runs after the Simulate fold in settle, so the Issues card stays open"
-    );
 }
 
 /// The run's lines (here the hidden-stock note) stay in their strip at the
