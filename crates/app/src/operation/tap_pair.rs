@@ -237,3 +237,32 @@ pub(super) fn stamp_into(h: &mut impl std::hash::Hasher, world: &World, op_name:
 pub(super) fn on_path<'a>(pair: Option<&TapPair>, path: &'a crate::cl::Toolpath) -> Option<(f64, &'a crate::cl::Toolpath)> {
     allowance(pair).map(|a| (a, path))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::td1_6h;
+
+    #[test]
+    fn td1_6h_reads_an_exact_row() {
+        assert_eq!(td1_6h(1.25), Some(0.265));
+        assert_eq!(td1_6h(0.2), Some(0.038));
+        assert_eq!(td1_6h(6.0), Some(0.8));
+    }
+
+    #[test]
+    fn td1_6h_between_rows_uses_the_narrower_row() {
+        assert_eq!(td1_6h(1.1), Some(0.236));
+        assert_eq!(td1_6h(1.249), Some(0.236));
+    }
+
+    #[test]
+    fn td1_6h_above_the_table_uses_the_last_row() {
+        assert_eq!(td1_6h(8.0), Some(0.8));
+    }
+
+    #[test]
+    fn td1_6h_under_the_finest_pitch_is_refused() {
+        assert_eq!(td1_6h(0.19), None);
+        assert_eq!(td1_6h(0.15), None);
+    }
+}

@@ -25,16 +25,23 @@ Three outcomes:
 
 Creating, re-pitching, suppressing or deleting the paired operation reads the drill Stale (pinned). The stamp bytes are written by `tap_pair::stamp_into`. A project that already holds a tap drill and its tap reads that drill Stale once, by design.
 
-**Pinned (tests/drill_prior/tap_drill_pair.rs, plus `tap_core` unit tests).**
+**Pinned (tests/drill_prior/tap_drill_pair.rs, plus `tap_core` and `tap_pair` unit tests).**
 - Ø6.8 paired with a thread mill: clean (the generator, the post gate and the sim).
-- Ø6.8 paired with a tap: clean.
+- Ø6.8 paired with a tap, and with the Auto and floating tap cycles: clean.
 - Ø6.95 and Ø8 paired: a gouge, named on the path.
 - Ø6.8 off the axis by 0.3 mm: a gouge.
 - Ø6.8 unpaired: a gouge, both before the thread exists and after it is deleted.
+- A suppressed thread pairs nothing; a drill under the minor (Ø6.6 in M8) is not paired and keeps its stamp.
+- One unthreaded hole keeps the whole op at the full verdict; a thread of another size pairs nothing or names the drill.
+- A pitch under the ISO table (0.15) is named, never granted. A re-pitched thread moves the drill's stamp. A thread in another setup pairs nothing.
+- The `hole-work` example keeps its stamps.
+- Only a rapid on a paired hole's axis is re-read (unit pin).
+- `td1_6h`: an exact row, a pitch between rows (the narrower row), a pitch above 6.0, and a pitch under 0.2 (unit pins).
 
 **Stated limits.**
+- The posted-program sim (`nc_sim`) judges the paired drill at its full radius. It can only over-report.
 - A Drill op where only some holes have a thread keeps the full verdict for the whole op. Split the op.
-- A paired drill in its band is judged at the narrower diameter along its whole axis. A coaxial wall below the thread that is modelled under D1 gets the same slack (at most TD1/2 on the radius).
+- A paired drill in its band is judged at the narrower diameter along its whole axis. A coaxial wall above or below the thread (a neck or a counterbore) that is modelled under D1 gets the same slack (at most TD1/2 on the radius).
 - The committed `hole-work` example keeps its stamps: its Ø6.6 tap drill is under the M8 minor, so it is not paired (pinned).
 
 **Considered and dropped.**

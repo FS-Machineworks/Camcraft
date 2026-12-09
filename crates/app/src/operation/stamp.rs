@@ -482,12 +482,11 @@ fn stamp_full(
             }
         }
     }
-    // Issue #156 (generalising #77/#91's Drill term): every op whose
-    // verdict reads the setup's stock beside its source - the rapid-in-
-    // stock laws, the prior acquittal, the reach, R-plane and meridian
-    // laws - digests that stock, so a stock edit after generation reads
-    // Stale and the post refuses until it is regenerated. The set is
-    // `stamp_stock::reads_setup_stock`'s.
+    // Issue #156 (generalising #77/#91's Drill term): every op whose verdict reads
+    // the setup's stock beside its source - the rapid-in-stock laws, the prior
+    // acquittal, the reach, R-plane and meridian laws - digests that stock, so a
+    // stock edit after generation reads Stale and the post refuses until it is
+    // regenerated. The set is `stamp_stock::reads_setup_stock`'s.
     if super::stamp_stock::reads_setup_stock(src) {
         super::stamp_stock::write_setup_stock(world, setup, &mut h)?;
     }

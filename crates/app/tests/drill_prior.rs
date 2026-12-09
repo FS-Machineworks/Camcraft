@@ -9,10 +9,9 @@
 //! shop rule "measure the drill's reach from the surface it enters"; no
 //! vendor material.
 //!
-//! Gate map (#89, #122): covers app::operation (drill_reach, drill_top,
-//! drill_prior, the Drill arm of generate, the Drill stamp), app::rest
-//! (PriorPlan), app::posting (the gate), camcraft_motion::machining2d
-//! (thread_step, #6125), app::operation (kept_rejudge, tap_pair, tap_core).
+//! Gate map (#89, #122): covers app::operation (drill_reach, drill_top, drill_prior,
+//! the Drill arm of generate, the Drill stamp, kept_rejudge, tap_pair, tap_core), app::rest
+//! (PriorPlan), app::posting (the gate), camcraft_motion::machining2d (thread_step, #6125).
 //! Lane shape (M4.4): all tests here run in seconds.
 
 mod common;
