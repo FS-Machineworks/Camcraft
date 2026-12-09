@@ -12,7 +12,7 @@ use camcraft_app::units;
 use crate::state::{CommandKind, State};
 
 use super::fields::num_by;
-use super::fixture_profile_dialog::{axis_picker, extruded_points_editor, spun_points_editor};
+use super::fixture_profile_dialog::{axis_picker, extruded_points_editor, points, spun_points_editor};
 
 /// Render profile edit or STEP derive/export controls on fixture `name`'s row.
 pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
@@ -85,7 +85,16 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
         }
         ui.horizontal(|ui| {
             if ui.small_button("Apply profile").clicked() {
-                apply_profile = Some(d.profile.clone());
+                // A value still being typed lands as Enter would, or is refused.
+                let ctx = ui.ctx().clone();
+                let settled = match &mut d.profile {
+                    FixtureProfile::Spun { points } => points::settle(&ctx, &format!("row-spun-{name}"), points, u),
+                    FixtureProfile::Extruded { points, .. } => points::settle(&ctx, &format!("row-ext-{name}"), points, u),
+                };
+                match settled {
+                    Ok(()) => apply_profile = Some(d.profile.clone()),
+                    Err(why) => d.error = Some(format!("profile not changed: {why}")),
+                }
             }
             if ui.small_button("Reset").clicked() {
                 reset = true;

@@ -29,6 +29,11 @@ pub(super) fn axis_picker(ui: &mut Ui, id_salt: &str, axis: &mut ExtrudeAxis) {
     });
 }
 
+/// #5960: the vertex rows on the kit `Grid`, shared by the dialog and the
+/// profile fixture's row.
+#[path = "fixture_points_grid.rs"]
+pub(crate) mod points;
+
 /// Editable table of `(z, r, bulge)` vertices for a spun half-profile.
 pub(super) fn spun_points_editor(
     ui: &mut Ui,
@@ -36,30 +41,7 @@ pub(super) fn spun_points_editor(
     id_salt: &str,
     points: &mut Vec<camcraft_app::fixture_profile::SpunPoint>,
 ) {
-    let mut remove_idx: Option<usize> = None;
-    egui::Grid::new(id_salt).num_columns(5).show(ui, |ui| {
-        ui.strong("#");
-        ui.strong("Z");
-        ui.strong("R");
-        ui.strong("Bulge");
-        ui.label("");
-        ui.end_row();
-        let can_remove = points.len() > 2;
-        for (i, pt) in points.iter_mut().enumerate() {
-            let n = i + 1;
-            ui.label(format!("{n}"));
-            num_named(ui, u, &mut pt.z, &format!("{id_salt} Z {n}"));
-            num_named(ui, u, &mut pt.r, &format!("{id_salt} R {n}"));
-            num_plain_named(ui, &mut pt.bulge, &format!("{id_salt} bulge {n}"));
-            if ui.add_enabled(can_remove, egui::Button::new("Remove").small()).clicked() {
-                remove_idx = Some(i);
-            }
-            ui.end_row();
-        }
-    });
-    if let Some(i) = remove_idx {
-        points.remove(i);
-    }
+    points::show(ui, id_salt, points, u);
     if ui.small_button("Add point").clicked() {
         let next = points.last().copied().unwrap_or(camcraft_app::fixture_profile::SpunPoint::line(0.0, 0.0));
         points.push(camcraft_app::fixture_profile::SpunPoint::line(next.z + 10.0, next.r));
@@ -73,30 +55,7 @@ pub(super) fn extruded_points_editor(
     id_salt: &str,
     points: &mut Vec<camcraft_app::fixture_profile::ProfilePoint>,
 ) {
-    let mut remove_idx: Option<usize> = None;
-    egui::Grid::new(id_salt).num_columns(5).show(ui, |ui| {
-        ui.strong("#");
-        ui.strong("U");
-        ui.strong("V");
-        ui.strong("Bulge");
-        ui.label("");
-        ui.end_row();
-        let can_remove = points.len() > 3;
-        for (i, pt) in points.iter_mut().enumerate() {
-            let n = i + 1;
-            ui.label(format!("{n}"));
-            num_named(ui, u, &mut pt.u, &format!("{id_salt} U {n}"));
-            num_named(ui, u, &mut pt.v, &format!("{id_salt} V {n}"));
-            num_plain_named(ui, &mut pt.bulge, &format!("{id_salt} bulge {n}"));
-            if ui.add_enabled(can_remove, egui::Button::new("Remove").small()).clicked() {
-                remove_idx = Some(i);
-            }
-            ui.end_row();
-        }
-    });
-    if let Some(i) = remove_idx {
-        points.remove(i);
-    }
+    points::show(ui, id_salt, points, u);
     if ui.small_button("Add point").clicked() {
         let next = points.last().copied().unwrap_or(camcraft_app::fixture_profile::ProfilePoint::line(0.0, 0.0));
         points.push(camcraft_app::fixture_profile::ProfilePoint::line(next.u + 10.0, next.v));
@@ -167,13 +126,24 @@ pub(super) fn body(
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         if ui.button("Insert").clicked() {
-            act = Some(ProfileDialogAct::Insert(Box::new(CommandKind::InsertProfileFixture {
-                setup: (!d.setup.is_empty()).then(|| d.setup.clone()),
-                name: d.name.clone(),
-                profile: d.active_profile(),
-                pos: d.pos,
-                yaw_deg: d.yaw_deg,
-            })));
+            // A value still being typed lands as Enter would, or is refused.
+            let ctx = ui.ctx().clone();
+            let settled = match d.kind {
+                ProfileKindChoice::Spun => points::settle(&ctx, "profile-dlg-spun", &mut d.spun_points, u),
+                ProfileKindChoice::Extruded => points::settle(&ctx, "profile-dlg-ext", &mut d.extrude_points, u),
+            };
+            match settled {
+                Ok(()) => {
+                    act = Some(ProfileDialogAct::Insert(Box::new(CommandKind::InsertProfileFixture {
+                        setup: (!d.setup.is_empty()).then(|| d.setup.clone()),
+                        name: d.name.clone(),
+                        profile: d.active_profile(),
+                        pos: d.pos,
+                        yaw_deg: d.yaw_deg,
+                    })));
+                }
+                Err(why) => d.error = Some(format!("profile not inserted: {why}")),
+            }
         }
         if ui.button("Cancel").clicked() {
             act = Some(ProfileDialogAct::Close);
