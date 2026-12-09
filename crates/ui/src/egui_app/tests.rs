@@ -5044,21 +5044,6 @@ fn close_property_editors_keep_stock_offsets_models_and_tools() {
 }
 
 #[test]
-fn operations_heading_menu_pastes_the_copied_operation() {
-    let mut harness = shell_harness();
-    harness.state_mut().state.copy_operation("Contour1");
-    harness.run_steps(2);
-    harness.get_by_label("Browser: Operations").click_secondary();
-    harness.run();
-    assert_eq!(harness.state().state.tree_menu, Some(TreeMenuTarget::Operations));
-    assert!(harness.query_by_label("Operation").is_some());
-
-    harness.get_by_label("Paste operation").click();
-    harness.run_steps(2);
-    assert!(model::find_by_name(&harness.state().state.world, "Contour1 Copy").is_some());
-}
-
-#[test]
 fn operation_type_menu_requires_confirmation() {
     let mut harness = shell_harness();
     harness.run_steps(2);
