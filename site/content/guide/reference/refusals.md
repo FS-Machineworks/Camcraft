@@ -13,7 +13,10 @@ wrong, and usually what to do about it.
 
 - **A refused post** opens the **Post refused** window with the reason. It
   says that nothing was written to the file, and that a program already
-  there is unchanged. The window opens over the centre of the visible 3D
+  there is unchanged. The status line says it too ("nothing was written"),
+  and so do the MCP `post` error and a script's post error, which name the
+  target: "nothing was written; a file already at ... is unchanged", or, for
+  a folder of programs, "nothing was written to ...". The window opens over the centre of the visible 3D
   view. Equivalent findings for the same operation share one row with
   their move ranges and counts, and a supported cause (for example a flute
   shorter than the cut) and one fix show above the findings. **Details**

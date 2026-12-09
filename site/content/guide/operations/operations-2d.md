@@ -326,6 +326,25 @@ descent and could cut into the finished wall. Use a **Plunge** or **Arc**
 entry and transition, or switch to **In computer** compensation; do not
 remove the compensation check to obtain a path.
 
+**Control and wear compensation on an open contour.** **In control** and
+**Wear** also work on an open contour whose material side is known: a
+sketch chain set to Left or Right, an open boundary with Inside or Outside
+containment, and an open edge run picked on a part with material beside
+it. An open centreline has no wall to offset against and stays refused by
+name: an unset sketch chain, an open boundary on its centreline
+(containment On), or a run with no part material beside it. Choose **In
+computer** for those. G41/G42 engages on the way in and G40 cancels on the
+way out, so the leads need room: a Perpendicular or Linear lead at least
+the tool radius long, or, with an Arc or Tangential lead, a **Before
+lead-in** and **After lead-out** extension (**Lead in / Lead out >
+Extensions**) of
+at least the tool radius each. A Linear lead extends past the open ends in
+air, so a narrow open slot can still enter and leave on parallel lanes.
+Tabs, corner blends, **Overlap past the start**, keep-down links, Ramp and
+Helix entries and tilted (3+2) setups stay refused under control or wear
+compensation, as do a trim by **Do not touch** and an inside corner or arc
+too tight for the cutter in control mode.
+
 <div class="guide-pair">
 
 ![2D contour toolpath without lead-in plunging directly onto the workpiece corner](../../../images/guide/op-2d-lead-before.png)

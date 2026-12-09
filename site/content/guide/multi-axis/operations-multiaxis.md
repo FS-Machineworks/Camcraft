@@ -84,6 +84,15 @@ shank would rub a deep wall at a vertical pose.
 
 **Picks:** none; it rings the whole model.
 
+It rides the outside of the model only. Where its Z band meets an inside
+wall that is open from above (a through window, a hole or a pocket), it
+would leave that wall uncut, so it refuses the level by name with the Z
+and the X Y of the opening: "5-Axis Contour rides the outside of the model
+only: at Z ... its band meets an inside wall ...". Move the band (Top Z and
+Bottom Z) out of the opening, or machine the inside wall with a 2D Contour
+or 2D Pocket. An opening that the tool cannot enter from above (a pocket
+open only from below) is not refused.
+
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Clearance Z / Top Z / Bottom Z | Top is the first ring's plane, Bottom the last level's |
