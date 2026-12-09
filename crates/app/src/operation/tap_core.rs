@@ -58,8 +58,8 @@ pub(super) fn core_tool(tool: &Tool, params: &OpParams, pair: Option<f64>) -> Op
 /// one per kind and move: the acquittal covers the thread band only.
 ///
 /// #6125: a paired drill (`pair`: its allowance and its `path`) re-reads
-/// the same way the `RapidInPart` of a rapid that stays on a hole's axis
-/// - its retract runs in the kerf its own feed cut, inside the thread's
+/// the same way the `RapidInPart` of a rapid that stays on a hole's axis:
+/// its retract runs in the kerf its own feed cut, inside the thread's
 /// minor band. A rapid between holes, and a tap's rapids, keep the full
 /// verdict.
 pub(super) fn acquit(
