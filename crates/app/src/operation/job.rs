@@ -94,7 +94,9 @@ pub struct GenJob {
     /// The Drill ops ahead, for the turned family's rapid law (#103).
     pub(super) drills_ahead: Vec<crate::rest::DrillAhead>,
     /// The turning ops ahead, for the same law (#159).
-    pub(super) turned_ahead: Vec<crate::rest::TurnedAhead>, /** #6125: `tap_pair::pair_of`. */ pub(super) tap_pair: Option<super::tap_pair::TapPair>,
+    pub(super) turned_ahead: Vec<crate::rest::TurnedAhead>,
+    /// The tap and its tap-drill partner on one axis (#6125): `tap_pair::pair_of`.
+    pub(super) tap_pair: Option<super::tap_pair::TapPair>,
     pub(super) is_mill: bool,
     /// The document's machine kind (M13.5): the lathe routes the Drill
     /// kind down the spindle axis, and the rotary kinds read their
@@ -458,10 +460,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
             if let Some(why) = super::rest_op::previous_ops_refusal(world, op_name, setup) {
                 return Err(GenError::Invalid(format!("{op_name}: {why}")));
             }
-            Some(
-                crate::rest::stage_prior(world, op_name, setup, tool.diameter * 0.5)
-                    .map(|p| if carried.distrust_prior { p.without_grid() } else { p }),
-            )
+            Some(crate::rest::stage_prior(world, op_name, setup, tool.diameter * 0.5).map(|p| if carried.distrust_prior { p.without_grid() } else { p }))
         }
         _ => None,
     };
@@ -605,7 +604,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         prior_staged,
         verify_prior,
         drills_ahead,
-        turned_ahead, tap_pair: super::tap_pair::pair_of(world, op_name, &op.tool, &op.params, setup),
+        turned_ahead,
+        tap_pair: super::tap_pair::pair_of(world, op_name, &op.tool, &op.params, setup),
         is_mill,
         machine_kind,
         machine_rotaries,
