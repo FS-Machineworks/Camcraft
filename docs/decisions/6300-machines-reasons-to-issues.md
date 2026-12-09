@@ -22,3 +22,10 @@ The row key now holds the cause, because one machine can give several rows.
 **Cost to change.** Small: one file of rows and four short edits in the pane
 and the editor. The caches are bounded (replaced each frame, dropped with the
 editor, cleared on a catalogue re-read).
+
+## Review round (pre-review of #6312)
+
+- **Rule quote.** Owner on #6176: "the row should just say something is blocked. All the actual error messages go into the issues card" (https://github.com/NeoTech/Camcraft/issues/6176#issuecomment-7513185766). "See Issues" is a pointer with no reason, so it fits. The one allowed editor line is for a value typed now (https://github.com/NeoTech/Camcraft/issues/6176#issuecomment-7557175742).
+- **Typed values only.** A field of the editor keeps its refusal line only when the user typed into it in this editor (`MachineFileEditor::typed`). A refusal of a value that the file already held shows "Refused - see Issues". Not covered: the axis-chain rows, which still show their refusals; a later slice.
+- **Viewed is no issue.** The Issues rows of the pane exist only for the machine in use (mounted), the file that did not open, and the draft in the editor. A refused file that is only selected raises no row; its pane says "Edit machine shows each refusal in Issues" and "Cannot assign - fails validation".
+- **Row key.** `IssueRow::key` is `fix:subject:cause`. #6295 makes the shared key function; this merges onto it.

@@ -7,8 +7,8 @@
 //! and ui::egui_app::issues_card (machine_reasons).
 
 use super::super::super::issues_card::rows::{collect, Level};
-use super::super::super::machine_file_editor::{MachineFileEditor, SAVE_FAILED};
-use super::super::super::machines_pane::{CANNOT_ASSIGN, OPEN_FAILED};
+use super::super::super::machine_file_editor::{LOADED_REFUSED, MachineFileEditor};
+use super::super::super::machines_pane::{CANNOT_ASSIGN, OPEN_FAILED, VIEWED_HINT};
 use super::*;
 use camcraft_app::machine::library::MachineEntry;
 
@@ -43,7 +43,7 @@ fn open(h: &mut Harness<'static, ShellUi>) {
 }
 
 #[test]
-fn a_refused_machine_shows_see_issues_and_its_reason_is_an_issues_row() {
+fn a_viewed_refused_machine_raises_no_issue_and_the_machine_in_use_does() {
     let mut h = harness();
     h.run();
     open(&mut h);
@@ -51,17 +51,30 @@ fn a_refused_machine_shows_see_issues_and_its_reason_is_an_issues_row() {
     {
         let p = &mut h.state_mut().state.machines_pane;
         let list = p.list.as_mut().expect("the catalogue was read");
-        list.push(bad);
+        list.push(bad.clone());
         p.selected = Some(list.len() - 1);
     }
     h.run_steps(3);
     assert_eq!(h.query_all_by_label_contains(WHY).count(), 0, "the pane prints no reason");
-    h.get_by_label("See Issues");
+    h.get_by_label(VIEWED_HINT);
     h.get_by_label(CANNOT_ASSIGN);
+    // Only viewed, not in use: no Issues row, so the pill stays as it was.
+    assert!(collect(&h.state().state).iter().all(|r| !r.cause.contains(WHY)), "a viewed file is no issue");
+    // The same refusals on the machine in use are rows, failed.
+    let mounted = camcraft_app::machine::of(&h.state().state.world).0;
+    let source = camcraft_app::machine::library::MachineSource::File(std::path::PathBuf::from(&mounted));
+    {
+        let p = &mut h.state_mut().state.machines_pane;
+        let list = p.list.as_mut().expect("list");
+        let mut e = bad;
+        e.source = source;
+        list.push(e);
+        p.selected = Some(list.len() - 1);
+    }
+    h.run_steps(3);
     let rows = collect(&h.state().state);
-    let hit = rows.iter().find(|r| r.cause.contains(WHY)).expect("the reason is an Issues row");
+    let hit = rows.iter().find(|r| r.cause.contains(WHY)).expect("the machine in use gives a row");
     assert_eq!(hit.level, Level::Failed);
-    assert!(hit.cause.contains("BACKWARDS MILL") || hit.cause.starts_with("Machine "), "{}", hit.cause);
 }
 
 #[test]
@@ -107,7 +120,6 @@ fn the_editor_keeps_its_reasons_for_the_issues_card_and_drops_them_on_close() {
     }
     let rows = collect(&h.state().state);
     assert!(rows.iter().any(|r| r.cause.contains("disk full")));
-    let _ = SAVE_FAILED;
     h.state_mut().state.machines_pane.editor = None;
     let rows = collect(&h.state().state);
     assert!(rows.iter().all(|r| !r.cause.starts_with("Machine editor:")), "closing the editor drops its rows");

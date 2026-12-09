@@ -67,6 +67,9 @@ pub struct MachineFileEditor {
     /// Why the last save did not write (#6300): the editor says only
     /// "Save failed"; this is the Issues card row.
     pub save_error: Option<String>,
+    /// Fields typed into in this editor (#6300): only they keep the short
+    /// refusal line; a loaded value's refusal is a word plus an Issues row.
+    pub typed: std::collections::HashSet<String>,
 }
 
 /// What a frame of the editor asks of the pane.
@@ -93,6 +96,7 @@ impl MachineFileEditor {
             status: None,
             reasons: Vec::new(),
             save_error: None,
+            typed: Default::default(),
         }
     }
 }
@@ -130,6 +134,9 @@ fn finish(ed: &mut MachineFileEditor, out: &mut EditorOut, r: Result<PathBuf, Sa
 }
 
 /// The one word the editor shows for a save that wrote nothing (#6300).
+/// What a field shows when the refusal is of a value the file already held.
+pub(crate) const LOADED_REFUSED: &str = "Refused - see Issues";
+
 pub(crate) const SAVE_FAILED: &str = "Save failed - see Issues";
 
 fn prompt(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, out: &mut EditorOut, pal: &Tokens) {
@@ -306,13 +313,21 @@ pub(crate) fn draw(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, 
                     };
                     let r = r.labelled_by(l.id).on_hover_text(&tip);
                     if r.changed() {
+                        ed.typed.insert(f.pointer.clone());
                         edits.push((f.pointer.clone(), f.kind, buf.clone()));
                     }
                     ui.end_row();
-                    for refusal in f.refusals(&refusals) {
+                    let mine = f.refusals(&refusals);
+                    if !mine.is_empty() && !ed.typed.contains(&f.pointer) {
                         list_row(ui, "");
-                        super::error_text::error_text(ui, error, &refusal.to_string());
+                        list_row(ui, RichText::new(LOADED_REFUSED).color(error));
                         ui.end_row();
+                    } else {
+                        for refusal in mine {
+                            list_row(ui, "");
+                            super::error_text::error_text(ui, error, &refusal.to_string());
+                            ui.end_row();
+                        }
                     }
                 }
             });
@@ -362,7 +377,10 @@ pub(crate) fn draw(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, 
     if let Some(pointer) = remove_coolant {
         match ed.draft.remove_coolant(&pointer) {
             // The list's indices shifted: re-seed every buffer from the file.
-            Ok(()) => ed.buffers.clear(),
+            Ok(()) => {
+                ed.buffers.clear();
+                ed.typed.clear();
+            }
             Err(e) => ed.status = Some((false, e)),
         }
     }
@@ -370,7 +388,10 @@ pub(crate) fn draw(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, 
     if let Some(edit) = chain_edit {
         match axis_chain::apply(&mut ed.draft, &mut ed.axis_form, edit) {
             // The parts' pointers shifted: re-seed every buffer from the file.
-            Ok(()) => ed.buffers.clear(),
+            Ok(()) => {
+                ed.buffers.clear();
+                ed.typed.clear();
+            }
             Err(e) => ed.status = Some((false, e)),
         }
     }

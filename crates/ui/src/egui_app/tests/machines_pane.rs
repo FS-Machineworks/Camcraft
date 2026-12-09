@@ -274,7 +274,7 @@ fn a_refused_machine_cannot_be_assigned_and_names_why() {
     }
     h.run_steps(2);
     assert!(button_disabled(&h), "a refused machine's button is disabled");
-    h.get_by_label("Cannot assign - see Issues");
+    h.get_by_label("Cannot assign - fails validation");
     // Pressing the disabled button does nothing.
     let at = h.get_by_label(USE_FOR_SETUP).rect().center();
     click(&mut h, at);

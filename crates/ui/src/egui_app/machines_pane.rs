@@ -69,6 +69,9 @@ const KINDS: [Kind; 8] = [
     Kind::Waterjet, Kind::Laser, Kind::WireEdm, Kind::SinkerEdm,
 ];
 
+mod order;
+pub(crate) use order::{display_order, natural_cmp};
+
 /// The dropdown's first entry: no filter, New blank shut.
 pub(crate) const ALL_KINDS: &str = "All";
 
@@ -76,55 +79,6 @@ pub(crate) const ALL_KINDS: &str = "All";
 /// states no kind shows only under "All".
 pub(crate) fn matches_filter(e: &MachineEntry, want: Option<Kind>) -> bool {
     want.is_none_or(|k| e.kind == Some(k))
-}
-
-/// Natural order of two machine names (#5987): case-insensitive, and a
-/// run of digits counts by its value, so "Tormach 770M" stands before
-/// "Tormach 1100MX". Plain text order breaks a tie.
-pub(crate) fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
-    use std::cmp::Ordering;
-    let (mut x, mut y) = (a.chars().peekable(), b.chars().peekable());
-    loop {
-        match (x.peek().copied(), y.peek().copied()) {
-            (None, None) => return a.cmp(b),
-            (None, Some(_)) => return Ordering::Less,
-            (Some(_), None) => return Ordering::Greater,
-            (Some(p), Some(q)) if p.is_ascii_digit() && q.is_ascii_digit() => {
-                let run = |it: &mut std::iter::Peekable<std::str::Chars<'_>>| {
-                    let mut d = String::new();
-                    while let Some(c) = it.next_if(char::is_ascii_digit) {
-                        d.push(c);
-                    }
-                    d.trim_start_matches('0').to_owned()
-                };
-                let (m, n) = (run(&mut x), run(&mut y));
-                let by = m.len().cmp(&n.len()).then_with(|| m.cmp(&n));
-                if by != Ordering::Equal {
-                    return by;
-                }
-            }
-            (Some(p), Some(q)) => {
-                let by = p.to_lowercase().cmp(q.to_lowercase());
-                if by != Ordering::Equal {
-                    return by;
-                }
-                x.next();
-                y.next();
-            }
-        }
-    }
-}
-
-/// The rows the list shows, as indices into `list`, in natural order of
-/// the machine name. Display only: `list`, the ids and the selection
-/// (an index into `list`) are not touched.
-pub(crate) fn display_order(list: &[MachineEntry], want: Option<Kind>) -> Vec<usize> {
-    let mut rows: Vec<usize> = (0..list.len()).filter(|&i| list.get(i).is_some_and(|e| matches_filter(e, want))).collect();
-    rows.sort_by(|&a, &b| match (list.get(a), list.get(b)) {
-        (Some(x), Some(y)) => natural_cmp(&x.name, &y.name).then_with(|| row_label(x).cmp(&row_label(y))),
-        _ => std::cmp::Ordering::Equal,
-    });
-    rows
 }
 
 /// A list row's words: name, then kind, axes and units - unique per
@@ -193,7 +147,10 @@ pub(crate) fn refresh(state: &mut State) {
 pub(crate) const OPEN_FAILED: &str = "Cannot open - see Issues";
 
 /// The pane's assign button label (a test finds it by these words).
-pub(crate) const CANNOT_ASSIGN: &str = "Cannot assign - see Issues";
+pub(crate) const CANNOT_ASSIGN: &str = "Cannot assign - fails validation";
+
+/// Under a refused machine that is only viewed: its refusals open in the editor.
+pub(crate) const VIEWED_HINT: &str = "Edit machine shows each refusal in Issues";
 
 pub(crate) const USE_FOR_SETUP: &str = "Use for this setup";
 
@@ -385,9 +342,11 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         list_row_wrapped(ui, RichText::new(e.source.label()).small().color(pal.text_dim));
         let ink = if e.is_valid() { pal.accent } else { inks.error };
         list_row(ui, RichText::new(verdict(e)).color(ink).strong());
-        // The refusals themselves are rows of the Issues card (#6300).
+        // The refusals are rows of the Issues card only for the machine in use
+        // or open in the editor (#6300); a machine only viewed raises no issue.
         if !e.refusals.is_empty() {
-            list_row(ui, RichText::new("See Issues").color(pal.text_dim));
+            let hint = if e.source.mount_path() == mounted { "See Issues" } else { VIEWED_HINT };
+            list_row(ui, RichText::new(hint).color(pal.text_dim));
         }
         ui.add_space(4.0);
         for g in &e.groups {

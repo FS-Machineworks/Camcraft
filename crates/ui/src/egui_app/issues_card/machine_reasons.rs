@@ -18,7 +18,11 @@ fn failed(cause: String) -> IssueRow {
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     let p = &state.machines_pane;
     let mut out = Vec::new();
-    if let Some(e) = p.selected.and_then(|i| p.list.as_ref().and_then(|l| l.get(i))) {
+    // Only the machine in use: a refused file that is merely selected and
+    // viewed raises no issue of the document (#6300).
+    let mounted = camcraft_app::machine::of(&state.world).0;
+    let in_use = p.selected.and_then(|i| p.list.as_ref().and_then(|l| l.get(i))).filter(|e| e.source.mount_path() == mounted);
+    if let Some(e) = in_use {
         out.extend(e.refusals.iter().map(|r| failed(format!("Machine {} refused: {r}", e.name))));
     }
     if let Some((name, why)) = &p.open_error {

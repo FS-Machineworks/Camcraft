@@ -143,6 +143,6 @@ fn double_click_refused_machine_does_not_queue_an_assignment() {
     assert_eq!(h.state().state.status, status, "a refused row never queues an assignment");
     assert_eq!(camcraft_app::machine::of(&h.state().state.world), before);
     assert!(button_disabled(&h));
-    h.get_by_label("Cannot assign - see Issues");
+    h.get_by_label("Cannot assign - fails validation");
     std::fs::remove_file(path).expect("remove refused machine");
 }
