@@ -46,11 +46,13 @@ pub(crate) fn checks() -> u64 {
 }
 
 /// The accessible names of point `i`'s (from 1) height and radius cells
-/// (the kit grid names a cell "{column}, {row}").
+/// (the kit grid names a cell "{column}, {row}"; tests).
+#[cfg(test)]
 pub(crate) fn height(i: usize) -> String {
     format!("{}, {}", grid::HEIGHT_HEAD, grid::row_key(i))
 }
 
+#[cfg(test)]
 pub(crate) fn radius(i: usize) -> String {
     format!("{}, {}", grid::RADIUS_HEAD, grid::row_key(i))
 }
