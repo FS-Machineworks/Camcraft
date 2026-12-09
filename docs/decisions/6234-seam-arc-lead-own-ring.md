@@ -32,3 +32,18 @@ region - shrunk to"; a crossing is read as part of that room.
 **Cost to change later:** local to `lead_fit.rs`; removing the check
 restores the old leads. Toolpaths change only where a lead crossed its
 own ring.
+
+**A pinned refusal this changes (merge with main dd3cf7ba7):**
+`solid_law_goldens::a_lead_on_the_rings_own_circle_is_refused`, added by
+#862 (commit a78f977ef), pinned the R6 bore with 3 mm leads on the r = 3
+cutter-centre ring as refused by the verifier's crossing law - for the
+Arc lead, crossings [17, 20], [18, 21], [40, 43], [41, 44]. That is this
+issue's defect on another part: the lead fit kept a lead that crosses
+its own ring. With this change the fit shrinks the arc lead to 1.5 mm,
+the program verifies clean, and both shrinks are named in the notes
+(never silent). The test is now
+`a_lead_on_the_rings_own_circle_is_shrunk_or_refused`: the Arc lead
+must verify clean and name both shrinks; the Tangential lead keeps its
+eight crossing pairs, unchanged - its lead-in and lead-out meet at the
+seam (repaired after the fit by `contour_entry`), which this fit does
+not see, so the gate still refuses it. A refusal stays a refusal.
