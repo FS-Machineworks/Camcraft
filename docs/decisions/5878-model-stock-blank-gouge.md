@@ -9,7 +9,7 @@ model like any other and is judged as a part, so every cut inside it - the
 levels at Z 23 and Z 20.3 above the real part's top - is a cut into a judged
 model. With the box ticked the same job gives no gouge and posts.
 
-This PR adds only pins (`crates/app/tests/pocket3d_model_stock_gouge.rs`) on
+This PR adds only pins (`crates/app/tests/keep_law/model_stock_blank.rs`) on
 the issue's fixture (40 x 40 part to Z 20, 40 x 40 blank to Z 26, adaptive
 3D Pocket Z 26 -> Z 20, stepdown 3, 0.3 left):
 

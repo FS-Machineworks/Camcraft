@@ -12,6 +12,9 @@
 //! `pocket3d_air_thin_stock.rs`, #5681), specced from the Prime Directive
 //! and the #1094 entry of `RECOMMENDED.md`; no vendor material.
 //!
+//! A submodule of the `keep_law` directory suite (#3187), not a binary
+//! of its own.
+//!
 //! Gate map (#5878): covers app::stock_source, app::operation (keep_law's
 //! kept models, generate's Pocket3D arm), app::posting (the gouge line).
 //! Lane shape: all tests here run in seconds.
