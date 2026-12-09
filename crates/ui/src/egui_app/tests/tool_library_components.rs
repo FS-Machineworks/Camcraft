@@ -37,6 +37,9 @@ use super::*;
 use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, component_edit, components, holders, stack};
 use crate::state::{ComponentAction, CommandKind, ToolSource};
 
+// #6294: the "Delete from My library" decision prompt.
+mod delete_prompt;
+
 pub(super) const A: &str = "Fly25";
 pub(super) const B: &str = "Fly32";
 pub(super) const INSERT: &str = "insert-cc";
@@ -51,7 +54,7 @@ pub(super) fn lib_dir(test: &str) -> PathBuf {
     dir
 }
 
-pub(super) fn lib_file(dir: &std::path::Path) -> PathBuf {
+fn lib_file(dir: &std::path::Path) -> PathBuf {
     store::library_path(dir)
 }
 
@@ -164,14 +167,14 @@ fn corner(h: &H, name: &str) -> f64 {
     tool(h, name).corner_r
 }
 
-pub(super) fn user_holder(id: &str, name: &str) -> LibraryComponent {
+fn user_holder(id: &str, name: &str) -> LibraryComponent {
     let (c, geometry) = holder();
     let component = ToolComponent::new(id, name, c.kind().clone()).expect("user holder");
     LibraryComponent::new(component, geometry)
 }
 
 /// "My library" lists the built-in holders and the user's file; deleting
-/// a user component from the library (after the prompt's named confirm, #6294) writes the file and adds no undo
+/// a user component from the library writes the file and adds no undo
 /// step; a built-in one cannot be deleted.
 #[test]
 fn my_library_lists_built_ins_and_the_user_file() {
