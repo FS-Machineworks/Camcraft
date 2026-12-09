@@ -21,23 +21,28 @@ use crate::state::{CommandKind, FixtureLibDialog, ProfileKindChoice, State};
 use super::fixture_library_dialog::window;
 
 fn dialog(state: State) -> Harness<'static, State> {
-    Harness::builder().with_size(Vec2::new(900.0, 1000.0)).build_ui_state(
+    let h = Harness::builder().with_size(Vec2::new(900.0, 1000.0)).build_ui_state(
         |ui, st: &mut State| {
             st.drain_actions();
             window(ui.ctx(), st);
         },
         state,
-    )
+    );
+    // The vertex tables are kit grids: they need the kit's fonts (#5960).
+    super::theme::apply(&h.ctx);
+    h
 }
 
 fn page_harness(state: State) -> Harness<'static, State> {
-    Harness::builder().with_size(Vec2::new(700.0, 1200.0)).build_ui_state(
+    let h = Harness::builder().with_size(Vec2::new(700.0, 1200.0)).build_ui_state(
         |ui, st: &mut State| {
             st.drain_actions();
             egui::ScrollArea::vertical().show(ui, |ui| super::pages::fixtures_section(ui, st, None));
         },
         state,
-    )
+    );
+    super::theme::apply(&h.ctx);
+    h
 }
 
 fn box_step_bytes() -> Vec<u8> {

@@ -35,6 +35,7 @@ fn dialog(kind: ProfileKindChoice) -> H {
         },
         st,
     );
+    theme::apply(&h.ctx);
     h.run();
     with_mut(&mut h, |d| {
         d.kind = kind;
@@ -253,6 +254,7 @@ fn row_harness() -> H {
         },
         st,
     );
+    theme::apply(&h.ctx);
     h.run_steps(3);
     h
 }
