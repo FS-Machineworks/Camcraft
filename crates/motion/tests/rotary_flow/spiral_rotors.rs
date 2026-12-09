@@ -2,9 +2,12 @@
 //! rides its arcs in YZ, a Y-axis rotor in XZ - and an XZ plane's
 //! center words are `(x, z)` while its right-handed `(u, v)` frame
 //! reads `(z, x)`, so the fit must convert the stated origin through
-//! `ArcPlane::center_uv`, never hand-swap it. The pins: an asymmetric
+//! `ArcPlane::center_uv`, never hand-swap it. Since #6324 a fitted run
+//! whose radial pose turns - every posed run about the axis - emits
+//! straight chords, so these rotors pin that no arc turns the rotary;
+//! the arc reads stay for an arc a held pose keeps. The pins: an asymmetric
 //! Y-axis origin still reads one constant radius about its own center
-//! (the arcs exist), a posed vertical arc never spans a Z extremum
+//! (any arc), a posed vertical arc never spans a Z extremum
 //! (the split vertex carries the pose that station holds, and the
 //! swept pin reads it), and a tilted axis control - lead or lag - keeps
 //! every station a straight chord, the fitted circle being a
@@ -155,9 +158,13 @@ fn the_y_axis_rotor_s_xz_arcs_read_their_own_center() {
         .filter(|m| m.kind == MoveKind::Feed)
         .filter_map(|m| m.arc.as_ref())
         .collect();
+    // #6324: every fitted run turns the radial pose - the rotary the
+    // post reads it as - so the wind rides straight chords; the arc
+    // reads below hold for any arc a held pose would keep.
     assert!(
-        !arcs.is_empty(),
-        "the Y-axis rotor's helix rode no arcs - the center read broke the runs: {:?}",
+        arcs.is_empty(),
+        "the Y-axis rotor's helix rode {} arcs that turn the rotary: {:?}",
+        arcs.len(),
         path.notes
     );
     assert!(
@@ -230,9 +237,10 @@ fn the_x_axis_rotor_s_arcs_split_at_the_z_extremum_and_hold_their_pose() {
             "an X-axis rotor's arc left the YZ plane"
         );
     }
-    assert!(
-        arcs > 0,
-        "the X-axis rotor's helix rode no arcs at all: {:?}",
+    // #6324: no posed arc turns the rotary - the wind rides chords.
+    assert_eq!(
+        arcs, 0,
+        "the X-axis rotor's helix rode {arcs} arcs that turn the rotary: {:?}",
         path.notes
     );
 }
