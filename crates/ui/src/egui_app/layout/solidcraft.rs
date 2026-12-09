@@ -224,13 +224,13 @@ mod tests {
         assert_eq!(h.state().changes, 0, "drawing writes nothing");
         h.get_by_role_and_label(Role::ComboBox, "First").click();
         h.run();
-        h.get_by_label("Third").click();
+        h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some("Third")).click();
         h.run();
         assert_eq!(h.state().value, 3);
         assert_eq!(h.state().changes, 1);
         h.get_by_role_and_label(Role::ComboBox, "Third").click();
         h.run();
-        h.get_by_label("Third").click();
+        h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some("Third")).click();
         h.run();
         assert_eq!(h.state().changes, 1, "picking the shown row changes nothing");
         h.state_mut().enabled = false;
