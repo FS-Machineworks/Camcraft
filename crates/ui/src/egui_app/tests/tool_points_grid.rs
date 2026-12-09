@@ -14,6 +14,7 @@ use crate::egui_app::tool_profile_page::points;
 use crate::state::ErrorScope;
 use camcraft_app::spun::SpunPoint;
 use egui::accesskit::Role;
+use egui_kittest::kittest::NodeT;
 
 const TOOL: &str = "EM-0600-4FL";
 type H = Harness<'static, ShellUi>;
