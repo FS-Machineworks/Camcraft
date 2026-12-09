@@ -107,10 +107,10 @@ fn the_theme_door_opens_the_full_list_for_the_kit_themes() {
     }
     harness.get_by_role_and_label(egui::accesskit::Role::Button, "Theme").click();
     assert!(super::menu_acts::run_until(&mut harness, |h| h.query_by_role_and_label(egui::accesskit::Role::CheckBox, "Tritanopia").is_some()));
-    // The whole list fits the 1280x720 window: its last row, the last
-    // colour-vision mode, ends above the window's bottom edge.
-    let last = harness.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Tritanopia").rect();
-    assert!(last.bottom() <= 720.0, "the door's list runs off the window: {last:?}");
+    // #6191: the last row (the last colour-vision mode) and the door to
+    // the full list stay reachable in the 1280x720 window, scroll allowed.
+    let screen = harness.ctx.content_rect();
+    super::fit_rule::assert_reachable(&mut harness, "Theme door", screen, &["Tritanopia", "More themes\u{2026}"]);
     harness.get_by_role_and_label(egui::accesskit::Role::Button, "More themes\u{2026}").click();
     harness.run_steps(2);
     assert!(harness.state().state.settings.open, "the row opens the Settings window");
