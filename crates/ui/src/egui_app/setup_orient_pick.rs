@@ -18,7 +18,12 @@
 //! Provenance: our own UI over plain fixture practice (the 3-2-1
 //! setup: plane first, then the point); no vendor material consulted.
 
-use egui::{ComboBox, RichText, Ui};
+use egui::{RichText, Ui};
+
+use super::layout::kit_choice;
+
+/// The width of this page's dropdowns (#6302).
+const PICK_W: f32 = 190.0;
 
 use camcraft_app::commands::{AlignPartToSetup, BoxPoint, OriginAt};
 use camcraft_app::pick::TargetAxis;
@@ -102,16 +107,10 @@ fn plane_side(ui: &mut Ui, state: &mut State, setup: &str) {
     let mut method: PlaneMethod = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || PlaneMethod::Axes));
     ui.horizontal(|ui| {
         let lab = ui.label(RichText::new("Plane orientation").strong());
-        let r = ComboBox::from_id_salt(id)
-            .selected_text(method.label())
-            .show_ui(ui, |ui| {
-                ui.set_min_width(150.0);
-                for m in PlaneMethod::ALL {
-                    ui.selectable_value(&mut method, m, m.label()).on_hover_text(m.hint());
-                }
-            });
+        let rows: Vec<_> = PlaneMethod::ALL.into_iter().map(|m| (m, m.label().to_string(), Some(m.hint()))).collect();
+        let r = kit_choice(ui, id, &mut method, &rows, PICK_W);
         // #1119: the row's label is the combo's accessible name.
-        let _ = r.response.labelled_by(lab.id);
+        let _ = r.labelled_by(lab.id);
     });
     ui.data_mut(|m| m.insert_temp(id, method));
     match method {
@@ -129,15 +128,8 @@ fn point_side(ui: &mut Ui, state: &mut State, setup: &str) {
     let mut method: PointMethod = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || PointMethod::ModelBox));
     ui.horizontal(|ui| {
         let lab = ui.label(RichText::new("Orientation point").strong());
-        let r = ComboBox::from_id_salt(id)
-            .selected_text(method.label())
-            .show_ui(ui, |ui| {
-                ui.set_min_width(150.0);
-                for m in PointMethod::ALL {
-                    ui.selectable_value(&mut method, m, m.label());
-                }
-            })
-            .response
+        let rows: Vec<_> = PointMethod::ALL.into_iter().map(|m| (m, m.label().to_string(), None)).collect();
+        let r = kit_choice(ui, id, &mut method, &rows, PICK_W)
             .on_hover_text(
                 "Where this setup's WCS origin sits. The frame comes from the plane side; \
                  the point only moves the origin, the rotation is kept.",
@@ -195,15 +187,10 @@ fn cylinder_panel(ui: &mut Ui, state: &mut State, setup: &str) {
     }
     ui.horizontal(|ui| {
         let lab = ui.label("      Lands on");
-        let r = ComboBox::from_id_salt(id.with("target"))
-            .selected_text(d.target.label())
-            .show_ui(ui, |ui| {
-                for t in [TargetAxis::X, TargetAxis::Y, TargetAxis::Z] {
-                    ui.selectable_value(&mut d.target, t, t.label());
-                }
-            });
+        let rows: Vec<_> = [TargetAxis::X, TargetAxis::Y, TargetAxis::Z].into_iter().map(|t| (t, t.label().to_string(), None)).collect();
+        let r = kit_choice(ui, id.with("target"), &mut d.target, &rows, 80.0);
         // #1119: the row's label is the combo's accessible name.
-        let _ = r.response.labelled_by(lab.id);
+        let _ = r.labelled_by(lab.id);
         // #5038: the seam's commit policy - focus without typing writes nothing.
         let field = super::fields::numeric::Field { suffix: "°", ..super::fields::numeric::Field::new(1.0) };
         let r = super::fields::numeric::add(ui, &mut d.angle, super::fields::numeric::UNBOUNDED, field)
@@ -251,15 +238,8 @@ fn box_panel(ui: &mut Ui, state: &mut State, setup: &str, stock: bool) {
     let id = ui.scope_id().with((if stock { "orient_stock" } else { "orient_model" }, setup));
     let mut point: BoxPoint = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || BoxPoint::Corner));
     ui.horizontal(|ui| {
-        let r = ComboBox::from_id_salt(id)
-            .selected_text(point.label())
-            .show_ui(ui, |ui| {
-                ui.set_min_width(90.0);
-                for p in [BoxPoint::Corner, BoxPoint::Centre] {
-                    ui.selectable_value(&mut point, p, p.label());
-                }
-            })
-            .response
+        let rows: Vec<_> = [BoxPoint::Corner, BoxPoint::Centre].into_iter().map(|p| (p, p.label().to_string(), None)).collect();
+        let r = kit_choice(ui, id, &mut point, &rows, 110.0)
             .on_hover_text("Which reading of the box the origin takes.");
         // #1119: no row label beside it, so the combo carries a plain name.
         let _ = super::fields::named(r, "Box point");

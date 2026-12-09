@@ -8,7 +8,12 @@
 //! Provenance: our own UI over plain shop practice (flipping a part for
 //! its second operation); no vendor material consulted.
 
-use egui::{ComboBox, Ui};
+use egui::Ui;
+
+use super::layout::kit_menu;
+
+/// The width of this page's dropdowns (#6302).
+const PICK_W: f32 = 190.0;
 
 use super::fields::numeric;
 
@@ -39,9 +44,7 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
     let mut queued: Option<CommandKind> = None;
     ui.horizontal(|ui| {
         let lab = ui.label("    Relative to previous setup");
-        let r = ComboBox::from_id_salt(("setup_relative", name))
-            .selected_text(&shown)
-            .show_ui(ui, |ui| {
+        let r = kit_menu(ui, ("setup_relative", name), &shown, PICK_W, |ui| {
                 if ui.selectable_label(linked.is_none(), "Not linked").clicked() && linked.is_some() {
                     queued = Some(CommandKind::SetSetupRelative { setup: name.to_owned(), to: None, angles: [0.0; 3] });
                 }
@@ -56,7 +59,6 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
                     }
                 }
             })
-            .response
             .on_hover_text(format!(
                 "This setup is {prev} re-clamped: the part is turned from how {prev} holds it, about the \
                  centre of its bounds. While linked, changing how {prev} holds the part moves this setup's \

@@ -9,7 +9,12 @@
 //! that already states a job.
 //! Provenance: our own page law (issue #3070); no vendor material consulted.
 
-use egui::{ComboBox, RichText, Ui};
+use egui::{RichText, Ui};
+
+use super::layout::kit_choice;
+
+/// The width of this page's dropdowns (#6302).
+const PICK_W: f32 = 190.0;
 
 use camcraft_app::machine::Kind;
 use camcraft_app::sheet_job::{self, SheetCorner, SheetJob, SheetZero, MAX_ALLOWANCE, MAX_CLAMP_CLEARANCE};
@@ -109,24 +114,19 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
     mm_row(ui, "    Sheet thickness", &mut d.thickness, limit);
     ui.horizontal(|ui| {
         let lab = ui.label("    Z zero");
-        let r = ComboBox::from_id_salt(("sheet_z_zero", name)).selected_text(zero_words(d.z_zero)).show_ui(ui, |ui| {
-            for z in [SheetZero::Top, SheetZero::Spoilboard] {
-                ui.selectable_value(&mut d.z_zero, z, zero_words(z));
-            }
-        });
+        let rows: Vec<_> = [SheetZero::Top, SheetZero::Spoilboard].into_iter().map(|z| (z, zero_words(z).to_string(), None)).collect();
+        let r = kit_choice(ui, ("sheet_z_zero", name), &mut d.z_zero, &rows, PICK_W);
         // #1119: the row's label is the combo's accessible name.
-        let _ = r.response.labelled_by(lab.id);
+        let _ = r.labelled_by(lab.id);
     });
     mm_row(ui, ALLOWANCE_LABEL, &mut d.allowance, MAX_ALLOWANCE);
     ui.horizontal(|ui| {
         let lab = ui.label("    XY zero");
-        let r = ComboBox::from_id_salt(("sheet_xy_zero", name)).selected_text(corner_words(d.xy_zero)).show_ui(ui, |ui| {
-            for c in [SheetCorner::FrontLeft, SheetCorner::FrontRight, SheetCorner::BackLeft, SheetCorner::BackRight, SheetCorner::Centre] {
-                ui.selectable_value(&mut d.xy_zero, c, corner_words(c));
-            }
-        });
+        let corners = [SheetCorner::FrontLeft, SheetCorner::FrontRight, SheetCorner::BackLeft, SheetCorner::BackRight, SheetCorner::Centre];
+        let rows: Vec<_> = corners.into_iter().map(|c| (c, corner_words(c).to_string(), None)).collect();
+        let r = kit_choice(ui, ("sheet_xy_zero", name), &mut d.xy_zero, &rows, PICK_W);
         // #1119: the row's label is the combo's accessible name.
-        let _ = r.response.labelled_by(lab.id);
+        let _ = r.labelled_by(lab.id);
     });
     mm_row(ui, "    Clamp / screw clearance", &mut d.clamp_clearance, MAX_CLAMP_CLEARANCE);
     ui.label(RichText::new(format!("      {}", summary(&d))).small().weak());

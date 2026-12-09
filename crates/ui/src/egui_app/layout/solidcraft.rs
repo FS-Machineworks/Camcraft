@@ -48,6 +48,49 @@ pub(crate) fn kit_dropdown(ui: &mut Ui, id: &str, selected: &mut usize, names: &
     r
 }
 
+/// The kit's dropdown menu (#6302) at `width` with caller-drawn rows, for a
+/// control that shows words which are not one of its rows, or whose rows
+/// queue a command instead of writing a value. Keyboard and accessible
+/// names are the kit's.
+pub(crate) fn kit_menu(ui: &mut Ui, id: impl egui::AsIdSalt, shown: &str, width: f32, rows: impl FnOnce(&mut Ui)) -> Response {
+    crate::egui_app::icons::ensure_kit_icons();
+    let h = ui.spacing().interact_size.y;
+    let r = ui.allocate_ui(Vec2::new(width, h), |ui| solidcraft_ui_kit::dropdown_menu(ui, id, shown, rows)).inner;
+    clear_empty_name(&r);
+    r
+}
+
+/// The kit's dropdown over `(value, words, hint)` rows: a pick writes
+/// `value` and marks the response changed. Same rows and order as the
+/// `ComboBox::selectable_value` list it replaces; the hint is the row's
+/// hover text.
+pub(crate) fn kit_choice<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    id: impl egui::AsIdSalt,
+    value: &mut T,
+    rows: &[(T, String, Option<&str>)],
+    width: f32,
+) -> Response {
+    let before = *value;
+    let shown = rows.iter().find(|r| r.0 == before).map(|r| r.1.as_str()).unwrap_or("");
+    let mut r = kit_menu(ui, id, shown, width, |ui| {
+        for (v, words, hint) in rows {
+            let row = ui.selectable_label(*value == *v, words);
+            let row = match hint {
+                Some(h) => row.on_hover_text(*h),
+                None => row,
+            };
+            if row.clicked() {
+                *value = *v;
+            }
+        }
+    });
+    if *value != before {
+        r.mark_changed();
+    }
+    r
+}
+
 /// The kit's number field (#4603), in its form that keeps a stored value
 /// outside `range` until the user edits it (`number_field_preserving`): a
 /// draw never writes a value. The kit draws its own bevel and keeps an
@@ -155,6 +198,49 @@ mod tests {
         h.run();
         assert!(h.state().value);
         assert_eq!(h.state().changes, 3);
+    }
+
+    #[derive(Default)]
+    struct Pick {
+        enabled: bool,
+        value: u8,
+        changes: usize,
+    }
+
+    /// #6302: the kit dropdown over `(value, words, hint)` rows keeps the
+    /// list's choices and order, a pick writes the value and marks the
+    /// response changed, and a disabled dropdown writes nothing.
+    #[test]
+    fn kit_choice_pick_writes_the_value_and_a_disabled_one_writes_nothing() {
+        let mut h = Harness::builder().build_ui_state(
+            |ui, p: &mut Pick| {
+                let rows = [(1_u8, "First".to_owned(), None), (2, "Second".to_owned(), Some("Hint")), (3, "Third".to_owned(), None)];
+                let r = ui.add_enabled_ui(p.enabled, |ui| super::kit_choice(ui, "pick6302", &mut p.value, &rows, 120.0)).inner;
+                p.changes += usize::from(r.changed());
+            },
+            Pick { enabled: true, value: 1, changes: 0 },
+        );
+        h.run();
+        assert_eq!(h.state().changes, 0, "drawing writes nothing");
+        h.get_by_role_and_label(Role::ComboBox, "First").click();
+        h.run();
+        h.get_by_label("Third").click();
+        h.run();
+        assert_eq!(h.state().value, 3);
+        assert_eq!(h.state().changes, 1);
+        h.get_by_role_and_label(Role::ComboBox, "Third").click();
+        h.run();
+        h.get_by_label("Third").click();
+        h.run();
+        assert_eq!(h.state().changes, 1, "picking the shown row changes nothing");
+        h.state_mut().enabled = false;
+        h.run();
+        let combo = h.get_by_role_and_label(Role::ComboBox, "Third");
+        assert!(combo.accesskit_node().is_disabled());
+        combo.click();
+        h.run();
+        assert!(h.query_by_label("First").is_none(), "a disabled dropdown opens no list");
+        assert_eq!(h.state().value, 3);
     }
 
     /// mkinney's review of PR #5342: a theme file's colours reach the kit

@@ -11,7 +11,12 @@
 //! Provenance: our own UI over RS-274 / ISO 6983 work-offset selection;
 //! no vendor material consulted.
 
-use egui::{ComboBox, Ui};
+use egui::Ui;
+
+use super::layout::kit_choice;
+
+/// The width of this page's dropdowns (#6302).
+const PICK_W: f32 = 190.0;
 
 use camcraft_app::post::work_offset::WorkOffsets;
 use camcraft_app::setup_offsets;
@@ -72,15 +77,8 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
     ui.horizontal(|ui| {
         // #1648: no indent - the row now sits in its own titled group on the WCS page.
         let lab = ui.label("Work offset");
-        let r = ComboBox::from_id_salt(("setup_wcs", setup))
-            .selected_text(entry_text(&table, current))
-            .show_ui(ui, |ui| {
-                for i in entries(&table, current) {
-                    let w = entry_text(&table, Some(i));
-                    ui.selectable_value(&mut chosen, normalized(Some(i)), w);
-                }
-            })
-            .response
+        let rows: Vec<_> = entries(&table, current).into_iter().map(|i| (normalized(Some(i)), entry_text(&table, Some(i)), None)).collect();
+        let r = kit_choice(ui, ("setup_wcs", setup), &mut chosen, &rows, PICK_W)
             .on_hover_text(
                 "Which work offset the posted program uses for this setup, as this setup's post \
                  names it. It only names the controller's register - the origin stays where it is placed.",
