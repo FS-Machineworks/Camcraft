@@ -1,6 +1,7 @@
 //! #6021 pinning test: every posed swarf cut on a twisted blade has its
 //! flute column in air to the plan's tolerance at the end of its move, and
-//! the call does not refuse the blade. The blade (a 24 x 6 mm rectangle at Z10 and the same rectangle
+//! the call refuses the blade for no other reason than #6232's swept
+//! flank between move ends. The blade (a 24 x 6 mm rectangle at Z10 and the same rectangle
 //! turned 150 deg about Z at Z22, four bilinear sides and a flat cap,
 //! facets of about 1.5 mm) is twisted, not developable, yet the field
 //! analysis reads some of its facets as ruled: the ruled pose there must
@@ -17,6 +18,8 @@ use camcraft_motion::cl::MoveKind;
 use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::{swarf5d, AxisControl};
+
+use super::swarf_between_ends::posted_or_refused;
 
 const R: f64 = 3.0;
 const TOL: f64 = 0.05;
@@ -43,7 +46,13 @@ fn p(a: V) -> Point3 {
 
 /// The twisted blade of the issue: 640 side facets and 128 cap facets.
 fn blade() -> Vec<Triangle> {
-    let (c, s) = (150f64.to_radians().cos(), 150f64.to_radians().sin());
+    twisted_blade(150.0)
+}
+
+/// The same blade with its top turned `twist` deg about Z (#6232 reads
+/// the 170 deg blade of the #6052 review probe).
+pub(crate) fn twisted_blade(twist: f64) -> Vec<Triangle> {
+    let (c, s) = (twist.to_radians().cos(), twist.to_radians().sin());
     let b: [V; 4] = [[-12.0, -3.0, 10.0], [12.0, -3.0, 10.0], [12.0, 3.0, 10.0], [-12.0, 3.0, 10.0]];
     let t: Vec<V> = b.iter().map(|q| [c * q[0] - s * q[1], s * q[0] + c * q[1], 22.0]).collect();
     let mut f = Vec::new();
@@ -66,7 +75,7 @@ fn blade() -> Vec<Triangle> {
     f
 }
 
-fn params() -> Finish3DParams {
+pub(crate) fn params() -> Finish3DParams {
     Finish3DParams {
         gap_link: camcraft_motion::finishing3d::GapLink::Jump,
         pattern: FinishPattern::Waterline,
@@ -123,7 +132,7 @@ fn tri_dist(q: V, t: &Triangle) -> f64 {
     dot(sub(q, near), sub(q, near)).sqrt()
 }
 
-fn mesh_dist(q: V, facets: &[Triangle]) -> f64 {
+pub(crate) fn mesh_dist(q: V, facets: &[Triangle]) -> f64 {
     facets.iter().map(|t| tri_dist(q, t)).fold(f64::INFINITY, f64::min)
 }
 
@@ -171,10 +180,12 @@ fn column_low(c: V, a: V, facets: &[Triangle]) -> (f64, f64) {
 fn every_posed_swarf_cut_on_a_twisted_blade_is_clear() {
     let facets = blade();
     assert_eq!(facets.len(), 768);
-    // This blade posts a path (3646 posed cuts at the time of #6021): a
-    // refusal here is an over-refusal, not a pass.
-    let path = swarf5d(&facets, &params(), &AxisControl::default())
-        .unwrap_or_else(|e| panic!("swarf refused a blade that it cuts: {e:?}"));
+    // This blade posted a path at #6021 (3646 posed cuts). #6232's swept
+    // flank guard refuses it by name: its plunges onto the twisted flank
+    // under a lying pose stand the flute up to 2.5 mm in the part between
+    // their two proved ends. The move-end law is read on the path it
+    // refused (the refusal's ghost); any other refusal fails here.
+    let path = posted_or_refused(swarf5d(&facets, &params(), &AxisControl::default()));
     let mut bad = Vec::new();
     let mut worst = (f64::INFINITY, 0usize, 0.0);
     let mut posed = 0usize;
