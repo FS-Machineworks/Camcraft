@@ -163,7 +163,7 @@ fn a_lathe_stack_the_resolver_refuses_shows_the_refusal_by_name() {
     assert!(super::tool_library_reasons::row_has(&h, &refusal), "the refusal is an Issues row");
     assert!(library_window(&h).query_all_by_label_contains(&refusal).next().is_none(), "the page prints no reason");
     assert!(library_window(&h).query_all_by_label_contains(stack::DOES_NOT_RESOLVE).next().is_some(), "the page shows the state word");
-    assert!(library_window(&h).query_all_by_label_contains("assembly is not resolved yet").next().is_some());
+    assert!(super::tool_library_reasons::row_has(&h, "assembly is not resolved yet"), "the Issues row carries the whole reason");
     let steps = done(&h);
     click_window_button(&mut h, stack::APPLY);
     assert_eq!(done(&h), steps, "a refused stack adds no undo step");
