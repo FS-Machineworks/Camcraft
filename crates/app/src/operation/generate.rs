@@ -1888,7 +1888,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let seamed_ends = std::cell::Cell::new(None);
             let prior_cols = verify_prior.get().map(crate::stock_sim::Columns::of_grid);
             let finish_r = d * 0.5;
-            let cyl_q = |q: Point2| prior_cols.as_ref().and_then(|c| crate::verify::prior_surface(c, q, finish_r));
+            // The rapid ceiling reads the same capsule as the verify's
+            // prior-grid rapid check: the tool radius padded by one cell
+            // diagonal (#5873), or a low link that verify convicts.
+            let cyl_q = |q: Point2| {
+                prior_cols.as_ref().and_then(|c| {
+                    crate::verify::prior_surface(c, q, finish_r + c.cell() * std::f64::consts::SQRT_2)
+                })
+            };
             let ball_q = |q: Point2| prior_cols.as_ref().and_then(|c| crate::verify::prior_ball_surface(c, q, finish_r));
             let stock_ceil = finishing3d::StockCeiling {
                 cylinder_at: &cyl_q,
