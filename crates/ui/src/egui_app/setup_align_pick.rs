@@ -17,15 +17,15 @@ use egui::Ui;
 
 use super::layout::{kit_choice, kit_menu};
 
-/// The width of this page's dropdowns (#6302).
-const PICK_W: f32 = 190.0;
-
 use super::fields::numeric;
 
 use camcraft_app::setup_align::{self, AlignPreset};
 use camcraft_app::setup_turn::TurnPivot;
 
 use crate::state::{CommandKind, State};
+
+/// The least width of this page's dropdowns; one grows to fit its text (#6302).
+const PICK_W: f32 = 190.0;
 
 /// The words and angles for a stored alignment live in the app (the
 /// setup sheet prints the same words); the page reads them from there.
@@ -46,23 +46,23 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
     ui.horizontal(|ui| {
         let lab = ui.label("    Part alignment").on_hover_text(FLOW_TIP);
         let r = kit_menu(ui, ("setup_align", setup), &align_text(current), PICK_W, |ui| {
-                for p in AlignPreset::ALL {
-                    let tip = match p {
-                        AlignPreset::AsModelled => "Undo every move: the part back in its import pose.",
-                        _ => "Turn the part this way from where it sits now, about its centre.",
-                    };
-                    if ui.selectable_label(false, p.label()).on_hover_text(tip).clicked() {
-                        queued = Some(match p {
-                            AlignPreset::AsModelled => CommandKind::AlignPart {
-                                setup: setup.to_owned(),
-                                angles: [0.0; 3],
-                                pivot: TurnPivot::PartCentre,
-                            },
-                            _ => CommandKind::TurnPart { setup: setup.to_owned(), angles: p.angles(), pivot: TurnPivot::PartCentre },
-                        });
-                    }
+            for p in AlignPreset::ALL {
+                let tip = match p {
+                    AlignPreset::AsModelled => "Undo every move: the part back in its import pose.",
+                    _ => "Turn the part this way from where it sits now, about its centre.",
+                };
+                if ui.selectable_label(false, p.label()).on_hover_text(tip).clicked() {
+                    queued = Some(match p {
+                        AlignPreset::AsModelled => CommandKind::AlignPart {
+                            setup: setup.to_owned(),
+                            angles: [0.0; 3],
+                            pivot: TurnPivot::PartCentre,
+                        },
+                        _ => CommandKind::TurnPart { setup: setup.to_owned(), angles: p.angles(), pivot: TurnPivot::PartCentre },
+                    });
                 }
-            })
+            }
+        })
             .on_hover_text(
                 "Shows how the part sits now. A choice flips or turns it from there, about the part's \
                  centre - it adds to the face, point and axis moves, never replaces them; \"As modelled\" \

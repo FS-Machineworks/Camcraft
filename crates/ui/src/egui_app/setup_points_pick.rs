@@ -17,15 +17,15 @@ use egui::{RichText, Ui};
 
 use super::layout::kit_choice;
 
-/// The width of this page's dropdowns (#6302).
-const PICK_W: f32 = 190.0;
-
 use camcraft_app::cl::ArcPlane;
 use camcraft_app::commands::AlignPartToSetup;
 use camcraft_app::pick::{self, PlaneLay, PointsLay};
 
 use crate::pick_words;
 use crate::state::{CommandKind, State};
+
+/// The least width of this page's dropdowns; one grows to fit its text (#6302).
+const PICK_W: f32 = 190.0;
 
 const PLANES: [ArcPlane; 3] = [ArcPlane::Xy, ArcPlane::Xz, ArcPlane::Yz];
 

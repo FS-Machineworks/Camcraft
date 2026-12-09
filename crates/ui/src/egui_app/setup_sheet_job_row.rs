@@ -13,15 +13,15 @@ use egui::{RichText, Ui};
 
 use super::layout::kit_choice;
 
-/// The width of this page's dropdowns (#6302).
-const PICK_W: f32 = 190.0;
-
 use camcraft_app::machine::Kind;
 use camcraft_app::sheet_job::{self, SheetCorner, SheetJob, SheetZero, MAX_ALLOWANCE, MAX_CLAMP_CLEARANCE};
 use camcraft_app::router_offer::{self, RouterOption};
 use camcraft_app::{model, setup_mount};
 
 use crate::state::{CommandKind, State};
+
+/// The least width of this page's dropdowns; one grows to fit its text (#6302).
+const PICK_W: f32 = 190.0;
 
 /// The group title, pinned by the structural twin.
 pub(crate) const GROUP: &str = "Sheet job";
@@ -148,4 +148,51 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
         state.pending.push_back(CommandKind::SetSheetJob { setup: name.to_owned(), job });
     }
     ui.data_mut(|m| m.insert_temp(id, d));
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::Vec2;
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::Queryable;
+
+    use super::*;
+    use crate::egui_app::test_harness::Harness;
+
+    fn frame(ui: &mut egui::Ui, st: &mut State) {
+        st.drain_actions();
+        row(ui, st, "Setup1");
+    }
+
+    fn pick(h: &mut Harness<'static, State>, shown: &str, row: &str) {
+        h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(shown)).click();
+        h.run();
+        h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some(row)).click();
+        h.run();
+    }
+
+    /// #6302: Z zero and XY zero write the choice the row names into the
+    /// stated job; a row mapped to a different value goes red.
+    #[test]
+    fn the_z_zero_and_xy_zero_dropdowns_write_the_rows_they_name() {
+        let mut state = State::new();
+        state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        state.drain_actions();
+        let mut h = Harness::builder().with_size(Vec2::new(700.0, 500.0)).build_ui_state(frame, state);
+        h.run();
+        assert!(sheet_job::of(&h.state().world, "Setup1").is_none(), "drawing states no job");
+        pick(&mut h, "Sheet top", "Spoilboard");
+        pick(&mut h, "Front left", "Back right");
+        h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some(APPLY)).click();
+        h.run();
+        let job = sheet_job::of(&h.state().world, "Setup1").expect("the job is stated");
+        assert_eq!(job.z_zero, SheetZero::Spoilboard);
+        assert_eq!(job.xy_zero, SheetCorner::BackRight);
+        pick(&mut h, "Spoilboard", "Sheet top");
+        pick(&mut h, "Back right", "Centre");
+        h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some(APPLY)).click();
+        h.run();
+        let job = sheet_job::of(&h.state().world, "Setup1").expect("the job is stated");
+        assert_eq!((job.z_zero, job.xy_zero), (SheetZero::Top, SheetCorner::Centre));
+    }
 }

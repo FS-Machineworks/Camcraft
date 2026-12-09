@@ -22,13 +22,13 @@ use egui::{RichText, Ui};
 
 use super::layout::kit_choice;
 
-/// The width of this page's dropdowns (#6302).
-const PICK_W: f32 = 190.0;
-
 use camcraft_app::commands::{AlignPartToSetup, BoxPoint, OriginAt};
 use camcraft_app::pick::TargetAxis;
 
 use crate::state::{CommandKind, State};
+
+/// The least width of this page's dropdowns; one grows to fit its text (#6302).
+const PICK_W: f32 = 190.0;
 
 /// How the part's frame is set.
 #[derive(Clone, Copy, PartialEq)]

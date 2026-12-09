@@ -48,20 +48,36 @@ pub(crate) fn kit_dropdown(ui: &mut Ui, id: &str, selected: &mut usize, names: &
     r
 }
 
-/// The kit's dropdown menu (#6302) at `width` with caller-drawn rows, for a
-/// control that shows words which are not one of its rows, or whose rows
-/// queue a command instead of writing a value. Keyboard and accessible
-/// names are the kit's.
-pub(crate) fn kit_menu(ui: &mut Ui, id: impl egui::AsIdSalt, shown: &str, width: f32, rows: impl FnOnce(&mut Ui)) -> Response {
+/// The width a dropdown needs for `texts`: `min` at least, grown to the
+/// widest text plus the arrow and padding, never past the room left (#6302:
+/// a long shown value is not cut).
+fn fit_width(ui: &Ui, min: f32, texts: &[&str]) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let ink = ui.visuals().text_color();
+    let widest = texts
+        .iter()
+        .map(|t| ui.painter().layout_no_wrap((*t).to_owned(), font.clone(), ink).size().x)
+        .fold(0.0_f32, f32::max);
+    let want = widest + 2.0 * ui.spacing().button_padding.x + ui.spacing().icon_width + 16.0;
+    want.max(min).min(ui.available_width().max(min))
+}
+
+/// The kit's dropdown menu (#6302) with caller-drawn rows (built only
+/// while the popup is open), for a control that shows words which are not
+/// one of its rows, or whose rows queue a command. It is `min_width` wide
+/// and grows to fit `shown`. Keyboard and accessible names are the kit's.
+pub(crate) fn kit_menu(ui: &mut Ui, id: impl egui::AsIdSalt, shown: &str, min_width: f32, rows: impl FnOnce(&mut Ui)) -> Response {
     crate::egui_app::icons::ensure_kit_icons();
     let h = ui.spacing().interact_size.y;
+    let width = fit_width(ui, min_width, &[shown]);
     let r = ui.allocate_ui(Vec2::new(width, h), |ui| solidcraft_ui_kit::dropdown_menu(ui, id, shown, rows)).inner;
     clear_empty_name(&r);
     r
 }
 
 /// The kit's dropdown over `(value, words, hint)` rows: a pick writes
-/// `value` and marks the response changed. Same rows and order as the
+/// `value` and marks the response changed. It is `width` wide at least and
+/// grows to fit its longest row. Same rows and order as the
 /// `ComboBox::selectable_value` list it replaces; the hint is the row's
 /// hover text.
 pub(crate) fn kit_choice<T: Copy + PartialEq>(
@@ -73,6 +89,8 @@ pub(crate) fn kit_choice<T: Copy + PartialEq>(
 ) -> Response {
     let before = *value;
     let shown = rows.iter().find(|r| r.0 == before).map(|r| r.1.as_str()).unwrap_or("");
+    let words: Vec<&str> = rows.iter().map(|r| r.1.as_str()).collect();
+    let width = fit_width(ui, width, &words);
     let mut r = kit_menu(ui, id, shown, width, |ui| {
         for (v, words, hint) in rows {
             let row = ui.selectable_label(*value == *v, words);
@@ -241,6 +259,27 @@ mod tests {
         h.run();
         assert!(h.query_by_label("First").is_none(), "a disabled dropdown opens no list");
         assert_eq!(h.state().value, 3);
+    }
+
+    /// #6302: a dropdown is its minimum width for a short value and grows
+    /// to hold a long one, so a long label ("... - not on this post") is
+    /// not cut.
+    #[test]
+    fn kit_menu_grows_to_hold_a_long_shown_value() {
+        let long = "Work offset 12 (G59.3) - not on this post, which stops at offset 6";
+        let mut h = Harness::builder().with_size(egui::Vec2::new(900.0, 200.0)).build_ui_state(
+            |ui, shown: &mut String| {
+                super::kit_menu(ui, "menu6302", shown.as_str(), 100.0, |_| {});
+            },
+            "Short".to_owned(),
+        );
+        h.run();
+        let short_w = h.get_by(|n| n.role() == Role::ComboBox).rect().width();
+        assert!(short_w >= 100.0 && short_w < 160.0, "a short value keeps the minimum: {short_w}");
+        *h.state_mut() = long.to_owned();
+        h.run();
+        let long_w = h.get_by(|n| n.role() == Role::ComboBox).rect().width();
+        assert!(long_w > 350.0, "a long value is not cut: {long_w}");
     }
 
     /// mkinney's review of PR #5342: a theme file's colours reach the kit

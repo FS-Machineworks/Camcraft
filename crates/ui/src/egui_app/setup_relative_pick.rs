@@ -12,9 +12,6 @@ use egui::Ui;
 
 use super::layout::kit_menu;
 
-/// The width of this page's dropdowns (#6302).
-const PICK_W: f32 = 190.0;
-
 use super::fields::numeric;
 
 use camcraft_app::setup;
@@ -22,6 +19,9 @@ use camcraft_app::setup_align::AlignPreset;
 use camcraft_app::setup_relative;
 
 use crate::state::{CommandKind, State};
+
+/// The least width of this page's dropdowns; one grows to fit its text (#6302).
+const PICK_W: f32 = 190.0;
 
 /// The choice's words: "Same as Setup1" for no turn, else the preset's.
 fn choice_label(p: AlignPreset, prev: &str) -> String {
@@ -45,20 +45,20 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
     ui.horizontal(|ui| {
         let lab = ui.label("    Relative to previous setup");
         let r = kit_menu(ui, ("setup_relative", name), &shown, PICK_W, |ui| {
-                if ui.selectable_label(linked.is_none(), "Not linked").clicked() && linked.is_some() {
-                    queued = Some(CommandKind::SetSetupRelative { setup: name.to_owned(), to: None, angles: [0.0; 3] });
+            if ui.selectable_label(linked.is_none(), "Not linked").clicked() && linked.is_some() {
+                queued = Some(CommandKind::SetSetupRelative { setup: name.to_owned(), to: None, angles: [0.0; 3] });
+            }
+            for p in AlignPreset::ALL {
+                let words = choice_label(p, &prev);
+                if ui.selectable_label(shown == words, &words).clicked() && shown != words {
+                    queued = Some(CommandKind::SetSetupRelative {
+                        setup: name.to_owned(),
+                        to: Some(prev.clone()),
+                        angles: p.angles(),
+                    });
                 }
-                for p in AlignPreset::ALL {
-                    let words = choice_label(p, &prev);
-                    if ui.selectable_label(shown == words, &words).clicked() && shown != words {
-                        queued = Some(CommandKind::SetSetupRelative {
-                            setup: name.to_owned(),
-                            to: Some(prev.clone()),
-                            angles: p.angles(),
-                        });
-                    }
-                }
-            })
+            }
+        })
             .on_hover_text(format!(
                 "This setup is {prev} re-clamped: the part is turned from how {prev} holds it, about the \
                  centre of its bounds. While linked, changing how {prev} holds the part moves this setup's \
