@@ -843,7 +843,9 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     for dto in file.entities {
         let kind = dto.kind.unwrap_or(EntityKind::Model);
         let entity = model::spawn(world, &dto.name);
-        model::set_transform(
+        // #5787: the saved bits come back, so a stamp taken before the
+        // save still matches after the open.
+        model::restore_transform(
             world,
             &entity,
             Location {

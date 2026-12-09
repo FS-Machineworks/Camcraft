@@ -9,7 +9,9 @@
 use flecs_ecs::core::EntityViewGet; // not re-exported in prelude (0.2.2)
 use flecs_ecs::prelude::{Entity, World};
 
-use crate::geometry::{Aabb, IDENTITY_Q, Point3, Triangle, normalize_quat, transform_point};
+use crate::geometry::{
+    Aabb, IDENTITY_Q, Point3, Triangle, is_unit_quat, normalize_quat, transform_point,
+};
 use crate::schema::{
     Facets, Location, Name, Operation, OperationMeta, Selected, StockDef, ToolDef, Toolpath, Wcs,
 };
@@ -75,6 +77,18 @@ pub fn set_transform(world: &World, entity: &Entity, mut loc: Location) {
         }
     }
     entity.entity_view(world).set(loc);
+}
+
+/// Put back a placement read from a project file. A rotation that is already
+/// unit to rounding keeps its exact bits: a second re-scale can move it one
+/// bit, and the stamps digest the bits (#5787). Any other rotation goes
+/// through [`set_transform`].
+pub fn restore_transform(world: &World, entity: &Entity, loc: Location) {
+    if is_unit_quat(loc.rot) {
+        entity.entity_view(world).set(loc);
+    } else {
+        set_transform(world, entity, loc);
+    }
 }
 
 /// Delete an entity; Rust-owned components free via flecs's drop hooks.
