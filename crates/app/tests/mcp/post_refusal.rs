@@ -61,15 +61,17 @@ fn the_per_operation_refusal_says_only_that_nothing_was_written() {
     let mut c = Client::new();
     c.ok("set_post_options", json!({ "per_op": true }));
     let missing = dir.path().join("gone");
-    let why = c.refused("post", json!({ "output": format!("{}/", missing.display()) }));
-    assert!(why.contains(&format!("(nothing was written to {})", missing.display())), "{why}");
+    let out = format!("{}/", missing.display());
+    let why = c.refused("post", json!({ "output": out }));
+    assert!(why.contains(&format!("(nothing was written to {out})")), "{why}");
     assert!(!why.contains("earlier") && !why.contains("unchanged"), "{why}");
     assert!(!missing.exists(), "a refusal creates no folder");
 
     let kept = dir.path().join("program_1.nc");
     std::fs::write(&kept, OLD).expect("a file in the folder");
-    let why = c.refused("post", json!({ "output": format!("{}/", dir.path().display()) }));
-    assert!(why.contains(&format!("(nothing was written to {})", dir.path().display())), "{why}");
+    let out = format!("{}/", dir.path().display());
+    let why = c.refused("post", json!({ "output": out }));
+    assert!(why.contains(&format!("(nothing was written to {out})")), "{why}");
     assert!(!why.contains("earlier") && !why.contains("unchanged"), "{why}");
     assert_eq!(std::fs::read_to_string(&kept).expect("read"), OLD, "the file in the folder stays");
 }
