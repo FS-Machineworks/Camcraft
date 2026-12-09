@@ -459,6 +459,17 @@ the gouge check. Selecting one part does not permit a mark on another.
 If any check fails, **nothing is written**; a program already at that path
 is left unchanged. See [Reading a refusal](@/guide/reference/refusals.md).
 
+The write itself is safe too. Post writes each program to a temporary file
+beside its destination and then puts it in place. A set of files (one per
+operation or one per mount) replaces the earlier output only when every
+file is written. If a write fails, the message names the file ("cannot
+write ..."), and the earlier programs at the destinations stay as they
+were, byte for byte. A destination that is a symbolic link gets the program
+at the file the link points to. Post refuses by name a destination that is
+read-only, that is not a regular file, or (on macOS and Linux) that has
+more than one hard link, because replacing it would cut it off from its
+other names.
+
 ## More than one machine
 
 When setups use different machines or posts, Post writes one NC file per
