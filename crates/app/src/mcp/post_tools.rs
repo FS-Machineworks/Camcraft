@@ -282,17 +282,3 @@ fn post_under(env: &mut Env, cmd: impl crate::commands::Command + 'static, opts:
     }
     out
 }
-
-#[cfg(test)]
-mod tests {
-    use super::error_line;
-
-    #[test]
-    fn the_error_line_reads_the_script_position() {
-        assert_eq!(error_line("SyntaxError: bad token at user.cps:3:5"), Some(3));
-        assert_eq!(error_line("post script: unexpected token at line 12, col 1"), Some(12));
-        assert_eq!(error_line("post script: onOpen threw"), None);
-        assert_eq!(error_line("bad outline 4 at line 7"), Some(7));
-        assert_eq!(error_line("spline 3 has no knots"), None);
-    }
-}

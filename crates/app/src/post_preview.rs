@@ -175,5 +175,11 @@ mod tests {
         assert_eq!(error_location("abrupt end at line 2"), (Some(2), None));
         assert_eq!(error_location("the outline 4 is open"), (None, None));
         assert_eq!(error_location("no place here"), (None, None));
+        // The cases of the MCP tool's former line reader (#2074).
+        assert_eq!(error_location("SyntaxError: bad token at user.cps:3:5"), (Some(3), Some(5)));
+        assert_eq!(error_location("post script: unexpected token at line 12, col 1"), (Some(12), Some(1)));
+        assert_eq!(error_location("post script: onOpen threw"), (None, None));
+        assert_eq!(error_location("bad outline 4 at line 7"), (Some(7), None));
+        assert_eq!(error_location("spline 3 has no knots"), (None, None));
     }
 }
