@@ -130,6 +130,30 @@ fn haas_keeps_two_turned_setups_on_one_offset_on_one_pivot() {
 }
 
 #[test]
+fn haas_forgets_a_part_turn_at_the_end_of_its_section() {
+    // Review audit of #5418: no test held haas.cps's reset of tTurn and
+    // tShift at the section end. An unturned setup after a turned one, on
+    // the same pivot, posts as the part's own section: not turned by S1.
+    let (r1, s1) = (odd_turn(), [1.0, 2.0, 3.0]);
+    let p = apply(r1, [3.0, 4.0, 5.0]);
+    let o1 = [p[0] + s1[0], p[1] + s1[1], p[2] + s1[2]];
+    let text = format!("; HSMW-CNC v1\n{}{}", section("S1", r1, o1, s1), section("S2", I3, [3.0, 4.0, 5.0], [0.0; 3]));
+    let (m, opts) = (trunnion("B", "tool_rh"), json!({ "Units": "mm", "trunnionSetups": "index" }));
+    let both = engine::run_with(HAAS, &m, &text, &opts).expect("an unturned setup after a turned one posts");
+    let own = engine::run_with(HAAS, &m, &haas_text(&stream("simultaneous 5-axis")), &opts).expect("posts");
+    let g1 = |p: &str| -> Vec<Vec<String>> { blocks(p).into_iter().filter(|w| w.iter().any(|t| t == "G1") && num(w, 'B').is_some()).collect() };
+    let (a, b) = (g1(&own.program), g1(&both.program));
+    assert!(!a.is_empty() && b.len() == 2 * a.len(), "{}\n{}", own.program, both.program);
+    for (x, y) in a.iter().zip(&b[a.len()..]) {
+        for c in ['X', 'Y', 'Z', 'A', 'B'] {
+            let (u, v) = (num(x, c).expect("own"), num(y, c).expect("S2"));
+            let d = if c == 'B' { ((u - v) % 360.0 + 540.0) % 360.0 - 180.0 } else { u - v };
+            assert!(d.abs() < 0.003, "{c}: {x:?} vs {y:?}\n{}", both.program);
+        }
+    }
+}
+
+#[test]
 fn the_pass_refuses_an_unreadable_part_turn() {
     let text = seen(odd_turn(), [0.0; 3]);
     let bad = text.lines().map(|l| if l.starts_with("PARAM PartTurn") { "PARAM PartTurn 1 0 0" } else { l }).collect::<Vec<_>>().join("\n");
