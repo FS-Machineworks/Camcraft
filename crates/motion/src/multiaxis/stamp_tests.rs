@@ -287,14 +287,22 @@ fn the_turn_guard_refuses_a_swing_in_contact_and_the_link_law_takes_it_to_air() 
     }
     // The blade the tool lies on: the wall y = -3, which the lying
     // ball (centre on y = 0) touches along its whole flank. Its
-    // contact normal is +Y - the one direction the flank leaves it.
-    let wall = vec![Triangle::new(p(-50.0, -3.0, -50.0), p(50.0, -3.0, -50.0), p(0.0, -3.0, 50.0))];
+    // contact normal is +Y - the one direction the flank leaves it. Its
+    // top (z 10) stands under the clearance plane (#6264: a swing beside
+    // the part is not proved, so the link rises over the wall to swing).
+    let wall = vec![Triangle::new(p(-50.0, -3.0, -50.0), p(50.0, -3.0, -50.0), p(0.0, -3.0, 10.0))];
     let (linked, links) = link_swings(&flip, &wall, r, 25.0, 100.0).unwrap();
     assert_eq!(links, 1);
     guard_turns(&linked, 25.0).expect("linked, the swing is in air");
-    assert_eq!(linked.moves.len(), 5, "retract, swing, plunge, and the two cuts");
-    let (lift, swing, plunge, re) =
-        (&linked.moves[1], &linked.moves[2], &linked.moves[3], &linked.moves[4]);
+    assert_eq!(linked.moves.len(), 7, "retract, rise, swing, descent, plunge, and the two cuts");
+    let [_, lift, rise, swing, fall, plunge, re] = &linked.moves[..] else { panic!("seven moves") };
+    // #6264: straight up under the outgoing pose to the clearance plane,
+    // and straight down under the incoming pose after the swing.
+    assert_eq!((rise.kind, rise.axis, rise.from), (MoveKind::Rapid, Some(px), lift.to));
+    assert!(len(rise.to - p(lift.to.x, lift.to.y, 25.0)) < 1e-9, "risen to {:?}", rise.to);
+    assert_eq!((fall.kind, fall.axis, fall.from), (MoveKind::Rapid, Some(mx), swing.to));
+    assert!(len(fall.to - p(swing.to.x, swing.to.y, lift.to.z)) < 1e-9, "came down to {:?}", fall.to);
+    assert_eq!(plunge.from, fall.to, "chained");
     assert_eq!(lift.kind, MoveKind::Rapid);
     assert_eq!(lift.axis, Some(px), "the retract holds the outgoing pose");
     // The retract leaves along the contact normal (+Y), by the plunge
@@ -305,7 +313,8 @@ fn the_turn_guard_refuses_a_swing_in_contact_and_the_link_law_takes_it_to_air() 
     assert_eq!(swing.kind, MoveKind::Rapid);
     assert_eq!(swing.axis, Some(mx), "the swing turns to the incoming pose in air");
     let c_swung = p(swing.to.x - r, swing.to.y, swing.to.z);
-    assert!(len(c_swung - c_out) < 1e-9, "the swing pivots about the retracted centre");
+    let c_high = p(c_out.x, c_out.y, c_out.z + rise.to.z - rise.from.z);
+    assert!(len(c_swung - c_high) < 1e-9, "the swing pivots about the risen centre");
     assert_eq!(plunge.kind, MoveKind::Plunge);
     assert_eq!(plunge.axis, Some(mx), "the plunge holds the incoming pose");
     // The same ball centre under both poses: x1 + r*px == re.from + r*mx.

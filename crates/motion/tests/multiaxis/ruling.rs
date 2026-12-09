@@ -31,7 +31,7 @@ fn p3(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
 }
 
-fn finish(top_z: f64, bottom_z: f64) -> Finish3DParams {
+pub(crate) fn finish(top_z: f64, bottom_z: f64) -> Finish3DParams {
     Finish3DParams {
         gap_link: camcraft_motion::finishing3d::GapLink::Jump,
         pattern: FinishPattern::Waterline,
@@ -57,7 +57,7 @@ fn finish(top_z: f64, bottom_z: f64) -> Finish3DParams {
     }
 }
 
-fn control(lead: f64, lag: f64, clamp: Option<f64>) -> AxisControl {
+pub(crate) fn control(lead: f64, lag: f64, clamp: Option<f64>) -> AxisControl {
     AxisControl {
         lead_deg: lead,
         lag_deg: lag,
@@ -84,7 +84,7 @@ fn graph_grid(n: usize, span: f64, f: impl Fn(f64, f64) -> f64) -> Vec<Triangle>
 
 /// A circular tube about the X axis: the blade swept along a straight
 /// XY ruling. (A tube about Z is the same law with the axes swapped.)
-fn tube_about(n_circ: usize, n_x: usize, radius: f64, x_len: f64) -> Vec<Triangle> {
+pub(crate) fn tube_about(n_circ: usize, n_x: usize, radius: f64, x_len: f64) -> Vec<Triangle> {
     let v = |j: usize, i: usize| {
         let th = TAU * j as f64 / n_circ as f64;
         p3(-x_len + 2.0 * x_len * i as f64 / n_x as f64, radius * th.cos(), radius * th.sin())

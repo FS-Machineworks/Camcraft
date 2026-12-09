@@ -45,6 +45,7 @@ use crate::machining2d::GenError;
 use super::retip::UP;
 use super::stamp_flank::unit_axis;
 use super::stamp_pose::Mesh;
+use super::stamp_rapid::{rapid_proved, rapid_refusal};
 use super::stamp_sweep::tri_tri_gap;
 
 /// The most cells one move's proof may read; a move that needs more is
@@ -244,14 +245,9 @@ pub(super) fn between_refusal(mv: usize, v: Sweep, m: Motion, tol: f64, after: &
     ))
 }
 
-/// The swept flank guard of a finished swarf path (#6232): every move
-/// that holds a lean at either end - the links' retracts, swings and
-/// plunges included - is proved between its ends ([`sweep_proved`]).
-/// The first move not proved refuses the path by name. A move stating
-/// no pose holds the pose before it (the modal law); the opening pose
-/// is upright.
-pub(super) fn guard_between(path: &Toolpath, facets: &[Triangle], r: f64, tol: f64) -> Result<(), GenError> {
-    let boxes: Vec<[f64; 6]> = facets
+/// The axis-aligned box of each facet.
+pub(super) fn facet_boxes(facets: &[Triangle]) -> Vec<[f64; 6]> {
+    facets
         .iter()
         .map(|f| {
             [
@@ -263,16 +259,33 @@ pub(super) fn guard_between(path: &Toolpath, facets: &[Triangle], r: f64, tol: f
                 f.a.z.max(f.b.z.max(f.c.z)),
             ]
         })
-        .collect();
+        .collect()
+}
+
+/// The swept flank guard of a finished swarf path (#6232): every move
+/// that holds a lean at either end - the links' retracts, swings and
+/// plunges included - is proved between its ends: a cut by
+/// [`sweep_proved`], a rapid by the rapid model of `stamp_rapid`
+/// (#6264). The first move not proved refuses the path by name. A move stating
+/// no pose holds the pose before it (the modal law); the opening pose
+/// is upright.
+pub(super) fn guard_between(path: &Toolpath, facets: &[Triangle], r: f64, tol: f64) -> Result<(), GenError> {
+    let boxes = facet_boxes(facets);
     let mesh = Mesh::new(facets, &boxes);
     let mut held = UP;
     for (i, mv) in path.moves.iter().enumerate() {
         let a1 = mv.axis.unwrap_or(held);
         let m = Motion { tip0: mv.from, a0: held, tip1: mv.to, a1 };
         held = a1;
-        // A rapid is not a cut: the plan's tolerance does not bound it,
-        // and its collision law is a different one (decision file).
-        if mv.kind == MoveKind::Rapid || (is_vertical(&m.a0) && is_vertical(&m.a1)) {
+        if is_vertical(&m.a0) && is_vertical(&m.a1) {
+            continue;
+        }
+        // #6264: a rapid is not a cut - the tip-linear model is not its
+        // path - so it is proved under the rapid model of `stamp_rapid`.
+        if mv.kind == MoveKind::Rapid {
+            if rapid_proved(m, r, tol, &mesh) != Sweep::Clear {
+                return Err(rapid_refusal(i, m, tol));
+            }
             continue;
         }
         let v = sweep_proved(m, r, tol, mesh.facets, mesh.boxes, &mesh.bounds);
