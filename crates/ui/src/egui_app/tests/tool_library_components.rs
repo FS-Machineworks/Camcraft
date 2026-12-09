@@ -51,7 +51,7 @@ pub(super) fn lib_dir(test: &str) -> PathBuf {
     dir
 }
 
-fn lib_file(dir: &std::path::Path) -> PathBuf {
+pub(super) fn lib_file(dir: &std::path::Path) -> PathBuf {
     store::library_path(dir)
 }
 
@@ -164,14 +164,14 @@ fn corner(h: &H, name: &str) -> f64 {
     tool(h, name).corner_r
 }
 
-fn user_holder(id: &str, name: &str) -> LibraryComponent {
+pub(super) fn user_holder(id: &str, name: &str) -> LibraryComponent {
     let (c, geometry) = holder();
     let component = ToolComponent::new(id, name, c.kind().clone()).expect("user holder");
     LibraryComponent::new(component, geometry)
 }
 
 /// "My library" lists the built-in holders and the user's file; deleting
-/// a user component from the library writes the file and adds no undo
+/// a user component from the library (after the prompt's named confirm, #6294) writes the file and adds no undo
 /// step; a built-in one cannot be deleted.
 #[test]
 fn my_library_lists_built_ins_and_the_user_file() {
@@ -190,6 +190,8 @@ fn my_library_lists_built_ins_and_the_user_file() {
     pick(&mut h, "user:holder:Mine");
     let before = done(&h);
     click_window_button(&mut h, components::DELETE_LIB);
+    h.get_by_label("Confirm delete My BT40 holder").click();
+    h.run_steps(3);
     let left = store::load(&lib_file(&dir)).unwrap_or_else(|e| panic!("library file: {e}"));
     assert!(left.is_empty(), "the file no longer holds the component: {left:?}");
     assert!(!shows(&h, "My BT40 holder"), "the list reads the file again");
