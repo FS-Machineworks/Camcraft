@@ -13,8 +13,8 @@
 //! and machining handbooks; the legality laws are M8.1's superset law and
 //! the shell's tip law (`machining3d::shell`). No vendor material.
 
-use super::descent_place::{Hel, find_clear_helix, helix, plunge_at, probe_helix};
-use super::level_ctx::{LevelCtx, dive_link, feed_leg, push_if_clear, rest_top, substituted_dive, traverse};
+use super::descent_place::{Hel, find_clear_helix, helix, plunge_at, probe_helix, push_if_clear};
+use super::level_ctx::{LevelCtx, dive_link, feed_leg, rest_top, substituted_dive, traverse};
 use super::params::Entry3D;
 
 use crate::approach::{CENTER_CUT_REFUSAL, NOT_CENTER_CUTTING};

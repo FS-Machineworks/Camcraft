@@ -341,64 +341,6 @@ pub(super) fn substituted_dive(b: &mut PathBuilder, lvl: &LevelCtx, e: Point2, a
     }
 }
 
-/// Does the helix bore about orbit center `c` cross a leg the shell
-/// left lifted under the previous plane `pz`? A leg's XY is level
-/// invariant - one tiling walked at every plane - so the candidates
-/// are the previous level's own legs, sampled with the cap and tip
-/// that level's walker posted (the `extra = 0` disc: the narrowest
-/// read, the conservative one). Crossing is the verifier's law,
-/// exactly: XY reaches the bore's circle, and the leg's Z interval
-/// overlaps the bore's band `(z, pz)` with positive measure - which
-/// for legs floored at `z` reads as `min tip < pz` and `max tip > z`.
-/// Legs at any earlier plane floor at `pz` or above and cannot
-/// overlap the band at all; this level's legs are cut under the
-/// bore's last depth; so the one plane is the complete ask.
-pub(super) fn bore_meets_lifted_leg(lvl: &LevelCtx, pz: f64, c: Point2) -> bool {
-    let Some(f) = lvl.field else {
-        return false;
-    };
-    let p = lvl.p;
-    let (rh, cap) = (p.helix_radius, (p.tool_diameter * 0.5).max(f64::EPSILON));
-    let floor = (pz - p.stepdown).max(p.bottom_z);
-    let z = lvl.z;
-    lvl.passes.iter().any(|pass| {
-        pass.windows(2).any(|w| {
-            let (a, b) = (w[0], w[1]);
-            if seg_reach(a, b, c) >= rh - 1e-9 {
-                return false; // stays clear of the bore's circle
-            }
-            let (dx, dy) = (b.x - a.x, b.y - a.y);
-            let n = (dx.hypot(dy) / cap).ceil();
-            if !n.is_finite() || n > 1024.0 {
-                return true; // nonsense geometry: refuse loudly
-            }
-            let n = (n as usize).max(1);
-            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
-            for i in 0..=n {
-                let t = i as f64 / n as f64;
-                let q = Point2::new(a.x + dx * t, a.y + dy * t);
-                let zq = f.tip(q, pz, p.tool_diameter, p.stock_to_leave, floor);
-                lo = lo.min(zq);
-                hi = hi.max(zq);
-            }
-            lo < pz - 1e-9 && hi > z + 1e-9
-        })
-    })
-}
-
-/// The closest an XY segment comes to a point: 0 when it straddles
-/// or contains it.
-fn seg_reach(a: Point2, b: Point2, c: Point2) -> f64 {
-    let (ux, uy) = (b.x - a.x, b.y - a.y);
-    let uu = ux * ux + uy * uy;
-    let t = if uu > 0.0 {
-        (((c.x - a.x) * ux + (c.y - a.y) * uy) / uu).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    (a.x + ux * t - c.x).hypot(a.y + uy * t - c.y)
-}
-
 /// Feed-walk a pass's points at the level (plane `z`, or the shell
 /// tip of every chord between them; the first point is the current
 /// position; `skip_first` avoids a zero move). Ring closure is
@@ -425,24 +367,5 @@ pub(super) fn walk_pass(b: &mut PathBuilder, pass: &[Point2], lvl: &LevelCtx, pi
     }
     for q in pass.iter().skip(if skip_first { 1 } else { 0 }) {
         feed_leg(b, lvl, *q, 0.0);
-    }
-}
-
-/// Append `run(&mut trial)` to `b` only if the added moves do not cross any prior cut.
-pub(super) fn push_if_clear(
-    b: &mut PathBuilder,
-    lvl: &LevelCtx,
-    run: impl FnOnce(&mut PathBuilder) -> Option<Point2>,
-) -> Option<Option<Point2>> {
-    let saved_settle = lvl.settle.get();
-    let mut trial = b.clone();
-    let n0 = trial.moves().len();
-    let dove = run(&mut trial);
-    if !lvl.moves_cross(&trial.moves()[n0..], b.moves()) {
-        *b = trial;
-        Some(dove)
-    } else {
-        lvl.settle.set(saved_settle);
-        None
     }
 }
