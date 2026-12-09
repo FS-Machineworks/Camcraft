@@ -107,6 +107,32 @@ id a click could not have picked is refused by name.
 Operations post in the order the browser lists them. Which order to choose,
 and why, is covered in [Order of operations](@/guide/check-and-post/order-of-operations.md).
 
+## Cut recipes
+
+A cut recipe keeps the settings of an operation that cut well, so that you
+can use them again on other geometry. It holds the operation's kind, its
+tool, every parameter (depths, stepdown, feeds, tabs, leads, ramps) and the
+workpiece material in force. Recipes are kept in your own recipe library,
+not in the document.
+
+- **Save:** right-click an operation in the browser and choose **Save as
+  Cut Recipe**. Type a **Recipe name** and click **Save**. A name that is
+  already in the library asks before it replaces that recipe.
+- **Apply:** right-click the **Operations** row and choose **Apply Cut
+  Recipe…**. Pick a recipe, then click **Apply to Current Pick** to add the
+  operation on the model or geometry that you picked before you opened the
+  list, or **Apply to Stock**. The new operation is one undo step and is not
+  generated until you generate it.
+
+A recipe is refused by its name when its tool is no longer in the
+document, or when its material is not the material in force; every check
+of a new operation applies as well. Over MCP, `save_cut_recipe`,
+`list_cut_recipes` and `apply_cut_recipe` do the same.
+
+This recipe is not the same thing as the cut data of a waterjet or laser
+tool (per material and thickness) on the
+[Machines](@/guide/check-and-post/machines.md) page.
+
 ## Generating
 
 {{ <icon name="act-generate" /> }} **Generate** computes the toolpath and checks it. An operation can be in
