@@ -1,6 +1,6 @@
 //! The Issues rows of the tool library window (#6300, UI audit #6292 group
 //! C): the reasons that its pages no longer print. A page shows a state
-//! word (`REFUSED`, `WARNING`, `UNAPPLIED`); the reason is a row here.
+//! word (`REFUSED`, `WARNING`); the reason is a row here.
 //! The rows come from what the open window holds: the Tool-scope refusal
 //! of the last command, and the reasons that the drawn pages posted this
 //! frame (`ToolLibraryView::reasons`, cleared with each frame and with the
@@ -14,8 +14,6 @@ use crate::state::{ErrorScope, State};
 pub(crate) const REFUSED: &str = "Refused - see Issues";
 /// The state word of a page that has a warning in the Issues card.
 pub(crate) const WARNING: &str = "Warning - see Issues";
-/// The state word of a draft that is not applied.
-pub(crate) const UNAPPLIED: &str = "Unapplied changes";
 
 fn row(failed: bool, site: &str, text: &str) -> IssueRow {
     IssueRow {
