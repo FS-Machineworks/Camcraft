@@ -57,3 +57,19 @@
 - Low. To block the post later, read `skipped_of` in the post gate. To
   count other skips, set `skipped` in that generator. A new `OpStatus`
   variant later needs the review of each `OpStatus::Ok` caller.
+
+**Merge of `main` (2026-12-09)**
+
+- `main` added three readers of the state word after this branch. The
+  Browser row tone (`row_tone`) gives `Incomplete` the tone `Warn`, as
+  `Review`: the path is current and posts, so it is not the `Refused`
+  tone of a failed or refused operation. The Jobs tab (`standing_of`)
+  lists no standing row for it, and a landed job of an incomplete path
+  ends as `Generated` (`job_end` already did so): the Jobs tab lists
+  failed and refused runs only, and the Issues card keeps the incomplete
+  row. The band keeps its sub line with the count; `main`'s "See Issues"
+  link stays for refused and blocked operations only.
+- Dropped: the `Refused` tone and a Jobs row for an incomplete path; both
+  would show a posting path as a failed run.
+- The Multi-Axis Deburr count reads `main`'s `Unreached::total()` (no pose
+  plus blocked), the same sum as before.

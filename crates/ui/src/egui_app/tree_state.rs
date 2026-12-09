@@ -60,7 +60,7 @@ pub(crate) fn row_tone(word: crate::operation_state::Word) -> Tone {
     use crate::operation_state::Word;
     match word {
         Word::Never | Word::UpToDate => Tone::Quiet,
-        Word::Stale | Word::Review => Tone::Warn,
+        Word::Stale | Word::Incomplete | Word::Review => Tone::Warn,
         Word::PostRefused | Word::Failed | Word::Blocked => Tone::Refused,
     }
 }

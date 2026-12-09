@@ -267,7 +267,7 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
         return Err(GenError::Invalid("multi-axis deburr path left the finite horizon".into()));
     }
     path.breaks = pieces.iter().filter_map(|pc| declared(pc)).filter(EdgeBreak::is_sane).collect();
-    path.skipped = u32::try_from(unreachable).unwrap_or(u32::MAX); // #5942: reach skips only
+    path.skipped = u32::try_from(miss.total()).unwrap_or(u32::MAX); // #5942: reach skips only
     Ok(path)
 }
 
