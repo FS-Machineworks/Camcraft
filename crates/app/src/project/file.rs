@@ -302,18 +302,20 @@ const _: () = assert!(
     "the model group step of #4596 must stand above every other conditional step"
 );
 
-/// v96 (#5455), conditional: a setup states its WCS origin from its
+/// v97 (#5455), conditional: a setup states its WCS origin from its
 /// rotary pivot (`wcs_from_pivot`). Older readers must refuse these files
 /// rather than discard the figure and judge the index swing about the
 /// WCS origin, which can pass a turn that strikes the tool. Files without
-/// the figure keep the version they had. A v96 file has the current
+/// the figure keep the version they had. A v97 file has the current
 /// PROJECT_VERSION shape plus the key, and may also hold the v89, v90,
-/// v91, v93, v94 and v95 records (`apply.rs`). The step stands above v95
-/// so that each reader of an earlier step, the coarse-cause reader
-/// included, refuses it. v95 is #4670's coarse-cause step on main.
-pub const WCS_FROM_PIVOT_PROJECT_VERSION: u32 = 96;
+/// v91, v93, v94, v95 and v96 records (`apply.rs`). The step stands above
+/// v96 so that each reader of an earlier step, the shared-geometry reader
+/// included, refuses it. v95 is #4670's coarse-cause step and v96 is
+/// #5985's shared geometry step on main.
+pub const WCS_FROM_PIVOT_PROJECT_VERSION: u32 = 97;
 const _: () = assert!(
-    WCS_FROM_PIVOT_PROJECT_VERSION > COARSE_CAUSE_PROJECT_VERSION
+    WCS_FROM_PIVOT_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > COARSE_CAUSE_PROJECT_VERSION
         && WCS_FROM_PIVOT_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION
         && WCS_FROM_PIVOT_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
         && WCS_FROM_PIVOT_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
@@ -321,12 +323,12 @@ const _: () = assert!(
         && WCS_FROM_PIVOT_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
     "the WCS-from-pivot step of #5455 must stand above every other conditional step"
 );
-// v96 is not the next ladder number either. If PROJECT_VERSION moves, a v96
+// v97 is not the next ladder number either. If PROJECT_VERSION moves, a v97
 // file (the v88 shape plus the key) would read as the new version and skip
-// its migrations. Stop the build so that a person maps v96 again.
+// its migrations. Stop the build so that a person maps v97 again.
 const _: () = assert!(
     PROJECT_VERSION == 88,
-    "v96 (#5455) reads as the v88 shape: map the WCS-from-pivot step again when PROJECT_VERSION moves"
+    "v97 (#5455) reads as the v88 shape: map the WCS-from-pivot step againwhen PROJECT_VERSION moves"
 );
 
 /// v93 (#4719), conditional: a 2D Pocket states an explicit vertical retract
@@ -410,7 +412,9 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let retract = if RETRACT_FEED_PROJECT_VERSION > group { RETRACT_FEED_PROJECT_VERSION } else { group };
     let predrilled = if PREDRILLED_ONLY_PROJECT_VERSION > retract { PREDRILLED_ONLY_PROJECT_VERSION } else { retract };
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
-    if WCS_FROM_PIVOT_PROJECT_VERSION > coarse { WCS_FROM_PIVOT_PROJECT_VERSION } else { coarse }
+    let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
+    let geometry = if shared > coarse { shared } else { coarse };
+    if WCS_FROM_PIVOT_PROJECT_VERSION > geometry { WCS_FROM_PIVOT_PROJECT_VERSION } else { geometry }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -627,6 +631,8 @@ pub enum EntityKind {
     ModelGroup,
     /// A DXF profile placed on a setup's stock (#1862).
     Sketch,
+    /// A shared geometry: a named pick list (#5985).
+    Geometry,
 }
 
 /// The file mirror of `StockShape`, kept separate so the domain enum can

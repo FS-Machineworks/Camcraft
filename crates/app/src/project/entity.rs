@@ -344,7 +344,7 @@ pub struct SetupDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work_datum: Option<crate::setup_trunnion::WorkDatum>,
     /// #5455: the setup's WCS origin from its rotary pivot (mm, document
-    /// axes), v96. Absent states none. Older readers must refuse the
+    /// axes), v97. Absent states none. Older readers must refuse the
     /// version rather than discard the figure and judge the index swing
     /// about the WCS origin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -748,6 +748,10 @@ pub struct EntityDto {
     /// `kind == Some(ModelGroup)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_group: Option<super::model_group_dto::ModelGroupDto>,
+    /// A shared geometry (#5985); present exactly when
+    /// `kind == Some(Geometry)`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geometry: Option<super::shared_geometry_dto::SharedGeometryDto>,
     /// A DXF profile's drawing (#1862); present exactly when
     /// `kind == Some(Sketch)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

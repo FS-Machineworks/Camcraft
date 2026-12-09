@@ -7,10 +7,20 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs).
     file.version = super::tip_form_read_version(file.version);
-    // #5455: the WCS-from-pivot step (v96) adds one setup key to the current
-    // project shape; read it natively. It stands above #4670's v95.
+    // #5455: the WCS-from-pivot step (v97) adds one setup key to the current
+    // project shape; read it natively. It stands above #5985's v96: such a
+    // file may also hold the shared geometry rows, which the DTOs read
+    // natively too.
     if file.version == super::file::WCS_FROM_PIVOT_PROJECT_VERSION
         && super::file::WCS_FROM_PIVOT_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
+    // #5985: the shared geometry step (v96) adds geometry rows to the
+    // current project shape; read them natively. Such a file may also hold
+    // the v91, v93, v94 and v95 records, which the DTOs read natively too.
+    if file.version == super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
+        && super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION > PROJECT_VERSION
     {
         file.version = PROJECT_VERSION;
     }
@@ -737,6 +747,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     }
     super::pattern_dto::validate_members(&file.entities)?; // #3012
     super::model_group_dto::validate_members(&file.entities)?; // #4596
+    super::shared_geometry_dto::validate_all(&file.entities)?; // #5985
     // #3645: the component table and every tool's stack, read whole.
     let (components, mut assemblies) = super::assembly_wire::read_all(&file).map_err(corrupt)?;
     freeze_legacy_tool_numbers(&mut file.entities);
@@ -850,7 +861,9 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     for dto in file.entities {
         let kind = dto.kind.unwrap_or(EntityKind::Model);
         let entity = model::spawn(world, &dto.name);
-        model::set_transform(
+        // #5787: the saved bits come back, so a stamp taken before the
+        // save still matches after the open.
+        model::restore_transform(
             world,
             &entity,
             Location {
@@ -953,6 +966,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             EntityKind::ModelGroup => {
                 super::model_group_dto::apply(world, &entity, dto.model_group)?
             }
+            EntityKind::Geometry => super::shared_geometry_dto::apply(world, &entity, dto.geometry)?,
             EntityKind::Sketch => match sketches.remove(&dto.name) {
                 Some(sketch) => {
                     entity.entity_view(world).set(sketch);
