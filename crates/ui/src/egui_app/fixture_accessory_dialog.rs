@@ -95,7 +95,6 @@ pub(crate) fn dims_grid(ui: &mut Ui, u: Unit, id: &str, a: &mut Accessory, fitte
 
 pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft) -> Option<AccessoryAct> {
     let mut act = None;
-    ui.heading("Add accessory");
     ui.label(RichText::new("Generic workholding built from these figures; edit them to match yours.").small());
     ui.add_space(4.0);
     let mut picked = None;

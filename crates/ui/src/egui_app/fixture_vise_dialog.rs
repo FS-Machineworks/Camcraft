@@ -98,7 +98,6 @@ fn fit_lines(ui: &mut Ui, u: Unit, d: &ViseDraft) -> Option<ViseAct> {
 
 pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut ViseDraft) -> Option<ViseAct> {
     let mut act = None;
-    ui.heading("Add built-in vise");
     ui.label(RichText::new("A generic vise built from these figures; edit them to match yours.").small());
     ui.add_space(4.0);
     let mut picked = None;

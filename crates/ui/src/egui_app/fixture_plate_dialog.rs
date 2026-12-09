@@ -40,7 +40,6 @@ fn grid(ui: &mut Ui, id: &str, u: Unit, rows: Vec<(&str, &mut f64)>) {
 
 pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut PlateDraft) -> Option<ViseAct> {
     let mut act = None;
-    ui.heading("Add fixture plate");
     ui.label(
         RichText::new(
             "A generic grid plate; edit the figures to match yours. Holes are named by row letter (A, B, ... along +Y) \

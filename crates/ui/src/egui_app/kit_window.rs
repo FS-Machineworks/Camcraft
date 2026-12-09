@@ -27,6 +27,8 @@ pub(crate) fn closable(
     body: impl FnOnce(&mut Ui),
 ) -> bool {
     super::icons::ensure_kit_icons();
+    #[cfg(test)]
+    test_theme(ctx);
     let closed = solidcraft_ui_kit::Window::new(id, icon, title)
         .cards(cards(width))
         .show_body(ctx, |ui| {
@@ -34,6 +36,17 @@ pub(crate) fn closable(
             body(ui);
         });
     closed || escape_closes(ctx, id)
+}
+
+/// Test harnesses that draw one window directly have no shell to install the
+/// kit's faces: install them once per context.
+#[cfg(test)]
+fn test_theme(ctx: &Context) {
+    let done = Id::new("kit-window-test-theme");
+    if ctx.data(|d| d.get_temp::<bool>(done)).is_none() {
+        super::theme::apply(ctx);
+        ctx.data_mut(|d| d.insert_temp(done, true));
+    }
 }
 
 /// A closable editor window over a draft the user is typing (#5958).

@@ -4,8 +4,9 @@
 //! asks before it is replaced) and "Insert from library" (pick an entry,
 //! type the datum's origin and rotation, Insert - one undoable
 //! `InsertFixture` through the queue; Delete removes the entry from the
-//! library file after a confirmation). A modal like the unsaved prompt;
-//! Escape or the backdrop closes it. "Add built-in vise…" (#788) shares
+//! library file after a confirmation). The kit `Window` frame (#5958);
+//! Escape or the title row's close button closes it. The Replace and Delete
+//! confirms are kit prompts (`kit_prompt`). "Add built-in vise…" (#788) shares
 //! the modal; its body is `fixture_vise_dialog`. So does "Add
 //! accessory…" (#789, `fixture_accessory_dialog`).
 //! Provenance: our own layout over our own library format; no vendor
@@ -61,11 +62,18 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         d.fit = Some(camcraft_app::vise_fit::preview(&state.world, &d.params, setup));
     }
     let mut act: Option<Act> = None;
-    let response = super::window_chrome::modal(ctx, Id::unique("fixture-library")).show(ctx, |ui| {
+    let title = match &*dialog {
+        FixtureLibDialog::Save(_) => "Save fixture to library",
+        FixtureLibDialog::Insert(_) => "Insert from library",
+        FixtureLibDialog::Plate(_) => "Add fixture plate",
+        FixtureLibDialog::Vise(_) => "Add built-in vise",
+        FixtureLibDialog::Accessory(_) => "Add accessory",
+        FixtureLibDialog::Profile(_) => "Add profile fixture",
+    };
+    let closed = super::kit_window::closable(ctx, Id::unique("fixture-library"), ("folder", title), 420.0, |ui| {
         ui.set_max_width(420.0);
         match dialog {
             FixtureLibDialog::Save(d) => {
-                ui.heading("Save fixture to library");
                 ui.label(RichText::new(&path).small());
                 ui.add_space(4.0);
                 if d.fixtures.is_empty() {
@@ -83,26 +91,14 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                     super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
                 }
                 ui.add_space(8.0);
-                if let Some(taken) = &d.confirm_replace {
-                    ui.label(format!("Replace {} in the library?", taken.join(", ")));
-                    ui.horizontal(|ui| {
-                        if ui.button("Replace").clicked() {
-                            act = Some(Act::Save { replace: true });
-                        }
-                        if ui.button("Cancel").clicked() {
-                            act = Some(Act::Close);
-                        }
-                    });
-                } else {
-                    ui.horizontal(|ui| {
-                        if ui.button("Save").clicked() {
-                            act = Some(Act::Save { replace: false });
-                        }
-                        if ui.button("Cancel").clicked() {
-                            act = Some(Act::Close);
-                        }
-                    });
-                }
+                ui.horizontal(|ui| {
+                    if ui.button("Save").clicked() {
+                        act = Some(Act::Save { replace: false });
+                    }
+                    if ui.button("Cancel").clicked() {
+                        act = Some(Act::Close);
+                    }
+                });
             }
             FixtureLibDialog::Plate(d) => {
                 act = super::fixture_plate_dialog::body(ui, u, d).map(|a| match a {
@@ -132,7 +128,6 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                 });
             }
             FixtureLibDialog::Insert(d) => {
-                ui.heading("Insert from library");
                 ui.label(RichText::new(&path).small());
                 ui.add_space(4.0);
                 if d.rows.is_empty() && d.error.is_none() {
@@ -167,36 +162,24 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                     super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
                 }
                 ui.add_space(8.0);
-                if let Some(name) = d.confirm_delete.clone() {
-                    ui.label(format!("Delete '{name}' from the library? This edits the file and cannot be undone."));
-                    ui.horizontal(|ui| {
-                        if ui.button("Delete").clicked() {
-                            act = Some(Act::Delete(name.clone()));
-                        }
-                        if ui.button("Keep").clicked() {
-                            d.confirm_delete = None;
-                        }
-                    });
-                } else {
-                    ui.horizontal(|ui| {
-                        let cmd = insert_command(d);
-                        if ui.add_enabled(cmd.is_some(), egui::Button::new("Insert")).clicked()
-                            && let Some(cmd) = cmd
-                        {
-                            act = Some(Act::Insert(Box::new(cmd)));
-                        }
-                        if ui.add_enabled(d.selected.is_some(), egui::Button::new("Delete from library…")).clicked() {
-                            d.confirm_delete = d.selected.clone();
-                        }
-                        if ui.button("Close").clicked() {
-                            act = Some(Act::Close);
-                        }
-                    });
-                }
+                ui.horizontal(|ui| {
+                    let cmd = insert_command(d);
+                    if ui.add_enabled(cmd.is_some(), egui::Button::new("Insert")).clicked()
+                        && let Some(cmd) = cmd
+                    {
+                        act = Some(Act::Insert(Box::new(cmd)));
+                    }
+                    if ui.add_enabled(d.selected.is_some(), egui::Button::new("Delete from library…")).clicked() {
+                        d.confirm_delete = d.selected.clone();
+                    }
+                    if ui.button("Close").clicked() {
+                        act = Some(Act::Close);
+                    }
+                });
             }
         }
     });
-    if act.is_none() && response.should_close() {
+    if act.is_none() && closed {
         act = Some(Act::Close);
     }
     match act {
@@ -211,5 +194,50 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
             super::browser_pane::click(state, super::browser_tree::Leaf::Stock(setup));
         }
         None => {}
+    }
+    confirms(ctx, state);
+}
+
+/// The Replace and Delete confirms: kit prompts over the library window.
+/// Cancel, Escape and the close button keep the window and drop only the
+/// question; Enter answers nothing.
+fn confirms(ctx: &egui::Context, state: &mut State) {
+    use solidcraft_ui_kit::{Action, Tone};
+    use super::kit_prompt::{self, Labels, Prompt};
+    let keys = kit_prompt::takes_keys(state, Prompt::FixtureLibrary);
+    let (replace, delete) = match state.fixture_lib.as_ref() {
+        Some(FixtureLibDialog::Save(d)) => (d.confirm_replace.clone(), None),
+        Some(FixtureLibDialog::Insert(d)) => (None, d.confirm_delete.clone()),
+        _ => return,
+    };
+    if let Some(taken) = replace {
+        let labels = Labels { ok: "Replace", left: "", cancel: "Cancel" };
+        let answer = kit_prompt::ask(ctx, Id::unique("fixture-replace-prompt"), ("status_warning", "Replace in the library", Tone::Warning), &labels, keys, |ui| {
+            kit_prompt::message(ui, format!("Replace {} in the library?", taken.join(", ")));
+        });
+        match answer {
+            Some(Action::Ok) => state.save_fixtures_to_library(true),
+            Some(_) => {
+                if let Some(FixtureLibDialog::Save(d)) = state.fixture_lib.as_mut() {
+                    d.confirm_replace = None;
+                }
+            }
+            None => {}
+        }
+    }
+    if let Some(name) = delete {
+        let labels = Labels { ok: "Delete", left: "", cancel: "Cancel" };
+        let answer = kit_prompt::ask(ctx, Id::unique("fixture-delete-prompt"), ("delete", "Delete from the library", Tone::Danger), &labels, keys, |ui| {
+            kit_prompt::message(ui, format!("Delete '{name}' from the library? This edits the file and cannot be undone."));
+        });
+        match answer {
+            Some(Action::Ok) => state.delete_library_entry(&name),
+            Some(_) => {
+                if let Some(FixtureLibDialog::Insert(d)) = state.fixture_lib.as_mut() {
+                    d.confirm_delete = None;
+                }
+            }
+            None => {}
+        }
     }
 }
