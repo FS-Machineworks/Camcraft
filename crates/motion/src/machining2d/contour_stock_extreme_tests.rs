@@ -1,14 +1,11 @@
 //! Pin of #5979: a very large but accepted stock to leave on a small region
-//! returns in bounded time (the command door refuses beyond
-//! `MAX_STOCK_TO_LEAVE`; the generator must still return for the largest
-//! accepted value).
+//! returns in bounded time. Generation refuses a stock to leave past
+//! `MAX_STOCK_TO_LEAVE_MM` before it offsets.
 //!
 //! Provenance: our own regression for a fuzz finding; no outside source.
 
-use super::*;
-use crate::geo2d::Loop;
-use crate::machining2d::contour;
-use crate::machining2d::Lead;
+use crate::geo2d::{Loop, Point2, Region};
+use crate::machining2d::{contour, ContourParams, Lead, Side, MAX_STOCK_TO_LEAVE_MM};
 
 fn params(stock_to_leave: f64) -> ContourParams {
     ContourParams {
@@ -49,13 +46,20 @@ fn small_square() -> Region {
 }
 
 #[test]
+fn a_stock_to_leave_past_the_bound_is_refused_before_generation() {
+    let region = small_square();
+    let t = std::time::Instant::now();
+    let err = contour(&region, &params(1.0e9)).expect_err("1e9 must refuse, not hang");
+    assert!(t.elapsed() < std::time::Duration::from_secs(5), "took {:?}", t.elapsed());
+    let msg = err.to_string();
+    assert!(msg.contains("stock_to_leave must be at most 1000 mm"), "{msg}");
+}
+
+#[test]
 fn a_large_accepted_stock_to_leave_returns_in_bounded_time() {
     let region = small_square();
-    let p = params(STOCK_TO_TEST);
+    let p = params(MAX_STOCK_TO_LEAVE_MM);
     let t = std::time::Instant::now();
     let _ = contour(&region, &p); // Ok or a clean Err; it must return.
     assert!(t.elapsed() < std::time::Duration::from_secs(5), "took {:?}", t.elapsed());
 }
-
-/// The command door's bound (`MAX_STOCK_TO_LEAVE_MM` of the app crate).
-const STOCK_TO_TEST: f64 = 1000.0;

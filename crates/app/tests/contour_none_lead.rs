@@ -16,7 +16,7 @@ use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::Point3;
 use camcraft_app::links::{Approach, Links};
-use camcraft_app::machining2d::{Lead, Side};
+use camcraft_app::machining2d::{ContourFinish, Lead, Side};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{self, Height, HeightReference, OpParams, SrcRef};
 use camcraft_app::schema::{Location, Operation};
@@ -230,4 +230,16 @@ fn a_stock_to_leave_past_the_bound_is_refused_at_the_command_by_name() {
     let t = std::time::Instant::now();
     let _ = regenerate(&world, &mut h, with_stock(1000.0));
     assert!(t.elapsed() < std::time::Duration::from_secs(30), "took {:?}", t.elapsed());
+}
+
+#[test]
+fn a_finish_allowance_past_the_bound_is_refused_at_the_command_by_name() {
+    let (world, _h) = job(Entry3D::Plunge);
+    let mut params = with_stock(0.0);
+    if let OpParams::Contour { finish, .. } = &mut params {
+        *finish = Some(ContourFinish { allowance: 1.0e9, passes: 1, spring_passes: 0 });
+    }
+    assert!(!params.is_sane(), "finish allowance 1e9 is past the bound");
+    let err = EditOperationParams::new(&world, "Op1", params).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(err.contains("stock_to_leave plus finish allowance must be at most 1000 mm"), "{err}");
 }

@@ -166,7 +166,3 @@ fn part_left(run: &[Point2], levels: &[(f64, Region)]) -> Result<bool, GenError>
 #[cfg(test)]
 #[path = "contour_run_stock_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "contour_stock_extreme_tests.rs"]
-mod contour_stock_extreme_tests;
