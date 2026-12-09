@@ -46,10 +46,18 @@ thread_local! {
 /// refused. Parts of the kernel have no cancellation hook, so this is not
 /// a deadline either.
 pub fn with_user_stop<R>(stop: std::sync::Arc<std::sync::atomic::AtomicBool>, f: impl FnOnce() -> R) -> R {
-    let before = USER_STOP.with(|s| s.replace(Some(stop)));
-    let out = f();
-    USER_STOP.with(|s| *s.borrow_mut() = before);
-    out
+    // A drop guard restores the previous Cancel on every exit, a panic
+    // unwinding out of `f` included.
+    struct Restore(Option<std::sync::Arc<std::sync::atomic::AtomicBool>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let before = self.0.take();
+            // `try_with`: no panic in a drop while the thread's locals end.
+            let _ = USER_STOP.try_with(|s| *s.borrow_mut() = before);
+        }
+    }
+    let _restore = Restore(USER_STOP.with(|s| s.replace(Some(stop))));
+    f()
 }
 
 /// Cancels the import's token after [`TIME_BOUND`], or when the user's
@@ -121,5 +129,22 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(!other.is_cancelled(), "no Cancel, no cancellation");
         drop(watch);
+    }
+
+    /// #5955: the previous Cancel comes back when `f` unwinds, so a panic
+    /// caught above cannot leave a stale Cancel on the thread.
+    #[test]
+    fn a_panic_in_the_import_still_restores_the_previous_cancel() {
+        let outer = Arc::new(AtomicBool::new(false));
+        let inner = Arc::new(AtomicBool::new(false));
+        super::with_user_stop(Arc::clone(&outer), || {
+            let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                super::with_user_stop(Arc::clone(&inner), || panic!("import failed"));
+            }));
+            assert!(caught.is_err());
+            let now = super::USER_STOP.with(|s| s.borrow().clone());
+            assert!(now.is_some_and(|n| Arc::ptr_eq(&n, &outer)), "the outer Cancel is back after the unwind");
+        });
+        assert!(super::USER_STOP.with(|s| s.borrow().is_none()), "no Cancel is left after the outer call");
     }
 }
