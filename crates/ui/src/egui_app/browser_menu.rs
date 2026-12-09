@@ -71,7 +71,7 @@ pub(super) fn items(state: &State, leaves: &[Leaf], ix: usize) -> Vec<Item> {
 }
 
 /// Run the picked item `id` of row `ix`'s menu.
-pub(super) fn pick(state: &mut State, leaves: &[Leaf], ix: usize, id: &str) {
+pub(super) fn pick(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], ix: usize, id: &str) {
     let Some(target) = target_of(leaves, ix) else { return };
     // The kit also opens a menu on a press that is no click, which raises no
     // `Act::Menu`: the pick makes the row's setup the active one itself.
@@ -81,7 +81,7 @@ pub(super) fn pick(state: &mut State, leaves: &[Leaf], ix: usize, id: &str) {
     match &target {
         TreeMenuTarget::Operation(_) | TreeMenuTarget::Operations | TreeMenuTarget::Entry(_) => {
             if let Ok(code) = id.parse::<usize>() {
-                tree_menu::act(state, &target, code);
+                tree_menu::act(ctx, state, &target, code);
             }
         }
         _ => fixture_menu::pick(state, &target, id),

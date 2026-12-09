@@ -460,6 +460,9 @@ pub struct OperationDto {
     pub stamp: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache: Option<PathDto>,
+    /// Gzipped + base64-encoded `PathDto` for large toolpath caches (#5574).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_gz: Option<String>,
     /// The setup this operation machines in (M3.2 A). Absent means the
     /// first setup by name - exactly what every pre-v21 operation was
     /// (the implicit-setup law), so a v21 save of a setup-free document
@@ -742,6 +745,10 @@ pub struct EntityDto {
     /// `kind == Some(ModelGroup)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_group: Option<super::model_group_dto::ModelGroupDto>,
+    /// A shared geometry (#5985); present exactly when
+    /// `kind == Some(Geometry)`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geometry: Option<super::shared_geometry_dto::SharedGeometryDto>,
     /// A DXF profile's drawing (#1862); present exactly when
     /// `kind == Some(Sketch)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

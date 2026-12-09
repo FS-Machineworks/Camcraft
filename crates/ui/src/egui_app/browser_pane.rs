@@ -25,6 +25,9 @@ use super::browser_tree::{Leaf, browser_rows};
 use super::icons::IconSet;
 use super::theme::{Tokens, clamp};
 
+#[path = "cut_recipe_dialog.rs"]
+pub(super) mod cut_recipe_dialog;
+
 /// The browser pane.
 pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>) {
     // One compact chrome row: the view
@@ -70,7 +73,7 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
     for act in acts {
         // The row under the name field takes no click of its own.
         if !matches!(act, Act::Click(ix) if Some(ix) == rename_row) {
-            run(state, &leaves, act);
+            run(ui.ctx(), state, &leaves, act);
         }
     }
     let pane = ui.min_rect();
@@ -102,7 +105,7 @@ fn op_setups(state: &State, leaves: &[Leaf]) -> HashMap<usize, Option<String>> {
 }
 
 /// Run one of the kit's events as CamCraft's command.
-fn run(state: &mut State, leaves: &[Leaf], act: Act) {
+fn run(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], act: Act) {
     let leaf = |ix: usize| leaves.get(ix).cloned();
     match act {
         Act::Click(ix) => {
@@ -126,7 +129,7 @@ fn run(state: &mut State, leaves: &[Leaf], act: Act) {
             _ => {}
         },
         Act::Menu(ix) => menu(state, leaves, ix),
-        Act::MenuItem(ix, id) => super::browser_menu::pick(state, leaves, ix, &id),
+        Act::MenuItem(ix, id) => super::browser_menu::pick(ctx, state, leaves, ix, &id),
         Act::Move { source, target, after } => {
             if let (Some(Leaf::Op(name) | Leaf::Entry(name)), Some(Leaf::Op(to) | Leaf::Entry(to))) = (leaf(source), leaf(target)) {
                 state.pending.push_back(CommandKind::ReorderOperation { name, target: to, after });

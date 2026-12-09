@@ -25,6 +25,8 @@ const MENU_PASTE: usize = usize::MAX - 4;
 /// through `AfterOperation::ALL`.
 const MENU_SUPPRESS: usize = usize::MAX - 5;
 const MENU_AFTER: usize = usize::MAX - 6;
+const MENU_SAVE_RECIPE: usize = usize::MAX - 7;
+const MENU_APPLY_RECIPE: usize = usize::MAX - 8;
 /// Item codes at or past this are verbs, below it are kind ordinals.
 const FIRST_VERB: usize = usize::MAX / 2;
 
@@ -109,6 +111,9 @@ pub(super) fn lines(state: &State, target: &TreeMenuTarget) -> Vec<Line> {
     if name.is_some() {
         lines.push(Line::item("Rename operation", true, MENU_RENAME));
         lines.push(Line::item("Copy operation", true, MENU_COPY));
+        lines.push(Line::item("Save as Cut Recipe", true, MENU_SAVE_RECIPE));
+    } else if matches!(target, TreeMenuTarget::Operations) {
+        lines.push(Line::item("Apply Cut Recipe…", true, MENU_APPLY_RECIPE));
     }
     lines.push(Line::item("Paste operation", state.operation_clipboard.is_some(), MENU_PASTE));
     if name.is_some() {
@@ -152,7 +157,7 @@ pub(super) fn lines(state: &State, target: &TreeMenuTarget) -> Vec<Line> {
 
 /// Act on the item `code` of an operation, setup-Operations or entry menu:
 /// one undoable command.
-pub(super) fn act(state: &mut State, target: &TreeMenuTarget, code: usize) {
+pub(super) fn act(ctx: &egui::Context, state: &mut State, target: &TreeMenuTarget, code: usize) {
     if let Some((n, e)) = entry_of(state, target) {
         tree_entry::act(state, code, &n, &e);
         return;
@@ -169,6 +174,8 @@ pub(super) fn act(state: &mut State, target: &TreeMenuTarget, code: usize) {
         if state.operation_clipboard.is_some() {
             actions::paste_operation(state);
         }
+    } else if code == MENU_APPLY_RECIPE {
+        super::browser_pane::cut_recipe_dialog::open_apply(ctx, state);
     } else if let Some((name, o)) = &op {
         let name = name.clone();
         match code {
@@ -180,6 +187,7 @@ pub(super) fn act(state: &mut State, target: &TreeMenuTarget, code: usize) {
                 actions::target(state, UiTarget::Operation(name));
             }
             MENU_COPY => actions::copy_operation(state, &name),
+            MENU_SAVE_RECIPE => super::browser_pane::cut_recipe_dialog::open_save(ctx, &name),
             MENU_CLEAR => state.pending.push_back(CommandKind::ClearToolpath(name)),
             MENU_DELETE => state.pending.push_back(CommandKind::DeleteOperation(name)),
             MENU_SUPPRESS => state.pending.push_back(CommandKind::SuppressOperation { name, suppressed: !o.suppressed }),
