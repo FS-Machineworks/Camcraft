@@ -30,12 +30,10 @@ fn post_the_seed(h: &mut Harness<'static, ShellUi>, path: &std::path::Path) -> S
         .pending
         .push_back(CommandKind::PostProgramFile(path.to_path_buf()));
     h.run();
-    let status = h.state().state.status.clone();
-    let reason = status
-        .strip_prefix("post refused: ")
-        .unwrap_or_else(|| panic!("the seed's post is refused (status: {status})"));
-    // #6239: the status line ends with one clause on the file at the target.
-    reason.strip_suffix(" (nothing was written)").unwrap_or(reason).to_owned()
+    let st = &h.state().state;
+    // #6185: the status line is the word and one clause; the reason is the window's.
+    assert_eq!(st.status, "Post refused (nothing was written)", "{}", st.status);
+    st.post_refusal.as_ref().unwrap_or_else(|| panic!("the seed's post is refused (status: {})", st.status)).reason.clone()
 }
 
 /// Re-cut the seed's contour as a 0.5 mm top skim and regenerate it:
@@ -167,7 +165,7 @@ fn a_refused_posts_reason_survives_a_viewport_click() {
     click_viewport(&mut harness, click);
     let status = harness.state().state.status.clone();
     assert!(
-        !status.contains("post refused"),
+        !status.contains("Post refused"),
         "the click reached the viewport and wrote the status line (status: {status})"
     );
     let dialog = harness.get_by_role_and_label(egui::accesskit::Role::Window, TITLE);

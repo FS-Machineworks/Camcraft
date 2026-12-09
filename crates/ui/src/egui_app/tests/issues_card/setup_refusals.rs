@@ -93,3 +93,21 @@ fn opening_a_document_clears_the_setup_rows() {
     let _ = collect(&state);
     assert_eq!(state.checks_cache.setup_refusals.len(), 0);
 }
+
+/// A refused post: the status line is the word and the clause; the reason is
+/// the refusal window's and a row of the card (owner, #6176 comment 7557130513).
+#[test]
+fn a_refused_post_has_its_reason_in_the_card_and_not_on_the_status_line() {
+    let mut h = seeded();
+    let path = std::env::temp_dir().join(format!("camcraft_ui_6185_refused_{}.nc", std::process::id()));
+    h.state_mut().state.pending.push_back(CommandKind::PostProgramFile(path.clone()));
+    h.run();
+    let st = &h.state().state;
+    assert_eq!(st.status, "Post refused (nothing was written)");
+    let why = st.post_refusal.as_ref().expect("the window holds the reason").reason.clone();
+    let first = why.lines().next().unwrap_or_default().trim().trim_end_matches('.').to_owned();
+    assert!(!first.is_empty() && !st.status.contains(&first), "no reason on the line: {}", st.status);
+    let row = collect(st).into_iter().find(|r| r.fix == Fix::ShowRefusal).expect("a card row");
+    assert!(row.cause.contains(&first), "the card keeps the reason: {}", row.cause);
+    assert!(!path.exists());
+}

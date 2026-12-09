@@ -57,5 +57,10 @@ on rows, bands and pages; reasons only in the Issues card).
 - **Row key:** `IssueRow::key` now adds the level word and the first 30
   characters of the cause, so two rows with the same fix and subject keep
   their own open state.
-- **Not changed:** the status line "post refused: {reason}" (the UI owner
-  decides it).
+- **Status line (UI owner, #6176 comment 7557130513):** a refused post says
+  "Post refused (nothing was written)" and no reason, in `state.rs`,
+  `state_browser.rs` and `state_per_op.rs` through
+  `post_refusal_note::status_line`. A failed restore says "Post refused (not
+  all restored)". The per-operation post now also sets the refusal window, so
+  its reason has the window and the Issues card row "Post refused: ...".
+  Dropped: the reason on the line.

@@ -129,7 +129,11 @@ impl State {
                     });
                 }
             }
-            Err(err) => self.status = format!("post refused: {}", camcraft_app::post_refusal_note::status_line(err)),
+            Err(err) => {
+                // #6185: the line is the word; the reason is the refusal window and the Issues card.
+                self.status = camcraft_app::post_refusal_note::status_line(&err);
+                self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, dir, err));
+            }
         }
     }
 
