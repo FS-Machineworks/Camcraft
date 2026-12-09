@@ -10,7 +10,7 @@
 
 use egui::Vec2;
 use crate::egui_app::test_harness::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 
 use camcraft_app::commands::{ImportModel, TagFixture};
 use camcraft_app::fixture;
