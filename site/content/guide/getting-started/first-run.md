@@ -123,12 +123,12 @@ saved by an older build are converted when they load. A setup that cannot be
 converted is refused by name and the default layout stays; loading never
 rewrites the saved file, so an older build can still read it.
 
-Fold a side card and it becomes a **pill** at its own top corner of the
-view: the browser at the top left, the properties pane at the top right
-under the view cube. The pill shows the title and the state as text, or, for
-properties, the open operation and its state. One click on the pill unfolds
-the card. A folded card takes no room, so the view uses it. Where the view
-has no room for a pill, the card keeps a small strip with an unfold button.
+Fold a side card and it stays at its place as its header strip: the grip,
+the title with its state as text, and an expand arrow, at the top of its
+column and at the width of the open card. The rest of the column goes to
+the view. One click on the arrow opens the card again at the same place and
+size. A click or a drag on a folded strip does not pick or orbit in the
+view. A fold is a view state: it is not a command and adds nothing to Undo.
 
 ### In the viewport
 

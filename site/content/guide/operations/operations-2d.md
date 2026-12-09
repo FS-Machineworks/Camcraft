@@ -1091,6 +1091,8 @@ faces or edge chains. Choose **Pick protected**, finish picking, and
 **Apply**. Trace splits the cutting runs around protected items and
 checks entries, lifts and rapid links against the full tool assembly.
 **Clearance** adds standoff; a completely blocked cut is refused by name.
+The refusal names every protected item that the tool meets, not only the
+first one, so you can fix them all in one pass.
 Do not put the same item in the machining and protected selections.
 
 Trace takes a **Start point** and an **Exit point**, typed in model X and
