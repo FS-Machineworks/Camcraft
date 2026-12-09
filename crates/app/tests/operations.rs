@@ -55,6 +55,9 @@ mod predrilled_slot;
 // #1929: cutter-centre distance pins for 2D Contour routes and centreline Trace post-gouge gate proof.
 #[path = "operations/contour_centre_distance.rs"]
 mod contour_centre_distance;
+// #5643: a 5-Axis Contour band inside a through window.
+#[path = "operations/contour5d_window.rs"]
+mod contour5d_window;
 // #5890: a plain click picks one face (the flat top beside fillets), a double-click the tangent faces.
 #[path = "operations/fillet_top_face.rs"]
 mod fillet_top_face;
@@ -7494,6 +7497,7 @@ fn rotary_flow_params(clearance: f64) -> OpParams {
         plunge_feed: 100.0,
         climb: true,
         link_style: camcraft_app::multiaxis::RotaryLinkStyle::Lift,
+        lateral_shift: 0.0,
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
