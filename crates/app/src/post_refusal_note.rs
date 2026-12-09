@@ -91,6 +91,6 @@ mod tests {
         let why = "cannot write a: x; the previous files were not all restored: b";
         assert_eq!(refused(why, Path::new("a")), why);
         assert_eq!(refused_in_folder(why, Path::new("a")), why);
-        assert_eq!(status_line(why), why);
+        assert_eq!(status_line(why), "Post refused (not all restored)");
     }
 }
