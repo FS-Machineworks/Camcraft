@@ -163,3 +163,43 @@ fn the_profile_and_cutter_actions_are_reachable_at_the_minimum_window() {
     let mut h = custom(true);
     super::super::fit_rule::reachable_at_min_window(&mut h, "tool cutter points", super::super::fit_rule::Room::Screen, &["Apply cutter", "Parametric", "Custom"]);
 }
+
+/// Replace the holder draft as a tool switch, undo or a reload does:
+/// points 2 and 3 at radius 25 (a valid outline that differs).
+fn replace_draft(h: &mut H) {
+    let mut next = drafted(h);
+    next[1].r = 25.0;
+    next[2].r = 25.0;
+    h.state_mut().state.tool_profile_ui.points = next;
+    h.run_steps(2);
+}
+
+#[test]
+fn an_open_cell_never_lands_its_text_on_a_replaced_draft() {
+    let mut h = custom(false);
+    start_typing(&mut h, points::PROFILE, 2, 2, "33");
+    replace_draft(&mut h);
+    h.get_by_label("Apply profile").click();
+    h.run_steps(3);
+    let landed = drawn(&h).unwrap_or_else(|| panic!("the new draft landed: {:?}", h.state().state.error_for(ErrorScope::Tool)));
+    assert_eq!((landed[1].r, landed[2].r), (25.0, 25.0), "the text typed for the old draft is dropped, not put on the new draft's point 2");
+}
+
+#[test]
+fn a_refusal_of_a_replaced_draft_is_dropped_and_never_blocks_apply() {
+    let mut h = custom(false);
+    type_into(&mut h, points::PROFILE, 2, 1, "abc");
+    assert!(points::refused(&h.ctx, points::PROFILE).is_some(), "the refusal stands");
+    replace_draft(&mut h);
+    assert_eq!(points::refused(&h.ctx, points::PROFILE), None, "a new draft drops the old reason");
+    h.get_by_label("Apply profile").click();
+    h.run_steps(3);
+    assert!(drawn(&h).is_some(), "Apply is not blocked by the old reason: {:?}", h.state().state.error_for(ErrorScope::Tool));
+    // The cutter's grid follows its draft the same way.
+    let mut h = custom(true);
+    type_into(&mut h, points::CUTTER, 2, 1, "x");
+    assert!(points::refused(&h.ctx, points::CUTTER).is_some());
+    h.state_mut().state.tool_cutter_ui.points[1].arc = 1.0;
+    h.run_steps(2);
+    assert_eq!(points::refused(&h.ctx, points::CUTTER), None, "a new cutter draft drops the old reason");
+}

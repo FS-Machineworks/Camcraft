@@ -43,6 +43,20 @@ apply command for each outline, and a live outline check.
   yet put right, is no length, the apply is refused by the cell's name
   ("profile not changed: ..." or "cutter not changed: ...") and nothing
   lands.
+- A draft replaced outside the grid (another tool, undo or redo, a
+  reload, Parametric following the numbers) drops the grid's open edit
+  and its refusal: the grid keeps the draft it last drew and compares
+  it each frame and at Apply. So an open "Point k" cell never lands its
+  text on the new draft's point k, and a reason of the old draft never
+  blocks Apply (pre-review of #6284). The holder outline editor of
+  #6274 keys its draft by component and replaces it only in "Edit
+  outline…" after a close, so no path there was found to carry an old
+  edit; its `open` now drops the grid state too, as a guard.
+- An arc radius takes any finite length, up to `f64::MAX`. A test pins
+  that such an outline is refused or flattens to finite points only
+  (`a_huge_arc_never_gives_a_non_finite_outline`, crates/tools): a NaN
+  point would pass the size test. The probe found no such case; main
+  has the same path, and no code of the check changed.
 - The outline checks are unchanged: `holder_check` and
   `cutter_profile::check` still refuse a degenerate outline by name,
   live and at Apply, whatever the cells hold.

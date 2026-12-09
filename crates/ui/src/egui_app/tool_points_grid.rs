@@ -44,6 +44,34 @@ pub(crate) fn state(id: &str) -> Id {
     Id::NULL.with(("tool_points_grid", id))
 }
 
+fn seen_key(id: &str) -> Id {
+    Id::NULL.with(("tool_points_seen", id))
+}
+
+/// Note `pts` as the draft grid `id` shows; `true` when it differs from
+/// the draft the grid last saw (no copy when it does not).
+fn seen(ctx: &Context, id: &str, pts: &[SpunPoint]) -> bool {
+    ctx.data_mut(|d| {
+        let last = d.get_temp_mut_or_default::<Vec<SpunPoint>>(seen_key(id));
+        let moved = last.as_slice() != pts;
+        if moved {
+            last.clear();
+            last.extend_from_slice(pts);
+        }
+        moved
+    })
+}
+
+/// A draft replaced outside the grid (another tool, undo or redo, a
+/// reload, Parametric following the numbers) drops the open edit and the
+/// refusal of the old draft: an open "Point k" cell never lands its text
+/// on the new draft's point k, and an old reason never blocks Apply.
+fn follow(ctx: &Context, id: &str, pts: &[SpunPoint]) {
+    if seen(ctx, id, pts) {
+        forget(ctx, id);
+    }
+}
+
 fn refusal_key(id: &str) -> Id {
     Id::NULL.with(("tool_points_refused", id))
 }
@@ -233,6 +261,7 @@ pub(crate) fn forget(ctx: &Context, id: &str) {
 /// row to insert after and the row to remove, when pressed.
 pub(crate) fn show(ui: &mut Ui, id: &str, pts: &mut [SpunPoint], u: Unit, editable: bool, ink: Color32) -> (Option<usize>, Option<usize>) {
     let ctx = ui.ctx().clone();
+    follow(&ctx, id, pts);
     // Parametric draws the outline from the numbers: an edit left open in
     // Custom, or its refusal, does not stay.
     if !editable && (refused(&ctx, id).is_some() || Grid::editing(&ctx, state(id)).is_some()) {
@@ -263,7 +292,10 @@ pub(crate) fn show(ui: &mut Ui, id: &str, pts: &mut [SpunPoint], u: Unit, editab
     }
     if editable && !out.edits.is_empty() {
         match apply(pts, &out.edits, u) {
-            Ok(()) => ctx.data_mut(|d| d.remove::<String>(refusal_key(id))),
+            Ok(()) => {
+                ctx.data_mut(|d| d.remove::<String>(refusal_key(id)));
+                seen(&ctx, id, pts);
+            }
             Err(why) => {
                 Grid::refuse(&ctx, state(id), &why);
                 ctx.data_mut(|d| d.insert_temp(refusal_key(id), why));
@@ -280,8 +312,12 @@ pub(crate) fn show(ui: &mut Ui, id: &str, pts: &mut [SpunPoint], u: Unit, editab
 /// would, or say why it is refused; a refusal not put right yet refuses
 /// too, by the cell's name.
 pub(crate) fn settle(ctx: &Context, id: &str, pts: &mut [SpunPoint], u: Unit) -> Result<(), String> {
+    // A draft replaced since the grid last drew it drops the old edit
+    // and its refusal (`follow`): neither is this draft's.
+    follow(ctx, id, pts);
     if let Some((row, col, text)) = Grid::editing(ctx, state(id)) {
         apply(pts, &[Edit::Set { row: RowRef::Existing(row), col, text }], u)?;
+        seen(ctx, id, pts);
         forget(ctx, id);
     }
     refused(ctx, id).map_or(Ok(()), Err)
@@ -295,71 +331,5 @@ pub(crate) fn open_cell(ctx: &Context, id: &str, k: usize, col: usize, text: Str
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const MM: Unit = Unit::Millimeters;
-
-    #[test]
-    fn a_length_reads_with_or_without_its_unit_and_bad_text_is_refused_by_name() {
-        assert_eq!(parse(2, "height", "12.5 mm", MM), Ok(12.5));
-        assert_eq!(parse(2, "height", " -7 ", MM), Ok(-7.0), "main's range: any finite length");
-        assert_eq!(shown(12.5, MM), "12.5");
-        assert_eq!(shown(-0.0001, MM), "0");
-        // The edges of main's range (`UNBOUNDED`, finite): the largest
-        // finite lengths land, one step past them is refused by name.
-        assert_eq!(parse(2, "arc", "1.7976931348623157e308", MM), Ok(f64::MAX));
-        assert_eq!(parse(2, "arc", "-1.7976931348623157e308", MM), Ok(f64::MIN));
-        for bad in ["abc", "", " mm", "1e309", "-1e309", "NaN", "inf", "-inf", "1,5"] {
-            let e = parse(2, "radius", bad, MM).err().unwrap_or_default();
-            assert!(e.starts_with("Point 2 radius"), "{bad:?} -> {e:?}");
-        }
-    }
-
-    #[test]
-    fn an_inch_length_lands_in_mm_and_one_past_the_largest_is_refused() {
-        let inch = Unit::Inches;
-        assert_eq!(parse(1, "height", "1 in", inch), Ok(25.4));
-        assert_eq!(shown(25.4, inch), "1");
-        let e = parse(1, "height", "1e307", inch).err().unwrap_or_default();
-        assert!(e.starts_with("Point 1 height must be a finite length in in"), "{e}");
-    }
-
-    fn set(k: usize, col: usize, text: &str) -> Edit {
-        Edit::Set { row: RowRef::Existing(row_key(k)), col, text: text.to_owned() }
-    }
-
-    #[test]
-    fn one_gesture_lands_whole_or_not_at_all() {
-        let mut pts = vec![SpunPoint::line(0.0, 0.0), SpunPoint::line(0.0, 10.0), SpunPoint::line(40.0, 10.0)];
-        let before = pts.clone();
-        let e = apply(&mut pts, &[set(2, RADIUS, "12"), set(3, ARC, "x")], MM).err().unwrap_or_default();
-        assert!(e.starts_with("Point 3 arc"), "{e}");
-        assert_eq!(pts, before, "a refused paste changes nothing");
-        assert_eq!(apply(&mut pts, &[set(2, RADIUS, "12 mm"), set(3, HEIGHT, "45"), set(3, ARC, "5")], MM), Ok(()));
-        assert_eq!((pts[1].r, pts[2].z, pts[2].arc), (12.0, 45.0, 5.0));
-        let new = Edit::Set { row: RowRef::New(0), col: HEIGHT, text: "1".into() };
-        assert!(apply(&mut pts, &[new], MM).is_err(), "a paste below the last point adds none");
-        assert_eq!(apply(&mut pts, &[set(9, HEIGHT, "1")], MM).err().unwrap_or_default(), "Point 9 is gone");
-        assert_eq!(apply(&mut pts, &[set(2, ACTIONS, "1")], MM).err().unwrap_or_default(), "Point 2 cannot change here");
-    }
-
-    #[test]
-    fn a_commit_of_the_shown_text_keeps_the_exact_value() {
-        let mut pts = vec![SpunPoint::line(1.234_567, 2.0)];
-        assert_eq!(apply(&mut pts, &[set(1, HEIGHT, "1.235 mm"), set(1, HEIGHT, "1.235")], MM), Ok(()));
-        assert_eq!(pts[0].z, 1.234_567, "no rounding by a commit that changed nothing");
-        assert_eq!(apply(&mut pts, &[set(1, HEIGHT, "1.236")], MM), Ok(()));
-        assert_eq!(pts[0].z, 1.236);
-    }
-
-    #[test]
-    fn parametric_rows_are_read_only() {
-        let pts = vec![SpunPoint::line(0.0, 0.0), SpunPoint::line(5.0, 3.0)];
-        let mut src = Points { pts: &pts, u: MM, editable: false, ctl: 0.0, insert: None, remove: None };
-        assert_eq!(src.set_cell(1, HEIGHT, "1").err().unwrap_or_default(), "Point 2 changes in Custom only");
-        let mut src = Points { editable: true, ..src };
-        assert_eq!(src.set_cell(1, HEIGHT, "1"), Ok(()));
-        assert!(src.set_cell(1, 0, "1").is_err() && src.set_cell(1, ACTIONS, "1").is_err());
-    }
-}
+#[path = "tool_points_grid_tests.rs"]
+mod tests;
