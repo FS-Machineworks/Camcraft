@@ -396,11 +396,21 @@ valleys of a lobed part, and the swept-ball check still proves every emitted
 move against every facet. The other rotary kinds still refuse a part that is
 not a shape of revolution.
 
+**Lateral shift.** The ball can stand beside the axis instead of over it,
+so that its side cuts and not its tip. **Lateral shift** on the Passes tab
+moves it that far across the axis: a positive value is the front (machine
+-Y, on an A axis about +X), a negative value the back. The heights stay
+the radial part. 0, the default, keeps the ball over the axis. A shift
+needs a stated axis (the operation's own, or the machine's rotary); with a
+fitted axis it is refused, because a fitted axis has no front or back. A
+shift that is too large for the ball to reach the part is refused by name.
+
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis |
 | Heights | Retract radius | off: links at the clearance radius |
 | Passes | Rotation axis | follows the machine |
+| Passes | Lateral shift | 0: the ball stands over the axis |
 | Passes | Stepover | Auto: by the scallop law; a stated value is the spacing at the outermost radius of the band |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
 | Passes | Cusp height | 0.05: the scallop budget between passes |
