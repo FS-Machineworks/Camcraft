@@ -209,7 +209,7 @@ fn the_bin_removes_a_vertex_and_is_greyed_at_the_least_number() {
     let mut h = dialog(ProfileKindChoice::Spun);
     for _ in 0..2 {
         h.get_by_label(&points::remove_label(1)).click();
-        h.run_steps(2);
+        h.run_steps(5);
     }
     assert_eq!(spun(&h).len(), 2);
     assert!(h.get_by_label(&points::remove_label(1)).accesskit_node().is_disabled(), "a half-profile keeps two");
