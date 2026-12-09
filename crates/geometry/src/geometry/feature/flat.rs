@@ -14,7 +14,8 @@
 
 use std::collections::HashMap;
 
-use super::{Face, FaceKind, Features, Loop, LoopKind};
+use super::{Face, FaceKind, FacetGeom, Features, Loop, LoopKind, Plane, Pos, S};
+use std::collections::{BTreeSet, VecDeque};
 
 /// A face this many times wider than the median face of its weld group is a
 /// flat of its own. A tessellated cylinder or a coarse dome has near-equal
@@ -109,6 +110,93 @@ fn weld_keys_at(features: &Features, ratio: f64) -> Vec<u32> {
         }
     }
     (0..n).map(|i| find(&mut parent, i) as u32).collect()
+}
+
+/// Lattice steps a vertex may sit off a face's plane and still belong to it:
+/// mesher noise, not shape (5 microns at the 1 micron lattice).
+const NOISE_STEPS: i128 = 5;
+
+/// Join the exact-plane groups of one smooth patch that are one flat with
+/// mesher noise (#6366). A top whose vertices were each evaluated alone sits
+/// a lattice step off the plane here and there; exact plane keys then split
+/// it into many equal strips, which weld as a curved face. A group joins the
+/// cluster of the largest group beside it only when every vertex of it lies
+/// within [`NOISE_STEPS`] of that anchor's plane, so the error is bounded by
+/// 5 microns and never creeps along a real curve. Provenance: own rule.
+pub(super) fn merge_noise(
+    mut groups: Vec<Vec<u32>>,
+    geoms: &[FacetGeom],
+    fv: &[Option<[u32; 3]>],
+    lattice: &[Pos],
+    root: &[u32],
+    pairs: &[(u32, u32)],
+) -> Vec<Vec<u32>> {
+    groups.sort_by_key(|g| g[0]); // hash order must not pick the anchor
+    let n = groups.len();
+    let mut gid = vec![usize::MAX; geoms.len()];
+    for (i, g) in groups.iter().enumerate() {
+        for &t in g {
+            gid[t as usize] = i;
+        }
+    }
+    let mut adj: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); n];
+    for &(a, b) in pairs {
+        let (ga, gb) = (gid[a as usize], gid[b as usize]);
+        if ga != gb && root[a as usize] == root[b as usize] {
+            adj[ga].insert(gb);
+            adj[gb].insert(ga);
+        }
+    }
+    if adj.iter().all(BTreeSet::is_empty) {
+        return groups;
+    }
+    let area = |g: &Vec<u32>| g.iter().map(|&t| geoms[t as usize].area).sum::<f64>();
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &b| area(&groups[b]).total_cmp(&area(&groups[a])).then(a.cmp(&b)));
+    let near = |plane: &Plane, g: &Vec<u32>| -> bool {
+        let Plane(nv, d) = *plane;
+        let m = nv.iter().map(|x| (*x as f64) * (*x as f64)).sum::<f64>().sqrt();
+        if !(m > 0.0 && m.is_finite()) {
+            return false;
+        }
+        let limit = (NOISE_STEPS as f64) * m;
+        g.iter().all(|&t| {
+            fv[t as usize].is_some_and(|row| {
+                row.iter().all(|&v| {
+                    let p = lattice[v as usize];
+                    let dot = nv[0] * p.0 as i128 + nv[1] * p.1 as i128 + nv[2] * p.2 as i128;
+                    ((dot - d) as f64).abs() <= limit
+                })
+            })
+        })
+    };
+    let mut cluster = vec![usize::MAX; n];
+    for &seed in &order {
+        if cluster[seed] != usize::MAX {
+            continue;
+        }
+        cluster[seed] = seed;
+        let Some(plane) = groups[seed].first().and_then(|&t| geoms[t as usize].plane) else { continue };
+        let mut tried: BTreeSet<usize> = BTreeSet::new();
+        let mut queue: VecDeque<usize> = VecDeque::from([seed]);
+        while let Some(cur) = queue.pop_front() {
+            for &nb in &adj[cur] {
+                if cluster[nb] == usize::MAX && tried.insert(nb) && near(&plane, &groups[nb]) {
+                    cluster[nb] = seed;
+                    queue.push_back(nb);
+                }
+            }
+        }
+    }
+    let mut merged: HashMap<usize, Vec<u32>> = HashMap::new();
+    for (i, g) in groups.into_iter().enumerate() {
+        merged.entry(cluster[i]).or_default().extend(g);
+    }
+    let mut out: Vec<Vec<u32>> = merged.into_values().collect();
+    for g in &mut out {
+        g.sort_unstable();
+    }
+    out
 }
 
 #[cfg(test)]

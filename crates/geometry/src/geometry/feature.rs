@@ -431,7 +431,7 @@ pub fn features_of_facets(facets: &[Triangle]) -> Features {
         };
         groups.entry(cell).or_default().push(t);
     }
-    let mut groups: Vec<Vec<u32>> = groups.into_values().collect();
+    let mut groups = flat::merge_noise(groups.into_values().collect(), &geoms, &fv, &lattice, &facet_patch, &edge_map.iter().filter(|(_, e)| e.count == 2).map(|(_, e)| (e.facets[0], e.facets[1])).collect::<Vec<_>>());
     groups.sort_by_key(|g| g[0]); // deterministic face order
 
     let mut faces: Vec<Face> = Vec::with_capacity(groups.len());

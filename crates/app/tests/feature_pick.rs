@@ -295,3 +295,43 @@ fn degenerate_input_picks_nothing_and_never_panics() {
     assert_eq!(fit_arc(&line, false, vec![0, 1, 2, 3]), None);
     assert_eq!(fit_arc(&[], true, Vec::new()), None);
 }
+
+fn plate_y() -> Vec<Triangle> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/interface_plate_y.step");
+    let (mesh, _) = camcraft_app::geometry::import::step::parse_with_chord(&std::fs::read(path).expect("fixture")).expect("imports");
+    mesh.facets.to_vec()
+}
+
+#[test]
+fn explore_plate_top_pick() {
+    let tris = plate_y();
+    let b = body("plate", tris.clone());
+    let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+    for t in &tris {
+        for p in [t.a, t.b, t.c] {
+            for (k, v) in [p.x, p.y, p.z].into_iter().enumerate() {
+                lo[k] = lo[k].min(v);
+                hi[k] = hi[k].max(v);
+            }
+        }
+    }
+    println!("EXPLORE tris {} bbox {lo:?} {hi:?} faces {} ", tris.len(), b.graph.faces.len());
+    for axis in 0..3usize {
+        for sign in [1.0f64, -1.0] {
+            let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+            for i in 1..6 {
+                for j in 1..6 {
+                    let mut o = [0.0; 3];
+                    o[u] = lo[u] + (hi[u] - lo[u]) * f64::from(i) / 6.0;
+                    o[v] = lo[v] + (hi[v] - lo[v]) * f64::from(j) / 6.0;
+                    o[axis] = if sign > 0.0 { hi[axis] + 50.0 } else { lo[axis] - 50.0 };
+                    let mut d = [0.0; 3];
+                    d[axis] = -sign;
+                    let q = query(o, d, Projection::Ortho, PickKinds::ALL);
+                    let r = pick_bodies(std::slice::from_ref(&b), &q);
+                    println!("EXPLORE axis {axis} sign {sign} at ({i},{j}) -> {:?}", r.map(|p| (p.target, p.surface)));
+                }
+            }
+        }
+    }
+}
