@@ -119,7 +119,7 @@ fn cut_move(dex: &mut Dexel, m: &Move, rho: f64, rise: f64) {
     let n = (sw.span * (sw.rad / (8.0 * tol)).sqrt()).ceil().clamp(1.0, MAX_ARC_CHORDS);
     let h = sw.span / n;
     let r = rho - sw.rad * h * h / 8.0;
-    if !(r > 0.0) {
+    if !r.is_finite() || r <= 0.0 {
         return;
     }
     let at = |tau: f64| {
