@@ -91,7 +91,6 @@ mod pockets;
 mod agie_inspection;
 mod post_options_tools;
 mod output_schemas;
-mod post_files;
 mod post_tools;
 mod post_offer_view;
 // #3915: what a re-import moved, in the `import_model` answer.
