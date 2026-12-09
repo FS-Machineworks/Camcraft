@@ -57,3 +57,18 @@ gouge verdict.
 **Cost to change later.** Local: `deburr_runout.rs` and the call in
 `deburr_axis::declared`. An exact end-cone credit can replace the bound
 without a change of the verdict's callers.
+
+**Saved projects (review audit of 57e604359).** The breaks are cached
+output: the project file stores them, and a cache saved before this PR
+keeps the false gouge and reads Fresh. The fix moves the scoped Multi-Axis
+Deburr salt of #5636 (`stamp.rs`, `DEBURR_SALT`, now
+`multiaxis-deburr-runout-5638`). A Multi-Axis Deburr cache of the #5636 era
+or older reads Stale once and clears on regenerate; no other operation's
+stamp moves. The test seam takes the salt of each older era, and
+`stamp_5636_tests.rs` pins both eras (red with the #5636 salt put back).
+
+- *Bump `GENERATOR_OUTPUT_VERSION` to 7* (the audit's first option). Dropped:
+  it makes the cache of every operation kind stale for a change of one kind.
+  The scoped salt is the #5636 / #6190 pattern for exactly this case.
+- *A new salt beside the #5636 salt.* Dropped: it grows `stamp.rs` (over 400
+  lines) by a block; moving the one salt adds one line.
