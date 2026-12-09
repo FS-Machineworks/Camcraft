@@ -56,8 +56,8 @@ example "R, Point 2". Before, the inputs were "profile-dlg-spun R 2". The
 bin is "Remove point k" (before: "Remove").
 
 **Deviations.**
-- Rows use the kit compact density (28 pt); the dialog table scrolls in its
-  180 pt area as before.
+- Rows use the kit compact density (28 pt); the dialog's vertex area
+  scrolls at 260 pt (it was 180 pt; the taller kit rows hid "Add point").
 - A value is typed, not dragged: the kit number cell has no drag.
 - The table fills the width it gets, up to 420 points.
 - Not moved: the placement grid of the dialog (origin, yaw), the other
