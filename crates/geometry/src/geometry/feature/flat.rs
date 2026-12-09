@@ -192,4 +192,54 @@ mod tests {
         assert_ne!(keys[top], keys[ramp], "the wide flat is not joined to the narrow ramp");
         assert_eq!(keys[ramp] as usize, ramp, "the ramp is a face of its own");
     }
+
+    /// A 60 x 40 x 10 plate whose top (6 x 4 cells) carries mesher noise:
+    /// some top vertices sit one lattice step (1 micron) off the plane, as a
+    /// tessellator that evaluates each vertex on its own leaves them (#6366).
+    fn noisy_plate() -> Features {
+        let (nx, ny) = (6usize, 4usize);
+        let jitter = |i: usize, j: usize| match (i * 7 + j * 3) % 3 {
+            0 => 0.0,
+            1 => 1e-6,
+            _ => -1e-6,
+        };
+        let top = |i: usize, j: usize| Point3::new(i as f64 * 10.0, j as f64 * 10.0, 10.0 + jitter(i, j));
+        let floor = |i: usize, j: usize| Point3::new(i as f64 * 10.0, j as f64 * 10.0, 0.0);
+        let mut t = Vec::new();
+        for i in 0..nx {
+            for j in 0..ny {
+                t.push(Triangle::new(top(i, j), top(i + 1, j), top(i + 1, j + 1)));
+                t.push(Triangle::new(top(i, j), top(i + 1, j + 1), top(i, j + 1)));
+                t.push(Triangle::new(floor(i, j), floor(i + 1, j + 1), floor(i + 1, j)));
+                t.push(Triangle::new(floor(i, j), floor(i, j + 1), floor(i + 1, j + 1)));
+            }
+        }
+        let wall = |a: (usize, usize), b: (usize, usize), t: &mut Vec<Triangle>| {
+            t.push(Triangle::new(floor(a.0, a.1), floor(b.0, b.1), top(b.0, b.1)));
+            t.push(Triangle::new(floor(a.0, a.1), top(b.0, b.1), top(a.0, a.1)));
+        };
+        for i in 0..nx {
+            wall((i, 0), (i + 1, 0), &mut t);
+            wall((i + 1, ny), (i, ny), &mut t);
+        }
+        for j in 0..ny {
+            wall((nx, j), (nx, j + 1), &mut t);
+            wall((0, j + 1), (0, j), &mut t);
+        }
+        features_of_facets(&t)
+    }
+
+    fn top_faces(f: &Features) -> Vec<usize> {
+        (0..f.faces.len()).filter(|&i| f.faces[i].normal[2] > 0.99 && (f.faces[i].offset - 10.0).abs() < 1e-3).collect()
+    }
+
+    #[test]
+    fn a_planar_top_with_micron_noise_is_one_face_not_a_curved_patch() {
+        let f = noisy_plate();
+        let tops = top_faces(&f);
+        assert_eq!(tops.len(), 1, "the noisy top is one planar face, got {}", tops.len());
+        let patches = crate::geometry::feature::face_patches(&f);
+        let id = f.faces[tops[0]].id;
+        assert!(patches.iter().all(|p| !p.faces.contains(&id)), "the top is not part of a curved patch");
+    }
 }
