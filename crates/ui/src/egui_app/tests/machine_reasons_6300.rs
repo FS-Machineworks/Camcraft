@@ -86,7 +86,12 @@ fn the_editor_keeps_its_reasons_for_the_issues_card_and_drops_them_on_close() {
     let mut h = harness();
     h.run();
     open(&mut h);
-    let draft = camcraft_app::machine::draft::MachineDraft::blank(camcraft_app::machine::Kind::Mill);
+    let path = std::env::temp_dir().join(format!("camcraft_6300_draft_{}.mch", std::process::id()));
+    std::fs::write(&path, BAD).expect("write the fixture file");
+    let src = camcraft_app::machine::library::MachineSource::File(path.clone());
+    let draft = camcraft_app::machine::draft::MachineDraft::open(&src);
+    let _ = std::fs::remove_file(&path);
+    let draft = draft.expect("the refused file still opens as a draft");
     h.state_mut().state.machines_pane.editor = Some(MachineFileEditor::new(draft));
     h.run_steps(3);
     let n = h.state().state.machines_pane.editor.as_ref().map_or(0, |e| e.reasons.len());
