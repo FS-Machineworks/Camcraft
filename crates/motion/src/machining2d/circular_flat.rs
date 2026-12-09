@@ -1,7 +1,6 @@
 //! The flat Circular's level-major walk (#3755) and tangent arc links (#5872):
-//! all rings of one level are one walk at depth, linked ring to ring and from
-//! helix entry to first ring by tangent circular arcs that stay monotonically
-//! inside the ring band and obey the ring law of `ring_links`.
+//! the rings of one level are one walk at depth, joined ring to ring and from
+//! the helix entry by tangent arcs inside the ring band, under `ring_links`.
 //!
 //! Provenance: our own law (the maintainer's rule in #3741 and #5872) and
 //! elementary Euclidean circle tangency; no vendor material consulted.
@@ -12,19 +11,19 @@ use crate::cl::{Move, MoveKind, PathBuilder, lattice};
 use crate::entry::{chord_hits_plan, helix_about};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
-use crate::links::{TOO_LONG, helix_turns};
+use crate::links::{Link, TOO_LONG, helix_turns};
 use crate::plunge_law;
 use crate::ring_zig::MIN_ARC_CHORD;
 
 use super::super::arcs::ARC_FIT_TOL;
 use super::super::descent::{Cuts, Hel};
 use super::super::face::GenError;
-use super::super::levels::{Cert, Motion, run_level_walks};
+use super::super::levels::{Cert, Motion, WalkState, run_level_walks, walk_one_level};
 use super::super::ring_links::{
     CROSSES_CUT, CUTS_PART, HITS_FIXTURE, NO_AREA, RingLinks, SWATH, UNCUT_STOCK,
 };
-use super::super::{PASS_START_NOTE, PassStart};
-use super::{CircularParams, ring_chords, ring_levels, ring_loop, ring_walk};
+use super::super::{Lead, PASS_START_NOTE, PassStart};
+use super::{CircularParams, circular_exit, ring_chords, ring_levels, ring_loop, ring_walk};
 
 /// Analytic cutter-center disk geometry carried by flat Circular's `RingLinks`
 /// so ring-to-ring links and helix entries join every ring tangentially (#5872).
@@ -92,7 +91,22 @@ pub(super) fn walk(
         rings: passes.len(),
     });
     let motion = motion.with_ring_links(Some(links));
-    run_level_walks(b, &passes, &zs, &motion, Some(&runs), cert.as_ref(), cert.as_ref());
+    // `validate` refused every other shape by name.
+    let Some(Lead::Perpendicular { length }) = p.links.approach.lead_out else {
+        run_level_walks(b, &passes, &zs, &motion, Some(&runs), cert.as_ref(), cert.as_ref());
+        return Ok(());
+    };
+    // A lead-out is stated: each level's way out comes before its lift, so
+    // the levels are walked here (`run_level_walks`, with the way out
+    // between them). Levels linked at depth lead out in the plane too, and
+    // lift at feed only after the last one - the link starts at depth.
+    let stays = motion.links.level == Link::KeepDown;
+    let mut ws = WalkState::new(motion.top_z);
+    for (i, &z) in zs.iter().enumerate() {
+        walk_one_level(b, z, &passes, Some(&runs), &motion, cert.as_ref(), cert.as_ref(), None, &mut ws);
+        circular_exit::leave(b, p, length, rc, z, &motion, !stays || i + 1 == zs.len());
+    }
+    ws.finish(b, &motion);
     Ok(())
 }
 
