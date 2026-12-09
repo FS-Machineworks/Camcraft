@@ -4,10 +4,11 @@
 //! asks before it is replaced) and "Insert from library" (pick an entry,
 //! type the datum's origin and rotation, Insert - one undoable
 //! `InsertFixture` through the queue; Delete removes the entry from the
-//! library file after a confirmation). The kit `Window` frame (#5958);
-//! Escape or the title row's close button closes it. The Replace and Delete
+//! library file after a confirmation). The kit `Window` frame (#5958) with
+//! its fixed footer (`kit_window::dialog`); Escape or the title row's close
+//! button closes it. The Replace and Delete
 //! confirms are kit prompts (`kit_prompt`). "Add built-in vise…" (#788) shares
-//! the modal; its body is `fixture_vise_dialog`. So does "Add
+//! the window; its body is `fixture_vise_dialog`. So does "Add
 //! accessory…" (#789, `fixture_accessory_dialog`).
 //! Provenance: our own layout over our own library format; no vendor
 //! fixture material consulted.

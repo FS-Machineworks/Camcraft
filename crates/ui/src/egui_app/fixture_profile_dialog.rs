@@ -11,7 +11,7 @@ use crate::state::{CommandKind, FixtureProfileDraft, ProfileKindChoice};
 
 use super::fields::{num_by, num_named, num_plain_by, num_plain_named};
 
-/// Outcome returned by [`body`] to the modal shell.
+/// Outcome returned by [`body`] to the library window.
 pub(super) enum ProfileDialogAct {
     LoadDxf,
 }

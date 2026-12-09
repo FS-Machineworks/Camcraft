@@ -1,5 +1,5 @@
 //! The "Add accessory…" dialog body (#789), drawn inside the fixture
-//! library's modal: pick a kind (parallels, 1-2-3 block, step block,
+//! library's window: pick a kind (parallels, 1-2-3 block, step block,
 //! strap clamp, soft jaw, rotary subplate, a lathe chuck), edit its
 //! figures, then type where its frame goes - or, for parallels, fit
 //! them under the stock in one of the setup's built-in vises, or, for

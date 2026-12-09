@@ -1,5 +1,5 @@
 //! The "Add fixture plate…" dialog body (#819), drawn inside the fixture
-//! library's modal: pick a preset, edit any figure to match the shop's
+//! library's window: pick a preset, edit any figure to match the shop's
 //! plate (size, grid pitch and first-hole offset, thread, an optional
 //! dowel pattern and counterbores), then lay it centred on the machine
 //! table or type where its frame goes. Place queues one undoable

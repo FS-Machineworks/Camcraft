@@ -1,5 +1,5 @@
 //! The "Add built-in vise…" dialog body (#788), drawn inside the fixture
-//! library's modal: pick a size from the table, edit any figure to match
+//! library's window: pick a size from the table, edit any figure to match
 //! the shop's own vise, then either fit it to the setup's stock (fixed
 //! jaw on the stock's +Y side, centred, floor under it, jaws opened to
 //! the stock) or type where its frame goes. Place queues one undoable

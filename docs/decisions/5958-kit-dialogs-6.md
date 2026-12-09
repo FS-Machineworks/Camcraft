@@ -2,16 +2,18 @@
 
 Issue #5958, slice 6. Decisions taken without asking.
 
-1. **The frame is the kit `Window` (`kit_window::closable`).** All six fixture
+1. **The frame is the kit `Window` with a fixed footer (`kit_window::dialog`).** All six fixture
    dialogs (Save to library, Insert from library, Add fixture plate, Add
    built-in vise, Add accessory, Add profile fixture) share one frame. The
-   kit title replaces the in-body heading of each dialog. Dropped: a second
+   kit title replaces the in-body heading of each dialog. Place, Insert, Save
+   and Cancel, and the vise refusal's "Open the Stock page", are footer
+   actions, so a long body never scrolls them away (#6191). Dropped: a second
    `egui::Modal`; the kit has no public modal form window (a gap for #6159).
 2. **The window is no longer modal.** The old frame blocked the shell behind a
    backdrop. The kit window does not. There is one `fixture_lib` slot, so a
    second dialog replaces the first. Dropped: a local modal look-alike.
 3. **Escape and the close button close the window.** Escape is taken only by
-   the top window (`escape_closes`); it never reaches a window under a confirm.
+   the top window (`under_escape_rule`); it never reaches a window under a confirm.
 4. **Replace and Delete are kit `Confirm` prompts** (`kit_prompt::ask`, new
    `Prompt::FixtureLibrary`). Enter answers nothing (#6176). Escape, Cancel and
    the close button drop only the question: the window and the library file
