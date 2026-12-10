@@ -81,6 +81,10 @@ const MAX_GROWTH: u8 = 2;
 struct Book {
     frame: u64,
     rows: HashMap<Id, Entry>,
+    /// The pass the counts are for, and how many rows of each label each
+    /// ui drew so far in that pass (the n of a row's key).
+    count_pass: u64,
+    counts: HashMap<Id, u32>,
 }
 
 fn book_id() -> Id {
@@ -109,6 +113,34 @@ thread_local! {
     pub(super) static TIPS_HANDED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+/// The key of a row labelled `label` drawn now in `ui`: the ui, the label
+/// and the count of earlier rows of that label in the ui this pass.
+fn row_key(ui: &Ui, label: &str) -> Id {
+    let base = ui.scope_id().with(("camcraft.form.row", label));
+    let pass = ui.ctx().cumulative_pass_nr();
+    let n = with_book(ui, |b, _| {
+        if b.count_pass != pass {
+            b.count_pass = pass;
+            b.counts.clear();
+        }
+        let n = b.counts.entry(base).or_insert(0);
+        let this = *n;
+        *n = n.saturating_add(1);
+        this
+    });
+    base.with(n)
+}
+
+/// The height and growth count of the one row the book holds (the growth
+/// pin), if it holds exactly one.
+#[cfg(test)]
+pub(super) fn book_growth(ctx: &egui::Context) -> Option<(f32, u8)> {
+    ctx.data_mut(|d| {
+        let rows = &d.get_temp_mut_or_default::<Book>(book_id()).rows;
+        (rows.len() == 1).then(|| rows.values().next().map(|e| (e.tall, e.grown))).flatten()
+    })
+}
+
 /// How many rows the book holds now (the leak pin).
 #[cfg(test)]
 pub(super) fn book_len(ctx: &egui::Context) -> usize {
@@ -128,9 +160,11 @@ pub(super) fn book_hints(ctx: &egui::Context) -> Vec<Arc<str>> {
 /// left as the seam always laid them. Gives `add`'s answer and the control
 /// column's rect.
 pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
-    // The row's own slot in its ui, so two rows with the same label keep
-    // their own hints and height (#6472 pre-review).
-    let key = ui.next_auto_id().with(("camcraft.form.row", label));
+    // The row's key: its ui, its label and how many rows of that label the
+    // ui drew before it in this pass. Two rows with one label keep their own
+    // hints and height, and a widget added or removed above keeps the key
+    // (#6472 pre-review).
+    let key = row_key(ui, label);
     let tip = tip.filter(|t| !t.is_empty());
     let (kept, tall, grown) = with_book(ui, |b, frame| match b.rows.get_mut(&key) {
         Some(e) => {
@@ -169,8 +203,11 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
     // The kit copies the hover text each time it gets one, so it gets one
     // only while the pointer is on the row (the tooltip needs it) or while
     // AccessKit reads the tree (the label's description needs it).
+    // The row's rect is known before it draws only in a top-down ui (every
+    // seam page); in any other layout the row hands the text every frame.
+    let top_down = ui.layout().main_dir() == egui::Direction::TopDown;
     let row_rect = Rect::from_min_size(ui.cursor().min, egui::vec2(kit::dimension(ui.available_width()), height));
-    let wanted = start.is_some() || ui.rect_contains_pointer(row_rect);
+    let wanted = start.is_some() || !top_down || ui.rect_contains_pointer(row_rect);
     let tip = kept.as_deref().or(tip).filter(|_| wanted);
     let (out, control, used) = kit::settings_form(ui, label_w, |ui| {
         let draw = |ui: &mut Ui| {

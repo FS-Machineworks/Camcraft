@@ -185,8 +185,8 @@ fn an_empty_hint_keeps_nothing() {
     }
 }
 
-/// A control that fills whatever height it gets grows its row a bounded
-/// number of times, and a tall row goes back to the kit's height when it left the
+/// A control that fills whatever height it gets grows its row exactly
+/// twice, and a tall row goes back to the kit's height when it left the
 /// screen and comes back with a one-line control.
 #[test]
 fn a_filling_control_grows_twice_and_a_tall_row_resets_off_screen() {
@@ -214,10 +214,13 @@ fn a_filling_control_grows_twice_and_a_tall_row_resets_off_screen() {
     let mut h = harness(0);
     h.run();
     h.run_steps(4);
-    // The harness settles (without the cap it never does), and the row
-    // grew by a few steps of 10, not without end.
-    let grown = top(&h) - line_top;
-    assert!((9.0..=31.0).contains(&grown), "a bounded growth: {grown}");
+    // The row grew exactly MAX_GROWTH (2) times, by 10 each, then stopped.
+    // (The next line moves by more than that: a control that fills more
+    // than its row also pushes what follows.)
+    let line = solidcraft_ui_kit::row_height();
+    let (tall, grown) = super::book_growth(&h.ctx).unwrap_or_default();
+    assert_eq!(grown, 2, "two growths");
+    assert!((tall - (line + 20.0)).abs() < 0.5, "the row is 20 over the kit's height: {tall}");
     *h.state_mut() = 1;
     h.run_steps(3);
     *h.state_mut() = 2;
@@ -240,4 +243,32 @@ fn no_hover_text_is_handed_over_without_a_pointer_or_a_reader() {
         out.drop_without_applying_deltas();
     }
     assert_eq!(super::TIPS_HANDED.with(std::cell::Cell::get), 0, "no hover text copied over 5 still frames");
+}
+
+/// A widget added above a row keeps the row's hint and height: the key is
+/// the ui, the label and its count, not a position (#6472 pre-review).
+#[test]
+fn a_widget_added_above_keeps_the_rows_hint_and_height() {
+    let mut h = Harness::builder().with_size(egui::Vec2::new(480.0, 400.0)).build_ui_state(
+        |ui, extra: &mut bool| {
+            if *extra {
+                ui.label("A line above");
+            }
+            super::super::prop_row(ui, "Notes", |ui| {
+                ui.allocate_space(egui::vec2(20.0, 60.0));
+            });
+            super::super::hint(ui, "The notes hint.");
+        },
+        false,
+    );
+    h.run();
+    h.run_steps(2);
+    let before = super::book_growth(&h.ctx);
+    assert!(before.is_some_and(|(tall, _)| tall > 50.0), "the row is tall: {before:?}");
+    *h.state_mut() = true;
+    h.run_steps(1);
+    assert_eq!(super::book_len(&h.ctx), 1, "the same entry, no orphan");
+    assert_eq!(super::book_growth(&h.ctx), before, "the height stays");
+    let d = h.get_by_role_and_label(Role::Label, "Notes").accesskit_node().description();
+    assert_eq!(d.as_deref(), Some("The notes hint."), "the hint stays on the frame of the change");
 }
