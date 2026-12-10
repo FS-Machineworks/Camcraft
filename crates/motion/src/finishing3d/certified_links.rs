@@ -10,7 +10,8 @@
 //!
 //! Provenance: first principles - ball-radius distance certification
 //! against the model triangles (`gaplink::straight_ok`) combined with
-//! conservative stock column clearance (`StockCeiling`). No vendor
+//! conservative stock column clearance over the swept footprint
+//! (`StockCeiling`). No vendor
 //! material consulted.
 
 use crate::cl::{Move, MoveKind, Toolpath};
@@ -28,6 +29,12 @@ pub struct StockCeiling<'a> {
     /// centred at `q`, used for horizontal `Rapid` traverses and
     /// vertical `Rapid` plunges. `None` falls back to `raw_top_z`.
     pub cylinder_at: &'a dyn Fn(Point2) -> Option<f64>,
+    /// Conservative ceiling over the WHOLE footprint that a tool of
+    /// radius `r` sweeps along the plan segment `a`-`b` (every stock cell
+    /// within the swept capsule, not samples of it), used for the level
+    /// rapid of a lowered hop. `None` is no proof: the hop keeps the
+    /// clearance plane.
+    pub swept_at: &'a dyn Fn(Point2, Point2) -> Option<f64>,
     /// Minimum ball-tip height over remaining stock under a ball of
     /// radius `r` centred laterally at `q`, used for surface-following
     /// `Feed` links. `None` falls back to `raw_top_z`.
@@ -189,15 +196,14 @@ fn emit_plunge(out: &mut Vec<Move>, from: Point3, to: Point3, env: &LinkEnv<'_>)
 fn emit_certified_hop(out: &mut Vec<Move>, a: Point3, b: Point3, env: &LinkEnv<'_>) {
     let dist = (b.x - a.x).hypot(b.y - a.y);
     let floor_z = a.z.max(b.z);
-    let mut stock_ceil = f64::NEG_INFINITY;
-    let step = (env.r * 0.5).max(0.25);
-    let n = ((dist / step).ceil() as usize).clamp(2, 64);
-    for k in 0..=n {
-        let t = k as f64 / n as f64;
-        let q = Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
-        stock_ceil = stock_ceil.max(env.stock.rapid_z(q));
-    }
-    let low = (stock_ceil + 1.0).max(floor_z).min(env.p.clearance_z);
+    // Review 6289838464: never lower a rapid on a sampled bound - a rib
+    // narrower than the sample spacing stands between two samples. The
+    // ceiling covers the whole swept footprint, or the hop stays high.
+    let swept = (env.stock.swept_at)(Point2::new(a.x, a.y), Point2::new(b.x, b.y));
+    let low = match swept {
+        Some(z) if !z.is_nan() => (z + 1.0).max(floor_z).min(env.p.clearance_z),
+        _ => env.p.clearance_z,
+    };
     let trav_z = lift_for_model(a, b, low, env.p.clearance_z.max(floor_z), env.r, env.sups);
     let up = Point3::new(a.x, a.y, trav_z);
     if trav_z - a.z > 1e-9 {

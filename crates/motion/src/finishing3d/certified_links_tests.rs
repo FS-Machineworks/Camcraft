@@ -69,6 +69,7 @@ fn continuous_surface_break_stays_down_and_initial_plunge_uses_feed_height() {
     let cleared = |_q: Point2| Some(8.5);
     let stock = StockCeiling {
         cylinder_at: &cleared,
+        swept_at: &|_a, _b| Some(8.5),
         ball_at: &cleared,
         raw_top_z: 22.0,
     };
@@ -111,6 +112,7 @@ fn long_hop_uses_low_stock_plane_and_honors_explicit_retract() {
     let cap = |q: Point2| Some(if q.x.abs() < 3.0 { 16.0 } else { 8.5 });
     let stock = StockCeiling {
         cylinder_at: &cap,
+        swept_at: &|a: Point2, b: Point2| Some(if a.x.min(b.x) < 3.0 && a.x.max(b.x) > -3.0 { 16.0 } else { 8.5 }),
         ball_at: &cap,
         raw_top_z: 22.0,
     };
@@ -179,6 +181,7 @@ fn excluded_clip_region_keeps_internal_hop_as_rapid() {
     let cleared = |_q: Point2| Some(8.5);
     let stock = StockCeiling {
         cylinder_at: &cleared,
+        swept_at: &|_a, _b| Some(8.5),
         ball_at: &cleared,
         raw_top_z: 22.0,
     };
@@ -205,4 +208,39 @@ fn excluded_clip_region_keeps_internal_hop_as_rapid() {
         "hop crossing excluded island must stay Rapid: {:?}",
         out.moves
     );
+}
+
+/// Review 6289838464: a hop is lowered only on the swept-footprint
+/// ceiling. A clear cylinder at every point proves nothing when the swept
+/// read has no proof (`None`): the hop keeps the clearance plane.
+#[test]
+fn a_hop_without_a_swept_proof_keeps_the_clearance_plane() {
+    let facets = plate(8.0);
+    let raw = Toolpath {
+        moves: vec![
+            mv(MoveKind::Rapid, (0.0, 0.0, 47.0), (-15.0, 0.0, 47.0), None),
+            mv(MoveKind::Plunge, (-15.0, 0.0, 47.0), (-15.0, 0.0, 8.0), Some(300.0)),
+            mv(MoveKind::Feed, (-15.0, 0.0, 8.0), (-10.0, 0.0, 8.0), Some(1500.0)),
+            mv(MoveKind::Feed, (-10.0, 0.0, 8.0), (-10.0, 0.0, 47.0), Some(1500.0)),
+            mv(MoveKind::Rapid, (-10.0, 0.0, 47.0), (10.0, 0.0, 47.0), None),
+            mv(MoveKind::Plunge, (10.0, 0.0, 47.0), (10.0, 0.0, 8.0), Some(300.0)),
+            mv(MoveKind::Feed, (10.0, 0.0, 8.0), (15.0, 0.0, 8.0), Some(1500.0)),
+        ],
+        ..Default::default()
+    };
+    let cleared = |_q: Point2| Some(8.5);
+    let stock = StockCeiling {
+        cylinder_at: &cleared,
+        swept_at: &|_a, _b| None,
+        ball_at: &cleared,
+        raw_top_z: 22.0,
+    };
+    let out = certify_links(raw, &facets, &params(None), &stock, None, DEFAULT_PLUNGE_HEIGHT);
+    let hop: Vec<f64> = out
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Rapid && (m.from.x - m.to.x).abs() > 1.0 && m.from.x != 0.0)
+        .map(|m| m.to.z)
+        .collect();
+    assert_eq!(hop, vec![47.0]);
 }
