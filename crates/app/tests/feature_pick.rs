@@ -299,7 +299,7 @@ fn degenerate_input_picks_nothing_and_never_panics() {
 /// #6366: the walkthrough plate (a public 44 x 179 x 15 interface plate,
 /// 117k facets, top at z 15).
 fn plate_y_path() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/interface_plate_y.step")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step")
 }
 
 #[test]
