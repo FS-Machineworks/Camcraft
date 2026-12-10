@@ -190,32 +190,37 @@ fn an_empty_hint_keeps_nothing() {
 /// screen and comes back with a one-line control.
 #[test]
 fn a_filling_control_grows_twice_and_a_tall_row_resets_off_screen() {
-    let line = solidcraft_ui_kit::row_height();
-    // 0: a filling control; 1: off screen; 2: a one-line control.
-    let mut h = Harness::builder().with_size(egui::Vec2::new(480.0, 600.0)).build_ui_state(
-        |ui, phase: &mut u8| {
-            if *phase != 1 {
-                let fill = *phase == 0;
-                super::super::prop_row(ui, "Notes", |ui| {
-                    let h = if fill { ui.available_height() + 10.0 } else { 12.0 };
-                    ui.allocate_space(egui::vec2(20.0, h));
-                });
-            }
-            ui.label("After the notes");
-        },
-        0,
-    );
+    // 0: a filling control (10 more than its row); 1: off screen; 2: a
+    // one-line control.
+    let harness = |phase: u8| {
+        Harness::builder().with_size(egui::Vec2::new(480.0, 600.0)).build_ui_state(
+            |ui, phase: &mut u8| {
+                if *phase != 1 {
+                    let fill = *phase == 0;
+                    super::super::prop_row(ui, "Notes", |ui| {
+                        let h = if fill { ui.available_height() + 10.0 } else { 12.0 };
+                        ui.allocate_space(egui::vec2(20.0, h));
+                    });
+                }
+                ui.label("After the notes");
+            },
+            phase,
+        )
+    };
+    let top = |h: &Harness<'_, u8>| h.get_by_role_and_label(Role::Label, "After the notes").rect().top();
+    let mut one_line = harness(2);
+    one_line.run();
+    let line_top = top(&one_line);
+    let mut h = harness(0);
     h.run();
     h.run_steps(4);
-    let top = h.get_by_role_and_label(Role::Label, "After the notes").rect().top();
-    assert!(top < line + 2.0 * 10.0 + 20.0, "two growths of 10 at most: top {top}");
-    assert!(top > line + 10.0, "the row grew: top {top}");
+    let grown = top(&h) - line_top;
+    assert!((19.0..=21.0).contains(&grown), "two growths of 10, then no more: {grown}");
     *h.state_mut() = 1;
     h.run_steps(3);
     *h.state_mut() = 2;
     h.run_steps(3);
-    let back = h.get_by_role_and_label(Role::Label, "After the notes").rect().top();
-    assert!(back < line + 10.0, "the row is back at the kit's height: top {back}");
+    assert!((top(&h) - line_top).abs() < 1.0, "the row is back at the kit's height: {} vs {line_top}", top(&h));
 }
 
 /// The kit copies a hover text each time it gets one, so with no pointer
