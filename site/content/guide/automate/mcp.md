@@ -294,6 +294,18 @@ time. The current, authoritative tool list is whatever the client's
 | Generate, verify, post | `generate`, `verify`, `render_stock`, `get_post_options`, `set_post_options`, `list_posts`, `select_post`, `preview_post`, `save_post_script`, `post` |
 | Agie nominal inspection | `create_agie_inspection`, `export_agie_inspection` |
 
+A shared geometry is a named pick list that operations will be able to
+share; operations cannot link to one yet. `create_shared_geometry` takes
+`picks` (`list_features` ids on part models or DXF profiles; exact repeats
+are dropped) and an optional label, and gives the geometry a stable
+`GeometryN` key. The rename and delete tools take the key or the label.
+Rename keeps the key and the picks; delete touches no model, and undo
+brings its picks back. Each change is one undo step, and a bad pick, a
+blank or taken label or an unknown name is refused by name with no
+change. `list_shared_geometries` is read only. The shared geometries are
+saved in the project file; a project that holds one cannot be opened by
+an older build.
+
 `list_tips` returns the Help tips as data. It is read-only and changes
 neither the document nor the undo history. The same four tips are in
 **Help > Tips** in the window, and the start page can show one tip below the
@@ -462,6 +474,14 @@ In **Headless** mode (`camcraft-cli mcp`), `generate` runs on a background
 worker thread (one operation at a time in program order for unnamed
 `generate {}`, skipping operations that are already current or were removed
 before their turn). Attached mode (`--connect`) remains synchronous.
+
+A refused operation does not stop an unnamed `generate`: every later
+operation is still generated, and each generation is a real, undoable
+step, as in the app. The call then answers with an error that names each
+refused operation, one line each in program order, and a last line
+`generated: A, B` with the operations that it did generate. A named
+`generate` regenerates the operations that it names, whatever their state.
+`cam.generate()` in a script works the same way.
 
 While a headless `generate` worker runs:
 

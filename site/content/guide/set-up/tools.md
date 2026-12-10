@@ -271,9 +271,15 @@ user holders of the document, in one undo step. The MCP tools
 `export_holders` and `import_holders` do the same.
 
 A user holder form can also edit the outline point by point. **Edit
-outline…** opens a table of heights and radii with **Add point** and
-**Remove point**; **Apply outline** is one undo step and updates each tool
-that uses the holder. **Import model (STEP)…** takes the outline from a
+outline…** opens the **Outline points** grid: one row for each point, with
+its **Height** and **Radius** in mm, and a bin to remove it. **Add point**
+adds a row, and **Cancel outline** drops the edit. Each cell takes a
+length from 0 to 1000 mm; a value that is not a length, or is out of that
+range, is refused with the cell's name (for example "Point 3 radius must
+be from 0 to 1000 mm") and changes nothing. The two points on the axis,
+and any point whose removal would leave fewer than three, have no bin.
+**Apply outline** also takes a value that you are still typing; it is one
+undo step and updates each tool that uses the holder. **Import model (STEP)…** takes the outline from a
 `.step` or `.stp` file. For a holder that clamps (an ER collet, a Weldon
 bore or a shrink-fit bore), the outline must cover the holder from the
 nose face up to the gauge line, and over that span its radius must be
@@ -367,6 +373,15 @@ shank past the bore stop is refused by name. A bore that does not
 run along the sleeve's axis, a VDI block, and a stack in which one
 component has a lathe body and another has none are refused by name; see
 [Reading a refusal](@/guide/reference/refusals.md).
+
+CamCraft also warns, without blocking anything, when a bar or adapter in a
+round or Weldon bore stands out more than 4 x its shank diameter (D), or
+when less than 3 x D of its shank is gripped in the bore. These are the
+recommended limits that CamCraft states for a steel boring bar. The stack
+shows the warning (for example "overhang 4.6 x D exceeds 4 x D"), and the
+MCP `get_tool_assembly` reply gives a `warnings` list on that seat. A
+shank with no known diameter gets no warning. Check the real bar maker's
+limits for your bar.
 
 A turning tool can be built from a lathe holder or boring bar and an
 insert. The **Component stack** offers the lathe holders and the inserts

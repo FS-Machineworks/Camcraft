@@ -43,6 +43,12 @@ which way the spindle points, not where the cut lands. The ball-tool kinds
 verify their cuts against the model as a swept ball, within the kind's
 tolerance. Multi-Axis Deburr instead checks its cone, shank and holder.
 
+**Notes of the base plan.** 5-Axis Contour, 5-Axis Parallel, 5-Axis Flow,
+Swarf and Multi-Axis Rough first plan the cut points, then pose the tool
+on them. The posed path keeps the notes of that plan, first and in order,
+so a note such as a refused sample or an uncut steep flank shows on the
+status line and on the operation, and is not lost when the tool is posed.
+
 **Avoid shank collisions** (5-Axis Contour, 5-Axis Parallel, 5-Axis Flow,
 Multi-Axis Contour and Multi-Axis Rough; off by default). Where the posed
 tool's shank would touch the part, the spindle tilts to the nearest clear
