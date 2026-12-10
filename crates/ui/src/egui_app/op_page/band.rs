@@ -111,10 +111,8 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
             }
         });
         if !failed {
-            // #6441: not in `ui.horizontal`: its row is one line high, so the
-            // scroll area inside it showed one line and scrolled the rest.
-            // The bar's width is a left margin; the text wraps in the room
-            // below the word row, and scrolls only past `sub_max`.
+            // #6441: not in `ui.horizontal` (a one-line row: the scroll area showed one line).
+            // The bar's width is a left margin; the text wraps and scrolls only past `sub_max`.
             let left = (BAND_BAR_W + ui.spacing().item_spacing.x).round().clamp(0.0, 100.0) as i8;
             egui::Frame::NONE.inner_margin(egui::Margin { left, right: 0, top: 0, bottom: 0 }).show(ui, |ui| {
                 ScrollArea::vertical()

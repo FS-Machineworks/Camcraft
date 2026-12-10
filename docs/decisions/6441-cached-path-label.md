@@ -19,8 +19,14 @@ inside the existing card adds no new overlay to place.
 **Dropped.** A separate overlay for the case with no open operation: the
 card is drawn only for an open operation, so a stale path with no open
 operation shows no label (the tree badge and the bottom bar still show it).
-A cache of the stale flag by `doc_version`: the frame-cost law forbids a
-document counter in a key. The walk is the same as the move key's.
+Per-frame stamps: the stale set (operations with a Stale status, or Failed
+with a cached path) is cached on `frame_cache` and built again only when
+`doc_version` changes; which path is shown (eye, setup, selection, Show all
+toolpaths) is read live each frame. The frame-cost law says a key should
+not be a document counter alone. Here it is the key of the set only, and
+every command and every landed generation bumps it; the view state is not
+in the key. A change key from op stamps would need the stamp hash that the
+cache exists to avoid.
 
 **Cost to change.** Low: one function in `path_overlay.rs` and one line in
 `heights_key.rs`.

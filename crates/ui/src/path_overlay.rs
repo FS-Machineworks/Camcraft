@@ -210,22 +210,12 @@ fn path_shown(state: &State, name: &str, entity: &Entity) -> bool {
         && (state.show_all_paths || model::is_selected(&state.world, entity))
 }
 
-/// #6441: does the viewport draw a cached path that is not current? A
-/// stale operation draws its cache in the normal colours, so the heights
-/// key says so. A failed run keeps the earlier path on screen too, so it
-/// counts; a current path, an empty cache and a hidden path do not. The
-/// answer ends when a regeneration lands: the stamp then matches again.
+/// #6441: does the viewport draw a cached path that is not current? The
+/// stale set is cached (`crate::stale_path`); whether each is drawn is
+/// read live from `path_shown`.
 #[must_use]
 pub(crate) fn shown_stale_path(state: &State) -> bool {
-    use camcraft_app::operation::{OpStatus, status_of};
-    camcraft_app::setup::operation_order(&state.world).iter().any(|(name, entity)| {
-        path_shown(state, name, entity)
-            && match status_of(&state.world, entity) {
-                OpStatus::Stale => true,
-                OpStatus::Failed => model::toolpath_nonempty(&state.world, entity),
-                _ => false,
-            }
-    })
+    state.frame_cache.stale_path.any_shown(state, |name, entity| path_shown(state, name, entity))
 }
 
 /// The move kinds of the paths the viewport draws now, in the key's order
