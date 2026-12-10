@@ -9,7 +9,7 @@ use egui_kittest::kittest::Queryable;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{KindInfo, OpParams, OpType};
 
-use crate::egui_app::dialog_tests::{page, pocket};
+use crate::egui_app::dialog_tests::{opened, page, pocket};
 use crate::egui_app::layout::field_find;
 use crate::egui_app::op_tabs::{SEC_HEIGHTS, SEC_PASSES};
 use crate::egui_app::panes::{search_hits, search_run};
@@ -23,18 +23,8 @@ fn retype(state: &mut State, ty: OpType) {
     state.op_ui.params = crate::operations::retype(&state.op_ui.params, k);
 }
 
-/// A catalog tool that fits `ty`.
-fn tool_for(ty: OpType) -> String {
-    let mut scratch = State::new();
-    for (name, tool) in camcraft_app::tools::catalog() {
-        scratch.history.execute(&scratch.world, camcraft_app::commands::AddTool::new(&scratch.world, name, tool).expect("tool"));
-    }
-    let info = KindInfo::ALL.iter().find(|k| k.ty == ty).expect("the kind");
-    camcraft_app::operation::tool_gate::fitting_tools(&scratch.world, info).last().cloned().expect("a fitting tool")
-}
-
 fn open(ty: OpType, tab: usize) -> H {
-    let mut state = crate::egui_app::dialog_tests::opened_with(pocket(Entry3D::Plunge), &tool_for(ty));
+    let mut state = opened(pocket(Entry3D::Plunge));
     retype(&mut state, ty);
     state.op_tab = tab;
     let mut h = page(state);
