@@ -77,6 +77,24 @@ fn world_with(comp: Compensation) -> (World, History) {
     world_with_entry(comp, camcraft_app::machining3d::Entry3D::Plunge)
 }
 
+/// #6262: the one warning a silent Arc-entry Contour may carry is the
+/// stand-in dive advice (#5730) for a named axial drop into uncut stock
+/// at a wall arc's start. Every other warning (a gouge, a crossing, any
+/// hazard) still fails. Returns the warnings that are not that advice,
+/// after checking that the advice, when present, is one warning whose
+/// dive count matches the named dives in the notes.
+fn hazards(t: &camcraft_app::cl::Toolpath, w: &[camcraft_app::verify::Warning]) -> Vec<camcraft_app::verify::Warning> {
+    use camcraft_app::verify::Warning;
+    let named = t.notes.iter().filter(|n| n.contains("axial dive into uncut stock instead")).count();
+    let advice: Vec<_> = w.iter().filter(|w| matches!(w, Warning::StandInDive { .. })).collect();
+    match advice.as_slice() {
+        [] => assert_eq!(named, 0, "a named dive with no StandInDive warning: {:?}", t.notes),
+        [Warning::StandInDive { dives, .. }] => assert_eq!(*dives, named, "{:?}", t.notes),
+        _ => panic!("more than one StandInDive warning: {advice:?}"),
+    }
+    w.iter().filter(|w| !matches!(w, Warning::StandInDive { .. })).cloned().collect()
+}
+
 /// [`world_with`] under one entry arm (#3891's Arc pin).
 fn world_with_entry(comp: Compensation, entry: camcraft_app::machining3d::Entry3D) -> (World, History) {
     let world = camcraft_app::world::new_world();
@@ -94,7 +112,12 @@ fn world_with_entry(comp: Compensation, entry: camcraft_app::machining3d::Entry3
     history.execute(&world, GenerateOperation::new(&world, "Contour1").expect("generate"));
     let e = model::find_by_name(&world, "Contour1").expect("op");
     let cache = model::toolpath_of(&world, &e).expect("cache");
-    assert!(cache.warnings.is_empty(), "the fixture generates silent: {:?}", cache.warnings);
+    let warns = if entry == camcraft_app::machining3d::Entry3D::Arc {
+        hazards(&cache.path, &cache.warnings)
+    } else {
+        cache.warnings.clone()
+    };
+    assert!(warns.is_empty(), "the fixture generates silent: {:?}", warns);
     (world, history)
 }
 
