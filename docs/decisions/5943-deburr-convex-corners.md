@@ -96,3 +96,20 @@
 - Any widening of the excused corner region in `deburr_region::BreakRegion` must
   be mirrored in `cl::edge_volume_joint::joint_spans` so clearance and the stock
   verdict stay identical.
+
+## Refresh on main with #5638 (2026-12-10)
+
+**Chosen:** main moved the Multi-Axis Deburr salt from the #5636 salt to
+`multiaxis-deburr-runout-5638` (one salt in force, not a list). The merge
+keeps this PR's `stamp_deburr` module and makes `ERAS` one salt per saved
+era (`""`, #5636, #5638, #5943). A digest writes only the salt of its own
+era, so `at_version(v)` gives exactly the stamp that a document of each
+older era carries (0, 1 and 2 are the eras that main shipped).
+
+**Why:** a cumulative list (5636 + 5638 + 5943) would make the test seam
+digest for the #5638 era differ from the digest that main writes, so the
+stale-load pin would test a stamp that no saved file has.
+
+**Dropped:** keep main's `DEBURR_SALT_ERA` seam in `stamp.rs` and change
+its constant to the #5943 salt. It works, but it drops the module that
+this PR extracted and its per-era seam.

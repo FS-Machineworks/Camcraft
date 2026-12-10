@@ -18,7 +18,7 @@ use crate::tools::catalog;
 const CONE: &str = "CM-0600-90";
 
 fn stamp_before_5943(world: &World, op: &crate::schema::Operation, name: &str) -> GenStamp {
-    let old = super::at_version(1, || current_stamp(world, &op.tool, &op.src, &op.params, name, op.setup.as_deref()));
+    let old = super::at_version(2, || current_stamp(world, &op.tool, &op.src, &op.params, name, op.setup.as_deref()));
     old.expect("pre-#5943 stamp digests")
 }
 
