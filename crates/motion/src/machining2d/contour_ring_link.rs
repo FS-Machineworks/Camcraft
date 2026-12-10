@@ -37,10 +37,13 @@ pub(super) fn ring_dive(b: &mut PathBuilder, p: &ContourParams, e2: Point2, z: f
         b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, hop_z), None);
     }
     let solid = p.over_stock(e2) && crate::plunge_law::into_solid(b, e2, z, p.entry_top(), p.tool_diameter * 0.5);
-    if !guard(b, p, e2, z, p.entry_top(), "the ring-to-ring dive at the lead-in") && solid {
-        if let Some(asked) = asked {
-            super::entry_warn::contour_stand_in_dive(b, asked, e2, z);
-        }
+    // The guard runs first, always: the plunge law refuses a tool that is
+    // not centre-cutting here.
+    if !guard(b, p, e2, z, p.entry_top(), "the ring-to-ring dive at the lead-in")
+        && solid
+        && let Some(asked) = asked
+    {
+        super::entry_warn::contour_stand_in_dive(b, asked, e2, z);
     }
     plunge_contour(b, p, e2, z, p.plunge_feed);
 }
