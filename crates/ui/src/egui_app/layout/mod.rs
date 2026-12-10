@@ -14,6 +14,7 @@ mod controls;
 pub(crate) mod guide;
 mod row_name;
 mod form;
+mod kit_row;
 mod scroll_gutter;
 mod searchable_combo;
 mod solidcraft;
@@ -34,7 +35,7 @@ pub(crate) use kit_icons::ensure_installed as ensure_kit_icons;
 #[cfg(test)]
 pub(crate) use kit_text::KIT_CLOSE;
 pub(crate) use scroll_gutter::{band_reserve, keep_scroll_gutter, note_band};
-pub(crate) use solidcraft::{kit_bevel, kit_button, kit_checkbox, kit_dropdown, kit_frame_start, kit_number_field_preserving, kit_primary, solidcraft_check_row};
+pub(crate) use solidcraft::{kit_bevel, kit_button, kit_checkbox, kit_choice, kit_dropdown, kit_menu, kit_frame_start, kit_number_field_preserving, kit_primary, solidcraft_check_row};
 #[cfg(test)]
 mod banner_tests;
 #[cfg(test)]
