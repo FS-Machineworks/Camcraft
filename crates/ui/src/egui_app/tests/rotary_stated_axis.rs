@@ -262,6 +262,9 @@ fn the_help_text_follows_the_resolver_machine_line_first() {
     group_checkbox(&h).click();
     h.run_steps(2);
     assert!(h.query_by_label("Direction Z").is_some(), "the armed group draws its rows");
+    // egui shows no tooltip within 0.1 s of a click; let that time pass
+    // before the hover (#5962: the kit row's tooltip follows that rule).
+    h.run_steps(10);
     h.ctx
         .style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
     h.hover_at(h.get_by_role_and_label(egui::accesskit::Role::Label, "Direction Z").rect().center());
