@@ -98,7 +98,7 @@ fn a_pocket_half_under_a_lid_is_ridden_on_its_open_half_with_the_trim_off() {
     let ds = dirs(R, p.tolerance);
     let mut b = PathBuilder::approached(p3(0.0, 0.0, p.clearance_z));
     let mut last = None;
-    let any = super::rings::emit_rings_seamed(&mut b, &p, &facets, &zs, &ds, &mut last, false, None);
+    let any = super::rings::emit_rings_seamed(&mut b, &p, &facets, &zs, &ds, &mut last, false, None, None);
     assert!(matches!(any, Ok(true)), "{any:?}");
     let ((px0, px1), (py0, py1)) = POCKET;
     let inside = |q: &Point3| q.x > px0 && q.x < px1 && q.y > py0 && q.y < py1;

@@ -1,10 +1,51 @@
 //! Provenance: which holes of a level's forbidden-center region the ring ladder rides for finishing3d::rings (#5696).
 
-use crate::geo2d::Loop;
+use crate::geo2d::{Loop, Region};
 use crate::geometry::Point3;
+use crate::machining2d::GenError;
 
 use super::super::grid::SupSet;
+use super::super::params::{Finish3DParams, FinishPattern};
 use super::super::support::closest_pt_tri;
+
+/// The loops that the ladder rides at tip `z_tip`, largest first, each
+/// with `true` for a hole of the region that it rides.
+///
+/// A kind that rides the outside only (`inside = Some(kind)`) keeps the
+/// law of `ring_holes::outer_loops` as it is: no hole is ridden, and an
+/// inside wall open from above refuses the level by name (#5643).
+/// Otherwise the outer loops are ridden, and for the waterline pattern
+/// also each hole with a wall or a chamfer under the ball (`on_a_wall`).
+/// The ladder column-trims a hole that it keeps, which drops a buried
+/// wavefront. A raster's ring tail keeps its outer rings only: there a
+/// hole is the raster's own to cross or hop (#2431).
+pub(super) fn level_loops<'a>(
+    region: &'a Region,
+    p: &Finish3DParams,
+    sups: &SupSet,
+    z_tip: f64,
+    inside: Option<&str>,
+) -> Result<Vec<(&'a Loop, bool)>, GenError> {
+    if inside.is_some() {
+        let outer = super::super::ring_holes::outer_loops(region, p, sups, z_tip, inside)?;
+        return Ok(outer.into_iter().map(|l| (l, false)).collect());
+    }
+    let cz = z_tip + p.tool_diameter * 0.5;
+    let ride_openings = matches!(p.pattern, FinishPattern::Waterline);
+    let mut loops: Vec<(&Loop, bool)> = region
+        .loops()
+        .iter()
+        .filter_map(|l| {
+            if l.is_ccw() {
+                Some((l, false))
+            } else {
+                (ride_openings && on_a_wall(l, cz, sups)).then_some((l, true))
+            }
+        })
+        .collect();
+    loops.sort_by(|a, b| b.0.area().abs().total_cmp(&a.0.area().abs()));
+    Ok(loops)
+}
 
 /// Above this sky-normal height a facet is a flat or a gentle slope, not
 /// the wall or the chamfer of an opening.
