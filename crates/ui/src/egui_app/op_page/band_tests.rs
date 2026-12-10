@@ -19,7 +19,7 @@ fn band_height(sub: &str, cap: f32) -> f32 {
     let mut h = Harness::new_ui(|ui| {
         ui.set_max_width(300.0);
         let r = ui.scope(|ui| {
-            draw(ui, &state, &pal, &b, egui::Id::new("band_test"), cap);
+            draw(ui, &state, &pal, &b, egui::Id::unique("band_test"), cap);
         });
         height.set(r.response.rect.height());
     });
