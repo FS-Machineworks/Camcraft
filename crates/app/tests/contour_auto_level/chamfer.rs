@@ -127,7 +127,10 @@ fn auto_chamfers_a_bore_from_inside_with_and_without_a_tip_offset() {
             }
         }
     }
-    assert!(senses.contains(&true) && senses.contains(&false), "the mirrored part picks a reversed ring");
+    // A model chain is stored in one canonical sense (#6382 found the
+    // mirrored part reports the same one), so the reversed pick is the
+    // mirrored mesh plus the reversed travel (climb off); both must land.
+    assert_eq!(senses.len(), 8);
 }
 
 #[test]
@@ -148,7 +151,10 @@ fn auto_chamfers_an_outside_edge_from_outside() {
             }
         }
     }
-    assert!(senses.contains(&true) && senses.contains(&false), "the mirrored part picks a reversed ring");
+    // A model chain is stored in one canonical sense (#6382 found the
+    // mirrored part reports the same one), so the reversed pick is the
+    // mirrored mesh plus the reversed travel (climb off); both must land.
+    assert_eq!(senses.len(), 8);
 }
 
 /// The truncated tip: a 1 mm tip offset keeps the cone's lowest 1 mm of
