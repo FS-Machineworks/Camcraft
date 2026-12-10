@@ -100,7 +100,6 @@ pub(super) fn opened_with(params: OpParams, tool: &str) -> State {
 
 pub(super) fn page(state: State) -> Harness<'static, State> {
     Harness::builder()
-        // Tall enough for a whole page on the kit's 28 pt rows (#5962).
         .with_size(Vec2::new(620.0, 2400.0))
         .build_ui_state(|ui, st: &mut State| super::pages::properties(ui, st, &super::theme::current()), state)
 }
