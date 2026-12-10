@@ -59,8 +59,9 @@ work everywhere.
 | Pan | Drag with the right button | Same |
 | Zoom | Line or page mouse wheel, toward the cursor | Same |
 | Pick (select a model, or a face, edge or vertex in those modes) | Left-click without dragging | Left-click without dragging |
-| Snap to a view from the ViewCube | Left-click a face, edge or corner of the cube | Same |
-| ViewCube navigation buttons | Left-click a button | Same |
+| Snap to a standard view from the view compass | Left-click an axis tip (click it again for the opposite side) | Same |
+| Frame all from the view compass | Left-click **Home** | Same |
+| Orbit from the view compass | Drag on the compass | Same |
 
 The Orbit, Pan and Zoom buttons latch a tool for a **physical mouse**. The
 tool owns a mouse drag with any mouse button. Direct touch and precision
