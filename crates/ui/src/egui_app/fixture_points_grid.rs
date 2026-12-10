@@ -12,9 +12,8 @@
 //! grid, after `tool_points_grid.rs`; no HSMWorks material involved.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
 
-use egui::{Context, Id, Ui};
+use egui::{Context, Ui};
 use solidcraft_ui_kit::{CellKind, Edit, Grid, GridColumn, GridSource, RowRef, bin_button};
 
 use camcraft_app::fixture_profile::{ProfilePoint, SpunPoint};
@@ -77,65 +76,12 @@ impl Vertex for ProfilePoint {
     }
 }
 
-/// What the editors keep for each grid they draw: the draft it last saw
-/// (bit patterns) and its refusal. One map under one key; a grid that
-/// was not drawn in the last frame (a closed dialog, a row that is gone)
-/// is dropped at the next draw, so the map never outgrows the grids on
-/// screen, and a dialog that opens again starts clean.
-#[derive(Clone, Default)]
-struct Entry {
-    frame: u64,
-    seen: Vec<[u64; 3]>,
-    refused: Option<String>,
-}
-type Registry = HashMap<String, Entry>;
-
-fn registry_key() -> Id {
-    Id::NULL.with("fixture_points_registry")
-}
-
-/// The grid's view state.
-pub(crate) fn state(id: &str) -> Id {
-    Id::NULL.with(("fixture_points_grid", id))
-}
-
-fn bits<P: Vertex>(pts: &[P]) -> Vec<[u64; 3]> {
-    pts.iter().map(|p| [p.get(0).to_bits(), p.get(1).to_bits(), p.get(2).to_bits()]).collect()
-}
-
-/// Note `pts` as the draft grid `id` shows now; drop the grids that
-/// were not drawn in the last frame. `true` when the draft differs from
-/// the one the grid last saw (a new grid counts as different).
-fn seen<P: Vertex>(ctx: &Context, id: &str, pts: &[P]) -> bool {
-    let now = ctx.cumulative_frame_nr();
-    let (moved, gone) = ctx.data_mut(|d| {
-        let reg = d.get_temp_mut_or_default::<Registry>(registry_key());
-        let mut gone = Vec::new();
-        reg.retain(|k, e| {
-            let keep = k == id || e.frame + 1 >= now;
-            if !keep {
-                gone.push(k.clone());
-            }
-            keep
-        });
-        // A grid that missed a frame starts again.
-        if reg.get(id).is_some_and(|e| e.frame + 1 < now) {
-            reg.remove(id);
-        }
-        let e = reg.entry(id.to_owned()).or_default();
-        e.frame = now;
-        let next = bits(pts);
-        let moved = e.seen != next;
-        if moved {
-            e.seen = next;
-        }
-        (moved, gone)
-    });
-    for k in gone {
-        Grid::forget(ctx, state(&k));
-    }
-    moved
-}
+#[path = "fixture_points_registry.rs"]
+mod registry;
+#[cfg(test)]
+pub(crate) use registry::{DRAFT_REWRITES, ID_BUILDS, registry_len};
+pub(crate) use registry::{refused, row_id, state};
+use registry::{seen, set_refused};
 
 /// A draft replaced outside the grid (a DXF load, a kind switch, Reset,
 /// undo or redo, a derive) drops the open edit and the refusal of the
@@ -273,20 +219,6 @@ fn apply<P: Vertex>(pts: &mut [P], edits: &[Edit], u: Unit) -> Result<(), String
     Ok(())
 }
 
-/// The last refusal of grid `id`, shown over the grid until the next
-/// accepted edit, an Escape, or a press of a remove button.
-pub(crate) fn refused(ctx: &Context, id: &str) -> Option<String> {
-    ctx.data(|d| d.get_temp::<Registry>(registry_key()).and_then(|r| r.get(id).and_then(|e| e.refused.clone())))
-}
-
-fn set_refused(ctx: &Context, id: &str, why: Option<String>) {
-    ctx.data_mut(|d| {
-        if let Some(e) = d.get_temp_mut_or_default::<Registry>(registry_key()).get_mut(id) {
-            e.refused = why;
-        }
-    });
-}
-
 /// Forget grid `id`'s view state and refusal (a point comes or goes).
 pub(crate) fn forget(ctx: &Context, id: &str) {
     Grid::forget(ctx, state(id));
@@ -354,13 +286,6 @@ pub(crate) fn settle<P: Vertex>(ctx: &Context, id: &str, pts: &mut [P], u: Unit)
     refused(ctx, id).map_or(Ok(()), Err)
 }
 
-/// How many grids the registry holds (tests: it never outgrows the grids
-/// on screen).
-#[cfg(test)]
-pub(crate) fn registry_len(ctx: &Context) -> usize {
-    ctx.data(|d| d.get_temp::<Registry>(registry_key()).map_or(0, |r| r.len()))
-}
-
 /// Open point `k`'s `col` cell (1 first length, 2 second, 3 bulge) of
 /// grid `id` for typing (tests: a user's double-click).
 #[cfg(test)]
@@ -369,8 +294,11 @@ pub(crate) fn open_cell(ctx: &Context, id: &str, k: usize, col: usize, text: Str
 }
 
 /// The unit of a length as the cells show it, for the note over a table.
-pub(crate) fn note(u: Unit) -> String {
-    format!("in {}; the bulge has no unit (0 is a line)", u.suffix())
+pub(crate) fn note(u: Unit) -> &'static str {
+    match u {
+        Unit::Millimeters => "in mm; the bulge has no unit (0 is a line)",
+        Unit::Inches => "in in; the bulge has no unit (0 is a line)",
+    }
 }
 
 #[cfg(test)]

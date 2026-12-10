@@ -306,3 +306,33 @@ fn the_row_actions_are_reachable_at_the_minimum_window() {
     let room = h.ctx.content_rect();
     super::super::fit_rule::assert_reachable(&mut h, "fixture profile row", room, &["Apply profile", "Reset", "Add point"]);
 }
+
+fn builds() -> (usize, usize) {
+    (points::DRAFT_REWRITES.with(|c| c.get()), points::ID_BUILDS.with(|c| c.get()))
+}
+
+#[test]
+fn idle_frames_of_the_dialog_build_nothing_and_an_edit_builds_once() {
+    let mut h = dialog(ProfileKindChoice::Spun);
+    h.run_steps(3);
+    let idle = builds();
+    h.run_steps(30);
+    assert_eq!(builds(), idle, "30 idle frames: no draft rewrite, no id build");
+    type_into(&mut h, SPUN, "R", 2, 2, "17.5");
+    h.run_steps(3);
+    let after = builds();
+    assert_eq!(after.0, idle.0 + 1, "one edit rewrites the seen draft once");
+    h.run_steps(30);
+    assert_eq!(builds(), after, "and the frames after it build nothing");
+}
+
+#[test]
+fn idle_frames_of_a_profile_row_build_no_id_and_no_draft() {
+    let mut h = row_harness();
+    h.run_steps(3);
+    let idle = builds();
+    h.run_steps(30);
+    assert_eq!(builds(), idle, "30 idle frames of the row: the id text is built once");
+    assert_eq!(&*points::row_id(&h.ctx, "row-ext", "Parallel block"), ROW);
+    assert_eq!(builds(), idle, "asking again builds nothing");
+}

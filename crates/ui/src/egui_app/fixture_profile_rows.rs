@@ -71,7 +71,8 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
         ui.label(format!("{kind} fixture profile"));
         match &mut d.profile {
             FixtureProfile::Spun { points } => {
-                spun_points_editor(ui, u, &format!("row-spun-{name}"), points);
+                let id = points::row_id(ui.ctx(), "row-spun", name);
+                spun_points_editor(ui, u, &id, points);
             }
             FixtureProfile::Extruded { points, axis, depth } => {
                 ui.horizontal(|ui| {
@@ -80,7 +81,8 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
                     let l = ui.label("Depth");
                     num_by(ui, u, depth, l.id);
                 });
-                extruded_points_editor(ui, u, &format!("row-ext-{name}"), points);
+                let id = points::row_id(ui.ctx(), "row-ext", name);
+                extruded_points_editor(ui, u, &id, points);
             }
         }
         ui.horizontal(|ui| {
@@ -88,8 +90,8 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
                 // A value still being typed lands as Enter would, or is refused.
                 let ctx = ui.ctx().clone();
                 let settled = match &mut d.profile {
-                    FixtureProfile::Spun { points } => points::settle(&ctx, &format!("row-spun-{name}"), points, u),
-                    FixtureProfile::Extruded { points, .. } => points::settle(&ctx, &format!("row-ext-{name}"), points, u),
+                    FixtureProfile::Spun { points } => points::settle(&ctx, &points::row_id(&ctx, "row-spun", name), points, u),
+                    FixtureProfile::Extruded { points, .. } => points::settle(&ctx, &points::row_id(&ctx, "row-ext", name), points, u),
                 };
                 match settled {
                     Ok(()) => apply_profile = Some(d.profile.clone()),

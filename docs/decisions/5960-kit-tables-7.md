@@ -50,6 +50,14 @@ all four tables. Stacked on #6284 (it reuses `parse` and `shown` of
   state, and a grid that missed a frame starts clean. So the registry holds
   the grids on screen only and a dialog that opens again starts without an
   old edit or reason. `registry_len` pins it.
+- Per frame: the glue compares the draft in place against the bits that
+  it kept (no list is built; the kept list is rewritten only when the
+  draft changed), the unit note is a constant text, and the id text of a
+  profile row is built once and kept while the row is drawn (it drops with
+  the grids). Two pins count the rewrites and the id builds over 30 idle
+  frames (0) and after one edit (1). The kit's `GridSource` returns its
+  columns and cell texts as owned values each frame; that stays as in the
+  other kit tables.
 
 **AccessKit names.** A cell is named by the kit: "{column}, Point k", for
 example "R, Point 2". Before, the inputs were "profile-dlg-spun R 2". The
