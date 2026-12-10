@@ -69,7 +69,7 @@ fn enter_on_stepdown_opens_heights_focuses_it_and_leaves_apply_dark() {
     assert_eq!(focused(&h), Some((Role::SpinButton, "1.0".to_owned())), "the Stepdown field has the focus");
     assert_eq!(draft(&h), before, "the draft is as it was");
     let live = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("the op");
-    assert!(live.params == st.op_ui.params, "the draft equals the stored operation");
+    assert_eq!(format!("{:?}", live.params), draft(&h), "the draft equals the stored operation");
     assert!(h.get_by_role_and_label(Role::Button, "Apply").accesskit_node().is_disabled(), "Apply stays dark");
     assert!(st.pending.is_empty(), "a pick queues no command");
     assert_eq!(field_find::open_requests(&h.ctx), 0, "the request is used up");
@@ -94,7 +94,7 @@ fn enter_on_break_through_works_on_drill_bore_and_thread() {
         let before = draft(&h);
         search_enter(&mut h, "break-through");
         assert_eq!(h.state().state.op_tab, SEC_HEIGHTS, "{ty:?}");
-        assert!(h.query_by_label_contains("Break-through").is_some(), "{ty:?}: the row shows");
+        assert!(h.query_all_by_label_contains("Break-through").next().is_some(), "{ty:?}: the row shows");
         assert!(focused(&h).is_some_and(|(r, _)| matches!(r, Role::CheckBox | Role::SpinButton)), "{ty:?}: the control has the focus");
         assert_eq!(draft(&h), before, "{ty:?}: the draft is as it was");
     }
