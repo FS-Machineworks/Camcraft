@@ -5,7 +5,7 @@
 use camcraft_app::units::Unit;
 use egui::accesskit::Role;
 use egui::{Rect, Vec2};
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 
 use crate::egui_app::fields;
 use crate::egui_app::test_harness::Harness;
@@ -132,4 +132,20 @@ fn two_fields_share_the_column() {
     assert_eq!(fields.len(), 2, "two number fields: {fields:?}");
     assert!((fields[0].width() - fields[1].width()).abs() <= 1.0, "equal shares: {fields:?}");
     assert!(fields[1].right() <= pick.left() && pick.right() <= pane(&h).right() + 0.5, "{fields:?} {pick:?}");
+}
+
+/// `radio_pair` keeps its callers' look in the left-to-right row: `first`
+/// sits to the right of `second`, as in the right-to-left rows before.
+#[test]
+fn a_radio_pair_keeps_first_on_the_right() {
+    let mut h = Harness::builder().with_size(PANE).build_ui_state(
+        |ui, f: &mut Form| {
+            super::super::prop_row(ui, "Hand", |ui| super::super::radio_pair(ui, &mut f.auto, (false, "Left hand"), (true, "Right hand")));
+        },
+        Form::default(),
+    );
+    h.run();
+    let first = h.get_by_role_and_label(Role::RadioButton, "Left hand").rect();
+    let second = h.get_by_role_and_label(Role::RadioButton, "Right hand").rect();
+    assert!(second.right() <= first.left(), "second {second:?} sits left of first {first:?}");
 }
