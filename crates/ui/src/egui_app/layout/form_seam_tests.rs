@@ -130,11 +130,13 @@ fn form_seam_controls_preserve_labels_clicks_and_accessible_names() {
 
     assert!(h.query_by_label("1  X 10.000  Y 20.000").is_some());
     assert!(h.query_by_label("Left hand").is_some() && h.query_by_label("Right hand").is_some());
+    // #5962: the kit row names its controls by its text, one name and no
+    // second `labelled_by` relation (decision 5962-kit-row-seam).
     let spin_named = h.root().children_recursive().any(|n| {
         let node = n.accesskit_node();
-        node.role() == Role::SpinButton && node.labelled_by().next().is_some()
+        node.role() == Role::SpinButton && node.label().as_deref() == Some("Spring passes") && node.labelled_by().next().is_none()
     });
-    assert!(spin_named, "int_range_row inside prop_row must carry labelled_by");
+    assert!(spin_named, "int_range_row inside prop_row must be named by the row's text alone");
 
     h.get_by_label("Detect holes").click();
     h.get_by_label("Remove 1").click();
