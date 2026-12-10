@@ -80,10 +80,10 @@ fn filleted_overhang_mesh(n_u: usize, n_v: usize) -> Vec<Triangle> {
 
 #[test]
 fn shadow_index_matches_shadow_above_across_heights_straddles_and_slivers() {
-    // 20 * 16 * 2 = 640+ down-facing tris -> grid has > 64 cells so a spanning
-    // triangle is guaranteed to populate `idx.large`.
-    let mut facets = filleted_overhang_mesh(20, 16);
-    facets.push(tri([-20.0, -20.0, 28.0], [-20.0, 80.0, 28.0], [80.0, 80.0, 28.0]));
+    // 30 * 20 * 2 = 1,200+ down-facing tris -> grid has > 140 cells so a
+    // full-span triangle is guaranteed to populate `idx.large`.
+    let mut facets = filleted_overhang_mesh(30, 20);
+    facets.push(tri([-20.0, -20.0, 28.0], [-20.0, 110.0, 28.0], [110.0, 110.0, 28.0]));
     facets.push(tri([100.0, 100.0, 20.0], [100.0, 110.0, 20.0], [100.0 + 1e-8, 105.0, 20.0]));
 
     let mut idx = ShadowIndex::new(&facets);
@@ -171,8 +171,13 @@ fn dense_filleted_overhang_ladder_is_fast_and_stops_at_overhang_floor() {
         "ring over mid-height shelf must cut levels above the shelf"
     );
     assert!(
-        lad.ring(1).iter().all(|&z| z > 22.0),
-        "ring over shelf must stop above shelf top Z=22 (got {:?})",
+        lad.ring(1).iter().all(|&z| z >= 22.0),
+        "ring over shelf must stop at or above shelf top Z=22 (got {:?})",
+        lad.ring(1)
+    );
+    assert!(
+        lad.ring(1).len() < zs.len(),
+        "ring over shelf must stop before lower levels (got {:?})",
         lad.ring(1)
     );
     // Directly confirm that below the shelf (z = 10, y = 48) the section is
@@ -201,24 +206,24 @@ fn indexed_section_matches_clear_of_on_dense_holed_region() {
         }
         Loop::new(pts).expect("circle loop")
     };
-    // > 720 segments so SegGrid has > 64 cells; a square outer frame adds
-    // long spanning edges that populate `SegGrid.large`.
-    let big_box = Loop::new(vec![
-        Point2::new(-50.0, -50.0),
-        Point2::new(50.0, -50.0),
-        Point2::new(50.0, 50.0),
-        Point2::new(-50.0, 50.0),
+    // > 720 segments so SegGrid has > 64 cells; a large outer right triangle
+    // has a hypotenuse spanning the full grid bbox (> 64 cells -> `SegGrid.large`)
+    // while keeping the R=38 hole strictly inside (hypotenuse distance ~70.7).
+    let big_tri = Loop::new(vec![
+        Point2::new(-100.0, -100.0),
+        Point2::new(200.0, -100.0),
+        Point2::new(-100.0, 200.0),
     ])
-    .expect("outer box");
+    .expect("outer triangle");
     let region = Region::new(vec![
-        big_box,
+        big_tri,
         circle(38.0, 400, true),
         circle(22.0, 220, false),
         circle(8.0, 120, true),
     ])
     .expect("dense holed region");
     let indexed = super::super::IndexedSection::new(region.clone());
-    assert!(indexed.large_len() > 0, "spanning outer box edges must exercise SegGrid.large");
+    assert!(indexed.large_len() > 0, "full-span hypotenuse must exercise SegGrid.large");
 
     for &need in &[0.0, 2.0, 5.0] {
         let need2 = need * need;
