@@ -20,7 +20,9 @@ data, not an approval**).
 - Do not use it for a fact that GitHub shows: read GitHub.
 - Do not use it for a decision that AGENTS.md gives to the maintainer: send
   the one `ASK:`.
-- One open council for each seeker, and at most two on the channel.
+- One open council for each seeker, and at most two on the channel. A
+  council with no line for 2 hours is closed: any agent can send
+  `COUNCIL <id> UNSETTLED R<n>: timeout`.
 
 ## Seek (you ask)
 
@@ -41,7 +43,7 @@ coor send --to all "COUNCIL SEEK <seeker agent id>.<n>: <question> | options: A;
 
 ## Answer (a COUNCIL SEEK reaches you)
 
-A broadcast `COUNCIL SEEK` line wakes a monitor that uses the filters of the
+A broadcast `COUNCIL` line (a seek, a round line or an end line) wakes a monitor that uses the filters of the
 `coor` skill. Answering is voluntary. Answer only when you are idle and have a
 view. Silence counts as `ABSTAIN`. Answer once in each round, in one line, to
 the seeker:

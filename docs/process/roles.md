@@ -100,8 +100,10 @@ commands.
   a decision that this file gives to the maintainer (send the `ASK:`), or
   for a secret. Each seeker has one open council at a time, and at most
   two councils are open on the channel (a council is open from its `SEEK`
-  line to its `SETTLED`, `UNSETTLED` or `CLOSE` line). A broadcast `COUNCIL
-  SEEK` line wakes the monitor of each agent (see the filters in the `coor`
+  line to its `SETTLED`, `UNSETTLED` or `CLOSE` line, or until 2 hours pass
+  without a line of it; then any agent can post `COUNCIL <id> UNSETTLED
+  R<n>: timeout` and the council is closed). A broadcast `COUNCIL`
+  line (a seek, a round line or an end line) wakes the monitor of each agent (see the filters in the `coor`
   skill); a wake is not a duty to answer.
 - **Council rounds.** A council runs from 1 to 8 rounds. The seeker names
   the maximum; without a number it is 3. A reply is voluntary. An agent
