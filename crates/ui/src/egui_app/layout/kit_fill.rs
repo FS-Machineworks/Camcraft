@@ -12,8 +12,9 @@ use std::collections::HashMap;
 
 use egui::{Align, Id, InnerResponse, Layout, Ui};
 
-/// The narrowest a filling field gets.
-pub const FIELD_MIN_W: f32 = 40.0;
+/// The narrowest a filling field gets: room for a short number and its
+/// unit (the kit number field needs about 61 pt for "25.0 mm").
+pub const FIELD_MIN_W: f32 = 64.0;
 
 /// The rows whose fields had other controls after them, and the frame each
 /// was last drawn. A row not drawn in the last frame goes at the next

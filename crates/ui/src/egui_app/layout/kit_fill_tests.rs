@@ -187,3 +187,25 @@ fn a_filled_field_after_a_toggle_takes_typing() {
     h.run_steps(2);
     assert_eq!(h.state().value, 2.5, "the typed value is committed on Enter");
 }
+
+/// A long read-out before a field (a height's echo) is cut in a narrow
+/// pane, so the field keeps its narrowest width and the row stays in its
+/// column.
+#[test]
+fn a_long_echo_before_a_field_leaves_the_field_its_room() {
+    let mut h = Harness::builder().with_size(Vec2::new(260.0, 120.0)).build_ui_state(
+        |ui, f: &mut Form| {
+            f.pane = Some(ui.max_rect());
+            super::super::prop_row(ui, "Offset", |ui| {
+                super::super::readout_before_field(ui, "= Z 57.000 in G54, from the top of the stock");
+                fields::num(ui, Unit::Millimeters, &mut f.value);
+            });
+        },
+        Form::default(),
+    );
+    h.run();
+    let field = h.get_by_role_and_label(Role::SpinButton, "Offset").rect();
+    assert!(field.width() >= super::FIELD_MIN_W - 1.0, "the field keeps its narrowest width: {field:?}");
+    assert!(field.right() <= pane(&h).right() + 0.5, "the row stays in its column: {field:?}");
+    assert_eq!(super::book_len(&h.ctx), 0, "nothing follows the field");
+}

@@ -108,6 +108,18 @@ pub fn readout(ui: &mut Ui, text: impl Into<WidgetText>) -> Response {
     ui.add(Label::new(text).selectable(false))
 }
 
+/// [`readout`] before a field in a kit row (#5962): it leaves the field
+/// its narrowest width, and a long read-out is cut (its full text on
+/// hover), so the row never runs past its column.
+pub fn readout_before_field(ui: &mut Ui, text: impl Into<WidgetText>) -> Response {
+    let room = (ui.available_width() - super::kit_fill::FIELD_MIN_W - ui.spacing().item_spacing.x).max(0.0);
+    ui.scope(|ui| {
+        ui.set_max_width(room);
+        ui.add(Label::new(text).selectable(false).truncate())
+    })
+    .inner
+}
+
 /// A compact button that shows if its choice is `selected` and is greyed
 /// out while `enabled` is false (a role choice in a list row).
 pub fn choice_button_enabled(ui: &mut Ui, enabled: bool, selected: bool, label: impl Into<WidgetText>) -> Response {
