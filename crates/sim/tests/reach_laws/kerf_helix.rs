@@ -74,6 +74,23 @@ fn the_same_rising_helix_as_straight_chords_is_named_where_the_arc_is() {
 }
 
 #[test]
+fn a_rising_semicircle_that_ends_under_the_top_keeps_its_early_shank_hit() {
+    // The review's probe: a hole to Z 15 at (10, 0), then a half-turn of radius 10 that climbs to
+    // `end`. Level, it is named. Rising to Z 35, still under the top: its first quarter runs with
+    // the flutes' top under the stock's, and the end's height alone would read it clear.
+    let run = |end: f64| {
+        let moves = [
+            mv(MoveKind::Rapid, (10.0, 0.0, 50.0), (10.0, 0.0, 45.0)),
+            mv(MoveKind::Plunge, (10.0, 0.0, 45.0), (10.0, 0.0, 15.0)),
+            mv(MoveKind::Feed, (10.0, 0.0, 15.0), (-10.0, 0.0, end)).with_arc(Point2::new(0.0, 0.0), true),
+        ];
+        hits(&moves, &mill(15.0, 5.0))
+    };
+    assert_eq!(run(15.0), vec![2]);
+    assert_eq!(run(35.0), vec![2]);
+}
+
+#[test]
 fn a_helix_that_goes_down_past_the_flutes_reach_is_named() {
     // From the block's top down 25 in a half-turn: the far columns are first met 25 deep.
     let down = |z1: f64| turn((0.0, 0.0), 25.0, (0.0, 180.0), (TOP, z1), 0);
