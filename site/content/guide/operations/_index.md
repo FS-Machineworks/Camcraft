@@ -85,6 +85,14 @@ same rule:
 - **A face is the whole face.** Clicking anywhere on a flat face, or on a
   smooth curved wall, picks all of it, never one of the triangles the model
   is drawn with.
+- **A click takes one face; a double-click takes the tangent faces.** A
+  plain click picks the one face under the cursor. A double-click adds the
+  faces that run on from it without a crease (a fillet and the walls it
+  blends), in the same undo step as the first click. The Face mode hint
+  says so: "Click: one face · Double-click: tangent faces". A box select
+  takes one item for each flat or curved face. **Do not touch** follows
+  the same rule: a click protects one face, and a double-click protects
+  the tangent band.
 - **An edge is a real model edge:** where two faces meet at a crease, or the
   open border of a sheet. The lines between the triangles inside a face, or
   around a smooth wall, are never pickable.

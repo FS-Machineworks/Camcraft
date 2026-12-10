@@ -66,6 +66,21 @@ A plain click on empty space in model mode clears the selection. A
 right-click in the viewport does not open a menu; it starts a pan, so a
 right-click with no movement does nothing.
 
+## Touchscreen and touchpad
+
+On a touchscreen, a tap picks and a one-finger drag orbits, as the left
+button does. Two fingers pan the view, and a pinch zooms about the centre
+of the gesture. A touch gesture keeps the view until the last finger
+lifts, so lifting one finger never starts an orbit or a pick by mistake.
+
+On a Windows precision touchpad, a two-finger move pans the view, and a
+pinch zooms toward the pointer. A mouse wheel still zooms, as before.
+
+While a gesture is in progress, the hint line in the view shows the touch
+or touchpad controls in place of the mouse ones ("Touch: tap pick · 1
+finger orbit · 2 fingers pan · pinch zoom"). These moves change only the
+view: they are not undo steps.
+
 ## Move and rotate in the viewport bar
 
 With Move or Rotate handles active, hold **Shift** while dragging a
@@ -142,7 +157,6 @@ These have no keyboard or mouse binding in the app today:
 - A shortcut for the ribbon's Paths and Deviate, or for the Setup
   groups (Setups, Stock, Origin, Tools).
 - Select all (Cmd+A or Ctrl+A) outside a text field.
-- Pinch to zoom in the viewport (the wheel and two-finger scroll zoom).
 - Pan with Ctrl, Shift or Alt drag, or with the middle button alone.
 - Arrow keys to orbit or pan.
 - Escape for the side windows (tool editor, G-code view, machine editor and
