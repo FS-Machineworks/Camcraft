@@ -12,7 +12,7 @@
 //! family gate), app::commands (tool, operation create/edit/generate),
 //! app::machine, post::machine::plasma (cuts_plasma), app::project (plasma_dto, tool
 //! kind word), motion::plasma, cl torch records.
-//! The DXF-sketch plasma cuts (#1870) are in `plasma_dxf_sketch.rs`.
+//! The DXF-sketch plasma cuts (#1870) are in `plasma_post/dxf_sketch.rs`.
 
 use flecs_ecs::prelude::World;
 

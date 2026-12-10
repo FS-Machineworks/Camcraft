@@ -3,16 +3,13 @@
 //! layer and chain picks with side and direction overrides, open chains
 //! cut on the centerline (kerf side and G41/G42 refused by name), the
 //! fixture strike that blocks the post, and the round-trip of the chain
-//! overrides. Split from `plasma_profile.rs` at its 400-line seam.
+//! overrides. Split from `plasma_profile.rs` at its 400-line seam, and
+//! kept in the `plasma_post` directory suite (no new test binary); the
+//! suite header names what it covers.
 //! Provenance: our own tests over our own DXF fixtures; the plasma rules
 //! they pin are cited in `crates/motion/src/plasma/mod.rs`.
-//!
-//! Gate map (#1870): covers app::operation (plasma_op chain overrides),
-//! app::commands (ImportDxf, SetOperationGeometry, generate), app::sketch,
-//! app::posting (plasma post, fixture gate), app::project (plasma_dto),
-//! motion::plasma, cl torch records.
 
-mod common;
+use crate::common;
 
 use flecs_ecs::prelude::World;
 
