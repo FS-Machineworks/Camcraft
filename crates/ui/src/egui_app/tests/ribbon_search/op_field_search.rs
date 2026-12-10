@@ -73,19 +73,19 @@ fn enter_on_stepdown_opens_heights_focuses_it_and_changes_nothing() {
     assert_eq!(draft(&h), before, "the draft is as it was");
     let live = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("the op");
     assert_eq!(format!("{:?}", live.params), draft(&h), "the draft equals the stored operation");
-    // Apply reads "a numeric field is in edit" as a pending edit (op_page
+    // Apply reads "a numeric field has the focus" as a pending edit (op_page
     // actions: `numeric::editing`), so it lights while Stepdown has the
-    // focus - for the pick exactly as for a click on the field.
+    // focus and goes dark again when the focus leaves. The draft is the
+    // stored operation all the time (asserted above).
+    let (pending_empty, tab) = (st.pending.is_empty(), st.op_tab);
+    assert!(pending_empty && tab == SEC_HEIGHTS);
     let apply_dark = |h: &H| h.get_by_role_and_label(Role::Button, "Apply").accesskit_node().is_disabled();
-    let by_pick = apply_dark(&h);
-    let mut c = shell(OpType::Pocket);
-    c.state_mut().state.op_tab = SEC_HEIGHTS;
-    c.run_steps(3);
-    assert!(apply_dark(&c), "Apply is dark while no field is in edit");
-    c.query_all_by(|n| n.role() == Role::SpinButton && n.value().as_deref() == Some("1.0 mm")).next().expect("the Stepdown field").click();
-    c.run_steps(3);
-    assert_eq!(by_pick, apply_dark(&c), "a pick lights Apply as a click on the field does");
-    assert!(st.pending.is_empty(), "a pick queues no command");
+    assert!(!apply_dark(&h), "Apply lights while the focused field may hold an edit");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert!(apply_dark(&h), "Apply is dark again once the focus leaves");
+    assert_eq!(draft(&h), before, "and the draft is still as it was");
+    assert!(h.state().state.pending.is_empty(), "a pick queues no command");
     assert_eq!(field_find::open_requests(&h.ctx), 0, "the request is used up");
 }
 
