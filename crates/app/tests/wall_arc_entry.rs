@@ -23,7 +23,7 @@ use camcraft_app::operation::{Height, HeightReference, OpParams, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
-use camcraft_app::verify::{Mode, ToolGeom, VerifyContext, verify};
+use camcraft_app::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 use camcraft_app::world::new_world;
 
 /// The reported op: Contour, EM-1000-4FL, clearance stock top +20.5,
@@ -62,11 +62,11 @@ fn user_op() -> OpParams {
 
 /// Import the part, a 70 x 70 block from Z -7 to the part's top (Z 20),
 /// the tool, the op - and generate it, all through commands.
-fn user_job() -> (Toolpath, usize) {
+fn user_job() -> (Toolpath, Vec<Warning>) {
     user_job_with(user_op())
 }
 
-fn user_job_with(params: OpParams) -> (Toolpath, usize) {
+fn user_job_with(params: OpParams) -> (Toolpath, Vec<Warning>) {
     let world = new_world();
     let mut h = History::default();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/Milling-test.step");
@@ -83,7 +83,24 @@ fn user_job_with(params: OpParams) -> (Toolpath, usize) {
     h.execute(&world, GenerateOperation::new(&world, "C1").expect("generate"));
     let e = model::find_by_name(&world, "C1").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("cached path");
-    (tp.path.clone(), tp.warnings.len())
+    (tp.path.clone(), tp.warnings.clone())
+}
+
+/// #6262: the one warning a silent path may carry is the stand-in dive
+/// advice (#5730) for a named axial drop into uncut stock at a wall arc's
+/// start. Every other warning (a gouge, a crossing, any hazard) still
+/// fails. Returns the warnings that are not that advice, after checking
+/// that the advice, when present, is one warning whose dive count matches
+/// the named dives in the notes.
+fn hazards(t: &Toolpath, w: &[Warning]) -> Vec<Warning> {
+    let named = t.notes.iter().filter(|n| n.contains("axial dive into uncut stock instead")).count();
+    let advice: Vec<_> = w.iter().filter(|w| matches!(w, Warning::StandInDive { .. })).collect();
+    match advice.as_slice() {
+        [] => assert_eq!(named, 0, "a named dive with no StandInDive warning: {:?}", t.notes),
+        [Warning::StandInDive { dives, .. }] => assert_eq!(*dives, named, "{:?}", t.notes),
+        _ => panic!("more than one StandInDive warning: {advice:?}"),
+    }
+    w.iter().filter(|w| !matches!(w, Warning::StandInDive { .. })).cloned().collect()
 }
 
 /// An arc entry's chord: a feed that descends while it moves in XY.
@@ -157,13 +174,16 @@ fn dot(a: (f64, f64), b: (f64, f64)) -> f64 {
 
 #[test]
 fn the_reported_outside_contour_enters_every_level_on_one_arc() {
-    let (t, warnings) = user_job();
+    let (t, w) = user_job();
     assert!(t.is_chained() && t.all_finite());
     // The verifier speaks silent: no gouge, no crossing - the 35 the
     // report carried were 14 lead gouges in the bore ring and 21
-    // lead-in/lead-out crossings at the two seams.
-    assert_eq!(warnings, 0, "{:?}", t.notes);
-    let summary = t.status_summary("C1", warnings, Default::default());
+    // lead-in/lead-out crossings at the two seams. #6262: the deeper
+    // levels' wall-arc drops into uncut stock are named stand-in dives,
+    // the one advice allowed here.
+    assert_eq!(hazards(&t, &w), Vec::new(), "{:?}", t.notes);
+    assert!(w.iter().any(|w| matches!(w, Warning::StandInDive { .. })), "the arc drops are named: {:?}", t.notes);
+    let summary = t.status_summary("C1", w.len(), Default::default());
     // #2004: the stock top is Top Z 20, so the air level at Z 20 is gone.
     assert!(summary.contains("6 level(s)"), "{summary}");
     let notes = t.notes.join(" | ");
@@ -486,7 +506,7 @@ fn the_users_part_links_levels_as_the_user_picks() {
     // Default: every level change of either ring lifts to the retract
     // plane (stock top + 13.5 = Z 33.5) before the next entry.
     let (t, w) = user_job();
-    assert_eq!(w, 0, "{:?}", t.notes);
+    assert_eq!(hazards(&t, &w), Vec::new(), "{:?}", t.notes);
     for (above, below, between) in transitions(&t) {
         let top = between.iter().map(|m| m.to.z).fold(f64::NEG_INFINITY, f64::max);
         assert!(top >= 33.5, "{above} -> {below}: retracts, got {top}");
@@ -498,7 +518,7 @@ fn the_users_part_links_levels_as_the_user_picks() {
         *links = Links { level: Link::KeepDown, transition: Some(Entry3D::Ramp), ramp_angle: 3.0, ..Links::PLANAR };
     }
     let (t, w) = user_job_with(op);
-    assert_eq!(w, 0, "{:?}", t.notes);
+    assert_eq!(hazards(&t, &w), Vec::new(), "{:?}", t.notes);
     let tr = transitions(&t);
     let levels: Vec<f64> = std::iter::once(tr[0].0).chain(tr.iter().map(|x| x.1)).collect();
     assert_eq!(

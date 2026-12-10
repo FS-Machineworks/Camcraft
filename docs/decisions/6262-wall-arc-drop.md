@@ -23,6 +23,13 @@ that changes the lead geometry (a new start, a new chord, a new room
 proof) for every later level, a larger change than the issue requires.
 A refusal was dropped: the plunge is legal for a centre-cutting tool.
 
+**Output contracts.** The motion is unchanged; only advisory text moves.
+The kernel baseline `kernel_contour_outside_arc_lead.cl` gains two
+`; note:` lines (the named dive at Z -2 and the stand-in summary) and no
+motion line. The app checks of the reported outside contour
+(`wall_arc_entry`) now allow the one `StandInDive` advice, with its dive
+count equal to the named dives, and still fail on any other warning.
+
 **Cost to change later.** Low: the stand-in is one call in `wall_arc`. An
 arc that starts in cleared stock would replace the plunge, and the note
 would disappear with it.
