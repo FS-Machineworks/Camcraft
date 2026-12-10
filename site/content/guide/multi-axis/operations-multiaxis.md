@@ -490,4 +490,10 @@ range of the three fields.
 edge, and lead minus lag must stay inside it. An edge with no clear pose
 inside the max tilt is out of reach: **Skip with note** leaves it and
 breaks the others, **Refuse** stops the operation. The cone, shank and
-holder are checked against the part on every pose.
+holder are checked against the part on every pose. When edges are exposed
+but no pose reaches any of them, the operation is refused with "no pose
+reaches the picked edges" (or the exposed edges inside the programmed
+window). The message gives the max tilt, the number of segments outside it
+and the number blocked by the shank, holder or cone, each with its first
+place. Raise **Max tilt**, use Axis5, use a tool that reaches further from
+its holder, or break those edges in another setup.

@@ -165,8 +165,13 @@ also show on [The Issues card](@/guide/getting-started/first-run.md).
 ## Checking
 
 - {{ <icon name="act-show-paths" /> }} **Paths** ({{ <icon name="act-hide-paths" /> }} when hidden) shows every cached toolpath at once.
-- {{ <icon name="act-simulate" /> }} **Simulate** plays the program against the stock with a transport bar;
-  drag the playback slider to jump. **Next op** (Page Down) and
+- {{ <icon name="act-simulate" /> }} **Simulate** plays the program against the stock. The playback card at
+  the bottom of the view has back, play or pause and forward, a timeline
+  with one named segment for each operation, the time, the speed, and
+  **Stop**, which leaves the simulation. Click or drag on the timeline to
+  move the playhead; click an operation's name to go to its start. In a
+  window too short for the card, Pause and Stop stay in a small strip at the
+  bottom right of the view. **Next op** (Page Down) and
   **Previous op** (Page Up) pause the playback at the start of an
   operation, with the stock that the earlier operations leave. The readout
   names the operation.

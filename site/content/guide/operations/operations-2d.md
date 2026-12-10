@@ -1313,8 +1313,12 @@ Model Chamfer, Deburr and other operation stamps are unchanged.
 To chamfer only part of a solid model's edge loop, pick one or more open
 chains. Connected picks make one run. Separate chains get separate runs.
 The cutter enters and leaves each run on the air side. Each run needs
-a model wall at the chamfer depth. Leave area-shaping **Boundary**
-settings off for open chains.
+a model wall at the chamfer depth. When **Top of Part Z** stands above the
+picked edge and no wall is found at the chamfer depth under it, the run
+reads the wall just under the picked edge instead, and the cone works from
+the edge's own height. A run with a wall at neither place is refused: "the
+selected open chamfer edge has no model wall at the programmed chamfer
+depth". Leave area-shaping **Boundary** settings off for open chains.
 
 | Tab | Setting | Default |
 |---|---|---|
