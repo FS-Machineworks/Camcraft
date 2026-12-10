@@ -52,13 +52,18 @@ pub fn open_requests(ctx: &Context) -> usize {
 mod tests {
     use super::*;
 
+    /// One egui pass; the texture deltas are cleared as egui asks.
+    fn pass(ctx: &Context) {
+        ctx.run_ui(Default::default(), |_| {}).textures_delta.clear();
+    }
+
     /// `passes` frames after the request, is it still taken?
     fn taken_after(passes: usize) -> bool {
         let ctx = Context::default();
-        let _ = ctx.run_ui(Default::default(), |_| {});
+        pass(&ctx);
         request(&ctx, "Stepdown");
         for _ in 0..passes {
-            let _ = ctx.run_ui(Default::default(), |_| {});
+            pass(&ctx);
         }
         take(&ctx, "Stepdown")
     }
