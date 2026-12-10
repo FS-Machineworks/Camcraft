@@ -117,7 +117,7 @@ pub(crate) fn set_machine_mode(state: &mut State, kind: MachineKind) {
         return;
     }
     let switch = ModeSwitch { kind, caption, machine: name, target, unfit, post: post_unfit_for(&state.world, kind) };
-    state.status = format!("machine mode: {caption}? - waiting for an answer");
+    *state.status = format!("machine mode: {caption}? - waiting for an answer");
     state.mode_prompt = Some(switch);
 }
 
@@ -130,13 +130,13 @@ pub(crate) fn resolve_machine_mode(state: &mut State, switch: bool) {
     if switch {
         mount(state, held.caption, held.machine);
     } else {
-        state.status = format!("cancelled - the machine stays; {} not mounted", held.machine);
+        *state.status = format!("cancelled - the machine stays; {} not mounted", held.machine);
     }
 }
 
 fn mount(state: &mut State, caption: &str, name: &str) {
     state.pending.push_back(CommandKind::LoadBuiltinMachine(name.to_owned()));
-    state.status = format!("machine mode: {caption}");
+    *state.status = format!("machine mode: {caption}");
 }
 
 /// The active setup's post name when it does not serve a machine of
