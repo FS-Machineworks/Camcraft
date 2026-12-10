@@ -39,7 +39,13 @@ struct Entry {
     seen: u64,
     hint: Option<(u64, Arc<str>)>,
     tall: f32,
+    /// How often the row grew while it stayed on screen: a control that
+    /// fills whatever height it gets stops growing after [`MAX_GROWTH`].
+    grown: u8,
 }
+
+/// The most times one row grows while it stays on screen.
+const MAX_GROWTH: u8 = 2;
 
 /// The rows' memory. Only a row with a hint or a tall control has an
 /// entry, and an entry no row touched in the last frame goes at the next
@@ -90,13 +96,13 @@ pub(super) fn book_hints(ctx: &egui::Context) -> Vec<Arc<str>> {
 /// column's rect.
 pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
     let key = ui.scope_id().with(("camcraft.form.row", label));
-    let (kept, tall) = with_book(ui, |b, frame| match b.rows.get_mut(&key) {
+    let (kept, tall, grown) = with_book(ui, |b, frame| match b.rows.get_mut(&key) {
         Some(e) => {
             e.seen = frame;
             let hint = e.hint.as_ref().filter(|h| h.0.saturating_add(1) >= frame).map(|h| h.1.clone());
-            (hint, e.tall)
+            (hint, e.tall, e.grown)
         }
-        None => (None, 0.0),
+        None => (None, 0.0, 0),
     });
     let frame = ui.ctx().cumulative_frame_nr();
     ui.ctx().data_mut(|d| d.insert_temp(last_row_id(), (frame, key)));
@@ -118,15 +124,26 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
     });
     // A control taller than one line (a notes field) gets a row that holds
     // it: the kit row clips its controls to its height, so the height is
-    // kept for the next pass and this pass is drawn again.
-    let want = if used > line + 0.5 { used } else { 0.0 };
-    if (want - tall).abs() > 0.5 {
+    // kept for the next pass and this pass is drawn again. A control that
+    // fills the height it gets grows at most MAX_GROWTH times; a row whose
+    // controls fit one line again goes back to the kit's height.
+    let grow = used > height + 0.5 && grown < MAX_GROWTH;
+    let back = tall > 0.0 && used <= line + 0.5;
+    if grow || back {
         with_book(ui, |b, frame| {
-            let e = b.rows.entry(key).or_insert(Entry { seen: frame, hint: None, tall: 0.0 });
+            let e = b.rows.entry(key).or_insert(Entry { seen: frame, hint: None, tall: 0.0, grown: 0 });
             e.seen = frame;
-            e.tall = want;
+            if grow {
+                e.tall = used;
+                e.grown = e.grown.saturating_add(1);
+            } else {
+                e.tall = 0.0;
+                e.grown = 0;
+            }
         });
-        ui.ctx().request_discard("a seam row's controls need more height");
+        if grow {
+            ui.ctx().request_discard("a seam row's controls need more height");
+        }
     }
     (out, control)
 }
@@ -140,7 +157,7 @@ pub(super) fn hint_last_row(ui: &Ui, help: &str) -> bool {
         return false;
     };
     let fresh = with_book(ui, |b, frame| {
-        let e = b.rows.entry(key).or_insert(Entry { seen: frame, hint: None, tall: 0.0 });
+        let e = b.rows.entry(key).or_insert(Entry { seen: frame, hint: None, tall: 0.0, grown: 0 });
         e.seen = frame;
         match &mut e.hint {
             Some((at, text)) if &**text == help => {
