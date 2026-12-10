@@ -508,7 +508,7 @@ pub(super) fn selection_geometry_in(
         loops = region.loops().to_vec();
     }
     let mut auto = machining2d::AutoSide::Outside;
-    if matches!(params, OpParams::Contour { side: Side::Auto, .. }) && !loops.is_empty() {
+    if matches!(params, OpParams::Contour { side: Side::Auto, .. } | OpParams::Chamfer2D { side: Side::Auto, .. }) && !loops.is_empty() {
         // #1933: Auto asks which side of the rings holds the material AT
         // THE RINGS' OWN LEVEL - a blind bore's floor fills the XY
         // silhouette, never the section at the mouth. The loop count and

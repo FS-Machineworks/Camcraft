@@ -80,3 +80,17 @@ pub(super) fn auto_side_of_picks(
     let rings = Region::new(loops.to_vec())?;
     machining2d::auto_side(&rings, &facets, &m.bodies, || silhouette(&facets), lo, hi)
 }
+
+/// #6382: the side 2D Chamfer offsets its picked rings toward, from the
+/// authored Side and the walk's level reading - the same law the Contour
+/// takes. A bore's rings bound air (Inside), so a tip offset steps toward
+/// the hole's axis and the programmed width stays on the wall; an outside
+/// edge reads Outside. An undecided reading on rings is refused by name.
+pub(super) fn chamfer_rings_inside(side: Side, auto: machining2d::AutoSide, has_rings: bool) -> Result<bool, GenError> {
+    match (side, auto) {
+        (Side::Auto, machining2d::AutoSide::Inside) => Ok(true),
+        (Side::Auto, machining2d::AutoSide::Undecided(why)) if has_rings => Err(GenError::Invalid(why)),
+        (Side::Auto, _) => Ok(false),
+        (s, _) => Ok(s == Side::Inside),
+    }
+}
