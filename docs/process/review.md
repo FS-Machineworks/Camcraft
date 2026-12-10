@@ -160,9 +160,12 @@ skill and this layer disagree, this layer is correct.
   - A PR under the safety floor that does not wait for the maintainer's
     word (each such PR of a collaborator that loosens no rule, the fix of a
     red main) gets its audit from an
-    agent of a different account when one is active: the roster record
-    names a session of it. An agent of the same account does the audit only
-    when no other account is active, and its table says so.
+    agent of a different account when one is free: the roster record
+    names a session of it. An agent of the same account does the audit when
+    no agent of a different account has taken it 60 minutes after the audit
+    order, or when no other account is active. That agent is not the agent
+    of the counted review, and not the author agent. Its table says so and
+    names the order and the time.
   - A `P1` PR with two counted reviews on its head needs no audit: the
     second review is the check.
   - A review that fails the audit is a pre-check from that moment. This
