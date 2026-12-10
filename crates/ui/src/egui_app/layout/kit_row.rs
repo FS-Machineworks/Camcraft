@@ -103,6 +103,12 @@ fn with_book<R>(ui: &Ui, f: impl FnOnce(&mut Book, u64) -> R) -> R {
     })
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How often this thread handed the kit a hover text (the per-frame pin).
+    pub(super) static TIPS_HANDED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// How many rows the book holds now (the leak pin).
 #[cfg(test)]
 pub(super) fn book_len(ctx: &egui::Context) -> usize {
@@ -122,7 +128,10 @@ pub(super) fn book_hints(ctx: &egui::Context) -> Vec<Arc<str>> {
 /// left as the seam always laid them. Gives `add`'s answer and the control
 /// column's rect.
 pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
-    let key = ui.scope_id().with(("camcraft.form.row", label));
+    // The row's own slot in its ui, so two rows with the same label keep
+    // their own hints and height (#6472 pre-review).
+    let key = ui.next_auto_id().with(("camcraft.form.row", label));
+    let tip = tip.filter(|t| !t.is_empty());
     let (kept, tall, grown) = with_book(ui, |b, frame| match b.rows.get_mut(&key) {
         Some(e) => {
             e.seen = frame;
@@ -157,7 +166,12 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
     let start = layer_len(ui);
     let line = kit::row_height();
     let height = line.max(tall);
-    let tip = kept.as_deref().or(tip);
+    // The kit copies the hover text each time it gets one, so it gets one
+    // only while the pointer is on the row (the tooltip needs it) or while
+    // AccessKit reads the tree (the label's description needs it).
+    let row_rect = Rect::from_min_size(ui.cursor().min, egui::vec2(kit::dimension(ui.available_width()), height));
+    let wanted = start.is_some() || ui.rect_contains_pointer(row_rect);
+    let tip = kept.as_deref().or(tip).filter(|_| wanted);
     let (out, control, used) = kit::settings_form(ui, label_w, |ui| {
         let draw = |ui: &mut Ui| {
             kit::sized_row(ui, label, height, |ui| {
@@ -167,7 +181,11 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
             })
         };
         match tip {
-            Some(t) => kit::with_row_label_tooltip(ui, t, draw),
+            Some(t) => {
+                #[cfg(test)]
+                TIPS_HANDED.with(|n| n.set(n.get().saturating_add(1)));
+                kit::with_row_label_tooltip(ui, t, draw)
+            }
             None => draw(ui),
         }
     });
@@ -178,25 +196,18 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
     // it: the kit row clips its controls to its height, so the height is
     // kept for the next frame (one frame clips it; a discarded pass would
     // hand this frame's clicks to the controls a second time). A control that
-    // fills the height it gets grows at most MAX_GROWTH times; a row whose
-    // controls fit one line again goes back to the kit's height.
-    let grow = used > height + 0.5 && grown < MAX_GROWTH;
-    let back = tall > 0.0 && used <= line + 0.5;
-    if grow || back {
+    // fills the height it gets grows at most MAX_GROWTH times. The row
+    // centres its controls in its whole height, so the measure never drops
+    // under that height: a tall row keeps it while it stays on screen, and
+    // goes back to the kit's height when it leaves the screen for a frame.
+    if used > height + 0.5 && grown < MAX_GROWTH {
         with_book(ui, |b, frame| {
             let e = b.rows.entry(key).or_insert(Entry::new(frame));
             e.seen = frame;
-            if grow {
-                e.tall = used;
-                e.grown = e.grown.saturating_add(1);
-            } else {
-                e.tall = 0.0;
-                e.grown = 0;
-            }
+            e.tall = used;
+            e.grown = e.grown.saturating_add(1);
         });
-        if grow {
-            ui.ctx().request_repaint();
-        }
+        ui.ctx().request_repaint();
     }
     (out, control)
 }
@@ -258,6 +269,10 @@ fn link_names(ui: &Ui, start: usize, label: &str, control: Rect) {
 /// frame). False when no row was drawn yet this frame.
 pub(super) fn hint_last_row(ui: &Ui, help: &str) -> bool {
     let frame = ui.ctx().cumulative_frame_nr();
+    if help.is_empty() {
+        // An empty hint opens no tooltip and keeps no entry.
+        return true;
+    }
     let last: Option<(u64, Id)> = ui.ctx().data(|d| d.get_temp(last_row_id()));
     let Some((_, key)) = last.filter(|l| l.0 == frame) else {
         return false;

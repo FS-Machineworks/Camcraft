@@ -104,3 +104,133 @@ fn a_tall_control_gets_a_row_that_holds_it() {
     assert!(notes.height() > solidcraft_ui_kit::row_height(), "the field is taller than one row: {notes:?}");
     assert!(after.top() >= notes.bottom() - 0.5, "the next line starts under the whole field: {notes:?} {after:?}");
 }
+
+#[derive(Default)]
+struct Hints {
+    later: bool,
+    second: bool,
+}
+
+fn description(h: &Harness<'_, Hints>, label: &str) -> Option<String> {
+    h.get_by_role_and_label(Role::Label, label).accesskit_node().description()
+}
+
+/// A row with its own help and a hint after it, or with two hints after
+/// it, shows every text on its label's hover (the label showed every
+/// tooltip before #5962); a hint no longer given leaves the label.
+#[test]
+fn every_hint_reaches_the_label_and_a_dropped_hint_leaves_it() {
+    let mut h = Harness::builder().with_size(egui::Vec2::new(480.0, 160.0)).build_ui_state(
+        |ui, s: &mut Hints| {
+            super::super::prop_row_hint(ui, "Feed per tooth", "Own help.", |ui| ui.label("0.05"));
+            if s.later {
+                super::super::hint(ui, "Later hint.");
+            }
+            super::super::prop_row(ui, "Stepover", |ui| ui.label("40 %"));
+            super::super::hint(ui, "First hint.");
+            if s.second {
+                super::super::hint(ui, "Second hint.");
+            }
+        },
+        Hints { later: true, second: true },
+    );
+    h.run();
+    h.run_steps(2);
+    let feed = description(&h, "Feed per tooth").unwrap_or_default();
+    assert!(feed.contains("Own help.") && feed.contains("Later hint."), "help and later hint: {feed}");
+    let step = description(&h, "Stepover").unwrap_or_default();
+    assert!(step.contains("First hint.") && step.contains("Second hint."), "both hints: {step}");
+    h.state_mut().later = false;
+    h.state_mut().second = false;
+    h.run_steps(3);
+    assert_eq!(description(&h, "Feed per tooth").as_deref(), Some("Own help."), "the dropped hint leaves the label");
+    assert_eq!(description(&h, "Stepover").as_deref(), Some("First hint."), "the dropped second hint leaves the label");
+}
+
+/// Two rows with the same label keep their own hints (#6472 pre-review).
+#[test]
+fn two_rows_with_one_label_keep_their_own_hints() {
+    let mut h = Harness::builder().with_size(egui::Vec2::new(480.0, 160.0)).build_ui(|ui| {
+        super::super::prop_row(ui, "Offset", |ui| ui.label("1.0"));
+        super::super::hint(ui, "The first offset.");
+        super::super::prop_row(ui, "Offset", |ui| ui.label("2.0"));
+        super::super::hint(ui, "The second offset.");
+    });
+    h.run();
+    h.run_steps(2);
+    let mut seen: Vec<String> = h
+        .root()
+        .children_recursive()
+        .filter(|n| n.accesskit_node().role() == Role::Label && n.accesskit_node().value().as_deref() == Some("Offset"))
+        .filter_map(|n| n.accesskit_node().description())
+        .collect();
+    seen.sort();
+    assert_eq!(seen, vec!["The first offset.".to_owned(), "The second offset.".to_owned()]);
+}
+
+/// An empty hint opens no tooltip and keeps no entry.
+#[test]
+fn an_empty_hint_keeps_nothing() {
+    let mut h = Harness::builder().with_size(egui::Vec2::new(480.0, 120.0)).build_ui(|ui| {
+        super::super::prop_row(ui, "Coolant", |ui| ui.label("Flood"));
+        super::super::hint(ui, "");
+        super::super::prop_row_hint(ui, "Spindle", "", |ui| ui.label("S1"));
+    });
+    h.run();
+    h.run_steps(2);
+    assert_eq!(super::book_len(&h.ctx), 0, "no entry for an empty hint");
+    for row in ["Coolant", "Spindle"] {
+        let d = h.get_by_role_and_label(Role::Label, row).accesskit_node().description();
+        assert!(d.as_deref().is_none_or(|d| d == row), "{row} has no empty tooltip: {d:?}");
+    }
+}
+
+/// A control that fills whatever height it gets grows its row at most
+/// twice, and a tall row goes back to the kit's height when it left the
+/// screen and comes back with a one-line control.
+#[test]
+fn a_filling_control_grows_twice_and_a_tall_row_resets_off_screen() {
+    let line = solidcraft_ui_kit::row_height();
+    // 0: a filling control; 1: off screen; 2: a one-line control.
+    let mut h = Harness::builder().with_size(egui::Vec2::new(480.0, 600.0)).build_ui_state(
+        |ui, phase: &mut u8| {
+            if *phase != 1 {
+                let fill = *phase == 0;
+                super::super::prop_row(ui, "Notes", |ui| {
+                    let h = if fill { ui.available_height() + 10.0 } else { 12.0 };
+                    ui.allocate_space(egui::vec2(20.0, h));
+                });
+            }
+            ui.label("After the notes");
+        },
+        0,
+    );
+    h.run();
+    h.run_steps(4);
+    let top = h.get_by_role_and_label(Role::Label, "After the notes").rect().top();
+    assert!(top < line + 2.0 * 10.0 + 20.0, "two growths of 10 at most: top {top}");
+    assert!(top > line + 10.0, "the row grew: top {top}");
+    *h.state_mut() = 1;
+    h.run_steps(3);
+    *h.state_mut() = 2;
+    h.run_steps(3);
+    let back = h.get_by_role_and_label(Role::Label, "After the notes").rect().top();
+    assert!(back < line + 10.0, "the row is back at the kit's height: top {back}");
+}
+
+/// The kit copies a hover text each time it gets one, so with no pointer
+/// on a row and no AccessKit reader, no row hands it one.
+#[test]
+fn no_hover_text_is_handed_over_without_a_pointer_or_a_reader() {
+    let ctx = egui::Context::default();
+    super::TIPS_HANDED.with(|n| n.set(0));
+    for _ in 0..5 {
+        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            super::super::prop_row_hint(ui, "Feed per tooth", "Own help.", |ui| ui.label("0.05"));
+            super::super::prop_row(ui, "Stepover", |ui| ui.label("40 %"));
+            super::super::hint(ui, "A later hint.");
+        });
+        out.drop_without_applying_deltas();
+    }
+    assert_eq!(super::TIPS_HANDED.with(std::cell::Cell::get), 0, "no hover text copied over 5 still frames");
+}
