@@ -13,8 +13,6 @@
 //! spiral's helix emission), app::operation (the RotaryFlow arm),
 //! app::posting, post::post (tormach.cps turning A).
 
-mod common;
-
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{Move, MoveKind};
@@ -25,7 +23,7 @@ use camcraft_app::multiaxis::RotaryLinkStyle;
 use camcraft_app::operation::{self, FeatureSel, GeoSel, OpParams, OpStatus, SrcRef};
 use camcraft_app::posting;
 use camcraft_app::schema::PostRef;
-use common::rotary_bar::{self, Kind};
+use crate::common::rotary_bar::{self, Kind};
 
 /// Every link style the band can ride.
 const STYLES: [(&str, RotaryLinkStyle); 3] = [
