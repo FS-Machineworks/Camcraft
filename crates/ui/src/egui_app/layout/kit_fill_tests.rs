@@ -1,0 +1,135 @@
+//! #5962 slice 2: the seam's fields fill a kit row's control column, the
+//! row runs left to right, and the other controls of a row keep their room.
+//! Provenance: our own tests over the seam's kit row adapter.
+
+use camcraft_app::units::Unit;
+use egui::accesskit::Role;
+use egui::{Rect, Vec2};
+use egui_kittest::kittest::{NodeT, Queryable};
+
+use crate::egui_app::fields;
+use crate::egui_app::test_harness::Harness;
+
+const PANE: Vec2 = Vec2::new(600.0, 200.0);
+
+#[derive(Default)]
+struct Form {
+    value: f64,
+    text: String,
+    auto: bool,
+    gone: bool,
+    pane: Option<Rect>,
+}
+
+fn pane(h: &Harness<'_, Form>) -> Rect {
+    h.state().pane.unwrap_or(Rect::NOTHING)
+}
+
+/// A field alone in a row fills the control column, a text row as well;
+/// a field outside a kit row keeps its own width; a row with one field
+/// keeps no measure. Typing in the kit text field still edits the text.
+#[test]
+fn a_lone_field_fills_the_control_column() {
+    let mut h = Harness::builder().with_size(PANE).build_ui_state(
+        |ui, f: &mut Form| {
+            f.pane = Some(ui.max_rect());
+            super::super::prop_row(ui, "Stepdown", |ui| fields::num(ui, Unit::Millimeters, &mut f.value));
+            super::super::text_row(ui, "Vendor", &mut f.text, "kit_fill_vendor", 120.0);
+            ui.horizontal(|ui| fields::num_named(ui, Unit::Millimeters, &mut f.value, "Loose"));
+        },
+        Form::default(),
+    );
+    h.run();
+    let right = pane(&h).right();
+    for name in ["Stepdown", "Vendor"] {
+        let r = h.get_by_label(name).rect();
+        assert!((r.right() - right).abs() <= 2.0, "{name} {r:?} reaches the column's end {right}");
+        assert!(r.width() > super::super::CTRL_W * 2.0, "{name} {r:?} fills half of a 600-point row");
+    }
+    let loose = h.get_by_label("Loose").rect();
+    assert!((loose.width() - super::super::CTRL_W).abs() <= 1.0, "outside a kit row the field keeps CTRL_W: {loose:?}");
+    assert_eq!(super::book_len(&h.ctx), 0, "a row with one field keeps no measure");
+    h.get_by_role_and_label(Role::TextInput, "Vendor").click();
+    h.run();
+    h.get_by_role_and_label(Role::TextInput, "Vendor").type_text("Acme");
+    h.run();
+    assert_eq!(h.state().text, "Acme", "the kit text field edits the row's text");
+}
+
+/// The row runs left to right in the order the page draws (the kit's and
+/// the Tab order): a toggle drawn first sits left of its field, and the
+/// field takes only the room left, inside the pane.
+#[test]
+fn controls_run_left_to_right_in_draw_order() {
+    let mut h = Harness::builder().with_size(PANE).build_ui_state(
+        |ui, f: &mut Form| {
+            f.pane = Some(ui.max_rect());
+            super::super::prop_row(ui, "Feed per tooth", |ui| {
+                ui.checkbox(&mut f.auto, "Auto");
+                fields::num(ui, Unit::Millimeters, &mut f.value);
+            });
+        },
+        Form::default(),
+    );
+    // The first frame has no measure: the field takes only the room left.
+    h.step();
+    let first = h.get_by_label("Feed per tooth").rect();
+    assert!(first.right() <= pane(&h).right() + 0.5, "on the first frame the field {first:?} stays in the pane");
+    h.run();
+    let toggle = h.get_by_role_and_label(Role::CheckBox, "Auto").rect();
+    let field = h.get_by_label("Feed per tooth").rect();
+    assert!(toggle.right() <= field.left(), "the toggle {toggle:?} sits left of the field {field:?}");
+    assert!(field.right() <= pane(&h).right() + 0.5, "the field {field:?} stays in the pane");
+}
+
+/// A field drawn before another control leaves that control its room
+/// from the next frame on, and the row settles (no repaint each frame).
+/// The measure goes when the row is gone.
+#[test]
+fn a_field_before_another_control_leaves_it_its_room() {
+    let mut h = Harness::builder().with_size(PANE).build_ui_state(
+        |ui, f: &mut Form| {
+            f.pane = Some(ui.max_rect());
+            if !f.gone {
+                super::super::prop_row(ui, "Clearance", |ui| {
+                    fields::num(ui, Unit::Millimeters, &mut f.value);
+                    let _ = ui.button("Pick");
+                });
+            }
+        },
+        Form::default(),
+    );
+    // `run` fails when the row asks for a repaint on every frame.
+    h.run();
+    let field = h.get_by_label("Clearance").rect();
+    let pick = h.get_by_role_and_label(Role::Button, "Pick").rect();
+    assert!(pick.right() <= pane(&h).right() + 0.5, "the button {pick:?} stays in the pane");
+    assert!(field.right() <= pick.left(), "the field {field:?} ends before the button {pick:?}");
+    assert!(field.width() > super::super::CTRL_W, "the field fills the rest of the column: {field:?}");
+    assert_eq!(super::book_len(&h.ctx), 1, "the mixed row keeps its measure");
+    h.state_mut().gone = true;
+    h.run();
+    assert_eq!(super::book_len(&h.ctx), 0, "the measure of a row that is gone is dropped");
+}
+
+/// Two fields of one row share the room the other controls leave.
+#[test]
+fn two_fields_share_the_column() {
+    let mut h = Harness::builder().with_size(PANE).build_ui_state(
+        |ui, f: &mut Form| {
+            f.pane = Some(ui.max_rect());
+            super::super::prop_row(ui, "Point", |ui| {
+                fields::num_narrow(ui, Unit::Millimeters, &mut f.value);
+                fields::num_narrow(ui, Unit::Millimeters, &mut f.value);
+                let _ = ui.button("Pick");
+            });
+        },
+        Form::default(),
+    );
+    h.run();
+    let fields: Vec<Rect> = h.query_all_by_role(Role::SpinButton).map(|n| n.rect()).collect();
+    let pick = h.get_by_role_and_label(Role::Button, "Pick").rect();
+    assert_eq!(fields.len(), 2, "two number fields: {fields:?}");
+    assert!((fields[0].width() - fields[1].width()).abs() <= 1.0, "equal shares: {fields:?}");
+    assert!(fields[1].right() <= pick.left() && pick.right() <= pane(&h).right() + 0.5, "{fields:?} {pick:?}");
+}

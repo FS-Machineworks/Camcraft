@@ -112,8 +112,8 @@ pub(crate) fn rows(ui: &mut Ui, state: &mut State) {
     row(ui, PRESET, Some(help), |ui| {
         layout::prop_row_hint(ui, PRESET, help, |ui| {
             let active = QualityPreset::active(state.effects());
-            // The row lays out right to left, so the reversed list reads Performance first.
-            for preset in QualityPreset::ALL.into_iter().rev() {
+            // The row lays out left to right (#5962): Performance first.
+            for preset in QualityPreset::ALL {
                 if ui.radio(active == Some(preset), preset.label()).on_hover_text(preset.tooltip()).clicked() {
                     preset.apply(state);
                     kept = true;
