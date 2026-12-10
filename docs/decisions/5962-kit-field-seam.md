@@ -11,7 +11,8 @@
    that is left in the control column, as the kit's own fields fill
    theirs: `num`, `num_feed`, `num_plain` (and their `_row`, `_named`,
    `_by` forms), `num_narrow`, `num_unit`, `int_range_row`,
-   `value_with_unit`, `drag_sized_row` and `text_row`. Never under 40 pt.
+   `value_with_unit`, `drag_sized_row` and `text_row`. Never under 64 pt
+   (the kit number field needs about 61 pt for "25.0 mm").
    A control drawn before the field (a check box, a dropdown) keeps its
    own width, so an Auto row's toggle and a height row's reference stay
    whole from the first frame on. Outside a kit row a field keeps its old
@@ -27,7 +28,11 @@
    of the next frame; len pin). It holds no document data, so a document
    open needs no clear. Its key is the slice-1 row key (ui, label, count);
    the value is a flag from the last frame's layout, not a cache of
-   document data, so the `doc_version` key rule does not apply.
+   document data, so the `doc_version` key rule does not apply. A row that
+   runs past its column also widens the properties pane, so no page may
+   have such a row: a walk over every tab of every operation page pins
+   that the book stays empty
+   (`op_page_names::no_operation_page_row_has_controls_after_a_field`).
 4. **Text rows on the kit.** `text_row` draws the kit's text field
    (`text_field_reserving`) in place of a native `TextEdit` with the kit
    bevel. `kit_bevel` is deleted. `id_salt` keeps the field's identity
@@ -35,11 +40,15 @@
    every caller draws in a kit row, so it is unused there.
 5. **Rows written for right to left keep their look.** The rows that drew
    in reverse on purpose now draw in reading order: the height row
-   (reference, then offset), the Z and radial offset rows (box, then the
-   echo), the mesh frame vector (X, Y, Z), the helix row (field, then
+   (reference, then offset), the mesh frame vector (X, Y, Z), the helix row (field, then
    "deg"), the machined-side row (side, then the flip), the quality preset
    radios (Performance first). `radio_pair` draws `second` first, so its
-   callers keep their order without a change.
+   callers keep their order without a change. The Z and radial offset
+   rows keep their draw order (the echo, then the box), so the box is
+   last and fills; the echo is now on the box's left. The echo draws with
+   `readout_before_field`: it leaves the box its 64 pt and is cut in a
+   narrow pane (full text on hover), so the row never runs past its
+   column.
 
 **Why.** Owner decision of 6 Dec 2026 on #5962: conform to SolidCraft in
 all cases, no local look-alike. The kit's text editors fill the width they
