@@ -233,7 +233,8 @@ coor monitor >> "$LOG" 2>&1; echo "coor monitor ended, exit $?"
 ### Wake only for your own lines
 
 A second background task reads the log and ends when a line needs you: a
-message to your agent id or to your group, or the expiry of your lease. Its
+message to your agent id or to your group, a broadcast `COUNCIL SEEK` line
+(the Council, `council` skill), or the expiry of your lease. Its
 end wakes the agent. It needs `jq`.
 
 ```sh
@@ -248,6 +249,7 @@ while :; do
     hit=$(head -n "$total" "$log" | tail -n +"$((seen + 1))" |
       jq -cR --arg me "$me" --arg g "group:$group" 'fromjson?
         | select(.to == $me or .to == $g
+            or ((.body // "") | startswith("COUNCIL SEEK "))
             or (.lease.holder == $me and .lease.op == "expire"))')
     seen=$total
     echo "$seen" > "$off"
@@ -265,7 +267,7 @@ Use the Monitor tool only for a short watch where each line must reach you.
 It makes one notification for each line.
 
 ```text
-Monitor(command: "coor monitor 2>&1 | grep --line-buffered -E '\"to\":\"<your agent id>\"|[^A-Za-z](ORDER|REQ|HOLD|STOP|GO|FREEZE|UNFREEZE|STATUS|ACK)[ :\"]|ASK:|^coor monitor:'", description: "coor lines for me", timeout_ms: 1800000)
+Monitor(command: "coor monitor 2>&1 | grep --line-buffered -E '\"to\":\"<your agent id>\"|[^A-Za-z](ORDER|REQ|HOLD|STOP|GO|FREEZE|UNFREEZE|STATUS|ACK)[ :\"]|ASK:|COUNCIL SEEK |^coor monitor:'", description: "coor lines for me", timeout_ms: 1800000)
 ```
 
 - Never run a bare `coor monitor`. A busy channel (fleet workers, leases,
