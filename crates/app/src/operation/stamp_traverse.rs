@@ -16,7 +16,8 @@ pub(super) fn write(world: &World, setup: Option<&str>, params: &OpParams, h: &m
     }
     // #5766: an upright drill's hole-to-hole rapid at its R plane is
     // re-read against the program ahead now; only drill caches read Stale.
-    if super::super::clearance_stock::reread_under_plane(params) && !super::skip_r_plane_salt() {
+    // Not `reread_under_plane`: #5837 adds 3D Finish there, with its own salt.
+    if matches!(params, OpParams::Drill { cross, .. } if cross.is_empty()) && !super::skip_r_plane_salt() {
         h.write(b"drill-r-plane-prior-5766");
     }
     // #6021: a swarf ruled pose is stated only with its flank proved.
