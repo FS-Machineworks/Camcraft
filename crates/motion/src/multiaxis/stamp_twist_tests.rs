@@ -147,17 +147,21 @@ fn the_column_proof_covers_the_stretch_before_its_first_sample() {
 #[test]
 fn every_pose_of_a_twisted_region_answers_to_the_column_proof() {
     // #6023 quick pass, item 2: the hold, the fallback and the facet
-    // ruling read `pose_clear`. On a developable region it is the
-    // half-radius proof, which passes this fixture (its samples miss
-    // Q); on a twisted region it is the column proof, which refuses.
+    // ruling read `pose_clear`. Since #6021 it is the every-point column
+    // proof on a developable region and on a twisted one alike: neither
+    // rests on the half-radius samples, which miss Q on this fixture.
     let (facets, boxes) = first_stretch_fixture();
     let mesh = Mesh::new(&facets, &boxes);
     let twist = [Some([0.0, 0.0, 1.0])];
     let c = p(0.0, 0.0, 0.0);
     let developable = Ruled { dir: p(0.0, 1.0, 0.0), ruled: &[], twist: &[], tol: TOL };
     let twisted = Ruled { twist: &twist, ..developable };
-    assert!(pose_clear(c, [0.0, 0.0, 1.0], R, developable, &mesh), "the developable proof changed");
+    assert!(!pose_clear(c, [0.0, 0.0, 1.0], R, developable, &mesh), "a developable region's pose rested on the half-radius samples");
     assert!(!pose_clear(c, [0.0, 0.0, 1.0], R, twisted, &mesh), "a twisted region's pose rested on the half-radius samples");
+    // With the rim point gone the same column is in air on both.
+    let (far, far_boxes) = (&facets[1..], &boxes[1..]);
+    let air = Mesh::new(far, far_boxes);
+    assert!(pose_clear(c, [0.0, 0.0, 1.0], R, developable, &air) && pose_clear(c, [0.0, 0.0, 1.0], R, twisted, &air));
 }
 
 #[test]

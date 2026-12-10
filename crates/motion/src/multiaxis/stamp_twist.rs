@@ -23,15 +23,15 @@
 //! surfaces", Computer-Aided Design 27, 1995; Redonnet, Rubio, Dessein,
 //! "Side milling of ruled surfaces: optimum positioning of the milling
 //! cutter and calculation of interference", International Journal of
-//! Advanced Manufacturing Technology 14, 1998). The lift ladder and the
-//! sampled-column proof are our own design notes, on this codebase's
-//! own flank sweep. No vendor material consulted.
+//! Advanced Manufacturing Technology 14, 1998). The lift ladder is our
+//! own design notes, on this codebase's own flank proof. No vendor
+//! material consulted.
 
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
 use super::stamp::Station;
-use super::stamp_link::{flank_clear, flank_floor, ruled_sign, SIN_MIN};
+use super::stamp_link::{flank_clear, ruled_sign, SIN_MIN};
 use super::stamp_pose::{Mesh, Ruled};
 
 /// The lifts tried, degrees off the ruling toward the contact normal,
@@ -39,53 +39,22 @@ use super::stamp_pose::{Mesh, Ruled};
 /// with the blade (the ten-degree band of [`SIN_MIN`]).
 pub(super) const LIFTS_DEG: [f64; 9] = [0.0, 0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 7.5, 10.0];
 
-/// The share of the plan's tolerance the SAMPLES of the flank proof
-/// may spend; the rest is the sampling's own ([`column_clear`]).
-const PROOF_SHARE: f64 = 0.5;
-
 /// The flank proof of a twisted pose: the whole column from the ball
-/// centre `c` along `a` stands at least `r - tol` from every facet,
-/// not only its samples. Two samples `h` apart that both stand `m`
-/// from a point leave every point of the segment between them at
-/// least `sqrt(m^2 - h^2/4)` from it (the two spheres of radius `m`
-/// cover the capsule of that radius), so samples floored at `m = r -
-/// tol/2` and stepped at `h = 2 sqrt(m^2 - (r - tol)^2)` prove the
-/// column to the tolerance. The half-radius step of [`flank_clear`]
-/// alone lets a rim edge stand `r(1 - cos(asin(1/4)))` - three hundredths
-/// of the radius - inside the flank between two samples. A zero
-/// tolerance has no such step and fails closed.
-///
-/// The first stretch `(0, h/2]` is proved by the strict lead sample at
-/// `h/2` together with the ball centre itself: the plan's ball stands
-/// at least `r - tol` from the part at `c`, and the squared distance
-/// from a point to the column is a parabola in `s` with unit
-/// curvature, so with `(h/2)^2 = m^2 - (r - tol)^2` its least value on
-/// `[0, h/2]` is at `s = 0` (#6023 quick pass: without the lead sample
-/// a rim point stood `0.063 mm` inside the flank at `r = 3`, `tol =
-/// 0.05`, between the centre and the first sample).
+/// centre `c` along `a` stands at least `r - tol` from every facet at
+/// EVERY point, not only at samples - the dense proof of
+/// [`flank_clear`] (`stamp_flank`, #6021), which halves a span until
+/// the nearest-point bound holds the floor, and fails closed on a spent
+/// budget, a NaN read or a non-unit axis.
 pub(super) fn column_clear(c: Point3, a: [f64; 3], r: f64, tol: f64, mesh: &Mesh) -> bool {
-    let tol = tol.max(0.0);
-    let goal = (r - tol).max(1e-6);
-    let min = (r - tol * PROOF_SHARE).max(1e-6);
-    let step = 2.0 * (min * min - goal * goal).max(0.0).sqrt();
-    if !(step.is_finite() && step > 0.0) {
-        return false;
-    }
-    flank_floor(c, a, r, min, step.min(r * 0.5), true, mesh.facets, mesh.boxes, &mesh.bounds)
+    flank_clear(c, a, r, tol, mesh.facets, mesh.boxes, &mesh.bounds)
 }
 
-/// The flank proof of any pose a swarf station states (#6023 quick
-/// pass): on a region that holds a twisted ruling, the hold, the lean
-/// law's fallback and the facet-plane ruling answer to the same column
-/// proof as the twisted pose ([`column_clear`]), so no station of a
-/// twisted program rests on the half-radius samples alone. A
-/// developable region keeps [`flank_clear`] unchanged.
+/// The flank proof of any pose a swarf station states: the ruled pose,
+/// the hold, the lean law's fallback and the facet-plane ruling answer
+/// to the same every-point column proof as the twisted pose
+/// ([`column_clear`]), on a developable region and on a twisted one.
 pub(super) fn pose_clear(c: Point3, a: [f64; 3], r: f64, rl: Ruled, mesh: &Mesh) -> bool {
-    if rl.twist.is_empty() {
-        flank_clear(c, a, r, rl.tol, mesh.facets, mesh.boxes, &mesh.bounds)
-    } else {
-        column_clear(c, a, r, rl.tol, mesh)
-    }
+    column_clear(c, a, r, rl.tol, mesh)
 }
 
 /// A ruling this far off level is signed by its own slope (up, never
