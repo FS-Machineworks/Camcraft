@@ -273,7 +273,9 @@ fn ring_to_ring_auto_dive_rapids_to_plunge_height_and_zero_feeds_from_hop() {
     for (pass, stay_limit) in [(Link::Retract, None), (Link::Clearance, None), (Link::KeepDown, Some(1.0))] {
         let mut p = contour_params(FeedStart::Auto);
         p.links.pass = pass;
-        p.links.max_stay_down = stay_limit;
+        if let Some(lim) = stay_limit {
+            p.links.max_stay_down = lim;
+        }
         p.links.approach.plunge_height = 2.0;
         let t = contour(&two_rects(), &p).expect("two closed rings auto");
         let pl = plunges(&t);
