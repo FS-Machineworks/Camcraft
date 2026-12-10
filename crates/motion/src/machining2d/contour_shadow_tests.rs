@@ -255,7 +255,7 @@ fn indexed_section_flat_bounds_empty_and_unread_precedence() {
         Point2::new(5.0, 5.0),   // interior
         Point2::new(12.0, 5.0),  // outside
     ];
-    for &need in &[-1.0, 0.0, 1.5] {
+    for &need in &[-1.0_f64, 0.0, 1.5] {
         let need2 = need.max(0.0) * need.max(0.0);
         for &p in &probes {
             assert_eq!(flat.clear(&[p], need), super::super::clear_of(&region, &[p], need2));
