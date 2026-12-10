@@ -102,7 +102,7 @@ impl IndexedSection {
                     }
                     let mut inside = false;
                     for s in &self.segs {
-                        if p.y >= s.y0 && p.y < s.y1 && p.x < s.x1 {
+                        if p.y >= s.y0 && p.y < s.y1 {
                             let x_at = s.a.x + (p.y - s.a.y) * (s.b.x - s.a.x) / (s.b.y - s.a.y);
                             if p.x < x_at {
                                 inside = !inside;
@@ -242,7 +242,7 @@ impl SegGrid {
         let mut inside = false;
         for &si in &self.slab_segs[self.slab_offsets[yb]..self.slab_offsets[yb + 1]] {
             let s = &segs[si];
-            if p.y >= s.y0 && p.y < s.y1 && p.x < s.x1 {
+            if p.y >= s.y0 && p.y < s.y1 {
                 let x_at = s.a.x + (p.y - s.a.y) * (s.b.x - s.a.x) / (s.b.y - s.a.y);
                 if p.x < x_at {
                     inside = !inside;

@@ -81,17 +81,44 @@ fn filleted_overhang_mesh(n_u: usize, n_v: usize) -> Vec<Triangle> {
 
 #[test]
 fn shadow_index_matches_shadow_above_across_heights_straddles_and_slivers() {
-    // 30 * 20 * 2 = 1,200+ down-facing tris -> grid has > 140 cells so a
-    // full-span triangle is guaranteed to populate `idx.large`.
-    let mut facets = filleted_overhang_mesh(30, 20);
+    let heights = [5.0, 11.999999, 12.0, 15.5, 19.0, 22.0, 28.0, 31.0];
+    let radii = [0.0, 1.5, 6.0];
+
+    // Pass 1 (grid-only, no spanning triangle in `large`): every veto under or
+    // beside the curved shelf must come from the 2D uniform grid cells.
+    let base = filleted_overhang_mesh(30, 20);
+    let mut grid_idx = ShadowIndex::new(&base);
+    assert!(grid_idx.large.is_empty(), "base mesh must route through grid cells, not large");
+    let shelf_probes = [
+        Point2::new(30.0, 48.0), // directly under curved shelf
+        Point2::new(30.0, 58.0), // 2 mm outside shelf
+        Point2::new(30.0, 65.0), // 9 mm outside shelf
+    ];
+    for &z in &heights {
+        let ref_region = shadow_above(&base, z).expect("shadow_above base");
+        for &r in &radii {
+            let need2 = r * r;
+            for &p in &shelf_probes {
+                let want = super::super::clear_of(&ref_region, &[p], need2);
+                let got = grid_idx.clear(&[p], z, r);
+                assert_eq!(
+                    got, want,
+                    "grid mismatch at z={z}, r={r}, p=({}, {}): got={got}, want={want}",
+                    p.x, p.y
+                );
+            }
+        }
+    }
+
+    // Pass 2 (`large` overflow + sub-nanometer sliver): 30 * 20 * 2 = 1,200+
+    // down-facing tris -> grid has > 140 cells so a full-span triangle populates `large`.
+    let mut facets = base;
     facets.push(tri([-20.0, -20.0, 28.0], [-20.0, 110.0, 28.0], [110.0, 110.0, 28.0]));
     facets.push(tri([100.0, 100.0, 20.0], [100.0, 110.0, 20.0], [100.0 + 1e-8, 105.0, 20.0]));
 
     let mut idx = ShadowIndex::new(&facets);
     assert!(!idx.large.is_empty(), "spanning triangle must exercise ShadowIndex.large");
 
-    let heights = [5.0, 11.999999, 12.0, 15.5, 19.0, 22.0, 28.0, 31.0];
-    let radii = [0.0, 1.5, 6.0];
     let probe_pts = [
         Point2::new(30.0, 48.0),   // directly under curved shelf
         Point2::new(30.0, 58.0),   // 2 mm outside shelf

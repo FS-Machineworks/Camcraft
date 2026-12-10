@@ -7,8 +7,8 @@
 //! so hull-boundary points are conservatively vetoed). Building one 2D uniform-grid
 //! index over the part's down-facing triangles (`n.z < 0`) avoids re-running
 //! `slice::shadow_above` (`Region::union_all` / Clipper2) at every flank-probe Z
-//! height while matching its 1 nm quantized convex-hull sliver filter and
-//! clearance decisions for every `need > 0`.
+//! height; it agrees with `slice::shadow_above` except within about 1 um of `need`
+//! (inside `LEGAL_SLACK`), and keeps sub-grid sliver tips the Clipper2 union drops.
 //!
 //! Provenance: textbook uniform 2D grid broad-phase, Sutherland-Hodgman
 //! half-space clipping, Andrew's monotone chain on the 1 nm integer grid, and
