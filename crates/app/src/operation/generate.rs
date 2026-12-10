@@ -719,7 +719,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     |s| frame.as_ref().map_or_else(|| s.to_vec(), |f| f.local_facets(s)),
                 )
             };
-            let cp = ContourParams {
+            let mut cp = ContourParams {
                 tool_diameter: d,
                 stock_to_leave: *stock_to_leave,
                 clearance_z: hl.clearance,
@@ -743,12 +743,32 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 picks: picks.clone(),
                 stock_footprint,
             };
-            let (region, path) = if let Some(plan_res) = sketch_contour.take() {
+            // #5611: a tab is as thick in the stock as the Tab height says.
+            // Under the stock's bottom the kernel's `bottom_z + tab_height`
+            // took the break-through out of the tab (`tab_stock`). Upright
+            // frames only: a tilted plane's bottom is not a world-Z height.
+            let tab_bottom = cp.bottom_z;
+            let tab_under = super::tab_stock::under(
+                cp.tab_count,
+                cp.tab_height,
+                tab_bottom,
+                if frame.is_none() { stock_aabb.map(|(lo, _)| lo.z) } else { None },
+            );
+            cp.tab_height += tab_under;
+            let cp = cp;
+            // #5611 review: only a closed loop carries tabs; an open run cuts
+            // none (`contour_along_chain`). Each way into this arm says whether
+            // its closed loops cut a tab, read from the path it generated
+            // (#5653 review: not from the loops picked), and the note below is
+            // the path's, not the parameters'.
+            let tabs_cut;
+            let (region, mut path) = if let Some(plan_res) = sketch_contour.take() {
+                let plan = plan_res?;
                 let mut carry = |reach: &Region, candidate: &Toolpath| -> Option<f64> {
                     carry_need!(reach, candidate)
                 };
-                let (reg, path, mat_top) = super::contour_sketch::generate_plan(
-                    plan_res?,
+                let (reg, path, mat_top, cut_tabs) = super::contour_sketch::generate_plan(
+                    plan,
                     &cp,
                     *side,
                     *climb,
@@ -758,9 +778,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     avoid_spec.as_ref(),
                     &mut carry,
                 )?;
+                tabs_cut = cut_tabs;
                 lk.approach.material_top = mat_top;
                 (reg, path)
             } else if contour_open {
+                tabs_cut = false;
                 // The open boundary replaces the selection's own path:
                 // the selection's area only says which side is Inside,
                 // and is what the verify keeps the tool out of.
@@ -884,6 +906,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         }
                         Err(e) => return Err(e),
                     };
+                    // The rings alone: the runs join the path below.
+                    tabs_cut = super::tab_stock::cuts_tabs(&path, &cp);
                     // #1777: a run on a part is cut on its air side, read
                     // from the part's sections; Side applies to rings only.
                     let cut = |f: &[Triangle], b: &[std::ops::Range<usize>], z: f64| match super::material::section(f, b, z) {
@@ -1041,9 +1065,15 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         lk = cp.links;
                         (path, _) = run(&cp)?;
                     }
+                    tabs_cut = super::tab_stock::cuts_tabs(&path, &cp);
                     (region, path)
                 }
             } };
+            path.notes.extend(if tabs_cut {
+                super::tab_stock::note(tab_under, *tab_height, tab_bottom, unit)
+            } else {
+                super::tab_stock::none_cut(*tab_count, *tab_height)
+            });
             (region, path)
         }
         OpParams::Pocket {
