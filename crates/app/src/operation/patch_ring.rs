@@ -35,7 +35,7 @@ mod tests {
     use super::*;
 
     fn bowtie() -> Vec<Point2> {
-        [(0.0, 0.0), (10.0, 10.0), (10.0, 0.0), (0.0, 10.0)].iter().map(|&(x, y)| Point2::new(x, y)).collect()
+        [(0.0, 0.0), (10.0, 10.0), (10.0, 0.0), (0.0, 40.0)].iter().map(|&(x, y)| Point2::new(x, y)).collect()
     }
 
     /// Without the band check this outline got the band's text and a click
