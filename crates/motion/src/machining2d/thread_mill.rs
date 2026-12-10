@@ -256,7 +256,10 @@ impl ThreadParams {
                     x.xy.y
                 ));
             }
-            return Ok(());
+            // #987: the lead arcs keep the form of the lead they ride.
+            let depths = self.passes.depths(h, self.infeed);
+            let lead = super::boss_lead_refusal(self.form, self.pitch, self.passes.starts, self.tool_diameter, x.xy, x.radius, &depths);
+            return lead.map_or(Ok(()), at);
         }
         if x.stepped {
             return at(format!(

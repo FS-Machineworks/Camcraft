@@ -12,7 +12,7 @@ const R: f64 = 5.0;
 const TOP: f64 = 0.0;
 const FLOOR: f64 = -6.0;
 
-fn params(rows: u32, external: bool, hand: ThreadHand, climb: bool) -> ThreadParams {
+pub(super) fn params(rows: u32, external: bool, hand: ThreadHand, climb: bool) -> ThreadParams {
     ThreadParams {
         through_run: None,
         holes: vec![ThreadHole { xy: Point2::new(10.0, 20.0), radius: R, top_z: TOP, floor_z: FLOOR, stepped: false, through: false }],

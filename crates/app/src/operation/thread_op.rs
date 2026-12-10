@@ -100,7 +100,13 @@ pub fn door(tool: &Tool, params: &OpParams) -> Option<String> {
     if let Some(why) = passes.refusal(Some(h), *infeed) {
         return Some(why);
     }
-    no_air(Some(h)).or_else(|| super::thread_r_plane::door(*top_z, holes, *external))
+    no_air(Some(h)).or_else(|| super::thread_r_plane::door(*top_z, holes, *external)).or_else(|| {
+        // #987: the kernel's flank law of the lead arcs beside a boss.
+        let depths = if *external { passes.depths(h, *infeed) } else { Vec::new() };
+        holes.iter().filter(|_| *external).find_map(|x| {
+            machining2d::boss_lead_refusal(tool.thread_form, pitch, passes.starts, tool.diameter, x.xy, x.radius, &depths)
+        })
+    })
 }
 
 /// The kernel's parameters for this operation and tool, heights
@@ -303,7 +309,7 @@ mod tests {
         Hole { xy: Point2::new(5.0, 5.0), radius, entry_z: 0.0, floor_z: -10.0, through: false, stepped: false }
     }
 
-    fn thread(pitch: Option<f64>) -> OpParams {
+    pub(super) fn thread(pitch: Option<f64>) -> OpParams {
         OpParams::Thread {
             break_through: None,
             clearance_z: Height::fixed(10.0),
@@ -373,41 +379,6 @@ mod tests {
         assert_eq!(sim_radius(&tool, &other_kind()), Ok(3.0 - 0.5413 * 1.5));
     }
 
-    /// #987: each gouge reading and each door of a Whitworth mill takes
-    /// the BS 84 depth (0.640327 x pitch), not the ISO depth.
-    #[test]
-    fn a_whitworth_mill_reads_the_whitworth_depth_in_each_gouge_reading() {
-        let h = 0.640327 * 1.5;
-        let w = Tool { tip_angle: 55.0, thread_form: form::ThreadForm::Whitworth55, ..form::thread_mill(6.0, 1.5, 0.0, 12.0) };
-        assert_eq!(door(&w, &thread(None)), None);
-        // The bore grant: the major circle the ride cuts to, no wider.
-        let b = bores(&w, &thread(None), true);
-        assert!((b[0].major - b[0].minor - h).abs() < 1e-12, "{b:?}");
-        // The roots on a boss, the simulated radius on a boss and in a hole.
-        let mut boss = thread(None);
-        if let OpParams::Thread { external, .. } = &mut boss {
-            *external = true;
-        }
-        assert!((root_cutter(Cutter::of(&w), &w, &boss).radius - (3.0 - h)).abs() < 1e-12);
-        assert!((sim_radius(&w, &boss).expect("root") - (3.0 - h)).abs() < 1e-12);
-        assert!((sim_radius(&w, &thread(None)).expect("core") - (3.0 - h)).abs() < 1e-12);
-        // A tap keeps the ISO core: only a thread mill reads its form.
-        let tap = Tool { kind: crate::tools::ToolKind::Tap, ..w.clone() };
-        assert_eq!(super::super::tool_law::cutting_radius(&tap), Ok(3.0 - 0.5413 * 1.5));
-        // The infeed door: 0.9 mm is past the ISO depth (0.812 mm) and inside the Whitworth depth (0.960 mm).
-        let mut deep = thread(None);
-        if let OpParams::Thread { infeed, .. } = &mut deep {
-            *infeed = 0.9;
-        }
-        assert_eq!(door(&w, &deep), None);
-        let iso = form::thread_mill(6.0, 1.5, 0.0, 12.0);
-        assert!(door(&iso, &deep).is_some_and(|m| m.contains("more than the")));
-        // A form that the angle does not agree with stays refused by name.
-        for bad in [Tool { tip_angle: 55.0, ..iso.clone() }, Tool { tip_angle: 30.0, ..iso.clone() }, Tool { tip_angle: 29.0, ..w.clone() }] {
-            assert!(door(&bad, &thread(None)).is_some_and(|m| m.contains("ground to")), "{}", bad.tip_angle);
-        }
-    }
-
     #[test]
     fn only_a_thread_operation_stands_the_crossing_law_down() {
         let mut warns = vec![Warning::Crossing { moves: [1, 2] }, Warning::Gouge { at: 3 }];
@@ -421,3 +392,7 @@ mod tests {
 #[cfg(test)]
 #[path = "thread_grant_tests.rs"]
 mod grant_tests;
+
+#[cfg(test)]
+#[path = "thread_form_tests.rs"]
+mod form_tests;
