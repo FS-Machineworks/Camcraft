@@ -30,9 +30,10 @@ callers of the removed `row_label_id` (`tool_catalog_rows.rs`,
 3. **`hint` after a row.** The kit sets a row label's hover text only
    before the row draws. A `hint` that a page gives after its row is kept
    for that row (key: parent ui id + label) and shows from the next frame
-   on. A row with its own help (`prop_row_hint`) and a hint after it shows
-   both as one text, as the label showed both tooltips before. The joined
-   text is made again only when one of the two changes. The memory holds
+   on. A row with its own help (`prop_row_hint`) or several hints after it
+   shows them all as one text, as the label showed all its tooltips
+   before. The joined text is made again only when one of the texts
+   changes. The memory holds
    only rows with a hint or a tall control, and it
    forgets a row that was not drawn in the last frame (pinned by a len
    test).
@@ -68,4 +69,7 @@ queries). Clipping a tall control (it hides a field).
 `name_by_row`. If the kit gets a post-draw label tooltip, an auto-height
 row or a label relation of its own, the row memory and `link_names` go
 away. The 28 pt kit row makes pages taller than the old 18 pt rows. The fit
-rule (actions reachable at 1280x720) holds through the page scroll.
+rule (actions reachable at 1280x720) holds through the page scroll. Two
+test harnesses that must show a whole page or the whole Tool tab without a
+scroll grow from 1400 and 1600 to 2400 points high (`dialog_tests::page`,
+`tool_library_assembly::tall_window`).

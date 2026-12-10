@@ -40,28 +40,34 @@ pub fn label_width(available: f32, ctrl_w: f32) -> f32 {
 #[derive(Clone)]
 struct Entry {
     seen: u64,
-    hint: Option<(u64, Arc<str>)>,
+    /// The hints given after the row, in order, and the frame and count
+    /// of the last frame that gave them.
+    hints: Vec<Arc<str>>,
+    hint_frame: u64,
+    hint_n: usize,
     tall: f32,
     /// How often the row grew while it stayed on screen: a control that
     /// fills whatever height it gets stops growing after [`MAX_GROWTH`].
     grown: u8,
-    /// The row's own help and the `hint` given after it, as one hover
-    /// text, with the hash of the two texts it was made from.
+    /// The row's own help and the hints given after it, as one hover
+    /// text, with the hash of the texts it was made from.
     joined: Option<(u64, Arc<str>)>,
 }
 
 impl Entry {
     fn new(frame: u64) -> Self {
-        Self { seen: frame, hint: None, tall: 0.0, grown: 0, joined: None }
+        Self { seen: frame, hints: Vec::new(), hint_frame: 0, hint_n: 0, tall: 0.0, grown: 0, joined: None }
     }
 }
 
-/// The hash of a row's help and its later hint (no copy of either).
-fn pair_hash(tip: &str, hint: &str) -> u64 {
+/// The hash of a row's help and its later hints (no copy of any).
+fn texts_hash(tip: Option<&str>, hints: &[Arc<str>]) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     tip.hash(&mut h);
-    hint.hash(&mut h);
+    for k in hints {
+        k.hash(&mut h);
+    }
     h.finish()
 }
 
@@ -107,7 +113,7 @@ pub(super) fn book_len(ctx: &egui::Context) -> usize {
 /// change is not copied again).
 #[cfg(test)]
 pub(super) fn book_hints(ctx: &egui::Context) -> Vec<Arc<str>> {
-    ctx.data_mut(|d| d.get_temp_mut_or_default::<Book>(book_id()).rows.values().filter_map(|e| e.hint.as_ref().map(|h| h.1.clone())).collect())
+    ctx.data_mut(|d| d.get_temp_mut_or_default::<Book>(book_id()).rows.values().flat_map(|e| e.hints.iter().cloned()).collect())
 }
 
 /// One seam row on the kit's row: `label` in a label column `label_w`
@@ -120,23 +126,27 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
     let (kept, tall, grown) = with_book(ui, |b, frame| match b.rows.get_mut(&key) {
         Some(e) => {
             e.seen = frame;
-            let hint = e.hint.as_ref().filter(|h| h.0.saturating_add(1) >= frame).map(|h| h.1.clone());
-            // A row with its own help and a hint after it shows both, as
-            // the label showed both tooltips before (#5962). The joined text
-            // is made again only when one of the two changes.
-            let shown = match (tip, hint) {
-                (Some(t), Some(k)) => {
-                    let hash = pair_hash(t, &k);
+            // A row with its own help and hints after it shows them all,
+            // as the label showed all its tooltips before (#5962). The
+            // joined text is made again only when one of the texts changes.
+            // The hints of the last frame that gave any, while that was this
+            // frame or the one before.
+            let hints: &[Arc<str>] = if e.hint_frame.saturating_add(1) >= frame { e.hints.get(..e.hint_n).unwrap_or(&[]) } else { &[] };
+            let shown = match (tip, hints) {
+                (_, []) => None,
+                (None, [one]) => Some(one.clone()),
+                (tip, hints) => {
+                    let hash = texts_hash(tip, hints);
                     match &e.joined {
                         Some((h, text)) if *h == hash => Some(text.clone()),
                         _ => {
-                            let text: Arc<str> = Arc::from(format!("{t}\n\n{k}"));
+                            let parts: Vec<&str> = tip.into_iter().chain(hints.iter().map(|k| &**k)).collect();
+                            let text: Arc<str> = Arc::from(parts.join("\n\n"));
                             e.joined = Some((hash, text.clone()));
                             Some(text)
                         }
                     }
                 }
-                (_, hint) => hint,
             };
             (shown, e.tall, e.grown)
         }
@@ -255,12 +265,19 @@ pub(super) fn hint_last_row(ui: &Ui, help: &str) -> bool {
     with_book(ui, |b, frame| {
         let e = b.rows.entry(key).or_insert(Entry::new(frame));
         e.seen = frame;
-        match &mut e.hint {
-            // A second hint for the same row in one frame: the first one stays.
-            Some((at, _)) if *at == frame => {}
-            Some((at, text)) if &**text == help => *at = frame,
-            _ => e.hint = Some((frame, Arc::from(help))),
+        if e.hint_frame != frame {
+            e.hint_frame = frame;
+            e.hint_n = 0;
         }
+        // The n-th hint of this frame: copied only when it is not the n-th
+        // hint of the last frame.
+        let n = e.hint_n;
+        match e.hints.get_mut(n) {
+            Some(text) if &**text == help => {}
+            Some(text) => *text = Arc::from(help),
+            None => e.hints.push(Arc::from(help)),
+        }
+        e.hint_n = n.saturating_add(1);
     });
     true
 }
