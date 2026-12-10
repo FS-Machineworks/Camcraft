@@ -63,7 +63,7 @@ fn draft(h: &H) -> String {
 }
 
 #[test]
-fn enter_on_stepdown_opens_heights_focuses_it_and_leaves_apply_dark() {
+fn enter_on_stepdown_opens_heights_focuses_it_and_changes_nothing() {
     let mut h = shell(OpType::Pocket);
     let before = draft(&h);
     search_enter(&mut h, "Stepdown");
@@ -73,7 +73,18 @@ fn enter_on_stepdown_opens_heights_focuses_it_and_leaves_apply_dark() {
     assert_eq!(draft(&h), before, "the draft is as it was");
     let live = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("the op");
     assert_eq!(format!("{:?}", live.params), draft(&h), "the draft equals the stored operation");
-    assert!(h.get_by_role_and_label(Role::Button, "Apply").accesskit_node().is_disabled(), "Apply stays dark");
+    // Apply reads "a numeric field is in edit" as a pending edit (op_page
+    // actions: `numeric::editing`), so it lights while Stepdown has the
+    // focus - for the pick exactly as for a click on the field.
+    let apply_dark = |h: &H| h.get_by_role_and_label(Role::Button, "Apply").accesskit_node().is_disabled();
+    let by_pick = apply_dark(&h);
+    let mut c = shell(OpType::Pocket);
+    c.state_mut().state.op_tab = SEC_HEIGHTS;
+    c.run_steps(3);
+    assert!(apply_dark(&c), "Apply is dark while no field is in edit");
+    c.query_all_by(|n| n.role() == Role::SpinButton && n.value().as_deref() == Some("1.0 mm")).next().expect("the Stepdown field").click();
+    c.run_steps(3);
+    assert_eq!(by_pick, apply_dark(&c), "a pick lights Apply as a click on the field does");
     assert!(st.pending.is_empty(), "a pick queues no command");
     assert_eq!(field_find::open_requests(&h.ctx), 0, "the request is used up");
 }
