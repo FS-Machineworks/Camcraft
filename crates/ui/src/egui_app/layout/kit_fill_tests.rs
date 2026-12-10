@@ -112,6 +112,9 @@ fn a_field_before_another_control_leaves_it_its_room() {
     // column, so it must ask for the frame that puts it right. `run` also
     // fails when the row asks for a repaint on every frame.
     h.state_mut().gone = false;
+    h.step();
+    let asked = h.ctx.repaint_causes().iter().any(|c| c.file.ends_with("kit_fill.rs"));
+    assert!(asked, "the clipped row asks for the next frame: {:?}", h.ctx.repaint_causes());
     h.run();
     let field = h.get_by_label("Clearance").rect();
     let pick = h.get_by_role_and_label(Role::Button, "Pick").rect();
