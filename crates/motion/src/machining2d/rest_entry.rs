@@ -133,8 +133,9 @@ pub(super) fn refuse_stock(entry: &RestEntry, g: Guards) -> Result<(), GenError>
 /// Prepend one proved plunge to each pass that does not already start
 /// in cleared space. A closed pass rotates its seam to a vertex the
 /// plunge can reach without the feed crossing that pass or leaving the
-/// rest's reach. A pass with no such feed is refused by name; its own
-/// dive is never kept.
+/// rest's reach. An open pass whose start no such feed reaches is fed at
+/// a later vertex, walks back to its start and then runs as planned. A
+/// pass with no such feed is refused by name; its own dive is never kept.
 pub(super) fn seat_passes(
     passes: &mut [Vec<Point2>],
     plan: &RestPlan,
@@ -155,9 +156,7 @@ pub(super) fn seat_passes(
             seats.push(None);
             continue;
         }
-        // A closed ring can start at any vertex. An open row keeps its start.
-        let n_vert = if closed_pass(pass) { pass.len() - 1 } else { 1 };
-        let seat = best_seat(pass, n_vert, &spots, &plan.own_center, passes, i);
+        let seat = best_seat(pass, &spots, &plan.own_center, &zone, passes, i);
         // A pass whose own start is not proved clear and that has no proved
         // feed from cleared space would dive into stock with no proof: the
         // requested entry is refused by name, never kept (#2032).
@@ -168,12 +167,18 @@ pub(super) fn seat_passes(
     }
     for (pass, seat) in passes.iter_mut().zip(seats) {
         let Some((idx, at)) = seat else { continue };
-        if idx > 0 {
+        if idx > 0 && closed_pass(pass) {
             let n = pass.len() - 1;
             let mut rotated = Vec::with_capacity(n + 2);
             rotated.extend_from_slice(&pass[idx..n]);
             rotated.extend_from_slice(&pass[..=idx]);
             *pass = rotated;
+        } else if idx > 0 {
+            // Out to the start and back over the same segments: no new
+            // crossing, and the whole row is still cut.
+            let mut walked: Vec<Point2> = pass[..=idx].iter().rev().copied().collect();
+            walked.extend_from_slice(&pass[1..]);
+            *pass = walked;
         }
         // A hair outside the rest's reach is a cleared-floor lap (#1816).
         // The plunge then stays on the pass, but only where the pass start
@@ -234,40 +239,83 @@ fn closed_pass(pass: &[Point2]) -> bool {
     pass.len() >= 3 && dist(pass[0], pass[pass.len() - 1]) <= 1e-4
 }
 
-/// Nearest cleared spot and the seam vertex it may feed to. The chord
-/// stays in the legal centers and does not cut this pass.
+/// Cleared spot and the pass vertex it may feed to. The chord stays in
+/// the legal centers and cuts no pass. A feed that stays in the rest's
+/// reach (`zone`) wins over a shorter one across cleared floor (#1816).
 fn best_seat(
     pass: &[Point2],
-    n_vert: usize,
     spots: &[Point2],
     legal: &Region,
+    zone: &Region,
     passes: &[Vec<Point2>],
     self_i: usize,
 ) -> Option<(usize, Point2)> {
-    let mut best: Option<(f64, usize, Point2)> = None;
-    let closed = closed_pass(pass);
-    let pts = if closed { &pass[..pass.len() - 1] } else { pass };
-    for (idx, &v) in pass.iter().enumerate().take(n_vert) {
-        let mut nearest: Option<(f64, Point2)> = None;
-        for &q in spots {
-            let d = dist(q, v);
-            if nearest.as_ref().is_some_and(|(bd, _)| d >= *bd) {
+    let near: Vec<Point2> = spots.iter().copied().filter(|&q| in_region(zone, q)).collect();
+    let seat = Seat { pass, legal, passes, self_i };
+    seat.among(&near, Some(zone)).or_else(|| seat.among(spots, None))
+}
+
+struct Seat<'a> {
+    pass: &'a [Point2],
+    legal: &'a Region,
+    passes: &'a [Vec<Point2>],
+    self_i: usize,
+}
+
+impl Seat<'_> {
+    /// Cheapest proved feed from `spots`. A closed ring can start at any
+    /// vertex. An open row fed at vertex k walks back to its start, so k
+    /// costs twice the row up to it.
+    fn among(&self, spots: &[Point2], zone: Option<&Region>) -> Option<(usize, Point2)> {
+        let pass = self.pass;
+        let closed = closed_pass(pass);
+        let (pts, n_vert) = if closed { (&pass[..pass.len() - 1], pass.len() - 1) } else { (pass, pass.len()) };
+        let mut best: Option<(f64, usize, Point2)> = None;
+        let mut walked = 0.0;
+        for (idx, &v) in pass.iter().enumerate().take(n_vert) {
+            if idx > 0 && !closed {
+                walked += 2.0 * dist(pass[idx - 1], v);
+            }
+            if best.as_ref().is_some_and(|(bc, _, _)| walked >= *bc) {
+                break;
+            }
+            if zone.is_some_and(|z| !in_region(z, v)) {
                 continue;
             }
-            // A closed ring's approach can cut a neighbouring ring. An open
-            // row's own chord is the whole check: the row is the entry.
-            if super::waterscan::chord_crosses_path(q, v, pts, closed) || !chord_ok(legal, q, v) || (closed && crosses_others(q, v, passes, self_i)) {
-                continue;
+            let mut nearest: Option<(f64, Point2)> = None;
+            for &q in spots {
+                let d = dist(q, v);
+                if nearest.as_ref().is_some_and(|(bd, _)| d >= *bd) || best.as_ref().is_some_and(|(bc, _, _)| d + walked >= *bc) {
+                    continue;
+                }
+                // A ring's approach, or a row's fed past its start, can cut a
+                // neighbouring pass. A row fed at its start is the entry.
+                if super::waterscan::chord_crosses_path(q, v, pts, closed)
+                    || !chord_ok(self.legal, q, v)
+                    || ((closed || idx > 0) && crosses_others(q, v, self.passes, self.self_i))
+                    || zone.is_some_and(|z| !chord_in(z, q, v))
+                {
+                    continue;
+                }
+                nearest = Some((d, q));
             }
-            nearest = Some((d, q));
+            if let Some((d, q)) = nearest
+                && best.as_ref().is_none_or(|(bc, _, _)| d + walked < *bc)
+            {
+                best = Some((d + walked, idx, q));
+            }
         }
-        if let Some((d, q)) = nearest
-            && best.as_ref().is_none_or(|(bd, _, _)| d < *bd)
-        {
-            best = Some((d, idx, q));
-        }
+        best.map(|(_, idx, q)| (idx, q))
     }
-    best.map(|(_, idx, q)| (idx, q))
+}
+
+/// The chord, sampled every 0.05 mm, stays in `zone`.
+fn chord_in(zone: &Region, a: Point2, b: Point2) -> bool {
+    let k = ((dist(a, b) / 0.05).ceil() as usize).clamp(1, 4096);
+    (0..=k).all(|j| {
+        let t = j as f64 / k as f64;
+        in_region(zone, Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
+    })
 }
 
 fn crosses_others(q: Point2, v: Point2, passes: &[Vec<Point2>], self_i: usize) -> bool {

@@ -51,6 +51,37 @@ fn a_pass_with_no_proved_feed_is_refused_by_name_not_dived() {
     );
 }
 
+#[test]
+fn an_open_pass_whose_start_hides_behind_itself_is_fed_later_and_walks_back() {
+    // Clear stock is x < 60. The row starts at a tip (66, 20) that its own
+    // wall at x = 64 hides from every cleared point. It is fed at (62, 20)
+    // instead, walks back to the tip, and then runs as planned.
+    let occupied = rect(60.0, 0.0, 100.0, 40.0);
+    let own = rect(0.0, 0.0, 100.0, 40.0);
+    let entry = RestEntry {
+        scope: own.clone(),
+        occupied: vec![occupied.clone()],
+        known: vec![occupied],
+        missing: false,
+        stale: false,
+        unsupported: None,
+    };
+    let plan = RestPlan {
+        rest: rect(60.0, 0.0, 70.0, 40.0),
+        center: own.clone(),
+        own_center: own,
+        previous_fits: true,
+        entry,
+    };
+    let row = [(66.0, 20.0), (62.0, 20.0), (64.0, 35.0), (64.0, 5.0), (69.0, 5.0)].map(|(x, y)| Point2::new(x, y));
+    let mut passes = vec![row.to_vec()];
+    seat_passes(&mut passes, &plan, 2.0, Guards::ALL).expect("the row has a proved feed past its start");
+    let p = &passes[0];
+    assert!(p[0].x < 58.0, "the plunge is not in the cleared stock: {p:?}");
+    assert_eq!(&p[1..4], &[row[1], row[0], row[1]], "the row does not walk back to its start: {p:?}");
+    assert_eq!(&p[4..], &row[2..], "the row after its start changed: {p:?}");
+}
+
 /// The fixture with an 8 x 8 island in its middle.
 fn fixture_with_island() -> Region {
     let island = Loop::new(vec![

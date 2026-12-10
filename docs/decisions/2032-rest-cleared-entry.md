@@ -48,3 +48,35 @@ the cleared band beside a corner ring does not have, and swinging one
 there cuts the wall, so those entries keep the rest center's own dive.
 Replacing the straight feed with a path inside the clear region would
 be a new planner.
+
+**Rework after the refusal (review of PR #6024):** The refusal stopped
+rest passes that a proved feed can enter. Two narrow changes and one
+test change, no looser proof:
+
+- An open pass whose start is a tip behind its own path (the corner
+  of a rest ring) is fed at a later vertex. It walks back to its start
+  over the same segments, then runs as planned. The feed obeys the
+  same checks as before, and a feed past the start also crosses no
+  other pass. Cost: the walked prefix is cut twice, the first time in
+  the other direction. The seat with the least feed plus twice the
+  prefix wins. Fixes `the_rest_path_cuts_what_was_left_and_keeps_the_walls`
+  (bull nose, X41.400 Y31.400) and `fig8_rest_pocket_says_pass_start_is_not_used`
+  (X34.042 Y0.211). Dropped: a cap on the prefix (a refusal is worse
+  than a longer walk back).
+- A feed that stays in the rest's reach wins over a shorter one across
+  cleared floor. The shortest feed was often 0.02 to 0.06 mm along a
+  wall, over cleared floor, and the lead the refusal posts there was a
+  cleared-floor lap (#1816). Fixes
+  `deep_corner_and_filleted_turns_clear_residue_without_cleared_floor_laps`
+  (0.13 mm). Where no such feed exists, the shortest proved feed is kept.
+- `previous_stock_to_leave_drops_cleared_floor_hole_lap` with 5.8 mm
+  left: the refusal is correct, so the test now expects it with the
+  plunge entry. The 5.8 mm band is wider than the 4 mm tool. Its inner
+  rest ring encloses all the cleared stock, so each straight feed to the
+  outer pass crosses that ring (the verifier's Crossing law), and the
+  outer pass starts in the band (X55.000 Y35.000). A dive there meets
+  0.8 mm of stock. The test still checks the 5.8 mm case with the helix
+  entry, which keeps its own dive, and the 0.3 mm case with the plunge.
+  Dropped: reordering the passes so that a pass already cut proves the
+  feed. That is a new planner, and a feed across a cut ring still
+  breaks the Crossing law.

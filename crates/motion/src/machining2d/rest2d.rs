@@ -179,7 +179,7 @@ pub struct RestEntry {
     pub occupied: Vec<Region>,
     /// The same depths with unknown stock left out.
     pub known: Vec<Region>,
-    /// No stock was given. Unknown stock stays occupied.
+    /// No stock was given. No planner sets it today: without stock the plan is `open` and the ordinary entry runs. The guard refuses it for a caller that does.
     pub missing: bool,
     /// The stock cannot be read. Unknown stock stays occupied.
     pub stale: bool,
