@@ -135,7 +135,7 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, drawn: &Dr
         .and_then(|entity| model::operation_of(&state.world, &entity))
     {
         Some(op) => camcraft_app::machine::kind_of_setup(&state.world, op.setup.as_deref()),
-        None => camcraft_app::machine::kind_of(&state.world),
+        None => camcraft_app::part_in_spindle::work_kind(&state.world, None),
     };
     // The rows: section headers and kinds, in registry order, read
     // from the same taxonomy as the ribbon's cells - never a list.
