@@ -75,16 +75,23 @@ fn a_failed_first_run_with_no_cached_path_shows_no_label() {
 }
 
 #[test]
-fn the_stale_set_is_built_once_for_still_frames_and_again_after_a_change() {
+fn only_a_shown_path_is_asked_for_its_status_and_a_change_is_read_at_once() {
+    use crate::path_overlay::STATUS_READS;
     let mut h = contour();
-    make_stale(&mut h);
-    let builds = h.state().state.frame_cache.stale_path.builds();
+    let reads = || STATUS_READS.with(std::cell::Cell::get);
+    let before = reads();
     h.run_steps(10);
-    assert_eq!(h.state().state.frame_cache.stale_path.builds(), builds, "ten still frames build nothing");
-    assert_eq!(h.state().state.frame_cache.stale_path.len(), 1, "one stale operation");
-    h.state_mut().state.pending.push_back(CommandKind::GenerateOperation("Contour1".into()));
-    h.state_mut().state.settle();
-    h.run_steps(3);
-    assert!(h.state().state.frame_cache.stale_path.builds() > builds, "a changed document builds again");
-    assert_eq!(h.state().state.frame_cache.stale_path.len(), 0, "the regenerated operation leaves the set");
+    assert!(reads() - before >= 10, "the selected path is read on each painted frame");
+    // A hidden path is not asked at all.
+    h.state_mut().state.hidden_paths.push("Contour1".into());
+    h.run_steps(2);
+    let hidden = reads();
+    h.run_steps(10);
+    assert_eq!(reads(), hidden, "a hidden path costs no status read");
+    h.state_mut().state.hidden_paths.clear();
+    // A changed input is read on the next frame.
+    h.run_steps(2);
+    assert!(!shown(&h));
+    make_stale(&mut h);
+    assert!(shown(&h), "the change shows at once");
 }

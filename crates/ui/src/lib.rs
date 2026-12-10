@@ -108,8 +108,6 @@ pub mod path_lines;
 // #2261: the filled direction arrows of a cached path.
 mod path_arrows;
 pub(crate) mod path_overlay;
-// #6441: the cached stale-path set behind the heights key's label.
-mod stale_path;
 pub mod overlay_parts;
 pub mod pick_line_memo;
 pub(crate) mod refusal_ghost;

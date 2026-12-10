@@ -19,14 +19,16 @@ inside the existing card adds no new overlay to place.
 **Dropped.** A separate overlay for the case with no open operation: the
 card is drawn only for an open operation, so a stale path with no open
 operation shows no label (the tree badge and the bottom bar still show it).
-Per-frame stamps: the stale set (operations with a Stale status, or Failed
-with a cached path) is cached on `frame_cache` and built again only when
-`doc_version` changes; which path is shown (eye, setup, selection, Show all
-toolpaths) is read live each frame. The frame-cost law says a key should
-not be a document counter alone. Here it is the key of the set only, and
-every command and every landed generation bumps it; the view state is not
-in the key. A change key from op stamps would need the stamp hash that the
-cache exists to avoid.
+A cache of the stale set, keyed on `doc_version` (tried, then dropped): the
+frame-cost rule in `crates/ui/AGENTS.md` forbids `doc_version` alone as a key.
+A revision bumped by the writer of the status (option 1) was dropped too: the
+op stamp reads the tool, source, params, setup, stock, units, area controls
+and the placement and geometry of every picked entity, so no single writer
+revision exists, and one missed component would leave a wrong label. The
+label now reads the status the way the Browser row does (`status_of` each
+frame, no list built, no sort), and only for a path that is shown, so a
+hidden or unshown operation costs nothing. This is the same accepted cost as
+the Browser row and `frame_memo`'s stamp read.
 
 **Cost to change.** Low: one function in `path_overlay.rs` and one line in
 `heights_key.rs`.
