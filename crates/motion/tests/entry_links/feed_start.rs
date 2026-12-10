@@ -270,9 +270,10 @@ fn feed_start_ring_to_ring_dive_follows_the_stated_height() {
 fn ring_to_ring_auto_dive_rapids_to_plunge_height_and_zero_feeds_from_hop() {
     // #6459: in FeedStart::Auto with a positive plunge height, ring-to-ring
     // dives rapid to top_z + plunge_height (capped at hop_z), matching ring 1.
-    for pass in [Link::Retract, Link::Clearance] {
+    for (pass, stay_limit) in [(Link::Retract, None), (Link::Clearance, None), (Link::KeepDown, Some(1.0))] {
         let mut p = contour_params(FeedStart::Auto);
         p.links.pass = pass;
+        p.links.max_stay_down = stay_limit;
         p.links.approach.plunge_height = 2.0;
         let t = contour(&two_rects(), &p).expect("two closed rings auto");
         let pl = plunges(&t);
@@ -283,6 +284,21 @@ fn ring_to_ring_auto_dive_rapids_to_plunge_height_and_zero_feeds_from_hop() {
         );
         let low_rapid = t.moves.iter().any(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z && m.to.z < 2.0 - EPS);
         assert!(!low_rapid, "{pass:?}: rapid went below plunge_height Z 2.0");
+        if pass == Link::Clearance {
+            // Clearance link drops directly from CLEAR to 2.0 without an intermediate stop at HOP.
+            let mid_hop = t.moves.iter().any(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z && (m.to.z - HOP).abs() < EPS);
+            assert!(!mid_hop, "Clearance + positive Auto plunge_height should skip intermediate HOP stop");
+        }
+
+        // Plunge height larger than hop_z - entry_top() caps cleanly at hop_z.
+        p.links.approach.plunge_height = 20.0;
+        let t_cap = contour(&two_rects(), &p).expect("two closed rings capped plunge height");
+        let pl_cap = plunges(&t_cap);
+        assert_eq!(pl_cap.len(), 4, "{pass:?} h=20: {pl_cap:?}");
+        assert!(
+            pl_cap.iter().all(|(from, _)| (from - HOP).abs() < EPS),
+            "{pass:?} h=20: plunges must cap at HOP ({HOP}): {pl_cap:?}"
+        );
 
         // Zero plunge height keeps feeding from the retract plane (hop_z).
         p.links.approach.plunge_height = 0.0;
@@ -294,6 +310,16 @@ fn ring_to_ring_auto_dive_rapids_to_plunge_height_and_zero_feeds_from_hop() {
             "{pass:?} h=0: plunges must feed from hop_z/clearance: {pl0:?}"
         );
     }
+
+    // Carried stock above hop_z (entry_top = 18.0 > HOP = 15.0): Clearance link
+    // must stop at entry_top (18.0) rather than rapiding into carried stock at 15.0.
+    let mut p = contour_params(FeedStart::Auto);
+    p.links.pass = Link::Clearance;
+    p.links.approach.plunge_height = 2.0;
+    p.links.approach.material_top = Some(18.0);
+    let tc = contour(&two_rects(), &p).expect("carried stock two rings");
+    let low_carried = tc.moves.iter().any(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z && m.to.z < 18.0 - EPS);
+    assert!(!low_carried, "Clearance rapid dipped below carried stock Z 18.0");
 }
 
 /// The descents that are not vertical plunges: helix turns and ramp legs.
