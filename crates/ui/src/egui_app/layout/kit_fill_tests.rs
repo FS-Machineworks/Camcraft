@@ -96,6 +96,8 @@ fn a_field_before_another_control_leaves_it_its_room() {
                     let _ = ui.button("Pick");
                 });
             }
+            // The page's other rows stay (the book prunes when a row draws).
+            super::super::prop_row(ui, "Retract", |ui| fields::num(ui, Unit::Millimeters, &mut f.value));
         },
         Form::default(),
     );

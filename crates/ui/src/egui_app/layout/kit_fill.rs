@@ -26,7 +26,8 @@ struct Measure {
 
 /// The rows' measures. Only a row with a field and another control has
 /// one, and a measure no row touched in the last frame goes at the next
-/// frame's first look.
+/// frame's first look (the first kit row drawn), so the book holds at most
+/// the mixed rows of one frame.
 #[derive(Clone, Default)]
 struct Book {
     frame: u64,
