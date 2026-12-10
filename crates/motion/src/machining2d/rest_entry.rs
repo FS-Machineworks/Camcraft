@@ -60,6 +60,15 @@ pub(super) fn unsupported_depth(z: f64, proved_to: f64) -> String {
     )
 }
 
+/// Named refusal for a rest pass that has no proved route from cleared
+/// space and does not start in it.
+pub(super) fn unseated(at: Point2) -> String {
+    format!(
+        "{REST_ENTRY_NONE}: the rest pass at X{:.3} Y{:.3} has no straight feed from proved clear stock, and its own start is not proved clear",
+        at.x, at.y
+    )
+}
+
 /// Stock floors the entry reads. A depth with no floor is recorded, not
 /// guessed: the depth guard refuses it.
 pub(super) fn from_stock(
@@ -147,7 +156,14 @@ pub(super) fn seat_passes(
         }
         // A closed ring can start at any vertex. An open row keeps its start.
         let n_vert = if closed_pass(pass) { pass.len() - 1 } else { 1 };
-        seats.push(best_seat(pass, n_vert, &spots, &plan.own_center, passes, i));
+        let seat = best_seat(pass, n_vert, &spots, &plan.own_center, passes, i);
+        // A pass whose own start is not proved clear and that has no proved
+        // feed from cleared space would dive into stock with no proof: the
+        // requested entry is refused by name, never kept (#2032).
+        if g.footprint && seat.is_none() {
+            return Err(GenError::Invalid(unseated(pass[0])));
+        }
+        seats.push(seat);
     }
     for (pass, seat) in passes.iter_mut().zip(seats) {
         let Some((idx, at)) = seat else { continue };
@@ -159,9 +175,10 @@ pub(super) fn seat_passes(
             *pass = rotated;
         }
         // A hair outside the rest's reach is a cleared-floor lap (#1816).
-        // The plunge then stays on the pass. A real approach still leads.
+        // The plunge then stays on the pass, but only where the pass start
+        // is itself proved clear. A real approach still leads.
         let lead = dist(at, pass[0]);
-        if lead > 1e-4 && (lead >= 0.05 || zone.contains(at)) {
+        if lead > 1e-4 && (lead >= 0.05 || zone.contains(at) || !in_region(&room, pass[0])) {
             pass.insert(0, at);
         }
     }
