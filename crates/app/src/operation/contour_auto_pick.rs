@@ -102,25 +102,29 @@ pub(super) fn auto_side_of_picks(
 /// The refusal when the picked pieces resolve to different sides (#6382).
 const MIXED_SIDES: &str = "Side Auto: the picked edges need different sides; pick them in separate operations";
 
-/// The side of one piece, held against each of its holes. A ring is a
-/// hole of its piece by nesting, not by material: an island picked with
-/// the outline but without its pocket rim is a hole of the outline
-/// piece, and the piece's side would offset it into its own metal. So
-/// each hole's own disc reads the law too, and must take the other side
-/// (a bore's disc bounds air: Inside, under an Outside piece); a hole
-/// that disagrees makes the piece mixed, and an undecided hole refuses.
+/// The side of one piece, held against EVERY ring of it. A ring is a
+/// hole of its piece by nesting, not by material, and the piece's own
+/// reading mixes the bands of all its rings: an island picked with the
+/// outline but without its pocket rim is a hole of the outline piece,
+/// and a pocket floor rim picked with bores whose rims outweigh it
+/// reads Outside. So each ring's own disc reads the law too: the outer
+/// ring must take the piece's side, each hole the other side (a bore's
+/// disc bounds air: Inside, under an Outside piece). A ring that
+/// disagrees makes the piece mixed, and an undecided ring refuses.
 fn piece_side(
     piece: &Region,
     read: &dyn Fn(&Region) -> Result<machining2d::AutoSide, GenError>,
 ) -> Result<machining2d::AutoSide, GenError> {
     let side = read(piece)?;
-    if matches!(side, machining2d::AutoSide::Undecided(_)) {
+    // A piece of one ring is that ring's own disc: already read.
+    if matches!(side, machining2d::AutoSide::Undecided(_)) || piece.loops().len() < 2 {
         return Ok(side);
     }
-    for hole in piece.loops().iter().filter(|l| l.area() < 0.0) {
-        match read(&Region::new(vec![hole.clone()])?)? {
+    for ring in piece.loops() {
+        let hole = ring.area() < 0.0;
+        match read(&Region::new(vec![ring.clone()])?)? {
             own @ machining2d::AutoSide::Undecided(_) => return Ok(own),
-            own if own == side => return Ok(machining2d::AutoSide::Undecided(MIXED_SIDES.into())),
+            own if (own == side) == hole => return Ok(machining2d::AutoSide::Undecided(MIXED_SIDES.into())),
             _ => {}
         }
     }

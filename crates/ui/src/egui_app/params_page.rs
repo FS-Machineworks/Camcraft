@@ -325,7 +325,6 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
     }
 }
 
-
 /// #6176: the 2D Chamfer page shows a state word only for its Auto side;
 /// the reason of a refused side goes to the Issues card through the
 /// generation's own refusal. `None` covers a pick Generate refuses (an

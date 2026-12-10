@@ -13,6 +13,8 @@
 use super::*;
 use camcraft_app::operation::{GeoSel, OpParams};
 
+mod shapes;
+
 const CM: &str = "CM-0600-90";
 const WIDTH: f64 = 0.5;
 const TOP: f64 = 10.0;
