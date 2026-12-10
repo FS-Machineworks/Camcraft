@@ -295,7 +295,7 @@ fn edit_machine_sets_and_clears_marking_head_on_sheet_machines_and_refuses_bad_o
         json!({ "dx": 50.0, "dy": -25.0, "on_code": 110, "off_code": 110 }),
     ] {
         let r = c.refused("edit_machine", json!({ "patch": { "marking_head": bad } }));
-        assert!(r.contains("tooling.marking_head"), "{r}");
+        assert!(r.contains("patch refused: tooling.marking_head"), "{r}");
         assert_eq!(c.ok("get_job", json!({}))["machine"], after_undo["machine"]);
     }
 
