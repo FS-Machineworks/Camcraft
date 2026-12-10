@@ -248,3 +248,30 @@ fn auto_never_cuts_an_island_from_inside_beside_a_bore() {
         assert_eq!(gouges(&w), 0, "{tag} alone: {w:?}");
     }
 }
+
+/// #6414: a ring is a hole of its piece by nesting, not by material.
+/// The outline, the island rim and the bore rim, picked WITHOUT the
+/// pocket rim, make one piece (outline less island less bore) that reads
+/// Outside, and that side would offset the island into its own metal.
+/// Each hole's own disc now reads the law too: the island's disc reads
+/// Outside like its piece, and the pick is refused by name.
+#[test]
+fn auto_refuses_an_island_held_as_a_hole_of_the_outline() {
+    let outline = |p: &[f64; 3]| p[0].abs() > 39.5 || p[1].abs() > 19.5;
+    let island = |p: &[f64; 3]| (p[0] + 20.0).abs().max(p[1].abs()) < 5.5;
+    let bore = |p: &[f64; 3]| (p[0] - 20.0).hypot(p[1]) < 9.5;
+    let (world, mut h) = chamfer_world(island_and_bore(), false);
+    let (items, _) = ring(&world, |p| outline(p) || island(p) || bore(p));
+    let side = camcraft_app::operation::contour_auto_side(&world, None, &SrcRef::Selection(items.clone()), &chamfer(0.0, true));
+    assert_eq!(side, None, "the note names no side for a mixed pick");
+    let e = refused(&world, &mut h, items);
+    assert!(e.contains("the picked edges need different sides; pick them in separate operations"), "{e}");
+    // The outline with its bore alone stays one Outside piece: the
+    // bore's disc reads Inside, the other side, so nothing is refused.
+    let (world, mut h) = chamfer_world(island_and_bore(), false);
+    let (items, _) = ring(&world, |p| outline(p) || bore(p));
+    let side = camcraft_app::operation::contour_auto_side(&world, None, &SrcRef::Selection(items.clone()), &chamfer(0.5, true));
+    assert_eq!(side, Some(false), "outline with its bore");
+    let (_, w) = run(&world, &mut h, items, chamfer(0.5, true)).unwrap_or_else(|e| panic!("outline with its bore: {e}"));
+    assert_eq!(gouges(&w), 0, "outline with its bore: {w:?}");
+}

@@ -86,9 +86,10 @@ pub(super) fn auto_side_of_picks(
     // a larger bore rim share the bore's side - the island would be cut
     // from inside its own metal. Each piece reads the law on its own; a
     // selection whose pieces need different sides is refused by name.
+    let read = |r: &Region| machining2d::auto_side(r, &facets, &m.bodies, || silhouette(&facets), lo, hi);
     let mut seen: Option<machining2d::AutoSide> = None;
     for piece in pieces(&rings)? {
-        let side = machining2d::auto_side(&piece, &facets, &m.bodies, || silhouette(&facets), lo, hi)?;
+        let side = piece_side(&piece, &read)?;
         match &seen {
             _ if matches!(side, machining2d::AutoSide::Undecided(_)) => return Ok(side),
             Some(s) if *s != side => return Ok(machining2d::AutoSide::Undecided(MIXED_SIDES.into())),
@@ -100,6 +101,31 @@ pub(super) fn auto_side_of_picks(
 
 /// The refusal when the picked pieces resolve to different sides (#6382).
 const MIXED_SIDES: &str = "Side Auto: the picked edges need different sides; pick them in separate operations";
+
+/// The side of one piece, held against each of its holes. A ring is a
+/// hole of its piece by nesting, not by material: an island picked with
+/// the outline but without its pocket rim is a hole of the outline
+/// piece, and the piece's side would offset it into its own metal. So
+/// each hole's own disc reads the law too, and must take the other side
+/// (a bore's disc bounds air: Inside, under an Outside piece); a hole
+/// that disagrees makes the piece mixed, and an undecided hole refuses.
+fn piece_side(
+    piece: &Region,
+    read: &dyn Fn(&Region) -> Result<machining2d::AutoSide, GenError>,
+) -> Result<machining2d::AutoSide, GenError> {
+    let side = read(piece)?;
+    if matches!(side, machining2d::AutoSide::Undecided(_)) {
+        return Ok(side);
+    }
+    for hole in piece.loops().iter().filter(|l| l.area() < 0.0) {
+        match read(&Region::new(vec![hole.clone()])?)? {
+            own @ machining2d::AutoSide::Undecided(_) => return Ok(own),
+            own if own == side => return Ok(machining2d::AutoSide::Undecided(MIXED_SIDES.into())),
+            _ => {}
+        }
+    }
+    Ok(side)
+}
 
 /// The rings' connected pieces: each outer ring with its own holes, less
 /// any island that stands inside one of those holes (that island is a
