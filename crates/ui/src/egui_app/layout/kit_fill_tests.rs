@@ -27,7 +27,7 @@ fn pane(h: &Harness<'_, Form>) -> Rect {
 
 /// A field alone in a row fills the control column, a text row as well;
 /// a field outside a kit row keeps its own width; a row with one field
-/// keeps no measure. Typing in the kit text field still edits the text.
+/// keeps no entry. Typing in the kit text field still edits the text.
 #[test]
 fn a_lone_field_fills_the_control_column() {
     let mut h = Harness::builder().with_size(PANE).build_ui_state(
@@ -48,7 +48,7 @@ fn a_lone_field_fills_the_control_column() {
     }
     let loose = h.get_by_label("Loose").rect();
     assert!((loose.width() - super::super::CTRL_W).abs() <= 1.0, "outside a kit row the field keeps CTRL_W: {loose:?}");
-    assert_eq!(super::book_len(&h.ctx), 0, "a row with one field keeps no measure");
+    assert_eq!(super::book_len(&h.ctx), 0, "a row with one field keeps no entry");
     h.get_by_role_and_label(Role::TextInput, "Vendor").click();
     h.run();
     h.get_by_role_and_label(Role::TextInput, "Vendor").type_text("Acme");
@@ -71,7 +71,7 @@ fn controls_run_left_to_right_in_draw_order() {
         },
         Form::default(),
     );
-    // The first frame has no measure: the field takes only the room left.
+    // The field takes only the room left, from the first frame on.
     h.step();
     let first = h.get_by_label("Feed per tooth").rect();
     assert!(first.right() <= pane(&h).right() + 0.5, "on the first frame the field {first:?} stays in the pane");
@@ -88,9 +88,9 @@ fn controls_run_left_to_right_in_draw_order() {
     assert!(field.right() <= pane(&h).right() + 0.5, "the field {field:?} stays in the pane");
 }
 
-/// A field drawn before another control leaves that control its room
-/// from the next frame on, and the row settles (no repaint each frame).
-/// The measure goes when the row is gone.
+/// A field drawn before another control keeps its own width from the next
+/// frame on, so that control keeps its room, and the row settles (no
+/// repaint each frame). The row's entry goes when the row is gone.
 #[test]
 fn a_field_before_another_control_leaves_it_its_room() {
     let mut h = Harness::builder().with_size(PANE).build_ui_state(
@@ -113,16 +113,17 @@ fn a_field_before_another_control_leaves_it_its_room() {
     let pick = h.get_by_role_and_label(Role::Button, "Pick").rect();
     assert!(pick.right() <= pane(&h).right() + 0.5, "the button {pick:?} stays in the pane");
     assert!(field.right() <= pick.left(), "the field {field:?} ends before the button {pick:?}");
-    assert!(field.width() > super::super::CTRL_W, "the field fills the rest of the column: {field:?}");
-    assert_eq!(super::book_len(&h.ctx), 1, "the mixed row keeps its measure");
+    assert!((field.width() - super::super::CTRL_W).abs() <= 1.0, "the field keeps its own width: {field:?}");
+    assert_eq!(super::book_len(&h.ctx), 1, "the row is kept as one with controls after its field");
     h.state_mut().gone = true;
     h.run();
-    assert_eq!(super::book_len(&h.ctx), 0, "the measure of a row that is gone is dropped");
+    assert_eq!(super::book_len(&h.ctx), 0, "the entry of a row that is gone is dropped");
 }
 
-/// Two fields of one row share the room the other controls leave.
+/// Two fields of one row (the first has a control after it) keep their
+/// own width, and the button after them stays in the pane.
 #[test]
-fn two_fields_share_the_column() {
+fn several_fields_keep_their_own_width() {
     let mut h = Harness::builder().with_size(PANE).build_ui_state(
         |ui, f: &mut Form| {
             f.pane = Some(ui.max_rect());
@@ -138,7 +139,8 @@ fn two_fields_share_the_column() {
     let fields: Vec<Rect> = h.query_all_by_role(Role::SpinButton).map(|n| n.rect()).collect();
     let pick = h.get_by_role_and_label(Role::Button, "Pick").rect();
     assert_eq!(fields.len(), 2, "two number fields: {fields:?}");
-    assert!((fields[0].width() - fields[1].width()).abs() <= 1.0, "equal shares: {fields:?}");
+    assert!((fields[0].width() - fields[1].width()).abs() <= 1.0, "equal widths: {fields:?}");
+    assert!(fields[0].width() < super::super::CTRL_W, "the narrow fields keep their own width: {fields:?}");
     assert!(fields[1].right() <= pick.left() && pick.right() <= pane(&h).right() + 0.5, "{fields:?} {pick:?}");
 }
 
