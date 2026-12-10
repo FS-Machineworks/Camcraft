@@ -12,6 +12,8 @@ use super::*;
 /// loop crosses itself. Only a tangent band gets that text (`band_of`): a
 /// single curved face has no flat face to click, so its crossing outline
 /// keeps the plain refusal from `push_loop`. The band lookup runs only on a crossing.
+/// A lone cylinder wall or fillet has the same id in both lists, so a band is
+/// an id of the tangent list that no single curved face carries.
 pub(super) fn push_patch_ring(
     label: &str,
     band_of: (&feature::Features, feature::PatchId),
@@ -21,13 +23,19 @@ pub(super) fn push_patch_ring(
 ) -> Result<(), GenError> {
     if let Ok(ring) = Loop::new(pts.clone())
         && ring.crosses_itself() == Ok(true)
-        && feature::tangent_patches(band_of.0).iter().any(|p| p.id == band_of.1 && p.faces.len() > 1)
+        && is_band(band_of.0, band_of.1)
     {
         return Err(GenError::Invalid(format!(
             "{label} takes the tangent faces round the click, and their outline seen from above crosses itself: click once on the flat face to pick the planar face alone"
         )));
     }
     push_loop(label, pts, loops, rims)
+}
+
+/// True when `id` names a tangent band and no single curved face.
+fn is_band(features: &feature::Features, id: feature::PatchId) -> bool {
+    feature::tangent_patches(features).iter().any(|p| p.id == id)
+        && !feature::face_patches(features).iter().any(|p| p.id == id)
 }
 
 #[cfg(test)]
@@ -38,15 +46,29 @@ mod tests {
         [(0.0, 0.0), (10.0, 10.0), (10.0, 0.0), (0.0, 40.0)].iter().map(|&(x, y)| Point2::new(x, y)).collect()
     }
 
-    /// Without the band check this outline got the band's text and a click
-    /// advice that a single curved face cannot follow. Now the ring goes to
-    /// `push_loop` unchanged, and the later region walk refuses it plainly.
-    #[test]
-    fn a_single_curved_face_that_crosses_itself_is_not_given_the_band_text() {
+    fn refusal_of(features: &feature::Features, id: feature::PatchId) -> String {
         let (mut loops, mut rims) = (Vec::new(), Vec::new());
-        push_patch_ring("Face 1", (&feature::Features::default(), 7), bowtie(), &mut loops, &mut rims)
+        push_patch_ring("Face 1", (features, id), bowtie(), &mut loops, &mut rims)
             .expect("a non-band ring is not refused here: the region walk refuses a crossing outline");
         assert_eq!(loops.len(), 1);
-        assert!(Region::new(loops).expect_err("the outline crosses itself").to_string().contains("crosses itself"));
+        Region::new(loops).expect_err("the outline crosses itself").to_string()
+    }
+
+    /// An id that no patch carries gets the plain refusal.
+    #[test]
+    fn an_unknown_patch_is_not_given_the_band_text() {
+        let why = refusal_of(&feature::Features::default(), 7);
+        assert!(why.contains("crosses itself") && !why.contains("click once"), "{why}");
+    }
+
+    /// A real lone curved face (a cylinder wall: one id in the tangent list
+    /// and in the face list) is not a band: plain refusal, no click advice.
+    #[test]
+    fn a_lone_curved_face_that_crosses_itself_is_not_given_the_band_text() {
+        let f = feature::features_of_facets(&crate::geometry::cylinder(20.0, 10.0, 48).facets);
+        let wall = feature::face_patches(&f).into_iter().next().expect("the wall is one curved face");
+        assert!(feature::tangent_patches(&f).iter().any(|p| p.id == wall.id), "the wall has the same id in both lists");
+        let why = refusal_of(&f, wall.id);
+        assert!(why.contains("crosses itself") && !why.contains("click once"), "{why}");
     }
 }
