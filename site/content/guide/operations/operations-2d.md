@@ -860,6 +860,16 @@ and refuses by name if neither fits. On **Inside** with **Arc**, when no air
 entry fits, CamCraft uses a named Helix or Ramp stand-in (advisory warning
 `entry_stand_in`) or refuses by name if neither fits.
 
+**Stand-in plunge warning:** on 2D Pocket and the other planar level
+ladders, where the selected entry (a helix, ramp or arc) does not fit at a
+level, an axial plunge at the plunge feed stands in for it. The operation
+then carries one advisory warning (`stand_in_dive` over MCP) that counts
+the levels and names the first move; the toolpath notes name where each
+plunge dives. Before, only the notes said so. The post is not held,
+because the cut is still verified. Use a smaller helix radius, ramp angle
+or arc radius, or a wider area, so that the selected entry fits, and a
+tool that can plunge cut if you keep the stand-in.
+
 **Automatic switch to Arc on 2D Offset:** changing **Pass starts at** from
 **Auto** to **Inside** or **Outside** while **Entry > Type** is still the
 default **Helix** switches **Entry** to **Arc** automatically when you
