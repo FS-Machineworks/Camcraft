@@ -30,6 +30,9 @@ mod tilted_boundary;
 // #5433: Control and wear cutter compensation on open boundaries and open runs.
 #[path = "area_open/open_comp.rs"]
 mod open_comp;
+// #5448: law (c4) reads a turned stock as it stands, not by its world box.
+#[path = "area_open/kerf_tilted_stock.rs"]
+mod kerf_tilted_stock;
 
 use area_support::*;
 
