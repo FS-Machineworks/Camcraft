@@ -1,0 +1,159 @@
+//! #6382: 2D Chamfer Side Auto on a PICKED ring reads the same level law
+//! as the Contour (#1933). Before the fix Auto meant Outside on every
+//! picked ring: on a bore with a 0.5 mm tip offset the cone axis stood
+//! 0.5 mm in the metal, the band came out 1.5 mm wide and the post
+//! refused a gouge; with no tip offset the pass ran conventional. Each
+//! pin reads the band's width in section at the virtual tip Z and the
+//! travel sense (climb keeps the metal on the right).
+//!
+//! Provenance: our own fixtures (common::solid_part); the chamfer cone
+//! geometry and the climb rule of published machining practice. No
+//! vendor material consulted.
+
+use super::*;
+use camcraft_app::operation::{GeoSel, OpParams};
+
+const CM: &str = "CM-0600-90";
+const WIDTH: f64 = 0.5;
+const TOP: f64 = 10.0;
+
+fn chamfer(offset: f64, climb: bool) -> OpParams {
+    OpParams::Chamfer2D {
+        width: WIDTH,
+        angle_deg: 45.0,
+        minimum_cone_radius: offset,
+        clearance_z: Height::fixed(30.0),
+        retract_z: None,
+        top_z: Height::fixed(TOP),
+        feed: 800.0,
+        plunge_feed: 200.0,
+        climb,
+        side: Side::Auto,
+        tolerance: 0.01,
+        tilt: None,
+        picks: Default::default(),
+    }
+}
+
+/// The part, mirrored in X when `mirror` (the picked ring then runs the
+/// other way round), with the chamfer mill added.
+fn chamfer_world(mut facets: Vec<Triangle>, mirror: bool) -> (World, History) {
+    if mirror {
+        for t in &mut facets {
+            let m = |p: camcraft_app::geometry::Point3| camcraft_app::geometry::Point3::new(-p.x, p.y, p.z);
+            *t = Triangle::new(m(t.a), m(t.c), m(t.b));
+        }
+    }
+    let (world, mut h) = world_with(facets);
+    let t = catalog().into_iter().find(|(n, _)| *n == CM).map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, CM, t).expect("tool"));
+    (world, h)
+}
+
+/// The closed chain at Z `TOP` whose points all pass `keep`, and the
+/// signed area of its stored point order (the chain's own sense).
+fn ring(world: &World, keep: impl Fn(&[f64; 3]) -> bool) -> (Vec<GeoSel>, f64) {
+    let e = model::find_by_name(world, "part").expect("part");
+    let f = model::features_of(world, &e).expect("features");
+    let c = feature::chains(&f)
+        .into_iter()
+        .find(|c| c.closed && feature::chain_points(&f, c).iter().all(|p| (p[2] - TOP).abs() < 1e-9 && keep(p)))
+        .expect("the ring chains closed");
+    let pts = feature::chain_points(&f, &c);
+    let area: f64 = (0..pts.len()).map(|k| {
+        let (a, b) = (pts[k], pts[(k + 1) % pts.len()]);
+        a[0] * b[1] - b[0] * a[1]
+    }).sum();
+    (pick(FeatureSel::Chain(c.id)), area)
+}
+
+fn run(world: &World, h: &mut History, items: Vec<GeoSel>, params: OpParams) -> Result<(Toolpath, Vec<Warning>), String> {
+    h.execute(world, CreateOperation::new(world, "CH", CM, SrcRef::Selection(items), params).expect("create"));
+    let g = GenerateOperation::new(world, "CH").map_err(|e| e.to_string())?;
+    h.execute(world, g);
+    let e = model::find_by_name(world, "CH").expect("op");
+    let tp = model::toolpath_of(world, &e).ok_or("no cached path")?;
+    if camcraft_app::operation::status_of(world, &e) != OpStatus::Ok {
+        return Err(format!("status {:?}: {:?}", camcraft_app::operation::status_of(world, &e), tp.warnings));
+    }
+    Ok((tp.path.clone(), tp.warnings.clone()))
+}
+
+/// Every feed at the virtual tip Z cuts a `WIDTH` band in section on
+/// `wall`, from the air side `air_inside`; the travel runs counter-
+/// clockwise when `ccw`. Returns the widest band seen.
+fn band(tag: &str, t: &Toolpath, wall: &[P2], air_inside: bool, offset: f64, ccw: bool) -> f64 {
+    let tip = TOP - (offset + WIDTH);
+    let f: Vec<_> = t.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to).collect();
+    assert!(!f.is_empty(), "{tag}: the chamfer cuts");
+    let mut widest = 0.0_f64;
+    for p in &f {
+        assert!((p.z - tip).abs() < EPS, "{tag}: the virtual tip stands at Z {tip}: {p:?}");
+        let (d, inside) = to_wall(wall, p.x, p.y);
+        // The cone axis stands `d` off the wall: on the air side the band
+        // is the cone's top radius less `d`, in the metal it is more.
+        let air = if inside == air_inside { d } else { -d };
+        let w = offset + WIDTH - air;
+        widest = widest.max(w);
+        assert!((w - WIDTH).abs() < EPS, "{tag}: the band in section is {w} mm, not {WIDTH}: {p:?}");
+    }
+    let sense: f64 = (0..f.len().saturating_sub(1)).map(|k| f[k].x * f[k + 1].y - f[k + 1].x * f[k].y).sum();
+    assert_eq!(sense > 0.0, ccw, "{tag}: travel sense (sum {sense})");
+    widest
+}
+
+#[test]
+fn auto_chamfers_a_bore_from_inside_with_and_without_a_tip_offset() {
+    let wall = circle((0.0, 0.0), 10.0, 32);
+    let mut senses = Vec::new();
+    for mirror in [false, true] {
+        for offset in [0.0, 0.5] {
+            for climb in [true, false] {
+                let tag = format!("bore, tip offset {offset}, climb {climb}, mirrored {mirror}");
+                let (world, mut h) = chamfer_world(bored_plate(0.0), mirror);
+                let (items, sense) = ring(&world, |p| p[0].hypot(p[1]) < 10.5);
+                senses.push(sense > 0.0);
+                let (t, w) = run(&world, &mut h, items, chamfer(offset, climb)).unwrap_or_else(|e| panic!("{tag}: {e}"));
+                assert_eq!(gouges(&w), 0, "{tag}: {w:?}");
+                // Climb keeps the metal right of travel: counter-clockwise in a bore.
+                band(&tag, &t, &wall, true, offset, climb);
+            }
+        }
+    }
+    assert!(senses.contains(&true) && senses.contains(&false), "the mirrored part picks a reversed ring");
+}
+
+#[test]
+fn auto_chamfers_an_outside_edge_from_outside() {
+    let wall = rect(-20.0, -20.0, 20.0, 20.0);
+    let mut senses = Vec::new();
+    for mirror in [false, true] {
+        for offset in [0.0, 0.5] {
+            for climb in [true, false] {
+                let tag = format!("outer edge, tip offset {offset}, climb {climb}, mirrored {mirror}");
+                let (world, mut h) = chamfer_world(block(), mirror);
+                let (items, sense) = ring(&world, |p| p[0].abs().max(p[1].abs()) > 19.5);
+                senses.push(sense > 0.0);
+                let (t, w) = run(&world, &mut h, items, chamfer(offset, climb)).unwrap_or_else(|e| panic!("{tag}: {e}"));
+                assert_eq!(gouges(&w), 0, "{tag}: {w:?}");
+                // Climb runs clockwise round an outside edge.
+                band(&tag, &t, &wall, false, offset, !climb);
+            }
+        }
+    }
+    assert!(senses.contains(&true) && senses.contains(&false), "the mirrored part picks a reversed ring");
+}
+
+/// The truncated tip: a 1 mm tip offset keeps the cone's lowest 1 mm of
+/// radius out of the cut; the virtual tip then stands 1.5 mm under the
+/// top and the band in section stays 0.5 mm on a bore.
+#[test]
+fn auto_chamfers_a_bore_with_a_truncated_tip_band() {
+    let wall = circle((0.0, 0.0), 10.0, 32);
+    let (world, mut h) = chamfer_world(bored_plate(0.0), false);
+    let (items, _) = ring(&world, |p| p[0].hypot(p[1]) < 10.5);
+    let (t, w) = run(&world, &mut h, items, chamfer(1.0, true)).expect("Auto resolves Inside");
+    assert_eq!(gouges(&w), 0, "{w:?}");
+    let widest = band("bore, tip offset 1", &t, &wall, true, 1.0, true);
+    assert!(widest < WIDTH + EPS, "{widest}");
+}
