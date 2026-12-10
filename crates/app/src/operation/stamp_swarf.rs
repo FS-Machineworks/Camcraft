@@ -23,10 +23,12 @@ const fn skip() -> bool {
     false
 }
 
-/// The salt `params` carries, if any: the swarf kinds only.
+/// The salt `params` carries, if any: the swarf kinds only. #6264: a
+/// swarf cache saved before its rapid turns were lifted by the tool's
+/// reach reads Stale too.
 pub(super) fn salt(params: &OpParams) -> Option<&'static [u8]> {
     let swarf = matches!(params, OpParams::Swarf { .. } | OpParams::AdvancedSwarf { .. });
-    (swarf && !skip()).then_some(b"swarf-ruled-flank-6021".as_slice())
+    (swarf && !skip()).then_some(b"swarf-ruled-flank-6021-rapid-reach-6264".as_slice())
 }
 
 #[cfg(test)]

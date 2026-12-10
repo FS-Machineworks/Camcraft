@@ -2310,10 +2310,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 lag_deg: *lag_deg,
                 max_tilt_deg: Some(*max_tilt_deg),
             };
+            // #6264: a rapid pose turn is proved by the tool's whole reach.
+            let stack = shank_of(&tool);
             let run = |q: &Finish3DParams| if is_ladder {
-                crate::multiaxis::swarf5d_advanced(&material.facets, q, &axis, passes)
+                crate::multiaxis::swarf5d_advanced(&material.facets, q, &axis, &stack, passes)
             } else {
-                crate::multiaxis::swarf5d(&material.facets, q, &axis)
+                crate::multiaxis::swarf5d(&material.facets, q, &axis, &stack)
             };
             let kind = if is_ladder { "Advanced Swarf" } else { "Swarf" };
             let path = super::plunge_solid::guard_posed(

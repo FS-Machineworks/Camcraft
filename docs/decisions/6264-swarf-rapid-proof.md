@@ -25,50 +25,78 @@
    the 0.1 micron slack of #6232), the floor of a cut: a rapid that leaves
    a contact starts at the cut's own tolerance. A residual turn under
    1e-6 rad adds its lever to the floor.
-4. A pose turn: the axis path between two poses depends on the machine's
-   rotary axes, which the plan does not know. A turn is proved only above
-   the part: both poses point up (`a_z >= 0`), and the lowest tip of the
-   box stands the floor over the top of the part. The argument: a tilt
-   axis that runs monotone between two tilts of 90 deg or less tilts no
-   further between them, so each column point stands over its tip. Any
-   other turn is not proved, and the path refuses by name.
-5. The link law (`stamp_link::link_swings`) keeps its swing where it
-   stands when the rapid model proves it there (with the floor at the
-   full radius `r`). Otherwise the link rises straight up under the
-   outgoing pose until the lower tip stands on the clearance plane,
-   swings there, and comes straight down under the incoming pose, then
-   plunges as before (`stamp_rapid::swing_rise`). A straight rise or
-   descent under a held pose moves one axis, so the guard proves it
-   exactly; the swing above the part is proved by the turn rule. Where
-   the rise does not help (the clearance plane under the part's top, or
-   a column that meets the part on the way up), the guard refuses by
-   name. Without the rise, the guard refused the blade of the app and of
-   `swarf_pose_continuity` at its first link swing (turn 83.7 deg at
-   tip z 9.5, under the blade's top at 12).
+4. A pose turn (review of PR #6282): the axis path between two poses is
+   the machine's. Its rotary joints can swing the axis through a
+   downward direction between two upward poses while tool-tip control
+   holds the tip (an A-outer head, A170 B110 to A10 B10: at A114 B75 the
+   axis is [0.966 -0.236 -0.105]). The plan knows no joint, so the proof
+   bounds no axis. It bounds the tool: each point of the ball, flute,
+   shank and holder stands within the tool's reach `rho` of the tip (and
+   of the ball centre), whatever the axis - `rho` is the stack's length
+   (at least `2 r`) plus its widest radius (`stamp_rapid::reach`). The
+   tip stays in the box of the move's two ends, so a turn is proved only
+   where each facet stands `rho - tol` off that box (the exact distance of
+   item 3, with the box as a zonotope of zero segment). A tool with no
+   finite, positive stack length proves no turn: no length is assumed.
+   The swarf op takes the stack from its tool (`swarf5d(.., stack)`, the
+   app's `shank_of`, the same stack that stage F's dodge and the
+   verifier's law (c) read).
+5. The turn lift (`stamp_rapid::lift_turns`, run on the linked path): a
+   rapid that turns where the turn rule does not prove it (with the
+   floor at the full radius `r`) rises straight up under the pose it
+   holds until both tips stand `rho` (plus 0.01 mm) over the part's
+   top, turns there, and comes straight down under its new pose. This
+   covers each turning rapid, the link swings of `link_swings` and the
+   plan's own turns at the clearance plane alike, so `link_swings` keeps
+   its single swing as before #6264. A straight rise or descent under a
+   held pose moves one axis, so the guard proves it exactly, or refuses
+   it by name (a column that meets the part on the way). A turn with no
+   finite reach is not lifted, and the guard refuses it by name. Swarf
+   adds a note with the count of lifted turns.
 6. `multiaxis::rapid_in_air` is public: the pinning test reads the guard
-   on each rapid of the open tube.
+   on each rapid of the open tube. It and `swarf5d` /
+   `swarf5d_advanced` take the tool stack (a breaking change of these
+   public signatures inside the workspace; each caller passes its tool).
 7. Pinning tests:
    - `swarf_rapids::every_rapid_under_a_lean_on_the_open_tube_is_in_air_or_refused_by_name`:
      an independent reader (the column of each tip on the straight line
      and on the six dogleg orders, against the tube's exact distance)
-     finds 82 of 720 rapids under a lean in the wall (the plan's own
+     finds 81 of 856 rapids under a lean in the wall (the plan's own
      rapids past the tube's ends). The guard proves none of them, and
      swarf refuses the tube by name. The guard proves each of the 181
-     link swings past 30 deg, each above the tube with both poses up.
+     link swings past 30 deg, each lifted the tool's reach off the tube
+     (the test reads each tip of each proved turn at least `rho - tol`
+     off the tube).
    - `swarf_rapids::the_rapid_past_the_tube_end_under_a_lying_pose_is_not_proved`:
      the rapid of the finding.
+   - `swarf_rapids::a_turn_between_two_up_poses_over_the_tube_is_proved_only_by_the_reach`
+     and `stamp_rapid::tests::a_turn_between_two_up_poses_whose_joints_swing_the_axis_down_is_not_proved`:
+     the review's case, with its numbers (the flute's centreline meets
+     the facet at (18.351190, -4.492074, 0), 18.998550 mm from the tip
+     at (0, 0, 2)). Both are red under the endpoint rule of the first
+     head (it returned `Clear`).
    - `stamp_rapid` unit tests: a rapid that is clear on its straight line
      but in on a dogleg is not proved; a retract along the normal and a
      single-axis move at the contact height are proved; a facet wholly
-     inside the swept columns is caught; turns are proved only above the
-     part with both poses up; bad input fails closed; the guard refuses by
-     name.
+     inside the swept columns is caught; a turn is proved beyond the
+     tool's reach over or beside the part whatever its poses (a pose
+     straight down included) and not a millimetre inside it; a stack with
+     no length or a NaN proves no turn; the lift rises a turn within the
+     reach, proves its rise and turn, and refuses a descent whose column
+     meets the part; bad input fails closed; the guard refuses by name.
 8. The blade posts and verifies clean as before (the app's
    `swarf_generates_blade_lying_axes_and_verifies_clean` and
-   `advanced_swarf_adds_the_coarse_rungs`, their full-band twins, and
+   `advanced_swarf_adds_the_coarse_rungs`, with the pivot law's rapid
+   contract: a lifted swing keeps its pivot, since both ends rise by one
+   height and the rise restates the held pose; and
    `swarf_pose_continuity` with its link ratchets). The five-axis
-   catalog example keeps its path: its swings stand over the part and
-   are proved where they stand.
+   catalog example's swarf op lifts 16 turns to Z 169.01 (its part's
+   top plus the reach of its BN-0600 stack), and still verifies clean;
+   its `.nc` and `.camproj` are regenerated with `build.camscript`.
+9. The swarf stamp salt of #6021 (`stamp_swarf::salt`) moves to
+   `swarf-ruled-flank-6021-rapid-reach-6264`: a swarf cache saved by a
+   build without the lift (its turns not lifted) reads Stale, and the
+   post refuses it until the op is generated again.
 
 **Why.** On the open tube a rapid under the pose [1 0 0] passed the tube
 end with its column through the wall, and the link swings turned the
@@ -78,7 +106,10 @@ refusal before an unproved move.
 **Not covered.** A control without tool-tip control that runs a dogleg
 in its own machine frame under a turned table: its tip path leaves the
 part-frame box. The posts' joint mode owns that case (the kinematics
-are known there).
+are known there). The spindle head above the holder is not in the tool
+stack, as in each tool law of the crate. A cutting move that turns (up
+to the 30 deg of the link law) is judged by the tip-linear model of
+#6232, not by this rule.
 
 **Considered and dropped.**
 
@@ -92,9 +123,25 @@ are known there).
 - Proving a swing beside the part under one kinematic family (a tilt
   axis and a rotary about Z, short way round): the post can take the
   long way round for a rotary limit, so the model is not safe.
+- The endpoint rule of the first head: a turn proved when both poses
+  point up and the lowest tip stands the floor over the part's top.
+  Dropped on review: the end poses bound nothing between them. An
+  A-outer head moving A170 B110 to A10 B10 (both poses up) points the
+  axis at [0.965926 -0.236443 -0.105271] at A114 B75; with the tip held
+  at (0, 0, 2) the flute's centreline crosses a facet at z 0 18.998550
+  mm from the tip, and the rule returned `Clear`.
+- Bounding the axis path by the turn angle or by the great circle
+  between the poses: the joints do not follow it (the same case).
+- A proof from the machine's own joints: the plan knows no machine;
+  that proof belongs to the post, which knows its chain. A larger
+  change than this issue.
+- An assumed tool length when the stack states none: a silent guess;
+  no turn is proved instead.
 - Refusing each link swing beside the part, with no rise: built and
   measured, it refused the blade of the app, its guide project and the
   pose-continuity fixtures - a working swarf program that the rise
   proves.
-- A rise on every link: it would move the five-axis catalog example's
-  path, whose swings the model proves where they stand.
+- The rise of the first head to the clearance plane only, inside
+  `link_swings`: the clearance plane is not the tool's reach, and the
+  plan's own turns at the clearance plane need the same lift. One lift
+  pass over the linked path takes both.

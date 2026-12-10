@@ -32,12 +32,15 @@ use super::ruling;
 use super::stamp::stamp_axes_ruled;
 use super::stamp_between::guard_between;
 use super::stamp_link::{guard_turns, link_swings};
+use super::stamp_rapid::lift_turns;
+use super::avoid::Shank;
 use super::tilt::AxisControl;
 
 /// The swarf close: the stamp's poses, every hand-off that turns past
 /// the link threshold taken through air ([`link_swings`]), and the
 /// guard that proves no cut turns ([`guard_turns`]) - a swing in
 /// contact refuses the program by name, never posts.
+#[allow(clippy::too_many_arguments)] // the op's flat inputs
 fn pose_and_link(
     base: &Toolpath,
     facets: &[Triangle],
@@ -45,16 +48,23 @@ fn pose_and_link(
     c: &AxisControl,
     f: &ruling::Field,
     p: &Finish3DParams,
+    stack: &Shank,
 ) -> Result<Toolpath, GenError> {
     let (led, said) = lead_in(base, facets, r, p);
     let posed = stamp_axes_ruled(&led, facets, r, c, Point3::new(f.ux, f.uy, 0.0), &f.ruled, p.tolerance)?;
     // #1015: the link laws judge a posed world path; it rides their refusals.
-    let (mut linked, links) = link_swings(&posed, facets, r, p.clearance_z, p.plunge_feed).map_err(|e| e.with_ghost(&posed))?;
+    let (linked, links) = link_swings(&posed, facets, r, p.clearance_z, p.plunge_feed).map_err(|e| e.with_ghost(&posed))?;
+    // #6264: a rapid turn not proved where it stands turns over the part,
+    // clear of it by the tool's whole reach.
+    let (mut linked, lifts) = lift_turns(&linked, facets, r, stack);
     guard_turns(&linked, p.clearance_z).map_err(|e| e.with_ghost(&linked))?;
     // #6232: the stamp proved its own stations between their ends; the
     // links' moves are proved here, and nothing posts unproved.
-    guard_between(&linked, facets, r, p.tolerance).map_err(|e| e.with_ghost(&linked))?;
+    guard_between(&linked, facets, r, p.tolerance, stack).map_err(|e| e.with_ghost(&linked))?;
     linked.notes.extend(said);
+    if lifts > 0 {
+        linked.notes.push(format!("swarf: {lifts} rapid pose turn(s) lifted over the part by the tool's reach"));
+    }
     if links > 0 {
         linked.notes.push(format!(
             "swarf: {links} pose hand-off(s) past {} deg linked through air along the contact normal",
@@ -85,15 +95,18 @@ fn lead_in(base: &Toolpath, facets: &[Triangle], r: f64, p: &Finish3DParams) -> 
 }
 
 /// The raster along the ruling, with the tool lying with the blade.
+/// `stack` is the tool above the ball: a rapid pose turn is proved by
+/// its whole reach (#6264).
 pub fn swarf5d(
     facets: &[Triangle],
     p: &Finish3DParams,
     c: &AxisControl,
+    stack: &Shank,
 ) -> Result<Toolpath, GenError> {
     let f = ruling::analyze(facets)?;
     let r = p.tool_diameter * 0.5;
     let base = finishing3d::swarf(facets, p, f.ux, f.uy)?;
-    pose_and_link(&base, facets, r, c, &f, p)
+    pose_and_link(&base, facets, r, c, &f, p, stack)
 }
 
 /// The same with the multi-pass ladder; `passes` is the caller's
@@ -102,12 +115,13 @@ pub fn swarf5d_advanced(
     facets: &[Triangle],
     p: &Finish3DParams,
     c: &AxisControl,
+    stack: &Shank,
     passes: u32,
 ) -> Result<Toolpath, GenError> {
     let f = ruling::analyze(facets)?;
     let r = p.tool_diameter * 0.5;
     let base = finishing3d::swarf_multi(facets, p, f.ux, f.uy, passes)?;
-    pose_and_link(&base, facets, r, c, &f, p)
+    pose_and_link(&base, facets, r, c, &f, p, stack)
 }
 
 #[cfg(test)]

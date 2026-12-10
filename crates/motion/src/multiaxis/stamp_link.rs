@@ -52,8 +52,6 @@ use crate::machining2d::GenError;
 use super::stamp_flank::{column_proved, nearest_capped, unit_axis};
 
 use super::retip::{along, UP};
-use super::stamp_pose::Mesh;
-use super::stamp_rapid::swing_rise;
 
 /// The widest turn two consecutive cutting moves may state between
 /// them, degrees; past it the hand-off is linked through air.
@@ -176,18 +174,11 @@ pub fn link_swings(
             let mut retract = Move::new(MoveKind::Rapid, m.from, tip_out, None);
             retract.axis = held;
             out.push(retract);
-            // #6264: a swing the rapid model cannot prove beside the part
-            // rises to the clearance plane first, and comes back down.
-            let rise = swing_rise(tip_out, p, tip_swung, q, r, clearance, &Mesh::new(facets, &boxes));
-            let up = |t: Point3| Point3::new(t.x, t.y, t.z + rise);
-            let legs = [(tip_out, up(tip_out), held), (up(tip_out), up(tip_swung), m.axis), (up(tip_swung), tip_swung, m.axis)];
-            for (k, (a, b, pose)) in legs.into_iter().enumerate() {
-                if k == 1 || rise > 0.0 {
-                    let mut leg = Move::new(MoveKind::Rapid, a, b, None);
-                    leg.axis = pose;
-                    out.push(leg);
-                }
-            }
+            // #6264: a swing the rapid model does not prove here is lifted
+            // over the part by `stamp_rapid::lift_turns`.
+            let mut swing = Move::new(MoveKind::Rapid, tip_out, tip_swung, None);
+            swing.axis = m.axis;
+            out.push(swing);
             let mut plunge = Move::new(MoveKind::Plunge, tip_swung, tip_in, Some(plunge_feed));
             plunge.axis = m.axis;
             out.push(plunge);

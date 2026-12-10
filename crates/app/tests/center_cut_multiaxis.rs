@@ -370,8 +370,9 @@ fn the_rotary_twins_under_the_forced_ramp_retry() {
 #[test]
 fn swarf_first_entry_ramps_under_the_forced_retry() {
     use camcraft_app::finishing3d::{Finish3DParams, FinishPattern};
-    use camcraft_app::multiaxis::{swarf5d, AxisControl};
+    use camcraft_app::multiaxis::{swarf5d, AxisControl, Shank};
     let axis = AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) };
+    let stack = Shank { flute_len: 12.0, shank_r: R, shank_len: 20.0, holder_r: 10.0, holder_len: 25.0 };
     let base = Finish3DParams {
         gap_link: camcraft_motion::finishing3d::GapLink::Jump,
         pattern: FinishPattern::Parallel,
@@ -397,8 +398,8 @@ fn swarf_first_entry_ramps_under_the_forced_retry() {
     let sloped = Finish3DParams { ramp: true, entry_ramp: true, ..base };
     let s = |p: Point3| Point3::new(p.z, p.x, p.y);
     let laid: Vec<Triangle> = turned_bar().facets.iter().map(|t| Triangle::new(s(t.a), s(t.b), s(t.c))).collect();
-    let plain = swarf5d(&laid, &base, &axis).expect("swarf");
-    let slope = swarf5d(&laid, &sloped, &axis).expect("swarf sloped");
+    let plain = swarf5d(&laid, &base, &axis, &stack).expect("swarf");
+    let slope = swarf5d(&laid, &sloped, &axis, &stack).expect("swarf sloped");
     let bar = Solid { top: 6.0, footprint: None };
     let first = first_solid_plunge(&plain, R, &bar);
     assert!(first.is_some(), "the plain raster's first entry drops into the bar");

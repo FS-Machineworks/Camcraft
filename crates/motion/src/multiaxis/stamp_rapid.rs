@@ -23,17 +23,22 @@
 //!   each facet is the exact triangle-triangle distance of `stamp_sweep`:
 //!   no sample spacing, so no edge or vertex of the part hides between
 //!   samples.
-//! - **A pose turn**: the axis path between the two poses depends on the
-//!   machine's rotary axes, which the plan does not know. The turn is
-//!   proved only above the part: both poses point up (`a_z >= 0`; a tilt
-//!   axis that runs monotone between two tilts of 90 deg or less tilts no
-//!   further between them, so each column point stands over its tip),
-//!   and the lowest tip of `B` stands the floor over the part's top. Any
-//!   other turn is not proved.
+//! - **A pose turn**: the axis path between the two poses is the
+//!   machine's: its rotary joints can swing the axis through a downward
+//!   direction between two upward poses while the control holds the
+//!   tip, so the ends' poses bound nothing. The plan knows no joint, so
+//!   the proof bounds no axis: the whole tool (flute, shank and holder
+//!   as the tool's stack states them, [`Shank`]) stands within its reach
+//!   `rho` of the tip ([`reach`]), whatever its axis. The turn is proved
+//!   only where every facet stands `rho - tol` off `B`. A stack with no
+//!   finite length proves no turn. [`lift_turns`] lifts a turn that is
+//!   not proved where it stands over the part by that reach.
 //!
 //! Not covered (decision file): a control without tool-tip control that
 //! runs a dogleg in its own machine frame under a turned table. Its
-//! path leaves `B`; the post's joint mode owns that case.
+//! path leaves `B`; the post's joint mode owns that case. The spindle
+//! head above the holder is not in the stack, as in each tool law of
+//! the crate.
 //!
 //! A move not proved is refused by name ([`rapid_refusal`]); the caller
 //! fails closed, never posts it.
@@ -43,9 +48,12 @@
 //! G0 is documented machine-tool practice (RS-274 leaves the G0 path to
 //! the control). Our own design notes; no vendor material consulted.
 
+use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
+use super::avoid::Shank;
+use super::retip::UP;
 use super::stamp_between::{facet_boxes, Motion, Sweep, SLACK};
 use super::stamp_flank::unit_axis;
 use super::stamp_pose::Mesh;
@@ -73,10 +81,26 @@ fn pt(v: [f64; 3]) -> Point3 {
     Point3::new(v[0], v[1], v[2])
 }
 
-/// Prove the rapid `m` (ball radius `r`) in air to `tol` on `mesh` under
-/// the rapid model of the module: [`Sweep::Clear`] or
+/// The tool's reach from its tip (#6264): each point of the tool - the
+/// ball, the flute, the shank and the holder of `stack` - stands within
+/// it of the tip (and of the ball centre), whatever the axis: the
+/// stack's length plus its widest radius. `None` where the stack states
+/// no finite, positive length: no reach is ever assumed.
+pub(super) fn reach(stack: &Shank, r: f64) -> Option<f64> {
+    let s = stack;
+    let parts = [s.flute_len, s.shank_len, s.holder_len, s.shank_r, s.holder_r, r];
+    let len = s.flute_len + s.shank_len + s.holder_len;
+    if !(parts.iter().all(|v| v.is_finite() && *v >= 0.0) && len > 0.0) {
+        return None;
+    }
+    let rho = len.max(2.0 * r) + r.max(s.shank_r).max(s.holder_r);
+    rho.is_finite().then_some(rho)
+}
+
+/// Prove the rapid `m` (ball radius `r`, tool `stack`) in air to `tol`
+/// on `mesh` under the rapid model of the module: [`Sweep::Clear`] or
 /// [`Sweep::Unproved`].
-pub(super) fn rapid_proved(m: Motion, r: f64, tol: f64, mesh: &Mesh) -> Sweep {
+pub(super) fn rapid_proved(m: Motion, r: f64, tol: f64, stack: &Shank, mesh: &Mesh) -> Sweep {
     let finite = |p: Point3| p.x.is_finite() && p.y.is_finite() && p.z.is_finite();
     if !(unit_axis(m.a0) && unit_axis(m.a1) && finite(m.tip0) && finite(m.tip1) && r.is_finite() && r > 0.0) {
         return Sweep::Unproved;
@@ -95,14 +119,14 @@ pub(super) fn rapid_proved(m: Motion, r: f64, tol: f64, mesh: &Mesh) -> Sweep {
     let hi = [p0[0].max(p1[0]), p0[1].max(p1[1]), p0[2].max(p1[2])];
     let th = angle(m.a0, m.a1);
     if th > HELD {
-        // A turn: proved only above the part, with both poses up. A pose
-        // level to 1e-9 (a float round trip) dips its column at most that
-        // much per mm, over the column's reach across the shell and box.
-        let dip = 1e-9;
-        let up = m.a0[2] >= -dip && m.a1[2] >= -dip;
-        let span: f64 = (0..3).map(|i| (b[i + 3].max(hi[i]) - b[i].min(lo[i])).powi(2)).sum::<f64>().sqrt();
-        let need = floor + SLACK + dip * (r + span);
-        return if up && need.is_finite() && lo[2] - b[5] >= need { Sweep::Clear } else { Sweep::Unproved };
+        // A turn: the joints may swing the axis anywhere between the two
+        // poses (two up poses can pass a down one), so no axis is bounded.
+        // The tip stays in the box, and the tool within its reach of the
+        // tip: the box grown by the reach must clear each facet.
+        let Some(rho) = reach(stack, r) else { return Sweep::Unproved };
+        let need = (rho - tol).max(floor);
+        let bx = Zono { lo, hi, s0: [0.0; 3], seg: [0.0; 3] };
+        return if need.is_finite() && bx.clear(mesh, need) { Sweep::Clear } else { Sweep::Unproved };
     }
     let a = m.a0;
     // The column's length: past the farthest corner of the shell grown
@@ -131,7 +155,8 @@ pub(super) fn rapid_proved(m: Motion, r: f64, tol: f64, mesh: &Mesh) -> Sweep {
 }
 
 /// The swept columns of a held-pose rapid: the box `[lo, hi]` of tips
-/// plus the segment `s0 + t seg`, `t` in `[0, 1]`.
+/// plus the segment `s0 + t seg`, `t` in `[0, 1]`. With a zero segment
+/// it is the box itself (the tips of a turn).
 struct Zono {
     lo: [f64; 3],
     hi: [f64; 3],
@@ -251,36 +276,80 @@ impl Zono {
 }
 
 /// Whether the posed rapid from `from` (pose `a0`) to `to` (pose `a1`),
-/// ball radius `r`, is proved in air to `tol` on `facets` under the
-/// rapid model of the module - the test of the swarf guard (#6264).
-pub fn rapid_in_air(from: Point3, a0: [f64; 3], to: Point3, a1: [f64; 3], facets: &[Triangle], r: f64, tol: f64) -> bool {
+/// ball radius `r`, tool `stack`, is proved in air to `tol` on `facets`
+/// under the rapid model of the module - the test of the swarf guard
+/// (#6264).
+#[allow(clippy::too_many_arguments)] // one rapid's flat read
+pub fn rapid_in_air(from: Point3, a0: [f64; 3], to: Point3, a1: [f64; 3], facets: &[Triangle], r: f64, tol: f64, stack: &Shank) -> bool {
     let boxes = facet_boxes(facets);
     let mesh = Mesh::new(facets, &boxes);
-    rapid_proved(Motion { tip0: from, a0, tip1: to, a1 }, r, tol, &mesh) == Sweep::Clear
+    rapid_proved(Motion { tip0: from, a0, tip1: to, a1 }, r, tol, stack, &mesh) == Sweep::Clear
 }
 
-/// How far a link swing from `tip_out` (pose `p`) to `tip_swung` (pose
-/// `q`) rises first (#6264): zero where the rapid model proves the swing
-/// where it stands (to the ball's full radius), else the rise that takes
-/// the lower tip to `clearance` - the link then rises straight up under
-/// `p`, swings there, and comes straight down under `q`. A straight rise
-/// or descent under a held pose is one axis, so the guard proves it
-/// exactly; the swing above the part is proved by the turn rule. Zero
-/// where no rise helps: the guard then refuses the swing by name.
-pub(super) fn swing_rise(tip_out: Point3, p: [f64; 3], tip_swung: Point3, q: [f64; 3], r: f64, clearance: f64, mesh: &Mesh) -> f64 {
-    let here = Motion { tip0: tip_out, a0: p, tip1: tip_swung, a1: q };
-    if rapid_proved(here, r, 0.0, mesh) == Sweep::Clear {
-        return 0.0;
+/// The margin (mm) a lifted turn stands over the tool's reach, so that
+/// the guard's proof of it never rides its own rounding.
+const LIFT: f64 = 0.01;
+
+/// The turn lift of a swarf path (#6264): each rapid that turns its pose
+/// where [`rapid_proved`] does not prove it (to the ball's full radius)
+/// rises straight up under the pose it holds until its lower tip stands
+/// the tool's reach over the part's top (both ends rise by the same
+/// height, so a swing keeps its pivot), turns there, and comes straight
+/// down under its new pose. A straight rise or descent under a held pose
+/// is one axis, so the guard proves it exactly (or refuses it by name);
+/// the turn up there is proved by the reach. A turn with no finite reach
+/// stays where it stands, and the guard refuses it by name. Returns the
+/// lifted path and the number of turns lifted.
+pub(super) fn lift_turns(path: &Toolpath, facets: &[Triangle], r: f64, stack: &Shank) -> (Toolpath, usize) {
+    let boxes = facet_boxes(facets);
+    let mesh = Mesh::new(facets, &boxes);
+    let top = reach(stack, r).map(|rho| mesh.bounds[5] + rho + LIFT).filter(|z| z.is_finite());
+    let mut out: Vec<Move> = Vec::with_capacity(path.moves.len());
+    let (mut held, mut stated, mut lifts) = (UP, None, 0usize);
+    for mv in &path.moves {
+        let a1 = mv.axis.unwrap_or(held);
+        let m = Motion { tip0: mv.from, a0: held, tip1: mv.to, a1 };
+        let turns = mv.kind == MoveKind::Rapid && angle(held, a1) > HELD;
+        held = a1;
+        let before = stated;
+        stated = mv.axis.or(stated);
+        let dz = match top {
+            Some(z) if turns && rapid_proved(m, r, 0.0, stack, &mesh) != Sweep::Clear => (z - mv.from.z.min(mv.to.z)).max(0.0),
+            _ => {
+                out.push(*mv);
+                continue;
+            }
+        };
+        // Both ends rise by one height: a swing about the ball centre
+        // keeps its pivot up there.
+        let up = |t: Point3| Point3::new(t.x, t.y, t.z + dz);
+        // The rise restates the pose before (none if none was stated).
+        if dz > 0.0 {
+            let mut rise = Move::new(MoveKind::Rapid, mv.from, up(mv.from), None);
+            rise.axis = before;
+            out.push(rise);
+        }
+        let mut turn = *mv;
+        (turn.from, turn.to) = (up(mv.from), up(mv.to));
+        out.push(turn);
+        if dz > 0.0 {
+            let mut down = Move::new(MoveKind::Rapid, up(mv.to), mv.to, None);
+            down.axis = mv.axis;
+            out.push(down);
+        }
+        lifts += 1;
     }
-    let dz = clearance - tip_out.z.min(tip_swung.z);
-    if dz.is_finite() && dz > 0.0 { dz } else { 0.0 }
+    let mut lifted = Toolpath::new(out);
+    lifted.notes = path.notes.clone();
+    (lifted, lifts)
 }
 
 /// The refusal of a rapid that [`rapid_proved`] does not prove.
 pub(super) fn rapid_refusal(mv: usize, m: Motion, tol: f64) -> GenError {
     let turn = angle(m.a0, m.a1).to_degrees();
     let why = if turn > HELD.to_degrees() {
-        "turns its pose beside or under the part's top, where the rotary path of the machine is not known"
+        "turns its pose within the tool's reach of the part (or with no tool length stated), where the \
+         machine's rotary joints may swing the tool through any direction"
     } else {
         "is not proved in air for each straight or dogleg path between its ends"
     };

@@ -42,6 +42,7 @@ use crate::cl::{is_vertical, MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
+use super::avoid::Shank;
 use super::retip::UP;
 use super::stamp_flank::unit_axis;
 use super::stamp_pose::Mesh;
@@ -268,8 +269,8 @@ pub(super) fn facet_boxes(facets: &[Triangle]) -> Vec<[f64; 6]> {
 /// [`sweep_proved`], a rapid by the rapid model of `stamp_rapid`
 /// (#6264). The first move not proved refuses the path by name. A move stating
 /// no pose holds the pose before it (the modal law); the opening pose
-/// is upright.
-pub(super) fn guard_between(path: &Toolpath, facets: &[Triangle], r: f64, tol: f64) -> Result<(), GenError> {
+/// is upright. `stack` is the tool a rapid turn is proved for.
+pub(super) fn guard_between(path: &Toolpath, facets: &[Triangle], r: f64, tol: f64, stack: &Shank) -> Result<(), GenError> {
     let boxes = facet_boxes(facets);
     let mesh = Mesh::new(facets, &boxes);
     let mut held = UP;
@@ -283,7 +284,7 @@ pub(super) fn guard_between(path: &Toolpath, facets: &[Triangle], r: f64, tol: f
         // #6264: a rapid is not a cut - the tip-linear model is not its
         // path - so it is proved under the rapid model of `stamp_rapid`.
         if mv.kind == MoveKind::Rapid {
-            if rapid_proved(m, r, tol, &mesh) != Sweep::Clear {
+            if rapid_proved(m, r, tol, stack, &mesh) != Sweep::Clear {
                 return Err(rapid_refusal(i, m, tol));
             }
             continue;
