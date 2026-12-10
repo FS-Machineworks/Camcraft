@@ -133,7 +133,8 @@ pub(super) fn refuse_stock(entry: &RestEntry, g: Guards) -> Result<(), GenError>
 /// Prepend one proved plunge to each pass that does not already start
 /// in cleared space. A closed pass rotates its seam to a vertex the
 /// plunge can reach without the feed crossing that pass or leaving the
-/// rest's reach. A pass with no such feed keeps its own dive.
+/// rest's reach. A pass with no such feed is refused by name; its own
+/// dive is never kept.
 pub(super) fn seat_passes(
     passes: &mut [Vec<Point2>],
     plan: &RestPlan,
