@@ -150,6 +150,16 @@ path in the label. Check this path when two scripts have similar names.
   spindle: no tool change and no G43, M5 before the first move, no
   coolant, and feeds with the spindle stopped are allowed. A stream that
   changes tools or starts the spindle is refused by name.
+  Three options in the **Header & comments** group name the program's
+  source in its header, so a later check can post it again and compare:
+  **Source project** (`sourceProject`, the project's name, written as
+  `SOURCE PROJECT` lines), **Source project sha256** (`sourceSha256`, 64 hex
+  digits, written as two `SOURCE SHA256` lines) and **Source post**
+  (`sourcePost`, the post, `SOURCE POST` lines). They are empty by
+  default and write nothing then. The header writes the values as they are,
+  never changed: a value with `(`, `)`, `%`, `;` or a character outside
+  plain ASCII, a blank project, a sha256 that is not 64 hex digits, and a
+  sha256 or a post without a project are refused by name.
   **Control generation** defaults to **From machine**. The Haas VF-7
   Classic machine selects Classic automatically. Machines that omit the
   control generation use NGC. An explicit NGC or Classic selection

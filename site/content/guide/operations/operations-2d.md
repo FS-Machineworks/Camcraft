@@ -856,7 +856,14 @@ four smaller radii give at most five trials. When no air entry fits on
 (`entry refused: no air room for an Outside entry...`) instead of falling
 back to a helix or ramp; on a re-entry after a lift onto material, it tries
 an air lead first, then plunging onto the floor already cut at that depth,
-and refuses by name if neither fits. On **Inside** with **Arc**, when no air
+and refuses by name if neither fits. The air room is the stock's whole
+silhouette seen along the tool, so a thin flange of a model stock counts:
+2D Offset, and a 2D Adaptive that falls back to its rings, never go down
+through it. Where no lead from the air reaches the part past the flange,
+the level is refused by name ("no air room for an Outside entry"). A
+one-sided flange wider than the body is refused for **Outside**, and a 2D
+Offset on **Auto** near such a flange refuses too, with no fallback to
+Inside. On **Inside** with **Arc**, when no air
 entry fits, CamCraft uses a named Helix or Ramp stand-in (advisory warning
 `entry_stand_in`) or refuses by name if neither fits.
 
@@ -1393,6 +1400,12 @@ proved clear by the ring law, so the tool does not climb and enter again at
 each ring. A link that cannot be proved lifts instead, and a note on the
 path names the reason. The ring radii and the arcs of each ring do not
 change.
+
+With a **Perpendicular** lead-out, the last ring of each level leaves the
+wall at the cutting feed, straight toward the middle of the circle, before
+the tool lifts. A ring too small for the lead has no room to leave
+sideways: there the tool feeds straight up out of its own cut, and the path
+says so. With no lead-out set, the path does not change.
 
 A lifted link comes back down by the Ramp or Helix that you chose. Where
 that is not possible the tool plunges instead. If that plunge enters a
