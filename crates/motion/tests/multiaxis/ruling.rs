@@ -22,7 +22,7 @@ use camcraft_motion::multiaxis::{swarf5d, swarf5d_advanced, AxisControl};
 // #6232: the swept flank guard refuses the open tube by name (its link
 // plunges at the rims cross the wall); the stamp's laws are read on the
 // path it refused.
-use super::swarf_between_ends::posted_or_refused;
+use super::swarf_refused::posted_or_refused;
 
 const TAU: f64 = std::f64::consts::TAU;
 const R: f64 = 3.0;

@@ -20,11 +20,12 @@
 //! Provenance: our own fixture and sweep (issues #6021, #6232); no vendor
 //! material consulted.
 
-use camcraft_motion::cl::{MoveKind, Toolpath};
+use camcraft_motion::cl::MoveKind;
 use camcraft_motion::geometry::Triangle;
 use camcraft_motion::machining2d::GenError;
 use camcraft_motion::multiaxis::{swarf5d, AxisControl};
 
+use super::swarf_refused::{posted_or_refused, BETWEEN};
 use super::swarf_ruled_flank::{mesh_dist, params, twisted_blade};
 
 type V = [f64; 3];
@@ -127,23 +128,6 @@ fn between_ends(twist: f64, r: f64, tol: f64) -> (Option<String>, usize, f64, St
         }
     }
     (said, read, worst, at)
-}
-
-/// The text of the between-ends refusal (`stamp_between`).
-pub(crate) const BETWEEN: &str = "between its move ends";
-
-/// The posted path, or (where the swept flank guard refused it by name)
-/// the path it refused, read from the refusal's ghost: the laws of the
-/// stamp and the links are read on it all the same (#6232).
-pub(crate) fn posted_or_refused(got: Result<Toolpath, GenError>) -> Toolpath {
-    match got {
-        Ok(path) => path,
-        Err(GenError::Ghosted { msg, ghost, .. }) if msg.contains(BETWEEN) => {
-            assert!(!ghost.truncated(), "the refused path is whole");
-            Toolpath::new(ghost.moves().to_vec())
-        }
-        Err(e) => panic!("swarf refused for a reason other than the swept flank: {e:?}"),
-    }
 }
 
 fn check(twist: f64, r: f64, tol: f64) {
