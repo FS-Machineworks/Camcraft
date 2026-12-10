@@ -76,24 +76,27 @@ impl IndexedSection {
         Self { segs, bounds: [gx0, gy0, gx1, gy1], grid }
     }
 
+    #[cfg(test)]
+    pub(super) fn large_len(&self) -> usize {
+        self.grid.as_ref().map_or(0, |g| g.large.len())
+    }
+
     /// Exact equivalent of `contour_depth::clear_of(&section, pts, need2)`:
     /// true iff every point in `pts` lies outside the section and at squared
-    /// distance `>= need2` from every boundary edge.
-    pub(super) fn clear(&self, pts: &[Point2], need: f64, need2: f64) -> bool {
+    /// distance `>= need.max(0.0)^2` from every boundary edge.
+    pub(super) fn clear(&self, pts: &[Point2], need: f64) -> bool {
+        if !need.is_finite() || pts.iter().any(|p| !(p.x.is_finite() && p.y.is_finite())) {
+            return false;
+        }
         if self.segs.is_empty() {
             return true;
         }
-        if !need.is_finite() {
-            return false;
-        }
         let r = need.max(0.0);
+        let need2 = r * r;
         let [gx0, gy0, gx1, gy1] = self.bounds;
         match &self.grid {
             None => {
                 for &p in pts {
-                    if !(p.x.is_finite() && p.y.is_finite()) {
-                        return false;
-                    }
                     if p.x < gx0 - r || p.x > gx1 + r || p.y < gy0 - r || p.y > gy1 + r {
                         continue;
                     }
@@ -122,9 +125,6 @@ impl IndexedSection {
             }
             Some(g) => {
                 for &p in pts {
-                    if !(p.x.is_finite() && p.y.is_finite()) {
-                        return false;
-                    }
                     if p.x < gx0 - r || p.x > gx1 + r || p.y < gy0 - r || p.y > gy1 + r {
                         continue;
                     }

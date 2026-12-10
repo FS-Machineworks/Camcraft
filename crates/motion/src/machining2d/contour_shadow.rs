@@ -319,6 +319,10 @@ impl ShadowIndex {
         let (max_cx, max_cy) = ((self.nx - 1) as f64, (self.ny - 1) as f64);
 
         for &p in pts {
+            let (bx0, bx1, by0, by1) = (p.x - r, p.x + r, p.y - r, p.y + r);
+            if bx1 < self.gx0 || bx0 > self.gx1 || by1 < self.gy0 || by0 > self.gy1 {
+                continue;
+            }
             self.stamp = self.stamp.wrapping_add(1);
             if self.stamp == 0 {
                 self.seen.fill(0);
@@ -334,11 +338,6 @@ impl ShadowIndex {
                 if !tri_clear(t, p, c, r, r2) {
                     return false;
                 }
-            }
-
-            let (bx0, bx1, by0, by1) = (p.x - r, p.x + r, p.y - r, p.y + r);
-            if bx1 < self.gx0 || bx0 > self.gx1 || by1 < self.gy0 || by0 > self.gy1 {
-                continue;
             }
             let cx0 = ((bx0 - self.gx0) * self.inv_dx).floor().clamp(0.0, max_cx) as usize;
             let cx1 = ((bx1 - self.gx0) * self.inv_dx).floor().clamp(0.0, max_cx) as usize;

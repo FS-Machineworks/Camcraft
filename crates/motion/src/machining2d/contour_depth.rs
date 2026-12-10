@@ -156,9 +156,8 @@ impl Sections<'_> {
     /// (Clear of both halves is clear of their union: outside each, the
     /// union's boundary distance is the nearer of the two.)
     fn clear(&mut self, pts: &[Point2], z: f64, need: f64) -> bool {
-        let need2 = need.max(0.0) * need.max(0.0);
         let section_clear = match self.at(z) {
-            Ok(a) => a.clear(pts, need, need2),
+            Ok(a) => a.clear(pts, need),
             Err(_) => return false,
         };
         section_clear && self.shadow.clear(pts, z, need)
