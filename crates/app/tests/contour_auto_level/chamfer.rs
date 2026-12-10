@@ -185,7 +185,7 @@ fn the_side_note_reads_inside_on_a_bore_and_outside_on_a_block() {
 /// The refusal of a picked ring Auto cannot read: the generation fails
 /// with the law's own sentence and no path is cut.
 fn refused(world: &World, h: &mut History, items: Vec<GeoSel>) -> String {
-    let e = run(world, h, items, chamfer(0.5, true)).err().expect("Auto must refuse, never guess a side");
+    let e = run(world, h, items, chamfer(0.5, true)).map(|_| ()).expect_err("Auto must refuse, never guess a side");
     let op = model::find_by_name(world, "CH").expect("op");
     assert_ne!(camcraft_app::operation::status_of(world, &op), OpStatus::Ok, "{e}");
     e
