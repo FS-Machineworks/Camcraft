@@ -50,21 +50,28 @@ fn chamfer_world(mut facets: Vec<Triangle>, mirror: bool) -> (World, History) {
     (world, h)
 }
 
-/// The closed chain at Z `TOP` whose points all pass `keep`, and the
-/// signed area of its stored point order (the chain's own sense).
+/// The edge chains at Z `TOP` whose points all pass `keep` (a bore rim
+/// is one closed chain; a square outline may come as four runs the
+/// walk stitches into a ring), and the summed signed area of their
+/// stored point order - the picked ring's own sense.
 fn ring(world: &World, keep: impl Fn(&[f64; 3]) -> bool) -> (Vec<GeoSel>, f64) {
     let e = model::find_by_name(world, "part").expect("part");
     let f = model::features_of(world, &e).expect("features");
-    let c = feature::chains(&f)
-        .into_iter()
-        .find(|c| c.closed && feature::chain_points(&f, c).iter().all(|p| (p[2] - TOP).abs() < 1e-9 && keep(p)))
-        .expect("the ring chains closed");
-    let pts = feature::chain_points(&f, &c);
-    let area: f64 = (0..pts.len()).map(|k| {
-        let (a, b) = (pts[k], pts[(k + 1) % pts.len()]);
-        a[0] * b[1] - b[0] * a[1]
-    }).sum();
-    (pick(FeatureSel::Chain(c.id)), area)
+    let (mut items, mut area) = (Vec::new(), 0.0);
+    for c in feature::chains(&f) {
+        let pts = feature::chain_points(&f, &c);
+        if pts.is_empty() || !pts.iter().all(|p| (p[2] - TOP).abs() < 1e-9 && keep(p)) {
+            continue;
+        }
+        let n = if c.closed { pts.len() } else { pts.len() - 1 };
+        area += (0..n).map(|k| {
+            let (a, b) = (pts[k], pts[(k + 1) % pts.len()]);
+            a[0] * b[1] - b[0] * a[1]
+        }).sum::<f64>();
+        items.extend(pick(FeatureSel::Chain(c.id)));
+    }
+    assert!(!items.is_empty(), "the ring's chains are found");
+    (items, area)
 }
 
 fn run(world: &World, h: &mut History, items: Vec<GeoSel>, params: OpParams) -> Result<(Toolpath, Vec<Warning>), String> {
