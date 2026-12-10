@@ -5,9 +5,11 @@
 //! asymptotic direction. Before #5793 the field analysis refused it as
 //! "no ruling to follow". What is measured here: the field reads the
 //! standing ruling of each side facet; swarf poses the tool on it; the
-//! FLANK of every posed cut is in air to the tolerance, by a sweep
-//! this file runs itself (not the stamp's own proof); the twist is
-//! said in the notes; and a twist no lift can clear refuses by name.
+//! FLANK of every posed cut is in air to the tolerance, at the move
+//! ends and BETWEEN them, by sweeps this suite runs itself
+//! (`swarf_twisted_sweep`; not the stamp's proof and not the guard's);
+//! the twist is said in the notes; and a twist no lift can clear
+//! refuses by name.
 //!
 //! Provenance: the fixture is the reported part's blade (made-up
 //! dimensions), built in code as four bilinear patches and a cap. The
@@ -17,19 +19,22 @@
 //!
 //! Gate map (M4.4): covers camcraft_motion::multiaxis (ruling, twist,
 //! stamp_twist, swarf).
-//! Lane shape (M4.4): all tests here run in seconds.
+//! Lane shape (M4.4): the swarfed blade runs well under a minute in
+//! debug (the stamp and the guard each sweep every posed move); the
+//! other tests run in seconds.
 
-use camcraft_motion::cl::{is_vertical, MoveKind};
 use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern, GapLink};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
 use camcraft_motion::multiaxis::{ruling, swarf5d, AxisControl};
 
-const R: f64 = 3.0;
+use super::swarf_twisted_sweep::{sweep, sweep_between};
+
+pub(super) const R: f64 = 3.0;
 const TOL: f64 = 0.05;
 const Z0: f64 = 10.0;
 
-fn p3(x: f64, y: f64, z: f64) -> Point3 {
+pub(super) fn p3(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
 }
 
@@ -120,83 +125,9 @@ fn err_text(e: GenError) -> String {
     }
 }
 
-fn deg_between(a: Point3, b: Point3) -> f64 {
+pub(super) fn deg_between(a: Point3, b: Point3) -> f64 {
     let (la, lb) = (a.dot(a).sqrt(), b.dot(b).sqrt());
     (a.dot(b) / (la * lb)).clamp(-1.0, 1.0).acos().to_degrees()
-}
-
-/// The closest point of a triangle to `p` (the Voronoi-region walk of
-/// the standard real-time collision references), this file's own.
-fn closest(p: Point3, t: &Triangle) -> Point3 {
-    let (a, b, c) = (t.a, t.b, t.c);
-    let (ab, ac, ap) = (b - a, c - a, p - a);
-    let (d1, d2) = (ab.dot(ap), ac.dot(ap));
-    if d1 <= 0.0 && d2 <= 0.0 {
-        return a;
-    }
-    let bp = p - b;
-    let (d3, d4) = (ab.dot(bp), ac.dot(bp));
-    if d3 >= 0.0 && d4 <= d3 {
-        return b;
-    }
-    let vc = d1 * d4 - d3 * d2;
-    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
-        let v = d1 / (d1 - d3);
-        return p3(a.x + ab.x * v, a.y + ab.y * v, a.z + ab.z * v);
-    }
-    let cp = p - c;
-    let (d5, d6) = (ab.dot(cp), ac.dot(cp));
-    if d6 >= 0.0 && d5 <= d6 {
-        return c;
-    }
-    let vb = d5 * d2 - d1 * d6;
-    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
-        let w = d2 / (d2 - d6);
-        return p3(a.x + ac.x * w, a.y + ac.y * w, a.z + ac.z * w);
-    }
-    let va = d3 * d6 - d5 * d4;
-    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
-        let w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
-        return p3(b.x + (c.x - b.x) * w, b.y + (c.y - b.y) * w, b.z + (c.z - b.z) * w);
-    }
-    let den = 1.0 / (va + vb + vc);
-    let (v, w) = (vb * den, vc * den);
-    p3(a.x + ab.x * v + ac.x * w, a.y + ab.y * v + ac.y * w, a.z + ab.z * v + ac.z * w)
-}
-
-/// The nearest facet to `p`: (distance, facet index).
-fn nearest(p: Point3, soup: &Soup) -> (f64, usize) {
-    let mut best = (f64::INFINITY, 0usize);
-    for (i, (f, (c, rad))) in soup.facets.iter().zip(&soup.balls).enumerate() {
-        if (p - *c).dot(p - *c).sqrt() - rad >= best.0 {
-            continue;
-        }
-        let q = closest(p, f);
-        let d = (p - q).dot(p - q).sqrt();
-        if d < best.0 {
-            best = (d, i);
-        }
-    }
-    best
-}
-
-/// The facets with a bounding sphere each, so the sweep skips the far
-/// ones.
-struct Soup<'a> {
-    facets: &'a [Triangle],
-    balls: Vec<(Point3, f64)>,
-}
-
-fn soup(facets: &[Triangle]) -> Soup<'_> {
-    let balls = facets
-        .iter()
-        .map(|f| {
-            let c = p3((f.a.x + f.b.x + f.c.x) / 3.0, (f.a.y + f.b.y + f.c.y) / 3.0, (f.a.z + f.b.z + f.c.z) / 3.0);
-            let rad = [f.a, f.b, f.c].iter().map(|v| (*v - c).dot(*v - c).sqrt()).fold(0.0, f64::max);
-            (c, rad)
-        })
-        .collect();
-    Soup { facets, balls }
 }
 
 /// A circular tube about the X axis: the developable blade of the
@@ -247,64 +178,6 @@ fn a_twisted_blade_reads_the_ruling_that_stands_with_each_side() {
 }
 
 
-/// What the flank sweep of one program read.
-struct Swept {
-    /// Cutting moves that hold a pose off upright.
-    posed: usize,
-    /// The posed moves swept (every `stride`-th move of the program).
-    swept: usize,
-    /// Swept poses on a side facet that lie within 18 degrees of its
-    /// true ruling (the lift ladder's ten and the read's own error).
-    on_ruling: usize,
-    /// The deepest a swept flank column stands in the part, mm.
-    deepest: f64,
-}
-
-/// The flank proof of this file, not the stamp's: for every `stride`-th
-/// posed cut, the ball centre is the tip lifted R along the pose, and
-/// the column above it is walked every quarter millimetre over `reach`
-/// against the facets themselves. A column that stands more than
-/// `tol` inside the part fails the test with the move's number.
-fn sweep(facets: &[Triangle], exact: &[Option<Point3>], path: &camcraft_motion::cl::Toolpath, tol: f64, stride: usize, reach: f64) -> Swept {
-    let soup = soup(facets);
-    let mut out = Swept { posed: 0, swept: 0, on_ruling: 0, deepest: 0.0 };
-    let mut held = [0.0, 0.0, 1.0];
-    for (k, m) in path.moves.iter().enumerate() {
-        if let Some(a) = m.axis {
-            held = a;
-        }
-        if m.kind == MoveKind::Rapid || is_vertical(&held) {
-            continue;
-        }
-        out.posed += 1;
-        assert!(held[2] >= -1e-9, "move {k}: a pose under the horizon, {held:?}");
-        if k % stride != 0 {
-            continue;
-        }
-        out.swept += 1;
-        let a = p3(held[0], held[1], held[2]);
-        let centre = p3(m.to.x + R * a.x, m.to.y + R * a.y, m.to.z + R * a.z);
-        let (d0, fi) = nearest(centre, &soup);
-        assert!(d0 > R - tol - 1e-6, "move {k}: the ball stands {d0:.4} from the part");
-        let n = (reach / 0.25).ceil() as usize;
-        for j in 1..=n {
-            let s = 0.25 * j as f64;
-            let q = p3(centre.x + a.x * s, centre.y + a.y * s, centre.z + a.z * s);
-            let (d, _) = nearest(q, &soup);
-            out.deepest = out.deepest.max(R - d);
-            assert!(
-                d > R - tol - 1e-6,
-                "move {k}: the flank stands {:.4} mm in the blade, {s:.2} mm up the pose {held:?}",
-                R - d
-            );
-        }
-        if exact[fi].is_some_and(|ex| (d0 - R).abs() < tol && deg_between(a, ex) < 18.0) {
-            out.on_ruling += 1;
-        }
-    }
-    out
-}
-
 #[test]
 fn a_twisted_blade_is_swarfed_with_every_flank_in_air() {
     // The reported blade at half size (debug lane): the same 30 deg
@@ -329,6 +202,18 @@ fn a_twisted_blade_is_swarfed_with_every_flank_in_air() {
     );
     assert!(s.posed > 200, "only {} posed cuts over a whole blade", s.posed);
     assert!(s.on_ruling * 10 > s.swept * 8, "only {} of {} swept poses lie with the ruling", s.on_ruling, s.swept);
+    // Between the move ends (#6232 on this blade): two proved end poses
+    // say nothing of the poses the control holds on the way. With the
+    // stations alone proved, the guard refused this blade: an entry
+    // plunge that came down off the plan's line stood 0.023 mm past the
+    // tolerance, and so did turns of 1 to 6 degrees between two proved
+    // poses a millimetre or less apart. The stamp now proves the
+    // way to each pose; this reads the posted program itself, over the
+    // blade's height and a ball above it.
+    let b = sweep_between(&facets, &got, TOL, 5, 24.0);
+    eprintln!("between the ends: swept {}, widest turn {:.1} deg, deepest flank {:.4} mm", b.swept, b.widest, b.deepest);
+    assert!(b.swept > 100, "only {} posed cuts swept between their ends", b.swept);
+    assert!(b.widest > 1.0, "no swept cut turns its pose: the sweep between the ends read nothing");
 }
 
 #[test]

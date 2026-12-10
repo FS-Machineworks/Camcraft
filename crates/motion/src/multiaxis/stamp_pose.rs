@@ -47,6 +47,23 @@ pub(super) struct Mesh<'a> {
     pub(super) bounds: [f64; 6],
 }
 
+/// The AABB shell of each facet (min x, y, z, then max), in facet order.
+pub(super) fn facet_boxes(facets: &[Triangle]) -> Vec<[f64; 6]> {
+    facets
+        .iter()
+        .map(|f| {
+            [
+                f.a.x.min(f.b.x.min(f.c.x)),
+                f.a.y.min(f.b.y.min(f.c.y)),
+                f.a.z.min(f.b.z.min(f.c.z)),
+                f.a.x.max(f.b.x.max(f.c.x)),
+                f.a.y.max(f.b.y.max(f.c.y)),
+                f.a.z.max(f.b.z.max(f.c.z)),
+            ]
+        })
+        .collect()
+}
+
 impl<'a> Mesh<'a> {
     pub(super) fn new(facets: &'a [Triangle], boxes: &'a [[f64; 6]]) -> Self {
         let mut bounds = [f64::INFINITY; 6];

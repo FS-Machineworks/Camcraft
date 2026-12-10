@@ -28,19 +28,15 @@
    of the normal. The pose starts on the ruling and is lifted toward the
    contact normal through a fixed ladder (0, 0.25, 0.5, 1, 2, 3, 5, 7.5, 10
    degrees). The first step whose flank column is proved in air is the pose
-   (`multiaxis/stamp_twist.rs`). The proof samples the column at a step `h`
-   and a floor `m = r - tol/2` chosen so that `sqrt(m^2 - h^2/4) = r - tol`:
-   then each point between two samples is proved, not only the samples.
-   The first sample is at `h/2` (the "strict" sweep of
-   `stamp_link::flank_floor`). With the ball centre itself at least `r - tol`
-   from the part (the plan's tolerance), that sample proves the stretch
-   `(0, h/2]` too: the squared distance from a point to the column is a
-   parabola of unit curvature in `s`, and with `(h/2)^2 = m^2 - (r - tol)^2`
-   its least value on `[0, h/2]` is at `s = 0`. The strict sweep fails closed
-   where the 4096-sample cap cannot hold `h`, also when `h` is the half
-   radius. (Added after the quick pass on PR #6023: without the lead sample a
-   rim point stood 0.063 mm in the flank at `r = 3`, `tol = 0.05`, between
-   the centre and the first sample.)
+   (`multiaxis/stamp_twist.rs`). The proof is the every-point column proof
+   that `main` got with #6021 (`stamp_flank::column_proved`, behind
+   `stamp_link::flank_clear`): the ball centre is a sample, and a span between
+   two samples is halved until the nearest-point bound holds the floor
+   `r - tol`. It fails closed on a spent budget, a NaN read or an axis that is
+   not a unit vector. (The PR's own proof, a fixed step with a floor of
+   `r - tol/2` and a lead sample, was dropped at the merge of `main`: see item
+   9. The rim point of the quick pass on PR #6023, 0.063 mm in the flank
+   between the centre and the first sample, stays a pinned test.)
 5. **No step proved means the program is refused by name.** The refusal names
    the move, the ball centre, the ruling and the tolerance. It does not fall
    back to the lean law for that station.
@@ -55,11 +51,55 @@
    that holds a twisted ruling, the poses that the twisted law does not state
    (the hold, the lean law's fallback and the facet-plane ruling, at a rim or
    cap edge, a level floor, or a rim facet whose ruled bit is cleared) are
-   proved by the same column proof as item 4 (`stamp_twist::pose_clear`). A
-   developable region keeps `flank_clear` unchanged, so no program that
-   generated before changes. The exit rise (`stamp_rise`) keeps
-   `flank_clear` as its precondition: its proof is the exact sweep of
-   `stamp_sweep` that follows. (Added after the same quick pass.)
+   proved by the same column proof as item 4 (`stamp_twist::pose_clear`).
+   Since the merge of `main` (item 9) a developable region answers to that
+   same proof: it is `main`'s own `flank_clear`, so a developable program is
+   posed as on `main`. The exit rise (`stamp_rise`) keeps `flank_clear` as
+   its precondition: its proof is the exact sweep of `stamp_sweep` that
+   follows. (Added after the same quick pass.)
+9. **Merge of `main` at `103e8ecb5`: `main`'s proofs win, the PR's copies
+   go.** `main` had gained the every-point column proof (#6021, #6052) and
+   the guard of the finished path between the move ends (#6232,
+   `stamp_between::guard_between`). Taken: `stamp_link.rs` as on `main`,
+   whole; `guard_between` after `guard_turns` in `swarf.rs`, unchanged;
+   `main`'s #6021 check of the ruled pose, through `pose_clear`. Dropped: the
+   PR's `stamp_link::flank_floor`, `stamp_twist::PROOF_SHARE` and the lead
+   sample, which did the same job with a fixed step. No guard of `main` was
+   dropped or loosened.
+10. **The way to each pose of a twisted region is proved, not only the
+    pose** (`stamp_twist::between`). After the merge the guard of item 9
+    refused the blade of this PR's own test, correctly: stations proved one
+    by one say nothing of the poses the control holds between them. Two
+    causes were read on that blade. (a) An entry out of air: the standstill
+    swing of #3414 turns the tool about its tip, which moves the ball
+    `r (new pose - old pose)` off the plan's centre (0.9 mm here), so the
+    plunge came down across the plan's line and stood 0.023 mm past the
+    tolerance. (b) Turns between two proved poses a millimetre or less apart:
+    the ruling is read per facet and the lift is a ladder step, so the pose
+    jumps (6.2 degrees over 0.14 mm at a blade end: the next facet's ruling,
+    and a lift of 3 degrees after one of 0.25), and the turn stood the flank
+    0.006 to 0.022 mm past the tolerance. Chosen:
+    - On a twisted region, after the standstill swing the stamp posts one
+      rapid in air to the tip under the plan's own ball centre, so the cut
+      comes down the plan's line under the pose it will hold.
+    - For each cutting station of a twisted region, the stamp proves the move
+      into it with the sweep of `stamp_between` (the same model as the guard:
+      straight tip line, great-circle turn). Where the sweep is not proved,
+      the pose is lifted toward the contact normal by the first later step
+      of the ladder whose column and whose way are both proved. Where no
+      step does it, a cut at least 0.5 mm long is halved at the middle of
+      the plan's centre line (the ball keeps the plan's path) and each half
+      is posed and proved as its own station. The halving stops when the
+      station list has doubled.
+    - Where neither helps, the stated pose stands and the guard refuses the
+      program by name. The guard is unchanged and stays the judge of every
+      move; the stamp only chooses among proved poses and adds proved
+      stations. On the test blade six stations were lifted (to 1, 2 or 5
+      degrees) and none was halved.
+    - A turn past the link threshold (30 degrees) is not touched: it is the
+      link law's, through air.
+    A developable region takes none of this (`twist` is empty), so its
+    programs are posed as on `main`.
 
 **Why**
 
@@ -68,14 +108,19 @@
 - Prime Directive: a flank on a non-developable ruling is in the surface by
   construction. Thus the pose is never taken as "surface truth" (the
   developable law does that). It is stated only with a proof, or refused.
-- The half-radius step of the existing flank sweep (`stamp_link::flank_clear`)
-  proves its samples only. With that step and a sample floor of `r - tol/2`,
-  the independent sweep of the new test found a twisted pose 0.054 mm in the
-  blade at a tolerance of 0.05 mm, between two samples at the blade rim. Item
-  4 closes that for the new law, and item 8 for each other pose of a twisted
-  region. The developable pose and the fallback laws of a developable region
-  keep the old sweep: #6021 has the reading on `main` (a flank 0.076 mm in
-  the mesh at a tolerance of 0.05 mm).
+- The half-radius step of the flank sweep that `main` had when this PR was
+  written proved its samples only. With that step and a sample floor of
+  `r - tol/2`, the independent sweep of the new test found a twisted pose
+  0.054 mm in the blade at a tolerance of 0.05 mm, between two samples at the
+  blade rim. Item 4 closes that for the new law, and item 8 for each other
+  pose of a twisted region. #6021 closed it on `main` for every region, and
+  item 9 takes that proof.
+- Item 10: the Prime Directive. A program whose flank is in the part between
+  two proved poses must not post, and the guard of #6232 sees to that. A
+  twisted blade that is refused for it is safe but is not the fix of #5793,
+  so the stamp has to pose it so that the whole move is proved. The lift is
+  taken before the halving because the poses jump at facet borders and
+  ladder steps: a shorter move does not make such a jump smaller.
 - Containment (item 1) keeps the change off each path that generates today:
   no golden output, catalog case or heavy lane can move.
 
@@ -104,8 +149,32 @@
   apply `max_tilt_deg` (the ruling is the pose). The twisted pose keeps that
   behaviour. The machine limits check the posted angles.
 
+- *Halving alone* (item 10). Tried first. It did not converge: the pose
+  jumps at a facet border whatever the length of the move, and a half of the
+  0.14 mm move still turned 6.3 degrees and was refused.
+- *A looser guard, a looser test tolerance, or the test ignored.* Never: the
+  guard is correct.
+- *A smoothed ruling field* (the ruling per vertex, interpolated), which
+  would remove the jumps at their cause. That is a change of the field
+  analysis and of each twisted pose; the lift repairs the same moves inside
+  the stamp.
+- *The re-centre in air on a developable region too.* It would change posted
+  developable programs, which are `main`'s. Not this issue.
+- *An entry along the contact normal* (the mirror of the exit of
+  `stamp_rise`). Not needed on the fixture once the plunge runs the plan's
+  line; an entry that is still not proved is lifted, or refused by the
+  guard.
+
 **Limits (not exercised or not solved)**
 
+- The re-centre of item 10 is one more rapid in air, at the height where
+  the plan ends its own rapid. Like each rapid it is not judged to the
+  tolerance by the guard of #6232.
+- The stamp sweeps each posed cut of a twisted region one time and the guard
+  sweeps it again: a twisted program takes about twice the guard's time (the
+  test blade: about 35 s in a debug build, 13 s of it in the guard).
+- The readings at full size below were taken before the merge of `main` and
+  were not run again.
 - The reported STEP file was not run. The fixture is the same blade built in
   code as four bilinear patches with 1.5 mm to 2 mm facets. A STEP
   tessellation with long thin facets can read fewer facets as saddles.
@@ -127,5 +196,9 @@
   (`ruling::TWIST_SHARE`, `twist::RATIO_SADDLE`). `ruling::Field` gained two
   public fields (`twist`, `twist_rate`); no code outside `ruling.rs` builds a
   `Field`.
-- A change of the proof step moves the lift of each twisted pose, and with it
-  the posted angles of twisted programs only.
+- A change of the column proof (`stamp_flank`) moves the lift of each twisted
+  pose, and the proof of each developable pose, as on `main`.
+- The way law is one function (`stamp_twist::between`) and one constant
+  (`stamp_twist::PIECE_MIN`), called at one place of the stamp's pose loop;
+  the re-centre is one line of the stamp's emission behind the `twisted`
+  flag. Both are off where `twist` is empty.
