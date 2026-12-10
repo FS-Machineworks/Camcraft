@@ -174,7 +174,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
                 &state.world,
                 o.setup.as_deref(),
                 &o.src,
-                &state.op_ui.params.clone(),
+                &state.op_ui.params,
             )
         });
         side_note = Some(match resolved {

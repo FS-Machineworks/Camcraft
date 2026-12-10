@@ -16,7 +16,7 @@ mod common;
 #[path = "contour_auto_level/chamfer.rs"]
 mod chamfer;
 
-use common::solid_part::{P2, cap, circle, plate, rect, walls};
+use common::solid_part::{P2, cap, circle, plate, plate_cell, rect, walls};
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{MoveKind, Toolpath};
