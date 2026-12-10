@@ -38,12 +38,15 @@ mod tests {
         [(0.0, 0.0), (10.0, 10.0), (10.0, 0.0), (0.0, 10.0)].iter().map(|&(x, y)| Point2::new(x, y)).collect()
     }
 
+    /// Without the band check this outline got the band's text and a click
+    /// advice that a single curved face cannot follow. Now the ring goes to
+    /// `push_loop` unchanged, and the later region walk refuses it plainly.
     #[test]
-    fn a_single_curved_face_that_crosses_itself_keeps_the_plain_refusal() {
+    fn a_single_curved_face_that_crosses_itself_is_not_given_the_band_text() {
         let (mut loops, mut rims) = (Vec::new(), Vec::new());
-        let e = push_patch_ring("Face 1", (&feature::Features::default(), 7), bowtie(), &mut loops, &mut rims).expect_err("crosses itself");
-        let why = format!("{e:?}");
-        assert!(why.contains("crosses itself"), "{why}");
-        assert!(!why.contains("click once on the flat face"), "a single face has no flat face to click: {why}");
+        push_patch_ring("Face 1", (&feature::Features::default(), 7), bowtie(), &mut loops, &mut rims)
+            .expect("a non-band ring is not refused here: the region walk refuses a crossing outline");
+        assert_eq!(loops.len(), 1);
+        assert!(Region::new(loops).expect_err("the outline crosses itself").to_string().contains("crosses itself"));
     }
 }
