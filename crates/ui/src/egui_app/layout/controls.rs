@@ -68,7 +68,7 @@ pub(in crate::egui_app) fn drag_row<T: Numeric>(ui: &mut Ui, v: &mut T, range: R
     seam_field(ui, r)
 }
 
-/// [`drag_row`] at its share of a kit row's control column (#5962), else
+/// [`drag_row`] filling the room left in a kit row's control column (#5962), else
 /// `CTRL_W` wide.
 pub(in crate::egui_app) fn drag_sized_row<T: Numeric>(ui: &mut Ui, v: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
     let size = Vec2::new(super::field_width(ui, super::CTRL_W), ui.spacing().interact_size.y);
