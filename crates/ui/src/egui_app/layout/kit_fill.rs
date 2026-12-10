@@ -98,7 +98,9 @@ pub(super) fn controls<R>(ui: &mut Ui, key: Id, add: impl FnOnce(&mut Ui) -> R) 
             *m = Measure { seen: frame, others, fields: done.fields };
             changed
         });
-        if changed {
+        // Only a row whose controls ran past the column draws again at
+        // once; a row that fitted takes the new measure on its next frame.
+        if changed && r.response.rect.width() > column + 0.5 {
             ui.ctx().request_repaint();
         }
     }

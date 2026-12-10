@@ -75,7 +75,13 @@ fn controls_run_left_to_right_in_draw_order() {
     h.step();
     let first = h.get_by_label("Feed per tooth").rect();
     assert!(first.right() <= pane(&h).right() + 0.5, "on the first frame the field {first:?} stays in the pane");
-    h.run();
+    // A row that fitted asks for no frame more than a page without fields.
+    let steps = h.run();
+    let mut plain = Harness::builder().with_size(PANE).build_ui(|ui| {
+        super::super::prop_row(ui, "Feed per tooth", |ui| ui.label("Auto"));
+    });
+    plain.step();
+    assert_eq!(steps, plain.run(), "the fitted row repaints no more than a plain row");
     let toggle = h.get_by_role_and_label(Role::CheckBox, "Auto").rect();
     let field = h.get_by_label("Feed per tooth").rect();
     assert!(toggle.right() <= field.left(), "the toggle {toggle:?} sits left of the field {field:?}");
