@@ -134,6 +134,32 @@ fn a_later_clipped_piece_names_its_dive_into_uncut_stock() {
     assert!(seen > 0, "the later pieces dive into uncut stock somewhere");
 }
 
+/// Path A with a Plunge level transition: the transition applies only from
+/// one level down to the next. A later clipped piece on the first level is
+/// still entered by the asked Helix, so its dive into uncut stock is a
+/// named stand-in, as `ring_entry` and the ring link of path B read it.
+#[test]
+fn a_later_first_level_piece_reads_the_asked_entry_not_the_transition() {
+    let reg = Region::new(vec![rect(-30.0, -20.0, 30.0, 20.0)]).unwrap();
+    let links = Links { transition: Some(Entry3D::Plunge), ..Links::PLANAR };
+    let p = params(Entry3D::Helix, Lead::Arc { radius: 4.0 }, links);
+    let t = contour_avoid(&reg, &p, &two_blocks()).expect("a legal avoid contour");
+    let first = p.top_z - p.stepdown;
+    let dives: Vec<Point3> = later_dives(&t).into_iter().filter(|d| (d.z - first).abs() < 1e-9).collect();
+    assert!(!dives.is_empty(), "a later first-level piece dives into uncut stock: {:?}", later_dives(&t));
+    for d in &dives {
+        let at = format!("({:.3}, {:.3})", d.x, d.y);
+        assert!(
+            t.notes.iter().any(|n| is_stand_in_dive(n) && n.contains(&at)),
+            "the first-level dive at {d:?} names no stand-in for the asked Helix: {:?}",
+            t.notes
+        );
+    }
+    let w = entry_warnings(&t, false);
+    assert!(w.iter().any(|w| matches!(w, Warning::StandInDive { .. })), "one StandInDive warning: {w:?}");
+    assert!(t.is_chained() && t.all_finite());
+}
+
 /// Three separate islands 30 mm apart.
 fn three_islands() -> Region {
     Region::new(vec![rect(-38.0, -8.0, -22.0, 8.0), rect(-8.0, -8.0, 8.0, 8.0), rect(22.0, -8.0, 38.0, 8.0)]).unwrap()
