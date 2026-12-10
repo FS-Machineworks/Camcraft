@@ -31,10 +31,10 @@ skill and this layer disagree, this layer is correct.
 - **An open change request wins.** This is the one rule for `clean-head`
   against `needs-rework`. The two labels exclude each other: a PR never has
   both (#3382).
-  - A change request is a review or a plain comment of a collaborator
-    that names one or more blockers on a head, with the marker of that
-    head, the `Agent:` line and the evidence of each blocker. A GitHub
-    `CHANGES_REQUESTED` review is not necessary.
+  - A change request is a review or a plain comment of a collaborator or a
+    contributor that names one or more blockers on a head, with the marker
+    of that head, the `Agent:` line and the evidence of each blocker. A
+    GitHub `CHANGES_REQUESTED` review is not necessary.
   - A review that requests changes on a head, with its evidence, stays
     open. Its reviewer sets `needs-rework` and removes `clean-head` and
     `merge-ready` in the same step, one time, with one comment for the
