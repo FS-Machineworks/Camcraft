@@ -42,11 +42,18 @@ on rows, bands and pages; reasons only in the Issues card).
   - count", "Review" or "Stale" with no tooltip text. "Stale" is the word of
   the band. The operation rows of the card already hold the blocked, failure,
   refusal and stale reasons, so nothing is lost there.
-- **Chosen:** the machine library row says "- refused". The reasons of a
-  refused machine file are one Note row of the card each, with the fix "Choose
-  machine". Dropped: a row only for the mounted machine. A refused file cannot
-  be mounted by the page, so its reasons would have no home. Cost: a bad file
-  in the user's machine folder adds one note to the pill.
+- **Chosen:** the machine library row says "- refused". The card has no row
+  for a refused file in the library list.
+  **Decided:** by the UI owner's rule "viewing is not an issue"
+  (`Camcraft-notes/tools/ui-brief.md`), and because #6300
+  (`machine_reasons::rows`) already reports the machine in use. A refused file
+  that is only listed raises no issue; its reasons show when it is the machine
+  in use.
+  **Dropped:** a Note row in the card for each refused file of the library list
+  (the first form of this PR; it put a bad file in the user's folder on the
+  pill though no document used it).
+  **Cost to change:** small. One loop in `setup_refusals::collect` and one
+  key test; the refusal data stays on `MachineEntry::refusals`.
 - **Chosen:** the trunnion page says "Post refused" and the rotary page says
   "Index swing refused". Each reason is a Failed row of the card
   (`issues_card/setup_refusals.rs`), with the fix "Choose machine".
@@ -62,8 +69,7 @@ on rows, bands and pages; reasons only in the Issues card).
   row's move count) changes with it; its open state then closes.
 - **Machine rows and the disk:** the trunnion and rotary rows read the machine
   that the document holds (`machine::of_setup`), not the file. A changed file
-  reaches the rows through a mount command, which moves `doc_version`. The
-  refused-file rows read the library list, which is not cached by the rows.
+  reaches the rows through a mount command, which moves `doc_version`.
 - **Status line (UI owner, #6176 comment 7557130513):** a refused post says
   "Post refused (nothing was written)" and no reason, in `state.rs`,
   `state_browser.rs` and `state_per_op.rs` through

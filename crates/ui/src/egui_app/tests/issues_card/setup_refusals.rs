@@ -112,23 +112,7 @@ fn a_refused_post_has_its_reason_in_the_card_and_not_on_the_status_line() {
     assert!(!path.exists());
 }
 
-fn refused_entry(name: &str) -> camcraft_app::machine::library::MachineEntry {
-    use camcraft_app::machine::{library::{MachineEntry, MachineSource}, validate::Refusal};
-    MachineEntry {
-        name: name.to_owned(),
-        source: MachineSource::File(std::path::PathBuf::from(format!("{name}.mch"))),
-        kind: None,
-        axes: Vec::new(),
-        rotaries: Vec::new(),
-        units: "mm",
-        posts: Vec::new(),
-        groups: Vec::new(),
-        refusals: vec![Refusal { key: "X travel".into(), rule: "min must be below max".into() }],
-    }
-}
-
-/// Row keys are unique and stay the same: two index-swing rows of one setup,
-/// and two refused machine files with a long common name prefix.
+/// Row keys are unique and stay the same: two index-swing rows of one setup.
 #[test]
 fn row_keys_differ_per_issue_and_stay_the_same_across_frames() {
     let swing = |what: &str| rows::IssueRow {
@@ -137,15 +121,6 @@ fn row_keys_differ_per_issue_and_stay_the_same_across_frames() {
         fix: Fix::ChooseMachine("Setup1".into()),
     };
     assert_ne!(swing("rotary stack").key(), swing("stated figure").key());
-    let mut state = State::new();
-    let long = "A machine file name that shares a long prefix with its sibling";
-    state.machines_pane.list = Some(vec![refused_entry(&format!("{long} one")), refused_entry(&format!("{long} two"))]);
-    let keys = |state: &State| -> Vec<String> {
-        collect(state).iter().filter(|r| r.cause.starts_with("Machine file")).map(rows::IssueRow::key).collect()
-    };
-    let first = keys(&state);
-    assert_eq!(first.len(), 2, "{first:?}");
-    assert_ne!(first[0], first[1], "two machines, two keys");
-    let again = keys(&state);
-    assert_eq!(first, again, "one issue, one key, frame after frame");
+    let row = swing("rotary stack");
+    assert_eq!(row.key(), row.clone().key(), "one issue, one key, frame after frame");
 }

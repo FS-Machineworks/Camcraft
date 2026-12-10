@@ -1,8 +1,7 @@
 //! The refusals that the Machine page and its library row only name by a
 //! word (#6185): a trunnion mount the post refuses, a rotary stack or a
-//! stated figure the index-swing check refuses, and a machine file that
-//! fails its validation. The word stays where it was; the reason is a row
-//! of the Issues card, once. The setup rows are built once per edit
+//! stated figure the index-swing check refuses. The word stays where it
+//! was; the reason is a row of the Issues card, once. The setup rows are built once per edit
 //! revision (the #2201 per-frame rule in `crates/ui/AGENTS.md`): the
 //! cache holds the rows of the current revision only. `doc_version` only
 //! grows, so opening a document replaces the rows at the next collect.
@@ -11,7 +10,6 @@
 
 use std::sync::{Arc, Mutex};
 
-use camcraft_app::machine::library::MachineSource;
 use camcraft_app::{machine, rotary_stack, setup, setup_trunnion};
 
 use super::rows::{Fix, IssueRow, Level};
@@ -66,8 +64,9 @@ fn build(state: &State) -> Vec<IssueRow> {
     out
 }
 
-/// Add the setup rows (cached by `doc_version`) and the refused machine
-/// files of the library list.
+/// Add the setup rows (cached by `doc_version`). The library list adds no
+/// row: viewing a refused file is not an issue (UI owner); the machine in
+/// use is reported by `machine_reasons::rows` (#6300).
 pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
     let cache = &state.checks_cache.setup_refusals;
     let rows = match cache.slot.lock() {
@@ -83,22 +82,4 @@ pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
         Err(_) => Arc::new(build(state)),
     };
     out.extend(rows.iter().cloned());
-    // The library list is read as it stands: it holds only the entries of
-    // the folder, and a clean list costs one pass with no allocation.
-    let list = state.machines_pane.list.as_deref().unwrap_or(&[]);
-    for e in list.iter().filter(|e| !e.refusals.is_empty()) {
-        let name = match &e.source {
-            MachineSource::File(p) => {
-                let file = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
-                format!("{} ({file})", e.name)
-            }
-            _ => e.name.clone(),
-        };
-        let why: Vec<String> = e.refusals.iter().map(ToString::to_string).collect();
-        out.push(IssueRow {
-            level: Level::Note,
-            cause: format!("Machine file {name} is refused and cannot be picked: {}.", why.join("; ")),
-            fix: Fix::ChooseMachine(String::new()),
-        });
-    }
 }
