@@ -14,9 +14,9 @@
 //! garbage number or a panic (Prime Directive).
 
 use thiserror::Error;
-
 mod arc;
 mod clip_line;
+mod crossing; // #6366: `Loop::crosses_itself`, a typed answer.
 // #2440: a triangle against the inside of a ring.
 pub mod overlap;
 mod segments;
@@ -111,12 +111,6 @@ impl Loop {
             return Err(GeoError::Invalid("loop has fewer than 3 vertices".into()));
         }
         Ok(Loop { pts: looped })
-    }
-
-    /// True when the loop crosses itself, so that `Region::new` would refuse
-    /// it. A typed answer: callers need not read an error message (#6366).
-    pub fn crosses_itself(&self) -> Result<bool, GeoError> {
-        Ok(union_subjects_64(&vec![self.to_path64()?], FillRule::EvenOdd).len() > 1)
     }
 
     /// Drop consecutive repeats, including the closing wrap (input may or
