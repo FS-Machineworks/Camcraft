@@ -50,6 +50,7 @@ pub mod thread_hand;
 pub mod cutter_hand;
 // #1444: the undercut cutters - T-slot, keyseat, dovetail, lollipop.
 pub mod undercut;
+mod fixture_geom;
 pub mod catalog_fields;
 // #890: a tool's cutting data per workpiece material.
 pub mod cutting_rows;
@@ -59,6 +60,8 @@ pub mod laser;
 pub mod plasma_cut;
 pub mod wire;
 pub mod tools;
+// The probe and the torch: tool records that cut no chip, re-exported by `tools`.
+mod noncutting;
 // #3368: a tapered mill's tip form (sharp, flat, ball) and its geometry.
 pub mod taper;
 // #3369: a form mill's outline, pilot bearing and router bit presets.
