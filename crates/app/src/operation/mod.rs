@@ -327,6 +327,8 @@ pub mod kept_rejudge;
 // #864: what a kind's gouge laws need of its model's fidelity.
 pub(crate) mod fidelity_law;
 mod clearance_stock;
+// #6260: the dive, plunge and undercut re-reads on the sure prior grid.
+mod prior_reread;
 mod first_traverse;
 mod first_traverse_entry;
 mod first_traverse_live;
