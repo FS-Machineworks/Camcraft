@@ -22,8 +22,11 @@ type H = Harness<'static, ShellUi>;
 /// The shell with an operation open on Passes; its draft is retyped to `ty`.
 fn shell(ty: OpType) -> H {
     let mut state = opened(pocket(Entry3D::Plunge));
-    let k = KindInfo::ALL.iter().position(|k| k.ty == ty).expect("the kind");
-    state.op_ui.params = crate::operations::retype(&state.op_ui.params, k);
+    if ty != OpType::Pocket {
+        // The open operation is a Pocket; retyping a Pocket to a Pocket would reseed the draft.
+        let k = KindInfo::ALL.iter().position(|k| k.ty == ty).expect("the kind");
+        state.op_ui.params = crate::operations::retype(&state.op_ui.params, k);
+    }
     state.op_tab = SEC_PASSES;
     let mut sh = ShellUi::blank();
     sh.state = state;
