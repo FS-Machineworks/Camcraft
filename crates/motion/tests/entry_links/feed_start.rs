@@ -266,6 +266,36 @@ fn feed_start_ring_to_ring_dive_follows_the_stated_height() {
     assert!(e.contains(FEED_START_REFUSAL), "two rings: {e}");
 }
 
+#[test]
+fn ring_to_ring_auto_dive_rapids_to_plunge_height_and_zero_feeds_from_hop() {
+    // #6459: in FeedStart::Auto with a positive plunge height, ring-to-ring
+    // dives rapid to top_z + plunge_height (capped at hop_z), matching ring 1.
+    for pass in [Link::Retract, Link::Clearance] {
+        let mut p = contour_params(FeedStart::Auto);
+        p.links.pass = pass;
+        p.links.approach.plunge_height = 2.0;
+        let t = contour(&two_rects(), &p).expect("two closed rings auto");
+        let pl = plunges(&t);
+        assert_eq!(pl.len(), 4, "{pass:?}: {pl:?}");
+        assert!(
+            pl.iter().all(|(from, _)| (from - 2.0).abs() < EPS),
+            "{pass:?}: every ring dive must start at Z 2.0 (plunge_height): {pl:?}"
+        );
+        let low_rapid = t.moves.iter().any(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z && m.to.z < 2.0 - EPS);
+        assert!(!low_rapid, "{pass:?}: rapid went below plunge_height Z 2.0");
+
+        // Zero plunge height keeps feeding from the retract plane (hop_z).
+        p.links.approach.plunge_height = 0.0;
+        let t0 = contour(&two_rects(), &p).expect("two closed rings zero plunge height");
+        let pl0 = plunges(&t0);
+        assert_eq!(pl0.len(), 4, "{pass:?} h=0: {pl0:?}");
+        assert!(
+            pl0.iter().all(|(from, _)| *from >= HOP - EPS),
+            "{pass:?} h=0: plunges must feed from hop_z/clearance: {pl0:?}"
+        );
+    }
+}
+
 /// The descents that are not vertical plunges: helix turns and ramp legs.
 fn shaped_descents(t: &Toolpath) -> Vec<camcraft_motion::cl::Move> {
     t.moves.iter().filter(|m| m.kind != MoveKind::Plunge && m.kind != MoveKind::Rapid && m.to.z < m.from.z).copied().collect()
