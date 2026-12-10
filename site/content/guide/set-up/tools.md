@@ -466,6 +466,11 @@ mode, clearing it keeps an existing document holder; a file with no body
 also keeps that holder. The retained holder must fit the incoming tool.
 An imported body change can make operations stale.
 
+The same section of the desktop app has a **cadmpeg program** row: the full
+path of the cadmpeg converter for native CAD files. Leave it empty to search
+PATH. A path must be absolute; a path that is refused is named on the status
+line and changes nothing. No native format is converted through it yet.
+
 The whole file and the planned import are checked before any change.
 An import is one undo step. The result states which tools were added,
 renamed, skipped, updated, replaced or removed, and which holders arrived.

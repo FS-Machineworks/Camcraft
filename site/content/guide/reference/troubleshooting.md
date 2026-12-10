@@ -477,8 +477,12 @@ OBJ.
 
 ### `'<ext>' import is not supported yet; import a STEP, STL, or OBJ file instead`
 
-**Means.** IGES files (`.iges`, `.igs`) are refused by name: CamCraft has no
-reader for them.
+**Means.** IGES files (`.iges`, `.igs`) and native CAD files (for example
+`.sldprt`, `.f3d`, `.ipt`, `.iam`, `.catpart`, `.prt`, `.3dm`, `.sat`) are
+refused by name: CamCraft has no reader for them. The desktop app has a
+**cadmpeg program** row in **Settings > Tools and import** for a converter
+from native files to STEP, but no native format is converted through it yet.
+In the browser build, the same files are refused before the import starts.
 
 **Fix.** Re-export the model from your CAD program as STEP.
 

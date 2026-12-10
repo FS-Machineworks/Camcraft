@@ -302,6 +302,12 @@ AI work or a stock precalculation runs. **Don't show again** is kept in the
 per-user preferences, and **Help > Tips** stays available and can restore
 the start-page tip. **Show me** opens the guide page of a tip.
 
+`finish_setup_guide` makes a new setup in one call. Its optional `builtin`
+or `path` gives the setup its own machine, and its optional `post` (a
+built-in post name from `list_posts`) gives it its own post processor; an
+omitted `post` follows the document's post. A call that sets a post asks
+first, as any change of the post does.
+
 `list_operation_types` returns each operation kind's parameters, their
 types and defaults; `list_tool_catalog` and `list_holder_library` return the
 built-in tools and holders an agent can add.
@@ -499,7 +505,11 @@ Each call is a `tools/call`; the answers below are shortened.
 1. `import_model { "path": "bracket.step" }` - the model is added to the
    document.
 2. `set_stock { "box": { "dx": 100, "dy": 60, "dz": 25 } }` - stock for the
-   active setup.
+   active setup. A box or cylinder keeps the place of the setup's box or
+   cylinder stock (for example after `fit_stock`); give `origin` ([x, y, z],
+   mm) to place it. A setup with no stock yet, or with a stock from a model,
+   starts at the origin. A stock from a model sits on its model and refuses
+   `origin`.
 3. `add_tool { "catalog": "<a name from list_tool_catalog>" }` - the tool
    joins the document.
 4. `list_operation_types {}`, then `add_operation { "kind": "Pocket", "tool":

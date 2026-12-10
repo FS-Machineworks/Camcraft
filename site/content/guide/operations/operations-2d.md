@@ -42,6 +42,14 @@ a placed DXF sketch. An open chain there is refused by name ("an include /
 exclude boundary must close - its picks spell an open chain; use it as the
 open boundary instead").
 
+A boundary limits the path or is refused. On a clearing operation such as
+2D Pocket, an Include that lies wholly inside the area already machined
+"adds no area, so it limits nothing" and is refused by name when you
+generate: to keep the cut inside that loop, set it as the **Boundary**
+instead. A boundary that is seen edge-on along the operation's tool axis
+bounds no area there, and it is refused when you set it. A toolpath saved
+before this rule reads **Stale** once and generates again.
+
 On **Geometry > Boundary > Tool**, **Inside boundary offset** moves the
 picked edge or face loop before tool containment: a positive value grows
 the area outward and a negative value shrinks it. **Outside boundary
