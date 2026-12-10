@@ -288,7 +288,7 @@ fn a_row_control_keeps_its_id_with_and_without_a_hover_text() {
     let mut h = Harness::builder().with_size(egui::Vec2::new(480.0, 80.0)).build_ui_state(
         |ui, s: &mut Ids| {
             let tip = s.tip.then_some("Help for the row");
-            let (r, _) = super::row(ui, "Flood coolant", 200.0, tip, |ui| ui.checkbox(&mut s.on, ""));
+            let (r, _) = super::row(ui, "Flood coolant", 200.0, tip, |ui| ui.checkbox(&mut s.on, "On"));
             s.id = Some(r.id);
         },
         Ids::default(),
