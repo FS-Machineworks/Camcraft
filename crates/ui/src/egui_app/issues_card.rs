@@ -14,6 +14,7 @@ pub(crate) mod check_class;
 pub(crate) mod checks;
 pub(crate) mod checks_cache;
 pub(crate) mod jobs;
+pub(crate) mod machine_reasons;
 pub(crate) mod rows;
 pub(crate) mod setup_refusals;
 pub(crate) mod stale_lines;
