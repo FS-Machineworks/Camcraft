@@ -164,16 +164,35 @@ fn contour5d_keeps_the_waterlines_notes() {
     );
 }
 
+/// On the open tube the base raster speaks (ground samples refused),
+/// but a swarf rapid between its move ends is not proved there, so
+/// swarf refuses the part by name (#6264). The base note is not lost
+/// silently: the whole posed path is refused with its diagnostic.
 #[test]
 fn swarf5d_keeps_the_swarf_rasters_notes() {
     let t = tube();
     let p = finish(11.0, -11.0);
     let f = multiaxis::ruling::analyze(&t).expect("the tube is ruled");
-    assert_carries(
-        "swarf5d",
-        finishing3d::swarf(&t, &p, f.ux, f.uy),
-        multiaxis::swarf5d(&t, &p, &control()),
-    );
+    let base = finishing3d::swarf(&t, &p, f.ux, f.uy).expect("the base plan runs on the tube");
+    assert!(!base.notes.is_empty(), "swarf5d: the tube makes the base plan speak");
+    match multiaxis::swarf5d(&t, &p, &control(), &super::ruling::STACK) {
+        Ok(posed) => {
+            for n in &base.notes {
+                assert!(
+                    posed.notes.contains(n),
+                    "swarf5d: base note {n:?} missing from the posed notes {:?}",
+                    posed.notes
+                );
+            }
+        }
+        Err(e) => {
+            let msg = format!("{e:?}");
+            assert!(
+                msg.contains("swarf rapid") && msg.contains("refused"),
+                "swarf5d: a refusal on the tube names the unproved swarf rapid: {msg}"
+            );
+        }
+    }
 }
 
 #[test]
