@@ -293,3 +293,13 @@ fn indexed_section_flat_bounds_empty_and_unread_precedence() {
     let lad = super::super::ladder(&[ring], &open_with_shadow, &[], &[5.0], 10.0, 1.0, 0.0, &mut notes);
     assert!(lad.unread[0].is_some(), "#3518 unread section must still fail closed with shadow present");
 }
+
+#[test]
+fn shadow_index_treats_hull_boundary_conservatively_at_zero_need() {
+    // Down-facing triangle (0,0,10), (0,10,10), (10,0,10): normal (0, 0, -100) < 0.
+    // Probe (5, 5) sits on the hypotenuse; at need == 0, closed-boundary check
+    // conservatively vetoes it rather than matching half-open Region::contains.
+    let facets = vec![tri([0.0, 0.0, 10.0], [0.0, 10.0, 10.0], [10.0, 0.0, 10.0])];
+    let mut idx = ShadowIndex::new(&facets);
+    assert!(!idx.clear(&[Point2::new(5.0, 5.0)], 5.0, 0.0));
+}

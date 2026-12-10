@@ -1,12 +1,14 @@
 //! Direct point-to-triangle overhead shadow clearance for the 2D contour depth
 //! ladder (#6452).
 //!
-//! For convex polygons `P_j` with union `U = union_j P_j` and clearance `r >= 0`,
+//! For convex polygons `P_j` with union `U = union_j P_j` and clearance `r > 0`,
 //! `p` lies outside `U` with `dist(p, dU) >= r` iff `p` lies outside every `P_j`
-//! with `dist(p, dP_j) >= r`. Building one 2D uniform-grid index over the part's
-//! down-facing triangles (`n.z < 0`) avoids re-running `slice::shadow_above`
-//! (`Region::union_all` / Clipper2) at every flank-probe Z height while matching
-//! its 1 nm quantized convex-hull sliver filter and clearance decisions.
+//! with `dist(p, dP_j) >= r` (at `r == 0`, each clipped hull is treated as closed
+//! so hull-boundary points are conservatively vetoed). Building one 2D uniform-grid
+//! index over the part's down-facing triangles (`n.z < 0`) avoids re-running
+//! `slice::shadow_above` (`Region::union_all` / Clipper2) at every flank-probe Z
+//! height while matching its 1 nm quantized convex-hull sliver filter and
+//! clearance decisions for every `need > 0`.
 //!
 //! Provenance: textbook uniform 2D grid broad-phase, Sutherland-Hodgman
 //! half-space clipping, Andrew's monotone chain on the 1 nm integer grid, and

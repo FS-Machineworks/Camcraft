@@ -26,8 +26,10 @@ section loop (`O(H * P * E)`). Profiling showed >80% of generation time in
 `shadow_above` and most of the remainder in `clear_of`.
 
 - Direct clipped-triangle testing avoids Clipper2 polygon boolean unions
-  entirely while staying exact: a point is clear of the union of convex
-  triangles iff it is clear of every individual triangle.
+  entirely while staying exact for every `need > 0`: a point is clear of the
+  union of convex triangles iff it is clear of every individual triangle. At
+  `need == 0`, each clipped hull is treated as closed (conservatively vetoing
+  hull-boundary points rather than using half-open ray parity).
 - The 1 nm `SCALE = 1e6` convex hull preserves sub-micron sliver filtering
   identically to `slice::shadow_above`, and `SHADOW_EPS = 1e-6` bounds padding
   covers 0.5 nm rounding conservatively so no gouge false positive can occur.
