@@ -249,6 +249,24 @@ fn auto_never_cuts_an_island_from_inside_beside_a_bore() {
     }
 }
 
+/// The chains at Z `TOP` whose points all pass `keep`, less the seam
+/// at X 0 where the fixture's two top cells meet (a run with both ends
+/// on the outline but no wall under it).
+fn rings_no_seam(world: &World, keep: impl Fn(&[f64; 3]) -> bool) -> Vec<GeoSel> {
+    let e = model::find_by_name(world, "part").expect("part");
+    let f = model::features_of(world, &e).expect("features");
+    let mut items = Vec::new();
+    for c in feature::chains(&f) {
+        let pts = feature::chain_points(&f, &c);
+        let seam = pts.iter().all(|p| p[0].abs() < 1e-9);
+        if !pts.is_empty() && !seam && pts.iter().all(|p| (p[2] - TOP).abs() < 1e-9 && keep(p)) {
+            items.extend(pick(FeatureSel::Chain(c.id)));
+        }
+    }
+    assert!(!items.is_empty(), "the rings' chains are found");
+    items
+}
+
 /// #6414: a ring is a hole of its piece by nesting, not by material.
 /// The outline, the island rim and the bore rim, picked WITHOUT the
 /// pocket rim, make one piece (outline less island less bore) that reads
@@ -261,7 +279,7 @@ fn auto_refuses_an_island_held_as_a_hole_of_the_outline() {
     let island = |p: &[f64; 3]| (p[0] + 20.0).abs().max(p[1].abs()) < 5.5;
     let bore = |p: &[f64; 3]| (p[0] - 20.0).hypot(p[1]) < 9.5;
     let (world, mut h) = chamfer_world(island_and_bore(), false);
-    let (items, _) = ring(&world, |p| outline(p) || island(p) || bore(p));
+    let items = rings_no_seam(&world, |p| outline(p) || island(p) || bore(p));
     let side = camcraft_app::operation::contour_auto_side(&world, None, &SrcRef::Selection(items.clone()), &chamfer(0.0, true));
     assert_eq!(side, None, "the note names no side for a mixed pick");
     let e = refused(&world, &mut h, items);
@@ -269,7 +287,7 @@ fn auto_refuses_an_island_held_as_a_hole_of_the_outline() {
     // The outline with its bore alone stays one Outside piece: the
     // bore's disc reads Inside, the other side, so nothing is refused.
     let (world, mut h) = chamfer_world(island_and_bore(), false);
-    let (items, _) = ring(&world, |p| outline(p) || bore(p));
+    let items = rings_no_seam(&world, |p| outline(p) || bore(p));
     let side = camcraft_app::operation::contour_auto_side(&world, None, &SrcRef::Selection(items.clone()), &chamfer(0.5, true));
     assert_eq!(side, Some(false), "outline with its bore");
     let (_, w) = run(&world, &mut h, items, chamfer(0.5, true)).unwrap_or_else(|e| panic!("outline with its bore: {e}"));
