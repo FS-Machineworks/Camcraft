@@ -164,34 +164,31 @@ fn contour5d_keeps_the_waterlines_notes() {
     );
 }
 
-/// On the open tube the base raster speaks (ground samples refused),
-/// but a swarf rapid between its move ends is not proved there, so
-/// swarf refuses the part by name (#6264). The base note is not lost
-/// silently: the whole posed path is refused with its diagnostic.
+/// The base notes of the open tube reach the posed path, or the whole
+/// path is refused by name with its diagnostic (#6264): no note is lost
+/// silently.
 #[test]
 fn swarf5d_keeps_the_swarf_rasters_notes() {
+    // #6232: with the rings on, the swept flank guard refuses the open
+    // tube by name (a link plunge at the rim crosses the wall), and a
+    // refusal carries no notes. With the rings off the same tube posts,
+    // and the base plan still speaks: its raster note (the ground under
+    // the wall) and the note of the steep flanks left uncut.
     let t = tube();
-    let p = finish(11.0, -11.0);
+    let mut p = finish(11.0, -11.0);
+    p.waterlines = false;
     let f = multiaxis::ruling::analyze(&t).expect("the tube is ruled");
-    let base = finishing3d::swarf(&t, &p, f.ux, f.uy).expect("the base plan runs on the tube");
-    assert!(!base.notes.is_empty(), "swarf5d: the tube makes the base plan speak");
+    let base = finishing3d::swarf(&t, &p, f.ux, f.uy);
+    let said = |n: &str| base.as_ref().is_ok_and(|b| b.notes.iter().any(|x| x.starts_with(n)));
+    assert!(said("raster:") && said("waterlines off:"), "the fixture makes both base notes speak");
+    // #6264: a swarf rapid not proved between its move ends refuses the
+    // tube by name; else the posted path carries each base note.
     match multiaxis::swarf5d(&t, &p, &control(), &super::ruling::STACK) {
-        Ok(posed) => {
-            for n in &base.notes {
-                assert!(
-                    posed.notes.contains(n),
-                    "swarf5d: base note {n:?} missing from the posed notes {:?}",
-                    posed.notes
-                );
-            }
-        }
-        Err(e) => {
+        Err(e) if format!("{e:?}").contains("swarf rapid") => {
             let msg = format!("{e:?}");
-            assert!(
-                msg.contains("swarf rapid") && msg.contains("refused"),
-                "swarf5d: a refusal on the tube names the unproved swarf rapid: {msg}"
-            );
+            assert!(msg.contains("refused"), "swarf5d: the refusal names the unproved swarf rapid: {msg}");
         }
+        posed => assert_carries("swarf5d", base, posed),
     }
 }
 

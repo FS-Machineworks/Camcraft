@@ -58,8 +58,10 @@ fn pose_and_link(
     // clear of it by the tool's whole reach.
     let (mut linked, lifts) = lift_turns(&linked, facets, r, stack);
     guard_turns(&linked, p.clearance_z).map_err(|e| e.with_ghost(&linked))?;
-    // #6232: the stamp proved its own stations between their ends; the
-    // links' moves are proved here, and nothing posts unproved.
+    // #6232: the stamp proved each station at its own end pose only
+    // (`flank_clear`); every move of `linked` that leans at either end is
+    // proved between its ends here (a rapid under the rapid model of
+    // #6264), or the path refuses.
     guard_between(&linked, facets, r, p.tolerance, stack).map_err(|e| e.with_ghost(&linked))?;
     linked.notes.extend(said);
     if lifts > 0 {

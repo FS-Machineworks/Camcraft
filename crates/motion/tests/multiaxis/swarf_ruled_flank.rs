@@ -20,7 +20,7 @@ use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::{swarf5d, AxisControl};
 
 use super::ruling::STACK;
-use super::swarf_between_ends::posted_or_refused;
+use super::swarf_refused::posted_or_refused;
 
 const R: f64 = 3.0;
 const TOL: f64 = 0.05;

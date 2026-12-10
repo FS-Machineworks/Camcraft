@@ -93,8 +93,9 @@
    catalog example's swarf op lifts 16 turns to Z 169.01 (its part's
    top plus the reach of its BN-0600 stack), and still verifies clean;
    its `.nc` and `.camproj` are regenerated with `build.camscript`.
-9. The swarf stamp salt of #6021 (`stamp_swarf::salt`) moves to
-   `swarf-ruled-flank-6021-rapid-reach-6264`: a swarf cache saved by a
+9. The swarf stamp salt (`stamp_swarf::salt`) gets a third era after
+   #6021 and #6232:
+   `swarf-ruled-flank-6021+between-ends-6232+rapid-reach-6264`: a swarf cache saved by a
    build without the lift (its turns not lifted) reads Stale, and the
    post refuses it until the op is generated again.
 

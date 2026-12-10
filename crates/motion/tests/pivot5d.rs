@@ -405,36 +405,9 @@ fn flow5d_balls_are_the_flowline_balls() {
     assert_pivot("flow5d dome", measure(&planned_segments(&plan, R), &got, &facets, R));
 }
 
-/// The posted swarf path, or - where #6232's swept flank guard refused it
-/// by name - the path it refused, from the refusal's ghost (the tube's
-/// link re-entry plunges at the rims cross the wall, #6265): the pivot
-/// law is read on it all the same. Any other refusal fails.
-fn posted_or_refused(
-    got: Result<camcraft_motion::cl::Toolpath, camcraft_motion::machining2d::GenError>,
-) -> camcraft_motion::cl::Toolpath {
-    match got {
-        Ok(path) => path,
-        Err(camcraft_motion::machining2d::GenError::Ghosted { msg, ghost, .. }) if msg.contains("between its move ends") => {
-            assert!(!ghost.truncated(), "the refused path is whole");
-            camcraft_motion::cl::Toolpath::new(ghost.moves().to_vec())
-        }
-        Err(e) => panic!("swarf refused for a reason other than the swept flank: {e:?}"),
-    }
-}
-
-#[test]
-fn swarf_balls_are_the_swarf_raster_balls() {
-    let blade = tube();
-    let p = finish(FinishPattern::Parallel, 11.0, -11.0);
-    let f = ruling::analyze(&blade).unwrap();
-    let plan = finishing3d::swarf(&blade, &p, f.ux, f.uy).unwrap();
-    let got = posted_or_refused(swarf5d(&blade, &p, &control(), &STACK));
-    assert_pivot("swarf tube", measure(&planned_segments(&plan, R), &got, &blade, R));
-    let plan = finishing3d::swarf_multi(&blade, &p, f.ux, f.uy, 2).unwrap();
-    let got = posted_or_refused(swarf5d_advanced(&blade, &p, &control(), &STACK, 2));
-    report("  (plan itself) adv swarf", measure(&planned_segments(&plan, R), &plan, &blade, R));
-    assert_pivot("advanced swarf tube", measure(&planned_segments(&plan, R), &got, &blade, R));
-}
+// The pivot law on the open tube under both swarf kinds (#6232).
+#[path = "pivot5d/swarf_tube.rs"]
+mod swarf_tube;
 
 #[test]
 fn multiaxis_rough_balls_are_the_ladder_balls() {

@@ -24,7 +24,7 @@ use camcraft_motion::machining2d::GenError;
 use camcraft_motion::multiaxis::{rapid_in_air, swarf5d};
 
 use super::ruling::{control, finish, tube_about, STACK};
-use super::swarf_between_ends::{posted_or_refused, BETWEEN};
+use super::swarf_refused::{posted_or_refused, BETWEEN};
 
 const R: f64 = 3.0;
 const TOL: f64 = 0.05;

@@ -103,6 +103,13 @@ fn slerp(a0: [f64; 3], a1: [f64; 3], th: f64, t: f64) -> [f64; 3] {
     [w0 * a0[0] + w1 * a1[0], w0 * a0[1] + w1 * a1[1], w0 * a0[2] + w1 * a1[2]]
 }
 
+/// The most the true sweep of one cell leaves its two triangles: the
+/// slerp's chord error over the cell's turn `thc` at its longest
+/// `lever`, plus a quarter of the patch's `twist` (module doc).
+fn cell_error(lever: f64, thc: f64, twist: f64) -> f64 {
+    lever * thc * thc / 8.0 + twist / 4.0
+}
+
 /// Prove the swept column of `m` (ball radius `r`) in air to `tol` on
 /// `facets` (with their boxes and the whole shell's `bounds`).
 pub(super) fn sweep_proved(
@@ -166,7 +173,7 @@ pub(super) fn sweep_proved(
         let (p11, _) = at(s1, t1);
         let thc = th * (t1 - t0);
         let twist = (s1 - s0) * dist(Point3::new(b0[0], b0[1], b0[2]), Point3::new(b1[0], b1[1], b1[2]));
-        let e = (r + s1) * thc * thc / 8.0 + twist / 4.0;
+        let e = cell_error(r + s1, thc, twist);
         let cap = floor + e + 1.0;
         let g = cell_gap(&[p00, p10, p11, p01], facets, boxes, bounds, cap);
         if !(g.is_finite() && e.is_finite()) {
@@ -246,6 +253,9 @@ pub(super) fn between_refusal(mv: usize, v: Sweep, m: Motion, tol: f64, after: &
     ))
 }
 
+/// What the refusal of a leaning arc says the law tried.
+const ARC: &str = "on the linked path (the move is an arc, and the sweep proof reads a straight tip line only)";
+
 /// The axis-aligned box of each facet.
 pub(super) fn facet_boxes(facets: &[Triangle]) -> Vec<[f64; 6]> {
     facets
@@ -267,7 +277,8 @@ pub(super) fn facet_boxes(facets: &[Triangle]) -> Vec<[f64; 6]> {
 /// that holds a lean at either end - the links' retracts, swings and
 /// plunges included - is proved between its ends: a cut by
 /// [`sweep_proved`], a rapid by the rapid model of `stamp_rapid`
-/// (#6264). The first move not proved refuses the path by name. A move stating
+/// (#6264). The first move not proved refuses the path by name; a cut
+/// arc that holds a lean at either end is never proved. A move stating
 /// no pose holds the pose before it (the modal law); the opening pose
 /// is upright. `stack` is the tool a rapid turn is proved for.
 pub(super) fn guard_between(path: &Toolpath, facets: &[Triangle], r: f64, tol: f64, stack: &Shank) -> Result<(), GenError> {
@@ -288,6 +299,12 @@ pub(super) fn guard_between(path: &Toolpath, facets: &[Triangle], r: f64, tol: f
                 return Err(rapid_refusal(i, m, tol));
             }
             continue;
+        }
+        // A curved move is not its chord: the sweep's model is a straight
+        // tip line, and a shelf over the arc stands clear of the chord's
+        // sweep. No arc is proved under a leaning pose - it fails closed.
+        if mv.arc.is_some() {
+            return Err(between_refusal(i, Sweep::Unproved, m, tol, ARC));
         }
         let v = sweep_proved(m, r, tol, mesh.facets, mesh.boxes, &mesh.bounds);
         if v != Sweep::Clear {

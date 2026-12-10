@@ -22,4 +22,5 @@ mod swarf_between_ends;
 mod swarf_pose_continuity;
 mod swarf_rapids;
 mod swarf_reentry;
+mod swarf_refused;
 mod swarf_ruled_flank;
