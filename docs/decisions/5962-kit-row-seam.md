@@ -29,8 +29,10 @@ callers of the removed `row_label_id` (`tool_catalog_rows.rs`,
    `form_seam_controls_preserve_labels_clicks_and_accessible_names`.
 3. **`hint` after a row.** The kit sets a row label's hover text only
    before the row draws. A `hint` that a page gives after its row is kept
-   for that row (key: the row's own slot in its ui + label, so two rows
-   with one label keep their own hints) and shows from the next frame
+   for that row (key: its ui, its label and the count of earlier rows of
+   that label in the ui this pass, so two rows with one label keep their
+   own hints, and a widget added above keeps the key) and shows from the
+   next frame
    on. A row with its own help (`prop_row_hint`) or several hints after it
    shows them all as one text, as the label showed all its tooltips
    before. The joined text is made again only when one of the texts
@@ -54,7 +56,9 @@ callers of the removed `row_label_id` (`tool_catalog_rows.rs`,
    each time it gets one. A row hands it the text only while the pointer
    is on the row or while AccessKit reads the tree (the label's
    description). Still frames with no pointer copy nothing (call-count
-   pin). An empty hint or help keeps no entry and opens no tooltip.
+   pin). The pointer test needs the row's rect before it draws, which only
+   a top-down ui gives (every seam page); in any other layout the row hands
+   the text every frame. An empty hint or help keeps no entry and opens no tooltip.
 
 **Why.** Owner decision of 6 Dec 2026 on #5962: conform to SolidCraft in
 all cases, no local look-alike. The kit's own label column (70 to 112 pt,
