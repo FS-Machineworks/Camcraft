@@ -116,13 +116,13 @@ impl State {
         let local = sketch::face_frame(&self.world, draft.setup.as_deref())
             .map(|face| transform_inverse_point(Point3::new(x, y, z), face.pos, face.rot));
         let Some(local) = local.filter(|p| p.is_finite() && p.z.abs() < 1e-5) else {
-            self.status = "Click the top face of the stock".into();
+            *self.status = "Click the top face of the stock".into();
             return;
         };
         draft.options.x = local.x;
         draft.options.y = local.y;
         draft.picking = false;
-        self.status = "Text position set on the stock top".into();
+        *self.status = "Text position set on the stock top".into();
     }
 
     pub(crate) fn insert_text_profile(&mut self, setup: Option<&str>, options: &TextOptions) {
@@ -132,7 +132,7 @@ impl State {
         }
         match InsertText::new(&self.world, setup, options) {
             Ok(cmd) => {
-                self.status = format!(
+                *self.status = format!(
                     "Placed {} on the stock top. Select it as the source of an Engrave operation.",
                     cmd.name()
                 );
@@ -176,10 +176,10 @@ impl State {
                 self.history.execute(&self.world, cmd);
                 self.doc_version += 1;
                 let warning = off_stock_warning(&self.world, self.units(), &name);
-                self.status = super::locate_ui::with_warning(line, warning);
+                *self.status = super::locate_ui::with_warning(line, warning);
             }
             Err(CommandError::DxfUnitsMissing { width, height }) => {
-                self.status = format!("{}: the drawing states no units - choose Millimeters or Inches", source.label());
+                *self.status = format!("{}: the drawing states no units - choose Millimeters or Inches", source.label());
                 self.dxf_units_prompt = Some(DxfUnitsPrompt { source, setup, width, height });
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("DXF profile not placed: {err}")),
@@ -194,7 +194,7 @@ impl State {
         };
         match units {
             Some(u) => self.import_dxf_in(prompt.source, prompt.setup, Some(u)),
-            None => self.status = format!("{} not placed: no units chosen", prompt.source.label()),
+            None => *self.status = format!("{} not placed: no units chosen", prompt.source.label()),
         }
     }
 
@@ -207,7 +207,7 @@ impl State {
                 self.doc_version += 1;
                 self.sketch_ui.drafts.remove(name);
                 let warning = off_stock_warning(&self.world, self.units(), name);
-                self.status = super::locate_ui::with_warning(
+                *self.status = super::locate_ui::with_warning(
                     format!("placed {name} at X {x}, Y {y}, {angle_deg} deg on the stock top"),
                     warning,
                 );
@@ -229,7 +229,7 @@ impl State {
                 self.history.execute(&self.world, cmd);
                 self.doc_version += 1;
                 self.sketch_ui.chain_picks.remove(name);
-                self.status = format!("moved {count} chain(s) of {name} to layer {layer}");
+                *self.status = format!("moved {count} chain(s) of {name} to layer {layer}");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("DXF profile chains not moved: {err}")),
         }
@@ -245,7 +245,7 @@ impl State {
                 self.doc_version += 1;
                 self.sketch_ui.chain_picks.remove(name);
                 self.sketch_ui.drafts.remove(name);
-                self.status = format!("split {name} into {}", parts.join(", "));
+                *self.status = format!("split {name} into {}", parts.join(", "));
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("DXF profile not split: {err}")),
         }
@@ -275,7 +275,7 @@ impl State {
         });
         match built {
             Ok(cmd) => {
-                self.status = format!("added {} on {}", cmd.operation(), cmd.profile());
+                *self.status = format!("added {} on {}", cmd.operation(), cmd.profile());
                 self.history.execute(&self.world, cmd);
                 self.doc_version += 1;
             }
@@ -288,7 +288,7 @@ impl State {
             Ok(cmd) => {
                 self.history.execute(&self.world, cmd);
                 self.doc_version += 1;
-                self.status = format!("updated recipe for {name}");
+                *self.status = format!("updated recipe for {name}");
             }
             Err(err) => self.refuse(ErrorScope::Setup, err.to_string()),
         }
