@@ -13,6 +13,7 @@
 use super::*;
 use camcraft_app::operation::{GeoSel, OpParams};
 
+#[path = "chamfer/shapes.rs"]
 mod shapes;
 
 const CM: &str = "CM-0600-90";
