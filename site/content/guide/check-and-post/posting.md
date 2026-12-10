@@ -150,6 +150,13 @@ path in the label. Check this path when two scripts have similar names.
   spindle: no tool change and no G43, M5 before the first move, no
   coolant, and feeds with the spindle stopped are allowed. A stream that
   changes tools or starts the spindle is refused by name.
+  **Control generation** defaults to **From machine**. The Haas VF-7
+  Classic machine selects Classic automatically. Machines that omit the
+  control generation use NGC. An explicit NGC or Classic selection
+  overrides the machine default. Classic output always writes the O word
+  (`O00001` when the document states no number). It refuses a positive
+  smoothing tolerance because the post cannot enforce the bound for the
+  selected classic control. It refuses the coolant codes M7 and M73 by name.
   Three options in the **Header & comments** group name the program's
   source in its header, so a later check can post it again and compare:
   **Source project** (`sourceProject`, the project's name, written as
@@ -160,13 +167,6 @@ path in the label. Check this path when two scripts have similar names.
   never changed: a value with `(`, `)`, `%`, `;` or a character outside
   plain ASCII, a blank project, a sha256 that is not 64 hex digits, and a
   sha256 or a post without a project are refused by name.
-  **Control generation** defaults to **From machine**. The Haas VF-7
-  Classic machine selects Classic automatically. Machines that omit the
-  control generation use NGC. An explicit NGC or Classic selection
-  overrides the machine default. Classic output always writes the O word
-  (`O00001` when the document states no number). It refuses a positive
-  smoothing tolerance because the post cannot enforce the bound for the
-  selected classic control. It refuses the coolant codes M7 and M73 by name.
 - **Siemens 840D:** the opening block states G94. The tool call selects
   the first cutting edge, for example `T12 D1 M6`. Each G53 retract, the
   program end included, is `G0 G53 Z.. D0`.
