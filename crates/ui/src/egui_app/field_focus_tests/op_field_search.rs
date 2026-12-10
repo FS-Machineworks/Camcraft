@@ -3,7 +3,6 @@
 //! and leaves its value as it was.
 //! Provenance: our own tests over our own egui pages; no HSMWorks material.
 
-use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 
 use camcraft_app::machining3d::Entry3D;
@@ -29,19 +28,6 @@ fn open(ty: OpType, tab: usize) -> H {
     let mut h = page(state);
     h.run();
     h
-}
-
-fn focused(h: &H) -> Option<(Role, String)> {
-    let out = std::cell::RefCell::new(None);
-    let _ = h
-        .query_all_by(|n| {
-            if n.is_focused() {
-                *out.borrow_mut() = Some((n.role(), n.value().unwrap_or_default()));
-            }
-            false
-        })
-        .count();
-    out.into_inner()
 }
 
 #[test]
