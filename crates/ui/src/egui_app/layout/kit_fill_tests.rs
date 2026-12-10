@@ -105,9 +105,13 @@ fn a_field_before_another_control_leaves_it_its_room() {
             // The page's other rows stay (the book prunes when a row draws).
             super::super::prop_row(ui, "Retract", |ui| fields::num(ui, Unit::Millimeters, &mut f.value));
         },
-        Form::default(),
+        Form { gone: true, ..Form::default() },
     );
-    // `run` fails when the row asks for a repaint on every frame.
+    h.run();
+    // The row appears on a still screen: its first frame runs past the
+    // column, so it must ask for the frame that puts it right. `run` also
+    // fails when the row asks for a repaint on every frame.
+    h.state_mut().gone = false;
     h.run();
     let field = h.get_by_label("Clearance").rect();
     let pick = h.get_by_role_and_label(Role::Button, "Pick").rect();
