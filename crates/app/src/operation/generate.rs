@@ -1377,6 +1377,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             blend_radius,
             corner_relief,
             pass_start,
+            picks,
             ..
         } => {
             let region = region_for_job(
@@ -1441,17 +1442,15 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     .flatten(),
                 around_part: around_band,
             };
-            let mut path = match &avoid_spec {
-                Some(spec) => machining2d::pocket_avoid_started_on(&region, &pp, spec, corner_relief, &side)?,
-                None => machining2d::pocket_started_on(&region, &pp, &[], corner_relief, &side)?,
-            };
+            // #3325: the start and exit picks seat each level's rings; an
+            // empty seam is the automatic path, byte for byte.
+            let seam = machining3d::LevelSeam::of(picks);
+            let cut = |pp: &PocketParams| machining2d::offset_picked_on(&region, pp, avoid_spec.as_ref(), corner_relief, &side, &seam);
+            let mut path = cut(&pp)?;
             if let Some(m) = carry_need!(&relieved_region, &path) {
                 pp.links.approach.material_top = Some(m);
                 lk = pp.links;
-                path = match &avoid_spec {
-                    Some(spec) => machining2d::pocket_avoid_started_on(&region, &pp, spec, corner_relief, &side)?,
-                    None => machining2d::pocket_started_on(&region, &pp, &[], corner_relief, &side)?,
-                };
+                path = cut(&pp)?;
             }
             relief_zones = zones;
             (relieved_region, path)

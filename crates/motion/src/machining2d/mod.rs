@@ -122,6 +122,8 @@ mod ring_side;
 mod pocket;
 mod pocket_plan;
 mod pocket_emit;
+mod offset_picks;
+mod pocket_seat;
 mod pocket_zigzag;
 mod pocket_hsm;
 mod pocket_hsm_start;
@@ -261,6 +263,7 @@ pub use pocket_avoid::{
     pocket_avoid, pocket_avoid_entered_started, pocket_avoid_entered_with_relief, pocket_avoid_started,
     pocket_avoid_started_on, pocket_avoid_with_relief,
 };
+pub use offset_picks::{OFFSET_PICK_Z_UNREAD, offset_picked_on};
 pub use predrilled::PreHole;
 pub(crate) use predrilled::reseat as reseat_on_hole;
 pub use rest2d::{
