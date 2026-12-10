@@ -40,8 +40,8 @@ pub(crate) fn state(id: &str) -> Id {
     Id::NULL.with(("fixture_points_grid", id))
 }
 
-/// Builds that the editors do for a change of input, not for a frame
-/// (tests: no build while nothing changes).
+// Builds that the editors do for a change of input, not for a frame
+// (tests: no build while nothing changes).
 #[cfg(test)]
 thread_local! {
     pub(crate) static DRAFT_REWRITES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
