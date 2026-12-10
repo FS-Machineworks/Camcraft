@@ -191,12 +191,11 @@ mod catalog_3d_rough_finish {
             .expect("pocket tool")
             .diameter
             * 0.5;
-        // #6224: the links read the SURE grid (the one the verify law
-        // judges them on), and its disc padded by one cell diagonal.
+        // #6224, #6260: the links read the SURE grid (the one the verify
+        // law judges them on), and its disc padded by one cell diagonal.
         let mut dex = stock_sim::stock_grid(&w, None, pocket_r).expect("stock grid");
         let cut = stock_sim::SimOp { moves: &pocket_tp.path.moves, radius: pocket_r, ball: false, cone: None, corner: None };
-        let sure = stock_sim::sure_op(&cut, dex.cell).expect("sure cut");
-        stock_sim::simulate(&mut dex, &[sure.op()]).expect("sure grid");
+        stock_sim::simulate_sure(&mut dex, &[cut]).expect("sure grid");
         let pad = dex.cell * std::f64::consts::SQRT_2;
         let prior = stock_sim::Columns::of_grid(&dex);
 
