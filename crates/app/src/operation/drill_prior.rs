@@ -105,7 +105,7 @@ impl PriorCell {
     }
 
     /// A cell whose two grids are already cut - a test reads which of
-    /// them a caller takes.
+    /// them a caller takes (#5837, #6260).
     #[cfg(test)]
     pub(super) fn of_grids(centre: Option<Dexel>, sure: Option<Dexel>) -> Self {
         let grid = |dex| Grid { cut: true, dex, rot: None };
