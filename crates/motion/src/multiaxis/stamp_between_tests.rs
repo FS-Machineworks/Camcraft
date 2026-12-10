@@ -2,6 +2,8 @@
 //! Provenance: our own fixtures; no vendor material consulted.
 
 use super::*;
+use crate::cl::Move;
+use crate::geo2d::Point2;
 use crate::multiaxis::stamp_link::flank_clear;
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
@@ -99,4 +101,57 @@ fn a_bad_axis_or_a_half_turn_is_not_proved() {
         let m = Motion { tip0: p(0.0, 40.0, 0.0), a0: up, tip1: p(1.0, 40.0, 0.0), a1: a };
         assert_eq!(sweep(m, &f), Sweep::Unproved, "{a:?}");
     }
+}
+
+#[test]
+fn the_cell_error_covers_the_slerps_bulge_off_its_chord() {
+    // A cell of no extent along the column (twist 0) at lever 10 mm: the
+    // tip stands still and the axis turns 0.4 rad. The true column point
+    // leaves the cell's chord by the sagitta 10 (1 - cos 0.2) = 0.1993
+    // mm at the middle. The cell's error must cover that - the slerp
+    // term alone does here - and not by more than a few percent.
+    let (lever, th) = (10.0, 0.4f64);
+    let (s, c) = ((th * 0.5).sin(), (th * 0.5).cos());
+    let (a0, a1, o) = ([-s, 0.0, c], [s, 0.0, c], p(0.0, 0.0, 0.0));
+    let mut off = 0.0f64;
+    for k in 0..=100 {
+        let t = k as f64 / 100.0;
+        let chord = add(add(o, a0, lever * (1.0 - t)), a1, lever * t);
+        off = off.max(dist(add(o, slerp(a0, a1, th, t), lever), chord));
+    }
+    assert!((off - lever * (1.0 - c)).abs() < 1e-9, "the sagitta, got {off}");
+    let e = cell_error(lever, th, 0.0);
+    assert!(e >= off, "the cell error {e} does not cover the slerp's bulge {off}");
+    assert!(e <= off * 1.02, "the cell error {e} is slack over the bulge {off}");
+    // The twist term is added to it, never traded for it.
+    assert!((cell_error(lever, th, 0.8) - e - 0.2).abs() < 1e-12);
+}
+
+/// A feed lands at the origin leaning 20 deg toward -Y; the next feed is
+/// the CW half circle about (12, 0) to (24, 0), stated upright, so the
+/// pose turns back while the tip rides the arc through (12, 12).
+fn leaned_then(arc: bool) -> Toolpath {
+    let (s, c) = (20f64.to_radians().sin(), 20f64.to_radians().cos());
+    let land = Move::new(MoveKind::Feed, p(-5.0, 0.0, 0.0), p(0.0, 0.0, 0.0), Some(800.0)).with_axis([0.0, -s, c]);
+    let mut round = Move::new(MoveKind::Feed, p(0.0, 0.0, 0.0), p(24.0, 0.0, 0.0), Some(800.0)).with_axis(UP);
+    if arc {
+        round = round.with_arc(Point2::new(12.0, 0.0), false);
+    }
+    Toolpath::new(vec![land, round])
+}
+
+#[test]
+fn a_leaned_arc_cannot_use_its_clear_straight_chord_as_a_proof() {
+    // A shelf at z 5 stands over the arc's middle, 9 mm and more off the
+    // straight chord from (0, 0) to (24, 0): the chord's sweep is clear
+    // of it, the arc's column (10 deg off upright at (12, 12)) pierces it.
+    let shelf = [Triangle::new(p(9.0, 9.0, 5.0), p(15.0, 9.0, 5.0), p(12.0, 15.0, 5.0))];
+    assert!(guard_between(&leaned_then(false), &shelf, R, TOL).is_ok(), "the straight chord is clear of the shelf");
+    match guard_between(&leaned_then(true), &shelf, R, TOL) {
+        Err(GenError::Invalid(m)) => assert!(m.contains("between its move ends at move 1") && m.contains("arc"), "{m}"),
+        other => panic!("a leaned arc is not proved by its chord, got {other:?}"),
+    }
+    // An arc the pose never leans on is the base plan's own: no claim here.
+    let upright = Toolpath::new(leaned_then(true).moves[1..].to_vec());
+    assert!(guard_between(&upright, &shelf, R, TOL).is_ok());
 }

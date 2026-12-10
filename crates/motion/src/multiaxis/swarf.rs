@@ -51,8 +51,9 @@ fn pose_and_link(
     // #1015: the link laws judge a posed world path; it rides their refusals.
     let (mut linked, links) = link_swings(&posed, facets, r, p.clearance_z, p.plunge_feed).map_err(|e| e.with_ghost(&posed))?;
     guard_turns(&linked, p.clearance_z).map_err(|e| e.with_ghost(&linked))?;
-    // #6232: the stamp proved its own stations between their ends; the
-    // links' moves are proved here, and nothing posts unproved.
+    // #6232: the stamp proved each station at its own end pose only
+    // (`flank_clear`); every non-rapid move of `linked` that leans at
+    // either end is proved between its ends here, or the path refuses.
     guard_between(&linked, facets, r, p.tolerance).map_err(|e| e.with_ghost(&linked))?;
     linked.notes.extend(said);
     if links > 0 {
