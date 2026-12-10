@@ -36,7 +36,11 @@ accepts the first edge even when that edge alone cannot define a region;
 faces and edges regardless of the toolbar's pick mode. Its open boundary
 can hold separate chains that keep the area between them. Crossing,
 touching or ambiguous chains are refused; Contour still rides one open
-boundary chain. Include and Exclude boundaries must remain closed.
+boundary chain. Include and Exclude boundaries must remain closed. An
+Include or Exclude boundary can also be a closed chain or a whole layer of
+a placed DXF sketch. An open chain there is refused by name ("an include /
+exclude boundary must close - its picks spell an open chain; use it as the
+open boundary instead").
 
 On **Geometry > Boundary > Tool**, **Inside boundary offset** moves the
 picked edge or face loop before tool containment: a positive value grows
@@ -682,6 +686,12 @@ Pocket apply.
 | Passes | Stock to leave | 0 |
 | Heights | Stepdown | 5 |
 | Lead in / Lead out | Entry | Helix, radius 1 |
+
+A helix entry is kept shallow enough that the first lap after it stays
+inside the planner's load limit. A steeper pitch is held at that limit,
+and the toolpath says so ("adaptive: helix pitch held at ... mm"). When
+the limit asks for more turns than a helix can post, the pocket is refused
+by name; use a ramp or plunge entry, or a deeper level.
 
 The Trochoidal clean-up passes of 2D and 3D Adaptive are checked against
 the engagement limit. If a clean-up pass takes more than the limit, the
