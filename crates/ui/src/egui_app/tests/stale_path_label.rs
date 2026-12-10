@@ -76,7 +76,7 @@ fn a_failed_first_run_with_no_cached_path_shows_no_label() {
 
 #[test]
 fn only_a_shown_path_is_asked_for_its_status_and_a_change_is_read_at_once() {
-    use crate::path_overlay::STATUS_READS;
+    use crate::path_stale::STATUS_READS;
     let mut h = contour();
     let reads = || STATUS_READS.with(std::cell::Cell::get);
     let before = reads();
