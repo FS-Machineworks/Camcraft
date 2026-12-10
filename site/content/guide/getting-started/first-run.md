@@ -14,10 +14,13 @@ you can look around the window described below; if it does not, that page
 says so, and the front page says which it is. The browser version opens a
 model or a project with the browser's file picker. Save and Save As download
 the project. Post downloads the program when Output is set to one combined
-program; one file for each operation is refused. Its other file commands
-(recent files, machine, post, theme, fixture and tool library files, and the
-setup sheet, tool list and stock exports) are greyed, or refused with the
-reason on the status line. For real work, install a
+program; one file for each operation is refused. The setup sheet, the tool
+list, the machined stock STL and the tool library export download as files
+too. File commands that need a folder or a picker the browser does not
+have yet (recent files, theme files, fixture files and the fixture
+library, and a few exports such as the Agie inspection file, profile DXF
+and holder files) are greyed, or refused with the reason on the status
+line. For real work, install a
 [desktop build](@/guide/getting-started/install.md).
 
 ## The window

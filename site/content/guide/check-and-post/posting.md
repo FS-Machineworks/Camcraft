@@ -329,8 +329,10 @@ length, and K is the positive-Z end face's distance from the work origin.
 
 Unsupported stock produces a `NO BLANK BLOCK` comment with its reason,
 and posting continues without a blank block. Examples include stock from
-a model or previous setup, rotated stock or WCS, X/Y-axis cylinders and
-a Z cylinder whose axis is off the work origin. Correct the stock or
+a model or previous setup, rotated stock or WCS, X/Y-axis cylinders,
+a Z cylinder whose axis is off the work origin, and a first operation that
+turns a rotary axis (the blank block states no work plane, so the comment
+reads `FIRST OPERATION TURNS A ROTARY AXIS`). Correct the stock or
 define the blank at the control; CamCraft does not substitute a box.
 
 ### Explain G-code
@@ -373,6 +375,16 @@ The DIN/ISO post:
   writes no `G205` and no peck `G200`.
 - G200 and G205 follow the control. The iTNC 530 340 49x and older
   controls get no Q395 on G200, and no Q208 or Q395 on G205.
+- The post writes F in whole mm/min, so a feed under 0.5 mm/min would
+  post as F0. Such a feed is refused by name ("... writes F0 - this post
+  writes F in whole mm/min, so use 0.5 mm/min or more - refused, not
+  posted"), once for each program.
+- A G207 rigid tap with a set-up clearance Q200 of 0 posts, with a warning
+  line in the program: `WARNING G207 Q200=+0 - NO SET-UP CLEARANCE TO
+  ACCELERATE BEFORE THE THREAD`. The R plane is your choice, so the
+  program says so and posts; check that the tap has room to reach speed.
+- Notes are cleaned of `(`, `)`, `%`, `;`, `*` and `~` before they are
+  written.
 - Each dwell is G04 F.
 - A helix (a helical ramp entry, thread milling) is written as polar
   `G12` or `G13` blocks in the form `G91 H.. Z..`. A helix whose computed end

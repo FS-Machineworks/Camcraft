@@ -33,6 +33,19 @@ New, open, save, post, quit, copy, paste and delete do nothing while a text
 field has the keyboard, so a typed letter never opens a dialog. Undo and redo
 work everywhere.
 
+## Windows and prompts
+
+Escape closes the top window of a stack: **Tips**, **Keyboard
+shortcuts**, **Panel setups**, the **Set API key** entry and similar
+windows. One press closes one window, never the one under it, and Escape
+waits while a prompt is open. Closing the **Set API key** entry stores
+nothing.
+
+Enter never answers a prompt that asks for a decision. In **Unsaved
+changes**, click **Save**, **Don't Save** or **Cancel**; in the overwrite
+prompt, click **Save As**, **Overwrite** or **Cancel**. Escape and the
+close button are **Cancel**.
+
 ## Operations
 
 | Action | Windows/Linux | macOS |
@@ -145,6 +158,7 @@ These have no keyboard or mouse binding in the app today:
 - Pinch to zoom in the viewport (the wheel and two-finger scroll zoom).
 - Pan with Ctrl, Shift or Alt drag, or with the middle button alone.
 - Arrow keys to orbit or pan.
-- Escape for the side windows (tool editor, G-code view, machine editor and
-  similar panels): close them with their buttons.
+- Escape or Enter in the machine editor and the tool shape editor. Both
+  hold a draft that you type, so no key applies it or drops it: use
+  **Apply**, **Revert to mounted** or the close button.
 - A middle-click without a drag (it does nothing).
