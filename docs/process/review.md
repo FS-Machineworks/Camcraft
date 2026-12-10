@@ -13,10 +13,14 @@ skill and this layer disagree, this layer is correct.
   | .login'`. A review is a counted review when each of these is true. If
   one is not, it is a pre-check: a plain comment that sets no label and
   permits no merge.
-  1. A collaborator posted it. A `<!-- pr-reviewer: ... -->`, `<!--
-     review-cost: ... -->` or `<!-- heavy-wave: ... -->` marker counts only
-     in a review or comment by a collaborator, and `clean-head` counts only
-     when a collaborator set it. A contributor's pre-check has no marker.
+  1. A collaborator or a contributor posted it (the maintainer's order of
+     2026-12-10: a review of a contributor counts as the review of a
+     collaborator). A `<!-- pr-reviewer: ... -->`, `<!-- review-cost: ...
+     -->` or `<!-- heavy-wave: ... -->` marker counts in a review or comment
+     by each account. The label `clean-head` counts only when a
+     collaborator set it, because only a collaborator can set a label. The
+     conditions 2 to 4, the **Review audit**, the **Outside audit** and each
+     merge rule stay as they are.
   2. Its first line is `<!-- pr-reviewer: <full head sha> -->`, and that
      head is the current head, or the commits after it are class SAME or
      MECHANICAL (**A clean merge of main keeps its review**).
