@@ -37,6 +37,7 @@ mod gates;
 mod menu_bar;
 mod menu_rows;
 mod mode_tabs;
+mod op_field_search;
 mod ribbon_ids;
 mod ribbon_layout;
 mod ribbon_row;

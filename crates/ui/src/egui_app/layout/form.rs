@@ -81,7 +81,15 @@ pub fn prop_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> 
     ui.horizontal(|ui| {
         let lab = label_cell(ui, label);
         remember(ui, &lab);
-        named_by(ui, lab.id, |ui| ui.with_layout(Layout::right_to_left(Align::Center), add).inner)
+        // #6443: the command search asked for this row.
+        let found = super::field_find::take(ui.ctx(), label);
+        if found {
+            lab.scroll_to_me(Some(Align::Center));
+        }
+        super::field_ring::want_focus(ui, found);
+        let out = named_by(ui, lab.id, |ui| ui.with_layout(Layout::right_to_left(Align::Center), add).inner);
+        super::field_ring::want_focus(ui, false);
+        out
     })
     .inner
 }
@@ -366,7 +374,12 @@ pub fn auto_opt(
     let before = *v;
     prop_row(ui, label, |ui| {
         let mut auto = v.is_none();
-        if ui.checkbox(&mut auto, toggle).changed() {
+        let toggle_box = ui.checkbox(&mut auto, toggle);
+        if auto {
+            // #6443: on Auto the toggle is the row's only control.
+            super::field_ring::claim_focus(ui, toggle_box.id);
+        }
+        if toggle_box.changed() {
             *v = if auto { None } else { Some(seed) };
         }
         match v {
