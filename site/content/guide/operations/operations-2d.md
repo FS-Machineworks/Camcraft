@@ -1519,9 +1519,19 @@ tool carrying the pitch).
 | Passes | Radial infeed per pass | 0.1 |
 | Feeds | Climb milling | on (a right-hand thread) |
 
+**A thread under a counterbore** is cut from the floor of the counterbore
+down, in the narrower bore below it. Three cases are refused by name,
+with the hole's X Y: a bore that does not run unbroken down to the
+thread's floor ("thread milling cuts only a bore it can see"); a thread
+that reaches into the step, where the narrow bore is less than one pitch
+deep above the thread's floor; and a step that stands inside the thread's
+major diameter, where the mill's teeth would cut it.
+
 **Common refusals:** "thread milling needs at least one hole"; "a thread mill
 needs a positive pitch to time its helix against"; "infeed must sit between
-0 and the ... mm thread depth this pitch stands at".
+0 and the ... mm thread depth this pitch stands at"; "the thread at (...)
+reaches into the step ..."; "the step above the thread at (...) stands
+inside the thread's ... mm major diameter ...".
 
 ## Drill
 
