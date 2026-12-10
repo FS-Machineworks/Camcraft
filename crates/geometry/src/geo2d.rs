@@ -113,6 +113,12 @@ impl Loop {
         Ok(Loop { pts: looped })
     }
 
+    /// True when the loop crosses itself, so that `Region::new` would refuse
+    /// it. A typed answer: callers need not read an error message (#6366).
+    pub fn crosses_itself(&self) -> Result<bool, GeoError> {
+        Ok(union_subjects_64(&vec![self.to_path64()?], FillRule::EvenOdd).len() > 1)
+    }
+
     /// Drop consecutive repeats, including the closing wrap (input may or
     /// may not repeat the first vertex).
     fn dedup(pts: Vec<Point2>) -> Vec<Point2> {
