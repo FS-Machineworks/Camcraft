@@ -7,6 +7,7 @@
 
 use crate::cl::{PathBuilder, Toolpath};
 use crate::geo2d::{Point2, Region};
+use crate::machining3d::LevelSeam;
 
 use super::adaptive::Return;
 use super::arc_cross::post_crossing_free;
@@ -45,6 +46,8 @@ pub(super) struct PocketWalks<'a> {
     /// #3746: the start side's air round the stock box (the Arc entry's
     /// plunge in air and its lead onto the first ring); `None` otherwise.
     pub(super) air: Option<super::air_entry::AirRoom>,
+    /// #3325: the 2D Offset's picks; empty for every other pocket.
+    pub(super) seam: LevelSeam,
 }
 
 /// Fit, optionally fillet, descend, link, and post `walks` across all Z levels.
@@ -67,6 +70,7 @@ pub(super) fn emit_pocket_passes(
         cleared_links,
         ring_links,
         air,
+        seam,
     } = walks;
     // The horizontal arc entry (M11.3) lands on the first pass: a closed
     // first ring starts mid its longest edge, where an arc has room.
@@ -76,13 +80,15 @@ pub(super) fn emit_pocket_passes(
         passes
     };
     // #1449: a proved hole re-seats the plan on itself (not the HSM plan's own bore).
-    let passes = super::predrilled::reseat(
+    let mut passes = super::predrilled::reseat(
         passes,
         holes,
         center,
         p.links.approach.predrilled && room.is_none() && !cleared_links,
     );
     let zs = cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?;
+    // #3325: the picks seat the rings last, so no re-seat above moves them.
+    super::offset_picks::seat(&seam, &mut passes, zs.first().copied().unwrap_or(p.bottom_z), p.tool_diameter)?;
     let fit = match strategy {
         PocketStrategy::Zigzag | PocketStrategy::Auto => None,
         PocketStrategy::Waterline | PocketStrategy::OffsetRings => Some(ARC_FIT_TOL),
@@ -309,6 +315,7 @@ mod tests {
                 cleared_links: false,
                 ring_links: None,
                 air: None,
+                seam: LevelSeam::default(),
             },
         )
         .expect("emit disconnected pocket passes");
@@ -390,6 +397,7 @@ mod tests {
                 cleared_links: false,
                 ring_links: None,
                 air: None,
+                seam: LevelSeam::default(),
             },
         ) else {
             panic!("emit_pocket_passes")
