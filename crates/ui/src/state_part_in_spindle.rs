@@ -14,8 +14,8 @@ impl State {
                 self.history.execute(&self.world, c);
                 self.doc_version += 1;
                 self.status = match holding {
-                    Some(h) => format!("{name}: part-in-spindle set (H{}, collet Ø{:.1} mm)", h.h_register, h.collet_od),
-                    None => format!("{name}: part-in-spindle cleared"),
+                    Some(h) => format!("{name}: part-in-spindle set (H{}, collet Ø{:.1} mm)", h.h_register, h.collet_od).into(),
+                    None => format!("{name}: part-in-spindle cleared").into(),
                 };
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("part-in-spindle not changed: {err}")),
@@ -36,7 +36,7 @@ impl State {
             Ok(c) => {
                 self.history.execute(&self.world, c);
                 self.doc_version += 1;
-                self.status = status_msg;
+                self.status = status_msg.into();
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("table station not changed: {err}")),
         }

@@ -102,7 +102,10 @@ fn part_in_spindle_rows_and_ribbon_gating_on_mill_setup() {
     assert!(h.query_by_label("Table stations").is_some());
     assert!(h.query_by_label("Set station").is_some());
 
-    // Ribbon/menu work_kind resolves to Lathe, admitting Turning + Drill and hiding milling.
+    // Machine mode button keeps the machine identity ("Milling"), while
+    // ribbon/menu work_kind resolves to Lathe, admitting Turning + Drill and hiding milling.
+    assert!(h.query_by_label("Machine mode: Milling").is_some());
+    assert!(h.query_by_label("Machine mode: Turning").is_none());
     let wk = part_in_spindle::work_kind(&h.state().state.world, None);
     assert_eq!(wk, Kind::Lathe);
     let drill = KindInfo::ALL.iter().find(|k| k.ty == OpType::Drill).expect("drill");

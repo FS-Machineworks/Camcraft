@@ -290,7 +290,9 @@ fn tip_of_tab(tab: WorkTab) -> String {
 /// opens the list of modes (`mode_list`). The machine-mode card of revD is
 /// #5501; this button keeps the switch one click away until then.
 fn mode_button(ui: &mut Ui, state: &mut State, pal: &Tokens, band: Rect) -> Rect {
-    let current = camcraft_app::part_in_spindle::work_kind(&state.world, None);
+    // #4487: the machine's identity, not the work kind - a part-in-spindle
+    // mill stays captioned as its mill.
+    let current = camcraft_app::machine::kind_of(&state.world);
     let caption = machine_modes::MACHINE_MODES
         .iter()
         .find(|(k, _, _)| *k == current)
@@ -350,7 +352,7 @@ fn mode_list(ui: &mut Ui, state: &mut State, pal: &Tokens, button: Rect) {
     }
     let g = pal.dropdown();
     let row_h = pal.row_height;
-    let current = camcraft_app::part_in_spindle::work_kind(&state.world, None);
+    let current = camcraft_app::machine::kind_of(&state.world);
     let panel = Rect::from_min_size(
         Pos2::new(button.left(), button.bottom() + g.gap),
         Vec2::new(g.menu_width, row_h * machine_modes::MACHINE_MODES.len() as f32),
