@@ -7,12 +7,11 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 
 use camcraft_app::machining3d::Entry3D;
-use camcraft_app::operation::{KindInfo, OpParams, OpType};
+use camcraft_app::operation::{KindInfo, OpType};
 
 use crate::egui_app::dialog_tests::{opened, page, pocket};
-use crate::egui_app::layout::field_find;
 use crate::egui_app::op_tabs::{SEC_HEIGHTS, SEC_PASSES};
-use crate::egui_app::panes::{search_hits, search_run};
+use crate::egui_app::panes::search_hits;
 use crate::egui_app::test_harness::Harness;
 use crate::state::State;
 

@@ -5,7 +5,7 @@
 //! Provenance: our own tests over our own egui shell; no HSMWorks material.
 
 use egui::accesskit::Role;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
