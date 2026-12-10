@@ -54,6 +54,12 @@ fn with_book<R>(ui: &Ui, f: impl FnOnce(&mut Book, u64) -> R) -> R {
     })
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How often a clipped row asked this thread for the next frame.
+    pub(super) static REPAINTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn set_open(ui: &Ui, open: Option<Open>) {
     ui.ctx().data_mut(|d| d.insert_temp(open_id(), open));
 }
@@ -80,6 +86,8 @@ pub(super) fn controls<R>(ui: &mut Ui, key: Id, add: impl FnOnce(&mut Ui) -> R) 
         let new = with_book(ui, |b, frame| b.rows.insert(key, frame).is_none());
         // A row that ran past the column draws again at once.
         if new && r.response.rect.width() > column + 0.5 {
+            #[cfg(test)]
+            REPAINTS.with(|n| n.set(n.get().saturating_add(1)));
             ui.ctx().request_repaint();
         }
     }
