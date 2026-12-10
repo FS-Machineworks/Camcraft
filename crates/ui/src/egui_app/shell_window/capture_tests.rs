@@ -6,8 +6,13 @@ use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::Queryable;
 
 fn harness() -> Harness<'static, State> {
+    let mut fonts_installed = false;
     Harness::builder().with_size(egui::vec2(1200.0, 400.0)).build_ui_state(
-        |ui, state| {
+        move |ui, state| {
+            if !fonts_installed {
+                solidcraft_look::fonts::install(ui.ctx());
+                fonts_installed = true;
+            }
             report::window(ui.ctx(), state);
             let pal = theme::current();
             egui::Panel::bottom("status")
