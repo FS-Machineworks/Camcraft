@@ -477,6 +477,13 @@ the heights from the stock, because a DXF profile has no model heights.
 | Heights | Stepdown | 5 |
 | Lead in / Lead out | Entry | Helix, radius 1 (Plunge, Ramp, Arc) |
 
+**A step too small to post.** The pass spacing (the stepover, or the step
+that **Optimal load** gives) must be at least 0.001 mm, the smallest step
+that a posted coordinate can show. A smaller step would post moves that
+round to the same word, so it is refused by name before any geometry is
+built ("stepover ... mm is below the 0.001 mm posting lattice", or
+"optimal-load step ...").
+
 **Ramp with no ramp angle.** A **Ramp** entry with no ramp angle set
 descends at 3 degrees along the first cut, never steeper. Where that ramp
 does not fit, a helix stands in and the path note names it. Where no helix
@@ -1562,6 +1569,15 @@ Drilling refuses a non-finite hop height, bottom, peck or resolved bottom
 by name, before it plans the pecks. A Cross Drill also checks each rapid
 that enters the feed against the stock radius, and refuses a rapid that
 crosses the spindle or puts the drill edge inside the stock radius.
+
+Cross holes are live-tooling work: they need a lathe or a mill-turn with
+a turret. On a mill, plasma, waterjet, laser, wire EDM or sinker EDM
+machine, **Generate** refuses a Cross Drill by name ("cross holes are
+live-tooling work - the mounted machine is a ... with no turret").
+**Detect holes** on a mill skips a radial hole and says where it is and
+what to do: "the ... mm radial hole at (x, y, z) along (dx, dy, dz) was
+skipped: the machine is a mill with no turret - drill it in a setup that
+faces it".
 
 A cross drill can use a reduced-fidelity model when its mesh error leaves
 a positive verification tolerance. CamCraft increases the required

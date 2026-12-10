@@ -70,7 +70,11 @@ To write or debug a script, see the
 [Post-processor API](@/guide/reference/post-processors.md).
 
 The Post dialog opens where this document last posted, or beside the saved
-project with the project's name and the `.nc` extension.
+project with the project's name and the `.nc` extension. It is a window
+with a title bar, a close button and a footer with **Post…**, **Cancel**
+and **Apply**. When the post cannot run, the reason stands at the left of
+that footer. Enter belongs to the text fields and never presses **Post…**
+or **Apply**; Esc and the close button act as **Cancel**.
 
 The scope label at the top right of the Post dialog names the selected
 post and, when applicable, its setup. **Hover** over that label to see

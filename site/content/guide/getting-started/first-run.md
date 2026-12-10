@@ -283,6 +283,17 @@ clearly in both Horizon Day and Teal Night. Browser rows, their eye
 toggles and context-menu rows carry accessibility labels, so a screen
 reader or an automated test can name them.
 
+The theme list on the **Appearance** page of **Settings** has **Dark** and
+**Light** first, then the built-in themes of SolidCraft's look, such as
+Nord, Gruvbox, Tokyo Night and SolidCraft 95. The short theme lists
+(**View > Theme** and the ribbon's theme button) end in **More themes…**,
+which opens that page. A theme changes the windows, menus and panels; the
+3D view keeps the ground of Dark or Light, so toolpaths, moves and
+warnings read the same in every theme. **Browse…** loads a theme file in
+CamCraft's own format or in SolidCraft's theme format. A theme that the
+active colour-vision mode cannot read is refused by name at the pick
+("theme not selected: ..."), and nothing changes.
+
 ### Line width and anti-aliasing
 
 Open **Settings** on the application bar, then select **Graphics** to set
