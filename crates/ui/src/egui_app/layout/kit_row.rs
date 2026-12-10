@@ -45,6 +45,24 @@ struct Entry {
     /// How often the row grew while it stayed on screen: a control that
     /// fills whatever height it gets stops growing after [`MAX_GROWTH`].
     grown: u8,
+    /// The row's own help and the `hint` given after it, as one hover
+    /// text, with the hash of the two texts it was made from.
+    joined: Option<(u64, Arc<str>)>,
+}
+
+impl Entry {
+    fn new(frame: u64) -> Self {
+        Self { seen: frame, hint: None, tall: 0.0, grown: 0, joined: None }
+    }
+}
+
+/// The hash of a row's help and its later hint (no copy of either).
+fn pair_hash(tip: &str, hint: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    tip.hash(&mut h);
+    hint.hash(&mut h);
+    h.finish()
 }
 
 /// The most times one row grows while it stays on screen.
@@ -93,8 +111,8 @@ pub(super) fn book_hints(ctx: &egui::Context) -> Vec<Arc<str>> {
 }
 
 /// One seam row on the kit's row: `label` in a label column `label_w`
-/// wide, `tip` (else the help a [`hint_last_row`] gave last frame) as the
-/// label's hover text, and `add`'s controls in the control column, right to
+/// wide, `tip` and the help a [`hint_last_row`] gave last frame (either,
+/// or both as one text) as the label's hover text, and `add`'s controls in the control column, right to
 /// left as the seam always laid them. Gives `add`'s answer and the control
 /// column's rect.
 pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
@@ -103,7 +121,24 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
         Some(e) => {
             e.seen = frame;
             let hint = e.hint.as_ref().filter(|h| h.0.saturating_add(1) >= frame).map(|h| h.1.clone());
-            (hint, e.tall, e.grown)
+            // A row with its own help and a hint after it shows both, as
+            // the label showed both tooltips before (#5962). The joined text
+            // is made again only when one of the two changes.
+            let shown = match (tip, hint) {
+                (Some(t), Some(k)) => {
+                    let hash = pair_hash(t, &k);
+                    match &e.joined {
+                        Some((h, text)) if *h == hash => Some(text.clone()),
+                        _ => {
+                            let text: Arc<str> = Arc::from(format!("{t}\n\n{k}"));
+                            e.joined = Some((hash, text.clone()));
+                            Some(text)
+                        }
+                    }
+                }
+                (_, hint) => hint,
+            };
+            (shown, e.tall, e.grown)
         }
         None => (None, 0.0, 0),
     });
@@ -112,7 +147,7 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
     let start = layer_len(ui);
     let line = kit::row_height();
     let height = line.max(tall);
-    let tip = tip.or(kept.as_deref());
+    let tip = kept.as_deref().or(tip);
     let (out, control, used) = kit::settings_form(ui, label_w, |ui| {
         let draw = |ui: &mut Ui| {
             kit::sized_row(ui, label, height, |ui| {
@@ -131,14 +166,15 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
     }
     // A control taller than one line (a notes field) gets a row that holds
     // it: the kit row clips its controls to its height, so the height is
-    // kept for the next pass and this pass is drawn again. A control that
+    // kept for the next frame (one frame clips it; a discarded pass would
+    // hand this frame's clicks to the controls a second time). A control that
     // fills the height it gets grows at most MAX_GROWTH times; a row whose
     // controls fit one line again goes back to the kit's height.
     let grow = used > height + 0.5 && grown < MAX_GROWTH;
     let back = tall > 0.0 && used <= line + 0.5;
     if grow || back {
         with_book(ui, |b, frame| {
-            let e = b.rows.entry(key).or_insert(Entry { seen: frame, hint: None, tall: 0.0, grown: 0 });
+            let e = b.rows.entry(key).or_insert(Entry::new(frame));
             e.seen = frame;
             if grow {
                 e.tall = used;
@@ -149,7 +185,7 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
             }
         });
         if grow {
-            ui.ctx().request_discard("a seam row's controls need more height");
+            ui.ctx().request_repaint();
         }
     }
     (out, control)
@@ -217,7 +253,7 @@ pub(super) fn hint_last_row(ui: &Ui, help: &str) -> bool {
         return false;
     };
     with_book(ui, |b, frame| {
-        let e = b.rows.entry(key).or_insert(Entry { seen: frame, hint: None, tall: 0.0, grown: 0 });
+        let e = b.rows.entry(key).or_insert(Entry::new(frame));
         e.seen = frame;
         match &mut e.hint {
             // A second hint for the same row in one frame: the first one stays.
