@@ -5,13 +5,13 @@
 
 use camcraft_tools::holder_profile::HolderStack;
 
-use crate::cl::TiltedFrame;
-use crate::finishing3d::DeburrParams;
+use crate::cl::{TiltedFrame, Toolpath};
+use crate::finishing3d::{DeburrEdges, DeburrParams};
 use crate::fixture::{FixtureBox, MeshedFixture};
 use crate::geometry::{Point3, Triangle};
 use crate::machine::AxisLimits;
 use crate::machining2d::GenError;
-use crate::multiaxis::{AxisDeburrParams, DeburrAxisMode, DeburrBand, Shank};
+use crate::multiaxis::{AxisDeburrParams, DeburrAxisMode, DeburrBand, DeburrObstacle, Shank};
 use crate::tools::ToolGeom;
 
 use super::kinds::Carried;
@@ -241,6 +241,31 @@ pub(super) fn audit_stock(
         ));
     }
     Ok(())
+}
+
+/// Refuse to generate while a fixture's geometry cannot be read: the
+/// ride could not keep the posed tool off that workholding.
+pub(super) fn refuse_unread_fixtures(unread: &[String]) -> Result<(), GenError> {
+    if unread.is_empty() {
+        return Ok(());
+    }
+    Err(GenError::Invalid(format!(
+        "Multi-Axis Deburr cannot verify workholding with unreadable fixture geometry ({}); fix or replace those fixtures before generating",
+        unread.join(", ")
+    )))
+}
+
+/// Ride the edges with the posed tool kept off `obstacles` (from
+/// [`obstacle_facets`]) by the body `bands` (from [`tool_bands`]).
+pub(super) fn ride(
+    facets: &[Triangle],
+    kp: &AxisDeburrParams,
+    edges: &DeburrEdges<'_>,
+    obstacles: &[(String, Vec<Triangle>)],
+    bands: &[DeburrBand],
+) -> Result<Toolpath, GenError> {
+    let refs: Vec<_> = obstacles.iter().map(|(name, facets)| DeburrObstacle { name, facets }).collect();
+    crate::multiaxis::multiaxis_deburr_with_obstacles(facets, kp, edges, &refs, bands)
 }
 
 /// Collect physical obstacles (`fixture` boxes/meshes and `Machine/Table`)
