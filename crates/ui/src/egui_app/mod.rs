@@ -401,8 +401,6 @@ mod boundary_offset_tests;
 #[cfg(test)]
 mod field_focus_tests;
 #[cfg(test)]
-mod op_field_search_tests;
-#[cfg(test)]
 mod coolant_tests;
 #[cfg(test)]
 mod thread_hand_tests;

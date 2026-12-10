@@ -9,10 +9,10 @@ use egui_kittest::kittest::Queryable;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{KindInfo, OpParams, OpType};
 
-use super::dialog_tests::{page, pocket};
-use super::layout::field_find;
-use super::op_tabs::{SEC_HEIGHTS, SEC_PASSES};
-use super::panes::{search_hits, search_run};
+use crate::egui_app::dialog_tests::{page, pocket};
+use crate::egui_app::layout::field_find;
+use crate::egui_app::op_tabs::{SEC_HEIGHTS, SEC_PASSES};
+use crate::egui_app::panes::{search_hits, search_run};
 use crate::egui_app::test_harness::Harness;
 use crate::state::State;
 
@@ -34,7 +34,7 @@ fn tool_for(ty: OpType) -> String {
 }
 
 fn open(ty: OpType, tab: usize) -> H {
-    let mut state = super::dialog_tests::opened_with(pocket(Entry3D::Plunge), &tool_for(ty));
+    let mut state = crate::egui_app::dialog_tests::opened_with(pocket(Entry3D::Plunge), &tool_for(ty));
     retype(&mut state, ty);
     state.op_tab = tab;
     let mut h = page(state);
