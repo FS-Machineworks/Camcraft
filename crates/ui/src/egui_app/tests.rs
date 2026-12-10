@@ -161,6 +161,8 @@ mod pocket_climb;
 // #4601: Contour Feeds -> Climb milling through the kit checkbox.
 mod contour_climb;
 mod contour_page;
+// #6441: the heights key's cached-path label.
+mod stale_path_label;
 mod page_layout_contour;
 mod contour_plunge_feed;
 // #4310: the Contour finish sequence and the finish feed override.
