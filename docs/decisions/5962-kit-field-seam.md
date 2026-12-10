@@ -7,25 +7,27 @@
    controls left to right, in the order the page draws them. This is the
    kit's order, and it is now also the Tab order on screen. Slice 1 kept
    right to left.
-2. **Fields fill the column.** A seam field in a kit row takes its share
-   of the control column, as the kit's own fields fill theirs: `num`,
-   `num_feed`, `num_plain` (and their `_row`, `_named`, `_by` forms),
-   `num_narrow`, `num_unit`, `int_range_row`, `value_with_unit`,
-   `drag_sized_row` and `text_row`. The other controls of the row (a check
-   box, a dropdown, a button, a read-out) keep their own width. The fields
-   share what is left in equal parts, never under 40 pt. Outside a kit row
-   a field keeps its old width (`CTRL_W`, or 62 pt for `num_narrow`).
-   `drag_row` keeps the width its caller gives.
-3. **The rest is measured.** The width of the other controls is known only
-   after the row drew. A row that mixes fields with other controls keeps
-   that width for the next frame (`layout/kit_fill.rs`). A field never
-   takes more than the room left, so a control drawn before the field is
-   never pushed out; a control drawn after the field can be clipped on the
-   first frame only. The memory holds only the mixed rows, and it drops a
-   row that was not drawn in the last frame (len pin). It holds no document
-   data, so a document open needs no clear. Its key is the slice-1 row key
-   (ui, label, count); the value is a layout measure of the last frame, not
-   a cache of document data, so the `doc_version` key rule does not apply.
+2. **Fields fill the column.** A seam field in a kit row takes the room
+   that is left in the control column, as the kit's own fields fill
+   theirs: `num`, `num_feed`, `num_plain` (and their `_row`, `_named`,
+   `_by` forms), `num_narrow`, `num_unit`, `int_range_row`,
+   `value_with_unit`, `drag_sized_row` and `text_row`. Never under 40 pt.
+   A control drawn before the field (a check box, a dropdown) keeps its
+   own width, so an Auto row's toggle and a height row's reference stay
+   whole from the first frame on. Outside a kit row a field keeps its old
+   width (`CTRL_W`, or 62 pt for `num_narrow`). `drag_row` keeps the width
+   its caller gives.
+3. **Controls after a field.** A row whose fields have other controls
+   after them (an echo, a button, a unit word, a second field) keeps its
+   fields at their old width, never more than the room left. That is known
+   only after the row drew: on the first frame such a row is clipped, and
+   it draws again at once when it ran past the column (one frame, once per
+   appearance). The book (`layout/kit_fill.rs`) holds only these rows, and
+   drops a row that was not drawn in the last frame (at the first kit row
+   of the next frame; len pin). It holds no document data, so a document
+   open needs no clear. Its key is the slice-1 row key (ui, label, count);
+   the value is a flag from the last frame's layout, not a cache of
+   document data, so the `doc_version` key rule does not apply.
 4. **Text rows on the kit.** `text_row` draws the kit's text field
    (`text_field_reserving`) in place of a native `TextEdit` with the kit
    bevel. `kit_bevel` is deleted. `id_salt` keeps the field's identity
@@ -46,9 +48,13 @@ get, and the kit row lays out left to right. A fixed 96 pt field in a
 right, away from their labels. Left to right also makes the screen order
 the Tab order.
 
-**Dropped.** Fill only when a field is a row's single control (cannot be
-known before the row draws). Keep right to left and fill (a field drawn
-first would take the whole column every frame). A fixed 112 pt field (still
+**Dropped.** Equal shares for several fields, from the width the other
+controls took last frame (a label after a field takes the room it is given,
+so the measure crept for six frames and never settled in a narrow pane).
+A pass discard on the first frame (a discarded pass gives the frame's
+clicks to the controls a second time, decision of slice 1). Keep right to
+left and fill (a field drawn first would take the whole column every
+frame). A fixed 112 pt field (still
 a local width, not the kit's rule). Changing the order of the 48
 `auto_value` / `auto_opt` rows back to field-then-toggle (the hold logic
 reads the toggle's response before the field, and the draw order is the Tab
@@ -60,4 +66,7 @@ this slice; dropdowns keep `CTRL_W`).
 check box of an Auto row now sits left of its field, and the Browse button
 of the post dialog's output folder sits left of the path field (that file is
 in an open PR, so it is not reordered here). Dropping the `width` argument
-of `text_row` touches its 17 callers; a later slice can do it.
+of `text_row` touches its 17 callers; a later slice can do it. In a narrow
+pane a field and the controls after it can need more than the column: the
+kit row clips the last control (in the right-to-left row the overflow ran
+into the label column instead).

@@ -33,6 +33,8 @@ pub(crate) use form::*;
 pub(crate) use status::*;
 pub(crate) use row_name::*;
 pub(crate) use kit_fill::field_width;
+#[cfg(test)]
+pub(crate) use kit_fill::book_len as fill_book_len;
 pub(crate) use searchable_combo::{SearchItem, searchable_combo};
 pub(crate) use kit_icons::ensure_installed as ensure_kit_icons;
 #[cfg(test)]

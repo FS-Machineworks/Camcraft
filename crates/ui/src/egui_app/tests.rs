@@ -100,6 +100,8 @@ mod pane_fold;
 mod operation_state;
 mod fold_card;
 mod fold_shots;
+// #5962 slice 2: no operation page row has controls after a field.
+mod kit_fill_walk;
 mod issues_shots;
 mod double_click_pick;
 mod compass;

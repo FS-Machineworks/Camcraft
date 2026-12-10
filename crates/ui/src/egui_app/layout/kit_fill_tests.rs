@@ -159,3 +159,31 @@ fn a_radio_pair_keeps_first_on_the_right() {
     let second = h.get_by_role_and_label(Role::RadioButton, "Right hand").rect();
     assert!(second.right() <= first.left(), "second {second:?} sits left of first {first:?}");
 }
+
+/// A filled field after a toggle still takes a click, typing and Enter
+/// (the Auto rows' shape): the toggle is turned off first, with the
+/// pointer left on it, and the row has a hint.
+#[test]
+fn a_filled_field_after_a_toggle_takes_typing() {
+    let mut h = Harness::builder().with_size(PANE).build_ui_state(
+        |ui, f: &mut Form| {
+            let mut v = (!f.auto).then_some(f.value);
+            super::super::auto_opt(ui, "Break-through", "Default", &mut v, "1 mm", 1.0, |ui, x| fields::num(ui, Unit::Millimeters, x));
+            super::super::hint(ui, "how far a through hole runs past the part bottom");
+            f.auto = v.is_none();
+            f.value = v.unwrap_or(f.value);
+        },
+        Form { value: 1.0, auto: true, ..Form::default() },
+    );
+    h.run();
+    h.get_by_role_and_label(Role::CheckBox, "Default").click();
+    h.run_steps(2);
+    assert!(!h.state().auto, "the toggle is off");
+    h.get_by_role_and_label(Role::SpinButton, "Break-through").click();
+    h.run();
+    h.query_all_by(|n| n.is_focused()).next().expect("the clicked field has the focus").type_text("2.5");
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert_eq!(h.state().value, 2.5, "the typed value is committed on Enter");
+}

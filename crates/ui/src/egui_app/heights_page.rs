@@ -190,12 +190,13 @@ fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&st
     }
     // Both strings are operations.rs's law (the retired imgui height row
     // said the same words); the page only lays them out - the resolved Z
-    // as the row's dimmed suffix (left to right since #5962: the box, then the echo).
+    // in the row (left to right since #5962: the echo, then the box that
+    // fills the rest of the column).
     let tilt = op_tilt(ui);
     let echo = height_echo(world, setup, src.as_ref(), tilt, h);
     prop_row(ui, offset_label(h.reference), |ui| {
-        num(ui, u, &mut h.offset);
         readout(ui, RichText::new(echo).weak());
+        num(ui, u, &mut h.offset);
     });
 }
 
@@ -235,14 +236,14 @@ pub(super) fn radial_row(
         if idx != before {
             h.source = RadialSource::from_index(idx);
         }
-        // The box, then the echo: operations.rs's law, as the Z rows lay
+        // The echo first, then the box: operations.rs's law, as the Z rows lay
         // it out. The box holds the offset; under `Absolute` the number IS the
         // radius, and the row says so - never call it an offset.
         let echo = radial_echo(world, setup, src.as_ref(), stated, title, h);
         let label = if h.source == RadialSource::Absolute { "Radius" } else { "Offset" };
         prop_row(ui, label, |ui| {
-            num(ui, u, &mut h.offset);
             readout(ui, RichText::new(echo).weak());
+            num(ui, u, &mut h.offset);
         });
     });
 }

@@ -100,9 +100,10 @@ pub fn field_width(ui: &Ui, fallback: f32) -> f32 {
     w
 }
 
-/// How many rows the book holds now (the leak pin).
+/// How many rows the book holds now (the leak pin, and the page walk:
+/// no page row has controls after a field).
 #[cfg(test)]
-pub(super) fn book_len(ctx: &egui::Context) -> usize {
+pub(crate) fn book_len(ctx: &egui::Context) -> usize {
     ctx.data_mut(|d| d.get_temp_mut_or_default::<Book>(book_id()).rows.len())
 }
 
