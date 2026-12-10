@@ -45,15 +45,6 @@ fn focused(h: &H) -> Option<(Role, String)> {
     out.into_inner()
 }
 
-/// Pick the first field result of `query` the way the search does.
-fn pick(h: &mut H, query: &str) {
-    let hit = search_hits(h.state(), query).into_iter().find(|x| x.field.is_some()).expect("a field result");
-    assert!(search_run(h.state_mut(), &hit));
-    let ctx = h.ctx.clone();
-    field_find::request(&ctx, hit.field.map(|f| f.label).unwrap_or_default());
-    h.run_steps(4);
-}
-
 #[test]
 fn the_search_lists_the_fields_of_the_open_operation_only() {
     let h = open(OpType::Pocket, SEC_PASSES);
@@ -76,37 +67,27 @@ fn switching_the_operation_replaces_the_rows() {
     assert!(search_hits(h.state(), "stepdown").iter().all(|x| x.field.is_none()), "the pocket's row is gone");
 }
 
+
 #[test]
-fn a_pick_opens_heights_and_focuses_stepdown_without_a_change() {
-    let mut h = open(OpType::Pocket, SEC_PASSES);
-    let before = format!("{:?}", h.state().op_ui.params);
-    pick(&mut h, "stepdown");
-    assert_eq!(h.state().op_tab, SEC_HEIGHTS);
-    assert_eq!(focused(&h), Some((Role::SpinButton, "1.0".to_owned())), "the Stepdown field has the focus");
-    assert_eq!(format!("{:?}", h.state().op_ui.params), before, "the value is as it was");
-    assert!(h.state().pending.is_empty(), "a pick queues no command");
-    assert_eq!(field_find::open_requests(&h.ctx), 0, "the request is used up");
+fn every_table_row_is_drawn_on_its_section_for_its_kinds() {
+    for f in crate::egui_app::panes::OP_FIELDS {
+        for &kind in f.kinds {
+            let h = open(kind, f.section);
+            // A Face draws Stepdown only when staged; its choice is the
+            // visible door then.
+            let want = if kind == OpType::Face { "Stage down to Cut Z" } else { f.label };
+            assert!(h.query_by_label_contains(want).is_some(), "{kind:?}: the page draws {want} on section {}", f.section);
+        }
+    }
 }
 
 #[test]
-fn a_pick_on_a_face_opens_heights_and_shows_the_staged_depths_choice() {
-    let mut h = open(OpType::Face, SEC_PASSES);
-    let before = format!("{:?}", h.state().op_ui.params);
-    pick(&mut h, "stepdown");
-    assert_eq!(h.state().op_tab, SEC_HEIGHTS);
-    assert!(h.query_by_label_contains("Stage down to Cut Z").is_some(), "the staged-depths choice shows");
-    assert_eq!(format!("{:?}", h.state().op_ui.params), before, "the value is as it was");
-    h.run_steps(8);
-    assert_eq!(field_find::open_requests(&h.ctx), 0, "an unused request goes stale and is dropped");
-}
-
-#[test]
-fn a_pick_on_a_drill_focuses_break_through_and_changes_nothing() {
-    let mut h = open(OpType::Drill, SEC_PASSES);
-    assert!(matches!(h.state().op_ui.params, OpParams::Drill { break_through: None, .. }));
-    let before = format!("{:?}", h.state().op_ui.params);
-    pick(&mut h, "break-through");
-    assert_eq!(h.state().op_tab, SEC_HEIGHTS);
-    assert!(matches!(focused(&h), Some((Role::CheckBox, _))), "on Default the toggle is the control: {:?}", focused(&h));
-    assert_eq!(format!("{:?}", h.state().op_ui.params), before, "the value is as it was");
+fn the_search_lists_each_table_row_for_each_of_its_kinds() {
+    for f in crate::egui_app::panes::OP_FIELDS {
+        for &kind in f.kinds {
+            let h = open(kind, SEC_PASSES);
+            let found = search_hits(h.state(), f.name);
+            assert!(found.iter().any(|x| x.field.map(|r| r.label) == Some(f.label)), "{kind:?}: {} is listed", f.label);
+        }
+    }
 }

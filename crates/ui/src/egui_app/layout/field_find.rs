@@ -47,3 +47,35 @@ pub fn take(ctx: &Context, label: &str) -> bool {
 pub fn open_requests(ctx: &Context) -> usize {
     usize::from(ctx.data(|d| d.get_temp::<(&'static str, u64)>(key())).is_some())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `passes` frames after the request, is it still taken?
+    fn taken_after(passes: usize) -> bool {
+        let ctx = Context::default();
+        let _ = ctx.run_ui(Default::default(), |_| {});
+        request(&ctx, "Stepdown");
+        for _ in 0..passes {
+            let _ = ctx.run_ui(Default::default(), |_| {});
+        }
+        take(&ctx, "Stepdown")
+    }
+
+    #[test]
+    fn a_request_is_fresh_for_three_frames_and_not_a_fourth() {
+        assert!(taken_after(3), "three frames later it is still taken");
+        assert!(!taken_after(4), "four frames later it is stale");
+    }
+
+    #[test]
+    fn a_stale_or_used_request_leaves_no_slot() {
+        let ctx = Context::default();
+        request(&ctx, "Stepdown");
+        assert_eq!(open_requests(&ctx), 1);
+        assert!(!take(&ctx, "Other"), "another label does not take it");
+        assert!(take(&ctx, "Stepdown"));
+        assert_eq!(open_requests(&ctx), 0, "a used request is removed");
+    }
+}

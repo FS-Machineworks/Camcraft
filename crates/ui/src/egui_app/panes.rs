@@ -64,6 +64,8 @@ pub(crate) use status_chips::texts as status_chip_texts;
 pub(super) use cmd::Cmd;
 pub(super) use ribbon_layout::Cell;
 #[cfg(test)]
+pub(super) use op_field_search::FIELDS as OP_FIELDS;
+#[cfg(test)]
 pub(super) use ribbon_search::{hits as search_hits, run as search_run};
 #[cfg(test)]
 pub(super) use ribbon_search_ui::{FOLD_NAME, OPEN_NAME, SEARCH_NAME, take_key as take_search_key};
