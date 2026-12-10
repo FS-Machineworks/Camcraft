@@ -63,8 +63,9 @@ fn filleted_overhang_mesh(n_u: usize, n_v: usize) -> Vec<Triangle> {
         for j in 0..m {
             let (y0, z0) = prof[j];
             let (y1, z1) = prof[(j + 1) % m];
-            tris.push(tri([x0, y0, z0], [x1, y0, z0], [x1, y1, z1]));
-            tris.push(tri([x0, y0, z0], [x1, y1, z1], [x0, y1, z1]));
+            // Outward normal for CCW YZ profile extruded along +X: (0, +dx*dz, -dx*dy).
+            tris.push(tri([x0, y0, z0], [x0, y1, z1], [x1, y1, z1]));
+            tris.push(tri([x0, y0, z0], [x1, y1, z1], [x1, y0, z0]));
         }
     }
     // Watertight end caps via interior star point (20, 18), visible from every profile vertex.
