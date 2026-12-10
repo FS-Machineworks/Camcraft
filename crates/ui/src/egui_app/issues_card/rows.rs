@@ -49,10 +49,12 @@ pub(crate) enum Fix {
     Open(String),
     /// Open the setup's Machine page (`""`: the implicit setup).
     ChooseMachine(String),
-    /// Bring the "Post refused" window to the front.
+    /// Open the "Post refused" details notice.
     ShowRefusal,
     /// Select the fixture, whose page says how its steel is judged.
     ShowFixture(String),
+    /// #5955: open the "Import failed" notice again.
+    ShowImportFailure,
 }
 
 impl Fix {
@@ -65,6 +67,7 @@ impl Fix {
             Fix::ChooseMachine(_) => "Choose machine",
             Fix::ShowRefusal => "Show refusal",
             Fix::ShowFixture(_) => "Show fixture",
+            Fix::ShowImportFailure => "Show details",
         }
     }
 }
@@ -83,7 +86,7 @@ impl IssueRow {
     pub(crate) fn operation(&self) -> Option<&str> {
         match &self.fix {
             Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
-            Fix::ChooseMachine(_) | Fix::ShowRefusal | Fix::ShowFixture(_) => None,
+            Fix::ChooseMachine(_) | Fix::ShowRefusal | Fix::ShowFixture(_) | Fix::ShowImportFailure => None,
         }
     }
 }
@@ -97,6 +100,7 @@ impl IssueRow {
             Fix::ChooseMachine(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ShowFixture(n) => Some(n),
+            Fix::ShowImportFailure => Some("Import"),
         }
     }
 
@@ -206,12 +210,20 @@ fn refusal_row(state: &State) -> Option<IssueRow> {
     Some(row(Level::Failed, format!("Post refused: {whole}. Nothing was written.{since}"), Fix::ShowRefusal))
 }
 
+/// #5955: the row of a failed import, until an import lands or the
+/// document is switched.
+fn import_row(state: &State) -> Option<IssueRow> {
+    let f = state.import_failure.as_ref()?;
+    Some(row(Level::Failed, f.cause(), Fix::ShowImportFailure))
+}
+
 /// Every open issue of the document, the most urgent first (program order
 /// within one level).
 pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     let w = &state.world;
     let mut out = Vec::new();
     out.extend(refusal_row(state));
+    out.extend(import_row(state));
     for (name, e) in program_entry::sequence(w) {
         if model::is_operation(w, &e) && !program_entry::is_entry(w, &e) {
             out.extend(operation_row(state, &name, &e));
