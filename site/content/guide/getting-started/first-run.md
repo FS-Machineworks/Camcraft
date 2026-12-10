@@ -290,6 +290,12 @@ how the viewport draws:
 
 Both choices are kept for the next start.
 
+The **Settings** window has a page list at the left and a search field
+that finds a setting on every page. A choice shows at once, but it is
+written only when you click **Apply** or **OK**. **Cancel**, or Esc, puts
+every change back. **Restore page defaults** sets the open page back to
+its defaults. Settings are not on the undo history.
+
 ## The Issues card
 
 The **Issues card** is the info and error window under the view. It is a card
@@ -299,10 +305,14 @@ row has one tab, **Issues**, with the number of open issues.
 
 ### Issues
 
-The Issues tab has one row for each open issue. A row has a glyph and a word
-for its level (failed, stale, review or note), the cause in one sentence and
-one fix button. A failed row wraps its whole cause, so the reason is never
-cut. Failed rows come first, and the number on the tab counts all rows.
+The Issues tab has one row for each open issue. Each row is a report card:
+its title is the cause in one sentence, its subtitle the word for its level
+(failed, stale, review or note), and it has one fix button. Unfold a row for
+its details; **Copy details** copies the whole cause, and the cause is also
+in the row's hover text. The card's **Report** button opens the window to
+report a problem. Its **Delete** button deletes nothing: an issue goes when
+its cause is fixed, and the status line says so. Failed rows come first,
+and the number on the tab counts all rows.
 
 | The cause | The button | What it does |
 |---|---|---|
@@ -328,7 +338,9 @@ since." The row goes when a post passes, when you close the **Post refused** win
 Fold or close the card and it becomes the **Issues pill** at the lower left
 of the view. The pill reads "Issues" and then a glyph and the counts as text, for example "1 failed · 1 note". A standing **Post refused** window counts apart as
 "refused", so the "failed" count equals the failed and refused operations
-in the browser pill. One click on the pill opens the card again.
+in the browser pill. One click on the pill opens the card again. The
+pill's close button does not clear it ("Issues cannot be cleared"): the
+issues go when their causes are fixed.
 
 ## A first toolpath
 
