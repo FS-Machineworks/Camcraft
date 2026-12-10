@@ -198,7 +198,6 @@ fn stamp_full(
     super::stamp_air_stock::write(world, setup, params, &mut h);
     // The traverse-law salts (#2965 to #3100, #6021), in their old order.
     traverse::write(world, setup, params, &mut h);
-    super::finish_links::write(params, &mut h); // #5837: only 3D Finish caches read Stale once.
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.

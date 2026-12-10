@@ -1,6 +1,7 @@
 //! The scoped stamp salts of the traverse laws (#2965, #5766, #6021, #3077,
-//! #3081, #3083, #3096, #3084, #3100), moved out of `stamp_full` with their
-//! byte order unchanged (#6021, 400-line files). Provenance: our own
+//! #3081, #3083, #3096, #3084, #3100) and the 3D Finish link salt that
+//! follows them (#5837), moved out of `stamp_full` with their byte order
+//! unchanged (#6021, 400-line files). Provenance: our own
 //! staleness design (`stamp`), the scoped-salt pattern.
 
 use super::*;
@@ -56,4 +57,7 @@ pub(super) fn write(world: &World, setup: Option<&str>, params: &OpParams, h: &m
     if super::super::first_traverse_posed::post_order(world, setup, params).custom {
         h.write(b"first-traverse-declared-3100");
     }
+    // #5837: the 3D Finish links read the prior stock; only 3D Finish
+    // caches read Stale once. Last, where `stamp_full` wrote it.
+    super::super::finish_links::write(params, h);
 }
