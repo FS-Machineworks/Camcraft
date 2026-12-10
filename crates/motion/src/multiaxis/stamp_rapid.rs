@@ -174,6 +174,7 @@ impl Zono {
             return true;
         }
         let (mut t0, mut t1) = (0.0f64, 1.0f64);
+        #[allow(clippy::needless_range_loop)] // `i` walks five parallel arrays
         for i in 0..3 {
             let (a, b) = (p[i] - self.s0[i] - self.hi[i], p[i] - self.s0[i] - self.lo[i]);
             let d = self.seg[i];

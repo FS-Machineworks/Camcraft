@@ -111,6 +111,19 @@ stack, as in each tool law of the crate. A cutting move that turns (up
 to the 30 deg of the link law) is judged by the tip-linear model of
 #6232, not by this rule.
 
+A held-pose rapid (item 3) is proved for the flute column of radius
+`r - tol` only. A shank or holder wider than the ball on a tilted held
+pose is not in this proof: this rule does not judge it. Only the turn
+proof (item 4) reads the whole stack. The stack is judged elsewhere only
+where stage F's dodge and the verifier's law (c) read it (item 4); this
+PR adds no law for it (review of PR #6282 at e32a61e8e).
+
+The turn lift (item 5) rises to the part's top plus the reach plus
+0.01 mm (Z 169.01 on the five-axis catalog example). This rule does not
+compare that height with the machine's Z travel or with the clearance
+plane. A tall stack on a tall part can ask for a lift above the travel;
+this PR adds no check for it (review of PR #6282 at e32a61e8e).
+
 **Considered and dropped.**
 
 - The ball on the diameter of the two ends (Thales) as the tip's set:
