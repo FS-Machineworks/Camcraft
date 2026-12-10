@@ -191,10 +191,13 @@ mod catalog_3d_rough_finish {
             .expect("pocket tool")
             .diameter
             * 0.5;
+        // #6224: the links read the SURE grid (the one the verify law
+        // judges them on), and its disc padded by one cell diagonal.
         let mut dex = stock_sim::stock_grid(&w, None, pocket_r).expect("stock grid");
-        for m in &pocket_tp.path.moves {
-            dex.subtract(m, pocket_r, 0.01);
-        }
+        let cut = stock_sim::SimOp { moves: &pocket_tp.path.moves, radius: pocket_r, ball: false, cone: None, corner: None };
+        let sure = stock_sim::sure_op(&cut, dex.cell).expect("sure cut");
+        stock_sim::simulate(&mut dex, &[sure.op()]).expect("sure grid");
+        let pad = dex.cell * std::f64::consts::SQRT_2;
         let prior = stock_sim::Columns::of_grid(&dex);
 
         for name in ["3D Finish Parallel", "3D Finish Waterline"] {
@@ -215,7 +218,7 @@ mod catalog_3d_rough_finish {
                 if m.kind != MoveKind::Plunge {
                     continue;
                 }
-                let stk = verify::prior_surface(&prior, Point2::new(m.from.x, m.from.y), r).unwrap_or(22.0);
+                let stk = verify::prior_surface(&prior, Point2::new(m.from.x, m.from.y), r + pad).unwrap_or(22.0);
                 let max_feed_start = (stk + camcraft_motion::approach::DEFAULT_PLUNGE_HEIGHT).min(47.0);
                 assert!(
                     m.from.z <= max_feed_start + 1e-6,

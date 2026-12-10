@@ -7,6 +7,7 @@
 use std::hash::Hasher;
 
 use super::OpParams;
+use super::drill_prior::PriorCell;
 use crate::cl::Toolpath;
 use crate::finishing3d::{self, Finish3DParams};
 use crate::geo2d::{Point2, Region};
@@ -34,7 +35,15 @@ pub(super) struct LinkCeiling<'a> {
 }
 
 impl<'a> LinkCeiling<'a> {
-    pub(super) fn of(prior: Option<&'a Dexel>, r: f64, raw_top_z: f64) -> Self {
+    /// The ceiling reads the SURE grid (#6224), the grid that
+    /// `clearance_stock::acquit` judges the rapids on: a centre-sampled
+    /// grid hides a ridge narrower than its cell, and a link placed over
+    /// it is convicted by the verify law.
+    pub(super) fn of(prior: &'a mut PriorCell, r: f64, raw_top_z: f64) -> Self {
+        Self::of_grid(prior.sure(), r, raw_top_z)
+    }
+
+    fn of_grid(prior: Option<&'a Dexel>, r: f64, raw_top_z: f64) -> Self {
         Self { cols: prior.map(Columns::of_grid), r, raw_top_z }
     }
 
@@ -78,8 +87,44 @@ mod tests {
 
     #[test]
     fn no_prior_grid_reads_no_ceiling() {
-        let ceil = LinkCeiling::of(None, 3.0, 10.0);
+        let mut none = PriorCell::of_grids(None, None);
+        let ceil = LinkCeiling::of(&mut none, 3.0, 10.0);
         assert_eq!(ceil.cylinder(Point2::new(0.0, 0.0)), None);
         assert_eq!(ceil.ball(Point2::new(0.0, 0.0)), None);
+    }
+
+    /// A block topped at 10 on a 0.25 cell, cut down to 2 for every
+    /// column whose centre lies at `x < edge` (a slab cut): a step at
+    /// `edge`.
+    fn step_at(edge: f64) -> Dexel {
+        let mut d = Dexel::block(-10.0, -10.0, 10.0, 10.0, 10.0, 0.25).expect("block");
+        let x = edge - 20.0;
+        d.cut_chord(crate::geometry::Point3::new(x, -100.0, 2.0), crate::geometry::Point3::new(x, 100.0, 2.0), 20.0);
+        d
+    }
+
+    /// Review 6272103185: the ceiling's disc is the tool radius padded by
+    /// one whole cell diagonal (#5873). The first standing column centre
+    /// (3.375, 0.125) is 3.275 from `q` - past the bare radius 3 and past
+    /// a half-diagonal pad (3.177), inside the full one (3.354).
+    #[test]
+    fn the_cylinder_reads_a_step_one_cell_diagonal_past_the_radius() {
+        let dex = step_at(3.25);
+        let ceil = LinkCeiling::of_grid(Some(&dex), 3.0, 10.0);
+        let q = Point2::new(0.1, 0.125);
+        let cols = Columns::of_grid(&dex);
+        assert!(crate::verify::prior_surface(&cols, q, 3.0).is_some_and(|z| z < 2.5), "the bare disc misses the step");
+        let top = ceil.cylinder(q);
+        assert!(top.is_some_and(|z| z > 9.5), "the padded disc reads the step: {top:?}");
+    }
+
+    /// #6224: the ceiling reads the sure grid that the verify law judges
+    /// the links on, not the centre grid.
+    #[test]
+    fn the_ceiling_reads_the_sure_grid() {
+        let (air, stock) = (step_at(20.0), step_at(-20.0));
+        let mut prior = PriorCell::of_grids(Some(air), Some(stock));
+        let top = LinkCeiling::of(&mut prior, 3.0, 10.0).cylinder(Point2::new(0.0, 0.0));
+        assert!(top.is_some_and(|z| z > 9.5), "the sure grid's stock stands under the link: {top:?}");
     }
 }
