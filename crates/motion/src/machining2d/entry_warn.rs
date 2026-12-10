@@ -141,7 +141,7 @@ pub(super) fn refuse_outside_arc(start: PassStart, entry: Entry3D, rings: bool, 
 
 /// The tails of the notes that name a stand-in entry: the entry that the
 /// ladder used where the selected one did not fit.
-const STAND_IN_TAILS: [&str; 8] = [
+const STAND_IN_TAILS: [&str; 7] = [
     " - ramp along the pass instead",
     " - helix entry instead",
     " - ramp along the first cut instead",
@@ -149,7 +149,6 @@ const STAND_IN_TAILS: [&str; 8] = [
     "axial dive on the floor instead at (",
     "the floor has no dive room either; dived at the pass start",
     NO_ROOM_DIVE,
-    "axial dive into uncut stock instead at (",
 ];
 
 /// #5784: the tail of the note of an axial dive that no certified area let
@@ -184,25 +183,9 @@ pub const STAND_IN_DIVE_NOTE: &str =
 /// dive at the pass start is the asked entry, not a stand-in for it.
 pub(super) const PLUNGE_NO_ROOM: &str = "the disc fits nowhere here";
 
-/// #6254: a contour link's axial plunge at `e` down to `z` into stock that
-/// the level has not cut, where the asked entry `asked` is not Plunge (a
-/// later clipped piece, or a ring after a keep-down link that failed): a
-/// named stand-in dive, marked as [`mark_dive`] marks one.
-pub(super) fn contour_stand_in_dive(b: &mut PathBuilder, asked: Entry3D, e: Point2, z: f64) {
-    if asked == Entry3D::Plunge {
-        return;
-    }
-    let note = format!(
-        "entry: the {asked:?} entry is not taken on the link to Z {z:.3} - axial dive into uncut stock instead at ({:.3}, {:.3}) at the plunge feed",
-        e.x, e.y
-    );
-    b.note_once(&note);
-    b.note_once(STAND_IN_DIVE_NOTE);
-}
-
-/// Whether `note` names a substituted axial dive (the last four tails of
-/// [`STAND_IN_TAILS`]: the notes of `descent_dive::substituted_dive`, of
-/// [`no_room_dive`] and of [`contour_stand_in_dive`]).
+/// Whether `note` names a substituted axial dive (the last three tails of
+/// [`STAND_IN_TAILS`]: the notes of `descent_dive::substituted_dive` and of
+/// [`no_room_dive`]).
 #[must_use]
 pub fn is_stand_in_dive(note: &str) -> bool {
     STAND_IN_TAILS[4..].iter().any(|t| note.contains(t))
