@@ -246,8 +246,10 @@ The holder library now has more tapers and holders:
 
 The **Holders** tab of the Tool library window opens the **Holders**
 page. Its search box, **Search taper, clamp, size or name**, reads the
-taper, the clamp, a size and the name. Click a holder to see its facts and
-the tools that use it. A built-in holder cannot be edited. Choose **Copy
+taper, the clamp, a size and the name. The library holders stand in one
+folding section for each taper; your own holders are in a list of their
+own. Click a holder, or press Enter or Space on the focused row, to see
+its facts and the tools that use it. A built-in holder cannot be edited. Choose **Copy
 as user holder** to make a holder that you can edit. A user holder opens
 in a form: taper, clamp, clamping range, gauge length and diameters. A
 drawing shows the spindle nose and the shank range. **Apply** updates
