@@ -683,6 +683,13 @@ Pocket apply.
 | Heights | Stepdown | 5 |
 | Lead in / Lead out | Entry | Helix, radius 1 |
 
+Adaptive and Offset rings space their passes by **Optimal load** x the tool
+diameter, not by a stepover. An MCP or script call that states a `stepover`
+for 2D Adaptive, or for a 2D or 3D Pocket on Adaptive or Offset rings, is
+refused by name: set `optimal_load` (stepover / tool diameter, at most 0.5)
+and leave `stepover` out. A stepover that an earlier call stored is not
+refused.
+
 The Trochoidal clean-up passes of 2D and 3D Adaptive are checked against
 the engagement limit. If a clean-up pass takes more than the limit, the
 pass steps down by itself and the toolpath shows a named advisory
