@@ -198,8 +198,8 @@ impl SegGrid {
         let mut scounts = vec![0usize; Y_SLABS];
         for s in segs {
             if s.y0 < s.y1 {
-                for yb in slab_y(s.y0)..=slab_y(s.y1) {
-                    scounts[yb] += 1;
+                for c in &mut scounts[slab_y(s.y0)..=slab_y(s.y1)] {
+                    *c += 1;
                 }
             }
         }
@@ -214,9 +214,9 @@ impl SegGrid {
         let mut slab_segs = vec![0usize; stotal];
         for (si, s) in segs.iter().enumerate() {
             if s.y0 < s.y1 {
-                for yb in slab_y(s.y0)..=slab_y(s.y1) {
-                    slab_segs[swrite[yb]] = si;
-                    swrite[yb] += 1;
+                for w in &mut swrite[slab_y(s.y0)..=slab_y(s.y1)] {
+                    slab_segs[*w] = si;
+                    *w += 1;
                 }
             }
         }
