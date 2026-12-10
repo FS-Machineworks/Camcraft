@@ -2,10 +2,10 @@
 //! page's own label (through [`named_by`]) draws a row's controls, the row
 //! is open, and the seam's fields take its label as their accessible name
 //! ([`name_by_row`]). Inside a `prop_row` (the kit's row since #5962) the
-//! row's text names them: the kit's own controls name themselves from it,
-//! and [`name_by_row`] gives it to the native ones, so each control has
-//! one name and no second `labelled_by` one. Outside a row they take no
-//! name from the seam.
+//! kit's own controls take the row's text, [`name_by_row`] gives it to the
+//! native ones, and the row then turns that text into the `labelled_by`
+//! relation to its label node, so each control has one name. Outside a row
+//! they take no name from the seam.
 //!
 //! Provenance: our own helpers over egui's `Response::labelled_by` and
 //! temp memory (vendored egui 0.36 docs); no vendor material.
@@ -54,7 +54,8 @@ pub(super) fn kit_row_controls<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -
 /// Name the control `r` by the row it is drawn in, if there is one: the
 /// row's visible label is the control's accessible name (#1119). In a
 /// page's [`named_by`] row that is a `labelled_by` relation; in a kit row
-/// (#5962) it is the row's text, as the kit's own controls take it.
+/// (#5962) it is the row's text, which the row turns into the
+/// `labelled_by` relation to its label once it is drawn.
 /// Nothing visible changes.
 pub fn name_by_row(ui: &Ui, r: Response) -> Response {
     if let Some(l) = open_row_label(ui) {

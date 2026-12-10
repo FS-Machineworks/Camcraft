@@ -2,13 +2,16 @@
 //! lays out and paints each row's label, the label's hover text and the
 //! row's height (`solidcraft_ui_kit::sized_row`). The seam keeps what its
 //! pages rely on: a label column that grows with the pane, a `hint` given
-//! after its row, and a row whose controls need more than one line.
+//! after its row, a row whose controls need more than one line, and one
+//! accessible name per control: the `labelled_by` relation to the row's
+//! label (#1119), in place of the copy of the row's text the kit gives.
 //! Provenance: our own adapter over SolidCraft's public kit layout API
 //! (MIT OR Apache-2.0 at the pinned rev; decision 655).
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use egui::accesskit::Role;
 use egui::{Align, Id, Layout, Rect, Ui};
 use solidcraft_ui_kit as kit;
 
@@ -106,6 +109,7 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
     });
     let frame = ui.ctx().cumulative_frame_nr();
     ui.ctx().data_mut(|d| d.insert_temp(last_row_id(), (frame, key)));
+    let start = layer_len(ui);
     let line = kit::row_height();
     let height = line.max(tall);
     let tip = tip.or(kept.as_deref());
@@ -122,6 +126,9 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
             None => draw(ui),
         }
     });
+    if let Some(start) = start {
+        link_names(ui, start, label, control);
+    }
     // A control taller than one line (a notes field) gets a row that holds
     // it: the kit row clips its controls to its height, so the height is
     // kept for the next pass and this pass is drawn again. A control that
@@ -148,32 +155,77 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
     (out, control)
 }
 
+/// The most widgets of one row that [`link_names`] looks at.
+const MAX_ROW_WIDGETS: usize = 32;
+
+/// How many widgets `ui`'s layer holds now, while a screen reader (or a
+/// test) reads the AccessKit tree; `None` when nothing reads it.
+fn layer_len(ui: &Ui) -> Option<usize> {
+    let layer = ui.layer_id();
+    ui.ctx().viewport(|v| {
+        let pass = &v.this_pass;
+        pass.accesskit_state.as_ref()?;
+        Some(pass.widgets.layers().find(|(l, _)| **l == layer).map_or(0, |(_, rows)| rows.len()))
+    })
+}
+
+/// One name for each control of the row just drawn (#1119, #5962): a
+/// control the kit or [`super::name_by_row`] named with the row's text is
+/// `labelled_by` the row's label node instead, as the seam's rows named
+/// their controls before the kit drew them. A screen reader reads one name,
+/// and a query by the name finds the control, not also its label.
+fn link_names(ui: &Ui, start: usize, label: &str, control: Rect) {
+    let layer = ui.layer_id();
+    let mut found = [(Id::NULL, Rect::NOTHING); MAX_ROW_WIDGETS];
+    let n = ui.ctx().viewport(|v| {
+        let Some((_, rows)) = v.this_pass.widgets.layers().find(|(l, _)| **l == layer) else {
+            return 0;
+        };
+        let mut n = 0;
+        for (slot, w) in found.iter_mut().zip(rows.iter().skip(start)) {
+            *slot = (w.id, w.rect);
+            n += 1;
+        }
+        n
+    });
+    let ctx = ui.ctx();
+    let is_label = |id: Id| ctx.has_accesskit_node(id) && ctx.accesskit_node_builder(id, |b| b.role() == Role::Label).unwrap_or(false);
+    let Some(caption) = found[..n].iter().find(|(id, r)| r.right() <= control.left() + 0.5 && is_label(*id)).map(|f| f.0) else {
+        return;
+    };
+    let name = solidcraft_ui_text::tr_label(label);
+    for (id, r) in &found[..n] {
+        if *id == caption || !control.intersects(*r) || !ctx.has_accesskit_node(*id) {
+            continue;
+        }
+        ctx.accesskit_node_builder(*id, |b| {
+            if b.label() == Some(name) {
+                b.clear_label();
+                b.push_labelled_by(caption.accesskit_id());
+            }
+        });
+    }
+}
+
 /// Give `help` to the row drawn last this frame, as its label's hover
-/// text from the next frame on. False when no row was drawn yet this frame.
+/// text from the next frame on (a tooltip shows on hover, which draws a
+/// frame). False when no row was drawn yet this frame.
 pub(super) fn hint_last_row(ui: &Ui, help: &str) -> bool {
     let frame = ui.ctx().cumulative_frame_nr();
     let last: Option<(u64, Id)> = ui.ctx().data(|d| d.get_temp(last_row_id()));
     let Some((_, key)) = last.filter(|l| l.0 == frame) else {
         return false;
     };
-    let fresh = with_book(ui, |b, frame| {
+    with_book(ui, |b, frame| {
         let e = b.rows.entry(key).or_insert(Entry { seen: frame, hint: None, tall: 0.0, grown: 0 });
         e.seen = frame;
         match &mut e.hint {
-            Some((at, text)) if &**text == help => {
-                *at = frame;
-                false
-            }
-            _ => {
-                e.hint = Some((frame, Arc::from(help)));
-                true
-            }
+            // A second hint for the same row in one frame: the first one stays.
+            Some((at, _)) if *at == frame => {}
+            Some((at, text)) if &**text == help => *at = frame,
+            _ => e.hint = Some((frame, Arc::from(help))),
         }
     });
-    // The label shows a new hint from the next frame on.
-    if fresh {
-        ui.ctx().request_repaint();
-    }
     true
 }
 

@@ -27,9 +27,10 @@ struct Names {
 }
 
 /// The decision of #5962: a control in a kit row has ONE accessible name,
-/// the row's text, and no second `labelled_by` relation: the kit's own
-/// check box names itself from the row, a native text field takes it from
-/// `name_by_row`.
+/// the `labelled_by` relation to the row's label node, as the seam's rows
+/// named their controls before. The copy of the row's text that the kit's
+/// own check box takes, and the one `name_by_row` gives a native text
+/// field, is cleared, so a query by the name finds the control alone.
 #[test]
 fn a_row_names_its_kit_and_native_controls_once() {
     let mut h = Harness::builder().with_size(egui::Vec2::new(480.0, 160.0)).build_ui_state(
@@ -47,9 +48,12 @@ fn a_row_names_its_kit_and_native_controls_once() {
             .filter(|n| n.accesskit_node().role() == role)
             .map(|n| (n.accesskit_node().label(), n.accesskit_node().labelled_by().count()))
             .collect();
-        assert_eq!(named, vec![(Some(name.to_owned()), 0)], "{role:?} {name}");
+        assert_eq!(named, vec![(Some(name.to_owned()), 1)], "{role:?} {name}");
+        assert_eq!(h.get_by_label(name).accesskit_node().role(), role, "a query by the name finds the control");
     }
-    assert_eq!(h.query_all_by_label("Flood coolant").count(), 2, "the caption and the box, nothing more");
+    h.get_by_role_and_label(Role::Label, "Flood coolant").click();
+    h.run();
+    assert!(h.state().on, "the caption still toggles the box");
 }
 
 /// A `hint` given after its row becomes the row label's hover text (and
