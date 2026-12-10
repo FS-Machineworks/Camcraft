@@ -51,11 +51,11 @@ struct Book {
 }
 
 fn book_id() -> Id {
-    Id::new("camcraft.form.row_book")
+    Id::unique("camcraft.form.row_book")
 }
 
 fn last_row_id() -> Id {
-    Id::new("camcraft.form.last_row")
+    Id::unique("camcraft.form.last_row")
 }
 
 fn with_book<R>(ui: &Ui, f: impl FnOnce(&mut Book, u64) -> R) -> R {
@@ -76,13 +76,20 @@ pub(super) fn book_len(ctx: &egui::Context) -> usize {
     ctx.data_mut(|d| d.get_temp_mut_or_default::<Book>(book_id()).rows.len())
 }
 
+/// The hints the book holds now (the per-frame pin: a hint that does not
+/// change is not copied again).
+#[cfg(test)]
+pub(super) fn book_hints(ctx: &egui::Context) -> Vec<Arc<str>> {
+    ctx.data_mut(|d| d.get_temp_mut_or_default::<Book>(book_id()).rows.values().filter_map(|e| e.hint.as_ref().map(|h| h.1.clone())).collect())
+}
+
 /// One seam row on the kit's row: `label` in a label column `label_w`
 /// wide, `tip` (else the help a [`hint_last_row`] gave last frame) as the
 /// label's hover text, and `add`'s controls in the control column, right to
 /// left as the seam always laid them. Gives `add`'s answer and the control
 /// column's rect.
 pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
-    let key = ui.id().with(("camcraft.form.row", label));
+    let key = ui.scope_id().with(("camcraft.form.row", label));
     let (kept, tall) = with_book(ui, |b, frame| match b.rows.get_mut(&key) {
         Some(e) => {
             e.seen = frame;

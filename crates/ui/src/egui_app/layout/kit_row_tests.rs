@@ -71,6 +71,10 @@ fn a_hint_after_a_row_reaches_the_label_and_the_memory_prunes() {
     let label = h.get_by_role_and_label(Role::Label, "Feed per tooth");
     assert_eq!(label.accesskit_node().description().as_deref(), Some("The chip each flute takes."));
     assert_eq!(super::book_len(&h.ctx), 1);
+    let first = super::book_hints(&h.ctx);
+    h.run_steps(3);
+    let later = super::book_hints(&h.ctx);
+    assert!(first.len() == 1 && later.len() == 1 && std::sync::Arc::ptr_eq(&first[0], &later[0]), "an unchanged hint is not copied each frame");
     *h.state_mut() = false;
     h.run_steps(3);
     assert_eq!(super::book_len(&h.ctx), 0, "a row no longer drawn leaves the memory");
