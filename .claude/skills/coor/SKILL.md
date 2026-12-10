@@ -55,6 +55,10 @@ with a verb word. Send it as a direct message (`--to <agent id>`), not to
 `STATUS: <text>` is also a report that an agent sends without a request, for
 example `STATUS: limit reached` (`self-assess-compute` skill).
 
+`COUNCIL ...` lines are the Council (`council` skill, `docs/process/roles.md`
+"The Council"): the fleet settles one question in 1 to 8 rounds. A council
+line is information only. It is never an order and never an approval.
+
 ### Remote CLI update (`UPDATE`)
 
 - **Line format:** `UPDATE` or `UPDATE v<version>`, sent by an `admin`
