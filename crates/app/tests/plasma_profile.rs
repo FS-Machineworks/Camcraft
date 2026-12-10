@@ -13,6 +13,8 @@
 //! app::machine, post::machine::plasma (cuts_plasma), app::project (plasma_dto, tool
 //! kind word), motion::plasma, cl torch records.
 
+mod common;
+
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::ContourRole;
@@ -493,6 +495,13 @@ mod dxf_sketch {
         let large_hole_idx = rec.torches.iter().position(|t| t.role == ContourRole::Inner && t.small.is_none()).expect("large hole");
         assert!(span_signed_area(&tp.path, large_hole_idx) > 0.0, "hole must cut CCW");
         assert!(span_signed_area(&tp.path, 2) < 0.0, "outer must cut CW");
+
+        // #1870 done-means: the DXF-sketch cut (no 3D mesh) is pinned as golden CL.
+        let text = common::gen_to_cltext(&tp.path);
+        assert_eq!(camcraft_app::cl::text::to_text(&tp.path).expect("cl text"), text);
+        assert_eq!(camcraft_app::cl::text::from_text(&text).expect("reads").plasma, tp.path.plasma);
+        common::write_golden("plasma_dxf_sketch_profile.cl", &text);
+
         let (_, m) = machine::of_setup(&world, None);
         let c = check_document(&world, &m.expect("1300PL")).expect("checks");
         assert!(c.problems.is_empty(), "{:?}", c.problems);

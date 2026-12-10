@@ -126,6 +126,29 @@ fn open_runs_alone_have_no_part_to_read() {
 }
 
 #[test]
+fn a_kerf_that_reaches_a_neighbour_part_is_refused_with_per_contour_overrides() {
+    // The two parts of `a_kerf_that_reaches_a_neighbour_part_...` (1 mm apart,
+    // 1.5 mm kerf) plus a far 10 x 10 ring forced Inner: the forced role is not
+    // its nesting role, so each contour is judged against its own material
+    // (the per-contour map). The kerf of one part still reaches the other.
+    let mut loops = pair(1.0);
+    loops.push(rect(100.0, 0.0, 110.0, 10.0));
+    let p = PlasmaParams { lead_in: 0.0, lead_out: 0.0, ..params() };
+    let free = ContourOverride { role: None, reverse: false };
+    let ov = [free, free, ContourOverride { role: Some(ContourRole::Inner), reverse: false }];
+    let e = plasma_profile_with_overrides(&loops, &[], &ov, &Region::empty(), &p, &PathPicks::default(), None)
+        .err()
+        .map(|e| e.to_string())
+        .unwrap_or_default();
+    assert!(e.contains("would carry the kerf into the part"), "{e}");
+    // The control: 10 mm apart the same overrides cut, under the per-contour note.
+    let mut apart = pair(10.0);
+    apart.push(rect(100.0, 0.0, 110.0, 10.0));
+    let path = plasma_profile_with_overrides(&apart, &[], &ov, &Region::empty(), &p, &PathPicks::default(), None).unwrap();
+    assert!(path.notes.iter().any(|n| n.contains("each contour is judged against its assigned side")), "{:?}", path.notes);
+}
+
+#[test]
 fn contour_overrides_control_standalone_inner_hole_and_direction() {
     // A 40 x 40 hole cut standalone (no outer plate selected) overridden to Inner:
     // kerf stands inside (inset), pierce lies inside the hole, and role is Inner.
