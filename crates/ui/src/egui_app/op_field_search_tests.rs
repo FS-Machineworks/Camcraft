@@ -9,7 +9,7 @@ use egui_kittest::kittest::Queryable;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{KindInfo, OpParams, OpType};
 
-use super::dialog_tests::{opened, page, pocket};
+use super::dialog_tests::{page, pocket};
 use super::layout::field_find;
 use super::op_tabs::{SEC_HEIGHTS, SEC_PASSES};
 use super::panes::{search_hits, search_run};

@@ -12,7 +12,7 @@ use egui::{Context, Id};
 const FRESH_FRAMES: u64 = 3;
 
 fn key() -> Id {
-    Id::new("camcraft.field_find")
+    Id::unique("camcraft.field_find")
 }
 
 /// Ask the property page to focus the row labelled `label`.
