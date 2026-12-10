@@ -92,3 +92,46 @@
   re-read against the solids (`kerf_stock_top.rs`, called from the app's
   `stock_top_law.rs` after verify in both frames).
   Removing the call turns the law off; no stored verdict depends on it.
+
+### 2026-12-10 - a Stock source re-reads the stock it is
+
+**What was decided**
+
+- The re-read against the solids now has a stock for a Stock-sourced
+  operation: the source itself, the stock (`stock_top_law::kerf_stock`),
+  turned into the plane's frame on a tilted plane. Before, it had none (a
+  Stock source has no separate judged stock), so it stood down and every
+  conviction stood.
+- The probe, on the A30 B20 2D Pocket of #5640's test (stock a box laid
+  along the frame, its own top at local Z 10; D10, 22 mm of flute): law
+  (c4) named moves 3-10 and 15-17, the level with the tip at local Z 10.
+  The flutes end at Z 32 and the shank band runs from Z 32 up. The real
+  stock under every one of those moves stands at Z 10, 22 mm under the
+  band. Law (c4) read an uncut column at the plane's stock cap, the corner
+  max of the stock's world box in the frame: Z 58.2. The hits were false.
+- Pinned in `crates/app/tests/area_open/kerf_tilted_stock.rs`: the Stock
+  pocket on A30 B20 has no shank hit (red before), and the same stock on
+  3 mm of flute, cut 10 deep in one level, keeps its `ShankHit` on stock.
+
+**Why**
+
+- The cap over-reads a turned stock by design (an over-report, never a
+  hide). The re-read against the solids exists to take that over-read
+  back where the solids do not bear it out. A Stock source is the case
+  where the solid is known best: it is the stock.
+- The tap entry and the band around the parts already read a Stock
+  source's facets as its stock (`generate.rs`).
+
+**Considered and dropped**
+
+- Read the cap from the turned stock's own facets in the plane's frame.
+  That changes the cap of every law in the tilted arm (the rapid check's
+  known world-box reading of #5640 included), beyond this issue.
+- Change #5640's test to let the shank hits through. They were false, and
+  a shank hit holds the post.
+- A model source with no judged stock: unchanged. Its region stands in
+  for the stock, and no solid bounds that reading.
+
+**Cost to change later**
+
+- One helper in `stock_top_law.rs` and its two calls in `generate.rs`.

@@ -4659,7 +4659,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #1091: a dive convicted against the stock's highest point is re-read under the tool.
             super::stock_top_law::acquit(&path, mode, judged_stock.filter(|_| stock_fidelity_known), &material.facets, &geom, material.excess, &mut warns);
             // #5448: and a band law (c4) held under that point, under the band.
-            super::stock_top_law::acquit_kerf(&path, &ctx, &material.bodies, judged_stock.filter(|_| stock_fidelity_known), &material.facets, &mut warns);
+            super::stock_top_law::acquit_kerf(&path, &ctx, &material.bodies, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).filter(|_| stock_fidelity_known), &material.facets, &mut warns);
             // The program ahead cut too (#96 review): a convicted dive
             // and feed plunge are re-read on the sure prior grid (#6260).
             // The verifier re-reads law (c)'s own reach warnings before
@@ -5052,8 +5052,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let mut warns = verify::verify_bodies(&path, &ctx_plane, &m_gen.bodies);
             // #1091: the dive re-read under the tool, in the plane's frame.
             super::stock_top_law::acquit(&path, mode, stock_local.as_deref().filter(|_| stock_fidelity_known), &m_gen.facets, &geom, m_gen.excess, &mut warns);
-            // #5448: law (c4)'s band, re-read under it in the plane's frame.
-            super::stock_top_law::acquit_kerf(&path, &ctx_plane, &m_gen.bodies, stock_local.as_deref().filter(|_| stock_fidelity_known), &m_gen.facets, &mut warns);
+            // #5448: law (c4)'s band, re-read under it in the plane's frame, on the turned stock itself.
+            super::stock_top_law::acquit_kerf(&path, &ctx_plane, &m_gen.bodies, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref().filter(|_| stock_fidelity_known), &m_gen.facets, &mut warns);
             // #2121: a traverse at the plane's clearance, re-read under the
             // tool in the plane's frame; one that stands is named.
             let reread = super::clearance_stock::Reread { stock: stock_local.as_deref(), part: &m_gen.facets, fidelity_known: stock_fidelity_known, tool: &geom, clearance: hl.clearance, excess: m_gen.excess, under_plane: false };
