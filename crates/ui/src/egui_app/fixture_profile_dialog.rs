@@ -11,11 +11,9 @@ use crate::state::{CommandKind, FixtureProfileDraft, ProfileKindChoice};
 
 use super::fields::{num_by, num_plain_by};
 
-/// Outcome returned by [`body`] to the modal shell.
+/// Outcome returned by [`body`] to the library window.
 pub(super) enum ProfileDialogAct {
     LoadDxf,
-    Insert(Box<CommandKind>),
-    Close,
 }
 
 /// Shared axis picker (`X`, `Y`, `Z`) for extruded profiles and STEP derive.
@@ -124,31 +122,34 @@ pub(super) fn body(
     if let Some(err) = &d.error {
         super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
     }
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        if ui.button("Insert").clicked() {
-            // A value still being typed lands as Enter would, or is refused.
-            let ctx = ui.ctx().clone();
-            let settled = match d.kind {
-                ProfileKindChoice::Spun => points::settle(&ctx, "profile-dlg-spun", &mut d.spun_points, u),
-                ProfileKindChoice::Extruded => points::settle(&ctx, "profile-dlg-ext", &mut d.extrude_points, u),
-            };
-            match settled {
-                Ok(()) => {
-                    act = Some(ProfileDialogAct::Insert(Box::new(CommandKind::InsertProfileFixture {
-                        setup: (!d.setup.is_empty()).then(|| d.setup.clone()),
-                        name: d.name.clone(),
-                        profile: d.active_profile(),
-                        pos: d.pos,
-                        yaw_deg: d.yaw_deg,
-                    })));
-                }
-                Err(why) => d.error = Some(format!("profile not inserted: {why}")),
-            }
-        }
-        if ui.button("Cancel").clicked() {
-            act = Some(ProfileDialogAct::Close);
-        }
-    });
     act
+}
+
+/// The footer's Insert command for this draft.
+#[must_use]
+pub(crate) fn insert_command(d: &FixtureProfileDraft) -> CommandKind {
+    CommandKind::InsertProfileFixture {
+        setup: (!d.setup.is_empty()).then(|| d.setup.clone()),
+        name: d.name.clone(),
+        profile: d.active_profile(),
+        pos: d.pos,
+        yaw_deg: d.yaw_deg,
+    }
+}
+
+/// The footer's Insert, #5960: a value still being typed in a vertex cell
+/// lands as Enter would; text that is no length refuses the insert by the
+/// cell's name (the editor line of the dialog, nothing is inserted).
+pub(crate) fn settled_insert(ctx: &egui::Context, u: Unit, d: &mut FixtureProfileDraft) -> Option<CommandKind> {
+    let settled = match d.kind {
+        ProfileKindChoice::Spun => points::settle(ctx, "profile-dlg-spun", &mut d.spun_points, u),
+        ProfileKindChoice::Extruded => points::settle(ctx, "profile-dlg-ext", &mut d.extrude_points, u),
+    };
+    match settled {
+        Ok(()) => Some(insert_command(d)),
+        Err(why) => {
+            d.error = Some(format!("profile not inserted: {why}"));
+            None
+        }
+    }
 }
