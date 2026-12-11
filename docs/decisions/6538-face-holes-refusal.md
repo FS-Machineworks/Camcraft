@@ -13,8 +13,8 @@ the holes are uncut; the refusal now tells them the exact action.
 **Dropped.** Flipping the default to `Through` when material stands in the
 holes (unsafe for a boss; also changes saved jobs). A structured one-click
 fix in the UI (needs a new action channel for generate errors; larger than
-this issue). Holes already cut by an earlier operation are unchanged:
-`Lift` ignores a hole wholly below the cut plane (#2437), so no refusal.
+this issue). Not exercised: Face does not read the in-process stock; a hole
+drilled by an earlier operation is still seen as a model hole.
 
 **Cost to change.** Small: the default is `FaceHoles::default()`; a
 one-click button needs a fix-action field on the refusal.
