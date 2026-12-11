@@ -209,6 +209,8 @@ mod tool_library_stack;
 mod tool_library_turning_stack;
 mod tool_library_mockup;
 mod tool_library_search;
+// #6537: the Catalog Add holds a catalog speed to the machine.
+mod tool_library_catalog_clamp;
 // #4336 (U10 of #3663): the Tool tab, the assembly check and the side drawing.
 mod tool_library_tool_tab;
 mod anchors;

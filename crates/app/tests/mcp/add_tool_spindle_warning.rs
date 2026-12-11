@@ -95,14 +95,34 @@ fn add_tool_does_not_warn_inside_the_range_or_without_a_machine() {
 
 #[test]
 fn a_catalog_tool_clamped_at_the_add_does_not_hold_the_post() {
+    let catalog_rpm = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t.rpm).unwrap_or(0.0);
+    assert!(catalog_rpm > 10000.0, "the catalog tool starts above the limit, so the test is not vacuous: {catalog_rpm}");
     let mut c = Client::new();
     c.ok("load_machine", json!({ "builtin": MACHINE }));
     c.ok("set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 10.0 } }));
-    c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
+    let added = c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
+    assert!(added["clamp"].is_string(), "{added}");
     c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL", "name": "Face1" }));
-    c.ok("generate", json!({}));
-    let text = c.ok("verify", json!({})).to_string();
-    assert!(!text.contains("rpm, above the machine"), "no spindle hold for the clamped catalog tool: {text}");
+    let generated = c.ok("generate", json!({}));
+    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    let ver = c.ok("verify", json!({}));
+    assert_eq!(ver["gate"]["ok"], json!(true), "the machine check passes: {ver}");
+}
+
+#[test]
+fn a_material_change_does_not_raise_the_clamped_speed_again() {
+    let mut c = Client::new();
+    c.ok("load_machine", json!({ "builtin": MACHINE }));
+    let added = c.ok("add_tool", json!({ "catalog": "EM-0300-2FL" }));
+    assert!(added["clamp"].is_string(), "{added}");
+    c.ok("set_work_material", json!({ "material": camcraft_app::tools::WorkMaterial::ALL[0].word() }));
+    let job = c.ok("get_job", json!({})).to_string();
+    assert!(job.contains("10000") && !job.contains("15000"), "the material change kept the clamped speed: {job}");
+    // And a catalog tool added after the material is stated: its row seed is clamped too.
+    let late = c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
+    assert!(late["warning"].is_null(), "{late}");
+    let job = c.ok("get_job", json!({})).to_string();
+    assert!(!job.contains("12000") && !job.contains("15000"), "no tool runs above the limit: {job}");
 }
 
 #[test]
