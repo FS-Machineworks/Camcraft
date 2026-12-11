@@ -59,7 +59,7 @@ mod kind_fields;
 mod kind_ranges;
 mod listen;
 pub mod link;
-mod link_client;
+pub(crate) mod link_client;
 pub mod link_owner;
 mod port_flag;
 mod wire;
