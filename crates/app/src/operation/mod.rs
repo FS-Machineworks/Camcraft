@@ -91,6 +91,7 @@ mod failure;
 pub use failure::{GenFailure, failure_of, skipped_of};
 mod stamp;
 mod stamp_air_stock;
+mod finish_links;
 mod stamp_6124;
 mod stamp_deburr;
 mod stamp_tool;
