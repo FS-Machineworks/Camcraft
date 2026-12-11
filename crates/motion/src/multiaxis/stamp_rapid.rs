@@ -117,7 +117,8 @@ pub(super) fn rapid_proved(m: Motion, r: f64, tol: f64, stack: &Shank, mesh: &Me
         return Sweep::Unproved;
     }
     let tol = if tol.is_finite() { tol.max(0.0) } else { return Sweep::Unproved };
-    let floor = (r - tol).max(1e-6);
+    let floor = r - tol;
+    if !(floor.is_finite() && floor > 0.0) { return Sweep::Unproved; }
     let b = &mesh.bounds;
     if mesh.facets.is_empty() {
         return Sweep::Clear;
@@ -248,6 +249,7 @@ impl Zono {
         for h in &halves {
             for c in h {
                 for (i, x) in xyz(*c).into_iter().enumerate() {
+                    if !x.is_finite() { return false; }
                     lo[i] = lo[i].min(x);
                     hi[i] = hi[i].max(x);
                 }
@@ -282,16 +284,18 @@ impl Zono {
         true
     }
 
-    /// One facet near the zonotope's box: no vertex in it, and each half
-    /// of each face at least `need` away (a NaN read fails closed).
+    /// One facet near the zonotope's box: no vertex in it, and each half of
+    /// each face at least `need` away (positive gap, bounded slack, NaN fails closed).
     fn near_clear(&self, f: &Triangle, halves: &[[Point3; 3]], need: f64) -> bool {
+        if !(need.is_finite() && need > 0.0) { return false; }
         if [f.a, f.b, f.c].into_iter().any(|p| self.holds(p)) {
             return false;
         }
+        let slack = SLACK.min(need * 0.5);
         let tri = [f.a, f.b, f.c];
         halves.iter().all(|h| {
             let d = tri_tri_gap(h, &tri);
-            d.is_finite() && d >= need - SLACK
+            d.is_finite() && d > 0.0 && d >= need - slack
         })
     }
 }
@@ -357,8 +361,8 @@ pub(super) fn lift_turns(path: &Toolpath, facets: &[Triangle], r: f64, stack: &S
             let mut down = Move::new(MoveKind::Rapid, up(mv.to), mv.to, None);
             down.axis = mv.axis;
             out.push(down);
+            lifts += 1;
         }
-        lifts += 1;
     }
     let mut lifted = Toolpath::new(out);
     lifted.notes = path.notes.clone();

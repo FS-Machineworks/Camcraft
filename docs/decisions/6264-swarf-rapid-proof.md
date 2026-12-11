@@ -156,6 +156,16 @@
    read that as clear. Dropped: a check of the squared sum alone (it
    fails closed but also refuses each large, finite, clear gap that
    `hypot` reads exactly).
+13. Fail-closed floor, slack, and non-finite facet propagation (review of
+   PR #6282 at 4ab2a7c39): `rapid_proved` refuses `tol >= r` instead of
+   clamping `floor = (r - tol).max(1e-6)`; `Zono::near_clear` bounds
+   `slack = SLACK.min(need * 0.5)` and requires `d > 0.0`, so `need <= SLACK`
+   never turns `need - slack <= 0.0` and passes an intersecting wall;
+   `facet_boxes` and `Mesh::new` propagate any non-finite vertex or box
+   as `[f64::NAN; 6]` instead of swallowing `NaN` through `f64::min` /
+   `f64::max`; and `lift_turns` counts a lift only when `dz > 0.0`.
+   Pinned by `stamp_rapid::tests::a_piercing_wall_with_large_tol_or_subslack_floor_fails_closed`
+   and `stamp_rapid::tests::a_partial_nan_facet_fails_closed`.
 
 **Why.** On the open tube a rapid under the pose [1 0 0] passed the tube
 end with its column through the wall, and the link swings turned the

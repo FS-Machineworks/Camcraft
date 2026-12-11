@@ -256,11 +256,15 @@ pub(super) fn between_refusal(mv: usize, v: Sweep, m: Motion, tol: f64, after: &
 /// What the refusal of a leaning arc says the law tried.
 const ARC: &str = "on the linked path (the move is an arc, and the sweep proof reads a straight tip line only)";
 
-/// The axis-aligned box of each facet.
+/// The axis-aligned box of each facet (non-finite vertices propagate as NaN).
 pub(super) fn facet_boxes(facets: &[Triangle]) -> Vec<[f64; 6]> {
+    let finite = |p: Point3| p.x.is_finite() && p.y.is_finite() && p.z.is_finite();
     facets
         .iter()
         .map(|f| {
+            if !(finite(f.a) && finite(f.b) && finite(f.c)) {
+                return [f64::NAN; 6];
+            }
             [
                 f.a.x.min(f.b.x.min(f.c.x)),
                 f.a.y.min(f.b.y.min(f.c.y)),

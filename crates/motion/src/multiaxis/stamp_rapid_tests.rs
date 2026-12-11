@@ -259,3 +259,32 @@ fn the_guard_refuses_the_dogleg_rapid_by_name() {
     let e = e.unwrap_or_default();
     assert!(e.contains("swarf rapid between its move ends at move 1"), "{e}");
 }
+
+#[test]
+fn a_piercing_wall_with_large_tol_or_subslack_floor_fails_closed() {
+    let wall = [Triangle::new(p(-100.0, 0.0, -100.0), p(100.0, 0.0, -100.0), p(0.0, 0.0, 100.0))];
+    let mut setup = Move::new(MoveKind::Rapid, p(0.0, -50.0, 0.0), p(0.0, -50.0, 0.0), None);
+    setup.axis = Some(LYING);
+    let mut held = Move::new(MoveKind::Rapid, p(0.0, -20.0, 0.0), p(0.0, -20.0, 0.0), None);
+    held.axis = Some(LYING);
+    let path = Toolpath::new(vec![setup, held]);
+    assert!(!rapid_in_air(p(0.0, -20.0, 0.0), LYING, p(0.0, -20.0, 0.0), LYING, &wall, 1.0, 1.0, &STACK));
+    assert!(!rapid_in_air(p(0.0, -20.0, 0.0), LYING, p(0.0, -20.0, 0.0), LYING, &wall, 5e-5, 1e-5, &STACK));
+    assert!(guard_between(&path, &wall, 1.0, 1.0, &STACK).is_err());
+    assert!(guard_between(&path, &wall, 5e-5, 1e-5, &STACK).is_err());
+}
+
+#[test]
+fn a_partial_nan_facet_fails_closed() {
+    let bad = [
+        Triangle::new(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(f64::NAN, 0.0, 0.0)),
+        Triangle::new(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(0.0, 1.0, 0.0)),
+    ];
+    assert!(!rapid_in_air(p(0.0, 0.0, 100.0), LYING, p(1.0, 0.0, 100.0), LYING, &bad, R, TOL, &STACK));
+    let mut mv = Move::new(MoveKind::Rapid, p(0.0, 0.0, 100.0), p(1.0, 0.0, 100.0), None);
+    mv.axis = Some(LYING);
+    assert!(guard_between(&Toolpath::new(vec![mv]), &bad, R, TOL, &STACK).is_err());
+    let bx = facet_boxes(&bad);
+    assert!(bx[0].iter().all(|v| v.is_nan()));
+    assert!(Mesh::new(&bad, &bx).bounds.iter().all(|v| v.is_nan()));
+}
