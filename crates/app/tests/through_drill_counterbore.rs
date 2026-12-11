@@ -40,7 +40,7 @@ fn diag_hole_polygon() {
     println!("notes {:?}", g.notes);
     for (cx, cy, name) in [(6.0, 20.0, "d5.5+cb"), (6.0, 111.0, "d8")] {
         let mut rs: Vec<f64> = Vec::new();
-        for t in &g.mesh.facets {
+        for t in g.mesh.facets.iter() {
             for p in [t.a, t.b, t.c] {
                 let r = ((p.x - cx).powi(2) + (p.y - cy).powi(2)).sqrt();
                 if r < 3.0 && name == "d5.5+cb" && p.z > 8.3 && p.z < 15.0 { rs.push(r); }
