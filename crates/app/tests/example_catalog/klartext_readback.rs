@@ -2,9 +2,9 @@
 // post, posts or is refused by name; a posted program reads back whole as Klartext and matches
 // the plan of its operations (plan-match and coverage pass).
 // Provenance: CamCraft's own catalog cases and read-back (camcraft_gcode::readback).
-use camcraft_app::commands::{CreateSetup, GenerateOperation, History, SetSetupMachine, SetSetupPost};
+use camcraft_app::commands::{ChangeTool, CreateSetup, GenerateOperation, History, SetSetupMachine, SetSetupPost};
 use camcraft_app::schema::PostRef;
-use camcraft_app::{project, setup, world};
+use camcraft_app::{model, project, setup, world};
 
 #[path = "../klartext_builtin/readback.rs"]
 mod readback;
@@ -12,10 +12,13 @@ use super::support::{run_case, CatalogCase};
 
 const POST: &str = "Heidenhain Klartext";
 const MILL: &str = "Fehlmann Picomax 55 (iTNC 530)";
+/// The spindle's top speed in the Picomax machine file (`spindle.max_speed`). A catalog tool set
+/// faster is set to it, as the post's limit refusal asks.
+const MAX_RPM: f64 = 9000.0;
 
 /// The cases the Klartext post refuses on the Picomax, and a part of the refusal text. A refusal
 /// is visible and by name; a case that posts must not be listed.
-const REFUSED: &[(&str, &str)] = &[];
+const REFUSED: &[(&str, &str)] = &[("probing/probe-face", "unsupported tool kind touch probe")];
 
 fn reads_back_as_klartext(case: &CatalogCase) {
     let label = format!("{}/{}", case.family, case.name);
@@ -36,6 +39,12 @@ fn reads_back_as_klartext(case: &CatalogCase) {
         let post = SetSetupPost::new(&w, &s, Some(PostRef::Named(POST.into())))
             .unwrap_or_else(|e| panic!("{label}: {s}: {e}"));
         history.execute(&w, post);
+    }
+    for (name, e) in model::named_entities(&w) {
+        let Some(mut tool) = model::tool_of(&w, &e).filter(|t| t.rpm > MAX_RPM) else { continue };
+        tool.rpm = MAX_RPM;
+        let cmd = ChangeTool::new(&w, &name, tool).unwrap_or_else(|e| panic!("{label}: {name}: {e}"));
+        history.execute(&w, cmd);
     }
     for (op, _) in setup::operation_order(&w) {
         let cmd = GenerateOperation::new(&w, &op).unwrap_or_else(|e| panic!("{label}: {op}: {e}"));
