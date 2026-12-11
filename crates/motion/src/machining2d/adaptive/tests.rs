@@ -122,6 +122,13 @@ fn check_slot_width(nm: f64) {
 /// itself 8 nm to 0.51 um wider or narrower (split per #3430 so each
 /// case runs independently in the heavy lane).
 #[test]
+#[ignore = "heavy lane: release --ignored (slot opening +180 nm and width -125 nm; twin of _light)"]
+fn the_slot_keeps_its_verdict_under_sub_micron_perturbations() {
+    check_slot_opening(180.0);
+    check_slot_width(-125.0);
+}
+
+#[test]
 #[ignore = "heavy lane: release --ignored (slot opening +8 nm)"]
 fn the_slot_opening_8nm_keeps_its_verdict() { check_slot_opening(8.0); }
 #[test]
@@ -146,18 +153,12 @@ fn the_slot_opening_90nm_keeps_its_verdict() { check_slot_opening(90.0); }
 #[ignore = "heavy lane: release --ignored (slot opening +125 nm)"]
 fn the_slot_opening_125nm_keeps_its_verdict() { check_slot_opening(125.0); }
 #[test]
-#[ignore = "heavy lane: release --ignored (slot opening +180 nm)"]
-fn the_slot_opening_180nm_keeps_its_verdict() { check_slot_opening(180.0); }
-#[test]
 #[ignore = "heavy lane: release --ignored (slot opening +250 nm)"]
 fn the_slot_opening_250nm_keeps_its_verdict() { check_slot_opening(250.0); }
 
 #[test]
 #[ignore = "heavy lane: release --ignored (slot width -250 nm)"]
 fn the_slot_width_m250nm_keeps_its_verdict() { check_slot_width(-250.0); }
-#[test]
-#[ignore = "heavy lane: release --ignored (slot width -125 nm)"]
-fn the_slot_width_m125nm_keeps_its_verdict() { check_slot_width(-125.0); }
 #[test]
 #[ignore = "heavy lane: release --ignored (slot width -62 nm)"]
 fn the_slot_width_m62nm_keeps_its_verdict() { check_slot_width(-62.0); }
