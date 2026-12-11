@@ -63,10 +63,15 @@ jobs:
     runs-on: ${{ fromJSON(inputs.runner || '"macos-15"') }}
     permissions:
       contents: read
+    env:
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_GHA_ENABLED: "true"
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+      - uses: mozilla-actions/sccache-action@fd02668681acd5f960e1372061bee5e3e987195c # v0.0.11
       - uses: Swatinem/rust-cache@v2
         with:
           key: macos-arm64
@@ -83,16 +88,25 @@ jobs:
             target/aarch64-apple-darwin/release/post
           if-no-files-found: error
           retention-days: 1
+      - name: sccache statistics
+        if: always()
+        shell: bash
+        run: sccache --show-stats
 
   build-x86_64:
     if: ${{ inputs.intel }}
     runs-on: ${{ fromJSON(inputs.runner || '"macos-15"') }}
     permissions:
       contents: read
+    env:
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_GHA_ENABLED: "true"
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+      - uses: mozilla-actions/sccache-action@fd02668681acd5f960e1372061bee5e3e987195c # v0.0.11
       - uses: Swatinem/rust-cache@v2
         with:
           key: macos-x86_64
@@ -109,6 +123,10 @@ jobs:
             target/x86_64-apple-darwin/release/post
           if-no-files-found: error
           retention-days: 1
+      - name: sccache statistics
+        if: always()
+        shell: bash
+        run: sccache --show-stats
 
   package:
     needs: [build-arm64, build-x86_64]

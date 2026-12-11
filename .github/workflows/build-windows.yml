@@ -48,12 +48,17 @@ jobs:
     runs-on: ${{ fromJSON(inputs.runner || '"windows-latest"') }}
     permissions:
       contents: read
+    env:
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_GHA_ENABLED: "true"
     outputs:
       version: ${{ steps.zip.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+      - uses: mozilla-actions/sccache-action@fd02668681acd5f960e1372061bee5e3e987195c # v0.0.11
       - uses: Swatinem/rust-cache@v2
       - name: Build release binaries
         shell: bash
@@ -121,3 +126,7 @@ jobs:
           path: dist/*-setup.exe
           if-no-files-found: error
           retention-days: 7
+      - name: sccache statistics
+        if: always()
+        shell: bash
+        run: sccache --show-stats
