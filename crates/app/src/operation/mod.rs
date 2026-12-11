@@ -91,6 +91,7 @@ mod failure;
 pub use failure::{GenFailure, failure_of, skipped_of};
 mod stamp;
 mod stamp_air_stock;
+mod stamp_6124;
 mod stamp_tool;
 pub use stamp::*;
 mod stamp_stock;
@@ -244,6 +245,7 @@ pub(crate) use contour_chain_rows::{reconcile_chain_rows, side_edit_sane, side_p
 mod chamfer_edge_z;
 mod chamfer_sketch;
 pub(crate) use chamfer_sketch::is_sketch_chamfer;
+mod plasma_sketch;
 pub(crate) mod area_sketch;
 mod finish_clip;
 mod finish_picks;
