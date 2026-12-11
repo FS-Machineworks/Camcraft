@@ -2,7 +2,7 @@
 // post, posts or is refused by name; a posted program reads back whole as Klartext and matches
 // the plan of its operations (plan-match and coverage pass).
 // Provenance: CamCraft's own catalog cases and read-back (camcraft_gcode::readback).
-use camcraft_app::commands::{GenerateOperation, History, SetSetupMachine, SetSetupPost};
+use camcraft_app::commands::{CreateSetup, GenerateOperation, History, SetSetupMachine, SetSetupPost};
 use camcraft_app::schema::PostRef;
 use camcraft_app::{project, setup, world};
 
@@ -23,6 +23,13 @@ fn reads_back_as_klartext(case: &CatalogCase) {
     let w = world::new_world();
     project::load_noted(&w, &proj).unwrap_or_else(|e| panic!("{label}: load: {e}"));
     let mut history = History::default();
+    // A setup-free case posts on its project machine: a setup carries the Picomax for it (an
+    // operation without a setup belongs to the first setup).
+    if setup::names(&w).is_empty() {
+        let cmd = CreateSetup::new(&w, None, None).unwrap_or_else(|e| panic!("{label}: setup: {e}"));
+        history.execute(&w, cmd);
+    }
+    assert!(!setup::names(&w).is_empty(), "{label}: no setup to mount the Picomax on");
     for s in setup::names(&w) {
         let mount = SetSetupMachine::builtin(&w, &s, MILL).unwrap_or_else(|e| panic!("{label}: {s}: {e}"));
         history.execute(&w, mount);
