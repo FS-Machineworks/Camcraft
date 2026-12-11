@@ -144,6 +144,11 @@ fn degenerate_input_is_refused_cleanly_and_left_unchanged() {
     let before = open.clone();
     assert_eq!(plug_cause(&open, std::slice::from_ref(&t)), PlugCause::InputNotClosed);
     assert_eq!(open, before, "the input is unchanged");
+    // A stray open facet away from the thread.
+    let mut stray = orig.clone();
+    let far = |x: f64, y: f64| Point3::new(x, y, 50.0);
+    stray.push(Triangle::new(far(0.0, 0.0), far(1.0, 0.0), far(0.0, 1.0)));
+    assert_eq!(plug_cause(&stray, std::slice::from_ref(&t)), PlugCause::InputNotClosed);
     // A non-finite vertex.
     let mut nan = orig.clone();
     let last = nan.len() - 1;

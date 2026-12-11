@@ -80,9 +80,9 @@ no facets.
   face ids, not facet ranges, so the caller maps them.
 - A Delaunay or constrained triangulation of the end face: it can add
   vertices or flip edges on kept loops. Ear clipping with hole bridges
-  uses the loop vertices only. It clips the fattest of the next 16 ears,
-  not the first one: the first ear gave a sliver next to a kept thread
-  loop on the two-thread plate.
+  uses the loop vertices only. An ear must turn by more than about 1e-9
+  rad (`orient > 1e-9 x longer side squared`): a flatter limit gave a
+  sliver next to a kept thread loop on the two-thread plate.
 - A bore polygon from the vertex count of the modeled thread: the import's
   chord is the stated rule (plan 6.6 step 4), so the side count comes from
   the chord.
