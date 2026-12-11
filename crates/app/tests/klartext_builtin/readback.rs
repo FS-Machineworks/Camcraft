@@ -15,7 +15,10 @@ use flecs_ecs::prelude::World;
 /// The traverse end of `M140 MB MAX` is read-back's assumed height.
 pub fn reads_whole(program: &str) -> Result<(), String> {
     let options = KlartextOptions { tool_axis_max_z: Some(READBACK_TRAVERSE_END_Z), ..KlartextOptions::default() };
-    parse_klartext_with(program, &options).map(|_| ()).map_err(|e| format!("unread: {e}"))
+    parse_klartext_with(program, &options).map(|_| ()).map_err(|e| {
+        let head: Vec<&str> = program.lines().take(4).collect();
+        format!("unread: {e}; the program starts {head:?}")
+    })
 }
 
 /// The expected plan of every operation of the world, in posting order, and its operation data.

@@ -177,11 +177,11 @@ fn cycle_207_turns_the_spindle_itself_so_m4_is_no_finding() {
 }
 
 #[test]
-fn an_fn_block_the_reader_does_not_read_makes_the_program_not_checked() {
+fn an_fn_block_the_reader_does_not_read_makes_the_program_not_judged() {
     let case = drill();
     let text = case.text.replacen("6 M3\n", "6 M3\nFN 1: Q1 = +1 + +2\n", 1);
     let r = case.with_text(text).run();
-    assert!(!r.passed() && r.findings.is_empty(), "{r:#?}");
+    assert!(r.unjudged().is_some() && r.findings.is_empty(), "{r:#?}");
     match status(&r, RuleId::Readable) {
         Status::NotChecked(why) => assert!(why.contains("FN 1"), "{why}"),
         other => panic!("readable is {other:?}"),
@@ -189,11 +189,11 @@ fn an_fn_block_the_reader_does_not_read_makes_the_program_not_checked() {
 }
 
 #[test]
-fn a_formula_q_parameter_makes_the_program_not_checked() {
+fn a_formula_q_parameter_makes_the_program_not_judged() {
     let case = drill();
     let text = case.text.replacen("6 M3\n", "6 M3\nQ1 = Q2 + 1\n", 1);
     let r = case.with_text(text).run();
-    assert!(!r.passed(), "{r:#?}");
+    assert!(r.unjudged().is_some(), "{r:#?}");
     assert!(matches!(status(&r, RuleId::Readable), Status::NotChecked(_)), "{r:#?}");
 }
 
