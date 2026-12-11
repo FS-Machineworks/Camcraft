@@ -12,7 +12,14 @@
 //! dogleg order are such paths. So the tip stays in the axis-aligned box
 //! `B` of the move's two ends, whatever the control does.
 //!
-//! - **A held pose** (no turn): the flute's column of each tip `x` in
+//! - **A held pose**: the rapid ends on the bit-identical axis it starts
+//!   on ([`same_pose`]), so the post reads the same angle words and its
+//!   one joint rule (`cl::tilt_chain`) keeps the joints it holds. No
+//!   angular epsilon reads as held: two axes a hair apart can round to
+//!   two angle words on the two sides of a joint branch (a travel limit),
+//!   and the machine then swings a rotary half a turn between them (the
+//!   second review of PR #6282). Such a pair is a turn. The flute's
+//!   column of each tip `x` in
 //!   `B` is `x + s a`, `s` in `[r, r + L]` from the ball centre out to
 //!   past the part's shell. The union of the columns is the zonotope
 //!   `Z = B + [r a, (r + L) a]` (a Minkowski sum). A facet comes nearer
@@ -59,11 +66,15 @@ use super::stamp_flank::unit_axis;
 use super::stamp_pose::Mesh;
 use super::stamp_sweep::tri_tri_gap;
 
-/// The largest turn (rad) read as a held pose: a pose restated through
-/// a float round trip turns by about 1e-16, which `acos` reads as 1e-8.
-/// The column of a turn this small moves at most the turn times its
-/// lever, which the proof adds to the floor.
-const HELD: f64 = 1e-6;
+/// Whether a rapid from pose `a` to pose `b` holds its pose: the two
+/// axes are the same bits, so every pure reading of them (the setup's
+/// turn, the angle words, the joint solution chosen from the held
+/// joints) is the same. Anything else is a turn, however small: the
+/// plan knows no joint branch, so it never reads "nearly the same axis"
+/// as "the same joints".
+pub(super) fn same_pose(a: [f64; 3], b: [f64; 3]) -> bool {
+    (0..3).all(|i| a[i].to_bits() == b[i].to_bits())
+}
 
 /// The angle between two unit axes, exact near zero (`atan2` of the
 /// cross and dot products, not `acos`).
@@ -117,8 +128,7 @@ pub(super) fn rapid_proved(m: Motion, r: f64, tol: f64, stack: &Shank, mesh: &Me
     let (p0, p1) = (xyz(m.tip0), xyz(m.tip1));
     let lo = [p0[0].min(p1[0]), p0[1].min(p1[1]), p0[2].min(p1[2])];
     let hi = [p0[0].max(p1[0]), p0[1].max(p1[1]), p0[2].max(p1[2])];
-    let th = angle(m.a0, m.a1);
-    if th > HELD {
+    if !same_pose(m.a0, m.a1) {
         // A turn: the joints may swing the axis anywhere between the two
         // poses (two up poses can pass a down one), so no axis is bounded.
         // The tip stays in the box, and the tool within its reach of the
@@ -144,14 +154,11 @@ pub(super) fn rapid_proved(m: Motion, r: f64, tol: f64, stack: &Shank, mesh: &Me
             len = len.max(d.sqrt());
         }
     }
-    // A held pose turned by at most HELD moves each column point by at
-    // most its lever times the turn.
-    let need = floor + th * (r + len);
-    if !(len.is_finite() && need.is_finite()) {
+    if !len.is_finite() {
         return Sweep::Unproved;
     }
     let z = Zono { lo, hi, s0: [a[0] * r, a[1] * r, a[2] * r], seg: [a[0] * len, a[1] * len, a[2] * len] };
-    if z.clear(mesh, need) { Sweep::Clear } else { Sweep::Unproved }
+    if z.clear(mesh, floor) { Sweep::Clear } else { Sweep::Unproved }
 }
 
 /// The swept columns of a held-pose rapid: the box `[lo, hi]` of tips
@@ -310,7 +317,7 @@ pub(super) fn lift_turns(path: &Toolpath, facets: &[Triangle], r: f64, stack: &S
     for mv in &path.moves {
         let a1 = mv.axis.unwrap_or(held);
         let m = Motion { tip0: mv.from, a0: held, tip1: mv.to, a1 };
-        let turns = mv.kind == MoveKind::Rapid && angle(held, a1) > HELD;
+        let turns = mv.kind == MoveKind::Rapid && !same_pose(held, a1);
         held = a1;
         let before = stated;
         stated = mv.axis.or(stated);
@@ -348,7 +355,11 @@ pub(super) fn lift_turns(path: &Toolpath, facets: &[Triangle], r: f64, stack: &S
 /// The refusal of a rapid that [`rapid_proved`] does not prove.
 pub(super) fn rapid_refusal(mv: usize, m: Motion, tol: f64) -> GenError {
     let turn = angle(m.a0, m.a1).to_degrees();
-    let why = if turn > HELD.to_degrees() {
+    let why = if !same_pose(m.a0, m.a1) && turn < 0.05 {
+        "restates its pose on an axis that is not the one it holds (a turn under the angle word's step), \
+         within the tool's reach of the part (or with no tool length stated): the post may solve the two \
+         poses on two rotary joint branches, so the machine may swing the tool through any direction"
+    } else if !same_pose(m.a0, m.a1) {
         "turns its pose within the tool's reach of the part (or with no tool length stated), where the \
          machine's rotary joints may swing the tool through any direction"
     } else {
@@ -365,3 +376,6 @@ pub(super) fn rapid_refusal(mv: usize, m: Motion, tol: f64) -> GenError {
 #[cfg(test)]
 #[path = "stamp_rapid_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "stamp_rapid_branch_tests.rs"]
+mod branch_tests;
