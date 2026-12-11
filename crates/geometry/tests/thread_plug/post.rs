@@ -78,3 +78,12 @@ fn a_volume_change_off_the_profile_refuses() {
     assert!(matches!(err.cause, PlugCause::PostVolume { .. }), "{err}");
     assert_eq!(err.thread, Some(1));
 }
+
+#[test]
+fn a_sliver_facet_refuses() {
+    // A closed pillow of two facets with almost no area.
+    let (orig, t, mut out) = setup();
+    let (p, q, r) = (Point3::new(5.0, 0.0, 6.0), Point3::new(6.0, 0.0, 6.0), Point3::new(5.5, 1e-12, 6.0));
+    out.facets.extend([Triangle::new(p, q, r), Triangle::new(p, r, q)]);
+    assert_eq!(cause(&orig, &t, &out), PlugCause::PostDegenerate);
+}

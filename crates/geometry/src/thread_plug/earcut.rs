@@ -126,23 +126,33 @@ pub(crate) fn triangulate(pts: &[P2], outer: Vec<usize>, holes: Vec<Vec<usize>>)
     let mut next: Vec<usize> = (0..n).map(|i| (i + 1) % n).collect();
     let p = |i: usize| pts[ring[i]];
     let mut out = Vec::with_capacity(n);
-    let (mut left, mut cur, mut fails) = (n, 0usize, 0usize);
+    let (mut left, mut cur) = (n, 0usize);
     while left > 3 {
-        let (a, b, c) = (prev[cur], cur, next[cur]);
-        if is_ear(&p, &prev, &next, a, b, c) {
-            out.push([ring[a], ring[b], ring[c]]);
-            next[a] = c;
-            prev[c] = a;
-            left -= 1;
-            cur = c;
-            fails = 0;
-        } else {
-            cur = c;
-            fails += 1;
-            if fails > left {
-                return None;
+        // Of the next few ears, clip the fattest: no sliver where a better
+        // ear is near.
+        let mut best: Option<(f64, usize)> = None;
+        let (mut k, mut found) = (cur, 0usize);
+        for _ in 0..left {
+            let (a, c) = (prev[k], next[k]);
+            if is_ear(&p, &prev, &next, a, k, c) {
+                let q = quality(p(a), p(k), p(c));
+                if best.is_none_or(|(bq, _)| q > bq) {
+                    best = Some((q, k));
+                }
+                found += 1;
+                if found >= EAR_CHOICES {
+                    break;
+                }
             }
+            k = next[k];
         }
+        let (_, b) = best?;
+        let (a, c) = (prev[b], next[b]);
+        out.push([ring[a], ring[b], ring[c]]);
+        next[a] = c;
+        prev[c] = a;
+        left -= 1;
+        cur = c;
     }
     let (a, c) = (prev[cur], next[cur]);
     if !strictly_convex(p(a), p(cur), p(c)) {
@@ -152,9 +162,21 @@ pub(crate) fn triangulate(pts: &[P2], outer: Vec<usize>, holes: Vec<Vec<usize>>)
     Some(out)
 }
 
+/// Ears compared before one is clipped.
+const EAR_CHOICES: usize = 16;
+
+fn len2(u: P2, v: P2) -> f64 {
+    (v[0] - u[0]).powi(2) + (v[1] - u[1]).powi(2)
+}
+
+/// Twice the area over the sum of the squared sides: 0 for a sliver,
+/// largest for an equilateral triangle.
+fn quality(a: P2, b: P2, c: P2) -> f64 {
+    orient(a, b, c) / (len2(a, b) + len2(b, c) + len2(c, a))
+}
+
 fn strictly_convex(a: P2, b: P2, c: P2) -> bool {
-    let l = |u: P2, v: P2| (v[0] - u[0]).powi(2) + (v[1] - u[1]).powi(2);
-    orient(a, b, c) > 1e-14 * l(a, b).max(l(b, c))
+    orient(a, b, c) > 1e-9 * len2(a, b).max(len2(b, c))
 }
 
 fn is_ear(p: &dyn Fn(usize) -> P2, prev: &[usize], next: &[usize], a: usize, b: usize, c: usize) -> bool {

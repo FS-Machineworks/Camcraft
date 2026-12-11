@@ -8,7 +8,7 @@ use std::f64::consts::TAU;
 
 use super::loops::Thr;
 use super::topo::{bounds, is_closed, signed_volume};
-use super::{PlugCause, PlugError, PlugOptions, Plugged, PLUG_BOUNDS_TOL_MM, PLUG_VOLUME_REL_TOL};
+use super::{PlugCause, PlugError, PlugOptions, Plugged, PLUG_BOUNDS_TOL_MM, PLUG_MIN_FACET_AREA_MM2, PLUG_VOLUME_REL_TOL};
 use crate::geometry::{Point3, Triangle};
 
 /// The integral of r * f(r) from `a` to `b`, with f linear: f(c) = f0 and
@@ -63,6 +63,10 @@ pub(crate) fn post(original: &[Triangle], set: &[Thr<'_>], built: &Plugged, opts
         return Err(fail(PlugCause::PostLocality));
     }
     for t in &built.facets[kept..] {
+        let n = (t.b - t.a).cross(t.c - t.a);
+        if n.dot(n).sqrt() <= 2.0 * PLUG_MIN_FACET_AREA_MM2 {
+            return Err(fail(PlugCause::PostDegenerate));
+        }
         for p in [t.a, t.b, t.c] {
             for th in set {
                 let (s, r) = th.sr(p);

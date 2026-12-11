@@ -36,6 +36,7 @@ drop commands, the callout record and the snapshot are slice S6a.
   before the causes, so a blind or chamfered find names its end.
 - Post-conditions (plan 6.6), all run on every result: closed and
   consistently wound (each directed edge has exactly one reverse); no new
+  facet under the minimum area; no new
   vertex inside a bore radius minus the chord, inside the extent; each
   kept facet bit-identical; the bounding box unchanged; the volume change
   inside its window. `verify` runs the same checks on a given result.
@@ -64,6 +65,7 @@ with its pins.
 | `PLUG_VOLUME_REL_TOL` | 2 % | relative part of the volume window (plan 6.6) |
 | `PLUG_MAX_FACE_VERTICES` | 8192 | boundary vertices of one end face that the fill takes; a larger face refuses (the fill is quadratic) |
 | `PLUG_BOUNDS_TOL_MM` | 1e-9 mm | the bounding box may move by this much |
+| `PLUG_MIN_FACET_AREA_MM2` | 1e-9 mm2 | a new facet with less area refuses (post-condition, no sliver) |
 
 **Why.** One snapshot and one pure function make shared end faces safe
 (plan review blocker 1): restore of A after A and B is `plug(original,
@@ -78,7 +80,9 @@ no facets.
   face ids, not facet ranges, so the caller maps them.
 - A Delaunay or constrained triangulation of the end face: it can add
   vertices or flip edges on kept loops. Ear clipping with hole bridges
-  uses the loop vertices only.
+  uses the loop vertices only. It clips the fattest of the next 16 ears,
+  not the first one: the first ear gave a sliver next to a kept thread
+  loop on the two-thread plate.
 - A bore polygon from the vertex count of the modeled thread: the import's
   chord is the stated rule (plan 6.6 step 4), so the side count comes from
   the chord.

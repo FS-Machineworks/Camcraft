@@ -9,6 +9,9 @@ use camcraft_kernel::thread_detect::{EndKind, ThreadCause, ThreadFind};
 use crate::fixture::{assert_watertight, facets, facets_of, finds, plug_thread, tube};
 use crate::thread_util::{thread, Model, Spec};
 
+/// One edit of a plug thread.
+type Edit = fn(&mut PlugThread);
+
 fn m8() -> (Model, ThreadFind) {
     let m = tube(8.0, 1.25, 12.0, 8.0);
     let f = finds(&m).remove(0);
@@ -95,7 +98,7 @@ fn bad_numbers_are_refused_by_name() {
     let (m, f) = m8();
     let orig = facets(&m);
     let base = plug_thread(&m, &f, 1, 3.4);
-    let cases: Vec<(fn(&mut PlugThread), PlugCause)> = vec![
+    let cases: Vec<(Edit, PlugCause)> = vec![
         (|t| t.bore_radius = f64::NAN, PlugCause::BadNumber("bore radius")),
         (|t| t.bore_radius = 3.0, PlugCause::BoreBelowCrest),
         (|t| t.bore_radius = 4.0, PlugCause::BoreAtRoot),

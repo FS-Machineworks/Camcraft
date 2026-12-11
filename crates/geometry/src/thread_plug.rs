@@ -38,6 +38,8 @@ pub const PLUG_VOLUME_REL_TOL: f64 = 0.02;
 pub const PLUG_MAX_FACE_VERTICES: usize = 8192;
 /// The bounding box of the result may move by this much at most.
 pub const PLUG_BOUNDS_TOL_MM: f64 = 1e-9;
+/// A new facet must have at least this area (no sliver, no zero area).
+pub const PLUG_MIN_FACET_AREA_MM2: f64 = 1e-9;
 
 /// One thread to plug, in the frame of the facets. The numbers are the
 /// detector's measurements (`find::from_find` fills them from a find).
@@ -139,6 +141,8 @@ pub enum PlugCause {
     FillFailed,
     /// Post-condition: the result is not closed and consistently wound.
     PostNotClosed,
+    /// Post-condition: a new facet is a sliver or has no area.
+    PostDegenerate,
     /// Post-condition: a new vertex lies inside the bore radius.
     PostRadius,
     /// Post-condition: a kept facet differs from the original.
@@ -175,6 +179,7 @@ impl std::fmt::Display for PlugCause {
             FaceTooLarge => write!(f, "end face is too large to fill"),
             FillFailed => write!(f, "end face fill failed"),
             PostNotClosed => write!(f, "replacement failed its check: not closed"),
+            PostDegenerate => write!(f, "replacement failed its check: degenerate facet"),
             PostRadius => write!(f, "replacement failed its check: radius"),
             PostLocality => write!(f, "replacement failed its check: locality"),
             PostBounds => write!(f, "replacement failed its check: bounds"),
