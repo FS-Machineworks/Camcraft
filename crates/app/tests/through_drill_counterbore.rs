@@ -1,95 +1,131 @@
-//! DIAGNOSTIC for #6545 (to be replaced by the pinning tests).
-use camcraft_app::geometry::import::{parse_model_graded, Format};
-use camcraft_app::mcp::Server;
-use serde_json::{json, Value};
+//! #6545: the program sim's gouge refusal names the operations whose moves
+//! reach the convicted cell, and a Drill that breaks through a web into a
+//! counterbore the model already removes is no gouge at all.
+//!
+//! Gate map (#6545): covers app::posting (sim_clause) through
+//! app::posting_sim (the gouge clause and its op naming) and
+//! app::stock_sim (the column verdict).
+//!
+//! Provenance: our own plate fixture, a 40 mm block with a hole from the top
+//! that opens into a wider counterbore from the bottom (round holes as
+//! inscribed n-gons, as an import hands them over). The issue's own MCP run
+//! of the public plate found the false-gouge guess wrong (see the decision
+//! file); no vendor material.
 
-struct Client {
-    server: Server,
-    next: i64,
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::drilling::{CycleChoice, Hole};
+use camcraft_app::geo2d::Point2;
+use camcraft_app::geometry::Mesh;
+use camcraft_app::model;
+use camcraft_app::operation::{Height, OpParams, SrcRef};
+use camcraft_app::posting::sim_clause;
+use camcraft_app::schema::Location;
+use camcraft_app::stock::StockShape;
+use camcraft_app::tools::catalog;
+use camcraft_app::world::new_world;
+use flecs_ecs::prelude::World;
+
+mod common;
+use common::solid_part::{cap, circle, rect, walls};
+
+/// Plate 40 x 40 x 15: a Ø5.5 hole from the top (web 8.25..15) opening into a
+/// Ø9 counterbore from the bottom (0..8.25); a blind hole when `blind`.
+fn plate(blind: bool) -> Mesh {
+    let o = rect(-20.0, -20.0, 20.0, 20.0);
+    let h = circle((0.0, 0.0), 2.75, 96);
+    let cb = circle((0.0, 0.0), 4.5, 96);
+    let mut f = Vec::new();
+    walls(&o, 0.0, 15.0, true, &mut f);
+    cap(&o, Some(&h), 15.0, true, &mut f);
+    walls(&h, 8.25, 15.0, false, &mut f);
+    if blind {
+        cap(&h, None, 8.25, true, &mut f);
+        cap(&o, None, 0.0, false, &mut f);
+    } else {
+        cap(&cb, Some(&h), 8.25, false, &mut f);
+        walls(&cb, 0.0, 8.25, false, &mut f);
+        cap(&o, Some(&cb), 0.0, false, &mut f);
+    }
+    Mesh::from_facets(f)
 }
 
-impl Client {
-    fn new() -> Self {
-        Self { server: Server::new(), next: 1 }
-    }
-    fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
-        let id = self.next;
-        self.next += 1;
-        let msg = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": name, "arguments": args } });
-        let reply = self.server.handle(&msg).expect("response");
-        let result = &reply["result"];
-        let is_err = result["isError"] == json!(true);
-        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
-        (is_err, body)
-    }
-    fn ok(&mut self, name: &str, args: Value) -> Value {
-        let (err, body) = self.call(name, args);
-        assert!(!err, "{name} refused: {body}");
-        body
+fn drill_op(at: (f64, f64), through: bool, bottom: Option<f64>) -> OpParams {
+    OpParams::Drill {
+        break_through: None,
+        break_through_from: Default::default(),
+        clearance_z: Height::fixed(30.0),
+        retract_z: None,
+        top_z: Height::fixed(22.0),
+        bottom_z: bottom.map(Height::fixed),
+        cycle: CycleChoice::Auto,
+        peck: 0.0,
+        dwell: 0.0,
+        feed: 130.0,
+        plunge_feed: 100.0,
+        holes: vec![Hole {
+            xy: Point2::new(at.0, at.1),
+            radius: 2.75,
+            entry_z: 15.0,
+            floor_z: if through { 0.0 } else { 8.25 },
+            through,
+            stepped: false,
+        }],
+        cross: Vec::new(),
+        picks: Default::default(),
     }
 }
 
-fn plate() -> String {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step").to_string_lossy().into_owned()
+fn world_with(mesh: Mesh) -> (World, History) {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", mesh));
+    let loc = Location { pos: camcraft_app::geometry::Point3::new(0.0, 0.0, -2.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 22.0 }, loc).expect("stock"));
+    let mut t = catalog().into_iter().find(|(n, _)| *n == "DR-0550").map(|(_, t)| t).expect("catalog");
+    t.flute_len = 30.0; // reach past the 15 mm part: the reach law speaks first otherwise
+    h.execute(&world, AddTool::new(&world, "DR-0550", t).expect("tool"));
+    (world, h)
+}
+
+fn add(world: &World, h: &mut History, name: &str, params: OpParams) {
+    h.execute(world, CreateOperation::new(world, name, "DR-0550", SrcRef::Entity("part".into()), params).expect("create"));
+    h.execute(world, GenerateOperation::new(world, name).expect("generate"));
+    let e = model::find_by_name(world, name).expect("op");
+    assert!(model::toolpath_of(world, &e).is_some(), "{name} carries a cached path");
 }
 
 #[test]
-fn diag_hole_polygon() {
-    let bytes = std::fs::read(plate()).expect("plate");
-    let g = parse_model_graded(&bytes, Format::Step).expect("import");
-    println!("notes {:?}", g.notes);
-    for (cx, cy, name) in [(6.0, 20.0, "d5.5+cb"), (6.0, 111.0, "d8")] {
-        let mut rs: Vec<f64> = Vec::new();
-        for t in g.mesh.facets.iter() {
-            for p in [t.a, t.b, t.c] {
-                let r = ((p.x - cx).powi(2) + (p.y - cy).powi(2)).sqrt();
-                if r < 3.0 && name == "d5.5+cb" && p.z > 8.3 && p.z < 15.0 { rs.push(r); }
-                if r > 3.5 && r < 4.6 && name == "d8" { rs.push(r); }
-            }
-        }
-        rs.sort_by(|a, b| a.total_cmp(b));
-        let mut uniq: Vec<(i64, i64)> = Vec::new();
-        for t in g.mesh.facets.iter() { for p in [t.a, t.b, t.c] { let r = ((p.x - cx).powi(2) + (p.y - cy).powi(2)).sqrt(); if name == "d5.5+cb" && r < 3.0 && p.z > 8.3 && p.z < 15.0 { let k = ((p.x * 1e5).round() as i64, (p.y * 1e5).round() as i64); if !uniq.contains(&k) { uniq.push(k); } } } }
-        println!("{name}: distinct wall vertices {}", uniq.len());
-        println!("{name}: n={} min {:?} max {:?}", rs.len(), rs.first(), rs.last());
-    }
-}
-
-fn run(radius: (f64, f64), diameter_tool: &str, tag: &str) {
-    let mut c = Client::new();
-    c.ok("import_model", json!({ "path": plate(), "name": "part" }));
-    c.ok("set_stock", json!({ "from_model": "part" }));
-    let cat = c.ok("list_tool_catalog", json!({}));
-    let base = cat["tools"].as_array().unwrap().iter().find(|t| t["name"] == diameter_tool).unwrap()["definition"].clone();
-    let mut d = base;
-    d["flute_len"] = json!(30.0);
-    c.ok("add_tool", json!({ "definition": d, "name": "DR" }));
-    c.ok("add_operation", json!({ "kind": "Drill", "name": "D", "tool": "DR", "source": "part" }));
-    let det = c.ok("detect_holes", json!({ "name": "D" }));
-    println!("{tag} detect keys: {}", det.to_string().chars().take(300).collect::<String>());
-    let job = c.ok("get_job", json!({}));
-    let all = find_holes(&job).expect("job holes");
-    let keep: Vec<Value> = all.as_array().expect("holes").iter().filter(|h| { let r = h["radius"].as_f64().unwrap_or(0.0); r >= radius.0 && r <= radius.1 }).cloned().collect();
-    println!("{tag} kept {} of {}", keep.len(), all.as_array().map_or(0, Vec::len));
-    c.ok("edit_operation", json!({ "name": "D", "params": { "holes": keep } }));
-    let (e, g) = c.call("generate", json!({ "name": "D" }));
-    println!("{tag} generate err={e}: {}", g.to_string().chars().take(600).collect::<String>());
-    let v = c.ok("verify", json!({}));
-    println!("{tag} gate {}", v["gate"]);
+fn a_through_drill_that_breaks_into_the_modelled_counterbore_is_no_gouge() {
+    let (world, mut h) = world_with(plate(false));
+    add(&world, &mut h, "D1", drill_op((0.0, 0.0), true, None));
+    let clause = sim_clause(&world);
+    assert_eq!(clause.problem, None, "the drill exits into volume the model removes: {clause:?}");
 }
 
 #[test]
-fn diag_drill_55() { run((2.6, 2.9), "DR-0550", "d55"); }
+fn a_drill_off_its_hole_is_a_gouge_that_names_its_operation_and_position() {
+    let (world, mut h) = world_with(plate(false));
+    add(&world, &mut h, "D1", drill_op((6.0, 0.0), true, None));
+    let problem = sim_clause(&world).problem.expect("a cut into the web is refused");
+    assert!(problem.starts_with("gouge: program cuts below the model in "), "{problem}");
+    assert!(problem.contains(" at ("), "the position stays: {problem}");
+    assert!(problem.contains("cut by D1"), "the operation is named: {problem}");
+}
 
 #[test]
-fn diag_drill_8_plain() { run((3.9, 4.1), "DR-0850", "d8"); }
-#[test]
-fn diag_drill_68() { run((3.2, 3.5), "DR-0680", "d68"); }
+fn a_drill_past_a_blind_floor_names_its_operation() {
+    let (world, mut h) = world_with(plate(true));
+    add(&world, &mut h, "D1", drill_op((0.0, 0.0), false, Some(5.0)));
+    let problem = sim_clause(&world).problem.expect("a cut under the blind floor is refused");
+    assert!(problem.contains("cut by D1"), "{problem}");
+}
 
-fn find_holes(v: &Value) -> Option<Value> {
-    match v {
-        Value::Object(m) => m.get("holes").filter(|h| h.is_array()).cloned().or_else(|| m.values().find_map(find_holes)),
-        Value::Array(a) => a.iter().find_map(find_holes),
-        _ => None,
-    }
+#[test]
+fn only_the_operation_that_reaches_the_cell_is_named() {
+    let (world, mut h) = world_with(plate(false));
+    add(&world, &mut h, "D2", drill_op((0.0, 0.0), true, None));
+    add(&world, &mut h, "D1", drill_op((6.0, 0.0), true, None));
+    let problem = sim_clause(&world).problem.expect("the off-hole drill is refused");
+    assert!(problem.contains("cut by D1"), "{problem}");
+    assert!(!problem.contains("D2"), "the clean drill is not blamed: {problem}");
 }
