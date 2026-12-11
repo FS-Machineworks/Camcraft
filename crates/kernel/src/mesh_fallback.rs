@@ -3,13 +3,15 @@
 //! constrained mesher plans the body again. It runs on a worker thread that
 //! the caller stops waiting for when its token is cancelled (#3512): the
 //! mesher has no cancellation hook, so a cancelled run finishes on its own
-//! inside its bounds and its plan is dropped, never used. The faces it
-//! replaced are said in a note, and a fallback that fails keeps the capped
-//! face and its sag in the refusal (#3511).
+//! inside its bounds and its plan is dropped, never used. Such a run still
+//! counts: the next fallback waits for it, so one run at most is alive
+//! (#5955). The faces it replaced are said in a note, and a fallback that
+//! fails keeps the capped face and its sag in the refusal (#3511).
 //! Provenance: our own seam over the public `mesh` and `plan` API of
 //! solidcore-tess (Apache-2.0); no HSMWorks material consulted.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::Duration;
 
@@ -28,6 +30,46 @@ const POLL: Duration = Duration::from_millis(20);
 /// The worker's stack: the evaluator recurses, as for the sweep pool
 /// (`mesh_sweep::sweep_pool`).
 const STACK: usize = 8 << 20;
+
+/// The constrained-mesher runs alive in this process, abandoned ones
+/// included: at most one at a time (#5955's one import worker), see [`turn`].
+static LIVE: AtomicUsize = AtomicUsize::new(0);
+
+/// How many constrained-mesher runs are alive now, a run abandoned after a
+/// cancel included, until the mesher's own bounds end it.
+#[must_use]
+pub fn constrained_mesher_runs() -> usize {
+    LIVE.load(Ordering::Acquire)
+}
+
+/// One live run, counted in [`LIVE`] until it is dropped.
+struct Turn;
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        LIVE.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// The turn of one run of the constrained mesher: at once when no run is
+/// alive, else after the live one ends, polling `stop` while it waits. A
+/// cancel while it waits is a cancel of the fallback ([`STAGE`]).
+fn turn(stop: &CancelToken) -> Result<Turn, MeshRefusal> {
+    let mut said = false;
+    loop {
+        if LIVE.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+            return Ok(Turn);
+        }
+        if stop.is_cancelled() {
+            return Err(MeshRefusal::TimedOut(STAGE));
+        }
+        if !said {
+            tracing::info!("machining mesh: {STAGE} waits for an earlier run, one a cancel left running, to end");
+            said = true;
+        }
+        std::thread::sleep(POLL);
+    }
+}
 
 /// A face the display planner left over its tolerance.
 struct Capped {
@@ -92,18 +134,25 @@ fn run(
     };
     // The worker owns its copy of the record: it may outlive this call.
     let owned = record.clone();
+    let held = turn(stop)?;
+    // The mesher's own log lines keep the import's span.
+    let span = tracing::Span::current();
     let (tx, rx) = channel();
     let spawned = std::thread::Builder::new()
         .name("camcraft-kernel-constrained-mesher".into())
         .stack_size(STACK)
         .spawn(move || {
+            let _held = held;
+            let _span = span.enter();
             if tx.send(mesh(&owned)).is_err() {
                 tracing::debug!("machining mesh: {STAGE} ended after its cancel; its plan is dropped");
             }
         });
     if let Err(e) = spawned {
-        // No worker: run it here, as before #3512, to its own bounds.
+        // No worker: run it here, as before #3512, to its own bounds. The
+        // closure and its turn are gone with the spawn, so take it again.
         tracing::warn!("machining mesh: {STAGE} runs without its cancel: {e}");
+        let _held = turn(stop)?;
         return Ok(mesh(record));
     }
     loop {

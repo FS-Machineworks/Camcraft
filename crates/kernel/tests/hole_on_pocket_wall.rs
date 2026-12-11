@@ -56,7 +56,10 @@ fn plate() -> camcraft_kernel::solidcore_step::StepSolid {
 /// once with a refusal that names the fallback; no plan of it is used.
 /// The token turns cancelled at its 4th poll: before planning, before the
 /// fallback, and once as the wait starts come first, so the cancel falls
-/// one wait into the fallback, by the mesh's own work and not by a clock.
+/// one 20 ms poll into the fallback. That needs the fallback to run longer
+/// than one poll; on this plate it runs about 1.2 s in debug. (If another
+/// test's run holds the mesher's turn, the cancel falls in the wait for it:
+/// the same refusal.)
 #[test]
 fn a_cancel_stops_the_constrained_mesher_while_it_runs() {
     let solid = plate();
@@ -68,6 +71,12 @@ fn a_cancel_stops_the_constrained_mesher_while_it_runs() {
         matches!(res, Err(MeshRefusal::TimedOut("the constrained mesher"))),
         "the cancel must stop the fallback where it runs, got {res:?} after {took:?}"
     );
+    // "At once", without a clock: the refusal comes while the mesher it
+    // stopped waiting for still runs.
+    assert!(
+        camcraft_kernel::machining_mesh::constrained_mesher_runs() >= 1,
+        "the cancel waited for the constrained mesher to end ({took:?})"
+    );
 }
 
 /// #3511: the mesh says which face the constrained mesher replaced the
@@ -78,4 +87,32 @@ fn the_mesh_says_which_face_the_constrained_mesher_replaced() {
     let said: Vec<&String> = mesh.report.notes.iter().filter(|n| n.contains("the constrained mesher replaced the display plan")).collect();
     assert_eq!(said.len(), 1, "one note names the capped face: {:?}", mesh.report.notes);
     assert!(said[0].starts_with("face 12: the display planner capped it at "), "{}", said[0]);
+}
+
+/// #5955 with #3512: a run of the constrained mesher that a cancel
+/// abandoned still counts, so the next fallback waits for it and never runs
+/// beside it. One import worker at most, abandoned runs included.
+#[test]
+fn a_fallback_waits_for_the_run_a_cancel_abandoned() {
+    use camcraft_kernel::machining_mesh::constrained_mesher_runs;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let solid = plate();
+    let abandoned = machining_mesh(&solid, 0.005, &CancelToken::after_polls(4));
+    assert!(matches!(abandoned, Err(MeshRefusal::TimedOut("the constrained mesher"))), "{abandoned:?}");
+    let done = AtomicBool::new(false);
+    let most = AtomicUsize::new(0);
+    let mesh = std::thread::scope(|s| {
+        s.spawn(|| {
+            while !done.load(Ordering::Acquire) {
+                most.fetch_max(constrained_mesher_runs(), Ordering::AcqRel);
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+        });
+        let mesh = machining_mesh(&solid, 0.005, &CancelToken::new());
+        done.store(true, Ordering::Release);
+        mesh
+    });
+    let mesh = mesh.expect("the plate meshes once the abandoned run ends");
+    assert!(mesh.report.notes.iter().any(|n| n.contains("the constrained mesher replaced the display plan")), "{:?}", mesh.report.notes);
+    assert_eq!(most.load(Ordering::Acquire), 1, "the next fallback ran beside the abandoned one");
 }

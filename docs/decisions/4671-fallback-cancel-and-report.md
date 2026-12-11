@@ -9,8 +9,14 @@ moves to `crates/kernel/src/mesh_fallback.rs`.
   it returns `MeshRefusal::TimedOut("the constrained mesher")` at once. The
   worker finishes inside the mesher's own bounds and its plan is dropped:
   nothing it makes after the cancel is used.
+- A run that a cancel abandoned still counts. A process-wide count of
+  live runs (`constrained_mesher_runs()`) lets one run at most be alive,
+  as #5955 lets one import worker at most run. The next fallback waits
+  until the live run ends, and polls its own token while it waits: a
+  cancel there is the same `TimedOut("the constrained mesher")`.
 - If the thread cannot start, the mesher runs on the caller's thread as
-  before. That run cannot be cancelled, and a warning is logged.
+  before, still in its turn. That run cannot be cancelled, and a warning
+  is logged.
 - When the fallback replaces the display plan, the mesh adds one note for
   each capped face, and the same text goes to the log at info level.
 - A fallback that fails returns the new `MeshRefusal::FallbackFailed`. It
@@ -30,8 +36,11 @@ failed fallback must not newly take that path, because the acceptance
 checks must not change (#3511 "Not in scope").
 
 **Dropped.**
-- A cancel token in solidcore-tess. That is the right end state and the
-  follow-up, but it needs work upstream.
+- A cancel token in solidcore-tess. That is the right end state, but it
+  needs work upstream: the follow-up is #6587.
+- Refusing a fallback while an abandoned run is alive, in place of the
+  wait. The user's next import would fail for a run that ends on its own
+  soon; the wait gives the same bound on runs and keeps the import.
 - A time or triangle bound with its own refusal. It also needs a thread,
   and a fixed bound can refuse a slow model that would have meshed.
 - Returning the original `FaceCapped` when the fallback fails. It hides the
@@ -43,8 +52,13 @@ checks must not change (#3511 "Not in scope").
 
 **Cost.**
 - After a cancel, the abandoned worker uses one core, plus the mesher's own
-  rayon threads, until the mesher's bounds end it. On the #3444 plate that
-  is about 1.2 s in debug.
+  rayon threads and a copy of the record, until the mesher's bounds end it.
+  On the #3444 plate that is about 1.2 s in debug; on a large model it is
+  much longer.
+- Because of the one-run rule, an import after a Cancel that needs the
+  fallback waits for the abandoned run to end. An import that does not
+  need the fallback does not wait. #6587 removes this cost.
 - Each fallback copies the record once.
-- If solidcore-tess gains a token, `run` passes it to the mesher and drops
-  the thread. `STAGE` and `FallbackFailed` stay as they are.
+- If solidcore-tess gains a token (#6587), `run` passes it to the mesher
+  and drops the thread, the wait and the count. `STAGE` and
+  `FallbackFailed` stay as they are.
