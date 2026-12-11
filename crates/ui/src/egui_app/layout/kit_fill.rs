@@ -37,7 +37,7 @@ struct Open {
     field_end: f32,
 }
 
-static BOOK_ID: LazyLock<Id> = LazyLock::new(|| Id::new("camcraft.form.fill_book"));
+static BOOK_ID: LazyLock<Id> = LazyLock::new(|| Id::unique("camcraft.form.fill_book"));
 
 thread_local! {
     /// The open row. The ui draws on one thread; a plain cell keeps the
