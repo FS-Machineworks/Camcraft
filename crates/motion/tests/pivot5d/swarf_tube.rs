@@ -12,6 +12,11 @@ use super::*;
 mod swarf_refused;
 use swarf_refused::posted_or_refused;
 
+/// #6264: the swarf tool above its ball (a rapid turn is proved by its
+/// reach), for the swarf cases of `pivot5d.rs` too.
+pub(super) const STACK: camcraft_motion::multiaxis::Shank =
+    camcraft_motion::multiaxis::Shank { flute_len: 12.0, shank_r: R, shank_len: 20.0, holder_r: 10.0, holder_len: 25.0 };
+
 #[test]
 fn swarf_balls_are_the_swarf_raster_balls() {
     let blade = tube();
