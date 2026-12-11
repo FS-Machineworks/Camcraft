@@ -37,6 +37,27 @@ fn reads_back_without_thread_mills(case: &CatalogCase) {
 }
 
 fn sweep(case: &CatalogCase, drop_thread_mills: bool) {
+    let (label, outcome) = outcome(case, drop_thread_mills);
+    let listed = REFUSED.iter().find(|(c, _)| *c == label);
+    match outcome {
+        Err(refusal) => {
+            println!("{label}: refused: {refusal}");
+            assert!(
+                listed.is_some_and(|(_, why)| refusal.contains(why)),
+                "{label}: the Klartext post refuses: {refusal}"
+            );
+        }
+        Ok(problems) => {
+            assert!(listed.is_none(), "{label} posts: drop its REFUSED row");
+            assert!(problems.is_empty(), "{label}: {problems:#?}");
+            println!("{label}: reads back and matches its plan");
+        }
+    }
+}
+
+/// Mount the case on the Picomax with the Klartext post, regenerate, post and read back:
+/// `Err(refusal)` when the post refuses, else the problems of the read-back.
+fn outcome(case: &CatalogCase, drop_thread_mills: bool) -> (String, Result<Vec<String>, String>) {
     let label = format!("{}/{}{}", case.family, case.name, if drop_thread_mills { " without thread mills" } else { "" });
     let proj = case.dir.join(format!("{}.camproj", case.name));
     let w = world::new_world();
@@ -81,22 +102,8 @@ fn sweep(case: &CatalogCase, drop_thread_mills: bool) {
         let cmd = GenerateOperation::new(&w, &op).unwrap_or_else(|e| panic!("{label}: {op}: {e}"));
         history.execute(&w, cmd);
     }
-    let listed = REFUSED.iter().find(|(c, _)| *c == label);
-    match readback::post_and_read(&w) {
-        Err(e) => panic!("{label}: {e}"),
-        Ok(Err(refusal)) => {
-            println!("{label}: refused: {refusal}");
-            assert!(
-                listed.is_some_and(|(_, why)| refusal.contains(why)),
-                "{label}: the Klartext post refuses: {refusal}"
-            );
-        }
-        Ok(Ok(problems)) => {
-            assert!(listed.is_none(), "{label} posts: drop its REFUSED row");
-            assert!(problems.is_empty(), "{label}: {problems:#?}");
-            println!("{label}: reads back and matches its plan");
-        }
-    }
+    let outcome = readback::post_and_read(&w).unwrap_or_else(|e| panic!("{label}: {e}"));
+    (label, outcome)
 }
 
 macro_rules! klartext_case {
@@ -108,7 +115,6 @@ macro_rules! klartext_case {
     };
 }
 
-klartext_case!(contour_tabs_reads_back_as_klartext, "2d", "contour-tabs");
 klartext_case!(edge_work_reads_back_as_klartext, "2d", "edge-work");
 klartext_case!(first_part_reads_back_as_klartext, "2d", "first-part");
 klartext_case!(hole_work_reads_back_as_klartext, "2d", "hole-work");
@@ -122,23 +128,20 @@ fn hole_work_without_thread_mills_reads_back_as_klartext() {
     run_case("2d", "hole-work", "reads back as Klartext without thread mills", reads_back_without_thread_mills);
 }
 
-// TEMPORARY (removed before review): the same plan against the committed Fanuc program.
+
+/// #6558: `coverage` fails the stepped plunge of each tab entry (feed to Z4, up, feed to Z2, up,
+/// feed to Z0 at one XY), which the program writes in full. The RS-274 read-back of the committed
+/// Fanuc program fails the same three moves, so the finding is the rule's, not the dialect's.
 #[test]
-fn tmp_contour_tabs_fanuc_readback() {
-    use camcraft_app::commands::GenerateOperation;
-    use camcraft_gcode::readback::{check, CheckInput, Limits, Unit};
-    use camcraft_gcode::{Dialect, ParseOptions, ReferencePositions};
-    let dir = super::support::repo("examples/catalog/2d/contour-tabs");
-    let w = world::new_world();
-    project::load_noted(&w, &dir.join("contour-tabs.camproj")).expect("load");
-    let mut history = History::default();
-    for (op, _) in setup::operation_order(&w) {
-        history.execute(&w, GenerateOperation::new(&w, &op).expect("gen"));
-    }
-    let nc = std::fs::read_to_string(dir.join("contour-tabs.nc")).expect("nc");
-    let (plan, ops) = readback::plan_of(&w).expect("plan");
-    let options = ParseOptions { dialect: Dialect::fanuc(), references: ReferencePositions::zero(), ..ParseOptions::default() };
-    let input = CheckInput { text: &nc, options: &options, klartext: None, unit: Unit::Millimeters, plan: &plan, ops: &ops, travel: [None; 3], path_tolerance: None, blends: false, limits: Limits::DEFAULT };
-    let r = check(&input, &|| false).expect("no cancel");
-    println!("FANUC: {:#?}", readback::problems(&r));
+#[ignore = "known-fail #6558 | example_catalog | klartext_readback::contour_tabs_reads_back_as_klartext | 2d/contour-tabs: ["]
+fn contour_tabs_reads_back_as_klartext() {
+    let case = CatalogCase {
+        family: "2d".into(),
+        name: "contour-tabs".into(),
+        dir: super::support::repo("examples/catalog/2d/contour-tabs"),
+    };
+    let (label, outcome) = outcome(&case, false);
+    let problems = outcome.unwrap_or_else(|r| panic!("{label}: the Klartext post refuses: {r}"));
+    // known-fail-assert
+    assert!(problems.is_empty(), "{label}: {problems:#?}");
 }
