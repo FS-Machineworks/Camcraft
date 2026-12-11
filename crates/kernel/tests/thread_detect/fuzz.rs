@@ -66,9 +66,7 @@ fn scrambled_labels_and_kinds_never_panic() {
 fn collapsed_and_far_points_never_panic() {
     let base = small();
     let mut m = base.clone();
-    for p in &mut m.positions {
-        *p = [1.0, 1.0, 1.0];
-    }
+    m.positions.fill([1.0, 1.0, 1.0]);
     let _ = detect(&m.input(), DetectLimits::default(), &CancelToken::new());
     let mut m = base.clone();
     for p in &mut m.positions {

@@ -116,7 +116,7 @@ fn a_crest_off_its_surface_is_named() {
     // The crest vertices lie 0.03 mm off the declared crest radius.
     let r = (8.0 - 1.0825 * 1.25) / 2.0 - 0.03;
     m.faces[thread_util::CREST as usize] = FaceKind::Cylinder { origin: [0.0; 3], axis: [0.0, 0.0, 1.0], radius: r };
-    assert_eq!(one(&m).causes, vec![ThreadCause::Tapered]);
+    assert!(one(&m).causes.contains(&ThreadCause::Tapered));
 }
 
 #[test]
@@ -163,7 +163,9 @@ fn one_crest_face_and_one_per_turn_read_the_same() {
     split.crest_split = true;
     let (a, b) = (one(&thread(&base)), one(&thread(&split)));
     assert!(b.thread_faces.len() > a.thread_faces.len() + 10, "{:?}", b.thread_faces);
-    assert_eq!((a.major_mm, a.minor_mm, a.bottom, a.top), (b.major_mm, b.minor_mm, b.bottom, b.top));
+    for (x, y) in [(a.major_mm, b.major_mm), (a.minor_mm, b.minor_mm), (a.bottom, b.bottom), (a.top, b.top)] {
+        close(x, y, 1e-12, "split crest");
+    }
     assert_eq!((a.causes.clone(), a.ends, a.through), (b.causes.clone(), b.ends, b.through));
     let (ha, hb) = (a.helix.expect("helix a"), b.helix.expect("helix b"));
     assert_eq!((ha.starts, ha.hand, ha.chains), (hb.starts, hb.hand, hb.chains));

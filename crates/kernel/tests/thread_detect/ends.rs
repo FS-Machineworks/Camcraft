@@ -102,6 +102,8 @@ fn a_coaxial_bore_at_a_flank_end_stays_an_end_face() {
     }
     let f = one(&m);
     assert_eq!((f.major_mm, f.minor_mm), (8.0, 8.0 - 1.0825 * 1.25));
-    assert_eq!(f.ends[1], EndKind::Bore);
+    // The top ring now borders a coaxial bore under the crest: a step.
+    assert_eq!(f.ends[1], EndKind::StepToBore);
+    assert!(!f.through);
     assert!(f.end_faces.contains(&bore));
 }
