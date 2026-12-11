@@ -33,7 +33,7 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State) {
     let help = "The width of toolpaths, height planes, outlines and axes.";
     row(ui, LINE_WIDTH, Some(help), |ui| {
         layout::prop_row_hint(ui, LINE_WIDTH, help, |ui| {
-            for w in LineWidth::ALL.into_iter().rev() {
+            for w in LineWidth::ALL {
                 if ui.radio(state.line_width == w, line_label(w)).clicked() && state.line_width != w {
                     state.select_line_width(w);
                 }
@@ -43,7 +43,7 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State) {
     let help = "Smooths the edges of models and stock. 4x uses the most graphics memory.";
     row(ui, ANTIALIAS, Some(help), |ui| {
         layout::prop_row_hint(ui, ANTIALIAS, help, |ui| {
-            for a in Antialias::ALL.into_iter().rev() {
+            for a in Antialias::ALL {
                 let why = antialias_refusal(state, a);
                 let r = ui.add_enabled(why.is_none(), egui::RadioButton::new(state.antialias == a, a.word()));
                 let r = match &why {

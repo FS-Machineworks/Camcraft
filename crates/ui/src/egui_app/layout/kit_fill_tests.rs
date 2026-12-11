@@ -215,3 +215,52 @@ fn a_long_echo_before_a_field_leaves_the_field_its_room() {
     assert!(field.right() <= pane(&h).right() + 0.5, "the row stays in its column: {field:?}");
     assert_eq!(super::book_len(&h.ctx), 0, "nothing follows the field");
 }
+
+/// Two fields with nothing after them: the second field is the control
+/// after the first, so both keep their own width and the row stays in its
+/// column.
+#[test]
+fn two_fields_without_a_control_keep_their_own_width() {
+    let mut h = Harness::builder().with_size(PANE).build_ui_state(
+        |ui, f: &mut Form| {
+            f.pane = Some(ui.max_rect());
+            super::super::prop_row(ui, "Corner", |ui| {
+                fields::num(ui, Unit::Millimeters, &mut f.value);
+                fields::num(ui, Unit::Millimeters, &mut f.value);
+            });
+        },
+        Form::default(),
+    );
+    h.run();
+    let fields: Vec<Rect> = h.query_all_by_role(Role::SpinButton).map(|n| n.rect()).collect();
+    assert_eq!(fields.len(), 2, "two number fields: {fields:?}");
+    for r in &fields {
+        assert!((r.width() - super::super::CTRL_W).abs() <= 1.0, "each keeps CTRL_W: {fields:?}");
+        assert!(r.right() <= pane(&h).right() + 0.5, "the row stays in its column: {fields:?}");
+    }
+    assert_eq!(super::book_len(&h.ctx), 1, "the row is kept");
+}
+
+/// A still frame takes no new row into the book (the only insert that
+/// allocates), with a kept row and filling rows on screen; the open row
+/// lives in a cell, not in egui's temp memory.
+#[test]
+fn a_still_frame_takes_no_new_row() {
+    let mut h = Harness::builder().with_size(PANE).build_ui_state(
+        |ui, f: &mut Form| {
+            super::super::prop_row(ui, "Clearance", |ui| {
+                fields::num(ui, Unit::Millimeters, &mut f.value);
+                let _ = ui.button("Pick");
+            });
+            super::super::prop_row(ui, "Retract", |ui| fields::num(ui, Unit::Millimeters, &mut f.value));
+            super::super::text_row(ui, "Vendor", &mut f.text, "kit_fill_still", 120.0);
+        },
+        Form::default(),
+    );
+    h.run();
+    super::NEW_ROWS.with(|n| n.set(0));
+    h.run_steps(5);
+    assert_eq!(super::NEW_ROWS.with(std::cell::Cell::get), 0, "a still frame takes no new row");
+    assert_eq!(super::book_len(&h.ctx), 1, "the kept row stays, nothing else is added");
+    assert!(super::OPEN.with(std::cell::Cell::get).is_none(), "no row stays open after a frame");
+}
