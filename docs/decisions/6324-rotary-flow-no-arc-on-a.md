@@ -18,3 +18,6 @@ holds the arc.
 **Cost:** Longer programs on the posed spiral, because the turning passes are
 chords where an arc could have been. If a control with true rotary arcs shows
 up, the arc path can come back behind a post capability.
+The rotor pins that read an arc's center and its Z-extremum split have no
+posed fixture left that reaches them; they now pin that the chords ride the
+stated origin's circle instead.
