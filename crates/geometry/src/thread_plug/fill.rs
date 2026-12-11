@@ -25,7 +25,9 @@ pub(crate) fn fill(pos: &[Point3], n: Point3, mut loops: Vec<FaceLoop>, set: &[T
         return Err(refuse(PlugCause::FaceTooLarge));
     }
     let seed = if n.x.abs() < 0.9 { Point3::new(1.0, 0.0, 0.0) } else { Point3::new(0.0, 1.0, 0.0) };
-    let e1 = unit(n.cross(seed)).ok_or(refuse(PlugCause::FillFailed))?;
+    // A zero normal gives a zero frame, so every loop area is zero and the
+    // area check below refuses it.
+    let e1 = unit(n.cross(seed)).unwrap_or(Point3::ZERO);
     let e2 = n.cross(e1);
     let to2 = |v: usize| -> P2 { [pos[v].dot(e1), pos[v].dot(e2)] };
     // A bore circle is a hole of the face: clockwise about `n`.

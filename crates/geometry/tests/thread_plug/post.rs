@@ -89,6 +89,17 @@ fn a_sliver_facet_refuses() {
 }
 
 #[test]
+fn a_kept_facet_with_other_bits_breaks_locality() {
+    // The same triangle with its corners turned: still closed, but no
+    // longer bit-identical to the original.
+    let (orig, t, mut out) = setup();
+    let j = out.map.iter().flatten().copied().next().expect("a kept facet");
+    let f = out.facets[j];
+    out.facets[j] = Triangle::new(f.b, f.c, f.a);
+    assert_eq!(cause(&orig, &t, &out), PlugCause::PostLocality);
+}
+
+#[test]
 fn a_map_that_is_not_one_to_one_breaks_locality() {
     // One kept facet is left out of the map: the map no longer covers the
     // kept facets one to one.
