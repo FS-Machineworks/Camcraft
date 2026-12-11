@@ -10,10 +10,12 @@ moves to `crates/kernel/src/mesh_fallback.rs`.
   worker finishes inside the mesher's own bounds and its plan is dropped:
   nothing it makes after the cancel is used.
 - A run that a cancel abandoned still counts. A process-wide count of
-  live runs (`constrained_mesher_runs()`) lets one run at most be alive,
-  as #5955 lets one import worker at most run. The next fallback waits
-  until the live run ends, and polls its own token while it waits: a
-  cancel there is the same `TimedOut("the constrained mesher")`.
+  live runs (`mesh_fallback::constrained_mesher_runs()`) lets one run at
+  most be alive, as #5955 lets one import worker at most run. The next
+  fallback waits until the live run ends, and polls its own token while it
+  waits: a cancel there is its own
+  `TimedOut("waiting for an earlier constrained-mesher run")`, so the user
+  and the tests can tell the wait from the run.
 - If the thread cannot start, the mesher runs on the caller's thread as
   before, still in its turn. That run cannot be cancelled, and a warning
   is logged.
@@ -60,5 +62,5 @@ checks must not change (#3511 "Not in scope").
   need the fallback does not wait. #6587 removes this cost.
 - Each fallback copies the record once.
 - If solidcore-tess gains a token (#6587), `run` passes it to the mesher
-  and drops the thread, the wait and the count. `STAGE` and
+  and drops the thread, the wait, its stage and the count. `STAGE` and
   `FallbackFailed` stay as they are.

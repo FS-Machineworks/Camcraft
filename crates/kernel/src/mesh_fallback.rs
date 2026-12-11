@@ -21,8 +21,11 @@ use solidcore_tess::{MeshSpec, PlanStats, TessPlan};
 
 use crate::machining_mesh::MeshRefusal;
 
-/// The stage a cancel during the fallback names ([`MeshRefusal::TimedOut`]).
+/// The stage a cancel while the fallback runs names ([`MeshRefusal::TimedOut`]).
 pub(crate) const STAGE: &str = "the constrained mesher";
+
+/// The stage a cancel names while the fallback waits for an earlier run.
+pub(crate) const WAIT: &str = "waiting for an earlier constrained-mesher run";
 
 /// How often the caller polls its token while the fallback runs.
 const POLL: Duration = Duration::from_millis(20);
@@ -53,7 +56,7 @@ impl Drop for Turn {
 
 /// The turn of one run of the constrained mesher: at once when no run is
 /// alive, else after the live one ends, polling `stop` while it waits. A
-/// cancel while it waits is a cancel of the fallback ([`STAGE`]).
+/// cancel while it waits names the wait ([`WAIT`]), not the run.
 fn turn(stop: &CancelToken) -> Result<Turn, MeshRefusal> {
     let mut said = false;
     loop {
@@ -61,7 +64,7 @@ fn turn(stop: &CancelToken) -> Result<Turn, MeshRefusal> {
             return Ok(Turn);
         }
         if stop.is_cancelled() {
-            return Err(MeshRefusal::TimedOut(STAGE));
+            return Err(MeshRefusal::TimedOut(WAIT));
         }
         if !said {
             tracing::info!("machining mesh: {STAGE} waits for an earlier run, one a cancel left running, to end");

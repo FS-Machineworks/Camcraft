@@ -22,8 +22,6 @@ use crate::mesh_weld::{SNAP_MOVE_MM, sides, turn_outward, weld};
 use crate::solidcore_step::StepSolid;
 use crate::{P3, mesh_signed_volume};
 
-pub use crate::mesh_fallback::constrained_mesher_runs;
-
 /// The most triangles one machining mesh may hold: the app's own import
 /// budget (`crates/app/src/geometry/import/mod.rs`, `MAX_FACETS`).
 pub const MAX_MACHINING_TRIANGLES: usize = 30_000_000;
