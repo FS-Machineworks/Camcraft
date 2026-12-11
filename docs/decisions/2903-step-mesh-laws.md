@@ -54,7 +54,7 @@ RECOMMENDED.md): rows `step_fit_tests.rs`, `step_nearest_tests.rs`,
      within the edge tolerance (`solidcore/src/eval/agreement.rs`,
      `Problem::Off`, "pcurve ... lifts off its edge's curve"). It takes
      three samples only.
-   - Pins: `crates/kernel/tests/step_boundary_sheet.rs`.
+   - Pins: `crates/kernel/tests/step_agreement/step_boundary_sheet.rs`.
      `every_boundary_use_of_a_read_flank_lifts_onto_its_own_edge` lifts
      every use of twisted_flank.step, spline_revolved.step and
      fillet_corner.step at 33 points. Each lies within its edge
@@ -62,7 +62,7 @@ RECOMMENDED.md): rows `step_fit_tests.rs`, `step_nearest_tests.rs`,
      moves one use of each curved face a quarter of the face's box, inside
      the box. The record check names that use, with `Problem::Off`.
 3. Orientation in every order (`step_orient_tests.rs`). Pins:
-   `crates/kernel/tests/step_face_order.rs`.
+   `crates/kernel/tests/step_agreement/step_face_order.rs`.
    - `the_winding_note_names_the_same_faces_in_every_order`: fails before
      the tie change above.
    - `an_outward_mesh_is_the_same_in_every_face_order`: the same outward,
