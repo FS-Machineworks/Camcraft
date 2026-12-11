@@ -48,6 +48,9 @@ fn diag_hole_polygon() {
             }
         }
         rs.sort_by(|a, b| a.total_cmp(b));
+        let mut uniq: Vec<(i64, i64)> = Vec::new();
+        for t in g.mesh.facets.iter() { for p in [t.a, t.b, t.c] { let r = ((p.x - cx).powi(2) + (p.y - cy).powi(2)).sqrt(); if name == "d5.5+cb" && r < 3.0 && p.z > 8.3 && p.z < 15.0 { let k = ((p.x * 1e5).round() as i64, (p.y * 1e5).round() as i64); if !uniq.contains(&k) { uniq.push(k); } } } }
+        println!("{name}: distinct wall vertices {}", uniq.len());
         println!("{name}: n={} min {:?} max {:?}", rs.len(), rs.first(), rs.last());
     }
 }
@@ -63,8 +66,11 @@ fn run(radius: (f64, f64), diameter_tool: &str, tag: &str) {
     c.ok("add_tool", json!({ "definition": d, "name": "DR" }));
     c.ok("add_operation", json!({ "kind": "Drill", "name": "D", "tool": "DR", "source": "part" }));
     let det = c.ok("detect_holes", json!({ "name": "D" }));
-    let keep: Vec<Value> = det["holes"].as_array().expect("holes").iter().filter(|h| { let r = h["radius"].as_f64().unwrap_or(0.0); r >= radius.0 && r <= radius.1 }).cloned().collect();
-    println!("{tag} kept {} of {}", keep.len(), det["holes"].as_array().map_or(0, Vec::len));
+    println!("{tag} detect keys: {}", det.to_string().chars().take(300).collect::<String>());
+    let job = c.ok("get_job", json!({}));
+    let all = find_holes(&job).expect("job holes");
+    let keep: Vec<Value> = all.as_array().expect("holes").iter().filter(|h| { let r = h["radius"].as_f64().unwrap_or(0.0); r >= radius.0 && r <= radius.1 }).cloned().collect();
+    println!("{tag} kept {} of {}", keep.len(), all.as_array().map_or(0, Vec::len));
     c.ok("edit_operation", json!({ "name": "D", "params": { "holes": keep } }));
     let (e, g) = c.call("generate", json!({ "name": "D" }));
     println!("{tag} generate err={e}: {}", g.to_string().chars().take(600).collect::<String>());
@@ -79,3 +85,11 @@ fn diag_drill_55() { run((2.6, 2.9), "DR-0550", "d55"); }
 fn diag_drill_8_plain() { run((3.9, 4.1), "DR-0850", "d8"); }
 #[test]
 fn diag_drill_68() { run((3.2, 3.5), "DR-0680", "d68"); }
+
+fn find_holes(v: &Value) -> Option<Value> {
+    match v {
+        Value::Object(m) => m.get("holes").filter(|h| h.is_array()).cloned().or_else(|| m.values().find_map(find_holes)),
+        Value::Array(a) => a.iter().find_map(find_holes),
+        _ => None,
+    }
+}
