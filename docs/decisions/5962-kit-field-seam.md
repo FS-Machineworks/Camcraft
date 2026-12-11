@@ -38,17 +38,37 @@
    bevel. `kit_bevel` is deleted. `id_salt` keeps the field's identity
    (`push_id`). The `width` argument is the width outside a kit row only;
    every caller draws in a kit row, so it is unused there.
-5. **Rows written for right to left keep their look.** The rows that drew
-   in reverse on purpose now draw in reading order: the height row
-   (reference, then offset), the mesh frame vector (X, Y, Z), the helix row (field, then
-   "deg"), the machined-side row (side, then the flip), the quality preset
-   radios (Performance first). `radio_pair` draws `second` first, so its
-   callers keep their order without a change. The Z and radial offset
-   rows keep their draw order (the echo, then the box), so the box is
-   last and fills; the echo is now on the box's left. The echo draws with
-   `readout_before_field`: it leaves the box its 64 pt and is cut in a
-   narrow pane (full text on hover), so the row never runs past its
-   column.
+5. **Rows written for right to left.** Every row that drew in reverse
+   on purpose (a `.rev()` list or a draw order chosen for right to left)
+   draws in reading order now, so it looks as before: the height row
+   (reference, then offset), the mesh frame vector (X, Y, Z), the helix
+   row (field, then "deg"), the machined-side row (side, then the flip),
+   the Graphics settings' line width (1 pt first), anti-aliasing (Off
+   first) and quality preset (Performance first) radios, and the spindle
+   speed row (field, then the rpm/surface toggle). `radio_pair` draws
+   `second` first, so its callers do not change.
+6. **Rows whose controls change sides (intended).** The rule: a row's
+   main control starts at the left edge of the control column, as every
+   one-control row does; a secondary control (a check box, a button, a
+   note) follows it. A toggle that turns the value on or off comes before
+   the value. So these rows now read differently:
+   - the 48 `auto_value` / `auto_opt` rows (Auto, Default, No limit) and
+     the tool's "Limit max rpm" row: the toggle is left of the value;
+   - the Z and radial offset rows: the echo is left of the box, so the
+     box is last and fills; the echo draws with `readout_before_field`,
+     which leaves the box 64 pt and cuts a long echo in a narrow pane
+     (full text on hover);
+   - the dropdown-and-check-box rows (tool body assembly, lathe tool body,
+     post script options, wire inspection, post dialog tabs): the dropdown
+     is left, the check boxes right;
+   - the cutting-data Material row: the dropdown, then Remove;
+   - the tool holder's diameter and length rows: the value, then where it
+     comes from;
+   - the post dialog's End units row: the text, then the Clear button.
+7. **Not intended, disclosed.** The post dialog's output-folder row now
+   shows the Browse button left of the path field. `post_dialog_tabs.rs`
+   is in open PR #6165, so this PR does not reorder it; the swap is two
+   lines there or in a later slice.
 
 **Why.** Owner decision of 6 Dec 2026 on #5962: conform to SolidCraft in
 all cases, no local look-alike. The kit's text editors fill the width they
@@ -71,10 +91,11 @@ order). Moving the dropdowns to fill as well (the choice module is not
 this slice; dropdowns keep `CTRL_W`).
 
 **Cost to change.** Small. The fill rule is one module
-(`layout::kit_fill`): `controls` and `field_width`. A visual change: the
-check box of an Auto row now sits left of its field, and the Browse button
-of the post dialog's output folder sits left of the path field (that file is
-in an open PR, so it is not reordered here). Dropping the `width` argument
+(`layout::kit_fill`): `controls` and `field_width`. The open row lives in
+a thread-local cell (egui's temp memory boxes each insert), so a still
+frame allocates nothing there; the book takes a row only when it first
+sees it. A row with two fields counts as a row with a control after its
+field. The visible changes are listed in points 6 and 7. Dropping the `width` argument
 of `text_row` touches its 17 callers; a later slice can do it. In a narrow
 pane a field and the controls after it can need more than the column: the
 kit row clips the last control (in the right-to-left row the overflow ran
