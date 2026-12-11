@@ -9,14 +9,21 @@
   post it ran.
 - **Dropped:** a dialect flag inside `ParseOptions` (the RS-274 options do not apply to Klartext);
   a second entry point `check_klartext` (two entry points drift).
-- **Cost to change:** one field; every `CheckInput` is built in one test helper today.
+- **Cost to change:** one field; `CheckInput` is built in two test helpers today
+  (`crates/gcode/tests/readback/main.rs` `Case::input`, `crates/app/tests/klartext_builtin/readback.rs`
+  `readback`).
 
 ### `M140 MB MAX` is a machine-frame retract
 - **Decided:** the read-back trace marks a rapid on an `M140 MB MAX` line as a machine-frame rapid,
   as a `G28` / `G53` rapid is in RS-274: no rule judges it, the next move has an unknown start,
   and Z is unknown (at the machine's reference height) until a block states it. When the caller
-  states no traverse end, read-back gives the reader `READBACK_TRAVERSE_END_Z` (100 m), a Z that
-  no rule uses. `M140 MB <distance>` stays an ordinary work-frame rapid.
+  states no traverse end, read-back gives the reader `READBACK_TRAVERSE_END_Z` (`1.0e5` mm,
+  `crates/gcode/src/readback/check.rs`), a Z that no rule uses (pinned by
+  `after_m140_mb_max_z_is_unknown_so_no_rule_judges_the_assumed_height` and
+  `a_cut_after_m140_mb_max_that_states_no_z_does_not_pass`). A rapid after the retract that states
+  no Z is not judged and gives no "not checked" reason: this is the rule that RS-274 read-back
+  already applies after a `G28` return of Z (`rules_motion.rs`, the arm for an unknown Z at the
+  reference height). The end of the traverse range is above the part, as the reference height is. `M140 MB <distance>` stays an ordinary work-frame rapid.
 - **Why:** the end of the traverse range is a machine position. Its work-frame Z depends on the
   preset and the tool length, which the program does not state. The plain reader keeps its
   refusal without `tool_axis_max_z`: a simulation must not show a guessed height.
@@ -39,8 +46,9 @@
 - **Cost to change:** one function, `klartext_written_axes`.
 
 ### A Klartext cycle call is held to the planned cycle kind
-- **Decided:** a move on a `CYCL CALL` or `M99` line carries the last `CYCL DEF` number of 200 or
-  above. Drill and spot: 200 or 203. Peck: 203 or 205. Deep: 200, 203 or 205. Rigid tap: 207, or
+- **Decided:** a move on a `CYCL CALL` or `M99` line carries the number of the last `CYCL DEF` of
+  a machining cycle (200, 203, 205, 206, 207; `CALLED_CYCLES` in `trace_klartext.rs`). A
+  `CYCL DEF 247` preset between a definition and its call does not replace the called cycle. Drill and spot: 200 or 203. Peck: 203 or 205. Deep: 200, 203 or 205. Rigid tap: 207, or
   206 (a floating holder, as the post writes it with `TappingMode` floating). Floating tap: 206.
   Bore, back-bore, ream and fine bore: no Klartext cycle (the reader reads none). Cycle 206 taps in
   the spindle direction, so a planned right-hand tap with 206 needs M3; cycle 207 turns the spindle
@@ -52,7 +60,8 @@
   RS-274. Only the kind of cycle was not compared.
 - **Dropped:** comparing the peck count (plan-match judges a hole by its column and lowest Z for
   every dialect).
-- **Cost to change:** one table, `klartext_cycles`.
+- **Cost to change:** one table, `klartext_cycles`. Each arm has a test in
+  `crates/gcode/tests/readback/klartext.rs` (`a_planned_*`).
 
 ### TOOL CALL n states length offset n
 - **Decided:** the Klartext reader sets the section's length offset to the tool number of
@@ -64,12 +73,15 @@
 - **Cost to change:** one line in `blocks.rs`.
 
 ### The sweep runs in the app suites, on the catalog
-- **Decided:** each milling catalog case is mounted on the qualified Picomax with the Klartext
+- **Decided:** each milling catalog case (`2d/*`, `3d/*`, `probing/probe-face`; not
+  `2d/adaptive-pocket`, whose regeneration is a heavy-lane case) is mounted on the qualified Picomax with the Klartext
   post, regenerated and posted. A posted program must read back whole and pass `readable`,
   `plan-match` and `coverage`; a case that the post refuses must be listed with a part of its
   refusal text. The plan comes from each operation's cached CL path, in the WCS frame; clearance
   and retract are the highest planned rapid; no stock is stated (`rapid-in-stock` is not judged
-  in the sweep; it is judged in the gcode read-back suite).
+  in the sweep; it is judged in the gcode read-back suite). A tool faster than the Picomax spindle
+  (`MAX_RPM` = 9000 in `klartext_readback.rs`, from `spindle.max_speed` of
+  `assets/machines/fehlmann-picomax55.mch`) is set to it, as the post's limit refusal asks.
 - **Why:** a test needs the post and the plan of the same job: only the app has both. The post
   golden inputs are post streams, not CL paths, so they cannot plan.
 - **Dropped:** adding Klartext to the byte-exact conformance goldens (the Picomax needs a named

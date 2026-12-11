@@ -235,7 +235,7 @@ fn drill_as(kind: &str, cycle: u16) -> Case {
         }
     }
     let cl = GOLDEN_DRILL_CL.replace("CYCLE Drill", &format!("CYCLE {kind}"));
-    assert_ne!(cl, GOLDEN_DRILL_CL, "the plan kind changed");
+    assert!(kind == "Drill" || cl != GOLDEN_DRILL_CL, "the plan kind changed");
     klartext(&text, &cl, "Drill1", 4)
 }
 
