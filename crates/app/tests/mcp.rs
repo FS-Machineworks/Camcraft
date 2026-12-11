@@ -20,6 +20,9 @@
 mod common;
 #[path = "mcp/tips.rs"]
 mod tips;
+// #6539: the machine table and face-count readouts say what they hold.
+#[path = "mcp/table_readouts.rs"]
+mod table_readouts;
 // #1511: stock soft-jaw presets, by command, MCP and script.
 #[path = "mcp/soft_jaw_presets.rs"]
 mod soft_jaw_presets;
