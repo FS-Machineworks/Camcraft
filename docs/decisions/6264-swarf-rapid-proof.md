@@ -149,6 +149,13 @@
    moves to `center_cut_multiaxis/swarf.rs` (a module of the same test
    binary, not a new test target); the stack constant of `pivot5d.rs`
    moves to `pivot5d/swarf_tube.rs`.
+12. The broad-phase gap from the swept box to a facet box is computed
+   with `hypot`, not as the root of a sum of squares, and a gap that is
+   not finite fails closed (review of PR #6282 at 14f8e012d). A finite
+   gap past about 1e154 squared to infinity, and the skip `g >= need`
+   read that as clear. Dropped: a check of the squared sum alone (it
+   fails closed but also refuses each large, finite, clear gap that
+   `hypot` reads exactly).
 
 **Why.** On the open tube a rapid under the pose [1 0 0] passed the tube
 end with its column through the wall, and the link swings turned the

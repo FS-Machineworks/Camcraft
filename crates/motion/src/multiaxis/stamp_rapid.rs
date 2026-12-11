@@ -253,10 +253,23 @@ impl Zono {
                 }
             }
         }
-        let gap = |bx: &[f64; 6]| (0..3).map(|i| (bx[i] - hi[i]).max(lo[i] - bx[i + 3]).max(0.0).powi(2)).sum::<f64>().sqrt();
+        // The box gap by `hypot`, not a sum of squares: a finite gap past
+        // 1e154 squares to infinity, which read as clear (#6282). A NaN
+        // side or a gap that is not finite fails closed.
+        let gap = |bx: &[f64; 6]| {
+            let mut d = [0.0f64; 3];
+            for (i, di) in d.iter_mut().enumerate() {
+                let (a, b) = (bx[i] - hi[i], lo[i] - bx[i + 3]);
+                if a.is_nan() || b.is_nan() {
+                    return f64::NAN;
+                }
+                *di = a.max(b).max(0.0);
+            }
+            d[0].hypot(d[1]).hypot(d[2])
+        };
         for (f, bx) in mesh.facets.iter().zip(mesh.boxes) {
             let g = gap(bx);
-            if g.is_nan() {
+            if !g.is_finite() {
                 return false;
             }
             if g >= need {

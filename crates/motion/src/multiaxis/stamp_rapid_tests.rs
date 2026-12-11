@@ -232,6 +232,21 @@ fn a_bad_input_is_not_proved() {
 }
 
 #[test]
+fn a_finite_gap_too_large_to_square_is_not_read_as_clear() {
+    // A turn 1e155 over the block with a tool that reaches 1.5e155: the
+    // gap squares to infinity, and must not read as clear (#6282).
+    let f = block();
+    let b = boxes(&f);
+    let mesh = Mesh::new(&f, &b);
+    let long = Shank { flute_len: 1.5e155, ..STACK };
+    let back = [0.0, -1.0, 0.0];
+    let at = |z: f64| Motion { tip0: p(5.0, 0.0, 2.5 + z), a0: LYING, tip1: p(5.0, 0.0, 2.5 + z), a1: back };
+    assert_eq!(rapid_proved(at(1e155), R, TOL, &long, &mesh), Sweep::Unproved);
+    // Beyond that reach, the same turn is proved: the gap is still read.
+    assert_eq!(rapid_proved(at(2e155), R, TOL, &long, &mesh), Sweep::Clear);
+}
+
+#[test]
 fn the_guard_refuses_the_dogleg_rapid_by_name() {
     let f = block();
     let mut high = Move::new(MoveKind::Rapid, p(0.0, -20.0, 30.0), p(0.0, -20.0, 10.0), None);
