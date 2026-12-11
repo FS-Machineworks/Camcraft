@@ -133,6 +133,17 @@ fn a_restated_bit_identical_pose_is_held_and_keeps_its_joints() {
     let path = Toolpath::new(vec![high, down]);
     assert_eq!(lift_turns(&path, &f, R, &STACK).1, 0);
     assert!(guard_between(&path, &f, R, TOL, &STACK).is_ok());
-    // A signed zero is another bit pattern: it is not read as held.
+    // A signed zero is another bit pattern (under a tool pointing down
+    // its sign picks B 180 or B -180): it is not read as held.
     assert!(!same_pose([0.0, 1.0, 0.0], [-0.0, 1.0, 0.0]));
+    // Neither is the float dust of a pose computed twice (the five-axis
+    // catalog example has one such rapid): it lifts like each turn.
+    let near = [Triangle::new(p(0.0, 5.0, -3.0), p(1.0, 5.0, -3.0), p(0.0, 6.0, -3.0))];
+    let mut a = Move::new(MoveKind::Rapid, p(0.0, 0.0, 100.0), p(0.0, 0.0, 100.0), None);
+    a.axis = Some([1.0, -1e-17, 0.0]);
+    let mut b = Move::new(MoveKind::Rapid, p(0.0, 0.0, 100.0), to, None);
+    b.axis = Some([1.0, 0.0, 0.0]);
+    let (lifted, n) = lift_turns(&Toolpath::new(vec![a, b]), &near, R, &STACK);
+    assert_eq!(n, 1);
+    assert!(guard_between(&lifted, &near, R, TOL, &STACK).is_ok());
 }

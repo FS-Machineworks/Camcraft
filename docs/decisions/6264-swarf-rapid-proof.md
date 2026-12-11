@@ -16,15 +16,15 @@
    dogleg order are such paths, so the tip stays in the axis-aligned box
    of the two move ends. No machine setting says if G0 is straight or a
    dogleg, so the model covers both.
-3. A held pose (a turn under 1e-6 rad): the union of the flute columns of
+3. A held pose (the rapid ends on the bit-identical axis it starts on,
+   item 10): the union of the flute columns of
    all tips in the box is a zonotope (the box plus the column segment).
    The proof is exact, not sampled: a facet vertex in the zonotope fails,
    and the exact triangle-triangle distance of `stamp_sweep` reads the 24
    parallelograms that hold its boundary (6 box faces at each end of the
    segment, 12 box edges swept along it). The floor is `r - tol` (less
    the 0.1 micron slack of #6232), the floor of a cut: a rapid that leaves
-   a contact starts at the cut's own tolerance. A residual turn under
-   1e-6 rad adds its lever to the floor.
+   a contact starts at the cut's own tolerance.
 4. A pose turn (review of PR #6282): the axis path between two poses is
    the machine's. Its rotary joints can swing the axis through a
    downward direction between two upward poses while tool-tip control
@@ -90,14 +90,65 @@
    contract: a lifted swing keeps its pivot, since both ends rise by one
    height and the rise restates the held pose; and
    `swarf_pose_continuity` with its link ratchets). The five-axis
-   catalog example's swarf op lifts 16 turns to Z 169.01 (its part's
-   top plus the reach of its BN-0600 stack), and still verifies clean;
+   catalog example's swarf op lifts 16 turns (item 10) to Z 169.01 or
+   over it (its part's top plus the reach of its BN-0600 stack; both
+   ends of a turn rise by one height), and still verifies clean;
    its `.nc` and `.camproj` are regenerated with `build.camscript`.
 9. The swarf stamp salt (`stamp_swarf::salt`) gets a third era after
    #6021 and #6232:
    `swarf-ruled-flank-6021+between-ends-6232+rapid-reach-6264`: a swarf cache saved by a
    build without the lift (its turns not lifted) reads Stale, and the
    post refuses it until the op is generated again.
+10. A held pose is the same bits, not an angle under an epsilon (second
+   review of PR #6282 at 30fc74b51). The head before read a turn under
+   1e-6 rad as held. Two such axes can round to two 0.001 deg angle
+   words on the two sides of a joint branch: on the shipped tilt head
+   (A about X carries B about Y, each -120..120) the joint rule of
+   `cl::tilt_chain` keeps the branch nearest the held joints until its
+   A word leaves the travel at 120.001, then takes the other solution,
+   A 180 deg and B 50 deg away. A rapid is no cut, so the rule's
+   continuous-branch refusal does not apply to it. The plan knows no
+   joint and no travel, so it cannot tell which close pairs are such
+   pairs. `stamp_rapid::same_pose` therefore reads a rapid as held only
+   when each component of the two axes has the same bits (a move that
+   states no pose holds the pose before it, and reads as held). Then each
+   pure reading of the axis - the setup's turn, the angle words, and the
+   joint solution chosen from the held joints, which is the solution
+   already held - is the same, across the word's rounding and the
+   travel limits. Each other rapid is a turn (item 4): proved by the
+   tool's reach, lifted by `lift_turns` (item 5, the same test), or
+   refused by name. A turn under 0.05 deg is refused with its own text
+   ("restates its pose on an axis that is not the one it holds ... two
+   rotary joint branches"), since "pose turn 0.0 deg" alone would not
+   say why. Pinned by
+   `stamp_rapid::branch_tests::a_rapid_across_a_rotary_branch_is_a_turn_however_small`
+   (the pair is found by walking the head's A joint over +120 with
+   `cl::tilt_chain::Chain::solve`; the axes differ by under 1e-6 rad,
+   the A joint by over 179 deg; a facet on the shank's column half way
+   through the joint move, 2.8 mm off both end columns; red on
+   30fc74b51, where the rapid read `Clear`) and
+   `a_restated_bit_identical_pose_is_held_and_keeps_its_joints` (the
+   control: the same axis again commands the joints held, and the
+   held-column proof still stands, a signed zero and the float dust
+   of a pose computed twice are not held).
+   What moved: the blade, the tube and the guide paths do not change
+   (their tests and counts are as before). The five-axis catalog
+   example gains one lift (its note reads 16 lifted turns, 15 before):
+   the rapid to the raster line at Y -5.485 restates the lying pose
+   [1 0 0] with float dust in Y (under the project file's six
+   decimals), so it now rises to Z 169.01 and comes down again with no
+   rotary word between (`five-axis.nc` gains two lines; the case is
+   regenerated with `build.camscript`). The lift is air time, and it is
+   the safe reading: the plan cannot show that the dust stays on one
+   side of a word's rounding edge. The stamp salt of item 9 does not
+   change: its third era is on no released build and not on main, so
+   no cache of that era exists outside the builds of this PR's heads.
+11. No over-length file grows (the same review): the Swarf arm of
+   `generate.rs` reads `shank_of(&tool)` at its two calls (the file is
+   main's length); the Swarf entry test of `center_cut_multiaxis.rs`
+   moves to `center_cut_multiaxis/swarf.rs` (a module of the same test
+   binary, not a new test target); the stack constant of `pivot5d.rs`
+   moves to `pivot5d/swarf_tube.rs`.
 
 **Why.** On the open tube a rapid under the pose [1 0 0] passed the tube
 end with its column through the wall, and the link swings turned the
@@ -125,7 +176,33 @@ compare that height with the machine's Z travel or with the clearance
 plane. A tall stack on a tall part can ask for a lift above the travel;
 this PR adds no check for it (review of PR #6282 at e32a61e8e).
 
+The held-pose rule of item 10 rests on the one joint rule of
+`cl::tilt_chain`: the same angle words with the solution held give that
+solution again. A post that solved its joints by another rule, or that
+forgot its held joints between two moves of one operation, is not
+covered by it; the shipped posts, the machine check and the replay all
+call that one rule. The pinning test reads the rule, not a posted
+program or a machine.
+
 **Considered and dropped.**
+
+- A smaller epsilon for the held pose, or a held pose read from equal
+  0.001 deg angle words in the plan: the plan does not know the setup's
+  turn that the post applies before it rounds, so equal words in the
+  plan frame need not be equal words in the post.
+- Solving the joints in the plan for the shipped machines: the plan has
+  no machine (the item below on the machine's own joints).
+- Restating the held pose's bits on a rapid whose stated axis is within
+  an epsilon of it, so that it holds and the next cut takes the hair
+  turn (the post refuses a cut across a joint branch by name): it puts
+  a pose change on an air-to-cut move, against the approach law of
+  `pivot5d` (a pose changes before the descent), for the sake of one
+  lift on the catalog example. A generator that restates one ruling's
+  pose with the same bits would remove such lifts at their source; that
+  is a follow-up, not this fix.
+- Unsigning the zeros of each stated axis before the lift: built and
+  measured; the catalog's rapid differs by float dust, not by a zero's
+  sign, so it changed nothing.
 
 - The ball on the diameter of the two ends (Thales) as the tip's set:
   it covers a dogleg in any frame, but it also refuses each exit rise

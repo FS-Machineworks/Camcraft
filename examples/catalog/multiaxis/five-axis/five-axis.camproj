@@ -176,7 +176,7 @@
             "shank_avoid": false
           }
         },
-        "stamp": 17122580990480681457,
+        "stamp": 3488126411379707118,
         "cache": {
           "moves": [
             {
@@ -16175,7 +16175,7 @@
             "shank_avoid": false
           }
         },
-        "stamp": 3459661244369975997,
+        "stamp": 1075462634923913783,
         "cache": {
           "moves": [
             {
@@ -44532,6 +44532,42 @@
               "to": [
                 20.999999,
                 -5.485281,
+                169.01
+              ],
+              "axis": [
+                1.0,
+                -0.0,
+                0.0
+              ]
+            },
+            {
+              "kind": "rapid",
+              "from": [
+                20.999999,
+                -5.485281,
+                169.01
+              ],
+              "to": [
+                20.999999,
+                -5.485281,
+                169.01
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "kind": "rapid",
+              "from": [
+                20.999999,
+                -5.485281,
+                169.01
+              ],
+              "to": [
+                20.999999,
+                -5.485281,
                 28.0
               ],
               "axis": [
@@ -67390,14 +67426,14 @@
           "warnings": [
             {
               "scallop": {
-                "at": 291,
+                "at": 293,
                 "mm": 0.14245770146735914,
                 "gate_mm": 0.123437501
               }
             }
           ],
           "notes": [
-            "swarf: 15 rapid pose turn(s) lifted over the part by the tool's reach",
+            "swarf: 16 rapid pose turn(s) lifted over the part by the tool's reach",
             "swarf: 14 pose hand-off(s) past 30 deg linked through air along the contact normal"
           ]
         }
