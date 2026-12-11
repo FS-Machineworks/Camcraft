@@ -6,7 +6,7 @@
 
 use super::earcut::{self, P2};
 use super::loops::{unit, Thr};
-use super::{PlugCause, PlugError, PLUG_CIRCLE_CLEARANCE_MM, PLUG_MAX_FACE_VERTICES};
+use super::{PlugCause, PlugError, PLUG_CIRCLE_CLEARANCE_MM};
 use crate::geometry::Point3;
 
 /// One boundary loop of an end face: vertex ids along the facet winding,
@@ -18,10 +18,10 @@ pub(crate) struct FaceLoop {
 
 /// Fill one end face of outward normal `n`; returns triangles of vertex ids
 /// wound along `n`. `id` names the thread in a refusal of the whole face.
-pub(crate) fn fill(pos: &[Point3], n: Point3, mut loops: Vec<FaceLoop>, set: &[Thr<'_>], id: u32) -> Result<Vec<[usize; 3]>, PlugError> {
+pub(crate) fn fill(pos: &[Point3], n: Point3, mut loops: Vec<FaceLoop>, set: &[Thr<'_>], id: u32, max_vertices: usize) -> Result<Vec<[usize; 3]>, PlugError> {
     let refuse = |c: PlugCause| PlugError::of(id, c);
     let total: usize = loops.iter().map(|l| l.ids.len()).sum();
-    if total > PLUG_MAX_FACE_VERTICES {
+    if total > max_vertices {
         return Err(refuse(PlugCause::FaceTooLarge));
     }
     let seed = if n.x.abs() < 0.9 { Point3::new(1.0, 0.0, 0.0) } else { Point3::new(0.0, 1.0, 0.0) };
@@ -86,3 +86,7 @@ pub(crate) fn fill(pos: &[Point3], n: Point3, mut loops: Vec<FaceLoop>, set: &[T
     }
     Ok(out)
 }
+
+#[cfg(test)]
+#[path = "fill_tests.rs"]
+mod tests;

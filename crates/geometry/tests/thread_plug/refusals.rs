@@ -2,7 +2,7 @@
 //! feature, unverified finds, bad numbers and degenerate input. A refusal
 //! never changes the input and never panics.
 
-use camcraft_geometry::geometry::{Point3, Triangle};
+use camcraft_geometry::geometry::{cube, Point3, Triangle};
 use camcraft_geometry::thread_plug::{from_find, plug, PlugCause, PlugOptions, PlugThread};
 use camcraft_kernel::thread_detect::{EndKind, ThreadCause, ThreadFind};
 
@@ -117,7 +117,7 @@ fn bad_numbers_are_refused_by_name() {
         edit(&mut t);
         assert_eq!(plug_cause(&orig, &[t]), want);
     }
-    let bad = PlugOptions { chord_mm: 0.0 };
+    let bad = PlugOptions { chord_mm: 0.0, ..PlugOptions::default() };
     assert_eq!(plug(&orig, std::slice::from_ref(&base), bad).expect_err("chord").cause, PlugCause::BadNumber("chord tolerance"));
     let mut twin = base.clone();
     assert_eq!(plug_cause(&orig, &[base.clone(), twin.clone()]), PlugCause::DuplicateId);
@@ -186,4 +186,81 @@ fn jittered_and_dropped_facets_never_panic() {
             assert_watertight(&out.facets);
         }
     }
+}
+
+#[test]
+fn an_end_face_over_the_vertex_limit_is_refused() {
+    let (m, f) = m8();
+    let t = plug_thread(&m, &f, 1, 3.4);
+    let small = PlugOptions { max_face_vertices: 10, ..PlugOptions::default() };
+    assert_eq!(plug(&facets(&m), &[t], small).expect_err("refused").cause, PlugCause::FaceTooLarge);
+}
+
+#[test]
+fn an_end_loop_off_the_crest_root_band_is_missing() {
+    // The stated crest is 0.07 mm over the modeled one: the end loop does
+    // not lie in the stated band.
+    let (m, f) = m8();
+    let mut t = plug_thread(&m, &f, 1, 3.4);
+    t.crest_radius = 3.39;
+    assert_eq!(plug_cause(&facets(&m), &[t]), PlugCause::EndLoopMissing);
+}
+
+#[test]
+fn thread_facets_without_an_end_loop_are_missing_their_ends() {
+    // The "thread" is a closed cube beside the tube: no end loop meets it.
+    let (m, f) = m8();
+    let mut orig = facets(&m);
+    let first = orig.len();
+    orig.extend(cube(Point3::new(20.0, 20.0, 20.0), Point3::new(21.0, 21.0, 21.0)).facets.iter().copied());
+    let mut t = plug_thread(&m, &f, 1, 3.4);
+    t.thread_facets = (first..orig.len()).collect();
+    assert_eq!(plug_cause(&orig, &[t]), PlugCause::EndLoopMissing);
+}
+
+#[test]
+fn two_end_loops_at_one_end_are_ambiguous() {
+    // A wrong extent: both end loops are nearer the bottom.
+    let (m, f) = m8();
+    let mut t = plug_thread(&m, &f, 1, 3.4);
+    t.top = t.bottom + 1000.0;
+    assert_eq!(plug_cause(&facets(&m), &[t]), PlugCause::EndLoopAmbiguous);
+}
+
+#[test]
+fn an_end_face_with_a_pinch_vertex_is_refused() {
+    // Leave out one end facet that touches the thread loop at one vertex
+    // only: the end face boundary then passes that vertex twice.
+    let (m, f) = m8();
+    let orig = facets(&m);
+    let mut t = plug_thread(&m, &f, 1, 3.4);
+    let r = |p: Point3| (p.x * p.x + p.y * p.y).sqrt();
+    let notch = t
+        .end_facets
+        .iter()
+        .position(|&i| [orig[i].a, orig[i].b, orig[i].c].iter().filter(|&&p| r(p) < 4.0 + 1e-6).count() == 1)
+        .expect("an end facet with one vertex on the thread loop");
+    t.end_facets.remove(notch);
+    assert_eq!(plug_cause(&orig, &[t]), PlugCause::PinchVertex);
+}
+
+#[test]
+fn a_pitch_and_a_chord_over_their_caps_are_refused() {
+    let (m, f) = m8();
+    let orig = facets(&m);
+    let mut t = plug_thread(&m, &f, 1, 3.4);
+    let wide = PlugOptions { chord_mm: 0.2, ..PlugOptions::default() };
+    assert_eq!(plug(&orig, std::slice::from_ref(&t), wide).expect_err("chord").cause, PlugCause::BadNumber("chord tolerance"));
+    t.pitch = 11.0;
+    assert_eq!(plug_cause(&orig, &[t]), PlugCause::BadNumber("profile"));
+}
+
+#[test]
+fn a_non_finite_volume_window_is_refused() {
+    // A huge root radius overflows the analytic volume: never a pass.
+    let (m, f) = m8();
+    let mut t = plug_thread(&m, &f, 1, 3.4);
+    t.root_radius = 1e110;
+    let err = plug(&facets(&m), &[t], PlugOptions::default()).expect_err("refused");
+    assert!(matches!(err.cause, PlugCause::PostVolume { .. }), "{err}");
 }

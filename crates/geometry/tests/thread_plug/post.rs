@@ -87,3 +87,13 @@ fn a_sliver_facet_refuses() {
     out.facets.extend([Triangle::new(p, q, r), Triangle::new(p, r, q)]);
     assert_eq!(cause(&orig, &t, &out), PlugCause::PostDegenerate);
 }
+
+#[test]
+fn a_map_that_is_not_one_to_one_breaks_locality() {
+    // One kept facet is left out of the map: the map no longer covers the
+    // kept facets one to one.
+    let (orig, t, mut out) = setup();
+    let i = out.map.iter().position(|m| m.is_some()).expect("a kept facet");
+    out.map[i] = None;
+    assert_eq!(cause(&orig, &t, &out), PlugCause::PostLocality);
+}

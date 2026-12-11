@@ -34,8 +34,14 @@ pub const PLUG_MIN_SEGMENTS: usize = 12;
 pub const PLUG_MAX_SEGMENTS: usize = 1024;
 /// The relative part of the volume window (plan 6.6: 2 %).
 pub const PLUG_VOLUME_REL_TOL: f64 = 0.02;
-/// Most boundary vertices of one end face that the fill takes.
+/// Default of the most boundary vertices of one end face that the fill
+/// takes (the fill is quadratic in them).
 pub const PLUG_MAX_FACE_VERTICES: usize = 8192;
+/// The largest chord the options take: the chord widens the radius check
+/// and the volume window, so a large one would weaken both.
+pub const PLUG_MAX_CHORD_MM: f64 = 0.1;
+/// The largest pitch a plug thread takes (ISO 261 ends at 6 mm).
+pub const PLUG_MAX_PITCH_MM: f64 = 10.0;
 /// The bounding box of the result may move by this much at most.
 pub const PLUG_BOUNDS_TOL_MM: f64 = 1e-9;
 /// A new facet must have at least this area (no sliver, no zero area).
@@ -71,13 +77,16 @@ pub struct PlugThread {
 /// Options of one plug run.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlugOptions {
-    /// The largest distance of a bore polygon side from the true circle.
+    /// The largest distance of a bore polygon side from the true circle,
+    /// over 0 and at most `PLUG_MAX_CHORD_MM`.
     pub chord_mm: f64,
+    /// The most boundary vertices of one end face that the fill takes.
+    pub max_face_vertices: usize,
 }
 
 impl Default for PlugOptions {
     fn default() -> Self {
-        PlugOptions { chord_mm: PLUG_DEFAULT_CHORD_MM }
+        PlugOptions { chord_mm: PLUG_DEFAULT_CHORD_MM, max_face_vertices: PLUG_MAX_FACE_VERTICES }
     }
 }
 

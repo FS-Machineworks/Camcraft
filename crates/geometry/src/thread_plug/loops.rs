@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashSet};
 use super::fill::{self, FaceLoop};
 use super::topo::Topo;
 use super::{bore_segments, PlugCause, PlugError, PlugOptions, PlugThread, Plugged};
-use super::{PLUG_END_SQUARE_DEG, PLUG_PLANE_TOL_MM, PLUG_RADIUS_TOL_MM};
+use super::{PLUG_END_SQUARE_DEG, PLUG_MAX_CHORD_MM, PLUG_MAX_PITCH_MM, PLUG_PLANE_TOL_MM, PLUG_RADIUS_TOL_MM};
 use crate::geometry::{Point3, Triangle};
 
 pub(crate) fn add(p: Point3, q: Point3) -> Point3 {
@@ -52,7 +52,7 @@ fn finite(x: f64, what: &'static str, id: u32) -> Result<f64, PlugError> {
 
 /// Check each thread of the sorted set; refuse the first bad one.
 pub(crate) fn validate<'a>(original: &[Triangle], set: &[&'a PlugThread], opts: PlugOptions) -> Result<Vec<Thr<'a>>, PlugError> {
-    if !(opts.chord_mm.is_finite() && opts.chord_mm > 0.0) {
+    if !(opts.chord_mm.is_finite() && opts.chord_mm > 0.0 && opts.chord_mm <= PLUG_MAX_CHORD_MM) {
         return Err(PlugError::all(PlugCause::BadNumber("chord tolerance")));
     }
     let mut out: Vec<Thr<'a>> = Vec::with_capacity(set.len());
@@ -77,7 +77,7 @@ pub(crate) fn validate<'a>(original: &[Triangle], set: &[&'a PlugThread], opts: 
         if !(rc > 0.0 && rr > rc) {
             return Err(PlugError::of(id, PlugCause::BadNumber("radii")));
         }
-        if !(p > 0.0 && wr >= 0.0 && wc >= 0.0 && wr + wc < p) {
+        if !(p > 0.0 && p <= PLUG_MAX_PITCH_MM && wr >= 0.0 && wc >= 0.0 && wr + wc < p) {
             return Err(PlugError::of(id, PlugCause::BadNumber("profile")));
         }
         if rb < rc - PLUG_RADIUS_TOL_MM {
@@ -122,7 +122,7 @@ pub(crate) fn validate<'a>(original: &[Triangle], set: &[&'a PlugThread], opts: 
 }
 
 /// Build the plugged facets (post-conditions not yet run).
-pub(crate) fn build(original: &[Triangle], topo: &Topo, set: &[Thr<'_>], _opts: PlugOptions) -> Result<Plugged, PlugError> {
+pub(crate) fn build(original: &[Triangle], topo: &Topo, set: &[Thr<'_>], opts: PlugOptions) -> Result<Plugged, PlugError> {
     let thread_of = |f: usize| set.iter().position(|t| t.facets.contains(&f));
     let ends: HashSet<usize> = set.iter().flat_map(|t| t.t.end_facets.iter().copied()).collect();
     let nb = |f: usize, k: usize| -> Result<usize, PlugError> {
@@ -181,6 +181,11 @@ pub(crate) fn build(original: &[Triangle], topo: &Topo, set: &[Thr<'_>], _opts: 
                 let g = topo.edge.get(&(lp[(k + 1) % lp.len()], lp[k])).copied().ok_or(PlugError::of(id, PlugCause::InputNotClosed))?;
                 match thread_of(g) {
                     Some(i) if hit.is_none_or(|h| h == i) => hit = Some(i),
+                    // Guard, not reachable: two threads on one loop meet at a
+                    // loop vertex; without a pinch (refused above) the facets
+                    // around it outside the face form one edge-connected fan,
+                    // so a thread facet would border a foreign facet, which
+                    // the cut-by-feature check refuses first.
                     Some(i) => return Err(PlugError::of(set[i].t.id, PlugCause::EndLoopAmbiguous)),
                     None => other = true,
                 }
@@ -253,7 +258,7 @@ pub(crate) fn build(original: &[Triangle], topo: &Topo, set: &[Thr<'_>], _opts: 
                 None => face_loops.push(FaceLoop { ids: lp.clone(), circle: None }),
             }
         }
-        for [a, b, c] in fill::fill(&pos, *n, face_loops, set, id)? {
+        for [a, b, c] in fill::fill(&pos, *n, face_loops, set, id, opts.max_face_vertices)? {
             new_facets.push(Triangle::new(pos[a], pos[b], pos[c]));
         }
     }
@@ -336,6 +341,9 @@ fn boundary_loops(topo: &Topo, members: &[usize], group: &BTreeMap<usize, usize>
         let mut lp = Vec::new();
         let mut v = start;
         loop {
+            // Guard, not reachable: the boundary of a facet set is a cycle,
+            // so each vertex has as many boundary edges in as out; with at
+            // most one out (checked above) every walk closes on its start.
             if !seen.insert(v) || lp.len() > next.len() {
                 return Err(PlugError::of(id, PlugCause::PinchVertex));
             }

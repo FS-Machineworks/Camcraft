@@ -39,7 +39,26 @@ drop commands, the callout record and the snapshot are slice S6a.
   facet under the minimum area; no new
   vertex inside a bore radius minus the chord, inside the extent; each
   kept facet bit-identical; the bounding box unchanged; the volume change
-  inside its window. `verify` runs the same checks on a given result.
+  inside its window. `verify` runs the same checks on a given result, and
+  also checks that the map is one to one onto the kept facets, in order.
+- The volume post-condition refuses a non-finite change, expected value
+  or window: a NaN or an infinity would make the comparison false and the
+  check pass silently. Validation caps the pitch at `PLUG_MAX_PITCH_MM`
+  and the chord at `PLUG_MAX_CHORD_MM`, because the chord widens both the
+  radius check and the volume window.
+- Four refusal guards cannot be reached from a closed input that passed
+  the earlier checks. They stay as refusals (never a panic), each with its
+  proof in a code comment:
+  - a loop that meets two threads (`EndLoopAmbiguous`): at a loop vertex
+    without a pinch, the facets outside the face form one edge-connected
+    fan, so a thread facet would border a foreign facet, which the
+    cut-by-feature check refuses first;
+  - a boundary walk that does not close (`PinchVertex`, `FillFailed`): the
+    boundary of a facet set is a cycle, so each vertex has as many boundary
+    edges in as out, and with at most one out every walk closes;
+  - in the fill, a zero normal, a flat loop and a hole without an outer
+    loop (`FillFailed`) cannot come from a flat end face that passed the
+    plane check. Unit pins reach them with hand-made loops.
 - The volume window is `2 % x |expected| + sum(2 pi x root radius x
   length x chord)`. The expected net change is exact for a screw-symmetric
   thread between two planes square to its axis (Pappus over one full
@@ -63,7 +82,9 @@ with its pins.
 | `PLUG_DEFAULT_CHORD_MM` | 0.01 mm | default chord of the bore polygon; S6a passes the chord of the import |
 | `PLUG_MIN_SEGMENTS`, `PLUG_MAX_SEGMENTS` | 12, 1024 | sides of a bore polygon |
 | `PLUG_VOLUME_REL_TOL` | 2 % | relative part of the volume window (plan 6.6) |
-| `PLUG_MAX_FACE_VERTICES` | 8192 | boundary vertices of one end face that the fill takes; a larger face refuses (the fill is quadratic) |
+| `PLUG_MAX_FACE_VERTICES` | 8192 | default of `PlugOptions::max_face_vertices`: boundary vertices of one end face that the fill takes; a larger face refuses (the fill is quadratic) |
+| `PLUG_MAX_CHORD_MM` | 0.1 mm | the largest chord the options take; at the cap, the shell of the volume window is about 2.5 mm3 per mm of thread length on an M8 |
+| `PLUG_MAX_PITCH_MM` | 10 mm | the largest pitch a plug thread takes (ISO 261 ends at 6 mm); a value that still overflows the analytic volume is refused by the finite check |
 | `PLUG_BOUNDS_TOL_MM` | 1e-9 mm | the bounding box may move by this much |
 | `PLUG_MIN_FACET_AREA_MM2` | 1e-9 mm2 | a new facet with less area refuses (post-condition, no sliver) |
 

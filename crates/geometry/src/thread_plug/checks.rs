@@ -62,6 +62,10 @@ pub(crate) fn post(original: &[Triangle], set: &[Thr<'_>], built: &Plugged, opts
     if built.map.len() != original.len() || kept > built.facets.len() {
         return Err(fail(PlugCause::PostLocality));
     }
+    // The map is one to one onto the first `kept` facets, in order.
+    if !built.map.iter().flatten().enumerate().all(|(k, &j)| k == j) {
+        return Err(fail(PlugCause::PostLocality));
+    }
     for t in &built.facets[kept..] {
         let n = (t.b - t.a).cross(t.c - t.a);
         if n.dot(n).sqrt() <= 2.0 * PLUG_MIN_FACET_AREA_MM2 {
@@ -88,7 +92,9 @@ pub(crate) fn post(original: &[Triangle], set: &[Thr<'_>], built: &Plugged, opts
     let got = signed_volume(&built.facets, o) - signed_volume(original, o);
     let threads: Vec<&super::PlugThread> = set.iter().map(|t| t.t).collect();
     let expected: f64 = threads.iter().map(|t| expected_volume_change(t)).sum();
-    if !got.is_finite() || (got - expected).abs() > volume_window(expected, &threads, opts.chord_mm) {
+    let window = volume_window(expected, &threads, opts.chord_mm);
+    // A non-finite number would make the comparison false: refuse it.
+    if !(got.is_finite() && expected.is_finite() && window.is_finite()) || (got - expected).abs() > window {
         return Err(fail(PlugCause::PostVolume { expected, got }));
     }
     Ok(())
