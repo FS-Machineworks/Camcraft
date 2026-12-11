@@ -576,6 +576,8 @@ pub struct SetupDef {
     pub part_alignment: Option<Location>,
     pub machine: Option<MachineDef>,
     pub post: Option<PostRef>,
+    /// #6542: who chose `post` (`Default` for every earlier file with a built-in post).
+    pub post_source: crate::post_source::PostSource,
     pub relative_to: Option<String>,
     pub stock_source: Option<crate::setup_stock::StockSource>,
     pub post_options: Option<PostOptions>,
@@ -1210,6 +1212,7 @@ pub fn register_schema(world: &World) {
     world.component::<Units>();
     world.component::<MachineDef>();
     world.component::<PostRef>();
+    world.component::<crate::post_source::PostSource>();
     world.component::<PostOptions>();
     world.component::<ThemeRef>();
     world.component::<PostOptions>();

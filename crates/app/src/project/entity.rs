@@ -304,6 +304,9 @@ pub struct SetupDto {
     /// v55 (#343): the setup's own post. Absent follows the document's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post: Option<SetupPostDto>,
+    /// #6542: who chose the setup's own post; see `ProjectFile::post_source`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post_source: Option<String>,
     /// v56 (#316): the setup this one is placed relative to. Absent -
     /// every older file - links nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]

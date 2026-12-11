@@ -709,6 +709,16 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 .ok_or_else(|| corrupt(format!("unknown wcs-rotation choice {w:?}")))?,
         },
     };
+    // #6542: who chose the document's post; an unknown word is a corrupt file.
+    let doc_post_source = super::post_source_dto::read(
+        file.post_source.as_deref(),
+        &match &file.post {
+            Some(PostDto::Named(name)) => crate::schema::PostRef::Named(name.clone()),
+            Some(PostDto::File(path)) => crate::schema::PostRef::File(path.clone()),
+            None => crate::schema::PostRef::Builtin,
+        },
+    )
+    .map_err(corrupt)?;
     let mut doc_script = crate::schema::PostScriptOptions {
         by_post: file
             .post_options
@@ -830,6 +840,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // refusal is the net (`script_source` reads both, and both refuse
     // by name when gone).
     crate::posting::post_options_set(world, post_options);
+    crate::post_source::document_set(world, doc_post_source);
     crate::setup_post_options::script_document_set(world, doc_script);
     crate::posting::program_info_set(world, program);
     crate::posting::post_set(
@@ -1127,6 +1138,12 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     part_alignment,
                     machine,
                     post: sdto.post.as_ref().map(SetupPostDto::to_ref),
+                    // #6542: absent in every earlier file - a post of its own reads as a user pick.
+                    post_source: match &sdto.post {
+                        Some(p) => super::post_source_dto::read(sdto.post_source.as_deref(), &p.to_ref())
+                            .map_err(|why| corrupt(format!("setup '{}': {why}", dto.name)))?,
+                        None => crate::post_source::PostSource::Default,
+                    },
                     relative_to: sdto.relative_to.clone(),
                     stock_source,
                     post_options,

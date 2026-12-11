@@ -140,6 +140,7 @@ impl CreateSetup {
                 part_alignment: None,
                 machine: None,
                 post: None,
+                post_source: crate::post_source::PostSource::Default,
                 relative_to: None,
                 stock_source: None,
                 post_options: None,
@@ -170,6 +171,7 @@ impl CreateSetup {
                 // to a new setup - it keeps the source's machine and post.
                 machine: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.machine),
                 post: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.post),
+                post_source: datum_from.and_then(|f| setup::def_of(world, f)).map(|d| d.post_source).unwrap_or_default(),
                 // #316: a datum transfer starts in the source's frame (the
                 // transform between them is the identity) but links nothing:
                 // the clone does not follow the source's later edits.
