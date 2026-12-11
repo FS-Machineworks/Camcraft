@@ -115,6 +115,7 @@ macro_rules! klartext_case {
     };
 }
 
+klartext_case!(drill_overfeed_reads_back_as_klartext, "2d", "drill-overfeed");
 klartext_case!(edge_work_reads_back_as_klartext, "2d", "edge-work");
 klartext_case!(first_part_reads_back_as_klartext, "2d", "first-part");
 klartext_case!(hole_work_reads_back_as_klartext, "2d", "hole-work");

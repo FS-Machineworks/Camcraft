@@ -26,8 +26,9 @@ pub(crate) const fn klartext_cycle_of(code: u16) -> Option<u16> {
 /// - A rapid on an `M140 MB MAX` line is a machine-frame rapid: it goes to the end of the traverse range
 ///   of the tool axis, a machine position. The Z that the reader gives it is the caller's
 ///   assumption, so no rule judges it, and the next move has an unknown start.
-/// - A move on a `CYCL CALL` or `M99` line has the motion code of the last `CYCL DEF` cycle of
-///   200 or above; every other move has code 0 (judged by its motion only).
+/// - A move on a `CYCL CALL` or `M99` line has the motion code of the last `CYCL DEF` of a
+///   machining cycle (200, 203, 205, 206, 207); every other move has code 0 (judged by its motion
+///   only).
 /// - The unit is the unit word of the `BEGIN PGM` line.
 pub(crate) fn trace_klartext(prog: &ParsedProgram, lines: &[&str]) -> Trace {
     let mut moves = Vec::new();
@@ -78,12 +79,17 @@ pub(crate) fn tokens(src: &str) -> Vec<&str> {
     t
 }
 
-/// The number of a `CYCL DEF n` main block of a cycle of 200 or above (not `9.0`, `32.1`, ...).
+/// The machining cycles that a `CYCL CALL` or `M99` calls, as the Klartext reader reads them.
+/// `CYCL DEF 247` (preset), `9.x` (dwell) and `32.x` (tolerance) are their own forms: they do
+/// not replace the cycle that the next call runs.
+const CALLED_CYCLES: [u16; 5] = [200, 203, 205, 206, 207];
+
+/// The number of a `CYCL DEF n` block of a machining cycle in [`CALLED_CYCLES`].
 fn cycle_def(src: &str) -> Option<u16> {
     let t = tokens(src);
     let at = t.windows(2).position(|w| w.first() == Some(&"CYCL") && w.get(1) == Some(&"DEF"))?;
     let n = t.get(at.saturating_add(2))?.parse::<u16>().ok()?;
-    (n >= 200).then_some(n)
+    CALLED_CYCLES.contains(&n).then_some(n)
 }
 
 /// The line calls the active cycle: `CYCL CALL` or an `M99` word.
@@ -138,6 +144,9 @@ mod tests {
         assert_eq!(cycle_def("20 CYCL DEF 200 DRILLING ~"), Some(200));
         assert_eq!(cycle_def("21 CYCL DEF 9.0 DWELL TIME"), None);
         assert_eq!(cycle_def("22 CYCL DEF 32.1 T0.01"), None);
+        assert_eq!(cycle_def("22 CYCL DEF 247 DATUM SETTING ~"), None);
+        assert_eq!(cycle_def("22 CYCL DEF 205 UNIVERSAL PECKING ~"), Some(205));
+        assert_eq!(cycle_def("22 CYCL DEF 201 REAMING ~"), None);
         assert!(calls_cycle("23 CYCL CALL"));
         assert!(calls_cycle("24 L X+1 Y+1 R0 FMAX M99"));
         assert!(!calls_cycle("25 L X+1 ; CYCL CALL"));

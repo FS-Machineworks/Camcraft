@@ -209,3 +209,105 @@ fn the_caller_traverse_end_is_used_when_stated() {
     let case = drill().as_klartext(KlartextOptions { tool_axis_max_z: Some(200.0), ..KlartextOptions::default() });
     assert_clean(&case.run());
 }
+
+/// The drill golden with the planned cycle kind `kind` (the CL `; CYCLE` word) and the two hole
+/// definitions written as Klartext cycle `cycle` on one line each.
+fn drill_as(kind: &str, cycle: u16) -> Case {
+    let def = |d: u32| match cycle {
+        200 => format!("CYCL DEF 200 DRILLING Q200=+0 Q201=-{d} Q206=+60 Q202=+{d} Q210=+0 Q203=+0 Q204=+0 Q211=+0"),
+        203 => format!(
+            "CYCL DEF 203 UNIVERSAL DRILLING Q200=+0 Q201=-{d} Q206=+60 Q202=+{d} Q210=+0 Q203=+0 Q204=+0 Q212=+0 Q213=+0 Q205=+0 Q211=+0 Q208=+99999 Q256=+0.2"
+        ),
+        205 => format!(
+            "CYCL DEF 205 UNIVERSAL PECKING Q200=+0 Q201=-{d} Q206=+60 Q202=+{d} Q203=+0 Q204=+0 Q212=+0 Q205=+0 Q258=+0.2 Q259=+0.2 Q257=+0 Q256=+0.2 Q211=+0 Q379=+0 Q253=+750 Q208=+99999"
+        ),
+        206 => format!("CYCL DEF 206 TAPPING NEW Q200=+0 Q201=-{d} Q206=+60 Q211=+0 Q203=+0 Q204=+0"),
+        _ => format!("CYCL DEF 207 RIGID TAPPING NEW Q200=+0 Q201=-{d} Q239=+0.04 Q203=+0 Q204=+0"),
+    };
+    let lines: Vec<&str> = DRILL_H.lines().collect();
+    let mut text = String::new();
+    for (i, l) in lines.iter().enumerate() {
+        match i + 1 {
+            13 => text.push_str(&format!("11 {}\n", def(5))),
+            26 => text.push_str(&format!("16 {}\n", def(3))),
+            14..=21 | 27..=34 => {}
+            _ => text.push_str(&format!("{l}\n")),
+        }
+    }
+    let cl = GOLDEN_DRILL_CL.replace("CYCLE Drill", &format!("CYCLE {kind}"));
+    assert_ne!(cl, GOLDEN_DRILL_CL, "the plan kind changed");
+    klartext(&text, &cl, "Drill1", 4)
+}
+
+/// The findings of a case that name a cycle kind mismatch.
+fn kind_findings(case: &Case) -> Vec<String> {
+    case.run().findings.into_iter().filter(|f| f.message.contains("the plan's cycle is")).map(|f| f.message).collect()
+}
+
+#[test]
+fn a_planned_drill_or_spot_reads_as_200_or_203() {
+    for kind in ["Drill", "Spot"] {
+        for cycle in [200, 203] {
+            assert!(kind_findings(&drill_as(kind, cycle)).is_empty(), "{kind} as {cycle}");
+        }
+        assert!(!kind_findings(&drill_as(kind, 205)).is_empty(), "{kind} as 205");
+    }
+}
+
+#[test]
+fn a_planned_peck_reads_as_203_or_205_and_not_as_200() {
+    for cycle in [203, 205] {
+        assert!(kind_findings(&drill_as("Peck", cycle)).is_empty(), "Peck as {cycle}");
+    }
+    let f = kind_findings(&drill_as("Peck", 200));
+    assert!(f.iter().any(|m| m.contains("CYCL DEF 200") && m.contains("CYCL DEF 203 or CYCL DEF 205")), "{f:#?}");
+}
+
+#[test]
+fn a_planned_deep_hole_reads_as_200_203_or_205_and_not_as_a_tap() {
+    for cycle in [200, 203, 205] {
+        assert!(kind_findings(&drill_as("Deep", cycle)).is_empty(), "Deep as {cycle}");
+    }
+    let f = kind_findings(&drill_as("Deep", 206));
+    assert!(f.iter().any(|m| m.contains("CYCL DEF 206") && m.contains("CYCL DEF 200 or CYCL DEF 203 or CYCL DEF 205")), "{f:#?}");
+}
+
+#[test]
+fn a_planned_floating_tap_is_206_only_never_207() {
+    let floating = |def: &str| {
+        let cl = GOLDEN_TAP_CL.replace("CYCLE Tap", "CYCLE FloatingTap");
+        assert_ne!(cl, GOLDEN_TAP_CL, "the plan kind changed");
+        klartext(&tap_h(def, "M3"), &cl, "Tap1", 7)
+    };
+    assert!(kind_findings(&floating(TAP_206)).is_empty());
+    let f = kind_findings(&floating(TAP_207));
+    assert!(f.iter().any(|m| m.contains("CYCL DEF 207") && m.contains("FloatingTap (CYCL DEF 206)")), "{f:#?}");
+}
+
+#[test]
+fn a_planned_bore_or_ream_has_no_klartext_cycle() {
+    for kind in ["Bore", "BackBore", "Ream", "FineBore"] {
+        let f = kind_findings(&drill_as(kind, 200));
+        assert!(f.iter().any(|m| m.contains("CYCL DEF 200") && m.contains("no Klartext cycle")), "{kind}: {f:#?}");
+    }
+}
+
+#[test]
+fn after_m140_mb_max_z_is_unknown_so_no_rule_judges_the_assumed_height() {
+    // The rapid after the retract lies at read-back's assumed traverse end (100 m). Z is unknown
+    // there, so travel-limits does not judge it against the stroke.
+    let r = drill().with_travel(super::WIDE).run();
+    assert!(r.findings.is_empty(), "{:#?}", r.findings);
+    assert_ne!(status(&r, RuleId::TravelLimits), Status::Fail);
+}
+
+#[test]
+fn a_cut_after_m140_mb_max_that_states_no_z_does_not_pass() {
+    // The feed states X and Y only: the tool is at the unknown traverse end, not on the plan.
+    let case = drill();
+    let text = case.text.replacen("8 L X+10 Y+10 R0 FMAX\n", "8 L X+10 Y+10 R0 FMAX\nL X+12 Y+10 R0 F100\n", 1);
+    assert_ne!(text, case.text);
+    let r = case.with_text(text).run();
+    assert!(!r.passed() || r.unjudged().is_some(), "{r:#?}");
+    assert_ne!(status(&r, RuleId::PlanMatch), Status::Pass, "{:#?}", r.findings);
+}
