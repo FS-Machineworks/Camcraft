@@ -14,9 +14,9 @@ for the cone rides (2D Chamfer, Deburr) and the engrave rides.
 **The plate, measured.** The public plate STEP imports with chord 0.02 mm and
 `file_tolerance` true: it states a 0.010 mm tolerance and its edges sit up to
 0.016 mm off their surfaces, so the importer reads it at twice the stated
-tolerance, capped at 0.02 mm (`loose_chord_mm`). The 0.025 mm in the
-refusal is the true-surface bound that the text shows: the 0.02 mm chord plus
-the 0.005 mm mesh allowance. So the facet budget is no lever for the plate.
+tolerance, capped at 0.02 mm (`loose_chord_mm`). The refusal shows the 0.020 mm chord. The 0.025 mm of the run report is the
+true-surface bound that the program header states (chord plus the 0.005 mm
+mesh allowance). So the facet budget is no lever for the plate.
 The named target is a chord of 0.005 mm or less, which is the cap. This was
 not shown end to end: no tighter plate export was imported.
 

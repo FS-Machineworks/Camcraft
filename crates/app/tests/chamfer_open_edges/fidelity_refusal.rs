@@ -55,7 +55,7 @@ fn a_chamfer_on_a_file_tolerance_model_names_only_the_tighter_export() {
     for ty in [OpType::Chamfer2D, OpType::Deburr] {
         let why = refusal(ty, 0.02, true, CoarseCause::General).unwrap_or_else(|| panic!("{ty:?} stays refused"));
         assert!(why.contains("this kind of operation cannot be verified against it"), "{why}");
-        assert!(why.contains("within 0.025 mm"), "{why}");
+        assert!(why.contains("within 0.020 mm"), "{why}");
         assert!(why.contains("export the file again with a tighter tolerance"), "{why}");
         // The target is the importer's own cap, not a guess.
         assert!(why.contains("a chord of 0.005 mm or less"), "{why}");
