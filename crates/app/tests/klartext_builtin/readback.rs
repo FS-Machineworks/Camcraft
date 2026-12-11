@@ -94,5 +94,13 @@ pub fn post_and_read(world: &World) -> Result<Result<Vec<String>, String>, Strin
     };
     reads_whole(&posted.program)?;
     let report = readback(world, &posted.program)?;
-    Ok(Ok(problems(&report)))
+    let mut out = problems(&report);
+    // The program around the first finding, so that a red sweep shows the posted text.
+    if let Some(f) = report.findings.first() {
+        let from = f.line.saturating_sub(12);
+        for (i, l) in posted.program.lines().enumerate().skip(from).take(20) {
+            out.push(format!("  {:>5} | {l}", i + 1));
+        }
+    }
+    Ok(Ok(out))
 }
