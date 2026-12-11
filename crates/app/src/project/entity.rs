@@ -304,7 +304,7 @@ pub struct SetupDto {
     /// v55 (#343): the setup's own post. Absent follows the document's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post: Option<SetupPostDto>,
-    /// #6542: who chose the setup's own post; see `ProjectFile::post_source`.
+    /// #6542: who chose the setup's own post; see `post_source_dto`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post_source: Option<String>,
     /// v56 (#316): the setup this one is placed relative to. Absent -
@@ -621,19 +621,6 @@ impl PathDto {
         path.skipped = self.skipped;
         ToolpathCache::new(path, self.warnings.clone())
     }
-}
-
-/// #1720 (v67): the reversed axes of a WCS row. Only a set axis writes
-/// its key; an unknown key is a corrupt file.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct WcsFlipDto {
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub x: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub y: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub z: bool,
 }
 
 #[derive(Serialize, Deserialize)]

@@ -14,7 +14,25 @@ use flecs_ecs::prelude::*;
 use crate::commands::CommandError;
 use crate::machine::{self, Machine};
 use crate::posting::{aliases, post_name, post_serves, BUILTINS};
-use crate::schema::PostRef;
+
+/// Which post script the document runs (M3.3 A/B), a flecs singleton
+/// like `MachineDef`: setup furniture, never a browser row.
+/// `Builtin` is the app's own shipped default - the first registry
+/// entry, and the meaning of a project file with no post choice at
+/// all; `Named` addresses a shipped registry entry by name (M3.3 B:
+/// names are stable across registry growth, indices are not, so the
+/// document stores the name); `File` names the user's `.cps` by path -
+/// all validated when selected (the `SelectPost` constructor compiles
+/// files, checks names against the registry), re-read at post time and
+/// refused by name if they went missing, never silently swapped back
+/// to the default.
+#[derive(Component, Debug, Clone, Default, PartialEq)]
+pub enum PostRef {
+    #[default]
+    Builtin,
+    Named(String),
+    File(String),
+}
 
 /// Who chose a post. `Default` is the state of a document or setup that
 /// never had a choice: a machine may select its post over it.
@@ -67,6 +85,12 @@ pub fn document(world: &World) -> PostSource {
 /// Write the document's source. For the commands and the project reader only.
 pub fn document_set(world: &World, next: PostSource) {
     world.set(next);
+}
+
+/// Back to the default post and source: a new document.
+pub fn reset(world: &World) {
+    crate::posting::post_set(world, &PostRef::Builtin);
+    document_set(world, PostSource::Default);
 }
 
 /// The source of the post a declared setup context posts with: the setup's

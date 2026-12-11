@@ -253,8 +253,7 @@ fn set_setup_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
     Ok(json!({
         "setup": name,
         "post": own.as_ref().map(crate::posting::post_ref_label),
-        "own_post": own.is_some(),
-        "post_source": crate::post_source::view(w, Some(name.as_str())),
+        "own_post": own.is_some(), "post_source": crate::post_source::view(w, Some(name.as_str())),
         "posts_with": crate::posting::post_ref_label(&crate::setup_mount::post_of(w, Some(&name))),
     }))
 }
@@ -309,10 +308,7 @@ fn load_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     let post_offer = super::post_offer_view::offer_view(&env.world, offered.as_deref());
     Ok(json!({
         "setup": target,
-        "post_offer": post_offer,
-        // #6542: the post the mount selected, and who chose it (machine, user or default).
-        "posts_with": crate::posting::post_ref_label(&crate::setup_mount::post_of(&env.world, offered.as_deref())),
-        "post_source": crate::post_source::view(&env.world, offered.as_deref()),
+        "post_offer": post_offer, "post_source": crate::post_source::view(&env.world, offered.as_deref()), "posts_with": crate::posting::post_ref_label(&crate::setup_mount::post_of(&env.world, offered.as_deref())),
         "machine": m.as_ref().map(|m| m.model.clone()),
         "path": (!path.is_empty()).then_some(path),
         // #828: the holder system and the holder new tools start with.

@@ -329,33 +329,20 @@ fn the_editor_offers_the_built_in_posts_that_serve_the_machine() {
     assert!(odd.refusal_keys.contains(&"controller.post".to_owned()), "its refusal sits on the field");
 }
 
-/// #2374, #6542: a mounted machine that names its post selects it, as one
-/// undo step with the mount, unless the user picked a post: that pick stays
-/// and the machine's post is offered over it. A `.cps` file post is never
-/// offered over, and a machine that names none leaves the post as it is.
+/// #2374, #6542: a mounted machine that names its post selects it, in one
+/// undo step with the mount; a `.cps` file post is never offered over, and
+/// a machine that names none leaves the post as it is.
 #[test]
 fn a_machine_that_names_its_post_selects_it_and_the_mount_rides_undo() {
     use camcraft_app::commands::{History, LoadMachine, SelectPost};
-    use camcraft_app::post_source::{self, PostSource};
-    use camcraft_app::posting::OfferWhy;
     use camcraft_app::schema::PostRef;
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     h.execute(&world, LoadMachine::builtin(&world, "grblHAL 3-axis").expect("mount"));
     assert_eq!(posting::post_of(&world), PostRef::Named("grblHAL".into()), "the mount selects the machine's post");
-    assert_eq!(post_source::document(&world), PostSource::Machine);
     assert!(posting::post_offer(&world).is_none(), "the machine's post is the setup's: no offer");
     h.undo(&world);
     assert_eq!(posting::post_of(&world), PostRef::Builtin, "undo brings Fanuc back with the old machine");
-    assert_eq!(post_source::document(&world), PostSource::Default);
-    // A post the user picked by hand is kept over a later mount, and is offered over.
-    h.execute(&world, SelectPost::new(&world, PostRef::Named("Haas".into())).expect("user pick"));
-    h.execute(&world, LoadMachine::builtin(&world, "grblHAL 3-axis").expect("mount"));
-    assert_eq!(posting::post_of(&world), PostRef::Named("Haas".into()), "a user pick is never overwritten");
-    assert_eq!(post_source::document(&world), PostSource::User);
-    let offer = posting::post_offer(&world).expect("the machine's own post is offered over the pick");
-    assert_eq!((&offer.post, offer.why), (&PostRef::Named("grblHAL".into()), OfferWhy::Machine));
-    h.undo(&world);
     let own = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts/grblhal.cps");
     let own = PostRef::File(own.to_string_lossy().into_owned());
     h.execute(&world, SelectPost::new(&world, own).expect("a file post"));
@@ -363,9 +350,7 @@ fn a_machine_that_names_its_post_selects_it_and_the_mount_rides_undo() {
     assert!(posting::post_offer(&world).is_none(), "a file post is never offered over");
     h.undo(&world);
     h.undo(&world);
-    h.undo(&world);
     h.execute(&world, LoadMachine::builtin(&world, "VMC 3-axis").expect("mount"));
-    assert_eq!(posting::post_of(&world), PostRef::Builtin, "a machine naming no post leaves the post");
     assert!(posting::post_offer(&world).is_none(), "a machine naming no post: a mill post serves, no offer");
 }
 

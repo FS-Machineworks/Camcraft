@@ -5,8 +5,37 @@
 //!
 //! Provenance: our own design (issue #6542); no vendor material.
 
-use crate::post_source::PostSource;
-use crate::schema::PostRef;
+use serde::{Deserialize, Serialize};
+
+use crate::post_source::{PostRef, PostSource};
+
+/// The file mirror of the `PostRef` singleton (M3.3): exactly the two
+/// choices a document can carry beyond the default, each spelled for
+/// what it is - a registry name or a path, never one string standing
+/// ambiguously for both.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum PostDto {
+    Named(String),
+    File(String),
+}
+
+/// The document's post as the file names it (#3537: a hidden alias reads as the registry name it selects).
+pub(super) fn doc_ref(post: Option<PostDto>) -> PostRef {
+    match post {
+        Some(PostDto::Named(name)) => crate::posting::aliases::current_ref(PostRef::Named(name)),
+        Some(PostDto::File(path)) => PostRef::File(path),
+        None => PostRef::Builtin,
+    }
+}
+
+/// A setup's source: absent reads from its own post, an unknown word is refused by name.
+pub(super) fn setup(post: &Option<super::SetupPostDto>, word: Option<&str>) -> Result<PostSource, String> {
+    match post {
+        Some(p) => read(word, &p.to_ref()),
+        None => Ok(PostSource::Default),
+    }
+}
 
 /// The key to store: `None` when the source is what a reader infers.
 pub(super) fn write(post: Option<&PostRef>, source: PostSource) -> Option<String> {

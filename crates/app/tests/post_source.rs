@@ -7,6 +7,9 @@
 //! Provenance: our own tests over our own commands and shipped machine
 //! files; no vendor material.
 //!
+//! New top-level binary on purpose: the arms need no existing suite's fixtures
+//! and a hot file (`machine.rs`) must not grow (size law).
+//!
 //! Gate map (#6542): covers app::post_source, app::commands (LoadMachine,
 //! SetSetupMachine, SelectPost, SetSetupPost), app::project (post_source).
 

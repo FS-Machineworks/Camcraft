@@ -223,7 +223,7 @@ pub fn collect(world: &World) -> ProjectFile {
                 flip: matches!(kind, Some(EntityKind::Wcs))
                     .then(|| crate::setup_wcs_flip::of_entity(world, &entity))
                     .filter(|f| f.iter().any(|v| *v))
-                    .map(|[x, y, z]| super::entity::WcsFlipDto { x, y, z }),
+                    .map(|[x, y, z]| super::WcsFlipDto { x, y, z }),
             }
         })
         .collect();

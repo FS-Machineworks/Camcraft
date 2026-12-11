@@ -595,17 +595,6 @@ pub struct PostOptionsDto {
     >,
 }
 
-/// The file mirror of the `PostRef` singleton (M3.3): exactly the two
-/// choices a document can carry beyond the default, each spelled for
-/// what it is - a registry name or a path, never one string standing
-/// ambiguously for both.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum PostDto {
-    Named(String),
-    File(String),
-}
-
 /// The file mirror of the `MachineDef` singleton: the parsed machine
 /// and the `.mch` path it came from, kept for display so opening a
 /// project restates where the setup's numbers live. `Machine` is

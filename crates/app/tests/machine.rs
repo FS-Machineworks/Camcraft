@@ -51,9 +51,6 @@ mod laser_profile;
 // #4081: the Laser Profile through the Grbl laser post.
 #[path = "machine/laser_post.rs"]
 mod laser_post;
-// #6542: a machine that names its post selects it; who chose it.
-#[path = "machine/post_source.rs"]
-mod post_source;
 // #4081: the Laser Profile on a placed DXF sketch.
 #[path = "machine/laser_dxf.rs"]
 mod laser_dxf;
