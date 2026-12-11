@@ -36,7 +36,7 @@ impl SelectPost {
         let prev = posting::document_post_of(world);
         let prev_source = post_source::document(world);
         // #6542: picking the post a machine chose is still a pick: it becomes the user's.
-        if prev == next && prev_source == PostSource::User {
+        if prev == next && prev_source != PostSource::Machine {
             return Err(CommandError::Invalid(
                 "that post is already selected".to_owned(),
             ));

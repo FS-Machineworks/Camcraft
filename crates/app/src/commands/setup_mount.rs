@@ -197,7 +197,7 @@ impl SetSetupPost {
             super::post::validate(p)?;
         }
         // #6542: the same post picked over a machine's choice is a pick: it becomes the user's.
-        if def.post == next && (next.is_none() || def.post_source == PostSource::User) {
+        if def.post == next && (next.is_none() || def.post_source != PostSource::Machine) {
             return Err(CommandError::Invalid(match next {
                 None => format!("setup '{setup}' already follows the document's post"),
                 Some(_) => format!("setup '{setup}' already posts with that post"),
