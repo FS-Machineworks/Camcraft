@@ -143,7 +143,7 @@ pub fn plate(specs: [Spec; 2]) -> Model {
         m.positions.extend(tube.positions.iter().map(|p| [p[0] + cx, p[1], p[2]]));
         let face0 = m.faces.len() as u32 - 2;
         for f in &tube.faces[2..] {
-            m.faces.push(match *f {
+            m.faces.push(match f.clone() {
                 FaceKind::Cylinder { origin, axis, radius } => FaceKind::Cylinder { origin: [origin[0] + cx, origin[1], origin[2]], axis, radius },
                 other => other,
             });

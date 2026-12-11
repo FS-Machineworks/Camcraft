@@ -22,6 +22,10 @@ pub(crate) fn unit(p: Point3) -> Option<Point3> {
     (l.is_finite() && l > 1e-12).then(|| scale(p, 1.0 / l))
 }
 
+/// One end face: its unit normal, its plane offset, and its boundary loops
+/// with the thread (index in the set) that each loop meets.
+type EndFace = (Point3, f64, Vec<(Vec<usize>, Option<usize>)>);
+
 /// One thread of the set, checked, with its unit axis and frame.
 pub(crate) struct Thr<'a> {
     pub t: &'a PlugThread,
@@ -165,7 +169,7 @@ pub(crate) fn build(original: &[Triangle], topo: &Topo, set: &[Thr<'_>], _opts: 
     }
     let first_user = |f: usize| set.iter().find(|t| t.t.end_facets.contains(&f)).map_or(0, |t| t.t.id);
     let mut slots: Vec<[Option<(usize, usize)>; 2]> = vec![[None, None]; set.len()];
-    let mut faces: Vec<(Point3, f64, Vec<(Vec<usize>, Option<usize>)>)> = Vec::new();
+    let mut faces: Vec<EndFace> = Vec::new();
     for (gi, members) in groups.iter().enumerate() {
         let id = first_user(members[0]);
         let (n, d0) = plane(topo, members).ok_or(PlugError::of(id, PlugCause::EndNotSquare))?;
