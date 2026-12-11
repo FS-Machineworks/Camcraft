@@ -2,7 +2,10 @@
 // post, posts or is refused by name; a posted program reads back whole as Klartext and matches
 // the plan of its operations (plan-match and coverage pass).
 // Provenance: CamCraft's own catalog cases and read-back (camcraft_gcode::readback).
-use camcraft_app::commands::{ChangeTool, CreateSetup, GenerateOperation, History, SetSetupMachine, SetSetupPost};
+use camcraft_app::commands::{
+    ChangeTool, CreateSetup, DeleteEntity, GenerateOperation, History, SetSetupMachine, SetSetupPost,
+};
+use camcraft_app::tools::ToolKind;
 use camcraft_app::schema::PostRef;
 use camcraft_app::{model, project, setup, world};
 
@@ -18,10 +21,23 @@ const MAX_RPM: f64 = 9000.0;
 
 /// The cases the Klartext post refuses on the Picomax, and a part of the refusal text. A refusal
 /// is visible and by name; a case that posts must not be listed.
-const REFUSED: &[(&str, &str)] = &[("probing/probe-face", "unsupported tool kind touch probe")];
+const REFUSED: &[(&str, &str)] = &[
+    ("probing/probe-face", "unsupported tool kind touch probe"),
+    ("2d/hole-work", "unsupported tool kind thread mill"),
+];
 
 fn reads_back_as_klartext(case: &CatalogCase) {
-    let label = format!("{}/{}", case.family, case.name);
+    sweep(case, false);
+}
+
+/// The case without its thread-mill operations, which the Klartext post refuses by tool kind:
+/// its drilling and tapping operations then post as cycles 200 and 206/207.
+fn reads_back_without_thread_mills(case: &CatalogCase) {
+    sweep(case, true);
+}
+
+fn sweep(case: &CatalogCase, drop_thread_mills: bool) {
+    let label = format!("{}/{}{}", case.family, case.name, if drop_thread_mills { " without thread mills" } else { "" });
     let proj = case.dir.join(format!("{}.camproj", case.name));
     let w = world::new_world();
     project::load_noted(&w, &proj).unwrap_or_else(|e| panic!("{label}: load: {e}"));
@@ -39,6 +55,21 @@ fn reads_back_as_klartext(case: &CatalogCase) {
         let post = SetSetupPost::new(&w, &s, Some(PostRef::Named(POST.into())))
             .unwrap_or_else(|e| panic!("{label}: {s}: {e}"));
         history.execute(&w, post);
+    }
+    if drop_thread_mills {
+        let mut dropped = 0usize;
+        for (op, e) in setup::operation_order(&w) {
+            let kind = model::operation_of(&w, &e)
+                .and_then(|o| model::find_by_name(&w, &o.tool))
+                .and_then(|t| model::tool_of(&w, &t))
+                .map(|t| t.kind);
+            if matches!(kind, Some(ToolKind::ThreadMill | ToolKind::ThreadMillSingle)) {
+                let cmd = DeleteEntity::new(&w, &op).unwrap_or_else(|e| panic!("{label}: {op}: {e}"));
+                history.execute(&w, cmd);
+                dropped += 1;
+            }
+        }
+        assert!(dropped > 0 && !setup::operation_order(&w).is_empty(), "{label}: {dropped} dropped");
     }
     for (name, e) in model::named_entities(&w) {
         let Some(mut tool) = model::tool_of(&w, &e).filter(|t| t.rpm > MAX_RPM) else { continue };
@@ -85,3 +116,29 @@ klartext_case!(slots_reads_back_as_klartext, "2d", "slots");
 klartext_case!(rest_reads_back_as_klartext, "3d", "rest");
 klartext_case!(rough_finish_reads_back_as_klartext, "3d", "rough-finish");
 klartext_case!(probe_face_reads_back_as_klartext, "probing", "probe-face");
+
+#[test]
+fn hole_work_without_thread_mills_reads_back_as_klartext() {
+    run_case("2d", "hole-work", "reads back as Klartext without thread mills", reads_back_without_thread_mills);
+}
+
+// TEMPORARY (removed before review): the same plan against the committed Fanuc program.
+#[test]
+fn tmp_contour_tabs_fanuc_readback() {
+    use camcraft_app::commands::GenerateOperation;
+    use camcraft_gcode::readback::{check, CheckInput, Limits, Unit};
+    use camcraft_gcode::{Dialect, ParseOptions, ReferencePositions};
+    let dir = super::support::repo("examples/catalog/2d/contour-tabs");
+    let w = world::new_world();
+    project::load_noted(&w, &dir.join("contour-tabs.camproj")).expect("load");
+    let mut history = History::default();
+    for (op, _) in setup::operation_order(&w) {
+        history.execute(&w, GenerateOperation::new(&w, &op).expect("gen"));
+    }
+    let nc = std::fs::read_to_string(dir.join("contour-tabs.nc")).expect("nc");
+    let (plan, ops) = readback::plan_of(&w).expect("plan");
+    let options = ParseOptions { dialect: Dialect::fanuc(), references: ReferencePositions::zero(), ..ParseOptions::default() };
+    let input = CheckInput { text: &nc, options: &options, klartext: None, unit: Unit::Millimeters, plan: &plan, ops: &ops, travel: [None; 3], path_tolerance: None, blends: false, limits: Limits::DEFAULT };
+    let r = check(&input, &|| false).expect("no cancel");
+    println!("FANUC: {:#?}", readback::problems(&r));
+}
