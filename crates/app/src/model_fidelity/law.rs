@@ -1,10 +1,10 @@
 //! Fidelity refusal and program verdicts. Provenance: our own laws from maintainer decisions #864 and #2996.
 
 use super::report::within;
-use super::{Coarse, advice_for, cause_of, chord_of, coarse_source, excess, file_tolerance_of, is_unknown, too_coarse};
+use super::{Coarse, advice_with_tolerance, cause_of, chord_of, coarse_source, excess, file_tolerance_of, is_unknown, too_coarse};
 use crate::model;
 use crate::operation::{SrcRef, fidelity_law};
-use crate::schema::{CoarseCause, Operation};
+use crate::schema::Operation;
 use crate::stock_sim::DEV_TOL;
 use crate::verify::excess_floor_for;
 use flecs_ecs::prelude::World;
@@ -35,20 +35,6 @@ fn op_coarse(world: &World, op: &Operation) -> Option<Coarse> {
         })
 }
 
-/// The one action that raises the fidelity a refused kind needs (#6546).
-/// A chord that the file's own tolerance set (`file_tolerance`) does not
-/// move with the facet budget, so a general cause there names only the
-/// tighter export; naming the budget would send a person to an action that
-/// changes nothing. The other causes keep their own advice ([`advice_for`]).
-fn ride_advice(cause: CoarseCause, file_tolerance: bool) -> &'static str {
-    match cause {
-        CoarseCause::General if file_tolerance => {
-            "export the file again with a tighter tolerance (a larger STEP facet budget does not raise a tolerance that the file states)"
-        }
-        _ => advice_for(cause),
-    }
-}
-
 /// Why `op` cannot be verified against the model it is judged on, or
 /// `None` when it can (full fidelity, or tightened verdicts).
 #[must_use]
@@ -67,7 +53,7 @@ pub fn op_problem(world: &World, name: &str, op: &Operation) -> Option<String> {
     if !fidelity_law::excess_aware(&op.params) {
         return Some(format!(
             "{name}: model '{model}' was imported at reduced fidelity ({said}) and this kind of operation cannot be verified against it; {}",
-            ride_advice(cause, file_tolerance)
+            advice_with_tolerance(cause, file_tolerance)
         ));
     }
     // #2996: a kind whose laws also guard a holder, bar, shank or stylus

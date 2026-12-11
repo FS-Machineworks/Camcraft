@@ -4,7 +4,7 @@
 //! budget, so only a tighter export does. The refusal itself stays (#1053:
 //! no law holds the ride to the model, so it cannot be verified).
 //!
-//! Gate map (#6546): covers app::model_fidelity (op_problem, ride_advice).
+//! Gate map (#6546): covers app::model_fidelity (op_problem, advice_with_tolerance, facts_with_reason).
 //!
 //! Provenance: our own fixtures over our own laws; no vendor material.
 
@@ -53,10 +53,13 @@ fn refusal(ty: OpType, chord: f64, file_tolerance: bool, cause: CoarseCause) -> 
 #[test]
 fn a_chamfer_on_a_file_tolerance_model_names_only_the_tighter_export() {
     for ty in [OpType::Chamfer2D, OpType::Deburr] {
-        let why = refusal(ty, 0.025, true, CoarseCause::General).unwrap_or_else(|| panic!("{ty:?} stays refused"));
+        let why = refusal(ty, 0.02, true, CoarseCause::General).unwrap_or_else(|| panic!("{ty:?} stays refused"));
         assert!(why.contains("this kind of operation cannot be verified against it"), "{why}");
         assert!(why.contains("within 0.025 mm"), "{why}");
         assert!(why.contains("export the file again with a tighter tolerance"), "{why}");
+        // The target is the importer's own cap, not a guess.
+        assert!(why.contains("a chord of 0.005 mm or less"), "{why}");
+        assert!((camcraft_app::geometry::import::step::CHORD_CAP - 0.005).abs() < 1e-12);
         // The budget is no lever here: it is named only to say so.
         assert!(why.contains("a larger STEP facet budget does not raise"), "{why}");
         assert!(!why.contains("re-import with a larger STEP facet budget"), "{why}");
@@ -65,12 +68,23 @@ fn a_chamfer_on_a_file_tolerance_model_names_only_the_tighter_export() {
 
 #[test]
 fn a_chamfer_on_a_budget_model_keeps_both_levers() {
-    let why = refusal(OpType::Chamfer2D, 0.025, false, CoarseCause::General).expect("stays refused");
+    let why = refusal(OpType::Chamfer2D, 0.02, false, CoarseCause::General).expect("stays refused");
     assert!(why.contains("re-import with a larger STEP facet budget, or export the file again with a tighter tolerance"), "{why}");
 }
 
 #[test]
+fn the_model_note_gives_the_same_advice_as_the_refusal() {
+    let world = new_world();
+    let tol = model_fidelity::facts_with_reason(&world, 0.02, true, CoarseCause::General)["note"].as_str().expect("note").to_owned();
+    assert!(tol.contains("a chord of 0.005 mm or less") && !tol.contains("Re-import with a larger"), "{tol}");
+    let budget = model_fidelity::facts_with_reason(&world, 0.02, false, CoarseCause::General)["note"].as_str().expect("note").to_owned();
+    assert!(budget.contains("Re-import with a larger STEP facet budget"), "{budget}");
+}
+
+#[test]
 fn the_other_causes_keep_their_own_advice_on_a_file_tolerance_model() {
-    let why = refusal(OpType::Chamfer2D, 0.025, true, CoarseCause::EvalCap).expect("stays refused");
+    let why = refusal(OpType::Chamfer2D, 0.02, true, CoarseCause::EvalCap).expect("stays refused");
     assert!(why.contains("evaluation cap") && !why.contains("facet budget"), "{why}");
+    let why = refusal(OpType::Chamfer2D, 0.02, true, CoarseCause::Unmeasured).expect("stays refused");
+    assert!(why.contains("could not be measured") && !why.contains("facet budget"), "{why}");
 }
