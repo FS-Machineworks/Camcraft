@@ -14,7 +14,7 @@ mod refusals;
 
 use camcraft_kernel::CancelToken;
 use camcraft_kernel::thread_detect::{
-    DetectLimits, Detection, EndKind, Hand, ThreadCause, ThreadFind, detect,
+    DetectLimits, Detection, EndKind, FaceKind, Hand, ThreadCause, ThreadFind, detect,
 };
 use thread_util::{Model, Spec, thread};
 
@@ -105,6 +105,41 @@ fn a_tapered_view_is_named() {
     let f = one(&thread(&s));
     assert!(f.causes.contains(&ThreadCause::Tapered), "{:?}", f.causes);
     close(f.helix.expect("a fitted helix").pitch_mm, 1.5, 1e-3, "taper pitch");
+    // The larger root at the top, the smaller crest at the bottom.
+    close(f.major_mm, 2.0 * (5.0 + 12.0 / 32.0), 1e-9, "taper major");
+    close(f.minor_mm, 10.0 - 1.0825 * 1.5, 1e-9, "taper minor");
+}
+
+#[test]
+fn a_crest_off_its_surface_is_named() {
+    let mut m = thread(&Spec::iso(8.0, 1.25, 16.0));
+    // The crest vertices lie 0.03 mm off the declared crest radius.
+    let r = (8.0 - 1.0825 * 1.25) / 2.0 - 0.03;
+    m.faces[thread_util::CREST as usize] = FaceKind::Cylinder { origin: [0.0; 3], axis: [0.0, 0.0, 1.0], radius: r };
+    assert_eq!(one(&m).causes, vec![ThreadCause::Tapered]);
+}
+
+#[test]
+fn crest_faces_that_disagree_are_named() {
+    let mut s = Spec::iso(8.0, 1.25, 16.0);
+    s.crest_split = true;
+    let mut m = thread(&s);
+    let r = (8.0 - 1.0825 * 1.25) / 2.0 + 0.015;
+    let last = m.faces.len() - 1;
+    m.faces[last] = FaceKind::Cylinder { origin: [0.0; 3], axis: [0.0, 0.0, 1.0], radius: r };
+    assert!(one(&m).causes.contains(&ThreadCause::Tapered));
+}
+
+#[test]
+fn a_reversed_axis_reads_the_same() {
+    let base = thread(&Spec::iso(8.0, 1.25, 16.0));
+    let mut m = base.clone();
+    for f in &mut m.faces {
+        if let FaceKind::Cylinder { axis, .. } = f {
+            *axis = [0.0, 0.0, -1.0];
+        }
+    }
+    assert_eq!(one(&m), one(&base));
 }
 
 #[test]

@@ -155,6 +155,21 @@ mod tests {
     }
 
     #[test]
+    fn two_root_edges_in_one_fit_fail_the_residual() {
+        // An M8x1.25 root flat is P/8 wide: one line through both edges
+        // misses by about half of it.
+        let k = 1.25 / std::f64::consts::TAU;
+        let pts: Vec<(f64, f64, f64)> = (0..200)
+            .map(|i| {
+                let t = i as f64 * 0.2;
+                (t, k * t + if i % 2 == 0 { 0.0 } else { 1.25 / 8.0 }, 4.0)
+            })
+            .collect();
+        let f = fit(&pts).expect("a line fits");
+        assert!(f.max_residual > crate::thread_detect::FIT_RESIDUAL_MM, "{}", f.max_residual);
+    }
+
+    #[test]
     fn fit_refuses_a_short_or_flat_chain() {
         assert!(fit(&[(0.0, 0.0, 1.0), (0.1, 0.0, 1.0)]).is_none());
         let short: Vec<(f64, f64, f64)> = (0..10).map(|i| (i as f64 * 0.1, 0.0, 1.0)).collect();

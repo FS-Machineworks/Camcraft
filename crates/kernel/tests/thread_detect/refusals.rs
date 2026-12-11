@@ -76,6 +76,13 @@ fn the_cancel_token_gives_not_checked() {
     stop.cancel();
     let got = detect(&m8().input(), DetectLimits::default(), &stop);
     assert_eq!(got, Ok(Detection::NotChecked(NotChecked::Cancelled)));
+    let empty = crate::thread_util::Model::default();
+    let got = detect(&empty.input(), DetectLimits::default(), &stop);
+    assert_eq!(got, Ok(Detection::NotChecked(NotChecked::Cancelled)), "checked before any work");
+    // The second poll is the one inside the candidate loop.
+    let late = CancelToken::after_polls(2);
+    let got = detect(&m8().input(), DetectLimits::default(), &late);
+    assert_eq!(got, Ok(Detection::NotChecked(NotChecked::Cancelled)), "checked per candidate");
 }
 
 #[test]
@@ -170,5 +177,21 @@ fn an_unreadable_profile_is_named() {
     }
     let f = one(&m);
     assert_eq!(f.causes, vec![ThreadCause::ProfileUnread]);
+    assert!(f.helix.is_none());
+}
+
+#[test]
+fn a_branching_chain_is_named() {
+    let mut m = m8();
+    // One crest triangle in the middle relabelled as a flank: a chain vertex
+    // then has more than two chain sides.
+    let pick = (0..m.triangles.len()).find(|&i| {
+        let t = m.triangles[i];
+        let z = t.iter().map(|&v| m.positions[v as usize][2]).sum::<f64>() / 3.0;
+        m.tri_face[i] == CREST && (7.0..9.0).contains(&z)
+    });
+    m.tri_face[pick.expect("a crest triangle near z 8")] = FLANK_B;
+    let f = one(&m);
+    assert!(f.causes.contains(&ThreadCause::ProfileUnread), "{:?}", f.causes);
     assert!(f.helix.is_none());
 }

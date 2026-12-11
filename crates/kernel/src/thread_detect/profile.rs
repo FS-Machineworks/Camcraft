@@ -224,3 +224,18 @@ fn helix_of(
         chains: fits.len() as u32,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::group_phases;
+
+    #[test]
+    fn phases_group_across_the_wrap() {
+        let g = group_phases(&[(0.001, true), (1.248, true), (0.5, false)], 1.25).expect("one kind per group");
+        assert_eq!(g.len(), 2, "{g:?}");
+        assert!(g.iter().any(|x| x.1 && x.2 == 2), "the two root phases meet across 0");
+        assert!(group_phases(&[(0.3, true), (0.305, false)], 1.25).is_none(), "a root and a crest in one group");
+        let far = group_phases(&[(0.1, true), (0.2, true)], 1.25).expect("two groups");
+        assert_eq!(far.len(), 2);
+    }
+}

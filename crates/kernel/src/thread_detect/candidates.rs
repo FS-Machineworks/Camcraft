@@ -204,7 +204,7 @@ fn group_of(input: &ThreadInput<'_>, mesh: &MeshIndex, o: P3, d: P3, members: &[
     if clusters.len() < 2 {
         return None; // a plain or stepped bore, or no crest-root pair
     }
-    clusters.sort_by(|a, b| b.2.cmp(&a.2));
+    clusters.sort_by_key(|c| std::cmp::Reverse(c.2));
     clusters.truncate(2);
     clusters.sort_by(|a, b| a.0.total_cmp(&b.0));
     let splines: BTreeSet<u32> = clusters.iter().flat_map(|c| c.3.iter().copied()).collect();
