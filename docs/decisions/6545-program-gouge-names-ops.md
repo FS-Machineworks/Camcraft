@@ -11,10 +11,10 @@ the tap core is judged against the same wall. That is the thread case that
 #6374 and #6242 work on, so this PR does not touch the gouge law.
 
 What this PR changes: the program-level gouge clause now adds
-` - cut by <ops>`. It lists, in program order, each op that has a feed or
+` - reached by <ops>`. It lists, in program order, each op that has a feed or
 plunge move within the tool radius of the worst cell with its tip at or
-below that cell. It reads the plan that the sim walked. A program that
-spans setups held differently stays unnamed (its cached moves are not in
+below that cell. It reads the plan that the sim walked. A program whose ops are not all in one setup
+stays unnamed (its cached moves are not in
 the frame of the cell). The clause blocks exactly as before.
 
 **Why.** The Done-means of the issue: "a real gouge names its operation and

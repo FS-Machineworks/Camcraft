@@ -109,7 +109,7 @@ fn a_drill_off_its_hole_is_a_gouge_that_names_its_operation_and_position() {
     let problem = sim_clause(&world).problem.expect("a cut into the web is refused");
     assert!(problem.starts_with("gouge: program cuts below the model in "), "{problem}");
     assert!(problem.contains(" at ("), "the position stays: {problem}");
-    assert!(problem.contains("cut by D1"), "the operation is named: {problem}");
+    assert!(problem.contains("reached by D1"), "the operation is named: {problem}");
 }
 
 #[test]
@@ -117,7 +117,7 @@ fn a_drill_past_a_blind_floor_names_its_operation() {
     let (world, mut h) = world_with(plate(true));
     add(&world, &mut h, "D1", drill_op((0.0, 0.0), false, Some(5.0)));
     let problem = sim_clause(&world).problem.expect("a cut under the blind floor is refused");
-    assert!(problem.contains("cut by D1"), "{problem}");
+    assert!(problem.contains("reached by D1"), "{problem}");
 }
 
 #[test]
@@ -126,6 +126,6 @@ fn only_the_operation_that_reaches_the_cell_is_named() {
     add(&world, &mut h, "D2", drill_op((0.0, 0.0), true, None));
     add(&world, &mut h, "D1", drill_op((6.0, 0.0), true, None));
     let problem = sim_clause(&world).problem.expect("the off-hole drill is refused");
-    assert!(problem.contains("cut by D1"), "{problem}");
+    assert!(problem.contains("reached by D1"), "{problem}");
     assert!(!problem.contains("D2"), "the clean drill is not blamed: {problem}");
 }
