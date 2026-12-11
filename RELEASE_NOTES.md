@@ -182,8 +182,8 @@ not fixed in it. Their fixes ship in a later minor.
 - P1 #5773 has no fix yet.
 - P1 #5153 has the outside PR #5343, which waits for the maintainer.
 - P2 #6168 has no fix yet.
-- The breaking PR #6281 (an outside draft PR) is not in this cut: it has
-  no clean review on its head and waits for the maintainer.
+- The breaking PR #6281 (an outside PR) is not in this cut: its author set
+  it back to draft, and a breaking outside PR waits for the maintainer.
 - Also fixed on main after the split point: the red step of the release
   gate, `finish3d cone_rest_hits_the_scallop_budget_not_past_it` (issue
   #6528, PR #6532). It is in this release as a cut fix (the tip f58fb903f).
