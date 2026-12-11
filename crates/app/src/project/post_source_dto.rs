@@ -29,11 +29,11 @@ pub(super) fn doc_ref(post: Option<PostDto>) -> PostRef {
     }
 }
 
-/// A setup's source: absent reads from its own post, an unknown word is refused by name.
-pub(super) fn setup(post: &Option<super::SetupPostDto>, word: Option<&str>) -> Result<PostSource, String> {
+/// A setup's source: absent or unknown reads from its own post.
+pub(super) fn setup(post: &Option<super::SetupPostDto>, word: Option<&str>) -> PostSource {
     match post {
         Some(p) => read(word, &p.to_ref()),
-        None => Ok(PostSource::Default),
+        None => PostSource::Default,
     }
 }
 
@@ -43,12 +43,10 @@ pub(super) fn write(post: Option<&PostRef>, source: PostSource) -> Option<String
     (source != inferred).then(|| source.word().to_owned())
 }
 
-/// The source a file states, or the inferred one when it states none.
-pub(super) fn read(word: Option<&str>, post: &PostRef) -> Result<PostSource, String> {
-    match word {
-        None => Ok(PostSource::inferred(post)),
-        Some(w) => PostSource::from_word(w).ok_or_else(|| format!("unknown post source {w:?}")),
-    }
+/// The source a file states. An absent or unknown word (a newer build's) reads as the
+/// inferred source and keeps the post: an optional field never refuses a file.
+pub(super) fn read(word: Option<&str>, post: &PostRef) -> PostSource {
+    word.and_then(PostSource::from_word).unwrap_or_else(|| PostSource::inferred(post))
 }
 
 #[cfg(test)]
@@ -66,8 +64,9 @@ mod tests {
             (haas.clone(), PostSource::Default),
         ] {
             let word = write(Some(&post), source);
-            assert_eq!(read(word.as_deref(), &post), Ok(source), "{post:?} {source:?}");
+            assert_eq!(read(word.as_deref(), &post), source, "{post:?} {source:?}");
         }
-        assert!(read(Some("auto"), &haas).is_err());
+        assert_eq!(read(Some("auto"), &haas), PostSource::User, "an unknown word reads as the inferred source");
+        assert_eq!(read(Some("auto"), &PostRef::Builtin), PostSource::Default);
     }
 }
