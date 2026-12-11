@@ -169,6 +169,33 @@ mod tests {
         assert!(f.max_residual > crate::thread_detect::FIT_RESIDUAL_MM, "{}", f.max_residual);
     }
 
+    fn adj(pairs: &[(u32, u32)]) -> BTreeMap<u32, Vec<u32>> {
+        let mut m: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+        for &(a, b) in pairs {
+            m.entry(a).or_default().push(b);
+            m.entry(b).or_default().push(a);
+        }
+        m
+    }
+
+    #[test]
+    fn walk_follows_open_chains() {
+        let got = walk(&adj(&[(1, 2), (2, 3), (7, 8)]), true).expect("two open chains");
+        let verts: Vec<Vec<u32>> = got.iter().map(|c| c.verts.clone()).collect();
+        assert_eq!(verts, vec![vec![1, 2, 3], vec![7, 8]]);
+    }
+
+    #[test]
+    fn walk_refuses_a_branch() {
+        // A T: every vertex is reachable from an end, but one has three sides.
+        assert!(walk(&adj(&[(1, 2), (2, 3), (2, 4)]), true).is_none());
+    }
+
+    #[test]
+    fn walk_refuses_a_closed_loop_beside_an_open_chain() {
+        assert!(walk(&adj(&[(1, 2), (2, 3), (3, 1), (5, 6)]), false).is_none());
+    }
+
     #[test]
     fn fit_refuses_a_short_or_flat_chain() {
         assert!(fit(&[(0.0, 0.0, 1.0), (0.1, 0.0, 1.0)]).is_none());
