@@ -130,7 +130,7 @@ pub static STD_UN: [UnRow; 44] = [
     un("3/4-16 UNF", UnSeries::Unf, 0.75, 16, 0.682, 0.696, Drill::In(0.6875), "11/16"),
     un("7/8-9 UNC", UnSeries::Unc, 0.875, 9, 0.755, 0.778, Drill::In(0.765625), "49/64"),
     un("7/8-14 UNF", UnSeries::Unf, 0.875, 14, 0.798, 0.814, Drill::In(0.8125), "13/16"),
-    un("No.1-8 UNC", UnSeries::Unc, 0.073, 8, 0.865, 0.89, Drill::In(0.875), "7/8"),
+    un("1-8 UNC", UnSeries::Unc, 1.0, 8, 0.865, 0.89, Drill::In(0.875), "7/8"),
     un("1 1/8-7 UNC", UnSeries::Unc, 1.125, 7, 0.97, 0.998, Drill::In(0.984375), "63/64"),
     un("1 1/8-12 UNF", UnSeries::Unf, 1.125, 12, 1.035, 1.053, Drill::In(1.046875), "1 3/64"),
     un("1 1/4-7 UNC", UnSeries::Unc, 1.25, 7, 1.095, 1.123, Drill::In(1.109375), "1 7/64"),

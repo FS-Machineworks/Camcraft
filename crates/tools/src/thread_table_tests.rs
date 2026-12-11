@@ -85,7 +85,7 @@ fn inch_rows_convert_once_and_agree_with_the_basic_minor() {
 fn the_inch_families_are_all_there() {
     let count = |s: UnSeries| STD_UN.iter().filter(|r| r.series == s).count();
     assert_eq!((count(UnSeries::Unc), count(UnSeries::Unf)), (23, 21));
-    for name in ["No.0-80 UNF", "No.4-40 UNC", "No.6-32 UNC", "No.8-36 UNF", "5/16-18 UNC", "7/16-20 UNF", "1 1/8-7 UNC", "1 1/2-12 UNF"] {
+    for name in ["No.0-80 UNF", "No.4-40 UNC", "No.6-32 UNC", "No.8-36 UNF", "5/16-18 UNC", "7/16-20 UNF", "1-8 UNC", "No.1-64 UNC", "1 1/8-7 UNC", "1 1/2-12 UNF"] {
         assert!(STD_UN.iter().any(|r| r.name == name), "{name}");
     }
 }
@@ -182,6 +182,13 @@ fn a_pitch_under_0_2_or_over_6_0_is_refused_by_name() {
     assert!(low.contains("0.19") && low.contains("0.2 to 6.0"), "{low}");
     let high = tap_drill(&ThreadSpec::custom(60.0, 6.1, ThreadHand::Right)).unwrap_err();
     assert!(high.contains("6.1") && high.contains("0.2 to 6.0"), "{high}");
+}
+
+/// The band of a pitch under the TD1 table is refused by name (reached without `tap_drill`).
+#[test]
+fn a_band_under_the_td1_table_is_refused_by_name() {
+    let err = minor_band(&ThreadSpec::custom(3.0, 0.19, ThreadHand::Right)).unwrap_err();
+    assert!(err.contains("0.19") && err.contains("0.2 mm"), "{err}");
 }
 
 #[test]

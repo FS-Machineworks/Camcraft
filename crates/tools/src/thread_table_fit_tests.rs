@@ -128,7 +128,7 @@ fn a_measurement_that_is_not_a_size_has_no_standard() {
     assert_eq!(fit(&m(f64::NAN, 8.0, 6.6, 6.0, Right)), Fit::NoStandard);
     assert_eq!(fit(&m(1.25, f64::INFINITY, 6.6, 6.0, Right)), Fit::NoStandard);
     assert_eq!(fit(&m(1.25, 8.0, f64::NAN, 6.0, Right)), Fit::NoStandard);
-    assert_eq!(fit(&m(1.25, 8.0, 6.6, f64::NAN, Right)), Fit::NoStandard);
+    assert_eq!(fit(&m(1.25, 8.0, 6.647, f64::NAN, Right)), Fit::NoStandard);
     assert_eq!(fit(&m(0.0, 8.0, 6.6, 6.0, Right)), Fit::NoStandard);
     assert_eq!(fit(&m(-1.25, 8.0, 6.6, 6.0, Right)), Fit::NoStandard);
 }
