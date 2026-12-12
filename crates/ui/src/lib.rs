@@ -125,6 +125,9 @@ pub mod points_pick;
 pub mod start_exit_pick;
 // #6098: the Geometry tab's hole pick (one hole in or out of the list).
 pub mod hole_pick;
+// #5319: the sheet profiles' tab pick, and the op-page picks' armed flags.
+pub mod sheet_tab_pick;
+pub mod op_picks;
 pub mod wire_sync_pick;
 pub mod wcs_pick;
 pub mod shortcut_keys;

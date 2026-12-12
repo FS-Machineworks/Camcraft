@@ -22,6 +22,7 @@
 
 mod emit;
 mod plan;
+mod tab_marks;
 
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
@@ -31,6 +32,7 @@ use crate::sheet::{nest, ContourFinish, Voice};
 /// The tabs of a jet cut and the most one operation lays: the shared
 /// sheet tabs (#4585), under the name this module always gave them.
 pub use crate::sheet::tabs::{AutoTabs, SheetTabs as JetTabs, TabOverride, MAX_TABS};
+pub use tab_marks::waterjet_tab_marks;
 
 /// How close (mm) a lit move's kerf may come to the part before the
 /// law refuses it: the offset's round-join flattening and the arc fit,

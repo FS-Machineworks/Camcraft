@@ -38,6 +38,7 @@ mod picks;
 mod roles;
 mod seat;
 mod tabbed;
+mod tab_marks;
 
 use crate::cl::{ContourRole, PlasmaCut, Toolpath};
 use crate::geo2d::{Loop, Point2, Region};
@@ -53,6 +54,7 @@ pub use crate::sheet::Contour;
 /// The plasma voice of the refusals (for the app's command door).
 pub const PLASMA_VOICE: Voice = Voice::PLASMA;
 pub use picks::{EXIT_WITH_CONTROL_COMP, PICK_REACH_KERFS};
+pub use tab_marks::plasma_tab_marks;
 
 /// The small-hole threshold when the op states none: 32 mm (the
 /// Primer's lower bound of the band where hole quality falls off).

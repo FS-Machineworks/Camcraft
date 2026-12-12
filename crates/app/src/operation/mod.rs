@@ -108,6 +108,8 @@ mod drill_size;
 mod hole_pick;
 mod hole_pick_order;
 pub use hole_pick::{HolePick, HolePickAction, PickedHole, hole_pick_frame_problem, on_hole_wall, pick_hole};
+mod sheet_tab_pick;
+pub use sheet_tab_pick::{PickedTab, SheetTabView, TabPickAction, pick_sheet_tab, sheet_tabs_of};
 // #3525: a cut deeper than the flute length is named first.
 mod flute_law;
 // #3448: a mill names the radial holes it cannot reach.

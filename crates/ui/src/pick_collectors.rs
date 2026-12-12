@@ -18,6 +18,7 @@ pub(crate) enum Collector {
     ModelAlign,
     StartExit,
     HolePick,
+    SheetTabs,
     Text,
     WireSync,
     WcsAnchor,
@@ -26,7 +27,7 @@ pub(crate) enum Collector {
     Measure,
 }
 
-pub(crate) const ALL: [Collector; 16] = [
+pub(crate) const ALL: [Collector; 17] = [
     Collector::Axis,
     Collector::Plane,
     Collector::Wcs,
@@ -37,6 +38,7 @@ pub(crate) const ALL: [Collector; 16] = [
     Collector::ModelAlign,
     Collector::StartExit,
     Collector::HolePick,
+    Collector::SheetTabs,
     Collector::Text,
     Collector::WireSync,
     Collector::WcsAnchor,
@@ -70,6 +72,7 @@ impl Collector {
             Collector::ModelAlign => crate::model_align_pick::collecting(state),
             Collector::StartExit => crate::start_exit_pick::collecting(state),
             Collector::HolePick => crate::hole_pick::collecting(state),
+            Collector::SheetTabs => crate::sheet_tab_pick::collecting(state),
             Collector::Text => state.text_pick_collecting(),
             Collector::WireSync => state.wire_sync.armed,
             Collector::WcsAnchor => state.wcs_ui.pick_anchor,
@@ -135,6 +138,9 @@ pub(crate) fn activate(state: &mut State, next: Collector) {
     if next != Collector::HolePick {
         crate::hole_pick::disarm(state);
     }
+    if next != Collector::SheetTabs {
+        crate::sheet_tab_pick::disarm(state);
+    }
     if next != Collector::Text && let Some(draft) = &mut state.sketch_ui.text {
         draft.picking = false;
     }
@@ -181,6 +187,7 @@ mod tests {
                 crate::start_exit_pick::arm(state, crate::start_exit_pick::StartExitRole::Start)
             }
             Collector::HolePick => crate::hole_pick::arm(state),
+            Collector::SheetTabs => crate::sheet_tab_pick::arm(state),
             Collector::Text => {
                 activate(state, collector);
                 state.start_text_profile();
@@ -208,7 +215,8 @@ mod tests {
             Collector::Locate => state.locate_pick.is_some(),
             Collector::ModelAlign => state.model_align.as_ref().is_some_and(|d| d.picking),
             Collector::StartExit => state.op_ui.start_exit_pick.is_some(),
-            Collector::HolePick => state.op_ui.hole_pick,
+            Collector::HolePick => state.op_ui.picks.holes,
+            Collector::SheetTabs => state.op_ui.picks.sheet_tabs,
             Collector::Text => state.text_pick_collecting(),
             Collector::WireSync => state.wire_sync.armed,
             Collector::WcsAnchor => state.wcs_ui.pick_anchor,

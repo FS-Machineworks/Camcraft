@@ -48,12 +48,12 @@ pub(crate) fn apply(state: &mut State, picked: Picked) {
     }
 }
 
-/// A landed hole pick re-mirrors the same page; the pick stays armed there
-/// so the next click picks the next hole.
+/// A landed hole (or tab, #5319) pick re-mirrors the same page; the
+/// picks stay armed there so the next click picks the next one.
 pub(crate) fn remirror(state: &mut State, name: &str, op: &camcraft_app::schema::Operation) {
-    let armed = state.op_ui.hole_pick && state.op_ui.name == name;
+    let armed = if state.op_ui.name == name { state.op_ui.picks } else { Default::default() };
     state.op_ui = OpUi::from_op(name, op);
-    state.op_ui.hole_pick = armed;
+    state.op_ui.picks = armed;
 }
 
 /// Does this draft keep a hole list that a pick can edit?
@@ -65,18 +65,18 @@ pub fn takes(params: &OpParams) -> bool {
 /// Arm the hole pick; every other viewport collector stands down.
 pub fn arm(state: &mut State) {
     crate::pick_collectors::activate(state, crate::pick_collectors::Collector::HolePick);
-    state.op_ui.hole_pick = true;
+    state.op_ui.picks.holes = true;
     *state.status = "Picking holes: click a hole's wall or round edge to add it; click a listed hole to remove it".into();
 }
 
 /// Disarm the hole pick.
 pub fn disarm(state: &mut State) {
-    state.op_ui.hole_pick = false;
+    state.op_ui.picks.holes = false;
 }
 
 /// The page's button: arm, or stop.
 pub fn toggle(state: &mut State) {
-    if state.op_ui.hole_pick {
+    if state.op_ui.picks.holes {
         disarm(state);
         *state.status = "Stopped picking holes".into();
     } else {
@@ -87,7 +87,7 @@ pub fn toggle(state: &mut State) {
 /// Whether viewport clicks route to the hole pick now.
 #[must_use]
 pub fn collecting(state: &State) -> bool {
-    state.op_ui.hole_pick
+    state.op_ui.picks.holes
         && takes(&state.op_ui.params)
         && !state.op_ui.name.is_empty()
         && state.panels_open.properties
@@ -100,7 +100,7 @@ pub fn collecting(state: &State) -> bool {
 /// operation's list (the page draft follows, and the edit lands as one
 /// command). A refusal names why and changes nothing.
 pub fn take(state: &mut State, found: &FeaturePick) {
-    if !state.op_ui.hole_pick {
+    if !state.op_ui.picks.holes {
         return;
     }
     let name = state.op_ui.name.clone();

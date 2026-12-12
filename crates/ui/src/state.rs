@@ -1187,8 +1187,8 @@ pub struct OpUi {
     pub area: AreaControls,
     /// #1448 / #1473 item 2: armed Contour start/exit viewport pick role.
     pub start_exit_pick: Option<crate::start_exit_pick::StartExitRole>,
-    /// #6098: the Geometry tab's hole pick is armed.
-    pub hole_pick: bool,
+    /// #6098 / #5319: the armed op-page picks (Pick holes, Pick tabs).
+    pub picks: crate::op_picks::OpPicks,
 }
 
 impl Default for OpUi {
@@ -1201,7 +1201,7 @@ impl Default for OpUi {
             geo: Vec::new(),
             area: AreaControls::default(),
             start_exit_pick: None,
-            hole_pick: false,
+            picks: Default::default(),
             // A facing pass over a small billet, in references: 25 above
             // the stock top, skimming the stock top itself. `retype`
             // carries this clearance into every kind, so the draft
@@ -1247,7 +1247,7 @@ impl OpUi {
             params: op.params.clone(),
             area: op.area.clone(),
             start_exit_pick: None,
-            hole_pick: false,
+            picks: Default::default(),
         }
     }
 
@@ -3401,7 +3401,7 @@ impl State {
         self.boundary_pick = None;
         self.boundary_view.shown = false;
         self.op_ui.start_exit_pick = None;
-        self.op_ui.hole_pick = false;
+        self.op_ui.picks = Default::default();
         self.rename_draft = None;
         self.close_model_group_editors();
     }
