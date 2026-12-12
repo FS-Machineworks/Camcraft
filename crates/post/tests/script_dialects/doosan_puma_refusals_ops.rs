@@ -364,4 +364,19 @@ fn out_of_scope_features_and_unlisted_optional_mcodes_are_refused() {
     after_m05.push(mv(MoveKind::Feed, 10.0, 0.0, -5.0, Some(200.0)));
     after_m05.push(cnc::Record::Section { begin: false });
     assert_refused(&run_opts(after_m05, valid_opts()), "spindle stopped");
+
+    // Stopped spindle with an X+Y feed move is refused as off-meridian milling first.
+    let stopped_xy = vec![
+        cnc::Record::Tool {
+            number: 1,
+            name: "CNMG".into(),
+        },
+        cnc::Record::Section { begin: true },
+        mv(MoveKind::Feed, 10.0, 5.0, -5.0, Some(200.0)),
+        cnc::Record::Section { begin: false },
+    ];
+    assert_refused(
+        &run_opts(stopped_xy, valid_opts()),
+        "off the spindle axis meridian",
+    );
 }
