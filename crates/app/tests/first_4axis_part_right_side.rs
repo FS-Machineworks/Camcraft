@@ -139,7 +139,7 @@ fn build(machine_name: &str, s: f64) -> World {
     let ops: [(&str, &str, OpParams); 5] = [
         ("Flat A-90", "EM 1/4", flat(-0.90 * s, -0.40 * s, 0.355, index(-90.0 * s, 0.0))),
         ("Flat A0", "EM 1/4", flat(-0.75 * s, -0.25 * s, 0.360, None)),
-        ("Flat A90", "EM 1/4", flat(-1.00 * s, -0.60 * s, 0.357, index(90.0 * s, 0.0))),
+        ("Flat A90", "EM 1/4", flat(-s, -0.60 * s, 0.357, index(90.0 * s, 0.0))),
         ("Flat A180", "EM 1/4", flat(-0.50 * s, -0.20 * s, 0.354, index(0.0, 180.0))),
         ("Cross slot A0", "EM 1/8", slot((-0.5 * s, -0.16 * s), (-0.5 * s, 0.16 * s), 0.125, 0.030, 0.010, 8.0, 2.0, None)),
     ];
