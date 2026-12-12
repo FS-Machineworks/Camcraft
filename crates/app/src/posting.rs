@@ -60,7 +60,7 @@ pub use default_mch::{default_limits, default_machine, default_machine_checked, 
 /// `BUILTINS` is a milling dialect. The picker filters by the mounted
 /// machine's kind through [`post_serves`]; a mill-turn lists both.
 pub const LATHE_POSTS: &[&str] =
-    &["Fanuc Lathe", "Haas Lathe", "Tormach PathPilot Lathe", "Doosan Puma Lathe"];
+    &["Fanuc Lathe", "Haas Lathe", "Tormach PathPilot Lathe", "Centroid CNC12 Lathe", "Doosan Puma Lathe"];
 
 /// The registry entries that speak PLASMA (#669): the torch words, no
 /// spindle and no Z depth. #671 ships the PathPilot plasma post for the
@@ -1648,6 +1648,12 @@ impl HeightRefs for OpParams {
             // The flow band's two radii (#2826): the same walk, minus
             // the window the picks replaced.
             OpParams::RotaryFlow {
+                clearance_z,
+                retract_z,
+                ..
+            }
+            // #6462: the guided passes' same two radii.
+            | OpParams::RotaryGuided {
                 clearance_z,
                 retract_z,
                 ..
