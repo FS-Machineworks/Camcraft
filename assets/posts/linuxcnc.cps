@@ -704,7 +704,23 @@ function afterOp() {
   loadedTool = null;         // the operator may remove the tool at either stop
 }
 
-function onSection() { seatKnown = false; startPreamble(); }
+var lastPallet = "";
+function onSection() {
+  var pallet = (typeof currentSection !== "undefined" && currentSection && currentSection.pallet) ? String(currentSection.pallet) : "";
+  if (pallet && lastPallet && pallet !== lastPallet) {
+    if (typeof machine === "undefined" || !machine.palletChanger) {
+      error("pallet change requested between setups (" + lastPallet + " -> " + pallet + "), but the machine has no pallet changer");
+    } else {
+      onCommand(COMMAND_STOP_SPINDLE);
+      onCommand(COMMAND_COOLANT_OFF);
+      writeRetract(Z);
+      writeBlock(mFormat.format(60));
+    }
+  }
+  if (pallet) lastPallet = pallet;
+  seatKnown = false;
+  startPreamble();
+}
 function onSectionEnd() { endPreamble(); wcsFlip = ""; hopZ = null; clearZ = null; }  // #1028: the next section states its own hop
 
 // ------------------------------------------------------------ 3 axes only
