@@ -959,11 +959,16 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     after: odto.after,
                     suppressed: odto.suppressed,
                 });
-                if odto.label.is_some() || odto.order.is_some() || !odto.needs_review.is_empty() {
+                if odto.label.is_some()
+                    || odto.order.is_some()
+                    || !odto.needs_review.is_empty()
+                    || odto.setup_work_offset_probe
+                {
                     entity.entity_view(world).set(OperationMeta {
                         label: odto.label,
                         order: odto.order,
                         needs_review: odto.needs_review,
+                        setup_work_offset_probe: odto.setup_work_offset_probe,
                     });
                 }
                 if let Some(cache) = decoded_cache {

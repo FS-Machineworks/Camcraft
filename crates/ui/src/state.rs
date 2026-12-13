@@ -4319,7 +4319,14 @@ impl State {
             CommandKind::SetSetupProbeWorkOffset { setup, enabled } => {
                 match camcraft_app::commands::SetSetupProbeWorkOffset::new(&self.world, setup.as_deref(), enabled) {
                     Ok(cmd) => {
+                        let setup_name = cmd.setup().to_owned();
                         self.history.execute(&self.world, cmd);
+                        self.doc_version += 1;
+                        *self.status = if enabled {
+                            format!("{setup_name} probe work offset enabled")
+                        } else {
+                            format!("{setup_name} probe work offset disabled")
+                        };
                     }
                     Err(err) => self.refuse(ErrorScope::Setup, format!("probe work offset not changed: {err}")),
                 }

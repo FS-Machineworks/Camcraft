@@ -2,23 +2,25 @@
 //! step. Enabling creates a `Probe` operation as the first operation of that
 //! setup with `set_wcs` matching the setup's work offset; disabling removes it.
 //! Both directions are a single undoable command.
+//!
+//! Provenance: our own setup command creating a stock-top face `Probe`
+//! operation (`OpParams::Probe`); G54..G59 work-offset semantics per
+//! RS-274 / ISO 6983.
 
-use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
 use crate::commands::operation::{CreateOperation, DeleteOperation};
 use crate::commands::{Command, CommandError};
 use crate::model;
-use crate::operation::{Height, OpParams, SrcRef};
+use crate::operation::{Height, HeightReference, OpParams, SrcRef};
 use crate::probing::{ProbeDir, ProbeMode};
-use crate::schema::{Operation, OperationMeta};
+use crate::schema::OperationMeta;
 use crate::setup;
 use crate::tools::ToolKind;
 
 enum Action {
     Add {
         create: Box<CreateOperation>,
-        setup_name: String,
         op_name: String,
         prev_positions: Vec<(String, Option<u32>)>,
     },
@@ -41,12 +43,17 @@ impl std::fmt::Debug for SetSetupProbeWorkOffset {
     }
 }
 
-fn find_setup_probe(world: &World, setup_name: &str) -> Option<String> {
+/// Return the setup's leading work-offset probe created by this command, if any.
+/// User-created `Probe` operations (`setup_work_offset_probe == false`) are ignored.
+pub(crate) fn find_setup_probe(world: &World, setup_name: &str) -> Option<String> {
     setup::operation_order(world).into_iter().find_map(|(name, e)| {
+        if !model::operation_meta_of(world, &e).setup_work_offset_probe {
+            return None;
+        }
         model::operation_of(world, &e)
             .filter(|op| {
                 setup::belongs(world, op.setup.as_deref(), setup_name)
-                    && matches!(op.params, OpParams::Probe { set_wcs: Some(_), .. })
+                    && matches!(op.params, OpParams::Probe { .. })
             })
             .map(|_| name)
     })
@@ -81,15 +88,28 @@ impl SetSetupProbeWorkOffset {
             let tool = first_probe_tool(world).ok_or_else(|| {
                 CommandError::Invalid("no probe tool in library - add a probe tool first".to_owned())
             })?;
-            let op_name = next_probe_name(world);
             let slot = setup::work_offset(world, &setup_name).unwrap_or(0);
+            if slot > 5 {
+                return Err(CommandError::Invalid(
+                    "the work offset to set must be one of G54..G59".to_owned(),
+                ));
+            }
+            let set_wcs_slot = u8::try_from(slot).map_err(|_| {
+                CommandError::Invalid("the work offset to set must be one of G54..G59".to_owned())
+            })?;
+            let stock_box = model::stock_world_aabb_for(world, Some(&setup_name)).ok_or_else(|| {
+                CommandError::Invalid("no stock: set up stock first".to_owned())
+            })?;
+            let target = model::anchor_point(&stock_box, [1, 1, 2]);
+            let op_name = next_probe_name(world);
             let params = OpParams::Probe {
-                clearance_z: Height::fixed(10.0),
+                clearance_z: Height::of(HeightReference::TopOfStock, 25.0),
                 mode: ProbeMode::Face,
                 dir: ProbeDir::ZNeg,
                 dir_y: ProbeDir::YPos,
-                target: [0.0, 0.0, 0.0],
+                target,
                 radius: 10.0,
+                size: [0.0, 0.0],
                 approach: 5.0,
                 overtravel: crate::operation::probe_op::default_overtravel(0.5),
                 backoff: 1.0,
@@ -97,22 +117,29 @@ impl SetSetupProbeWorkOffset {
                 slow_feed: 30.0,
                 depth: 3.0,
                 inset: 5.0,
-                set_wcs: Some(slot as u8),
+                set_wcs: Some(set_wcs_slot),
                 tolerance: 0.5,
             };
-            let create = Box::new(CreateOperation::new(world, &op_name, &tool, SrcRef::Stock, params)?);
+            let create = Box::new(CreateOperation::for_setup(
+                world,
+                Some(&setup_name),
+                &op_name,
+                &tool,
+                SrcRef::Stock,
+                params,
+            )?);
             let prev_positions = setup::operation_order(world)
                 .into_iter()
                 .filter_map(|(name, e)| {
                     let op = model::operation_of(world, &e)?;
-                    let order = e.entity_view(world).try_get::<&OperationMeta>(|m| m.order).flatten();
+                    let order = model::operation_meta_of(world, &e).order;
                     setup::belongs(world, op.setup.as_deref(), &setup_name)
                         .then_some((name, order))
                 })
                 .collect();
             Ok(Self {
-                setup: setup_name.clone(),
-                action: Action::Add { create, setup_name, op_name, prev_positions },
+                setup: setup_name,
+                action: Action::Add { create, op_name, prev_positions },
             })
         } else {
             let op = existing.ok_or_else(|| {
@@ -128,7 +155,13 @@ impl SetSetupProbeWorkOffset {
         }
     }
 
-    /// Whether `setup_ctx` currently has a work-offset probe operation.
+    /// Name of the setup this command modifies.
+    #[must_use]
+    pub fn setup(&self) -> &str {
+        &self.setup
+    }
+
+    /// Whether `setup_ctx` currently has a setup-managed work-offset probe operation.
     #[must_use]
     pub fn is_enabled(world: &World, setup_ctx: Option<&str>) -> bool {
         setup::effective(world, setup_ctx)
@@ -137,31 +170,27 @@ impl SetSetupProbeWorkOffset {
     }
 }
 
-fn set_op_setup_and_pos(world: &World, name: &str, setup_name: Option<&str>, pos: Option<u32>) {
-    use flecs_ecs::core::EntityViewGet;
+fn set_op_meta(world: &World, name: &str, pos: Option<u32>, setup_probe: Option<bool>) {
     let Some(e) = model::find_by_name(world, name) else {
         return;
     };
-    if let Some(s) = setup_name
-        && let Some(mut op) = model::operation_of(world, &e)
-    {
-        op.setup = Some(s.to_owned());
-        e.entity_view(world).set::<Operation>(op);
-    }
-    let mut meta = e.entity_view(world).try_get::<&OperationMeta>(|m| m.clone()).unwrap_or_default();
+    let mut meta = model::operation_meta_of(world, &e);
     meta.order = pos;
+    if let Some(flag) = setup_probe {
+        meta.setup_work_offset_probe = flag;
+    }
     e.entity_view(world).set::<OperationMeta>(meta);
 }
 
 impl Command for SetSetupProbeWorkOffset {
     fn apply(&self, world: &World) {
         match &self.action {
-            Action::Add { create, setup_name, op_name, prev_positions } => {
+            Action::Add { create, op_name, prev_positions } => {
                 create.apply(world);
                 for (i, (name, _)) in prev_positions.iter().enumerate() {
-                    set_op_setup_and_pos(world, name, None, Some((i + 1) as u32));
+                    set_op_meta(world, name, Some(u32::try_from(i + 1).unwrap_or(u32::MAX)), None);
                 }
-                set_op_setup_and_pos(world, op_name, Some(setup_name), Some(0));
+                set_op_meta(world, op_name, Some(0), Some(true));
             }
             Action::Remove { delete } => delete.apply(world),
         }
@@ -172,7 +201,7 @@ impl Command for SetSetupProbeWorkOffset {
             Action::Add { create, prev_positions, .. } => {
                 create.invert(world);
                 for (name, pos) in prev_positions {
-                    set_op_setup_and_pos(world, name, None, *pos);
+                    set_op_meta(world, name, *pos, None);
                 }
             }
             Action::Remove { delete } => delete.invert(world),

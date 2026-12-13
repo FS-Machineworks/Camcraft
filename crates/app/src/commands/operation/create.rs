@@ -84,7 +84,21 @@ impl CreateOperation {
         params: OpParams,
         named_entry: bool,
     ) -> Result<Self, CommandError> {
-        Self::build(world, name, tool, src, params, false, named_entry)
+        let setup = crate::setup::active(world);
+        Self::build(world, setup, name, tool, src, params, false, named_entry)
+    }
+
+    /// Create an operation bound to an explicit setup (`None` = implicit first
+    /// setup, #6645).
+    pub(crate) fn for_setup(
+        world: &World,
+        setup: Option<&str>,
+        name: &str,
+        tool: &str,
+        src: SrcRef,
+        params: OpParams,
+    ) -> Result<Self, CommandError> {
+        Self::build(world, setup.map(str::to_owned), name, tool, src, params, false, false)
     }
 
     /// Create a nominal inspection reference. Its empty condition refuses every machining generation.
@@ -124,11 +138,14 @@ impl CreateOperation {
             lead_arc_radius: None,
             compensation: Default::default(),
         });
-        Self::build(world, name, tool, src, params, true, false)
+        let setup = crate::setup::active(world);
+        Self::build(world, setup, name, tool, src, params, true, false)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn build(
         world: &World,
+        setup: Option<String>,
         name: &str,
         tool: &str,
         src: SrcRef,
@@ -143,11 +160,6 @@ impl CreateOperation {
             return Err(CommandError::NameConflict(name.to_string()));
         }
         tool_door(world, &params, tool)?;
-        // The new operation JOINS the active setup (M3.2 A) - declared at
-        // creation, never inferred later, so undo replays membership
-        // exactly. With no setups the name is `None`: the implicit-setup
-        // law makes that the first/legacy context byte-identically.
-        let setup = crate::setup::active(world);
         valid_src(world, setup.as_deref(), &src, &params)?;
         // #1504: a Slot created on picks takes the slot that fills them.
         let params = match &src {
@@ -198,7 +210,7 @@ impl CreateOperation {
             .map_or_else(Default::default, |m| crate::operation::CoolantMode::machine_default(&m.coolants));
         let cmd = CreateOperation {
             name: name.to_string(),
-            meta: OperationMeta { label: None, order: Some(order), needs_review: Vec::new() },
+            meta: OperationMeta { order: Some(order), ..Default::default() },
             reordered,
             operation: Operation {
                 tool: tool.to_string(),
@@ -291,7 +303,7 @@ impl PasteOperation {
         Ok(Self {
             name: name.to_owned(),
             operation,
-            meta: OperationMeta { label: None, order: Some(order), needs_review },
+            meta: OperationMeta { order: Some(order), needs_review, ..Default::default() },
             reordered,
         })
     }

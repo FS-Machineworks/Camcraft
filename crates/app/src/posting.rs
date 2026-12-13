@@ -825,6 +825,19 @@ fn gated_ops(world: &World, stop_at_ungenerated: bool) -> Result<(OpList, OpList
         if let Some(why) = operation::spindle_law::post_problem(world, name, e) {
             return Err(why);
         }
+        // #6645: safety floor - a setup's work-offset probe must set the
+        // setup's current work offset (never post a stale G10 P<old>).
+        if model::operation_meta_of(world, e).setup_work_offset_probe
+            && let Some(op) = model::operation_of(world, e)
+            && let OpParams::Probe { set_wcs, .. } = op.params
+        {
+            let expected = u8::try_from(crate::setup::wcs_slot(world, op.setup.as_deref())).ok();
+            if set_wcs != expected {
+                return Err(format!(
+                    "{name}: probe work offset does not match setup's work offset - update the setup's work offset or recreate 'Probe work offset'"
+                ));
+            }
+        }
         match operation::status_of(world, e) {
             OpStatus::Never => {
                 return Err(format!("{name}: no toolpath yet - generate it first"))

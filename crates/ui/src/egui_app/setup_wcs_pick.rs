@@ -113,7 +113,7 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: Option<&str>) {
     if ui
         .checkbox(&mut probe_wcs, "Probe work offset")
         .on_hover_text(
-            "Add or remove a leading Probe operation for this setup's work offset.",
+            "Add or remove a leading Probe operation for this setup's work offset (G54-G59).",
         )
         .changed()
     {
