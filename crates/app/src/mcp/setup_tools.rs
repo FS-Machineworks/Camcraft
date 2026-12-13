@@ -10,7 +10,7 @@
 use super::tools::{opt_str, req_str, Tool};
 use crate::commands::{
     ActivateSetup, CommandError, CreateSetup, DeleteSetup, LoadMachine, SetOperationSetup, SetProgramInfo, SetSetupMachine, SetSetupPost,
-    SetSetupWorkOffset, SetStockSourceOnly, SetWcsOrigin,
+    SetSetupProbeWorkOffset, SetSetupWorkOffset, SetStockSourceOnly, SetWcsOrigin,
 };
 use crate::geometry::{Point3, IDENTITY_Q};
 use crate::model;
@@ -34,6 +34,7 @@ pub(super) const TOOLS: &[Tool] = &[
     Tool { name: "set_raw_stock_only", description: "For a stock made from a model (set_stock from_model): say whether that source model is raw stock only - a casting or blank you cut into, not the finished part - so the post's gouge verdict does not judge it (on), or is judged like every model (off, the default). An operation that machines the model judges it again. With report_inherited_deficits also on, the post reports the stock's deficits that the program leaves at their incoming heights as a located note instead of gouges; it resets when the project is opened. One undo step.", schema: s_raw_stock_only, run: set_raw_stock_only },
     Tool { name: "load_machine", description: "Mount a machine: a built-in by name or a .mch file, or clear it. With setup, the machine is that setup's own (clear: the setup follows the document's machine again); without, it is the document's.", schema: s_load_machine, run: load_machine },
     Tool { name: "set_setup_post", description: "Give a declared setup its own post: a built-in post name or a .cps path; null clears it (the setup follows the document's post again). One undo step. This sets the field only - posting judges whether the post serves the setup's machine.", schema: s_setup_post, run: set_setup_post },
+    Tool { name: "set_setup_probe_work_offset", description: "Enable or disable a setup's leading Probe work-offset operation (creates it as the first operation of the setup with the setup's work offset, or removes it). One undo step.", schema: s_probe_work_offset, run: set_setup_probe_work_offset },
 ];
 
 // ---- shared readers (the fixture tools use them too) --------------------
@@ -442,5 +443,29 @@ fn s_set_program() -> Value {
                 "description": "The program comment, at most 40 printable ASCII characters without ( ) % ; *; null clears it (the machine's name)." }
         }),
         &[],
+    )
+}
+
+fn set_setup_probe_work_offset(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
+    let enabled = a
+        .get("enabled")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| "\"enabled\" is required (true or false)".to_owned())?;
+    let name = setup_or_active(env, a)?;
+    let cmd = SetSetupProbeWorkOffset::new(&env.world, name.as_deref(), enabled).map_err(cmd_err)?;
+    env.history.execute(&env.world, cmd);
+    Ok(json!({
+        "setup": name,
+        "enabled": SetSetupProbeWorkOffset::is_enabled(&env.world, name.as_deref()),
+    }))
+}
+
+fn s_probe_work_offset() -> Value {
+    obj(
+        json!({
+            "setup": { "type": "string", "description": "A declared setup; omitted uses the active setup." },
+            "enabled": { "type": "boolean", "description": "true adds the leading Probe work-offset operation; false removes it." }
+        }),
+        &["enabled"],
     )
 }

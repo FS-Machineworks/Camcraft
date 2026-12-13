@@ -691,6 +691,11 @@ pub enum CommandKind {
     SetDocumentWorkOffset {
         slot: Option<usize>,
     },
+    /// #6645: toggle a setup's leading Probe work-offset operation.
+    SetSetupProbeWorkOffset {
+        setup: Option<String>,
+        enabled: bool,
+    },
     /// Turn the part in a setup (#326): about X, then Y, then Z, degrees,
     /// about `pivot` (#606: the setup's WCS origin, or the centre of the
     /// parts' bounds - the presets'). All zero is "As modelled".
@@ -4306,6 +4311,14 @@ impl State {
             }
             CommandKind::SetSetupWorkOffset { setup, slot } => self.set_setup_work_offset(&setup, slot),
             CommandKind::SetDocumentWorkOffset { slot } => self.set_document_work_offset(slot),
+            CommandKind::SetSetupProbeWorkOffset { setup, enabled } => {
+                match camcraft_app::commands::SetSetupProbeWorkOffset::new(&self.world, setup.as_deref(), enabled) {
+                    Ok(cmd) => {
+                        self.history.execute(&self.world, cmd);
+                    }
+                    Err(err) => self.refuse(ErrorScope::Setup, format!("probe work offset not changed: {err}")),
+                }
+            }
             k @ (CommandKind::AlignPart { .. }
             | CommandKind::TurnPart { .. }
             | CommandKind::LayPartOnPlane { .. }
