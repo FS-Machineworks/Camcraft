@@ -221,13 +221,15 @@ fn the_probe_work_offset_checkbox_bumps_doc_version_and_sets_status() {
 
     key(&mut h, Key::Z);
     assert!(!SetSetupProbeWorkOffset::is_enabled(&h.state().world, Some("Setup1")));
+    assert_eq!(h.state().doc_version, v0 + 2);
     key(&mut h, Key::Y);
     assert!(SetSetupProbeWorkOffset::is_enabled(&h.state().world, Some("Setup1")));
+    assert_eq!(h.state().doc_version, v0 + 3);
 
     h.get_by_label("Probe work offset").click();
     h.run();
     assert!(!SetSetupProbeWorkOffset::is_enabled(&h.state().world, Some("Setup1")));
-    assert_eq!(h.state().doc_version, v0 + 2);
+    assert_eq!(h.state().doc_version, v0 + 4);
     assert!(h.state().status.contains("Setup1 probe work offset disabled"), "{}", h.state().status);
 
     // Without a probe tool, checking refuses and leaves doc_version unchanged.

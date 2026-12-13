@@ -130,7 +130,7 @@ fn probe_work_offset_generates_and_posts_cleanly_on_plain_box_stock() {
             SetStock::new(
                 &world,
                 StockShape::Box { dx, dy, dz },
-                Location { pos: offset, rot: Default::default() },
+                Location { pos: offset, ..Location::default() },
             )
             .expect("stock"),
         );
@@ -392,8 +392,8 @@ fn setup_probe_work_offset_refusals_and_two_setups() {
     );
     h.execute(&world, SetSetupWorkOffset::new(&world, "Setup1", Some(1)).expect("G55"));
 
-    // Setup2 becomes active with NO stock of its own, and has its own Face2;
-    // toggling Setup1 still targets Setup1 (using Setup1's stock and order).
+    // Setup2 becomes active with its own 50x50x10 stock and Face2;
+    // toggling Setup1 still targets Setup1 (using Setup1's 20 mm stock and order).
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
     box_stock(&world, &mut h, 50.0, 50.0, 10.0);
     h.execute(
