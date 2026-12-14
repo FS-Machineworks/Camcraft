@@ -75,10 +75,16 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     let floor = if holds_floor_stock { pivot.max(FLOOR_STOCK_PROJECT_VERSION) } else { pivot };
     // #6509: a Trace edge-follow record steps above every other step,
     // floor stock included.
-    if super::edge_follow_dto::holds_edge_follow(entities) {
+    let edge = if super::edge_follow_dto::holds_edge_follow(entities) {
         floor.max(super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION)
     } else {
         floor
+    };
+    // #6645: a setup-managed "Probe work offset" op steps above v100.
+    if super::setup_probe_wire::holds_setup_probe(entities) {
+        edge.max(super::setup_probe_wire::SETUP_PROBE_PROJECT_VERSION)
+    } else {
+        edge
     }
 }
 
@@ -94,6 +100,7 @@ fn asks_predrilled_only(params: &ParamsDto) -> bool {
 }
 
 pub(super) fn check(file: &ProjectFile) -> Result<(), ProjectError> {
+    super::setup_probe_wire::check(file)?;
     for dto in &file.entities {
         let Some(setup) = &dto.setup else { continue };
         let Some(mode) = &setup.part_in_spindle else {

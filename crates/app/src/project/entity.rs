@@ -470,7 +470,7 @@ pub struct OperationDto {
     /// non-empty blocks posting until reviewed and cleared.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub needs_review: Vec<String>,
-    /// True when created by the setup's "Probe work offset" toggle (#6645);
+    /// True when created by the setup's "Probe work offset" toggle (#6645, v101);
     /// absent reads false so existing projects keep user probes distinct.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub setup_work_offset_probe: bool,

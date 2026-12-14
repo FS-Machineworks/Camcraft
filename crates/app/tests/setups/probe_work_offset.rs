@@ -323,11 +323,24 @@ fn user_made_probe_is_never_blocked_or_deleted_and_project_roundtrips() {
     assert!(model::find_by_name(&world, "MyProbe").is_some());
     assert!(model::find_by_name(&world, "ConfirmProbe").is_some());
 
-    // Re-enable, save project, and reopen into a fresh World: ownership flag persists.
+    // Unmarked / user-made probe keeps PROJECT_VERSION and omits setup_work_offset_probe.
+    let unmarked_saved = project::save_text(&world).expect("save unmarked");
+    let unmarked_json: serde_json::Value = serde_json::from_str(&unmarked_saved).expect("json");
+    assert_eq!(unmarked_json["version"].as_u64(), Some(u64::from(project::PROJECT_VERSION)));
+    assert!(!unmarked_saved.contains("setup_work_offset_probe"));
+
+    // Re-enable, save project, and reopen into a fresh World: ownership flag and v101 persist.
     h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup1"), true).expect("re-enable"));
     let saved = project::save_text(&world).expect("save");
+    let saved_json: serde_json::Value = serde_json::from_str(&saved).expect("json");
+    assert_eq!(
+        saved_json["version"].as_u64(),
+        Some(u64::from(project::SETUP_PROBE_PROJECT_VERSION))
+    );
+    assert!(saved.contains("\"setup_work_offset_probe\":true") || saved.contains("\"setup_work_offset_probe\": true"));
     let reopened = new_world();
     project::open(&reopened, &saved).expect("open");
+    assert_eq!(project::save_text(&reopened).expect("resave"), saved, "byte-identical v101 round trip");
     assert!(SetSetupProbeWorkOffset::is_enabled(&reopened, Some("Setup1")));
     let mut h2 = History::default();
     h2.execute(&reopened, SetSetupWorkOffset::new(&reopened, "Setup1", Some(1)).expect("G55"));
@@ -417,4 +430,91 @@ fn setup_probe_work_offset_refusals_and_two_setups() {
         probe_op.params,
         OpParams::Probe { target: [_, _, z], set_wcs: Some(1), .. } if (z - 20.0).abs() < 1e-9
     ));
+}
+
+#[test]
+fn setup_probe_project_version_is_conditional_and_refuses_newer_or_corrupt() {
+    const { assert!(project::SETUP_PROBE_PROJECT_VERSION > project::EDGE_FOLLOW_PROJECT_VERSION) };
+    assert_eq!(project::SETUP_PROBE_PROJECT_VERSION, 101);
+    assert_eq!(project::NEWEST_PROJECT_VERSION, project::SETUP_PROBE_PROJECT_VERSION);
+
+    let world = new_world();
+    let mut h = History::default();
+    box_stock(&world, &mut h, 80.0, 60.0, 15.0);
+    add_probe_tool(&world, &mut h);
+    add_tool(&world, &mut h, "EM-0400-2FL");
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, stock_face_params())
+            .expect("face"),
+    );
+
+    // Without a setup-managed probe, version stays at PROJECT_VERSION.
+    let without = project::save_text(&world).expect("save without");
+    let without_json: serde_json::Value = serde_json::from_str(&without).expect("json");
+    assert_eq!(without_json["version"].as_u64(), Some(u64::from(project::PROJECT_VERSION)));
+
+    // Enabling steps to SETUP_PROBE_PROJECT_VERSION (v101).
+    h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup1"), true).expect("enable"));
+    let with_probe = project::save_text(&world).expect("save with");
+    let mut doc: serde_json::Value = serde_json::from_str(&with_probe).expect("json");
+    assert_eq!(doc["version"].as_u64(), Some(u64::from(project::SETUP_PROBE_PROJECT_VERSION)));
+
+    // Future version above NEWEST_PROJECT_VERSION is refused instead of silently dropping binding state.
+    let future = project::NEWEST_PROJECT_VERSION + 1;
+    doc["version"] = serde_json::json!(future);
+    match project::open(&new_world(), &doc.to_string()) {
+        Err(project::ProjectError::UnsupportedVersion(v)) if v == future => {}
+        other => panic!("expected UnsupportedVersion({future}), got {other:?}"),
+    }
+
+    // Corrupt: setup_work_offset_probe on a non-Probe operation is refused.
+    let mut bad_kind: serde_json::Value = serde_json::from_str(&with_probe).expect("json");
+    let entities = bad_kind["entities"].as_array_mut().expect("entities");
+    for ent in entities.iter_mut() {
+        if ent["name"] == "Face1" {
+            ent["operation"]["setup_work_offset_probe"] = serde_json::json!(true);
+        }
+    }
+    match project::open(&new_world(), &bad_kind.to_string()) {
+        Err(project::ProjectError::Corrupt(msg)) => {
+            assert!(msg.contains("not a Probe operation"), "{msg}");
+        }
+        other => panic!("expected Corrupt for non-Probe flag, got {other:?}"),
+    }
+
+    // Corrupt: setup_work_offset_probe without a valid G54..G59 set_wcs is refused.
+    for (bad_wcs, expect_substr) in [
+        (serde_json::Value::Null, "without a G54..G59 set_wcs"),
+        (serde_json::json!(6), "not usable for a Probe operation"),
+    ] {
+        let mut bad_slot: serde_json::Value = serde_json::from_str(&with_probe).expect("json");
+        let entities = bad_slot["entities"].as_array_mut().expect("entities");
+        for ent in entities.iter_mut() {
+            if ent["name"] == "ProbeWCS1" {
+                let obj = ent["operation"]["params"]["probe"]
+                    .as_object_mut()
+                    .expect("probe params");
+                if bad_wcs.is_null() {
+                    obj.remove("set_wcs");
+                } else {
+                    obj.insert("set_wcs".to_owned(), bad_wcs.clone());
+                }
+            }
+        }
+        match project::open(&new_world(), &bad_slot.to_string()) {
+            Err(project::ProjectError::Corrupt(msg)) => {
+                assert!(msg.contains(expect_substr), "expected {expect_substr:?} in {msg:?}");
+            }
+            other => panic!("expected Corrupt for set_wcs={bad_wcs}, got {other:?}"),
+        }
+    }
+
+    // Disabling returns the saved version to PROJECT_VERSION.
+    h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup1"), false).expect("disable"));
+    let after_disable = project::save_text(&world).expect("save disabled");
+    let after_json: serde_json::Value = serde_json::from_str(&after_disable).expect("json");
+    assert_eq!(after_json["version"].as_u64(), Some(u64::from(project::PROJECT_VERSION)));
+    assert!(!after_disable.contains("setup_work_offset_probe"));
 }

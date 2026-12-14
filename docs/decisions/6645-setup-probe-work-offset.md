@@ -16,10 +16,20 @@
   library, when the setup has no stock yet, or when the setup's work offset
   is above G59 (`slot > 5` -> `"the work offset to set must be one of
   G54..G59"`, matching `probe_op::probe_params`).
-- Syncing with `SetSetupWorkOffset` and safety floor: `OperationMeta` and
-  `OperationDto` gain `setup_work_offset_probe: bool` (default `false`,
-  omitted from JSON when `false` so existing projects keep their format and
-  keep user probes distinct). `SetSetupWorkOffset` updates that setup's
+- Syncing with `SetSetupWorkOffset`, safety floor, and format compatibility (breaking):
+  `OperationMeta` and `OperationDto` gain `setup_work_offset_probe: bool`
+  (default `false`, omitted from JSON when `false`). Any project holding at
+  least one operation with `setup_work_offset_probe: true` writes conditional
+  project version `SETUP_PROBE_PROJECT_VERSION = 101` (`crates/app/src/project/setup_probe_wire.rs`),
+  standing above `EDGE_FOLLOW_PROJECT_VERSION = 100` (`#6509`). Older readers
+  supporting up to v100 reject v101 with `ProjectError::UnsupportedVersion`
+  instead of silently ignoring the unknown key, dropping the probe binding on
+  resave, and posting mismatched `G10` writes without warnings. Legacy and
+  user-created probe projects without `setup_work_offset_probe: true` keep
+  their existing project version (`88`, or whichever other conditional step
+  applies). `setup_probe_wire::check` also rejects corrupt files where
+  `setup_work_offset_probe: true` sits on a non-`Probe` operation or lacks a
+  `G54..G59` (`0..=5`) `set_wcs`. `SetSetupWorkOffset` updates that setup's
   probe op's `set_wcs` in the same undo step (dropping its stamp so an
   already-generated op reads `Stale` until regenerated) and refuses a pick
   above G59 while setup probing is enabled. `EditOperationParams` refuses
@@ -49,6 +59,12 @@ an unambiguous operation to keep in sync.
   and documenting the takeover: dropped because turning off the checkbox on
   an existing project such as `probing/probe-face` would delete a user's
   hand-built probe operation.
+- Saving `setup_work_offset_probe: true` at unconditional `PROJECT_VERSION` (88):
+  dropped because a pre-PR v88 reader accepts the file, drops the unknown
+  field, and on resave/reopen `SetSetupWorkOffset` leaves `set_wcs` out of sync
+  so Fanuc posts `G57` + `G10 L2 P3` (G56) silently without warnings. Stepping
+  conditionally to v101 makes older readers reject the file safely while leaving
+  legacy and user-probe files at their existing version.
 - Deriving `set_wcs` only at post time without updating `OpParams::Probe`:
   dropped because the operation inspector and `get_job` would display a
   stale `set_wcs` after `SetSetupWorkOffset`, and `generate` would keep the
@@ -58,8 +74,10 @@ an unambiguous operation to keep in sync.
   checkbox must yield a valid, postable probing step out of the box.
 
 **What it would cost to change later.** Removing `setup_work_offset_probe`
-is localized to `OperationMeta`, `OperationDto`, `setup_probe.rs`,
-`setup_wcs.rs`, `edit.rs`, `setup_op.rs`, and `posting.rs` (`#[serde(default)]`
-tolerates absent keys). Changing the default probe pattern (e.g. a corner or
-boss probe) only requires updating `SetSetupProbeWorkOffset::new` and any
-tests asserting default parameters.
+is localized to `OperationMeta`, `OperationDto`, `setup_probe_wire.rs`,
+`setup_probe.rs`, `setup_wcs.rs`, `edit.rs`, `setup_op.rs`, and `posting.rs`
+(if `PROJECT_VERSION` later moves past 88, the compile-time assert in
+`setup_probe_wire.rs` requires updating the v101 migration/normalization map).
+Changing the default probe pattern (e.g. a corner or boss probe) only requires
+updating `SetSetupProbeWorkOffset::new` and any tests asserting default
+parameters.
