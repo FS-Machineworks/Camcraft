@@ -208,8 +208,12 @@ fn law(kind: OpType, field: AutoField, inputs: SeedInputs<'_>) -> Result<f64, Au
         return Err(AutoSeedError::NotAField { kind, field });
     }
     let number = match field {
-        AutoField::Stepover | AutoField::SteepStepover => {
-            scallop_stepover(REFERENCE_BALL_R, positive(field, "cusp height", inputs.tolerance)?)
+        AutoField::Stepover => scallop_stepover(REFERENCE_BALL_R, positive(field, "cusp height", inputs.tolerance)?),
+        // The steep-shallow border's own level spacing is the ladder's
+        // stepdown, not the raster's sideways spacing: the flank's levels
+        // stand 2*sqrt(r tol) apart.
+        AutoField::SteepStepover => {
+            scallop_stepdown(REFERENCE_BALL_R, positive(field, "cusp height", inputs.tolerance)?)
         }
         AutoField::MinStep => {
             MIN_STEP_SHARE * scallop_stepdown(REFERENCE_BALL_R, positive(field, "cusp height", inputs.tolerance)?)

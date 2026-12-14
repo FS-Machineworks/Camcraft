@@ -93,6 +93,7 @@ pub(super) const EDGE_BEAM: &str = "with no pierce on the plate (a hole or an op
 /// operation's lengths, the seed of an override's own length; `edge`
 /// says what an edge start does at the plate edge for this profile
 /// (`EDGE_TORCH`, `EDGE_JET`, `EDGE_BEAM`).
+#[allow(clippy::too_many_arguments)] // flat page args, same shape as the editors
 pub(super) fn lead_plan_rows(ui: &mut Ui, u: Unit, kind: OpType, id: &str, leads: &mut LeadPlan, lead_in: f64, lead_out: f64, edge: &str) {
     style_rows(ui, &format!("{id}.lead_in_style"), "Lead-in", &mut leads.style_in);
     style_rows(ui, &format!("{id}.lead_out_style"), "Lead-out", &mut leads.style_out);

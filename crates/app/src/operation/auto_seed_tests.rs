@@ -52,6 +52,19 @@ fn mill_minimum_step_seeds_a_tenth_of_the_reference_ball_s_stepdown() {
 }
 
 #[test]
+fn steep_stepover_seeds_the_ladder_stepdown_not_the_raster_spacing() {
+    // #6888: 2*sqrt(r x tol) at a 0.02 mm cusp - 0.4899 mm, the flank's own
+    // level spacing - where the raster's stepover seeds 0.6928 mm.
+    let steep = auto_seed(OpType::Finish3D, AutoField::SteepStepover, SeedInputs::new().tolerance(0.02));
+    let want = 0.489_897_948_556_635_6;
+    assert!(
+        (steep.number().unwrap_or(f64::NAN) - want).abs() < 1e-12,
+        "steep stepover: {:?}",
+        steep.number()
+    );
+}
+
+#[test]
 fn chord_tolerance_seeds_a_quarter_of_the_cusp_height() {
     // #6888: the law every program posted before the field existed.
     let seed = auto_seed(OpType::Finish3D, AutoField::ChordTolerance, SeedInputs::new().tolerance(0.02));
