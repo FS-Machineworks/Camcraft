@@ -38,6 +38,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     let _ = (u, tab, op_ctx);
     #[allow(unused_variables)]
     let (side_note, auto_note, cycle_note, engrave) = (cx.side_note, cx.auto_note, cx.cycle_note, cx.engrave);
+    let kind = params.kind();
     // The open draft's own stated rotation axis (#2772): the radial rows'
     // echo resolves about the same judged axis the generators turn about.
     // Read before the match - the arms borrow the draft's fields mutably.
@@ -71,6 +72,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         } => {
             rotary_editor(
                 ui,
+                kind,
                 world,
                 op_ctx.as_deref(),
                 u,
@@ -123,6 +125,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         } => {
             rotary_editor(
                 ui,
+                kind,
                 world,
                 op_ctx.as_deref(),
                 u,

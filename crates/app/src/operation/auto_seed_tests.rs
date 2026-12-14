@@ -1,0 +1,324 @@
+//! The Auto seed law's own tests (#6888), one for each family it serves.
+//!
+//! Every assertion pins the number that lands in a field, not the shape of
+//! the code that computes it: a seed is a cut, and a moved number here is
+//! a changed program.
+
+use super::*;
+use crate::operation::OpType;
+
+#[test]
+fn mill_stepover_seeds_the_scallop_law_on_the_reference_r3_ball() {
+    // #6888: sqrt(24 x tol) - the scallop law 2*sqrt(r x tol) on a 3 mm
+    // radius reference ball - as the pages held it before the move.
+    let seed = auto_seed(OpType::Finish3D, AutoField::Stepover, SeedInputs::new().tolerance(0.02));
+    let want = 0.692_820_323_027_550_9;
+    assert!(
+        (seed.number().unwrap_or(f64::NAN) - want).abs() < 1e-12,
+        "3D Finish stepover: {:?}",
+        seed.number()
+    );
+    // The same row on the 5-axis and swarf kinds: one law, one number.
+    for kind in [
+        OpType::Parallel5D,
+        OpType::Flow5D,
+        OpType::Swarf,
+        OpType::AdvancedSwarf,
+        OpType::RotaryParallel,
+        OpType::RotaryFlow,
+        OpType::RotaryGuided,
+    ] {
+        assert_eq!(
+            auto_seed(kind, AutoField::Stepover, SeedInputs::new().tolerance(0.02))
+                .number()
+                .unwrap_or(f64::NAN),
+            want,
+            "{kind:?} stepover"
+        );
+    }
+}
+
+#[test]
+fn mill_minimum_step_seeds_a_tenth_of_the_reference_ball_s_stepdown() {
+    // #6888: 0.1 x 2*sqrt(r x tol) on the reference R3 ball - 0.0489 mm at
+    // a 0.02 mm cusp, which is what the page seeded.
+    let seed = auto_seed(OpType::Finish3D, AutoField::MinStep, SeedInputs::new().tolerance(0.02));
+    let want = 0.048_989_794_855_663_56;
+    assert!(
+        (seed.number().unwrap_or(f64::NAN) - want).abs() < 1e-12,
+        "minimum step: {:?}",
+        seed.number()
+    );
+}
+
+#[test]
+fn chord_tolerance_seeds_a_quarter_of_the_cusp_height() {
+    // #6888: the law every program posted before the field existed.
+    let seed = auto_seed(OpType::Finish3D, AutoField::ChordTolerance, SeedInputs::new().tolerance(0.02));
+    assert_eq!(seed.number().ok(), Some(0.005), "chord tolerance");
+    for kind in [
+        OpType::Parallel5D,
+        OpType::Flow5D,
+        OpType::Swarf,
+        OpType::AdvancedSwarf,
+        OpType::RotaryContour,
+        OpType::RotaryParallel,
+    ] {
+        assert_eq!(
+            auto_seed(kind, AutoField::ChordTolerance, SeedInputs::new().tolerance(0.04))
+                .number()
+                .ok(),
+            Some(0.01),
+            "{kind:?} chord tolerance"
+        );
+    }
+}
+
+#[test]
+fn the_3d_finish_stated_seeds_hold_their_numbers() {
+    // #6888: 0.5 mm stepdown, a 24 mm Pencil reference ball, and 5 mm of
+    // opening fill - the three stated seeds of the finish page.
+    let inputs = SeedInputs::new();
+    assert_eq!(
+        auto_seed(OpType::Finish3D, AutoField::Stepdown, inputs).number().ok(),
+        Some(0.5)
+    );
+    assert_eq!(
+        auto_seed(OpType::Finish3D, AutoField::ReferenceBall, inputs).number().ok(),
+        Some(24.0)
+    );
+    assert_eq!(
+        auto_seed(OpType::Finish3D, AutoField::FillOpenings, inputs).number().ok(),
+        Some(5.0)
+    );
+}
+
+#[test]
+fn plasma_kerf_seeds_the_mounted_torch_s_diameter() {
+    // #6888: Auto's own kerf is `op.kerf.unwrap_or(tool.diameter)`
+    // (`operation::plasma_op`), so the stated seed is that same diameter -
+    // never a number of its own that would cut a different part.
+    let torch = crate::tools::torch_tool(1.2);
+    let seed = auto_seed(OpType::PlasmaProfile, AutoField::Kerf, SeedInputs::new().tool(Some(&torch)));
+    assert_eq!(seed.number().ok(), Some(1.2));
+}
+
+#[test]
+fn laser_kerf_seeds_the_head_s_diameter() {
+    // #6888: `laser_op` resolves the same way, at the head's own diameter.
+    let mut head = crate::tools::torch_tool(0.25);
+    head.kind = crate::tools::ToolKind::Laser;
+    let seed = auto_seed(OpType::LaserProfile, AutoField::Kerf, SeedInputs::new().tool(Some(&head)));
+    assert_eq!(seed.number().ok(), Some(0.25));
+}
+
+#[test]
+fn waterjet_kerf_seeds_the_nozzle_s_diameter() {
+    // #6888: `waterjet_op` resolves the same way, at the nozzle's own
+    // diameter.
+    let mut nozzle = crate::tools::torch_tool(0.76);
+    nozzle.kind = crate::tools::ToolKind::Waterjet;
+    let seed = auto_seed(OpType::WaterjetProfile, AutoField::Kerf, SeedInputs::new().tool(Some(&nozzle)));
+    assert_eq!(seed.number().ok(), Some(0.76));
+}
+
+#[test]
+fn the_plasma_table_seeds_the_stated_controller_numbers() {
+    // #6888: 2500 mm/min, 3.8 mm pierce, 1.5 mm cut, 0.5 s delay - the
+    // numbers a user starts from when the controller's table is not used.
+    let inputs = SeedInputs::new();
+    let pin = |field| auto_seed(OpType::PlasmaProfile, field, inputs).number().ok();
+    assert_eq!(pin(AutoField::CutFeed), Some(2500.0));
+    assert_eq!(pin(AutoField::PierceHeight), Some(3.8));
+    assert_eq!(pin(AutoField::CutHeight), Some(1.5));
+    assert_eq!(pin(AutoField::PierceDelay), Some(0.5));
+}
+
+#[test]
+fn retract_feed_seeds_2540_mm_per_min_for_the_2d_pocket() {
+    // #6888: the vertical lift a rapid leaves at, 2540 mm/min.
+    let seed = auto_seed(OpType::Pocket, AutoField::RetractFeed, SeedInputs::new());
+    assert_eq!(seed.number().ok(), Some(2540.0));
+}
+
+#[test]
+fn sinker_wear_seeds_0_05_mm_lost_over_5_mm_and_a_layer_at_1_mm() {
+    // #6888: the measured wear pair and the layer step, on both sinker
+    // kinds (the side burn draws the same rows).
+    for kind in [OpType::SinkerBurn, OpType::SinkerSideBurn] {
+        let inputs = SeedInputs::new();
+        assert_eq!(
+            auto_seed(kind, AutoField::SinkerWear, inputs).number().ok(),
+            Some(0.05),
+            "{kind:?} wear"
+        );
+        assert_eq!(
+            auto_seed(kind, AutoField::SinkerWearOver, inputs).number().ok(),
+            Some(5.0),
+            "{kind:?} wear over"
+        );
+        assert_eq!(
+            auto_seed(kind, AutoField::SinkerLayer, inputs).number().ok(),
+            Some(1.0),
+            "{kind:?} layer"
+        );
+    }
+}
+
+#[test]
+fn trochoid_slot_loop_width_seeds_half_the_slot_width() {
+    // #6888: half the slot, floored at 0.1 mm, as the page seeded it.
+    let seed = auto_seed(OpType::TrochoidalSlot, AutoField::SlotLoopWidth, SeedInputs::new().width(6.0));
+    assert_eq!(seed.number().ok(), Some(3.0));
+    let narrow = auto_seed(OpType::TrochoidalSlot, AutoField::SlotLoopWidth, SeedInputs::new().width(0.1));
+    assert_eq!(narrow.number().ok(), Some(0.1), "the 0.1 mm floor");
+}
+
+#[test]
+fn break_through_seeds_the_one_millimetre_clearance() {
+    // #6888: the drilling law's own THROUGH_CLEAR, on each through-hole
+    // kind.
+    for kind in [OpType::Drill, OpType::Bore, OpType::Thread] {
+        let seed = auto_seed(kind, AutoField::BreakThrough, SeedInputs::new());
+        assert_eq!(seed.number().ok(), Some(crate::drilling::THROUGH_CLEAR), "{kind:?}");
+    }
+}
+
+#[test]
+fn lead_lengths_seed_the_operation_s_own_lead() {
+    // #6888: an override's stated length starts at the operation's own.
+    for kind in [OpType::PlasmaProfile, OpType::LaserProfile, OpType::WaterjetProfile] {
+        let seed = auto_seed(kind, AutoField::LeadIn, SeedInputs::new().lead(5.0));
+        assert_eq!(seed.number().ok(), Some(5.0), "{kind:?} lead in");
+        let out = auto_seed(kind, AutoField::LeadOut, SeedInputs::new().lead(3.0));
+        assert_eq!(out.number().ok(), Some(3.0), "{kind:?} lead out");
+    }
+}
+
+#[test]
+fn loop_width_seeds_two_millimetres_and_return_feed_the_cutting_feed() {
+    // #6888: the 2D Adaptive's two trochoidal seeds.
+    let inputs = SeedInputs::new().feed(900.0);
+    assert_eq!(
+        auto_seed(OpType::Adaptive2D, AutoField::LoopWidth, inputs).number().ok(),
+        Some(2.0)
+    );
+    assert_eq!(
+        auto_seed(OpType::Adaptive2D, AutoField::ReturnFeed, inputs).number().ok(),
+        Some(900.0)
+    );
+}
+
+#[test]
+fn a_field_the_kind_does_not_carry_answers_a_typed_refusal() {
+    // #6888: a plasma torch has no cusp height, so no scallop seed. The
+    // answer is the refusal, never a stand-in number.
+    let seed = auto_seed(OpType::PlasmaProfile, AutoField::Stepover, SeedInputs::new().tolerance(0.02));
+    assert_eq!(
+        seed.refusal(),
+        Some(&AutoSeedError::NotAField {
+            kind: OpType::PlasmaProfile,
+            field: AutoField::Stepover
+        })
+    );
+    assert!(seed.number().is_err());
+    let text = seed.refusal().map(ToString::to_string).unwrap_or_default();
+    assert!(text.contains("PlasmaProfile") && text.contains("Stepover"), "{text}");
+}
+
+#[test]
+fn a_seed_whose_input_the_operation_lacks_answers_a_typed_refusal() {
+    // #6888: no cusp height stated means no scallop seed, not a default
+    // spacing.
+    let seed = auto_seed(OpType::Finish3D, AutoField::Stepover, SeedInputs::new());
+    assert_eq!(
+        seed.refusal(),
+        Some(&AutoSeedError::NoInput {
+            field: AutoField::Stepover,
+            input: "cusp height"
+        })
+    );
+    // A zero or non-finite cusp height authors nothing either.
+    for bad in [0.0, -0.02, f64::NAN, f64::INFINITY] {
+        let seed = auto_seed(OpType::Finish3D, AutoField::ChordTolerance, SeedInputs::new().tolerance(bad));
+        assert!(seed.number().is_err(), "tolerance {bad} authored {:?}", seed.number());
+    }
+}
+
+#[test]
+fn kerf_without_a_mounted_head_answers_a_typed_refusal() {
+    // #6888: the kerf is the head's diameter. With no head there is no
+    // seed, so the row stays on Auto and says why.
+    let seed = auto_seed(OpType::PlasmaProfile, AutoField::Kerf, SeedInputs::new());
+    assert_eq!(seed.refusal(), Some(&AutoSeedError::NoTool { field: AutoField::Kerf }));
+    let text = seed.refusal().map(ToString::to_string).unwrap_or_default();
+    assert!(text.contains("mounts no tool"), "{text}");
+}
+
+#[test]
+fn a_flat_end_mill_states_no_kerf() {
+    // #6888: a mill's diameter is not a cut width. The refusal names what
+    // was mounted.
+    let mut mill = crate::tools::torch_tool(6.0);
+    mill.kind = crate::tools::ToolKind::EndMill;
+    let seed = auto_seed(
+        OpType::WaterjetProfile,
+        AutoField::Kerf,
+        SeedInputs::new().tool(Some(&mill)),
+    );
+    assert_eq!(
+        seed.refusal(),
+        Some(&AutoSeedError::WrongTool {
+            field: AutoField::Kerf,
+            tool: crate::tools::ToolKind::EndMill
+        })
+    );
+}
+
+#[test]
+fn every_auto_field_reaches_a_number_on_every_kind_that_draws_it() {
+    // #6888: the completeness pin. Each field names at least one kind, and
+    // every kind it names resolves the law with ripe inputs - so a new row
+    // that forgets its law, or a kind that loses its field, fails here.
+    let all = [
+        AutoField::Stepover,
+        AutoField::SteepStepover,
+        AutoField::MinStep,
+        AutoField::Stepdown,
+        AutoField::ChordTolerance,
+        AutoField::ReferenceBall,
+        AutoField::FillOpenings,
+        AutoField::LoopWidth,
+        AutoField::SlotLoopWidth,
+        AutoField::ReturnFeed,
+        AutoField::BreakThrough,
+        AutoField::Kerf,
+        AutoField::CutFeed,
+        AutoField::PierceHeight,
+        AutoField::CutHeight,
+        AutoField::PierceDelay,
+        AutoField::RetractFeed,
+        AutoField::SinkerLayer,
+        AutoField::SinkerWear,
+        AutoField::SinkerWearOver,
+        AutoField::LeadIn,
+        AutoField::LeadOut,
+    ];
+    let torch = crate::tools::torch_tool(1.2);
+    let ripe = SeedInputs::new()
+        .tolerance(0.02)
+        .feed(900.0)
+        .width(6.0)
+        .lead(5.0)
+        .tool(Some(&torch));
+    for field in all {
+        assert!(!field.kinds().is_empty(), "{field:?} names no kind");
+        for &kind in field.kinds() {
+            let seed = auto_seed(kind, field, ripe);
+            match seed.number() {
+                Ok(n) => assert!(n.is_finite() && n > 0.0, "{kind:?} {field:?} seeded {n}"),
+                Err(why) => panic!("{kind:?} {field:?} has no seed: {why}"),
+            }
+        }
+    }
+}

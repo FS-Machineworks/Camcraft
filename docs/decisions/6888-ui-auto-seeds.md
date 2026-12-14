@@ -1,0 +1,60 @@
+## #6888 - The Auto seed is one app law, and the kerf seed is the mounted head
+
+**Decided.** Every "Auto" row's seed now comes from
+`operation::auto_seed(kind, field, inputs)` (`crates/app/src/operation/auto_seed.rs`),
+which answers an opaque `Seed`: a number, or a typed `AutoSeedError` that
+names why the field has none. `layout::auto_opt` takes that `Seed` and draws
+the toggle; on a refusal the toggle stands disabled and the row says why, so
+a page can no longer pass a number of its own. `list_operation_types`
+publishes the same figure in an `"auto"` key on each off-till-stated field
+of a kind, and a null `"auto"` with `"auto_note"` where the seed needs a
+datum the operation does not state.
+
+- The law is per field and per kind: a field a kind does not carry answers
+  `NotAField`, and a law whose input the operation does not state answers
+  `NoInput`; a value that cannot author a seed (zero, negative, not finite)
+  answers `Unusable`. No field falls back to a stand-in number.
+- The scallop families keep today's figure: the reference R3 ball, through
+  the motion crate's own `scallop_stepover` / `scallop_stepdown`, and a
+  chord fit at a quarter of the cusp height.
+- **The three kerf seeds now read the mounted head's diameter.** They were
+  1.5 mm (plasma), 0.2 mm (laser) and 0.8 mm (waterjet) - numbers that
+  disagreed with Auto, whose kerf is `op.kerf.unwrap_or(tool.diameter)` in
+  `plasma_op`, `laser_op` and `waterjet_op`. Un-ticking Auto on a 1.2 mm
+  torch therefore stated a 1.5 mm kerf, and the part came out 0.3 mm wrong
+  across the cut. The seed is now the head's own diameter, and an operation
+  with no head answers `NoTool`.
+- The remaining families keep their numbers exactly, now as named app
+  constants: the plasma table's 2500 mm/min, 3.8 mm pierce, 1.5 mm cut,
+  0.5 s delay; the 2540 mm/min lift feed; the sinker's 1.0 mm layer, 0.05 mm
+  wear lost over 5 mm; the 2.0 mm loop band; the 0.5 mm stated stepdown;
+  the 24 mm Pencil reference ball; the 5 mm opening fill;
+  `drilling::THROUGH_CLEAR`; and the derived laws (return feed = the cutting
+  feed, slot loop width = half the slot; lead lengths = the operation's own).
+
+**Why.** The field a seed lands in is a cut. Two homes for one figure let
+the page and the app disagree, and the sheet families had in fact
+disagreed. One typed law means the page cannot invent a number, an agent
+reading `list_operation_types` sees the figure the GUI would state, and a
+family with no law is refused visibly instead of seeded.
+
+**Dropped.**
+- Reading the op's own ball radius in the stepover seed. It would change
+  every 3D and 5-axis spacing figure, and a flat end mill would then have
+  no authorable stepover at all (the scallop law needs a ball), which is a
+  capability loss. Whether a stated stepover should follow the mounted ball
+  is a product decision for the maintainer; this PR keeps the R3 reference.
+- The same for the plasma pierce and cut heights and the pierce delay: the
+  controller's material table authors Auto's figure, the app computes none,
+  so the seed stays a stated constant.
+- Publishing the nested seeds in the MCP catalog (`links.approach.retract_feed`,
+  `leads.contours[].lead_in`, the trochoidal `loop_width` and `return_feed`).
+  Those rows are not top-level keys of the params object, so the catalog
+  does not carry them. Recorded on #6888 as still owing.
+- `auto_value`'s literals (the 300 mm/min ramp feed and the 150 mm/min
+  plunging entry feed). They are `auto_value`, not `auto_opt`, and the issue
+  is scoped to `auto_opt`. Recorded on #6888 as still owing.
+
+**Cost to change later.** Small: one match arm in `auto_seed::law` per
+family, and one test beside it. Moving a seed value moves the pinned tests
+and the catalog row with it, in one place.

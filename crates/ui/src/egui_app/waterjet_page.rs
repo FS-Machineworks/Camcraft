@@ -39,6 +39,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     } else {
         None
     };
+    let kind = params.kind();
     let OpParams::WaterjetProfile(p) = params else {
         return;
     };
@@ -63,7 +64,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         leads,
     } = p;
     if tab == SEC_GEO {
-        auto_opt(ui, "Kerf width", "Nozzle", kerf, "the nozzle's diameter", 0.8, |ui, v| num(ui, u, v));
+        // #6888: the nozzle's own diameter, which is what Auto cuts with.
+        let kerf_seed = auto_seed(kind, AutoField::Kerf, SeedInputs::new().tool(cx.tool));
+        auto_opt(ui, "Kerf width", "Nozzle", kerf, "the nozzle's diameter", kerf_seed, |ui, v| num(ui, u, v));
         let mut ci = usize::from(*control_comp);
         prop_row(ui, "Compensation", |ui| combo(ui, "waterjet.comp", &mut ci, &COMPS));
         *control_comp = ci == 1;
@@ -112,7 +115,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         } else {
             hint(ui, "the pierce is made in the scrap; a lead with no room is shortened, and a tight hole is pierced at its centre");
         }
-        super::sheet_leads_page::lead_plan_rows(ui, u, "waterjet", leads, *lead_in, *lead_out, super::sheet_leads_page::EDGE_JET);
+        super::sheet_leads_page::lead_plan_rows(ui, u, kind, "waterjet", leads, *lead_in, *lead_out, super::sheet_leads_page::EDGE_JET);
     }
     if tab == SEC_FEEDS {
         check_row(ui, "Use the nozzle's recipe", use_recipe);
