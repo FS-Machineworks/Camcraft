@@ -75,7 +75,7 @@ pub use kinds::*;
 mod pick_kinds;
 pub use pick_kinds::*;
 mod seed;
-pub use seed::seed_params;
+pub use seed::{free_name, free_name_avoiding, seed_condition, seed_for_tool, seed_params};
 // #6888: the seed behind every Auto row, one home for the pages and MCP.
 mod auto_seed;
 mod auto_seed_field;
@@ -247,7 +247,6 @@ pub use boundary_include::INCLUDE_ADDS_NOTHING;
 mod boundary_reach;
 mod boundary_turn;
 use camcraft_geometry::boundary_chains;
-
 fn boundary_chain_error(error: boundary_chains::BoundaryError) -> GenError {
     match error {
         boundary_chains::BoundaryError::Invalid(s) => GenError::Invalid(s),
@@ -357,6 +356,8 @@ mod prior_reread;
 mod first_traverse;
 mod first_traverse_entry;
 mod first_traverse_live;
+mod post_hold;
+pub use post_hold::{hold_inputs, post_hold, status_word, HoldInputs, PostHold};
 pub use first_traverse_live::{effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings};
 mod first_traverse_posed;
 mod first_traverse_table;
@@ -401,6 +402,5 @@ pub(crate) use generate::stock_to_leave_of;
 mod tests;
 #[cfg(test)]
 mod tests_thread_stamp;
-
 pub mod types;
 pub use types::*;
