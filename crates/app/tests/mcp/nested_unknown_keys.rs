@@ -2,16 +2,18 @@
 //! refused by name and changes nothing (a cutting row of `edit_tool`, a
 //! chain override of a Contour patch, the pattern objects of
 //! `add_hole_pattern`, `set_stock`'s `angles_deg`), and a `post` that is
-//! refused leaves the between-setups choice as it was.
+//! refused leaves the between-setups choice as it was. #3218: an empty
+//! list of a known field (a Drill's `cross`, a Laser Profile's
+//! `cut_sequence` and `contour_leads`) is not written back, but it is a
+//! known key, so `edit_operation` takes it; an unknown key stays refused.
 //!
 //! Gate map: covers app::mcp::nested_keys (unlisted, in_lists, lost),
+//! app::commands::operation::params_patch (nested_keys: kept_empty),
 //! app::mcp::tool_edit, app::mcp::hole_pattern_tools,
 //! app::mcp::stock_tools, app::mcp::tools (post).
 
 use super::{tmp_dir, write_box_stl, Client};
 use serde_json::{json, Value};
-
-const CHAIN: &str = "000000000000000000000000000000a1";
 
 fn job(tag: &str) -> Client {
     let dir = tmp_dir(tag);
@@ -49,11 +51,25 @@ fn a_cutting_row_with_an_unknown_key_is_refused_by_name() {
 
 #[test]
 fn a_chain_override_with_an_unknown_key_is_refused_by_name() {
-    let mut c = job("4783-chain");
+    let dir = tmp_dir("4783-chain");
+    let dxf = dir.join("profile.dxf");
+    std::fs::write(&dxf, "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n\
+        0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n8\nrim\n90\n4\n70\n1\n\
+        10\n0\n20\n0\n10\n40\n20\n0\n10\n40\n20\n40\n10\n0\n20\n40\n0\nENDSEC\n0\nEOF\n").expect("write synthetic profile");
+    let mut c = Client::new();
+    c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
+    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }));
+    c.ok("import_dxf", json!({ "path": dxf.display().to_string() }));
+    c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
+    let features = c.ok("list_features", json!({ "model": "profile" }));
+    let feature = features["chains"].as_array().expect("profile chains").iter()
+        .find(|chain| chain["closed"] == json!(true)).expect("closed profile chain")["id"]
+        .as_str().expect("chain feature id");
+    let chain = feature.strip_prefix("sketch_chain:").expect("sketch chain feature");
     let add = |c: &mut Client, over: Value| {
-        c.call("add_operation", json!({ "kind": "Contour", "tool": "EM-0400-2FL", "params": { "chain_overrides": [over] } }))
+        c.call("add_operation", json!({ "kind": "Contour", "tool": "EM-0400-2FL", "source": "profile", "params": { "chain_overrides": [over] } }))
     };
-    let (err, why) = add(&mut c, json!({ "entity": "block", "chain": CHAIN, "sid": "inside" }));
+    let (err, why) = add(&mut c, json!({ "entity": "profile", "chain": chain, "sid": "inside" }));
     assert!(err, "the wrong key name must be refused, got {why}");
     assert!(why.as_str().is_some_and(|w| w.contains("chain_overrides[0].sid")), "{why}");
     let ops = c.ok("get_job", json!({}))["operations"].as_array().map_or(0, Vec::len);
@@ -61,12 +77,13 @@ fn a_chain_override_with_an_unknown_key_is_refused_by_name() {
 
     // The real keys land, and a key at its unwritten default (`reverse`
     // false is not written back) is a known key, not an unknown one.
-    let (err, body) = add(&mut c, json!({ "entity": "block", "chain": CHAIN, "side": "inside", "reverse": false }));
+    let (err, body) = add(&mut c, json!({ "entity": "profile", "chain": chain, "side": "inside", "reverse": false }));
     assert!(!err, "{body}");
     let name = body["operation"].as_str().expect("named").to_owned();
-    let patch = json!({ "chain_overrides": [{ "entity": "block", "chain": CHAIN, "revers": true }] });
+    let patch = json!({ "chain_overrides": [{ "entity": "profile", "chain": chain, "revers": true }] });
     let why = c.refused("edit_operation", json!({ "name": name, "params": patch }));
     assert!(why.contains("chain_overrides[0].revers"), "{why}");
+    std::fs::remove_dir_all(dir).expect("remove profile fixture");
 }
 
 fn pattern_refusal(c: &mut Client, pattern: Value) -> String {
@@ -147,4 +164,54 @@ fn a_refused_post_leaves_the_between_setups_choice_as_it_was() {
     // The document and both history stacks are as they were.
     assert_eq!(c.ok("get_job", json!({})), job, "a refused post leaves no undo or redo step");
     c.refused("redo", json!({}));
+}
+
+fn op_params(c: &mut Client, kind: &str) -> Value {
+    c.ok("get_job", json!({}))["operations"][0]["params"][kind].clone()
+}
+
+/// The project file does not write an empty list, so `get_job` has no key.
+fn gone(v: &Value) -> bool {
+    v.is_null()
+}
+
+#[test]
+fn a_drill_takes_an_empty_cross_list_and_an_unknown_key_stays_refused() {
+    let mut c = Client::new();
+    c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
+    c.ok("set_stock", json!({ "box": { "dx": 100.0, "dy": 80.0, "dz": 20.0 } }));
+    c.ok("add_tool", json!({ "catalog": "DR-0600" }));
+    c.ok("add_hole_pattern", json!({ "kind": "Drill", "tool": "DR-0600", "name": "D",
+        "pattern": { "points": [[0.0, 0.0], [10.0, 0.0]] }, "diameter": 6.0, "depth": 5.0 }));
+    c.ok("edit_operation", json!({ "name": "D", "params": { "cross": [] } }));
+    let after = op_params(&mut c, "drill")["cross"].clone();
+    assert!(gone(&after), "no cross holes: {after}");
+
+    let why = c.refused("edit_operation", json!({ "name": "D", "params": { "crosss": [] } }));
+    assert!(why.contains("unknown field crosss"), "{why}");
+    let why = c.refused("edit_operation", json!({ "name": "D", "params": { "label": "" } }));
+    assert!(why.contains("unknown field label"), "{why}");
+}
+
+#[test]
+fn a_laser_profile_takes_an_empty_cut_sequence_and_empty_leads() {
+    let dir = tmp_dir("3218-laser");
+    let mch = dir.join("laser.mch");
+    std::fs::write(&mch, super::laser_profile::LASER).expect("write mch");
+    let stl = dir.join("plate.stl");
+    std::fs::write(&stl, super::laser_profile::holed_plate_stl()).expect("write stl");
+    let mut c = Client::new();
+    c.ok("load_machine", json!({ "path": mch }));
+    c.ok("add_tool", json!({ "catalog": "LZ-KERF-020", "name": "Beam" }));
+    c.ok("import_model", json!({ "path": stl, "name": "plate" }));
+    c.ok("add_operation", json!({ "kind": "Laser Profile", "name": "L", "tool": "Beam", "source": "plate",
+        "params": { "clearance_z": 10.0, "top_z": 3.0, "bottom_z": 0.0, "feed": 1200.0 } }));
+
+    c.ok("edit_operation", json!({ "name": "L", "params": { "cut_sequence": [], "contour_leads": [] } }));
+    let after = op_params(&mut c, "laser_profile");
+    assert!(gone(&after["cut_sequence"]) && gone(&after["contour_leads"]), "{after}");
+
+    let why = c.refused("edit_operation", json!({ "name": "L", "params": { "cut_sequense": [] } }));
+    assert!(why.contains("unknown field cut_sequense"), "{why}");
+    let _ = std::fs::remove_dir_all(dir);
 }

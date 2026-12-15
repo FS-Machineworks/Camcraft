@@ -125,9 +125,11 @@ fn world() -> World {
 fn contour() -> Operation {
     Operation {
         tool: "BN-0600".into(),
+        spindle_rpm: None,
         src: SrcRef::Entity("bar".into()),
         params: OpParams::RotaryContour {
             tolerance: 0.05,
+            chord_tolerance: None,
             clearance_z: Height::fixed(40.0),
             retract_z: None,
             top_z: Height::fixed(6.0),

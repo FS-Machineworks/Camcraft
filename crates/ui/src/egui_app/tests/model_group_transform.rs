@@ -100,8 +100,7 @@ fn press_key(harness: &mut Harness<'static, ShellUi>, key: Key) {
 #[test]
 fn typed_group_move_and_turn_work_when_all_members_are_hidden() {
     let (mut harness, key) = group_harness(1280.0);
-    let nav = hud(harness.state()).nav_rect(viewcube::Nav::Move).center();
-    click_viewport(&mut harness, nav);
+    press_nav(&mut harness, viewport_hud::Nav::Move);
     harness.run();
     harness.state_mut().state.toggle_model_group_visibility(&key);
     assert!(
@@ -158,8 +157,7 @@ fn typed_group_move_and_turn_work_when_all_members_are_hidden() {
 #[test]
 fn group_drag_cancels_on_escape_focus_pointer_loss_and_member_retarget() {
     let (mut harness, _) = group_harness(1000.0);
-    let nav = hud(harness.state()).nav_rect(viewcube::Nav::Move).center();
-    click_viewport(&mut harness, nav);
+    press_nav(&mut harness, viewport_hud::Nav::Move);
     harness.run();
     let before = loc(&harness.state().state, "Block");
     harness.state_mut().state.history.mark_clean();
@@ -220,8 +218,7 @@ fn group_drag_cancels_on_escape_focus_pointer_loss_and_member_retarget() {
 #[test]
 fn an_invalid_member_refuses_the_typed_group_action_by_name() {
     let (mut harness, key) = group_harness(1000.0);
-    let nav = hud(harness.state()).nav_rect(viewcube::Nav::Move).center();
-    click_viewport(&mut harness, nav);
+    press_nav(&mut harness, viewport_hud::Nav::Move);
     harness.run();
     let right = model::find_by_name(&harness.state().state.world, "Other").expect("other");
     let bad = Triangle::new(

@@ -274,6 +274,7 @@ fn rotary(coarse: Option<f64>, clearance: f64) -> World {
     h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar)).with_fidelity(coarse));
     let params = OpParams::RotaryContour {
         tolerance: 0.1,
+        chord_tolerance: None,
         clearance_z: Height::fixed(clearance),
         retract_z: None,
         top_z: Height::fixed(14.0),
@@ -314,7 +315,7 @@ fn a_rotary_contour_on_a_reduced_model_is_judged_and_past_the_bound_refused_by_n
 // ---- the registry ----------------------------------------------------------
 
 fn face() -> OpParams {
-    OpParams::Face {
+    OpParams::Face { floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         stepover: 3.0,

@@ -284,7 +284,11 @@ fn the_pocket3d_passes_tab_offers_pass_start_and_names_the_row_strategies() {
         *strategy = PocketStrategy::Adaptive;
     }
     harness.run();
-    assert_eq!(shown(&harness), 1, "the Adaptive spiral has no ring order: the line is back");
+    assert!(
+        POCKET3D_NO_RING_ORDER.contains("fall back to Offset rings"),
+        "the Adaptive line must explain that fallback levels use Pass starts at"
+    );
+    assert_eq!(shown(&harness), 1, "Adaptive uses the choice only on Offset-ring fallback levels: the line is back");
 }
 
 /// #3362: 3D Finish's Passes tab carries the shared row, Auto by default.
@@ -371,3 +375,7 @@ fn the_leads_tab_advises_arc_next_to_the_entry_type_for_inside_and_outside() {
         }
     }
 }
+
+// #4720: the 2D Contour and Pocket feed-start row, a sibling start row.
+#[path = "feed_start.rs"]
+mod feed_start;

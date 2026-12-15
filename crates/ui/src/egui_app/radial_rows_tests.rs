@@ -63,6 +63,7 @@ fn opened() -> State {
     state.history.execute(&state.world, AddTool::new(&state.world, "BN-0600", bn).expect("tool"));
     state.history.execute(&state.world, ImportModel::from_mesh("bar", Mesh::from_facets(turned_bar(16, 3.0))));
     let params = OpParams::RotaryParallel {
+        chord_tolerance: None,
         tolerance: 0.02,
         stepover: Some(0.5),
         clearance_z: Height::fixed(4.0),
@@ -177,10 +178,18 @@ fn the_default_bottom_radius_echoes_its_valid_zero() {
     if let OpParams::RotaryParallel { bottom_r, .. } = &mut state.op_ui.params {
         *bottom_r = None;
     }
+    // The kit tab strip paints in the kit's faces: install them once, as the app's theme does.
+    let mut fonts = false;
     let mut h = Harness::builder()
         .with_size(Vec2::new(620.0, 1400.0))
         .build_ui_state(
-            |ui, st: &mut State| super::pages::properties(ui, st, &super::theme::current()),
+            move |ui, st: &mut State| {
+                if !fonts {
+                    solidcraft_look::fonts::install(ui.ctx());
+                    fonts = true;
+                }
+                super::pages::properties(ui, st, &super::theme::current());
+            },
             state,
         );
     h.run();
