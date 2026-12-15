@@ -309,9 +309,7 @@ fn coderabbit_safety_floor_pins() {
     ]);
     assert_refused(&run(&mch, &huge_x, &json!({})), "control axis range");
 
-    // 801T metric doc on inch-basic machine converts feed to machine basic system (inch)
-    let mut m_in = mch.clone();
-    m_in["units"] = json!("inch");
+    // 801T metric doc on an inch basic system converts feed to the basic system (inch)
     let feed_254 = cnc::serialize(&[
         param("SpindleSpeed", json!(1000.0)),
         param("WorkOffset", json!(1)),
@@ -345,9 +343,9 @@ fn coderabbit_safety_floor_pins() {
         cnc::Record::Section { begin: false },
     ]);
     let out_801 = run(
-        &m_in,
+        &mch,
         &feed_254,
-        &json!({"variant": "801t", "feedMode": "g94"}),
+        &json!({"variant": "801t", "feedMode": "g94", "basicSystem801t": "inch"}),
     );
     assert!(out_801.warnings.is_empty(), "{:?}", out_801.warnings);
     assert!(

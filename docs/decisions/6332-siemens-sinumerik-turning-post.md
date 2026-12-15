@@ -28,6 +28,11 @@ Sinumerik 802 machines by name.
 - Feed-mode safety: threading and tapping always ensure `G95` is active and
   refuse `G96`; non-threading moves restore the configured feed mode and
   rewrite `F`.
+- Units: the program unit is the document's (`postOptions.Units`). The 801T
+  basic system, whose unit `F` keeps under `G70`/`G71`, is the post option
+  `basicSystem801t` (`mm` default, or `inch`), never `machine.units`: no
+  shipped post takes a unit from the machine file
+  (`no_shipped_post_takes_the_program_unit_from_the_machine_file`).
 
 **Why.**
 Sinumerik 801T and 808D share the Siemens-mode frame (`;` comments, `=` on

@@ -233,6 +233,17 @@ declaredOptions = {
     description: "Included angle of the threading insert for CYCLE99 IANG validation",
     group: "Threading"
   },
+  basicSystem801t: {
+    type: "enum",
+    default: "mm",
+    title: "801T basic system",
+    description: "The control's basic measuring system (MD 10240). On 801T, G70/G71 do not switch F, so feeds post in this unit",
+    group: "Control",
+    choices: [
+      { id: "mm", title: "Metric" },
+      { id: "inch", title: "Inch" }
+    ]
+  },
   inch801tMode: {
     type: "enum",
     default: "refuse",
@@ -774,7 +785,9 @@ function onOpen() {
   }
   inch = unitOpt === "inch";
   outputInch = inch;
-  var mchUnits = (typeof machine !== "undefined" && machine && machine.units) ? String(machine.units) : "mm";
+  // The 801T basic system is a control setting, stated as a post option:
+  // a shipped post never takes a unit from the machine file (#902).
+  var mchUnits = String(opt("basicSystem801t", "mm")) === "inch" ? "inch" : "mm";
   feedInch = is801t() ? (mchUnits === "inch") : outputInch;
 
   if (is801t() && inch) {
@@ -783,7 +796,7 @@ function onOpen() {
     } else if (opt("inch801tMode", "refuse") === "convert-mm") {
       outputInch = false;
     } else {
-      refuse("801T inch document with metric basic system - G70 does not convert F on 801T; state an inch basic system in the machine file or convert to metric");
+      refuse("801T inch document with metric basic system - G70 does not convert F on 801T; set the 801T basic system option to inch or convert to metric");
       return;
     }
   }

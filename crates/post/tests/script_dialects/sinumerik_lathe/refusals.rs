@@ -46,13 +46,15 @@ fn refuses_iso_dialect_802_units_names_and_block_length() {
         &run(&mch, &s, &json!({"variant": "801t", "Units": "inch"})),
         "801t inch",
     );
-    // 801T inch succeeds when machine basic system is inch or convert-mm is selected
-    let mut m_in = mch.clone();
-    m_in["units"] = json!("inch");
+    // 801T inch succeeds when the stated basic system is inch or convert-mm is selected
     assert!(
-        run(&m_in, &s, &json!({"variant": "801t", "Units": "inch"}))
-            .warnings
-            .is_empty()
+        run(
+            &mch,
+            &s,
+            &json!({"variant": "801t", "Units": "inch", "basicSystem801t": "inch"})
+        )
+        .warnings
+        .is_empty()
     );
     assert!(
         run(
