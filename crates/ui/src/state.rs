@@ -1437,9 +1437,8 @@ pub struct ToolUi {
     /// #630: the lathe tool orientation (LinuxCNC 1-9), None = the
     /// kind's default - carried so an Apply never rewrites it.
     pub orientation: Option<u8>,
-    /// #898 catalog facts as typed: blank = not stated. The helix and
-    /// the maximum ramp angle (#5447) are text so a half-typed number is
-    /// refused by name at Apply, not silently dropped.
+    /// #898 catalog facts as typed: blank = not stated. The helix and the maximum ramp angle (#5447) are
+    /// text so a half-typed number is refused by name at Apply, not silently dropped.
     pub part_number: String,
     pub vendor: String,
     pub coating: String,
@@ -1466,8 +1465,7 @@ pub struct ToolUi {
 
 impl Default for ToolUi {
     fn default() -> Self {
-        // An unnamed copy of the catalog's smallest mill: plausible
-        // starting numbers beat zeros the commands would only refuse.
+        // An unnamed copy of the catalog's smallest mill: plausible starting numbers beat zeros the commands would only refuse.
         let starter = catalog().remove(0);
         ToolUi::from_tool("", &starter.1, false)
     }
@@ -1581,20 +1579,18 @@ impl ToolUi {
         }
     }
 
-    /// The catalog facts the draft states: trimmed, blank = not stated.
-    /// A helix or a ramp angle that is not a number reads as NaN, which
-    /// the tool commands refuse by name.
+    /// The catalog facts the draft states: trimmed, blank = not stated. A helix or a
+    /// ramp angle that is not a number reads as NaN, which the tool commands refuse by name.
     #[must_use]
     pub fn catalog(&self) -> camcraft_app::catalog_fields::ToolCatalog {
         let some = |s: &str| Some(s.to_owned());
-        let helix = self.helix_deg.trim();
-        let ramp = self.max_ramp_deg.trim();
+        let num = |s: &str| (!s.trim().is_empty()).then(|| s.trim().parse::<f64>().unwrap_or(f64::NAN));
         camcraft_app::catalog_fields::ToolCatalog {
             part_number: some(&self.part_number),
             vendor: some(&self.vendor),
             coating: some(&self.coating),
-            helix_deg: (!helix.is_empty()).then(|| helix.parse::<f64>().unwrap_or(f64::NAN)),
-            max_ramp_deg: (!ramp.is_empty()).then(|| ramp.parse::<f64>().unwrap_or(f64::NAN)),
+            helix_deg: num(&self.helix_deg),
+            max_ramp_deg: num(&self.max_ramp_deg),
             notes: some(&self.notes),
         }
         .normalized()

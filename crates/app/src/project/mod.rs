@@ -116,6 +116,9 @@ pub use corner_relief_dto::*;
 // #5172: the per-operation spindle speed step (v101).
 mod op_spindle_version;
 pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
+// #5447: the ramp-limit step (v102).
+mod ramp_limit_version;
+pub use ramp_limit_version::RAMP_LIMIT_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;

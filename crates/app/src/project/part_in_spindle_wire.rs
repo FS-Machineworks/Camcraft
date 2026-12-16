@@ -95,7 +95,7 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
         .filter_map(|entity| entity.operation.as_ref())
         .filter_map(|op| op.cache.as_ref())
         .any(|cache| cache.warnings.iter().any(|w| matches!(w, Warning::RampTooSteep { .. })));
-    if holds_ramp_finding { spindle.max(super::file::RAMP_LIMIT_PROJECT_VERSION) } else { spindle }
+    if holds_ramp_finding { spindle.max(super::ramp_limit_version::RAMP_LIMIT_PROJECT_VERSION) } else { spindle }
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

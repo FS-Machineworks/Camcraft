@@ -9,8 +9,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // paths; read it natively. It stands above every earlier conditional
     // step (#5172's v101 included): such a file may also hold the records
     // of each earlier step, which the DTOs read natively too.
-    if file.version == super::file::RAMP_LIMIT_PROJECT_VERSION
-        && super::file::RAMP_LIMIT_PROJECT_VERSION > PROJECT_VERSION
+    if file.version == super::ramp_limit_version::RAMP_LIMIT_PROJECT_VERSION
+        && super::ramp_limit_version::RAMP_LIMIT_PROJECT_VERSION > PROJECT_VERSION
     {
         file.version = PROJECT_VERSION;
     }

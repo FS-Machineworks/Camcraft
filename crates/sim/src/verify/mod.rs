@@ -134,13 +134,14 @@
 //!   finding names the dive and the post is not held.
 //!   [`VerifyContext::plunge_stepdown`] gates it: `None` keeps every
 //!   kind that cuts no levels silent.
-//! - [`Warning::RampTooSteep`] - a feed move (d4, #5447) that goes down
+//! - [`Warning::RampTooSteep`] - a feed move (d5, #5447) that goes down
 //!   steeper than the tool's maximum ramp angle (a catalogue's RMPX)
 //!   while stock stands under the cutter's flat: a ramp, a helix or a
 //!   plunge into stock past what the tool is made for. A helix reads
-//!   its exact pitch angle, the stock is the rest model's surface
-//!   before the move, capped at its start, and the program ahead's own
-//!   surface acquits it ([`acquit_ramp_by_prior`]). Advisory by the
+//!   its exact pitch angle; a contiguous run of steep descending feeds
+//!   is judged as one descent, capped at the run's start Z (#5626
+//!   review), and the program ahead's own surface acquits it
+//!   ([`acquit_ramp_by_prior`]). Advisory by the
 //!   #3525 pattern, and [`VerifyContext::max_ramp_deg`] gates it:
 //!   `None`, a tool that states no limit, keeps it silent.
 //! - [`Warning::Envelope`] - the measured verdict of a 3-D finish

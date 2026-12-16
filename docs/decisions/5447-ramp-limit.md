@@ -3,9 +3,9 @@
 **Decided.** A tool may state its maximum ramp angle
 (`ToolCatalog::max_ramp_deg`, ISO 13399's RMPX: above 0, at most 90
 degrees). Verify gets a law, (d5) `ramp_limit`, beside the plunge depth law
-(d3) and the thin-stock law (d4, #5681). It names each feed move that goes down steeper than that angle while
+(d3) and the thin-stock law (d4, #5681). It names each run of feed moves that goes down steeper than that angle while
 stock stands under the cutter's flat: `Warning::RampTooSteep { at, deg,
-limit_deg, mm }`, once for each move, at its deepest bite. The finding is
+limit_deg, mm }`, once for each run, at its deepest bite. The finding is
 advisory, as `PlungeTooDeep` is (#3525): nothing gouges and nothing
 collides, the risk is the tool, so it does not hold the post. A tool that
 states no angle keeps the law silent, so every program and verdict is
@@ -20,9 +20,14 @@ unchanged until a tool states one.
   descent within 0.05 degrees of the limit is the limit.
 - The stock: under the flat only (the radius less the corner radius, less
   the gouge tolerance), at the tool's own profile height there. Stock under
-  the corner or beside the side is side cutting, not ramping. Each station
-  along a steep segment reads the rest model's surface before the move,
-  capped at the move's start, as (d3) caps it.
+  the corner or beside the side is side cutting, not ramping. A contiguous
+  run of steep descending feeds is judged as one descent (review of PR
+  #5626): each station along the run's steep segments reads the rest
+  model's surface before the run's first move, capped at the run's start Z,
+  as (d3) caps it. A descent cut into short feeds therefore cannot read
+  clean, and a short chord of a longer descent is no longer read as a
+  level pass; the re-read of the program ahead uses the same run and the
+  same cap.
 - The program ahead: the operations before this one in the setup cut too,
   so a conviction is re-read against their stock, as the rapid and plunge
   convictions are. It stands while the prior stands above the cutter by
@@ -52,10 +57,11 @@ unchanged until a tool states one.
   the tool's operations Stale until they are generated again. A tool that
   states no angle writes no bytes, so no saved cache moves.
 - The file: a saved cache that holds a `ramp_too_steep` finding steps the
-  project file to the conditional version 98 (`RAMP_LIMIT_PROJECT_VERSION`,
-  the step above #5985's v96 and #5455's v97 on main; the PR first took
-  v96, which #5985 took on main before this merged, so the step moved to
-  the next free number), and this build reads it natively. An older
+  project file to the conditional version 102 (`RAMP_LIMIT_PROJECT_VERSION`,
+  the step above #5172's v101 and every earlier conditional step on main;
+  the PR first took v96, then v98, and main's #5985 (v96), #5455 (v97),
+  #4718 (v98), #6132 (v99), #6509 (v100) and #5172 (v101) took or passed
+  those numbers, so the step moved to the next free number), and this build reads it natively. An older
   reader has no such warning tag; without the step it refused the whole
   file as unreadable JSON, with the step it refuses it by its version. The
   tool's `max_ramp_deg` key alone does not step the file: catalog keys are

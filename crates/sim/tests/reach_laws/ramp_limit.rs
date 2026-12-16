@@ -199,6 +199,59 @@ fn a_plunge_down_the_kerf_the_operation_cut_is_clean() {
 }
 
 #[test]
+fn a_descent_cut_into_short_feeds_is_judged_as_one_run() {
+    // #5626 review: the same 14.04 deg ramp as [`ramp`], cut into 1000
+    // feeds of 0.005 mm down each. Per move the bite reads 0.005 mm,
+    // inside the tolerance, however deep the full descent is; the run
+    // is judged as one descent, capped at its start Z, and named once
+    // at its deepest station.
+    let n = 1000;
+    let moves: Vec<Move> = (0..n)
+        .map(|k| {
+            let t0 = k as f64 / n as f64;
+            let t1 = (k + 1) as f64 / n as f64;
+            mv(MoveKind::Feed, (20.0 * t0, 0.0, -5.0 * t0), (20.0 * t1, 0.0, -5.0 * t1))
+        })
+        .collect();
+    let r = ramps(&judge(moves, Some(5.0)));
+    assert_eq!(r.len(), 1, "one descent, named once: {} findings", r.len());
+    let (at, deg, limit, mm) = r[0];
+    assert_eq!(at, n - 1, "named at the run's deepest move: {r:?}");
+    assert_eq!(limit, 5.0, "{r:?}");
+    assert!((deg - 5.0_f64.atan2(20.0).to_degrees()).abs() < 1e-9, "{r:?}");
+    assert!((mm - 5.0).abs() < 1e-9, "the full 5 mm descent is named: {r:?}");
+}
+
+#[test]
+fn a_ring_of_short_chords_is_judged_as_one_descent() {
+    // #5626 review, as the product writes it (contour_link::push_ramp):
+    // one straight feed per chord of a ring. R3, 122 chords of a 0.001 mm
+    // sagitta at 3 deg down, the tool's limit 1 deg: each chord drops
+    // 0.008 mm, inside the tolerance alone; the ring is one descent of
+    // 0.988 mm and is named once at its deepest chord.
+    let r = 3.0;
+    let n = 122;
+    let slope = 3.0_f64.to_radians().tan();
+    let moves: Vec<Move> = (0..n)
+        .map(|k| {
+            let a0 = 2.0 * PI * k as f64 / n as f64;
+            let a1 = 2.0 * PI * (k + 1) as f64 / n as f64;
+            let (x0, y0) = (r * a0.cos(), r * a0.sin());
+            let (x1, y1) = (r * a1.cos(), r * a1.sin());
+            let run = (x1 - x0).hypot(y1 - y0);
+            mv(MoveKind::Feed, (x0, y0, -slope * run * k as f64), (x1, y1, -slope * run * (k + 1) as f64))
+        })
+        .collect();
+    let drop = slope * (2.0 * r * (PI / n as f64).sin()) * n as f64;
+    let w = judge(moves, Some(1.0));
+    let found = ramps(&w);
+    assert_eq!(found.len(), 1, "one descent, named once: {} findings", found.len());
+    assert_eq!(found[0].0, n - 1, "named at the ring's deepest chord: {found:?}");
+    assert!((found[0].1 - 3.0).abs() < 1e-9, "{found:?}");
+    assert!((found[0].3 - drop).abs() < 1e-9, "the ring's {drop} mm descent is named: {found:?}");
+}
+
+#[test]
 fn a_descent_in_the_air_over_the_stock_is_clean() {
     let w = judge(vec![mv(MoveKind::Feed, (0.0, 0.0, 10.0), (20.0, 0.0, 5.0))], Some(5.0));
     assert!(ramps(&w).is_empty(), "{w:?}");

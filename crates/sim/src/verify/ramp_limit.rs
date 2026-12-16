@@ -9,14 +9,17 @@
 //! The stock is the face the maker's limit protects: the cutter's
 //! flat out to its corner radius, read at the tool's own profile
 //! height there ([`Cutter::lift_at`]); stock only under the corner
-//! or beside the side is the periphery cutting. Each station along a
-//! steep segment reads [`super::rapids::footprint`]'s rings of the
-//! flat against the rest model's surface before this move, capped at
-//! the move's start the way law (d3) caps it: what stands above the
-//! start is the level's side cut, not this descent. A bite deeper
-//! than the gouge tolerance convicts, once per move, at its deepest
-//! station, and the program ahead's own surface acquits it as it
-//! acquits a plunge ([`acquit_ramp_by_prior`]).
+//! or beside the side is the periphery cutting. A contiguous run of
+//! steep descending feeds is judged as one descent (#5626 review):
+//! each station along the run's steep segments reads
+//! [`super::rapids::footprint`]'s rings of the flat against the rest
+//! model's surface before the run's first move, capped at the run's
+//! start Z the way law (d3) caps it: what stands above the start is
+//! the level's side cut, not this descent. A descent cut into short
+//! feeds therefore cannot read clean. A bite deeper than the gouge
+//! tolerance convicts, once per run, at its deepest station, and the
+//! program ahead's own surface acquits it as it acquits a plunge
+//! ([`acquit_ramp_by_prior`]).
 //!
 //! Advisory by the #3525 pattern: nothing gouges and nothing
 //! collides, the risk is the tool, so the finding names the move and
@@ -55,10 +58,11 @@ const MAX_STATIONS: usize = 1 << 16;
 /// The closest two stations stand, mm: a ball's flat is its tip alone.
 const MIN_STEP: f64 = 0.05;
 
-/// (d5) The ramp limit (#5447): every feed move that goes down steeper
-/// than [`VerifyContext::max_ramp_deg`] and takes stock under the
-/// cutter's flat, named once at its deepest station. See the module
-/// doc for the reading and the advisory law.
+/// (d5) The ramp limit (#5447): every contiguous run of feed moves
+/// that goes down steeper than [`VerifyContext::max_ramp_deg`] and
+/// takes stock under the cutter's flat, judged as one descent and
+/// named once at its deepest station. See the module doc for the
+/// reading and the advisory law.
 pub(super) fn ramp_limit(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutter: &Cutter, warns: &mut Vec<Warning>) {
     let Some(limit) = cx.max_ramp_deg else {
         return; // the unstated-limit law: no limit, no judgement
@@ -67,70 +71,100 @@ pub(super) fn ramp_limit(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutte
         return;
     }
     let flat = flat_radius(cx);
-    for (i, m) in path.moves.iter().enumerate() {
-        let mut worst: Option<(f64, f64)> = None;
-        for (deg, a, b) in steep_segments(m, cx, limit) {
-            for (p, z) in stations(a, b, flat) {
-                for (q, rho) in footprint(p, flat) {
-                    if !rest.in_stock(q) {
-                        continue;
-                    }
-                    let bite = m.from.z.min(rest.surface_before(q, i)) - (z + cutter.lift_at(rho));
-                    if bite.partial_cmp(&cx.gouge_tol).is_none_or(|o| o.is_gt()) {
-                        worst = Some(match worst {
-                            // The deepest bite is the named one; a NaN
-                            // reading stays named until a finite bite
-                            // that also convicts replaces it.
-                            Some(w) if !w.0.is_nan() && bite <= w.0 => w,
-                            _ => (bite, deg),
-                        });
+    let segs: Vec<Vec<(f64, Point3, Point3)>> = path.moves.iter().map(|m| steep_segments(m, cx, limit)).collect();
+    // #5626 review: a descent cut into short feeds reads shallow per
+    // move, because each move's own start capped its bite. The run is
+    // therefore judged as one descent: the stock is capped at the run's
+    // start Z, read on the rest model before the run's first move, and
+    // the run is named once, at its deepest station.
+    let mut first = 0;
+    while first < segs.len() {
+        if segs[first].is_empty() {
+            first += 1;
+            continue;
+        }
+        // The run: `first..last`, every move with a steep segment. A
+        // move with none (a lift, a level pass, a legal ramp) breaks it.
+        let last = (first..segs.len()).find(|&k| segs[k].is_empty()).unwrap_or(segs.len());
+        let cap = path.moves[first].from.z;
+        let mut worst: Option<(f64, f64, usize)> = None;
+        for i in first..last {
+            for (deg, a, b) in &segs[i] {
+                for (p, z) in stations(*a, *b, flat) {
+                    for (q, rho) in footprint(p, flat) {
+                        if !rest.in_stock(q) {
+                            continue;
+                        }
+                        let bite = cap.min(rest.surface_before(q, first)) - (z + cutter.lift_at(rho));
+                        if bite.partial_cmp(&cx.gouge_tol).is_none_or(|o| o.is_gt()) {
+                            worst = Some(match worst {
+                                // The deepest bite is the named one; a NaN
+                                // reading stays named until a finite bite
+                                // that also convicts replaces it.
+                                Some(w) if !w.0.is_nan() && bite <= w.0 => w,
+                                _ => (bite, *deg, i),
+                            });
+                        }
                     }
                 }
             }
         }
-        if let Some((mm, deg)) = worst {
-            warns.push(Warning::RampTooSteep { at: i, deg, limit_deg: limit, mm });
+        if let Some((mm, deg, at)) = worst {
+            warns.push(Warning::RampTooSteep { at, deg, limit_deg: limit, mm });
         }
+        first = last;
     }
 }
 
 /// `warns` without the ramp law's convictions that the program ahead
 /// of this operation already made safe (#5447): the law reads this
 /// op's own rest, and the operations ahead in the same setup have cut
-/// too. A conviction stands while, at some station of a steep segment,
-/// the prior surface under the flat - the HIGHEST grid column the disc
-/// covers ([`prior_surface`]), capped at the move's start - stands
-/// above the cutter by more than the gouge tolerance, and it then
-/// names the smaller of its two depths: each reading leaves stock
-/// that the other's cuts removed, so neither can be short. A station
-/// whose flat stands wholly past the stock is over air, as the law
-/// itself reads it, and a flat whose rim stands in a boundary cell
-/// short of the cell's centre answers to that cell, read one cell
-/// out. A prior that cannot be read leaves the conviction as it was
-/// found: an unknown prior is the raw stock.
+/// too. A conviction stands while, at some station of a steep segment
+/// of the convicted move's run, the prior surface under the flat - the
+/// HIGHEST grid column the disc covers ([`prior_surface`]), capped at
+/// the run's start Z, the cap the law judged the run at (#5626 review,
+/// or the re-read acquits what the law found) - stands above the
+/// cutter by more than the gouge tolerance, and it then names the
+/// smaller of its two depths: each reading leaves stock that the
+/// other's cuts removed, so neither can be short. A station whose flat
+/// stands wholly past the stock is over air, as the law itself reads
+/// it, and a flat whose rim stands in a boundary cell short of the
+/// cell's centre answers to that cell, read one cell out. A prior that
+/// cannot be read leaves the conviction as it was found: an unknown
+/// prior is the raw stock.
 pub fn acquit_ramp_by_prior(path: &Toolpath, cx: &VerifyContext, prior: &Columns<'_>, warns: &mut Vec<Warning>) {
     let flat = flat_radius(cx);
     warns.retain_mut(|w| {
         let Warning::RampTooSteep { at, limit_deg, mm, .. } = w else { return true };
-        let Some(m) = path.moves.get(*at) else { return true };
+        if path.moves.get(*at).is_none() {
+            return true;
+        }
+        // #5626 review: the law judged a whole run of steep descending
+        // feeds as one descent. The re-read reads the same run, with
+        // the same cap: the run's start Z.
+        let (first, last) = run_bounds(path, cx, *limit_deg, *at);
+        let cap = path.moves[first].from.z;
         let mut deepest: Option<f64> = None;
-        for (_, a, b) in steep_segments(m, cx, *limit_deg) {
-            for (p, z) in stations(a, b, flat) {
-                if !footprint(p, flat).any(|(q, _)| in_stock(cx, q)) {
-                    continue; // over air past the stock: nothing to take
+        for i in first..last {
+            for (_, a, b) in steep_segments(&path.moves[i], cx, *limit_deg) {
+                for (p, z) in stations(a, b, flat) {
+                    if !footprint(p, flat).any(|(q, _)| in_stock(cx, q)) {
+                        continue; // over air past the stock: nothing to take
+                    }
+                    // The prior proves only the stock it holds: a flat whose
+                    // in-stock part reaches past the prior's lattice stands
+                    // over unknown stock, and unknown stock is the raw stock.
+                    if footprint(p, flat).any(|(q, _)| in_stock(cx, q) && !on_lattice(prior, q)) {
+                        return true;
+                    }
+                    let read = prior_surface(prior, p, flat).or_else(|| prior_surface(prior, p, flat + prior.cell()));
+                    let Some(top) = read else { return true };
+                    let bite = cap.min(top) - z;
+                    if bite.is_nan() {
+                        return true; // a bite no number can read stands as found
+                    }
+                    deepest = Some(deepest.map_or(bite, |d| d.max(bite)));
                 }
-                // The prior proves only the stock it holds: a flat whose
-                // in-stock part reaches past the prior's lattice stands
-                // over unknown stock, and unknown stock is the raw stock.
-                if footprint(p, flat).any(|(q, _)| in_stock(cx, q) && !on_lattice(prior, q)) {
-                    return true;
-                }
-                let read = prior_surface(prior, p, flat).or_else(|| prior_surface(prior, p, flat + prior.cell()));
-                let Some(top) = read else { return true };
-                let bite = m.from.z.min(top) - z;                if bite.is_nan() {
-                    return true; // a bite no number can read stands as found
-                }
-                deepest = Some(deepest.map_or(bite, |d| d.max(bite)));
             }
         }
         // No station read is no proof (fail closed).
@@ -141,6 +175,23 @@ pub fn acquit_ramp_by_prior(path: &Toolpath, cx: &VerifyContext, prior: &Columns
         }
         false
     });
+}
+
+/// The bounds of the contiguous run of steep descending feeds that
+/// contains move `i` (first inclusive, last exclusive), under
+/// `limit`: the same run [`ramp_limit`] judged, so the re-read of a
+/// conviction reads the run it was found in (#5626 review).
+fn run_bounds(path: &Toolpath, cx: &VerifyContext, limit: f64, i: usize) -> (usize, usize) {
+    let steep = |k: usize| path.moves.get(k).is_some_and(|m| !steep_segments(m, cx, limit).is_empty());
+    let mut first = i;
+    while first > 0 && steep(first - 1) {
+        first -= 1;
+    }
+    let mut last = i + 1;
+    while steep(last) {
+        last += 1;
+    }
+    (first, last)
 }
 
 /// Whether the prior's lattice holds `q`, read one cell out as the
@@ -168,7 +219,9 @@ fn flat_radius(cx: &VerifyContext) -> f64 {
 
 /// The 3-D segments of `m` that go down steeper than `limit`, each with
 /// its angle in degrees: none for a rapid, a leaning move or a move
-/// that does not go down. A vertical-plane arc (G18, G19) is read chord
+/// that does not go down. A short descending feed is a descent, not a
+/// level pass (#5626 review): a run of its chords is judged together.
+/// A vertical-plane arc (G18, G19) is read chord
 /// by chord whatever its ends do: it can dip through stock and end
 /// level or higher. A limit or an angle no number can read is steep
 /// (fail closed).
@@ -180,8 +233,12 @@ fn steep_segments(m: &Move, cx: &VerifyContext, limit: f64) -> Vec<(f64, Point3,
         return Vec::new(); // a Z no number can read (NonFinite's)
     }
     let vertical_arc = m.arc.is_some_and(|a| !a.plane.is_xy());
-    if !vertical_arc && m.to.z >= m.from.z - cx.z_tol {
-        return Vec::new(); // a lift or a flat pass: Z is monotone along it
+    if !vertical_arc && m.to.z >= m.from.z {
+        // A lift or a level pass: Z does not go down along it. A short
+        // feed of a longer descent is still a descent here (#5626
+        // review): the old z_tol slack read it as level and hid a run
+        // of steep short chords.
+        return Vec::new();
     }
     // A helix keeps its exact pitch angle: its chords run shorter than
     // its arc and read steeper.
