@@ -56,6 +56,7 @@ fn judge(t: &Toolpath, region: &Region, model: Option<&[Triangle]>) -> Vec<Warni
         region,
         stock: None,
         model,
+        stock_model: None,
         tool: &g,
         cutter: None,
         mode: Mode::Boundary,
@@ -77,7 +78,9 @@ fn judge(t: &Toolpath, region: &Region, model: Option<&[Triangle]>) -> Vec<Warni
         plunge_stepdown: None,
         // #5447: nor a ramp limit, so the ramp law stays silent.
         max_ramp_deg: None,
+        level_stepdown: None,
         thin_stock: None,
+        cap_solids: &[],
     };
     verify(t, &cx)
 }

@@ -312,6 +312,7 @@ const _: () = assert!(
 /// v96 so that each reader of an earlier step, the shared-geometry reader
 /// included, refuses it. v95 is #4670's coarse-cause step and v96 is
 /// #5985's shared geometry step on main.
+pub use super::wcs_pick::DOC_WORK_OFFSET_PROJECT_VERSION;
 pub const WCS_FROM_PIVOT_PROJECT_VERSION: u32 = 97;
 const _: () = assert!(
     WCS_FROM_PIVOT_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
@@ -373,27 +374,28 @@ const _: () = assert!(
     COARSE_CAUSE_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION,
     "the coarse_cause step of #4670 must stand above v94"
 );
-/// v98 (#5447), conditional: an operation's cached path holds a
+/// v102 (#5447), conditional: an operation's cached path holds a
 /// `ramp_too_steep` finding of the ramp law. An older reader has no such
 /// warning tag and refuses the whole file as unreadable JSON. With this step
 /// it refuses the file by its version instead, with a plain "newer version"
 /// error. The tool's `max_ramp_deg` key alone does not step the file: a tool
-/// catalog key is additive (#898), and an older reader skips it. A v98 file
+/// catalog key is additive (#898), and an older reader skips it. A v102 file
 /// has the current PROJECT_VERSION shape plus the tag, and may also hold the
 /// keys of each earlier conditional step (`apply.rs`). The step stands above
-/// #5985's v96 and #5455's v97 so that each reader of an earlier step
-/// refuses it.
-pub const RAMP_LIMIT_PROJECT_VERSION: u32 = 98;
+/// #5172's v101 and every earlier conditional step so that each reader of an
+/// earlier step refuses it.
+pub const RAMP_LIMIT_PROJECT_VERSION: u32 = 102;
 const _: () = assert!(
     RAMP_LIMIT_PROJECT_VERSION > WCS_FROM_PIVOT_PROJECT_VERSION
         && RAMP_LIMIT_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
-        && RAMP_LIMIT_PROJECT_VERSION > COARSE_CAUSE_PROJECT_VERSION,
+        && RAMP_LIMIT_PROJECT_VERSION > COARSE_CAUSE_PROJECT_VERSION
+        && RAMP_LIMIT_PROJECT_VERSION > super::op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION,
     "the ramp-limit step of #5447 must stand above every other conditional step"
 );
-// v98 reads as the v88 shape. If PROJECT_VERSION moves, map v98 again.
+// v102 reads as the v88 shape. If PROJECT_VERSION moves, map v102 again.
 const _: () = assert!(
     PROJECT_VERSION == 88,
-    "v98 (#5447) reads as the v88 shape: map the ramp-limit step again when PROJECT_VERSION moves"
+    "v102 (#5447) reads as the v88 shape: map the ramp-limit step again when PROJECT_VERSION moves"
 );
 const _: () = assert!(
     PREDRILLED_ONLY_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
@@ -436,8 +438,8 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    let pivot = if WCS_FROM_PIVOT_PROJECT_VERSION > geometry { WCS_FROM_PIVOT_PROJECT_VERSION } else { geometry };
-    if RAMP_LIMIT_PROJECT_VERSION > pivot { RAMP_LIMIT_PROJECT_VERSION } else { pivot }
+    let spindle = super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry));
+    if RAMP_LIMIT_PROJECT_VERSION > spindle { RAMP_LIMIT_PROJECT_VERSION } else { spindle }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -519,6 +521,11 @@ pub struct ProjectFile {
     /// falling back (`script_source`'s law).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post: Option<PostDto>,
+    /// #6542: who chose the document's post (`machine`, `user` or `default`). Written only
+    /// when it differs from what a file without the key reads as, so an older file saves
+    /// as it was; an older reader ignores the key and keeps the post.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post_source: Option<String>,
     /// The post options (issue #34): absent is every default - what
     /// every earlier document means - so the default writes no key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -570,59 +577,16 @@ pub struct ProjectFile {
     /// each id (`component_wire`). Absent is no table - every older file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub components: Vec<super::component_wire::ComponentDto>,
+    /// #6132 (v99): the document's work offset when no setup is declared.
+    /// Absent is offset 1 (every older file).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_offset: Option<String>,
     pub entities: Vec<EntityDto>,
 }
 
-/// The file mirror of the `ProgramInfo` singleton (#258): each value
-/// absent when not stated. A loaded value is checked by the same rules
-/// `SetProgramInfo` runs; one they refuse is a corrupt file.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct ProgramDto {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub number: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub comment: Option<String>,
-}
-
-/// The file mirror of the `PostOptions` singleton (issue #34): each
-/// choice spelled by its word, absent when it is the default.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct PostOptionsDto {
-    /// `"g76"` for the cycle; absent is the G32 passes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub threading: Option<String>,
-    /// `"inch"` / `"mm"`: the unit the program ends in (#596), additive
-    /// (no version step); absent leaves the program's unit modal.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_units: Option<String>,
-    /// What the post does between setups (#1532): `"optional-stop"`,
-    /// `"continue"` or `"file-per-setup"`; absent is the default pause
-    /// (M0), additive (no version step).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub between_setups: Option<String>,
-    /// How a Z-rotated work offset posts (#760): `"control"`; absent is
-    /// the default `"bake"` (additive, no version step).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wcs_rotation: Option<String>,
-    /// Per-post declared script option overrides keyed by `post_key` (#258),
-    /// additive (no version step); absent leaves all script defaults intact.
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub script: std::collections::BTreeMap<
-        String,
-        std::collections::BTreeMap<String, crate::post::options::OptionValue>,
-    >,
-}
-
-/// The file mirror of the `PostRef` singleton (M3.3): exactly the two
-/// choices a document can carry beyond the default, each spelled for
-/// what it is - a registry name or a path, never one string standing
-/// ambiguously for both.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum PostDto {
-    Named(String),
-    File(String),
-}
+#[path = "post_dto.rs"]
+mod post_dto;
+pub use post_dto::{PostOptionsDto, ProgramDto};
 
 /// The file mirror of the `MachineDef` singleton: the parsed machine
 /// and the `.mch` path it came from, kept for display so opening a
@@ -851,6 +815,9 @@ pub struct ToolDto {
     /// so no version step is needed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form: Option<camcraft_tools::form_mill::FormSpec>,
+    /// #6120: indexable milling cutter facts (additive; absent on solid tools).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub indexable: Option<camcraft_tools::milling_cutter::IndexableFacts>,
     /// #3645 (v84): the tool's component stack (`assembly_wire`), whose
     /// ids name rows of the file's `components` table. Absent is no
     /// stack - every older tool. The derived record and body are the
@@ -1025,6 +992,7 @@ impl ToolDto {
             tip_form: t.tip_form,
             tip_diameter: t.tip_diameter,
             form: t.form.clone(),
+            indexable: t.indexable.clone(),
             assembly: None,
         }
     }
@@ -1117,6 +1085,7 @@ impl ToolDto {
             tip_form: self.tip_form,
             tip_diameter: self.tip_diameter,
             form: self.form.clone(),
+            indexable: self.indexable.clone(),
         }
     }
 }
