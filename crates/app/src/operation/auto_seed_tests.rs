@@ -71,6 +71,7 @@ fn chord_tolerance_seeds_a_quarter_of_the_cusp_height() {
     assert_eq!(seed.number().ok(), Some(0.005), "chord tolerance");
     for kind in [
         OpType::Parallel5D,
+        OpType::Contour5D,
         OpType::Flow5D,
         OpType::Swarf,
         OpType::AdvancedSwarf,
@@ -107,32 +108,16 @@ fn the_3d_finish_stated_seeds_hold_their_numbers() {
 }
 
 #[test]
-fn plasma_kerf_seeds_the_mounted_torch_s_diameter() {
-    // #6888: Auto's own kerf is `op.kerf.unwrap_or(tool.diameter)`
-    // (`operation::plasma_op`), so the stated seed is that same diameter -
-    // never a number of its own that would cut a different part.
-    let torch = crate::tools::torch_tool(1.2);
-    let seed = auto_seed(OpType::PlasmaProfile, AutoField::Kerf, SeedInputs::new().tool(Some(&torch)));
-    assert_eq!(seed.number().ok(), Some(1.2));
-}
-
-#[test]
-fn laser_kerf_seeds_the_head_s_diameter() {
-    // #6888: `laser_op` resolves the same way, at the head's own diameter.
-    let mut head = crate::tools::torch_tool(0.25);
-    head.kind = crate::tools::ToolKind::Laser;
-    let seed = auto_seed(OpType::LaserProfile, AutoField::Kerf, SeedInputs::new().tool(Some(&head)));
-    assert_eq!(seed.number().ok(), Some(0.25));
-}
-
-#[test]
-fn waterjet_kerf_seeds_the_nozzle_s_diameter() {
-    // #6888: `waterjet_op` resolves the same way, at the nozzle's own
-    // diameter.
-    let mut nozzle = crate::tools::torch_tool(0.76);
-    nozzle.kind = crate::tools::ToolKind::Waterjet;
-    let seed = auto_seed(OpType::WaterjetProfile, AutoField::Kerf, SeedInputs::new().tool(Some(&nozzle)));
-    assert_eq!(seed.number().ok(), Some(0.76));
+fn kerf_seeds_the_stated_number_of_each_sheet_process() {
+    // #6888 moves seeds and changes none: plasma 1.5, laser 0.2, waterjet
+    // 0.8 mm, as the pages seeded them. A changed kerf seed would change a
+    // part dimension. No tool input reaches the law, so a missing or wrong
+    // head cannot refuse it.
+    let inputs = SeedInputs::new();
+    let pin = |kind| auto_seed(kind, AutoField::Kerf, inputs).number().ok();
+    assert_eq!(pin(OpType::PlasmaProfile), Some(1.5));
+    assert_eq!(pin(OpType::LaserProfile), Some(0.2));
+    assert_eq!(pin(OpType::WaterjetProfile), Some(0.8));
 }
 
 #[test]
@@ -209,6 +194,23 @@ fn lead_lengths_seed_the_operation_s_own_lead() {
 }
 
 #[test]
+fn a_lead_of_zero_seeds_a_zero_override() {
+    // #6888 review: a lead of 0 is legal on the operation and on an
+    // override (`sheet/lead_plan.rs`), so the override's stated length
+    // starts at 0 and the toggle stays live.
+    for kind in [OpType::PlasmaProfile, OpType::LaserProfile, OpType::WaterjetProfile] {
+        for field in [AutoField::LeadIn, AutoField::LeadOut] {
+            let seed = auto_seed(kind, field, SeedInputs::new().lead(0.0));
+            assert_eq!(seed.number().ok(), Some(0.0), "{kind:?} {field:?}");
+        }
+        for bad in [-1.0, f64::NAN, f64::INFINITY] {
+            let seed = auto_seed(kind, AutoField::LeadIn, SeedInputs::new().lead(bad));
+            assert!(seed.number().is_err(), "{kind:?} lead {bad} authored {:?}", seed.number());
+        }
+    }
+}
+
+#[test]
 fn loop_width_seeds_two_millimetres_and_return_feed_the_cutting_feed() {
     // #6888: the 2D Adaptive's two trochoidal seeds.
     let inputs = SeedInputs::new().feed(900.0);
@@ -259,36 +261,6 @@ fn a_seed_whose_input_the_operation_lacks_answers_a_typed_refusal() {
 }
 
 #[test]
-fn kerf_without_a_mounted_head_answers_a_typed_refusal() {
-    // #6888: the kerf is the head's diameter. With no head there is no
-    // seed, so the row stays on Auto and says why.
-    let seed = auto_seed(OpType::PlasmaProfile, AutoField::Kerf, SeedInputs::new());
-    assert_eq!(seed.refusal(), Some(&AutoSeedError::NoTool { field: AutoField::Kerf }));
-    let text = seed.refusal().map(ToString::to_string).unwrap_or_default();
-    assert!(text.contains("mounts no tool"), "{text}");
-}
-
-#[test]
-fn a_flat_end_mill_states_no_kerf() {
-    // #6888: a mill's diameter is not a cut width. The refusal names what
-    // was mounted.
-    let mut mill = crate::tools::torch_tool(6.0);
-    mill.kind = crate::tools::ToolKind::EndMill;
-    let seed = auto_seed(
-        OpType::WaterjetProfile,
-        AutoField::Kerf,
-        SeedInputs::new().tool(Some(&mill)),
-    );
-    assert_eq!(
-        seed.refusal(),
-        Some(&AutoSeedError::WrongTool {
-            field: AutoField::Kerf,
-            tool: crate::tools::ToolKind::EndMill
-        })
-    );
-}
-
-#[test]
 fn every_auto_field_reaches_a_number_on_every_kind_that_draws_it() {
     // #6888: the completeness pin. Each field names at least one kind, and
     // every kind it names resolves the law with ripe inputs - so a new row
@@ -317,13 +289,7 @@ fn every_auto_field_reaches_a_number_on_every_kind_that_draws_it() {
         AutoField::LeadIn,
         AutoField::LeadOut,
     ];
-    let torch = crate::tools::torch_tool(1.2);
-    let ripe = SeedInputs::new()
-        .tolerance(0.02)
-        .feed(900.0)
-        .width(6.0)
-        .lead(5.0)
-        .tool(Some(&torch));
+    let ripe = SeedInputs::new().tolerance(0.02).feed(900.0).width(6.0).lead(5.0);
     for field in all {
         assert!(!field.kinds().is_empty(), "{field:?} names no kind");
         for &kind in field.kinds() {

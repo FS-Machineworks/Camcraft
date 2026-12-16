@@ -15,7 +15,6 @@
 //! amperage, and a controller's material table owns the Auto figure.
 
 use crate::finishing3d::{scallop_stepdown, scallop_stepover};
-use crate::tools::{Tool, ToolKind};
 
 use super::auto_seed_field::*;
 use super::types::{OpParams, OpType};
@@ -24,7 +23,7 @@ use super::types::{OpParams, OpType};
 /// the ones it needs, and answers [`AutoSeedError::NoInput`] for a missing
 /// one.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct SeedInputs<'a> {
+pub struct SeedInputs {
     /// The finish budget (cusp height), mm.
     pub tolerance: Option<f64>,
     /// The cutting feed, mm/min.
@@ -33,11 +32,9 @@ pub struct SeedInputs<'a> {
     pub width: Option<f64>,
     /// The operation's own lead length, mm.
     pub lead: Option<f64>,
-    /// The mounted tool, where the seed is the tool's own number.
-    pub tool: Option<&'a Tool>,
 }
 
-impl<'a> SeedInputs<'a> {
+impl SeedInputs {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -67,12 +64,6 @@ impl<'a> SeedInputs<'a> {
         self
     }
 
-    #[must_use]
-    pub fn tool(mut self, tool: Option<&'a Tool>) -> Self {
-        self.tool = tool;
-        self
-    }
-
     /// The numbers that the operation's own params state, where a kind
     /// keeps one of them at the top of its params.
     #[must_use]
@@ -81,6 +72,7 @@ impl<'a> SeedInputs<'a> {
         match p {
             OpParams::Finish3D { tolerance, .. }
             | OpParams::Parallel5D { tolerance, .. }
+            | OpParams::Contour5D { tolerance, .. }
             | OpParams::Flow5D { tolerance, .. }
             | OpParams::Swarf { tolerance, .. }
             | OpParams::AdvancedSwarf { tolerance, .. }
@@ -105,13 +97,9 @@ pub enum AutoSeedError {
     NotAField { kind: OpType, field: AutoField },
     /// The seed derives from a number that the operation does not state.
     NoInput { field: AutoField, input: &'static str },
-    /// The number is there but cannot author a seed (zero, negative or not
-    /// finite).
+    /// The number is there but cannot author a seed (not finite, or below
+    /// the law's floor).
     Unusable { field: AutoField, input: &'static str },
-    /// The seed is the mounted head's diameter, and no head is mounted.
-    NoTool { field: AutoField },
-    /// The mounted tool is not the kind of head whose diameter this is.
-    WrongTool { field: AutoField, tool: ToolKind },
 }
 
 impl core::fmt::Display for AutoSeedError {
@@ -129,17 +117,6 @@ impl core::fmt::Display for AutoSeedError {
                 f,
                 "the {} seed comes from {input}, which cannot author one here",
                 name(*field)
-            ),
-            Self::NoTool { field } => write!(
-                f,
-                "the {} seed is the mounted head's own diameter, and this operation mounts no tool",
-                name(*field)
-            ),
-            Self::WrongTool { field, tool } => write!(
-                f,
-                "the {} seed is the mounted head's own diameter, and a {} states none",
-                name(*field),
-                tool
             ),
         }
     }
@@ -176,34 +153,51 @@ fn name(field: AutoField) -> &'static str {
 }
 
 /// A seed, or the reason the field has none. Only [`auto_seed`] builds
-/// one, so a page cannot pass a literal where a law belongs.
+/// one, so a page cannot pass a literal where a law belongs. It names the
+/// kind and field it was asked for, so a test can pin a page's wiring.
 #[derive(Clone, Debug)]
-pub struct Seed(Result<f64, AutoSeedError>);
+pub struct Seed {
+    kind: OpType,
+    field: AutoField,
+    value: Result<f64, AutoSeedError>,
+}
 
 impl Seed {
+    /// The operation kind the seed was asked for.
+    #[must_use]
+    pub fn kind(&self) -> OpType {
+        self.kind
+    }
+
+    /// The field the seed was asked for.
+    #[must_use]
+    pub fn field(&self) -> AutoField {
+        self.field
+    }
+
     /// The number the field takes, or the refusal the row shows instead.
     ///
     /// # Errors
     /// The reason the field has no seed.
     pub fn number(&self) -> Result<f64, &AutoSeedError> {
-        self.0.as_ref().copied()
+        self.value.as_ref().copied()
     }
 
     /// The reason the field has no seed, if it has none.
     #[must_use]
     pub fn refusal(&self) -> Option<&AutoSeedError> {
-        self.0.as_ref().err()
+        self.value.as_ref().err()
     }
 }
 
 /// The seed of `field` for an operation of kind `kind`, from the numbers
 /// that `inputs` states.
 #[must_use]
-pub fn auto_seed(kind: OpType, field: AutoField, inputs: SeedInputs<'_>) -> Seed {
-    Seed(law(kind, field, inputs))
+pub fn auto_seed(kind: OpType, field: AutoField, inputs: SeedInputs) -> Seed {
+    Seed { kind, field, value: law(kind, field, inputs) }
 }
 
-fn law(kind: OpType, field: AutoField, inputs: SeedInputs<'_>) -> Result<f64, AutoSeedError> {
+fn law(kind: OpType, field: AutoField, inputs: SeedInputs) -> Result<f64, AutoSeedError> {
     if !field.on(kind) {
         return Err(AutoSeedError::NotAField { kind, field });
     }
@@ -228,7 +222,7 @@ fn law(kind: OpType, field: AutoField, inputs: SeedInputs<'_>) -> Result<f64, Au
         }
         AutoField::ReturnFeed => positive(field, "cutting feed", inputs.feed)?,
         AutoField::BreakThrough => crate::drilling::THROUGH_CLEAR,
-        AutoField::Kerf => kerf_of(field, inputs.tool)?,
+        AutoField::Kerf => kerf_of(kind, field)?,
         AutoField::CutFeed => PLASMA_CUT_FEED,
         AutoField::PierceHeight => PLASMA_PIERCE_HEIGHT,
         AutoField::CutHeight => PLASMA_CUT_HEIGHT,
@@ -237,7 +231,9 @@ fn law(kind: OpType, field: AutoField, inputs: SeedInputs<'_>) -> Result<f64, Au
         AutoField::SinkerLayer => SINKER_LAYER_MM,
         AutoField::SinkerWear => SINKER_WEAR_MM,
         AutoField::SinkerWearOver => SINKER_WEAR_OVER_MM,
-        AutoField::LeadIn | AutoField::LeadOut => positive(field, "own lead length", inputs.lead)?,
+        // A lead of 0 is legal (the operation's own and an override's), so
+        // the override starts at 0 too.
+        AutoField::LeadIn | AutoField::LeadOut => non_negative(field, "own lead length", inputs.lead)?,
     };
     Ok(number)
 }
@@ -251,16 +247,26 @@ fn positive(field: AutoField, input: &'static str, value: Option<f64>) -> Result
     Ok(v)
 }
 
-/// The sheet head's own diameter: the cut width its Auto already uses.
-fn kerf_of(field: AutoField, tool: Option<&Tool>) -> Result<f64, AutoSeedError> {
-    let tool = tool.ok_or(AutoSeedError::NoTool { field })?;
-    if !matches!(tool.kind, ToolKind::Torch | ToolKind::Laser | ToolKind::Waterjet) {
-        return Err(AutoSeedError::WrongTool { field, tool: tool.kind });
+/// A stated number that may be zero (a lead length), or the refusal that
+/// names it.
+fn non_negative(field: AutoField, input: &'static str, value: Option<f64>) -> Result<f64, AutoSeedError> {
+    let v = value.ok_or(AutoSeedError::NoInput { field, input })?;
+    if !(v.is_finite() && v >= 0.0) {
+        return Err(AutoSeedError::Unusable { field, input });
     }
-    if !(tool.diameter.is_finite() && tool.diameter > 0.0) {
-        return Err(AutoSeedError::Unusable { field, input: "tool diameter" });
+    Ok(v)
+}
+
+/// The stated kerf a sheet process starts from. Not the mounted head's
+/// diameter (#6888 moves seeds, it changes none), so no tool can refuse
+/// it; the Auto (`None`) kerf still resolves in the generator.
+fn kerf_of(kind: OpType, field: AutoField) -> Result<f64, AutoSeedError> {
+    match kind {
+        OpType::PlasmaProfile => Ok(PLASMA_KERF_MM),
+        OpType::LaserProfile => Ok(LASER_KERF_MM),
+        OpType::WaterjetProfile => Ok(WATERJET_KERF_MM),
+        _ => Err(AutoSeedError::NotAField { kind, field }),
     }
-    Ok(tool.diameter)
 }
 
 #[cfg(test)]

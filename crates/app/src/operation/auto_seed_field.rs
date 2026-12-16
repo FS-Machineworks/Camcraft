@@ -56,6 +56,13 @@ pub const SINKER_LAYER_MM: f64 = 1.0;
 pub const SINKER_WEAR_MM: f64 = 0.05;
 pub const SINKER_WEAR_OVER_MM: f64 = 5.0;
 
+/// The kerf a stated cut width starts from, mm, per sheet process: the
+/// numbers the pages seeded before #6888. A stated seed, not the mounted
+/// head's diameter: a changed seed changes a part dimension.
+pub const PLASMA_KERF_MM: f64 = 1.5;
+pub const LASER_KERF_MM: f64 = 0.2;
+pub const WATERJET_KERF_MM: f64 = 0.8;
+
 /// A field whose Auto toggle seeds a stated number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AutoField {
@@ -81,7 +88,7 @@ pub enum AutoField {
     ReturnFeed,
     /// How far a through hole runs past the part's bottom.
     BreakThrough,
-    /// The cut width of a sheet head: the head's own diameter.
+    /// The cut width of a sheet head: the stated kerf of its process.
     Kerf,
     /// The plasma table's cut feed.
     CutFeed,
@@ -110,7 +117,7 @@ impl AutoField {
     #[must_use]
     pub fn kinds(self) -> &'static [OpType] {
         use OpType::{
-            Adaptive2D, AdvancedSwarf, Bore, Drill, Finish3D, Flow5D, LaserProfile, Parallel5D, PlasmaProfile, Pocket,
+            Adaptive2D, AdvancedSwarf, Bore, Contour5D, Drill, Finish3D, Flow5D, LaserProfile, Parallel5D, PlasmaProfile, Pocket,
             RotaryContour, RotaryFlow, RotaryGuided, RotaryParallel, SinkerBurn, SinkerSideBurn, Swarf, Thread,
             TrochoidalSlot, WaterjetProfile,
         };
@@ -131,6 +138,7 @@ impl AutoField {
             Self::ChordTolerance => &[
                 Finish3D,
                 Parallel5D,
+                Contour5D,
                 Flow5D,
                 Swarf,
                 AdvancedSwarf,

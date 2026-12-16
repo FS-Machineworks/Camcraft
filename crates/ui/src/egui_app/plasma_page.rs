@@ -42,8 +42,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         finish,
     } = p;
     if tab == SEC_GEO {
-        // #6888: the head's own diameter, which is what Auto cuts with.
-        let kerf_seed = auto_seed(kind, AutoField::Kerf, SeedInputs::new().tool(cx.tool));
+        // #6888: the process's stated kerf (no tool needed); Auto still cuts
+        // with the head's diameter.
+        let kerf_seed = auto_seed(kind, AutoField::Kerf, SeedInputs::new());
         auto_opt(ui, "Kerf width", "Torch", kerf, "the torch's diameter", kerf_seed, |ui, v| num(ui, u, v));
         let mut ci = usize::from(*comp == PlasmaComp::Control);
         prop_row(ui, "Compensation", |ui| combo(ui, "plasma.comp", &mut ci, &COMPS));

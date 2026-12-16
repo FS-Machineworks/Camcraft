@@ -138,9 +138,9 @@ mod tests {
     }
 
     #[test]
-    fn the_plasma_kind_publishes_the_table_s_numbers_and_its_torch_law() {
+    fn the_plasma_kind_publishes_the_table_s_numbers_and_its_kerf() {
         // #6888: the sheet family on the MCP surface: the table's four
-        // stated numbers, and the kerf law that needs the mounted torch.
+        // stated numbers, and the stated kerf (no tool needed).
         let index = KindInfo::ALL
             .iter()
             .position(|k| k.ty == OpType::PlasmaProfile)
@@ -157,10 +157,26 @@ mod tests {
         assert_eq!(by("pierce_height")["auto"].as_f64(), Some(3.8));
         assert_eq!(by("cut_height")["auto"].as_f64(), Some(1.5));
         assert_eq!(by("pierce_delay")["auto"].as_f64(), Some(0.5));
-        // No tool is mounted in the draft: the kerf publishes its law, not
-        // a number.
-        assert!(by("kerf")["auto"].is_null());
-        let note = by("kerf")["auto_note"].as_str().unwrap_or_default().to_owned();
-        assert!(note.contains("mounted head's own diameter"), "{note}");
+        // No tool is mounted in the draft, and the kerf still publishes the
+        // stated 1.5 mm: the seed is not the head's diameter.
+        assert_eq!(by("kerf")["auto"].as_f64(), Some(1.5));
+    }
+
+    #[test]
+    fn the_5_axis_contour_publishes_its_chord_tolerance() {
+        // #6888 review: Contour5D draws the Chord tolerance row, so the
+        // catalog carries its seed (a quarter of the draft's cusp height).
+        let index = KindInfo::ALL
+            .iter()
+            .position(|k| k.ty == OpType::Contour5D)
+            .unwrap_or(0);
+        let (ty, mut rows) = rows_of(index);
+        assert_eq!(ty, OpType::Contour5D);
+        annotate(index, ty, &mut rows);
+        let row = rows.iter().find(|r| r["name"] == "chord_tolerance").cloned().unwrap_or(Value::Null);
+        let draft = crate::mcp::edit::seed(index);
+        let want = SeedInputs::of_params(&draft).tolerance.map(|t| t * 0.25);
+        assert!(want.is_some_and(|w| w > 0.0), "the draft states no cusp height");
+        assert_eq!(row["auto"].as_f64(), want, "{row}");
     }
 }

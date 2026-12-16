@@ -43,8 +43,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         leads,
     } = p;
     if tab == SEC_GEO {
-        // #6888: the head's own diameter, which is what Auto cuts with.
-        let kerf_seed = auto_seed(kind, AutoField::Kerf, SeedInputs::new().tool(cx.tool));
+        // #6888: the process's stated kerf (no tool needed); Auto still cuts
+        // with the head's diameter.
+        let kerf_seed = auto_seed(kind, AutoField::Kerf, SeedInputs::new());
         auto_opt(ui, "Kerf width", "Laser head", kerf, "the laser head's diameter", kerf_seed, |ui, v| num(ui, u, v));
         let mut ci = usize::from(*control_comp);
         prop_row(ui, "Compensation", |ui| combo(ui, "laser.comp", &mut ci, &COMPS));
