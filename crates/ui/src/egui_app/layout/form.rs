@@ -368,9 +368,9 @@ pub fn auto_value(
 ///
 /// `seed` is the app's own law (`operation::auto_seed`, #6888): the page
 /// never holds a number of its own. Where the law refuses - a kind without
-/// the field, or a seed whose datum this operation does not state - the
-/// toggle stands disabled and the row says why, so no row ever starts from
-/// a stand-in figure.
+/// the field, or a seed whose datum this operation does not state - a row
+/// on Auto keeps its toggle disabled and says why, so no row ever starts
+/// from a stand-in figure. A stated row can always go back to Auto.
 pub fn auto_opt(
     ui: &mut Ui,
     label: &str,
@@ -381,22 +381,20 @@ pub fn auto_opt(
     edit: impl FnOnce(&mut Ui, &mut f64),
 ) -> bool {
     let before = *v;
+    #[cfg(test)]
+    super::auto_probe::record(label, &seed);
     prop_row(ui, label, |ui| {
         let mut auto = v.is_none();
-        // A refused seed draws the toggle disabled: the row cannot leave
-        // Auto, and the note below says why (Prime Directive).
-        let refused = seed.refusal().is_some();
-        let toggle_box = if refused {
-            ui.add_enabled(false, Checkbox::new(&mut auto, toggle))
-        } else {
-            ui.checkbox(&mut auto, toggle)
-        };
-        if auto && !refused {
+        // A refusal stops only Auto -> stated (no number to seed), and the
+        // note below says why. Back to Auto writes `None`: no seed needed.
+        let locked = auto && seed.refusal().is_some();
+        let toggle_box = ui.add_enabled(!locked, Checkbox::new(&mut auto, toggle));
+        if auto && !locked {
             // #6443: on Auto the toggle is the row's only control.
             super::field_ring::claim_focus(ui, toggle_box.id);
         }
-        if toggle_box.changed() && let Ok(number) = seed.number() {
-            *v = if auto { None } else { Some(number) };
+        if toggle_box.changed() {
+            *v = if auto { None } else { seed.number().ok() };
         }
         match v {
             Some(x) => edit(ui, x),
