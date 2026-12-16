@@ -233,3 +233,33 @@ fn active_comment_guard_catches_spaced_keywords_and_pyreload() {
         );
     }
 }
+
+#[test]
+fn pallet_change_emits_m60_after_retract_and_refuses_without_changer_or_retract() {
+    let base = simple_stream();
+    let s1 = base.replacen("\nSECTION\n", "\nPARAM Pallet \"P1\"\nSECTION\n", 1);
+    let s2 = base.replacen("\nSECTION\n", "\nPARAM Pallet \"P2\"\nSECTION\n", 1);
+    let two_pallets = format!("{}\n{}", s1.trim_end(), s2);
+
+    // 1. With pallet_changer: true and retractMode: g28 -> emits M60 after M5/M9 and retract.
+    let mut m_yes: Value = serde_json::from_str(MACHINE_JSON).expect("machine json");
+    m_yes["pallet_changer"] = json!(true);
+    let out = engine::run_with(LINUXCNC, &m_yes, &two_pallets, &json!({ "retractMode": "g28" }))
+        .expect("pallet change posts");
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let m5 = out.program.find("M5").expect("M5");
+    let g28 = out.program[m5..].find("G28").expect("retract after M5");
+    let m60 = out.program[m5 + g28..].find("M60").expect("M60 after retract");
+    assert!(m60 > 0, "M60 must follow retract:\n{}", out.program);
+
+    // 2. With retractMode: none -> refuses by name.
+    let err_none = engine::run_with(LINUXCNC, &m_yes, &two_pallets, &json!({ "retractMode": "none" }))
+        .expect_err("none retract must refuse pallet change");
+    assert!(err_none.to_string().contains("Retract is set to None"), "{err_none}");
+
+    // 3. Without pallet_changer -> refuses by name.
+    let m_no: Value = serde_json::from_str(MACHINE_JSON).expect("machine json");
+    let err_no = engine::run_with(LINUXCNC, &m_no, &two_pallets, &json!({ "retractMode": "g28" }))
+        .expect_err("missing pallet_changer must refuse");
+    assert!(err_no.to_string().contains("has no pallet changer"), "{err_no}");
+}

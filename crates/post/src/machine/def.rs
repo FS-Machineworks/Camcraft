@@ -305,7 +305,7 @@ pub struct Machine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub haas_control: Option<super::HaasControl>,
     /// #5556: true when the machine has a pallet changer (LinuxCNC M60).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pallet_changer: bool,
     /// `controller.g_code_system` (#6321): Fanuc lathe G code system A, B
     /// or C. `None` means unstated. The Fanuc lathe post reads unstated

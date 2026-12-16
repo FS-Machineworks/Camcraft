@@ -63,6 +63,11 @@ pub fn parse_mch_with(text: &str, holders: Option<super::HolderLookup>) -> Resul
         max_tool_number: super::installation::max_tool_number(&v)?,
         work_offset_max: super::installation::work_offset_max(&v)?,
         d_number: super::installation::d_number(&v)?,
+        pallet_changer: general
+            .and_then(|g| g.get("pallet_changer"))
+            .or_else(|| v.get("pallet_changer"))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
         ..Default::default()
     };
 

@@ -573,6 +573,7 @@ function onParameter(name, value) {
   else if (name === "OriginY" && has(value)) orgY = Number(value);
   else if (name === "OriginZ" && has(value)) orgZ = Number(value);
   else if (name === "WcsFlip") wcsFlip = String(value || "");
+  else if (name === "Pallet") curPallet = String(value || "");
 }
 
 function onSpindleSpeed() {
@@ -729,20 +730,21 @@ function afterOp() {
   loadedTool = null;         // the operator may remove the tool at either stop
 }
 
-var lastPallet = "";
+var curPallet = "", lastPallet = "";
 function onSection() {
-  var pallet = (typeof currentSection !== "undefined" && currentSection && currentSection.pallet) ? String(currentSection.pallet) : "";
-  if (pallet && lastPallet && pallet !== lastPallet) {
+  if (curPallet && lastPallet && curPallet !== lastPallet) {
     if (typeof machine === "undefined" || !machine.palletChanger) {
-      error("pallet change requested between setups (" + lastPallet + " -> " + pallet + "), but the machine has no pallet changer");
+      throw new Error("pallet change requested between setups (" + lastPallet + " -> " + curPallet + "), but the machine has no pallet changer");
+    } else if (retractMode() === "none") {
+      throw new Error("pallet change requested between setups (" + lastPallet + " -> " + curPallet + "), but Retract is set to None");
     } else {
-      onCommand(COMMAND_STOP_SPINDLE);
-      onCommand(COMMAND_COOLANT_OFF);
-      writeRetract(Z);
-      writeBlock(mFormat.format(60));
+      liftZ();
+      block(["M60"]);
+      loadedTool = null;
     }
   }
-  if (pallet) lastPallet = pallet;
+  if (curPallet) lastPallet = curPallet;
+  curPallet = "";
   seatKnown = false;
   startPreamble();
 }
