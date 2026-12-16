@@ -26,6 +26,7 @@ fn field_of(name: &str, ty: OpType) -> Option<AutoField> {
         AutoField::LoopWidth,
         AutoField::SlotLoopWidth,
         AutoField::ReturnFeed,
+        AutoField::BoundaryFeed,
         AutoField::BreakThrough,
         AutoField::Kerf,
         AutoField::CutFeed,
@@ -135,6 +136,34 @@ mod tests {
             }
         }
         assert!(annotated >= 12, "only {annotated} seeds reached the catalog");
+    }
+
+    #[test]
+    fn the_boundary_feed_publishes_the_operations_own_feed() {
+        // #5591 x #6888: the 3D Finish boundary pass's feed row seeds from
+        // the operation's own feed, so `SeedInputs::of_params` must state it
+        // for that kind - a draft that stays silent would publish a null
+        // `auto` and claim the operation states no such number.
+        let index = KindInfo::ALL
+            .iter()
+            .position(|k| k.ty == OpType::Finish3D)
+            .unwrap_or(0);
+        let (ty, mut rows) = rows_of(index);
+        assert_eq!(ty, OpType::Finish3D);
+        annotate(index, ty, &mut rows);
+        let draft = crate::mcp::edit::seed(index);
+        let own_feed = match &draft {
+            crate::operation::OpParams::Finish3D { feed, .. } => *feed,
+            _ => 0.0,
+        };
+        assert!(own_feed > 0.0, "the 3D Finish draft states no feed");
+        let row = rows
+            .iter()
+            .find(|r| r["name"] == "boundary_feed")
+            .cloned()
+            .unwrap_or(Value::Null);
+        assert_eq!(row["auto"].as_f64(), Some(own_feed), "{row}");
+        assert!(row.get("auto_note").is_none(), "a stated feed needs no note: {row}");
     }
 
     #[test]

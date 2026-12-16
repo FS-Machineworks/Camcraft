@@ -81,3 +81,49 @@ fails on a locked toggle or a row that asks for another field. The
 catalog note says that `auto` holds for the kind's default parameters:
 the seeds that derive from `tolerance`, the slot `width` or `lead_in`
 follow the operation's own value on the page.
+
+**Semantic conflict with #5591 (this head's own repair).** #5591 added the 3D
+Finish boundary pass and drew a "Boundary feed" row with `auto_opt`'s old
+shape, passing the operation's feed as a bare `f64`. This PR had already made
+`auto_opt` take a `Seed`, so once the two met on current main the ui crate did
+not compile: `E0308: expected Seed, found f64` at
+`egui_app/finish3d_boundary_row.rs:56`. The reviewer's recommended shape was
+the right one, and the code confirms it:
+
+- **`AutoField::BoundaryFeed`**, a new field of the one law, whose kinds are
+  `[Finish3D]` and whose `row()` is `boundary_feed`. Its seed is the
+  operation's own feed — `positive(field, "cutting feed", inputs.feed)`, the
+  same expression `ReturnFeed` uses for the Adaptive2D return feed, because
+  it is the same quantity: `finish3d_boundary.rs` already cuts the boundary
+  pass at `boundary_feed.unwrap_or(*feed)`. Refused for a missing, zero,
+  negative or non-finite feed, and `NotAField` by name for a kind whose page
+  draws no such row.
+- The page asks the law instead of passing a number: `feeds_tab` now takes
+  the `kind` its caller already had (`params.kind()`), so the walk pin can
+  check that the row asks for its own kind, and `rows` builds
+  `auto_seed(kind, AutoField::BoundaryFeed, SeedInputs::new().feed(feed))`.
+- **`SeedInputs::of_params` now states the feed for `Finish3D`.** Without it
+  the MCP catalog would publish a null `auto` for `boundary_feed` with the
+  note "this operation states none", which is false: the kind states a feed.
+  This is the one place the repair reaches past the compile error, and it
+  touches only `Finish3D`; the other kinds' `of_params` arms are unchanged.
+
+The `#5591` page test already pinned the user-visible half of this
+(`Auto off states the operation's feed`), and it passes unchanged — the row
+means what it always meant. The law side is pinned by
+`the_boundary_feed_seeds_the_operations_own_feed` (own feed, the input-named
+refusal, `NotAField` for `Adaptive2D` with both names in the message) and by
+`the_boundary_feed_publishes_the_operations_own_feed` on the catalog view.
+`AutoField::BoundaryFeed` also joins the two walk pins: the law's
+`every_auto_field_reaches_a_number_on_every_kind_that_draws_it`, and the ui's
+`field_of_label` table. Note the ui walk cannot *draw* this row — the kind's
+default draft has `boundary_pass: false`, and the row shows only with the
+pass on — so the label entry is there to keep a mislabelled row from passing
+silently, not to claim coverage.
+
+**Dropped in this repair.** Nothing that was asked for. Considered and not
+taken: seeding the boundary feed from a stated constant instead of the
+operation's feed (it would disagree with what the generator cuts, which is
+the operation's feed), and reusing `AutoField::ReturnFeed` for the boundary
+row (wrong `kinds`, wrong `row()`, so the catalog would file the seed under
+`return_feed`).

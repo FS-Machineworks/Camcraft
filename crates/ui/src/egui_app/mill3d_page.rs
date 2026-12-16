@@ -398,7 +398,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 }
             }
             if tab == SEC_FEEDS {
-                super::finish3d_boundary_row::feeds_tab(ui, u, *pattern, (feed, plunge_feed, climb), boundary_pass, boundary_feed);
+                super::finish3d_boundary_row::feeds_tab(ui, u, kind, *pattern, (feed, plunge_feed, climb), boundary_pass, boundary_feed);
             }
         }
         _ => {}

@@ -86,6 +86,8 @@ pub enum AutoField {
     SlotLoopWidth,
     /// The feed a trochoidal loop returns at.
     ReturnFeed,
+    /// The feed of a 3D Finish boundary pass: the operation's own.
+    BoundaryFeed,
     /// How far a through hole runs past the part's bottom.
     BreakThrough,
     /// The cut width of a sheet head: the stated kerf of its process.
@@ -146,6 +148,7 @@ impl AutoField {
                 RotaryParallel,
             ],
             Self::LoopWidth | Self::ReturnFeed => &[Adaptive2D],
+            Self::BoundaryFeed => &[Finish3D],
             Self::SlotLoopWidth => &[TrochoidalSlot],
             Self::BreakThrough => &[Drill, Bore, Thread],
             Self::Kerf | Self::LeadIn | Self::LeadOut => &[PlasmaProfile, LaserProfile, WaterjetProfile],
@@ -176,6 +179,7 @@ impl AutoField {
             Self::LoopWidth => "loop_width",
             Self::SlotLoopWidth => "loop_width",
             Self::ReturnFeed => "return_feed",
+            Self::BoundaryFeed => "boundary_feed",
             Self::BreakThrough => "break_through",
             Self::Kerf => "kerf",
             Self::CutFeed => "feed",

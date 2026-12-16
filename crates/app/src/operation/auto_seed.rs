@@ -70,8 +70,13 @@ impl SeedInputs {
     pub fn of_params(p: &OpParams) -> Self {
         let mut out = Self::new();
         match p {
-            OpParams::Finish3D { tolerance, .. }
-            | OpParams::Parallel5D { tolerance, .. }
+            // #5591/#6888: the 3D Finish boundary pass's feed row seeds from
+            // the operation's own feed, so this kind states both numbers.
+            OpParams::Finish3D { tolerance, feed, .. } => {
+                out.tolerance = Some(*tolerance);
+                out.feed = Some(*feed);
+            }
+            OpParams::Parallel5D { tolerance, .. }
             | OpParams::Contour5D { tolerance, .. }
             | OpParams::Flow5D { tolerance, .. }
             | OpParams::Swarf { tolerance, .. }
@@ -137,6 +142,7 @@ fn name(field: AutoField) -> &'static str {
         AutoField::LoopWidth => "Loop width",
         AutoField::SlotLoopWidth => "Loop width",
         AutoField::ReturnFeed => "Return feed",
+        AutoField::BoundaryFeed => "Boundary feed",
         AutoField::BreakThrough => "Break-through",
         AutoField::Kerf => "Kerf width",
         AutoField::CutFeed => "Cut feed",
@@ -221,6 +227,9 @@ fn law(kind: OpType, field: AutoField, inputs: SeedInputs) -> Result<f64, AutoSe
             (positive(field, "slot width", inputs.width)? * SLOT_LOOP_SHARE).max(SLOT_LOOP_FLOOR_MM)
         }
         AutoField::ReturnFeed => positive(field, "cutting feed", inputs.feed)?,
+        // The boundary pass cuts at the operation's own feed until the user
+        // states another (#5591): the same quantity ReturnFeed seeds from.
+        AutoField::BoundaryFeed => positive(field, "cutting feed", inputs.feed)?,
         AutoField::BreakThrough => crate::drilling::THROUGH_CLEAR,
         AutoField::Kerf => kerf_of(kind, field)?,
         AutoField::CutFeed => PLASMA_CUT_FEED,

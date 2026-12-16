@@ -26,6 +26,7 @@ fn field_of_label(label: &str, kind: OpType) -> Option<AutoField> {
         "Loop width" if kind == OpType::TrochoidalSlot => AutoField::SlotLoopWidth,
         "Loop width" => AutoField::LoopWidth,
         "Return feed" => AutoField::ReturnFeed,
+        "Boundary feed" => AutoField::BoundaryFeed,
         "Break-through" => AutoField::BreakThrough,
         "Kerf width" => AutoField::Kerf,
         "Cut feed" => AutoField::CutFeed,

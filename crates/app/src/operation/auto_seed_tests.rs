@@ -261,6 +261,39 @@ fn a_seed_whose_input_the_operation_lacks_answers_a_typed_refusal() {
 }
 
 #[test]
+fn the_boundary_feed_seeds_the_operations_own_feed() {
+    // #5591 x #6888: the 3D Finish boundary pass's feed row states the
+    // operation's own feed, the same quantity `ReturnFeed` seeds from. The
+    // page passed a bare `f64` here, so this field had no law to ask.
+    let seed = auto_seed(OpType::Finish3D, AutoField::BoundaryFeed, SeedInputs::new().feed(1250.0));
+    assert_eq!(seed.number().ok(), Some(1250.0));
+    assert_eq!(seed.kind(), OpType::Finish3D);
+    assert_eq!(seed.field(), AutoField::BoundaryFeed);
+
+    // No feed stated: the refusal names the input, never a stand-in.
+    let bare = auto_seed(OpType::Finish3D, AutoField::BoundaryFeed, SeedInputs::new());
+    assert_eq!(
+        bare.refusal(),
+        Some(&AutoSeedError::NoInput { field: AutoField::BoundaryFeed, input: "cutting feed" })
+    );
+
+    // A feed that cannot author a cut refuses too.
+    for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        let seed = auto_seed(OpType::Finish3D, AutoField::BoundaryFeed, SeedInputs::new().feed(bad));
+        assert!(seed.number().is_err(), "a feed of {bad} authored {:?}", seed.number());
+    }
+
+    // A kind whose page draws no such row refuses by name.
+    let elsewhere = auto_seed(OpType::Adaptive2D, AutoField::BoundaryFeed, SeedInputs::new().feed(900.0));
+    assert_eq!(
+        elsewhere.refusal(),
+        Some(&AutoSeedError::NotAField { kind: OpType::Adaptive2D, field: AutoField::BoundaryFeed })
+    );
+    let text = elsewhere.refusal().map(ToString::to_string).unwrap_or_default();
+    assert!(text.contains("Adaptive2D") && text.contains("Boundary feed"), "{text}");
+}
+
+#[test]
 fn every_auto_field_reaches_a_number_on_every_kind_that_draws_it() {
     // #6888: the completeness pin. Each field names at least one kind, and
     // every kind it names resolves the law with ripe inputs - so a new row
@@ -276,6 +309,7 @@ fn every_auto_field_reaches_a_number_on_every_kind_that_draws_it() {
         AutoField::LoopWidth,
         AutoField::SlotLoopWidth,
         AutoField::ReturnFeed,
+        AutoField::BoundaryFeed,
         AutoField::BreakThrough,
         AutoField::Kerf,
         AutoField::CutFeed,
