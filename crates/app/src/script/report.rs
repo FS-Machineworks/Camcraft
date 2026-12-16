@@ -133,7 +133,7 @@ pub(crate) fn posted_view(
     }
     out["files"] = json!(files.iter().map(|f| f.path.display().to_string()).collect::<Vec<_>>());
     // #7055: why the program split - one file per setup, or per machine and post.
-    out["split"] = json!(crate::posting::split_kind(&env.world).key());
+    out["split"] = json!(crate::posting::split_kind(env.session.world()).key());
     let mounts: Vec<Value> = files
         .iter()
         .map(|f| {
