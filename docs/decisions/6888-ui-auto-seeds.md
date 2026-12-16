@@ -1,11 +1,13 @@
-## #6888 - The Auto seed is one app law, and the kerf seed is the mounted head
+## #6888 - The Auto seed is one app law, and it moves no seed
 
 **Decided.** Every "Auto" row's seed now comes from
 `operation::auto_seed(kind, field, inputs)` (`crates/app/src/operation/auto_seed.rs`),
 which answers an opaque `Seed`: a number, or a typed `AutoSeedError` that
 names why the field has none. `layout::auto_opt` takes that `Seed` and draws
-the toggle; on a refusal the toggle stands disabled and the row says why, so
-a page can no longer pass a number of its own. `list_operation_types`
+the toggle; on a refusal a row on Auto keeps its toggle disabled and says
+why, so a page can no longer pass a number of its own. A refusal stops only
+the step from Auto to a stated value: a stated row can always go back to
+Auto, because writing `None` needs no seed. `list_operation_types`
 publishes the same figure in an `"auto"` key on each off-till-stated field
 of a kind, and a null `"auto"` with `"auto_note"` where the seed needs a
 datum the operation does not state.
@@ -13,17 +15,19 @@ datum the operation does not state.
 - The law is per field and per kind: a field a kind does not carry answers
   `NotAField`, and a law whose input the operation does not state answers
   `NoInput`; a value that cannot author a seed (zero, negative, not finite)
-  answers `Unusable`. No field falls back to a stand-in number.
+  answers `Unusable`. No field falls back to a stand-in number. A lead
+  length is the one input where 0 is legal (`nneg` on the three sheet
+  kinds, an override length of zero or more in `sheet/lead_plan.rs`), so
+  the lead override seeds 0 from an operation lead of 0.
 - The scallop families keep today's figure: the reference R3 ball, through
   the motion crate's own `scallop_stepover` / `scallop_stepdown`, and a
   chord fit at a quarter of the cusp height.
-- **The three kerf seeds now read the mounted head's diameter.** They were
-  1.5 mm (plasma), 0.2 mm (laser) and 0.8 mm (waterjet) - numbers that
-  disagreed with Auto, whose kerf is `op.kerf.unwrap_or(tool.diameter)` in
-  `plasma_op`, `laser_op` and `waterjet_op`. Un-ticking Auto on a 1.2 mm
-  torch therefore stated a 1.5 mm kerf, and the part came out 0.3 mm wrong
-  across the cut. The seed is now the head's own diameter, and an operation
-  with no head answers `NoTool`.
+- **The three kerf seeds keep main's numbers**: 1.5 mm (plasma), 0.2 mm
+  (laser), 0.8 mm (waterjet), as named app constants. #6888 moves seeds and
+  asks for no change, and a changed kerf seed changes a part dimension. No
+  tool input reaches the kerf law, so a missing or wrong head cannot refuse
+  the toggle. The Auto (`None`) kerf still resolves to the head's diameter
+  in `plasma_op`, `laser_op` and `waterjet_op`, untouched.
 - The remaining families keep their numbers exactly, now as named app
   constants: the plasma table's 2500 mm/min, 3.8 mm pierce, 1.5 mm cut,
   0.5 s delay; the 2540 mm/min lift feed; the sinker's 1.0 mm layer, 0.05 mm
@@ -33,12 +37,22 @@ datum the operation does not state.
   feed, slot loop width = half the slot; lead lengths = the operation's own).
 
 **Why.** The field a seed lands in is a cut. Two homes for one figure let
-the page and the app disagree, and the sheet families had in fact
-disagreed. One typed law means the page cannot invent a number, an agent
+the page and the app disagree. One typed law means the page cannot invent a number, an agent
 reading `list_operation_types` sees the figure the GUI would state, and a
 family with no law is refused visibly instead of seeded.
 
 **Dropped.**
+- The kerf seed as the mounted head's diameter (the first head of this PR).
+  Auto cuts with that diameter, so a seed of the same figure is arguable,
+  but it changes the number a user starts from and disables the toggle with
+  no tool; a reviewer asked for a maintainer's word. Kept main's numbers;
+  aligning the stated kerf with the head is a follow-up for the maintainer.
+- A refusal that also locks a stated row (the first head of this PR). A
+  saved project with a stated kerf or lead, or a head dismounted, could not
+  go back to Auto. The way back writes `None` and needs no seed.
+- Refusing an operation lead of 0 for the lead overrides (the first head of
+  this PR, via the same `positive` check as the cusp height). 0 is a legal
+  lead, and the override rows went dead on such an operation.
 - Reading the op's own ball radius in the stepover seed. It would change
   every 3D and 5-axis spacing figure, and a flat end mill would then have
   no authorable stepover at all (the scallop law needs a ball), which is a
@@ -58,3 +72,12 @@ family with no law is refused visibly instead of seeded.
 **Cost to change later.** Small: one match arm in `auto_seed::law` per
 family, and one test beside it. Moving a seed value moves the pinned tests
 and the catalog row with it, in one place.
+
+**Review rework (takeover).** `Contour5D` joined the Chord tolerance kinds
+and `SeedInputs::of_params`: its page draws the row, and the law had left
+it out. A ui walk over every kind and tab (`tests/auto_row_wiring.rs`)
+records each Auto row with the kind and field its seed was asked for, and
+fails on a locked toggle or a row that asks for another field. The
+catalog note says that `auto` holds for the kind's default parameters:
+the seeds that derive from `tolerance`, the slot `width` or `lead_in`
+follow the operation's own value on the page.
