@@ -48,7 +48,7 @@ pub struct SelectionContext {
 
 /// Read-only `get_selection` MCP handler.
 pub(super) fn get_selection(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    let w = &env.world;
+    let w = env.session.world();
     let selected_entities = model::selected_names(w);
     let selected_op_in_world = selected_entities
         .iter()

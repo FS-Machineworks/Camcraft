@@ -148,7 +148,7 @@ fn run(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let text = read_nc(Path::new(path))?;
     let program = camcraft_gcode::parse_with_move_limit(&text, &parse, MAX_NC_MOVES)
         .map_err(|e| NcSimError::Parse(e.to_string()).to_string())?;
-    let report = nc_sim::simulate_nc(&env.world, &program, &opts).map_err(|err| {
+    let report = nc_sim::simulate_nc(env.session.world(), &program, &opts).map_err(|err| {
         if let NcSimError::UnmappedTools { numbers, .. } = &err
             // The simulator lists unmapped numbers in first-use order.
             && let Some(&tool) = numbers.first()
