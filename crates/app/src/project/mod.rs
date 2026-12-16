@@ -116,7 +116,10 @@ pub use corner_relief_dto::*;
 // #5172: the per-operation spindle speed step (v101).
 mod op_spindle_version;
 pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
-// #5447: the ramp-limit step (v102).
+// #7127: the manual-load tool step (v102).
+mod manual_load_version;
+pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
+// #5447: the ramp-limit step (v103).
 mod ramp_limit_version;
 pub use ramp_limit_version::RAMP_LIMIT_PROJECT_VERSION;
 mod pick_dto;

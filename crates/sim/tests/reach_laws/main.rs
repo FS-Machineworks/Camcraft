@@ -20,6 +20,7 @@ mod ramp_limit;
 mod ramp_rest;
 mod real_tip;
 mod sideways_rapids;
+mod stepped_holder;
 mod straight_move_reach;
 mod thin_stock;
 mod tilt_tolerance;
