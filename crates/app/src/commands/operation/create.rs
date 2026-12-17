@@ -85,7 +85,7 @@ impl CreateOperation {
         named_entry: bool,
     ) -> Result<Self, CommandError> {
         let setup = crate::setup::active(world);
-        Self::build(world, setup, name, tool, src, params, false, named_entry)
+        Self::build(world, setup, name, tool, src, params, false, named_entry, None)
     }
 
     /// Create an operation bound to an explicit setup (`None` = implicit first
@@ -98,7 +98,21 @@ impl CreateOperation {
         src: SrcRef,
         params: OpParams,
     ) -> Result<Self, CommandError> {
-        Self::build(world, setup.map(str::to_owned), name, tool, src, params, false, false)
+        Self::build(world, setup.map(str::to_owned), name, tool, src, params, false, false, None)
+    }
+
+    /// Create an operation with an optional per-operation spindle speed override (#5172).
+    pub fn with_spindle_rpm(
+        world: &World,
+        name: &str,
+        tool: &str,
+        src: SrcRef,
+        params: OpParams,
+        spindle_rpm: Option<f64>,
+        named_entry: bool,
+    ) -> Result<Self, CommandError> {
+        let setup = crate::setup::active(world);
+        Self::build(world, setup, name, tool, src, params, false, named_entry, spindle_rpm)
     }
 
     /// Create a nominal inspection reference. Its empty condition refuses every machining generation.
@@ -139,10 +153,10 @@ impl CreateOperation {
             compensation: Default::default(),
         });
         let setup = crate::setup::active(world);
-        Self::build(world, setup, name, tool, src, params, true, false)
+        Self::build(world, setup, name, tool, src, params, true, false, None)
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     fn build(
         world: &World,
         setup: Option<String>,
@@ -152,6 +166,7 @@ impl CreateOperation {
         params: OpParams,
         inspection: bool,
         named_entry: bool,
+        spindle_rpm: Option<f64>,
     ) -> Result<Self, CommandError> {
         if name.is_empty() {
             return Err(CommandError::Invalid("operation name must not be empty".into()));
@@ -160,6 +175,9 @@ impl CreateOperation {
             return Err(CommandError::NameConflict(name.to_string()));
         }
         tool_door(world, &params, tool)?;
+        if let Some(rpm) = spindle_rpm {
+            super::edit::validate_spindle_rpm(world, tool, &params, rpm)?;
+        }
         valid_src(world, setup.as_deref(), &src, &params)?;
         // #1504: a Slot created on picks takes the slot that fills them.
         let params = match &src {
@@ -177,7 +195,7 @@ impl CreateOperation {
         crate::operation::probe_op::rect_gate(world, &params, tool).map_err(CommandError::Invalid)?;
         // #1445: a dwell that is not a time from 0 to the bound, or a fine
         // bore with no usable shift, by name.
-        if let Some(why) = params.dwell_refusal().or_else(|| params.fine_bore_refusal()).or_else(|| params.edge_follow_refusal()) {
+        if let Some(why) = params.dwell_refusal().or_else(|| params.fine_bore_refusal()).or_else(|| params.spot_to_refusal()).or_else(|| params.edge_follow_refusal()) {
             return Err(CommandError::Invalid(why));
         }
         sinker_gate(world, setup.as_deref(), &params)?;
@@ -222,6 +240,7 @@ impl CreateOperation {
                 coolant,
                 after: Default::default(),
                 suppressed: false,
+                spindle_rpm,
             },
         };
         if inspection {
@@ -277,6 +296,9 @@ impl PasteOperation {
         }
         let context = operation.setup.as_deref();
         tool_door(world, &operation.params, &operation.tool)?;
+        if let Some(rpm) = operation.spindle_rpm {
+            super::edit::validate_spindle_rpm(world, &operation.tool, &operation.params, rpm)?;
+        }
         valid_src(world, context, &operation.src, &operation.params)?;
         infeed_plan_gate(world, &operation.params, &operation.tool)?;
         sinker_gate(world, context, &operation.params)?;

@@ -434,8 +434,8 @@ fn setup_probe_work_offset_refusals_and_two_setups() {
 
 #[test]
 fn setup_probe_project_version_is_conditional_and_refuses_newer_or_corrupt() {
-    const { assert!(project::SETUP_PROBE_PROJECT_VERSION > project::EDGE_FOLLOW_PROJECT_VERSION) };
-    assert_eq!(project::SETUP_PROBE_PROJECT_VERSION, 101);
+    const { assert!(project::SETUP_PROBE_PROJECT_VERSION > project::MANUAL_LOAD_PROJECT_VERSION) };
+    assert_eq!(project::SETUP_PROBE_PROJECT_VERSION, 103);
     assert_eq!(project::NEWEST_PROJECT_VERSION, project::SETUP_PROBE_PROJECT_VERSION);
 
     let world = new_world();
@@ -455,7 +455,7 @@ fn setup_probe_project_version_is_conditional_and_refuses_newer_or_corrupt() {
     let without_json: serde_json::Value = serde_json::from_str(&without).expect("json");
     assert_eq!(without_json["version"].as_u64(), Some(u64::from(project::PROJECT_VERSION)));
 
-    // Enabling steps to SETUP_PROBE_PROJECT_VERSION (v101).
+    // Enabling steps to SETUP_PROBE_PROJECT_VERSION (v103).
     h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup1"), true).expect("enable"));
     let with_probe = project::save_text(&world).expect("save with");
     let mut doc: serde_json::Value = serde_json::from_str(&with_probe).expect("json");
