@@ -5,17 +5,17 @@
 
 use std::path::Path;
 
-use crate::commands::{AddTool, CreateOperation, History, ImportModel, SetStock};
+use crate::commands::{History, ImportModel};
 use crate::drilling::Hole;
 use crate::geo2d::Point2;
 use crate::modeled_threads::{self, Read};
 use crate::operation::{Height, OpParams, SrcRef, collect_job, run_job};
-use crate::stock::StockShape;
 use crate::thread_callout_ops::{ThreadWalls, take_thread_radii};
 use crate::thread_callouts_cmd::EditThreadCallouts;
 use crate::verify::ThreadBore;
 use crate::{model, world::new_world};
 use flecs_ecs::prelude::World;
+use serde_json::{Value, json};
 
 /// M8x1.25: the basic minor radius and the radius of its 6.8 mm bore.
 const MINOR: f64 = 3.323_437_5;
@@ -105,10 +105,17 @@ fn only_the_thread_of_the_callout_gets_the_bore_of_the_callout() {
 #[test]
 fn the_path_is_the_same_with_and_without_the_stated_bore() {
     let (world, mut h) = plate();
-    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "part".to_owned() }, crate::schema::Location::default()).expect("a stock"));
-    let mill = crate::tools::catalog().into_iter().find(|(n, _)| *n == "TM-0600-P125").expect("a thread mill").1;
-    h.execute(&world, AddTool::new(&world, "TM", mill).expect("a tool"));
-    h.execute(&world, CreateOperation::new(&world, "Mill", "TM", src(), thread(vec![hole(26.0, MINOR)])).expect("an operation"));
+    let mut call = |name: &str, args: Value| {
+        let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } }).to_string();
+        let reply: Value = serde_json::from_str(&crate::mcp::answer_live(&world, &mut h, None, &line).reply.expect("a reply")).expect("json");
+        assert_eq!(reply["result"]["isError"].as_bool(), Some(false), "{name}: {reply}");
+    };
+    call("set_stock", json!({ "from_model": "part" }));
+    for (kind, tool, name) in [("Drill", "DR-0680", "Open"), ("Thread", "TM-0600-P125", "Mill")] {
+        call("add_tool", json!({ "catalog": tool }));
+        call("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name }));
+        call("add_picked_hole", json!({ "name": name, "at": [26.0 + BORE, 12.0, 2.5] }));
+    }
     let op = model::operation_of(&world, &model::find_by_name(&world, "Mill").expect("the operation")).expect("the operation");
     let with = collect_job(&world, &op, "Mill").expect("a job");
     let mut without = collect_job(&world, &op, "Mill").expect("a job");

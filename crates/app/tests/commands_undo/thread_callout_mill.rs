@@ -47,6 +47,20 @@ fn a_thread_mill_that_stops_at_the_exit_face_posts() {
 }
 
 #[test]
+fn the_post_judges_a_thread_on_the_stock_by_the_same_bore() {
+    // The part is not the source: the post judges it again as a kept part.
+    let mut job = Job::new();
+    job.replace();
+    for (kind, tool, name) in [("Drill", "DR-0680", "Open"), ("Thread", "TM-0600-P125", "Mill")] {
+        job.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": "stock", "name": name }));
+        let r = if kind == "Drill" { 3.4 } else { M8.1 };
+        job.ok("edit_operation", json!({ "name": name, "params": { "holes": hole(M8.0, 12.0, r), "break_through": 0.0 } }));
+    }
+    assert_eq!(job.generate("Mill")["status"], json!("ok"));
+    job.post("stock").expect("the program posts");
+}
+
+#[test]
 fn a_thread_that_does_not_fit_the_bore_of_its_callout_stays_refused() {
     let at = |x: f64, y: f64, r: f64| json!({ "break_through": 0.0, "holes": hole(x, y, r) });
     assert!(!refused(at(M8.0, 12.0, M8.1)), "the control: the thread of the callout");
