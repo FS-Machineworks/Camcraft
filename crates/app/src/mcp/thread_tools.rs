@@ -21,7 +21,7 @@ use flecs_ecs::prelude::World;
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "list_threads",
-    description: "Read-only list of the modeled internal threads that the import of a STEP model found in its B-rep, each matched to the standard thread tables (ISO metric, UNC and UNF). Per thread: id, axis (origin and unit direction), the measured major and minor diameter, pitch, starts, hand, flank angle and full turns, the extent along the axis (bottom, top, depth) and whether it goes through, the two ends, the match (recognized, left_hand, ambiguous or no_standard, with the name or the candidates), a label, a state (ready, not_recognized, left_hand, not_verified, not_replaceable or replaced), the cause, what could not be checked, whether it can be replaced, and how many facets its thread faces and its end faces hold. \"replaced\" is null, or the thread callout of a thread that replace_threads replaced: the thread, the diameter of its bore (tap_drill_mm) and the operations that cut it (cut_by, empty when no operation cuts the thread). \"checked\" says whether the scan ran to its end: \"complete\", or \"not_checked\" with the reason (an open mesh, a sheet, the face budget, a cancel, or a STEP model with no record, for example a project saved before the scan existed): a model that is not checked is never \"no threads\". \"not_applicable\" is a model with no STEP text. \"ranges_valid\" is false when other facets landed since the scan: the zones stand, the facet ranges are void and no thread is replaceable. The import never changes the facets; a find is a record only. Changes nothing, not an undo step. Refused by name: an unknown model, a name that is not a model.",
+    description: "Read-only list of the modeled internal threads that the import of a STEP model found in its B-rep, each matched to the standard thread tables (ISO metric, UNC and UNF). Per thread: id, axis (origin and unit direction), the measured major and minor diameter, pitch, starts, hand, flank angle and full turns, the extent along the axis (bottom, top, depth) and whether it goes through, the two ends, the match (recognized, left_hand, ambiguous or no_standard, with the name or the candidates), a label, a state (ready, not_recognized, left_hand, not_verified, not_replaceable or replaced), the cause, what could not be checked, whether replace_threads takes it, and how many facets its thread faces and its end faces hold. \"replaced\" is null, or the thread callout of a thread that replace_threads replaced: the thread, the diameter of its bore (tap_drill_mm) and the operations that cut it (cut_by: empty when no operation cuts the thread, null when that is not known because an operation is not generated or not current; cut_by_unknown then names it). \"checked\" says whether the scan ran to its end: \"complete\", or \"not_checked\" with the reason (an open mesh, a sheet, the face budget, a cancel, or a STEP model with no record, for example a project saved before the scan existed): a model that is not checked is never \"no threads\". \"not_applicable\" is a model with no STEP text. \"ranges_valid\" is false when other facets landed since the scan: the zones stand, the facet ranges are void and no thread is replaceable. The import never changes the facets; a find is a record only. Changes nothing, not an undo step. Refused by name: an unknown model, a name that is not a model.",
     schema: s_list_threads,
     run: list_threads,
 }];
@@ -85,7 +85,7 @@ fn thread_json(t: &ModeledThread, ranges_valid: bool, incomplete: Option<&str>, 
         "state": state,
         "cause": cause,
         "unverified": f.unverified,
-        "replaceable": f.not_replaceable.is_none() && ranges_valid && incomplete.is_none() && replaced.is_none(),
+        "replaceable": replaced.is_none() && crate::thread_callouts::callout_of(t, ranges_valid, incomplete).is_ok(),
         "replaced": replaced,
         "thread_facets": count(&f.thread_facets),
         "end_facets": count(&f.end_facets),
@@ -114,13 +114,15 @@ pub(super) fn readout(world: &World, name: &str, read: &Read) -> Value {
         }),
         Read::Record { record, ranges_valid, replaced } => {
             let (record, ranges_valid) = (record, *ranges_valid);
-            let mut cut_by = if replaced.is_some() { crate::thread_callout_ops::cut_by(world, name) } else { Default::default() };
-            let callout = |id: u32, cut_by: Vec<String>| {
+            let cut_by = if replaced.is_some() { crate::thread_callout_ops::cut_by(world, name) } else { Ok(Default::default()) };
+            let callout = |id: u32| {
+                // Not known is null, never an empty list.
+                let cut_by = cut_by.as_ref().ok().map(|by| by.get(&id).cloned().unwrap_or_default());
                 let c = replaced.as_ref()?.callout(id)?;
                 Some(json!({ "thread": spec_json(&c.spec), "tap_drill_mm": fnum(c.tap_drill_mm), "cut_by": cut_by }))
             };
             let threads: Vec<Value> =
-                record.threads.iter().map(|t| thread_json(t, ranges_valid, record.not_checked(), callout(t.id, cut_by.remove(&t.id).unwrap_or_default()))).collect();
+                record.threads.iter().map(|t| thread_json(t, ranges_valid, record.not_checked(), callout(t.id))).collect();
             let mut out = json!({
                 "model": name,
                 "checked": if record.not_checked().is_some() { "not_checked" } else { "complete" },
@@ -128,6 +130,9 @@ pub(super) fn readout(world: &World, name: &str, read: &Read) -> Value {
                 "assumed_mm": record.assumed_mm,
                 "threads": threads,
             });
+            if let Err(why) = &cut_by {
+                out["cut_by_unknown"] = json!(format!("the operations that cut the threads are not known until the program is generated: {why}"));
+            }
             if replaced.is_some() && !ranges_valid {
                 out["callouts_stale"] = json!("the replaced threads do not match the facets of the model and the post is held: restore all of them, or import the file again");
             }

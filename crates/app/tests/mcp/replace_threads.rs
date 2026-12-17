@@ -49,12 +49,17 @@ fn the_steps_of_the_tool_text_lead_to_a_posted_thread() {
         c.ok("add_operation", json!({ "kind": "Drill", "tool": tool, "source": "part", "name": name }));
         c.ok("add_picked_hole", json!({ "name": name, "at": [29.4, 12.0, 2.5] }));
     }
+    let open = c.ok("list_threads", json!({ "model": "part" }));
+    assert_eq!(thread(&open, "M8x1.25")["replaced"]["cut_by"], Value::Null, "not generated is not known: {open}");
+    assert!(open["cut_by_unknown"].as_str().is_some_and(|w| w.contains("Open")), "{open}");
     let generated = c.ok("generate", json!({}));
     for r in generated["generated"].as_array().expect("rows") {
         assert_eq!(r["status"], json!("ok"), "{generated}");
         assert_eq!(r["modeled_thread_notes"][0]["replaced"], json!(true), "{generated}");
     }
-    let listed = thread(&c.ok("list_threads", json!({ "model": "part" })), "M8x1.25");
+    let listed = c.ok("list_threads", json!({ "model": "part" }));
+    assert!(listed.get("cut_by_unknown").is_none(), "{listed}");
+    let listed = thread(&listed, "M8x1.25");
     assert_eq!(listed["replaced"]["cut_by"], json!(["Tap"]), "the drill cuts no thread: {listed}");
     let d = c.ok("detect_holes", json!({ "model": "part" }));
     assert_eq!(thread(&d, "M8x1.25")["replaced"], json!(true), "{d}");
@@ -98,4 +103,27 @@ fn an_update_from_the_file_says_that_the_callouts_went() {
     let again = c.ok("import_model", json!({ "path": plate(), "name": "part" }));
     assert_eq!(again["thread_callouts_removed"], json!(1), "{again}");
     assert_eq!(thread(&c.ok("list_threads", json!({ "model": "part" })), "M6x1")["state"], json!("ready"));
+}
+
+/// `replaceable` is what `replace_threads` takes, for a left-hand thread and
+/// for one that the scan could not verify too.
+#[test]
+fn replaceable_says_what_the_replacement_takes() {
+    let mut c = imported();
+    let file = std::env::temp_dir().join(format!("camcraft-6374-ready-{}.camproj", std::process::id()));
+    c.ok("save_project", json!({ "path": file.display().to_string() }));
+    let doc: Value = serde_json::from_str(&std::fs::read_to_string(&file).expect("saved")).expect("json");
+    for (key, value, state) in [("hand", json!("right"), "ready"), ("hand", json!("left"), "left_hand"), ("unverified", json!(["partial thread"]), "not_verified")] {
+        let mut d = doc.clone();
+        let row = d["entities"].as_array_mut().expect("rows").iter_mut().find(|e| e["name"] == json!("part")).expect("the part");
+        row["modeled_threads"]["threads"][0][key] = value;
+        std::fs::write(&file, d.to_string()).expect("written");
+        let mut c = Client::new();
+        c.ok("open_project", json!({ "path": file.display().to_string() }));
+        let row = c.ok("list_threads", json!({ "model": "part" }))["threads"][0].clone();
+        assert_eq!(row["state"], json!(state), "{row}");
+        assert_eq!(row["replaceable"], json!(state == "ready"), "{row}");
+        assert_eq!(c.call("replace_threads", json!({ "model": "part", "threads": [0] })).0, state != "ready", "{row}");
+    }
+    let _ = std::fs::remove_file(&file);
 }

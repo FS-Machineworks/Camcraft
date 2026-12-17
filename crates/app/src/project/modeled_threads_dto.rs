@@ -252,14 +252,14 @@ pub(super) fn collect(world: &World, entity: &Entity) -> Option<ModeledThreadsDt
 
 /// Land a loaded record on model `entity`, after its facets and revision.
 /// A record that is not valid is not landed. Replaced threads are built again
-/// from the model before them: when the facets of the file are not those, the
-/// callouts land stale, which holds the post, and the note says so.
+/// from the model before them: when the file says another thread, or its facets
+/// are not those, the callouts land stale, which holds the post, and the note says so.
 pub(super) fn land(world: &World, entity: &Entity, dto: Option<&ModeledThreadsDto>, owner: &str) -> Option<String> {
     let dto = dto?;
     let replaced = dto.replaced.as_ref().and_then(|r| r.to_replaced().ok());
     if let Some(replaced) = replaced {
         return crate::modeled_threads::land_replaced(world, entity, replaced)
-            .then(|| format!("model '{owner}': its replaced threads do not match its facets; restore them, or import the file again. Nothing posts until then"));
+            .then(|| format!("model '{owner}': its replaced threads do not match its facets or its modeled threads; restore all of them, or import the file again. Nothing posts until then"));
     }
     if let Some(record) = dto.to_record(owner) {
         crate::modeled_threads::put_loaded(world, entity, dto.rev, dto.len, record);

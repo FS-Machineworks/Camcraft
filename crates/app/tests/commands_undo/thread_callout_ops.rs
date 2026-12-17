@@ -17,12 +17,12 @@ use camcraft_app::{model, thread_callout_ops};
 use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
 
-const X: f64 = 26.0;
+pub(super) const X: f64 = 26.0;
 
 pub(super) struct Job {
     pub(super) world: World,
-    h: History,
-    m8: u32,
+    pub(super) h: History,
+    pub(super) m8: u32,
     /// Each row that `generate` has answered so far (it lists the new ones only).
     rows: Vec<Value>,
 }

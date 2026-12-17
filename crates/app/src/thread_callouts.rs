@@ -21,7 +21,7 @@ use flecs_ecs::prelude::{Entity, World};
 
 use crate::geometry::{Mesh, Triangle};
 use crate::model;
-use crate::modeled_threads::{self, ThreadRecord};
+use crate::modeled_threads::{self, ModeledThread, ThreadRecord};
 
 /// One replaced thread: the find it came from, the thread that stands there
 /// now and the diameter of the bore that was built for it.
@@ -66,6 +66,29 @@ impl Replaced {
     pub fn callout(&self, id: u32) -> Option<&ThreadCallout> {
         self.callouts.iter().find(|c| c.id == id)
     }
+
+    /// Whether each callout is the thread that the original gives for its find.
+    /// A callout is never taken from a file on its own word: the bore of an
+    /// M8x1.25 fits the left-hand thread too.
+    fn stated_by_original(&self) -> bool {
+        const SAME: f64 = 1e-9;
+        self.callouts.iter().all(|c| {
+            self.original.callout(c.id).is_ok_and(|o| {
+                let near = |a: f64, b: f64| (a - b).abs() <= SAME;
+                o.spec.hand == c.spec.hand
+                    && near(o.spec.major_mm, c.spec.major_mm)
+                    && near(o.spec.pitch_mm, c.spec.pitch_mm)
+                    && near(o.tap_drill_mm, c.tap_drill_mm)
+            })
+        })
+    }
+
+    /// The geometry of the callouts, when the original gives these callouts and
+    /// `facets` are that geometry.
+    pub(crate) fn proved_by(&self, facets: &[Triangle]) -> Option<Built> {
+        let built = self.original.build(&self.callouts).ok().filter(|_| self.stated_by_original())?;
+        same_facets(&built.mesh.facets, facets).then_some(built)
+    }
 }
 
 /// What a set of callouts makes of an original.
@@ -96,13 +119,7 @@ impl Original {
     /// with no tap drill.
     pub fn callout(&self, id: u32) -> Result<ThreadCallout, String> {
         let thread = self.record.threads.iter().find(|t| t.id == id).ok_or_else(|| format!("the model has no modeled thread {id}"))?;
-        let (state, cause) = thread.state_cause(true, self.record.not_checked());
-        let spec = match &thread.fit {
-            Fit::Recognized(spec) if state == "ready" => *spec,
-            _ => return Err(format!("modeled thread {id} ({}) cannot be replaced: {cause}", thread.label)),
-        };
-        let tap_drill_mm = tap_drill(&spec).map_err(|why| format!("modeled thread {id} ({}) cannot be replaced: {why}", thread.label))?;
-        Ok(ThreadCallout { id, spec, tap_drill_mm })
+        callout_of(thread, true, self.record.not_checked()).map_err(|why| format!("modeled thread {id} ({}) cannot be replaced: {why}", thread.label))
     }
 
     /// The geometry of `callouts` over this original. No callout gives the
@@ -135,6 +152,7 @@ impl Original {
         let mut facets: Vec<Triangle> = Vec::with_capacity(self.facets.len());
         let mut map: Vec<Option<usize>> = Vec::with_capacity(self.facets.len());
         let mut ranges = Vec::with_capacity(solids.len());
+        let mut fresh = Vec::with_capacity(solids.len());
         for (solid, threads) in solids.iter().zip(&per_solid) {
             let input = self.facets.get(solid.clone()).ok_or("the solids do not fit the facets")?;
             let base = facets.len();
@@ -144,11 +162,29 @@ impl Original {
                 format!("modeled thread{id}{label} cannot be replaced: {}", hint(&e))
             })?;
             map.extend(plugged.map.iter().map(|m| m.map(|i| base + i)));
+            fresh.push(base + plugged.map.iter().flatten().count());
             facets.extend(plugged.facets);
             ranges.push(base..facets.len());
         }
+        // The plug checked each solid alone: no bore goes through another solid.
+        for ((solid, threads), start) in ranges.iter().zip(&per_solid).zip(fresh) {
+            let others = facets[..solid.start].iter().chain(&facets[solid.end..]);
+            if let Some(c) = thread_plug::crossing(threads, &facets[start..solid.end], others).and_then(|id| callouts.iter().find(|c| c.id == id)) {
+                return Err(format!("modeled thread {} ({}) cannot be replaced: {}", c.id, c.label(), thread_plug::PlugCause::PostCrossing));
+            }
+        }
         let mesh = if ranges.len() > 1 { Mesh::from_solids(facets, ranges).map_err(|e| e.to_string())? } else { Mesh::from_facets(facets) };
         Ok(Built { mesh, brep_faces: None, record: Arc::new(moved(&self.record, &map)) })
+    }
+}
+
+/// The callout that a find gets, or why it gets none: the one rule that the
+/// replacement and the readouts share.
+pub fn callout_of(thread: &ModeledThread, ranges_valid: bool, incomplete: Option<&str>) -> Result<ThreadCallout, String> {
+    let (state, cause) = thread.state_cause(ranges_valid, incomplete);
+    match &thread.fit {
+        Fit::Recognized(spec) if state == "ready" => Ok(ThreadCallout { id: thread.id, spec: *spec, tap_drill_mm: tap_drill(spec).map_err(|why| why.to_string())? }),
+        _ => Err(cause),
     }
 }
 
@@ -178,7 +214,7 @@ const SAME_MM: f64 = 1e-6;
 
 /// Whether two facet lists are the same geometry, facet by facet.
 #[must_use]
-pub(crate) fn same_facets(a: &[Triangle], b: &[Triangle]) -> bool {
+fn same_facets(a: &[Triangle], b: &[Triangle]) -> bool {
     let near = |p: crate::geometry::Point3, q: crate::geometry::Point3| (p.x - q.x).abs() <= SAME_MM && (p.y - q.y).abs() <= SAME_MM && (p.z - q.z).abs() <= SAME_MM;
     a.len() == b.len() && a.iter().zip(b).all(|(s, t)| near(s.a, t.a) && near(s.b, t.b) && near(s.c, t.c))
 }
@@ -193,6 +229,15 @@ pub fn of(world: &World, entity: &Entity) -> Option<Arc<Replaced>> {
     }
 }
 
+/// Why `entity` cannot become a fixture: a collision check reads the mesh of
+/// a fixture, and the bore of a replaced thread is wider than its crests.
+#[must_use]
+pub fn fixture_problem(world: &World, entity: &Entity) -> Option<&'static str> {
+    modeled_threads::raw(world, entity)
+        .is_some_and(|r| r.replaced.is_some())
+        .then_some("has replaced threads: restore them before you use it as a fixture, because collisions are checked against the shape of its file")
+}
+
 /// The post clause: a model whose callouts do not stand on its facets. The
 /// callout then says a thread that the geometry may not hold.
 #[must_use]
@@ -201,6 +246,6 @@ pub fn problems(world: &World) -> Vec<String> {
     model::named_entities(world)
         .into_iter()
         .filter(|(_, e)| stale(e))
-        .map(|(name, _)| format!("model '{name}': its thread callouts do not match its facets; restore the threads, or import the file again"))
+        .map(|(name, _)| format!("model '{name}': its thread callouts do not match its facets or its modeled threads; restore the threads, or import the file again"))
         .collect()
 }

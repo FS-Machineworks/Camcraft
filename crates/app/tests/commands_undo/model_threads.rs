@@ -371,3 +371,7 @@ mod thread_callouts; // #6374 S6a: a modeled thread becomes a tap-drill bore
 mod thread_callout_ops; // #6374 S6a: the tap and the thread mill on that bore
 #[path = "thread_callout_mill.rs"]
 mod thread_callout_mill; // #6374 S6d: the thread mill on that bore, to the posted program
+#[path = "thread_callout_state.rs"]
+mod thread_callout_state; // #6374 S6a: a callout that the original does not prove, a fixture, an undo
+#[path = "thread_callout_reach.rs"]
+mod thread_callout_reach; // #6374 S6b: the copies and the true depth of a cut

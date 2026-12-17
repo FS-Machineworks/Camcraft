@@ -216,18 +216,15 @@ pub fn put_loaded(world: &World, entity: &Entity, rev: u64, len: usize, record: 
     entity.entity_view(world).set(ModeledThreads { rev, len, record: Arc::new(record), replaced: None });
 }
 
-/// Land loaded callouts on facets that are already there. The geometry is built
-/// again from the original; `true` when the facets are not that geometry: the
-/// callouts are then kept stale, and the post is held.
+/// Land loaded callouts on facets that are already there. The callouts and the
+/// geometry are made again from the original; `true` when the file says another
+/// thread or holds other facets: the callouts are then kept stale, and the post
+/// is held.
 pub(crate) fn land_replaced(world: &World, entity: &Entity, replaced: Replaced) -> bool {
-    let built = replaced.original.build(&replaced.callouts).ok();
-    let facets = model::facets_of(world, entity);
-    let same = built.as_ref().zip(facets.as_ref()).is_some_and(|(b, f)| crate::thread_callouts::same_facets(&b.mesh.facets, f));
+    let built = model::facets_of(world, entity).and_then(|f| replaced.proved_by(&f));
+    let same = built.is_some();
     let replaced = Arc::new(replaced);
-    let record = match built {
-        Some(b) if same => b.record,
-        _ => Arc::clone(&replaced.original.record),
-    };
+    let record = built.map_or_else(|| Arc::clone(&replaced.original.record), |b| b.record);
     let copy = Copied { record, replaced: Some(replaced), current: same };
     put_copied(world, entity, Some(&copy));
     !same
