@@ -127,3 +127,17 @@ fn replaceable_says_what_the_replacement_takes() {
     }
     let _ = std::fs::remove_file(&file);
 }
+
+/// A tagged fixture keeps its modeled threads: `replaceable` says false and why, as the tool does.
+#[test]
+fn a_fixture_reads_as_not_replaceable_with_its_reason() {
+    let mut c = imported();
+    let before = thread(&c.ok("list_threads", json!({ "model": "part" })), "M8x1.25");
+    assert_eq!((before["replaceable"].as_bool(), before["not_replaceable_reason"].clone()), (Some(true), Value::Null), "{before}");
+    c.ok("add_fixture", json!({ "model": "part" }));
+    let after = thread(&c.ok("list_threads", json!({ "model": "part" })), "M8x1.25");
+    assert_eq!(after["replaceable"], json!(false), "{after}");
+    assert!(after["not_replaceable_reason"].as_str().is_some_and(|w| w.contains("fixture")), "{after}");
+    let (failed, why) = c.call("replace_threads", json!({ "model": "part", "threads": [after["id"].clone()] }));
+    assert!(failed && why.to_string().contains("fixture"), "{why}");
+}
