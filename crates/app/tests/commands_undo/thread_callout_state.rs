@@ -52,6 +52,25 @@ fn a_callout_that_the_original_thread_does_not_prove_holds_the_post() {
     }
 }
 
+/// The facets and the callout of the file agree on a bore that the tables do not give.
+#[test]
+fn a_bore_that_is_not_the_tap_drill_of_the_thread_holds_the_post() {
+    let (world, mut h) = import(PLATE);
+    let m8 = at(&world, 26.0);
+    let original = Original::of(&world, &part(&world), record(&world)).expect("an original");
+    let mut wide = original.callout(m8).expect("ready");
+    wide.tap_drill_mm = 6.85;
+    let built = original.build(&[wide]).expect("built").mesh.facets;
+    replace(&world, &mut h, &[m8]);
+    let mut doc = saved(&world);
+    let row = row(&mut doc);
+    row["modeled_threads"]["replaced"]["callouts"][0]["tap_drill_mm"] = json!(6.85);
+    row["facets"] = built.iter().map(|t| json!([t.a, t.b, t.c].map(|p| [p.x, p.y, p.z]))).collect();
+    let (world, notes) = open(&doc).expect("opens");
+    assert!(notes.iter().any(|n| n.contains("do not match")), "{notes:?}");
+    assert!(!thread_callouts::problems(&world).is_empty());
+}
+
 #[test]
 fn a_part_with_a_replaced_thread_is_no_fixture() {
     let (world, mut h) = import(PLATE);
