@@ -316,7 +316,7 @@ impl UpdateModel {
     /// not (#3915).
     #[must_use]
     pub fn summary(&self) -> String {
-        let moved = self.changes().describe();
+        let moved = format!("{}{}", self.changes().describe(), self.threads.dropped_note());
         match self.follow.report().describe() {
             Some(follow) => format!("{moved}; {follow}"),
             None => moved,

@@ -43,6 +43,8 @@ fn thread() -> FoundThread {
         hand: Some(ScanHand::Right),
         flank_deg: Some(60.0),
         turns: Some(12.0),
+        root_width_mm: Some(0.16),
+        crest_width_mm: Some(0.3),
         causes: Vec::new(),
         not_replaceable: None,
         unverified: Vec::new(),
@@ -71,7 +73,7 @@ fn seen(world: &World, name: &str) -> (&'static str, Option<(Arc<ThreadRecord>, 
     match read(world, &entity(world, name)) {
         Read::NotStep => ("not_step", None),
         Read::Missing => ("missing", None),
-        Read::Record { record, ranges_valid } => ("record", Some((record, ranges_valid))),
+        Read::Record { record, ranges_valid, .. } => ("record", Some((record, ranges_valid))),
     }
 }
 

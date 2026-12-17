@@ -57,7 +57,7 @@ pub fn named(world: &World, entity: &Entity, setup: Option<&str>) -> Named {
     match modeled_threads::read(world, entity) {
         Read::NotStep => Named::NotApplicable,
         Read::Missing => Named::NotChecked("threads not checked: the model has STEP text and no scan record; run detect_threads".to_owned()),
-        Read::Record { record, ranges_valid } => {
+        Read::Record { record, ranges_valid, .. } => {
             if let Some(why) = record.not_checked() {
                 return Named::NotChecked(format!("threads not checked: {why}"));
             }

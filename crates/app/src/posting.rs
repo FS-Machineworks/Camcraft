@@ -892,7 +892,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // a mesh that cannot carry one.
     problems.extend(crate::model_fidelity::gate_problems(world));
     problems.extend(review_problems(world));
-    problems.extend(waterjet::problems(world));
+    problems.extend(waterjet::problems(world).into_iter().chain(crate::thread_callouts::problems(world))); // #6374
 
     let sim = sim_clause(world);
     problems.extend(sim.problem);

@@ -35,6 +35,8 @@ pub mod step_source;
 pub mod modeled_threads;
 pub mod thread_holes;
 pub mod detect_threads_cmd;
+pub mod thread_callouts;
+pub mod thread_callouts_cmd;
 pub mod model_source;
 pub mod fixture_carried;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.

@@ -36,6 +36,9 @@ impl DetectThreads {
         if crate::step_source::of(world, &entity).is_none() {
             return Err(CommandError::Invalid(format!("'{name}' has no STEP text: only a STEP model is scanned for modeled threads")));
         }
+        if modeled_threads::raw(world, &entity).is_some_and(|t| t.replaced.is_some()) {
+            return Err(CommandError::Invalid(format!("'{name}' has replaced modeled threads: restore them before a new scan")));
+        }
         Ok(DetectThreads { name: name.to_string(), record, prev: modeled_threads::raw(world, &entity) })
     }
 

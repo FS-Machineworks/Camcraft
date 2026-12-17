@@ -14,6 +14,7 @@ mod earcut;
 mod fill;
 #[cfg(not(target_arch = "wasm32"))]
 mod find;
+mod found;
 mod loops;
 mod topo;
 
@@ -219,6 +220,7 @@ impl PlugError {
 pub use checks::{expected_volume_change, volume_window};
 #[cfg(not(target_arch = "wasm32"))]
 pub use find::from_find;
+pub use found::from_found;
 
 /// The sides of the bore polygon of radius `r` for the chord `chord_mm`.
 /// `None` when either number is not finite and positive.

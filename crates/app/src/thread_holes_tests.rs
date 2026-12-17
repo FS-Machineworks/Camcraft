@@ -66,6 +66,8 @@ fn found(origin: [f64; 3], dir: [f64; 3]) -> ModeledThread {
             hand: Some(ScanHand::Right),
             flank_deg: Some(60.0),
             turns: Some(12.0),
+            root_width_mm: Some(0.16),
+            crest_width_mm: Some(0.3),
             causes: Vec::new(),
             not_replaceable: None,
             unverified: Vec::new(),

@@ -38,6 +38,9 @@ fn rescan(env: &Env, name: &str) -> Result<Arc<ThreadRecord>, String> {
     if !model::is_model(&env.world, &entity) {
         return Err(format!("detect_threads: {name:?} is not a model"));
     }
+    if modeled_threads::raw(&env.world, &entity).is_some_and(|t| t.replaced.is_some()) {
+        return Err(format!("detect_threads: {name:?} has replaced modeled threads: restore them before a new scan"));
+    }
     let text = crate::step_source::of(&env.world, &entity)
         .ok_or_else(|| format!("detect_threads: {name:?} has no STEP text: only a STEP model is scanned for modeled threads"))?;
     let budget = crate::model_fidelity::budget_of(&env.world, &entity).unwrap_or(step_budget::DEFAULT);

@@ -2,7 +2,7 @@
 //! malformed input never enters the history.
 //!
 //! Gate map (M4.4): covers app::commands, app::geometry, app::model, app::model_group, app::shared_geometry, app::operation, app::schema, geometry::geometry::stock, tools::tools, app::units, app::world,
-//! app::pick::model_plane, app::commands::align_model (#4565), app::modeled_threads, app::detect_threads_cmd (#6374),
+//! app::pick::model_plane, app::commands::align_model (#4565), app::modeled_threads, app::detect_threads_cmd, app::thread_callouts, app::thread_callouts_cmd (#6374),
 //! app::pick::tilt_face (#6918).
 
 #[path = "commands_undo/model_groups.rs"] mod model_groups;
@@ -12,6 +12,7 @@ mod shared_geometry;
 #[path = "commands_undo/model_duplicate.rs"]
 mod model_duplicate;
 #[path = "commands_undo/model_threads.rs"] mod model_threads; // #6374: the modeled threads of a STEP model
+#[path = "commands_undo/thread_callouts.rs"] mod thread_callouts; // #6374: a modeled thread becomes a tap-drill bore
 
 // #4565: one model's picked face onto the setup Z plane - the solve.
 #[path = "commands_undo/model_z_solve.rs"] mod model_z_solve;

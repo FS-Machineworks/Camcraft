@@ -110,7 +110,7 @@ pub(super) fn readout(name: &str, read: &Read) -> Value {
             "model": name, "checked": "not_checked", "threads": [],
             "reason": "threads not checked: the model has STEP text and no scan record (a project saved before the scan existed, or an update that did not scan)",
         }),
-        Read::Record { record, ranges_valid } => {
+        Read::Record { record, ranges_valid, .. } => {
             let (record, ranges_valid) = (record, *ranges_valid);
             let threads: Vec<Value> = record.threads.iter().map(|t| thread_json(t, ranges_valid, record.not_checked())).collect();
             let mut out = json!({
