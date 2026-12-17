@@ -38,7 +38,7 @@ impl Job {
         let Read::Record { record, .. } = modeled_threads::read(&world, &e) else { panic!("a record") };
         let m8 = record.threads.iter().find(|t| (t.found.axis_origin[0] - X).abs() < 0.01).expect("the M8").id;
         let mut job = Job { world, h, m8, rows: Vec::new() };
-        job.ok("set_stock", json!({ "box": { "dx": 70.0, "dy": 24.0, "dz": 10.0 }, "origin": [35.0, 12.0, 0.0] }));
+        job.ok("set_stock", json!({ "from_model": "part" }));
         for tool in ["DR-0680", "TAP-M8", "TM-0600-P125"] {
             job.ok("add_tool", json!({ "catalog": tool }));
         }
@@ -73,7 +73,7 @@ impl Job {
         let g = self.ok("generate", json!({}));
         self.rows.retain(|r| r["name"] != json!(name));
         self.rows.extend(g["generated"].as_array().expect("rows").iter().cloned());
-        self.rows.iter().rev().find(|r| r["name"] == json!(name)).cloned().unwrap_or_else(|| panic!("no row {name}: {g}"))
+        self.rows.iter().rev().find(|r| r["name"] == json!(name)).cloned().unwrap_or_else(|| panic!("no row {name}: {g} / {:?}", self.rows))
     }
 
     /// The posted program, or why the post was refused.
@@ -90,7 +90,11 @@ impl Job {
         Ok(nc)
     }
 
-    fn held(&self) -> Vec<String> {
+    /// The post clause, after every operation is generated again (a stale or
+    /// ungenerated program is refused by the post itself, so it names nothing).
+    fn held(&mut self) -> Vec<String> {
+        let (_, body) = self.call("generate", json!({}));
+        assert!(!body.to_string().contains("could not generate"), "{body}");
         thread_callout_ops::problems(&self.world)
     }
 }
