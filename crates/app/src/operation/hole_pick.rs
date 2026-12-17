@@ -158,13 +158,14 @@ pub fn pick_hole(
         }
         return remove(params, list, i, label);
     }
-    if action == HolePickAction::Remove {
-        return Err(format!("{label}: that pick is on no {} of the list of '{name}' - nothing to remove", one));
-    }
+    let none_to_remove = || format!("{label}: that pick is on no {one} of the list of '{name}' - nothing to remove");
     let found = if external { super::bosses_of(world, setup, src) } else { super::holes_of(world, setup, src) }
         .map_err(|e| format!("{label}: {e}"))?;
     let shape = if external { "upright round boss" } else { "round Z-axis hole" };
     let Some(i) = the_one(&found, at, what).map_err(|e| format!("{label}: {e}"))? else {
+        if action == HolePickAction::Remove {
+            return Err(none_to_remove());
+        }
         return Err(format!(
             "{label}: that pick is on no {shape} of the source - pick the round wall or the round edge of one; a flat face, a cross hole or a wall that is not round is not taken"
         ));
@@ -181,7 +182,14 @@ pub fn pick_hole(
     crate::thread_callout_ops::take_thread_radii(world, src, setup, &mut alone);
     let hole = holes_mut(&mut alone).and_then(|h| h.first().copied()).unwrap_or(hole);
     if let Some(j) = list.iter().position(|h| same_hole(h, &hole) || same_hole(h, &drawn)) {
-        return Err(format!("{label}: that {} is already in the list as number {}", one, j + 1));
+        // The same hole that Add finds, so Remove and Toggle take it out (#6374).
+        if action == HolePickAction::Add {
+            return Err(format!("{label}: that {} is already in the list as number {}", one, j + 1));
+        }
+        return remove(params, list, j, label);
+    }
+    if action == HolePickAction::Remove {
+        return Err(none_to_remove());
     }
     add(world, name, params, hole, label)
 }

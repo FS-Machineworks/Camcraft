@@ -100,6 +100,19 @@ fn placed_for(world: &World, src: &SrcRef, setup: Option<&str>) -> Vec<Placed> {
         .collect()
 }
 
+/// The callouts that a CUT can meet: those of its source, and of every other
+/// finished part of the document. A path goes where its coordinates say, so
+/// it can cut into the replaced thread of a part that is not its source (a
+/// pattern copy, or a translated second plate).
+fn placed_reach(world: &World, src: &SrcRef, setup: Option<&str>) -> Vec<Placed> {
+    let mut all = placed_for(world, src, setup);
+    if let SrcRef::Entity(own) = src {
+        let others = placed_for(world, &SrcRef::Stock, setup).into_iter().filter(|c| &c.model != own);
+        all.extend(others);
+    }
+    all
+}
+
 fn ends(h: &Hole) -> (Point3, Point3) {
     (Point3::new(h.xy.x, h.xy.y, h.entry_z), Point3::new(h.xy.x, h.xy.y, h.floor_z))
 }
@@ -231,7 +244,7 @@ fn each_cut(world: &World, mut see: impl FnMut(&str, &Cut, &Placed)) {
         if cuts.is_empty() {
             continue;
         }
-        let callouts = placed_for(world, &op.src, op.setup.as_deref());
+        let callouts = placed_reach(world, &op.src, op.setup.as_deref());
         for cut in shifts.iter().flat_map(|by| cuts.iter().map(|c| c.shifted(*by))) {
             callouts.iter().filter(|c| cut.meets(c)).for_each(|c| see(&name, &cut, c));
         }
