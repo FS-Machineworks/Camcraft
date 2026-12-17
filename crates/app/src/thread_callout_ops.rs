@@ -17,6 +17,7 @@ use camcraft_tools::thread_mill as form;
 use camcraft_tools::thread_table::{ThreadHand, basic_minor};
 use flecs_ecs::prelude::{Entity, World};
 
+use crate::cl::{Move, MoveKind, Toolpath};
 use crate::drilling::{CycleChoice, Hole};
 use crate::geometry::{Point3, quat_rotate_point, transform_point};
 use crate::machining2d::ThreadForm;
@@ -84,15 +85,17 @@ fn placed(world: &World, name: &str, entity: &Entity, setup: Option<&str>) -> Ve
 }
 
 /// The callouts that an operation on `src` can meet: those of its own model,
-/// or of every model when it works on the stock or on picks.
+/// or of every part when it works on the stock or on picks. A model that is
+/// the raw stock only is no part (`stock_source`): its bore is not finished.
 fn placed_for(world: &World, src: &SrcRef, setup: Option<&str>) -> Vec<Placed> {
     let own = match src {
         SrcRef::Entity(name) => Some(name),
         _ => None,
     };
+    let raw = if own.is_none() { crate::stock_source::stock_only_model(world) } else { None };
     model::named_entities(world)
         .into_iter()
-        .filter(|(n, e)| model::is_model(world, e) && own.is_none_or(|o| o == n))
+        .filter(|(n, e)| model::is_model(world, e) && own.map_or_else(|| crate::stock_source::judged(world, e, raw), |o| o == n))
         .flat_map(|(n, e)| placed(world, &n, &e, setup))
         .collect()
 }
@@ -116,9 +119,14 @@ pub fn take_thread_radii(world: &World, src: &SrcRef, setup: Option<&str>, param
 }
 
 /// The thread that an operation cuts in one hole.
+#[derive(Clone)]
 struct Cut {
+    /// The hole as the operation holds it, mouth and floor.
     a: Point3,
     b: Point3,
+    /// Where the path cuts in that hole: the stored floor is not it, because a
+    /// stated bottom, a break-through and the run past the exit move it.
+    driven: Option<(Point3, Point3)>,
     major: f64,
     pitch: f64,
     hand: ThreadHand,
@@ -126,9 +134,52 @@ struct Cut {
     odd: Option<&'static str>,
 }
 
-/// The internal threads that `params` with `tool` cuts. A thread mill whose
+impl Cut {
+    /// The cut of a pattern copy.
+    fn shifted(&self, [x, y, z]: [f64; 3]) -> Self {
+        let by = |p: Point3| Point3::new(p.x + x, p.y + y, p.z + z);
+        Cut { a: by(self.a), b: by(self.b), driven: self.driven.map(|(a, b)| (by(a), by(b))), ..self.clone() }
+    }
+
+    /// Whether this cut is a thread in the hole of `c`: the path cuts there.
+    /// Outside the hole of the operation only a thread wider than the bore
+    /// cuts: a small tap goes through a large bore above its own hole.
+    fn meets(&self, c: &Placed) -> bool {
+        let Some((a, b)) = self.driven else { return c.holds(self.a, self.b) };
+        c.holds(a, b) && (self.major > c.callout.tap_drill_mm || c.holds(self.a, self.b))
+    }
+}
+
+/// The length that `path` cuts along the hole from `a` to `b`: over its feeds
+/// for a tap, over its arcs for a thread mill (`mill`: the height of its teeth
+/// over the tip). `within` is how far off the axis the tool centre goes.
+/// `None` when the path has no such move.
+fn driven(path: &Toolpath, a: Point3, b: Point3, within: f64, mill: Option<f64>) -> Option<(Point3, Point3)> {
+    let up = a - b;
+    let len = up.dot(up).sqrt();
+    if !(len.is_finite() && len > 0.0) {
+        return None;
+    }
+    let dir = along(Point3::ZERO, up, 1.0 / len);
+    let s = |p: Point3| (p - b).dot(dir);
+    let near = |p: Point3| {
+        let d = p - along(b, dir, s(p));
+        d.dot(d).sqrt() <= within
+    };
+    let cutting = |m: &&Move| m.kind != MoveKind::Rapid && (mill.is_none() || m.arc.is_some()) && near(m.from) && near(m.to);
+    let (lo, hi) = path
+        .moves
+        .iter()
+        .filter(cutting)
+        .flat_map(|m| [s(m.from), s(m.to)])
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
+    (lo <= hi).then(|| (along(b, dir, hi + mill.unwrap_or(0.0)), along(b, dir, lo)))
+}
+
+/// The internal threads that `params` with `tool` cuts, each where `path` (the
+/// path that posts) cuts it. A thread mill whose
 /// pitch does not resolve cuts none: the generator refuses it by name.
-fn cuts(tool: &Tool, params: &OpParams) -> Vec<Cut> {
+fn cuts(tool: &Tool, params: &OpParams, path: &Toolpath) -> Vec<Cut> {
     match params {
         OpParams::Drill { holes, cross, cycle: CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::Auto, .. } if tool.kind == ToolKind::Tap => {
             let radial = cross.iter().map(|c| (along(c.origin, c.dir, -c.entry_d), along(c.origin, c.dir, -c.floor_d)));
@@ -136,7 +187,7 @@ fn cuts(tool: &Tool, params: &OpParams) -> Vec<Cut> {
                 .iter()
                 .map(ends)
                 .chain(radial)
-                .map(|(a, b)| Cut { a, b, major: tool.diameter, pitch: tool.pitch, hand: tool.thread_hand, odd: None })
+                .map(|(a, b)| Cut { a, b, driven: driven(path, a, b, AXIS_MATCH_MM, None), major: tool.diameter, pitch: tool.pitch, hand: tool.thread_hand, odd: None })
                 .collect()
         }
         OpParams::Thread { holes, pitch, hand, passes, external: false, .. } if form::is_thread_mill(tool.kind) => {
@@ -148,12 +199,14 @@ fn cuts(tool: &Tool, params: &OpParams) -> Vec<Cut> {
             } else {
                 None
             };
+            let teeth = f64::from(form::rows(tool)) * pitch;
             let hand = if *hand == crate::cl::ThreadHand::Left { ThreadHand::Left } else { ThreadHand::Right };
             holes
                 .iter()
                 .map(|h| {
                     let (a, b) = ends(h);
-                    Cut { a, b, major: 2.0 * (h.radius + tool.thread_form.depth(pitch, false)), pitch, hand, odd }
+                    let major = 2.0 * (h.radius + tool.thread_form.depth(pitch, false));
+                    Cut { a, b, driven: driven(path, a, b, major / 2.0, Some(teeth)), major, pitch, hand, odd }
                 })
                 .collect()
         }
@@ -161,26 +214,36 @@ fn cuts(tool: &Tool, params: &OpParams) -> Vec<Cut> {
     }
 }
 
-/// The post clause: each program operation that cuts another thread than the
-/// callout of the hole says.
-#[must_use]
-pub fn problems(world: &World) -> Vec<String> {
-    let Ok(ops) = crate::posting::program_ops(world) else {
-        return Vec::new(); // an unreadable list is named by the gate itself
-    };
-    let mut out = Vec::new();
-    for (name, e) in ops {
+/// Each cut of a callout by a program operation, at each place that the post
+/// writes it (the copies of a pattern folder too): the operation, the cut and
+/// the callout.
+fn each_cut(world: &World, mut see: impl FnMut(&str, &Cut, &Placed)) {
+    if !model::named_entities(world).iter().any(|(_, e)| thread_callouts::of(world, e).is_some()) {
+        return;
+    }
+    // An unreadable operation list is named by the gate itself.
+    let ops = crate::posting::program_ops(world).unwrap_or_default();
+    for (name, e, shifts) in crate::posting::pattern::placed_sections(world, &ops) {
         let Some(op) = model::operation_of(world, &e) else { continue };
+        let Some(cache) = model::toolpath_of(world, &e) else { continue };
         let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else { continue };
-        let cuts = cuts(&tool, &op.params);
+        let cuts = cuts(&tool, &op.params, &cache.path);
         if cuts.is_empty() {
             continue;
         }
         let callouts = placed_for(world, &op.src, op.setup.as_deref());
-        for cut in &cuts {
-            out.extend(callouts.iter().filter(|c| c.holds(cut.a, cut.b)).filter_map(|c| mismatch(&name, cut, c)));
+        for cut in shifts.iter().flat_map(|by| cuts.iter().map(|c| c.shifted(*by))) {
+            callouts.iter().filter(|c| cut.meets(c)).for_each(|c| see(&name, &cut, c));
         }
     }
+}
+
+/// The post clause: each program operation that cuts another thread than the
+/// callout of the hole says.
+#[must_use]
+pub fn problems(world: &World) -> Vec<String> {
+    let mut out = Vec::new();
+    each_cut(world, |op, cut, c| out.extend(mismatch(op, cut, c)));
     out
 }
 
