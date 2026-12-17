@@ -3,9 +3,10 @@
 **Decided.** A tool may state its maximum ramp angle
 (`ToolCatalog::max_ramp_deg`, ISO 13399's RMPX: above 0, at most 90
 degrees). Verify gets a law, (d5) `ramp_limit`, beside the plunge depth law
-(d3) and the thin-stock law (d4, #5681). It names each run of feed moves that goes down steeper than that angle while
+(d3) and the thin-stock law (d4, #5681). It names each feed move that goes down steeper than that angle while
 stock stands under the cutter's flat: `Warning::RampTooSteep { at, deg,
-limit_deg, mm }`, once for each run, at its deepest bite. The finding is
+limit_deg, mm }`, once per move, at its deepest bite. Steep feeds that
+follow each other are one descent, read from the descent's start. The finding is
 advisory, as `PlungeTooDeep` is (#3525): nothing gouges and nothing
 collides, the risk is the tool, so it does not hold the post. A tool that
 states no angle keeps the law silent, so every program and verdict is
@@ -20,14 +21,20 @@ unchanged until a tool states one.
   descent within 0.05 degrees of the limit is the limit.
 - The stock: under the flat only (the radius less the corner radius, less
   the gouge tolerance), at the tool's own profile height there. Stock under
-  the corner or beside the side is side cutting, not ramping. A contiguous
-  run of steep descending feeds is judged as one descent (review of PR
-  #5626): each station along the run's steep segments reads the rest
-  model's surface before the run's first move, capped at the run's start Z,
-  as (d3) caps it. A descent cut into short feeds therefore cannot read
-  clean, and a short chord of a longer descent is no longer read as a
-  level pass; the re-read of the program ahead uses the same run and the
-  same cap.
+  the corner or beside the side is side cutting, not ramping. Each station
+  along a steep segment reads the rest model's surface before the move,
+  capped at the start of the descent, as (d3) caps it.
+- The descent (review of PR #5626): steep feeds that follow each other are
+  one descent, read from its start. Before, each feed was read from its own
+  start, so a feed that drops less than the gouge tolerance (0.01 mm) could
+  never convict, and a ramp or a ring in short chords passed however deep it
+  ended. A drop within the tolerance also carries the descent over the level
+  or shallow steps that follow, as long as the drop and the steps together
+  are steeper than the limit: a ramp on rounded coordinates is such a
+  staircase. The law reads those steps too, at that slope. A rapid, a lift,
+  a leaning move or a shallow pass closes the descent. The program ahead's
+  re-read uses the same descents. Cost: each short feed of a steep ramp is
+  one finding, as each long feed is.
 - The program ahead: the operations before this one in the setup cut too,
   so a conviction is re-read against their stock, as the rapid and plunge
   convictions are. It stands while the prior stands above the cutter by
@@ -70,6 +77,23 @@ unchanged until a tool states one.
   finding out of the saved cache (the finding would be lost on a reopen
   with no sign, against "Log diagnostics. Never hide them"). This is a
   breaking change to the file format (review of PR #5626).
+
+**The carried descent, taken before the push.** Chosen: the run form of
+this law gave way to the carried-descent form above, with the pins of
+`ramp_descents.rs`, before the refresh pushed. Why: the review of PR #5626
+under the safety floor rules that a contiguous run of steep descending
+feeds is judged as one descent; the run form closed that rule as written,
+but a staircase of rounded coordinates - drops inside the gouge tolerance
+joined by level treads - still read clean, the same missed-descent class.
+A peer's released result offered the carried form with its own green gate,
+and its release record on this issue names the PR comment that carries it.
+Both facts were verified against this branch by code reading: the
+staircase hole was real in the run form; the prior re-read already used
+one cap. Dropped: pushing the run-form head and hardening in a follow-up -
+it would ship a known safety-class hole one review cycle sooner, against
+Safe and clean over Steady flow. The two run-form pin tests went with the
+form; `ramp_descents.rs` pins the class rule, the staircase and the prior
+re-read.
 
 **Considered and dropped.** Holding the post: a steep entry wears or
 breaks a tool, it does not cut the part wrong, and a held post would make a

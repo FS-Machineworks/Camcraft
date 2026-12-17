@@ -138,9 +138,9 @@
 //!   steeper than the tool's maximum ramp angle (a catalogue's RMPX)
 //!   while stock stands under the cutter's flat: a ramp, a helix or a
 //!   plunge into stock past what the tool is made for. A helix reads
-//!   its exact pitch angle; a contiguous run of steep descending feeds
-//!   is judged as one descent, capped at the run's start Z (#5626
-//!   review), and the program ahead's own surface acquits it
+//!   its exact pitch angle; steep feeds that follow each other are one
+//!   descent, capped at the descent's start (#5626 review), and the
+//!   program ahead's own surface acquits it
 //!   ([`acquit_ramp_by_prior`]). Advisory by the
 //!   #3525 pattern, and [`VerifyContext::max_ramp_deg`] gates it:
 //!   `None`, a tool that states no limit, keeps it silent.
