@@ -29,3 +29,16 @@ not allow already.
 caller names each thread it changes.
 
 **Cost to change.** One file and the three readouts.
+
+## #6374 - `replaceable` says false, and why, when replace_threads would refuse
+
+**Decided.** A find with no thread profile in its record (an older record), and
+each find of a tagged fixture, read `replaceable: false` with
+`not_replaceable_reason`. One function states the rule, and the readout and the
+command can not differ.
+
+**Why.** An agent that reads `replaceable: true` calls the tool and gets a refusal.
+
+**Dropped.** Changing `state`: it names the match of the size, and it stays so.
+
+**Cost to change.** One function and one key.
