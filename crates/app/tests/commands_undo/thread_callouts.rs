@@ -255,7 +255,7 @@ fn saved(world: &World) -> Value {
 
 fn open(doc: &Value) -> Result<(World, Vec<String>), String> {
     let world = new_world();
-    let notes = project::open(&world, &doc.to_string()).map_err(|e| e.to_string())?;
+    let notes = project::open_noted(&world, &doc.to_string()).map_err(|e| e.to_string())?;
     Ok((world, notes))
 }
 

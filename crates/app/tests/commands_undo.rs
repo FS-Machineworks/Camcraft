@@ -12,7 +12,6 @@ mod shared_geometry;
 #[path = "commands_undo/model_duplicate.rs"]
 mod model_duplicate;
 #[path = "commands_undo/model_threads.rs"] mod model_threads; // #6374: the modeled threads of a STEP model
-#[path = "commands_undo/thread_callouts.rs"] mod thread_callouts; // #6374: a modeled thread becomes a tap-drill bore
 
 // #4565: one model's picked face onto the setup Z plane - the solve.
 #[path = "commands_undo/model_z_solve.rs"] mod model_z_solve;
