@@ -9,11 +9,13 @@
    for each hole that stands on a thread callout. The crests move in, never out.
    No gouge or collision check changes. Pin:
    `a_thread_mill_on_a_replaced_thread_takes_the_nominal_size_and_stays_under_the_gouge_law`.
-   **Not reached:** on the test plate the solid law does not yet grant that mill
-   its cut past the bore (the gouge law reads "cuts past the finish surface" and
-   blocks the post). It blocks a plain 6.8 mm hole of the plate once, too. This
-   slice does not lift that: the result is a refusal, never a path. A later slice
-   must find why the wall of the bore is not read as a round wall.
+   **Not reached:** the solid law does not yet let that mill through, and the
+   post is held ("cuts past the finish surface"). The wall of the bore is not
+   the cause: the law accepts it. The causes are the faces that the bore opens
+   through. The law has no proof for the exit face of a through hole (#7298; a
+   plain 6.8 mm hole of the plate meets it too). And it looks for the rim of the
+   bore at the declared radius (3.323 mm), while the bore is at 3.4 mm. The
+   result is a refusal, never a path.
 2. **The post is held when an operation cuts another thread.** For each tap and
    each thread mill on the axis of a callout, the major diameter (0.02 mm), the
    pitch (0.001 mm), the hand, the thread form and the number of starts must be
