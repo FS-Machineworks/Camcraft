@@ -2,8 +2,8 @@
 //! lead module. Rotary Flow and Rotary Guided ride it: both kinds'
 //! passes are emitted by the same
 //! [`Emitter`](super::rotary_flow_emit::Emitter) and take the same
-//! [`Leads`](super::rotary_lead_drive::Leads) driver. Rotary Guided
-//! also reads the shank column above each lead ([`column`]).
+//! [`Leads`](super::rotary_lead_drive::Leads) driver. Both read the
+//! shank column above each lead ([`column`]).
 //!
 //! The lead is named like the 2D Contour's `Lead::Tangential` and keeps
 //! its radius law: a HALF circle of `radius`, tangent to the pass at the
@@ -165,7 +165,7 @@ pub(super) fn fits(ax: &Axis, basis: &Basis, pts: &[Point3], radius: f64, hop: f
     Ok(())
 }
 
-/// The shank read of a lead (#6762 part 2, Rotary Guided): above each
+/// The shank read of a lead (#6762 parts 2 and 1b, both kinds): above each
 /// point, along the `pose` the tool holds, out to the `hop` cylinder,
 /// the tool keeps the ball radius (less the oracle's float allowance)
 /// off every facet. A radial plunge rides its own column, which the

@@ -33,15 +33,15 @@ pub(in crate::multiaxis) struct LeadPlan {
 }
 
 /// What a lead plan reads besides the pass: the tangential radius, the
-/// hop cylinder it must fit under, the model and the chord budget; with
-/// `column`, the shank above each lead point too (Rotary Guided, #6762).
+/// hop cylinder it must fit under, the model and the chord budget. Every
+/// plan also reads the shank above each lead point (`rotary_lead::column`,
+/// #6762: Rotary Guided in part 2, Rotary Flow in part 1b).
 #[derive(Clone, Copy)]
 pub(in crate::multiaxis) struct LeadRead<'m> {
     pub radius: f64,
     pub hop: f64,
     pub model: (&'m [Triangle], &'m [[f64; 6]]),
     pub tol: f64,
-    pub column: bool,
 }
 
 impl Emitter<'_> {
@@ -70,9 +70,7 @@ impl Emitter<'_> {
         chain.extend(pts.iter().map(|&q| (q, pose)));
         chain.push((c1, next));
         prove(l.model, self.r, &chain)?;
-        if l.column {
-            column(self.ax, self.basis, l.model, self.r, &pts, (pose, l.hop))?;
-        }
+        column(self.ax, self.basis, l.model, self.r, &pts, (pose, l.hop))?;
         Ok(LeadPlan { pts, pose, into: true })
     }
 
@@ -109,9 +107,7 @@ impl Emitter<'_> {
         chain.extend(pts.iter().map(|&q| (q, pose)));
         chain.push((top, top_pose));
         prove(l.model, self.r, &chain)?;
-        if l.column {
-            column(self.ax, self.basis, l.model, self.r, &pts, (pose, l.hop))?;
-        }
+        column(self.ax, self.basis, l.model, self.r, &pts, (pose, l.hop))?;
         Ok(LeadPlan { pts, pose, into: false })
     }
 

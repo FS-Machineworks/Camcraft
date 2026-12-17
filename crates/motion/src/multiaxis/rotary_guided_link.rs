@@ -29,7 +29,7 @@
 //! through the shared lead driver (`rotary_lead_drive::Leads`), which
 //! writes a proven half circle in place of the plunge or the lift, or
 //! keeps them and says why. An end link that stays in the cut takes no
-//! lead. Guided's driver also reads the shank column over each lead.
+//! lead. The driver also reads the shank column over each lead.
 //!
 //! Under a radial band (#6466) each walked pass is clipped to the band
 //! before it is linked, and an end link that leaves the band anywhere
@@ -139,7 +139,7 @@ pub(super) fn link_passes<'m>(
     tally: &mut Tally,
 ) -> Result<Linked<'m>, GenError> {
     let f = lp.field;
-    let leads = Leads::new(lp.lead, lp.model, lp.hop, lp.tol, KIND).with_column();
+    let leads = Leads::new(lp.lead, lp.model, lp.hop, lp.tol, KIND);
     let mut out =
         Linked { last: None, capped: false, lone: 0, splits: 0, top: 0.0, notes: Vec::new(), stops: Vec::new(), leads };
     // The pass and offset the last emitted centre belongs to.

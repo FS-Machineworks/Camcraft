@@ -1,0 +1,104 @@
+## #6762 part 1b - Rotary Flow: the tangential lead reaches the user
+
+Part 1a (#6770) put the shared lead in the motion kernel and wired Rotary
+Flow's kernel to it, but the operation passed `RotaryLead::None`. Part 2
+(#7506) wired Rotary Guided and added the plumbing: the `pass_lead`
+param, the file key, the doors, MCP and the Lead in / Lead out tab. This
+part gives Rotary Flow the same plumbing, and turns on the shank-column
+read for Flow's leads, as #7506's decision proposed. Stacked on #7506.
+
+**What was decided**
+
+1. **The same field, key and tab as Rotary Guided.**
+   `OpParams::RotaryFlow::pass_lead` takes `RotaryLead { None, Tangential
+   { radius } }`, `None` by default, and the operation hands it to the
+   kernel (`RotaryFlowParams::pass_lead`). The project file reuses
+   #7506's `RotaryLeadDto`: the key `pass_lead`, `{"tangential":
+   {"radius": r}}`, written only when a lead is on (absent = off, no
+   version step), so every older project loads and resaves byte for byte.
+   The edit stamp adds bytes (`rotary-flow-tangential-lead`, the radius)
+   only when a lead is on. The doors are Guided's: `RotaryLead::validate`
+   at the kernel, in the sane door and in `stored_refusal` (finite and
+   above 0, refused by name: "Rotary Flow: the tangential lead radius
+   ..."). MCP `add_operation` / `edit_operation` take the key through the
+   generic params patch; `null` turns the lead off. The page reuses
+   Guided's `pass_lead_editor` on the Lead in / Lead out tab (armed by its
+   checkbox, 2 mm seed).
+2. **The shank column is read for every rotary lead.** Before this part,
+   `prove_path` and the lead's own proof read only the swept ball. A
+   radial plunge rides its own column, which those reads cover; a lead
+   stands beside it, so a face that overhangs the lead (a flange, a lug,
+   a plate over the ground beyond the band's end) could reach the shank
+   with no read seeing it. Guided took the column read in #7506 behind a
+   flag (`LeadRead::column`, `Leads::with_column`). Rotary Flow now takes
+   it too. Both kinds read it, so the flag is gone: `plan_in` / `plan_out`
+   always call `rotary_lead::column`. This is a safety gain only. It can
+   only refuse a lead, and a refused lead keeps today's plunge or lift
+   with a note naming the pass ("Rotary Flow: pass 1 of band 1 keeps its
+   plunge - the tangential lead-in is not written: the shank above it
+   comes ... - a face overhangs the lead").
+3. **Where Flow takes a lead** is unchanged from #6770. A lead is
+   written wherever a Lift hop joins a pass: the opening, each Lift link
+   in a band, the clearance hop between bands, a Spiral or Spiral-lap
+   seam that falls back to the hop, and the exit. A spiral that stays in
+   the cut (the full-band spiral, a seam ramp) never calls the driver.
+   A full spiral band therefore takes one lead-in and one lead-out.
+4. **The rules that came after #6770 hold.** The lead holds the pose the
+   emitter states at the join (`cut_pose`): the lead/lag XOR lateral
+   shift rule of #7362 decides that pose before the lead sees it, so a
+   leaned or shifted pass gets a lead that keeps its lean or shift.
+   #7385 (the leaned pose in the air) changes where the emitter aims the
+   plunge and the retract's top pose. The driver calls the emitter's own
+   `open` / `link` / `retract` / `exit` when a lead is refused, so the
+   fallback is whatever those calls write on that branch. The
+   closing-edge chains (#7381 / #7397) change the passes, not the joins.
+   The lead reads the pass it is given.
+5. **Off is bit for bit.** Lead off reaches the kernel as
+   `RotaryLead::None`. The driver then makes the same emitter call, with
+   no note and no stamp or file bytes. The Rotary Flow goldens, the
+   motion `seams` Lift digest and the example catalog do not change.
+
+**Why**
+
+The user asked for the lead to be reachable on Rotary Flow (#6762). The
+kernel has carried the lead since #6770. Guided's plumbing is the shape
+reviewers have already read, so Flow takes it unchanged. The column
+read was proposed for this part in #7506. Removing the flag is simpler
+than keeping a flag that is set on every caller.
+
+**Dropped**
+
+- A Flow-only lead hint text. The editor and its hint are Guided's. The
+  hint says "each pass a lift joins", which is true on Flow too.
+- A lead on a spiral that stays in the cut. It never lifts, so there is
+  no plunge to replace.
+- Refusing the program when a lead fails. The issue asks for the
+  fallback with a note.
+
+**Cost of a change later**
+
+Another lead kind is one `RotaryLead` arm and one `RotaryLeadDto` tag,
+shared by both kinds. A per-kind opt-out of the column read would bring
+back one field on `LeadRead`.
+
+**Pins**
+
+- `camcraft-motion` `rotary_flow::lead`: the shank-overhang plate (the
+  column refuses, the ball read passes, the plunge stays). The full
+  spiral band takes one lead-in and one lead-out. #6770's five are kept:
+  tangency and held pose, the hop fit, the ball gouge, the door, and off
+  having no note.
+- `operations::rotary_flow_lead`: on the laid bar's neck band, no plunge
+  lands on the finished neck and no move leaves it along the radial.
+  Every lead is written, verify holds nothing, and the stamp changes
+  with the lead and with the radius.
+- `project_roundtrip::rotary_flow_lead`: off writes no key and resaves
+  byte for byte. The lead round-trips in Guided's key shape. A 0 radius
+  is refused at the loader by name.
+- `mcp::rotary_flow_lead`: add with the key, the key survives a later
+  edit, a radius of 0 or below is refused by name, and `null` clears it.
+- `rotary_flow_lead_page` (ui): the tab shows, the group arms with a 2 mm
+  seed, Apply commits one undoable command, and undo turns it off.
+
+Provenance: our own design on the #6770 lead law and the #7506 plumbing;
+no vendor material consulted. Clean-Room Protocol.

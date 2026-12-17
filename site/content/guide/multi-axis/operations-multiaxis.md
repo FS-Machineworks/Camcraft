@@ -440,6 +440,7 @@ shift that is too large for the ball to reach the part is refused by name.
 | Passes | Link style | Lift |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
 | Passes | Cusp height | 0.05: the scallop budget between passes |
+| Lead in / Lead out | Tangential lead | off: the radial plunge onto each pass and the radial lift off it; on, a radius in mm (2 when armed) |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
 **Link style.** **Lift**, the default, retracts every pass onto the link
@@ -455,6 +456,26 @@ that lap-and-ramp pattern, also on a full band. When the band turns on a C
 axis whose travel is limited, both spiral styles are refused by name: they
 have no retract link at which to unwind the C axis. Use **Lift** there, or
 a machine whose C turns without limit.
+
+**Tangential lead.** The Lead in / Lead out tab has the same lead as
+Rotary Guided. With the lead on, the tool no longer plunges straight down
+onto the start of each pass, or lifts straight off its end, where those
+marks would stay on the finished band. It enters along a half circle of
+the stated radius that meets the pass moving along it, and leaves along
+the mirrored half circle. The circle lies in the plane of the pass and the
+radial from the axis, and the tool holds its pose through it: the rotary
+does not turn during a lead. With a lead or lag angle, or a lateral shift,
+the lead holds that pose too. A lead is used wherever the tool lifts: onto
+the first pass, between passes with the **Lift** link, between bands, and
+off the last pass. A **Spiral** link that stays in the cut takes no lead:
+the spiral gets one lead-in onto it and one lead-out off it. Where a
+**Spiral** link falls back to the **Lift** hop, that hop takes the lead.
+Each lead is checked before it is written: it must stay under the retract
+radius (or the clearance radius), and neither the ball nor the shank above
+it may touch the part. A lead that fails is left out: that pass keeps its
+plunge or lift, and the notes name the pass (pass 3 of band 1) and the
+reason. The last note counts the leads written. A radius that is not above
+0 is refused by name.
 
 **Common refusals:** "Rotary Flow needs at least one picked guide chain;
 got 0 - pick one helical edge for a full revolution, or the two edges that
