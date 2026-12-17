@@ -355,3 +355,16 @@ fn each_solid_of_a_model_keeps_its_own_facets() {
     assert!(built.mesh.facets[ranges[1].clone()].iter().all(|t| t.a.x > 90.0));
     assert!((bore_at(&built.mesh.facets, 126.0) - 3.4).abs() < 1e-6);
 }
+
+#[test]
+fn a_record_of_a_scan_that_did_not_end_replaces_nothing() {
+    let world = new_world();
+    let mut cmd = ImportModel::new(&fixture(PLATE)).expect("the plate reads").renamed("part");
+    let mut rec = (*cmd.threads.clone().expect("a scan")).clone();
+    let id = rec.threads.iter().find(|t| (t.found.axis_origin[0] - 26.0).abs() < 0.01).expect("the M8").id;
+    rec.state = camcraft_geometry::thread_scan::ScanState::NotChecked("the budget ended".to_owned());
+    cmd.threads = Some(Arc::new(rec));
+    History::default().execute(&world, cmd);
+    let why = refused(&world, &[id]);
+    assert!(why.contains("threads not checked") && why.contains("the budget ended"), "{why}");
+}
