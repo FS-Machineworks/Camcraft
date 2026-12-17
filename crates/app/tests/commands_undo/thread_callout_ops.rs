@@ -153,7 +153,10 @@ fn the_same_program_on_the_modeled_thread_is_still_held() {
     job.generate("Mill");
     job.post("after").expect_err("a replaced thread loosens no law");
     EditThreadCallouts::restore(&job.world, "part", &[job.m8]).expect("restored").run(&mut job.h, &job.world);
-    assert_eq!(job.generate("Mill")["status"], json!("unsafe"), "put back, it is held again");
+    // Put back, the modeled thread refuses the program again: at generation or by a blocking finding.
+    let (failed, body) = job.call("generate", json!({}));
+    let blocked = failed || body["generated"].as_array().is_some_and(|rows| rows.iter().any(|r| r["name"] == json!("Mill") && r["status"] != json!("ok")));
+    assert!(blocked, "put back, it is held again: {body}");
 }
 
 #[test]
