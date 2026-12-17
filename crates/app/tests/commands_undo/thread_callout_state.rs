@@ -29,7 +29,8 @@ fn a_callout_that_the_original_thread_does_not_prove_holds_the_post() {
     let (same, notes) = opened(&|_| ());
     assert!(notes.is_empty() && thread_callouts::problems(&same).is_empty(), "{notes:?}");
     // The bore of the file is the 6.8 mm of the callout in each case, or fits its thread.
-    let edits: [(&str, fn(&mut Value)); 4] = [
+    type Edit = (&'static str, fn(&mut Value));
+    let edits: [Edit; 4] = [
         ("the other hand", |c| c["hand"] = json!("left")),
         ("another major diameter", |c| c["major_mm"] = json!(8.1)),
         ("another pitch", |c| c["pitch_mm"] = json!(1.2)),
@@ -56,12 +57,12 @@ fn a_part_with_a_replaced_thread_is_no_fixture() {
     let (world, mut h) = import(PLATE);
     let m6 = at(&world, 10.0);
     replace(&world, &mut h, &[m6]);
-    let why = TagFixture::new(&world, "part", None).err().expect("refused").to_string();
+    let why = TagFixture::new(&world, "part", None).map(|_| ()).expect_err("refused").to_string();
     assert!(why.contains("'part' has replaced threads") && why.contains("restore them"), "{why}");
     // The same state in a file is refused too.
     let mut doc = saved(&world);
     row(&mut doc)["fixture"] = json!({});
-    let why = open(&doc).err().expect("refused");
+    let why = open(&doc).map(|_| ()).expect_err("refused");
     assert!(why.contains("is a fixture with replaced threads"), "{why}");
     restore(&world, &mut h, &[m6]);
     h.execute(&world, TagFixture::new(&world, "part", None).expect("the modeled thread is back"));

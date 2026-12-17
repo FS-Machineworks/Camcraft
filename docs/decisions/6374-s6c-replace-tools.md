@@ -13,7 +13,12 @@
    A model whose callouts do not match its facets says `callouts_stale`.
 3. **A re-import says what it dropped.** The answer of `import_model` names the
    number of callouts that the new mesh removed.
-4. **The tool text says that the model changes.** The helical thread is gone
+4. **`cut_by` is empty or not known, never mixed.** With an operation that is not
+   generated or not current there is no path to read. `cut_by` is then null and
+   `cut_by_unknown` names the operation.
+5. **`replaceable` is the rule of the replacement.** Both use one function, so a
+   left-hand thread or one that is not verified reads `false`.
+6. **The tool text says that the model changes.** The helical thread is gone
    from the geometry, and each operation on the model must be generated again.
 
 **Why.** A thread that the user replaces and cannot see in a readout would look

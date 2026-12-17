@@ -33,7 +33,32 @@ and one undo step. No tool and no button reaches the command in this slice.
    is to restore all threads (this gives the original model) or to import the
    file again. Pin:
    `callouts_that_do_not_match_the_facets_hold_the_post_until_a_restore`.
-7. **What other commands do.** A repair and a new scan are refused while a
+7. **A callout of a file is proved by the original.** The bore does not say
+   which thread it is for: the 6.8 mm of an M8x1.25 fits the left-hand thread
+   too. The load makes each callout again from the original thread. The hand, the
+   major diameter, the pitch and the tap drill must agree. If one differs, the
+   callout is treated as in point 6: the project opens, the post is held, and the
+   restore gives the modeled thread. Nothing is repaired without a word. Pin:
+   `a_callout_that_the_original_thread_does_not_prove_holds_the_post`.
+8. **A part with a replaced thread is no fixture.** Collisions with a fixture are
+   checked against its mesh, and the bore is wider than the crests of the real
+   thread. `add_fixture` refuses such a part until its threads are restored, and
+   a file with that state is refused. The other way, a collision check on the
+   original geometry, needs a second mesh in each check. Pin:
+   `a_part_with_a_replaced_thread_is_no_fixture`.
+9. **A bore crosses nothing.** A feature between the two end faces, such as a
+   small hole that stops inside a crest, is in no end loop. Each new facet is
+   compared with each other facet of the model, also of other solids, through one
+   hierarchy over the new facets. An intersection refuses the thread by name.
+   Contact (0.000001 mm) is no intersection: a plate can stand on the part. Pins:
+   `thread_plug/crossing.rs`, `a_bore_does_not_go_through_another_solid`.
+10. **Each landing of facets drops the geometry signature.** The signature was
+   kept by the revision number. Undo puts the number back, and the next edit used
+   it again for other facets, so a path of the undone edit read as current. This
+   is a correction for each model edit, not for replaced threads only. Pins:
+   `an_edit_after_an_undo_never_reads_the_digest_of_the_undone_edit`,
+   `a_new_replacement_after_an_undo_has_its_own_signature`.
+11. **What other commands do.** A repair and a new scan are refused while a
    thread is replaced. An update from a file drops the callouts and says how
    many. A copy, a delete and its undo carry them. A stock made from the model
    gets the bore. A raw-stock-only mark is dropped, as in each change of the

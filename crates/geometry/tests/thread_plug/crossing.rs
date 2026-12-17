@@ -77,6 +77,19 @@ fn a_body_that_stands_on_the_end_face_is_contact_and_a_body_in_the_bore_wall_is_
     assert_eq!(with(block(o(6.0), [0.6, 0.8], [3.5, 1.0, 9.0], false)), Err(PlugCause::PostCrossing));
 }
 
+/// A bar whose edge meets the bore wall exactly on a side that two of its facets share.
+#[test]
+fn an_edge_through_a_common_side_is_still_a_crossing() {
+    let (_, orig, t) = m8();
+    let out = plug(&orig, std::slice::from_ref(&t), PlugOptions::default()).expect("plugged");
+    let new = &out.facets[out.map.iter().flatten().count()..];
+    // A corner of the bore polygon: the line up from it is the side of two wall facets.
+    let c = new.iter().flat_map(|f| [f.a, f.b, f.c]).find(|p| (p.x.hypot(p.y) - 3.4).abs() < 1e-9).expect("a corner");
+    let u = [c.x / 3.4, c.y / 3.4];
+    let bar = block(Point3::new(c.x - 0.1 * u[1], c.y + 0.1 * u[0], 6.0), u, [0.5, 0.1, 0.1], false);
+    assert_eq!(crossing(std::slice::from_ref(&t), new, &bar), Some(7));
+}
+
 #[test]
 fn the_crossing_names_the_thread_whose_bore_it_is() {
     let (_, orig, t) = m8();
