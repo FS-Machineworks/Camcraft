@@ -367,3 +367,5 @@ fn a_record_that_is_not_valid_is_dropped_at_load_and_the_model_reads_as_not_chec
 mod detect_threads; // #6374 S4: detect_threads and the not-checked word
 #[path = "thread_callouts.rs"]
 mod thread_callouts; // #6374 S6a: a modeled thread becomes a tap-drill bore
+#[path = "thread_callout_state.rs"]
+mod thread_callout_state; // #6374 S6a: a callout that the original does not prove, a fixture, an undo
