@@ -53,6 +53,29 @@ separate PR.
     join's allowance. A slope more than 45 degrees off the chord does not
     read as the pass's own, and the chord stands in for it. Pinned by
     `the_slope_of_a_ring_is_its_tangent_and_of_a_line_its_chord`.
+  - **The shank column.** Above each lead point, along the held pose,
+    out to the cylinder the tool links on, the tool keeps the ball radius
+    off the part. This is the column law of the Rotary Guided leads
+    (#7506, `rotary_lead::column`). A radial plunge rides its own column,
+    which the swept ball reads. A lead stands beside it, where a face
+    that overhangs the lead meets the shank and not the ball.
+    - Without the column, the pre-review's roof fixture wrote a lead
+      that the radial field law later convicted (`ShankHit`, which holds
+      the post). The op was clean with plunges and became unpostable
+      with leads on.
+    - At the join, the column may come as near as the join itself does,
+      as for the swept ball.
+    - The law sits in this hook's own file, because #7506 adds
+      `rotary_lead::column` and is not on `main` yet. Once both merge,
+      the two can share one function (named follow-up). Pinned by
+      `a_lead_under_an_overhang_keeps_its_plunge_with_a_note`.
+  - **The non-centre-cutting tool.** The hook runs after the
+    centre-cutting guard (`plunge_solid::guard_posed`), so the guard does
+    not read the descending half of the lead-in arc. A lead-in descends
+    at most as steeply as the radial plunge it replaces, and over a
+    shorter depth, so it asks no more of the tool's centre than the
+    plunge did. The rotary twins cut with a ball nose, which cuts at the
+    centre.
   - The model is the operation's part.
   - Every lead point must stand at or under the cylinder that the tool
     came from, or rises to (the retract cylinder, or the clearance one at
@@ -131,6 +154,8 @@ separate PR.
 - **Rotary Contour on non-round parts (#7175 slice 2).** The same reading
   applies, and it needs the same pin when that work lands.
 - **Slice B (Rotary Offset ramp or helix entry).** Separate writer.
+- **One column law.** Once #7506 is on `main`, the hook's `Plan::column`
+  and `rotary_lead::column` can be one function.
 
 **Cost to change later**
 

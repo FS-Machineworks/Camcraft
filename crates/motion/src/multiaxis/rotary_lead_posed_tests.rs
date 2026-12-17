@@ -135,6 +135,46 @@ fn a_lead_that_would_gouge_is_left_out_with_a_note() {
 }
 
 #[test]
+fn a_lead_out_that_would_gouge_is_left_out_with_a_note() {
+    // A wall at x = 16.5: the pass end at x = 15 and its lift clear it by
+    // 1.5, but the lead-out circle swings on to x = 16, half a ball
+    // radius off it.
+    let mut facets = floor();
+    facets.push(Triangle::new(p3(16.5, -20.0, 3.0), p3(16.5, 20.0, 3.0), p3(16.5, 0.0, 9.0)));
+    let p = pass(5.0);
+    let got = run(p.clone(), &facets, 1.0);
+    assert!(
+        got.notes.iter().any(|n| n.contains("pass 1 keeps its lift") && n.contains("would gouge")),
+        "{:?}",
+        got.notes
+    );
+    assert!(got.notes.iter().any(|n| n.contains("1 lead-ins and 0 lead-outs written")), "{:?}", got.notes);
+    let n = p.moves.len();
+    assert_eq!(got.moves[got.moves.len() - 3..], p.moves[n - 3..], "the refused lead-out keeps today's pass end and lift");
+}
+
+#[test]
+fn a_lead_under_an_overhang_keeps_its_plunge_with_a_note() {
+    // A roof plate at z = 6.8 over x in [0, 3.9] (the pre-review's probe
+    // B): the ball clears it everywhere on the lead-in circle (centre
+    // x = 4, z = 5 at its back), and the plunge column at x = 5 clears it
+    // by 1.1. The shank standing over the circle's back passes 0.1 off
+    // its edge on the way up to the radius-7 cylinder.
+    let mut facets = floor();
+    facets.push(Triangle::new(p3(0.0, -3.0, 6.8), p3(3.9, -3.0, 6.8), p3(3.9, 3.0, 6.8)));
+    facets.push(Triangle::new(p3(0.0, -3.0, 6.8), p3(3.9, 3.0, 6.8), p3(0.0, 3.0, 6.8)));
+    let p = pass(5.0);
+    let got = run(p.clone(), &facets, 1.0);
+    assert!(
+        got.notes.iter().any(|n| n.contains("pass 1 keeps its plunge") && n.contains("overhangs the lead")),
+        "{:?}",
+        got.notes
+    );
+    assert!(got.notes.iter().any(|n| n.contains("0 lead-ins and 1 lead-outs written")), "{:?}", got.notes);
+    assert_eq!(got.moves[..3], p.moves[..3], "the refused lead-in keeps today's opening and plunge");
+}
+
+#[test]
 fn a_plunge_off_the_radial_takes_no_lead() {
     // The opening stands over x = 4: the plunge to x = 5 runs slanted.
     let got = run(pass(4.0), &floor(), 1.0);

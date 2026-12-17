@@ -24,7 +24,9 @@
 //! and the point the lift rises to. The circle's one chord that ends on
 //! the pass may come as near the part as the pass itself stands there,
 //! never nearer. Every point of the circle must stand at or under that
-//! cylinder. The circle is tangent to the pass's slope at the join, read
+//! cylinder, and the shank above each point, along the held pose out to
+//! that cylinder, keeps the ball radius off the part (the Rotary Guided
+//! leads' column law, #6762). The circle is tangent to the pass's slope at the join, read
 //! through three stations, so on a ring it does not run back inside the
 //! ring along a secant. A lead that is not proven
 //! is not written: the pass keeps its plunge or its lift, and a note names
@@ -229,6 +231,7 @@ impl Plan<'_> {
         chain.push((top, pose_of(above)));
         chain.extend(pts.iter().map(|&q| (q, pose)));
         self.prove(&chain, join)?;
+        self.column(&pts, pose, top, join)?;
         Ok((pts, pose))
     }
 
@@ -271,7 +274,40 @@ impl Plan<'_> {
         chain.extend(pts.iter().map(|&q| (q, pose)));
         chain.push((top, pose_of(lift)));
         self.prove(&chain, join)?;
+        self.column(&pts, pose, top, join)?;
         Ok((pts, pose))
+    }
+
+    /// The shank read of a lead (the law of the Rotary Guided leads,
+    /// #6762): above each point of `pts`, along the held `pose`, out to
+    /// the cylinder through `top`, the tool keeps the ball radius (less
+    /// the oracle's float allowance) off every facet. A radial plunge
+    /// rides its own column, which the swept ball reads; a lead stands
+    /// beside it, where a face that overhangs the lead meets the shank and
+    /// not the ball. At `join`, the pass's own station, the column may come
+    /// as near as the join itself does.
+    fn column(&self, pts: &[Point3], pose: [f64; 3], top: Point3, join: Point3) -> Result<(), String> {
+        let (facets, bx) = self.model;
+        let r = self.r;
+        let (up, hop) = (pt(pose), self.rho(top));
+        let at_join = seg_clearance(join, join, facets, bx, r + 1.0);
+        for &q in pts {
+            let rho = self.rho(q);
+            let mut need = r - TOUCH;
+            if q == join && at_join.is_finite() {
+                need = need.min(at_join - 1e-9);
+            }
+            let up_to = add(q, scale(up, (hop - rho).max(0.0)));
+            let got = seg_clearance(q, up_to, facets, bx, need + 1e-6);
+            if got.is_nan() || got < need {
+                return Err(format!(
+                    "the shank above it comes {:.4} mm from the part at R {rho:.3} mm, inside the {r:.3} mm \
+                     ball radius - a face overhangs the lead",
+                    got.max(0.0)
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// The swept-ball read of one lead (`prove_path`'s law, as

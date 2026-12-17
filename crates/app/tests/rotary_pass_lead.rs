@@ -259,12 +259,46 @@ fn a_generated_rotary_parallel_takes_its_leads_and_verify_finds_nothing_new() {
         .unwrap_or_else(|| panic!("no lead summary: {:?}", on.path.notes));
     assert!(!summary.contains(" 0 lead-ins"), "{summary}");
     assert_ne!(on.path.moves, off.path.moves, "the leads changed the program");
-    assert_eq!(
-        on.warnings.len(),
-        off.warnings.len(),
-        "verify reads the lead moves and finds nothing the program without them did not: {:?}",
-        on.warnings
-    );
+    // Each move of the led program that the program without leads also
+    // holds maps to that move's index there; the rest are lead moves.
+    let (a, b) = (&on.path.moves, &off.path.moves);
+    let same = |i: usize, j: usize| b.get(j).is_some_and(|m| m.to == a[i].to && m.kind == a[i].kind);
+    let (mut map, mut j) = (vec![None; a.len()], 0usize);
+    for i in 0..a.len() {
+        if !same(i, j) && same(i, j + 1) {
+            j += 1;
+        }
+        if same(i, j) {
+            map[i] = Some(j);
+            j += 1;
+        }
+    }
+    assert_eq!(j, b.len(), "every move of the program without leads is still in the led one");
+    let led: Vec<Value> = on.warnings.iter().map(|w| remap(serde_json::to_value(w).expect("warning"), &map)).collect();
+    let bare: Vec<Value> = off.warnings.iter().map(|w| serde_json::to_value(w).expect("warning")).collect();
+    assert_eq!(led, bare, "verify reads the lead moves and finds exactly what it found without them");
+}
+
+/// `w` with each move index (`at`, `moves`) of the led program read as
+/// the index of the same move without leads; an index on a lead move
+/// fails the pin by name.
+fn remap(w: Value, map: &[Option<usize>]) -> Value {
+    let to = |v: &Value| {
+        let i = v.as_u64().expect("an index") as usize;
+        json!(map.get(i).copied().flatten().unwrap_or_else(|| panic!("verify convicts lead move {i}")))
+    };
+    match w {
+        Value::Object(o) => Value::Object(
+            o.into_iter()
+                .map(|(k, v)| match (k.as_str(), &v) {
+                    ("at", Value::Number(_)) => (k, to(&v)),
+                    ("moves", Value::Array(xs)) => (k.clone(), Value::Array(xs.iter().map(to).collect())),
+                    _ => (k, remap(v, map)),
+                })
+                .collect(),
+        ),
+        other => other,
+    }
 }
 
 #[test]
