@@ -21,7 +21,7 @@ use flecs_ecs::prelude::{Entity, World};
 
 use crate::geometry::{Mesh, Triangle};
 use crate::model;
-use crate::modeled_threads::{self, ThreadRecord};
+use crate::modeled_threads::{self, ModeledThread, ThreadRecord};
 
 /// One replaced thread: the find it came from, the thread that stands there
 /// now and the diameter of the bore that was built for it.
@@ -119,13 +119,7 @@ impl Original {
     /// with no tap drill.
     pub fn callout(&self, id: u32) -> Result<ThreadCallout, String> {
         let thread = self.record.threads.iter().find(|t| t.id == id).ok_or_else(|| format!("the model has no modeled thread {id}"))?;
-        let (state, cause) = thread.state_cause(true, self.record.not_checked());
-        let spec = match &thread.fit {
-            Fit::Recognized(spec) if state == "ready" => *spec,
-            _ => return Err(format!("modeled thread {id} ({}) cannot be replaced: {cause}", thread.label)),
-        };
-        let tap_drill_mm = tap_drill(&spec).map_err(|why| format!("modeled thread {id} ({}) cannot be replaced: {why}", thread.label))?;
-        Ok(ThreadCallout { id, spec, tap_drill_mm })
+        callout_of(thread, true, self.record.not_checked()).map_err(|why| format!("modeled thread {id} ({}) cannot be replaced: {why}", thread.label))
     }
 
     /// The geometry of `callouts` over this original. No callout gives the
@@ -181,6 +175,16 @@ impl Original {
         }
         let mesh = if ranges.len() > 1 { Mesh::from_solids(facets, ranges).map_err(|e| e.to_string())? } else { Mesh::from_facets(facets) };
         Ok(Built { mesh, brep_faces: None, record: Arc::new(moved(&self.record, &map)) })
+    }
+}
+
+/// The callout that a find gets, or why it gets none: the one rule that the
+/// replacement and the readouts share.
+pub fn callout_of(thread: &ModeledThread, ranges_valid: bool, incomplete: Option<&str>) -> Result<ThreadCallout, String> {
+    let (state, cause) = thread.state_cause(ranges_valid, incomplete);
+    match &thread.fit {
+        Fit::Recognized(spec) if state == "ready" => Ok(ThreadCallout { id: thread.id, spec: *spec, tap_drill_mm: tap_drill(spec).map_err(|why| why.to_string())? }),
+        _ => Err(cause),
     }
 }
 

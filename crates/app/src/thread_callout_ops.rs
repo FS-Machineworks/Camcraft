@@ -219,13 +219,11 @@ fn cuts(tool: &Tool, params: &OpParams, path: &Toolpath) -> Vec<Cut> {
 /// Each cut of a callout by a program operation, at each place that the post
 /// writes it (the copies of a pattern folder too): the operation, the cut and
 /// the callout.
-fn each_cut(world: &World, mut see: impl FnMut(&str, &Cut, &Placed)) {
+fn each_cut(world: &World, ops: &[(String, Entity)], mut see: impl FnMut(&str, &Cut, &Placed)) {
     if !model::named_entities(world).iter().any(|(_, e)| thread_callouts::of(world, e).is_some()) {
         return;
     }
-    // An unreadable operation list is named by the gate itself.
-    let ops = crate::posting::program_ops(world).unwrap_or_default();
-    for (name, e, shifts) in crate::posting::pattern::placed_sections(world, &ops) {
+    for (name, e, shifts) in crate::posting::pattern::placed_sections(world, ops) {
         let Some(op) = model::operation_of(world, &e) else { continue };
         let Some(cache) = model::toolpath_of(world, &e) else { continue };
         let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else { continue };
@@ -240,11 +238,15 @@ fn each_cut(world: &World, mut see: impl FnMut(&str, &Cut, &Placed)) {
     }
 }
 
-/// The program operations that cut the thread of each callout of `model`.
-#[must_use]
-pub fn cut_by(world: &World, model: &str) -> HashMap<u32, Vec<String>> {
+/// The program operations that cut the thread of each callout of `model`, or
+/// why that is not known: a program with an operation that is not generated, or
+/// not current, has no path to read. No operation at all cuts none.
+pub fn cut_by(world: &World, model: &str) -> Result<HashMap<u32, Vec<String>>, String> {
     let mut out: HashMap<u32, Vec<String>> = HashMap::new();
-    each_cut(world, |op, cut, c| {
+    if crate::active_program::membership(world).active.is_empty() {
+        return Ok(out);
+    }
+    each_cut(world, &crate::posting::program_ops(world)?, |op, cut, c| {
         if c.model == model && mismatch(op, cut, c).is_none() {
             let ops = out.entry(c.callout.id).or_default();
             if !ops.iter().any(|o| o == op) {
@@ -252,7 +254,7 @@ pub fn cut_by(world: &World, model: &str) -> HashMap<u32, Vec<String>> {
             }
         }
     });
-    out
+    Ok(out)
 }
 
 /// The post clause: each program operation that cuts another thread than the
@@ -260,7 +262,9 @@ pub fn cut_by(world: &World, model: &str) -> HashMap<u32, Vec<String>> {
 #[must_use]
 pub fn problems(world: &World) -> Vec<String> {
     let mut out = Vec::new();
-    each_cut(world, |op, cut, c| out.extend(mismatch(op, cut, c)));
+    // An unreadable operation list is named by the gate itself.
+    let ops = crate::posting::program_ops(world).unwrap_or_default();
+    each_cut(world, &ops, |op, cut, c| out.extend(mismatch(op, cut, c)));
     out
 }
 
