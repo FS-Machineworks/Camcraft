@@ -8,7 +8,7 @@
 use super::*;
 use solidcraft_ui_kit::{StatusTone, row, status_line, value_row};
 
-use super::layout::{button, checkbox};
+use super::super::layout::{button, checkbox};
 
 /// The label of the summary line's button; it brings the Library page to the front.
 pub(in crate::egui_app) const CHANGE: &str = "Change...";
@@ -21,25 +21,25 @@ pub(in crate::egui_app) const CHANGE: &str = "Change...";
 pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
     let current = posting::post_of(&state.world);
     // #2380: the folder as last scanned - a removed file has no entry.
-    let scan = super::post_pick::scan();
-    let choice = super::post_pick::choose(&current, &scan);
+    let scan = super::super::post_pick::scan();
+    let choice = super::super::post_pick::choose(&current, &scan);
     // A shipped post says what it is; a file or a missing post says what the list calls it.
     let words = if choice.sel.is_some() { posting::post_label(&state.world) } else { choice.text };
-    super::issues_card::separation_reason::post_row(ui, state, &words);
+    super::super::issues_card::separation_reason::post_row(ui, state, &words);
     // #902: the unit the program is written in - the document's own.
-    super::post_options::units_row(ui, state, "Program units");
+    super::super::post_options::units_row(ui, state, "Program units");
     post_offer_banner(ui, state);
     let mut change = false;
     row(ui, "", |ui| {
         let r = button(ui, CHANGE).on_hover_text("Choose a post from the library");
-        change = super::fields::named(r, CHANGE).clicked();
+        change = super::super::fields::named(r, CHANGE).clicked();
     });
     if change {
-        state.post_pane.page = super::machines_window::Page::Library;
-        super::post_process_window::library::show(state);
+        state.post_pane.page = super::super::machines_window::Page::Library;
+        super::super::post_process_window::library::show(state);
     }
     if let Some(why) = &scan.problem {
-        status_line(ui, &super::post_pick::folder_problem(why), StatusTone::Error);
+        status_line(ui, &super::super::post_pick::folder_problem(why), StatusTone::Error);
     }
     // #110: post the program straight through - every operation keeps its
     // stop or trip home, the post leaves them all out. A command.
@@ -57,20 +57,20 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
     let mut pick = per_op;
     let rows = [(false, "One program".to_owned(), None), (true, "One file per operation".to_owned(), None)];
     row(ui, "Output", |ui| {
-        super::layout::kit_choice(ui, "post_output", &mut pick, &rows, 140.0)
+        super::super::layout::kit_choice(ui, "post_output", &mut pick, &rows, 140.0)
             .on_hover_text("one file per operation writes each operation as its own standalone program into a folder, so it can be rerun on its own")
     });
     if pick != per_op {
         state.pending.push_back(CommandKind::SetPerOpOutput(pick));
     }
-    super::post_options::explain_switch(ui, state);
+    super::super::post_options::explain_switch(ui, state);
     // #258: the program's number and comment, each one undoable command.
-    super::program_info::program_rows(ui, state);
-    super::post_options::threading_picker(ui, state);
-    super::post_options::smoothing_switch(ui, state);
-    super::post_options::end_units_picker(ui, state);
-    super::post_options::between_setups_picker(ui, state);
-    super::post_options::wcs_rotation_picker(ui, state);
+    super::super::program_info::program_rows(ui, state);
+    super::super::post_options::threading_picker(ui, state);
+    super::super::post_options::smoothing_switch(ui, state);
+    super::super::post_options::end_units_picker(ui, state);
+    super::super::post_options::between_setups_picker(ui, state);
+    super::super::post_options::wcs_rotation_picker(ui, state);
 }
 
 /// The post offer (M13.5 B): when the mounted machine's kind is not
