@@ -183,8 +183,8 @@ pub(super) fn opening_facets(facets: &[Triangle], bores: &[ThreadBore]) -> HashM
 /// Sparse mapping from finish facets to the threaded bores whose mouth
 /// they are (#5260, #5267 review finding 1): planar facets of the entry
 /// plane that face up, reached across coplanar manifold edges from a
-/// facet sewn to the bore's own rim wall, and standing within the major
-/// circle in plan. A face at the same height that is not joined to that
+/// facet sewn to the bore's own rim wall (on [`ThreadBore::wall_circle`]),
+/// and standing within the major circle in plan. A face at the same height that is not joined to that
 /// rim, or that faces down, is never in it. The grant itself is
 /// [`ThreadBore::holds_mouth`], for the cutting edge only.
 pub(super) fn mouth_facets(facets: &[Triangle], bores: &[ThreadBore]) -> HashMap<usize, Vec<usize>> {
@@ -204,7 +204,7 @@ pub(super) fn mouth_facets(facets: &[Triangle], bores: &[ThreadBore]) -> HashMap
         let rim = |i: usize| {
             let t = &facets[i];
             faces[i].is_some_and(|f| f.normal.z.abs() <= 0.1 && (f.hi - bore.top).abs() <= PLANE_TOL)
-                && [t.a, t.b, t.c].iter().all(|&v| (bore.rho(v) - bore.minor).abs() <= CHORD_CREDIT)
+                && [t.a, t.b, t.c].iter().all(|&v| (bore.rho(v) - bore.wall_circle()).abs() <= CHORD_CREDIT)
         };
         let seeds: Vec<_> = (0..facets.len()).filter(|&i| up(i) && links[i].iter().any(|&k| rim(k))).collect();
         if seeds.is_empty() {
@@ -213,7 +213,7 @@ pub(super) fn mouth_facets(facets: &[Triangle], bores: &[ThreadBore]) -> HashMap
         let mut seen = vec![false; facets.len()];
         for i in flood(seeds, &links, &mut seen, |_, k| up(k)) {
             let plan = bore.plan_nearest(&facets[i]);
-            if plan >= bore.minor - CHORD_CREDIT && plan <= bore.major + CHORD_CREDIT {
+            if plan >= bore.wall_circle() - CHORD_CREDIT && plan <= bore.major + CHORD_CREDIT {
                 result.entry(i).or_default().push(hole);
             }
         }
@@ -229,7 +229,7 @@ mod tests {
     fn bore() -> ThreadBore {
         ThreadBore {
             xy: Point2::new(0.0, 0.0), minor: 5.0, major: 5.5, top: 20.0,
-            exit: None, opening_floor: Some(10.0),
+            exit: None, opening_floor: Some(10.0), wall: None,
         }
     }
 
@@ -291,7 +291,7 @@ mod tests {
     const RING: f64 = 5.25;
 
     fn mouth_bore() -> ThreadBore {
-        ThreadBore { xy: Point2::new(0.0, 0.0), minor: RIM, major: RIM + 0.5413, top: 20.0, exit: None, opening_floor: Some(10.0) }
+        ThreadBore { xy: Point2::new(0.0, 0.0), minor: RIM, major: RIM + 0.5413, top: 20.0, exit: None, opening_floor: Some(10.0), wall: None }
     }
 
     /// A 30 x 30 plate, Z 0..20, with a blind bore of radius [`RIM`] down to

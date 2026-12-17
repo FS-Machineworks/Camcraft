@@ -99,6 +99,11 @@ pub(super) fn thread_bores(params: &OpParams, pitch: f64, form: crate::machining
             top: h.entry_z,
             exit: h.through.then_some(h.floor_z),
             opening_floor: (!h.through).then_some(h.floor_z),
+            wall: None, // `thread_callout_ops::ThreadWalls` states it
         })
         .collect()
 }
+
+#[cfg(test)]
+#[path = "thread_walls_tests.rs"]
+mod wall_tests;

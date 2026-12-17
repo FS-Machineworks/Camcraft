@@ -10,6 +10,11 @@
 //! That moves the crests in, never out: no gouge law is changed, and the
 //! laws then hold the crests to the nominal major diameter.
 //!
+//! The solid law reads a thread against the bore that the model shows, so it
+//! gets that bore too ([`ThreadWalls`]): the tap-drill radius that the callout
+//! was built with. The toolpath never reads it. A radius that the user types
+//! gets it only where it is the basic minor radius of the callout.
+//!
 //! Provenance: our own rules over `thread_callouts`; ISO 724 basic minor
 //! diameter from `camcraft_tools::thread_table`. No vendor material consulted.
 
@@ -114,6 +119,48 @@ pub fn take_thread_radii(world: &World, src: &SrcRef, setup: Option<&str>, param
         if let Some(c) = callouts.iter().find(|c| c.holds(a, b)) {
             h.radius = basic_minor(&c.callout.spec) / 2.0;
         }
+    }
+}
+
+/// How near a hole radius is to the basic minor radius of its callout, mm, to
+/// be that thread: the round-off of a typed or saved number.
+const MINOR_TOL_MM: f64 = 1e-6;
+
+/// The bores that stand under the holes of a Thread operation, as their
+/// callouts state them: for the solid law's thread grant only.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ThreadWalls(Vec<(Hole, f64)>);
+
+impl ThreadWalls {
+    /// The bore of each hole of an internal Thread operation that is the
+    /// thread of its callout. A hole that stands on two different callouts, a
+    /// radius that is not the one of the thread, and a bore narrower than the
+    /// thread's minor circle state nothing: the law then reads the hole as
+    /// every other one.
+    #[must_use]
+    pub fn of(world: &World, src: &SrcRef, setup: Option<&str>, params: &OpParams) -> Self {
+        let OpParams::Thread { holes, external: false, .. } = params else { return Self::default() };
+        let callouts = placed_for(world, src, setup);
+        let wall = |h: &Hole| {
+            let (a, b) = ends(h);
+            let mut on = callouts.iter().filter(|c| c.holds(a, b)).map(|c| &c.callout);
+            let first = on.next()?;
+            let wall = first.tap_drill_mm / 2.0;
+            let fits = (h.radius - basic_minor(&first.spec) / 2.0).abs() <= MINOR_TOL_MM && wall >= h.radius;
+            (fits && on.all(|c| c.spec == first.spec && c.tap_drill_mm == first.tap_drill_mm)).then_some((*h, wall))
+        };
+        Self(holes.iter().filter_map(wall).collect())
+    }
+
+    /// `bores` with the stated bore on each one that is such a hole: the same
+    /// place, radius and floor (the entry can move down to a step, #6125).
+    #[must_use]
+    pub fn on(&self, mut bores: Vec<crate::verify::ThreadBore>) -> Vec<crate::verify::ThreadBore> {
+        for b in &mut bores {
+            let floor = b.exit.or(b.opening_floor);
+            b.wall = self.0.iter().find(|(h, _)| h.xy == b.xy && h.radius == b.minor && Some(h.floor_z) == floor).map(|(_, w)| *w);
+        }
+        bores
     }
 }
 

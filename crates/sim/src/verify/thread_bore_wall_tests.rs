@@ -1,0 +1,177 @@
+//! #6374: a stated tap-drill bore under a declared thread (M8x1.25: minor
+//! 3.3234, bore 3.4, major 4.0). The rim and the wall are proved on the bore,
+//! the cut is held to the declared major circle, and each bore that is not the
+//! stated one stays refused.
+//!
+//! Provenance: our own synthetic plates over our own law; ISO 724 sizes.
+
+use super::super::probe::Cutter;
+use super::super::solid::{SolidLaw, solid_hits_threaded};
+use super::super::types::{ToolGeom, Warning};
+use super::*;
+use crate::cl::{Move, MoveKind, Toolpath};
+
+const MINOR: f64 = 3.323_437_5;
+const MAJOR: f64 = 4.0;
+const WALL: f64 = 3.4;
+/// A ring in the top face between the bore and the major circle.
+const RING: f64 = 3.7;
+const TOP: f64 = 10.0;
+const SIDES: usize = 96;
+const MILL: f64 = 2.0;
+
+fn thread() -> ThreadBore {
+    ThreadBore { xy: Point2::new(0.0, 0.0), minor: MINOR, major: MAJOR, top: TOP, exit: Some(0.0), opening_floor: None, wall: Some(WALL) }
+}
+
+struct Plate(Vec<Triangle>);
+
+impl Plate {
+    fn tri(&mut self, a: Point3, b: Point3, c: Point3, want: Point3) {
+        let n = (b - a).cross(c - a);
+        if n.dot(n) < 1e-18 {
+            return; // a ring that ends on the axis
+        }
+        self.0.push(if n.dot(want) >= 0.0 { Triangle::new(a, b, c) } else { Triangle::new(a, c, b) });
+    }
+
+    /// A ring of facets between two circles (radius, height) about the axis.
+    fn band(&mut self, (r0, z0): (f64, f64), (r1, z1): (f64, f64), want: impl Fn(f64) -> Point3) {
+        for k in 0..SIDES {
+            let at = |r: f64, k: usize, z: f64| {
+                let a = std::f64::consts::TAU * (k % SIDES) as f64 / SIDES as f64;
+                Point3::new(r * a.cos(), r * a.sin(), z)
+            };
+            let w = want(std::f64::consts::TAU * (k as f64 + 0.5) / SIDES as f64);
+            self.tri(at(r0, k, z0), at(r0, k + 1, z0), at(r1, k + 1, z1), w);
+            self.tri(at(r0, k, z0), at(r1, k + 1, z1), at(r1, k, z1), w);
+        }
+    }
+}
+
+const UP: Point3 = Point3 { x: 0.0, y: 0.0, z: 1.0 };
+const DOWN: Point3 = Point3 { x: 0.0, y: 0.0, z: -1.0 };
+
+/// A round plate of radius 15, 10 thick, with a hole down `profile` ((r, z)
+/// from the mouth to the exit). The top face is meshed through [`RING`].
+fn plate(profile: &[(f64, f64)]) -> Vec<Triangle> {
+    let mut p = Plate(Vec::new());
+    let (mouth, exit) = (profile[0], profile[profile.len() - 1]);
+    p.band(mouth, (RING, TOP), |_| UP);
+    p.band((RING, TOP), (15.0, TOP), |_| UP);
+    for w in profile.windows(2) {
+        let flat = w[0].1 == w[1].1;
+        let facing = if w[1].0 < w[0].0 { UP } else { DOWN };
+        p.band(w[0], w[1], |a| if flat { facing } else { Point3::new(-a.cos(), -a.sin(), 0.0) });
+    }
+    p.band((15.0, TOP), (15.0, 0.0), |a| Point3::new(a.cos(), a.sin(), 0.0));
+    // A hole that ends on its axis is blind: the underside is whole.
+    p.band((exit.0, 0.0), (15.0, 0.0), |_| DOWN);
+    p.0
+}
+
+fn hole(r: f64) -> Vec<Triangle> {
+    plate(&[(r, TOP), (r, 0.0)])
+}
+
+/// What the solid law says of a move of the mill, whose edge stands `flute`
+/// over the tip, then a shank and a holder of the given radii.
+fn law(faces: &[Triangle], bore: ThreadBore, m: Move, flute: f64, shank: f64, holder: f64) -> Vec<Warning> {
+    let geom = ToolGeom { radius: MILL, nose_radius: 0.0, flute_len: flute, shank_radius: shank, shank_len: 4.0, holder_radius: holder, holder_len: 20.0 };
+    let path = Toolpath { moves: vec![m], ..Toolpath::default() };
+    solid_hits_threaded(&path, faces, &Cutter::flat(&geom), &SolidLaw { step: 0.25, allow: 0.01, hole_walls: false }, &[], &[bore])
+}
+
+/// A quarter helix whose teeth reach `reach` from the axis, its tip from `z`.
+fn helix(reach: f64, z: f64) -> Move {
+    let r = reach - MILL;
+    Move::new(MoveKind::Feed, Point3::new(r, 0.0, z), Point3::new(0.0, r, z + 0.3125), Some(300.0)).with_arc(Point2::new(0.0, 0.0), true)
+}
+
+/// The helix of the thread through the mouth.
+fn cut(faces: &[Triangle], bore: ThreadBore) -> Vec<Warning> {
+    law(faces, bore, helix(MAJOR, 5.0), 6.0, 1.5, 1.5)
+}
+
+#[test]
+fn the_thread_of_a_stated_bore_passes_its_wall_and_its_mouth() {
+    assert_eq!(cut(&hole(WALL), thread()), Vec::new());
+    // Not stated, the rim is looked for on the minor circle and the mouth is not proved.
+    assert!(!cut(&hole(WALL), ThreadBore { wall: None, ..thread() }).is_empty());
+    // The thread on a bore at its own minor circle is read as before.
+    assert_eq!(cut(&hole(MINOR), ThreadBore { wall: None, ..thread() }), Vec::new());
+}
+
+#[test]
+fn the_cut_is_held_to_the_declared_major_circle_not_to_the_bore_and_the_depth() {
+    let faces = hole(WALL);
+    // The wall plus the thread depth is 4.0766: inside it, past the major circle.
+    for reach in [MAJOR + 0.02, WALL + MAJOR - MINOR] {
+        assert!(!law(&faces, thread(), helix(reach, 5.0), 6.0, 1.5, 1.5).is_empty(), "through the mouth: {reach}");
+        assert!(!law(&faces, thread(), helix(reach, 3.0), 4.0, 1.5, 1.5).is_empty(), "in the wall: {reach}");
+    }
+    assert_eq!(law(&faces, thread(), helix(MAJOR, 3.0), 4.0, 1.5, 1.5), Vec::new(), "in the wall");
+}
+
+#[test]
+fn a_bore_that_is_not_the_stated_one_is_refused() {
+    // Narrower and wider than stated, each side of the 0.01 mm that a vertex may stand off.
+    for r in [WALL - 0.02, WALL + 0.02, MINOR] {
+        assert!(!cut(&hole(r), thread()).is_empty(), "a bore at {r}");
+        assert!(!law(&hole(r), thread(), helix(MAJOR, 3.0), 4.0, 1.5, 1.5).is_empty(), "the wall at {r}");
+    }
+}
+
+#[test]
+fn a_thread_too_wide_for_the_bore_or_off_its_centre_is_refused() {
+    let wide = ThreadBore { minor: 3.45, major: 3.45 + MAJOR - MINOR, ..thread() };
+    assert!(!wide.valid(), "a bore inside the minor circle of its thread");
+    for wall in [Some(WALL), None] {
+        let b = ThreadBore { wall, ..wide };
+        assert!(!law(&hole(WALL), b, helix(b.major, 5.0), 6.0, 1.5, 1.5).is_empty(), "{wall:?}");
+    }
+    for bad in [MAJOR, f64::NAN, f64::INFINITY, 0.0] {
+        assert!(!ThreadBore { wall: Some(bad), ..thread() }.valid(), "{bad}");
+    }
+    let off: Vec<Triangle> = hole(WALL).iter().map(|t| {
+        let p = |q: Point3| Point3::new(q.x + 0.03, q.y, q.z);
+        Triangle::new(p(t.a), p(t.b), p(t.c))
+    }).collect();
+    assert!(!cut(&off, thread()).is_empty());
+}
+
+#[test]
+fn the_wall_of_another_hole_inside_the_major_circle_is_refused() {
+    let mut faces = hole(WALL);
+    let clean = law(&faces, thread(), helix(MAJOR, 3.0), 4.0, 1.5, 1.5);
+    assert_eq!(clean, Vec::new());
+    // A neighbour's wall, 3.7 from the axis, in the path of the teeth.
+    let p = Point3::new;
+    faces.push(Triangle::new(p(2.7, 2.5, 2.0), p(2.5, 2.7, 2.0), p(2.6, 2.65, 9.0)));
+    assert!(!law(&faces, thread(), helix(MAJOR, 3.0), 4.0, 1.5, 1.5).is_empty());
+}
+
+#[test]
+fn a_blind_floor_and_a_shelf_are_refused() {
+    // The bore stops at z 4 over a closed floor; the teeth go to z 3.
+    let floor = plate(&[(WALL, TOP), (WALL, 4.0), (0.0, 4.0)]);
+    assert!(!law(&floor, thread(), helix(MAJOR, 3.0), 4.0, 1.5, 1.5).is_empty());
+    // A shelf that narrows the bore to 3 mm below z 5.
+    let shelf = plate(&[(WALL, TOP), (WALL, 5.0), (3.0, 5.0), (3.0, 0.0)]);
+    assert!(!law(&shelf, thread(), helix(MAJOR, 4.0), 4.0, 1.5, 1.5).is_empty());
+    assert_eq!(law(&shelf, thread(), helix(MAJOR, 5.5), 4.0, 1.5, 1.5), Vec::new(), "above the shelf it is the thread");
+}
+
+#[test]
+fn the_shank_the_holder_and_a_rapid_on_the_mouth_are_refused() {
+    let faces = hole(WALL);
+    let shank = law(&faces, thread(), helix(MAJOR, 8.0), 1.0, MILL, 1.5);
+    assert!(shank.iter().any(|w| matches!(w, Warning::ShankHit { .. })), "{shank:?}");
+    let holder = law(&faces, thread(), helix(MAJOR, 4.5), 1.0, 1.5, MILL);
+    assert!(holder.iter().any(|w| matches!(w, Warning::ShankHit { .. })), "{holder:?}");
+    let r = MAJOR - MILL;
+    let rapid = Move::new(MoveKind::Rapid, Point3::new(r, 0.0, 5.0), Point3::new(r, 0.0, 5.3), None);
+    assert!(!law(&faces, thread(), rapid, 6.0, 1.5, 1.5).is_empty());
+    let straight = Move::new(MoveKind::Feed, Point3::new(r, 0.0, 5.0), Point3::new(r, 0.0, 5.3), Some(300.0));
+    assert!(!law(&faces, thread(), straight, 6.0, 1.5, 1.5).is_empty());
+}

@@ -8,7 +8,7 @@
    hole pick now give a Thread operation the basic minor radius (D1 / 2, ISO 724)
    for each hole that stands on a thread callout. The crests move in, never out.
    No gouge or collision check changes. Pin:
-   `a_thread_mill_on_a_replaced_thread_takes_the_nominal_size_and_stays_under_the_gouge_law`.
+   `a_thread_mill_on_a_replaced_thread_takes_the_nominal_size`.
    **Not reached:** the solid law does not yet let that mill through, and the
    post is held ("cuts past the finish surface"). The wall of the bore is not
    the cause: the law accepts it. The causes are the faces that the bore opens

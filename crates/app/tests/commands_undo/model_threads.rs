@@ -369,3 +369,5 @@ mod detect_threads; // #6374 S4: detect_threads and the not-checked word
 mod thread_callouts; // #6374 S6a: a modeled thread becomes a tap-drill bore
 #[path = "thread_callout_ops.rs"]
 mod thread_callout_ops; // #6374 S6a: the tap and the thread mill on that bore
+#[path = "thread_callout_mill.rs"]
+mod thread_callout_mill; // #6374 S6d: the thread mill on that bore, to the posted program

@@ -117,7 +117,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         prior_staged: _,
         verify_prior,
         mut drills_ahead,
-        turned_ahead, tap_pair,
+        turned_ahead, tap_pair, thread_walls,
         is_mill,
         machine_kind,
         machine_rotaries,
@@ -4592,7 +4592,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // unstated-limit law means a file that names no spindle body adds
     // no band, exactly as it adds no feed or travel check.
     // #1071 x #894: the solid law's thread grant, at the thread's own pitch.
-    let thread_bores = super::thread_op::bores(&tool, &params, thread_round);
+    let thread_bores = thread_walls.on(super::thread_op::bores(&tool, &params, thread_round));
     // #985: an external thread has no grant (a boss is no bore); the
     // solid law judges it at its tooth roots instead - the cutter
     // narrowed by the external depth, against the whole part - and the

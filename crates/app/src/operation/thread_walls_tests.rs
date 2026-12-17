@@ -1,0 +1,122 @@
+//! #6374: the bore that a callout states reaches the solid law and nothing
+//! else. The toolpath is the same with and without it.
+//!
+//! Provenance: our own pins over `testdata/models/plate/thread_plate.step`.
+
+use std::path::Path;
+
+use crate::commands::{AddTool, CreateOperation, History, ImportModel, SetStock};
+use crate::drilling::Hole;
+use crate::geo2d::Point2;
+use crate::modeled_threads::{self, Read};
+use crate::operation::{Height, OpParams, SrcRef, collect_job, run_job};
+use crate::stock::StockShape;
+use crate::thread_callout_ops::{ThreadWalls, take_thread_radii};
+use crate::thread_callouts_cmd::EditThreadCallouts;
+use crate::verify::ThreadBore;
+use crate::{model, world::new_world};
+use flecs_ecs::prelude::World;
+
+/// M8x1.25: the basic minor radius and the radius of its 6.8 mm bore.
+const MINOR: f64 = 3.323_437_5;
+const BORE: f64 = 3.4;
+
+fn src() -> SrcRef {
+    SrcRef::Entity("part".to_owned())
+}
+
+/// The plate with both modeled threads replaced (M6 at x 10, M8 at x 26).
+fn plate() -> (World, History) {
+    let (world, mut h) = (new_world(), History::default());
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/thread_plate.step");
+    h.execute(&world, ImportModel::new(&path).expect("the plate reads").renamed("part"));
+    let e = model::find_by_name(&world, "part").expect("the model");
+    let Read::Record { record, .. } = modeled_threads::read(&world, &e) else { panic!("a record") };
+    let ids: Vec<u32> = record.threads.iter().map(|t| t.id).collect();
+    EditThreadCallouts::replace(&world, "part", &ids).expect("replaced").run(&mut h, &world);
+    (world, h)
+}
+
+fn hole(x: f64, radius: f64) -> Hole {
+    Hole { xy: Point2::new(x, 12.0), radius, entry_z: 5.0, floor_z: 0.0, through: true, stepped: false }
+}
+
+fn thread(holes: Vec<Hole>) -> OpParams {
+    OpParams::Thread {
+        break_through: None,
+        clearance_z: Height::fixed(15.0),
+        retract_z: None,
+        top_z: Height::fixed(7.0),
+        bottom_z: None,
+        infeed: 0.25,
+        feed: 300.0,
+        plunge_feed: 150.0,
+        climb: true,
+        holes,
+        pitch: None,
+        hand: crate::cl::ThreadHand::Right,
+        external: false,
+        passes: crate::machining2d::ThreadPasses::default(),
+        picks: Default::default(),
+    }
+}
+
+fn bore(h: &Hole) -> ThreadBore {
+    ThreadBore { xy: h.xy, minor: h.radius, major: h.radius + 0.676_562_5, top: h.entry_z, exit: Some(h.floor_z), opening_floor: None, wall: None }
+}
+
+/// The bore that the callouts state for one hole.
+fn stated(world: &World, h: Hole) -> Option<f64> {
+    ThreadWalls::of(world, &src(), None, &thread(vec![h])).on(vec![bore(&h)])[0].wall
+}
+
+#[test]
+fn only_the_thread_of_the_callout_gets_the_bore_of_the_callout() {
+    let (world, mut h) = plate();
+    assert!(stated(&world, hole(26.0, MINOR)).is_some_and(|w| (w - BORE).abs() < 1e-12));
+    for typed in [3.3, MINOR - 0.001, MINOR + 0.001, BORE, 3.45, f64::NAN] {
+        assert_eq!(stated(&world, hole(26.0, typed)), None, "a typed radius {typed}");
+    }
+    assert_eq!(stated(&world, hole(42.0, MINOR)), None, "the plain hole has no callout");
+    assert_eq!(stated(&world, hole(26.2, MINOR)), None, "off the axis");
+    assert_eq!(stated(&world, Hole { entry_z: 12.0, floor_z: 5.0, ..hole(26.0, MINOR) }), None, "above the thread");
+    let mut boss = thread(vec![hole(26.0, MINOR)]);
+    if let OpParams::Thread { external, .. } = &mut boss {
+        *external = true;
+    }
+    assert_eq!(ThreadWalls::of(&world, &src(), None, &boss), ThreadWalls::default(), "a boss");
+    // Each hole gets its own bore, whatever the order; another place, size or floor gets none.
+    let mut params = thread(vec![hole(26.0, BORE), hole(42.0, BORE), hole(10.0, 2.5)]);
+    take_thread_radii(&world, &src(), None, &mut params);
+    let OpParams::Thread { holes, .. } = &params else { panic!("a Thread") };
+    let walls = ThreadWalls::of(&world, &src(), None, &params);
+    let at = |bores: Vec<ThreadBore>| walls.on(bores).iter().map(|b| b.wall.map(|w| (w * 1e6).round() / 1e6)).collect::<Vec<_>>();
+    assert_eq!(at(holes.iter().rev().map(bore).collect()), [Some(2.5), None, Some(3.4)]);
+    let m8 = bore(&holes[0]);
+    let moved = ThreadBore { xy: Point2::new(26.0, 12.5), ..m8 };
+    assert_eq!(at(vec![moved, ThreadBore { minor: 3.3, ..m8 }, ThreadBore { exit: Some(1.0), ..m8 }, ThreadBore { top: 4.0, ..m8 }]), [None, None, None, Some(3.4)]);
+    // Restored, there is no bore to state.
+    let e = model::find_by_name(&world, "part").expect("the model");
+    let ids: Vec<u32> = crate::thread_callouts::of(&world, &e).expect("callouts").callouts.iter().map(|c| c.id).collect();
+    EditThreadCallouts::restore(&world, "part", &ids).expect("restored").run(&mut h, &world);
+    assert_eq!(stated(&world, hole(26.0, MINOR)), None);
+}
+
+#[test]
+fn the_path_is_the_same_with_and_without_the_stated_bore() {
+    let (world, mut h) = plate();
+    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "part".to_owned() }, crate::schema::Location::default()).expect("a stock"));
+    let mill = crate::tools::catalog().into_iter().find(|(n, _)| *n == "TM-0600-P125").expect("a thread mill").1;
+    h.execute(&world, AddTool::new(&world, "TM", mill).expect("a tool"));
+    h.execute(&world, CreateOperation::new(&world, "Mill", "TM", src(), thread(vec![hole(26.0, MINOR)])).expect("an operation"));
+    let op = model::operation_of(&world, &model::find_by_name(&world, "Mill").expect("the operation")).expect("the operation");
+    let with = collect_job(&world, &op, "Mill").expect("a job");
+    let mut without = collect_job(&world, &op, "Mill").expect("a job");
+    assert_ne!(with.thread_walls, ThreadWalls::default());
+    without.thread_walls = ThreadWalls::default();
+    let ((a, told), (b, untold)) = (run_job(with).expect("a path"), run_job(without).expect("a path"));
+    assert!(!a.moves.is_empty());
+    assert_eq!(format!("{a:?}"), format!("{b:?}"), "the bore is for the law only");
+    let blocking = |w: &[crate::verify::Warning]| w.iter().filter(|w| w.blocks_post()).count();
+    assert!(blocking(&told) < blocking(&untold), "the mouth is proved on the bore: {told:?} / {untold:?}");
+}
