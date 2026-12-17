@@ -1,0 +1,79 @@
+//! Pins of the callout clause (#6374, S6b) on hand-made cuts: what an
+//! operation cuts, which thread a hole stands on, and what is no mismatch.
+
+use super::*;
+use crate::geo2d::Point2;
+use crate::machining2d::ThreadPasses;
+use crate::operation::Height;
+use camcraft_tools::thread_table::ThreadSpec;
+
+const M8: ThreadSpec = ThreadSpec { major_mm: 8.0, pitch_mm: 1.25, hand: ThreadHand::Right };
+
+/// The M8x1.25 of a 5 mm plate at (26, 12).
+fn m8() -> Placed {
+    Placed {
+        model: "part".to_owned(),
+        callout: ThreadCallout { id: 0, spec: M8, tap_drill_mm: 6.8 },
+        origin: Point3::new(26.0, 12.0, 0.0),
+        dir: Point3::new(0.0, 0.0, 1.0),
+        bottom: 0.0,
+        top: 5.0,
+    }
+}
+
+fn mill() -> Tool {
+    crate::tools::catalog().into_iter().find(|(n, _)| *n == "TM-0600-P125").expect("a thread mill").1
+}
+
+fn thread(radius: f64, external: bool, starts: u8) -> OpParams {
+    OpParams::Thread {
+        break_through: None,
+        clearance_z: Height::fixed(15.0),
+        retract_z: None,
+        top_z: Height::fixed(7.0),
+        bottom_z: None,
+        infeed: 0.25,
+        feed: 300.0,
+        plunge_feed: 150.0,
+        climb: true,
+        holes: vec![Hole { xy: Point2::new(26.0, 12.0), radius, entry_z: 5.0, floor_z: 0.0, through: true, stepped: false }],
+        pitch: None,
+        hand: crate::cl::ThreadHand::Right,
+        external,
+        passes: ThreadPasses { starts, ..ThreadPasses::default() },
+        picks: Default::default(),
+    }
+}
+
+/// What the clause says of the one cut of `params` with `tool`.
+fn said(tool: &Tool, params: &OpParams) -> Option<String> {
+    let cuts = cuts(tool, params);
+    assert_eq!(cuts.len(), 1);
+    mismatch("Mill", &cuts[0], &m8())
+}
+
+#[test]
+fn two_starts_and_another_form_are_held_though_the_size_fits() {
+    assert_eq!(said(&mill(), &thread(basic_minor(&M8) / 2.0, false, 1)), None);
+    let two = said(&mill(), &thread(basic_minor(&M8) / 2.0, false, 2)).unwrap_or_default();
+    assert!(two.contains("a multi-start thread") && two.contains("M8x1.25"), "{two}");
+    // The hole radius that gives the 55 degree mill the 8 mm major diameter.
+    let whitworth = Tool { thread_form: ThreadForm::Whitworth55, ..mill() };
+    let form = said(&whitworth, &thread(4.0 - ThreadForm::Whitworth55.depth(1.25, false), false, 1)).unwrap_or_default();
+    assert!(form.contains("another thread form"), "{form}");
+}
+
+#[test]
+fn an_external_thread_is_not_the_thread_of_a_hole() {
+    assert_eq!(cuts(&mill(), &thread(3.4, false, 1)).len(), 1);
+    assert!(cuts(&mill(), &thread(3.4, true, 1)).is_empty());
+}
+
+#[test]
+fn a_hole_stands_on_the_thread_only_where_they_share_a_length() {
+    let holds = |x: f64, entry: f64, floor: f64| m8().holds(Point3::new(x, 12.0, entry), Point3::new(x, 12.0, floor));
+    assert!(holds(26.0, 5.0, 0.0) && holds(26.0, 12.0, 4.0) && holds(26.0, 1.0, -6.0));
+    assert!(!holds(26.0, 12.0, 5.0), "it ends where the thread starts");
+    assert!(!holds(26.0, 0.0, -6.0), "it starts where the thread ends");
+    assert!(!holds(26.2, 5.0, 0.0), "off the axis");
+}
