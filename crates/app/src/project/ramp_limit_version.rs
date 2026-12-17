@@ -25,6 +25,13 @@ const _: () = assert!(
         && RAMP_LIMIT_PROJECT_VERSION > super::manual_load_version::MANUAL_LOAD_PROJECT_VERSION,
     "the ramp-limit step of #5447 must stand above every other conditional step"
 );
+
+/// The newer of `prev` and the v103 step: the last link of
+/// `NEWEST_PROJECT_VERSION` (`file.rs`).
+pub(super) const fn newest_with(prev: u32) -> u32 {
+    if RAMP_LIMIT_PROJECT_VERSION > prev { RAMP_LIMIT_PROJECT_VERSION } else { prev }
+}
+
 // v103 reads as the v88 shape. If PROJECT_VERSION moves, map v103 again.
 const _: () = assert!(
     PROJECT_VERSION == 88,
