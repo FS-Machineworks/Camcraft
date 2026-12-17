@@ -90,6 +90,18 @@ fn an_edge_through_a_common_side_is_still_a_crossing() {
     assert_eq!(crossing(std::slice::from_ref(&t), new, &bar), Some(7));
 }
 
+/// A facet so wide that none of its own edges comes near the bore: only the
+/// edges of the bore wall go through it.
+#[test]
+fn a_wide_facet_across_the_whole_bore_is_a_crossing() {
+    let (_, orig, t) = m8();
+    let out = plug(&orig, std::slice::from_ref(&t), PlugOptions::default()).expect("plugged");
+    let new = &out.facets[out.map.iter().flatten().count()..];
+    let at = |z: f64| Triangle::new(Point3::new(30.0, 0.0, z), Point3::new(-15.0, 26.0, z), Point3::new(-15.0, -26.0, z));
+    assert_eq!(crossing(std::slice::from_ref(&t), new, &[at(6.0)]), Some(7));
+    assert_eq!(crossing(std::slice::from_ref(&t), new, &[at(0.0), at(12.0), at(13.0)]), None, "on the end faces it is contact");
+}
+
 #[test]
 fn the_crossing_names_the_thread_whose_bore_it_is() {
     let (_, orig, t) = m8();
