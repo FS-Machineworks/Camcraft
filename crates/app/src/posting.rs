@@ -403,7 +403,7 @@ mod setup_change;
 mod split_note;
 pub use split_note::{posted_files_note, split_kind, SplitKind};
 #[path = "posting_pattern.rs"]
-mod pattern;
+pub(crate) mod pattern;
 #[path = "posting_program.rs"]
 mod program;
 pub use program::{

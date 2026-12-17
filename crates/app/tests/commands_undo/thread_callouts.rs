@@ -21,28 +21,28 @@ use camcraft_app::{brep_faces, model, posting, project, step_source};
 use flecs_ecs::prelude::{Entity, World};
 use serde_json::{Value, json};
 
-const PLATE: &str = "thread_plate.step";
+pub(super) const PLATE: &str = "thread_plate.step";
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate").join(name)
 }
 
-fn import(name: &str) -> (World, History) {
+pub(super) fn import(name: &str) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::new(&fixture(name)).expect("the plate reads").renamed("part"));
     (world, h)
 }
 
-fn part(world: &World) -> Entity {
+pub(super) fn part(world: &World) -> Entity {
     model::find_by_name(world, "part").expect("the model")
 }
 
-fn facets(world: &World) -> Arc<[Triangle]> {
+pub(super) fn facets(world: &World) -> Arc<[Triangle]> {
     model::facets_of(world, &part(world)).expect("facets")
 }
 
-fn record(world: &World) -> Arc<ThreadRecord> {
+pub(super) fn record(world: &World) -> Arc<ThreadRecord> {
     match modeled_threads::read(world, &part(world)) {
         Read::Record { record, ranges_valid: true, .. } => record,
         other => panic!("a current record: {other:?}"),
@@ -50,29 +50,29 @@ fn record(world: &World) -> Arc<ThreadRecord> {
 }
 
 /// The id of the thread whose axis stands at `x`.
-fn at(world: &World, x: f64) -> u32 {
+pub(super) fn at(world: &World, x: f64) -> u32 {
     record(world).threads.iter().find(|t| (t.found.axis_origin[0] - x).abs() < 0.01).expect("a thread there").id
 }
 
-fn replace(world: &World, h: &mut History, ids: &[u32]) {
+pub(super) fn replace(world: &World, h: &mut History, ids: &[u32]) {
     EditThreadCallouts::replace(world, "part", ids).expect("replaced").run(h, world);
 }
 
-fn restore(world: &World, h: &mut History, ids: &[u32]) {
+pub(super) fn restore(world: &World, h: &mut History, ids: &[u32]) {
     EditThreadCallouts::restore(world, "part", ids).expect("restored").run(h, world);
 }
 
-fn bits(f: &[Triangle]) -> Vec<[u64; 9]> {
+pub(super) fn bits(f: &[Triangle]) -> Vec<[u64; 9]> {
     f.iter().map(|t| [t.a.x, t.a.y, t.a.z, t.b.x, t.b.y, t.b.z, t.c.x, t.c.y, t.c.z].map(f64::to_bits)).collect()
 }
 
 /// The radius of the hole that the recogniser reads at `x`.
-fn bore_at(f: &[Triangle], x: f64) -> f64 {
+pub(super) fn bore_at(f: &[Triangle], x: f64) -> f64 {
     let holes = recognize(f);
     holes.iter().find(|h| (h.xy.x - x).abs() < 0.01).unwrap_or_else(|| panic!("no hole at {x}: {holes:?}")).radius
 }
 
-fn labels(world: &World) -> Vec<String> {
+pub(super) fn labels(world: &World) -> Vec<String> {
     thread_callouts::of(world, &part(world)).map(|r| r.callouts.iter().map(|c| c.label()).collect()).unwrap_or_default()
 }
 
@@ -260,11 +260,11 @@ fn a_copy_a_delete_and_a_stock_of_the_model_follow() {
     assert_eq!(thread_callouts::of(&world, &twin).map(|r| r.callouts.len()), Some(1));
 }
 
-fn saved(world: &World) -> Value {
+pub(super) fn saved(world: &World) -> Value {
     serde_json::from_str(&project::save_text(world).expect("saves")).expect("json")
 }
 
-fn open(doc: &Value) -> Result<(World, Vec<String>), String> {
+pub(super) fn open(doc: &Value) -> Result<(World, Vec<String>), String> {
     let world = new_world();
     let notes = project::open_noted(&world, &doc.to_string()).map_err(|e| e.to_string())?;
     Ok((world, notes))
@@ -287,7 +287,7 @@ fn the_project_file_keeps_the_bore_and_the_way_back() {
     assert!(brep_faces::of(&again, &part(&again)).is_some());
 }
 
-fn row(doc: &mut Value) -> &mut Value {
+pub(super) fn row(doc: &mut Value) -> &mut Value {
     doc["entities"].as_array_mut().expect("rows").iter_mut().find(|e| e["name"] == json!("part")).expect("the model row")
 }
 
