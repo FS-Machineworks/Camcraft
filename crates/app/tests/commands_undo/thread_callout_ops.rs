@@ -19,8 +19,8 @@ use serde_json::{Value, json};
 
 pub(super) const X: f64 = 26.0;
 
-struct Job {
-    world: World,
+pub(super) struct Job {
+    pub(super) world: World,
     pub(super) h: History,
     pub(super) m8: u32,
     /// Each row that `generate` has answered so far (it lists the new ones only).
@@ -29,7 +29,7 @@ struct Job {
 
 impl Job {
     /// The plate in a block, with the tools for its M8x1.25 at x 26.
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let world = new_world();
         let mut h = History::default();
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/thread_plate.step");
@@ -45,7 +45,7 @@ impl Job {
         job
     }
 
-    fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
+    pub(super) fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
         let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
         let reply: Value = serde_json::from_str(&answer_live(&self.world, &mut self.h, None, &line.to_string()).reply.expect("a reply")).expect("json");
         let failed = reply["result"]["isError"].as_bool().unwrap_or(true);
@@ -53,23 +53,31 @@ impl Job {
         (failed, body)
     }
 
-    fn ok(&mut self, name: &str, args: Value) -> Value {
+    pub(super) fn ok(&mut self, name: &str, args: Value) -> Value {
         let (failed, body) = self.call(name, args);
         assert!(!failed, "{name}: {body}");
         body
     }
 
-    fn replace(&mut self) {
+    pub(super) fn replace(&mut self) {
         EditThreadCallouts::replace(&self.world, "part", &[self.m8]).expect("replaced").run(&mut self.h, &self.world);
     }
 
+    /// Every modeled thread of the plate.
+    pub(super) fn replace_all(&mut self) {
+        let e = model::find_by_name(&self.world, "part").expect("the model");
+        let Read::Record { record, .. } = modeled_threads::read(&self.world, &e) else { panic!("a record") };
+        let ids: Vec<u32> = record.threads.iter().map(|t| t.id).collect();
+        EditThreadCallouts::replace(&self.world, "part", &ids).expect("replaced").run(&mut self.h, &self.world);
+    }
+
     /// One operation on the hole of the M8, picked on its wall.
-    fn op(&mut self, kind: &str, tool: &str, name: &str) {
+    pub(super) fn op(&mut self, kind: &str, tool: &str, name: &str) {
         self.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name }));
         self.ok("add_picked_hole", json!({ "name": name, "at": [X + 3.4, 12.0, 2.5] }));
     }
 
-    fn generate(&mut self, name: &str) -> Value {
+    pub(super) fn generate(&mut self, name: &str) -> Value {
         let g = self.ok("generate", json!({}));
         self.rows.retain(|r| r["name"] != json!(name));
         self.rows.extend(g["generated"].as_array().expect("rows").iter().cloned());
@@ -77,7 +85,7 @@ impl Job {
     }
 
     /// The posted program, or why the post was refused.
-    fn post(&mut self, tag: &str) -> Result<String, String> {
+    pub(super) fn post(&mut self, tag: &str) -> Result<String, String> {
         let out = std::env::temp_dir().join(format!("camcraft-6374-{tag}-{}.nc", std::process::id()));
         let _ = std::fs::remove_file(&out);
         let args = json!({ "output": out.display().to_string(), "post": "Haas" });
@@ -97,7 +105,7 @@ impl Job {
 
     /// The post clause, after every operation is generated again (a stale or
     /// ungenerated program is refused by the post itself, so it names nothing).
-    fn held(&mut self) -> Vec<String> {
+    pub(super) fn held(&mut self) -> Vec<String> {
         let (_, body) = self.call("generate", json!({}));
         assert!(!body.to_string().contains("could not generate"), "{body}");
         thread_callout_ops::problems(&self.world)
