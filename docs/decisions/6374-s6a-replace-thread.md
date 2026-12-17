@@ -78,3 +78,22 @@ function have no such case.
 
 **Cost to change.** The file key needs a version step. The rest is two small
 files and the record component.
+
+## #6374 - the fixture library takes no part with a replaced thread
+
+**Decided.** `entry_from_model` refuses a model with replaced threads, by name.
+The save dialog keeps the name of a fixture, so a thread that is replaced after
+the dialog opened (the fixture untagged first) reached the library.
+
+**Why.** The library keeps the shape of a file. A fixture that comes back from it
+holds the wider bore, and a tool that clears that bore can touch the crests of
+the original. The check is made where the entry is made, so each caller has it.
+
+**Dropped.** A check in the dialog only. It cannot see a change that is made
+while it is open.
+
+**Known limit.** A closed void that lies inside one wall facet of the new bore
+is not seen by the crossing check of the plug: every edge of that void ends on
+the facet plane or stays on one side. A void of that kind in the original model
+is not a case of an ordinary STEP part, and the volume and closure checks of the
+plug stay.

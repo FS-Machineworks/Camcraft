@@ -48,3 +48,23 @@ another.
 
 **Not changed.** A plain 6.8 mm hole that was never a modeled thread keeps its
 reading: a thread mill cuts 8.153 mm there, as before.
+
+## #6374 - the clause reads every finished part, and the axis error is read in the callout
+
+**Decided.**
+1. A cut is compared with the callouts of its own source and of every other
+   finished part of the document. A path goes where its coordinates say: a pattern
+   copy, or an operation with a hole that is far from its source, can stand in the
+   replaced thread of a second plate. Fixtures and the raw stock only are no parts.
+2. The axis error of a driven interval is read on the part of it that lies in
+   the extent of the callout. A tap feeds from its R plane, so on a plate that is
+   tilted by 0.05 degrees an R plane of 125 mm gave 0.109 mm of error and hid a
+   wrong-hand tap that an R plane of 10 mm caught. Now both give 0.004 mm.
+3. A pick on the wall that the model shows removes or toggles the hole that the
+   same pick adds. Before, Remove did not find it.
+
+**Why.** Each one is a way past the clause that the first version had.
+
+**Dropped.** A wider axis limit. It would accept a tap that is really off the axis.
+
+**Cost to change.** One function and one comparison.
