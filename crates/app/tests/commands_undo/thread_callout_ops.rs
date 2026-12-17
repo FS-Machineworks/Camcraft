@@ -203,3 +203,21 @@ fn a_thread_mill_that_reads_the_bore_as_the_minor_is_held_by_name() {
     job.ok("edit_operation", json!({ "name": "Mill", "params": { "holes": [{ "xy": [58.0, 12.0], "radius": 3.4, "entry_z": 10.0, "floor_z": 0.0, "through": true }] } }));
     assert!(job.held().is_empty(), "{:?}", job.held());
 }
+
+#[test]
+fn diag_tmp() {
+    for (label, replaced, x, r) in [("A replaced D1/2", true, X, 3.3234375), ("B replaced 3.4", true, X, 3.4), ("C plain 3.4", false, 58.0, 3.4), ("D replaced 3.35", true, X, 3.35)] {
+        let mut job = Job::new();
+        if replaced {
+            job.replace();
+        }
+        job.op("Drill", "DR-0680", "Open");
+        job.ok("edit_operation", json!({ "name": "Open", "params": { "holes": [{ "xy": [x, 12.0], "radius": 3.4, "entry_z": 10.0, "floor_z": 0.0, "through": true }] } }));
+        job.op("Thread", "TM-0600-P125", "Mill");
+        job.ok("edit_operation", json!({ "name": "Mill", "params": { "holes": [{ "xy": [x, 12.0], "radius": r, "entry_z": 10.0, "floor_z": 0.0, "through": true }] } }));
+        let (f, g) = job.call("generate", json!({}));
+        let (f2, v) = job.call("verify", json!({}));
+        let warns: Vec<String> = v["findings"].as_array().map(|a| a.iter().map(|x| x.to_string()).take(3).collect()).unwrap_or_default();
+        eprintln!("DIAG {label}: generate failed={f} {}\nverify failed={f2} ok={} findings={:?}", g.to_string().chars().take(600).collect::<String>(), v["ok"], warns);
+    }
+}
