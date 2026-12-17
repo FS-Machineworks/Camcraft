@@ -152,3 +152,19 @@ fn a_radius_that_is_not_above_0_is_refused_by_name() {
         assert!(e.to_string().contains("Rotary Contour: the tangential lead radius"), "{e}");
     }
 }
+
+#[test]
+fn the_slope_of_a_ring_is_its_tangent_and_of_a_line_its_chord() {
+    // Three stations on a ring of radius 4: the slope at the first is
+    // square to its radius, where the chord turns half a step inward.
+    let on = |th: f64| p3(0.0, 4.0 * th.cos(), 4.0 * th.sin());
+    let (a, b, c) = (on(0.0), on(0.2), on(0.4));
+    let t = unit(tangent(a, b, Some(c)));
+    assert!(t.dot(unit(a)).abs() < 5e-3, "the slope leans {} off the tangent", t.dot(unit(a)));
+    assert!(unit(b - a).dot(unit(a)).abs() > 0.09, "the chord itself leans inward");
+    // On a straight pass the slope is the chord, and with two stations
+    // the chord stands.
+    let (a, b, c) = (p3(0.0, 0.0, 4.0), p3(2.0, 0.0, 4.0), p3(5.0, 0.0, 4.0));
+    assert!(unit(tangent(a, b, Some(c))).dot(p3(1.0, 0.0, 0.0)) > 1.0 - 1e-12);
+    assert_eq!(tangent(a, b, None), b - a);
+}

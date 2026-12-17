@@ -328,8 +328,8 @@ fn tangent(a: Point3, b: Point3, c: Option<Point3>) -> Point3 {
         add(scale(a, -(1.0 / s1 + 1.0 / s2)), scale(b, s2 / (s1 * (s2 - s1)))),
         scale(c, -s1 / (s2 * (s2 - s1))),
     );
-    // A slope that turns more than 45 degrees off the chord is a corner,
-    // not a curve: keep the chord.
+    // A slope more than 45 degrees off the chord does not read as the
+    // pass's own: keep the chord.
     let l = d.dot(d).sqrt();
     if l.is_finite() && l > 1e-12 && d.dot(chord) >= std::f64::consts::FRAC_1_SQRT_2 * l * s1 {
         d

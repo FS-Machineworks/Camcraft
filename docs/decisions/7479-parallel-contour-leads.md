@@ -44,11 +44,15 @@ separate PR.
   - The lead is tangent to the pass's slope at the join, read through
     three stations by chord length (the slope of the quadratic through
     them). On a straight pass that is the chord. On a ring it is the
-    circle's tangent. A first try with the chord alone was tangent to
-    the ring's secant: running backwards along it went inside the ring,
-    and every lead-in on a laid bar's rings was refused at 0.998 mm
-    against a 1 mm ball. A slope more than 45 degrees off the chord (a
-    corner) keeps the chord.
+    circle's tangent. A first try read the pass's first chord in the
+    proof and was tangent to the ring's secant, which runs backwards
+    inside the ring: every lead-in on a laid bar's rings was refused at
+    0.998 mm against a 1 mm ball. With the proof reading the lead only,
+    those leads are proven either way; the slope through three stations
+    keeps the circle off the ring's inside rather than leaning on the
+    join's allowance. A slope more than 45 degrees off the chord does not
+    read as the pass's own, and the chord stands in for it. Pinned by
+    `the_slope_of_a_ring_is_its_tangent_and_of_a_line_its_chord`.
   - The model is the operation's part.
   - Every lead point must stand at or under the cylinder that the tool
     came from, or rises to (the retract cylinder, or the clearance one at
