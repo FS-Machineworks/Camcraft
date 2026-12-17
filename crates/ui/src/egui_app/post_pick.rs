@@ -14,22 +14,18 @@ use std::path::PathBuf;
 /// The text after a post's name when its file is not in the post folder.
 pub(super) const MISSING: &str = "(file missing)";
 
-/// What the post combo shows for one document post and one folder scan.
-pub(super) struct PostChoice<'a> {
-    /// The shipped posts whose file is in the folder, in table order.
-    pub names: Vec<&'static str>,
-    /// The document's post in `names`, found by name.
+/// What the post line shows for one document post and one folder scan.
+pub(super) struct PostChoice {
+    /// The document's post among the shipped posts of the folder, found by name.
     pub sel: Option<usize>,
-    /// The document's post among the folder's other files.
-    pub file_sel: Option<&'a (String, PathBuf)>,
-    /// The combo's selected text: always the post that the program uses.
+    /// The line's text: always the post that the program uses.
     pub text: String,
 }
 
 /// The list and selection for `current` against `scan`. Never indexes
 /// past the list: a post that is not in it shows its own name and
 /// [`MISSING`], a file post that is not in it shows "custom".
-pub(super) fn choose<'a>(current: &PostRef, scan: &'a FolderScan) -> PostChoice<'a> {
+pub(super) fn choose(current: &PostRef, scan: &FolderScan) -> PostChoice {
     let names: Vec<&'static str> = posting::BUILTINS.iter().map(|(n, _)| *n).filter(|n| scan.present.contains(n)).collect();
     let wanted = posting::post_name(current);
     let sel = wanted.and_then(|w| names.iter().position(|m| *m == w));
@@ -43,7 +39,7 @@ pub(super) fn choose<'a>(current: &PostRef, scan: &'a FolderScan) -> PostChoice<
         (None, None, Some(w)) => format!("{w} {MISSING}"),
         (None, None, None) => "custom".to_owned(),
     };
-    PostChoice { names, sel, file_sel, text }
+    PostChoice { sel, text }
 }
 
 /// The line under the picker when the post folder did not read.

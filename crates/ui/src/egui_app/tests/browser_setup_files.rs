@@ -257,6 +257,8 @@ fn the_machine_and_post_load_buttons_are_live_in_the_browser() {
         assert_eq!(node.accesskit_node().role(), egui::accesskit::Role::Button, "{label}");
         assert!(!node.accesskit_node().is_disabled(), "{label} is live in the browser");
     }
+    // The Machines window is open from the step before: close it, so "Change..." is the post line's.
+    h.state_mut().state.machines_pane.window = None;
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
     h.run_steps(3);
     // #6571: Load post is a library action: "Change..." brings the Library page to the front.
