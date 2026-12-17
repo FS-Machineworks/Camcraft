@@ -22,10 +22,20 @@
    those of the callout. M5x0.8 and No.10-32 are 0.006 mm apart in pitch, so the
    limit separates them. Pins: `a_tool_for_another_thread_is_held_by_name`,
    `a_thread_mill_that_reads_the_bore_as_the_minor_is_held_by_name`.
+   The clause reads the path that posts, not the hole list. A stated bottom, a
+   break-through and the run of a thread mill past the exit can take the tool into
+   a thread below the stored floor. Each enabled copy of a pattern folder is read
+   at its own place. A tap that is smaller than the bore goes through it on the way
+   to its own hole, and that is no cut. Pins: `thread_callout_reach.rs`.
+   A model that is the raw stock only is no part, so its callouts are not read
+   for an operation on the stock or on picks.
 3. **The thread depth is not judged.** A shorter thread than the model shows is
    the choice of the user.
 4. **A hole with no thread operation does not hold the post.** The thread can be
    cut by hand or in another program. The readout of the next slice names it.
+
+5. **A second pick on a replaced thread is the same hole.** The list holds the
+   nominal radius and the model shows the bore. The pick is compared with both.
 
 **Why.** The callout is the only record of the thread after the replacement. A
 tap for another thread would pass every gouge check on a plain bore.

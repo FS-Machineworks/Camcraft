@@ -7,19 +7,18 @@
 //!
 //! Contact is no crossing: two bodies can stand on each other. A crossing
 //! needs an edge with an end on each side of the other facet, both more than
-//! [`CONTACT_MM`] off its plane, so the neighbours of a facet on the closed
-//! surface do not cross it. One hierarchy is built, over the new facets (they
+//! [`CONTACT_MM`] off its plane, and that goes through it more than that
+//! inside its sides. So the neighbours of a facet on the closed surface do not
+//! cross it. An edge through the common side of two facets is found the other
+//! way round: that side is an edge too, and it goes through the facets there. One hierarchy is built, over the new facets (they
 //! are few), and each other facet asks it one time.
 
 use super::loops::{scale, unit};
 use super::PlugThread;
 use crate::geometry::{Point3, Triangle};
 
-/// An edge end this near to a facet's plane touches it, mm.
+/// An edge this near to a facet's plane or to one of its sides touches it, mm.
 const CONTACT_MM: f64 = 1e-6;
-/// The relative slack of the point-in-facet test: an edge that passes
-/// through the common side of two facets must hit one of them.
-const SIDE_REL: f64 = 1e-12;
 /// Facets in a leaf of the hierarchy.
 const LEAF: usize = 4;
 
@@ -117,7 +116,7 @@ fn pierces(p: Point3, q: Point3, t: &Triangle) -> bool {
     let x = p - scale(p - q, dp / (dp - dq));
     let inside = |a: Point3, b: Point3| {
         let e = b - a;
-        e.cross(x - a).dot(n) >= -SIDE_REL * (e.dot(e) + 1.0)
+        e.cross(x - a).dot(n) > CONTACT_MM * e.dot(e).sqrt()
     };
     inside(t.a, t.b) && inside(t.b, t.c) && inside(t.c, t.a)
 }
