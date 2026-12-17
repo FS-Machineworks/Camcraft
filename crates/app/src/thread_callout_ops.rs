@@ -1,0 +1,205 @@
+//! The operations that cut a replaced thread (#6374, slice S6a): the hole
+//! radius that a thread mill needs on a tap-drill bore, and the post clause
+//! that a tap or a thread mill cuts the thread of its callout.
+//!
+//! A Thread operation reads its nominal size from its holes: the hole radius
+//! is the basic minor radius D1 / 2 and the teeth cut the thread depth past
+//! it (ISO 724). A tap-drill bore is wider than D1 (6.8 against 6.647 mm for
+//! M8x1.25), so on that radius the mill would cut 8.153 mm. The callout says
+//! what the thread is, so the hole list of a Thread operation takes D1 / 2.
+//! That moves the crests in, never out: no gouge law is changed, and the
+//! laws then hold the crests to the nominal major diameter.
+//!
+//! Provenance: our own rules over `thread_callouts`; ISO 724 basic minor
+//! diameter from `camcraft_tools::thread_table`. No vendor material consulted.
+
+use camcraft_tools::thread_mill as form;
+use camcraft_tools::thread_table::{ThreadHand, basic_minor};
+use flecs_ecs::prelude::{Entity, World};
+
+use crate::drilling::{CycleChoice, Hole};
+use crate::geometry::{Point3, quat_rotate_point, transform_point};
+use crate::machining2d::ThreadForm;
+use crate::operation::{OpParams, SrcRef};
+use crate::thread_callouts::{self, ThreadCallout};
+use crate::thread_holes::AXIS_MATCH_MM;
+use crate::tools::{Tool, ToolKind};
+use crate::{model, setup_align};
+
+/// The most that a cut major diameter may differ from the callout, mm.
+const MAJOR_TOL_MM: f64 = 0.02;
+/// The most that a cut pitch may differ, mm. M5x0.8 and No.10-32 are 0.006 apart.
+const PITCH_TOL_MM: f64 = 0.001;
+
+/// `o + d * k`.
+fn along(o: Point3, d: Point3, k: f64) -> Point3 {
+    Point3::new(o.x + d.x * k, o.y + d.y * k, o.z + d.z * k)
+}
+
+/// One callout with its axis in the frame of a setup.
+struct Placed {
+    model: String,
+    callout: ThreadCallout,
+    origin: Point3,
+    dir: Point3,
+    bottom: f64,
+    top: f64,
+}
+
+impl Placed {
+    /// Whether a hole from `a` to `b` stands on this thread: both ends on its
+    /// axis, and the two extents share more than a point.
+    fn holds(&self, a: Point3, b: Point3) -> bool {
+        let s = |p: Point3| (p - self.origin).dot(self.dir);
+        let off = |p: Point3| {
+            let d = p - along(self.origin, self.dir, s(p));
+            d.dot(d).sqrt()
+        };
+        let (lo, hi) = (s(a).min(s(b)), s(a).max(s(b)));
+        off(a) <= AXIS_MATCH_MM && off(b) <= AXIS_MATCH_MM && lo < self.top && hi > self.bottom
+    }
+}
+
+fn placed(world: &World, name: &str, entity: &Entity, setup: Option<&str>) -> Vec<Placed> {
+    let Some(replaced) = thread_callouts::of(world, entity) else { return Vec::new() };
+    let pose = setup_align::pose_in(world, entity, setup).unwrap_or_default();
+    let p = |v: [f64; 3]| Point3::new(v[0], v[1], v[2]);
+    replaced
+        .callouts
+        .iter()
+        .filter_map(|c| {
+            let f = &replaced.original.record.threads.iter().find(|t| t.id == c.id)?.found;
+            let dir = quat_rotate_point(pose.rot, p(f.axis_dir));
+            let len = dir.dot(dir).sqrt();
+            (len.is_finite() && len > 0.0).then(|| Placed {
+                model: name.to_owned(),
+                callout: c.clone(),
+                origin: transform_point(p(f.axis_origin), pose.pos, pose.rot),
+                dir: along(Point3::ZERO, dir, 1.0 / len),
+                bottom: f.bottom,
+                top: f.top,
+            })
+        })
+        .collect()
+}
+
+/// The callouts that an operation on `src` can meet: those of its own model,
+/// or of every model when it works on the stock or on picks.
+fn placed_for(world: &World, src: &SrcRef, setup: Option<&str>) -> Vec<Placed> {
+    let own = match src {
+        SrcRef::Entity(name) => Some(name),
+        _ => None,
+    };
+    model::named_entities(world)
+        .into_iter()
+        .filter(|(n, e)| model::is_model(world, e) && own.is_none_or(|o| o == n))
+        .flat_map(|(n, e)| placed(world, &n, &e, setup))
+        .collect()
+}
+
+fn ends(h: &Hole) -> (Point3, Point3) {
+    (Point3::new(h.xy.x, h.xy.y, h.entry_z), Point3::new(h.xy.x, h.xy.y, h.floor_z))
+}
+
+/// Give each hole of an internal Thread operation that stands on a callout
+/// the basic minor radius of its thread. Every other operation and every
+/// other hole stay as they are.
+pub fn take_thread_radii(world: &World, src: &SrcRef, setup: Option<&str>, params: &mut OpParams) {
+    let OpParams::Thread { holes, external: false, .. } = params else { return };
+    let callouts = placed_for(world, src, setup);
+    for h in holes {
+        let (a, b) = ends(h);
+        if let Some(c) = callouts.iter().find(|c| c.holds(a, b)) {
+            h.radius = basic_minor(&c.callout.spec) / 2.0;
+        }
+    }
+}
+
+/// The thread that an operation cuts in one hole.
+struct Cut {
+    a: Point3,
+    b: Point3,
+    major: f64,
+    pitch: f64,
+    hand: ThreadHand,
+    /// Why the cut is no plain single-start 60 degree thread, when it is not.
+    odd: Option<&'static str>,
+}
+
+/// The internal threads that `params` with `tool` cuts. A thread mill whose
+/// pitch does not resolve cuts none: the generator refuses it by name.
+fn cuts(tool: &Tool, params: &OpParams) -> Vec<Cut> {
+    match params {
+        OpParams::Drill { holes, cross, cycle: CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::Auto, .. } if tool.kind == ToolKind::Tap => {
+            let radial = cross.iter().map(|c| (along(c.origin, c.dir, -c.entry_d), along(c.origin, c.dir, -c.floor_d)));
+            holes
+                .iter()
+                .map(ends)
+                .chain(radial)
+                .map(|(a, b)| Cut { a, b, major: tool.diameter, pitch: tool.pitch, hand: tool.thread_hand, odd: None })
+                .collect()
+        }
+        OpParams::Thread { holes, pitch, hand, passes, external: false, .. } if form::is_thread_mill(tool.kind) => {
+            let Ok(pitch) = form::resolve_pitch(tool, *pitch) else { return Vec::new() };
+            let odd = if tool.thread_form != ThreadForm::Iso60 {
+                Some("another thread form")
+            } else if passes.starts != 1 {
+                Some("a multi-start thread")
+            } else {
+                None
+            };
+            let hand = if *hand == crate::cl::ThreadHand::Left { ThreadHand::Left } else { ThreadHand::Right };
+            holes
+                .iter()
+                .map(|h| {
+                    let (a, b) = ends(h);
+                    Cut { a, b, major: 2.0 * (h.radius + tool.thread_form.depth(pitch, false)), pitch, hand, odd }
+                })
+                .collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The post clause: each program operation that cuts another thread than the
+/// callout of the hole says.
+#[must_use]
+pub fn problems(world: &World) -> Vec<String> {
+    let Ok(ops) = crate::posting::program_ops(world) else {
+        return Vec::new(); // an unreadable list is named by the gate itself
+    };
+    let mut out = Vec::new();
+    for (name, e) in ops {
+        let Some(op) = model::operation_of(world, &e) else { continue };
+        let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else { continue };
+        let cuts = cuts(&tool, &op.params);
+        if cuts.is_empty() {
+            continue;
+        }
+        let callouts = placed_for(world, &op.src, op.setup.as_deref());
+        for cut in &cuts {
+            out.extend(callouts.iter().filter(|c| c.holds(cut.a, cut.b)).filter_map(|c| mismatch(&name, cut, c)));
+        }
+    }
+    out
+}
+
+fn mismatch(op: &str, cut: &Cut, c: &Placed) -> Option<String> {
+    let spec = &c.callout.spec;
+    let near = |a: f64, b: f64, tol: f64| (a - b).abs() <= tol; // false for a NaN: named
+    if cut.odd.is_none() && cut.hand == spec.hand && near(cut.major, spec.major_mm, MAJOR_TOL_MM) && near(cut.pitch, spec.pitch_mm, PITCH_TOL_MM) {
+        return None;
+    }
+    let what = cut.odd.map_or_else(
+        || format!("a {:.3} x {:.4} mm {} thread", cut.major, cut.pitch, if cut.hand.is_right() { "right-hand" } else { "left-hand" }),
+        str::to_owned,
+    );
+    Some(format!(
+        "{op}: cuts {what} in the hole at ({:.3}, {:.3}, {:.3}), whose thread callout on '{}' is {} - use a tool for that thread, or detect the holes of the operation again",
+        cut.a.x + 0.0,
+        cut.a.y + 0.0,
+        cut.a.z + 0.0,
+        c.model,
+        c.callout.label(),
+    ))
+}

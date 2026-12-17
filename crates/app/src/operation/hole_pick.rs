@@ -175,6 +175,13 @@ pub fn pick_hole(
     if let Some(j) = list.iter().position(|h| same_hole(h, &hole)) {
         return Err(format!("{label}: that {} is already in the list as number {}", one, j + 1));
     }
+    // #6374: a replaced thread keeps its nominal size.
+    let mut alone = params.clone();
+    if let Some(holes) = holes_mut(&mut alone) {
+        *holes = vec![hole];
+    }
+    crate::thread_callout_ops::take_thread_radii(world, src, setup, &mut alone);
+    let hole = holes_mut(&mut alone).and_then(|h| h.first().copied()).unwrap_or(hole);
     add(world, name, params, hole, label)
 }
 

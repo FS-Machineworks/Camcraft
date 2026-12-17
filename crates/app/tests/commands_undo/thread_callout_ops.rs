@@ -1,0 +1,188 @@
+//! #6374 (S6a): a drill, a tap and a thread mill on a replaced thread, to the
+//! posted program. The thread mill cuts the nominal major diameter, not the
+//! one that the wider tap-drill bore would give it. A program that cuts
+//! another thread than the callout says is held by name. A modeled thread
+//! that is not replaced still holds the post: no check is looser.
+//! Provenance: our own pins over `testdata/models/plate/thread_plate.step`.
+
+use std::path::Path;
+
+use camcraft_app::commands::{History, ImportModel};
+use camcraft_app::mcp::answer_live;
+use camcraft_app::modeled_threads::{self, Read};
+use camcraft_app::operation::OpParams;
+use camcraft_app::thread_callouts_cmd::EditThreadCallouts;
+use camcraft_app::world::new_world;
+use camcraft_app::{model, thread_callout_ops};
+use flecs_ecs::prelude::World;
+use serde_json::{Value, json};
+
+const X: f64 = 26.0;
+
+struct Job {
+    world: World,
+    h: History,
+    m8: u32,
+}
+
+impl Job {
+    /// The plate in a block, with the tools for its M8x1.25 at x 26.
+    fn new() -> Self {
+        let world = new_world();
+        let mut h = History::default();
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/thread_plate.step");
+        h.execute(&world, ImportModel::new(&path).expect("the plate reads").renamed("part"));
+        let e = model::find_by_name(&world, "part").expect("the model");
+        let Read::Record { record, .. } = modeled_threads::read(&world, &e) else { panic!("a record") };
+        let m8 = record.threads.iter().find(|t| (t.found.axis_origin[0] - X).abs() < 0.01).expect("the M8").id;
+        let mut job = Job { world, h, m8 };
+        job.ok("set_stock", json!({ "box": { "dx": 70.0, "dy": 24.0, "dz": 10.0 }, "origin": [35.0, 12.0, 0.0] }));
+        for tool in ["DR-0680", "TAP-M8", "TM-0600-P125"] {
+            job.ok("add_tool", json!({ "catalog": tool }));
+        }
+        job
+    }
+
+    fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
+        let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
+        let reply: Value = serde_json::from_str(&answer_live(&self.world, &mut self.h, None, &line.to_string()).reply.expect("a reply")).expect("json");
+        let failed = reply["result"]["isError"].as_bool().unwrap_or(true);
+        let body = if failed { reply["result"]["content"][0]["text"].clone() } else { reply["result"]["structuredContent"].clone() };
+        (failed, body)
+    }
+
+    fn ok(&mut self, name: &str, args: Value) -> Value {
+        let (failed, body) = self.call(name, args);
+        assert!(!failed, "{name}: {body}");
+        body
+    }
+
+    fn replace(&mut self) {
+        EditThreadCallouts::replace(&self.world, "part", &[self.m8]).expect("replaced").run(&mut self.h, &self.world);
+    }
+
+    /// One operation on the hole of the M8, picked on its wall.
+    fn op(&mut self, kind: &str, tool: &str, name: &str) {
+        self.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name }));
+        self.ok("add_picked_hole", json!({ "name": name, "at": [X + 3.4, 12.0, 5.0] }));
+    }
+
+    fn generate(&mut self, name: &str) -> Value {
+        let g = self.ok("generate", json!({}));
+        g["generated"].as_array().expect("rows").iter().find(|r| r["name"] == json!(name)).cloned().unwrap_or_else(|| panic!("no row {name}: {g}"))
+    }
+
+    /// The posted program, or why the post was refused.
+    fn post(&mut self, tag: &str) -> Result<String, String> {
+        let out = std::env::temp_dir().join(format!("camcraft-6374-{tag}-{}.nc", std::process::id()));
+        let _ = std::fs::remove_file(&out);
+        let (failed, body) = self.call("post", json!({ "output": out.display().to_string(), "post": "Haas" }));
+        if failed {
+            assert!(!out.exists(), "a refused post writes nothing");
+            return Err(body.to_string());
+        }
+        let nc = std::fs::read_to_string(&out).expect("posted");
+        let _ = std::fs::remove_file(&out);
+        Ok(nc)
+    }
+
+    fn held(&self) -> Vec<String> {
+        thread_callout_ops::problems(&self.world)
+    }
+}
+
+/// The largest distance from the hole axis that the arcs of `nc` reach.
+fn orbit(nc: &str) -> f64 {
+    let word = |line: &str, c: char| line.split_whitespace().find_map(|w| w.strip_prefix(c).and_then(|v| v.parse::<f64>().ok()));
+    nc.lines()
+        .filter(|l| l.contains("G2 ") || l.contains("G3 ") || l.contains("G02 ") || l.contains("G03 "))
+        .filter_map(|l| word(l, 'X').zip(word(l, 'Y')))
+        .map(|(x, y)| (x - X).hypot(y - 12.0))
+        .fold(0.0, f64::max)
+}
+
+#[test]
+fn a_drill_and_a_tap_on_a_replaced_thread_post() {
+    let mut job = Job::new();
+    job.replace();
+    job.op("Drill", "DR-0680", "Open");
+    job.op("Drill", "TAP-M8", "Tap");
+    assert_eq!(job.generate("Open")["status"], json!("ok"));
+    assert_eq!(job.generate("Tap")["status"], json!("ok"));
+    let nc = job.post("tap").expect("the program posts");
+    assert!(nc.contains("G84"), "a rigid tap: {nc}");
+}
+
+#[test]
+fn a_thread_mill_on_a_replaced_thread_cuts_the_nominal_major_diameter() {
+    let mut job = Job::new();
+    job.replace();
+    job.op("Drill", "DR-0680", "Open");
+    job.op("Thread", "TM-0600-P125", "Mill");
+    let e = model::find_by_name(&job.world, "Mill").expect("the operation");
+    let OpParams::Thread { holes, .. } = model::operation_of(&job.world, &e).expect("the operation").params else { panic!("a Thread") };
+    assert!((holes[0].radius - (8.0 - 1.0825 * 1.25) / 2.0).abs() < 1e-9, "the basic minor radius, not the bore: {}", holes[0].radius);
+    assert_eq!(job.generate("Mill")["status"], json!("ok"));
+    let nc = job.post("mill").expect("the program posts");
+    // A 6 mm mill whose centre runs 1 mm off the axis cuts 8 mm.
+    assert!((orbit(&nc) - 1.0).abs() < 0.002, "orbit {}: {nc}", orbit(&nc));
+    // The hole list of a detection says the same.
+    let d = job.ok("detect_holes", json!({ "model": "part" }));
+    let group = d["groups"].as_array().expect("groups").iter().position(|g| g["holes"].as_array().expect("holes").iter().any(|h| (h["xy"][0].as_f64().expect("x") - X).abs() < 0.01)).expect("the group");
+    job.ok("detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Thread", "tool": "TM-0600-P125", "name": "Group" }] }));
+    assert!(job.held().is_empty(), "{:?}", job.held());
+    job.ok("detect_holes", json!({ "name": "Mill" }));
+    assert!(job.held().is_empty(), "{:?}", job.held());
+}
+
+#[test]
+fn the_same_program_on_the_modeled_thread_is_still_held() {
+    let mut job = Job::new();
+    job.op("Drill", "DR-0680", "Open");
+    job.op("Thread", "TM-0600-P125", "Mill");
+    assert_eq!(job.generate("Mill")["status"], json!("unsafe"));
+    let why = job.post("modeled").expect_err("held");
+    assert!(why.contains("gouge"), "{why}");
+    job.replace();
+    assert_ne!(job.ok("verify", json!({}))["ok"], json!(true), "the paths of the modeled thread are stale");
+    assert_eq!(job.generate("Mill")["status"], json!("ok"));
+    job.post("after").expect("replaced, it posts");
+    EditThreadCallouts::restore(&job.world, "part", &[job.m8]).expect("restored").run(&mut job.h, &job.world);
+    assert_eq!(job.generate("Mill")["status"], json!("unsafe"), "put back, it is held again");
+}
+
+#[test]
+fn a_tool_for_another_thread_is_held_by_name() {
+    let held = |patch: Value| {
+        let mut job = Job::new();
+        job.replace();
+        job.ok("edit_tool", json!({ "name": "TAP-M8", "patch": patch }));
+        job.op("Drill", "TAP-M8", "Tap");
+        job.generate("Tap");
+        (job.held().join("\n"), job.post("wrong"))
+    };
+    let (why, post) = held(json!({ "pitch": 1.0 }));
+    assert!(why.contains("Tap: cuts a 8.000 x 1.0000 mm right-hand thread") && why.contains("callout on 'part' is M8x1.25"), "{why}");
+    assert!(post.expect_err("held").contains("thread callout"));
+    assert!(held(json!({ "thread_hand": "left" })).0.contains("left-hand thread"));
+    assert!(held(json!({ "diameter": 8.1 })).0.contains("8.100"));
+    assert!(held(json!({ "pitch": 1.25 })).0.is_empty(), "the right tap is not held");
+}
+
+#[test]
+fn a_thread_mill_that_reads_the_bore_as_the_minor_is_held_by_name() {
+    let mut job = Job::new();
+    job.replace();
+    job.op("Thread", "TM-0600-P125", "Mill");
+    let hole = |r: f64| json!({ "name": "Mill", "params": { "holes": [{ "xy": [X, 12.0], "radius": r, "entry_z": 10.0, "floor_z": 0.0, "through": true }] } });
+    job.ok("edit_operation", hole(3.4));
+    let why = job.held().join("\n");
+    assert!(why.contains("cuts a 8.153 x 1.2500 mm"), "{why}");
+    job.ok("edit_operation", hole(3.3234375));
+    assert!(job.held().is_empty(), "{:?}", job.held());
+    job.ok("edit_operation", json!({ "name": "Mill", "params": { "hand": "left" } }));
+    assert!(job.held().join("\n").contains("left-hand"), "{:?}", job.held());
+    // Beside the thread, on the plain hole, the callout says nothing.
+    job.ok("edit_operation", json!({ "name": "Mill", "params": { "holes": [{ "xy": [58.0, 12.0], "radius": 3.4, "entry_z": 10.0, "floor_z": 0.0, "through": true }] } }));
+    assert!(job.held().is_empty(), "{:?}", job.held());
+}
