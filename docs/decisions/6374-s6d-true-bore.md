@@ -23,6 +23,20 @@
 5. **What states nothing.** A hole on two different callouts, a bore that is
    narrower than the minor circle, and an external thread.
 
+6. **The grant of the wall is for the cutting edge on the helix only.** Before,
+   the shank, the holder, a rapid and a straight feed passed in the wall below the
+   mouth, as far as the major circle. The mouth and the slot opening had this
+   limit already. With a stated bore of 9/16-12 UNC, a 2.5 mm shank beside a 4 mm
+   mill could stand 0.242 mm in the wall. This is stricter for each thread mill
+   operation, not for replaced threads only. Pins:
+   `the_shank_the_holder_a_rapid_and_a_straight_feed_in_the_wall_are_refused`,
+   `a_shank_inside_the_major_circle_of_a_coarse_thread_is_refused`.
+7. **The crest law takes the stated bore for the rim.** The bore of a coarse
+   thread stands further from the minor circle than the rim reading forgives
+   (0.153 mm for 9/16-12 UNC, limit 0.12 mm), so a correct thread was refused. No
+   limit is wider: the loop must stand on the stated bore within 0.01 mm. Pin:
+   `the_crest_region_takes_the_stated_bore_for_the_rim_of_the_hole`.
+
 **Not reached.** A through thread runs one pitch past the exit face. The law has
 no proof for that face (#7298), so the post stays held until that fix is on
 `main`. A thread that stops at the exit face (break-through 0) posts.
