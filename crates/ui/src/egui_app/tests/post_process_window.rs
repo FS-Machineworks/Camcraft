@@ -8,6 +8,8 @@ use super::*;
 use crate::egui_app::post_process_window::{IN_WINDOW, TITLE};
 use crate::state::SetupPage;
 
+mod library;
+
 type H = Harness<'static, ShellUi>;
 
 fn with_setup() -> H {

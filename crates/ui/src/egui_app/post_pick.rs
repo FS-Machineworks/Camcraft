@@ -59,12 +59,17 @@ thread_local! {
 }
 
 /// The post folder as last scanned (a test can set its own on its thread).
-pub(super) fn scan() -> FolderScan {
+pub(super) fn folder_scan() -> FolderScan {
     #[cfg(test)]
     if let Some(s) = SCAN_FOR_TEST.with(|s| s.borrow().clone()) {
         return s;
     }
-    with_session(posting::post_scan())
+    posting::post_scan()
+}
+
+/// The folder scan and the session's own posts: what the picker offers.
+pub(super) fn scan() -> FolderScan {
+    with_session(folder_scan())
 }
 
 /// #2950: the session's own posts (the browser's picks and drops) join
