@@ -10,7 +10,7 @@ use std::path::Path;
 use camcraft_app::commands::{History, ImportModel};
 use camcraft_app::mcp::{LiveGate, LiveOptions, answer_live, answer_live_with};
 use camcraft_app::modeled_threads::{self, Read};
-use camcraft_app::operation::{OpParams, SrcRef};
+use camcraft_app::operation::OpParams;
 use camcraft_app::thread_callouts_cmd::EditThreadCallouts;
 use camcraft_app::world::new_world;
 use camcraft_app::{model, thread_callout_ops};
@@ -198,54 +198,4 @@ fn a_thread_mill_that_reads_the_bore_as_the_minor_is_held_by_name() {
     // Beside the thread, on the plain hole, the callout says nothing.
     job.ok("edit_operation", json!({ "name": "Mill", "params": { "holes": [{ "xy": [42.0, 12.0], "radius": 3.4, "entry_z": 5.0, "floor_z": 0.0, "through": true }] } }));
     assert!(job.held().is_empty(), "{:?}", job.held());
-}
-
-/// The thread mill on the callout hole with `params` laid over it, and what the callout clause says.
-fn clause(params: Value) -> Vec<String> {
-    let mut job = Job::new();
-    job.replace();
-    job.op("Thread", "TM-0600-P125", "Mill");
-    job.ok("edit_operation", json!({ "name": "Mill", "params": params }));
-    thread_callout_ops::problems(&job.world)
-}
-
-#[test]
-fn a_thread_with_two_starts_or_another_form_is_held_though_its_size_fits() {
-    let two = clause(json!({ "thread_starts": 2 })).join("\n");
-    assert!(two.contains("a multi-start thread") && two.contains("M8x1.25"), "{two}");
-    // A 55 degree mill on the hole that gives it the 8 mm major diameter: only the form is wrong.
-    let mut job = Job::new();
-    job.replace();
-    job.ok("edit_tool", json!({ "name": "TM-0600-P125", "patch": { "thread_form": "whitworth55", "tip_angle": 55.0 } }));
-    job.op("Thread", "TM-0600-P125", "Mill");
-    let r = 4.0 - camcraft_app::machining2d::ThreadForm::Whitworth55.depth(1.25, false);
-    job.ok("edit_operation", json!({ "name": "Mill", "params": { "holes": [{ "xy": [X, 12.0], "radius": r, "entry_z": 5.0, "floor_z": 0.0, "through": true }] } }));
-    let form = thread_callout_ops::problems(&job.world).join("\n");
-    assert!(form.contains("another thread form"), "{form}");
-}
-
-#[test]
-fn a_hole_on_the_axis_above_or_below_the_thread_is_not_its_hole() {
-    let at = |entry: f64, floor: f64| clause(json!({ "holes": [{ "xy": [X, 12.0], "radius": 3.4, "entry_z": entry, "floor_z": floor, "through": true }] }));
-    assert_eq!(at(12.0, 5.0), Vec::<String>::new(), "it ends where the thread starts");
-    assert_eq!(at(0.0, -6.0), Vec::<String>::new(), "it starts where the thread ends");
-    assert_eq!(at(12.0, 4.0).len(), 1, "it shares 1 mm with the thread");
-}
-
-#[test]
-fn an_external_thread_is_not_the_thread_of_the_hole() {
-    let mut job = Job::new();
-    job.replace();
-    job.op("Thread", "TM-0600-P125", "Mill");
-    let hole = json!([{ "xy": [X, 12.0], "radius": 3.4, "entry_z": 5.0, "floor_z": 0.0, "through": true }]);
-    job.ok("edit_operation", json!({ "name": "Mill", "params": { "holes": hole } }));
-    assert_eq!(thread_callout_ops::problems(&job.world).len(), 1, "the internal thread is held");
-    job.ok("edit_operation", json!({ "name": "Mill", "params": { "external": true } }));
-    assert_eq!(thread_callout_ops::problems(&job.world), Vec::<String>::new());
-    // And the boss keeps its own radius.
-    let e = model::find_by_name(&job.world, "Mill").expect("the operation");
-    let mut params = model::operation_of(&job.world, &e).expect("the operation").params;
-    thread_callout_ops::take_thread_radii(&job.world, &SrcRef::Entity("part".to_owned()), None, &mut params);
-    let OpParams::Thread { holes, external: true, .. } = params else { panic!("an external Thread") };
-    assert_eq!(holes[0].radius, 3.4);
 }

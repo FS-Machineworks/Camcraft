@@ -224,3 +224,7 @@ fn mismatch(op: &str, cut: &Cut, c: &Placed) -> Option<String> {
         c.callout.label(),
     ))
 }
+
+#[cfg(test)]
+#[path = "thread_callout_ops_tests.rs"]
+mod tests;
