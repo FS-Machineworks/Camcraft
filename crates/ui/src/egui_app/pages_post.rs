@@ -26,9 +26,6 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
     // A shipped post says what it is; a file or a missing post says what the list calls it.
     let words = if choice.sel.is_some() { posting::post_label(&state.world) } else { choice.text };
     super::super::issues_card::separation_reason::post_row(ui, state, &words);
-    // #902: the unit the program is written in - the document's own.
-    super::super::post_options::units_row(ui, state, "Program units");
-    post_offer_banner(ui, state);
     let mut change = false;
     row(ui, "", |ui| {
         let r = button(ui, CHANGE).on_hover_text("Choose a post from the library");
@@ -41,6 +38,9 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
     if let Some(why) = &scan.problem {
         status_line(ui, &super::super::post_pick::folder_problem(why), StatusTone::Error);
     }
+    // #902: the unit the program is written in - the document's own.
+    super::super::post_options::units_row(ui, state, "Program units");
+    post_offer_banner(ui, state);
     // #110: post the program straight through - every operation keeps its
     // stop or trip home, the post leaves them all out. A command.
     let skip = posting::post_options(&state.world).skip_stops;
