@@ -14,6 +14,7 @@ use camcraft_tools::thread_table::{StdName, ThreadHand, ThreadSpec, find_std, mi
 use serde::{Deserialize, Serialize};
 
 use super::brep_faces_dto::BrepFacesDto;
+use super::{ProjectError, wire::corrupt};
 use super::entity::EntityDto;
 use super::file::PROJECT_VERSION;
 use super::manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
@@ -65,6 +66,17 @@ pub struct CalloutDto {
     /// "right" or "left".
     pub hand: String,
     pub tap_drill_mm: f64,
+}
+
+/// A fixture stands in the machine as its file shows it, so no row is a
+/// fixture with replaced threads: `add_fixture` refuses such a model, and a file
+/// that has one is refused.
+pub(super) fn validate(dto: &EntityDto) -> Result<(), ProjectError> {
+    let replaced = dto.modeled_threads.as_ref().is_some_and(|t| t.replaced.is_some());
+    if replaced && dto.fixture.is_some() {
+        return Err(corrupt(format!("'{}' is a fixture with replaced threads: a fixture keeps its modeled threads", dto.name)));
+    }
+    Ok(())
 }
 
 /// The callouts and the model before the first replacement.

@@ -10,6 +10,7 @@
 //! that fails a post-condition is refused, never returned.
 
 mod checks;
+mod crossing;
 mod earcut;
 mod fill;
 #[cfg(not(target_arch = "wasm32"))]
@@ -159,6 +160,8 @@ pub enum PlugCause {
     PostLocality,
     /// Post-condition: the bounding box moved.
     PostBounds,
+    /// Post-condition: a new facet crosses another face of the model.
+    PostCrossing,
     /// Post-condition: the volume change is outside its window.
     PostVolume { expected: f64, got: f64 },
 }
@@ -193,6 +196,7 @@ impl std::fmt::Display for PlugCause {
             PostRadius => write!(f, "replacement failed its check: radius"),
             PostLocality => write!(f, "replacement failed its check: locality"),
             PostBounds => write!(f, "replacement failed its check: bounds"),
+            PostCrossing => write!(f, "the bore would cross another face of the model"),
             PostVolume { expected, got } => {
                 write!(f, "replacement failed its check: volume change {got:.4} mm3, expected {expected:.4} mm3")
             }
@@ -218,6 +222,7 @@ impl PlugError {
 }
 
 pub use checks::{expected_volume_change, volume_window};
+pub use crossing::crossing;
 #[cfg(not(target_arch = "wasm32"))]
 pub use find::from_find;
 pub use found::from_found;
@@ -257,7 +262,8 @@ pub fn plug(original: &[Triangle], threads: &[PlugThread], opts: PlugOptions) ->
 }
 
 /// Run the post-conditions of `plug` on a result: closed, no vertex inside
-/// a bore, kept facets bit-identical, bounds held, volume in its window.
+/// a bore, kept facets bit-identical, bounds held, volume in its window, and no
+/// new facet through another face.
 pub fn verify(original: &[Triangle], threads: &[PlugThread], plugged: &Plugged, opts: PlugOptions) -> Result<(), PlugError> {
     let mut set: Vec<&PlugThread> = threads.iter().collect();
     set.sort_by_key(|t| t.id);
