@@ -6,7 +6,9 @@
 //! the generator cites (`machining2d::thread_mill`) read against our own
 //! solid law ([`super::solid`]).
 //!
-//! The grant is narrow on purpose. A hit is excused only when BOTH hold:
+//! The grant is narrow on purpose. It is the cutting edge's, on a cutting arc
+//! (a thread is milled on a helix): the shank, the holder, a rapid and a
+//! straight feed get none (#6374). A hit is excused only when BOTH hold:
 //! - the facet is the thread's own material: the hole's minor wall
 //!   (near-vertical, every vertex on the declared minor circle within
 //!   [`WALL_BAND`]), the face the hole opens through (a facet with a

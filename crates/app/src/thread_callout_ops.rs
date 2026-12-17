@@ -132,7 +132,7 @@ const MINOR_TOL_MM: f64 = 1e-6;
 /// The bores that stand under the holes of a Thread operation, as their
 /// callouts state them: for the solid law's thread grant only.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct ThreadWalls(Vec<(Hole, f64)>);
+pub struct ThreadWalls(pub(crate) Vec<(Hole, f64)>);
 
 impl ThreadWalls {
     /// The bore of each hole of an internal Thread operation that is the
@@ -145,6 +145,12 @@ impl ThreadWalls {
         let OpParams::Thread { holes, external: false, .. } = params else { return Self::default() };
         let callouts = placed_for(world, src, setup);
         Self(holes.iter().filter_map(|h| Some((*h, stated_bore(&callouts, h)?))).collect())
+    }
+
+    /// The bore that stands under `h`, for the region of the crest law.
+    #[must_use]
+    pub fn under(&self, h: &Hole) -> Option<f64> {
+        self.0.iter().find(|(o, _)| o.xy == h.xy && o.radius == h.radius).map(|(_, w)| *w)
     }
 
     /// `bores` with the stated bore on each one that is such a hole: the same

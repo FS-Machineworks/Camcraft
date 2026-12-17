@@ -128,3 +128,30 @@ fn the_path_is_the_same_with_and_without_the_stated_bore() {
     let blocking = |w: &[crate::verify::Warning]| w.iter().filter(|w| w.blocks_post()).count();
     assert!(blocking(&told) < blocking(&untold), "the mouth is proved on the bore: {told:?} / {untold:?}");
 }
+
+/// 9/16-12 UNC: the bore stands 0.153 mm outside the declared minor circle, past
+/// the 0.12 mm that the rim reading forgives. The stated bore is that rim.
+#[test]
+fn the_crest_region_takes_the_stated_bore_for_the_rim_of_the_hole() {
+    use super::super::material_source::disk_loop;
+    use crate::geo2d::{Loop, Region};
+    const UNC: (f64, f64, f64) = (5.998_1, 6.151_6, 7.143_75);
+    let h = hole(26.0, UNC.0);
+    let square = Loop::new([(0.0, -20.0), (52.0, -20.0), (52.0, 40.0), (0.0, 40.0)].map(|(x, y)| Point2::new(x, y)).to_vec()).expect("a loop");
+    let radii = |rim: Loop, walls: &ThreadWalls| -> Vec<f64> {
+        let region = Region::new(vec![square.clone(), rim]).expect("a region");
+        let out = super::major_rims(region, &[h], UNC.2 - UNC.0, walls).expect("rims");
+        let far = |l: &Loop| l.points().iter().map(|p| (p.x - 26.0).hypot(p.y - 12.0)).fold(0.0, f64::max);
+        let mut r: Vec<f64> = out.loops().iter().map(far).filter(|r| *r < 20.0).map(|r| (r * 1e3).round() / 1e3).collect();
+        r.sort_by(f64::total_cmp);
+        r
+    };
+    let bore = |r: f64| disk_loop(Point2::new(26.0, 12.0), r).expect("a rim");
+    let stated = ThreadWalls(vec![(h, UNC.1)]);
+    assert_eq!(radii(bore(UNC.1), &stated), [7.144], "the rim gives way to the declared major circle");
+    assert_eq!(radii(bore(UNC.1), &ThreadWalls::default()).len(), 2, "not stated, it stays a wall");
+    assert_eq!(radii(bore(UNC.1 + 0.02), &stated).len(), 2, "another bore stays a wall");
+    assert_eq!(radii(bore(UNC.1), &ThreadWalls(vec![(hole(10.0, UNC.0), UNC.1)])).len(), 2, "the bore of another hole");
+    // A rim 0.005 mm inside the stated bore moves the major circle in by as much.
+    assert_eq!(radii(bore(UNC.1 - 0.005), &stated), [7.139]);
+}

@@ -20,7 +20,13 @@ use super::*;
 /// held to the model's major circle, not its own. On a reduced-fidelity model the rim
 /// moves by exactly `depth` with no excess term: the containment solid law
 /// (whose allowance reads the excess) is the backstop there.
-pub(super) fn major_rims(region: Region, holes: &[Hole], depth: f64) -> Result<Region, GenError> {
+///
+/// A hole whose callout states its bore (#6374, `walls`) has its model rim on
+/// that bore, which can be further out than the band of `rim_is` (6.152 over
+/// 5.998 mm for 9/16-12 UNC). Such a loop gives way too, each vertex within the
+/// solid law's tessellation allowance of the bore. The major circle stays the
+/// declared one, moved in by as much as the loop stands inside the bore.
+pub(super) fn major_rims(region: Region, holes: &[Hole], depth: f64, walls: &crate::thread_callout_ops::ThreadWalls) -> Result<Region, GenError> {
     if holes.is_empty() {
         return Ok(region);
     }
@@ -32,7 +38,8 @@ pub(super) fn major_rims(region: Region, holes: &[Hole], depth: f64) -> Result<R
     for l in region.loops() {
         let mut theirs = false;
         for (k, h) in holes.iter().enumerate() {
-            if rim_is(l, *h) {
+            let bore = walls.under(h).filter(|w| stands_on(l, *h, *w));
+            if bore.is_some() || rim_is(l, *h) {
                 theirs = true;
                 // The loop's nearest point (a chord's middle), credited
                 // at most the solid law's tessellation allowance toward
@@ -41,6 +48,7 @@ pub(super) fn major_rims(region: Region, holes: &[Hole], depth: f64) -> Result<R
                 // stands (the same reading as `verify::thread_bore`).
                 let (edge, vertex) = loop_nearest(l, h.xy);
                 let near = edge + (vertex - edge).clamp(0.0, crate::verify::CHORD_CREDIT);
+                let near = bore.map_or(near, |w| h.radius + near - w);
                 if let Some(m) = minor.get_mut(k) {
                     *m = m.min(near);
                 }
@@ -54,6 +62,12 @@ pub(super) fn major_rims(region: Region, holes: &[Hole], depth: f64) -> Result<R
         loops.push(disk_loop(h.xy, r + depth)?);
     }
     Ok(Region::new(loops)?)
+}
+
+/// Whether `l` is the rim of a bore of radius `wall` about `h`.
+fn stands_on(l: &Loop, h: Hole, wall: f64) -> bool {
+    let pts = l.points();
+    pts.len() >= 8 && pts.iter().all(|p| ((p.x - h.xy.x).hypot(p.y - h.xy.y) - wall).abs() <= crate::verify::CHORD_CREDIT)
 }
 
 /// The plan distance from `c` to loop `l`'s nearest point - over its
