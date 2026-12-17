@@ -256,3 +256,28 @@ fn a_star_and_the_default_are_marks_not_commands() {
     assert!(view(&h).row(mill).is_some_and(|(_, r)| r.cells[5] == format!("{BUILT_IN} (default)")));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #6571: the post of the setup is one summary line on "This setup"; its
+/// "Change..." brings the Library page to the front with the setup's post
+/// picked, and queues no command. The picker, Refresh, Load and Built-in are
+/// not on the setup page any more.
+#[test]
+fn change_brings_the_library_page_to_the_front_and_the_picker_is_gone() {
+    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame_undrained, ShellUi::seeded());
+    h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    h.state_mut().state.drain_actions();
+    h.state_mut().state.open_post_window("Setup1");
+    h.run_steps(3);
+    let id = posting::post_name(&posting::post_of(&h.state().state.world)).expect("a default post").to_owned();
+    assert!(h.query_by_label(&format!("{id} (built-in)")).is_some(), "the line names the post");
+    for gone in ["Refresh", "Load post (.cps)", "Built-in", "Refresh post list"] {
+        assert!(h.query_by_role_and_label(Role::Button, gone).is_none(), "{gone} is a library action");
+    }
+    assert!(h.query_all_by(|n| n.role() == Role::ComboBox && n.label().as_deref() == Some("Post")).next().is_none(), "no post combo");
+    h.get_by_label("Change...").click();
+    h.run_steps(3);
+    assert_eq!(h.state().state.post_pane.page, crate::egui_app::machines_window::Page::Library);
+    assert_eq!(h.state().state.post_pane.selected.as_deref(), Some(id.as_str()), "the setup's post is picked");
+    assert!(h.query_by_role_and_label(Role::Button, "Use for Setup1").is_some());
+    assert_eq!(queue(&h), "[]");
+}
