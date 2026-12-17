@@ -145,7 +145,7 @@ fn a_callout_of_the_raw_stock_is_not_the_callout_of_the_part() {
 }
 
 /// A left-hand tap in a right-hand M8 on a plate that is tilted 0.05 degrees about the bottom of
-/// the hole: in the material the axis error is under 0.005 mm, whatever the R plane says.
+/// the hole: in the material the axis error is under 0.005 mm, whatever the R plane (the top_z of the operation) says.
 #[test]
 fn the_r_plane_does_not_hide_a_wrong_hand_tap_in_a_tilted_part() {
     for r_plane in [10.0, 125.0] {
@@ -155,7 +155,7 @@ fn the_r_plane_does_not_hide_a_wrong_hand_tap_in_a_tilted_part() {
         job.ok("edit_tool", json!({ "name": "TAP-M8", "patch": { "thread_hand": "left" } }));
         job.ok("add_operation", json!({ "kind": "Drill", "tool": "TAP-M8", "source": "part", "name": "Tap", "params": {
             "holes": [{ "xy": [X, 12.0], "radius": 3.4, "entry_z": 5.0, "floor_z": 0.0, "through": true }],
-            "top_z": 5.0, "bottom_z": 0.0, "clearance_z": r_plane + 5.0, "retract_z": r_plane } }));
+            "top_z": r_plane, "bottom_z": 0.0, "clearance_z": r_plane + 5.0 } }));
         let why = job.held().join("\n");
         assert!(why.contains("left-hand thread") && why.contains("is M8x1.25"), "R plane {r_plane}: {why}");
     }
