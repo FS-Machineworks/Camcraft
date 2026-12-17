@@ -23,6 +23,8 @@ struct Job {
     world: World,
     h: History,
     m8: u32,
+    /// Each row that `generate` has answered so far (it lists the new ones only).
+    rows: Vec<Value>,
 }
 
 impl Job {
@@ -35,7 +37,7 @@ impl Job {
         let e = model::find_by_name(&world, "part").expect("the model");
         let Read::Record { record, .. } = modeled_threads::read(&world, &e) else { panic!("a record") };
         let m8 = record.threads.iter().find(|t| (t.found.axis_origin[0] - X).abs() < 0.01).expect("the M8").id;
-        let mut job = Job { world, h, m8 };
+        let mut job = Job { world, h, m8, rows: Vec::new() };
         job.ok("set_stock", json!({ "box": { "dx": 70.0, "dy": 24.0, "dz": 10.0 }, "origin": [35.0, 12.0, 0.0] }));
         for tool in ["DR-0680", "TAP-M8", "TM-0600-P125"] {
             job.ok("add_tool", json!({ "catalog": tool }));
@@ -69,7 +71,9 @@ impl Job {
 
     fn generate(&mut self, name: &str) -> Value {
         let g = self.ok("generate", json!({}));
-        g["generated"].as_array().expect("rows").iter().find(|r| r["name"] == json!(name)).cloned().unwrap_or_else(|| panic!("no row {name}: {g}"))
+        self.rows.retain(|r| r["name"] != json!(name));
+        self.rows.extend(g["generated"].as_array().expect("rows").iter().cloned());
+        self.rows.iter().rev().find(|r| r["name"] == json!(name)).cloned().unwrap_or_else(|| panic!("no row {name}: {g}"))
     }
 
     /// The posted program, or why the post was refused.
@@ -157,8 +161,8 @@ fn a_tool_for_another_thread_is_held_by_name() {
         let mut job = Job::new();
         job.replace();
         job.ok("edit_tool", json!({ "name": "TAP-M8", "patch": patch }));
+        job.op("Drill", "DR-0680", "Open");
         job.op("Drill", "TAP-M8", "Tap");
-        job.generate("Tap");
         (job.held().join("\n"), job.post("wrong"))
     };
     let (why, post) = held(json!({ "pitch": 1.0 }));
