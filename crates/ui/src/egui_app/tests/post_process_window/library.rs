@@ -188,7 +188,7 @@ fn a_user_script_loads_or_is_refused_by_name() {
     h.state_mut().state.post_pane.selected = Some(id(&bad));
     h.run_steps(3);
     assert!(off(&h, "Use for Setup1"), "a refused script cannot be used");
-    assert!(h.query_by_label_contains("refused to load").is_some() || h.query_by_label_contains(REFUSED).is_some());
+    assert!(h.query_all_by_label_contains(REFUSED).count() >= 1, "the card and the row say {REFUSED}");
     h.state_mut().state.post_pane.selected = Some(id(&good));
     h.run_steps(3);
     h.get_by_role_and_label(Role::Button, "Use for Setup1").click();
