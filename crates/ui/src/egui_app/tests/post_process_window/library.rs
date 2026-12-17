@@ -16,6 +16,9 @@ use super::*;
 use crate::egui_app::post_process_window::library as lib;
 use crate::egui_app::post_process_window::rows::{BUILT_IN, MISSING, REFUSED, SERVES, SOURCES, USER_SCRIPT};
 
+#[path = "library/second_action.rs"]
+mod second_action;
+
 fn page_at(size: Vec2, undrained: bool) -> H {
     let mut sh = ShellUi::seeded();
     let build = Harness::builder().with_size(size).with_step_dt(1.0 / 60.0);
