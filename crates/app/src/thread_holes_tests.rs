@@ -8,7 +8,7 @@ use crate::modeled_threads::ModeledThread;
 use camcraft_geometry::thread_scan::{FoundThread, ScanHand};
 
 fn thread(id: u32, xy: Option<[f64; 2]>, z: Option<[f64; 2]>) -> ThreadAt {
-    ThreadAt { id, label: "M8x1.25".to_owned(), state: "not_replaceable", cause: String::new(), xy, z, major_mm: 8.17, minor_mm: 6.78 }
+    ThreadAt { id, label: "M8x1.25".to_owned(), state: "not_replaceable", cause: String::new(), xy, z, major_mm: 8.17, minor_mm: 6.78, replaced: false }
 }
 
 fn hole(x: f64, y: f64, floor_z: f64, entry_z: f64) -> Hole {
@@ -81,7 +81,7 @@ const IDENTITY: [f64; 4] = [0.0, 0.0, 0.0, 1.0];
 
 #[test]
 fn an_upright_axis_gives_its_position_and_extent_in_the_pose_frame() {
-    let t = at(&found([5.0, 6.0, 1.0], [0.0, 0.0, 1.0]), Point3::new(10.0, 20.0, 30.0), IDENTITY);
+    let t = at(&found([5.0, 6.0, 1.0], [0.0, 0.0, 1.0]), Point3::new(10.0, 20.0, 30.0), IDENTITY, false);
     assert_eq!(t.xy, Some([15.0, 26.0]));
     assert_eq!(t.z, Some([31.0, 46.0]));
     assert_eq!((t.label.as_str(), t.state), ("M8x1.25", "ready"));
@@ -89,13 +89,13 @@ fn an_upright_axis_gives_its_position_and_extent_in_the_pose_frame() {
 
 #[test]
 fn a_leaning_axis_gives_no_position() {
-    let t = at(&found([5.0, 6.0, 1.0], [0.0, 0.5, 0.866]), Point3::ZERO, IDENTITY);
+    let t = at(&found([5.0, 6.0, 1.0], [0.0, 0.5, 0.866]), Point3::ZERO, IDENTITY, false);
     assert_eq!((t.xy, t.z), (None, None));
 }
 
 #[test]
 fn a_downward_axis_gives_the_same_extent() {
-    let t = at(&found([5.0, 6.0, 15.0], [0.0, 0.0, -1.0]), Point3::ZERO, IDENTITY);
+    let t = at(&found([5.0, 6.0, 15.0], [0.0, 0.0, -1.0]), Point3::ZERO, IDENTITY, false);
     assert_eq!(t.z, Some([0.0, 15.0]));
 }
 
@@ -122,7 +122,7 @@ fn the_extent_slack_is_five_hundredths_of_a_millimetre() {
 
 #[test]
 fn a_small_lean_is_not_upright_and_a_tiny_one_is() {
-    let lean = |y: f64| at(&found([5.0, 6.0, 1.0], [0.0, y, 1.0]), Point3::ZERO, IDENTITY);
+    let lean = |y: f64| at(&found([5.0, 6.0, 1.0], [0.0, y, 1.0]), Point3::ZERO, IDENTITY, false);
     assert_eq!(lean(0.05).xy, None, "about 3 degrees: no axial hole holds it");
     assert!(lean(0.0005).xy.is_some(), "a rounding lean stays upright");
 }

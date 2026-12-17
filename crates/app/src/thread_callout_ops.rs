@@ -13,6 +13,8 @@
 //! Provenance: our own rules over `thread_callouts`; ISO 724 basic minor
 //! diameter from `camcraft_tools::thread_table`. No vendor material consulted.
 
+use std::collections::HashMap;
+
 use camcraft_tools::thread_mill as form;
 use camcraft_tools::thread_table::{ThreadHand, basic_minor};
 use flecs_ecs::prelude::{Entity, World};
@@ -161,15 +163,11 @@ fn cuts(tool: &Tool, params: &OpParams) -> Vec<Cut> {
     }
 }
 
-/// The post clause: each program operation that cuts another thread than the
-/// callout of the hole says.
-#[must_use]
-pub fn problems(world: &World) -> Vec<String> {
-    let Ok(ops) = crate::posting::program_ops(world) else {
-        return Vec::new(); // an unreadable list is named by the gate itself
-    };
-    let mut out = Vec::new();
-    for (name, e) in ops {
+/// Each cut of a callout by a program operation: the operation, the cut and
+/// the callout.
+fn each_cut(world: &World, mut see: impl FnMut(&str, &Cut, &Placed)) {
+    // An unreadable operation list is named by the gate itself.
+    for (name, e) in crate::posting::program_ops(world).unwrap_or_default() {
         let Some(op) = model::operation_of(world, &e) else { continue };
         let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else { continue };
         let cuts = cuts(&tool, &op.params);
@@ -178,9 +176,32 @@ pub fn problems(world: &World) -> Vec<String> {
         }
         let callouts = placed_for(world, &op.src, op.setup.as_deref());
         for cut in &cuts {
-            out.extend(callouts.iter().filter(|c| c.holds(cut.a, cut.b)).filter_map(|c| mismatch(&name, cut, c)));
+            callouts.iter().filter(|c| c.holds(cut.a, cut.b)).for_each(|c| see(&name, cut, c));
         }
     }
+}
+
+/// The program operations that cut the thread of each callout of `model`.
+#[must_use]
+pub fn cut_by(world: &World, model: &str) -> HashMap<u32, Vec<String>> {
+    let mut out: HashMap<u32, Vec<String>> = HashMap::new();
+    each_cut(world, |op, cut, c| {
+        if c.model == model && mismatch(op, cut, c).is_none() {
+            let ops = out.entry(c.callout.id).or_default();
+            if !ops.iter().any(|o| o == op) {
+                ops.push(op.to_owned());
+            }
+        }
+    });
+    out
+}
+
+/// The post clause: each program operation that cuts another thread than the
+/// callout of the hole says.
+#[must_use]
+pub fn problems(world: &World) -> Vec<String> {
+    let mut out = Vec::new();
+    each_cut(world, |op, cut, c| out.extend(mismatch(op, cut, c)));
     out
 }
 

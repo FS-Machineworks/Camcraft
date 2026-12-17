@@ -22,7 +22,7 @@ use crate::script::Env;
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "detect_threads",
-    description: "Scan the STEP text of a model for modeled internal threads again, and store the result as the record that list_threads and detect_holes read. Use it for a STEP model with no record (a project saved before the scan existed). The scan reads the model's own STEP text at the facet budget of the model. The record lands only when the facets of that read are exactly the facets of the model. It changes no facet and replaces nothing. The answer is the list_threads readout. One undo step; undo puts the earlier record, or none, back. Refused by name: an unknown model, a name that is not a model, a model with no STEP text. Also refused: a STEP text that no longer reads (for example a file with no length unit, which an import took from a units setting). Also refused: a model whose facets differ from its STEP text (it was repaired or changed: import the file again).",
+    description: "Scan the STEP text of a model for modeled internal threads again, and store the result as the record that list_threads and detect_holes read. Use it for a STEP model with no record (a project saved before the scan existed). The scan reads the model's own STEP text at the facet budget of the model. The record lands only when the facets of that read are exactly the facets of the model. It changes no facet and replaces nothing. The answer is the list_threads readout. One undo step; undo puts the earlier record, or none, back. Refused by name: an unknown model, a name that is not a model, a model with no STEP text. Also refused: a STEP text that no longer reads (for example a file with no length unit, which an import took from a units setting). Also refused: a model whose facets differ from its STEP text (it was repaired or changed: import the file again), and a model with replaced threads (restore_threads first).",
     schema: s_detect_threads,
     run: detect_threads,
 }];
@@ -39,7 +39,7 @@ fn rescan(env: &Env, name: &str) -> Result<Arc<ThreadRecord>, String> {
         return Err(format!("detect_threads: {name:?} is not a model"));
     }
     if modeled_threads::raw(&env.world, &entity).is_some_and(|t| t.replaced.is_some()) {
-        return Err(format!("detect_threads: {name:?} has replaced modeled threads: restore them before a new scan"));
+        return Err(format!("detect_threads: {name:?} has replaced modeled threads: put them back with restore_threads before a new scan"));
     }
     let text = crate::step_source::of(&env.world, &entity)
         .ok_or_else(|| format!("detect_threads: {name:?} has no STEP text: only a STEP model is scanned for modeled threads"))?;
@@ -63,5 +63,5 @@ fn detect_threads(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
     let cmd = DetectThreads::new(&env.world, name, record).map_err(cmd_err)?;
     cmd.run(&mut env.history, &env.world);
     let entity = model::find_by_name(&env.world, name).ok_or_else(|| format!("detect_threads: no model named {name:?}"))?;
-    Ok(super::thread_tools::readout(name, &modeled_threads::read(&env.world, &entity)))
+    Ok(super::thread_tools::readout(&env.world, name, &modeled_threads::read(&env.world, &entity)))
 }
