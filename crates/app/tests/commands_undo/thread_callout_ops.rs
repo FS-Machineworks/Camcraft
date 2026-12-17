@@ -150,7 +150,7 @@ fn the_same_program_on_the_modeled_thread_is_still_held() {
     job.replace();
     assert_ne!(job.ok("verify", json!({}))["ok"], json!(true), "the paths of the modeled thread are stale");
     // Regenerated on the bore, the program is held as well (see the test above): the replacement opens no way past a check.
-    job.generate("Mill");
+    let _ = job.call("generate", json!({})); // refused at generation or blocked by a finding
     job.post("after").expect_err("a replaced thread loosens no law");
     EditThreadCallouts::restore(&job.world, "part", &[job.m8]).expect("restored").run(&mut job.h, &job.world);
     // Put back, the modeled thread refuses the program again: at generation or by a blocking finding.
