@@ -264,12 +264,12 @@ fn a_generated_rotary_parallel_takes_its_leads_and_verify_finds_nothing_new() {
     let (a, b) = (&on.path.moves, &off.path.moves);
     let same = |i: usize, j: usize| b.get(j).is_some_and(|m| m.to == a[i].to && m.kind == a[i].kind);
     let (mut map, mut j) = (vec![None; a.len()], 0usize);
-    for i in 0..a.len() {
+    for (i, slot) in map.iter_mut().enumerate() {
         if !same(i, j) && same(i, j + 1) {
             j += 1;
         }
         if same(i, j) {
-            map[i] = Some(j);
+            *slot = Some(j);
             j += 1;
         }
     }
