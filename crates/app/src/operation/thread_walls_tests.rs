@@ -116,6 +116,7 @@ fn the_path_is_the_same_with_and_without_the_stated_bore() {
         call("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name }));
         call("add_picked_hole", json!({ "name": name, "at": [26.0 + BORE, 12.0, 2.5] }));
     }
+    call("generate", json!({})); // the thread mill needs the drill ahead of it
     let op = model::operation_of(&world, &model::find_by_name(&world, "Mill").expect("the operation")).expect("the operation");
     let with = collect_job(&world, &op, "Mill").expect("a job");
     let mut without = collect_job(&world, &op, "Mill").expect("a job");

@@ -77,3 +77,16 @@ fn a_hole_stands_on_the_thread_only_where_they_share_a_length() {
     assert!(!holds(26.0, 0.0, -6.0), "it starts where the thread ends");
     assert!(!holds(26.2, 5.0, 0.0), "off the axis");
 }
+
+#[test]
+fn a_bore_is_stated_only_where_every_callout_of_the_hole_agrees() {
+    let h = Hole { xy: Point2::new(26.0, 12.0), radius: basic_minor(&M8) / 2.0, entry_z: 12.0, floor_z: 0.0, through: true, stepped: false };
+    let second = |tap_drill_mm: f64, spec: ThreadSpec| Placed { bottom: 7.0, top: 12.0, callout: ThreadCallout { id: 1, spec, tap_drill_mm }, ..m8() };
+    assert_eq!(stated_bore(&[m8()], &h), Some(3.4));
+    assert_eq!(stated_bore(&[m8(), second(6.8, M8)], &h), Some(3.4));
+    assert_eq!(stated_bore(&[m8(), second(6.9, M8)], &h), None, "two bores");
+    assert_eq!(stated_bore(&[m8(), second(6.8, ThreadSpec { hand: ThreadHand::Left, ..M8 })], &h), None, "two threads");
+    // A bore inside the minor circle of its thread is not stated.
+    let narrow = Placed { callout: ThreadCallout { id: 0, spec: M8, tap_drill_mm: 6.6 }, ..m8() };
+    assert_eq!(stated_bore(&[narrow], &h), None);
+}

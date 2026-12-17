@@ -158,6 +158,7 @@ fn the_same_program_on_the_modeled_thread_is_still_held() {
     assert!(why.contains("gouge") || why.contains("finish surface"), "{why}");
     job.replace();
     assert_ne!(job.ok("verify", json!({}))["ok"], json!(true), "the paths of the modeled thread are stale");
+    let _ = job.call("generate", json!({})); // the program on the bore
     EditThreadCallouts::restore(&job.world, "part", &[job.m8]).expect("restored").run(&mut job.h, &job.world);
     // Put back, the modeled thread refuses the program again: at generation or by a blocking finding.
     let (failed, body) = job.call("generate", json!({}));

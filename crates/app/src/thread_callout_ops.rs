@@ -141,15 +141,7 @@ impl ThreadWalls {
     pub fn of(world: &World, src: &SrcRef, setup: Option<&str>, params: &OpParams) -> Self {
         let OpParams::Thread { holes, external: false, .. } = params else { return Self::default() };
         let callouts = placed_for(world, src, setup);
-        let wall = |h: &Hole| {
-            let (a, b) = ends(h);
-            let mut on = callouts.iter().filter(|c| c.holds(a, b)).map(|c| &c.callout);
-            let first = on.next()?;
-            let wall = first.tap_drill_mm / 2.0;
-            let fits = (h.radius - basic_minor(&first.spec) / 2.0).abs() <= MINOR_TOL_MM && wall >= h.radius;
-            (fits && on.all(|c| c.spec == first.spec && c.tap_drill_mm == first.tap_drill_mm)).then_some((*h, wall))
-        };
-        Self(holes.iter().filter_map(wall).collect())
+        Self(holes.iter().filter_map(|h| Some((*h, stated_bore(&callouts, h)?))).collect())
     }
 
     /// `bores` with the stated bore on each one that is such a hole: the same
@@ -162,6 +154,16 @@ impl ThreadWalls {
         }
         bores
     }
+}
+
+/// The radius of the bore that `callouts` state under the thread hole `h`.
+fn stated_bore(callouts: &[Placed], h: &Hole) -> Option<f64> {
+    let (a, b) = ends(h);
+    let mut on = callouts.iter().filter(|c| c.holds(a, b)).map(|c| &c.callout);
+    let first = on.next()?;
+    let bore = first.tap_drill_mm / 2.0;
+    let fits = (h.radius - basic_minor(&first.spec) / 2.0).abs() <= MINOR_TOL_MM && bore >= h.radius;
+    (fits && on.all(|c| c.spec == first.spec && c.tap_drill_mm == first.tap_drill_mm)).then_some(bore)
 }
 
 /// The thread that an operation cuts in one hole.
