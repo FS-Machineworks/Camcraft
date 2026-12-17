@@ -31,6 +31,9 @@
    operation, not for replaced threads only. Pins:
    `the_shank_the_holder_a_rapid_and_a_straight_feed_in_the_wall_are_refused`,
    `a_shank_inside_the_major_circle_of_a_coarse_thread_is_refused`.
+   A saved path keeps the verdict it was made with. Each internal thread
+   operation therefore reads stale one time, and the shipped hole-work example
+   has its new stamp. Pin: `only_an_internal_thread_is_stamped_again`.
 7. **The crest law takes the stated bore for the rim.** The bore of a coarse
    thread stands further from the minor circle than the rim reading forgives
    (0.153 mm for 9/16-12 UNC, limit 0.12 mm), so a correct thread was refused. No
