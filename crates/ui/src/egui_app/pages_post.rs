@@ -6,7 +6,7 @@
 //! material involved.
 
 use super::*;
-use solidcraft_ui_kit::{StatusTone, row, status_line, value_row};
+use solidcraft_ui_kit::{StatusTone, row, status_line};
 
 use super::super::layout::{button, checkbox};
 
