@@ -281,3 +281,18 @@ fn change_brings_the_library_page_to_the_front_and_the_picker_is_gone() {
     assert!(h.query_by_role_and_label(Role::Button, "Use for Setup1").is_some());
     assert_eq!(queue(&h), "[]");
 }
+
+/// The Output row of the setup page queues `SetPerOpOutput`, as the old row did.
+#[test]
+fn the_output_row_queues_the_per_operation_choice() {
+    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame_undrained, ShellUi::seeded());
+    h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    h.state_mut().state.drain_actions();
+    h.state_mut().state.open_post_window("Setup1");
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::ComboBox, "Output").click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "One file per operation").click();
+    h.run_steps(3);
+    assert_eq!(queue(&h), format!("{:?}", [CommandKind::SetPerOpOutput(true)]));
+}
