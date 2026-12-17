@@ -10,7 +10,7 @@ use std::path::Path;
 use camcraft_app::commands::{History, ImportModel};
 use camcraft_app::mcp::{LiveGate, LiveOptions, answer_live, answer_live_with};
 use camcraft_app::modeled_threads::{self, Read};
-use camcraft_app::operation::OpParams;
+use camcraft_app::operation::{OpParams, SrcRef};
 use camcraft_app::thread_callouts_cmd::EditThreadCallouts;
 use camcraft_app::world::new_world;
 use camcraft_app::{model, thread_callout_ops};
@@ -133,6 +133,13 @@ fn a_thread_mill_on_a_replaced_thread_takes_the_nominal_size_and_stays_under_the
     let why = job.post("mill").expect_err("the gouge law holds the post");
     assert!(why.contains("cuts past the finish surface"), "{why}");
     assert!(job.held().is_empty(), "the callout clause has nothing to say about the nominal size: {:?}", job.held());
+    // A boss on the same axis keeps its own radius.
+    let mut boss = model::operation_of(&job.world, &e).expect("the operation").params;
+    let OpParams::Thread { holes, external, .. } = &mut boss else { panic!("a Thread") };
+    (holes[0].radius, *external) = (12.0, true);
+    thread_callout_ops::take_thread_radii(&job.world, &SrcRef::Entity("part".to_owned()), None, &mut boss);
+    let OpParams::Thread { holes, .. } = &boss else { panic!("a Thread") };
+    assert_eq!(holes[0].radius, 12.0);
     // The hole list of a detection says the same.
     let d = job.ok("detect_holes", json!({ "model": "part" }));
     let group = d["groups"].as_array().expect("groups").iter().position(|g| g["holes"].as_array().expect("holes").iter().any(|h| (h["xy"][0].as_f64().expect("x") - X).abs() < 0.01)).expect("the group");

@@ -7,7 +7,7 @@ use crate::machining2d::ThreadPasses;
 use crate::operation::Height;
 use camcraft_tools::thread_table::ThreadSpec;
 
-const M8: ThreadSpec = ThreadSpec { major_mm: 8.0, pitch_mm: 1.25, hand: ThreadHand::Right };
+const M8: ThreadSpec = ThreadSpec { major_mm: 8.0, pitch_mm: 1.25, hand: ThreadHand::Right, name: None };
 
 /// The M8x1.25 of a 5 mm plate at (26, 12).
 fn m8() -> Placed {
