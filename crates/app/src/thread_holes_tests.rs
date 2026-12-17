@@ -130,9 +130,9 @@ fn a_small_lean_is_not_upright_and_a_tiny_one_is() {
 #[test]
 fn the_pose_rotation_turns_the_axis_position_and_the_extent() {
     let s = std::f64::consts::FRAC_1_SQRT_2;
-    let turned = at(&found([5.0, 6.0, 1.0], [0.0, 0.0, 1.0]), Point3::ZERO, [0.0, 0.0, s, s]);
+    let turned = at(&found([5.0, 6.0, 1.0], [0.0, 0.0, 1.0]), Point3::ZERO, [0.0, 0.0, s, s], false);
     assert!(near(turned.xy, [-6.0, 5.0]), "a quarter turn about Z: {:?}", turned.xy);
-    let flipped = at(&found([5.0, 6.0, 1.0], [0.0, 0.0, 1.0]), Point3::new(10.0, 20.0, 30.0), [1.0, 0.0, 0.0, 0.0]);
+    let flipped = at(&found([5.0, 6.0, 1.0], [0.0, 0.0, 1.0]), Point3::new(10.0, 20.0, 30.0), [1.0, 0.0, 0.0, 0.0], false);
     assert!(near(flipped.xy, [15.0, 14.0]), "{:?}", flipped.xy);
     let z = flipped.z.expect("upright");
     assert!((z[0] - 14.0).abs() < 1e-9 && (z[1] - 29.0).abs() < 1e-9, "turned upside down: {z:?}");
