@@ -2,14 +2,18 @@
 
 **Decided.**
 
-1. **A thread mill cuts the nominal size.** A Thread operation gets its major
+1. **A thread mill is given the nominal size.** A Thread operation gets its major
    diameter from its hole: the hole radius plus the thread depth. On a tap-drill
    bore that is too large: 8.153 mm for M8x1.25 on 6.8 mm. Detect holes and the
    hole pick now give a Thread operation the basic minor radius (D1 / 2, ISO 724)
    for each hole that stands on a thread callout. The crests move in, never out.
    No gouge or collision check changes. Pin:
-   `a_thread_mill_on_a_replaced_thread_cuts_the_nominal_major_diameter`, on the
-   posted arcs.
+   `a_thread_mill_on_a_replaced_thread_takes_the_nominal_size_and_stays_under_the_gouge_law`.
+   **Not reached:** on the test plate the solid law does not yet grant that mill
+   its cut past the bore (the gouge law reads "cuts past the finish surface" and
+   blocks the post). It blocks a plain 6.8 mm hole of the plate once, too. This
+   slice does not lift that: the result is a refusal, never a path. A later slice
+   must find why the wall of the bore is not read as a round wall.
 2. **The post is held when an operation cuts another thread.** For each tap and
    each thread mill on the axis of a callout, the major diameter (0.02 mm), the
    pitch (0.001 mm), the hand, the thread form and the number of starts must be
