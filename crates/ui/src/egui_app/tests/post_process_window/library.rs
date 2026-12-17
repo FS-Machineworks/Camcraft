@@ -14,7 +14,7 @@ use egui_kittest::kittest::NodeT;
 use super::super::machines_pane::click_steps;
 use super::*;
 use crate::egui_app::post_process_window::library as lib;
-use crate::egui_app::post_process_window::rows::{BUILT_IN, MISSING, REFUSED, SOURCES, USER_SCRIPT};
+use crate::egui_app::post_process_window::rows::{BUILT_IN, MISSING, REFUSED, SERVES, SOURCES, USER_SCRIPT};
 
 fn page_at(size: Vec2, undrained: bool) -> H {
     let mut sh = ShellUi::seeded();
@@ -123,6 +123,23 @@ fn a_state_is_one_of_four_true_words_and_nothing_says_ready_or_proven() {
     assert!(SOURCES.contains(&"Favourites"));
 }
 
+#[test]
+fn serves_uses_machine_kind_labels_in_the_table_and_detail() {
+    let mut h = page_at(Vec2::new(1366.0, 768.0), false);
+    let wire = posting::agie::POST;
+    let rows = view(&h);
+    for (post, words) in [(wire, "wire EDM"), ("Fanuc", "milling, mill-turning")] {
+        assert_eq!(rows.row(post).map(|(_, r)| r.cells[SERVES].as_str()), Some(words));
+    }
+    click_post(&mut h, wire);
+    let wire_labels = |h: &H| h.query_all_by_label("wire EDM").count();
+    let before = wire_labels(&h);
+    assert!(before > 0, "the table shows the wire EDM capability");
+    h.get_by_role_and_label(Role::Button, "Capabilities").click();
+    h.run_steps(3);
+    assert!(wire_labels(&h) > before, "the capabilities card also says wire EDM");
+}
+
 /// "Use for" and a double click queue the command that the picker queued.
 #[test]
 fn use_for_and_a_double_click_queue_the_one_command_of_the_old_picker() {
@@ -149,8 +166,7 @@ fn a_post_for_another_kind_is_named_and_cannot_be_used() {
     h.state_mut().state.pending.clear();
     click_post(&mut h, other);
     assert!(off(&h, "Use for Setup1"));
-    let why = format!("Does not serve {} machines", Kind::Mill.word());
-    assert!(h.query_by_label_contains(&why).is_some(), "the card names why");
+    assert!(h.query_by_label_contains("Does not serve milling machines").is_some(), "the card names why");
     double_click(&mut h, other);
     assert_eq!(queue(&h), "[]", "a double click on it queues nothing");
 }

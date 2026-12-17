@@ -39,7 +39,7 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
         status_line(ui, &super::super::post_pick::folder_problem(why), StatusTone::Error);
     }
     // #902: the unit the program is written in - the document's own.
-    super::super::post_options::units_row(ui, state, "Program units");
+    super::super::post_options::program_units_row(ui, state);
     post_offer_banner(ui, state);
     // #110: post the program straight through - every operation keeps its
     // stop or trip home, the post leaves them all out. A command.

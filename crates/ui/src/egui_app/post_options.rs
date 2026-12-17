@@ -15,7 +15,7 @@ use camcraft_app::schema::{EndUnits, PostOptions, PostRef, ThreadingOutput};
 use camcraft_app::units::Unit;
 use egui::Ui;
 
-use solidcraft_ui_kit::{StatusTone, row, status_line};
+use solidcraft_ui_kit::{StatusTone, row, status_line, with_row_label_tooltip};
 
 use super::layout::{Look, Seg, button, checkbox, choice_line, kit_choice, kit_segments};
 
@@ -29,11 +29,9 @@ const COMBO_W: f32 = 140.0;
 pub(super) fn explain_switch(ui: &mut Ui, state: &mut State) {
     let now = posting::post_options(&state.world);
     let mut want = now.explain;
-    let label = "Explain G-code (add a comment to each block)";
-    let response = super::layout::check_row(ui, label, &mut want);
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), want, label));
-    super::layout::hint(ui, "Add a comment to each block with Explain G-code. The program gets longer.");
-    super::layout::consequence(ui, "The program gets longer.");
+    checkbox(ui, &mut want, "Explain G-code (add a comment to each block)")
+        .on_hover_text("Add a comment to each block with Explain G-code. The program gets longer.");
+    super::layout::consequence_wide(ui, "The program gets longer.");
     if want != now.explain {
         state.pending.push_back(CommandKind::SetPostOptions(PostOptions { explain: want, ..now }));
     }
@@ -172,14 +170,25 @@ pub(super) fn wcs_rotation_picker(ui: &mut Ui, state: &mut State) {
 /// writes (G21 / G20, Heidenhain G71 / G70, 840D G710 / G700). A click
 /// queues the undoable `SetUnits`; there is no mirror to keep in step.
 pub(super) fn units_row(ui: &mut Ui, state: &mut State, label: &str) {
-    let mut u = state.units();
     choice_line(ui, true, |ui| {
         ui.label(label).on_hover_text(UNITS_HINT);
-        let opts = [Seg::new(Unit::Millimeters, Unit::Millimeters.label()), Seg::new(Unit::Inches, Unit::Inches.label())];
-        if kit_segments(ui, label, &mut u, &opts, Look::Inline) {
-            state.pending.push_back(CommandKind::SetUnits(u));
-        }
+        units_segments(ui, state, label);
     });
+}
+
+pub(super) fn program_units_row(ui: &mut Ui, state: &mut State) {
+    let label = "Program units";
+    with_row_label_tooltip(ui, UNITS_HINT, |ui| {
+        row(ui, label, |ui| units_segments(ui, state, label));
+    });
+}
+
+fn units_segments(ui: &mut Ui, state: &mut State, label: &str) {
+    let mut u = state.units();
+    let opts = [Seg::new(Unit::Millimeters, Unit::Millimeters.label()), Seg::new(Unit::Inches, Unit::Inches.label())];
+    if kit_segments(ui, label, &mut u, &opts, Look::Inline) {
+        state.pending.push_back(CommandKind::SetUnits(u));
+    }
 }
 
 const UNITS_HINT: &str = "the document's unit: every number shown, and the unit every post writes the program in (G21 mm / G20 inch, or the control's own word) - the machine file does not choose it";

@@ -78,7 +78,7 @@ fn blocked(e: &PostEntry, row: &Row, state: &State) -> Option<Cow<'static, str>>
         return Some(Cow::Borrowed("It is this setup's post already"));
     }
     let kind = machine::kind_of(&state.world);
-    (e.serves_kind(kind) == Some(false)).then(|| Cow::Owned(format!("Does not serve {} machines", kind.word())))
+    (e.serves_kind(kind) == Some(false)).then(|| Cow::Owned(format!("Does not serve {} machines", kind.label())))
 }
 
 /// The row of the selected post in `view`, with its entry.

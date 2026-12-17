@@ -4,6 +4,9 @@
 //! Properties holds no post control; a close queues nothing.
 //! Provenance: our own window law.
 
+use egui::accesskit::Role;
+
+use super::structural::{at, painted};
 use super::*;
 use crate::egui_app::post_process_window::{IN_WINDOW, TITLE};
 use crate::state::SetupPage;
@@ -13,7 +16,11 @@ mod library;
 type H = Harness<'static, ShellUi>;
 
 fn with_setup() -> H {
-    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::seeded());
+    with_setup_at(Vec2::new(1280.0, 720.0))
+}
+
+fn with_setup_at(size: Vec2) -> H {
+    let mut h = Harness::builder().with_size(size).build_ui_state(frame, ShellUi::seeded());
     h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     h.run_steps(2);
     h
@@ -101,4 +108,44 @@ fn layout_window_post_setup() {
     // #3996: the Agie inspection section is Agie-only; this setup mounts no Agie machine.
     assert!(h.query_by_label_contains("Agie nominal inspection").is_none(), "no Agie section on a non-Agie setup");
     super::fit_rule::assert_reachable(&mut h, "Post process window", room, &["Change...", "Skip pauses and homes"]);
+    assert_setup_columns();
+}
+
+/// A taller window exposes the whole form without a scroll between each pair
+/// of rows. The control edges come from AccessKit, independent of text padding.
+fn assert_setup_columns() {
+    let mut h = with_setup_at(Vec2::new(1280.0, 1100.0));
+    h.state_mut().state.open_post_window("Setup1");
+    h.run_steps(6);
+    let rect = |role, name| h.get_by_role_and_label(role, name).rect();
+    let text = painted(&h);
+    let label_x = at(&text, "Program units").x;
+    let field_x = rect(Role::Button, "Change...").left();
+    let same_edge = |name, left: f32, expected: f32| {
+        assert!((left - expected).abs() <= 1.0, "{name}: left edge {left} differs from {expected}");
+    };
+    assert!(field_x > label_x);
+    let post = camcraft_app::posting::post_label(&h.state().state.world);
+    same_edge("Post", rect(Role::Label, &post).left(), field_x);
+    for (label, role, name) in [
+        ("Program units", Role::Button, "Millimeters"),
+        ("Output", Role::ComboBox, "Output"),
+        ("Program number", Role::TextInput, "Program number"),
+        ("Program comment", Role::TextInput, "Program comment"),
+        ("End in", Role::ComboBox, "End in"),
+        ("Between setups", Role::ComboBox, "Between setups"),
+        ("WCS rotation", Role::ComboBox, "WCS rotation"),
+    ] {
+        same_edge(label, at(&text, label).x, label_x);
+        same_edge(name, rect(role, name).left(), field_x);
+    }
+    let explain = "Explain G-code (add a comment to each block)";
+    let checkbox_x = rect(Role::CheckBox, "Skip pauses and homes").left();
+    for name in [explain, "Smoothing per operation"] {
+        same_edge(name, rect(Role::CheckBox, name).left(), checkbox_x);
+    }
+    let hint = at(&text, "The program gets longer.");
+    assert!(hint.x >= checkbox_x - 1.0 && hint.x < field_x, "hint is under the Explain row");
+    assert!(hint.y >= rect(Role::CheckBox, explain).bottom());
+    assert!(hint.y < rect(Role::TextInput, "Program number").top());
 }

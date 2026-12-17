@@ -10,6 +10,7 @@
 
 use std::sync::Arc;
 
+use camcraft_app::machine::Kind;
 use camcraft_app::post_library::{PostEntry, PostSource};
 use camcraft_app::prefs::LibraryPrefs;
 use camcraft_app::schema::PostRef;
@@ -194,7 +195,8 @@ fn build(list: &[PostEntry], used: &[(String, String)], browse: &Browse, marks: 
             continue;
         }
         let row = row(e, missing, favorite, used, marks);
-        let text = [row.cells[NAME].as_str(), &row.cells[SERVES], &row.cells[EXT], &row.cells[STATE], &e.description].join("\n");
+        let declared = e.serves.as_deref().unwrap_or_default().join(", ");
+        let text = [row.cells[NAME].as_str(), &row.cells[SERVES], &declared, &row.cells[EXT], &row.cells[STATE], &e.description].join("\n");
         if matches(&text.to_lowercase(), &query) {
             rows.push((slot_of(&e.source), row));
         }
@@ -229,7 +231,11 @@ fn row(e: &PostEntry, missing: bool, favorite: bool, used: &[(String, String)], 
     let word = state_word(e, missing);
     let state = if default { format!("{word} (default)") } else { word.to_owned() };
     let serves = match &e.serves {
-        Some(kinds) if !kinds.is_empty() => kinds.join(", "),
+        Some(kinds) if !kinds.is_empty() => kinds
+            .iter()
+            .map(|word| Kind::from_word(word).map_or(word.as_str(), |kind| kind.label()))
+            .collect::<Vec<_>>()
+            .join(", "),
         _ if e.source == PostSource::Builtin && !missing => builtin_serves(&e.id),
         _ => String::new(),
     };
@@ -253,7 +259,6 @@ fn row(e: &PostEntry, missing: bool, favorite: bool, used: &[(String, String)], 
 
 /// The kinds that the registry lets a shipped post serve, in words.
 fn builtin_serves(name: &str) -> String {
-    use camcraft_app::machine::Kind;
     let all = [Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::Plasma, Kind::Waterjet, Kind::Laser, Kind::WireEdm, Kind::SinkerEdm];
-    all.iter().filter(|k| posting::post_serves(name, **k)).map(|k| k.word()).collect::<Vec<_>>().join(", ")
+    all.into_iter().filter(|k| posting::post_serves(name, *k)).map(Kind::label).collect::<Vec<_>>().join(", ")
 }

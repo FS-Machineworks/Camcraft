@@ -69,6 +69,8 @@ pub struct Row {
     pub from: String,
     /// "vendor · kind · units · control", each where the file states it.
     pub about: String,
+    /// The display wording of the Kind property, when recognized.
+    pub kind_label: Option<String>,
     /// The validation line.
     pub verdict: String,
 }
@@ -239,7 +241,17 @@ fn row(index: usize, e: &MachineEntry, in_use: bool, marks: &LibraryPrefs) -> Ro
         in_use,
         from: e.source.label(),
         about: about.join(" · "),
+        kind_label: stated(e, "Kind").and_then(kind_label),
         verdict: verdict(e),
+    }
+}
+
+fn kind_label(value: &str) -> Option<String> {
+    let inferred = " (inferred from the axes)";
+    if let Some(word) = value.strip_suffix(inferred) {
+        Kind::from_word(word).map(|kind| format!("{}{inferred}", kind.label()))
+    } else {
+        Kind::from_word(value).map(|kind| kind.label().to_owned())
     }
 }
 
