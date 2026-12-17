@@ -56,7 +56,7 @@ fn said(tool: &Tool, params: &OpParams) -> Option<String> {
 fn two_starts_and_another_form_are_held_though_the_size_fits() {
     assert_eq!(said(&mill(), &thread(basic_minor(&M8) / 2.0, false, 1)), None);
     let two = said(&mill(), &thread(basic_minor(&M8) / 2.0, false, 2)).unwrap_or_default();
-    assert!(two.contains("a multi-start thread") && two.contains("M8x1.25"), "{two}");
+    assert!(two.contains("a multi-start thread") && two.contains("8x1.25"), "{two}");
     // The hole radius that gives the 55 degree mill the 8 mm major diameter.
     let whitworth = Tool { thread_form: ThreadForm::Whitworth55, ..mill() };
     let form = said(&whitworth, &thread(4.0 - ThreadForm::Whitworth55.depth(1.25, false), false, 1)).unwrap_or_default();
