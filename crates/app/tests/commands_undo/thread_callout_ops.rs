@@ -8,7 +8,7 @@
 use std::path::Path;
 
 use camcraft_app::commands::{History, ImportModel};
-use camcraft_app::mcp::answer_live;
+use camcraft_app::mcp::{LiveGate, LiveOptions, answer_live, answer_live_with};
 use camcraft_app::modeled_threads::{self, Read};
 use camcraft_app::operation::OpParams;
 use camcraft_app::thread_callouts_cmd::EditThreadCallouts;
@@ -80,7 +80,12 @@ impl Job {
     fn post(&mut self, tag: &str) -> Result<String, String> {
         let out = std::env::temp_dir().join(format!("camcraft-6374-{tag}-{}.nc", std::process::id()));
         let _ = std::fs::remove_file(&out);
-        let (failed, body) = self.call("post", json!({ "output": out.display().to_string(), "post": "Haas" }));
+        let args = json!({ "output": out.display().to_string(), "post": "Haas" });
+        let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "post", "arguments": args.clone() } });
+        let options = LiveOptions { gate: LiveGate::allow_once("post", args), ..LiveOptions::default() };
+        let reply: Value = serde_json::from_str(&answer_live_with(&self.world, &mut self.h, None, &line.to_string(), &options).reply.expect("a reply")).expect("json");
+        let failed = reply["result"]["isError"].as_bool().unwrap_or(true);
+        let body = if failed { reply["result"]["content"][0]["text"].clone() } else { reply["result"]["structuredContent"].clone() };
         if failed {
             assert!(!out.exists(), "a refused post writes nothing");
             return Err(body.to_string());
@@ -116,7 +121,7 @@ fn a_drill_and_a_tap_on_a_replaced_thread_post() {
     job.op("Drill", "DR-0680", "Open");
     job.op("Drill", "TAP-M8", "Tap");
     assert_eq!(job.generate("Open")["status"], json!("ok"));
-    assert_eq!(job.generate("Tap")["status"], json!("ok"));
+    assert!(job.held().is_empty(), "{:?}", job.held());
     let nc = job.post("tap").expect("the program posts");
     assert!(nc.contains("G84"), "a rigid tap: {nc}");
 }
@@ -130,7 +135,8 @@ fn a_thread_mill_on_a_replaced_thread_cuts_the_nominal_major_diameter() {
     let e = model::find_by_name(&job.world, "Mill").expect("the operation");
     let OpParams::Thread { holes, .. } = model::operation_of(&job.world, &e).expect("the operation").params else { panic!("a Thread") };
     assert!((holes[0].radius - (8.0 - 1.0825 * 1.25) / 2.0).abs() < 1e-9, "the basic minor radius, not the bore: {}", holes[0].radius);
-    assert_eq!(job.generate("Mill")["status"], json!("ok"));
+    let row = job.generate("Mill");
+    assert_eq!(row["status"], json!("ok"), "{row}");
     let nc = job.post("mill").expect("the program posts");
     // A 6 mm mill whose centre runs 1 mm off the axis cuts 8 mm.
     assert!((orbit(&nc) - 1.0).abs() < 0.002, "orbit {}: {nc}", orbit(&nc));
@@ -153,7 +159,8 @@ fn the_same_program_on_the_modeled_thread_is_still_held() {
     assert!(why.contains("gouge"), "{why}");
     job.replace();
     assert_ne!(job.ok("verify", json!({}))["ok"], json!(true), "the paths of the modeled thread are stale");
-    assert_eq!(job.generate("Mill")["status"], json!("ok"));
+    let row = job.generate("Mill");
+    assert_eq!(row["status"], json!("ok"), "{row}");
     job.post("after").expect("replaced, it posts");
     EditThreadCallouts::restore(&job.world, "part", &[job.m8]).expect("restored").run(&mut job.h, &job.world);
     assert_eq!(job.generate("Mill")["status"], json!("unsafe"), "put back, it is held again");
@@ -171,7 +178,8 @@ fn a_tool_for_another_thread_is_held_by_name() {
     };
     let (why, post) = held(json!({ "pitch": 1.0 }));
     assert!(why.contains("Tap: cuts a 8.000 x 1.0000 mm right-hand thread") && why.contains("callout on 'part' is M8x1.25"), "{why}");
-    assert!(post.expect_err("held").contains("thread callout"));
+    let post = post.expect_err("held");
+    assert!(post.contains("thread callout"), "{post}");
     assert!(held(json!({ "thread_hand": "left" })).0.contains("left-hand thread"));
     assert!(held(json!({ "diameter": 8.1 })).0.contains("8.100"));
     assert!(held(json!({ "pitch": 1.25 })).0.is_empty(), "the right tap is not held");
@@ -181,6 +189,7 @@ fn a_tool_for_another_thread_is_held_by_name() {
 fn a_thread_mill_that_reads_the_bore_as_the_minor_is_held_by_name() {
     let mut job = Job::new();
     job.replace();
+    job.op("Drill", "DR-0680", "Open");
     job.op("Thread", "TM-0600-P125", "Mill");
     let hole = |r: f64| json!({ "name": "Mill", "params": { "holes": [{ "xy": [X, 12.0], "radius": r, "entry_z": 10.0, "floor_z": 0.0, "through": true }] } });
     job.ok("edit_operation", hole(3.4));
