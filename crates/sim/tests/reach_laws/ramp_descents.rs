@@ -12,6 +12,7 @@
 use std::f64::consts::TAU;
 
 use camcraft_sim::cl::{Move, MoveKind};
+use camcraft_sim::stock_sim::Dexel;
 use camcraft_sim::verify::{Mode, Warning};
 
 use super::ramp_limit::{block, judge, judge_on, mill, mv, pocketed, ramps};
@@ -121,4 +122,44 @@ fn the_program_ahead_acquits_short_feeds_only_where_it_cleared_the_stock() {
     // they do on the one ramp.
     let w = judged(-2.0);
     assert!((deepest(&w) - 3.0).abs() < 1e-9, "{}", deepest(&w));
+}
+
+/// The stock the prior op left: its pocket floor at `floor`, and one
+/// strip of the raw stock top (Z 0) standing at the columns whose
+/// centre is near X -4.875, behind an entry at X 0.
+fn ridged(floor: f64) -> Dexel {
+    let mut d = match Dexel::block(-40.0, -40.0, 40.0, 40.0, 0.0, 0.25) {
+        Ok(d) => d,
+        Err(e) => panic!("block: {e:?}"),
+    };
+    for iy in 0..d.ny {
+        for ix in 0..d.nx {
+            let c = d.center(ix, iy);
+            if !(c.x > -5.0 && c.x < -4.75) && let Some(k) = d.col(c) {
+                d.lower(k, floor);
+            }
+        }
+    }
+    d
+}
+
+#[test]
+fn the_program_ahead_acquits_a_ramp_that_starts_below_a_prior_ridge() {
+    // The prior op cut its pocket to Z -4 and left one strip of the raw
+    // stock top at Z 0 behind the entry. This ramp starts at Z -3,
+    // below that ridge: the re-read caps its bite at the descent's
+    // start, as the law caps its own, so the strip reads as the side
+    // cut above the start and the bite stays at 0. The finding goes.
+    // Without the cap the strip would stand above the cutter at the
+    // first station (Z 0 over Z -3) and count as stock to take, and
+    // the finding would stay named.
+    let ramp = mv(MoveKind::Feed, (0.0, 0.0, -3.0), (0.5, 0.0, -3.1));
+    // 0.1 down over 0.5 is 11.31 deg, past the 5 deg limit: on this op's
+    // own rest, the raw stock, the law names it at its 0.1 mm bite.
+    let found = judge(vec![ramp], Some(5.0));
+    let r = ramps(&found);
+    assert_eq!(r.len(), 1, "{found:?}");
+    assert!((r[0].3 - 0.1).abs() < 1e-9, "{}", r[0].3);
+    let w = judge_on(vec![ramp], &mill(0.0), &block(), Mode::Area, Some(5.0), Some(&ridged(-4.0)));
+    assert!(ramps(&w).is_empty(), "{w:?}");
 }
