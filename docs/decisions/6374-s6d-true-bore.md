@@ -53,3 +53,20 @@ no proof for that face (#7298), so the post stays held until that fix is on
   and can disagree with the model.
 
 **Cost to change.** One field of the law and one small type of the job.
+
+## #6374 - the stated bore turns with the hole in a WCS yaw
+
+**Decided.** The rims of a thread mill read the stated bores turned by the same
+carry that turns the holes of the job. Before, a 90 degree yaw moved the hole to
+a new place and left the bore at the old one, so a 9/16-12 rim was not found.
+
+**Why.** The match is by place. The setup frame and the generation frame must not
+be mixed in it. The check of the solid law runs in the setup frame, and keeps
+the bores as they were.
+
+**Known limit.** The general wall allowance of the solid law (up to about 0.02 mm:
+the inset of a vertex, the widening of an arc and the tolerance) also excuses a
+shank in the wall of a bore with a stated radius. The thread grant of this change
+needs a cutting arc; the older allowance does not. It is a rule of `main` and the
+same for each hole, so it is not changed here. A shank that is 0.02 mm in the wall
+is judged by the check against uncut stock only.
