@@ -152,3 +152,19 @@ fn an_incomplete_scan_makes_every_find_not_replaceable() {
     let (_, cause) = own.state_cause(false, Some("a solid is over the face budget"));
     assert_eq!(cause, "cut by another feature", "the cause of the find itself comes first");
 }
+
+#[test]
+fn a_find_without_profile_widths_or_in_a_fixture_is_not_replaceable_for_a_reason() {
+    use crate::thread_callouts::replace_blocker;
+    let t = found([5.0, 6.0, 1.0], [0.0, 0.0, 1.0]);
+    assert_eq!(replace_blocker(&t, true, None, false), None);
+    assert!(replace_blocker(&t, true, None, true).is_some_and(|w| w.contains("fixture")));
+    // An older record has no profile: replace_threads would refuse it, so the readout says so.
+    let edits: [fn(&mut FoundThread); 3] = [|f| f.root_width_mm = None, |f| f.crest_width_mm = None, |f| f.pitch_mm = None];
+    for clear in edits {
+        let mut old = found([5.0, 6.0, 1.0], [0.0, 0.0, 1.0]);
+        clear(&mut old.found);
+        let old = ModeledThread::new(old.id, old.found);
+        assert!(replace_blocker(&old, true, None, false).is_some(), "{:?}", old.found);
+    }
+}

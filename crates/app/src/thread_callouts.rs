@@ -188,6 +188,23 @@ pub fn callout_of(thread: &ModeledThread, ranges_valid: bool, incomplete: Option
     }
 }
 
+/// Why a find that has a callout still cannot be replaced: the record has no
+/// thread profile (an older record: scan again), or the model is a fixture.
+/// The replacement and the readouts share it.
+#[must_use]
+pub fn replace_blocker(thread: &ModeledThread, ranges_valid: bool, incomplete: Option<&str>, fixture: bool) -> Option<String> {
+    let f = &thread.found;
+    if let Err(why) = callout_of(thread, ranges_valid, incomplete) {
+        Some(why)
+    } else if fixture {
+        Some("a fixture keeps its modeled threads: only a part model can have them replaced".to_owned())
+    } else if f.pitch_mm.is_none() || f.root_width_mm.is_none() || f.crest_width_mm.is_none() {
+        Some("its thread profile is not in the record; run detect_threads, then try again".to_owned())
+    } else {
+        None
+    }
+}
+
 fn hint(e: &thread_plug::PlugError) -> String {
     match e.cause {
         thread_plug::PlugCause::ProfileUnread => "its thread profile is not in the record; run detect_threads, then try again".to_owned(),
