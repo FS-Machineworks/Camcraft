@@ -24,19 +24,22 @@ read for Flow's leads, as #7506's decision proposed. Stacked on #7506.
    generic params patch; `null` turns the lead off. The page reuses
    Guided's `pass_lead_editor` on the Lead in / Lead out tab (armed by its
    checkbox, 2 mm seed).
-2. **The shank column is read for every rotary lead.** Before this part,
+2. **Rotary Flow reads the real tool's column.** Before this part,
    `prove_path` and the lead's own proof read only the swept ball. A
    radial plunge rides its own column, which those reads cover; a lead
    stands beside it, so a face that overhangs the lead (a flange, a lug,
    a plate over the ground beyond the band's end) could reach the shank
-   with no read seeing it. Guided took the column read in #7506 behind a
-   flag (`LeadRead::column`, `Leads::with_column`). Rotary Flow now takes
-   it too. Both kinds read it, so the flag is gone: `plan_in` / `plan_out`
-   always call `rotary_lead::column`. This is a safety gain only. It can
-   only refuse a lead, and a refused lead keeps today's plunge or lift
-   with a note naming the pass ("Rotary Flow: pass 1 of band 1 keeps its
-   plunge - the tangential lead-in is not written: the shank above it
-   comes ... - a face overhangs the lead").
+   or the holder with no read seeing it. #7506 reads the column for
+   Guided with the real tool body (`rotary_lead::Body::of`: the ball up
+   the flutes, then `shank_d / 2`, then `holder_d / 2` above the shank
+   length). Flow now takes the same read: `ld.with_column(Body::of(p.tool))`
+   in `rotary_flow`. The call stands below `prev_dir` and away from the
+   `Leads::new` line, which #7385 and #7510 both edit. This is a safety
+   gain only. It can only refuse a lead, and a refused lead keeps
+   today's plunge or lift with a note naming the pass and the band part
+   ("Rotary Flow: pass 1 of band 1 keeps its plunge - the tangential
+   lead-in is not written: the shank above it comes ... inside its 3.000
+   mm radius - a face overhangs the lead").
 3. **Where Flow takes a lead** is unchanged from #6770. A lead is
    written wherever a Lift hop joins a pass: the opening, each Lift link
    in a band, the clearance hop between bands, a Spiral or Spiral-lap
@@ -63,8 +66,7 @@ read for Flow's leads, as #7506's decision proposed. Stacked on #7506.
 The user asked for the lead to be reachable on Rotary Flow (#6762). The
 kernel has carried the lead since #6770. Guided's plumbing is the shape
 reviewers have already read, so Flow takes it unchanged. The column
-read was proposed for this part in #7506. Removing the flag is simpler
-than keeping a flag that is set on every caller.
+read was proposed for this part in #7506.
 
 **Dropped**
 
@@ -78,13 +80,15 @@ than keeping a flag that is set on every caller.
 **Cost of a change later**
 
 Another lead kind is one `RotaryLead` arm and one `RotaryLeadDto` tag,
-shared by both kinds. A per-kind opt-out of the column read would bring
-back one field on `LeadRead`.
+shared by both kinds. Dropping the column read for Flow is one line.
 
 **Pins**
 
-- `camcraft-motion` `rotary_flow::lead`: the shank-overhang plate (the
-  column refuses, the ball read passes, the plunge stays). The full
+- `camcraft-motion` `rotary_flow::lead`: a plate over the lead that
+  only the tool's column meets (the column refuses, the ball read
+  passes, the plunge stays), and a 6 mm shank over the 2 mm ball under
+  a plate that the plain ball's lead clears (the shank is refused by
+  name). The full
   spiral band takes one lead-in and one lead-out. #6770's five are kept:
   tangency and held pose, the hop fit, the ball gouge, the door, and off
   having no note.

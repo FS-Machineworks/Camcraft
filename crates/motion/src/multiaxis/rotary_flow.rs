@@ -285,6 +285,9 @@ pub fn rotary_flow_over(
     let mut opened = false;
     let mut prev_last: Option<Point3> = None;
     let mut prev_dir: Option<(f64, f64)> = None;
+    // #6762 part 1b: each lead also reads the real tool's column - the
+    // ball, the shank and the holder above it - as Rotary Guided's do.
+    ld = ld.with_column(super::rotary_lead::Body::of(p.tool));
     for k in 0..tracks.len() - 1 {
         ld.band(k + 1);
         let a = &tracks[k];
