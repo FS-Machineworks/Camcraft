@@ -60,4 +60,6 @@ pub(super) fn write(world: &World, setup: Option<&str>, params: &OpParams, h: &m
     // #5837: the 3D Finish links read the prior stock; only 3D Finish
     // caches read Stale once. Last, where `stamp_full` wrote it.
     super::super::finish_links::write(params, h);
+    // #6374: a thread milled in a hole was judged with a grant for its shank.
+    super::super::thread_rims::write_stamp(params, h);
 }

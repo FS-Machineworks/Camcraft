@@ -155,3 +155,30 @@ fn the_crest_region_takes_the_stated_bore_for_the_rim_of_the_hole() {
     // A rim 0.005 mm inside the stated bore moves the major circle in by as much.
     assert_eq!(radii(bore(UNC.1 - 0.005), &stated), [7.139]);
 }
+
+/// A cache that was judged with the wider grant reads Stale. The shipped example
+/// carries the stamp of the stricter law, so it opens with its path.
+#[test]
+fn only_an_internal_thread_is_stamped_again() {
+    let digest = |p: &OpParams| {
+        let mut h = std::hash::DefaultHasher::new();
+        super::write_stamp(p, &mut h);
+        std::hash::Hasher::finish(&h)
+    };
+    let none = std::hash::Hasher::finish(&std::hash::DefaultHasher::new());
+    let inside = thread(vec![hole(26.0, MINOR)]);
+    let mut boss = inside.clone();
+    if let OpParams::Thread { external, .. } = &mut boss {
+        *external = true;
+    }
+    assert_ne!(digest(&inside), none);
+    assert_eq!(digest(&boss), none);
+    assert_eq!(digest(&crate::operation::seed_params(crate::operation::OpType::Drill.ordinal())), none);
+    let world = new_world();
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/catalog/2d/hole-work/hole-work.camproj");
+    crate::project::load_noted(&world, &path).expect("the example opens");
+    let e = model::find_by_name(&world, "Thread").expect("the thread");
+    let op = model::operation_of(&world, &e).expect("the operation");
+    let now = crate::operation::op_stamp(&world, &op, "Thread");
+    assert_eq!(crate::operation::status_of(&world, &e), crate::operation::OpStatus::Ok, "the stamp now is {now:?}");
+}
