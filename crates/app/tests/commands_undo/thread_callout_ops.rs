@@ -176,6 +176,8 @@ fn a_tool_for_another_thread_is_held_by_name() {
     assert!(held(json!({ "thread_hand": "left" })).0.contains("left-hand thread"));
     assert!(held(json!({ "diameter": 8.1 })).0.contains("8.100"));
     assert!(held(json!({ "pitch": 1.25 })).0.is_empty(), "the right tap is not held");
+    assert!(held(json!({ "pitch": 1.3 })).0.contains("1.3000"), "a pitch 0.05 mm off is another thread");
+    assert!(held(json!({ "pitch": 1.2505 })).0.is_empty(), "the round-off of a tool record is not");
 }
 
 #[test]
