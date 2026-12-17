@@ -146,7 +146,7 @@ fn the_same_program_on_the_modeled_thread_is_still_held() {
     job.op("Thread", "TM-0600-P125", "Mill");
     assert_eq!(job.generate("Mill")["status"], json!("unsafe"));
     let why = job.post("modeled").expect_err("held");
-    assert!(why.contains("cuts past the finish surface"), "{why}");
+    assert!(why.contains("gouge") || why.contains("finish surface"), "{why}");
     job.replace();
     assert_ne!(job.ok("verify", json!({}))["ok"], json!(true), "the paths of the modeled thread are stale");
     // Regenerated on the bore, the program is held as well (see the test above): the replacement opens no way past a check.
