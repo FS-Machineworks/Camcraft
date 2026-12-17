@@ -90,7 +90,10 @@ fn a_replaced_thread_is_a_bore_at_the_tap_drill_size_and_one_undo_step() {
     let (world, mut h) = import(PLATE);
     let (before, rev, text) = (facets(&world), model::rev_of(&world, &part(&world)), step_source::of(&world, &part(&world)));
     let ids = [at(&world, 10.0), at(&world, 26.0)];
+    let sig = model::geometry_signature(&world, &part(&world));
     replace(&world, &mut h, &ids);
+    // A path made before the replacement is signed on the old facets: it must read as stale.
+    assert_ne!(model::geometry_signature(&world, &part(&world)), sig, "the stamp of every operation on the model moves");
     let after = facets(&world);
     assert!((bore_at(&after, 10.0) - 2.5).abs() < 1e-6, "M6x1 is drilled 5.0: {}", bore_at(&after, 10.0));
     assert!((bore_at(&after, 26.0) - 3.4).abs() < 1e-6, "M8x1.25 is drilled 6.8: {}", bore_at(&after, 26.0));
@@ -113,6 +116,7 @@ fn a_replaced_thread_is_a_bore_at_the_tap_drill_size_and_one_undo_step() {
     assert!(h.undo(&world), "one undo step");
     assert_eq!((bits(&facets(&world)), model::rev_of(&world, &part(&world))), (bits(&before), rev));
     assert!(labels(&world).is_empty() && brep_faces::of(&world, &part(&world)).is_some());
+    assert_eq!(model::geometry_signature(&world, &part(&world)), sig, "undo gives the old stamp back");
     assert!(h.redo(&world));
     assert_eq!(bits(&facets(&world)), built);
 }
