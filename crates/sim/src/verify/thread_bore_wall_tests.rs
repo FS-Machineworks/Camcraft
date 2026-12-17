@@ -123,6 +123,21 @@ fn a_bore_that_is_not_the_stated_one_is_refused() {
 }
 
 #[test]
+fn a_coarse_wall_moves_the_cap_in_by_its_dip() {
+    // One side of 24 on the bore dips 0.029 mm inside it; 0.01 mm of that is tessellation.
+    let a = std::f64::consts::TAU / 24.0;
+    let p = |k: f64, z: f64| Point3::new(WALL * (a * k).cos(), WALL * (a * k).sin(), z);
+    let side = Triangle::new(p(0.0, 2.0), p(1.0, 2.0), p(1.0, 8.0));
+    let dip = WALL * (1.0 - (a / 2.0).cos());
+    let at = thread().reach(&side).unwrap_or(f64::NAN);
+    assert!((at - (MINOR - dip + CHORD_CREDIT)).abs() < 1e-9, "{at}");
+    let tip = |reach: f64| Point3::new(reach - MILL, 0.0, 3.0);
+    let cap = MAJOR - dip + CHORD_CREDIT + 0.01;
+    assert!(excused(&[thread()], &side, tip(cap - 1e-6), tip(cap - 1e-6), MILL, 0.01));
+    assert!(!excused(&[thread()], &side, tip(cap + 1e-6), tip(cap + 1e-6), MILL, 0.01));
+}
+
+#[test]
 fn a_thread_too_wide_for_the_bore_or_off_its_centre_is_refused() {
     let wide = ThreadBore { minor: 3.45, major: 3.45 + MAJOR - MINOR, ..thread() };
     assert!(!wide.valid(), "a bore inside the minor circle of its thread");
