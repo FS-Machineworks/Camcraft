@@ -11,6 +11,7 @@ pub(super) fn checked_input(m: &Value) -> Result<Cow<'_, Value>, String> {
     // states only this key stays raw, so lathe.mch does not gain the
     // mirrored name, spindle cap or coolant (#6321).
     installation::g_code_system(m)?;
+    installation::pallet_changer(m)?;
     let has_facts = installation::FACT_KEYS
         .iter()
         .any(|key| m.pointer(key).is_some_and(|v| !v.is_null()));
@@ -77,9 +78,9 @@ pub(super) fn mirror(m: &Machine, out: &mut Map<String, Value>) {
     if let Some(b) = m.spindle_orientation {
         out.entry("spindle").or_insert_with(|| json!({}))["orientation"] = json!(b);
     }
-    // #5556: pallet changer capability; absent when false.
+    // #5556: pallet changer capability; absent when false. One key.
     if m.pallet_changer {
-        out.insert("pallet_changer".into(), json!(true));
+        out.entry("general").or_insert_with(|| json!({}))["pallet_changer"] = json!(true);
     }
 }
 
@@ -138,12 +139,10 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
     if let Some(control) = m.pointer("/controller/haas_control").filter(|v| !v.is_null()) {
         props["haasControl"] = control.clone();
     }
-    if let Some(pc) = m
-        .get("pallet_changer")
-        .or_else(|| m.pointer("/general/pallet_changer"))
-        .and_then(Value::as_bool)
-    {
-        props["palletChanger"] = serde_json::json!(pc);
+    // #5556: the one key, general.pallet_changer. checked_input already
+    // refused a top-level key and a value that is not true or false.
+    if matches!(installation::pallet_changer(m), Ok(true)) {
+        props["palletChanger"] = serde_json::json!(true);
     }
     if let Some(system) = m.pointer("/controller/g_code_system").filter(|v| !v.is_null()) {
         props["gCodeSystem"] = system.clone();
