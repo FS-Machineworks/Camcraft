@@ -3,8 +3,8 @@
 //! first replacement; a thread that is not certain is refused by name; the
 //! project file keeps the way back.
 //! Provenance: our own pins over `testdata/models/plate/thread_plate.step`,
-//! our own plate with four through holes: M6x1 (x 10), M8x1.25 (x 26),
-//! M8x1.25 left-hand (x 42) and a plain 6.8 mm hole (x 58).
+//! our own 5 mm plate with three through holes: M6x1 (x 10), M8x1.25 (x 26)
+//! and a plain 6.8 mm hole (x 42).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -77,12 +77,12 @@ fn labels(world: &World) -> Vec<String> {
 }
 
 #[test]
-fn the_plate_holds_two_certain_threads_and_a_left_hand_one() {
+fn the_plate_holds_two_certain_threads() {
     let (world, _) = import(PLATE);
     let rec = record(&world);
     let mut got: Vec<(i64, &str, &str)> = rec.threads.iter().map(|t| (t.found.axis_origin[0].round() as i64, t.label.as_str(), t.state())).collect();
     got.sort_unstable();
-    assert_eq!(got, [(10, "M6x1", "ready"), (26, "M8x1.25", "ready"), (42, "M8x1.25 LH", "left_hand")]);
+    assert_eq!(got, [(10, "M6x1", "ready"), (26, "M8x1.25", "ready")]);
 }
 
 #[test]
@@ -97,21 +97,11 @@ fn a_replaced_thread_is_a_bore_at_the_tap_drill_size_and_one_undo_step() {
     let after = facets(&world);
     assert!((bore_at(&after, 10.0) - 2.5).abs() < 1e-6, "M6x1 is drilled 5.0: {}", bore_at(&after, 10.0));
     assert!((bore_at(&after, 26.0) - 3.4).abs() < 1e-6, "M8x1.25 is drilled 6.8: {}", bore_at(&after, 26.0));
-    assert!((bore_at(&after, 58.0) - 3.4).abs() < 0.01, "the plain hole stays");
+    assert!((bore_at(&after, 42.0) - 3.4).abs() < 0.01, "the plain hole stays");
     assert_eq!(labels(&world), ["M6x1", "M8x1.25"]);
     assert_eq!(step_source::of(&world, &part(&world)), text, "the STEP text stays");
     assert!(brep_faces::of(&world, &part(&world)).is_none(), "the face table described the thread");
     assert!(thread_callouts::problems(&world).is_empty());
-    // The thread that stays is still found, with its own facets.
-    let (rec, left) = (record(&world), at(&world, 42.0));
-    let find = &rec.threads.iter().find(|t| t.id == left).expect("the left-hand thread").found;
-    for i in find.thread_facets.iter().cloned().flatten() {
-        let t = after[i];
-        for p in [t.a, t.b, t.c] {
-            let r = (p.x - 42.0).hypot(p.y - 12.0);
-            assert!(r > find.minor_mm / 2.0 - 0.02 && r < find.major_mm / 2.0 + 0.02, "facet {i} is on the thread: {r}");
-        }
-    }
     let built = bits(&after);
     assert!(h.undo(&world), "one undo step");
     assert_eq!((bits(&facets(&world)), model::rev_of(&world, &part(&world))), (bits(&before), rev));
@@ -119,6 +109,23 @@ fn a_replaced_thread_is_a_bore_at_the_tap_drill_size_and_one_undo_step() {
     assert_eq!(model::geometry_signature(&world, &part(&world)), sig, "undo gives the old stamp back");
     assert!(h.redo(&world));
     assert_eq!(bits(&facets(&world)), built);
+}
+
+#[test]
+fn the_thread_that_stays_keeps_its_own_facets() {
+    let (world, mut h) = import(PLATE);
+    let m8 = at(&world, 26.0);
+    replace(&world, &mut h, &[m8]);
+    let (rec, after, m6) = (record(&world), facets(&world), at(&world, 10.0));
+    let find = &rec.threads.iter().find(|t| t.id == m6).expect("the M6").found;
+    assert!(!find.thread_facets.is_empty());
+    for i in find.thread_facets.iter().cloned().flatten() {
+        let t = after[i];
+        for p in [t.a, t.b, t.c] {
+            let r = (p.x - 10.0).hypot(p.y - 12.0);
+            assert!(r > find.minor_mm / 2.0 - 0.02 && r < find.major_mm / 2.0 + 0.02, "facet {i} is on the thread: {r}");
+        }
+    }
 }
 
 #[test]
@@ -148,8 +155,8 @@ fn refused(world: &World, ids: &[u32]) -> String {
 
 #[test]
 fn a_thread_that_is_not_certain_is_refused_by_name_and_takes_the_others_with_it() {
-    let (world, mut h) = import(PLATE);
-    let (m6, left) = (at(&world, 10.0), at(&world, 42.0));
+    let (world, left) = with_find(|f| f.hand = Some(camcraft_geometry::thread_scan::ScanHand::Left));
+    let (mut h, m6) = (History::default(), at(&world, 10.0));
     let why = refused(&world, &[m6, left]);
     assert!(why.contains("M8x1.25 LH") && why.contains("left-hand"), "{why}");
     assert!(refused(&world, &[]).contains("no thread is named"));

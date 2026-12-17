@@ -41,13 +41,13 @@ fn the_steps_of_the_tool_text_lead_to_a_posted_thread() {
     assert_eq!(thread(&done, "M6x1")["replaced"], Value::Null);
     assert_eq!(thread(&done, "M6x1")["replaceable"], json!(true), "the other thread can still follow");
 
-    c.ok("set_stock", json!({ "box": { "dx": 70.0, "dy": 24.0, "dz": 10.0 }, "origin": [35.0, 12.0, 0.0] }));
+    c.ok("set_stock", json!({ "box": { "dx": 52.0, "dy": 24.0, "dz": 5.0 }, "origin": [26.0, 12.0, 0.0] }));
     for tool in ["DR-0680", "TAP-M8"] {
         c.ok("add_tool", json!({ "catalog": tool }));
     }
     for (tool, name) in [("DR-0680", "Open"), ("TAP-M8", "Tap")] {
         c.ok("add_operation", json!({ "kind": "Drill", "tool": tool, "source": "part", "name": name }));
-        c.ok("add_picked_hole", json!({ "name": name, "at": [29.4, 12.0, 5.0] }));
+        c.ok("add_picked_hole", json!({ "name": name, "at": [29.4, 12.0, 2.5] }));
     }
     let generated = c.ok("generate", json!({}));
     for r in generated["generated"].as_array().expect("rows") {
@@ -69,10 +69,10 @@ fn the_steps_of_the_tool_text_lead_to_a_posted_thread() {
 #[test]
 fn a_refusal_is_named_and_replaces_none_and_a_restore_is_one_step() {
     let mut c = imported();
-    let (m6, left) = (id(&mut c, "M6x1"), id(&mut c, "M8x1.25 LH"));
+    let m6 = id(&mut c, "M6x1");
     let before = c.ok("list_threads", json!({ "model": "part" }));
-    let (failed, why) = c.call("replace_threads", json!({ "model": "part", "threads": [m6, left] }));
-    assert!(failed && why.as_str().is_some_and(|w| w.contains("M8x1.25 LH") && w.contains("left-hand thread")), "{why}");
+    let (failed, why) = c.call("replace_threads", json!({ "model": "part", "threads": [m6, 77] }));
+    assert!(failed && why.as_str().is_some_and(|w| w.contains("no modeled thread 77")), "{why}");
     for bad in [json!([]), json!(["0"]), json!([-1]), json!(m6)] {
         let (failed, why) = c.call("replace_threads", json!({ "model": "part", "threads": bad }));
         assert!(failed, "{why}");
