@@ -2563,7 +2563,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // the part; off hands the path back untouched.
             let path = match &params {
                 OpParams::RotaryContour { pass_lead, .. } | OpParams::RotaryParallel { pass_lead, .. } => {
-                    crate::multiaxis::rotary_lead_posed(path, &material.facets, &ax, d * 0.5, *pass_lead, chord_tolerance.unwrap_or(*tolerance), kind)?
+                    crate::multiaxis::rotary_lead_posed(path, &material.facets, &ax, (d * 0.5, &cutter), *pass_lead, chord_tolerance.unwrap_or(*tolerance), kind)?
                 }
                 _ => path,
             };

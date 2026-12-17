@@ -24,9 +24,10 @@
 //! and the point the lift rises to. The circle's one chord that ends on
 //! the pass may come as near the part as the pass itself stands there,
 //! never nearer. Every point of the circle must stand at or under that
-//! cylinder, and the shank above each point, along the held pose out to
-//! that cylinder, keeps the ball radius off the part (the Rotary Guided
-//! leads' column law, #6762). The circle is tangent to the pass's slope at the join, read
+//! cylinder, and the tool standing at each point under the held pose -
+//! the ball out to that cylinder, then the real shank and holder bands,
+//! each at its own radius - keeps off the part (the Rotary Guided leads'
+//! column law, #6762, read with the real tool). The circle is tangent to the pass's slope at the join, read
 //! through three stations, so on a ring it does not run back inside the
 //! ring along a secant. A lead that is not proven
 //! is not written: the pass keeps its plunge or its lift, and a note names
@@ -41,6 +42,7 @@
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
+use camcraft_sim::verify::Cutter;
 
 use super::axis::Axis;
 use super::entry_ramp::boxes;
@@ -64,14 +66,15 @@ const UP: [f64; 3] = [0.0, 0.0, 1.0];
 /// The posed rotary path `path` with the tangential `lead` written where
 /// it is proven, or the path untouched with the lead off. `facets` is the
 /// part the leads are proven against, `ax` the line the path turns about,
-/// `r` the ball radius and `tol` the chord tolerance of the circles.
+/// `(r, cutter)` the ball radius and the tool the stack laws judge (its
+/// shank and holder bands) and `tol` the chord tolerance of the circles.
 /// `kind` names the notes. A radius that is not finite or not above 0 is
 /// refused by name.
 pub fn rotary_lead_posed(
     mut path: Toolpath,
     facets: &[Triangle],
     ax: &Axis,
-    r: f64,
+    (r, cutter): (f64, &Cutter),
     lead: RotaryLead,
     tol: f64,
     kind: &'static str,
@@ -92,7 +95,7 @@ pub fn rotary_lead_posed(
         return Ok(path);
     }
     let bx = boxes(facets);
-    let mut p = Plan { ax, r, radius, tol, model: (facets, &bx), kind, notes: Vec::new(), written: (0, 0) };
+    let mut p = Plan { ax, r, cutter, radius, tol, model: (facets, &bx), kind, notes: Vec::new(), written: (0, 0) };
     let ms = std::mem::take(&mut path.moves);
     let mut out: Vec<Move> = Vec::with_capacity(ms.len());
     let mut pass = 0usize;
@@ -169,6 +172,7 @@ fn tip(c: Point3, pose: [f64; 3], r: f64) -> Point3 {
 struct Plan<'a> {
     ax: &'a Axis,
     r: f64,
+    cutter: &'a Cutter,
     radius: f64,
     tol: f64,
     model: (&'a [Triangle], &'a [[f64; 6]]),
@@ -278,33 +282,46 @@ impl Plan<'_> {
         Ok((pts, pose))
     }
 
-    /// The shank read of a lead (the law of the Rotary Guided leads,
-    /// #6762): above each point of `pts`, along the held `pose`, out to
-    /// the cylinder through `top`, the tool keeps the ball radius (less
-    /// the oracle's float allowance) off every facet. A radial plunge
-    /// rides its own column, which the swept ball reads; a lead stands
-    /// beside it, where a face that overhangs the lead meets the shank and
-    /// not the ball. At `join`, the pass's own station, the column may come
-    /// as near as the join itself does.
+    /// The tool-column read of a lead (the column law of the Rotary
+    /// Guided leads, #6762, read with the real tool): at each point of
+    /// `pts`, under the held `pose`,
+    /// - the ball's own radius, from the centre out to the cylinder
+    ///   through `top`, keeps off the part (the flutes rise in it);
+    /// - each shank band (`Cutter::shank_bands`: the stated shank, or a
+    ///   necked tool's drawn bands) keeps its own radius off the part
+    ///   over its own span above the tip, and each holder band
+    ///   (`Cutter::holder_bands`) its own.
+    ///
+    /// A lead stands beside the plunge's own column, where a face that
+    /// overhangs it meets the shank or holder, not the ball. At `join`,
+    /// the pass's station, a band may come as near as it stands there.
     fn column(&self, pts: &[Point3], pose: [f64; 3], top: Point3, join: Point3) -> Result<(), String> {
         let (facets, bx) = self.model;
-        let r = self.r;
-        let (up, hop) = (pt(pose), self.rho(top));
-        let at_join = seg_clearance(join, join, facets, bx, r + 1.0);
+        let (r, up, hop) = (self.r, pt(pose), self.rho(top));
+        // Each band as (from, to) above the ball centre, its radius, its name.
+        let named = |w: &'static str| move |(at, rad, len): (f64, f64, f64)| ((at - r, at - r + len), rad, w);
+        let mut bands: Vec<_> = self.cutter.shank_bands().into_iter().map(named("shank")).collect();
+        bands.extend(self.cutter.holder_bands().into_iter().map(named("holder")));
+        bands.retain(|&((a, b), rad, _)| rad.is_finite() && rad > 0.0 && b.is_finite() && b > a);
+        let read = |q: Point3, (a, b): (f64, f64), need: f64| {
+            seg_clearance(add(q, scale(up, a)), add(q, scale(up, b)), facets, bx, need + 1e-6)
+        };
         for &q in pts {
             let rho = self.rho(q);
-            let mut need = r - TOUCH;
-            if q == join && at_join.is_finite() {
-                need = need.min(at_join - 1e-9);
-            }
-            let up_to = add(q, scale(up, (hop - rho).max(0.0)));
-            let got = seg_clearance(q, up_to, facets, bx, need + 1e-6);
-            if got.is_nan() || got < need {
-                return Err(format!(
-                    "the shank above it comes {:.4} mm from the part at R {rho:.3} mm, inside the {r:.3} mm \
-                     ball radius - a face overhangs the lead",
-                    got.max(0.0)
-                ));
+            for (span, rad, what) in [((0.0, (hop - rho).max(0.0)), r, "ball")].into_iter().chain(bands.iter().copied()) {
+                let mut need = rad - TOUCH;
+                let own = if q == join { read(join, span, need) } else { f64::NAN };
+                if own.is_finite() {
+                    need = need.min(own - 1e-9);
+                }
+                let got = read(q, span, need);
+                if got.is_nan() || got < need {
+                    return Err(format!(
+                        "the tool's {what} above it comes {:.4} mm from the part at R {rho:.3} mm, inside its \
+                         {rad:.3} mm radius - a face overhangs the lead",
+                        got.max(0.0)
+                    ));
+                }
             }
         }
         Ok(())

@@ -53,12 +53,25 @@ separate PR.
     join's allowance. A slope more than 45 degrees off the chord does not
     read as the pass's own, and the chord stands in for it. Pinned by
     `the_slope_of_a_ring_is_its_tangent_and_of_a_line_its_chord`.
-  - **The shank column.** Above each lead point, along the held pose,
-    out to the cylinder the tool links on, the tool keeps the ball radius
-    off the part. This is the column law of the Rotary Guided leads
-    (#7506, `rotary_lead::column`). A radial plunge rides its own column,
-    which the swept ball reads. A lead stands beside it, where a face
-    that overhangs the lead meets the shank and not the ball.
+  - **The tool column, read with the real tool.** At each lead point,
+    under the held pose:
+    - the ball radius holds from the centre out to the cylinder the tool
+      links on;
+    - each shank band holds its own radius over its own span above the
+      tip, read from the job's own stack-law cutter (`Cutter::shank_bands`:
+      the stated shank from `flute_len` up, or a necked tool's drawn
+      bands);
+    - each holder band holds its own radius (`Cutter::holder_bands`: the
+      holder cylinder where it reaches, or a modelled body's bands).
+
+    This is the column law of the Rotary Guided leads (#7506,
+    `rotary_lead::column`). The #7506 pre-review found that the column
+    read at the ball radius is too small: the catalog's BN-0300 is a
+    3 mm ball on a 4 mm shank. So this hook reads the real tool, the same
+    cutter that the radial field law (`rotary_into`) judges the final
+    path with. A radial plunge rides its own column, which the swept ball
+    reads. A lead stands beside it, where a face that overhangs the lead
+    meets the shank or the holder, not the ball.
     - Without the column, the pre-review's roof fixture wrote a lead
       that the radial field law later convicted (`ShankHit`, which holds
       the post). The op was clean with plunges and became unpostable
@@ -66,9 +79,18 @@ separate PR.
     - At the join, the column may come as near as the join itself does,
       as for the swept ball.
     - The law sits in this hook's own file, because #7506 adds
-      `rotary_lead::column` and is not on `main` yet. Once both merge,
-      the two can share one function (named follow-up). Pinned by
-      `a_lead_under_an_overhang_keeps_its_plunge_with_a_note`.
+      `rotary_lead::column` and is not on `main` yet. Its signature takes
+      a `Basis` that this hook does not have, so the name is kept
+      (`column`, a `Plan` method here) and the signature is not. Once
+      both merge, the two can share one function that reads the cutter
+      (named follow-up).
+    - Pinned by:
+      - `a_lead_under_an_overhang_keeps_its_plunge_with_a_note`: the
+        roof edge is 1.2 mm off the column, between the 1 mm ball and the
+        1.5 mm shank;
+      - `the_overhang_is_read_with_the_shank_radius_not_the_ball`: the
+        same roof with a ball-wide shank writes the lead;
+      - `a_holder_under_an_overhang_keeps_its_plunge_with_a_note`.
   - **The non-centre-cutting tool.** The hook runs after the
     centre-cutting guard (`plunge_solid::guard_posed`), so the guard does
     not read the descending half of the lead-in arc. A lead-in descends
@@ -155,7 +177,8 @@ separate PR.
   applies, and it needs the same pin when that work lands.
 - **Slice B (Rotary Offset ramp or helix entry).** Separate writer.
 - **One column law.** Once #7506 is on `main`, the hook's `Plan::column`
-  and `rotary_lead::column` can be one function.
+  and `rotary_lead::column` can be one function that reads the real
+  cutter's shank and holder bands.
 
 **Cost to change later**
 

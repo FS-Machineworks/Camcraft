@@ -17,6 +17,13 @@ fn p3(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
 }
 
+/// The test tool: a 1 mm ball on 2 mm of flute, a 1.5 mm shank (wider
+/// than the ball, as on the catalog's small balls) 30 mm long, and a
+/// 10 mm holder above it.
+fn cutter() -> Cutter {
+    Cutter { radius: 1.0, corner_r: 1.0, tip_angle: 0.0, flute_len: 2.0, shank_radius: 1.5, shank_len: 30.0, holder_radius: 10.0, holder_len: 40.0, body: None, neck: None, undercut: None, pilot: None }
+}
+
 fn axis() -> Axis {
     Axis { origin: p3(0.0, 0.0, 0.0), dir: p3(1.0, 0.0, 0.0) }
 }
@@ -54,7 +61,7 @@ fn lead(radius: f64) -> RotaryLead {
 }
 
 fn run(path: Toolpath, facets: &[Triangle], radius: f64) -> Toolpath {
-    rotary_lead_posed(path, facets, &axis(), R, lead(radius), 0.01, "Rotary Parallel").unwrap()
+    rotary_lead_posed(path, facets, &axis(), (R, &cutter()), lead(radius), 0.01, "Rotary Parallel").unwrap()
 }
 
 fn unit(a: Point3) -> Point3 {
@@ -64,7 +71,7 @@ fn unit(a: Point3) -> Point3 {
 #[test]
 fn off_is_the_path_untouched() {
     let p = pass(5.0);
-    let got = rotary_lead_posed(p.clone(), &floor(), &axis(), R, RotaryLead::None, 0.01, "Rotary Parallel").unwrap();
+    let got = rotary_lead_posed(p.clone(), &floor(), &axis(), (R, &cutter()), RotaryLead::None, 0.01, "Rotary Parallel").unwrap();
     assert_eq!(got, p, "the lead off must hand the path back bit for bit, notes included");
 }
 
@@ -153,25 +160,58 @@ fn a_lead_out_that_would_gouge_is_left_out_with_a_note() {
     assert_eq!(got.moves[got.moves.len() - 3..], p.moves[n - 3..], "the refused lead-out keeps today's pass end and lift");
 }
 
+/// A roof plate at z = 6.8 over x in [0, 2.8] (the pre-review's probe B,
+/// its edge set between the ball and the shank): over the back of the
+/// lead-in circle (centre x = 4, z = 5) its edge stands 1.2 off the
+/// tool's column - outside the 1 mm ball, inside the 1.5 mm shank, which
+/// stands from z = 6 up. The ball clears it everywhere on the circle,
+/// and the plunge at x = 5 clears it by 2.2, shank and all.
+fn roofed() -> Vec<Triangle> {
+    let mut facets = floor();
+    facets.push(Triangle::new(p3(0.0, -3.0, 6.8), p3(2.8, -3.0, 6.8), p3(2.8, 3.0, 6.8)));
+    facets.push(Triangle::new(p3(0.0, -3.0, 6.8), p3(2.8, 3.0, 6.8), p3(0.0, 3.0, 6.8)));
+    facets
+}
+
 #[test]
 fn a_lead_under_an_overhang_keeps_its_plunge_with_a_note() {
-    // A roof plate at z = 6.8 over x in [0, 3.9] (the pre-review's probe
-    // B): the ball clears it everywhere on the lead-in circle (centre
-    // x = 4, z = 5 at its back), and the plunge column at x = 5 clears it
-    // by 1.1. The shank standing over the circle's back passes 0.1 off
-    // its edge on the way up to the radius-7 cylinder.
-    let mut facets = floor();
-    facets.push(Triangle::new(p3(0.0, -3.0, 6.8), p3(3.9, -3.0, 6.8), p3(3.9, 3.0, 6.8)));
-    facets.push(Triangle::new(p3(0.0, -3.0, 6.8), p3(3.9, 3.0, 6.8), p3(0.0, 3.0, 6.8)));
     let p = pass(5.0);
-    let got = run(p.clone(), &facets, 1.0);
+    let got = run(p.clone(), &roofed(), 1.0);
     assert!(
-        got.notes.iter().any(|n| n.contains("pass 1 keeps its plunge") && n.contains("overhangs the lead")),
+        got.notes.iter().any(|n| n.contains("pass 1 keeps its plunge") && n.contains("tool's shank") && n.contains("overhangs the lead")),
         "{:?}",
         got.notes
     );
     assert!(got.notes.iter().any(|n| n.contains("0 lead-ins and 1 lead-outs written")), "{:?}", got.notes);
     assert_eq!(got.moves[..3], p.moves[..3], "the refused lead-in keeps today's opening and plunge");
+}
+
+#[test]
+fn the_overhang_is_read_with_the_shank_radius_not_the_ball() {
+    // The same roof, a tool whose shank is no wider than its ball: 1.2
+    // off the column clears it, and the lead is written. So the refusal
+    // above is the 1.5 mm shank's, not the ball's.
+    let slim = Cutter { shank_radius: 1.0, ..cutter() };
+    let got = rotary_lead_posed(pass(5.0), &roofed(), &axis(), (R, &slim), lead(1.0), 0.01, "Rotary Parallel").unwrap();
+    assert!(got.notes.iter().any(|n| n.contains("1 lead-ins and 1 lead-outs written")), "{:?}", got.notes);
+}
+
+#[test]
+fn a_holder_under_an_overhang_keeps_its_plunge_with_a_note() {
+    // A plate at z = 40 over x up to -5.5: the 10 mm holder stands from
+    // 32 mm above the tip, so over the lead circle's back (x = 4) it
+    // passes 9.5 off the plate's edge, while over the plunge at x = 5 it
+    // clears it by 10.5. The ball and the shank are far below.
+    let mut facets = floor();
+    facets.push(Triangle::new(p3(-30.0, -3.0, 40.0), p3(-5.5, -3.0, 40.0), p3(-5.5, 3.0, 40.0)));
+    facets.push(Triangle::new(p3(-30.0, -3.0, 40.0), p3(-5.5, 3.0, 40.0), p3(-30.0, 3.0, 40.0)));
+    let got = run(pass(5.0), &facets, 1.0);
+    assert!(
+        got.notes.iter().any(|n| n.contains("pass 1 keeps its plunge") && n.contains("tool's holder")),
+        "{:?}",
+        got.notes
+    );
+    assert!(got.notes.iter().any(|n| n.contains("0 lead-ins and 1 lead-outs written")), "{:?}", got.notes);
 }
 
 #[test]
@@ -188,7 +228,7 @@ fn a_plunge_off_the_radial_takes_no_lead() {
 #[test]
 fn a_radius_that_is_not_above_0_is_refused_by_name() {
     for bad in [0.0, -1.0, f64::NAN] {
-        let e = rotary_lead_posed(pass(5.0), &floor(), &axis(), R, lead(bad), 0.01, "Rotary Contour").unwrap_err();
+        let e = rotary_lead_posed(pass(5.0), &floor(), &axis(), (R, &cutter()), lead(bad), 0.01, "Rotary Contour").unwrap_err();
         assert!(e.to_string().contains("Rotary Contour: the tangential lead radius"), "{e}");
     }
 }

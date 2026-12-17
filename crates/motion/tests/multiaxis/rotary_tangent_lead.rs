@@ -13,12 +13,20 @@ use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern, GapLink};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::axis::fit;
+use camcraft_sim::verify::Cutter;
 use camcraft_motion::multiaxis::{rotary_contour_radial, rotary_lead_posed, rotary_parallel_radial, AxisControl, RadialHeights, RotaryLead};
 
 const TAU: f64 = std::f64::consts::TAU;
 /// The ball radius (a 2 mm ball nose) and the lead radius.
 const R: f64 = 1.0;
 const LEAD: f64 = 1.0;
+
+/// The test tool: a ball of radius R on 2 mm of flute, a 1.5 mm shank (wider
+/// than the ball, as on the catalog's small balls) 30 mm long, and a
+/// 10 mm holder above it.
+fn cutter() -> Cutter {
+    Cutter { radius: R, corner_r: R, tip_angle: 0.0, flute_len: 2.0, shank_radius: 1.5, shank_len: 30.0, holder_radius: 10.0, holder_len: 40.0, body: None, neck: None, undercut: None, pilot: None }
+}
 
 fn p3(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -137,7 +145,7 @@ fn the_parallel_raster_takes_its_leads() {
     let facets = laid(bar(32, 20.0));
     let ax = fit(&facets).expect("a laid bar has an axis");
     let off = rotary_parallel_radial(&facets, None, &finish(3.0, -3.0), &still(), radial()).expect("passes");
-    let on = rotary_lead_posed(off.clone(), &facets, &ax, R, lead(), 0.01, "Rotary Parallel").expect("leads");
+    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, &cutter()), lead(), 0.01, "Rotary Parallel").expect("leads");
     check(&off, &on, "Rotary Parallel");
 }
 
@@ -146,7 +154,7 @@ fn the_laid_rings_take_their_leads() {
     let facets = laid(bar(32, 20.0));
     let ax = fit(&facets).expect("a laid bar has an axis");
     let off = rotary_contour_radial(&facets, &finish(17.0, 3.0), &still(), radial()).expect("rings");
-    let on = rotary_lead_posed(off.clone(), &facets, &ax, R, lead(), 0.01, "Rotary Contour").expect("leads");
+    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, &cutter()), lead(), 0.01, "Rotary Contour").expect("leads");
     check(&off, &on, "Rotary Contour");
 }
 
@@ -155,7 +163,7 @@ fn the_standing_rings_take_their_leads() {
     let facets = bar(32, 20.0);
     let ax = fit(&facets).expect("a standing bar has an axis");
     let off = rotary_contour_radial(&facets, &finish(17.0, 3.0), &still(), radial()).expect("rings");
-    let on = rotary_lead_posed(off.clone(), &facets, &ax, R, lead(), 0.01, "Rotary Contour").expect("leads");
+    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, &cutter()), lead(), 0.01, "Rotary Contour").expect("leads");
     check(&off, &on, "Rotary Contour");
 }
 
@@ -167,7 +175,7 @@ fn a_lead_over_the_retract_radius_leaves_every_pass_as_it_was() {
     let ax = fit(&facets).expect("a laid bar has an axis");
     let off = rotary_parallel_radial(&facets, None, &finish(3.0, -3.0), &still(), radial()).expect("passes");
     let big = RotaryLead::Tangential { radius: 3.5 };
-    let on = rotary_lead_posed(off.clone(), &facets, &ax, R, big, 0.01, "Rotary Parallel").expect("leads");
+    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, &cutter()), big, 0.01, "Rotary Parallel").expect("leads");
     assert_eq!(on.moves, off.moves, "a lead that does not fit keeps every plunge and lift");
     assert_eq!(written(&on, "Rotary Parallel"), (0, 0));
     assert!(on.notes.iter().any(|n| n.contains("keeps its plunge") && n.contains("does not fit")), "{:?}", on.notes);
@@ -179,6 +187,6 @@ fn off_is_the_kernel_path_bit_for_bit() {
     let facets = laid(bar(32, 20.0));
     let ax = fit(&facets).expect("a laid bar has an axis");
     let off = rotary_parallel_radial(&facets, None, &finish(3.0, -3.0), &still(), radial()).expect("passes");
-    let same = rotary_lead_posed(off.clone(), &facets, &ax, R, RotaryLead::None, 0.01, "Rotary Parallel").expect("off");
+    let same = rotary_lead_posed(off.clone(), &facets, &ax, (R, &cutter()), RotaryLead::None, 0.01, "Rotary Parallel").expect("off");
     assert_eq!(same, off);
 }
