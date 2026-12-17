@@ -42,6 +42,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     // echo resolves about the same judged axis the generators turn about.
     // Read before the match - the arms borrow the draft's fields mutably.
     let stated = camcraft_app::rotary_stated::op_stated(params);
+    // #7479: the twins' pass lead is the whole Lead in / Lead out tab.
+    if tab == SEC_LEADS && super::rotary_lead_rows::rows(ui, u, params) {
+        return;
+    }
     match params {
         // The rotary twins (M5.1 stage E): the swarf family's panel
         // worded for the TURN - the axis is a reading of the model, so
@@ -50,6 +54,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         // spacing field for the or-pattern to name, so the arms hand
         // it in as data, the twins' law.
         OpParams::RotaryContour {
+            pass_lead: _,
             tolerance,
             chord_tolerance,
             clearance_z,
@@ -101,6 +106,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             }
         }
         OpParams::RotaryParallel {
+            pass_lead: _,
             tolerance,
             chord_tolerance,
             stepover,

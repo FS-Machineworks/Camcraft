@@ -1,0 +1,135 @@
+## #7479 (slice A) - Rotary Parallel and Rotary Contour: a tangential lead-in and lead-out
+
+Slice A of #7479 covers Rotary Parallel and Rotary Contour. Slice B, the
+Rotary Offset ramp and helix level entry, is a separate writer and a
+separate PR.
+
+**What was decided**
+
+- **One option, named like the 2D lead kinds.** Both kinds take
+  `pass_lead: RotaryLead`, the enum of the shared lead module
+  (`rotary_lead`, #6770): `None` (the default) or `Tangential { radius }`.
+  The page shows it on a new **Lead in / Lead out** tab as `Lead in/out`
+  = None or Tangential, with a `Lead arc radius` row. These are the 2D
+  Contour's own kind name and radius row. The other 2D kinds (Linear,
+  Arc, Perpendicular) are not offered. A straight lead on a turned bar
+  would leave the arc's plane, and the issue asks for Tangential only.
+- **The lead law is #6770's.** It is a half circle of `radius`, tangent
+  to the pass at the join, in the plane of the pass tangent and the
+  station radial (`rotary_lead::half_circle`). The tool stands
+  `2 * radius` off the pass where the lead begins. The lead-out mirrors
+  the lead-in at the pass end.
+  - The pose is held through the lead: the first cut move's pose on a
+    lead-in, the last cut move's pose on a lead-out. So the rotary axis
+    does not turn during a lead.
+- **Where a lead applies.** A lead-in replaces a radial plunge onto a
+  pass start, at the opening and at every index-and-plunge. A lead-out
+  goes in front of a radial retract or a radial exit off a pass end. A
+  ramped infeed (#15) is not a plunge, so it takes no lead.
+  - A plunge or a lift that does not run along the station radial takes
+    no lead: the axial links of a standing bar without radial heights.
+    The summary note counts what was written.
+- **The proof.**
+  - Every lead is read by the swept-ball law of `prove_path`
+    (`rotary_lead::prove`): the ball radius less the oracle's float
+    allowance, plus the drift of the pose between the two ends of each
+    chord. The chain it reads is the exact one that is posted: the
+    cylinder point the tool came from and the lead, or the lead and the
+    retract or exit point it rises to.
+  - The pass's own chords are not part of the lead's proof: the ladder
+    owns them, within its tolerance. The one lead chord that ends on the
+    pass may come as near the part as the pass station itself stands
+    (read by the same clearance oracle), and never nearer. Every other
+    lead chord keeps the full law.
+  - The lead is tangent to the pass's slope at the join, read through
+    three stations by chord length (the slope of the quadratic through
+    them). On a straight pass that is the chord. On a ring it is the
+    circle's tangent. A first try with the chord alone was tangent to
+    the ring's secant: running backwards along it went inside the ring,
+    and every lead-in on a laid bar's rings was refused at 0.998 mm
+    against a 1 mm ball. A slope more than 45 degrees off the chord (a
+    corner) keeps the chord.
+  - The model is the operation's part.
+  - Every lead point must stand at or under the cylinder that the tool
+    came from, or rises to (the retract cylinder, or the clearance one at
+    the opening and the exit). That keeps the lead inside the clearance
+    radius.
+- **Not proven, not written.** A lead that is not proven is not written:
+  the pass keeps its plunge or its lift, and a note names the kind, the
+  pass and the reason, in the form of the Flow driver's notes. One
+  summary note gives the radius and the count of lead-ins and lead-outs
+  written. With the lead off there are no notes.
+- **One hook on the posed world path** (`rotary_lead_posed`). It is
+  applied in the rotary twins' arm of `generate.rs`, after the
+  centre-cutting guard and before the spindle-C stamp. It reads each
+  move's stored pose and recovers the ball centres by the pivot law
+  (`centre = tip + r * pose`). It touches no pass planner: `rotary.rs`,
+  `rotary_links.rs`, `radial.rs` and `rotary/flat.rs` are unchanged.
+  The same hook serves the laid Parallel raster, the laid Contour rings
+  and the standing Contour with radial heights.
+- **Off is the program bit for bit.** With `RotaryLead::None` the hook
+  returns the path it was given, untouched. The project key is written
+  only when the lead is set: an absent key is off, and an old file
+  resaves byte-identical. There is no version step (the serde-default
+  law). The operation stamp adds bytes only when the lead is on, so
+  every existing op keeps its hash. The goldens and
+  `examples/catalog/multiaxis/wrapped` do not change.
+- **The door.** A radius that is not finite or not above 0 is refused by
+  name (`RotaryLead::validate`).
+- **MCP.** `add_operation` and `edit_operation` read `ParamsDto`, so the
+  key `pass_lead` (`{"tangential": {"radius": 2.0}}`) rides both with
+  no MCP-specific code. Off has no spelling of its own: it is the absent
+  key, and a patch clears it with `null`, the patch door's own way to
+  remove a key. A `"none"` value was tried and dropped: the patch door
+  refuses a key that does not come back on save, and off is never
+  written. `list_operation_types` traces it from
+  serde.
+
+**Why**
+
+- A hook on the posed path keeps this diff away from the pass planners.
+  #7328 (the `rotary_parallel_wrap` kernel), the Contour non-round work
+  stacked on it, and #7477 (stock to leave) all change those planners or
+  their call lines. The world path also carries the exact pose of every
+  move, so the held pose and the proof read what the post will write.
+  Relink-level planning would have to compute the pose in the laid frame
+  and carry it through `posed`.
+- The posed path's links are radial by construction (M13.8,
+  `rotary_links`, `radial_relink_z`). So "a plunge along the station
+  radial" and "a feed retract along it, then a rapid" identify the
+  link moves without a flag from the planner.
+
+**Considered and dropped**
+
+- **A `RotaryLead` argument through the relinks (`radial_relink`,
+  `radial_relink_z`, `flat::plan`) and a held-pose range through
+  `posed`.** Dropped: it changes the kernels the three in-flight PRs
+  change. `rotary.rs` is already over 400 lines. And the laid Contour
+  would need its lay/unlay frame threaded through the pose law.
+- **The 2D `Lead` enum and `LeadDto` as the stored type.** Dropped: it
+  would accept Linear, Arc and Perpendicular, which the rotary law does
+  not plan. A dedicated `RotaryLeadDto` refuses them at parse, by serde's
+  "unknown variant" error.
+- **A lead on the axial links of a standing bar without radial
+  heights.** Dropped: those links are not radial. The issue asks for a
+  lead in the plane of the pass tangent and the station radial, joining
+  a radial plunge or lift.
+
+**Follow-ups (named)**
+
+- **#7328's wrap kernel (`rotary_parallel_wrap`).** The hook runs on the
+  path the twins' arm produces, and #7328 sends its wrap passes through
+  the same arm and the same `guard_posed`. Once both are on `main`, a
+  wrap path's radial plunges and retracts take the lead under the same
+  proof. The follow-up is a pin on a non-round part with the lead on (no
+  radial plunge where it fits, a note where it does not). This PR does
+  not stack on #7328.
+- **Rotary Contour on non-round parts (#7175 slice 2).** The same reading
+  applies, and it needs the same pin when that work lands.
+- **Slice B (Rotary Offset ramp or helix entry).** Separate writer.
+
+**Cost to change later**
+
+- The hook is one function and one call. Moving the lead into the
+  relinks later would replace that call, and keep the file key, the
+  stamp, the page and the notes.

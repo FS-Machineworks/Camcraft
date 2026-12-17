@@ -844,6 +844,7 @@ impl ParamsDto {
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
+                pass_lead,
                 stated_axis,
                 picks,
             } => ParamsDto::RotaryContour {
@@ -863,6 +864,7 @@ impl ParamsDto {
                 lead_deg: *lead_deg,
                 lag_deg: *lag_deg,
                 max_tilt_deg: *max_tilt_deg,
+                pass_lead: RotaryLeadDto::of(*pass_lead),
                 stated_axis: *stated_axis,
                 picks: PathPicksDto::from_picks(picks),
             },
@@ -884,6 +886,7 @@ impl ParamsDto {
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
+                pass_lead,
                 stated_axis,
                 picks,
             } => ParamsDto::RotaryParallel {
@@ -904,6 +907,7 @@ impl ParamsDto {
                 lead_deg: *lead_deg,
                 lag_deg: *lag_deg,
                 max_tilt_deg: *max_tilt_deg,
+                pass_lead: RotaryLeadDto::of(*pass_lead),
                 stated_axis: *stated_axis,
                 picks: PathPicksDto::from_picks(picks),
             },
@@ -2342,6 +2346,7 @@ impl ParamsDto {
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
+                pass_lead,
                 stated_axis,
                 picks,
             } => OpParams::RotaryContour {
@@ -2361,6 +2366,7 @@ impl ParamsDto {
                 lead_deg: *lead_deg,
                 lag_deg: *lag_deg,
                 max_tilt_deg: *max_tilt_deg,
+                pass_lead: RotaryLeadDto::lead(*pass_lead),
                 stated_axis: *stated_axis,
                 picks: picks.to_picks(),
             },
@@ -2382,6 +2388,7 @@ impl ParamsDto {
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
+                pass_lead,
                 stated_axis,
                 picks,
             } => OpParams::RotaryParallel {
@@ -2402,6 +2409,7 @@ impl ParamsDto {
                 lead_deg: *lead_deg,
                 lag_deg: *lag_deg,
                 max_tilt_deg: *max_tilt_deg,
+                pass_lead: RotaryLeadDto::lead(*pass_lead),
                 stated_axis: *stated_axis,
                 picks: picks.to_picks(),
             },

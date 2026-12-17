@@ -1,0 +1,154 @@
+//! The posed lead hook's own pins (#7479 slice A), on a hand-built posed
+//! pass: a cut along the axis at ball-centre radius 4 over a floor at
+//! radius 3, entered by a radial plunge from the radius-7 cylinder and
+//! left by a radial retract onto it.
+//! - Off is the path untouched.
+//! - A lead that fits is written, tangent at both joins, under one pose.
+//! - A radius over the cylinder is left out with a note.
+//! - A lead that would gouge is left out with a note.
+//! - A plunge off the radial takes no lead.
+
+use super::*;
+
+const R: f64 = 1.0;
+const POSE: [f64; 3] = [0.0, 0.0, 1.0];
+
+fn p3(x: f64, y: f64, z: f64) -> Point3 {
+    Point3::new(x, y, z)
+}
+
+fn axis() -> Axis {
+    Axis { origin: p3(0.0, 0.0, 0.0), dir: p3(1.0, 0.0, 0.0) }
+}
+
+/// The floor the pass rides: a big triangle in the plane z = 3.
+fn floor() -> Vec<Triangle> {
+    vec![Triangle::new(p3(-50.0, -50.0, 3.0), p3(50.0, -50.0, 3.0), p3(0.0, 50.0, 3.0))]
+}
+
+/// A posed move to the ball centre `c`, its tip one ball radius under.
+fn mv(kind: MoveKind, from: Point3, c: Point3, feed: Option<f64>) -> Move {
+    Move { axis: Some(POSE), ..Move::new(kind, from, tip(c, POSE, R), feed) }
+}
+
+/// Open over x = `x0` (centre radius 7), plunge to radius 4 there, cut
+/// along +x to x = 15, retract radially to 7, and index on the cylinder.
+fn pass(x0: f64) -> Toolpath {
+    let c = |x: f64, z: f64| p3(x, 0.0, z);
+    let mut ms = vec![mv(MoveKind::Rapid, tip(c(x0, 7.0), POSE, R), c(x0, 7.0), None)];
+    let mut at = |kind, to: Point3, feed| {
+        let from = ms.last().map_or(to, |m: &Move| m.to);
+        ms.push(mv(kind, from, to, feed));
+    };
+    at(MoveKind::Plunge, c(5.0, 4.0), Some(200.0));
+    for x in [8.0, 11.0, 15.0] {
+        at(MoveKind::Feed, c(x, 4.0), Some(800.0));
+    }
+    at(MoveKind::Feed, c(15.0, 7.0), Some(800.0));
+    at(MoveKind::Rapid, p3(15.0, 7.0 * 0.3f64.sin(), 7.0 * 0.3f64.cos()), None);
+    Toolpath::new(ms)
+}
+
+fn lead(radius: f64) -> RotaryLead {
+    RotaryLead::Tangential { radius }
+}
+
+fn run(path: Toolpath, facets: &[Triangle], radius: f64) -> Toolpath {
+    rotary_lead_posed(path, facets, &axis(), R, lead(radius), 0.01, "Rotary Parallel").unwrap()
+}
+
+fn unit(a: Point3) -> Point3 {
+    scale(a, 1.0 / a.dot(a).sqrt())
+}
+
+#[test]
+fn off_is_the_path_untouched() {
+    let p = pass(5.0);
+    let got = rotary_lead_posed(p.clone(), &floor(), &axis(), R, RotaryLead::None, 0.01, "Rotary Parallel").unwrap();
+    assert_eq!(got, p, "the lead off must hand the path back bit for bit, notes included");
+}
+
+#[test]
+fn a_lead_that_fits_replaces_the_plunge_and_the_lift() {
+    let got = run(pass(5.0), &floor(), 1.0);
+    assert!(
+        got.notes.iter().any(|n| n.contains("1 lead-ins and 1 lead-outs written")),
+        "{:?}",
+        got.notes
+    );
+    assert!(!got.notes.iter().any(|n| n.contains("keeps its")), "{:?}", got.notes);
+    // The plunge stops 2r off the pass start, on its radial: never on the skin.
+    let plunge = got.moves.iter().position(|m| m.kind == MoveKind::Plunge).unwrap();
+    let top = centre(&got.moves[plunge], R);
+    assert!((top - p3(5.0, 0.0, 6.0)).dot(top - p3(5.0, 0.0, 6.0)).sqrt() < 1e-12, "{top:?}");
+    // The lead's chords hold the pass's pose, and the last one meets the
+    // pass start moving along the pass.
+    let first_cut = got.moves.iter().position(|m| centre(m, R) == p3(8.0, 0.0, 4.0)).unwrap();
+    let lead_in = &got.moves[plunge..first_cut];
+    assert!(lead_in.iter().all(|m| m.axis == Some(POSE)), "the rotary turned during the lead-in");
+    let join = &got.moves[first_cut - 1];
+    assert_eq!(centre(join, R), p3(5.0, 0.0, 4.0), "the lead-in ends on the pass start");
+    let into = unit(join.to - join.from);
+    assert!(into.dot(p3(1.0, 0.0, 0.0)) > 0.98, "the lead-in meets the pass at {into:?}");
+    assert_eq!(got.moves[first_cut].from, join.to, "the cut chains on the lead");
+    // The lead-out leaves the pass end along the pass and climbs 2r.
+    let end = got.moves.iter().position(|m| centre(m, R) == p3(15.0, 0.0, 4.0)).unwrap();
+    let out = unit(got.moves[end + 1].to - got.moves[end + 1].from);
+    assert!(out.dot(p3(1.0, 0.0, 0.0)) > 0.98, "the lead-out leaves the pass at {out:?}");
+    let retract = got.moves.iter().position(|m| centre(m, R) == p3(15.0, 0.0, 7.0)).unwrap();
+    let rise = centre(&got.moves[retract - 1], R);
+    assert!((rise - p3(15.0, 0.0, 6.0)).dot(rise - p3(15.0, 0.0, 6.0)).sqrt() < 1e-12, "{rise:?}");
+    assert!(got.moves.windows(2).all(|w| w[1].from == w[0].to), "the path broke its chain");
+}
+
+#[test]
+fn a_radius_over_the_cylinder_is_left_out_with_a_note() {
+    let p = pass(5.0);
+    // 2 * 2 off a radius-4 centre stands at 8, over the radius-7 cylinder.
+    let got = run(p.clone(), &floor(), 2.0);
+    assert_eq!(got.moves, p.moves, "a lead that does not fit keeps today's plunge and lift");
+    for end in ["in", "out"] {
+        assert!(
+            got.notes.iter().any(|n| n.contains("keeps its") && n.contains(&format!("lead-{end} is not written")) && n.contains("does not fit")),
+            "{:?}",
+            got.notes
+        );
+    }
+    assert!(got.notes.iter().any(|n| n.contains("0 lead-ins and 0 lead-outs written")), "{:?}", got.notes);
+}
+
+#[test]
+fn a_lead_that_would_gouge_is_left_out_with_a_note() {
+    // A wall at x = 3.5: the plunge at x = 5 clears it by 1.5, but the
+    // lead-in circle swings back to x = 4, half a ball radius off it.
+    let mut facets = floor();
+    facets.push(Triangle::new(p3(3.5, -20.0, 3.0), p3(3.5, 20.0, 3.0), p3(3.5, 0.0, 9.0)));
+    let p = pass(5.0);
+    let got = run(p.clone(), &facets, 1.0);
+    assert!(
+        got.notes.iter().any(|n| n.contains("pass 1 keeps its plunge") && n.contains("would gouge")),
+        "{:?}",
+        got.notes
+    );
+    assert!(got.notes.iter().any(|n| n.contains("0 lead-ins and 1 lead-outs written")), "{:?}", got.notes);
+    assert_eq!(got.moves[..3], p.moves[..3], "the refused lead-in keeps today's opening and plunge");
+}
+
+#[test]
+fn a_plunge_off_the_radial_takes_no_lead() {
+    // The opening stands over x = 4: the plunge to x = 5 runs slanted.
+    let got = run(pass(4.0), &floor(), 1.0);
+    assert!(
+        got.notes.iter().any(|n| n.contains("keeps its plunge") && n.contains("does not run along the station radial")),
+        "{:?}",
+        got.notes
+    );
+}
+
+#[test]
+fn a_radius_that_is_not_above_0_is_refused_by_name() {
+    for bad in [0.0, -1.0, f64::NAN] {
+        let e = rotary_lead_posed(pass(5.0), &floor(), &axis(), R, lead(bad), 0.01, "Rotary Contour").unwrap_err();
+        assert!(e.to_string().contains("Rotary Contour: the tangential lead radius"), "{e}");
+    }
+}

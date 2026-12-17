@@ -145,6 +145,8 @@ mod camera_target;
 mod structural;
 // #2772 parts 1-2 (PR #3674 item 5): the stated rotation axis group.
 mod rotary_stated_axis;
+// #7479: the rotary twins' Lead in / Lead out tab.
+mod rotary_lead_tab;
 // #2827: the Rotary Flow band's Passes tab - axis group, band rows, guide hint.
 mod rotary_flow_page;
 // #6463: the Rotary Guided page - rows, window, two guides, generate.

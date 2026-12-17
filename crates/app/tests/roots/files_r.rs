@@ -57,6 +57,8 @@ mod f0_rotary_flow_sides;
 mod f0_rotary_letter;
 #[path = "../rotary_parallel_keyway.rs"]
 mod f0_rotary_parallel_keyway;
+#[path = "../rotary_pass_lead.rs"]
+mod f0_rotary_pass_lead;
 #[path = "../rotary_stated_axis.rs"]
 mod f0_rotary_stated_axis;
 #[path = "../rotary_subplate.rs"]
