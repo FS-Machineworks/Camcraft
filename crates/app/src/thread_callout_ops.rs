@@ -61,6 +61,32 @@ impl Placed {
     }
 }
 
+impl Placed {
+    /// Whether the part of the cut from `a` to `b` that lies in the extent of
+    /// this callout stands on its axis. A tap feeds from its R plane: past
+    /// the end of the thread the path may leave a tilted axis by more than the
+    /// match limit without leaving the thread, so the axis error is read on
+    /// the clipped interval only (an R plane of 10 or of 125 says the same).
+    fn holds_within(&self, a: Point3, b: Point3) -> bool {
+        let s = |p: Point3| (p - self.origin).dot(self.dir);
+        let (sa, sb) = (s(a), s(b));
+        let (lo, hi) = (self.bottom, self.top);
+        let (t0, t1) = if (sb - sa).abs() > 1e-12 {
+            let (u, v) = ((lo - sa) / (sb - sa), (hi - sa) / (sb - sa));
+            (u.min(v).max(0.0), u.max(v).min(1.0))
+        } else if sa > lo && sa < hi {
+            (0.0, 1.0)
+        } else {
+            return false;
+        };
+        if !(t0 < t1 || (sb - sa).abs() <= 1e-12) {
+            return false;
+        }
+        let at = |t: f64| along(a, b - a, t);
+        self.holds(at(t0), at(t1))
+    }
+}
+
 fn placed(world: &World, name: &str, entity: &Entity, setup: Option<&str>) -> Vec<Placed> {
     let Some(replaced) = thread_callouts::of(world, entity) else { return Vec::new() };
     let pose = setup_align::pose_in(world, entity, setup).unwrap_or_default();
@@ -159,7 +185,7 @@ impl Cut {
     /// cuts: a small tap goes through a large bore above its own hole.
     fn meets(&self, c: &Placed) -> bool {
         let Some((a, b)) = self.driven else { return c.holds(self.a, self.b) };
-        c.holds(a, b) && (self.major > c.callout.tap_drill_mm || c.holds(self.a, self.b))
+        c.holds_within(a, b) && (self.major > c.callout.tap_drill_mm || c.holds(self.a, self.b))
     }
 }
 
