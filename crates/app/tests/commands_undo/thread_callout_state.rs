@@ -91,6 +91,21 @@ fn a_part_with_a_replaced_thread_is_no_fixture() {
     assert!(why.contains("fixture keeps its modeled threads"), "{why}");
 }
 
+/// The save dialog keeps the name of a fixture. If the fixture is untagged and its thread is
+/// replaced while the dialog is open, the library still refuses it.
+#[test]
+fn the_fixture_library_does_not_take_a_part_with_replaced_threads() {
+    use camcraft_app::fixture_library::{DatumChoice, entry_from_model};
+    let (world, mut h) = import(PLATE);
+    let m6 = at(&world, 10.0);
+    entry_from_model(&world, "part", DatumChoice::ModelOrigin, None).expect("a part without a replaced thread is saved");
+    replace(&world, &mut h, &[m6]);
+    let why = entry_from_model(&world, "part", DatumChoice::ModelOrigin, None).map(|_| ()).expect_err("refused");
+    assert!(why.contains("'part' has replaced threads") && why.contains("restore them"), "{why}");
+    restore(&world, &mut h, &[m6]);
+    entry_from_model(&world, "part", DatumChoice::BottomCentre, None).expect("the modeled thread is back");
+}
+
 /// The path of the modeled threads is signed on the original. Replace, restore
 /// and undo bring the revision number of the original to other facets.
 #[test]
