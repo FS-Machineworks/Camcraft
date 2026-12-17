@@ -128,6 +128,22 @@ pub(super) fn thread_bores(params: &OpParams, pitch: f64, form: crate::machining
         .collect()
 }
 
+
+/// [`major_rims`] in the generation frame: a WCS yaw turns the holes of a job, so the stated
+/// bores turn with them (#6374). `yaw` is the carry that the job made, if any.
+pub(super) fn major_rims_in_gen(
+    region: Region,
+    holes: &[Hole],
+    depth: f64,
+    walls: &crate::thread_callout_ops::ThreadWalls,
+    yaw: Option<super::wcs_yaw::WcsYaw>,
+) -> Result<Region, GenError> {
+    match yaw {
+        Some(yw) => major_rims(region, holes, depth, &walls.turned(|p| yw.enter_xy(p))),
+        None => major_rims(region, holes, depth, walls),
+    }
+}
+
 #[cfg(test)]
 #[path = "thread_walls_tests.rs"]
 mod wall_tests;

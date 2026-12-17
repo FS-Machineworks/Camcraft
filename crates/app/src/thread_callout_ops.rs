@@ -147,6 +147,12 @@ impl ThreadWalls {
         Self(holes.iter().filter_map(|h| Some((*h, stated_bore(&callouts, h)?))).collect())
     }
 
+    /// The same bores with each hole moved by `f`: a WCS yaw turns the holes of a job.
+    #[must_use]
+    pub fn turned(&self, f: impl Fn(crate::geo2d::Point2) -> crate::geo2d::Point2) -> Self {
+        Self(self.0.iter().map(|(h, w)| (Hole { xy: f(h.xy), ..*h }, *w)).collect())
+    }
+
     /// The bore that stands under `h`, for the region of the crest law.
     #[must_use]
     pub fn under(&self, h: &Hole) -> Option<f64> {

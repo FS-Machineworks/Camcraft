@@ -156,6 +156,27 @@ fn the_crest_region_takes_the_stated_bore_for_the_rim_of_the_hole() {
     assert_eq!(radii(bore(UNC.1 - 0.005), &stated), [7.139]);
 }
 
+/// A WCS yaw of 90 degrees turns the hole of the job and the stated bore with it: the 9/16-12
+/// rim still gives way to the major circle (it did not: the bore stayed at the old place).
+#[test]
+fn the_stated_bore_turns_with_the_hole_in_a_wcs_yaw() {
+    use super::super::material_source::disk_loop;
+    use super::super::wcs_yaw::WcsYaw;
+    use crate::geo2d::{Loop, Region};
+    const UNC: (f64, f64, f64) = (5.998_1, 6.151_6, 7.143_75);
+    let yaw = WcsYaw { origin: [0.0, 0.0], yaw_rad: std::f64::consts::FRAC_PI_2 };
+    let (s, g) = (hole(26.0, UNC.0), Hole { xy: yaw.enter_xy(Point2::new(26.0, 12.0)), ..hole(26.0, UNC.0) });
+    assert!((g.xy.x - 12.0).abs() < 1e-9 && (g.xy.y + 26.0).abs() < 1e-9, "{:?}", g.xy);
+    let square = Loop::new([(-30.0, -60.0), (52.0, -60.0), (52.0, 40.0), (-30.0, 40.0)].map(|(x, y)| Point2::new(x, y)).to_vec()).expect("a loop");
+    let stated = ThreadWalls(vec![(s, UNC.1)]);
+    let loops = |yaw: Option<WcsYaw>| {
+        let region = Region::new(vec![square.clone(), disk_loop(g.xy, UNC.1).expect("a rim")]).expect("a region");
+        super::major_rims_in_gen(region, &[g], UNC.2 - UNC.0, &stated, yaw).expect("rims").loops().len()
+    };
+    assert_eq!(loops(Some(yaw)), 2, "the outer square and the major circle: the rim gave way");
+    assert_eq!(loops(None), 3, "the bore at the old place states nothing for the turned hole: the rim stays a wall");
+}
+
 /// A cache that was judged with the wider grant reads Stale. The shipped example
 /// carries the stamp of the stricter law, so it opens with its path.
 #[test]
