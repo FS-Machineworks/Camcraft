@@ -150,3 +150,142 @@ fn an_xy_arc_cuts_the_tip_as_the_scan_finds_it() {
         assert!(n > 300 && tight * 10 >= n * 8, "ball={ball}: {tight} of {n} columns within 1e-6 of the scan");
     }
 }
+
+#[test]
+fn an_xz_or_yz_arc_cuts_the_tip_within_its_chord_sag() {
+    // Half a turn of radius 10 through the bottom, in XZ and in YZ: the
+    // column engine cuts each 3-D chord (at most 1 um inside the arc), so
+    // each column lies above the lowest bottom over the true arc by at most
+    // that sag times (1 + the flank's slope), and never below it by more
+    // than the scan's step can hide.
+    use camcraft_sim::cl::ArcPlane;
+    for plane in [ArcPlane::Xz, ArcPlane::Yz] {
+        let xz = plane == ArcPlane::Xz;
+        let (from, to, ccw) = if xz { (p(-10.0, 0.0, 10.0), p(10.0, 0.0, 10.0), false) } else { (p(0.0, -10.0, 10.0), p(0.0, 10.0, 10.0), true) };
+        let m = Move::new(camcraft_sim::cl::MoveKind::Feed, from, to, Some(100.0)).with_arc_in(Point2::new(0.0, 10.0), ccw, plane);
+        for ball in [true, false] {
+            let moves = [m];
+            let (op, bottom, r): (SimOp, Box<dyn Fn(f64) -> f64>, f64) = if ball {
+                (tapered_ball(&moves, 1.0, 10.0, 3.0), Box::new(|rho| ball_bottom(rho, 1.0, 10.0)), 3.0)
+            } else {
+                (flat_tip(&moves, 0.8, 15.0, 2.0), Box::new(|rho| flat_bottom(rho, 0.8, 15.0)), 2.0)
+            };
+            let sag = 1e-3 * (1.0 + 1.0 / (if ball { 10.0_f64 } else { 15.0 }).to_radians().tan());
+            let (w, h) = if xz { (12.0, 3.2) } else { (3.2, 12.0) };
+            let mut dex = Dexel::block(-w, -h, w, h, 40.0, 0.2).expect("block");
+            simulate(&mut dex, &[op]).expect("cut");
+            let n = 3000;
+            let mut cut = 0;
+            for iy in 0..dex.ny {
+                for ix in 0..dex.nx {
+                    let q = dex.center(ix, iy);
+                    // along the arc's own axis, and across it
+                    let (along, across) = if xz { (q.x, q.y) } else { (q.y, q.x) };
+                    let at = |t: f64| {
+                        let a = std::f64::consts::PI * t.clamp(0.0, 1.0);
+                        let rho = (along + 10.0 * a.cos()).hypot(across);
+                        (rho <= r).then(|| 10.0 - 10.0 * a.sin() + bottom(rho))
+                    };
+                    // coarse, then fine beside the coarse best
+                    let (mut want, mut tb) = (f64::INFINITY, 0.0);
+                    for i in 0..=n {
+                        let t = f64::from(i) / f64::from(n);
+                        if let Some(v) = at(t)
+                            && v < want
+                        {
+                            (want, tb) = (v, t);
+                        }
+                    }
+                    for i in 0..=400 {
+                        let t = tb + (f64::from(i) / 200.0 - 1.0) / f64::from(n);
+                        if let Some(v) = at(t)
+                            && v < want
+                        {
+                            (want, tb) = (v, t);
+                        }
+                    }
+                    let got = dex.top_at(ix + iy * dex.nx);
+                    // A column the rim only grazes is left out: there a 1 um
+                    // chord shift moves the reach window itself (the chord
+                    // law of every column atom, on the side that cuts less).
+                    let a = std::f64::consts::PI * tb.clamp(0.0, 1.0);
+                    let grazed = (along + 10.0 * a.cos()).hypot(across) > r - 0.05;
+                    if want < 40.0 && !grazed {
+                        assert!(got <= want + sag && got >= want - 2e-3, "{plane:?} ball={ball} {q:?}: {got} vs {want}");
+                        cut += 1;
+                    }
+                }
+            }
+            assert!(cut > 300, "{plane:?} ball={ball}: {cut} columns");
+            // At the bottom of the arc the cross-section is the tool's own profile.
+            let k = dex.col(if xz { Point2::new(0.1, 0.5) } else { Point2::new(0.5, 0.1) }).expect("in the block");
+            let q = dex.center(k % dex.nx, k / dex.nx);
+            let across = if xz { q.y } else { q.x };
+            assert!((dex.top_at(k) - bottom(across.abs())).abs() < sag, "{plane:?} ball={ball}: {} vs {}", dex.top_at(k), bottom(across.abs()));
+        }
+    }
+}
+
+/// A small deterministic generator for the sweep below (64-bit LCG).
+struct Lcg(u64);
+
+impl Lcg {
+    fn in_range(&mut self, a: f64, b: f64) -> f64 {
+        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        a + (b - a) * ((self.0 >> 11) as f64 / (1u64 << 53) as f64)
+    }
+}
+
+#[test]
+fn helical_arcs_near_the_tip_edges_miss_no_minimum() {
+    // The arc search splits a piece at the face edge and the tangent
+    // circle (`dexel_arc`, `Atom::Tip`). Here, columns are put where the
+    // tool passes those two radii: beside the arc (the tool's distance
+    // sweeps from the face edge through the tangent circle and out to the
+    // flank) and near the arc's centre with the arc radius at an edge
+    // (the distance stays near that edge for the whole turn). Each helix
+    // climbs or descends. A column may never stand above the lowest
+    // bottom a dense scan of the true arc finds: that would be a missed
+    // minimum, a gouge under-reported.
+    let mut g = Lcg(3371);
+    let mut n = 0;
+    for case in 0..480 {
+        let ball = case % 2 == 0;
+        let half = if case % 3 == 0 { g.in_range(0.5, 3.0) } else { g.in_range(3.0, 40.0) };
+        let (w, c) = if ball { (0.0, g.in_range(0.1, 2.0)) } else { (g.in_range(0.1, 2.0), 0.0) };
+        let a = half.to_radians();
+        let rt = w + c * a.cos();
+        let edge = if ball || case % 4 < 2 { rt } else { w };
+        let near_centre = case % 5 < 2;
+        let (rad, rho) = if near_centre {
+            let rho = edge * g.in_range(0.01, 0.3);
+            (edge + rho * g.in_range(-1.2, 1.2), rho)
+        } else {
+            let rad = g.in_range(0.4, 4.0) * edge.max(0.2);
+            (rad, (rad + edge * g.in_range(-1.05, 1.05)).abs())
+        };
+        let r = (rt.max(rad + rho) * g.in_range(1.01, 1.4)).max(rt + 0.05);
+        let span = g.in_range(0.5, 6.2);
+        let ccw = case % 7 < 4;
+        let dz = g.in_range(-4.0, 4.0) * span.min(1.0) * edge;
+        let (s, e) = (g.in_range(-3.1, 3.1), if ccw { 1.0 } else { -1.0 });
+        let from = p(rad * s.cos(), rad * s.sin(), 10.0);
+        let to = p(rad * (s + e * span).cos(), rad * (s + e * span).sin(), 10.0 + dz);
+        let qa = s + e * span * g.in_range(-0.1, 1.1);
+        let q = Point2::new(rho * qa.cos(), rho * qa.sin());
+        let moves = [arc(from, to, Point2::new(0.0, 0.0), ccw)];
+        let op = if ball { tapered_ball(&moves, c, half, r) } else { flat_tip(&moves, w, half, r) };
+        let cell = 1e-3;
+        let mut dex = Dexel::block(q.x - 0.5 * cell, q.y - 0.5 * cell, q.x + 0.5 * cell, q.y + 0.5 * cell, 100.0, cell).expect("block");
+        simulate(&mut dex, &[op]).expect("cut");
+        let bottom = |rho: f64| if ball { ball_bottom(rho, c, half) } else { flat_bottom(rho, w, half) };
+        let at = dex.center(0, 0);
+        if let Some(want) = arc_scan(at, &moves[0], &bottom, r) {
+            let got = dex.top_at(0);
+            assert!(got <= want + 1e-9, "case {case} ball={ball}: the column stands at {got}, the arc reaches {want}");
+            assert!(got >= want - 2e-3, "case {case} ball={ball}: {got} below the scan {want}");
+            n += 1;
+        }
+    }
+    assert!(n > 300, "{n} columns reached");
+}

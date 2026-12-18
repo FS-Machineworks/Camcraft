@@ -142,6 +142,12 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             .map(|x| 1.0 / x);
         let drill = cone.is_some()
             && tool.as_ref().is_some_and(|t| matches!(t.kind, crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill));
+        // #3371: a flat or ball tip sweeps its own atom. A tip the pair law
+        // cannot state (a flat tip with a rounded corner) falls back to the
+        // pointed cone on purpose: it lies inside the tool, so the rest grid
+        // credits less removal (the inner bound, the safe side). The program
+        // plan refuses that same tool by name (`stock_sim::taper_tip`), so no
+        // verdict reads the cone in its place.
         let tip_atom = tool.as_ref().filter(|_| cone.is_some()).and_then(|t| stock_sim::taper_tip(t).ok().flatten());
         out.push(Ahead {
             name: n.clone(),

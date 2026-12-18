@@ -37,6 +37,33 @@ same solid; no operation door is opened (#3374 stays blocked).
 - *The field engine refuses* rather than cut the pointed cone it would
   otherwise cut: a refusal is visible, a wrong picture is not.
 
+**The arc search's tip splits (review of PR #7670).** `dexel_arc`
+splits each arc piece at the face edge and the tangent circle, as it
+splits the bull nose at its flat's edge. Past the distance's bend
+(`dist_bend`) the distance is concave in the travel angle, so the bottom
+is linear over the face and concave over the flank; the splits keep those
+two regions out of the arc's piece. No geometry was found where the
+sampled piece search (8 samples, then a golden section) needs them:
+- in Rust, random columns (ball and flat tips, 0.5 to 35 degrees a side,
+  helices both ways, columns put near the face edge and the tangent
+  circle) stand at the dense scan's minimum: 60,000 with the splits and
+  120,000 without them;
+- an emulation of the same search found no column where the result
+  changes, on about 500,000 columns built to be hard. These were columns
+  beside the arc with the whole circle in reach, and columns near the
+  arc's centre with the arc radius at an edge, where the bottom is convex
+  on the arc and concave on the flank. Removing every split, `dist_bend`
+  included, changed nothing either.
+
+A partial reason: on one side of the column's bearing the distance only
+grows, and where the bottom is linear-then-concave with a higher far end,
+its maximum lies at or past the middle of that stretch, so the golden
+section keeps the side with the minimum. This is not a proof for the arc
+region (convex profile on a concave distance), which the bull nose has
+too. So the splits stay as the law's guarantee. The result is pinned by
+`helical_arcs_near_the_tip_edges_miss_no_minimum`: 480 columns near both
+edges, none above the dense scan of the true arc.
+
 **Considered and dropped.**
 - A new `SimOp` field for the tip: right in the long run (a meridian
   needs it), but a 164-literal sweep for no change of behaviour.

@@ -112,6 +112,13 @@ impl Atom {
                 [dist_bend, edge, None]
             }
             // The face's edge and the tangent circle, as the bull's edge.
+            // Past `dist_bend` the distance is concave in u: on the face
+            // the bottom is then linear, on the flank concave, and these
+            // two splits keep each of them out of the arc's piece. No
+            // geometry was found where the sampled search needs them (the
+            // #3371 decision record); a dense-scan sweep near both edges
+            // pins the result (`helical_arcs_near_the_tip_edges_miss_no_
+            // minimum`). They stay as the law's guarantee, not a known fix.
             Atom::Tip(tip) => {
                 let edge = |e: f64| {
                     let s = (e * e - (rad - rho).powi(2)) / (4.0 * rad * rho);
