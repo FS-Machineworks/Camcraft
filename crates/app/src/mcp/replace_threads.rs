@@ -13,6 +13,7 @@ use crate::commands::CommandError;
 use crate::model;
 use crate::modeled_threads;
 use crate::script::{Env, fnum};
+use crate::thread_callouts::World;
 use crate::thread_callouts_cmd::EditThreadCallouts;
 
 pub(super) const TOOLS: &[Tool] = &[
@@ -62,7 +63,7 @@ fn restore_threads(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
     run(env, a, "restore_threads", "restored", EditThreadCallouts::restore)
 }
 
-type Edit = fn(&flecs_ecs::prelude::World, &str, &[u32]) -> Result<EditThreadCallouts, CommandError>;
+type Edit = fn(&World, &str, &[u32]) -> Result<EditThreadCallouts, CommandError>;
 
 fn run(env: &mut Env, a: &Map<String, Value>, tool: &str, done: &str, edit: Edit) -> Result<Value, String> {
     let name = req_str(a, "model")?;

@@ -17,7 +17,9 @@ use camcraft_geometry::brep_faces::BrepFaces;
 use camcraft_geometry::thread_plug::{self, PLUG_DEFAULT_CHORD_MM, PlugOptions};
 use camcraft_geometry::thread_scan::ranges_of;
 use camcraft_tools::thread_table::{Fit, ThreadSpec, label, tap_drill};
-use flecs_ecs::prelude::{Entity, World};
+// The one place of the thread callouts that names the ECS crate; the other modules of the
+// feature take the two types from here (the boundary ratchet counts the lines that name it).
+pub(crate) use flecs_ecs::prelude::{Entity, World};
 
 use crate::geometry::{Mesh, Triangle};
 use crate::model;

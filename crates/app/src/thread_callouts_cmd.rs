@@ -10,12 +10,10 @@
 
 use std::sync::Arc;
 
-use flecs_ecs::prelude::{Entity, World};
-
 use crate::commands::{Command, CommandError, History, UpdateModel};
 use crate::model;
 use crate::modeled_threads::{self, Read};
-use crate::thread_callouts::{Original, Replaced, ThreadCallout};
+use crate::thread_callouts::{Entity, Original, Replaced, ThreadCallout, World};
 
 pub struct EditThreadCallouts {
     label: String,

@@ -22,14 +22,13 @@ use std::collections::HashMap;
 
 use camcraft_tools::thread_mill as form;
 use camcraft_tools::thread_table::{ThreadHand, basic_minor};
-use flecs_ecs::prelude::{Entity, World};
 
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::drilling::{CycleChoice, Hole};
 use crate::geometry::{Point3, quat_rotate_point, transform_point};
 use crate::machining2d::ThreadForm;
 use crate::operation::{OpParams, SrcRef};
-use crate::thread_callouts::{self, ThreadCallout};
+use crate::thread_callouts::{self, Entity, ThreadCallout, World};
 use crate::thread_holes::AXIS_MATCH_MM;
 use crate::tools::{Tool, ToolKind};
 use crate::{model, setup_align};
