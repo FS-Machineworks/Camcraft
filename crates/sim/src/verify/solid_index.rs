@@ -150,9 +150,9 @@ impl<'a> SolidIndex<'a> {
     #[allow(clippy::too_many_arguments)] // the sweep, its atoms and the grants
     pub(super) fn hits(
         &mut self, fr: &Frame, d: [f64; 3], atoms: &[Atom], allow: f64, grow: f64,
-        walls: &[WallGrant], bores: &[ThreadBore], thread_arc: bool, reliefs: &[CornerReliefZone],
+        walls: &[WallGrant], bores: &[ThreadBore], cut_opening: bool, reliefs: &[CornerReliefZone],
     ) -> bool {
-        self.hits_lo(fr, d, atoms, allow, allow, grow, walls, bores, thread_arc, reliefs)
+        self.hits_lo(fr, d, atoms, allow, allow, grow, walls, bores, cut_opening, reliefs)
     }
 
     /// [`Self::hits`] with the tip's allowance `tip` (how far the atoms'
@@ -169,7 +169,7 @@ impl<'a> SolidIndex<'a> {
         grow: f64,
         walls: &[WallGrant],
         bores: &[ThreadBore],
-        thread_arc: bool,
+        cut_opening: bool,
         reliefs: &[CornerReliefZone],
     ) -> bool {
         let len = atoms.iter().map(|a| a.z1).fold(0.0, f64::max);
@@ -206,17 +206,18 @@ impl<'a> SolidIndex<'a> {
                         // #1071: a thread being cut into its own minor wall;
                         // #2400: a declared inside-corner relief corridor.
                         let radius = a.rho_max() + grow;
-                        // Each thread grant - the wall (#6374), the slot
-                        // opening (#5260) and the mouth - is the cutting
-                        // edge's on a cutting arc only (`thread_arc`): a
-                        // shank, holder, rapid or straight feed convicts.
-                        let opening = thread_arc && self.thread_openings.get(&(f as usize)).is_some_and(|holes| {
+                        // The slot-opening (#5260), mouth and thread-wall
+                        // (#7461) grants are the cutting edge's on a cutting
+                        // arc only (`cut_opening`): a shank, holder, rapid or
+                        // straight feed on those facets convicts.
+                        let opening = cut_opening && self.thread_openings.get(&(f as usize)).is_some_and(|holes| {
                             holes.iter().any(|&i| bores.get(i).is_some_and(|b| b.holds_opening(p0, q0, radius, allow)))
                         });
-                        let mouth = thread_arc && self.thread_mouths.get(&(f as usize)).is_some_and(|holes| {
+                        let mouth = cut_opening && self.thread_mouths.get(&(f as usize)).is_some_and(|holes| {
                             holes.iter().any(|&i| bores.get(i).is_some_and(|b| b.holds_mouth(&self.facets[f as usize], p0, q0, radius, allow)))
                         });
-                        let threaded = upright && (opening || mouth || (thread_arc && excused(bores, &self.facets[f as usize], p0, q0, radius, allow)));
+                        let wall = cut_opening && excused(bores, &self.facets[f as usize], p0, q0, radius, allow);
+                        let threaded = upright && (opening || mouth || wall);
                         let relieved = upright && tri_in_zone(&self.facets[f as usize], p0, q0, a.rho_max() + grow,
                             [p0.z.min(q0.z) + a.z0, p0.z.max(q0.z) + a.z1], allow, reliefs);
                         if pen > ex + allow && !threaded && !relieved {

@@ -265,11 +265,11 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
             (allow, allow)
         };
         let grow_mid = if m.arc.is_some() { ARC_SAG } else { 0.0 };
-        let mut hits = |set: &[Atom], (tip, allow): (f64, f64), thread_arc: bool| {
+        let mut hits = |set: &[Atom], (tip, allow): (f64, f64), cut_opening: bool| {
             !set.is_empty()
                 && (pieces(m, law.step).into_iter().any(|(a, b, grow)| {
                     let fr = Frame::new(a, axis);
-                    index.hits_lo(&fr, fr.local(b), set, tip, allow, grow, &axes_in(&fr, walls), bores, thread_arc, reliefs)
+                    index.hits_lo(&fr, fr.local(b), set, tip, allow, grow, &axes_in(&fr, walls), bores, cut_opening, reliefs)
                 }) || mid.iter().any(|iv| {
                     // The interval's tip travel swept exactly under the
                     // pose held at its midpoint: the pose's own turn
@@ -277,7 +277,7 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
                     // (STEP of far-end travel), the same as the fixture
                     // laws' posed sweep.
                     let fr = Frame::new(iv.p0, normalize_axis(iv.am).filter(|a| !is_upright(a)));
-                    index.hits_lo(&fr, fr.local(iv.p1), set, tip, allow, grow_mid, &axes_in(&fr, walls), bores, thread_arc, reliefs)
+                    index.hits_lo(&fr, fr.local(iv.p1), set, tip, allow, grow_mid, &axes_in(&fr, walls), bores, cut_opening, reliefs)
                 }))
         };
         if m.kind == MoveKind::Rapid {
