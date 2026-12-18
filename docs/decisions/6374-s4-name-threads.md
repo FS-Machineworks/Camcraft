@@ -36,12 +36,14 @@ step. Nothing is replaced and no facet changes.
    extent) may be wrong too: a plain bore that is left after a repair could
    be named a modeled thread. So `detect_holes` tags no hole then. It answers
    `threads_checked: not_checked` with the reason "the model changed since
-   the scan; run detect_threads, and if it refuses, import the file again", the
-   same words as the operation notes. The step is named for both cases because
-   the readout does not read the STEP text again to tell them apart: when the
-   facets of the update equal the facets of the text, `detect_threads` lands a
-   new record and the names come back; when the facets differ (a repair, a
-   changed mesh), it refuses and says "import the file again". Pins: the
+   the scan; import the file again", the
+   same words as the operation notes. One step is named for both cases because
+   the readout does not read the STEP text again to tell them apart, and only
+   the import works for both: `detect_threads` refuses on facets that a repair
+   or a changed mesh made (it says "import the file again"), so the older words
+   "run detect_threads, and if it refuses, import the file again" sent a user
+   after a `repair_model` to a step that cannot work. Import reads the STEP text
+   and lands a new record. (Fixed on review of #7238.) Pins: the
    sequence tests of `commands_undo::model_threads::detect_threads`.
    `list_threads` still lists the finds, each `not_replaceable` with the
    cause "model changed since detection". Undo of the update brings the

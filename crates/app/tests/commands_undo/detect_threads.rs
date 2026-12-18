@@ -329,9 +329,9 @@ fn a_setup_alignment_that_moves_the_part_still_names_the_threads_on_their_holes(
     assert_eq!(tag_states(&d), vec![("ready".to_owned(), String::new()); 2], "the holes of the moved part name their threads: {d}");
 }
 
-/// The step that the "not checked" reason names: `detect_threads`. Where the
-/// facets of the update equal the facets of the STEP text it lands a record
-/// and the names come back.
+/// The step that the "not checked" reason names: import the file again. It
+/// works where the facets of the update equal the facets of the STEP text, and
+/// where they do not (see the repair test).
 #[test]
 fn the_step_named_for_a_changed_model_works_when_the_facets_are_the_same() {
     let world = new_world();
@@ -342,18 +342,19 @@ fn the_step_named_for_a_changed_model_works_when_the_facets_are_the_same() {
     h.execute(&world, UpdateModel::new(&world, "part", same).expect("update").keeping_fidelity());
     let (_, d) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
     let why = d["threads_reason"].as_str().unwrap_or("");
-    assert!(why.contains("run detect_threads") && why.contains("if it refuses, import the file again"), "{d}");
-    let (failed, out) = call(&world, &mut h, "detect_threads", json!({ "model": "part" }));
+    assert!(why.contains("import the file again") && !why.contains("run detect_threads"), "{d}");
+    let (failed, out) = call(&world, &mut h, "import_model", json!({ "name": "part", "path": plate() }));
     assert!(!failed, "{out}");
     let (_, after) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
     assert_eq!(after["threads_checked"], json!("complete"), "{after}");
     assert_eq!(tag_states(&after).len(), 2, "{after}");
 }
 
-/// The real sequence: repair_model, detect_holes, detect_threads. The step
-/// that the reason names either works or says "import the file again".
+/// The real sequence: repair_model, detect_holes, then the step that the
+/// reason names. detect_threads refuses on repaired facets, so the reason says
+/// "import the file again", and that step brings the names back.
 #[test]
-fn after_repair_model_the_step_named_works_or_says_to_import_again() {
+fn after_repair_model_the_step_named_is_the_import_and_it_works() {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part"));
@@ -366,17 +367,14 @@ fn after_repair_model_the_step_named_works_or_says_to_import_again() {
     assert!(!failed, "{rep}");
     let (_, d) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
     let why = d["threads_reason"].as_str().unwrap_or("").to_owned();
-    if d["threads_checked"] == json!("complete") {
-        return; // the repair changed nothing the scan reads: nothing to name
-    }
-    assert!(why.contains("run detect_threads") && why.contains("if it refuses, import the file again"), "{d}");
+    assert_eq!(d["threads_checked"], json!("not_checked"), "{d}");
+    assert!(why.contains("import the file again") && !why.contains("run detect_threads"), "{d}");
     let (failed, out) = call(&world, &mut h, "detect_threads", json!({ "model": "part" }));
-    if failed {
-        assert!(out.as_str().is_some_and(|t| t.contains("import the file again")), "{out}");
-    } else {
-        let (_, after) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
-        assert_eq!(after["threads_checked"], json!("complete"), "{after}");
-    }
+    assert!(failed, "detect_threads cannot work on repaired facets: {out}");
+    let (failed, out) = call(&world, &mut h, "import_model", json!({ "name": "part", "path": plate() }));
+    assert!(!failed, "{out}");
+    let (_, after) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
+    assert_eq!(after["threads_checked"], json!("complete"), "{after}");
 }
 
 /// A repaired mesh whose facets differ from the STEP text: `detect_threads`

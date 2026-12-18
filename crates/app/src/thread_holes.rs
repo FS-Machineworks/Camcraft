@@ -65,7 +65,7 @@ pub fn named(world: &World, entity: &Entity, setup: Option<&str>) -> Named {
             }
             if !ranges_valid {
                 // Other facets landed since the scan: the zones may be wrong too, so no hole is named.
-                return Named::NotChecked("threads not checked: the model changed since the scan; run detect_threads, and if it refuses, import the file again".to_owned());
+                return Named::NotChecked("threads not checked: the model changed since the scan; import the file again".to_owned());
             }
             let pose = setup_align::pose_in(world, entity, setup).unwrap_or_default();
             let threads = record.threads.iter().map(|t| at(t, pose.pos, pose.rot, replaced.as_ref().is_some_and(|r| r.callout(t.id).is_some()))).collect();
