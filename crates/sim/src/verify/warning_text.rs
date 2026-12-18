@@ -1,7 +1,7 @@
 //! Wording of a [`super::warning::Warning`]. Provenance: our own names for the verify laws.
 
 use super::types::{FallbackCause, FixturePart};
-use super::warning::{EnvelopeUnjudgedWhy, Warning};
+use super::warning::{EnvelopeOver, EnvelopeUnjudgedWhy, Warning};
 
 impl core::fmt::Display for Warning {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -107,10 +107,22 @@ impl core::fmt::Display for Warning {
                 }
             ),
             Warning::NonFinite { at } => write!(f, "move {at} has a non-finite coordinate or tool axis"),
+            // #7088: only the rest over its gate - lead with the rest and
+            // its point; the XY-nearest move can stand far above it.
+            Warning::Envelope {
+                gouge_mm,
+                rest_mm,
+                over: Some(EnvelopeOver::Rest { x, y }),
+                ..
+            } => write!(
+                f,
+                "finish envelope: {rest_mm:.4} mm rest left at X{x:.3} Y{y:.3} (gouge {gouge_mm:.4} mm, inside tolerance)"
+            ),
             Warning::Envelope {
                 at,
                 gouge_mm,
                 rest_mm,
+                ..
             } => write!(
                 f,
                 "finish envelope near move {at}: {gouge_mm:.4} mm gouge, {rest_mm:.4} mm rest"
@@ -142,6 +154,24 @@ impl core::fmt::Display for Warning {
                 f,
                 "probe distance {mm:.3} mm at move {at}: the search may run that far past the expected contact, beyond the {limit_mm:.3} mm a stylus is trusted to overtravel (the post is not held)"
             ),
+            Warning::ProbeReach { at, touch, wall_mm, limit_mm } => {
+                let dir = match *touch {
+                    0 => "+X",
+                    1 => "-X",
+                    2 => "+Y",
+                    _ => "-Y",
+                };
+                match wall_mm {
+                    Some(wall) => write!(
+                        f,
+                        "bore {dir} touch at move {at} cannot reach a wall: the nearest wall stands {wall:.3} mm out, past the {limit_mm:.3} mm its search reaches"
+                    ),
+                    None => write!(
+                        f,
+                        "bore {dir} touch at move {at} cannot reach a wall: no wall stands within the {limit_mm:.3} mm its search reaches"
+                    ),
+                }
+            }
             Warning::SinkerFinishOrder { at, finish_mm, rough_mm } => write!(
                 f,
                 "sinker finish at move {at}: its electrode's undersize {finish_mm:.3} mm per side is not smaller than the rough's {rough_mm:.3} mm - the finish electrode is no larger than the rough and takes nothing off its walls (the post is not held)"
