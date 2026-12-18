@@ -15,8 +15,8 @@ use camcraft_app::multiaxis::RotaryLead;
 use camcraft_app::operation::OpParams;
 use camcraft_app::units::Unit;
 
-use super::fields::{combo, num};
-use super::layout::{hint, prop_row};
+use super::super::fields::{combo, num};
+use super::super::layout::{hint, prop_row};
 
 /// The kinds the combo offers, the 2D Contour's names.
 const KINDS: [&str; 2] = ["None", "Tangential"];

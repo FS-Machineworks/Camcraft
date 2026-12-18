@@ -8,6 +8,7 @@
 //! kind's own module names its sources); no vendor material or text.
 
 use super::fields::*;
+mod rotary_lead_rows; // #7479: the rotary twins' Lead in / Lead out tab.
 
 /// #7409: the radial stock to leave of the rotary ball kinds (Rotary
 /// Parallel, Rotary Flow, Rotary Guided), one row for all three.
@@ -70,7 +71,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     // Read before the match - the arms borrow the draft's fields mutably.
     let stated = camcraft_app::rotary_stated::op_stated(params);
     // #7479: the twins' pass lead is the whole Lead in / Lead out tab.
-    if tab == SEC_LEADS && super::rotary_lead_rows::rows(ui, u, params) {
+    if tab == SEC_LEADS && rotary_lead_rows::rows(ui, u, params) {
         return;
     }
     match params {
