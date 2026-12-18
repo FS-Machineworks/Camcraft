@@ -32,6 +32,12 @@ use crate::common::rotary_bar::{BAR_R, HALF_L, Kind, R, band_picks, laid_at, par
 const NECK_C: f64 = 5.0 + R;
 
 fn world_with(lead: RotaryLead) -> World {
+    world_leaned(lead, (0.0, 0.0))
+}
+
+/// The neck band with `lead`, the pass leaned `lean_deg` along its travel
+/// (#7362) or shifted `shift` mm beside the axis (#6037).
+fn world_leaned(lead: RotaryLead, (lean_deg, shift): (f64, f64)) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
@@ -42,8 +48,8 @@ fn world_with(lead: RotaryLead) -> World {
     h.execute(&world, stock.expect("bar stock"));
     h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(laid_at(72))));
     let mut p = params(Kind::Flow);
-    if let OpParams::RotaryFlow { pass_lead, .. } = &mut p {
-        *pass_lead = lead;
+    if let OpParams::RotaryFlow { pass_lead, lead_deg, lateral_shift, .. } = &mut p {
+        (*pass_lead, *lead_deg, *lateral_shift) = (lead, lean_deg, shift);
     }
     h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", band_picks(&world), p).expect("create"));
     world
@@ -114,6 +120,60 @@ fn the_lead_on_leaves_no_radial_plunge_or_lift_on_the_neck_and_verifies_clean() 
 fn the_lead_edits_the_stamp_and_off_adds_nothing() {
     let (off, on) = (stamp(&world_with(RotaryLead::None)), stamp(&world_with(RotaryLead::Tangential { radius: 0.5 })));
     assert!(off.is_some() && on.is_some(), "both ops stamp");
+    // The lead off adds no byte: the stamp is main's own for this op
+    // (taken on main 77a44349, before the lead field), so no saved Rotary
+    // Flow op reads as stale once this lands. A toolchain bump that
+    // moves `DefaultHasher` moves this literal too: retake it on main.
+    assert_eq!(off, Some(GenStamp(0x1b21_2662_153b_c4d1)), "the lead-off stamp moved: {off:x?}");
     assert_ne!(off, on, "a lead edit regenerates");
     assert_ne!(stamp(&world_with(RotaryLead::Tangential { radius: 0.75 })), on, "the radius is in the stamp");
+}
+
+fn axis_of(m: &Move) -> Point3 {
+    let a = m.axis.expect("every move states its pose");
+    Point3::new(a[0], a[1], a[2])
+}
+
+fn angle(a: Point3, b: Point3) -> f64 {
+    (a.dot(b) / (a.dot(a) * b.dot(b)).sqrt()).clamp(-1.0, 1.0).acos()
+}
+
+/// The radial of a ball centre about the laid bar's axis (world X).
+fn radial(c: Point3) -> Point3 {
+    Point3::new(0.0, c.y, c.z)
+}
+
+/// #6762 part 1b: under a 15 degree lean (#7362) and under a 1 mm shift
+/// (#6037), every lead is written and verify holds nothing; each
+/// lead-in's chords keep one tool axis from the plunge to the join, and
+/// that axis is the pass's own there - the tool turns at the join no more
+/// than the part does between the join and the next station.
+#[test]
+fn a_leaned_or_shifted_pass_takes_leads_that_keep_the_join_pose() {
+    for (lean, shift) in [(15.0, 0.0), (0.0, 1.0)] {
+        let (p, warns) = generate(&world_leaned(RotaryLead::Tangential { radius: 0.5 }, (lean, shift)));
+        let held: Vec<&Warning> = warns.iter().filter(|w| w.blocks_post()).collect();
+        assert!(held.is_empty(), "lean {lean} shift {shift}: verify holds the post on the leads: {held:?}");
+        let notes = p.notes.join("\n");
+        assert!(!notes.contains("keeps its") && notes.contains("tangential leads of 0.500 mm"), "lean {lean} shift {shift}: {notes}");
+        let ms = &p.moves;
+        let mut leads = 0;
+        let mut lean_seen = 0.0f64;
+        for j in (0..ms.len()).filter(|&j| ms[j].kind == MoveKind::Plunge) {
+            let mut i = j;
+            while i + 1 < ms.len() && ms[i + 1].kind == MoveKind::Feed && ms[i + 1].axis == ms[j].axis {
+                i += 1;
+            }
+            assert!(i - j >= 3 && i + 1 < ms.len(), "lean {lean} shift {shift}: move {j} is not a chorded lead-in");
+            let turn = angle(axis_of(&ms[i]), axis_of(&ms[i + 1]));
+            let part = angle(radial(centre(&ms[i])), radial(centre(&ms[i + 1])));
+            assert!(turn <= part + 1e-4, "lean {lean} shift {shift}: move {i}: the tool turns {turn:.5} rad at the join, the part {part:.5}");
+            lean_seen = lean_seen.max(angle(axis_of(&ms[i + 1]), radial(centre(&ms[i + 1]))));
+            leads += 1;
+        }
+        assert!(leads > 0, "lean {lean} shift {shift}: no lead-in read");
+        if lean > 0.0 {
+            assert!(lean_seen > 10f64.to_radians(), "the passes lean: {lean_seen:.4} rad");
+        }
+    }
 }

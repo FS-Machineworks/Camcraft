@@ -218,9 +218,11 @@ pub(super) fn column(
     let up = Point3::new(pose[0], pose[1], pose[2]);
     for q in pts {
         let rho = cyl_of(ax, basis, *q).2.ok_or("the lead circle crosses the axis line")?;
-        // The pose leans off a lead point's own radial: run on past the
-        // hop by the ball radius so the column reaches the cylinder.
-        let reach = (hop - rho).max(0.0) + r;
+        // Run the column along the pose until it stands on the hop
+        // cylinder, then on by the ball radius. A leaned pose (Rotary
+        // Flow's lead or lag) climbs slower than the radial, so it needs
+        // the longer run (#6762 part 1b).
+        let reach = to_hop(ax, basis, *q, up, (hop - rho).max(0.0), hop) + r;
         for (i, &(from, rad)) in body.bands.iter().enumerate() {
             let to = body.bands.get(i + 1).map_or(reach, |b| b.0).min(reach);
             if from >= to {
@@ -240,6 +242,30 @@ pub(super) fn column(
         }
     }
     Ok(())
+}
+
+/// How far along `up` from `q` the tool stands on the `hop` cylinder:
+/// `radial` (the hop less the point's radius) on a radial pose, bit for
+/// bit, and more on a leaned one - the first length that reaches the
+/// cylinder, found by doubling and halving (the radius grows along any
+/// pose leaned less than 90 degrees off the radial).
+fn to_hop(ax: &Axis, basis: &Basis, q: Point3, up: Point3, radial: f64, hop: f64) -> f64 {
+    let at = |l: f64| cyl_of(ax, basis, add(q, scale(up, l))).2.unwrap_or(0.0);
+    if at(radial) >= hop - 1e-9 {
+        return radial;
+    }
+    let (mut lo, mut hi) = (radial, radial.max(1e-3));
+    for _ in 0..64 {
+        if at(hi) >= hop {
+            break;
+        }
+        (lo, hi) = (hi, 2.0 * hi);
+    }
+    for _ in 0..60 {
+        let mid = 0.5 * (lo + hi);
+        if at(mid) >= hop { hi = mid } else { lo = mid }
+    }
+    hi
 }
 
 /// The swept-ball read of one lead, the law `prove_path` reads over the

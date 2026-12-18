@@ -40,6 +40,14 @@ read for Flow's leads, as #7506's decision proposed. Stacked on #7506.
    ("Rotary Flow: pass 1 of band 1 keeps its plunge - the tangential
    lead-in is not written: the shank above it comes ... inside its 3.000
    mm radius - a face overhangs the lead").
+   The column now runs along the pose until it stands on the hop
+   cylinder, then on by the ball radius (`rotary_lead::to_hop`). #7506's
+   run was the radial length `hop - rho + r` along the pose. That reaches
+   the cylinder only on a radial pose: a pose leaned by alpha climbs only
+   about `cos alpha` of it, so past a lean of about 34 degrees the column
+   stopped under the top of a tall face. Guided cannot lean, so this
+   corrects #7506's column for the leaned poses that Flow brings. On a
+   radial pose the run is the old length, bit for bit.
 3. **Where Flow takes a lead** is unchanged from #6770. A lead is
    written wherever a Lift hop joins a pass: the opening, each Lift link
    in a band, the clearance hop between bands, a Spiral or Spiral-lap
@@ -56,7 +64,29 @@ read for Flow's leads, as #7506's decision proposed. Stacked on #7506.
    fallback is whatever those calls write on that branch. The
    closing-edge chains (#7381 / #7397) change the passes, not the joins.
    The lead reads the pass it is given.
-5. **Off is bit for bit.** Lead off reaches the kernel as
+5. **Joins with open PRs, for whichever merges second.**
+   - #7385 (the leaned pose in the air): #7385 turns the tool to the
+     leaned pose by a rapid on the cylinder before the plunge. With a
+     lead written, `Leads::link` / `open` call `index` / `open_above`,
+     then `emit.lead`. The turn from the air pose to the lead's pose then
+     happens inside the lead's plunge, from the cylinder to the top of
+     the lead circle. That move is 2 x radius off the skin and is proved
+     by `prove` (with its axis drift), so it is safe, but it is not #7385's
+     rule. Resolution for the second to merge: post #7385's in-air rapid
+     turn to the lead's pose before the lead's plunge, and pin it.
+     #7385's unused `aim.first` is harmless (the next open or link
+     overwrites it).
+   - #7477 / #7510 (stock to leave, the stepdown ladder): the levels plan
+     with `grown(p.tool, s)`, which grows the diameter only, so
+     `Body::of(grown)` reads the shank and the holder against the bare
+     model, not the model plus the stock to leave `s`. Resolution for the
+     second to merge: build the column from the real tool and add `s` to
+     each band. Each level's leads read the model, not the level floor:
+     where a join climbs at an angle beta, a lead dips up to
+     `radius x (1 - cos beta)` below the join radius. In a roughing level
+     that is a feed move into stock under the floor, not a gouge. Say so
+     in #7510's decision file.
+6. **Off is bit for bit.** Lead off reaches the kernel as
    `RotaryLead::None`. The driver then makes the same emitter call, with
    no note and no stamp or file bytes. The Rotary Flow goldens, the
    motion `seams` Lift digest and the example catalog do not change.
@@ -92,10 +122,18 @@ shared by both kinds. Dropping the column read for Flow is one line.
   spiral band takes one lead-in and one lead-out. #6770's five are kept:
   tangency and held pose, the hop fit, the ball gouge, the door, and off
   having no note.
+- `rotary_flow::lead_pose` and `operations::rotary_flow_lead::a_leaned_or_shifted_pass_takes_leads_that_keep_the_join_pose`:
+  under a 15 degree lean and under a 1 mm shift, every lead is written,
+  and each lead-in's chords keep the join's tool axis (the tool turns at
+  the join no more than the part turns to the next station).
+- `rotary_lead::tests::the_column_on_a_leaned_pose_reaches_the_hop_cylinder`:
+  a face 5.3 mm up a 60 degree lean, past the radial run but under the
+  hop, is refused; on a radial pose the run is unchanged.
 - `operations::rotary_flow_lead`: on the laid bar's neck band, no plunge
   lands on the finished neck and no move leaves it along the radial.
   Every lead is written, verify holds nothing, and the stamp changes
-  with the lead and with the radius.
+  with the lead and with the radius. The lead-off stamp equals main's,
+  as a literal.
 - `project_roundtrip::rotary_flow_lead`: off writes no key and resaves
   byte for byte. The lead round-trips in Guided's key shape. A 0 radius
   is refused at the loader by name.
