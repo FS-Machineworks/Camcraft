@@ -34,6 +34,15 @@ fn call(world: &World, history: &mut History, name: &str, args: Value) -> (bool,
     (failed, body)
 }
 
+/// The step that the reason names: the file is imported again over the model
+/// of the same name (the live tool needs the user's approval for a path, so the
+/// test runs the command that the tool runs).
+fn import_again(world: &World, history: &mut History) {
+    let next = ImportModel::new(Path::new(&plate())).expect("the plate reads");
+    let update = UpdateModel::new(world, "part", next.mesh).expect("update").with_step_source(next.step_source).with_threads(next.threads);
+    history.execute(world, update);
+}
+
 fn plate_without_record() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
@@ -343,8 +352,7 @@ fn the_step_named_for_a_changed_model_works_when_the_facets_are_the_same() {
     let (_, d) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
     let why = d["threads_reason"].as_str().unwrap_or("");
     assert!(why.contains("import the file again") && !why.contains("run detect_threads"), "{d}");
-    let (failed, out) = call(&world, &mut h, "import_model", json!({ "name": "part", "path": plate() }));
-    assert!(!failed, "{out}");
+    import_again(&world, &mut h);
     let (_, after) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
     assert_eq!(after["threads_checked"], json!("complete"), "{after}");
     assert_eq!(tag_states(&after).len(), 2, "{after}");
@@ -371,8 +379,7 @@ fn after_repair_model_the_step_named_is_the_import_and_it_works() {
     assert!(why.contains("import the file again") && !why.contains("run detect_threads"), "{d}");
     let (failed, out) = call(&world, &mut h, "detect_threads", json!({ "model": "part" }));
     assert!(failed, "detect_threads cannot work on repaired facets: {out}");
-    let (failed, out) = call(&world, &mut h, "import_model", json!({ "name": "part", "path": plate() }));
-    assert!(!failed, "{out}");
+    import_again(&world, &mut h);
     let (_, after) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
     assert_eq!(after["threads_checked"], json!("complete"), "{after}");
 }

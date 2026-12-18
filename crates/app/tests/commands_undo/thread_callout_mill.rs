@@ -74,7 +74,7 @@ fn a_thread_that_does_not_fit_the_bore_of_its_callout_stays_refused() {
 }
 
 #[test]
-#[ignore = "known-fail #7298 | commands_undo | model_threads::thread_callout_mill::the_thread_mills_of_both_replaced_holes_post | the threads of the plate post"]
+#[ignore = "waits for PR #7306 (the mouth proof, #7298): the thread mills of the plate post only with it"]
 fn the_thread_mills_of_both_replaced_holes_post() {
     let mut job = Job::new();
     job.replace_all();
@@ -87,6 +87,5 @@ fn the_thread_mills_of_both_replaced_holes_post() {
     }
     let g = job.ok("generate", json!({}));
     let post = job.post("both");
-    // known-fail-assert
     assert!(post.is_ok(), "the threads of the plate post: {g} / {post:?}");
 }
