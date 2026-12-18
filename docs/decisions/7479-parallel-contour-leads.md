@@ -148,6 +148,32 @@ separate PR.
   radial" and "a feed retract along it, then a rapid" identify the
   link moves without a flag from the planner.
 
+**The lead and the stock to leave (added at the merge of #7477)**
+
+- **A lead keeps the stock to leave.** #7477 gave Rotary Parallel a
+  radial stock to leave `s`: the pass is planned and guarded with the
+  ball grown to `r + s`, and its note says that the guards prove each
+  move against the part grown by `s`. The hook runs after that, so it
+  takes `s` and reads the ball of each lead grown the same way: the
+  swept-ball proof and the ball's part of the column read `r + s`. The
+  rule at the join is unchanged. A lead that would pass inside the
+  allowance is not written; the pass keeps its plunge or lift, and the
+  note names the allowance. Without this, a lead of a radius up to `s`
+  beside a shoulder was written with its ball up to `s` inside the
+  allowance (measured on a stepped shaft: 1.5 mm off the part where
+  the pass stands 2 mm off it).
+- **The shank and the holder keep their real radii.** This follows what
+  #7477 does for the pass: it grows the ball only, and the stack laws
+  judge the shank and the holder at their own size. The allowance is a
+  promise about the cut surface, which only the ball makes.
+- **The moves do not change.** The lead's centres are the real ball's
+  (the stream already states the real tip), so `s` changes only which
+  leads are written. With `s = 0` the hook reads as before, bit for bit.
+- **Rotary Contour has no stock to leave**, so it passes 0.
+- Dropped: refusing every lead when `s > 0`. It is simpler, but it takes
+  the lead away exactly on semi-finishing passes, where most leads are
+  clear of the allowance.
+
 **Considered and dropped**
 
 - **A `RotaryLead` argument through the relinks (`radial_relink`,

@@ -27,9 +27,11 @@
 //! cylinder, and the tool standing at each point under the held pose -
 //! the ball out to that cylinder, then the real shank and holder bands,
 //! each at its own radius - keeps off the part (the Rotary Guided leads'
-//! column law, #6762, read with the real tool). The circle is tangent to the pass's slope at the join, read
-//! through three stations, so on a ring it does not run back inside the
-//! ring along a secant. A lead that is not proven
+//! column law, #6762, read with the real tool). With a stock to leave
+//! `s` (#7477) the ball is read grown to `r + s`, as the pass's own guards
+//! read it; the shank and holder keep their real radii. The circle is
+//! tangent to the pass's slope at the join, read through three stations,
+//! so it does not run back inside a ring. A lead that is not proven
 //! is not written: the pass keeps its plunge or its lift, and a note names
 //! the pass and the reason. With the lead off, the path comes back
 //! untouched, bit for bit.
@@ -66,15 +68,15 @@ const UP: [f64; 3] = [0.0, 0.0, 1.0];
 /// The posed rotary path `path` with the tangential `lead` written where
 /// it is proven, or the path untouched with the lead off. `facets` is the
 /// part the leads are proven against, `ax` the line the path turns about,
-/// `(r, cutter)` the ball radius and the tool the stack laws judge (its
-/// shank and holder bands) and `tol` the chord tolerance of the circles.
-/// `kind` names the notes. A radius that is not finite or not above 0 is
-/// refused by name.
+/// `(r, s, cutter)` the ball radius, the stock to leave the leads keep
+/// (0: none) and the tool the stack laws judge (its shank and holder
+/// bands) and `tol` the chord tolerance of the circles. `kind` names the
+/// notes. A radius or a stock to leave that does not read is refused.
 pub fn rotary_lead_posed(
     mut path: Toolpath,
     facets: &[Triangle],
     ax: &Axis,
-    (r, cutter): (f64, &Cutter),
+    (r, s, cutter): (f64, f64, &Cutter),
     lead: RotaryLead,
     tol: f64,
     kind: &'static str,
@@ -83,9 +85,9 @@ pub fn rotary_lead_posed(
         return Ok(path);
     };
     lead.validate(kind)?;
-    if !(r.is_finite() && r > 0.0) {
+    if !(r.is_finite() && r > 0.0 && s.is_finite() && s >= 0.0) {
         return Err(GenError::Invalid(format!(
-            "{kind}: the tangential lead needs a ball radius above 0 mm, not {r}"
+            "{kind}: the tangential lead needs a ball radius above 0 mm and a stock to leave of 0 or more mm, not {r} and {s}"
         )));
     }
     if path.moves.iter().any(|m| m.arc.is_some()) || !path.cycles.is_empty() || !path.comps.is_empty() {
@@ -95,7 +97,7 @@ pub fn rotary_lead_posed(
         return Ok(path);
     }
     let bx = boxes(facets);
-    let mut p = Plan { ax, r, cutter, radius, tol, model: (facets, &bx), kind, notes: Vec::new(), written: (0, 0) };
+    let mut p = Plan { ax, r, g: r + s, cutter, radius, tol, model: (facets, &bx), kind, notes: Vec::new(), written: (0, 0) };
     let ms = std::mem::take(&mut path.moves);
     let mut out: Vec<Move> = Vec::with_capacity(ms.len());
     let mut pass = 0usize;
@@ -172,6 +174,8 @@ fn tip(c: Point3, pose: [f64; 3], r: f64) -> Point3 {
 struct Plan<'a> {
     ax: &'a Axis,
     r: f64,
+    /// The ball the proofs read: `r` grown by the stock to leave (#7477).
+    g: f64,
     cutter: &'a Cutter,
     radius: f64,
     tol: f64,
@@ -285,8 +289,8 @@ impl Plan<'_> {
     /// The tool-column read of a lead (the column law of the Rotary
     /// Guided leads, #6762, read with the real tool): at each point of
     /// `pts`, under the held `pose`,
-    /// - the ball's own radius, from the centre out to the cylinder
-    ///   through `top`, keeps off the part (the flutes rise in it);
+    /// - the ball's radius (grown by the stock to leave), from the centre
+    ///   out to the cylinder through `top`, keeps off the part;
     /// - each shank band (`Cutter::shank_bands`: the stated shank, or a
     ///   necked tool's drawn bands) keeps its own radius off the part
     ///   over its own span above the tip, and each holder band
@@ -308,7 +312,7 @@ impl Plan<'_> {
         };
         for &q in pts {
             let rho = self.rho(q);
-            for (span, rad, what) in [((0.0, (hop - rho).max(0.0)), r, "ball")].into_iter().chain(bands.iter().copied()) {
+            for (span, rad, what) in [((0.0, (hop - rho).max(0.0)), self.g, "ball")].into_iter().chain(bands.iter().copied()) {
                 let mut need = rad - TOUCH;
                 let own = if q == join { read(join, span, need) } else { f64::NAN };
                 if own.is_finite() {
@@ -336,7 +340,7 @@ impl Plan<'_> {
     /// does, never nearer. The pass's own chords are not the lead's.
     fn prove(&self, chain: &[(Point3, [f64; 3])], join: Point3) -> Result<(), String> {
         let (facets, bx) = self.model;
-        let r = self.r;
+        let r = self.g;
         let at_join = seg_clearance(join, join, facets, bx, r + 1.0);
         for w in chain.windows(2) {
             let ((a, pa), (b, pb)) = (w[0], w[1]);
@@ -356,8 +360,10 @@ impl Plan<'_> {
     }
 
     fn refused(&mut self, pass: usize, end: &str, keeps: &str, why: &str) {
+        let s = self.g - self.r;
+        let grown = if s > 0.0 { format!(" (the ball read grown by the {s:.3} mm stock to leave)") } else { String::new() };
         self.notes.push(format!(
-            "{}: pass {pass} keeps its {keeps} - the tangential lead-{end} is not written: {why}",
+            "{}: pass {pass} keeps its {keeps} - the tangential lead-{end} is not written: {why}{grown}",
             self.kind
         ));
     }

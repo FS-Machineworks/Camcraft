@@ -296,7 +296,8 @@ mirrored half circle. The circle lies in the plane of the pass and the
 radial, so the plunge stops two radii off the part. The tool holds one pose
 through the lead, so the rotary does not turn. Every lead is checked against
 the part with the same ball-clearance check as the passes, and it must stay
-under the retract radius. A lead that fails either check is left out: that
+under the retract radius. With a **Stock to leave** on Rotary Parallel, the
+check reads the ball grown by it, so a lead keeps the allowance too. A lead that fails either check is left out: that
 pass keeps its plunge or lift, and a note names the pass and the reason. The
 notes also count the leads written. A link that is not radial takes no lead,
 for example the axial links of a standing part without radial heights. A

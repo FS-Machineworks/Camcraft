@@ -145,7 +145,7 @@ fn the_parallel_raster_takes_its_leads() {
     let facets = laid(bar(32, 20.0));
     let ax = fit(&facets).expect("a laid bar has an axis");
     let off = rotary_parallel_radial(&facets, None, &finish(3.0, -3.0), &still(), radial()).expect("passes");
-    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, &cutter()), lead(), 0.01, "Rotary Parallel").expect("leads");
+    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, 0.0, &cutter()), lead(), 0.01, "Rotary Parallel").expect("leads");
     check(&off, &on, "Rotary Parallel");
 }
 
@@ -154,7 +154,7 @@ fn the_laid_rings_take_their_leads() {
     let facets = laid(bar(32, 20.0));
     let ax = fit(&facets).expect("a laid bar has an axis");
     let off = rotary_contour_radial(&facets, &finish(17.0, 3.0), &still(), radial()).expect("rings");
-    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, &cutter()), lead(), 0.01, "Rotary Contour").expect("leads");
+    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, 0.0, &cutter()), lead(), 0.01, "Rotary Contour").expect("leads");
     check(&off, &on, "Rotary Contour");
 }
 
@@ -163,7 +163,7 @@ fn the_standing_rings_take_their_leads() {
     let facets = bar(32, 20.0);
     let ax = fit(&facets).expect("a standing bar has an axis");
     let off = rotary_contour_radial(&facets, &finish(17.0, 3.0), &still(), radial()).expect("rings");
-    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, &cutter()), lead(), 0.01, "Rotary Contour").expect("leads");
+    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, 0.0, &cutter()), lead(), 0.01, "Rotary Contour").expect("leads");
     check(&off, &on, "Rotary Contour");
 }
 
@@ -175,7 +175,7 @@ fn a_lead_over_the_retract_radius_leaves_every_pass_as_it_was() {
     let ax = fit(&facets).expect("a laid bar has an axis");
     let off = rotary_parallel_radial(&facets, None, &finish(3.0, -3.0), &still(), radial()).expect("passes");
     let big = RotaryLead::Tangential { radius: 3.5 };
-    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, &cutter()), big, 0.01, "Rotary Parallel").expect("leads");
+    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, 0.0, &cutter()), big, 0.01, "Rotary Parallel").expect("leads");
     assert_eq!(on.moves, off.moves, "a lead that does not fit keeps every plunge and lift");
     assert_eq!(written(&on, "Rotary Parallel"), (0, 0));
     assert!(on.notes.iter().any(|n| n.contains("keeps its plunge") && n.contains("does not fit")), "{:?}", on.notes);
@@ -187,6 +187,61 @@ fn off_is_the_kernel_path_bit_for_bit() {
     let facets = laid(bar(32, 20.0));
     let ax = fit(&facets).expect("a laid bar has an axis");
     let off = rotary_parallel_radial(&facets, None, &finish(3.0, -3.0), &still(), radial()).expect("passes");
-    let same = rotary_lead_posed(off.clone(), &facets, &ax, (R, &cutter()), RotaryLead::None, 0.01, "Rotary Parallel").expect("off");
+    let same = rotary_lead_posed(off.clone(), &facets, &ax, (R, 0.0, &cutter()), RotaryLead::None, 0.01, "Rotary Parallel").expect("off");
     assert_eq!(same, off);
+}
+
+/// A shaft laid along +x: radius 3 up to x = 12, then a square shoulder
+/// out to radius 6 up to x = 20. Its profile in (x, radius):
+const STEP: [(f64, f64); 6] = [(0.0, 0.0), (0.0, 3.0), (12.0, 3.0), (12.0, 6.0), (20.0, 6.0), (20.0, 0.0)];
+
+fn stepped(n: usize) -> Vec<Triangle> {
+    let v = |j: usize, (x, r): (f64, f64)| {
+        let th = TAU * j as f64 / n as f64;
+        p3(x, r * th.cos(), r * th.sin())
+    };
+    let mut t = Vec::new();
+    for j in 0..n {
+        for w in STEP.windows(2) {
+            t.push(Triangle::new(v(j, w[0]), v(j + 1, w[0]), v(j + 1, w[1])));
+            t.push(Triangle::new(v(j, w[0]), v(j + 1, w[1]), v(j, w[1])));
+        }
+    }
+    t.retain(|f| (f.b - f.a).cross(f.c - f.a).dot((f.b - f.a).cross(f.c - f.a)) > 1e-18);
+    t
+}
+
+/// How far the point `q` stands off the round shaft (its profile, which
+/// the facets stand inside by their sagitta only).
+fn off_step(q: Point3) -> f64 {
+    let (x, r) = (q.x, q.y.hypot(q.z));
+    STEP.windows(2)
+        .map(|w| {
+            let (ax, ar, dx, dr) = (w[0].0, w[0].1, w[1].0 - w[0].0, w[1].1 - w[0].1);
+            let t = (((x - ax) * dx + (r - ar) * dr) / (dx * dx + dr * dr)).clamp(0.0, 1.0);
+            (x - ax - t * dx).hypot(r - ar - t * dr)
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+#[test]
+fn a_lead_beside_a_shoulder_keeps_the_stock_to_leave() {
+    // #7477: with 1 mm to leave the pass stands 2 mm off the shaft, and
+    // so must every lead move - a 0.5 mm lead that swings toward the
+    // shoulder is not written (read at the ball radius alone, every lead
+    // was written and the nearest stood 1.5 mm off the shoulder).
+    let (s, small) = (1.0, RotaryLead::Tangential { radius: 0.5 });
+    let facets = stepped(64);
+    let ax = fit(&facets).expect("a shaft has an axis");
+    let band = RadialHeights { top: Some(4.5), bottom: Some(2.0), ..radial() };
+    let off = camcraft_motion::multiaxis::rotary_parallel_leave(&facets, None, None, ax, &finish(6.0, -6.0), &still(), band, s).expect("passes");
+    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, s, &cutter()), small, 0.01, "Rotary Parallel").expect("leads");
+    let kept: Vec<Point3> = off.moves.iter().map(|m| m.to).collect();
+    let near = on.moves.iter().filter(|m| !kept.contains(&m.to)).map(|m| off_step(centre(m))).fold(f64::INFINITY, f64::min);
+    let pass = off.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| off_step(centre(m))).fold(f64::INFINITY, f64::min);
+    assert!(pass >= R + s - 0.06, "the pass itself stands {pass:.4} mm off the part");
+    let (ins, outs) = written(&on, "Rotary Parallel");
+    assert!(ins > 0 && outs > 0, "no lead is written where the allowance is clear: {:?}", on.notes);
+    assert!(on.notes.iter().any(|n| n.contains("keeps its") && n.contains("grown by the 1.000 mm stock to leave")), "{:?}", on.notes);
+    assert!(near >= R + s - 0.06, "a lead's ball centre stands {near:.4} mm off the part, inside the {} mm of the ball and the stock to leave", R + s);
 }

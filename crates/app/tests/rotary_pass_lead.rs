@@ -18,7 +18,7 @@ use camcraft_app::geometry::{quat_from_axis_angle, Mesh, Point3, Triangle};
 use camcraft_app::mcp::Server;
 use camcraft_app::model;
 use camcraft_app::multiaxis::RotaryLead;
-use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef};
+use camcraft_app::operation::{self, Height, OpParams, OpStatus, RadialHeight, SrcRef};
 use camcraft_app::project;
 use camcraft_app::schema::{Location, Toolpath};
 use camcraft_app::stock::StockShape;
@@ -210,13 +210,38 @@ fn round_bar() -> Vec<Triangle> {
 }
 
 fn generated(lead: RotaryLead) -> Toolpath {
+    generated_on(round_bar(), lead, 0.0, None)
+}
+
+/// A bar along +x: R 6 up to x = 40, then a square shoulder out to R 10.
+fn shouldered_bar() -> Vec<Triangle> {
+    let n = 64;
+    let p = |(x, r): (f64, f64), k: usize| {
+        let th = TAU * k as f64 / n as f64;
+        Point3::new(x, r * th.cos(), r * th.sin())
+    };
+    let profile = [(0.0, 0.0), (0.0, 6.0), (40.0, 6.0), (40.0, 10.0), (60.0, 10.0), (60.0, 0.0)];
+    let mut t = Vec::new();
+    for k in 0..n {
+        for w in profile.windows(2) {
+            t.push(Triangle::new(p(w[0], k), p(w[0], k + 1), p(w[1], k + 1)));
+            t.push(Triangle::new(p(w[0], k), p(w[1], k + 1), p(w[1], k)));
+        }
+    }
+    t.retain(|f| (f.b - f.a).cross(f.c - f.a).dot((f.b - f.a).cross(f.c - f.a)) > 1e-18);
+    t
+}
+
+/// Rotary Parallel on `bar` with `lead`, `leave` mm of stock to leave and
+/// the radial band `band` (bottom, top), generated through the document.
+fn generated_on(bar: Vec<Triangle>, lead: RotaryLead, leave: f64, band: Option<(f64, f64)>) -> Toolpath {
     let world = new_world();
     let mut h = History::default();
     let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
     let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) };
     h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 20.4, height: 60.0 }, loc).expect("bar stock"));
-    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(round_bar())));
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar)));
     let op = OpParams::RotaryParallel {
         pass_lead: lead,
         tolerance: 0.1,
@@ -226,10 +251,10 @@ fn generated(lead: RotaryLead) -> Toolpath {
         retract_z: None,
         top_z: Height::fixed(10.2),
         bottom_z: Height::fixed(-10.2),
-        clearance_r: None,
+        clearance_r: band.map(|_| RadialHeight::absolute(25.0)),
         retract_r: None,
-        top_r: None,
-        bottom_r: None,
+        top_r: band.map(|b| RadialHeight::absolute(b.1)),
+        bottom_r: band.map(|b| RadialHeight::absolute(b.0)),
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
@@ -238,7 +263,7 @@ fn generated(lead: RotaryLead) -> Toolpath {
         max_tilt_deg: 60.0,
         stated_axis: None,
         picks: Default::default(),
-        stock_to_leave: 0.0,
+        stock_to_leave: leave,
     };
     h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("bar".into()), op).expect("create"));
     h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
@@ -278,6 +303,24 @@ fn a_generated_rotary_parallel_takes_its_leads_and_verify_finds_nothing_new() {
     let led: Vec<Value> = on.warnings.iter().map(|w| remap(serde_json::to_value(w).expect("warning"), &map)).collect();
     let bare: Vec<Value> = off.warnings.iter().map(|w| serde_json::to_value(w).expect("warning")).collect();
     assert_eq!(led, bare, "verify reads the lead moves and finds exactly what it found without them");
+}
+
+#[test]
+fn a_generated_lead_beside_a_shoulder_keeps_the_stock_to_leave() {
+    // #7477: with 1 mm to leave, the 3 mm ball is read as a 4 mm one by
+    // the pass and by its leads. A 0.5 mm lead that swings toward the
+    // shoulder would clear the bare ball; it is not written, by name.
+    let lead = RotaryLead::Tangential { radius: 0.5 };
+    let on = generated_on(shouldered_bar(), lead, 1.0, Some((5.0, 7.6)));
+    let notes = &on.path.notes;
+    assert!(notes.iter().any(|n| n.contains("1.000 mm stock to leave")), "{notes:?}");
+    assert!(
+        notes.iter().any(|n| n.contains("keeps its") && n.contains("the ball read grown by the 1.000 mm stock to leave")),
+        "no lead is refused for the allowance: {notes:?}"
+    );
+    // On the same part with nothing to leave, no note speaks of it.
+    let bare = generated_on(shouldered_bar(), lead, 0.0, Some((5.0, 6.6)));
+    assert!(!bare.path.notes.iter().any(|n| n.contains("stock to leave")), "{:?}", bare.path.notes);
 }
 
 /// `w` with each move index (`at`, `moves`) of the led program read as

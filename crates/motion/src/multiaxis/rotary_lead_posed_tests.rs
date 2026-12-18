@@ -61,7 +61,7 @@ fn lead(radius: f64) -> RotaryLead {
 }
 
 fn run(path: Toolpath, facets: &[Triangle], radius: f64) -> Toolpath {
-    rotary_lead_posed(path, facets, &axis(), (R, &cutter()), lead(radius), 0.01, "Rotary Parallel").unwrap()
+    rotary_lead_posed(path, facets, &axis(), (R, 0.0, &cutter()), lead(radius), 0.01, "Rotary Parallel").unwrap()
 }
 
 fn unit(a: Point3) -> Point3 {
@@ -71,7 +71,7 @@ fn unit(a: Point3) -> Point3 {
 #[test]
 fn off_is_the_path_untouched() {
     let p = pass(5.0);
-    let got = rotary_lead_posed(p.clone(), &floor(), &axis(), (R, &cutter()), RotaryLead::None, 0.01, "Rotary Parallel").unwrap();
+    let got = rotary_lead_posed(p.clone(), &floor(), &axis(), (R, 0.0, &cutter()), RotaryLead::None, 0.01, "Rotary Parallel").unwrap();
     assert_eq!(got, p, "the lead off must hand the path back bit for bit, notes included");
 }
 
@@ -192,7 +192,7 @@ fn the_overhang_is_read_with_the_shank_radius_not_the_ball() {
     // off the column clears it, and the lead is written. So the refusal
     // above is the 1.5 mm shank's, not the ball's.
     let slim = Cutter { shank_radius: 1.0, ..cutter() };
-    let got = rotary_lead_posed(pass(5.0), &roofed(), &axis(), (R, &slim), lead(1.0), 0.01, "Rotary Parallel").unwrap();
+    let got = rotary_lead_posed(pass(5.0), &roofed(), &axis(), (R, 0.0, &slim), lead(1.0), 0.01, "Rotary Parallel").unwrap();
     assert!(got.notes.iter().any(|n| n.contains("1 lead-ins and 1 lead-outs written")), "{:?}", got.notes);
 }
 
@@ -214,6 +214,56 @@ fn a_holder_under_an_overhang_keeps_its_plunge_with_a_note() {
     assert!(got.notes.iter().any(|n| n.contains("0 lead-ins and 1 lead-outs written")), "{:?}", got.notes);
 }
 
+/// A floor at z = 2.5, so the pass (centres at z = 4) leaves 0.5 mm, and
+/// a wall at x = 2.8: the plunge at x = 5 clears it by 2.2, and the
+/// lead-in circle swings back to x = 4, 1.2 off it - outside the 1 mm
+/// ball, inside the 1.5 mm of the ball and the stock to leave.
+fn low_floor(wall: bool) -> Vec<Triangle> {
+    let mut facets = vec![Triangle::new(p3(-50.0, -50.0, 2.5), p3(50.0, -50.0, 2.5), p3(0.0, 50.0, 2.5))];
+    if wall {
+        facets.push(Triangle::new(p3(2.8, -20.0, 2.5), p3(2.8, 20.0, 2.5), p3(2.8, 0.0, 9.0)));
+    }
+    facets
+}
+
+/// The lead of radius 1 with `s` mm to leave, on a tool whose shank is no
+/// wider than its ball: what refuses here is the ball's own read.
+fn left(facets: &[Triangle], s: f64) -> Toolpath {
+    let slim = Cutter { shank_radius: 1.0, ..cutter() };
+    rotary_lead_posed(pass(5.0), facets, &axis(), (R, s, &slim), lead(1.0), 0.01, "Rotary Parallel").unwrap()
+}
+
+#[test]
+fn a_lead_inside_the_stock_to_leave_keeps_its_plunge_with_a_note() {
+    // #7477: the pass's guards read the ball grown by the stock to leave,
+    // and so does the lead. Without an allowance the same lead is written.
+    let bare = left(&low_floor(true), 0.0);
+    assert!(bare.notes.iter().any(|n| n.contains("1 lead-ins and 1 lead-outs written")), "{:?}", bare.notes);
+    let got = left(&low_floor(true), 0.5);
+    assert!(
+        got.notes.iter().any(|n| n.contains("pass 1 keeps its plunge") && n.contains("grown by the 0.500 mm stock to leave")),
+        "{:?}",
+        got.notes
+    );
+    assert!(got.notes.iter().any(|n| n.contains("0 lead-ins and 1 lead-outs written")), "{:?}", got.notes);
+    assert_eq!(got.moves[..3], pass(5.0).moves[..3], "the refused lead-in keeps today's opening and plunge");
+}
+
+#[test]
+fn the_stock_to_leave_does_not_move_a_lead_that_clears_it() {
+    let (bare, got) = (left(&low_floor(false), 0.0), left(&low_floor(false), 0.5));
+    assert!(got.notes.iter().any(|n| n.contains("1 lead-ins and 1 lead-outs written")), "{:?}", got.notes);
+    assert_eq!(got, bare, "the allowance is read by the proofs only: the same moves and notes");
+}
+
+#[test]
+fn a_stock_to_leave_that_does_not_read_is_refused_by_name() {
+    for bad in [-0.5, f64::NAN, f64::INFINITY] {
+        let e = rotary_lead_posed(pass(5.0), &floor(), &axis(), (R, bad, &cutter()), lead(1.0), 0.01, "Rotary Parallel").unwrap_err();
+        assert!(e.to_string().contains("a stock to leave of 0 or more mm"), "{e}");
+    }
+}
+
 #[test]
 fn a_plunge_off_the_radial_takes_no_lead() {
     // The opening stands over x = 4: the plunge to x = 5 runs slanted.
@@ -228,7 +278,7 @@ fn a_plunge_off_the_radial_takes_no_lead() {
 #[test]
 fn a_radius_that_is_not_above_0_is_refused_by_name() {
     for bad in [0.0, -1.0, f64::NAN] {
-        let e = rotary_lead_posed(pass(5.0), &floor(), &axis(), (R, &cutter()), lead(bad), 0.01, "Rotary Contour").unwrap_err();
+        let e = rotary_lead_posed(pass(5.0), &floor(), &axis(), (R, 0.0, &cutter()), lead(bad), 0.01, "Rotary Contour").unwrap_err();
         assert!(e.to_string().contains("Rotary Contour: the tangential lead radius"), "{e}");
     }
 }
