@@ -518,3 +518,172 @@ fn setup_probe_project_version_is_conditional_and_refuses_newer_or_corrupt() {
     assert_eq!(after_json["version"].as_u64(), Some(u64::from(project::PROJECT_VERSION)));
     assert!(!after_disable.contains("setup_work_offset_probe"));
 }
+
+#[test]
+fn lowering_stock_top_updates_regenerated_setup_probe_target() {
+    let dir = tmp_dir("lower-stock");
+    let fanuc = builtin_post_text("Fanuc").expect("fanuc");
+    let world = new_world();
+    let mut h = History::default();
+    box_stock(&world, &mut h, 100.0, 60.0, 13.0);
+    add_probe_tool(&world, &mut h);
+    add_tool(&world, &mut h, "EM-0400-2FL");
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+    h.execute(&world, SetSetupWorkOffset::new(&world, "Setup1", Some(2)).expect("G56"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, stock_face_params())
+            .expect("face"),
+    );
+    h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup1"), true).expect("enable"));
+    h.execute(&world, GenerateOperation::new(&world, "ProbeWCS1").expect("gen probe"));
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("gen face"));
+
+    // Lower stock top from 13.0 to 12.75 mm and regenerate both.
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box { dx: 100.0, dy: 60.0, dz: 12.75 },
+            Location::default(),
+        )
+        .expect("lower stock"),
+    );
+    h.execute(&world, GenerateOperation::new(&world, "ProbeWCS1").expect("regen probe"));
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("regen face"));
+
+    let out = posting::post_script(&world, &dir.join("lowered.nc"), fanuc).expect("post");
+    let prog = out.program;
+    assert!(prog.contains("Z37.75"), "expected clearance Z37.75 in:\n{prog}");
+    assert!(prog.contains("Z11.75"), "expected seek Z11.75 (12.75 - 1.0) in:\n{prog}");
+    assert!(prog.contains("#190=#102-12.75"), "expected expected contact 12.75 in:\n{prog}");
+    assert!(!prog.contains("#190=#102-13"), "must not use stale expected contact 13 in:\n{prog}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn posting_refuses_when_setup_probe_is_suppressed_or_not_first() {
+    use camcraft_app::commands::ReorderOperation;
+
+    let dir = tmp_dir("probe-order");
+    let fanuc = builtin_post_text("Fanuc").expect("fanuc");
+    let world = new_world();
+    let mut h = History::default();
+    box_stock(&world, &mut h, 80.0, 60.0, 15.0);
+    add_probe_tool(&world, &mut h);
+    add_tool(&world, &mut h, "EM-0400-2FL");
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+    h.execute(&world, SetSetupWorkOffset::new(&world, "Setup1", Some(2)).expect("G56"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, stock_face_params())
+            .expect("face"),
+    );
+    h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup1"), true).expect("enable"));
+    h.execute(&world, GenerateOperation::new(&world, "ProbeWCS1").expect("gen probe"));
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("gen face"));
+
+    // 1. Suppressing ProbeWCS1 while Face1 is active must refuse posting.
+    h.execute(&world, EditOperationParams::with_suppressed(&world, "ProbeWCS1", true).expect("suppress"));
+    let err = posting::post_script(&world, &dir.join("suppressed.nc"), fanuc)
+        .expect_err("suppressed probe must refuse");
+    assert!(err.contains("ProbeWCS1") && err.contains("suppressed"), "{err}");
+    h.undo(&world);
+
+    // 2. Reordering Face1 ahead of ProbeWCS1 must refuse posting.
+    h.execute(
+        &world,
+        ReorderOperation::new(&world, "Face1", "ProbeWCS1", false).expect("reorder"),
+    );
+    let err = posting::post_script(&world, &dir.join("reordered.nc"), fanuc)
+        .expect_err("out-of-order probe must refuse");
+    assert!(err.contains("Face1") && err.contains("ProbeWCS1"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn enabling_setup_probe_preserves_pause_position_relative_to_operations() {
+    use camcraft_app::commands::AddProgramEntry;
+    use camcraft_app::operation::AfterOperation;
+    use camcraft_app::program_entry;
+
+    let world = new_world();
+    let mut h = History::default();
+    box_stock(&world, &mut h, 80.0, 60.0, 15.0);
+    add_probe_tool(&world, &mut h);
+    add_tool(&world, &mut h, "EM-0400-2FL");
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Rough1", "EM-0400-2FL", SrcRef::Stock, stock_face_params())
+            .expect("rough"),
+    );
+    h.execute(
+        &world,
+        AddProgramEntry::new(&world, AfterOperation::ProgramStop, Some("Rough1"))
+            .expect("pause"),
+    );
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Finish1", "EM-0400-2FL", SrcRef::Stock, stock_face_params())
+            .expect("finish"),
+    );
+
+    h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup1"), true).expect("enable"));
+    let seq: Vec<String> = program_entry::sequence(&world).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(seq[0], "ProbeWCS1");
+    assert_eq!(seq[1], "Rough1");
+    assert!(program_entry::entry_of(&world, &model::find_by_name(&world, &seq[2]).expect("entry")).is_some());
+    assert_eq!(seq[3], "Finish1");
+
+    h.undo(&world);
+    let seq_undo: Vec<String> = program_entry::sequence(&world).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(seq_undo[0], "Rough1");
+    assert_eq!(seq_undo[2], "Finish1");
+}
+
+#[test]
+fn conditional_v102_manual_load_and_spindle_rpm_round_trip_with_v103_setup_probe() {
+    let world = new_world();
+    let mut h = History::default();
+    box_stock(&world, &mut h, 80.0, 60.0, 15.0);
+    add_probe_tool(&world, &mut h);
+    let mut manual_tool = catalog_tool("EM-0400-2FL");
+    manual_tool.manual_load = true;
+    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", manual_tool).expect("manual tool"));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+    h.execute(
+        &world,
+        CreateOperation::with_spindle_rpm(
+            &world,
+            "Face1",
+            "EM-0400-2FL",
+            SrcRef::Stock,
+            stock_face_params(),
+            Some(4500.0),
+            false,
+        )
+        .expect("face with rpm"),
+    );
+
+    // Without setup probe, manual_load + spindle_rpm writes v102 and round-trips.
+    let v102_text = project::save_text(&world).expect("save v102");
+    let v102_json: serde_json::Value = serde_json::from_str(&v102_text).expect("json");
+    assert_eq!(v102_json["version"].as_u64(), Some(u64::from(project::MANUAL_LOAD_PROJECT_VERSION)));
+    let reopened_102 = new_world();
+    project::open(&reopened_102, &v102_text).expect("open v102");
+
+    // Enabling setup probe steps to v103 while keeping manual_load and spindle_rpm intact.
+    h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup1"), true).expect("enable"));
+    let v103_text = project::save_text(&world).expect("save v103");
+    let v103_json: serde_json::Value = serde_json::from_str(&v103_text).expect("json");
+    assert_eq!(v103_json["version"].as_u64(), Some(u64::from(project::SETUP_PROBE_PROJECT_VERSION)));
+
+    let reopened_103 = new_world();
+    project::open(&reopened_103, &v103_text).expect("open v103");
+    let tool_e = model::find_by_name(&reopened_103, "EM-0400-2FL").expect("tool");
+    assert!(model::tool_of(&reopened_103, &tool_e).expect("tool").manual_load);
+    let face_e = model::find_by_name(&reopened_103, "Face1").expect("face");
+    assert_eq!(model::operation_of(&reopened_103, &face_e).expect("op").spindle_rpm, Some(4500.0));
+    assert!(SetSetupProbeWorkOffset::is_enabled(&reopened_103, Some("Setup1")));
+}

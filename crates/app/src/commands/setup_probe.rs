@@ -128,12 +128,12 @@ impl SetSetupProbeWorkOffset {
                 SrcRef::Stock,
                 params,
             )?);
-            let prev_positions = setup::operation_order(world)
+            let prev_positions = crate::program_entry::sequence(world)
                 .into_iter()
                 .filter_map(|(name, e)| {
-                    let op = model::operation_of(world, &e)?;
+                    let declared = crate::program_entry::declared_setup(world, &e);
                     let order = model::operation_meta_of(world, &e).order;
-                    setup::belongs(world, op.setup.as_deref(), &setup_name)
+                    setup::belongs(world, declared.as_deref(), &setup_name)
                         .then_some((name, order))
                 })
                 .collect();

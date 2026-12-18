@@ -20,9 +20,9 @@
   `OperationMeta` and `OperationDto` gain `setup_work_offset_probe: bool`
   (default `false`, omitted from JSON when `false`). Any project holding at
   least one operation with `setup_work_offset_probe: true` writes conditional
-  project version `SETUP_PROBE_PROJECT_VERSION = 101` (`crates/app/src/project/setup_probe_wire.rs`),
-  standing above `EDGE_FOLLOW_PROJECT_VERSION = 100` (`#6509`). Older readers
-  supporting up to v100 reject v101 with `ProjectError::UnsupportedVersion`
+  project version `SETUP_PROBE_PROJECT_VERSION = 103` (`crates/app/src/project/setup_probe_wire.rs`),
+  standing above `MANUAL_LOAD_PROJECT_VERSION = 102` (`#7127`). Older readers
+  supporting up to v102 reject v103 with `ProjectError::UnsupportedVersion`
   instead of silently ignoring the unknown key, dropping the probe binding on
   resave, and posting mismatched `G10` writes without warnings. Legacy and
   user-created probe projects without `setup_work_offset_probe: true` keep
