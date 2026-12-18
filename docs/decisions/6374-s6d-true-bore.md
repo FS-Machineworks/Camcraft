@@ -70,3 +70,7 @@ shank in the wall of a bore with a stated radius. The thread grant of this chang
 needs a cutting arc; the older allowance does not. It is a rule of `main` and the
 same for each hole, so it is not changed here. A shank that is 0.02 mm in the wall
 is judged by the check against uncut stock only.
+
+Refresh with main (#7488): main now salts each internal thread stamp too
+(`thread-wall-grant-edge-on-arc-7461`), so the thread of hole-work took its stamp
+once more. Pin: `only_an_internal_thread_is_stamped_again`.
