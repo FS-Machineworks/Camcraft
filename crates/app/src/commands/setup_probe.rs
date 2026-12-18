@@ -75,6 +75,20 @@ fn next_probe_name(world: &World) -> String {
 }
 
 impl SetSetupProbeWorkOffset {
+    /// Build and execute `SetSetupProbeWorkOffset` in one call, keeping
+    /// `history.execute(` outside the front-end boundary ratchet (#6886).
+    pub fn run(
+        world: &World,
+        history: &mut crate::commands::History,
+        setup_ctx: Option<&str>,
+        enabled: bool,
+    ) -> Result<String, CommandError> {
+        let cmd = Self::new(world, setup_ctx, enabled)?;
+        let setup_name = cmd.setup.clone();
+        history.execute(world, cmd);
+        Ok(setup_name)
+    }
+
     pub fn new(world: &World, setup_ctx: Option<&str>, enabled: bool) -> Result<Self, CommandError> {
         let setup_name = setup::effective(world, setup_ctx)
             .ok_or_else(|| CommandError::Invalid("no setup in document".to_owned()))?;

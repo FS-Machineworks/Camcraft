@@ -4302,10 +4302,13 @@ impl State {
             CommandKind::SetSetupWorkOffset { setup, slot } => self.set_setup_work_offset(&setup, slot),
             CommandKind::SetDocumentWorkOffset { slot } => self.set_document_work_offset(slot),
             CommandKind::SetSetupProbeWorkOffset { setup, enabled } => {
-                match camcraft_app::commands::SetSetupProbeWorkOffset::new(&self.world, setup.as_deref(), enabled) {
-                    Ok(cmd) => {
-                        let setup_name = cmd.setup().to_owned();
-                        self.history.execute(&self.world, cmd);
+                match camcraft_app::commands::SetSetupProbeWorkOffset::run(
+                    &self.world,
+                    &mut self.history,
+                    setup.as_deref(),
+                    enabled,
+                ) {
+                    Ok(setup_name) => {
                         self.doc_version += 1;
                         *self.status = if enabled {
                             format!("{setup_name} probe work offset enabled")
