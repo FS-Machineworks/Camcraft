@@ -26,9 +26,9 @@ mod cut_sense;
 mod fixture;
 mod guides;
 mod lead;
-mod lead_pose; // #6762 part 1b: the lead under a lean or a shift.
 mod lobes;
 mod rotary_guided;
+mod lead_pose; // #6762 part 1b: the lead under a lean or a shift (apart from #7385's line).
 mod rotor;
 mod seams;
 mod shift;
