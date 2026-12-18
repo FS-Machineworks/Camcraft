@@ -14,6 +14,8 @@ use std::io::{BufReader, Read, Write};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 use std::time::Duration;
+#[path = "background_deleted.rs"]
+mod background_deleted;
 #[path = "background_target.rs"]
 mod background_target;
 // #6374 S4: the thread note on the rows of a background generate.
