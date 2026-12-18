@@ -282,8 +282,7 @@ fn rotary(coarse: Option<f64>, clearance: f64) -> World {
         bottom_z: Height::fixed(-14.0),
         clearance_r: None,
         retract_r: None,
-        top_r: None,
-        bottom_r: None,
+        top_r: None, bottom_r: None, // one line: the file holds 400 lines (#7479)
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
