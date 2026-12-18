@@ -125,7 +125,7 @@ pub fn features_of_local(tris: &[Triangle]) -> std::sync::Arc<Features> {
 /// revision to equal the entry's, and `set_facets` drops the entry with
 /// EVERY landing, so content cannot change while it stands. The revision
 /// alone would not say that: after an undo the next edit counts up to a
-/// number that other bytes carried (#6374).
+/// number that other bytes carried (#7462).
 ///
 /// The answer is identical to `revision::signature(&features_of_local(
 /// facets_of(..)?))` computed fresh on every call - the whole point of
@@ -229,7 +229,7 @@ mod tests {
         assert_eq!(geometry_signature(&world, &e), b, "redo replays the update's digest");
     }
 
-    /// #6374: undo pins the counter back with no read between, and the next
+    /// #7462: undo pins the counter back with no read between, and the next
     /// edit lands other bytes on the number that the undone edit had.
     #[test]
     fn an_edit_after_an_undo_never_reads_the_digest_of_the_undone_edit() {

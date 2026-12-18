@@ -48,7 +48,7 @@ pub fn spawn(world: &World, name: &str) -> Entity {
 /// Every landing moves the revision counter and drops the geometry
 /// signature memo in the same step. The counter alone is no key: undo
 /// pins it back, and the next edit counts up to a number that other
-/// bytes had (#6374). Commands that restore a past
+/// bytes had (#7462). Commands that restore a past
 /// revision pin it right back via [`set_rev`], paired with the exact
 /// bytes that revision carried.
 pub fn set_facets(world: &World, entity: &Entity, tris: std::sync::Arc<[Triangle]>) {
