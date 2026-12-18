@@ -10,6 +10,9 @@ use std::path::Path;
 use crate::Client;
 use serde_json::{Value, json};
 
+#[path = "replace_threads_flow.rs"]
+mod flow;
+
 fn plate() -> String {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/thread_plate.step").display().to_string()
 }
