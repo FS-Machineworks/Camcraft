@@ -26,6 +26,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         plunge_feed,
         climb,
         lateral_shift,
+        stock_to_leave,
         axial_window,
         lead_deg,
         lag_deg,
@@ -46,6 +47,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         rotary_stated_axis_editor(ui, stated_axis);
         prop_row(ui, "Lateral shift", |ui| num(ui, u, lateral_shift));
         hint(ui, "the ball stands this far beside the axis along axis x radial (+ is the front, machine -Y, on an A axis about +X). Needs a stated axis; the heights stay the radial component");
+        super::rotary_page::leave_row(ui, u, stock_to_leave);
         auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", auto_seed(kind, AutoField::Stepover, SeedInputs::new().tolerance(*tolerance)), |ui, s| {
             num(ui, u, s)
         });
