@@ -158,7 +158,9 @@ separate PR.
   swept-ball proof and the ball's part of the column read `r + s`. The
   rule at the join is unchanged. A lead that would pass inside the
   allowance is not written; the pass keeps its plunge or lift, and the
-  note names the allowance. Without this, a lead of a radius up to `s`
+  note names the allowance. Only a refusal that the grown ball made
+  names it: a lead that does not fit, or that the shank or holder
+  refuses, is refused as at `s = 0`. Without this, a lead of a radius up to `s`
   beside a shoulder was written with its ball up to `s` inside the
   allowance (measured on a stepped shaft: 1.5 mm off the part where
   the pass stands 2 mm off it).

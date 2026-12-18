@@ -97,7 +97,8 @@ pub fn rotary_lead_posed(
         return Ok(path);
     }
     let bx = boxes(facets);
-    let mut p = Plan { ax, r, g: r + s, cutter, radius, tol, model: (facets, &bx), kind, notes: Vec::new(), written: (0, 0) };
+    let grown = if s > 0.0 { format!(" (the ball read grown by the {s:.3} mm stock to leave)") } else { String::new() };
+    let mut p = Plan { ax, r, g: r + s, grown, cutter, radius, tol, model: (facets, &bx), kind, notes: Vec::new(), written: (0, 0) };
     let ms = std::mem::take(&mut path.moves);
     let mut out: Vec<Move> = Vec::with_capacity(ms.len());
     let mut pass = 0usize;
@@ -176,6 +177,8 @@ struct Plan<'a> {
     r: f64,
     /// The ball the proofs read: `r` grown by the stock to leave (#7477).
     g: f64,
+    /// The note words of a refusal that the grown ball made ("" at s = 0).
+    grown: String,
     cutter: &'a Cutter,
     radius: f64,
     tol: f64,
@@ -322,8 +325,8 @@ impl Plan<'_> {
                 if got.is_nan() || got < need {
                     return Err(format!(
                         "the tool's {what} above it comes {:.4} mm from the part at R {rho:.3} mm, inside its \
-                         {rad:.3} mm radius - a face overhangs the lead",
-                        got.max(0.0)
+                         {rad:.3} mm radius - a face overhangs the lead{}",
+                        got.max(0.0), if what == "ball" { self.grown.as_str() } else { "" }
                     ));
                 }
             }
@@ -351,8 +354,8 @@ impl Plan<'_> {
             let got = seg_clearance(a, b, facets, bx, need + 1e-6);
             if got.is_nan() || got < need {
                 return Err(format!(
-                    "its swept ball comes {:.4} mm from the part, inside the {r:.3} mm ball radius - it would gouge",
-                    got.max(0.0)
+                    "its swept ball comes {:.4} mm from the part, inside the {r:.3} mm ball radius - it would gouge{}",
+                    got.max(0.0), self.grown
                 ));
             }
         }
@@ -360,10 +363,8 @@ impl Plan<'_> {
     }
 
     fn refused(&mut self, pass: usize, end: &str, keeps: &str, why: &str) {
-        let s = self.g - self.r;
-        let grown = if s > 0.0 { format!(" (the ball read grown by the {s:.3} mm stock to leave)") } else { String::new() };
         self.notes.push(format!(
-            "{}: pass {pass} keeps its {keeps} - the tangential lead-{end} is not written: {why}{grown}",
+            "{}: pass {pass} keeps its {keeps} - the tangential lead-{end} is not written: {why}",
             self.kind
         ));
     }

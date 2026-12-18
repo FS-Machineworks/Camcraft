@@ -298,3 +298,36 @@ fn the_slope_of_a_ring_is_its_tangent_and_of_a_line_its_chord() {
     assert!(unit(tangent(a, b, Some(c))).dot(p3(1.0, 0.0, 0.0)) > 1.0 - 1e-12);
     assert_eq!(tangent(a, b, None), b - a);
 }
+
+/// The low floor (the pass leaves 0.5 mm) under the roof of `roofed`.
+fn low_roofed() -> Vec<Triangle> {
+    let mut facets = low_floor(false);
+    facets.extend(roofed().into_iter().skip(1));
+    facets
+}
+
+#[test]
+fn a_roof_inside_the_grown_ball_over_a_lead_keeps_its_plunge() {
+    // The roof's edge stands 1.2 off the column over the lead-in's back:
+    // outside the 1 mm ball and the 1 mm shank, inside the ball grown by
+    // 0.5 mm. The swept ball clears it; the ball's column read does not.
+    let bare = left(&low_roofed(), 0.0);
+    assert!(bare.notes.iter().any(|n| n.contains("1 lead-ins and 1 lead-outs written")), "{:?}", bare.notes);
+    let got = left(&low_roofed(), 0.5);
+    assert!(
+        got.notes.iter().any(|n| n.contains("pass 1 keeps its plunge") && n.contains("tool's ball") && n.contains("grown by the 0.500 mm stock to leave")),
+        "{:?}",
+        got.notes
+    );
+    assert!(got.notes.iter().any(|n| n.contains("0 lead-ins and 1 lead-outs written")), "{:?}", got.notes);
+}
+
+#[test]
+fn a_refusal_the_ball_did_not_make_does_not_name_the_stock_to_leave() {
+    // A radius of 2 rises over the cylinder at both ends: the fit refuses
+    // it before any ball is read, so the note names no allowance.
+    let got = rotary_lead_posed(pass(5.0), &low_floor(false), &axis(), (R, 0.5, &cutter()), lead(2.0), 0.01, "Rotary Parallel").unwrap();
+    let fit: Vec<_> = got.notes.iter().filter(|n| n.contains("keeps its") && n.contains("does not fit")).collect();
+    assert_eq!(fit.len(), 2, "{:?}", got.notes);
+    assert!(fit.iter().all(|n| !n.contains("stock to leave")), "{fit:?}");
+}
