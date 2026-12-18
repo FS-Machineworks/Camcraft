@@ -242,6 +242,6 @@ fn a_lead_beside_a_shoulder_keeps_the_stock_to_leave() {
     assert!(pass >= R + s - 0.06, "the pass itself stands {pass:.4} mm off the part");
     let (ins, outs) = written(&on, "Rotary Parallel");
     assert!(ins > 0 && outs > 0, "no lead is written where the allowance is clear: {:?}", on.notes);
-    assert!(on.notes.iter().any(|n| n.contains("keeps its") && n.contains("grown by the 1.000 mm stock to leave")), "{:?}", on.notes);
     assert!(near >= R + s - 0.06, "a lead's ball centre stands {near:.4} mm off the part, inside the {} mm of the ball and the stock to leave", R + s);
+    assert!(on.notes.iter().any(|n| n.contains("keeps its") && n.contains("grown by the 1.000 mm stock to leave")), "{:?}", on.notes);
 }
