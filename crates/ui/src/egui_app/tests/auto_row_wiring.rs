@@ -20,6 +20,8 @@ fn field_of_label(label: &str, kind: OpType) -> Option<AutoField> {
         "Steep stepover" => AutoField::SteepStepover,
         "Minimum step" => AutoField::MinStep,
         "Stepdown" => AutoField::Stepdown,
+        // #7470's row, on the law since #6888: its own field, its own 1.0 mm.
+        "Stepdown (radial)" => AutoField::RotaryRadialStepdown,
         "Chord tolerance" => AutoField::ChordTolerance,
         "Reference ball" => AutoField::ReferenceBall,
         "Fill openings" => AutoField::FillOpenings,

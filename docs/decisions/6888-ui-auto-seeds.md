@@ -127,3 +127,52 @@ operation's feed (it would disagree with what the generator cuts, which is
 the operation's feed), and reusing `AutoField::ReturnFeed` for the boundary
 row (wrong `kinds`, wrong `row()`, so the catalog would file the seed under
 `return_feed`).
+
+**Semantic conflict with #7470 (found when merging `origin/main` under this
+branch).** #7470 added Rotary Flow's radial stepdown row as
+`auto_opt(ui, "Stepdown (radial)", "One pass", stepdown, "full depth", 1.0,
+...)` in `rotary_page.rs`, written against `auto_opt`'s old `f64` seed
+parameter, while this branch had already made that parameter a `Seed`
+(#6888's whole point). The two merge cleanly as text and cannot compile
+together: the field a page hands the law is no longer a number a page may
+hold. Neither side is wrong; the branch's signature met a call site written
+after it.
+
+**Decided.** The law gains `AutoField::RotaryRadialStepdown`, seeded from
+`ROTARY_RADIAL_STEPDOWN_MM = 1.0` - exactly the number #7470's row drew -
+with `kinds()` `[RotaryFlow]` and `row()` `"stepdown"`. `rotary_page::
+stepdown_rows` takes the kind and seeds the row through `auto_seed`, so the
+row keeps drawing where #7470 put it and the law stays its only source. The
+new field's provenance is "main #7470's row value, kept unchanged": it is a
+seed to *preserve*, not a figure re-derived from a ball or a tolerance.
+
+**Why.** Two reasons, and the second is the one that decides it. First, this
+PR's rule is that no page holds a number of its own; leaving #7470's `1.0` in
+the page would keep exactly the defect #6888 exists to remove, on a row added
+days before. Second, a seed is a cut: #6888's contract is that it moves the
+seed's house and changes no seed's value, so the binding constraint is
+1.0 mm in, 1.0 mm out. A shared `AutoField::Stepdown` would have quietly
+written 0.5 mm into Rotary Flow's radial stepdown inside a refactor - the one
+outcome this PR must never produce.
+
+**Dropped.** Changing the row's seed to 0.5 by reusing `AutoField::Stepdown`
+(that arm is the 3D Finish *waterline* drop, a different level drop on a
+different kind, and it would have moved a production number); and leaving the
+row outside the law (the branch would not compile, and the row would stay a
+literal in a page). Also dropped: guessing a derivation for 1.0 from the
+mounted ball or the tolerance. #7470 chose the number for its own reasons and
+this PR has no standing to re-derive it.
+
+**Proof the number did not move.** `the_rotary_radial_stepdown_keeps_the_row_value_main_held`
+pins `auto_seed(RotaryFlow, RotaryRadialStepdown, ..)` to `Some(1.0)` and pins
+that the same field refuses `Finish3D` by name (so the two stepdowns stay
+apart); `every_auto_field_reaches_a_number_on_every_kind_that_draws_it` covers
+the new field's completeness, and the ui walk's `field_of_label` table maps
+"Stepdown (radial)" to the new field, so the row cannot silently ask the law
+for the wrong one.
+
+**Cost to change later.** Small, but it is a cutting decision, not a
+refactor: one arm in `auto_seed::law` plus that pin. If the maintainer wants
+the radial stepdown to follow a law of its own (a share of the ball, a share
+of the stock), that is the place to say so - and the pin makes the change
+visible in the diff.

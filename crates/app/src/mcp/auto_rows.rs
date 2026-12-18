@@ -20,6 +20,7 @@ fn field_of(name: &str, ty: OpType) -> Option<AutoField> {
         AutoField::SteepStepover,
         AutoField::MinStep,
         AutoField::Stepdown,
+        AutoField::RotaryRadialStepdown,
         AutoField::ChordTolerance,
         AutoField::ReferenceBall,
         AutoField::FillOpenings,

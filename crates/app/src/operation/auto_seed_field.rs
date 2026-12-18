@@ -25,6 +25,13 @@ pub const MIN_STEP_SHARE: f64 = 0.1;
 /// The stepdown a stated 3D Finish Waterline level drop starts from, mm.
 pub const STEPDOWN_SEED_MM: f64 = 0.5;
 
+/// Rotary Flow's radial stepdown seed, mm: `main` #7470's own row value,
+/// kept unchanged. #6888 moves the seeds onto one law and changes none, so
+/// this is a seed to preserve, not a figure to re-derive; it is not the 3D
+/// Finish waterline drop above, which is a different level drop on a
+/// different kind. Decision: `docs/decisions/6888-auto-seed-law.md`.
+pub const ROTARY_RADIAL_STEPDOWN_MM: f64 = 1.0;
+
 /// The reference ball a Pencil's corner cleaning rides, diameter in mm.
 pub const PENCIL_REFERENCE_MM: f64 = 24.0;
 
@@ -74,6 +81,8 @@ pub enum AutoField {
     MinStep,
     /// A stated 3D Finish Waterline level drop.
     Stepdown,
+    /// Rotary Flow's radial stepdown (#7470): the roughing level drop.
+    RotaryRadialStepdown,
     /// The chord error a fitted line or arc may leave.
     ChordTolerance,
     /// The ball a Pencil cleans the corners with.
@@ -137,6 +146,9 @@ impl AutoField {
             Self::SteepStepover | Self::MinStep | Self::Stepdown | Self::ReferenceBall | Self::FillOpenings => {
                 &[Finish3D]
             }
+            // #7470: Rotary Flow's radial stepdown, its own row and its own
+            // number - not the 3D Finish waterline drop above.
+            Self::RotaryRadialStepdown => &[RotaryFlow],
             Self::ChordTolerance => &[
                 Finish3D,
                 Parallel5D,
@@ -173,6 +185,7 @@ impl AutoField {
             Self::SteepStepover => "steep_stepover",
             Self::MinStep => "min_step",
             Self::Stepdown => "stepdown",
+            Self::RotaryRadialStepdown => "stepdown",
             Self::ChordTolerance => "chord_tolerance",
             Self::ReferenceBall => "pencil_reference",
             Self::FillOpenings => "fill_openings",

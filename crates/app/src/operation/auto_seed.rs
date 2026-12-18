@@ -136,6 +136,7 @@ fn name(field: AutoField) -> &'static str {
         AutoField::SteepStepover => "Steep stepover",
         AutoField::MinStep => "Minimum step",
         AutoField::Stepdown => "Stepdown",
+        AutoField::RotaryRadialStepdown => "Stepdown (radial)",
         AutoField::ChordTolerance => "Chord tolerance",
         AutoField::ReferenceBall => "Reference ball",
         AutoField::FillOpenings => "Fill openings",
@@ -220,6 +221,9 @@ fn law(kind: OpType, field: AutoField, inputs: SeedInputs) -> Result<f64, AutoSe
         }
         AutoField::ChordTolerance => positive(field, "cusp height", inputs.tolerance)? * CHORD_OF_CUSP,
         AutoField::Stepdown => STEPDOWN_SEED_MM,
+        // #7470's row keeps the number it drew before #6888 put the pages on
+        // this law: the seed moved house, its value did not.
+        AutoField::RotaryRadialStepdown => ROTARY_RADIAL_STEPDOWN_MM,
         AutoField::ReferenceBall => PENCIL_REFERENCE_MM,
         AutoField::FillOpenings => FILL_OPENING_MM,
         AutoField::LoopWidth => LOOP_WIDTH_MM,
