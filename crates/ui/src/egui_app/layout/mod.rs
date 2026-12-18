@@ -8,12 +8,16 @@
 //! Provenance: our own code; no HSMWorks material involved.
 //! The property-page form helpers (`prop_row`, `group`, `auto_value`,
 //! `status_banner`, `action_bar`, ...) live in `form` and are re-exported
-//! here: one layout module for the dock and the pages alike.
+//! here: one layout module for the dock and the pages alike. The Auto row
+//! over the app's seed law (`auto_opt`, #6888) lives in `auto_row` and is
+//! re-exported the same way, so the pages' call path did not change.
 
 mod controls;
 pub(crate) mod guide;
 mod row_name;
 mod form;
+// #6888: the Auto row over the app's one seed law (split from `form`).
+mod auto_row;
 mod kit_row;
 // #5962 slice 2: the seam's fields fill a kit row's control column.
 mod kit_fill;
@@ -34,6 +38,7 @@ pub(crate) mod field_find;
 mod status;
 pub(crate) use controls::*;
 pub(crate) use form::*;
+pub(crate) use auto_row::*;
 pub(crate) use status::*;
 pub(crate) use row_name::*;
 pub(crate) use kit_fill::field_width;
