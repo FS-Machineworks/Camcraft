@@ -17,7 +17,7 @@ use super::tools::{Tool, req_str};
 use crate::model;
 use crate::modeled_threads::{ModeledThread, Read};
 use crate::script::{Env, fnum};
-use flecs_ecs::prelude::World;
+use crate::thread_callouts::World;
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "list_threads",

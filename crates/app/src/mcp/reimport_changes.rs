@@ -28,6 +28,7 @@ use crate::geometry::Triangle;
 use crate::geometry::revision::{self, FeatureChanges, IdDiff};
 use crate::model;
 use crate::script::Env;
+use crate::thread_callouts::{Entity, World};
 
 /// One model's facets (shared, so no triangle is copied) and its revision
 /// counter, as they stood, and how many of its threads were replaced.
@@ -37,7 +38,7 @@ type Snapshot = (Option<Arc<[Triangle]>>, u64, usize);
 /// update replaces.
 pub(super) struct Before(HashMap<String, Snapshot>);
 
-fn replaced(w: &flecs_ecs::prelude::World, e: &flecs_ecs::prelude::Entity) -> usize {
+fn replaced(w: &World, e: &Entity) -> usize {
     crate::modeled_threads::raw(w, e).and_then(|r| r.replaced).map_or(0, |r| r.callouts.len())
 }
 
