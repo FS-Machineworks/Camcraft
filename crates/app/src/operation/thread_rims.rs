@@ -147,3 +147,7 @@ pub(super) fn major_rims_in_gen(
 #[cfg(test)]
 #[path = "thread_walls_tests.rs"]
 mod wall_tests;
+
+#[cfg(test)]
+#[path = "thread_walls_pick_tests.rs"]
+mod pick_tests;
