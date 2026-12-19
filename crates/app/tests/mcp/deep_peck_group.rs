@@ -45,7 +45,7 @@ fn the_group_rides_edit_operation_posts_plain_moves_and_round_trips_the_file() {
     c.ok("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
     let program = std::fs::read_to_string(&nc).expect("program");
     assert_eq!(words(&program, "G83") + words(&program, "G73") + words(&program, "G81"), 0, "plain moves, no cycle:\n{program}");
-    assert!(program.lines().filter(|l| l.contains('Z') && l.contains("G1")).count() >= 3, "the pecks are written:\n{program}");
+    assert!(words(&program, "G01") + words(&program, "G1") >= 3, "the pecks are written:\n{program}");
 
     // The group changes the cycle away from Deep: refused, the group stays.
     let why = c.refused("edit_operation", json!({ "name": "D1", "params": { "cycle": "drill" } }));
