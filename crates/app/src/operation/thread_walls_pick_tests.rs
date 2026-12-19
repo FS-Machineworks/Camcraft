@@ -93,16 +93,11 @@ fn world() -> (World, History) {
 #[test]
 fn a_pick_on_a_threaded_counterbore_lists_the_radius_of_its_kind_and_no_other() {
     let (world, mut h) = world();
-    let mut call = |name: &str, args: Value| -> Value {
-        let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } }).to_string();
-        let reply: Value = serde_json::from_str(&crate::mcp::answer_live(&world, &mut h, None, &line).reply.expect("a reply")).expect("json");
-        assert_eq!(reply["result"]["isError"].as_bool(), Some(false), "{name} {args}: {reply}");
-        reply["result"]["structuredContent"].clone()
-    };
-    call("set_stock", json!({ "from_model": "part" }));
+    let (world, h) = (&world, &mut h);
+    rpc(world, h, "set_stock", json!({ "from_model": "part" }), false);
     for (kind, tool, name) in [("Drill", "DR-0680", "D"), ("Thread", "TM-0600-P125", "T"), ("Bore", "EM-1000-4FL", "B")] {
-        call("add_tool", json!({ "catalog": tool }));
-        call("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name }));
+        rpc(world, h, "add_tool", json!({ "catalog": tool }), false);
+        rpc(world, h, "add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name }), false);
     }
     let (x, y) = C;
     let picks = [
@@ -114,9 +109,9 @@ fn a_pick_on_a_threaded_counterbore_lists_the_radius_of_its_kind_and_no_other() 
     // (operation, key of its params, the radius that its rule lists)
     for (name, key, want) in [("D", "drill", BORE), ("T", "thread", MINOR), ("B", "bore", RING)] {
         for (what, at) in picks {
-            let out = call("add_picked_hole", json!({ "name": name, "at": at, "model": "part" }));
+            let out = rpc(world, h, "add_picked_hole", json!({ "name": name, "at": at, "model": "part" }), false);
             assert_eq!(out["added"], json!(true), "{name} {what}: {out}");
-            let job = call("get_job", json!({}));
+            let job = rpc(world, h, "get_job", json!({}), false);
             let op = job["operations"].as_array().and_then(|o| o.iter().find(|o| o["name"] == name)).cloned().expect("the operation");
             let list = op["params"][key]["holes"].as_array().cloned().unwrap_or_default();
             assert_eq!(list.len(), 1, "{name} {what}: {list:?}");
@@ -126,22 +121,22 @@ fn a_pick_on_a_threaded_counterbore_lists_the_radius_of_its_kind_and_no_other() 
                 assert!(out.to_string().contains("bored as its own hole"), "{name} {what}: a Bore names its ring: {out}");
             }
             // The same hole from any wall is one hole: a second pick is refused, a removal on another wall takes it out.
-            let again = call_refused(&world, &mut h, "add_picked_hole", json!({ "name": name, "at": at }));
+            let again = rpc(world, h, "add_picked_hole", json!({ "name": name, "at": at }), true);
             assert!(again.contains("already in the list"), "{name} {what}: {again}");
-            let gone = call("remove_picked_hole", json!({ "name": name, "at": picks[(picks.len() + 1) % picks.len()].1, "model": "part" }));
+            let gone = rpc(world, h, "remove_picked_hole", json!({ "name": name, "at": picks[(picks.len() + 1) % picks.len()].1, "model": "part" }), false);
             assert_eq!(gone["added"], json!(false), "{name} {what}: {gone}");
         }
     }
     // A flat face beyond the ring is no hole, for each kind.
     for name in ["D", "T", "B"] {
-        let why = call_refused(&world, &mut h, "add_picked_hole", json!({ "name": name, "at": [x + 12.0, y, 5.0] }));
+        let why = rpc(world, h, "add_picked_hole", json!({ "name": name, "at": [x + 12.0, y, 5.0] }), true);
         assert!(why.contains("on no round Z-axis hole"), "{name}: {why}");
     }
 }
 
-fn call_refused(world: &World, h: &mut History, name: &str, args: Value) -> String {
+fn rpc(world: &World, h: &mut History, name: &str, args: Value, refused: bool) -> Value {
     let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } }).to_string();
     let reply: Value = serde_json::from_str(&crate::mcp::answer_live(world, h, None, &line).reply.expect("a reply")).expect("json");
-    assert_eq!(reply["result"]["isError"].as_bool(), Some(true), "{name} {args}: {reply}");
-    reply.to_string()
+    assert_eq!(reply["result"]["isError"].as_bool(), Some(refused), "{name} {args}: {reply}");
+    if refused { reply["result"]["content"][0]["text"].clone() } else { reply["result"]["structuredContent"].clone() }
 }
