@@ -447,8 +447,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
         });
     }
 
-    // Hole groups lead with their cycle record: bucket cycles by the
-    // move index they anchor at.
+    // Hole groups lead with their cycle record: bucket cycles by the move index they anchor at.
     let mut owned: Vec<CycleRec> = t
         .cycles
         .iter()
@@ -466,8 +465,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
         })
         .collect();
     owned.sort_by_key(|c| c.first_move);
-    // Each cycle's cutting feed is the first cutting move of its
-    // group - the chain is the agreement-law witness (M1.6 law A).
+    // Each cycle's cutting feed is the first cutting move of its group - the chain is the agreement-law witness (M1.6 law A).
     for ci in 0..owned.len() {
         let start = owned[ci].first_move.min(t.moves.len());
         let end = cycles_end(t, &owned, ci).max(start);
@@ -478,7 +476,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
             .and_then(|m| m.feed);
         owned[ci].feed = feed;
     }
-    // #4095: a hole made by the deep-hole pecking group is posted as the plain moves of its chain: no cycle record reaches the script.
+    // #4095: a deep-hole pecking hole posts as the plain moves of its chain: no cycle record reaches the script.
     let chain_only: std::collections::BTreeSet<usize> = t.cycles.iter().filter(|c| c.deep.is_some()).map(|c| c.first_move).collect();
     let cycles: Vec<&CycleRec> = owned.iter().filter(|c| !chain_only.contains(&c.first_move)).collect();
 
