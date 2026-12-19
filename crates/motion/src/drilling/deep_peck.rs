@@ -28,6 +28,7 @@
 //!    bottom, where the full retract follows).
 //! 5. After each plunging depth but the last: rapid to R, rapid down to A
 //!    above the depth already cut, feed on.
+//!
 //! The chain ends at the bottom; the caller lifts to the hop plane.
 
 use crate::cl::{DeepPeck, MoveKind, PathBuilder};
