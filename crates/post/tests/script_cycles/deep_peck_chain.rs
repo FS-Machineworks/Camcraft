@@ -148,7 +148,7 @@ fn cycle_words(text: &str) -> Vec<String> {
     for line in text.lines() {
         let code = line.split(['(', ';']).next().unwrap_or("");
         for w in code.split_whitespace() {
-            if banned.iter().any(|b| w == *b) {
+            if banned.contains(&w) {
                 found.push(format!("{w} in `{line}`"));
             }
         }
