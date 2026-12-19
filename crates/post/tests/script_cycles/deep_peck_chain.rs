@@ -101,13 +101,13 @@ fn stream() -> String {
     cnc::serialize(&dump(&program(), &d))
 }
 
-/// The 3-axis mill; the HEIDENHAIN posts also need a stated control (an iTNC 530, NC 340490-03).
+/// The 3-axis mill; the HEIDENHAIN posts take the Picomax 55 file, which states its control (iTNC 530, NC 340490-03).
 fn mill(stem: &str) -> serde_json::Value {
-    let mut m: serde_json::Value = serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json");
     if stem.starts_with("heidenhain") {
-        m["controller"]["identity"] = serde_json::json!({ "model": "iTNC 530", "nc_software": "340490-03" });
+        let parsed = camcraft_post::machine::parse_mch(&read("assets/machines/fehlmann-picomax55.mch")).expect("the Picomax file");
+        return camcraft_post::post::machine::mirror(&parsed);
     }
-    m
+    serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json")
 }
 
 fn posts() -> Vec<String> {
