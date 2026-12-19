@@ -5,7 +5,6 @@
 use super::*;
 use camcraft_app::cl::DeepPeck;
 use camcraft_app::drilling::CycleChoice;
-use egui_kittest::kittest::NodeT;
 
 fn page() -> Harness<'static, ShellUi> {
     let mut h = Harness::builder()
