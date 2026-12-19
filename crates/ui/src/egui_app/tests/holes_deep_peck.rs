@@ -61,13 +61,13 @@ fn the_header_switch_writes_the_seeds_and_off_writes_none() {
     let _g = snapshot_guard();
     let mut h = page();
     set_cycle(&mut h, CycleChoice::Deep);
-    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, TITLE).click();
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, &format!("Use {TITLE}")).click();
     h.run_steps(3);
     assert_eq!(group(&h), Some(super::super::holes_page::deep_peck::SEED), "on: the seeds");
     // The group stays drawn while it is on, even if the cycle is moved off Deep.
     set_cycle(&mut h, CycleChoice::Drill);
     assert!(h.query_by_label(TITLE).is_some(), "on: it can still be turned off");
-    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, TITLE).click();
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, &format!("Use {TITLE}")).click();
     h.run_steps(3);
     assert_eq!(group(&h), None, "off: nothing is kept");
 }
