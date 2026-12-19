@@ -98,6 +98,8 @@ fn stream() -> String {
         retract_z: HOP,
         top_z: 0.0,
         stock: [-50.0, 50.0, -50.0, 50.0],
+        stock_top_z: 0.0,
+        stock_bottom_z: Some(-30.0),
         ..Dump::default()
     };
     cnc::serialize(&dump(&program(), &d))
