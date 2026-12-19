@@ -102,6 +102,8 @@ mod order;
 mod order_link;
 #[path = "laws/plan.rs"]
 mod plan;
+#[path = "laws/plan_finish.rs"]
+mod plan_finish;
 #[path = "laws/pocket_recipe.rs"]
 mod pocket_recipe;
 #[path = "laws/pocket_recipe_rows.rs"]
