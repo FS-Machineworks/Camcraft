@@ -648,69 +648,21 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             };
             (region, path)
         }
-        // #7774: 2D Contour on the V2 path planner. It joins the checks of
-        // the old arms after the match.
-        OpParams::Contour {
-            floor_stock,
-            stock_to_leave,
-            stepdown,
-            feed,
-            plunge_feed,
-            climb,
-            side,
-            lead,
-            tolerance,
-            tab_count,
-            tab_width,
-            tab_height,
-            entry,
-            helix_radius,
-            blend_turns, blend_radius,
-            picks,
-            finish,
-            finish_feed,
-            tilt,
-            chain_overrides,
-            ..
-        } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => {
-            let cp = ContourParams {
-                tool_diameter: d,
-                stock_to_leave: *stock_to_leave,
-                clearance_z: hl.clearance,
-                retract_z: req_z(hl.retract, "Retract Z")?,
-                top_z: req_z(hl.top, "Top of Part Z")?,
-                bottom_z: req_z(hl.bottom, "Bottom of Part Z")?,
-                stepdown: *stepdown,
-                feed: *feed,
-                plunge_feed: *plunge_feed,
-                climb: *climb,
-                side: *side,
-                lead: *lead,
-                tolerance: *tolerance,
-                tab_count: *tab_count,
-                tab_width: *tab_width,
-                tab_height: *tab_height,
-                entry: *entry,
-                helix_radius: *helix_radius,
-                blend_turns: *blend_turns, blend_radius: *blend_radius,
+        // #7774: 2D Contour on the V2 path planner (`v2_job`). It joins the
+        // checks of the old arms after the match.
+        OpParams::Contour { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => {
+            let job = super::v2_job::Job {
+                d,
+                hl,
                 links: lk,
-                picks: picks.clone(),
-                stock_footprint: None,
-            };
-            let extras = super::v2_contour::Extras {
-                floor_stock: *floor_stock,
-                tilted: tilt.is_some() || frame.is_some(),
+                framed: frame.is_some(),
                 yawed: was_yaw,
-                finish: finish.is_some() || finish_feed.is_some(),
-                chain_overrides: chain_overrides.len(),
                 sketch: sketch_contour.is_some(),
                 boundary: area.as_ref().is_some_and(|c| c.controls.has_boundary_edits()),
                 avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()),
                 flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill,
-                selection: contour_sel.take(),
-                passes: &wall_passes,
             };
-            super::v2_contour::plan(cp, extras)?
+            super::v2_job::contour(&params, &job, contour_sel.take(), &wall_passes)?
         }
         OpParams::Contour {
             stock_to_leave,
@@ -1203,138 +1155,27 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             });
             (region, path)
         }
-        // #7786: 2D Pocket on the V2 path planner. It joins the checks of the
-        // old arms after the match. Each field is named or refused.
-        OpParams::Pocket {
-            floor_stock,
-            stepover,
-            stock_to_leave,
-            clearance_z: _,
-            retract_z: _,
-            top_z: _,
-            bottom_z: _,
-            stepdown,
-            feed,
-            plunge_feed,
-            climb,
-            strategy,
-            entry,
-            helix_radius,
-            links: _,
-            optimal_load,
-            blend_turns,
-            blend_radius,
-            rest,
-            corner_relief,
-            tilt,
-            pass_start,
-            picks,
-        } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => {
-            if *strategy == PocketStrategy::Adaptive {
+        // #7786, #7798: 2D Pocket and 2D Adaptive on the V2 path planner
+        // (`v2_job`). They join the checks of the old arms after the match.
+        OpParams::Pocket { .. } | OpParams::Adaptive2D { .. }
+            if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New =>
+        {
+            if let OpParams::Pocket { strategy: PocketStrategy::Adaptive, .. } = &params {
                 return Err(GenError::Invalid(super::POCKET_ADAPTIVE_RETIRED.into()));
             }
             let region = region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref())?;
-            let pp = PocketParams {
+            let job = super::v2_job::Job {
+                d,
+                hl,
                 links: lk,
-                tool_diameter: d,
-                stepover: *stepover,
-                stock_to_leave: *stock_to_leave,
-                clearance_z: hl.clearance,
-                retract_z: hl.retract,
-                top_z: req_z(hl.top, "Top of Part Z")?,
-                bottom_z: req_z(hl.bottom, "Bottom of Part Z")?,
-                stepdown: *stepdown,
-                feed: *feed,
-                plunge_feed: *plunge_feed,
-                climb: *climb,
-                strategy: *strategy,
-                entry: *entry,
-                helix_radius: *helix_radius,
-                optimal_load: *optimal_load,
-                blend_turns: *blend_turns,
-                blend_radius: *blend_radius,
-            };
-            let extras = super::v2_pocket::Extras {
-                floor_stock: *floor_stock,
-                tilted: tilt.is_some() || frame.is_some(),
+                framed: frame.is_some(),
                 yawed: was_yaw,
                 sketch: sketch_contour.is_some(),
                 boundary: area.as_ref().is_some_and(|c| c.controls.has_boundary_edits()),
                 avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()),
                 flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill,
-                rest: rest.is_some(),
-                pass_start: *pass_start,
-                picks: *picks != Default::default(),
-                corner_relief,
-                stock_top: lk.approach.stock_top,
             };
-            let path = super::v2_pocket::plan(&pp, &region, extras)?;
-            (region, path)
-        }
-        // #7798: 2D Adaptive on the V2 path planner, as the Pocket above. The
-        // `troch` controls belong to the Trochoidal method, which V2 refuses;
-        // `stepover` is not read by 2D Adaptive on either planner.
-        OpParams::Adaptive2D {
-            stepover,
-            stock_to_leave,
-            clearance_z: _,
-            retract_z: _,
-            top_z: _,
-            bottom_z: _,
-            stepdown,
-            feed,
-            plunge_feed,
-            climb,
-            entry,
-            helix_radius,
-            links: _,
-            optimal_load,
-            method,
-            troch: _,
-            blend_turns,
-            blend_radius,
-            rest,
-            corner_relief,
-            tilt,
-            pass_start,
-            picks,
-        } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => {
-            let region = region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref())?;
-            let pp = PocketParams {
-                links: lk,
-                tool_diameter: d,
-                stepover: *stepover,
-                stock_to_leave: *stock_to_leave,
-                clearance_z: hl.clearance,
-                retract_z: hl.retract,
-                top_z: req_z(hl.top, "Top of Part Z")?,
-                bottom_z: req_z(hl.bottom, "Bottom of Part Z")?,
-                stepdown: *stepdown,
-                feed: *feed,
-                plunge_feed: *plunge_feed,
-                climb: *climb,
-                strategy: PocketStrategy::Adaptive,
-                entry: *entry,
-                helix_radius: *helix_radius,
-                optimal_load: *optimal_load,
-                blend_turns: *blend_turns,
-                blend_radius: *blend_radius,
-            };
-            let extras = super::v2_pocket::Extras {
-                floor_stock: 0.0,
-                tilted: tilt.is_some() || frame.is_some(),
-                yawed: was_yaw,
-                sketch: sketch_contour.is_some(),
-                boundary: area.as_ref().is_some_and(|c| c.controls.has_boundary_edits()),
-                avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()),
-                flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill,
-                rest: rest.is_some(),
-                pass_start: *pass_start,
-                picks: *picks != Default::default(),
-                corner_relief,
-                stock_top: lk.approach.stock_top,
-            };
-            let path = super::v2_pocket::plan_adaptive(&pp, *method, &region, extras)?;
+            let path = super::v2_job::pocket(&params, &job, &region)?;
             (region, path)
         }
         OpParams::Pocket {
