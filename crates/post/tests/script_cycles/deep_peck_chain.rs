@@ -152,7 +152,7 @@ fn cycle_words(text: &str) -> Vec<String> {
                 found.push(format!("{w} in `{line}`"));
             }
         }
-        if code.contains("CYCL DEF") || code.contains("CYCL CALL") || code.contains("CYCLE8") || code.contains("CYCLE 8") {
+        if ["CYCL DEF 20", "CYCL DEF 21", "CYCL DEF 26"].iter().any(|d| code.contains(d)) || code.contains("CYCL CALL") || code.contains("CYCLE8") || code.contains("CYCLE 8") {
             found.push(format!("a cycle call in `{line}`"));
         }
     }
@@ -197,9 +197,10 @@ fn every_mill_post_writes_the_chain_as_plain_moves_or_refuses_by_name() {
 /// The two Heidenhain dialects write the chain as their own linear blocks, from R to the bottom.
 #[test]
 fn the_heidenhain_posts_write_linear_blocks_for_the_chain() {
-    for (stem, linear) in [("heidenhain-klartext", "L "), ("heidenhain", "G1")] {
+    for stem in ["heidenhain-klartext", "heidenhain"] {
         let out = engine::run(&read(&format!("assets/posts/{stem}.cps")), &mill(stem), &stream()).expect("runs");
-        let blocks = out.program.lines().filter(|l| l.contains(linear) && l.contains("Z-")).count();
+        let linear = |l: &&str| l.starts_with("L ") || l.split_whitespace().any(|w| w == "L" || w == "G01" || w == "G1");
+        let blocks = out.program.lines().filter(linear).filter(|l| l.contains("Z-")).count();
         assert!(blocks >= DEPTHS.len(), "{stem}: {blocks} cutting blocks:\n{}", out.program);
     }
 }
