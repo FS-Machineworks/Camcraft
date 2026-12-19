@@ -6,8 +6,9 @@
 //! a groove's width and depth by formula, a dense scan over the move),
 //! so a wrong answer is caught, not only a disagreement. The field
 //! engine refuses the tip by name until it carries the same solid, and
-//! the old atoms keep their stock bit for bit (a pinned fingerprint).
-//! The oblique chord and the XY arcs are in `stock_taper_tip_sweeps`.
+//! the old atoms keep their stock bit for bit (a fingerprint for each
+//! measured platform). The oblique chord, the XY arcs and the old atoms
+//! against a scan (each platform) are in `stock_taper_tip_sweeps`.
 //! Provenance: elementary plane geometry and the swept-volume law (the
 //! lowest steel over a column is the minimum over the move of the
 //! tool's bottom above it); our own self-made programs and numbers.
@@ -19,7 +20,7 @@
 use camcraft_sim::cl::{ArcMove, ArcPlane, Move, MoveKind};
 use camcraft_sim::geo2d::Point2;
 use camcraft_sim::geometry::{cube, Point3, Triangle};
-use camcraft_sim::stock_sim::{deviate, simulate, Backend, Dexel, SimOp, Stock, DEV_TOL, FIELD_BAND};
+use camcraft_sim::stock_sim::{deviate, layer_tool, simulate, Backend, Dexel, SimOp, Stock, DEV_TOL, FIELD_BAND};
 
 pub(super) fn p(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -238,37 +239,60 @@ fn the_field_engine_refuses_a_tapered_tip_by_name() {
     let moves = [feed(p(-2.0, 0.0, 4.0), p(2.0, 0.0, 4.0))];
     for op in [tapered_ball(&moves, 0.5, 5.0, 1.0), flat_tip(&moves, 0.3, 5.0, 1.0)] {
         let mut field = Stock::block(Backend::Field { band: FIELD_BAND }, -5.0, -5.0, 5.0, 5.0, 5.0, 0.25).expect("field");
-        let err = field.simulate(&[op]).expect_err("the field has no tip atom yet");
-        assert!(err.to_string().contains("field engine does not cut a flat- or ball-tip tapered mill"), "{err}");
+        // The verdict's cut, the display cut and the layer playback each
+        // have their own guard: without it the picture shows another tool.
+        let said = [
+            ("simulate", field.simulate(&[op]).expect_err("the field has no tip atom yet")),
+            ("simulate_display", field.simulate_display(&[op]).expect_err("nor has the display cut")),
+            ("layer_tool", layer_tool(&op, &field).expect_err("nor has the layer playback")),
+        ];
+        for (door, err) in said {
+            assert!(err.to_string().contains("field engine does not cut a flat- or ball-tip tapered mill"), "{door}: {err}");
+        }
         let mut column = Stock::block(Backend::Column, -5.0, -5.0, 5.0, 5.0, 5.0, 0.25).expect("column");
         column.simulate(&[op]).expect("the column engine cuts it");
     }
 }
 
 /// FNV-1a over every column top's bits: a fingerprint of the stock.
+#[cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
 fn fingerprint(dex: &Dexel) -> u64 {
     dex.tops().fold(0xcbf2_9ce4_8422_2325, |h, v| v.to_bits().to_le_bytes().iter().fold(h, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3)))
 }
 
-#[test]
-fn the_old_atoms_keep_their_stock_bit_for_bit() {
-    // Disc, ball, chamfer cone, bull nose and drill cone on a straight
-    // ramp, a helical XY arc and a level arc: the fingerprints were taken
-    // on main before #3371 and must not move.
-    let moves = [
+/// The old atoms' program: a straight ramp, a helical XY arc and a level arc.
+pub(super) fn old_atom_moves() -> [Move; 3] {
+    [
         feed(p(-6.0, -3.0, 9.0), p(5.0, 2.0, 7.5)),
         arc(p(5.0, 0.0, 9.5), p(0.0, 5.0, 8.0), Point2::new(0.0, 0.0), true),
         arc(p(4.0, 0.0, 9.0), p(-4.0, 0.0, 9.0), Point2::new(0.0, 0.0), false),
-    ];
-    let ops = [
-        SimOp { moves: &moves, radius: 1.5, ball: false, cone: None, corner: None },
-        SimOp { moves: &moves, radius: 1.5, ball: true, cone: None, corner: None },
-        SimOp { moves: &moves, radius: 2.0, ball: false, cone: Some(cot(30.0)), corner: None },
-        SimOp { moves: &moves, radius: 2.0, ball: false, cone: None, corner: Some(0.5) },
-        SimOp { moves: &moves, radius: 1.0, ball: false, cone: Some(cot(59.0)), corner: None },
-    ];
+    ]
+}
+
+/// Disc, ball, chamfer cone, bull nose and drill cone on `moves`.
+pub(super) fn old_atoms(moves: &[Move]) -> [SimOp<'_>; 5] {
+    [
+        SimOp { moves, radius: 1.5, ball: false, cone: None, corner: None },
+        SimOp { moves, radius: 1.5, ball: true, cone: None, corner: None },
+        SimOp { moves, radius: 2.0, ball: false, cone: Some(cot(30.0)), corner: None },
+        SimOp { moves, radius: 2.0, ball: false, cone: None, corner: Some(0.5) },
+        SimOp { moves, radius: 1.0, ball: false, cone: Some(cot(59.0)), corner: None },
+    ]
+}
+
+// Compiled only where the prints were measured. The last bits of `tan`,
+// `sin`, `asin` and `atan2` come from the platform's math library, so a
+// print holds for its own platform only. NOT measured: Windows, Linux
+// aarch64 and macOS x86_64. There (and everywhere)
+// `stock_taper_tip_sweeps::the_old_atoms_stand_on_the_scan` holds the same
+// five atoms against their own geometry.
+#[cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
+#[test]
+fn the_old_atoms_keep_their_stock_bit_for_bit() {
+    // The fingerprints were taken with main's sim sources and must not move.
+    let moves = old_atom_moves();
     let mut prints = Vec::new();
-    for op in ops {
+    for op in old_atoms(&moves) {
         let mut dex = Dexel::block(-9.0, -9.0, 9.0, 9.0, 10.0, 0.13).expect("block");
         simulate(&mut dex, &[op]).expect("cut");
         prints.push(fingerprint(&dex));
@@ -276,6 +300,12 @@ fn the_old_atoms_keep_their_stock_bit_for_bit() {
     assert_eq!(prints, OLD_ATOM_PRINTS, "an old atom's stock moved");
 }
 
-/// Taken on `origin/main` before #3371 (the same test, same build).
+/// Linux x86_64: taken on `origin/main` before #3371 (the same test, same build).
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 const OLD_ATOM_PRINTS: [u64; 5] =
     [8_860_182_750_105_655_660, 10_527_821_911_467_269_775, 1_699_560_957_539_131_678, 2_923_084_123_348_582_889, 7_738_080_658_661_568_426];
+
+/// macOS aarch64: taken with the sim sources of `main` `5f8a9adc8` (the same test).
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const OLD_ATOM_PRINTS: [u64; 5] =
+    [14_619_500_581_368_503_461, 9_674_849_215_178_376_261, 14_924_554_661_117_449_117, 18_413_941_589_895_347_592, 8_650_530_843_537_376_141];

@@ -2,7 +2,8 @@
 //! oblique chord and along XY arcs (a helix and a level arc) exactly:
 //! each column is held against a brute-force scan of the tool's own
 //! bottom over the move, written here independently of `taper_tip`.
-//! Split from `stock_taper_tip.rs` by the 400-line law.
+//! The old atoms (disc, ball, cones, bull nose) are held the same way, on
+//! each platform. Split from `stock_taper_tip.rs` by the 400-line law.
 //! Provenance: the swept-volume law (the lowest steel over a column is
 //! the minimum over the move of the tool's bottom above it) and
 //! RS-274's helical interpolation; our own self-made moves.
@@ -10,7 +11,7 @@
 //! Gate map (M4.4): covers camcraft_sim::stock_sim::{dexel_tip,
 //! dexel_arc}.
 
-use super::stock_taper_tip::{arc, ball_bottom, feed, flat_bottom, flat_tip, p, tapered_ball};
+use super::stock_taper_tip::{arc, ball_bottom, cot, feed, flat_bottom, flat_tip, old_atom_moves, old_atoms, p, tapered_ball};
 use camcraft_sim::cl::Move;
 use camcraft_sim::geo2d::Point2;
 use camcraft_sim::geometry::Point3;
@@ -148,6 +149,48 @@ fn an_xy_arc_cuts_the_tip_as_the_scan_finds_it() {
             }
         }
         assert!(n > 300 && tight * 10 >= n * 8, "ball={ball}: {tight} of {n} columns within 1e-6 of the scan");
+    }
+}
+
+#[test]
+fn the_old_atoms_stand_on_the_scan() {
+    // The atoms that #3371 must not move, on a ramp, a helix and a level
+    // arc: each column is the least bottom that the scan finds over the
+    // three moves. The bit prints of `stock_taper_tip` hold on the measured
+    // platforms only; this law reads no stored number, so it holds on all.
+    let moves = old_atom_moves();
+    let (top, cell) = (10.0, 0.4);
+    // The profiles above the tip, from the handbook forms.
+    fn round(rho: f64, c: f64) -> f64 {
+        c - (c * c - rho * rho).max(0.0).sqrt()
+    }
+    type Bottom = fn(f64) -> f64;
+    let bottoms: [(&str, Bottom); 5] = [
+        ("disc", |_| 0.0),
+        ("ball", |rho| round(rho, 1.5)),
+        ("chamfer cone", |rho| rho * cot(30.0)),
+        ("bull nose", |rho| round((rho - 1.5).max(0.0), 0.5)),
+        ("drill cone", |rho| rho * cot(59.0)),
+    ];
+    for (op, (name, bottom)) in old_atoms(&moves).into_iter().zip(bottoms) {
+        // Off the round numbers: a centre exactly on a rim (4 + 2 from the
+        // arc's centre) is a tie that the last bit decides.
+        let mut dex = Dexel::block(-9.07, -9.11, 9.0, 9.0, top, cell).expect("block");
+        simulate(&mut dex, &[op]).expect("cut");
+        let (mut n, mut tight) = (0, 0);
+        for iy in 0..dex.ny {
+            for ix in 0..dex.nx {
+                let q = dex.center(ix, iy);
+                let got = dex.top_at(ix + iy * dex.nx);
+                let ramp = chord_scan(q, moves[0].from, moves[0].to, &bottom, op.radius);
+                let arcs = moves[1..].iter().filter_map(|m| arc_scan(q, m, &bottom, op.radius));
+                let want = ramp.into_iter().chain(arcs).fold(top, f64::min);
+                assert!(got <= want + 1e-9 && got >= want - 2e-3, "{name} {q:?}: {got} vs scan {want}");
+                n += usize::from(want < top);
+                tight += usize::from(want < top && (got - want).abs() < 1e-6);
+            }
+        }
+        assert!(n > 200 && tight * 10 >= n * 8, "{name}: {tight} of {n} columns within 1e-6 of the scan");
     }
 }
 
