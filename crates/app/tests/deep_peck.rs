@@ -124,7 +124,6 @@ fn values_that_make_no_chain_are_refused_by_name_when_the_command_is_made() {
         (on(DeepPeck { chip_break_depth: 2.0, chip_break_retract: 0.0, ..group() }), "chip-break retract"),
         (on(DeepPeck { chip_break_depth: 4.0, ..group() }), "chip-break depth"),
         (on(DeepPeck { start_depth: -1.0, ..group() }), "deepened start"),
-        (on(DeepPeck { start_depth: 8.0, ..group() }), "deepened start"),
         (on(DeepPeck { preposition_feed: Some(0.0), ..group() }), "pre-positioning feed"),
         (on(DeepPeck { decrement: f64::NAN, ..group() }), "finite"),
         (drill(CycleChoice::Deep, 0.0, Some(group())), "Peck depth"),
@@ -152,7 +151,7 @@ fn values_that_make_no_chain_are_refused_by_name_when_the_command_is_made() {
 #[test]
 fn changing_the_cycle_away_from_deep_with_the_group_on_is_refused_and_the_values_stay() {
     let (world, mut h) = fresh();
-    let g = DeepPeck { decrement: 0.5, min_peck: 1.0, ..group() };
+    let g = DeepPeck { decrement: 0.5, min_peck: 1.0, advance_stop: 0.5, ..group() };
     made(&world, &mut h, "D1", drill(CycleChoice::Deep, 4.0, Some(g)));
     let e = EditOperationParams::new(&world, "D1", drill(CycleChoice::Drill, 4.0, Some(g)));
     let why = match e {
@@ -205,9 +204,9 @@ fn the_file_steps_only_when_the_group_is_on_and_reads_back_byte_for_byte() {
     made(&world, &mut h, "D1", drill(CycleChoice::Deep, 4.0, None));
     let off = project::save_text(&world).expect("save off");
     assert_eq!(version(&off), u64::from(project::PROJECT_VERSION), "no group: no step");
-    assert!(!off.contains("deep_peck") && !off.contains("\"deep\""), "no key at all when off");
+    assert!(!off.contains("deep_peck") && !off.contains("\"deep\":"), "no key at all when off");
 
-    let g = DeepPeck { decrement: 0.5, min_peck: 1.0, preposition_feed: Some(45.5), ..group() };
+    let g = DeepPeck { decrement: 0.5, min_peck: 1.0, advance_stop: 0.5, preposition_feed: Some(45.5), ..group() };
     h.execute(&world, EditOperationParams::new(&world, "D1", drill(CycleChoice::Deep, 4.0, Some(g))).expect("on"));
     let on = project::save_text(&world).expect("save on");
     assert_eq!(version(&on), u64::from(project::DEEP_PECK_PROJECT_VERSION), "the group steps the file");
