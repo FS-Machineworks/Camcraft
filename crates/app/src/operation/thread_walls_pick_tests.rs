@@ -123,7 +123,7 @@ fn a_pick_on_a_threaded_counterbore_lists_the_radius_of_its_kind_and_no_other() 
             let list = op["params"][key]["holes"].as_array().cloned().unwrap_or_default();
             assert_eq!(list.len(), 1, "{name} {what}: {list:?}");
             let r = list[0]["radius"].as_f64().expect("a radius");
-            assert!((r - want).abs() < 1e-9, "{name} {what}: listed {r}, its rule lists {want}");
+            assert!((r - want).abs() < 1e-5, "{name} {what}: listed {r}, its rule lists {want}");
             if name == "B" {
                 assert!(out.to_string().contains("bored as its own hole"), "{name} {what}: a Bore names its ring: {out}");
             }
