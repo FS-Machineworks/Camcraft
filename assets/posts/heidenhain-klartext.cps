@@ -650,12 +650,12 @@ function owedHop() {
     refuse(hole.name + " retracts to the second set-up clearance Q204 (Z" + hole.hop + "), but the hole chain does not");
   }
 }
-// A drill or tap cuts only along the axis of a drilling cycle's hole.
+// A drill or tap cuts only along the axis of a drilling cycle's hole. #4095: a drill also feeds straight along its own axis with no cycle open (the chain of a deep-hole pecking hole).
 function axialOnly(what) {
   var kind = toolKindWord();
   if (kind !== "drill" && kind !== "tap") return;
   var p = properties;
-  if (kind === "tap" || !sameHole(p) || Math.abs(p.StartX - p.X) > CYCLE_TOL ||
+  if (kind === "tap" || Math.abs(p.StartX - p.X) > CYCLE_TOL ||
       Math.abs(p.StartY - p.Y) > CYCLE_TOL || what === "arc") {
     refuse("a " + kind + " tool cuts only inside its drilling cycle (" + what + ")");
   }
