@@ -91,6 +91,7 @@ fn stream() -> String {
         op_name: "Deep",
         tool_number: 4,
         tool_name: "DRILL 6",
+        tool_kind: "drill",
         tool_diameter: 6.0,
         rpm: 900.0,
         clearance_z: HOP,
