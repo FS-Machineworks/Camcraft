@@ -101,6 +101,15 @@ fn stream() -> String {
     cnc::serialize(&dump(&program(), &d))
 }
 
+/// The 3-axis mill; the HEIDENHAIN posts also need a stated control (an iTNC 530, NC 340490-03).
+fn mill(stem: &str) -> serde_json::Value {
+    let mut m: serde_json::Value = serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json");
+    if stem.starts_with("heidenhain") {
+        m["controller"]["identity"] = serde_json::json!({ "model": "iTNC 530", "nc_software": "340490-03" });
+    }
+    m
+}
+
 fn posts() -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts"))
         .expect("the post folder")
@@ -148,7 +157,6 @@ fn cycle_words(text: &str) -> Vec<String> {
 
 #[test]
 fn every_mill_post_writes_the_chain_as_plain_moves_or_refuses_by_name() {
-    let mch = serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json");
     let text = stream();
     assert!(!text.contains("CYCLE"), "the dump hands no cycle record to a post for this hole:\n{text}");
     let mut refused: Vec<String> = Vec::new();
@@ -157,7 +165,7 @@ fn every_mill_post_writes_the_chain_as_plain_moves_or_refuses_by_name() {
             continue;
         }
         let cps = read(&format!("assets/posts/{stem}.cps"));
-        let out = match engine::run(&cps, &mch, &text) {
+        let out = match engine::run(&cps, &mill(&stem), &text) {
             Ok(o) => o,
             Err(e) => {
                 refused.push(format!("{stem}: {e}"));
@@ -185,9 +193,8 @@ fn every_mill_post_writes_the_chain_as_plain_moves_or_refuses_by_name() {
 /// The two Heidenhain dialects write the chain as their own linear blocks, from R to the bottom.
 #[test]
 fn the_heidenhain_posts_write_linear_blocks_for_the_chain() {
-    let mch = serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json");
     for (stem, linear) in [("heidenhain-klartext", "L "), ("heidenhain", "G1")] {
-        let out = engine::run(&read(&format!("assets/posts/{stem}.cps")), &mch, &stream()).expect("runs");
+        let out = engine::run(&read(&format!("assets/posts/{stem}.cps")), &mill(stem), &stream()).expect("runs");
         let blocks = out.program.lines().filter(|l| l.contains(linear) && l.contains("Z-")).count();
         assert!(blocks >= DEPTHS.len(), "{stem}: {blocks} cutting blocks:\n{}", out.program);
     }

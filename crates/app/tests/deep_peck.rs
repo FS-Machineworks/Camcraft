@@ -38,7 +38,7 @@ fn holed_plate() -> Vec<Triangle> {
 }
 
 /// The plate in a solid stock of the same footprint, 0.5 taller, with a 6 mm drill.
-fn world() -> (World, History) {
+fn fresh() -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("plate", Mesh::from_facets(holed_plate())));
@@ -114,7 +114,7 @@ fn version(text: &str) -> u64 {
 
 #[test]
 fn values_that_make_no_chain_are_refused_by_name_when_the_command_is_made() {
-    let (world, _h) = world();
+    let (world, _h) = fresh();
     let on = |g: DeepPeck| drill(CycleChoice::Deep, 4.0, Some(g));
     let cases: Vec<(OpParams, &str)> = vec![
         (on(DeepPeck { advance_stop: 0.0, ..group() }), "advance stop"),
@@ -151,7 +151,7 @@ fn values_that_make_no_chain_are_refused_by_name_when_the_command_is_made() {
 
 #[test]
 fn changing_the_cycle_away_from_deep_with_the_group_on_is_refused_and_the_values_stay() {
-    let (world, mut h) = world();
+    let (world, mut h) = fresh();
     let g = DeepPeck { decrement: 0.5, min_peck: 1.0, ..group() };
     made(&world, &mut h, "D1", drill(CycleChoice::Deep, 4.0, Some(g)));
     let e = EditOperationParams::new(&world, "D1", drill(CycleChoice::Drill, 4.0, Some(g)));
@@ -171,7 +171,7 @@ fn changing_the_cycle_away_from_deep_with_the_group_on_is_refused_and_the_values
 
 #[test]
 fn the_chain_follows_the_laws_and_the_cycle_record_carries_the_numbers() {
-    let (world, mut h) = world();
+    let (world, mut h) = fresh();
     let g = DeepPeck { advance_stop: 1.0, ..group() };
     let t = made(&world, &mut h, "D1", drill(CycleChoice::Deep, 4.0, Some(g)));
     assert_eq!(plunge_zs(&t), vec![8.0, 4.0, 2.0], "pecks of 4 from R 12, the last clipped to the floor 2");
@@ -186,14 +186,14 @@ fn the_chain_follows_the_laws_and_the_cycle_record_carries_the_numbers() {
 #[test]
 fn a_deepened_start_with_no_pilot_hole_is_said_and_one_in_air_or_after_a_pilot_is_not() {
     let note = "no pilot hole";
-    let (world, mut h) = world();
+    let (world, mut h) = fresh();
     let t = made(&world, &mut h, "D1", drill(CycleChoice::Deep, 4.0, Some(DeepPeck { start_depth: 3.0, ..group() })));
     assert!(said(&t, note) && said(&t, "hole 1"), "feeding into solid stock names the hole: {:?}", t.notes);
-    let (world, mut h) = world();
+    let (world, mut h) = fresh();
     let t = made(&world, &mut h, "D1", drill(CycleChoice::Deep, 4.0, Some(DeepPeck { start_depth: 1.0, ..group() })));
     assert!(!said(&t, note), "a start in the air above the stock needs no pilot: {:?}", t.notes);
     // A drill of the same size ahead is the pilot.
-    let (world, mut h) = world();
+    let (world, mut h) = fresh();
     made(&world, &mut h, "Pilot", drill(CycleChoice::Drill, 0.0, None));
     let t = made(&world, &mut h, "D1", drill(CycleChoice::Deep, 4.0, Some(DeepPeck { start_depth: 3.0, ..group() })));
     assert!(!said(&t, note), "a pilot drilled ahead opens the start: {:?}", t.notes);
@@ -201,7 +201,7 @@ fn a_deepened_start_with_no_pilot_hole_is_said_and_one_in_air_or_after_a_pilot_i
 
 #[test]
 fn the_file_steps_only_when_the_group_is_on_and_reads_back_byte_for_byte() {
-    let (world, mut h) = world();
+    let (world, mut h) = fresh();
     made(&world, &mut h, "D1", drill(CycleChoice::Deep, 4.0, None));
     let off = project::save_text(&world).expect("save off");
     assert_eq!(version(&off), u64::from(project::PROJECT_VERSION), "no group: no step");
@@ -226,7 +226,7 @@ fn the_file_steps_only_when_the_group_is_on_and_reads_back_byte_for_byte() {
 
 #[test]
 fn a_stale_cached_cycle_that_carries_the_numbers_steps_the_file_too() {
-    let (world, mut h) = world();
+    let (world, mut h) = fresh();
     made(&world, &mut h, "D1", drill(CycleChoice::Deep, 4.0, Some(group())));
     // Turn the group off and leave the cache: stale, with the numbers still on its cycle.
     h.execute(&world, EditOperationParams::new(&world, "D1", drill(CycleChoice::Deep, 4.0, None)).expect("off"));
