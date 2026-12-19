@@ -106,6 +106,17 @@ pub fn rotary_flow_levels(
 ) -> Result<Levels, GenError> {
     check_leave(KIND, s)?;
     check_ladder(KIND, l)?;
+    // #6762 part 1b: a level's leads are read against the part only, not
+    // the stock its level leaves or the level's floor - unproved, so
+    // refused by name until #7839 reads them.
+    if p.pass_lead.radius().is_some() {
+        return Err(GenError::Invalid(
+            "Rotary Flow: the tangential lead is not proved on a stepdown level - a level's lead \
+             is read against the part, not the stock the level above left or the level's own \
+             floor; turn the lead off, or clear the stepdown"
+                .into(),
+        ));
+    }
     let r = validate_numbers_as(KIND, p)?;
     let stock = stock.filter(|f| !f.is_empty()).ok_or_else(|| {
         GenError::Invalid(

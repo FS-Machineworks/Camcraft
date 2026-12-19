@@ -107,6 +107,27 @@ read was proposed for this part in #7506.
 - Refusing the program when a lead fails. The issue asks for the
   fallback with a note.
 
+**With a stepdown (#7470) or a stock to leave (#7409): refused by name**
+
+Main gained both while this was open. Before the refusal, the merged
+tree wrote a lead on every stepdown level and under a stock to leave,
+proved only against the part (the grown ball). Two reads were missing:
+
+- On a level, nothing reads a lead against the stock: the top of the
+  lead circle (2 x radius off the join) can stand inside the level's own
+  uncut layer, and an arc where the join climbs at angle b dips up to
+  radius x (1 - cos b) under the level's floor.
+- Under a stock to leave, the column (`Body::of` the grown tool) grows
+  only the ball band; the shank and holder are read against the bare
+  part, so a shank can enter the layer the allowance leaves.
+
+So `rotary_flow_levels` and `rotary_flow_leave` refuse a lead by name
+("the tangential lead is not proved on a stepdown level" / "... with a
+stock to leave"); the same op with the lead off is unchanged. No guard
+is loosened and no lead is dropped silently. #7839 proves both and lifts
+the refusal. Rotary Guided (#7506) under a stock to leave has the same
+column gap (#7839 names it).
+
 **Cost of a change later**
 
 Another lead kind is one `RotaryLead` arm and one `RotaryLeadDto` tag,
@@ -134,6 +155,10 @@ shared by both kinds. Dropping the column read for Flow is one line.
   Every lead is written, verify holds nothing, and the stamp changes
   with the lead and with the radius. The lead-off stamp equals main's,
   as a literal.
+- `operations::rotary_flow_lead::the_lead_with_a_stepdown_or_a_stock_to_leave_is_refused_by_name`:
+  stepdown alone, stepdown with a stock to leave, and a stock to leave
+  alone, each refused by name with the lead on; each generates with the
+  lead off.
 - `project_roundtrip::rotary_flow_lead`: off writes no key and resaves
   byte for byte. The lead round-trips in Guided's key shape. A 0 radius
   is refused at the loader by name.

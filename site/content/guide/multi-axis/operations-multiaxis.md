@@ -590,7 +590,12 @@ touch the part. The leads are checked against the model, not the stock.
 A lead that fails is left out: that pass keeps its
 plunge or lift, and the notes name the pass (pass 3 of band 1) and the
 reason. The last note counts the leads written. A radius that is not above
-0 is refused by name.
+0 is refused by name. The lead cannot yet be combined with a **Stepdown**
+or a **Stock to leave** above 0: each is refused by name ("the tangential
+lead is not proved on a stepdown level", "... with a stock to leave"),
+because the lead is not yet checked against the stock a level leaves, and
+its shank and holder are checked against the bare part. Turn the lead off
+for those passes.
 
 **Common refusals:** "Rotary Flow needs at least one picked guide chain;
 got 0 - pick one helical edge for a full revolution, or the two edges that

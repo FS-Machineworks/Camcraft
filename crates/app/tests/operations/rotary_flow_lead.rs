@@ -177,3 +177,36 @@ fn a_leaned_or_shifted_pass_takes_leads_that_keep_the_join_pose() {
         }
     }
 }
+
+/// #6762 part 1b x #7470 / #7409: a lead is not yet proved on a
+/// stepdown level (its start and arc are read against the part, not the
+/// level's stock or floor) nor with a stock to leave (its column reads
+/// the bare part), so each combination is refused by name, never written
+/// unproved and never dropped in silence (#7839 lifts it); the same op
+/// with the lead off generates.
+#[test]
+fn the_lead_with_a_stepdown_or_a_stock_to_leave_is_refused_by_name() {
+    let cases = [
+        (0.0, Some(1.0), "is not proved on a stepdown level"),
+        (0.3, Some(1.0), "is not proved on a stepdown level"),
+        (0.3, None, "is not proved with a stock to leave"),
+    ];
+    for (s, step, why) in cases {
+        for lead in [RotaryLead::Tangential { radius: 0.5 }, RotaryLead::None] {
+            let world = world_with(lead);
+            let e = model::find_by_name(&world, "OP").expect("op");
+            let mut op: Operation = model::operation_of(&world, &e).expect("operation");
+            if let OpParams::RotaryFlow { stock_to_leave, stepdown, .. } = &mut op.params {
+                (*stock_to_leave, *stepdown) = (s, step);
+            }
+            match (camcraft_app::operation::generate(&world, &op, "OP"), lead) {
+                (Err(e), RotaryLead::Tangential { .. }) => {
+                    let e = e.to_string();
+                    assert!(e.contains("Rotary Flow: the tangential lead") && e.contains(why), "s {s} step {step:?}: {e}");
+                }
+                (Ok(_), RotaryLead::None) => {}
+                (got, _) => panic!("s {s} step {step:?} lead {lead:?}: {:?}", got.map(|(p, _)| p.notes)),
+            }
+        }
+    }
+}

@@ -147,6 +147,16 @@ pub fn rotary_flow_leave(
     if s == 0.0 {
         return super::rotary_flow(chains, facets, ax, p, c);
     }
+    // #6762 part 1b: the lead's column reads the shank and holder against
+    // the bare part, not the part grown by `s` - unproved, so refused by
+    // name until #7839 grows the column.
+    if p.pass_lead.radius().is_some() {
+        return Err(GenError::Invalid(format!(
+            "{KIND}: the tangential lead is not proved with a stock to leave - the lead's shank and \
+             holder are read against the bare part, not the part grown by the {s:.3} mm allowance; \
+             turn the lead off, or set the stock to leave to 0"
+        )));
+    }
     // The real ball's own refusals (the scallop ceiling reads its
     // diameter) and its scallop law: the cusp is the real ball's.
     let r = validate_numbers_as(KIND, p)?;
