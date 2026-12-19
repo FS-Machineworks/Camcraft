@@ -256,6 +256,8 @@ fn a_star_and_the_default_are_marks_not_commands() {
     h.state_mut().state.load_prefs_from(store.clone());
     let (mill, _) = shipped(&h);
     h.state_mut().state.pending.clear();
+    h.get_by_role_and_label(Role::Button, mill).scroll_to_me();
+    h.run_steps(10);
     let row = h.get_by_role_and_label(Role::Button, mill).rect();
     click_steps(&mut h, egui::pos2(row.left() + 22.0, row.center().y));
     assert_eq!(h.state().state.session_prefs.library.favorite_posts, [mill.to_owned()]);
