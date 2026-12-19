@@ -478,7 +478,9 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
             .and_then(|m| m.feed);
         owned[ci].feed = feed;
     }
-    let cycles: Vec<&CycleRec> = owned.iter().collect();
+    // #4095: a hole made by the deep-hole pecking group is posted as the plain moves of its chain: no cycle record reaches the script.
+    let chain_only: std::collections::BTreeSet<usize> = t.cycles.iter().filter(|c| c.deep.is_some()).map(|c| c.first_move).collect();
+    let cycles: Vec<&CycleRec> = owned.iter().filter(|c| !chain_only.contains(&c.first_move)).collect();
 
     let mut ci = 0usize;
     // Whether the machine stands tilted entering this move: the

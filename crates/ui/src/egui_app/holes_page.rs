@@ -40,7 +40,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             holes,
             cross,
             break_through,
-            break_through_from, picks: _,
+            break_through_from, picks: _, deep_peck: _,
         } => {
             if tab == SEC_GEO {
                 summary::head(ui, holes.len() + cross.len(), &mut cx.detect_holes);

@@ -139,7 +139,7 @@ fn drill() -> OpParams {
         cross: Vec::new(),
         break_through: None,
         break_through_from: Default::default(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 

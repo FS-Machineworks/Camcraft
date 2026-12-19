@@ -121,6 +121,11 @@ pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
 // #7127: the manual-load tool step (v102).
 mod manual_load_version;
 pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
+// #4095: the deep-hole pecking group and its step (v103).
+mod deep_peck_dto;
+pub use deep_peck_dto::DeepPeckDto;
+mod deep_peck_version;
+pub use deep_peck_version::DEEP_PECK_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;

@@ -186,6 +186,9 @@ pub struct CycleDto {
     pub peck: f64,
     pub dwell: f64,
     pub first_move: u64,
+    /// #4095 (v103): the deep-hole pecking numbers that made this hole's chain; absent for every other cycle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deep: Option<super::deep_peck_dto::DeepPeckDto>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -227,6 +230,7 @@ impl CycleDto {
             peck: c.peck,
             dwell: c.dwell,
             first_move: c.first_move as u64,
+            deep: c.deep.as_ref().map(Into::into),
         }
     }
 
@@ -251,6 +255,7 @@ impl CycleDto {
             peck: self.peck,
             dwell: self.dwell,
             first_move: usize::try_from(self.first_move).unwrap_or(usize::MAX),
+            deep: self.deep.as_ref().map(Into::into),
         }
     }
 }

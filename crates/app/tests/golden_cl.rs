@@ -545,7 +545,7 @@ fn drill_plate_matches_golden() {
         feed: 200.0,
         plunge_feed: 60.0,
         tool: &tool,
-        holes: &holes,
+        holes: &holes, deep: None,
     };
     let t = drill(&p).unwrap();
     assert_eq!(t.cycles.len(), 2);
@@ -584,7 +584,7 @@ fn drill_peck_matches_golden() {
         feed: 200.0,
         plunge_feed: 60.0,
         tool: &tool,
-        holes: &holes,
+        holes: &holes, deep: None,
     };
     let t = drill(&p).unwrap();
     assert_eq!(t.cycles.len(), 1);
@@ -621,7 +621,7 @@ fn tap_plate_matches_golden() {
         feed: 200.0,
         plunge_feed: 60.0,
         tool: &tool,
-        holes: &holes,
+        holes: &holes, deep: None,
     };
     let t = drill(&p).unwrap();
     assert_eq!(t.cycles.len(), 1);

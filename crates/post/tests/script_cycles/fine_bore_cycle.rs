@@ -84,7 +84,7 @@ fn program(shift: Option<(f64, f64)>, dwell: f64) -> Toolpath {
             entry_z: 0.0,
             peck: 0.0,
             dwell,
-            first_move: fm,
+            first_move: fm, deep: None,
         });
         b.push(MoveKind::Rapid, Point3::new(x, y, HOP), None);
     }

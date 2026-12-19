@@ -131,7 +131,7 @@ fn drill_at(x: f64, cross: Vec<CrossHole>) -> OpParams {
         plunge_feed: 80.0,
         holes: if cross.is_empty() { vec![hole] } else { vec![] },
         cross,
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 

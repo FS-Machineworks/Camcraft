@@ -34,6 +34,18 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
     if p.holes.is_empty() {
         return Err(GenError::Empty("no holes to drill".into()));
     }
+    // #4095: the group is the Deep cycle's, and a chain of plain moves has no dwell word.
+    if let Some(dp) = &p.deep {
+        if p.cycle != CycleChoice::Deep {
+            return Err(GenError::Invalid("deep-hole pecking needs cycle Deep".into()));
+        }
+        if p.dwell > 0.0 {
+            return Err(GenError::Invalid("deep-hole pecking cannot dwell at the bottom yet: set the dwell to 0".into()));
+        }
+        if let Some(why) = dp.refusal(p.peck) {
+            return Err(GenError::Invalid(why));
+        }
+    }
     let tap_feed = p.tool.rpm * p.tool.pitch;
     let taps = matches!(p.cycle, CycleChoice::Tap | CycleChoice::FloatingTap)
         || (matches!(p.cycle, CycleChoice::Auto) && p.tool.kind == ToolKind::Tap);
@@ -165,6 +177,13 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
                 b.push(MoveKind::Plunge, Point3::new(h.xy.x, h.xy.y, bottom), Some(p.plunge_feed));
                 b.push(MoveKind::Rapid, Point3::new(h.xy.x, h.xy.y, p.r_z), None);
             }
+            // #4095: the group's chain is its own law ([`super::deep_peck`]).
+            CycleKind::Deep if p.deep.is_some() => {
+                if let Some(dp) = &p.deep {
+                    let one = super::deep_peck::Hole1 { xy: h.xy, r_z: p.r_z, bottom, n: i + 1, mouth };
+                    peck = super::deep_peck::chain(&mut b, &one, p.peck, p.plunge_feed, dp)?;
+                }
+            }
             CycleKind::Peck | CycleKind::Deep => {
                 let step = peck_step(p.peck, kind, d);
                 let travel = p.r_z - bottom;
@@ -256,6 +275,7 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
             peck,
             dwell,
             first_move: fm,
+            deep: if kind == CycleKind::Deep { p.deep } else { None },
         });
         // Lift to the hop plane for the traverse to the next hole.
         b.push(MoveKind::Rapid, Point3::new(h.xy.x, h.xy.y, hop), None);

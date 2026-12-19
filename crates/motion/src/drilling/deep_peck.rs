@@ -1,0 +1,114 @@
+//! The chain of one deep-hole pecked hole (#4095): the Deep cycle with the
+//! optional group of a decrement per peck, a minimum peck, chip breaking,
+//! an advance stop and a deepened start. Every post writes this chain as
+//! plain moves, and verify, the gouge check and the simulation read the
+//! same moves, so what is checked is what runs.
+//!
+//! Provenance: the behaviour of the deep-hole peck as the published
+//! HEIDENHAIN iTNC 530 user manual 533 190-22 (cycle 205 UNIVERSAL
+//! PECKING, pp. 346-348) and the TNC 640 cycles manual 1303406-22
+//! (pp. 95-101) describe it, read for behaviour only. The numbers below
+//! are our own names. No vendor text and no vendor code.
+//!
+//! The law, with peck P0, decrement D, minimum M, chip-break depth C and
+//! retract H, advance stop A, deepened start S, R plane `r_z`:
+//! 1. The tool is over the hole at R. With S above zero it feeds from R
+//!    down to R - S at the pre-positioning feed (the control's set-up
+//!    clearance above the deepened start is zero in this chain).
+//! 2. The first plunging depth counts from that start: R - S - P0. The
+//!    manuals say the deepened start "changes the starting point of the
+//!    infeed"; counting from R would waste the first peck in air.
+//! 3. Peck k is P0 for k = 1 and `max(P(k-1) - D, M)` after it; with D = 0
+//!    every peck is P0 and M is not applied. The last depth is clipped to
+//!    the bottom.
+//! 4. Inside one plunging depth the tool feeds in steps of C, and after
+//!    each step but the last it hops up by H and feeds on. The count
+//!    restarts at each plunging depth. When C is not less than the depth
+//!    of that peck there is no chip break in it (the hop would sit at the
+//!    bottom, where the full retract follows).
+//! 5. After each plunging depth but the last: rapid to R, rapid down to A
+//!    above the depth already cut, feed on.
+//! The chain ends at the bottom; the caller lifts to the hop plane.
+
+use crate::cl::{DeepPeck, MoveKind, PathBuilder};
+use crate::geo2d::Point2;
+use crate::geometry::Point3;
+use crate::machining2d::GenError;
+
+/// More plunging depths or moves than this is not a plan.
+const MAX_DEPTHS: usize = 4096;
+/// A depth within this of the bottom or of the cut face is on it (mm).
+const EPS: f64 = 1e-9;
+
+/// One hole's numbers.
+pub(super) struct Hole1 {
+    pub xy: Point2,
+    pub r_z: f64,
+    pub bottom: f64,
+    /// 1-based, for the sentences.
+    pub n: usize,
+    /// The hole's mouth, where a refusal points.
+    pub mouth: Point3,
+}
+
+/// Push the chain of `h` onto `b`, which stands over the hole at R. Returns
+/// the first peck. Refuses by name what cannot be a chain.
+pub(super) fn chain(
+    b: &mut PathBuilder,
+    h: &Hole1,
+    entered_peck: f64,
+    plunge_feed: f64,
+    dp: &DeepPeck,
+) -> Result<f64, GenError> {
+    let fail = |why: String| GenError::invalid_at(format!("hole {} at ({}, {}): {why}", h.n, h.xy.x, h.xy.y), h.mouth);
+    if let Some(why) = dp.refusal(entered_peck) {
+        return Err(GenError::invalid_at(why, h.mouth));
+    }
+    let p0 = entered_peck;
+    let (x, y) = (h.xy.x, h.xy.y);
+    let at = |z: f64| Point3::new(x, y, z);
+    let z_start = h.r_z - dp.start_depth;
+    if z_start - h.bottom <= EPS {
+        return Err(fail(format!(
+            "the deepened start {} is not above the hole bottom {} (R plane {})",
+            dp.start_depth, h.bottom, h.r_z
+        )));
+    }
+    if dp.start_depth > 0.0 {
+        b.push(MoveKind::Plunge, at(z_start), Some(dp.preposition_feed.unwrap_or(plunge_feed)));
+    }
+    let mut prev = z_start;
+    let mut peck = p0;
+    for k in 1..=MAX_DEPTHS {
+        if k >= 2 && dp.decrement > 0.0 {
+            peck = (peck - dp.decrement).max(dp.min_peck);
+        }
+        if !(peck.is_finite() && peck > 0.0) {
+            return Err(fail("peck plan unusable: a peck is not above zero".into()));
+        }
+        let target = (prev - peck).max(h.bottom);
+        if target >= prev - EPS {
+            return Err(fail("peck plan unusable: a peck makes no progress".into()));
+        }
+        let (c, hop) = (dp.chip_break_depth, dp.chip_break_retract);
+        if c > 0.0 && c < prev - target - EPS {
+            if (prev - target) / c > MAX_DEPTHS as f64 {
+                return Err(fail("peck plan unusable: too many chip breaks in one peck".into()));
+            }
+            let mut cut = prev;
+            while cut - c > target + EPS {
+                cut -= c;
+                b.push(MoveKind::Plunge, at(cut), Some(plunge_feed));
+                b.push(MoveKind::Rapid, at((cut + hop).min(h.r_z)), None);
+            }
+        }
+        b.push(MoveKind::Plunge, at(target), Some(plunge_feed));
+        if target <= h.bottom + EPS {
+            return Ok(p0);
+        }
+        b.push(MoveKind::Rapid, at(h.r_z), None);
+        b.push(MoveKind::Rapid, at(target + dp.advance_stop), None);
+        prev = target;
+    }
+    Err(fail("peck plan unusable: more than 4096 plunging depths".into()))
+}

@@ -40,6 +40,8 @@ mod cross;
 // #4798: the radial traverse law, split from `cross.rs`.
 mod cross_travel;
 mod cycle;
+// #4095: the Deep cycle's optional deep-hole pecking chain.
+mod deep_peck;
 mod fine_bore;
 // #7032: a local bore exit is an unresolved floor, not a confirmed one.
 mod floor;
