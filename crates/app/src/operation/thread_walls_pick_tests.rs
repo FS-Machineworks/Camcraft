@@ -85,7 +85,10 @@ fn world() -> (World, History) {
     let Read::Record { record, .. } = modeled_threads::read(&world, &e) else { panic!("a record") };
     let ids: Vec<u32> = record.threads.iter().map(|t| t.id).collect();
     EditThreadCallouts::replace(&world, "part", &ids).expect("replaced").run(&mut h, &world);
+    // The mesh changes, the callouts stay: restamp the record to the new facets, as a landing does.
+    let old = modeled_threads::raw(&world, &e).expect("the record");
     model::set_facets(&world, &e, threaded_counterbore());
+    modeled_threads::put_raw(&world, &e, Some(&old));
     (world, h)
 }
 
