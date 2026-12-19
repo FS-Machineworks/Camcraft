@@ -89,6 +89,9 @@ fn world() -> (World, History) {
     let old = modeled_threads::raw(&world, &e).expect("the record");
     model::set_facets(&world, &e, threaded_counterbore());
     modeled_threads::put_raw(&world, &e, Some(&old));
+    assert!(crate::thread_callouts::of(&world, &e).is_some(), "the callouts stand on the new facets");
+    let hs = super::holes_of(&world, None, &super::SrcRef::Entity("part".into())).expect("holes");
+    panic!("DEBUG {hs:?}");
     (world, h)
 }
 
