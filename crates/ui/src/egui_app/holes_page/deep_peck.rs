@@ -8,6 +8,7 @@
 //! of the published HEIDENHAIN manuals 533 190-22 (pp. 346-348), read for behaviour only.
 
 use super::*;
+use super::super::layout::group_open;
 use camcraft_app::cl::DeepPeck;
 use camcraft_app::drilling::CycleChoice;
 
