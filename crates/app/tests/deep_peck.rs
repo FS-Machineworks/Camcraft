@@ -232,3 +232,22 @@ fn a_stale_cached_cycle_that_carries_the_numbers_steps_the_file_too() {
     let text = project::save_text(&world).expect("save");
     assert_eq!(version(&text), u64::from(project::DEEP_PECK_PROJECT_VERSION), "the cache holds the group");
 }
+
+#[test]
+fn the_chain_of_a_small_drill_has_no_rapid_in_stock_and_the_cycle_check_stays_quiet() {
+    for d in [1.0, 2.0] {
+        let (world, mut h) = fresh();
+        let base = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("catalog");
+        let name = format!("DR-{d}");
+        h.execute(&world, AddTool::new(&world, &name, camcraft_app::tools::Tool { diameter: d, shank_d: d, ..base }).expect("tool"));
+        let g = DeepPeck { decrement: 0.5, min_peck: 1.0, advance_stop: 0.5, ..group() };
+        h.execute(&world, CreateOperation::new(&world, "D1", &name, SrcRef::Entity("plate".into()), drill(CycleChoice::Deep, 3.0, Some(g))).expect("create"));
+        h.execute(&world, GenerateOperation::new(&world, "D1").expect("generate"));
+        let e = model::find_by_name(&world, "D1").expect("op");
+        assert_eq!(camcraft_app::operation::status_of(&world, &e), OpStatus::Ok, "dia {d}");
+        let tp = model::toolpath_of(&world, &e).expect("cached path");
+        let rapid = tp.warnings.iter().any(|w| matches!(w, camcraft_app::verify::Warning::RapidInStock { .. }));
+        assert!(!rapid, "dia {d}: {:?}", tp.warnings);
+        assert!(tp.path.moves.iter().any(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z && m.to.z < 12.0 - 1e-9), "the chain re-enters the hole at rapid");
+    }
+}
