@@ -87,11 +87,12 @@ fn world() -> (World, History) {
     EditThreadCallouts::replace(&world, "part", &ids).expect("replaced").run(&mut h, &world);
     // The mesh changes, the callouts stay: restamp the record to the new facets, as a landing does.
     let old = modeled_threads::raw(&world, &e).expect("the record");
-    model::set_facets(&world, &e, threaded_counterbore());
-    modeled_threads::put_raw(&world, &e, Some(&old));
+    let facets = threaded_counterbore();
+    let len = facets.len();
+    model::set_facets(&world, &e, facets);
+    let stamp = modeled_threads::ModeledThreads { rev: model::rev_of(&world, &e), len, ..old };
+    modeled_threads::put_raw(&world, &e, Some(&stamp));
     assert!(crate::thread_callouts::of(&world, &e).is_some(), "the callouts stand on the new facets");
-    let hs = super::holes_of(&world, None, &super::SrcRef::Entity("part".into())).expect("holes");
-    panic!("DEBUG {hs:?}");
     (world, h)
 }
 
