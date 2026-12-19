@@ -27,6 +27,7 @@
 //! as an undersize part.
 
 mod after_op;
+mod deep_chain;
 pub mod arc_start;
 pub mod cnc;
 pub mod cnc_arc_lattice;
@@ -334,7 +335,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     }
     out.push(Record::Param { name: "OperationName".into(), value: json!(d.op_name) });
     out.push(Record::Param { name: "ToolDiameter".into(), value: json!(d.tool_diameter) });
-    comment_params(d, &mut out);
+    comment_params(d, &mut out); deep_chain::mark(t, &mut out);
     out.push(Record::Param { name: "SpindleSpeed".into(), value: json!(d.rpm) });
     // #931: the stream carries the 1-based offset index; the post maps
     // it to its word (and the engine refuses one it cannot express).
@@ -477,8 +478,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
         owned[ci].feed = feed;
     }
     // #4095: a deep-hole pecking hole posts as the plain moves of its chain: no cycle record reaches the script.
-    let chain_only: std::collections::BTreeSet<usize> = t.cycles.iter().filter(|c| c.deep.is_some()).map(|c| c.first_move).collect();
-    let cycles: Vec<&CycleRec> = owned.iter().filter(|c| !chain_only.contains(&c.first_move)).collect();
+    let cycles: Vec<&CycleRec> = deep_chain::plain_cycles(t, &owned);
 
     let mut ci = 0usize;
     // Whether the machine stands tilted entering this move: the
