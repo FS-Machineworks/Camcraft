@@ -5,12 +5,11 @@
 //! dilation-erosion of polygon geometry (Minkowski operations, de Berg et
 //! al., Computational Geometry, ch. 13); G0/G1/G2/G3 of RS-274 / ISO 6983.
 
-use crate::approach::{Approach, Compensation};
 use crate::cl::{Move, MoveKind, PathBuilder, Toolpath};
 use crate::entry::Entry3D;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
-use crate::links::{Link, Links};
+use crate::links::Link;
 use camcraft_pathkernel::finish::{FINISH_SWEPT_NOT_CUT, FINISH_UNCLEARED, LeadIn, LeadKind};
 use camcraft_pathkernel::fit::FitArc;
 use camcraft_pathkernel::recipe_contour::{ContourCleared, ContourLeads, ContourPlan, ContourRecipe, contour_recipe};
@@ -19,6 +18,7 @@ use camcraft_pathkernel::{Bounds, MaterialSide, PlannerEngine, Selection, ToolSh
 use super::contour_params::{ContourParams, Lead, Side};
 use super::face::GenError;
 use super::kernel_region::selection_of_area;
+use super::v2_links::supported_links;
 
 /// The text that leads each refusal that names a feature.
 pub const V2_CONTOUR: &str = "V2 contour";
@@ -92,44 +92,13 @@ fn supported(cp: &ContourParams) -> Result<f64, GenError> {
     if *picks != Default::default() {
         return Err(refuse("does not plan start or exit picks yet"));
     }
-    supported_links(links)?;
+    supported_links(links).map_err(refuse)?;
     match lead {
         Lead::Arc { radius } => Ok(*radius),
         Lead::None | Lead::Linear { .. } | Lead::Tangential { .. } | Lead::Perpendicular { .. } => {
             Err(refuse("plans the Arc lead only"))
         }
     }
-}
-
-fn supported_links(links: &Links) -> Result<(), GenError> {
-    let Links { transition, ramp_angle: _, helix_pitch: _, level, pass, max_stay_down: _, approach } = links;
-    if approach.compensation != Compensation::Computer {
-        return Err(refuse("does not plan cutter compensation yet: choose In computer"));
-    }
-    if transition.is_some() {
-        return Err(refuse("does not plan a level transition yet"));
-    }
-    if !matches!(level, Link::Clearance | Link::Auto) {
-        return Err(refuse("does not plan a retract-plane or keep-down link between levels yet"));
-    }
-    if !matches!(pass, Link::Clearance | Link::Retract) {
-        return Err(refuse("does not plan a keep-down link between passes yet"));
-    }
-    // What the application lays over each generation is not a user choice.
-    let mut a: Approach = *approach;
-    let d = Approach::DEFAULT;
-    a.center_cutting = d.center_cutting;
-    a.tool_corner = d.tool_corner;
-    a.tool_flute = d.tool_flute;
-    a.stock_top = d.stock_top;
-    a.material_top = d.material_top;
-    a.stay_down_closed = d.stay_down_closed;
-    // The level ladder reads this one (`ContourParams::levels`).
-    a.equal_steps = d.equal_steps;
-    if a != d {
-        return Err(refuse("does not plan the Lead in / Lead out approach settings (entry shape, lead-out, extensions, overlap, entry feeds) yet"));
-    }
-    Ok(())
 }
 
 /// The points of an XY arc move, chords within [`FLAT_TOL`] of it.

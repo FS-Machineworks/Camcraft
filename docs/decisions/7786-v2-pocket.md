@@ -1,0 +1,91 @@
+## #7786 - 2D Pocket on the V2 path planner
+
+**Decided.**
+
+- Under `DEBUGGING V2 PATHS`, 2D Pocket plans with `pocket_recipe`, one call
+  for each level of the old ladder (`cut_levels_for`). The old planner stays
+  the default, and its arm is not edited.
+- Each level becomes kernel steps (the helix, each ring joined by a
+  stay-down link, an exit, then each finish lap from a plunge in the area
+  that the rings cleared) and `kernel_emit` writes the moves.
+- The rows recipe (Zigzag) is incomplete (no finish lap), so it is refused.
+  Auto runs where `PocketStrategy::resolve` picks rings.
+- **The stock is never assumed cleared.** The load reading takes solid
+  material everywhere. No earlier operation is credited. Stock above Top of
+  Part is refused.
+- **One pocket outline with no island.** The recipe has one seed, so a
+  second piece would not be cut. Round an island the rings guide refused
+  each case tried (no opening for a full ring, or a load over the step), and
+  no law reads an island path, so an island is refused before the recipe.
+- A lift between two rings is refused: the next ring has no proved entry.
+- **Posting is held** (**Path kernel on main**), with the note and the gate
+  of #7774.
+
+**New numbers** (the operation has no field for them).
+
+| Number | Value | Why |
+|---|---|---|
+| finish allowance | 0.2 mm | the recipe's `leave`: the rings leave it and the finish lap removes it; the K0 control value |
+| tolerance | 0.001 mm | the value of the c3 laws |
+| lead in and lead out | arc, radius = tool radius, quarter turn in, no lift, no overlap | the tool's own size |
+| helix start | 0.5 mm above Top of Part (less where the clearance plane is lower) | the tool feeds, never rapids, under the clearance plane |
+
+**Operation parameters, field by field.**
+
+| Field | V2 |
+|---|---|
+| `strategy` | Waterline, Offset rings, Auto where it picks rings; Zigzag refused; Adaptive retired |
+| `stepover`, `optimal_load` | supported (the ring step) |
+| `stepdown`, `feed`, `plunge_feed` | supported; the helix runs at the plunge feed |
+| `clearance_z`, `top_z`, `bottom_z` | supported |
+| `retract_z` | not read: V2 makes no hop between cuts |
+| `climb` | true supported; false refused |
+| `entry` | Helix only; else refused |
+| `helix_radius`, `links.ramp_angle` | supported |
+| `stock_to_leave`, `floor_stock` | 0 only; else refused |
+| `blend_turns` | false only; else refused |
+| `blend_radius` | irrelevant without blends |
+| `corner_relief` | off only; else refused |
+| `rest` | off only; else refused |
+| `tilt`, rotated WCS | refused |
+| `pass_start` | Auto only; else refused |
+| `picks` | refused when not empty |
+| `links.level` | Clearance, Auto; else refused |
+| `links.pass` | Clearance, Retract (no lift is made); else refused |
+| `links.transition` | none only; else refused |
+| `links.helix_pitch` | 0 only; else refused |
+| `links.max_stay_down` | irrelevant: the recipe's link proof decides |
+| `links.approach.compensation` | In computer only; else refused |
+| `links.approach.equal_steps` | supported (the level ladder) |
+| `links.approach.*` set by the app | irrelevant |
+| each other `links.approach.*` (pre-drilled entry too) | default only; else refused |
+| Boundary settings, open boundary, 'Do not touch', DXF sketch | refused |
+| tool | flat end mill only |
+| stock above Top of Part | refused |
+| two or more pocket outlines, islands | refused |
+
+**Refused by the kernel stages**, by their own names: a sharp inside corner
+(a rectangular pocket), and each outline where the rings, the helix or the
+finish lap do not fit.
+
+**Shared with #7774.** `supported_links` moved to
+`machining2d/v2_links.rs`; `common_refusal` in `operation/v2_contour.rs`
+holds the job settings that both kinds refuse.
+
+**Dropped.**
+
+- Credit for the cuts of earlier operations: a load read low is not safe.
+- An entry after a lifted link: nothing proves the column there.
+
+**Mutations.** Each one turned a law red and was reverted: no finish lap
+(uncut stock); a plan for a tool of 0.8 of the radius (gouge); islands let
+through; stock above Top of Part let through; the rings not started near
+the tool (a lift); the experimental note changed (the post hold).
+
+**Not covered.** Gap issues of #4895 (`pathkernel.v2`): #7790 (zigzag rows),
+#7791 (islands, several outlines), #7792 (sharp corners, lifted links),
+#7793 (leave, floor stock, stock above the top), #7794 (entries, approach,
+picks, pass start, blends), #7795 (conventional, rest, corner relief), #7796
+(tilt, WCS, links, sources, Boundary, tool kinds).
+
+**Cost to change later.** Low: one adapter module, one app module, one arm.
