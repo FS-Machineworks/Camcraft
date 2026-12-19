@@ -40,6 +40,8 @@ mod entry_stage;
 mod exit;
 #[path = "laws/finish_lap.rs"]
 mod finish_lap;
+#[path = "laws/finish_gouge.rs"]
+mod finish_gouge;
 #[path = "laws/finish_refusals.rs"]
 mod finish_refusals;
 #[path = "laws/fit_refusals.rs"]
@@ -68,8 +70,12 @@ mod guide_rings;
 mod guide_rows;
 #[path = "laws/guide_trace.rs"]
 mod guide_trace;
+#[path = "laws/hairpin_cover.rs"]
+mod hairpin_cover;
 #[path = "laws/hairpin_kit.rs"]
 mod hairpin_kit;
+#[path = "laws/hairpin_load.rs"]
+mod hairpin_load;
 #[path = "laws/hairpin_refusals.rs"]
 mod hairpin_refusals;
 #[path = "laws/hairpin_t_room.rs"]
@@ -106,6 +112,8 @@ mod link_rule;
 mod load;
 #[path = "laws/load_limit.rs"]
 mod load_limit;
+#[path = "laws/load_limit_work.rs"]
+mod load_limit_work;
 #[path = "laws/load_stage.rs"]
 mod load_stage;
 // #4407: the pins of "no silent recovery", outside `laws/` (another PR
