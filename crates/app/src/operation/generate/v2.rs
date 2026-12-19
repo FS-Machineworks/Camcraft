@@ -1,6 +1,7 @@
 //! The one dispatch point of the V2 path planner (#7754): a job whose
 //! effective engine is v2 sends a phase-1 kind here, never to the old
-//! planners. 2D Contour (#7774) and 2D Pocket (#7786) have a v2 path; each other kind is refused
+//! planners. 2D Contour (#7774), 2D Pocket (#7786) and 2D Adaptive (#7798) have a v2 path;
+//! each other kind is refused
 //! by name.
 //! Provenance: our own design record (`RECOMMENDED.md`, `## #4024`)
 //! "The one switch"; issue #7754.
@@ -11,7 +12,7 @@ use super::run_job::pocket_reach;
 use super::*;
 
 /// The phase-1 kinds, one variant each. A later slice gives a variant its
-/// own arm in [`plan`]; 2D Contour (#7774) and 2D Pocket (#7786) have one.
+/// own arm in [`plan`]; 2D Contour (#7774), 2D Pocket (#7786) and 2D Adaptive (#7798) have one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum V2Kind {
     Face,
@@ -78,11 +79,11 @@ fn plan(job: GenJob, kind: OpType) -> Result<(Toolpath, Vec<Warning>), GenError>
         // #7774: the Contour arm of `run_job_arms` reads the engine and
         // plans with `v2_contour`, so that each verification of the old
         // path runs on the V2 path too. It calls no old planner.
-        // #7786: so does the Pocket arm, with `v2_pocket`.
-        Some(V2Kind::Contour | V2Kind::Pocket) => run_job_arms(job),
+        // #7786, #7798: so do the Pocket and the Adaptive arms, with
+        // `v2_pocket`.
+        Some(V2Kind::Contour | V2Kind::Pocket | V2Kind::Adaptive2D) => run_job_arms(job),
         Some(
             V2Kind::Face
-            | V2Kind::Adaptive2D
             | V2Kind::Offset2D
             | V2Kind::Engrave
             | V2Kind::VCarve

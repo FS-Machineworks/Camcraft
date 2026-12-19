@@ -3,7 +3,8 @@
 //! or the refusal text. A kind with no v2 path is refused by name and gives
 //! no path - never the v1 path in its place. #7774: 2D Contour has one, read
 //! here on a roughed round pocket against its wall. #7786: 2D Pocket has one,
-//! read in `planner_compare_pocket`.
+//! read in `planner_compare_pocket`. #7798: so has 2D Adaptive, read in
+//! `planner_compare_adaptive`.
 //! Provenance: our own tests, specced from the issue's "Done means".
 //!
 //! Gate map (#7754, #7774): covers app::operation (generate/v2, run_job,
@@ -47,15 +48,11 @@ fn job(kind: OpType) -> (World, History) {
     let mut params = operation::seed_params(kind.ordinal());
     if let OpParams::Contour { top_z, bottom_z, .. }
     | OpParams::Pocket { top_z, bottom_z, .. }
-    | OpParams::Adaptive2D { top_z, bottom_z, .. } = &mut params
+    | OpParams::Offset2D { top_z, bottom_z, .. } = &mut params
     {
         *top_z = Height::fixed(10.0);
         // One shallow level keeps the debug run short.
         *bottom_z = Height::fixed(9.0);
-    }
-    // 50% of D keeps the Adaptive plan fast in debug.
-    if let OpParams::Adaptive2D { optimal_load, .. } = &mut params {
-        *optimal_load = 0.5;
     }
     let create = CreateOperation::new(&world, OP, TOOL, SrcRef::Entity("part".into()), params).expect("create");
     h.execute(&world, create);
@@ -91,7 +88,7 @@ fn both(kind: OpType) -> (Planned, Planned) {
 #[test]
 fn one_job_on_both_planners_gives_the_v1_path_and_the_v2_refusal() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let kind = OpType::Adaptive2D;
+    let kind = OpType::Offset2D;
     let (old, new) = both(kind);
     let Planned::Path(old) = old else { panic!("{kind}: v1 generates: {old:?}") };
     assert!(!old.moves.is_empty(), "{kind}: v1 cuts");

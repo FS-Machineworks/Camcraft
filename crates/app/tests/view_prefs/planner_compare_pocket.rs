@@ -24,14 +24,14 @@ use flecs_ecs::prelude::World;
 use super::planner_compare::{FACETS, FLOOR, OP, POCKET_R, TOOL, cached, floor_pick, wall_point};
 
 /// The radius of the tool, the top of the part and the stock.
-const R: f64 = 3.0;
-const TOP: f64 = 8.0;
+pub(super) const R: f64 = 3.0;
+pub(super) const TOP: f64 = 8.0;
 const ISLE_X: f64 = 8.0;
 
 /// A 40x40x8 block with one blind round pocket down to [`FLOOR`], with a
 /// round island of radius `island` at X [`ISLE_X`] standing to the top when
 /// it is above 0.
-fn block(island: f64) -> Mesh {
+pub(super) fn block(island: f64) -> Mesh {
     let outer = |i: usize, z: f64| {
         let p = wall_point(1.0, i, z);
         let s = p.x.abs().max(p.y.abs());
@@ -103,7 +103,7 @@ fn v2(world: &World, h: &mut History) -> Result<Toolpath, String> {
 }
 
 /// The points of one move, at most 0.05 mm apart.
-fn sampled(m: &Move) -> Vec<Point3> {
+pub(super) fn sampled(m: &Move) -> Vec<Point3> {
     let at = |t: f64| {
         let z = m.from.z + (m.to.z - m.from.z) * t;
         match &m.arc {
@@ -133,7 +133,7 @@ fn sampled(m: &Move) -> Vec<Point3> {
 /// The laws of a V2 pocket path: no gouge of the wall, no
 /// rapid under the stock top but straight up, and at each level no floor
 /// point farther from the tool centre than its radius.
-fn check_cut(path: &Toolpath, levels: &[f64]) {
+pub(super) fn check_cut(path: &Toolpath, levels: &[f64]) {
     // The walls are facets: their mid points are nearer the pocket centre
     // than their corners by the chord sag.
     let sag = (std::f64::consts::PI / FACETS as f64).cos();
@@ -168,7 +168,7 @@ fn check_cut(path: &Toolpath, levels: &[f64]) {
 
 /// The turn (radians, counter-clockwise positive) of the floor feeds that
 /// run near the wall.
-fn wall_turn(path: &Toolpath) -> f64 {
+pub(super) fn wall_turn(path: &Toolpath) -> f64 {
     let near = |p: &Point3| p.x.hypot(p.y) > POCKET_R - R - 0.1;
     let mut turn = 0.0;
     for m in path.moves.iter().filter(|m| m.kind == MoveKind::Feed && (m.to.z - FLOOR).abs() < 1e-9) {

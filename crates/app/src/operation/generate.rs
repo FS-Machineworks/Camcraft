@@ -1275,6 +1275,72 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let path = super::v2_pocket::plan(&pp, &region, extras)?;
             (region, path)
         }
+        // #7798: 2D Adaptive on the V2 path planner, as the Pocket above. The
+        // `troch` controls belong to the Trochoidal method, which V2 refuses;
+        // `stepover` is not read by 2D Adaptive on either planner.
+        OpParams::Adaptive2D {
+            stepover,
+            stock_to_leave,
+            clearance_z: _,
+            retract_z: _,
+            top_z: _,
+            bottom_z: _,
+            stepdown,
+            feed,
+            plunge_feed,
+            climb,
+            entry,
+            helix_radius,
+            links: _,
+            optimal_load,
+            method,
+            troch: _,
+            blend_turns,
+            blend_radius,
+            rest,
+            corner_relief,
+            tilt,
+            pass_start,
+            picks,
+        } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => {
+            let region = region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref())?;
+            let pp = PocketParams {
+                links: lk,
+                tool_diameter: d,
+                stepover: *stepover,
+                stock_to_leave: *stock_to_leave,
+                clearance_z: hl.clearance,
+                retract_z: hl.retract,
+                top_z: req_z(hl.top, "Top of Part Z")?,
+                bottom_z: req_z(hl.bottom, "Bottom of Part Z")?,
+                stepdown: *stepdown,
+                feed: *feed,
+                plunge_feed: *plunge_feed,
+                climb: *climb,
+                strategy: PocketStrategy::Adaptive,
+                entry: *entry,
+                helix_radius: *helix_radius,
+                optimal_load: *optimal_load,
+                blend_turns: *blend_turns,
+                blend_radius: *blend_radius,
+            };
+            let extras = super::v2_pocket::Extras {
+                floor_stock: 0.0,
+                tilted: tilt.is_some() || frame.is_some(),
+                yawed: was_yaw,
+                sketch: sketch_contour.is_some(),
+                boundary: area.as_ref().is_some_and(|c| c.controls.has_boundary_edits()),
+                avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()),
+                flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill,
+                rest: rest.is_some(),
+                pass_start: *pass_start,
+                picks: *picks != Default::default(),
+                corner_relief,
+                stock_top: lk.approach.stock_top,
+            };
+            let path = super::v2_pocket::plan_adaptive(&pp, *method, &region, extras)?;
+            (region, path)
+        }
         OpParams::Pocket {
             stepover,
             stock_to_leave,
