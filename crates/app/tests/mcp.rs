@@ -441,19 +441,10 @@ fn the_stdio_loop_answers_line_for_line() {
     assert_eq!(lines[1]["result"]["structuredContent"]["operations"], json!([]));
 }
 
-/// The first two catalog names, read through the server itself.
-fn two_catalog_tools(c: &mut Client) -> (String, String) {
-    let cat = c.ok("list_tool_catalog", json!({}));
-    let names: Vec<String> =
-        cat["tools"].as_array().map(|t| t.iter().filter_map(|t| t["name"].as_str().map(str::to_owned)).collect()).unwrap_or_default();
-    assert!(names.len() >= 2, "the catalog has at least two tools: {cat}");
-    (names[0].clone(), names[1].clone())
-}
-
-fn job_tool_names(c: &mut Client) -> Vec<String> {
-    let job = c.ok("get_job", json!({}));
-    job["tools"].as_array().map(|t| t.iter().filter_map(|t| t["name"].as_str().map(str::to_owned)).collect()).unwrap_or_default()
-}
+// The catalog and job tool-name reads lives in its own file (the 400-line law).
+#[path = "mcp/catalog_names.rs"]
+mod catalog_names;
+use catalog_names::{two_catalog_tools, job_tool_names};
 
 /// #3036: `add_tool` picks the small ball tools and the metric tap-drill and
 /// clearance drills by their catalog names.

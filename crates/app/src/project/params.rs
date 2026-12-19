@@ -6,6 +6,9 @@ use crate::machining2d::FaceHoles;
 #[path = "tilt_dto.rs"]
 mod tilt_dto;
 pub use tilt_dto::TiltDto;
+#[path = "rotary_link_dto.rs"]
+mod rotary_link_dto; // the 400-line law
+pub use rotary_link_dto::RotaryLinkStyleDto;
 
 /// #1864: per-chain side and direction override row inside `ParamsDto::Contour`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -1699,46 +1702,6 @@ pub enum GapLinkDto {
     #[default]
     Jump,
     Straight,
-}
-
-/// The file mirror of the Rotary Flow link style (#5084); `default`
-/// is `lift`, the hop every pre-spiral file ran. `spiral` and
-/// `spiral_lap` are new words in an existing grammar - older files
-/// never carried them and still read unchanged, so no version step-up.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum RotaryLinkStyleDto {
-    #[default]
-    Lift,
-    Spiral,
-    /// The #5084 lap+link ramp kept selectable (#5584).
-    SpiralLap,
-}
-
-impl RotaryLinkStyleDto {
-    fn is_default(&self) -> bool {
-        *self == Self::default()
-    }
-}
-
-impl From<RotaryLinkStyleDto> for crate::multiaxis::RotaryLinkStyle {
-    fn from(v: RotaryLinkStyleDto) -> Self {
-        match v {
-            RotaryLinkStyleDto::Lift => crate::multiaxis::RotaryLinkStyle::Lift,
-            RotaryLinkStyleDto::Spiral => crate::multiaxis::RotaryLinkStyle::Spiral,
-            RotaryLinkStyleDto::SpiralLap => crate::multiaxis::RotaryLinkStyle::SpiralLap,
-        }
-    }
-}
-
-impl From<crate::multiaxis::RotaryLinkStyle> for RotaryLinkStyleDto {
-    fn from(v: crate::multiaxis::RotaryLinkStyle) -> Self {
-        match v {
-            crate::multiaxis::RotaryLinkStyle::Lift => RotaryLinkStyleDto::Lift,
-            crate::multiaxis::RotaryLinkStyle::Spiral => RotaryLinkStyleDto::Spiral,
-            crate::multiaxis::RotaryLinkStyle::SpiralLap => RotaryLinkStyleDto::SpiralLap,
-        }
-    }
 }
 
 impl From<GapLinkDto> for crate::finishing3d::GapLink {

@@ -30,6 +30,8 @@ pub(super) use depth_law::{depth_law_of, DepthLaw};
 #[cfg(test)]
 pub(super) use depth_law::authored_law;
 mod edge_trace_op;
+mod shank; // the 400-line law: the tool-above-the-ball builder
+use shank::shank_of;
 
 /// #3035: the areas the Offset rings cut in place of the planned order -
 /// a warning, not only a note; advisory (the rings are verified). #3542:
@@ -5625,20 +5627,5 @@ pub(crate) fn stock_to_leave_of(params: &OpParams) -> f64 {
         // (M5.2 C).
         | OpParams::ProfileRough { stock_to_leave, .. }
         | OpParams::GrooveRough { stock_to_leave, .. } => *stock_to_leave,
-    }
-}
-
-/// The tool above the ball, as stage F's dodge reads it: the same
-/// stack `verify`'s law (c) measures the posted path against, built
-/// here at the seam where the ToolDef's diameters halve to radii.
-/// One builder for all three axis-law kinds, so the generator and the
-/// post-time verifier can never disagree about what the shank is.
-fn shank_of(tool: &crate::tools::Tool) -> crate::multiaxis::Shank {
-    crate::multiaxis::Shank {
-        flute_len: tool.flute_len,
-        shank_r: tool.shank_d * 0.5,
-        shank_len: tool.shank_len,
-        holder_r: tool.holder_d * 0.5,
-        holder_len: tool.holder_len,
     }
 }

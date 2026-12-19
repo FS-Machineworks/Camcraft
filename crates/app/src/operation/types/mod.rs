@@ -30,6 +30,7 @@ mod plasma;
 mod sinker;
 mod sane;
 // #6462: the Rotary Guided door, dispatched from `sane`.
+mod sane_rotary_flow;
 mod sane_rotary_guided;
 pub use sane_rotary_guided::window_sane as rotary_guided_window_sane;
 pub use sane::POCKET_ADAPTIVE_RETIRED;

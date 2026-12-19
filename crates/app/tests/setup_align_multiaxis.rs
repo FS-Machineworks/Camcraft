@@ -89,13 +89,10 @@ fn bench_machine() -> Machine {
     }
 }
 
-fn box_stock(dx: f64, dy: f64, dz: f64, z: f64) -> (StockShape, Location) {
-    (StockShape::Box { dx, dy, dz }, Location { pos: Point3::new(0.0, 0.0, z), rot: IDENTITY_Q })
-}
-
-fn cyl_stock(diameter: f64, height: f64, pos: Point3, rot: [f64; 4]) -> (StockShape, Location) {
-    (StockShape::Cylinder { diameter, height }, Location { pos, rot })
-}
+// The box and bar stock fixtures lives in its own file (the 400-line law).
+#[path = "setup_align_multiaxis/stocks.rs"]
+mod stocks;
+use stocks::{box_stock, cyl_stock};
 
 fn document(raw: Vec<Triangle>, deg: [f64; 3], case: Case, stock: &(StockShape, Location), mount: bool) -> (World, History) {
     let world = new_world();

@@ -13,6 +13,8 @@
 // which holds a `source_size` budget at its limit (the review of
 // #5250: add no line to a budgeted file at its limit).
 mod sim_rotary_words;
+mod part_near; // the 400-line law
+use part_near::part_near;
 
 use std::sync::Arc;
 
@@ -70,13 +72,6 @@ fn place(state: &mut State, name: &str, lo: [f64; 3], hi: [f64; 3]) {
 fn tag(state: &mut State, name: &str) {
     state.history.execute(&state.world, TagFixture::new(&state.world, name, None).expect("tag"));
     state.doc_version += 1;
-}
-
-/// A part that holds a vertex within `tol` of `p`.
-fn part_near(parts: &[crate::viewport::GpuPart], p: [f64; 3], tol: f32) -> bool {
-    parts.iter().any(|g| {
-        g.verts.iter().any(|v| v.iter().zip(p).all(|(a, b)| (f64::from(*a) - b).abs() < f64::from(tol)))
-    })
 }
 
 /// The reviewed pose stands -Y upright with the -90ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â° turn: a point at

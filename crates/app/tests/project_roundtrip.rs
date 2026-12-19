@@ -251,12 +251,10 @@ fn corrupt_project_is_a_clean_error() {
     ));
 }
 
-fn at(x: f64, y: f64, z: f64) -> Location {
-    Location {
-        pos: Point3::new(x, y, z),
-        rot: IDENTITY_Q,
-    }
-}
+// The located-at helper lives in its own file (the 400-line law).
+#[path = "project_roundtrip/at_location.rs"]
+mod at_location;
+use at_location::{at};
 
 #[test]
 fn stock_and_wcs_round_trip() {
