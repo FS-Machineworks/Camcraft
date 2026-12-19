@@ -94,3 +94,35 @@ fn a_taper_tip_form_or_diameter_changes_the_rest_digest_and_the_stamp() {
         seen.push((digest_of(&ahead), stamp));
     }
 }
+
+/// #3371 beside #7659: the meridian reader takes `corner` as a boring bar's nose. A tapered tip states its
+/// face or its ball there, so it keeps its pointed cone and its own moves: the two tools here have a face
+/// steeper than the cone and a ball larger than the tool.
+#[test]
+fn a_taper_tip_ahead_is_no_nose_to_the_meridian_reader() {
+    use crate::tools::{TaperTip, Tool};
+    let world = new_world();
+    let mut h = History::default();
+    let drill = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("catalog drill");
+    h.execute(&world, AddTool::new(&world, "T", Tool { kind: ToolKind::SpotDrill, tip_angle: 90.0, flute_len: 12.0, ..drill }).expect("tool"));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
+    for name in ["S1", "S2"] {
+        h.execute(&world, CreateOperation::new(&world, name, "T", SrcRef::Stock, spot_op()).expect("create"));
+        h.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+    }
+    let sharp = catalog().into_iter().find(|(n, _)| *n == "CM-0600-90").map(|(_, t)| t).expect("catalog chamfer mill");
+    let sharp = Tool { tip_angle: 120.0, ..sharp };
+    let flat = Tool { tip_form: TaperTip::Flat, tip_diameter: 5.4, ..sharp.clone() };
+    let ball = Tool { tip_form: TaperTip::Ball, corner_r: 4.0, ..sharp };
+    let cot = 1.0 / 60f64.to_radians().tan();
+    for (tool, corner) in [(flat, 2.7), (ball, 4.0)] {
+        let e = crate::model::find_by_name(&world, "T").expect("the tool");
+        e.entity_view(&world).set(crate::schema::ToolDef { tool, number: Some(1) });
+        let ahead = all_ahead(&world, "S2", true);
+        assert!(ahead[0].corner.is_some_and(|c| (c - corner).abs() < 1e-12), "the tip rides `corner`: {:?}", ahead[0].corner);
+        let read = crate::rest::drills_ahead(&world, "S2", None);
+        assert_eq!(read.len(), 1);
+        assert!(read[0].cone.is_some_and(|c| (c - cot).abs() < 1e-12), "corner {corner}: the pointed cone, got {:?}", read[0].cone);
+        assert!(read[0].moves == ahead[0].moves, "corner {corner}: the moves are not raised");
+    }
+}
