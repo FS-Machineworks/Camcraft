@@ -30,6 +30,8 @@ mod distance_field;
 mod distance_gaps;
 #[path = "laws/distance_grid.rs"]
 mod distance_grid;
+#[path = "laws/distance_island.rs"]
+mod distance_island;
 #[path = "laws/distance_refusals.rs"]
 mod distance_refusals;
 #[path = "laws/entry.rs"]
