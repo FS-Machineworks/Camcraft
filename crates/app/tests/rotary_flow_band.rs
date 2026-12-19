@@ -94,6 +94,9 @@ fn flow(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
         max_tilt_deg: 60.0,
         pass_lead: camcraft_app::multiaxis::RotaryLead::None,
         stated_axis,
+        stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     }
 }
 

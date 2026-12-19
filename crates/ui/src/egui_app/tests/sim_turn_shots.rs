@@ -123,6 +123,9 @@ fn the_rotary_playback_shot_captures_the_traced_stock_at_one_playhead() {
         max_tilt_deg: 60.0,
         pass_lead: camcraft_app::multiaxis::RotaryLead::None,
         stated_axis: None,
+        stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     };
     h.execute(
         &state.world,

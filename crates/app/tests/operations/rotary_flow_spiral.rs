@@ -188,6 +188,9 @@ fn generate(world: &World, style: camcraft_app::multiaxis::RotaryLinkStyle) -> R
         max_tilt_deg: 60.0,
         pass_lead: camcraft_app::multiaxis::RotaryLead::None,
         stated_axis: None,
+        stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     };
     let op = Operation {
         tool: "BN-0600".into(),
