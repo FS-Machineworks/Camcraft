@@ -122,7 +122,7 @@ fn a_pick_on_a_threaded_counterbore_lists_the_radius_of_its_kind_and_no_other() 
             }
             // The same hole from any wall is one hole: a second pick is refused, a removal on another wall takes it out.
             let again = rpc(world, h, "add_picked_hole", json!({ "name": name, "at": at }), true);
-            assert!(again.contains("already in the list"), "{name} {what}: {again}");
+            assert!(again.to_string().contains("already in the list"), "{name} {what}: {again}");
             let gone = rpc(world, h, "remove_picked_hole", json!({ "name": name, "at": picks[(picks.len() + 1) % picks.len()].1, "model": "part" }), false);
             assert_eq!(gone["added"], json!(false), "{name} {what}: {gone}");
         }
@@ -130,7 +130,7 @@ fn a_pick_on_a_threaded_counterbore_lists_the_radius_of_its_kind_and_no_other() 
     // A flat face beyond the ring is no hole, for each kind.
     for name in ["D", "T", "B"] {
         let why = rpc(world, h, "add_picked_hole", json!({ "name": name, "at": [x + 12.0, y, 5.0] }), true);
-        assert!(why.contains("on no round Z-axis hole"), "{name}: {why}");
+        assert!(why.to_string().contains("on no round Z-axis hole"), "{name}: {why}");
     }
 }
 
