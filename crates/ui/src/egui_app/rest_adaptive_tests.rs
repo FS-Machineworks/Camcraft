@@ -12,6 +12,7 @@
 use egui::Vec2;
 use egui::accesskit::{Role, Toggled};
 use egui_kittest::kittest::{NodeT, Queryable};
+use crate::egui_app::issues_card::rows::collect;
 use crate::egui_app::test_harness::Harness;
 
 use camcraft_app::commands::{AddTool, CreateOperation, ImportModel, SetUnits};
@@ -290,9 +291,15 @@ fn rest_group_shows_the_refusals_in_the_group_and_on_apply() {
     }
     h.run();
     assert!(h.query_by_label(REST_ADAPTIVE_TROCHOIDAL).is_some(), "the group shows the Trochoidal refusal");
+    // #6300: Apply shows the refusal state word; the reason is an Issues row.
     assert!(
-        h.query_by_label(&format!("Apply will be refused: {REST_ADAPTIVE_TROCHOIDAL}.")).is_some(),
-        "the Apply hint names the Trochoidal refusal"
+        h.query_by_label(crate::feedback::APPLY_REFUSED).is_some(),
+        "the Apply shows the refusal state word"
+    );
+    let rows = collect(h.state());
+    assert!(
+        rows.iter().any(|r| r.cause.contains(&format!("Apply will be refused: {REST_ADAPTIVE_TROCHOIDAL}"))),
+        "the Issues row names the Trochoidal refusal: {rows:?}"
     );
     click_apply(&mut h);
     assert_eq!(live_rest(h.state()), Some(committed), "the refused Apply keeps the committed rest");
@@ -306,9 +313,10 @@ fn rest_group_shows_the_refusals_in_the_group_and_on_apply() {
     }
     h.run();
     assert!(h.query_by_label(REST_ADAPTIVE_ARC_TURNS).is_some(), "the group shows the arc-turns refusal");
+    let rows = collect(h.state());
     assert!(
-        h.query_by_label(&format!("Apply will be refused: {REST_ADAPTIVE_ARC_TURNS}.")).is_some(),
-        "the Apply hint names the arc-turns refusal"
+        rows.iter().any(|r| r.cause.contains(&format!("Apply will be refused: {REST_ADAPTIVE_ARC_TURNS}"))),
+        "the Issues row names the arc-turns refusal: {rows:?}"
     );
     click_apply(&mut h);
     assert_eq!(live_rest(h.state()), Some(committed), "the refused Apply keeps the committed rest");
@@ -330,9 +338,10 @@ fn rest_group_shows_the_refusals_in_the_group_and_on_apply() {
     }
     h.run();
     assert!(h.query_by_label(REST_ADAPTIVE_TILTED).is_some(), "the group shows the tilt refusal");
+    let rows = collect(h.state());
     assert!(
-        h.query_by_label(&format!("Apply will be refused: {REST_ADAPTIVE_TILTED}.")).is_some(),
-        "the Apply hint names the tilt refusal"
+        rows.iter().any(|r| r.cause.contains(&format!("Apply will be refused: {REST_ADAPTIVE_TILTED}"))),
+        "the Issues row names the tilt refusal: {rows:?}"
     );
     click_apply(&mut h);
     assert_eq!(live_rest(h.state()), Some(committed), "the refused Apply keeps the committed rest");
