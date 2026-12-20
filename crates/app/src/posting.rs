@@ -74,11 +74,12 @@ pub const PLASMA_POSTS: &[&str] = &["Tormach PathPilot Plasma"];
 /// The registry entries that speak WIRE EDM (#533): RS-274 motion with
 /// the control's own codes from the machine file, and (#617) the Sodick
 /// dialect with its manual's words, and (#2700) the G-EDM dialect for
-/// G-RBLv3 controllers, and (#4045) the Sodick LN2W dialect. They serve
+/// G-RBLv3 controllers, and (#4045) the Sodick LN2W dialect, and (#7518) the
+/// Brother HS series dialect. They serve
 /// wire EDMs only, and no cutting post serves one. The first is the
 /// default for a wire EDM.
 pub const WIRE_POSTS: &[&str] =
-    &["Generic ISO Wire EDM", "Sodick Wire EDM (Mark 21)", agie::POST, "G-EDM Wire EDM", "Sodick Wire EDM (LN2W)"];
+    &["Generic ISO Wire EDM", "Sodick Wire EDM (Mark 21)", agie::POST, "G-EDM Wire EDM", "Sodick Wire EDM (LN2W)", "Brother HS Wire EDM"];
 
 /// The registry entries that speak SINKER EDM (#542): RS-274 motion
 /// with the control's own codes from the machine file, each declaring
@@ -407,7 +408,7 @@ pub(crate) mod pattern;
 #[path = "posting_program.rs"]
 mod program;
 pub use program::{
-    check as check_program_info, document_program_id, document_program_id_for_setups,
+    check as check_program_info, document_program_id, document_program_id_for_op, document_program_id_for_setups,
     parse_number as parse_program_number, program_id, program_info, program_info_set,
     posted_program_name, posted_program_names, KLARTEXT_POST, PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
 };
@@ -453,7 +454,7 @@ pub fn program_options_for_script(
             overrides.insert(k.clone(), v.clone());
         }
     }
-    options::merge_post_options(&schema, &host, &overrides)
+    crate::operation::exact_ride::posted(world, cps, options::merge_post_options(&schema, &host, &overrides)?, setup)
 }
 
 /// Convert a JSON `{ key: scalar }` map into post script overrides (#258).
@@ -506,7 +507,7 @@ pub fn resolve_cps_text(cps: &str) -> Result<String, String> {
 mod cli_opts;
 pub use cli_opts::parse_cli_post_options;
 #[path = "posting_serves.rs"]
-mod serves;
+mod serves; pub(crate) use serves::registry_name as shipped_post;
 #[path = "posting_edm.rs"]
 mod edm_params;
 #[path = "posting_laser.rs"]
@@ -1207,7 +1208,7 @@ pub(crate) fn op_streams_through(
         let wcs = station.as_ref().map_or(wcs, |(_, s)| u32::try_from(s.work_offset).unwrap_or(u32::MAX));
         // The stock box is THIS operation's setup context (M3.2 A): a
         // later setup's block is where and how tall its own stock says.
-        let boxz = model::stock_world_aabb_for(world, setup);
+        let boxz = crate::setup_stock::effective_stock_aabb(world, setup);
         let (stock, stock_top_z) = match &boxz {
             Some(a) => ([a.min.x, a.max.x, a.min.y, a.max.y], a.max.z),
             None => ([0.0; 4], 0.0),

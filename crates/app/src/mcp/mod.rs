@@ -50,6 +50,7 @@ mod external_child;
 pub mod external_client;
 mod features;
 mod fixture_profile_tools;
+mod fixture_fixed_tools;
 mod fixture_tools;
 mod fixture_turn_tools;
 mod holders;
@@ -102,6 +103,8 @@ mod post_options_tools;
 mod output_schemas;
 mod post_tools;
 mod post_offer_view;
+// #7729: the controller's probe log, imported onto its probe operation.
+mod probe_import_tools;
 // #3915: what a re-import moved, in the `import_model` answer.
 mod reimport_changes;
 mod render;

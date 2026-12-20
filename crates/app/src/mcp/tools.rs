@@ -47,7 +47,7 @@ const TOOLS: &[Tool] = &[
     Tool { name: "set_operation_geometry", description: "Set picks by list_features ids, with per-chain overrides; open Left/Right looks from drawn_start to drawn_end, flipped by Reverse. Undo restores the previous source.", schema: pick::s_set_geometry, run: pick::set_operation_geometry },
     Tool { name: "set_operation_area", description: "Replace an operation's area controls (containment, offset, outer_offset, corner, extension, extra include/exclude boundaries, open boundary). One undo step.", schema: area::s_set_area, run: area::set_operation_area },
     Tool { name: "get_operation_do_not_touch", description: "Read an operation's 'Do not touch' protected faces/edges and standoff clearance (mm).", schema: pick::s_op, run: do_not_touch::get_operation_do_not_touch },
-    Tool { name: "set_operation_do_not_touch", description: "Set protected faces or edge chains (plus standoff clearance, mm) that 2D Contour, 2D Pocket, Trace, 2D Offset, 2D Adaptive, 3D Pocket, Face, 3D Finish, Engrave, Slot and 2D Chamfer paths must stay clear of across flutes, shank, and holder. Refuses unsupported operation kinds, vertex picks, and overlap with the machining selection. One undo step.", schema: do_not_touch::s_set_do_not_touch, run: do_not_touch::set_operation_do_not_touch },
+    Tool { name: "set_operation_do_not_touch", description: "Set protected faces or edge chains (plus standoff clearance, mm) that 2D Contour, 2D Pocket, Trace, 2D Offset, 2D Adaptive, 3D Pocket, Face, 3D Finish, Engrave, Slot, 2D Chamfer, Rotary Parallel and Rotary Guided paths must stay clear of across flutes, shank, and holder. Refuses unsupported operation kinds, vertex picks, and overlap with the machining selection. One undo step.", schema: do_not_touch::s_set_do_not_touch, run: do_not_touch::set_operation_do_not_touch },
     Tool { name: "undo", description: "Undo the last document change.", schema: s_empty, run: edit::undo },
     Tool { name: "redo", description: "Redo the last undone change.", schema: s_empty, run: edit::redo },
     Tool { name: "generate", description: "Generate toolpaths: one named operation (always regenerated) or, with no name, every operation that is not current when reached in program order, including operations made stale by earlier generations in this call. Each row has its status, warning_count and blocking (the warnings that block the post); a current path whose own warnings or review notes hold the post has status \"unsafe\" (a blocking warning: a gouge, a fixture hit, a rapid into the part) or \"needs_review\" (review notes), never \"ok\". The program gate (model fidelity, the spindle and tool laws) is not in the status: verify judges it. A refused operation does not stop the call: every later one is still generated, and the call answers with an error that names each refused operation, one per line, then the operations it generated. A row whose operation drills, bores or threads an axial hole that holds a modeled thread has `modeled_thread_notes`: the hole, the thread and a note. It changes no status, finding or blocking flag. A model with threads not checked says so in the same field. Only the axial holes of an operation are matched: a radial hole of a Drill operation gets no note, and no note there does not mean that it holds no thread.", schema: s_opt_name, run: generate },
@@ -59,13 +59,15 @@ const TOOLS: &[Tool] = &[
 /// Every row: this table, then the setup furniture's (#181), then the
 /// part placement (#716), ..., then operation names and order (#45), then the DXF profiles (#1862).
 pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
-    TOOLS
+    // Three groups: one flat chain is deeper than the compiler's query limit (#7866).
+    let first = TOOLS
         .iter()
         .chain(headless.then_some(&super::nc_sim_tools::TOOL))
         .chain(super::document_tools::TOOLS)
         .chain(super::setup_tools::TOOLS)
         .chain(super::fixture_tools::TOOLS)
         .chain(super::fixture_turn_tools::TOOLS)
+        .chain(super::fixture_fixed_tools::TOOLS)
         .chain(super::fixture_profile_tools::TOOLS)
         .chain(super::align_tools::TOOLS)
         .chain(super::wcs_circle::TOOLS)
@@ -79,8 +81,9 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::tilt_face_tools::TOOLS)
         .chain(super::model_link_tools::TOOLS)
         .chain(super::vouch_tools::TOOLS)
-        .chain(super::vise_tools::TOOLS)
-        .chain(super::accessory_tools::TOOLS)
+        .chain(super::vise_tools::TOOLS);
+    let second = super::accessory_tools::TOOLS
+        .iter()
         .chain(super::cutter_tools::TOOLS)
         .chain(super::indexable_mill_tools::TOOLS)
         .chain(super::cutting_tools::TOOLS)
@@ -105,13 +108,15 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::program_entry_tools::TOOLS)
         .chain(super::pattern_tools::TOOLS)
         .chain(super::hole_pattern_tools::TOOLS)
-        .chain(super::hole_pick_tools::TOOLS)
-        .chain(super::sinker_tools::TOOLS)
+        .chain(super::hole_pick_tools::TOOLS);
+    let third = super::sinker_tools::TOOLS
+        .iter()
         .chain(super::machine_tools::TOOLS)
         .chain(super::tool_number_tools::TOOLS)
         .chain(super::tool_duplicate::TOOLS)
         .chain(super::tool_rename::TOOLS)
         .chain(super::agie_inspection::TOOLS)
+        .chain(super::probe_import_tools::TOOLS)
         .chain(super::post_tools::all())
         .chain(super::sketch_tools::TOOLS)
         .chain(super::sketch_recipe_tools::TOOLS)
@@ -120,7 +125,8 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::holder_dxf_tools::TOOLS)
         .chain(super::recipe_tools::TOOLS)
         .chain(super::component_tools::all())
-        .chain(super::tips::TOOLS)
+        .chain(super::tips::TOOLS);
+    first.chain(second).chain(third)
 }
 
 /// The `tools/list` rows (#4445: with the `outputSchema` of a fixed answer).
@@ -269,7 +275,7 @@ fn s_add_tool() -> Value {
         json!({
             "name": { "type": "string", "description": "Tool name in the document; defaults to the catalog name." },
             "catalog": { "type": "string", "description": "A list_tool_catalog name to copy." },
-            "definition": { "type": "object", "description": "A full tool definition (get_job's tool shape). Optional catalog keys part_number, vendor, coating, helix_deg (0-90) and notes ride it; unusable ones refuse the add by tool name. Optional cutting_data: [{material, rpm, feed, stepdown?, stepover?}] per workpiece material word (aluminium_6061, mild_steel, stainless_304, grey_cast_iron, brass, plastics_pom, softwood, hardwood, mdf, plywood, acrylic, hdpe, copper) or unknown (the tool's default row; added from its own rpm/feed when absent), feed mm/min, stepdown/stepover mm; a material twice, a non-positive rpm/feed/step or a stepover wider than the cutter refuses the add by tool name. The tool runs its row for the document material (else its unknown row); add_operation seeds a milling op's feed from a row naming the material in force (the active setup stock's, else the document's) and its stepdown/stepover from that row, each missing one from the unknown row. Optional manual_load: true marks a tool the operator loads by hand (a wired touch probe): the posts write a load stop before its first operation and an unload stop after its last instead of a tool change, a post that cannot refuses by name, and the changer-capacity check does not count it." },
+            "definition": { "type": "object", "description": "A full tool definition (get_job's tool shape). Optional catalog keys part_number, vendor, coating, helix_deg (0-90) and notes ride it; unusable ones refuse the add by tool name. Optional cutting_data: [{material, rpm, feed, stepdown?, stepover?}] per workpiece material word (aluminium_6061, mild_steel, stainless_304, grey_cast_iron, brass, plastics_pom, softwood, hardwood, mdf, plywood, acrylic, hdpe, copper) or unknown (the tool's default row; added from its own rpm/feed when absent), feed mm/min, stepdown/stepover mm; a material twice, a non-positive rpm/feed/step or a stepover wider than the cutter refuses the add by tool name. The tool runs its row for the document material (else its unknown row); add_operation seeds a milling op's feed from a row naming the material in force (the active setup stock's, else the document's) and its stepdown/stepover from that row, each missing one from the unknown row. Optional manual_load: true marks a tool the operator loads by hand (a wired touch probe): the posts write a load stop before its first operation and an unload stop after its last instead of a tool change, a post that cannot refuses by name, and the changer-capacity check does not count it. Optional max_chip_load (mm per tooth, finite and over 0, else the add refuses by name): the tool maker's stated maximum chip load; the tool library's held feed edits refuse a chip load over it." },
             "holder": { "type": "string", "description": "A built-in library holder for it (\"BT30 ER20\", or a taper's Weldon or shrink-fit pick \"BT40 Weldon\", \"BT40 Shrink\": the bore for the tool's shank), or \"none\" for no holder body. Omitted: the active setup's machine's default holder (tooling.default_holder), when it states one and the holder takes the tool. The reply names the holder it landed with (holder, holder_from) or why the default was left off (note). A speed outside the mounted machine's spindle range comes back as warning: the machine check will hold the post until edit_tool or apply_cutting_data sets a speed in range." }
         }),
         &[],
@@ -284,7 +290,7 @@ fn s_edit_tool() -> Value {
     obj(
         json!({
             "name": { "type": "string", "description": "The document tool's name (get_job's tools[].name)." },
-            "patch": { "type": "object", "description": "Fields of the tool definition to change (geometry, kind, rpm, feed, flutes, part_number, vendor, coating, helix_deg, notes, cutting_data, manual_load, ...). Number, body and cutter are not editable here." }
+            "patch": { "type": "object", "description": "Fields of the tool definition to change (geometry, kind, rpm, feed, flutes, part_number, vendor, coating, helix_deg, notes, cutting_data, manual_load, max_chip_load (null clears it), ...). Number, body and cutter are not editable here." }
         }),
         &["name", "patch"],
     )
