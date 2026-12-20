@@ -157,6 +157,23 @@ fn the_crest_region_takes_the_stated_bore_for_the_rim_of_the_hole() {
     assert_eq!(radii(bore(UNC.1 - 0.005), &stated), [7.139]);
 }
 
+/// M8x1.25 with a wire insert declared on the same hole: the rim, 0.005 mm inside the stated
+/// 3.4 mm bore, also stands in the band of the nominal. The stated bore is read first.
+#[test]
+fn a_rim_on_a_stated_bore_is_read_before_the_nominal_of_a_wire_insert() {
+    use super::super::material_source::disk_loop;
+    use crate::geo2d::Region;
+    let h = hole(26.0, 3.323_437_5);
+    let crest = |walls: &ThreadWalls| {
+        let region = Region::new(vec![disk_loop(h.xy, 3.395).expect("a rim")]).expect("a region");
+        let out = super::major_rims(region, &[h], 0.676_562_5, Some(h.radius), walls).expect("rims");
+        let far = out.loops().iter().flat_map(|l| l.points().iter().map(|p| (p.x - 26.0).hypot(p.y - 12.0))).fold(0.0, f64::max);
+        (far * 1e3).round() as i64
+    };
+    assert_eq!(crest(&ThreadWalls(vec![(h, 3.4)])), 3995, "microns: the major circle moves in with the rim");
+    assert_eq!(crest(&ThreadWalls::default()), 4000, "not stated: the insert reads the nominal");
+}
+
 /// A WCS yaw of 90 degrees turns the hole of the job and the stated bore with it: the 9/16-12
 /// rim still gives way to the major circle (it did not: the bore stayed at the old place).
 #[test]

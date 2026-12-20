@@ -139,35 +139,38 @@ fn the_paths_on_a_replaced_thread_are_current_after_a_save_and_an_open() {
 
 #[test]
 fn a_thread_mill_cuts_the_nominal_thread_in_a_replaced_bore() {
-    let mut job = Job::new();
-    job.replace();
-    job.op("Drill", "DR-0680", "Open");
-    job.op("Thread", "TM-0600-P125", "MillT");
-    job.ok("edit_operation", json!({ "name": "MillT", "params": { "break_through": 0.0 } }));
-    let listed = holes(&job, "MillT");
-    assert_eq!(listed.len(), 1);
-    let h = listed[0];
-    // The same hole record on the plain hole: the helix must be the same one.
-    job.ok("add_operation", json!({ "kind": "Thread", "tool": "TM-0600-P125", "source": "part", "name": "MillP", "params": { "break_through": 0.0,
-        "holes": [{ "xy": [h.xy.x + DX, h.xy.y], "radius": h.radius, "entry_z": h.entry_z, "floor_z": h.floor_z, "through": h.through }] } }));
-    let _ = job.call("generate", json!({})); // the plain hole has no callout: its mouth is not proved, the path is made
-    let (a, b) = (path(&job, "MillT"), path(&job, "MillP"));
-    assert!(a.moves.iter().any(|m| m.arc.is_some()), "a helix");
-    assert_eq!(differs(&a, &b, DX), None, "the callout changes no move");
-    // The 6 mm mill on its orbit reaches the major radius 4.0 of M8, and no more
-    // (the generator takes 0.5413 P for the thread depth: 0.06 micron over). On
-    // the bore radius 3.4 it would stand 0.0766 mm further out (8.153 mm).
-    let reach = a
-        .moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .flat_map(|m| [m.from, m.to])
-        .map(|p| (p.x - X).hypot(p.y - 12.0))
-        .fold(0.0, f64::max);
-    assert!((reach + 3.0 - 4.0).abs() < 1e-3, "the crests stand on the nominal major circle: orbit {reach}");
-    // No depth is lost: the lowest turn is at the bottom face of the plate.
-    let low = a.moves.iter().filter(|m| m.arc.is_some()).flat_map(|m| [m.from.z, m.to.z]).fold(f64::INFINITY, f64::min);
-    assert!(low <= h.floor_z + SAME_MM, "the lowest turn is at the bottom face: {low}");
+    // Stopped at the exit face, and with the run of one pitch past it (the default, #1557).
+    for (stated, past) in [(json!(0.0), 0.0), (Value::Null, 1.25)] {
+        let mut job = Job::new();
+        job.replace();
+        job.op("Drill", "DR-0680", "Open");
+        job.op("Thread", "TM-0600-P125", "MillT");
+        job.ok("edit_operation", json!({ "name": "MillT", "params": { "break_through": stated } }));
+        let listed = holes(&job, "MillT");
+        assert_eq!(listed.len(), 1);
+        let h = listed[0];
+        // The same hole record on the plain hole: the helix must be the same one.
+        job.ok("add_operation", json!({ "kind": "Thread", "tool": "TM-0600-P125", "source": "part", "name": "MillP", "params": { "break_through": stated,
+            "holes": [{ "xy": [h.xy.x + DX, h.xy.y], "radius": h.radius, "entry_z": h.entry_z, "floor_z": h.floor_z, "through": h.through }] } }));
+        let _ = job.call("generate", json!({})); // the plain hole has no callout: its mouth is not proved, the path is made
+        let (a, b) = (path(&job, "MillT"), path(&job, "MillP"));
+        assert!(a.moves.iter().any(|m| m.arc.is_some()), "a helix");
+        assert_eq!(differs(&a, &b, DX), None, "the callout changes no move (run {past})");
+        // The 6 mm mill on its orbit reaches the major radius 4.0 of M8, and no more
+        // (the generator takes 0.5413 P for the thread depth: 0.06 micron over). On
+        // the bore radius 3.4 it would stand 0.0766 mm further out (8.153 mm).
+        let reach = a
+            .moves
+            .iter()
+            .filter(|m| m.kind != MoveKind::Rapid)
+            .flat_map(|m| [m.from, m.to])
+            .map(|p| (p.x - X).hypot(p.y - 12.0))
+            .fold(0.0, f64::max);
+        assert!((reach + 3.0 - 4.0).abs() < 1e-3, "the crests stand on the nominal major circle: orbit {reach}");
+        // No depth is lost: the lowest turn is at the bottom face of the plate, or the run below it.
+        let low = a.moves.iter().filter(|m| m.arc.is_some()).flat_map(|m| [m.from.z, m.to.z]).fold(f64::INFINITY, f64::min);
+        assert!(low <= h.floor_z - past + SAME_MM, "the lowest turn, run {past}: {low}");
+    }
 }
 
 #[test]

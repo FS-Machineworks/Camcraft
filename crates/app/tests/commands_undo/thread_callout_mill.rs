@@ -74,8 +74,29 @@ fn a_thread_that_does_not_fit_the_bore_of_its_callout_stays_refused() {
 }
 
 #[test]
-#[ignore = "waits for PR #7306 (the mouth proof, #7298): the thread mills of the plate post only with it"]
+fn a_wire_insert_on_a_replaced_thread_is_refused_by_name() {
+    // The hole on the callout keeps the minor radius of M8x1.25, not the one of the tapped hole of an insert.
+    let mut job = m8(json!({ "break_through": 0.0 }));
+    let (failed, why) = job.call("edit_operation", json!({ "name": "Mill", "params": { "insert": { "nominal_diameter": 8.0, "pitch": 1.25 } } }));
+    assert!(failed && why.to_string().contains("needs its STI minor between"), "{why}");
+    assert_eq!(job.generate("Mill")["status"], json!("ok"), "the operation stays as it was");
+}
+
+#[test]
+fn a_wire_insert_that_passes_its_door_changes_no_program_on_a_replaced_thread() {
+    // 6.5 x 1.25 is no insert of M8, but its band holds the minor radius of M8x1.25. The stated bore is still read first.
+    let mut job = m8(json!({ "break_through": 1.25 }));
+    assert_eq!(job.generate("Mill")["status"], json!("ok"));
+    let plain = job.post("plain").expect("the control posts");
+    job.ok("edit_operation", json!({ "name": "Mill", "params": { "insert": { "nominal_diameter": 6.5, "pitch": 1.25 } } }));
+    assert_eq!(job.generate("Mill")["status"], json!("ok"));
+    assert!(job.held().is_empty(), "{:?}", job.held());
+    assert_eq!(job.post("insert").expect("the program posts"), plain, "the same program");
+}
+
+#[test]
 fn the_thread_mills_of_both_replaced_holes_post() {
+    // The picked holes keep the run of one pitch past the exit face (#7298).
     let mut job = Job::new();
     job.replace_all();
     job.ok("add_tool", json!({ "catalog": "DR-0500" }));

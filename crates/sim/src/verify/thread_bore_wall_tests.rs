@@ -167,6 +167,24 @@ fn a_facet_inside_the_stated_bore_is_not_its_mouth() {
 }
 
 #[test]
+fn a_stated_bore_is_read_before_the_nominal_of_a_wire_insert() {
+    // Both on one hole: only the stated circle is the wall, and the mouth starts on it.
+    let (a, nominal) = (std::f64::consts::TAU / SIDES as f64, 3.25);
+    let side = |r: f64| Triangle::new(Point3::new(r, 0.0, 2.0), Point3::new(r * a.cos(), r * a.sin(), 2.0), Point3::new(r * a.cos(), r * a.sin(), 8.0));
+    let both = ThreadBore { insert: Some(nominal), ..thread() };
+    let insert = ThreadBore { wall: None, ..both };
+    let minor = |r: Option<f64>| r.is_some_and(|r| (r - MINOR).abs() < 1e-9);
+    assert!(both.valid() && insert.valid());
+    assert_eq!(both.reach(&side(nominal)), None, "a wall on the nominal is not the stated bore");
+    assert!(minor(insert.reach(&side(nominal))), "not stated: the insert reads its nominal");
+    assert!(minor(both.reach(&side(WALL))), "the stated bore");
+    let lip = Triangle::new(Point3::new(3.3, -0.2, TOP), Point3::new(3.3, 0.2, TOP), Point3::new(3.9, 0.0, TOP));
+    let tip = Point3::new(MAJOR - MILL, 0.0, 5.0);
+    assert!(!both.holds_mouth(&lip, tip, tip, MILL, 0.01), "inside the stated bore");
+    assert!(insert.holds_mouth(&lip, tip, tip, MILL, 0.01), "not stated: from the nominal");
+}
+
+#[test]
 fn a_thread_too_wide_for_the_bore_or_off_its_centre_is_refused() {
     let wide = ThreadBore { minor: 3.45, major: 3.45 + MAJOR - MINOR, ..thread() };
     assert!(!wide.valid(), "a bore inside the minor circle of its thread");
