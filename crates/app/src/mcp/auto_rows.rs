@@ -24,6 +24,7 @@ fn field_of(name: &str, ty: OpType) -> Option<AutoField> {
         AutoField::ChordTolerance,
         AutoField::ReferenceBall,
         AutoField::FillOpenings,
+        AutoField::HolderTilt,
         AutoField::LoopWidth,
         AutoField::SlotLoopWidth,
         AutoField::ReturnFeed,

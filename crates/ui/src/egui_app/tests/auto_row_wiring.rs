@@ -25,6 +25,7 @@ fn field_of_label(label: &str, kind: OpType) -> Option<AutoField> {
         "Chord tolerance" => AutoField::ChordTolerance,
         "Reference ball" => AutoField::ReferenceBall,
         "Fill openings" => AutoField::FillOpenings,
+        "Holder tilt" => AutoField::HolderTilt,
         "Loop width" if kind == OpType::TrochoidalSlot => AutoField::SlotLoopWidth,
         "Loop width" => AutoField::LoopWidth,
         "Return feed" => AutoField::ReturnFeed,

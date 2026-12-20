@@ -160,7 +160,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             fill_openings,
             gap_link,
             waterlines,
-            chord_tolerance, stepdown, pass_start, picks: _, boundary_pass, boundary_feed,
+            chord_tolerance, stepdown, pass_start, picks: _, boundary_pass, boundary_feed, holder_tilt,
         } => {
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -252,11 +252,11 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // #1531: under the pass-start note, so that note stays with its row.
                 super::finish3d_stepdown_row::stepdown_row(ui, u, kind, *pattern, stepdown);
                 if !matches!(pattern, camcraft_app::finishing3d::FinishPattern::Waterline) {
-                    // #6888: the scallop law on the reference R3 ball -
-                    // sqrt(8 r tol) - from the app's one seed.
+                    // #6888: the scallop law sqrt(8 r tol) on the R3 reference ball, from the app's one seed.
                     let seed = auto_seed(kind, AutoField::Stepover, SeedInputs::new().tolerance(*tolerance));
                     auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", seed, |ui, s| num(ui, u, s));
                     hint(ui, "Auto: from cusp height and tool by the scallop law, times the slope's cosine. Stated: the flat-ground spacing; on a slope it follows the terrain's cosine");
+                    if let Some(n) = cx.spacing_note.as_deref() { consequence(ui, n); }
                     // M2.5 C honesty: Geodesic carries no chord march
                     // to floor, and rides neither chain-ramp nor
                     // entry-ramp law - every loop enters by its own
@@ -271,9 +271,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                         camcraft_app::finishing3d::FinishPattern::Ramp
                     );
                     if !geodesic_pat {
-                        // #6888: a tenth of the march's own coarse step -
-                        // the scallop law's 2·√(r·tol) on the reference R3
-                        // ball - from the app's one seed.
+                        // #6888: a tenth of the march's own coarse step - the scallop
+                        // law's 2·√(r·tol) on the R3 reference ball - from the app's one seed.
                         let seed = auto_seed(kind, AutoField::MinStep, SeedInputs::new().tolerance(*tolerance));
                         auto_opt(ui, "Minimum step", "Auto", min_step, "march's own", seed, |ui, s| num(ui, u, s));
                         hint(ui, "Auto: the march's own resolution floor. Stated: no cut segment shorter than this; run edges still land where the material says");
@@ -363,6 +362,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // The land model (#1196): Off is the model itself.
                 auto_opt(ui, "Fill openings", "Off", fill_openings, "model surface", auto_seed(kind, AutoField::FillOpenings, SeedInputs::new()), |ui, d| num(ui, u, d));
                 hint(ui, "Off: the path follows the model, holes and all. Stated: closed holes and pockets a disk this wide cannot enter are lidded at their rim and flown over - the walls stay uncut; the gouge check still uses the real model");
+                // The holder tilt: Off keeps the tool on the setup's axis.
+                auto_opt(ui, "Holder tilt", "Off", holder_tilt, "tool upright", auto_seed(kind, AutoField::HolderTilt, SeedInputs::new()), |ui, t| num_unit_row(ui, t, "°"));
+                hint(ui, "Off: the tool stays on the setup's axis. Stated: the widest lean - the tool leans about the ball's centre only where its shank or holder would meet the part, no more than it needs, and the operation posts as simultaneous 5-axis");
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
                 hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Levels drop by 2 x sqrt(tool radius x cusp height), so the cusp under the ball stays within it");
                 hint(ui, "stepdown follows from cusp height and tool - it is not a second knob");

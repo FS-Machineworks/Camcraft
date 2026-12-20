@@ -140,6 +140,7 @@ fn name(field: AutoField) -> &'static str {
         AutoField::ChordTolerance => "Chord tolerance",
         AutoField::ReferenceBall => "Reference ball",
         AutoField::FillOpenings => "Fill openings",
+        AutoField::HolderTilt => "Holder tilt",
         AutoField::LoopWidth => "Loop width",
         AutoField::SlotLoopWidth => "Loop width",
         AutoField::ReturnFeed => "Return feed",
@@ -226,6 +227,7 @@ fn law(kind: OpType, field: AutoField, inputs: SeedInputs) -> Result<f64, AutoSe
         AutoField::RotaryRadialStepdown => ROTARY_RADIAL_STEPDOWN_MM,
         AutoField::ReferenceBall => PENCIL_REFERENCE_MM,
         AutoField::FillOpenings => FILL_OPENING_MM,
+        AutoField::HolderTilt => HOLDER_TILT_DEG,
         AutoField::LoopWidth => LOOP_WIDTH_MM,
         AutoField::SlotLoopWidth => {
             (positive(field, "slot width", inputs.width)? * SLOT_LOOP_SHARE).max(SLOT_LOOP_FLOOR_MM)

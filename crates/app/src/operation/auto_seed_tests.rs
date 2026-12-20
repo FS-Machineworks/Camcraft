@@ -105,6 +105,11 @@ fn the_3d_finish_stated_seeds_hold_their_numbers() {
         auto_seed(OpType::Finish3D, AutoField::FillOpenings, inputs).number().ok(),
         Some(5.0)
     );
+    // main's holder tilt row seeded 30 degrees; on the law it keeps them.
+    assert_eq!(
+        auto_seed(OpType::Finish3D, AutoField::HolderTilt, inputs).number().ok(),
+        Some(30.0)
+    );
 }
 
 #[test]
@@ -324,6 +329,7 @@ fn every_auto_field_reaches_a_number_on_every_kind_that_draws_it() {
         AutoField::ChordTolerance,
         AutoField::ReferenceBall,
         AutoField::FillOpenings,
+        AutoField::HolderTilt,
         AutoField::LoopWidth,
         AutoField::SlotLoopWidth,
         AutoField::ReturnFeed,

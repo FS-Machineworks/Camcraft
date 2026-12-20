@@ -38,6 +38,10 @@ pub const PENCIL_REFERENCE_MM: f64 = 24.0;
 /// The opening a finish fill starts by covering, mm.
 pub const FILL_OPENING_MM: f64 = 5.0;
 
+/// The widest holder lean a stated 3D Finish holder tilt starts from,
+/// degrees: the number the page seeded before it moved onto this law.
+pub const HOLDER_TILT_DEG: f64 = 30.0;
+
 /// The band a trochoidal loop's centres start on, mm.
 pub const LOOP_WIDTH_MM: f64 = 2.0;
 
@@ -89,6 +93,8 @@ pub enum AutoField {
     ReferenceBall,
     /// The opening a finish fill covers.
     FillOpenings,
+    /// The widest lean a 3D Finish holder tilt allows.
+    HolderTilt,
     /// The band a trochoidal loop's centres sweep along.
     LoopWidth,
     /// The trochoidal slot's own loop width.
@@ -143,7 +149,7 @@ impl AutoField {
                 RotaryFlow,
                 RotaryGuided,
             ],
-            Self::SteepStepover | Self::MinStep | Self::Stepdown | Self::ReferenceBall | Self::FillOpenings => {
+            Self::SteepStepover | Self::MinStep | Self::Stepdown | Self::ReferenceBall | Self::FillOpenings | Self::HolderTilt => {
                 &[Finish3D]
             }
             // #7470: Rotary Flow's radial stepdown, its own row and its own
@@ -189,6 +195,7 @@ impl AutoField {
             Self::ChordTolerance => "chord_tolerance",
             Self::ReferenceBall => "pencil_reference",
             Self::FillOpenings => "fill_openings",
+            Self::HolderTilt => "holder_tilt",
             Self::LoopWidth => "loop_width",
             Self::SlotLoopWidth => "loop_width",
             Self::ReturnFeed => "return_feed",
