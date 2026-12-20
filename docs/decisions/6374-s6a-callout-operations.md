@@ -15,7 +15,8 @@
    through. The law has no proof for the exit face of a through hole (#7298; a
    plain 6.8 mm hole of the plate meets it too). And it looks for the rim of the
    bore at the declared radius (3.323 mm), while the bore is at 3.4 mm. The
-   result is a refusal, never a path.
+   result is a refusal, never a path. Slice S6d and #7306 reach it: see
+   `6374-s6d-true-bore.md`.
 2. **The post is held when an operation cuts another thread.** For each tap and
    each thread mill on the axis of a callout, the major diameter (0.02 mm), the
    pitch (0.001 mm), the hand, the thread form and the number of starts must be

@@ -13,11 +13,11 @@ Decisions taken while the four shelf slices were brought up to `main`.
    only") is on `main`. `solid.rs` and `solid_index.rs` equal `main`; slice d
    keeps only the stated bore (`ThreadBore::wall`). Dropped: slice d's copy of
    the grant and its stamp word.
-4. **The mouth proof is #7306.** It is open. The test
-   `the_thread_mills_of_both_replaced_holes_post` stays ignored. Its marker
-   no longer starts with `known-fail #`: a test root with that text needs its
-   own test target (`roots_tests`), and the marker names an open PR, not a
-   known fault of `main`. Remove the ignore when #7306 is on `main`.
+4. **The mouth proof is #7306, and it is on `main`.** The test
+   `the_thread_mills_of_both_replaced_holes_post` runs: a thread mill with
+   the run of one pitch past the exit face posts on the two replaced holes of
+   the plate. The law of #7306 reads the rim on `ThreadBore::wall_circle`, and
+   that circle is the stated bore of a callout.
 5. **Reason after a repair: "import the file again".** `detect_threads`
    refuses on repaired facets, so the older words "run detect_threads, and if
    it refuses, import the file again" sent the user to a step that cannot work.
@@ -34,3 +34,36 @@ Decisions taken while the four shelf slices were brought up to `main`.
    stands above it. A file with both keys is v104, and this build reads both.
    Pinned by `the_project_file_keeps_the_bore_and_the_way_back` and
    `a_file_with_both_steps_takes_the_higher_one_and_reads_both_keys`.
+9. **A stated bore is read before a wire thread insert.** `main` took the wire
+   thread insert of a Thread operation (the hole drawn at the nominal size of
+   the insert) while this branch waited. One `ThreadBore` can now state a bore
+   (`wall`, from a callout) and an insert (`insert`, from the operation). The
+   solid law reads the stated bore first and tries no other circle; the crest
+   region reads a rim on the stated bore first. Each bore of `main` (no
+   callout) reads as on `main`. Why: the facets of a replaced thread are the
+   bore that this feature made, so a second circle can only excuse a wall that
+   is not there. Dropped: the insert first (it excuses up to 0.01 mm more of a
+   rim that stands inside the stated bore). Pins:
+   `a_stated_bore_is_read_before_the_nominal_of_a_wire_insert`,
+   `a_rim_on_a_stated_bore_is_read_before_the_nominal_of_a_wire_insert`.
+10. **The recognition band of a stated bore is main's.** `main` now reads a
+   wall on a circle with the band of that circle (2 % of its radius, at least
+   0.1 mm). The stated bore takes that rule. Before, its band was 2 % of the
+   minor radius: for a bore above 5 mm radius the band is now wider by 2 % of
+   the distance from the minor circle to the bore (0.003 mm for 9/16-12 UNC).
+   The band only recognises a wall. Each vertex stays within 0.01 mm of the
+   stated bore, and the cut stays held to the declared major circle. Pins:
+   `a_bore_that_is_not_the_stated_one_is_refused`,
+   `the_cut_is_held_to_the_declared_major_circle_not_to_the_bore_and_the_depth`.
+11. **A wire insert of the thread of the callout is refused by name.** A hole
+   on a callout keeps the basic minor radius of its thread. The door of the
+   insert needs the minor radius of the insert's own tapped hole. For an
+   insert of the thread that the callout names, that radius is larger than
+   the major radius of the thread, so the door refuses the declaration
+   ("needs its STI minor between ..."), and the operation stays as it was.
+   Pin: `a_wire_insert_on_a_replaced_thread_is_refused_by_name`. An insert of
+   a smaller size passes the door when its band holds that minor radius
+   (6.5 x 1.25 on M8x1.25). The stated bore is then read first (item 9): the
+   posted program is the same with and without the insert. Pin:
+   `a_wire_insert_that_passes_its_door_changes_no_program_on_a_replaced_thread`.
+   A callout that names an insert is not part of this change.

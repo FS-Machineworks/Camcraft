@@ -37,9 +37,11 @@
    limit is wider: the loop must stand on the stated bore within 0.01 mm. Pin:
    `the_crest_region_takes_the_stated_bore_for_the_rim_of_the_hole`.
 
-**Not reached.** A through thread runs one pitch past the exit face. The law has
-no proof for that face (#7298), so the post stays held until that fix is on
-`main`. A thread that stops at the exit face (break-through 0) posts.
+**The exit face.** A through thread runs one pitch past the exit face. The proof
+for that face is on `main` (#7306, for #7298), and it reads the rim on the
+stated bore. A thread with that run posts, and so does one that stops at the
+exit face (break-through 0). Pins: `the_thread_mills_of_both_replaced_holes_post`,
+`a_thread_mill_that_stops_at_the_exit_face_posts`.
 
 **Dropped.**
 - A wider rim limit for each hole. It would also accept a wrong radius that a
