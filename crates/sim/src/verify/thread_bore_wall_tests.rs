@@ -144,6 +144,29 @@ fn a_coarse_wall_moves_the_cap_in_by_its_dip() {
 }
 
 #[test]
+fn a_wall_outside_the_stated_bore_does_not_move_the_cap_out() {
+    // A bore that is drawn 0.008 mm wider than stated is that bore still: a vertex may stand 0.01 mm off.
+    let (a, r) = (std::f64::consts::TAU / SIDES as f64, WALL + 0.8 * CHORD_CREDIT);
+    let p = |k: f64, z: f64| Point3::new(r * (a * k).cos(), r * (a * k).sin(), z);
+    let side = Triangle::new(p(0.0, 2.0), p(1.0, 2.0), p(1.0, 8.0));
+    assert_eq!(thread().reach(&side), Some(MINOR), "the cap grows from the declared minor circle");
+    let tip = |reach: f64| Point3::new(reach - MILL, 0.0, 3.0);
+    let cap = MAJOR + 0.01;
+    assert!(excused(&[thread()], &side, tip(cap - 1e-6), tip(cap - 1e-6), MILL, 0.01));
+    assert!(!excused(&[thread()], &side, tip(cap + 1e-6), tip(cap + 1e-6), MILL, 0.01), "a wider wall gives no wider thread");
+}
+
+#[test]
+fn a_facet_inside_the_stated_bore_is_not_its_mouth() {
+    // In the entry plane, a facet that starts 3.36 mm from the axis stands inside the 3.4 mm bore.
+    let up = |r: f64| Triangle::new(Point3::new(r, -0.2, TOP), Point3::new(r, 0.2, TOP), Point3::new(3.9, 0.0, TOP));
+    let tip = Point3::new(MAJOR - MILL, 0.0, 5.0);
+    assert!(thread().holds_mouth(&up(WALL + 0.01), tip, tip, MILL, 0.01), "between the bore and the major circle");
+    assert!(!thread().holds_mouth(&up(3.36), tip, tip, MILL, 0.01), "inside the stated bore");
+    assert!(ThreadBore { wall: None, ..thread() }.holds_mouth(&up(3.36), tip, tip, MILL, 0.01), "not stated: from the minor circle");
+}
+
+#[test]
 fn a_thread_too_wide_for_the_bore_or_off_its_centre_is_refused() {
     let wide = ThreadBore { minor: 3.45, major: 3.45 + MAJOR - MINOR, ..thread() };
     assert!(!wide.valid(), "a bore inside the minor circle of its thread");
