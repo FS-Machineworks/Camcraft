@@ -7,6 +7,9 @@
 
 use camcraft_motion::pathkernel::PlannerEngine;
 
+pub(super) mod contour;
+pub(super) mod pocket;
+
 use super::run_job::pocket_reach;
 use super::*;
 
@@ -77,7 +80,7 @@ pub(super) fn dispatch(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError
 
 /// The v2 side: a path, or a refusal. No arm calls an old planner.
 fn plan(job: GenJob, kind: OpType) -> Result<(Toolpath, Vec<Warning>), GenError> {
-    let planner = job.planner;
+    let planner = job.planner.planner;
     let not_yet = || match planner.check(kind) {
         Err(e) => Err(e),
         // Unreachable while `check` refuses every phase-1 kind under v2.
@@ -85,7 +88,7 @@ fn plan(job: GenJob, kind: OpType) -> Result<(Toolpath, Vec<Warning>), GenError>
     };
     match V2Kind::of(kind) {
         // #7774: the Contour arm of `run_job_arms` reads the engine and
-        // plans with `v2_contour`, so that each verification of the old
+        // plans with `contour`, so that each verification of the old
         // path runs on the V2 path too. It calls no old planner.
         // #7786: so does the Pocket arm, with `v2_pocket`.
         Some(V2Kind::Contour | V2Kind::Pocket) => run_job_arms(job),

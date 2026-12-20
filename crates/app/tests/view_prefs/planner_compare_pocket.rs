@@ -3,8 +3,8 @@
 //! other feature that V2 does not plan is refused by name and leaves no path.
 //! Provenance: our own tests, specced from the issue's "Done means".
 //!
-//! Gate map (#7786): covers app::operation (generate/v2, v2_pocket,
-//! v2_contour), app::posting (posting_review).
+//! Gate map (#7786): covers app::operation (generate/v2, generate/v2/pocket,
+//! generate/v2/contour), app::posting (posting_review).
 
 use camcraft_app::cl::{Move, MoveKind, Toolpath};
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
@@ -21,7 +21,7 @@ use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
-use super::planner_compare::{FACETS, FLOOR, OP, POCKET_R, TOOL, cached, floor_pick, wall_point};
+use super::{FACETS, FLOOR, OP, POCKET_R, TOOL, cached, floor_pick, wall_point};
 
 /// The radius of the tool, the top of the part and the stock.
 const R: f64 = 3.0;
