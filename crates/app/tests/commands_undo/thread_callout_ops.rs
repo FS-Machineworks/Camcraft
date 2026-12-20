@@ -146,6 +146,15 @@ fn a_thread_mill_on_a_replaced_thread_takes_the_nominal_size() {
     let group = d["groups"].as_array().expect("groups").iter().position(|g| g["holes"].as_array().expect("holes").iter().any(|h| (h["xy"][0].as_f64().expect("x") - X).abs() < 0.01)).expect("the group");
     job.ok("detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Thread", "tool": "TM-0600-P125", "name": "Group" }] }));
     assert!(job.held().is_empty(), "{:?}", job.held());
+    // The detection of the holes of one operation says the same, and the plain hole keeps its radius.
+    // (The 6 mm mill does not enter the M6 hole, so the detection takes the 6.8 mm holes only.)
+    job.ok("add_operation", json!({ "kind": "Thread", "tool": "TM-0600-P125", "source": "part", "name": "Found" }));
+    job.ok("detect_holes", json!({ "name": "Found", "min_diameter": 6.0 }));
+    let e = model::find_by_name(&job.world, "Found").expect("the operation");
+    let OpParams::Thread { holes, .. } = model::operation_of(&job.world, &e).expect("the operation").params else { panic!("a Thread") };
+    let radius = |x: f64| holes.iter().find(|h| (h.xy.x - x).abs() < 0.01).map(|h| h.radius);
+    assert!(radius(X).is_some_and(|r| (r - 3.323_437_5).abs() < 1e-9), "the nominal size: {holes:?}");
+    assert!(radius(42.0).is_some_and(|r| (r - 3.4).abs() < 1e-3), "{holes:?}");
 }
 
 #[test]

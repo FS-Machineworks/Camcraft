@@ -128,6 +128,17 @@ fn the_path_is_the_same_with_and_without_the_stated_bore() {
     assert_eq!(format!("{a:?}"), format!("{b:?}"), "the bore is for the law only");
     let blocking = |w: &[crate::verify::Warning]| w.iter().filter(|w| w.blocks_post()).count();
     assert!(blocking(&told) < blocking(&untold), "the mouth is proved on the bore: {told:?} / {untold:?}");
+    // A thread whose bore stands 0.15 mm off its minor circle, as 9/16-12 UNC does: the crest law
+    // finds the rim on the stated bore only, so the generator must hand the bores to it too.
+    let mut wide = op.clone();
+    let OpParams::Thread { holes, .. } = &mut wide.params else { panic!("a Thread") };
+    holes[0].radius = 3.25;
+    let listed = holes[0];
+    let mut job = collect_job(&world, &wide, "Mill").expect("a job");
+    assert_eq!(job.thread_walls, ThreadWalls::default(), "a typed radius states no bore");
+    job.thread_walls = ThreadWalls(vec![(listed, BORE)]);
+    let (_, found) = run_job(job).expect("a path");
+    assert_eq!(blocking(&found), 0, "the rim and the wall are read on the stated bore: {found:?}");
 }
 
 /// 9/16-12 UNC: the bore stands 0.153 mm outside the declared minor circle, past
@@ -153,6 +164,7 @@ fn the_crest_region_takes_the_stated_bore_for_the_rim_of_the_hole() {
     assert_eq!(radii(bore(UNC.1), &ThreadWalls::default()).len(), 2, "not stated, it stays a wall");
     assert_eq!(radii(bore(UNC.1 + 0.02), &stated).len(), 2, "another bore stays a wall");
     assert_eq!(radii(bore(UNC.1), &ThreadWalls(vec![(hole(10.0, UNC.0), UNC.1)])).len(), 2, "the bore of another hole");
+    assert_eq!(radii(bore(UNC.1), &ThreadWalls(vec![(hole(26.0, UNC.0 - 0.5), UNC.1)])).len(), 2, "a hole of another radius on the same axis");
     // A rim 0.005 mm inside the stated bore moves the major circle in by as much.
     assert_eq!(radii(bore(UNC.1 - 0.005), &stated), [7.139]);
 }

@@ -200,6 +200,10 @@ fn a_wrong_pitch_a_partial_thread_and_an_unread_profile_are_refused() {
     assert!(refused(&world, &[id]).contains("blind"));
     let (world, id) = with_find(|f| f.root_width_mm = None);
     assert!(refused(&world, &[id]).contains("run detect_threads"));
+    // The readouts state the same cause before the command is tried: one rule for both.
+    let rec = record(&world);
+    let unread = rec.threads.iter().find(|t| t.id == id).expect("the find");
+    assert!(thread_callouts::replace_blocker(unread, true, None, false).is_some_and(|why| why.contains("run detect_threads")));
     // A find that claims another size than its facets hold: the checks of the plug refuse it.
     let (world, id) = with_find(|f| {
         (f.major_mm, f.minor_mm, f.pitch_mm) = (6.0, 4.917, Some(1.0));
@@ -219,6 +223,9 @@ fn a_repair_waits_for_the_restore_and_a_changed_model_is_refused() {
     replace(&world, &mut h, &[m6]);
     let why = RepairModel::new(&world, "part", 0.001, 10).expect_err("refused").to_string();
     assert!(why.contains("restore them before a repair"), "{why}");
+    // A new scan would state finds that these facets do not hold.
+    let why = camcraft_app::detect_threads_cmd::DetectThreads::new(&world, "part", record(&world)).expect_err("refused").to_string();
+    assert!(why.contains("restore them before a new scan"), "{why}");
     let (world, mut h) = import(PLATE);
     let mut f = facets(&world).to_vec();
     f.pop();
@@ -307,6 +314,9 @@ fn a_file_whose_callouts_do_not_read_is_refused() {
     refused(&|r| r["callouts"] = json!([]));
     refused(&|r| r["callouts"][0]["hand"] = json!("up"));
     refused(&|r| r["facets"] = json!([]));
+    refused(&|r| r["threads"]["len"] = json!(r["threads"]["len"].as_u64().expect("a length") + 1));
+    refused(&|r| (r["chord_mm"], r["brep_faces"]) = (json!(0.0), Value::Null)); // no face table checks the chord
+    refused(&|r| r["threads"]["replaced"] = r.clone());
     let why = refused(&|r| r["callouts"][0]["pitch_mm"] = json!(1.0));
     assert!(why.contains("outside the minor diameters of its thread"), "a callout never names a thread that its bore does not fit: {why}");
 }
@@ -317,6 +327,11 @@ fn callouts_that_do_not_match_the_facets_hold_the_post_until_a_restore() {
     let (before, m6, m8) = (bits(&facets(&world)), at(&world, 10.0), at(&world, 26.0));
     replace(&world, &mut h, &[m6, m8]);
     let mut doc = saved(&world);
+    // One facet less is another model, though each facet that is left agrees.
+    let mut shorter = doc.clone();
+    row(&mut shorter)["facets"].as_array_mut().expect("facets").pop();
+    let (other, notes) = open(&shorter).expect("opens");
+    assert!(notes.iter().any(|n| n.contains("do not match its facets")) && labels(&other).is_empty(), "{notes:?}");
     let x = &mut row(&mut doc)["facets"][0][0][0];
     *x = json!(x.as_f64().expect("a number") + 0.5);
     let (world, notes) = open(&doc).expect("opens");
