@@ -1,6 +1,7 @@
-# #6374, replace slices a to d as one PR (state of 18 Dec)
+# #6374, replace slices a to d as one PR (state of 20 Dec)
 
-Decisions taken while the four shelf slices were brought up to `main`.
+Decisions taken while the four shelf slices were brought up to `main`
+(items 1 to 8 on 18 Dec, items 9 to 11 on 20 Dec).
 
 1. **One PR for the four slices.** The code change is about 1600 lines
    (tests, data, docs and decision files apart). Chosen: one PR, because the
