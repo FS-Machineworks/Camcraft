@@ -22,7 +22,12 @@
   the innermost turn (`spiral_step`; 0.86 mm instead of 1.8 mm for that job),
   one step for the whole spiral. The moves are also read with
   `quality::measure` on a solid stock, as the old trochoidal planner does; a
-  reading above the optimal load plus 10 % refuses the path. Dropped: a test
+  reading above the optimal load plus 10 % refuses the path. The closed
+  form holds the load on a round first turn only: the pin read 34 % at the
+  turn after the helix. So above the bound the spiral is planned again at
+  0.8 times the step, at most 4 plans, and the path notes the smaller step;
+  after the last plan the job is refused, and the refusal names the place
+  of the worst contact. Dropped: a test
   of the radial step only, which would hide the overload; a step that changes
   with the radius, which is a change of a shared stage.
 - **The stock is never assumed cleared.** Stock above Top of Part is refused.
