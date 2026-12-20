@@ -4,7 +4,7 @@
 //! plan is refused by name and leaves no path.
 //! Provenance: our own tests, specced from the issue's "Done means".
 //!
-//! Gate map (#7798): covers app::operation (generate/v2, v2_pocket),
+//! Gate map (#7798): covers app::operation (generate/v2, generate/v2/pocket),
 //! app::posting (posting_review).
 
 use camcraft_app::cl::Toolpath;
@@ -24,8 +24,8 @@ use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::quality::{QualitySpec, measure, stock_for};
 use flecs_ecs::prelude::World;
 
-use super::planner_compare::{FACETS, FLOOR, OP, POCKET_R, TOOL, cached, floor_pick, wall_point};
-use super::planner_compare_pocket::{R, TOP, block, check_cut, wall_turn};
+use super::{FACETS, FLOOR, OP, POCKET_R, TOOL, cached, floor_pick, wall_point};
+use super::pocket::{R, TOP, block, check_cut, wall_turn};
 
 /// The optimal load of the job, ae/D.
 const LOAD: f64 = 0.3;

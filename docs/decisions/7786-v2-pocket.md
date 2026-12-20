@@ -69,7 +69,7 @@
 finish lap do not fit.
 
 **Shared with #7774.** `supported_links` moved to
-`machining2d/v2_links.rs`; `common_refusal` in `operation/v2_contour.rs`
+`machining2d/v2_links.rs`; `common_refusal` in `operation/generate/v2/contour.rs`
 holds the job settings that both kinds refuse.
 
 **Dropped.**
@@ -89,3 +89,12 @@ picks, pass start, blends), #7795 (conventional, rest, corner relief), #7796
 (tilt, WCS, links, sources, Boundary, tool kinds).
 
 **Cost to change later.** Low: one adapter module, one app module, one arm.
+
+### The file layout (review of `b6b84eb69`, **400-line files**)
+
+- **Decided.** The V2 Pocket arm of `generate.rs` is one call to
+  `generate/v2/pocket.rs` (it replaces `operation/v2_pocket.rs`), as for
+  2D Contour on #7785. The walls are a closure, so the Adaptive refusal
+  still comes before the region. The test module `planner_compare_pocket`
+  is a child of `planner_compare.rs`, so `tests/view_prefs.rs` keeps its
+  line count.

@@ -35,14 +35,12 @@
 - **Posting is held** (**Path kernel on main**), with the note and the gate
   of #7774.
 
-- **The V2 arms leave `generate.rs`.** The review of #7785 found a
-  SHOULD-FIX (**400-line files**): each V2 kind added an arm of about 60
-  lines to `generate.rs`. This PR moves the build of the inputs of all three
-  V2 kinds (2D Contour, 2D Pocket, 2D Adaptive) into the new `v2_job.rs`.
-  Each arm is now a few lines, and `generate.rs` loses about 160 lines. The
-  checks, their order and their texts do not change. Dropped: a fix on #7785
-  and #7797 themselves, which would void their reviewed heads; a later
-  issue, which would leave a third arm to move.
+- **The V2 arms leave `generate.rs`.** The reviews of #7785 and #7797 hold
+  the **400-line files** rule for each head, so the split is made there
+  (`generate/v2/contour.rs`, `generate/v2/pocket.rs`). This PR adds 2D
+  Adaptive to `generate/v2/pocket.rs` (one more pattern in the Pocket arm)
+  and its test module under `planner_compare.rs`. Dropped: the earlier
+  `v2_job.rs` of this branch, which the split on #7785 and #7797 replaces.
 
 **New numbers** (the operation has no field for them).
 

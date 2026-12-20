@@ -13,9 +13,7 @@
 //! #5892: so does the floating viewport toolbar's button list (command-table ids).
 //! #6721: so does the linked-model regenerate choice (`view_prefs/regenerate_linked.rs`).
 //! #7382: so does the planner choice (`view_prefs/debug_v2_paths.rs`).
-//! #7754: and one job under both planners (`view_prefs/planner_compare.rs`,
-//! `view_prefs/planner_compare_pocket.rs` for 2D Pocket, #7786, and
-//! `view_prefs/planner_compare_adaptive.rs` for 2D Adaptive, #7798).
+//! #7754: and one job under both planners (`view_prefs/planner_compare.rs`).
 //!
 //! Gate map (M4.4): covers app::prefs, app::prefs_mcp, app::commands (theme, color_vision),
 //! app::operation (planner_choice, generate/v2 dispatch).
@@ -33,10 +31,6 @@ mod regenerate_linked;
 mod debug_v2_paths;
 #[path = "view_prefs/planner_compare.rs"]
 mod planner_compare;
-#[path = "view_prefs/planner_compare_pocket.rs"]
-mod planner_compare_pocket;
-#[path = "view_prefs/planner_compare_adaptive.rs"]
-mod planner_compare_adaptive;
 
 /// A fresh, empty folder for one test.
 fn dir(tag: &str) -> PathBuf {

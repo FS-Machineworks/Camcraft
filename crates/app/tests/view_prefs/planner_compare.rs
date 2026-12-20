@@ -3,12 +3,14 @@
 //! or the refusal text. A kind with no v2 path is refused by name and gives
 //! no path - never the v1 path in its place. #7774: 2D Contour has one, read
 //! here on a roughed round pocket against its wall. #7786: 2D Pocket has one,
-//! read in `planner_compare_pocket`. #7798: so has 2D Adaptive, read in
-//! `planner_compare_adaptive`.
+//! read in `planner_compare::pocket`. #7798: so has 2D Adaptive, read in
+//! `planner_compare::adaptive`.
 //! Provenance: our own tests, specced from the issue's "Done means".
 //!
-//! Gate map (#7754, #7774): covers app::operation (generate/v2, run_job,
-//! planner_choice, v2_contour), app::posting (posting_review).
+//! Gate map (#7754, #7774, #7785): covers app::operation (generate/v2,
+//! run_job, generate/v2/contour, planner_choice, post_hold, kept_rejudge),
+//! app::posting (posting_review), app::rest (ahead), app::stock_sim,
+//! app::stock_play.
 
 use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
@@ -18,9 +20,11 @@ use camcraft_app::model;
 use camcraft_app::operation::planner_choice::{DEBUG_V2_PATHS, planner_env_override, set_planner_choice};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef};
-use camcraft_app::posting::verification_gate;
+use camcraft_app::posting::{op_streams, verification_gate};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
+use camcraft_app::stock_play::PlaySeed;
+use camcraft_app::stock_sim::simulate_document;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
@@ -149,8 +153,9 @@ pub(super) fn floor_pick(world: &World) -> SrcRef {
     SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(id) }])
 }
 
-/// The picked round pocket, and with `rough` a 2D Pocket that leaves 0.2 on its wall.
-fn pocket_job(rough: bool) -> (World, History) {
+/// The picked round pocket, and with `rough` a 2D Pocket of that tool that
+/// leaves 0.2 on its wall.
+fn pocket_job(rough: Option<&str>) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
@@ -159,14 +164,18 @@ fn pocket_job(rough: bool) -> (World, History) {
     let at = Location { pos: Point3::new(-20.0, -20.0, 0.0), ..Location::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 8.0 }, at).expect("stock"));
     let src = floor_pick(&world);
-    if rough {
+    if let Some(rough) = rough {
+        if rough != TOOL {
+            let t = catalog().into_iter().find(|(n, _)| *n == rough).map(|(_, t)| t).expect("catalog");
+            h.execute(&world, AddTool::new(&world, rough, t).expect("rough tool"));
+        }
         let mut p = operation::seed_params(OpType::Pocket.ordinal());
         if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, stepover, .. } = &mut p {
             (*clearance_z, *top_z, *bottom_z) = (Height::fixed(20.0), Height::fixed(8.0), Height::fixed(FLOOR));
             *retract_z = Some(Height::fixed(10.0));
             (*stepdown, *stock_to_leave, *stepover) = (5.0, 0.2, 2.0);
         }
-        h.execute(&world, CreateOperation::new(&world, "Op0", TOOL, src.clone(), p).expect("rough"));
+        h.execute(&world, CreateOperation::new(&world, "Op0", rough, src.clone(), p).expect("rough"));
         h.execute(&world, GenerateOperation::new(&world, "Op0").expect("generate the roughing"));
     }
     let mut p = operation::seed_params(OpType::Contour.ordinal());
@@ -211,7 +220,7 @@ pub(super) fn floor_cuts(path: &Toolpath) -> Vec<(f64, f64)> {
 #[test]
 fn v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let (world, mut h) = pocket_job(true);
+    let (world, mut h) = pocket_job(Some(TOOL));
     set_planner_choice(&world, true);
     h.execute(&world, GenerateOperation::new(&world, OP).expect("v2 generates"));
     let path = cached(&world).expect("path");
@@ -232,11 +241,26 @@ fn v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest() {
         let near = cuts.iter().map(|p| (p.0 - w.0).hypot(p.1 - w.1)).fold(f64::INFINITY, f64::min);
         assert!(near <= r_tool + 0.01, "rest at {w:?}: {near}");
     }
-    // Shown and simulated, never posted.
+    // #7785: shown and simulated, never posted. The stock simulation and
+    // the playback judge the V2 path: no gouge cell.
+    let sim = simulate_document(&world).expect("the simulation judges the V2 path");
+    assert_eq!(sim.dev.gouge_cells, 0, "the simulation finds a gouge of the V2 path");
+    PlaySeed::gather(&world, true, 20_000.0).expect("the playback reads the V2 path");
+    // The post gate holds it with the one exact line, and no other check
+    // refuses it: the sim judged it, so no "did not judge" line.
+    let hold = format!(
+        "{OP}: the path is experimental (DEBUGGING V2 PATHS) and cannot be posted - turn DEBUGGING V2 PATHS off and generate again"
+    );
     let held = verification_gate(&world);
-    assert!(held.iter().any(|p| p.contains("experimental (DEBUGGING V2 PATHS)") && p.contains(OP)), "{held:?}");
-    let blocking: Vec<_> = held.iter().filter(|p| !p.contains("experimental")).collect();
+    assert!(held.contains(&hold), "{held:?}");
+    let blocking: Vec<_> = held.iter().filter(|p| **p != hold).collect();
     assert!(blocking.is_empty(), "the existing checks pass the V2 path: {blocking:?}");
+    // The operation row shows the hold as one review finding.
+    let row = model::find_by_name(&world, OP).expect("op");
+    assert_eq!(operation::post_hold(&world, &row).review, 1, "the row shows the V2 hold");
+    // The records of the post are never written.
+    let streams = op_streams(&world);
+    assert_eq!(streams.err(), Some(hold), "the post writes no record of a V2 path");
 
     // The old planner and its output do not change.
     set_planner_choice(&world, false);
@@ -250,9 +274,32 @@ fn v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest() {
 #[test]
 fn v2_contour_of_a_pocket_that_nothing_roughed_is_refused_by_name() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let (world, _h) = pocket_job(false);
+    let (world, _h) = pocket_job(None);
     set_planner_choice(&world, true);
     let Err(e) = GenerateOperation::new(&world, OP) else { panic!("an uncleared wall is refused") };
     assert!(e.to_string().contains("V2 contour needs the wall roughed first"), "{e}");
     assert!(cached(&world).is_none(), "a refusal leaves no toolpath");
 }
+
+#[test]
+fn v2_contour_of_a_pocket_roughed_only_by_a_smaller_end_mill_is_refused_by_name() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    // A 4 mm roughing pass, read with this 6 mm tool's radius, would show
+    // more of the wall cleared than was cut: it is not read as cleared.
+    let (world, _h) = pocket_job(Some("EM-0400-2FL"));
+    set_planner_choice(&world, true);
+    let Err(e) = GenerateOperation::new(&world, OP) else { panic!("a wall that only a smaller tool roughed is refused") };
+    // The pass is not read at all: read with the larger radius, it would
+    // seem to cut into the leave (a refusal for a different cause).
+    let why = "V2 contour needs the wall roughed first: no earlier operation of this setup with a flat end mill of 6.000 mm";
+    assert!(e.to_string().contains(why), "{e}");
+    assert!(cached(&world).is_none(), "a refusal leaves no toolpath");
+}
+
+/// #7786: 2D Pocket under both planners.
+#[path = "planner_compare_pocket.rs"]
+mod pocket;
+
+/// #7798: 2D Adaptive under both planners.
+#[path = "planner_compare_adaptive.rs"]
+mod adaptive;

@@ -125,10 +125,9 @@ impl Walls {
             }
             done[u] = true;
             let ru = self.roots[u];
-            // `done` has one entry for each root; root 0 is the entry point.
-            for (v, &reached) in done.iter().enumerate().skip(1) {
+            for (v, &seen) in done.iter().enumerate().skip(1) {
                 let rv = self.roots[v];
-                if reached || !tangent(&rv, ru.at) || !tangent(&ru, rv.at) {
+                if seen || !tangent(&rv, ru.at) || !tangent(&ru, rv.at) {
                     continue;
                 }
                 let dv = ru.d + dist(ru.at, rv.at);

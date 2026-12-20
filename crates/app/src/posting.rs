@@ -1148,7 +1148,7 @@ pub(crate) fn op_streams_through(
     by_post: bool,
     script: &dyn Fn(Option<&str>) -> Option<String>,
 ) -> Result<Vec<(String, Vec<cnc::Record>)>, String> {
-    let ops = program_ops(world)?;
+    let ops = review::unheld(world, program_ops(world)?)?;
 
     // The T../H.. law (#221): a tool's own number (#2442: every file and
     // command gives one; a fixture without one takes the lowest free number,
@@ -1208,7 +1208,7 @@ pub(crate) fn op_streams_through(
         let wcs = station.as_ref().map_or(wcs, |(_, s)| u32::try_from(s.work_offset).unwrap_or(u32::MAX));
         // The stock box is THIS operation's setup context (M3.2 A): a
         // later setup's block is where and how tall its own stock says.
-        let boxz = model::stock_world_aabb_for(world, setup);
+        let boxz = crate::setup_stock::effective_stock_aabb(world, setup);
         let (stock, stock_top_z) = match &boxz {
             Some(a) => ([a.min.x, a.max.x, a.min.y, a.max.y], a.max.z),
             None => ([0.0; 4], 0.0),
