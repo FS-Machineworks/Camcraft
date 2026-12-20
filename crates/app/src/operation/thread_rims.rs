@@ -64,16 +64,6 @@ pub(super) fn major_rims(region: Region, holes: &[Hole], depth: f64, walls: &cra
     Ok(Region::new(loops)?)
 }
 
-/// The stamp of an internal thread (#6374). A cache keeps the verdict it was
-/// made with, and the solid law passed a shank in the wall of such a hole. The
-/// word makes those caches read Stale one time; a boss and every other kind
-/// keep their stamp.
-pub(super) fn write_stamp(params: &OpParams, h: &mut std::hash::DefaultHasher) {
-    if matches!(params, OpParams::Thread { external: false, .. }) {
-        std::hash::Hasher::write(h, b"thread-wall-grant-edge-only-6374");
-    }
-}
-
 /// Whether `l` is the rim of a bore of radius `wall` about `h`.
 fn stands_on(l: &Loop, h: Hole, wall: f64) -> bool {
     let pts = l.points();

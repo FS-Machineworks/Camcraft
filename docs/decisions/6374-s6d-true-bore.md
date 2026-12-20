@@ -23,17 +23,14 @@
 5. **What states nothing.** A hole on two different callouts, a bore that is
    narrower than the minor circle, and an external thread.
 
-6. **The grant of the wall is for the cutting edge on the helix only.** Before,
-   the shank, the holder, a rapid and a straight feed passed in the wall below the
-   mouth, as far as the major circle. The mouth and the slot opening had this
-   limit already. With a stated bore of 9/16-12 UNC, a 2.5 mm shank beside a 4 mm
-   mill could stand 0.242 mm in the wall. This is stricter for each thread mill
-   operation, not for replaced threads only. Pins:
+6. **The grant of the wall is for the cutting edge on the helix only.** The
+   shank, the holder, a rapid and a straight feed get no grant in the wall below
+   the mouth. This rule is on `main` (#7488, for #7461), and this slice takes it
+   as `main` has it. The slice adds the case of a stated bore: with the bore of
+   9/16-12 UNC, a 2.5 mm shank beside a 4 mm mill would stand 0.242 mm in the
+   wall. Pins:
    `the_shank_the_holder_a_rapid_and_a_straight_feed_in_the_wall_are_refused`,
    `a_shank_inside_the_major_circle_of_a_coarse_thread_is_refused`.
-   A saved path keeps the verdict it was made with. Each internal thread
-   operation therefore reads stale one time, and the shipped hole-work example
-   has its new stamp. Pin: `only_an_internal_thread_is_stamped_again`.
 7. **The crest law takes the stated bore for the rim.** The bore of a coarse
    thread stands further from the minor circle than the rim reading forgives
    (0.153 mm for 9/16-12 UNC, limit 0.12 mm), so a correct thread was refused. No
@@ -71,6 +68,17 @@ needs a cutting arc; the older allowance does not. It is a rule of `main` and th
 same for each hole, so it is not changed here. A shank that is 0.02 mm in the wall
 is judged by the check against uncut stock only.
 
-Refresh with main (#7488): main now salts each internal thread stamp too
-(`thread-wall-grant-edge-on-arc-7461`), so the thread of hole-work took its stamp
-once more. Pin: `only_an_internal_thread_is_stamped_again`.
+## #6374 - the stamp word of the wall grant is main's
+
+**Decided.** This slice writes no stamp word of its own for an internal thread.
+`main` has the word `thread-wall-grant-edge-on-arc-7461` (#7488) for the same
+operations and the same rule. The word of this slice
+(`thread-wall-grant-edge-only-6374`) is removed.
+
+**Why.** Two words for one rule make each saved thread operation read stale two
+times. The stated bore of a callout changes no verdict of a hole without a
+callout, and a replacement changes the facets, so the stamp of each operation on
+the model moves with it. Pin:
+`a_replaced_thread_is_a_bore_at_the_tap_drill_size_and_one_undo_step`.
+
+**Dropped.** A second word. `hole-work.camproj` is the file of `main`.
