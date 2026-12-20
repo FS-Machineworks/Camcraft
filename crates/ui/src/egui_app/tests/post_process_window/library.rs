@@ -232,7 +232,7 @@ fn a_post_whose_file_is_gone_is_a_row_that_says_file_missing() {
 fn a_still_frame_reads_nothing_and_refresh_reads_again() {
     let mut h = page_at(Vec2::new(1280.0, 720.0), false);
     h.run_steps(5);
-    let seen = |h: &H| (camcraft_app::post_library::reads(), h.state().state.post_pane.rows.builds);
+    let seen = |h: &H| (camcraft_app::post_store::library_reads(), h.state().state.post_pane.rows.builds);
     let before = seen(&h);
     h.run_steps(20);
     assert_eq!(seen(&h), before, "a still frame");

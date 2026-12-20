@@ -5,7 +5,8 @@
 
 use std::sync::Arc;
 
-use camcraft_app::post_library::{self, PostEntry};
+use camcraft_app::post_library::PostEntry;
+use camcraft_app::post_store;
 
 use super::rows;
 use crate::egui_app::library_view::Browse;
@@ -43,7 +44,7 @@ impl PostPane {
         let key = (camcraft_app::posting::scan_reads(), camcraft_app::session_files::post_names());
         if self.entries.is_none() || self.read_for != key {
             let scan = super::super::post_pick::folder_scan();
-            self.entries = Some(Arc::new(post_library::enumerate(&scan)));
+            self.entries = Some(Arc::new(post_store::library(&scan)));
             self.read_for = key;
         }
         self.entries.clone().unwrap_or_default()
