@@ -41,6 +41,7 @@ fn thread(radius: f64, external: bool, starts: u8) -> OpParams {
         hand: crate::cl::ThreadHand::Right,
         external,
         passes: ThreadPasses { starts, ..ThreadPasses::default() },
+        insert: None,
         picks: Default::default(),
     }
 }

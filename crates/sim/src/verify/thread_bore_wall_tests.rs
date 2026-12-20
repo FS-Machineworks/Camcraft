@@ -23,7 +23,7 @@ const MILL: f64 = 2.0;
 const SLIM: f64 = 1.3;
 
 fn thread() -> ThreadBore {
-    ThreadBore { xy: Point2::new(0.0, 0.0), minor: MINOR, major: MAJOR, top: TOP, exit: Some(0.0), opening_floor: None, wall: Some(WALL) }
+    ThreadBore { xy: Point2::new(0.0, 0.0), minor: MINOR, major: MAJOR, top: TOP, exit: Some(0.0), opening_floor: None, wall: Some(WALL), insert: None }
 }
 
 struct Plate(Vec<Triangle>);

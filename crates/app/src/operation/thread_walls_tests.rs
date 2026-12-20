@@ -57,12 +57,13 @@ fn thread(holes: Vec<Hole>) -> OpParams {
         hand: crate::cl::ThreadHand::Right,
         external: false,
         passes: crate::machining2d::ThreadPasses::default(),
+        insert: None,
         picks: Default::default(),
     }
 }
 
 fn bore(h: &Hole) -> ThreadBore {
-    ThreadBore { xy: h.xy, minor: h.radius, major: h.radius + 0.676_562_5, top: h.entry_z, exit: Some(h.floor_z), opening_floor: None, wall: None }
+    ThreadBore { xy: h.xy, minor: h.radius, major: h.radius + 0.676_562_5, top: h.entry_z, exit: Some(h.floor_z), opening_floor: None, wall: None, insert: None }
 }
 
 /// The bore that the callouts state for one hole.
@@ -140,7 +141,7 @@ fn the_crest_region_takes_the_stated_bore_for_the_rim_of_the_hole() {
     let square = Loop::new([(0.0, -20.0), (52.0, -20.0), (52.0, 40.0), (0.0, 40.0)].map(|(x, y)| Point2::new(x, y)).to_vec()).expect("a loop");
     let radii = |rim: Loop, walls: &ThreadWalls| -> Vec<f64> {
         let region = Region::new(vec![square.clone(), rim]).expect("a region");
-        let out = super::major_rims(region, &[h], UNC.2 - UNC.0, walls).expect("rims");
+        let out = super::major_rims(region, &[h], UNC.2 - UNC.0, None, walls).expect("rims");
         let far = |l: &Loop| l.points().iter().map(|p| (p.x - 26.0).hypot(p.y - 12.0)).fold(0.0, f64::max);
         let mut r: Vec<f64> = out.loops().iter().map(far).filter(|r| *r < 20.0).map(|r| (r * 1e3).round() / 1e3).collect();
         r.sort_by(f64::total_cmp);
@@ -171,7 +172,7 @@ fn the_stated_bore_turns_with_the_hole_in_a_wcs_yaw() {
     let stated = ThreadWalls(vec![(s, UNC.1)]);
     let loops = |yaw: Option<WcsYaw>| {
         let region = Region::new(vec![square.clone(), disk_loop(g.xy, UNC.1).expect("a rim")]).expect("a region");
-        super::major_rims_in_gen(region, &[g], UNC.2 - UNC.0, &stated, yaw).expect("rims").loops().len()
+        super::major_rims_in_gen(region, &[g], UNC.2 - UNC.0, None, &stated, yaw).expect("rims").loops().len()
     };
     assert_eq!(loops(Some(yaw)), 2, "the outer square and the major circle: the rim gave way");
     assert_eq!(loops(None), 3, "the bore at the old place states nothing for the turned hole: the rim stays a wall");
