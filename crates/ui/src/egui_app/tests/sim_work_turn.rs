@@ -15,6 +15,8 @@
 mod sim_rotary_words;
 mod part_near; // the 400-line law
 use part_near::part_near;
+// #6865: the indexed (3+2) op's work turn on the real timeline.
+mod sim_indexed_turn;
 
 use std::sync::Arc;
 

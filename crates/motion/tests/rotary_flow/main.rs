@@ -33,6 +33,7 @@ mod rotor;
 mod seams;
 mod shift;
 mod spiral_band;
+mod spiral_edges;
 mod spiral_rotors;
 mod stock_exit;
 mod sweep;
