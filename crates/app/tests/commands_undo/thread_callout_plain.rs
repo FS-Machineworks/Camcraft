@@ -3,15 +3,16 @@
 //! the plain 6.8 mm hole (x 42) give the same hole and the same path, 16 mm
 //! apart in X: no move is added and no depth is lost. A thread mill takes the
 //! basic minor radius of the callout and cuts to the nominal major diameter,
-//! not to the one that the wider bore would give. The project step of a
-//! replaced thread stands above the maximum chip load step of a tool.
+//! not to the one that the wider bore would give. A save and an open keep the
+//! paths current. The project step of a replaced thread stands above the
+//! maximum chip load step of a tool.
 //! Provenance: our own pins over `testdata/models/plate/thread_plate.step`.
 
 use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::drilling::{Hole, recognize};
 use camcraft_app::geometry::Point3;
-use camcraft_app::operation::OpParams;
-use camcraft_app::{model, project, thread_callouts};
+use camcraft_app::operation::{OpParams, OpStatus, status_of};
+use camcraft_app::{model, posting, project, thread_callout_ops, thread_callouts};
 use serde_json::{Value, json};
 
 use super::thread_callout_ops::{Job, X};
@@ -115,6 +116,25 @@ fn a_drill_and_a_tap_cut_a_replaced_thread_as_they_cut_the_plain_hole() {
     assert!(job.held().is_empty(), "{:?}", job.held());
     let nc = job.post("plain").expect("the four operations post");
     assert!(nc.contains("G84"), "{nc}");
+}
+
+#[test]
+fn the_paths_on_a_replaced_thread_are_current_after_a_save_and_an_open() {
+    let mut job = Job::new();
+    job.replace();
+    job.op("Drill", "DR-0680", "Open");
+    job.op("Drill", "TAP-M8", "Tap");
+    job.ok("generate", json!({}));
+    let again = camcraft_app::world::new_world();
+    project::open_noted(&again, &project::save_text(&job.world).expect("saves")).expect("opens");
+    for name in ["Open", "Tap"] {
+        let e = model::find_by_name(&again, name).expect("the operation");
+        assert_eq!(status_of(&again, &e), OpStatus::Ok, "{name} does not read stale after the open");
+        let now = model::toolpath_of(&again, &e).unwrap_or_else(|| panic!("{name} has no path after the open")).path;
+        assert_eq!(differs(&path(&job, name), &now, 0.0), None, "{name} after the open");
+    }
+    let held = [thread_callout_ops::problems(&again), posting::verification_report(&again).problems].concat();
+    assert!(held.is_empty(), "nothing holds the post after the open: {held:?}");
 }
 
 #[test]
