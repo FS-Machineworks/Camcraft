@@ -331,3 +331,26 @@ fn a_refusal_the_ball_did_not_make_does_not_name_the_stock_to_leave() {
     assert_eq!(fit.len(), 2, "{:?}", got.notes);
     assert!(fit.iter().all(|n| !n.contains("stock to leave")), "{fit:?}");
 }
+
+#[test]
+fn a_shank_inside_the_stock_to_leave_over_a_lead_keeps_its_plunge() {
+    // A roof at z = 8, over the link cylinder (radius 7) so only the shank
+    // reads it, its edge 1.75 off the column over the lead-in's back
+    // (x = 4): outside the real 1.5 mm shank, inside the shank grown by
+    // 0.5 mm, as the "Do not touch" keep-out grows it (#7477, #7407).
+    let mut facets = low_floor(false);
+    facets.push(Triangle::new(p3(-3.0, -3.0, 8.0), p3(2.25, -3.0, 8.0), p3(2.25, 3.0, 8.0)));
+    facets.push(Triangle::new(p3(-3.0, -3.0, 8.0), p3(2.25, 3.0, 8.0), p3(-3.0, 3.0, 8.0)));
+    let at = |s: f64| rotary_lead_posed(pass(5.0), &facets, &axis(), (R, s, &cutter()), lead(1.0), 0.01, "Rotary Parallel").unwrap();
+    let bare = at(0.0);
+    assert!(bare.notes.iter().any(|n| n.contains("1 lead-ins and 1 lead-outs written")), "{:?}", bare.notes);
+    let got = at(0.5);
+    assert!(
+        got.notes.iter().any(|n| n.contains("pass 1 keeps its plunge")
+            && n.contains("tool's shank")
+            && n.contains("(the shank read grown by the 0.500 mm stock to leave)")),
+        "{:?}",
+        got.notes
+    );
+    assert!(got.notes.iter().any(|n| n.contains("0 lead-ins and 1 lead-outs written")), "{:?}", got.notes);
+}

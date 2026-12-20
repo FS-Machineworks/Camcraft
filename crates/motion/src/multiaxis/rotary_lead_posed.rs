@@ -28,8 +28,9 @@
 //! the ball out to that cylinder, then the real shank and holder bands,
 //! each at its own radius - keeps off the part (the Rotary Guided leads'
 //! column law, #6762, read with the real tool). With a stock to leave
-//! `s` (#7477) the ball is read grown to `r + s`, as the pass's own guards
-//! read it; the shank and holder keep their real radii. The circle is
+//! `s` (#7477) the ball, the shank and the holder are each read grown by
+//! `s` (the `rotary_leave` keep-out's law). With "Do not touch" items
+//! (#7407) each lead is read against them too ([`items`]). The circle is
 //! tangent to the pass's slope at the join, read through three stations,
 //! so it does not run back inside a ring. A lead that is not proven
 //! is not written: the pass keeps its plunge or its lift, and a note names
@@ -44,7 +45,7 @@
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
-use camcraft_sim::verify::Cutter;
+use camcraft_sim::verify::{AvoidSpec, Cutter};
 
 use super::axis::Axis;
 use super::entry_ramp::boxes;
@@ -54,9 +55,14 @@ use super::rotary_flow_guard_sweep::axis_drift;
 use super::rotary_flow_pass::TOUCH;
 use super::rotary_lead::{add, half_circle, scale, RotaryLead};
 
+#[path = "rotary_lead_posed_items.rs"]
+mod items;
+#[path = "rotary_lead_posed_tangent.rs"]
+mod tangent;
 #[cfg(test)]
 #[path = "rotary_lead_posed_tests.rs"]
 mod tests;
+use tangent::tangent;
 
 /// How far off its station radial a link may run, as a share of its
 /// length, and still read as the radial plunge or lift: the relinks
@@ -72,9 +78,16 @@ const UP: [f64; 3] = [0.0, 0.0, 1.0];
 /// (0: none) and the tool the stack laws judge (its shank and holder
 /// bands) and `tol` the chord tolerance of the circles. `kind` names the
 /// notes. A radius or a stock to leave that does not read is refused.
-pub fn rotary_lead_posed(
+pub fn rotary_lead_posed(path: Toolpath, facets: &[Triangle], ax: &Axis, tool: (f64, f64, &Cutter), lead: RotaryLead, tol: f64, kind: &'static str) -> Result<Toolpath, GenError> {
+    rotary_lead_posed_avoiding(path, (facets, None), ax, tool, lead, tol, kind)
+}
+
+/// [`rotary_lead_posed`] with each lead also kept clear of the "Do not
+/// touch" items `avoid` (#7407): a lead that comes within the clearance
+/// of one is not written, by name, and its pass keeps its plunge or lift.
+pub fn rotary_lead_posed_avoiding(
     mut path: Toolpath,
-    facets: &[Triangle],
+    (facets, avoid): (&[Triangle], Option<&AvoidSpec>),
     ax: &Axis,
     (r, s, cutter): (f64, f64, &Cutter),
     lead: RotaryLead,
@@ -98,7 +111,7 @@ pub fn rotary_lead_posed(
     }
     let bx = boxes(facets);
     let grown = if s > 0.0 { format!(" (the ball read grown by the {s:.3} mm stock to leave)") } else { String::new() };
-    let mut p = Plan { ax, r, g: r + s, grown, cutter, radius, tol, model: (facets, &bx), kind, notes: Vec::new(), written: (0, 0) };
+    let mut p = Plan { ax, r, g: r + s, grown, cutter, avoid, radius, tol, model: (facets, &bx), kind, notes: Vec::new(), written: (0, 0) };
     let ms = std::mem::take(&mut path.moves);
     let mut out: Vec<Move> = Vec::with_capacity(ms.len());
     let mut pass = 0usize;
@@ -180,6 +193,8 @@ struct Plan<'a> {
     /// The note words of a refusal that the grown ball made ("" at s = 0).
     grown: String,
     cutter: &'a Cutter,
+    /// The "Do not touch" items each lead keeps clear of (#7407).
+    avoid: Option<&'a AvoidSpec>,
     radius: f64,
     tol: f64,
     model: (&'a [Triangle], &'a [[f64; 6]]),
@@ -243,6 +258,7 @@ impl Plan<'_> {
         chain.extend(pts.iter().map(|&q| (q, pose)));
         self.prove(&chain, join)?;
         self.column(&pts, pose, top, join)?;
+        items::clear(self.avoid, above, pts.iter().map(|&q| (tip(q, pose, self.r), pose)), None)?;
         Ok((pts, pose))
     }
 
@@ -286,6 +302,7 @@ impl Plan<'_> {
         chain.push((top, pose_of(lift)));
         self.prove(&chain, join)?;
         self.column(&pts, pose, top, join)?;
+        items::clear(self.avoid, last, pts.iter().map(|&q| (tip(q, pose, self.r), pose)), Some(lift))?;
         Ok((pts, pose))
     }
 
@@ -297,7 +314,7 @@ impl Plan<'_> {
     /// - each shank band (`Cutter::shank_bands`: the stated shank, or a
     ///   necked tool's drawn bands) keeps its own radius off the part
     ///   over its own span above the tip, and each holder band
-    ///   (`Cutter::holder_bands`) its own.
+    ///   (`Cutter::holder_bands`) its own, each grown by the stock to leave.
     ///
     /// A lead stands beside the plunge's own column, where a face that
     /// overhangs it meets the shank or holder, not the ball. At `join`,
@@ -306,7 +323,7 @@ impl Plan<'_> {
         let (facets, bx) = self.model;
         let (r, up, hop) = (self.r, pt(pose), self.rho(top));
         // Each band as (from, to) above the ball centre, its radius, its name.
-        let named = |w: &'static str| move |(at, rad, len): (f64, f64, f64)| ((at - r, at - r + len), rad, w);
+        let named = |w: &'static str| move |(at, rad, len): (f64, f64, f64)| ((at - r, at - r + len), rad + (self.g - r), w);
         let mut bands: Vec<_> = self.cutter.shank_bands().into_iter().map(named("shank")).collect();
         bands.extend(self.cutter.holder_bands().into_iter().map(named("holder")));
         bands.retain(|&((a, b), rad, _)| rad.is_finite() && rad > 0.0 && b.is_finite() && b > a);
@@ -326,7 +343,7 @@ impl Plan<'_> {
                     return Err(format!(
                         "the tool's {what} above it comes {:.4} mm from the part at R {rho:.3} mm, inside its \
                          {rad:.3} mm radius - a face overhangs the lead{}",
-                        got.max(0.0), if what == "ball" { self.grown.as_str() } else { "" }
+                        got.max(0.0), self.grown.replacen("ball", what, 1)
                     ));
                 }
             }
@@ -367,33 +384,5 @@ impl Plan<'_> {
             "{}: pass {pass} keeps its {keeps} - the tangential lead-{end} is not written: {why}",
             self.kind
         ));
-    }
-}
-
-/// The pass's travel at its end station `a`, heading to the next station
-/// `b` (and `c` after it, when the pass has one): the slope at `a` of the
-/// quadratic through the three, by chord length. On a straight pass it
-/// is the chord; on a ring it is the circle's tangent, so the lead does
-/// not run back inside the ring along a secant. Two stations, or a
-/// spacing that does not read, keep the chord.
-fn tangent(a: Point3, b: Point3, c: Option<Point3>) -> Point3 {
-    let chord = b - a;
-    let Some(c) = c else { return chord };
-    let s1 = chord.dot(chord).sqrt();
-    let s2 = s1 + (c - b).dot(c - b).sqrt();
-    if !(s1 > 1e-9 && s2 - s1 > 1e-9 && s2.is_finite()) {
-        return chord;
-    }
-    let d = add(
-        add(scale(a, -(1.0 / s1 + 1.0 / s2)), scale(b, s2 / (s1 * (s2 - s1)))),
-        scale(c, -s1 / (s2 * (s2 - s1))),
-    );
-    // A slope more than 45 degrees off the chord does not read as the
-    // pass's own: keep the chord.
-    let l = d.dot(d).sqrt();
-    if l.is_finite() && l > 1e-12 && d.dot(chord) >= std::f64::consts::FRAC_1_SQRT_2 * l * s1 {
-        d
-    } else {
-        chord
     }
 }
