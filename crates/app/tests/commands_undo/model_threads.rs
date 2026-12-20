@@ -375,3 +375,5 @@ mod thread_callout_mill; // #6374 S6d: the thread mill on that bore, to the post
 mod thread_callout_state; // #6374 S6a: a callout that the original does not prove, a fixture, an undo
 #[path = "thread_callout_reach.rs"]
 mod thread_callout_reach; // #6374 S6b: the copies and the true depth of a cut
+#[path = "thread_callout_plain.rs"]
+mod thread_callout_plain; // #6374 S6: the bore is a plain hole to each hole operation
