@@ -158,16 +158,24 @@ separate PR.
   swept-ball proof and the ball's part of the column read `r + s`. The
   rule at the join is unchanged. A lead that would pass inside the
   allowance is not written; the pass keeps its plunge or lift, and the
-  note names the allowance. Only a refusal that the grown ball made
-  names it: a lead that does not fit, or that the shank or holder
-  refuses, is refused as at `s = 0`. Without this, a lead of a radius up to `s`
+  note names the allowance. Only a refusal that a grown read made
+  names it: a lead that does not fit, or is not radial, is refused as
+  at `s = 0`. Without this, a lead of a radius up to `s`
   beside a shoulder was written with its ball up to `s` inside the
   allowance (measured on a stepped shaft: 1.5 mm off the part where
   the pass stands 2 mm off it).
-- **The shank and the holder keep their real radii.** This follows what
-  #7477 does for the pass: it grows the ball only, and the stack laws
-  judge the shank and the holder at their own size. The allowance is a
-  promise about the cut surface, which only the ball makes.
+- **The shank and the holder are grown too (changed at the merge of
+  main `1a9c3e3697`).** The first merge kept them at their real radii,
+  as #7477 does for the pass. Our sibling #7538 found that this lets a
+  shank under an overhang enter the layer the allowance leaves, beside a
+  lead the pass itself never stands at. So each shank and holder band of
+  the lead's column now reads its radius plus `s`, as the "Do not touch"
+  keep-out of `rotary_leave` (`grown_keepout`) grows the shank. This can
+  only refuse more leads. A refusal of a band read grown names the
+  allowance ("the shank read grown by ..."). Dropped: refusing every lead
+  when `s > 0` (as #7538 did for Rotary Flow): Flow's levels also leave
+  the lead unread against the stock above a level, which Rotary Parallel
+  has no stepdown to raise.
 - **The moves do not change.** The lead's centres are the real ball's
   (the stream already states the real tip), so `s` changes only which
   leads are written. With `s = 0` the hook reads as before, bit for bit.
@@ -175,6 +183,68 @@ separate PR.
 - Dropped: refusing every lead when `s > 0`. It is simpler, but it takes
   the lead away exactly on semi-finishing passes, where most leads are
   clear of the allowance.
+
+**The lead and "Do not touch" (added at the merge of main `1a9c3e3697`)**
+
+- #7493 lets Rotary Parallel keep clear of "Do not touch" items: the
+  kernel trims the passes, and the generation proves the whole program
+  against the items with the full-tool swept check (`protect_path`)
+  after the hook. On the merged tree before this change, a lead that
+  swung into the clearance by a protected shoulder made that final proof
+  refuse the WHOLE operation, by the item's name but not the lead's
+  (probed: a 2 mm lead by the laid bar's shoulder at 0.5 mm clearance).
+  Safe, but the lead was the cause and nothing said so.
+- **Each lead is now read against the items in the hook**
+  (`rotary_lead_posed_items::clear`), with the same check
+  (`AvoidSpec::hits_named`, holder included, at the spec's clearance,
+  which already carries the stock to leave), on the lead's own moves,
+  the move before it and, on a lead-out, the lift after it. A lead that
+  comes within the clearance is not written; its pass keeps its plunge
+  or lift, and the note names the item. The final proof still runs on
+  the whole program, so nothing is loosened.
+- Rotary Contour does not take "Do not touch" (main refuses it by name).
+
+**The lead and a tool that is not centre-cutting**
+
+- The centre-cutting guard (`plunge_solid::guard_posed`) judges the
+  kernel path before the hook writes the leads. On the rotary suite's
+  bar a non-centre-cutting ball is refused by the guard with the lead on
+  exactly as with it off (pinned), so no led path reaches the post
+  there. To keep that true where the guard does pass a path, the led
+  path is judged again by the guard's own law
+  (`first_solid_plunge_as`, the ball's re-entry read); where a lead would
+  plunge into what the law reads as solid, the guarded path is kept
+  without leads and a note says why (`operation/rotary_pass_lead.rs`).
+- Dropped: refusing the lead for every non-centre-cutting tool. It is
+  simpler, but a lead-out only climbs, and a lead-in over air is no
+  plunge.
+
+**The lead on the wrap passes (added at the merge of main `1a9c3e3697`)**
+
+- #7175/#7328 send Rotary Parallel on a part that is not a shape of
+  revolution through the wrap passes, in the same arm, under the same
+  `guard_posed`, and then through the same hook. Their links are radial
+  ball drops, so the hook reads them as it reads the laid raster's. Each
+  lead is proven against the part's own facets (the swept-ball read and
+  the tool column), never against a cylinder of revolution, so the proof
+  does not assume a round part; `fits` only bounds the circle under the
+  link cylinder the tool already travels on.
+- Pinned on main's own non-round fixtures
+  (`operations/rotary_parallel_non_round_lead.rs`): on the elliptical bar
+  and the two-lobe cam a 2 mm lead is written, and every feed and plunge
+  ball centre stands at least `R + s` off the part by the independent
+  closest point, with `s = 0` and `s = 0.3`; with the end cap protected
+  the led program generates and the verify blocks nothing.
+
+**The non-centre-cutting ball, in one line**
+
+- A ball that is not centre-cutting gets no lead that plunges: the guard
+  refuses the bare path as before (lead on or off gives the same refusal,
+  pinned), and where the guard passes a path, the led path is judged
+  again by the same law; a lead that would descend into solid drops every
+  lead of the operation and keeps the guarded path, with a note. When no
+  lead descends into solid (a lead-out only climbs; a lead-in may run
+  over air), the led path is kept whole.
 
 **Considered and dropped**
 
@@ -194,13 +264,6 @@ separate PR.
 
 **Follow-ups (named)**
 
-- **#7328's wrap kernel (`rotary_parallel_wrap`).** The hook runs on the
-  path the twins' arm produces, and #7328 sends its wrap passes through
-  the same arm and the same `guard_posed`. Once both are on `main`, a
-  wrap path's radial plunges and retracts take the lead under the same
-  proof. The follow-up is a pin on a non-round part with the lead on (no
-  radial plunge where it fits, a note where it does not). This PR does
-  not stack on #7328.
 - **Rotary Contour on non-round parts (#7175 slice 2).** The same reading
   applies, and it needs the same pin when that work lands.
 - **Slice B (Rotary Offset ramp or helix entry).** Separate writer.

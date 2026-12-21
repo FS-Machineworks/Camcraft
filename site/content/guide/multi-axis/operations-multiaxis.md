@@ -299,7 +299,10 @@ radial, so the plunge stops two radii off the part. The tool holds one pose
 through the lead, so the rotary does not turn. Every lead is checked against
 the part with the same ball-clearance check as the passes, and it must stay
 under the retract radius. With a **Stock to leave** on Rotary Parallel, the
-check reads the ball grown by it, so a lead keeps the allowance too. A lead that fails either check is left out: that
+check reads the ball, the shank and the holder grown by it, so a lead keeps the
+allowance too. With **Do not touch** items on Rotary Parallel, each lead must
+also keep their clearance. With a tool that is not centre-cutting, a lead that
+would plunge into the stock is not written. A lead that fails a check is left out: that
 pass keeps its plunge or lift, and a note names the pass and the reason. The
 notes also count the leads written. A link that is not radial takes no lead,
 for example the axial links of a standing part without radial heights. A
