@@ -78,3 +78,6 @@ mod comp_reading;
 
 // #7967: a straight plunge that the tool cannot make.
 mod entry;
+
+// #2587: the play seed of a posted program (no world, no UI).
+mod play_seed;
