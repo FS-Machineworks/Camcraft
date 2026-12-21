@@ -340,12 +340,15 @@ thin floor, a rim or a wall that the stock grid cannot tell from air, when
 the tool could not make it; a smaller `--cell` reads closer. A plunge at an
 indexed A, or after a cut at one, is not judged either.
 
-The check must know the height that a feed along Z starts from. It does not
-know it before the first move without `--start`, and after a G28, G30 or
-G53 move in a work offset with no `--wcs`. The height is known again after
-a G0 or G1 line in G90 that states Z. A feed along Z before that line is
-named as not judged, by NC line; give `--wcs` and `--start`, or state Z in
-a rapid before the plunge.
+The check must know the position that a feed along Z starts from: X, Y and
+Z. It knows none of the three before the first move without `--start`, and
+after a G28, G30 or G53 move in a work offset with no `--wcs`. An axis is
+known again after a G0 or G1 line in G90 that states it, and the position
+is known when all three are. A feed along Z before that is named as not
+judged, by NC line; give `--wcs` and `--start`, or state X, Y and Z in
+rapids before the plunge. A touch probe (`probe`) that feeds straight into
+material is named as not judged also, and needs no `center-cut` or `flute=`
+word.
 
 The older headless stock simulation of a CLFile is now `camcraft-sim cl`.
 `camcraft-sim cl --help` and `camcraft-sim check --help` print the options

@@ -363,7 +363,7 @@ impl Entry {
         if let Some((a, b)) = self.unread {
             report.not_judged(CHECK, &format!("lines {a}-{b}: a plunge at an indexed A, or after a cut at one, is not judged"));
         }
-        let why = "starts or ends at a position (X, Y or Z) that this run does not know (a G28, G30 or G53 move with no --wcs, or no --start)";
+        let why = "starts or ends at a position (X, Y or Z) that this run does not know (X, Y and Z must each be stated before the feed, by --start or by a G0 or G1 line in G90; a G28, G30 or G53 move with no --wcs loses all three)";
         for line in self.blind.iter().take(MAX_BLIND) {
             report.not_judged(CHECK, &format!("line {line}: a feed along Z {why}, so a plunge is not judged"));
         }
@@ -389,3 +389,7 @@ impl Entry {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "entry_tests.rs"]
+mod tests;

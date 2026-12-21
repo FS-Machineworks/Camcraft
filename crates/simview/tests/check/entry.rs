@@ -215,6 +215,7 @@ fn check_entry_does_not_pass_a_first_feed_with_no_start() {
     let (code, out) = run_bare("no-start", "G1 X10. Y0. Z8. F300.\n", BOTTOM_ZERO, NO_CENTRE);
     assert_eq!(code, Some(3), "{out}");
     assert_blind("no-start", &out, 6);
+    assert!(out.contains("X, Y and Z must each be stated before the feed, by --start or by a G0 or G1 line in G90"), "{out}");
     // `--start` states the height: the same feed is judged.
     let nc = tmp("entry-with-start.nc", "G21\nG90 G17 G94 G54 G40 G49 G80\nT1 M6\nG43 H1\nS8000 M3\nG1 X10. Y0. Z8. F300.\nG0 Z30.\nM5\nM30\n");
     let out = text(&check(&[&nc, "--dialect", "fanuc", "--stock", BOTTOM_ZERO, "--tools", NO_CENTRE, "--start", "10,0,50"]));
