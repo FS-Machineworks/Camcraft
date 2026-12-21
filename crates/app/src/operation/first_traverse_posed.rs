@@ -150,9 +150,7 @@ pub(super) fn chain_read_refusal(
     if !posed_kind(params) {
         return None;
     }
-    let Some(m) = crate::machine::of_setup(world, setup).1 else {
-        return None;
-    };
+    let m = crate::machine::of_setup(world, setup).1?;
     if !matches!(crate::fixture_chain::chain_of(&m), crate::fixture_chain::ChainRead::Chain(_)) {
         return None;
     }
