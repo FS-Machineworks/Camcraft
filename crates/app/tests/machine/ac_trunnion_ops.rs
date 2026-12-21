@@ -183,9 +183,13 @@ fn a_holder_strike_on_the_trunnion_frame_blocks_the_post_by_name() {
 fn a_turned_or_contradicting_setup_refuses_the_posed_traverse_by_name() {
     // #7971 audit: the posed first traverse reads the work through the
     // turning chain's poses. A posed op on a chain machine whose setup
-    // holds the part turned, or whose stated zero is not the meeting
-    // point, is refused at generation by name - never traversed as if the
-    // frame agreed. The plain setup is the control: the same op generates.
+    // states a zero that is not the meeting point is refused at
+    // generation by the chain's own reading - never traversed as if the
+    // frame agreed. A setup that holds the part turned never reaches that
+    // reading: the tilted-plane clause of `setup_align::generation_problem`
+    // (the collect door, job.rs) intercepts it first and refuses by name;
+    // this test pins both refusals and their order. The plain setup is the
+    // control: the same op generates.
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     h.execute(&world, ok(LoadMachine::new(&world, "test".into(), Some(machine(300.0, OFFSET))), "machine"));
@@ -248,7 +252,15 @@ fn a_turned_or_contradicting_setup_refuses_the_posed_traverse_by_name() {
             }
             ("TURNED", Err(e)) => {
                 let t = format!("{e:?}");
-                assert!(t.contains("holds the part turned") && t.contains("Setup2") && t.contains(tail), "{t}");
+                // The collect door's aligned-setup law, not the chain's
+                // reading: a tilted plane on a turned part is refused
+                // before the first traverse reads the chain (job.rs).
+                assert!(
+                    t.contains("holds the part turned")
+                        && t.contains("Setup2")
+                        && t.contains("a tilted plane is not supported yet in an aligned setup"),
+                    "{t}"
+                );
             }
             ("PIVOTED", Err(e)) => {
                 let t = format!("{e:?}");
