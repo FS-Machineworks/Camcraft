@@ -198,5 +198,5 @@ fn a_file_with_both_steps_takes_the_higher_one_and_reads_both_keys() {
     let mut doc: Value = serde_json::from_str(&text).expect("json");
     doc["version"] = json!(project::NEWEST_PROJECT_VERSION + 1);
     let why = project::open_noted(&camcraft_app::world::new_world(), &doc.to_string()).map(|_| ()).expect_err("a newer file").to_string();
-    assert!(why.contains("unsupported project version 105"), "{why}");
+    assert!(why.contains(&format!("unsupported project version {}", project::NEWEST_PROJECT_VERSION + 1)), "{why}");
 }
