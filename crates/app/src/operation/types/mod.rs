@@ -33,6 +33,7 @@ mod sane;
 mod sane_rotary_guided;
 pub use sane_rotary_guided::window_sane as rotary_guided_window_sane;
 pub use sane::POCKET_ADAPTIVE_RETIRED;
+mod sane_microlift;
 mod sel;
 mod start_side_entry;
 // #4855: the swarf kinds' tolerance bound.
