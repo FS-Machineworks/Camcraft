@@ -75,12 +75,17 @@ struct Hole {
     harmless: bool,
 }
 
+/// `(tool, offset, origin, index_a)` of the open hole's section.
+type SectionKey = (u32, u8, Option<[f64; 3]>, Option<f64>);
+
 /// The state of the check over the program.
 #[derive(Default)]
 pub struct Entry {
     chain: PlungeChain,
     t_no: u32,
     tool: Option<ToolSpec>,
+    section: Option<SectionKey>,
+    last_end: Option<Point3>,
     hole: Option<Hole>,
     found: usize,
     plunges: usize,
@@ -88,6 +93,8 @@ pub struct Entry {
     harmless: usize,
     /// Whether a plunge passed the work limit of the probe.
     exhausted: bool,
+    /// Touch probes whose straight plunge into material was named as not judged.
+    probed: Vec<u32>,
     /// (T number, what is not stated): each is named one time.
     unstated: Vec<(u32, &'static str)>,
     /// Straight holes whose deepest cut into stock stayed under the probe resolution.
@@ -130,15 +137,27 @@ impl Entry {
     /// A section of the program comes next. It is named as left out unless
     /// [`Self::section`] starts it.
     pub fn arrive(&mut self, lines: (usize, usize)) {
-        self.finish_hole();
-        self.left_out.extend(self.waiting.replace(lines));
+        if let Some(prev) = self.waiting.replace(lines) {
+            self.finish_hole();
+            self.chain = PlungeChain::default();
+            self.last_end = None;
+            self.section = None;
+            self.left_out.push(prev);
+        }
     }
 
-    /// The section starts with this tool.
-    pub fn section(&mut self, t_no: u32, tool: &ToolSpec) {
-        self.finish_hole();
+    /// The section starts with this tool, work offset, origin and A index.
+    /// Keeps an open hole when all four match; the next move's start is
+    /// checked against the previous endpoint in [`Self::step`].
+    pub fn section(&mut self, t_no: u32, tool: &ToolSpec, offset: u8, origin: Option<[f64; 3]>, index_a: Option<f64>) {
         self.waiting = None;
-        self.chain = PlungeChain::default();
+        let key = (t_no, offset, origin, index_a);
+        if self.section != Some(key) {
+            self.finish_hole();
+            self.chain = PlungeChain::default();
+            self.last_end = None;
+        }
+        self.section = Some(key);
         self.t_no = t_no;
         self.tool = Some(*tool);
     }
@@ -148,6 +167,7 @@ impl Entry {
     pub fn posed(&mut self, mv: &Move, line: usize) {
         self.finish_hole();
         self.chain = PlungeChain::default();
+        self.last_end = None;
         if feeds_down(mv) {
             self.unread = Some(self.unread.map_or((line, line), |(a, b)| (a.min(line), b.max(line))));
         }
@@ -163,10 +183,16 @@ impl Entry {
     pub fn unread(&mut self) {
         self.finish_hole();
         self.chain = PlungeChain::default();
+        self.last_end = None;
     }
 
     /// Whether `mv` is a straight feed down.
     pub fn step(&mut self, mv: &Move) -> bool {
+        if self.last_end.is_some_and(|e| (mv.from.x - e.x).hypot(mv.from.y - e.y) > TOL || (mv.from.z - e.z).abs() > TOL) {
+            self.finish_hole();
+            self.chain = PlungeChain::default();
+        }
+        self.last_end = Some(mv.to);
         let prev_xy = self.chain.xy();
         let plunge = self.chain.step(mv, TOL);
         let cur_xy = self.chain.xy();
@@ -279,6 +305,13 @@ impl Entry {
             hole.resolved = true;
             hole.under_res = None;
             hole.open = None;
+            if tool.probe {
+                if !self.probed.contains(&t) {
+                    self.probed.push(t);
+                    report.not_judged(CHECK, &format!("line {line}: T{t} is a touch probe and feeds straight into material, so its plunge is not judged"));
+                }
+                return;
+            }
             self.plunges += 1;
             let missing = [
                 (tool.center_cut.is_none(), "if it cuts at its centre (center-cut or no-center-cut)"),
@@ -290,6 +323,9 @@ impl Entry {
                     report.not_judged(CHECK, &format!("line {line}: T{t} plunges straight into material, and the T map does not state {what}"));
                 }
             }
+        }
+        if tool.probe {
+            return;
         }
         self.chain.seed_top(hole.from.min(surface));
         // An unstated property is named above; the law judges the other one.
@@ -327,7 +363,7 @@ impl Entry {
         if let Some((a, b)) = self.unread {
             report.not_judged(CHECK, &format!("lines {a}-{b}: a plunge at an indexed A, or after a cut at one, is not judged"));
         }
-        let why = "starts at a height that this run does not know (a G28, G30 or G53 move with no --wcs, or no --start)";
+        let why = "starts or ends at a position (X, Y or Z) that this run does not know (a G28, G30 or G53 move with no --wcs, or no --start)";
         for line in self.blind.iter().take(MAX_BLIND) {
             report.not_judged(CHECK, &format!("line {line}: a feed along Z {why}, so a plunge is not judged"));
         }
@@ -337,6 +373,7 @@ impl Entry {
         }
         let judged = !self.exhausted
             && self.blind.is_empty()
+            && self.probed.is_empty()
             && self.unstated.is_empty()
             && self.unread.is_none()
             && self.unresolved.is_empty()

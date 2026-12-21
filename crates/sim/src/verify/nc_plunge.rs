@@ -122,15 +122,15 @@ impl PlungeChain {
     pub(super) fn read(
         &mut self,
         dex: &mut Dexel,
-        rest: &[Move],
+        rest: &[&Move],
         cutter: &Cutter,
         tool: &PlungeTool,
         tol: f64,
         flush: Option<impl FnOnce(&mut Dexel)>,
     ) -> bool {
-        let (None, Some(m)) = (self.standing, rest.first()) else { return false };
-        let hole = rest.iter().take_while(|m| straight(m, tol) && self.same(m, tol));
-        let low = hole.filter(|m| plunges(m, tol)).map(|m| m.to.z).fold(m.to.z, f64::min);
+        let (None, Some(&m)) = (self.standing, rest.first()) else { return false };
+        let hole = rest.iter().copied().take_while(|mv| straight(mv, tol) && self.same(mv, tol));
+        let low = hole.filter(|mv| plunges(mv, tol)).map(|mv| mv.to.z).fold(m.to.z, f64::min);
         let mut standing = standing(dex, m, low, cutter, tool, tol);
         let flushed = match flush {
             Some(flush) if !matches!(standing, Standing::Clear) => {

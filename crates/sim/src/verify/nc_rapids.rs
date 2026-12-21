@@ -48,6 +48,9 @@ pub struct StockRapidSection<'a> {
     pub plunge: Option<PlungeTool>,
     /// Probe each feed, plunge and arc against the stock still standing (#7966).
     pub watch_spindle: bool,
+    /// True when this section continues an open straight plunge from the
+    /// preceding section (same tool, work offset, origin and A index, #7967).
+    pub continue_plunge: bool,
 }
 
 /// Rapid warnings, plus the non-rapid moves that met stock while [`StockRapidSection::watch_spindle`].
@@ -274,7 +277,7 @@ mod tests {
     }
 
     fn run_one(dex: &mut Dexel, op: SimOp<'_>, cutter: Cutter) -> Result<Vec<(usize, Vec<Warning>)>, StockError> {
-        simulate_and_check_rapids(dex, &[StockRapidSection { op, cutter, plunge: None, watch_spindle: false }], 0.02, 1e-6)
+        simulate_and_check_rapids(dex, &[StockRapidSection { op, cutter, plunge: None, watch_spindle: false, continue_plunge: false }], 0.02, 1e-6)
     }
 
     #[test]

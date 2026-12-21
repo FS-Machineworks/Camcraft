@@ -205,7 +205,12 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
     for s in &program.sections {
         // #7967: also the moves that this check skips, and the sections that it leaves out.
         s.lines.iter().zip(&s.blind).filter(|(_, blind)| **blind).for_each(|(line, _)| entry.blind(*line));
-        let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
+        let Some((first, last)) = span(&s.lines, &s.skip) else {
+            if !s.moves.is_empty() {
+                entry.unread();
+            }
+            continue;
+        };
         entry.arrive((first, last));
         let Some(shift) = base.and_then(|b| super::frames::shift(b, (s.offset, s.origin))) else {
             let why = format!("lines {first}-{last} (G{}): the machine positions of this work offset and the stock's are not both given (--wcs)", 53 + s.offset);
@@ -252,7 +257,7 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
             holder_unstated.push(t_no);
         }
         let mut pending: Vec<Move> = Vec::new();
-        entry.section(t_no, &tool);
+        entry.section(t_no, &tool, s.offset, s.origin, s.index_a);
         for (((mv, line), skip), blind) in s.moves.iter().zip(&s.lines).zip(&s.skip).zip(&s.blind) {
             if *skip {
                 entry.unread();

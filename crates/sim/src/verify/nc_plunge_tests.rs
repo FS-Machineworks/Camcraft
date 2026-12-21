@@ -41,6 +41,7 @@ fn run(moves: &[Move], center_cutting: bool) -> Vec<Warning> {
         cutter: Cutter::flat(&geom),
         plunge: Some(PlungeTool { center_cutting, flute: Some(FLUTE), center_only: false }),
         watch_spindle: false,
+        continue_plunge: false,
     };
     let out = simulate_and_check_rapids(&mut dex, &[section], 0.02, 1e-6).expect("sim");
     out.into_iter().flat_map(|(_, w)| w).collect()
@@ -127,12 +128,14 @@ fn a_center_only_tool_passes_an_existing_hole_and_fails_solid_stock() {
             cutter: Cutter::flat(&geom(4.75)),
             plunge: None,
             watch_spindle: false,
+            continue_plunge: false,
         },
         StockRapidSection {
             op: SimOp { moves: &bore, radius: 5.0, ball: false, cone: None, corner: None },
             cutter: Cutter::flat(&geom(5.0)),
             plunge: Some(PlungeTool { center_cutting: false, flute: None, center_only: true }),
             watch_spindle: false,
+            continue_plunge: false,
         },
     ];
     let out = simulate_and_check_rapids(&mut dex, &sections, 0.02, 1e-6).expect("sim");
@@ -164,12 +167,14 @@ fn in_hole(hole_r: f64, tool: PlungeTool) -> Vec<(usize, Vec<Warning>)> {
             cutter: Cutter::flat(&geom(hole_r)),
             plunge: None,
             watch_spindle: false,
+            continue_plunge: false,
         },
         StockRapidSection {
             op: SimOp { moves: &plunge, radius: 5.0, ball: false, cone: None, corner: None },
             cutter: Cutter::flat(&geom(5.0)),
             plunge: Some(tool),
             watch_spindle: false,
+            continue_plunge: false,
         },
     ];
     simulate_and_check_rapids(&mut dex, &sections, 0.01, 1e-6).expect("sim")
@@ -207,4 +212,39 @@ fn feeds_thinner_than_the_tolerance_do_not_hide_the_hole() {
     let (at, mm) = deep(&warns).expect("the depth past the flute is named");
     assert!((moves[at].to.z - (20.0 - mm)).abs() < 1e-9 && mm > FLUTE + 0.02 && mm < FLUTE + 0.03, "move {at}: {mm}");
     assert_eq!(warns.len(), 2, "each fault is named one time for the hole");
+}
+
+#[test]
+fn a_split_plunge_across_same_setup_sections_stays_one_hole() {
+    let geom = ToolGeom {
+        radius: 2.0,
+        nose_radius: 0.0,
+        flute_len: FLUTE,
+        shank_radius: 2.0,
+        shank_len: 20.0,
+        holder_radius: 10.0,
+        holder_len: 30.0,
+    };
+    let tool = PlungeTool { center_cutting: true, flute: Some(FLUTE), center_only: false };
+    let s1 = [
+        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 25.0), Point3::new(0.0, 0.0, 21.0), None),
+        Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 21.0), Point3::new(0.0, 0.0, 10.0), Some(300.0)),
+    ];
+    let s2 = [Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 10.0), Point3::new(0.0, 0.0, 2.0), Some(300.0))];
+    let section = |moves, continue_plunge| StockRapidSection {
+        op: SimOp { moves, radius: 2.0, ball: false, cone: None, corner: None },
+        cutter: Cutter::flat(&geom),
+        plunge: Some(tool),
+        watch_spindle: false,
+        continue_plunge,
+    };
+
+    let mut dex = Dexel::block(-10.0, -10.0, 10.0, 10.0, 20.0, 0.25).expect("block");
+    let out = simulate_and_check_rapids(&mut dex, &[section(&s1[..], false), section(&s2[..], true)], 0.02, 1e-6).expect("sim");
+    assert_eq!(out, vec![(1, vec![Warning::PlungeTooDeep { at: 0, mm: 18.0, limit_mm: FLUTE }])]);
+
+    // A section change that resets the hole (tool/offset/origin/index change) starts a new hole.
+    let mut dex = Dexel::block(-10.0, -10.0, 10.0, 10.0, 20.0, 0.25).expect("block");
+    let out = simulate_and_check_rapids(&mut dex, &[section(&s1[..], false), section(&s2[..], false)], 0.02, 1e-6).expect("sim");
+    assert!(out.is_empty(), "{out:?}");
 }

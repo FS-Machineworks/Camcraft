@@ -103,3 +103,54 @@ fn nc_boring_bar_in_a_pre_drilled_hole_is_clean_and_in_solid_stock_fails() {
     assert_eq!(r.findings.len(), 1, "{:?}", r.findings);
     assert_eq!((r.findings[0].line, r.findings[0].kind), (5, NcFindingKind::Plunge), "{:?}", r.findings);
 }
+
+#[test]
+fn nc_plunge_across_coolant_speed_and_spindle_changes_keeps_the_hole_open() {
+    // Stock top Z20, flute 12 mm: 10 mm plunge + 8 mm continuation after M8/M9/S/M5-M3 is 18 mm deep.
+    for (label, between, expect_line) in [
+        ("m8", "M8\nG1 Z2 F300\n", 7),
+        ("m9", "M8\nG1 Z12 F300\nM9\nG1 Z2 F300\n", 9),
+        ("s-between", "S3000\nG1 Z2 F300\n", 7),
+        ("s-on-feed", "G1 Z2 S3000 F300\n", 6),
+        ("peck-spindle", "G0 Z25\nM5\nM0\nM3\nG0 Z11\nG1 Z2 F300\n", 11),
+    ] {
+        let body = format!("G0 X0 Y0 Z25\nG1 Z10 F300\n{between}");
+        let f = findings(&body, true);
+        assert_eq!(f.len(), 1, "{label}: {f:?}");
+        assert_eq!((f[0].0, f[0].1), (expect_line, NcFindingKind::Plunge), "{label}: {f:?}");
+        assert!(f[0].2.contains("18.000 mm into standing stock"), "{label}: {f:?}");
+    }
+
+    // A tool change to a second tool starts a new hole from the lowered floor.
+    let mut t1 = tool(TOOL);
+    t1.center_cutting = true;
+    let mut t2 = tool(TOOL);
+    t2.center_cutting = true;
+    let opts = NcSimOptions {
+        target: Some(Vec::new()),
+        tool_map: vec![(1, "EM-1".into()), (2, "EM-2".into())],
+        library: vec![LibraryTool::bare("EM-1", t1), LibraryTool::bare("EM-2", t2)],
+        ..Default::default()
+    };
+    let two_tools = "G21 G17 G90 G94 G54\nT1 M6\nS8000 M3\nG0 X0 Y0 Z25\nG1 Z10 F300\nG0 Z25\nT2 M6\nS8000 M3\nG0 X0 Y0 Z25\nG0 Z11\nG1 Z2 F300\nG0 Z25\nM30";
+    let r = run(&world(), two_tools, &opts).expect("simulates");
+    assert!(r.findings.is_empty(), "{:?}", r.findings);
+}
+
+#[test]
+fn nc_plunge_with_spindle_stopped_names_both_findings_on_the_same_line() {
+    let mut t = tool(TOOL);
+    t.center_cutting = false;
+    let opts = NcSimOptions {
+        target: Some(Vec::new()),
+        tool_map: vec![(1, "LIB-4".into())],
+        library: vec![LibraryTool::bare("LIB-4", t)],
+        ..Default::default()
+    };
+    // No M3: line 4 cuts stock with the spindle stopped and is a disallowed plunge.
+    let nc = "G21 G17 G90 G94 G54\nT1 M6\nG0 X0 Y0 Z25\nG1 Z2 F300\nG0 Z25\nM30";
+    let r = run(&world(), nc, &opts).expect("simulates");
+    let line4: Vec<_> = r.findings.iter().filter(|f| f.line == 4).map(|f| f.kind).collect();
+    assert!(line4.contains(&NcFindingKind::SpindleStopped), "{:?}", r.findings);
+    assert!(line4.contains(&NcFindingKind::Plunge), "{:?}", r.findings);
+}

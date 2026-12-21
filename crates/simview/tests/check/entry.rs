@@ -162,7 +162,7 @@ fn run_bare(name: &str, body: &str, stock: &str, tools: &str) -> (Option<i32>, S
 /// A stock with the work zero at its bottom.
 const BOTTOM_ZERO: &str = "-40,-20,0,40,20,20";
 const NO_CENTRE: &str = "T1=10:flute=30:holder=40x50:no-center-cut";
-const BLIND: &str = "a feed along Z starts at a height that this run does not know";
+const BLIND: &str = "a feed along Z starts or ends at a position (X, Y or Z) that this run does not know";
 
 fn assert_blind(name: &str, out: &str, line: usize) {
     assert!(out.contains(&format!("NOT JUDGED  entry: line {line}: {BLIND}")), "{name}: {out}");
@@ -220,4 +220,64 @@ fn check_entry_does_not_pass_a_first_feed_with_no_start() {
     let out = text(&check(&[&nc, "--dialect", "fanuc", "--stock", BOTTOM_ZERO, "--tools", NO_CENTRE, "--start", "10,0,50"]));
     assert!(out.contains("FAIL        entry: line 6: T1 plunges straight into material"), "{out}");
     assert!(!out.contains(BLIND), "{out}");
+}
+
+#[test]
+fn check_entry_keeps_the_hole_open_across_coolant_speed_and_spindle_words() {
+    // Stock top Z0 (bottom Z-10), flute 6 mm: 4 mm plunge + 4 mm continuation is 8 mm deep.
+    let tools = "T1=10:flute=6:shank=10x20:holder=40x50:center-cut";
+    for (label, between) in [
+        ("m8", "M8\nG1 Z-8. F300.\n"),
+        ("m9", "M8\nG1 Z-5. F300.\nM9\nG1 Z-8. F300.\n"),
+        ("s-between", "S3000\nG1 Z-8. F300.\n"),
+        ("s-on-feed", "G1 Z-8. S3000 F300.\n"),
+        ("peck-spindle", "G0 Z10.\nM5\nM0\nM3\nG0 Z-3.\nG1 Z-8. F300.\n"),
+    ] {
+        let body = format!("G0 X-20. Y0. Z10.\nG0 Z1.\nG1 Z-4. F300.\n{between}");
+        let (code, out) = run_body(label, &body, tools);
+        assert_eq!(code, Some(2), "{label}: {out}");
+        assert!(out.contains("FAIL        entry:"), "{label}: {out}");
+        assert!(out.contains("8.000 mm deep, past its 6.000 mm flute"), "{label}: {out}");
+    }
+
+    // A tool change starts a new hole from the lowered floor.
+    let two_tools = "G0 X-20. Y0. Z10.\nG0 Z1.\nG1 Z-4. F300.\nG0 Z10.\nT2 M6\nG43 H2\nS8000 M3\nG0 X-20. Y0. Z10.\nG0 Z-3.\nG1 Z-8. F300.\n";
+    let (_, out) = run_body(
+        "two-tools",
+        two_tools,
+        "T1=10:flute=6:shank=10x20:holder=40x50:center-cut,T2=6:flute=6:shank=6x20:holder=40x50:center-cut",
+    );
+    assert!(out.contains("PASS        entry: each straight plunge into material (2)"), "{out}");
+    assert!(!out.contains("FAIL"), "{out}");
+}
+
+#[test]
+fn check_entry_does_not_pass_a_skipped_reference_feed_or_unknown_xy() {
+    // (1) G53 G1 feed with no --wcs: skipped by stock check, must be blind in entry.
+    let g53 = "G0 X10. Y0. Z30.\nG53 G1 Z-60. F300.\n";
+    let (code, out) = run_bare("g53-feed", g53, BOTTOM_ZERO, NO_CENTRE);
+    assert_eq!(code, Some(3), "{out}");
+    assert_blind("g53-feed", &out, 7);
+
+    // (2) Y unknown after G28 X0 Y0 Z0, even on stock placed off Y0.
+    let off_y = "-40,10,0,40,30,20";
+    let no_y = "G91 G28 X0. Y0. Z0.\nG90\nG0 X10.\nG0 Z30.\nG1 Z8. F300.\n";
+    let (code, out) = run_bare("no-y", no_y, off_y, NO_CENTRE);
+    assert_eq!(code, Some(3), "{out}");
+    assert_blind("no-y", &out, 10);
+
+    // Program with no X or Y word at all on off-zero stock.
+    let no_xy = "G0 Z30.\nG1 Z8. F300.\n";
+    let (code, out) = run_bare("no-xy", no_xy, off_y, NO_CENTRE);
+    assert_eq!(code, Some(3), "{out}");
+    assert_blind("no-xy", &out, 7);
+}
+
+#[test]
+fn check_entry_does_not_ask_for_cutting_words_on_a_touch_probe() {
+    let body = "G0 X-20. Y0. Z10.\nG0 Z1.\nG1 Z-2. F100.\n";
+    let (code, out) = run_body("probe-entry", body, "T1=6:probe");
+    assert_eq!(code, Some(3), "{out}");
+    assert!(out.contains("NOT JUDGED  entry: line 9: T1 is a touch probe and feeds straight into material"), "{out}");
+    assert!(!out.contains("center-cut") && !out.contains("PASS        entry"), "{out}");
 }
