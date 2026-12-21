@@ -121,6 +121,13 @@ fn nc_plunge_across_coolant_speed_and_spindle_changes_keeps_the_hole_open() {
         assert!(f[0].2.contains("18.000 mm into standing stock"), "{label}: {f:?}");
     }
 
+    // Coolant on before the first contact: the first section feeds only in air (Z25 to Z22),
+    // so only the read across the section change shows the 18 mm of stock (review of fda80ded5).
+    let f = findings("G0 X0 Y0 Z25\nG1 Z22 F300\nM8\nG1 Z2 F300\n", true);
+    assert_eq!(f.len(), 1, "air-first: {f:?}");
+    assert_eq!((f[0].0, f[0].1), (7, NcFindingKind::Plunge), "air-first: {f:?}");
+    assert!(f[0].2.contains("18.000 mm into standing stock"), "air-first: {f:?}");
+
     // A tool change to a second tool starts a new hole from the lowered floor.
     let mut t1 = tool(TOOL);
     t1.center_cutting = true;

@@ -247,4 +247,12 @@ fn a_split_plunge_across_same_setup_sections_stays_one_hole() {
     let mut dex = Dexel::block(-10.0, -10.0, 10.0, 10.0, 20.0, 0.25).expect("block");
     let out = simulate_and_check_rapids(&mut dex, &[section(&s1[..], false), section(&s2[..], false)], 0.02, 1e-6).expect("sim");
     assert!(out.is_empty(), "{out:?}");
+
+    // The first section feeds only in air (Z25 to Z22): the stock of the hole is read
+    // across the section change, down to Z2 (review of fda80ded5).
+    let air = [Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 25.0), Point3::new(0.0, 0.0, 22.0), Some(300.0))];
+    let cut = [Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 22.0), Point3::new(0.0, 0.0, 2.0), Some(300.0))];
+    let mut dex = Dexel::block(-10.0, -10.0, 10.0, 10.0, 20.0, 0.25).expect("block");
+    let out = simulate_and_check_rapids(&mut dex, &[section(&air[..], false), section(&cut[..], true)], 0.02, 1e-6).expect("sim");
+    assert_eq!(out, vec![(1, vec![Warning::PlungeTooDeep { at: 0, mm: 18.0, limit_mm: FLUTE }])]);
 }
