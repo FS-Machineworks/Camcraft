@@ -4,7 +4,7 @@
 //! round pocket.
 
 use super::*;
-use crate::approach::{Approach, Compensation};
+use crate::approach::Approach;
 use crate::geo2d::Loop;
 use crate::links::Links;
 
