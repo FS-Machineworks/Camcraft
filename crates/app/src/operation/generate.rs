@@ -690,9 +690,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let (region, mut path) = if let Some(plan_res) = sketch_contour.take() {
                 // #5811: a sketch whose chains are all open centre-lines (no
                 // closed profile region) lets its runs cross; law (a) stands down.
+                // #7858: an item with a side is an offset ride beside a wall,
+                // not a drawn centre-line; a sided sketch keeps law (a) in force.
                 if let Ok(p) = plan_res.as_ref()
                     && p.region_loops.is_empty()
                     && !p.items.is_empty()
+                    && p.items.iter().all(|i| i.open_side.is_none())
                 {
                     open_centerline = true;
                 }
