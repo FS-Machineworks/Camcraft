@@ -18,6 +18,7 @@ pub mod program;
 pub mod report;
 mod sat;
 mod stock;
+mod stopped;
 pub mod urdf;
 
 use crate::{die, EXIT_OK};
@@ -182,3 +183,7 @@ fn post_checks(program: &Program, post: Option<&PostManifest>, machine: Option<&
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "spindle_tests.rs"]
+mod spindle_tests;

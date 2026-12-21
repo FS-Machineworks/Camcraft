@@ -40,6 +40,7 @@ fn run(moves: &[Move], center_cutting: bool) -> Vec<Warning> {
         op: SimOp { moves, radius: 2.0, ball: false, cone: None, corner: None },
         cutter: Cutter::flat(&geom),
         plunge: Some(PlungeTool { center_cutting, flute: Some(FLUTE), center_only: false }),
+        watch_spindle: false,
     };
     let out = simulate_and_check_rapids(&mut dex, &[section], 0.02, 1e-6).expect("sim");
     out.into_iter().flat_map(|(_, w)| w).collect()
@@ -125,11 +126,13 @@ fn a_center_only_tool_passes_an_existing_hole_and_fails_solid_stock() {
             op: SimOp { moves: &drill, radius: 4.75, ball: false, cone: None, corner: None },
             cutter: Cutter::flat(&geom(4.75)),
             plunge: None,
+            watch_spindle: false,
         },
         StockRapidSection {
             op: SimOp { moves: &bore, radius: 5.0, ball: false, cone: None, corner: None },
             cutter: Cutter::flat(&geom(5.0)),
             plunge: Some(PlungeTool { center_cutting: false, flute: None, center_only: true }),
+            watch_spindle: false,
         },
     ];
     let out = simulate_and_check_rapids(&mut dex, &sections, 0.02, 1e-6).expect("sim");
@@ -160,11 +163,13 @@ fn in_hole(hole_r: f64, tool: PlungeTool) -> Vec<(usize, Vec<Warning>)> {
             op: SimOp { moves: &hole, radius: hole_r, ball: false, cone: None, corner: None },
             cutter: Cutter::flat(&geom(hole_r)),
             plunge: None,
+            watch_spindle: false,
         },
         StockRapidSection {
             op: SimOp { moves: &plunge, radius: 5.0, ball: false, cone: None, corner: None },
             cutter: Cutter::flat(&geom(5.0)),
             plunge: Some(tool),
+            watch_spindle: false,
         },
     ];
     simulate_and_check_rapids(&mut dex, &sections, 0.01, 1e-6).expect("sim")

@@ -14,8 +14,8 @@ USAGE:
                        [--start x,y,z] [--passive-m <M codes>] [--indexed-a +X|-X] [--comp radius|wear]
 
     <box>      x0,y0,z0,x1,y1,z1 in mm, in the frame of the program's first work offset
-    <T map>    T1=6,T2=10:ball,T3=8:flute=20:holder=40x50:shank=8x30
-               the diameter in mm, then optional words: `ball`, `flute=<length>`,
+    <T map>    T1=6,T2=10:ball,T3=8:flute=20:holder=40x50:shank=8x30,T4=6:probe
+               the diameter in mm, then optional words: `ball`, `probe`, `flute=<length>`,
                `shank=<diameter>x<length>`, `holder=<diameter>x<length>`,
                `center-cut` or `no-center-cut` (the tool has an edge at its centre, or has
                none; a `ball` tool has one). A straight plunge into material by a tool
@@ -56,6 +56,8 @@ EXIT:
 pub struct ToolSpec {
     pub diameter: f64,
     pub ball: bool,
+    /// A touch probe: it measures and removes no stock, so a stopped spindle is not a finding (#7966).
+    pub probe: bool,
     pub flute: Option<f64>,
     /// (diameter, length)
     pub shank: Option<(f64, f64)>,
@@ -248,10 +250,11 @@ fn tool_map(s: &str, out: &mut BTreeMap<u32, ToolSpec>) -> Result<(), String> {
             .ok_or_else(|| format!("--tools: {t:?} is not a tool number such as T1"))?;
         let mut words = rest.split(':');
         let d = length(&format!("T{n} diameter"), words.next().unwrap_or_default())?;
-        let mut spec = ToolSpec { diameter: d, ball: false, flute: None, shank: None, holder: None, center_cut: None };
+        let mut spec = ToolSpec { diameter: d, ball: false, probe: false, flute: None, shank: None, holder: None, center_cut: None };
         for w in words {
             match w.split_once('=') {
                 None if w == "ball" => spec.ball = true,
+                None if w == "probe" => spec.probe = true,
                 None if w == "center-cut" || w == "no-center-cut" => {
                     if spec.center_cut.replace(w == "center-cut").is_some() {
                         return Err(format!("--tools: T{n} states center-cut or no-center-cut two times"));
@@ -260,7 +263,7 @@ fn tool_map(s: &str, out: &mut BTreeMap<u32, ToolSpec>) -> Result<(), String> {
                 Some(("flute", v)) => spec.flute = Some(length("flute", v)?),
                 Some(("shank", v)) => spec.shank = Some(band("shank", v)?),
                 Some(("holder", v)) => spec.holder = Some(band("holder", v)?),
-                _ => return Err(format!("--tools: T{n}: unknown word {w:?} (ball, flute=, shank=, holder=, center-cut, no-center-cut)")),
+                _ => return Err(format!("--tools: T{n}: unknown word {w:?} (ball, probe, flute=, shank=, holder=, center-cut, no-center-cut)")),
             }
         }
         if spec.ball {

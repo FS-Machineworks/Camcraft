@@ -259,6 +259,7 @@ fn kind_name(kind: NcFindingKind) -> &'static str {
         NcFindingKind::Body => "body",
         NcFindingKind::Fixture => "fixture",
         NcFindingKind::Machine => "machine",
+        NcFindingKind::SpindleStopped => "spindle_stopped",
         NcFindingKind::Path => "path",
     }
 }

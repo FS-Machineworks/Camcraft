@@ -168,6 +168,26 @@ impl Column {
         }
         Ok(false)
     }
+
+    /// [`ring_least`] over the planes of the column that [`Column::in_material`] reads:
+    /// the least distance over the whole body, and over its part within `core` of the axis.
+    pub fn least(&self, stock: &Stock, tip: Point3, (from, to): (f64, f64), r: f64, core: f64, reads: &mut usize) -> Result<(f64, f64), ()> {
+        let p = [tip.x, tip.y, tip.z];
+        let mut out = (f64::INFINITY, f64::INFINITY);
+        let Some((a, b)) = clip(self.lo, self.hi, p, self.w, r, (from, to)) else { return Ok(out) };
+        let n = ((b - a) / stock.cell()).ceil();
+        if !n.is_finite() || n > *reads as f64 {
+            return Err(());
+        }
+        let n = n as usize;
+        for j in 0..=n {
+            let t = if n == 0 { a } else { a + (b - a) * (j as f64 / n as f64) };
+            let c = Point3::new(p[0] + t * self.w[0], p[1] + t * self.w[1], p[2] + t * self.w[2]);
+            let (all, inner) = ring_least(stock, c, self.uv, r, core, reads)?;
+            out = (out.0.min(all), out.1.min(inner));
+        }
+        Ok(out)
+    }
 }
 
 #[cfg(test)]

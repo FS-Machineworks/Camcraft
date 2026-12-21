@@ -16,6 +16,7 @@ mod comp;
 mod entry;
 mod frame;
 mod fidelity;
+mod spindle;
 mod toolless;
 mod tools;
 
@@ -306,11 +307,7 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
     let pilots = prep.sections.iter().filter_map(|s| camcraft_tools::hole_kinds::pilot(&s.tool.tool)).map(|(pr, _)| pr);
     let min_r = prep.planned.iter().map(|p| p.radius).chain(pilots).fold(f64::INFINITY, f64::min);
     let mut dex = crate::stock_sim::stock_grid(world, setup, min_r).map_err(refused)?;
-    let stock_sections = entry::stock_sections(&prep.planned, &prep.sections);
-    let stock_warns =
-        crate::verify::simulate_and_check_rapids(&mut dex, &stock_sections, tol, checks::Z_TOL).map_err(|e| refused(e.to_string()))?;
-
-    let mut notes = entry::notes(&prep.sections);
+    let (stock_warns, spindle_findings, mut notes) = spindle::judge(&mut dex, &prep, tol).map_err(refused)?;
     let target = target_of(world, opts);
     let deviation = if target.is_empty() {
         notes.push("no target model - the deviation and the solid law are not judged".to_string());
@@ -354,6 +351,7 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
         None => notes.push("no machine mounted - travel, feed and spindle limits are not judged".to_string()),
     }
     findings.extend(toolless::findings(program));
+    findings.extend(spindle_findings);
     findings.sort_by_key(|f| (f.line, f.section));
 
     let sections = prep

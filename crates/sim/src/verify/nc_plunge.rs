@@ -11,7 +11,8 @@
 //! tolerance, do not hide the stock or the depth. Stock that stands only in
 //! the rim band that the probe leaves out is named as not judged.
 
-use super::{window_clear, Cutter, Dexel, Move, MoveKind, Point2, Warning};
+use super::{window_clear, Cutter, Dexel, Move, Point2, Warning};
+use crate::cl::MoveKind;
 
 /// The lateral share of a descent that still reads as a straight plunge
 /// (0.01 is about 0.6 degrees from vertical).
