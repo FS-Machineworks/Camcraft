@@ -265,6 +265,18 @@ separate PR.
   law; a pin sweeps tool radius, flute length, stock to leave and link
   height and asserts it is empty, and two pins carry the review's probe
   (bare, and with the upper flute inside the allowance).
+- **Read along each chord, through a pose blend.** Our own pre-review
+  of that fix found the spans read only at the lead's points, while the
+  tool runs straight chords between them: a chord wider than the tool
+  passed a feature on the flute it sweeps. Each step of the lead (with
+  the plunge or lift beside it) is now read as the parallelogram each
+  span's axis stretch sweeps under the held pose (the exact distance of
+  two convex flat pieces, by their edges). Where the two ends of a step
+  hold different poses (the rapid above a station, then the lead's held
+  pose), the step is cut into pieces under the controller's blend
+  (`pose_at`), each read under its start pose and charged how far the
+  span moves as the pose blends to the piece's end; the pieces are as
+  many as keep that charge within the chord tolerance.
 - Dropped: stopping each span at a bound taken from the link height.
   The link height bounds the radial distance of the tool axis, not its
   length along a tilted pose.
