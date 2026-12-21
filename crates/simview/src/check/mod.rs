@@ -16,6 +16,7 @@ pub mod program;
 pub mod report;
 mod sat;
 mod stock;
+mod stopped;
 pub mod urdf;
 
 use crate::{die, EXIT_OK};
@@ -49,8 +50,14 @@ pub fn run(raw: &[String]) -> u8 {
 /// The hint of a compensation refusal with no `--comp` (#4784).
 const COMP_HINT: &str = " (state what the D register holds with --comp radius or --comp wear)";
 
-/// Read the inputs and run each check. An `Err` is bad input.
-fn judge(a: &Args) -> Result<Report, String> {
+/// Read the inputs and run each check. An `Err` is bad input; the
+/// findings of the run are [`Report::findings`] (#2587), and `run` prints
+/// [`Report::text`].
+///
+/// # Errors
+/// The named bad input: a file that does not read or parse, a post that
+/// does not serve the machine, a tool that `--tools` does not state.
+pub fn judge(a: &Args) -> Result<Report, String> {
     let post = a.post.as_deref().map(inputs::read_post).transpose()?;
     let machine = a.machine.as_deref().map(inputs::read_machine).transpose()?;
     if let (Some(p), Some(m)) = (&post, &machine)
@@ -174,3 +181,7 @@ fn post_checks(program: &Program, post: Option<&PostManifest>, machine: Option<&
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "spindle_tests.rs"]
+mod spindle_tests;
