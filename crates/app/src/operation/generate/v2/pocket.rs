@@ -26,7 +26,8 @@ pub(in crate::operation::generate) fn plan_job(
 ) -> Result<(Region, Toolpath), GenError> {
     match params {
         OpParams::Pocket {
-            floor_stock,
+            // #7793: the resolved bottom (`job.hl`) leaves it.
+            floor_stock: _,
             stepover,
             stock_to_leave,
             clearance_z: _,
@@ -53,6 +54,10 @@ pub(in crate::operation::generate) fn plan_job(
             if *strategy == PocketStrategy::Adaptive {
                 return Err(GenError::Invalid(crate::operation::POCKET_ADAPTIVE_RETIRED.into()));
             }
+            // #7793: the ladder starts at the true stock top where the stock
+            // stands over Top of Part; `validate` refuses a clearance or
+            // retract plane under that top by name.
+            let top = req_z(job.hl.top, "Top of Part Z")?;
             let pp = PocketParams {
                 links: job.links,
                 tool_diameter: job.d,
@@ -60,7 +65,7 @@ pub(in crate::operation::generate) fn plan_job(
                 stock_to_leave: *stock_to_leave,
                 clearance_z: job.hl.clearance,
                 retract_z: job.hl.retract,
-                top_z: req_z(job.hl.top, "Top of Part Z")?,
+                top_z: job.links.approach.stock_top.map_or(top, |s| s.max(top)),
                 bottom_z: req_z(job.hl.bottom, "Bottom of Part Z")?,
                 stepdown: *stepdown,
                 feed: *feed,
@@ -74,7 +79,8 @@ pub(in crate::operation::generate) fn plan_job(
                 blend_radius: *blend_radius,
             };
             let extras = Extras {
-                floor_stock: *floor_stock,
+                // #7793: the resolved bottom (`job.hl`) leaves the floor stock.
+                floor_stock: 0.0,
                 tilted: tilt.is_some() || job.framed,
                 // #7796: a pocket reads no earlier pass, so its walls and its
                 // path are in one frame, which `generate` turns back.

@@ -44,7 +44,9 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
     let PocketParams {
         tool_diameter: _,
         stepover: _,
-        stock_to_leave,
+        // #7793: planned on the walls moved in by it (`pocket_v2`);
+        // `validate` refuses a negative one.
+        stock_to_leave: _,
         clearance_z: _,
         top_z: _,
         bottom_z: _,
@@ -64,9 +66,6 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
     } = p;
     if !*climb {
         return Err(refuse("does not plan conventional milling yet"));
-    }
-    if *stock_to_leave != 0.0 {
-        return Err(refuse("does not plan stock to leave yet: set it to 0"));
     }
     if *entry != Entry3D::Helix {
         return Err(refuse("enters by a helix only: set Entry to Helix"));
@@ -186,6 +185,18 @@ fn steps(plan: &PocketPlan, clearing: &KernelRegion, heights: Heights, choice: &
 pub fn pocket_v2(p: &PocketParams, walls: &Region, corner_relief: &CornerRelief) -> Result<Toolpath, GenError> {
     p.validate()?;
     supported(p, corner_relief)?;
+    // #7793: the stock to leave is planned on the walls moved in by it; the
+    // recipe keeps the tool disc off those walls.
+    let left;
+    let walls = if p.stock_to_leave > 0.0 {
+        left = geometry(walls.offset(-p.stock_to_leave))?;
+        if left.loops().is_empty() {
+            return Err(refuse("leaves no room to cut: the stock to leave fills the pocket"));
+        }
+        &left
+    } else {
+        walls
+    };
     if walls.loops().iter().filter(|l| l.area() > 0.0).count() != 1 {
         return Err(refuse("plans one pocket outline at a time: pick one pocket"));
     }

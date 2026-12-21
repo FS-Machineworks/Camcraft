@@ -161,3 +161,20 @@ fn a_keep_down_line_over_uncut_material_lifts_by_name() {
     assert!(out.moves.iter().any(|m| m.kind == MoveKind::Rapid && (m.to.z - 3.0).abs() < 1e-9), "the retract plane: {:?}", out.moves);
 }
 
+
+/// #7793: the stock to leave is planned on the walls moved in by it: no
+/// cut comes nearer the wall than the tool radius and the stock, and the
+/// finish lap comes to that; a negative stock to leave is refused by name
+/// (`PocketParams::validate`).
+#[test]
+fn the_stock_to_leave_stays_on_the_wall() {
+    let walls = Region::new(vec![Ring::new(circle(0.0, 15.0)).expect("loop")]).expect("region");
+    let sag = (std::f64::consts::PI / 128.0).cos();
+    let p = PocketParams { stock_to_leave: 0.5, ..params(PocketStrategy::Waterline) };
+    let path = pocket_v2(&p, &walls, &CornerRelief::default()).expect("plans");
+    let reach = path.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Feed).map(|m| m.to.x.hypot(m.to.y)).fold(0.0_f64, f64::max);
+    assert!(reach <= 15.0 - 3.0 - 0.5 + 1e-6, "into the stock to leave: {reach}");
+    assert!(reach >= 15.0 * sag - 3.0 - 0.5 - 0.01, "the lap comes to the stock to leave: {reach}");
+    let e = pocket_v2(&PocketParams { stock_to_leave: -0.1, ..p }, &walls, &CornerRelief::default()).expect_err("negative").to_string();
+    assert!(e.contains("stock to leave must not be negative"), "{e}");
+}
