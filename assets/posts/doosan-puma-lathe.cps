@@ -181,8 +181,8 @@ declaredOptions = {
     group: "Behavior",
     description: "Reference return written before each T word (MT p. 31, p. 55).",
     choices: [
-      { id: "G28", title: "G28 U0 W0" },
-      { id: "G30", title: "G30 U0 W0" }
+      { id: "G28", title: "G28 U0 / G28 W0" },
+      { id: "G30", title: "G30 U0 / G30 W0" }
     ],
     default: "G28"
   },
@@ -886,6 +886,12 @@ function emitSpindleIfPending() {
   spindleWait = false;
 }
 
+function writeRefReturn() {
+  // Clear X before Z so the tool leaves a bore or shoulder before Z moves.
+  block([retractCode, "U0"]);
+  block([retractCode, "W0"]);
+}
+
 function startPreamble() {
   if (openRefused) return;
   if (sectionOpen) {
@@ -902,7 +908,7 @@ function startPreamble() {
     if (!tWord) return;
     toolNote(tWord);
     // Reference return before each T word (G28 cancels offset/nose comp, so never after T; MT p. 31, p. 55).
-    block([retractCode, "U0", "W0"]);
+    writeRefReturn();
     block([tWord]);
   }
   block([wcsWord]);
@@ -918,7 +924,7 @@ function afterOp() {
   if (ask === "optional-stop") { block(["M01"]); return; }
   if (ask === "stop") { block(["M00"]); return; }
   if (ask === "home") {
-    block([retractCode, "U0", "W0"]);
+    writeRefReturn();
     homedAt = linesWritten();
     return;
   }
@@ -1137,12 +1143,7 @@ function meridianArc(p) {
     return;
   }
   var cw = p.CircularDirection === "CW";
-  // In G18 (Z-X), standard angle is atan2(X, Z). CW decreases angle from +X toward +Z?
-  // In (Z horizontal, X vertical): a0 = atan2(ir, iz), a1 = atan2(er, ez).
-  // Wait: in G18 viewed from +Y (right-hand Z->X): +Z is right, +X is up -> CCW goes from +Z toward +X (increasing atan2(ir, iz)).
-  // Wait: (Z x X) = +Y! So +Z to +X is CCW when viewed from +Y.
-  // Actually check cross product: in standard G18 (Z horizontal, X vertical), cross = iz * er - ir * ez:
-  // If cross > 0, angle from start to end in CCW is < 180; if cross < 0, CCW sweep is > 180!
+  // In G18 (+Z right, +X up, viewed from +Y), CCW increases atan2(X, Z) and CW decreases it.
   var a0 = Math.atan2(ir, iz);
   var a1 = Math.atan2(er, ez);
   var sweep = cw ? (a0 - a1) : (a1 - a0);
@@ -1556,7 +1557,7 @@ function onClose() {
   if (openRefused) return;
   endPreamble();
   if (linesWritten() !== homedAt) {
-    block([retractCode, "U0", "W0"]);
+    writeRefReturn();
   }
   block(["M30"]);
   writeln("%");

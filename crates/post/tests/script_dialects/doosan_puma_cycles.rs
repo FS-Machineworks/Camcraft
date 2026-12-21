@@ -122,6 +122,7 @@ fn two_block_g76_with_integer_words_forces_g99_and_restores_g98() {
         repeat_each_depth: false,
         chip_break_dips: false,
         start_in_air: true,
+        taper: 0.0,
     })));
     r.push(cnc::Record::Thread(None));
     r.push(mv(MoveKind::Feed, 12.0, 0.0, 4.0, Some(200.0)));
@@ -185,6 +186,7 @@ fn multi_start_thread_writes_g92_with_integer_q_angles_and_inch_units() {
             repeat_each_depth: false,
             chip_break_dips: false,
             start_in_air: true,
+            taper: 0.0,
         })),
         cnc::Record::Thread(None),
         cnc::Record::Section { begin: false },

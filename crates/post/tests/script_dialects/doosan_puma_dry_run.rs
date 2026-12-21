@@ -268,6 +268,7 @@ fn dry_run_thread_g76_and_g32() {
         repeat_each_depth: false,
         chip_break_dips: false,
         start_in_air: true,
+        taper: 0.0,
     })));
     r.push(cnc::Record::Thread(None));
     r.push(cnc::Record::Section { begin: false });

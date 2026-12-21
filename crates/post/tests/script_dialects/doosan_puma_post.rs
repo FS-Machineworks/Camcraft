@@ -109,7 +109,7 @@ fn program_frame_safe_start_t_word_and_p11_spindle() {
     assert_eq!(lines[2], "G18 G21 G40 G80 G97 G99");
     assert!(
         out.program
-            .contains("G28 U0 W0\nT0101\nG54\nG97 S1200 M03 P11\nM08\n"),
+            .contains("G28 U0\nG28 W0\nT0101\nG54\nG97 S1200 M03 P11\nM08\n"),
         "{}",
         out.program
     );
@@ -119,7 +119,8 @@ fn program_frame_safe_start_t_word_and_p11_spindle() {
         out.program
     );
     assert!(
-        out.program.contains("M09\nM05 P11\nG28 U0 W0\nM30\n%\n"),
+        out.program
+            .contains("M09\nM05 P11\nG28 U0\nG28 W0\nM30\n%\n"),
         "{}",
         out.program
     );
@@ -137,13 +138,13 @@ fn five_digit_t_word_g30_retract_and_no_spindle_p_word() {
     let out = run_with(r, opts);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert!(
-        out.program.contains("G30 U0 W0\nT03003\n"),
+        out.program.contains("G30 U0\nG30 W0\nT03003\n"),
         "{}",
         out.program
     );
     assert!(out.program.contains("G97 S1000 M03\n"), "{}", out.program);
     assert!(
-        out.program.contains("M05\nG30 U0 W0\nM30\n"),
+        out.program.contains("M05\nG30 U0\nG30 W0\nM30\n"),
         "{}",
         out.program
     );
@@ -323,4 +324,49 @@ fn on_comment_sanitizes_delimiters_and_keeps_long_notes() {
         !note_line.contains(';') && !note_line.contains('%') && note_line.is_ascii(),
         "delimiters and non-ASCII must be stripped: {note_line}"
     );
+}
+
+#[test]
+fn reference_return_clears_x_before_z_on_separate_blocks() {
+    for code in ["G28", "G30"] {
+        let mut opts = base_opts();
+        opts["toolChangeRetract"] = json!(code);
+        let mut r = preface(1, 1000.0);
+        r.push(cnc::Record::Param {
+            name: "AfterOperation".into(),
+            value: json!("home"),
+        });
+        r.push(mv(MoveKind::Rapid, 20.0, 0.0, 2.0, None));
+        r.push(cnc::Record::Section { begin: false });
+
+        let out = run_with(r, opts);
+        assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+        assert!(
+            !out.program.contains("U0 W0"),
+            "X and Z must not retract in the same block ({code}):\n{}",
+            out.program
+        );
+        let u_blk = format!("{code} U0");
+        let w_blk = format!("{code} W0");
+        let lines: Vec<&str> = out.program.lines().collect();
+        let u_pos: Vec<usize> = lines
+            .iter()
+            .enumerate()
+            .filter_map(|(i, l)| (*l == u_blk).then_some(i))
+            .collect();
+        assert_eq!(
+            u_pos.len(),
+            2,
+            "expected tool-change and after-op home retracts ({code}):\n{}",
+            out.program
+        );
+        for i in u_pos {
+            assert_eq!(
+                lines.get(i + 1).copied(),
+                Some(w_blk.as_str()),
+                "{u_blk} must be immediately followed by {w_blk}:\n{}",
+                out.program
+            );
+        }
+    }
 }

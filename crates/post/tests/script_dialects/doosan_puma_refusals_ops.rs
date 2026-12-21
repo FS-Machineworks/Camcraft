@@ -27,6 +27,7 @@ fn threading_and_cycle_refusals_css_fx_s_multistart_peck_and_tap() {
             repeat_each_depth: false,
             chip_break_dips: false,
             start_in_air: true,
+            taper: 0.0,
         }))
     };
     // Threading in G96
