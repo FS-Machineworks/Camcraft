@@ -15,7 +15,8 @@ use super::contour::{Job, common_refusal};
 
 /// The walls and the V2 path of one 2D Pocket job. Each field of the
 /// operation is named here: it is read or refused, never dropped. `region`
-/// gives the walls; it runs after the kind's own refusal.
+/// gives the walls; it runs after each refusal of the kind, so that no
+/// region control runs for a job that V2 refuses (#7797 review).
 pub(in crate::operation::generate) fn plan_job(
     params: &OpParams,
     job: Job,
@@ -52,7 +53,6 @@ pub(in crate::operation::generate) fn plan_job(
     if *strategy == PocketStrategy::Adaptive {
         return Err(GenError::Invalid(crate::operation::POCKET_ADAPTIVE_RETIRED.into()));
     }
-    let walls = region()?;
     let pp = PocketParams {
         links: job.links,
         tool_diameter: job.d,
@@ -87,7 +87,9 @@ pub(in crate::operation::generate) fn plan_job(
         corner_relief,
         stock_top: job.links.approach.stock_top,
     };
-    let path = plan(&pp, &walls, extras)?;
+    check(&pp, &extras)?;
+    let walls = region()?;
+    let path = plan(&pp, &walls, &extras)?;
     Ok((walls, path))
 }
 
@@ -112,8 +114,8 @@ fn refuse(what: &str) -> GenError {
     GenError::Invalid(format!("{V2_POCKET} {what} (turn DEBUGGING V2 PATHS off for the old planner)"))
 }
 
-/// The V2 path of one job over `walls`.
-fn plan(p: &PocketParams, walls: &Region, e: Extras<'_>) -> Result<Toolpath, GenError> {
+/// Each option of the job that V2 does not plan, refused by name.
+fn check(p: &PocketParams, e: &Extras<'_>) -> Result<(), GenError> {
     if let Some(what) = common_refusal(e.floor_stock, e.tilted, e.yawed, e.sketch, e.boundary, e.avoid, e.flat_end_mill) {
         return Err(refuse(what));
     }
@@ -131,6 +133,11 @@ fn plan(p: &PocketParams, walls: &Region, e: Extras<'_>) -> Result<Toolpath, Gen
     if e.stock_top.is_some_and(|s| s > p.top_z + 1e-6) {
         return Err(refuse("does not plan stock above Top of Part yet: raise Top of Part to the stock top"));
     }
+    Ok(())
+}
+
+/// The V2 path of one job over `walls`, after [`check`].
+fn plan(p: &PocketParams, walls: &Region, e: &Extras<'_>) -> Result<Toolpath, GenError> {
     let mut path = machining2d::pocket_v2(p, walls, e.corner_relief)?;
     path.notes.push(format!(
         "{V2_EXPERIMENTAL} the path kernel planned this 2D Pocket; it can be shown and simulated, and it cannot be posted"

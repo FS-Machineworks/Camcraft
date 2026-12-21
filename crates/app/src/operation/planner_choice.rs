@@ -154,6 +154,12 @@ pub fn check_world(world: &World, kind: OpType) -> Result<(), GenError> {
 pub struct JobPlanner {
     pub planner: Planner,
     pub wall_passes: Vec<crate::machining2d::WallPass>,
+    /// The source is a DXF sketch, of any kind (#7797 review): read here at
+    /// the source, because each kind resolves its sketch into its own slot.
+    pub sketch: bool,
+    /// A Boundary control differs from the identity (#7797 review): read
+    /// here, because the area context is consumed before the V2 arms.
+    pub boundary: bool,
 }
 
 impl JobPlanner {
@@ -166,7 +172,8 @@ impl JobPlanner {
         } else {
             Vec::new()
         };
-        Self { planner, wall_passes }
+        let sketch = !crate::sketch_model::source_profiles(world, &op.src).is_empty();
+        Self { planner, wall_passes, sketch, boundary: op.area.has_boundary_edits() }
     }
 
     /// The effective engine of the job.
