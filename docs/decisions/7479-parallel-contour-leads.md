@@ -287,6 +287,16 @@ separate PR.
   The link height bounds the radial distance of the tool axis, not its
   length along a tilted pose.
 
+**The lead on Rotary Contour's rings (#7508, merged to main beside this PR)**
+
+- On a part that is not a shape of revolution, Rotary Contour now runs
+  rings linked by radial ball drops. The lead hook runs after them as
+  after the wrap passes and proves each lead against the part itself;
+  pinned on the elliptical bar and the two-lobe cam
+  (`rotary_contour_non_round::lead::the_ring_leads_keep_the_ball_off_the_part`:
+  leads written, no blocking warning, every swept ball centre at least
+  the ball radius off the part).
+
 **The lead and a Rotary Parallel stepdown (#7660/#7831, not on main)**
 
 - Whichever of this PR and the Rotary Parallel stepdown merges second
