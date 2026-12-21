@@ -299,7 +299,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 });
                 hint(ui, "Auto: from cusp height and tool by the scallop law. Stated: developed spacing at the band's outermost radius");
                 super::rotary_page::leave_row(ui, u, stock_to_leave);
-                super::rotary_page::stepdown_rows(ui, u, stepdown, max_passes);
+                super::rotary_page::stepdown_rows(ui, u, stepdown, max_passes, super::rotary_page::FLOW_NEEDS);
                 super::rotary_flow_lean::link_style_row(ui, link_style);
                 super::rotary_flow_lean::lean_rows(ui, lead_deg, lag_deg, max_tilt_deg, *lateral_shift);
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
