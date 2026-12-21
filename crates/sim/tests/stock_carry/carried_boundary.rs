@@ -271,3 +271,18 @@ fn a_side_on_ray_never_reads_a_rising_helix_as_a_level_arc() {
     assert!(kept_from <= end + 1e-9, "the tool reaches Z' {end}, the material starts at {kept_from}");
     assert!(kept_from > end - 1e-3, "material starts at Z' {kept_from}, the exact end is {end}");
 }
+
+#[test]
+fn a_side_on_ray_that_touches_the_inner_circle_loses_its_whole_chord() {
+    // Half circle of radius 5, 1.7 mm flat end mill. The ray at X' 3.3 is
+    // tangent to the inner circle at its foot, where rounding can read the
+    // foot as inside the hole: the ring is judged on each side of the foot.
+    let mut stock = CarriedStock::Column(Body::on_floor(Dexel::block(-20.0, -20.0, 20.0, 20.0, 0.0, 1.0).expect("block"), -10.0));
+    let arc = [Move::new(MoveKind::Feed, p(0.0, -5.0, -5.0), p(0.0, 5.0, -5.0), Some(800.0)).with_arc(Point2::new(0.0, 0.0), true)];
+    stock.simulate(&[SimOp { moves: &arc, radius: 1.7, ball: false, cone: None, corner: None }]).expect("arc cut");
+    let side = CarryTurn::from_matrix([[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]], [0.0; 3]).expect("side turn");
+    let body = stock.carry_through(&side).expect("carry").into_body().expect("body");
+    let o = (6.7f64 * 6.7 - 3.3 * 3.3).sqrt();
+    let got = body.continuous_spans_at(3.3, 2.0).expect("an exact read");
+    assert!(near(Some(got.clone()), &[(-20.0, -o), (o, 20.0)]), "one chord at X' 3.3: {got:?}");
+}
