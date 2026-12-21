@@ -75,6 +75,8 @@ mod contour_dive_stock;
 mod contour_dive_carried;
 #[path = "operations/carried_stock_depths.rs"]
 mod carried_stock_depths;
+#[path = "operations/carried_stock_heights.rs"]
+mod carried_stock_heights;
 #[path = "operations/contour_picked_air_level.rs"]
 mod contour_picked_air_level;
 #[path = "operations/contour_entry_reach.rs"]

@@ -202,8 +202,16 @@ fn radial_context_by(
         None => axis::fit(&part).map_err(|e| e.to_string())?,
     };
     let part_rho = rho_max(&part, &ax).ok_or_else(|| "the model has no radius about its axis".to_string())?;
-    let stock = crate::model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
-        .and_then(|e| crate::model::world_facets(world, &e));
+    // #7976: the stock the setup stands on - the carried one where it takes
+    // one. A refused carry is named: its radius is not known, and the part's
+    // radius alone would let a rapid cylinder stand inside the bar.
+    let stock = crate::setup_stock::effective_stock_facets(world, setup);
+    if stock.is_none()
+        && crate::setup_stock::uses_carried_stock(world, setup)
+        && let Some(why) = crate::setup_stock::carry_refusal_for(world, setup)
+    {
+        return Err(why);
+    }
     let stock_rho = stock.as_deref().and_then(|s| rho_max(s, &ax)).filter(|r| *r > 0.0);
     Ok(RadialContext { axis: ax, part_rho, stock_rho })
 }
