@@ -26,6 +26,9 @@ use crate::verify::Mode;
 use super::tool_law as tk;
 use super::types::{Height, HeightReference, OpParams, OpType, RadialHeight, RadialSource, Tilt};
 
+mod section;
+pub use section::{shown_for, Section};
+
 /// The numbers that ride a retype: every kind stores them under the same
 /// name, so the draft rule is one carry, then the row's seed (M1.5.2's
 /// law, here since M5.0.2 - `crates/ui` used to hold this table).
@@ -773,7 +776,7 @@ fn seed_face(c: &Carried) -> OpParams {
         // is bridged in the air; cutting across is the user's choice.
         holes: Default::default(),
         tilt: c.tilt,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: Default::default(),
     }
 }
 
@@ -801,9 +804,8 @@ fn seed_contour(c: &Carried) -> OpParams {
         helix_radius: 1.0,
         // Turning-point blends are opt-in (M11.1 B), as on Face.
         blend_turns: false, blend_radius: None,
-        // Retract and re-enter: the transition every earlier contour
-        // posted; staying down is the user's pick on Lead in / Lead out.
-        links: crate::links::Links::PLANAR,
+        // #6548: a new Contour starts on level link Auto (a file that states none keeps Clearance).
+        links: crate::links::Links { level: crate::links::Link::Auto, ..crate::links::Links::PLANAR },
         tilt: c.tilt,
         chain_overrides: Vec::new(),
         finish: None,
@@ -916,7 +918,7 @@ fn seed_engrave(c: &Carried) -> OpParams {
         plunge_feed: c.plunge,
         climb: c.climb,
         tilt: c.tilt,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: Default::default(),
     }
 }
 
@@ -1016,24 +1018,15 @@ fn seed_trochoidal_slot(c: &Carried) -> OpParams {
         return_feed: c.feed * 2.0,
         plunge_feed: c.plunge,
         climb: c.climb,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: Default::default(),
     }
 }
 
-fn seed_trace(c: &Carried) -> OpParams {
-    OpParams::Trace {
-        clearance_z: c.clearance,
-        retract_z: None,
-        top_z: c.top,
-        bottom_z: c.bottom,
-        stepdown: c.stepdown,
-        feed: c.feed,
-        plunge_feed: c.plunge,
-        climb: c.climb,
-        tilt: c.tilt,
-        picks: crate::path_picks::PathPicks::default(),
-    }
-}
+// #6509 review: the Trace seed lives beside its edge-follow record (the
+// 400-line law).
+#[path = "kinds_trace.rs"]
+mod trace;
+use trace::seed_trace;
 
 fn seed_drill(c: &Carried) -> OpParams {
     OpParams::Drill {
@@ -1112,6 +1105,7 @@ fn seed_thread_mill(c: &Carried) -> OpParams {
         // #988: the #894 ride - equal passes, M3, right-hand-cut mill.
         passes: crate::machining2d::ThreadPasses::default(),
         break_through: None,
+        insert: None,
         picks: crate::path_picks::PathPicks::default(),
     }
 }
@@ -1128,6 +1122,9 @@ fn seed_probe(c: &Carried) -> OpParams {
         dir_y: ProbeDir::YPos,
         target: [0.0, 0.0, 0.0],
         radius: 10.0,
+        // #6144: no rectangle until one is named - a rectangular mode
+        // with no size is refused by name.
+        size: [0.0, 0.0],
         approach: 5.0,
         // #570: a search limit, not a destination - twice the 0.5 mm
         // tolerance below, so a face inside tolerance always trips well
@@ -1230,7 +1227,12 @@ fn seed_finish3d(c: &Carried) -> OpParams {
         stepdown: None,
         // #3362: the outside-in order every earlier finish cut.
         pass_start: crate::machining2d::PassStart::Auto,
+        // The tool stays on the setup's axis until a machinist asks.
+        holder_tilt: None,
         picks: crate::path_picks::PathPicks::default(),
+        // #5591: off - a well-roughed part needs no extra pass.
+        boundary_pass: false,
+        boundary_feed: None,
     }
 }
 
@@ -1511,6 +1513,7 @@ fn seed_threading(c: &Carried) -> OpParams {
         plunge_feed: c.plunge,
         infeed_plan: crate::turning::ThreadInfeed::default(),
         hand: crate::cl::ThreadHand::Right,
+        thread_spec: None,
         picks: crate::path_picks::PathPicks::default(),
     }
 }
@@ -1711,6 +1714,7 @@ fn seed_rotary_parallel(c: &Carried) -> OpParams {
         feed: c.feed,
         plunge_feed: c.plunge,
         climb: c.climb,
+        stock_to_leave: 0.0,
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 90.0,
@@ -1737,6 +1741,9 @@ fn seed_rotary_flow(c: &Carried) -> OpParams {
         climb: c.climb,
         link_style: crate::multiaxis::RotaryLinkStyle::Lift,
         lateral_shift: 0.0,
+        stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 90.0,
@@ -1841,123 +1848,6 @@ pub struct KindInfo {
     /// named sets in [`super::tool_law`]; never empty, and every
     /// `ToolKind` is claimed by some row (the law tests hold both).
     pub tool_kinds: &'static [ToolKind],
-}
-
-/// The catalog's taxonomy, as registry data (M6.2): the five sections
-/// the ROADMAP's Operation Catalog heads divide into, so the ribbon's
-/// family sections and the page's type combo quote the same table the
-/// tree and the sheet already read - no second truth. `Family` (the
-/// two machine kinds, M5.2 stage A) is derived, not stored: Turning is
-/// the lathe's work, the four mill sections are the mill's, and a
-/// mill-turn admits both.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Section {
-    Mill2D,
-    Mill3D,
-    Drilling,
-    MultiAxis,
-    Turning,
-    /// The plasma table's work (#670): the torch's 2D through-cuts.
-    Plasma,
-    /// The wire EDM's work (#532, #290): the wire's through-cuts.
-    WireEdm,
-    /// The sinker EDM's work (#541): an electrode burned down Z.
-    Sinker,
-    /// The waterjet's work (#1883): the abrasive jet's 2D through-cuts.
-    Waterjet,
-    /// The laser cutter's work (#4081): the beam's 2D through-cuts.
-    Laser,
-}
-
-impl Section {
-    /// The catalog's order, which is the ribbon's: the sections appear
-    /// left to right in exactly this sequence, each one's kinds in the
-    /// registry's own order (the row order is the product order).
-    pub const ORDER: [Section; 10] = [
-        Section::Mill2D,
-        Section::Mill3D,
-        Section::Drilling,
-        Section::MultiAxis,
-        Section::Turning,
-        Section::Plasma,
-        Section::WireEdm,
-        Section::Sinker,
-        Section::Waterjet,
-        Section::Laser,
-    ];
-
-    #[must_use]
-    pub fn label(self) -> &'static str {
-        match self {
-            Section::Mill2D => "Milling 2D",
-            Section::Mill3D => "Milling 3D",
-            Section::Drilling => "Drilling",
-            Section::MultiAxis => "Multi-axis",
-            Section::Turning => "Turning",
-            Section::Plasma => "Plasma",
-            Section::WireEdm => "Wire EDM",
-            Section::Sinker => "Sinker EDM",
-            Section::Waterjet => "Waterjet",
-            Section::Laser => "Laser",
-        }
-    }
-
-    /// Whose machine this section's kinds drive - the derivation that
-    /// replaces the stored `family` field (M6.2): one taxonomy column,
-    /// two read-outs, the command door and the ribbon cannot disagree.
-    #[must_use]
-    pub fn family(self) -> Family {
-        match self {
-            Section::Turning => Family::Turn,
-            Section::Plasma => Family::Plasma,
-            Section::WireEdm => Family::WireEdm,
-            Section::Sinker => Family::Sinker,
-            Section::Waterjet => Family::Waterjet,
-            Section::Laser => Family::Laser,
-            _ => Family::Mill,
-        }
-    }
-
-    /// The kinds in this section, as registry indices (product order
-    /// within the section). A surface that lists a section walks this,
-    /// never a hand-typed slice of `KindInfo::ALL`.
-    #[must_use]
-    pub fn kinds(self) -> Vec<usize> {
-        KindInfo::ALL
-            .iter()
-            .enumerate()
-            .filter(|(_, k)| k.section == self)
-            .map(|(i, _)| i)
-            .collect()
-    }
-
-    /// The kinds of this section a document mounted on `machine` may
-    /// create (M13.5 B): `kinds` filtered through [`KindInfo::admits`],
-    /// the command door's own word - so the ribbon's section lists
-    /// and the door cannot disagree about the lathe's Drill cell.
-    #[must_use]
-    pub fn kinds_for(self, machine: crate::machine::Kind) -> Vec<usize> {
-        self.kinds()
-            .into_iter()
-            .filter(|i| KindInfo::ALL.get(*i).is_some_and(|k| k.admits(machine)))
-            .collect()
-    }
-}
-
-/// The sections a machine kind can run, in catalog order: a section
-/// shows when any of its kinds is admitted by [`KindInfo::admits`] -
-/// the mill document's ribbon never shows a Turning section, a
-/// lathe's shows Drilling (the axial Drill, M13.5 A) and Turning, and
-/// a mill-turn shows all five. This is the hiding law's data (M6.2) -
-/// the ribbon's darkening (M3.2 E) is retired because cells for work
-/// the steel cannot spin should not be there to darken. The command
-/// door's `family_gate` reads the same per-kind word.
-#[must_use]
-pub fn shown_for(machine: crate::machine::Kind) -> Vec<Section> {
-    Section::ORDER
-        .into_iter()
-        .filter(|s| !s.kinds_for(machine).is_empty())
-        .collect()
 }
 
 /// The two machine families a document's `.mch` kind can belong to
@@ -2145,7 +2035,7 @@ impl KindInfo {
             mode: Mode::Cone,
             section: Section::Mill2D,
             seed: seed_chamfer2d,
-            tool_kinds: tk::CONE,
+            tool_kinds: tk::CHAMFER_2D,
         },
         KindInfo {
             ty: OpType::Circular,
@@ -2288,7 +2178,7 @@ impl KindInfo {
             mode: Mode::Envelope,
             section: Section::MultiAxis,
             seed: seed_swarf,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::SWARF,
         },
         KindInfo {
             ty: OpType::AdvancedSwarf,
@@ -2298,7 +2188,7 @@ impl KindInfo {
             mode: Mode::Envelope,
             section: Section::MultiAxis,
             seed: seed_advanced_swarf,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::SWARF,
         },
         KindInfo {
             ty: OpType::RotaryContour,
@@ -2584,7 +2474,7 @@ impl KindInfo {
             // the stylus path (`operation::probe_op`), the cutting
             // laws stand down the way they do for the centre-line ride.
             mode: Mode::Engrave,
-            section: Section::Drilling,
+            section: Section::Probing,
             seed: seed_probe,
             tool_kinds: tk::PROBE,
         },
@@ -2992,20 +2882,14 @@ impl OpType {
 /// for chips to clear, inside the roughing ladders' radius <= tool radius
 /// law), snapped to 0.01 mm. Called where an op is created from a seed
 /// with a known tool (the ribbon's quick-add); explicit params, saved
-/// files and retypes keep their own number.
+/// files and retypes keep their own number. #6953: bounds that never cross
+/// (a radius under the 0.01 snap takes the tool radius; no clamp panic).
 pub fn seed_helix_for_tool(params: &mut OpParams, tool_diameter: f64) {
+    let (OpParams::Pocket { helix_radius, .. } | OpParams::Adaptive2D { helix_radius, .. }
+    | OpParams::Offset2D { helix_radius, .. } | OpParams::Pocket3D { helix_radius, .. }) = params else { return };
     let r = tool_diameter * 0.5;
-    if !(r.is_finite() && r > 0.0) {
-        return;
-    }
-    let want = ((0.4 * r) * 100.0).round() / 100.0;
-    let want = want.clamp(0.01, r);
-    match params {
-        OpParams::Pocket { helix_radius, .. }
-        | OpParams::Adaptive2D { helix_radius, .. }
-        | OpParams::Offset2D { helix_radius, .. }
-        | OpParams::Pocket3D { helix_radius, .. } => *helix_radius = want,
-        _ => {}
+    if r.is_finite() && r > 0.0 {
+        *helix_radius = (((0.4 * r) * 100.0).round() / 100.0).max(0.01).min(r);
     }
 }
 

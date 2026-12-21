@@ -109,7 +109,7 @@ fn params_sanity_gates() {
     assert!(!bad.is_sane());
     // A depth range that runs upward is nonsense, refused at command
     // creation - not by the shape of the numbers but by their z's.
-    let up = OpParams::Trace { tilt: None,
+    let up = OpParams::Trace { tilt: None, edge: None,
         clearance_z: Height::fixed(5.0),
         retract_z: None,
         top_z: Height::fixed(-4.0),
@@ -202,6 +202,7 @@ fn stamp_follows_every_input() {
         hand: crate::cl::ThreadHand::Right,
         external,
         passes: crate::machining2d::ThreadPasses::default(),
+        insert: None,
         picks: Default::default(),
     };
     let mut hi = std::hash::DefaultHasher::new();
@@ -385,6 +386,7 @@ fn rotary_twins_stamp_apart_and_with_their_stepover() {
         max_tilt_deg: 90.0,
         stated_axis: None,
         picks: Default::default(),
+        stock_to_leave: 0.0,
     };
     let digest = |p: &OpParams| {
         let mut h = std::hash::DefaultHasher::new();
