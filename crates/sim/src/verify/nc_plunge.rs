@@ -22,6 +22,10 @@ pub struct PlungeTool {
     pub center_cutting: bool,
     /// The flute length, mm; `None` does not judge the depth.
     pub flute: Option<f64>,
+    /// True for a tool that opens or threads an existing hole (`Bore`,
+    /// `Reamer`, `Tap`, `Counterbore`, `ThreadMill`): only standing stock
+    /// at the tool's centre is a non-centre-cutting plunge.
+    pub center_only: bool,
 }
 
 /// What is wrong with one plunge.
@@ -52,6 +56,17 @@ pub struct PlungeChain {
 }
 
 impl PlungeChain {
+    /// The XY axis of the current straight hole, if one is open.
+    #[must_use]
+    pub fn xy(&self) -> Option<Point2> {
+        self.xy
+    }
+
+    /// Seed the hole's standing surface if it has not been recorded yet.
+    pub fn seed_top(&mut self, top: f64) {
+        self.top.get_or_insert(top);
+    }
+
     /// Take the next move of the program. `true`: it is a straight feed
     /// down, to judge with [`Self::judge`] if it meets stock.
     pub fn step(&mut self, m: &Move, tol: f64) -> bool {
@@ -81,13 +96,18 @@ impl PlungeChain {
     }
 }
 
-/// The highest stock that the plunge `m` takes under the cutter's disc, or
-/// `None` when it takes none deeper than `tol`.
-pub(super) fn plunge_top(dex: &Dexel, m: &Move, cutter: &Cutter, tol: f64) -> Option<f64> {
+/// The highest stock that the plunge `m` takes under the cutter's disc (or
+/// at its centre alone when `center_only`), or `None` when it takes none
+/// deeper than `tol`.
+pub(super) fn plunge_top(dex: &Dexel, m: &Move, cutter: &Cutter, center_only: bool, tol: f64) -> Option<f64> {
+    let (q, z) = (Point2::new(m.to.x, m.to.y), m.to.z);
+    if center_only {
+        let top = dex.col(q).map(|k| dex.top_at(k))?;
+        return (top.is_nan() || top - z > tol).then_some(top);
+    }
     // The rapid probe's disc: a wall that the tool already cut is not stock.
     let d = (cutter.radius - tol.max(dex.cell * 0.25)).max(0.0);
     let rr = d + dex.cell * 0.5;
-    let (q, z) = (Point2::new(m.to.x, m.to.y), m.to.z);
     if window_clear(dex, q.x, q.y, q.x, q.y, rr, z, tol) {
         return None;
     }
@@ -160,7 +180,7 @@ mod tests {
         let section = StockRapidSection {
             op: SimOp { moves, radius: 2.0, ball: false, cone: None, corner: None },
             cutter: Cutter::flat(&geom),
-            plunge: Some(PlungeTool { center_cutting, flute: Some(FLUTE) }),
+            plunge: Some(PlungeTool { center_cutting, flute: Some(FLUTE), center_only: false }),
         };
         let out = simulate_and_check_rapids(&mut dex, &[section], 0.02, 1e-6).expect("sim");
         out.into_iter().flat_map(|(_, w)| w).collect()
@@ -222,8 +242,42 @@ mod tests {
     #[test]
     fn a_surface_that_no_number_reads_is_judged_from_the_start_of_the_move() {
         let m = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 20.0), Point3::new(0.0, 0.0, 1.0), Some(300.0));
-        let tool = PlungeTool { center_cutting: true, flute: Some(FLUTE) };
+        let tool = PlungeTool { center_cutting: true, flute: Some(FLUTE), center_only: false };
         let faults: Vec<_> = PlungeChain::default().judge(&m, f64::NAN, &tool, 0.02).collect();
         assert_eq!(faults, vec![PlungeFault::DeeperThanFlute { depth_mm: 19.0, flute_mm: FLUTE }]);
+    }
+
+    #[test]
+    fn a_center_only_tool_passes_an_existing_hole_and_fails_solid_stock() {
+        let geom = |r: f64| ToolGeom {
+            radius: r,
+            nose_radius: 0.0,
+            flute_len: FLUTE,
+            shank_radius: r,
+            shank_len: 20.0,
+            holder_radius: 10.0,
+            holder_len: 30.0,
+        };
+        let mut dex = Dexel::block(-10.0, -10.0, 10.0, 10.0, 20.0, 0.25).expect("block");
+        let drill = path(&[(false, 0.0, 25.0), (true, 0.0, 5.0), (false, 0.0, 25.0)]);
+        let bore = path(&[(false, 0.0, 25.0), (true, 0.0, 6.0)]);
+        let sections = [
+            StockRapidSection {
+                op: SimOp { moves: &drill, radius: 4.75, ball: false, cone: None, corner: None },
+                cutter: Cutter::flat(&geom(4.75)),
+                plunge: None,
+            },
+            StockRapidSection {
+                op: SimOp { moves: &bore, radius: 5.0, ball: false, cone: None, corner: None },
+                cutter: Cutter::flat(&geom(5.0)),
+                plunge: Some(PlungeTool { center_cutting: false, flute: None, center_only: true }),
+            },
+        ];
+        let out = simulate_and_check_rapids(&mut dex, &sections, 0.02, 1e-6).expect("sim");
+        assert!(out.is_empty(), "{out:?}");
+
+        let mut solid = Dexel::block(-10.0, -10.0, 10.0, 10.0, 20.0, 0.25).expect("block");
+        let out = simulate_and_check_rapids(&mut solid, &sections[1..], 0.02, 1e-6).expect("sim");
+        assert_eq!(out, vec![(0, vec![Warning::CenterCutPlunge { at: 1 }])]);
     }
 }

@@ -241,14 +241,17 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
                 entry.unread(*line);
             } else if entry.step(&mv) {
                 let plunge = Plunge { mv: &mv, line: *line, r, z: [z0, z1] };
-                let mut takes = entry.surface(&stock, &plunge);
-                if matches!(takes, Ok(Some(_))) && !pending.is_empty() {
-                    if let Err(e) = cut(&mut stock, &mut pending, r, tool.ball) {
-                        return report.not_judged(CHECK, &format!("line {line}: the stock engine refuses a move: {e}; later moves are not judged"));
+                if entry.needs_surface() {
+                    let mut takes = entry.surface(&stock, &plunge);
+                    if matches!(takes, Ok(Some(_))) && !pending.is_empty() {
+                        if let Err(e) = cut(&mut stock, &mut pending, r, tool.ball) {
+                            return report.not_judged(CHECK, &format!("line {line}: the stock engine refuses a move: {e}; later moves are not judged"));
+                        }
+                        takes = entry.surface(&stock, &plunge);
                     }
-                    takes = entry.surface(&stock, &plunge);
+                    entry.start_hole(&plunge, takes, report);
                 }
-                entry.judge(&plunge, takes, report);
+                entry.judge(&plunge, cell, report);
             }
             if mv.kind == MoveKind::Rapid {
                 rapids += 1;

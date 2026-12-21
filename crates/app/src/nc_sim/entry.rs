@@ -25,10 +25,13 @@ pub(super) fn stock_sections<'a>(planned: &'a [Planned], sections: &[Section<'_>
     planned
         .iter()
         .zip(sections)
-        .map(|(p, s)| StockRapidSection {
-            op: SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner },
-            cutter: checks::judged_cutter(s.tool),
-            plunge: Some(PlungeTool { center_cutting: s.tool.tool.center_cutting, flute: flute(s.tool) }),
+        .map(|(p, s)| {
+            let flute = flute(s.tool);
+            StockRapidSection {
+                op: SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner },
+                cutter: checks::judged_cutter(s.tool),
+                plunge: Some(PlungeTool { center_cutting: s.tool.tool.center_cutting, flute, center_only: flute.is_none() }),
+            }
         })
         .collect()
 }

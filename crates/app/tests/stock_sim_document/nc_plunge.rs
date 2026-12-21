@@ -75,3 +75,31 @@ fn nc_plunge_depth_that_is_not_judged_is_said() {
     assert!(says(&report(body, |t| t.kind = camcraft_app::tools::ToolKind::Bore)));
     assert!(!says(&report(body, |_| ())));
 }
+
+#[test]
+fn nc_boring_bar_in_a_pre_drilled_hole_is_clean_and_in_solid_stock_fails() {
+    let mut drill = tool("DR-0600");
+    drill.diameter = 9.5;
+    drill.shank_d = 9.5;
+    drill.flute_len = 30.0;
+    let mut bore = tool(TOOL);
+    bore.kind = camcraft_app::tools::ToolKind::Bore;
+    bore.diameter = 10.0;
+    bore.shank_d = 10.0;
+    bore.flute_len = 30.0;
+    bore.center_cutting = false;
+    let opts = NcSimOptions {
+        target: Some(Vec::new()),
+        tool_map: vec![(1, "DR-95".into()), (2, "BORE-10".into())],
+        library: vec![LibraryTool::bare("DR-95", drill), LibraryTool::bare("BORE-10", bore)],
+        ..Default::default()
+    };
+    let bored = "G21 G17 G90 G94 G54\nT1 M6\nS3000 M3\nG0 X0 Y0 Z25\nG1 Z5 F300\nG0 Z25\nT2 M6\nS1200 M3\nG0 X0 Y0 Z25\nG1 Z6 F150\nG0 Z25\nM30";
+    let r = run(&world(), bored, &opts).expect("simulates");
+    assert!(r.findings.is_empty(), "{:?}", r.findings);
+
+    let solid = "G21 G17 G90 G94 G54\nT2 M6\nS1200 M3\nG0 X0 Y0 Z25\nG1 Z6 F150\nG0 Z25\nM30";
+    let r = run(&world(), solid, &opts).expect("simulates");
+    assert_eq!(r.findings.len(), 1, "{:?}", r.findings);
+    assert_eq!((r.findings[0].line, r.findings[0].kind), (5, NcFindingKind::Plunge), "{:?}", r.findings);
+}

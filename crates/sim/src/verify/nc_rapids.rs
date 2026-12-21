@@ -88,15 +88,17 @@ pub fn simulate_and_check_rapids(
         for (i, m) in moves.iter().enumerate() {
             if let Some(tool) = &section.plunge
                 && chain.step(m, tol)
-                && nc_plunge::plunge_top(dex, m, &section.cutter, tol).is_some()
+                && let Some(mut top) = nc_plunge::plunge_top(dex, m, &section.cutter, tool.center_only, tol)
             {
                 if pending_start < i {
                     cut(dex, section, &moves[pending_start..i], chord_tol);
                     pending_start = i;
+                    let Some(exact) = nc_plunge::plunge_top(dex, m, &section.cutter, tool.center_only, tol) else {
+                        continue;
+                    };
+                    top = exact;
                 }
-                if let Some(top) = nc_plunge::plunge_top(dex, m, &section.cutter, tol) {
-                    warns.extend(nc_plunge::faults(&mut chain, m, i, top, tool, tol));
-                }
+                warns.extend(nc_plunge::faults(&mut chain, m, i, top, tool, tol));
             }
             if m.kind != MoveKind::Rapid {
                 continue;
