@@ -127,6 +127,7 @@ fn a_pilot_on_the_wall_is_steel_on_the_part_not_a_gouge() {
     // the wall, and it presses GAP into it.
     let (wall, h) = (block(), 1.5);
     let pilot_r = rho(&t, h);
-    assert_eq!(solid_hits(&ride(pilot_r - GAP, h), &wall, &c, &LAW), vec![Warning::ShankHit { at: 0, part: true }]);
+    let w = solid_hits(&ride(pilot_r - GAP, h), &wall, &c, &LAW);
+    assert!(matches!(w.as_slice(), [Warning::ShankHit { at: 0, part: true, .. }]), "{w:?}");
     assert!(solid_hits(&ride(pilot_r + GAP, h), &wall, &c, &LAW).is_empty(), "a pilot clear of the wall");
 }

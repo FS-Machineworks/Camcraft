@@ -85,7 +85,7 @@ impl Outline {
                 AtomShape::Frustum { r0, r1 } => Prof::Frus { r0, k: (r1 - r0) / h },
                 AtomShape::Zone { zc, rc, rad } => Prof::Zone { rc, sc: zc - a.z0, rad },
             };
-            v.push(Atom { z0: a.z0, z1: a.z1, prof, cap: false });
+            v.push(Atom { z0: a.z0, z1: a.z1, prof, cap: false, seat: false });
         }
         (!v.is_empty()).then_some(v)
     }

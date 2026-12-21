@@ -7,6 +7,7 @@ mod common;
 
 mod entry_approach;
 mod entry_arc;
+mod contour_stay_down_closed;
 mod entry_ramp_angle;
 mod equal_steps;
 mod feed_start;
@@ -16,6 +17,7 @@ mod level_links;
 mod offset_picks;
 mod pass_start_engagement;
 mod pass_start_levels;
+mod pocket_island_levels;
 mod refusal_ghost;
 mod no_room_dive;
 mod stand_in_dive;

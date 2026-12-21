@@ -37,10 +37,15 @@ use super::axis::Axis;
 use super::retip::tip_of;
 use super::rotary_flow_frame::{cyl_of, station, station_radial, turn_radius};
 use super::rotary_flow_unwrap::{Basis, TAU};
-use super::tilt::{AxisControl, command_axis};
+use super::tilt::AxisControl;
 
 mod exit;
 mod finish;
+mod keep;
+mod lead;
+mod pose;
+
+pub(super) use lead::{LeadRead, Rise};
 
 /// Chord cap of one cylinder index (`rotary_links`' own clamp).
 const INDEX_CHORDS: usize = 8192;
@@ -65,6 +70,10 @@ pub(super) struct Emitter<'a> {
     /// The planning kind its refusals name (#6461): Rotary Flow unless
     /// [`named`](Self::named) says otherwise.
     kind: &'static str,
+    keep: Option<&'a super::rotary_keepout::Keepout>,
+    /// #7342 (`pose`): a one-rotary machine's lean, and the next pass.
+    about: bool,
+    aim: pose::Aim,
 }
 
 impl<'a> Emitter<'a> {
@@ -90,6 +99,9 @@ impl<'a> Emitter<'a> {
             builder: None,
             held: None,
             kind: "Rotary Flow",
+            keep: None,
+            about: false,
+            aim: pose::Aim::default(),
         }
     }
 
@@ -120,8 +132,7 @@ impl<'a> Emitter<'a> {
         if !(l.is_finite() && l > 1e-12) {
             return Ok(n3); // nowhere to lead: hold the radial
         }
-        let a =
-            command_axis(n, Point3::new(t.x / l, t.y / l, t.z / l), self.c).ok_or_else(|| {
+        let a = self.lean(n, Point3::new(t.x / l, t.y / l, t.z / l)).ok_or_else(|| {
                 GenError::invalid_at(
                     format!(
                         "{}: the lean law cannot frame a pose at this station - the axis \
@@ -132,12 +143,6 @@ impl<'a> Emitter<'a> {
                 )
             })?;
         Ok([a.x, a.y, a.z])
-    }
-
-    /// The same emitter, its refusals naming `kind` (#6461).
-    pub(super) fn named(mut self, kind: &'static str) -> Self {
-        self.kind = kind;
-        self
     }
 
     /// A rapid's pose: the radial at its own ball center, held where
@@ -157,6 +162,12 @@ impl<'a> Emitter<'a> {
     /// first cut - the pose-stating record first, then the plunge
     /// into the first station along its own radial.
     pub(super) fn open(&mut self, first: Point3) -> Result<(), GenError> {
+        self.open_above(first)?;
+        self.plunge_from(self.clear, first)
+    }
+
+    /// The opening's rapid alone: the clearance pose over `first`.
+    pub(super) fn open_above(&mut self, first: Point3) -> Result<(), GenError> {
         let (v, th, _) = cyl_of(self.ax, self.basis, first);
         let top = station(self.ax, self.basis, th, v, self.clear);
         let Some(rad) = station_radial(self.ax, self.basis, top) else {
@@ -174,7 +185,7 @@ impl<'a> Emitter<'a> {
         b.push(MoveKind::Rapid, t0, None);
         self.builder = Some(b);
         self.held = Some(rad);
-        self.plunge_from(self.clear, first)
+        Ok(())
     }
 
     /// Plunge from the `cyl` cylinder above `into`, along `into`'s
@@ -182,7 +193,8 @@ impl<'a> Emitter<'a> {
     fn plunge_from(&mut self, cyl: f64, into: Point3) -> Result<(), GenError> {
         let (v, th, _) = cyl_of(self.ax, self.basis, into);
         let above = station(self.ax, self.basis, th, v, cyl);
-        let pose = self.cut_pose(into, into - above)?;
+        self.kept(above, into)?;
+        let pose = self.entry_pose(above, into)?; // #7342: turned in the air
         let tip = tip_of(into, Some(pose), self.r);
         let feed = self.plunge_feed;
         {
@@ -203,6 +215,7 @@ impl<'a> Emitter<'a> {
                 self.kind
             )));
         }
+        self.read_turn(centers)?;
         self.chords(centers)
     }
 
@@ -323,7 +336,8 @@ impl<'a> Emitter<'a> {
     pub(super) fn retract(&mut self, last: Point3, cyl: f64) -> Result<(), GenError> {
         let (v, th, _) = cyl_of(self.ax, self.basis, last);
         let top = station(self.ax, self.basis, th, v, cyl);
-        let pose = self.cut_pose(top, top - last)?;
+        self.kept(last, top)?;
+        let pose = self.exit_pose(top, last)?; // #7342: the last cut pose, held
         let tip = tip_of(top, Some(pose), self.r);
         let feed = self.feed;
         {
@@ -340,13 +354,19 @@ impl<'a> Emitter<'a> {
     /// short way round, chorded at `ARC_FIT_TOL`), then the plunge
     /// into `next` along its own radial.
     pub(super) fn link(&mut self, last: Point3, next: Point3, cyl: f64) -> Result<(), GenError> {
+        self.index(last, next, cyl)?;
+        self.plunge_from(cyl, next)
+    }
+
+    /// The link's index alone: onto the `cyl` cylinder over `next`.
+    pub(super) fn index(&mut self, last: Point3, next: Point3, cyl: f64) -> Result<(), GenError> {
         let (v0, th0, _) = cyl_of(self.ax, self.basis, last);
         let (v1, th1, _) = cyl_of(self.ax, self.basis, next);
         let dphi = (th1 - th0 + PI).rem_euclid(TAU) - PI;
         // The index turns the centre on its own circle: `hypot(cyl, d)`
         // about the axis once the frame is shifted (#6037).
         let turn = turn_radius(self.basis, cyl);
-        let cap = 2.0 * (1.0 - (ARC_FIT_TOL / turn).min(2.0)).clamp(-1.0, 1.0).acos();
+        let cap = 2.0 * crate::det_trig::acos(1.0 - (ARC_FIT_TOL / turn).min(2.0));
         let n = if cap > 1e-12 {
             (dphi.abs() / cap).ceil() as usize
         } else {
@@ -363,6 +383,7 @@ impl<'a> Emitter<'a> {
                 station(self.ax, self.basis, ph, x, cyl)
             };
             if to != at {
+                self.kept(at, to)?;
                 let pose = self.air_pose(to);
                 let tip = tip_of(to, pose, self.r);
                 {
@@ -374,6 +395,6 @@ impl<'a> Emitter<'a> {
                 at = to;
             }
         }
-        self.plunge_from(cyl, next)
+        Ok(())
     }
 }

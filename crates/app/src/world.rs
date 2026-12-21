@@ -5,7 +5,9 @@
 //! below comes from reading the vendored flecs C source (MIT), #379.
 
 use flecs_ecs::core::ecs_os_api;
-use flecs_ecs::prelude::World;
+/// ECS types a reader names through this crate: the #6442 refusal field
+/// reads an operation's state without naming a vendor path in the UI tree.
+pub use flecs_ecs::{core::EntityViewGet, prelude::{Entity, World}};
 use std::sync::Once;
 
 use crate::schema;
@@ -21,6 +23,19 @@ pub fn new_world() -> World {
     let world = World::new();
     schema::register_schema(&world);
     world
+}
+
+/// The blank document (#6880): a fresh [`new_world`], so every document
+/// singleton (units, machine, post, post options, program info, active
+/// setup, work offset, component table, material, ribbon pins, and any
+/// added later) is at its default by construction, never by a list kept
+/// by hand. Nothing carries over: the user's theme and colour vision live
+/// in the session (`app::prefs::SessionPrefs`, #6893), not in a world.
+/// The UI's New and MCP's `new_document` call this one function; the
+/// caller drops the old world and its history.
+#[must_use]
+pub fn blank_document() -> World {
+    new_world()
 }
 
 /// Drop every kept answer that names a released mesh: the model bounds
