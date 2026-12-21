@@ -1,11 +1,12 @@
-//! The file mirror of the rotary twins' pass lead (#7479): Rotary
-//! Parallel's and Rotary Contour's `pass_lead` key. Additive: the key is
-//! written only when a lead is set, so an absent key is the lead off, and
-//! every older file loads, and resaves, unchanged (no version step, the
-//! serde-default law). The kind name is the 2D Contour's (`LeadDto`'s
-//! `tangential`); a kind the rotary law does not plan is refused at
-//! parse by its name. Off has no spelling of its own: it is the absent
-//! key (an MCP patch clears it with `null`).
+//! The file mirror of `multiaxis::RotaryLead`: the `pass_lead` key of
+//! Rotary Guided (#6762), Rotary Parallel and Rotary Contour (#7479) -
+//! one type for the three kinds. Additive: the key is written only when
+//! a lead is set, so an absent key is the lead off, and every older file
+//! loads, and resaves, unchanged (no version step, the serde-default
+//! law). The kind name is the 2D Contour's (`LeadDto`'s `tangential`); a
+//! kind the rotary law does not plan is refused at parse by its name.
+//! Off has no spelling of its own: it is the absent key (an MCP patch
+//! clears it with `null`).
 //! Provenance: our own file format (`project/mod.rs`); the names are ours.
 
 use super::*;
@@ -29,12 +30,11 @@ impl RotaryLeadDto {
         }
     }
 
-    /// The lead the key states: absent is off.
+    /// The lead the key states.
     #[must_use]
-    pub fn lead(key: Option<Self>) -> RotaryLead {
-        match key {
-            None => RotaryLead::None,
-            Some(RotaryLeadDto::Tangential { radius }) => RotaryLead::Tangential { radius },
+    pub fn lead(self) -> RotaryLead {
+        match self {
+            RotaryLeadDto::Tangential { radius } => RotaryLead::Tangential { radius },
         }
     }
 }

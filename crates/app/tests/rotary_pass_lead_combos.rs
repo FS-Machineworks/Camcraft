@@ -25,7 +25,9 @@ use camcraft_app::geometry::Triangle;
 use camcraft_app::model;
 use camcraft_app::multiaxis::RotaryLead;
 use camcraft_app::operation::{self, DoNotTouch, FeatureSel, GeoSel, OpParams};
+use camcraft_app::project;
 use camcraft_app::tools::{catalog, Tool};
+use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
 use common::rotary_bar::{world_for, Kind};
@@ -100,4 +102,31 @@ fn a_tool_that_is_not_centre_cutting_is_refused_with_the_lead_as_without_it() {
     let on = run_with(&world, "NC").expect_err("the guard refuses the led program");
     assert!(on.contains("the tool is not centre-cutting"), "{on}");
     assert_eq!(on, off, "the lead changes nothing the guard reads");
+}
+
+/// The review of 015c1c653b (SHOULD-FIX 3): Rotary Guided, Rotary
+/// Parallel and Rotary Contour write their lead through one
+/// `RotaryLeadDto`, with the same bytes Guided wrote before, and each
+/// resave is byte-identical.
+#[test]
+fn one_lead_key_is_written_alike_by_guided_parallel_and_contour() {
+    for (kind, key) in [(Kind::Guided, "rotary_guided"), (Kind::Parallel, "rotary_parallel"), (Kind::Contour, "rotary_contour")] {
+        let world = world_for(kind);
+        let e = model::find_by_name(&world, "OP").expect("op");
+        let mut params = model::operation_of(&world, &e).expect("operation").params.clone();
+        match &mut params {
+            OpParams::RotaryGuided { pass_lead, .. } | OpParams::RotaryParallel { pass_lead, .. } | OpParams::RotaryContour { pass_lead, .. } => {
+                *pass_lead = RotaryLead::Tangential { radius: 2.25 };
+            }
+            other => panic!("{key}: {other:?}"),
+        }
+        History::default().execute(&world, EditOperationParams::new(&world, "OP", params).expect("edit"));
+        let saved = project::save_text(&world).expect("save");
+        let doc: serde_json::Value = serde_json::from_str(&saved).expect("json");
+        let op = doc["entities"].as_array().expect("entities").iter().find(|x| x["name"] == "OP").expect("the op");
+        assert_eq!(op["operation"]["params"][key]["pass_lead"].to_string(), r#"{"tangential":{"radius":2.25}}"#, "{key}");
+        let again = new_world();
+        project::open(&again, &saved).expect("reopen");
+        assert_eq!(project::save_text(&again).expect("resave"), saved, "{key}: the resave is byte-identical");
+    }
 }
