@@ -10,6 +10,9 @@
 //!   allowance.
 //! - A tool that is not centre-cutting is refused by the centre-cutting
 //!   guard with the lead on exactly as with it off.
+//! - With a stepdown (#7470, #7471), read from the project file: a kind
+//!   that has both refuses the pair by name; a kind that has one of the
+//!   two keeps only that one.
 //!
 //! Gate map (#7479): covers app::operation (generate, rotary_pass_lead),
 //! motion::multiaxis::rotary_lead_posed, sim::verify (avoid).
@@ -128,5 +131,48 @@ fn one_lead_key_is_written_alike_by_guided_parallel_and_contour() {
         let again = new_world();
         project::open(&again, &saved).expect("reopen");
         assert_eq!(project::save_text(&again).expect("resave"), saved, "{key}: the resave is byte-identical");
+    }
+}
+
+/// The lead beside a stepdown, both keys read from the project file, on
+/// every rotary kind of the bar. A lead's arc is proven against the part,
+/// not against the stock the levels above left, so a kind that keeps both
+/// keys must refuse the pair by name (Rotary Guided, #7953). A kind that
+/// keeps one of them generates that one alone: Rotary Parallel and Rotary
+/// Contour have no stepdown, Rotary Flow has no lead field. The day a kind
+/// gains its second key without the refusal, this goes red.
+#[test]
+fn a_lead_and_a_stepdown_in_the_file_are_never_both_cut() {
+    let kinds = [
+        (Kind::Guided, "rotary_guided", (true, true)),
+        (Kind::Parallel, "rotary_parallel", (true, false)),
+        (Kind::Contour, "rotary_contour", (true, false)),
+        (Kind::Flow, "rotary_flow", (false, true)),
+    ];
+    for (kind, key, keeps) in kinds {
+        let saved = project::save_text(&world_for(kind)).expect("save");
+        let mut doc: serde_json::Value = serde_json::from_str(&saved).expect("json");
+        let ops = doc["entities"].as_array_mut().expect("entities");
+        let op = ops.iter_mut().find(|x| x["name"] == "OP").expect("the op");
+        let params = &mut op["operation"]["params"][key];
+        assert!(params.is_object(), "{key}: the op's params");
+        params["pass_lead"] = serde_json::json!({"tangential": {"radius": 1.0}});
+        params["stepdown"] = serde_json::json!(0.5);
+        let world = new_world();
+        project::open(&world, &doc.to_string()).expect("the file reads");
+
+        let again: serde_json::Value = serde_json::from_str(&project::save_text(&world).expect("resave")).expect("json");
+        let op = again["entities"].as_array().expect("entities").iter().find(|x| x["name"] == "OP").expect("the op");
+        let params = &op["operation"]["params"][key];
+        let kept = (params["pass_lead"].is_object(), params["stepdown"].is_number());
+        let ran = run_with(&world, "BN-0600");
+        if kept == (true, true) {
+            let why = ran.expect_err("a lead with a stepdown is refused");
+            assert!(why.contains("stepdown") && why.contains("tangential lead"), "{key}: refused by name: {why}");
+        } else {
+            let path = ran.unwrap_or_else(|e| panic!("{key}: the one option generates: {e}"));
+            assert_eq!(path.notes.iter().any(|n| n.contains("tangential leads of 1.000 mm")), kept.0, "{key}: {:?}", path.notes);
+        }
+        assert_eq!(kept, keeps, "{key}: (lead, stepdown) kept by the file");
     }
 }
