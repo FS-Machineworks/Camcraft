@@ -25,6 +25,6 @@ pub fn rotary_flow_over(
     p: &RotaryFlowParams<'_>,
     c: &AxisControl,
 ) -> Result<Toolpath, GenError> {
-    flow_core(chains, facets, stock, ax, p, c, None)?
+    flow_core(chains, facets, stock, ax, p, c, None, None)?
         .ok_or_else(|| GenError::Empty("Rotary Flow planned no moves - no band survived the picks".into()))
 }
