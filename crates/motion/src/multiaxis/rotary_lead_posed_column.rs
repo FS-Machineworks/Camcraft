@@ -178,6 +178,7 @@ impl Plan<'_> {
                 for &(span, rad, what) in &sp {
                     let pad = (r + span.0.abs().max(span.1.abs())) * drift;
                     let need = rad - TOUCH + pad;
+                    // The join's own stretch, read under the same held pose `up` as the piece.
                     let at_join = sheet(join, join, up, span);
                     let near = (c0 == join || c1 == join).then_some((&at_join, pad));
                     if let Some(got) = short(&sheet(a, b, up, span), self.model, need, near) {

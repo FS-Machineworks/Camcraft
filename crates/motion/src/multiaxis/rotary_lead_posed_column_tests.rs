@@ -208,6 +208,15 @@ fn a_plunge_that_turns_the_pose_is_read_through_the_blend() {
     let speck = [Triangle::new(at, add(at, p3(0.0, 0.01, 0.0)), add(at, p3(0.0, 0.0, 0.01)))];
     let got = run(&speck);
     assert!(got.notes.iter().any(|n| n.contains("pass 1 keeps its plunge") && n.contains("the tool's ")), "{:?}", got.notes);
+    // The blend is cut fine enough that its charge stays near the chord
+    // tolerance: the same speck moved 1.5 mm to the side of the blend's
+    // middle axis (0.5 mm outside the flute) leaves the lead written. Read
+    // in one piece, the charge would be the whole turn times the column's
+    // height and refuse it.
+    let side = add(at, p3(0.0, 1.5, 0.0));
+    let beside = [Triangle::new(side, add(side, p3(0.0, 0.01, 0.0)), add(side, p3(0.0, 0.0, 0.01)))];
+    let got = run(&beside);
+    assert!(got.notes.iter().any(|n| n.contains("1 lead-ins and 1 lead-outs written")), "a lead clear of the speck is written: {:?}", got.notes);
 }
 
 fn boxed(f: &[Triangle]) -> Vec<[f64; 6]> {
