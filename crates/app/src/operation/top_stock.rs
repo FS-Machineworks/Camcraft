@@ -6,6 +6,9 @@ use super::drill_prior::PriorCell;
 use super::{GenError, Loop, Point2, Region, Triangle, Z_TOL};
 use crate::cl::Toolpath;
 use crate::stock_sim::Columns;
+mod level_stock;
+pub(super) use level_stock::LevelStock;
+pub use level_stock::AIR_PASS_NOTE;
 #[cfg(test)]
 use crate::stock_sim::Dexel;
 
@@ -133,7 +136,7 @@ fn law_pad(cell: f64) -> f64 {
 
 /// The tool's disc at `q` as a region (32 chords, circumscribed so it
 /// never reads less than the disc).
-fn disc(q: Point2, r: f64) -> Option<Region> {
+pub(super) fn disc(q: Point2, r: f64) -> Option<Region> {
     if !(r.is_finite() && r > 0.0) {
         return None;
     }
@@ -184,7 +187,7 @@ pub(super) fn carried_note(path: &mut Toolpath, top: Option<f64>, material_top: 
 /// The declared stock's highest surface over this region, not the global box
 /// top: a tall feature elsewhere must not warn for a low local patch. Vertical
 /// facets have no projected area; the caps meeting them supply the same height.
-fn raw_top(region: &Region, stock: &[Triangle]) -> Result<Option<f64>, GenError> {
+pub(super) fn raw_top(region: &Region, stock: &[Triangle]) -> Result<Option<f64>, GenError> {
     let mut top: Option<f64> = None;
     for t in stock {
         let (u, v) = (t.b - t.a, t.c - t.a);
