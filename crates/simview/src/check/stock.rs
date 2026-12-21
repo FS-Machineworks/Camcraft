@@ -171,6 +171,8 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
     let mut posed_cut = false;
     let mut entry = Entry::default();
     for s in &program.sections {
+        // #7967: also the moves that this check skips, and the sections that it leaves out.
+        s.lines.iter().zip(&s.blind).filter(|(_, blind)| **blind).for_each(|(line, _)| entry.blind(*line));
         let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
         entry.arrive((first, last));
         let Some(shift) = base.and_then(|b| super::frames::shift(b, (s.offset, s.origin))) else {
@@ -212,8 +214,9 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
         }
         let mut pending: Vec<Move> = Vec::new();
         entry.section(t_no, &tool);
-        for ((mv, line), skip) in s.moves.iter().zip(&s.lines).zip(&s.skip) {
+        for (((mv, line), skip), blind) in s.moves.iter().zip(&s.lines).zip(&s.skip).zip(&s.blind) {
             if *skip {
+                entry.unread();
                 continue;
             }
             let mv = shifted(mv, shift);
@@ -238,7 +241,9 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
                 hit = probe(&stock);
             }
             // #7967: the plunge law reads the stock from above, so a posed cut before it stops it.
-            if mv.axis.is_some() || posed_cut {
+            if *blind {
+                entry.unread();
+            } else if mv.axis.is_some() || posed_cut {
                 entry.posed(&mv, *line);
             } else if entry.step(&mv) {
                 let plunge = Plunge { mv: &mv, line: *line, r, z: [z0, z1] };

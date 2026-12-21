@@ -8,6 +8,7 @@ pub mod args;
 mod entry;
 mod fixtures;
 pub mod frames;
+mod height;
 pub mod inputs;
 mod limits;
 mod mechanical;

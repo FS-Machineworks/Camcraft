@@ -151,3 +151,73 @@ fn check_entry_does_not_pass_a_plunge_under_the_probe_resolution() {
     assert!(out.contains("stock probe resolution"), "{out}");
     assert!(!out.contains("PASS        entry"), "{out}");
 }
+
+/// A program with no `--wcs` and no `--start`. `body` starts on line 6.
+fn run_bare(name: &str, body: &str, stock: &str, tools: &str) -> (Option<i32>, String) {
+    let nc = tmp(&format!("entry-{name}.nc"), &format!("G21\nG90 G17 G94 G54 G40 G49 G80\nT1 M6\nG43 H1\nS8000 M3\n{body}G0 Z30.\nM5\nM30\n"));
+    let o = check(&[&nc, "--dialect", "fanuc", "--stock", stock, "--tools", tools]);
+    (o.status.code(), text(&o))
+}
+
+/// A stock with the work zero at its bottom.
+const BOTTOM_ZERO: &str = "-40,-20,0,40,20,20";
+const NO_CENTRE: &str = "T1=10:flute=30:holder=40x50:no-center-cut";
+const BLIND: &str = "a feed along Z starts at a height that this run does not know";
+
+fn assert_blind(name: &str, out: &str, line: usize) {
+    assert!(out.contains(&format!("NOT JUDGED  entry: line {line}: {BLIND}")), "{name}: {out}");
+    assert!(!out.contains("PASS        entry"), "{name}: {out}");
+}
+
+/// The X Y move on line 9 states no Z: the plunge on line 10 starts at a height not known.
+fn after_home(name: &str, home: &str) {
+    let body = format!("G0 X0. Y0. Z30.\n{home}G0 X10. Y0.\nG1 Z8. F300.\n");
+    let (code, out) = run_bare(name, &body, BOTTOM_ZERO, NO_CENTRE);
+    assert_eq!(code, Some(3), "{name}: {out}");
+    assert_blind(name, &out, 10);
+    // The depth is not measured from the assumed height: no pass "inside its flute".
+    let body = format!("G0 X0. Y0. Z30.\n{home}G0 X10. Y0.\nG1 Z-1. F300.\n");
+    let (_, out) = run_bare(&format!("{name}-deep"), &body, BOTTOM_ZERO, "T1=10:flute=6:holder=40x50:center-cut");
+    assert_blind(name, &out, 10);
+}
+
+#[test]
+fn check_entry_does_not_pass_a_plunge_after_a_g28_move_with_no_wcs() {
+    after_home("g28", "G91 G28 Z0.\nG90\n");
+    after_home("g30", "G91 G30 Z0.\nG90\n");
+}
+
+#[test]
+fn check_entry_does_not_pass_a_plunge_after_a_g53_move_with_no_wcs() {
+    after_home("g53", "G53 G0 Z0.\nG90\n");
+}
+
+#[test]
+fn check_entry_judges_a_plunge_again_after_a_move_that_states_z() {
+    let body = "G0 X0. Y0. Z30.\nG91 G28 Z0.\nG90\nG0 X10. Y0.\nG0 Z30.\nG1 Z8. F300.\n";
+    let (code, out) = run_bare("restated", body, BOTTOM_ZERO, NO_CENTRE);
+    assert_eq!(code, Some(2), "{out}");
+    assert!(out.contains("FAIL        entry: line 11: T1 plunges straight into material at X10.000 Y0.000 Z8.000"), "{out}");
+    assert!(!out.contains(BLIND), "{out}");
+}
+
+#[test]
+fn check_entry_does_not_pass_a_plunge_that_the_stock_check_skips() {
+    // Line 9 is the move after the reference move: the stock check skips it.
+    let body = "G0 X10. Y0. Z30.\nG91 G28 Z0.\nG90\nG1 Z-9. F300.\nG1 X20.\n";
+    let (code, out) = run_bare("skipped", body, STOCK, NO_CENTRE);
+    assert_eq!(code, Some(3), "{out}");
+    assert_blind("skipped", &out, 9);
+}
+
+#[test]
+fn check_entry_does_not_pass_a_first_feed_with_no_start() {
+    let (code, out) = run_bare("no-start", "G1 X10. Y0. Z8. F300.\n", BOTTOM_ZERO, NO_CENTRE);
+    assert_eq!(code, Some(3), "{out}");
+    assert_blind("no-start", &out, 6);
+    // `--start` states the height: the same feed is judged.
+    let nc = tmp("entry-with-start.nc", "G21\nG90 G17 G94 G54 G40 G49 G80\nT1 M6\nG43 H1\nS8000 M3\nG1 X10. Y0. Z8. F300.\nG0 Z30.\nM5\nM30\n");
+    let out = text(&check(&[&nc, "--dialect", "fanuc", "--stock", BOTTOM_ZERO, "--tools", NO_CENTRE, "--start", "10,0,50"]));
+    assert!(out.contains("FAIL        entry: line 6: T1 plunges straight into material"), "{out}");
+    assert!(!out.contains(BLIND), "{out}");
+}

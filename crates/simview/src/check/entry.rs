@@ -2,7 +2,8 @@
 //! into material by a tool with no edge at its centre, or deeper than the
 //! flute, named on its NC line. What the check cannot judge is named as not
 //! judged, never taken as a pass: a property that the T map does not state,
-//! and a plunge that the stock probe can prove neither in material nor clear.
+//! a plunge that the stock probe can prove neither in material nor clear, and
+//! a feed along Z from a height that the run does not know (`height`).
 //! Provenance: the plunge law of the `verify` module (shop practice from
 //! machine-tool handbooks), read on the stock field of the stock check. The
 //! proof of a clear disc: a signed distance is 1-Lipschitz (textbook).
@@ -26,6 +27,8 @@ const STRAIGHT: f64 = 0.01;
 const HALVINGS: usize = 20;
 /// Stock-distance reads allowed for one plunge.
 const MAX_READS: usize = 2_000_000;
+/// The most lines of feeds from a height that is not known that get their own line.
+const MAX_BLIND: usize = 8;
 /// Reads of a disc that are all clearer of material than this many cells prove the disc
 /// clear: the field answers with the distance at the centre of the read's cell (at most
 /// √3 / 2 cell away), and a point of the disc is at most √2 / 2 cell from a read.
@@ -97,6 +100,8 @@ pub struct Entry {
     waiting: Option<(usize, usize)>,
     /// The lines of the sections that the stock check left out.
     left_out: Vec<(usize, usize)>,
+    /// The lines of the feeds along Z from a height that the run does not know.
+    blind: Vec<usize>,
 }
 
 /// Whether `mv` is a straight feed along its own tool axis into the work.
@@ -146,6 +151,18 @@ impl Entry {
         if feeds_down(mv) {
             self.unread = Some(self.unread.map_or((line, line), |(a, b)| (a.min(line), b.max(line))));
         }
+    }
+
+    /// The feed on `line` can go along Z, and the run does not know the height
+    /// that it starts from: it is named as not judged, whatever its end is.
+    pub fn blind(&mut self, line: usize) {
+        self.blind.push(line);
+    }
+
+    /// A move that the law does not read: the hole and the chain end here.
+    pub fn unread(&mut self) {
+        self.finish_hole();
+        self.chain = PlungeChain::default();
     }
 
     /// Whether `mv` is a straight feed down.
@@ -310,7 +327,16 @@ impl Entry {
         if let Some((a, b)) = self.unread {
             report.not_judged(CHECK, &format!("lines {a}-{b}: a plunge at an indexed A, or after a cut at one, is not judged"));
         }
+        let why = "starts at a height that this run does not know (a G28, G30 or G53 move with no --wcs, or no --start)";
+        for line in self.blind.iter().take(MAX_BLIND) {
+            report.not_judged(CHECK, &format!("line {line}: a feed along Z {why}, so a plunge is not judged"));
+        }
+        if let (Some(a), Some(b)) = (self.blind.get(MAX_BLIND), self.blind.last()) {
+            let n = self.blind.len() - MAX_BLIND;
+            report.not_judged(CHECK, &format!("lines {a}-{b}: {n} more feeds along Z, each {why}"));
+        }
         let judged = !self.exhausted
+            && self.blind.is_empty()
             && self.unstated.is_empty()
             && self.unread.is_none()
             && self.unresolved.is_empty()

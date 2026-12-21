@@ -334,6 +334,13 @@ thin floor, a rim or a wall that the stock grid cannot tell from air, when
 the tool could not make it; a smaller `--cell` reads closer. A plunge at an
 indexed A, or after a cut at one, is not judged either.
 
+The check must know the height that a feed along Z starts from. It does not
+know it before the first move without `--start`, and after a G28, G30 or
+G53 move in a work offset with no `--wcs`. The height is known again after
+a G0 or G1 line in G90 that states Z. A feed along Z before that line is
+named as not judged, by NC line; give `--wcs` and `--start`, or state Z in
+a rapid before the plunge.
+
 The older headless stock simulation of a CLFile is now `camcraft-sim cl`.
 `camcraft-sim cl --help` and `camcraft-sim check --help` print the options
 of each.
