@@ -176,13 +176,13 @@ fn a_thread_mill_cuts_the_nominal_thread_in_a_replaced_bore() {
 #[test]
 fn a_file_with_both_steps_takes_the_higher_one_and_reads_both_keys() {
     let version = |job: &Job| serde_json::from_str::<Value>(&project::save_text(&job.world).expect("saves")).expect("json")["version"].clone();
-    const { assert!(project::THREAD_CALLOUT_PROJECT_VERSION == 104 && project::MAX_CHIP_LOAD_PROJECT_VERSION == 103) };
+    const { assert!(project::THREAD_CALLOUT_PROJECT_VERSION == 106 && project::MAX_CHIP_LOAD_PROJECT_VERSION == 103) };
     let mut job = Job::new();
     assert_eq!(version(&job), json!(project::PROJECT_VERSION));
     job.ok("edit_tool", json!({ "name": "DR-0680", "patch": { "max_chip_load": 0.05 } }));
     assert_eq!(version(&job), json!(103), "the chip load alone keeps its step");
     job.replace();
-    assert_eq!(version(&job), json!(104), "both keys: the higher step");
+    assert_eq!(version(&job), json!(106), "both keys: the higher step");
     let text = project::save_text(&job.world).expect("saves");
     let again = camcraft_app::world::new_world();
     project::open_noted(&again, &text).expect("this build reads both keys");
@@ -193,7 +193,7 @@ fn a_file_with_both_steps_takes_the_higher_one_and_reads_both_keys() {
     assert_eq!(drill.max_chip_load, Some(0.05));
     // The chip load taken away, the replaced thread keeps the file at its own step.
     job.ok("edit_tool", json!({ "name": "DR-0680", "patch": { "max_chip_load": null } }));
-    assert_eq!(version(&job), json!(104), "the replaced thread alone");
+    assert_eq!(version(&job), json!(106), "the replaced thread alone");
     // The step is the newest one: the next number is refused by its version.
     let mut doc: Value = serde_json::from_str(&text).expect("json");
     doc["version"] = json!(project::NEWEST_PROJECT_VERSION + 1);

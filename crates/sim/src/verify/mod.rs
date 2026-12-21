@@ -236,6 +236,8 @@ pub mod plasma;
 // #534: the wire EDM 2.5D laws (kerf, threading, slug).
 pub mod wire;
 mod posed_steel;
+// #7520: the gouge read of a flat or bull-nose cutter on a leaning move.
+mod posed_gouge;
 mod prior;
 mod prior_bound;
 // #7112: a mark's depth re-read on the surface the program ahead left.
@@ -315,6 +317,9 @@ mod warning_text;
 // #6716: the moves a warning names and the display fold of a list.
 mod warning_fold;
 pub use warning_fold::{first_move, fold_warnings_located, moves_named};
+// #5859: the kind names of the verify findings, for the post warnings too.
+mod warning_kind;
+pub use warning_kind::kind_and_move;
 // #1444: the undercut cutters' Z-move and neck law.
 mod undercut;
 // #3679: the feed plunge depth law (d3).
@@ -333,7 +338,7 @@ pub use excess::{band_growth, excess_floor, excess_floor_for, strict_floor, PROM
 pub use first_traverse::{box_top, first_traverse_low, first_traverse_low_swept, swept_top, SweptSteel};
 pub use first_traverse_posed::{first_traverse_low_posed, posed_top, PosedTurn, PosedWork};
 pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, LiveUnjudged};
-pub use nc_rapids::{StockRapidSection, simulate_and_check_rapids};
+pub use nc_rapids::{RapidStockOut, StockRapidSection, simulate_and_check_rapids, simulate_stock_and_spindle};
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
 pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy};

@@ -89,7 +89,7 @@ use flecs_ecs::prelude::World;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::cl::{ArcPlane, Cycle, CycleKind, Move, MoveKind, Toolpath, lattice};
-use crate::drilling::{CrossHole, CycleChoice, Hole};
+use crate::drilling::{CrossHole, Hole};
 use crate::geo2d::Point2;
 use crate::geometry::{IDENTITY_Q, Point3, Triangle};
 use crate::machining2d::{Lead, PocketStrategy, Side};
@@ -123,6 +123,9 @@ mod manual_load_version;
 pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
 mod max_chip_load_version;
 pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
+// #7882: the contour tab position step (v104).
+mod contour_tab_version;
+pub use contour_tab_version::CONTOUR_TAB_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;
@@ -145,7 +148,7 @@ mod source_faces_dto;
 mod brep_faces_dto;
 // #6374: the modeled threads of a STEP model (no version step).
 mod modeled_threads_dto;
-// #6374: the threads that were replaced with a bore (v104).
+// #6374: the threads that were replaced with a bore (v106).
 mod thread_callouts_dto;
 pub use thread_callouts_dto::THREAD_CALLOUT_PROJECT_VERSION;
 // #1339: who vouched for a mesh of unknown fidelity.
@@ -298,7 +301,7 @@ mod shared_geometry_dto;
 mod pattern_dto;
 // #4480: the stored failure record of an operation.
 mod failure_dto;
-pub use failure_dto::FailureDto;
+pub use failure_dto::{field_ok, FailureDto, FIELD_MAX};
 mod probe_results_dto;
 pub use probe_results_dto::ProbeResultsDto;
 pub use model_group_dto::ModelGroupDto;

@@ -88,8 +88,10 @@ fn each_key_steps_the_file_to_its_own_version_and_both_keys_to_the_higher_one() 
     const { assert!(project::MANUAL_LOAD_PROJECT_VERSION > project::OP_SPINDLE_RPM_PROJECT_VERSION) };
     // #6137: the maximum chip load step (v103) stands above it.
     const { assert!(project::MAX_CHIP_LOAD_PROJECT_VERSION > project::MANUAL_LOAD_PROJECT_VERSION) };
-    // #6374: the replaced-thread step (v104) stands above it and is the newest.
-    const { assert!(project::THREAD_CALLOUT_PROJECT_VERSION > project::MAX_CHIP_LOAD_PROJECT_VERSION) };
+    // #7882: the contour tab step (v104) stands above that.
+    const { assert!(project::CONTOUR_TAB_PROJECT_VERSION > project::MAX_CHIP_LOAD_PROJECT_VERSION) };
+    // #6374: the replaced-thread step (v106) stands above it and is the newest.
+    const { assert!(project::THREAD_CALLOUT_PROJECT_VERSION > project::CONTOUR_TAB_PROJECT_VERSION) };
     assert_eq!(project::NEWEST_PROJECT_VERSION, project::THREAD_CALLOUT_PROJECT_VERSION);
     let saved = |p: OpParams| {
         let (world, mut h) = world();

@@ -26,6 +26,8 @@ pub mod cutting_hole;
 pub mod cutting_turn;
 pub mod smoothing;
 pub use camcraft_motion::drilling;
+// #6896: the export writers that the UI and MCP share.
+pub mod export_files;
 // #7054: the document copy a post runs on off the window's thread.
 pub mod document_copy;
 pub mod fixture;
@@ -72,6 +74,9 @@ pub use camcraft_motion::pathkernel;
 pub mod jobs;
 pub mod logging;
 pub mod machine;
+// #6885: the ribbon's mode table and the mode-switch findings, one home
+// for the UI prompt and MCP `load_machine`.
+pub mod machine_modes;
 // #25: deviation classes on the machined mesh.
 pub mod machined_classes;
 pub mod mcp;
