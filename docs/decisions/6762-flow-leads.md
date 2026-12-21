@@ -128,6 +128,19 @@ is loosened and no lead is dropped silently. #7839 proves both and lifts
 the refusal. Rotary Guided (#7506) under a stock to leave has the same
 column gap (#7839 names it).
 
+**With #7574 (the stepdown's air by station, merged): still refused.**
+The refusal stands in `rotary_flow_levels_by`, ahead of the choice of the
+stock read, so it covers both `AirRead::Stations` and
+`AirRead::Cylinder`. The station read does not prove a lead: it decides
+which moves of a pass are air, and it reads the pass's own moves with the
+whole tool, not the lead arcs the driver adds at each span's ends.
+Rotary Guided's stepdown (#7471) refuses a tangential lead too, in its
+own ladder.
+
+**File version.** The key takes no version step. Main's newest step,
+v104 (#7882), is for a 2D Contour's stated tab positions only: a file with
+a Rotary Flow lead keeps the version it had.
+
 **Cost of a change later**
 
 Another lead kind is one `RotaryLead` arm and one `RotaryLeadDto` tag,
