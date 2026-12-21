@@ -119,7 +119,12 @@ impl Cutter {
         match t.kind {
             ToolKind::BallNose => c.corner_r = c.radius,
             ToolKind::BullNose => c.corner_r = t.corner_r,
-            ToolKind::Drill | ToolKind::Taper | ToolKind::SpotDrill if !t.is_flat_drill() => c.tip_angle = t.tip_angle,
+            // #3370 review: a flat or ball taper's tip is its outline; with
+            // none (a refused meridian, or one `judged` drops) the flat
+            // cylinder stands in, never a sharp cone inside the real tip.
+            ToolKind::Drill | ToolKind::Taper | ToolKind::SpotDrill if !t.is_flat_drill() && t.tip_form.is_sharp() => {
+                c.tip_angle = t.tip_angle;
+            }
             _ => {}
         }
         c.undercut = Undercut::of(t);
@@ -168,6 +173,17 @@ impl Cutter {
     #[must_use]
     pub fn pilot_top(&self) -> f64 {
         self.outline.map_or(0.0, |o| o.pilot_top())
+    }
+
+    /// Top of the steel at the tip that does not cut (#3370 review): a
+    /// form mill's pilot band, or a counterbore's pilot (#4990); 0 for
+    /// none. The rotary law reads it as body, never as the cut.
+    #[must_use]
+    pub fn pilot_band(&self) -> f64 {
+        if self.outline.is_some() {
+            return self.pilot_top();
+        }
+        self.read_pilot().map_or(0.0, |(_, len)| len)
     }
 
     /// Height above the tip where the cutting profile first reaches

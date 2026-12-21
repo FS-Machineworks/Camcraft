@@ -41,6 +41,32 @@ judged wrongly. This change makes the verifier ready for #3375.
   its top agree with the `ToolGeom` within 1e-6 mm. Otherwise the square
   stack stands in, as for a corner or a point that disagrees.
 
+**Review fixes (Copilot review of 30f48891e)**
+
+- **No cone fallback for a shaped taper.** `Cutter::of` sets `tip_angle`
+  only for a sharp tip. A flat- or ball-tip taper whose outline is refused
+  or that `judged` drops reads as the flat cylinder, which holds the real
+  tip, never as the sharp cone inside it.
+- **The top shoulder of a short flute.** The split adds no atom for a flat
+  step, and a step at the very top of the outline has no atom above it.
+  A band of the full radius, one sag (0.001 mm) thick, now stands under
+  the flute top. It can only over-report.
+- **Seats on real steps.** An outline atom over a real outward step, with
+  both sides cutting, has `seat` set: its face may rest on the part with
+  the tip's allowance, as a counterbore's face does (#4990). The seam of a
+  split arc and the step over the pilot band get no seat.
+- **The pilot in the rotary law.** `Cutter::pilot_band` is the top of the
+  steel at the tip that does not cut: a form mill's pilot band, or a
+  counterbore's pilot. The rotary law reads atoms under it as body, never
+  as the flute: it checks them on a feed and does not carve with them. The
+  counterbore part predates this change (#4990); it is fixed here because
+  it is the same rule. The solid law keeps its #4990 reading of the
+  counterbore pilot (a `Gouge`); both readings hold the post.
+- **The keep-out of a swept frustum.** The avoid law stretches each atom
+  over the move's Z span. A frustum's radius follows its own span, so it
+  is read as its widest cylinder before the stretch. A steep chord no
+  longer gives a keep-out far wider than the tool.
+
 **Considered and dropped**
 
 - Make `Cutter` hold `Arc<[Atom]>` and drop `Copy`. It allows any number of

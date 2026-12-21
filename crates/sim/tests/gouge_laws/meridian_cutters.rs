@@ -101,9 +101,13 @@ fn a_flat_tip_taper_is_judged_by_its_outline() {
     // the same angle has almost no radius: that reading missed the gouge.
     let (wall, h) = (block(), 0.3);
     let path = ride(rho(&t, h) - GAP, h);
-    let sharp = Cutter { outline: None, ..Cutter::of(&t) };
+    let sharp = Cutter { outline: None, tip_angle: t.tip_angle, ..Cutter::of(&t) };
     assert!(solid_hits(&path, &wall, &sharp, &LAW).is_empty(), "the sharp cone sits inside the flat tip");
     assert_eq!(solid_hits(&path, &wall, &Cutter::of(&t), &LAW), vec![Warning::Gouge { at: 0 }]);
+    // #3370 review: with its outline dropped, the flat cylinder stands in
+    // and still finds the gouge; the cone angle is no longer kept.
+    let dropped = Cutter { outline: None, ..Cutter::of(&t) };
+    assert_eq!(solid_hits(&path, &wall, &dropped, &LAW), vec![Warning::Gouge { at: 0 }]);
 }
 
 #[test]
@@ -130,4 +134,27 @@ fn a_pilot_on_the_wall_is_steel_on_the_part_not_a_gouge() {
     let w = solid_hits(&ride(pilot_r - GAP, h), &wall, &c, &LAW);
     assert!(matches!(w.as_slice(), [Warning::ShankHit { at: 0, part: true, .. }]), "{w:?}");
     assert!(solid_hits(&ride(pilot_r + GAP, h), &wall, &c, &LAW).is_empty(), "a pilot clear of the wall");
+}
+
+#[test]
+fn a_short_flute_shoulder_over_a_narrow_shank_gouges() {
+    // #3370 review: the flute ends on the cone (r 3.15) and steps out to
+    // r 5 at its top over an r 3 shank. With the part 0.5 mm over that
+    // shoulder and the wall GAP inside its radius, only the shoulder cuts.
+    let t = Tool { tip_form: TaperTip::Flat, tip_diameter: 4.0, ..cutter(ToolKind::Taper, 10.0, 2.0, 6.0, 30.0, 60.0) };
+    let path = ride(5.0 - GAP, 2.5);
+    assert_eq!(solid_hits(&path, &block(), &Cutter::of(&t), &LAW), vec![Warning::Gouge { at: 0 }]);
+}
+
+#[test]
+fn an_ogee_step_on_the_parts_top_is_a_seat_not_a_gouge() {
+    // #3370 review: the ogee's concave arc reaches r 7 at 4 mm and steps
+    // out to r 8.5. With the axis 7.5 mm off the wall and the step flush
+    // on the part's top, the step's face rests on the top: no gouge.
+    let t = form(FormPreset::Ogee { radius: 4.0, radius2: 4.0, step: 1.5, pilot_radius: 3.0, height: 12.0 }, 0.0);
+    let c = Cutter::of(&t);
+    assert!(solid_hits(&ride(7.5, 4.0), &block(), &c, &LAW).is_empty(), "the step rests on the top");
+    // The seat is the tip's allowance only: the step pushed GAP under
+    // the top cuts into the wall.
+    assert_eq!(solid_hits(&ride(7.5, 4.0 + GAP), &block(), &c, &LAW), vec![Warning::Gouge { at: 0 }]);
 }

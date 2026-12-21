@@ -4,7 +4,7 @@
 //! the pilot band at the tip kept apart as steel that does not cut.
 //! Provenance: plane geometry of the spun side view; our own design.
 
-use camcraft_tools::meridian::{AtomShape, Bound, Meridian};
+use camcraft_tools::meridian::{AtomShape, Bound, Meridian, MIN_LEN};
 use camcraft_tools::spun::{SpunPoint, MAX_POINTS};
 
 use super::{Atom, Prof};
@@ -70,12 +70,17 @@ impl Outline {
 
     /// The outline's convex atoms bottom-up, the outer bound on each
     /// concave arc. A flat step has no height and adds no atom: the atom
-    /// above it starts at its outer radius. `None` when the split fails.
+    /// above it starts at its outer radius, and when both cut, that
+    /// atom's bottom is a cutting face that may stand on the part
+    /// ([`Atom::seat`]). A flat step at the very top has no atom above
+    /// it: a thin band of its outer radius under the top stands in, which
+    /// can only over-report. `None` when the split fails.
     pub(super) fn atoms(&self) -> Option<Vec<Atom>> {
-        let pts = self.points().to_vec();
+        let pts = self.points();
         let cutting = self.cutting.get(..pts.len().saturating_sub(1))?.to_vec();
-        let split = Meridian::new(pts, cutting).ok()?.atoms(Bound::Outer, SAG).ok()?;
-        let mut v = Vec::with_capacity(split.len());
+        let split = Meridian::new(pts.to_vec(), cutting).ok()?.atoms(Bound::Outer, SAG).ok()?;
+        let mut v: Vec<Atom> = Vec::with_capacity(split.len() + 1);
+        let mut prev_cuts = false;
         for a in split {
             let h = a.z1 - a.z0;
             if !(h.is_finite() && h > 0.0) {
@@ -85,9 +90,23 @@ impl Outline {
                 AtomShape::Frustum { r0, r1 } => Prof::Frus { r0, k: (r1 - r0) / h },
                 AtomShape::Zone { zc, rc, rad } => Prof::Zone { rc, sc: zc - a.z0, rad },
             };
-            v.push(Atom { z0: a.z0, z1: a.z1, prof, cap: false, seat: false });
+            let mut atom = Atom { z0: a.z0, z1: a.z1, prof, cap: false, seat: false };
+            // #3370 review: a real step out between two cutting atoms,
+            // not the seam of a split arc nor the top of the pilot band.
+            atom.seat = a.cutting && prev_cuts && v.last().is_some_and(|p| atom.rho(atom.z0) > p.rho(p.z1) + MIN_LEN);
+            prev_cuts = a.cutting;
+            v.push(atom);
         }
-        (!v.is_empty()).then_some(v)
+        let top = v.last().copied()?;
+        if let [.., a, b] = pts
+            && b.z - a.z <= MIN_LEN
+            && b.r > top.rho(top.z1) + MIN_LEN
+        {
+            // #3370 review: the shoulder at the top of a short flute.
+            let z0 = (b.z - SAG).max(top.z0);
+            v.push(Atom { z0, z1: b.z, prof: Prof::Frus { r0: b.r, k: 0.0 }, cap: false, seat: false });
+        }
+        Some(v)
     }
 }
 
