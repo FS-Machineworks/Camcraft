@@ -17,6 +17,7 @@ use camcraft_sim::geometry::Point3;
 use camcraft_sim::stock_sim::{auto_cell, SimOp, Stock, FIELD_BAND};
 
 use super::args::ToolSpec;
+use super::entry::{Entry, Plunge};
 use super::frames::{shifted, span};
 use super::posed::{ring_disc, Column};
 use super::program::Program;
@@ -49,7 +50,7 @@ pub fn samples(mv: &Move, step: f64) -> Vec<Point3> {
 
 /// Whether the disc of radius `r` about `(x, y)` at height `z` holds
 /// material deeper than `thr`: the ring disc in the X-Y plane.
-fn disc_in_material(stock: &Stock, p: Point3, r: f64, thr: f64, reads: &mut usize) -> Result<bool, ()> {
+pub(super) fn disc_in_material(stock: &Stock, p: Point3, r: f64, thr: f64, reads: &mut usize) -> Result<bool, ()> {
     ring_disc(stock, p, ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), r, thr, reads)
 }
 
@@ -168,6 +169,7 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
     // Whether a move with a tool axis (#5120) has been cut: then material can stand past air
     // on any column, and each probe reads its whole column.
     let mut posed_cut = false;
+    let mut entry = Entry::default();
     for s in &program.sections {
         let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
         let Some(shift) = base.and_then(|b| super::frames::shift(b, (s.offset, s.origin))) else {
@@ -208,6 +210,7 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
             holder_unstated.push(t_no);
         }
         let mut pending: Vec<Move> = Vec::new();
+        entry.section(t_no, &tool);
         for ((mv, line), skip) in s.moves.iter().zip(&s.lines).zip(&s.skip) {
             if *skip {
                 continue;
@@ -232,6 +235,20 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
                     return report.not_judged(CHECK, &format!("line {line}: the stock engine refuses a move: {e}; later moves are not judged"));
                 }
                 hit = probe(&stock);
+            }
+            // #7967: the plunge law reads the stock from above, so a posed cut before it stops it.
+            if mv.axis.is_some() || posed_cut {
+                entry.unread(*line);
+            } else if entry.step(&mv) {
+                let plunge = Plunge { mv: &mv, line: *line, r, z: [z0, z1] };
+                let mut takes = entry.surface(&stock, &plunge);
+                if matches!(takes, Ok(Some(_))) && !pending.is_empty() {
+                    if let Err(e) = cut(&mut stock, &mut pending, r, tool.ball) {
+                        return report.not_judged(CHECK, &format!("line {line}: the stock engine refuses a move: {e}; later moves are not judged"));
+                    }
+                    takes = entry.surface(&stock, &plunge);
+                }
+                entry.judge(&plunge, takes, report);
             }
             if mv.kind == MoveKind::Rapid {
                 rapids += 1;
@@ -273,4 +290,5 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
     if holder_found == 0 && judged > 0 && holder_unstated.is_empty() {
         report.pass(HOLDER, "no shank or holder band meets material");
     }
+    entry.close(cell, report);
 }

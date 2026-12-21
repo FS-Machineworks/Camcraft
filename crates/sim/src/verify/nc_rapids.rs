@@ -11,6 +11,9 @@ use crate::stock_sim::{check_ops, Dexel, SimOp, StockError, POSED_REFUSAL};
 #[path = "nc_cut.rs"]
 mod nc_cut;
 use nc_cut::cut;
+#[path = "nc_plunge.rs"]
+mod nc_plunge;
+pub use nc_plunge::{PlungeChain, PlungeFault, PlungeTool};
 
 /// Maximum 3D stations sampled along one rapid segment before failing closed,
 /// matching `verify::rapids::MAX_STATIONS`.
@@ -41,10 +44,13 @@ struct StationBudget {
 pub struct StockRapidSection<'a> {
     pub op: SimOp<'a>,
     pub cutter: Cutter,
+    /// What the straight plunge law reads (#7967); `None` does not judge it.
+    pub plunge: Option<PlungeTool>,
 }
 
 /// Simulate every section's cuts into `dex` in program order while checking
-/// each `MoveKind::Rapid` against the stock standing immediately before it.
+/// each `MoveKind::Rapid` against the stock standing immediately before it,
+/// and each straight feed plunge by the plunge law (`nc_plunge`, #7967).
 ///
 /// Validates all ops upfront before mutating `dex`, matching `stock_sim::simulate`.
 /// Uses lazy slice flushing per section: since cutting only lowers `dex`, a
@@ -78,7 +84,20 @@ pub fn simulate_and_check_rapids(
         let moves = section.op.moves;
         let mut pending_start = 0usize;
         let mut warns = Vec::new();
+        let mut chain = PlungeChain::default();
         for (i, m) in moves.iter().enumerate() {
+            if let Some(tool) = &section.plunge
+                && chain.step(m, tol)
+                && nc_plunge::plunge_top(dex, m, &section.cutter, tol).is_some()
+            {
+                if pending_start < i {
+                    cut(dex, section, &moves[pending_start..i], chord_tol);
+                    pending_start = i;
+                }
+                if let Some(top) = nc_plunge::plunge_top(dex, m, &section.cutter, tol) {
+                    warns.extend(nc_plunge::faults(&mut chain, m, i, top, tool, tol));
+                }
+            }
             if m.kind != MoveKind::Rapid {
                 continue;
             }
@@ -282,7 +301,7 @@ mod tests {
     }
 
     fn run_one(dex: &mut Dexel, op: SimOp<'_>, cutter: Cutter) -> Result<Vec<(usize, Vec<Warning>)>, StockError> {
-        simulate_and_check_rapids(dex, &[StockRapidSection { op, cutter }], 0.02, 1e-6)
+        simulate_and_check_rapids(dex, &[StockRapidSection { op, cutter, plunge: None }], 0.02, 1e-6)
     }
 
     #[test]

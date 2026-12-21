@@ -5,6 +5,7 @@
 //! Provenance: our own command over the gcode, post and sim crates.
 
 pub mod args;
+mod entry;
 mod fixtures;
 pub mod frames;
 pub mod inputs;

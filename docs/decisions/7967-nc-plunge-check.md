@@ -1,0 +1,7 @@
+## #7967 - The NC file checks judge a straight plunge
+
+- **Chosen:** one plunge law in `camcraft-sim` (`verify::nc_plunge`), read by `simulate_gcode` on its column stock and by `camcraft-sim check` on its field stock. **Why:** the two checks then agree. **Dropped:** the laws of the generated operations (`plunge_depth`, `thin_stock`): they need a region, a stepdown and a sliced model, and an NC file has none.
+- **Chosen:** consecutive straight moves at one XY are one hole, and the depth is read from the stock surface before the first cut in it. **Why:** pecks or a split feed do not hide the depth. **Limit:** a new section (a tool or work offset change) starts a new hole. A plunge from the end of a ramp is measured from the floor of the ramp.
+- **Chosen:** a tool that is not centre-cutting is named when any stock deeper than the tolerance stands under its disc, also at the rim. **Why:** the stricter reading (#7469 shows a rim plunge as a defect).
+- **Chosen:** `camcraft-sim check` gets the T map words `center-cut` and `no-center-cut`. A plunge into material by a tool that states neither is NOT JUDGED (exit 3), as the holder law does for a missing `flute=`. A `ball` tool cuts at its centre. **Why:** a guessed property gives a wrong pass. **Effect:** a script that relied on exit 0 for such a program must state the word. **Dropped:** a default of centre-cutting.
+- **Chosen:** a tap, reamer, counterbore, boring bar and thread mill get a note, not a flute depth finding. **Why:** their cutting length does not limit the depth of the hole that they open.
