@@ -5,3 +5,4 @@
 - **Chosen:** a tool that is not centre-cutting is named when any stock deeper than the tolerance stands under its disc, also at the rim. **Why:** the stricter reading (#7469 shows a rim plunge as a defect).
 - **Chosen:** `camcraft-sim check` gets the T map words `center-cut` and `no-center-cut`. A plunge into material by a tool that states neither is NOT JUDGED (exit 3), as the holder law does for a missing `flute=`. A `ball` tool cuts at its centre. **Why:** a guessed property gives a wrong pass. **Effect:** a script that relied on exit 0 for such a program must state the word. **Dropped:** a default of centre-cutting.
 - **Chosen:** a tap, reamer, counterbore, boring bar and thread mill get a note, not a flute depth finding. **Why:** their cutting length does not limit the depth of the hole that they open.
+- **Cost to change later:** low. The law is one module with two callers. The T map words are the only new text that a user types.
