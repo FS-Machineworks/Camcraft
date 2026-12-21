@@ -80,6 +80,8 @@ pub(crate) fn has_section(kind: OpType, s: usize) -> bool {
                 | OpType::RotaryContour
                 | OpType::RotaryParallel
                 | OpType::MultiAxisRough
+                // The tangential lead of Rotary Guided (#6762 part 2).
+                | OpType::RotaryGuided
                 // The torch's arc leads (#670).
                 | OpType::PlasmaProfile
                 // The jet's leads (#1883).
