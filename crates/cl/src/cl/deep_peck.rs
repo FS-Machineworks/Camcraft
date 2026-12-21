@@ -91,11 +91,9 @@ impl DeepPeck {
         // The posted resolution: a length above zero and under it is refused (zero = off).
         let all = [("peck depth", peck), ("advance stop", self.advance_stop)];
         if let Some((name, v)) = lengths.iter().chain(all.iter()).find(|(_, v)| *v > 0.0 && *v < MIN_LENGTH) {
+            let (shown, floor) = (format!("{} {}", units::len(*v, unit, 6), unit.suffix()), l(MIN_LENGTH));
             return Some(format!(
-                "deep-hole pecking: the {name} {} is under the posted resolution {}: state zero (off) or at least {}",
-                format!("{} {}", units::len(*v, unit, 6), unit.suffix()),
-                l(MIN_LENGTH),
-                l(MIN_LENGTH)
+                "deep-hole pecking: the {name} {shown} is under the posted resolution {floor}: state zero (off) or at least {floor}"
             ));
         }
         if self.preposition_feed.is_some_and(|f| f <= 0.0) {
