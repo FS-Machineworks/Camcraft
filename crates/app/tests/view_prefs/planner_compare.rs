@@ -5,7 +5,7 @@
 //! here on a roughed round pocket against its wall.
 //! Provenance: our own tests, specced from the issue's "Done means".
 //!
-//! Gate map (#7754, #7774, #7785): covers app::operation (generate/v2,
+//! Gate map (#7754, #7774, #7785, #7777, #7779): covers app::operation (generate/v2,
 //! run_job, generate/v2/contour, planner_choice, post_hold, kept_rejudge),
 //! app::posting (posting_review), app::rest (ahead), app::stock_sim,
 //! app::stock_play.
@@ -16,7 +16,10 @@ use camcraft_app::geometry::feature::FaceKind;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cylinder};
 use camcraft_app::model;
 use camcraft_app::operation::planner_choice::{DEBUG_V2_PATHS, planner_env_override, set_planner_choice};
+use camcraft_app::geo2d::Point2;
 use camcraft_app::machining2d::{Lead, Side};
+use camcraft_app::machining3d::Entry3D;
+use camcraft_app::path_picks::PathPick;
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef};
 use camcraft_app::posting::{op_streams, verification_gate};
 use camcraft_app::schema::Location;
@@ -297,4 +300,94 @@ fn v2_contour_of_a_pocket_roughed_only_by_a_smaller_end_mill_is_refused_by_name(
     let why = "V2 contour needs the wall roughed first: no earlier operation of this setup with a flat end mill of 6.000 mm";
     assert!(e.to_string().contains(why), "{e}");
     assert!(cached(&world).is_none(), "a refusal leaves no toolpath");
+}
+
+/// #7777: each lead, entry, pick and blend option that V2 does not plan
+/// yet. On the roughed pocket the old planner plans it, and V2 refuses it
+/// by name: never a path that drops the option.
+#[test]
+fn each_lead_entry_pick_and_blend_option_plans_on_v1_and_is_refused_by_name_on_v2() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let (world, _h) = pocket_job(Some(TOOL));
+    let e = model::find_by_name(&world, OP).expect("op");
+    let base = model::operation_of(&world, &e).expect("operation");
+    type Edit = fn(&mut OpParams);
+    let cases: [(Edit, &str); 8] = [
+        (|p| if let OpParams::Contour { lead, .. } = p { *lead = Lead::None }, "Arc lead only: no lead"),
+        (|p| if let OpParams::Contour { lead, .. } = p { *lead = Lead::Linear { length: 3.0 } }, "the Linear lead"),
+        (|p| if let OpParams::Contour { lead, .. } = p { *lead = Lead::Tangential { radius: 3.0 } }, "the Tangential lead"),
+        (|p| if let OpParams::Contour { lead, .. } = p { *lead = Lead::Perpendicular { length: 3.0 } }, "the Perpendicular lead"),
+        (|p| if let OpParams::Contour { entry, .. } = p { *entry = Entry3D::Ramp }, "a ramp entry"),
+        (|p| if let OpParams::Contour { entry, .. } = p { *entry = Entry3D::Helix }, "a helix entry"),
+        (|p| if let OpParams::Contour { blend_turns, .. } = p { *blend_turns = true }, "turning-point blends"),
+        (
+            |p| {
+                if let OpParams::Contour { picks, .. } = p {
+                    picks.start = vec![PathPick::xy(Point2::new(POCKET_R, 0.0))];
+                }
+            },
+            "picked start point",
+        ),
+    ];
+    for (edit, name) in cases {
+        let mut op = base.clone();
+        edit(&mut op.params);
+        set_planner_choice(&world, false);
+        let v1 = operation::generate(&world, &op, OP);
+        assert!(v1.is_ok(), "{name}: the old planner plans it: {:?}", v1.err());
+        set_planner_choice(&world, true);
+        let Err(why) = operation::generate(&world, &op, OP) else { panic!("{name}: V2 plans a path that drops it") };
+        let why = why.to_string();
+        assert!(why.contains(name) && why.contains("DEBUGGING V2 PATHS"), "{name}: {why}");
+    }
+}
+
+/// #7779: under Wear the old planner and V2 each program one span a level,
+/// engaged and cancelled on straight leads of the length asked, on the same
+/// side, over the centre moves. Under In control V2 programs the part
+/// contour (the wall) through the same room law; on this faceted round
+/// wall the old planner refuses by name, as its seam is not on a straight
+/// cut (V2 starts each lap in the middle of a straight edge).
+#[test]
+fn v2_contour_under_control_and_wear_programs_the_span_of_the_old_planner_form() {
+    use camcraft_app::links::Compensation;
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let (world, _h) = pocket_job(Some(TOOL));
+    let e = model::find_by_name(&world, OP).expect("op");
+    let base = model::operation_of(&world, &e).expect("operation");
+    for c in [Compensation::Control, Compensation::Wear] {
+        let mut op = base.clone();
+        if let OpParams::Contour { lead, links, .. } = &mut op.params {
+            *lead = Lead::Perpendicular { length: 4.0 };
+            links.approach.compensation = c;
+        }
+        let mut seen = Vec::new();
+        for v2 in [false, true] {
+            set_planner_choice(&world, v2);
+            let planned = operation::generate(&world, &op, OP);
+            if c == Compensation::Control && !v2 {
+                let why = planned.err().map(|e| e.to_string()).unwrap_or_default();
+                assert!(why.contains("control compensation needs the ring seam on a straight run"), "{why}");
+                continue;
+            }
+            let (path, _) = planned.unwrap_or_else(|e| panic!("{c:?}, V2 {v2}: {e}"));
+            for s in &path.comps {
+                assert_eq!((s.wear, s.radius), (c == Compensation::Wear, 3.0), "{c:?}, V2 {v2}");
+                for m in [path.moves[s.first], path.moves[s.last]] {
+                    let len = (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
+                    assert!(m.arc.is_none() && (len - 4.0).abs() < 1e-6, "{c:?}, V2 {v2}: a straight lead of 4 mm: {m:?}");
+                }
+                if c == Compensation::Control {
+                    for m in &s.programmed[..s.programmed.len() - 1] {
+                        let r = m.to.x.hypot(m.to.y);
+                        assert!(r <= POCKET_R + 0.01 && r >= POCKET_R * (std::f64::consts::PI / FACETS as f64).cos() - 0.01, "{c:?}, V2 {v2}: on the wall: {m:?}");
+                    }
+                } else {
+                    assert_eq!(s.programmed, path.moves[s.first..=s.last].to_vec(), "{c:?}, V2 {v2}: wear programs the centre moves");
+                }
+            }
+            seen.push((path.comps.len(), path.comps.first().map(|s| s.side)));
+        }
+        assert!(seen.iter().all(|k| k.0 > 0 && *k == seen[0]), "{c:?}: one span a level on the same side: {seen:?}");
+    }
 }
