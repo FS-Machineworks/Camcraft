@@ -67,6 +67,41 @@ judged wrongly. This change makes the verifier ready for #3375.
   is read as its widest cylinder before the stretch. A steep chord no
   longer gives a keep-out far wider than the tool.
 
+**Review fixes (second review round, head 63a8dc08d)**
+
+- **A buried tip under a seat.** When a sweep crosses no facet past its
+  allowance, the solid index tests whether the assembly is inside the
+  part. It required the whole stack inside the part's box, so a long
+  tool never passed that test. With a seat, a stepped cutter could rest
+  its step on the top while its tip was buried in the part, with no
+  finding. When no crossing passes the allowance, the test now reads the
+  tip atom alone: an atom inside means the tip is inside. When a grant
+  (a corner relief corridor, a thread wall) excused a crossing, the
+  whole-stack test stays: a T-bone relief puts the tip past the model's
+  wall on purpose. This holds for every cutter, not only outline
+  cutters. It can only add findings.
+- **The step over a pilot.** That step is no seat (`prev_cuts`); a test
+  now pins it.
+- **The rest of an outline cutter.** A flat- or ball-tip taper now has
+  `tip_angle` 0, so the Envelope law read it as a flat end mill of its
+  full radius and could claim rest that the narrow tip never cut. A
+  cutter with an outline now gets `EnvelopeUnjudged` and holds the post.
+  A taper whose outline is lost still reads as the flat cylinder there;
+  the tool gate refuses every such taper for every operation today.
+- **Rotary carving.** An outline frustum in the flute now carves with
+  its narrowest circle (exact for a cylinder), as a bull nose carves
+  with its flat. Before, it carved nothing, which could only over-report.
+
+**Left for later (second review round)**
+
+- **A pilot in uncut stock.** The stock simulation removes stock with a
+  pilot as if it cut. This predates the change for the counterbore pilot
+  (`nc_cut.rs`, #4990). No operation takes a form mill yet; the issue
+  that lets operations take one must check a pilot against the stock.
+- **The axial Boundary radius of an outline.** `section::Radius` reads
+  only a cone as the first atom, so an outline cutter reads its full
+  radius. This can refuse a move that fits, never pass one that does not.
+
 **Considered and dropped**
 
 - Make `Cutter` hold `Arc<[Atom]>` and drop `Copy`. It allows any number of

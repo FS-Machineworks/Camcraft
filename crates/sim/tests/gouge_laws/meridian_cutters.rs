@@ -158,3 +158,40 @@ fn an_ogee_step_on_the_parts_top_is_a_seat_not_a_gouge() {
     // the top cuts into the wall.
     assert_eq!(solid_hits(&ride(7.5, 4.0 + GAP), &block(), &c, &LAW), vec![Warning::Gouge { at: 0 }]);
 }
+
+/// A form mill drawn as `points` (`[z, r, arc]`) with a pilot of
+/// `pilot_len`.
+fn drawn(points: Vec<[f64; 3]>, pilot_len: f64) -> Tool {
+    let mut t = cutter(ToolKind::FormMill, 1.0, 1.0, 12.7, 30.0, 0.0);
+    t.form = Some(FormSpec { preset: None, pilot_len, points });
+    settle(&mut t);
+    t
+}
+
+/// One feed across the block's middle with the tip `h` under its top.
+fn buried(h: f64) -> Toolpath {
+    Toolpath::new(vec![mv(MoveKind::Feed, (15.0, -1.0, -h), (15.0, 1.0, -h))])
+}
+
+/// #3370 review: a step that rests on the top within the allowance (a
+/// seat) crosses nothing, and neither does the 4 mm tip buried 2 mm in
+/// the part under it. The containment test read the whole stack, which
+/// stands above the part, and the move passed clean.
+#[test]
+fn a_tip_buried_under_a_seated_step_gouges() {
+    let t = drawn(vec![[0.0, 0.0, 0.0], [0.0, 4.0, 0.0], [2.0, 4.0, 0.0], [2.0, 6.0, 0.0], [10.0, 6.0, 0.0]], 0.0);
+    let c = Cutter::of(&t);
+    assert!(c.outline.is_some(), "the cutter reads the outline");
+    assert_eq!(solid_hits(&buried(2.0 + 0.005), &block(), &c, &LAW), vec![Warning::Gouge { at: 0 }]);
+}
+
+/// #3370 review: the step over a pilot is no seat. Its cutting face
+/// 0.005 mm into the top is a cut into the part, not steel resting on
+/// it, whatever the buried pilot under it reads.
+#[test]
+fn the_step_over_a_pilot_is_no_seat() {
+    let t = drawn(vec![[0.0, 0.0, 0.0], [0.0, 3.0, 0.0], [3.0, 3.0, 0.0], [3.0, 6.0, 0.0], [10.0, 6.0, 0.0]], 3.0);
+    let c = Cutter::of(&t);
+    assert!((c.pilot_top() - 3.0).abs() < 1e-9, "the pilot band is 3 mm");
+    assert_eq!(solid_hits(&buried(3.0 + 0.005), &block(), &c, &LAW), vec![Warning::Gouge { at: 0 }]);
+}

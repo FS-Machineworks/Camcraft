@@ -123,7 +123,14 @@ pub(super) fn shapes(atoms: &[Atom], tip: Point3, a: V3, fl: f64, pilot: f64) ->
                 v.push((cyl(at.rho_max(), at.z0, at.z1), flute, false));
                 v.push((cyl(flat, at.z0, at.z1), flute, flute));
             }
-            Prof::Cone { .. } | Prof::Dove { .. } | Prof::Zone { .. } | Prof::Frus { .. } => v.push((cyl(at.rho_max(), at.z0, at.z1), flute, false)),
+            // #3370 review: an outline frustum carves with its narrowest
+            // circle (exact for a cylinder), as a bull nose carves with
+            // its flat: never more than it cut, so it can only over-report.
+            Prof::Frus { r0, k } => {
+                v.push((cyl(at.rho_max(), at.z0, at.z1), flute, false));
+                v.push((cyl(r0.min(r0 + k * (at.z1 - at.z0)).max(0.0), at.z0, at.z1), flute, flute));
+            }
+            Prof::Cone { .. } | Prof::Dove { .. } | Prof::Zone { .. } => v.push((cyl(at.rho_max(), at.z0, at.z1), flute, false)),
             Prof::Ball(r) => v.push((Shape::Sph { c: add_s(t, a, at.z0 + r), r }, flute, flute)),
         }
     }

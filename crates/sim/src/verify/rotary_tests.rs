@@ -101,3 +101,21 @@ fn a_form_mill_pilot_in_the_part_is_a_rotary_shank_hit() {
     // The 3 mm pilot band over 5..8 (the part's skin is 6).
     a_buried_pilot_strikes_the_part("roundover", &Cutter::of(&t), 5.0);
 }
+
+/// #3370 review: an outline frustum in the flute carves with its
+/// narrowest circle, as a bull nose carves with its flat: exact for a
+/// cylinder, never more than a slope cut. It is checked by its widest.
+/// When it carved nothing, a rapid back through its kerf read uncut stock.
+#[test]
+fn an_outline_frustum_carves_with_its_narrowest_circle() {
+    use super::super::probe::{Atom, Prof};
+    use super::super::rotary_geom::{shapes, Shape};
+    let radii = |prof| {
+        let at = Atom { z0: 0.0, z1: 4.0, prof, cap: false, seat: false };
+        let v = shapes(&[at], Point3::ZERO, [0.0, 0.0, 1.0], 8.0, 0.0);
+        let r = |want: bool| v.iter().filter(|(_, f, c)| *f && *c == want).map(|(s, ..)| match s { Shape::Cyl { r, .. } | Shape::Sph { r, .. } => *r }).collect::<Vec<_>>();
+        (r(true), r(false))
+    };
+    assert_eq!(radii(Prof::Frus { r0: 3.0, k: 0.0 }), (vec![3.0], vec![3.0]), "a cylinder carves and is checked at its radius");
+    assert_eq!(radii(Prof::Frus { r0: 2.0, k: 0.25 }), (vec![2.0], vec![3.0]), "a slope carves at its narrowest, is checked at its widest");
+}

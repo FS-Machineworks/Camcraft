@@ -92,6 +92,13 @@ pub(super) fn finish_envelope(
             warns.push(Warning::EnvelopeUnjudged { at: first_cut, why: EnvelopeUnjudgedWhy::Unjudgeable });
             return;
         }
+        // #3370 review: a cutter read by its drawn outline is neither the
+        // flat or bull nose the level law measures nor the ball the scan
+        // rolls. Its rest is not measured: said by name, the post held.
+        if cx.mode == Mode::Envelope && !nose_centers && cx.cutter.is_some_and(|c| c.outline.is_some()) {
+            warns.push(Warning::EnvelopeUnjudged { at: first_cut, why: EnvelopeUnjudgedWhy::Unjudgeable });
+            return;
+        }
         if cx.mode == Mode::Envelope
             && !nose_centers
             && let Some(cutter) = cx.cutter.filter(|c| {
