@@ -94,3 +94,87 @@ fn crossing_closed_rings_refuse_by_name() {
     assert!(error.contains("side override"), "the refusal must name the remedy: {error}");
     std::fs::remove_dir_all(dir).expect("remove fixture");
 }
+
+#[test]
+fn mixed_sketch_sided_chain_keeps_the_crossing_law_at_verify() {
+    // #7858 review BLOCKER (mutation M-A): the whole fix is the sided guard
+    // of the sketch setter (generate.rs). A pure sided crossing sketch can
+    // never reach verify: two crossing sided rides always fail the sided
+    // wall check first, because each ride crosses the other chain's wall
+    // polyline (the refusal test above pins that refusal). So the pin takes
+    // the shape the guard actually decides: one sided chain, standing well
+    // clear of the crossing unset pair. The sided item keeps
+    // `open_centerline` false, law (a) stays in force, and the unset pair's
+    // crossing holds the post at verify with a `Crossing` finding. Under
+    // M-A (the condition becomes `true`, the behaviour of main) the
+    // stand-down covers the mixed sketch, the finding disappears, and this
+    // test goes red. For a sided-only sketch the guard line is defence in
+    // depth: the wall check refuses the crossing rides before verify can
+    // raise the finding (the review thread records this).
+    let (dir, world, mut history, _) = placed_world("review-standown-mixed", &[(0.0, 0.0), (40.0, 0.0)]);
+    four_mm_tool(&world, &mut history);
+    replace_drawing(&world, &entity_lines(&[
+        ((0.0, 0.0), (40.0, 0.0)), ((20.0, -20.0), (20.0, 20.0)),
+        ((0.0, 30.0), (40.0, 30.0)),
+    ]));
+    let (_, profile) = sketch::find(&world, "edge").expect("profile");
+    let chains: Vec<_> = profile.data.chains().all().map(|chain| chain.id()).collect();
+    assert_eq!(chains.len(), 3, "the three lines must read as three chains");
+    // Read the three chains from their preview points: the unset pair is the
+    // plus (y=0 and x=20); the sided chain stands at y=30, ten millimetres
+    // clear of the plus's top end (20, 20).
+    let mut horizontal = None;
+    let mut vertical = None;
+    let mut sided = None;
+    for chain in &chains {
+        let shown = operation::chains_of(&world, &operation_for("edge", *chain, TOOL, stock_contour_params()));
+        let pts = &shown[0];
+        if pts.iter().all(|p| p.y.abs() < 1e-6) { horizontal = Some(*chain); }
+        else if pts.iter().all(|p| (p.x - 20.0).abs() < 1e-6) { vertical = Some(*chain); }
+        else if pts.iter().all(|p| (p.y - 30.0).abs() < 1e-6) { sided = Some(*chain); }
+    }
+    let (Some(horizontal), Some(vertical), Some(sided)) = (horizontal, vertical, sided) else {
+        panic!("the drawing must read as one horizontal, one vertical and one far chain: {chains:?}");
+    };
+    // The unset pair carries no side (Centreline); the far chain rides Left,
+    // so its offset ride stands at y=32: two millimetres from its own wall
+    // and clear of the plus.
+    let mut params = stock_contour_params();
+    if let OpParams::Contour { chain_overrides, .. } = &mut params {
+        *chain_overrides = vec![
+            ChainOverride { entity: "edge".into(), chain: horizontal, side: None, reverse: false },
+            ChainOverride { entity: "edge".into(), chain: vertical, side: None, reverse: false },
+            ChainOverride { entity: "edge".into(), chain: sided, side: Some(ChainSide::Left), reverse: false },
+        ];
+    }
+    let mut op = operation_for("edge", horizontal, TOOL, params);
+    op.src = SrcRef::Selection(chains.iter().map(|chain| GeoSel {
+        entity: "edge".into(), feature: FeatureSel::SketchChain(*chain),
+    }).collect());
+    let (path, warns) = operation::generate(&world, &op, "Mixed sided and unset runs")
+        .expect("a far sided chain must not refuse the mixed sketch");
+    // Not vacuous: the unset pair really cuts through the crossing, and the
+    // sided chain cuts its own ride beside its wall.
+    let feeds: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
+    let unset_horizontal = feeds.iter().any(|m| m.from.y.abs() < 1e-6 && m.to.y.abs() < 1e-6
+        && (m.to.x - m.from.x).abs() > 10.0);
+    let unset_vertical = feeds.iter().any(|m| (m.from.x - 20.0).abs() < 1e-6 && (m.to.x - 20.0).abs() < 1e-6
+        && (m.to.y - m.from.y).abs() > 10.0);
+    let sided_ride = feeds.iter().any(|m| (m.from.y - 32.0).abs() < 0.05 && (m.to.y - 32.0).abs() < 0.05
+        && (m.to.x - m.from.x).abs() > 10.0);
+    assert!(unset_horizontal && unset_vertical && sided_ride,
+        "the mixed sketch must cut all three runs: {feeds:?}");
+    let held: Vec<_> = warns.iter().filter(|w| matches!(w, Warning::Crossing { .. })).collect();
+    assert!(!held.is_empty(),
+        "the sided chain must keep law (a) in force for the mixed sketch: {warns:?}");
+    assert!(held[0].blocks_post(), "the crossing finding must hold the post: {:?}", held[0]);
+    let Warning::Crossing { moves } = held[0] else { unreachable!("a Crossing is held above") };
+    let (ma, mb) = (&path.moves[moves[0]], &path.moves[moves[1]]);
+    assert_eq!(ma.kind, MoveKind::Feed, "the finding names a Feed");
+    assert_eq!(mb.kind, MoveKind::Feed, "the finding names a Feed");
+    assert!((ma.from.z - mb.from.z).abs() < 1e-9 && (ma.to.z - mb.to.z).abs() < 1e-9,
+        "the finding must name the two feeds at the shared cutting depth: {ma:?} {mb:?}");
+    assert!((ma.from.z - 8.0).abs() < 0.05,
+        "the crossing must sit at the cutting depth (stock top 10, bottom -2): {ma:?}");
+    std::fs::remove_dir_all(dir).expect("remove fixture");
+}
