@@ -178,3 +178,22 @@ fn the_stock_to_leave_stays_on_the_wall() {
     let e = pocket_v2(&PocketParams { stock_to_leave: -0.1, ..p }, &walls, &CornerRelief::default()).expect_err("negative").to_string();
     assert!(e.contains("stock to leave must not be negative"), "{e}");
 }
+
+/// #7957 audit: the stock to leave never hides a second pocket, an island
+/// or a waist that it cuts: each is refused by name, as with no stock.
+#[test]
+fn the_stock_to_leave_hides_no_pocket_and_no_island() {
+    let p = PocketParams { stock_to_leave: 2.5, ..params(PocketStrategy::Waterline) };
+    let refused = |walls: Region, what: &str| {
+        let e = pocket_v2(&p, &walls, &CornerRelief::default()).expect_err(what).to_string();
+        assert!(e.contains(what), "{e}");
+    };
+    let ring = |x: f64, r: f64| Ring::new(circle(x, r)).expect("loop");
+    let hole = |x: f64, r: f64| Ring::new(circle(x, r).into_iter().rev().collect()).expect("loop");
+    refused(Region::new(vec![ring(-20.0, 15.0), ring(20.0, 2.0)]).expect("region"), "one pocket outline at a time");
+    refused(Region::new(vec![ring(0.0, 15.0), hole(8.0, 4.0)]).expect("region"), "does not plan islands yet");
+    // Two squares joined by a bar 2 mm wide: the stock splits it in two.
+    let dumbbell = [(-22.0, -10.0), (-2.0, -10.0), (-2.0, -1.0), (2.0, -1.0), (2.0, -10.0), (22.0, -10.0), (22.0, 10.0), (2.0, 10.0), (2.0, 1.0), (-2.0, 1.0), (-2.0, 10.0), (-22.0, 10.0)];
+    let outline = Ring::new(dumbbell.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("loop");
+    refused(Region::new(vec![outline]).expect("region"), "the stock to leave splits");
+}

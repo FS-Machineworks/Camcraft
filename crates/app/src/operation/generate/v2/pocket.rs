@@ -57,7 +57,13 @@ pub(in crate::operation::generate) fn plan_job(
             // #7793: the ladder starts at the true stock top where the stock
             // stands over Top of Part; `validate` refuses a clearance or
             // retract plane under that top by name.
+            // #7957 audit: the authored window is checked before the raise,
+            // as the old planner checks it.
             let top = req_z(job.hl.top, "Top of Part Z")?;
+            let bottom = req_z(job.hl.bottom, "Bottom of Part Z")?;
+            if top < bottom {
+                return Err(GenError::Invalid("cut top below cut bottom".into()));
+            }
             let pp = PocketParams {
                 links: job.links,
                 tool_diameter: job.d,
@@ -66,7 +72,7 @@ pub(in crate::operation::generate) fn plan_job(
                 clearance_z: job.hl.clearance,
                 retract_z: job.hl.retract,
                 top_z: job.links.approach.stock_top.map_or(top, |s| s.max(top)),
-                bottom_z: req_z(job.hl.bottom, "Bottom of Part Z")?,
+                bottom_z: bottom,
                 stepdown: *stepdown,
                 feed: *feed,
                 plunge_feed: *plunge_feed,

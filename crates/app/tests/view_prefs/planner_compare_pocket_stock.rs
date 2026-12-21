@@ -4,8 +4,11 @@
 //! round pocket.
 
 use camcraft_app::cl::{Move, MoveKind, Toolpath};
-use camcraft_app::commands::{GenerateOperation, History};
-use camcraft_app::operation::OpParams;
+use camcraft_app::commands::{GenerateOperation, History, SetStock};
+use camcraft_app::operation::{Height, HeightReference, OpParams};
+use camcraft_app::schema::Location;
+use camcraft_app::stock::StockShape;
+use camcraft_app::geometry::Point3;
 use camcraft_app::operation::planner_choice::{planner_env_override, set_planner_choice};
 use flecs_ecs::prelude::World;
 
@@ -92,4 +95,46 @@ fn v2_pocket_plans_its_levels_from_the_true_stock_top() {
     }
     leaves(&path, &zs, 0.0, stock_top);
     assert!(!v1(&world, &mut h).moves.is_empty(), "the old planner plans it");
+}
+
+/// #7957 audit: a cut window that the stock turned upside down (the bottom
+/// read from the stock top, the stock then raised over Top of Part) is
+/// refused by both planners; it is not planned from the stock top.
+#[test]
+fn v2_pocket_refuses_a_window_upside_down_under_raised_stock() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let (world, mut h) = job(0.0, TOP, |p| {
+        if let OpParams::Pocket { bottom_z, .. } = p {
+            *bottom_z = Height::of(HeightReference::TopOfStock, -1.0);
+        }
+    });
+    let at = Location { pos: Point3::new(-20.0, -20.0, 0.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP + 2.0 }, at).expect("stock"));
+    let e = v2(&world, &mut h).expect_err("an upside-down window");
+    assert!(e.contains("cut top below cut bottom"), "{e}");
+    set_planner_choice(&world, false);
+    let e = GenerateOperation::new(&world, OP).map(|_| ()).expect_err("the old planner refuses it").to_string();
+    assert!(e.contains("cut top below cut bottom"), "{e}");
+}
+
+/// #7957 review: with the stock over Top of Part, a clearance or retract
+/// plane under the stock top is refused by name.
+#[test]
+fn v2_pocket_refuses_a_plane_under_the_stock_top() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let stock_top = TOP + 2.0;
+    let (world, mut h) = job(0.0, stock_top, |p| {
+        if let OpParams::Pocket { clearance_z, .. } = p {
+            *clearance_z = Height::fixed(stock_top - 0.5);
+        }
+    });
+    let e = v2(&world, &mut h).expect_err("clearance in the stock");
+    assert!(e.contains("clearance plane below the first cut level"), "{e}");
+    let (world, mut h) = job(0.0, stock_top, |p| {
+        if let OpParams::Pocket { retract_z, .. } = p {
+            *retract_z = Some(Height::fixed(stock_top - 1.0));
+        }
+    });
+    let e = v2(&world, &mut h).expect_err("retract in the stock");
+    assert!(e.contains("retract plane sits inside the material"), "{e}");
 }

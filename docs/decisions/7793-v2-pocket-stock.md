@@ -15,6 +15,16 @@ its refusals (#7802).
   pocket only: where the stock is lower over the pocket, the first level can
   cut air. It never cuts more than one stepdown.
 
+**Audit fixes (#7957, audit 7905559321).**
+- The one-outline and island guards run on the walls before the move by
+  the stock to leave, and again after it: the move can drop a second
+  pocket, join an island to the wall, or split a pocket at a waist. Each
+  is refused by name; none is planned without a word.
+- The authored cut window (Top of Part over Bottom of Part) is checked
+  before the ladder is raised to the stock top, as the old planner checks
+  it. A bottom read from a stock that was raised later is refused, not cut
+  above the part.
+
 **Dropped.** Adding the floor stock to the bottom in the adapter: the
 resolved bottom already has it, and the first try left it twice (the law
 read 3.6 for 3.3). A finish allowance on the floor of the recipe: the
@@ -33,6 +43,15 @@ pocket floor is flat, and its last level is the floor.
   top, one stepdown at a time; no rapid under the stock top; each level
   comes to the wall; the old planner plans the job. Mutation: with the ladder
   from Top of Part, both app laws red.
+
+- `machining2d::pocket_v2::tests::the_stock_to_leave_hides_no_pocket_and_no_island`:
+  a second pocket, an island 3 mm from the wall, and a 2 mm waist, each
+  with 2.5 mm of stock to leave, are refused by name. Mutations: without
+  the guard before the move, or the guard after it, red.
+- `view_prefs::planner_compare::pocket::stock::v2_pocket_refuses_a_window_upside_down_under_raised_stock`:
+  V2 and the old planner refuse it. Mutation: without the window check, red.
+- `view_prefs::planner_compare::pocket::stock::v2_pocket_refuses_a_plane_under_the_stock_top`:
+  a clearance or retract plane under the stock top is refused by name.
 
 **Cost to change later.** Low: two lines of the adapter and one of the
 motion planner.
