@@ -87,7 +87,7 @@ fn thread_stream() -> String {
         lead: 2.0,
         height: 0.92,
         first_depth: 0.3,
-        min_depth: 0.08,
+        min_depth: 0.3,
         finish_allowance: 0.05,
         infeed_angle: 0.0,
         spring_passes: 1,

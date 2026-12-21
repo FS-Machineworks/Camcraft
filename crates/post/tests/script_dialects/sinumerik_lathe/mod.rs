@@ -9,6 +9,7 @@ mod cycles_and_notes;
 mod dry_run;
 mod refusals;
 mod refusals_cycles;
+mod refusals_thread_and_plane;
 
 use camcraft_post::cl::{ArcPlane, CompSide, MoveKind};
 use camcraft_post::post::{ProgramId, cnc, engine};

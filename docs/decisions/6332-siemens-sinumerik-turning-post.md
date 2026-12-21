@@ -25,6 +25,25 @@ Sinumerik 802 machines by name.
 - Cycles and threading: `CYCLE81`, `CYCLE82`, `CYCLE83`, `CYCLE84`,
   `CYCLE840`, `CYCLE85`, and `CYCLE99` (or `G33`) on 808D; plain moves and
   `G33` passes on 801T (no `LCYC` or `R` parameter output).
+  - Centre-line drilling, reaming, and tapping select `G17` before the
+    first Z move so tool length acts along Z across approach, cycle/plain
+    moves, and retract, then restore `G18` after the last retract (`801T`
+    p. 137; `808T` p. 123). Under `G17`, `CYCLE83`/`CYCLE84`/`CYCLE840`
+    pass `AXN=3` (Z).
+  - `CYCLE99` validates every field of `ThreadCycle` before writing a
+    block: refuses `StartInAir !== true`, `Alternating`, `RepeatEachDepth`,
+    `ChipBreakDips`, non-zero `Taper`, mismatched `Hand`, one-pass threads,
+    `MinimumDepth`-clamped constant-area ladders, and `APP + ROP >= span`,
+    naming `threadingMode=g33` as the way out. It maps `InfeedAngle / 2`
+    to `IANG`, selects `VARI` `300101`–`300104` (external/internal,
+    constant depth vs constant area), and shifts `SPL` inward by `APP`
+    (`Lead`) so the physical run-in start never leaves the checked start
+    point.
+  - Inch `CYCLE84` and inch `CYCLE840` (with encoder, `ENC=0`) are refused
+    by name under `G700`: the 808D sheet (`808T` p. 175, p. 177) states
+    `PIT` in mm without confirming `G700` scaling, so the post refuses
+    rather than risking a broken tap (way out: `useCycles=false` plain
+    moves under `G700 G95` or metric units).
 - Feed-mode safety: threading and tapping always ensure `G95` is active and
   refuse `G96`; non-threading moves restore the configured feed mode and
   rewrite `F`.

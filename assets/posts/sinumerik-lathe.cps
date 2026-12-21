@@ -301,6 +301,9 @@ var plainCycleDwell = 0;
 var plainCycleFloor = null;
 var plainCycleIgnore = false;
 var seatKnown = false;
+var inDrillPlane = false;
+var sectionMotionKindKnown = false;
+var pendingRapids = [];
 var inThread = false;
 var threadSeen = false;
 var threadLead = 0;
@@ -981,9 +984,34 @@ function emitToolCall() {
   return true;
 }
 
+function isDrillToolOrOp() {
+  var ok = opKind;
+  if (ok === "DRILL" || ok === "DRILLING" || ok === "SPOT" || ok === "PECK" || ok === "DEEP" ||
+      ok === "TAP" || ok === "TAPPING" || ok === "FLOATINGTAP" || ok === "REAM" || ok === "REAMING") {
+    return true;
+  }
+  var tk = toolKind;
+  if (tk === "DRILL" || tk === "TWIST DRILL" || tk === "SPOT DRILL" || tk === "CENTER DRILL" ||
+      tk === "CENTRE DRILL" || tk === "TAP" || tk === "REAMER") {
+    return true;
+  }
+  return false;
+}
+
+function flushPendingRapids() {
+  sectionMotionKindKnown = true;
+  if (pendingRapids.length === 0) return;
+  var list = pendingRapids;
+  pendingRapids = [];
+  for (var i = 0; i < list.length; i++) {
+    block(["G0", xWord(list[i].r), zWord(list[i].z)], true);
+  }
+}
+
 function startPreamble() {
   if (sectionOpen) return;
   sectionOpen = true;
+  var sectionIsDrill = isDrillToolOrOp();
   opNotes();
 
   // Reset nose compensation state at section start after G40.
@@ -1053,6 +1081,17 @@ function startPreamble() {
   coolant = cool.on;
   coolantOff = cool.off;
   if (coolant) block([coolant]);
+
+  // 801T p. 137; 808T p. 123: for a drill/tap/reamer on the centre line,
+  // select G17 before the first Z move so the tool length acts along Z.
+  inDrillPlane = false;
+  sectionMotionKindKnown = false;
+  pendingRapids = [];
+  if (sectionIsDrill) {
+    block(["G17"], false);
+    inDrillPlane = true;
+    sectionMotionKindKnown = true;
+  }
 }
 
 function flushG33Pass() {
@@ -1078,7 +1117,14 @@ function afterOp() {
 function endPreamble() {
   if (!sectionOpen) return;
   flushG33Pass();
+  flushPendingRapids();
+  if (inDrillPlane) {
+    // 801T p. 137; 808T p. 123: restore G18 after the last retract.
+    block(["G18"], false);
+    inDrillPlane = false;
+  }
   sectionOpen = false;
+  sectionMotionKindKnown = false;
   inCycle = false;
   plainCycleDwell = 0;
   plainCycleFloor = null;
@@ -1139,6 +1185,7 @@ function emitDwell(seconds) {
 function onDwell(seconds) {
   startPreamble();
   if (inCycle || inCycleHook) return; // 808D cycle carries DTB; 801T plain move dwells at floor
+  flushPendingRapids();
   emitDwell(seconds);
 }
 
@@ -1153,11 +1200,21 @@ function onRapid() {
   modalR = r;
   var cg = compG;
   if (cg) {
+    flushPendingRapids();
     if (cg === "G40") { compOn = false; compNonContour = 0; }
     else { compOn = true; compNonContour = 0; }
     compG = "";
     // 801T p. 138, 141; 808T p. 124, 126: write both X and Z on G41/G42/G40.
     block(["G0", cg, xWord(r), zWord(p.Z)], true);
+    return;
+  }
+  if (!sectionMotionKindKnown) {
+    // Validate axis range now so refusals fire immediately, then hold the
+    // approach rapid until onCycle or a turning move settles G17 vs G18.
+    var xw = xWord(r);
+    var zw = zWord(p.Z);
+    if (!xw && !zw) return;
+    pendingRapids.push({ r: r, z: p.Z });
     return;
   }
   block(["G0", xWord(r), zWord(p.Z)], true);
@@ -1169,6 +1226,7 @@ function onLinear() {
   var p = properties;
   seatKnown = true;
   if (posed(p) || inThread || plainCycleIgnore || chainCut(p)) return;
+  flushPendingRapids();
   var r = radiusOf(p.X, p.Y, "feed move");
   if (r === null) return;
   modalR = r;
@@ -1348,6 +1406,7 @@ function onCircular() {
     return;
   }
   if (posed(p) || inThread || plainCycleIgnore || chainCut(p)) return;
+  flushPendingRapids();
   if (p.CircularPlane === "XZ" || p.CircularPlane === "YZ") {
     flushG33Pass();
     meridianArc(p);
@@ -1359,6 +1418,140 @@ function onCircular() {
 // ---------------------------------------------------------- CYCLE99 (808D)
 function useCycle99() {
   return !is801t() && String(opt("threadingMode", "cycle99")).toLowerCase() === "cycle99";
+}
+
+// Check every field of the ThreadCycle record before any CYCLE99 block is
+// written. Returns null on pass or a named refusal string (way out:
+// threadingMode=g33).
+function cycle99Plan(p, r0, r1) {
+  var nums = [
+    p.Lead, p.ThreadHeight, p.FirstDepth, p.MinimumDepth, p.FinishAllowance,
+    p.InfeedAngle, p.SpringPasses, p.PullOut, p.MajorDiameter, p.MinorDiameter,
+    p.Z, p.EndZ
+  ];
+  for (var i = 0; i < nums.length; i++) {
+    if (!has(nums[i])) return "the thread record is missing a required number - choose threadingMode=g33";
+  }
+  // #2878: CYCLE99 rapids the insert to pass depth at the approach start.
+  if (p.StartInAir !== true) {
+    return "StartInAir is not true (start point stands above material and CYCLE99 moves to pass depth at rapid) - start the thread in free air or choose threadingMode=g33";
+  }
+  if (p.Alternating === true) {
+    return "Alternating flank infeed is not supported in CYCLE99 - choose threadingMode=g33";
+  }
+  if (p.RepeatEachDepth === true) {
+    return "RepeatEachDepth is not supported in CYCLE99 (the cycle cuts each roughing depth once) - choose threadingMode=g33";
+  }
+  if (p.ChipBreakDips === true) {
+    return "ChipBreakDips is not supported in CYCLE99 (the cycle states no chip-break dips) - choose threadingMode=g33";
+  }
+  if (has(p.Taper) && Math.abs(Number(p.Taper)) > 1e-9) {
+    return "Taper (" + p.Taper + ") is not supported in CYCLE99 (longitudinal place 28 = 0 only) - choose threadingMode=g33";
+  }
+  if (!(p.ThreadHeight > 0)) {
+    return "ThreadHeight (TDEP) must be positive - choose threadingMode=g33";
+  }
+  if (!(p.MajorDiameter > 0 && p.MinorDiameter > 0 && p.MinorDiameter < p.MajorDiameter)) {
+    return "MajorDiameter/MinorDiameter (DM1/DM2) must be positive with MinorDiameter < MajorDiameter - choose threadingMode=g33";
+  }
+  if (!(r0 * r1 > 0)) {
+    return "start and end points stand on different sides of the spindle axis - choose threadingMode=g33";
+  }
+  var isInternal = Math.abs(r0) < Math.abs(r1);
+  if (!isInternal && Math.abs(r0) <= p.MajorDiameter / 2 - EPS) {
+    return "external thread start point stands inside MajorDiameter - choose threadingMode=g33";
+  }
+  if (isInternal && Math.abs(r0) >= p.MinorDiameter / 2 + EPS) {
+    return "internal thread start point stands outside MinorDiameter - choose threadingMode=g33";
+  }
+  if (!(p.FinishAllowance >= 0 && p.FinishAllowance < p.ThreadHeight - EPS)) {
+    return "FinishAllowance (" + p.FinishAllowance + ") must be in [0, ThreadHeight) (one-pass thread cannot use CYCLE99) - choose threadingMode=g33";
+  }
+  if (!(p.FirstDepth > 0 && p.FirstDepth <= p.ThreadHeight + EPS)) {
+    return "FirstDepth (" + p.FirstDepth + ") is outside (0, ThreadHeight] - choose threadingMode=g33";
+  }
+  if (!(p.MinimumDepth > 0 && p.MinimumDepth <= p.FirstDepth + EPS)) {
+    return "MinimumDepth (" + p.MinimumDepth + ") is outside (0, FirstDepth] - choose threadingMode=g33";
+  }
+  if (!(p.SpringPasses >= 0 && p.SpringPasses <= 98 && Math.round(p.SpringPasses) === p.SpringPasses)) {
+    return "SpringPasses (" + p.SpringPasses + ") must be an integer in 0..98 - choose threadingMode=g33";
+  }
+  if (!(p.PullOut >= 0)) {
+    return "PullOut (" + p.PullOut + ") must not be negative - choose threadingMode=g33";
+  }
+  // Thread hand vs cut direction and spindle rotation (808T p. 224-225).
+  if (p.Hand !== "right" && p.Hand !== "left") {
+    return "Hand is not stated on the thread record - choose threadingMode=g33";
+  }
+  var span = Math.abs(p.EndZ - p.Z);
+  if (!(span > EPS)) {
+    return "zero thread length - choose threadingMode=g33";
+  }
+  var rev = (p.Hand === "right") === (p.EndZ > p.Z);
+  if (rev !== spinRev) {
+    return "Hand (" + p.Hand + ") cut " + (p.EndZ < p.Z ? "toward" : "away from") + " the chuck needs " + (rev ? "M4" : "M3") + ", but spindle runs " + (spinRev ? "M4" : "M3") + " - choose threadingMode=g33";
+  }
+
+  // InfeedAngle (included angle) -> IANG (half-angle from radial, 808T p. 226).
+  var flank = Number(opt("cycle99FlankAngle", 60));
+  var optIang = Number(opt("cycle99Iang", 0));
+  if (Math.abs(optIang) > flank / 2 + 1e-9) {
+    return "IANG option (" + optIang + " deg) exceeds half the tool flank angle (" + (flank / 2) + " deg) - choose threadingMode=g33";
+  }
+  if (p.InfeedAngle < 0) {
+    return "InfeedAngle (" + p.InfeedAngle + " deg) must not be negative - choose threadingMode=g33";
+  }
+  var iang = Number(p.InfeedAngle) / 2;
+  if (iang > flank / 2 + 1e-9) {
+    return "InfeedAngle (" + p.InfeedAngle + " deg, IANG=" + iang + " deg) exceeds half the tool flank angle (" + (flank / 2) + " deg) - choose threadingMode=g33";
+  }
+  if (optIang !== 0 && Math.abs(optIang - iang) > 1e-6) {
+    return "cycle99Iang option (" + optIang + " deg) disagrees with thread record InfeedAngle (IANG=" + iang + " deg) - choose threadingMode=g33";
+  }
+
+  // VARI (808T p. 227): 300101/300102 constant depth; 300103/300104 constant area.
+  var roughDepth = p.ThreadHeight - p.FinishAllowance;
+  var vari = 0;
+  var nrc = 1;
+  if (Math.abs(p.MinimumDepth - p.FirstDepth) <= EPS) {
+    vari = isInternal ? 300102 : 300101;
+    nrc = Math.max(1, Math.ceil(roughDepth / p.FirstDepth - 1e-9));
+  } else {
+    vari = isInternal ? 300104 : 300103;
+    nrc = Math.max(1, Math.round((roughDepth / p.FirstDepth) * (roughDepth / p.FirstDepth)));
+    if (nrc > 1) {
+      var minStep = roughDepth * (1 - Math.sqrt((nrc - 1) / nrc));
+      if (minStep < p.MinimumDepth - EPS) {
+        return "MinimumDepth (" + p.MinimumDepth + " mm) clamps the constant-area roughing ladder (CYCLE99 last step " + minStep.toFixed(4) + " mm < MinimumDepth, and CYCLE99 has no minimum-depth parameter) - choose threadingMode=g33";
+      }
+    }
+  }
+
+  // Bound APP and ROP strictly inside the checked [p.Z, p.EndZ] span so
+  // CYCLE99 never rapids or decelerates outside the verified approach/span.
+  var app = Number(p.Lead);
+  var rop = Number(p.PullOut);
+  if (app + rop >= span - EPS) {
+    return "APP (" + app + " mm) + ROP (" + rop + " mm) exceeds or equals the checked thread span (" + span.toFixed(3) + " mm) - choose threadingMode=g33";
+  }
+  var dir = p.EndZ < p.Z ? -1 : 1;
+  var spl = (p.Z - orgZ) + dir * app;
+  var fpl = (p.EndZ - orgZ) - dir * rop;
+  var dm = isInternal ? p.MinorDiameter : p.MajorDiameter;
+
+  return {
+    spl: spl,
+    fpl: fpl,
+    dm: dm,
+    app: app,
+    rop: rop,
+    iang: iang,
+    nrc: nrc,
+    nid: Math.round(p.SpringPasses),
+    fal: Number(p.FinishAllowance),
+    vari: vari,
+    pit: Number(p.Lead)
+  };
 }
 
 function onThreadCycle() {
@@ -1374,44 +1567,21 @@ function onThreadCycle() {
   var r1 = radiusOf(p.EndX, p.EndY, "thread cycle end");
   if (r0 === null || r1 === null) return;
 
-  var iang = Number(opt("cycle99Iang", 0));
-  var flank = Number(opt("cycle99FlankAngle", 60));
-  if (Math.abs(iang) > flank / 2 + 1e-9) {
-    refuse("CYCLE99 IANG (" + iang + " deg) exceeds half the tool flank angle (" + (flank / 2) + " deg)");
+  var plan = cycle99Plan(p, r0, r1);
+  if (typeof plan === "string") {
+    refuse("CYCLE99 threading cycle refused - " + plan);
     return;
   }
-  if (!(has(p.ThreadHeight) && p.ThreadHeight > 0)) {
-    refuse("CYCLE99 thread height (TDEP) must be positive");
-    return;
-  }
-  if (!(has(p.MajorDiameter) && has(p.MinorDiameter) && p.MajorDiameter > 0 && p.MinorDiameter > 0)) {
-    refuse("CYCLE99 diameters (DM1/DM2) must be positive");
-    return;
-  }
-  var isInternal = Math.abs(r0) < Math.abs(r1);
-  var dm = isInternal ? Math.min(p.MajorDiameter, p.MinorDiameter) : Math.max(p.MajorDiameter, p.MinorDiameter);
-  var spl = p.Z - orgZ;
-  var fpl = p.EndZ - orgZ;
-  if (Math.abs(fpl - spl) <= EPS) {
-    refuse("CYCLE99 has zero thread length");
-    return;
-  }
-  var nrc = (has(p.FirstDepth) && p.FirstDepth > 0) ? Math.max(1, Math.ceil(p.ThreadHeight / p.FirstDepth)) : 4;
-  var nid = has(p.SpringPasses) ? Math.max(0, Math.round(p.SpringPasses)) : 0;
-  var fal = has(p.FinishAllowance) ? Math.max(0, Number(p.FinishAllowance)) : 0;
-  var app = has(p.Lead) ? Number(p.Lead) * 2 : 2.0;
-  var rop = has(p.PullOut) ? Math.max(0, Number(p.PullOut)) : 0;
-  var vari = isInternal ? 300102 : 300101;
-  var pit = p.Lead; // PITA=1: mm/rev
 
+  flushPendingRapids();
   ensureFeedMode("G95");
   block(["G0", xWord(r0), zWord(p.Z)], true);
   // 808T p. 223-224: 28 parameters (places 17-23 and 25-27 are 0, place 24 is PITA=1, place 28 is 0 longitudinal)
   var params = [
-    fmtLen(spl), fmtLen(dm), fmtLen(fpl), fmtLen(dm),
-    fmtLen(app), fmtLen(rop), fmtLen(p.ThreadHeight), fmtLen(fal),
-    fmtNum(iang, 3), "0", ni(nrc), ni(nid),
-    fmtNum(pit, 4), ni(vari), "1", "0",
+    fmtLen(plan.spl), fmtLen(plan.dm), fmtLen(plan.fpl), fmtLen(plan.dm),
+    fmtLen(plan.app), fmtLen(plan.rop), fmtLen(p.ThreadHeight), fmtLen(plan.fal),
+    fmtNum(plan.iang, 3), "0", ni(plan.nrc), ni(plan.nid),
+    fmtNum(plan.pit, 4), ni(plan.vari), "1", "0",
     "0", "0", "0", "0", "0", "0", "0",
     "1",
     "0", "0", "0",
@@ -1506,11 +1676,18 @@ function onCycle() {
 
   // 801T (or 808D with useCycles=false): plain G0/G1 moves (no LCYC, no R parameters).
   if (is801t() || opt("useCycles", true) === false) {
+    if (isTap && !(sRpm > 0)) {
+      refuse("tapping requires a positive spindle speed");
+      return;
+    }
+    // 801T p. 137; 808T p. 123: select G17 before the first Z move so the
+    // drill/tap/reamer length offset acts along Z; endPreamble restores G18.
+    if (!inDrillPlane) {
+      block(["G17"], false);
+      inDrillPlane = true;
+    }
+    flushPendingRapids();
     if (isTap) {
-      if (!(sRpm > 0)) {
-        refuse("tapping requires a positive spindle speed");
-        return;
-      }
       var pitch = p.FeedRate / sRpm;
       ensureFeedMode("G95");
       block(["G0", xWord(0), zWord(rfp)], true);
@@ -1531,64 +1708,40 @@ function onCycle() {
   }
 
   // 808D standard cycles (CYCLE81, CYCLE82, CYCLE83, CYCLE84, CYCLE840, CYCLE85)
+  // Validate all cycle-specific parameters BEFORE emitting G17 or approach moves.
   var rtpW = fmtLen(rtp - orgZ);
   var rfpW = fmtLen(rfp - orgZ);
   var sdisW = fmtLen(0);
   var dpW = fmtLen(dp - orgZ);
 
-  if (ctype === "DRILL" || ctype === "SPOT") {
-    var fw = feedWord(p.FeedRate, configFeedMode);
-    block(["G17"], false);
-    block(["G0", xWord(0), zWord(rfp), fw], true);
-    if (dwell > 0) {
-      block(["CYCLE82(" + [rtpW, rfpW, sdisW, dpW, "", fmtNum(dwell, 3)].join(",") + ")"], false);
-    } else {
-      block(["CYCLE81(" + [rtpW, rfpW, sdisW, dpW].join(",") + ")"], false);
-    }
-    block(["G18"], false);
-  } else if (ctype === "PECK" || ctype === "DEEP") {
-    var frf = Number(opt("cycle83Frf", 1.0));
+  var frf = 1.0;
+  var pitch84 = 0;
+  var enc = 0;
+  var sdr = 0;
+  var pitch840 = 0;
+  if (ctype === "PECK" || ctype === "DEEP") {
+    frf = Number(opt("cycle83Frf", 1.0));
     if (!(frf >= 0.001 && frf <= 1.0)) {
       refuse("CYCLE83 FRF (" + frf + ") must be in 0.001 to 1");
       return;
     }
-    var fdep = Math.max(dp, rfp - p.Q);
-    var vari = ctype === "DEEP" ? 1 : 0;
-    var fw83 = feedWord(p.FeedRate, configFeedMode);
-    block(["G0", xWord(0), zWord(rfp), fw83], true);
-    // 17 parameters (808T p. 171-174); AXN=1 selects Z under G18.
-    var p83 = [
-      rtpW, rfpW, sdisW, dpW, "",
-      fmtLen(fdep - orgZ), "", "0",
-      fmtNum(dwell, 3), "0", fmtNum(frf, 3), ni(vari),
-      "1", "", "0", "0", "0"
-    ];
-    block(["CYCLE83(" + p83.join(",") + ")"], false);
   } else if (isRigidTap) {
+    if (outputInch) {
+      refuse("CYCLE84 rigid tap in inch mode (G700) is refused because the 808D manual sheet (808T p. 175, p. 177) states PIT in mm without confirming G700 scaling - use useCycles=false or metric units (mm)");
+      return;
+    }
     if (!(sRpm > 0)) {
       refuse("CYCLE84 rigid tap requires a positive spindle speed");
       return;
     }
-    ensureFeedMode("G95");
-    var pitch84 = lenVal(p.FeedRate / sRpm);
+    pitch84 = p.FeedRate / sRpm;
     if (!(pitch84 >= 0.001 && pitch84 <= 2000.0)) {
       refuse("CYCLE84 pitch " + pitch84.toFixed(4) + " is outside valid range 0.001 to 2000");
       return;
     }
-    var signedPit = spinRev ? -pitch84 : pitch84;
-    var sdac = spinRev ? 4 : 3;
-    block(["G0", xWord(0), zWord(rfp)], true);
-    // 18 parameters (808T p. 175-177): MPIT omitted, PIT signed in active unit, AXN=1, PSYS places 14 & 15 = 0.
-    var p84 = [
-      rtpW, rfpW, sdisW, dpW, "",
-      fmtNum(dwell, 3), ni(sdac), "", fmtNum(signedPit, outputInch ? 5 : 4),
-      "0", fmtNum(sRpm, 3), "0",
-      "1", "0", "0", "0", "0", "0"
-    ];
-    block(["CYCLE84(" + p84.join(",") + ")"], false);
   } else if (isFloatingTap) {
-    var enc = hasSpindleEncoder() ? 0 : 1;
-    var sdr = Math.round(Number(opt("cycle840Sdr", 0)));
+    enc = hasSpindleEncoder() ? 0 : 1;
+    sdr = Math.round(Number(opt("cycle840Sdr", 0)));
     if (sdr !== 0 && sdr !== 3 && sdr !== 4) {
       refuse("CYCLE840 SDR (" + sdr + ") must be 0, 3 or 4");
       return;
@@ -1597,45 +1750,95 @@ function onCycle() {
       refuse("CYCLE840 tap without spindle encoder requires SDR=3 or SDR=4");
       return;
     }
-    var sdac840 = spinRev ? 4 : 3;
-    ensureFeedMode("G95");
-    var pit840 = "";
     if (enc === 0) {
+      if (outputInch) {
+        refuse("CYCLE840 tap with encoder in inch mode (G700) is refused because the 808D manual sheet does not confirm G700 scaling for PIT - use useCycles=false or metric units (mm)");
+        return;
+      }
       if (!(sRpm > 0)) {
         refuse("CYCLE840 tap with encoder requires a positive spindle speed");
         return;
       }
-      var pitch840 = lenVal(p.FeedRate / sRpm);
+      pitch840 = p.FeedRate / sRpm;
       if (!(pitch840 >= 0.001 && pitch840 <= 2000.0)) {
         refuse("CYCLE840 pitch " + pitch840.toFixed(4) + " is outside valid range 0.001 to 2000");
         return;
       }
-      pit840 = fmtNum(pitch840, outputInch ? 5 : 4);
+    }
+  } else if (ctype !== "DRILL" && ctype !== "SPOT" && ctype !== "REAM") {
+    refuse("unsupported drilling cycle type: " + ctype);
+    return;
+  }
+
+  // 808T p. 123: select G17 before the first Z move so the drill/tap/reamer
+  // length offset acts along Z across approach, cycle, and final retract.
+  // endPreamble() restores G18 after the last retract.
+  if (!inDrillPlane) {
+    block(["G17"], false);
+    inDrillPlane = true;
+  }
+  flushPendingRapids();
+
+  if (ctype === "DRILL" || ctype === "SPOT") {
+    var fw = feedWord(p.FeedRate, configFeedMode);
+    block(["G0", xWord(0), zWord(rfp), fw], true);
+    if (dwell > 0) {
+      block(["CYCLE82(" + [rtpW, rfpW, sdisW, dpW, "", fmtNum(dwell, 3)].join(",") + ")"], false);
+    } else {
+      block(["CYCLE81(" + [rtpW, rfpW, sdisW, dpW].join(",") + ")"], false);
+    }
+  } else if (ctype === "PECK" || ctype === "DEEP") {
+    var fdep = Math.max(dp, rfp - p.Q);
+    var vari = ctype === "DEEP" ? 1 : 0;
+    var fw83 = feedWord(p.FeedRate, configFeedMode);
+    block(["G0", xWord(0), zWord(rfp), fw83], true);
+    // 17 parameters (808T p. 171-174); AXN=3 selects Z (3rd axis) under G17.
+    var p83 = [
+      rtpW, rfpW, sdisW, dpW, "",
+      fmtLen(fdep - orgZ), "", "0",
+      fmtNum(dwell, 3), "0", fmtNum(frf, 3), ni(vari),
+      "3", "", "0", "0", "0"
+    ];
+    block(["CYCLE83(" + p83.join(",") + ")"], false);
+  } else if (isRigidTap) {
+    ensureFeedMode("G95");
+    var signedPit = spinRev ? -pitch84 : pitch84;
+    var sdac = spinRev ? 4 : 3;
+    block(["G0", xWord(0), zWord(rfp)], true);
+    // 18 parameters (808T p. 175-177): MPIT omitted, PIT signed in mm, AXN=3 selects Z under G17, PSYS places 14 & 15 = 0.
+    var p84 = [
+      rtpW, rfpW, sdisW, dpW, "",
+      fmtNum(dwell, 3), ni(sdac), "", fmtNum(signedPit, 4),
+      "0", fmtNum(sRpm, 3), "0",
+      "3", "0", "0", "0", "0", "0"
+    ];
+    block(["CYCLE84(" + p84.join(",") + ")"], false);
+  } else if (isFloatingTap) {
+    var sdac840 = spinRev ? 4 : 3;
+    ensureFeedMode("G95");
+    var pit840 = "";
+    if (enc === 0) {
+      pit840 = fmtNum(pitch840, 4);
       block(["G0", xWord(0), zWord(rfp)], true);
     } else {
       // Without encoder: set path feed before call and leave MPIT and PIT empty (808T p. 182).
       var fw840 = feedWord(p.FeedRate, "G95");
       block(["G0", xWord(0), zWord(rfp), fw840], true);
     }
-    // 12 parameters (808T p. 179-182); AXN=1 selects Z under G18.
+    // 12 parameters (808T p. 179-182); AXN=3 selects Z under G17.
     var p840 = [
       rtpW, rfpW, sdisW, dpW, "",
       fmtNum(dwell, 3), ni(sdr), ni(sdac840), ni(enc),
-      "", pit840, "1"
+      "", pit840, "3"
     ];
     block(["CYCLE840(" + p840.join(",") + ")"], false);
   } else if (ctype === "REAM") {
     var fw85 = feedWord(p.FeedRate, configFeedMode);
     var feedNum = (activeFeedMode === "G95" && sRpm > 0) ? fmtFeed(p.FeedRate / sRpm) : fmtFeed(p.FeedRate);
-    block(["G17"], false);
     block(["G0", xWord(0), zWord(rfp), fw85], true);
     // CYCLE85(RTP, RFP, SDIS, DP, DPR, DTB, FFR, RFF) (808T p. 183-184)
     var p85 = [rtpW, rfpW, sdisW, dpW, "", fmtNum(dwell, 3), feedNum, feedNum];
     block(["CYCLE85(" + p85.join(",") + ")"], false);
-    block(["G18"], false);
-  } else {
-    refuse("unsupported drilling cycle type: " + ctype);
-    return;
   }
 
   cycX = p.X; cycY = p.Y; cycR = rfp;

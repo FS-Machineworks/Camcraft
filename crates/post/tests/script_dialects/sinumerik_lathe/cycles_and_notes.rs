@@ -58,19 +58,19 @@ fn cycles_on_808d_and_g33_threading_with_g94_restoration() {
             CycleKind::Peck,
             3.0,
             0.0,
-            "CYCLE83(10.000,2.000,0.000,-12.000,,-1.000,,0,0,0,1,0,1,,0,0,0)",
+            "CYCLE83(10.000,2.000,0.000,-12.000,,-1.000,,0,0,0,1,0,3,,0,0,0)",
         ),
         (
             CycleKind::Tap,
             0.0,
             0.0,
-            "CYCLE84(10.000,2.000,0.000,-12.000,,0,3,,1.5,0,500,0,1,0,0,0,0,0)",
+            "CYCLE84(10.000,2.000,0.000,-12.000,,0,3,,1.5,0,500,0,3,0,0,0,0,0)",
         ),
         (
             CycleKind::FloatingTap,
             0.0,
             0.0,
-            "CYCLE840(10.000,2.000,0.000,-12.000,,0,0,3,0,,1.5,1)",
+            "CYCLE840(10.000,2.000,0.000,-12.000,,0,0,3,0,,1.5,3)",
         ),
     ];
     for (kind, peck, dwell, expect) in cycle_cases {
@@ -117,7 +117,7 @@ fn cycles_on_808d_and_g33_threading_with_g94_restoration() {
         lead: 2.0,
         height: 0.92,
         first_depth: 0.3,
-        min_depth: 0.08,
+        min_depth: 0.3,
         finish_allowance: 0.05,
         infeed_angle: 0.0,
         spring_passes: 1,
@@ -178,35 +178,58 @@ fn cycles_on_808d_and_g33_threading_with_g94_restoration() {
 }
 
 #[test]
-fn inch_g700_tapping_converts_pitch_for_cycle84_and_cycle840() {
+fn inch_g700_tapping_refuses_cycle84_and_cycle840_pit_and_allows_plain_moves() {
     let mch = lathe_mch();
     // 16 TPI = 1.5875 mm/rev at 400 rpm => 635.0 mm/min => 0.0625 in/rev under G700.
+    // The 808D sheet (808T p. 175, p. 177) states PIT in mm without confirming G700
+    // scaling, so inch CYCLE84 and inch CYCLE840 (ENC=0) are refused by name.
     let tap = run(
         &mch,
         &single_hole(CycleKind::Tap, 0.0, 0.0, 635.0, 400.0),
         &json!({"variant": "808d", "Units": "inch"}),
     );
-    assert!(tap.warnings.is_empty(), "{:?}", tap.warnings);
-    assert!(tap.program.contains("G700"), "{}", tap.program);
     assert!(
-        tap.program.contains(",,0.0625,0,400,"),
-        "CYCLE84 PIT must be 0.0625 in/rev under G700:\n{}",
-        tap.program
+        tap.warnings
+            .iter()
+            .any(|w| w.contains("CYCLE84") && w.contains("G700") && w.contains("useCycles=false")),
+        "expected inch CYCLE84 refusal, got: {:?}",
+        tap.warnings
     );
-    assert!(!tap.program.contains("1.5875"), "{}", tap.program);
+    assert!(!tap.program.contains("CYCLE84("), "{}", tap.program);
 
     let ftap = run(
         &mch,
         &single_hole(CycleKind::FloatingTap, 0.0, 0.0, 635.0, 400.0),
         &json!({"variant": "808d", "Units": "inch"}),
     );
-    assert!(ftap.warnings.is_empty(), "{:?}", ftap.warnings);
     assert!(
-        ftap.program.contains(",0,,0.0625,1)"),
-        "CYCLE840 PIT must be 0.0625 in/rev under G700:\n{}",
-        ftap.program
+        ftap.warnings
+            .iter()
+            .any(|w| w.contains("CYCLE840") && w.contains("G700") && w.contains("useCycles=false")),
+        "expected inch CYCLE840 refusal, got: {:?}",
+        ftap.warnings
     );
-    assert!(!ftap.program.contains("1.5875"), "{}", ftap.program);
+    assert!(!ftap.program.contains("CYCLE840("), "{}", ftap.program);
+
+    // Way out: useCycles=false posts plain G1 moves under G700 G95 with 0.0625 in/rev,
+    // spindle reversal (M4), synchronized withdrawal (G1 to RFP), and M3 restore.
+    for kind in [CycleKind::Tap, CycleKind::FloatingTap] {
+        let plain = run(
+            &mch,
+            &single_hole(kind, 0.0, 0.0, 635.0, 400.0),
+            &json!({"variant": "808d", "Units": "inch", "useCycles": false}),
+        );
+        assert!(plain.warnings.is_empty(), "{kind:?}: {:?}", plain.warnings);
+        assert!(plain.program.contains("G700"), "{kind:?}:\n{}", plain.program);
+        assert!(
+            plain.program.contains("G1 Z-0.4724 F0.0625\n")
+                && plain.program.contains("M4\n")
+                && plain.program.contains("G1 Z0.0787 F0.0625\n")
+                && plain.program.contains("M3\n"),
+            "{kind:?}: expected synchronized feed-in, M4 reversal, feed-out, and M3 restore:\n{}",
+            plain.program
+        );
+    }
 }
 
 #[test]
