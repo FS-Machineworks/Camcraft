@@ -15,4 +15,4 @@
 - Grow each region's interval by bisection on the rectangle test: right, but 80 us a classify call; the chord on the extreme lines gives the same interval in one step.
 - Stop refining once the depth is within a leaf of the bound: not needed once the halves clear the path ends, and it would have changed what the law reports.
 
-**Cost to change later.** The new code is one file (`carry_side_section.rs`) and one branch in `Cut::keep`; `field_arc` exposes the piece's section (`ArcPiece::level_flat`). Dropping the halves only costs time; dropping the region proofs returns contact checks near side-on arcs to leaf-by-leaf reads.
+**Cost to change later.** The new code is one file (`carry_side_section.rs`) and one branch in `Cut::keep`; `LevelFlatArc::of` reads the piece's section from `field_arc`'s `ArcPiece`. Dropping the halves only costs time; dropping the region proofs returns contact checks near side-on arcs to leaf-by-leaf reads.
