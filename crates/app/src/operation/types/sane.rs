@@ -124,9 +124,10 @@ impl OpParams {
             return Some(why);
         }
         match self {
-            OpParams::Finish3D { direction_angle, .. } => {
-                crate::finishing3d::parallel_angle_refusal(*direction_angle).map(str::to_owned)
-            }
+            // #5623: the holder tilt's lean, in the generator's words.
+            OpParams::Finish3D { direction_angle, holder_tilt, .. } => crate::finishing3d::parallel_angle_refusal(*direction_angle)
+                .map(str::to_owned)
+                .or_else(|| crate::multiaxis::holder_tilt_refusal(*holder_tilt)),
             OpParams::SinkerBurn(p) => p.compensation_refusal(),
             OpParams::SinkerSideBurn(p) => p.refusal(),
             OpParams::SlotUndercut(p) => p.refusal(),
@@ -185,6 +186,8 @@ impl OpParams {
             OpParams::Contour { stock_to_leave, finish, finish_feed, .. } => crate::machining2d::stock_to_leave_refusal(*stock_to_leave)
                 .or_else(|| finish.and_then(|f| f.refusal(*stock_to_leave)))
                 .or_else(|| crate::machining2d::finish_feed_refusal(*finish_feed)),
+            // #6762 part 2: the tangential lead radius, in the kernel's words.
+            OpParams::RotaryGuided { pass_lead, .. } => pass_lead.validate("Rotary Guided").err().map(|e| e.to_string()),
             // #5639: the lean and the tilt cap, by field, range and value.
             OpParams::MultiAxisDeburr { lead_deg, lag_deg, max_tilt_deg, .. } => {
                 crate::operation::multiaxis_deburr_op::lean_refusal(*lead_deg, *lag_deg, *max_tilt_deg)
@@ -604,6 +607,7 @@ impl OpParams {
                 pencil_reference,
                 fill_openings,
                 chord_tolerance,
+                holder_tilt,
                 boundary_feed,
                 stepdown,
                 ..
@@ -617,6 +621,7 @@ impl OpParams {
                     // positive, or absent (the operation's feed).
                     && boundary_feed.is_none_or(pos)
                     && crate::finishing3d::parallel_angle_refusal(*direction_angle).is_none()
+                    && crate::multiaxis::holder_tilt_refusal(*holder_tilt).is_none()
                     && stepover.is_none_or(pos)
                     // #4627: a stated chord tolerance is a spacing like
                     // the raster's - finite and positive, or absent
@@ -1416,6 +1421,7 @@ impl OpParams {
                 plunge_feed,
                 infeed_plan,
                 hand: _,
+                thread_spec,
                 picks: _,
             } => {
                 pos(*tolerance)
@@ -1432,6 +1438,7 @@ impl OpParams {
                     // question, asked by name at the threading gate.
                     && infeed_plan.is_sane()
                     && infeed_plan.refusal(*depth, *infeed, 180.0).is_none()
+                    && thread_spec.as_ref().is_none_or(crate::thread_library::ThreadSpec::is_sane)
             }
             // The contour doors (M5.2 stage E): the twins' heights and
             // feeds, plus each kind's own promise-number, finite.

@@ -7,8 +7,10 @@
 
 use super::credit;
 use crate::cl::Move;
+use crate::machining2d::WallPass;
 use crate::model;
 use crate::stock_sim;
+use crate::tools::ToolKind;
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
@@ -114,7 +116,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
         // mask and no path signature: it is a never-cutting operation here.
         let credit = match &tool {
             Some(t) => credit::of(t, &op.params),
-            None => Some(credit::Credit { radius: 0.0, lift: 0.0, flat_bottom: false }),
+            None => Some(credit::Credit { radius: 0.0, lift: 0.0, flat_bottom: false, corner: None }),
         };
         let lift = credit.map_or(0.0, |c| c.lift);
         let (cut, sig, moves) = if credit.is_none() {
@@ -153,12 +155,19 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             // removal, the side `Tool::is_sane` keeps unreachable.
             corner: tool
                 .as_ref()
-                .and_then(|t| stock_sim::bull_corner(t).ok().flatten()),
+                .and_then(|t| stock_sim::bull_corner(t).ok().flatten())
+                .or(credit.and_then(|c| c.corner)),
             nose: tool
                 .as_ref()
                 // A boring bar's moves carry its nose centre too (#146
                 // review B1): the feed law credits its whole nose kerf.
-                .filter(|t| matches!(t.kind, crate::tools::ToolKind::Turning | crate::tools::ToolKind::Bore))
+                // Only in a turning operation: an axial Drill or Bore cycle with a boring bar cuts to its
+                // programmed bottom (`credit::of`, #7452).
+                .filter(|t| match t.kind {
+                    crate::tools::ToolKind::Turning => true,
+                    crate::tools::ToolKind::Bore => crate::cutting_turn::css_op(&op.params),
+                    _ => false,
+                })
                 .map(|t| t.nose_radius)
                 .filter(|n| n.is_finite() && *n > 0.0),
             band: tool
@@ -238,3 +247,28 @@ pub(super) fn digest_of(ahead: &[Ahead]) -> u64 {
 #[cfg(test)]
 #[path = "ahead_tests.rs"]
 mod tests;
+
+/// #7774: the passes of earlier operations that the V2 path planner reads as
+/// the cleared material of a 2D Contour (`docs/decisions/7774-v2-contour.md`).
+/// The passes ahead of `name` that can prove a wall of a tool of radius
+/// `tool_r` cleared. A suppressed operation is left out (its cut is not
+/// made), as is each tool that is not a flat end mill of this diameter,
+/// and each operation with no current path on record. Another setup's
+/// cuts are not read.
+#[must_use]
+pub fn wall_passes(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Vec<WallPass> {
+    let ahead = ahead_of(world, name, setup, true);
+    let flat = |op_name: &str| {
+        crate::model::find_by_name(world, op_name)
+            .and_then(|e| crate::model::operation_of(world, &e))
+            .filter(|op| !op.suppressed)
+            .and_then(|op| crate::model::find_by_name(world, &op.tool))
+            .and_then(|t| crate::model::tool_of(world, &t))
+            .is_some_and(|t| t.kind == ToolKind::EndMill && (t.diameter * 0.5 - tool_r).abs() <= 1e-6)
+    };
+    ahead
+        .into_iter()
+        .filter(|a| a.cut && a.nose.is_none() && a.corner.is_none() && !a.ball && !a.drill && flat(&a.name))
+        .map(|a| WallPass { moves: a.moves, leave: a.leave })
+        .collect()
+}

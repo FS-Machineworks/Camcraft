@@ -40,6 +40,7 @@ fn refuses_thread_and_cycle_safety_violations() {
         infeed_angle: 0.0,
         spring_passes: 1,
         pull_out: 0.0,
+        taper: 0.0,
         hand: ThreadHand::Right,
         alternating: false,
         repeat_each_depth: false,
