@@ -246,6 +246,36 @@ separate PR.
   lead descends into solid (a lead-out only climbs; a lead-in may run
   over air), the led path is kept whole.
 
+**The lead's tool column, gap-free (counted review of `015c1c653b`)**
+
+- The column read the ball from the centre up to the link cylinder
+  (`hop - rho`) and the shank from `flute_len - r`; between the two the
+  upper flute was unread. Under a tilted pose the tool axis stays inside
+  the link cylinder far past `hop - rho` along the pose, so a feature
+  below the cylinder could meet the flute there (the review's probe: a
+  60 degree pose, a 15 mm flute, a plate at z 6.8 under a radius-7
+  cylinder, a 1 mm flute collision, lead written).
+- The column (`rotary_lead_posed_column.rs`) is now a list of spans
+  along the pose from the ball centre: the ball to the link cylinder,
+  the whole flute (`0 .. flute_len - r`) at the tool's radius, each shank
+  and holder band at its own radius, every radius grown by the stock to
+  leave. Any stretch from 0 to the top of the highest span that no span
+  covers (a band that does not read, or bands that do not meet) is read
+  at the wider radius of the spans that meet it. `uncovered` is the gap
+  law; a pin sweeps tool radius, flute length, stock to leave and link
+  height and asserts it is empty, and two pins carry the review's probe
+  (bare, and with the upper flute inside the allowance).
+- Dropped: stopping each span at a bound taken from the link height.
+  The link height bounds the radial distance of the tool axis, not its
+  length along a tilted pose.
+
+**The lead and a Rotary Parallel stepdown (#7660/#7831, not on main)**
+
+- Whichever of this PR and the Rotary Parallel stepdown merges second
+  refuses the pair by name, as Rotary Guided does (#7953): a lead's arc
+  is proven against the part, not against the stock the levels above
+  left, so on a lower level a lead could swing into uncut stock.
+
 **Considered and dropped**
 
 - **A `RotaryLead` argument through the relinks (`radial_relink`,
