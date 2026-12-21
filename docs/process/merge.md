@@ -21,7 +21,8 @@ skill and this layer disagree, this layer is correct.
     PR that changes a file in `.github/` merges when it is
     reviewed, as a `fix`.
   - A `feat` PR merges when it is reviewed, as a `fix`. It does not wait
-    for the cut. A PR that the maintainer must decide waits for his word.
+    for the cut. A PR waits for his word only where merge loop condition 5
+    or **Held PRs** says so.
   - A breaking PR merges when it is reviewed, as a `fix`. It does not
     wait for a cut.
   - A PR that changes stock simulation, a collision or
@@ -132,7 +133,9 @@ skill and this layer disagree, this layer is correct.
        secret use or a self-hosted runner label (`runs-on`). It merges only with the maintainer's word for that PR
        (**The maintainer's word**). In doubt, it waits.
      - A safety PR and a `P1` PR are not on this list: they do
-       not wait for the maintainer. The merger reads from the diff if a PR is a safety PR,
+       not wait for the maintainer (#7963). They merge only with the
+       review, the audit, the batch rule and the green post-merge run that
+       this section and **Review audit** name. The merger reads from the diff if a PR is a safety PR,
        with the two tests of **A safety PR is read from the diff**: the
        paths, then the check identifiers. In doubt, it is a safety PR. Its
        review shows the safety floor evidence, from each model. A PR under
