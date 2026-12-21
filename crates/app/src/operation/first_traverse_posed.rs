@@ -134,6 +134,53 @@ pub(super) fn turn_of(params: &OpParams, mill: bool, rotaries: Option<&[AxisLimi
     }
 }
 
+/// #7971 audit: why the posed first-traverse law refuses this op's setup
+/// where it reads the turning chain, or None. The law reads the chain -
+/// the nested rotaries' meeting point, #1973 - only for a posed kind on
+/// a machine that reads as a chain (`fixture_chain::chain_of` Chain);
+/// there the work is read through poses of lines that stand for the
+/// unturned part with the zero at the platter centre, so a turned setup,
+/// or one whose zero is not known to be the platter centre
+/// (`fixture_turning::chain_refusal`), is refused by name.
+pub(super) fn chain_read_refusal(
+    world: &flecs_ecs::prelude::World,
+    setup: Option<&str>,
+    params: &OpParams,
+) -> Option<String> {
+    if !posed_kind(params) {
+        return None;
+    }
+    let Some(m) = crate::machine::of_setup(world, setup).1 else {
+        return None;
+    };
+    if !matches!(crate::fixture_chain::chain_of(&m), crate::fixture_chain::ChainRead::Chain(_)) {
+        return None;
+    }
+    let why = crate::fixture_turning::chain_refusal(world, setup)?;
+    Some(format!(
+        "{}: {why}, so the first traverse over the work the rotaries turn cannot be judged",
+        params.kind().info().label
+    ))
+}
+
+/// [`turn_of`] with the chain's own refusal ahead of it (#7971 audit), for
+/// the two live readers that hold the world (the opening-traverse law and
+/// the live recheck); generation stores [`chain_read_refusal`] on the job
+/// at collect, where the world is read.
+pub(super) fn turn_of_chain(
+    world: &flecs_ecs::prelude::World,
+    setup: Option<&str>,
+    params: &OpParams,
+    mill: bool,
+    rotaries: Option<&[AxisLimits]>,
+    wcs_origin: [f64; 3],
+) -> Result<Option<PosedTurn>, String> {
+    if let Some(e) = mill.then(|| chain_read_refusal(world, setup, params)).flatten() {
+        return Err(e);
+    }
+    turn_of(params, mill, rotaries, wcs_origin)
+}
+
 /// #3084: whether the posed law reads this operation on its setup's
 /// machine (a refusal counts: the law reads it too). Its op stamp then
 /// takes one more word, so a cache judged without the law reads Stale

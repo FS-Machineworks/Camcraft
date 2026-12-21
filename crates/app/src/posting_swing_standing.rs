@@ -163,6 +163,16 @@ pub(super) fn standing_problems(world: &World) -> Standing {
             // #1973: nested rotaries, about the parent's real line.
             Some(Verdict::Chained(c)) => {
                 let RotaryLine::Horizontal(u) = rotary_line(&c.root) else { continue };
+                // #7971 audit: the sweep this clause reads against the
+                // standing steel is the chain's, and the chain reads bodies
+                // and lines in one frame only when the part stands as
+                // modelled and the zero is the platter centre; a setup that
+                // is not known to be in that frame is named not judged
+                // before any read.
+                if let Some(why) = crate::fixture_turning::chain_refusal(world, op.setup.as_deref()) {
+                    note(&mut out, format!("{name}: {why} - the work is not judged against the standing steel"));
+                    continue;
+                }
                 (c.root.name.clone(), u, false, Some(c))
             }
             Some(Verdict::ChainUnstated(why)) => {

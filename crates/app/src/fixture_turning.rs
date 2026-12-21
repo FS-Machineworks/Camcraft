@@ -58,6 +58,13 @@ pub fn turning_chain_at(
     if let Some(why) = mount_refusal(world, op.setup.as_deref()) {
         return Err(why);
     }
+    // #7971 audit: the track reads the work through the chain's lines -
+    // the bodies in the setup's frame, the lines of the unturned part
+    // from the platter centre. A setup that is not known to be in that
+    // frame is refused by name, never tracked as if the frame agreed.
+    if let Some(why) = chain_refusal(world, op.setup.as_deref()) {
+        return Err(format!("the trunnion track is not judged: {why}"));
+    }
     let (_, wcs) = crate::posting::wcs_context(world, op.setup.as_deref());
     let posting = chain_posting(world, op_entity, op, path, &m, &cm)?;
     if let Some(why) = off_origin(posting, wcs) {
@@ -82,6 +89,73 @@ fn mount_refusal(world: &World, declared: Option<&str>) -> Option<String> {
         ),
         Ok(_) => None,
     }
+}
+
+/// Why the trunnion chain clauses must refuse the setup `declared` by
+/// name (audit of #7971), or None. The chain reads its bodies through
+/// `setup_align::facets_in`, in the setup's frame with the part as it
+/// stands, and its lines through `ChainMachine::lines`, which place the
+/// A line at the WCS origin less the C offset and the C line through the
+/// origin: lines of the unturned part, with the zero taken for the
+/// platter centre. The two agree in one frame only when the part stands
+/// as modelled and the zero is the platter centre, so a setup that holds
+/// the part turned, or that states a figure the chain's lines never read,
+/// is not known to be in that frame: every clause that reads the sweep
+/// refuses it by name, never judges it as if the frame agreed.
+///
+/// The mount's stated pivot and its `APivot`/`PartWcs`/`Machine` datums
+/// are not refused here: they move the whole trunnion and the posted X Y
+/// Z, never the work against the A and C lines (`mount_refusal`, #5007,
+/// whose tests pin the track and the lines as they are under them, and
+/// whose machine datum posts on a chain machine - a stated machine point
+/// is a position of the mount, not a stated zero), and `PartWcs` resolves
+/// to the platter centre while the part offset stays zero (#1970).
+#[must_use]
+pub fn chain_refusal(world: &World, declared: Option<&str>) -> Option<String> {
+    let who = crate::setup::effective(world, declared)
+        .map_or_else(|| "the document's setup".to_string(), |n| format!("setup '{n}'"));
+    // (1) The part is turned (#326): the bodies are read in the setup's
+    // turned frame, the lines are lines of the unturned part.
+    if crate::setup_align::alignment(world, declared).is_some_and(|a| !crate::setup_align::is_identity_rot(a.rot)) {
+        return Some(format!(
+            "{who} holds the part turned (part alignment), and the chain reads its lines of the unturned part \
+             with the part turn nowhere in them, so the sweep it would compute is not the work's"
+        ));
+    }
+    // (2) The setup states where its WCS origin stands from the rotary
+    // pivot (#5455): the origin less the stated figure is the point the
+    // rotaries' lines meet. The chain's lines do not read the figure -
+    // they place the A line at the origin less the C offset and the C
+    // line through the origin, and their meeting point stands wherever
+    // that offset puts it. A figure that is not the meeting point's
+    // opposite contradicts the lines the chain places (the audit probe of
+    // #7971: the origin on the A B pivot, the figure [0, 0, 0], the
+    // lines' meeting point 40 mm above the origin), so the zero is not
+    // known to be the platter centre they are placed from and the sweep
+    // is not the work's. A figure that is it agrees with the lines and
+    // states nothing the lines do not already carry.
+    if let Some(v) = crate::posting::swing_pivot::stated(world, declared) {
+        let meeting = crate::machine::of_setup(world, declared)
+            .1
+            .and_then(|m| match crate::fixture_chain::chain_of(&m) {
+                crate::fixture_chain::ChainRead::Chain(cm) => Some((cm.root.clone(), cm.child.clone())),
+                _ => None,
+            })
+            .and_then(|(root, child)| crate::fixture_chain::meeting_point(&[root, child], [0.0; 3]))
+            .and_then(Result::ok);
+        let agreed = meeting.is_some_and(|p| {
+            (v[0] + p.x).abs() <= 1e-9 && (v[1] + p.y).abs() <= 1e-9 && (v[2] + p.z).abs() <= 1e-9
+        });
+        if !agreed {
+            return Some(format!(
+                "{who} states its WCS origin from the rotary pivot ([{:.3}, {:.3}, {:.3}]), a figure the chain's \
+                 lines never read: they place their meeting point elsewhere, so the zero is not known to be the \
+                 platter centre and the sweep is not the work's",
+                v[0], v[1], v[2]
+            ));
+        }
+    }
+    None
 }
 
 /// Why a simultaneous section on the chain is not judged when its work

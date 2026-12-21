@@ -14,8 +14,8 @@
 //! Gate map (M4.4): covers app::posting (index_swing, swing_standing, swing_chain, verification_gate), app::fixture (chain_links, chain_turning).
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SelectPost, SetFixtureFixed,
-    SetStock, TagFixture,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine,
+    SelectPost, SetFixtureFixed, SetSetupWcsFromPivot, SetSetupWorkOffset, SetStock, TagFixture,
 };
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{cube, Point3};
@@ -310,4 +310,113 @@ fn the_solved_track_stands_every_tilted_pose_upright() {
             }
         }
     }
+}
+
+/// #7971 audit pin: one block in three setups on the one chain machine.
+/// The plain setup reads the chain and sweeps the number the
+/// single-setup pin pins; the setup that holds the part turned is
+/// refused by name before any read; the setup whose stated zero
+/// contradicts the chain's meeting point is refused by name too. The
+/// sweep must be the same number: exactly one setup computes it, and a
+/// refused setup names the setup, never a number.
+#[test]
+fn the_turned_setup_is_refused_by_name_and_the_known_zero_sweeps_the_same_number() {
+    let r = swept();
+    let len = 200.0 - r - MARGIN_MM + 4.0;
+    let world = camcraft_app::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, ok(LoadMachine::new(&world, "test".into(), Some(machine(300.0, OFFSET))), "machine"));
+    h.execute(&world, ok(SelectPost::new(&world, PostRef::Named("Mach4".into())), "post"));
+    // The part for the alignment: a block inside the stock. The stock's
+    // corners dominate the sweep (as in the single-setup pin, whose
+    // block is the stock), so the number below does not move.
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 10.0))));
+    let mut t = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+    t.diameter = 6.0;
+    t.shank_d = 6.0;
+    t.rpm = 8000.0;
+    t.feed = 400.0;
+    t.holder_len = len - t.flute_len - t.shank_len;
+    assert!(t.holder_len > 0.0);
+    h.execute(&world, ok(AddTool::new(&world, "EM 6", t), "tool"));
+    let slot = OpParams::Slot {
+        a: Point2::new(-10.0, 0.0),
+        b: Point2::new(10.0, 0.0),
+        width: 6.0,
+        floor_radius: 0.0,
+        stock_to_leave: 0.0,
+        clearance_z: Height::fixed(35.0),
+        retract_z: Some(Height::fixed(25.0)),
+        top_z: Height::fixed(20.0),
+        bottom_z: Height::fixed(19.5),
+        stepdown: 0.5,
+        stepover: 2.0,
+        feed: 400.0,
+        plunge_feed: 100.0,
+        climb: true,
+        entry: Entry3D::Plunge,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
+        links: camcraft_app::links::Links::PLANAR,
+        tilt: None,
+        extend_start: 0.0,
+        extend_end: 0.0,
+        picks: Default::default(),
+    };
+    // (setup, op, part turn, stated WCS origin from the pivot, offset slot)
+    for (s, name, turn, pivot, slot_n) in [
+        ("Setup1", "SLOT", None, None, 0usize),
+        ("Setup2", "TURNED", Some([90.0, 0.0, 0.0]), None, 1usize),
+        ("Setup3", "PIVOTED", None, Some([0.0; 3]), 2usize),
+    ] {
+        h.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
+        h.execute(&world, ok(SetSetupWorkOffset::new(&world, s, Some(slot_n)), "G54"));
+        if let Some(deg) = turn {
+            h.execute(&world, ok(AlignPartToSetup::angles(&world, s, deg), "turn"));
+            assert!(camcraft_app::setup_align::stored(&world, s).is_some(), "the turn is stored");
+        }
+        // #5455: the origin on the A B pivot - a figure the chain's lines
+        // never read, and one that contradicts their meeting point 40 mm
+        // over the origin (the C offset (0, 0, -40)).
+        if let Some(v) = pivot {
+            h.execute(&world, ok(SetSetupWcsFromPivot::new(&world, s, Some(v)), "pivot"));
+        }
+        let at = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() };
+        h.execute(&world, ok(SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, at), "stock"));
+        h.execute(&world, ok(CreateOperation::new(&world, name, "EM 6", SrcRef::Stock, slot.clone()), "op"));
+        h.execute(&world, ok(GenerateOperation::new(&world, name), "generate"));
+    }
+    // The plain setup reads the chain: the sweep is the same number the
+    // single-setup pin pins, and it is the only sweep in the document.
+    let swing = lines(&world, "index turns the work");
+    assert_eq!(swing.len(), 1, "{:?}", verification_gate(&world));
+    assert!(swing[0].starts_with("SLOT: the A0.000 index turns the work under the tool"), "{}", swing[0]);
+    assert!(swing[0].contains(&format!("sweep {r:.3} mm")), "{}", swing[0]);
+    assert!(swing[0].contains("a clearance of 1.000 mm"), "{}", swing[0]);
+    assert_eq!(lines(&world, &format!("sweep {r:.3}")).len(), 1, "{:?}", verification_gate(&world));
+    // The turned setup is refused by name, before any read: no sweep.
+    let turned = lines(&world, "holds the part turned");
+    assert_eq!(turned.len(), 1, "{:?}", verification_gate(&world));
+    assert!(turned[0].starts_with("TURNED: setup 'Setup2' holds the part turned"), "{}", turned[0]);
+    assert!(turned[0].contains("its index swing is not judged, so the post is refused"), "{}", turned[0]);
+    assert!(!turned[0].contains(&format!("sweep {r:.3}")), "{}", turned[0]);
+    // The stated zero that contradicts the chain's meeting point is
+    // refused by name too: no sweep.
+    let stated = lines(&world, "states its WCS origin from the rotary pivot");
+    assert_eq!(stated.len(), 1, "{:?}", verification_gate(&world));
+    assert!(
+        stated[0].starts_with("PIVOTED: setup 'Setup3' states its WCS origin from the rotary pivot ([0.000, 0.000, 0.000])"),
+        "{}",
+        stated[0]
+    );
+    assert!(stated[0].contains("its index swing is not judged, so the post is refused"), "{}", stated[0]);
+    assert!(!stated[0].contains(&format!("sweep {r:.3}")), "{}", stated[0]);
+    // The standing clause names both setups not judged; the post is
+    // refused by name and writes nothing.
+    let report = camcraft_app::posting::verification_report(&world);
+    let nj = report.not_judged.unwrap_or_default();
+    assert!(nj.contains("holds the part turned"), "{nj}");
+    assert!(nj.contains("states its WCS origin from the rotary pivot"), "{nj}");
+    refused_post(&world, "audit", "holds the part turned");
 }

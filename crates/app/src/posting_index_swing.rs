@@ -308,6 +308,14 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
             }
             Some(Verdict::Chained(c)) => {
                 let RotaryLine::Horizontal(u) = rotary_line(&c.root) else { continue };
+                // #7971 audit: the chain clause reads bodies and lines in
+                // one frame only when the part stands as modelled and the
+                // zero is the platter centre; a setup that is not known to
+                // be in that frame is refused by name before any read.
+                if let Some(why) = crate::fixture_turning::chain_refusal(world, op.setup.as_deref()) {
+                    out.push(format!("{name}: {why} - its index swing is not judged, so the post is refused"));
+                    continue;
+                }
                 let nose = match super::swing_chain::mounted_nose(world, op.setup.as_deref(), &c.root) {
                     Ok(n) => n,
                     Err(why) => {
@@ -439,12 +447,25 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
                     // Else #5455: from the last setup's stated pivot, or the
                     // WCS origin.
                     let pw = super::wcs_context(world, prev.as_deref()).1;
-                    let base = match crate::machine::of_setup(world, prev.as_deref()).1.map(|pm| crate::fixture_chain::chain_of(&pm)) {
-                        Some(crate::fixture_chain::ChainRead::Chain(pc)) => {
+                    let prev_chain =
+                        match crate::machine::of_setup(world, prev.as_deref()).1.map(|pm| crate::fixture_chain::chain_of(&pm)) {
+                            Some(crate::fixture_chain::ChainRead::Chain(pc)) => Some(pc),
+                            _ => None,
+                        };
+                    // #7971 audit: the change reads the last setup's work over
+                    // its chain lines, which a turned part or a stated zero the
+                    // lines never read is not in; refused by name before any read.
+                    let refused = prev_chain.as_ref().and_then(|_| crate::fixture_turning::chain_refusal(world, prev.as_deref()));
+                    if let Some(why) = refused {
+                        out.push(format!("{name}: {why} - the tool change is not judged, so the post is refused"));
+                        continue;
+                    }
+                    let base = match &prev_chain {
+                        Some(pc) => {
                             let [root, _] = pc.lines(pw);
                             [root.origin.x, root.origin.y, root.origin.z]
                         }
-                        _ => super::swing_pivot::about(world, prev.as_deref()).point,
+                        None => super::swing_pivot::about(world, prev.as_deref()).point,
                     };
                     let h = highest(world, prev.as_deref(), base);
                     let held = prev.as_deref().map_or_else(|| "the setup".to_string(), |s| format!("setup {s}"));
