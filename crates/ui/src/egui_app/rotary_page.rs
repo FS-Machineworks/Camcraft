@@ -8,7 +8,10 @@
 //! kind's own module names its sources); no vendor material or text.
 
 use super::fields::*;
+mod axis_readback; // the resolved rotation axis rows (moved out by the 400-line law).
 mod rotary_lead_rows; // #7479: the rotary twins' Lead in / Lead out tab.
+
+pub(super) use axis_readback::axis_readback;
 
 /// #7409: the radial stock to leave of the rotary ball kinds (Rotary
 /// Parallel, Rotary Flow, Rotary Guided), one row for all three.
@@ -38,30 +41,6 @@ pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, stepdown: &mut Option<f64>, ma
             }
         });
         hint(ui, "the most levels the stepdown may cut; a stock that needs more levels is refused, never cut in fewer");
-    }
-}
-
-pub(super) fn axis_readback(ui: &mut Ui, unit: Unit, axis: Option<camcraft_app::rotary_stated::ResolvedAxis>) {
-    use super::layout::readout;
-    use camcraft_app::rotary_stated::AxisSource;
-
-    let source = match axis.map(|axis| axis.source) {
-        Some(AxisSource::Stated) => "Stated by operation",
-        Some(AxisSource::Machine) => "Stated by machine",
-        Some(AxisSource::Fitted) => "Fitted from model",
-        None => "Unavailable",
-    };
-    prop_row(ui, "Resolved rotation axis", |ui| readout(ui, source));
-    if let Some(axis) = axis {
-        let p = axis.line.origin;
-        let d = axis.line.dir;
-        let [x, y, z] = [p.x, p.y, p.z].map(|v| units::len(v, unit, 3));
-        prop_row(ui, "Axis point (setup frame)", |ui| {
-            readout(ui, format!("({x}, {y}, {z}) {}", unit.suffix()))
-        });
-        prop_row(ui, "Axis direction", |ui| {
-            readout(ui, format!("({:.4}, {:.4}, {:.4})", d.x, d.y, d.z))
-        });
     }
 }
 
