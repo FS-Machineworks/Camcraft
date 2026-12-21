@@ -69,17 +69,22 @@ fn a_stretch_no_band_covers_is_read_at_the_wider_neighbour() {
 /// 3.6 mm above its centre - above the link height, below the shank.
 const TILT: [f64; 3] = [0.866_025_403_784_438_6, 0.0, 0.5];
 
-fn mv(kind: MoveKind, from: Point3, c: Point3) -> Move {
-    let tip = add(c, scale(pt(TILT), -1.0));
+fn mv(kind: MoveKind, from: Point3, c: Point3, r: f64) -> Move {
+    let tip = add(c, scale(pt(TILT), -r));
     Move { axis: Some(TILT), ..Move::new(kind, from, tip, Some(500.0)) }
 }
 
 fn tilted_pass() -> Toolpath {
+    tilted_pass_r(1.0)
+}
+
+/// The tilted pass for a ball of radius `r` (its centres as above).
+fn tilted_pass_r(r: f64) -> Toolpath {
     let c = |x: f64, z: f64| p3(x, 0.0, z);
-    let mut ms = vec![mv(MoveKind::Rapid, c(5.0, 7.0), c(5.0, 7.0))];
+    let mut ms = vec![mv(MoveKind::Rapid, c(5.0, 7.0), c(5.0, 7.0), r)];
     for (k, to) in [(MoveKind::Plunge, c(5.0, 4.0)), (MoveKind::Feed, c(8.0, 4.0)), (MoveKind::Feed, c(11.0, 4.0)), (MoveKind::Feed, c(15.0, 4.0)), (MoveKind::Feed, c(15.0, 7.0))] {
         let from = ms.last().map_or(to, |m: &Move| m.to);
-        ms.push(mv(k, from, to));
+        ms.push(mv(k, from, to, r));
     }
     let from = ms.last().map_or(c(0.0, 0.0), |m| m.to);
     ms.push(Move { axis: Some(TILT), ..Move::new(MoveKind::Rapid, from, p3(15.0, 7.0 * 0.3f64.sin(), 7.0 * 0.3f64.cos()), None) });
@@ -137,4 +142,70 @@ fn a_refused_lead_marks_no_lost_coverage_and_keeps_the_path_lost_mark() {
     let got = rotary_lead_posed(p, &plate((7.1, 7.3), (-2.0, 2.0)), &axis, (1.0, 0.0, &tool(1.0, 15.0, 1.0)), RotaryLead::Tangential { radius: 1.0 }, 0.01, "Rotary Parallel").unwrap();
     assert!(got.notes.iter().any(|n| n.contains("keeps its plunge")), "{:?}", got.notes);
     assert_eq!(got.lost, vec!["kernel: a lost stretch".to_owned()], "the lead keeps the kernel's mark and adds none");
+}
+
+/// The pre-review of the fix: the column was read at the lead's chord
+/// ends only. A 0.25 mm ball on a 15 mm flute, a 1.4 mm lead at a 0.3 mm
+/// chord tolerance (chords near 1.8 mm, far wider than the tool): a speck
+/// 3 mm up the pose from the middle of the lead-in's longest chord lies on
+/// the flute the chord sweeps, out of reach of the flute at either end.
+#[test]
+fn the_flute_is_read_along_each_chord_not_only_at_its_ends() {
+    let r = 0.25;
+    let axis = Axis { origin: p3(0.0, 0.0, 0.0), dir: p3(1.0, 0.0, 0.0) };
+    let run = |facets: &[Triangle]| {
+        rotary_lead_posed(tilted_pass_r(r), facets, &axis, (r, 0.0, &tool(r, 15.0, r)), RotaryLead::Tangential { radius: 1.4 }, 0.3, "Rotary Parallel").unwrap()
+    };
+    let clear = run(&[]);
+    assert!(clear.notes.iter().any(|n| n.contains("1 lead-ins and 1 lead-outs written")), "{:?}", clear.notes);
+    let centre = |m: &Move| add(m.to, scale(pt(TILT), r));
+    let plunge = clear.moves.iter().position(|m| m.kind == MoveKind::Plunge).expect("the plunge");
+    let join = clear.moves.iter().position(|m| centre(m) == p3(5.0, 0.0, 4.0)).expect("the join");
+    let (a, b) = (plunge..join)
+        .map(|i| (centre(&clear.moves[i]), centre(&clear.moves[i + 1])))
+        .max_by(|x, y| norm(sub(x.1, x.0)).total_cmp(&norm(sub(y.1, y.0))))
+        .expect("a chord");
+    assert!(norm(sub(b, a)) > 4.0 * r, "the chord is wider than the tool: {}", norm(sub(b, a)));
+    let at = add(scale(add(a, b), 0.5), scale(pt(TILT), 3.0));
+    let speck = [Triangle::new(at, add(at, p3(0.0, 0.01, 0.0)), add(at, p3(0.0, 0.0, 0.01)))];
+    let got = run(&speck);
+    assert!(
+        got.notes.iter().any(|n| n.contains("pass 1 keeps its plunge") && n.contains("the tool's ") && n.contains("R 4.000 mm")),
+        "the tool the chord sweeps meets the speck: {:?}",
+        got.notes
+    );
+}
+
+/// A plunge that turns the pose (the rapid above stands upright, the
+/// lead holds the tilt) sweeps the tool through every blended pose
+/// between: a speck on the tool's axis at the blend's middle, 8 mm up
+/// the flute, is met, though neither end pose's flute comes near it.
+#[test]
+fn a_plunge_that_turns_the_pose_is_read_through_the_blend() {
+    let up = [0.0, 0.0, 1.0];
+    let axis = Axis { origin: p3(0.0, 0.0, 0.0), dir: p3(1.0, 0.0, 0.0) };
+    let upright = |mut p: Toolpath| {
+        let c = p3(5.0, 0.0, 7.0);
+        p.moves[0] = Move { axis: Some(up), ..Move::new(MoveKind::Rapid, c, add(c, p3(0.0, 0.0, -1.0)), None) };
+        p.moves[1].from = p.moves[0].to;
+        p
+    };
+    let run = |facets: &[Triangle]| {
+        rotary_lead_posed(upright(tilted_pass()), facets, &axis, (1.0, 0.0, &tool(1.0, 15.0, 1.0)), RotaryLead::Tangential { radius: 1.0 }, 0.01, "Rotary Parallel").unwrap()
+    };
+    let clear = run(&[]);
+    assert!(clear.notes.iter().any(|n| n.contains("1 lead-ins and 1 lead-outs written")), "{:?}", clear.notes);
+    let plunge = clear.moves.iter().position(|m| m.kind == MoveKind::Plunge).expect("the plunge");
+    let (t0, t1) = (clear.moves[plunge].from, clear.moves[plunge].to);
+    let mid = pose_at(up, TILT, 0.5).expect("a blend");
+    let at = add(scale(add(t0, t1), 0.5), scale(pt(mid), 9.0));
+    for end in [up, TILT] {
+        for t in [t0, t1] {
+            let foot = scale(pt(end), sub(at, t).dot(pt(end)));
+            assert!(norm(sub(sub(at, t), foot)) > 3.0, "the speck stands clear of each end pose's axis");
+        }
+    }
+    let speck = [Triangle::new(at, add(at, p3(0.0, 0.01, 0.0)), add(at, p3(0.0, 0.0, 0.01)))];
+    let got = run(&speck);
+    assert!(got.notes.iter().any(|n| n.contains("pass 1 keeps its plunge") && n.contains("the tool's ")), "{:?}", got.notes);
 }

@@ -25,7 +25,11 @@
 use crate::geometry::Point3;
 use camcraft_sim::verify::Cutter;
 
-use super::{add, pt, scale, seg_clearance, Plan, TOUCH};
+use crate::finishing3d::seg_tri;
+use crate::geometry::Triangle;
+
+use super::super::rotary_flow_guard_sweep::pose_at;
+use super::{add, pt, scale, Plan, TOUCH};
 
 #[cfg(test)]
 #[path = "rotary_lead_posed_column_tests.rs"]
@@ -78,38 +82,105 @@ pub(super) fn uncovered(spans: &[Span]) -> Vec<(f64, f64)> {
     gaps
 }
 
+/// The smallest distance from the facets (each with its box in `bx`)
+/// to the parallelogram the axis stretch `[a, b]` along `up` sweeps from
+/// `p` to `q` under one held pose: exact for two convex flat pieces, as
+/// the least of each piece's edges against the other (an edge pierces
+/// the other where they cross). Facets whose boxes stay `reach` off are
+/// skipped (they cannot lower an answer below `reach`). Non-finite input
+/// reads 0: it fails every clearance test closed.
+pub(super) fn swept(p: Point3, q: Point3, up: Point3, (a, b): (f64, f64), model: (&[Triangle], &[[f64; 6]]), reach: f64) -> f64 {
+    let c = [add(p, scale(up, a)), add(p, scale(up, b)), add(q, scale(up, b)), add(q, scale(up, a))];
+    if !(c.iter().all(|v| v.is_finite()) && reach.is_finite()) {
+        return 0.0;
+    }
+    let lo = |f: fn(&Point3) -> f64| c.iter().map(f).fold(f64::INFINITY, f64::min) - reach;
+    let hi = |f: fn(&Point3) -> f64| c.iter().map(f).fold(f64::NEG_INFINITY, f64::max) + reach;
+    let (x0, x1, y0, y1, z0, z1) = (lo(|v| v.x), hi(|v| v.x), lo(|v| v.y), hi(|v| v.y), lo(|v| v.z), hi(|v| v.z));
+    let halves = [Triangle::new(c[0], c[1], c[2]), Triangle::new(c[0], c[2], c[3])];
+    let mut best = f64::INFINITY;
+    for (f, bx) in model.0.iter().zip(model.1) {
+        if x1 < bx[0] || x0 > bx[3] || y1 < bx[1] || y0 > bx[4] || z1 < bx[2] || z0 > bx[5] {
+            continue;
+        }
+        for k in 0..4 {
+            best = best.min(seg_tri(c[k], c[(k + 1) % 4], f));
+        }
+        for (u, v) in [(f.a, f.b), (f.b, f.c), (f.c, f.a)] {
+            for h in &halves {
+                best = best.min(seg_tri(u, v, h));
+            }
+        }
+    }
+    best
+}
+
 impl Plan<'_> {
-    /// The tool-column read of a lead: at each point of `pts`, under the
-    /// held `pose`, each span of [`spans`] keeps its radius, less the
-    /// oracle's float allowance, off the part. A lead stands beside the
-    /// plunge's own column, where a face that overhangs it meets the
-    /// flute, shank or holder, not the ball. At `join`, the pass's
-    /// station, a span may come as near as it stands there.
-    pub(super) fn column(&self, pts: &[Point3], pose: [f64; 3], top: Point3, join: Point3) -> Result<(), String> {
-        let (facets, bx) = self.model;
-        let (up, hop) = (pt(pose), self.rho(top));
-        let read = |q: Point3, (a, b): (f64, f64), need: f64| {
-            seg_clearance(add(q, scale(up, a)), add(q, scale(up, b)), facets, bx, need + 1e-6)
-        };
-        for &q in pts {
-            let rho = self.rho(q);
-            for (span, rad, what) in spans(self.r, self.g - self.r, self.cutter, hop - rho) {
-                let mut need = rad - TOUCH;
-                let own = if q == join { read(join, span, need) } else { f64::NAN };
-                if own.is_finite() {
-                    need = need.min(own - 1e-9);
-                }
-                let got = read(q, span, need);
-                if got.is_nan() || got < need {
-                    return Err(format!(
-                        "the tool's {what} above it comes {:.4} mm from the part at R {rho:.3} mm, inside its \
-                         {rad:.3} mm radius - a face overhangs the lead{}",
-                        got.max(0.0),
-                        self.grown.replacen("ball", what, 1)
-                    ));
+    /// The tool-column read of a lead. `chain` is the lead's ball centres
+    /// in the order the tool runs them, with the pose it holds at each:
+    /// on a lead-in the point the plunge comes from, then the circle; on
+    /// a lead-out the join, the circle, then the point the lift rises to.
+    /// Every step between two of them is read as the tool sweeps it, not
+    /// only at its ends: each span of [`spans`] (the ball's reach taken at
+    /// the step's lower end) keeps its radius, less the oracle's float
+    /// allowance, off the part over the whole parallelogram its axis
+    /// stretch sweeps under one pose. A step whose ends hold different
+    /// poses (the controller blends them, `pose_at`) is cut into pieces,
+    /// each read under the pose at its start and charged the farthest any
+    /// point of the span moves as the pose blends on to the piece's end
+    /// (its length from the tip times the poses' chord), the pieces as
+    /// many as keep that charge within the chord tolerance. A step that
+    /// ends on `join`, the pass's station, may come as near as the join
+    /// itself stands, never nearer.
+    pub(super) fn column(&self, chain: &[(Point3, [f64; 3])], top: Point3, join: Point3) -> Result<(), String> {
+        let hop = self.rho(top);
+        let r = self.r;
+        for w in chain.windows(2) {
+            let ((c0, p0), (c1, p1)) = (w[0], w[1]);
+            let rho = self.rho(c0).min(self.rho(c1));
+            let sp = spans(r, self.g - r, self.cutter, hop - rho);
+            let reach = r + sp.iter().map(|x| x.0.0.abs().max(x.0.1.abs())).fold(0.0, f64::max);
+            let turn = norm(sub(pt(p1), pt(p0)));
+            let k = if turn > 0.0 { ((reach * turn / self.tol.max(1e-3)).ceil()).clamp(1.0, 4096.0) as usize } else { 1 };
+            let (t0, t1) = (add(c0, scale(pt(p0), -r)), add(c1, scale(pt(p1), -r)));
+            for j in 0..k {
+                let (u0, u1) = (j as f64 / k as f64, (j + 1) as f64 / k as f64);
+                let (Some(q0), Some(q1)) = (pose_at(p0, p1, u0), pose_at(p0, p1, u1)) else {
+                    return Err("the tool turns its pose half round beside the lead".into());
+                };
+                let up = pt(q0);
+                let along = |u: f64| add(add(t0, scale(sub(t1, t0), u)), scale(up, r));
+                let (a, b) = (along(u0), along(u1));
+                let drift = norm(sub(pt(q1), up));
+                for &(span, rad, what) in &sp {
+                    let pad = (r + span.0.abs().max(span.1.abs())) * drift;
+                    let mut need = rad - TOUCH + pad;
+                    if c0 == join || c1 == join {
+                        let own = swept(join, join, up, span, self.model, need + 1e-6);
+                        if own.is_finite() {
+                            need = need.min(own - 1e-9);
+                        }
+                    }
+                    let got = swept(a, b, up, span, self.model, need + 1e-6);
+                    if got.is_nan() || got < need {
+                        return Err(format!(
+                            "the tool's {what} above it comes {:.4} mm from the part at R {rho:.3} mm, inside its \
+                             {rad:.3} mm radius - a face overhangs the lead{}",
+                            got.max(0.0),
+                            self.grown.replacen("ball", what, 1)
+                        ));
+                    }
                 }
             }
         }
         Ok(())
     }
+}
+
+fn sub(a: Point3, b: Point3) -> Point3 {
+    Point3::new(a.x - b.x, a.y - b.y, a.z - b.z)
+}
+
+fn norm(a: Point3) -> f64 {
+    a.dot(a).sqrt()
 }

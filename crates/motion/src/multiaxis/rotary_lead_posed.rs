@@ -262,7 +262,7 @@ impl Plan<'_> {
         chain.push((top, pose_of(above)));
         chain.extend(pts.iter().map(|&q| (q, pose)));
         self.prove(&chain, join)?;
-        self.column(&pts, pose, top, join)?;
+        self.column(&chain, top, join)?;
         items::clear(self.avoid, above, pts.iter().map(|&q| (tip(q, pose, self.r), pose)), None)?;
         Ok((pts, pose))
     }
@@ -309,7 +309,7 @@ impl Plan<'_> {
         chain.extend(pts.iter().map(|&q| (q, pose)));
         chain.push((top, pose_of(lift)));
         self.prove(&chain, join)?;
-        self.column(&pts, pose, top, join)?;
+        self.column(&chain, top, join)?;
         items::clear(self.avoid, last, pts.iter().map(|&q| (tip(q, pose, self.r), pose)), Some(lift))?;
         Ok((pts, pose))
     }
