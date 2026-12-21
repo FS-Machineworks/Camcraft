@@ -70,7 +70,10 @@ finish lap do not fit.
 
 **Shared with #7774.** `supported_links` moved to
 `machining2d/v2_links.rs`; `common_refusal` in `operation/generate/v2/contour.rs`
-holds the job settings that both kinds refuse.
+holds the job settings that both kinds refuse. Since #7779 (In control and
+Wear on a straight lead) the contour keeps its own link check, which lets
+those compensations through; the pocket still refuses each compensation
+other than In computer through `v2_links`.
 
 **Dropped.**
 

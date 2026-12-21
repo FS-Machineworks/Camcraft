@@ -9,7 +9,7 @@ use crate::cl::{Move, MoveKind, PathBuilder, Toolpath};
 use crate::entry::Entry3D;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
-use crate::links::Link;
+use crate::links::{Link, Links};
 use camcraft_pathkernel::finish::{FINISH_SWEPT_NOT_CUT, FINISH_UNCLEARED, LeadIn, LeadKind};
 use camcraft_pathkernel::fit::FitArc;
 use camcraft_pathkernel::recipe_contour::{ContourCleared, ContourLeads, ContourPlan, ContourRecipe, contour_recipe};
@@ -18,7 +18,6 @@ use camcraft_pathkernel::{Bounds, MaterialSide, PlannerEngine, Selection, ToolSh
 use super::contour_params::{ContourParams, Lead, Side};
 use super::face::GenError;
 use super::kernel_region::selection_of_area;
-use super::v2_links::{APPROACH_SETTINGS, supported_links};
 
 /// The text that leads each refusal that names a feature.
 pub const V2_CONTOUR: &str = "V2 contour";
@@ -42,10 +41,10 @@ fn refuse(what: &str) -> GenError {
     GenError::Invalid(format!("{V2_CONTOUR} {what} (turn DEBUGGING V2 PATHS off for the old planner)"))
 }
 
-/// The radius of the Arc lead, or the refusal of each parameter that the
-/// V2 path planner does not honour. Each field is named, so a new field
-/// does not compile until its author decides.
-fn supported(cp: &ContourParams) -> Result<f64, GenError> {
+/// The lead of the lap, or the refusal of each parameter that the V2 path
+/// planner does not honour. Each field is named, so a new field does not
+/// compile until its author decides.
+fn supported(cp: &ContourParams) -> Result<comp::LapLead, GenError> {
     let ContourParams {
         tool_diameter: _,
         stock_to_leave,
@@ -108,24 +107,39 @@ fn supported(cp: &ContourParams) -> Result<f64, GenError> {
     if !picks.exit.is_empty() {
         return Err(refuse("does not plan a picked exit point yet"));
     }
-    if let Err(e) = supported_links(links) {
-        // #7777: an approach setting is named one by one.
-        let named = approach::setting(&links.approach).filter(|_| e == APPROACH_SETTINGS);
-        return Err(match named {
-            Some(what) => refuse(&format!("does not plan the Lead in / Lead out approach setting {what} yet")),
-            None => refuse(e),
-        });
+    supported_links(links)?;
+    // #7779: under In control and Wear, the Perpendicular lead, by the
+    // door of the old planner's compensation.
+    if let Some(length) = comp::line_lead(cp)? {
+        return Ok(comp::LapLead::Line(length));
     }
     // #7777: the finish stage proves the Arc lead (and an S lead, which no
     // operation field selects); the other shapes have no kernel law yet.
     let other = match lead {
-        Lead::Arc { radius } => return Ok(*radius),
+        Lead::Arc { radius } => return Ok(comp::LapLead::Arc(*radius)),
         Lead::None => "no lead",
         Lead::Linear { .. } => "the Linear lead",
         Lead::Tangential { .. } => "the Tangential lead",
         Lead::Perpendicular { .. } => "the Perpendicular lead",
     };
     Err(refuse(&format!("plans the Arc lead only: {other} is not planned yet")))
+}
+
+fn supported_links(links: &Links) -> Result<(), GenError> {
+    let Links { transition, ramp_angle: _, helix_pitch: _, level, pass, max_stay_down: _, approach } = links;
+    if transition.is_some() {
+        return Err(refuse("does not plan a level transition yet"));
+    }
+    if !matches!(level, Link::Clearance | Link::Auto) {
+        return Err(refuse("does not plan a retract-plane or keep-down link between levels yet"));
+    }
+    if !matches!(pass, Link::Clearance | Link::Retract) {
+        return Err(refuse("does not plan a keep-down link between passes yet"));
+    }
+    match approach::setting(approach) {
+        Some(what) => Err(refuse(&format!("does not plan the Lead in / Lead out approach setting {what} yet"))),
+        None => Ok(()),
+    }
 }
 
 /// The points of an XY arc move, chords within [`FLAT_TOL`] of it.
@@ -222,7 +236,7 @@ fn level(
     selection: &Selection,
     walls: &Region,
     passes: &[WallPass],
-    lead: f64,
+    lead: comp::LapLead,
     z: f64,
 ) -> Result<ContourPlan, GenError> {
     let (cuts, leave) = cuts_at(passes, walls, z);
@@ -249,8 +263,11 @@ fn level(
         tol: cp.tolerance,
         cleared: ContourCleared { cuts: &cuts, swept: &swept, places: &[] },
         leads: ContourLeads {
-            lead_in: geometry(LeadIn::new(LeadKind::Arc, lead, std::f64::consts::FRAC_PI_2))?,
-            out_radius: lead,
+            lead_in: geometry(match lead {
+                comp::LapLead::Arc(r) => LeadIn::new(LeadKind::Arc, r, std::f64::consts::FRAC_PI_2),
+                comp::LapLead::Line(l) => LeadIn::line(l),
+            })?,
+            out_radius: lead.size(),
             lift: 0.0,
             overlap: 0.0,
         },
@@ -264,7 +281,7 @@ fn level(
     }
 }
 
-fn arcs(b: &mut PathBuilder, run: &[FitArc], z: f64, feed: f64) {
+pub(super) fn arcs(b: &mut PathBuilder, run: &[FitArc], z: f64, feed: f64) {
     for a in run {
         let (to, c) = (a.to(), a.centre());
         b.push_arc(MoveKind::Feed, Point3::new(to.x, to.y, z + a.end_depth()), Some(feed), c, a.ccw());
@@ -282,6 +299,7 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
     let lead = supported(cp)?;
     let selection = geometry(selection_of_area(walls))?;
     let between = if cp.links.pass == Link::Retract { cp.retract_z } else { cp.clearance_z };
+    let prog = super::contour_comp::programmed_region(walls, cp)?;
     let mut path: Option<PathBuilder> = None;
     for z in cp.levels()? {
         crate::cancel::check_inner()?;
@@ -296,8 +314,13 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
             b.push(MoveKind::Rapid, Point3::new(start.x, start.y, traverse), None);
             b.push(MoveKind::Rapid, Point3::new(start.x, start.y, cp.retract_z), None);
             b.push(MoveKind::Plunge, Point3::new(start.x, start.y, z), Some(cp.plunge_feed));
-            for part in [&run.lead_in, &run.lap, &run.lead_out] {
-                arcs(b, part, z, cp.feed);
+            match &prog {
+                Some(prog) => comp::span(b, lap, run, z, cp, prog)?,
+                None => {
+                    for part in [&run.lead_in, &run.lap, &run.lead_out] {
+                        arcs(b, part, z, cp.feed);
+                    }
+                }
             }
             let end = b.at();
             let up = if k + 1 == plan.arcs.len() { cp.clearance_z } else { between };
@@ -309,6 +332,9 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
 
 #[path = "contour_v2_approach.rs"]
 mod approach;
+
+#[path = "contour_v2_comp.rs"]
+mod comp;
 
 #[cfg(test)]
 #[path = "contour_v2_tests.rs"]

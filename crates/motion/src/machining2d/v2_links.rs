@@ -1,5 +1,5 @@
-//! The link settings that the operations on the V2 path planner share
-//! (#7774, #7786): each one that the planner does not honour, by name.
+//! The link settings of the V2 pocket (#7786; the contour keeps its own
+//! since #7779): each one that the planner does not honour, by name.
 //! Provenance: our own design records `docs/decisions/7774-v2-contour.md`
 //! and `docs/decisions/7786-v2-pocket.md`.
 
