@@ -19,6 +19,7 @@ mod solve;
 mod tests;
 mod travel;
 pub mod turning_chain;
+mod turning_chain_geom;
 mod types;
 
 pub use crate::post::g93::{
