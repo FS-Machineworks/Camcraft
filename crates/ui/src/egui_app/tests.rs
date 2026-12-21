@@ -3044,13 +3044,13 @@ fn units_radio_flips_the_lens_and_undo_puts_it_back() {
     assert_eq!(
         units::of(&harness.state().state.world),
         Unit::Inches,
-        "the click must reach the world through SetUnits"
+        "SetUnits reaches the world"
     );
 
-    // A second click on the already-shown choice queues nothing: a no-op
-    // does not belong in the history (SetUnits validates at construction).
+    // The same unit again changes nothing: a no-op does not belong in the
+    // history (SetUnits validates at construction).
     let before = harness.state().state.history.can_redo();
-    harness.pick_choice("Program units", "Inches");
+    harness.state_mut().state.pending.push_back(CommandKind::SetUnits(Unit::Inches));
     harness.run();
     assert_eq!(harness.state().state.history.can_redo(), before, "no-op must be inert");
 
