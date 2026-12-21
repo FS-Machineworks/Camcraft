@@ -306,9 +306,12 @@ separate PR.
 - On main `2bf821d091` Rotary Guided has both options (#7953) and its
   kernel refuses the pair by name. Rotary Flow has the stepdown (#7470,
   its air read by station since #7955) and no lead field in the
-  operation. Rotary Parallel and Rotary Contour have the lead and no
-  stepdown. `a_lead_and_a_stepdown_in_the_file_are_never_both_cut` reads
-  both keys from the project file on all four kinds: a kind that keeps
+  operation. Rotary Offset has the stepdown and no pass lead: slice B
+  (#7499) gave it a level-end arc under its own key,
+  `links.approach.level_exit_arc`, proved by its own ladder and refused
+  by name on every other kind. Rotary Parallel and Rotary Contour have
+  the lead and no stepdown. `a_lead_and_a_stepdown_in_the_file_are_never_both_cut` reads
+  both keys from the project file on all five kinds: a kind that keeps
   both must refuse, so the Rotary Parallel stepdown cannot land without
   its refusal.
 

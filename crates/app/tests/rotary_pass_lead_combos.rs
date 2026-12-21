@@ -139,7 +139,8 @@ fn one_lead_key_is_written_alike_by_guided_parallel_and_contour() {
 /// not against the stock the levels above left, so a kind that keeps both
 /// keys must refuse the pair by name (Rotary Guided, #7953). A kind that
 /// keeps one of them generates that one alone: Rotary Parallel and Rotary
-/// Contour have no stepdown, Rotary Flow has no lead field. The day a kind
+/// Contour have no stepdown, Rotary Flow and Rotary Offset have no pass
+/// lead (Rotary Offset's level-end arc is its own link flag). The day a kind
 /// gains its second key without the refusal, this goes red.
 #[test]
 fn a_lead_and_a_stepdown_in_the_file_are_never_both_cut() {
@@ -148,6 +149,7 @@ fn a_lead_and_a_stepdown_in_the_file_are_never_both_cut() {
         (Kind::Parallel, "rotary_parallel", (true, false)),
         (Kind::Contour, "rotary_contour", (true, false)),
         (Kind::Flow, "rotary_flow", (false, true)),
+        (Kind::Offset, "rotary_offset", (false, true)),
     ];
     for (kind, key, keeps) in kinds {
         let saved = project::save_text(&world_for(kind)).expect("save");
