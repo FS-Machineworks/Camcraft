@@ -152,7 +152,7 @@ fn post_refusal_reads_a_shank_enclosure_as_a_body_finding() {
     let report = mounted(found("Contour1", &[first, enclosure(5)]));
     let summary = from_refusal(&state.world, &report).expect("findings");
     assert!(
-        summary.cause.is_some_and(|cause| cause.contains("15 mm flute")),
+        summary.cause.is_some_and(|cause| cause.contains("flutes 15 mm, the cut is 32 mm deep")),
         "the flute cause explains the enclosure"
     );
     assert_eq!(
