@@ -214,3 +214,27 @@ fn a_track_that_does_not_stand_the_tool_upright_is_not_read() {
         bands_vs_workholding(&path, &tool(), &blind, None, 0.01)
     );
 }
+
+#[test]
+fn a_probe_outside_the_step_middle_is_struck_only_with_the_growth() {
+    // #7971 audit: the walk reads each step at its middle joints and grows
+    // the reading by the travel the step encloses, so a box the middle
+    // misses but the sweep reaches is still struck. A C turn of 0.008 rad
+    // is one step (travel 0.402 mm, under the 0.5 mm step): the clamp's
+    // +Y face is read at C 0.004, standing 0.100 mm short of the plate,
+    // and the growth (0.201 mm) reaches it. The plate stands inside the
+    // sweep - the turn's far end carries the face 0.400 mm round, past the
+    // plate's face - so the growth catches what the middle misses; with the
+    // growth zero the one reading is clear and nothing is struck. A plate a
+    // further 0.2 mm out is never struck: the sweep stops short of it.
+    let clamp = b([40.0, -5.0, 0.0], [50.0, 5.0, 15.0]);
+    let tip = p(0.0, 0.0, 150.0);
+    let chain = ac(40.0, vec![span(0, tip, [UP, UP], [0.0, 0.0], [0.0, 0.008])]);
+    let near = b([40.0, 5.3, 0.0], [50.0, 6.3, 15.0]);
+    let hits = chain_work_hits(&[clamp], &[near], &chain, 0.0);
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert_eq!((hits[0].at, hits[0].turning, hits[0].fixed), (0, 0, 0), "{:?}", hits[0]);
+    assert!((hits[0].joints[1] - 0.004).abs() < 1e-9, "struck at the step's middle: {:?}", hits[0].joints);
+    let far = b([40.0, 5.5, 0.0], [50.0, 6.5, 15.0]);
+    assert!(chain_work_hits(&[clamp], &[far], &chain, 0.0).is_empty(), "the sweep stops short of the far plate");
+}

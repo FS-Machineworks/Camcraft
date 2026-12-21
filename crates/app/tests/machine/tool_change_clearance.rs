@@ -13,11 +13,11 @@
 //! numbers, no real machine's data) and a made-up block of stock.
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SetPostOptions,
-    SetSetupWcsFromPivot, SetStock,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
+    LoadMachine, SetPostOptions, SetSetupWcsFromPivot, SetStock,
 };
 use camcraft_app::geo2d::Point2;
-use camcraft_app::geometry::Point3;
+use camcraft_app::geometry::{cube, Point3};
 use camcraft_app::machine::parse_mch;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -155,6 +155,31 @@ fn two_setups(h1: f64, h2: f64) -> World {
         hist.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
         on_pivot(&world, &mut hist, &format!("Setup{}", i + 1), 0.0);
         let at =Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() };
+        hist.execute(&world, ok(SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: h }, at), "stock"));
+        add_op(&world, &mut hist, i, len, h);
+    }
+    world
+}
+
+/// [`two_setups`], but Setup1 holds the part turned (a 90 degree turn
+/// about X, aligned to the imported block before its stock is set, so the
+/// stock is not captured) and Setup2 states its zero on the pivot as
+/// usual. The change to EM1 is judged on the work as Setup1 left it -
+/// work the chain's lines do not read.
+fn two_setups_turned_first(h1: f64, h2: f64) -> World {
+    let world = camcraft_app::world::new_world();
+    let mut hist = History::default();
+    let m = ok(parse_mch(&MILL.replace("{STATION}", CHANGER)), "the example mill parses");
+    hist.execute(&world, ok(LoadMachine::new(&world, "test".into(), Some(m)), "machine"));
+    // The part for the alignment: a block inside Setup1's stock.
+    hist.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 10.0))));
+    for (i, (h, len)) in [(h1, 100.0), (h2, 150.0)].into_iter().enumerate() {
+        hist.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
+        if i == 0 {
+            hist.execute(&world, ok(AlignPartToSetup::angles(&world, "Setup1", [90.0, 0.0, 0.0]), "turn"));
+        }
+        on_pivot(&world, &mut hist, &format!("Setup{}", i + 1), 0.0);
+        let at = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() };
         hist.execute(&world, ok(SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: h }, at), "stock"));
         add_op(&world, &mut hist, i, len, h);
     }
@@ -314,4 +339,24 @@ fn the_first_change_on_a_trunnion_names_the_sweep_about_the_a_line() {
     assert_eq!(lines.len(), 1, "{:?}", verification_gate(&world));
     assert!(lines[0].starts_with("OP0: the tool change to EM0"), "{}", lines[0]);
     assert!(lines[0].contains("(about the A centerline through every B turn)"), "{}", lines[0]);
+}
+
+#[test]
+fn a_tool_change_from_a_turned_setup_is_refused_by_name() {
+    // #7971 audit: Setup1 holds the part turned, and the change to EM1 is
+    // judged on the work as Setup1 left it - work the chain's lines do
+    // not read. The change is not judged, so the post is refused by name;
+    // the numbers below (150 over a 50 mm table) would clear, so only
+    // the refusal stands the test up. OP0's own index swing is refused
+    // too, and names no tool change, so the needle takes one line.
+    let world = two_setups_turned_first(50.0, 150.0);
+    run_on(&world);
+    let lines = change_lines(&world);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].starts_with("OP1: setup 'Setup1' holds the part turned"), "{}", lines[0]);
+    assert!(lines[0].contains("the tool change is not judged, so the post is refused"), "{}", lines[0]);
+    let out = std::env::temp_dir().join(format!("camcraft_change_turned_{}.nc", std::process::id()));
+    let err = camcraft_app::posting::post_setup(&world, &out).expect_err("a refused change must not post");
+    assert!(err.contains("the tool change is not judged"), "{err}");
+    assert!(!out.exists(), "a refused post writes nothing");
 }

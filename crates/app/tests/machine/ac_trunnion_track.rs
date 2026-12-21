@@ -309,3 +309,91 @@ fn a_simultaneous_op_after_an_upright_one_starts_from_its_last_tip() {
     let steel = FixtureBox { min: Point3::new(-2.0, -16.0, 172.0), max: Point3::new(2.0, -14.0, 178.0) };
     assert_eq!(hits(&path, &chain, &[steel]), vec![0], "the holder meets the steel on the entry swing");
 }
+
+/// #7971 audit: the track's own door. A posed op's track reads the work
+/// through the chain's lines; a setup that holds the part turned, or that
+/// states a WCS origin contradicting the lines' meeting point, is refused by name.
+#[test]
+fn a_turned_or_contradicting_setup_is_refused_before_the_track_reads_it() {
+    use camcraft_app::commands::{
+        AddTool, AlignPartToSetup, CreateOperation, CreateSetup, History, ImportModel, LoadMachine,
+        SetSetupWcsFromPivot, SetStock,
+    };
+    use camcraft_app::geo2d::Point2;
+    use camcraft_app::machining3d::Entry3D;
+    use camcraft_app::operation::{Height, OpParams, SrcRef, Tilt};
+    use camcraft_app::schema::Location;
+    use camcraft_app::stock::StockShape;
+    let world = camcraft_app::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, LoadMachine::new(&world, "test".into(), Some(machine(300.0, Some([0.0, 0.0, -40.0])))).expect("machine"));
+    // The part for the alignment: a block inside the stock.
+    h.execute(&world, ImportModel::from_mesh("part", camcraft_app::geometry::cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 10.0))));
+    let mut t = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+    t.diameter = 6.0;
+    t.shank_d = 6.0;
+    t.rpm = 8000.0;
+    t.feed = 400.0;
+    t.holder_len = 100.0 - t.flute_len - t.shank_len;
+    h.execute(&world, AddTool::new(&world, "EM 6", t).expect("tool"));
+    // A posed op - the slot tilted to a 3+2 plane - so the track reads it.
+    let slot = OpParams::Slot {
+        a: Point2::new(-10.0, 0.0),
+        b: Point2::new(10.0, 0.0),
+        width: 6.0,
+        floor_radius: 0.0,
+        stock_to_leave: 0.0,
+        clearance_z: Height::fixed(35.0),
+        retract_z: Some(Height::fixed(25.0)),
+        top_z: Height::fixed(20.0),
+        bottom_z: Height::fixed(19.5),
+        stepdown: 0.5,
+        stepover: 2.0,
+        feed: 400.0,
+        plunge_feed: 100.0,
+        climb: true,
+        entry: Entry3D::Plunge,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
+        links: camcraft_app::links::Links::PLANAR,
+        tilt: Some(Tilt { basis_version: 1, a_deg: -30.0, b_deg: 0.0, origin: [0.0; 3] }),
+        extend_start: 0.0,
+        extend_end: 0.0,
+        picks: Default::default(),
+    };
+    // The op is not generated (a posed op on a turned setup is refused at
+    // generation, #7971): the track reads the path as stored, so a hand-built path stands in.
+    let path = Toolpath::new(vec![Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 0.0, 0.0), None)]);
+    // (op, setup, part turn, stated WCS origin from the pivot)
+    for (name, setup, turn, pivot) in [
+        ("PLAIN", "Setup1", None, None),
+        ("TURNED", "Setup2", Some([90.0, 0.0, 0.0]), None),
+        ("PIVOTED", "Setup3", None, Some([0.0; 3])),
+    ] {
+        h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+        if let Some(deg) = turn {
+            h.execute(&world, AlignPartToSetup::angles(&world, setup, deg).expect("turn"));
+        }
+        if let Some(v) = pivot {
+            h.execute(&world, SetSetupWcsFromPivot::new(&world, setup, Some(v)).expect("pivot"));
+        }
+        let at = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() };
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, at).expect("stock"));
+        h.execute(&world, CreateOperation::new(&world, name, "EM 6", SrcRef::Stock, slot.clone()).expect("op"));
+        let e = camcraft_app::model::find_by_name(&world, name).expect("the op");
+        let op = camcraft_app::model::operation_of(&world, &e).expect("an op");
+        match (name, camcraft_app::fixture::turning_chain_at(&world, Some(&e), &op, &path)) {
+            ("PLAIN", Ok(_)) => {}
+            ("TURNED", Err(why)) => {
+                assert!(why.contains("the trunnion track is not judged"), "{why}");
+                assert!(why.contains("holds the part turned") && why.contains("Setup2"), "{why}");
+            }
+            ("PIVOTED", Err(why)) => {
+                assert!(why.contains("the trunnion track is not judged"), "{why}");
+                assert!(why.contains("states its WCS origin from the rotary pivot") && why.contains("Setup3"), "{why}");
+            }
+            (other, res) => panic!("{other}: {}", if res.is_ok() { "the track was read".to_string() } else { format!("{:?}", res.err()) }),
+        }
+    }
+}

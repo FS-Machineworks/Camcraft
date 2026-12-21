@@ -11,8 +11,8 @@
 //! Gate map (M4.4): covers app::fixture (turning_chain_of), app::fixture_struck, app::posting (verification_gate), operation::first_traverse_posed.
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SelectPost, SetFixtureFixed,
-    SetStock, TagFixture,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History,
+    ImportModel, LoadMachine, SelectPost, SetFixtureFixed, SetSetupWcsFromPivot, SetStock, TagFixture,
 };
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{cube, Point3};
@@ -177,4 +177,84 @@ fn a_holder_strike_on_the_trunnion_frame_blocks_the_post_by_name() {
     let out = std::env::temp_dir().join(format!("camcraft_ac1973_frame_{}.nc", std::process::id()));
     let err = camcraft_app::posting::post_setup(&world, &out).expect_err("never silently posted");
     assert!(err.contains("SLOT: ") && err.contains("strikes a fixture"), "{err}");
+}
+
+#[test]
+fn a_turned_or_contradicting_setup_refuses_the_posed_traverse_by_name() {
+    // #7971 audit: the posed first traverse reads the work through the
+    // turning chain's poses. A posed op on a chain machine whose setup
+    // holds the part turned, or whose stated zero is not the meeting
+    // point, is refused at generation by name - never traversed as if the
+    // frame agreed. The plain setup is the control: the same op generates.
+    let world = camcraft_app::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, ok(LoadMachine::new(&world, "test".into(), Some(machine(300.0, OFFSET))), "machine"));
+    h.execute(&world, ok(SelectPost::new(&world, PostRef::Named("Mach4".into())), "post"));
+    // The part for the alignment: a block inside the stock.
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 10.0))));
+    let mut t = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+    t.diameter = 6.0;
+    t.shank_d = 6.0;
+    t.rpm = 8000.0;
+    t.feed = 400.0;
+    t.holder_len = LEN - t.flute_len - t.shank_len;
+    h.execute(&world, ok(AddTool::new(&world, "EM 6", t), "tool"));
+    // The slot tilted to a 3+2 plane - a posed kind, so the traverse law reads it.
+    let slot = OpParams::Slot {
+        a: Point2::new(-10.0, 0.0),
+        b: Point2::new(10.0, 0.0),
+        width: 6.0,
+        floor_radius: 0.0,
+        stock_to_leave: 0.0,
+        clearance_z: Height::fixed(35.0),
+        retract_z: Some(Height::fixed(25.0)),
+        top_z: Height::fixed(20.0),
+        bottom_z: Height::fixed(19.5),
+        stepdown: 0.5,
+        stepover: 2.0,
+        feed: 400.0,
+        plunge_feed: 100.0,
+        climb: true,
+        entry: Entry3D::Plunge,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
+        links: camcraft_app::links::Links::PLANAR,
+        tilt: Some(Tilt { basis_version: 1, a_deg: -30.0, b_deg: 0.0, origin: [0.0; 3] }),
+        extend_start: 0.0,
+        extend_end: 0.0,
+        picks: Default::default(),
+    };
+    // (op, setup, part turn, stated WCS origin from the pivot)
+    let tail = "the first traverse over the work the rotaries turn cannot be judged";
+    for (name, setup, turn, pivot) in [
+        ("PLAIN", "Setup1", None, None),
+        ("TURNED", "Setup2", Some([90.0, 0.0, 0.0]), None),
+        ("PIVOTED", "Setup3", None, Some([0.0; 3])),
+    ] {
+        h.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
+        if let Some(deg) = turn {
+            h.execute(&world, ok(AlignPartToSetup::angles(&world, setup, deg), "turn"));
+        }
+        if let Some(v) = pivot {
+            h.execute(&world, ok(SetSetupWcsFromPivot::new(&world, setup, Some(v)), "pivot"));
+        }
+        let at = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() };
+        h.execute(&world, ok(SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, at), "stock"));
+        h.execute(&world, ok(CreateOperation::new(&world, name, "EM 6", SrcRef::Stock, slot.clone()), "op"));
+        match (name, GenerateOperation::new(&world, name)) {
+            ("PLAIN", Ok(cmd)) => {
+                h.execute(&world, cmd);
+            }
+            ("TURNED", Err(e)) => {
+                let t = format!("{e:?}");
+                assert!(t.contains("holds the part turned") && t.contains("Setup2") && t.contains(tail), "{t}");
+            }
+            ("PIVOTED", Err(e)) => {
+                let t = format!("{e:?}");
+                assert!(t.contains("states its WCS origin from the rotary pivot") && t.contains("Setup3") && t.contains(tail), "{t}");
+            }
+            (other, res) => panic!("{other}: {}", match res { Ok(_) => "generation succeeded".to_string(), Err(e) => format!("{e:?}") }),
+        }
+    }
 }
