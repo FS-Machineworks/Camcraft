@@ -5,7 +5,6 @@
 //! dilation-erosion of polygon geometry (Minkowski operations, de Berg et
 //! al., Computational Geometry, ch. 13); G0/G1/G2/G3 of RS-274 / ISO 6983.
 
-use crate::approach::Compensation;
 use crate::cl::{Move, MoveKind, PathBuilder, Toolpath};
 use crate::entry::Entry3D;
 use crate::geo2d::{Point2, Region};
