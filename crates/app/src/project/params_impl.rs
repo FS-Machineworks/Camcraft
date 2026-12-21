@@ -1568,9 +1568,11 @@ impl ParamsDto {
                 external,
                 passes,
                 break_through,
+                insert,
                 picks,
             } => ParamsDto::Thread {
                 break_through: *break_through,
+                insert: (*insert).map(Into::into),
                 external: *external,
                 passes: (*passes).into(),
                 pitch: *pitch,
@@ -3092,9 +3094,11 @@ impl ParamsDto {
                 external,
                 passes,
                 break_through,
+                insert,
                 picks,
             } => OpParams::Thread {
                 break_through: *break_through,
+                insert: (*insert).map(Into::into),
                 external: *external,
                 passes: (*passes).into(),
                 pitch: *pitch,
