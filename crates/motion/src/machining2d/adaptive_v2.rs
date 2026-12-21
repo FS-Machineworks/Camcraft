@@ -306,23 +306,32 @@ pub fn adaptive_v2(
         Ok((path, notes))
     };
     // The closed-form step holds the load on a round first turn; the
-    // measured moves are the judge. Above the bound the spiral is planned
-    // again at a smaller step, a few times, then refused.
+    // measured moves are the judge.
     let first = spiral_step(p.tool_diameter, p.optimal_load, p.helix_radius);
+    let ((mut path, mut notes), step) = hold_load(first, plan_at, |(path, _)| check_load(p, walls, path))?;
+    if step < first {
+        notes.push(format!(
+            "{V2_ADAPTIVE}: the spiral step is {step:.3} mm, below the first estimate {first:.3} mm, to hold the optimal load"
+        ));
+    }
+    path.notes.extend(notes);
+    Ok(path)
+}
+
+/// The plan of the first step that `judge` accepts, and that step. Above
+/// the bound the plan is made again at a smaller step, at most
+/// [`STEP_TRIES`] times, then refused with the last judgement.
+fn hold_load<T>(
+    first: f64,
+    mut plan_at: impl FnMut(f64) -> Result<T, GenError>,
+    mut judge: impl FnMut(&T) -> Result<(), GenError>,
+) -> Result<(T, f64), GenError> {
     let mut step = first;
     let mut refusal = None;
     for _ in 0..STEP_TRIES {
-        let (mut path, mut notes) = plan_at(step)?;
-        match check_load(p, walls, &path) {
-            Ok(()) => {
-                if step < first {
-                    notes.push(format!(
-                        "{V2_ADAPTIVE}: the spiral step is {step:.3} mm, below the first estimate {first:.3} mm, to hold the optimal load"
-                    ));
-                }
-                path.notes.extend(notes);
-                return Ok(path);
-            }
+        let planned = plan_at(step)?;
+        match judge(&planned) {
+            Ok(()) => return Ok((planned, step)),
             Err(e) => refusal = Some(e),
         }
         step *= STEP_SHRINK;

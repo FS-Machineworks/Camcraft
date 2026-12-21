@@ -27,7 +27,12 @@
   turn after the helix. So above the bound the spiral is planned again at
   0.8 times the step, at most 4 plans, and the path notes the smaller step;
   after the last plan the job is refused, and the refusal names the place
-  of the worst contact. Dropped: a test
+  of the worst contact (pins, after review 6433332861: `hold_load` is the
+  loop, `a_load_above_the_bound_is_planned_again_smaller_then_refused` and
+  `an_overload_is_refused_with_its_load_and_place` in the motion crate; the
+  round-pocket app law asserts the note of the smaller step; no real pocket
+  reached the last plan in the probes, the kernel's load check refuses first).
+  Dropped: a test
   of the radial step only, which would hide the overload; a step that changes
   with the radius, which is a change of a shared stage.
 - **The stock is never assumed cleared.** Stock above Top of Part is refused.

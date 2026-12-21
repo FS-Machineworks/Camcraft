@@ -87,6 +87,10 @@ fn v2_adaptive_of_a_round_pocket_neither_gouges_nor_leaves_stock_nor_overloads()
     check_cut(&path, &[5.5, FLOOR]);
     let most = load(&path);
     assert!(most > 0.0 && most <= LOAD * 1.1, "load {most} above the optimal load {LOAD}");
+    // #7894 review: the first estimate overloads this pocket; the step that
+    // holds the load is the smaller one, and the note says so.
+    let smaller = "the spiral step is 0.690 mm, below the first estimate 0.862 mm, to hold the optimal load";
+    assert!(path.notes.iter().any(|n| n.contains(smaller)), "{:?}", path.notes);
     // Shown and simulated, never posted; the existing checks pass the path.
     let held = verification_gate(&world);
     assert!(held.iter().any(|p| p.contains("experimental (DEBUGGING V2 PATHS)") && p.contains(OP)), "{held:?}");
