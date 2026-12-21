@@ -45,6 +45,15 @@ fn the_column_leaves_no_stretch_unread_for_any_tool_or_link_height() {
 }
 
 #[test]
+fn a_shank_band_that_does_not_read_leaves_no_gap_in_the_column() {
+    // A shank of radius 0 is dropped as a band: its stretch is read at the
+    // wider neighbour (the holder), never left unread.
+    let got = spans(1.0, 0.0, &tool(1.0, 15.0, 0.0), 2.0);
+    assert!(uncovered(&got).is_empty(), "{got:?}");
+    assert!(got.contains(&((14.0, 44.0), 10.0, "body")), "{got:?}");
+}
+
+#[test]
 fn a_stretch_no_band_covers_is_read_at_the_wider_neighbour() {
     let raw = vec![((0.0, 2.0), 1.0, "flute"), ((5.0, 9.0), 1.5, "shank"), ((12.0, 20.0), 4.0, "holder")];
     let got = closed(raw);
