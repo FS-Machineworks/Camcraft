@@ -14,8 +14,8 @@ use camcraft_app::commands::{
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::model;
 use camcraft_app::operation::{
-    Height, HeightReference, OpFrame, OpParams, SrcRef, Tilt, clearance_in_stock_advice, fold_height,
-    radial_context_about,
+    Height, HeightReference, OpFrame, OpParams, RadialHeight, RadialSource, SrcRef, Tilt, clearance_in_stock_advice,
+    fold_height, radial_context_about,
 };
 use camcraft_app::schema::Location;
 use camcraft_app::setup_align::AlignPreset;
@@ -196,4 +196,81 @@ fn the_clearance_advice_reads_the_carried_top() {
     restock(&world, &mut h, StockShape::Box { dx: 60.0, dy: 60.0, dz: 29.0 }, -5.0);
     let word = advice(&world).expect("a clearance inside the carried stock is named");
     assert!(word.contains("21.000"), "{word}");
+}
+
+fn rotary_contour_with_part_clearance() -> OpParams {
+    OpParams::RotaryContour {
+        tolerance: 0.1,
+        chord_tolerance: None,
+        clearance_z: Height::fixed(25.0),
+        retract_z: None,
+        top_z: Height::fixed(14.0),
+        bottom_z: Height::fixed(2.0),
+        clearance_r: Some(RadialHeight::of(RadialSource::ModelMaxRadius, 1.0)),
+        retract_r: None,
+        top_r: None,
+        bottom_r: None,
+        feed: 500.0,
+        plunge_feed: 100.0,
+        climb: true,
+        lead_deg: 0.0,
+        lag_deg: 0.0,
+        max_tilt_deg: 60.0,
+        stated_axis: None,
+        picks: Default::default(),
+    }
+}
+
+#[test]
+fn rotary_radial_gate_refuses_under_carried_stock_and_when_origin_has_no_stock() {
+    let part = bar(6.0);
+    // Refused with own d24 stock, with carried d20 stock, and with a refused carry.
+    let (world, mut h) = two_setups(part.clone(), StockShape::Cylinder { diameter: 24.0, height: 16.0 }, 0.0);
+    h.execute(&world, ActivateSetup::new(&world, SETUP2).expect("activate Setup2"));
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::Own).expect("own"));
+    let bn = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("ball");
+    h.execute(&world, AddTool::new(&world, "BN-0600", bn.clone()).expect("ball tool"));
+    let err = CreateOperation::new(&world, "RC_own", "BN-0600", SrcRef::Entity("part".into()), rotary_contour_with_part_clearance())
+        .err()
+        .expect("own d24 refuses clearance r7")
+        .to_string();
+    assert!(err.contains("stands inside"), "{err}");
+
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
+    restock(&world, &mut h, StockShape::Cylinder { diameter: 20.0, height: 16.0 }, 0.0);
+    let err = CreateOperation::new(&world, "RC_carried", "BN-0600", SrcRef::Entity("part".into()), rotary_contour_with_part_clearance())
+        .err()
+        .expect("carried d20 refuses clearance r7")
+        .to_string();
+    assert!(err.contains("stands inside"), "{err}");
+
+    // Box stock: a round one refuses the skew turn at the link itself.
+    let (skew_world, mut h_skew) = two_setups(part.clone(), StockShape::Box { dx: 14.0, dy: 14.0, dz: 16.0 }, 0.0);
+    h_skew.execute(&skew_world, AddTool::new(&skew_world, "BN-0600", bn.clone()).expect("ball tool"));
+    h_skew.execute(&skew_world, ActivateSetup::new(&skew_world, SETUP2).expect("activate Setup2"));
+    h_skew.execute(&skew_world, SetSetupRelative::link(&skew_world, "Setup2", "Setup1", [30.0, 0.0, 0.0]).expect("skew turn"));
+    let err = CreateOperation::new(&skew_world, "RC_skew", "BN-0600", SrcRef::Entity("part".into()), rotary_contour_with_part_clearance())
+        .err()
+        .expect("refused carry refuses at creation")
+        .to_string();
+    assert!(err.contains(CARRY_TURN_REFUSAL), "{err}");
+
+    // Refused at creation when Setup1 has no stock for a FromPrevious setup.
+    let no_stock = new_world();
+    let mut h2 = History::default();
+    h2.execute(&no_stock, ImportModel::from_mesh("part", part));
+    h2.execute(&no_stock, AddTool::new(&no_stock, "BN-0600", bn).expect("ball tool"));
+    h2.execute(&no_stock, CreateSetup::new(&no_stock, Some("Setup1"), None).expect("Setup1"));
+    h2.execute(&no_stock, CreateSetup::new(&no_stock, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    h2.execute(&no_stock, SetSetupStockSource::new(&no_stock, "Setup2", StockSource::FromPrevious).expect("carry"));
+    h2.execute(&no_stock, ActivateSetup::new(&no_stock, SETUP2).expect("activate Setup2"));
+    let err = CreateOperation::new(&no_stock, "RC_none", "BN-0600", SrcRef::Entity("part".into()), rotary_contour_with_part_clearance())
+        .err()
+        .expect("missing Setup1 stock refuses at creation")
+        .to_string();
+    assert!(err.contains("Setup1") && err.contains("has no stock to carry"), "{err}");
+    let why = radial_context_about(&no_stock, SETUP2, &SrcRef::Entity("part".into()), None)
+        .err()
+        .expect("radial_context_about refuses too");
+    assert!(why.contains("Setup1") && why.contains("has no stock to carry"), "{why}");
 }
