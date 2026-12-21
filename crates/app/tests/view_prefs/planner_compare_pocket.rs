@@ -248,6 +248,9 @@ fn v2_pocket_refuses_each_feature_it_does_not_plan_by_name() {
     assert!(e.contains("stock above Top of Part"), "{e}");
 }
 
+#[path = "planner_compare_pocket_frames.rs"]
+mod frames;
+
 /// The path of the old planner, after the V2 refusal: it plans the job, so
 /// that the refusal is the refusal of the option and of nothing else.
 fn v1(world: &World, h: &mut History) {

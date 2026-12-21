@@ -76,7 +76,9 @@ pub(in crate::operation::generate) fn plan_job(
             let extras = Extras {
                 floor_stock: *floor_stock,
                 tilted: tilt.is_some() || job.framed,
-                yawed: job.yawed,
+                // #7796: a pocket reads no earlier pass, so its walls and its
+                // path are in one frame, which `generate` turns back.
+                yawed: false,
                 sketch: job.sketch,
                 boundary: job.boundary,
                 avoid: job.avoid,
