@@ -19,6 +19,9 @@ mod wcs_from_pivot;
 // #6645: setup "Probe work offset" choice adds/removes a leading Probe op.
 #[path = "setups/probe_work_offset.rs"]
 mod probe_work_offset;
+// #6884: the finite and range laws live in the command constructors.
+#[path = "setups/finite_placement.rs"]
+mod finite_placement;
 
 use flecs_ecs::prelude::World;
 

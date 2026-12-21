@@ -90,11 +90,14 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     // #7127: a tool loaded by hand steps above v101 (v102).
     let holds_manual_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.manual_load);
     let manual = super::manual_load_version::written(spindle, holds_manual_load);
-    // #6645: a setup-managed "Probe work offset" op steps above v102 (v103).
+    // #6137: a tool that states a maximum chip load steps above it (v103).
+    let holds_chip_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.max_chip_load.is_some());
+    let chip_load = super::max_chip_load_version::written(manual, holds_chip_load);
+    // #6645: a setup-managed "Probe work offset" op steps above v103 (v104).
     if super::setup_probe_wire::holds_setup_probe(entities) {
-        manual.max(super::setup_probe_wire::SETUP_PROBE_PROJECT_VERSION)
+        chip_load.max(super::setup_probe_wire::SETUP_PROBE_PROJECT_VERSION)
     } else {
-        manual
+        chip_load
     }
 }
 
