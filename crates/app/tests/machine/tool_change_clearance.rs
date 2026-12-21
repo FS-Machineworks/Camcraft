@@ -64,7 +64,7 @@ fn ok<T, E: std::fmt::Debug>(r: Result<T, E>, what: &str) -> T {
 /// A 100 x 100 block `h` tall standing on the pivot, and one 10 mm end
 /// mill per entry of `lens` (nose to tip), each facing the top in turn.
 fn doc(station: &str, h: f64, lens: &[f64]) -> World {
-    doc_on(&MILL.replace("{STATION}", station), h, lens)
+    doc_on(&MILL.replace("{STATION}", station), 0.0, h, lens)
 }
 
 /// The example mill with the changer, its B platter's centre `z` above
@@ -74,7 +74,7 @@ fn mill_offset(z: f64) -> String {
 }
 
 /// [`doc`] on the machine file `mill`.
-fn doc_on(mill: &str, h: f64, lens: &[f64]) -> World {
+fn doc_on(mill: &str, pivot_z: f64, h: f64, lens: &[f64]) -> World {
     let world = camcraft_app::world::new_world();
     let mut hist = History::default();
     let m = ok(parse_mch(mill), "the example mill parses");
@@ -82,7 +82,7 @@ fn doc_on(mill: &str, h: f64, lens: &[f64]) -> World {
     let stock = SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: h }, Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() });
     hist.execute(&world, ok(stock, "stock"));
     hist.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
-    on_pivot(&world, &mut hist, "Setup1");
+    on_pivot(&world, &mut hist, "Setup1", pivot_z);
     for (i, len) in lens.iter().enumerate() {
         add_op(&world, &mut hist, i, *len, h);
     }
@@ -90,9 +90,13 @@ fn doc_on(mill: &str, h: f64, lens: &[f64]) -> World {
 }
 
 /// #5455: each block stands on the pivot, so the setup states its WCS
-/// origin on it.
-fn on_pivot(world: &World, hist: &mut History, setup: &str) {
-    hist.execute(world, ok(SetSetupWcsFromPivot::new(world, setup, Some([0.0; 3])), "pivot"));
+/// origin on it. The stated figure is the platter's own offset from the
+/// A line (#7971 audit): that is the meeting point the chain's lines are
+/// placed from (`fixture_turning::chain_refusal` agrees a stated zero
+/// with the offset), so the zero is known to be the platter centre and
+/// the chain judges the change from the A line.
+fn on_pivot(world: &World, hist: &mut History, setup: &str, pivot_z: f64) {
+    hist.execute(world, ok(SetSetupWcsFromPivot::new(world, setup, Some([0.0, 0.0, pivot_z])), "pivot"));
 }
 
 /// One 10 mm end mill `len` long (nose to tip), tool EM`i`, and op OP`i`
@@ -149,7 +153,7 @@ fn two_setups(h1: f64, h2: f64) -> World {
     hist.execute(&world, ok(LoadMachine::new(&world, "test".into(), Some(m)), "machine"));
     for (i, (h, len)) in [(h1, 100.0), (h2, 150.0)].into_iter().enumerate() {
         hist.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
-        on_pivot(&world, &mut hist, &format!("Setup{}", i + 1));
+        on_pivot(&world, &mut hist, &format!("Setup{}", i + 1), 0.0);
         let at =Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() };
         hist.execute(&world, ok(SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: h }, at), "stock"));
         add_op(&world, &mut hist, i, len, h);
@@ -281,7 +285,7 @@ fn a_later_change_on_a_trunnion_with_a_raised_platter_is_judged_from_the_a_line(
     // 400 - 100 - 150 = 150 above the line at its change, does not.
     let mill = mill_offset(40.0);
     assert!(mill.contains(r#""offset": [0.0, 0.0, 40.0]"#), "the offset is stated");
-    let world = doc_on(&mill, 125.0, &[100.0, 150.0]);
+    let world = doc_on(&mill, 40.0, 125.0, &[100.0, 150.0]);
     let lines = change_lines(&world);
     assert_eq!(lines.len(), 1, "{:?}", verification_gate(&world));
     assert!(lines[0].starts_with("OP1: the tool change to EM1"), "{}", lines[0]);
@@ -296,7 +300,7 @@ fn a_later_change_on_a_trunnion_with_a_lowered_platter_is_judged_from_the_a_line
     // stands 120 above the line, and the 150 mm tool's tip at its
     // change, 150 above it, clears by 30. Measured from the platter
     // centre it would read 160, and refuse a change that clears.
-    let world = doc_on(&mill_offset(-40.0), 160.0, &[100.0, 150.0]);
+    let world = doc_on(&mill_offset(-40.0), -40.0, 160.0, &[100.0, 150.0]);
     assert!(change_lines(&world).is_empty(), "{:?}", verification_gate(&world));
     assert!(verification_gate(&world).is_empty(), "{:?}", verification_gate(&world));
 }
@@ -305,7 +309,7 @@ fn a_later_change_on_a_trunnion_with_a_lowered_platter_is_judged_from_the_a_line
 fn the_first_change_on_a_trunnion_names_the_sweep_about_the_a_line() {
     // The whole sweep of the first op's change is the sweep about the A
     // line through every B turn, and says so, as the index swing does.
-    let world = doc_on(&mill_offset(40.0), 125.0, &[150.0]);
+    let world = doc_on(&mill_offset(40.0), 40.0, 125.0, &[150.0]);
     let lines = change_lines(&world);
     assert_eq!(lines.len(), 1, "{:?}", verification_gate(&world));
     assert!(lines[0].starts_with("OP0: the tool change to EM0"), "{}", lines[0]);
