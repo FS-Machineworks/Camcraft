@@ -51,7 +51,7 @@
 |---|---|
 | `stepdown`, `feed`, `plunge_feed`, `tolerance` | supported |
 | `clearance_z`, `retract_z`, `top_z`, `bottom_z` | supported |
-| `side` | Inside, or Auto that reads Inside; else refused |
+| `side` | Inside, Outside (#7775, climb), Auto read from the picks |
 | `climb` | true supported; false refused |
 | `lead` | Arc supported; each other lead refused |
 | `floor_stock`, `stock_to_leave` | 0 only; else refused |
@@ -88,7 +88,7 @@
 - Passes of a larger tool: their tool-centre lines are not this tool's.
 
 **Not covered.** Passes of another setup, convex corner places, straight
-walls, outside contours. Gap issues of #4895: #7775 (outside, conventional),
+walls (outside contours since #7775, `7775-v2-contour-outside.md`). Gap issues of #4895: #7775 (outside, conventional),
 #7776 (straight walls, corners), #7777 (leads, approach, entries, picks),
 #7778 (leave, floor stock, tabs, finish), #7779 (compensation), #7780 (open
 chains, sources, Boundary), #7781 (tilt, WCS, links), #7782 (more earlier

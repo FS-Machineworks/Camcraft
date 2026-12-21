@@ -26,8 +26,6 @@ use crate::{Bounds, MaterialSide, PlannerEngine, Point2, Region, Selection, Tool
 
 /// Refusal reason: the recipe was asked on the old planner.
 pub const RECIPE_CONTOUR_OLD: &str = "the kernel recipe of 2D Contour runs only on the new planner; the old planner is the default";
-/// Refusal reason: the contour is not of the inside of the walls.
-pub const RECIPE_CONTOUR_OUTSIDE: &str = "the kernel recipe of 2D Contour cuts the inside of the walls only; an outside contour is not planned yet";
 
 /// The leads of the contour lap that the operation gives (no default:
 /// `docs/decisions/4895-a6-leave-finish.md`). The sweep of the lead out is
@@ -65,7 +63,9 @@ pub struct ContourRecipe<'a> {
     pub bounds: &'a Bounds,
     pub plane: WorkPlane,
     pub tool: ToolShape,
-    /// Which side of the walls the tool cuts: only [`MaterialSide::Inside`] is planned.
+    /// Which side of the walls the tool cuts. [`MaterialSide::Outside`]
+    /// (#7775) laps the part walls only, clockwise (climb with M3, as an
+    /// island), never the stock outline; it needs the stock in `bounds`.
     pub side: MaterialSide,
     /// The stock that the clearing left on the walls (mm).
     pub leave: f64,
@@ -101,9 +101,6 @@ pub struct ContourPlan {
 pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, ContourRefusal> {
     if rc.engine != PlannerEngine::New {
         return Err(Refusal::new(Stage::Recipe, RECIPE_CONTOUR_OLD).fix("set CAMCRAFT_PLANNER=new to run the kernel recipe").into());
-    }
-    if rc.side != MaterialSide::Inside {
-        return Err(Refusal::new(Stage::Recipe, RECIPE_CONTOUR_OUTSIDE).fix("cut the inside of the walls, or use the old planner").into());
     }
     let l = rc.leads;
     let line = l.lead_in.kind() == LeadKind::Line;

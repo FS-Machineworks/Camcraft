@@ -17,7 +17,7 @@ use super::finish_lap::{Clearing, LEAVE, LIFT, OUT_R, OVERLAPS, SWEEPS, center, 
 use camcraft_pathkernel::finish::{BAD_FINISH_INPUT, FINISH_NO_LEAD, FINISH_UNCLEARED, LEAD_OUT_SWEEP, LeadIn, LeadKind};
 use camcraft_pathkernel::fit::FIT_NOT_REACHED;
 use camcraft_pathkernel::recipe_contour::{
-    ContourCleared, ContourLeads, ContourPlan, ContourRecipe, ContourRefusal, RECIPE_CONTOUR_OLD, RECIPE_CONTOUR_OUTSIDE, contour_recipe,
+    ContourCleared, ContourLeads, ContourPlan, ContourRecipe, ContourRefusal, RECIPE_CONTOUR_OLD, contour_recipe,
 };
 use camcraft_pathkernel::{
     Bounds, KernelRegion, MaterialSide, PlannerEngine, Point2, Region, Selection, Stage, Verdict, WorkPlane, engine_from_switch, region,
@@ -206,13 +206,43 @@ fn contour_recipe_runs_only_on_the_new_planner_and_the_old_planner_is_the_defaul
     }
 }
 
+/// #7775: an outside contour laps the part wall alone (never the stock
+/// outline), clockwise (climb with M3, as an island), at the tool radius
+/// from the wall, as arcs that turn the same way; its leads lie in the
+/// band that the passes cleared.
 #[test]
-fn contour_recipe_an_outside_contour_is_refused_by_name() {
-    let s = setup(circle(p(0.0, 0.0), OUTER_R), vec![]);
+fn contour_recipe_an_outside_contour_laps_the_part_wall_clockwise() {
+    let mut s = setup(circle(p(0.0, 0.0), OUTER_R), vec![]);
+    let rough: KernelRegion = region(&s.sel, MaterialSide::Outside, &s.bounds, WorkPlane::setup_xy(-4.0).unwrap(), tool(4.0, false), LEAVE).unwrap();
+    s.clearing = Clearing { cuts: loops_of(center(&rough)), swept: center(&rough).clone(), places: vec![] };
+    let mut rc = recipe(&s, &s.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0));
+    rc.side = MaterialSide::Outside;
+    let plan = done(&rc);
+    assert_eq!(plan.finish.laps.len(), 1, "the part wall only, not the stock outline");
+    let lap = &plan.finish.laps[0];
+    assert!(lap.island(), "the part is a hole of the cutter-centre area");
+    for q in lap.lap() {
+        assert!((q.x.hypot(q.y) - (OUTER_R + 4.0)).abs() <= TOL, "on the wall at the tool radius: {q:?}");
+    }
+    let a = &plan.arcs[0];
+    check(&flat(lap.lap()), &a.lap);
+    assert!(a.lap.iter().all(|x| !x.ccw()), "clockwise round the part");
+    assert!(a.lap.iter().map(|x| x.sweep().abs()).sum::<f64>() >= TAU - 1e-6, "the arcs go round the part");
+    for q in lap.lead_in().iter().chain(lap.lead_out().iter().map(|q| &q.0)) {
+        assert!(q.x.hypot(q.y) >= OUTER_R + 4.0 - TOL, "a lead stays off the part: {q:?}");
+    }
+}
+
+/// #7775: an outside contour with no stock in the bounds is refused by
+/// the region stage, by name, never laid round an empty band.
+#[test]
+fn contour_recipe_an_outside_contour_without_stock_is_refused_by_name() {
+    let mut s = setup(circle(p(0.0, 0.0), OUTER_R), vec![]);
+    s.bounds = Bounds::new(None, Region::empty(), 0.0, -10.0).unwrap();
     let mut rc = recipe(&s, &s.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0));
     rc.side = MaterialSide::Outside;
     let e = refused(&rc);
-    assert_eq!((e.stage(), e.reason()), (Stage::Recipe, RECIPE_CONTOUR_OUTSIDE), "{}", e.text());
+    assert_eq!(e.stage(), Stage::Region, "{}", e.text());
 }
 
 type Edit = fn(&mut ContourRecipe<'_>);

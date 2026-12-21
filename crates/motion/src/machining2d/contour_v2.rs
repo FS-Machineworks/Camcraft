@@ -1,4 +1,4 @@
-//! 2D Contour of inside walls on the path kernel (#7774): the level ladder,
+//! 2D Contour of inside walls (and outside, #7775) on the path kernel (#7774): the level ladder,
 //! the passes that earlier operations cut as the recipe's `cleared` input,
 //! `contour_recipe` for each level, and the arcs as moves. Provenance: our
 //! own design record `docs/decisions/7774-v2-contour.md`; the offset and
@@ -74,8 +74,10 @@ fn supported(cp: &ContourParams) -> Result<comp::LapLead, GenError> {
     if stock_solid.is_some() {
         return Err(refuse("does not plan the stock start of a whole-model contour yet"));
     }
-    if *side != Side::Inside {
-        return Err(refuse("cuts the inside of walls only: an outside contour is not planned yet"));
+    // #7775: an outside contour (Auto means Outside here) laps the part
+    // walls; the V2 span of the control's compensation is proved inside only.
+    if *side != Side::Inside && super::contour_comp::wanted(cp) {
+        return Err(refuse("does not plan cutter compensation on an outside contour yet: choose In computer"));
     }
     if !*climb {
         return Err(refuse("does not plan conventional milling yet"));
@@ -175,11 +177,12 @@ fn flattened(m: &Move) -> Option<Vec<Point2>> {
     Some(out)
 }
 
-/// The tool-centre cuts of `passes` inside `walls` at or below `z`, as
-/// polylines in cut order, and the least leave of the passes that cut.
-/// A rapid, a move above `z` or out of the walls, a tilted move and a
-/// vertical-plane arc prove nothing and are left out.
-fn cuts_at(passes: &[WallPass], walls: &Region, z: f64) -> (Vec<Vec<Point2>>, f64) {
+/// The tool-centre cuts of `passes` on the cut side of `walls` at or below
+/// `z` (inside them, or for an outside contour outside them and inside the
+/// stock, #7775), as polylines in cut order, and the least leave of the
+/// passes that cut. A rapid, a move above `z` or off that side, a tilted
+/// move and a vertical-plane arc prove nothing and are left out.
+fn cuts_at(passes: &[WallPass], on_side: &dyn Fn(Point2) -> bool, z: f64) -> (Vec<Vec<Point2>>, f64) {
     let mut cuts: Vec<Vec<Point2>> = Vec::new();
     let mut leave = f64::INFINITY;
     for pass in passes {
@@ -189,7 +192,7 @@ fn cuts_at(passes: &[WallPass], walls: &Region, z: f64) -> (Vec<Vec<Point2>>, f6
             let pts = (m.kind != MoveKind::Rapid && upright && m.from.z <= z + SAME && m.to.z <= z + SAME)
                 .then(|| flattened(m))
                 .flatten()
-                .filter(|p| p.iter().all(|q| walls.contains(*q)));
+                .filter(|p| p.iter().all(|q| on_side(*q)));
             let Some(mut pts) = pts else {
                 flush(&mut cuts, &mut run);
                 continue;
@@ -234,18 +237,15 @@ fn geometry<T, E: std::fmt::Display>(r: Result<T, E>) -> Result<T, GenError> {
 
 /// The plan of one level at `z`: `cleared` comes from the earlier passes,
 /// whose cutter-centre paths at the level it returns with the plan.
-fn level(
-    cp: &ContourParams,
-    selection: &Selection,
-    walls: &Region,
-    passes: &[WallPass],
-    lead: comp::LapLead,
-    z: f64,
-) -> Result<(ContourPlan, Vec<Vec<Point2>>), GenError> {
-    let (cuts, leave) = cuts_at(passes, walls, z);
+fn level(cp: &ContourParams, selection: &Selection, job: ContourJob<'_>, lead: comp::LapLead, z: f64) -> Result<(ContourPlan, Vec<Vec<Point2>>), GenError> {
+    let ContourJob { walls, stock, passes } = job;
+    let inside = cp.side == Side::Inside;
+    let on_side = |q: Point2| if inside { walls.contains(q) } else { !walls.contains(q) && stock.is_some_and(|s| s.contains(q)) };
+    let (cuts, leave) = cuts_at(passes, &on_side, z);
     if cuts.is_empty() {
+        let side = if inside { "inside the walls" } else { "round the walls inside the stock" };
         return Err(GenError::Invalid(format!(
-            "{V2_NOT_ROUGHED}: no earlier operation of this setup with a flat end mill of {:.3} mm cuts inside the walls at Z{z:.3} or below",
+            "{V2_NOT_ROUGHED}: no earlier operation of this setup with a flat end mill of {:.3} mm cuts {side} at Z{z:.3} or below",
             cp.tool_diameter
         )));
     }
@@ -254,14 +254,14 @@ fn level(
     // cuts: the discs together, then shrunk by the radius.
     let swept = geometry(Region::sweep(&cuts, r).and_then(|u| u.offset(-r)))?;
     let tool = geometry(ToolShape::disc(r, 0.0, false, cp.top_z - cp.bottom_z + r))?;
-    let bounds = geometry(Bounds::new(None, Region::empty(), cp.top_z, cp.bottom_z))?;
+    let bounds = geometry(Bounds::new(stock.cloned(), Region::empty(), cp.top_z, cp.bottom_z))?;
     let recipe = ContourRecipe {
         engine: PlannerEngine::New,
         selection,
         bounds: &bounds,
         plane: geometry(WorkPlane::setup_xy(0.0))?,
         tool,
-        side: MaterialSide::Inside,
+        side: if inside { MaterialSide::Inside } else { MaterialSide::Outside },
         leave,
         tol: cp.tolerance,
         cleared: ContourCleared { cuts: &cuts, swept: &swept, places: &[] },
@@ -291,22 +291,32 @@ pub(super) fn arcs(b: &mut PathBuilder, run: &[FitArc], z: f64, feed: f64) {
     }
 }
 
-/// The V2 path of a 2D Contour of the inside of `walls` (the picked
-/// cavity), after `passes` cleared it: for each level each lap with its
+/// What one V2 contour cuts round: the picked `walls`, the stock outline
+/// (needed by an outside contour, #7775) and the `passes` that cleared
+/// the material beside the walls.
+#[derive(Clone, Copy)]
+pub struct ContourJob<'a> {
+    pub walls: &'a Region,
+    pub stock: Option<&'a Region>,
+    pub passes: &'a [WallPass],
+}
+
+/// The V2 path of a 2D Contour of the inside of the picked `walls` (or
+/// their outside, #7775), after `passes` cleared it: for each level each lap with its
 /// lead in and lead out, each entry a plunge in cleared material. The
 /// links between the laps of a level and between levels are the pass and
 /// the level link of `cp`, each proved (`links::link`, #7781).
-pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Result<Toolpath, GenError> {
+pub fn contour_v2(cp: &ContourParams, job: ContourJob<'_>) -> Result<Toolpath, GenError> {
     cp.validate()?;
     let lead = supported(cp)?;
-    let selection = geometry(selection_of_area(walls))?;
-    let prog = super::contour_comp::programmed_region(walls, cp)?;
+    let selection = geometry(selection_of_area(job.walls))?;
+    let prog = super::contour_comp::programmed_region(job.walls, cp)?;
     let mut path: Option<PathBuilder> = None;
     // Where the last lap ended, and the paths that cleared its level.
     let mut last: Option<links::End> = None;
     for z in cp.levels()? {
         crate::cancel::check_inner()?;
-        let (plan, mut cleared) = level(cp, &selection, walls, passes, lead, z)?;
+        let (plan, mut cleared) = level(cp, &selection, job, lead, z)?;
         for (k, (lap, run)) in plan.finish.laps.iter().zip(&plan.arcs).enumerate() {
             // The plunge is proved only at a point in the cleared area.
             let Some(start) = lap.plunge() else {

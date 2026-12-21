@@ -59,8 +59,10 @@
   (`RECIPE_CONTOUR_OUTSIDE`). The finish stage lays its laps with the
   interior of the tool-centre area on the left (outer CCW, island CW); for an
   outside contour the part is a hole of that area and the lap would run
-  clockwise round it, the wrong way for climb with M3. A direction rule for
-  it is a design decision (question 4 below).
+  clockwise round it. A direction rule for it is a design decision (question
+  4 below). Update #7775 (`7775-v2-contour-outside.md`): clockwise round the
+  part is climb with M3, as for an island; the recipe now plans Outside and
+  laps the part walls only.
 - **Design numbers used as facts, carried as in a8:** the lead out sweep
   `finish::LEAD_OUT_SWEEP` (set by the recipe, as a8 does), the R5 and lift of
   the leads (design 6, controls 1 to 3), each as an input of the recipe.
