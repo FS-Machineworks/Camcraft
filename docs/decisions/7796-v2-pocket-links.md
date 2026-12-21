@@ -20,8 +20,20 @@ The maintainer session ordered the issue (coor seq 131643).
   cut. A keep-down line between levels starts the helix of the next level at
   the depth just cut, instead of over the top: the part of the helix that it
   drops is in the column that the level cleared.
-- A flat arc whose end is over its start is read as a whole turn, as the post
-  writes it.
+- A helix arc whose end is over its start is read as a whole turn. A flat
+  arc is not: the emitter writes no flat full turn as one move.
+- The retract hop shortens only a straight plunge at the start of the
+  descent. A descent that starts with the helix (the clearance plane at the
+  helix start, so no plunge before it) is kept whole: the hop crosses no
+  lower than the helix start, and a plunge joins the two. A hop with no
+  descent is kept as emitted. (#7952 audit 7906677791: the first form
+  dropped the first helix arc there, a 3 mm break, and could index an
+  empty descent.) Pins: `a_retract_hop_keeps_each_helix_whole` and
+  `a_hop_with_no_descent_is_kept`; with the first form, both red.
+- Open: where the clearance plane is at or under the helix start, the
+  emitter writes the approach as a rapid, so the hop is not read and a
+  keep-down link lifts to the clearance plane without its note. The path
+  is safe; the note is missing.
 
 **Dropped.** The kernel link stage for the hops (`pathkernel::link`): the
 emitter crosses each hop at the clearance plane after the plans are made, and

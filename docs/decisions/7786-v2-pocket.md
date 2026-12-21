@@ -54,7 +54,7 @@
 | `links.pass` | Clearance, Auto, Retract, Keep down, each link proved (#7796) |
 | `links.transition` | none or Helix; Plunge, Ramp and the others refused (#7796) |
 | `links.helix_pitch` | 0 only; else refused |
-| `links.max_stay_down` | irrelevant: the recipe's link proof decides |
+| `links.max_stay_down` | read by the keep-down link (#7796, `7796-v2-pocket-links.md`) |
 | `links.approach.compensation` | In computer only; else refused |
 | `links.approach.equal_steps` | supported (the level ladder) |
 | `links.approach.*` set by the app | irrelevant |

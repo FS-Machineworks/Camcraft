@@ -107,23 +107,39 @@ impl Hop {
 }
 
 /// The hop of `hop` at the retract plane (the clearance plane without one):
-/// up, across, and the descent from there. A descent that starts above the
-/// retract plane (the helix of a level) is crossed at its start.
+/// up, across, and the descent from there.
+///
+/// Only a first descent move that is a straight plunge is shortened (or
+/// dropped where the retract plane is at its foot). Each other descent (the
+/// helix of a level, with no plunge before it) is kept whole: the hop
+/// crosses no lower than its start, and a plunge joins the two. A hop with
+/// no descent is kept as emitted (#7952 audit).
 fn retract(p: &PocketParams, moves: &[Move], hop: &Hop) -> Vec<Move> {
-    let first = &moves[hop.across + 1];
-    let h = p.retract_z.unwrap_or(p.clearance_z).max(first.to.z).min(p.clearance_z);
+    let descent = &moves[hop.across + 1..hop.end];
+    let Some(first) = descent.first() else {
+        return moves[hop.up..hop.end].to_vec();
+    };
+    let plunge = first.arc.is_none() && (first.to.x - first.from.x).hypot(first.to.y - first.from.y) <= SAME_Z;
+    let foot = if plunge { first.to.z } else { first.from.z };
+    let h = p.retract_z.unwrap_or(p.clearance_z).max(foot).min(p.clearance_z);
     let a = moves[hop.up].from;
-    let b = moves[hop.across].to;
+    let b = first.from;
     let mut out = vec![
         rapid(a, Point3::new(a.x, a.y, h)),
         rapid(Point3::new(a.x, a.y, h), Point3::new(b.x, b.y, h)),
     ];
-    let mut descent = moves[hop.across + 1..hop.end].to_vec();
-    descent[0].from = Point3::new(b.x, b.y, h);
-    if (descent[0].from.z - descent[0].to.z).abs() > SAME_Z {
-        out.push(descent[0]);
+    if plunge {
+        let m = Move { from: Point3::new(b.x, b.y, h), ..*first };
+        if (m.from.z - m.to.z).abs() > SAME_Z {
+            out.push(m);
+        }
+        out.extend_from_slice(&descent[1..]);
+    } else {
+        if h > b.z + SAME_Z {
+            out.push(Move { kind: MoveKind::Plunge, from: Point3::new(b.x, b.y, h), to: b, feed: Some(p.plunge_feed), arc: None, axis: None, rotary: None });
+        }
+        out.extend_from_slice(descent);
     }
-    out.extend_from_slice(&descent[1..]);
     out
 }
 
@@ -171,7 +187,8 @@ fn keep_down(p: &PocketParams, moves: &[Move], done: &[Move], hop: &Hop) -> Resu
 }
 
 /// The angle that move `m` sweeps about its arc centre `c`: a helix turn
-/// that ends over its start sweeps a whole turn.
+/// that ends over its start sweeps a whole turn; a flat arc does not (the
+/// emitter writes no flat full turn as one move).
 fn sweep_of(m: &Move, c: Point2, ccw: bool) -> f64 {
     let tau = std::f64::consts::TAU;
     let a0 = (m.from.y - c.y).atan2(m.from.x - c.x);

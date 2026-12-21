@@ -161,3 +161,58 @@ fn a_keep_down_line_over_uncut_material_lifts_by_name() {
     assert!(out.moves.iter().any(|m| m.kind == MoveKind::Rapid && (m.to.z - 3.0).abs() < 1e-9), "the retract plane: {:?}", out.moves);
 }
 
+/// Each move of `path` starts where the one before it ends.
+fn chained(path: &crate::cl::Toolpath) {
+    for (k, w) in path.moves.windows(2).enumerate() {
+        let (a, b) = (w[0].to, w[1].from);
+        let gap = ((a.x - b.x).powi(2) + (a.y - b.y).powi(2) + (a.z - b.z).powi(2)).sqrt();
+        assert!(gap <= 1e-6, "a break of {gap} at move {k}: {:?} -> {:?}", w[0], w[1]);
+    }
+}
+
+/// The helix arcs of `path`: the arcs that descend.
+fn helix(path: &crate::cl::Toolpath) -> Vec<crate::cl::Move> {
+    path.moves.iter().filter(|m| m.arc.is_some() && m.from.z > m.to.z + 1e-9).copied().collect()
+}
+
+/// #7952 audit: where the clearance plane is at the start of a level's
+/// helix (the emitter then writes no plunge before it), a retract hop and a
+/// lifted keep-down hop keep the helix whole and chained, for a retract
+/// plane under the helix and one inside its first turn.
+#[test]
+fn a_retract_hop_keeps_each_helix_whole() {
+    use crate::links::Link;
+    let walls = Region::new(vec![Ring::new(circle(0.0, 15.0)).expect("loop")]).expect("region");
+    for (ramp, clearance) in [(2.0, 0.6076869815050445), (15.0, 1.0507232868615972)] {
+        let base = Links { ramp_angle: ramp, ..Links::PLANAR };
+        let at = |links: Links| {
+            let p = PocketParams { bottom_z: -4.0, clearance_z: clearance, retract_z: Some(0.1), links, ..params(PocketStrategy::Waterline) };
+            pocket_v2(&p, &walls, &CornerRelief::default()).expect("plans")
+        };
+        let clear = at(base);
+        let retract = at(Links { level: Link::Retract, pass: Link::Retract, ..base });
+        let lifted = at(Links { level: Link::KeepDown, pass: Link::KeepDown, max_stay_down: 1e-3, ..base });
+        for path in [&clear, &retract, &lifted] {
+            chained(path);
+            assert_eq!(helix(path), helix(&clear), "each helix whole at ramp {ramp}");
+        }
+    }
+}
+
+/// #7952 audit: a hop with no descent before its cut is kept as emitted.
+#[test]
+fn a_hop_with_no_descent_is_kept() {
+    use crate::cl::{Move, MoveKind, Toolpath};
+    use crate::geometry::Point3;
+    let at = |x: f64, z: f64| Point3::new(x, 0.0, z);
+    let mv = |kind, from, to| Move { kind, from, to, feed: (kind != MoveKind::Rapid).then_some(600.0), arc: None, axis: None, rotary: None };
+    let moves = vec![
+        mv(MoveKind::Feed, at(0.0, -2.0), at(5.0, -2.0)),
+        mv(MoveKind::Rapid, at(5.0, -2.0), at(5.0, 10.0)),
+        mv(MoveKind::Rapid, at(5.0, 10.0), at(30.0, 10.0)),
+        mv(MoveKind::Feed, at(30.0, 10.0), at(35.0, 10.0)),
+    ];
+    let p = PocketParams { retract_z: Some(3.0), links: Links { level: crate::links::Link::Retract, pass: crate::links::Link::Retract, ..Links::PLANAR }, ..params(PocketStrategy::Waterline) };
+    let out = links::relink(Toolpath { moves: moves.clone(), ..Toolpath::default() }, &p).expect("relinks");
+    assert_eq!(out.moves, moves);
+}
