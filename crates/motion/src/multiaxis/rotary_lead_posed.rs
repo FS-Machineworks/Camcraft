@@ -55,6 +55,8 @@ use super::rotary_flow_guard_sweep::axis_drift;
 use super::rotary_flow_pass::TOUCH;
 use super::rotary_lead::{add, half_circle, scale, RotaryLead};
 
+#[path = "rotary_lead_posed_column.rs"]
+mod column;
 #[path = "rotary_lead_posed_items.rs"]
 mod items;
 #[path = "rotary_lead_posed_tangent.rs"]
@@ -111,7 +113,7 @@ pub fn rotary_lead_posed_avoiding(
     }
     let bx = boxes(facets);
     let grown = if s > 0.0 { format!(" (the ball read grown by the {s:.3} mm stock to leave)") } else { String::new() };
-    let mut p = Plan { ax, r, g: r + s, grown, cutter, avoid, radius, tol, model: (facets, &bx), kind, notes: Vec::new(), written: (0, 0) };
+    let mut p = Plan { ax, r, g: r + s, grown, cutter, avoid, radius, tol, model: (facets, &bx), kind, said: Vec::new(), written: (0, 0) };
     let ms = std::mem::take(&mut path.moves);
     let mut out: Vec<Move> = Vec::with_capacity(ms.len());
     let mut pass = 0usize;
@@ -150,7 +152,7 @@ pub fn rotary_lead_posed_avoiding(
         }
     }
     path.moves = out;
-    path.notes.extend(p.notes);
+    path.notes.extend(p.said);
     path.notes.push(format!(
         "{kind}: tangential leads of {radius:.3} mm radius - {} lead-ins and {} lead-outs written",
         p.written.0, p.written.1
@@ -199,7 +201,9 @@ struct Plan<'a> {
     tol: f64,
     model: (&'a [Triangle], &'a [[f64; 6]]),
     kind: &'static str,
-    notes: Vec<String>,
+    /// The notes this hook writes, each an information note: a lead left
+    /// out keeps its pass's plunge or lift, so no coverage is lost.
+    said: Vec<String>,
     written: (usize, usize),
 }
 
@@ -245,7 +249,8 @@ impl Plan<'_> {
     fn lead_in(&self, ms: &[Move], i: usize) -> Result<(Vec<Point3>, [f64; 3]), String> {
         let (above, plunge, first) = (&ms[i - 1], &ms[i], ms.get(i + 1).ok_or("the pass holds no cut move")?);
         let (top, join, c1) = (centre(above, self.r), centre(plunge, self.r), centre(first, self.r));
-        let c2 = ms.get(i + 2).filter(|m| m.kind == MoveKind::Feed).map(|m| centre(m, self.r));
+        // A radial feed retract after a one-move pass is a link, not a station.
+        let c2 = ms.get(i + 2).filter(|m| m.kind == MoveKind::Feed && !self.is_retract(ms, i + 2)).map(|m| centre(m, self.r));
         if !self.radial(join, top) {
             return Err("the plunge does not run along the station radial".into());
         }
@@ -270,17 +275,20 @@ impl Plan<'_> {
         if m.kind != MoveKind::Feed || i == 0 {
             return false;
         }
-        // The feed retract: a feed radially out from the move before it,
-        // then a rapid. A cut move that reads so is a link, not a cut.
-        let retract = |k: usize| {
-            ms[k].kind == MoveKind::Feed
-                && ms.get(k + 1).is_some_and(|n| n.kind == MoveKind::Rapid)
-                && self.radial(centre(&ms[k - 1], self.r), centre(&ms[k], self.r))
-        };
-        if retract(i) {
+        // A cut move that reads as the feed retract is a link, not a cut.
+        if self.is_retract(ms, i) {
             return false;
         }
-        lift.kind == MoveKind::Rapid || retract(i + 1)
+        lift.kind == MoveKind::Rapid || self.is_retract(ms, i + 1)
+    }
+
+    /// Whether `ms[k]` is the feed retract: a feed radially out from the
+    /// move before it, then a rapid.
+    fn is_retract(&self, ms: &[Move], k: usize) -> bool {
+        k > 0
+            && ms.get(k).is_some_and(|m| m.kind == MoveKind::Feed)
+            && ms.get(k + 1).is_some_and(|n| n.kind == MoveKind::Rapid)
+            && self.radial(centre(&ms[k - 1], self.r), centre(&ms[k], self.r))
     }
 
     /// The lead-out off the pass that ends with `ms[i]`, before the lift
@@ -304,51 +312,6 @@ impl Plan<'_> {
         self.column(&pts, pose, top, join)?;
         items::clear(self.avoid, last, pts.iter().map(|&q| (tip(q, pose, self.r), pose)), Some(lift))?;
         Ok((pts, pose))
-    }
-
-    /// The tool-column read of a lead (the column law of the Rotary
-    /// Guided leads, #6762, read with the real tool): at each point of
-    /// `pts`, under the held `pose`,
-    /// - the ball's radius (grown by the stock to leave), from the centre
-    ///   out to the cylinder through `top`, keeps off the part;
-    /// - each shank band (`Cutter::shank_bands`: the stated shank, or a
-    ///   necked tool's drawn bands) keeps its own radius off the part
-    ///   over its own span above the tip, and each holder band
-    ///   (`Cutter::holder_bands`) its own, each grown by the stock to leave.
-    ///
-    /// A lead stands beside the plunge's own column, where a face that
-    /// overhangs it meets the shank or holder, not the ball. At `join`,
-    /// the pass's station, a band may come as near as it stands there.
-    fn column(&self, pts: &[Point3], pose: [f64; 3], top: Point3, join: Point3) -> Result<(), String> {
-        let (facets, bx) = self.model;
-        let (r, up, hop) = (self.r, pt(pose), self.rho(top));
-        // Each band as (from, to) above the ball centre, its radius, its name.
-        let named = |w: &'static str| move |(at, rad, len): (f64, f64, f64)| ((at - r, at - r + len), rad + (self.g - r), w);
-        let mut bands: Vec<_> = self.cutter.shank_bands().into_iter().map(named("shank")).collect();
-        bands.extend(self.cutter.holder_bands().into_iter().map(named("holder")));
-        bands.retain(|&((a, b), rad, _)| rad.is_finite() && rad > 0.0 && b.is_finite() && b > a);
-        let read = |q: Point3, (a, b): (f64, f64), need: f64| {
-            seg_clearance(add(q, scale(up, a)), add(q, scale(up, b)), facets, bx, need + 1e-6)
-        };
-        for &q in pts {
-            let rho = self.rho(q);
-            for (span, rad, what) in [((0.0, (hop - rho).max(0.0)), self.g, "ball")].into_iter().chain(bands.iter().copied()) {
-                let mut need = rad - TOUCH;
-                let own = if q == join { read(join, span, need) } else { f64::NAN };
-                if own.is_finite() {
-                    need = need.min(own - 1e-9);
-                }
-                let got = read(q, span, need);
-                if got.is_nan() || got < need {
-                    return Err(format!(
-                        "the tool's {what} above it comes {:.4} mm from the part at R {rho:.3} mm, inside its \
-                         {rad:.3} mm radius - a face overhangs the lead{}",
-                        got.max(0.0), self.grown.replacen("ball", what, 1)
-                    ));
-                }
-            }
-        }
-        Ok(())
     }
 
     /// The swept-ball read of one lead (`prove_path`'s law, as
@@ -380,7 +343,7 @@ impl Plan<'_> {
     }
 
     fn refused(&mut self, pass: usize, end: &str, keeps: &str, why: &str) {
-        self.notes.push(format!(
+        self.said.push(format!(
             "{}: pass {pass} keeps its {keeps} - the tangential lead-{end} is not written: {why}",
             self.kind
         ));

@@ -354,3 +354,24 @@ fn a_shank_inside_the_stock_to_leave_over_a_lead_keeps_its_plunge() {
     );
     assert!(got.notes.iter().any(|n| n.contains("0 lead-ins and 1 lead-outs written")), "{:?}", got.notes);
 }
+
+#[test]
+fn a_one_move_pass_takes_its_lead_in_along_the_pass_not_toward_its_retract() {
+    // Plunge to (5, 4), one cut to (8, 4), a radial feed retract to (8, 7):
+    // the retract is a link, so the lead-in's tangent is the cut's chord.
+    let c = |x: f64, z: f64| p3(x, 0.0, z);
+    let mut ms = vec![mv(MoveKind::Rapid, tip(c(5.0, 7.0), POSE, R), c(5.0, 7.0), None)];
+    for (k, to, f) in [(MoveKind::Plunge, c(5.0, 4.0), Some(200.0)), (MoveKind::Feed, c(8.0, 4.0), Some(800.0)), (MoveKind::Feed, c(8.0, 7.0), Some(800.0))] {
+        let from = ms.last().map_or(to, |m: &Move| m.to);
+        ms.push(mv(k, from, to, f));
+    }
+    let from = ms.last().map_or(c(0.0, 0.0), |m| m.to);
+    ms.push(mv(MoveKind::Rapid, from, p3(8.0, 7.0 * 0.3f64.sin(), 7.0 * 0.3f64.cos()), None));
+    let got = run(Toolpath::new(ms), &floor(), 1.0);
+    assert!(got.notes.iter().any(|n| n.contains("1 lead-ins and 1 lead-outs written")), "{:?}", got.notes);
+    let first_cut = got.moves.iter().position(|m| centre(m, R) == c(8.0, 4.0)).unwrap();
+    let join = &got.moves[first_cut - 1];
+    assert_eq!(centre(join, R), c(5.0, 4.0), "the lead-in ends on the pass start");
+    let into = unit(join.to - join.from);
+    assert!(into.dot(p3(1.0, 0.0, 0.0)) > 0.98, "the lead-in meets the one-move pass at {into:?}");
+}
