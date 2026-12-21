@@ -9,6 +9,9 @@ use crate::links::{Link, Links};
 /// The refusal text (after the operation's lead) of the first link setting
 /// that V2 does not honour. Each field is named, so a new field does not
 /// compile until its author decides.
+/// The refusal of an approach setting that is not its default.
+pub(super) const APPROACH_SETTINGS: &str = "does not plan the Lead in / Lead out approach settings (entry shape, lead-out, extensions, overlap, entry feeds) yet";
+
 pub(super) fn supported_links(links: &Links) -> Result<(), &'static str> {
     let Links { transition, ramp_angle: _, helix_pitch: _, level, pass, max_stay_down: _, approach: _ } = links;
     supported_approach(links)?;
@@ -43,7 +46,7 @@ pub(super) fn supported_approach(links: &Links) -> Result<(), &'static str> {
     // The level ladder reads this one (`equal_steps::cut_levels_for`).
     a.equal_steps = d.equal_steps;
     if a != d {
-        return Err("does not plan the Lead in / Lead out approach settings (entry shape, lead-out, extensions, overlap, entry feeds) yet");
+        return Err(APPROACH_SETTINGS);
     }
     Ok(())
 }
