@@ -68,6 +68,11 @@ impl core::fmt::Display for Warning {
             Warning::RapidNotJudged { at } => {
                 write!(f, "rapid move {at} was not judged (station budget spent)")
             }
+            Warning::PlungeNotJudged { at } => write!(
+                f,
+                "move {at}: the straight plunge was not judged (stock stands only at the rim of the tool, \
+                 thinner than the stock probe can read)"
+            ),
             Warning::RapidInPart { at } => {
                 write!(f, "tool meets the part on rapid move {at}")
             }

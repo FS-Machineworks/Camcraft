@@ -61,6 +61,7 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         Warning::FixtureHit { at, .. } | Warning::FirstTraverseUnderTable { at, .. } => (K::Fixture, *at),
         Warning::RapidInStock { at } => (K::RapidInStock, *at),
         Warning::RapidNotJudged { at } => (K::RapidNotJudged, *at),
+        Warning::PlungeNotJudged { at } => (K::PlungeNotJudged, *at),
         Warning::CenterCutPlunge { at } | Warning::PlungeTooDeep { at, .. } => (K::Plunge, *at),
         Warning::FirstTraverseLow { at, .. }
         | Warning::AvoidHit { at, .. }

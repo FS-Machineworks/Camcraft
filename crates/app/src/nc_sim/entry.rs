@@ -60,6 +60,11 @@ pub(super) fn text(w: &Warning) -> Option<String> {
             "the straight plunge goes {mm:.3} mm into standing stock, deeper than the {limit_mm:.3} mm flute length of the tool - \
              cut the levels above first, or use a tool with a longer flute"
         )),
+        Warning::PlungeNotJudged { .. } => Some(
+            "the straight plunge was not judged: stock stands only at the rim of the tool, thinner than the stock probe can read - \
+             it is a plunge into stock if the rim is real, and no fault if a tool already cut it"
+                .into(),
+        ),
         _ => None,
     }
 }

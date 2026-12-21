@@ -50,7 +50,8 @@ pub struct StockRapidSection<'a> {
 
 /// Simulate every section's cuts into `dex` in program order while checking
 /// each `MoveKind::Rapid` against the stock standing immediately before it,
-/// and each straight feed plunge by the plunge law (`nc_plunge`, #7967).
+/// and each straight feed plunge by the plunge law (`nc_plunge`, #7967): a
+/// plunge at a rim that the probe cannot read is [`Warning::PlungeNotJudged`].
 ///
 /// Validates all ops upfront before mutating `dex`, matching `stock_sim::simulate`.
 /// Uses lazy slice flushing per section: since cutting only lowers `dex`, a
@@ -88,17 +89,13 @@ pub fn simulate_and_check_rapids(
         for (i, m) in moves.iter().enumerate() {
             if let Some(tool) = &section.plunge
                 && chain.step(m, tol)
-                && let Some(mut top) = nc_plunge::plunge_top(dex, m, &section.cutter, tool.center_only, tol)
             {
-                if pending_start < i {
-                    cut(dex, section, &moves[pending_start..i], chord_tol);
+                // The hole is read on the stock before its first plunge (#7967).
+                let flush = |dex: &mut Dexel| cut(dex, section, &moves[pending_start..i], chord_tol);
+                if chain.read(dex, &moves[i..], &section.cutter, tool, tol, (pending_start < i).then_some(flush)) {
                     pending_start = i;
-                    let Some(exact) = nc_plunge::plunge_top(dex, m, &section.cutter, tool.center_only, tol) else {
-                        continue;
-                    };
-                    top = exact;
                 }
-                warns.extend(nc_plunge::faults(&mut chain, m, i, top, tool, tol));
+                warns.extend(chain.faults(m, i, tool, tol));
             }
             if m.kind != MoveKind::Rapid {
                 continue;

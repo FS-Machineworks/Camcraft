@@ -53,6 +53,8 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::RestUnjudged { .. }
         | Warning::EnvelopeUnjudged { .. }
         | Warning::RapidNotJudged { .. }
+        // #7967: a plunge at a rim that the stock probe cannot read.
+        | Warning::PlungeNotJudged { .. }
         // #7133: a bore touch that cannot trip - the measurement cannot
         // happen, so no check may pass for its operation.
         | Warning::ProbeReach { .. }
@@ -120,6 +122,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::EnvelopeUnjudged { at: 0, why: camcraft_app::verify::EnvelopeUnjudgedWhy::ScanRefused },
         Warning::ProbeReach { at: 0, touch: 0, wall_mm: Some(9.5), limit_mm: 4.2 },
         Warning::SectionUnjudged { at: 0, z_mm: 5.0 },
+        Warning::PlungeNotJudged { at: 0 },
     ]
 }
 
@@ -172,6 +175,7 @@ mod tests {
             // demands the contiguous {0..arms-1}; a duplicate index is red.
             Warning::ProbeReach { .. } => 35,
             Warning::SectionUnjudged { .. } => 36,
+            Warning::PlungeNotJudged { .. } => 37,
         }
     }
 
