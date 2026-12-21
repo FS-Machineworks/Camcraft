@@ -593,6 +593,13 @@ pub enum CommandKind {
     },
     ApplyCutRecipe { recipe: Box<CutRecipe>, src: SrcRef },
     PasteOperation { name: String, operation: OperationDef, needs_review: Vec<String> },
+    /// The edits of an operation page, in one undo unit (`op_draft`), and how
+    /// many controls they are.
+    EditOperationPage {
+        name: String,
+        edit: Box<camcraft_app::commands::PageEdit>,
+        count: usize,
+    },
     /// The properties page's parameter draft.
     EditOperationParams {
         name: String,
@@ -1707,6 +1714,7 @@ pub struct State {
     /// [`State::sync_ops_ui`] for the rule.
     pub(crate) op_synced: (String, u64),
     pub(crate) follow: follow::Follow,
+    pub(crate) op_page: crate::op_draft::PageState,
     tool_synced: (String, u64),
     /// Which entity the docked context panes edit right now. Ephemeral view
     /// state like the camera - not a command, not undoable (AGENTS.md); the
@@ -1849,11 +1857,6 @@ impl State {
         }
     }
 
-    pub(crate) fn close_operation_editor(&mut self, name: &str) {
-        self.close_property_editor();
-        *self.status = format!("closed operation {name}");
-    }
-
     /// Close the tool shape editor window and drop its shape drafts
     /// (#2397). The settings draft in Properties is not touched: it
     /// belongs to that page, not to this window.
@@ -1862,23 +1865,6 @@ impl State {
         self.tool_body_ui = ToolBodyUi::default();
         self.tool_profile_ui = ToolProfileUi::default();
         self.tool_cutter_ui = ToolCutterUi::default();
-    }
-
-    pub(crate) fn copy_operation(&mut self, name: &str) {
-        let Some(entity) = model::find_by_name(&self.world, name) else {
-            *self.status = format!("copy failed: operation '{name}' was not found");
-            return;
-        };
-        let Some(operation) = model::operation_of(&self.world, &entity) else {
-            *self.status = format!("copy failed: '{name}' is not an operation");
-            return;
-        };
-        let label = model::operation_label(&self.world, name, &entity);
-        self.operation_clipboard = Some(OperationClipboard {
-            label: label.clone(), operation,
-            needs_review: model::operation_meta_of(&self.world, &entity).needs_review,
-        });
-        *self.status = format!("copied operation {label}");
     }
 
     /// Names of the tool entities, in document order.
@@ -1955,6 +1941,13 @@ impl State {
     }
 
     pub(crate) fn run(&mut self, action: CommandKind) {
+        // The one door of every command: what reads the document, or leaves
+        // it, gets the edits of the open operation page first (`op_draft`).
+        if let Some(what) = crate::op_draft::needs_the_page(&action, &self.op_ui.name)
+            && !self.flush_open_page(what)
+        {
+            return;
+        }
         self.run_action_with_model_groups(action);
     }
 
@@ -2320,11 +2313,11 @@ impl State {
                     Err(err) => self.refuse(ErrorScope::Operation, format!("paste failed: {err}")),
                 }
             }
+            CommandKind::EditOperationPage { name, edit, count } => self.run_page_edit(&name, &edit, count),
             CommandKind::EditOperationParams { name, params } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
+                        self.execute_edit(command);
                         *self.status = format!("parameters updated for {name}");
                     }
                     Err(err) => {
@@ -2339,8 +2332,7 @@ impl State {
             CommandKind::DetectedHoles { name, params, notes } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
+                        self.execute_edit(command);
                         *self.status = if notes.is_empty() {
                             format!("parameters updated for {name}")
                         } else {

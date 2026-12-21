@@ -4,7 +4,7 @@ use crate::state::State;
 
 impl State {
     pub(crate) fn apply_undo(&mut self) {
-        if self.undo_selection_click() {
+        if self.undo_discard() || self.undo_selection_click() {
             return;
         }
         let had_op = self.click_op_exists(); // #6929

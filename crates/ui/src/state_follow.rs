@@ -18,5 +18,7 @@ pub(crate) struct Follow {
 impl State {
     pub(crate) fn follow_the_document(&mut self) {
         self.note_moved_zero();
+        self.say_applied_edits();
+        self.start_waiting_mode();
     }
 }

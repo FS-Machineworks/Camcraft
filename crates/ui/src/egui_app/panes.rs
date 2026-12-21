@@ -42,7 +42,7 @@ mod mode_tabs;
 mod op_field_search;
 mod ribbon_ids;
 mod ribbon_layout;
-mod ribbon_row;
+pub(in crate::egui_app) mod ribbon_row;
 mod ribbon_search;
 mod ribbon_search_ui;
 mod ribbon_strip;
@@ -124,10 +124,13 @@ pub(crate) const TYPES: [&str; camcraft_app::operation::KIND_COUNT] =
 pub fn shortcuts(ui: &mut Ui, state: &mut State) {
     let typing = ui.memory(|m| m.focused().is_some());
     let typing = ui.input(|i| key_owner::holds_keys(i, state, typing));
+    // A number that is typed on the operation page is part of what is saved,
+    // posted or generated: these keys end the field and then run (`op_draft`).
+    let in_page = state.op_page.typing;
     let fired: Vec<Cmd> = ui.input(|i| {
         table::TABLE
             .iter()
-            .filter(|r| r.key.is_some_and(|k| k.fires(i, typing)))
+            .filter(|r| r.key.is_some_and(|k| k.fires(i, typing && !(in_page && r.cmd.ends_typing()))))
             .map(|r| r.cmd)
             .collect()
     });

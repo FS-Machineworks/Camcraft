@@ -36,6 +36,11 @@ pub(super) fn cutting_group(ui: &mut Ui, state: &mut State, name: &str) {
 }
 
 fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::Operation) {
+    // The rows show the tool and the speed of the page; what is not applied
+    // yet holds the suggestion back.
+    let dirty = state.has_page_edits();
+    let shown = state.drafted_operation(name, op.clone());
+    let op = &shown;
     let u = state.units();
     // #8143: the material is the setup's, read only. The Stock page states it
     // (the document's material speaks where the stock states none).
@@ -155,7 +160,6 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             for n in &s.notes {
                 hint(ui, n);
             }
-            let dirty = op.params != state.op_ui.params || op.area != state.op_ui.area;
             let same = data_same && (feed_now - s.feed).abs() < 1e-9 && (rpm_now - s.rpm).abs() < 1e-9;
             let why = if dirty {
                 Some("apply or revert the page's own edits first - a suggestion never overwrites typing")
