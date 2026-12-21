@@ -209,3 +209,36 @@ fn a_plunge_that_turns_the_pose_is_read_through_the_blend() {
     let got = run(&speck);
     assert!(got.notes.iter().any(|n| n.contains("pass 1 keeps its plunge") && n.contains("the tool's ")), "{:?}", got.notes);
 }
+
+fn boxed(f: &[Triangle]) -> Vec<[f64; 6]> {
+    f.iter()
+        .map(|t| {
+            let (xs, ys, zs) = ([t.a.x, t.b.x, t.c.x], [t.a.y, t.b.y, t.c.y], [t.a.z, t.b.z, t.c.z]);
+            let lo = |v: [f64; 3]| v.iter().copied().fold(f64::INFINITY, f64::min);
+            let hi = |v: [f64; 3]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            [lo(xs), lo(ys), lo(zs), hi(xs), hi(ys), hi(zs)]
+        })
+        .collect()
+}
+
+#[test]
+fn the_join_exception_is_each_facets_own_not_the_steps() {
+    // The last lead-in chord ends on the join. A shoulder stands 0.5 mm
+    // from the join (the pass itself keeps only that much); a second face
+    // 3 mm back along the chord comes 0.8 mm near, inside the 1 mm need
+    // but farther than the shoulder. The shoulder's leave is its own: the
+    // second face is read at the full 1 mm and refused.
+    let up = p3(0.0, 0.0, 1.0);
+    let join = p3(0.0, 0.0, 0.0);
+    let shoulder = Triangle::new(p3(0.5, -1.0, 2.0), p3(0.5, 1.0, 2.0), p3(0.5, 0.0, 4.0));
+    let face = Triangle::new(p3(-3.5, 0.8, 2.0), p3(-2.5, 0.8, 2.0), p3(-3.0, 0.8, 4.0));
+    let facets = vec![shoulder, face];
+    let bx = boxed(&facets);
+    let c = sheet(p3(-5.0, 0.0, 0.0), join, up, (0.0, 10.0));
+    let at = sheet(join, join, up, (0.0, 10.0));
+    let got = short(&c, (&facets, &bx), 1.0, Some((&at, 0.0)));
+    assert!(got.is_some_and(|d| (d - 0.8).abs() < 1e-9), "{got:?}");
+    // The shoulder alone keeps its own 0.5 mm: no shortfall.
+    let got = short(&c, (&facets[..1], &bx[..1]), 1.0, Some((&at, 0.0)));
+    assert_eq!(got, None);
+}

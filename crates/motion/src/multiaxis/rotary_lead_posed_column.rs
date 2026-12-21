@@ -82,37 +82,59 @@ pub(super) fn uncovered(spans: &[Span]) -> Vec<(f64, f64)> {
     gaps
 }
 
-/// The smallest distance from the facets (each with its box in `bx`)
-/// to the parallelogram the axis stretch `[a, b]` along `up` sweeps from
-/// `p` to `q` under one held pose: exact for two convex flat pieces, as
-/// the least of each piece's edges against the other (an edge pierces
-/// the other where they cross). Facets whose boxes stay `reach` off are
-/// skipped (they cannot lower an answer below `reach`). Non-finite input
-/// reads 0: it fails every clearance test closed.
-pub(super) fn swept(p: Point3, q: Point3, up: Point3, (a, b): (f64, f64), model: (&[Triangle], &[[f64; 6]]), reach: f64) -> f64 {
-    let c = [add(p, scale(up, a)), add(p, scale(up, b)), add(q, scale(up, b)), add(q, scale(up, a))];
+/// The parallelogram the axis stretch `[a, b]` along `up` sweeps from
+/// `p` to `q` under one held pose, as its four corners in order.
+fn sheet(p: Point3, q: Point3, up: Point3, (a, b): (f64, f64)) -> [Point3; 4] {
+    [add(p, scale(up, a)), add(p, scale(up, b)), add(q, scale(up, b)), add(q, scale(up, a))]
+}
+
+/// The distance from the facet `f` to the parallelogram `c`: exact for
+/// two convex flat pieces, as the least of each piece's edges against the
+/// other (an edge pierces the other where they cross).
+fn sheet_to(c: &[Point3; 4], f: &Triangle) -> f64 {
+    let halves = [Triangle::new(c[0], c[1], c[2]), Triangle::new(c[0], c[2], c[3])];
+    let mut best = f64::INFINITY;
+    for k in 0..4 {
+        best = best.min(seg_tri(c[k], c[(k + 1) % 4], f));
+    }
+    for (u, v) in [(f.a, f.b), (f.b, f.c), (f.c, f.a)] {
+        for h in &halves {
+            best = best.min(seg_tri(u, v, h));
+        }
+    }
+    best
+}
+
+/// The first shortfall of the sheet `c` against the facets (each with its
+/// box): the distance of a facet that comes nearer than `need`, or `None`
+/// when none does. With `join` - the same span's sheet at the pass's
+/// station and the blend charge - a facet may come as near as it stands
+/// to the join (plus the charge), never nearer: the exception is each
+/// facet's own, so a facet the join stands clear of is read at the full
+/// `need`. Facets whose boxes stay `need` off are skipped. Non-finite
+/// input reads 0: it fails closed.
+pub(super) fn short(c: &[Point3; 4], model: (&[Triangle], &[[f64; 6]]), need: f64, join: Option<(&[Point3; 4], f64)>) -> Option<f64> {
+    let reach = need + 1e-6;
     if !(c.iter().all(|v| v.is_finite()) && reach.is_finite()) {
-        return 0.0;
+        return Some(0.0);
     }
     let lo = |f: fn(&Point3) -> f64| c.iter().map(f).fold(f64::INFINITY, f64::min) - reach;
     let hi = |f: fn(&Point3) -> f64| c.iter().map(f).fold(f64::NEG_INFINITY, f64::max) + reach;
     let (x0, x1, y0, y1, z0, z1) = (lo(|v| v.x), hi(|v| v.x), lo(|v| v.y), hi(|v| v.y), lo(|v| v.z), hi(|v| v.z));
-    let halves = [Triangle::new(c[0], c[1], c[2]), Triangle::new(c[0], c[2], c[3])];
-    let mut best = f64::INFINITY;
     for (f, bx) in model.0.iter().zip(model.1) {
         if x1 < bx[0] || x0 > bx[3] || y1 < bx[1] || y0 > bx[4] || z1 < bx[2] || z0 > bx[5] {
             continue;
         }
-        for k in 0..4 {
-            best = best.min(seg_tri(c[k], c[(k + 1) % 4], f));
-        }
-        for (u, v) in [(f.a, f.b), (f.b, f.c), (f.c, f.a)] {
-            for h in &halves {
-                best = best.min(seg_tri(u, v, h));
-            }
+        let d = sheet_to(c, f);
+        let allowed = match join {
+            Some((j, pad)) => need.min(sheet_to(j, f) - 1e-9 + pad),
+            None => need,
+        };
+        if d.is_nan() || d < allowed {
+            return Some(d);
         }
     }
-    best
+    None
 }
 
 impl Plan<'_> {
@@ -129,9 +151,10 @@ impl Plan<'_> {
     /// each read under the pose at its start and charged the farthest any
     /// point of the span moves as the pose blends on to the piece's end
     /// (its length from the tip times the poses' chord), the pieces as
-    /// many as keep that charge within the chord tolerance. A step that
-    /// ends on `join`, the pass's station, may come as near as the join
-    /// itself stands, never nearer.
+    /// many as keep that charge within the chord tolerance. On a step that
+    /// ends on `join`, the pass's station, a facet may come as near as the
+    /// join itself stands to it, never nearer; every other facet is read at
+    /// the full radius.
     pub(super) fn column(&self, chain: &[(Point3, [f64; 3])], top: Point3, join: Point3) -> Result<(), String> {
         let hop = self.rho(top);
         let r = self.r;
@@ -154,15 +177,10 @@ impl Plan<'_> {
                 let drift = norm(sub(pt(q1), up));
                 for &(span, rad, what) in &sp {
                     let pad = (r + span.0.abs().max(span.1.abs())) * drift;
-                    let mut need = rad - TOUCH + pad;
-                    if c0 == join || c1 == join {
-                        let own = swept(join, join, up, span, self.model, need + 1e-6);
-                        if own.is_finite() {
-                            need = need.min(own - 1e-9);
-                        }
-                    }
-                    let got = swept(a, b, up, span, self.model, need + 1e-6);
-                    if got.is_nan() || got < need {
+                    let need = rad - TOUCH + pad;
+                    let at_join = sheet(join, join, up, span);
+                    let near = (c0 == join || c1 == join).then_some((&at_join, pad));
+                    if let Some(got) = short(&sheet(a, b, up, span), self.model, need, near) {
                         return Err(format!(
                             "the tool's {what} above it comes {:.4} mm from the part at R {rho:.3} mm, inside its \
                              {rad:.3} mm radius - a face overhangs the lead{}",
