@@ -146,6 +146,7 @@ pub fn rows() -> Vec<Row> {
             e.entity_view(w).try_get::<&StockSourceOnly>(|v| format!("{v:?}"))
         }))),
         row!(StockMaterial, entity),
+        row!(ProposedStock, tag),
         row!(GeomPrintMemo, derived),
         row!(Wcs, tag),
         row!(Sketch, entity),

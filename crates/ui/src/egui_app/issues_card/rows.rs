@@ -81,6 +81,8 @@ pub(crate) enum Fix {
     ShowStockSource(String),
     /// #8305: seat the fixture at the stock again; or the part hangs in it at this height.
     SeatFixture(String), ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String),
+    /// Open the setup's stock, which is only proposed (`""`: the unnamed setup).
+    CheckStock(String),
 }
 
 impl Fix {
@@ -106,6 +108,7 @@ impl Fix {
             Fix::Reselect(_) => "Choose geometry",
             Fix::ShowStockSource(_) => "Show stock source",
             Fix::SeatFixture(_) => "Seat on the stock", Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmHeld(_) => "Held by something else", Fix::ConfirmSeat(_) => "I checked the seat",
+            Fix::CheckStock(_) => "Check stock",
         }
     }
 }
@@ -138,6 +141,7 @@ impl IssueRow {
             | Fix::Dismiss(_)
             | Fix::ToolLibrary(_)
             | Fix::ShowStockSource(_)
+            | Fix::CheckStock(_)
             // #6387: the row of a lost selection names its operation in `op`.
             | Fix::Reselect(_) => None,
         })
@@ -147,7 +151,7 @@ impl IssueRow {
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
         self.operation().or(match &self.fix {
-            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::SeatFixture(n) | Fix::ConfirmHang(n) | Fix::ConfirmHeld(n) | Fix::ConfirmSeat(n) => Some(n),

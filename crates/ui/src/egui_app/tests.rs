@@ -442,7 +442,7 @@ mod first_ctrl_click;
 mod setups_declutter;
 // #870: the WCS page's footer and its origin in words.
 mod wcs_footer;
-// #8276: the Stock page's footer and draft reset on close.
+// #8276: a stock edit lands when the page is left, and a gone stock resets the draft.
 mod stock_footer;
 // #1206: each setup's own Machine and Post pages pick its own mount.
 mod setup_mount_pages;

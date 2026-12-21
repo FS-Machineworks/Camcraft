@@ -98,7 +98,9 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     // #4095: the deep-hole pecking group steps above every other step (v108).
     let peck = super::deep_peck_version::written(tabs, super::deep_peck_version::holds(entities));
     // #6374: a replaced modeled thread steps above every other step (v109).
-    super::thread_callouts_dto::written(peck, entities)
+    let threads = super::thread_callouts_dto::written(peck, entities);
+    // A stock that is only proposed steps above every other step (v110).
+    super::proposed_stock_version::written(threads, entities.iter().any(|entity| entity.stock_proposed))
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any
