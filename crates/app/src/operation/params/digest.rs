@@ -242,7 +242,7 @@ impl OpParams {
             let link = |k: crate::links::Link| match k {
                 crate::links::Link::Clearance => 0u8,
                 crate::links::Link::Retract => 1,
-                crate::links::Link::KeepDown => 2,
+                crate::links::Link::KeepDown => 2, crate::links::Link::Auto => 3,
             };
             h.write_u8(match l.transition {
                 None => 0,
@@ -281,6 +281,10 @@ impl OpParams {
                 // #1449: pre-drilled entry - a byte only when on.
                 if a.predrilled {
                     h.write_u8(0xC7);
+                }
+                // #1449: "pre-drilled only" (refusal) - a byte only when on.
+                if a.predrilled_only {
+                    h.write_u8(0xCF);
                 }
                 // #3745: the approach distance outside the stock - bytes
                 // only when it differs from the default, so every earlier

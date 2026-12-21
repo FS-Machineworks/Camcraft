@@ -133,7 +133,7 @@ fn fixed_strike(
                 .ok_or_else(|| format!("it reaches across the {letter} centerline over the work's length"))?
         }
         None => box_distance(&ranges(&pts, |v| v))
-            .ok_or_else(|| "it holds the WCS origin the stacked rotaries turn the work about".to_string())?,
+            .ok_or_else(|| "it holds the point the stacked rotaries turn the work about".to_string())?,
     };
     Ok((s.r + MARGIN_MM > d).then_some(d))
 }
@@ -177,16 +177,19 @@ pub(super) fn standing_problems(world: &World) -> Standing {
             None => index_angle(p, line),
         });
         let (_, wcs) = super::wcs_context(world, op.setup.as_deref());
+        // #5455: with no chain, the measurement is about the setup's
+        // stated pivot, else the WCS origin.
+        let pivot = super::swing_pivot::about(world, op.setup.as_deref());
         let (origin, s) = match &chain {
             Some(cm) => {
                 let c = super::swing_chain::swept_chain(world, op.setup.as_deref(), wcs, cm);
                 (c.origin, c.swept)
             }
-            None => (wcs, swept(world, op.setup.as_deref(), wcs, (!stacked).then_some(line))),
+            None => (pivot.point, swept(world, op.setup.as_deref(), pivot.point, (!stacked).then_some(line))),
         };
         let about = match &chain {
             Some(cm) => format!("the {letter} centerline through every {} turn", cm.child.name),
-            None if stacked => "the WCS origin (more than one rotary turns the work)".to_string(),
+            None if stacked => format!("{} (more than one rotary turns the work)", pivot.word()),
             None => format!("the {letter} centerline"),
         };
         let face = m.axes.iter().find(|x| x.name == letter).and_then(|x| x.axis_to_table);

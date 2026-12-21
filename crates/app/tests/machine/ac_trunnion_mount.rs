@@ -19,8 +19,8 @@ use camcraft_app::posting::verification_gate;
 use camcraft_app::setup_trunnion::WorkDatum;
 use flecs_ecs::prelude::World;
 
-use crate::ac_trunnion_ops::{chain_of, doc as tilted_doc};
-use crate::ac_trunnion_swing::{doc as swing_doc, lines, machine, swept};
+use super::ac_trunnion_ops::{chain_of, doc as tilted_doc};
+use super::ac_trunnion_swing::{doc as swing_doc, lines, machine, swept};
 
 const OFFSET: Option<[f64; 3]> = Some([0.0, 0.0, -40.0]);
 /// The test trunnion's own A pivot (machine mm).

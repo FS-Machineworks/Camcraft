@@ -16,6 +16,12 @@
 //! Anything else is named on the path and left out, so the pocket keeps
 //! its asked helix or ramp there: an unproved hole is never air.
 //!
+//! "Pre-drilled only" (`Approach::predrilled_only`) keeps no asked entry:
+//! with no proved hole the operation is refused here ([`only_refusal`])
+//! with the reason each hole was left out, and the generator refuses each
+//! level and each piece of the area that a proved hole does not serve.
+//! The switch is refused at the door without pre-drilled entry, and on a
+//! kind that does not read it ([`OpParams::predrilled_only_refusal`]).
 //! The 3D Pocket reads the same proof ([`rough3d`], fifth slice) on its
 //! plain ladder; its other ladders are named and keep their entry.
 //!
@@ -26,7 +32,9 @@
 
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::Point2;
+use crate::links::Approach;
 use crate::machining2d::PreHole;
+use crate::operation::OpParams;
 use crate::rest::DrillAhead;
 use crate::stock_sim::{Columns, Dexel};
 
@@ -56,15 +64,19 @@ struct Drilled {
 fn drilled(drills: &[DrillAhead]) -> Vec<Drilled> {
     let mut out: Vec<Drilled> = Vec::new();
     for d in drills {
+        let cot = d.cone.unwrap_or(0.0).max(0.0);
         for m in d.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none()) {
             let vertical = (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= 1e-9;
             if !(vertical && m.to.z < m.from.z && m.to.x.is_finite() && m.to.y.is_finite() && m.to.z.is_finite()) {
                 continue;
             }
             let at = Point2::new(m.to.x, m.to.y);
-            match out.iter_mut().find(|h| (h.at.x - at.x).hypot(h.at.y - at.y) <= SAME_HOLE && h.radius == d.radius) {
+            // Keep each flat face at its own depth when a pointed cut goes deeper.
+            match out.iter_mut().find(|h| {
+                (h.at.x - at.x).hypot(h.at.y - at.y) <= SAME_HOLE && h.radius == d.radius && (h.cot == 0.0) == (cot == 0.0)
+            }) {
                 Some(h) => h.tip = h.tip.min(m.to.z),
-                None => out.push(Drilled { at, radius: d.radius, tip: m.to.z, cot: d.cone.unwrap_or(0.0).max(0.0) }),
+                None => out.push(Drilled { at, radius: d.radius, tip: m.to.z, cot }),
             }
         }
     }
@@ -155,6 +167,42 @@ pub(super) fn say(path: &mut Toolpath, notes: Vec<String>) {
     }
 }
 
+/// The refusal of "pre-drilled only" on a kind that does not read it.
+pub const PREDRILLED_ONLY_POCKET_ONLY: &str =
+    "pre-drilled only is read by the 2D Pocket only so far - turn it off for this operation kind";
+
+/// The refusal of "pre-drilled only" without pre-drilled entry.
+pub const PREDRILLED_ONLY_NEEDS_ENTRY: &str =
+    "pre-drilled only needs pre-drilled entry - turn pre-drilled entry on, or turn pre-drilled only off";
+
+impl OpParams {
+    /// "Pre-drilled only" where it would be a silently dropped choice:
+    /// on a kind other than the 2-D Pocket, or without pre-drilled entry.
+    pub(crate) fn predrilled_only_refusal(&self) -> Option<&'static str> {
+        let a = &self.links()?.approach;
+        if !a.predrilled_only {
+            return None;
+        }
+        if !matches!(self, OpParams::Pocket { .. }) {
+            return Some(PREDRILLED_ONLY_POCKET_ONLY);
+        }
+        (!a.predrilled).then_some(PREDRILLED_ONLY_NEEDS_ENTRY)
+    }
+}
+
+/// The refusal of a pocket that asks "pre-drilled only" and has no proved
+/// hole: the generator's refusal word, then every note of [`proved_holes`]
+/// (why each hole was left out). `None` when the choice is off or a hole
+/// is proved - the generator then judges each level and each piece.
+pub(super) fn only_refusal(a: &Approach, holes: &[PreHole], notes: &[String]) -> Option<String> {
+    if !(a.predrilled && a.predrilled_only) || !holes.is_empty() {
+        return None;
+    }
+    let said: Vec<&str> = notes.iter().map(|n| n.strip_prefix("entry: ").unwrap_or(n)).collect();
+    let said = said.join("; ").replace(" - the asked entry stands", "").replace("; not used", "");
+    Some(format!("{} - no pre-drilled hole is proved open for this pocket: {said}", camcraft_motion::approach::PREDRILLED_ONLY_REFUSAL))
+}
+
 /// The 2-D Adaptive plan that does not read pre-drilled holes yet (#1449,
 /// fourth slice), in the words of its note; `None` for the Spiral plan
 /// without rest machining or "Do not touch" items, which is seated on a
@@ -188,3 +236,7 @@ pub(super) fn proved_for_adaptive(
         None => proved_holes(drills, tool_r, prior, posed),
     }
 }
+
+#[cfg(test)]
+#[path = "predrilled_entry_7441_tests.rs"]
+mod credit_tests;

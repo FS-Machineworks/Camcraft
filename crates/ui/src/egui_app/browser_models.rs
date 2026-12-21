@@ -8,12 +8,12 @@ use crate::state::{State, UiTarget};
 
 use super::browser_tree::{Leaf, count, model_row_marks, push_row};
 use super::icons::Icon;
-use super::painted;
+use super::tree_rows;
 
 pub(super) fn rows(
     state: &State,
     target: &UiTarget,
-    rows: &mut Vec<painted::Row>,
+    rows: &mut Vec<tree_rows::Row>,
     leaves: &mut Vec<Leaf>,
 ) {
     let groups = model_group::groups(&state.world);
@@ -27,7 +27,7 @@ pub(super) fn rows(
             leaves,
             "(no models yet)".into(),
             String::new(),
-            painted::Kind::Section,
+            tree_rows::Kind::Section,
             None,
             false,
             true,
@@ -51,7 +51,7 @@ pub(super) fn rows(
             leaves,
             def.label,
             suffix,
-            painted::Kind::ModelGroup(expanded),
+            tree_rows::Kind::ModelGroup(expanded),
             Some(Icon::OpGroup),
             selected,
             hidden,
@@ -69,7 +69,7 @@ pub(super) fn rows(
                 let hidden = state.model_hidden_in_view(&name);
                 let (suffix, kind, icon) = model_row_marks(false, hidden);
                 let selected = matches!(target, UiTarget::Model(n) if *n == name)
-                    || model::is_selected(&state.world, &entity);
+                    || state.selection.is_selected(&state.world, &entity);
                 push_row(
                     rows,
                     leaves,
@@ -86,7 +86,7 @@ pub(super) fn rows(
         }
     }
     for (name, entity) in ungrouped {
-        let selected = model::is_selected(&state.world, &entity);
+        let selected = state.selection.is_selected(&state.world, &entity);
         let hidden = state.model_hidden_in_view(&name);
         let (suffix, kind, icon) =
             model_row_marks(model::is_fixture(&state.world, &entity), hidden);

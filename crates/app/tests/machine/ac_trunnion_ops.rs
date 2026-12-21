@@ -27,7 +27,7 @@ use camcraft_app::tools::catalog;
 use camcraft_app::verify::{TurningChain, Warning, Workholding};
 use flecs_ecs::prelude::World;
 
-use crate::ac_trunnion_swing::machine;
+use super::ac_trunnion_swing::machine;
 
 const OFFSET: Option<[f64; 3]> = Some([0.0, 0.0, -40.0]);
 /// The tool: flute, shank and holder, 100 mm from nose to tip.

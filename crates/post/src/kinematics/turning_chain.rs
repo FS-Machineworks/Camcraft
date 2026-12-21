@@ -224,6 +224,13 @@ pub fn chain_of(m: &Machine) -> ChainRead {
         }
     };
     let Some(offset) = child.offset else {
+        // #5455: the offset reads from the root's pivot. With no pivot
+        // stated there is no reference to read a chain from, so the
+        // machine is not read as a chain: the first traverse's own law
+        // (#3084, #3127, #5455) judges it, as before.
+        if root.pivot.is_none() {
+            return ChainRead::None;
+        }
         return ChainRead::Unstated(format!(
             "{}'s rotary {} states no offset from {}'s pivot, so where {} stands from the work is unknown",
             m.model, child.name, root.name, root.name

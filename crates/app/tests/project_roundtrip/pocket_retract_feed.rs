@@ -36,6 +36,7 @@ fn tool(name: &str) -> camcraft_app::tools::Tool {
 
 fn pocket_40x30(retract_feed: Option<f64>) -> OpParams {
     OpParams::Pocket {
+        floor_stock: 0.0,
         stepover: 3.0,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(10.0),
@@ -205,11 +206,14 @@ fn camproj_roundtrip_uses_conditional_v93_and_keeps_ordinary_v88_when_unset() {
     assert_eq!(model::operation_of(&loaded, &e_loaded).expect("op").params, p_fed);
     assert_eq!(operation::status_of(&loaded, &e_loaded), OpStatus::Ok);
 
-    // v93 stands above main's conditional v89 / v90 / v91 steps and is the
-    // newest version this build reads; anything past it stays refused. v92
-    // is a gap this build does not know (open PRs use it): it is refused too.
+    // v93 stands above main's conditional v89 / v90 / v91 steps. Later
+    // conditional steps can stand above it (#1449's "pre-drilled only" is
+    // v94, #4670's coarse cause is v95, #5985's shared geometry is v96, #5455's
+    // WCS-from-pivot is v97);
+    // anything past the newest stays refused. v92 is a gap this build does
+    // not know: it is refused too.
     const { assert!(RETRACT_FEED_PROJECT_VERSION > project::MODEL_GROUP_PROJECT_VERSION) };
-    assert_eq!(NEWEST_PROJECT_VERSION, RETRACT_FEED_PROJECT_VERSION);
+    const { assert!(NEWEST_PROJECT_VERSION >= RETRACT_FEED_PROJECT_VERSION) };
     for bad_ver in [RETRACT_FEED_PROJECT_VERSION - 1, NEWEST_PROJECT_VERSION + 1, NEWEST_PROJECT_VERSION + 2] {
         let mut altered = fed_val.clone();
         altered["version"] = json!(bad_ver);

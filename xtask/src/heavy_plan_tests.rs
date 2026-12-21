@@ -51,7 +51,8 @@ fn reach_follows_the_crate_dependencies() {
     // #4055: the path kernel sits between geometry and motion; it reaches motion, app and ui only.
     assert_eq!(reach["pathkernel"], set(&["app", "motion", "pathkernel", "ui"]));
     // gpu (#2620) and ui-kit (#4394) have no camcraft-* dependency: the kernel reaches every crate but them.
-    let all_but_gpu = plan::ALL_CRATES.iter().filter(|d| !matches!(**d, "gpu" | "ui-kit")).map(|d| (*d).to_string());
+    // gpu (#2620), ui-kit (#4394) and i18n (#853) have no camcraft-* dependency; the kernel reaches every other crate.
+    let all_but_gpu = plan::ALL_CRATES.iter().filter(|d| !matches!(**d, "gpu" | "ui-kit" | "i18n")).map(|d| (*d).to_string());
     assert_eq!(reach["kernel"], all_but_gpu.collect::<BTreeSet<_>>());
     assert_eq!(reach["gpu"], set(&["gpu", "ui"]));
     assert_eq!(reach["ui-kit"], set(&["ui", "ui-kit"]));
@@ -174,7 +175,7 @@ fn review_requires_targeted_heavy_tests_on_both_paths() {
         "no PR is \"owed heavy\"",
         "**Owed heavy result** is retired",
         "Example catalog: if the diff changes a post or a toolpath",
-        "Light lane: run `cargo xtask gate light` once",
+        "Light lane: do not run it, at each level",
         "`P1` under the safety floor (wrong output): one targeted heavy step",
         "cargo xtask gate heavy --base <main ref> --only \"<crate> heavy: <target>\"",
         "Never run the whole lane.",
@@ -200,22 +201,15 @@ fn review_requires_targeted_heavy_tests_on_both_paths() {
 }
 
 #[test]
-fn review_report_always_has_a_light_lane_result_row() {
-    // #3846: mentioning the light lane in prose did not keep it in reports.
-    let policy = include_str!("../../.claude/agents/PR-reviewer.md");
-    let report = policy
-        .split("7. **Post the review**")
-        .nth(1)
-        .and_then(|s| s.split("8. **Label**").next())
-        .expect("review report template");
-    for required in [
-        "| Step | Result | Head | Evidence |",
-        "| Light lane (`cargo xtask gate light`) | <PASS / FAIL / Not run> | `<headRefOid>` | <where; counts and log/run URL, or reason not run> |",
-        "Include this fixed row in every review comment, also when not built.",
-        "never leave the result blank",
-        "A red light run stays a note, not a blocker by itself.",
-    ] {
-        assert!(report.contains(required), "review report must keep: {required}");
+fn no_review_runs_the_light_lane() {
+    // #6194: the maintainer removed the light lane from the review evidence.
+    let agent = include_str!("../../.claude/agents/PR-reviewer.md");
+    let review = include_str!("../../docs/process/review.md");
+    let skill = include_str!("../../.claude/skills/review-prs/SKILL.md");
+    for (name, text) in [("PR-reviewer.md", agent), ("review.md", review), ("review-prs", skill)] {
+        for retired in ["and the light lane |", "| Light lane (`cargo xtask gate light`) |", "Light lane: run `cargo xtask gate light`", "it also runs the light lane"] {
+            assert!(!text.contains(retired), "{name} must not ask for the light lane: {retired}");
+        }
     }
 }
 
@@ -263,4 +257,23 @@ fn an_owed_heavy_result_is_allowed_for_p3_and_lower_only() {
     for retired in ["owed to the wave run before merge", "never merge a PR whose review says \"not"] {
         assert!(!merge.contains(retired), "the retired owed refusal must not return: {retired}");
     }
+}
+
+#[test]
+fn suites_with_no_ignored_tests_get_no_heavy_step_even_with_path_or_ignore_words() {
+    // #7384: `app:mcp_setup` uses `#[path = "setups/..."]` and `motion:holes` mentions "ignore" in
+    // comments/fn names; neither has an `#[ignore]` test, so neither gets a heavy step.
+    let all: Vec<String> = plan::heavy_steps(&root()).into_iter().map(|s| s.name).collect();
+    assert!(!all.contains(&"app heavy: mcp_setup".to_string()), "{all:?}");
+    assert!(!all.contains(&"motion heavy: holes".to_string()), "{all:?}");
+
+    let p = heavy_plan(&["crates/app/src/mcp/setup_tools.rs"]);
+    assert!(!names(&p).contains(&"app heavy: mcp_setup"), "{:?}", names(&p));
+    assert!(
+        p.notes
+            .iter()
+            .any(|l| l.contains("app heavy: mcp_setup -") && l.contains("[no #[ignore]d test: no step]")),
+        "{:#?}",
+        p.notes
+    );
 }

@@ -10,6 +10,8 @@
 //! View state only: it reads `interact::height_planes` (the draft heights
 //! that the scene draws) and writes nothing. The viewport tags show where
 //! each plane is. This card shows the operation name and the plane values.
+//! #7909: the values are in the frame of the operation page's height rows
+//! (their one conversion, `heights_row::program_z`), and the title names it.
 
 use crate::interact;
 use crate::state::State;
@@ -19,12 +21,15 @@ pub(crate) const KEY_LABEL: &str = "Heights key";
 /// The card's title; the open operation's name follows it. The card shows
 /// it in capitals, as revD.
 pub(crate) const KEY_TITLE: &str = "Heights";
+/// #6441: the note under the rows while a shown operation's cached path is
+/// not current. A state word and the action only; the reason is in the
+/// Issues card.
+pub(crate) const CACHED_NOTE: &str = "Cached path \u{b7} regenerate";
 /// The card's inset from the view's left edge.
 pub(crate) const INSET: f32 = 10.0;
-/// The card's distance from the view's top edge (revD: about 20 px) when
-/// no fold pill stands at the left. With the Browser folded to its pill
-/// (#5230) the card starts `PILL_GAP` below that pill instead
-/// (`fold_pill::below_left_pill`, decision file 5231).
+/// The card's distance from the view's top edge (revD: about 20 px). A
+/// folded side card stands above the view, not on it (#5888), so nothing
+/// else moves the card down.
 pub(crate) const TOP_INSET: f32 = 20.0;
 pub(crate) const PAD: f32 = 8.0;
 /// The line sample's length and its gap to the row's text.
@@ -46,23 +51,81 @@ pub(crate) struct Row {
 }
 
 /// The key's rows, top to bottom in the order the planes are listed: no
-/// open operation (or a hidden one) gives no rows, and no card.
+/// open operation (or a hidden one) gives no rows, and no card. Each value is
+/// in the frame [`frame_name`] names. `paint` reads them through
+/// `rows_of`, with the title, from one [`Shown`].
+#[cfg(test)]
 #[must_use]
 pub(crate) fn rows(state: &State) -> Vec<Row> {
+    rows_of(state, &Shown::of(state))
+}
+
+/// What the rows and the title both read, taken once per paint: the shown
+/// operation's setup, and whether the operation is tilted.
+struct Shown {
+    setup: Option<String>,
+    tilted: bool,
+}
+
+impl Shown {
+    fn of(state: &State) -> Self {
+        let tilted = crate::height_display::frame(state).ok().flatten().is_some_and(|f| !f.is_upright());
+        Self { setup: interact::shown_setup(state), tilted }
+    }
+}
+
+fn rows_of(state: &State, shown: &Shown) -> Vec<Row> {
+    let u = state.units();
+    let Shown { setup, tilted } = shown;
     interact::height_planes(state)
         .iter()
-        .map(|p| Row {
-            rgb: p.rgb,
-            name: p.name.to_string(),
-            value: crate::height_display::value_with_unit(state, p.z),
+        .map(|p| {
+            // #7909: the program Z of the page's rows; a tilted value keeps
+            // its distance along the tool axis.
+            let z = if *tilted { p.z } else { super::heights_row::program_z(&state.world, setup.as_deref(), p.z).unwrap_or(p.z) };
+            let mut value = crate::height_display::value_with_unit(state, z);
+            if matches!(p.name, "Bottom" | "Cut")
+                && let Some(stock) = state.op_ui.params.floor_stock().filter(|stock| *stock != 0.0)
+            {
+                value.push_str(" (Floor stock ");
+                value.push_str(&camcraft_app::units::len_signed(stock, u, 2));
+                value.push(')');
+            }
+            Row { rgb: p.rgb, name: p.name.to_string(), value }
         })
         .collect()
 }
 
-/// The title as painted: capitals, the operation's name after a dot.
+/// #7909: the frame of the values, as the title names it: the setup's work
+/// offset where the page's height rows claim one ("G54"), "world Z" where
+/// they claim none; `None` for a tilted operation, whose values each say
+/// "along tool axis". `paint` reads it through `frame_name_of`.
+#[cfg(test)]
 #[must_use]
-pub(crate) fn title_text(op_name: &str) -> String {
-    format!("{KEY_TITLE} \u{b7} {op_name}").to_uppercase()
+pub(crate) fn frame_name(state: &State) -> Option<String> {
+    frame_name_of(state, &Shown::of(state))
+}
+
+fn frame_name_of(state: &State, shown: &Shown) -> Option<String> {
+    if shown.tilted {
+        return None;
+    }
+    let setup = &shown.setup;
+    Some(match super::heights_row::program_z(&state.world, setup.as_deref(), 0.0) {
+        Some(_) => camcraft_app::setup::wcs_name(&state.world, setup.as_deref()),
+        None => "world Z".to_owned(),
+    })
+}
+
+/// The title as painted: capitals, the operation's name after a dot, then
+/// the frame of the values (#7909) after another.
+#[must_use]
+pub(crate) fn title_text(op_name: &str, frame: Option<&str>) -> String {
+    match frame {
+        Some(frame) => format!("{KEY_TITLE} \u{b7} {op_name} \u{b7} {frame}"),
+        None => format!("{KEY_TITLE} \u{b7} {op_name}"),
+    }
+    .to_uppercase()
 }
 
 /// The card's colours, from the theme's own tokens so the card follows the
@@ -126,17 +189,26 @@ pub(crate) fn paint(
     pill: egui::Rect,
     font: &egui::FontId,
 ) -> Option<egui::Rect> {
-    let rows = rows(state);
+    let shown = Shown::of(state);
+    let rows = rows_of(state, &shown);
     if rows.is_empty() {
         return None;
     }
     let pal = super::theme::current();
     let ink = card_ink(&pal);
     let lay = |t: String, c: egui::Color32| ui.ctx().fonts_mut(|f| f.layout_no_wrap(t, font.clone(), c));
-    let title = lay(title_text(&state.op_ui.name), ink.title);
+    let title = lay(title_text(&state.op_ui.name, frame_name_of(state, &shown).as_deref()), ink.title);
     let cells: Vec<_> = rows.iter().map(|r| (lay(r.name.clone(), ink.text), lay(r.value.clone(), ink.text))).collect();
-    let sizes: Vec<_> = cells.iter().map(|(n, v)| (n.size(), v.size())).collect();
-    let top = super::workspace::fold_pill::below_left_pill(pane, TOP_INSET, state.left_pill_bottom);
+    let mut sizes: Vec<_> = cells.iter().map(|(n, v)| (n.size(), v.size())).collect();
+    // #6441: one more line under the rows, in the name column.
+    let note = crate::path_stale::shown_stale_path(state).then(|| {
+        let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
+        (lay(CACHED_NOTE.to_owned(), warn), warn)
+    });
+    if let Some((n, _)) = &note {
+        sizes.push((n.size(), egui::Vec2::ZERO));
+    }
+    let top = pane.top() + TOP_INSET;
     let card = card_rect(pane, top, title.size(), &sizes, cube, pill)?;
     let painter = ui.painter_at(pane);
     let radius = f32::from(pal.radius_window);
@@ -159,6 +231,9 @@ pub(crate) fn paint(
         painter.galley(egui::pos2(vx, y), value, ink.text);
         y += h + ROW_GAP;
     }
+    if let Some((n, warn)) = note {
+        painter.galley(egui::pos2(x + SWATCH + SWATCH_GAP, y), n, warn);
+    }
     // Hover only: the viewport under the card keeps its pointer.
     let resp = ui.interact(card, ui.scope_id().with("viewport_heights_key"), egui::Sense::hover());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Group, true, KEY_LABEL));
@@ -168,3 +243,7 @@ pub(crate) fn paint(
 #[cfg(test)]
 #[path = "heights_key_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "heights_key_frame_tests.rs"]
+mod frame_tests;

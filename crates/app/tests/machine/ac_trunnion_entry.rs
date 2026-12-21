@@ -26,7 +26,7 @@ use camcraft_app::machine::Machine;
 use camcraft_app::schema::Location;
 use flecs_ecs::prelude::*;
 
-use crate::ac_trunnion_swing::machine;
+use super::ac_trunnion_swing::machine;
 
 const LEAN: [f64; 3] = [0.0, 0.5, 0.866_025_403_784_438_6];
 
@@ -48,7 +48,7 @@ fn doc_posted(wcs: [f64; 3], paths: Vec<Toolpath>, pass: bool) -> World {
     let m: Machine = machine(300.0, Some([0.0, 0.0, -40.0]));
     h.execute(&world, LoadMachine::new(&world, "test".into(), Some(m)).expect("machine"));
     if pass {
-        crate::ac_trunnion_swing::pass_post(&world, "entry");
+        super::ac_trunnion_swing::pass_post(&world, "entry");
     }
     let rot = Location::default().rot;
     h.execute(&world, SetWcsOrigin::new(&world, Location { pos: Point3::new(wcs[0], wcs[1], wcs[2]), rot }).expect("G54"));

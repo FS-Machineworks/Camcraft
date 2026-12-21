@@ -73,10 +73,7 @@ pub fn op_hits_at(
         return Ok(Vec::new());
     }
     // #388: the op's own setup's machine, never the active one.
-    let spindle = crate::machine::of_setup(world, op.setup.as_deref())
-        .1
-        .and_then(|m| m.spindle_d.zip(m.spindle_len))
-        .map(|(d, l)| (d * 0.5, l));
+    let spindle = housing_of(crate::machine::of_setup(world, op.setup.as_deref()).1.as_ref());
     // #1973: an op that turns the work on nested rotaries rides their chain.
     let chain = fixture::turning_chain_at(world, op_entity, op, path)?;
     let wh = crate::verify::Workholding { turning, fixed, axis: fixture::rotary_axis_of(world, op), chain: chain.as_ref() };
@@ -100,6 +97,10 @@ pub fn op_hits_at(
     }
     Ok(hits)
 }
+
+// #7251: the housing and its coverage lines live in `fixture_housing`;
+// the old paths stay for their callers.
+pub use crate::fixture_housing::{housing_gaps, housing_not_judged, housing_of, spindle_turns, HOUSING_NOT_JUDGED};
 
 fn single_fixture_hits(
     world: &World,
@@ -204,17 +205,31 @@ fn hit_message(hit: &Warning, names: &[String], can_be_joint: bool, saw_move: bo
 #[must_use]
 pub fn path_hits(
     path: &ClPath,
-    (geom, holder): (&crate::tools::ToolGeom, &camcraft_tools::holder_profile::HolderStack),
+    tool: (&crate::tools::ToolGeom, &camcraft_tools::holder_profile::HolderStack),
     wh: &crate::verify::Workholding<'_>,
     spindle: Option<(f64, f64)>,
     meshes: &[MeshedFixture],
 ) -> Vec<Warning> {
+    path_hits_at(path, tool, wh, spindle, meshes, operation::GOUGE_TOL)
+}
+
+/// [`path_hits`] with the chord tolerance of an arc stated: the NC
+/// simulation (#7191) judges a program at its caller's tolerance.
+#[must_use]
+pub fn path_hits_at(
+    path: &ClPath,
+    (geom, holder): (&crate::tools::ToolGeom, &camcraft_tools::holder_profile::HolderStack),
+    wh: &crate::verify::Workholding<'_>,
+    spindle: Option<(f64, f64)>,
+    meshes: &[MeshedFixture],
+    chord_tol: f64,
+) -> Vec<Warning> {
     // #339: each law's hits on a meshed fixture re-read against its
     // closed mesh - the mesh only ever acquits.
     let stack = crate::verify::steel_stack(geom, holder, spindle);
-    let steel = crate::verify::MeshSteel { fixtures: meshes, stack: &stack, chord_tol: operation::GOUGE_TOL };
+    let steel = crate::verify::MeshSteel { fixtures: meshes, stack: &stack, chord_tol };
     let mut hits = crate::verify::mesh_refined(path, wh, &steel, false, |w| {
-        crate::verify::bands_vs_workholding_held(path, geom, holder, w, spindle, operation::GOUGE_TOL)
+        crate::verify::bands_vs_workholding_held(path, geom, holder, w, spindle, chord_tol)
     });
     // The spindle housing rides posed rapids too (M13.8 (1)).
     hits.extend(crate::verify::mesh_refined(path, wh, &steel, true, |w| {

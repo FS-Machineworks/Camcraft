@@ -13,7 +13,14 @@ wrong, and usually what to do about it.
 
 - **A refused post** opens the **Post refused** window with the reason. It
   says that nothing was written to the file, and that a program already
-  there is unchanged. The window stays until you close it, post
+  there is unchanged. The status line says it too ("nothing was written"),
+  and so do the MCP `post` error and a script's post error, which name the
+  target: "nothing was written; a file already at ... is unchanged", or, for
+  a folder of programs, "nothing was written to ...". The window opens over the centre of the visible 3D
+  view. Equivalent findings for the same operation share one row with
+  their move ranges and counts, and a supported cause (for example a flute
+  shorter than the cut) and one fix show above the findings. **Details**
+  keeps the whole gate diagnostic available to copy. The window stays until you close it, post
   successfully, or open another document. If you edit the document while
   it is open, it tells you the document has changed since, so post again
   to check it.
@@ -35,6 +42,7 @@ wrong, and usually what to do about it.
 | `gouge: program cuts below the model ...` | Simulating the whole program found material removed from the part. | Use **Simulate** and **Deviate** to find where, then fix the operation that cuts there. |
 | `... - fix the tool before posting` | An operation's tool is missing or cannot cut that kind of operation. | Pick a suitable tool on the operation's Geometry tab. |
 | `... violates 'Do not touch' ...` | A generated or modified toolpath brings the flutes, shank or holder closer than the stated clearance to a protected face or edge. | Increase clearance room, retract height or machining boundaries and regenerate; the post blocks NC output until clear. |
+| `<operation>: its last generation failed (...) - fix the cause and generate it again` | The last generation of the operation was refused, and the operation stores that failure. The old toolpath is kept for reference only. | Fix the cause that the reason names and generate it again. |
 
 A machine-limit refusal names the axis or setting and the limit the
 mounted machine states. Either the program really is outside the machine's
@@ -44,6 +52,37 @@ manual).
 
 For a message that is not in this table, look it up by what you see on the
 [Troubleshooting](@/guide/reference/troubleshooting.md) page.
+
+## A failed operation
+
+When a generation is refused, CamCraft stores the failure on the operation:
+the reason, the spot on the part when the reason names one, and the inputs
+that it read. The operation then reads **Failed** on every place that
+shows an operation's state: the properties band and pill, the browser row
+and pill ("1 failed"), and the Issues card. The reason is told once, in a
+failed row on the Issues card with a **Regenerate** button; a failed
+generation opens the card at that row. The properties band says "See
+Issues" with a link to the row, and the red "failed" word on the browser row
+opens the card too. The status bar does not repeat the reason. The failure is saved with the project
+and an undo or a redo of the refused generation brings it back or removes it
+as one step.
+
+- **The old toolpath stays for reference.** The band reads "N moves from an
+  earlier run, not current". It is never posted. The post refuses a failed
+  operation by its reason.
+- **An edit of the inputs ends the failure.** The operation then reads stale
+  or never. Undo of that edit brings the failure back.
+- **A successful generation removes the failure.** Its undo puts it back.
+- **A refusal about the program ahead** (the previous-operations rest mode)
+  ends when the operation ahead is repaired.
+- **No record without inputs.** If the stock or the source is gone, nothing
+  is stored. The refusal shows, the toolpath reads stale and the post
+  refuses it.
+- **Older programs.** A file with a failure still opens in an older version,
+  which reads the toolpath as stale and refuses to post it.
+
+Scripts and MCP report `"status": "failed"` and a `failure` field with the
+message and the spot for a failed operation.
 
 ## Geometry and generation
 
@@ -57,6 +96,7 @@ named field.
 | The message says | What it means | What to do |
 |---|---|---|
 | `the open area is too narrow for the ... tool and ... stock to leave at every level` | 3D Pocket has no cutter-centre space after tool clearance and allowance. | Use a smaller tool, review the allowance, or pick a larger machinable area. |
+| `rest Adaptive cannot hold the optimal load at (X, Y), Z...: the lightest step still loads the tool to ...% of its diameter against ...%` | A rest Adaptive pass meets a corner too sharp or a gap too narrow for this tool: even its lightest step loads the tool past the optimal load. | Use a larger corner radius on the part, or choose **Waterline** or **Offset rings** for the rest pass. A smaller tool is not offered as the fix, because it does not always get through. |
 | `the stock band around the part ... is narrower than the tool (<d> diameter, <leave> stock to leave per wall): no cutter position fits.` | A stock-source 2D Pocket, 2D Adaptive or 2D Offset around kept part material has no room where the cutter fits. On a rectangular stock-and-part band, the message also names `minimum side width`; curved, concave or multi-island bands omit that width. All lengths use the document units. | Use a smaller tool, a wider stock margin, or cut the outside with a **2D Contour**. When another pocket in the same operation can still be cut, generation succeeds and lists each unreached band in the notes instead. |
 | `the tool '<tool>' is <d> wide and the slot is <w> wide[ with <leave> left on each wall]: choose a tool of <room> or less` (or `no tool fits - make the stock to leave smaller`) | A Slot edit or tool change leaves the tool wider than `width - 2 * stock_to_leave`. | Pick a tool at or below the stated width, widen the slot, or reduce **Stock to leave**. |
 | `stock-source chamfer breaks into a part; chamfer with the part as source` | The chamfer cut on stock crosses the kept part. | Set the part as the chamfer source and generate again. |
@@ -78,13 +118,17 @@ named field.
 | `model '...' was imported incomplete` | A STEP closed shell meshes open, so its missing walls prevent a trusted gouge check. Every operation on it is refused at the post. | Re-export a sound model or import an STL. A larger facet budget is not a repair for missing walls. |
 | `mesh may have nested or overlapping shells` | An inward mesh shell can describe a cavity, so automatic orientation is ambiguous. | Re-export separate non-overlapping solids. Isolated closed inward STL and OBJ solids are corrected at import, with a note. |
 | `'Do not touch' item ... is also in the operation's machining selection` | The same face, patch or edge chain was placed in both the cutting selection and **Do not touch**. | Remove the conflicting item from one list. |
+| `the opening traverse from the tool-change position runs at Z ... over an unknown X/Y and can pass within ... mm of 'Do not touch' ... (top Z ...): raise the clearance height to at least Z ...` | The first move of a program comes from the tool-change position, whose X and Y are not known, at the operation's start height. The top of a protected item plus its clearance stands above that height, so the traverse could pass it too close. The post refuses; the toolpath and the G-code are never moved. On a tilted or posed setup the message says how far under the item the traverse runs. | Raise the operation's clearance height to the Z (or by the amount) that the message names. |
 | `cannot cut clear of protected 'Do not touch' ...: no safe cutting room remains` | Subtracting full-tool keep-out volumes around protected faces or edges leaves no room to machine. | Reduce **Clearance**, pick a smaller tool/holder, or shrink the protected area. |
 | `cannot face down to Cut Z <z> clear of protected 'Do not touch' <items>: <n> lower facing level(s) have no safe room, so the face would stop at Z <reached> ...` | A protected item leaves no safe facing room on one or more lower levels, so Face cannot reach **Cut Z**. | Set **Cut Z** to the reported depth, reduce **Clearance**, or remove the protected item. |
 | `control or wear compensation does not ride a Ramp or Helix entry or level transition - its descent runs on the lead-in and the ring before G41/G42 engages ...` | Under **In control (G41/G42)** or **Wear (G41/G42)** compensation, a Ramp or Helix descends before G41/G42 engages, so the cutter-radius or wear register does not apply and could cut the wall. | Pick a **Plunge** or **Arc** entry and level transition, or switch to **In computer** compensation. |
 | `... - the 'Do not touch' keep-out of ... takes part of the region` | On 2D Adaptive, the area left clear of the protected items is too narrow for the method (for Trochoidal: no single channel for the lanes). | Use **Method = Spiral**, reduce **Clearance**, or shrink the protected area. |
+| `Rotary Guided: every pass comes within the ... mm clearance of 'Do not touch' ... - nothing is left to cut` (also Rotary Parallel) | Every pass of the rotary finish comes nearer than the clearance to a protected item, so nothing is left to cut. | Reduce **Clearance**, or remove the protected item, or use a smaller tool. |
+| `Rotary Guided: a link between passes comes within the ... mm clearance of 'Do not touch' ... - raise the retract (and clearance) radius` (also Rotary Parallel) | A pass stopped short of a protected item, but the link that carries the tool over it (the Lift, or the radial relink) runs too near the item. | Raise the **Retract** (and **Clearance**) radius so the links pass over the item, or reduce the "Do not touch" **Clearance**. |
 | `the bore '<port>' of the sleeve '<sleeve>' does not run along the sleeve's axis` | A turning tool assembly starts at a VDI sleeve whose bore frame is not along the sleeve's own +Z (it is across the sleeve, or it points back). The lathe station of the boring bar is then not known. | Correct the bore frame of the sleeve so that it runs along the sleeve's axis. Other lathe stations are not available yet. |
 | `'<component>' has no lathe body, but another component of the stack has one` | In a turning tool assembly, one component has a lathe body and another component (not the insert) has none. The clearance is read on all bodies together, so a component without a body would not be checked. | Give the named component a lathe body, or remove the lathe bodies of all components of the stack. |
-| `'<bar>' in the bore '<port>' of '<holder>' has no seat: ...` | In a turning tool assembly, a bar (or an adapter) in a round or Weldon bore has no known position in the bore. The bore can be in a VDI sleeve, in an adapter in the sleeve, or in a round-shank adapter. The component with the bore states no bore stop, the bar states an overhang (not available yet), or the bore stop is so deep that the cutting point is inside a bore. Without a seat the bar would be modelled fully out of the bore and the sleeve or adapter too far from the tip. | State the bore stop of the named bore (the depth where the bar sits), or correct its depth. |
+| `'<bar>' in the bore '<port>' of '<holder>' has no seat: ...` | In a turning tool assembly, a bar (or an adapter) in a round or Weldon bore has no known position in the bore. The bore can be in a VDI sleeve, in an adapter in the sleeve, or in a round-shank adapter. The component with the bore states no bore stop and the bar states no overhang, or the bar sits so deep that the cutting point is inside a bore. Without a seat the bar would be modelled fully out of the bore and the sleeve or adapter too far from the tip. | State the bore stop of the named bore (the depth where the bar sits) or the bar's overhang, or correct the depth. |
+| `the overhang <n> mm of '<bar>' in the bore '<port>' of '<holder>' is refused: ...` | In a turning tool assembly, a bar (or an adapter) in a round or Weldon bore states its overhang: the distance from the nose face of the bore to the cutting point. The overhang is 0 mm or less, it is so long that no part of the shank stays in the bore, or it is so short that the shank would go past the bore stop. | Correct the overhang: more than 0 mm, shorter than the distance from the bar's shank end to its cutting point, and not shorter than the bar on the bore stop. |
 | `'<bar>' does not run along the axis of '<root>'` | In a turning tool assembly, the bar is not along the axis of the root (a VDI sleeve, or a root with a round or Weldon shank, such as a round-shank adapter that holds the bar in its bore or on a face coupling). For example, an adapter between them, or a face coupling across the root, turns the bar across the axis. The lathe station of the bar is then not known. | Correct the bore frame of the adapter so that the bar runs along the root's axis. |
 | `the cutting point of the insert '<insert>' stands <n> mm from the axis of '<bar>' in X, on the side that orientation <q> does not cut toward` | In a turning tool assembly, a bar along the spindle has its cutting point on the side of its axis that is opposite to the side that the orientation states. The axis is the axis of the bore that the bar is in, and the axis of the root (a head or a port off the bar's axis does not change it). Usually the bar is turned half a turn in its bore. The nose centre would be calculated on the wrong side of the cutting point, and nose radius compensation would use the wrong side. This check does not need a lathe body. | Set the turn of the bar in its bore so that the insert points to the side of the orientation, or state the orientation of the side where the insert is. |
 | `the cutting point of the insert '<insert>' stands <n> mm off centre height` | In a turning tool assembly, the insert's cutting point is more than 0.01 mm off the turning plane, for example because the bar is turned in its bore. The part would be turned to a wrong diameter, and a face to the centre would leave a pip. | Set the turn of the bar in its bore so that the insert is on centre height, or correct the seat frame. |

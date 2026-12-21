@@ -44,7 +44,10 @@ setup frame, and the indexed post turns the table about the rotary's
 centreline. `tormach.cps` and `haas.cps` write their tilted path in the
 indexed frame, so the work offset's Y0 and Z0 must lie on the A centreline;
 each says so in a note at the first index. The index swing check makes the same assumption: the
-WCS origin sits on the rotary's line.
+WCS origin sits on the rotary's line. A setup whose WCS origin is somewhere
+else (a first side with its work zero on the stock top) states how far the
+origin is from the pivot, and the check measures from there
+([Index swing](@/guide/multi-axis/checks.md#index-swing)).
 
 How an index posts depends on the post:
 
@@ -103,13 +106,12 @@ setup keep their placement.
 the cutter intrudes into the protected finish surface. It also has
 **1 first-traverse-low warning**: after a tool change the machine does not
 know where the tool is across the table, so the first move of the operation
-can pass over any part of the stock. Measured along the tilted tool from the
-origin of the tilted plane, the clearance height is 10 mm up and the highest
-corner of the block is 11.114 mm up, so that first move could hit the block.
-After a regenerate, the warning gives the two heights as the operation sets
-them: the clearance height of 30 mm, and the corner at 31.114 mm. It asks
-for a raise of at least 1.114 mm. Raise the clearance height above the
-highest corner of the stock and of every fixture. This image illustrates
+can pass over any part of the stock. The warning gives the two heights as
+the operation sets them: the clearance height is 30 mm and the highest
+corner of the block is at 31.114 mm, so that first move could hit the block.
+It asks for a raise of at least 1.114 mm. Raise the clearance height above
+the highest corner of the stock and of every fixture. Post refuses the
+project while these warnings stay. This image illustrates
 the fixed tilted pose and the warning state, not a verified facing recipe.
 Before using this setup, align the tilted plane and its origin with the
 intended face, then correct the cut depth and cutting boundary so the cutter
