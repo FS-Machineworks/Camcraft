@@ -76,8 +76,14 @@ separate PR.
       that the radial field law later convicted (`ShankHit`, which holds
       the post). The op was clean with plunges and became unpostable
       with leads on.
-    - At the join, the column may come as near as the join itself does,
-      as for the swept ball.
+    - At the join, a face may come as near to the column as it stands
+      to the join itself, never nearer. The exception is each face's
+      own: on the last lead-in chord and the first lead-out chord, a
+      face the join stands clear of is read at the full grown radius,
+      so a pass that keeps less than `s` from one shoulder does not let
+      the lead eat the stock to leave on another face (pre-review of
+      988ec726ea; pinned by
+      `the_join_exception_is_each_facets_own_not_the_steps`).
     - The law sits in this hook's own file, because #7506 adds
       `rotary_lead::column` and is not on `main` yet. Its signature takes
       a `Basis` that this hook does not have, so the name is kept
