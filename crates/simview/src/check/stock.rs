@@ -172,6 +172,7 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
     let mut entry = Entry::default();
     for s in &program.sections {
         let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
+        entry.arrive((first, last));
         let Some(shift) = base.and_then(|b| super::frames::shift(b, (s.offset, s.origin))) else {
             report.not_judged(
                 CHECK,
@@ -238,12 +239,12 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
             }
             // #7967: the plunge law reads the stock from above, so a posed cut before it stops it.
             if mv.axis.is_some() || posed_cut {
-                entry.unread(*line);
+                entry.posed(&mv, *line);
             } else if entry.step(&mv) {
                 let plunge = Plunge { mv: &mv, line: *line, r, z: [z0, z1] };
                 if entry.needs_surface() {
                     let mut takes = entry.surface(&stock, &plunge);
-                    if matches!(takes, Ok(Some(_))) && !pending.is_empty() {
+                    if takes.is_ok_and(|s| s.meets()) && !pending.is_empty() {
                         if let Err(e) = cut(&mut stock, &mut pending, r, tool.ball) {
                             return report.not_judged(CHECK, &format!("line {line}: the stock engine refuses a move: {e}; later moves are not judged"));
                         }

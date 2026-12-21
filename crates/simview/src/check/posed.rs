@@ -61,6 +61,39 @@ pub fn ring_disc(stock: &Stock, c: Point3, (u, v): (Vec3, Vec3), r: f64, thr: f6
     Ok(false)
 }
 
+/// The least stock distance that the points of [`ring_disc`] read on the disc of radius `r`
+/// about `c`: over the whole disc, and over its part within `core` of `c`. A distance that
+/// is not a number reads as 0: on the surface, so neither clear of material nor deep in it.
+pub fn ring_least(stock: &Stock, c: Point3, (u, v): (Vec3, Vec3), r: f64, core: f64, reads: &mut usize) -> Result<(f64, f64), ()> {
+    let (mut all, mut inner) = (f64::INFINITY, f64::INFINITY);
+    let mut read = |a: f64, b: f64, radius: f64| {
+        let p = Point3::new(c.x + a * u[0] + b * v[0], c.y + a * u[1] + b * v[1], c.z + a * u[2] + b * v[2]);
+        let d = stock.distance(p);
+        let d = if d.is_nan() { 0.0 } else { d };
+        all = all.min(d);
+        if radius <= core {
+            inner = inner.min(d);
+        }
+    };
+    *reads = reads.checked_sub(1).ok_or(())?;
+    read(0.0, 0.0, 0.0);
+    let radius_cells = r / stock.cell();
+    if !radius_cells.is_finite() || std::f64::consts::PI * radius_cells.powi(2) > *reads as f64 {
+        return Err(());
+    }
+    let rings = radius_cells.ceil() as usize;
+    for ring in 1..=rings {
+        let radius = r * (ring as f64 / rings as f64);
+        let points = (std::f64::consts::TAU * radius / stock.cell()).ceil() as usize;
+        *reads = reads.checked_sub(points).ok_or(())?;
+        for k in 0..points {
+            let a = std::f64::consts::TAU * (k as f64 / points as f64);
+            read(radius * a.cos(), radius * a.sin(), radius);
+        }
+    }
+    Ok((all, inner))
+}
+
 /// A unit frame `(u, v)` square to the unit axis `w`, with `u × v = w`. For `w` = +Z it is
 /// (X, Y): the upright disc.
 #[must_use]

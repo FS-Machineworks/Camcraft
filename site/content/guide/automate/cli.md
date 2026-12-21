@@ -324,6 +324,16 @@ axis, such as a clamp or a door: each one is kept and moves nothing. A
 code that the reader already knows (M0 to M9, M30, M88, M89) and M98 or
 M99 are refused.
 
+**Straight plunges.** The `entry` check reads each straight feed down into
+the stock. It fails, by NC line, when the tool has no edge at its centre or
+when the hole is deeper than the flute. State the tool with `center-cut` or
+`no-center-cut` and with `flute=` in `--tools`, for example
+`T1=10:flute=20:no-center-cut`; a `ball` tool needs no word. A plunge by a
+tool that does not state them is named as not judged. So is a plunge at a
+thin floor, a rim or a wall that the stock grid cannot tell from air, when
+the tool could not make it; a smaller `--cell` reads closer. A plunge at an
+indexed A, or after a cut at one, is not judged either.
+
 The older headless stock simulation of a CLFile is now `camcraft-sim cl`.
 `camcraft-sim cl --help` and `camcraft-sim check --help` print the options
 of each.

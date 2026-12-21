@@ -93,6 +93,55 @@ fn check_entry_accumulates_steps_thinner_than_the_stock_cell() {
     assert!(!out.contains("FAIL"), "{out}");
 }
 
+/// A ramp that leaves a 1.5 mm floor (line 8), then a feed through it (line 9).
+const THIN_FLOOR: &str = "G0 Z1.\nG1 X-10. Z-8.5 F300.\nG1 Z-10. F300.\n";
+const OPEN: &str = "a thin floor, a rim or a wall that the stock probe cannot tell from air";
+
+#[test]
+fn check_entry_does_not_pass_a_plunge_through_a_floor_that_the_probe_cannot_read() {
+    for (name, tool) in [("floor-nocentre", "flute=30:holder=40x50:no-center-cut"), ("floor-deep", "flute=1:center-cut")] {
+        let (code, out) = run_body(name, THIN_FLOOR, &format!("T1=20:{tool}"));
+        assert_eq!(code, Some(3), "{out}");
+        assert!(out.contains(&format!("NOT JUDGED  entry: line 9: T1 feeds straight down at {OPEN}")), "{out}");
+        assert!(!out.contains("PASS        entry"), "{out}");
+    }
+    // A tool that can make the plunge, whatever the probe cannot read, has a verdict.
+    let (_, out) = run_body("floor-fit", THIN_FLOOR, "T1=20:flute=30:holder=40x50:center-cut");
+    assert!(out.contains("PASS        entry: each straight plunge into material (0), or too near to it for the probe (1)"), "{out}");
+}
+
+/// T1 feeds to `z1` at X0 Y0, then T2 feeds to `z2` there (line 15).
+fn two_tools(name: &str, z1: &str, z2: &str, tools: &str) -> String {
+    let body = format!("G0 X0. Y0.\nG1 {z1} F300.\nG0 Z10.\nT2 M6\nG43 H2\nS8000 M3\nG0 X0. Y0. Z10.\nG0 Z1.\nG1 {z2} F300.\n");
+    run_body(name, &body, tools).1
+}
+
+#[test]
+fn check_entry_does_not_pass_a_rim_that_the_probe_cannot_read() {
+    // The 18 mm hole leaves a 1 mm rim to the 20 mm tool: under one stock cell.
+    for (name, z1) in [("rim-deep", "Z-9."), ("rim-blind", "Z-6.")] {
+        let out = two_tools(name, z1, "Z-5.", "T1=18:flute=30:holder=40x50:center-cut,T2=20:flute=30:holder=40x50:no-center-cut");
+        assert!(out.contains(&format!("NOT JUDGED  entry: line 15: T2 feeds straight down at {OPEN}")), "{name}: {out}");
+        assert!(!out.contains("PASS        entry"), "{name}: {out}");
+    }
+}
+
+#[test]
+fn check_entry_passes_a_feed_down_an_open_hole_that_is_proved_clear() {
+    // T1 breaks through the bottom (Z-10): no skin is left to doubt.
+    let out = two_tools("open-hole", "Z-11.", "Z-11.","T1=20:flute=30:holder=40x50:center-cut,T2=10:flute=6:holder=20x50:no-center-cut");
+    assert!(out.contains("PASS        entry: each straight plunge into material (1) is"), "{out}");
+}
+
+#[test]
+fn check_entry_names_the_lines_that_the_stock_check_leaves_out() {
+    let body = "G0 X-20. Y0. Z10.\nG55\nG0 X0. Y0. Z10.\nG1 Z-9. F300.\n";
+    let (code, out) = run_body("left-out", body, "T1=10:flute=20:holder=40x50:no-center-cut");
+    assert_eq!(code, Some(3), "{out}");
+    assert!(out.contains("the stock check leaves these lines out, so a plunge in them is not judged"), "{out}");
+    assert!(!out.contains("PASS        entry"), "{out}");
+}
+
 #[test]
 fn check_entry_does_not_pass_a_plunge_under_the_probe_resolution() {
     let body = "G0 X-20. Y0. Z10.\nG0 Z0.\nG1 Z-0.1 F300.\nG1 X0. F300.\n";
