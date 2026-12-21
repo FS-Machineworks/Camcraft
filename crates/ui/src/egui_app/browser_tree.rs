@@ -204,7 +204,6 @@ fn mark_held(state: &State, rows: &mut [tree_rows::Row], leaves: &[Leaf]) {
             && st.tone == Tone::Quiet
         {
             st.tone = Tone::Warn;
-            st.glyph = None; // the kit's warning mark says it
             row.suffix = format!("{}  see Issues", row.suffix).trim_start().to_owned();
         }
     }

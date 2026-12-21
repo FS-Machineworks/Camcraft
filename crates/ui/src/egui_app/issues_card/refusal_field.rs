@@ -10,6 +10,7 @@
 //! Provenance: our own design over the field-find request; no vendor
 //! material.
 
+use camcraft_app::machining2d::GenError;
 use camcraft_app::model;
 use camcraft_app::operation::{self, OpType};
 use camcraft_app::schema::Operation;
@@ -83,9 +84,11 @@ pub(crate) fn open(state: &mut State, ctx: &Context, name: &str) {
 
 /// Called by the operation page of `page_op` before it draws its groups:
 /// a waiting click for that operation, with the draft of that operation
-/// loaded, opens the group of the field and asks for its row. A click for
+/// loaded, opens the group of the field, asks for its row and marks it
+/// (`layout::field_mark`). A click for
 /// another operation waits; a stale one is dropped. No want: no work.
 pub(crate) fn pump(ctx: &Context, state: &mut State, page_op: &str) {
+    field_mark::on_page(ctx, page_op, state.doc_version);
     let Some(want) = ctx.data_mut(|d| d.get_temp::<Want>(key())) else { return };
     if ctx.cumulative_frame_nr().saturating_sub(want.frame) > FRESH_FRAMES {
         ctx.data_mut(|d| d.remove::<Want>(key()));
@@ -101,6 +104,7 @@ pub(crate) fn pump(ctx: &Context, state: &mut State, page_op: &str) {
     let kind = state.op_ui.params.kind();
     state.op_groups.show_only(kind, want.section);
     field_find::request_row(ctx, want.label, page_op);
+    field_mark::set(ctx, page_op, want.label, want.section, state.doc_version);
 }
 
 /// The number of waiting clicks (0 or 1); for the leak pin.

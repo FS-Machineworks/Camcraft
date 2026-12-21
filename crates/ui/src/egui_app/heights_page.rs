@@ -20,8 +20,8 @@ use camcraft_app::world::World;
 use super::heights_row::{field_shift, radius_echo, shifted_field};
 use crate::operations::{height_echo, offset_label, radial_echo};
 
-use super::fields::{combo, num};
-use super::layout::{check_row, consequence, group, hint, prop_row, readout, readout_before_field, row_result};
+use super::fields::{combo, num, num_rect};
+use super::layout::{check_row, consequence, field_find, field_mark, group, group_id, hint, prop_row, readout, readout_before_field, row_result};
 
 /// Draft tilt for every height row in the current panel pass.
 pub(super) const HEIGHT_TILT_ID: &str = "camcraft.height_tilt";
@@ -54,6 +54,30 @@ pub(super) fn height_editor(
     height_editor_as(ui, title, world, setup, h, tag, false);
 }
 
+/// The key that a refusal or a finding gives the height of `tag` (#6442):
+/// the pages title one height in different words ("Clearance Z", "Clearance
+/// (beam off)"), and the end of the tag is the same.
+pub(super) fn height_field(tag: &str) -> Option<&'static str> {
+    use camcraft_app::machining2d::GenError;
+    match tag.rsplit('.').next() {
+        Some("clearance") => Some(GenError::CLEARANCE_FIELD),
+        Some("retract") => Some(GenError::RETRACT_FIELD),
+        Some("bottom") => Some(GenError::BOTTOM_FIELD),
+        Some("top") => Some(field_mark::TOP),
+        _ => None,
+    }
+}
+
+/// #6442: an issue that names this height opens its group, also one that
+/// the user folded, and scrolls to it. It writes no value.
+fn reveal(ui: &mut Ui, title: &str, tag: &str) {
+    if height_field(tag).is_some_and(|key| field_find::take(ui.ctx(), key)) {
+        let id = group_id(ui, title);
+        ui.data_mut(|d| d.insert_persisted(id, true));
+        ui.scroll_to_cursor(Some(egui::Align::Center));
+    }
+}
+
 /// [`height_editor`] for a height that is a ball-center RADIUS about the
 /// rotation axis (Rotary Flow, Rotary Guided; #8034): the echo says R.
 pub(super) fn radius_editor(
@@ -77,8 +101,9 @@ fn height_editor_as(
     radius: bool,
 ) {
     ui.push_id(tag, |ui| {
+        reveal(ui, title, tag);
         let rows: (Echo, Shift) = if radius { (radius_echo, |_, _, _, _| 0.0) } else { (height_echo, field_shift) };
-        group(ui, title, None, |ui| height_rows(ui, world, setup, h, height_tag_is_bottom(tag), rows));
+        group(ui, title, None, |ui| height_rows(ui, world, setup, h, tag, rows));
     });
 }
 
@@ -232,14 +257,14 @@ pub(crate) fn setup_offset_text(world: &flecs_ecs::prelude::World, setup: Option
     }
 }
 
-fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&str>, h: &mut Height, bottom: bool, (echo_of, shift_of): (Echo, Shift)) {
+fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&str>, h: &mut Height, tag: &str, (echo_of, shift_of): (Echo, Shift)) {
     let u = units::of(world);
     let src = op_src(ui);
     let mut idx = h.reference.kind_index().min(HeightReference::KIND_LABELS.len() - 1);
     let before = idx;
     prop_row(ui, "From", |ui| combo(ui, "h_kind", &mut idx, &HeightReference::KIND_LABELS));
     if idx != before {
-        set_reference(h, idx, bottom);
+        set_reference(h, idx, height_tag_is_bottom(tag));
     }
     if matches!(h.reference, HeightReference::WorkOffset) {
         // #329: no slot choice here - the setup's offset, read-only.
@@ -256,7 +281,10 @@ fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&st
     let echo = echo_of(world, setup, src.as_ref(), tilt, h);
     prop_row(ui, offset_label(h.reference), |ui| {
         let shift = shift_of(world, setup, tilt, h);
-        shifted_field(&mut h.offset, shift, |v| num(ui, u, v));
+        let field = shifted_field(&mut h.offset, shift, |v| num_rect(ui, u, v));
+        if let Some(key) = height_field(tag) {
+            field_mark::paint(ui, key, field);
+        }
     });
     row_result(ui, &echo, ui.visuals().weak_text_color(), ECHO_W);
 }
