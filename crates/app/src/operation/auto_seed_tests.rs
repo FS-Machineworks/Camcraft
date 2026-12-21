@@ -114,13 +114,18 @@ fn the_3d_finish_stated_seeds_hold_their_numbers() {
 
 #[test]
 fn the_rotary_radial_stepdown_keeps_the_row_value_main_held() {
-    // #6888 + #7470: the Rotary Flow radial stepdown row drew 1.0 mm on
-    // `main` before it read this law. Putting the row on the law moved the
-    // seed's house, not its value: 1.0 mm, and not the 3D Finish waterline
-    // drop's 0.5 mm, which is a different level drop on a different kind.
+    // #6888 + #7470 + #7471: the Rotary Flow and Rotary Guided radial
+    // stepdown rows drew 1.0 mm on `main` before reading this law. Putting
+    // the row on the law moved the seed's house, not its value: 1.0 mm, and
+    // not the 3D Finish waterline drop's 0.5 mm, which is a different level
+    // drop on a different kind.
     let inputs = SeedInputs::new();
     assert_eq!(
         auto_seed(OpType::RotaryFlow, AutoField::RotaryRadialStepdown, inputs).number().ok(),
+        Some(1.0)
+    );
+    assert_eq!(
+        auto_seed(OpType::RotaryGuided, AutoField::RotaryRadialStepdown, inputs).number().ok(),
         Some(1.0)
     );
     assert_eq!(

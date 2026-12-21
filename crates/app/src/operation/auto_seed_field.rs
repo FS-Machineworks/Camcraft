@@ -152,9 +152,10 @@ impl AutoField {
             Self::SteepStepover | Self::MinStep | Self::Stepdown | Self::ReferenceBall | Self::FillOpenings | Self::HolderTilt => {
                 &[Finish3D]
             }
-            // #7470: Rotary Flow's radial stepdown, its own row and its own
-            // number - not the 3D Finish waterline drop above.
-            Self::RotaryRadialStepdown => &[RotaryFlow],
+            // #7470, #7471: Rotary Flow and Rotary Guided radial stepdown,
+            // their own row and their own number - not the 3D Finish
+            // waterline drop above.
+            Self::RotaryRadialStepdown => &[RotaryFlow, RotaryGuided],
             Self::ChordTolerance => &[
                 Finish3D,
                 Parallel5D,
