@@ -156,6 +156,7 @@ pub(super) fn parallel(stepover: Option<f64>) -> OpParams {
         stated_axis: None,
         picks: Default::default(),
         stock_to_leave: 0.0,
+        pass_lead: Default::default(),
     }
 }
 
