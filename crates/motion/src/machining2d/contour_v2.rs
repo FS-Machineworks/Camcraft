@@ -18,7 +18,7 @@ use camcraft_pathkernel::{Bounds, MaterialSide, PlannerEngine, Selection, ToolSh
 use super::contour_params::{ContourParams, Lead, Side};
 use super::face::GenError;
 use super::kernel_region::selection_of_area;
-use super::v2_links::supported_links;
+use super::v2_links::{APPROACH_SETTINGS, supported_links};
 
 /// The text that leads each refusal that names a feature.
 pub const V2_CONTOUR: &str = "V2 contour";
@@ -87,22 +87,45 @@ fn supported(cp: &ContourParams) -> Result<f64, GenError> {
     if *tab_count != 0 {
         return Err(refuse("does not plan tabs yet"));
     }
-    if *entry != Entry3D::Plunge {
-        return Err(refuse("does not plan a ramp or helix entry yet"));
+    // #7777: the V2 contour enters by a plunge where the finish stage names
+    // a point in cleared material; no entry stage proves a ramp, a helix or
+    // an arc ramp on this path yet.
+    let shaped = match entry {
+        Entry3D::Plunge => None,
+        Entry3D::Ramp => Some("a ramp"),
+        Entry3D::Helix => Some("a helix"),
+        Entry3D::Arc => Some("an arc"),
+    };
+    if let Some(shape) = shaped {
+        return Err(refuse(&format!("does not plan {shape} entry yet: it enters by a plunge in cleared material")));
     }
     if *blend_turns {
         return Err(refuse("does not plan turning-point blends yet"));
     }
-    if *picks != Default::default() {
-        return Err(refuse("does not plan start or exit picks yet"));
+    if !picks.start.is_empty() {
+        return Err(refuse("does not plan a picked start point yet"));
     }
-    supported_links(links).map_err(refuse)?;
-    match lead {
-        Lead::Arc { radius } => Ok(*radius),
-        Lead::None | Lead::Linear { .. } | Lead::Tangential { .. } | Lead::Perpendicular { .. } => {
-            Err(refuse("plans the Arc lead only"))
-        }
+    if !picks.exit.is_empty() {
+        return Err(refuse("does not plan a picked exit point yet"));
     }
+    if let Err(e) = supported_links(links) {
+        // #7777: an approach setting is named one by one.
+        let named = approach::setting(&links.approach).filter(|_| e == APPROACH_SETTINGS);
+        return Err(match named {
+            Some(what) => refuse(&format!("does not plan the Lead in / Lead out approach setting {what} yet")),
+            None => refuse(e),
+        });
+    }
+    // #7777: the finish stage proves the Arc lead (and an S lead, which no
+    // operation field selects); the other shapes have no kernel law yet.
+    let other = match lead {
+        Lead::Arc { radius } => return Ok(*radius),
+        Lead::None => "no lead",
+        Lead::Linear { .. } => "the Linear lead",
+        Lead::Tangential { .. } => "the Tangential lead",
+        Lead::Perpendicular { .. } => "the Perpendicular lead",
+    };
+    Err(refuse(&format!("plans the Arc lead only: {other} is not planned yet")))
 }
 
 /// The points of an XY arc move, chords within [`FLAT_TOL`] of it.
@@ -283,6 +306,9 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
     }
     path.map(PathBuilder::finish).ok_or_else(|| GenError::Empty("the contour has no lap".into()))
 }
+
+#[path = "contour_v2_approach.rs"]
+mod approach;
 
 #[cfg(test)]
 #[path = "contour_v2_tests.rs"]
