@@ -156,7 +156,31 @@ test (`dialect::runs_trunnion_pass`, the `trunnionInverseKinematics`
 declaration that `trunnion_ik::apply` reads). With any other script the
 section is named not judged, by name, never read as the pass's motion
 (review of #5219): such a script writes the section's rotary words
-itself. No shipped post declares the pass yet.
+itself. The Haas post declares the pass (`assets/posts/haas.cps`:
+`trunnionInverseKinematics` and `trunnionIndexAtSectionStart`); no
+other shipped post declares it, and such a script keeps writing the
+section's rotary words itself.
+
+**Scope cut recorded after the #7971 audit.** The chain clauses read
+the bodies in the setup's frame but the lines of the unturned part
+(`ChainMachine::lines`), so a turned setup, or a setup whose stated
+zero is not known to be the platter centre, was judged about lines the
+work never stands on, and the program posted (audit of head
+`4234a614a`, uma-mk). Until the chain can read lines and bodies in one
+frame, with the part turn and the stated zero of the setup, each of
+those setups is refused by name (not judged) at every reading the
+chain clauses make: the index swing clause, the standing-steel clause,
+the tool change clause, the first traverse and the track
+(`fixture_turning::chain_refusal`, called from `posting_index_swing.rs`,
+`posting_swing_standing.rs`, `first_traverse_posed.rs` and
+`turning_chain_at`). A stated `wcs_from_pivot` figure is known to be
+the platter centre only when it is the opposite of the machine's
+nested-rotaries meeting point (`kinematics::turning_chain::meeting_point`).
+One pin holds it in two setups, as the audit asked: one block, three
+setups - the plain setup sweeps the same pinned number, the turned
+setup and the contradicted-zero setup are refused by name
+(`the_turned_setup_is_refused_by_name_and_the_known_zero_sweeps_the_same_number`,
+`crates/app/tests/machine/ac_trunnion_swing.rs`).
 
 **Cost to change later.** Low: the chain is built in one place
 (`camcraft_post::kinematics::turning_chain`), the sim law takes it as data, and
