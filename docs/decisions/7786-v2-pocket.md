@@ -59,7 +59,7 @@
 | `links.approach.equal_steps` | supported (the level ladder) |
 | `links.approach.*` set by the app | irrelevant |
 | each other `links.approach.*` (pre-drilled entry too) | default only; else refused |
-| Boundary settings, open boundary, 'Do not touch', DXF sketch | refused |
+| Boundary settings, open boundary, 'Do not touch', DXF sketch | refused (the sketch and Boundary refusals read at the source, see below) |
 | tool | flat end mill only |
 | stock above Top of Part | refused |
 | two or more pocket outlines, islands | refused |
@@ -76,6 +76,20 @@ holds the job settings that both kinds refuse.
 
 - Credit for the cuts of earlier operations: a load read low is not safe.
 - An entry after a lifted link: nothing proves the column there.
+
+**Refusals read at the source** (review 6433332861 of #7894, live on this
+PR too). The area context is consumed by the region before the V2 arms
+(`area.take()` in `generate`), and a DXF sketch of an area kind resolves into
+the region, not into the contour's sketch slot. So the Boundary and sketch
+guards of the V2 arms read nothing, and V2 planned both silently. Now
+`JobPlanner::of` records both at the source (`op.area.has_boundary_edits()`,
+`sketch_model::source_profiles`), the Contour and Pocket arms read them, and
+the pocket adapter refuses each option before it resolves the walls. Pins:
+`v2_pocket_refuses_boundary_settings_by_name` (an offset, a containment) and
+`v2_pocket_refuses_a_dxf_sketch_source_by_name` (a picked DXF layer); with the
+old guards each one goes red (V2 returns a path). Dropped: a new field in
+`GenJob` (`job.rs` is at its line limit), and skipping the region controls
+for V2 jobs (the refusal comes first now, so nothing runs on a refused job).
 
 **Mutations.** Each one turned a law red and was reverted: no finish lap
 (uncut stock); a plan for a tool of 0.8 of the radius (gouge); islands let

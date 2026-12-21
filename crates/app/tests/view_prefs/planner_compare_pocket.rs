@@ -7,13 +7,13 @@
 //! generate/v2/contour), app::posting (posting_review).
 
 use camcraft_app::cl::{Move, MoveKind, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{AddTool, CreateOperation, DxfOptions, EditOperationParams, GenerateOperation, History, ImportDxf, ImportModel, SetStock};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machining2d::{PassStart, PocketStrategy};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
 use camcraft_app::operation::planner_choice::{planner_env_override, set_planner_choice};
-use camcraft_app::operation::{self, Height, OpParams, OpType};
+use camcraft_app::operation::{self, AreaControls, Containment, FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef};
 use camcraft_app::posting::verification_gate;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
@@ -246,4 +246,73 @@ fn v2_pocket_refuses_each_feature_it_does_not_plan_by_name() {
     let (world, mut h) = job(0.0, TOP + 2.0, |_| {});
     let e = v2(&world, &mut h).expect_err("stock above the top");
     assert!(e.contains("stock above Top of Part"), "{e}");
+}
+
+/// The path of the old planner, after the V2 refusal: it plans the job, so
+/// that the refusal is the refusal of the option and of nothing else.
+fn v1(world: &World, h: &mut History) {
+    set_planner_choice(world, false);
+    h.execute(world, GenerateOperation::new(world, OP).expect("the old planner plans it"));
+    assert!(cached(world).is_some_and(|p| !p.moves.is_empty()), "the old planner cuts");
+}
+
+/// #7797 review: the Boundary settings are consumed by the region before
+/// the V2 arm; V2 still refuses each one by name (`lead`), never plans it
+/// silently. `job` makes the job that the old planner plans.
+pub(super) fn refuses_boundary_settings(job: impl Fn() -> (World, History), lead: &str) {
+    let controls = [
+        AreaControls { offset: -1.0, ..Default::default() },
+        AreaControls { containment: Some(Containment::Inside), ..Default::default() },
+    ];
+    for area in controls {
+        let (world, mut h) = job();
+        let e = model::find_by_name(&world, OP).expect("op");
+        let params = model::operation_of(&world, &e).expect("operation").params;
+        h.execute(&world, EditOperationParams::with_area(&world, OP, params, area.clone()).expect("area"));
+        let e = v2(&world, &mut h).expect_err("Boundary settings");
+        assert!(e.contains(lead) && e.contains("does not plan Boundary settings"), "{area:?}: {e}");
+        v1(&world, &mut h);
+    }
+}
+
+/// #7797 review: a DXF sketch source of an area kind resolves into the
+/// region, not into the contour's sketch slot; V2 still refuses it by name
+/// (`lead`). `p` is the operation on a picked layer of a round sketch.
+pub(super) fn refuses_a_dxf_sketch_source(p: OpParams, lead: &str) {
+    let dir = std::env::temp_dir().join(format!("camcraft-7797-sketch-{}-{}", p.kind(), std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let dxf = dir.join("ring.dxf");
+    let text = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
+                0\nCIRCLE\n8\ncut\n10\n0\n20\n0\n40\n15\n0\nENDSEC\n0\nEOF\n";
+    std::fs::write(&dxf, text).expect("write dxf");
+    let world = new_world();
+    let mut h = History::default();
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
+    let at = Location { pos: Point3::new(-20.0, -20.0, 0.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP }, at).expect("stock"));
+    h.execute(&world, ImportDxf::new(&world, None, &dxf, &DxfOptions::default()).expect("import dxf"));
+    let layer = vec![GeoSel { entity: "ring".into(), feature: FeatureSel::SketchLayer("cut".into()) }];
+    h.execute(&world, CreateOperation::new(&world, OP, TOOL, SrcRef::Selection(layer), p).expect("create"));
+    let e = v2(&world, &mut h).expect_err("a DXF sketch");
+    assert!(e.contains(lead) && e.contains("does not plan a DXF sketch source"), "{e}");
+    v1(&world, &mut h);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn v2_pocket_refuses_boundary_settings_by_name() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    refuses_boundary_settings(|| job(0.0, TOP, |_| {}), "V2 pocket");
+}
+
+#[test]
+fn v2_pocket_refuses_a_dxf_sketch_source_by_name() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let mut p = operation::seed_params(OpType::Pocket.ordinal());
+    if let OpParams::Pocket { clearance_z, top_z, bottom_z, stepdown, stepover, helix_radius, .. } = &mut p {
+        (*clearance_z, *top_z, *bottom_z) = (Height::fixed(20.0), Height::fixed(TOP), Height::fixed(FLOOR));
+        (*stepdown, *stepover, *helix_radius) = (2.5, 2.0, 1.5);
+    }
+    refuses_a_dxf_sketch_source(p, "V2 pocket");
 }

@@ -17,7 +17,8 @@ use super::contour::{Job, common_refusal};
 
 /// The walls and the V2 path of one 2D Pocket or 2D Adaptive job. Each
 /// field of the operation is named here: it is read or refused, never
-/// dropped. `region` gives the walls; it runs after the kind's own refusal.
+/// dropped. `region` gives the walls; it runs after each refusal of the
+/// kind, so that no region control runs for a job that V2 refuses (#7797 review).
 pub(in crate::operation::generate) fn plan_job(
     params: &OpParams,
     job: Job,
@@ -52,7 +53,6 @@ pub(in crate::operation::generate) fn plan_job(
             if *strategy == PocketStrategy::Adaptive {
                 return Err(GenError::Invalid(crate::operation::POCKET_ADAPTIVE_RETIRED.into()));
             }
-            let walls = region()?;
             let pp = PocketParams {
                 links: job.links,
                 tool_diameter: job.d,
@@ -87,7 +87,9 @@ pub(in crate::operation::generate) fn plan_job(
                 corner_relief,
                 stock_top: job.links.approach.stock_top,
             };
-            let path = plan(&pp, &walls, extras)?;
+            check(V2_POCKET, pp.top_z, &extras)?;
+            let walls = region()?;
+            let path = plan(&pp, &walls, &extras)?;
             Ok((walls, path))
         }
         // The `troch` controls belong to the Trochoidal method, which V2
@@ -117,7 +119,6 @@ pub(in crate::operation::generate) fn plan_job(
             pass_start,
             picks,
         } => {
-            let walls = region()?;
             let pp = PocketParams {
                 links: job.links,
                 tool_diameter: job.d,
@@ -152,10 +153,12 @@ pub(in crate::operation::generate) fn plan_job(
                 corner_relief,
                 stock_top: job.links.approach.stock_top,
             };
-            let path = plan_adaptive(&pp, *method, &walls, extras)?;
+            check(V2_ADAPTIVE, pp.top_z, &extras)?;
+            let walls = region()?;
+            let path = plan_adaptive(&pp, *method, &walls, &extras)?;
             Ok((walls, path))
         }
-        _ => Err(GenError::Invalid("the V2 2D Pocket planner was called for a different operation kind".to_string())),
+        _ => Err(GenError::Invalid("the V2 2D Pocket and 2D Adaptive planner was called for a different operation kind".to_string())),
     }
 }
 
@@ -211,14 +214,12 @@ fn check(lead: &str, top_z: f64, e: &Extras<'_>) -> Result<(), GenError> {
     }
 }
 
-/// The V2 path of one 2D Pocket job over `walls`.
-fn plan(p: &PocketParams, walls: &Region, e: Extras<'_>) -> Result<Toolpath, GenError> {
-    check(V2_POCKET, p.top_z, &e)?;
+/// The V2 path of one 2D Pocket job over `walls`, after [`check`].
+fn plan(p: &PocketParams, walls: &Region, e: &Extras<'_>) -> Result<Toolpath, GenError> {
     Ok(held(machining2d::pocket_v2(p, walls, e.corner_relief)?, "2D Pocket"))
 }
 
-/// The V2 path of one 2D Adaptive job over `walls`, by its `method`.
-fn plan_adaptive(p: &PocketParams, method: AdaptiveMethod, walls: &Region, e: Extras<'_>) -> Result<Toolpath, GenError> {
-    check(V2_ADAPTIVE, p.top_z, &e)?;
+/// The V2 path of one 2D Adaptive job over `walls`, by its `method`, after [`check`].
+fn plan_adaptive(p: &PocketParams, method: AdaptiveMethod, walls: &Region, e: &Extras<'_>) -> Result<Toolpath, GenError> {
     Ok(held(machining2d::adaptive_v2(p, method, walls, e.corner_relief)?, "2D Adaptive"))
 }

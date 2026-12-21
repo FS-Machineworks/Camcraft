@@ -148,3 +148,23 @@ fn v2_adaptive_refuses_each_feature_it_does_not_plan_by_name() {
     let e = v2(&world, &mut h).expect_err("stock above the top");
     assert!(e.contains("stock above Top of Part"), "{e}");
 }
+
+/// #7894 review: V2 2D Adaptive refuses Boundary settings by name.
+#[test]
+fn v2_adaptive_refuses_boundary_settings_by_name() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    super::pocket::refuses_boundary_settings(|| job(0.0, TOP, |_| {}), "V2 adaptive");
+}
+
+/// #7894 review: V2 2D Adaptive refuses a DXF sketch source by name.
+#[test]
+fn v2_adaptive_refuses_a_dxf_sketch_source_by_name() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let mut p = operation::seed_params(OpType::Adaptive2D.ordinal());
+    if let OpParams::Adaptive2D { clearance_z, top_z, bottom_z, stepdown, helix_radius, optimal_load, .. } = &mut p {
+        (*clearance_z, *top_z, *bottom_z) = (Height::fixed(20.0), Height::fixed(TOP), Height::fixed(FLOOR));
+        (*stepdown, *helix_radius, *optimal_load) = (2.5, 1.5, LOAD);
+    }
+    super::pocket::refuses_a_dxf_sketch_source(p, "V2 adaptive");
+}
+

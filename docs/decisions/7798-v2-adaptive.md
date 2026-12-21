@@ -78,7 +78,7 @@
 | `pass_start` | Auto only; else refused |
 | `picks` | refused when not empty |
 | `links.*` | as the table of #7786 (`supported_links`) |
-| Boundary settings, open boundary, 'Do not touch', DXF sketch | refused |
+| Boundary settings, open boundary, 'Do not touch', DXF sketch | refused, read at the source (review 6433332861; `7786-v2-pocket.md`, "Refusals read at the source"): pins `v2_adaptive_refuses_boundary_settings_by_name`, `v2_adaptive_refuses_a_dxf_sketch_source_by_name` |
 | tool | flat end mill only |
 | stock above Top of Part | refused |
 | two or more pocket outlines, islands | refused |
