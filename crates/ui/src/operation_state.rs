@@ -204,13 +204,16 @@ impl OperationState {
     }
 }
 
+/// One cached hold: its key, the hold and the chip-pair phrase (#8143).
+type HoldEntry = (HoldInputs, PostHold, Option<String>);
+
 /// The post hold of each operation, computed once per change, not per
 /// frame (#6123): `operation::post_hold` clones the path and runs the live
 /// first-traverse recheck. `State` owns it (in the Issues card's caches);
 /// the post gate never reads it.
 #[derive(Default)]
 pub(crate) struct PostHoldCache {
-    holds: RefCell<HashMap<Entity, (HoldInputs, PostHold, Option<String>)>>,
+    holds: RefCell<HashMap<Entity, HoldEntry>>,
     /// The edit revision the entries were computed at. A new revision
     /// clears them all (every entry is stale then), so deleted operations
     /// and earlier documents leave nothing behind.
