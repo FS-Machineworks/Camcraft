@@ -673,13 +673,13 @@ pub enum ParamsDto {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stepover: Option<f64>,
         tolerance: f64,
-        /// #4627: absent means Auto - the chord budget follows the cusp
-        /// height by the quarter split every file before #4627 cut, byte
-        /// for byte. A stated value is the 2D tolerance's grammar: the
-        /// largest error a fitted line or arc may leave against the
-        /// model. Absent spells None exactly like `stepover`.
+        /// #4627: absent means Auto - the cusp height's quarter split of
+        /// every older file. A stated value is the largest error a fitted
+        /// line or arc may leave. Absent spells None like `stepover`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         chord_tolerance: Option<f64>,
+        #[serde(default, skip_serializing_if = "is_zero_f64")] // #8072: 0 stays unwritten
+        stock_to_leave: f64,
         clearance_z: HeightDto,
         top_z: HeightDto,
         bottom_z: HeightDto,

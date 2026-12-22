@@ -31,6 +31,16 @@ pub fn rotary_ball_leave(cx: &VerifyContext) -> Option<f64> {
     (cx.mode == Mode::Rotary && cx.ball_leave > 0.0 && cx.model.is_some() && cx.finish_tol.is_some()).then_some(cx.ball_leave)
 }
 
+/// #8072: the allowance law (f) grows the part by on a ball 3D Finish.
+/// None where it judges the bare part: no allowance, a turning nose, or a
+/// flat or bull-nose cutter (their branch of the law reads no allowance,
+/// and the operation refuses one with them).
+#[must_use]
+pub fn finish_ball_leave(cx: &VerifyContext) -> Option<f64> {
+    let nose = cx.tool.nose_radius.is_finite() && cx.tool.nose_radius > 0.0;
+    (cx.mode == Mode::Envelope && !nose && cx.ball_leave > 0.0 && cx.model.is_some() && cx.finish_tol.is_some()).then_some(cx.ball_leave)
+}
+
 /// (f) Finish envelope - the measured verdict that replaces law (b)
 /// for ball-rolling paths (`stock_sim::envelope_scan`): `gouge` is
 /// facet truth (M5.2 E), model surface standing inside the swept
@@ -125,10 +135,11 @@ pub(super) fn finish_envelope(
                 // half reads the spindle the caller fitted, if any,
                 // and lets a rough's own leave stand.
                 crate::stock_sim::envelope_scan_turned(facets, &path.moves, r, tol, (cx.lathe_axis, cx.stock_to_leave))
-            } else if let Some(leave) = rotary_ball_leave(cx) {
+            } else if let Some(leave) = rotary_ball_leave(cx).or_else(|| finish_ball_leave(cx)) {
                 // #7409: a rotary ball program that keeps an allowance
-                // answers to the part grown by it (`scan_leave`).
-                crate::stock_sim::envelope_scan_leave(facets, cx.stock_model, &path.moves, r, leave, tol)
+                // answers to the part grown by it (`scan_leave`); #8072: so
+                // does a ball 3D Finish, inside its own scope.
+                crate::stock_sim::envelope_scan_leave_scope(facets, cx.stock_model, cx.finish_scope, &path.moves, (r, leave), tol)
             } else {
                 crate::stock_sim::envelope_scan_with_stock_scope(facets, cx.stock_model, cx.finish_scope, &path.moves, r, tol)
             } {

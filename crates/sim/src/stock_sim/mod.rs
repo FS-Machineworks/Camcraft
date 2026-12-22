@@ -239,4 +239,4 @@ pub use scan::{
     envelope_scan_with_stock_scope, envelope_scan_within, EnvelopeReport,
 };
 pub use scan_hidden::{HiddenRest, ScanBudget};
-pub use scan_leave::envelope_scan_leave;
+pub use scan_leave::{envelope_scan_leave, envelope_scan_leave_scope};
