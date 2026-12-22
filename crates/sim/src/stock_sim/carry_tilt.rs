@@ -274,3 +274,6 @@ mod tests;
 #[cfg(test)]
 #[path = "carry_tilt_hull_tests.rs"]
 mod hull_tests;
+#[cfg(test)]
+#[path = "carry_tilt_index_tests.rs"]
+mod index_tests;
