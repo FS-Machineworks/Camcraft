@@ -1,0 +1,127 @@
+//! Unit pins of the engagement law. The sliver that two cuts leave between
+//! their discs stays: the sub-cells keep it (#4615).
+
+use super::{Stock, cos_sin, read};
+use crate::guide::{Curve, Family};
+use crate::load::StockRead;
+use crate::{Loop, PlanePoint, Point2, Region};
+
+fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
+    let p = Point2::new;
+    Region::new(vec![
+        Loop::new(vec![p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1)]).unwrap(),
+    ])
+    .unwrap()
+}
+
+struct Shape(Region);
+
+impl StockRead for Shape {
+    fn material_at(&self, p: Point2) -> Option<bool> {
+        Some(self.0.contains(p))
+    }
+}
+
+fn line(a: Point2, b: Point2) -> Curve {
+    let pts = vec![
+        PlanePoint::new(a, 0.0).unwrap(),
+        PlanePoint::new(b, 0.0).unwrap(),
+    ];
+    Curve::new(pts, None, false, 0, Family::Row).unwrap()
+}
+
+/// Two cuts leave a sliver 0.03 mm wide between their discs (a cell is
+/// 0.05 mm). The third cut runs down the sliver, moved across one cell in
+/// eight steps: each read meets the sliver.
+#[test]
+fn a_sliver_left_between_two_cuts_reads_load_at_each_offset() {
+    let (r, g) = (1.0, 0.03);
+    let center = rect(-5.0, -5.0, 15.0, 8.0);
+    let reader = Shape(rect(-10.0, -10.0, 20.0, 13.0));
+    let stock = Stock::new(&center, &reader, r).unwrap();
+    let h = stock.cell_size();
+    assert!(h > g, "the sliver is narrower than one cell ({h})");
+    for k in 0..8 {
+        let y0 = f64::from(k) * h / 8.0;
+        let (a, b) = (y0, y0 + 2.0 * r + g);
+        let mid = y0 + r + g / 2.0;
+        let cuts = [
+            line(Point2::new(0.0, a), Point2::new(10.0, a)),
+            line(Point2::new(0.0, b), Point2::new(10.0, b)),
+            line(Point2::new(0.0, mid), Point2::new(10.0, mid)),
+        ];
+        let reads = read(&stock, &cuts, r);
+        let third: Vec<_> = reads.iter().filter(|rd| rd.curve == 2).collect();
+        assert!(!third.is_empty());
+        let zero = third
+            .iter()
+            .filter(|rd| rd.load.is_nan() || rd.load <= 0.0)
+            .count();
+        assert_eq!(
+            zero,
+            0,
+            "offset {k} (y {y0:.4}): {zero} of {} reads see no sliver",
+            third.len()
+        );
+    }
+}
+
+/// One cut along the stock edge leaves a strip narrower than one cell.
+/// The next cut down that strip meets it (review of #8204, same cause).
+#[test]
+fn one_cut_at_the_stock_edge_leaves_a_strip_that_the_next_cut_reads() {
+    let r = 1.0;
+    let center = rect(-5.0, -5.0, 15.0, 8.0);
+    let stock = Stock::new(&center, &Shape(rect(-10.0, -10.0, 20.0, 0.048)), r).unwrap();
+    let h = stock.cell_size();
+    assert!(h > 0.018, "the left strip is narrower than one cell ({h})");
+    let cuts = [
+        line(Point2::new(-2.0, -0.970), Point2::new(12.0, -0.970)),
+        line(Point2::new(0.0, 0.039), Point2::new(10.0, 0.039)),
+    ];
+    let reads = read(&stock, &cuts, r);
+    let second: Vec<_> = reads.iter().filter(|rd| rd.curve == 1).collect();
+    assert!(!second.is_empty());
+    let zero = second
+        .iter()
+        .filter(|rd| rd.load.is_nan() || rd.load <= 0.0)
+        .count();
+    assert_eq!(zero, 0, "{zero} of {} reads see no strip", second.len());
+}
+
+/// The rotation table agrees with the platform `cos` and `sin` to well
+/// under one part in 10^12 at each whole degree.
+#[test]
+fn the_rotation_table_is_cos_and_sin_of_each_degree() {
+    for deg in -180i32..=180 {
+        let (c, s) = cos_sin(deg);
+        let t = f64::from(deg).to_radians();
+        assert!(
+            (c - t.cos()).abs() < 1e-12 && (s - t.sin()).abs() < 1e-12,
+            "{deg}: {c} {s}"
+        );
+    }
+}
+
+/// One cut across fresh stock clears its disc and no more: the sub-cells
+/// at the rim of the disc keep the material just outside it.
+#[test]
+fn one_cut_clears_its_disc_and_keeps_the_rim() {
+    let r = 1.0;
+    let center = rect(-5.0, -5.0, 15.0, 8.0);
+    let stock = Stock::new(&center, &Shape(rect(-10.0, -10.0, 20.0, 13.0)), r).unwrap();
+    let mut s = stock.clone();
+    s.clear(Point2::new(5.0, 1.0), r);
+    let e = s.cell_size() / 8.0;
+    for deg in (0..360).step_by(7) {
+        let (c, n) = cos_sin(deg - 180);
+        assert!(
+            !s.material(Point2::new(5.0 + c * (r - e), 1.0 + n * (r - e))),
+            "inside at {deg}"
+        );
+        assert!(
+            s.material(Point2::new(5.0 + c * (r + e), 1.0 + n * (r + e))),
+            "rim at {deg}"
+        );
+    }
+}
