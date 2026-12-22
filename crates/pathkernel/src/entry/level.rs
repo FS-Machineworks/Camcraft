@@ -111,7 +111,7 @@ fn side_at_corner(pt: Point2, m: Point2, u: Point2, w: Point2) -> Option<Side> {
     let near_ray = |dr: (f64, f64), lr: f64| {
         let dot = dp.0 * dr.0 + dp.1 * dr.1;
         let cross = (dp.0 * dr.1 - dp.1 * dr.0).abs();
-        dot > 0.0 && cross <= KERNEL_TOL * lp.max(lr)
+        dot > 0.0 && cross <= KERNEL_TOL * lr
     };
     if near_ray(du, lu) || near_ray(dw, lw) {
         return None;
@@ -161,11 +161,61 @@ fn side_on_walk(pt: Point2, v: Point2, q: &Walk) -> Option<Side> {
     }
 }
 
-/// True when any walk run of `p` meets `q` within `KERNEL_TOL` and enters and
-/// exits on opposite sides of `q`.
+/// Split `w` along its segments at every vertex of `other` within `KERNEL_TOL`
+/// so shared overlaps and edge-to-interior entries meet at explicit vertices.
+fn split_walk_at(w: &Walk, other: &Walk) -> Walk {
+    let mut pts = Vec::with_capacity(w.pts.len());
+    for i in 0..w.seg_count() {
+        let (p0, p1) = w.seg(i);
+        if pts.last().is_none_or(|&prev| dist(prev, p0) > 1e-9) {
+            pts.push(p0);
+        }
+        let (dx, dy) = (p1.x - p0.x, p1.y - p0.y);
+        let len2 = dx * dx + dy * dy;
+        let len = len2.sqrt();
+        if len > 1e-9 {
+            let mut ts = Vec::new();
+            for &v in &other.pts {
+                if point_segment_distance(v, p0, p1) <= KERNEL_TOL {
+                    let t = ((v.x - p0.x) * dx + (v.y - p0.y) * dy) / len2;
+                    if t * len > 1e-9 && (1.0 - t) * len > 1e-9 {
+                        ts.push(t);
+                    }
+                }
+            }
+            ts.sort_by(f64::total_cmp);
+            for t in ts {
+                let q = Point2::new(p0.x + t * dx, p0.y + t * dy);
+                if pts.last().is_none_or(|&prev| dist(prev, q) > 1e-9) {
+                    pts.push(q);
+                }
+            }
+        }
+    }
+    if !w.closed
+        && let Some(&last) = w.pts.last()
+        && pts.last().is_none_or(|&prev| dist(prev, last) > 1e-9)
+    {
+        pts.push(last);
+    }
+    Walk { pts, closed: w.closed, lo: w.lo, hi: w.hi }
+}
+
+/// True when the segment `u -> v` lies along one segment of `q` within `KERNEL_TOL`.
+fn seg_on_walk(u: Point2, v: Point2, q: &Walk) -> bool {
+    let mid = Point2::new(0.5 * (u.x + v.x), 0.5 * (u.y + v.y));
+    dist_to_walk(mid, q) <= KERNEL_TOL
+        && (0..q.seg_count()).any(|j| {
+            let (q0, q1) = q.seg(j);
+            point_segment_distance(u, q0, q1) <= KERNEL_TOL && point_segment_distance(v, q0, q1) <= KERNEL_TOL
+        })
+}
+
+/// True when any shared run of `p` along `q` enters and exits on opposite
+/// sides of `q`.
 fn vertices_cross(p: &Walk, q: &Walk) -> bool {
     let n = p.pts.len();
-    if n < 2 || p.pts.iter().all(|&pt| dist_to_walk(pt, q) <= KERNEL_TOL) {
+    if n < 2 {
         return false;
     }
     for i in 0..n {
@@ -174,29 +224,33 @@ fn vertices_cross(p: &Walk, q: &Walk) -> bool {
         }
         let mut enter = i;
         let mut steps = 0;
-        let Some(mut before) = p.prev_idx(enter) else { continue };
-        while dist_to_walk(p.pts[before], q) <= KERNEL_TOL {
-            enter = before;
+        while let Some(prev) = p.prev_idx(enter) {
+            if !seg_on_walk(p.pts[prev], p.pts[enter], q) {
+                break;
+            }
+            enter = prev;
             steps += 1;
             if steps >= n {
                 return false;
             }
-            let Some(prev) = p.prev_idx(enter) else { break };
-            before = prev;
         }
-        if dist_to_walk(p.pts[before], q) <= KERNEL_TOL || enter != i {
+        if enter != i {
             continue;
         }
+        let Some(before) = p.prev_idx(enter) else { continue };
         let mut exit = i;
-        let Some(mut after) = p.next_idx(exit) else { continue };
-        while dist_to_walk(p.pts[after], q) <= KERNEL_TOL {
-            exit = after;
-            let Some(next) = p.next_idx(exit) else { break };
-            after = next;
+        steps = 0;
+        while let Some(next) = p.next_idx(exit) {
+            if !seg_on_walk(p.pts[exit], p.pts[next], q) {
+                break;
+            }
+            exit = next;
+            steps += 1;
+            if steps >= n {
+                return false;
+            }
         }
-        if dist_to_walk(p.pts[after], q) <= KERNEL_TOL {
-            continue;
-        }
+        let Some(after) = p.next_idx(exit) else { continue };
         let s_in = side_on_walk(p.pts[before], p.pts[enter], q);
         let s_out = side_on_walk(p.pts[after], p.pts[exit], q);
         if let (Some(a), Some(b)) = (s_in, s_out)
@@ -227,7 +281,9 @@ fn walks_cross(a: &Walk, b: &Walk) -> bool {
             }
         }
     }
-    vertices_cross(a, b) || vertices_cross(b, a)
+    let a_split = split_walk_at(a, b);
+    let b_split = split_walk_at(b, a);
+    vertices_cross(&a_split, &b_split) || vertices_cross(&b_split, &a_split)
 }
 
 /// A path of the level at its depth, with its bounds.
@@ -305,7 +361,9 @@ pub(super) fn check_entry(e: &Entry, avoid: &[Move]) -> Result<(), Refusal> {
     for path in feeds_at_depth(e) {
         if crosses(avoid, &path) {
             let at = path.first().copied().unwrap_or(Point2::new(0.0, 0.0));
-            return Err(Refusal::new(Stage::Entry, DESCENT_CROSSES).at(at));
+            return Err(Refusal::new(Stage::Entry, DESCENT_CROSSES)
+                .at(at)
+                .fix("use a smaller helix or lead radius, pre-drill a hole at the start of the cut, or cut this area first"));
         }
     }
     Ok(())
