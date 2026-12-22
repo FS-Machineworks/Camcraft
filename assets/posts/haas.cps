@@ -2373,6 +2373,7 @@ function onProbeResult() {
   var org = [orgX, orgY, orgZ];
   var axes = p.Axes || [];
   var dev = optInt("probeResultVar", 190);  // #190.. (the option) hold each axis's deviation, found - expected
+  var setOffset = has(p.SetWorkOffset) && p.SetWorkOffset >= 0;  // #7135: a measure-only result is kept
   for (var i = 0; i < axes.length; i++) {
     var a = axes[i];
     var ai = axisIx(a.Axis);
@@ -2384,6 +2385,7 @@ function onProbeResult() {
     var ex = a.Expected - org[ai];
     var op = ex < 0 ? "+" : "-";
     block(["#" + (dev + i) + "=" + mean + op + fn(Math.abs(ex))]);
+    if (!setOffset) probeKeep(a.Axis, mean, dev + i, ex, p.Tolerance);  // #7135
     block(["IF[ABS[#" + (dev + i) + "]GT" + fn(p.Tolerance) + "]THEN#3000=1(PROBE " + a.Axis + " OUT OF TOLERANCE)"]);
   }
   // #6669 (as #6143 in tormach.cps): a bore or a boss also keeps its
@@ -2414,7 +2416,7 @@ function onProbeResult() {
     var hi = probeBase() + 3 * z.High + zi, lo = probeBase() + 3 * z.Low + zi;
     block([sizeVar[s2] + "=" + minusU("[#" + hi + "-#" + lo + "]", z.Span)]);
   }
-  if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
+  if (setOffset) {
     // #1979: a Set writes G54..G59 only (G10 L2 P1..P6). Measured in a G154
     // offset it would overwrite a G54..G59 offset - perhaps another fixture's
     // zero - while the program goes on cutting in the uncorrected G154 offset,
@@ -2439,6 +2441,46 @@ function onProbeResult() {
   }
 }
 
+// ------------------------------------------------------ probe summary
+// #7135: the #7108 summary of a measure-only program, ported to this
+// family. This control has no non-stopping display channel: the summary
+// is program text, comment lines before the end word, in the #7108 line
+// format. A comment shows its text as written - the control substitutes
+// no #n value into one - so MEAS and DEV name the variables that hold the
+// values, and the operator reads them on the macro variable screen. PASS
+// needs no run-time branch (the #7108 rule): the end word is reached only
+// when no #3000 alarm ended the program. Each measure-only result keeps
+// its measured trip (the mean of its touches, section WCS, program unit)
+// in #(500+2r) and its deviation in #(501+2r): #19n (the probeResultVar
+// choice) are reused by the next operation. 250 results fit in
+// #500-#999; a later one is dropped, and the summary says how many.
+var probeResults = [];     // the kept measure-only results, in order
+var probeDropped = 0;      // results past PROBE_KEEP_MAX
+var PROBE_KEEP_BASE = 500;
+var PROBE_KEEP_MAX = 250;
+// Keeps one measure-only result: the measured trip and the deviation
+// (#devVar) in the next pair of variables.
+function probeKeep(axis, mean, devVar, nominal, tol) {
+  if (probeResults.length >= PROBE_KEEP_MAX) { probeDropped += 1; return; }
+  var m = PROBE_KEEP_BASE + 2 * probeResults.length;
+  block(["#" + m + "=" + mean]);
+  block(["#" + (m + 1) + "=#" + devVar]);
+  probeResults.push({ op: (coolantOp || "PROBE").replace(/#/g, "").replace(/\s+/g, " ").trim() || "PROBE", axis: axis, nom: fu(nominal), tol: fu(tol), m: m });
+}
+// Writes the summary before the end word, when the program kept any
+// result: the #7108 lines, then the statement that this family writes no
+// results to a file (no documented external-output word form, #7135).
+function probeSummary() {
+  if (probeResults.length === 0) return;
+  note("SUMMARY OF " + probeResults.length + " PROBE RESULT" + (probeResults.length === 1 ? "" : "S") + " - " + (inch ? "IN" : "MM"));
+  for (var r = 0; r < probeResults.length; r++) {
+    var k = probeResults[r];
+    note("R" + (r + 1) + " " + k.op + " " + k.axis + " NOM " + k.nom + " MEAS #" + k.m + " DEV #" + (k.m + 1) + " TOL " + k.tol + " PASS");
+  }
+  if (probeDropped > 0) note("SUMMARY HOLDS " + PROBE_KEEP_MAX + " RESULTS - " + probeDropped + " WERE NOT KEPT");
+  note("RESULTS ARE NOT WRITTEN TO A FILE ON THIS CONTROL");
+}
+
 // ------------------------------------------------------------ footer
 // #2189: on Haas, G20 / G21 verifies Setting 9 and alarms on mismatch,
 // so switching units at program end is unsafe; note the ask once.
@@ -2460,6 +2502,7 @@ function onClose() {
   }
   noteEndUnits();
   writeEndProgramLines();
+  probeSummary();  // #7135: the kept measure-only results, before the end word
   block(["M30"]);
   writeln("%");
 }
