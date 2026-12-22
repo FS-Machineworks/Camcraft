@@ -266,7 +266,7 @@ impl FixtureMesh {
             if self.contains(pt) {
                 return Some(-self.surface_distance(pt).max(FIXTURE_HIT_TOL));
             }
-            return Some((best - pad).max(0.0));
+            return Some((best - pad).max(FIXTURE_HIT_TOL));
         }
         // Strict-dip Z law for upright bands: flush Z contact on the top/bottom
         // face of a closed fixture mesh is 0.0 clearance, not a collision.
@@ -353,7 +353,7 @@ pub fn band_signed_distance_box(
     let boxed = Boxed { lo: [0, 1, 2].map(|k| m[k].min(x[k])), hi: [0, 1, 2].map(|k| m[k].max(x[k])) };
     let d = gjk_distance_bounded(&band, &boxed, f64::INFINITY);
     if d > pad + FIXTURE_HIT_TOL {
-        return Some((d - pad).max(0.0));
+        return Some((d - pad).max(FIXTURE_HIT_TOL));
     }
     if band.a == gjk::UP {
         let z_lo = band.p0[2].min(band.p1[2]) + band.lo;
@@ -372,7 +372,7 @@ pub fn band_signed_distance_box(
         );
         let xy_ov = band.r + pad - xy_d;
         if xy_ov <= 0.0 {
-            return Some((d - pad).max(0.0));
+            return Some(-(pad - d).max(FIXTURE_HIT_TOL));
         }
         return Some(-xy_ov.min(z_ov).max(FIXTURE_HIT_TOL));
     }

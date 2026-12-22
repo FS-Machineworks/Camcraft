@@ -6,7 +6,7 @@ A configurable warning threshold (`FixtureClearanceThreshold`, default `0.5 mm` 
 
 Surfaces: `Posted.warnings` / `Posted.warning_kinds`, MCP `post` (`fixture_clearance`), `cam.report` (`fixture_clearance`), setup sheet (`FIXTURE CLEARANCE` section), and MCP tools `get_fixture_clearance` and `set_fixture_clearance_threshold` (plus `"hole"` on `get_fixture_findings` hits).
 
-**Why.** Using the exact same `steel_stack`, arc chord flattening, and `FixtureMesh` / `FixtureBox` geometry as `mesh_steel` guarantees that clearance reports and collision refusals cannot disagree, and avoids the false zero/negative clearances that an AABB would produce inside a vise gap or between parallels.
+**Why.** Sharing the mill `steel_stack`, arc chord flattening, and `FixtureMesh` / `FixtureBox` geometry with `mesh_steel` keeps mill clearance readings aligned with the collision gate (and avoids the false zero/negative clearances an AABB would produce inside a vise gap or between parallels), while folding `lathe_steel_hits` and `picked_tool_steel_hits` (and marking clear turning ops `not_checked`) ensures operations blocked by the post gate never report `pass`.
 
 **Considered and dropped.**
 - *Bounding-box-only clearance.* Rejected by the issue: parallels and vises are single meshes whose AABBs span the entire gap between jaws/bars, which would report 0 or negative clearance for every valid cut through the gap.

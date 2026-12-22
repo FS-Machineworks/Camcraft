@@ -156,7 +156,7 @@ fn box_fallback_flush_z_contact_is_zero_not_negative() {
         0.0,
     )
     .expect("finite");
-    assert!(d_flush >= 0.0 && d_flush < 1e-6, "flush contact should be 0.0, got {d_flush}");
+    assert!((0.0..1e-6).contains(&d_flush), "flush contact should be 0.0, got {d_flush}");
 
     // Dipping 1.5 mm below table top: signed distance = -1.5 mm.
     let d_dip = band_signed_distance_box(
@@ -181,7 +181,7 @@ fn mesh_flush_z_contact_is_zero_not_negative() {
     let d_flush = mesh
         .band_signed_distance(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 0.0, 0.0), 0.0, 20.0, 3.0, 0.0)
         .expect("finite");
-    assert!(d_flush >= 0.0 && d_flush < 1e-6, "flush contact on closed mesh must be 0.0, got {d_flush}");
+    assert!((0.0..1e-6).contains(&d_flush), "flush contact on closed mesh must be 0.0, got {d_flush}");
 
     // Dipping 1.25 mm below z = 0.0 -> strictly negative (-1.25 mm).
     let d_dip = mesh
@@ -224,4 +224,61 @@ fn horizontal_pass_through_block_reports_exact_mid_segment_penetration() {
         .band_signed_distance(Point3::new(-50.0, 6.5, -4.0), Point3::new(50.0, 6.5, -4.0), 0.0, 20.0, 3.0, 0.0)
         .expect("finite");
     assert!((d + 1.5).abs() < 0.01, "mid-segment penetration should be -1.5 mm, got {d}");
+}
+
+#[test]
+fn chord_inside_arc_pad_is_negative_while_flush_z_stays_zero() {
+    use camcraft_sim::fixture::FIXTURE_HIT_TOL;
+    let aabb = FixtureBox { min: Point3::new(-5.0, -5.0, -10.0), max: Point3::new(5.0, 5.0, 0.0) };
+    let mesh = FixtureMesh::build(&box_tris(-5.0, 5.0, -5.0, 5.0, -10.0, 0.0)).expect("closed");
+    let pad = 0.011;
+    // Chord 8 um from the +Y face (r=3.0, y=8.008 -> gap=0.008 < pad=0.011), non-flush Z (-4.0):
+    // both mesh and box must report strictly negative (collision), never 0.0.
+    let d_mesh = mesh
+        .band_signed_distance(Point3::new(-2.0, 8.008, -4.0), Point3::new(2.0, 8.008, -4.0), 0.0, 20.0, 3.0, pad)
+        .expect("finite");
+    assert!(d_mesh < 0.0, "mesh chord inside arc pad must be negative, got {d_mesh}");
+    let d_box = band_signed_distance_box(
+        Point3::new(-2.0, 8.008, -4.0),
+        Point3::new(2.0, 8.008, -4.0),
+        [0.0, 0.0, 1.0],
+        0.0,
+        20.0,
+        3.0,
+        &aabb,
+        pad,
+    )
+    .expect("finite");
+    assert!(d_box < 0.0, "box chord inside arc pad must be negative, got {d_box}");
+    // Chord at pad + 0.5*FIXTURE_HIT_TOL (still inside gate hit limit): box must also be < 0.0.
+    let y_edge = 5.0 + 3.0 + pad + 0.5 * FIXTURE_HIT_TOL;
+    let d_edge = band_signed_distance_box(
+        Point3::new(-2.0, y_edge, -4.0),
+        Point3::new(2.0, y_edge, -4.0),
+        [0.0, 0.0, 1.0],
+        0.0,
+        20.0,
+        3.0,
+        &aabb,
+        pad,
+    )
+    .expect("finite");
+    assert!(d_edge < 0.0, "box chord inside pad+FIXTURE_HIT_TOL must be negative, got {d_edge}");
+    // Flush Z contact at z = 0.0 still returns 0.0 even with a non-zero arc pad.
+    let d_flush_m = mesh
+        .band_signed_distance(Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, 0.0, 0.0), 0.0, 20.0, 3.0, pad)
+        .expect("finite");
+    assert!((0.0..1e-6).contains(&d_flush_m), "mesh flush Z contact must stay 0.0, got {d_flush_m}");
+    let d_flush_b = band_signed_distance_box(
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(2.0, 0.0, 0.0),
+        [0.0, 0.0, 1.0],
+        0.0,
+        20.0,
+        3.0,
+        &aabb,
+        pad,
+    )
+    .expect("finite");
+    assert!((0.0..1e-6).contains(&d_flush_b), "box flush Z contact must stay 0.0, got {d_flush_b}");
 }

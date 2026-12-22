@@ -81,34 +81,12 @@ fn drill_on_parallels_world(
     history.execute(&world, AddTool::new(&world, "DRILL-250", quarter_inch_drill()).expect("tool"));
 
     let hole_y = half_y - 0.344 * IN; // 16.6624 mm
-    let mk_hole = |x, y| Hole {
-        xy: Point2::new(x, y),
-        radius: 0.125 * IN,
-        entry_z: stock_dz,
-        floor_z: 0.0,
-        through: true,
-        stepped: false,
-    };
-    let holes = vec![
-        mk_hole(-15.0, -hole_y),
-        mk_hole(15.0, -hole_y),
-        mk_hole(15.0, hole_y),
-        mk_hole(-15.0, hole_y),
-    ];
+    let mk_hole = |x, y| Hole { xy: Point2::new(x, y), radius: 0.125 * IN, entry_z: stock_dz, floor_z: 0.0, through: true, stepped: false };
+    let holes = vec![mk_hole(-15.0, -hole_y), mk_hole(15.0, -hole_y), mk_hole(15.0, hole_y), mk_hole(-15.0, hole_y)];
     let params = OpParams::Drill {
-        clearance_z: Height::fixed(stock_dz + 10.0),
-        retract_z: None,
-        top_z: Height::fixed(stock_dz + 2.0),
-        bottom_z: None,
-        cycle: CycleChoice::Drill,
-        peck: 0.0,
-        dwell: 0.0,
-        feed: 200.0,
-        plunge_feed: 100.0,
-        holes,
-        cross: Vec::new(),
-        break_through: Some(1.0),
-        break_through_from: BreakThroughFrom::FullDiameter,
+        clearance_z: Height::fixed(stock_dz + 10.0), retract_z: None, top_z: Height::fixed(stock_dz + 2.0),
+        bottom_z: None, cycle: CycleChoice::Drill, peck: 0.0, dwell: 0.0, feed: 200.0, plunge_feed: 100.0,
+        holes, cross: Vec::new(), break_through: Some(1.0), break_through_from: BreakThroughFrom::FullDiameter,
         picks: Default::default(),
     };
     history.execute(&world, CreateOperation::new(&world, "Drill4", "DRILL-250", SrcRef::Stock, params).expect("op"));
@@ -259,19 +237,11 @@ fn unchecked_operation_and_no_fixtures_never_report_pass() {
     );
     history.execute(&world, AddTool::new(&world, "DRILL-250", quarter_inch_drill()).expect("tool"));
     let params = OpParams::Drill {
-        clearance_z: Height::fixed(20.0),
-        retract_z: None,
-        top_z: Height::fixed(12.0),
-        bottom_z: Some(Height::fixed(0.0)),
-        cycle: CycleChoice::Drill,
-        peck: 0.0,
-        dwell: 0.0,
-        feed: 200.0,
-        plunge_feed: 100.0,
+        clearance_z: Height::fixed(20.0), retract_z: None, top_z: Height::fixed(12.0),
+        bottom_z: Some(Height::fixed(0.0)), cycle: CycleChoice::Drill, peck: 0.0, dwell: 0.0,
+        feed: 200.0, plunge_feed: 100.0,
         holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius: 0.125 * IN, entry_z: 10.0, floor_z: 0.0, through: true, stepped: false }],
-        cross: Vec::new(),
-        break_through: None,
-        break_through_from: BreakThroughFrom::FullDiameter,
+        cross: Vec::new(), break_through: None, break_through_from: BreakThroughFrom::FullDiameter,
         picks: Default::default(),
     };
     history.execute(&world, CreateOperation::new(&world, "UncheckedDrill", "DRILL-250", SrcRef::Stock, params).expect("op"));
@@ -358,4 +328,63 @@ fn mcp_tools_catalog_and_roundtrip_work_end_to_end() {
     let posted = call("post", json!({ "output": out_nc.display().to_string() }));
     assert_eq!(posted["fixture_clearance"]["status"], "pass", "{posted}");
     let _ = std::fs::remove_file(&out_nc);
+}
+
+#[test]
+fn lathe_holder_striking_chuck_jaw_reports_collision_and_clear_turning_never_passes() {
+    use camcraft_app::commands::{ImportModel, LatheBodySpec, LoadMachine, SelectPost, SetToolBody, TagFixture};
+    use camcraft_app::geometry::{Mesh, Triangle};
+    use camcraft_app::machine::Machine;
+    use camcraft_app::schema::PostRef;
+    use camcraft_app::verify::FixturePart;
+    use camcraft_tools::lathe_holder::LathePlacement;
+    let cuboid = |lo: [f64; 3], hi: [f64; 3]| -> Vec<Triangle> {
+        let c = |i: usize| Point3::new(if i & 1 == 0 { lo[0] } else { hi[0] }, if i & 2 == 0 { lo[1] } else { hi[1] }, if i & 4 == 0 { lo[2] } else { hi[2] });
+        [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]
+            .iter().flat_map(|q| [Triangle::new(c(q[0]), c(q[1]), c(q[2])), Triangle::new(c(q[0]), c(q[2]), c(q[3]))]).collect()
+    };
+    let revolve = |m: &[(f64, f64)]| -> Mesh {
+        let v = |j: usize, r: f64, z: f64| { let t = std::f64::consts::TAU * j as f64 / 16.0; Point3::new(r * t.cos(), r * t.sin(), z) };
+        let mut f = Vec::new();
+        for s in m.windows(2) {
+            let ((ra, za), (rb, zb)) = (s[0], s[1]);
+            for j in 0..16 {
+                let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+                if ra <= 1e-12 { f.push(Triangle::new(a1, b2, b1)); } else if rb <= 1e-12 { f.push(Triangle::new(a1, a2, b2)); } else { f.push(Triangle::new(a1, a2, b2)); f.push(Triangle::new(a1, b2, b1)); }
+            }
+        }
+        Mesh::from_facets(f)
+    };
+    let offset_holder = |reach: f64| {
+        let mut facets = cuboid([2.0, -6.0, -1.0], [24.0, 6.0, 10.0]);
+        facets.extend(cuboid([16.0, -6.0, -reach], [24.0, 6.0, -1.0]));
+        LatheBodySpec { source: "offset.step".into(), facets, place: LathePlacement { radial: [1.0, 0.0, 0.0], along: [0.0, 0.0, 1.0], tip: [0.0, 0.0, 0.0] }, zone: None }
+    };
+    let build = |reach: f64| {
+        let world = new_world();
+        let mut h = History::default();
+        let mch = Machine { model: "TestBench lathe".into(), kind: Some("lathe".into()), ..Default::default() };
+        h.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(mch)).expect("lathe"));
+        h.execute(&world, SelectPost::new(&world, PostRef::Named("Fanuc Lathe".into())).expect("post"));
+        let ins = tool_catalog().into_iter().find(|(n, _)| *n == "TN-1600-0R8").expect("insert").1;
+        h.execute(&world, AddTool::new(&world, "TN-1600-0R8", ins).expect("tool"));
+        h.execute(&world, ImportModel::from_mesh("step", revolve(&[(0.0, -16.0), (12.0, -16.0), (12.0, 0.0), (6.0, 0.0), (6.0, 20.0), (0.0, 20.0)])));
+        h.execute(&world, ImportModel::from_mesh("jaw", Mesh::from_facets(cuboid([-5.0, 12.0, -30.0], [5.0, 30.0, -10.0]))));
+        h.execute(&world, TagFixture::new(&world, "jaw", None).expect("tag"));
+        h.execute(&world, SetToolBody::lathe(&world, "TN-1600-0R8", Some(offset_holder(reach))).expect("holder"));
+        let params = OpParams::ProfileFinish { tolerance: 0.05, clearance_z: Height::fixed(30.0), top_z: Height::fixed(20.0), bottom_z: Height::fixed(2.0), feed: 150.0, plunge_feed: 80.0, picks: Default::default() };
+        h.execute(&world, CreateOperation::new(&world, "F1", "TN-1600-0R8", SrcRef::Entity("step".into()), params).expect("op"));
+        h.execute(&world, GenerateOperation::new(&world, "F1").expect("gen"));
+        world
+    };
+    let hit_world = build(15.0);
+    assert!(posting::post_setup_unwritten(&hit_world).is_err(), "post gate must block colliding lathe holder");
+    let rep = fixture_clearance::for_setup(&hit_world, None);
+    assert_eq!(rep.status, ClearanceStatus::Collision, "blocked lathe holder must never report Pass: {rep:?}");
+    let jaw = rep.operations[0].entries.iter().find(|e| e.fixture == "jaw").expect("jaw entry");
+    assert!(jaw.collision && jaw.clearance.min_distance_mm < 0.0 && jaw.clearance.min_part == FixturePart::Holder);
+    let clear_world = build(10.0);
+    assert!(posting::post_setup_unwritten(&clear_world).is_ok(), "clear lathe holder posts");
+    let rep_clear = fixture_clearance::for_setup(&clear_world, None);
+    assert_eq!(rep_clear.status, ClearanceStatus::NotChecked, "clear turning op must report NotChecked, never Pass: {rep_clear:?}");
 }
