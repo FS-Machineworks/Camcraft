@@ -25,6 +25,9 @@ const M0_STOPS: &str = "m0";
 const T_M6: &str = "m6";
 const LOAD: &str = "(MSG, LOAD T2 BY HAND - SET Z ZERO - FLAT)";
 const UNLOAD: &str = "(MSG, REMOVE T2 BY HAND - FLAT)";
+/// The control may refuse a jog at `M0`: the line before each load message.
+const NO_JOG_FIRST: &str = "(MSG, IF IT WILL NOT JOG - RESET, SET Z ZERO, START AT THE TOP)";
+const NO_JOG_T3: &str = "(MSG, IF IT WILL NOT JOG - RESET, POST T3 AS ITS OWN PROGRAM)";
 
 /// One section: `head` is any PARAM line that goes before the tool.
 fn section(tool: u32, name: &str, head: &str) -> String {
@@ -75,6 +78,7 @@ fn fluidnc_hand_tool_program_has_one_load_stop_and_one_unload_stop() {
 G17 G90 G54 G40 G80
 (T2 FLAT)
 M5
+(MSG, IF IT WILL NOT JOG - RESET, SET Z ZERO, START AT THE TOP)
 (MSG, LOAD T2 BY HAND - SET Z ZERO - FLAT)
 M0
 G0 Z25.4
@@ -114,6 +118,7 @@ G17 G90 G54 G40 G80
 (T2 FLAT)
 G53 G0 Z0
 M5
+(MSG, IF IT WILL NOT JOG - RESET, SET Z ZERO, START AT THE TOP)
 (MSG, LOAD T2 BY HAND - SET Z ZERO - FLAT)
 M0
 G53 G0 Z0
@@ -146,6 +151,41 @@ M30";
     assert_eq!(body(&program), expected, "{program}");
 }
 
+/// #8074 review, mutation G5: without a stated `safe_retract` the lift is in
+/// the work offset, and the first tool's Z zero is not set yet.
+#[test]
+fn grblhal_without_safe_retract_writes_no_lift_before_the_first_stop() {
+    let program = post((GRBLHAL.0, FLUIDNC.1), &format!("{}{}", hand(2), hand(3)));
+    let lines: Vec<_> = program.lines().collect();
+    let load = at(&program, LOAD);
+    assert!(lines[..load].iter().all(|l| !l.contains("G0 ")), "{program}");
+    assert_eq!((lines[load + 1], lines[load + 2]), ("M0", "G0 Z25.4"), "{program}");
+    // The next tool has a valid zero in force until its stop: lift first.
+    let next = at(&program, "(MSG, LOAD T3 BY HAND - SET Z ZERO - FLAT)");
+    assert_eq!((lines[next - 3], lines[next - 2]), ("G0 Z25.4", "M5"), "{program}");
+}
+
+/// #8074 review, mutation G12: a hand-loaded touch probe states its spindle
+/// stopped before the first lift of each section, and never starts it.
+#[test]
+fn a_hand_loaded_touch_probe_stops_the_spindle_before_each_lift() {
+    let probe = section(2, "PROBE", "PARAM ToolKind Touch Probe\nPARAM ToolManualLoad 1\n")
+        .replace("SpindleSpeed 12000", "SpindleSpeed 0");
+    for which in [FLUIDNC, GRBLHAL] {
+        let program = post(which, &format!("{probe}{probe}"));
+        let sections: Vec<_> = program.split("(OPERATION: ").skip(1).collect();
+        assert_eq!(sections.len(), 2, "{program}");
+        for one in sections {
+            let stop = at(one, "M5");
+            let lift = one.lines().position(|l| l.contains("G0 Z")).expect("lift");
+            assert!(stop < lift, "{program}");
+        }
+        assert_eq!(count(&program, "(MSG, LOAD T2 BY HAND - SET Z ZERO - PROBE)"), 1, "{program}");
+        let banned = ["M3", "M4", "M6", "M8"];
+        assert!(!program.split_whitespace().any(|w| banned.contains(&w)), "{program}");
+    }
+}
+
 #[test]
 fn two_hand_tools_unload_before_the_next_load() {
     for which in [FLUIDNC, GRBLHAL] {
@@ -157,8 +197,12 @@ fn two_hand_tools_unload_before_the_next_load() {
         assert_eq!((lines[unload + 1], lines[load + 1]), ("M0", "M0"), "{program}");
         // Z goes up before each of the two stops, with the spindle stopped.
         assert!(lines[unload - 1].contains("G0 Z"), "{program}");
-        assert_eq!(lines[load - 1], "M5", "{program}");
-        assert!(lines[load - 2].contains("G0 Z"), "{program}");
+        assert_eq!(lines[load - 1], NO_JOG_T3, "{program}");
+        assert_eq!(lines[load - 2], "M5", "{program}");
+        assert!(lines[load - 3].contains("G0 Z"), "{program}");
+        // Only the program's first tool may start again at the top.
+        assert_eq!(count(&program, NO_JOG_FIRST), 1, "{program}");
+        assert_eq!(lines[at(&program, LOAD) - 1], NO_JOG_FIRST, "{program}");
         assert_eq!(count(&program, "M0"), 4, "{program}");
         assert!(!program.contains("M6"), "{program}");
     }
@@ -207,6 +251,9 @@ fn a_long_tool_name_keeps_the_z_zero_request() {
         let load = program.lines().find(|l| l.starts_with("(MSG, LOAD T123 ")).unwrap_or_else(|| panic!("{program}"));
         assert!(load.contains("BY HAND - SET Z ZERO - LONG REACH") && load.ends_with(')'), "{load}");
         assert!(load.len() <= 80, "{load}");
+        // The line for a control that will not jog is never cut either.
+        let two = post(which, &format!("{}{}", hand(2), section(12345, name, "PARAM ToolManualLoad 1\n")));
+        assert_eq!(count(&two, "(MSG, IF IT WILL NOT JOG - RESET, POST T12345 AS ITS OWN PROGRAM)"), 1, "{two}");
     }
     let program = post(FLUIDNC, &section(123, &"W".repeat(60), "PARAM ToolManualLoad 1\n"));
     assert!(program.lines().all(|l| l.len() <= 79), "{program}");

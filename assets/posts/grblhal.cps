@@ -577,6 +577,9 @@ function mixedTools() {
 // the program's first tool it is left out: that tool's Z zero is not set
 // yet, and the lift could go down. The lift after the stop is always there:
 // the operator has just touched the tool off on the part.
+// M0 is a hold, and the control may refuse a jog in it, so a line says what
+// to do then. It never says "restart here": a reset drops G20 and the work
+// offset, and only the program's top states the unit again.
 function loadManual(secIdx) {
   if (manualIn !== tNo) {
     if (secIdx > 0 || machineSafeZ() !== null) retract();
@@ -584,6 +587,7 @@ function loadManual(secIdx) {
     if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
     block(["M5"]);
     spindleOn = false;
+    block(["(MSG, IF IT WILL NOT JOG - RESET, " + (secIdx > 0 ? "POST T" + ni(tNo) + " AS ITS OWN PROGRAM" : "SET Z ZERO, START AT THE TOP") + ")"]);
     block(["(MSG, LOAD T" + ni(tNo) + " BY HAND - SET Z ZERO" + (toolName ? " - " + toolName : "") + ")"]);
     block(["M0"]);
     manualIn = tNo;
