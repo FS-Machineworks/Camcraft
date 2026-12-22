@@ -11,7 +11,8 @@
 use super::undercut_laws::mv;
 use camcraft_sim::cl::{MoveKind, Toolpath};
 use camcraft_sim::geometry::{Point3, Triangle};
-use camcraft_sim::verify::{solid_hits, Cutter, SolidLaw, Warning};
+use camcraft_sim::geo2d::Point2;
+use camcraft_sim::verify::{solid_hits, solid_hits_relieved, CornerReliefZone, Cutter, SolidLaw, Warning};
 use camcraft_tools::form_mill::{settle, FormPreset, FormSpec};
 use camcraft_tools::meridian::Bound;
 use camcraft_tools::taper::TaperTip;
@@ -194,4 +195,22 @@ fn the_step_over_a_pilot_is_no_seat() {
     let c = Cutter::of(&t);
     assert!((c.pilot_top() - 3.0).abs() < 1e-9, "the pilot band is 3 mm");
     assert_eq!(solid_hits(&buried(3.0 + 0.005), &block(), &c, &LAW), vec![Warning::Gouge { at: 0 }]);
+}
+
+/// #3370 review: a relief corridor grants a cut, and a pilot does not
+/// cut. The 3 mm pilot is buried in the part inside the corridor. A
+/// granted crossing of the shank (short flute) or of the flute (long
+/// flute) must not hide it.
+#[test]
+fn a_relief_corridor_does_not_hide_a_buried_pilot() {
+    let p = |y| Point2::new(15.0, y);
+    let zone = CornerReliefZone { corner: p(-10.0), start: p(-10.0), end: p(10.0), radius: 6.0, z_bottom: -12.0, z_top: 0.0 };
+    for (name, flute, tip) in [("shank granted", 5.0, 8.0), ("flute granted", 10.0, 5.0)] {
+        let mut t = drawn(vec![[0.0, 0.0, 0.0], [0.0, 3.0, 0.0], [3.0, 3.0, 0.0], [3.0, 6.0, 0.0], [flute, 6.0, 0.0]], 3.0);
+        t.shank_d = 10.0;
+        let c = Cutter::of(&t);
+        assert!((c.pilot_top() - 3.0).abs() < 1e-9, "{name}: the pilot band is 3 mm");
+        let w = solid_hits_relieved(&buried(tip), &block(), &c, &LAW, &[zone]);
+        assert!(matches!(w.as_slice(), [Warning::ShankHit { at: 0, part: true, .. }]), "{name}: {w:?}");
+    }
 }

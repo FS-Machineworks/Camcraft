@@ -92,12 +92,23 @@ judged wrongly. This change makes the verifier ready for #3375.
   its narrowest circle (exact for a cylinder), as a bull nose carves
   with its flat. Before, it carved nothing, which could only over-report.
 
+**Review fixes (audit of head fe045ed4e)**
+
+- **The pilot is its own query.** The solid law asked about the pilot
+  band, the shank and the holder together. A corner relief that excused
+  a crossing of the shank then kept the whole-stack containment test,
+  and a pilot buried in the part gave no finding. The pilot band now has
+  its own query. It gets no relief grant: a relief is a place that the
+  flute cuts, and a pilot does not cut. A split that kept the relief
+  grant would lose a finding that the joint query had, when the relief
+  excuses the flute; the test pins the two cases.
+
 **Left for later (second review round)**
 
 - **A pilot in uncut stock.** The stock simulation removes stock with a
   pilot as if it cut. This predates the change for the counterbore pilot
-  (`nc_cut.rs`, #4990). No operation takes a form mill yet; the issue
-  that lets operations take one must check a pilot against the stock.
+  (`nc_cut.rs`, #4990). No operation takes a form mill yet. #3375 is the
+  first issue that lets one; it must check a pilot against the stock.
 - **The axial Boundary radius of an outline.** `section::Radius` reads
   only a cone as the first atom, so an outline cutter reads its full
   radius. This can refuse a move that fits, never pass one that does not.
