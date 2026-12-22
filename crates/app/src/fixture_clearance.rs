@@ -28,7 +28,7 @@ mod view;
 
 pub use threshold::{
     set_stored_thresholds, set_threshold, stored_thresholds, threshold_of, validate_threshold,
-    FixtureClearanceThreshold, DEFAULT_THRESHOLD_MM, MAX_THRESHOLD_MM,
+    FixtureClearanceThreshold, SetFixtureClearanceThreshold, DEFAULT_THRESHOLD_MM, MAX_THRESHOLD_MM,
 };
 pub use view::part_word;
 

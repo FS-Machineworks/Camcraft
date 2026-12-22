@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use flecs_ecs::core::WorldGet;
 use flecs_ecs::prelude::*;
 
+use crate::commands::{Command, CommandError};
 use crate::setup;
 
 /// Default minimum-clearance warning threshold (mm; ~0.020 in).
@@ -87,4 +88,41 @@ pub fn set_threshold(world: &World, setup_name: Option<&str>, mm: Option<f64>) -
     }
     world.set(cur);
     Ok(threshold_of(world, setup_name))
+}
+
+/// Undoable command to set or reset the document/setup fixture clearance
+/// warning threshold (#7223).
+#[derive(Debug)]
+pub struct SetFixtureClearanceThreshold {
+    prev: FixtureClearanceThreshold,
+    next: FixtureClearanceThreshold,
+}
+
+impl SetFixtureClearanceThreshold {
+    pub fn new(world: &World, setup_name: Option<&str>, mm: Option<f64>) -> Result<Self, CommandError> {
+        if let Some(s) = setup_name
+            && !setup::exists(world, s)
+        {
+            return Err(CommandError::NotFound(format!("no setup named '{s}' in this document")));
+        }
+        let validated = mm.map(validate_threshold).transpose().map_err(CommandError::Invalid)?;
+        let prev = stored_thresholds(world);
+        let mut next = prev.clone();
+        match (setup_name, validated) {
+            (Some(s), Some(v)) => { next.setups.insert(s.to_owned(), v); }
+            (Some(s), None) => { next.setups.remove(s); }
+            (None, v) => { next.document_mm = v; }
+        }
+        Ok(Self { prev, next })
+    }
+}
+
+impl Command for SetFixtureClearanceThreshold {
+    fn apply(&self, world: &World) {
+        world.set(self.next.clone());
+    }
+
+    fn invert(&self, world: &World) {
+        world.set(self.prev.clone());
+    }
 }

@@ -172,3 +172,56 @@ fn box_fallback_flush_z_contact_is_zero_not_negative() {
     .expect("finite");
     assert!((d_dip + 1.5).abs() < 0.01, "expected -1.5 mm, got {d_dip}");
 }
+
+#[test]
+fn mesh_flush_z_contact_is_zero_not_negative() {
+    let tris = box_tris(-20.0, 20.0, -20.0, 20.0, -25.4, 0.0);
+    let mesh = FixtureMesh::build(&tris).expect("closed box");
+    // Tool tip rests flush on the top face z = 0.0 (strict-dip Z law -> 0.0, not negative).
+    let d_flush = mesh
+        .band_signed_distance(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 0.0, 0.0), 0.0, 20.0, 3.0, 0.0)
+        .expect("finite");
+    assert!(d_flush >= 0.0 && d_flush < 1e-6, "flush contact on closed mesh must be 0.0, got {d_flush}");
+
+    // Dipping 1.25 mm below z = 0.0 -> strictly negative (-1.25 mm).
+    let d_dip = mesh
+        .band_signed_distance(Point3::new(0.0, 0.0, -1.25), Point3::new(10.0, 0.0, -1.25), 0.0, 20.0, 3.0, 0.0)
+        .expect("finite");
+    assert!((d_dip + 1.25).abs() < 0.01, "expected -1.25 mm, got {d_dip}");
+}
+
+#[test]
+fn changing_pose_and_c_axis_moves_are_marked_unjudged() {
+    let tris = box_tris(-10.0, 10.0, -10.0, 10.0, -10.0, 0.0);
+    let aabb = FixtureBox { min: Point3::new(-10.0, -10.0, -10.0), max: Point3::new(10.0, 10.0, 0.0) };
+    let mesh = FixtureMesh::build(&tris).expect("closed");
+    let tool = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 20.0, shank_radius: 3.0, shank_len: 20.0, holder_radius: 15.0, holder_len: 30.0 };
+    let stack = steel_stack(&tool, &HolderStack::cylinder(&tool), None);
+
+    // Move 0: upright (judged); Move 1: simultaneous pose tilt from +Z to tilted (unjudged);
+    // Move 2: C-axis rotary move (unjudged).
+    let m0 = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 10.0), Point3::new(5.0, 0.0, 10.0), Some(300.0));
+    let mut m1 = Move::new(MoveKind::Feed, Point3::new(5.0, 0.0, 10.0), Point3::new(10.0, 0.0, 10.0), Some(300.0));
+    m1.axis = Some([0.5, 0.0, 0.8660254]);
+    let mut m2 = Move::new(MoveKind::Feed, Point3::new(10.0, 0.0, 10.0), Point3::new(15.0, 0.0, 10.0), Some(300.0));
+    m2.axis = Some([0.5, 0.0, 0.8660254]);
+    m2.rotary = Some(45.0);
+    let path = Toolpath::new(vec![m0, m1, m2]);
+
+    let cl = path_clearance_to_fixture(&path, &stack, &aabb, Some(&mesh), false, None, 0.01).expect("some judged");
+    assert_eq!(cl.unjudged_moves, 2, "changing-pose and C-axis moves must be marked unjudged");
+}
+
+#[test]
+fn horizontal_pass_through_block_reports_exact_mid_segment_penetration() {
+    // Block at x in [-5, 5], y in [-5, 5], z in [-10, 0].
+    // Tool (radius 3 mm) runs horizontally from x = -50 to x = +50 at y = 6.5, z = -4.0.
+    // Endpoints are 45 mm away from the block, but mid-segment at x = 0 the cutter rim
+    // reaches y = 6.5 - 3.0 = 3.5 mm, penetrating 5.0 - 3.5 = 1.5 mm into the block's +Y face!
+    let tris = box_tris(-5.0, 5.0, -5.0, 5.0, -10.0, 0.0);
+    let mesh = FixtureMesh::build(&tris).expect("closed block");
+    let d = mesh
+        .band_signed_distance(Point3::new(-50.0, 6.5, -4.0), Point3::new(50.0, 6.5, -4.0), 0.0, 20.0, 3.0, 0.0)
+        .expect("finite");
+    assert!((d + 1.5).abs() < 0.01, "mid-segment penetration should be -1.5 mm, got {d}");
+}

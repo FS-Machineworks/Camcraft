@@ -6,9 +6,9 @@
 
 use serde_json::{json, Map, Value};
 
-use super::setup_tools::obj;
+use super::setup_tools::{cmd_err, obj};
 use super::tools::{opt_str, Tool};
-use crate::fixture_clearance::{self, DEFAULT_THRESHOLD_MM};
+use crate::fixture_clearance::{self, SetFixtureClearanceThreshold, DEFAULT_THRESHOLD_MM};
 use crate::script::{fnum, Env};
 use crate::setup;
 
@@ -63,7 +63,9 @@ fn set_fixture_clearance_threshold(env: &mut Env, a: &Map<String, Value>) -> Res
         return Err("\"threshold_mm\" is required (number in mm, or null to reset)".into());
     }
     let mm = opt_threshold(a)?;
-    let effective = fixture_clearance::set_threshold(&env.world, setup_name, mm)?;
+    let cmd = SetFixtureClearanceThreshold::new(&env.world, setup_name, mm).map_err(cmd_err)?;
+    env.history.execute(&env.world, cmd);
+    let effective = fixture_clearance::threshold_of(&env.world, setup_name);
     Ok(json!({
         "setup": setup_name,
         "threshold_mm": fnum(effective),

@@ -322,9 +322,13 @@ fn mcp_tools_catalog_and_roundtrip_work_end_to_end() {
     let empty = call("get_fixture_clearance", json!({}));
     assert_eq!(empty["status"], "not_checked");
 
-    // Set threshold via MCP and verify it takes effect.
+    // Set threshold via MCP and verify undo/redo restore it.
     let set = call("set_fixture_clearance_threshold", json!({ "threshold_mm": 0.75 }));
     assert!((set["threshold_mm"].as_f64().unwrap() - 0.75).abs() < 1e-6);
+    let _ = call("undo", json!({}));
+    assert_eq!(call("get_fixture_clearance", json!({}))["setups"][0]["threshold_mm"], json!(0.5));
+    let _ = call("redo", json!({}));
+    assert_eq!(call("get_fixture_clearance", json!({}))["setups"][0]["threshold_mm"], json!(0.75));
 
     // Build a simple stock + parallels + face op, generate, query clearance, and post.
     let _ = call("set_stock", json!({ "box": { "dx": 60.0, "dy": 50.8, "dz": 12.7 } }));

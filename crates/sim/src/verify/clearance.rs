@@ -146,7 +146,8 @@ pub fn path_clearance_to_fixture(
             continue;
         }
         let flat_c = |c: Option<f64>| c.is_none_or(|v| v == 0.0);
-        if !(flat_c(from_c) && flat_c(held_c)) && fixed && axis.is_some() {
+        // Fail closed on spindle C-axis moves (Prime Directive: never report a false pass).
+        if !(flat_c(from_c) && flat_c(held_c)) {
             unjudged_moves += 1;
             continue;
         }
@@ -159,18 +160,28 @@ pub fn path_clearance_to_fixture(
         let (ax_vec, rot_turn) = if up(from_axis) && up(held_axis) {
             ([0.0, 0.0, 1.0], None)
         } else {
-            let Some(a) = held_axis.or(from_axis).and_then(unit_axis) else {
+            let Some(a_from) = unit_axis(from_axis.unwrap_or([0.0, 0.0, 1.0])) else {
                 unjudged_moves += 1;
                 continue;
             };
+            let Some(a_to) = unit_axis(held_axis.unwrap_or([0.0, 0.0, 1.0])) else {
+                unjudged_moves += 1;
+                continue;
+            };
+            // Fail closed on simultaneous 5-axis changing-pose moves; fixed 3+2 stays judged.
+            let cos_turn = a_from[0] * a_to[0] + a_from[1] * a_to[1] + a_from[2] * a_to[2];
+            if !cos_turn.is_finite() || cos_turn < 1.0 - 1e-9 {
+                unjudged_moves += 1;
+                continue;
+            }
             if fixed && let Some(rot) = axis {
-                let Some(th) = upright_turn(rot, a) else {
+                let Some(th) = upright_turn(rot, a_to) else {
                     unjudged_moves += 1;
                     continue;
                 };
                 ([0.0, 0.0, 1.0], Some((rot, th)))
             } else {
-                (a, None)
+                (a_to, None)
             }
         };
 

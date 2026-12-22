@@ -268,6 +268,17 @@ impl FixtureMesh {
             }
             return Some((best - pad).max(0.0));
         }
+        // Strict-dip Z law for upright bands: flush Z contact on the top/bottom
+        // face of a closed fixture mesh is 0.0 clearance, not a collision.
+        if band.a == gjk::UP {
+            let root = &self.bvh.nodes[0];
+            let z_lo = band.p0[2].min(band.p1[2]) + band.lo;
+            let z_hi = band.p0[2].max(band.p1[2]) + band.hi;
+            let z_ov = (root.hi[2] - z_lo).min(z_hi - root.lo[2]);
+            if z_ov <= FIXTURE_HIT_TOL + self.pad {
+                return Some(0.0);
+            }
+        }
         Some(-self.penetration_depth(&band, &hit_tris, best, hit_limit))
     }
 
@@ -279,6 +290,8 @@ impl FixtureMesh {
                 depth = depth.max(self.surface_distance(pt));
             }
         };
+        let run = gjk::sub(band.p1, band.p0);
+        let run_sq = gjk::dot(run, run);
         for &ti in hit_tris {
             let Some(&[a, b, c]) = self.tris.get(ti) else { continue };
             let n = gjk::cross(gjk::sub(b, a), gjk::sub(c, a));
@@ -291,16 +304,17 @@ impl FixtureMesh {
             let da = gjk::dot(neg_n, band.a);
             let perp = gjk::sub(neg_n, gjk::scale(band.a, da));
             let pl = gjk::dot(perp, perp).sqrt();
-            let radial = if pl > 1e-12 && pl.is_finite() {
-                gjk::scale(perp, band.r / pl)
-            } else {
-                [0.0; 3]
-            };
-            for base in [band.p0, band.p1] {
-                for h in [band.lo, 0.5 * (band.lo + band.hi), band.hi] {
+            let radial = if pl > 1e-12 && pl.is_finite() { gjk::scale(perp, band.r / pl) } else { [0.0; 3] };
+            let cent = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0, (a[2] + b[2] + c[2]) / 3.0];
+            let t = if run_sq > 1e-24 { (gjk::dot(gjk::sub(cent, band.p0), run) / run_sq).clamp(0.0, 1.0) } else { 0.0 };
+            let seg_pt = gjk::add(band.p0, gjk::scale(run, t));
+            let h_proj = gjk::dot(gjk::sub(cent, seg_pt), band.a).clamp(band.lo, band.hi);
+            for base in [band.p0, band.p1, seg_pt] {
+                for h in [band.lo, h_proj, band.hi] {
                     let axis_pt = gjk::add(base, gjk::scale(band.a, h));
-                    sample(gjk::add(axis_pt, radial));
+                    sample(axis_pt);
                     sample(gjk::add(axis_pt, gjk::scale(radial, 0.5)));
+                    sample(gjk::add(axis_pt, radial));
                 }
             }
         }
