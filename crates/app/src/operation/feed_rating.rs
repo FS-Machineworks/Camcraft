@@ -43,19 +43,19 @@ const SLACK: f64 = 1e-6;
 /// not a positive, finite number (no rating to seed from or to judge
 /// against).
 ///
-/// #2724: the running feed follows the `running` material - the one the
-/// tool's operations share (`cutting_rows::running_with`, #8143: the
-/// setup stock's, else the document's) - so when `material` is that one, a
-/// running feed set below the row is the user's limit too: the lower of the
-/// two is the rating. An operation in a material that the running feed does
-/// not speak for is rated by that material's row alone.
+/// #2724: the running feed follows the `document` material (`ChangeTool`,
+/// `SetWorkMaterial`), so when `material` is that one, a running feed set
+/// below the row is the user's limit too: the lower of the two is the
+/// rating. A setup whose stock states another material is rated by that
+/// material's row alone - the running feed speaks for a different
+/// material there.
 #[must_use]
-pub fn rated_feed(tool: &Tool, material: Option<WorkMaterial>, running: Option<WorkMaterial>) -> Option<f64> {
+pub fn rated_feed(tool: &Tool, material: Option<WorkMaterial>, document: Option<WorkMaterial>) -> Option<f64> {
     let usable = |f: f64| (f.is_finite() && f > 0.0).then_some(f);
     let Some(row) = crate::cutting_rows::row_in(tool, material) else {
         return usable(tool.feed);
     };
-    let running = if material == running { usable(tool.feed) } else { None };
+    let running = if material == document { usable(tool.feed) } else { None };
     match (usable(row.feed), running) {
         (Some(r), Some(t)) => Some(r.min(t)),
         (r, t) => r.or(t),
@@ -66,10 +66,13 @@ pub fn rated_feed(tool: &Tool, material: Option<WorkMaterial>, running: Option<W
 /// ([`rated_feed`]): the Drill's cutting and plunge feed both take it; the
 /// Thread's edge feed takes it and its plunge feed is held to it. `true`
 /// when anything moved; every other kind is left alone.
-pub fn seed_into(params: &mut OpParams, tool: &Tool, material: Option<WorkMaterial>) -> bool {
-    // A new or retargeted op: the tool's running feed is read for the same
-    // material (the post clause judges a tool that runs in two materials).
-    let Some(rated) = rated_feed(tool, material, material) else {
+pub fn seed_into(
+    params: &mut OpParams,
+    tool: &Tool,
+    material: Option<WorkMaterial>,
+    document: Option<WorkMaterial>,
+) -> bool {
+    let Some(rated) = rated_feed(tool, material, document) else {
         return false;
     };
     let set = |field: &mut f64, v: f64| {
@@ -167,10 +170,11 @@ fn hole_ops(world: &World) -> Vec<HoleOp> {
 pub fn problems(world: &World) -> Vec<String> {
     let unit = units::of(world);
     let u = per_minute(unit);
+    let document = crate::cutting::material_of(world);
     hole_ops(world)
         .into_iter()
         .filter_map(|op| {
-            let rated = rated_feed(&op.tool, op.material, crate::cutting_rows::running_material(world, &op.tool_name))?;
+            let rated = rated_feed(&op.tool, op.material, document)?;
             let cache = model::toolpath_of(world, &op.entity);
             let feed = judged_feed(&op.tool, &op.params, cache.as_ref().map(|c| &c.path))?;
             (feed > rated + SLACK).then(|| {
@@ -199,12 +203,10 @@ pub const FEED_NOT_JUDGED: &str = "hole feed check did not judge";
 /// rating.
 #[must_use]
 pub fn not_judged(world: &World) -> Option<String> {
+    let document = crate::cutting::material_of(world);
     let ops: Vec<String> = hole_ops(world)
         .into_iter()
-        .filter(|op| {
-            let running = crate::cutting_rows::running_material(world, &op.tool_name);
-            !taps(&op.tool, &op.params) && rated_feed(&op.tool, op.material, running).is_none()
-        })
+        .filter(|op| !taps(&op.tool, &op.params) && rated_feed(&op.tool, op.material, document).is_none())
         .map(|op| format!("{} (tool {} states no finite feed above zero)", op.name, op.tool_name))
         .collect();
     (!ops.is_empty()).then(|| format!("{FEED_NOT_JUDGED}: {}", ops.join(", ")))

@@ -49,8 +49,6 @@ pub enum GateProblemKind {
     FeedRating,
     /// #5172: a spindle override on an operation whose feed follows the rpm.
     SyncedFeed,
-    /// #8143: one tool, run in materials that pick different spindle speeds.
-    SharedToolRows,
     /// #804: the retracted tool against what an A index sweeps.
     IndexSwing,
     /// #5455: a swing about a WCS origin that is not on the pivot.
@@ -77,13 +75,13 @@ pub enum GateProblemKind {
 
 impl GateProblemKind {
     /// Every kind, in the order of the gate's clauses.
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 29] = [
         Self::ModelFidelity, Self::MigrationReview, Self::Waterjet, Self::StockSim, Self::Plasma,
         Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
         Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
         Self::CarriedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
-        Self::SharedToolRows, Self::IndexSwing, Self::SwingPivot, Self::SwingStanding,
-        Self::Fixture, Self::CarriedFixture, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::PostServes,
+        Self::IndexSwing, Self::SwingPivot, Self::SwingStanding, Self::Fixture,
+        Self::CarriedFixture, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::PostServes,
         Self::SharedOffsetWord, Self::EmptyProgram,
     ];
 
@@ -109,7 +107,6 @@ impl GateProblemKind {
             Self::MachineLimits => "machine_limits",
             Self::FeedRating => "feed_rating",
             Self::SyncedFeed => "synced_feed",
-            Self::SharedToolRows => "shared_tool_rows",
             Self::IndexSwing => "index_swing",
             Self::SwingPivot => "swing_pivot",
             Self::SwingStanding => "swing_standing",

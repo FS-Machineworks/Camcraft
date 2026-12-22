@@ -194,7 +194,6 @@ pub mod hole_pattern_op;
 mod sketch_bounds;
 pub mod sketch_model;
 pub mod setup;
-pub mod shared_tool_rows;
 pub mod setup_offsets;
 // #326: the part's alignment per setup.
 pub mod setup_align;

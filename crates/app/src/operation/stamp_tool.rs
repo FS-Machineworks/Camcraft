@@ -16,7 +16,7 @@ use super::OpParams;
 
 /// Write the tool named `tool_name` into `h`. `None` when the tool is
 /// gone - an unresolvable digest is never equal to a stored one.
-pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut std::hash::DefaultHasher) -> Option<()> {
+pub(super) fn write(world: &World, tool_name: &str, setup: Option<&str>, params: &OpParams, h: &mut std::hash::DefaultHasher) -> Option<()> {
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     h.write(tool_name.as_bytes());
     h.write_u8(0xff);
@@ -89,7 +89,7 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
         // the law above keeps their stamps without a one-time churn.
         crate::tools::ToolKind::Tap => {
             w(h, tool.pitch);
-            w(h, tool.rpm);
+            w(h, crate::cutting_rows::rpm_in(world, setup, &tool)); // #8143: the setup's row speed
         }
         crate::tools::ToolKind::Groove => w(h, tool.width),
         // The electrode's Y size is its face (#541); a body electrode's

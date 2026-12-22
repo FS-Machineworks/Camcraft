@@ -91,7 +91,7 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             }
             // Vc and fz of this operation read the speed it runs at: its
             // own spindle speed when set (#5172), else the tool's.
-            let op_tool = camcraft_app::tools::Tool { rpm: op.spindle_rpm.unwrap_or(tool.rpm), ..tool.clone() };
+            let op_tool = camcraft_app::tools::Tool { rpm: op.spindle_rpm.unwrap_or_else(|| camcraft_app::cutting_rows::rpm_in(&state.world, op.setup.as_deref(), &tool)), ..tool.clone() };
             op_chip_load_rows(ui, state, &op_tool, u);
         }
     }
@@ -136,7 +136,7 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
                 })
                 .unwrap_or(0.0);
             let tool_now = model::find_by_name(&state.world, &tool_name).and_then(|t| model::tool_of(&state.world, &t));
-            let rpm_now = op.spindle_rpm.unwrap_or_else(|| tool_now.as_ref().map_or(0.0, |t| t.rpm));
+            let rpm_now = op.spindle_rpm.unwrap_or_else(|| tool_now.as_ref().map_or(0.0, |t| camcraft_app::cutting_rows::rpm_in(&state.world, op.setup.as_deref(), t)));
             // #5172: an operation that states its own spindle speed does not
             // write the shared tool, so a tool whose Vc still differs is not
             // a reason to offer Apply again. The feed and the rpm still have

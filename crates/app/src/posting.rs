@@ -59,7 +59,7 @@ pub use default_mch::{default_limits, default_machine, default_machine_checked, 
 mod spindle_rpm;
 #[path = "posting_belt_range.rs"]
 pub mod belt_range;
-pub use spindle_rpm::{SYNCED_FEED_REFUSAL, feed_depends_on_spindle, is_g97, posted_rpm, posted_rpm_for, spins_spindle};
+pub use spindle_rpm::{SYNCED_FEED_REFUSAL, feed_depends_on_spindle, is_g97, posted_rpm, posted_rpm_for, posted_rpm_in, spins_spindle};
 
 /// The registry entries that speak TURNING (M13.5): X as a diameter
 /// on one meridian, G18, G99, the face cycles. Everything else in
@@ -935,10 +935,10 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // The limit check (M2.3 D), each op against the machine its own
     // setup mounts (#388): one block per machine, the program's order.
     gate.add(K::MachineLimits, mounts::machine_problems(world));
-    gate.add(K::FeedRating, crate::operation::feed_rating::problems(world)); // #2598: a Drill or Thread op above its tool's stated feed.
-    // #5172: a spindle override on an op whose feed is tied to the tool's rpm; #8143: one tool, two materials' speeds.
+    // #2598: a Drill or Thread op feeding above its tool's stated feed.
+    gate.add(K::FeedRating, crate::operation::feed_rating::problems(world));
+    // #5172: a spindle override on an op whose feed is tied to the tool's rpm.
     gate.add(K::SyncedFeed, spindle_rpm::synced_feed_problems(world));
-    gate.add(K::SharedToolRows, crate::shared_tool_rows::problems(world));
     // #804: before a work-turning A indexes, the retracted tool tip
     // clears what the stock, parts and turning fixtures sweep about it.
     gate.add(K::IndexSwing, index_swing::index_swing_problems(world));
@@ -1260,7 +1260,7 @@ pub(crate) fn op_streams_through(
             }),
             _ => None,
         };
-        let rpm = posted_rpm_for(&op, &tool);
+        let rpm = posted_rpm_in(world, &op, &tool);
         // Commentary for the program (#257): kinds by their panel
         // labels, the setup by the resolution law (implicit members
         // name the first setup, as the setup sheet does).

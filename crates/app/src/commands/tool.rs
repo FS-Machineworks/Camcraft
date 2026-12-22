@@ -119,8 +119,8 @@ impl AddTool {
         // #2015: a stored Unknown row that only repeats the numbers is derived.
         camcraft_tools::cutting_rows::canonical(&mut tool);
         // #890: a tool entering a document with a stated material runs
-        // its row for that material (#8143: the active setup's, one undo step).
-        if let Some(seeded) = crate::cutting_rows::seeded_for(&tool, crate::cutting_rows::running_material(world, name)) {
+        // its row for that material (one undo step with the add).
+        if let Some(seeded) = crate::cutting_rows::seeded_for(&tool, crate::cutting::material_of(world)) {
             tool = seeded;
         }
         // #670: a torch stating a spindle speed is refused by name.
@@ -310,14 +310,14 @@ impl ChangeTool {
         if next.cutting != prev.cutting
             && next.rpm == prev.rpm
             && next.feed == prev.feed
-            && let Some(seeded) = crate::cutting_rows::seeded_for(&next, crate::cutting_rows::running_material(world, name))
+            && let Some(seeded) = crate::cutting_rows::seeded_for(&next, crate::cutting::material_of(world))
         {
             next = seeded;
         }
         // #2015: running numbers edited while the Unknown row is in
         // force carry that row with them.
         if follow {
-            crate::cutting_rows::follow_running(&prev, &mut next, crate::cutting_rows::running_material(world, name));
+            crate::cutting_rows::follow_running(&prev, &mut next, crate::cutting::material_of(world));
         }
         // #2015: the canonical form - a stored Unknown row that only
         // repeats the running numbers is derived again.

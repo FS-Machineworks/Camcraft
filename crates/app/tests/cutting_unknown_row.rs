@@ -209,16 +209,19 @@ fn the_row_is_picked_by_the_stock_then_the_document_then_unknown() {
     let mut p = pocket();
     cutting_rows::seed_feed_for_tool(&w, &mut p, &read(&w, "T"));
     assert!(matches!(p, OpParams::Pocket { feed: 410.0, stepdown: 1.5, stepover: 2.0, .. }), "{p:?}");
-    // #8143: the tool's spindle follows the material in force for the
-    // operations that use it - here the stock's steel, not the document's brass.
-    assert_eq!(read(&w, "T").rpm, 3100.0);
-    // A document change leaves a stock-stated setup's ops and tool alone.
+    // #8143: an operation runs the speed of its tool's row for the material
+    // in force on its setup: steel's, not the document's brass. The tool keeps
+    // the numbers it has.
+    let op_now = || model::find_by_name(&w, "Pocket1").and_then(|e| model::operation_of(&w, &e)).expect("op");
+    let rpm_of = |w: &World| camcraft_app::posting::posted_rpm_in(w, &op_now(), &read(w, "T"));
+    assert_eq!(rpm_of(&w), 3100.0);
+    // A document change leaves a stock-stated setup's ops and speed alone.
     h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::Plastics)).expect("plastics"));
     assert_eq!(numbers(&w, "Pocket1"), (410.0, 1.5, 2.0));
-    assert_eq!(read(&w, "T").rpm, 3100.0, "the stock's steel row still runs under a plastics document");
+    assert_eq!(rpm_of(&w), 3100.0, "the stock's steel row still runs under a plastics document");
     // Undo walks every step back.
     assert!(h.undo(&w) && h.undo(&w));
-    assert_eq!(read(&w, "T").rpm, 8200.0, "the document's brass row runs again");
+    assert_eq!(rpm_of(&w), 8200.0, "the document's brass row runs again");
     assert_eq!(numbers(&w, "Pocket1"), (950.0, 2.5, 2.0));
     assert_eq!(stock_material::in_force(&w, None), Some(WorkMaterial::Brass));
     assert!(h.undo(&w));

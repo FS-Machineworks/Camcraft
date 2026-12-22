@@ -49,21 +49,11 @@ impl SetWorkMaterial {
         let mut tools = Vec::new();
         let mut ops = Vec::new();
         let named = model::named_entities(world);
-        // #8143: a tool runs the row of the material its operations share
-        // (their setup stock's, else the document's - `next` after this edit).
-        let now = |s: Option<&str>| crate::stock_material::in_force(world, s);
-        let after = |s: Option<&str>| crate::stock_material::of_setup(world, s).or(next);
         for (name, e) in &named {
-            if let Some(t) = model::tool_of(world, e) {
-                let (was, will) = (
-                    cutting_rows::running_with(world, name, prev, &now),
-                    cutting_rows::running_with(world, name, next, &after),
-                );
-                if was.material != will.material
-                    && let Some(seeded) = cutting_rows::seeded_for(&t, will.material)
-                {
-                    tools.push(ChangeTool::seeding(world, name, seeded)?);
-                }
+            if let Some(t) = model::tool_of(world, e)
+                && let Some(seeded) = cutting_rows::seeded_for(&t, next)
+            {
+                tools.push(ChangeTool::seeding(world, name, seeded)?);
             }
         }
         for (name, e) in &named {
@@ -130,9 +120,16 @@ impl ApplyCuttingData {
         let mut params = op.params.clone();
         let mut next = tool.clone();
         let override_rpm = op.spindle_rpm.is_some();
-        let rpm_now = op.spindle_rpm.unwrap_or(tool.rpm);
+        // #8143: the speed the operation runs is its tool's row for the
+        // material in force on its setup; the suggestion lands in that row
+        // (the tool's own speed is the `Unknown` row's).
+        let rpm_now = op.spindle_rpm.unwrap_or_else(|| cutting_rows::rpm_in(world, op.setup.as_deref(), &tool));
         if !override_rpm {
-            next.rpm = s.rpm;
+            let material = crate::stock_material::in_force(world, op.setup.as_deref());
+            match next.cutting.iter_mut().find(|r| material.is_some() && r.material == material && !r.is_recipe()) {
+                Some(row) => row.rpm = s.rpm,
+                None => next.rpm = s.rpm,
+            }
         }
         let edit_params = if let Some(plan) = s.turning {
             // #891: a turning op takes the feed AND the plunge at the

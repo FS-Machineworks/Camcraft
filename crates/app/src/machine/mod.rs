@@ -200,7 +200,7 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // post's own answer (`posting::posted_rpm_for`), so a touch probe,
         // which is never spun, is not judged against the spindle range
         // (#565); every cutter is, by its own override or tool rpm (#5172).
-        let rpm = posting::posted_rpm_for(&op, &tool);
+        let rpm = posting::posted_rpm_in(world, &op, &tool);
         out.check_spindle(machine, Some(SourceLocation::Operation(name)), &op.tool, rpm);
         if let Some(msg) = turning_max_rpm_problem(name, &op, &tool, rpm) {
             say(&mut out, msg);

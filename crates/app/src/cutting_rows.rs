@@ -7,11 +7,10 @@
 //! #2015: the row in force is the one naming the material, else the
 //! tool's `Unknown` row. For an operation the material is its setup
 //! stock's, else the document's ([`crate::stock_material::in_force`]).
-//! #8143: the tool's running numbers follow that same material: the one
-//! the operations that use the tool share ([`running_with`]). A tool is
-//! one entity, shared by every setup; where its operations run in
-//! materials that pick different rows, the post refuses it by name
-//! (`shared_tool_rows`). A row's missing stepdown or stepover falls back
+//! #8143: the spindle speed an operation runs is read from that row too,
+//! per operation ([`rpm_in`]) - at the post, at generation (a tap's feed is
+//! pitch x that speed) and in the stamp; the tool's own `rpm` is the
+//! `Unknown` row's value. A row's missing stepdown or stepover falls back
 //! to the `Unknown` row's.
 //!
 //! Provenance: our own seam over `camcraft_tools::cutting_rows`.
@@ -49,45 +48,17 @@ pub fn row_of(world: &World, tool: &Tool) -> Option<CuttingRow> {
     row_in(tool, crate::stock_material::in_force(world, crate::setup::active(world).as_deref()))
 }
 
-/// The material the running numbers of tool `name` speak for (#8143).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Running {
-    pub material: Option<WorkMaterial>,
-    /// The tool's operations run in materials that differ: `material` is
-    /// then the document's, and the post judges the pair by name.
-    pub mixed: bool,
-}
-
-/// The material tool `name`'s operations share, each read through
-/// `of_setup` (a setup's material in force, or what it would be after an
-/// edit that has not landed). No operation: the active setup's, where one
-/// would land. Operations that differ: `document`, and `mixed`.
+/// #8143: the spindle speed an operation of `setup` runs `tool` at, from
+/// the tool's row for the material in force on that setup (the row naming
+/// it, else the `Unknown` row = the tool's own rpm). A row that states no
+/// usable speed leaves the tool's own. An operation's own spindle speed
+/// (`Operation::spindle_rpm`) is applied by the caller and wins over this.
 #[must_use]
-pub fn running_with(
-    world: &World,
-    name: &str,
-    document: Option<WorkMaterial>,
-    of_setup: &dyn Fn(Option<&str>) -> Option<WorkMaterial>,
-) -> Running {
-    let mut seen: Vec<Option<WorkMaterial>> = Vec::new();
-    for (_, e) in crate::model::named_entities(world) {
-        let Some(op) = crate::model::operation_of(world, &e) else { continue };
-        let m = (op.tool == name).then(|| of_setup(op.setup.as_deref()));
-        if let Some(m) = m.filter(|m| !seen.contains(m)) {
-            seen.push(m);
-        }
-    }
-    match seen.as_slice() {
-        [] => Running { material: of_setup(crate::setup::active(world).as_deref()), mixed: false },
-        [m] => Running { material: *m, mixed: false },
-        _ => Running { material: document, mixed: true },
-    }
-}
-
-/// [`running_with`] for the document as it stands.
-#[must_use]
-pub fn running_material(world: &World, name: &str) -> Option<WorkMaterial> {
-    running_with(world, name, cutting::material_of(world), &|s| crate::stock_material::in_force(world, s)).material
+pub fn rpm_in(world: &World, setup: Option<&str>, tool: &Tool) -> f64 {
+    row_in(tool, crate::stock_material::in_force(world, setup))
+        .map(|r| r.rpm)
+        .filter(|r| r.is_finite() && *r > 0.0)
+        .unwrap_or(tool.rpm)
 }
 
 /// The row that NAMES `material` (no `Unknown` fallback).
@@ -129,11 +100,12 @@ pub fn follow_running(prev: &Tool, next: &mut Tool, material: Option<WorkMateria
     if next.cutting != prev.cutting || (next.rpm == prev.rpm && next.feed == prev.feed) {
         return;
     }
-    if named_row(next, material).is_some() {
-        return;
-    }
     let (rpm, feed) = (next.rpm, next.feed);
-    if let Some(r) = next.cutting.iter_mut().find(|r| r.is_unknown()) {
+    // #8143: the speed an operation runs is its row's, so an edit of the
+    // running numbers moves the row in force - the one naming the material,
+    // else the `Unknown` row - or the edit would run nothing.
+    let named = named_row(next, material).is_some();
+    if let Some(r) = next.cutting.iter_mut().find(|r| !r.is_recipe() && if named { r.material == material } else { r.is_unknown() }) {
         r.rpm = rpm;
         r.feed = feed;
     }
@@ -215,18 +187,24 @@ fn seed_into(params: &mut OpParams, tool: &Tool, material: Option<WorkMaterial>)
 pub fn seed_feed_for_tool(world: &World, params: &mut OpParams, tool: &Tool) {
     let material = crate::stock_material::in_force(world, crate::setup::active(world).as_deref());
     seed_into(params, tool, material);
-    crate::operation::feed_rating::seed_into(params, tool, material);
+    crate::operation::feed_rating::seed_into(params, tool, material, cutting::material_of(world));
 }
 
 /// `params` with `tool` set in its place (`EditOperationLinks`): the
 /// rows' seed of [`reseeded_params`], then a Drill or Thread op's feed
-/// from the new tool's stated feed (#2598; its running feed follows the
-/// material in force, #8143). `None` when nothing moves.
+/// from the new tool's stated feed (#2598; `document` is the document's
+/// material, which the running feed follows, #2724). `None` when nothing
+/// moves.
 #[must_use]
-pub fn retargeted_params(params: &OpParams, tool: &Tool, material: Option<WorkMaterial>) -> Option<OpParams> {
+pub fn retargeted_params(
+    params: &OpParams,
+    tool: &Tool,
+    material: Option<WorkMaterial>,
+    document: Option<WorkMaterial>,
+) -> Option<OpParams> {
     let mut next = params.clone();
     let rows = seed_into(&mut next, tool, material);
-    let rated = crate::operation::feed_rating::seed_into(&mut next, tool, material);
+    let rated = crate::operation::feed_rating::seed_into(&mut next, tool, material, document);
     (rows || rated).then_some(next)
 }
 
