@@ -53,6 +53,7 @@ mod trochoid_air;
 mod trochoid_bore;
 mod trochoid_level;
 mod trochoid_loops;
+mod trochoid_reach;
 mod trochoid_slot;
 mod contour;
 mod contour_avoid;

@@ -1195,8 +1195,18 @@ along the slot. A Microlift return retraces the arc it just cut at a
 slightly higher Z. The cut advances in this sequence so each loop starts
 from material cleared by the preceding cut.
 
+**The longest forward step.** Between two loops a small cusp stays on the
+wall. The operation refuses a forward step whose cusps are higher than
+5.9 % of the tool diameter (0.59 mm for a 10 mm tool) and names the longest
+step that fits. A step of one tool radius always fits a straight slot. The
+default engagement limit of 90 degrees cuts a longer step short, so this
+refusal comes only with a raised limit or on a tight curve. A note names
+the cusp when a finishing contour is worth it.
+
 **Common refusals:** "the channel ... is too narrow for a ... tool to loop
 in - cut it as a plain Slot"; "a loop width of ... leaves the channel";
+"forward step ... mm leaves bands the tool cannot reach (at most ... mm for
+this tool and channel)";
 "a ... mm microlift would feed the return above the clearance plane ...
 use the Retract return to hop higher".
 
