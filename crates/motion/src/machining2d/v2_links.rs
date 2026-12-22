@@ -6,12 +6,12 @@
 use crate::approach::{Approach, Compensation};
 use crate::links::{Link, Links};
 
-/// The refusal text (after the operation's lead) of the first link setting
-/// that V2 does not honour. Each field is named, so a new field does not
-/// compile until its author decides.
 /// The refusal of an approach setting that is not its default.
 pub(super) const APPROACH_SETTINGS: &str = "does not plan the Lead in / Lead out approach settings (entry shape, lead-out, extensions, overlap, entry feeds) yet";
 
+/// The refusal text (after the operation's lead) of the first link setting
+/// that V2 does not honour. Each field is named, so a new field does not
+/// compile until its author decides.
 pub(super) fn supported_links(links: &Links) -> Result<(), &'static str> {
     let Links { transition, ramp_angle: _, helix_pitch: _, level, pass, max_stay_down: _, approach } = links;
     if approach.compensation != Compensation::Computer {

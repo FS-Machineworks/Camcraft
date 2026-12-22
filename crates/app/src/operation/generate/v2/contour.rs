@@ -162,7 +162,8 @@ fn walls(e: Extras<'_>, side: Side) -> Result<(Region, &[WallPass]), GenError> {
     if e.tilted {
         return Err(refuse("does not plan a 3+2 tilt yet: a tilted job plans a whole model, and V2 plans picked walls only"));
     }
-    if let Some(what) = common_refusal(e.floor_stock, e.tilted, e.sketch, e.boundary, e.avoid, e.flat_end_mill) {
+    // The tilt is refused above with the Contour's own text.
+    if let Some(what) = common_refusal(e.floor_stock, false, e.sketch, e.boundary, e.avoid, e.flat_end_mill) {
         return Err(refuse(what));
     }
     if e.finish {
