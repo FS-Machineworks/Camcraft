@@ -292,8 +292,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // heights read as radii about the rotation axis, so the
                 // axis stands above the pose trio it answers for.
                 rotary_stated_axis_editor(ui, stated_axis);
-                // #7342: the lean or the shift, never both (`rotary_flow_lean`).
-                super::rotary_flow_lean::shift_row(ui, u, lateral_shift, *lead_deg, *lag_deg);
+                // #8249: one choice - off, tilt or shift - never both (#7342).
+                let r = super::off_tip::Rows { lead: lead_deg, lag: lag_deg, max_tilt: Some(max_tilt_deg), shift: lateral_shift };
+                super::off_tip::rows(ui, u, "rf_offtip", r, None);
                 auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", (24.0 * tolerance.max(1e-9)).sqrt(), |ui, s| {
                     num(ui, u, s)
                 });
@@ -317,7 +318,6 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     };
                 }
                 hint(ui, "Lift: every pass retracts onto the link cylinder and steps over, as always. Spiral: the tool stays in the cut - on a full band (both edges closed loops within the stepover) one continuous spiral advances one stepover per revolution, entering on the first edge and leaving on the second; on an open pair one ramp on the band surface advances one stepover per lap, and where the surface cannot certify the crossing, the Lift hop stands. Spiral lap: the lap+link ramp kept selectable, even on a full band. Refused on a machine whose C travel is limited (no link to unwind the C at)");
-                super::rotary_flow_lean::lean_rows(ui, lead_deg, lag_deg, max_tilt_deg, *lateral_shift);
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
                 hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. The flow passes blend between the picked chains and the cusps between them stay within it");
                 hint(ui, "the guides: each side is the picked edge chains joined end to end - Side A, Side B on the Geometry tab; the whole picks of a side wrap the part, a partial side falls back to the band between the sides as picked (the notes say so)");

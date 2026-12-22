@@ -127,11 +127,13 @@ fn live(state: &State) -> OpParams {
 fn the_guided_passes_tab_draws_its_rows_and_says_the_guides_steer() {
     let mut h = page(opened_guided());
     h.run();
-    for label in ["Stated rotation axis", "Lateral shift", "Stepover", "Cusp height", "Axial window"] {
+    for label in ["Stated rotation axis", super::super::off_tip::ROW, "Stepover", "Cusp height", "Axial window"] {
         h.get_by_role_and_label(Role::Label, label);
     }
-    // The pose is radial on this kind: no lead or side tilt rows to set.
+    // The pose is radial on this kind: no lead or side tilt rows to set,
+    // and the seed's shift is 0, so the choice reads Off (#8249).
     assert!(h.query_by_label("Tool lead angle").is_none(), "no lead row");
+    assert!(h.query_by_label("Lateral shift").is_none(), "Off: no shift row");
     assert!(h.query_by_label("Link style").is_none(), "Lift links only");
     h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
     h.hover_at(h.get_by_role_and_label(Role::Label, "Cusp height").rect().center());
@@ -300,6 +302,40 @@ fn a_stated_lead_shows_the_lead_and_lag_rows() {
     h.run();
     h.get_by_role_and_label(Role::Label, "Tool lead angle");
     h.get_by_role_and_label(Role::Label, "Side tilt angle");
+}
+
+/// #8249: the same choice as Rotary Flow's, Tilt held off with its
+/// reason; Shift opens the Lateral shift row and writes nothing.
+#[test]
+fn the_guided_choice_holds_tilt_off_and_shift_opens_its_row() {
+    use super::super::off_tip::{GUIDED_NO_TILT, Method, ROW, SHIFT_LINE};
+    use egui_kittest::kittest::NodeT;
+    let mut h = page(opened_guided());
+    h.run();
+    let shown = |h: &Harness<'static, State>| {
+        h.get_by(|n| n.role() == Role::ComboBox && n.label().as_deref() == Some(ROW)).value().unwrap_or_default()
+    };
+    assert_eq!(shown(&h), "Off");
+    h.get_by(|n| n.role() == Role::ComboBox && n.label().as_deref() == Some(ROW)).click();
+    h.run_steps(2);
+    let tilt = h.get_by_label(Method::Tilt.words());
+    assert!(tilt.accesskit_node().is_disabled(), "Tilt cannot be picked on Rotary Guided");
+    h.get_by_label(Method::Shift.words()).click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Label, "Lateral shift");
+    assert!(h.query_by_label_contains(SHIFT_LINE).is_some(), "the shift's line");
+    let OpParams::RotaryGuided { lateral_shift, lead_deg, .. } = &h.state().op_ui.params else { panic!("guided") };
+    assert_eq!((*lateral_shift, *lead_deg), (0.0, 0.0), "the pick writes nothing");
+    // A lead stated by a project shows as Tilt, with the reason and the rows to clear it.
+    let mut state = opened_guided();
+    if let OpParams::RotaryGuided { lead_deg, .. } = &mut state.op_ui.params {
+        *lead_deg = 5.0;
+    }
+    let mut h = page(state);
+    h.run();
+    assert_eq!(shown(&h), Method::Tilt.words());
+    assert!(h.query_by_label_contains(GUIDED_NO_TILT).is_some(), "the reason line");
+    assert!(h.query_by_label("Max tilt").is_none(), "no max tilt on this kind");
 }
 
 /// #6463 evidence for the PR body: the properties panel on the Geometry
