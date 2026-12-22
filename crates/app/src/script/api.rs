@@ -24,21 +24,21 @@ use std::path::{Path, PathBuf};
 /// the run owns that law here exactly as the app's menu does.
 pub(crate) fn v_load(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     let path = PathBuf::from(arg_str(&args, 0, "a project path")?);
-    // Load in isolation: refusal leaves the current document and its undo/redo intact.
-    let world = crate::world::new_world();
-    // #3608: stamped before the read, so a write during the load refuses the next save.
-    let stamp = crate::project::DiskStamp::of(&path);
-    let notes = crate::project::load_noted(&world, &path).map_err(|e| e.to_string())?;
-    env.session.replace(world, Some(path.clone()), stamp);
-    // #6629: the old world and history are gone; no kept answer names their meshes.
-    crate::world::forget_closed_document();
+    // #6881: the app's one open; a refused read leaves the document and its undo/redo intact.
+    let loaded = crate::project::load_document_path(&path).map_err(|e| e.to_string())?;
+    let notes = loaded.notes().to_vec();
+    crate::project::install_document(slots(env), loaded);
     env.posted = None;
-    env.doc_read_only = false;
     let mut out = json!({ "path": path.display().to_string(), "operations": ops_view(env) });
     if !notes.is_empty() {
         out["notes"] = json!(notes);
     }
     Ok(out)
+}
+
+/// The run's document, lent to the app's open and save (#6881).
+fn slots(env: &mut Env) -> crate::project::DocumentSlots<'_> {
+    env.session.document_slots(&mut env.doc_read_only)
 }
 
 /// `cam.save(path?, options?)` - write the document. With no path this saves
@@ -55,19 +55,12 @@ pub(crate) fn v_save(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
         Some(p) => PathBuf::from(p),
         None => env.session.path().map(Path::to_path_buf).ok_or("no document was loaded to save over - pass a path")?,
     };
-    crate::project::refuse_read_only_save(env.session.path(), env.doc_read_only, &path)?;
-    super::save_guard::check(env.session.stamp(), &path, args.get(1))?;
-    // #3691: a save into another folder keeps relative model links on
-    // their files (one history step, undone when the save fails).
-    let doc_path = env.session.path().map(Path::to_path_buf);
-    let (world, history) = env.session.parts();
-    let (saved, _) = crate::commands::model_link_rebase::save_rebased(world, history, doc_path.as_deref(), &path, |w| {
-        crate::project::save(w, &path)
-    });
-    saved.map_err(|e| e.to_string())?;
-    env.session.set_stamp(crate::project::DiskStamp::of(&path));
-    env.session.set_path(Some(path.clone()));
-    env.doc_read_only = false;
+    let overwrite = super::save_guard::overwrite(args.get(1))?;
+    // #6881: the app's one save; a script or an agent words the changed-on-disk refusal with its override.
+    crate::project::save_document(slots(env), &path, overwrite).map_err(|e| match e {
+        crate::project::SaveError::ChangedOnDisk(_) => super::save_guard::changed_refusal(&path),
+        e => e.to_string(),
+    })?;
     Ok(json!({ "path": path.display().to_string() }))
 }
 
@@ -95,7 +88,7 @@ pub(crate) fn v_import(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
         Some(u) => Some(crate::units::Unit::parse(&u).ok_or_else(|| format!("the length unit must be \"mm\" or \"in\", got \"{u}\""))?),
     };
     let imp = ImportModel::within_in(&path, budget, units).map_err(|e| e.to_string())?;
-    let notes = imp.notes.clone();
+    let notes = imp.notes().to_vec();
     let landed =
         super::model_import::land(env, &path, imp, given_name.as_deref())?;
     let entity = model::find_by_name(env.session.world(), &landed.name);
@@ -151,15 +144,15 @@ pub(crate) fn export_tools(
     explicit_format: Option<crate::tool_table::ToolTableFormat>,
     explicit_unit: Option<crate::units::Unit>,
 ) -> Result<Value, String> {
-    let (format, text) =
-        crate::tool_table::export_for_path(env.session.world(), path, explicit_format, explicit_unit)?;
+    let out = crate::tool_table::export_for_path(env.session.world(), path, explicit_format, explicit_unit)?;
     let count = model::named_entities(env.session.world())
         .iter()
         .filter(|(_, e)| model::tool_of(env.session.world(), e).is_some())
         .count();
-    std::fs::write(path, text)
+    std::fs::write(path, out.text)
         .map_err(|e| format!("tool library not written to {}: {e}", path.display()))?;
-    Ok(json!({ "path": path.display().to_string(), "tools": count, "format": format.label() }))
+    // #8035: each tool the file states less of than the document holds.
+    Ok(json!({ "path": path.display().to_string(), "tools": count, "format": out.format.label(), "warnings": out.warnings }))
 }
 
 /// `cam.importTools(path, mode?, holders?, format?, units?)` - read a

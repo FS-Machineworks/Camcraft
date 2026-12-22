@@ -11,10 +11,11 @@ use flecs_ecs::prelude::World;
 
 pub use crate::commands::Revision;
 use crate::commands::{Command, History};
-use crate::project::DiskStamp;
+use crate::project::{DiskStamp, DocumentSlots};
 
 /// One open document. The world is replaced only through
-/// [`Session::replace`] or [`Session::reset`], which start a new revision,
+/// [`Session::replace`], [`Session::reset`] or the Open of
+/// [`Session::document_slots`], which start a new revision,
 /// so the revision is true for each change that goes through the session.
 /// Each change of the history moves the revision too (see [`Revision`]).
 pub struct Session {
@@ -153,6 +154,21 @@ impl Session {
         self.history.clear();
         self.path = path;
         self.stamp = stamp;
+    }
+
+    /// The document lent to the app's one Open and Save (#6881):
+    /// [`crate::project::install_document`] puts a loaded world in place and
+    /// clears the history, so the revision moves; [`crate::project::save_document`]
+    /// changes content only through the history (a model-link rebase), so the
+    /// revision stays true. `read_only` is the front end's own mark (#3609).
+    pub(crate) fn document_slots<'a>(&'a mut self, read_only: &'a mut bool) -> DocumentSlots<'a> {
+        DocumentSlots {
+            world: &mut self.world,
+            history: &mut self.history,
+            path: &mut self.path,
+            read_only,
+            stamp: &mut self.stamp,
+        }
     }
 
     /// Start a new blank document with no file. The revision moves.

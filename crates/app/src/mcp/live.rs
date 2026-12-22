@@ -308,9 +308,15 @@ pub fn answer_live_with(
         bg: None,
         gate: None,
     };
+    let saved = server.env.session.history().saved_point();
     let reply = server.handle_line(line);
-    let (_, lent, _, doc_stamp) = server.env.session.into_parts();
+    let (_, lent, path, doc_stamp) = server.env.session.into_parts();
     *history = lent;
+    // #6881 review: the window keeps its own file. A save to another file is
+    // a copy for the window, so its unsaved changes stay unsaved (#107).
+    if path.as_deref() != doc_path {
+        history.restore_saved_point(saved);
+    }
     LiveAnswer { reply, tool, doc_stamp }
 }
 
