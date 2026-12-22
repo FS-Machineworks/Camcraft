@@ -19,7 +19,7 @@ impl Refusal {
             let labels: Vec<String> = p.ops.iter().map(|key| label(world, key)).collect();
             gate_finding_of(p.kind.map(GateProblemKind::name), &p.text, &labels)
         });
-        gate.chain(self.findings.iter().map(|w| warning_json(world, w))).collect()
+        gate.chain(self.findings.iter().chain(&self.beside).map(|w| warning_json(world, w))).collect()
     }
 }
 

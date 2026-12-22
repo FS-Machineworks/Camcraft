@@ -138,7 +138,7 @@ fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, O
         for record in records {
             if let cnc::Record::Warn { text, info } = record {
                 let reason = format!("Agie Wire EDM post blocked - {op_name}: {text}");
-                return Err(Refusal { reason, findings: vec![PostWarning { text, info }], ..Refusal::default() });
+                return Err(Refusal { reason, beside: vec![PostWarning { text, info }], ..Refusal::default() });
             }
         }
     }

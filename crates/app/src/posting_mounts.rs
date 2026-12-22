@@ -263,8 +263,7 @@ pub(super) fn post_mounts_with(
         let posted = match explicit {
             None if !write => super::refusal::post_setup_unwritten(world)?,
             None => super::refusal::post_setup(world, out_path, extra)?,
-            Some((Some(post), c)) => super::post_script_as(world, out_path, c, Some(&super::post_ref_label(post)), Some(post), extra)?,
-            Some((None, c)) => super::post_script_as(world, out_path, c, None, None, extra)?,
+            Some((post, c)) => super::post_script_as(world, out_path, c, post.map(super::post_ref_label).as_deref(), post, extra)?,
         };
         let mount = mounts.into_iter().next().unwrap_or_else(|| active(world));
         return Ok(vec![PostedMount { path: out_path.to_path_buf(), mount, posted }]);

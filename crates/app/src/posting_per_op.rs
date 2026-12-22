@@ -180,14 +180,8 @@ pub(super) fn per_op_for_post(
     cps: &str,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedFile>, Refusal> {
-    post_per_op_with(
-        world,
-        (dir, PerOpMode::Write),
-        program,
-        ScriptPost::Explicit(post),
-        extra,
-        |_| Some((Some(super::post_ref_label(post)), cps.to_owned())),
-    )
+    let script = |_: &str| Some((Some(super::post_ref_label(post)), cps.to_owned()));
+    post_per_op_with(world, (dir, PerOpMode::Write), program, ScriptPost::Explicit(post), extra, script)
 }
 
 /// The per-op post with each op's script chosen by its effective setup
@@ -214,8 +208,10 @@ fn post_per_op_with(
     // #3012: a by-part pattern folder posts an operation in several
     // sections; one file per operation cannot hold that order.
     if let Some((dup, _)) = streams.iter().enumerate().find_map(|(i, (n, _))| streams[..i].iter().find(|(m, _)| m == n)) {
-        let why = "a by-part pattern folder posts it once per copy - post one program, or set the folder to by tool";
-        return Err(format!("{dup}: {why}").into());
+        return Err(format!(
+            "{dup}: a by-part pattern folder posts it once per copy - post one program, or set the folder to by tool"
+        )
+        .into());
     }
     // Each op's setup and script, resolved once - and the lathe door
     // (#1190) before anything else is judged: a turning dialect opens

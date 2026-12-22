@@ -458,7 +458,7 @@ pub fn program_options_for_script(
             overrides.insert(k.clone(), v.clone());
         }
     }
-    crate::operation::exact_ride::posted(world, cps, options::merge_post_options(&schema, &host, &overrides)?, setup)
+    crate::rest::ahead::posted(world, cps, options::merge_post_options(&schema, &host, &overrides)?, setup)
 }
 
 /// Convert a JSON `{ key: scalar }` map into post script overrides (#258).
@@ -548,12 +548,11 @@ pub use sim_clause_impl::{sim_clause, SimClause, NOT_JUDGED};
 
 // #5859 I2: the kinds of the gate's problems and of a post's warnings, next to the gate's report.
 #[path = "posting_gate_kind.rs"] mod gate_kind;
-pub use gate_kind::{gate_finding, GateProblemKind, GateReport, PostWarningKind};
-pub(crate) use gate_kind::{gate_finding_of, warning_finding};
-// #5859 I4: a refusal with its findings.
-#[path = "posting_refusal.rs"] pub mod refusal;
-#[path = "posting_refusal_json.rs"] mod refusal_json;
-pub use refusal::Refusal; pub(crate) use refusal_json::warning_json;
+// #5859 I3: a refusal with the findings that made it.
+#[path = "posting_refusal.rs"]
+pub mod refusal;
+pub use refusal::Refusal; #[path = "posting_refusal_json.rs"] mod refusal_json; pub(crate) use refusal_json::warning_json; // I4: its JSON.
+pub use gate_kind::{gate_finding, GateProblemKind, GateReport, PostWarningKind}; pub(crate) use gate_kind::{gate_finding_of, warning_finding};
 
 /// Post every operation of the document, in tree order, to one NC
 /// file. Every refusal names its reason; nothing partial is ever
