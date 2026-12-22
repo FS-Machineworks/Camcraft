@@ -204,3 +204,45 @@ fn a_mirror_is_refused_at_any_angle() {
     }
     assert_eq!(TiltTurn::from_matrix(flip_x(about_x(D30)), [0.0; 3]).expect_err("a mirror"), MIRROR);
 }
+
+/// An upright bar D20 x 20 under a compound turn (25 degrees about X,
+/// then 10 about Y): a vertical line's plan runs across both old axes, so
+/// its way in and out through the round wall is the line-circle
+/// quadratic, checked against the one worked out here.
+#[test]
+fn a_line_slanted_across_both_axes_reads_the_bar_wall() {
+    use super::super::carry_history::History;
+    let (sy, cy) = 10f64.to_radians().sin_cos();
+    let y = [[cy, 0.0, sy], [0.0, 1.0, 0.0], [-sy, 0.0, cy]];
+    let x = about_x(25f64.to_radians());
+    let r: [[f64; 3]; 3] = [0, 1, 2].map(|i| [0, 1, 2].map(|j| (0..3).map(|k| y[i][k] * x[k][j]).sum()));
+    let t = [1.0, -2.0, 0.5];
+    let mut h = History::block(-10.0, -10.0, 10.0, 10.0, 20.0, 1.0);
+    h.lo.z = 0.0;
+    h.cylinder = Some((0.0, 0.0, 10.0));
+    let h = h.turned(Frame::tilted(&tilt(r, t)));
+    let mut crossed = 0;
+    for (px, py) in [(3.0, 4.0), (0.0, -5.0), (6.0, 12.0), (9.0, 2.0), (-7.0, 6.0), (2.0, 9.5)] {
+        let (a, d) = line_back(r, t, px, py);
+        assert!(d[0].abs() > 0.1 && d[1].abs() > 0.1, "the line runs across both axes: {d:?}");
+        let (qa, qb, qc) = (d[0] * d[0] + d[1] * d[1], 2.0 * (a[0] * d[0] + a[1] * d[1]), a[0] * a[0] + a[1] * a[1] - 100.0);
+        let disc = qb * qb - 4.0 * qa * qc;
+        let wall = (disc >= 0.0).then(|| ((-qb - disc.sqrt()) / (2.0 * qa), (-qb + disc.sqrt()) / (2.0 * qa)));
+        // The block's slab along the line, by hand.
+        let (mut enter, mut exit) = (f64::NEG_INFINITY, f64::INFINITY);
+        for (i, (lo, hi)) in [(-10.0, 10.0), (-10.0, 10.0), (0.0, 20.0)].into_iter().enumerate() {
+            let (u, v) = ((lo - a[i]) / d[i], (hi - a[i]) / d[i]);
+            enter = enter.max(u.min(v));
+            exit = exit.min(u.max(v));
+        }
+        let want: Vec<(f64, f64)> = match wall {
+            Some(w) if w.0.max(enter) < w.1.min(exit) => vec![(w.0.max(enter), w.1.min(exit))],
+            _ => Vec::new(),
+        };
+        crossed += usize::from(want.first().is_some_and(|s| s.0 > enter + 1e-6 || s.1 < exit - 1e-6));
+        let got = h.spans(px, py).expect("read");
+        let close = got.len() == want.len() && got.iter().zip(&want).all(|(g, w)| (g.0 - w.0).abs() <= 1e-9 && (g.1 - w.1).abs() <= 1e-9);
+        assert!(close, "({px}, {py}) reads {got:?}, the bar holds {want:?}");
+    }
+    assert!(crossed >= 2, "{crossed} lines pass through the round wall");
+}
