@@ -89,7 +89,7 @@ use flecs_ecs::prelude::World;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::cl::{ArcPlane, Cycle, CycleKind, Move, MoveKind, Toolpath, lattice};
-use crate::drilling::{CrossHole, CycleChoice, Hole};
+use crate::drilling::{CrossHole, Hole};
 use crate::geo2d::Point2;
 use crate::geometry::{IDENTITY_Q, Point3, Triangle};
 use crate::machining2d::{Lead, PocketStrategy, Side};
@@ -97,7 +97,7 @@ use crate::machining3d::Entry3D;
 use crate::model;
 use crate::operation::{FeatureSel, GenStamp, GeoSel, OpParams, SrcRef};
 use crate::schema::{
-    FixtureDef, Location, Operation, OperationMeta, STOCK_NAME, SetupDef, StockDef, ToolDef,
+    FixtureDef, Location, Operation, OperationMeta, STOCK_NAME, SetupDef, ToolDef,
     Toolpath as ToolpathCache, LEGACY_WCS_NAMES, Wcs,
 };
 use crate::stock::{self, StockShape};
@@ -121,6 +121,11 @@ pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
 // #7127: the manual-load tool step (v102).
 mod manual_load_version;
 pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
+mod max_chip_load_version;
+pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
+// #7882: the contour tab position step (v104).
+mod contour_tab_version;
+pub use contour_tab_version::CONTOUR_TAB_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;
@@ -165,7 +170,10 @@ pub use break_dto::EdgeBreakDto;
 // #416: the threading infeed plan's file mirror.
 mod thread_infeed_dto;
 pub use thread_infeed_dto::{DepthScheduleDto, InfeedMethodDto, ThreadInfeedDto};
-pub use thread_dto::{PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadPassesDto};
+pub use thread_dto::{
+    PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadInsertDto, ThreadPassesDto, ThreadSideDto,
+    ThreadSpecDto,
+};
 mod touch_dto;
 pub use touch_dto::ProbeTouchDto;
 mod params_impl;
@@ -179,6 +187,8 @@ pub use probe_dto::*;
 mod plasma_dto;
 mod plasma_leads_dto;
 mod plasma_rules_dto;
+// #5052: the waterjet and laser profiles' path rule keys.
+mod sheet_rules_dto;
 // #890: a tool's cutting data per workpiece material.
 mod cutting_rows_dto;
 pub use cutting_rows_dto::{CuttingRowDto, MaterialWord, StockMaterialWord};
@@ -236,6 +246,12 @@ pub use read_only::refuse_read_only_save;
 // #3608: the project file's size and modification time, for the overwrite guard of a save.
 mod disk_stamp;
 pub use disk_stamp::DiskStamp;
+// #6881: the one Open and Save sequence of the window, MCP, scripts and the CLI.
+mod document_io;
+pub use document_io::{
+    DocumentSlots, LoadedDocument, SaveError, Saved, install_document, load_document_path, load_document_text,
+    save_document,
+};
 mod json;
 pub use json::*;
 // #3645: the component table and the tool stacks on file.
@@ -247,6 +263,8 @@ pub(crate) use content_hash::content_hash_with_facts;
 mod assembly_wire;
 pub use assembly_wire::{assembly_from_dto, assembly_to_dto, stack_from_dto, LinkDto, MountDto};
 mod apply;
+mod stock_apply;
+mod refuse_before_land;
 mod feed_start_settle;
 mod fidelity_migrate;
 mod pocket_adaptive_migrate;
@@ -289,7 +307,9 @@ mod shared_geometry_dto;
 mod pattern_dto;
 // #4480: the stored failure record of an operation.
 mod failure_dto;
-pub use failure_dto::FailureDto;
+pub use failure_dto::{field_ok, FailureDto, FIELD_MAX};
+mod probe_results_dto;
+pub use probe_results_dto::ProbeResultsDto;
 pub use model_group_dto::ModelGroupDto;
 pub use shared_geometry_dto::{SharedGeometryDto, SHARED_GEOMETRY_PROJECT_VERSION};
 pub use program_entry_dto::ProgramEntryDto;

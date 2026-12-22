@@ -83,6 +83,9 @@ pub const BUILTINS: &[(&str, AssetFile)] = &[
     // #2700: the G-EDM 2-axis wire post for G-RBLv3 (Grbl-family words,
     // spark power set at the controller); not verified on a control.
     ("G-EDM Wire EDM", AssetFile("g-edm.cps")),
+    // #7518: the Brother HS series wire dialect (HS-70A first), from Brother's
+    // HS-70A, HS-50A and HS-300 manuals; not verified on a control.
+    ("Brother HS Wire EDM", AssetFile("brother-hs-wire.cps")),
     // #542: the generic ISO-style sinker post; every EDM code is the
     // machine's `edm.codes` (#290 D5). It serves sinker EDMs only.
     ("Sinker EDM (ISO)", AssetFile("sinker-iso.cps")),
@@ -140,10 +143,9 @@ pub const MACHINES: &[(&str, AssetFile)] = &[
     ("LinuxCNC 4-axis", AssetFile("linuxcnc-4axis.mch")),
     // #3244: Mikron WF3 DCM 3-axis mill (LinuxCNC EtherCAT retrofit; paulsvc/linuxcnc-mill2-config).
     ("Mikron WF3 DCM (LinuxCNC)", AssetFile("mikron-wf3-dcm-linuxcnc.mch")),
-    // #2481: a generic Grbl 1.1 router / mill; pairs with the "Grbl 1.1" post.
-    ("Grbl 3-axis", AssetFile("grbl-3axis.mch")),
-    // #3192: a generic 3040 hobby router (typical values, the owner confirms them); pairs with the "FluidNC" post.
-    ("3040 router (FluidNC)", AssetFile("fluidnc-3040.mch")),
+    ("Grbl 3-axis", AssetFile("grbl-3axis.mch")), // #2481: a generic Grbl 1.1 router / mill; pairs with the "Grbl 1.1" post.
+    ("Grbl 4-axis", AssetFile("grbl-4axis.mch")), // #8076: the same with an A about X (an EXAMPLE template).
+    ("3040 router (FluidNC)", AssetFile("fluidnc-3040.mch")), // #3192: a generic 3040 hobby router (typical values, the owner confirms them); pairs with the "FluidNC" post.
     // #620: the PathPilot routers, each from its own manual / spec sheet
     // (the plain xsTECH from its spec sheet and knowledge base: no manual).
     ("Tormach 24R", AssetFile("tormach-24r.mch")),
@@ -214,6 +216,9 @@ pub const MACHINES: &[(&str, AssetFile)] = &[
     // #2701: the G-EDM DIY wire template; no travel, guide height or
     // condition invented (assets/machines/AGENTS.md); names the G-EDM post.
     ("G-EDM Wire EDM (template)", AssetFile("g-edm.mch")),
+    // #7518: the Brother HS-70A; no travel invented (the manuals state none),
+    // example conditions marked EXAMPLE; names the Brother HS post.
+    ("Brother HS-70A", AssetFile("brother-hs70a.mch")),
     // #1970: an XYZAC table-table trunnion for the Mach4 post; every
     // number is invented and the file says EXAMPLE.
     ("AC trunnion 5-axis (Mach4, example)", AssetFile("ac-trunnion-mach4.mch")),
@@ -428,6 +433,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("posts", "sodick-wire.cps") => Some(include_str!("../../../assets/posts/sodick-wire.cps")),
         ("posts", "sodick-ln2w.cps") => Some(include_str!("../../../assets/posts/sodick-ln2w.cps")),
         ("posts", "g-edm.cps") => Some(include_str!("../../../assets/posts/g-edm.cps")),
+        ("posts", "brother-hs-wire.cps") => Some(include_str!("../../../assets/posts/brother-hs-wire.cps")),
         ("posts", "sinker-iso.cps") => Some(include_str!("../../../assets/posts/sinker-iso.cps")),
         ("posts", "grbl-laser.cps") => Some(include_str!("../../../assets/posts/grbl-laser.cps")),
         ("machines", "vmc.mch") => Some(include_str!("../../../assets/machines/vmc.mch")),
@@ -457,6 +463,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("machines", "linuxcnc-3axis.mch") => Some(include_str!("../../../assets/machines/linuxcnc-3axis.mch")),
         ("machines", "linuxcnc-4axis.mch") => Some(include_str!("../../../assets/machines/linuxcnc-4axis.mch")),
         ("machines", "mikron-wf3-dcm-linuxcnc.mch") => Some(include_str!("../../../assets/machines/mikron-wf3-dcm-linuxcnc.mch")),
+        ("machines", "grbl-4axis.mch") => Some(include_str!("../../../assets/machines/grbl-4axis.mch")),
         ("machines", "grbl-3axis.mch") => Some(include_str!("../../../assets/machines/grbl-3axis.mch")),
         ("machines", "fluidnc-3040.mch") => Some(include_str!("../../../assets/machines/fluidnc-3040.mch")),
         ("machines", "ooznest-workbee-1000x1500.mch") => Some(include_str!("../../../assets/machines/ooznest-workbee-1000x1500.mch")),
@@ -498,6 +505,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("machines", "sodick-aq600l.mch") => Some(include_str!("../../../assets/machines/sodick-aq600l.mch")),
         ("machines", "agiecut-classic-2s.mch") => Some(include_str!("../../../assets/machines/agiecut-classic-2s.mch")),
         ("machines", "g-edm.mch") => Some(include_str!("../../../assets/machines/g-edm.mch")),
+        ("machines", "brother-hs70a.mch") => Some(include_str!("../../../assets/machines/brother-hs70a.mch")),
         ("machines", "ac-trunnion-mach4.mch") => Some(include_str!("../../../assets/machines/ac-trunnion-mach4.mch")),
         ("machines", "grbl-laser.mch") => Some(include_str!("../../../assets/machines/grbl-laser.mch")),
         ("machines", "3axis-vmc.mch") => Some(include_str!("../../../assets/machines/3axis-vmc.mch")),

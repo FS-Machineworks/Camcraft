@@ -1,6 +1,7 @@
-//! Intervals along one ray of the exact read (#1805): a cylinder's span,
-//! a span cut to a bound, spans joined, and a span taken away.
-//! Provenance: our own interval arithmetic.
+//! Interval arithmetic on the spans an exact carried read keeps (#1805):
+//! a cylinder's span along one ray (upright, level or slanted, #5435),
+//! and clip, join and subtract `(lo, hi)` intervals along it.
+//! Provenance: plain interval subtraction; the line-cylinder quadratic.
 
 use super::carry_exact::Frame;
 use super::carry_history::Span;
