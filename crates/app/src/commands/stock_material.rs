@@ -53,7 +53,8 @@ impl SetStockMaterial {
             let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else {
                 continue;
             };
-            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, material) {
+            let prev_in_force = stock_material::in_force(world, op.setup.as_deref());
+            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, prev_in_force, material) {
                 ops.push(EditOperationParams::new(world, &name, params)?);
             }
         }

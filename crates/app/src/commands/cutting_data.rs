@@ -64,7 +64,8 @@ impl SetWorkMaterial {
             // #2015: a setup whose stock states its own material keeps
             // that material's row; the rest take the new document one.
             let material = crate::stock_material::of_setup(world, op.setup.as_deref()).or(next);
-            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, material) {
+            let prev_in_force = crate::stock_material::in_force(world, op.setup.as_deref());
+            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, prev_in_force, material) {
                 ops.push(EditOperationParams::new(world, name, params)?);
             }
         }
@@ -125,11 +126,8 @@ impl ApplyCuttingData {
         // (the tool's own speed is the `Unknown` row's).
         let rpm_now = op.spindle_rpm.unwrap_or_else(|| cutting_rows::rpm_in(world, op.setup.as_deref(), &tool));
         if !override_rpm {
-            let material = crate::stock_material::in_force(world, op.setup.as_deref());
-            match next.cutting.iter_mut().find(|r| material.is_some() && r.material == material && !r.is_recipe()) {
-                Some(row) => row.rpm = s.rpm,
-                None => next.rpm = s.rpm,
-            }
+            // S and F together, in the row that `rpm_in` reads for this setup.
+            next = cutting_rows::with_row_speed(&tool, crate::stock_material::in_force(world, op.setup.as_deref()), s.rpm, Some(s.feed));
         }
         let edit_params = if let Some(plan) = s.turning {
             // #891: a turning op takes the feed AND the plunge at the

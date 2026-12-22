@@ -197,7 +197,7 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         let flip = crate::setup_wcs_flip::of_setup(world, op.setup.as_deref());
 
         // Spindle: the speed the program commands for this op - the
-        // post's own answer (`posting::posted_rpm_for`), so a touch probe,
+        // post's own answer (`posting::posted_rpm_in`), so a touch probe,
         // which is never spun, is not judged against the spindle range
         // (#565); every cutter is, by its own override or tool rpm (#5172).
         let rpm = posting::posted_rpm_in(world, &op, &tool);
@@ -233,6 +233,9 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
                     p.kc
                 ),
             );
+        }
+        if let Some(msg) = crate::chip_pair::problem(world, name, &op, &tool, rpm) {
+            say(&mut out, msg); // #8143: the feed against the speed that posts
         }
         // The tool table: long or fat cutters the magazine refuses.
         // "Tool length" is the whole protrusion from the spindle nose

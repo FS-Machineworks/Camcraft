@@ -84,8 +84,10 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             // #225: the spindle speed, editable as rpm or surface speed.
             // (Skipped on a frame that already queued a tool change, so
             // two ChangeTools never race on one tool.)
-            super::spindle_row::row(ui, state, &tool_name, &tool);
-            super::spindle_row::op_row(ui, state, name, op, &tool);
+            super::spindle_row::row(ui, state, &tool_name, &tool, op);
+            // #8143: the speed that posts, not the tool's own, is what the op row names.
+            let posted = camcraft_app::cutting_rows::rpm_in(&state.world, op.setup.as_deref(), &tool);
+            super::spindle_row::op_row(ui, state, name, op, &camcraft_app::tools::Tool { rpm: posted, ..tool.clone() });
             for note in cutting::spindle_override_notes(&state.world, op, &tool) {
                 hint(ui, &note);
             }

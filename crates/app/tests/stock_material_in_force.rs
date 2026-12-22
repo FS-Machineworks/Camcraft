@@ -246,3 +246,81 @@ fn retargeting_an_operation_reads_the_material_of_its_setup() {
     let feed = cutting::feed_of(&op.params).or_else(|| camcraft_app::cutting_hole::hole_feed(&op.params));
     assert_eq!(feed, Some(120.0), "the new tool's mild steel row feeds the drill");
 }
+
+fn stated_unknown_tool() -> Tool {
+    let own = catalog_tool("EM-0600-4FL");
+    let unknown = CuttingRow { stepdown: Some(2.0), ..CuttingRow::plain(None, own.rpm, own.feed) };
+    Tool { tool_material: Some(ToolMaterial::Carbide), cutting: vec![unknown, ALU_ROW], ..own }
+}
+
+#[test]
+fn apply_suggestion_writes_the_row_in_force_speed_and_feed_together() {
+    // The document names aluminium (a row), the stock names steel (no row): the Unknown row is in force.
+    let (w, mut h) = doc_with("EM", stated_unknown_tool(), "2D Pocket", "Pocket1");
+    h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::Aluminium6061)).expect("alu document"));
+    h.execute(&w, SetStockMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel stock"));
+    state_line(&w, "before Apply");
+    let s = cutting::suggest(&w, "Pocket1").expect("a suggestion");
+    h.execute(&w, camcraft_app::commands::ApplyCuttingData::new(&w, "Pocket1").expect("apply"));
+    let (t, op) = (read(&w, "EM"), op_of(&w, "Pocket1"));
+    eprintln!("suggestion {} rpm / {}; posted {} rpm; op feed {:?}", s.rpm, s.feed, camcraft_app::posting::posted_rpm_in(&w, &op, &t), cutting::feed_of(&op.params));
+    assert_eq!(camcraft_app::posting::posted_rpm_in(&w, &op, &t), s.rpm, "the S that posts is the suggestion's");
+    assert_eq!(cutting::feed_of(&op.params), Some(s.feed));
+    let row = cutting_rows::row_of(&w, &t).expect("the row in force");
+    assert_eq!((row.rpm, row.feed), (s.rpm, s.feed), "S and F are written together in the row");
+    assert!(camcraft_app::commands::ApplyCuttingData::new(&w, "Pocket1").is_err(), "a second Apply: it runs the suggestion");
+}
+
+#[test]
+fn a_typed_operation_feed_stays_through_material_changes() {
+    let tool = Tool { cutting: vec![STEEL_ROW, ALU_ROW], tool_material: Some(ToolMaterial::Carbide), ..catalog_tool("EM-0600-4FL") };
+    let (w, mut h) = doc_with("EM", tool, "2D Pocket", "Pocket1");
+    let mut p = op_of(&w, "Pocket1").params;
+    if let OpParams::Pocket { feed, .. } = &mut p {
+        *feed = 333.0;
+    }
+    h.execute(&w, camcraft_app::commands::EditOperationParams::new(&w, "Pocket1", p).expect("typed feed"));
+    for m in [WorkMaterial::MildSteel, WorkMaterial::Aluminium6061, WorkMaterial::MildSteel] {
+        h.execute(&w, SetStockMaterial::new(&w, Some(m)).expect("stock material"));
+        let feed = cutting::feed_of(&op_of(&w, "Pocket1").params);
+        eprintln!("{m:?}: feed {feed:?}");
+        assert_eq!(feed, Some(333.0), "{m:?}: the typed feed stays");
+    }
+}
+
+#[test]
+fn a_row_speed_edit_stales_the_operation_and_a_feed_typed_for_another_speed_is_refused() {
+    use camcraft_app::operation::OpStatus;
+    let tool = Tool { cutting: vec![STEEL_ROW], tool_material: Some(ToolMaterial::Carbide), ..catalog_tool("EM-0400-2FL") };
+    let w = new_world();
+    let mut h = History::default();
+    h.execute(&w, AddTool::new(&w, "EM", tool.clone()).expect("tool"));
+    h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+    let face = OpParams::Face {
+        floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None, stepover: 3.0,
+        clearance_z: Height::fixed(25.0), cut_z: Height::fixed(19.5), top_z: Some(Height::fixed(20.0)), stepdown: Some(0.5),
+        feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default(),
+    };
+    h.execute(&w, CreateOperation::new(&w, "Face1", "EM", SrcRef::Stock, face).expect("face"));
+    h.execute(&w, SetStockMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel stock"));
+    // The user types a feed chosen against the tool's own 12000 rpm.
+    let mut p = op_of(&w, "Face1").params;
+    if let OpParams::Face { feed, .. } = &mut p {
+        *feed = 2000.0;
+    }
+    h.execute(&w, camcraft_app::commands::EditOperationParams::new(&w, "Face1", p).expect("typed feed"));
+    h.execute(&w, GenerateOperation::new(&w, "Face1").expect("generate"));
+    let status = |w: &World| camcraft_app::operation::status_of(w, &model::find_by_name(w, "Face1").expect("op"));
+    assert_eq!(status(&w), OpStatus::Ok);
+    let t = read(&w, "EM");
+    let posted = camcraft_app::posting::posted_rpm_in(&w, &op_of(&w, "Face1"), &t);
+    eprintln!("tool own {} rpm, posted {posted} rpm, feed 2000", t.rpm);
+    // The steel row speed moves: the digest follows the speed that posts.
+    let edited = cutting_rows::with_row_speed(&t, Some(WorkMaterial::MildSteel), 1200.0, None);
+    h.execute(&w, camcraft_app::commands::ChangeTool::new(&w, "EM", edited).expect("row edit"));
+    assert_eq!(status(&w), OpStatus::Stale, "a posted speed that moved reads out of date");
+    // The pair the post would write: feed 2000 at the row's speed over the table's chip load.
+    let weak = Machine { model: "Any".into(), ..Default::default() };
+    let c = check_document(&w, &weak).expect("checks");
+    assert!(c.problems.iter().any(|p| p.starts_with("Face1: feed 2000 at 1200 rpm") && p.contains("mm/tooth")), "{:?}", c.problems);
+}

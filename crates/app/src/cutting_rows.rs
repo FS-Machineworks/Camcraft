@@ -110,6 +110,37 @@ pub fn follow_running(prev: &Tool, next: &mut Tool, material: Option<WorkMateria
     }
 }
 
+/// #8143: `tool` with the row in force for `material` stating speed `rpm`
+/// (and `feed` when given): the row naming the material, else the `Unknown`
+/// row (stored on the way, and the tool's own speed with it) - the row
+/// [`rpm_in`] reads, so what is written is what posts.
+#[must_use]
+pub fn with_row_speed(tool: &Tool, material: Option<WorkMaterial>, rpm: f64, feed: Option<f64>) -> Tool {
+    let mut next = tool.clone();
+    let named = material.and_then(|m| next.cutting.iter_mut().find(|r| r.material == Some(m) && !r.is_recipe()));
+    if let Some(r) = named {
+        r.rpm = rpm;
+        r.feed = feed.unwrap_or(r.feed);
+        return next;
+    }
+    rows::ensure_unknown_row(&mut next);
+    next.rpm = rpm;
+    if let Some(u) = next.cutting.iter_mut().find(|r| r.is_unknown()) {
+        u.rpm = rpm;
+        u.feed = feed.unwrap_or(u.feed);
+    }
+    next
+}
+
+/// #8143: where the speed of `tool` for `material` comes from, in words.
+#[must_use]
+pub fn speed_source(tool: &Tool, material: Option<WorkMaterial>) -> String {
+    match named_row(tool, material).and_then(|r| r.material) {
+        Some(m) => format!("the {} row", m.label()),
+        None => "the tool's own (Unknown) row".to_owned(),
+    }
+}
+
 /// The stepdown and stepover fields an operation kind states in mm, as
 /// the cutting-data rows seed them: the pocket family, the slot, the
 /// 3-D and multi-axis roughing ladders, the staged face (its stepdown
@@ -207,10 +238,37 @@ pub fn retargeted_params(
     (rows || rated).then_some(next)
 }
 
-/// `params` seeded from `tool`'s rows for `material` (see
-/// [`seed_feed_for_tool`]), or `None` when nothing would move.
+/// `params` seeded from `tool`'s rows for `material` after a material
+/// change from `prev` (see [`seed_feed_for_tool`]), or `None` when nothing
+/// would move. #8143: a number the user typed stays. A feed or a step moves
+/// only while it is still the previous row's number or the kind's own seed.
 #[must_use]
-pub fn reseeded_params(params: &OpParams, tool: &Tool, material: Option<WorkMaterial>) -> Option<OpParams> {
+pub fn reseeded_params(params: &OpParams, tool: &Tool, prev: Option<WorkMaterial>, material: Option<WorkMaterial>) -> Option<OpParams> {
+    let kind = crate::operation::KindInfo::ALL.iter().position(|k| k.ty == params.kind());
+    let mut base = kind.map(crate::operation::seed_params);
+    let same = |a: f64, b: f64| (a - b).abs() < 1e-9;
     let mut next = params.clone();
-    seed_into(&mut next, tool, material).then_some(next)
+    let mut moved = false;
+    if let (Some(r), Some(feed)) = (named_row(tool, material), cutting::feed_mut(&mut next)) {
+        let was = *feed;
+        let seeded = row_in(tool, prev).is_some_and(|p| same(p.feed, was))
+            || base.as_mut().and_then(|b| cutting::feed_mut(b).map(|f| *f)).is_some_and(|d| same(d, was));
+        if seeded && !same(was, r.feed) {
+            *feed = r.feed;
+            moved = true;
+        }
+    }
+    let (want, before) = (rows::steps_in_tool(tool, material), rows::steps_in_tool(tool, prev));
+    let (own, own_base) = (steps_mut(&mut next), base.as_mut().map(steps_mut));
+    let start = own_base.map_or((None, None), |(d, o)| (d.map(|v| *v), o.map(|v| *v)));
+    for (want, before, start, field) in [(want.0, before.0, start.0, own.0), (want.1, before.1, start.1, own.1)] {
+        if let (Some(v), Some(f)) = (want, field)
+            && !same(*f, v)
+            && (before.is_some_and(|b| same(b, *f)) || start.is_some_and(|b| same(b, *f)))
+        {
+            *f = v;
+            moved = true;
+        }
+    }
+    moved.then_some(next)
 }
