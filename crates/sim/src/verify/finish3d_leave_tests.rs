@@ -72,3 +72,25 @@ fn only_a_ball_finish_with_an_allowance_reads_the_grown_part() {
     let turned = VerifyContext { tool: &nose, ..cx(Mode::Envelope, 0.5, true, tol) };
     assert_eq!(super::finish_ball_leave(&turned), None, "a turning nose keeps its own scan");
 }
+
+/// The allowance keeps the finish's own scope: a strip under a high
+/// shelf, that two passes 6.5 mm apart leave standing, is this pass's
+/// rest inside the scope and another operation's outside it.
+#[test]
+fn the_rest_beyond_the_allowance_is_read_inside_the_scope_only() {
+    use crate::geo2d::{Loop, Point2, Region};
+    let p = Point3::new;
+    let mut part = crate::geometry::cube(p(-10.0, -40.0, -1.0), p(10.0, 0.0, 0.0)).facets.to_vec();
+    part.extend(crate::geometry::cube(p(-10.0, -23.25, 20.0), p(10.0, -16.75, 21.0)).facets.iter().copied());
+    let pass = |y: f64| Move::new(MoveKind::Feed, p(-10.0, y, 3.0), p(10.0, y, 3.0), Some(500.0));
+    let path = Toolpath::new(vec![pass(-23.25), pass(-16.75)]);
+    let area = |y0: f64, y1: f64| Region::new(vec![Loop::new(vec![Point2::new(-10.0, y0), Point2::new(10.0, y0), Point2::new(10.0, y1), Point2::new(-10.0, y1)]).expect("loop")]).expect("region");
+    let rest = |scope: &Region| {
+        let cx = VerifyContext { model: Some(&part), tool: &BALL, mode: Mode::Envelope, finish_tol: Some(1.1), gouge_tol: 0.01, z_tol: 1e-6, ball_leave: 3.0, finish_scope: Some(scope), ..Default::default() };
+        let mut w = Vec::new();
+        finish_envelope(&path, &cx, 0.01, &mut w);
+        w.iter().any(|x| matches!(x, Warning::Envelope { rest_mm, .. } if *rest_mm > 1.1))
+    };
+    assert!(rest(&area(-24.0, -16.0)), "the strip in the scope is this pass's rest");
+    assert!(!rest(&area(-6.0, -1.0)), "a strip outside it is not");
+}
