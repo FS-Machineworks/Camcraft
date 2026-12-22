@@ -31,6 +31,7 @@ pub mod export_files;
 // #7054: the document copy a post runs on off the window's thread.
 pub mod document_copy;
 pub mod fixture;
+pub mod fixture_clearance;
 // #744: editable spun & extruded fixture profiles + DXF/STEP integration.
 pub mod fixture_profile;
 // #339 slice 6: the user fixture library file.

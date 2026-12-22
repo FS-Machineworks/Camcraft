@@ -22,6 +22,7 @@ pub fn new_world() -> World {
     forget_closed_document();
     let world = World::new();
     schema::register_schema(&world);
+    world.component::<crate::fixture_clearance::FixtureClearanceThreshold>();
     world
 }
 

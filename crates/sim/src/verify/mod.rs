@@ -199,6 +199,7 @@ mod arc_bulge;
 mod arc_wall;
 mod arc_wall_plane;
 mod c_steel;
+pub mod clearance;
 mod contact;
 mod crossing;
 mod crossing_arcs;

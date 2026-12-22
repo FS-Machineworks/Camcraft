@@ -218,11 +218,13 @@ pub enum PostWarningKind {
     ExampleCondition,
     /// #6771: a turned work offset baked into table axes.
     YawBake,
+    /// #7223: a tool or holder clears a fixture by less than the warning threshold.
+    FixtureClearance,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 3] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake];
+    pub const ALL: [Self; 4] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::FixtureClearance];
 
     /// The stable name that a client reads (`kind`).
     #[must_use]
@@ -231,20 +233,28 @@ impl PostWarningKind {
             Self::PostMismatch => "post_mismatch",
             Self::ExampleCondition => "example_condition",
             Self::YawBake => "yaw_bake",
+            Self::FixtureClearance => "fixture_clearance",
         }
     }
 }
 
 /// The non-blocking warnings of one written file and the kind of each, in
 /// the order that every post reports them: the post that differs from the
-/// machine's, the EXAMPLE condition rows, the baked yaw of each setup.
+/// machine's, the EXAMPLE condition rows, the baked yaw of each setup, and
+/// any fixture clearance below threshold.
 pub(super) fn posted_warnings(
     mismatch: Option<String>,
     notices: Vec<String>,
     bake: Vec<String>,
+    clearance: Vec<String>,
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
-    let parts = [(PostWarningKind::PostMismatch, mismatch.into_iter().collect()), (PostWarningKind::ExampleCondition, notices), (PostWarningKind::YawBake, bake)];
+    let parts = [
+        (PostWarningKind::PostMismatch, mismatch.into_iter().collect()),
+        (PostWarningKind::ExampleCondition, notices),
+        (PostWarningKind::YawBake, bake),
+        (PostWarningKind::FixtureClearance, clearance),
+    ];
     for (kind, texts) in parts {
         for text in texts {
             out.0.push(text);
