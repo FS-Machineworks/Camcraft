@@ -142,6 +142,7 @@ mod rotary_guided_stop;
 mod rotary_guided_twist;
 mod rotary_lead;
 mod rotary_lead_posed;
+mod rotary_lead_column;
 mod rotary_lead_drive;
 mod rotary_links;
 pub mod rotary_pick;
