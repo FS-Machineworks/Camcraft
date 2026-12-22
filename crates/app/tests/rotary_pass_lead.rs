@@ -264,6 +264,8 @@ fn generated_on(bar: Vec<Triangle>, lead: RotaryLead, leave: f64, band: Option<(
         stated_axis: None,
         picks: Default::default(),
         stock_to_leave: leave,
+        stepdown: None,
+        max_passes: None,
     };
     h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("bar".into()), op).expect("create"));
     h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));

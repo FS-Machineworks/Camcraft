@@ -5,7 +5,6 @@ use super::*;
 use super::corner_relief_dto::{cr_from_dto, cr_to_dto};
 #[path = "params_impl_legacy.rs"]
 mod legacy;
-pub(super) use legacy::settle_drill_break_through;
 use legacy::legacy_picks;
 
 impl ParamsDto {
@@ -900,6 +899,8 @@ impl ParamsDto {
                 stated_axis,
                 picks,
                 stock_to_leave,
+                stepdown,
+                max_passes,
             } => ParamsDto::RotaryParallel {
                 tolerance: *tolerance,
                 chord_tolerance: *chord_tolerance,
@@ -923,6 +924,9 @@ impl ParamsDto {
                 picks: PathPicksDto::from_picks(picks),
                 // #7409: 0 stays off the file (every older file's read).
                 stock_to_leave: (*stock_to_leave != 0.0).then_some(*stock_to_leave),
+                // #7472: unset stays off the file (every older file's read).
+                stepdown: *stepdown,
+                max_passes: *max_passes,
             },
             // The wrap ladder (M5.1 stage E2): the pocket's bridge,
             // minus the retract key the kernel could never honor.
@@ -2405,6 +2409,8 @@ impl ParamsDto {
                 stated_axis,
                 picks,
                 stock_to_leave,
+                stepdown,
+                max_passes,
             } => OpParams::RotaryParallel {
                 tolerance: *tolerance,
                 chord_tolerance: *chord_tolerance,
@@ -2427,6 +2433,8 @@ impl ParamsDto {
                 stated_axis: *stated_axis,
                 picks: picks.to_picks(),
                 stock_to_leave: stock_to_leave.unwrap_or(0.0),
+                stepdown: *stepdown,
+                max_passes: *max_passes,
             },
             // The wrap ladder reads back whole; `validate_kind` has
             // already refused anything the door would fail (M5.1 E2).
@@ -3081,6 +3089,11 @@ impl ParamsDto {
         }
     }
 }
+
+// #7472: the drill's break-through settle in its own file (400-line law).
+#[path = "params_impl_drill_settle.rs"]
+mod drill_settle;
+pub(super) use drill_settle::settle_drill_break_through;
 
 #[cfg(test)]
 #[path = "params_impl_face_holes_tests.rs"]

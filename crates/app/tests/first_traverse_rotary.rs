@@ -88,6 +88,8 @@ fn rotary_parallel(clearance: f64) -> OpParams {
         stated_axis: None,
         picks: Default::default(),
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     }
 }
 

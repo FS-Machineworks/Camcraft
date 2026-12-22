@@ -113,6 +113,8 @@ fn params(kind: Kind, row: Row, z: f64, radii: &[Row]) -> OpParams {
             stated_axis: None,
             picks: Default::default(),
             pass_lead: Default::default(),
+            stepdown: None,
+            max_passes: None,
             stock_to_leave: 0.0,
         },
         Kind::Offset => OpParams::RotaryOffset {

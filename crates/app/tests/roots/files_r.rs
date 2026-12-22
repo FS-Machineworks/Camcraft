@@ -81,6 +81,8 @@ mod f0_rotary_parallel_keyway;
 mod f0_rotary_pass_lead;
 #[path = "../rotary_pass_lead_combos.rs"]
 mod f0_rotary_pass_lead_combos;
+#[path = "../rotary_parallel_stepdown.rs"]
+mod f0_rotary_parallel_stepdown;
 #[path = "../rotary_rings_about_y.rs"]
 mod f0_rotary_rings_about_y;
 #[path = "../rotary_stated_axis.rs"]
