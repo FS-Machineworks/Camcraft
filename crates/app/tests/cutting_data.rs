@@ -113,7 +113,7 @@ fn the_power_estimate_matches_the_hand_calculation() {
 fn faced_doc() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", catalog_tool("EM-0400-2FL")).expect("tool"));
+    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", Tool { flutes: Some(4), ..catalog_tool("EM-0400-2FL") }).expect("tool")); // #8143: 4 flutes, so the 1200 feed is inside the chip table
     let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
     h.execute(&world, stock.expect("stock"));
     let face = OpParams::Face { floor_stock: 0.0, holes: Default::default(),
@@ -136,7 +136,7 @@ fn faced_doc() -> (World, History) {
 
 /// Hand calc for the face on 6061: fz = 1200/(12000*2) = 0.05; ae/D =
 /// 0.75, phi = acos(-0.5) = 2pi/3; hm = 0.05*1.5/phi = 0.03581;
-/// kc = 700*hm^-0.25 = 1609; Pc = 3*0.5*1200*kc/48e6 = 0.0603 kW.
+/// (#8143: on 4 flutes, fz = 0.025, hm = 0.0179) kc = 700*hm^-0.25 = 1914; Pc = 3*0.5*1200*kc/48e6 = 0.0718 kW.
 #[test]
 fn power_blocks_the_post_by_name_and_is_silent_unstated() {
     let (world, mut h) = faced_doc();
@@ -150,7 +150,7 @@ fn power_blocks_the_post_by_name_and_is_silent_unstated() {
     let c = check_document(&world, &weak).expect("checks");
     assert_eq!(c.problems.iter().filter(|p| p.contains("spindle power")).count(), 1, "{:?}", c.problems); // #8143: the chip pair is judged too
     assert!(
-        c.problems[0].starts_with("Face1: spindle power estimated 0.06 kW (1.8 cm3/min of Aluminium 6061 at kc 1609 N/mm2)")
+        c.problems[0].starts_with("Face1: spindle power estimated 0.07 kW (1.8 cm3/min of Aluminium 6061 at kc 1914 N/mm2)")
             && c.problems[0].contains("above the machine's 0.05 kW"),
         "{:?}",
         c.problems
