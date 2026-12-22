@@ -6,45 +6,48 @@ setup: the setup stock's material, else the document's
 own. Every reader of a cutting row, a suggestion, a rating or a power
 estimate uses that one function.
 
-**Tool numbers.** A tool is one entity shared by every setup, and its `rpm`
-is the S word of each operation that has no spindle speed of its own. The
-tool's running rpm / feed now follow the material that its operations share
-(`cutting_rows::running_with`): their setups' materials in force, or the
-active setup's when the tool has no operation. `SetStockMaterial`,
-`SetWorkMaterial`, `AddTool` and `ChangeTool` seed from it, in the same undo
-step. `SetStockMaterial` now also changes the tools (it changed operations
-only).
+**Per-operation speed (owner, 22 Dec).** A tool has cutting rows for
+different materials. Each operation takes its spindle speed from the tool's
+row for the material in force for its setup (`cutting_rows::rpm_in`: the row
+naming it, else the `Unknown` row, which is the tool's own `rpm`), unless the
+operation states its own speed. Nothing on the tool entity moves when a
+material is stated. The one answer is read at the post (`posting::posted_rpm_in`:
+the S word, the machine's spindle checks, the belt range, the workholding
+limit, the setup sheet), and at generation (`tool_gate::job_tool` hands the
+generator a tool with that speed), so S and a feed computed from S cannot
+disagree: a tap's F is the pitch times the operation's own S. The stamp of a
+tap digests that speed.
 
-**One tool, two materials.** Where the operations of one tool run in setups
-whose materials pick rows with different rpm, one running speed cannot be
-right for both. The tool keeps its numbers, and the post refuses the program
-by name (new gate kind `shared_tool_rows`, `shared_tool_rows::problems`).
-The way out is an own spindle speed on the operations, or one tool for each
-material. Dropped: seeding by the last edit (silent wrong rpm in the other
-setup); deriving the S word at post time (a tapping cycle's feed is generated
-from the stored tool rpm, so S and F would disagree).
+**Dropped.** First design: seed the tool's running rpm from the material that
+its operations share, and refuse a tool whose operations differ
+(`shared_tool_rows`). One shared speed was the wrong model for a tool with a
+row per material; the owner replaced it. The gate kind is removed.
+
+**Known limit.** An edit of the tool's own rpm moves the `Unknown` row only.
+An operation whose material has a named row keeps running that row (a raised
+running feed must not raise a row's rating: #2724). Apply suggestion writes
+the suggested speed into the row in force.
 
 **Test changed (item 5).** `cutting_unknown_row.rs` said "the tool's spindle
 follows the document's material, not a stock's". That was the #2015 rule
 (a tool is shared, so only the document may move it). It is the bug of this
 issue: with the steel stock the spindle ran the Unknown row (6600 rpm instead
-of 1500 rpm for the drill of the issue). The test now says the spindle follows
-the material in force of the tool's operations.
+of 1500 rpm for the drill of the issue). The test now says each operation runs the
+speed of the tool's row for the material in force on its setup.
 
 **Operation page.** The "Workpiece material" combo queued `SetWorkMaterial`
 (the document). It is now a read-only line ("Mild steel (stock of Setup1)")
 and an "Open Stock page" button. `SetWorkMaterial` stays at the document
 level (MCP `set_work_material`, the project file).
 
-**Old projects.** No generated output changes for a saved project: nothing
-seeds on load, the stored tool numbers are read as before, and the toolpath
-reads them as before (tap feed = pitch x stored rpm). So
-`GENERATOR_OUTPUT_VERSION` and the stamp terms stay. Two posts can be newly
-refused, both on the safe side: a tool in two materials with different rpm
-(`shared_tool_rows`), and a hole op rated by the lower of the row and the
-running feed in a setup whose stock states another material than the
-document (the carve-out of #2724 is gone: the running feed now follows the
-tool's material).
+**Old projects.** Nothing seeds on load and no stored number moves. The
+posted S of an operation changes only where its tool has a row for the
+material in force that differs from the tool's own speed (it used to run the
+tool's own). The toolpath depends on the speed only for a tap, so the tap's
+stamp digests the setup's row speed (`stamp_tool`, `Tap` arm): a saved tap
+whose row speed differs reads out of date once and regenerates. For a tool
+without such a row the bytes are unchanged, so `GENERATOR_OUTPUT_VERSION`
+stays. The post is read live, so a changed S needs no stamp.
 
 ### Audit: every reader of the material
 
@@ -52,11 +55,12 @@ tool's material).
 |---|---|---|---|
 | `cutting::suggest` (milling, drill via `cutting_hole`, taps refused, turning via `cutting_turn`) | document | `in_force(op.setup)` | wrong, fixed |
 | `cutting_rows::row_of` | document | `in_force(active setup)` | wrong, fixed (no caller outside tests) |
-| `cutting_rows::seed_feed_for_tool`, `retargeted_params` (new op, retarget) | stock/else doc, plus document for the running feed | `in_force` only | running-feed carve-out removed |
-| `commands/tool.rs` `AddTool`, `ChangeTool` (row seed, `follow_running`) | document | `running_material(tool)` | wrong, fixed |
-| `SetWorkMaterial` tools | `next` for every tool | per tool, stock-aware | wrong, fixed |
-| `SetStockMaterial` | ops only | ops and tools | wrong, fixed |
-| `operation::feed_rating` (`problems`, `not_judged`) | document as the running material | tool's running material | wrong, fixed |
+| `cutting_rows::seed_feed_for_tool`, `retargeted_params` (new op, retarget) | `in_force` | same | already right |
+| the S word: `posted_rpm_for` (post, machine spindle checks, belt range, workholding limit, setup sheet) | `tool.rpm` | `posted_rpm_in`: the row for `in_force(op.setup)` | wrong, fixed |
+| generation of a tap (F = pitch x S) and its stamp | `tool.rpm` | the same row speed | wrong, fixed |
+| `ApplyCuttingData` (speed now, where it writes) | `tool.rpm` | the row in force | wrong, fixed |
+| `SetStockMaterial` ops (which ops follow a stock) | the setup's name | the stock entity's name | fixed |
+| `AddTool`, `ChangeTool`, `SetWorkMaterial` tool seed, `operation::feed_rating` | document | document | kept: the tool's own numbers are the default row's and the running feed (#2724) follows the document |
 | `machine::check_document` power estimate | document | `in_force(op.setup)` | wrong, fixed |
 | `ChangeTool` chip-load refusal (`tool_hold`) | document | `in_force(op.setup)` for each op | wrong, fixed |
 | UI guided tool copy (`state_guided_tool*`) | document | `in_force(active)` | wrong, fixed (AddTool seeds that) |
@@ -65,7 +69,7 @@ tool's material).
 | `cut_recipe`, `waterjet_recipe` (waterjet, plasma, laser recipes), `commands/operation/recipe.rs`, `edit_links` | `in_force` | same | already right (pins in `cut_recipe` tests) |
 | `agie_inspection`, `agie_profile` (EDM) | `in_force` | same | already right |
 | `commands/cutting_data.rs` `ApplyCuttingData` (via `suggest`), `SetWorkMaterial` ops | per-setup | same | already right |
-| `mcp` `set_work_material`, `get_job.work_material` | document | same | document level on purpose: the document's own value |
+| `mcp` `set_work_material`, `get_job.work_material` | document | same, and `get_job` lists `material_in_force` for each setup | document level on purpose: the document's own value |
 | `project/wire.rs` save, `document_copy` census, `schema` | document | same | the document's stored field, not a read for cutting |
 | `operation::material*`, `frame`, `area`, `probe` ... `material_of` | - | - | name clash: the uncut stock body, not the workpiece material |
 
@@ -77,10 +81,4 @@ face, contour, pockets, slot, 3D, 5-axis, swarf, bore, thread ...) use
 `waterjet_recipe`; Wire EDM and Agie use `agie_*`. Wire, probe and the others
 that mount no tool state no material read.
 
-Residual: a later operation that puts a tool in a second material is judged
-at the post (`shared_tool_rows`), not when it is created.
-
-Pins: `stock_material_in_force.rs` (drill 6600/630 -> 1500/120, end mill pocket,
-turning, power check, new tool, one tool in two materials) and the changed
-`cutting_unknown_row.rs`; each is red on the parent commit except the
-retarget and the recipe pins, which were already right.
+Pins: `stock_material_in_force.rs` (drill: tool untouched, S 6600 -> 1500, undo restores the whole tool and operation; own speed kept through steel, aluminium, steel and undo; one tool in two setups posts each setup's row; end mill pocket; turning; power check; retarget) and `tap_cycle_7453.rs` (a tap's F is the pitch x the steel row's speed, and the stamp goes stale). The changed `cutting_unknown_row.rs` pin reads the operation's speed. Recipe and EDM paths were already right (existing `cut_recipe` pins). No fixture shares one stock between two setups, so that key is not pinned; it reads the stock entity's name.

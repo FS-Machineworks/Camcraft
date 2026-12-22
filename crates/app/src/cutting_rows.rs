@@ -100,12 +100,11 @@ pub fn follow_running(prev: &Tool, next: &mut Tool, material: Option<WorkMateria
     if next.cutting != prev.cutting || (next.rpm == prev.rpm && next.feed == prev.feed) {
         return;
     }
+    if named_row(next, material).is_some() {
+        return;
+    }
     let (rpm, feed) = (next.rpm, next.feed);
-    // #8143: the speed an operation runs is its row's, so an edit of the
-    // running numbers moves the row in force - the one naming the material,
-    // else the `Unknown` row - or the edit would run nothing.
-    let named = named_row(next, material).is_some();
-    if let Some(r) = next.cutting.iter_mut().find(|r| !r.is_recipe() && if named { r.material == material } else { r.is_unknown() }) {
+    if let Some(r) = next.cutting.iter_mut().find(|r| r.is_unknown()) {
         r.rpm = rpm;
         r.feed = feed;
     }
