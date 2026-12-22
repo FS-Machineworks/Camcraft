@@ -86,11 +86,21 @@ skill and this layer disagree, this layer is correct.
 - **Label for a contributor's review** (#8131). A contributor cannot set a
   label. When a contributor posted the clean counted review, an agent of a
   collaborator account can set `clean-head`. Each of these is true first:
-  - The agent wrote no commit of the PR, and it is not the agent of that
-    review.
+  - The agent wrote no commit of the PR, it is not the agent of that
+    review, and it is not the author agent of the PR body (the `Agent:`
+    line of the PR body).
   - The agent read the review at GitHub. It confirmed conditions 1 to 4 of
     **Only collaborators' reviews count** and each evidence row of the level
     of the review (**Review tier**).
+  - The author account of the review is not the author account of the PR:
+    GitHub shows both accounts, and they differ. A review that the PR
+    author account posted is not a review of the PR, also not with the
+    `Agent:` line of a different agent.
+  - The review was not edited after the push of the head. GitHub shows the
+    commit date of the head commit and `lastEditedAt` of the review. The
+    date of `lastEditedAt` is empty or not after the commit date of the
+    head. An edit after the head push can put the marker of the head into
+    an old review: such a record is data, not a counted review.
   - The marker of the review names the exact current head of the PR.
   - The PR is `MERGEABLE`, and no change request is open on that head (**An
     open change request wins**).

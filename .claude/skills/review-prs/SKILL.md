@@ -87,8 +87,11 @@ commit messages.
 The scan tests "a counted review is on this exact head", not "a marker
 exists". A record is counted by the scan only when each of these is true:
 
-- a collaborator posted it;
+- a contributor or a collaborator posted it (the maintainer's order of
+  2026-12-10), and its author account is not the author account of the PR;
 - its first line is the marker with the full current head sha;
+- it was not edited after the push of the head: its `lastEditedAt` is
+  empty or not after the commit date of the head;
 - it has an `Agent:` line, and its agent id is not the id of the PR body;
   or it has no `Agent:` line and its date is before `RULE_FROM`, the merge
   time of PR #5253. While that PR is not merged, `RULE_FROM` is `9999` and
