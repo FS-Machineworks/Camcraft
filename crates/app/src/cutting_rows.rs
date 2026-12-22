@@ -123,14 +123,14 @@ pub fn with_row_speed(tool: &Tool, material: Option<WorkMaterial>, rpm: f64, fee
         r.feed = feed.unwrap_or(r.feed);
         return next;
     }
-    rows::ensure_unknown_row(&mut next);
-    next.rpm = rpm;
-    if let Some(f) = feed {
-        next.feed = f;
-    }
+    // A stored Unknown row is the row in force: write it alone (the tool's own numbers
+    // stay the document's seed). Otherwise the tool's own numbers are the Unknown row.
     if let Some(u) = next.cutting.iter_mut().find(|r| r.is_unknown()) {
-        u.rpm = next.rpm;
-        u.feed = next.feed;
+        u.rpm = rpm;
+        u.feed = feed.unwrap_or(u.feed);
+    } else {
+        next.rpm = rpm;
+        next.feed = feed.unwrap_or(next.feed);
     }
     rows::canonical(&mut next); // a stored Unknown row that only repeats the numbers is derived again
     next
@@ -247,7 +247,13 @@ pub fn retargeted_params(
 /// would move. #8143: a number the user typed stays. A feed or a step moves
 /// only while it is still the previous row's number or the kind's own seed.
 #[must_use]
-pub fn reseeded_params(params: &OpParams, tool: &Tool, prev: Option<WorkMaterial>, material: Option<WorkMaterial>) -> Option<OpParams> {
+pub fn reseeded_params(
+    params: &OpParams,
+    tool: &Tool,
+    prev: Option<WorkMaterial>,
+    material: Option<WorkMaterial>,
+    document: Option<WorkMaterial>,
+) -> Option<OpParams> {
     let kind = crate::operation::KindInfo::ALL.iter().position(|k| k.ty == params.kind());
     let mut base = kind.map(crate::operation::seed_params);
     let same = |a: f64, b: f64| (a - b).abs() < 1e-9;
@@ -259,6 +265,23 @@ pub fn reseeded_params(params: &OpParams, tool: &Tool, prev: Option<WorkMaterial
             || base.as_mut().and_then(|b| cutting::feed_mut(b).map(|f| *f)).is_some_and(|d| same(d, was));
         if seeded && !same(was, r.feed) {
             *feed = r.feed;
+            moved = true;
+        }
+    }
+    // #8143: a Drill or Thread op takes the tool's stated feed (#2598) like the milling kinds, unless typed.
+    let hole_feed = match &next {
+        OpParams::Drill { feed, .. } | OpParams::Thread { feed, .. } => Some(*feed),
+        _ => None,
+    };
+    if let Some(was) = hole_feed {
+        let seeded = row_in(tool, prev).is_some_and(|p| same(p.feed, was))
+            || base.as_ref().and_then(|b| match b {
+                OpParams::Drill { feed, .. } | OpParams::Thread { feed, .. } => Some(*feed),
+                _ => None,
+            }).is_some_and(|d| same(d, was));
+        let mut moved_to = next.clone();
+        if seeded && crate::operation::feed_rating::seed_into(&mut moved_to, tool, material, document) {
+            next = moved_to;
             moved = true;
         }
     }

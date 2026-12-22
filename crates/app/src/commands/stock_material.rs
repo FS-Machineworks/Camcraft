@@ -54,7 +54,7 @@ impl SetStockMaterial {
                 continue;
             };
             let prev_in_force = stock_material::in_force(world, op.setup.as_deref());
-            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, prev_in_force, material) {
+            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, prev_in_force, material, crate::cutting::material_of(world)) {
                 ops.push(EditOperationParams::new(world, &name, params)?);
             }
         }

@@ -65,7 +65,7 @@ impl SetWorkMaterial {
             // that material's row; the rest take the new document one.
             let material = crate::stock_material::of_setup(world, op.setup.as_deref()).or(next);
             let prev_in_force = crate::stock_material::in_force(world, op.setup.as_deref());
-            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, prev_in_force, material) {
+            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, prev_in_force, material, next) {
                 ops.push(EditOperationParams::new(world, name, params)?);
             }
         }

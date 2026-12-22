@@ -22,13 +22,12 @@ pub(super) fn write(world: &World, tool_name: &str, setup: Option<&str>, params:
     h.write_u8(0xff);
     let tool_entity = model::find_by_name(world, tool_name)?;
     let tool = model::tool_of(world, &tool_entity)?;
-    // #8143: the spindle speed that posts is the setup's row's. A tool whose row speed
-    // is its own writes no byte (old stamps stand); one that differs digests it, so a
-    // project saved before this rule reads out of date once. A tap digests it below.
-    let posted = crate::cutting_rows::rpm_in(world, setup, &tool);
-    if crate::posting::spins_spindle(tool.kind) && tool.kind != crate::tools::ToolKind::Tap && posted.to_bits() != tool.rpm.to_bits() {
+    // #8143: the spindle speed that posts is the setup's row's: every spinning op digests it,
+    // always, so a project saved before this rule reads out of date once, and any later move
+    // of the posted speed (a row, a material, the tool) reads out of date. A tap digests it below too.
+    if crate::posting::spins_spindle(tool.kind) {
         h.write_u8(0xa8);
-        w(h, posted);
+        w(h, crate::cutting_rows::rpm_in(world, setup, &tool));
     }
     h.write_u8(match tool.kind {
         crate::tools::ToolKind::EndMill => 0,
