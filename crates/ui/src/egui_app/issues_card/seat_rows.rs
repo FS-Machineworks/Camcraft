@@ -56,7 +56,7 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
         };
         let name = f.fixture.clone();
         let fix = if f.seats() { Fix::SeatFixture(name.clone()) } else { Fix::ShowFixture(name.clone()) };
-        out.push(IssueRow { level, cause: format!("{}.", f.text()), fix, op: None });
+        out.push(IssueRow { level, cause: format!("{}.", f.text()), fix, op: None, say: Default::default() });
         if f.hang.is_some() {
             let (cause, fix) = if f.by_eye() {
                 (format!("setup '{}': did you check at the machine how the part lies on '{name}'?", f.setup), Fix::ConfirmSeat(name))
@@ -65,7 +65,7 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
             } else {
                 (format!("setup '{}': does the part hang in the jaws of '{name}', with nothing under it?", f.setup), Fix::ConfirmHang(name))
             };
-            out.push(IssueRow { level: Level::Note, cause, fix, op: None });
+            out.push(IssueRow { level: Level::Note, cause, fix, op: None, say: Default::default() });
         }
     }
     out
