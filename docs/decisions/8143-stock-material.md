@@ -56,6 +56,70 @@ the tool material (and the flutes for a mill) stated, as the table's other
 checks do. A feed the user typed is kept and judged like any other. The
 machine-limit fix text names the row and the operation's own speed.
 
+**Block or warn (owner to decide).** The pair check is its own clause of the
+program gate (`ChipLoad`), so it runs for every post, with or without a
+machine. `chip_pair::BLOCKS` is the one constant: `true` refuses the post for a
+pair outside the table, `false` reports it as a warning and posts. It is `true`
+until the owner decides. Shipped catalog tools at their own untouched numbers
+(Face, 2D Pocket and 2D Contour at the kind's seed feed 1200) exceed the
+table, as the sweep `list_the_shipped_milling_tools_that_exceed_the_chip_table`
+prints (a tool that states a tool material and flutes; the shipped drills state
+no tool material, so a drill is not judged). The factor is the feed per tooth
+over the table's limit:
+
+```
+Aluminium6061: 11 tools over the table at the kind's seed feed (33 of 69 tool-and-operation pairs)
+  EM-0200-2FL: 0.0333 mm/tooth at 18000 rpm, table 0.0167 (x1.99)
+  EM-0300-2FL: 0.0400 mm/tooth at 15000 rpm, table 0.0250 (x1.60)
+  EM-0400-2FL: 0.0500 mm/tooth at 12000 rpm, table 0.0333 (x1.50)
+  EM-1200-2FL: 0.1250 mm/tooth at 4800 rpm, table 0.1000 (x1.25)
+  Router up-cut 3 mm: 0.0333 mm/tooth at 18000 rpm, table 0.0250 (x1.33)
+  Router down-cut 3 mm: 0.0333 mm/tooth at 18000 rpm, table 0.0250 (x1.33)
+  Router compression 3 mm: 0.0333 mm/tooth at 18000 rpm, table 0.0250 (x1.33)
+  Router up-cut 1/8 in: 0.0333 mm/tooth at 18000 rpm, table 0.0265 (x1.26)
+  Router down-cut 1/8 in: 0.0333 mm/tooth at 18000 rpm, table 0.0265 (x1.26)
+  Router compression 1/8 in: 0.0333 mm/tooth at 18000 rpm, table 0.0265 (x1.26)
+  BB-0600-R1: 0.0632 mm/tooth at 9500 rpm, table 0.0500 (x1.26)
+MildSteel: 12 tools over the table at the kind's seed feed (36 of 69 tool-and-operation pairs)
+  EM-0200-2FL: 0.0333 mm/tooth at 18000 rpm, table 0.0133 (x2.50)
+  EM-0300-2FL: 0.0400 mm/tooth at 15000 rpm, table 0.0200 (x2.00)
+  EM-0400-2FL: 0.0500 mm/tooth at 12000 rpm, table 0.0267 (x1.87)
+  EM-1200-2FL: 0.1250 mm/tooth at 4800 rpm, table 0.0800 (x1.56)
+  Router up-cut 3 mm: 0.0333 mm/tooth at 18000 rpm, table 0.0200 (x1.67)
+  Router down-cut 3 mm: 0.0333 mm/tooth at 18000 rpm, table 0.0200 (x1.67)
+  Router compression 3 mm: 0.0333 mm/tooth at 18000 rpm, table 0.0200 (x1.67)
+  Router up-cut 1/8 in: 0.0333 mm/tooth at 18000 rpm, table 0.0212 (x1.57)
+  Router down-cut 1/8 in: 0.0333 mm/tooth at 18000 rpm, table 0.0212 (x1.57)
+  Router compression 1/8 in: 0.0333 mm/tooth at 18000 rpm, table 0.0212 (x1.57)
+  BB-0600-R1: 0.0632 mm/tooth at 9500 rpm, table 0.0400 (x1.58)
+  BB-1000-R1: 0.0923 mm/tooth at 6500 rpm, table 0.0800 (x1.15)
+Stainless304: 19 tools over the table at the kind's seed feed (57 of 69 tool-and-operation pairs)
+  EM-0200-2FL: 0.0333 mm/tooth at 18000 rpm, table 0.0100 (x3.33)
+  EM-0300-2FL: 0.0400 mm/tooth at 15000 rpm, table 0.0150 (x2.67)
+  EM-0400-2FL: 0.0500 mm/tooth at 12000 rpm, table 0.0200 (x2.50)
+  EM-0600-4FL: 0.0316 mm/tooth at 9500 rpm, table 0.0300 (x1.05)
+  EM-1200-2FL: 0.1250 mm/tooth at 4800 rpm, table 0.0600 (x2.08)
+  Router up-cut 3 mm: 0.0333 mm/tooth at 18000 rpm, table 0.0150 (x2.22)
+  Router down-cut 3 mm: 0.0333 mm/tooth at 18000 rpm, table 0.0150 (x2.22)
+  Router compression 3 mm: 0.0333 mm/tooth at 18000 rpm, table 0.0150 (x2.22)
+  Router up-cut 6 mm: 0.0333 mm/tooth at 18000 rpm, table 0.0300 (x1.11)
+  Router down-cut 6 mm: 0.0333 mm/tooth at 18000 rpm, table 0.0300 (x1.11)
+  Router compression 6 mm: 0.0333 mm/tooth at 18000 rpm, table 0.0300 (x1.11)
+  Router up-cut 1/8 in: 0.0333 mm/tooth at 18000 rpm, table 0.0159 (x2.09)
+  Router down-cut 1/8 in: 0.0333 mm/tooth at 18000 rpm, table 0.0159 (x2.09)
+  Router compression 1/8 in: 0.0333 mm/tooth at 18000 rpm, table 0.0159 (x2.09)
+  Router up-cut 1/4 in: 0.0333 mm/tooth at 18000 rpm, table 0.0326 (x1.02)
+  Router down-cut 1/4 in: 0.0333 mm/tooth at 18000 rpm, table 0.0326 (x1.02)
+  Router compression 1/4 in: 0.0333 mm/tooth at 18000 rpm, table 0.0326 (x1.02)
+  BB-0600-R1: 0.0632 mm/tooth at 9500 rpm, table 0.0300 (x2.11)
+  BB-1000-R1: 0.0923 mm/tooth at 6500 rpm, table 0.0600 (x1.54)
+```
+
+The faced_doc pins of `cutting_data.rs` keep the shipped tool and its numbers
+and state no tool material, so the table speaks nothing there and the pins judge
+the power alone, as before this change. A refusal names where the speed comes
+from: "the tool's own speed", "the tool's Unknown row" or "the <material> row".
+
 **Row writes.** A stored `Unknown` row is the row in force for a material that
 no row names: a speed written there changes that row alone and leaves the
 tool's own numbers (the document's seed) and the row's own feed.
