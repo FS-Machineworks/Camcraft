@@ -94,7 +94,7 @@ pub(super) fn intervals(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_to
 }
 
 /// [`intervals`] on the [`short_letters`]: only for a move whose turn
-/// the machine makes about an A rotary along X (the caller proves it).
+/// the machine posts about X the short way (the caller proves it).
 pub(super) fn intervals_short_way(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64) -> Vec<Interval> {
     walk(m, a, b, reach, chord_tol, true, true)
 }
@@ -162,19 +162,17 @@ fn walk(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64, by_trave
 /// `atan2(ax, az)`, so a pose under the axis reads B -180 or B 180 by
 /// the sign of a zero x alone; the canonical lerp from one to the other
 /// runs through B 0, the tool end over end. That is the true motion
-/// where a post writes B as it comes (a head chain, a lone B rotary),
-/// so only a caller that proves an A rotary along X turns the pose -
-/// the posts write that turn as an angle about X, the short way - asks
-/// for these letters. A and C need no rule: the canonical A is an asin
-/// in [-90, 90] and C is always 0. Letters 180 or less apart stay as
-/// they are: a half turn has no shorter way, and the canonical side is
-/// the one the laws pin (a +X to -X index swings over the top, B 0).
+/// where a post writes B as it comes, so only a caller whose machine
+/// posts the turn about X the short way asks for these letters. A and
+/// C need no rule: the canonical A is an asin in [-90, 90] and C is
+/// always 0. Letters exactly 180 apart (a half turn, B 0 to B 180) keep
+/// the canonical side: neither way is shorter, and either lerp passes
+/// B +-90, out of the A plane.
 pub(super) fn short_letters(a: [f64; 3], b: [f64; 3]) -> ([f64; 3], [f64; 3]) {
     let (la, mut lb) = (axis_to_angles(a), axis_to_angles(b));
     let d = lb[1] - la[1];
-    let turns = (d / 360.0).round();
-    if d.abs() > 180.0 && turns.is_finite() {
-        lb[1] -= 360.0 * turns;
+    if d.abs() > 180.0 {
+        lb[1] -= 360.0 * (d / 360.0).round();
     }
     (la, lb)
 }
@@ -297,17 +295,34 @@ mod tests {
     #[test]
     fn a_b_seam_under_the_axis_walks_the_short_way_only_when_asked() {
         let under = |deg: f64, x: f64| [x, deg.to_radians().sin(), -deg.to_radians().cos()];
-        let (a, b) = (under(12.0, -0.0), under(12.1, 0.0));
         let m = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(0.2, 0.0, 0.0), Some(100.0));
-        let ivs = intervals_short_way(&m, a, b, 160.0, 0.01);
-        let turn = angle(a, b);
-        assert!(!ivs.is_empty());
-        for iv in &ivs {
-            assert!(iv.swing <= turn + 1e-12, "swing {} over a {turn} rad turn", iv.swing);
-            assert!(angle(iv.am, a).max(angle(iv.am, b)) <= turn + 1e-12, "mid pose {:?}", iv.am);
+        // B -180 to 180, the reverse, and a dust x (the plane's 1e-6
+        // admits it) that puts the two Bs 359.9999999 apart, not 360.
+        for (xa, xb) in [(-0.0, 0.0), (0.0, -0.0), (-1e-9, 1e-9), (1e-9, -1e-9)] {
+            let (a, b) = (under(12.0, xa), under(12.1, xb));
+            assert!((axis_to_angles(a)[1] - axis_to_angles(b)[1]).abs() > 359.0, "a seam: {xa} {xb}");
+            let ivs = intervals_short_way(&m, a, b, 160.0, 0.01);
+            let turn = angle(a, b);
+            assert!(!ivs.is_empty());
+            for iv in &ivs {
+                assert!(iv.swing <= turn + 1e-9, "{xa} {xb}: swing {} over a {turn} rad turn", iv.swing);
+                assert!(angle(iv.am, a).max(angle(iv.am, b)) <= turn + 1e-9, "mid pose {:?}", iv.am);
+            }
+            let long = intervals(&m, a, b, 160.0, 0.01);
+            assert!(long.iter().any(|iv| iv.swing > 1.0), "{xa} {xb}: the default walk lost the long way");
         }
-        let long = intervals(&m, a, b, 160.0, 0.01);
-        assert!(long.iter().any(|iv| iv.swing > 1.0), "the default walk lost the long way");
+    }
+
+    /// A half turn (B 0 to B 180, both in the A plane) has no shorter
+    /// way: the letters keep the canonical side, and the lerp passes
+    /// B 90, out of the A plane, as the canonical walk does.
+    #[test]
+    fn a_half_turn_keeps_the_canonical_letters() {
+        let (a, b) = ([0.0, 0.6, 0.8], [0.0, 0.6, -0.8]);
+        let (la, lb) = short_letters(a, b);
+        assert_eq!((la, lb), (axis_to_angles(a), axis_to_angles(b)));
+        assert_eq!((la[1], lb[1]), (0.0, 180.0));
+        assert!(pose(la, lb, 0.5)[0] > 0.5, "the half-way pose leans along +X");
     }
 
     /// A constant pose walks the move with no turn: one interval per

@@ -204,6 +204,37 @@ fn axis_change(from: [f64; 2], to: [f64; 2]) -> f64 {
     dot.clamp(-1.0, 1.0).acos().to_degrees()
 }
 
+/// #8085: does a machine with these rotaries post a turn of the part
+/// about X as an angle about X, the short way round? The verify walk
+/// may then cross the B seam of the pose law (B -180 and B 180, one
+/// pose) the short way.
+/// - A lone A along X (or -X), the machine's only rotary, that does not
+///   state it turns the tool: the 4-axis posts write the tool angle
+///   about X and take the turn the short way.
+/// - The A/B pair nested A outer ([`TiltNest::AOuter`]): [`Chain::solve`]
+///   solves the joints again, nearest the held ones.
+///
+/// Every other machine is false: the pair nested B outer or unstated
+/// (the letters are posted as they come, so B -180 then B 180 turns the
+/// long way), a lone B, a machine with a C or with no rotary.
+#[must_use]
+pub fn posts_a_turn_short(rotaries: &Value) -> bool {
+    let rs = rotaries.as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let named = |l: &str| {
+        rs.iter().any(|r| {
+            r.get("name").or_else(|| r.get("letter")).and_then(Value::as_str).is_some_and(|n| n.eq_ignore_ascii_case(l))
+        })
+    };
+    if named("C") {
+        return false;
+    }
+    match (tilting(rs, "A", 0), tilting(rs, "B", 1)) {
+        (Some(a), Some(b)) => tilt_nest(&a, &b) == TiltNest::AOuter,
+        (Some(a), None) => rs.len() == 1 && a.turns_part != Some(false),
+        _ => false,
+    }
+}
+
 impl Chain {
     /// The tilt pair of the script's `machine.rotaries` array (or the
     /// machine mirror's `kinematics.static.rotaries` - see [`tilting`]).

@@ -58,7 +58,7 @@ pub fn op_hits(
     }
     // #388: the op's own setup's machine, never the active one.
     let spindle = housing_of(crate::machine::of_setup(world, op.setup.as_deref()).1.as_ref());
-    let wh = crate::verify::Workholding { turning, fixed, axis: fixture::rotary_axis_of(world, op) };
+    let wh = crate::verify::Workholding { a_turn_short: fixture::a_turn_short_of(world, op.setup.as_deref()), turning, fixed, axis: fixture::rotary_axis_of(world, op) };
     // The holder stands where the real tool puts it; the steel laws
     // sweep the head's whole envelope (#1444: a lollipop's ball runs on
     // above its neck start).

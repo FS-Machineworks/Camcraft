@@ -162,11 +162,18 @@ fn a_b_seam_under_a_turning_a_does_not_swing_the_stack_into_the_table() {
     let path = Toolpath::new(vec![feed(at(from, 0.0), at(from, 0.0), from), feed(at(from, 0.0), at(to, 0.2), to)]);
     let stack = HolderStack::cylinder(&tool);
     let table = [FixtureBox { min: Point3::new(-500.0, -200.0, -400.0), max: Point3::new(500.0, 200.0, -60.0) }];
-    assert_eq!(sweep(&path, &tool, &stack, &table, None, 0.01, false, Some(&ax))[1], Verdict::Clear);
+    let short = |boxes: &[FixtureBox]| sweep_on(&path, &tool, &stack, boxes, None, 0.01, false, Some(&ax), true)[1];
+    assert_eq!(short(&table), Verdict::Clear);
     // The tip stands 15 mm over the A line in the machine frame, so the
     // holder (30..60 over the tip) spans z 45..75 there.
     let over = [FixtureBox { min: Point3::new(-5.0, -20.0, 50.0), max: Point3::new(5.0, 20.0, 60.0) }];
-    assert_eq!(sweep(&path, &tool, &stack, &over, None, 0.01, false, Some(&ax))[1], Verdict::Hit(FixturePart::Holder));
+    assert_eq!(short(&over), Verdict::Hit(FixturePart::Holder));
+    // #8085 review: the same move on a machine that posts B as it comes
+    // (an A table carrying a B table, the `Letters` nest) turns the B
+    // table through B 0: the stack swings down into the machine table.
+    let long = sweep_on(&path, &tool, &stack, &table, None, 0.01, false, Some(&ax), false)[1];
+    assert!(matches!(long, Verdict::Hit(_)), "the long way through B 0 was not judged: {long:?}");
+    assert_eq!(long, sweep(&path, &tool, &stack, &table, None, 0.01, false, Some(&ax))[1], "no machine: the long way");
 }
 
 /// #8085 review: a 5-axis head (no rotary turns the part) whose poses
@@ -187,19 +194,29 @@ fn a_b_seam_without_an_a_rotary_keeps_the_long_way_and_is_struck() {
     assert!(matches!(v[1], Verdict::Hit(_)), "the long way through B 0 was not judged: {v:?}");
 }
 
-/// #8085 review: the short way is taken only for an A rotary along X
-/// with both poses in its plane. A lone B rotary (along Y) is posted
+/// #8085 review: the short way is taken only for a rotary along X (or
+/// -X) with both poses in its plane. A lone B rotary (along Y) is posted
 /// with B as it comes, so its seam keeps the canonical letters.
 #[test]
 fn only_an_a_rotary_along_x_takes_the_short_way() {
     let o = Point3::new(0.0, 0.0, 0.0);
-    let (a_rot, b_rot) = (RotaryAxis { origin: o, dir: [1.0, 0.0, 0.0] }, RotaryAxis { origin: o, dir: [0.0, 1.0, 0.0] });
+    let rot = |dir: [f64; 3]| RotaryAxis { origin: o, dir };
+    let (a_rot, b_rot) = (rot([1.0, 0.0, 0.0]), rot([0.0, 1.0, 0.0]));
     let under_a = |deg: f64, x: f64| [x, deg.to_radians().sin(), -deg.to_radians().cos()];
-    assert!(a_rotary_turns(&a_rot, under_a(12.0, -0.0), under_a(12.1, 0.0)));
+    let (p, q) = (under_a(12.0, -0.0), under_a(12.1, 0.0));
+    assert!(a_rotary_turns(&a_rot, p, q));
+    assert!(a_rotary_turns(&rot([-1.0, 0.0, 0.0]), p, q), "an A along -X (the microARC on the right)");
     let d = 0.05f64.to_radians();
     let (from, to) = ([-d.sin(), 0.0, -d.cos()], [d.sin(), 0.0, -d.cos()]);
     assert!(!a_rotary_turns(&b_rot, from, to), "a lone B rotary");
     assert!(!a_rotary_turns(&a_rot, from, to), "poses out of the A plane");
+    let off = [0.1, p[1], p[2]];
+    assert!(!a_rotary_turns(&a_rot, p, off) && !a_rotary_turns(&a_rot, off, p), "one pose out of the plane");
+    // A level axis 45 deg off X, both poses in its own plane.
+    let s = 0.05f64.sin() / 2f64.sqrt();
+    let (l0, l1) = ([-s, s, -0.05f64.cos()], [s, -s, -0.05f64.cos()]);
+    assert!(upright_turn(&rot([1.0, 1.0, 0.0]), l0).is_some() && upright_turn(&rot([1.0, 1.0, 0.0]), l1).is_some());
+    assert!(!a_rotary_turns(&rot([1.0, 1.0, 0.0]), l0, l1), "a level axis along neither X nor -X");
 }
 
 /// A tiny deterministic generator (no dependency): uniform in 0..1.

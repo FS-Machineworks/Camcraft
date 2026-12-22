@@ -136,6 +136,8 @@ pub struct GenJob {
     /// world frame; None stands the machine-frame judgement down and the
     /// fixed steel keeps the path-frame verdict (the conservative one).
     pub(super) rotary_axis: Option<crate::verify::RotaryAxis>,
+    /// #8085: the setup's machine posts that turn the short way (`fixture::a_turn_short_of`).
+    pub(super) a_turn_short: bool,
     /// Whether `material` is a finished PART (a named model, or picks
     /// made only on models) rather than the setup's stock: the depth-
     /// aware verify judges the 2D kinds against its solid only then -
@@ -637,6 +639,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         workholding,
         fixture_meshes,
         rotary_axis,
+        a_turn_short: crate::fixture::a_turn_short_of(world, setup),
         part_solid,
         around_part,
         keep_parts,
