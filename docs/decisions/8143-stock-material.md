@@ -33,10 +33,14 @@ to run one operation apart from the row. A raised running feed on the tool
 still does not raise a row's rating (#2724).
 
 **Stamp and chip load (no conditional skip).** The stamp digests the speed
-that posts for every operation that spins the spindle, always
-(`stamp_tool`). Because of that, every saved project with such an operation
-reads out of date once after this change, and regenerates; this is accepted:
-a posted speed that moves must never pass silently. The machine check judges
+that posts for every operation that spins the spindle on a tool that has
+cutting rows, always, not only where it differs from the tool's own speed
+(`stamp_tool`): a saved project whose operations use such a tool reads out of
+date once and regenerates. A tool with no rows posts its own speed, which no
+stamp read before; stamping it would make every saved project stale (the
+#6548 and #7117 precedent says to scope a stamp term), and the chip check
+below judges the pair of such a tool all the same. This is the one scope
+choice against "digest every spinning operation". The machine check judges
 the posted S and F pair of every operation that spins the spindle, every
 time (`chip_pair::problem`), and blocks the post by name when the pair is
 outside the table. A milling cutter is judged by feed per tooth against the
