@@ -170,11 +170,12 @@ fn a_collaborator_author_account_gives_a_counted_review_of_another_agent() {
     // not count.
     let same_account_other_agent = rec("mkinney", good_body("rev-7", "normal"));
     let own_agent = rec("mkinney", good_body("worker-9", "normal"));
-    let p = pr(
+    let mut p = pr(
         "Agent: worker-9 · mkinney\nFixes #100",
         &["crates/app/src/lib.rs"],
         vec![same_account_other_agent, own_agent],
     );
+    p.author = "mkinney".into();
     let c = count_pr(&p, &collabs(), RULE_FROM, &BTreeSet::new());
     assert_eq!(c.have, 1);
     assert_eq!(c.agents, vec!["rev-7"]);

@@ -101,7 +101,7 @@ skill and this layer disagree, this layer is correct.
   - The review was not submitted before the head push and edited after it.
     GitHub shows the commit date of the head commit, the submit date of the
     review and `lastEditedAt` of the review. `lastEditedAt` is empty or not
-    after the commit date of the head, or the review was submitted after
+    after the commit date of the head, or the review was submitted not before
     that commit date. An old record edited after the head push can put the
     marker of the head into it: such a record is data, not a counted
     review. A row that the reviewer's account adds to its own review
