@@ -118,7 +118,7 @@ fn a_taps_feed_is_the_pitch_times_the_speed_of_its_setups_row() {
     let own = tap.rpm;
     let (world, mut history) = bare_world(R_M8, &[(TAP, tap)]);
     drill_ahead(&world, &mut history, tap_drill_for(R_M8), DRILL_FLOOR);
-    assert_eq!(make(&world, &mut history, "Tap1", TAP, drill(4.0, FLOOR)), "");
+    assert_eq!(make(&world, &mut history, "Tap1", TAP, with_cycle(drill(4.0, FLOOR), CycleChoice::Tap)), "");
     let tap_feeds = |world: &World| -> Vec<f64> {
         let e = model::find_by_name(world, "Tap1").expect("op");
         let cache = model::toolpath_of(world, &e).expect("a path");
