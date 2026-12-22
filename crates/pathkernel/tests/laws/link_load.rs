@@ -72,16 +72,17 @@ fn front_share(stock: &Region, made: &[Vec<Point2>], at: Point2, d: Point2) -> f
 /// under full width). Where a band is cut from Outside, a link comes in to
 /// the next piece with the approach from the air (#4254), whose disc cuts
 /// the swath of that piece; on the dog bone one approach arrives at full
-/// width, at (-2.397, 24.999) on the top stock edge.
-/// The Outside over counts moved when each cell kept its sub-cells (#4615).
-/// The old centre clear removed a rim that the next link still meets, so
-/// more places read above ae/D 0.250. Disc Outside over places went from
-/// 197 to 199. Dog bone Outside over places went from 205 to 209. The
-/// full-width approach stays the one place on the dog bone.
+/// width, at (-2.397, 24.999) on the top stock edge. With both #4555
+/// (boundary cell marks) and #4615 (8x8 sub-cell clear), the Outside rows
+/// of the two "material round it" cases read more places above the limit
+/// (disc 197 to 201, dog bone 205 to 213). With #4636 (a sub-cell that a
+/// disc only cuts keeps its material), the two Inside rows go from 10 to 11
+/// and the disc Outside row from 201 to 202. The full-width approach stays
+/// the one place on the dog bone.
 const READ: [(&str, [usize; 3], [usize; 3]); 4] = [
     ("disc pocket", [18, 15, 0], [18, 3, 0]),
-    ("disc, material round it", [3803, 10, 0], [3893, 199, 0]),
-    ("dog bone, material round it", [1365, 10, 0], [1311, 209, 1]),
+    ("disc, material round it", [3803, 11, 0], [3893, 202, 0]),
+    ("dog bone, material round it", [1365, 11, 0], [1311, 213, 1]),
     ("pocket with an island", [14, 0, 0], [97, 0, 0]),
 ];
 

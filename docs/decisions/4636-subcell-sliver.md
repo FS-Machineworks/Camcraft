@@ -43,9 +43,15 @@ cell and the rounding up, so a long and thin box went above `MAX_CELLS`.
 - A read with no copy for the modes that read one raster many times: an undo
   log of a full pass is about as large as the copy.
 
-**Moved reading.** `k3_load`, disc Outside with constant engagement:
-[344, 122, 0] to [346, 122, 0]. The cause is change 1. The unnamed count stays
-0 and the worst angle stays. Each other K3 and link reading keeps its value.
+**Moved readings.** Measured with #4555 (PR #8204) and #4615 (PR #8221) in the
+tree. The cause is change 1: with change 2 off, the readings are the same.
+- `k3_load`, disc Outside with constant engagement: [348, 122, 0] to
+  [350, 122, 0]. The unnamed count stays 0 and the worst angle stays.
+- `link_load`, places above the limit: "disc, material round it" Inside 10 to
+  11 and Outside 201 to 202, "dog bone, material round it" Inside 10 to 11.
+  The full-width approach stays the one place on the dog bone.
+
+Each other K3 and link reading keeps its value.
 
 **Cost to change.** Local to `law.rs`. A reader's stock that is narrower than
 one cell is a different gap (#4555, PR #8204).

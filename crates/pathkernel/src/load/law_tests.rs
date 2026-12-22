@@ -1,6 +1,10 @@
-//! Unit pins of the engagement law. The sliver that two cuts leave between
-//! their discs stays: the sub-cells keep it (#4615), at any width and at any
-//! place across the third cut (#4636). One raster has a stated most memory.
+//! Unit pins of the engagement law.
+//! - #4555: a strip of stock narrower than one cell reads load because the
+//!   raster marks each cell a boundary edge crosses.
+//! - #4615: the sliver that two cuts leave between their discs stays
+//!   because the sub-cells keep it.
+//! - #4636: that sliver reads load at any width and at any place across the
+//!   third cut. One raster has a stated most memory.
 
 use super::{MAX_CELLS, MAX_RASTER_BYTES, SUB, Stock, cos_sin, read};
 use crate::guide::{Curve, Family};
@@ -21,6 +25,9 @@ impl StockRead for Shape {
     fn material_at(&self, p: Point2) -> Option<bool> {
         Some(self.0.contains(p))
     }
+    fn boundary(&self) -> Vec<&Loop> {
+        self.0.loops().iter().collect()
+    }
 }
 
 fn line(a: Point2, b: Point2) -> Curve {
@@ -31,6 +38,26 @@ fn line(a: Point2, b: Point2) -> Curve {
     Curve::new(pts, None, false, 0, Family::Row).unwrap()
 }
 
+/// The issue's case (#4555): 200 x 200 mm of cutter-centre area, a tool of
+/// radius 0.04 mm (a cell of about 0.1 mm) and a strip of stock 0.08 mm wide,
+/// moved across one cell in eight steps. A cut down the strip reads load at
+/// each step: the cutter meets material across its diameter.
+#[test]
+fn a_strip_narrower_than_one_cell_reads_load_at_each_offset() {
+    let (r, w) = (0.04, 0.08);
+    let center = rect(0.0, 0.0, 200.0, 200.0);
+    let h = Stock::new(&center, &Shape(rect(0.0, 0.0, 1.0, 1.0)), r).unwrap().cell_size();
+    assert!(h > w, "the strip is narrower than one cell ({h})");
+    for k in 0..8 {
+        let x = 100.0 + f64::from(k) * h / 8.0;
+        let stock = Stock::new(&center, &Shape(rect(x, -1.0, x + w, 201.0)), r).unwrap();
+        let mid = x + w / 2.0;
+        let reads = read(&stock, &[line(Point2::new(mid, 50.0), Point2::new(mid, 150.0))], r);
+        assert!(!reads.is_empty());
+        let zero = reads.iter().filter(|rd| rd.load.is_nan() || rd.load <= 0.0).count();
+        assert_eq!(zero, 0, "offset {k} (x {x:.4}): {zero} of {} reads see no material", reads.len());
+    }
+}
 /// Two cuts leave a sliver 0.03 mm wide between their discs (a cell is
 /// 0.05 mm). The third cut runs down the sliver, moved across one cell in
 /// eight steps: each read meets the sliver.
