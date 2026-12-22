@@ -246,3 +246,37 @@ fn a_line_slanted_across_both_axes_reads_the_bar_wall() {
     }
     assert!(crossed >= 2, "{crossed} lines pass through the round wall");
 }
+
+/// Material never comes back across a quarter turn either: a hole drilled
+/// before a 30 degree tilt whose read takes the column hull, then a
+/// quarter turn about Z, is open when one turn brings the part home - the
+/// quarter turn carries what the body remembers.
+#[test]
+fn a_hole_stays_open_through_a_tilt_and_a_quarter_turn_home() {
+    let mut body = cut_block([0.0, 0.0], [20.0, 12.0, 10.0], 0.5, &[(&[feed((10.0, 6.0, 12.0), (10.0, 6.0, 4.0))], 2.0)]);
+    body.dex.history = None;
+    let z90 = [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
+    let x30 = about_x(D30);
+    let turn = |r: [[f64; 3]; 3]| CarryTurn::from_matrix(r, [0.0; 3]).expect("a rigid turn");
+    // Home: (z90 x30)^-1 = x30^T z90^T.
+    let home_r: [[f64; 3]; 3] = [0, 1, 2].map(|i| [0, 1, 2].map(|j| (0..3).map(|k| x30[k][i] * z90[j][k]).sum()));
+    assert!(matches!(turn(z90), CarryTurn::Lattice(_)) && matches!(turn(home_r), CarryTurn::Tilted(_)));
+    let home = CarriedStock::Column(body)
+        .carry_through(&turn(x30))
+        .and_then(|s| s.carry_through(&turn(z90)))
+        .and_then(|s| s.carry_through(&turn(home_r)))
+        .expect("carried home")
+        .into_body()
+        .expect("column body");
+    let d = &home.dex;
+    let top = |x: f64, y: f64| {
+        let k = d.col(Point2::new(x, y)).expect("on the lattice");
+        if home.empty_at(k) { f64::NEG_INFINITY } else { d.top_at(k) }
+    };
+    for (x, y) in [(10.25, 6.25), (9.25, 5.25), (10.75, 6.75)] {
+        assert!(top(x, y) <= 4.0 + 1e-6, "the hole is filled at ({x}, {y}): top {}", top(x, y));
+    }
+    for (x, y) in [(3.25, 3.25), (16.75, 9.25), (5.25, 6.25)] {
+        assert!(top(x, y) >= 10.0 - 1e-6, "the block lost material at ({x}, {y}): top {}", top(x, y));
+    }
+}
