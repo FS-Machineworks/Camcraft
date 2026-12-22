@@ -110,6 +110,13 @@ ladder at half the step for what the levels leave standing. **Feed
 optimization** slows heavier bites below the programmed feed (never
 above it).
 
+**The widest stepover.** Zigzag and Auto take a stepover up to the tool
+diameter. Waterline takes at most half of it, as in 2D Pocket: a wider one
+can leave a post of the full depth in the middle of the pocket. A wider
+stepover is refused by name ("stepover ... mm leaves bands the tool cannot
+reach (at most ... mm for the Waterline strategy, half the tool
+diameter)"). Rotary Offset and Multi-Axis Rough have the same limit.
+
 When **3D Adaptive** falls back to Offset rings, it raises an
 **Adaptive fell back to Offset rings** warning counting one for each
 fallback level (and area).
