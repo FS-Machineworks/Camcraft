@@ -38,19 +38,27 @@ to be refused on the safe side. Public sources:
   add to it, `PROBEOPEN` opens a file for the probe results
   (https://linuxcnc.org/docs/html/gcode/overview.html).
 
-The public manuals do not describe `pyrun,`, `pyreload` or `RPY`. The
-pre-review reported them as LinuxCNC comment words. A refusal is the safe
-side, so the guard refuses them without a manual source: a user can type a
-comment that does not start with these letters.
+The public manuals do not describe `pyrun,`, `pyreload` or `RPY`. They
+were reported during the review of this PR, from a reading outside the
+reference material of AGENTS.md. Only the words are refused; no code or
+text is taken. `pyrun,` and `pyreload` fall under the `PY` rule, which the
+manual's `py,` justifies alone; `RPY` rests on that report only. They are
+refused only as the safe side, and the maintainer may drop them.
 
 The spaces are removed before the test, so `( py ,x)` or `(p y,x)` cannot
-hide the word. This also refuses `(LOG OPEN x)`, which is safe.
+hide the word. Known over-refusals, each visible and named in the refusal:
+`(PYRAMID BOSS)`, `(PYLON)`, `(PROBE OPEN SIDE FIRST)` (read as
+`PROBEOPEN...`), `(LOG OPEN x)` and `(R PYLE)` (read as `RPY...`). The user
+can reword such a comment. This is the safe side at the safety floor.
 
 **The maintainer can loosen:** the refusal of `LOGOPEN`, `LOGAPPEND` and
-`PROBEOPEN`. The review of #7217 asked to keep `LOGOPEN`; this PR refuses it
+`PROBEOPEN`. The review of #7217 said that `LOGOPEN` can continue to pass; this PR
+reverses that remark and refuses it
 because a typed path can empty or fill a file that the control user can
 write. A start line that opens a probe log for a probing program is a real
-use. If the maintainer wants it, the three words come off the list, with a
+use, but the tormach and linuxcnc posts already open a probe log through
+their `probeLogFile` option, whose file name is checked. If the maintainer
+wants it, the three words come off the list, with a
 pin that names why they are safe.
 
 **Not changed, already on `main`:** findings 1 and 2 of the same review
