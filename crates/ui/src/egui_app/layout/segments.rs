@@ -4,7 +4,9 @@
 //! (owner decision, 16 Dec 2026). The page gives values, never indexes:
 //! this module maps a value to its segment and back, so no page does index
 //! maths. A value that matches no option shows none as chosen and is never
-//! written; a click on the option already chosen changes nothing.
+//! written; a click on the option already chosen changes nothing. The
+//! chosen segment draws in the kit's `form_primary` blue (#7695), set once
+//! here for every choice row: no page styles a segment of its own.
 //! Provenance: our own adapter over SolidCraft's public kit `segmented`
 //! and dropdown (MIT OR Apache-2.0 at the pinned rev); no vendor material.
 
@@ -136,6 +138,11 @@ fn segment_pick<V: Copy + PartialEq>(ui: &mut Ui, before: V, opts: &[Seg<'_, V>]
         disabled_reasons: &why[..n],
         states: &states[..n],
         intrinsic: look == Look::Inline,
+        // #7695: the chosen segment draws in the kit's `form_primary` -
+        // the SolidCraft Parameters-window blue the tester named. The flag
+        // is set here, once, for every choice row; the group frame is the
+        // kit's own, already drawn under both built-in themes.
+        primary: true,
         ..Segments::default()
     };
     let clicked = segmented(ui, &mut at, &labels[..n], config);
