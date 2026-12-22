@@ -1,9 +1,10 @@
-## #7523 slice 3 - Rotary Guided takes a flat end mill (a bull nose is refused)
+## #7523 slice 3 - Rotary Guided takes a flat end mill (and, since #8210, a bull nose)
 
 **Decided (recommended option taken unattended).**
 
 1. This slice opens **Rotary Guided** to a flat end mill only
-   (`tool_law::ROTARY_GUIDED`); the bull nose is refused (7 below).
+   (`tool_law::ROTARY_GUIDED`); the bull nose was refused (7 below) and
+   is taken again since #8210.
    It is stacked on slice 1 (#8010, Rotary Parallel: the contact model
    and the seat) and on #8018 (the Rotary Guided and Flow leads read the
    whole tool column), and merges after both. Rotary Flow is slice 2, a
@@ -112,27 +113,42 @@
    room between samples. Rotary Flow's slice (#8119) cuts at the pole
    exactly instead, which is tighter; unifying the two is a follow-up.
 
-7. **The bull nose is refused (by the tool door and by name in the
-   generator).** The kernel seats and proves it like the flat (the
-   gouge checker pins it on every part above), but the verifier cannot
-   read it yet on a pass whose pose turns. Its posed sweep (#7520,
-   `posed_gouge`) measures a cut ACROSS the cutter and takes the swing
-   of its pose steps off the allowance as a plain length. On a bull's
-   corner just above its flat, a pose step moves a point of the part
-   by about 0.0005 mm, and the across reading there is about ten times
-   that: on the twisted hexagonal bar at a tolerance of 0.01 mm the
-   reading was 0.0071 mm, against the 0.0050 mm the swing leaves,
-   while the true depth along the surface normal was about 0.0002 mm
-   (the seat's bound for this bull nose is 0.0005 mm). Guided's passes
-   turn on every twisting guide, so a proved program would be called a
-   gouge. A local fix is not possible here: the verifier picks its own
-   step from the pose's turn, so cutting the moves shorter does not
-   change its swing. Opening it needs the verifier to weight the swing
-   by the slope of the corner where it reads (more steps for a bull),
-   which is shared code of every rotary kind and is left to the owner of
-   the verifier route (slice 1). The laid bar verified clean with the
-   bull nose; the refusal is still for every part, since a twisting guide
-   is the kind's purpose.
+7. **The bull nose (refused by this slice, taken again by #8210).**
+   The kernel seats and proves it like the flat (the gouge checker pins
+   it on every part above). This slice refused it by the tool door and
+   by name in the generator, because the verifier could not read it on a
+   pass whose pose turns: its posed sweep (#7520, `posed_gouge`) read a
+   cut ACROSS the cutter and took the swing of its pose steps off the
+   allowance as a plain length. On the twisted hexagonal bar at a
+   tolerance of 0.01 mm that read 0.0071 mm against the 0.0050 mm the
+   swing left, while the true depth along the surface normal was about
+   0.0002 mm (#8168).
+   - **#8210 lifts the refusal.** #8190 now reads a leaning interval on
+     the cutter's core at the true depth (`verify::posed_erode`), so the
+     swing no longer reads as more depth than it makes. The tool door
+     offers the bull nose again (`tool_law::ROTARY_GUIDED`), and
+     `guided_cutter` seats it like the flat. Pinned in the app
+     (`rotary_guided_flat_tool/bull_nose.rs`): the #8168 program
+     (BB-0600-R1 on the twisted hexagonal bar along its helical crease,
+     tolerance 0.01 mm) is judged on the real cutter with no `Gouge` and
+     no `EnvelopeUnjudged`, and the rest holds the post by name, as for
+     the flat. More than 100 of its feeds turn. With #8190's core
+     reading turned off, the same test reads `Gouge` again.
+   - **A real gouge is still a `Gouge`.** The same program, read against
+     the bar with its flats raised by 1.5 x the allowance, reads a
+     `Gouge` at a feed whose pose turns.
+   - **Still refused by name: a bull nose whose flute ends inside its
+     corner** (flute length under the corner radius). Its flute top is a
+     sharp rim on the sloped corner. #8190 keeps the old radial reading
+     for such a stack, so a proved turning pass can still read the false
+     `Gouge` of #8168. A flute that ends exactly at the corner's top is
+     read on the core and is taken.
+   - Unchanged: a move the verifier cannot bound is `EnvelopeUnjudged` by
+     name, never a pass. The rim gap of a held leaning flat end (#8197)
+     is a separate limit: it touches a bull nose only when its corner is
+     smaller than the dip (#8197's table: corner 0.2 and 1.0 read
+     exactly at 1.000 x tol), and the flat end mill on this kind is not
+     changed by #8210.
 
 8. **The seat's words.** The seat names Rotary Parallel in its own
    refusals (a constant of slice 1's module). This slice does not change
@@ -150,11 +166,10 @@
   here.
 - Measuring the rest, so a flat program can post: the next slice of the
   rotary half for every kind.
-- Opening the bull nose: needs the verifier change in 7. **Known limit:**
-  the verifier reads a false `Gouge` on a bull nose's corner on a pass
-  whose pose turns. That is why the bull nose is refused here. It is a
-  follow-up in the shared verifier, the same for Rotary Flow (#8119), and
-  not filed yet.
+- Opening the bull nose: done by #8210 after #8190 (7 above). A bull
+  whose flute ends inside its corner stays refused; opening it needs the
+  verifier to read that rim on a turning pass without the radial
+  over-read.
 
 **Cost to change later.** Small: `rotary_guided_shaped` is one entry
 point over the unchanged ball kernel and the unchanged seat. Lifting a
