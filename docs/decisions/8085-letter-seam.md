@@ -8,6 +8,13 @@ come from the same letters, so the bound holds for the path that it
 walks (`the_swing_bound_holds_between_the_samples`,
 `the_cos_a_weighted_bound_holds_near_the_pole`).
 
+Letters 180 or less apart keep their canonical values. A half turn has
+no shorter way, and the canonical side is the one the laws pin:
+`reach_laws::radial_rapids::the_over_the_end_face_detour_is_clean_and_a_low_one_blocks`
+indexes +X (B 90) to -X (B -90) over the top through B 0. A plain
+"nearest" rounding (`round(-0.5)` = -1) moved B to 270 and swung that
+rapid down through B 180 into the bar, and the test went red.
+
 **Why:** B is `atan2(ax, az)`. A pose under the axis (az < 0) with an x
 of -0 reads B -180, and with +0 it reads B 180. A Rotary Guided pass with
 a lateral shift writes both signs on the underside of the part. The long

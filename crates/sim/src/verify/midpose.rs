@@ -156,11 +156,14 @@ fn walk(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64, by_trave
 /// `atan2(ax, az)`, so a pose under the axis reads B -180 or B 180 by
 /// the sign of a zero x alone; the long way from one to the other
 /// lerps through B 0, the tool end over end, a turn no axis makes.
+/// Letters 180 or less apart stay as they are: a half turn has no
+/// shorter way, and the canonical one is the side the laws pin (a +X to
+/// -X index swings over the top, B 0, not down through B 180).
 pub(super) fn letters(a: [f64; 3], b: [f64; 3]) -> ([f64; 3], [f64; 3]) {
     let (la, lb) = (axis_to_angles(a), axis_to_angles(b));
     let near = |x: f64, to: f64| {
         let turns = ((x - to) / 360.0).round();
-        if turns.is_finite() { x - 360.0 * turns } else { x }
+        if (x - to).abs() > 180.0 && turns.is_finite() { x - 360.0 * turns } else { x }
     };
     (la, [lb[0], near(lb[1], la[1]), near(lb[2], la[2])])
 }
