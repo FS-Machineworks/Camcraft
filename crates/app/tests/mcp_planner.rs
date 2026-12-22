@@ -232,3 +232,21 @@ fn the_live_window_refuses_set_planner_by_name() {
     assert!(text.contains("DEBUGGING V2 PATHS") && text.contains("Settings"), "{text}");
     assert!(!camcraft_app::operation::planner_choice::planner_choice(&world), "the world keeps v1");
 }
+
+/// #8181 review (SHOULD-FIX of #8233): the v1 stamp is the stamp of before.
+/// A checked-in project with a stored 2D Contour path (the catalog's
+/// contour-tabs) loads current under the default, with nothing generated:
+/// a planner term written under v1 would make it Stale.
+#[test]
+fn a_saved_contour_of_the_catalog_loads_current_under_v1() {
+    let world = new_world();
+    let proj = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/catalog/2d/contour-tabs/contour-tabs.camproj");
+    project::load(&world, &proj).expect("load contour-tabs");
+    let ops = camcraft_app::setup::operation_order(&world);
+    assert!(!ops.is_empty(), "the case has its operation");
+    for (name, e) in ops {
+        let op = model::operation_of(&world, &e).expect("op");
+        assert_eq!(op.params.kind(), OpType::Contour, "{name}");
+        assert_eq!(operation::status_of(&world, &e), operation::OpStatus::Ok, "{name}: the saved v1 path is current");
+    }
+}
