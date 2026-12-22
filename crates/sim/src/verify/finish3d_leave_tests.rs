@@ -3,6 +3,7 @@
 //! the bare part everywhere else. Provenance: our own fixture.
 
 use super::finish::finish_envelope;
+use super::probe::Cutter;
 use super::types::{Mode, VerifyContext, Warning};
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
@@ -93,4 +94,28 @@ fn the_rest_beyond_the_allowance_is_read_inside_the_scope_only() {
     };
     assert!(rest(&area(-24.0, -16.0)), "the strip in the scope is this pass's rest");
     assert!(!rest(&area(-6.0, -1.0)), "a strip outside it is not");
+}
+
+/// #7589's reach holds with an allowance: what hides under the part's own
+/// roof, where the REAL ball's body would cut the roof first, is named and
+/// not held. A body that ends lower keeps it as rest, as at 0.
+#[test]
+fn a_strip_beyond_the_real_balls_reach_is_named_and_a_reachable_one_is_held() {
+    let p = Point3::new;
+    let mut part = crate::geometry::cube(p(-10.0, -40.0, -1.0), p(10.0, 0.0, 0.0)).facets.to_vec();
+    part.extend(crate::geometry::cube(p(-10.0, -23.25, 20.0), p(10.0, -16.75, 21.0)).facets.iter().copied());
+    let pass = |y: f64| Move::new(MoveKind::Feed, p(-10.0, y, 3.0), p(10.0, y, 3.0), Some(500.0));
+    let path = Toolpath::new(vec![pass(-23.25), pass(-16.75)]);
+    // The roof stands 20 over the strip. The real ball (radius 3) reads it
+    // beyond a body longer than 26; the ball grown to 6 only past 32.
+    let read = |body: f64| {
+        let tool = ToolGeom { flute_len: 10.0, shank_len: body - 10.0, holder_radius: 1.0, ..BALL };
+        let ball = Cutter { corner_r: 3.0, ..Cutter::flat(&tool) };
+        let cx = VerifyContext { model: Some(&part), tool: &tool, cutter: Some(ball), mode: Mode::Envelope, finish_tol: Some(1.1), gouge_tol: 0.01, z_tol: 1e-6, ball_leave: 3.0, ..Default::default() };
+        let mut w = Vec::new();
+        finish_envelope(&path, &cx, 0.01, &mut w);
+        (w.iter().any(Warning::blocks_post), w.iter().any(|x| matches!(x, Warning::BeyondReach { mm, .. } if *mm > 1.1)))
+    };
+    assert_eq!(read(30.0), (false, true), "beyond the real ball's reach: named, not held");
+    assert_eq!(read(24.0), (true, false), "the body fits under the roof: held as rest");
 }

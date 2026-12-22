@@ -129,6 +129,7 @@ pub(super) fn finish_envelope(
             }
             return;
         }
+        let upright_reach = cx.cutter.filter(|_| cx.mode == Mode::Envelope).and_then(|c| super::upright_reach::reach(&c, r));
         let verdict = match cx.model.zip(cx.finish_tol) {
             Some((facets, tol)) => match if nose_centers {
                 // #1408: the work turns under the nose - the hidden
@@ -137,10 +138,10 @@ pub(super) fn finish_envelope(
                 crate::stock_sim::envelope_scan_turned(facets, &path.moves, r, tol, (cx.lathe_axis, cx.stock_to_leave))
             } else if let Some(leave) = rotary_ball_leave(cx).or_else(|| finish_ball_leave(cx)) {
                 // #7409: a rotary ball program that keeps an allowance
-                // answers to the part grown by it (`scan_leave`); #8072: so
-                // does a ball 3D Finish, inside its own scope.
-                crate::stock_sim::envelope_scan_leave_scope(facets, cx.stock_model, cx.finish_scope, &path.moves, (r, leave), tol)
-            } else if let Some(reach) = cx.cutter.filter(|_| cx.mode == Mode::Envelope).and_then(|c| super::upright_reach::reach(&c, r)) {
+                // answers to the part grown by it (`scan_leave`); #8072: so does
+                // a ball 3D Finish, inside its own scope and its upright reach.
+                crate::stock_sim::envelope_scan_leave_scope(facets, cx.stock_model, cx.finish_scope, &path.moves, (r, leave), tol, upright_reach)
+            } else if let Some(reach) = upright_reach {
                 // A plain ball: what hides under the part's own roof beyond
                 // its upright reach is not this pass's rest (`scan_reach`).
                 crate::stock_sim::envelope_scan_upright_scope(facets, cx.stock_model, cx.finish_scope, &path.moves, r, tol, reach)

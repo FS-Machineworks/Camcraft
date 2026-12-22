@@ -25,6 +25,11 @@ only cut to the model.
   (`VerifyContext::ball_leave`). `verify::finish_ball_leave` says when. The
   rest and the scallop stay the real ball's. A pattern copy is judged the
   same way at its own place.
+- **What no upright ball can reach is named, not held (#7588).** The rule of
+  the bare finish holds with an allowance. Its proof covers each point of
+  the column between a hidden top and its roof, so the stock over the
+  allowance there is out of reach too. It reads the real ball, not the grown
+  one.
 - **A cut into the allowance holds the post.** Past the tolerance it is an
   envelope gouge, as on the rotary kinds. See the open question below.
 - **Ball-nose only.** A flat end mill or bull-nose grown by `s` is another

@@ -36,14 +36,18 @@ pub fn envelope_scan_leave(
     leave: f64,
     tol: f64,
 ) -> Result<EnvelopeReport, StockError> {
-    envelope_scan_leave_scope(facets, stock, None, moves, (r, leave), tol)
+    envelope_scan_leave_scope(facets, stock, None, moves, (r, leave), tol, None)
 }
 
 /// [`envelope_scan_leave`] with the hidden rest read inside `scope` only,
 /// as `envelope_scan_with_stock_scope` reads it (#8072: a ball 3D Finish
-/// under area controls). `ball` is the real radius and the allowance.
+/// under area controls). `reach` is an upright ball's body length
+/// (`scan_reach`): the tops it names beyond reach read apart here too. The
+/// proof there holds for each point of the column between a hidden top and
+/// its roof, so what stands over the allowance in that column is as far
+/// out of the real ball's reach as the top itself.
 pub fn envelope_scan_leave_scope(
-    facets: &[Triangle], stock: Option<&[Triangle]>, scope: Option<&Region>, moves: &[Move], (r, leave): (f64, f64), tol: f64,
+    facets: &[Triangle], stock: Option<&[Triangle]>, scope: Option<&Region>, moves: &[Move], (r, leave): (f64, f64), tol: f64, reach: Option<f64>,
 ) -> Result<EnvelopeReport, StockError> {
     if !(leave.is_finite() && leave >= 0.0) {
         return Err(StockError::Invalid(format!("envelope allowance {leave} is not finite and 0 or more")));
@@ -51,7 +55,8 @@ pub fn envelope_scan_leave_scope(
     if !(r.is_finite() && r > 0.0) {
         return Err(StockError::Invalid(format!("envelope ball radius {r} is not finite-positive")));
     }
-    envelope_scan_lift(facets, moves, r + leave, tol, r, ScanBudget::SHIPPED, (None, 0.0, leave), stock, None, scope)
+    let reach = reach.filter(|len| *len > 0.0 && super::scan_reach::upright(moves));
+    envelope_scan_lift(facets, moves, r + leave, tol, r, ScanBudget::SHIPPED, (None, 0.0, leave), stock, reach, scope)
 }
 
 /// `q` lifted `skin` mm along the unit of `n` (its upper side: a column
