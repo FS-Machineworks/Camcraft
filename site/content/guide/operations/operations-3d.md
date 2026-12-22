@@ -115,7 +115,11 @@ diameter. Waterline takes at most half of it, as in 2D Pocket: a wider one
 can leave a post of the full depth in the middle of the pocket. A wider
 stepover is refused by name ("stepover ... mm leaves bands the tool cannot
 reach (at most ... mm for the Waterline strategy, half the tool
-diameter)"). Rotary Offset and Multi-Axis Rough have the same limit.
+diameter)"). Rotary Offset and Multi-Axis Rough have the same limit. On an
+indexable mill with a lead angle below 90 degrees, "half of it" reads the
+cutting diameter at the tip less two nose radii, not the swept diameter:
+the 45-degree face mill is limited to 24.2 mm although its stated diameter
+is 60 mm.
 
 When **3D Adaptive** falls back to Offset rings, it raises an
 **Adaptive fell back to Offset rings** warning counting one for each

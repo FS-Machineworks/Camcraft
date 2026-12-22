@@ -9,7 +9,11 @@
 //!   indexable body does not cut at the center.
 //! - Maximum ramp / helix angle: refuses a `Ramp` or `Helix` entry that
 //!   exceeds the cutter body's stated `max_ramp_angle_deg`.
+//! - Waterline stepover (#8136, the #8140 blocker law): a cutter with a lead
+//!   angle below 89 degrees reads its Waterline stepover limit at the cutting
+//!   diameter at the tip less two nose radii, not at the swept diameter.
 
+use crate::machining2d::PocketStrategy;
 use crate::machining3d::Entry3D;
 use crate::tools::Tool;
 
@@ -36,6 +40,23 @@ pub(super) fn check(
         let deg = facts.lead_angle_deg.unwrap_or(0.0);
         return Err(GenError::Invalid(format!(
             "tool '{tool_name}' has a {deg:.1}° lead angle and cannot cut a square shoulder in {label}; use a 90° shoulder mill or a Face operation"
+        )));
+    }
+
+    // 1b. Waterline stepover (#8136 limit, #8140 blocker law): for a lead
+    //     angle below 89 degrees `Tool.diameter` is the swept maximum at the
+    //     top of the cut, not the width at the tip, so the rings read the
+    //     cutting diameter at the tip less two nose radii, halved.
+    if let OpParams::Pocket3D { strategy, stepover, .. }
+    | OpParams::RotaryOffset { strategy, stepover, .. }
+    | OpParams::MultiAxisRough { strategy, stepover, .. } = params
+        && *strategy == PocketStrategy::Waterline
+        && let Some(limit) = waterline_tip_limit(tool)
+        && *stepover > limit + 1e-9
+    {
+        let deg = facts.lead_angle_deg.unwrap_or(0.0);
+        return Err(GenError::Invalid(format!(
+            "tool '{tool_name}' has a {deg:.1}° lead angle; its Waterline stepover is limited by the cutting diameter at the tip less two nose radii (at most {limit:.3} mm)"
         )));
     }
 
@@ -78,6 +99,22 @@ fn cuts_square_wall(params: &OpParams) -> bool {
             | OpParams::Slot { .. }
             | OpParams::TrochoidalSlot { .. }
     )
+}
+
+/// The Waterline stepover limit of an indexable mill (#8136, the #8140
+/// blocker law): for a lead angle below 89 degrees `Tool.diameter` is the
+/// swept maximum at the top of the cut, not the width at the tip, so the
+/// limit reads the cutting diameter at the tip less two nose radii, halved
+/// by the Waterline reach law. `None` for every other tool: its nominal and
+/// swept diameters are equal, and the motion layer already holds its
+/// Waterline stepover to half the diameter it is given.
+pub(super) fn waterline_tip_limit(tool: &Tool) -> Option<f64> {
+    let facts = tool.indexable.as_ref()?;
+    if facts.can_cut_square_shoulder() {
+        return None;
+    }
+    let width = facts.nominal_diameter - 2.0 * tool.tip_corner_r().max(0.0);
+    Some(width.max(0.0) * 0.5)
 }
 
 /// Axial depth per pass for milling operations that step down in Z.
