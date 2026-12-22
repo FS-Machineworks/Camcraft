@@ -37,15 +37,6 @@ pub(super) fn rpm_for(vc: f64, d_mm: f64, u: Unit) -> Option<f64> {
     rpm.is_finite().then_some(rpm)
 }
 
-/// The `ChangeTool` that sets `tool`'s spindle speed to `rpm`, or `None`
-/// when `rpm` is not a usable speed or is the tool's already.
-pub(super) fn set_rpm(name: &str, tool: &Tool, rpm: f64) -> Option<CommandKind> {
-    if !(rpm.is_finite() && rpm > 0.0) || (rpm - tool.rpm).abs() < 1e-6 {
-        return None;
-    }
-    Some(CommandKind::ChangeTool { name: name.to_owned(), tool: Tool { rpm, ..tool.clone() } })
-}
-
 /// #8143: the `ChangeTool` that sets the speed that posts for `material` to
 /// `rpm`: it writes the tool's row in force (`cutting_rows::with_row_speed`),
 /// or `None` when `rpm` is not usable or is the speed that posts already.
@@ -298,7 +289,7 @@ mod tests {
     #[test]
     fn a_new_speed_is_one_change_tool_and_a_same_or_bad_one_is_none() {
         let (name, tool) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("catalog");
-        match set_rpm(name, &tool, 9000.0) {
+        match set_row_rpm(name, &tool, None, tool.rpm, 9000.0) {
             Some(CommandKind::ChangeTool { name: n, tool: t }) => {
                 assert_eq!(n, name);
                 assert_eq!(t.rpm, 9000.0);
@@ -306,8 +297,8 @@ mod tests {
             }
             other => panic!("expected a ChangeTool, got {other:?}"),
         }
-        assert!(set_rpm(name, &tool, tool.rpm).is_none(), "the same speed is no command");
-        assert!(set_rpm(name, &tool, 0.0).is_none() && set_rpm(name, &tool, f64::NAN).is_none());
+        assert!(set_row_rpm(name, &tool, None, tool.rpm, tool.rpm).is_none(), "the same speed is no command");
+        assert!(set_row_rpm(name, &tool, None, tool.rpm, 0.0).is_none() && set_row_rpm(name, &tool, None, tool.rpm, f64::NAN).is_none());
     }
 
     #[test]

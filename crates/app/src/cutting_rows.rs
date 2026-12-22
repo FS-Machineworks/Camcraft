@@ -125,10 +125,14 @@ pub fn with_row_speed(tool: &Tool, material: Option<WorkMaterial>, rpm: f64, fee
     }
     rows::ensure_unknown_row(&mut next);
     next.rpm = rpm;
-    if let Some(u) = next.cutting.iter_mut().find(|r| r.is_unknown()) {
-        u.rpm = rpm;
-        u.feed = feed.unwrap_or(u.feed);
+    if let Some(f) = feed {
+        next.feed = f;
     }
+    if let Some(u) = next.cutting.iter_mut().find(|r| r.is_unknown()) {
+        u.rpm = next.rpm;
+        u.feed = next.feed;
+    }
+    rows::canonical(&mut next); // a stored Unknown row that only repeats the numbers is derived again
     next
 }
 
