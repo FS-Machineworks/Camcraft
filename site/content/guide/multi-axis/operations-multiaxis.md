@@ -722,6 +722,11 @@ surface";
 stated ... - raise it"; "Rotary Flow needs a ball-nose, flat end mill or
 bull-nose tool, ..."; "Rotary Flow with a flat end mill: ... is not proved
 for a flat or bull-nose tool yet - ...";
+"Rotary Flow: move N turns the tool from ... to ... on a path the
+controller's letters do not follow (B wraps through 180 degrees) - turn the
+part about X, or use a ball-nose tool" (a flat or bull-nose tool on a part
+turned about Y, where a turn of the tool would wrap `B` through 180
+degrees);
 "Rotary Flow: a stepdown needs the setup's stock ..."; "Rotary Flow: a
 stepdown needs the Lift link style ..."; "Rotary Flow: ... needs N levels,
 but max passes is M - raise max passes or the stepdown"; "max_passes caps

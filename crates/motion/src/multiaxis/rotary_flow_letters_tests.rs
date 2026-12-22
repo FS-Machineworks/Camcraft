@@ -81,3 +81,40 @@ fn a_turn_through_the_b_wrap_is_refused_by_name() {
     let e = walk_letters("Rotary Flow", turn(172.5, 187.5, about_y)).unwrap_err().to_string();
     assert!(e.contains("Rotary Flow: move 1 turns the tool") && e.contains("B wraps through 180 degrees"), "{e}");
 }
+
+/// Where a turn is cut, the tip and the pose are cut at the SAME share of
+/// the move: the pieces are the proved motion only so. The pole off the
+/// middle (-5 -> +10 degrees: +Y at a third; 190 -> 175: -Y at two thirds).
+#[test]
+fn each_piece_ends_its_tip_and_its_pose_at_one_share_of_the_turn() {
+    for (d0, d1) in [(-5.0, 10.0), (190.0, 175.0), (-1.0, 14.0)] {
+        let moves = turn(d0, d1, about_x);
+        let m = moves[1];
+        let (a, b) = (p3(about_x(d0)), p3(about_x(d1)));
+        let out = walk_letters("Rotary Flow", moves).unwrap();
+        assert_eq!(out.len(), 4, "{d0} -> {d1}: {out:#?}");
+        let line = m.to - m.from;
+        for p in &out[1..] {
+            let tip = (p.to - m.from).dot(line) / line.dot(line);
+            let pose = angle(a, p3(p.axis.unwrap())) / angle(a, b);
+            assert!((tip - pose).abs() < 1e-9, "{d0} -> {d1}: the tip ends at {tip}, the pose at {pose}: {p:?}");
+        }
+        let pole = (0.0 - d0) / (d1 - d0);
+        let pole = if d0 > 90.0 { (180.0 - d0) / (d1 - d0) } else { pole };
+        let flip = &out[2];
+        assert_eq!(flip.from, flip.to, "the flip does not travel");
+        let at = (flip.to - m.from).dot(line) / line.dot(line);
+        assert!((at - pole).abs() < 1e-9, "{d0} -> {d1}: the flip stands at {at}, the pole at {pole}");
+    }
+}
+
+/// A zero `x` of either sign is one pose: a turn under the bar whose
+/// poses read -0 and +0 is no B wrap (it was refused before).
+#[test]
+fn a_signed_zero_is_no_b_wrap() {
+    let mut moves = turn(-100.0, -95.0, about_x);
+    moves[0].axis = moves[0].axis.map(|a| [-0.0, a[1], a[2]]);
+    let out = walk_letters("Rotary Flow", moves.clone()).expect("no wrap");
+    assert_eq!(out.len(), 2);
+    assert!(out.iter().all(|m| m.axis.unwrap()[0].is_sign_positive()), "{out:?}");
+}

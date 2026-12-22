@@ -38,8 +38,7 @@
 
 4. **A turn past the letters' pole is cut there** (`rotary_flow_letters`).
    The seat proves a turning move with the pose on the great circle between
-   its ends. The verifier, and a controller fed these poses, walk the pose
-   on the letters instead (`A = asin(-y)`, `B = atan2(x, z)`, each
+   its ends. The verifier walks the pose on the letters instead (`A = asin(-y)`, `B = atan2(x, z)`, each
    interpolated). That is the same circle while `B` holds. A pose that
    passes the pole (the axis along +-Y, where `B` is free) flips `B` by 180
    degrees, and interpolating that flip swings the axis off the circle. Found
@@ -47,7 +46,9 @@
    7.5 degrees past horizontal as a gouge until the tip stood 0.10 to
    0.15 mm off the part, while an independent oracle read the same move
    clear by 0.007 mm. A ball does not care (its swing turns a sphere). A
-   flat tool does, and a head machine fed these letters would swing too.
+   flat tool does. The split is for the verifier's letter model only: the
+   posts track the machine's joints (the fanuc tilthead post runs `A` past
+   90 degrees with `B` at 0 through the same turn), so no machine swings.
 
    So a turn whose arc passes the pole is cut into: the arc up to a pose a
    picometre short of the pole, a move that does not travel and flips `B`
@@ -59,6 +60,20 @@
    wrap at 180 degrees, met by a part turned about Y. The 1e-7 rad is above
    the letters' own resolution beside the pole (`A` is the `asin` of a unit
    component, good to about 1.5e-8 rad there).
+
+   The tip of each piece stands at the same share of the move as its pose
+   stands on the arc (the flip at `u = angle(a, pole) / angle(a, b)`, not
+   at the middle). Pinned with the pole off the middle in
+   `rotary_flow_letters_tests.rs` (turns of -5 to +10 degrees and the
+   like) and on a real program (`flat_tool.rs`, a stadium turned 3 degrees,
+   where the pole falls 0.06 into a turn). A flip at the middle instead
+   gouged 0.004 to 0.042 mm on fresh stadium programs and kept every
+   earlier law green; both new laws go red on it.
+
+   A pose component of `-0.0` is read as `+0.0` before the letters are
+   walked: `B = atan2(x, z)` reads -180 degrees for a `-0` `x` under the bar
+   and +180 for a `+0`, a wrap no turn makes, and would refuse a sound
+   program by name (fails safe, but wrong). Pinned in the same tests.
 
 5. **Verify reads the real tool on Flow.** Rotary Flow verifies under
    `Mode::Rotary`, so slice 1's law (f) change applies: the real cutter is
@@ -98,6 +113,19 @@
   end mill and a bull nose, are judged by the verifier on the real cutter
   with no gouge, and the post is held by name.
 
+**Known limit: a false `Gouge` on the bull nose.** "Judged with no gouge"
+covers the fixtures above at tolerance 0.01 only. On fresh bull-nose
+programs the verifier flags a false `Gouge` (2 of 12, oval bars at
+tolerance 0.005: one move truly 0.000067 mm in against an allowance of
+0.0003, another 0.000165 against 0.000413), the same defect #8120 found on
+Rotary Guided. The verifier's allowance for the swing of the pose over a
+move does not weigh the slope of the bull's corner. The bull nose is not
+refused for it (every Flow pass turns, so refusing would close the door).
+It fails safe: the flag blocks the post by name, and the post is already
+held by `RestUnjudged`. The verifier fix (weigh the pose-swing allowance by
+the corner's slope) is a follow-up shared with #8120, not filed here. It
+blocks lifting the rotary rest-law hold for the bull nose.
+
 **Dropped.**
 
 - Measuring the rest of the program so that it can post: slice 1's
@@ -112,6 +140,6 @@
 
 **Cost to change later.** Opening Contour, Offset or Guided: pass the kind's
 pose law and name to the seat, prove or refuse its options, and run its
-turns through `walk_letters`. Teaching the verifier the rotary table's own
-letter (one rotary axis) would make the pole split unnecessary for a 4-axis
-post, but it stays right for a head machine.
+turns through `walk_letters`. Teaching the verifier to walk a turn on
+the machine's joints, as the posts do, would make the pole split
+unnecessary.

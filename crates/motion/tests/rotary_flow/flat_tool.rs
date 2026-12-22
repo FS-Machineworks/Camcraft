@@ -241,3 +241,44 @@ fn a_flat_end_mill_crosses_each_flat_in_one_chord_under_one_held_pose() {
     }
     assert_eq!(crossings, 2 * plunges, "each pass crosses each flat once: {crossings} chords over {plunges} passes");
 }
+
+/// Each turn cut at the letters' pole on a real program: the flip (a
+/// move that turns picometres at the pole and does not travel) stands
+/// on the line of the turn it cuts at the same share of that turn as its
+/// pose stands on the arc. The stadium turned 3 degrees puts the pole
+/// inside its arcs' turns, off their middles (on its flats the pole is
+/// at a turn's end).
+#[test]
+fn each_pole_flip_stands_where_its_pose_does_on_the_turn() {
+    let (s, c) = 3f64.to_radians().sin_cos();
+    let turned = |z: f64, k: usize| {
+        let q = stadium(z, k);
+        p3(c * q.x - s * q.y, s * q.x + c * q.y, z)
+    };
+    let st: &dyn Fn(f64, usize) -> Point3 = &turned;
+    let n = 2 * (ARC + 1);
+    for t in [tool(0.0, 3.0, 30.0), tool(0.5, 3.0, 30.0)] {
+        let path = flow_with(&t, &[loop_at(n, 3.0, st), loop_at(n, 9.0, st)], &bar(n, &[0.0, 3.0, 9.0, 12.0], st));
+        let ang = |a: Point3, b: Point3| a.cross(b).dot(a.cross(b)).sqrt().atan2(a.dot(b));
+        let pose = |m: &camcraft_motion::cl::Move| m.axis.map(|a| p3(a[0], a[1], a[2])).expect("posed");
+        let mut off_middle = 0;
+        for (k, w) in path.moves.windows(4).enumerate() {
+            let (before, first, flip, last) = (&w[0], &w[1], &w[2], &w[3]);
+            // The flip: picometres of turn at the pole (+-Y here).
+            let flips = (1e-13..1e-9).contains(&ang(pose(first), pose(flip))) && pose(flip).y.abs() > 1.0 - 1e-9;
+            // Cut inside the turn: both sides of the flip turn (a turn that
+            // ends or starts on the pole is not cut there).
+            let both = ang(pose(before), pose(first)) > 1e-9 && ang(pose(flip), pose(last)) > 1e-9;
+            if flip.from != flip.to || !flips || !both || first.to != flip.from || last.from != flip.to || first.from == first.to {
+                continue;
+            }
+            let (a, b) = (pose(before), pose(last));
+            let line = last.to - first.from;
+            let tip = (flip.to - first.from).dot(line) / line.dot(line);
+            let share = ang(a, pose(flip)) / ang(a, b);
+            assert!((tip - share).abs() < 1e-6, "move {}: the flip stands at {tip:.6} of its turn, its pose at {share:.6}", k + 2);
+            off_middle += usize::from((share - 0.5).abs() > 0.05);
+        }
+        assert!(off_middle > 0, "the stadium cuts some turn at the pole off its middle");
+    }
+}

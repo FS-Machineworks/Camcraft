@@ -48,7 +48,14 @@ const PROBES: usize = 16;
 
 /// `moves` with each turn whose arc passes the letters' pole cut there;
 /// `kind` names the operation in a refusal.
-pub(super) fn walk_letters(kind: &str, moves: Vec<Move>) -> Result<Vec<Move>, GenError> {
+pub(super) fn walk_letters(kind: &str, mut moves: Vec<Move>) -> Result<Vec<Move>, GenError> {
+    // A zero component is read as +0: `B = atan2(x, z)` reads -180 for a
+    // -0 `x` under the bar and +180 for a +0 one, a wrap no turn makes.
+    for m in &mut moves {
+        if let Some(a) = m.axis.as_mut() {
+            *a = a.map(|v| v + 0.0);
+        }
+    }
     let mut held: Option<[f64; 3]> = moves.first().and_then(|m| m.axis);
     let mut out = Vec::with_capacity(moves.len());
     for (i, m) in moves.into_iter().enumerate() {
