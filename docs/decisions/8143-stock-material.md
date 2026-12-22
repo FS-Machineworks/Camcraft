@@ -32,16 +32,29 @@ edit changes what posts. The operation's own spindle speed is still the way
 to run one operation apart from the row. A raised running feed on the tool
 still does not raise a row's rating (#2724).
 
-**Stamp and chip load.** The stamp digests the speed that posts for every
-operation that spins the spindle, when it differs from the tool's own speed
-(a tool whose row speed is its own writes no byte, so old stamps stand). A
-saved project whose speed now comes from a row reads out of date once. The
-machine check judges the feed against the speed that posts
-(`chip_pair::problem`): where the posted speed differs from the tool's own, the
-operation has no speed of its own, and the material, tool material and flutes
-are stated, a chip load over the table's limit blocks the post by name. Pairs
-that did not change are not judged anew. The machine-limit fix text now names
-the row and the operation's own speed.
+**Stamp and chip load (no conditional skip).** The stamp digests the speed
+that posts for every operation that spins the spindle, always
+(`stamp_tool`). Because of that, every saved project with such an operation
+reads out of date once after this change, and regenerates; this is accepted:
+a posted speed that moves must never pass silently. The machine check judges
+the posted S and F pair of every operation that spins the spindle, every
+time (`chip_pair::problem`), and blocks the post by name when the pair is
+outside the table. A milling cutter is judged by feed per tooth against the
+table's window, raised by the radial chip thinning that its engagement
+allows. A twist, spot or center drill is judged by feed per revolution
+against `drill_data::FEED_CEILING_SHARE` (2.0) times the table's start: the
+drill table states a start at or under the middle of a range, not a window,
+so the ceiling is our own factor. A tap's feed is its pitch times the speed
+by construction (generation reads the same speed and the stamp digests it),
+so it is not judged here. Turning feeds per revolution come from the tool's
+own turning data and are not judged here. Each judgement needs the material,
+the tool material (and the flutes for a mill) stated, as the table's other
+checks do. A feed the user typed is kept and judged like any other. The
+machine-limit fix text names the row and the operation's own speed.
+
+**Row writes.** A stored `Unknown` row is the row in force for a material that
+no row names: a speed written there changes that row alone and leaves the
+tool's own numbers (the document's seed) and the row's own feed.
 
 **Typed feeds stay.** #890 and #2015 asked that an operation on a stock of
 material X post X's row and that old files load unchanged. They did not ask to
