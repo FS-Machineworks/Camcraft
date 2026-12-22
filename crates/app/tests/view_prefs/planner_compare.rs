@@ -118,6 +118,7 @@ mod frames;
 
 #[path = "planner_compare_square.rs"]
 mod square;
+#[path = "planner_compare_stamp.rs"] mod stamp;
 
 /// The radius of the round pocket (#7774), the facets of its wall, its floor.
 const POCKET_R: f64 = 15.0;

@@ -86,6 +86,7 @@ fn plan(job: GenJob, kind: OpType) -> Result<(Toolpath, Vec<Warning>), GenError>
         Ok(()) => Err(GenError::Invalid(format!("internal: the v2 path planner has no path for {kind}"))),
     };
     match V2Kind::of(kind) {
+        // #8181: each kind with a V2 arm here is in `V2_PLANNED`.
         // #7774: the Contour arm of `run_job_arms` reads the engine and
         // plans with `contour`, so that each verification of the old
         // path runs on the V2 path too. It calls no old planner.
@@ -122,5 +123,13 @@ mod tests {
         assert_eq!(variants.len(), PHASE1_KINDS.len());
         assert!(variants.iter().enumerate().all(|(i, v)| !variants[..i].contains(v)));
         assert_eq!(V2Kind::of(OpType::Drill), None);
+    }
+
+    /// #8181: each kind that the stamp marks as planned by V2 is a phase-1
+    /// kind with a V2 variant.
+    #[test]
+    fn each_v2_planned_kind_is_a_phase_1_kind() {
+        use crate::operation::planner_choice::V2_PLANNED;
+        assert!(V2_PLANNED.iter().all(|k| PHASE1_KINDS.contains(k) && V2Kind::of(*k).is_some()));
     }
 }

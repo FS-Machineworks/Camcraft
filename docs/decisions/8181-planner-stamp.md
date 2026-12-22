@@ -1,0 +1,42 @@
+## #8181 - A change of DEBUGGING V2 PATHS leaves no path of the other planner current
+
+Reproduced on main `26a7f36a9` by the new pins: a 2D Contour generated
+under v1 read Ok after the choice went to V2, and the reverse; a saved v1
+Contour opened under V2 read Ok.
+
+**Decided.**
+
+1. **The planner is a term of the operation stamp** (`stamp_full`): when
+   the V2 planner plans the kind on the planner of the world (the engine of
+   the choice and of `CAMCRAFT_PLANNER`), the stamp digests one more salt.
+   The stamp is read live, as for the stock or the setup, so a change of
+   the choice makes the path Stale at once, and a project that opens under
+   the other choice reads Stale too. No dirty flag and no setter hook.
+2. **The v1 stamp does not change.** The salt is written under V2 only, so
+   each saved project and each v1 path keeps its stamp and stays current
+   under the default.
+3. **Only the kinds that V2 plans** (`V2_PLANNED` in `planner_choice.rs`,
+   today 2D Contour). The issue names the phase-1 kinds; but V2 refuses
+   each other phase-1 kind by name, so it can never replace their v1 path.
+   A Stale mark on them would block the simulation and the post of a mixed
+   document (a v1 Pocket roughing before a V2 Contour, as the planner
+   comparison pins use) with no way to make the path current again. Their
+   v1 path is the path that each generation gives them under V2 too
+   (`check` refuses, so no other path exists).
+4. **The list and the V2 arms agree by rule, not by code.** `generate::v2::plan`
+   has a comment that a kind with a V2 arm goes in `V2_PLANNED` in the same
+   change; a unit test holds each listed kind to a phase-1 kind with a V2
+   variant. The V2 Pocket (#7797) adds `OpType::Pocket` to the list.
+
+**Dropped.** A planner field on the toolpath (a schema and project change
+for a fact that the stamp already carries); a dirty mark from the Settings
+setter (it would miss a project opened under the other choice and the
+`CAMCRAFT_PLANNER` variable).
+
+**Pins** (`crates/app/tests/view_prefs/planner_compare_stamp.rs`):
+`a_contour_of_one_planner_reads_stale_under_the_other_and_generates_again`
+(both directions; the new path is of the new choice, so a path generated
+again under v1 carries no V2 note and is not held at the post),
+`a_saved_v1_contour_stays_current_under_v1_and_reads_stale_under_v2`, and
+`a_drill_stays_current_through_both_changes`. The first two were red on
+main.
