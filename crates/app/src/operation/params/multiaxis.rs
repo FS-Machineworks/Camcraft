@@ -201,11 +201,7 @@ impl OpParams {
                         w(h, *c);
                     }
                 }
-                // #7479: the pass lead regenerates when it is set; off
-                // adds no bytes, so every op without one keeps its stamp.
-                if let OpParams::RotaryContour { pass_lead, .. } | OpParams::RotaryParallel { pass_lead, .. } = self
-                    && let Some(radius) = pass_lead.radius()
-                {
+                if let Some(radius) = self.pass_lead_radius() {
                     h.write(b"rotary-pass-lead-tangential");
                     w(h, radius);
                 }

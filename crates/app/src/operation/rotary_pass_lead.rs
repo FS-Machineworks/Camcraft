@@ -28,6 +28,18 @@ use crate::verify::{AvoidSpec, Cutter};
 #[path = "rotary_pass_lead_tests.rs"]
 mod tests;
 
+impl OpParams {
+    /// #7479: the pass lead's radius where Rotary Parallel or Rotary
+    /// Contour set one. The stamp digests it only then, so every op
+    /// without a lead keeps the stamp it had.
+    pub(in crate::operation) fn pass_lead_radius(&self) -> Option<f64> {
+        match self {
+            OpParams::RotaryContour { pass_lead, .. } | OpParams::RotaryParallel { pass_lead, .. } => pass_lead.radius(),
+            _ => None,
+        }
+    }
+}
+
 /// The rotary twin's `path` with its pass lead written where it is
 /// proven: the leads read the part `facets` about `ax` and the items
 /// `avoid`, the real `tool` (its `cutter` and the stock to leave
@@ -48,6 +60,13 @@ pub(in crate::operation) fn led(
     };
     if pass_lead.radius().is_none() {
         return Ok(path);
+    }
+    // #7471 with #7479: a lead's arc is proven against the part, not against
+    // the stock the stepdown's levels leave - Rotary Guided's refusal, by name.
+    if matches!(params, OpParams::RotaryParallel { stepdown: Some(_), .. }) {
+        return Err(GenError::Invalid(format!(
+            "{kind}: a tangential lead's arc is proven against the part, not against the stock the stepdown's levels leave - turn the tangential lead off, or leave the stepdown empty"
+        )));
     }
     let r = tool.diameter * 0.5;
     let bare = (!tool.center_cutting).then(|| path.clone());
