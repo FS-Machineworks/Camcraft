@@ -317,7 +317,9 @@ to its diameter in mm, with optional words: `ball`, `probe`, `flute=<length>`,
 `T1=6,T2=10:ball,T3=8:flute=20:holder=40x50:shank=8x30,T4=6:probe`. The
 spindle check fails each feed, arc or cycle move that cuts stock while the
 spindle is stopped (no `M3` or `M4` since the start, an `M5` or a tool
-change); `probe` marks a touch probe, which removes no stock, and exempts
+change); with `--dialect haas`, a `G84` or `G74` tapping cycle starts the
+spindle itself, so its moves turn the spindle, and the spindle is stopped
+again after the cycle; `probe` marks a touch probe, which removes no stock, and exempts
 that tool. A move with the spindle stopped that runs within about two stock
 cells of material without a cut that the stock grid can show is named as not
 judged. `--wcs G54=x,y,z`

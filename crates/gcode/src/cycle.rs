@@ -195,11 +195,23 @@ fn resolve_dwell(input: CycleBlockInput, prev: Option<ActiveCycle>) -> Result<f6
 /// and G74 p. 371). The refusal is named and visible: `G74` under `M3` or `G84` under `M4` never
 /// passes. A spindle that no word of the program has started (`M5`, or no spindle word yet)
 /// states no direction that the cycle could contradict, so it is not refused here.
+/// The spindle direction that a tapping cycle cuts its thread with; `None` for each other cycle.
+fn tap_spindle(kind: CycleType) -> Option<SpindleDir> {
+    match kind {
+        CycleType::TapLeft => Some(SpindleDir::Ccw),
+        CycleType::Tap => Some(SpindleDir::Cw),
+        _ => None,
+    }
+}
+
 fn refuse_reversed_tap(line: usize, kind: CycleType, spindle: SpindleDir) -> Result<(), GcodeError> {
-    let (word, hand, taps) = match kind {
-        CycleType::TapLeft => ("G74", "left-hand", SpindleDir::Ccw),
-        CycleType::Tap => ("G84", "right-hand", SpindleDir::Cw),
+    let (word, hand) = match kind {
+        CycleType::TapLeft => ("G74", "left-hand"),
+        CycleType::Tap => ("G84", "right-hand"),
         _ => return Ok(()),
+    };
+    let Some(taps) = tap_spindle(kind) else {
+        return Ok(());
     };
     let (running, asked) = match spindle {
         SpindleDir::Off => return Ok(()),
@@ -257,9 +269,20 @@ impl<'a> Interpreter<'a> {
             chip_break_retract_mm: self.options.dialect.chip_break_retract_mm,
             tap_dwell: self.options.dialect.tap_dwell,
         };
+        // #8015: on a control whose tap starts a stopped spindle (`Dialect::tap_starts_spindle`),
+        // the cycle's moves run in a section with the tap's direction; the spindle is stopped
+        // again after the block.
+        let started = tap_spindle(cycle_type)
+            .filter(|_| self.options.dialect.tap_starts_spindle && self.modal.spindle_dir == SpindleDir::Off);
+        if let Some(dir) = started {
+            self.modal.spindle_dir = dir;
+            if !self.comp_holds_moves() {
+                self.sync_section();
+            }
+        }
         let before = self.current.move_lines.len();
         let budget = self.max_moves.map(|limit| (self.move_work(), limit));
-        let estimated_moves = execute_cycle_block(
+        let expanded = execute_cycle_block(
             input,
             &mut self.active_cycle,
             &mut self.pos,
@@ -269,7 +292,11 @@ impl<'a> Interpreter<'a> {
                 Some((used, limit)) => check_move_budget(line, used.saturating_add(total), limit),
                 None => Ok(()),
             },
-        )?;
+        );
+        if started.is_some() {
+            self.modal.spindle_dir = SpindleDir::Off;
+        }
+        let estimated_moves = expanded?;
         if budget.is_some() {
             // Charge the estimate even when the builder elides positioning moves.
             let emitted = self.current.move_lines.len() - before;

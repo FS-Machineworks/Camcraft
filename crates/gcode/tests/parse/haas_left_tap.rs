@@ -175,3 +175,41 @@ fn a_tap_with_no_stated_spindle_direction_is_not_a_direction_conflict() {
     let stopped = "G21 G90 G17\nS500 M4\nM5\nG0 X0 Y0 Z10.\nG99 G74 X0 Y0 Z-5. R2. F500\nG80\n";
     assert!(parse_in_time(stopped, &opts(Dialect::haas())).is_ok(), "{stopped:?}");
 }
+
+/// #8015: each section of `nc` read in `dialect`, as (has a cycle, spindle direction).
+fn spindle_by_section(nc: &str, dialect: Dialect) -> Vec<(bool, SpindleDir)> {
+    let p = parse_in_time(nc, &opts(dialect)).unwrap_or_else(|e| panic!("{nc:?} must read: {e:?}"));
+    p.sections.iter().map(|s| (!s.toolpath.cycles.is_empty(), s.spindle_dir)).collect()
+}
+
+#[test]
+fn a_haas_tap_starts_a_stopped_spindle_for_its_own_moves_only() {
+    // Haas Mill NGC Operator's Manual (G84): the control starts the spindle for the tap. The
+    // two holes tap with the spindle turning the tap's way; the feed after `G80` has no
+    // spindle word and runs with the spindle stopped.
+    let right = "G21 G90 G17\nS500\nG0 X0 Y0 Z10.\nG99 G84 X0 Y0 Z-5. R2. F500\nX5.\nG80\nG1 X10. F300\n";
+    let left = right.replace("G84", "G74");
+    assert!(Dialect::haas().tap_starts_spindle);
+    for (nc, dir) in [(right, SpindleDir::Cw), (left.as_str(), SpindleDir::Ccw)] {
+        let got = spindle_by_section(nc, Dialect::haas());
+        assert_eq!(
+            got,
+            vec![(false, SpindleDir::Off), (true, dir), (true, dir), (false, SpindleDir::Off)],
+            "{nc:?}"
+        );
+    }
+    // Each other profile keeps the program's own stopped spindle in the cycle.
+    for d in [Dialect::rs274(), Dialect::fanuc(), Dialect::linuxcnc(), Dialect::tormach()] {
+        let name = d.name.clone();
+        assert!(!d.tap_starts_spindle, "{name}");
+        let got = spindle_by_section(right, d);
+        assert!(got.iter().all(|&(_, s)| s == SpindleDir::Off), "{name}: {got:?}");
+    }
+}
+
+#[test]
+fn a_haas_tap_under_a_running_spindle_keeps_its_section() {
+    // The posted left-hand tap states `S500 M4`: one tapping section, as before #8015.
+    let nc = "G21 G90 G17\nS500 M3\nG0 X0 Y0 Z10.\nG99 G84 X0 Y0 Z-5. R2. F500\nX5.\nG80\nG1 X10. F300\n";
+    assert_eq!(spindle_by_section(nc, Dialect::haas()), vec![(true, SpindleDir::Cw)]);
+}

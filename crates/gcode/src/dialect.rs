@@ -54,6 +54,14 @@ pub struct Dialect {
     /// Carvera): the manual does not give `G74` as a tapping cycle, and on a lathe control
     /// `G74` is a different cycle, so the word is refused by name, never read as `G84`.
     pub g74_left_tap: bool,
+    /// #8015: a tapping cycle (`G84`, and `G74` where [`Self::g74_left_tap`]) under a
+    /// stopped spindle turns the spindle the tap's way itself, for the cycle's moves. True
+    /// (Haas): the Haas Mill NGC Operator's Manual (G84) says that the spindle need not be
+    /// started before the cycle, as the control starts it. The reader keeps the spindle
+    /// stopped after the cycle: the manual states no state after it, and a later cut with
+    /// no spindle word stays a stopped-spindle cut. False (every other profile): the
+    /// spindle state of the program holds in the cycle.
+    pub tap_starts_spindle: bool,
     pub g4_dwell_unit: DwellUnit,
     pub arc_radius_tolerance_mm: f64,
     pub chip_break_retract_mm: f64,
@@ -90,6 +98,7 @@ impl Dialect {
             cycle_dwell_unit: DwellUnit::Seconds,
             tap_dwell: false,
             g74_left_tap: false,
+            tap_starts_spindle: false,
             g4_dwell_unit: DwellUnit::Seconds,
             arc_radius_tolerance_mm: 0.02,
             chip_break_retract_mm: 1.0,
@@ -125,6 +134,7 @@ impl Dialect {
             name: "haas".to_string(),
             cycle_dwell_unit: DwellUnit::PointSecondsElseMilliseconds,
             g74_left_tap: true,
+            tap_starts_spindle: true,
             g4_dwell_unit: DwellUnit::PointSecondsElseMilliseconds,
             g92_1_resets_offsets: false,
             ..Self::rs274()
