@@ -231,3 +231,14 @@ fn a_relief_corridor_still_grants_the_shank_of_a_piloted_cutter() {
     let w = solid_hits_relieved(&ride(4.5, 8.0), &block(), &c, &LAW, &[zone]);
     assert!(w.is_empty(), "the corridor grants the shank: {w:?}");
 }
+
+/// #3370 review: the rapid law asks about the pilot too. A rapid with
+/// the tip 2 mm under the part's top takes only the 3 mm pilot into it.
+#[test]
+fn a_rapid_that_takes_only_the_pilot_into_the_part_is_named() {
+    let t = drawn(vec![[0.0, 0.0, 0.0], [0.0, 3.0, 0.0], [3.0, 3.0, 0.0], [3.0, 6.0, 0.0], [10.0, 6.0, 0.0]], 3.0);
+    let c = Cutter::of(&t);
+    assert!((c.pilot_top() - 3.0).abs() < 1e-9, "the pilot band is 3 mm");
+    let rapid = Toolpath::new(vec![mv(MoveKind::Rapid, (15.0, -1.0, -2.0), (15.0, 1.0, -2.0))]);
+    assert_eq!(solid_hits(&rapid, &block(), &c, &LAW), vec![Warning::RapidInPart { at: 0 }]);
+}
