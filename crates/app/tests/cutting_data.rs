@@ -113,7 +113,7 @@ fn the_power_estimate_matches_the_hand_calculation() {
 fn faced_doc() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", Tool { tool_material: None, ..catalog_tool("EM-0400-2FL") }).expect("tool")); // #8143: no tool material: the chip table speaks nothing, so this pin judges the power alone (the shipped tool at 1200 is over the table in aluminium)
+    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", catalog_tool("EM-0400-2FL")).expect("tool")); // #8143: the shipped tool at 1200 is x1.5 over the chip table in aluminium: a warning, so it posts
     let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
     h.execute(&world, stock.expect("stock"));
     let face = OpParams::Face { floor_stock: 0.0, holes: Default::default(),

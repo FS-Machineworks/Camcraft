@@ -11,8 +11,10 @@
 //! kept, and judged like any other.
 //!
 //! Judged for every post, with or without a machine (the program gate's own
-//! clause, `ChipLoad`). [`BLOCKS`] says whether a pair outside the table
-//! refuses the post or only warns: one constant.
+//! clause, `ChipLoad`). Owner decision (22 Dec): a pair above
+//! [`BLOCK_FACTOR`] x the table's limit refuses the post; between 1 x and
+//! that factor the operation reads Review (a warning that names the factor)
+//! and the post goes on.
 //!
 //! Provenance: our own check over the cutting-data tables
 //! (`camcraft_tools::cutting`, `drill_data`; public handbook relations).
@@ -23,15 +25,14 @@ use crate::posting::GateWarning;
 use crate::schema::Operation;
 use crate::tools::{Tool, ToolKind};
 
-/// #8143 (owner to decide): `true` refuses the post for a pair outside the
-/// table; `false` reports it as a warning and posts. The one line to change.
-pub const BLOCKS: bool = true;
+/// The factor over the table's limit above which a pair refuses the post.
+pub const BLOCK_FACTOR: f64 = 2.0;
 
 /// The warning kind (`findings[].kind`).
 pub const KIND: &str = "chip_load";
 
-/// The findings of every active operation of the program: (op name, text).
-fn findings(world: &World) -> Vec<(String, String)> {
+/// The findings of every active operation of the program: (op name, factor, text).
+fn findings(world: &World) -> Vec<(String, f64, String)> {
     crate::active_program::membership(world)
         .active
         .iter()
@@ -39,29 +40,35 @@ fn findings(world: &World) -> Vec<(String, String)> {
             let op = crate::model::operation_of(world, e)?;
             let tool = crate::model::find_by_name(world, &op.tool).and_then(|t| crate::model::tool_of(world, &t))?;
             let rpm = crate::posting::posted_rpm_in(world, &op, &tool);
-            problem(world, name, &op, &tool, rpm).map(|m| (name.clone(), m))
+            judge(world, name, &op, &tool, rpm).map(|(f, m)| (name.clone(), f, m))
         })
         .collect()
 }
 
-/// The program gate's blocking lines (none while [`BLOCKS`] is `false`).
+/// The program gate's blocking lines: pairs above [`BLOCK_FACTOR`] x the limit.
 #[must_use]
 pub fn problems(world: &World) -> Vec<String> {
-    if BLOCKS { findings(world).into_iter().map(|(_, m)| m).collect() } else { Vec::new() }
+    findings(world).into_iter().filter(|(_, f, _)| *f > BLOCK_FACTOR).map(|(_, _, m)| m).collect()
 }
 
-/// The program gate's warnings (none while [`BLOCKS`] is `true`).
+/// The program gate's warnings: pairs over the limit, up to [`BLOCK_FACTOR`] x it.
 #[must_use]
 pub fn warnings(world: &World) -> Vec<GateWarning> {
-    if BLOCKS {
-        return Vec::new();
-    }
-    findings(world).into_iter().map(|(op, message)| GateWarning { op, kind: KIND, message }).collect()
+    findings(world)
+        .into_iter()
+        .filter(|(_, f, _)| *f <= BLOCK_FACTOR)
+        .map(|(op, _, message)| GateWarning { op, kind: KIND, message })
+        .collect()
 }
 
-/// The blocking line for `op` (named `name`) at the posted `rpm`, or `None`.
+/// The line for `op` (named `name`) at the posted `rpm` when its pair is over the limit, at any factor.
 #[must_use]
 pub fn problem(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64) -> Option<String> {
+    judge(world, name, op, tool, rpm).map(|(_, m)| m)
+}
+
+/// The factor over the limit and the line, or `None` while the pair is inside the table.
+fn judge(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64) -> Option<(f64, String)> {
     let material = crate::stock_material::in_force(world, op.setup.as_deref())?;
     let tm = tool.tool_material?;
     if !(rpm.is_finite() && rpm > 0.0) {
@@ -89,11 +96,12 @@ pub fn problem(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64)
         return None;
     };
     (feed.is_finite() && feed > 0.0 && per > limit + 1e-9).then(|| {
-        format!(
-            "{name}: feed {feed:.0} at {rpm:.0} rpm is {per:.4} {unit}, over the {limit:.4} that the table allows for {} - lower the feed, or give the operation its own spindle speed (the speed comes from {} of tool {})",
+        let factor = per / limit;
+        (factor, format!(
+            "{name}: feed {feed:.0} at {rpm:.0} rpm is {per:.4} {unit}, over the {limit:.4} that the table allows for {} (x{factor:.2}) - lower the feed, or give the operation its own spindle speed (the speed comes from {} of tool {})",
             material.label(),
             crate::cutting_rows::speed_source(tool, Some(material)),
             op.tool
-        )
+        ))
     })
 }

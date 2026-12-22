@@ -56,16 +56,18 @@ the tool material (and the flutes for a mill) stated, as the table's other
 checks do. A feed the user typed is kept and judged like any other. The
 machine-limit fix text names the row and the operation's own speed.
 
-**Block or warn (owner to decide).** The pair check is its own clause of the
-program gate (`ChipLoad`), so it runs for every post, with or without a
-machine. `chip_pair::BLOCKS` is the one constant: `true` refuses the post for a
-pair outside the table, `false` reports it as a warning and posts. It is `true`
-until the owner decides. Shipped catalog tools at their own untouched numbers
-(Face, 2D Pocket and 2D Contour at the kind's seed feed 1200) exceed the
-table, as the sweep `list_the_shipped_milling_tools_that_exceed_the_chip_table`
-prints (a tool that states a tool material and flutes; the shipped drills state
-no tool material, so a drill is not judged). The factor is the feed per tooth
-over the table's limit:
+**Block or warn (owner decision, 22 Dec).** The pair check is its own clause of
+the program gate (`ChipLoad`), so it runs for every post, with or without a
+machine. A pair above `chip_pair::BLOCK_FACTOR` (2.0) x the table's limit
+refuses the post by name; a pair between 1 x and 2 x the limit reads Review (a
+warning that names the factor, kind `chip_load`) and the post goes on. A fleet
+council on the same question is open; if it settles differently the constant
+changes. Shipped catalog tools at their own untouched numbers (Face, 2D Pocket
+and 2D Contour at the kind's seed feed 1200) exceed the table, as the sweep
+`list_the_shipped_milling_tools_that_exceed_the_chip_table` prints (a tool
+that states a tool material and flutes; the shipped drills state no tool
+material, so a drill is not judged). The factor is the feed per tooth over the
+table's limit; a tool with a factor above 2.0 is refused, the rest warn:
 
 ```
 Aluminium6061: 11 tools over the table at the kind's seed feed (33 of 69 tool-and-operation pairs)
@@ -115,9 +117,9 @@ Stainless304: 19 tools over the table at the kind's seed feed (57 of 69 tool-and
   BB-1000-R1: 0.0923 mm/tooth at 6500 rpm, table 0.0600 (x1.54)
 ```
 
-The faced_doc pins of `cutting_data.rs` keep the shipped tool and its numbers
-and state no tool material, so the table speaks nothing there and the pins judge
-the power alone, as before this change. A refusal names where the speed comes
+The faced_doc pins of `cutting_data.rs` keep the shipped 2-flute tool, its tool
+material and its numbers: in aluminium it is x1.5 over the table, so it posts
+with a warning. A refusal names where the speed comes
 from: "the tool's own speed", "the tool's Unknown row" or "the <material> row".
 
 **Row writes.** A stored `Unknown` row is the row in force for a material that

@@ -209,7 +209,7 @@ fn a_typed_drill_plunge_feed_stays_and_the_refusal_names_the_tools_own_speed() {
     h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel document"));
     let mut p = op_of(&w, "Pocket1").params;
     if let OpParams::Pocket { feed, .. } = &mut p {
-        *feed = 3000.0;
+        *feed = 6000.0;
     }
     h.execute(&w, camcraft_app::commands::EditOperationParams::new(&w, "Pocket1", p).expect("typed"));
     let said = camcraft_app::chip_pair::problems(&w);
@@ -250,4 +250,28 @@ fn list_the_shipped_milling_tools_that_exceed_the_chip_table() {
             eprintln!("CHIPLIST   {l}");
         }
     }
+}
+
+#[test]
+fn a_pair_up_to_twice_the_table_warns_and_posts_and_a_pair_over_twice_it_is_refused() {
+    use camcraft_app::chip_pair;
+    // The shipped EM-0400-2FL at the seed feed 1200 and its own 12000 rpm in aluminium: x1.5.
+    let (w, mut h) = doc_with("EM", catalog_tool("EM-0400-2FL"), "Face", "Face1");
+    h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::Aluminium6061)).expect("alu document"));
+    h.execute(&w, GenerateOperation::new(&w, "Face1").expect("generate"));
+    let warned = chip_pair::warnings(&w);
+    eprintln!("x1.5 pair: warnings {warned:?}, problems {:?}", chip_pair::problems(&w));
+    assert!(warned.len() == 1 && warned[0].message.contains("(x1.50)") && warned[0].kind == chip_pair::KIND, "{warned:?}");
+    assert!(chip_pair::problems(&w).is_empty(), "x1.5 does not refuse");
+    let nc = std::env::temp_dir().join(format!("cc8143-{}-warn.nc", std::process::id()));
+    camcraft_app::posting::post_setup(&w, &nc).expect("a pair at x1.5 posts");
+    let _ = std::fs::remove_file(&nc);
+    // The same cutter in stainless steel: x2.5, refused.
+    h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::Stainless304)).expect("stainless document"));
+    h.execute(&w, GenerateOperation::new(&w, "Face1").expect("regenerate"));
+    let said = chip_pair::problems(&w);
+    eprintln!("x2.5 pair: problems {said:?}");
+    assert!(said.len() == 1 && said[0].contains("(x2.50)"), "{said:?}");
+    assert!(chip_pair::warnings(&w).is_empty());
+    assert!(camcraft_app::posting::post_setup(&w, &nc).is_err(), "a pair over twice the table is refused");
 }
