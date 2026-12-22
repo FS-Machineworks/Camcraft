@@ -15,7 +15,7 @@ use crate::operation_state::OperationState;
 pub(super) fn review_row(state: &crate::state::State, e: &Entity, name: String, st: &OperationState) -> IssueRow {
     let w = &state.world;
     let (level, lead) = if st.warnings > 0 {
-        (Level::Review, format!("{name} has {} to review.{}", st.warning_count_text(), super::chip_rows::tail(state, e)))
+        (Level::Review, format!("{name} has {} to review.{}", st.warning_count_text(), crate::operation_state::chip_tail(state, e)))
     } else {
         (Level::Note, format!("{name} has entry notes to review."))
     };

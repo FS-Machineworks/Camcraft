@@ -263,6 +263,17 @@ impl PostHoldCache {
     }
 }
 
+/// #8143: " Chip load x1.50 of the Mild steel table for T3." for an operation whose feed and posted
+/// speed pair is over the cutting-data table, else empty. Read after the operation's state (which
+/// fills the cache): no judgement runs per frame (#2201). The Issues rows end with it.
+#[must_use]
+pub(crate) fn chip_tail(state: &crate::state::State, e: &Entity) -> String {
+    state.checks_cache.holds.chip_phrase(e).map_or_else(String::new, |mut phrase| {
+        phrase.get_mut(..1).map(str::make_ascii_uppercase);
+        format!(" {phrase}.")
+    })
+}
+
 /// #6108: the operation's estimated time, "est 0:48", by the tool list's
 /// law (`camcraft_app::op_time`). Only a current word (up to date, review,
 /// post refused) shows one; a stale, failed, blocked or never-generated

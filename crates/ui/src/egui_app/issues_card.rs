@@ -34,7 +34,6 @@ pub(crate) mod sim_rows;
 pub(crate) mod stale_reason_cache;
 pub(crate) mod stale_lines;
 pub(crate) mod thread_fit_rows;
-pub(crate) mod chip_rows;
 pub(crate) mod tool_library_reasons;
 
 use egui::{Align, Layout, RichText, Ui};
