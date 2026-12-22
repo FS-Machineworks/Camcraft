@@ -209,11 +209,8 @@ fn the_row_is_picked_by_the_stock_then_the_document_then_unknown() {
     let mut p = pocket();
     cutting_rows::seed_feed_for_tool(&w, &mut p, &read(&w, "T"));
     assert!(matches!(p, OpParams::Pocket { feed: 410.0, stepdown: 1.5, stepover: 2.0, .. }), "{p:?}");
-    // #8143: an operation runs the speed of its tool's row for the material
-    // in force on its setup: steel's, not the document's brass. The tool keeps
-    // the numbers it has.
-    let op_now = || model::find_by_name(&w, "Pocket1").and_then(|e| model::operation_of(&w, &e)).expect("op");
-    let rpm_of = |w: &World| camcraft_app::posting::posted_rpm_in(w, &op_now(), &read(w, "T"));
+    // #8143: an operation runs its tool's row for the material in force on its setup.
+    let rpm_of = |w: &World| camcraft_app::posting::posted_rpm_in(w, &model::find_by_name(w, "Pocket1").and_then(|e| model::operation_of(w, &e)).expect("op"), &read(w, "T"));
     assert_eq!(rpm_of(&w), 3100.0);
     // A document change leaves a stock-stated setup's ops and speed alone.
     h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::Plastics)).expect("plastics"));
