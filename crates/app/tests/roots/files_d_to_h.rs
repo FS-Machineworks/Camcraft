@@ -117,6 +117,8 @@ mod f0_finish3d_direction;
 mod f0_finish3d_holder_tilt;
 #[path = "../finish3d_hop_height.rs"]
 mod f0_finish3d_hop_height;
+#[path = "../finish3d_one_piece.rs"]
+mod f0_finish3d_one_piece;
 #[path = "../finish3d_pass_start.rs"]
 mod f0_finish3d_pass_start;
 #[path = "../first_4axis_part_right_side.rs"]
