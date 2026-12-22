@@ -140,7 +140,7 @@ fn exit_lead_out_rejects_a_link_passing_through_a_chord_end_vertex() {
     // A stay link whose interior vertex sits on `v` (a chord end of the
     // lead-out) and crosses to the opposite side must be rejected.
     let link_vertex = vec![p(v.x - 2.0 * n.x, v.y - 2.0 * n.y), v, p(v.x + 2.0 * n.x, v.y + 2.0 * n.y)];
-    let x = stage().exit_in_level(&last, &r, &Region::empty(), Level::new(&[last.clone()], &[]).with_links(&[link_vertex])).unwrap();
+    let x = stage().exit_in_level(&last, &r, &Region::empty(), Level::new(std::slice::from_ref(&last), &[]).with_links(&[link_vertex])).unwrap();
     let x_pts = super::entry_level::lead_out_path(&x);
     assert!(x.lead_out().is_none() || x_pts != free_pts, "the lead-out passing through a link vertex is not kept");
     if x.lead_out().is_none() {
