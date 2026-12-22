@@ -261,7 +261,7 @@ fn stamp_full(
         super::wire_op::stamp_condition(world, setup, tool_name, op, &mut h);
     }
     sinker::write(world, op_name, setup, params, &mut h);
-    params.stamp_with(world, setup, Some(src), &mut h);
+    params.stamp_with(world, setup, Some(src), &mut h); super::stamp_8208::write(params, &mut h); // #8208: the chord's own middle
     super::contour_sketch_pick::stamp_authored_direction(world, src, params, &mut h);
     if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
         super::deburr_picks::stamp_inputs(world, setup, src, exclude_edges, &mut h)?;
