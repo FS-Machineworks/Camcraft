@@ -154,3 +154,33 @@ fn a_choice_line_centres_its_label_on_its_segments() {
         assert!((label.center().y - seg.center().y).abs() <= 1.0, "wrapped={wrapped}: label {label:?} against segment {seg:?}");
     }
 }
+
+/// #7695 (review): the chosen segment reads at the body tier on every kit
+/// theme. The row sets the kit's `primary` flag only where the pair the
+/// widget paints for it (`on_accent` on `form_primary`) reads at the
+/// floor; where it does not, the row keeps the kit's pale chosen pair
+/// (`selected_ink` on `selected_bg`) until the kit picks a readable ink
+/// itself (#6159). This test walks every built-in kit theme and reads the
+/// pair the widget would paint for it, so a theme table that drops below
+/// the floor fails here and not on a machine.
+#[test]
+fn the_chosen_segment_reads_at_the_body_tier_on_every_kit_theme() {
+    crate::egui_app::theme_files::install();
+    let themes = crate::egui_app::theme_files::kit_themes();
+    assert!(themes.len() >= 24, "the kit themes are installed: {}", themes.len());
+    let mut blue = 0;
+    let mut low = Vec::new();
+    for k in themes {
+        let t = &k.kit;
+        let flag = super::segments::primary_flag(t);
+        let (ink, fill) = if flag { (t.on_accent, t.form_primary) } else { (t.selected_ink, t.selected_bg) };
+        let r = crate::egui_app::contrast::ratio(ink, fill);
+        if flag { blue += 1; }
+        if r < crate::egui_app::contrast::BODY {
+            let pair = if flag { "blue" } else { "pale" };
+            low.push(format!("{}: {pair} {r:.2}:1", k.id));
+        }
+    }
+    assert!(blue > 0, "no kit theme keeps the blue - the flag would be dead");
+    assert!(low.is_empty(), "kit themes whose chosen segment reads under the body tier: {low:?}");
+}

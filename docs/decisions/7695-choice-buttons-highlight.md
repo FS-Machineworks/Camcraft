@@ -4,8 +4,29 @@
 `crates/ui/src/egui_app/layout/segments.rs`) sets the kit's `primary` flag
 on its `Segments` config, so every choice row draws its chosen option in
 `form_primary` - the SolidCraft Parameters-window blue the tester named -
-in the light and the dark theme. The flag is set once in the one control;
-no page styles a segment of its own.
+wherever that pair reads at the body tier. The flag is set once in the one
+control (`choice_primary()`); no page styles a segment of its own. The
+three choice rows that called the kit's `segmented` directly (the own /
+follow-the-document choice, the library pages' source filter, the graphics
+settings) take the same guarded flag, so one look is on screen (review of
+PR #8262, SHOULD-FIX).
+
+**Revision after the review of PR #8262 (BLOCKER 1).** The first head set
+the flag unconditionally. The review measured the painted ink and fill of
+the chosen option over the kit themes: in `1-bit` and `1-bit-dark` the
+label was white on white / black on black (1.00:1), and in `dark` (the
+default theme) and `one-dark` it read 3.54:1 - under the app's
+`contrast::BODY` floor of 4.5:1. The kit's `segmented` paints the chosen
+segment in `on_accent` on `form_primary` when the flag is set, with no
+contrast check of its own; the kit's own buttons pick a readable ink
+(`actions.rs` at the pinned rev), the flag does not. The flag is now set
+only where that pair reads at the floor (`primary_flag()`); the other
+themes keep the kit's pale chosen pair (`selected_ink` on `selected_bg`)
+until the kit picks a readable ink itself. A test walks every built-in kit
+theme and reads the pair the widget would paint for it
+(`segments_tests.rs`). The dark-theme highlight the issue asks for stays
+open with the kit: it needs the readable ink choice of the kit's buttons
+inside `segmented`, and the kit is a pinned upstream rev - a gap on #6159.
 
 **Why.** The issue's open question asks for a comparison with SolidCraft
 first. At the pinned kit rev (feb7a6c): SolidCraft's Parameters window
@@ -25,10 +46,15 @@ is the SolidCraft viewport-panel look, not the blue the issue names.
 (c) A CamCraft-side theme override of `selected_bg`/`selected_ink`:
 built-in tables draw the SolidCraft palette (owner decision of
 2026-12-06, #6159: conform to SolidCraft in all cases), and the
-theme-file override in `skin.rs` is a different law. (d) A gap entry on
-#6159: the kit has the control and the style, so it is not a kit gap.
+theme-file override in `skin.rs` is a different law. (d) The unconditional
+flag of the first head: dropped by the review - it painted an unreadable
+chosen option in four kit themes (the revision above). (e) A readable-ink
+choice inside the kit's `segmented`, the fix that would keep the blue in
+`dark` too: it is a change to the pinned upstream rev, so it belongs to
+#6159, not to this PR.
 
-**Cost to change later.** One line in `segment_pick`: removing the flag
-returns every row to the default pair at once. If the group frame still
-reads too faint for a tester, that is a kit palette matter and goes to
-#6159 as a proposal.
+**Cost to change later.** One line in `segment_pick` (`choice_primary()`):
+returning `true` unconditionally repaints every row in the blue without
+the guard; returning `false` returns every row to the default pair at
+once. When the kit's `segmented` picks a readable ink (#6159), the guard
+can go and the blue reaches every theme.
