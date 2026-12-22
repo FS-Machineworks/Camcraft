@@ -121,6 +121,8 @@ mod f0_finish3d_holder_tilt;
 mod f0_finish3d_hop_height;
 #[path = "../finish3d_pass_start.rs"]
 mod f0_finish3d_pass_start;
+#[path = "../finish3d_roof_chords.rs"]
+mod f0_finish3d_roof_chords;
 #[path = "../first_4axis_part_right_side.rs"]
 mod f0_first_4axis_part_right_side;
 #[path = "../first_traverse.rs"]
