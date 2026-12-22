@@ -56,4 +56,8 @@ fn a_flow_setting_nobody_proved_is_refused_by_name() {
     assert!(e.contains("Rotary Flow with a flat or bull-nose tool: the setting 'spring_passes' is not proved"), "{e}");
     let e = format!("{:?}", stated_as(FLOW, &serde_json::json!({"rotary_parallel": {}}), NONE).expect_err("not this kind"));
     assert!(e.contains("Rotary Flow") && e.contains("could not be read"), "{e}");
+    let mut written = crate::project::params_to_json(&full(None, None));
+    written["rotary_flow"]["clearance_z"]["ramp"] = serde_json::json!(1);
+    let e = format!("{:?}", stated_as(FLOW, &written, NONE).expect_err("unknown nested"));
+    assert!(e.contains("Rotary Flow with a flat or bull-nose tool: the setting 'clearance_z.ramp' is not proved"), "{e}");
 }

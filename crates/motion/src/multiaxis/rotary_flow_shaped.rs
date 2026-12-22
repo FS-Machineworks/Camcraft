@@ -44,7 +44,7 @@ use super::axis::Axis;
 use super::rotary_flow::RotaryFlowParams;
 use super::rotary_flow_frame::tool_axis;
 use super::rotary_lead::RotaryLead;
-use super::rotary_parallel_shaped::{depth_of, Seat};
+use super::rotary_parallel_shaped::{proof_depth, Seat};
 use super::rotary_parallel_shaped_refuse::{no_as, ShapedOptions};
 use super::rotary_shaped_drop::{ShapedCutter, ShapedDrop};
 use super::rotary_shaped_geom::{dist, p3, part_rho};
@@ -89,7 +89,7 @@ pub fn rotary_flow_shaped(
         return Err(GenError::Invalid(format!("{KIND}: the chord budget {budget} is not a positive length")));
     }
     let drop = ShapedDrop::new(facets, ax, cut)?;
-    let seat = Seat { drop: &drop, ax, r: cut.radius, budget, cut, rho: part_rho(facets, ax), depth: depth_of(cut, p.tolerance).min(budget), kind: KIND, law: Some(&law) };
+    let seat = Seat { drop: &drop, ax, r: cut.radius, budget, cut, rho: part_rho(facets, ax), depth: proof_depth(cut, p.tolerance, budget), kind: KIND, law: Some(&law) };
     let mut out = seat.path(&planned)?;
     out.moves = join_held(&seat, out.moves)?;
     // A turn past the letters' pole is cut there, so the controller walks
