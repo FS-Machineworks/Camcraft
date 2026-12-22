@@ -73,7 +73,14 @@ twice the limit the operation reads Review, above it reads Post refused, the
 moment it is generated, and the Issues card shows a row that names it ("Chip
 load x1.50 of the Mild steel table for T3"). A pair up to twice the limit is
 also listed in the post result (`PostWarningKind::ChipLoad`). The program gate
-refuses the post above twice the limit, with or without a machine.
+refuses the post above twice the limit, with or without a machine. A
+per-operation file (and each mount's file) carries only the warnings of its own
+operations. The Issues row of a Stale, Incomplete, Review or Post refused
+operation all end with the same chip line; the Incomplete arm uses the same
+helper and is not pinned (no fixture makes an operation Incomplete here). The
+judgement costs nothing on a still frame: it is made once on a hold-cache miss,
+keyed by the edit revision, and the rows read the phrase from the cache
+(`PostHoldCache::chip_phrase`, #2201).
 
 **Block or warn (owner decision, 22 Dec).** The pair check is its own clause of
 the program gate (`ChipLoad`), so it runs for every post, with or without a
