@@ -33,7 +33,6 @@ use crate::flat_tool_oracle::{read, Cut, Reading, STANDOFF};
 /// and the furthest a cutter point moves between samples.
 const PROVED: f64 = 0.002 + 1.01e-4;
 const STEP: f64 = 0.01;
-const SLACK: f64 = 2e-4 + STEP;
 const NONE: ShapedOptions = ShapedOptions { wrap: false, leave: 0.0, avoid: false, stepdown: false, pass_lead: false };
 
 /// A 3 mm cutter: a flat end mill (`corner` 0) or a bull nose, its shank

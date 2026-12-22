@@ -181,17 +181,17 @@ fn the_settings_the_seat_does_not_prove_are_refused_by_name_through_the_app() {
         f(&mut op);
         op
     };
-    let set = |op: &mut OpParams, g: &dyn Fn(&mut f64, &mut f64, &mut f64, &mut RotaryLinkStyle, &mut Option<f64>)| {
-        if let OpParams::RotaryFlow { stock_to_leave, lead_deg, lateral_shift, link_style, stepdown, .. } = op {
-            g(stock_to_leave, lead_deg, lateral_shift, link_style, stepdown);
-        }
-    };
+    let leave = |o: &mut OpParams| if let OpParams::RotaryFlow { stock_to_leave, .. } = o { *stock_to_leave = 0.2 };
+    let lead = |o: &mut OpParams| if let OpParams::RotaryFlow { lead_deg, .. } = o { *lead_deg = 5.0 };
+    let shift = |o: &mut OpParams| if let OpParams::RotaryFlow { lateral_shift, .. } = o { *lateral_shift = 0.5 };
+    let lap = |o: &mut OpParams| if let OpParams::RotaryFlow { link_style, .. } = o { *link_style = RotaryLinkStyle::SpiralLap };
+    let down = |o: &mut OpParams| if let OpParams::RotaryFlow { stepdown, .. } = o { *stepdown = Some(0.5) };
     for (tool, op, want) in [
-        ("EM-0600-4FL", with(&|o| set(o, &|s, _, _, _, _| *s = 0.2)), "Rotary Flow with a flat end mill: a stock to leave"),
-        ("BB-0600-R1", with(&|o| set(o, &|_, l, _, _, _| *l = 5.0)), "Rotary Flow with a bull-nose tool: a lead or lag angle"),
-        ("EM-0600-4FL", with(&|o| set(o, &|_, _, d, _, _| *d = 0.5)), "Rotary Flow with a flat end mill: a lateral shift"),
-        ("EM-0600-4FL", with(&|o| set(o, &|_, _, _, k, _| *k = RotaryLinkStyle::SpiralLap)), "Rotary Flow with a flat end mill: a spiral link style"),
-        ("BB-0600-R1", with(&|o| set(o, &|_, _, _, _, s| *s = Some(0.5))), "Rotary Flow with a bull-nose tool: a stepdown"),
+        ("EM-0600-4FL", with(&leave), "Rotary Flow with a flat end mill: a stock to leave"),
+        ("BB-0600-R1", with(&lead), "Rotary Flow with a bull-nose tool: a lead or lag angle"),
+        ("EM-0600-4FL", with(&shift), "Rotary Flow with a flat end mill: a lateral shift"),
+        ("EM-0600-4FL", with(&lap), "Rotary Flow with a flat end mill: a spiral link style"),
+        ("BB-0600-R1", with(&down), "Rotary Flow with a bull-nose tool: a stepdown"),
     ] {
         let msg = refusal(tool, op);
         assert!(msg.contains(want), "{want}: {msg}");

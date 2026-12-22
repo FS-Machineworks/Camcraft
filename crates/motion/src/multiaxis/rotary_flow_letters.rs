@@ -91,7 +91,7 @@ fn through_pole(m: &Move, a: Point3, b: Point3) -> Option<Vec<Move>> {
         let (g1, g2) = (slerp(a, b, u0), slerp(a, b, u1));
         let tip = if u == 0.0 { m.from } else if u == 1.0 { m.to } else { lerp(m.from, m.to, u) };
         let piece = |from: Point3, to: Point3, pose: Point3| {
-            let mut p = m.clone();
+            let mut p = *m;
             (p.from, p.to, p.axis) = (from, to, Some([pose.x, pose.y, pose.z]));
             p
         };
