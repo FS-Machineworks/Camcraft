@@ -41,7 +41,7 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
     // (the document's material speaks where the stock states none).
     let line = camcraft_app::stock_material::in_force_line(&state.world, op.setup.as_deref());
     prop_row_hint(ui, "Material", "the material in force for this operation's setup: its stock's, else the document's", |ui| {
-        list_row(ui, line)
+        list_row_wrapped(ui, line)
     });
     if button_enabled(ui, true, "Open Stock page").on_hover_text("state the workpiece material on this setup's stock").clicked() {
         match camcraft_app::setup::effective(&state.world, op.setup.as_deref()) {

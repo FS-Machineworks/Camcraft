@@ -42,7 +42,7 @@ pub fn in_force_line(world: &World, setup: Option<&str>) -> String {
         return format!("{} (stock{at})", m.label());
     }
     crate::cutting::material_of(world)
-        .map_or_else(|| "Not stated (no stock or document material)".to_owned(), |m| format!("{} (document)", m.label()))
+        .map_or_else(|| "Not stated".to_owned(), |m| format!("{} (document)", m.label()))
 }
 
 /// Write (or, `None`, clear) the stock entity's material. A stock that
