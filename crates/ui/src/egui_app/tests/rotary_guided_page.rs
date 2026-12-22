@@ -316,6 +316,7 @@ fn the_guided_choice_holds_tilt_off_and_shift_opens_its_row() {
         h.get_by(|n| n.role() == Role::ComboBox && n.label().as_deref() == Some(ROW)).value().unwrap_or_default()
     };
     assert_eq!(shown(&h), "Off");
+    assert!(h.query_by_label_contains(GUIDED_NO_TILT).is_some(), "why Tilt is held off, without a hover");
     h.get_by(|n| n.role() == Role::ComboBox && n.label().as_deref() == Some(ROW)).click();
     h.run_steps(2);
     let tilt = h.get_by_label(Method::Tilt.words());

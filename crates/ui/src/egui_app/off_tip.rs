@@ -33,9 +33,9 @@ pub(crate) const ROW: &str = "Keep the cut off the tool's tip";
 pub(crate) const OP_KEY: &str = "off_tip_op";
 
 /// One line per method: what it does on the machine.
-pub(crate) const OFF_LINE: &str = "Off: the tool stands over the part's axis and cuts on its centre line - with a ball nose that is its tip, which turns at almost no surface speed";
-pub(crate) const TILT_LINE: &str = "Tilt: the tool leans off the radial by the angles below, so the ball cuts beside its tip. A 5-axis machine moves both rotaries to hold the lean; a 4-axis table turns the tool about its rotary by the lead only and refuses a side tilt at generate; a mill-turn's spindle C refuses any tilt";
-pub(crate) const SHIFT_LINE: &str = "Shift: the tool stays upright, on the radial, and the ball stands the value below beside the part's axis, so its side cuts and not its tip. Needs a stated rotation axis";
+pub(crate) const OFF_LINE: &str = "Off: the tool cuts on its centre line, over the part's axis - a ball nose's tip, which barely moves";
+pub(crate) const TILT_LINE: &str = "Tilt: the tool leans by the angles below. 5-axis: both rotaries move. 4-axis table: the lead turns about the rotary, a side tilt is refused. Mill-turn spindle C: refused";
+pub(crate) const SHIFT_LINE: &str = "Shift: the tool stays upright and moves the value below off the part's axis, so the ball's side cuts. Needs a stated rotation axis";
 pub(crate) const BOTH_LINE: &str = "a tilt and a shift are both set (a project from before they excluded each other): generate refuses this - set one of them to 0, or pick above the method to keep";
 /// Under Tilt while a shift is still stored (and the other way round).
 pub(crate) const SHIFT_STAYS: &str = "the lateral shift stays in the program until you set a tool lead or side tilt angle here; then it is set aside";
@@ -43,7 +43,7 @@ pub(crate) const TILT_STAYS: &str = "the tool lead and side tilt stay in the pro
 /// Under Off while a turned-off value is kept aside.
 pub(crate) const KEPT: &str = "the values you turned off are kept while this page is open: pick their method again to get them back";
 /// Rotary Guided: why Tilt cannot be picked.
-pub(crate) const GUIDED_NO_TILT: &str = "Rotary Guided has no tool tilt yet: the tool stands on the radial, and a stated lead or side tilt is refused at generate";
+pub(crate) const GUIDED_NO_TILT: &str = "no Tilt on Rotary Guided yet: a stated lead or side tilt is refused at generate";
 
 /// The method the page shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,7 +62,7 @@ impl Method {
             Method::Off => "Off",
             Method::Tilt => "Tilt the tool",
             Method::Shift => "Shift the tool",
-            Method::Both => "Tilt and shift both set - fix",
+            Method::Both => "Both set - fix",
         }
     }
 }
@@ -208,7 +208,9 @@ fn keep(ui: &Ui, v: Values, aside: Aside) {
 /// shown one again changes nothing: [`pick`] writes only from Off or Both).
 fn choice_row(ui: &mut Ui, id: &str, now: Method, tilt_reason: Option<&str>) -> Option<Method> {
     let mut picked = None;
-    prop_row(ui, ROW, |ui| {
+    // The caption stands over the drop-down: in the label column it
+    // would be cut, and it is the row that says what the methods are for.
+    captioned(ui, ROW, |ui| {
         let r = super::layout::kit_menu(ui, id, now.words(), CTRL_W, |ui| {
             for m in [Method::Off, Method::Tilt, Method::Shift] {
                 let open = !(m == Method::Tilt && tilt_reason.is_some());
@@ -276,6 +278,9 @@ pub(super) fn rows(ui: &mut Ui, u: Unit, id: &str, r: Rows<'_>, tilt_reason: Opt
         Method::Both => BOTH_LINE,
     };
     consequence(ui, line);
+    if let (Some(why), false) = (tilt_reason, now == Method::Tilt) {
+        consequence(ui, why); // the held-off Tilt's reason, without a hover
+    }
     match now {
         Method::Tilt if v.shifted() => consequence(ui, SHIFT_STAYS),
         Method::Shift if v.tilted() => consequence(ui, TILT_STAYS),

@@ -180,7 +180,7 @@ fn the_page_shows_only_the_chosen_methods_rows_and_its_line() {
         (10.0, 0.0, 0.0, "Tilt the tool", TILT_LINE, true, false),
         (0.0, 5.0, 0.0, "Tilt the tool", TILT_LINE, true, false),
         (0.0, 0.0, 1.0, "Shift the tool", SHIFT_LINE, false, true),
-        (10.0, 0.0, 1.0, "Tilt and shift both set - fix", BOTH_LINE, true, true),
+        (10.0, 0.0, 1.0, "Both set - fix", BOTH_LINE, true, true),
     ] {
         let mut h = page(flow_with(lead, lag, shift));
         h.run();

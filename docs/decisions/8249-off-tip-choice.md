@@ -10,6 +10,8 @@ makes it clear what is happening."
 
 1. **One row, a drop-down.** Rotary Flow's Passes tab draws one row, "Keep
    the cut off the tool's tip", with Off / Tilt the tool / Shift the tool.
+   The words stand as a caption over the drop-down: in the label column
+   they were cut to "Keep the cut off the to..." at 1366 px.
    Below it: one line on what the chosen method does on the machine, then
    only that method's rows (Tilt: Tool lead angle, Side tilt angle, Max
    tilt; Shift: Lateral shift). The greyed rows and the "off while ..."
@@ -49,14 +51,14 @@ makes it clear what is happening."
    `off_tip_page::off_tip_nc::max_tilt_changes_no_program_without_a_tilt`
    posts the same program for a max tilt of 5 and 90 with no tilt and with
    a shift, and a different one with a lead. So it shows under Tilt only.
-6. **Both set** (an old project, MCP): the drop-down reads "Tilt and shift
-   both set - fix", both methods' rows are open so either can be cleared,
+6. **Both set** (an old project, MCP): the drop-down reads "Both set - fix",
+   both methods' rows are open so either can be cleared,
    and generate keeps refusing it (`camcraft_app::operation::rotary_flow_lean`,
    unchanged). Picking Tilt or Shift there keeps that method and sets the
    other to 0 (aside): the program was refused, so no NC changes.
 7. **Rotary Guided** draws the same row with Tilt the tool disabled; its
-   hover says why (no tool tilt on this kind yet; a stated lead or side
-   tilt is refused at generate). A project that states one reads Tilt,
+   hover and a line under the choice say why (no tool tilt on this kind
+   yet; a stated lead or side tilt is refused at generate). A project that states one reads Tilt,
    with the reason line and the rows to clear it. There is no Max tilt row
    there (the field is not used by this kind's page).
 8. **The machine line for Tilt** follows `rotary_flow_lean::gate`: two
