@@ -180,8 +180,9 @@ separate PR.
   only refuse more leads. A refusal of a band read grown names the
   allowance ("the shank read grown by ..."). Dropped: refusing every lead
   when `s > 0` (as #7538 did for Rotary Flow): Flow's levels also leave
-  the lead unread against the stock above a level, which Rotary Parallel
-  has no stepdown to raise.
+  the lead unread against the stock above a level; Rotary Parallel has a
+  stepdown too (#7470/#7471), and `rotary_pass_lead::led` refuses the pair
+  by name, so that gap does not arise.
 - **The moves do not change.** The lead's centres are the real ball's
   (the stream already states the real tip), so `s` changes only which
   leads are written. With `s = 0` the hook reads as before, bit for bit.
@@ -297,23 +298,25 @@ separate PR.
   leads written, no blocking warning, every swept ball centre at least
   the ball radius off the part).
 
-**The lead and a Rotary Parallel stepdown (#7660/#7831, not on main)**
+**The lead and a Rotary Parallel stepdown (#7470/#7471, on main)**
 
-- Whichever of this PR and the Rotary Parallel stepdown merges second
-  refuses the pair by name, as Rotary Guided does (#7953): a lead's arc
-  is proven against the part, not against the stock the levels above
-  left, so on a lower level a lead could swing into uncut stock.
+- The Rotary Parallel stepdown landed (#7470/#7471) before this PR, so the
+  pair exists on this kind. `rotary_pass_lead::led` refuses it by name, as
+  Rotary Guided does (#7953): a lead's arc is proven against the part, not
+  against the stock the levels above left, so on a lower level a lead could
+  swing into uncut stock. The message says to turn the tangential lead off
+  or leave the stepdown empty.
 - On main `2bf821d091` Rotary Guided has both options (#7953) and its
   kernel refuses the pair by name. Rotary Flow has the stepdown (#7470,
   its air read by station since #7955) and no lead field in the
   operation. Rotary Offset has the stepdown and no pass lead: slice B
   (#7499) gave it a level-end arc under its own key,
   `links.approach.level_exit_arc`, proved by its own ladder and refused
-  by name on every other kind. Rotary Parallel and Rotary Contour have
-  the lead and no stepdown. `a_lead_and_a_stepdown_in_the_file_are_never_both_cut` reads
-  both keys from the project file on all five kinds: a kind that keeps
-  both must refuse, so the Rotary Parallel stepdown cannot land without
-  its refusal.
+  by name on every other kind. Rotary Parallel has both options and
+  refuses the pair in `led`; Rotary Contour has the lead and no stepdown.
+  `a_lead_and_a_stepdown_in_the_file_are_never_both_cut` reads both keys
+  from the project file on all five kinds: a kind that keeps both must
+  refuse, and Rotary Parallel does.
 
 **Considered and dropped**
 

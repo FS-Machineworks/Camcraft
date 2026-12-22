@@ -317,8 +317,14 @@ would plunge into the stock is not written. A lead that fails a check is left ou
 pass keeps its plunge or lift, and a note names the pass and the reason. The
 notes also count the leads written. A link that is not radial takes no lead,
 for example the axial links of a standing part without radial heights. A
-radius that is not a number above 0 is refused by name. **None** is the
-program without leads, unchanged.
+radius that is not a number above 0 is refused by name. On Rotary Parallel,
+a Tangential lead is also refused by name with a flat end mill or a
+bull-nose tool ("a pass lead ... is not proved for a flat or bull-nose tool
+yet - set the pass lead to none"), and together with a **Stepdown** ("a
+tangential lead's arc is proven against the part, not against the stock the
+stepdown's levels leave - turn the tangential lead off, or leave the
+stepdown empty"): turn the lead off for the roughing levels or leave the
+stepdown empty. **None** is the program without leads, unchanged.
 
 **Resolved rotation axis.** On the **Passes** tab, Rotary Contour, Rotary
 Parallel, Rotary Offset, Rotary Flow and Rotary Guided show **Resolved rotation axis**
@@ -471,7 +477,12 @@ read against "Do not touch" items (...) - clear them on this operation, or
 leave the stepdown empty ..."; "Rotary Parallel: a stepdown cuts radial
 levels of a part that turns about its axis, and this part is no revolve
 ..."; "max_passes caps the stepdown's levels - set stepdown, or clear
-max_passes".
+max_passes"; "Rotary Parallel with a flat end mill: a pass lead (its moves
+are added after the seat and proved for a ball) is not proved for a flat or
+bull-nose tool yet - set the pass lead to none" (the same with "a
+bull-nose tool"); "Rotary Parallel: a tangential lead's arc is proven
+against the part, not against the stock the stepdown's levels leave - turn
+the tangential lead off, or leave the stepdown empty".
 
 **Do not touch** on **Geometry > Boundary** protects model faces or edge
 chains, as on 3D Finish (see [Rotary Guided](#rotary-guided) for how the
