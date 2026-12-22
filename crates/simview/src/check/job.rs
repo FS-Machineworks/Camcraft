@@ -189,6 +189,7 @@ impl Job {
         for note in &self.notes {
             r.note(note);
         }
+        r.note("tools.json states no tool kind: each tool of the job is judged as an end, ball or bull mill, and a drill or a tapered tool is not known as one");
         r.note("the job's part model and planned toolpaths are NOT compared: no result here says that the program matches the plan or spares the part");
     }
 

@@ -176,6 +176,7 @@ fn a_job_with_an_offset_origin_judges_as_the_same_check_in_program_coordinates()
         assert_eq!(verdicts(&a), verdicts(&b), "{}{}", text(&a), text(&b));
         let out = text(&a);
         assert!(out.contains("the job's part model and planned toolpaths are NOT compared"), "{out}");
+        assert!(out.contains("tools.json states no tool kind: each tool of the job is judged as an end, ball or bull mill"), "{out}");
         assert!(out.contains("job stock: box X-40.000..40.000 Y-20.000..20.000 Z-10.000..0.000"), "{out}");
         if extra == CRASH {
             assert!(out.contains("FAIL        stock: line 13: the rapid runs T1 through material"), "{out}");
