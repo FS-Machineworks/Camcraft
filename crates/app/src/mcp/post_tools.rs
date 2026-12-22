@@ -77,7 +77,7 @@ fn s_preview_post() -> Value {
             "source": { "type": "string", "description": "The .cps script text." },
             "path": { "type": "string", "description": "A .cps file to read instead of source." },
             "sample": { "type": "string", "enum": samples, "description": "A built-in sample stream; omitted = the document's operations." },
-            "machine": { "type": "string", "description": "A built-in machine name for a sample; omitted = the default VMC. Refusal without sample: the document uses the machine of its mount." },
+            "machine": { "type": "string", "description": "A built-in machine name for a sample; omitted = the default VMC. Refused without sample: the document uses the machine of its mount." },
             "post_options": { "type": "object", "description": "Values for options that the script declares (declaredOptions)." }
         }),
         &[],

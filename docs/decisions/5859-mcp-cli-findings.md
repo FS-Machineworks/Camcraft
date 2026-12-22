@@ -11,6 +11,10 @@ The texts, the existing fields and which posts are refused do not change.
   warnings and the gate problems. The public functions that answer
   `Err(String)` stay and give the reason alone. No text is matched or split
   to find data. The findings never decide a refusal.
+  The engine warnings of a swallowed record (#7820) and of a held Agie job
+  are in its field `beside`, not in `findings`. The window groups `findings`
+  in place of the reason, so there it could drop a part of the reason such
+  as "the program is incomplete". Clients get the same JSON either way.
 - **An MCP refusal carries them in `structuredContent`.** This answers open
   question 1 of the hand-over. The server gives each success its data in
   `structuredContent` next to the text, and the MCP specification
