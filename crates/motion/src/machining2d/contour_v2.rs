@@ -11,7 +11,7 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::links::Links;
 use camcraft_pathkernel::boundary::corner_places;
-use camcraft_pathkernel::finish::{FINISH_SWEPT_NOT_CUT, FINISH_UNCLEARED, LeadIn, LeadKind};
+use camcraft_pathkernel::finish::{FINISH_SWEPT_NOT_CUT, FINISH_UNCLEARED};
 use camcraft_pathkernel::fit::{FitArc, FitPart};
 use camcraft_pathkernel::recipe_contour::{ContourCleared, ContourLeads, ContourPlan, ContourRecipe, contour_recipe};
 use camcraft_pathkernel::{Bounds, MaterialSide, PlannerEngine, Selection, ToolShape, Verdict, WorkPlane, region};
@@ -114,16 +114,15 @@ fn supported(cp: &ContourParams) -> Result<comp::LapLead, GenError> {
     if let Some(length) = comp::line_lead(cp)? {
         return Ok(comp::LapLead::Line(length));
     }
-    // #7777: the finish stage proves the Arc lead (and an S lead, which no
-    // operation field selects); the other shapes have no kernel law yet.
-    let other = match lead {
-        Lead::Arc { radius } => return Ok(comp::LapLead::Arc(*radius)),
-        Lead::None => "no lead",
-        Lead::Linear { .. } => "the Linear lead",
-        Lead::Tangential { .. } => "the Tangential lead",
-        Lead::Perpendicular { .. } => "the Perpendicular lead",
-    };
-    Err(refuse(&format!("plans the Arc lead only: {other} is not planned yet")))
+    // #8182: the finish stage proves each lead shape (a straight lead of
+    // length 0 is no lead, as the old planner reads it).
+    Ok(match *lead {
+        Lead::Arc { radius } => comp::LapLead::Arc(radius),
+        Lead::Tangential { radius } => comp::LapLead::Half(radius),
+        Lead::Perpendicular { length } if length > 0.0 => comp::LapLead::Line(length),
+        Lead::Linear { length } if length > 0.0 => comp::LapLead::Along(length),
+        Lead::None | Lead::Perpendicular { .. } | Lead::Linear { .. } => comp::LapLead::Plunge,
+    })
 }
 
 fn supported_links(links: &Links) -> Result<(), GenError> {
@@ -273,10 +272,7 @@ fn level(
         tol: cp.tolerance,
         cleared: ContourCleared { cuts: &cuts, swept: &swept, places: &places },
         leads: ContourLeads {
-            lead_in: geometry(match lead {
-                comp::LapLead::Arc(r) => LeadIn::new(LeadKind::Arc, r, std::f64::consts::FRAC_PI_2),
-                comp::LapLead::Line(l) => LeadIn::line(l),
-            })?,
+            lead_in: geometry(lead.lead_in())?,
             out_radius: lead.size(),
             lift: 0.0,
             overlap: 0.0,
@@ -332,6 +328,11 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
         for (k, (lap, run)) in plan.finish.laps.iter().zip(&plan.arcs).enumerate() {
             // The plunge is proved only at a point in the cleared area.
             let Some(start) = lap.plunge() else {
+                if matches!(lead, comp::LapLead::Along(_) | comp::LapLead::Plunge) {
+                    // #8182: these start on the wall, in the leave.
+                    let name = lead.name();
+                    return Err(refuse(&format!("cannot enter by {name} at Z{z:.3}: it starts on the wall, where the clearing left the leave, not in cleared material; choose the Perpendicular, Arc or Tangential lead")));
+                }
                 return Err(GenError::Invalid(format!("{V2_NOT_ROUGHED}: the lead in at Z{z:.3} does not start in cleared material")));
             };
             let b = match (path.as_mut(), last.take()) {
@@ -349,6 +350,7 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
             };
             match &prog {
                 Some(prog) => comp::span(b, lap, run, z, cp, prog)?,
+                None if matches!(lead, comp::LapLead::Line(_) | comp::LapLead::Along(_) | comp::LapLead::Plunge) => comp::lines(b, lap, run, z, cp.feed)?,
                 None => {
                     arcs(b, &run.lead_in, z, cp.feed);
                     parts(b, &run.lap, z, cp.feed);
@@ -373,6 +375,10 @@ mod comp;
 
 #[path = "contour_v2_links.rs"]
 mod links;
+
+#[cfg(test)]
+#[path = "contour_v2_lead_tests.rs"]
+mod lead_tests;
 
 #[cfg(test)]
 #[path = "contour_v2_tests.rs"]
