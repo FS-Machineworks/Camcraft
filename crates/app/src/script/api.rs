@@ -426,37 +426,20 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
         None | Some(Value::Null) => None,
         Some(v) => Some(posting::json_map_to_overrides(v)?),
     };
-    let explicit = cps.as_ref().map(|(post_ref, text)| (post_ref, text.as_str()));
     if posting::post_options(&env.world).per_op {
         let (dir, program) = super::report::per_op_target(&to)?;
-        let files = posting::refusal::post_per_op_through(&env.world, dir, program, explicit, extra.as_ref())
+        let target = crate::post_run::PostTarget::PerOp { dir, program };
+        let run = crate::post_run::run_post(&env.world, target, cps.as_ref(), extra.as_ref())
             .map_err(|e| crate::post_refusal_note::refused_in_folder(env.refuse(e), dir))?;
-        let warning = cps.as_ref().and_then(|(post_ref, _)| {
-            let mut setups = Vec::new();
-            for file in &files {
-                let setup = model::find_by_name(&env.world, &file.op)
-                    .and_then(|e| model::operation_of(&env.world, &e))
-                    .and_then(|op| op.setup);
-                let effective =
-                    crate::setup::effective(&env.world, setup.as_deref()).unwrap_or_default();
-                let group = vec![effective];
-                if !setups.contains(&group) {
-                    setups.push(group);
-                }
-            }
-            crate::setup_post_options::unapplied_script_warning(&env.world, &setups, post_ref)
-        });
-        super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), warning.as_deref());
-        return Ok(super::report::posted_per_op_view(env, dir, program, files, with_program, warning.as_deref()));
+        let files = run.files.into_per_op()?;
+        super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), run.warning.as_deref());
+        return Ok(super::report::posted_per_op_view(env, dir, program, files, with_program, run.warning.as_deref()));
     }
-    let files = posting::refusal::post_mounts_through(&env.world, &to, explicit, extra.as_ref())
+    let run = crate::post_run::run_post(&env.world, crate::post_run::PostTarget::Mounts(&to), cps.as_ref(), extra.as_ref())
         .map_err(|e| crate::post_refusal_note::refused(env.refuse(e), &to))?;
-    let warning = cps.as_ref().and_then(|(post_ref, _)| {
-        let setups: Vec<Vec<String>> = files.iter().map(|f| f.mount.setups.clone()).collect();
-        crate::setup_post_options::unapplied_script_warning(&env.world, &setups, post_ref)
-    });
-    super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), warning.as_deref());
-    Ok(super::report::posted_view(env, files, with_program, warning.as_deref()))
+    let files = run.files.into_mounts()?;
+    super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), run.warning.as_deref());
+    Ok(super::report::posted_view(env, files, with_program, run.warning.as_deref()))
 }
 
 /// `cam.report()` - the job on one page: the tree, the tool list, the
