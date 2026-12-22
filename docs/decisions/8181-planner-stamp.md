@@ -23,10 +23,13 @@ Contour opened under V2 read Ok.
    comparison pins use) with no way to make the path current again. Their
    v1 path is the path that each generation gives them under V2 too
    (`check` refuses, so no other path exists).
-4. **The list and the V2 arms agree by rule, not by code.** `generate::v2::plan`
-   has a comment that a kind with a V2 arm goes in `V2_PLANNED` in the same
-   change; a unit test holds each listed kind to a phase-1 kind with a V2
-   variant. The V2 Pocket (#7797) adds `OpType::Pocket` to the list.
+4. **The list and the V2 arms agree by a test.** `V2Kind::has_arm` (an
+   exhaustive match in `generate::v2`) drives the V2 dispatch, and the unit
+   test `v2_planned_is_the_kinds_with_a_v2_arm` holds `V2_PLANNED` equal to
+   it for each phase-1 kind. `PHASE1_KINDS` stays the one list of the
+   operations on the switch (**Path kernel on main**); `V2_PLANNED` is the
+   part of it that the kernel plans. The V2 Pocket (#7797) adds
+   `OpType::Pocket` to both.
 
 **Dropped.** A planner field on the toolpath (a schema and project change
 for a fact that the stamp already carries); a dirty mark from the Settings

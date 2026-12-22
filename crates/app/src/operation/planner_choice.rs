@@ -46,10 +46,9 @@ pub fn set_planner_choice(world: &World, v2: bool) {
 
 /// The note of a V2 path (#7774). The post refuses an operation whose path
 /// holds it, until the switch PR of the kind (**Path kernel on main**).
-/// The kinds that the V2 planner plans (#8181). Each other phase-1 kind
-/// is refused by name under V2 and keeps its v1 path current.
-/// `generate::v2::plan` has the same arms: a kind that gets a V2 arm goes
-/// in this list in the same change.
+/// The kinds of `PHASE1_KINDS` that the V2 planner plans (#8181). Each
+/// other one is refused by name under V2 and keeps its v1 path current. A
+/// unit test in `generate::v2` holds it equal to the kinds with a V2 arm.
 pub const V2_PLANNED: [OpType; 1] = [OpType::Contour];
 pub const V2_EXPERIMENTAL: &str = "experimental (DEBUGGING V2 PATHS):";
 
