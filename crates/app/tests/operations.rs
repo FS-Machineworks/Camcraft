@@ -5533,13 +5533,12 @@ fn the_other_multi_axis_kinds_keep_their_ball_door() {
         OpType::MultiAxisContour,
         OpType::RotaryContour,
         OpType::RotaryOffset,
-        OpType::RotaryFlow,
         OpType::RotaryGuided,
     ] {
         assert!(!ty.info().accepts(flat), "{} is not opened to a flat tool yet (#7523)", ty.info().label);
         assert!(ty.info().accepts(camcraft_app::tools::ToolKind::BallNose), "{} keeps its ball", ty.info().label);
     }
-    assert!(swarf_params(11.0, 1.0).kind().info().accepts(flat) && OpType::RotaryParallel.info().accepts(flat), "#7523 slice 1");
+    assert!(swarf_params(11.0, 1.0).kind().info().accepts(flat) && [OpType::RotaryParallel, OpType::RotaryFlow].iter().all(|t| t.info().accepts(flat)), "#7523 slices 1, 2");
     assert!(advanced_swarf_params(11.0, 1.0, 2).kind().info().accepts(flat));
 }
 

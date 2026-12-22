@@ -27,8 +27,9 @@ Blue shows the operation travel; dashed orange shows approach and retract; gray 
 ## What every multi-axis kind shares
 
 **The tool.** The finishing and roughing kinds below use a ball-nose tool.
-Rotary Parallel also takes a flat end mill or a bull-nose tool, but its
-program with one of these cannot post yet ([below](#rotary-parallel)).
+Rotary Parallel and Rotary Flow also take a flat end mill or a bull-nose
+tool, but their program with one of these cannot post yet
+([Rotary Parallel](#rotary-parallel), [Rotary Flow](#rotary-flow)).
 Multi-Axis Deburr uses a chamfer mill instead. A wrong tool is refused by name.
 
 **The pose: lead, lag and max tilt.** Each kind carries the same three
@@ -509,6 +510,25 @@ needs a stated axis (the operation's own, or the machine's rotary); with a
 fitted axis it is refused, because a fitted axis has no front or back. A
 shift that is too large for the ball to reach the part is refused by name.
 
+**The tool.** A ball-nose tool, a flat end mill or a bull-nose tool. The
+last two follow the ball's flow passes: each point is moved out along the
+tool axis until the real cutter rests on the part. On a flat face the tool
+stands square to the flat, as the ball's pose does, and crosses it in one
+move.
+
+> A program with a flat end mill or a bull-nose tool **cannot post yet**.
+> The check finds a gouge of the real cutter, but it does not measure the
+> stock that the cutter leaves, so the post is refused. Use a ball-nose
+> tool for a part that you want to cut.
+
+With these two tools, the operation refuses by name:
+
+- a stock to leave;
+- a stepdown;
+- a lead or lag angle;
+- a lateral shift;
+- the **Spiral** and **Spiral lap** link styles (use **Lift**).
+
 **Lean or shift, not both.** The tool lead and lag angles and the lateral
 shift each pose the tool off the radial: a lead leans it in the plane the
 part turns in, as the shift does, and a lag leans it out of that plane.
@@ -669,7 +689,9 @@ bound the band"; "Rotary Flow: the bands between chains ... advance in
 opposite directions - pick the guide chains in band order along the
 surface";
 "Rotary Flow reads its clearance height as a ball-center radius about the
-stated ... - raise it"; "Rotary Flow needs a ball-nose tool, ...";
+stated ... - raise it"; "Rotary Flow needs a ball-nose, flat end mill or
+bull-nose tool, ..."; "Rotary Flow with a flat end mill: ... is not proved
+for a flat or bull-nose tool yet - ...";
 "Rotary Flow: a stepdown needs the setup's stock ..."; "Rotary Flow: a
 stepdown needs the Lift link style ..."; "Rotary Flow: ... needs N levels,
 but max passes is M - raise max passes or the stepdown"; "max_passes caps

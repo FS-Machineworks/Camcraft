@@ -2986,12 +2986,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             max_tilt_deg,
             ..
         } => {
-            if tool.kind != crate::tools::ToolKind::BallNose {
-                return Err(GenError::Invalid(format!(
-                    "Rotary Flow needs a ball-nose tool, '{}' is a {}",
-                    tool_name, tool.kind
-                )));
-            }
+            let shaped = super::tool_law::rotary_flow_cutter(&tool, &tool_name)?; // #7523: a flat or bull-nose tool is seated on the ball's passes
             let about = super::rotary_flow_lean::gate(*lead_deg, *lag_deg, *lateral_shift, machine_rotaries.as_ref())?; // #7342
             let region = region_for_job(
                     &mut picked_region,
@@ -3087,7 +3082,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 )));
             }
             // #7409: the stock to leave plans a grown ball (0: the kind as it was).
-            let mut path = match stepdown {
+            let mut path = if let Some(cut) = shaped.as_ref() {
+                crate::multiaxis::rotary_flow_shaped(&chains, &material.facets, &ax, &fp, &axis, (cut, super::tool_law::flow_options(&params)?))?
+            } else { match stepdown {
                 // #7470: the radial stepdown cuts levels from the stock's skin
                 // down, skipping its air; unset is the kind as it was.
                 Some(step) => {
@@ -3095,7 +3092,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     crate::multiaxis::rotary_flow_ladder(&chains, &material.facets, stock_facets.as_deref(), &ax, &fp, &axis, *stock_to_leave, &ladder)?
                 }
                 None => crate::multiaxis::rotary_flow_leave(&chains, &material.facets, &ax, &fp, &axis, *stock_to_leave)?,
-            };
+            } };
             path.notes.extend(side_notes); // #6076: the sides and their closure, after the kernel's
             super::plunge_solid::audit_posed(
                 "Rotary Flow", tool.center_cutting, stock_facets.as_deref(), m_gen, frame.as_ref(), &path, d * 0.5,
