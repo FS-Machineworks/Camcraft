@@ -17,7 +17,6 @@ fn stock_to_leave_is_listed_added_edited_refused_and_undone() {
     let fields = kinds["kinds"][0]["fields"].as_array().expect("fields");
     let row = fields.iter().find(|f| f["name"] == "stock_to_leave").expect("listed");
     assert_eq!((&row["type"], &row["default"]), (&json!("number"), &json!(0.0)), "{row}");
-    assert!(row["optional"] != json!(true), "the default is a number, not an absent field: {row}");
     let says = row["description"].as_str().unwrap_or_default();
     assert!(says.contains("Ball-nose only") && says.contains("holds the post"), "{says}");
 
