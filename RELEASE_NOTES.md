@@ -58,7 +58,7 @@ checker for 130 controls** and **many safety fixes and refusals by name**.
 439 merge commits are on the first-parent line since 0.32.0 (a "Merge pull
 request #N" subject), without the one commit that 0.32.0 copied. 28 of them
 are trains that carry 176 more PRs, each with its own merge commit. 3 more PRs
-came in with the PR that they were stacked on. Of the 590 PRs, 368 change
+came in with the PR that they were stacked on. Of the 590 PRs, 367 change
 behaviour and have a row in CHANGELOG.md. The others are docs, tests, process,
 CI and internal work. PR #7381 was merged, reverted by PR #7611 and merged
 again with PR #7397. It has one row.
@@ -114,8 +114,8 @@ cannot be posted.
   (PR #7065), and the post refuses it until then. Look at the new path before
   you cut: it can differ from the old one.
 - The path or the check of these saved operations changed most: Face (#8162),
-  3D Finish (#8101), 2D Contour with a seam in a corner arc (#7164 marks saved 2D Contour paths
-  Stale one time), an internal thread (#7488), an operation on a whole STEP
+  3D Finish (#8101), 2D Contour with a seam in a corner arc (#7164), an
+  internal thread (#7488), an operation on a whole STEP
   model with a flat face off the axes (#7581), an operation that counts on the
   stock credit of an earlier hole tool (#7459), and a Rotary Flow stepdown
   behind an earlier operation (#8038).
