@@ -1,13 +1,14 @@
 //! The application bar (#5232, revD slice 6): SolidCraft's kit bar
 //! (`solidcraft_ui_kit::app_bar`) with the CamCraft mark and name and the
 //! File menu at the left; right of it, drawn by the app, the other menus,
-//! a divider, the quick actions Save, Undo and Redo, and the document tabs;
-//! at the right the Donate link, Feedback, Help and Settings. On Windows the
-//! same 34-point bar owns the native-style caption buttons.
+//! a divider, the quick actions Save, Undo and Redo, Home and the
+//! document tabs; at the right the Donate link, Feedback, Help and Settings, in
+//! the order of the revD mockup (Help, then Settings, at the edge). With a custom
+//! title bar (#7030) the same bar has the caption buttons.
 //!
 //! The bar only draws and reports clicks. The File and Help menus are the
 //! kit's menu popup (#5959). Each click goes to the path that
-//! it used before: the menus and the quick actions run `run_direct` (the
+//! it used before: the menus and the quick actions run `run_cmd` (the
 //! keyboard's path into `crate::actions`), Home and Settings toggle their
 //! view state, and Donate and Help open a browser tab. The bar adds no
 //! state change of its own (AGENTS.md "Everything Is a Command").
@@ -61,8 +62,8 @@ fn kit_layout() -> Layout {
     let at = |id: &str, zone, shown| Placement { id: id.to_owned(), zone, shown };
     Layout {
         items: vec![
-            at("home", Zone::Start, true),
             at("file", Zone::Start, true),
+            at("home", Zone::Start, false),
             at("donate", Zone::End, true),
             at("report", Zone::End, true),
             at("help", Zone::End, true),
@@ -235,7 +236,7 @@ fn bar_menu_open(ctx: &egui::Context, id: Id) -> bool {
 }
 
 /// The File menu under the kit's File button, on the kit's menu popup
-/// (#5959): the same rows, and the same `run_direct` path, as the other
+/// (#5959): the same rows, and the same `run_cmd` path, as the other
 /// menus. A press on the button toggles it.
 fn file_menu(ui: &Ui, state: &mut State, anchor: Rect, toggle: bool) {
     let machine = camcraft_app::part_in_spindle::active_work_kind(&state.world);

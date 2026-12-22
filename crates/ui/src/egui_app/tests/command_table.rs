@@ -9,9 +9,18 @@
 use std::collections::BTreeSet;
 
 use egui::accesskit::Role;
+use egui_kittest::kittest::NodeT;
+
 use super::*;
 
 type H = Harness<'static, ShellUi>;
+
+// Flow slice 30a: the second keys and the Browser's operation keys.
+#[path = "keyboard_set.rs"]
+mod keyboard_set;
+
+#[path = "input_owner.rs"]
+mod input_owner;
 
 fn kinds() -> Vec<camcraft_app::machine::Kind> {
     crate::machine_modes::MACHINE_MODES.iter().map(|(k, _, _)| *k).collect()
@@ -49,7 +58,7 @@ fn ribbon_and_menu_bar_list_the_same_command_ids() {
 /// ribbon command is also on a menu.
 #[test]
 fn every_command_has_a_label_a_tip_and_an_enabled_rule() {
-    let h = shell_harness();
+    let h = menu_harness();
     let state = &h.state().state;
     let mut seen = BTreeSet::new();
     for r in panes::TABLE {
@@ -77,14 +86,24 @@ fn every_command_has_a_label_a_tip_and_an_enabled_rule() {
 /// One key press never fires two commands, and each tip names its key.
 #[test]
 fn no_two_commands_share_a_shortcut() {
-    let h = shell_harness();
+    let h = menu_harness();
     let state = &h.state().state;
     let keyed: Vec<_> = panes::TABLE.iter().filter_map(|r| r.key.map(|k| (r, k))).collect();
     assert!(keyed.len() >= 10, "the keyboard layer reads the table");
-    for (i, (a, ka)) in keyed.iter().enumerate() {
-        for (b, kb) in &keyed[i + 1..] {
-            assert!(!ka.overlaps(kb), "{} and {} share the shortcut {}", a.id, b.id, ka.hint());
+    // Slice 30a: the second keys and the Browser's operation keys share no
+    // press with any other command either.
+    let every: Vec<(String, panes::table::Shortcut)> = panes::TABLE
+        .iter()
+        .flat_map(|r| r.keys().map(move |k| (r.id.to_owned(), k)))
+        .chain(panes::tree_keys::KEYS.iter().map(|(v, k)| (format!("tree {v:?}"), *k)))
+        .collect();
+    assert_eq!(every.len(), keyed.len() + 2 + 4, "two second keys and four tree keys");
+    for (i, (a, ka)) in every.iter().enumerate() {
+        for (b, kb) in &every[i + 1..] {
+            assert!(!ka.overlaps(kb), "{a} and {b} share the shortcut {}", ka.hint());
         }
+    }
+    for (a, ka) in &keyed {
         assert!(
             panes::tip_of(a.cmd, state).ends_with(&format!("\t{}", ka.hint())),
             "{}: the tip names the key {}",
@@ -97,7 +116,7 @@ fn no_two_commands_share_a_shortcut() {
 /// A disabled menu row says why (the gates without a refusal of their own).
 #[test]
 fn disabled_menu_rows_give_the_reason() {
-    let h = shell_harness();
+    let h = menu_harness();
     let state = &h.state().state;
     assert!(!panes::enabled(Cmd::Redo, state));
     assert_eq!(panes::disabled_reason(Cmd::Redo, state), Some("Nothing to redo"));
@@ -107,6 +126,9 @@ fn disabled_menu_rows_give_the_reason() {
 }
 
 fn open_menu(h: &mut H, title: &str) {
+    if title != "File" {
+        menus_on(h);
+    }
     h.get_by_role_and_label(Role::Button, &format!("{title} menu")).click();
     h.run_steps(2);
 }
@@ -115,7 +137,7 @@ fn open_menu(h: &mut H, title: &str) {
 /// command as the window close button and Ctrl+Q.
 #[test]
 fn file_menu_quit_runs_the_actions_layer() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run();
     open_menu(&mut h, "File");
     h.get_by_role_and_label(Role::Button, "Quit").click();
@@ -130,36 +152,36 @@ fn file_menu_quit_runs_the_actions_layer() {
     );
 }
 
-/// The former View and Edit menu commands retain their shared ribbon path.
+/// View > Toggle projection flips the camera, as the bare P key does; the
+/// Edit menu's Paste row is disabled with nothing copied.
 #[test]
-fn view_and_edit_commands_stay_on_the_shared_action_path() {
-    let mut h = shell_harness();
+fn view_menu_projection_and_disabled_paste() {
+    let mut h = menu_harness();
     h.run();
     let before = h.state().state.cam.projection;
-    panes::run_cmd(Cmd::Projection, &mut h.state_mut().state);
+    open_menu(&mut h, "View");
+    h.get_by_role_and_label(Role::Button, "Toggle projection").click();
     h.run_steps(2);
-    assert_ne!(h.state().state.cam.projection, before, "Toggle projection flips the camera");
-    assert!(
-        !panes::enabled(Cmd::Paste, &h.state().state),
-        "Paste stays disabled with nothing copied"
-    );
+    assert_ne!(h.state().state.cam.projection, before, "View > Toggle projection flips the camera");
+    open_menu(&mut h, "Edit");
+    assert!(h.get_by_role_and_label(Role::Button, "Paste").accesskit_node().is_disabled());
 }
 
-/// A kind indexed under the former Operation menu still creates through the
-/// actions layer, like the ribbon's operation cell.
+/// The Operation menu reaches a kind through its section submenu and
+/// creates it through the actions layer, like the ribbon's door row.
 #[test]
-fn an_indexed_operation_kind_creates_through_the_actions_layer() {
-    let mut h = shell_harness();
+fn operation_menu_creates_a_kind() {
+    let mut h = menu_harness();
     h.run();
-    panes::run_cmd(
-        Cmd::Create(camcraft_app::operation::OpType::Pocket.ordinal()),
-        &mut h.state_mut().state,
-    );
+    open_menu(&mut h, "Operations");
+    h.get_by_role_and_label(Role::Button, "Milling 2D").click();
+    // #5959: a click opens the kit flyout; it measures for a frame first.
+    super::menu_acts::click_off_ribbon(&mut h, "Pocket");
     h.run_steps(3);
     let st = &h.state().state;
     assert!(
         model::find_by_name(&st.world, "2D Pocket1").is_some(),
-        "the indexed Pocket command did not create (status: {})",
+        "Operation > Milling 2D > Pocket did not create (status: {})",
         st.status
     );
 }
@@ -234,15 +256,12 @@ fn file_and_edit_menus_list_their_groups_in_order() {
     assert_eq!(groups(panes::Menu::Window), vec![vec!["setup.tools"]]);
 }
 
-/// #7030: File shows the dialog rows with "…"; the command that makes a
-/// toolpath remains "Generate" in the ribbon and command index.
+/// #4498: the File menu shows the dialog rows with "…", and the command
+/// that makes a toolpath is "Generate" in the ribbon and in the menu.
 #[test]
 fn file_menu_text_and_generate_in_ribbon_and_menu() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run();
-    // #5500: Generate stands on the operation tabs.
-    panes::select_tab(&mut h.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill2D));
-    h.run_steps(2);
     assert_eq!(panes::text_of(Cmd::Run), "Generate", "the ribbon's word");
     assert_eq!(h.query_all_by_role_and_label(Role::Button, panes::GENERATE_NAME).count(), 1, "the ribbon cell");
     assert!(h.query_by_role_and_label(Role::Button, "Run").is_none(), "no cell says Run");
@@ -250,42 +269,49 @@ fn file_menu_text_and_generate_in_ribbon_and_menu() {
     for row in ["Open\u{2026}", "Save As\u{2026}", "Import model\u{2026}", "Post\u{2026}", "Settings\u{2026}", "Quit"] {
         assert!(h.query_by_role_and_label(Role::Button, row).is_some(), "File menu row {row:?}");
     }
-    assert!(
-        panes::menu_rows(panes::Menu::Operation)
-            .iter()
-            .any(|row| row.cmd == Cmd::Run),
-        "Generate remains in the command index"
+    // egui 0.37: a click on another title while a menu is open only
+    // closes the open menu, so the test closes File first.
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    open_menu(&mut h, "Operations");
+    assert_eq!(
+        h.query_all_by_role_and_label(Role::Button, panes::GENERATE_NAME).count(),
+        2,
+        "the ribbon cell and the menu row"
     );
 }
 
-/// #1953: File sits in the 34-point application bar and the ribbon starts
-/// below it.
+/// #1953: the menu bar's coarse layout. The six menus sit in one row at
+/// the top of the window, in bar order, and the ribbon starts below them. Since #5232 the row is in the kit's
+/// application bar (`app_bar::layout_window_app_bar` has the whole bar).
 #[test]
 fn layout_window_menu_bar() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run_steps(3);
     let bar_h = panes::menu_bar_h(&theme::current());
-    let r = h.get_by_role_and_label(Role::Button, panes::FILE_MENU).rect();
-    let bar = egui::Rect::from_min_max(
-        egui::pos2(r.left(), 8.0),
-        egui::pos2(r.right(), 8.0 + bar_h),
-    );
-    assert!(r.center().y >= bar.top() && r.center().y <= bar.bottom(), "File leaves the bar");
-    assert!(
-        r.intersect(bar).height() >= bar_h.min(18.0) - 0.5,
-        "File is too short"
-    );
-    for title in ["Edit", "View", "Operations", "Window"] {
-        assert!(
-            h.query_by_role_and_label(Role::Button, &format!("{title} menu")).is_none(),
-            "{title} is not a title-bar menu"
-        );
+    let mut last_x = f32::NEG_INFINITY;
+    let mut row: Option<f32> = None;
+    let mut bottom = f32::NEG_INFINITY;
+    for m in panes::Menu::ALL {
+        let r = h.get_by_role_and_label(Role::Button, &format!("{} menu", m.title())).rect();
+        // The harness wraps the frame in an 8 px margin. The File button
+        // is the kit's (26 points) and centres on the 36 point bar (#5232).
+        let bar = egui::Rect::from_min_max(egui::pos2(r.left(), 8.0), egui::pos2(r.right(), 8.0 + bar_h));
+        assert!(r.center().y >= bar.top() && r.center().y <= bar.bottom(), "{} menu {r:?} leaves the bar", m.title());
+        let r = r.intersect(bar);
+        assert!(r.height() >= bar_h.min(18.0) - 0.5, "{} menu {r:?} shows too little in the bar", m.title());
+        assert!(r.left() > last_x, "{} menu is out of bar order", m.title());
+        if let Some(y) = row {
+            // #5232: File is the kit's button and the others are egui's menu
+            // titles; the two kinds centre on the bar with their own heights.
+            assert!((r.top() - y).abs() < 6.0, "{} menu leaves the row", m.title());
+        }
+        row = Some(r.top());
+        last_x = r.left();
+        bottom = bottom.max(r.bottom());
     }
-    let bottom = bar.bottom();
-    for cell in ["New", "Save", "Undo", "Tools"] {
+    for cell in ["Setup", "Tools", "Face", "Post"] {
         let r = h.get_by_role_and_label(Role::Button, cell).rect();
         assert!(r.top() >= bottom, "ribbon cell {cell} {r:?} must sit under the menu bar");
     }
-    let tab = h.get_by_role_and_label(Role::Tab, "Setup").rect();
-    assert!(tab.top() >= bottom - 1.0, "the workspace tabs {tab:?} sit under the menu bar");
 }
