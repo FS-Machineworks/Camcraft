@@ -63,6 +63,7 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
             CheckClass::Unjudged
         }
         Warning::Scallop { .. }
+        | Warning::BeyondReach { .. }
         | Warning::ProbeSearch { .. }
         | Warning::SinkerFinishOrder { .. }
         | Warning::DrillUndersize { .. }
@@ -122,6 +123,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::EnvelopeUnjudged { at: 0, why: camcraft_app::verify::EnvelopeUnjudgedWhy::ScanRefused },
         Warning::ProbeReach { at: 0, touch: 0, wall_mm: Some(9.5), limit_mm: 4.2 },
         Warning::SectionUnjudged { at: 0, z_mm: 5.0 },
+        Warning::BeyondReach { at: 0, mm: 6.0, x: 1.0, y: -10.0 },
         Warning::PlungeNotJudged { at: 0 },
     ]
 }
@@ -175,7 +177,10 @@ mod tests {
             // demands the contiguous {0..arms-1}; a duplicate index is red.
             Warning::ProbeReach { .. } => 35,
             Warning::SectionUnjudged { .. } => 36,
-            Warning::PlungeNotJudged { .. } => 37,
+            Warning::BeyondReach { .. } => 37,
+            // #7977 refresh: main took 37 (BeyondReach), so PlungeNotJudged
+            // takes the next free 38.
+            Warning::PlungeNotJudged { .. } => 38,
         }
     }
 
