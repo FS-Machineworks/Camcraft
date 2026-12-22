@@ -141,7 +141,8 @@ pub fn with_row_speed(tool: &Tool, material: Option<WorkMaterial>, rpm: f64, fee
 pub fn speed_source(tool: &Tool, material: Option<WorkMaterial>) -> String {
     match named_row(tool, material).and_then(|r| r.material) {
         Some(m) => format!("the {} row", m.label()),
-        None => "the tool's own (Unknown) row".to_owned(),
+        None if tool.cutting.is_empty() => "the tool's own speed".to_owned(),
+        None => "the tool's Unknown row".to_owned(),
     }
 }
 
@@ -268,20 +269,24 @@ pub fn reseeded_params(
             moved = true;
         }
     }
-    // #8143: a Drill or Thread op takes the tool's stated feed (#2598) like the milling kinds, unless typed.
-    let hole_feed = match &next {
-        OpParams::Drill { feed, .. } | OpParams::Thread { feed, .. } => Some(*feed),
+    // #8143: a Drill or Thread op takes the tool's stated feed (#2598) like the milling kinds, each
+    // field on its own: a feed or a plunge feed the user typed stays.
+    let rated = crate::operation::feed_rating::rated_feed(tool, material, document);
+    let seeded_field = |was: f64, default: Option<f64>| row_in(tool, prev).is_some_and(|p| same(p.feed, was)) || default.is_some_and(|d| same(d, was));
+    let default = match &base {
+        Some(OpParams::Drill { feed, plunge_feed, .. } | OpParams::Thread { feed, plunge_feed, .. }) => Some((*feed, *plunge_feed)),
         _ => None,
     };
-    if let Some(was) = hole_feed {
-        let seeded = row_in(tool, prev).is_some_and(|p| same(p.feed, was))
-            || base.as_ref().and_then(|b| match b {
-                OpParams::Drill { feed, .. } | OpParams::Thread { feed, .. } => Some(*feed),
-                _ => None,
-            }).is_some_and(|d| same(d, was));
-        let mut moved_to = next.clone();
-        if seeded && crate::operation::feed_rating::seed_into(&mut moved_to, tool, material, document) {
-            next = moved_to;
+    if let (Some(rated), OpParams::Drill { feed, plunge_feed, .. } | OpParams::Thread { feed, plunge_feed, .. }) = (rated, &mut next) {
+        if seeded_field(*feed, default.map(|d| d.0)) && !same(*feed, rated) {
+            *feed = rated;
+            moved = true;
+        }
+        let plunge_to = if plunge_feed.is_finite() { plunge_feed.min(rated) } else { rated };
+        let is_drill = matches!(params, OpParams::Drill { .. });
+        let to = if is_drill { rated } else { plunge_to };
+        if seeded_field(*plunge_feed, default.map(|d| d.1)) && !same(*plunge_feed, to) {
+            *plunge_feed = to;
             moved = true;
         }
     }

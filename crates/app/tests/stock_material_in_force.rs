@@ -229,7 +229,7 @@ fn the_power_check_reads_the_stock_material() {
     h.execute(&w, SetStockMaterial::new(&w, Some(WorkMaterial::Aluminium6061)).expect("alu stock"));
     state_line(&w, "stock aluminium");
     let c = check_document(&w, &weak).expect("checks");
-    assert_eq!(c.problems.iter().filter(|p| p.contains("spindle power")).count(), 1, "{:?}", c.problems); // #8143: the chip pair is judged too
+    assert_eq!(c.problems.len(), 1, "{:?}", c.problems);
     assert!(c.problems[0].starts_with("Face1: spindle power estimated"), "{:?}", c.problems);
 }
 

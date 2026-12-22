@@ -81,9 +81,8 @@ fn a_row_speed_edit_stales_the_operation_and_a_feed_typed_for_another_speed_is_r
     assert_eq!(status(&w), OpStatus::Stale, "a posted speed that moved reads out of date");
     // The pair the post would write: feed 2000 at the row's speed over the table's chip load.
     h.execute(&w, GenerateOperation::new(&w, "Face1").expect("regenerate"));
-    let weak = Machine { model: "Any".into(), ..Default::default() };
-    let c = check_document(&w, &weak).expect("checks");
-    assert!(c.problems.iter().any(|p| p.starts_with("Face1: feed 2000 at 1200 rpm") && p.contains("mm/tooth")), "{:?}", c.problems);
+    let said = camcraft_app::chip_pair::problems(&w);
+    assert!(said.iter().any(|p| p.starts_with("Face1: feed 2000 at 1200 rpm") && p.contains("mm/tooth")), "{said:?}");
 }
 
 /// A generated Face on the 4 mm two-flute cutter with a steel and an aluminium row (v3 probes N1 and N8a).
@@ -120,8 +119,9 @@ fn a_document_material_change_keeps_a_typed_feed_and_is_stale_and_checked() {
     assert_eq!(cutting::feed_of(&op.params), Some(2000.0), "the typed feed stays");
     assert_eq!(status_of(&w, "Face1"), OpStatus::Stale, "the posted speed moved with no tool.rpm difference: the stamp follows it");
     h.execute(&w, GenerateOperation::new(&w, "Face1").expect("regenerate"));
-    let c = check_document(&w, &Machine { model: "Any".into(), ..Default::default() }).expect("checks");
-    assert!(c.problems.iter().any(|p| p.starts_with("Face1: feed 2000 at 1500 rpm") && p.contains("mm/tooth")), "{:?}", c.problems);
+    // No machine is mounted: the post is judged all the same.
+    let gate = camcraft_app::posting::verification_gate(&w);
+    assert!(gate.iter().any(|p| p.starts_with("Face1: feed 2000 at 1500 rpm") && p.contains("mm/tooth")), "{gate:?}");
 }
 
 #[test]
@@ -139,8 +139,8 @@ fn a_row_speed_edit_on_the_document_material_is_stale_and_checked() {
     assert_eq!(camcraft_app::posting::posted_rpm_in(&w, &op, &t), 150.0);
     assert_eq!(status_of(&w, "Face1"), OpStatus::Stale);
     h.execute(&w, GenerateOperation::new(&w, "Face1").expect("regenerate"));
-    let c = check_document(&w, &Machine { model: "Any".into(), ..Default::default() }).expect("checks");
-    assert!(c.problems.iter().any(|p| p.starts_with("Face1: feed 120 at 150 rpm")), "{:?}", c.problems);
+    let gate = camcraft_app::posting::verification_gate(&w);
+    assert!(gate.iter().any(|p| p.starts_with("Face1: feed 120 at 150 rpm")), "{gate:?}");
 }
 
 #[test]
@@ -186,4 +186,68 @@ fn a_speed_written_with_an_unknown_row_stored_changes_that_row_alone() {
     eprintln!("tool {}/{}; Unknown row after: {}/{}", edited.rpm, edited.feed, row.rpm, row.feed);
     assert_eq!((row.rpm, row.feed), (8000.0, 1800.0), "its own feed stays");
     assert_eq!((edited.rpm, edited.feed), (1500.0, 120.0), "the tool's numbers stay the document's seed");
+}
+
+#[test]
+fn a_typed_drill_plunge_feed_stays_and_the_refusal_names_the_tools_own_speed() {
+    let (w, mut h) = doc_with("DR", Tool { cutting: vec![STEEL_ROW], ..drill() }, "Drill", "Drill1");
+    let mut p = op_of(&w, "Drill1").params;
+    if let OpParams::Drill { feed, plunge_feed, .. } = &mut p {
+        (*feed, *plunge_feed) = (630.0, 100.0); // the Unknown row's feed, and a typed plunge
+    }
+    h.execute(&w, camcraft_app::commands::EditOperationParams::new(&w, "Drill1", p).expect("op"));
+    h.execute(&w, SetStockMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel stock"));
+    let pair = match op_of(&w, "Drill1").params {
+        OpParams::Drill { feed, plunge_feed, .. } => (feed, plunge_feed),
+        other => panic!("not a drill: {other:?}"),
+    };
+    eprintln!("drill (feed, plunge) after steel: {pair:?}");
+    assert_eq!(pair, (120.0, 100.0), "the seeded feed follows the row; the typed plunge stays");
+    // A rowless tool's pair names the tool's own speed, not a row.
+    let rowless = Tool { tool_material: Some(ToolMaterial::Carbide), ..catalog_tool("EM-0600-4FL") };
+    let (w, mut h) = doc_with("EM", rowless, "2D Pocket", "Pocket1");
+    h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel document"));
+    let mut p = op_of(&w, "Pocket1").params;
+    if let OpParams::Pocket { feed, .. } = &mut p {
+        *feed = 3000.0;
+    }
+    h.execute(&w, camcraft_app::commands::EditOperationParams::new(&w, "Pocket1", p).expect("typed"));
+    let said = camcraft_app::chip_pair::problems(&w);
+    assert!(said.iter().any(|m| m.contains("the speed comes from the tool's own speed of tool EM")), "{said:?}");
+}
+
+/// The shipped milling tools at their own numbers against the table, for the decision file: prints a line for each tool over it.
+#[test]
+fn list_the_shipped_milling_tools_that_exceed_the_chip_table() {
+    for material in [WorkMaterial::Aluminium6061, WorkMaterial::MildSteel, WorkMaterial::Stainless304] {
+        let (mut over, mut judged) = (Vec::new(), 0);
+        for (name, tool) in catalog() {
+            if !camcraft_app::cutting::tabulated(tool.kind) || tool.tool_material.is_none() || tool.flutes.is_none() {
+                continue;
+            }
+            let w = new_world();
+            let mut h = History::default();
+            h.execute(&w, SetWorkMaterial::new(&w, Some(material)).expect("material"));
+            let Ok(add) = AddTool::new(&w, name, tool.clone()) else { continue };
+            h.execute(&w, add);
+            h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+            for kind in ["Face", "2D Pocket", "2D Contour"] {
+                let mut params = seed_params(KindInfo::ALL.iter().position(|k| k.label == kind).expect("kind"));
+                camcraft_app::operation::seed_for_tool(&w, &mut params, &tool);
+                let Ok(cmd) = CreateOperation::new(&w, "Op1", name, SrcRef::Stock, params) else { continue };
+                h.execute(&w, cmd);
+                let (op, t) = (op_of(&w, "Op1"), read(&w, name));
+                let rpm = camcraft_app::posting::posted_rpm_in(&w, &op, &t);
+                judged += 1;
+                if let Some(m) = camcraft_app::chip_pair::problem(&w, "Op1", &op, &t, rpm) {
+                    over.push(format!("{name} {kind}: {m}"));
+                }
+                h.undo(&w);
+            }
+        }
+        eprintln!("CHIPLIST {material:?}: {} of {judged} (tool, op) pairs over the table", over.len());
+        for l in &over {
+            eprintln!("CHIPLIST   {l}");
+        }
+    }
 }

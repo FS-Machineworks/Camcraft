@@ -234,9 +234,6 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
                 ),
             );
         }
-        if let Some(msg) = crate::chip_pair::problem(world, name, &op, &tool, rpm) {
-            say(&mut out, msg); // #8143: the feed against the speed that posts
-        }
         // The tool table: long or fat cutters the magazine refuses.
         // "Tool length" is the whole protrusion from the spindle nose
         // to the tip - what the magazine's clearance measures: cutter,

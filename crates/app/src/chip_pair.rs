@@ -10,13 +10,54 @@
 //! stated (the unstated-limit law of `cutting`). A feed the user typed is
 //! kept, and judged like any other.
 //!
+//! Judged for every post, with or without a machine (the program gate's own
+//! clause, `ChipLoad`). [`BLOCKS`] says whether a pair outside the table
+//! refuses the post or only warns: one constant.
+//!
 //! Provenance: our own check over the cutting-data tables
 //! (`camcraft_tools::cutting`, `drill_data`; public handbook relations).
 
 use flecs_ecs::prelude::World;
 
+use crate::posting::GateWarning;
 use crate::schema::Operation;
 use crate::tools::{Tool, ToolKind};
+
+/// #8143 (owner to decide): `true` refuses the post for a pair outside the
+/// table; `false` reports it as a warning and posts. The one line to change.
+pub const BLOCKS: bool = true;
+
+/// The warning kind (`findings[].kind`).
+pub const KIND: &str = "chip_load";
+
+/// The findings of every active operation of the program: (op name, text).
+fn findings(world: &World) -> Vec<(String, String)> {
+    crate::active_program::membership(world)
+        .active
+        .iter()
+        .filter_map(|(name, e)| {
+            let op = crate::model::operation_of(world, e)?;
+            let tool = crate::model::find_by_name(world, &op.tool).and_then(|t| crate::model::tool_of(world, &t))?;
+            let rpm = crate::posting::posted_rpm_in(world, &op, &tool);
+            problem(world, name, &op, &tool, rpm).map(|m| (name.clone(), m))
+        })
+        .collect()
+}
+
+/// The program gate's blocking lines (none while [`BLOCKS`] is `false`).
+#[must_use]
+pub fn problems(world: &World) -> Vec<String> {
+    if BLOCKS { findings(world).into_iter().map(|(_, m)| m).collect() } else { Vec::new() }
+}
+
+/// The program gate's warnings (none while [`BLOCKS`] is `true`).
+#[must_use]
+pub fn warnings(world: &World) -> Vec<GateWarning> {
+    if BLOCKS {
+        return Vec::new();
+    }
+    findings(world).into_iter().map(|(op, message)| GateWarning { op, kind: KIND, message }).collect()
+}
 
 /// The blocking line for `op` (named `name`) at the posted `rpm`, or `None`.
 #[must_use]
@@ -49,9 +90,9 @@ pub fn problem(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64)
     };
     (feed.is_finite() && feed > 0.0 && per > limit + 1e-9).then(|| {
         format!(
-            "{name}: feed {feed:.0} at {rpm:.0} rpm is {per:.4} {unit}, over the {limit:.4} that the table allows for {} - lower the feed, or give the operation its own spindle speed (the {} row of tool {} sets the speed)",
+            "{name}: feed {feed:.0} at {rpm:.0} rpm is {per:.4} {unit}, over the {limit:.4} that the table allows for {} - lower the feed, or give the operation its own spindle speed (the speed comes from {} of tool {})",
             material.label(),
-            material.label(),
+            crate::cutting_rows::speed_source(tool, Some(material)),
             op.tool
         )
     })
