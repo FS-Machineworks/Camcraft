@@ -340,30 +340,18 @@ impl Swap {
         }
     }
 
+    /// State the finds and the callouts of a mesh that `thread_callouts`
+    /// built. They replace the record that `keeping` keeps.
+    #[must_use]
+    pub(crate) fn with_callouts(mut self, record: Arc<ThreadRecord>, replaced: Option<Arc<Replaced>>) -> Self {
+        self.new = Some(record);
+        self.new_replaced = replaced;
+        self.keep = false;
+        self
+    }
+
     /// Put the old record back, after the old facets and revision.
     pub fn invert(&self, world: &World, entity: &Entity) {
         put_raw(world, entity, self.prev.as_ref());
-    }
-}
-
-impl crate::commands::UpdateModel {
-    /// State the modeled threads of the new mesh (#6374,
-    /// `ImportModel::threads`); unstated, the update drops the model's
-    /// record, so a mesh from another file never keeps the finds of old
-    /// facets. An update that keeps the fidelity (a repair) keeps the record.
-    #[must_use]
-    pub fn with_threads(mut self, threads: Option<Arc<ThreadRecord>>) -> Self {
-        self.threads = self.threads.with(threads);
-        self
-    }
-
-    /// State the finds and the callouts of a mesh that `thread_callouts`
-    /// built. They replace the record that `keeping_fidelity` keeps.
-    #[must_use]
-    pub(crate) fn with_callouts(mut self, record: Arc<ThreadRecord>, replaced: Option<Arc<Replaced>>) -> Self {
-        self.threads = self.threads.with(Some(record));
-        self.threads.new_replaced = replaced;
-        self.threads.keep = false;
-        self
     }
 }
