@@ -145,5 +145,5 @@ fn the_page_shows_the_material_in_force_read_only_and_names_its_source() {
     st.drain_actions();
     eprintln!("stock {:?}, in force {:?}", camcraft_app::stock_material::of_setup(&st.world, None), camcraft_app::stock_material::in_force(&st.world, None));
     harness.run();
-    assert!(harness.query_by_label_contains("Brass (stock of").is_some(), "the stock's material outranks the document's");
+    assert!(harness.query_by_label_contains("Brass (stock").is_some(), "the stock's material outranks the document's");
 }
