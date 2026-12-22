@@ -144,6 +144,31 @@ fn a_b_flip_at_the_pole_of_a_turning_a_does_not_swing_the_housing_into_the_table
     }
 }
 
+/// #8085: two poses under a turning A, 0.1 deg apart, whose x reads -0
+/// and +0 (a Rotary Guided pass with a lateral shift writes both). B is
+/// atan2(x, z): -180 and 180, one pose written two ways. The swept stack
+/// turns 0.1 deg, not end over end through B 0, so the machine table
+/// 60 mm under the A line stays clear; steel over the stood-up holder
+/// is still struck.
+#[test]
+fn a_b_seam_under_a_turning_a_does_not_swing_the_stack_into_the_table() {
+    let ax = RotaryAxis { origin: Point3::new(0.0, 0.0, 0.0), dir: [1.0, 0.0, 0.0] };
+    let tool = wide_holder();
+    let under = |deg: f64, x: f64| [x, deg.to_radians().sin(), -deg.to_radians().cos()];
+    let (from, to) = (under(12.0, -0.0), under(12.1, 0.0));
+    assert_eq!(axis_to_angles(from)[1], -180.0, "the first pose reads B-180");
+    assert_eq!(axis_to_angles(to)[1], 180.0, "the second reads B180");
+    let at = |a: [f64; 3], x: f64| Point3::new(x, 15.0 * a[1], 15.0 * a[2]);
+    let path = Toolpath::new(vec![feed(at(from, 0.0), at(from, 0.0), from), feed(at(from, 0.0), at(to, 0.2), to)]);
+    let stack = HolderStack::cylinder(&tool);
+    let table = [FixtureBox { min: Point3::new(-500.0, -200.0, -400.0), max: Point3::new(500.0, 200.0, -60.0) }];
+    assert_eq!(sweep(&path, &tool, &stack, &table, None, 0.01, false, Some(&ax))[1], Verdict::Clear);
+    // The tip stands 15 mm over the A line in the machine frame, so the
+    // holder (30..60 over the tip) spans z 45..75 there.
+    let over = [FixtureBox { min: Point3::new(-5.0, -20.0, 50.0), max: Point3::new(5.0, 20.0, 60.0) }];
+    assert_eq!(sweep(&path, &tool, &stack, &over, None, 0.01, false, Some(&ax))[1], Verdict::Hit(FixturePart::Holder));
+}
+
 /// A tiny deterministic generator (no dependency): uniform in 0..1.
 struct Lcg(u64);
 impl Lcg {

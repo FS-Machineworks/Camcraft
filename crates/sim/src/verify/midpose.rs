@@ -106,8 +106,7 @@ fn walk(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64, by_trave
     if !(m.from.is_finite() && m.to.is_finite()) {
         return Vec::new();
     }
-    let la = axis_to_angles(a);
-    let lb = axis_to_angles(b);
+    let (la, lb) = letters(a, b);
     // The letters' whole sweep in radians: the axis turns at most this
     // much over the move, whatever path it traces on the sphere. The
     // axis is Rz(C) (cos A sin B, -sin A, cos A cos B): A and C turn it
@@ -149,6 +148,21 @@ fn walk(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64, by_trave
         done += len;
     }
     out
+}
+
+/// The letters of the unit poses `a` and `b` that [`walk`] lerps: the
+/// canonical ones, `b`'s B and C taken by whole turns to the value
+/// nearest `a`'s - the same pose, the short way round (#8085). B is
+/// `atan2(ax, az)`, so a pose under the axis reads B -180 or B 180 by
+/// the sign of a zero x alone; the long way from one to the other
+/// lerps through B 0, the tool end over end, a turn no axis makes.
+pub(super) fn letters(a: [f64; 3], b: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    let (la, lb) = (axis_to_angles(a), axis_to_angles(b));
+    let near = |x: f64, to: f64| {
+        let turns = ((x - to) / 360.0).round();
+        if turns.is_finite() { x - 360.0 * turns } else { x }
+    };
+    (la, [lb[0], near(lb[1], la[1]), near(lb[2], la[2])])
 }
 
 /// The axis the letters hold `s` of the way from `a` to `b` (each
@@ -199,7 +213,8 @@ mod tests {
 
     /// The letters' lerp between the two poses, at `s` of the move.
     fn along(a: [f64; 3], b: [f64; 3], s: f64) -> [f64; 3] {
-        pose(axis_to_angles(a), axis_to_angles(b), s)
+        let (la, lb) = letters(a, b);
+        pose(la, lb, s)
     }
 
     /// Every pose INSIDE an interval - not only its ends - stays within
@@ -251,6 +266,23 @@ mod tests {
         let m = Move::new(MoveKind::Feed, Point3::new(0.0, 10.0, 0.0), Point3::new(0.1, 10.0, 0.0), Some(100.0));
         let ivs = intervals(&m, [0.0, 1.0, -1e-9], [0.0, 1.0, 1e-9], 320.0, 0.01);
         assert!(ivs.iter().all(|iv| iv.swing < 1e-8), "{:?}", ivs.iter().map(|iv| iv.swing).collect::<Vec<_>>());
+    }
+
+    /// #8085: a pose under the axis whose x is -0 reads B -180, the same
+    /// pose with +0 reads B 180. The walk turns the 0.1 deg between
+    /// them, never through B 0 (the tool end over end).
+    #[test]
+    fn a_b_seam_under_the_axis_walks_the_short_way() {
+        let under = |deg: f64, x: f64| [x, deg.to_radians().sin(), -deg.to_radians().cos()];
+        let (a, b) = (under(12.0, -0.0), under(12.1, 0.0));
+        let m = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(0.2, 0.0, 0.0), Some(100.0));
+        let ivs = intervals(&m, a, b, 160.0, 0.01);
+        let turn = angle(a, b);
+        assert!(!ivs.is_empty());
+        for iv in &ivs {
+            assert!(iv.swing <= turn + 1e-12, "swing {} over a {turn} rad turn", iv.swing);
+            assert!(angle(iv.am, a).max(angle(iv.am, b)) <= turn + 1e-12, "mid pose {:?}", iv.am);
+        }
     }
 
     /// A constant pose walks the move with no turn: one interval per
