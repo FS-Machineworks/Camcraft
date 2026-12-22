@@ -5,19 +5,29 @@ use flecs_ecs::prelude::*;
 use super::GateProblemKind;
 use crate::model;
 
-/// #8206: an operation that names a setup which is not in the document. It
-/// has no work offset and no stock, so its moves would post in the frame of
-/// nothing. A project file can hold one, and a file older than v54 opens
-/// with it on purpose (#342), so the post holds it. The name is quoted: the
-/// reason stays one line. No name is the first setup, never missing.
+/// #8206: an operation whose setup reference gives it no frame to post in.
+/// - A name that is neither a setup nor the owner of a work offset: the
+///   moves would post in the frame of nothing. A file older than v54 may
+///   name a setup that is gone and still hold its work offset (`Gone/WCS`,
+///   #342): that operation has its zero, and it posts as before.
+/// - A name with a control character, whatever it finds: each line after a
+///   line break in it is a record of the post's stream.
+///
+/// The name is quoted: the reason stays one line. No name is the first
+/// setup, never missing.
 pub(crate) fn missing_setup_problem(world: &World, key: &str, entity: &Entity) -> Option<String> {
     let setup = model::operation_of(world, entity)?.setup?;
-    (!crate::setup::exists(world, &setup))
-        .then(|| format!("{key}: its setup {setup:?} is not in this document - move the operation to a setup that is"))
+    if setup.chars().any(char::is_control) {
+        return Some(format!("{key}: its setup name {setup:?} has a control character - move the operation to a setup with a plain name"));
+    }
+    if crate::setup::exists(world, &setup) || crate::setup::wcs_entity(world, Some(&setup)).is_some() {
+        return None;
+    }
+    Some(format!("{key}: its setup {setup:?} is not in this document - move the operation to a setup that is"))
 }
 
 /// What the program walk (`posting::gated_ops`) refuses an operation for
-/// before it reads the path: its missing setup, then its review notes.
+/// before it reads the path: its setup reference, then its review notes.
 pub(crate) fn review_problem_of(world: &World, key: &str, entity: &Entity) -> Option<String> {
     missing_setup_problem(world, key, entity).or_else(|| migration_problem(world, key, entity))
 }

@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 pub enum GateProblemKind {
     /// #864: a model imported too coarsely to verify against.
     ModelFidelity,
-    /// #8206: an operation of a setup that is not in the document.
+    /// #8206: an operation whose setup reference gives it no frame.
     MissingSetup,
     /// #1517: an operation that still carries migration review notes.
     MigrationReview,

@@ -8,7 +8,7 @@ use crate::tmp_dir;
 use camcraft_app::commands::{GenerateOperation, StagedGeneration};
 use camcraft_app::posting;
 use camcraft_app::project::{self, load_document_path};
-use camcraft_app::schema::Operation;
+use camcraft_app::schema::{Operation, Wcs};
 use camcraft_app::{model, operation, world::new_world};
 use flecs_ecs::prelude::World;
 use serde_json::json;
@@ -58,13 +58,25 @@ fn the_post_refuses_an_operation_whose_setup_is_not_in_the_document() {
     assert_eq!(report.kind_names()[found], Some("missing_setup"));
 }
 
-/// A reference with records in it is quoted: the reason stays one line.
+/// A reference with records in it is refused also when a work offset has
+/// its name, at each place, and quoted: the reason stays one line.
 #[test]
 fn the_refusal_of_a_reference_with_records_is_one_line() {
     let (world, dir) = world("missing-setup-post-records");
+    let wcs = model::spawn(&world, &format!("{RECORDS}/WCS"));
+    wcs.entity_view(&world).add(Wcs);
     point(&world, RECORDS);
-    let why = posting::post_setup(&world, &dir.join("out.nc")).expect_err("the setup is gone");
-    assert!(why.contains("its setup \"Gone\\nPARAM SpindleSpeed 12000\\n") && !why.contains('\n'), "{why}");
+    let names = |why: String| {
+        assert!(why.contains("Finish: its setup name \"Gone\\nPARAM SpindleSpeed 12000\\n") && why.contains("has a control character"), "{why}");
+        assert!(!why.contains('\n'), "one line: {why}");
+    };
+    names(posting::post_setup(&world, &dir.join("out.nc")).expect_err("the post"));
+    names(posting::op_streams(&world).expect_err("the records"));
+    let report = posting::verification_report(&world);
+    assert_eq!(report.kind_names()[0], Some("missing_setup"), "{:#?}", report.problems);
+    names(report.problems[0].clone());
+    let Err(why) = StagedGeneration::new(&world, "Finish") else { panic!("it staged") };
+    names(why.to_string());
 }
 
 /// A suppressed operation is not in the program and does not hold it.

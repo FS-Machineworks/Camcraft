@@ -14,6 +14,7 @@ use crate::{Client, tmp_dir, write_box_stl};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
+mod legacy;
 mod post_gate;
 
 /// The issue's text: a setup that is not there, then records of the post's
@@ -114,7 +115,7 @@ fn records_after_a_line_break_in_a_setup_reference_do_not_reach_a_program() {
     row(&mut doc, "Finish")["operation"]["setup"] = json!(RECORDS);
     match open_and_post(&dir, &doc) {
         Err(why) => {
-            assert!(why.contains("Finish: its setup \"Gone\\nPARAM SpindleSpeed 12000\\n"), "{why}");
+            assert!(why.contains("Finish: its setup name \"Gone\\nPARAM SpindleSpeed 12000\\n"), "{why}");
             assert!(!why.contains('\n'), "the refusal is one line: {why}");
         }
         Ok((lo, hi, text)) => {

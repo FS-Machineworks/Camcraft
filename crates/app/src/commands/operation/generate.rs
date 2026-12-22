@@ -90,7 +90,7 @@ pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, Comm
     };
     let prev_operation = model::operation_of(world, &entity)
         .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
-    // #8206: a setup that is not there has no frame to generate in.
+    // #8206: a setup reference that gives no frame to generate in.
     if let Some(why) = crate::posting::missing_setup_problem(world, name, &entity) {
         return Err(CommandError::Machining(why));
     }
