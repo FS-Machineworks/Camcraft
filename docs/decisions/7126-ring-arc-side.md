@@ -29,12 +29,13 @@ was the thing to correct. With the sided fit verify is silent (pinned by
 
 Two numbers, apart (#7597). The slack: the sided fit lets a vertex stand
 up to `ARC_SIDE_SLACK` on the part side of an arc, 1e-3 mm (1 um). The
-reading: on main at `26a7f36a9` the pin measures the ring at most
-0.00004 mm inside one tool radius on the "D" counter and 0.0006 mm on the
-ellipse, climb and conventional, and 0.0013 mm on its ellipse with an
-island (the slack plus chord dust, under that case's own 0.0015 mm
-bound). The two-sided fit put the same rings 0.004 mm (counter) and
-0.0047 mm (island) inside.
+readings, in mm inside one tool radius, on main at `26a7f36a9`: the "D"
+counter about 0.00004 (4.1e-5 climb, 4.0e-5 conventional); the ellipse
+0.00001 climb and 0.0006 conventional; the ellipse with an island 0.0013
+(climb and conventional), under that case's own 0.0015 mm bound. With
+`ring_fit` changed to keep the two-sided `fit_arcs` on every run (a probe,
+not committed), the same rings read 0.0040 (counter), 0.0044 (ellipse)
+and 0.0053 (island), both climbs.
 
 **Dropped:** a depth on the `Gouge` finding (the issue's other option). It
 changes a public warning type that many matches use, and it would only
