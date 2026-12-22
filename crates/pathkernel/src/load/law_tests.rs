@@ -1,7 +1,8 @@
 //! Unit pins of the engagement law. The sliver that two cuts leave between
-//! their discs stays: the sub-cells keep it (#4615).
+//! their discs stays: the sub-cells keep it (#4615), at any width and at any
+//! place across the third cut (#4636). One raster has a stated most memory.
 
-use super::{Stock, cos_sin, read};
+use super::{MAX_CELLS, MAX_RASTER_BYTES, SUB, Stock, cos_sin, read};
 use crate::guide::{Curve, Family};
 use crate::load::StockRead;
 use crate::{Loop, PlanePoint, Point2, Region};
@@ -104,7 +105,9 @@ fn the_rotation_table_is_cos_and_sin_of_each_degree() {
 }
 
 /// One cut across fresh stock clears its disc and no more: the sub-cells
-/// at the rim of the disc keep the material just outside it.
+/// at the rim of the disc keep the material just outside it. A sub-cell
+/// that the rim cuts keeps its material (#4636), so the place inside is two
+/// sub-cells in from the rim.
 #[test]
 fn one_cut_clears_its_disc_and_keeps_the_rim() {
     let r = 1.0;
@@ -116,12 +119,110 @@ fn one_cut_clears_its_disc_and_keeps_the_rim() {
     for deg in (0..360).step_by(7) {
         let (c, n) = cos_sin(deg - 180);
         assert!(
-            !s.material(Point2::new(5.0 + c * (r - e), 1.0 + n * (r - e))),
+            !s.material(Point2::new(5.0 + c * (r - 2.0 * e), 1.0 + n * (r - 2.0 * e))),
             "inside at {deg}"
         );
         assert!(
             s.material(Point2::new(5.0 + c * (r + e), 1.0 + n * (r + e))),
             "rim at {deg}"
         );
+    }
+}
+
+/// A cut `len` long at the lateral offset `off` from the origin, along the
+/// direction at `deg` degrees.
+fn slanted(deg: i32, off: f64, len: f64) -> Curve {
+    let (c, s) = cos_sin(deg);
+    let at = |t: f64| Point2::new(t * c - off * s, t * s + off * c);
+    line(at(0.0), at(len))
+}
+
+/// The #4636 cases: the sliver is from half a sub-cell to three sub-cells
+/// wide, so it can fall between the sub-cell centres or between two degree
+/// points of the read. The third cut runs beside the centre of the sliver
+/// (the audit of #8221 found 73 of 81 reads at zero load there), at three
+/// directions, and the sliver moves across one sub-cell.
+#[test]
+fn a_sliver_of_any_width_reads_load_at_each_lateral_offset() {
+    let r = 1.0;
+    let center = rect(-6.0, -6.0, 9.0, 9.0);
+    let stock = Stock::new(&center, &Shape(rect(-20.0, -20.0, 20.0, 20.0)), r).unwrap();
+    let sub = stock.cell_size() / SUB as f64;
+    for deg in [0, 17, 45] {
+        for g in [sub / 2.0, 0.007, 0.010, 0.013, 0.016, 0.020] {
+            for side in [-0.009, -0.004, 0.0, 0.004, 0.009] {
+                for shift in [0.0, sub / 3.0, sub / 1.5] {
+                    let cuts = [
+                        slanted(deg, shift - r - g / 2.0, 5.0),
+                        slanted(deg, shift + r + g / 2.0, 5.0),
+                        slanted(deg, shift + side, 5.0),
+                    ];
+                    let reads = read(&stock, &cuts, r);
+                    let third: Vec<_> = reads.iter().filter(|rd| rd.curve == 2).collect();
+                    assert!(third.len() >= 41);
+                    let zero = third.iter().filter(|rd| rd.load.is_nan() || rd.load <= 0.0).count();
+                    assert_eq!(zero, 0, "{deg} deg, sliver {g}, offset {side}, shift {shift}");
+                }
+            }
+        }
+    }
+}
+
+/// The control of the pin above: a cut over ground that overlapping cuts
+/// cleared reads no load at all, so the finer read makes no false material.
+#[test]
+fn a_cut_over_cleared_ground_reads_no_load() {
+    let r = 1.0;
+    let center = rect(-6.0, -6.0, 9.0, 9.0);
+    let stock = Stock::new(&center, &Shape(rect(-20.0, -20.0, 20.0, 20.0)), r).unwrap();
+    for deg in [0, 17, 45] {
+        let cuts = [
+            slanted(deg, -1.0, 6.0),
+            slanted(deg, 0.0, 6.0),
+            slanted(deg, 1.0, 6.0),
+            slanted(deg, 0.013, 4.0),
+        ];
+        let reads = read(&stock, &cuts, r);
+        let last: Vec<_> = reads.iter().filter(|rd| rd.curve == 3).collect();
+        assert!(last.len() >= 33);
+        assert!(last.iter().all(|rd| rd.load == 0.0), "{deg} deg: {last:?}");
+    }
+}
+
+/// The clear by rows is the clear of each sub-cell whose far corner is in
+/// the disc. A corner within 1e-9 mm of the circle can go either way.
+#[test]
+fn the_clear_by_rows_is_the_clear_of_each_whole_sub_cell() {
+    let r = 1.0;
+    let stock = Stock::new(&rect(0.0, 0.0, 1.0, 1.0), &Shape(rect(-9.0, -9.0, 9.0, 9.0)), r).unwrap();
+    let e = stock.cell_size() / SUB as f64;
+    for (cx, cy) in [(0.0, 0.0), (0.513, 0.277), (-2.4, 1.0), (3.1, 3.1)] {
+        let mut s = stock.clone();
+        s.clear(Point2::new(cx, cy), r);
+        let mut cleared = 0;
+        for v in 0..s.ny * SUB {
+            for u in 0..s.nx * SUB {
+                let (x, y) = (s.x0 + u as f64 * e - cx, s.y0 + v as f64 * e - cy);
+                let far = x.abs().max((x + e).abs()).hypot(y.abs().max((y + e).abs()));
+                if (far - r).abs() > 1e-9 {
+                    assert_eq!(s.bit(u, v), far > r, "({cx}, {cy}): sub-cell ({u}, {v})");
+                    cleared += usize::from(far < r);
+                }
+            }
+        }
+        assert!(cleared > 0, "({cx}, {cy}) clears no sub-cell");
+    }
+}
+
+/// One raster holds at most its stated memory, also for a long and thin
+/// box, where the margin cell and the rounding up of each side made more
+/// than `MAX_CELLS` cells before (#4636).
+#[test]
+fn one_raster_holds_at_most_its_stated_memory() {
+    assert_eq!(MAX_RASTER_BYTES, 32_000_000);
+    for (w, t, r) in [(10_000.0, 10.0, 1.0), (2_000.0, 2_000.0, 1.0), (200.0, 200.0, 0.04), (5.0, 5.0, 1.0)] {
+        let stock = Stock::new(&rect(0.0, 0.0, w, t), &Shape(rect(0.0, 0.0, w, t)), r).unwrap();
+        assert!(stock.cells.len() as f64 <= MAX_CELLS, "{w} x {t}, r {r}: {} cells", stock.cells.len());
+        assert!(std::mem::size_of_val(stock.cells.as_slice()) <= MAX_RASTER_BYTES);
     }
 }

@@ -35,10 +35,12 @@ use camcraft_pathkernel::Verdict;
 /// The link read names these stretches; the cause is in
 /// `docs/decisions/4260-k3-stock-edge-read.md`. The path is the cuts-only
 /// path of the plan (`cuts_path_with`): the approach stretches are its
-/// feeds.
+/// feeds. The disc Outside row with constant engagement went from 344 to
+/// 346 moves when a sub-cell that a disc only cuts kept its material
+/// (#4636): the control reads the rim of a cut up to one sub-cell wider.
 const READ: [(&str, &str, [u32; 3], [u32; 3]); 4] = [
     ("disc", "Inside", [3507, 173, 0], [833, 173, 0]),
-    ("disc", "Outside", [415, 145, 0], [344, 122, 0]),
+    ("disc", "Outside", [415, 145, 0], [346, 122, 0]),
     ("dog bone", "Inside", [2587, 173, 0], [581, 173, 0]),
     ("dog bone", "Outside", [739, 180, 0], [683, 143, 0]),
 ];

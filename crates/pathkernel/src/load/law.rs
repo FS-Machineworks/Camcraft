@@ -9,9 +9,10 @@
 //! in-process stock); the stock as a raster of material cells, read at
 //! the rim of the swept disc, as in Choy & Chan (Computer-Aided Design 35,
 //! 2003) and our own design record (`RECOMMENDED.md`, `## #4024`). Each
-//! cell holds 8 x 8 sub-cells, cleared where the sub-cell centre is in the
-//! tool disc, so a sliver narrower than one cell between two cuts stays
-//! (#4615). The disc and the read use `sqrt` and a fixed rotation table, so
+//! cell holds 8 x 8 sub-cells, cleared only where the whole sub-cell is in
+//! the tool disc, and the read follows the edge between its degree points,
+//! so a sliver of any width between two cuts is kept and read (#4615,
+//! #4636). The disc and the read use `sqrt` and a fixed rotation table, so
 //! the raster is the same on each platform.
 
 use crate::guide::Curve;
@@ -23,6 +24,9 @@ use crate::{Point2, Region};
 const CELLS_PER_R: f64 = 20.0;
 /// The most raster cells of one read: a coarser cell above it.
 const MAX_CELLS: f64 = 4.0e6;
+/// The most memory of one raster (bytes): one word for each of `MAX_CELLS`
+/// cells, 32 MB. [`read`] holds one copy more; [`read_into`] holds none.
+const MAX_RASTER_BYTES: usize = MAX_CELLS as usize * std::mem::size_of::<u64>();
 /// The reads along a cut across one tool radius.
 pub(super) const SAMPLES_PER_R: f64 = 8.0;
 /// The sub-cells along one side of a cell: bit `8 * row + column` of a cell.
@@ -56,13 +60,32 @@ fn cos_sin(deg: i32) -> (f64, f64) {
     if deg < 0 { (c, -s) } else { (c, s) }
 }
 
-/// The whole indices `k` in `0..n` with `lo <= k + 0.5 <= hi` (in steps),
-/// or `None` when there is none or a bound is not finite.
-fn steps(lo: f64, hi: f64, n: usize) -> Option<(usize, usize)> {
-    let (a, b) = ((lo - 0.5).ceil(), (hi - 0.5).floor());
+/// The steps `k` in `0..n` that lie whole in `lo..=hi`: `lo <= k` and
+/// `k + 1 <= hi`. `None` when there is none or a bound is not finite.
+fn inside(lo: f64, hi: f64, n: usize) -> Option<(usize, usize)> {
+    within(lo.ceil(), hi.floor() - 1.0, n)
+}
+
+/// The steps `k` in `0..n` that `lo..=hi` touches, or `None` as [`inside`].
+fn touched(lo: f64, hi: f64, n: usize) -> Option<(usize, usize)> {
+    within(lo.floor(), hi.floor(), n)
+}
+
+/// The whole numbers from `a` to `b`, cut to `0..n`.
+fn within(a: f64, b: f64, n: usize) -> Option<(usize, usize)> {
     let top = n.checked_sub(1)? as f64;
     (a.is_finite() && b.is_finite() && b >= 0.0 && a <= top && a <= b)
         .then(|| (a.max(0.0) as usize, b.min(top) as usize))
+}
+
+/// The cell side for a stock box of `w` x `t` and a tool of radius `r`:
+/// `r / CELLS_PER_R`, or larger so that the box has at most `MAX_CELLS`
+/// cells. [`count`] gives at most `w / h + 2` cells on a side, and
+/// `(w / h + 2) (t / h + 2) <= M` holds from the positive root of
+/// `(M - 4) h^2 - 2 (w + t) h - w t = 0` up.
+fn cell_side(w: f64, t: f64, r: f64) -> f64 {
+    let (m, p) = (MAX_CELLS - 4.0, w + t);
+    (r / CELLS_PER_R).max((p + (p * p + m * w * t).sqrt()) / m)
 }
 
 /// Refusal reason: the stock raster cannot be made for the region.
@@ -113,12 +136,13 @@ impl Stock {
         let bad = || Refusal::new(Stage::Load, NO_RASTER);
         let m = 2.0 * r;
         let (w, t) = ((hi.x - lo.x) + 2.0 * m, (hi.y - lo.y) + 2.0 * m);
-        let h = (r / CELLS_PER_R).max((w * t / MAX_CELLS).sqrt());
+        let h = cell_side(w, t, r);
         if !(h.is_finite() && h > 0.0) {
             return Err(bad());
         }
         let (nx, ny) = (count(w, h).ok_or_else(bad)?, count(t, h).ok_or_else(bad)?);
-        let all = nx.checked_mul(ny).ok_or_else(bad)?;
+        let fits = |n: &usize| n.saturating_mul(std::mem::size_of::<u64>()) <= MAX_RASTER_BYTES;
+        let all = nx.checked_mul(ny).filter(fits).ok_or_else(bad)?;
         let mut s = Self {
             x0: lo.x - m,
             y0: lo.y - m,
@@ -161,7 +185,11 @@ impl Stock {
         if !(fx >= 0.0 && fy >= 0.0 && fx.is_finite() && fy.is_finite()) {
             return false;
         }
-        let (u, v) = (fx as usize, fy as usize);
+        self.bit(fx as usize, fy as usize)
+    }
+
+    /// Material in the sub-cell of column `u` and row `v`; off the raster, none.
+    fn bit(&self, u: usize, v: usize) -> bool {
         let (i, j) = (u / SUB, v / SUB);
         if i >= self.nx || j >= self.ny {
             return false;
@@ -172,22 +200,49 @@ impl Stock {
             .is_some_and(|w| (w >> bit) & 1 == 1)
     }
 
-    /// Clears each sub-cell whose centre is within `r` of `c` (the tool
-    /// disc), one sub-cell row at a time across the chord of the disc.
+    /// Material in a sub-cell that the segment from `a` to `b` touches: the
+    /// rows of the part of the segment over each sub-column in turn.
+    fn crosses(&self, a: Point2, b: Point2) -> bool {
+        let s = self.h / SUB as f64;
+        let (a, b) = if a.x <= b.x { (a, b) } else { (b, a) };
+        let (ax, ay) = ((a.x - self.x0) / s, (a.y - self.y0) / s);
+        let (bx, by) = ((b.x - self.x0) / s, (b.y - self.y0) / s);
+        let (cols, rows) = (self.nx.saturating_mul(SUB), self.ny.saturating_mul(SUB));
+        let y_at = |x: f64| ay + (by - ay) * ((x.clamp(ax, bx) - ax) / (bx - ax));
+        let Some((u0, u1)) = touched(ax, bx, cols) else {
+            return false;
+        };
+        (u0..=u1).any(|u| {
+            let (p, q) = if bx > ax {
+                (y_at(u as f64), y_at(u as f64 + 1.0))
+            } else {
+                (ay, by)
+            };
+            touched(p.min(q), p.max(q), rows).is_some_and(|(v0, v1)| (v0..=v1).any(|v| self.bit(u, v)))
+        })
+    }
+
+    /// Clears each sub-cell that lies whole within `r` of `c` (the tool
+    /// disc), one sub-cell row at a time: the disc is convex, so the shorter
+    /// of its chords on the two edges of the row holds the whole sub-cells.
+    /// A sub-cell that the disc only cuts keeps its material. So each place
+    /// outside all discs stays material, and the read is too high by at most
+    /// one sub-cell at the rim of a cut, never too low (#4636).
     fn clear(&mut self, c: Point2, r: f64) {
         let s = self.h / SUB as f64;
         let (rows, cols) = (self.ny.saturating_mul(SUB), self.nx.saturating_mul(SUB));
-        let Some((q0, q1)) = steps((c.y - r - self.y0) / s, (c.y + r - self.y0) / s, rows) else {
+        let Some((q0, q1)) = inside((c.y - r - self.y0) / s, (c.y + r - self.y0) / s, rows) else {
             return;
         };
         for q in q0..=q1 {
-            let dy = self.y0 + (q as f64 + 0.5) * s - c.y;
+            let low = self.y0 + q as f64 * s - c.y;
+            let dy = low.abs().max((low + s).abs());
             let w2 = r * r - dy * dy;
             if w2.is_nan() || w2 < 0.0 {
                 continue;
             }
             let w = w2.sqrt();
-            let Some((a, b)) = steps((c.x - w - self.x0) / s, (c.x + w - self.x0) / s, cols) else {
+            let Some((a, b)) = inside((c.x - w - self.x0) / s, (c.x + w - self.x0) / s, cols) else {
                 continue;
             };
             let (j, row) = (q / SUB, (q % SUB) * SUB);
@@ -209,21 +264,25 @@ impl Stock {
     /// of the cutting edge (one read for each degree, three quarters of a
     /// cell outside the edge) that has material beside it. A read inside
     /// the edge would miss the side of the arc that the disc of the read
-    /// before has just cleared, and read too low.
+    /// before has just cleared, and read too low. A sliver can lie between
+    /// two points that see no material: the edge between them is then read
+    /// too, and material there counts as one degree (#4636).
     fn engagement(&self, c: Point2, d: Point2, r: f64) -> f64 {
         let n = Point2::new(-d.y, d.x);
         let edge = r + 0.75 * self.h;
-        let touch = (-90i32..=90)
-            .filter(|&deg| {
-                let (cs, sn) = cos_sin(deg);
-                let (a, b) = (cs * edge, sn * edge);
-                self.material(Point2::new(
-                    c.x + a * d.x + b * n.x,
-                    c.y + a * d.y + b * n.y,
-                ))
-            })
-            .count();
-        let (cos_phi, _) = cos_sin(i32::try_from(touch).unwrap_or(180));
+        let mut touch = 0;
+        let mut air: Option<Point2> = None;
+        for deg in -90i32..=90 {
+            let (cs, sn) = cos_sin(deg);
+            let (a, b) = (cs * edge, sn * edge);
+            let p = Point2::new(c.x + a * d.x + b * n.x, c.y + a * d.y + b * n.y);
+            let here = self.material(p);
+            if here || air.is_some_and(|q| self.crosses(q, p)) {
+                touch += 1;
+            }
+            air = (!here).then_some(p);
+        }
+        let (cos_phi, _) = cos_sin(touch);
         ((1.0 - cos_phi) / 2.0).clamp(0.0, 1.0)
     }
 
@@ -285,11 +344,10 @@ pub(crate) struct Walk {
     pub link: bool,
 }
 
-/// Walks `lines` in order on a copy of `stock`: the tool disc at each place
+/// Walks `lines` in order on the stock `s`: the tool disc at each place
 /// is cleared, and at each place of a link the material beside its edge is
 /// read, as [`read`] reads a cut (`curve` is the index of the line).
-pub(crate) fn read_walk(stock: &Stock, lines: &[Walk], r: f64) -> Vec<Read> {
-    let mut s = stock.clone();
+pub(crate) fn read_walk(mut s: Stock, lines: &[Walk], r: f64) -> Vec<Read> {
     let mut out = Vec::new();
     for (i, w) in lines.iter().enumerate() {
         for (p, d) in places(&w.line, false, r / SAMPLES_PER_R) {
@@ -308,8 +366,13 @@ pub(crate) fn read_walk(stock: &Stock, lines: &[Walk], r: f64) -> Vec<Read> {
 
 /// Reads each curve of `curves` in order on a copy of `stock`: the tool
 /// disc at each place is cleared, then the material beside its edge is read.
+/// A caller that reads its raster one time uses [`read_into`].
 pub(crate) fn read(stock: &Stock, curves: &[Curve], r: f64) -> Vec<Read> {
-    let mut s = stock.clone();
+    read_into(stock.clone(), curves, r)
+}
+
+/// [`read`] on `s` itself, with no copy of the raster.
+pub(crate) fn read_into(mut s: Stock, curves: &[Curve], r: f64) -> Vec<Read> {
     let mut out = Vec::new();
     for (i, c) in curves.iter().enumerate() {
         for (p, d) in samples(c, r / SAMPLES_PER_R) {
