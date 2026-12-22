@@ -5,6 +5,10 @@ ball-nose the pass keeps that much on the model along the surface normal.
 This PR has the field, the path, the verdict and MCP. The row on the 3D
 Finish page is a later PR.
 
+**Why.** A semi-finish leaves an even skin for the finish behind it, and a
+finish can leave stock to sand or polish away. Until now 3D Finish could
+only cut to the model.
+
 - **One planning frame.** A ball of radius `r + s` concentric with the real
   ball is the set of points within `s` of it. So
   `motion::finishing3d::Leave` plans the whole run for the grown ball, with
