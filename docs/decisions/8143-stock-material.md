@@ -23,10 +23,34 @@ its operations share, and refuse a tool whose operations differ
 (`shared_tool_rows`). One shared speed was the wrong model for a tool with a
 row per material; the owner replaced it. The gate kind is removed.
 
-**Known limit.** An edit of the tool's own rpm moves the `Unknown` row only.
-An operation whose material has a named row keeps running that row (a raised
-running feed must not raise a row's rating: #2724). Apply suggestion writes
-the suggested speed into the row in force.
+**One row, written and shown.** Apply suggestion writes the speed and the feed
+together into the row in force for the operation's setup (the row naming the
+material, else the `Unknown` row, stored on the way): `cutting_rows::with_row_speed`.
+The Feeds tab shows the speed that posts and names its source ("from the Mild
+steel row"); typing in its Spindle speed field writes that same row, so the
+edit changes what posts. The operation's own spindle speed is still the way
+to run one operation apart from the row. A raised running feed on the tool
+still does not raise a row's rating (#2724).
+
+**Stamp and chip load.** The stamp digests the speed that posts for every
+operation that spins the spindle, when it differs from the tool's own speed
+(a tool whose row speed is its own writes no byte, so old stamps stand). A
+saved project whose speed now comes from a row reads out of date once. The
+machine check judges the feed against the speed that posts
+(`chip_pair::problem`): where the posted speed differs from the tool's own, the
+operation has no speed of its own, and the material, tool material and flutes
+are stated, a chip load over the table's limit blocks the post by name. Pairs
+that did not change are not judged anew. The machine-limit fix text now names
+the row and the operation's own speed.
+
+**Typed feeds stay.** #890 and #2015 asked that an operation on a stock of
+material X post X's row and that old files load unchanged. They did not ask to
+overwrite a number the user typed; that was an implementation choice. A
+material change now re-seeds a feed, stepdown or stepover only while it is
+still the previous row's number or the kind's own seed
+(`cutting_rows::reseeded_params`). A typed number stays; undo still restores
+exactly. The existing fixtures that made an operation with explicit numbers
+now start from the `Unknown` row's numbers.
 
 **Test changed (item 5).** `cutting_unknown_row.rs` said "the tool's spindle
 follows the document's material, not a stock's". That was the #2015 rule
