@@ -214,3 +214,20 @@ fn a_relief_corridor_does_not_hide_a_buried_pilot() {
         assert!(matches!(w.as_slice(), [Warning::ShankHit { at: 0, part: true, .. }]), "{name}: {w:?}");
     }
 }
+
+/// #3370 review: the shank keeps its relief grant beside a pilot. The
+/// flutes clear the wall by 0.5 mm; the wider shank is 0.5 mm into it,
+/// inside the corridor. Without the corridor the same move is a hit.
+#[test]
+fn a_relief_corridor_still_grants_the_shank_of_a_piloted_cutter() {
+    let mut t = drawn(vec![[0.0, 0.0, 0.0], [0.0, 3.0, 0.0], [3.0, 3.0, 0.0], [3.0, 4.0, 0.0], [5.0, 4.0, 0.0]], 3.0);
+    t.shank_d = 10.0;
+    let c = Cutter::of(&t);
+    assert!((c.pilot_top() - 3.0).abs() < 1e-9, "the pilot band is 3 mm");
+    let p = |y| Point2::new(-4.5, y);
+    let zone = CornerReliefZone { corner: p(-20.0), start: p(-20.0), end: p(20.0), radius: 6.0, z_bottom: -26.0, z_top: 0.0 };
+    let bare = solid_hits(&ride(4.5, 8.0), &block(), &c, &LAW);
+    assert!(matches!(bare.as_slice(), [Warning::ShankHit { at: 0, part: true, .. }]), "no corridor: {bare:?}");
+    let w = solid_hits_relieved(&ride(4.5, 8.0), &block(), &c, &LAW, &[zone]);
+    assert!(w.is_empty(), "the corridor grants the shank: {w:?}");
+}

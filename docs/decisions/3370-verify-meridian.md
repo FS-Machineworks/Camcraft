@@ -103,6 +103,22 @@ judged wrongly. This change makes the verifier ready for #3375.
   grant would lose a finding that the joint query had, when the relief
   excuses the flute; the test pins the two cases.
 
+**Review fixes (review of head e0bbbdd86) and the merge of main**
+
+- **`Cutter` literals from main.** Three test literals that came with
+  `main` get `outline: None`. The merge had no text conflict, but it did
+  not compile.
+- **The widened spindle probe stays flat.** `nc_spindle.rs` (#7966, new
+  from `main`) copies the cutter and widens it to a flat probe, so that
+  a clear answer is sure. The copy kept the outline, and the probe reads
+  its height from the outline inside the nominal radius. A taper that
+  plunged beside a 0.5 mm pin and cut 0.05 mm of it read as clear. (A
+  longer wall was caught by the ring outside the nominal radius.) The
+  copy now drops the outline. The probe can name a feed
+  that is only near the stock, as it does for a drill point.
+- **The shank keeps its relief grant.** A test now pins this for a
+  cutter with a pilot.
+
 **Left for later (second review round)**
 
 - **A pilot in uncut stock.** The stock simulation removes stock with a
