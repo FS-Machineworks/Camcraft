@@ -184,3 +184,16 @@ fn a_refused_cam_post_throws_the_same_findings() {
     assert_eq!(later.refusal, None, "{later:?}");
     assert!(!target.exists(), "nothing written");
 }
+
+/// One file per operation is refused with the same data, its text unchanged.
+#[test]
+fn a_refused_post_per_operation_gives_its_findings() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut c = Client::new();
+    over_the_spindle(&mut c);
+    c.ok("set_post_options", json!({ "per_op": true }));
+    let (text, findings) = refused(&mut c, "post", json!({ "output": dir.path().join("each.nc").display().to_string() }));
+    assert!(text.starts_with("post: post blocked - ") && text.ends_with(&format!("(nothing was written to {})", dir.path().display())), "{text}");
+    assert!(findings.iter().any(|f| f["gate_kind"] == "machine_limits" && f["kind"] == "post_gate"), "{findings:?}");
+    assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 0, "nothing written");
+}

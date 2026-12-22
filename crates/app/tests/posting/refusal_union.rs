@@ -116,3 +116,26 @@ fn a_missing_folder_refuses_the_per_operation_job_early_in_the_words_of_the_post
     let request = posting::job::PostRequest::PerOp { dir, program: "prog".into() };
     assert_eq!(posting::job::early_refusal(&world, &request), Some(refused.reason));
 }
+
+/// #6896: the one post of the window and `cam.post` keeps the findings with
+/// a named post and with per-run options too, not only for the window.
+#[test]
+fn the_shared_post_keeps_the_findings_with_a_named_post_and_with_options() {
+    use camcraft_app::post_run::{run_post, PostTarget};
+    let (world, cps) = two_contours("union-run", LINEAR_CPS);
+    hold(&world, HOSTILE, &[HIT]);
+    let named = (posting::document_post_of(&world), cps);
+    let options = std::collections::BTreeMap::new();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let nc = dir.path().join("prog.nc");
+    let hit = json!([{ "op": HOSTILE, "move": 5, "kind": "rapid_in_part", "message": format!("{HOSTILE}: {HIT}"), "blocks_post": true }]);
+    for script in [None, Some(&named)] {
+        for extra in [None, Some(&options)] {
+            for target in [PostTarget::Mounts(&nc), PostTarget::PerOp { dir: dir.path(), program: "prog" }] {
+                let refused = run_post(&world, target, script, extra).expect_err("held");
+                assert_eq!(json!(refused.to_json(&world)), hit, "{target:?}, named {}, options {}", script.is_some(), extra.is_some());
+            }
+        }
+    }
+    assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 0, "a refused post writes nothing");
+}
