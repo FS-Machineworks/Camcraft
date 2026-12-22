@@ -119,6 +119,11 @@ judged wrongly. This change makes the verifier ready for #3375.
 - **The shank keeps its relief grant.** A test now pins this for a
   cutter with a pilot.
 
+- **An outline cutter is held in rotary mode too.** `main` now sweeps a
+  flat or bull-nose cutter in rotary mode (#7523). An outline cutter has
+  a zero tip angle, so it would take that path. One check before it holds
+  the post by name in the two modes, as it did before the merge.
+
 **Left for later (second review round)**
 
 - **A pilot in uncut stock.** The stock simulation removes stock with a

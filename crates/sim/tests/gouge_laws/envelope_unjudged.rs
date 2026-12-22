@@ -80,13 +80,23 @@ fn judge_with(
     finish_tol: Option<f64>,
     cutter: impl Fn(&ToolGeom) -> Option<Cutter>,
 ) -> Vec<Warning> {
+    judge_in(Mode::Envelope, path, model, finish_tol, cutter)
+}
+
+fn judge_in(
+    mode: Mode,
+    path: &Toolpath,
+    model: Option<&[Triangle]>,
+    finish_tol: Option<f64>,
+    cutter: impl Fn(&ToolGeom) -> Option<Cutter>,
+) -> Vec<Warning> {
     let wall = region();
     let tool = ball();
     let cx = VerifyContext {
         region: &wall,
         model,
         tool: &tool,
-        mode: Mode::Envelope,
+        mode,
         stock_top_z: 0.0,
         clearance_z: 25.0,
         gouge_tol: 0.01,
@@ -295,10 +305,13 @@ fn an_outline_cutter_is_not_judged_as_a_flat_end() {
     use camcraft_tools::tools::{Tool, ToolKind};
     let t = Tool { tip_form: TaperTip::Flat, tip_diameter: 2.0, ..camcraft_tools::undercut::cutter(ToolKind::Taper, 2.0 * R, 15.0, 2.0 * R, 40.0, 30.0) };
     let facets = plate(2);
-    let warns = judge_with(&finish_path(0.0, 4, 2.0), Some(&facets), Some(TOL), |_| {
-        let c = Cutter::of(&t);
-        assert!(c.outline.is_some(), "the taper reads its outline");
-        Some(c)
-    });
-    assert_eq!(unjudged(&warns), EnvelopeUnjudgedWhy::Unjudgeable);
+    // Rotary mode too: since #7523 it sweeps a flat or bull-nose cutter.
+    for mode in [Mode::Envelope, Mode::Rotary] {
+        let warns = judge_in(mode, &finish_path(0.0, 4, 2.0), Some(&facets), Some(TOL), |_| {
+            let c = Cutter::of(&t);
+            assert!(c.outline.is_some(), "the taper reads its outline");
+            Some(c)
+        });
+        assert_eq!(unjudged(&warns), EnvelopeUnjudgedWhy::Unjudgeable, "{mode:?}");
+    }
 }
