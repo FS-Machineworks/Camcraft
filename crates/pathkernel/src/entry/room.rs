@@ -124,6 +124,8 @@ pub(super) struct Ctx<'a> {
     pub legal: Region,
     pub legal_area: Area,
     pub notes: Vec<Note>,
+    /// The moves of the level that a descent at depth must not cross (#4629).
+    pub avoid: Vec<super::level::Move>,
     /// The tries that a checked constructor refused, with the kind and the
     /// named reason (#4407): never dropped, they go to the notes of the
     /// entry or to the final refusal.
@@ -145,7 +147,7 @@ impl<'a> Ctx<'a> {
             .ok_or_else(|| Refusal::new(Stage::Entry, NO_DIRECTION).at(start.at()))?;
         let legal = legal_room(region)?;
         let legal_area = Area::new(legal.clone())?;
-        Ok(Self { stage, region, choice, cleared, cut, start, dir, legal, legal_area, notes: Vec::new(), rejected: Vec::new() })
+        Ok(Self { stage, region, choice, cleared, cut, start, dir, legal, legal_area, notes: Vec::new(), avoid: Vec::new(), rejected: Vec::new() })
     }
     pub fn tool(&self) -> ToolShape {
         self.region.tool()
@@ -230,6 +232,16 @@ impl<'a> Ctx<'a> {
             return Ok(None);
         }
         super::Lead::new(vec![self.at_depth(from)?, self.at_depth(s)?], &self.legal_area).map(Some)
+    }
+    /// True when no stretch of the descent of `e` at the depth of the level
+    /// crosses a move of the level (#4629); else false, with the reason
+    /// [`super::DESCENT_CROSSES`] kept for the `kind` try.
+    pub fn descent_clear_of_level(&mut self, kind: super::EntryKind, e: &super::Entry) -> bool {
+        if !super::level::descent_at_depth(e).iter().any(|s| super::level::crosses(&self.avoid, s)) {
+            return true;
+        }
+        self.checked::<()>(kind, Err(Refusal::new(Stage::Entry, super::DESCENT_CROSSES)));
+        false
     }
     /// Adds a note for the status line.
     pub fn note(&mut self, text: String) -> Result<(), Refusal> {

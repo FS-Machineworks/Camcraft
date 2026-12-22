@@ -266,14 +266,16 @@ pub fn run(p: &Planners, c: &Case, side: StartSide) -> Result<Run, Refusal> {
             }
         };
         if lifted {
-            let (v, e) = live(p.entry.entry(cut, &region, &cleared, c.recipe.entry())?)?;
+            let level = Level::new(cuts.get(..i).unwrap_or_default(), cuts.get(i..).unwrap_or_default()).with_links(&paths);
+            let (v, e) = live(p.entry.entry_in_level(cut, &region, &cleared, c.recipe.entry(), level)?)?;
             steps.push(Step::Entry(e));
             entries.push(v);
         }
         steps.push(Step::Cut(cut.clone()));
     }
     if let Some(last) = cuts.last() {
-        steps.push(Step::Exit(p.entry.exit(last, &region, &cleared)?));
+        let level = Level::new(&cuts, &[]).with_links(&paths);
+        steps.push(Step::Exit(p.entry.exit_in_level(last, &region, &cleared, level)?));
     }
     let plan = Plan::new(steps)?;
     Ok(Run { side, region, guide, ordered, controlled, plan, tally, entries })
