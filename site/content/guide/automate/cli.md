@@ -341,6 +341,13 @@ thin floor, a rim or a wall that the stock grid cannot tell from air, when
 the tool could not make it; a smaller `--cell` reads closer. A plunge at an
 indexed A, or after a cut at one, is not judged either.
 
+A feed down that is not straight is read in one case only: it is steeper
+than 30 degrees from level, and its tool states `no-center-cut` or neither
+word. That is no ramp for such a tool, and it is no straight plunge. Where
+it goes into material, or too near to it for the stock grid, it is named as
+not judged, by NC line. A ramp of a few degrees and a G2 or G3 helix are
+not read, and the PASS line of the check says so.
+
 The check must know the position that a feed along Z starts from: X, Y and
 Z. It knows none of the three before the first move without `--start`, and
 after a G28, G30 or G53 move in a work offset with no `--wcs`. An axis is

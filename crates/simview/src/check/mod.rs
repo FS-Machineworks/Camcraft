@@ -6,6 +6,7 @@
 
 pub mod args;
 mod entry;
+mod entry_feed;
 mod fixtures;
 pub mod frames;
 mod height;

@@ -18,9 +18,9 @@ use super::posed::ring_least;
 use super::report::{Frame, Position, Report};
 use super::stock::disc_in_material;
 
-const CHECK: &str = "entry";
+pub(super) const CHECK: &str = "entry";
 /// The lateral slack of a straight move, and the depth slack, mm.
-const TOL: f64 = 0.01;
+pub(super) const TOL: f64 = 0.01;
 /// The lateral share of a posed descent that still reads as straight (as the plunge law).
 const STRAIGHT: f64 = 0.01;
 /// Halvings of the surface search: 1 m of stock to under 0.001 mm.
@@ -32,7 +32,7 @@ const MAX_BLIND: usize = 8;
 /// Reads of a disc that are all clearer of material than this many cells prove the disc
 /// clear: the field answers with the distance at the centre of the read's cell (at most
 /// √3 / 2 cell away), and a point of the disc is at most √2 / 2 cell from a read.
-const CLEAR: f64 = 1.6;
+pub(super) const CLEAR: f64 = 1.6;
 
 /// One plunge to judge: the move in the stock frame, its NC line, the tool
 /// radius and the stock's Z span.
@@ -109,6 +109,8 @@ pub struct Entry {
     left_out: Vec<(usize, usize)>,
     /// The lines of the feeds along Z from a height that the run does not know.
     blind: Vec<usize>,
+    /// The feeds down that are steeper than a ramp and not straight (`entry_feed`).
+    pub(super) steep: super::entry_feed::Steep,
 }
 
 /// Whether `mv` is a straight feed along its own tool axis into the work.
@@ -371,7 +373,9 @@ impl Entry {
             let n = self.blind.len() - MAX_BLIND;
             report.not_judged(CHECK, &format!("lines {a}-{b}: {n} more feeds along Z, each {why}"));
         }
+        let ramps = self.steep.close(report);
         let judged = !self.exhausted
+            && ramps
             && self.blind.is_empty()
             && self.probed.is_empty()
             && self.unstated.is_empty()
@@ -385,7 +389,7 @@ impl Entry {
                 (n, 0) => format!("each straight plunge into material ({n}) is by a centre-cutting tool and inside its flute"),
                 (n, m) => format!("each straight plunge into material ({n}), or too near to it for the probe ({m}), is by a centre-cutting tool and inside its flute"),
             };
-            report.pass(CHECK, &format!("{what} (cell {cell:.4} mm)"));
+            report.pass(CHECK, &format!("{what}; {} (cell {cell:.4} mm)", super::entry_feed::Steep::SCOPE));
         }
     }
 }

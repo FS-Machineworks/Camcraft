@@ -142,16 +142,24 @@ pub(super) fn check(
             if i > 0 && last_end.is_some_and(|e| !same_point(m.from, e, tol)) {
                 chain = PlungeChain::default();
             }
-            if let Some(tool) = &section.plunge
-                && chain.step(m, tol)
-            {
-                // The hole is read on the stock before its first plunge (#7967).
+            if let Some(tool) = &section.plunge {
                 let flush = |dex: &mut Dexel| cut(dex, section, &moves[pending_start..i], chord_tol);
-                let rest = hole_rest(sections, sec_idx, i, tol);
-                if chain.read(dex, &rest, &section.cutter, tool, tol, (pending_start < i).then_some(flush)) {
-                    pending_start = i;
+                let flush = (pending_start < i).then_some(flush);
+                if chain.step(m, tol) {
+                    // The hole is read on the stock before its first plunge (#7967).
+                    let rest = hole_rest(sections, sec_idx, i, tol);
+                    if chain.read(dex, &rest, &section.cutter, tool, tol, flush) {
+                        pending_start = i;
+                    }
+                    warns.extend(chain.faults(m, i, tool, tol));
+                } else {
+                    // A feed down steeper than a ramp is no ramp for a tool with no centre edge.
+                    let (name, flushed) = chain.steep(dex, m, &section.cutter, tool, tol, flush);
+                    if flushed {
+                        pending_start = i;
+                    }
+                    warns.extend(name.then_some(Warning::PlungeNotJudged { at: i }));
                 }
-                warns.extend(chain.faults(m, i, tool, tol));
             }
             last_end = Some(m.to);
             if m.kind != MoveKind::Rapid {

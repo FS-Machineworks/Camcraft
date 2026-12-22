@@ -18,7 +18,8 @@ use camcraft_sim::geometry::Point3;
 use camcraft_sim::stock_sim::{auto_cell, SimOp, Stock, FIELD_BAND};
 
 use super::args::ToolSpec;
-use super::entry::{Entry, Plunge};
+use super::entry::Entry;
+use super::entry_feed::Feed;
 use super::frames::{shifted, span};
 use super::posed::{ring_disc, Column};
 use super::program::Program;
@@ -81,7 +82,7 @@ fn bands(t: &ToolSpec) -> Option<Vec<(&'static str, f64, f64)>> {
 }
 
 /// Cut the pending moves into the stock, and empty the list.
-fn cut(stock: &mut Stock, pending: &mut Vec<Move>, r: f64, ball: bool) -> Result<(), String> {
+pub(super) fn cut(stock: &mut Stock, pending: &mut Vec<Move>, r: f64, ball: bool) -> Result<(), String> {
     if pending.is_empty() {
         return Ok(());
     }
@@ -303,24 +304,11 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
                 }
                 hit = probe(&stock);
             }
-            // #7967: the plunge law reads the stock from above, so a posed cut before it stops it.
-            if *blind {
-                entry.unread();
-            } else if mv.axis.is_some() || posed_cut {
-                entry.posed(&mv, *line);
-            } else if entry.step(&mv) {
-                let plunge = Plunge { mv: &mv, line: *line, r, z: [z0, z1] };
-                if entry.needs_surface() {
-                    let mut takes = entry.surface(&stock, &plunge);
-                    if takes.is_ok_and(|s| s.meets()) && !pending.is_empty() {
-                        if let Err(e) = cut(&mut stock, &mut pending, r, tool.ball) {
-                            return report.not_judged(CHECK, &format!("line {line}: the stock engine refuses a move: {e}; later moves are not judged"));
-                        }
-                        takes = entry.surface(&stock, &plunge);
-                    }
-                    entry.start_hole(&plunge, takes, report);
-                }
-                entry.judge(&plunge, cell, report);
+            // #7967: the entry check reads the move on the stock before it is cut (`entry_feed`).
+            let posed = mv.axis.is_some() || posed_cut;
+            let feed = Feed { mv: &mv, pts: (&pts, whole), line: *line, blind: *blind, posed, t_no, tool: &tool, z: [z0, z1], cell };
+            if let Err(e) = entry.visit(&feed, &mut stock, &mut pending, report) {
+                return report.not_judged(CHECK, &format!("line {line}: the stock engine refuses a move: {e}; later moves are not judged"));
             }
             if mv.kind == MoveKind::Rapid {
                 rapids += 1;

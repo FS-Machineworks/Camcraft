@@ -161,3 +161,17 @@ fn nc_plunge_with_spindle_stopped_names_both_findings_on_the_same_line() {
     assert!(line4.contains(&NcFindingKind::SpindleStopped), "{:?}", r.findings);
     assert!(line4.contains(&NcFindingKind::Plunge), "{:?}", r.findings);
 }
+
+#[test]
+fn nc_steep_feed_into_stock_by_a_tool_that_is_not_centre_cutting_is_not_judged() {
+    // Review of cfcf5aa03: 11 mm down and 1 mm sideways from Z1 over the stock top.
+    let body = "G0 X0 Y0 Z21\nG1 X1 Y0 Z10 F300\n";
+    let f = findings(body, false);
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert_eq!((f[0].0, f[0].1), (5, NcFindingKind::PlungeNotJudged), "{f:?}");
+    assert!(f[0].2.contains("steeper than 30 degrees"), "{f:?}");
+    assert!(findings(body, true).is_empty(), "a centre-cutting tool can make the descent");
+    // A ramp of 5.7 degrees from level into the stock stays clean.
+    let ramp = findings("G0 X-5 Y0 Z20.5\nG1 X5 Z19.5 F300\n", false);
+    assert!(ramp.is_empty(), "{ramp:?}");
+}

@@ -10,6 +10,10 @@
 //! end of the hole. So pecks, and a plunge split into feeds thinner than the
 //! tolerance, do not hide the stock or the depth. Stock that stands only in
 //! the rim band that the probe leaves out is named as not judged.
+//!
+//! A feed down that is not straight and is steeper than a ramp
+//! ([`PlungeChain::RAMP_LIMIT_DEG`]) is no ramp for a tool with no edge at its
+//! centre. Where it takes stock it is named as not judged, never left clean.
 
 use super::{window_clear, Cutter, Dexel, Move, Point2, Warning};
 use crate::cl::MoveKind;
@@ -17,6 +21,11 @@ use crate::cl::MoveKind;
 /// The lateral share of a descent that still reads as a straight plunge
 /// (0.01 is about 0.6 degrees from vertical).
 const STRAIGHT: f64 = 0.01;
+/// A feed down with less lateral travel than this many times its descent is
+/// steeper than [`PlungeChain::RAMP_LIMIT_DEG`] from level (cot 30 degrees).
+const STEEP: f64 = 1.732_050_807_568_877_2;
+/// The most stations of one steep feed that are read one by one.
+const STEEP_STATIONS: usize = 4096;
 /// The cut lowers each column whose centre is within the tool radius. The rim
 /// read stops this far inside it, so rounding at the circle is not stock, mm.
 const RIM_EPS: f64 = 1e-9;
@@ -43,6 +52,12 @@ fn straight(m: &Move, tol: f64) -> bool {
 /// Whether `m` is a straight feed down.
 fn plunges(m: &Move, tol: f64) -> bool {
     straight(m, tol) && m.kind != MoveKind::Rapid && m.to.z < m.from.z
+}
+
+/// Whether `m` is a feed down that is not straight and is steeper than a ramp.
+fn steep(m: &Move, tol: f64) -> bool {
+    let (down, lateral) = (m.from.z - m.to.z, (m.to.x - m.from.x).hypot(m.to.y - m.from.y));
+    m.arc.is_none() && m.kind != MoveKind::Rapid && down > tol && !straight(m, tol) && lateral < STEEP * down
 }
 
 /// What the plunge law reads of the tool.
@@ -86,9 +101,23 @@ pub struct PlungeChain {
     /// The stock before the hole's first plunge; `None` until it is read.
     standing: Option<Standing>,
     rim_named: bool,
+    /// The steep feed before this one was named as not judged.
+    steep_named: bool,
 }
 
 impl PlungeChain {
+    /// A linear feed down steeper than this many degrees from level, and not
+    /// straight, is not a ramp: no maker's table gives a tool with no centre
+    /// edge a ramp angle near it (the common values are under 10 degrees).
+    pub const RAMP_LIMIT_DEG: f64 = 30.0;
+
+    /// Whether `m` is a feed down that is steeper than [`Self::RAMP_LIMIT_DEG`]
+    /// and is not a straight plunge. An arc (a helix) is never one.
+    #[must_use]
+    pub fn steep_feed(m: &Move, tol: f64) -> bool {
+        steep(m, tol)
+    }
+
     /// The XY axis of the current straight hole, if one is open.
     #[must_use]
     pub fn xy(&self) -> Option<Point2> {
@@ -104,10 +133,37 @@ impl PlungeChain {
     /// down, to judge with [`Self::judge`] if it meets stock.
     pub fn step(&mut self, m: &Move, tol: f64) -> bool {
         let straight = straight(m, tol);
+        // One run of steep feeds is named one time.
+        let steep_named = self.steep_named && steep(m, tol);
         if !(straight && self.same(m, tol)) {
             *self = Self { xy: straight.then(|| Point2::new(m.from.x, m.from.y)), ..Self::default() };
         }
+        self.steep_named = steep_named;
         plunges(m, tol)
+    }
+
+    /// Take the move `m` that [`Self::step`] did not read as a plunge. First
+    /// answer: `m` is a steep feed down into stock by a tool with no edge at
+    /// its centre, to name as not judged (one time for a run of them).
+    /// `flush` and the second answer are those of [`Self::read`].
+    pub(super) fn steep(
+        &mut self,
+        dex: &mut Dexel,
+        m: &Move,
+        cutter: &Cutter,
+        tool: &PlungeTool,
+        tol: f64,
+        flush: Option<impl FnOnce(&mut Dexel)>,
+    ) -> (bool, bool) {
+        if tool.center_cutting || !steep(m, tol) || !steep_meets(dex, m, cutter, tool, tol) {
+            return (false, false);
+        }
+        // Cutting only lowers the stock: stock on the grid before the pending cuts is read again after them.
+        let flushed = flush.map(|flush| flush(dex)).is_some();
+        let meets = !flushed || steep_meets(dex, m, cutter, tool, tol);
+        let name = meets && !self.steep_named;
+        self.steep_named |= meets;
+        (name, flushed)
     }
 
     /// Whether `m` starts on the axis of the open hole.
@@ -199,6 +255,27 @@ fn standing(dex: &Dexel, m: &Move, low: f64, cutter: &Cutter, tool: &PlungeTool,
         Some(top) if !tool.center_cutting || tool.flute.is_some_and(|flute| past(top, flute)) => Standing::Rim(top),
         _ => Standing::Clear,
     }
+}
+
+/// Whether the steep feed `m` takes stock deeper than `tol` under the tool's
+/// disc (the rapid probe's disc, or the centre alone for a tool that opens a
+/// hole). A feed too long to read station by station counts as taking stock.
+fn steep_meets(dex: &Dexel, m: &Move, cutter: &Cutter, tool: &PlungeTool, tol: f64) -> bool {
+    let d = if tool.center_only { 0.0 } else { (cutter.radius - tol.max(dex.cell * 0.25)).max(0.0) };
+    let (a, b) = (m.from, m.to);
+    if window_clear(dex, a.x.min(b.x), a.y.min(b.y), a.x.max(b.x), a.y.max(b.y), d + dex.cell * 0.5, b.z, tol) {
+        return false;
+    }
+    let need = ((b.x - a.x).hypot(b.y - a.y) / (dex.cell * 0.5)).ceil().max(1.0);
+    if need.partial_cmp(&(STEEP_STATIONS as f64)).is_none_or(|o| o.is_gt()) {
+        return true;
+    }
+    let n = need as usize;
+    (1..=n).any(|k| {
+        let f = k as f64 / n as f64;
+        let q = Point2::new(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f);
+        disc_top(dex, q, a.z + (b.z - a.z) * f, d, cutter, tol).is_some()
+    })
 }
 
 /// The highest stock that a tool tip at `z` over `q` takes under the disc of

@@ -72,8 +72,10 @@ pub(super) fn text(w: &Warning) -> Option<String> {
              cut the levels above first, or use a tool with a longer flute"
         )),
         Warning::PlungeNotJudged { .. } => Some(
-            "the straight plunge was not judged: stock stands only at the rim of the tool, thinner than the stock probe can read - \
-             it is a plunge into stock if the rim is real, and no fault if a tool already cut it"
+            "the feed down into stock was not judged. A straight plunge: stock stands only at the rim of the tool, thinner than \
+             the stock probe can read - it is a plunge into stock if the rim is real, and no fault if a tool already cut it. \
+             A feed with X or Y travel: it goes down steeper than 30 degrees from level, which is no ramp for a tool that is \
+             not centre-cutting - use a ramp or helix entry, or a centre-cutting tool"
                 .into(),
         ),
         _ => None,

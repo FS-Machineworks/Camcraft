@@ -296,6 +296,9 @@ pub enum Warning {
     /// tell a thin rim from the edge of a wall that a tool already cut
     /// (`nc_plunge`). This is not a conviction that the tool cannot make the
     /// plunge. It holds the post: an unjudged plunge is never clean.
+    /// Also: the feed down at move `at` is not straight, is steeper than a
+    /// ramp (`PlungeChain::RAMP_LIMIT_DEG`) and takes stock, by a tool that
+    /// is not centre-cutting.
     PlungeNotJudged { at: usize },
     /// #3849: a trochoidal clean-up pass measured `measured_deg` of radial
     /// engagement, above the operation's `limit_deg` ceiling, even after

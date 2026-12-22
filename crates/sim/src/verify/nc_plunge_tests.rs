@@ -256,3 +256,34 @@ fn a_split_plunge_across_same_setup_sections_stays_one_hole() {
     let out = simulate_and_check_rapids(&mut dex, &[section(&air[..], false), section(&cut[..], true)], 0.02, 1e-6).expect("sim");
     assert_eq!(out, vec![(1, vec![Warning::PlungeTooDeep { at: 0, mm: 18.0, limit_mm: FLUTE }])]);
 }
+
+#[test]
+fn a_steep_feed_into_stock_by_a_tool_with_no_centre_edge_is_not_judged() {
+    // Review of cfcf5aa03: G0 Z1 over the stock top, then a feed 11 mm down and 1 mm
+    // sideways (5 degrees from vertical). It is no straight plunge and no ramp.
+    let steep = path(&[(false, 0.0, 21.0), (true, 1.0, 10.0)]);
+    assert!(PlungeChain::steep_feed(&steep[1], 0.02) && !PlungeChain::default().step(&steep[1], 0.02));
+    assert_eq!(run(&steep, false), vec![Warning::PlungeNotJudged { at: 1 }]);
+    // A centre-cutting tool can make it, and beside the block it takes no stock.
+    assert_eq!(run(&steep, true), vec![]);
+    assert_eq!(run(&path(&[(false, -15.0, 21.0), (true, -14.0, 10.0)]), false), vec![]);
+    // A run of steep feeds is named one time, at its first feed into stock.
+    let run_of = path(&[(false, 0.0, 21.0), (true, 0.2, 20.5), (true, 1.0, 15.0), (true, 2.0, 10.0)]);
+    assert_eq!(run(&run_of, false), vec![Warning::PlungeNotJudged { at: 2 }]);
+}
+
+#[test]
+fn a_ramp_under_the_limit_is_not_named_and_one_over_it_is() {
+    let ramp = |down: f64| path(&[(false, -5.0, 20.5), (true, 5.0, 20.5 - down)]);
+    // 10 mm of travel: 1 mm down is 5.7 degrees from level, 5.5 mm is 28.8, 6.1 mm is 31.4.
+    for down in [1.0, 5.5] {
+        assert!(!PlungeChain::steep_feed(&ramp(down)[1], 0.02), "{down}");
+        assert_eq!(run(&ramp(down), false), vec![], "{down} mm down");
+    }
+    assert_eq!(run(&ramp(6.1), false), vec![Warning::PlungeNotJudged { at: 1 }]);
+    assert!((STEEP - (90.0 - PlungeChain::RAMP_LIMIT_DEG).to_radians().tan()).abs() < 1e-12);
+    // A helix turn that goes down steeply is an arc, never a steep feed.
+    let mut arc = Move::new(MoveKind::Feed, Point3::new(1.0, 0.0, 21.0), Point3::new(1.0, 0.0, 10.0), Some(300.0));
+    arc.arc = Some(ArcMove { center: Point2::new(0.0, 0.0), ccw: true, plane: ArcPlane::Xy });
+    assert!(!PlungeChain::steep_feed(&arc, 0.02));
+}

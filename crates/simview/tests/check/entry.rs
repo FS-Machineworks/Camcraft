@@ -282,3 +282,26 @@ fn check_entry_does_not_ask_for_cutting_words_on_a_touch_probe() {
     assert!(out.contains("NOT JUDGED  entry: line 9: T1 is a touch probe and feeds straight into material"), "{out}");
     assert!(!out.contains("center-cut") && !out.contains("PASS        entry"), "{out}");
 }
+
+#[test]
+fn check_entry_does_not_pass_a_steep_feed_by_a_tool_with_no_centre_edge() {
+    // Review of cfcf5aa03: from Z1 over the stock top, 10 mm down and 1 mm sideways
+    // (5.7 degrees from vertical) into solid stock. No straight plunge, and no ramp.
+    let steep = "G0 X-20. Y0. Z1.\nG1 X-19. Y0. Z-9. F300.\n";
+    let named = "NOT JUDGED  entry: line 8: T1 is not stated as centre-cutting and feeds down steeper than 30 degrees from level";
+    for (name, tools) in [("steep-nocentre", "T1=10:flute=20:holder=40x50:no-center-cut"), ("steep-unstated", "T1=10:flute=20:holder=40x50")] {
+        let (code, out) = run_body(name, steep, tools);
+        assert!(out.contains(named), "{name}: {code:?} {out}");
+        assert!(!out.contains("PASS        entry"), "{name}: {out}");
+    }
+    // A centre-cutting tool can make the descent; the pass says what it covers.
+    let (_, out) = run_body("steep-centre", steep, "T1=10:flute=20:holder=40x50:center-cut");
+    assert!(out.contains("PASS        entry: no straight plunge goes into material; a feed down that is not straight is read only"), "{out}");
+    // The same feed beside the stock, and a ramp of 11 degrees from level into it, are not named.
+    let ramps = [("steep-air", "G0 X-60. Y0. Z1.\nG1 X-59. Y0. Z-9. F300.\n"), ("ramp", "G0 Z1.\nG1 X-20. Z-1. F300.\nG1 X0.\n")];
+    for (name, body) in ramps {
+        let (_, out) = run_body(name, body, "T1=10:flute=20:holder=40x50:no-center-cut");
+        assert!(out.contains("PASS        entry: no straight plunge goes into material"), "{name}: {out}");
+        assert!(!out.contains("NOT JUDGED  entry"), "{name}: {out}");
+    }
+}
