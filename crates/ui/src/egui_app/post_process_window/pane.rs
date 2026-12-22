@@ -26,6 +26,9 @@ pub struct PostPane {
     pub selected: Option<String>,
     /// The detail card's tab.
     pub tab: usize,
+    /// "Show all posts" (#6077): the posts that do not match the mounted
+    /// machine are in the list too.
+    pub show_all: bool,
     /// The post whose row the next frame scrolls into view.
     pub reveal: Option<String>,
     /// The posts as last read; `None` = read them on the next draw.

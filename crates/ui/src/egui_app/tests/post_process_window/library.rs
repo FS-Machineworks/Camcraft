@@ -13,6 +13,7 @@ use egui_kittest::kittest::NodeT;
 
 use super::super::machines_pane::click_steps;
 use super::*;
+use crate::egui_app::post_pick::SHOW_ALL_LABEL;
 use crate::egui_app::post_process_window::library as lib;
 use crate::egui_app::post_process_window::rows::{BUILT_IN, MISSING, REFUSED, SERVES, SOURCES, USER_SCRIPT};
 
@@ -100,7 +101,9 @@ fn layout_window_post_library() {
         let state = h.get_by_role_and_label(Role::Button, "State").rect();
         let tab = h.get_by_role_and_label(Role::Button, "Capabilities").rect();
         assert!(tab.left() > state.right() && tab.top() > head.bottom(), "{size:?}: the detail right of the table: {tab:?}");
-        let reach = ["Load post (.cps)", "Built-in", "Set as default", "Use for Setup1", lib::SEARCH, "Refresh"];
+        let show_all = h.get_by_role_and_label(Role::CheckBox, SHOW_ALL_LABEL).rect();
+        assert!(show_all.top() > heads.bottom() && show_all.bottom() <= foot.top() && show_all.right() < tab.left(), "{size:?}: under the list: {show_all:?}");
+        let reach = ["Load post (.cps)", "Built-in", "Set as default", "Use for Setup1", lib::SEARCH, "Refresh", SHOW_ALL_LABEL];
         super::super::fit_rule::assert_reachable(&mut h, "Post library", room, &reach);
     }
 }
@@ -161,17 +164,19 @@ fn use_for_and_a_double_click_queue_the_one_command_of_the_old_picker() {
     assert_eq!(queue(&h), format!("{:?}", [CommandKind::SelectPostNamed(mill.to_owned())]), "a double click");
 }
 
-/// A post that does not serve the machine kind is named, and the action is shut.
+/// A post that does not serve the machine kind says so, and stays usable: the
+/// post picker of #6077 reached every post, and the post gate judges the program.
 #[test]
-fn a_post_for_another_kind_is_named_and_cannot_be_used() {
+fn a_post_for_another_kind_is_named_and_stays_usable() {
     let mut h = page_at(Vec2::new(1280.0, 720.0), true);
     let (_, other) = shipped(&h);
     h.state_mut().state.pending.clear();
     click_post(&mut h, other);
-    assert!(off(&h, "Use for Setup1"));
+    assert!(!off(&h, "Use for Setup1"));
     assert!(h.query_by_label_contains("Does not serve milling machines").is_some(), "the card names why");
+    assert_eq!(queue(&h), "[]", "a pick of a row queues nothing");
     double_click(&mut h, other);
-    assert_eq!(queue(&h), "[]", "a double click on it queues nothing");
+    assert_eq!(queue(&h), format!("{:?}", [CommandKind::SelectPostNamed(other.to_owned())]));
 }
 
 /// The page opens on the setup's post, and "Used by" names the setup.

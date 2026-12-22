@@ -60,15 +60,16 @@ use super::rotary_flow_cross::refuse_crossed_set;
 use super::rotary_flow_emit::Emitter;
 use super::rotary_flow_family::{emit_family, Cursor, Family};
 use super::rotary_flow_guard::prove_path;
-use super::rotary_flow_pass::{boxes_of, flow_pass};
-use super::rotary_flow_sense::{SenseCtx, orient_band, orient_spiral};
+use super::rotary_flow_pass::boxes_of;
+use super::rotary_flow_plan::{plan_band, Passes, PatternMemo};
+use super::rotary_flow_sense::{SenseCtx, orient_spiral};
 use super::rotary_flow_set::{
     band_shape, lap_of, meet_or_cross, normalize_set, refuse_backtrack, refuse_ring_lap,
 };
 use super::rotary_flow_spiral::{EdgeRings, band_is_full, spiral_band, spiral_range};
 use super::rotary_flow_unwrap::{self, Basis, TAU, Unwrapped};
 use super::rotary_ladder::{Air, AirSpec};
-use super::rotary_lead::RotaryLead;
+use super::rotary_lead::{Body, RotaryLead};
 pub use super::rotary_flow_style::RotaryLinkStyle;
 use super::rotary_lead_drive::Leads;
 use super::tilt::AxisControl;
@@ -172,13 +173,14 @@ pub fn rotary_flow_over(
     p: &RotaryFlowParams<'_>,
     c: &AxisControl,
 ) -> Result<Toolpath, GenError> {
-    flow_core(chains, facets, stock, ax, p, c, None)?
+    flow_core(chains, facets, stock, ax, p, c, None, (None, 0.0))?
         .ok_or_else(|| GenError::Empty("Rotary Flow planned no moves - no band survived the picks".into()))
 }
 
-/// [`rotary_flow_over`], its passes cut only on the spans that meet
-/// stock when `air` is stated (#7470, `rotary_flow_family`). `None`
-/// only where `air` found no span to cut on any band.
+/// [`rotary_flow_over`], its passes cut only on the stock spans when `air`
+/// is stated (#7470), each band's pattern from `memo` where it holds one
+/// (#7573), `p.tool` grown by `leave` (#8018). `None`: `air` found no span.
+#[allow(clippy::too_many_arguments)] // the kernel's own reads, plus the level's air and memo
 pub(super) fn flow_core(
     chains: &[Vec<Point3>],
     facets: &[Triangle],
@@ -187,6 +189,7 @@ pub(super) fn flow_core(
     p: &RotaryFlowParams<'_>,
     c: &AxisControl,
     air: Option<AirSpec<'_>>,
+    (memo, leave): (Option<&PatternMemo>, f64),
 ) -> Result<Option<Toolpath>, GenError> {
     let r = validate_numbers(p)?;
     validate_axis(ax)?;
@@ -297,7 +300,7 @@ pub(super) fn flow_core(
         .filter(|s| !s.is_empty())
         .map(|s| rotary_flow_unwrap::mesh_radius(ax, s).max(rho_mesh));
     let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).with_stock(stock_rho).leaning_about(p.lean_about_axis);
-    let mut ld = Leads::new(p.pass_lead, (facets, &boxes), hop, tol_chord, "Rotary Flow");
+    let mut ld = Leads::new(p.pass_lead, (facets, &boxes), hop, tol_chord, "Rotary Flow").with_column(Body::of(p.tool).leaving(leave)); // #7985
     // #7470: a stepdown level cuts its passes on their stock spans
     // only, linked by the Lift hop; a spiral cannot be split.
     if air.is_some() && p.link_style != RotaryLinkStyle::Lift {
@@ -416,21 +419,17 @@ pub(super) fn flow_core(
             ));
             continuous = true;
         }
-        let mut band: Vec<Vec<Point3>> = Vec::with_capacity(end - start);
         if !continuous {
-            for i in start..end {
-                let t = i as f64 / (count - 1) as f64;
-                let out = flow_pass(ax, &basis, facets, &boxes, a, &b, t, r, tol_chord, &drop)?;
-                capped |= out.depth_capped;
-                band.push(out.centers);
-            }
-            let forward = orient_band(&sense, &mut band, p.climb, k + 1)?;
+            let w = Passes { ax, basis: &basis, facets, boxes: &boxes, a, b: &b, drop: &drop, sense: &sense,
+                k, passes: start..end, count, r, tol_chord, climb: p.climb };
+            let pat = plan_band(memo, &w)?; // #7573: one pattern for every stepdown level
+            capped |= pat.capped;
             let fam = Family {
                 ax, basis: &basis, facets, boxes: &boxes, a, b: &b, drop: &drop, start, count, cell, r,
                 tol_chord, k, hop, clearance: p.clearance,
                 spiral: matches!(p.link_style, RotaryLinkStyle::Spiral | RotaryLinkStyle::SpiralLap),
             };
-            emit_family(&fam, &band, &forward, &mut emit, &mut ld, &mut cur, &mut notes, air.as_ref())?;
+            emit_family(&fam, &pat.band, &pat.forward, &mut emit, &mut ld, &mut cur, &mut notes, air.as_ref())?;
             let span = if shift.abs() > 1e-9 {
                 format!("{shift:.2} rad of whole-turn alignment")
             } else {
@@ -450,7 +449,7 @@ pub(super) fn flow_core(
                 "Rotary Flow: band {} spans {width:.3} mm developed at R {r_ref:.3} mm; {} flow \
              passes at a {step:.3} mm stepover, {span}{tail}",
                 k + 1,
-                band.len(),
+                pat.band.len(),
             ));
         }
         // The depth-cap diagnostic rides both families - the pass

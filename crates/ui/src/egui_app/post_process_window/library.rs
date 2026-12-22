@@ -5,10 +5,11 @@
 //! `SelectPostNamed` (a shipped post) or `SelectPostFile` (a file),
 //! "Load post (.cps)" `SelectPostDialog`, "Built-in" `SelectPostBuiltin`. The
 //! star and "Set as default" are marks in the user's preferences: no command.
+//! The list shows the posts that match the mounted machine; "Show all posts"
+//! under it shows the others, which stay usable (#6077, `post_pick`).
 //! Provenance: our own page over the SolidCraft kit's public controls; no
 //! HSMWorks material involved.
 
-use std::borrow::Cow;
 use std::path::PathBuf;
 
 use egui::{Align, Rect, ScrollArea, Ui};
@@ -22,8 +23,9 @@ use camcraft_app::{machine, posting, setup};
 use super::pane::TABS;
 use super::rows::{self, EXT, GROUPS, NAME, Row, SERVES, SOURCES, STAR, STATE, UNITS, USED, View};
 use super::detail;
-use crate::egui_app::layout::{button, button_enabled, kit_menu};
+use crate::egui_app::layout::{button, button_enabled, checkbox, kit_menu};
 use crate::egui_app::library_view::{self, Head, star};
+use crate::egui_app::post_pick::{Mismatch, SHOW_ALL_LABEL};
 use crate::shortcut_keys::chord;
 use crate::state::{CommandKind, State};
 
@@ -42,7 +44,7 @@ const REFUSED_OPACITY: f32 = 0.55;
 #[derive(Default)]
 pub(crate) struct Gate {
     pub label: String,
-    why: Option<Cow<'static, str>>,
+    why: Option<&'static str>,
 }
 
 impl Gate {
@@ -60,25 +62,28 @@ impl Gate {
 
 /// The id of the post that the active setup posts with now.
 fn current_id(state: &State) -> Option<String> {
-    match posting::post_of(&state.world) {
-        PostRef::File(f) => Some(f),
-        other => posting::post_name(&other).map(str::to_owned),
-    }
+    rows::id_of(&posting::post_of(&state.world))
 }
 
 /// Why `e` cannot be made the setup's post, in words that name the cause.
-fn blocked(e: &PostEntry, row: &Row, state: &State) -> Option<Cow<'static, str>> {
+fn blocked(e: &PostEntry, row: &Row, state: &State) -> Option<&'static str> {
     if row.missing {
-        return Some(Cow::Borrowed("The file of this post is not in the post folder"));
+        return Some("The file of this post is not in the post folder");
     }
     if e.problem.is_some() {
-        return Some(Cow::Borrowed("This post refused to load"));
+        return Some("This post refused to load");
     }
-    if current_id(state).as_deref() == Some(e.id.as_str()) {
-        return Some(Cow::Borrowed("It is this setup's post already"));
+    (current_id(state).as_deref() == Some(e.id.as_str())).then_some("It is this setup's post already")
+}
+
+/// Why `e` does not match the mounted machine, in words. It does not shut the
+/// action (#6077: every post is in reach); the post gate judges the program.
+fn mismatch(e: &PostEntry, row: &Row, state: &State) -> Option<String> {
+    if let Some(why) = row.why {
+        return Some(why.words());
     }
     let kind = machine::kind_of(&state.world);
-    (e.serves_kind(kind, posting::post_serves) == Some(false)).then(|| Cow::Owned(format!("Does not serve {} machines", kind.label())))
+    (e.serves_kind(kind, posting::post_serves) == Some(false)).then(|| Mismatch::Kind(kind).words())
 }
 
 /// The row of the selected post in `view`, with its entry.
@@ -93,7 +98,7 @@ pub(crate) fn gate(state: &mut State) -> Gate {
     let view = rows::view(state);
     let why = match picked(state, &view) {
         Some((e, row)) => blocked(e, row, state),
-        None => Some(Cow::Borrowed(PICK_FIRST)),
+        None => Some(PICK_FIRST),
     };
     Gate { label, why }
 }
@@ -149,7 +154,7 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, host: &str) {
     let view = rows::view(state);
     drop_hidden(state, &view);
     library_view::place(ui, "posts-list", parts.list, |ui| scope(ui, |ui| list(ui, state, host, &view, &parts)));
-    library_view::place(ui, "posts-count", parts.count, |ui| scope(ui, |ui| catalog_footer(ui, &view.count)));
+    library_view::place(ui, "posts-count", parts.count, |ui| scope(ui, |ui| count(ui, state, &view.count)));
     library_view::place(ui, "posts-detail", parts.detail, |ui| scope(ui, |ui| card(ui, state, &view)));
     if refresh {
         // #2380: read the shipped folders again, then the list.
@@ -198,6 +203,17 @@ fn setup_and_refresh(ui: &mut Ui, state: &mut State, host: &str) -> bool {
         }
     }
     clicked
+}
+
+/// The line under the list: how many posts it shows, and "Show all posts".
+fn count(ui: &mut Ui, state: &mut State, words: &str) {
+    let room = catalog_footer(ui, words).rect;
+    library_view::place(ui, "posts-show-all", room, |ui| {
+        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+            checkbox(ui, &mut state.post_pane.show_all, SHOW_ALL_LABEL)
+                .on_hover_text("Show every post even when it does not match the mounted machine");
+        });
+    });
 }
 
 /// What the user did to a row this frame.
@@ -327,7 +343,7 @@ fn card(ui: &mut Ui, state: &mut State, view: &View) {
         }
         ui.add_space(t.space_4);
         let why = blocked(e, row, state);
-        detail::head(ui, e, row, why.as_deref());
+        detail::head(ui, e, row, why, mismatch(e, row, state).as_deref());
         let config = Segments { intrinsic: true, ..Default::default() };
         named_control(ui, "Post details", |ui| segmented(ui, &mut tab, &TABS, config));
         ui.add_space(t.space_4);

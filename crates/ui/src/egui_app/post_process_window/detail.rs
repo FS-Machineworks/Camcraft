@@ -21,9 +21,10 @@ fn word(row: &Row) -> &str {
     row.cells[super::rows::STATE].split(" (").next().unwrap_or_default()
 }
 
-/// The card's head: name, description, source, verdict and the reason that
-/// the post cannot be used for the setup, if it cannot.
-pub(super) fn head(ui: &mut Ui, e: &PostEntry, row: &Row, why: Option<&str>) {
+/// The card's head: name, description, source, verdict, the reason that the
+/// post cannot be used for the setup, if it cannot (`why`), and the reason
+/// that it does not match the machine, if it does not (`mismatch`).
+pub(super) fn head(ui: &mut Ui, e: &PostEntry, row: &Row, why: Option<&str>, mismatch: Option<&str>) {
     text(ui, &e.name, Text::Heading("post-name"));
     if !e.description.is_empty() {
         text(ui, &e.description, Text::Note("post-about"));
@@ -41,6 +42,9 @@ pub(super) fn head(ui: &mut Ui, e: &PostEntry, row: &Row, why: Option<&str>) {
     }
     if let Some(why) = why.filter(|_| e.problem.is_none()) {
         status_line(ui, why, StatusTone::Dim);
+    }
+    if let Some(mismatch) = mismatch.filter(|_| !row.missing) {
+        status_line(ui, mismatch, StatusTone::Warning);
     }
 }
 

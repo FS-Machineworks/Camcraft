@@ -22,9 +22,12 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
     let current = posting::post_of(&state.world);
     // #2380: the folder as last scanned - a removed file has no entry.
     let scan = super::super::post_pick::scan();
-    let choice = super::super::post_pick::choose(&current, &scan);
-    // A shipped post says what it is; a file or a missing post says what the list calls it.
-    let words = if choice.sel.is_some() { posting::post_label(&state.world) } else { choice.text };
+    // #6077: a post that does not match the mounted machine stays, and says so.
+    let (_, machine) = camcraft_app::machine::of(&state.world);
+    let choice = super::super::post_pick::choose(&current, &scan, machine.as_ref(), false);
+    // A shipped post says what it is; a file, a missing post or a post that
+    // does not match the machine says what the list calls it.
+    let words = if choice.entries.iter().any(|e| e.selected && e.matches) { posting::post_label(&state.world) } else { choice.text };
     super::super::issues_card::separation_reason::post_row(ui, state, &words);
     let mut change = false;
     row(ui, "", |ui| {
