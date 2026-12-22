@@ -1,0 +1,9 @@
+## #7974 - Record the file-size exception for the stock component block in schema.rs
+
+**Decided.** Record the file-size exception in `docs/decisions/7741-carried-stock-order.md` (option 2 of #7974). The `CopiedStock` block and its registration stay in `crates/app/src/schema.rs`, where the placement rule of `docs/process/code.md` puts them. The appended section states the size of the file (1160 lines at `547b565b58`), the corrected landing numbers of #7881 (merge `311af3f72b`: `schema.rs` net −11, not the +7 of review head `458c7dcb74`), and the authority of the record.
+
+**Why.** The 400-line rule of `docs/process/code.md` exempts only the post-processor scripts, and `schema.rs` stood past 400 lines before #7881: the merge shrank it by 11 lines, so the growth the issue recorded never landed as described. The placement rule puts schema components (`#[derive(Component)]` structs and their CPOD decls) in `crates/app/src/schema.rs`, and no other app module declares components, so the block cannot move to a domain seam without a conflict with that rule. The reviewer of the NIT thread (https://github.com/NeoTech/Camcraft/pull/7881#discussion_r4992567115) said the author decides. The issue cites the precedent f680a6344 (+5 on `entity.rs`).
+
+**Considered and dropped.** Option 1, the move of the stock component block into a submodule file of `schema`: the block is the struct with its doc comment plus one registration line, and the registration stays in `schema.rs`. The move leaves the file near 1160 lines, far past 400, so it cures nothing the rule asks for, and a code move adds build risk that the net-zero convention of the repo does not require. Dropped.
+
+**Cost to change later.** The record carries no code dependency. If the fleet later splits `schema.rs` along a domain seam, the exception section becomes history and can go with that split's merge; the #7741 decision file keeps the purpose of `CopiedStock`.
