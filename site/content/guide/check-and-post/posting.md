@@ -281,8 +281,13 @@ path in the label. Check this path when two scripts have similar names.
   (`fluidnc-4axis.mch`; keep that name when you change the file). The `a:`
   axis of your FluidNC configuration must state its steps per degree. State
   the `max_rate_mm_per_min` of each axis as its `max_normal_speed` in the
-  machine file. Home the machine before each program. This output is not
-  verified on a machine: run an air cut first.
+  machine file. The post checks the programmed A against the A travel of the
+  machine file. It cannot see the A work offset, so the check assumes an
+  offset of 0. With any other A offset, set `soft_limits: true` and the real
+  `max_travel_mm` for the `a:` axis: FluidNC does not check the travel by
+  default. Keep `idle_ms` at 255, so that the table also holds its angle at a
+  stop. Home the machine before each program. This output is not verified on a
+  machine: run an air cut first.
 - **Tormach indexed A:** after an index, a section that does not state its
   first A angle is refused, unless the section declares fixed vertical
   milling.

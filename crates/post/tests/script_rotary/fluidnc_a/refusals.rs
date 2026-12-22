@@ -75,6 +75,11 @@ fn an_indexed_operation_refuses_by_name_what_it_cannot_write() {
     refused(&m, then(INDEXED, vec![mv(Rapid, 5.0, 2.0, 40.0, None)]), "without an A angle in or after an indexed section", 1);
     refused(&m, [side("Op", 90.0), section("Next", "", vec![mv(Rapid, 5.0, 2.0, 40.0, None)])].concat(), "operation Next: move without an A angle", 2);
     refused(&m, section("Op", INDEXED, vec![on(Feed, 5.0, 20.0, 90.0)]), "is a feed, and the section states no start point", 0);
+    // Two of the three words are no start: the third would be the last section's.
+    for missing in ["StartX", "StartY", "StartZ"] {
+        let some = ["StartX", "StartY", "StartZ"].iter().filter(|n| **n != missing).map(|n| param(n, json!(0.0))).collect();
+        refused(&m, [some, section("Op", INDEXED, vec![on(Feed, 5.0, 20.0, 90.0)])].concat(), "the section states no start point", 0);
+    }
     let start = ["StartX", "StartY", "StartZ"].map(|n| param(n, json!(0.0))).to_vec();
     refused(&m, [start, section("Op", INDEXED, vec![with_feed(on(Feed, 5.0, 20.0, 90.0), None)])].concat(), "is a feed with no feed rate", 0);
 }

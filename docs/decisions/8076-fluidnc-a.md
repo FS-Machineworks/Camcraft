@@ -17,6 +17,13 @@ machine file keeps its output and its refusals.
   `uprightReturn = true`. The new `uprightReturnModel` limits that declaration to
   one machine model, so FluidNC on each other machine keeps that refusal also.
   A script that does not state it is read as before.
+- *The travel check assumes an A work offset of 0.* The post compares the
+  programmed A with the A travel of the machine file. `G0 A180` with an A offset
+  of 90 goes to machine A270, and the post cannot see that. The header, the
+  template and the guide say so, and say to turn on the soft limits of A when an
+  offset is used. Dropped: an allowed offset range in the machine file. It is a
+  new key that states what the operator will set later, and nothing checks it.
+  `grbl.cps` has the same limit and does not say it yet (#8076).
 - *The template* states `safe_retract` -1, not 0: the FluidNC wiki uses `Z-1`
   for the top of Z in its own examples.
 
@@ -35,6 +42,7 @@ machine file keeps its output and its refusals.
 | Lines of 79 characters at most | `support/alarm_and_error_codes`: "11: Line too long". No page states the length, so Grbl 1.1's bound stays |
 | `max_normal_speed` = `max_rate_mm_per_min` | `config/axes`: rapids and feed moves "are capped here" for each axis. A lower cap on the control makes a `G93` move slower than its F |
 | The control does not check the travel by default | `config/axes`: `soft_limits`, "Default: false". The post checks A against the machine file |
+| The table holds its angle at a stop | `config/axes`: `idle_ms` 255 "will keep the motors enabled at all times"; any other value disables them after the last step; `idle_disable: false` keeps one axis on |
 
 **Open: the maintainers decide.** Decisions 1 to 3 of the issue, and "refuse or
 slow down at an axis limit" of slice 2, are read here as on Grbl 1.1. One answer

@@ -249,6 +249,7 @@ var ax = rotaryANew({
     "NEEDS AN A AXIS IN THE FLUIDNC CONFIG, WITH ITS STEPS PER DEGREE",
     "HOME FIRST - A0 = PART UPRIGHT, +A TURNS ITS -Y FACE UP",
     "WORK ZERO: Y0 Z0 ON THE A CENTERLINE",
+    "A TRAVEL CHECK ASSUMES A WORK OFFSET A0 - ELSE USE A SOFT LIMITS",  // the post cannot see the offset
   ],
   cutNotes: [  // for a program that turns A in a cut
     "A TURNS DURING A CUT: G93 INVERSE TIME, F ON EACH G1, THEN G94",

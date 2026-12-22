@@ -26,11 +26,12 @@ use std::path::Path;
 const POST: &str = include_str!("../../../../assets/posts/fluidnc.cps");
 const FOUR: &str = include_str!("../../../../assets/machines/fluidnc-4axis.mch");
 const TILT_3AXIS: &str = "tilted move - the FluidNC post is 3-axis and has no rotary or RTCP output";
-const NOTES: [&str; 4] = [
+const NOTES: [&str; 5] = [
     "(4TH AXIS OUTPUT NOT VERIFIED ON A MACHINE - AIR CUT FIRST)",
     "(NEEDS AN A AXIS IN THE FLUIDNC CONFIG, WITH ITS STEPS PER DEGREE)",
     "(HOME FIRST - A0 = PART UPRIGHT, +A TURNS ITS -Y FACE UP)",
     "(WORK ZERO: Y0 Z0 ON THE A CENTERLINE)",
+    "(A TRAVEL CHECK ASSUMES A WORK OFFSET A0 - ELSE USE A SOFT LIMITS)",
 ];
 const G93_NOTES: [&str; 2] =
     ["(A TURNS DURING A CUT: G93 INVERSE TIME, F ON EACH G1, THEN G94)", "(THE FLUIDNC VERSION MUST SUPPORT G93)"];
@@ -180,6 +181,17 @@ fn a_cut_counts_a_past_180_inside_a_longer_travel() {
     assert!(inverse_times_hold(&out.program, 600.0) >= 3, "{}", out.program);
 }
 
+/// A section can end on a rapid that turned A, with Z up. The way down to the end of that rapid ends
+/// with its section: the next one goes from the safe height to its own start only.
+#[test]
+fn a_section_that_ends_on_a_turning_rapid_leaves_no_way_down_to_the_next_one() {
+    let last = vec![on(Rapid, 0.0, 30.0, 0.0), on(Feed, 0.0, 20.0, 0.0), on(Rapid, 50.0, 30.0, 40.0)];
+    let out = in_step(&json!({}), &four(), &[section("Wrap", TURNS, last), side("Side", 90.0)].concat());
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    assert!(out.program.contains("G53 G0 Z-1\nG0 A90\nG0 X10 Y-4\nG0 X10 Y-4 Z30\n"), "{}", out.program);
+    assert!(!out.program.contains("X50"), "{}", out.program);
+}
+
 /// The index of a section with no tool record of its own: the turned frame has its own X Y, so they
 /// are stated alone at the safe height there too, never in one move down with Z.
 #[test]
@@ -262,7 +274,7 @@ fn the_header_says_what_the_fourth_axis_needs() {
 fn the_machine_file_says_what_the_configuration_must_have() {
     let v: Value = serde_json::from_str(FOUR).expect("JSON");
     let said = v["general"]["description"].as_str().expect("a description");
-    for part in ["Keep the model name", "steps per DEGREE", "(G93)", "Home before each program", "run an air cut first", "soft_limits", "not verified on a machine"] {
+    for part in ["Keep the model name", "steps per DEGREE", "(G93)", "Home before each program", "run an air cut first", "assumes an A offset of 0", "set soft_limits to true for the a: axis", "keep idle_ms at 255", "not verified on a machine"] {
         assert!(said.contains(part), "{part:?} in {said}");
     }
 }
