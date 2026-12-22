@@ -34,7 +34,7 @@ pub(super) fn seed_facing(c: &Carried) -> OpParams {
         // 0.8 mm nose the moment a user created the op. 0.5 is the
         // handbook rough-facing infeed, and it stands under 2r of
         // every TN row in the catalog.
-        stepdown: 0.5,
+        stepdown: super::FACING_STEPDOWN,
         feed: c.feed,
         plunge_feed: c.plunge,
         picks: crate::path_picks::PathPicks::default(),
