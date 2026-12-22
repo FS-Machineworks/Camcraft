@@ -13,7 +13,7 @@ do it as an optimization, not as a trial.
 
 **Considered and dropped.**
 
-- A new command (`coor next --kind review`). `coor` 0.1.19 has the list and
+- A new command (`coor next --kind review`). `coor` has the list and
   the take (`digest --help-wanted`, agent-swarm#529) and the ready list
   (`digest --riders`, agent-swarm#535). A second command would repeat them.
 - A trial with show-only days. The maintainer decided against it.

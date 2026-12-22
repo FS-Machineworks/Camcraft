@@ -65,7 +65,7 @@ enter the normal review list; otherwise post one comment naming what is
 missing. A draft that reaches a reviewer is still skipped by
 `PR-reviewer.md`.
 
-A free agent with `coor` 0.1.19 or later can take the next review or audit
+A free agent with `coor` 0.1.20 or later can take the next review or audit
 with `coor digest --help-wanted --take` in place of the list below (`coor`
 skill, "Take the next review or audit yourself"; `docs/process/review.md`
 **Audit order**). Each later step of this skill is the same.

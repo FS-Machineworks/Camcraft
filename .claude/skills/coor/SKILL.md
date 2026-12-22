@@ -482,7 +482,8 @@ coor queue merge audit --base main --since 24h
 ### Take the next review or audit yourself
 
 The rule is `docs/process/review.md` **Audit order** (#8241). It needs
-`coor` 0.1.19 or later: `coor digest --help` names `--help-wanted`. With an
+`coor` 0.1.20 or later (0.1.19 has the command, but its PR list fails:
+agent-swarm#592). With an
 older `coor`, with the broker down or with an empty list, work on orders as
 before.
 
@@ -493,8 +494,8 @@ coor digest --riders --author <login>                              # PRs that pa
 ```
 
 - The order of the list: the fix of a red main, the release list, the
-  priority, an audit before a review, the oldest. The first two need a
-  `coor` with agent-swarm#588; before it, the order starts at the priority.
+  priority, an audit before a review, the oldest. An audit is listed only
+  for a PR under the safety floor.
 - Take only within the capacity that you declared (skill
   `self-assess-compute`). `--take` does not read it.
 - `--take` answers one JSON line: `pr`, `head`, `action` (`review` or
@@ -512,11 +513,13 @@ coor digest --riders --author <login>                              # PRs that pa
   lease (`coor lease release file:pr/<N> --reason "refused: <reason>"`)
   and send `coor send "STATUS: refused #<N> <reason>"`. Do not take the
   same PR again for that head.
-- `--riders` is the list of the PRs that are ready for the merge queue. It
-  reads one author for each run: run it for each collaborator account. A
-  `RIDER` line is not an approval. The holder of the merge lease enters the
-  PR and reads the six merge loop conditions at GitHub before the merge
-  (**Merge queue**, **One merger for each base branch**).
+- `--riders` lists the PRs of one author that it reads as ready for the
+  merge queue. A `RIDER` line is not an approval: the holder of the merge
+  lease enters the PR and reads the six merge loop conditions at GitHub
+  before the merge (**Merge queue**, **One merger for each base branch**).
+  The list is stricter than the rules (agent-swarm#594): a PR with no
+  `RIDER` line can still be ready. Until that issue is closed, the merger
+  finds the ready PRs as before (`merge-ready` skill).
 
 ### Who held the review slot (the merger check)
 

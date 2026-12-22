@@ -195,7 +195,7 @@ skill and this layer disagree, this layer is correct.
       releases the lease and sends one `STATUS` line with the PR and the
       reason.
     - An order of a verified sender comes before the list (**Orders over
-      coor**). Without the command (a `coor` before 0.1.19), with the
+      coor**). Without the command (a `coor` before 0.1.20), with the
       broker down or with an empty list, the orders alone apply, as
       before.
   - **Audit marker** (#5369). The first line of an audit is `<!--
