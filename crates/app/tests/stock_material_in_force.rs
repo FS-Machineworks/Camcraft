@@ -320,6 +320,7 @@ fn a_row_speed_edit_stales_the_operation_and_a_feed_typed_for_another_speed_is_r
     h.execute(&w, camcraft_app::commands::ChangeTool::new(&w, "EM", edited).expect("row edit"));
     assert_eq!(status(&w), OpStatus::Stale, "a posted speed that moved reads out of date");
     // The pair the post would write: feed 2000 at the row's speed over the table's chip load.
+    h.execute(&w, GenerateOperation::new(&w, "Face1").expect("regenerate"));
     let weak = Machine { model: "Any".into(), ..Default::default() };
     let c = check_document(&w, &weak).expect("checks");
     assert!(c.problems.iter().any(|p| p.starts_with("Face1: feed 2000 at 1200 rpm") && p.contains("mm/tooth")), "{:?}", c.problems);
