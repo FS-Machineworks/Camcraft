@@ -147,6 +147,9 @@ impl Stock {
         )
     }
 
+    /// The cell side. The pins use it to show that a sliver is narrower
+    /// than one cell. The load stage does not.
+    #[cfg(test)]
     fn cell_size(&self) -> f64 {
         self.h
     }
