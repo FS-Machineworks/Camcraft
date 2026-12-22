@@ -15,7 +15,7 @@ use std::f64::consts::TAU;
 
 use crate::cl::{MoveKind, PathBuilder};
 use crate::entry::Entry3D;
-use crate::entry_arc::{arc_lead_swept, push_vertical_arc, seg_dir};
+use crate::entry_arc::{ArcLead, arc_lead_swept, push_arc_lead, push_vertical_arc, seg_dir};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 
@@ -54,30 +54,52 @@ pub(super) fn wall_arc_top(p: &ContourParams, zs: &[f64], zi: usize, hop_z: f64)
     }
 }
 
-/// The wall-side arc entry (an outside wall, or the ring of a hole in
-/// the section): a circular ramp in the vertical plane of the lead-in's
-/// first move, tangent to it at `(e2, z)`, descending from `z_top`. Its
-/// XY footprint is the straight chord from its start to `e2` (see
-/// `entry_arc`), and that chord is proved on the legal side of the grown
-/// region by `lead_fit`'s room law - the cutter center never enters the
-/// part's tool-radius offset; uncut stock outside the part is fair to
-/// cut.
-///
-/// The approach is the retract-and-re-enter sequence: the tool lifts to
-/// the hop (retract) plane, traverses, drops at rapid only to the top of
-/// the cut, and feeds the rest of the way at the plunge feed (staying
-/// down is the user's keep-down level link, `contour_link`). Nothing is pushed on `Err`: the
-/// caller substitutes and says why.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn wall_arc(
-    b: &mut PathBuilder,
+/// Intermediate depth steps from `lane_top` down to `z_top` in increments
+/// of at most `stepdown`, when `lane_top > z_top + 1e-6`.
+pub(super) fn arc_pre_steps(lane_top: f64, z_top: f64, stepdown: f64) -> Vec<f64> {
+    let mut out = Vec::new();
+    if !(lane_top.is_finite() && z_top.is_finite() && stepdown.is_finite() && stepdown > 0.0) {
+        return out;
+    }
+    let mut cur = lane_top;
+    while cur > z_top + 1e-6 {
+        let next = (cur - stepdown).max(z_top);
+        if next >= cur - 1e-9 {
+            break;
+        }
+        out.push(next);
+        cur = next;
+    }
+    out
+}
+
+/// #8267: standing stock top over an unopened bore-side `Arc` transition.
+pub(super) fn bore_arc_top(
+    p: &ContourParams,
+    opened: Option<(Point2, f64)>,
+    e2: Point2,
+    prev_z: f64,
+    first: bool,
+    rzi: usize,
+    arm: Entry3D,
+) -> Option<f64> {
+    if first || rzi == 0 || arm != Entry3D::Arc {
+        return None;
+    }
+    let top = opened
+        .filter(|(q, _)| dist(*q, e2) <= 1e-6)
+        .map_or_else(|| p.entry_top(), |(_, pz)| pz);
+    (top > prev_z + 1e-6).then_some(top)
+}
+
+/// Fit one wall-side arc entry without mutating the path.
+fn wall_arc_fit(
     eng: &Engage,
     e2: Point2,
     z: f64,
     z_top: f64,
-    hop_z: f64,
     first: Option<&Seg>,
-) -> Result<(), &'static str> {
+) -> Result<ArcLead, &'static str> {
     let p = eng.p;
     let tol = slack(p);
     let holds = |a: Point2, q: Point2| segs_hold(eng.legal, a, &[Seg::Line(vec![q])], tol);
@@ -86,7 +108,13 @@ pub(super) fn wall_arc(
         .ok_or("the first cut has no direction to be tangent to")?;
     let a = &p.links.approach;
     let r = a.arc_nominal(p.tool_diameter);
-    let arc = arc_lead_swept(e2, dir, z_top, z, r, a.arc_sweep_rad(), p.tolerance, holds)?;
+    arc_lead_swept(e2, dir, z_top, z, r, a.arc_sweep_rad(), p.tolerance, holds)
+}
+
+/// Emit one fitted wall-side arc entry onto `b`.
+fn wall_arc_push(b: &mut PathBuilder, eng: &Engage, z_top: f64, hop_z: f64, arc: &ArcLead) {
+    let p = eng.p;
+    let a = &p.links.approach;
     let s = arc.start;
     let cur = b.at();
     let lift = cur.z.max(hop_z);
@@ -116,8 +144,105 @@ pub(super) fn wall_arc(
         }
         b.push(MoveKind::Plunge, Point3::new(s.x, s.y, z_top), Some(p.plunge_feed));
     }
-    push_vertical_arc(b, &arc, a.descent_feed(p.feed), a.plunge(p.plunge_feed));
+    push_vertical_arc(b, arc, a.descent_feed(p.feed), a.plunge(p.plunge_feed));
+}
+
+/// The wall-side arc entry (an outside wall, or the ring of a hole in
+/// the section): a circular ramp in the vertical plane of the lead-in's
+/// first move, tangent to it at `(e2, z)`, descending from `z_top`. Its
+/// XY footprint is the straight chord from its start to `e2` (see
+/// `entry_arc`), and that chord is proved on the legal side of the grown
+/// region by `lead_fit`'s room law - the cutter center never enters the
+/// part's tool-radius offset; uncut stock outside the part is fair to
+/// cut.
+///
+/// #8267: when a lower level enters by `wall_arc` after an upper level
+/// used a different entry (or a different `e2`), the arc lane above
+/// `z_top` is still uncut; pre-step it in increments of `stepdown`
+/// before descending from `z_top` to `z`. Nothing is pushed on `Err`:
+/// the caller substitutes and says why.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn wall_arc_to(
+    b: &mut PathBuilder,
+    eng: &Engage,
+    opened: &mut Option<(Point2, f64)>,
+    e2: Point2,
+    z: f64,
+    z_top: f64,
+    rzi: usize,
+    hop_z: f64,
+    first: Option<&Seg>,
+) -> Result<(), &'static str> {
+    let lane_top = if rzi == 0 {
+        z_top
+    } else {
+        opened
+            .filter(|(q, _)| dist(*q, e2) <= 1e-6)
+            .map_or_else(|| eng.p.entry_top(), |(_, pz)| pz)
+    };
+    let pre = arc_pre_steps(lane_top, z_top, eng.p.stepdown);
+    let mut pairs = Vec::with_capacity(pre.len() + 1);
+    let mut cur = lane_top;
+    for next in pre {
+        pairs.push((cur, next));
+        cur = next;
+    }
+    pairs.push((z_top, z));
+    let mut arcs = Vec::with_capacity(pairs.len());
+    for &(top, bot) in &pairs {
+        arcs.push(wall_arc_fit(eng, e2, bot, top, first)?);
+    }
+    for ((top, _), arc) in pairs.into_iter().zip(arcs) {
+        wall_arc_push(b, eng, top, hop_z, &arc);
+    }
+    *opened = Some((e2, z));
     Ok(())
+}
+
+/// #8267: bore-side `Entry3D::Arc` fit-and-push with optional pre-stepping
+/// when an upper level entered by a different arm and left the arc lane uncut.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn bore_arc_entry(
+    b: &mut PathBuilder,
+    p: &ContourParams,
+    center: &Region,
+    e2: Point2,
+    z: f64,
+    prev_z: f64,
+    tz: f64,
+    zf: f64,
+    mat_top: f64,
+    first_entry: bool,
+    arc_top: Option<f64>,
+    first: Option<&Seg>,
+) -> Result<Point2, &'static str> {
+    let a = &p.links.approach;
+    let dir = first.and_then(|s| seg_dir(e2, s)).ok_or("the first cut has no direction to be tangent to")?;
+    let ok = |s, q| super::slots::chord_clears(center, s, q);
+    let r = a.arc_nominal(p.tool_diameter);
+    let l = arc_lead_swept(e2, dir, zf, z, r, a.arc_sweep_rad(), p.tolerance, ok)?;
+    let mut mids = Vec::new();
+    if !first_entry && prev_z < mat_top - 1e-6
+        && let Some(lane_top) = arc_top
+    {
+        for z_mid in arc_pre_steps(lane_top, prev_z, p.stepdown) {
+            mids.push(arc_lead_swept(e2, dir, zf, z_mid, l.radius, a.arc_sweep_rad(), p.tolerance, ok)?);
+        }
+    }
+    let (fd, pf) = (a.descent_feed(p.feed), a.plunge(p.plunge_feed));
+    for mid in &mids {
+        if mid.top < zf {
+            super::contour_link::guard(b, p, mid.start, mid.top, mat_top, "the arc entry's axial drop");
+        }
+        push_arc_lead(b, mid, tz, zf, fd, pf);
+        let at = b.at();
+        b.push(MoveKind::Rapid, Point3::new(at.x, at.y, tz), None);
+    }
+    if l.top < zf {
+        super::contour_link::guard(b, p, l.start, l.top, mat_top, "the arc entry's axial drop");
+    }
+    push_arc_lead(b, &l, tz, zf, fd, pf);
+    Ok(l.start)
 }
 
 /// One window's leads, `plan_leads`' answer - unless the window is a

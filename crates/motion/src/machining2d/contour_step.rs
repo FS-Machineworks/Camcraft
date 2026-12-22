@@ -55,6 +55,9 @@ pub(super) struct Step {
     /// ring's first (`contour_peck::uncut_floor`); the dive pecks where it
     /// would go more than one stepdown below the floor under the disc.
     pub uncut: Option<f64>,
+    /// #8267: when an Arc level transition meets an unopened arc lane on
+    /// the bore side, the standing stock top above `prev_z`.
+    pub arc_top: Option<f64>,
 }
 
 /// [`Step::opened`] for the descent of level `rzi` by `arm` (#2004): an
@@ -88,7 +91,15 @@ fn word(arm: Entry3D) -> &'static str {
 
 /// Lift by the level link (never on the first entry - the tool already
 /// stands at clearance) and descend onto `(e2, z)`.
-pub(super) fn engage_level(b: &mut PathBuilder, eng: &Engage, s: &Step, lead: &[Seg], walk: &[Seg], said: &mut Said) -> Option<Point2> {
+pub(super) fn engage_level(
+    b: &mut PathBuilder,
+    eng: &Engage,
+    s: &Step,
+    lead: &[Seg],
+    walk: &[Seg],
+    said: &mut Said,
+    arc_opened: &mut Option<(Point2, f64)>,
+) -> Option<Point2> {
     let p = eng.p;
     // The level link's plane. Keep down reaches here only where the
     // stay-down descent could not be planned (a new ring, a tab, a ring
@@ -135,8 +146,8 @@ pub(super) fn engage_level(b: &mut PathBuilder, eng: &Engage, s: &Step, lead: &[
         // never dwells on the finished wall. A transition's helix pitch
         // rides along; the first entry keeps the entry's own law.
         let pitch = if s.first { 0.0 } else { p.links.helix_pitch };
-        let bs = BoreStep { arm: s.arm, pitch, e2, z, prev_z: s.prev_z, tz, first: s.first, opened: s.opened };
-        bore_entry(b, eng, &bs, lead, walk)
+        let bs = BoreStep { arm: s.arm, pitch, e2, z, prev_z: s.prev_z, tz, first: s.first, opened: s.opened, arc_top: s.arc_top };
+        bore_entry(b, eng, &bs, lead, walk, arc_opened)
     } else {
         // The wall side (explicit Outside, and every direct Auto): the
         // grown region holds the part's own interior, so a dive_room or a
