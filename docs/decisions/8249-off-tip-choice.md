@@ -38,9 +38,11 @@ makes it clear what is happening."
    it back, bit for bit. The memory is dropped when the page shows another
    operation, or when the values change from outside the page (an undo,
    an MCP edit), so it never restores into the wrong operation or over a
-   newer value. A value taken out by the other method's value is not
-   brought back by a pick (that would set both, or change the program from
-   the drop-down); the user types it again.
+   newer value. A value taken out by the other method's value comes back
+   only through Off: picking its method while the other method holds a
+   value writes nothing (that would set both, or change the program from
+   the drop-down); after Off, picking it brings it back like any value Off
+   took out.
    - Dropped: storing the aside values in the project (a new field for a
      UI convenience; old files would differ).
 5. **Max tilt belongs to Tilt.** In Rotary Flow `max_tilt_deg` reaches the
@@ -48,7 +50,7 @@ makes it clear what is happening."
    clamp a lead or side tilt (`tilt::command_axis` folds the leaned axis
    onto the cone; `command_axis_about` clamps the lead). Rotary Flow has no
    shank avoidance cone. The probe
-   `off_tip_page::off_tip_nc::max_tilt_changes_no_program_without_a_tilt`
+   `tests::off_tip_page::off_tip_nc::max_tilt_changes_no_program_without_a_tilt`
    posts the same program for a max tilt of 5 and 90 with no tilt and with
    a shift, and a different one with a lead. So it shows under Tilt only.
 6. **Both set** (an old project, MCP): the drop-down reads "Both set - fix",
@@ -60,7 +62,8 @@ makes it clear what is happening."
    hover and a line under the choice say why (no tool tilt on this kind
    yet; a stated lead or side tilt is refused at generate). A project that states one reads Tilt,
    with the reason line and the rows to clear it. There is no Max tilt row
-   there (the field is not used by this kind's page).
+   there (the field is not used by this kind's page). Its both-set line names the
+   one method it can keep (Shift).
 8. **The machine line for Tilt** follows `rotary_flow_lean::gate`: two
    rotaries hold the free lean; one table rotary turns the tool by the lead
    about it and refuses a side tilt; a spindle C refuses any tilt. The Shift

@@ -238,6 +238,12 @@ fn a_lead_typed_under_tilt_takes_the_shift_out_of_the_draft() {
     choose(&mut h, Method::Shift);
     assert_eq!(draft(&h), (8.0, 0.0, 0.0), "back to Shift: the lead holds until a shift is set");
     assert!(shows(&h, TILT_STAYS));
+    // The shift the lead took out is still kept after that frame: Off,
+    // then Shift, brings it back (the memory outlives the settle).
+    choose(&mut h, Method::Off);
+    assert_eq!(draft(&h), (0.0, 0.0, 0.0));
+    choose(&mut h, Method::Shift);
+    assert_eq!(draft(&h), (0.0, 0.0, 1.5), "the shift set aside by the lead comes back after Off");
 }
 
 #[test]
@@ -276,6 +282,17 @@ fn the_memory_of_one_operation_never_restores_into_another() {
     choose(&mut h, Method::Off);
     choose(&mut h, Method::Shift);
     assert_eq!(draft(&h).2, 0.0, "the shift kept before the outside edit is gone");
+    // The same when the outside edit changes only the shift.
+    let mut h = page(flow_with(5.0, 0.0, 0.0));
+    h.run();
+    choose(&mut h, Method::Off);
+    if let OpParams::RotaryFlow { lateral_shift, .. } = &mut h.state_mut().op_ui.params {
+        *lateral_shift = 0.75;
+    }
+    h.run_steps(2);
+    choose(&mut h, Method::Off);
+    choose(&mut h, Method::Tilt);
+    assert_eq!(draft(&h), (0.0, 0.0, 0.0), "the tilt kept before the outside shift edit is gone");
 }
 
 #[test]

@@ -308,7 +308,7 @@ fn a_stated_lead_shows_the_lead_and_lag_rows() {
 /// reason; Shift opens the Lateral shift row and writes nothing.
 #[test]
 fn the_guided_choice_holds_tilt_off_and_shift_opens_its_row() {
-    use super::super::off_tip::{GUIDED_NO_TILT, Method, ROW, SHIFT_LINE};
+    use super::super::off_tip::{BOTH_LINE, GUIDED_BOTH_LINE, GUIDED_NO_TILT, Method, ROW, SHIFT_LINE};
     use egui_kittest::kittest::NodeT;
     let mut h = page(opened_guided());
     h.run();
@@ -321,6 +321,14 @@ fn the_guided_choice_holds_tilt_off_and_shift_opens_its_row() {
     h.run_steps(2);
     let tilt = h.get_by_label(Method::Tilt.words());
     assert!(tilt.accesskit_node().is_disabled(), "Tilt cannot be picked on Rotary Guided");
+    // Its hover says why too (the line under the choice is one copy).
+    let count = |h: &Harness<'static, State>| painted_texts(h).iter().filter(|t| t.contains(GUIDED_NO_TILT)).count();
+    assert_eq!(count(&h), 1, "the line only, before the hover");
+    h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
+    let at = tilt.rect().center();
+    h.hover_at(at);
+    h.run_steps(3);
+    assert_eq!(count(&h), 2, "the disabled Tilt's hover names the reason");
     h.get_by_label(Method::Shift.words()).click();
     h.run_steps(3);
     h.get_by_role_and_label(Role::Label, "Lateral shift");
@@ -337,6 +345,15 @@ fn the_guided_choice_holds_tilt_off_and_shift_opens_its_row() {
     assert_eq!(shown(&h), Method::Tilt.words());
     assert!(h.query_by_label_contains(GUIDED_NO_TILT).is_some(), "the reason line");
     assert!(h.query_by_label("Max tilt").is_none(), "no max tilt on this kind");
+    // Both stated: the line names the one method Guided can keep.
+    let mut state = opened_guided();
+    if let OpParams::RotaryGuided { lead_deg, lateral_shift, .. } = &mut state.op_ui.params {
+        (*lead_deg, *lateral_shift) = (5.0, 1.0);
+    }
+    let mut h = page(state);
+    h.run();
+    assert!(h.query_by_label_contains(GUIDED_BOTH_LINE).is_some(), "Guided's both line");
+    assert!(h.query_by_label_contains(BOTH_LINE).is_none(), "not Flow's");
 }
 
 /// #6463 evidence for the PR body: the properties panel on the Geometry

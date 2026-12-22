@@ -37,6 +37,8 @@ pub(crate) const OFF_LINE: &str = "Off: the tool cuts on its centre line, over t
 pub(crate) const TILT_LINE: &str = "Tilt: the tool leans by the angles below. 5-axis: both rotaries move. 4-axis table: the lead turns about the rotary, a side tilt is refused. Mill-turn spindle C: refused";
 pub(crate) const SHIFT_LINE: &str = "Shift: the tool stays upright and moves the value below off the part's axis, so the ball's side cuts. Needs a stated rotation axis";
 pub(crate) const BOTH_LINE: &str = "a tilt and a shift are both set (a project from before they excluded each other): generate refuses this - set one of them to 0, or pick above the method to keep";
+/// Rotary Guided's both-set line: only Shift can be picked there.
+pub(crate) const GUIDED_BOTH_LINE: &str = "a tilt and a shift are both set: generate refuses this - set the lead and side tilt to 0, or pick Shift above to keep the shift";
 /// Under Tilt while a shift is still stored (and the other way round).
 pub(crate) const SHIFT_STAYS: &str = "the lateral shift stays in the program until you set a tool lead or side tilt angle here; then it is set aside";
 pub(crate) const TILT_STAYS: &str = "the tool lead and side tilt stay in the program until you set a lateral shift here; then they are set aside";
@@ -275,6 +277,7 @@ pub(super) fn rows(ui: &mut Ui, u: Unit, id: &str, r: Rows<'_>, tilt_reason: Opt
         Method::Off => OFF_LINE,
         Method::Tilt => tilt_reason.unwrap_or(TILT_LINE),
         Method::Shift => SHIFT_LINE,
+        Method::Both if tilt_reason.is_some() => GUIDED_BOTH_LINE,
         Method::Both => BOTH_LINE,
     };
     consequence(ui, line);
