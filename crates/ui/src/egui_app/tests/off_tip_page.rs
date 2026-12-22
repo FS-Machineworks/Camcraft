@@ -111,34 +111,32 @@ fn switching_the_method_writes_nothing_until_a_value_is_set() {
     let (mut vals, mut a) = (v(0.0, 0.0, 1.5), Aside::default());
     pick(Method::Tilt, &mut vals, &mut a);
     assert_eq!((vals, a.pick), (v(0.0, 0.0, 1.5), Some(Method::Tilt)), "the pick writes nothing");
-    let before = vals;
     vals.lead = 7.0;
-    settle(Method::Tilt, before, &mut vals, &mut a);
+    settle(Method::Tilt, &mut vals, &mut a);
     assert_eq!((vals, a.shift), (v(7.0, 0.0, 0.0), Some(1.5)), "the lead takes the shift out");
     // Tilt -> Shift, the same way round.
     let (mut vals, mut a) = (v(4.0, -2.0, 0.0), Aside::default());
     pick(Method::Shift, &mut vals, &mut a);
     assert_eq!(vals, v(4.0, -2.0, 0.0), "the pick writes nothing");
-    let before = vals;
     vals.shift = 0.8;
-    settle(Method::Shift, before, &mut vals, &mut a);
+    settle(Method::Shift, &mut vals, &mut a);
     assert_eq!((vals, a.tilt), (v(0.0, 0.0, 0.8), Some((4.0, -2.0))), "the shift takes the tilt out");
 }
 
 #[test]
-fn settle_moves_nothing_unless_a_value_of_the_shown_method_was_set() {
+fn settle_moves_nothing_unless_both_methods_hold_a_value() {
     let a0 = Aside::default();
-    for (shown_as, before, after) in [
-        (Method::Tilt, v(0.0, 0.0, 1.0), v(0.0, 0.0, 1.0)), // nothing typed
-        (Method::Tilt, v(3.0, 0.0, 1.0), v(0.0, 0.0, 1.0)), // a lead set back to 0
-        (Method::Shift, v(3.0, 0.0, 0.0), v(3.0, 0.0, 0.0)),
-        (Method::Shift, v(3.0, 0.0, 1.0), v(3.0, 0.0, 0.0)), // a shift set back to 0
-        (Method::Both, v(3.0, 0.0, 1.0), v(4.0, 0.0, 1.0)), // the fix is the user's
-        (Method::Tilt, v(3.0, 0.0, 0.0), v(4.0, 0.0, 0.0)), // nothing to take out
+    for (shown_as, vals) in [
+        (Method::Tilt, v(0.0, 0.0, 1.0)), // the open pick, nothing typed yet
+        (Method::Tilt, v(3.0, 0.0, 0.0)), // nothing to take out
+        (Method::Shift, v(3.0, 0.0, 0.0)),
+        (Method::Shift, v(0.0, 0.0, 1.0)),
+        (Method::Off, v(3.0, 0.0, 1.0)),
+        (Method::Both, v(3.0, 0.0, 1.0)), // the fix is the user's
     ] {
-        let (mut vals, mut a) = (after, a0.clone());
-        settle(shown_as, before, &mut vals, &mut a);
-        assert_eq!((vals, &a), (after, &a0), "{shown_as:?} {before:?} -> {after:?}");
+        let (mut after, mut a) = (vals, a0.clone());
+        settle(shown_as, &mut after, &mut a);
+        assert_eq!((after, &a), (vals, &a0), "{shown_as:?} {vals:?}");
     }
 }
 

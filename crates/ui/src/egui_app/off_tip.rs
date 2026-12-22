@@ -159,16 +159,16 @@ pub(crate) fn pick(to: Method, v: &mut Values, a: &mut Aside) {
 
 /// After the rows: a value the user set in the shown method takes the
 /// other method out of the program (kept aside), so the two are never
-/// stored together by the page.
-pub(crate) fn settle(shown: Method, before: Values, v: &mut Values, a: &mut Aside) {
-    let tilt_set = (v.lead, v.lag) != (before.lead, before.lag) && v.tilted();
-    let shift_set = v.shift != before.shift && v.shifted();
+/// stored together by the page. Shown Tilt with a shift stored is only
+/// an open pick (a stored tilt with it reads Both), so a tilt here is
+/// one the user just set; the same for Shift.
+pub(crate) fn settle(shown: Method, v: &mut Values, a: &mut Aside) {
     match shown {
-        Method::Tilt if tilt_set && v.shifted() => {
+        Method::Tilt if v.tilted() && v.shifted() => {
             a.shift = Some(v.shift);
             v.shift = 0.0;
         }
-        Method::Shift if shift_set && v.tilted() => {
+        Method::Shift if v.shifted() && v.tilted() => {
             a.tilt = Some((v.lead, v.lag));
             (v.lead, v.lag) = (0.0, 0.0);
         }
@@ -204,7 +204,8 @@ fn keep(ui: &Ui, v: Values, aside: Aside) {
 }
 
 /// The drop-down row. `tilt_reason` disables Tilt with its reason
-/// (Rotary Guided). Returns the method picked, if one was.
+/// (Rotary Guided). Returns the method picked, if one was (picking the
+/// shown one again changes nothing: [`pick`] writes only from Off or Both).
 fn choice_row(ui: &mut Ui, id: &str, now: Method, tilt_reason: Option<&str>) -> Option<Method> {
     let mut picked = None;
     prop_row(ui, ROW, |ui| {
@@ -223,7 +224,7 @@ fn choice_row(ui: &mut Ui, id: &str, now: Method, tilt_reason: Option<&str>) -> 
         });
         super::layout::name_by_row(ui, r)
     });
-    picked.filter(|m| *m != now)
+    picked
 }
 
 /// The lead and side tilt rows (and Rotary Flow's max tilt).
@@ -281,14 +282,13 @@ pub(super) fn rows(ui: &mut Ui, u: Unit, id: &str, r: Rows<'_>, tilt_reason: Opt
         Method::Off if aside.tilt.is_some() || aside.shift.is_some() => consequence(ui, KEPT),
         _ => {}
     }
-    let before = v;
     if tilt_on {
         tilt_rows(ui, &mut v.lead, &mut v.lag, max_tilt);
     }
     if shift_on {
         shift_row(ui, u, &mut v.shift);
     }
-    settle(now, before, &mut v, &mut aside);
+    settle(now, &mut v, &mut aside);
     (*lead, *lag, *shift) = (v.lead, v.lag, v.shift);
     keep(ui, v, aside);
 }
