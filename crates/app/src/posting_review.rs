@@ -2,10 +2,28 @@
 
 use flecs_ecs::prelude::*;
 
+use super::GateProblemKind;
 use crate::model;
 
-/// Review refusal for an operation saved with parameters that need repair.
+/// #8206: an operation that names a setup which is not in the document. It
+/// has no work offset and no stock, so its moves would post in the frame of
+/// nothing. A project file can hold one, and a file older than v54 opens
+/// with it on purpose (#342), so the post holds it. The name is quoted: the
+/// reason stays one line. No name is the first setup, never missing.
+pub(crate) fn missing_setup_problem(world: &World, key: &str, entity: &Entity) -> Option<String> {
+    let setup = model::operation_of(world, entity)?.setup?;
+    (!crate::setup::exists(world, &setup))
+        .then(|| format!("{key}: its setup {setup:?} is not in this document - move the operation to a setup that is"))
+}
+
+/// What the program walk (`posting::gated_ops`) refuses an operation for
+/// before it reads the path: its missing setup, then its review notes.
 pub(crate) fn review_problem_of(world: &World, key: &str, entity: &Entity) -> Option<String> {
+    missing_setup_problem(world, key, entity).or_else(|| migration_problem(world, key, entity))
+}
+
+/// Review refusal for an operation saved with parameters that need repair.
+fn migration_problem(world: &World, key: &str, entity: &Entity) -> Option<String> {
     if let Some(op) = model::operation_of(world, entity) {
         if let Some(why) = op.params.face_floor_stock_refusal() {
             return Some(format!("{key}: {why}"));
@@ -48,11 +66,18 @@ pub(crate) fn is_experimental(world: &World, entity: &Entity) -> bool {
     .unwrap_or(false)
 }
 
-/// Every unsuppressed operation still carrying migration `needs_review` notes (#1517).
-pub(super) fn review_problems(world: &World) -> Vec<String> {
+/// The gate's problems of single operations of the program, each with its
+/// kind: a missing setup (#8206), then migration `needs_review` notes (#1517).
+pub(super) fn review_problems(world: &World) -> Vec<(GateProblemKind, String)> {
     crate::active_program::active(world)
         .into_iter()
-        .filter_map(|(name, e)| review_problem_of(world, &name, &e).or_else(|| experimental_problem(world, &name, &e)))
+        .filter_map(|(name, e)| {
+            let missing = missing_setup_problem(world, &name, &e).map(|why| (GateProblemKind::MissingSetup, why));
+            missing.or_else(|| {
+                let why = migration_problem(world, &name, &e).or_else(|| experimental_problem(world, &name, &e))?;
+                Some((GateProblemKind::MigrationReview, why))
+            })
+        })
         .collect()
 }
 

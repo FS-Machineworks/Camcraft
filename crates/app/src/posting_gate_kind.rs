@@ -15,6 +15,8 @@ use serde_json::{json, Value};
 pub enum GateProblemKind {
     /// #864: a model imported too coarsely to verify against.
     ModelFidelity,
+    /// #8206: an operation of a setup that is not in the document.
+    MissingSetup,
     /// #1517: an operation that still carries migration review notes.
     MigrationReview,
     /// The waterjet clause.
@@ -75,8 +77,8 @@ pub enum GateProblemKind {
 
 impl GateProblemKind {
     /// Every kind, in the order of the gate's clauses.
-    pub const ALL: [Self; 29] = [
-        Self::ModelFidelity, Self::MigrationReview, Self::Waterjet, Self::StockSim, Self::Plasma,
+    pub const ALL: [Self; 30] = [
+        Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::StockSim, Self::Plasma,
         Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
         Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
         Self::CarriedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
@@ -90,6 +92,7 @@ impl GateProblemKind {
     pub fn name(self) -> &'static str {
         match self {
             Self::ModelFidelity => "model_fidelity",
+            Self::MissingSetup => "missing_setup",
             Self::MigrationReview => "migration_review",
             Self::Waterjet => "waterjet",
             Self::StockSim => "stock_sim",

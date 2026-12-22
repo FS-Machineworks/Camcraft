@@ -35,7 +35,7 @@ use std::path::Path;
 pub mod agie;
 #[path = "posting_review.rs"]
 mod review;
-pub(crate) use review::{is_experimental, review_problem_of};
+pub(crate) use review::{is_experimental, missing_setup_problem, review_problem_of};
 use review::review_problems;
 #[path = "posting_aliases.rs"]
 pub mod aliases;
@@ -875,7 +875,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // below then refuses to judge it too, so no gouge verdict is read off
     // a mesh that cannot carry one.
     gate.add(K::ModelFidelity, crate::model_fidelity::gate_problems(world));
-    gate.add(K::MigrationReview, review_problems(world));
+    review_problems(world).into_iter().for_each(|(kind, p)| gate.add(kind, [p]));
     gate.add(K::Waterjet, waterjet::problems(world));
 
     let mut sim_problems = Vec::new();
