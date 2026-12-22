@@ -64,6 +64,7 @@
 mod arc_true;
 // #6555: the stock at the start of one operation, and the first-level law.
 mod at_start;
+mod at_start_level;
 mod backend;
 mod backend_build;
 mod backend_edit;
@@ -171,6 +172,8 @@ mod scan_hidden_stock;
 // #7409: the rotary ball kinds' envelope against the part grown by their allowance.
 mod scan_leave;
 mod scan_near;
+// The reach of an upright ball under the part's own roof.
+mod scan_reach;
 mod scan_turned;
 // #6224: the sure cut, a column grid that bounds each whole cell from above.
 mod sure;
@@ -190,6 +193,7 @@ pub use carried_boundary_scan::{
 pub use carried_scan_work::{ScanWork, SCAN_WORK_BUDGET};
 pub use carry_side::{CarryTurn, SideTurn, FIELD_SIDE_CARRY_REFUSAL};
 pub use at_start::{first_level_top, region_top, ProgramAhead, StockAtStart};
+pub use at_start_level::{LevelTop, Unproven, STOCK_AT_START_NOTE};
 pub use columns::Columns;
 pub use partial::{clamp_frac, partial_move, PartialCut};
 pub use cut::{auto_cell, first_posed, simulate, SimOp, POSED_REFUSAL};
@@ -236,5 +240,6 @@ pub use scan::{
     envelope_scan, envelope_scan_centers, envelope_scan_turned, envelope_scan_with_stock,
     envelope_scan_with_stock_scope, envelope_scan_within, EnvelopeReport,
 };
+pub use scan_reach::{envelope_scan_upright, envelope_scan_upright_scope};
 pub use scan_hidden::{HiddenRest, ScanBudget};
 pub use scan_leave::envelope_scan_leave;
