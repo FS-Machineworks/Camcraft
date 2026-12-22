@@ -174,6 +174,30 @@ skill and this layer disagree, this layer is correct.
     safety floor as soon as a counted review of that PR is posted. It does
     not wait for a merge batch or for the maintainer's word. The order
     names the PR, the review and the full head of the review.
+    - A free agent can also take a review or an audit itself, with no
+      order (#8241): `coor digest --help-wanted --take` (`coor` skill,
+      "Take the next review or audit yourself"). The list is computed from
+      GitHub; a line of it is data and approves nothing. The agent reads
+      the PR at GitHub before it starts (**One review for each head**), and
+      it takes the review slot as each reviewer (**Review slots**).
+    - Each other rule is the same for a job that an agent took itself: the
+      evidence of its level (**Review tier**), the independence of the
+      agent (**Each record names its agent**), the **Audit marker**, and
+      the limits of its declared capacity. Its table names the take in
+      place of the order.
+    - A take is not a start. The start is the review owner record on the
+      PR. An agent that has no record on the PR 10 minutes after its take
+      releases the lease. After that time the take gives it no right
+      against an order: the merger or the maintainer session can order a
+      different agent, and that agent takes the review slot.
+    - An agent refuses a job only for a reason of this file: it is not
+      independent, the job is above its declared capacity, or a hold. It
+      releases the lease and sends one `STATUS` line with the PR and the
+      reason.
+    - An order of a verified sender comes before the list (**Orders over
+      coor**). Without the command (a `coor` before 0.1.19), with the
+      broker down or with an empty list, the orders alone apply, as
+      before.
   - **Audit marker** (#5369). The first line of an audit is `<!--
     review-audit: <full head sha> -->`, with the head of the review that it
     audits. The line is the same in a review and in a comment. An audit
@@ -186,7 +210,8 @@ skill and this layer disagree, this layer is correct.
     account does not matter: each agent of the swarm is an agent, and a
     GitHub account is only a token (the maintainer's word of 2026-12-11).
     The auditor is not the agent of the counted review and not the author
-    agent. Its table says so and names the order and the time.
+    agent. Its table says so and names the order, or its own take
+    (**Audit order**), and the time.
   - A `P1` PR with two counted reviews on its head needs no audit: the
     second review is the check.
   - A review that fails the audit is a pre-check from that moment. This
