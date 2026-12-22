@@ -2,8 +2,8 @@
 
 **Decided.** Under DEBUGGING V2 PATHS, 2D Contour plans the outside of the
 picked walls (Outside, and Auto that the picks read as Outside), climb only.
-Conventional milling stays refused by name, and so does cutter compensation
-on an outside contour: both stay open on #7775.
+Cutter compensation on an outside contour stays refused by name. Conventional
+milling followed in the second part (`7775-v2-contour-conventional.md`).
 
 - **Kernel, the finish stage.** The laps are the wall loops of the
   cutter-centre area, never a loop on the stock outline

@@ -146,6 +146,29 @@ fn a_roughed_round_part_gets_a_clockwise_lap_round_it_on_each_level() {
     }
 }
 
+/// #7775: conventional milling laps the wall the other way round: inside
+/// the pocket clockwise, round the part counter-clockwise; no gouge.
+#[test]
+fn a_conventional_contour_laps_each_wall_the_other_way_round() {
+    let walls = walls();
+    let turn_at = |path: &Toolpath, ring_r: f64| -> f64 {
+        let pts = cut_points(path, -5.0);
+        let lap: Vec<&Point2> = pts.iter().filter(|p| (p.x.hypot(p.y) - ring_r).abs() <= 0.01).collect();
+        lap.windows(2).map(|w| w[0].x * w[1].y - w[0].y * w[1].x).sum()
+    };
+    let cp = ContourParams { climb: false, ..params() };
+    let path = contour_v2(&cp, inside(&walls, &[roughing(0.2, -5.0)])).expect("conventional inside");
+    assert!(cut_points(&path, -5.0).iter().all(|p| p.x.hypot(p.y) <= R_WALL - R_TOOL + 0.005), "no gouge");
+    assert!(turn_at(&path, R_WALL - R_TOOL) < 0.0, "clockwise inside the pocket");
+
+    let cp = ContourParams { climb: false, stepdown: 5.0, side: Side::Outside, ..params() };
+    let stock = Region::new(vec![Loop::new([(-40.0, -40.0), (40.0, -40.0), (40.0, 40.0), (-40.0, 40.0)].map(|(x, y)| Point2::new(x, y)).to_vec()).expect("loop")]).expect("stock");
+    let rough = WallPass { moves: [R_WALL + R_TOOL + 0.2, 28.0, 33.0, 38.0].iter().flat_map(|&r| ring(r, -5.0, N + 1)).collect(), leave: 0.2 };
+    let path = contour_v2(&cp, ContourJob { walls: &walls, stock: Some(&stock), passes: &[rough] }).expect("conventional round");
+    assert!(cut_points(&path, -5.0).iter().all(|p| p.x.hypot(p.y) >= R_WALL + R_TOOL - 0.005), "no gouge");
+    assert!(turn_at(&path, R_WALL + R_TOOL) > 0.0, "counter-clockwise round the part");
+}
+
 #[test]
 fn a_wall_that_no_earlier_pass_cleared_is_refused() {
     let cp = params();
@@ -169,7 +192,8 @@ fn each_option_that_v2_does_not_honour_is_refused_by_name() {
     let approach = |a: Approach| links(Links { approach: a, ..Links::PLANAR });
     let cases = [
         (ContourParams { side: Side::Outside, ..approach(Approach { compensation: crate::approach::Compensation::Control, ..Approach::DEFAULT }) }, "compensation on an outside contour"),
-        (ContourParams { climb: false, ..base.clone() }, "conventional"),
+        (ContourParams { side: Side::Outside, ..approach(Approach { compensation: crate::approach::Compensation::Wear, ..Approach::DEFAULT }) }, "compensation on an outside contour"),
+        (ContourParams { climb: false, ..approach(Approach { compensation: crate::approach::Compensation::Control, ..Approach::DEFAULT }) }, "compensation with conventional"),
         (ContourParams { stock_to_leave: 0.1, ..base.clone() }, "stock to leave"),
         (ContourParams { tab_count: 2, ..base.clone() }, "tabs"),
         (ContourParams { entry: Entry3D::Ramp, ..base.clone() }, "a ramp entry"),

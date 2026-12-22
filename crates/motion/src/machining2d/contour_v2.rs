@@ -12,6 +12,7 @@ use crate::geometry::Point3;
 use crate::links::Links;
 use camcraft_pathkernel::finish::{FINISH_SWEPT_NOT_CUT, FINISH_UNCLEARED, LeadIn, LeadKind};
 use camcraft_pathkernel::fit::FitArc;
+use camcraft_pathkernel::order::Direction;
 use camcraft_pathkernel::recipe_contour::{ContourCleared, ContourLeads, ContourPlan, ContourRecipe, contour_recipe};
 use camcraft_pathkernel::{Bounds, MaterialSide, PlannerEngine, Selection, ToolShape, Verdict, WorkPlane};
 
@@ -79,8 +80,10 @@ fn supported(cp: &ContourParams) -> Result<comp::LapLead, GenError> {
     if *side != Side::Inside && super::contour_comp::wanted(cp) {
         return Err(refuse("does not plan cutter compensation on an outside contour yet: choose In computer"));
     }
-    if !*climb {
-        return Err(refuse("does not plan conventional milling yet"));
+    // #7775: conventional runs each lap the other way; the V2 span of the
+    // control's compensation is proved for climb only.
+    if !*climb && super::contour_comp::wanted(cp) {
+        return Err(refuse("does not plan cutter compensation with conventional milling yet: choose In computer"));
     }
     if *stock_to_leave != 0.0 {
         return Err(refuse("does not plan stock to leave yet: set it to 0"));
@@ -262,6 +265,7 @@ fn level(cp: &ContourParams, selection: &Selection, job: ContourJob<'_>, lead: c
         plane: geometry(WorkPlane::setup_xy(0.0))?,
         tool,
         side: if inside { MaterialSide::Inside } else { MaterialSide::Outside },
+        direction: if cp.climb { Direction::Climb } else { Direction::Conventional },
         leave,
         tol: cp.tolerance,
         cleared: ContourCleared { cuts: &cuts, swept: &swept, places: &[] },
