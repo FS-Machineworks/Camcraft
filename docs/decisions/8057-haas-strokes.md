@@ -18,6 +18,13 @@ published-specification check now holds them to the table. A new test in
 than the slide is refused in one set-up, and a span of the slide's length is
 not.
 
+The nine rows of the three files in
+`crates/app/tests/machine/shipped_checks_table.rs` move as a stated stroke
+moves them, the same way as the `haas-vf2ss` rows: each probe now carries the
+span note, and the `over` probe (stroke + 0.0001 mm about the centre) is
+refused by the span check ("the program spans .. mm in X, the slide is .. mm
+long") where it was refused by the position check before.
+
 **Why.** The files stated no stroke, so the span check of #5767 did not judge
 these machines: a program that spans more than a slide in one set-up passed
 when each end was inside `-L..L`. The published table of #7285 (third slice,
