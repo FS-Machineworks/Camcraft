@@ -256,7 +256,16 @@ fn list_the_shipped_milling_tools_that_exceed_the_chip_table() {
 fn a_pair_up_to_twice_the_table_warns_and_posts_and_a_pair_over_twice_it_is_refused() {
     use camcraft_app::chip_pair;
     // The shipped EM-0400-2FL at the seed feed 1200 and its own 12000 rpm in aluminium: x1.5.
-    let (w, mut h) = doc_with("EM", catalog_tool("EM-0400-2FL"), "Face", "Face1");
+    let w = new_world();
+    let mut h = History::default();
+    h.execute(&w, AddTool::new(&w, "EM", catalog_tool("EM-0400-2FL")).expect("tool"));
+    h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+    let face = OpParams::Face {
+        floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None, stepover: 3.0,
+        clearance_z: Height::fixed(25.0), cut_z: Height::fixed(19.5), top_z: Some(Height::fixed(20.0)), stepdown: Some(0.5),
+        feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default(),
+    };
+    h.execute(&w, CreateOperation::new(&w, "Face1", "EM", SrcRef::Stock, face).expect("face"));
     h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::Aluminium6061)).expect("alu document"));
     h.execute(&w, GenerateOperation::new(&w, "Face1").expect("generate"));
     let warned = chip_pair::warnings(&w);
