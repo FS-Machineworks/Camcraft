@@ -280,3 +280,22 @@ fn a_hole_stays_open_through_a_tilt_and_a_quarter_turn_home() {
         assert!(top(x, y) >= 10.0 - 1e-6, "the block lost material at ({x}, {y}): top {}", top(x, y));
     }
 }
+
+/// The exact read stands on the stock box turned through all eight of its
+/// corners: under a compound turn (25 degrees about X, then 10 about Y)
+/// the new height axis leans on all three old axes, and the read's stock
+/// top is the highest turned corner.
+#[test]
+fn the_turned_box_takes_all_eight_corners() {
+    let body = cut_block([0.0, 0.0], [20.0, 12.0, 10.0], 0.5, &[(&[feed((10.0, 6.0, 12.0), (10.0, 6.0, 8.0))], 2.0)]);
+    let (sy, cy) = 10f64.to_radians().sin_cos();
+    let y = [[cy, 0.0, sy], [0.0, 1.0, 0.0], [-sy, 0.0, cy]];
+    let x = about_x(25f64.to_radians());
+    let r: [[f64; 3]; 3] = [0, 1, 2].map(|i| [0, 1, 2].map(|j| (0..3).map(|k| y[i][k] * x[k][j]).sum()));
+    let turn = tilt(r, [3.0, -2.0, 1.5]);
+    let out = body.carry_tilted(&turn).expect("exact read");
+    let top = (0..8)
+        .map(|i| turn.apply(Point3::new([0.0, 20.0][i & 1], [0.0, 12.0][(i >> 1) & 1], [0.0, 10.0][(i >> 2) & 1])).z)
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert!((out.dex.stock_z - top).abs() < 1e-9, "the read's stock top {} against the turned box's {top}", out.dex.stock_z);
+}
