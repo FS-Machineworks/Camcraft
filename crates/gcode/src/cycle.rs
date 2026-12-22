@@ -188,13 +188,6 @@ fn resolve_dwell(input: CycleBlockInput, prev: Option<ActiveCycle>) -> Result<f6
     }
 }
 
-/// #5365: the tap hand and the spindle direction must agree. `G84` taps right-hand with the
-/// spindle turning clockwise (`M3`) and `G74` taps left-hand with it turning counter-clockwise
-/// (`M4`); the other pairing turns the tap against the thread the block asks for, which the
-/// control runs without an alarm (Haas Mill NGC Operator's Manual 2025, Tapping Cycles p. 224
-/// and G74 p. 371). The refusal is named and visible: `G74` under `M3` or `G84` under `M4` never
-/// passes. A spindle that no word of the program has started (`M5`, or no spindle word yet)
-/// states no direction that the cycle could contradict, so it is not refused here.
 /// The spindle direction that a tapping cycle cuts its thread with; `None` for each other cycle.
 fn tap_spindle(kind: CycleType) -> Option<SpindleDir> {
     match kind {
@@ -204,6 +197,13 @@ fn tap_spindle(kind: CycleType) -> Option<SpindleDir> {
     }
 }
 
+/// #5365: the tap hand and the spindle direction must agree. `G84` taps right-hand with the
+/// spindle turning clockwise (`M3`) and `G74` taps left-hand with it turning counter-clockwise
+/// (`M4`); the other pairing turns the tap against the thread the block asks for, which the
+/// control runs without an alarm (Haas Mill NGC Operator's Manual 2025, Tapping Cycles p. 224
+/// and G74 p. 371). The refusal is named and visible: `G74` under `M3` or `G84` under `M4` never
+/// passes. A spindle that no word of the program has started (`M5`, or no spindle word yet)
+/// states no direction that the cycle could contradict, so it is not refused here.
 fn refuse_reversed_tap(line: usize, kind: CycleType, spindle: SpindleDir) -> Result<(), GcodeError> {
     let (word, hand) = match kind {
         CycleType::TapLeft => ("G74", "left-hand"),
@@ -269,11 +269,18 @@ impl<'a> Interpreter<'a> {
             chip_break_retract_mm: self.options.dialect.chip_break_retract_mm,
             tap_dwell: self.options.dialect.tap_dwell,
         };
-        // #8015: on a control whose tap starts a stopped spindle (`Dialect::tap_starts_spindle`),
-        // the cycle's moves run in a section with the tap's direction; the spindle is stopped
-        // again after the block.
-        let started = tap_spindle(cycle_type)
-            .filter(|_| self.options.dialect.tap_starts_spindle && self.modal.spindle_dir == SpindleDir::Off);
+        // #8015: on a control whose `G84` starts a stopped spindle (`Dialect::tap_starts_spindle`),
+        // the cycle's moves run in a section turning clockwise; the spindle is stopped again
+        // after the block. Only with a stated speed over zero: with no `S` or `S0` there is no
+        // speed to start, and the cut stays a stopped-spindle cut. `G74` is not started: no
+        // public Haas text says that the control starts the spindle for it.
+        let speed = self.modal.spindle_rpm.is_some_and(|s| s > 0.0);
+        let started = tap_spindle(cycle_type).filter(|_| {
+            cycle_type == CycleType::Tap
+                && self.options.dialect.tap_starts_spindle
+                && self.modal.spindle_dir == SpindleDir::Off
+                && speed
+        });
         if let Some(dir) = started {
             self.modal.spindle_dir = dir;
             if !self.comp_holds_moves() {

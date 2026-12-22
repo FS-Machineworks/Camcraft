@@ -184,26 +184,37 @@ fn spindle_by_section(nc: &str, dialect: Dialect) -> Vec<(bool, SpindleDir)> {
 
 #[test]
 fn a_haas_tap_starts_a_stopped_spindle_for_its_own_moves_only() {
-    // Haas Mill NGC Operator's Manual (G84): the control starts the spindle for the tap. The
-    // two holes tap with the spindle turning the tap's way; the feed after `G80` has no
+    // Haas AP-602 X1 (G84, p. 2): "The canned cycle starts and stops the spindle as needed."
+    // The two holes tap with the spindle turning clockwise; the feed after `G80` has no
     // spindle word and runs with the spindle stopped.
     let right = "G21 G90 G17\nS500\nG0 X0 Y0 Z10.\nG99 G84 X0 Y0 Z-5. R2. F500\nX5.\nG80\nG1 X10. F300\n";
-    let left = right.replace("G84", "G74");
     assert!(Dialect::haas().tap_starts_spindle);
-    for (nc, dir) in [(right, SpindleDir::Cw), (left.as_str(), SpindleDir::Ccw)] {
-        let got = spindle_by_section(nc, Dialect::haas());
-        assert_eq!(
-            got,
-            vec![(false, SpindleDir::Off), (true, dir), (true, dir), (false, SpindleDir::Off)],
-            "{nc:?}"
-        );
-    }
+    let got = spindle_by_section(right, Dialect::haas());
+    assert_eq!(
+        got,
+        vec![(false, SpindleDir::Off), (true, SpindleDir::Cw), (true, SpindleDir::Cw), (false, SpindleDir::Off)],
+        "{right:?}"
+    );
     // Each other profile keeps the program's own stopped spindle in the cycle.
     for d in [Dialect::rs274(), Dialect::fanuc(), Dialect::linuxcnc(), Dialect::tormach()] {
         let name = d.name.clone();
         assert!(!d.tap_starts_spindle, "{name}");
         let got = spindle_by_section(right, d);
         assert!(got.iter().all(|&(_, s)| s == SpindleDir::Off), "{name}: {got:?}");
+    }
+}
+
+#[test]
+fn a_haas_tap_with_no_speed_or_a_left_hand_tap_keeps_the_spindle_stopped() {
+    // No `S` word, or `S0`: the cycle has no speed to start (the Haas post refuses such a
+    // tap), so the tap stays a stopped-spindle cut. A `G74` is not started either: no public
+    // Haas mill text says that the control starts the spindle for it.
+    let right = "G21 G90 G17\nS500\nG0 X0 Y0 Z10.\nG99 G84 X0 Y0 Z-5. R2. F500\nX5.\nG80\nG1 X10. F300\n";
+    let no_s = right.replace("S500\n", "");
+    let s0 = right.replace("S500", "S0");
+    let left = right.replace("G84", "G74");
+    for nc in [no_s.as_str(), s0.as_str(), left.as_str()] {
+        assert_eq!(spindle_by_section(nc, Dialect::haas()), vec![(true, SpindleDir::Off)], "{nc:?}");
     }
 }
 

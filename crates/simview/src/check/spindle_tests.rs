@@ -202,6 +202,22 @@ fn a_haas_tap_with_no_m3_is_not_a_stopped_cut_and_the_cut_after_it_is() {
     assert!(spindle_lines(&fanuc, 7).iter().any(|l| l.starts_with("FAIL")), "{fanuc}");
 }
 
+/// The pre-review of #8122: a Haas tap with no `S` word, or `S0`, has no speed to start, so
+/// it stays a stopped-spindle cut. So does a `G74`, which no public Haas mill text gives
+/// a spindle start.
+#[test]
+fn a_haas_tap_with_no_speed_or_a_left_hand_tap_is_a_stopped_cut() {
+    let no_s = TAP_THEN_CUT.replace("S500\n", "G4 P1.\n");
+    let s0 = TAP_THEN_CUT.replace("S500", "S0");
+    let left = TAP_THEN_CUT.replace("G84", "G74");
+    for (tag, nc) in [("nos", no_s), ("s0", s0), ("g74", left)] {
+        let report = judge_text_in("haas", tag, &nc, "T1=6:flute=20:holder=40x50");
+        let text = report.text();
+        assert!(spindle_lines(&text, 7).iter().any(|l| l.starts_with("FAIL")), "{tag}: {text}");
+        assert_eq!(report.exit_code(), EXIT_FAILED, "{tag}: {text}");
+    }
+}
+
 // #8015: a move that needs more sample points than the limit is read in part only.
 
 /// A 1 mm tool: the cell is small, and a move of some metres is past the limit.
