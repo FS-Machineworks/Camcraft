@@ -153,7 +153,7 @@ fn a_roughed_square_wall_gets_line_moves_and_reaches_its_walls() {
     // walls and it comes to each wall. The sharp corners keep the physical
     // rest of a round tool at a corner (`docs/decisions/7776-straight-walls.md`).
     let cp = ContourParams { stepdown: 2.5, ..params() };
-    let path = contour_v2(&cp, &square_walls(), &[square_roughing(0.2, -5.0)]).expect("roughed");
+    let path = contour_v2(&cp, inside(&square_walls(), &[square_roughing(0.2, -5.0)])).expect("roughed");
     let lines = |z: f64| {
         path.moves
             .iter()

@@ -262,7 +262,11 @@ fn level(cp: &ContourParams, selection: &Selection, job: ContourJob<'_>, lead: c
     // sharp convex vertex the finish lap must reach, with its exact round of
     // `leave`, the rounding an earlier pass may have left on the corner.
     let clearing = geometry(region(selection, side, &bounds, plane, tool, leave))?;
-    let places = geometry(corner_places(&clearing, leave, cp.tolerance))?;
+    // #7775: an outside lap never runs on the stock outline, so a corner of
+    // the outline is no place of the finish; only the part walls' corners are.
+    let stock_edge = clearing.planar().map_or(&[][..], |p| p.stock_edge());
+    let on_stock = |v: Point2| stock_edge.iter().any(|l| l.points().iter().any(|q| (q.x - v.x).hypot(q.y - v.y) <= cp.tolerance));
+    let places: Vec<_> = geometry(corner_places(&clearing, leave, cp.tolerance))?.into_iter().filter(|c| !on_stock(c.vertex())).collect();
     let recipe = ContourRecipe {
         engine: PlannerEngine::New,
         selection,

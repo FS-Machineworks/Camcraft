@@ -59,3 +59,13 @@ pass that runs past the stock outline counts only inside it.
 - Conventional milling in this change: the leads turn left in the finish
   stage, so a reversed lap needs leads that turn right and a G42 span; it
   is the second half of #7775.
+
+**Refresh with #7776 (corner places).** #7776 gives the finish the convex
+corner places of the clearing region of the inside. The V2 contour now reads
+the region on the job's side (outside: with the stock in the bounds) and
+drops each place whose vertex is on the stock outline
+(`PlanarRegion::stock_edge`): the outside lap never runs there, and the
+finish refuses a place that stands at no corner of a lap. Pinned by the
+square-stock outside test (`contour_v2_side_tests.rs`), which is refused at
+the stock corner without the filter. Dropped: a place for each stock corner
+(no lap reaches it).

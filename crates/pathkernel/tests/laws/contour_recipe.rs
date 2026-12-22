@@ -236,9 +236,10 @@ fn contour_recipe_an_outside_contour_laps_the_part_wall_clockwise() {
         assert!((q.x.hypot(q.y) - (OUTER_R + 4.0)).abs() <= TOL, "on the wall at the tool radius: {q:?}");
     }
     let a = &plan.arcs[0];
-    check(&flat(lap.lap()), &a.lap);
-    assert!(a.lap.iter().all(|x| !x.ccw()), "clockwise round the part");
-    assert!(a.lap.iter().map(|x| x.sweep().abs()).sum::<f64>() >= TAU - 1e-6, "the arcs go round the part");
+    let lap_arcs: Vec<_> = a.lap.iter().filter_map(|x| x.arc()).collect();
+    check(&flat(lap.lap()), &lap_arcs);
+    assert!(a.lap.iter().all(|x| x.arc().is_some_and(|arc| !arc.ccw())), "clockwise round the part, arcs only");
+    assert!(lap_arcs.iter().map(|x| x.sweep().abs()).sum::<f64>() >= TAU - 1e-6, "the arcs go round the part");
     for q in lap.lead_in().iter().chain(lap.lead_out().iter().map(|q| &q.0)) {
         assert!(q.x.hypot(q.y) >= OUTER_R + 4.0 - TOL, "a lead stays off the part: {q:?}");
     }
