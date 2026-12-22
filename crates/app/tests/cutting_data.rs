@@ -148,7 +148,7 @@ fn power_blocks_the_post_by_name_and_is_silent_unstated() {
     assert!(check_document(&world, &weak).expect("checks").is_ok());
     h.execute(&world, SetWorkMaterial::new(&world, Some(WorkMaterial::Aluminium6061)).expect("material"));
     let c = check_document(&world, &weak).expect("checks");
-    assert_eq!(c.problems.len(), 1, "{:?}", c.problems);
+    assert_eq!(c.problems.iter().filter(|p| p.contains("spindle power")).count(), 1, "{:?}", c.problems); // #8143: the chip pair is judged too
     assert!(
         c.problems[0].starts_with("Face1: spindle power estimated 0.06 kW (1.8 cm3/min of Aluminium 6061 at kc 1609 N/mm2)")
             && c.problems[0].contains("above the machine's 0.05 kW"),
