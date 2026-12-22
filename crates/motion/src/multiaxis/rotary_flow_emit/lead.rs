@@ -12,9 +12,13 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
 use super::super::retip::tip_of;
-use super::super::rotary_flow_frame::{cyl_of, station, station_radial};
-use super::super::rotary_lead::{fits, half_circle, prove};
+use super::super::rotary_flow_frame::{cyl_of, station, tool_axis};
+use super::super::rotary_lead::{Body, fits, half_circle, prove};
 use super::Emitter;
+
+#[cfg(test)]
+#[path = "lead_column_tests.rs"]
+mod column_tests;
 
 /// Where the tool goes once a lead-out is written: the retract onto a
 /// hop cylinder, or the program's exit off a band.
@@ -33,13 +37,16 @@ pub(in crate::multiaxis) struct LeadPlan {
 }
 
 /// What a lead plan reads besides the pass: the tangential radius, the
-/// hop cylinder it must fit under, the model and the chord budget.
+/// hop cylinder it must fit under, the model and the chord budget; with
+/// a `column` body, the whole tool over each step of the lead too
+/// (`rotary_lead_column`, #7985).
 #[derive(Clone, Copy)]
 pub(in crate::multiaxis) struct LeadRead<'m> {
     pub radius: f64,
     pub hop: f64,
     pub model: (&'m [Triangle], &'m [[f64; 6]]),
     pub tol: f64,
+    pub column: Option<Body>,
 }
 
 impl Emitter<'_> {
@@ -55,13 +62,13 @@ impl Emitter<'_> {
         let (Some(&c0), Some(&c1)) = (centres.first(), centres.get(1)) else {
             return Err("the pass holds fewer than two stations".into());
         };
-        let axis = station_radial(self.ax, self.basis, c0).ok_or("the pass start stands on the axis line")?;
+        let axis = tool_axis(self.ax, self.basis, c0).ok_or("the pass start stands on the axis line")?;
         let pose = self.cut_pose(c0, c1 - c0).map_err(|e| e.to_string())?;
         let pts = half_circle(c0, c1 - c0, axis, l.radius, l.tol, true)?;
         fits(self.ax, self.basis, &pts, l.radius, l.hop)?;
         let (v, th, _) = cyl_of(self.ax, self.basis, c0);
         let top = station(self.ax, self.basis, th, v, cyl);
-        let air = station_radial(self.ax, self.basis, top).or(self.held).unwrap_or(pose);
+        let air = tool_axis(self.ax, self.basis, top).or(self.held).unwrap_or(pose);
         let next = self.cut_pose(c1, c1 - c0).map_err(|e| e.to_string())?;
         let mut chain = Vec::with_capacity(pts.len() + 3);
         chain.push((top, air));
@@ -70,6 +77,18 @@ impl Emitter<'_> {
         chain.extend(pts.iter().map(|&q| (q, pose)));
         chain.push((c1, next));
         prove(l.model, self.r, &chain)?;
+        if let Some(body) = &l.column {
+            // #7985: the plunge, the turn in the air and the circle, as the
+            // tool sweeps them; the pass's own first chord is not the lead's.
+            let lead = &chain[..chain.len() - 1];
+            body.read((self.ax, self.basis), l.model, (self.r, l.tol), lead, l.hop)?;
+        }
+        if self.keep.is_some() {
+            let mut held = Vec::with_capacity(pts.len() + 1);
+            held.push(top);
+            held.extend_from_slice(&pts);
+            self.kept_posed(&held, pose).map_err(|e| e.to_string())?;
+        }
         Ok(LeadPlan { pts, pose, into: true })
     }
 
@@ -77,7 +96,7 @@ impl Emitter<'_> {
     /// `rise` off it, or the reason no lead is proven.
     pub(in crate::multiaxis) fn plan_out(&self, l: LeadRead<'_>, prev: Point3, last: Point3, rise: Rise) -> Result<LeadPlan, String> {
         let pose = self.held.ok_or("the tool holds no pose at the pass end")?;
-        let axis = station_radial(self.ax, self.basis, last).ok_or("the pass end stands on the axis line")?;
+        let axis = tool_axis(self.ax, self.basis, last).ok_or("the pass end stands on the axis line")?;
         let pts = half_circle(last, last - prev, axis, l.radius, l.tol, false)?;
         fits(self.ax, self.basis, &pts, l.radius, l.hop)?;
         let (v, th, at) = cyl_of(self.ax, self.basis, last);
@@ -98,7 +117,7 @@ impl Emitter<'_> {
             }
             None => {
                 let top = station(self.ax, self.basis, th, v, self.clear);
-                (top, station_radial(self.ax, self.basis, top).unwrap_or(pose))
+                (top, tool_axis(self.ax, self.basis, top).unwrap_or(pose))
             }
         };
         let mut chain = Vec::with_capacity(pts.len() + 2);
@@ -106,6 +125,17 @@ impl Emitter<'_> {
         chain.extend(pts.iter().map(|&q| (q, pose)));
         chain.push((top, top_pose));
         prove(l.model, self.r, &chain)?;
+        if let Some(body) = &l.column {
+            body.read((self.ax, self.basis), l.model, (self.r, l.tol), &chain, l.hop)?; // #7985
+        }
+        if self.keep.is_some() {
+            let mut held = Vec::with_capacity(pts.len() + 1);
+            held.push(last);
+            held.extend_from_slice(&pts);
+            self.kept_posed(&held, pose).map_err(|e| e.to_string())?;
+            let end = pts.last().copied().unwrap_or(last);
+            self.kept_posed(&[end, top], top_pose).map_err(|e| e.to_string())?;
+        }
         Ok(LeadPlan { pts, pose, into: false })
     }
 
