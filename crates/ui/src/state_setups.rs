@@ -73,11 +73,19 @@ impl State {
     }
 
     /// Keep the arrangement the window closes with (#7841), so the next
-    /// start shows the panes where the user left them. A failed write is
-    /// logged by `prefs::save_setups`; the window is closing, so no line
-    /// would read it.
+    /// start shows the panes where the user left them. The file is written
+    /// only when it now reads back clean (or is not there): a file that is
+    /// refused (another format, broken JSON, unreadable) or that drops an
+    /// entry with a note is left as it is, so a close never loses what this
+    /// build could not read. A failed write is logged by
+    /// `prefs::save_setups`; the window is closing, so no line would read it.
     pub(crate) fn remember_at_close(&mut self, dock: serde_json::Value) {
         self.panel_setups.at_close = Some(dock);
+        let Some(path) = &self.panel_setups_store else { return };
+        if let (_, Some(why)) = prefs::load_setups(path) {
+            diag_warn!("panels at close not written - the file is kept as it is: {why}");
+            return;
+        }
         let _ = self.persist_panel_setups();
     }
 

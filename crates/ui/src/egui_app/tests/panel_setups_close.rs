@@ -84,20 +84,41 @@ fn the_arrangement_at_close_wins_over_the_last_named_setup() {
     assert_eq!(side_of(&dock, &Tab::Properties), "left", "the close, not 'Bench'");
 }
 
-/// Auto-load off still starts with the default layout; the file keeps the
-/// arrangement for when it is turned on again.
+/// Auto-load off still starts with the default layout. A close with it
+/// off still writes the arrangement, so turning it on again opens with
+/// that close; the toggle's status line says what the next start does.
 #[test]
 fn auto_load_off_starts_with_the_default_after_a_close() {
     let path = store("auto-off");
     let (mut state, mut dock) = start(&path);
+    state.set_setup_auto_load(false);
+    assert_eq!(state.status, "panel setups: the default layout loads at the next start");
     properties_to_the_left(&mut dock);
     workspace::keep_at_close(&mut state, &dock);
-    state.set_setup_auto_load(false);
     let (mut restarted, dock) = start(&path);
     assert_eq!(places(&dock), places(&Workspace::default_layout()));
     restarted.set_setup_auto_load(true);
-    let dock = Workspace::start(&mut restarted);
-    assert_eq!(side_of(&dock, &Tab::Properties), "left", "on again: the close arrangement");
+    assert_eq!(restarted.status, "panel setups: the panels open as they were at the last close");
+    let (_, dock) = start(&path);
+    assert_eq!(side_of(&dock, &Tab::Properties), "left", "on again: the close made while it was off");
+}
+
+/// A setups file this build does not read clean is never rewritten by a
+/// close: one of another format, and one with an entry that the load drops
+/// with a note, are byte for byte what they were.
+#[test]
+fn a_close_leaves_a_file_it_could_not_read_as_it_was() {
+    let other = r#"{"format":"camcraft-panel-setups-99","setups":[{"name":"Bench","dock":{"a":1}}]}"#;
+    let dropped = format!(r#"{{"format":"{}","setups":[{{"name":"Bench","dock":{{"a":1}}}},{{"name":"","dock":{{"a":2}}}}]}}"#, prefs::SETUPS_FORMAT);
+    for (tag, text) in [("other-format", other.to_owned()), ("dropped-entry", dropped)] {
+        let path = store(tag);
+        std::fs::write(&path, &text).expect("the file lands");
+        let (mut state, mut dock) = start(&path);
+        properties_to_the_left(&mut dock);
+        workspace::keep_at_close(&mut state, &dock);
+        let after = std::fs::read_to_string(&path).expect("the file is still there");
+        assert_eq!(after, text, "{tag}: the close left the file as it was");
+    }
 }
 
 /// Reset to default, then close: the next start is the default layout.

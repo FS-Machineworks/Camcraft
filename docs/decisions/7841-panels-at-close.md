@@ -19,6 +19,15 @@ automatically at the next start" to the worker; keeping the last
 arrangement is what the report expects. The file is the setups file of
 #2339, so it stays out of the project file and off the undo history.
 
+**A file the start could not read clean is not written at close.** The
+close reads the file again first. When `prefs::load_setups` refuses it
+(another format, broken JSON, unreadable) or drops an entry with a note,
+the close writes nothing and logs why, so the file stays byte for byte as
+it was. Writing only the `atClose` key into such a file was dropped: a
+file this build cannot parse cannot be edited safely, and a file of a
+newer build may give the key another meaning. The cost: after such a
+start, the arrangement of that session is not kept.
+
 **Dropped.**
 - Write the arrangement into the last named setup at close: that would
   change a setup the user saved on purpose.
