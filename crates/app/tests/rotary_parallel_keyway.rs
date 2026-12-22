@@ -82,6 +82,9 @@ fn keyed_bar_toolpath() -> Toolpath {
         max_tilt_deg: 60.0,
         stated_axis: None,
         picks: Default::default(),
+        stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     };
     h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("key".into()), op).expect("create"));
     h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));

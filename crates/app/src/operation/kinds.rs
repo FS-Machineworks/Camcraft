@@ -1105,6 +1105,7 @@ fn seed_thread_mill(c: &Carried) -> OpParams {
         // #988: the #894 ride - equal passes, M3, right-hand-cut mill.
         passes: crate::machining2d::ThreadPasses::default(),
         break_through: None,
+        insert: None,
         picks: crate::path_picks::PathPicks::default(),
     }
 }
@@ -1226,6 +1227,8 @@ fn seed_finish3d(c: &Carried) -> OpParams {
         stepdown: None,
         // #3362: the outside-in order every earlier finish cut.
         pass_start: crate::machining2d::PassStart::Auto,
+        // The tool stays on the setup's axis until a machinist asks.
+        holder_tilt: None,
         picks: crate::path_picks::PathPicks::default(),
         // #5591: off - a well-roughed part needs no extra pass.
         boundary_pass: false,
@@ -1510,6 +1513,7 @@ fn seed_threading(c: &Carried) -> OpParams {
         plunge_feed: c.plunge,
         infeed_plan: crate::turning::ThreadInfeed::default(),
         hand: crate::cl::ThreadHand::Right,
+        thread_spec: None,
         picks: crate::path_picks::PathPicks::default(),
     }
 }
@@ -1688,35 +1692,11 @@ fn seed_rotary_contour(c: &Carried) -> OpParams {
     }
 }
 
-fn seed_rotary_parallel(c: &Carried) -> OpParams {
-    OpParams::RotaryParallel {
-        tolerance: 0.05,
-        chord_tolerance: None,
-        stepover: None,
-        clearance_z: c.clearance,
-        retract_z: None,
-        top_z: c.top,
-        bottom_z: c.bottom,
-        // #2774 + #3490 review F3: the same radial rapids as the contour
-        // twin, with the retract hop SEEDED BELOW clearance (the #4005
-        // rule) so the relink's `min(retract, clearance)` does not drop it.
-        // The band's Top/Bottom stay the author's planes: a stated radius
-        // there moves the raster's radial window, and that is the author's
-        // choice, not a seed's.
-        clearance_r: Some(RadialHeight::of(RadialSource::StockOd, 10.0)),
-        retract_r: Some(RadialHeight::of(RadialSource::StockOd, 5.0)),
-        top_r: None,
-        bottom_r: None,
-        feed: c.feed,
-        plunge_feed: c.plunge,
-        climb: c.climb,
-        lead_deg: 0.0,
-        lag_deg: 0.0,
-        max_tilt_deg: 90.0,
-        stated_axis: None,
-        picks: crate::path_picks::PathPicks::default(),
-    }
-}
+// #7472: the Rotary Parallel seed lives in its own file (the 400-line
+// law).
+#[path = "kinds_rotary_parallel.rs"]
+mod rotary_parallel_seed;
+use rotary_parallel_seed::seed_rotary_parallel;
 
 /// The flow seed (#2826): the parallel's pose at rest and the twins'
 /// carried pace, with NO station window to carry - the picked guide
@@ -1736,6 +1716,9 @@ fn seed_rotary_flow(c: &Carried) -> OpParams {
         climb: c.climb,
         link_style: crate::multiaxis::RotaryLinkStyle::Lift,
         lateral_shift: 0.0,
+        stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 90.0,
@@ -2170,7 +2153,7 @@ impl KindInfo {
             mode: Mode::Envelope,
             section: Section::MultiAxis,
             seed: seed_swarf,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::SWARF,
         },
         KindInfo {
             ty: OpType::AdvancedSwarf,
@@ -2180,7 +2163,7 @@ impl KindInfo {
             mode: Mode::Envelope,
             section: Section::MultiAxis,
             seed: seed_advanced_swarf,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::SWARF,
         },
         KindInfo {
             ty: OpType::RotaryContour,
