@@ -1,0 +1,106 @@
+//! #5859 I3 and I4 in one refusal: `findings` and `hint` are what the
+//! window groups, `gate` and `beside` are what the clients get on top. A
+//! refusal that says more than its list of warnings keeps `findings` empty,
+//! so the window shows its reason whole, and the clients still get the data.
+//! Provenance: our own gate contract; the model and scripts are written here.
+
+use super::*;
+use camcraft_app::commands::{CreateSetup, LoadMachine, SetPostOptions};
+use camcraft_app::machine::Machine;
+use camcraft_app::posting::{refusal, GateProblemKind, Refusal};
+use camcraft_app::schema::{BetweenSetups, PostOptions};
+use serde_json::json;
+
+/// The window groups a finding with a move, so this one must stay out of
+/// `findings` when the refusal is about more than the finding.
+const HIT: Warning = Warning::RapidInPart { at: 5 };
+
+/// A post script that refuses each command record (#7820).
+const SWALLOWS: &str = "function onLinear() { writeBlock(\"LIN\", formatUnit(properties.X)); }\nfunction onCommand() { return false; }\n";
+
+/// [`two_contours`] in one setup, and `Third` in a second one, one file each.
+fn two_files(tag: &str, cps: &str) -> World {
+    let (world, _) = two_contours(tag, cps);
+    let mut history = History::default();
+    history.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1 takes the operations"));
+    history.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    let third = CreateOperation::new(&world, "Third", "EM-0600-4FL", SrcRef::Entity("part".into()), contour_params());
+    history.execute(&world, third.expect("create"));
+    history.execute(&world, GenerateOperation::new(&world, "Third").expect("generate"));
+    let split = PostOptions { between_setups: BetweenSetups::FilePerSetup, ..posting::post_options(&world) };
+    history.execute(&world, SetPostOptions::new(&world, split).expect("one file per setup"));
+    world
+}
+
+fn load(world: &World, machine: Machine) {
+    History::default().execute(world, LoadMachine::new(world, "test.mch".into(), Some(machine)).expect("sane"));
+}
+
+/// A swallowed record: the reason alone for the window, `op`'s finding for a client.
+fn assert_swallowed(world: &World, refused: &Refusal, op: &str) {
+    assert!(refused.reason.contains("onCommand swallowed"), "{}", refused.reason);
+    assert_eq!((refused.findings.as_slice(), refused.hint.as_str()), (&[][..], ""), "the window shows the reason whole");
+    let hit = json!({ "op": op, "move": 5, "kind": "rapid_in_part", "message": format!("{op}: {HIT}"), "blocks_post": true });
+    assert!(refused.to_json(world).contains(&hit), "{:#?}", refused.to_json(world));
+}
+
+#[test]
+fn a_swallowed_record_keeps_its_reason_whole_and_gives_the_clients_its_warnings() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let nc = dir.path().join("prog.nc");
+    let (world, _) = two_contours("union-swallow", SWALLOWS);
+    hold(&world, HOSTILE, &[HIT]);
+    assert_swallowed(&world, &refusal::post_mounts(&world, &nc).expect_err("one file"), HOSTILE);
+    assert_swallowed(&world, &refusal::post_per_op(&world, dir.path(), "prog").expect_err("per operation"), HOSTILE);
+
+    let world = two_files("union-swallow-two", SWALLOWS);
+    hold(&world, HOSTILE, &[HIT]);
+    assert_swallowed(&world, &refusal::post_mounts(&world, &nc).expect_err("one file per setup"), HOSTILE);
+    assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 0, "a refused post writes nothing");
+}
+
+#[test]
+fn a_gate_problem_has_its_clause_from_each_writer_and_no_finding_for_the_window() {
+    let slow = || Machine { model: "TestMill 2".into(), spindle_max: Some(100.0), ..Default::default() };
+    let dir = tempfile::tempdir().expect("temp dir");
+    let nc = dir.path().join("prog.nc");
+    let (one, _) = two_contours("union-gate", LINEAR_CPS);
+    let two = two_files("union-gate-two", LINEAR_CPS);
+    load(&one, slow());
+    load(&two, slow());
+    let refusals = [
+        (&one, refusal::post_mounts(&one, &nc).expect_err("one file")),
+        (&one, refusal::post_per_op(&one, dir.path(), "prog").expect_err("per operation")),
+        (&two, refusal::post_mounts(&two, &nc).expect_err("one file per setup")),
+    ];
+    for (world, refused) in refusals {
+        let limits = refused.gate.iter().find(|p| p.kind == Some(GateProblemKind::MachineLimits));
+        let limits = limits.unwrap_or_else(|| panic!("the clause is kept: {refused:#?}"));
+        assert!(refused.findings.is_empty() && refused.beside.is_empty(), "no engine ran: {refused:#?}");
+        let texts: Vec<&str> = refused.gate.iter().map(|p| p.text.as_str()).collect();
+        assert_eq!(refused.reason, format!("post blocked - {}", texts.join("; ")), "the reason is the problems");
+        let given = refused.to_json(world);
+        assert_eq!(given.len(), refused.gate.len());
+        assert!(given.iter().any(|f| f["gate_kind"] == "machine_limits" && f["message"] == limits.text.as_str()), "{given:#?}");
+    }
+    assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 0, "a refused post writes nothing");
+}
+
+/// #4422: the offer that ends the reason. The operation's name makes the
+/// warning read as the default post's own rotary warning.
+#[test]
+fn the_offer_of_another_post_stays_in_the_hint() {
+    let (world, _) = two_contours("union-hint", LINEAR_CPS);
+    let mut history = History::default();
+    let name = "tilted move commands B";
+    let op = CreateOperation::new(&world, name, "EM-0600-4FL", SrcRef::Entity("part".into()), contour_params());
+    history.execute(&world, op.expect("create"));
+    history.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+    history.execute(&world, SelectPost::new(&world, PostRef::Builtin).expect("the default post"));
+    load(&world, Machine { model: "TestMill 3".into(), kind: Some("mill".into()), post: Some("Haas".into()), ..Default::default() });
+    hold(&world, name, &[HIT]);
+    let refused = refusal::post_setup_unwritten(&world).expect_err("held");
+    assert!(refused.hint.contains("The machine names Haas"), "{refused:#?}");
+    assert!(refused.reason.ends_with(&refused.hint), "{}", refused.reason);
+    assert_eq!(refused.findings.len(), 1, "the window groups the finding and adds the offer");
+}

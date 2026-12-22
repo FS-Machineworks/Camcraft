@@ -259,6 +259,17 @@ fn post_refusal_keeps_the_offer_and_a_reason_already_in_groups() {
     assert!(from_refusal(&state.world, &report).is_none(), "the grouped reason stays on show");
 }
 
+/// #7820, #5859: a refusal that says more than its warnings has them beside
+/// `findings`; its whole reason stays on show.
+#[test]
+fn post_refusal_shows_the_whole_reason_when_the_warnings_are_beside_it() {
+    let shank = |at| Warning::ShankHit { at, part: false, point: None, short_mm: 0.0 };
+    let state = with_warnings(&[("Contour1", &[shank(4)])]);
+    let reason = "post blocked - onCommand swallowed 2 record(s): the program is incomplete and was not written";
+    let refused = Refusal { beside: found("Contour1", &[shank(4)]), ..Refusal::from(reason) };
+    assert!(from_refusal(&state.world, &refused).is_none(), "no group replaces the reason");
+}
+
 #[test]
 fn post_refusal_summarizes_live_first_traverse_fixture_warning() {
     let mut state = State::new();

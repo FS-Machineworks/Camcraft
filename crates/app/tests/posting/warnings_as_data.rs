@@ -14,6 +14,10 @@ use camcraft_app::verify::Warning;
 #[path = "refusal_findings.rs"]
 mod refusal_findings;
 
+/// #5859 I3 and I4: what the window reads and what the clients get.
+#[path = "refusal_union.rs"]
+mod refusal_union;
+
 /// An operation name with the join separator and the count words of the
 /// refusal text in it.
 const HOSTILE: &str = "Contour; 2 warning(s): Plain";
