@@ -169,6 +169,39 @@ fn a_b_seam_under_a_turning_a_does_not_swing_the_stack_into_the_table() {
     assert_eq!(sweep(&path, &tool, &stack, &over, None, 0.01, false, Some(&ax))[1], Verdict::Hit(FixturePart::Holder));
 }
 
+/// #8085 review: a 5-axis head (no rotary turns the part) whose poses
+/// straddle the B seam with the tool down, B -179.95 then B 179.95. A
+/// post that writes B as it comes turns it the long way, through B 0,
+/// where the holder stands over the tip and meets steel at z 50..60.
+/// The sweep keeps that long way: the move is struck.
+#[test]
+fn a_b_seam_without_an_a_rotary_keeps_the_long_way_and_is_struck() {
+    let tool = wide_holder();
+    let d = 0.05f64.to_radians();
+    let (from, to) = ([-d.sin(), 0.0, -d.cos()], [d.sin(), 0.0, -d.cos()]);
+    assert!(axis_to_angles(from)[1] < -179.0 && axis_to_angles(to)[1] > 179.0);
+    let o = Point3::new(0.0, 0.0, 0.0);
+    let path = Toolpath::new(vec![feed(o, o, from), feed(o, Point3::new(0.2, 0.0, 0.0), to)]);
+    let over = [FixtureBox { min: Point3::new(-5.0, -20.0, 50.0), max: Point3::new(5.0, 20.0, 60.0) }];
+    let v = sweep(&path, &tool, &HolderStack::cylinder(&tool), &over, None, 0.01, false, None);
+    assert!(matches!(v[1], Verdict::Hit(_)), "the long way through B 0 was not judged: {v:?}");
+}
+
+/// #8085 review: the short way is taken only for an A rotary along X
+/// with both poses in its plane. A lone B rotary (along Y) is posted
+/// with B as it comes, so its seam keeps the canonical letters.
+#[test]
+fn only_an_a_rotary_along_x_takes_the_short_way() {
+    let o = Point3::new(0.0, 0.0, 0.0);
+    let (a_rot, b_rot) = (RotaryAxis { origin: o, dir: [1.0, 0.0, 0.0] }, RotaryAxis { origin: o, dir: [0.0, 1.0, 0.0] });
+    let under_a = |deg: f64, x: f64| [x, deg.to_radians().sin(), -deg.to_radians().cos()];
+    assert!(a_rotary_turns(&a_rot, under_a(12.0, -0.0), under_a(12.1, 0.0)));
+    let d = 0.05f64.to_radians();
+    let (from, to) = ([-d.sin(), 0.0, -d.cos()], [d.sin(), 0.0, -d.cos()]);
+    assert!(!a_rotary_turns(&b_rot, from, to), "a lone B rotary");
+    assert!(!a_rotary_turns(&a_rot, from, to), "poses out of the A plane");
+}
+
 /// A tiny deterministic generator (no dependency): uniform in 0..1.
 struct Lcg(u64);
 impl Lcg {

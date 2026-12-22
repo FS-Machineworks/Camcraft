@@ -173,7 +173,12 @@ pub(super) fn sweep(
         // straight move, which keeps its reading).
         let bulge = if m.arc.is_some() { Bulge::of(m, m.segments3(tol).len()).deviation() } else { 0.0 };
         let mut struck = Verdict::Clear;
-        'walk: for iv in midpose::intervals(m, a, b, reach, tol) {
+        let ivs = if frame.is_some_and(|ax| a_rotary_turns(ax, a, b)) {
+            midpose::intervals_short_way(m, a, b, reach, tol)
+        } else {
+            midpose::intervals(m, a, b, reach, tol)
+        };
+        'walk: for iv in ivs {
             let travel = dist(iv.pm, iv.p0).max(dist(iv.pm, iv.p1)) + bulge;
             // The machine frame: the turn standing `am` upright, and
             // the most the rotary turns off it within the interval -
@@ -311,6 +316,18 @@ pub(super) fn upright_turn(ax: &RotaryAxis, a: [f64; 3]) -> Option<f64> {
     let z = [0.0, 0.0, 1.0];
     let t = dot3(d, cross3(a, z)).atan2(dot3(a, z));
     t.is_finite().then_some(t)
+}
+
+/// #8085: does the machine make this move's turn with an A rotary along
+/// X - both poses in its plane, so the rotary alone stands each upright?
+/// The posts write that turn as an angle about X and take the short way,
+/// so the walk may cross the B seam the short way
+/// ([`midpose::short_letters`]). Any other move (no rotary, a rotary
+/// along another line, a pose out of the plane) keeps the canonical
+/// letters: a head chain or a lone B rotary is posted with B as it
+/// comes, and can turn the long way.
+pub(super) fn a_rotary_turns(ax: &RotaryAxis, a: [f64; 3], b: [f64; 3]) -> bool {
+    unit3(ax.dir).is_some_and(|d| d[0].abs() >= 1.0 - PLANE_TOL) && upright_turn(ax, a).is_some() && upright_turn(ax, b).is_some()
 }
 
 /// `t` folded into (-pi, pi].
