@@ -22,9 +22,13 @@ const STATED: &[&str] = &[
     "doosan-dnm.mch",
     "emco-vmc-200.mch",
     "fehlmann-picomax55.mch",
+    // #8057: the Haas documents each description names.
+    "haas-dt1.mch",
+    "haas-mini-mill.mch",
     "haas-vf2-hrt210.mch",
     "haas-vf2.mch",
     "haas-vf2ss.mch",
+    "haas-vf2ssyt.mch",
     "maxicam-s0609.mch",
     "mikron-wf3-dcm-linuxcnc.mch",
     "sodick-alc400g.mch",
