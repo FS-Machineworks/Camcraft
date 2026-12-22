@@ -365,6 +365,29 @@ axis, such as a clamp or a door: each one is kept and moves nothing. A
 code that the reader already knows (M0 to M9, M30, M88, M89) and M98 or
 M99 are refused.
 
+### Check against a sim job
+
+```sh
+camcraft-cli sim-job part.camproj --setup Setup1 -o part-job
+camcraft-sim check part.nc --job part-job --dialect linuxcnc --start 0,0,25
+```
+
+With `--job` the stock, the tools, the fixtures and the work offset come from
+the sim job of one setup, so `--stock`, `--tools` and `--fixture` are refused.
+`--job` also takes the `.cc` or `.camproj` project itself, with `--setup` when
+the project has several setups: the `camcraft-cli` in the same folder as
+`camcraft-sim` writes the job to a temporary folder, which is removed.
+
+The check refuses a program that uses another work offset than the job's, or
+`G10`, `G52` or `G92`. It does not judge what the job does not state exactly,
+and says so: a stock given as a mesh, a tool without a complete holder, and a
+job with no fixtures or with a fixture list that is not complete (a machine
+table with no fixture model is such a list). A fixture whose mesh is not
+closed is judged as its bounding box.
+
+A pass does **not** say that the program matches the planned toolpaths of the
+job, or that it spares the part: neither is compared.
+
 The older headless stock simulation of a CLFile is now `camcraft-sim cl`.
 `camcraft-sim cl --help` and `camcraft-sim check --help` print the options
 of each.
