@@ -2,7 +2,7 @@
 //! ball, the real ball's spacing, the lift - and 0 as the identity.
 //! Provenance: our own tests.
 
-use super::super::{geodesic, parallel, parallel_with_boundary, scallop_stepover, FinishPattern, GapLink};
+use super::super::{geodesic, parallel, scallop_stepover, FinishPattern, GapLink};
 use super::*;
 use crate::cl::{ArcPlane, Move, MoveKind};
 use crate::geo2d::Point2;
@@ -106,21 +106,21 @@ fn zero_is_the_identity_bit_for_bit() {
     assert_eq!(l.lowered(f64::INFINITY), f64::INFINITY);
 }
 
-/// An open sheet of soft waves, the ground that Geodesic marches on.
+/// An open sheet, 20 x 20 mm: a soft hill and a hollow, level at its edges.
 fn sheet() -> Vec<Triangle> {
     let p = |i: i32, j: i32| {
-        let (x, y) = (f64::from(i), f64::from(j));
-        Point3::new(x, y, 5.0 + 1.2 * (x * 0.35).sin() * (y * 0.3).cos())
+        let (x, y, k) = (f64::from(i), f64::from(j), std::f64::consts::PI / 20.0);
+        Point3::new(x, y, 5.0 + 2.0 * (x * k).sin().powi(2) * (y * 2.0 * k).sin().powi(3))
     };
     (0..20).flat_map(|i| (0..20).map(move |j| (i, j)))
         .flat_map(|(i, j)| [Triangle::new(p(i, j), p(i + 1, j), p(i + 1, j + 1)), Triangle::new(p(i, j), p(i + 1, j + 1), p(i, j + 1))])
         .collect()
 }
 
-/// The planners that the app's closed part cannot run (Geodesic, the
-/// ramped raster) and the boundary pass, measured by exact distance.
+/// The two planners that the app's closed part cannot run, measured by
+/// exact distance.
 #[test]
-fn geodesic_the_ramped_raster_and_the_boundary_pass_keep_the_allowance() {
+fn geodesic_and_the_ramped_raster_keep_the_allowance() {
     let (facets, s, r) = (sheet(), 0.4, 3.0);
     let real = Finish3DParams { tolerance: 0.04, top_z: 7.0, pencil_reference: None, waterlines: false, ..fp() };
     let plan = leave(s).plan(&real).expect("plan");
@@ -128,7 +128,6 @@ fn geodesic_the_ramped_raster_and_the_boundary_pass_keep_the_allowance() {
     let runs = [
         ("geodesic", geodesic(&facets, &plan)),
         ("ramp", parallel(&facets, &ramped)),
-        ("boundary pass", parallel_with_boundary(&facets, &plan, 0.0, 500.0)),
     ];
     for (name, run) in runs {
         let path = leave(s).lift(run.unwrap_or_else(|e| panic!("{name}: {e}")));

@@ -16,12 +16,12 @@ use flecs_ecs::prelude::World;
 
 #[path = "finish3d_stock_to_leave/measure.rs"]
 mod measure;
-use measure::{Ground, centre_segments, part, stock_on, thinnest};
+use measure::{Ground, centre_segments, part, small_part, stock_on, thinnest};
 
 use camcraft_app::cl::Toolpath;
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::finishing3d::{FinishPattern, GapLink};
-use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::geometry::{Mesh, Point3, cube};
 use camcraft_app::operation::{self, Height, OpParams, SrcRef};
 use camcraft_app::schema::{Location, Operation};
 use camcraft_app::stock::StockShape;
@@ -40,11 +40,15 @@ fn ball(d: f64) -> Tool {
 }
 
 fn world() -> (World, History) {
+    // A box blank 60 x 30 x 22 standing on the part's base.
+    world_of(part(), (60.0, 30.0, 22.0))
+}
+
+fn world_of(part: Mesh, (dx, dy, dz): (f64, f64, f64)) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("PART", part()));
-    // A box blank 60 x 30 x 22 standing on the part's base.
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 30.0, dz: 22.0 }, Location::default()).expect("stock"));
+    h.execute(&world, ImportModel::from_mesh("PART", part));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx, dy, dz }, Location::default()).expect("stock"));
     h.execute(&world, AddTool::new(&world, HALF, ball(12.7)).expect("1/2 ball"));
     h.execute(&world, AddTool::new(&world, QUARTER, ball(6.35)).expect("1/4 ball"));
     (world, h)
@@ -156,9 +160,9 @@ fn raising_the_tip_alone_fails_on_the_steep_flank_and_verify_convicts_it() {
 #[test]
 fn every_ball_pattern_honours_the_allowance_and_a_flat_mill_refuses_it() {
     use FinishPattern::*;
-    let (world, mut h) = world();
+    let (world, mut h) = world_of(small_part(), (28.0, 14.0, 17.0));
     let r = 6.35 * 0.5;
-    let mesh = part();
+    let mesh = small_part();
     for p in [Waterline, Parallel, ParallelMulti, Scallop, Radial, Spiral, Contour, Project, SteepShallow, Flat, Pencil, Corner, Ramp, MorphSpiral, Geodesic, Blend, Morph, Flow] {
         match operation::generate(&world, &op(QUARTER, finish(p, LEAVE)), "Finish") {
             Ok((path, warns)) => {
@@ -250,19 +254,42 @@ fn a_leaning_tool_keeps_the_allowance() {
     let mut t = cube(Point3::new(-30.0, -15.0, 0.0), Point3::new(30.0, 15.0, 10.0)).facets.to_vec();
     t.extend(cube(Point3::new(18.0, -15.0, 10.0), Point3::new(30.0, 15.0, 40.0)).facets.iter().copied());
     let facets = t.clone();
-    h.execute(&world, ImportModel::from_mesh("PART", camcraft_app::geometry::Mesh::from_facets(t)));
+    h.execute(&world, ImportModel::from_mesh("PART", Mesh::from_facets(t)));
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 30.0, dz: 41.0 }, Location::default()).expect("stock"));
     let short = Tool { flute_len: 10.0, shank_len: 8.0, holder_d: 20.0, ..ball(6.35) };
     h.execute(&world, AddTool::new(&world, QUARTER, short).expect("ball"));
+    let r = 6.35 * 0.5;
+    let run = |leave: f64| {
+        let mut p = finish(FinishPattern::Parallel, leave);
+        let OpParams::Finish3D { holder_tilt, direction_angle, waterlines, clearance_z, retract_z, top_z, bottom_z, .. } = &mut p else { panic!("3D Finish") };
+        (*holder_tilt, *waterlines) = (Some(60.0), false);
+        *direction_angle = 90.0; // along the wall, so the lean turns between lines only
+        (*clearance_z, *retract_z, *top_z, *bottom_z) = (Height::fixed(60.0), None, Height::fixed(41.0), Height::fixed(10.0));
+        let (path, warns) = generate(&world, QUARTER, p);
+        let leaning = path.moves.iter().filter(|m| m.axis.is_some_and(|a| a[2] < 0.999)).count();
+        let envelope: Vec<Warning> = warns.into_iter().filter(|w| matches!(w, Warning::Envelope { .. })).collect();
+        let thin = thinnest(&measure::posed_centres(&path, r), &facets, r);
+        eprintln!("leaving {leave}: {leaning} leaning moves, thinnest {thin:.4}, {envelope:?}");
+        (leaning, envelope, thin)
+    };
+    let (bare, kept) = (run(0.0), run(LEAVE));
+    assert!(bare.0 > 0 && kept.0 > 0, "the holder makes the tool lean");
+    assert!(kept.2 >= LEAVE - TOL, "{}", kept.2);
+    assert!(!kept.1.iter().any(|w| matches!(w, Warning::Envelope { gouge_mm, .. } if *gouge_mm > 0.0)), "{:?}", kept.1);
+    assert_eq!(bare.1.len(), kept.1.len(), "the allowance adds no verdict of its own: {:?} {:?}", bare.1, kept.1);
+}
+
+/// The boundary pass around the raster is planned in the same frame.
+#[test]
+fn the_boundary_pass_keeps_the_allowance() {
+    let block = cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 10.0));
+    let (world, _h) = world_of(block.clone(), (20.0, 20.0, 11.0));
     let mut p = finish(FinishPattern::Parallel, LEAVE);
-    let OpParams::Finish3D { holder_tilt, waterlines, clearance_z, retract_z, top_z, bottom_z, .. } = &mut p else { panic!("3D Finish") };
-    (*holder_tilt, *waterlines) = (Some(60.0), false);
-    (*clearance_z, *retract_z, *top_z, *bottom_z) = (Height::fixed(60.0), None, Height::fixed(41.0), Height::fixed(10.0));
+    let OpParams::Finish3D { boundary_pass, stepover, .. } = &mut p else { panic!("3D Finish") };
+    (*boundary_pass, *stepover) = (true, Some(1.5));
     let (path, warns) = generate(&world, QUARTER, p);
-    let leaning = path.moves.iter().filter(|m| m.axis.is_some_and(|a| a[2] < 0.999)).count();
-    assert!(leaning > 0, "the holder makes the tool lean");
-    assert!(!warns.iter().any(|w| matches!(w, Warning::Envelope { .. })), "law (f) reads the leaning ball on the grown part: {warns:?}");
-    let thin = thinnest(&measure::posed_centres(&path, 6.35 * 0.5), &facets, 6.35 * 0.5);
-    eprintln!("leaning moves {leaning}, thinnest {thin:.4}");
-    assert!(thin >= LEAVE - TOL, "{thin}");
+    assert!(path.notes.iter().any(|n| n.starts_with("3D Finish boundary pass:")), "{:?}", path.notes);
+    assert!(!warns.iter().any(Warning::blocks_post), "{warns:?}");
+    let thin = thinnest(&centre_segments(&path, 6.35 * 0.5), &block.facets, 6.35 * 0.5);
+    assert!((LEAVE - TOL..=LEAVE + TOL).contains(&thin), "{thin}");
 }

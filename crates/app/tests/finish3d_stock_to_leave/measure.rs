@@ -15,11 +15,22 @@ fn height(x: f64, y: f64) -> f64 {
     10.0 + dome - groove
 }
 
-/// A closed solid: the height field on a 1 mm grid over x -30..30,
-/// y -15..15, a flat bottom at z 0 on the same grid, and side walls.
+/// The part, 60 x 30: the height field on a 1 mm grid.
 pub fn part() -> Mesh {
-    let (nx, ny, x0, y0) = (60usize, 30usize, -30.0, -15.0);
-    let top = |i: usize, j: usize| Point3::new(x0 + i as f64, y0 + j as f64, height(x0 + i as f64, y0 + j as f64));
+    solid(30, 15, height)
+}
+
+/// The same shapes at half size, 28 x 14, for the test that cuts it once
+/// for each pattern: a hemisphere of radius 5 and a groove of radius 5.
+pub fn small_part() -> Mesh {
+    solid(14, 7, |x, y| 10.0 + (25.0 - (x + 7.0).powi(2) - y * y).max(0.0).sqrt() - (25.0 - (x - 7.0).powi(2)).max(0.0).sqrt())
+}
+
+/// A closed solid over x -hx..hx, y -hy..hy under `z`: a flat bottom at
+/// z 0 on the same 1 mm grid, and side walls.
+fn solid(hx: usize, hy: usize, z: impl Fn(f64, f64) -> f64) -> Mesh {
+    let (nx, ny, x0, y0) = (2 * hx, 2 * hy, -(hx as f64), -(hy as f64));
+    let top = |i: usize, j: usize| Point3::new(x0 + i as f64, y0 + j as f64, z(x0 + i as f64, y0 + j as f64));
     let bot = |i: usize, j: usize| Point3::new(x0 + i as f64, y0 + j as f64, 0.0);
     let mut t = Vec::new();
     for i in 0..nx {
