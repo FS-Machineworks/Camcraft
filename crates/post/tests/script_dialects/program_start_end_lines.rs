@@ -166,3 +166,57 @@ fn start_and_end_lines_emit_verbatim_across_posts_and_refuse_motion_words() {
     assert!(tschema.iter().any(|o| o.key == "recordVideo" && o.kind == OptionKind::Boolean));
     assert!(tschema.iter().any(|o| o.key == "photoAtEnd" && o.kind == OptionKind::Boolean));
 }
+
+/// #7992 (review comment 4986169715 of #7217): a comment that LinuxCNC runs
+/// is refused, in each post, as a start and as an end line. LinuxCNC runs
+/// the Python text of a `py,` hot comment (remap manual, "Executing Python
+/// statements from the interpreter"), and `(abort, <message>)` stops the
+/// program (remap manual, "Error handling"). The guard removes a comment
+/// before it reads the words and then writes the line as it is, so it must
+/// test the comment text itself. The passive comments of the G-code
+/// overview (`MSG`, `DEBUG`, `PRINT`, the `LOG` and `PROBE` file comments)
+/// still pass.
+#[test]
+fn start_and_end_lines_refuse_a_comment_that_linuxcnc_runs() {
+    let vmc = machine::mirror(&parse_mch(VMC_MCH).expect("vmc"));
+    let tormach_m = machine::mirror(&parse_mch(TORMACH_MCH).expect("tormach"));
+
+    for (name, cps, m) in [
+        ("tormach", TORMACH, &tormach_m),
+        ("linuxcnc", LINUXCNC, &vmc),
+        ("fanuc", FANUC, &vmc),
+        ("haas", HAAS, &vmc),
+        ("mach3", MACH3, &vmc),
+        ("mach4", MACH4, &vmc),
+        ("grblhal", GRBLHAL, &vmc),
+    ] {
+        for bad in [
+            "(py,x=1)",
+            "M8 (py,x=1)",
+            "(PY,x=1)",
+            "(  py,x=1)",
+            "(\tPy ,x=1)",
+            "N10 M8 (p y,x=1)",
+            "M8 (A) (py,import os)",
+            "(abort,stop here)",
+            "M8 (ABORT, STOP)",
+            "( Abort ,x)",
+        ] {
+            for (key, label) in [("programStartLines", "Program start lines"), ("programEndLines", "Program end lines")] {
+                let err = engine::run_with(cps, m, STREAM, &json!({ key: bad }))
+                    .expect_err(&format!("{name}: {key} '{bad}' must refuse"))
+                    .to_string();
+                assert!(err.contains(&format!("{label} refuses")), "{name}/{key}/{bad}: {err}");
+                assert!(err.contains("comment that the control runs"), "{name}/{key}/{bad}: {err}");
+            }
+        }
+
+        // Passive comments, and a comment that only names the words, pass.
+        let ok = "(MSG, LOAD THE PART)\nM8 (DEBUG, START)\n(PRINT, A)\n(LOGOPEN,log.txt)\n(LOG,x)\n(LOGCLOSE)\n(PROBEOPEN p.txt)\n(PROBECLOSE)\n(COPY, PY, ABORT)\n(PYTHON)\n(ABORTED)";
+        for key in ["programStartLines", "programEndLines"] {
+            let out = engine::run_with(cps, m, STREAM, &json!({ key: ok }))
+                .unwrap_or_else(|e| panic!("{name}: {key} passive comments failed: {e}"));
+            assert!(out.program.contains(&format!("{ok}\n")), "{name}/{key}:\n{}", out.program);
+        }
+    }
+}

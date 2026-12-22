@@ -1,7 +1,8 @@
 //! Shared validation and emission helper for user-supplied
 //! `programStartLines` / `programEndLines` post options (#7217).
 //!
-//! Provenance: RS-274 / ISO 6983 tracked machine-state words per #7216/#7217;
+//! Provenance: RS-274 / ISO 6983 tracked machine-state words per #7216/#7217,
+//! LinuxCNC remap manual (`py,` hot comment, `abort,`) per #7992;
 //! original clean-room JS prelude helper.
 
 /// Appended to [`super::js::PRELUDE`]: plain JS, no host calls.
@@ -14,7 +15,12 @@
 /// (`N10G1X5`, `G1.`, `G01X5`). First, each character of the line, also in
 /// a comment, must be printable ASCII or a tab: the line is written as it
 /// is, and a control that reads a carriage return (or U+2028, U+0085 ...)
-/// as the end of a block would run the words after it. After the `( ... )`
+/// as the end of a block would run the words after it. Then each `( ... )`
+/// comment whose text, with its spaces removed and in any case, starts with
+/// `PY,` or `ABORT,` is refused (#7992): LinuxCNC runs the Python text of a
+/// `py,` hot comment and stops the program on `abort,` (LinuxCNC remap
+/// manual); the passive `MSG`, `DEBUG`, `PRINT`, `LOG*` and `PROBE*`
+/// comments pass. After the `( ... )`
 /// comments are removed, the whole line must be made of these words, else
 /// it is refused:
 /// - `N` with a number (a line number);
@@ -40,6 +46,11 @@ function programLineForbiddenWord(line) {
   if (odd !== null) {
     var code = odd[0].charCodeAt(0).toString(16).toUpperCase();
     return "character U+" + ("0000" + code).slice(-4);
+  }
+  var comments = line.match(/\([^)]*\)/g) || [];
+  for (var c = 0; c < comments.length; c++) {
+    var body = comments[c].slice(1, -1).replace(/\s+/g, "").toUpperCase();
+    if (/^(PY|ABORT),/.test(body)) return "comment that the control runs: " + comments[c];
   }
   var text = line.replace(/\([^)]*\)/g, " ").toUpperCase();
   var semi = text.indexOf(";");
