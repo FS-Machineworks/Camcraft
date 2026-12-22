@@ -1,20 +1,28 @@
-## #4629 - Check the exit lead-out and descent stretches at depth against the level
+## #4629 - Check the exit lead-out and entry feeds at depth against the level
 
-**Decided.** The path-kernel entry stage holds each exit lead-out and each
-descent stretch at level depth to the crossing law. Neither may properly cross a
-cut made or planned or a stay-down link of the level. The check reuses segment
-crossings (`entry::level::crosses` over `entry::level::moves`) rather than
-blocking above-level helix or ramp sweeps.
+**Decided.** The path-kernel entry stage holds each exit lead-out and each entry
+feed at level depth (`entry::level::feeds_at_depth`: descent stretches at depth
+plus any entry lead, including the flat circle of a helix) to the crossing law.
+Neither may properly cross a cut made or planned or a stay-down link or entry
+feed already made in the level. The check reuses segment crossings
+(`entry::level::crosses` over `entry::level::moves`) rather than blocking
+above-level helix or ramp sweeps.
 
 - `EntryPlanner::exit_in_level(last, region, cleared, level)` skips any
   lead-out arc that crosses a level move and tries the other side and smaller
   radii. When no clear arc fits, the tool retracts straight up with fallback
   `LEAD_OUT_CROSSES`. The default implementation lifts any crossing lead-out
   with the same fallback reason.
-- `EntryPlanner::entry_in_level(first, region, cleared, e, level)` skips any
-  entry candidate whose `descent_at_depth` stretch crosses a level move,
-  recording `DESCENT_CROSSES` and trying the next kind. The default
-  implementation refuses a crossing descent stretch with `DESCENT_CROSSES`.
+- `EntryPlanner::entry_in_level(first, region, cleared, e, level)` checks every
+  candidate's `feeds_at_depth` (each descent stretch at depth and any entry lead)
+  against `level` via `entry::level::check_entry`, skipping crossing candidates
+  (for example trying the other hand of a helix or arc lead, or the next hole
+  or column corner) and refusing with `DESCENT_CROSSES` when none clears (or
+  when an asked helix's flat circle crosses on both hands). The default
+  implementation applies the same `check_entry` check.
+- `kit::run` records each entry's `feeds_at_depth` in the level's `links` so
+  later stay-down links, entries, and the exit lead-out avoid crossing entry
+  leads already made.
 - Kept #4300 (`LEAD_CROSSES`, `cleared_of`) separate because #4300 is an
   unmerged P7 enhancement outside this bug fix.
 

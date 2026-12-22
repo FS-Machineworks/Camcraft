@@ -10,14 +10,15 @@
 use super::exit::Exit;
 use super::proof::Entry;
 use super::room::path_of;
+use crate::frame::PlanePoint;
 use crate::link::Level;
 use crate::verdict::{Refusal, Stage, Verdict};
 use crate::{KERNEL_TOL, Point2};
 use camcraft_geometry::geo2d::segments_cross;
 
-/// Refusal reason: a descent whose stretch at the depth of the level crosses
-/// a move of its level (#4629).
-pub const DESCENT_CROSSES: &str = "a descent at the depth of its level must not cross a cut, a link or a lead of it";
+/// Refusal reason: an entry feed at the depth of the level (a descent
+/// stretch at depth or an entry lead) crosses a move of its level (#4629).
+pub const DESCENT_CROSSES: &str = "an entry feed at the depth of its level must not cross a cut, a link or a lead of it";
 /// Fallback reason: each lead-out arc that fits crosses a move of the level
 /// (#4629), so the tool goes straight up.
 pub const LEAD_OUT_CROSSES: &str = "each lead-out arc that fits crosses a cut, a link or a lead of its level";
@@ -81,19 +82,41 @@ pub fn descent_at_depth(e: &Entry) -> Vec<Vec<Point2>> {
     out
 }
 
-/// `v` when each stretch of its entry's descent at the depth of the level
-/// crosses no move of `level`, else the refusal [`DESCENT_CROSSES`] at the
-/// start of the crossing stretch. A planner that does not read the level
-/// is held to the law this way (#4629).
-pub(super) fn checked(v: Verdict<Entry>, level: Level<'_>) -> Result<Verdict<Entry>, Refusal> {
-    let Some(e) = v.out() else { return Ok(v) };
-    let all = moves(level);
-    for path in descent_at_depth(e) {
-        if crosses(&all, &path) {
+/// Every feed of `e` at the depth of the level: each stretch of its descent
+/// at that depth, plus any entry lead (which runs in the cut plane at that
+/// depth, including the flat circle of a helix) (#4629).
+#[must_use]
+pub fn feeds_at_depth(e: &Entry) -> Vec<Vec<Point2>> {
+    let mut out = descent_at_depth(e);
+    if let Some(lead) = e.lead() {
+        let pts: Vec<Point2> = lead.pts().iter().map(PlanePoint::at).collect();
+        if pts.len() >= 2 {
+            out.push(pts);
+        }
+    }
+    out
+}
+
+/// Holds each feed of `e` at the depth of the level to the crossing law
+/// against `avoid`, returning [`DESCENT_CROSSES`] at the start of the first
+/// crossing stretch (#4629).
+pub(super) fn check_entry(e: &Entry, avoid: &[Move]) -> Result<(), Refusal> {
+    for path in feeds_at_depth(e) {
+        if crosses(avoid, &path) {
             let at = path.first().copied().unwrap_or(Point2::new(0.0, 0.0));
             return Err(Refusal::new(Stage::Entry, DESCENT_CROSSES).at(at));
         }
     }
+    Ok(())
+}
+
+/// `v` when each feed of its entry at the depth of the level crosses no move
+/// of `level`, else the refusal [`DESCENT_CROSSES`] at the start of the
+/// crossing stretch. A planner that does not read the level is held to the
+/// law this way (#4629).
+pub(super) fn checked(v: Verdict<Entry>, level: Level<'_>) -> Result<Verdict<Entry>, Refusal> {
+    let Some(e) = v.out() else { return Ok(v) };
+    check_entry(e, &moves(level))?;
     Ok(v)
 }
 

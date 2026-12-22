@@ -223,7 +223,7 @@ impl EntryPlanner for EntryStage {
 }
 
 impl EntryStage {
-    /// The entry at the start of `first`, its descent at the depth of the
+    /// The entry at the start of `first`, every feed at the depth of the
     /// level clear of `avoid` (#4629).
     fn plan(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice, avoid: Vec<super::level::Move>) -> Result<Verdict<Entry>, Refusal> {
         let mut ctx = Ctx::new(self, first, r, cleared, e)?;
@@ -231,15 +231,12 @@ impl EntryStage {
         if ctx.depth() >= self.heights.top() - KERNEL_TOL {
             let at = ctx.start.at();
             let proof = super::Proof::InAir(super::room::disc(at, super::ROOM_TOL)?);
-            let entry = Entry::new(EntryKind::Air, vec![ctx.above(at)?], vec![ctx.start], proof, e, ctx.tool())?;
+            let entry = Entry::new(EntryKind::Air, vec![ctx.above(at)?], vec![ctx.start], proof, e, ctx.tool())
+                .and_then(|en| ctx.feeds_in_level(en))?;
             return named(entry, e, ABOVE, above_notes(e.asked())?);
         }
         for k in order(e.asked()) {
-            // A descent that feeds at the depth of the level across a move
-            // of it is a named miss (#4629): the next kind is tried.
-            let found = attempt(k, &mut ctx)?;
-            let found = found.filter(|en| ctx.descent_clear_of_level(k, en));
-            if let Some(entry) = found {
+            if let Some(entry) = attempt(k, &mut ctx)? {
                 let mut notes = rejected_notes(&ctx.rejected)?;
                 notes.append(&mut ctx.notes);
                 return named(entry, e, missed(e.asked()), notes);

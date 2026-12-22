@@ -9,7 +9,7 @@
 
 use std::fmt;
 
-use camcraft_pathkernel::entry::{Entry, EntryPlanner};
+use camcraft_pathkernel::entry::{Entry, EntryPlanner, feeds_at_depth};
 use camcraft_pathkernel::guide::{Curve, GuidePlanner, GuideSet};
 use camcraft_pathkernel::link::{Hop, Level, LinkProof, LinkTally};
 use camcraft_pathkernel::load::{Controlled, LoadPlanner, StockRead};
@@ -268,6 +268,7 @@ pub fn run(p: &Planners, c: &Case, side: StartSide) -> Result<Run, Refusal> {
         if lifted {
             let level = Level::new(cuts.get(..i).unwrap_or_default(), cuts.get(i..).unwrap_or_default()).with_links(&paths);
             let (v, e) = live(p.entry.entry_in_level(cut, &region, &cleared, c.recipe.entry(), level)?)?;
+            paths.extend(feeds_at_depth(&e));
             steps.push(Step::Entry(e));
             entries.push(v);
         }

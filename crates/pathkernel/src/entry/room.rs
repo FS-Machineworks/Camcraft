@@ -233,15 +233,12 @@ impl<'a> Ctx<'a> {
         }
         super::Lead::new(vec![self.at_depth(from)?, self.at_depth(s)?], &self.legal_area).map(Some)
     }
-    /// True when no stretch of the descent of `e` at the depth of the level
-    /// crosses a move of the level (#4629); else false, with the reason
-    /// [`super::DESCENT_CROSSES`] kept for the `kind` try.
-    pub fn descent_clear_of_level(&mut self, kind: super::EntryKind, e: &super::Entry) -> bool {
-        if !super::level::descent_at_depth(e).iter().any(|s| super::level::crosses(&self.avoid, s)) {
-            return true;
-        }
-        self.checked::<()>(kind, Err(Refusal::new(Stage::Entry, super::DESCENT_CROSSES)));
-        false
+    /// Holds each feed of `e` at the depth of the level (each descent
+    /// stretch at depth and any entry lead) to the crossing law against
+    /// `self.avoid` (#4629).
+    pub fn feeds_in_level(&self, e: super::Entry) -> Result<super::Entry, Refusal> {
+        super::level::check_entry(&e, &self.avoid)?;
+        Ok(e)
     }
     /// Adds a note for the status line.
     pub fn note(&mut self, text: String) -> Result<(), Refusal> {

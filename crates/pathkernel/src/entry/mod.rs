@@ -35,7 +35,7 @@ pub use proof::{
     ARCS_BROKEN, Area, BAD_AREA, Entry, Hole, LEAD_GAP, LEAD_NOT_FLAT, LEAD_OFF_ROOM, LEAD_SHORT, Lead, NO_DESCENT, NO_HOLE, OFF_PROOF,
     PLUNGE_NOT_ALLOWED, Proof, WRONG_PROOF,
 };
-pub use level::{DESCENT_CROSSES, LEAD_OUT_CROSSES, descent_at_depth};
+pub use level::{DESCENT_CROSSES, LEAD_OUT_CROSSES, descent_at_depth, feeds_at_depth};
 pub use room::{NO_DIRECTION, ROOM_TOL};
 pub use seed::{
     BAD_PICK, MAX_PICK_COORD, MAX_SEED_EDGES, MAX_SEED_WORK, SEED_KEEP_OUT, SEED_NO_ROOM, SEED_OUTSIDE, SEED_REL_TOL, SEED_TOL, SEED_TOO_LARGE, Seed,
@@ -229,10 +229,11 @@ impl EntryChoice {
 /// planner that finds no safe entry returns `Err` with a named reason; it
 /// never returns [`Verdict::Refused`] or [`Verdict::Incomplete`].
 ///
-/// `entry_in_level` checks each descent stretch at the depth of `level`
-/// against the cuts and links of `level` (#4629). The provided form plans
-/// with `entry` and refuses a crossing stretch ([`DESCENT_CROSSES`]); a
-/// planner that reads the level overrides it.
+/// `entry_in_level` checks each feed at the depth of `level` (each descent
+/// stretch at depth and any entry lead) against the cuts, links and leads
+/// of `level` (#4629). The provided form plans with `entry` and refuses a
+/// crossing feed ([`DESCENT_CROSSES`]); a planner that reads the level
+/// overrides it.
 ///
 /// `exit_in_level` checks the exit lead-out against `level` (#4629). The
 /// provided form plans with `exit` and drops a crossing lead-out: the tool
