@@ -12,13 +12,16 @@ use flecs_ecs::prelude::World;
 
 use crate::tools::WorkMaterial;
 
+/// A tool's name with the first operation seen for each material.
+type Seen = Vec<(String, Vec<(Option<WorkMaterial>, String)>)>;
+
 /// One blocking line for each tool whose speed-taking operations (the
 /// program's members as they stand) run in materials that pick different
 /// rows' rpm. Empty when every such tool has one answer.
 #[must_use]
 pub fn problems(world: &World) -> Vec<String> {
     // Per tool: the first operation seen for each distinct material.
-    let mut by_tool: Vec<(String, Vec<(Option<WorkMaterial>, String)>)> = Vec::new();
+    let mut by_tool: Seen = Vec::new();
     for (name, e) in &crate::active_program::membership(world).active {
         let Some(op) = crate::model::operation_of(world, e) else { continue };
         if op.spindle_rpm.is_some() {
