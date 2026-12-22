@@ -1,15 +1,15 @@
-//! The Rotary Flow door (#2826): moved verbatim out of `sane.rs` (the
-//! 400-line law), as Rotary Guided's own door (`sane_rotary_guided`).
+//! The Rotary Flow door (#2826): the twins' shape minus the station
+//! window the picks replace - the same pose door, the same
+//! stated-direction law, the raster's derived stepover, and heights
+//! read as radii (their own guard lives in the kernel, against the
+//! work's true radius). Split out of `sane.rs` (#7472, the 400-line
+//! law).
 //!
-//! Provenance: our own parameter law (#2826); no vendor material.
+//! Provenance: our own parameter law (#2826, #7470); no vendor material.
 
-use super::params::OpParams;
+use super::OpParams;
 
-// The flow band's door (#2826): the twins' shape minus the
-// station window the picks replace - the same pose door,
-// the same stated-direction law, the raster's derived
-// stepover, and heights read as radii (their own guard
-// lives in the kernel, against the work's true radius).
+/// The flow op's numbers are storable; false for any other kind.
 pub(super) fn is_sane(p: &OpParams) -> bool {
     let OpParams::RotaryFlow {
         tolerance,

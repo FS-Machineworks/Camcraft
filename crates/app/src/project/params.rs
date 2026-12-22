@@ -6,9 +6,6 @@ use crate::machining2d::FaceHoles;
 #[path = "tilt_dto.rs"]
 mod tilt_dto;
 pub use tilt_dto::TiltDto;
-#[path = "rotary_link_dto.rs"]
-mod rotary_link_dto; // the 400-line law
-pub use rotary_link_dto::RotaryLinkStyleDto;
 // #3482: the drill cycle record and its two conversions (the 400-line law).
 #[path = "cycle_dto.rs"]
 mod cycle_dto;
@@ -1033,6 +1030,15 @@ pub enum ParamsDto {
         /// program on the part. Written only when it is not 0.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stock_to_leave: Option<f64>,
+        /// #7472, additive (no version step-up, the GapLink law; Rotary
+        /// Flow's keys of #7470): the radial stepdown, mm. Absent (every
+        /// older file) is one level at full depth. Written only when set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stepdown: Option<f64>,
+        /// #7472, additive: the cap on the stepdown's levels. Absent is
+        /// no cap. Written only when it is set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_passes: Option<u32>,
     },
     /// Declared at v27 with the wrap ladder (M5.1 stage E2). The
     /// pocket's shape, read the wrap's way - and deliberately no
@@ -1712,6 +1718,12 @@ pub enum GapLinkDto {
     Jump,
     Straight,
 }
+
+// #7472: the Rotary Flow link-style record lives in its own file (the
+// 400-line law).
+#[path = "rotary_link_style_dto.rs"]
+mod rotary_link_style_dto;
+pub use rotary_link_style_dto::RotaryLinkStyleDto;
 
 impl From<GapLinkDto> for crate::finishing3d::GapLink {
     fn from(v: GapLinkDto) -> Self {

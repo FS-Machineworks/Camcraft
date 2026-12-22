@@ -1,5 +1,5 @@
-//! The file mirror of the Rotary Flow link style, moved verbatim out of
-//! `params.rs` (the 400-line law).
+//! The file mirror of the Rotary Flow link style. Split out of
+//! `params.rs` (#7472, the 400-line law).
 //!
 //! Provenance: our own design notes (#5084, #5584); no vendor material
 //! consulted.

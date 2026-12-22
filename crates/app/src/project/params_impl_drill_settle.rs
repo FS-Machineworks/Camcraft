@@ -1,9 +1,10 @@
-//! The drill break-through settle on load (#2441), moved verbatim out of
-//! `params_impl.rs` (the 400-line law).
+//! The drill's break-through key settled on load (#2441). Split out of
+//! `params_impl.rs` (#7472, the 400-line law).
 //!
-//! Provenance: our own file format; no vendor material consulted.
+//! Provenance: our own design notes (#2441); no vendor material
+//! consulted.
 
-use super::*;
+use super::{BreakThroughFromDto, EntityDto, ParamsDto};
 
 /// Pre-v68 projects omitted `break_through_from` and posted to the drill tip;
 /// settle absent keys to `Tip` on load so saved operations and cached paths

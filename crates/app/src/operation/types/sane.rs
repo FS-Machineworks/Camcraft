@@ -914,15 +914,22 @@ impl OpParams {
                         _ => true,
                     })
                     // #7409: the radial stock to leave, 0 or more.
+                    // #7472: the same door as Rotary Flow's (#7470): a radial
+                    // depth above 0, a cap of 1 or more, and a cap only
+                    // on a stepdown (it caps nothing else).
                     && (match self {
-                        OpParams::RotaryParallel { stock_to_leave, .. } => {
-                            stock_to_leave.is_finite() && *stock_to_leave >= 0.0
+                        OpParams::RotaryParallel { stock_to_leave, stepdown, max_passes, .. } => {
+                            stock_to_leave.is_finite()
+                                && *stock_to_leave >= 0.0
+                                && stepdown.is_none_or(pos)
+                                && max_passes.is_none_or(|m| m >= 1)
+                                && (max_passes.is_none() || stepdown.is_some())
                         }
                         _ => true,
                     })
             }
-            // The flow band's door (#2826): `sane_rotary_flow`.
-            OpParams::RotaryFlow { .. } => super::sane_rotary_flow::is_sane(self),
+            // The flow band's door (#2826): `sane.rs`'s sibling `flow`.
+            OpParams::RotaryFlow { .. } => flow::is_sane(self),
             // The guided passes' door (#6462): `sane_rotary_guided`.
             OpParams::RotaryGuided { .. } => super::sane_rotary_guided::is_sane(self),
             // The wrap ladder's door (M5.1 stage E2): the Pocket3D
@@ -1584,3 +1591,7 @@ impl OpParams {
         })
     }
 }
+
+// #7472: the Rotary Flow door lives in its own file (the 400-line law).
+#[path = "sane_rotary_flow.rs"]
+mod flow;
