@@ -11,11 +11,12 @@
 //! (the bottom is a supporting plane), by the radius less the facet's
 //! nearest lateral distance (the side is a supporting cylinder), and by
 //! any corner's depth plus the facet's longest edge (it is 1-Lipschitz).
-//! A facet whose bound is under the deepest reading so far is left;
-//! any other is split in four until its edges are under `EDGE`. The
-//! reading is the deepest point read, so it is short of the true depth
-//! by at most `EDGE` at a sample, plus the furthest a cutter point
-//! moves between two samples.
+//! A facet whose bound is under the deepest reading so far, or under
+//! `FLOOR`, is left; any other is split in four until its edges are
+//! under `EDGE`. The reading is the deepest point read, so a depth over
+//! `FLOOR` is read short by at most `EDGE` at a sample, plus the
+//! furthest a cutter point moves between two samples; a reading under
+//! `FLOOR` says only that the depth is under it.
 //!
 //! A move is read under the pose the controller holds (the tip straight,
 //! the two poses blended linearly and normalised - the suite's own law,
@@ -27,12 +28,21 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
+use rayon::prelude::*;
 
 /// The finest facet edge the bound splits to, mm.
 const EDGE: f64 = 2e-4;
 /// Depths under this are not read further, mm: the oracle measures
 /// gouges, not clearances.
 const AIR: f64 = -0.05;
+/// How far off the skin a cut that rests on the part may stand, mm: the
+/// ball program's own push-out stands its tips 0.01 mm off the mesh,
+/// and the seat only ever moves a point out.
+pub const STANDOFF: f64 = 0.011;
+/// A facet whose bound is under this depth is not split, mm: half the
+/// seat's proved depth, so a cut past the proof is read to `EDGE` and a
+/// face the cutter rests on costs no split down to the micron.
+pub const FLOOR: f64 = 1e-3;
 /// A facet whose bound stands no more than this over the deepest reading
 /// is not split, mm: float dust on a face that lies on the cutter's.
 const DUST: f64 = 1e-7;
@@ -53,8 +63,8 @@ pub struct Reading {
     pub cut: f64,
     pub rapid: f64,
     pub at: usize,
-    /// Cutting moves that touch the part (a reading within a micron of
-    /// the skin or under it).
+    /// Cutting moves that touch the part: a reading within [`STANDOFF`]
+    /// of the skin, or under it.
     pub touching: usize,
 }
 
@@ -129,7 +139,7 @@ impl Cut {
         let lip = d.iter().copied().fold(f64::NEG_INFINITY, f64::max) + edge;
         let (b, n) = self.bodies();
         let bound = b[..n].iter().map(|&(_, _, z0, rho)| (top - z0).min(rho - near)).fold(f64::NEG_INFINITY, f64::max).min(lip);
-        if bound <= *best + DUST {
+        if bound <= best.max(FLOOR) + DUST {
             return;
         }
         if edge < EDGE || level > 40 {
@@ -198,12 +208,10 @@ pub fn read(path: &Toolpath, facets: &[Triangle], cut: &Cut, step: f64) -> Readi
         .collect();
     let span = boxes.iter().fold(0.0f64, |m, b| m.max(b[3] - b[0]).max(b[4] - b[1]).max(b[5] - b[2]));
     let wide = cut.r.max(cut.shank_r);
-    let mut out = Reading { cut: AIR, rapid: AIR, at: 0, touching: 0 };
-    let mut held: Option<Point3> = None;
-    for (i, m) in path.moves.iter().enumerate() {
+    let read_move = |i: usize| {
+        let m = &path.moves[i];
         let to = m.axis.map(|a| Point3::new(a[0], a[1], a[2])).expect("a posed program");
-        let from = held.unwrap_or(to);
-        held = Some(to);
+        let from = i.checked_sub(1).and_then(|k| path.moves[k].axis).map_or(to, |a| Point3::new(a[0], a[1], a[2]));
         // The facets the cutter can reach over the move: its column up
         // the part's whole span from either end.
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
@@ -218,23 +226,23 @@ pub fn read(path: &Toolpath, facets: &[Triangle], cut: &Cut, step: f64) -> Readi
         }
         let near: Vec<Triangle> = facets.iter().zip(&boxes).filter(|(_, b)| (0..3).all(|k| b[k] <= hi[k] && b[k + 3] >= lo[k])).map(|(t, _)| *t).collect();
         if near.is_empty() {
-            continue;
+            return AIR;
         }
         let lever = near.iter().flat_map(|t| [t.a, t.b, t.c]).map(|v| len(sub(v, m.from)).max(len(sub(v, m.to)))).fold(0.0, f64::max);
         let turn = from.dot(to).clamp(-1.0, 1.0).acos();
         let n = ((len(sub(m.to, m.from)) + lever * turn) / step).ceil().clamp(1.0, 1e6) as usize;
-        let mut deepest = AIR;
-        for k in 0..=n {
-            let u = k as f64 / n as f64;
-            deepest = deepest.max(cut.deepest_at(lerp(m.from, m.to, u), blend(from, to, u), &near));
-        }
+        (0..=n).map(|k| k as f64 / n as f64).map(|u| cut.deepest_at(lerp(m.from, m.to, u), blend(from, to, u), &near)).fold(AIR, f64::max)
+    };
+    let depths: Vec<f64> = (0..path.moves.len()).into_par_iter().map(read_move).collect();
+    let mut out = Reading { cut: AIR, rapid: AIR, at: 0, touching: 0 };
+    for (i, (m, deepest)) in path.moves.iter().zip(depths).enumerate() {
         if m.kind == MoveKind::Rapid {
             out.rapid = out.rapid.max(deepest);
         } else {
             if deepest > out.cut {
                 (out.cut, out.at) = (deepest, i);
             }
-            out.touching += usize::from(deepest >= -1e-3);
+            out.touching += usize::from(deepest >= -STANDOFF);
         }
     }
     out

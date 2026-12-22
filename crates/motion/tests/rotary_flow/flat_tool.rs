@@ -11,10 +11,14 @@
 //! gouges where the part is not a cylinder: the seat is what keeps it
 //! out. Over a flat the cutter crosses in one chord under one pose.
 //!
+//! Lane shape: the chord law runs by default; the oracle reads ride the
+//! heavy lane (release, about two minutes on 32 threads).
+//!
 //! Provenance: our own fixtures (bars of round, elliptical, stadium and
 //! stepped section).
 //! Gate map (#7523): covers camcraft_motion::multiaxis
-//! (rotary_flow_shaped, rotary_parallel_shaped, rotary_shaped_drop).
+//! (rotary_flow_shaped, rotary_flow_letters, rotary_parallel_shaped,
+//! rotary_shaped_drop).
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
@@ -22,7 +26,7 @@ use camcraft_motion::multiaxis::{rotary_flow, rotary_flow_shaped, AxisControl, S
 use camcraft_motion::tools::{Tool, ToolKind};
 
 use crate::fixture::*;
-use crate::flat_tool_oracle::{read, Cut, Reading};
+use crate::flat_tool_oracle::{read, Cut, Reading, STANDOFF};
 
 /// The deepest a proved cut may go (the seat's depth and its tenth of a
 /// micron narrower cutter), and the oracle's own slack: a sample's split
@@ -146,18 +150,21 @@ fn every_tool(name: &str, chains: &[Vec<Point3>], facets: &[Triangle]) {
 }
 
 #[test]
+#[ignore = "heavy lane: release --ignored (the gouge oracle reads every move of the program against every facet near it, minutes in debug)"]
 fn a_flat_end_mill_and_a_bull_nose_flow_the_round_bar_within_the_proof() {
     let at: &dyn Fn(f64, usize) -> Point3 = &round;
     every_tool("round bar", &[loop_at(96, 3.0, at), loop_at(96, 9.0, at)], &bar(96, &[0.0, 3.0, 9.0, 12.0], at));
 }
 
 #[test]
+#[ignore = "heavy lane: release --ignored (the gouge oracle reads every move of the program against every facet near it, minutes in debug)"]
 fn a_flat_end_mill_and_a_bull_nose_flow_the_oval_bar_within_the_proof() {
     let at: &dyn Fn(f64, usize) -> Point3 = &oval;
     every_tool("oval bar", &[loop_at(96, 3.0, at), loop_at(96, 9.0, at)], &bar(96, &[0.0, 3.0, 9.0, 12.0], at));
 }
 
 #[test]
+#[ignore = "heavy lane: release --ignored (the gouge oracle reads every move of the program against every facet near it, minutes in debug)"]
 fn a_flat_end_mill_and_a_bull_nose_flow_the_flatted_bar_within_the_proof() {
     let at: &dyn Fn(f64, usize) -> Point3 = &stadium;
     let n = 2 * (ARC + 1);
@@ -167,6 +174,7 @@ fn a_flat_end_mill_and_a_bull_nose_flow_the_flatted_bar_within_the_proof() {
 /// The band runs down a taper and over a shoulder's wall: the rim rests
 /// on the high side and the cutter lifts over the edge.
 #[test]
+#[ignore = "heavy lane: release --ignored (the gouge oracle reads every move of the program against every facet near it, minutes in debug)"]
 fn a_flat_end_mill_and_a_bull_nose_flow_down_the_taper_and_the_shoulder_within_the_proof() {
     every_tool("turned bar", &[turned_loop(1.0), turned_loop(11.0)], &turned());
 }
@@ -174,6 +182,7 @@ fn a_flat_end_mill_and_a_bull_nose_flow_down_the_taper_and_the_shoulder_within_t
 /// A shank wider than a short flute reaches the shoulder before the
 /// flute does.
 #[test]
+#[ignore = "heavy lane: release --ignored (the gouge oracle reads every move of the program against every facet near it, minutes in debug)"]
 fn a_wider_shank_is_kept_off_the_shoulder() {
     let t = tool(0.5, 4.8, 2.5);
     let facets = turned();
@@ -183,19 +192,17 @@ fn a_wider_shank_is_kept_off_the_shoulder() {
 }
 
 /// The oracle sees what the seat keeps out: the ball's own program, read
-/// as the flat tool, puts the face into the taper, the shoulder and the
-/// round ends beside the flats (where the pose blends off the normal).
+/// as the flat tool, puts the face into the taper and the shoulder. (On
+/// the round and flatted bars the ball's tip is where the face rests,
+/// so the seat moves little there.)
 #[test]
+#[ignore = "heavy lane: release --ignored (the gouge oracle reads every move of the program against every facet near it, minutes in debug)"]
 fn the_ball_program_read_as_a_flat_tool_gouges_where_the_seat_lifts_it() {
-    let (_, cut) = shaped(&tool(0.0, 3.0, 30.0));
-    let st: &dyn Fn(f64, usize) -> Point3 = &stadium;
-    let n = 2 * (ARC + 1);
-    for (name, chains, facets) in [
-        ("turned bar", vec![turned_loop(1.0), turned_loop(11.0)], turned()),
-        ("flatted bar", vec![loop_at(n, 3.0, st), loop_at(n, 9.0, st)], bar(n, &[0.0, 3.0, 9.0, 12.0], st)),
-    ] {
-        let r = read(&ball_flow(&chains, &facets), &facets, &cut, 0.05);
-        assert!(r.cut > 0.05, "{name}: the ball's tips read as a flat tool go only {:.4} mm in", r.cut);
+    for (what, t) in [("flat", tool(0.0, 3.0, 30.0)), ("bull nose", tool(0.5, 3.0, 30.0))] {
+        let (_, cut) = shaped(&t);
+        let facets = turned();
+        let r = read(&ball_flow(&[turned_loop(1.0), turned_loop(11.0)], &facets), &facets, &cut, 0.05);
+        assert!(r.cut > 0.05, "{what}: the ball's tips read as this tool go only {:.4} mm in", r.cut);
     }
 }
 
@@ -207,22 +214,28 @@ fn a_flat_end_mill_crosses_each_flat_in_one_chord_under_one_held_pose() {
     let st: &dyn Fn(f64, usize) -> Point3 = &stadium;
     let n = 2 * (ARC + 1);
     let path = flow_with(&tool(0.0, 3.0, 30.0), &[loop_at(n, 3.0, st), loop_at(n, 9.0, st)], &bar(n, &[0.0, 3.0, 9.0, 12.0], st));
-    let plunges = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
+    // A pass opens with one plunge, which the seat may state in pieces.
+    let plunges = path.moves.windows(2).filter(|w| w[0].kind != MoveKind::Plunge && w[1].kind == MoveKind::Plunge).count();
     assert!(plunges >= 5, "the band holds {plunges} passes");
     let mut prev: Option<[f64; 3]> = None;
     let mut crossings = 0;
     for m in &path.moves {
         let (a0, a1) = (prev.or(m.axis), m.axis.expect("posed"));
         prev = Some(a1);
-        // A chord on a flat: the tip on the flat's plane (y = +-6) at
-        // both ends, the pose its normal (+-Y).
-        let on = |q: Point3| (q.y.abs() - 6.0).abs() < 1e-6;
-        if m.kind != MoveKind::Feed || !(on(m.from) && on(m.to)) || m.from.y * m.to.y < 0.0 {
+        // A chord on a flat: the tip over the flat's plane (y = +-6, the
+        // ball's push-out standing it at most STANDOFF off) at both ends,
+        // level, the pose its normal (+-Y).
+        let on = |q: Point3| (0.0..=STANDOFF).contains(&(q.y.abs() - 6.0));
+        if m.kind != MoveKind::Feed || !(on(m.from) && on(m.to)) || (m.from.y - m.to.y).abs() > 1e-9 || m.from == m.to {
             continue;
         }
         let Some(a0) = a0 else { continue };
         assert!(a1[0].abs() < 1e-9 && a1[2].abs() < 1e-9 && (a1[1] - m.to.y.signum()).abs() < 1e-9, "the pose over a flat is its normal: {a1:?}");
-        assert_eq!(a0, a1, "a chord over a flat turns no pose");
+        // The flat's normal is the letters' pole here: the turn onto it
+        // stops a picometre short (`rotary_flow_letters`), no more.
+        let (a, b) = (p3(a0[0], a0[1], a0[2]), p3(a1[0], a1[1], a1[2]));
+        let turn = a.cross(b).dot(a.cross(b)).sqrt().atan2(a.dot(b));
+        assert!(turn < 1e-9, "a chord over a flat turns no pose: {a0:?} -> {a1:?}");
         let length = ((m.to.x - m.from.x).powi(2) + (m.to.y - m.from.y).powi(2) + (m.to.z - m.from.z).powi(2)).sqrt();
         assert!(length > 0.9 * 16.0, "a chord over a flat crosses {length:.3} mm of the 16 mm flat");
         crossings += 1;
