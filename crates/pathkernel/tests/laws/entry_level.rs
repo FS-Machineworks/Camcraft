@@ -3,22 +3,18 @@
 //! helix above the level is not held to it.
 
 use super::common::curve;
-use super::entry_stage::{band, edge_ring, p, pocket, pocket_ring, stage};
-use super::standins::{ReadLoad, ShapeReader, square_area};
+use super::entry_stage::{band, edge_ring, p, pocket, pocket_ring, ring, stage};
+use super::standins::square_area;
 use camcraft_geometry::geo2d::segments_cross;
 use camcraft_pathkernel::entry::{
     Area, DESCENT_CROSSES, Entry, EntryChoice, EntryKind, EntryPlanner, Exit, Hole, LEAD_OUT_CROSSES, NO_SAFE_ENTRY, Proof,
 };
-use camcraft_pathkernel::guide::{Family, GuideChoice, GuidePlanner, GuideSet, RingRef, RingsChoice};
-use camcraft_pathkernel::link::{Hop, Level, LinkPolicy, LinkStage};
-use camcraft_pathkernel::load::LoadControl;
-use camcraft_pathkernel::order::{Direction, OrderChoice, OrderPlanner, OrderedSet, StartSide};
-use camcraft_pathkernel::plan::{Cut, Step};
-use camcraft_pathkernel::{
-    AxisControl, KernelRegion, MaterialSide, PlanePoint, Point2, Positive, Recipe, Refusal, Region, Stage, Verdict, WorkPlane,
-};
+use camcraft_pathkernel::guide::Family;
+use camcraft_pathkernel::link::Level;
+use camcraft_pathkernel::plan::Cut;
+use camcraft_pathkernel::{KernelRegion, PlanePoint, Point2, Positive, Refusal, Region, Stage, Verdict};
 
-fn choice(k: EntryKind) -> EntryChoice {
+pub(super) fn choice(k: EntryKind) -> EntryChoice {
     EntryChoice::new(k, 1.0, vec![]).unwrap()
 }
 
@@ -26,7 +22,7 @@ fn open(xy: &[(f64, f64)]) -> Cut {
     Cut::new(curve(xy, false, 0, Family::Row), None).unwrap()
 }
 
-fn done(v: Verdict<Entry>) -> (Entry, Vec<String>) {
+pub(super) fn done(v: Verdict<Entry>) -> (Entry, Vec<String>) {
     match v {
         Verdict::Done { out, notes, .. } => (out, notes.iter().map(|n| n.text().to_owned()).collect()),
         other => panic!("the entry stage gives only done verdicts: {other:?}"),
@@ -34,7 +30,7 @@ fn done(v: Verdict<Entry>) -> (Entry, Vec<String>) {
 }
 
 /// True when a segment of `a` crosses a segment of `b` properly.
-fn cross(a: &[Point2], b: &[Point2]) -> bool {
+pub(super) fn cross(a: &[Point2], b: &[Point2]) -> bool {
     a.windows(2).any(|s| b.windows(2).any(|t| segments_cross(s[0], s[1], t[0], t[1])))
 }
 
@@ -49,12 +45,12 @@ fn across_path(path: &[Point2]) -> Vec<Point2> {
 }
 
 /// The path in the plane of the entry lead of `e`, empty if it has none.
-fn entry_lead_path(e: &Entry) -> Vec<Point2> {
+pub(super) fn entry_lead_path(e: &Entry) -> Vec<Point2> {
     e.lead().map(|l| l.pts().iter().map(|q| q.at()).collect()).unwrap_or_default()
 }
 
 /// The path in the plane of the lead-out of `x`, empty if it has none.
-fn lead_out_path(x: &Exit) -> Vec<Point2> {
+pub(super) fn lead_out_path(x: &Exit) -> Vec<Point2> {
     x.lead_out().map(|l| l.iter().map(|q| q.at()).collect()).unwrap_or_default()
 }
 
@@ -265,69 +261,25 @@ fn an_entry_lead_never_crosses_a_move_of_its_level() {
 }
 
 #[test]
-fn leads_already_made_are_moves_of_the_level() {
-    struct TwoAirCuts;
-    impl GuidePlanner for TwoAirCuts {
-        fn guide(&self, _r: &KernelRegion, _g: &GuideChoice, _tol: f64) -> Result<Verdict<GuideSet>, Refusal> {
-            let c0 = curve(&[(10.0, -23.5), (15.0, -23.5)], false, 0, Family::Row);
-            let c1 = curve(&[(5.0, -24.5), (15.0, -24.5)], false, 1, Family::Row);
-            Ok(Verdict::done(GuideSet::new(vec![c0, c1])))
-        }
-    }
-    struct KeepOrder;
-    impl OrderPlanner for KeepOrder {
-        fn order(&self, g: GuideSet, _r: &KernelRegion, _o: &OrderChoice, _s: Option<&Region>) -> Result<Verdict<OrderedSet>, Refusal> {
-            let start = g.curves()[0].pts()[0].at();
-            let curves = g.curves().to_vec();
-            Ok(Verdict::done(OrderedSet::new(&g, curves, start, StartSide::Outside)?))
-        }
-    }
-    fn band_region(_: MaterialSide) -> Result<KernelRegion, Refusal> {
-        Ok(band(Region::empty()))
-    }
-    let hole = Hole::new(p(10.0, -25.5), 4.0).unwrap();
-    let entry_choice = EntryChoice::new(EntryKind::Predrilled, 1.0, vec![hole]).unwrap();
-    let guide_choice = GuideChoice::Rings(RingsChoice::new(RingRef::Boundary, 0.0, 1.0, None, None).unwrap());
-    let recipe = Recipe::new(
-        WorkPlane::setup_xy(0.0).unwrap(),
-        AxisControl::Normal,
-        guide_choice,
-        LoadControl::None,
-        OrderChoice { start: StartSide::Outside, direction: Direction::Climb },
-        LinkPolicy::StayWhereProved,
-        entry_choice,
-    )
-    .unwrap();
-    let case = super::kit::Case {
-        name: "entry-lead-made-in-level",
-        material: MaterialSide::Outside,
-        region: band_region,
-        stock: square_area(p(10.0, 10.0), 60.0).unwrap(),
-        recipe,
-        reader: Box::new(ShapeReader(Region::empty())),
-        no_split: false,
-        recorded: None,
-    };
-    let planners = super::kit::Planners {
-        guide: Box::new(TwoAirCuts),
-        order: Box::new(KeepOrder),
-        load: Box::new(ReadLoad { blind: true }),
-        link: Box::new(LinkStage),
-        entry: Box::new(stage()),
-    };
-    let run = super::kit::run(&planners, &case, StartSide::Outside).unwrap();
-    let first_entry_lead = run
-        .plan
-        .steps()
-        .iter()
-        .find_map(|s| if let Step::Entry(e) = s { Some(entry_lead_path(e)) } else { None })
-        .unwrap();
-    assert!(first_entry_lead.len() >= 2, "the first entry has a lead in the plane");
-    // No stay-down link in the plan may cross the entry lead already made.
-    for s in run.plan.steps() {
-        if let Step::Link(Hop::Stay(path)) = s {
-            assert!(!cross(&path.points(), &first_entry_lead), "stay-down link crosses earlier entry lead: {:?}", path.points());
-        }
+fn a_feed_passing_through_a_level_vertex_is_refused() {
+    // Lead (20, 20) -> (10, 10) passes through corner (15, 15) of ring
+    // 15..25; must be refused for both planned and made rings, and invariant
+    // under floating-point shifts such as (0.1, 0.1) and (1/3, 0.7).
+    for shift in [(0.0, 0.0), (0.1, 0.1), (1.0 / 3.0, 0.7)] {
+        let (dx, dy) = shift;
+        let r = pocket(45.0, 45.0, false);
+        let to = ring(&[(10.0 + dx, 10.0 + dy), (30.0 + dx, 10.0 + dy), (30.0 + dx, 30.0 + dy), (10.0 + dx, 30.0 + dy)]);
+        let inner = ring(&[(15.0 + dx, 15.0 + dy), (25.0 + dx, 15.0 + dy), (25.0 + dx, 25.0 + dy), (15.0 + dx, 25.0 + dy)]);
+        let hole = Hole::new(p(20.0 + dx, 20.0 + dy), 4.0).unwrap();
+        let holes_choice = EntryChoice::new(EntryKind::Predrilled, 1.0, vec![hole]).unwrap();
+        let planned_err = stage()
+            .entry_in_level(&to, &r, &Region::empty(), &holes_choice, Level::new(&[], &[to.clone(), inner.clone()]))
+            .unwrap_err();
+        assert_eq!(planned_err.reason(), NO_SAFE_ENTRY, "planned shift {shift:?}");
+        let made_err = stage()
+            .entry_in_level(&to, &r, &Region::empty(), &holes_choice, Level::new(&[inner], &[]))
+            .unwrap_err();
+        assert_eq!(made_err.reason(), NO_SAFE_ENTRY, "made shift {shift:?}");
     }
 }
 

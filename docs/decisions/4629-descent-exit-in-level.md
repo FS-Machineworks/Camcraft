@@ -3,10 +3,11 @@
 **Decided.** The path-kernel entry stage holds each exit lead-out and each entry
 feed at level depth (`entry::level::feeds_at_depth`: descent stretches at depth
 plus any entry lead, including the flat circle of a helix) to the crossing law.
-Neither may properly cross a cut made or planned or a stay-down link or entry
-feed already made in the level. The check reuses segment crossings
-(`entry::level::crosses` over `entry::level::moves`) rather than blocking
-above-level helix or ramp sweeps.
+Neither may cross a cut made or planned or a stay-down link or entry feed
+already made in the level. The check applies the walk crossing law
+(`entry::level::crosses` over `entry::level::moves`: proper crossings plus
+passes through a vertex or segment within `KERNEL_TOL` where the walk enters and
+exits on opposite sides) rather than blocking above-level helix or ramp sweeps.
 
 - `EntryPlanner::exit_in_level(last, region, cleared, level)` skips any
   lead-out arc that crosses a level move and tries the other side and smaller

@@ -1,11 +1,14 @@
 //! The exit lead-out and the descent in their level (#4629): in the plane,
 //! an exit lead-out arc and each stretch of a descent at the depth of the
 //! level cross no cut, no stay-down link and no lead of the level. Each move
-//! of the level is a feed at one depth, so a proper crossing of two of them
-//! is the verifier's crossing law.
+//! of the level is a feed at one depth, so a crossing of two of them is
+//! the walk crossing law: proper crossings plus passes through a vertex or
+//! segment within [`KERNEL_TOL`] where the walk enters and exits on opposite
+//! sides.
 //! Provenance: the proper crossing of two segments as in O'Rourke,
 //! "Computational Geometry in C" (2nd ed., 1998), ch. 1, through
-//! `camcraft_geometry::geo2d::segments_cross`. No vendor material consulted.
+//! `camcraft_geometry::geo2d::{point_segment_distance, segments_cross}`. No
+//! vendor material consulted.
 
 use super::exit::Exit;
 use super::proof::Entry;
@@ -14,7 +17,7 @@ use crate::frame::PlanePoint;
 use crate::link::Level;
 use crate::verdict::{Refusal, Stage, Verdict};
 use crate::{KERNEL_TOL, Point2};
-use camcraft_geometry::geo2d::segments_cross;
+use camcraft_geometry::geo2d::{point_segment_distance, segments_cross};
 
 /// Refusal reason: an entry feed at the depth of the level (a descent
 /// stretch at depth or an entry lead) crosses a move of its level (#4629).
@@ -23,25 +26,219 @@ pub const DESCENT_CROSSES: &str = "an entry feed at the depth of its level must 
 /// (#4629), so the tool goes straight up.
 pub const LEAD_OUT_CROSSES: &str = "each lead-out arc that fits crosses a cut, a link or a lead of its level";
 
-/// A path of the level at its depth, with its bounds.
+/// A directed walk in the plane, open or closed, with its bounds.
 #[derive(Clone, Debug)]
-pub struct Move {
+struct Walk {
     pts: Vec<Point2>,
+    closed: bool,
     lo: Point2,
     hi: Point2,
 }
 
-impl Move {
-    fn of(pts: Vec<Point2>) -> Self {
+impl Walk {
+    fn of(raw: &[Point2]) -> Self {
+        let mut pts: Vec<Point2> = Vec::with_capacity(raw.len());
+        for &p in raw {
+            if pts.last().is_none_or(|&q| (p.x - q.x).hypot(p.y - q.y) > 1e-9) {
+                pts.push(p);
+            }
+        }
+        let closed = pts.len() >= 4 && crate::near(pts[0], pts[pts.len() - 1]);
+        if closed {
+            pts.pop();
+        }
         let lo = pts.iter().fold(Point2::new(f64::INFINITY, f64::INFINITY), |m, p| Point2::new(m.x.min(p.x), m.y.min(p.y)));
         let hi = pts.iter().fold(Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY), |m, p| Point2::new(m.x.max(p.x), m.y.max(p.y)));
-        Self { pts, lo, hi }
+        Self { pts, closed, lo, hi }
     }
-    /// True when the segment `a`-`b` crosses this path properly. A touch or
-    /// a shared end is no crossing: a lead-out starts on the end of its cut.
-    fn crossed_by(&self, a: Point2, b: Point2) -> bool {
-        let off = a.x.min(b.x) > self.hi.x || a.x.max(b.x) < self.lo.x || a.y.min(b.y) > self.hi.y || a.y.max(b.y) < self.lo.y;
-        !off && self.pts.windows(2).any(|w| segments_cross(a, b, w[0], w[1]))
+    fn seg_count(&self) -> usize {
+        if self.closed { self.pts.len() } else { self.pts.len().saturating_sub(1) }
+    }
+    fn seg(&self, i: usize) -> (Point2, Point2) {
+        (self.pts[i], self.pts[(i + 1) % self.pts.len()])
+    }
+    fn has_neighbours(&self, i: usize) -> bool {
+        self.closed || (i > 0 && i + 1 < self.pts.len())
+    }
+    fn prev_idx(&self, i: usize) -> Option<usize> {
+        if self.closed { Some((i + self.pts.len() - 1) % self.pts.len()) } else { i.checked_sub(1) }
+    }
+    fn next_idx(&self, i: usize) -> Option<usize> {
+        if self.closed { Some((i + 1) % self.pts.len()) } else { (i + 1 < self.pts.len()).then_some(i + 1) }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Side {
+    Left,
+    Right,
+}
+
+fn orient(a: Point2, b: Point2, c: Point2) -> f64 {
+    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+}
+
+fn dist(a: Point2, b: Point2) -> f64 {
+    (a.x - b.x).hypot(a.y - b.y)
+}
+
+fn dist_to_walk(pt: Point2, q: &Walk) -> f64 {
+    (0..q.seg_count()).map(|j| point_segment_distance(pt, q.seg(j).0, q.seg(j).1)).fold(f64::INFINITY, f64::min)
+}
+
+/// First neighbour from `j` along `q` (forwards or backwards) farther than
+/// `2 * KERNEL_TOL` from `m`.
+fn ray_far(q: &Walk, j: usize, m: Point2, back: bool) -> Option<Point2> {
+    let mut cur = j;
+    for _ in 0..q.pts.len() {
+        cur = if back { q.prev_idx(cur)? } else { q.next_idx(cur)? };
+        let pt = q.pts[cur];
+        if dist(pt, m) > 2.0 * KERNEL_TOL {
+            return Some(pt);
+        }
+    }
+    None
+}
+
+/// Side of `pt` relative to a corner of `q` at `m` with incoming ray `m -> u`
+/// and outgoing ray `m -> w`, or `None` when ambiguous within `KERNEL_TOL`.
+fn side_at_corner(pt: Point2, m: Point2, u: Point2, w: Point2) -> Option<Side> {
+    let (du, dw, dp) = ((u.x - m.x, u.y - m.y), (w.x - m.x, w.y - m.y), (pt.x - m.x, pt.y - m.y));
+    let (lu, lw, lp) = (du.0.hypot(du.1), dw.0.hypot(dw.1), dp.0.hypot(dp.1));
+    if !(lu > 0.0 && lw > 0.0 && lp > 0.0) {
+        return None;
+    }
+    let near_ray = |dr: (f64, f64), lr: f64| {
+        let dot = dp.0 * dr.0 + dp.1 * dr.1;
+        let cross = (dp.0 * dr.1 - dp.1 * dr.0).abs();
+        dot > 0.0 && cross <= KERNEL_TOL * lp.max(lr)
+    };
+    if near_ray(du, lu) || near_ray(dw, lw) {
+        return None;
+    }
+    let ang = |d: (f64, f64)| d.1.atan2(d.0);
+    let base = ang(du);
+    let turn = |d: (f64, f64)| (ang(d) - base).rem_euclid(std::f64::consts::TAU);
+    let span = turn(dw);
+    if span <= 1e-9 || span >= std::f64::consts::TAU - 1e-9 {
+        return None;
+    }
+    Some(if turn(dp) > span { Side::Left } else { Side::Right })
+}
+
+/// Side of `pt` relative to `q` at point `v` on `q`.
+fn side_on_walk(pt: Point2, v: Point2, q: &Walk) -> Option<Side> {
+    let nearest_vertex = (0..q.pts.len())
+        .filter_map(|j| {
+            let d = dist(v, q.pts[j]);
+            (d <= KERNEL_TOL).then_some((j, d))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    if let Some((j, _)) = nearest_vertex {
+        if !q.has_neighbours(j) {
+            return None;
+        }
+        let m = q.pts[j];
+        let u = ray_far(q, j, m, true)?;
+        let w = ray_far(q, j, m, false)?;
+        return side_at_corner(pt, m, u, w);
+    }
+    let (j, _) = (0..q.seg_count())
+        .map(|j| (j, point_segment_distance(v, q.seg(j).0, q.seg(j).1)))
+        .min_by(|a, b| a.1.total_cmp(&b.1))?;
+    let (q0, q1) = q.seg(j);
+    let len = dist(q0, q1);
+    if len <= KERNEL_TOL {
+        return None;
+    }
+    let o = orient(q0, q1, pt);
+    if o > KERNEL_TOL * len {
+        Some(Side::Left)
+    } else if o < -KERNEL_TOL * len {
+        Some(Side::Right)
+    } else {
+        None
+    }
+}
+
+/// True when any walk run of `p` meets `q` within `KERNEL_TOL` and enters and
+/// exits on opposite sides of `q`.
+fn vertices_cross(p: &Walk, q: &Walk) -> bool {
+    let n = p.pts.len();
+    if n < 2 || p.pts.iter().all(|&pt| dist_to_walk(pt, q) <= KERNEL_TOL) {
+        return false;
+    }
+    for i in 0..n {
+        if !p.has_neighbours(i) || dist_to_walk(p.pts[i], q) > KERNEL_TOL {
+            continue;
+        }
+        let mut enter = i;
+        let mut steps = 0;
+        let Some(mut before) = p.prev_idx(enter) else { continue };
+        while dist_to_walk(p.pts[before], q) <= KERNEL_TOL {
+            enter = before;
+            steps += 1;
+            if steps >= n {
+                return false;
+            }
+            let Some(prev) = p.prev_idx(enter) else { break };
+            before = prev;
+        }
+        if dist_to_walk(p.pts[before], q) <= KERNEL_TOL || enter != i {
+            continue;
+        }
+        let mut exit = i;
+        let Some(mut after) = p.next_idx(exit) else { continue };
+        while dist_to_walk(p.pts[after], q) <= KERNEL_TOL {
+            exit = after;
+            let Some(next) = p.next_idx(exit) else { break };
+            after = next;
+        }
+        if dist_to_walk(p.pts[after], q) <= KERNEL_TOL {
+            continue;
+        }
+        let s_in = side_on_walk(p.pts[before], p.pts[enter], q);
+        let s_out = side_on_walk(p.pts[after], p.pts[exit], q);
+        if let (Some(a), Some(b)) = (s_in, s_out)
+            && a != b
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// True when two walks cross properly or through a vertex/end within
+/// [`KERNEL_TOL`].
+fn walks_cross(a: &Walk, b: &Walk) -> bool {
+    let off = a.lo.x > b.hi.x + KERNEL_TOL
+        || a.hi.x + KERNEL_TOL < b.lo.x
+        || a.lo.y > b.hi.y + KERNEL_TOL
+        || a.hi.y + KERNEL_TOL < b.lo.y;
+    if off || a.seg_count() == 0 || b.seg_count() == 0 {
+        return false;
+    }
+    for i in 0..a.seg_count() {
+        let (a0, a1) = a.seg(i);
+        for j in 0..b.seg_count() {
+            let (b0, b1) = b.seg(j);
+            if segments_cross(a0, a1, b0, b1) {
+                return true;
+            }
+        }
+    }
+    vertices_cross(a, b) || vertices_cross(b, a)
+}
+
+/// A path of the level at its depth, with its bounds.
+#[derive(Clone, Debug)]
+pub struct Move {
+    walk: Walk,
+}
+
+impl Move {
+    fn of(pts: Vec<Point2>) -> Self {
+        Self { walk: Walk::of(&pts) }
     }
 }
 
@@ -52,9 +249,13 @@ pub(super) fn moves(level: Level<'_>) -> Vec<Move> {
     cuts.chain(level.links().iter().cloned()).filter(|p| p.len() >= 2).map(Move::of).collect()
 }
 
-/// True when a segment of `path` crosses one of `moves`.
+/// True when `path` crosses one of `moves`.
 pub(super) fn crosses(moves: &[Move], path: &[Point2]) -> bool {
-    path.windows(2).any(|w| moves.iter().any(|m| m.crossed_by(w[0], w[1])))
+    if path.len() < 2 {
+        return false;
+    }
+    let walk = Walk::of(path);
+    moves.iter().any(|m| walks_cross(&walk, &m.walk))
 }
 
 /// The stretches of the descent of `e` that feed at the depth of the level
