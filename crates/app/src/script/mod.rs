@@ -37,6 +37,10 @@ pub(crate) mod dxf;
 pub(crate) mod text;
 pub use api::refusal_text;
 mod report;
+// What a finished run gives back.
+mod outcome;
+use outcome::outcome;
+pub use outcome::ScriptOutcome;
 // The shapes of the generated `cam.d.ts` header.
 mod dts;
 use dts::DTS_TYPES;
@@ -58,22 +62,6 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-/// A run's finished report: whether it stood up, what the script
-/// printed, and what the last expression's value was (the REPL shape,
-/// on purpose - a trailing `cam.report()` is the log of a job).
-#[derive(Debug)]
-pub struct ScriptOutcome {
-    pub ok: bool,
-    /// `null` where the script's last expression had no JSON shape.
-    pub result: Value,
-    pub logs: Vec<String>,
-    /// Refusal text in engine order: a boot or eval error first, then
-    /// what the verbs refused. A script that caught its errors still
-    /// posts those lines here even if it ended well - the record is
-    /// the host's, not the script's.
-    pub errors: Vec<String>,
-}
-
 /// One script run's whole world: the document, its command history,
 /// and the console the script writes to. Owned by the run - a batch
 /// job gets a fresh world per script, which is the same isolation the
@@ -83,6 +71,9 @@ pub(crate) struct Env {
     pub history: History,
     pub logs: Vec<String>,
     pub errors: Vec<String>,
+    /// #5859: the findings of a post that the last call refused, as verify
+    /// gives them; empty when that call was not refused, or refused with text only.
+    pub refused: Vec<Value>,
     /// The document file a `cam.load` opened, or a `cam.save` wrote to
     /// - what a bare `cam.save()` means the way the app's Ctrl+S does.
     pub doc_path: Option<PathBuf>,
@@ -156,6 +147,7 @@ impl Env {
             history: History::default(),
             logs: Vec::new(),
             errors: Vec::new(),
+            refused: Vec::new(),
             doc_path: None,
             doc_read_only: false,
             doc_stamp: None,
@@ -225,7 +217,11 @@ fn shim() -> String {
         "var cam = (function () {\n \"use strict\";\n\
          function invoke(name, args) {\n\
          \x20 var env = JSON.parse(String(__cam_call(name, JSON.stringify(args))));\n\
-         \x20 if (!env.ok) { throw new Error(env.error); }\n\
+         \x20 if (!env.ok) {\n\
+         \x20  var e = new Error(env.error);\n\
+         \x20  if (env.findings) { e.findings = env.findings; }\n\
+         \x20  throw e;\n\
+         \x20 }\n\
          \x20 return env.value;\n\
          }\n var api = {};\n",
     );
@@ -277,6 +273,7 @@ fn dispatch(raw: *const RefCell<Env>, args: &[JsValue]) -> String {
         env.errors.push(line.clone());
         return err_envelope(line);
     }
+    env.refused.clear();
     match window::verb(&mut env, verb, list) {
         Ok(v) => {
             env.last_value = v.clone();
@@ -286,8 +283,13 @@ fn dispatch(raw: *const RefCell<Env>, args: &[JsValue]) -> String {
         Err(msg) => {
             let line = format!("{name}: {msg}");
             env.errors.push(line.clone());
+            // #5859: the findings of a refused post, on the thrown Error.
+            let findings = env.refused.clone();
             drop(env);
-            err_envelope(line)
+            if findings.is_empty() {
+                return err_envelope(line);
+            }
+            json!({ "ok": false, "error": line, "findings": findings }).to_string()
         }
     }
 }
@@ -298,23 +300,6 @@ fn ok_envelope(v: Value) -> String {
 
 fn err_envelope(msg: impl std::fmt::Display) -> String {
     json!({ "ok": false, "error": msg.to_string() }).to_string()
-}
-
-fn outcome(env: &Rc<RefCell<Env>>, result: Value, eval: Result<(), String>) -> ScriptOutcome {
-    let mut e = env.borrow_mut();
-    if let Err(text) = eval {
-        // An uncaught refusal already rode the errors list from the
-        // dispatcher; the engine re-presenting it (decorated with the
-        // Error: prefix and a place) is one event, not two.
-        if !matches!(e.errors.last(), Some(last) if text.contains(last)) {
-            e.errors.insert(0, text);
-        }
-    }
-    let errors = std::mem::take(&mut e.errors);
-    let ok = errors.is_empty();
-    let logs = std::mem::take(&mut e.logs);
-    drop(e);
-    ScriptOutcome { ok, result, logs, errors }
 }
 
 /// The engine's error text through its Display: the kind, the

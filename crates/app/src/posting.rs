@@ -539,7 +539,7 @@ pub use mounts::{
 };
 #[path = "posting_preview.rs"]
 mod preview;
-pub use preview::{program_context, ProgramContext};
+pub use preview::{program_context, ProgramContext}; pub(crate) use preview::context_or_refused;
 pub use per_op::{
     file_stem, leftover_files, post_per_op, post_per_op_for_post_with_options, post_per_op_script,
     post_per_op_script_with_options, post_per_op_with_script_options, PostedFile, post_hold, post_hold_in, AGIE_NOT_RUN, job,
@@ -549,6 +549,11 @@ pub use sim_clause_impl::{sim_clause, SimClause, NOT_JUDGED};
 // #5859 I2: the kinds of the gate's problems and of a post's warnings, next to the gate's report.
 #[path = "posting_gate_kind.rs"] mod gate_kind;
 pub use gate_kind::{gate_finding, GateProblemKind, GateReport, PostWarningKind};
+pub(crate) use gate_kind::{gate_finding_of, warning_finding};
+// #5859 I4: a refusal with its findings.
+#[path = "posting_refusal.rs"] pub mod refusal;
+#[path = "posting_refusal_json.rs"] mod refusal_json;
+pub use refusal::Refusal; pub(crate) use refusal_json::warning_json;
 
 /// Post every operation of the document, in tree order, to one NC
 /// file. Every refusal names its reason; nothing partial is ever
@@ -569,9 +574,7 @@ pub fn post_setup_with_script_options(
     out_path: &Path,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Posted, String> {
-    let post = mounts::single(world, true)?.post;
-    let (label, cps) = script_of(&post)?;
-    post_script_as(world, out_path, &cps, Some(&label), Some(&post), extra)
+    Ok(refusal::post_setup(world, out_path, extra)?)
 }
 
 /// The gate's post at a given script (M3.3 A): the stream and the
@@ -589,7 +592,7 @@ pub fn post_script_with_script_options(
     cps: &str,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Posted, String> {
-    post_script_as(world, out_path, cps, None, None, extra)
+    Ok(post_script_as(world, out_path, cps, None, None, extra)?)
 }
 
 /// [`post_script`] for a resolved [`PostRef`] with temporary per-run script option overrides (#258, #2190).
@@ -601,7 +604,7 @@ pub fn post_script_for_post_with_options(
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Posted, String> {
     let label = post_ref_label(post);
-    post_script_as(world, out_path, cps, Some(&label), Some(post), extra)
+    Ok(post_script_as(world, out_path, cps, Some(&label), Some(post), extra)?)
 }
 
 /// [`post_script`] with the script's label (a post file's path), for
@@ -613,13 +616,13 @@ fn post_script_as(
     label: Option<&str>,
     post: Option<&PostRef>,
     extra: Option<&BTreeMap<String, OptionValue>>,
-) -> Result<Posted, String> {
+) -> Result<Posted, Refusal> {
     let started = crate::clock::Instant::now();
     if post.is_some_and(agie::is_native) {
         return agie::post(world, out_path, extra);
     }
     let posted = post_script_body_with(world, cps, label, post, extra)
-        .and_then(|p| write_program(out_path, p));
+        .and_then(|p| Ok(write_program(out_path, p)?));
     match &posted {
         Ok(p) => tracing::info!(
             file = %crate::logging::file_name(out_path),
@@ -640,17 +643,7 @@ fn post_script_as(
 /// to write to; a program over several mounts is refused by name, as the
 /// one-file post refuses it.
 pub fn post_setup_unwritten(world: &World) -> Result<Posted, String> {
-    let post = mounts::single(world, true)?.post;
-    if agie::is_native(&post) {
-        return Err("Agie Wire EDM jobs require a job directory on the desktop or CLI".into());
-    }
-    let (label, cps) = script_of(&post)?;
-    let posted = post_script_body_with(world, &cps, Some(&label), Some(&post), None);
-    match &posted {
-        Ok(p) => tracing::info!(bytes = p.program.len(), ops = p.ops, lines = p.lines, "NC program posted, not written"),
-        Err(why) => tracing::warn!("NC program not posted: {why}"),
-    }
-    posted
+    Ok(refusal::post_setup_unwritten(world)?)
 }
 
 /// Write a gated program to `out_path` atomically (#5852): a failed
@@ -666,7 +659,7 @@ fn post_script_body_with(
     label: Option<&str>,
     post: Option<&PostRef>,
     extra: Option<&BTreeMap<String, OptionValue>>,
-) -> Result<Posted, String> {
+) -> Result<Posted, Refusal> {
     // The one mount, its records and the blocking checks (#2074: shared
     // with the MCP document preview, so the two cannot disagree).
     let preview::Gated { mount, records, not_judged, setup: mount_setup } = preview::gate(world, cps, label, post, extra)?;
@@ -680,10 +673,7 @@ fn post_script_body_with(
     if !out.warnings.is_empty() {
         let hint = offer::document_rotary_hint(world, post, mount_setup.as_deref(), &out.warnings)
             .unwrap_or_default();
-        return Err(format!(
-            "post blocked - {}{hint}",
-            crate::post_refusal_groups::warning_list(&out.warnings)
-        ));
+        return Err(Refusal::by_warnings("", &out, hint));
     }
     let ops = records
         .iter()

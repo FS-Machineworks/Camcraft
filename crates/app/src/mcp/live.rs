@@ -333,6 +333,7 @@ fn live_env(world: &World, history: History, doc_path: Option<&Path>, options: &
         history,
         logs: Vec::new(),
         errors: Vec::new(),
+        refused: Vec::new(),
         doc_path: doc_path.map(Path::to_path_buf),
         doc_read_only: options.read_only,
         doc_stamp: options.doc_stamp.clone(),

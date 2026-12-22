@@ -7,7 +7,7 @@
 //! #196); the gate laws are the post's own - no vendor implementation
 //! inspected.
 
-use super::{join_streams, mounts, op_streams_through, serves, verification_report_by, wcs_rotation, wcs_slot, GateProblemKind as K};
+use super::{join_streams, mounts, op_streams_through, serves, verification_report_by, wcs_rotation, wcs_slot, GateProblemKind as K, GateReport, Refusal};
 use crate::post::{self, cnc, options::OptionValue};
 use crate::schema::PostRef;
 use crate::setup_mount::Mount;
@@ -37,7 +37,7 @@ pub(super) fn gate(
     label: Option<&str>,
     post: Option<&PostRef>,
     extra: Option<&BTreeMap<String, OptionValue>>,
-) -> Result<Gated, String> {
+) -> Result<Gated, Refusal> {
     // #388: the program's one machine (a program over several refuses).
     let mount = mounts::single(world, false)?;
     // #7054: setups that disagree on the options, before any stream or the sim.
@@ -74,7 +74,7 @@ pub(super) fn gate(
         .is_ok_and(|o| o.get("trunnionSetups").and_then(Value::as_str) == Some("index"));
     report.add(K::SharedOffsetWord, wcs_slot::shared_word_problems(world, indexed));
     if !report.problems.is_empty() {
-        return Err(format!("post blocked - {}", report.problems.join("; ")));
+        return Err(Refusal::by_gate("post blocked", &report));
     }
     Ok(Gated { mount, records, not_judged: report.not_judged, setup })
 }
@@ -84,12 +84,14 @@ pub(super) fn gate(
 /// the words of the verification clause (`program_problems`), which reads
 /// only the setups' options: the user has to fix them in any case, so the
 /// post names them at once, not after the long checks.
-pub(super) fn option_conflicts(world: &World) -> Result<(), String> {
+pub(super) fn option_conflicts(world: &World) -> Result<(), Refusal> {
     let problems = crate::setup_post_options::program_problems(world);
     if problems.is_empty() {
         return Ok(());
     }
-    Err(format!("post blocked - {}", problems.join("; ")))
+    let mut report = GateReport::default();
+    report.add(K::PostOptions, problems);
+    Err(Refusal::by_gate("post blocked", &report))
 }
 
 /// What a preview of the document stream reads (#2074): the records, the
@@ -108,6 +110,11 @@ pub struct ProgramContext {
 
 /// Read the document stream and its coverage message after the post gate.
 pub fn program_context(world: &World, cps: &str, label: Option<&str>) -> Result<ProgramContext, String> {
+    Ok(context_or_refused(world, cps, label)?)
+}
+
+/// [`program_context`] with the findings of a refusal (#5859).
+pub(crate) fn context_or_refused(world: &World, cps: &str, label: Option<&str>) -> Result<ProgramContext, Refusal> {
     mounts::refuse_per_op(world, "one combined stream")?;
     let gated = gate(world, cps, label, None, None)?;
     // #2319: no mounted machine and a bad default file refuses by name.

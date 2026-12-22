@@ -428,22 +428,11 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
         None | Some(Value::Null) => None,
         Some(v) => Some(posting::json_map_to_overrides(v)?),
     };
+    let explicit = cps.as_ref().map(|(post_ref, text)| (post_ref, text.as_str()));
     if posting::post_options(&env.world).per_op {
         let (dir, program) = super::report::per_op_target(&to)?;
-        let files = match &cps {
-            None => {
-                posting::post_per_op_with_script_options(&env.world, dir, program, extra.as_ref())
-            }
-            Some((post_ref, text)) => posting::post_per_op_for_post_with_options(
-                &env.world,
-                dir,
-                program,
-                post_ref,
-                text,
-                extra.as_ref(),
-            ),
-        }
-        .map_err(|e| crate::post_refusal_note::refused_in_folder(e, dir))?;
+        let files = posting::refusal::post_per_op_through(&env.world, dir, program, explicit, extra.as_ref())
+            .map_err(|e| crate::post_refusal_note::refused_in_folder(env.refuse(e), dir))?;
         let warning = cps.as_ref().and_then(|(post_ref, _)| {
             let mut setups = Vec::new();
             for file in &files {
@@ -462,13 +451,8 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
         super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), warning.as_deref());
         return Ok(super::report::posted_per_op_view(env, dir, program, files, with_program, warning.as_deref()));
     }
-    let files = match &cps {
-        None => posting::post_mounts_with_script_options(&env.world, &to, extra.as_ref()),
-        Some((post_ref, text)) => {
-            posting::post_mounts_for_post_with_options(&env.world, &to, post_ref, text, extra.as_ref())
-        }
-    }
-    .map_err(|e| crate::post_refusal_note::refused(e, &to))?;
+    let files = posting::refusal::post_mounts_through(&env.world, &to, explicit, extra.as_ref())
+        .map_err(|e| crate::post_refusal_note::refused(env.refuse(e), &to))?;
     let warning = cps.as_ref().and_then(|(post_ref, _)| {
         let setups: Vec<Vec<String>> = files.iter().map(|f| f.mount.setups.clone()).collect();
         crate::setup_post_options::unapplied_script_warning(&env.world, &setups, post_ref)
