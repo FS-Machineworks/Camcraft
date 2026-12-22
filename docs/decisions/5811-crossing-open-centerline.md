@@ -29,3 +29,11 @@
 **Dropped:** applying the sided guard to the selection route in the #7858 fix without a reproduction.
 
 **Cost to change later:** low. One condition at the selection-route setter; the follow-up issue names the reproduction that decides it.
+
+## #7858 review fix - old caches of sided sketches read Stale once (2026-12-22)
+
+**Decided (unattended, SHOULD-FIX of the counted review at `2ade5966`):** a 2D Contour with a Left or Right chain row writes the scoped salt `sided-sketch-crossing-7858` beside the #4717 side-room salt in `contour_sketch_pick::stamp_authored_direction`. A cache made under the old stand-down reads Stale once and its post waits for a regenerate.
+
+**Why:** the verify verdict for the same input changes (sided chains whose leads cross are now held), and the post gate trusts the warnings a cache carries. The scope is the same as the #4717 salt: only operations with a sided row change their stamp.
+
+**Dropped:** a bump of `GENERATOR_OUTPUT_VERSION`: it stales every cache of every kind, and `stamp.rs` is over 400 lines.
