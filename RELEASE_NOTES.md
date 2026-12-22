@@ -3,7 +3,7 @@
 Released 2026-12-22.
 
 ## Breaking
-This release has breaking changes. Three of them change the path of an
+This release has breaking changes. The first three change the path of an
 operation that you already have. Generate these operations again and look at
 the path before you cut.
 - **Face cuts in levels from the stock top** (#6549, PR #6588). A Face with a
@@ -37,6 +37,18 @@ not drop the new data without a message.
 A cut recipe library that holds a spindle speed override is saved as version 3
 (#7206, PR #7315).
 
+A tool library file (`.camtools`) that holds a spot drill or a center drill is
+saved as version 10 (#897, PR #6613), and one that holds a tool with a stated
+maximum chip load as version 11 (#6137, PR #7716). 0.32.0 and older builds
+read versions 1 to 9 and refuse such a file.
+
+Two more changes break a program that you already have:
+- **Feed of the 2D Adaptive ring fallback** (#7113, PR #7154). Where a 2D
+  Adaptive pocket falls back to Offset rings, the rings post the lower feed of
+  a full-width cut. No point moves.
+- **Shapeoko 5 Pro** (#7321, PR #7360). A program with a tool change or a
+  Program stop is refused.
+
 A minor release headlined by **a new Face default and Face fixes**, **more than
 one document in tabs**, **new windows for machines and posts**, **radial roughing
 levels, "Do not touch" and more part shapes in the rotary operations**, **tab
@@ -46,7 +58,7 @@ checker for 130 controls** and **many safety fixes and refusals by name**.
 439 merge commits are on the first-parent line since 0.32.0 (a "Merge pull
 request #N" subject), without the one commit that 0.32.0 copied. 28 of them
 are trains that carry 176 more PRs, each with its own merge commit. 3 more PRs
-came in with the PR that they were stacked on. Of the 590 PRs, 366 change
+came in with the PR that they were stacked on. Of the 590 PRs, 368 change
 behaviour and have a row in CHANGELOG.md. The others are docs, tests, process,
 CI and internal work. PR #7381 was merged, reverted by PR #7611 and merged
 again with PR #7397. It has one row.
@@ -86,6 +98,10 @@ cannot be posted.
 ## Upgrade notes
 - Save a project in 0.33.0 only when each person who opens it also has 0.33.0,
   if the project uses a file format feature of "Breaking".
+- Do not open a project with a radial stepdown on Rotary Flow, Guided or
+  Parallel in 0.32.0 or older (PR #7831, PR #7953). An older build does not
+  refuse the file. It ignores the stepdown without a message and plans one
+  pass at full depth.
 - New projects save as `.cc`. A `.camproj` file still opens, and a plain Save
   keeps its name (#7208).
 - CamCraft opens the last saved project at startup. The setting "Reopen the
@@ -93,8 +109,12 @@ cannot be posted.
 - Machine and post selection moved from the Properties pane to their own
   windows (#7168, #7197). Tools are no longer in the Browser. They are in the
   tool library window (#7746).
-- These saved operations must be generated again: Face (#8162), 3D Finish (#8101), 2D
-  Contour with a seam in a corner arc (#7164 marks saved 2D Contour paths
+- **Generate each saved operation again before you post.** Each toolpath that
+  an older version saved reads Stale one time, for each kind of operation
+  (PR #7065), and the post refuses it until then. Look at the new path before
+  you cut: it can differ from the old one.
+- The path or the check of these saved operations changed most: Face (#8162),
+  3D Finish (#8101), 2D Contour with a seam in a corner arc (#7164 marks saved 2D Contour paths
   Stale one time), an internal thread (#7488), an operation on a whole STEP
   model with a flat face off the axes (#7581), an operation that counts on the
   stock credit of an earlier hole tool (#7459), and a Rotary Flow stepdown
@@ -274,6 +294,7 @@ The other open `P1` issues:
 - #3934 Pass starts at Outside: every strategy clears in straight lines, not along the stock and the selected edge
 
 All open `P2` issues:
+- #8271 Face: a bull-nose with no flat, or a lead angle beside a bridged hole, leaves material above Cut Z with no note
 - #7798 V2 wiring S3: 2D Adaptive plans on V2 behind DEBUGGING V2 PATHS
 - #7786 V2 wiring S2: 2D Pocket plans on V2 behind DEBUGGING V2 PATHS
 - #7613 Path kernel: the plan format gets a finish step and the converter writes the fit arcs
