@@ -104,3 +104,15 @@ fn the_offer_of_another_post_stays_in_the_hint() {
     assert!(refused.reason.ends_with(&refused.hint), "{}", refused.reason);
     assert_eq!(refused.findings.len(), 1, "the window groups the finding and adds the offer");
 }
+
+/// The job asks for this before it copies the document: the reason of the
+/// post itself, as text.
+#[test]
+fn a_missing_folder_refuses_the_per_operation_job_early_in_the_words_of_the_post() {
+    let (world, _) = two_contours("union-early", LINEAR_CPS);
+    let parent = tempfile::tempdir().expect("temp dir");
+    let dir = parent.path().join("missing");
+    let refused = refusal::post_per_op(&world, &dir, "prog").expect_err("no folder");
+    let request = posting::job::PostRequest::PerOp { dir, program: "prog".into() };
+    assert_eq!(posting::job::early_refusal(&world, &request), Some(refused.reason));
+}
