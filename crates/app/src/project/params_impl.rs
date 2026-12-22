@@ -4,11 +4,6 @@ use super::*;
 // 400-line law).
 use super::corner_relief_dto::{cr_from_dto, cr_to_dto};
 
-fn legacy_picks(picks: &PathPicksDto, links: Option<&LinksDto>) -> crate::path_picks::PathPicks {
-    let approach = links.and_then(|l| l.approach.as_ref());
-    picks.with_legacy(approach.and_then(|a| a.start_point), approach.and_then(|a| a.exit_point))
-}
-
 impl ParamsDto {
     pub(crate) fn from_params(p: &OpParams) -> Self {
         match p {
@@ -436,8 +431,7 @@ impl ParamsDto {
                 lead_deg: *lead_deg,
                 lag_deg: *lag_deg,
                 max_tilt_deg: *max_tilt_deg,
-                // #6762 part 1b: off stays off the file.
-                pass_lead: RotaryLeadDto::of(*pass_lead),
+                pass_lead: RotaryLeadDto::of(*pass_lead), // #6762 1b: off stays off the file
                 stated_axis: *stated_axis,
                 link_style: (*link_style).into(),
                 // #6037: 0 stays off the file (every older file's read).
@@ -1701,7 +1695,7 @@ impl ParamsDto {
                 chain_overrides: chain_overrides.iter().map(ChainOverrideDto::to_op).collect(),
                 finish: finish.map(Into::into),
                 finish_feed: *finish_feed,
-                picks: legacy_picks(picks, links.as_ref()),
+                picks: picks.with_links(links.as_ref()),
             },
             ParamsDto::Pocket {
                 floor_stock,
@@ -1764,7 +1758,7 @@ impl ParamsDto {
                 corner_relief: cr_from_dto(corner_relief),
                 tilt: (*tilt).map(Into::into),
                 pass_start: (*pass_start).into(),
-                picks: legacy_picks(picks, links.as_ref()),
+                picks: picks.with_links(links.as_ref()),
             },
             ParamsDto::Adaptive2D {
                 links,
@@ -1840,7 +1834,7 @@ impl ParamsDto {
                 corner_relief: cr_from_dto(corner_relief),
                 tilt: (*tilt).map(Into::into),
                 pass_start: (*pass_start).into(),
-                picks: legacy_picks(picks, links.as_ref()),
+                picks: picks.with_links(links.as_ref()),
             },
             ParamsDto::Offset2D {
                 links,
@@ -1886,7 +1880,7 @@ impl ParamsDto {
                 corner_relief: cr_from_dto(corner_relief),
                 tilt: (*tilt).map(Into::into),
                 pass_start: (*pass_start).into(),
-                picks: legacy_picks(picks, links.as_ref()),
+                picks: picks.with_links(links.as_ref()),
             },
             // The M2.4 B trio back out of the wire, same shapes.
             ParamsDto::Engrave {
@@ -2055,7 +2049,7 @@ impl ParamsDto {
                 },
                 helix_radius: *helix_radius,
                 tilt: (*tilt).map(Into::into),
-                picks: legacy_picks(picks, links.as_ref()),
+                picks: picks.with_links(links.as_ref()),
             },
             ParamsDto::Pocket3D {
                 links,
@@ -2115,7 +2109,7 @@ impl ParamsDto {
                 feed_opt: *feed_opt,
                 shell: *shell,
                 pass_start: (*pass_start).into(),
-                picks: legacy_picks(picks, links.as_ref()),
+                picks: picks.with_links(links.as_ref()),
             },
             ParamsDto::Finish3D {
                 pattern,
@@ -2494,7 +2488,7 @@ impl ParamsDto {
                 lag_deg: *lag_deg,
                 max_tilt_deg: *max_tilt_deg,
                 stated_axis: *stated_axis,
-                picks: legacy_picks(picks, links.as_ref()),
+                picks: picks.with_links(links.as_ref()),
             },
             // The stamped ladder reads back whole; `validate_kind` has
             // already refused anything the door would fail (M5.1 E3).
@@ -2553,7 +2547,7 @@ impl ParamsDto {
                 lag_deg: *lag_deg,
                 max_tilt_deg: *max_tilt_deg,
                 shank_avoid: *shank_avoid,
-                picks: legacy_picks(picks, links.as_ref()),
+                picks: picks.with_links(links.as_ref()),
             },
             // Flow reads back whole; `validate_kind` has already
             // refused anything the door would fail (M5.1 I).
@@ -2944,7 +2938,7 @@ impl ParamsDto {
                 extend_start: *extend_start,
                 extend_end: *extend_end,
                 floor_radius: *floor_radius,
-                picks: legacy_picks(picks, links.as_ref()),
+                picks: picks.with_links(links.as_ref()),
             },
             ParamsDto::Trace {
                 clearance_z,
@@ -3048,7 +3042,7 @@ impl ParamsDto {
                 climb: *climb,
                 tolerance: *tolerance,
                 holes: holes.iter().copied().map(HoleDto::to_hole).collect(),
-                picks: legacy_picks(picks, links.as_ref()),
+                picks: picks.with_links(links.as_ref()),
             },
             ParamsDto::Thread {
                 clearance_z,
