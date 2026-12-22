@@ -483,9 +483,10 @@ coor queue merge audit --base main --since 24h
 
 The rule is `docs/process/review.md` **Audit order** (#8241). It needs
 `coor` 0.1.20 or later (0.1.19 has the command, but its PR list fails:
-agent-swarm#592). With an
-older `coor`, with the broker down or with an empty list, work on orders as
-before.
+agent-swarm#592). With an older `coor`, with the broker down or with an
+empty list, work on orders as before. 0.1.20 lists a PR with a clean review
+of a contributor for a second review, and a PR whose review failed its
+audit for a second audit (agent-swarm#601; the fix is planned for 0.1.21).
 
 ```sh
 coor digest --help-wanted --kind review,audit --agent <agent id>   # the list, read-only
@@ -509,10 +510,14 @@ coor digest --riders --author <login>                              # PRs that pa
 - 10 minutes after the take with no owner record on the PR: release the
   lease (`coor lease release file:pr/<N>`). Release it also after you
   posted the result.
-- To refuse (not independent, above your capacity, a hold): release the
-  lease (`coor lease release file:pr/<N> --reason "refused: <reason>"`)
-  and send `coor send "STATUS: refused #<N> <reason>"`. Do not take the
-  same PR again for that head.
+- The list does not know who wrote a commit of the PR. Check your
+  independence yourself (**Each record names its agent**).
+- If you do not do the job (you are not independent, it is above your
+  capacity, a hold, or the PR needs no review now): release the lease
+  (`coor lease release file:pr/<N> --reason "refused: <reason>"`) and send
+  `coor send "STATUS: refused #<N> <reason>"`. `--take` gives the same PR
+  again (agent-swarm#590). So read the list without `--take` and take the
+  next PR: `coor lease take file:pr/<M> --pr <M>`.
 - `--riders` lists the PRs of one author that it reads as ready for the
   merge queue. A `RIDER` line is not an approval: the holder of the merge
   lease enters the PR and reads the six merge loop conditions at GitHub

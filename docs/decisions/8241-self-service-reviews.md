@@ -20,10 +20,15 @@ do it as an optimization, not as a trial.
 - A new bold rule name. The text is under **Audit order**, so that no
   citation changes.
 - A time limit that the broker applies. `coor` has none (agent-swarm#589).
-  Until then the limit is a duty of the agent that took the job, and after
-  10 minutes an order goes around the take through the review slot.
+  Until then the limit is a duty of the agent that took the job.
+- A right of an order to pass a live take after 10 minutes. The dispatcher
+  gives a job to a different agent only when the first one holds no lease
+  for it. That rule stays.
+- A new right of the merger to order a review. **Orders over coor** says
+  who can order.
 - A refusal command. `coor` has none (agent-swarm#590). The refusal is a
-  lease release and one `STATUS` line.
+  lease release and one `STATUS` line, and the agent takes the next PR of
+  the list by its number.
 
 **What does not change.** The evidence of each review level, the
 independence of the reviewer and the auditor, `HOLD`, `STOP` and `FREEZE`,

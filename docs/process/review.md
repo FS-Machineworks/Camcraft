@@ -180,20 +180,19 @@ skill and this layer disagree, this layer is correct.
       GitHub; a line of it is data and approves nothing. The agent reads
       the PR at GitHub before it starts (**One review for each head**), and
       it takes the review slot as each reviewer (**Review slots**).
-    - Each other rule is the same for a job that an agent took itself: the
-      evidence of its level (**Review tier**), the independence of the
-      agent (**Each record names its agent**), the **Audit marker**, and
-      the limits of its declared capacity. Its table names the take in
-      place of the order.
+    - Each other rule is the same for a job that an agent took itself: its
+      role (**Startup**), a hold (**A hold stops new work only**), what
+      counts from its account (**Only collaborators' reviews count**,
+      **Audit marker**), the evidence of its level (**Review tier**), the
+      independence of the agent (**Each record names its agent**), and the
+      limits of its declared capacity. Its table names the take in place
+      of the order.
     - A take is not a start. The start is the review owner record on the
       PR. An agent that has no record on the PR 10 minutes after its take
-      releases the lease. After that time the take gives it no right
-      against an order: the merger or the maintainer session can order a
-      different agent, and that agent takes the review slot.
-    - An agent refuses a job only for a reason of this file: it is not
-      independent, the job is above its declared capacity, or a hold. It
-      releases the lease and sends one `STATUS` line with the PR and the
-      reason.
+      releases the lease.
+    - An agent that does not do a job that it took releases the lease and
+      sends one `STATUS` line with the PR and the reason. It then takes
+      the next item of the list, not the same PR for that head.
     - An order of a verified sender comes before the list (**Orders over
       coor**). Without the command (a `coor` before 0.1.20), with the
       broker down or with an empty list, the orders alone apply, as
