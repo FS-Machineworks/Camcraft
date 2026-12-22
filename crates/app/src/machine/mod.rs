@@ -207,14 +207,14 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         }
         // Spindle power (M13.2): the estimate the cutting data makes
         // of the op's own engagement against the stated motor. Every
-        // input must be stated - machine power, document material,
+        // input must be stated - machine power, the material in force (#8143),
         // tool flutes, an engagement the op's numbers fix - or no
         // claim is made (the unstated-limit law, `crate::cutting`).
         // #7211: an estimate over the limit is read again at the depth
         // and the wall skin the pass bites in the stock the ops ahead
         // leave; a read that fails keeps the nominal ceiling.
         if let Some(limit) = machine.spindle_power
-            && let Some(mat) = crate::cutting::material_of(world)
+            && let Some(mat) = crate::stock_material::in_force(world, op.setup.as_deref())
             && let Some(p) = crate::cutting::power_of_rpm(&op.params, &tool, mat, rpm)
             && p.kw > limit
             && let p = crate::cutting_bite::bitten(world, name, &op, &tool, &cache.path.moves)

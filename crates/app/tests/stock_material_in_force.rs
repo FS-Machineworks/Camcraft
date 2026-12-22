@@ -2,12 +2,12 @@
 //! setup stock's, else the document's (`stock_material::in_force`) - for
 //! every cutting-data read: the tool's running rpm / feed, the suggestion
 //! of each tool family (drill, end mill, turning), the machine's power
-//! check. Each test prints
+//! check, and the post's one-speed-for-one-tool clause. Each test prints
 //! the state it set (stock, document, in force) before it asserts.
 //!
 //! Gate map: covers app::cutting (suggest), app::cutting_rows
-//! (row_of), app::commands (SetStockMaterial, SetWorkMaterial,
-//! AddTool), app::machine (power check).
+//! (running_with, row_of), app::commands (SetStockMaterial, SetWorkMaterial,
+//! AddTool), app::machine (power check), app::shared_tool_rows.
 //!
 //! Provenance: our own tests over our own commands; the drill is the
 //! catalog's DR-0680 with two stated rows.
@@ -15,13 +15,15 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, EditOperationLinks, GenerateOperation, History, LoadMachine, SetStock, SetStockMaterial, SetWorkMaterial,
+    AddTool, CreateOperation, CreateSetup, EditOperationLinks, GenerateOperation, History, LoadMachine, SetStock, SetStockMaterial,
+    SetWorkMaterial,
 };
 use camcraft_app::cutting;
 use camcraft_app::cutting_rows;
 use camcraft_app::machine::{Coolant, Machine, check_document};
 use camcraft_app::model;
 use camcraft_app::operation::{Height, KindInfo, OpParams, SrcRef, seed_params};
+use camcraft_app::shared_tool_rows;
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_material;
 use camcraft_app::tool_cutting_rows::CuttingRow;
@@ -188,6 +190,39 @@ fn the_power_check_reads_the_stock_material() {
     let c = check_document(&w, &weak).expect("checks");
     assert_eq!(c.problems.len(), 1, "{:?}", c.problems);
     assert!(c.problems[0].starts_with("Face1: spindle power estimated"), "{:?}", c.problems);
+}
+
+/// Two setups, one tool, a pocket in each; only Setup2's stock states a material.
+fn two_setups() -> (World, History) {
+    let tool = Tool { cutting: vec![STEEL_ROW], ..catalog_tool("EM-0600-4FL") };
+    let (w, mut h) = doc_with("T", tool, "2D Pocket", "Pocket1");
+    h.execute(&w, CreateSetup::new(&w, None, None).expect("Setup1"));
+    h.execute(&w, CreateSetup::new(&w, Some("Setup2"), None).expect("Setup2"));
+    h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock 2"));
+    let params = seed_params(KindInfo::ALL.iter().position(|k| k.label == "2D Pocket").expect("kind"));
+    h.execute(&w, CreateOperation::new(&w, "Pocket2", "T", SrcRef::Stock, params).expect("op 2"));
+    (w, h)
+}
+
+#[test]
+fn one_tool_in_two_materials_is_refused_by_name_unless_an_operation_states_its_own_speed() {
+    let (w, mut h) = two_setups();
+    assert!(shared_tool_rows::problems(&w).is_empty(), "no material states anything yet");
+    let before = (read(&w, "T").rpm, read(&w, "T").feed);
+    let cmd = SetStockMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel on Setup2");
+    assert_eq!(cmd.seeded_tools(), 0, "the tool's operations differ: it keeps its numbers");
+    h.execute(&w, cmd);
+    eprintln!("Pocket1 in force {:?}, Pocket2 in force {:?}", stock_material::in_force(&w, Some("Setup1")), stock_material::in_force(&w, Some("Setup2")));
+    assert_eq!((read(&w, "T").rpm, read(&w, "T").feed), before);
+    let said = shared_tool_rows::problems(&w);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].starts_with("tool T has one spindle speed") && said[0].contains("Pocket1") && said[0].contains("Pocket2"), "{said:?}");
+    // Pocket2 states its own speed: the tool's speed is not its word.
+    h.execute(
+        &w,
+        camcraft_app::commands::EditOperationParams::with_spindle_rpm(&w, "Pocket2", Some(3000.0)).expect("own speed"),
+    );
+    assert!(shared_tool_rows::problems(&w).is_empty());
 }
 
 #[test]

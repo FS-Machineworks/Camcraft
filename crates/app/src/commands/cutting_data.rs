@@ -49,11 +49,21 @@ impl SetWorkMaterial {
         let mut tools = Vec::new();
         let mut ops = Vec::new();
         let named = model::named_entities(world);
+        // #8143: a tool runs the row of the material its operations share
+        // (their setup stock's, else the document's - `next` after this edit).
+        let now = |s: Option<&str>| crate::stock_material::in_force(world, s);
+        let after = |s: Option<&str>| crate::stock_material::of_setup(world, s).or(next);
         for (name, e) in &named {
-            if let Some(t) = model::tool_of(world, e)
-                && let Some(seeded) = cutting_rows::seeded_for(&t, next)
-            {
-                tools.push(ChangeTool::seeding(world, name, seeded)?);
+            if let Some(t) = model::tool_of(world, e) {
+                let (was, will) = (
+                    cutting_rows::running_with(world, name, prev, &now),
+                    cutting_rows::running_with(world, name, next, &after),
+                );
+                if was.material != will.material
+                    && let Some(seeded) = cutting_rows::seeded_for(&t, will.material)
+                {
+                    tools.push(ChangeTool::seeding(world, name, seeded)?);
+                }
             }
         }
         for (name, e) in &named {

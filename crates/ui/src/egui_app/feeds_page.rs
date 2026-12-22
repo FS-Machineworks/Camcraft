@@ -1,7 +1,7 @@
 //! The operation page's "Cutting data" group on the Feeds tab (M13.2):
-//! the document's workpiece material, the op tool's edge material and
+//! the material in force (read only, from the Stock page), the op tool's edge material and
 //! flute count, and the "Suggest feeds & speeds" readout with its one
-//! explicit Apply. Every write is a command - `SetWorkMaterial`,
+//! explicit Apply. Every write is a command -
 //! `ChangeTool`, `ApplyCuttingData` - so undo puts each back; nothing
 //! here overwrites a number on its own, and the Apply waits until the
 //! page's own draft is applied (a suggestion never clobbers typing).
@@ -14,7 +14,7 @@ use egui::Ui;
 
 use camcraft_app::cutting;
 use camcraft_app::model;
-use camcraft_app::tools::{ToolMaterial, WorkMaterial};
+use camcraft_app::tools::ToolMaterial;
 use camcraft_app::units;
 
 use super::fields::combo;
@@ -37,17 +37,17 @@ pub(super) fn cutting_group(ui: &mut Ui, state: &mut State, name: &str) {
 
 fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::Operation) {
     let u = state.units();
-    // The document's material: index 0 is "not stated".
-    let mut names: Vec<&str> = vec!["Not stated"];
-    names.extend(WorkMaterial::ALL.iter().map(|m| m.label()));
-    let now = cutting::material_of(&state.world);
-    let mut idx = now.map_or(0, |m| m as usize + 1);
-    prop_row_hint(ui, "Workpiece material", "the document's material - every operation reads it", |ui| {
-        combo(ui, "cut.material", &mut idx, &names)
+    // #8143: the material is the setup's, read only. The Stock page states it
+    // (the document's material speaks where the stock states none).
+    let line = camcraft_app::stock_material::in_force_line(&state.world, op.setup.as_deref());
+    prop_row_hint(ui, "Material", "the material in force for this operation's setup: its stock's, else the document's", |ui| {
+        list_row(ui, line)
     });
-    let picked = idx.checked_sub(1).and_then(|i| WorkMaterial::ALL.get(i).copied());
-    if picked != now {
-        state.pending.push_back(CommandKind::SetWorkMaterial(picked));
+    if button_enabled(ui, true, "Open Stock page").on_hover_text("state the workpiece material on this setup's stock").clicked() {
+        match camcraft_app::setup::effective(&state.world, op.setup.as_deref()) {
+            Some(s) => super::browser_pane::click(state, super::browser_tree::Leaf::Stock(s)),
+            None => crate::actions::target(state, crate::state::UiTarget::Stock),
+        }
     }
 
     // The op's tool: edge material and flutes, edited through ChangeTool

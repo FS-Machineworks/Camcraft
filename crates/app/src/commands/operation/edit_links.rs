@@ -45,7 +45,7 @@ impl EditOperationLinks {
             if tool != prev.tool {
                 tool_gate(world, &next.params, tool)?;
                 slot_gate(world, prev.setup.as_deref(), &prev.src, &next.params, tool)?;
-                // #890: the new tool's row for the document material
+                // #890: the new tool's row for the material in force on the op's setup
                 // seeds the op's milling feed; #2598: a Drill or Thread
                 // op takes the new tool's stated feed (same undo step).
                 if let Some(t) = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)) {
@@ -61,7 +61,6 @@ impl EditOperationLinks {
                         &next.params,
                         &t,
                         crate::stock_material::in_force(world, prev.setup.as_deref()),
-                        crate::cutting::material_of(world),
                     ) {
                         next.params = p;
                     }
