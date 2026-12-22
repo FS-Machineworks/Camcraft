@@ -22,10 +22,11 @@ pub(super) fn write(world: &World, tool_name: &str, setup: Option<&str>, params:
     h.write_u8(0xff);
     let tool_entity = model::find_by_name(world, tool_name)?;
     let tool = model::tool_of(world, &tool_entity)?;
-    // #8143: the spindle speed that posts is the setup's row's: every spinning op digests it,
-    // always, so a project saved before this rule reads out of date once, and any later move
-    // of the posted speed (a row, a material, the tool) reads out of date. A tap digests it below too.
-    if crate::posting::spins_spindle(tool.kind) {
+    // #8143: the spindle speed that posts is the setup's row's. Every spinning op on a tool
+    // that has rows digests it, always (not only where it differs from the tool's own speed), so
+    // a moved material, row or document reads out of date. A tool with no rows posts its own
+    // speed, which no stamp read before: those stamps stand, and the chip check judges the pair.
+    if crate::posting::spins_spindle(tool.kind) && !tool.cutting.is_empty() {
         h.write_u8(0xa8);
         w(h, crate::cutting_rows::rpm_in(world, setup, &tool));
     }
