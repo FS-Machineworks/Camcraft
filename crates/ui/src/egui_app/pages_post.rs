@@ -20,60 +20,8 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
     // #902: the unit the program is written in - the document's own.
     super::super::post_options::units_row(ui, state, "Program units");
     post_offer_banner(ui, state);
-    // #2380: the folder as last scanned - a removed file has no entry,
-    // an added `.cps` has one (loaded as a file, like "Load post").
-    let scan = super::super::post_pick::scan();
-    // Keep the actions reachable when a selected file uses most of the row.
-    ui.horizontal_wrapped(|ui| {
-        // The registry by name; the combo OFFERS only the dialects
-        // that serve the mounted machine's kind (M13.5: a lathe lists
-        // its turning post, a mill-turn lists both), while the
-        // selected text still names whatever the document chose.
-        let kind = camcraft_app::machine::kind_of(&state.world);
-        let super::super::post_pick::PostChoice { names, sel, file_sel, text } = super::super::post_pick::choose(&current, &scan);
-        let mut pick: Option<String> = None;
-        let mut pick_file: Option<std::path::PathBuf> = None;
-        let r = egui::ComboBox::from_id_salt("post_registry")
-            .truncate()
-            .selected_text(text.as_str())
-            .show_ui(ui, |ui| {
-                for (i, n) in names.iter().enumerate() {
-                    if !posting::post_serves(n, kind) && sel != Some(i) {
-                        continue;
-                    }
-                    if ui.selectable_label(sel == Some(i), *n).clicked() {
-                        pick = Some((*n).to_owned());
-                    }
-                }
-                for (n, p) in &scan.extra {
-                    if ui.selectable_label(file_sel.is_some_and(|(_, q)| q == p), n).clicked() {
-                        pick_file = Some(p.clone());
-                    }
-                }
-            });
-        // #1119: the "Post" caption above names the combo.
-        let _ = super::super::fields::named(r.response.on_hover_text(text.as_str()), "Post");
-        let refresh = ui.button("Refresh").on_hover_text("Read the post folder again");
-        if super::super::fields::named(refresh, REFRESH_POSTS).clicked() {
-            posting::rescan();
-        }
-        if let Some(name) = pick {
-            state.pending.push_back(CommandKind::SelectPostNamed(name));
-        }
-        if let Some(p) = pick_file {
-            state.pending.push_back(CommandKind::SelectPostFile(p));
-        }
-        if crate::browser_files::button(ui, state.browser_refusal_of(&CommandKind::SelectPostDialog), "Load post (.cps)", "") {
-            state.pending.push_back(CommandKind::SelectPostDialog);
-        }
-        if matches!(current, PostRef::File(_)) && ui.button("Built-in").clicked() {
-            state.pending.push_back(CommandKind::SelectPostBuiltin);
-        }
-    });
-    if let Some(why) = &scan.problem {
-        let msg = super::super::post_pick::folder_problem(why);
-        super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.world).error, &msg);
-    }
+    // #2380 / #6077: filter, sort, and draw the post picker and "Show all posts".
+    super::super::post_pick::draw(ui, state, &current);
     // #110: post the program straight through - every operation keeps
     // its stop or trip home, the post leaves them all out. A command.
     let skip = posting::post_options(&state.world).skip_stops;
@@ -88,15 +36,10 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
     // (a folder at post time). A command, like the switch above.
     let per_op = posting::post_options(&state.world).per_op;
     let mut pick = per_op;
+    let rows = [(false, "One program".to_owned(), None), (true, "One file per operation".to_owned(), None)];
     ui.horizontal(|ui| {
         let lab = ui.label("Output");
-        let r = egui::ComboBox::from_id_salt("post_output")
-            .selected_text(if per_op { "One file per operation" } else { "One program" })
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut pick, false, "One program");
-                ui.selectable_value(&mut pick, true, "One file per operation");
-            })
-            .response
+        let r = super::super::layout::kit_choice(ui, "post_output", &mut pick, &rows, 140.0)
             .on_hover_text("one file per operation writes each operation as its own standalone program into a folder, so it can be rerun on its own");
         // #1119: the row's label is the combo's accessible name.
         let _ = r.labelled_by(lab.id);
