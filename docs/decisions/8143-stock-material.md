@@ -40,29 +40,49 @@ date once and regenerates. A tool with no rows posts its own speed, which no
 stamp read before; stamping it would make every saved project stale (the
 #6548 and #7117 precedent says to scope a stamp term), and the chip check
 below judges the pair of such a tool all the same. This is the one scope
-choice against "digest every spinning operation". The machine check judges
-the posted S and F pair of every operation that spins the spindle, every
-time (`chip_pair::problem`), and blocks the post by name when the pair is
-outside the table. A milling cutter is judged by feed per tooth against the
-table's window, raised by the radial chip thinning that its engagement
-allows. A twist, spot or center drill is judged by feed per revolution
-against `drill_data::FEED_CEILING_SHARE` (2.0) times the table's start: the
-drill table states a start at or under the middle of a range, not a window,
-so the ceiling is our own factor. A tap's feed is its pitch times the speed
-by construction (generation reads the same speed and the stamp digests it),
-so it is not judged here. Turning feeds per revolution come from the tool's
-own turning data and are not judged here. Each judgement needs the material,
-the tool material (and the flutes for a mill) stated, as the table's other
-checks do. A feed the user typed is kept and judged like any other. The
-machine-limit fix text names the row and the operation's own speed.
+choice against "digest every spinning operation". The pair check (next paragraph)
+judges the posted S and F pair of every operation of a judged kind, every
+time, whether or not the tool has rows.
+
+**What is judged, per kind.** Judged: end, ball, bull and taper cutters (feed
+per tooth against the table's window, raised by the radial chip thinning that
+the engagement allows) and twist, spot and center drills (feed per revolution
+against the drill table's top, which is `drill_data::FEED_CEILING_SHARE` (2.0)
+times its start: the table states a start at or under the middle of a range,
+not a window). Not judged, with the reason: a tap (its feed is the pitch
+times the speed by construction; generation reads the same speed and the stamp
+digests it); a reamer, a bore or counterbore, a thread mill, a T-slot,
+keyseat, dovetail, lollipop, form or form-mill cutter and the turning tools
+(no cutting-data table speaks for them; `feed_rating` judges a reamer or
+thread mill against its own row, #2598); a tool that states no tool material,
+or a mill that states no flutes (the unstated-limit law). These ops are
+not judged, never judged as fine.
+
+**Drills, in plain words.** For a drill the limit is the table's top, which is
+twice its start, and a refusal is above twice that limit: four times the
+start. A warning runs from the top of the range to twice the top. Numbers
+from the read (feed per revolution, HSS): a 3 mm drill in mild steel has a
+start of 0.040, a limit of 0.080, posts with a warning up to 0.156 and is
+refused from 0.164; a 6.8 mm drill has a start of 0.0767, a limit of 0.153, a
+warning up to 0.299 and a refusal from 0.3145. The owner's rule ("refuse above
+2 x the table's limit") is kept as decided; a drill stands wider than a
+mill because its limit is the top of its range.
+
+**Seen before the post.** The pair is a warning of the operation: up to
+twice the limit the operation reads Review, above it reads Post refused, the
+moment it is generated, and the Issues card shows a row that names it ("Chip
+load x1.50 of the Mild steel table for T3"). A pair up to twice the limit is
+also listed in the post result (`PostWarningKind::ChipLoad`). The program gate
+refuses the post above twice the limit, with or without a machine.
 
 **Block or warn (owner decision, 22 Dec).** The pair check is its own clause of
 the program gate (`ChipLoad`), so it runs for every post, with or without a
 machine. A pair above `chip_pair::BLOCK_FACTOR` (2.0) x the table's limit
 refuses the post by name; a pair between 1 x and 2 x the limit reads Review (a
 warning that names the factor, kind `chip_load`) and the post goes on. A fleet
-council on the same question is open; if it settles differently the constant
-changes. Shipped catalog tools at their own untouched numbers (Face, 2D Pocket
+council on coor (id gh-6771450.1) was left unsettled after 3 rounds, with 1
+agree for the owner's option and no objection, so the owner decision stands;
+if it settles differently the constant changes. Shipped catalog tools at their own untouched numbers (Face, 2D Pocket
 and 2D Contour at the kind's seed feed 1200) exceed the table, as the sweep
 `list_the_shipped_milling_tools_that_exceed_the_chip_table` prints (a tool
 that states a tool material and flutes; the shipped drills state no tool

@@ -199,7 +199,7 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
         }
         Word::PostRefused => {
             let line = st.refusal_line().unwrap_or_default();
-            op_row(Level::Failed, name.clone(), format!("{name}: the post refuses it - {line}."), Fix::Open(name))
+            op_row(Level::Failed, name.clone(), format!("{name}: the post refuses it - {line}.{}", super::chip_rows::tail(w, e)), Fix::Open(name))
         }
         // #4480: a refused generation stands as a failure of the operation,
         // with the generator's own reason; generating again is the fix.
@@ -228,7 +228,7 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
             row(Level::Review, format!("{name}: {line}. See the path notes."), Fix::Open(name))
         }
         Word::Review if st.warnings > 0 => {
-            op_row(Level::Review, name.clone(), format!("{name} has {} to review.", st.warning_count_text()), Fix::Open(name))
+            op_row(Level::Review, name.clone(), format!("{name} has {} to review.{}", st.warning_count_text(), super::chip_rows::tail(w, e)), Fix::Open(name))
         }
         Word::Review => op_row(Level::Note, name.clone(), format!("{name} has entry notes to review."), Fix::Open(name)),
         Word::Never | Word::UpToDate => return None,

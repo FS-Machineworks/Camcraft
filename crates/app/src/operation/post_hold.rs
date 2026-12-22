@@ -41,9 +41,11 @@ impl PostHold {
 #[must_use]
 pub fn post_hold(world: &World, entity: &Entity) -> PostHold {
     let warns = super::first_traverse_entity_warnings(world, entity);
+    // #8143: a pair over the chip table is a warning of the operation (Review), and above twice the limit it stops the post.
+    let chip = crate::chip_pair::of_entity(world, entity).map(|f| f.factor);
     PostHold {
-        warnings: warns.len(),
-        blocking: warns.iter().filter(|w| w.blocks_post()).count(),
+        warnings: warns.len() + usize::from(chip.is_some()),
+        blocking: warns.iter().filter(|w| w.blocks_post()).count() + usize::from(chip.is_some_and(|f| f > crate::chip_pair::BLOCK_FACTOR)),
         // #7774: a V2 path holds the post like a review note.
         review: model::operation_meta_of(world, entity).needs_review.len()
             + usize::from(crate::posting::is_experimental(world, entity)),
@@ -66,6 +68,8 @@ pub struct HoldInputs {
     pub cached: usize,
     pub post_file: Option<(u64, u32)>,
     pub first_traverse_revision: u64,
+    /// #8143: the chip pair's factor (bits; 0 when inside the table), which no stamp term moves for a tool without rows.
+    pub chip: u64,
 }
 
 /// Read the [`HoldInputs`] of one operation.
@@ -79,6 +83,7 @@ pub fn hold_inputs(world: &World, entity: &Entity) -> HoldInputs {
         stamp, suppressed, review, moves, cached,
         post_file: post_file_time(world, setup.as_deref()),
         first_traverse_revision: super::first_traverse_live::cache_revision(world),
+        chip: crate::chip_pair::of_entity(world, entity).map_or(0, |f| f.factor.to_bits()),
     }
 }
 

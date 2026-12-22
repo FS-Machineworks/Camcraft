@@ -264,8 +264,12 @@ fn a_pair_up_to_twice_the_table_warns_and_posts_and_a_pair_over_twice_it_is_refu
     assert!(warned.len() == 1 && warned[0].message.contains("(x1.50)") && warned[0].kind == chip_pair::KIND, "{warned:?}");
     assert!(chip_pair::problems(&w).is_empty(), "x1.5 does not refuse");
     let nc = std::env::temp_dir().join(format!("cc8143-{}-warn.nc", std::process::id()));
-    camcraft_app::posting::post_setup(&w, &nc).expect("a pair at x1.5 posts");
+    let posted = camcraft_app::posting::post_setup(&w, &nc).expect("a pair at x1.5 posts");
     let _ = std::fs::remove_file(&nc);
+    // The post result carries the warning, with its kind.
+    eprintln!("posted warnings {:?}", posted.warnings);
+    assert!(posted.warnings.iter().any(|m| m.contains("(x1.50)")), "{:?}", posted.warnings);
+    assert!(posted.warning_kinds.contains(&camcraft_app::posting::PostWarningKind::ChipLoad), "{:?}", posted.warning_kinds);
     // The same cutter in stainless steel: x2.5, refused.
     h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::Stainless304)).expect("stainless document"));
     h.execute(&w, GenerateOperation::new(&w, "Face1").expect("regenerate"));

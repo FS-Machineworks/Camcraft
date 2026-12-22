@@ -31,24 +31,50 @@ pub const BLOCK_FACTOR: f64 = 2.0;
 /// The warning kind (`findings[].kind`).
 pub const KIND: &str = "chip_load";
 
-/// The findings of every active operation of the program: (op name, factor, text).
-fn findings(world: &World) -> Vec<(String, f64, String)> {
+/// What one pair says: the factor over the table's limit, the full line and the short phrase.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Finding {
+    pub factor: f64,
+    pub message: String,
+    /// "chip load x1.50 of the Mild steel table for T3" (the Issues row and the band).
+    pub phrase: String,
+}
+
+/// The finding of the operation `entity` at the speed that posts, if its pair is over the limit.
+#[must_use]
+pub fn of_entity(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<Finding> {
+    let op = crate::model::operation_of(world, entity)?;
+    if op.suppressed {
+        return None;
+    }
+    let tool = crate::model::find_by_name(world, &op.tool).and_then(|t| crate::model::tool_of(world, &t))?;
+    let rpm = crate::posting::posted_rpm_in(world, &op, &tool);
+    let name = crate::model::name_of(world, entity).unwrap_or_default();
+    judge(world, &name, &op, &tool, rpm).map(|(factor, message)| {
+        let material = crate::stock_material::in_force(world, op.setup.as_deref()).map_or("", crate::tools::WorkMaterial::label);
+        Finding { factor, message, phrase: format!("chip load x{factor:.2} of the {material} table for {}", op.tool) }
+    })
+}
+
+/// The findings of every active operation of the program: (op name, finding).
+fn findings(world: &World) -> Vec<(String, Finding)> {
     crate::active_program::membership(world)
         .active
         .iter()
-        .filter_map(|(name, e)| {
-            let op = crate::model::operation_of(world, e)?;
-            let tool = crate::model::find_by_name(world, &op.tool).and_then(|t| crate::model::tool_of(world, &t))?;
-            let rpm = crate::posting::posted_rpm_in(world, &op, &tool);
-            judge(world, name, &op, &tool, rpm).map(|(f, m)| (name.clone(), f, m))
-        })
+        .filter_map(|(name, e)| of_entity(world, e).map(|f| (name.clone(), f)))
         .collect()
+}
+
+/// The texts of the warning band, for the post's own warning list.
+#[must_use]
+pub fn warning_texts(world: &World) -> Vec<String> {
+    findings(world).into_iter().filter(|(_, f)| f.factor <= BLOCK_FACTOR).map(|(_, f)| f.message).collect()
 }
 
 /// The program gate's blocking lines: pairs above [`BLOCK_FACTOR`] x the limit.
 #[must_use]
 pub fn problems(world: &World) -> Vec<String> {
-    findings(world).into_iter().filter(|(_, f, _)| *f > BLOCK_FACTOR).map(|(_, _, m)| m).collect()
+    findings(world).into_iter().filter(|(_, f)| f.factor > BLOCK_FACTOR).map(|(_, f)| f.message).collect()
 }
 
 /// The program gate's warnings: pairs over the limit, up to [`BLOCK_FACTOR`] x it.
@@ -56,8 +82,8 @@ pub fn problems(world: &World) -> Vec<String> {
 pub fn warnings(world: &World) -> Vec<GateWarning> {
     findings(world)
         .into_iter()
-        .filter(|(_, f, _)| *f <= BLOCK_FACTOR)
-        .map(|(op, _, message)| GateWarning { op, kind: KIND, message })
+        .filter(|(_, f)| f.factor <= BLOCK_FACTOR)
+        .map(|(op, f)| GateWarning { op, kind: KIND, message: f.message })
         .collect()
 }
 
