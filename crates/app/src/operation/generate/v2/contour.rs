@@ -22,7 +22,9 @@ pub(in crate::operation::generate) struct Job {
     pub links: Links,
     /// A 3+2 frame is set for the job.
     pub framed: bool,
-    pub yawed: bool,
+    /// The rotated WCS of the job (#7781): the walls are already in its
+    /// frame, and the wall passes are carried into it here.
+    pub yaw: Option<crate::operation::wcs_yaw::WcsYaw>,
     pub sketch: bool,
     pub boundary: bool,
     pub avoid: bool,
@@ -90,10 +92,19 @@ pub(in crate::operation::generate) fn plan_job(
         stock_footprint: None,
         stock_solid: None,
     };
+    // #7781: the cached passes are in the setup frame; the walls are in the
+    // frame of the rotated WCS, so the passes go there the same way.
+    let turned: Vec<WallPass>;
+    let passes = match job.yaw {
+        Some(yw) => {
+            turned = passes.iter().map(|p| WallPass { moves: yw.enter_moves(&p.moves), leave: p.leave }).collect();
+            &turned[..]
+        }
+        None => passes,
+    };
     let extras = Extras {
         floor_stock: *floor_stock,
         tilted: tilt.is_some() || job.framed,
-        yawed: job.yawed,
         finish: finish.is_some() || finish_feed.is_some(),
         chain_overrides: chain_overrides.len(),
         sketch: job.sketch,
@@ -110,7 +121,6 @@ pub(in crate::operation::generate) fn plan_job(
 struct Extras<'a> {
     pub floor_stock: f64,
     pub tilted: bool,
-    pub yawed: bool,
     pub finish: bool,
     pub chain_overrides: usize,
     pub sketch: bool,
@@ -126,7 +136,6 @@ struct Extras<'a> {
 pub(super) fn common_refusal(
     floor_stock: f64,
     tilted: bool,
-    yawed: bool,
     sketch: bool,
     boundary: bool,
     avoid: bool,
@@ -135,7 +144,6 @@ pub(super) fn common_refusal(
     [
         (floor_stock != 0.0, "does not plan floor stock yet: set it to 0"),
         (tilted, "does not plan a 3+2 tilt yet"),
-        (yawed, "does not plan a rotated WCS yet"),
         (sketch, "does not plan a DXF sketch source yet"),
         (boundary, "does not plan Boundary settings (an open boundary too) yet"),
         (avoid, "does not plan 'Do not touch' items yet"),
@@ -151,7 +159,10 @@ fn refuse(what: &str) -> GenError {
 
 /// The walls of the job: picked closed rings, cut on their inside.
 fn walls(e: Extras<'_>, side: Side) -> Result<(Region, &[WallPass]), GenError> {
-    if let Some(what) = common_refusal(e.floor_stock, e.tilted, e.yawed, e.sketch, e.boundary, e.avoid, e.flat_end_mill) {
+    if e.tilted {
+        return Err(refuse("does not plan a 3+2 tilt yet: a tilted job plans a whole model, and V2 plans picked walls only"));
+    }
+    if let Some(what) = common_refusal(e.floor_stock, e.tilted, e.sketch, e.boundary, e.avoid, e.flat_end_mill) {
         return Err(refuse(what));
     }
     if e.finish {
@@ -202,7 +213,6 @@ mod tests {
         Extras {
             floor_stock: 0.0,
             tilted: false,
-            yawed: false,
             finish: false,
             chain_overrides: 0,
             sketch: false,
@@ -222,7 +232,6 @@ mod tests {
         let cases: Vec<(Extras<'static>, &str)> = vec![
             (Extras { floor_stock: 0.1, ..none() }, "floor stock"),
             (Extras { tilted: true, ..none() }, "3+2 tilt"),
-            (Extras { yawed: true, ..none() }, "rotated WCS"),
             (Extras { finish: true, ..none() }, "finish sequence"),
             (Extras { chain_overrides: 1, ..none() }, "per-chain overrides"),
             (Extras { sketch: true, ..none() }, "DXF sketch"),

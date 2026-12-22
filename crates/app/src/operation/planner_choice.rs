@@ -147,9 +147,10 @@ pub fn check_world(world: &World, kind: OpType) -> Result<(), GenError> {
     check_choice(kind, planner_env_override(), planner_choice(world))
 }
 
-/// The planner of one generation job (#7754), and the earlier passes that
-/// a 2D Contour reads as its cleared material under the V2 planner (#7774;
-/// empty otherwise).
+/// The planner of one generation job (#7754), the earlier passes that a
+/// 2D Contour reads as its cleared material under the V2 planner (#7774;
+/// empty otherwise), and the earlier cuts that Rotary Flow's stepdown
+/// skips as air (#7511; empty otherwise).
 #[derive(Debug, Clone, Default)]
 pub struct JobPlanner {
     pub planner: Planner,
@@ -160,6 +161,7 @@ pub struct JobPlanner {
     /// A Boundary control differs from the identity (#7797 review): read
     /// here, because the area context is consumed before the V2 arms.
     pub boundary: bool,
+    pub prior_cuts: Vec<crate::multiaxis::PriorCut>,
 }
 
 impl JobPlanner {
@@ -173,7 +175,8 @@ impl JobPlanner {
             Vec::new()
         };
         let sketch = !crate::sketch_model::source_profiles(world, &op.src).is_empty();
-        Self { planner, wall_passes, sketch, boundary: op.area.has_boundary_edits() }
+        let prior_cuts = crate::rest::ahead::prior_cuts(world, op_name, setup, &op.params);
+        Self { planner, wall_passes, prior_cuts, sketch, boundary: op.area.has_boundary_edits() }
     }
 
     /// The effective engine of the job.

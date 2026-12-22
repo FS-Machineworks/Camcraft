@@ -76,7 +76,7 @@ pub(in crate::operation::generate) fn plan_job(
     let extras = Extras {
         floor_stock: *floor_stock,
         tilted: tilt.is_some() || job.framed,
-        yawed: job.yawed,
+        yawed: job.yaw.is_some(),
         sketch: job.sketch,
         boundary: job.boundary,
         avoid: job.avoid,
@@ -116,7 +116,10 @@ fn refuse(what: &str) -> GenError {
 
 /// Each option of the job that V2 does not plan, refused by name.
 fn check(p: &PocketParams, e: &Extras<'_>) -> Result<(), GenError> {
-    if let Some(what) = common_refusal(e.floor_stock, e.tilted, e.yawed, e.sketch, e.boundary, e.avoid, e.flat_end_mill) {
+    if e.yawed {
+        return Err(refuse("does not plan a rotated WCS yet"));
+    }
+    if let Some(what) = common_refusal(e.floor_stock, e.tilted, e.sketch, e.boundary, e.avoid, e.flat_end_mill) {
         return Err(refuse(what));
     }
     if e.rest {
