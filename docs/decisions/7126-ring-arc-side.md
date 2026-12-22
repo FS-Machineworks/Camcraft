@@ -24,9 +24,17 @@ Zigzag, which posts no arcs, sat at 0. With a model chord excess of
 0.0075 mm (a meshed letter wall) the law keeps only 0.0025 mm, so verify
 held one move per level, and 0.00254 mm of stock to leave cleared it, as
 the issue reports. So the finding was true (a 4 um overcut), and the path
-was the thing to correct. With the sided fit the ring stays within
-0.0003 mm (the sided fit's 1 um slack), and verify is silent (pinned by
+was the thing to correct. With the sided fit verify is silent (pinned by
 `ring_arcs_in_a_small_curved_pocket_touch_the_wall_without_a_finding`).
+
+Two numbers, apart (#7597). The slack: the sided fit lets a vertex stand
+up to `ARC_SIDE_SLACK` on the part side of an arc, 1e-3 mm (1 um). The
+reading: on main at `26a7f36a9` the pin measures the ring at most
+0.00004 mm inside one tool radius on the "D" counter and 0.0006 mm on the
+ellipse, climb and conventional, and 0.0013 mm on its ellipse with an
+island (the slack plus chord dust, under that case's own 0.0015 mm
+bound). The two-sided fit put the same rings 0.004 mm (counter) and
+0.0047 mm (island) inside.
 
 **Dropped:** a depth on the `Gouge` finding (the issue's other option). It
 changes a public warning type that many matches use, and it would only
