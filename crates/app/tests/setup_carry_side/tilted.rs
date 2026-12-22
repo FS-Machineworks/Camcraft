@@ -10,8 +10,8 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupStockSource,
-    SetStock,
+    ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
+    SetSetupStockSource, SetStock,
 };
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
@@ -187,6 +187,10 @@ fn a_leaned_mesh_stock_never_stands_beside_itself() {
         add_face(&world, &mut h, "Face1", SrcRef::Stock, 40.0);
         h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
         h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [deg, 0.0, 0.0]).expect("lean it"));
+        // Setup2 declares the same solid (#7741: a copied datum declares nothing) and starts from what Setup1 left.
+        h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate Setup2"));
+        h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "part".into() }, Location::default()).expect("Setup2 stock"));
+        assert!(setup_stock::has_declared_stock(&world, Some("Setup2")));
         assert_eq!(setup_stock::effective(&world, "Setup2"), Some(StockSource::FromPrevious));
         add_face(&world, &mut h, "Face2", SrcRef::Entity("part".into()), part_top(&world) - 4.0);
         let path = model::find_by_name(&world, "Face2").and_then(|e| model::toolpath_of(&world, &e)).expect("Face2 generated");
