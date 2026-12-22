@@ -20,6 +20,7 @@ mod ac_trunnion_chain;
 mod posed_fixture;
 mod posed_fixture_midpose;
 mod sim_bundle;
+mod sim_bundle_plan;
 mod turning_chain;
 mod undercut_fixture_envelope;
 mod urdf_fixture;
