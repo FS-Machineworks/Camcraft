@@ -65,6 +65,7 @@ fn part_in_spindle_rows_and_ribbon_gating_on_mill_setup() {
 
     let _g = snapshot_guard();
     let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
+    h.state_mut().state.session_prefs.library.show_machine_type = true; // 43c: the button is a preference
     assert!(h.query_by_label("Part in spindle").is_some());
     assert!(h.query_by_label("Length offset register (H)").is_some());
     assert!(h.query_by_label("Collet stick-out").is_some());
