@@ -64,3 +64,27 @@ fn a_pair_over_twice_the_table_reads_post_refused_before_any_post() {
     let rows = collect(&st);
     assert!(rows.iter().any(|r| r.cause.contains("Chip load x25.00 of the Mild steel table for EM-0400-2FL")), "{:?}", rows.iter().map(|r| &r.cause).collect::<Vec<_>>());
 }
+
+#[test]
+fn the_chip_row_costs_no_judgement_on_a_still_frame_and_shows_on_a_stale_row() {
+    let mut st = state_with(WorkMaterial::Aluminium6061);
+    let e = model::find_by_name(&st.world, "Face1").expect("op");
+    let _ = OperationState::read(&st, &e);
+    let _ = collect(&st);
+    let computed = st.checks_cache.computed();
+    for _ in 0..3 {
+        let _ = OperationState::read(&st, &e);
+        assert!(collect(&st).iter().any(|r| r.cause.contains("Chip load x1.50")));
+    }
+    assert_eq!(st.checks_cache.computed(), computed, "a still frame computes no hold and no chip judgement (#2201)");
+    // An edit makes the path stale; the row still names the pair.
+    let mut p = model::operation_of(&st.world, &e).expect("op").params;
+    if let OpParams::Face { stepover, .. } = &mut p {
+        *stepover = 2.5;
+    }
+    st.history.execute(&st.world, EditOperationParams::new(&st.world, "Face1", p).expect("edit"));
+    st.doc_version += 1;
+    eprintln!("after the edit: word {:?}", word(&st));
+    assert_eq!(word(&st), Word::Stale);
+    assert!(collect(&st).iter().any(|r| r.cause.contains("Chip load x1.50")), "the stale row names the pair too");
+}

@@ -210,7 +210,7 @@ impl OperationState {
 /// the post gate never reads it.
 #[derive(Default)]
 pub(crate) struct PostHoldCache {
-    holds: RefCell<HashMap<Entity, (HoldInputs, PostHold)>>,
+    holds: RefCell<HashMap<Entity, (HoldInputs, PostHold, Option<String>)>>,
     /// The edit revision the entries were computed at. A new revision
     /// clears them all (every entry is stale then), so deleted operations
     /// and earlier documents leave nothing behind.
@@ -228,15 +228,23 @@ impl PostHoldCache {
             self.at.set(Some(doc));
         }
         let inputs = operation::hold_inputs(w, e);
-        if let Some((i, hold)) = self.holds.borrow().get(e)
+        if let Some((i, hold, _)) = self.holds.borrow().get(e)
             && *i == inputs
         {
             return *hold;
         }
+        // #8143: the chip pair clones the operation and the tool, so it is judged here, on a miss
+        // only: the edit revision above is its key (every edit of its inputs is a command).
         let hold = operation::post_hold(w, e);
+        let phrase = camcraft_app::chip_pair::of_entity(w, e).map(|f| f.phrase);
         self.computed.set(self.computed.get() + 1);
-        self.holds.borrow_mut().insert(*e, (inputs, hold));
+        self.holds.borrow_mut().insert(*e, (inputs, hold, phrase));
         hold
+    }
+
+    /// #8143: the chip-pair phrase of `e` as of its last hold, with no new judgement.
+    pub(crate) fn chip_phrase(&self, e: &Entity) -> Option<String> {
+        self.holds.borrow().get(e).and_then(|(_, _, p)| p.clone())
     }
 
     /// How many holds were computed (the frame-cost test reads it).

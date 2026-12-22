@@ -199,7 +199,7 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
         }
         Word::PostRefused => {
             let line = st.refusal_line().unwrap_or_default();
-            op_row(Level::Failed, name.clone(), format!("{name}: the post refuses it - {line}.{}", super::chip_rows::tail(w, e)), Fix::Open(name))
+            op_row(Level::Failed, name.clone(), format!("{name}: the post refuses it - {line}.{}", super::chip_rows::tail(state, e)), Fix::Open(name))
         }
         // #4480: a refused generation stands as a failure of the operation,
         // with the generator's own reason; generating again is the fix.
@@ -220,15 +220,15 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
             let more: String = lines.iter().map(|l| format!("\n{l}")).collect();
             // #6387: the lead sentence and the fix come from the edit state.
             let (lead, fix) = super::edit_words::lead_and_fix(&name, &words);
-            op_row(Level::Stale, name, format!("{lead} The old path shows as not current ({facts}).{more}"), fix)
+            op_row(Level::Stale, name, format!("{lead} The old path shows as not current ({facts}).{more}{}", super::chip_rows::tail(state, e)), fix)
         }
         // #5942, #7072: the path is correct but leaves material uncut; the line names what and where.
         Word::Incomplete => {
             let line = st.incomplete_detail().unwrap_or_default();
-            row(Level::Review, format!("{name}: {line}. See the path notes."), Fix::Open(name))
+            row(Level::Review, format!("{name}: {line}. See the path notes.{}", super::chip_rows::tail(state, e)), Fix::Open(name))
         }
         Word::Review if st.warnings > 0 => {
-            op_row(Level::Review, name.clone(), format!("{name} has {} to review.{}", st.warning_count_text(), super::chip_rows::tail(w, e)), Fix::Open(name))
+            op_row(Level::Review, name.clone(), format!("{name} has {} to review.{}", st.warning_count_text(), super::chip_rows::tail(state, e)), Fix::Open(name))
         }
         Word::Review => op_row(Level::Note, name.clone(), format!("{name} has entry notes to review."), Fix::Open(name)),
         Word::Never | Word::UpToDate => return None,

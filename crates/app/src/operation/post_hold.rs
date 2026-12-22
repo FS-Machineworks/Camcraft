@@ -54,7 +54,7 @@ pub fn post_hold(world: &World, entity: &Entity) -> PostHold {
 }
 
 /// What a hold is computed from, read in place (no clone of the path or
-/// the operation): the operation's stamp, suppression, review notes, move
+/// the operation; the chip pair's judgement is not part of it, see `PostHoldCache`): the operation's stamp, suppression, review notes, move
 /// count and cached warnings, and the modified time of the post file its
 /// setup mounts (the live recheck reads that file's rotary order, and an
 /// edit outside the app bumps no revision). The first-traverse revision
@@ -68,8 +68,6 @@ pub struct HoldInputs {
     pub cached: usize,
     pub post_file: Option<(u64, u32)>,
     pub first_traverse_revision: u64,
-    /// #8143: the chip pair's factor (bits; 0 when inside the table), which no stamp term moves for a tool without rows.
-    pub chip: u64,
 }
 
 /// Read the [`HoldInputs`] of one operation.
@@ -83,7 +81,6 @@ pub fn hold_inputs(world: &World, entity: &Entity) -> HoldInputs {
         stamp, suppressed, review, moves, cached,
         post_file: post_file_time(world, setup.as_deref()),
         first_traverse_revision: super::first_traverse_live::cache_revision(world),
-        chip: crate::chip_pair::of_entity(world, entity).map_or(0, |f| f.factor.to_bits()),
     }
 }
 

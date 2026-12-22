@@ -279,3 +279,32 @@ fn a_pair_up_to_twice_the_table_warns_and_posts_and_a_pair_over_twice_it_is_refu
     assert!(chip_pair::warnings(&w).is_empty());
     assert!(camcraft_app::posting::post_setup(&w, &nc).is_err(), "a pair over twice the table is refused");
 }
+
+#[test]
+fn each_per_operation_file_carries_only_its_own_chip_warning() {
+    let w = new_world();
+    let mut h = History::default();
+    h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::Aluminium6061)).expect("alu document"));
+    h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+    let face = |feed: f64| OpParams::Face {
+        floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None, stepover: 3.0,
+        clearance_z: Height::fixed(25.0), cut_z: Height::fixed(19.5), top_z: Some(Height::fixed(20.0)), stepdown: Some(0.5),
+        feed, plunge_feed: 300.0, climb: true, picks: Default::default(),
+    };
+    // Face1: the shipped EM-0400-2FL at 1200 (x1.50). Face2: a 4-flute 6 mm cutter at 300 (inside).
+    for (op, tool, feed) in [("Face1", "EM-0400-2FL", 1200.0), ("Face2", "EM-0600-4FL", 300.0)] {
+        h.execute(&w, AddTool::new(&w, tool, catalog_tool(tool)).expect("tool"));
+        h.execute(&w, CreateOperation::new(&w, op, tool, SrcRef::Stock, face(feed)).expect("op"));
+        h.execute(&w, GenerateOperation::new(&w, op).expect("generate"));
+    }
+    let dir = std::env::temp_dir().join(format!("cc8143-perop-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let files = camcraft_app::posting::post_per_op(&w, &dir.join("job.nc")).expect("a per-operation post");
+    let _ = std::fs::remove_dir_all(&dir);
+    for f in &files {
+        eprintln!("file {}: warnings {:?}", f.op, f.posted.warnings);
+    }
+    let of = |op: &str| files.iter().find(|f| f.op == op).map(|f| f.posted.warnings.clone()).expect("a file");
+    assert!(of("Face1").iter().any(|m| m.starts_with("Face1:") && m.contains("(x1.50)")), "{:?}", of("Face1"));
+    assert!(of("Face2").iter().all(|m| !m.contains("mm/tooth")), "Face2's file carries none of Face1's: {:?}", of("Face2"));
+}

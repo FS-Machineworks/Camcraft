@@ -65,10 +65,15 @@ fn findings(world: &World) -> Vec<(String, Finding)> {
         .collect()
 }
 
-/// The texts of the warning band, for the post's own warning list.
+/// The texts of the warning band, for the post's own warning list: those of the
+/// operations `ops` (a file carries only its own), or of the whole program for `None`.
 #[must_use]
-pub fn warning_texts(world: &World) -> Vec<String> {
-    findings(world).into_iter().filter(|(_, f)| f.factor <= BLOCK_FACTOR).map(|(_, f)| f.message).collect()
+pub fn warning_texts(world: &World, ops: Option<&[String]>) -> Vec<String> {
+    findings(world)
+        .into_iter()
+        .filter(|(name, f)| f.factor <= BLOCK_FACTOR && ops.is_none_or(|o| o.contains(name)))
+        .map(|(_, f)| f.message)
+        .collect()
 }
 
 /// The program gate's blocking lines: pairs above [`BLOCK_FACTOR`] x the limit.
