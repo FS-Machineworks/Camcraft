@@ -246,7 +246,7 @@ fn tool_clearance<'a>(moves: impl Iterator<Item = &'a Move>, stock: bool) -> f64
     let t = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
     let fl = t.flute_len - R;
     let bands = [(0.0, fl, R), (fl, fl + t.shank_len, 0.5 * t.shank_d), (fl + t.shank_len, fl + t.shank_len + t.holder_len, 0.5 * t.holder_d)];
-    let off = |q: Point3| if stock { q.y.hypot(q.z).max(q.x.abs() - HALF_L) - BAR_R } else { off_bar(q.x, q.y.hypot(q.z)) };
+    let off = |q: Point3| if stock { (q.y.hypot(q.z) - BAR_R).max(q.x.abs() - HALF_L) } else { off_bar(q.x, q.y.hypot(q.z)) };
     let mut worst = f64::INFINITY;
     for m in moves {
         let up = axis_of(m);

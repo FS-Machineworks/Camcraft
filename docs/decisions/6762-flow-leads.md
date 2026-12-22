@@ -185,9 +185,22 @@ one call in `generate.rs` and its module.
   to the side is clear.
 - `operations::rotary_flow_lead::the_lead_never_brings_the_tool_into_the_part_or_a_rapid_into_the_stock`
   (new in the port): radial, leaned 15 degrees and shifted 1 mm, no
-  posted feed or plunge brings the real BN-0600 (ball, flute, shank,
-  holder) into the exact bar (an independent checker on the solid of
-  revolution), and no rapid enters the bar stock.
+  move the lead adds - every move of the lead-on program that the
+  lead-off program does not have: plunges, arc chords, lifts, links,
+  retracts, air turns and rapids - brings the real BN-0600 (ball,
+  flute, shank, holder) into the exact bar (an independent checker on
+  the solid of revolution), and no rapid enters the bar stock. The
+  passes themselves are main's and are not judged: the checker holds
+  each move's end pose, which is exact for a lead chord (one pose) but
+  not for a pass move whose pose turns. On the 15 degree lean it reads
+  a lead-off pass move 0.065 mm inside the bar; under the post's real
+  4-axis motion (A and XYZ linear over each block) the whole program's
+  worst clearance is +0.0052 mm, so that reading is the checker's, not
+  a gouge.
+- `rotary_flow::lead::a_face_over_the_lead_out_that_only_the_tool_column_meets_keeps_the_lift_and_names_the_pass`:
+  the lead-out's own column read (a plate past pass 1's end that only
+  the tool above the lead-out meets); the lead-in pins above do not
+  hold it.
 - #8018's pins on main run the Flow kernel this operation calls: the
   middle of a chord (`a_flow_lead_reads_the_tool_column_over_the_middle_of_a_chord`),
   the leave-lowered feet (`..._s_foot_lowered_by_it`, Flow part), the

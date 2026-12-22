@@ -267,3 +267,50 @@ fn a_spiral_band_that_stays_in_the_cut_takes_one_lead_in_and_one_lead_out() {
     assert!(on.notes.iter().any(|n| n.contains("1 lead-ins and 1 lead-outs written")), "{:?}", on.notes);
     assert_eq!(on.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count(), 1, "one plunge, onto the lead-in's circle");
 }
+
+/// #6762 part 1b (the pre-review's NIT 5): the lead-OUT reads the tool's
+/// column too. The groove of [`plated_groove`], a plate 3.5 mm out over
+/// the ground 1.25 to 2 mm past pass 1's end, along its travel: the ball
+/// on the 1 mm lead-out (at most 1 mm past the end, 2 mm out) stays more
+/// than its radius off it, but the tool above the lead-out's far side
+/// runs through it. The lead-out is refused by name and pass 1 keeps its
+/// lift; with no plate it is written.
+#[test]
+fn a_face_over_the_lead_out_that_only_the_tool_column_meets_keeps_the_lift_and_names_the_pass() {
+    let tool = ball(2.0);
+    let (facets, chains) = (groove(N_CIRC, TURNS, 0.0), root_pair(N_CIRC, TURNS, 0.0));
+    let mut q = params(&tool, Some(0.9));
+    q.clearance = 20.0;
+    let off = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
+    let c = centres(&off);
+    // Pass 1's end: the station before the first move that leaves along
+    // the radial after the first plunge.
+    let i0 = off.moves.iter().position(|m| m.kind == MoveKind::Plunge).unwrap();
+    let e = (i0 + 2..c.len()).find(|&i| off.moves[i - 1].kind == MoveKind::Feed && cyl(c[i]).1 > cyl(c[i - 1]).1 + 1.0).unwrap() - 1;
+    let (ce, t) = (c[e], unit(c[e - 1], c[e]));
+    let n = unit(p3(0.0, 0.0, ce.z), ce);
+    let w = p3(t.y * n.z - t.z * n.y, t.z * n.x - t.x * n.z, t.x * n.y - t.y * n.x);
+    let at = |s: f64, b: f64| p3(ce.x + s * t.x + 3.5 * n.x + b * w.x, ce.y + s * t.y + 3.5 * n.y + b * w.y, ce.z + s * t.z + 3.5 * n.z + b * w.z);
+    let run = |plate: bool| {
+        let mut plated = facets.clone();
+        if plate {
+            plated.push(Triangle::new(at(1.25, -1.0), at(2.0, -1.0), at(2.0, 1.0)));
+            plated.push(Triangle::new(at(1.25, -1.0), at(2.0, 1.0), at(1.25, 1.0)));
+        }
+        let mut q = params(&tool, Some(0.9));
+        (q.clearance, q.pass_lead) = (20.0, RotaryLead::Tangential { radius: 1.0 });
+        let on = rotary_flow(&chains, &plated, &stated_axis(), &q, &AxisControl::default()).unwrap();
+        no_swept_gouge(&on, &plated, BALL_R);
+        on
+    };
+    let on = run(true);
+    let held: Vec<&String> = on.notes.iter().filter(|n| n.contains("pass 1 of band 1 keeps its lift")).collect();
+    assert!(
+        held.iter().any(|n| n.contains("lead-out is not written") && n.contains("the tool above it") && n.contains("a face overhangs the lead")),
+        "the column read names pass 1's lead-out: {:?}",
+        on.notes
+    );
+    assert!(!held.iter().any(|n| n.contains("gouge")), "the ball read passes the lead-out: {:?}", on.notes);
+    let clear = run(false);
+    assert!(!clear.notes.iter().any(|n| n.contains("pass 1 of band 1 keeps")), "with no plate the lead-out is written: {:?}", clear.notes);
+}
