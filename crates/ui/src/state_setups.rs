@@ -72,6 +72,15 @@ impl State {
         }
     }
 
+    /// Keep the arrangement the window closes with (#7841), so the next
+    /// start shows the panes where the user left them. A failed write is
+    /// logged by `prefs::save_setups`; the window is closing, so no line
+    /// would read it.
+    pub(crate) fn remember_at_close(&mut self, dock: serde_json::Value) {
+        self.panel_setups.at_close = Some(dock);
+        let _ = self.persist_panel_setups();
+    }
+
     /// Forget one saved arrangement.
     pub(crate) fn delete_panel_setup(&mut self, name: &str) -> bool {
         let removed = self.panel_setups.remove(name);
@@ -90,7 +99,7 @@ impl State {
         self.panel_setups.auto_load = on;
         self.clear_reason("Panel setup");
         *self.status = if on {
-            String::from("panel setups: the last one loads at the next start")
+            String::from("panel setups: the panels open as they were at the last close")
         } else {
             String::from("panel setups: the default layout loads at the next start")
         };
