@@ -10,13 +10,15 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetStock,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupStockSource,
+    SetStock,
 };
+use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::model;
 use camcraft_app::operation::{CARRIED_OUTSIDE_DECLARED, CARRIED_OUTSIDE_NOTED};
-use camcraft_app::operation::{Height, OpParams, SrcRef};
+use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::setup_align::parts_facets_in;
 use camcraft_app::setup_relative::carry_point;
@@ -196,4 +198,57 @@ fn a_leaned_mesh_stock_never_stands_beside_itself() {
             .collect();
         assert!(beside.is_empty(), "leaned {deg}: {beside:?}");
     }
+}
+
+/// A drill at the middle of the block as Setup2 holds it: R plane `r`, 6
+/// deep under the faced top `top`.
+fn drill(r: f64, at: Point3) -> OpParams {
+    let hole = Hole { xy: Point2::new(at.x, at.y), radius: 3.0, entry_z: r, floor_z: at.z - 6.0, through: false, stepped: false };
+    OpParams::Drill {
+        clearance_z: Height::fixed(r + 40.0),
+        retract_z: Some(Height::fixed(r)),
+        top_z: Height::fixed(r),
+        bottom_z: None,
+        cycle: CycleChoice::Drill,
+        peck: 0.0,
+        dwell: 0.0,
+        feed: 300.0,
+        plunge_feed: 90.0,
+        holes: vec![hole],
+        cross: vec![],
+        break_through: None,
+        break_through_from: Default::default(),
+        picks: Default::default(),
+    }
+}
+
+/// The issue's probe (#5435): the 60 x 60 x 20 block faced 1 mm in
+/// Setup1, held turned 30 degrees about X in Setup2. Over a D6 drill's
+/// disk the faced top stands at most 3 tan 30 = 1.73 over the middle, the
+/// raw top 1 / cos 30 = 1.15 higher still: an R plane 2.3 over the middle
+/// is in air on the carried stock and is generated, and on a raw block of
+/// its own it would cross uncut stock and is refused.
+#[test]
+fn a_drill_over_a_tilted_carry_reads_the_faced_top_not_the_raw_block() {
+    const DRILL: &str = "DR-0600";
+    let block = StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 };
+    let at = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
+    let (world, mut h) = document(block, at, 17.0, 30.0);
+    let tool = catalog().into_iter().find(|(n, _)| *n == DRILL).map(|(_, t)| t).expect("tool");
+    h.execute(&world, AddTool::new(&world, DRILL, tool).expect("add tool"));
+    assert_eq!(setup_stock::carry_refusal(&world, "Setup2"), None, "a 30 degree turn carries");
+    assert_eq!(setup_stock::effective(&world, "Setup2"), Some(StockSource::FromPrevious));
+    let mid = carry_point(&world, "Setup1", "Setup2", Point3::new(0.0, 0.0, 17.0)).expect("carried");
+    let r = mid.z + 2.3;
+    let op = CreateOperation::new(&world, "Drill2", DRILL, SrcRef::Stock, drill(r, mid)).expect("create");
+    h.execute(&world, op);
+    let made = GenerateOperation::new(&world, "Drill2").map(|g| h.execute(&world, g));
+    assert!(made.is_ok(), "{made:?}");
+    let e = model::find_by_name(&world, "Drill2").expect("Drill2");
+    let why = |world: &World| model::operation_of(world, &e).and_then(|op| operation::generate(world, &op, "Drill2").err()).map(|e| e.to_string());
+    assert_eq!(operation::status_of(&world, &e), OpStatus::Ok, "{:?}", why(&world));
+    // The same drill on a raw block of its own reads the raw top.
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::Own).expect("own block"));
+    let err = why(&world).unwrap_or_default();
+    assert!(err.contains("R plane Z") && err.contains("stock top Z"), "the raw block stands over R: {err}");
 }

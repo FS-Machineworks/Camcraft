@@ -192,9 +192,7 @@ fn a_gouge_before_a_new_block_still_reads_in_the_verdict() {
 #[test]
 fn a_refused_carry_and_the_first_setup_cannot_be_picked() {
     let (world, mut h) = document(16.0);
-    // #404: Setup2 turns the part over (a different hold, so its own
-    // stock is a new block) on its own machine - the body never crosses a
-    // machine change (any turn carries since #5435).
+    // #404: Setup2 turns the part over on its own machine (any turn carries since #5435).
     h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"));
     h.execute(&world, SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M").expect("Setup2's own machine"));
     let why = setup_stock::carry_refusal(&world, "Setup2").expect("refused");
@@ -345,15 +343,11 @@ fn from_previous_setup_without_own_stock_resolves_top_of_stock_heights_and_stock
     assert!((eff3.min.y + 30.0).abs() < 1e-6 && (eff3.max.y - 30.0).abs() < 1e-6, "Op3 Y -30..30: {eff3:?}");
     assert!((eff3.min.z + 2.0).abs() < 1e-6 && (eff3.max.z - 24.0).abs() < 1e-6, "Op3 upright Z -2..24: {eff3:?}");
 
-    // #5435: a 30 deg lean carries, its bounds the turned origin box.
+    // #5435: a 30 deg lean carries (its box stands taller); a machine change (#404) is refused and fails closed.
     h.execute(&world, CreateSetup::new(&world, Some("OpSkew"), None).expect("OpSkew"));
     h.execute(&world, AlignPartToSetup::angles(&world, "OpSkew", [30.0, 0.0, 0.0]).expect("lean 30 deg"));
-    assert_eq!(setup_stock::carry_refusal(&world, "OpSkew"), None, "30 deg lean carries");
-    let skew = setup_stock::effective_stock_aabb(&world, Some("OpSkew")).expect("the leaned box");
-    // Leaned 30 deg about X, the 26 mm tall box stands taller (its width's half plus 26 cos 30).
-    let dz = skew.max.z - skew.min.z;
-    assert!(dz > 26.0 * 30f64.to_radians().cos() + 15.0 && dz.is_finite(), "OpSkew leaned box: {skew:?}");
-    // Refused carry (#404, a machine change): carry_refusal is Some, so carried_origin_stock / effective_stock_aabb fail closed.
+    let tall = |b: camcraft_app::geometry::Aabb| b.max.z - b.min.z > 26.0 * 30f64.to_radians().cos() + 15.0;
+    assert!(setup_stock::effective_stock_aabb(&world, Some("OpSkew")).is_some_and(tall), "30 deg lean carries");
     h.execute(&world, SetSetupMachine::builtin(&world, "OpSkew", "Tormach 770M").expect("OpSkew's own machine"));
     assert!(setup_stock::carry_refusal(&world, "OpSkew").is_some(), "a machine change is refused");
     assert!(setup_stock::carried_origin_stock(&world, Some("OpSkew")).is_none(), "refused carry returns None");
