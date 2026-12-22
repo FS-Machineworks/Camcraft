@@ -178,14 +178,14 @@ fn a_thread_that_another_hole_cuts_is_refused_by_name() {
 /// The plate with its M8 find changed by `edit`.
 fn with_find(edit: impl Fn(&mut camcraft_geometry::thread_scan::FoundThread)) -> (World, u32) {
     let world = new_world();
-    let mut cmd = ImportModel::new(&fixture(PLATE)).expect("the plate reads").renamed("part");
-    let mut rec = (*cmd.threads.clone().expect("a scan")).clone();
+    let cmd = ImportModel::new(&fixture(PLATE)).expect("the plate reads").renamed("part");
+    let mut rec = (*cmd.threads().expect("a scan")).clone();
     let i = rec.threads.iter().position(|t| (t.found.axis_origin[0] - 26.0).abs() < 0.01).expect("the M8");
     let mut found = rec.threads[i].found.clone();
     edit(&mut found);
     rec.threads[i] = modeled_threads::ModeledThread::new(rec.threads[i].id, found);
     let id = rec.threads[i].id;
-    cmd.threads = Some(Arc::new(rec));
+    let cmd = cmd.with_threads(Some(Arc::new(rec)));
     History::default().execute(&world, cmd);
     (world, id)
 }
@@ -240,7 +240,7 @@ fn an_update_from_a_file_drops_the_callouts_and_undo_brings_them_back() {
     let m8 = at(&world, 26.0);
     replace(&world, &mut h, &[m8]);
     let next = ImportModel::new(&fixture(PLATE)).expect("the plate reads");
-    let update = UpdateModel::new(&world, "part", next.mesh).expect("update").with_step_source(next.step_source).with_threads(next.threads);
+    let update = UpdateModel::new(&world, "part", next.mesh().clone()).expect("update").with_step_source(next.step_source().map(str::to_owned)).with_threads(next.threads());
     assert!(update.summary().contains("1 thread callout(s) removed"), "{}", update.summary());
     h.execute(&world, update);
     assert!(labels(&world).is_empty() && thread_callouts::problems(&world).is_empty());
@@ -381,11 +381,11 @@ fn each_solid_of_a_model_keeps_its_own_facets() {
 #[test]
 fn a_record_of_a_scan_that_did_not_end_replaces_nothing() {
     let world = new_world();
-    let mut cmd = ImportModel::new(&fixture(PLATE)).expect("the plate reads").renamed("part");
-    let mut rec = (*cmd.threads.clone().expect("a scan")).clone();
+    let cmd = ImportModel::new(&fixture(PLATE)).expect("the plate reads").renamed("part");
+    let mut rec = (*cmd.threads().expect("a scan")).clone();
     let id = rec.threads.iter().find(|t| (t.found.axis_origin[0] - 26.0).abs() < 0.01).expect("the M8").id;
     rec.state = camcraft_geometry::thread_scan::ScanState::NotChecked("the budget ended".to_owned());
-    cmd.threads = Some(Arc::new(rec));
+    let cmd = cmd.with_threads(Some(Arc::new(rec)));
     History::default().execute(&world, cmd);
     let why = refused(&world, &[id]);
     assert!(why.contains("threads not checked") && why.contains("the budget ended"), "{why}");

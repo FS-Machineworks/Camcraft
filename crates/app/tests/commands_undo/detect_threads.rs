@@ -39,7 +39,7 @@ fn call(world: &World, history: &mut History, name: &str, args: Value) -> (bool,
 /// test runs the command that the tool runs).
 fn import_again(world: &World, history: &mut History) {
     let next = ImportModel::new(Path::new(&plate())).expect("the plate reads");
-    let update = UpdateModel::new(world, "part", next.mesh).expect("update").with_step_source(next.step_source).with_threads(next.threads);
+    let update = UpdateModel::new(world, "part", next.mesh().clone()).expect("update").with_step_source(next.step_source().map(str::to_owned)).with_threads(next.threads());
     history.execute(world, update);
 }
 
