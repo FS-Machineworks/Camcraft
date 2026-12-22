@@ -688,10 +688,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let tabs_cut;
             let mut lv = Vec::new(); // #6555 (S2): the level read's notes.
             let (region, mut path) = if let Some(plan_res) = sketch_contour.take() {
-                // #5811: a sketch whose chains are all open centre-lines (no
-                // closed profile region) lets its runs cross; law (a) stands down.
-                // #7858: an item with a side is an offset ride beside a wall,
-                // not a drawn centre-line; a sided sketch keeps law (a) in force.
+                // #5811/#7858: open centre-lines with no side may cross; law (a) stands down.
                 if let Ok(p) = plan_res.as_ref()
                     && p.region_loops.is_empty()
                     && !p.items.is_empty()
