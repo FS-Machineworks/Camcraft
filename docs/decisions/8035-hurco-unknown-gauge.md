@@ -1,5 +1,9 @@
 ## #8035 - the Hurco export states no gauge length for a drawn or imported holder
 
+> Superseded in part by #8116 (`8116-hurco-unknown-gauge-refusal.md`):
+> the `Unknown` rows are refused by name at the export instead of written
+> with a warning, and the warning machinery is removed.
+
 **Decided:** a Hurco `.TCM` row writes `AbsoluteGaugeLength` only when a
 length is stated for it. The export row's `gauge_len: Option<f64>` is now
 `gauge: RowGauge` with three cases:

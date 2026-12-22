@@ -157,8 +157,7 @@ pub(crate) fn export_tools(
         .count();
     std::fs::write(path, out.text)
         .map_err(|e| format!("tool library not written to {}: {e}", path.display()))?;
-    // #8035: each tool the file states less of than the document holds.
-    Ok(json!({ "path": path.display().to_string(), "tools": count, "format": out.format.label(), "warnings": out.warnings }))
+    Ok(json!({ "path": path.display().to_string(), "tools": count, "format": out.format.label() }))
 }
 
 /// `cam.importTools(path, mode?, holders?, format?, units?)` - read a
