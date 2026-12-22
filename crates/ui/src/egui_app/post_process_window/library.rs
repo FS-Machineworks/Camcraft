@@ -132,6 +132,10 @@ pub(crate) fn show(state: &mut State) {
     let view = rows::view(state);
     if let Some((slot, _)) = state.post_pane.selected.as_deref().and_then(|id| view.row(id)) {
         state.post_pane.browse.set_open(slot, true);
+        if slot == rows::OTHERS {
+            // The setup's post does not match the machine: show the ones that do, too.
+            view.groups.iter().for_each(|g| state.post_pane.browse.set_open(g.slot, true));
+        }
     }
 }
 
@@ -210,8 +214,11 @@ fn count(ui: &mut Ui, state: &mut State, words: &str) {
     let room = catalog_footer(ui, words).rect;
     library_view::place(ui, "posts-show-all", room, |ui| {
         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-            checkbox(ui, &mut state.post_pane.show_all, SHOW_ALL_LABEL)
+            let r = checkbox(ui, &mut state.post_pane.show_all, SHOW_ALL_LABEL)
                 .on_hover_text("Show every post even when it does not match the mounted machine");
+            if r.changed() && state.post_pane.show_all {
+                state.post_pane.browse.set_open(rows::OTHERS, true);
+            }
         });
     });
 }

@@ -9,6 +9,7 @@
 use super::machines_pane::click_steps;
 use super::*;
 use crate::egui_app::post_pick::{NOT_MATCHING, SHOW_ALL_LABEL};
+use crate::egui_app::post_process_window::rows::{GROUPS, OTHERS};
 use crate::state::SetupPage;
 use camcraft_app::posting;
 use camcraft_app::schema::PostRef;
@@ -53,9 +54,9 @@ fn top(h: &Harness<'static, ShellUi>, post: &str) -> f32 {
     h.get_by_role_and_label(Role::Button, post).rect().top()
 }
 
-fn state_cell(h: &Harness<'static, ShellUi>, post: &str) -> String {
-    let view = h.state().state.post_pane.rows.view();
-    view.row(post).map(|(_, r)| r.cells[crate::egui_app::post_process_window::rows::STATE].clone()).unwrap_or_default()
+/// Whether `post` stands under the group row "Does not match machine".
+fn among_others(h: &Harness<'static, ShellUi>, post: &str) -> bool {
+    h.state().state.post_pane.rows.view().row(post).is_some_and(|(slot, _)| slot == OTHERS)
 }
 
 #[test]
@@ -76,9 +77,9 @@ fn tormach_770mx_filters_to_pathpilot_and_keeps_non_matching_saved_post_selected
     assert_eq!(h.state().state.post_pane.selected.as_deref(), Some("Haas"));
     assert!(listed(&h, "Tormach PathPilot"));
     assert!(listed(&h, "Haas"));
-    assert!(state_cell(&h, "Haas").ends_with(NOT_MATCHING), "{}", state_cell(&h, "Haas"));
-    assert!(!state_cell(&h, "Tormach PathPilot").contains(NOT_MATCHING));
-    assert!(h.query_all_by_label_contains(NOT_MATCHING).next().is_some(), "the mark is on the screen");
+    assert!(among_others(&h, "Haas") && !among_others(&h, "Tormach PathPilot"));
+    assert!(h.query_all_by_label(GROUPS[OTHERS]).next().is_some(), "the group row marks it");
+    assert!(h.query_by_label("Is for a different control than the machine's").is_some(), "the card says why");
     assert!(!listed(&h, "Fanuc"));
     assert!(!listed(&h, "Heidenhain"));
     assert!(!listed(&h, "Tormach PathPilot Lathe"));
@@ -157,7 +158,7 @@ fn show_all_posts_names_each_reason_and_a_hidden_post_can_be_used() {
     assert_eq!(posting::post_of(&h.state().state.world), PostRef::Named("Mazak".into()));
     // The list hides the others again; the setup's post stays, marked.
     show_all(&mut h);
-    assert!(listed(&h, "Mazak") && state_cell(&h, "Mazak").ends_with(NOT_MATCHING));
+    assert!(listed(&h, "Mazak") && among_others(&h, "Mazak"));
     assert!(!listed(&h, "Fanuc Lathe"));
 
     mount(&mut h, "Tormach 770MX");
@@ -190,7 +191,7 @@ fn a_user_script_for_another_machine_is_hidden_until_show_all_posts() {
     h.run_steps(10);
     assert_eq!(h.state().state.post_pane.rows.builds, builds, "a still frame");
     show_all(&mut h);
-    assert!(has(&h) && state_cell(&h, &id).ends_with(NOT_MATCHING));
+    assert!(has(&h) && among_others(&h, &id));
     assert_eq!(h.state().state.post_pane.rows.builds, builds + 1, "the toggle builds the rows one time");
     crate::egui_app::post_pick::SCAN_FOR_TEST.with(|s| *s.borrow_mut() = None);
     let _ = std::fs::remove_dir_all(&dir);

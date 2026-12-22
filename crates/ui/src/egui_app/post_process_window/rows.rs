@@ -21,7 +21,7 @@ use camcraft_app::{machine, posting, setup, setup_mount};
 use solidcraft_ui_kit::natural_cmp;
 
 use crate::egui_app::library_view::{Browse, matches, sort};
-use crate::egui_app::post_pick::{self, MachineFilter, Mismatch, NOT_MATCHING};
+use crate::egui_app::post_pick::{self, MachineFilter, Mismatch};
 use crate::state::State;
 
 /// The source segments, in the order of [`Browse::source`].
@@ -30,8 +30,11 @@ const FAVOURITES: usize = 1;
 const SHIPPED: usize = 2;
 const MINE: usize = 3;
 
-/// The group rows.
-pub(crate) const GROUPS: [&str; 3] = ["Shipped", "My posts", "This session"];
+/// The group rows. The posts that do not match the mounted machine are the
+/// last group, from each source (#6077: they stand under the ones that match).
+pub(crate) const GROUPS: [&str; 4] = ["Shipped", "My posts", "This session", "Does not match machine"];
+/// The place in [`GROUPS`] of the posts that do not match the machine.
+pub(crate) const OTHERS: usize = 3;
 
 /// The columns: the place of a cell's text in [`Row::cells`].
 pub(crate) const NAME: usize = 0;
@@ -238,7 +241,7 @@ fn build(list: &[PostEntry], used: &[(String, String)], browse: &Browse, marks: 
         let declared = e.serves.as_deref().unwrap_or_default().join(", ");
         let text = [row.cells[NAME].as_str(), &row.cells[SERVES], &declared, &row.cells[EXT], &row.cells[STATE], &e.description].join("\n");
         if matches(&text.to_lowercase(), &query) {
-            rows.push((slot_of(&e.source), row));
+            rows.push((if why.is_some() { OTHERS } else { slot_of(&e.source) }, row));
         }
     }
     // #6077: the machine's own post first, then the posts that match, then the others.
@@ -271,10 +274,7 @@ fn row(e: &PostEntry, missing: bool, favorite: bool, used: &[(String, String)], 
     let used_by: Vec<String> = used.iter().filter(|(id, _)| *id == e.id).map(|(_, s)| s.clone()).collect();
     let default = marks.default_post.as_deref() == Some(e.id.as_str());
     let word = state_word(e, missing);
-    let mut state = if default { format!("{word} (default)") } else { word.to_owned() };
-    if why.is_some() {
-        state = format!("{state} {NOT_MATCHING}");
-    }
+    let state = if default { format!("{word} (default)") } else { word.to_owned() };
     let serves = match &e.serves {
         Some(kinds) if !kinds.is_empty() => kinds
             .iter()
