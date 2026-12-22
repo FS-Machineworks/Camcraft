@@ -22,6 +22,7 @@ pub fn generate(
 
 mod run_job;
 mod shank; // the 400-line law: the tool-above-the-ball builder
+mod flow_lead; // #6762 1b: the lead with a stepdown or a leave, refused
 use shank::shank_of;
 mod v2;
 mod leave;
@@ -3095,6 +3096,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                      machine whose C turns without limit"
                 )));
             }
+            flow_lead::refuse(*pass_lead, *stock_to_leave, stepdown.is_some())?; // until #7839
             // #7409: the stock to leave plans a grown ball (0: the kind as it was).
             let mut path = match stepdown {
                 // #7470: the radial stepdown cuts levels from the stock's skin

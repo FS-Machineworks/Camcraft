@@ -26,7 +26,7 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::verify::Warning;
 
-use crate::common::rotary_bar::{BAR_R, HALF_L, Kind, R, band_picks, laid_at, params};
+use crate::common::rotary_bar::{BAR_R, HALF_L, Kind, MERIDIAN, R, band_picks, laid_at, params};
 
 /// The finished neck's ball-centre radius: the r5 neck plus the ball.
 const NECK_C: f64 = 5.0 + R;
@@ -180,10 +180,12 @@ fn a_leaned_or_shifted_pass_takes_leads_that_keep_the_join_pose() {
 
 /// #6762 part 1b x #7470 / #7409: a lead is not yet proved on a
 /// stepdown level (its start and arc are read against the part, not the
-/// level's stock or floor) nor with a stock to leave (its column reads
-/// the bare part), so each combination is refused by name, never written
+/// level's stock or floor) nor, end to end through the operation, with a
+/// stock to leave, so each combination is refused by name, never written
 /// unproved and never dropped in silence (#7839 lifts it); the same op
-/// with the lead off generates.
+/// with the lead off generates. Since the port onto #8018's reader the
+/// refusal stands in the operation (`generate/flow_lead.rs`), not in the
+/// kernel, whose own pins drive a lead with a leave and a stepdown.
 #[test]
 fn the_lead_with_a_stepdown_or_a_stock_to_leave_is_refused_by_name() {
     let cases = [
@@ -208,5 +210,80 @@ fn the_lead_with_a_stepdown_or_a_stock_to_leave_is_refused_by_name() {
                 (got, _) => panic!("s {s} step {step:?} lead {lead:?}: {:?}", got.map(|(p, _)| p.notes)),
             }
         }
+    }
+}
+
+/// The signed distance from the meridian point `(z, rho)` to the laid
+/// bar's solid of revolution (`MERIDIAN`, closed along its axis): below
+/// 0 inside it. The exact part, not its facets.
+fn off_bar(z: f64, rho: f64) -> f64 {
+    let mut poly: Vec<(f64, f64)> = MERIDIAN.iter().map(|&(r, z)| (z, r)).collect();
+    poly.push(poly[0]);
+    let (mut d, mut inside) = (f64::INFINITY, false);
+    for w in poly.windows(2) {
+        let ((ax, ay), (bx, by)) = (w[0], w[1]);
+        let (ex, ey) = (bx - ax, by - ay);
+        let t = (((z - ax) * ex + (rho - ay) * ey) / (ex * ex + ey * ey)).clamp(0.0, 1.0);
+        d = d.min((z - ax - t * ex).hypot(rho - ay - t * ey));
+        if (ay > rho) != (by > rho) && z < ax + (rho - ay) / (by - ay) * ex {
+            inside = !inside;
+        }
+    }
+    if inside { -d } else { d }
+}
+
+/// `a + d * s`.
+fn along(a: Point3, d: Point3, s: f64) -> Point3 {
+    Point3::new(a.x + d.x * s, a.y + d.y * s, a.z + d.z * s)
+}
+
+/// The least clearance, less each band's radius, between the real
+/// BN-0600 (the ball, its flute, shank and holder as the catalog states
+/// them) and the laid bar, over the posted `moves`, each sampled along
+/// its length under its own pose; `stock` reads the bar stock's
+/// cylinder (`BAR_R`) instead.
+fn tool_clearance<'a>(moves: impl Iterator<Item = &'a Move>, stock: bool) -> f64 {
+    let t = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
+    let fl = t.flute_len - R;
+    let bands = [(0.0, fl, R), (fl, fl + t.shank_len, 0.5 * t.shank_d), (fl + t.shank_len, fl + t.shank_len + t.holder_len, 0.5 * t.holder_d)];
+    let off = |q: Point3| if stock { q.y.hypot(q.z).max(q.x.abs() - HALF_L) - BAR_R } else { off_bar(q.x, q.y.hypot(q.z)) };
+    let mut worst = f64::INFINITY;
+    for m in moves {
+        let up = axis_of(m);
+        for i in 0..=20 {
+            let u = f64::from(i) / 20.0;
+            let tip = along(m.from, m.to - m.from, u);
+            let c = along(tip, up, R);
+            worst = worst.min(off(c) - R);
+            for &(lo, hi, rad) in bands.iter().filter(|b| b.2 > 0.0 && b.1 > b.0) {
+                for j in 0..=40 {
+                    worst = worst.min(off(along(c, up, lo + (hi - lo) * f64::from(j) / 40.0)) - rad);
+                }
+            }
+        }
+    }
+    worst
+}
+
+/// The port onto #8018's whole-tool reader (#6762 part 1b, #7985): with
+/// the lead on, radial, leaned 15 degrees and shifted 1 mm, no move the
+/// lead adds (every posted move the lead-off program does not hold, the
+/// plunge, the arc chords, the lift and the air turn) brings the real
+/// tool - ball, flute, shank or holder - into the exact bar (an
+/// independent checker: the solid of revolution, not the kernel's facets
+/// or its reader), and no rapid of the program enters the bar stock.
+/// The passes themselves are main's and are not judged here.
+#[test]
+fn the_lead_never_brings_the_tool_into_the_part_or_a_rapid_into_the_stock() {
+    for (lean, shift) in [(0.0, 0.0), (15.0, 0.0), (0.0, 1.0)] {
+        let (off, _) = generate(&world_leaned(RotaryLead::None, (lean, shift)));
+        let (p, _) = generate(&world_leaned(RotaryLead::Tangential { radius: 0.5 }, (lean, shift)));
+        let held = |m: &Move| off.moves.iter().any(|o| o.from == m.from && o.to == m.to && o.axis == m.axis && o.kind == m.kind);
+        let added: Vec<&Move> = p.moves.iter().filter(|m| !held(m)).collect();
+        assert!(added.len() > 100, "lean {lean} shift {shift}: the leads add their moves: {}", added.len());
+        let part = tool_clearance(added.iter().copied(), false);
+        assert!(part > -0.01, "lean {lean} shift {shift}: a lead brings the tool {:.4} mm into the part", -part);
+        let stock = tool_clearance(p.moves.iter().filter(|m| m.kind == MoveKind::Rapid), true);
+        assert!(stock > -0.01, "lean {lean} shift {shift}: a rapid runs the tool {:.4} mm into the stock", -stock);
     }
 }

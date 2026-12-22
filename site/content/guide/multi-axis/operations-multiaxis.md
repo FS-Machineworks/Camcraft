@@ -727,19 +727,21 @@ the first pass, between passes with the **Lift** link, between bands, and
 off the last pass. A **Spiral** link that stays in the cut takes no lead:
 the spiral gets one lead-in onto it and one lead-out off it. Where a
 **Spiral** link falls back to the **Lift** hop, that hop takes the lead.
-Each lead is checked before it is written: it must stay under the retract
-radius (or the clearance radius), and neither the ball nor the tool above
-it (the shank at its own diameter, and the holder where it reaches) may
-touch the part. The leads are checked against the model, not the stock.
+Each lead is checked before it is written, as Rotary Guided's are: it
+must stay under the retract radius (or the clearance radius), and no part
+of the tool - the ball, the flute, the shank and the holder, each at its
+own diameter and with its own flat end - may touch the part anywhere along
+the plunge or lift, the half circle, or the turn of a leaned tool in the
+air. The leads are checked against the model, not the stock.
 A lead that fails is left out: that pass keeps its
 plunge or lift, and the notes name the pass (pass 3 of band 1) and the
 reason. The last note counts the leads written. A radius that is not above
 0 is refused by name. The lead cannot yet be combined with a **Stepdown**
 or a **Stock to leave** above 0: each is refused by name ("the tangential
 lead is not proved on a stepdown level", "... with a stock to leave"),
-because the lead is not yet checked against the stock a level leaves, and
-its shank and holder are checked against the bare part. Turn the lead off
-for those passes.
+because a level's lead is not yet checked against the stock the level
+above leaves, and a lead with an allowance is not yet proved end to end
+through the operation. Turn the lead off for those passes.
 
 **Common refusals:** "Rotary Flow needs at least one picked guide chain;
 got 0 - pick one helical edge for a full revolution, or the two edges that

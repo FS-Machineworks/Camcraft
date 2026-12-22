@@ -4,8 +4,8 @@ Part 1a (#6770) put the shared lead in the motion kernel and wired Rotary
 Flow's kernel to it, but the operation passed `RotaryLead::None`. Part 2
 (#7506) wired Rotary Guided and added the plumbing: the `pass_lead`
 param, the file key, the doors, MCP and the Lead in / Lead out tab. This
-part gives Rotary Flow the same plumbing, and turns on the shank-column
-read for Flow's leads, as #7506's decision proposed. Stacked on #7506.
+part gives Rotary Flow the same plumbing. Its leads read the whole tool
+through #8018's shared reader (ported 2026-12-22, below).
 
 **What was decided**
 
@@ -24,30 +24,20 @@ read for Flow's leads, as #7506's decision proposed. Stacked on #7506.
    generic params patch; `null` turns the lead off. The page reuses
    Guided's `pass_lead_editor` on the Lead in / Lead out tab (armed by its
    checkbox, 2 mm seed).
-2. **Rotary Flow reads the real tool's column.** Before this part,
-   `prove_path` and the lead's own proof read only the swept ball. A
-   radial plunge rides its own column, which those reads cover; a lead
-   stands beside it, so a face that overhangs the lead (a flange, a lug,
-   a plate over the ground beyond the band's end) could reach the shank
-   or the holder with no read seeing it. #7506 reads the column for
-   Guided with the real tool body (`rotary_lead::Body::of`: the ball up
-   the flutes, then `shank_d / 2`, then `holder_d / 2` above the shank
-   length). Flow now takes the same read: `ld.with_column(Body::of(p.tool))`
-   in `rotary_flow`. The call stands below `prev_dir` and away from the
-   `Leads::new` line, which #7385 and #7510 both edit. This is a safety
-   gain only. It can only refuse a lead, and a refused lead keeps
-   today's plunge or lift with a note naming the pass and the band part
-   ("Rotary Flow: pass 1 of band 1 keeps its plunge - the tangential
-   lead-in is not written: the shank above it comes ... inside its 3.000
-   mm radius - a face overhangs the lead").
-   The column now runs along the pose until it stands on the hop
-   cylinder, then on by the ball radius (`rotary_lead::to_hop`). #7506's
-   run was the radial length `hop - rho + r` along the pose. That reaches
-   the cylinder only on a radial pose: a pose leaned by alpha climbs only
-   about `cos alpha` of it, so past a lean of about 34 degrees the column
-   stopped under the top of a tall face. Guided cannot lean, so this
-   corrects #7506's column for the leaned poses that Flow brings. On a
-   radial pose the run is the old length, bit for bit.
+2. **Rotary Flow reads the real tool's column, through #8018's reader.**
+   Before this part, `prove_path` and the lead's own proof read only the
+   swept ball, so a face over a lead (a flange, a lug, a plate beyond the
+   band's end) could reach the flute, shank or holder unread. The first
+   heads of this PR added their own column (`rotary_lead::column` with a
+   leaned reach, `to_hop`, and a second `with_column(Body::of(p.tool))`
+   in `rotary_flow`). That column read the tool at chord ends only and
+   read a wide shank or holder short on a leaned pose (#7985). It was
+   replaced by #8018's shared reader (`rotary_lead_column`): see "Port
+   onto #8018's reader" below. A refused lead keeps today's plunge or
+   lift with a note naming the pass and the part of the tool ("Rotary
+   Flow: pass 1 of band 1 keeps its plunge - the tangential lead-in is
+   not written: the shank above it comes ... - a face overhangs the
+   lead").
 3. **Where Flow takes a lead** is unchanged from #6770. A lead is
    written wherever a Lift hop joins a pass: the opening, each Lift link
    in a band, the clearance hop between bands, a Spiral or Spiral-lap
@@ -86,6 +76,8 @@ read for Flow's leads, as #7506's decision proposed. Stacked on #7506.
      `radius x (1 - cos beta)` below the join radius. In a roughing level
      that is a feed move into stock under the floor, not a gouge. Say so
      in #7510's decision file.
+     (Superseded: both are on main, and the combination is refused in the
+     operation; #8018 grows the column. See the refusal section below.)
 6. **Off is bit for bit.** Lead off reaches the kernel as
    `RotaryLead::None`. The driver then makes the same emitter call, with
    no note and no stamp or file bytes. The Rotary Flow goldens, the
@@ -109,33 +101,59 @@ read was proposed for this part in #7506.
 
 **With a stepdown (#7470) or a stock to leave (#7409): refused by name**
 
-Main gained both while this was open. Before the refusal, the merged
-tree wrote a lead on every stepdown level and under a stock to leave,
-proved only against the part (the grown ball). Two reads were missing:
+Before the refusal, the merged tree wrote a lead on every stepdown level
+and under a stock to leave. On a level, nothing reads a lead against the
+stock: the top of the lead circle (2 x radius off the join) can stand
+inside the level's own uncut layer, and an arc where the join climbs at
+angle b dips up to radius x (1 - cos b) under the level's floor. With a
+stock to leave, #8018 now reads the grown tool's whole column (each flat
+foot lowered by the leave), but #8018 notes one limit: on a lead move
+whose pose turns, the posted tool can stand up to `s (1 - cos(theta/2))`
+nearer than the column's model. Neither combination is proved end to end
+through the operation, so the Rotary Flow operation refuses a lead with
+either, by name ("the tangential lead is not proved on a stepdown level"
+/ "... with a stock to leave"); with the lead off both generate as on
+main. #7839 proves both and lifts the refusal.
 
-- On a level, nothing reads a lead against the stock: the top of the
-  lead circle (2 x radius off the join) can stand inside the level's own
-  uncut layer, and an arc where the join climbs at angle b dips up to
-  radius x (1 - cos b) under the level's floor.
-- Under a stock to leave, the column (`Body::of` the grown tool) grows
-  only the ball band; the shank and holder are read against the bare
-  part, so a shank can enter the layer the allowance leaves.
+**Where the refusal stands (changed in the port).** Up to head
+`6cd65c7103` it stood in the kernel (`rotary_flow_levels_by` and
+`rotary_flow_leave`). #8018 then pinned the kernel with a lead, a stock
+to leave and a stepdown together
+(`rotary_guided::lead_column::a_lead_with_stock_to_leave_reads_the_shank_s_foot_lowered_by_it`
+drives `rotary_flow_leave` and `rotary_flow_ladder` with a lead), so a
+kernel refusal would break main's pin. The refusal now stands in the
+operation, before either kernel is called
+(`crates/app/src/operation/generate/flow_lead.rs`), and both kernel
+files are main's again. Every user path (the Rotary Flow operation,
+whatever its stock read or prior cuts) still meets it; only a direct
+kernel caller, which only tests are, does not. The leave refusal's old
+reason ("the shank and holder are read against the bare part") is false
+since #8018, so its words now name what is still unproved.
 
-So `rotary_flow_levels` and `rotary_flow_leave` refuse a lead by name
-("the tangential lead is not proved on a stepdown level" / "... with a
-stock to leave"); the same op with the lead off is unchanged. No guard
-is loosened and no lead is dropped silently. #7839 proves both and lifts
-the refusal. Rotary Guided (#7506) under a stock to leave has the same
-column gap (#7839 names it).
+**Port onto #8018's reader (2026-12-22).** The PR was held as a draft
+from 2026-12-21 (hold comment on the PR): two pins of #8018, the
+middle of a chord and a 32 mm holder on a 60 degree lean, were red on
+this PR's own column, and this PR would have opened that lead to the
+user. #8018 merged on main; main `088270fc13` was merged once, and the
+port:
 
-**With #7574 (the stepdown's air by station, merged): still refused.**
-The refusal stands in `rotary_flow_levels_by`, ahead of the choice of the
-stock read, so it covers both `AirRead::Stations` and
-`AirRead::Cylinder`. The station read does not prove a lead: it decides
-which moves of a pass are air, and it reads the pass's own moves with the
-whole tool, not the lead arcs the driver adds at each span's ends.
-Rotary Guided's stepdown (#7471) refuses a tangential lead too, in its
-own ladder.
+- drops `rotary_lead::column` (in the merge, with the conflict hunk) and
+  `to_hop`;
+- drops this PR's second `ld.with_column(Body::of(p.tool))` in
+  `flow_core`. It ran after main's
+  `with_column(Body::of(p.tool).leaving(leave))` and would have replaced
+  the leave-aware body with one whose flat feet are not lowered by the
+  stock to leave (#8018's M7);
+- ports `rotary_lead::tests::the_column_on_a_leaned_pose_reaches_the_hop_cylinder`
+  to `Body::read`;
+- moves the two refusals to the operation (above).
+
+Before / after for the user: before, a lead on the operation was read
+by this PR's column at chord ends, with a reach a wide band could
+outrun on a lean; after, it is read by #8018's whole-tool reader along
+the plunge, the arc and the air turn. What a user can combine is
+unchanged: a lead alone generates, a lead with a stepdown or a stock to
+leave is refused by name.
 
 **File version.** The key takes no version step. Main's newest step,
 v104 (#7882), is for a 2D Contour's stated tab positions only: a file with
@@ -144,7 +162,8 @@ a Rotary Flow lead keeps the version it had.
 **Cost of a change later**
 
 Another lead kind is one `RotaryLead` arm and one `RotaryLeadDto` tag,
-shared by both kinds. Dropping the column read for Flow is one line.
+shared by both kinds. Lifting the stepdown / leave refusal (#7839) is
+one call in `generate.rs` and its module.
 
 **Pins**
 
@@ -160,9 +179,19 @@ shared by both kinds. Dropping the column read for Flow is one line.
   under a 15 degree lean and under a 1 mm shift, every lead is written,
   and each lead-in's chords keep the join's tool axis (the tool turns at
   the join no more than the part turns to the next station).
-- `rotary_lead::tests::the_column_on_a_leaned_pose_reaches_the_hop_cylinder`:
-  a face 5.3 mm up a 60 degree lean, past the radial run but under the
-  hop, is refused; on a radial pose the run is unchanged.
+- `rotary_lead::tests::the_column_on_a_leaned_pose_reaches_the_hop_cylinder`
+  (ported onto `Body::read`): a face 5.3 mm up a 60 degree lean, past
+  the old radial run but under the hop, is refused; the same face 3 mm
+  to the side is clear.
+- `operations::rotary_flow_lead::the_lead_never_brings_the_tool_into_the_part_or_a_rapid_into_the_stock`
+  (new in the port): radial, leaned 15 degrees and shifted 1 mm, no
+  posted feed or plunge brings the real BN-0600 (ball, flute, shank,
+  holder) into the exact bar (an independent checker on the solid of
+  revolution), and no rapid enters the bar stock.
+- #8018's pins on main run the Flow kernel this operation calls: the
+  middle of a chord (`a_flow_lead_reads_the_tool_column_over_the_middle_of_a_chord`),
+  the leave-lowered feet (`..._s_foot_lowered_by_it`, Flow part), the
+  necked tool and the stub in a wide holder.
 - `operations::rotary_flow_lead`: on the laid bar's neck band, no plunge
   lands on the finished neck and no move leaves it along the radial.
   Every lead is written, verify holds nothing, and the stamp changes

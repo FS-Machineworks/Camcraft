@@ -237,30 +237,6 @@ impl Body {
     }
 }
 
-/// How far along `up` from `q` the tool stands on the `hop` cylinder:
-/// `radial` (the hop less the point's radius) on a radial pose, bit for
-/// bit, and more on a leaned one - the first length that reaches the
-/// cylinder, found by doubling and halving (the radius grows along any
-/// pose leaned less than 90 degrees off the radial).
-fn to_hop(ax: &Axis, basis: &Basis, q: Point3, up: Point3, radial: f64, hop: f64) -> f64 {
-    let at = |l: f64| cyl_of(ax, basis, add(q, scale(up, l))).2.unwrap_or(0.0);
-    if at(radial) >= hop - 1e-9 {
-        return radial;
-    }
-    let (mut lo, mut hi) = (radial, radial.max(1e-3));
-    for _ in 0..64 {
-        if at(hi) >= hop {
-            break;
-        }
-        (lo, hi) = (hi, 2.0 * hi);
-    }
-    for _ in 0..60 {
-        let mid = 0.5 * (lo + hi);
-        if at(mid) >= hop { hi = mid } else { lo = mid }
-    }
-    hi
-}
-
 /// The swept-ball read of one lead, the law `prove_path` reads over the
 /// posted moves: each step of `chain` (a ball centre and the pose the
 /// tool holds there) keeps the ball radius, less the oracle's float
