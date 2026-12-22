@@ -19,6 +19,7 @@ use super::contour_entry::{Engage, crosses, flatten, say, seam_leads, wall_arc, 
 use super::contour_link::{Stay, plan_links, push_stay, ring_entry, ring_link, tab_window_dive, wall_arc_hop};
 use super::contour_peck::uncut_floor;
 use super::contour_start;
+use super::contour_stay_default::push_lead_out;
 use super::contour_step::{Step, engage_level};
 use super::face::GenError;
 use super::fillet::Legal;
@@ -242,8 +243,9 @@ pub(super) fn emit_band_avoid(
                     push_stay(b, s, &poly, &walk, zp, z, p, &legal_stay, &mut sink.lead_notes);
                     sink.first_entry = false;
                     push_segs(b, &walk, z, p.feed);
-                    if !stay_out {
-                        push_segs(b, &lead_off, z, p.feed);
+                    // #8250: a way out that the keep-out blocks here is blocked below too.
+                    if !stay_out || segs_clear_of(poly[poly.len() - 1], &lead_off, &ko_cut) {
+                        push_lead_out(b, poly.last().copied(), &lead_off, z, p.feed, stay_out);
                     }
                     continue;
                 }
@@ -333,6 +335,8 @@ pub(super) fn emit_band_avoid(
                     lead_off.clear();
                 }
                 push_segs(b, &lead_off, z, p.feed);
+            } else if prog.is_none() && segs_clear_of(poly[poly.len() - 1], &lead_off, &ko_cut) {
+                push_lead_out(b, poly.last().copied(), &lead_off, z, p.feed, true);
             }
             if let Some(prog) = prog {
                 if walk_at == lead_at || b.moves_len() == out_at {
