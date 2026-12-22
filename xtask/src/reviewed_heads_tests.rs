@@ -162,6 +162,25 @@ fn review_from_the_pr_author_account_is_not_counted() {
 }
 
 #[test]
+fn a_collaborator_author_account_gives_a_counted_review_of_another_agent() {
+    // #8139 rework (PR #8198 change request): the author-account refusal is
+    // for an outside author only. A different agent id of a collaborator
+    // author account counts (review.md **Each record names its agent**: the
+    // account does not decide this). The PR body's own agent id still does
+    // not count.
+    let same_account_other_agent = rec("mkinney", good_body("rev-7", "normal"));
+    let own_agent = rec("mkinney", good_body("worker-9", "normal"));
+    let p = pr(
+        "Agent: worker-9 · mkinney\nFixes #100",
+        &["crates/app/src/lib.rs"],
+        vec![same_account_other_agent, own_agent],
+    );
+    let c = count_pr(&p, &collabs(), RULE_FROM, &BTreeSet::new());
+    assert_eq!(c.have, 1);
+    assert_eq!(c.agents, vec!["rev-7"]);
+}
+
+#[test]
 fn record_edited_after_the_head_push_is_not_counted() {
     // #8139: an edit after the push of the head can put its marker into an
     // old review. The author's own edit passes the editor checks alone.
@@ -182,6 +201,30 @@ fn record_edited_after_the_head_push_is_not_counted() {
     let c = count_pr(&p, &collabs(), RULE_FROM, &BTreeSet::new());
     assert_eq!(c.have, 1);
     assert_eq!(c.agents, vec!["rev-5"]);
+}
+
+#[test]
+fn a_review_of_the_head_edited_by_its_own_account_counts() {
+    // #8139 rework (PR #8198 change request): the edit refusal is for a
+    // record submitted before the head push and edited after it. A review
+    // submitted after the push, edited later to add a row (review.md
+    // **Review tier**), is a review of the head and counts.
+    let edited_rows = ReviewRecord {
+        author: "mkinney".into(),
+        editor: Some("mkinney".into()),
+        last_edited_at: Some("2026-12-04T14:00:00Z".into()),
+        timestamp: "2026-12-04T13:00:00Z".into(),
+        body: good_body("rev-8", "normal"),
+    };
+    let mut p = pr(
+        "Agent: worker-1 · paulsvc\nFixes #100",
+        &["crates/app/src/lib.rs"],
+        vec![edited_rows],
+    );
+    p.head_committed_date = Some("2026-12-04T12:00:00Z".into());
+    let c = count_pr(&p, &collabs(), RULE_FROM, &BTreeSet::new());
+    assert_eq!(c.have, 1);
+    assert_eq!(c.agents, vec!["rev-8"]);
 }
 
 #[test]

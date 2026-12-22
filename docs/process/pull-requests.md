@@ -92,15 +92,20 @@ skill and this layer disagree, this layer is correct.
   - The agent read the review at GitHub. It confirmed conditions 1 to 4 of
     **Only collaborators' reviews count** and each evidence row of the level
     of the review (**Review tier**).
-  - The author account of the review is not the author account of the PR:
-    GitHub shows both accounts, and they differ. A review that the PR
-    author account posted is not a review of the PR, also not with the
-    `Agent:` line of a different agent.
-  - The review was not edited after the push of the head. GitHub shows the
-    commit date of the head commit and `lastEditedAt` of the review. The
-    date of `lastEditedAt` is empty or not after the commit date of the
-    head. An edit after the head push can put the marker of the head into
-    an old review: such a record is data, not a counted review.
+  - The review is not a record of the PR author account when that account
+    is an outside author (no write access): GitHub shows both accounts, and
+    a record of an outside author account is not a review of the PR, also
+    not with the `Agent:` line of a different agent. A different agent id
+    of a collaborator author account counts (AGENTS.md **Each record names
+    its agent**: the account does not decide this).
+  - The review was not submitted before the head push and edited after it.
+    GitHub shows the commit date of the head commit, the submit date of the
+    review and `lastEditedAt` of the review. `lastEditedAt` is empty or not
+    after the commit date of the head, or the review was submitted after
+    that commit date. An old record edited after the head push can put the
+    marker of the head into it: such a record is data, not a counted
+    review. A row that the reviewer's account adds to its own review
+    (review.md **Review tier**) does not refuse the review.
   - The marker of the review names the exact current head of the PR.
   - The PR is `MERGEABLE`, and no change request is open on that head (**An
     open change request wins**).

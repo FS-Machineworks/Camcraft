@@ -41,3 +41,39 @@ order of 2026-12-10 superseded (issue #8139, items 3 and 4).
 
 **Cost to change later.** Dropping either refusal re-opens the two forgery
 cases. The new `ReadyPr` field is additive; no stored data changes.
+
+## #8139 rework - the author-account refusal is for an outside author, and the edit refusal is for an old record
+
+**What was decided.** The change request on PR #8198 closed with two fixes
+in `count_pr`, each with a pinning test. The author-account refusal now
+applies only when the PR author account has no write access: a different
+agent id of a collaborator author account gives a counted review (review.md
+**Each record names its agent**: the account does not decide this). The
+edit-after-push refusal now applies only to a record submitted before the
+head push and edited after it: a review submitted after the push and edited
+later (a row added by the reviewer's account, **Review tier**) counts. The
+four texts keep the same limits: the scan list of
+`.claude/skills/review-prs/SKILL.md`, `.claude/agents/PR-reviewer.md` step
+7, **Label for a contributor's review** in docs/process/pull-requests.md,
+and this file.
+
+**Why.** The wide refusals produced false `0/1` results: a head with a
+counted independent review by a different agent of the collaborator author
+account was sent to a second review for nothing, and a review whose rows
+the reviewer's own account added after submitting was refused. Issue #8139
+names an outside author only; the reason of the edit refusal is an old
+review that names the new head, not a row added to a review of the head.
+
+**Decisions taken unattended inside the rework.**
+
+- The submission date of the review (`submittedAt`, the record `timestamp`)
+  is the second date of the edit check: refuse only when submit < head push
+  < `lastEditedAt`. Chosen over dropping the edit check, because the old
+  record case is the reason of the rule. Dropped: comparing `lastEditedAt`
+  with the previous head instead (the scan reads one head per run).
+- A record with an empty submit date and an edit after the head push stays
+  refused: the submit time is unknown, and the stricter reading holds.
+
+**Cost to change later.** Restoring either wide refusal re-opens the two
+false `0/1` cases above. The two new pins stay in
+`xtask/src/reviewed_heads_tests.rs`.
