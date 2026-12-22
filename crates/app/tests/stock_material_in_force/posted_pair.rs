@@ -299,7 +299,7 @@ fn each_per_operation_file_carries_only_its_own_chip_warning() {
     }
     let dir = std::env::temp_dir().join(format!("cc8143-perop-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
-    let files = camcraft_app::posting::post_per_op(&w, &dir.join("job.nc")).expect("a per-operation post");
+    let files = camcraft_app::posting::post_per_op(&w, &dir, "job").expect("a per-operation post");
     let _ = std::fs::remove_dir_all(&dir);
     for f in &files {
         eprintln!("file {}: warnings {:?}", f.op, f.posted.warnings);
