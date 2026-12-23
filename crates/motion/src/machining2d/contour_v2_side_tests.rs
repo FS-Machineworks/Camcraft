@@ -62,21 +62,36 @@ fn a_conventional_contour_laps_each_wall_the_other_way_round() {
     assert!(turn_at(&path, R_WALL + R_TOOL) > 0.0, "counter-clockwise round the part");
 
     // The leads of #8182 and the entries of #8183 turn with the lap: each
-    // one stays on the cleared side of its wall.
-    let leads = [Lead::Perpendicular { length: 2.0 }, Lead::Tangential { radius: 1.0 }, Lead::Arc { radius: 1.0 }];
+    // one plans where climb plans, on the cleared side of its wall, and is
+    // refused with the same text where climb is.
+    let leads = [Lead::Perpendicular { length: 2.0 }, Lead::Tangential { radius: 1.0 }, Lead::Arc { radius: 1.0 }, Lead::Arc { radius: 3.0 }];
+    let (part, stock, rough) = round_part();
+    let (within, round) = ([roughing(0.2, -5.0)], [rough]);
+    let mut planned = 0;
     for lead in leads {
         for entry in [Entry3D::Plunge, Entry3D::Ramp, Entry3D::Helix] {
-            let cp = ContourParams { climb: false, lead, entry, ..params() };
-            let path = contour_v2(&cp, inside(&walls, &[roughing(0.2, -5.0)])).unwrap_or_else(|e| panic!("inside {lead:?} {entry:?}: {e}"));
-            assert!(cut_points(&path, -5.0).iter().all(|p| p.x.hypot(p.y) <= R_WALL - R_TOOL + 0.005), "inside {lead:?} {entry:?}: no gouge");
-            assert!(turn_at(&path, R_WALL - R_TOOL) < 0.0, "inside {lead:?} {entry:?}: clockwise");
-            let (walls, stock, rough) = round_part();
-            let cp = ContourParams { side: Side::Outside, ..cp };
-            let path = contour_v2(&cp, ContourJob { walls: &walls, stock: Some(&stock), passes: &[rough] }).unwrap_or_else(|e| panic!("round {lead:?} {entry:?}: {e}"));
-            assert!(cut_points(&path, -5.0).iter().all(|p| p.x.hypot(p.y) >= R_WALL + R_TOOL - 0.005), "round {lead:?} {entry:?}: no gouge");
-            assert!(turn_at(&path, R_WALL + R_TOOL) > 0.0, "round {lead:?} {entry:?}: counter-clockwise");
+            for side in [Side::Inside, Side::Outside] {
+                let plan = |climb: bool| {
+                    let cp = ContourParams { climb, lead, entry, side, ..params() };
+                    let job = if side == Side::Inside { inside(&walls, &within) } else { ContourJob { walls: &part, stock: Some(&stock), passes: &round } };
+                    contour_v2(&cp, job).map_err(|e| e.to_string())
+                };
+                let what = format!("{side:?} {lead:?} {entry:?}");
+                match (plan(true), plan(false)) {
+                    (Ok(_), Ok(path)) => {
+                        planned += 1;
+                        let pts = cut_points(&path, -5.0);
+                        let (sign, ring_r) = if side == Side::Inside { (-1.0, R_WALL - R_TOOL) } else { (1.0, R_WALL + R_TOOL) };
+                        assert!(pts.iter().all(|p| (p.x.hypot(p.y) - ring_r) * sign >= -0.005), "{what}: no gouge");
+                        assert!(turn_at(&path, ring_r) * sign > 0.0, "{what}: the other way round");
+                    }
+                    (Err(a), Err(b)) => assert_eq!(a, b, "{what}: one refusal for the two directions"),
+                    (a, b) => panic!("{what}: climb {:?}, conventional {:?}", a.err(), b.err()),
+                }
+            }
         }
     }
+    assert!(planned >= 18, "most of the 24 cases plan: {planned}");
 }
 
 /// #7775 with the entries of #8183: a helix and a ramp into an outside
