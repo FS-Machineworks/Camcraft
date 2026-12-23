@@ -239,13 +239,14 @@ pub(super) fn emit_band_avoid(
                 if stay_ok {
                     let (_, stay_reg) = legal_regions(base_legal, inside, &ko_stay, &ko_stay)?;
                     let legal_stay = Legal { region: &stay_reg, inside, air_left: Some(p.climb) };
-                    push_stay(b, s, &poly, &walk, zp, z, p, &legal_stay, &mut sink.lead_notes);
-                    sink.first_entry = false;
-                    push_segs(b, &walk, z, p.feed);
-                    if !stay_out {
-                        push_segs(b, &lead_off, z, p.feed);
+                    if push_stay(b, s, &poly, &walk, zp, z, p, &legal_stay, &mut sink.lead_notes) {
+                        sink.first_entry = false;
+                        push_segs(b, &walk, z, p.feed);
+                        if !stay_out {
+                            push_segs(b, &lead_off, z, p.feed);
+                        }
+                        continue;
                     }
-                    continue;
                 }
             }
 

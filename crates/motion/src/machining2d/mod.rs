@@ -92,6 +92,7 @@ mod contour_start;
 mod contour_start_reach;
 mod contour_tab_at;
 mod contour_stay_default;
+mod contour_stay_ramp;
 mod contour_step;
 mod contour_wall_ramp;
 mod contour_whole;

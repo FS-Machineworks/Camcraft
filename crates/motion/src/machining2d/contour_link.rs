@@ -22,6 +22,7 @@ use super::arcs::Seg;
 use super::contour::ContourParams;
 use super::contour_depth::Ladder;
 use super::contour_entry::say;
+use super::contour_stay_ramp::StayRing;
 use super::fillet::Legal;
 use super::lead_fit::{segs_hold, slack};
 use super::ring::dist;
@@ -75,35 +76,11 @@ pub(super) fn guard(b: &mut PathBuilder, p: &ContourParams, xy: Point2, z: f64, 
     crate::plunge_law::guard(b, cc, p.tool_diameter * 0.5, xy, z, mat_top, site)
 }
 
-/// Push the ramp: from the ring's seam `poly[0]` at `z_from`, `laps`
-/// times around the closed polyline `poly`, descending linearly in arc
-/// length to `z_to` exactly at the seam. Every feed point lies on the
-/// ring, so the center never leaves the path the level law proved.
-pub(super) fn push_ramp(b: &mut PathBuilder, poly: &[Point2], laps: usize, z_from: f64, z_to: f64, feed: f64) {
-    let n = poly.len();
-    if n < 2 {
-        return;
-    }
-    let lap_len: f64 = poly.windows(2).map(|w| dist(w[0], w[1])).sum();
-    let total = lap_len * laps as f64;
-    if !(total.is_finite() && total > 0.0) {
-        return;
-    }
-    let mut s = 0.0;
-    for lap in 0..laps {
-        for (k, w) in poly.windows(2).enumerate() {
-            s += dist(w[0], w[1]);
-            let last = lap + 1 == laps && k + 2 == n;
-            let z = if last { z_to } else { z_from - (z_from - z_to) * (s / total) };
-            b.push(MoveKind::Feed, Point3::new(w[1].x, w[1].y, z), Some(feed));
-        }
-    }
-}
-
 /// Push a planned stay-down descent: the tool stands on the seam
 /// `poly[0]` at `zp` (its lead-out skipped). `Arc` is proved here - its
 /// lead chord behind the seam must hold the lead room - and falls back
-/// to the plunge at the seam, named.
+/// to the plunge at the seam, named. `false` (nothing pushed, named) when
+/// the ring is too short for the ramp: the caller re-enters from above.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn push_stay(
     b: &mut PathBuilder,
@@ -115,12 +92,26 @@ pub(super) fn push_stay(
     p: &ContourParams,
     legal: &Legal,
     notes: &mut Vec<String>,
-) {
+) -> bool {
     let Some(&seam) = poly.first() else {
-        return;
+        return true;
     };
+    let ring = StayRing::new(poly, walk);
     match stay {
-        Stay::Laps(laps) => push_ramp(b, poly, laps, zp, z, p.feed),
+        Stay::Laps(laps) => {
+            let Some(n) = ring.laps(p, laps, zp - z) else {
+                say(
+                    notes,
+                    format!(
+                        "level link: no stay-down ramp onto Z {z:.3} on the ring at ({:.3}, {:.3}) - the ring with \
+                         rounded corners is too short for a {:.1} deg ramp; retract and re-enter there",
+                        seam.x, seam.y, p.links.ramp_angle
+                    ),
+                );
+                return false;
+            };
+            ring.push(b, n, zp, z, p.feed);
+        }
         Stay::Plunge => {
             guard(b, p, seam, z, zp, "the stay-down plunge at the seam");
             plunge_contour(b, p, seam, z, p.plunge_feed);
@@ -146,14 +137,13 @@ pub(super) fn push_stay(
                     push_vertical_arc(b, &a, p.links.approach.descent_feed(p.feed), p.plunge_feed);
                 }
                 Err(why) => {
-                    let len: f64 = poly.windows(2).map(|w| dist(w[0], w[1])).sum();
                     if !p.links.approach.center_cutting
-                        && let Some(n) = ramp_laps(len, zp - z, p.links.ramp_angle)
+                        && let Some(n) = ramp_laps(ring.len(), zp - z, p.links.ramp_angle)
                     {
                         // M11.3: no plunge for a tool that may not plunge.
                         say(notes, format!("{NOT_CENTER_CUTTING} - no stay-down arc at the seam ({why}); ramped along the ring instead"));
-                        push_ramp(b, poly, n, zp, z, p.feed);
-                        return;
+                        ring.push(b, n, zp, z, p.feed);
+                        return true;
                     }
                     guard(b, p, seam, z, zp, "the stay-down plunge at the seam");
                     say(
@@ -169,6 +159,7 @@ pub(super) fn push_stay(
             }
         }
     }
+    true
 }
 
 /// The cut order and its stay-down links. Level by level (every ring at
