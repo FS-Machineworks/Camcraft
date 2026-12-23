@@ -32,3 +32,5 @@ mm or as "not stated".
 
 **Cost to change:** a new length word needs one arm in `mm_factor` (and the app validator). An
 older hand-edited file with one of these forms now refuses by name; the fix is to correct the file.
+Any new key in the setup machine record now needs a project version step
+(`deny_unknown_fields`: an older build refuses the newer file).

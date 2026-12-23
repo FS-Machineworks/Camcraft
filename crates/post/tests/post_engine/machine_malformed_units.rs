@@ -82,4 +82,11 @@ fn an_arc_tolerance_that_is_not_a_number_refuses_by_name() {
     let inch = r#"{"kinematics":{"default":{"units":{"length":"inch"}}},"controller":{"arc_tolerance":0.001}}"#;
     let tol = parse_mch(inch).unwrap().arc_tolerance.unwrap();
     assert!((tol - 0.0254).abs() < 1e-12, "{tol}");
+    // The top-level aliases are scaled by the unit as well.
+    let inch_top = r#"{"kinematics":{"default":{"units":{"length":"inch"}}},"arcTolerance":0.001}"#;
+    let tol = parse_mch(inch_top).unwrap().arc_tolerance.unwrap();
+    assert!((tol - 0.0254).abs() < 1e-12, "{tol}");
+    // The controller.* aliases are read before the top-level ones.
+    let order = r#"{"controller":{"arc_tolerance":0.01},"arcTolerance":0.05}"#;
+    assert_eq!(parse_mch(order).unwrap().arc_tolerance, Some(0.01));
 }
