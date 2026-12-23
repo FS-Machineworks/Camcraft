@@ -45,9 +45,10 @@ The new output was checked before it was recorded, in these ways:
   allowance. No test pins these values.
 - `ShankHit` warnings changed in both directions. They grew in the two
   Offset2D files (27 to 51 in `offset2d_fig8_inside`, 26 to 48 in
-  `offset2d_fig8_auto`) and in `waterline_inside` (26 to 42), and fell in `waterline_auto`, `waterline_outside`
-  and `rings_outside`. One warning is raised for each move that hits, so
-  the count follows how the same path is split.
+  `offset2d_fig8_auto`) and in `waterline_inside` (26 to 42), and fell
+  in `waterline_auto`, `waterline_outside` and `rings_outside`. One
+  warning is raised for each move that hits, so the count follows how the
+  same path is split.
 
 The two re-records agree byte-for-byte on all five Pocket cases, including
 the unpaired `waterline_inside` (git blobs of the two platforms match),
