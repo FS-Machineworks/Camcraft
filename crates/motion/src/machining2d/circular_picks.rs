@@ -166,7 +166,7 @@ pub(super) fn rings(p: &CircularParams, rc: f64, last: usize, seat: &Seat) -> Ri
             }
             None => {
                 at = if odd { GRID / 2 } else { 0 };
-                ring_loop(p.center, rho, p.climb, if odd { ring_chords(rho, ARC_FIT_TOL) / 2 } else { 0 })
+                ring_loop(p.center, rho, p.climb, if odd { ring_chords(rho, ARC_FIT_TOL) / 2 } else { 0 }, ARC_FIT_TOL)
             }
         };
         rho_last = rho;

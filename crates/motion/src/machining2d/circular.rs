@@ -62,7 +62,7 @@ mod circular_picks;
 
 #[path = "circular_rings.rs"]
 mod circular_rings;
-use circular_rings::{ring_loop, ring_walk};
+pub(super) use circular_rings::{ring_loop, ring_walk};
 pub use circular_picks::{CIRCULAR_PICK_Z_UNREAD, CircularPicks};
 
 /// One circular ride's numbers. The circle is authored (center and
@@ -309,12 +309,12 @@ pub fn circular_picked(_region: &Region, p: &CircularParams, picks: &CircularPic
         }
         let phase = match (&cert, helix) {
             (Some(room), true) => {
-                let at = |i: usize| ring_loop(p.center, rho, p.climb, i).first().copied().unwrap_or(p.center);
+                let at = |i: usize| ring_loop(p.center, rho, p.climb, i, ARC_FIT_TOL).first().copied().unwrap_or(p.center);
                 ring_phase(ring_chords(rho, ARC_FIT_TOL), at, room, p.helix_radius, &flown)
             }
             _ => 0,
         };
-        let ring = ring_loop(p.center, rho, p.climb, phase);
+        let ring = ring_loop(p.center, rho, p.climb, phase, ARC_FIT_TOL);
         let runs = vec![ring_walk(p.center, &ring, p.climb)];
         let pass = vec![ring];
         if forced {
@@ -355,7 +355,7 @@ fn finish(mut b: PathBuilder, clearance_z: f64) -> Result<Toolpath, GenError> {
 
 /// Inscribed polygon for entry room. Every possible ring phase is a
 /// vertex of its own band's polygon.
-fn disk(center: Point2, radius: f64) -> Option<Region> {
+pub(super) fn disk(center: Point2, radius: f64) -> Option<Region> {
     let mut pts = Vec::with_capacity(RING_MAX_CHORDS + 1);
     for k in 0..RING_MAX_CHORDS {
         let t = 2.0 * PI * k as f64 / RING_MAX_CHORDS as f64;

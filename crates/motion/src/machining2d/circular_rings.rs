@@ -9,7 +9,7 @@ use std::f64::consts::PI;
 use crate::geo2d::Point2;
 use crate::ring_zig::MIN_ARC_CHORD;
 
-use super::super::arcs::{ARC_FIT_TOL, Seg};
+use super::super::arcs::Seg;
 use super::ring_chords;
 
 /// The ring's closed circle as a polygon of [`ring_chords`] chords,
@@ -19,9 +19,11 @@ use super::ring_chords;
 /// (trace's closure law - an unclosed ring would leave its own width
 /// uncut at the seam). The polygon is what the descents (the ramp
 /// along the first cut, the links) walk; the cut itself rides
-/// [`ring_walk`]'s true arcs.
-pub(super) fn ring_loop(center: Point2, rho: f64, climb: bool, phase: usize) -> Vec<Point2> {
-    let n = ring_chords(rho, ARC_FIT_TOL);
+/// [`ring_walk`]'s true arcs; `tol` is the chord budget (#3756): the
+/// flat paths pass `ARC_FIT_TOL`, a bore passes its operation
+/// tolerance so its rings size by the stock, as on `main`.
+pub(super) fn ring_loop(center: Point2, rho: f64, climb: bool, phase: usize, tol: f64) -> Vec<Point2> {
+    let n = ring_chords(rho, tol);
     let mut pts: Vec<Point2> = Vec::with_capacity(n + 1);
     for k in phase..phase.saturating_add(n) {
         let j = k % n;
