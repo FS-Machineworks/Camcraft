@@ -65,66 +65,6 @@ fn a_clean_program_shows_collision_passed_in_the_tab() {
     assert!(texts.iter().any(|t| t == "Collision"), "{texts:?}");
 }
 
-/// #7058: a mill that states no spindle body, with its derived table as
-/// workholding. The fixture laws ran without the housing, so neither the
-/// Collision nor the Fixture row may read passed: each names the unchecked
-/// housing and its operation, in the app's own line (the post gate's), and
-/// the painted row shows it. A mill that states the housing needs no line.
-#[test]
-fn a_spindle_housing_that_was_not_checked_is_named_and_never_passed() {
-    let mut h = seeded();
-    load_mill(&mut h, None);
-    generate_shallow(&mut h);
-    let w = &h.state().state.world;
-    let Some(line) = camcraft_app::fixture_struck::housing_not_judged(w) else {
-        panic!("the post gate names the housing gap: {:?}", camcraft_app::posting::verification_report(w).not_judged)
-    };
-    assert!(line.contains("machine 'mill.mch' states no spindle body diameter and length (Contour1)"), "{line}");
-    let rows = checks::collect(&h.state().state);
-    for r in [&rows[0], &rows[2]] {
-        assert_ne!(r.verdict, Verdict::Passed, "a housing not checked is not passed: {r:?}");
-        // The row may capitalise the line's first letter; the rest is the app's text.
-        assert!(r.cause.contains(&line[1..]), "the row carries the app's line: {r:?}");
-    }
-    assert_eq!(rows[0].verdict, Verdict::DidNotRun, "{rows:?}");
-    assert!(rows[0].cause.starts_with("Spindle housing not checked against the workholding"), "first, so a cut row shows it: {rows:?}");
-    let cached = h.state_mut().state.check_rows();
-    assert_eq!(cached[0], rows[0], "the tab's cached rows agree");
-    open_card(&mut h);
-    h.get_by_label("Checks").click();
-    h.run_steps(3);
-    let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
-    assert!(texts.iter().any(|t| t.starts_with("Spindle housing not checked")), "the gap is painted: {texts:?}");
-
-    // The same program on a mill that states its housing: no line, and the
-    // collision row passes as before.
-    let mut h = seeded();
-    load_mill(&mut h, Some((60.0, 120.0)));
-    generate_shallow(&mut h);
-    assert_eq!(camcraft_app::fixture_struck::housing_not_judged(&h.state().state.world), None);
-    let rows = checks::collect(&h.state().state);
-    assert_eq!(rows[0].verdict, Verdict::Passed, "{rows:?}");
-    assert!(!rows.iter().any(|r| r.cause.contains("spindle housing")), "{rows:?}");
-}
-
-/// A mill with stated travel (so a derived table is its workholding),
-/// with the spindle body `(diameter, length)` or none.
-fn load_mill(h: &mut H, body: Option<(f64, f64)>) {
-    use camcraft_app::commands::LoadMachine;
-    use camcraft_app::machine::{AxisLimits, Machine};
-    let axis = |name: &str| AxisLimits { name: name.into(), travel: Some((-1000.0, 1000.0)), ..Default::default() };
-    let mill = Machine {
-        kind: Some("mill".into()),
-        axes: vec![axis("X"), axis("Y"), axis("Z")],
-        spindle_d: body.map(|b| b.0),
-        spindle_len: body.map(|b| b.1),
-        ..Default::default()
-    };
-    let st = &mut h.state_mut().state;
-    let w = &st.world;
-    st.history.execute(w, LoadMachine::new(w, "mill.mch".to_owned(), Some(mill)).expect("document machine"));
-}
-
 /// #4480 with #5504: an operation whose generation failed has no current
 /// path, so its old path's hits are not judged and collision did not run
 /// (it is not failed by the old path, and never passed).
@@ -272,7 +212,7 @@ fn a_program_gouge_issue_opens_the_operation_in_another_setup() {
     h.run_steps(3);
     let st = &h.state().state;
     assert_eq!(st.pane_target(), UiTarget::Operation("Contour1".into()));
-    assert_eq!(model::selected_names(&st.world), ["Contour1"]);
+    assert_eq!(st.selected_names(), ["Contour1"]);
     assert_eq!(camcraft_app::setup::active(&st.world).as_deref(), Some("Second"));
 
     let path = std::env::temp_dir().join(format!("camcraft-6545-gouge-{}.nc", std::process::id()));

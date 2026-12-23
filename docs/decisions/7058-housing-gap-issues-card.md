@@ -60,3 +60,20 @@ saying the same gap in three ways.
 **Cost to change.** Low. The row rule is one function in
 `crates/ui/src/egui_app/issues_card/housing_note.rs`; the wording is in
 `crates/app/src/housing_gap.rs`.
+
+**Final state (2026-12-23).** What this PR keeps is the short list's one
+case: the Checks-tab Collision row names the housing gap that
+`housing_gaps` (#7034) reports, in the source's own line. The line is
+appended to the row as main's `Note: {line}.` pattern, and the verdict
+stays the row's own. The pinned test is
+`the_collision_row_names_the_housing_gap_the_source_reports` in
+`crates/ui/src/egui_app/tests/issues_card/fixture_cover.rs`; the helper is
+`with_housing` in `crates/ui/src/egui_app/issues_card/checks.rs`.
+
+What this PR drops is everything above it, per the maintainer session
+decision of 2026-12-23 (10:02Z) and the short list (15:52Z): its own
+`crates/app/src/housing_gap.rs` and
+`crates/ui/src/egui_app/issues_card/housing_note.rs`, the "did not run"
+verdict rule, the Fixture row wording change, and the stack on #7034.
+Main's `HousingGap` enum (#7251) stays the one system and main's pinned
+wordings stay.

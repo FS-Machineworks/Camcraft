@@ -16,6 +16,7 @@ use super::contour_comp::{self, SpanCtx};
 use super::contour_link::{plan_links, push_stay, ring_entry, ring_link, wall_arc_hop};
 use super::contour_peck::uncut_floor;
 use super::contour_ring_link::ring_dive;
+use super::contour_stay_default::push_lead_out;
 use super::contour_step::{Said, Step, engage_level};
 use super::levels::{Cert, Motion};
 use super::ring::Ring;
@@ -231,13 +232,11 @@ pub(super) fn emit_band(
             let lead_top = if ap.lead_height > 0.0 && !lead.is_empty() { z + ap.lead_height } else { z };
             if let (Some(s), Some(&zp)) = (stay_in, rzi.checked_sub(1).and_then(|i| rz.get(i))) {
                 // Stayed down: the tool stands on the seam at the level
-                // above (its lead-out skipped); descend on the ring.
+                // above (back from its lead-out); descend on the ring.
                 push_stay(b, s, &poly, &walk, zp, z, p, &legal, lead_notes);
                 first_entry = false;
                 push_segs(b, &walk, z, p.feed);
-                if !stay_out {
-                    push_segs(b, &lead_off, z, p.feed);
-                }
+                push_lead_out(b, poly.last().copied(), &lead_off, z, p.feed, stay_out);
                 continue;
             }
             // The level change's motion: the entry on the path's first
@@ -268,7 +267,7 @@ pub(super) fn emit_band(
             let asked = if rzi == 0 { p.entry } else { arm };
             // #6254: a keep-down link that fails its proof enters the wall side by the asked arc, as the retract links do.
             let keep_arc = keep && !inside && arm == Entry3D::Arc && !tabbed && !no_lead_in;
-            let kept = keep_arc && ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, hop_z, tabbed, &mut lifted, true, Some(asked));
+            let kept = keep_arc && ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, hop_z, tabbed, &mut lifted, true, Some(asked), None);
             let try_arc = (wall_arc_on || keep_arc && !kept) && !tabbed && !no_lead_in;
             if try_arc {
                 let z_top = wall_arc_top(p, rz, rzi, hop_z);
@@ -291,8 +290,8 @@ pub(super) fn emit_band(
             // the rings and this level's dive links.
             // A dive that the refused arc's note names stands in once (`try_arc`).
             let asked = (!try_arc).then_some(asked);
-            let linked = kept || !arced && ring_to_ring && if keep_arc { ring_dive(b, p, e2, z, hop_z, asked); true } else {
-                ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, hop_z, tabbed, &mut lifted, enter_ring, asked)
+            let linked = kept || !arced && ring_to_ring && if keep_arc { ring_dive(b, p, e2, z, hop_z, asked, None); true } else {
+                ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, hop_z, tabbed, &mut lifted, enter_ring, asked, None)
             };
             if arced || linked {
                 // Engaged: the arc ends standing at (e2, z), or the pass link posted the move.
@@ -329,8 +328,9 @@ pub(super) fn emit_band(
             let walk_at = b.moves_len();
             push_segs(b, &walk, z, p.feed);
             let out_at = b.moves_len();
-            if !stay_out {
-                push_segs(b, &lead_off, z, p.feed);
+            // The control's span ends on the lead-out: no way back in it (refused below).
+            if !stay_out || prog.is_none() {
+                push_lead_out(b, poly.last().copied(), &lead_off, z, p.feed, stay_out);
             }
             // The control's span (M13.11): the lead-in move that lands
             // on the wall engages, the lead-out move that leaves it

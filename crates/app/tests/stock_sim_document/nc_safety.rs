@@ -262,13 +262,15 @@ fn nc_rapid_through_previously_cleared_stock_passage_stays_clean() {
     let target = cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 18.0));
     let opts = NcSimOptions { target: Some(target.facets.to_vec()), fixtures: Some(Vec::new()), ..known_opts() };
 
-    let same_section = "G21 G90 G54\nT1 M6\nG0 X20 Y-34 Z25\nG1 Z8 F300\nG1 Y34 F600\nG0 Z10\nG0 Y-34\nG0 Z40\nM30";
+    // The slot is cut with the spindle running. This pins the rapid through
+    // that slot, not a stopped spindle (#7966).
+    let same_section = "G21 G90 G54\nT1 M6\nS8000 M3\nG0 X20 Y-34 Z25\nG1 Z8 F300\nG1 Y34 F600\nG0 Z10\nG0 Y-34\nG0 Z40\nM30";
     let parsed = parsed_from(same_section, Point3::new(-34.0, -34.0, 40.0));
     let report = simulate_nc(&world, &parsed, &opts).expect("simulates");
     assert!(report.findings.is_empty(), "cleared passage in same section must stay clean: {:?}", report.findings);
     assert!(report.is_clean());
 
-    let two_sections = "G21 G90 G54\nT1 M6\nG0 X20 Y-34 Z25\nG1 Z8 F300\nG1 Y34 F600\nG0 Z40\nT1 M6\nG0 X20 Y-34 Z10\nG0 Y34\nG0 Z40\nM30";
+    let two_sections = "G21 G90 G54\nT1 M6\nS8000 M3\nG0 X20 Y-34 Z25\nG1 Z8 F300\nG1 Y34 F600\nG0 Z40\nT1 M6\nG0 X20 Y-34 Z10\nG0 Y34\nG0 Z40\nM30";
     let parsed_two = parsed_from(two_sections, Point3::new(-34.0, -34.0, 40.0));
     let report_two = simulate_nc(&world, &parsed_two, &opts).expect("simulates");
     assert!(report_two.findings.is_empty(), "cleared passage from earlier section must stay clean: {:?}", report_two.findings);
@@ -316,25 +318,6 @@ fn nc_unknown_spindle_housing_beside_workholding_is_said() {
     assert!(!r.notes.iter().any(|n| n.contains("spindle housing")), "{:?}", r.notes);
 }
 
-/// #7058: the NC simulation says the gap in the one wording of the post
-/// gate and the Issues card (`housing_gap`): it names the machine and the
-/// one size it leaves out, and a zero size is no size.
-#[test]
-fn nc_housing_line_is_the_post_gates_wording() {
-    let head = "spindle housing not checked against the workholding";
-    let tail = "- only the tool, shank and holder were checked";
-    let r = housing_run(Machine { spindle_len: None, ..housing_mill(Some(300.0)) }, vec![tall_clamp()]);
-    let want = format!("{head}: machine 'NC housing mill' states no spindle body length {tail}");
-    assert!(r.notes.contains(&want), "{:?}", r.notes);
-    let bare = housing_mill(None);
-    assert_eq!(camcraft_app::housing_gap::line(&[(camcraft_app::housing_gap::reason("x.mch", Some(&bare)).unwrap_or_default(), Vec::new())]), Some(format!("{head}: machine 'NC housing mill' states no spindle body diameter and length {tail}")));
-    // A zero diameter judges nothing: it is not checked, and the line says why.
-    let r = housing_run(Machine { spindle_d: Some(0.0), ..housing_mill(Some(300.0)) }, vec![tall_clamp()]);
-    let want = format!("{head}: machine 'NC housing mill' states no positive spindle body diameter {tail}");
-    assert!(r.notes.contains(&want), "{:?}", r.notes);
-    assert!(r.findings.iter().all(|f| f.kind != NcFindingKind::Fixture), "nothing is guessed: {:?}", r.findings);
-}
-
 #[test]
 fn nc_supplied_spindle_housing_still_strikes_the_clamp() {
     let r = housing_run(housing_mill(Some(300.0)), vec![tall_clamp()]);
@@ -358,7 +341,9 @@ fn nc_ball_nose_rapid_through_own_cleared_slot_stays_clean() {
     opts.tool_map.push((2, "BN-0800".into()));
     opts.library.push(LibraryTool::bare("BN-0800", ball));
 
-    let text = "G21 G90 G54\nT2 M6\nG0 X0 Y-34 Z25\nG1 Z10 F300\nG1 Y34 F600\nG0 Z10.1\nG0 Y-34\nG0 Z40\nM30";
+    // The slot is cut with the spindle running. This pins the rapid through
+    // that slot, not a stopped spindle (#7966).
+    let text = "G21 G90 G54\nT2 M6\nS8000 M3\nG0 X0 Y-34 Z25\nG1 Z10 F300\nG1 Y34 F600\nG0 Z10.1\nG0 Y-34\nG0 Z40\nM30";
     let parsed = parsed_from(text, Point3::new(-34.0, -34.0, 40.0));
     let report = simulate_nc(&world, &parsed, &opts).expect("ball slot simulates");
     assert!(report.findings.is_empty(), "self-cleared ball slot rapid must stay clean: {:?}", report.findings);

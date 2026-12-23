@@ -111,6 +111,8 @@ mod f0_contour_plate_whole_model;
 mod f0_contour_start_point;
 #[path = "../contour_stock_run.rs"]
 mod f0_contour_stock_run;
+#[path = "../contour_tab_positions.rs"]
+mod f0_contour_tab_positions;
 #[path = "../contour_whole_step.rs"]
 mod f0_contour_whole_step;
 #[path = "../control_comp.rs"]
@@ -133,6 +135,8 @@ mod f0_corner_relief;
 mod f0_corner_relief_safety;
 #[path = "../corner_relief_serialization.rs"]
 mod f0_corner_relief_serialization;
+#[path = "../countersink_cone_verify.rs"]
+mod f0_countersink_cone_verify;
 #[path = "../cross_drill_neighbours.rs"]
 mod f0_cross_drill_neighbours;
 #[path = "../cut_recipe.rs"]
