@@ -2,7 +2,8 @@
 //! setup's work offset; a file older than v54 opens so on purpose (#342).
 //! Such an operation has its own zero, so it generates and posts there.
 //! Pinned against the same job in a setup that exists, with its work offset
-//! at the same place. A line break in the name is refused all the same.
+//! at the same place. A line break in the name is refused all the same: by
+//! the load in a setup's name, by the check of the post in a reference.
 //! Gate map: covers app::posting (review) and app::project (wcs_one).
 
 use super::{RECORDS, job, row, saved, write};
@@ -100,23 +101,28 @@ fn an_operation_in_a_setup_with_no_work_offset_posts() {
     assert!(posted(&dir, &doc).1.contains("(SETUP: Top)"));
 }
 
-/// Row 3 of the report with a frame: the records posted as moves both with
-/// a work offset of that name and with a setup of that name.
+/// Row 3 of the report with a frame. A setup of that name is refused by the
+/// load (#8065). A work offset of that name opens, and the reference to it is
+/// refused at generation and at the post, by this check.
 #[test]
 fn records_in_a_reference_with_a_frame_do_not_reach_a_program() {
     let dir = tmp_dir("missing-setup-crafted");
     let doc = saved(&mut job(&dir), &dir);
-    let with_offset = gone(&doc, "Finish", RECORDS, offset(&format!("{RECORDS}/WCS"), 15.0));
     let mut with_setup = doc.clone();
     row(&mut with_setup, "Finish")["operation"]["setup"] = json!(RECORDS);
     row(&mut with_setup, "Top")["name"] = json!(RECORDS);
     if with_setup["active_setup"] == "Top" {
         with_setup["active_setup"] = json!(RECORDS);
     }
-    for (what, doc) in [("offset", with_offset), ("setup", with_setup)] {
-        match super::open_and_post(&dir, &doc) {
-            Err(why) => assert!(why.contains("Finish: its setup name \"Gone\\nPARAM") && !why.contains('\n'), "{what}: {why}"),
-            Ok((lo, hi, text)) => panic!("{what}: posted at Z {lo} to {hi}, X999 in it: {}", text.contains("X999")),
+    let why = Client::new().refused("open_project", json!({ "path": write(&dir, "crafted.camproj", &with_setup) }));
+    assert!(why.contains("malformed project file: setup name 'Gone\\nPARAM") && why.contains("has a control character"), "{why}");
+
+    // U+2028 ends a line too, and the record stream does not refuse it (#7999).
+    for (setup, shown) in [(RECORDS, "Gone\\nPARAM"), ("Gone\u{2028}G1", "Gone\\u{2028}G1")] {
+        let with_offset = gone(&doc, "Finish", setup, offset(&format!("{setup}/WCS"), 15.0));
+        match super::open_and_post(&dir, &with_offset) {
+            Err(why) => assert!(why.contains(&format!("Finish: its setup name \"{shown}")) && !why.contains(['\n', '\u{2028}']), "{why}"),
+            Ok((lo, hi, text)) => panic!("{shown}: posted at Z {lo} to {hi}, X999 in it: {}", text.contains("X999")),
         }
     }
 }

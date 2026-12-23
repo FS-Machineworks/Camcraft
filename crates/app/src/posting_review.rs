@@ -10,14 +10,16 @@ use crate::model;
 ///   moves would post in the frame of nothing. A file older than v54 may
 ///   name a setup that is gone and still hold its work offset (`Gone/WCS`,
 ///   #342): that operation has its zero, and it posts as before.
-/// - A name with a control character, whatever it finds: each line after a
-///   line break in it is a record of the post's stream.
+/// - A name with a control character (the one rule of #8065), whatever it
+///   finds: a line break in it can make records in the post's stream. The
+///   load refuses a setup of such a name, but not a reference to none, and
+///   that reference can still find a work offset of its name.
 ///
 /// The name is quoted: the reason stays one line. No name is the first
 /// setup, never missing.
 pub(crate) fn missing_setup_problem(world: &World, key: &str, entity: &Entity) -> Option<String> {
     let setup = model::operation_of(world, entity)?.setup?;
-    if setup.chars().any(char::is_control) {
+    if camcraft_tools::tool_name::has_refused_character(&setup) {
         return Some(format!("{key}: its setup name {setup:?} has a control character - move the operation to a setup with a plain name"));
     }
     if crate::setup::exists(world, &setup) || crate::setup::wcs_entity(world, Some(&setup)).is_some() {

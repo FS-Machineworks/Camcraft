@@ -875,7 +875,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // below then refuses to judge it too, so no gouge verdict is read off
     // a mesh that cannot carry one.
     gate.add(K::ModelFidelity, crate::model_fidelity::gate_problems(world));
-    review_problems(world).into_iter().for_each(|(kind, p)| gate.add(kind, [p]));
+    for (kind, p) in review_problems(world) { gate.add(kind, [p]); }
     gate.add(K::Waterjet, waterjet::problems(world));
 
     let mut sim_problems = Vec::new();
