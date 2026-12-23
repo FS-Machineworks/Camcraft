@@ -90,7 +90,7 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     // #7127: a tool loaded by hand steps above every other step (v102).
     let holds_manual_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.manual_load);
     let spindle = super::manual_load_version::written(spindle, holds_manual_load);
-    // #5447: a cached ramp-law finding steps above every other step (v103).
+    // #5447: a cached ramp-law finding steps above every other step (v110).
     // An older reader has no `ramp_too_steep` tag and must refuse the file
     // by its version.
     let holds_ramp_finding = entities
@@ -102,7 +102,11 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
         if holds_ramp_finding { spindle.max(super::ramp_limit_version::RAMP_LIMIT_PROJECT_VERSION) } else { spindle };
     // #6137: a tool that states a maximum chip load steps above it (v103).
     let holds_chip_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.max_chip_load.is_some());
-    super::max_chip_load_version::written(spindle, holds_chip_load)
+    let chip = super::max_chip_load_version::written(spindle, holds_chip_load);
+    // #7882: a contour that states a tab position steps above it (v104).
+    let tabs = super::contour_tab_version::written(chip, super::contour_tab_version::holds_tab_positions(entities));
+    // #4095: the deep-hole pecking group steps above every other step (v108).
+    super::deep_peck_version::written(tabs, super::deep_peck_version::holds(entities))
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

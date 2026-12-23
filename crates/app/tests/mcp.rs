@@ -19,6 +19,7 @@
 //! app::commands::linked_model_update and app::mcp::model_tools.
 //! app::sheet_report, app::mcp::sheet_report_tools, app::tool_list (#4590).
 //! #2220 covers app::mcp::nc_sim_tools and app::nc_sim.
+//! #7284 covers app::mcp::nest_sheet_tools.
 
 mod common;
 #[path = "mcp/tips.rs"]
@@ -90,9 +91,13 @@ mod op_type_fields;
 // #4081: the Laser Profile over MCP.
 #[path = "mcp/laser_profile.rs"]
 mod laser_profile;
+#[path = "mcp/rotary_flow_lead.rs"] mod rotary_flow_lead; // #6762 part 1b: Rotary Flow's lead over MCP.
 // #6462: Rotary Guided over MCP.
 #[path = "mcp/rotary_guided.rs"]
 mod rotary_guided;
+// #7479: Rotary Offset's level end over MCP and in the file.
+#[path = "mcp/rotary_offset_level_exit.rs"]
+mod rotary_offset_level_exit;
 // #3012: pattern folders - commands, project file, MCP and the post.
 #[path = "mcp/model_groups.rs"]
 mod model_groups;
@@ -124,6 +129,9 @@ mod reimport_changes;
 // #4445: `mcp --schemas` and the output schemas.
 #[path = "mcp/schemas.rs"]
 mod schemas;
+// #7284: the stateless nest_sheet tool over the geometry nesting solver.
+#[path = "mcp/nest_sheet.rs"]
+mod nest_sheet;
 #[path = "mcp/slot_tool_fit.rs"]
 mod slot_tool_fit;
 // #3915: SolidCraft face names on features and picks.
@@ -447,19 +455,10 @@ fn the_stdio_loop_answers_line_for_line() {
     assert_eq!(lines[1]["result"]["structuredContent"]["operations"], json!([]));
 }
 
-/// The first two catalog names, read through the server itself.
-fn two_catalog_tools(c: &mut Client) -> (String, String) {
-    let cat = c.ok("list_tool_catalog", json!({}));
-    let names: Vec<String> =
-        cat["tools"].as_array().map(|t| t.iter().filter_map(|t| t["name"].as_str().map(str::to_owned)).collect()).unwrap_or_default();
-    assert!(names.len() >= 2, "the catalog has at least two tools: {cat}");
-    (names[0].clone(), names[1].clone())
-}
-
-fn job_tool_names(c: &mut Client) -> Vec<String> {
-    let job = c.ok("get_job", json!({}));
-    job["tools"].as_array().map(|t| t.iter().filter_map(|t| t["name"].as_str().map(str::to_owned)).collect()).unwrap_or_default()
-}
+// The catalog and job tool-name reads lives in its own file (the 400-line law).
+#[path = "mcp/catalog_names.rs"]
+mod catalog_names;
+use catalog_names::{two_catalog_tools, job_tool_names};
 
 /// #3036: `add_tool` picks the small ball tools and the metric tap-drill and
 /// clearance drills by their catalog names.
@@ -726,25 +725,6 @@ fn detect_holes_on_a_stock_source_names_the_stock_and_the_models_to_pick() {
     let e = c.refused("detect_holes", json!({ "name": "D2" }));
     assert!(e.ends_with("no drilled holes found in the source model - Z or radial"), "a model source keeps its refusal: {e}");
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn a_nested_patch_typo_is_refused_by_its_path() {
-    let mut c = Client::new();
-    c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 50.0, "dz": 10.0 } }));
-    c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
-    c.ok("add_operation", json!({ "kind": "face", "tool": "EM-0400-2FL" }));
-    // One level down: `ofset` would have been dropped by serde and the
-    // edit reported done while clearance stayed at +25.
-    let msg = c.refused("edit_operation", json!({ "name": "Face1", "params": { "clearance_z": { "ofset": 50.0 } } }));
-    assert!(msg.contains("unknown field clearance_z.ofset"), "{msg}");
-    let job = c.ok("get_job", json!({}));
-    assert_eq!(job["operations"][0]["params"]["face"]["clearance_z"]["offset"], json!(25.0), "{job}");
-    // The same typo on add_operation, and the right spelling lands.
-    let msg = c.refused("add_operation", json!({ "kind": "face", "tool": "EM-0400-2FL", "params": { "cut_z": { "referense": "fixed" } } }));
-    assert!(msg.contains("unknown field cut_z.referense"), "{msg}");
-    let edit = c.ok("edit_operation", json!({ "name": "Face1", "params": { "clearance_z": { "offset": 50.0 } } }));
-    assert_eq!(edit["params"]["face"]["clearance_z"]["offset"], json!(50.0), "{edit}");
 }
 
 #[test]

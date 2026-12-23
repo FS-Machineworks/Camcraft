@@ -58,8 +58,12 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
     if !may_keep(op) {
         return None;
     }
-    // #7754: the collect no longer refuses v2; this judge keeps the refusal.
-    let collected = super::planner_choice::check_world(world, op.params.kind()).and_then(|()| super::collect_job(world, op, name));
+    // #7785: the cache is judged again as it was made, whatever the present
+    // Settings choice. A cache exists only where its planner planned the
+    // kind (the old planner, or V2 with its note), so no planner check
+    // stands here: one refused an old-planner path while DEBUGGING V2 PATHS
+    // was on, and a V2 path whose kind the switch table does not list yet.
+    let collected = super::collect_job(world, op, name);
     let job = match collected {
         Ok(job) => job,
         Err(e) => return Some(format!("{name}: the parts beside its source cannot be read again ({e}); regenerate it")),
@@ -79,7 +83,9 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
     let holder = crate::tool_body::stack(&geom, job.body.as_ref()).with_neck(job.neck.clone());
     let cutter = verify::Cutter::of(&job.tool).with_body(&geom, &holder);
     let cutter = super::thread_op::root_cutter(cutter, &job.tool, &job.params);
-    let stl = stock_to_leave_of(&job.params);
+    // #7434: a kept part is judged at 0 or more, as generation does: an
+    // undersize wall moves off its own chain, never into a kept part.
+    let stl = stock_to_leave_of(&job.params).max(0.0);
     let excess = job.material.excess;
     // Generation's split (`generate::run_job_arms`): on a stock source an
     // Engrave or Trace marks the parts (budgeted), a Drill, Bore or Thread

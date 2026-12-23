@@ -222,15 +222,12 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
             let (lead, fix) = super::edit_words::lead_and_fix(&name, &words);
             op_row(Level::Stale, name, format!("{lead} The old path shows as not current ({facts}).{more}"), fix)
         }
-        // #5942: the path is correct but leaves edge stretches uncut.
+        // #5942, #7072: the path is correct but leaves material uncut; the line names what and where.
         Word::Incomplete => {
-            let line = st.incomplete_line().unwrap_or_default();
+            let line = st.incomplete_detail().unwrap_or_default();
             row(Level::Review, format!("{name}: {line}. See the path notes."), Fix::Open(name))
         }
-        Word::Review if st.warnings > 0 => {
-            op_row(Level::Review, name.clone(), format!("{name} has {} to review.", st.warning_count_text()), Fix::Open(name))
-        }
-        Word::Review => op_row(Level::Note, name.clone(), format!("{name} has entry notes to review."), Fix::Open(name)),
+        Word::Review => super::entry_lines::review_row(w, e, name, &st),
         Word::Never | Word::UpToDate => return None,
     })
 }

@@ -98,6 +98,7 @@ mod dexel_arc;
 // #541: the sinker electrode's box atom.
 mod dexel_box;
 mod dexel_bull;
+mod dexel_tip;
 // #1152: the sinker body electrode's outline atom.
 mod dexel_outline;
 mod deviate;
@@ -172,9 +173,12 @@ mod scan_hidden_stock;
 // #7409: the rotary ball kinds' envelope against the part grown by their allowance.
 mod scan_leave;
 mod scan_near;
+// The reach of an upright ball under the part's own roof.
+mod scan_reach;
 mod scan_turned;
 // #6224: the sure cut, a column grid that bounds each whole cell from above.
 mod sure;
+mod taper_tip;
 mod tiles;
 mod wall_slack;
 // #2846: wall cells judged again on a finer lattice with the moves that cut them.
@@ -199,6 +203,7 @@ pub(crate) use cut::{check_ops, subtract_moves};
 pub use sure::{cap_finite_top, simulate_sure, sure_box_top, sure_top};
 pub use deviate::{color_classes, deviate, off_part, Deviation, OffPart, DEV_TOL, ProgramSim, SimSurface};
 pub use dexel::{reach, Dexel};
+pub use taper_tip::{TaperTip, FIELD_TIP_REFUSAL};
 pub use overcut::{overcut, Overcut};
 pub use dexel_box::{simulate_box, BOX_ARC_REFUSAL};
 pub use dexel_outline::{simulate_outline, OUTLINE_ARC_REFUSAL};
@@ -238,5 +243,6 @@ pub use scan::{
     envelope_scan, envelope_scan_centers, envelope_scan_turned, envelope_scan_with_stock,
     envelope_scan_with_stock_scope, envelope_scan_within, EnvelopeReport,
 };
+pub use scan_reach::{envelope_scan_upright, envelope_scan_upright_scope};
 pub use scan_hidden::{HiddenRest, ScanBudget};
 pub use scan_leave::envelope_scan_leave;

@@ -149,7 +149,7 @@ fn saved_version(w: &World) -> (String, Option<u64>) {
 
 #[test]
 fn a_saved_ramp_finding_steps_the_file_to_its_own_version_and_reads_back() {
-    // An older reader has no `ramp_too_steep` tag: the file says v103 so
+    // An older reader has no `ramp_too_steep` tag: the file says v110 so
     // that it refuses the file by its version, not as broken JSON.
     let w = first_part(Some(0.5), None);
     let (found, _) = ramps(&w, POCKET);
@@ -157,7 +157,7 @@ fn a_saved_ramp_finding_steps_the_file_to_its_own_version_and_reads_back() {
     let (text, v) = saved_version(&w);
     assert_eq!(v, Some(u64::from(project::RAMP_LIMIT_PROJECT_VERSION)), "a cached ramp finding steps the file");
     let back = world::new_world();
-    project::open(&back, &text).unwrap_or_else(|e| panic!("this build reads its own v103 file: {e}"));
+    project::open(&back, &text).unwrap_or_else(|e| panic!("this build reads its own v110 file: {e}"));
     assert_eq!(ramps(&back, POCKET).0, found, "the finding reads back as saved");
 }
 

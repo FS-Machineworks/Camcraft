@@ -4,8 +4,7 @@
 //! (behavior only, never text, per the Clean-Room Protocol) - the
 //! `.cps` script, the `.mch` machine, and our own intermediate, all
 //! consumed by this Rust engine (a from-scratch boa_engine host; no
-//! vendor binary or code is involved). Formats:
-//! `docs/CNC-INTERMEDIATE.md`.
+//! vendor binary or code is involved). Formats: `docs/CNC-INTERMEDIATE.md`.
 //!
 //! Hook coverage, honestly stated (M3.3 A): the driver calls
 //! `onParameter`+`onSpindleSpeed` for `PARAM`s (the spindle word is
@@ -26,8 +25,10 @@
 //! as an undersize part.
 
 mod after_op;
+mod deep_chain;
 pub mod arc_start;
 pub mod cnc;
+pub mod cnc_line;
 pub mod cnc_arc_lattice;
 pub mod cnc_thread;
 pub mod cnc_signal;
@@ -62,6 +63,7 @@ pub mod probe_log;
 pub mod probe_rec;
 mod probe_size;
 mod program_bounds;
+mod program_lines;
 mod program;
 mod tool_change;
 mod tool_number;
@@ -72,6 +74,7 @@ mod trunnion_frame;
 mod trunnion_ik;
 mod trunnion_opening;
 pub mod trunnion_mount;
+mod rotary_a; // #8076
 pub mod rotary_cap;
 pub mod arc_fit;
 pub mod arc_guard;
@@ -79,6 +82,7 @@ pub mod cut_resume;
 mod repeat_move;
 pub mod section_mode;
 pub mod table_station;
+pub mod tap_chip_break;
 pub mod tap_hand;
 pub mod tilt_chain;
 mod upright_after_tilt;
@@ -92,6 +96,7 @@ pub use after_op::AfterOperation;
 pub use coolant::CoolantMode;
 pub use engine::{LineInfo, PostOutput, PostWarning, TraceBlock, WarnInfo};
 pub use js::ProgramId;
+pub use tap_hand::ask_reverse_spindle;
 pub use section_mode::{read_section_mode, set_section_mode, SectionMode, SectionModeError};
 
 use crate::cl::{MoveKind, Toolpath};
@@ -307,21 +312,6 @@ impl<'a> Default for Dump<'a> {
     }
 }
 
-/// Ask for a reverse (M04) spindle on one operation's records (#988: a
-/// left-hand-cut thread mill): the `MillSpindle reverse` PARAM goes in
-/// before the section opens, once. A post script that does not declare
-/// `millSpindleReverse` then refuses the section by name instead of
-/// turning the cutter backwards under M03. (The lathe's
-/// `SpindleDirection` states a turned thread's hand and is not this.)
-pub fn ask_reverse_spindle(records: &mut Vec<Record>) {
-    let said = records.iter().any(|r| matches!(r, Record::Param { name, .. } if name == "MillSpindle"));
-    if said {
-        return;
-    }
-    let at = records.iter().position(|r| matches!(r, Record::Section { begin: true })).unwrap_or(records.len());
-    records.insert(at, Record::Param { name: "MillSpindle".into(), value: json!("reverse") });
-}
-
 /// The generator side: a toolpath plus its resolved context, as
 /// records in driver order. Cycles are interleaved before their
 /// group's first move, so the stream reads in program order whether
@@ -337,7 +327,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     }
     out.push(Record::Param { name: "OperationName".into(), value: json!(d.op_name) });
     out.push(Record::Param { name: "ToolDiameter".into(), value: json!(d.tool_diameter) });
-    comment_params(d, &mut out);
+    comment_params(d, &mut out); deep_chain::mark(t, &mut out);
     out.push(Record::Param { name: "SpindleSpeed".into(), value: json!(d.rpm) });
     // #931: the stream carries the 1-based offset index; the post maps
     // it to its word (and the engine refuses one it cannot express).
@@ -404,12 +394,9 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     if t.threads.iter().any(|c| c.is_sane(&t.moves) && c.reverse_spindle()) {
         out.push(Record::Param { name: "SpindleDirection".into(), value: json!("reverse") });
     }
-    // Chip-break dips (issue #419) are posted only by a script that
-    // declares `continuousThreading`: the section says so, and the
-    // engine refuses it by name everywhere else.
-    if t.threads.iter().any(|r| r.chip_break_dips) {
-        out.push(Record::Param { name: "ChipBreakDips".into(), value: json!(1.0) });
-    }
+    // Chip-break dips (#419) and a taper (#5565): each posted only by a
+    // script that declares it, refused by name everywhere else.
+    out.extend(cnc_thread::section_params(&t.threads));
     // #891: the CSS ask, only a finite positive one (a script never sees
     // a speed it would have to guess about).
     if let Some(c) = d.css.filter(|c| c.vc.is_finite() && c.vc > 0.0) {
@@ -450,8 +437,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
         });
     }
 
-    // Hole groups lead with their cycle record: bucket cycles by the
-    // move index they anchor at.
+    // Hole groups lead with their cycle record: bucket cycles by the move index they anchor at.
     let mut owned: Vec<CycleRec> = t
         .cycles
         .iter()
@@ -469,8 +455,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
         })
         .collect();
     owned.sort_by_key(|c| c.first_move);
-    // Each cycle's cutting feed is the first cutting move of its
-    // group - the chain is the agreement-law witness (M1.6 law A).
+    // Each cycle's cutting feed is the first cutting move of its group - the chain is the agreement-law witness (M1.6 law A).
     for ci in 0..owned.len() {
         let start = owned[ci].first_move.min(t.moves.len());
         let end = cycles_end(t, &owned, ci).max(start);
@@ -481,7 +466,8 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
             .and_then(|m| m.feed);
         owned[ci].feed = feed;
     }
-    let cycles: Vec<&CycleRec> = owned.iter().collect();
+    // #4095: a deep-hole pecking hole posts as the plain moves of its chain: no cycle record reaches the script.
+    let cycles: Vec<&CycleRec> = deep_chain::plain_cycles(t, &owned);
 
     let mut ci = 0usize;
     // Whether the machine stands tilted entering this move: the

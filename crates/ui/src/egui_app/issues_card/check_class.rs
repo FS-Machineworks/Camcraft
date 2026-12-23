@@ -61,6 +61,7 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
             CheckClass::Unjudged
         }
         Warning::Scallop { .. }
+        | Warning::BeyondReach { .. }
         | Warning::ProbeSearch { .. }
         | Warning::SinkerFinishOrder { .. }
         | Warning::DrillUndersize { .. }
@@ -73,6 +74,7 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::StandInDive { .. }
         | Warning::EngagementExceeded { .. }
         | Warning::RampTooSteep { .. }
+        | Warning::GrooveThreadPattern { .. }
         | Warning::RestMaterialLeft { .. } => CheckClass::Advisory,
     }
 }
@@ -117,11 +119,13 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::StandInDive { at: 0, dives: 1 },
         Warning::RapidNotJudged { at: 0 },
         Warning::RampTooSteep { at: 0, deg: 14.0, limit_deg: 5.0, mm: 5.0 },
+        Warning::GrooveThreadPattern { at: 0 },
         Warning::RestUnformed { at: 0, mm: 0.4 },
         Warning::RestMaterialLeft { at: 0, area_mm2: 1.5 },
         Warning::EnvelopeUnjudged { at: 0, why: camcraft_app::verify::EnvelopeUnjudgedWhy::ScanRefused },
         Warning::ProbeReach { at: 0, touch: 0, wall_mm: Some(9.5), limit_mm: 4.2 },
         Warning::SectionUnjudged { at: 0, z_mm: 5.0 },
+        Warning::BeyondReach { at: 0, mm: 6.0, x: 1.0, y: -10.0 },
     ]
 }
 
@@ -167,11 +171,11 @@ mod tests {
             Warning::StandInDive { .. } => 29,
             Warning::RapidNotJudged { .. } => 30,
             // #5447: the branch opened with 35 the next free index, but
-            // main's #7265 refresh took 35 (ProbeReach) and 36
-            // (SectionUnjudged), so the merge gives the ramp kind the next
-            // free 37. The set test below demands the contiguous
-            // {0..arms-1}; a duplicate index is red.
-            Warning::RampTooSteep { .. } => 37,
+            // main's refreshes took 35 (ProbeReach), 36 (SectionUnjudged),
+            // 37 (BeyondReach) and 38 (GrooveThreadPattern), so this merge
+            // gives the ramp kind the next free 39. The set test below
+            // demands the contiguous {0..arms-1}; a duplicate index is red.
+            Warning::RampTooSteep { .. } => 39,
             Warning::RestUnformed { .. } => 31,
             Warning::RestMaterialLeft { .. } => 33,
             Warning::EnvelopeUnjudged { .. } => 34,
@@ -180,6 +184,8 @@ mod tests {
             // demands the contiguous {0..arms-1}; a duplicate index is red.
             Warning::ProbeReach { .. } => 35,
             Warning::SectionUnjudged { .. } => 36,
+            Warning::BeyondReach { .. } => 37,
+            Warning::GrooveThreadPattern { .. } => 38,
         }
     }
 

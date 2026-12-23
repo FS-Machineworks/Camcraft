@@ -7,8 +7,10 @@
 
 use super::credit;
 use crate::cl::Move;
+use crate::machining2d::WallPass;
 use crate::model;
 use crate::stock_sim;
+use crate::tools::ToolKind;
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
@@ -42,6 +44,11 @@ pub(super) struct Ahead {
     /// the rest grid sweeps the same corner the program sim does, so a
     /// bull predecessor's fillet ring reads as the rest it is.
     pub(super) corner: Option<f64>,
+    /// #3371: a flat- or ball-tip taper's form and tip diameter. Its atom
+    /// rides `ball` and `corner` (`stock_sim::taper_tip`'s pair law), as
+    /// the program sim cuts it; a tip that law cannot state keeps the
+    /// pointed cone, which lies inside the tool (the inner bound).
+    pub(super) tip: Option<(crate::tools::TaperTip, f64)>,
     /// A turning insert's nose radius (issue #89): its moves carry the
     /// nose CENTRE, so the prior plan cuts it as a ball of that radius
     /// (tip = centre - nose) - the insert's real cutting edge, never
@@ -137,6 +144,13 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             .map(|x| 1.0 / x);
         let drill = cone.is_some()
             && tool.as_ref().is_some_and(|t| matches!(t.kind, crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill));
+        // #3371: a flat or ball tip sweeps its own atom. A tip the pair law
+        // cannot state (a flat tip with a rounded corner) falls back to the
+        // pointed cone on purpose: it lies inside the tool, so the rest grid
+        // credits less removal (the inner bound, the safe side). The program
+        // plan refuses that same tool by name (`stock_sim::taper_tip`), so no
+        // verdict reads the cone in its place.
+        let tip_atom = tool.as_ref().filter(|_| cone.is_some()).and_then(|t| stock_sim::taper_tip(t).ok().flatten());
         out.push(Ahead {
             name: n.clone(),
             kind: op.params.kind(),
@@ -145,16 +159,21 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             lift,
             ball: tool
                 .as_ref()
-                .is_some_and(|t| t.kind == crate::tools::ToolKind::BallNose),
+                .is_some_and(|t| t.kind == crate::tools::ToolKind::BallNose)
+                || tip_atom.is_some_and(|(ball, _)| ball),
             cone,
             drill,
             flat_bottom,
             // A nonsense corner falls back to the disc: over-reported
             // removal, the side `Tool::is_sane` keeps unreachable.
-            corner: tool
-                .as_ref()
-                .and_then(|t| stock_sim::bull_corner(t).ok().flatten())
+            corner: tip_atom
+                .map(|(_, c)| c)
+                .or_else(|| tool.as_ref().and_then(|t| stock_sim::bull_corner(t).ok().flatten()))
                 .or(credit.and_then(|c| c.corner)),
+            tip: tool
+                .as_ref()
+                .filter(|t| camcraft_tools::taper::is_unread_tip(t))
+                .map(|t| (t.tip_form, t.tip_diameter)),
             nose: tool
                 .as_ref()
                 // A boring bar's moves carry its nose centre too (#146
@@ -232,6 +251,13 @@ pub(super) fn digest_of(ahead: &[Ahead]) -> u64 {
         if a.flat_bottom {
             h.write_u8(5);
         }
+        // #3371: a flat or ball tip's form and diameter. Only such a tool
+        // writes the byte, so every other stamp stands.
+        if let Some((form, td)) = a.tip {
+            h.write_u8(7);
+            h.write(form.word().as_bytes());
+            h.write(&td.to_bits().to_le_bytes());
+        }
         // #7441: a column that ends above the tip (a pilot, a lead chamfer).
         // Only such a tool writes the byte, so every other stamp stands.
         if a.lift > 0.0 {
@@ -245,3 +271,33 @@ pub(super) fn digest_of(ahead: &[Ahead]) -> u64 {
 #[cfg(test)]
 #[path = "ahead_tests.rs"]
 mod tests;
+
+#[path = "prior_cuts.rs"]
+mod prior_cuts;
+pub use prior_cuts::{prior_cuts, stepdown_digest};
+pub(crate) use prior_cuts::posted;
+
+/// #7774: the passes of earlier operations that the V2 path planner reads as
+/// the cleared material of a 2D Contour (`docs/decisions/7774-v2-contour.md`).
+/// The passes ahead of `name` that can prove a wall of a tool of radius
+/// `tool_r` cleared. A suppressed operation is left out (its cut is not
+/// made), as is each tool that is not a flat end mill of this diameter,
+/// and each operation with no current path on record. Another setup's
+/// cuts are not read.
+#[must_use]
+pub fn wall_passes(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Vec<WallPass> {
+    let ahead = ahead_of(world, name, setup, true);
+    let flat = |op_name: &str| {
+        crate::model::find_by_name(world, op_name)
+            .and_then(|e| crate::model::operation_of(world, &e))
+            .filter(|op| !op.suppressed)
+            .and_then(|op| crate::model::find_by_name(world, &op.tool))
+            .and_then(|t| crate::model::tool_of(world, &t))
+            .is_some_and(|t| t.kind == ToolKind::EndMill && (t.diameter * 0.5 - tool_r).abs() <= 1e-6)
+    };
+    ahead
+        .into_iter()
+        .filter(|a| a.cut && a.nose.is_none() && a.corner.is_none() && !a.ball && !a.drill && flat(&a.name))
+        .map(|a| WallPass { moves: a.moves, leave: a.leave })
+        .collect()
+}
