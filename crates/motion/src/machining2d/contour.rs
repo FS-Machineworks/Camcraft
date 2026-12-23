@@ -140,16 +140,17 @@ pub(super) fn emit_band(
             // (lead_fit.rs), meet the wall on its own tangent, and stay
             // off each other at the seam (contour_entry::seam_leads); the
             // extensions ride the same room (lead_ext).
-            let Some((poly, walk, entry, lead, lead_off)) = keep_cut(&ring, ke, p, &legal, lead_notes, tally).map(|c| whole.leads(li, rzi.checked_sub(1).and_then(|i| rz.get(i)).copied(), c, (k, keeps.len()), (tabbed, rz.first().is_some_and(|&t| is_tabbed(t))), lead_notes)) else {
+            let Some(cut) = keep_cut(&ring, ke, p, &legal, lead_notes, tally) else {
                 continue;
             };
             if picked.is_some() && k == 0 && at_seat(&ring, ke) {
                 // The first window begins at the pick (tabbed levels too);
                 // a later one begins after a tab, the tab law's start -
                 // also a first one that a tab grew over the pick moved
-                // (#2734; its `tabs:` note names the move).
-                contour_start::lead_held(p, poly[0], &lead)?;
+                // (#2734; its `tabs:` note names the move). Before #8369 drops a lead.
+                contour_start::lead_held(p, cut.0[0], &cut.3)?;
             }
+            let (poly, walk, entry, lead, lead_off) = whole.leads(li, rzi.checked_sub(1).and_then(|i| rz.get(i)).copied(), cut, (k, keeps.len()), (tabbed, rz.first().is_some_and(|&t| is_tabbed(t))), lead_notes);
             // The overlap (M11.3 C): the walk retraces its own first
             // moves - the same segments, so the same chords, never a new
             // crossing - and the lead-out leaves from where that ends.
