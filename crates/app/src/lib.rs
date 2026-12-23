@@ -33,6 +33,7 @@ pub mod export_files;
 // #7054: the document copy a post runs on off the window's thread.
 pub mod document_copy;
 pub mod fixture;
+pub use camcraft_post::kinematics::turning_chain as fixture_chain;
 // #744: editable spun & extruded fixture profiles + DXF/STEP integration.
 pub mod fixture_profile;
 // #339 slice 6: the user fixture library file.
@@ -54,7 +55,12 @@ pub mod fixture_clash;
 pub mod fixture_housing;
 pub mod fixture_locate;
 pub mod fixture_struck;
+pub mod fixture_turning;
 pub mod fixture_view;
+// #8305: the machined stock that a fit stands on, and the vise on it.
+pub mod held_stock;
+pub mod vise_grip;
+pub mod seat_check;
 pub mod vise;
 pub mod vise_fit;
 pub mod accessory;
@@ -104,6 +110,7 @@ pub mod op_time;
 mod op_time_memo;
 pub mod program_time;
 pub mod pick;
+pub use camcraft_post::data_dir;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;
