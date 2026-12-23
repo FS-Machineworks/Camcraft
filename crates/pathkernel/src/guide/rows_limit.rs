@@ -32,7 +32,7 @@ use crate::{KERNEL_TOL, Point2, Region, finite};
 use reading::{Frame, Layout};
 
 /// Refusal reason: a step, tolerance or angle that is not valid.
-pub const BAD_ROWS_INPUT: &str = "the zigzag rows need a finite step above 0, a finite tolerance above 0 and a finite angle";
+pub const BAD_ROWS_INPUT: &str = "the zigzag rows need a finite step above 0, a finite tolerance above 0 and at most the plan tolerance (0.05), and a finite angle";
 /// Refusal reason: no row has a legal entry.
 pub const ROWS_NO_ENTRY: &str = "no row has a legal entry: a part of the first row, or a whole piece, is farther than the step from the cleared opening and from every row cut before it, and a full-width slot is not an entry";
 /// Refusal reason: more reads than the planner makes.
@@ -54,10 +54,12 @@ impl RowsInput {
     /// limit; `tol`: how far the opening circle may stand off the tool-centre
     /// area, and the shortest row; `angle_deg`: the direction of the rows
     /// from the X axis. Refused ([`BAD_ROWS_INPUT`]) for a step or a
-    /// tolerance that is not a positive finite number, or an angle that is
-    /// not finite.
+    /// tolerance that is not a positive finite number, for a tolerance above
+    /// [`PLAN_TOL`] (it is the margin of the coverage guard and the shortest
+    /// row, so a larger one would read uncut stock as cleared), or an angle
+    /// that is not finite.
     pub fn new(step: f64, tol: f64, angle_deg: f64) -> Result<Self, Refusal> {
-        if !(finite(&[step, tol, angle_deg]) && step > 0.0 && tol > 0.0) {
+        if !(finite(&[step, tol, angle_deg]) && step > 0.0 && tol > 0.0 && tol <= PLAN_TOL) {
             return Err(Refusal::new(Stage::Guide, BAD_ROWS_INPUT));
         }
         Ok(Self { step, tol, angle: angle_deg })

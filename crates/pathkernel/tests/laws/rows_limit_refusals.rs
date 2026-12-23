@@ -13,7 +13,7 @@ use camcraft_pathkernel::guide::rings_limit::{OPENING_OUTSIDE, Opening};
 use camcraft_pathkernel::guide::rows::TOO_MANY_ROWS;
 use camcraft_pathkernel::guide::rows_limit::{BAD_ROWS_INPUT, ROWS_NO_ENTRY, ROWS_TOO_LONG, RowsInput, rows_limit};
 use camcraft_pathkernel::guide::{NOT_AN_AREA, STEP_ABOVE_DIAMETER};
-use camcraft_pathkernel::load::LOAD_OVER;
+use camcraft_pathkernel::load::{LOAD_OVER, PLAN_TOL};
 use camcraft_pathkernel::{Chain, KernelRegion, Refusal, Region, Selection, Stage, ToolShape, WorkPlane, chain_region};
 
 fn refused(r: &KernelRegion, o: &Opening, step: f64, angle: f64) -> Refusal {
@@ -99,4 +99,22 @@ fn rows_limit_refuses_a_region_that_is_not_an_area() {
     .unwrap();
     let e = refused(&chains, &opening(p(0.0, 0.0), 1.0), STEP, 0.0);
     assert_eq!((e.stage(), e.reason()), (Stage::Guide, NOT_AN_AREA));
+}
+
+/// The class of the #7689 review: a tolerance is never read as cleared
+/// stock. It is the shortest row and the margin of the coverage guard, so
+/// above the plan tolerance it is refused by name; at the plan tolerance
+/// every row of the slot is cut.
+#[test]
+fn rows_limit_a_tolerance_never_counts_as_cleared_stock() {
+    for tol in [PLAN_TOL * 1.001, 1.0, 100.0] {
+        let big = RowsInput::new(STEP, tol, 0.0).unwrap_err();
+        assert_eq!((big.stage(), big.reason()), (Stage::Guide, BAD_ROWS_INPUT), "{tol}");
+        assert!(big.to_string().contains("at most the plan tolerance"), "{big}");
+    }
+    let (r, o) = (slot(), opening(p(0.0, 0.3), 3.0));
+    let v = rows_limit(&r, &o, &RowsInput::new(STEP, PLAN_TOL, 0.0).unwrap()).unwrap();
+    assert!(v.postable());
+    let fine = rows_limit(&r, &o, &RowsInput::new(STEP, TOL, 0.0).unwrap()).unwrap();
+    assert_eq!(v.out().unwrap().rows().len(), fine.out().unwrap().rows().len(), "no row is dropped for the tolerance");
 }

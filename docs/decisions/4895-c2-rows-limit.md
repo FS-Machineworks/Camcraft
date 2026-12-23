@@ -141,6 +141,13 @@ own opening and seed, 2.4). The recipe, the order, link, entry and finish
 for rows are c3; the app does not call the stage. The islands and keep-outs
 are tested only by the clip, not by a law with an island.
 
+**The tolerance is bounded.** `RowsInput::new` refuses a tolerance above
+the plan tolerance (0.05), as `RingsInput::new` does after the review of
+#7689. The tolerance is the margin of the coverage guard and the shortest
+row that is kept, so a larger one could read uncut stock as cleared. Each
+caller gives the plan tolerance or less. Dropped: a separate margin for
+the guard, which adds an input that no caller needs.
+
 **Moved readings.** None: no caller. The old planner and the a1 to a9 and
 c1 laws are unchanged.
 
