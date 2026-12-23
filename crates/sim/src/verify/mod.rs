@@ -200,6 +200,7 @@ mod arc_wall;
 mod arc_wall_plane;
 mod c_steel;
 mod chain_steel;
+pub mod clearance;
 mod contact;
 mod crossing;
 mod crossing_apart;

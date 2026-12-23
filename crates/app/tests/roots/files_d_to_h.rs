@@ -147,6 +147,10 @@ mod f0_first_traverse_table;
 mod f0_first_traverse_table_tilt;
 #[path = "../first_traverse_trunnion.rs"]
 mod f0_first_traverse_trunnion;
+#[path = "../fixture_clearance_7223.rs"]
+mod f0_fixture_clearance_7223;
+#[path = "../fixture_clearance_pattern_7223.rs"]
+mod f0_fixture_clearance_pattern_7223;
 #[path = "../fixture_keys_lenient.rs"]
 mod f0_fixture_keys_lenient;
 #[path = "../fixture_law_gaps.rs"]
