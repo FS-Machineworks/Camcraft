@@ -119,7 +119,10 @@ fn generation_refuses_an_operation_that_cuts_a_profile_of_a_missing_setup() {
     let mut c = job(&dir);
     let dxf = write_plate(&dir);
     c.ok("import_dxf", json!({ "path": dxf, "name": "plate" }));
-    c.ok("add_operation", json!({ "kind": "2D Pocket", "tool": "ball", "source": "plate", "name": "Cut" }));
+    // A 2D Pocket cuts with a flat end mill or a bull-nose; the job's ball
+    // is neither. The catalog tool is the one the refusal itself names.
+    c.ok("add_tool", json!({ "catalog": "EM-0600-4FL" }));
+    c.ok("add_operation", json!({ "kind": "2D Pocket", "tool": "EM-0600-4FL", "source": "plate", "name": "Cut" }));
     let mut doc = saved(&mut c, &dir);
     row(&mut doc, "plate")["sketch"]["setup"] = json!("Gone");
     let edited = write(&dir, "edited.camproj", &doc);
@@ -163,6 +166,9 @@ fn a_gone_setup_that_owns_a_work_offset_still_refuses_an_entry() {
     let mut c = job(&dir);
     let entry = c.ok("add_program_entry", json!({ "action": "program-stop", "after": "Finish" }));
     let key = entry["entry"].as_str().expect("the entry key").to_owned();
+    // The post reads the toolpaths: without them the refusal is "no
+    // toolpath yet", not the entry's missing setup.
+    c.ok("generate", json!({}));
     let path = dir.join("job.camproj");
     c.ok("save_project", json!({ "path": path, "overwrite": true }));
     let world = new_world();
