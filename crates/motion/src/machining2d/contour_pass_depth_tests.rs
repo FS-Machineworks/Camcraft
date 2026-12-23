@@ -371,6 +371,21 @@ fn a_stand_in_dive_in_a_column_an_earlier_dive_opened_is_not_refused() {
 }
 
 #[test]
+fn the_first_engagements_stand_in_dive_asks_no_proof() {
+    // D4, Ramp entry, no transition, Retract level link, climb: the ramp's
+    // chord is blocked on the first level, and its stand-in dive meets the
+    // first level's stock only - nothing was cut above it, and it is not
+    // refused.
+    let mut p = tool_params(None, 4.0, 24.3, 4.0);
+    p.entry = Entry3D::Ramp;
+    p.links.level = Link::Retract;
+    p.climb = true;
+    let tp = contour(&region(), &p).expect("contour");
+    assert!(tp.notes.iter().any(|n| n.contains("chord is blocked - axial dive on the floor instead")));
+    assert_every_move_within_one_stepdown(&p);
+}
+
+#[test]
 fn a_lower_levels_stand_in_dive_lands_only_in_a_column_the_level_above_opened() {
     use super::opened_dive;
     use crate::approach::{CONTOUR_DIVE_REFUSAL, refusal};
