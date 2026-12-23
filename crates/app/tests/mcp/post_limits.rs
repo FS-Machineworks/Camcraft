@@ -109,7 +109,7 @@ fn oversized_app_libraries_and_project_files_are_refused() {
 fn a_linked_project_and_library_open() {
     let dir = tempfile::tempdir().expect("temp dir");
     let project = dir.path().join("real.camproj");
-    let world = camcraft_app::Session::new().world;
+    let world = camcraft_app::world::new_world();
     camcraft_app::project::save(&world, &project).expect("save a project");
     let link = dir.path().join("link.camproj");
     std::os::unix::fs::symlink(&project, &link).expect("link the project");
