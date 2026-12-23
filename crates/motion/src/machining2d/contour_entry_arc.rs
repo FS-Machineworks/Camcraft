@@ -225,15 +225,26 @@ pub(super) fn bore_arc_entry(
     let a = &p.links.approach;
     let dir = first.and_then(|s| seg_dir(e2, s)).ok_or("the first cut has no direction to be tangent to")?;
     let ok = |s, q| super::slots::chord_clears(center, s, q);
-    let r = a.arc_nominal(p.tool_diameter);
-    let l = arc_lead_swept(e2, dir, zf, z, r, a.arc_sweep_rad(), p.tolerance, ok)?;
+    let step = (prev_z - z).max(0.0);
+    let reuse_radius = if !first_entry && rzi > 0 && a.center_cutting && a.arc_sweep_rad() == 0.0 {
+        opened
+            .filter(|o| dist(o.e2, e2) <= 1e-6 && o.radius >= step - 1e-6)
+            .map(|o| o.radius)
+    } else {
+        None
+    };
+    let (r, max_sweep) = match reuse_radius {
+        Some(prev_r) => (prev_r, std::f64::consts::FRAC_PI_2),
+        None => (a.arc_nominal(p.tool_diameter), a.arc_sweep_rad()),
+    };
+    let l = arc_lead_swept(e2, dir, zf, z, r, max_sweep, p.tolerance, ok)?;
     let mut mids = Vec::new();
     if !first_entry && rzi > 0 && prev_z < mat_top - 1e-6 {
         let lane_top = opened.filter(|o| o.covers_bore(e2, &l, mat_top, z, p.stepdown)).map_or(mat_top, |o| o.z);
         let l_dir = Point2::new(e2.x - l.start.x, e2.y - l.start.y);
         for z_mid in arc_pre_steps(lane_top, prev_z, p.stepdown) {
             if z_mid < zf - 1e-6 {
-                mids.push(arc_lead_at_radius(e2, l_dir, zf, z_mid, l.radius, a.arc_sweep_rad(), p.tolerance, ok)?);
+                mids.push(arc_lead_at_radius(e2, l_dir, zf, z_mid, l.radius, max_sweep, p.tolerance, ok)?);
             }
         }
     }
