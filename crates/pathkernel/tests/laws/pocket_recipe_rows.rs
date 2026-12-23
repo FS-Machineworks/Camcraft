@@ -10,12 +10,12 @@
 //!
 //! The control: the slot of 17 x 60 of `rows_limit` (tool D8, leave 0.2), S = (0, 0.3).
 
-use super::boundary_field::{STEP, TOL, circle, p, poly};
+use super::boundary_field::{STEP, circle, p, poly};
 use super::finish_lap::{OVERLAPS, SWEEPS};
 use super::pocket_recipe::{leads, notes_of, plan_of, recipe, refused, setup};
 use camcraft_pathkernel::guide::rows_limit::ROWS_NO_ENTRY;
 use camcraft_pathkernel::link::Hop;
-use camcraft_pathkernel::load::{LOAD_OVER, PLAN_TOL};
+use camcraft_pathkernel::load::PLAN_TOL;
 use camcraft_pathkernel::recipe_pocket::{Fill, Picked, PocketKind, RECIPE_ROWS_NO_FINISH};
 use camcraft_pathkernel::{Stage, Verdict};
 
@@ -91,5 +91,4 @@ fn pocket_recipe_zigzag_hops_are_stays_or_lifts_with_a_name() {
     let lifts = hops.iter().filter(|h| matches!(h, Hop::Lift(_))).count();
     let said = notes_of(&v).iter().any(|t| t.contains("hop(s) lift"));
     assert_eq!(lifts > 0, said, "each lift is counted in a note: {lifts} lift(s)");
-    let _ = (TOL, LOAD_OVER);
 }
