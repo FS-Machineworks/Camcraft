@@ -47,7 +47,7 @@ UI_STRINGS = {
     "Program units": UI + "post_options.rs",
     "Inches": "crates/geometry/src/geometry/units.rs",
     "Box": UI + "stock_page.rs",
-    "Apply": UI + "stock_page.rs",
+    "Apply": UI + "stock_page/footer.rs",
     "Length (X)": UI + "stock_page.rs",
     "Width (Y)": UI + "stock_page.rs",
     "Height (Z)": UI + "stock_page.rs",
