@@ -264,6 +264,8 @@ Issues where a program can cut wrong, or where a check can pass a wrong
 program, today (all `P1`). A line about how to avoid the defect is given only
 where the issue has a reading for it. For the others, examine the program
 before you cut.
+- #8305 A vise fitted in a turned later setup stands on the raw block, not on the stock that the setup before it leaves: a cut into the real jaws passes the check and posts (found after the split point; 0.32.0 has the same code)
+  - In the measured case, the same vise placed by position at the lowest Z of the incoming stock, with the real jaw opening, made Verify report the strike and blocked the post.
 - #8250 2D Contour, link Auto: the last lead-out cuts several stepdowns deep in uncut stock, no warning
   - In the measured case, Level link Clearance (stated, not Auto) kept each feed within the stepdown. Do not combine it with entry Plunge and transition Arc (#8267).
 - #8267 2D Contour, entry Plunge with an Arc transition: the second level's arc cuts almost two stepdowns deep
