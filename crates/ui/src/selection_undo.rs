@@ -4,6 +4,11 @@
 //! Models click makes no step. Without
 //! this memory, the next Undo would delete the operation that the user
 //! just created. The memory is view state: never saved, never a step.
+//! #6929: when a step came after the click, Undo takes that step first and
+//! the memory is retired; an Undo that then removes its operation takes the
+//! click's selection with it, so the model does not stay lit.
+
+use camcraft_app::model;
 
 use crate::state::State;
 
@@ -15,6 +20,9 @@ pub struct SelectionUndo {
     set: Option<String>,
     op: String,
     top: Option<u64>,
+    /// `false` once a step came after the click (#6929): it no longer undoes
+    /// the click, it only waits for an Undo that removes `op`.
+    live: bool,
 }
 
 impl State {
@@ -32,6 +40,7 @@ impl State {
                 set: next.map(str::to_owned),
                 op: self.op_ui.name.clone(),
                 top: self.history.top_id(),
+                live: true,
             });
         }
     }
@@ -44,12 +53,36 @@ impl State {
             return false;
         };
         let now = self.selection.first_name(&self.world);
-        if self.op_ui.name != mem.op || mem.top != self.history.top_id() || now != mem.set {
+        if self.op_ui.name != mem.op || now != mem.set {
+            return false;
+        }
+        if !mem.live || mem.top != self.history.top_id() {
+            self.selection_undo = Some(SelectionUndo { live: false, ..mem });
             return false;
         }
         self.select(mem.prev.as_deref());
         self.clear_pick_highlight();
         *self.status = String::from("undo selection");
         true
+    }
+
+    /// The operation of the click memory is in the document (#6929).
+    pub(crate) fn click_op_exists(&self) -> bool {
+        self.selection_undo.as_ref().is_some_and(|m| model::find_by_name(&self.world, &m.op).is_some())
+    }
+
+    /// After an Undo (#6929): when it removed the operation of the click
+    /// memory (`had_op` before, gone now), the selection that the click set
+    /// goes back to the one before it, if it is still the click's.
+    pub(crate) fn drop_click_of_removed_op(&mut self, had_op: bool) {
+        if !had_op || self.click_op_exists() {
+            return;
+        }
+        let Some(mem) = self.selection_undo.take() else {
+            return;
+        };
+        if self.selection.first_name(&self.world) == mem.set {
+            self.select(mem.prev.as_deref());
+        }
     }
 }

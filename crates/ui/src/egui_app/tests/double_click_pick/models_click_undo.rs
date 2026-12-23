@@ -118,3 +118,23 @@ fn redo_after_a_selection_undo_has_nothing_to_redo() {
     assert_eq!(st.status.as_str(), "nothing to redo", "the click was never a history step");
     assert!(model::find_by_name(&st.world, &name).is_some());
 }
+
+#[test]
+fn an_undo_that_removes_the_operation_takes_the_models_click_with_it() {
+    // #6929: a step after the click is undone first, and the click stays;
+    // the next Ctrl+Z removes the operation and must not leave the model
+    // selected (its body tint lit) by a click made inside it.
+    let (mut h, name) = harness();
+    models_click(&mut h);
+    assert_eq!(selected(&h), ["plate"], "the click selects the model");
+    let st = &mut h.state_mut().state;
+    st.history.execute(&st.world, ImportModel::from_mesh("plate2", plate()));
+    ctrl_z(&mut h);
+    let world = &h.state().state.world;
+    assert!(model::find_by_name(world, "plate2").is_none(), "the later step is undone first");
+    assert!(model::find_by_name(world, &name).is_some(), "the operation stays");
+    assert_eq!(selected(&h), ["plate"], "undo granularity unchanged: the click is not undone with the step");
+    ctrl_z(&mut h);
+    assert!(model::find_by_name(&h.state().state.world, &name).is_none(), "the next Ctrl+Z removes the operation");
+    assert!(!selected(&h).contains(&"plate".to_owned()), "the model is not left selected: {:?}", selected(&h));
+}
