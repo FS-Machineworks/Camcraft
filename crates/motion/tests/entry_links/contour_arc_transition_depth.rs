@@ -335,6 +335,11 @@ fn wall_arc_keeps_shorter_lower_level_lane_open_without_extra_pre_steps() {
         "expected unclipped ring and fitted wall arcs: notes={:?}",
         t.notes
     );
-    let plunges: Vec<_> = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).collect();
-    assert_eq!(plunges.len(), 2, "expected only 1 plunge per lower level (no extra pre-step): plunges={plunges:?}, notes={:?}", t.notes);
+    let plunge_zs: Vec<f64> = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).map(|m| m.to.z).collect();
+    assert_eq!(
+        plunge_zs,
+        vec![36.5, 32.5, 28.5],
+        "expected only 1 plunge per level (no extra pre-step): plunge_zs={plunge_zs:?}, notes={:?}",
+        t.notes
+    );
 }
