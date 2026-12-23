@@ -45,6 +45,7 @@ mod lathe_post_refusals;
 mod linuxcnc_manual_load; // #7144: a hand-loaded tool gets stops, never M6
 mod linuxcnc_post;
 mod mach3_post;
+mod note_active_words; // #8170: one ACTIVE rule for note() on every guarded post
 mod mach_manual_load; // #7144: Mach3 & Mach4 manualLoadTools stops, never M6
 mod mach4_feed_decimals;
 mod mach4_post;
