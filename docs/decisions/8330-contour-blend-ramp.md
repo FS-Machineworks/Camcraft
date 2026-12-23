@@ -15,4 +15,6 @@
 - Short chords in place of the corner arcs: more blocks, and the chords leave the path that the level above cut.
 - The rounded path for each ring with Blend turns on: it changes the moves of parts that have no fault (a block, a round part).
 
-**Cost to change later:** One module and one call in `push_stay`. No stored field, no project format and no parameter changes.
+**Stamp:** A saved Auto or Keep down contour with Blend turns reads Stale one time (`stamp_8330`), so the old deep ramp is not posted from a saved path. This also marks a ring without an inside corner, because the parameters do not show the ring. A contour without Blend turns, or with a Clearance or Retract link, keeps its stamp.
+
+**Cost to change later:** One module and one call in `push_stay`, and one scoped salt. No stored field, no project format and no parameter changes.
