@@ -138,18 +138,19 @@ fn a_move_that_takes_the_stock_along_takes_the_start_point_along() {
     same(start(&op), Point2::new(70.0, 5.0), "the paste");
 }
 
-/// A round stock on its side has no flat top face, so the profile has no
-/// place: the turn is refused by name while the operation has a start point.
+/// A copied stock that tips over with its part has no flat top face, so the
+/// profile has no place: the move is refused by name while the operation has
+/// a start point.
 #[test]
-fn a_turn_that_leaves_the_profile_no_face_is_refused_by_name() {
-    let (world, mut h) = cut(0.0, false);
-    run(&world, &mut h, SetStock::new(&world, StockShape::Cylinder { diameter: 300.0, height: 10.0 }, Location::default()), "round stock");
-    let why = AlignPartToSetup::angles(&world, "Setup1", [90.0, 0.0, 0.0]).err().expect("no face").to_string();
+fn a_move_that_leaves_the_profile_no_face_is_refused_by_name() {
+    let (world, mut h) = cut(0.0, true);
+    let tipped = Location { pos: Point3::ZERO, rot: camcraft_app::geometry::quat_from_euler(90f64.to_radians(), 0.0, 0.0) };
+    let why = MoveModel::new(&world, "part", tipped).err().expect("no face").to_string();
     assert!(why.contains("Cut") && why.contains("flat top face"), "{why}");
     let mut op = stored(&world);
     if let OpParams::Contour { picks, .. } = &mut op.params {
         picks.start.clear();
     }
     run(&world, &mut h, EditOperationParams::new(&world, "Cut", op.params), "clear the start point");
-    run(&world, &mut h, AlignPartToSetup::angles(&world, "Setup1", [90.0, 0.0, 0.0]), "nothing is left to follow");
+    run(&world, &mut h, MoveModel::new(&world, "part", tipped), "nothing is left to follow");
 }
