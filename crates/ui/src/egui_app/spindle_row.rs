@@ -88,7 +88,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool, op: &
         (true, Unit::Millimeters) => " m/min",
         (true, Unit::Inches) => " SFM",
     };
-    let spindle_max = camcraft_app::machine::of(&state.world).1.and_then(|m| m.spindle_max);
+    let spindle_max = camcraft_app::machine::of_setup(&state.world, op.setup.as_deref()).1.and_then(|m| m.spindle_max);
     let help = match spindle_max {
         Some(hi) => format!("{posted:.0} rpm from {source} of tool '{name}': an edit writes that row, for every operation with this material; the machine's maximum is {hi:.0} rpm"),
         None => format!("{posted:.0} rpm from {source} of tool '{name}': an edit writes that row, for every operation with this material"),
@@ -134,7 +134,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool, op: &
         if let Some(why) = refusal(rpm, as_vc, tool.diameter) {
             *state.status = String::from(why);
         } else if let Some(r) = rpm {
-            // #6878: the command holds the speed to the machine's maximum and says so.
+            // #6878, #8143: `ChangeTool` holds the row in force to its setup's machine maximum and says so.
             if let Some(cmd) = set_row_rpm(name, tool, material, posted, r) {
                 state.pending.push_back(cmd);
             }
