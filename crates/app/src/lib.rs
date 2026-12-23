@@ -19,6 +19,7 @@ pub mod cutting;
 // #7211: the depth a pass bites in the stock ahead, for the power gate.
 pub mod cutting_bite;
 // #890: which row of a tool's per-material cutting data the document picks.
+pub mod chip_pair;
 pub mod cutting_rows;
 // #6889: the stated machine limits a feeds-and-speeds edit is judged by.
 pub mod cutting_limits;
@@ -111,6 +112,7 @@ pub mod posting_readback;
 // #2070: the user post store and the read-only post preview service.
 pub mod post_preview;
 pub mod post_store;
+pub use camcraft_post::post_library;
 // #6239: the line on the old NC file in a post refusal.
 pub mod post_refusal_note;
 // #6126: a long warning list of a blocked post, grouped.

@@ -15,6 +15,8 @@ mod f0_deburr_edge_filters;
 mod f0_deburr_links;
 #[path = "../deburr_unreachable.rs"]
 mod f0_deburr_unreachable;
+#[path = "../deep_peck.rs"]
+mod f0_deep_peck;
 #[path = "../default_machine_limits.rs"]
 mod f0_default_machine_limits;
 #[path = "../dirty_flag.rs"]
@@ -113,6 +115,8 @@ mod f0_feature_pick_wire;
 mod f0_fidelity_copies;
 #[path = "../fine_bore_cycle.rs"]
 mod f0_fine_bore_cycle;
+#[path = "../finish3d_bent_chords.rs"]
+mod f0_finish3d_bent_chords;
 #[path = "../finish3d_direction.rs"]
 mod f0_finish3d_direction;
 #[path = "../finish3d_holder_tilt.rs"]
