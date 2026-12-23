@@ -298,7 +298,33 @@ an upright Z part axis and a horizontal X part axis.
 | Heights | Clearance radius | off; while it is on, the radius sets the rapids and links and Clearance Z keeps a note. Keep Clearance Z above the work: a value below it can change the program. Top Z and Bottom Z stay: they are stations along the axis |
 | Passes | Lead / side tilt / max tilt | 0 / 0 / 90, off the radial |
 | Passes | Cusp height | 0.05: stations drop by the scallop law |
+| Lead in / Lead out | Lead in/out / Lead arc radius | None: a radial plunge in and a radial lift out (Tangential seeds a 2 mm radius) |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+
+**Lead in / Lead out.** With **Lead in/out** set to **Tangential**, each
+pass (each ring on Rotary Contour) that a radial plunge enters runs onto
+the part along a half circle of the **Lead arc radius**, tangent to the
+pass at its start. Each pass that a radial lift leaves runs off along the
+mirrored half circle. The circle lies in the plane of the pass and the
+radial, so the plunge stops two radii off the part. The tool holds one pose
+through the lead, so the rotary does not turn. Every lead is checked against
+the part with the same ball-clearance check as the passes, and it must stay
+under the retract radius. With a **Stock to leave** on Rotary Parallel, the
+check reads the ball, the shank and the holder grown by it, so a lead keeps the
+allowance too. With **Do not touch** items on Rotary Parallel, each lead must
+also keep their clearance. With a tool that is not centre-cutting, a lead that
+would plunge into the stock is not written. A lead that fails a check is left out: that
+pass keeps its plunge or lift, and a note names the pass and the reason. The
+notes also count the leads written. A link that is not radial takes no lead,
+for example the axial links of a standing part without radial heights. A
+radius that is not a number above 0 is refused by name. On Rotary Parallel,
+a Tangential lead is also refused by name with a flat end mill or a
+bull-nose tool ("a pass lead ... is not proved for a flat or bull-nose tool
+yet - set the pass lead to none"), and together with a **Stepdown** ("a
+tangential lead's arc is proven against the part, not against the stock the
+stepdown's levels leave - turn the tangential lead off, or leave the
+stepdown empty"): turn the lead off for the roughing levels or leave the
+stepdown empty. **None** is the program without leads, unchanged.
 
 **Resolved rotation axis.** On the **Passes** tab, Rotary Contour, Rotary
 Parallel, Rotary Offset, Rotary Flow and Rotary Guided show **Resolved rotation axis**
@@ -451,7 +477,12 @@ read against "Do not touch" items (...) - clear them on this operation, or
 leave the stepdown empty ..."; "Rotary Parallel: a stepdown cuts radial
 levels of a part that turns about its axis, and this part is no revolve
 ..."; "max_passes caps the stepdown's levels - set stepdown, or clear
-max_passes".
+max_passes"; "Rotary Parallel with a flat end mill: a pass lead (its moves
+are added after the seat and proved for a ball) is not proved for a flat or
+bull-nose tool yet - set the pass lead to none" (the same with "a
+bull-nose tool"); "Rotary Parallel: a tangential lead's arc is proven
+against the part, not against the stock the stepdown's levels leave - turn
+the tangential lead off, or leave the stepdown empty".
 
 **Do not touch** on **Geometry > Boundary** protects model faces or edge
 chains, as on 3D Finish (see [Rotary Guided](#rotary-guided) for how the
