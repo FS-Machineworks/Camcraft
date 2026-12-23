@@ -104,7 +104,8 @@ pub(super) fn emit_band(
         // left: grown (Outside), that area is the part, so climb walks
         // it reversed; eroded (Inside), it is the bore's air and the
         // material already stands right of the stored walk.
-        let pts: Vec<Point2> = super::ring::walked(l.points(), p.climb == inside, inside);
+        let (pts, rounded) = super::tab_round::ring(super::ring::walked(l.points(), p.climb == inside, inside), p, &legal);
+        tally.add(rounded);
         // The ring's start (contour_start::seat): the pick, or an axis start,
         // a comp seam, the lead room's reseat; tabbed levels keep the start
         // their windows are measured from; #3453 starts the untabbed levels

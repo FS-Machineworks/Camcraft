@@ -20,19 +20,19 @@ use camcraft_motion::path_picks::{PathPick, PathPicks};
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
-const TOP: f64 = 36.5;
-const STEPDOWN: f64 = 4.0;
-const R: f64 = 3.0;
+pub(super) const TOP: f64 = 36.5;
+pub(super) const STEPDOWN: f64 = 4.0;
+pub(super) const R: f64 = 3.0;
 const CELL: f64 = 0.5;
 /// The grid spans the part and this margin on each side.
 const MARGIN: f64 = 15.0;
 const SPAN: f64 = 60.0 + 2.0 * MARGIN;
 
-fn square(lo: f64, hi: f64) -> Loop {
+pub(super) fn square(lo: f64, hi: f64) -> Loop {
     Loop::new([(lo, lo), (hi, lo), (hi, hi), (lo, hi)].map(|(x, y)| Point2::new(x, y)).to_vec()).unwrap()
 }
 
-fn region(hole: bool) -> Region {
+pub(super) fn region(hole: bool) -> Region {
     let mut loops = vec![square(0.0, 60.0)];
     if hole {
         loops.push(square(15.0, 45.0));
@@ -40,7 +40,7 @@ fn region(hole: bool) -> Region {
     Region::new(loops).unwrap()
 }
 
-fn params() -> ContourParams {
+pub(super) fn params() -> ContourParams {
     ContourParams {
         tool_diameter: 2.0 * R,
         stock_to_leave: 0.0,
@@ -71,7 +71,7 @@ fn params() -> ContourParams {
 
 /// The deepest axial engagement of a feed that moves in XY, and its index.
 /// A straight dive is the entry's own law, so it only cuts the grid.
-fn deepest(t: &Toolpath) -> (f64, usize) {
+pub(super) fn deepest(t: &Toolpath) -> (f64, usize) {
     let n = (SPAN / CELL) as usize;
     let at = |i: usize| (i as f64 + 0.5) * CELL - MARGIN;
     let mut h = vec![TOP; n * n];
