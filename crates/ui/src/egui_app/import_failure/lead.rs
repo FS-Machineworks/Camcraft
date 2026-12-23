@@ -1,7 +1,8 @@
 //! #7019: the lead of a STEP solid refusal - the refused count, the gap
 //! and the tolerance or limit in mm, read from the importer's own words -
 //! and the recovery advice, so the notice opens with what a user can act
-//! on and keeps the kernel's diagnostic for the details.
+//! on and keeps the kernel's diagnostic for the details. A refusal for any
+//! other cause has no lead: its whole reason stays in the open.
 //! Provenance: our own reading of our own importer's messages
 //! (crates/kernel/src/solidcore_step_import.rs `refused`,
 //! crates/kernel/src/solidcore_step/record.rs) and of solidcore's
@@ -18,16 +19,14 @@ pub(crate) struct Lead {
     total: String,
     /// The gap (mm), the bound (mm) and whether the bound is the kernel's
     /// tolerance (else the file's vertex gap limit).
-    gap: Option<(f64, f64, bool)>,
+    gap: (f64, f64, bool),
 }
 
 impl Lead {
     /// The first sentence: count, gap and bound.
     pub(crate) fn sentence(&self) -> String {
         let count = format!("{} of {} solids refused", self.refused, self.total);
-        let Some((gap, bound, tolerance)) = self.gap else {
-            return format!("{count}.");
-        };
+        let (gap, bound, tolerance) = self.gap;
         let word = if tolerance { "tolerance" } else { "limit" };
         let what = if tolerance { "a gap" } else { "a vertex gap" };
         if self.refused == "1" {
@@ -38,7 +37,9 @@ impl Lead {
     }
 }
 
-/// The lead of `reason`, when it is a refusal of STEP solid items.
+/// The lead of `reason`, when it is a refusal of STEP solid items for a gap
+/// that the reason states. `None` for each other refusal, so that the
+/// caller shows the reason, and with it the cause, whole.
 pub(crate) fn lead(reason: &str) -> Option<Lead> {
     const COUNT: &str = " solid item(s) refused";
     let at = reason.find(COUNT)?;
@@ -52,7 +53,7 @@ pub(crate) fn lead(reason: &str) -> Option<Lead> {
     let rest = &reason[at + COUNT.len()..];
     // The refusal of the first item: after "first #<id> at <stage>: ".
     let item = rest.find(": ").map_or(rest, |i| &rest[i + 2..]);
-    Some(Lead { refused: refused.to_owned(), total: total.to_owned(), gap: readings(item) })
+    Some(Lead { refused: refused.to_owned(), total: total.to_owned(), gap: readings(item)? })
 }
 
 fn readings(item: &str) -> Option<(f64, f64, bool)> {
@@ -65,10 +66,20 @@ fn readings(item: &str) -> Option<(f64, f64, bool)> {
     Some((pair.0, pair.1, false))
 }
 
-/// The one distinct "(offset=<g>, tolerance=<t>)" pair of `line`.
+/// The kernel checks whose offset is a gap in mm. Its other checks print
+/// the same pair for a different fault (a tolerance reach, a curve cusp).
+const GAP_CHECKS: [&str; 4] = [" Edge/Edge Gap: ", " Edge/Vertex Gap: ", " Bad Gap: ", " Bad Vertex Gap: "];
+
+/// The one distinct "(offset=<g>, tolerance=<t>)" pair of `line`, when each
+/// pair is the reading of a gap check.
 fn kernel_pair(line: &str) -> Option<(f64, f64)> {
     let mut found: Option<(f64, f64)> = None;
+    let mut from = 0;
     for (i, _) in line.match_indices("(offset=") {
+        if !GAP_CHECKS.iter().any(|check| line[from..i].contains(check)) {
+            return None;
+        }
+        from = i;
         let pair = between(&line[i..], "(offset=", ", tolerance=", ")")?;
         match found {
             Some(seen) if seen != pair => return None,
@@ -128,13 +139,19 @@ mod tests {
             "{HEAD}The healing removed 1 edge(s) (offset=0.0001, tolerance=0.0002): validation failed: \
              X::Test #0 Edge/Edge Gap: g (offset=0.004, tolerance=0.003)"
         );
-        assert_eq!(lead(&reason).and_then(|l| l.gap), Some((0.004, 0.003, true)));
+        assert_eq!(
+            sentence(&reason).as_deref(),
+            Some("1 of 1 solids refused: a gap of 0.004 mm is over the 0.003 mm tolerance.")
+        );
     }
 
     #[test]
-    fn disagreeing_pairs_in_the_refusing_segment_give_no_gap() {
-        let reason = format!("{HEAD}source validation failed: a (offset=0.004, tolerance=0.003) b (offset=0.005, tolerance=0.003)");
-        assert_eq!(sentence(&reason).as_deref(), Some("1 of 1 solids refused."));
+    fn disagreeing_pairs_in_the_refusing_segment_give_no_lead() {
+        let reason = format!(
+            "{HEAD}source validation failed: X::Test #0 Edge/Edge Gap: a (offset=0.004, tolerance=0.003) \
+             X::Test #0 Edge/Edge Gap: b (offset=0.005, tolerance=0.003)"
+        );
+        assert_eq!(sentence(&reason), None);
     }
 
     #[test]
@@ -178,8 +195,34 @@ mod tests {
     }
 
     #[test]
-    fn a_non_numeric_value_gives_no_gap() {
-        let reason = format!("{HEAD}source validation failed: g (offset=nan, tolerance=0.003)");
-        assert_eq!(sentence(&reason).as_deref(), Some("1 of 1 solids refused."));
+    fn a_non_numeric_value_gives_no_lead() {
+        let reason = format!("{HEAD}source validation failed: X::Test #0 Edge/Edge Gap: g (offset=nan, tolerance=0.003)");
+        assert_eq!(sentence(&reason), None);
+    }
+
+    #[test]
+    fn a_refusal_that_is_not_a_gap_gives_no_lead() {
+        for cause in [
+            "a surface model of open shells, not a closed solid",
+            "its context #902 states no length unit, but the file states [25.4] mm per unit",
+            "body #394 'Stock' is placed 2 times by the file's assembly: placed copies are not imported yet",
+            "3 edge(s) without a 3D curve: gaps cannot be judged",
+        ] {
+            assert_eq!(sentence(&format!("{HEAD}{cause}")), None, "{cause}");
+        }
+    }
+
+    #[test]
+    fn a_kernel_check_that_is_not_a_gap_gives_no_lead() {
+        // solidcore's own lines: the pair is a reading, but not of a gap in mm.
+        for line in [
+            "SmBrep::Test #82 Tolerance: Vertex tolerance reaches a non-adjacent face (offset= 0.015, tolerance=  0.01) [owner SmVertex]",
+            "SmBSplineCurve::Test #14 Bad CurveCusp: 3D BSplineCurve Warning: Extremely small radius of curvature \
+             (offset=1.4592911e-07, tolerance=8.9843954e-05) [owner SmBSplineCurve]",
+            "SmTrimmingTools::Test #1 UVEdge/UVEdge Gap: too large U Dir gap between loop Edge endPoints that are \
+             not on a singularity (offset=0.004, tolerance=0.003) [owner SmLoop]",
+        ] {
+            assert_eq!(sentence(&format!("{HEAD}source validation failed: {line}")), None, "{line}");
+        }
     }
 }

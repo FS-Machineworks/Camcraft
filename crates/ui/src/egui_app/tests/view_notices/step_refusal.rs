@@ -1,6 +1,7 @@
 //! #7019: a refused STEP solid leads its notice with the refused count,
 //! the gap and the tolerance in mm, and the recovery advice; the kernel's
-//! own diagnostic stays one click away and the document is unchanged.
+//! own diagnostic stays one click away and the document is unchanged. A
+//! STEP solid refused for any other cause shows its whole reason at once.
 //! The STEP file is the #3252 fixture of
 //! crates/kernel/tests/step_short_edge.rs
 //! (`refuse_an_unhealed_source_with_an_open_gap_between_curves`:
@@ -41,12 +42,13 @@ fn open_gap_box() -> String {
         .replace("#165 = CARTESIAN_POINT", &format!("{entities}\n#165 = CARTESIAN_POINT"))
 }
 
-#[test]
-fn a_refused_step_solid_leads_with_its_gap_tolerance_and_recovery() {
-    let dir = std::env::temp_dir().join(format!("camcraft-7019-{}", std::process::id()));
+/// The shell after a real import of `step`, written as part.step in a
+/// folder of its own (`tag`).
+fn after_import(tag: &str, step: String) -> Harness<'static, ShellUi> {
+    let dir = std::env::temp_dir().join(format!("camcraft-7019-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let path = dir.join("part.step");
-    std::fs::write(&path, open_gap_box()).expect("write the fixture");
+    std::fs::write(&path, step).expect("write the fixture");
     let mut h = shell_harness();
     h.run();
     let before = (h.state().state.history.done_len(), h.state().state.doc_version);
@@ -60,6 +62,14 @@ fn a_refused_step_solid_leads_with_its_gap_tolerance_and_recovery() {
     }
     h.run_steps(3);
     std::fs::remove_dir_all(&dir).expect("cleanup");
+    assert_eq!((h.state().state.history.done_len(), h.state().state.doc_version), before, "the document is unchanged");
+    h
+}
+
+#[test]
+fn a_refused_step_solid_leads_with_its_gap_tolerance_and_recovery() {
+    let mut h = after_import("gap", open_gap_box());
+    let before = (h.state().state.history.done_len(), h.state().state.doc_version);
     let failure = h.state().state.import_failure().clone().expect("the import is refused");
     let reason = failure.reason.clone();
     assert!(reason.contains("1 of 1 solid item(s) refused"), "{reason}");
@@ -90,4 +100,33 @@ fn a_refused_step_solid_leads_with_its_gap_tolerance_and_recovery() {
     h.run_steps(3);
     assert!(h.query_by_label(&reason).is_some(), "the full diagnostic stays available");
     assert_eq!((h.state().state.history.done_len(), h.state().state.doc_version), before, "the document is unchanged");
+}
+
+/// The inch cube with its solid moved to a context that states no unit
+/// (`solid_in_unitless_context_is_refused` of
+/// crates/kernel/tests/step_short_units.rs).
+fn unitless_solid() -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/short_units_inch.step");
+    let text = std::fs::read_to_string(path).expect("short_units_inch.step").replace(
+        "#10 = ADVANCED_BREP_SHAPE_REPRESENTATION('', (#16), #11);",
+        "#10 = ADVANCED_BREP_SHAPE_REPRESENTATION('', (#16), #902);\n\
+         #902 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) REPRESENTATION_CONTEXT('', '') );",
+    );
+    assert!(text.contains("#902 ="), "the fixture must move the solid to a context with no unit");
+    text
+}
+
+#[test]
+fn a_step_solid_refused_for_no_gap_shows_its_cause_at_once() {
+    let h = after_import("unit", unitless_solid());
+    let reason = h.state().state.import_failure().clone().expect("the import is refused").reason;
+    assert!(reason.contains("1 of 1 solid item(s) refused"), "{reason}");
+    assert!(reason.contains("context #902 states no length unit"), "{reason}");
+    assert!(h.query_by_label(&reason).is_some(), "the notice shows the whole reason without a click: {reason}");
+    assert!(h.query_by_label("Kernel diagnostic").is_none(), "nothing is folded away");
+    let rows = crate::egui_app::issues_card::rows::collect(&h.state().state);
+    assert!(
+        rows.iter().any(|r| r.cause.starts_with("Import of part.step failed: ") && r.cause.contains("context #902 states no length unit")),
+        "the Issues card row names the cause: {rows:?}"
+    );
 }

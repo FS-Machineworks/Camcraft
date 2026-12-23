@@ -32,8 +32,9 @@ impl ImportFailure {
         Self { file, reason, notice_open: true }
     }
 
-    /// The Issues card's cause sentence. A STEP solid refusal leads with its
-    /// readings (#7019); the whole reason stays in the notice.
+    /// The Issues card's cause sentence. A STEP solid refused for a gap leads
+    /// with its readings (#7019), and the whole reason stays in the notice;
+    /// each other failure gives its reason whole.
     pub(crate) fn cause(&self) -> String {
         if let Some(lead) = lead::lead(&self.reason) {
             return format!("Import of {} failed: {} The document is unchanged.", self.file, lead.sentence());
