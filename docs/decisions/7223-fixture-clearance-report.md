@@ -6,7 +6,19 @@ A configurable warning threshold (`FixtureClearanceThreshold`, default `0.5 mm` 
 
 Surfaces: `Posted.warnings` / `Posted.warning_kinds`, MCP `post` (`fixture_clearance`), `cam.report` (`fixture_clearance`), setup sheet (`FIXTURE CLEARANCE` section), and MCP tools `get_fixture_clearance` and `set_fixture_clearance_threshold` (plus `"hole"` on `get_fixture_findings` hits).
 
-**Why.** Sharing the mill `steel_stack`, arc chord flattening, and `FixtureMesh` / `FixtureBox` geometry with `mesh_steel` keeps mill clearance readings aligned with the collision gate (and avoids the false zero/negative clearances an AABB would produce inside a vise gap or between parallels), while folding `lathe_steel_hits` and `picked_tool_steel_hits` (and marking clear turning ops `not_checked`) ensures operations blocked by the post gate never report `pass`.
+**Why.** Sharing the mill `steel_stack`, arc chord flattening, `FixtureMesh` / `FixtureBox` geometry, and active pattern-folder shifted copies (`enabled_offsets` + `cl::transform::copies`) with `fixture_struck` and `posting_pattern` keeps tool-to-fixture clearance readings aligned with the post gate's tool-to-fixture clauses (and avoids the false zero/negative clearances an AABB would produce inside a vise gap or between parallels). Folding `picked_tool_steel_hits` and `lathe_steel_hits` collisions (and marking clear turning ops `not_checked`) ensures operations blocked by those tool-to-fixture laws never report `pass`. Non-tool-to-fixture gate clauses (`CarriedFixture`, `IndexSwing`, `SwingStanding`) are left out of this report and remain enforced by their own post-gate clauses.
+
+### Post-gate fixture-clause coverage
+
+| Post-gate clause | Source | Clearance report behavior |
+|---|---|---|
+| `Fixture` mill steel stack | `fixture_struck::path_hits` / `verify::steel_stack` | **Judged**: computes exact signed distance (mm) from flute, shank, holder, and spindle housing to `FixtureMesh` (GJK/BVH) or fallback `FixtureBox` per operation and drill hole; `< 0.0` is `Collision`, `< threshold_mm` emits `FixtureClearance` warning. |
+| `Fixture` picked-tool steel hits | `operation::picked_tool_steel_hits` | **Judged (hits folded); clear turning ops `not_checked`**: runs on every op/fixture; any `FixtureHit` folds as `-FIXTURE_HIT_TOL` (`Collision`). Clear turning ops are marked `not_checked` because exact non-collision signed distance is not computed for turning profiles. |
+| `Fixture` lathe-holder steel hits | `operation::lathe_steel_hits` | **Judged (hits folded); clear turning ops `not_checked`**: runs when a lathe holder body is mounted; any `FixtureHit` against revolved chuck or fixed steel folds as `-FIXTURE_HIT_TOL` (`Collision`). Clear turning ops are marked `not_checked`. |
+| `PatternCopy` shifted pattern-folder copies | `posting_pattern::pattern_problems` | **Judged**: evaluates every enabled shifted copy (`enabled_offsets`, offset != `[0, 0, 0]`, shifted via `cl::transform::copies`) named `<op> copy <n> (<folder>)`; collisions report `Collision`, `< threshold_mm` emits a warning naming the copy, and folder/copy refusals mark `not_checked`. |
+| `CarriedFixture` | `fixture_carried::carried_fixture_problems` | **Left out**: checks fixture placement against carried stock left by earlier setups, not tool-to-fixture distance. |
+| `IndexSwing` | `posting_index_swing::index_swing_problems` | **Left out**: checks retracted tool tip and tool-changer reach against swept rotating work radius during a rotary index, not per-move tool-to-fixture distance. |
+| `SwingStanding` | `posting_swing_standing::standing_problems` | **Left out**: checks swept rotating work against the rotary mounting face and fixed standing fixtures during an index, not tool-to-fixture distance. |
 
 **Considered and dropped.**
 - *Bounding-box-only clearance.* Rejected by the issue: parallels and vises are single meshes whose AABBs span the entire gap between jaws/bars, which would report 0 or negative clearance for every valid cut through the gap.

@@ -1,14 +1,19 @@
 //! Per-setup fixture clearance report (#7223): minimum signed distance
 //! from cutter, shank, holder, and spindle housing to each fixture's
 //! exact collision geometry (closed triangle mesh when available, else
-//! collision box), per operation and per drill hole.
+//! collision box), per operation, per enabled pattern copy, and per drill hole.
 //!
 //! Reads the same workholding list (`fixture::for_each_workholding_box`),
 //! meshes (`fixture::meshes_for`), mill tool/neck/holder stack (`tool_body`,
-//! `verify::steel_stack`), arc chord flattening, and rotary axis
-//! (`fixture::rotary_axis_of`) as the post gate (`fixture_struck::op_hits`),
-//! and folds lathe-holder and picked-tool steel laws so operations blocked
-//! by the post gate never report `Pass`.
+//! `verify::steel_stack`), arc chord flattening, rotary axis
+//! (`fixture::rotary_axis_of`), and active pattern-folder shifted copies
+//! (`pattern_folder::enabled_offsets`, `cl::transform::copies`) as the post
+//! gate (`fixture_struck::op_hits` and `posting_pattern::pattern_problems`),
+//! and folds `picked_tool_steel_hits` and `lathe_steel_hits` collisions
+//! (marking clear turning ops `NotChecked`) so operations blocked by those
+//! tool-to-fixture laws never report `Pass`. Non-tool-to-fixture gate
+//! clauses (`CarriedFixture`, `IndexSwing`, `SwingStanding`) are outside this
+//! report and stay in their own post-gate clauses.
 //!
 //! Provenance: our own report over `camcraft_sim::verify::clearance`;
 //! no vendor material consulted.
@@ -18,12 +23,14 @@ use flecs_ecs::prelude::*;
 use crate::fixture::{self, FixtureBox, MeshedFixture};
 use crate::fixture_struck::housing_of;
 use crate::operation::{self, OpStatus};
-use crate::verify::clearance::{path_clearance_to_fixture, FixtureClearance};
+use crate::verify::clearance::FixtureClearance;
 use crate::verify::FixturePart;
 use crate::{active_program, model, setup};
 
 #[path = "fixture_clearance_gate.rs"]
 mod gate;
+#[path = "fixture_clearance_pattern.rs"]
+mod pattern;
 #[path = "fixture_clearance_threshold.rs"]
 mod threshold;
 #[path = "fixture_clearance_view.rs"]
@@ -67,7 +74,8 @@ pub struct FixtureClearanceEntry {
     pub collision: bool,
 }
 
-/// Clearance report for one operation across all fixtures in its setup.
+/// Clearance report for one operation (or shifted pattern copy) across all
+/// fixtures in its setup.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OpClearanceReport {
     pub key: String,
@@ -187,10 +195,21 @@ pub fn for_setup_with_threshold(
         });
     }
 
+    let patterns = pattern::for_setup(world, ctx, &ops);
+    for reason in &patterns.refusals {
+        not_checked.push(ClearanceNotChecked { setup: target.clone(), op_key: None, reason: reason.clone() });
+    }
+
     let spindle = housing_of(crate::machine::of_setup(world, ctx).1.as_ref());
     let mut operations = Vec::with_capacity(ops.len());
     let mut warnings = Vec::new();
     let mut any_collision = false;
+    let fix = gate::SetupFixtures {
+        target: &target,
+        threshold_mm,
+        named_boxes: &named_boxes,
+        meshes: &meshes,
+    };
 
     for (key, e) in ops {
         let name = model::operation_label(world, &key, &e);
@@ -241,73 +260,52 @@ pub fn for_setup_with_threshold(
         let lathe = crate::tool_body_lathe::clearance_of(world, &tool_entity);
         let is_turning = gate::is_turning_op(&op, lathe.as_deref());
 
-        let mut entries = Vec::with_capacity(named_boxes.len());
-        let mut op_incomplete: Option<String> = None;
-        let mut op_collision = false;
+        let mut acc = gate::ReportAccum {
+            warnings: &mut warnings,
+            not_checked: &mut not_checked,
+            any_collision: &mut any_collision,
+        };
+        let ev = gate::OpEval {
+            key: &key,
+            label: &name,
+            op: &op,
+            path: &cache.path,
+            tool: &tool,
+            stack: &stack,
+            rot_axis: rot_axis.as_ref(),
+            lathe: lathe.as_deref(),
+            is_turning,
+        };
+        operations.push(gate::eval_path(world, &fix, &ev, &mut acc));
 
-        for (fname, fbox, is_fixed) in &named_boxes {
-            let twins = named_boxes.iter().filter(|(_, o, _)| o == fbox).count();
-            let mut owners = meshes.iter().filter(|m| m.aabb == *fbox);
-            let mesh_ref = match (twins, owners.next(), owners.next()) {
-                (1, Some(m), None) => m.mesh().ok(),
-                _ => None,
-            };
-            let extra_hits = match gate::extra_fixture_hits(
-                world, &op, &cache.path, &tool, lathe.as_deref(), fbox, *is_fixed,
-            ) {
-                Ok(h) => h,
-                Err(why) => {
-                    let reason = format!("{name}: {why}");
-                    not_checked.push(ClearanceNotChecked { setup: target.clone(), op_key: Some(key.clone()), reason: reason.clone() });
-                    op_incomplete.get_or_insert(reason);
-                    Vec::new()
+        for (copy_label, shift) in patterns.copies_for(&key) {
+            match crate::cl::transform::copies(&cache.path, &[*shift], 0.0) {
+                Ok(shifted_path) => {
+                    let copy_ev = gate::OpEval {
+                        label: copy_label,
+                        path: &shifted_path,
+                        ..ev
+                    };
+                    operations.push(gate::eval_path(world, &fix, &copy_ev, &mut acc));
                 }
-            };
-            let raw = path_clearance_to_fixture(
-                &cache.path, &stack, fbox, mesh_ref, *is_fixed, rot_axis.as_ref(), operation::GOUGE_TOL,
-            );
-            let Some(cl) = gate::fold_extra_hits(raw, &cache.path, &extra_hits, mesh_ref.is_some()) else {
-                let reason = format!("{name}: could not judge clearance to '{fname}'");
-                not_checked.push(ClearanceNotChecked { setup: target.clone(), op_key: Some(key.clone()), reason: reason.clone() });
-                op_incomplete.get_or_insert(reason);
-                continue;
-            };
-            if cl.unjudged_moves > 0 {
-                let reason = format!("{name}: {} move(s) unjudged against '{fname}'", cl.unjudged_moves);
-                not_checked.push(ClearanceNotChecked { setup: target.clone(), op_key: Some(key.clone()), reason: reason.clone() });
-                op_incomplete.get_or_insert(reason);
+                Err(why) => {
+                    let reason = format!("{copy_label}: {why}");
+                    acc.not_checked.push(ClearanceNotChecked {
+                        setup: target.clone(),
+                        op_key: Some(key.clone()),
+                        reason: reason.clone(),
+                    });
+                    operations.push(OpClearanceReport {
+                        key: key.clone(),
+                        name: copy_label.clone(),
+                        tool: tool_name.clone(),
+                        checked: false,
+                        not_checked_reason: Some(reason),
+                        entries: Vec::new(),
+                    });
+                }
             }
-            let collision = cl.min_distance_mm < 0.0;
-            let below_threshold = !collision && !is_turning && cl.min_distance_mm < threshold_mm;
-            if collision {
-                any_collision = true;
-                op_collision = true;
-            }
-            if below_threshold {
-                let loc = location_label(cl.move_index, cl.hole);
-                let msg = format!(
-                    "{name}: {} clears '{fname}' by {:.3} mm (below {threshold_mm:.3} mm threshold) at {loc}",
-                    part_word(cl.min_part),
-                    cl.min_distance_mm
-                );
-                warnings.push(ClearanceWarning {
-                    setup: target.clone(), op_key: key.clone(), op_name: name.clone(),
-                    fixture: fname.clone(), part: cl.min_part, distance_mm: cl.min_distance_mm,
-                    threshold_mm, move_index: cl.move_index, hole: cl.hole, message: msg,
-                });
-            }
-            entries.push(FixtureClearanceEntry { fixture: fname.clone(), clearance: cl, below_threshold, collision });
         }
-        if is_turning && !op_collision {
-            let reason = format!("{name}: turning clearance distance is not computed (collision gate checked)");
-            not_checked.push(ClearanceNotChecked { setup: target.clone(), op_key: Some(key.clone()), reason: reason.clone() });
-            op_incomplete.get_or_insert(reason);
-        }
-        operations.push(OpClearanceReport {
-            key, name, tool: tool_name,
-            checked: op_incomplete.is_none() && !entries.is_empty(),
-            not_checked_reason: op_incomplete, entries,
-        });
     }
 
     let status = if any_collision {

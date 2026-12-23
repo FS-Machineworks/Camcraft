@@ -19,6 +19,9 @@
 //! app::mcp::post_tools.
 //! Provenance: our own end-to-end pinning tests.
 
+#[path = "fixture_clearance_pattern_7223.rs"]
+mod pattern;
+
 use camcraft_app::accessory::Accessory;
 use camcraft_app::commands::{
     AccessoryPlacement, AddTool, CreateOperation, GenerateOperation, History, InsertAccessory,
