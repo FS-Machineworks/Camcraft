@@ -19,6 +19,7 @@ pub mod cutting;
 // #7211: the depth a pass bites in the stock ahead, for the power gate.
 pub mod cutting_bite;
 // #890: which row of a tool's per-material cutting data the document picks.
+pub mod chip_pair;
 pub mod cutting_rows;
 // #6889: the stated machine limits a feeds-and-speeds edit is judged by.
 pub mod cutting_limits;
@@ -111,6 +112,7 @@ pub mod posting_readback;
 // #2070: the user post store and the read-only post preview service.
 pub mod post_preview;
 pub mod post_store;
+pub use camcraft_post::post_library;
 // #6239: the line on the old NC file in a post refusal.
 pub mod post_refusal_note;
 // #6126: a long warning list of a blocked post, grouped.
@@ -164,6 +166,10 @@ mod prefs_setups;
 mod prefs_library;
 // #3812: the external MCP servers of prefs.json.
 mod prefs_mcp;
+// #7558: the mouse wheel settings of prefs.json.
+mod prefs_wheel;
+// #7947: the serde layout of prefs.json, split from prefs.rs.
+mod prefs_disk;
 // #2428: startup update check against GitHub Releases (native only for HTTP).
 pub mod update_check;
 pub mod recent;
@@ -226,6 +232,8 @@ pub mod part_in_spindle;
 pub mod setup_sheet;
 // #320: a setup's stock source - its own, or what the setup before leaves.
 pub mod setup_stock;
+// #8078: an own stock that is a copy, and that its source stock outgrew.
+pub mod setup_stock_copy;
 // #406: the incoming stock's sheet for the viewport.
 pub mod setup_stock_view;
 // #406 (hand check of #519): the incoming stock closed into a block.
