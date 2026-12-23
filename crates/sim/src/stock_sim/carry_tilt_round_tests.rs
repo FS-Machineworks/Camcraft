@@ -152,3 +152,93 @@ fn the_column_hull_home_from_a_tilt_is_never_smaller() {
     }
     assert!(fails.is_empty(), "the hull came home smaller than the block:\n{fails}");
 }
+
+/// `a`, then `b`.
+fn then(a: Turn, b: Turn) -> Turn {
+    let r = [0, 1, 2].map(|i| [0, 1, 2].map(|j| (0..3).map(|k| b.0[i][k] * a.0[k][j]).sum()));
+    (r, [0, 1, 2].map(|i| (0..3).map(|k| b.0[i][k] * a.1[k]).sum::<f64>() + b.1[i]))
+}
+
+/// A turn by `deg` about `axis`.
+fn about(axis: [f64; 3], deg: f64) -> [[f64; 3]; 3] {
+    let n = axis.iter().map(|v| v * v).sum::<f64>().sqrt();
+    let [x, y, z] = axis.map(|v| v / n);
+    let (s, c) = deg.to_radians().sin_cos();
+    let k = 1.0 - c;
+    [
+        [c + x * x * k, x * y * k - z * s, x * z * k + y * s],
+        [y * x * k + z * s, c + y * y * k, y * z * k - x * s],
+        [z * x * k - y * s, z * y * k + x * s, c + z * z * k],
+    ]
+}
+
+/// Along every column's centre line of `body`, which `frame` turns the
+/// block into, 0.05 apart: the points more than 0.01 inside the material
+/// the body does not hold, and the first of them.
+fn short_in(body: &Body, frame: Turn) -> (usize, String) {
+    let (r, t) = back(frame);
+    let d = &body.dex;
+    let (mut bad, mut first) = (0, String::new());
+    for k in 0..d.nx * d.ny {
+        let c = d.center(k % d.nx, k / d.nx);
+        let (floor, top) = if body.empty_at(k) { (f64::INFINITY, f64::NEG_INFINITY) } else { (body.floor_at(k), d.top_at(k)) };
+        // The column's line in the block's frame: `a + s r e_z`.
+        let a = [0, 1, 2].map(|i| r[i][0] * c.x + r[i][1] * c.y + t[i]);
+        for i in -1200..=1200 {
+            let s = f64::from(i) * 0.05;
+            if margin([0, 1, 2].map(|j| a[j] + s * r[j][2])) > 0.01 && !(floor - 1e-9 <= s && s <= top + 1e-9) {
+                bad += 1;
+                if first.is_empty() {
+                    first = format!("({:.2}, {:.2}) s {s:.2}: body {floor:.3}..{top:.3}", c.x, c.y);
+                }
+            }
+        }
+    }
+    (bad, first)
+}
+
+/// Each sequence of turns, at cells 1 and 0.5, judged in the frame it
+/// ends in: nothing short.
+fn sequences_never_smaller(seqs: &[(&str, Vec<Turn>)]) {
+    let mut fails = String::new();
+    for cell in [1.0, 0.5] {
+        for (name, seq) in seqs {
+            let mut stock = cut_block(cell);
+            let mut frame = (about([0.0, 0.0, 1.0], 0.0), [0.0; 3]);
+            for &(r, t) in seq {
+                stock = stock.carry_through(&CarryTurn::from_matrix(r, t).expect("rigid")).expect("carried");
+                frame = then(frame, (r, t));
+            }
+            let (bad, first) = short_in(&stock.into_body().expect("column body"), frame);
+            println!("cell {cell}, {name}: {bad} short");
+            if bad > 0 {
+                fails += &format!("cell {cell}, {name}: {bad} points short, first {first}\n");
+            }
+        }
+    }
+    assert!(fails.is_empty(), "the body came through smaller than the block:\n{fails}");
+}
+
+/// Tilted, home, tilted again: the second tilt reads the body the memory
+/// clip brought home, so a clip that lets a top or a floor in past what
+/// the overlapped read holds leaves the tilted body short at the walls.
+#[test]
+fn a_tilt_back_and_the_same_tilt_again_is_never_smaller() {
+    let x30 = (about_x(30f64.to_radians()), [5.0, -3.0, 2.0]);
+    sequences_never_smaller(&[("30X, back, 30X", vec![x30, back(x30), x30])]);
+}
+
+/// The same round trip twice, and a tilt, a quarter turn on its side,
+/// then home: each return is clipped under the kept bodies again.
+#[test]
+fn repeated_and_chained_round_trips_are_never_smaller() {
+    let y60 = (about_y(60f64.to_radians()), [5.0, -3.0, 2.0]);
+    let c45 = (about([1.0, 2.0, 3.0], 45.0), [0.4, -1.1, 0.7]);
+    let x30 = (about_x(30f64.to_radians()), [5.0, -3.0, 2.0]);
+    let side = (about_x(90f64.to_radians()), [0.0, 0.0, 1.0]);
+    sequences_never_smaller(&[
+        ("60Y and back, twice", vec![y60, back(y60), y60, back(y60)]),
+        ("compound 45 and back, twice", vec![c45, back(c45), c45, back(c45)]),
+        ("30X, side, back", vec![x30, side, back(then(x30, side))]),
+    ]);
+}
