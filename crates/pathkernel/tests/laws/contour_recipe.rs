@@ -261,7 +261,7 @@ fn contour_recipe_an_outside_contour_without_stock_is_refused_by_name() {
 /// #7775, audit of #8051: with the part nearer to the stock edge than the
 /// tool radius, the wall and the stock outline are one loop. A lap of it
 /// runs along the stock edge and leaves wall uncut: refused by name, at each
-/// distance below the radius (4), with cuts right on the area at leave 0.
+/// distance below the radius (4). At 8 mm the lap goes round the part.
 #[test]
 fn contour_recipe_a_part_too_near_the_stock_edge_is_refused_by_name() {
     for (gap, narrow) in [(0.5, true), (1.5, true), (2.5, true), (3.9, true), (8.0, false)] {
