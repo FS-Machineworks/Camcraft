@@ -2,15 +2,19 @@
 //! applied: the holder, the body and the component stack (the form and the
 //! typed name are `library_draft_changed`). Duplicate copies the applied
 //! tool, so the footer disables it, and names each draft, while one holds.
+//! #8275: the footer's Apply lands each of them too, with the command of
+//! its own Apply button (`unapplied_draft_steps`), and leaving the editor
+//! asks first while one holds (`LeaveEditor`).
 //! Provenance: our own view state compared with the document; no HSMWorks
 //! material involved.
 
 use camcraft_app::holder_library;
 use camcraft_app::model;
+use camcraft_app::schema::AssemblyLink;
 use camcraft_app::tool_assembly as ta;
 use camcraft_app::tool_body;
 
-use super::State;
+use super::{CommandKind, ComponentAction, State};
 
 const EPS: f64 = 1e-9;
 
@@ -29,29 +33,35 @@ impl State {
     /// custom outline) differs from the holder the tool has.
     #[must_use]
     pub(crate) fn holder_draft_changed(&self) -> bool {
-        let Some((e, name)) = self.library_editor() else {
-            return false;
-        };
+        self.holder_step().is_some()
+    }
+
+    /// #8275: the command that lands the holder draft when it differs from
+    /// the holder the tool has: Apply profile's `SetToolProfile` when the
+    /// outline (or the Parametric | Custom choice) differs, else Apply
+    /// holder's `SetToolHolder` when the library pick, its gauge or its
+    /// projection differs.
+    #[must_use]
+    fn holder_step(&self) -> Option<CommandKind> {
+        let (e, name) = self.library_editor()?;
         let d = &e.holder;
         if d.tool != name {
-            return false;
+            return None;
         }
         let entity = model::find_by_name(&self.world, &name);
         let landed = entity.as_ref().and_then(|x| tool_body::body_of(&self.world, x));
         let spun = landed.as_ref().and_then(|b| b.spun.as_ref());
         if d.custom != spun.is_some() || (d.custom && spun.is_some_and(|s| s.points() != d.points.as_slice())) {
-            return true;
+            return Some(CommandKind::SetToolProfile { name, points: d.custom.then(|| d.points.clone()) });
         }
-        let stored = landed.as_ref().and_then(|b| b.library.as_ref());
-        let Some(pick) = d.library.as_deref() else {
-            return false;
-        };
-        let Some(r) = stored else {
-            return true;
+        let pick = d.library.as_deref()?;
+        let step = CommandKind::SetToolHolder { name: name.clone(), entry: pick.to_owned(), gauge: Some(d.gauge), projection: Some(d.projection) };
+        let Some(r) = landed.as_ref().and_then(|b| b.library.as_ref()) else {
+            return Some(step);
         };
         let shank = entity.as_ref().and_then(|x| model::tool_of(&self.world, x)).map_or(0.0, |t| t.shank_d);
         let same_entry = pick == r.entry || holder_library::resolve(pick, shank).is_ok_and(|e| e.name() == r.entry);
-        !same_entry || (d.gauge - r.gauge_len).abs() > EPS || (d.projection - r.projection).abs() > EPS
+        (!same_entry || (d.gauge - r.gauge_len).abs() > EPS || (d.projection - r.projection).abs() > EPS).then_some(step)
     }
 
     /// The body draft (an imported mesh, or a placement edit of the landed
@@ -81,20 +91,42 @@ impl State {
     /// draft read at an older `doc_version` is read again, so it is not one.
     #[must_use]
     pub(crate) fn stack_draft_changed(&self) -> bool {
-        let Some((_, name)) = self.library_editor() else {
-            return false;
-        };
-        let Some(d) = self.tool_library.as_ref().and_then(|v| v.stack.as_ref()) else {
-            return false;
-        };
+        self.changed_stack().is_some()
+    }
+
+    /// The tool's name and the links of a stack draft that differs from
+    /// the tool's stack (`stack_draft_changed`).
+    fn changed_stack(&self) -> Option<(String, &[AssemblyLink])> {
+        let (_, name) = self.library_editor()?;
+        let d = self.tool_library.as_ref().and_then(|v| v.stack.as_ref())?;
         if d.tool != name || d.synced != self.doc_version {
-            return false;
+            return None;
         }
         let stored = model::find_by_name(&self.world, &name)
             .and_then(|e| ta::assembly_of(&self.world, &e))
             .map(|a| a.0)
             .unwrap_or_default();
-        d.links != stored
+        (d.links != stored).then_some((name, d.links.as_slice()))
+    }
+
+    /// #8275: the steps that the footer's Apply adds for the holder, body
+    /// and stack drafts that hold unapplied edits, in the order of their
+    /// groups on the Tool tab: the very commands of Apply holder (or Apply
+    /// profile), Apply body and Apply stack. Read while the editor holds
+    /// its drafts, before `with_library_draft` swaps them out. An empty
+    /// stack is not landed here, as its own Apply stack is disabled then.
+    #[must_use]
+    pub(crate) fn unapplied_draft_steps(&self) -> Vec<CommandKind> {
+        let mut steps: Vec<CommandKind> = self.holder_step().into_iter().collect();
+        if self.body_draft_changed()
+            && let Some((e, name)) = self.library_editor()
+        {
+            steps.extend(super::tool_body_ui::body_step(&e.body, &name));
+        }
+        if let Some((tool, links)) = self.changed_stack().filter(|(_, l)| !l.is_empty()) {
+            steps.push(CommandKind::Component(ComponentAction::SetStack { tool, links: Some(links.to_vec()) }));
+        }
+        steps
     }
 
     /// Each draft of the open editor with unapplied edits, by the name of
@@ -120,3 +152,11 @@ impl State {
     }
 }
 
+/// #8275: where the tool editor goes when it is left: back to the list,
+/// or the whole window closes. While a draft holds unapplied edits the
+/// leave waits for the answer of a question (`ToolLibraryView::leave_ask`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeaveEditor {
+    List,
+    Window,
+}
