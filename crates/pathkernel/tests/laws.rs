@@ -94,6 +94,8 @@ mod hairpin_load;
 mod hairpin_load_between;
 #[path = "laws/hairpin_refusals.rs"]
 mod hairpin_refusals;
+#[path = "laws/hairpin_t_room.rs"]
+mod hairpin_t_room;
 #[path = "laws/hairpin_turns.rs"]
 mod hairpin_turns;
 #[path = "laws/helix_entry.rs"]
