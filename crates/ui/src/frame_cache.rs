@@ -49,6 +49,8 @@ struct FrameCacheInner {
 #[derive(Default)]
 pub(crate) struct FrameCache {
     inner: Mutex<FrameCacheInner>,
+    /// The candidates of a large mesh are being prepared on a worker.
+    pub(crate) preparing_picks: std::sync::atomic::AtomicBool,
     /// The path lines turned by the playhead's work turn (#4266).
     pub(crate) turned_lines: TurnedCache<[f32; 6]>,
     /// The model, stock and fill vertices turned by it.

@@ -22,6 +22,7 @@ mod facet_key;
 mod face_memo;
 mod patch_memo;
 mod geometry;
+pub(crate) use geometry::remember_features;
 mod spatial;
 pub(crate) mod tiling;
 mod toolpath;
