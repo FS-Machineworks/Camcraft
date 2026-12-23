@@ -32,7 +32,7 @@ use reading::{Grid, read, sample_count};
 
 /// Refusal reason: a step or tolerance that is not valid.
 pub const BAD_RINGS_INPUT: &str =
-    "the offset rings need a finite step above 0 and a finite tolerance above 0, and an opening with a finite centre and a finite radius of 0 or more";
+    "the offset rings need a finite step above 0, a finite tolerance above 0 and at most the plan tolerance (0.05 mm), and an opening with a finite centre and a finite radius of 0 or more";
 /// Refusal reason: the first ring has no legal opening.
 pub const RINGS_NO_OPENING: &str =
     "the first ring has no cleared opening within the step: no helix opening or cleared column reaches it, and a full-width slot is not an opening";
@@ -57,9 +57,11 @@ impl RingsInput {
     /// `step`: the distance between two neighbour rings, and the load limit;
     /// `tol`: how far the opening circle may stand off the tool-centre area.
     /// Refused ([`BAD_RINGS_INPUT`]) for a value that is not a positive
-    /// finite number.
+    /// finite number, and for a tolerance above [`PLAN_TOL`]: the coverage
+    /// guard forgives the tolerance, so a larger one would read uncut stock
+    /// as cleared (#7689 review).
     pub fn new(step: f64, tol: f64) -> Result<Self, Refusal> {
-        if !(finite(&[step, tol]) && step > 0.0 && tol > 0.0) {
+        if !(finite(&[step, tol]) && step > 0.0 && tol > 0.0 && tol <= PLAN_TOL) {
             return Err(Refusal::new(Stage::Guide, BAD_RINGS_INPUT));
         }
         Ok(Self { step, tol })
@@ -185,7 +187,8 @@ pub fn rings_limit(r: &KernelRegion, opening: &Opening, input: &RingsInput) -> R
                 return Err(Refusal::new(Stage::Guide, why).at(at).fix(fix));
             }
             worst = worst.max(rd.max);
-            if ring.iter().all(|q| (q.x - opening.at.x).hypot(q.y - opening.at.y) <= opening.radius + input.tol) {
+            // Only the opening clears a ring that is not cut: never the tolerance.
+            if ring.iter().all(|q| (q.x - opening.at.x).hypot(q.y - opening.at.y) <= opening.radius + KERNEL_TOL) {
                 inside += 1;
             } else {
                 kept.push(Ring { level: u32::try_from(k).unwrap_or(u32::MAX), pts: ring.clone() });
