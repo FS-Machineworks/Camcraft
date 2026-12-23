@@ -420,7 +420,6 @@ function startPreamble() {
   } else if (!wantCool && coolant) {
     emitM09();
   }
-  smoothOn();
 }
 
 // #8273: per-operation smoothing (#616), only when the stream asks
@@ -429,6 +428,10 @@ function startPreamble() {
 // parameter; G64 ON P1..P99 loads a preset into P220-P231, which stays
 // after the job - never written. The deviation is the control's own
 // setting, so the asked one is stated in a comment, not enforced.
+// Written before the section's first G01/G02/G03 with the spindle on, not
+// at its preamble: a section that turns into a canned cycle (drill, tap,
+// bore) or a spindle-stopped probe never gets G64 ON (Centroid smoothing
+// manual: no smoothing for drilling, tapping, thread milling).
 function smoothOn() {
   if (!(smoothTol > 0) || smoothNoted) return;
   smoothNoted = true;
@@ -595,6 +598,7 @@ function onLinear() {
     refuse("linear move has no positive feed rate");
     return;
   }
+  smoothOn();
   var words = ["G01"];
   if (compG) { words.push(compG); if (compD) words.push(compD); compOn = (compG !== "G40"); compG = ""; compD = ""; }
   words.push(wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ));
@@ -622,6 +626,7 @@ function onCircular() {
     refuse("circular move has no positive feed rate");
     return;
   }
+  smoothOn();
   var plane = p.CircularPlane || "XY";
   var planeG = plane === "XZ" ? "G18" : (plane === "YZ" ? "G19" : "G17");
   restorePlane(planeG);
@@ -696,6 +701,8 @@ function onCycle() {
   var p = properties;
   if (checkRotary(p)) return;
   if (!checkSpindleRunning("canned cycle")) return;
+  smoothOff();          // #8273: no smoothing in a canned cycle section
+  smoothNoted = true;
 
   var type = String(p.CycleType || "");
   var dwell = has(p.P) && Number(p.P) > 0 ? Number(p.P) : 0;
