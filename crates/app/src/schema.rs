@@ -632,10 +632,8 @@ pub struct FixtureDef {
     /// A built-in accessory's parameters (#789: parallels, blocks, a
     /// strap clamp, a soft jaw); `None` - not one.
     pub accessory: Option<crate::accessory::Accessory>,
-    /// Editable 2D profile when built from DXF/profile or derived (#744).
-    pub profile: Option<crate::fixture_profile::FixtureProfile>,
-    /// #8329: the user's word that the gap under this fixture is right.
-    pub gap_word: Option<crate::fixture_stack::GapWord>,
+    /// #744: the editable 2D profile. #8329: the user's word that the gap under this fixture is right.
+    pub profile: Option<crate::fixture_profile::FixtureProfile>, pub gap_word: Option<crate::fixture_stack::GapWord>,
 }
 
 /// The document's active setup, stored as a flecs singleton like `Units`:

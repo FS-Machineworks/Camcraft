@@ -365,9 +365,7 @@ pub struct FixtureDto {
     /// note, never a failed load (#812, `fixture_keys`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vise: Option<serde_json::Value>,
-    /// A fixture plate's grid (#819); absent - not a plate. Kept as raw
-    /// JSON so a key this build can't read is dropped and logged on
-    /// load, never a failed load (#812).
+    /// A fixture plate's grid (#819); absent - not a plate. Same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plate: Option<serde_json::Value>,
     /// Where this fixture stands on a plate (#819); same lenient read.
@@ -376,8 +374,7 @@ pub struct FixtureDto {
     /// A mod-vise jaw block's parameters (#820); same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mod_jaw: Option<serde_json::Value>,
-    /// A built-in accessory's kind and dimensions (#789); absent - not
-    /// one. Same lenient read.
+    /// A built-in accessory's kind and dimensions (#789); same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessory: Option<serde_json::Value>,
     /// Editable 2D profile (spun / extruded, #744); same lenient read.
