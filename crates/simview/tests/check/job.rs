@@ -381,3 +381,11 @@ fn a_job_that_cannot_be_placed_is_refused_by_name() {
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("--job no-such-job: not a sim job directory, and not a .cc or .camproj project"), "{out}");
 }
+
+#[test]
+fn an_a_word_with_a_job_is_refused_with_no_hint_of_a_flag_that_a_job_refuses() {
+    let body = "G21 G90 G17\nG54\nT1 M6\nS8000 M3\nG0 X0. Y0. Z10.\nG0 A90.\nM30\n";
+    let (code, out) = run(&job().write(), body, &[]);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("rotary axis word 'A'") && !out.contains("--indexed-a"), "{out}");
+}
