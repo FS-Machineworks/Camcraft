@@ -25,4 +25,5 @@ mod stand_in_dive;
 mod top_z_level;
 mod top_z_stock_over;
 mod vertical_arc_entry;
+mod wall_arc_rapid_stop;
 mod xy_arc_entry;
