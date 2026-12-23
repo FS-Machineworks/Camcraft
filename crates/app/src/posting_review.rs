@@ -68,12 +68,10 @@ pub(crate) fn experimental_problem(world: &World, key: &str, entity: &Entity) ->
     })
 }
 
-/// True when the path on record was planned by the V2 path planner.
+/// True when the path on record was planned by the V2 path planner: the
+/// one test that the UI mark reads too (#8179).
 pub(crate) fn is_experimental(world: &World, entity: &Entity) -> bool {
-    model::with_toolpath(world, entity, |tp| {
-        tp.path.notes.iter().any(|n| n.starts_with(crate::operation::planner_choice::V2_EXPERIMENTAL))
-    })
-    .unwrap_or(false)
+    crate::operation::planner_choice::is_v2_path(world, entity)
 }
 
 /// The gate's problems of single operations of the program, each with its
