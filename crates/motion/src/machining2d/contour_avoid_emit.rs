@@ -250,6 +250,11 @@ pub(super) fn emit_band_avoid(
                     if !stay_out || segs_clear_of(poly[poly.len() - 1], &lead_off, &ko_cut) {
                         push_lead_out(b, poly.last().copied(), &lead_off, z, p.feed, stay_out);
                     }
+                    super::contour_avoid_stock::remember(
+                        &mut sink.opened,
+                        &[flatten(poly[0], &walk), flatten(poly[poly.len() - 1], &lead_off)],
+                        z,
+                    );
                     continue;
                 }
                 let why = if !at_seam {
@@ -373,9 +378,12 @@ pub(super) fn emit_band_avoid(
                     .map_err(|e| e.with_ghost_moves(b.moves()))?;
             }
             let end = poly[poly.len() - 1];
-            prior_at_z.1.push(flatten(e2, &lead));
+            let lead_xy = flatten(e2, &lead);
+            let off_xy = flatten(end, &lead_off);
+            super::contour_avoid_stock::remember(&mut sink.opened, &[lead_xy.clone(), poly.clone(), off_xy.clone()], z);
+            prior_at_z.1.push(lead_xy);
             prior_at_z.1.push(poly);
-            prior_at_z.1.push(flatten(end, &lead_off));
+            prior_at_z.1.push(off_xy);
         }
     }
     Ok(())
