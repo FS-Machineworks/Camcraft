@@ -56,6 +56,7 @@ pub(super) fn emit_band_avoid(
     let mut prior_at_z: (f64, Vec<Vec<Point2>>) = (f64::NAN, Vec::new());
     let mut unclipped_last: Vec<bool> = vec![false; band.loops.len()];
 
+    let mut whole = super::tab_leads::WholeStarts::default();
     let is_tabbed = |z: f64| p.tab_count > 0 && z < p.bottom_z + p.tab_height;
     let tab_levels: Vec<Vec<u64>> = (0..band.loops.len())
         .map(|li| lad.ring(li).iter().filter(|&&z| is_tabbed(z)).map(|z| z.to_bits()).collect())
@@ -197,7 +198,7 @@ pub(super) fn emit_band_avoid(
                 }
             }
             // #7117: the fit measured the tabs without the leads a ride drops; here the hop links the cuts.
-            let (poly, walk, entry, mut lead, mut lead_off) = super::tab_bridge::ride_leads(window, k, keeps.len());
+            let (poly, walk, entry, mut lead, mut lead_off) = whole.leads(li, window, (k, keeps.len()), (tabbed, rz.first().is_some_and(|&t| is_tabbed(t))), &mut sink.lead_notes);
             if prog.is_some() && !segs_clear_of(entry, &lead, &ko_cut) {
                 return Err(contour_comp::refused_as(
                     p,

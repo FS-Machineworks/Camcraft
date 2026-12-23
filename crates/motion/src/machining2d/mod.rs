@@ -181,6 +181,7 @@ mod seam_arc;
 mod tab_band;
 mod tab_bridge;
 mod tab_clear;
+mod tab_leads;
 mod tab_kerf;
 mod sketch_trace;
 mod slots;
