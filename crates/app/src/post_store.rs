@@ -53,25 +53,44 @@ const KINDS: [crate::machine::Kind; 8] = {
     [Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::Plasma, Kind::Waterjet, Kind::Laser, Kind::WireEdm, Kind::SinkerEdm]
 };
 
-/// What a script's manifest declares: description, program units,
-/// file extension and the declared options. A script that does not
-/// load gives `problem` and nothing else, never a guess.
-pub fn manifest(cps: &str) -> Value {
+fn manifest_with(cps: &str, watch: Option<&crate::post::js::ScriptWatch>, include_serves: bool) -> Value {
     let read = || -> Result<Value, String> {
-        let mut s = Script::load(cps).map_err(|e| e.to_string())?;
+        let mut s = match watch {
+            Some(w) => Script::load_with_watch(cps, w.clone()),
+            None => Script::load(cps),
+        }
+        .map_err(|e| e.to_string())?;
         let mut text = |k: &str| s.string_global(k).map_err(|e| e.to_string());
         let description = text("description")?;
         let program_units = text("programUnits")?;
-        let extension = engine::extension_of(cps).map_err(|e| e.to_string())?;
-        let opts = options::declared_options(cps).map_err(|e| e.to_string())?;
-        Ok(json!({
+        let extension = engine::extension_from(&mut s).map_err(|e| e.to_string())?;
+        let opts = options::declared_options_from(&mut s).map_err(|e| e.to_string())?;
+        let mut row = json!({
             "description": description,
             "program_units": program_units,
             "extension": extension,
             "options": opts,
-        }))
+        });
+        if include_serves {
+            let serves = match dialect::declared_serves_from(&mut s) {
+                Ok(Some(k)) => json!(k.iter().map(|k| k.word()).collect::<Vec<_>>()),
+                Ok(None) => Value::Null,
+                Err(why) => json!({ "problem": why.to_string() }),
+            };
+            if let Some(o) = row.as_object_mut() {
+                o.insert("serves".into(), serves);
+            }
+        }
+        Ok(row)
     };
     read().unwrap_or_else(|why| json!({ "problem": why }))
+}
+
+/// What a script's manifest declares: description, program units,
+/// file extension and the declared options. A script that does not
+/// load gives `problem` and nothing else, never a guess.
+pub fn manifest(cps: &str) -> Value {
+    manifest_with(cps, None, false)
 }
 
 /// One shipped post: its registry name, what it declares, and the
@@ -89,31 +108,41 @@ pub fn builtin_row(name: &str) -> Value {
     row
 }
 
-/// One user script: its file, its path (what `select_post` takes), what
-/// it declares, and the kinds its manifest states (`null` = none stated:
-/// posting then judges it by its dialect).
-pub fn user_row(path: &Path) -> Value {
+fn user_row_with(path: &Path, watch: &crate::post::js::ScriptWatch, total: &mut u64) -> Value {
     let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-    let mut row = match std::fs::read_to_string(path) {
-        Ok(cps) => {
-            let mut m = manifest(&cps);
-            let serves = match dialect::declared_serves(&cps) {
-                Ok(Some(k)) => json!(k.iter().map(|k| k.word()).collect::<Vec<_>>()),
-                Ok(None) => Value::Null,
-                Err(why) => json!({ "problem": why.to_string() }),
-            };
-            if let Some(o) = m.as_object_mut() {
-                o.insert("serves".into(), serves);
+    let mut row = if *total >= crate::data_dir::MAX_SCAN_BYTES {
+        json!({ "problem": format!("{file}: scan exceeds the {} byte limit", crate::data_dir::MAX_SCAN_BYTES) })
+    } else {
+        match crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_BYTES) {
+            Ok(cps) => {
+                *total = total.saturating_add(cps.len() as u64);
+                manifest_with(&cps, Some(watch), true)
             }
-            m
+            Err(e) => json!({ "problem": format!("{file}: {e}") }),
         }
-        Err(e) => json!({ "problem": format!("{file}: {e}") }),
     };
     if let Some(o) = row.as_object_mut() {
         o.insert("file".into(), json!(file));
         o.insert("path".into(), json!(path.display().to_string()));
     }
     row
+}
+
+/// One user script: its file, its path (what `select_post` takes), what
+/// it declares, and the kinds its manifest states (`null` = none stated:
+/// posting then judges it by its dialect).
+pub fn user_row(path: &Path) -> Value {
+    let mut total = 0u64;
+    let watch = crate::post::js::ScriptWatch::default();
+    user_row_with(path, &watch, &mut total)
+}
+
+/// Read rows for a batch of user `.cps` files under one listing deadline and cumulative byte budget.
+#[must_use]
+pub fn user_rows(paths: &[PathBuf]) -> Vec<Value> {
+    let watch = crate::post::js::ScriptWatch::with_timeout(crate::post::js::watch::LISTING_TIMEOUT);
+    let mut total = 0u64;
+    paths.iter().map(|p| user_row_with(p, &watch, &mut total)).collect()
 }
 
 /// The `.cps` files of `dir`, by file name. A folder that does not
@@ -128,6 +157,7 @@ pub fn user_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("cps")))
+        .take(crate::data_dir::MAX_SCAN_FILES)
         .collect();
     out.sort();
     Ok(out)
@@ -207,9 +237,11 @@ pub fn library(scan: &FolderScan) -> Vec<PostEntry> {
         .filter(|(n, _)| scan.present.contains(n))
         .map(|(n, _)| PostEntry::from_row(&builtin_row(n), (*n).to_owned(), (*n).to_owned(), PostSource::Builtin))
         .collect();
+    let watch = crate::post::js::ScriptWatch::with_timeout(crate::post::js::watch::LISTING_TIMEOUT);
+    let mut total = 0u64;
     for (label, path) in &scan.extra {
         let id = path.display().to_string();
-        out.push(PostEntry::from_row(&user_row(path), id, label.clone(), PostSource::File(path.clone())));
+        out.push(PostEntry::from_row(&user_row_with(path, &watch, &mut total), id, label.clone(), PostSource::File(path.clone())));
     }
     for name in session_files::post_names() {
         // A session post that a folder file of that name already stands for is one entry.
@@ -218,13 +250,7 @@ pub fn library(scan: &FolderScan) -> Vec<PostEntry> {
         }
         let row = session_files::post_text(&name).map_or_else(
             || serde_json::json!({ "problem": format!("{name}: this session no longer holds the script") }),
-            |cps| {
-                let mut row = manifest(&cps);
-                if let (Some(o), Ok(Some(k))) = (row.as_object_mut(), dialect::declared_serves(&cps)) {
-                    o.insert("serves".into(), serde_json::json!(k.iter().map(|k| k.word()).collect::<Vec<_>>()));
-                }
-                row
-            },
+            |cps| manifest_with(&cps, Some(&watch), true),
         );
         out.push(PostEntry::from_row(&row, name.clone(), format!("{name} (this session)"), PostSource::Session));
     }

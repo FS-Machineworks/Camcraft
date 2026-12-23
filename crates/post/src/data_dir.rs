@@ -44,6 +44,14 @@ use std::sync::{Arc, Mutex};
 /// The largest data file read (a hostile-input cap): the biggest shipped
 /// post script is far below it.
 pub const MAX_BYTES: u64 = 4 * 1024 * 1024;
+/// Byte limit for user tool, fixture, component, and DXF library reads.
+pub const MAX_LIBRARY_BYTES: u64 = 16 * 1024 * 1024;
+/// Byte limit for project file (`.camproj`) reads.
+pub const MAX_PROJECT_BYTES: u64 = 64 * 1024 * 1024;
+/// Maximum files inspected in one folder scan.
+pub const MAX_SCAN_FILES: usize = 256;
+/// Maximum cumulative bytes read across one folder scan.
+pub const MAX_SCAN_BYTES: u64 = 32 * 1024 * 1024;
 
 /// The profile folder of a cargo build tree that holds `exe_dir`, or
 /// `None` for an installed exe. Cargo has two layouts (#2316):
@@ -267,6 +275,28 @@ pub fn read_bounded_regular_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>,
         return Err(RegularFileReadError::TooLarge);
     }
     Ok(bytes)
+}
+
+/// Read a regular file up to `max_bytes`, returning an `io::Error` that names
+/// `path` and the byte limit on refusal.
+pub fn read_bounded_bytes(path: &Path, max_bytes: u64) -> io::Result<Vec<u8>> {
+    read_bounded_regular_file(path, max_bytes).map_err(|err| match err {
+        RegularFileReadError::TooLarge => io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{} exceeds the {max_bytes} byte limit", path.display()),
+        ),
+        RegularFileReadError::NotRegular => io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{} must name a regular file", path.display()),
+        ),
+        RegularFileReadError::Io(e) => e,
+    })
+}
+
+/// Read a UTF-8 regular file up to `max_bytes`, refusing oversized or non-regular files by name.
+pub fn read_bounded_text(path: &Path, max_bytes: u64) -> io::Result<String> {
+    let bytes = read_bounded_bytes(path, max_bytes)?;
+    String::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
 #[cfg(any(target_os = "linux", target_vendor = "apple"))]

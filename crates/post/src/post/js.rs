@@ -16,10 +16,15 @@
 //! machine check share one tilt-chain rule.
 
 use super::PostError;
+use boa_engine::context::ContextBuilder;
 use boa_engine::{Context, JsString, JsValue, NativeFunction, Source};
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
+#[path = "js_watch.rs"]
+pub mod watch;
+pub use watch::ScriptWatch;
 pub use super::js_host::{is_false, is_true, ProgramId, HOOKS, PRELUDE};
 
 /// Minimum line budget; program runs also allow expansion of their input records.
@@ -84,6 +89,8 @@ pub struct Script {
     wire_edm: bool,
     /// Latches once any output-limit check trips so caught exceptions cannot pass truncated output.
     output_budget: super::js_host::OutputBudget,
+    /// Deadline / stop hook shared across top-level and hook evaluation.
+    watch: ScriptWatch,
     /// The `wcsRotation = true` manifest flag (#760): the script writes
     /// controller coordinate rotation (`G68 X0. Y0. R` / `G69` or
     /// `ROT RPL=` / `ROT`) when requested in `Control` mode.
@@ -94,59 +101,51 @@ impl Script {
     /// Load the prelude plus one `.cps` text. A syntax error is a clean
     /// refusal, never a half-defined script.
     pub fn load(cps: &str) -> Result<Self, PostError> {
-        Self::load_for_program(cps, 0, "program initialization")
+        Self::load_with_watch(cps, ScriptWatch::default())
+    }
+
+    /// Load one `.cps` text under a shared [`ScriptWatch`].
+    pub fn load_with_watch(cps: &str, watch: ScriptWatch) -> Result<Self, PostError> {
+        Self::load_for_program_with_watch(cps, 0, "program initialization", watch)
     }
 
     pub(crate) fn load_for_program(cps: &str, records: usize, operation: &str) -> Result<Self, PostError> {
+        let s = Self::load_for_program_with_watch(cps, records, operation, ScriptWatch::default())?;
+        // Top-level evaluation met the deadline; clear it so multi-second 100k+ record streams still finish.
+        s.watch.clear_timeout();
+        Ok(s)
+    }
+
+    pub(crate) fn load_for_program_with_watch(cps: &str, records: usize, operation: &str, watch: ScriptWatch) -> Result<Self, PostError> {
+        watch.check()?;
         let output_budget = super::js_host::OutputBudget::new(records, operation);
-        let mut ctx = Context::default();
+        let mut ctx = ContextBuilder::new().host_hooks(Rc::new(watch::WatchHooks)).build().map_err(|e| PostError::Script(format!("{e}")))?;
         // Apply the same Boa limits on desktop and wasm, including top-level code.
         let limits = ctx.runtime_limits_mut();
         limits.set_loop_iteration_limit(1_000_000);
         limits.set_recursion_limit(64);
         limits.set_stack_size_limit(4096);
         // #4417: the one tilt-chain rule, shared with the machine check.
-        ctx.register_global_callable(
-            JsString::from(super::tilt_chain::HOST_CALL),
-            1,
-            NativeFunction::from_fn_ptr(super::tilt_chain::host_call),
-        )
-        .map_err(|e| PostError::Script(format!("{e}")))?;
+        ctx.register_global_callable(JsString::from(super::tilt_chain::HOST_CALL), 1, NativeFunction::from_fn_ptr(super::tilt_chain::host_call)).map_err(|e| PostError::Script(format!("{e}")))?;
+        ctx.register_global_callable(JsString::from("__camWatchCheck"), 0, NativeFunction::from_fn_ptr(watch::host_check)).map_err(|e| PostError::Script(format!("{e}")))?;
         let host = format!(
-            "var _maxOutputLines = {}; var _outputOperation = {};\n{PRELUDE}\n{}\n{tilt_chain}\n{}\n{}\n{}\n{cut_resume}\n{program_lines}\n{}",
-            output_budget.max,
-            serde_json::to_string(operation)?,
-            super::rotary_cap::ROTARY_CAP,
-            super::arc_guard::ARC_GUARD_JS,
-            super::arc_fit::ARC_FIT_JS,
-            super::wire_offset::WIRE_OFFSET_JS,
-            super::explain::EXPLAIN_JS,
-            tilt_chain = super::tilt_chain::TILT_CHAIN_JS,
-            cut_resume = super::cut_resume::CUT_RESUME_JS,
-            program_lines = super::program_lines::PROGRAM_LINES_JS,
+            "var _maxOutputLines = {}; var _maxLineBytes = {}; var _maxOutputBytes = {}; var _maxMessages = {}; var _maxMessageBytes = {}; var _maxMessageTotalBytes = {}; var _outputOperation = {};\n{PRELUDE}\n{guards}\n{}\n{tilt_chain}\n{}\n{}\n{}\n{cut_resume}\n{program_lines}\n{}",
+            output_budget.max, super::js_host::MAX_LINE_BYTES, output_budget.max_bytes, super::js_host::MAX_MESSAGES, super::js_host::MAX_MESSAGE_BYTES, super::js_host::MAX_MESSAGE_TOTAL_BYTES, serde_json::to_string(operation)?,
+            super::rotary_cap::ROTARY_CAP, super::arc_guard::ARC_GUARD_JS, super::arc_fit::ARC_FIT_JS, super::wire_offset::WIRE_OFFSET_JS, super::explain::EXPLAIN_JS,
+            guards = watch::BUILTIN_GUARDS_JS, tilt_chain = super::tilt_chain::TILT_CHAIN_JS, cut_resume = super::cut_resume::CUT_RESUME_JS, program_lines = super::program_lines::PROGRAM_LINES_JS,
         );
-        ctx.eval(Source::from_bytes(host.as_bytes()).with_path(std::path::Path::new("host.js")))
-            .map_err(|e| PostError::Script(format!("{e}")))?;
-        // A separate source keeps user diagnostics exactly 1-based, without offsets.
-        ctx.eval(Source::from_bytes(cps.as_bytes()).with_path(std::path::Path::new("user.cps")))
-            .map_err(|e| PostError::Script(format!("{e}")))?;
+        {
+            let _guard = watch.enter();
+            ctx.eval(Source::from_bytes(host.as_bytes()).with_path(std::path::Path::new("host.js"))).map_err(|e| PostError::Script(format!("{e}")))?;
+            // A separate source keeps user diagnostics exactly 1-based, without offsets.
+            ctx.eval(Source::from_bytes(cps.as_bytes()).with_path(std::path::Path::new("user.cps"))).map_err(|e| PostError::Script(format!("{e}")))?;
+        }
+        watch.check()?;
         let mut s = Self {
-            ctx,
-            present: Vec::new(),
-            coolant_modes: false,
-            live_tooling: false,
-            after_modes: false,
-            floating_tapping: false,
-            fine_boring: false,
-            axis_inversion: false,
-            probe_axis_inversion: false,
-            thread_hands: false,
-            continuous_threading: false,
-            mill_spindle_reverse: false,
-            left_hand_tapping: false,
-            wire_edm: false,
-            output_budget,
-            wcs_rotation: false,
+            ctx, present: Vec::new(), coolant_modes: false, live_tooling: false, after_modes: false,
+            floating_tapping: false, fine_boring: false, axis_inversion: false, probe_axis_inversion: false,
+            thread_hands: false, continuous_threading: false, mill_spindle_reverse: false, left_hand_tapping: false,
+            wire_edm: false, output_budget, watch, wcs_rotation: false,
         };
         let mut present = Vec::new();
         for h in HOOKS {
@@ -157,60 +156,27 @@ impl Script {
             present.push((*h, yes));
         }
         s.present = present;
-        s.coolant_modes = s
-            .eval("typeof coolantModes !== \"undefined\" && coolantModes === true")
-            .map(|v| is_true(&v))
-            .unwrap_or(false);
-        s.live_tooling = s
-            .eval("typeof liveTooling !== \"undefined\" && liveTooling === true")
-            .map(|v| is_true(&v))
-            .unwrap_or(false);
-        s.after_modes = s
-            .eval("typeof afterModes !== \"undefined\" && afterModes === true")
-            .map(|v| is_true(&v))
-            .unwrap_or(false);
-        s.floating_tapping = s
-            .eval("typeof floatingTapping !== \"undefined\" && floatingTapping === true")
-            .map(|v| is_true(&v))
-            .unwrap_or(false);
-        s.fine_boring = s
-            .eval("typeof fineBoring !== \"undefined\" && fineBoring === true")
-            .map(|v| is_true(&v))
-            .unwrap_or(false);
-        s.mill_spindle_reverse = s
-            .eval("typeof millSpindleReverse !== \"undefined\" && millSpindleReverse === true")
-            .map(|v| is_true(&v))
-            .unwrap_or(false);
-        s.left_hand_tapping = s
-            .eval("typeof leftHandTapping !== \"undefined\" && leftHandTapping === true")
-            .map(|v| is_true(&v))
-            .unwrap_or(false);
-        s.thread_hands = s
-            .eval("typeof threadHands !== \"undefined\" && threadHands === true")
-            .map(|v| is_true(&v))
-            .unwrap_or(false);
-        s.axis_inversion = s
-            .eval("typeof axisInversion !== \"undefined\" && axisInversion === true")
-            .map(|v| is_true(&v))
-            .unwrap_or(false);
-        s.probe_axis_inversion = s
-            .eval("typeof probeAxisInversion !== \"undefined\" && probeAxisInversion === true")
-            .map(|v| is_true(&v))
-            .unwrap_or(false);
-        s.continuous_threading = s
-            .eval("typeof continuousThreading !== \"undefined\" && continuousThreading === true")
-            .map(|v| is_true(&v))
-            .unwrap_or(false);
-        s.wire_edm = s
-            .eval("typeof wireEdm !== \"undefined\" && wireEdm === true")
-            .map(|v| is_true(&v))
-            .unwrap_or(false);
+        s.coolant_modes = s.flag("coolantModes");
+        s.live_tooling = s.flag("liveTooling");
+        s.after_modes = s.flag("afterModes");
+        s.floating_tapping = s.flag("floatingTapping");
+        s.fine_boring = s.flag("fineBoring");
+        s.mill_spindle_reverse = s.flag("millSpindleReverse");
+        s.left_hand_tapping = s.flag("leftHandTapping");
+        s.thread_hands = s.flag("threadHands");
+        s.axis_inversion = s.flag("axisInversion");
+        s.probe_axis_inversion = s.flag("probeAxisInversion");
+        s.continuous_threading = s.flag("continuousThreading");
+        s.wire_edm = s.flag("wireEdm");
         s.output_budget.check(&mut s.ctx)?;
-        s.wcs_rotation = s
-            .eval("typeof wcsRotation !== \"undefined\" && wcsRotation === true")
-            .map(|v| is_true(&v))
-            .unwrap_or(false);
+        s.wcs_rotation = s.flag("wcsRotation");
         Ok(s)
+    }
+
+    fn flag(&mut self, name: &str) -> bool {
+        self.eval(&format!("typeof {name} !== \"undefined\" && {name} === true"))
+            .map(|v| is_true(&v))
+            .unwrap_or(false)
     }
 
     fn has(&self, name: &str) -> bool {
@@ -224,9 +190,13 @@ impl Script {
     }
 
     fn eval(&mut self, src: &str) -> Result<JsValue, PostError> {
-        self.ctx
+        self.watch.check()?;
+        let _guard = self.watch.enter();
+        let res = self.ctx
             .eval(Source::from_bytes(src.as_bytes()))
-            .map_err(|e| PostError::Script(format!("{e}")))
+            .map_err(|e| PostError::Script(format!("{e}")));
+        self.watch.check()?;
+        res
     }
 
     /// Publish the flattened machine object once.
@@ -421,10 +391,9 @@ impl Script {
 
     /// Pull the finished line buffer and the `message()` log.
     pub fn drain(&mut self) -> Result<(Vec<String>, Vec<String>), PostError> {
-        self.out_len()?;
-        let out = super::js_host::pull(&mut self.ctx, "OUT")?;
-        let msgs = super::js_host::pull(&mut self.ctx, "MESSAGES")?;
-        Ok((out, msgs))
+        self.watch.check()?;
+        let _guard = self.watch.enter();
+        self.output_budget.drain_verified(&mut self.ctx)
     }
 }
 

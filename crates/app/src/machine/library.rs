@@ -226,9 +226,26 @@ pub fn scan_dir(dir: &Path) -> Vec<MachineEntry> {
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("mch")))
+        .take(crate::data_dir::MAX_SCAN_FILES)
         .collect();
     paths.sort();
-    paths.iter().map(|p| MachineEntry::from_file(p)).collect()
+    let mut total = 0u64;
+    let mut out = Vec::with_capacity(paths.len());
+    for p in paths {
+        if total >= crate::data_dir::MAX_SCAN_BYTES {
+            let name = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
+            let mut entry = MachineEntry::from_text(&name, MachineSource::File(p), "{}");
+            entry.refusals = vec![Refusal {
+                key: "file".to_owned(),
+                rule: format!("scan exceeds the {} byte limit", crate::data_dir::MAX_SCAN_BYTES),
+            }];
+            out.push(entry);
+            continue;
+        }
+        total = total.saturating_add(p.metadata().map_or(0, |m| m.len()));
+        out.push(MachineEntry::from_file(&p));
+    }
+    out
 }
 
 /// A catalogue entry's file text: a built-in's shipped text, a file's

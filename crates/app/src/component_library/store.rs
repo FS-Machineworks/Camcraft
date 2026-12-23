@@ -53,7 +53,7 @@ pub fn library_path(dir: &Path) -> PathBuf {
 /// The library at `path`. A missing file is the empty library (nothing
 /// saved yet); an unreadable or refused file is an error, never "empty".
 pub fn load(path: &Path) -> Result<Vec<LibraryComponent>, String> {
-    match std::fs::read_to_string(path) {
+    match crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_LIBRARY_BYTES) {
         Ok(text) => parse(&text).map_err(|e| format!("{}: {e}", path.display())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(e) => Err(format!("{}: {e}", path.display())),

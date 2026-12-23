@@ -198,7 +198,7 @@ pub(crate) fn import_tools(
     explicit_format: Option<crate::tool_table::ToolTableFormat>,
     explicit_unit: Option<crate::units::Unit>,
 ) -> Result<Value, String> {
-    let text = std::fs::read_to_string(path)
+    let text = crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_LIBRARY_BYTES)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let (format, library) = crate::tool_table::parse_import_for(
         &env.world,

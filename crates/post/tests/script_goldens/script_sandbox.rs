@@ -113,3 +113,70 @@ fn caught_output_limit_error_is_still_refused() {
         .to_string();
     assert!(cleared_err.contains("output") && cleared_err.contains("limit"), "{cleared_err}");
 }
+
+#[test]
+fn top_level_repeat_bomb_is_refused() {
+    let err = match Script::load("var bomb = 'x'.repeat(2 * 1024 * 1024);") {
+        Ok(_) => panic!("repeat bomb must be refused"),
+        Err(e) => e.to_string(),
+    };
+    assert!(err.contains("limit") || err.contains("repeat") || err.contains("RangeError"), "{err}");
+
+    for bomb in [
+        "Array(20000).fill(0).sort();",
+        "Array(200000).fill('x').join('');",
+        "eval('1 + 1');",
+        "new Function('return 1')();",
+    ] {
+        let err = match Script::load(bomb) {
+            Ok(_) => panic!("expected refusal for {bomb}"),
+            Err(e) => e.to_string(),
+        };
+        assert!(!err.is_empty(), "{bomb}");
+    }
+
+    let watch = camcraft_post::post::js::ScriptWatch::default();
+    watch.stop();
+    let err = match Script::load_with_watch("description = 'ok';", watch) {
+        Ok(_) => panic!("stopped watch must refuse load"),
+        Err(e) => e.to_string(),
+    };
+    assert!(err.contains("evaluation limit"), "{err}");
+}
+
+#[test]
+fn output_and_message_byte_limits_refuse_giant_lines_and_messages() {
+    // 1) writeln byte limit (giant lines under line-count limit)
+    let big_writeln = "function onOpen() { for (var i = 0; i < 64; i++) writeln('x'.repeat(131072)); }";
+    let err = camcraft_post::post::post(big_writeln, &serde_json::json!({}), "")
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("output") && err.contains("limit"), "{err}");
+
+    // 2) write partial-line byte limit (never calls writeln)
+    let big_write = "function onOpen() { for (var i = 0; i < 16; i++) write('x'.repeat(8192)); }";
+    let err = camcraft_post::post::post(big_write, &serde_json::json!({}), "")
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("output") && err.contains("limit") || err.contains("line"), "{err}");
+
+    // 3) message() byte limit
+    let big_msg = "function onOpen() { for (var i = 0; i < 64; i++) message('w'.repeat(4096)); }";
+    let err = camcraft_post::post::post(big_msg, &serde_json::json!({}), "")
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("message") && err.contains("limit"), "{err}");
+
+    // 4) try-catch and direct buffer push bypasses still refuse at drain
+    for bypass in [
+        "function onOpen() { try { writeln('x'.repeat(70000)); } catch (e) {} }",
+        "function onOpen() { try { message('w'.repeat(5000)); } catch (e) {} }",
+        "function onOpen() { OUT.push('x'.repeat(70000)); }",
+        "function onOpen() { MESSAGES.push('w'.repeat(5000)); }",
+    ] {
+        let err = camcraft_post::post::post(bypass, &serde_json::json!({}), "")
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("limit"), "{bypass}: {err}");
+    }
+}
