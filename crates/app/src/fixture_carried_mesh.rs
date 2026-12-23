@@ -4,15 +4,17 @@
 //! beside it), the rectangles between four neighbouring columns, and the
 //! boundary tiles - so a vise is its jaws, not the box that spans the
 //! part they grip. The mesh only acquits: whatever it cannot read keeps
-//! the box's depth. A fixture's known mesh error (#8432) joins the
-//! SIDEWAYS contact allowance: the error is added to the distance of the
-//! four lines beside a column and to the trim of the rectangles between
-//! them; every depth verdict keeps [`CARRIED_CONTACT_TOL`].
+//! the box's depth. Every line and every trim keeps
+//! [`CARRIED_CONTACT_TOL`]: a fixture's known mesh error (#8432) never
+//! widens the sideways allowance - the audit of #8432 showed a widened
+//! allowance let a lip up to twice the tolerance wide slip between the
+//! column lines - the post door reads the error only to choose the mesh
+//! or the box (`fixture_carried::fixture_depth`).
 //!
 //! Provenance: our own design per #1530 and #8432 (the shape, not the
-//! box; a recorded mesh error widens the sideways allowance only);
-//! plain jaw-and-nest practice from machine-tool handbooks. No vendor
-//! material consulted.
+//! box; the recorded error chooses the judge, it never widens the
+//! allowance); plain jaw-and-nest practice from machine-tool handbooks.
+//! No vendor material consulted.
 
 use crate::fixture::FixtureBox;
 use crate::fixture_carried::{CARRIED_CONTACT_TOL, box_depth, cell_span, footprint, material, overlap, scan};
@@ -34,17 +36,17 @@ pub const MESH_VISIT_BUDGET: u64 = 50_000_000;
 #[must_use]
 pub fn mesh_penetration(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64) -> Option<f64> {
     let mut work = ScanWork::new(SCAN_WORK_BUDGET);
-    let found = mesh_penetration_within(body, b, mesh, 0.0, budget, &mut work);
+    let found = mesh_penetration_within(body, b, mesh, budget, &mut work);
     // A spent scan is no verdict: the box's depth stands (never "clear").
     if work.spent() { Some(found.unwrap_or(0.0).max((b.max.z - b.min.z).abs())) } else { found }
 }
 
 /// [`mesh_penetration`] paid from `work` (#7147): a spent `work` is no
-/// verdict. `side` is the fixture's known mesh error (#8432), added to
-/// the sideways contact allowance only; 0.0 judges at the standard one.
-pub(crate) fn mesh_penetration_within(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, side: f64, budget: &mut u64, work: &mut ScanWork) -> Option<f64> {
-    let worst = on_columns(body, b, mesh, side, budget);
-    let between = between_columns(body, b, mesh, side, budget, worst);
+/// verdict. Every line keeps [`CARRIED_CONTACT_TOL`]: a fixture's known
+/// mesh error (#8432) never widens the sideways allowance.
+pub(crate) fn mesh_penetration_within(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64, work: &mut ScanWork) -> Option<f64> {
+    let worst = on_columns(body, b, mesh, budget);
+    let between = between_columns(body, b, mesh, budget, worst);
     let coarse = match (worst, between) {
         (Some(w), Some(d)) => Some(w.max(d)),
         (w, d) => w.or(d),
@@ -53,15 +55,13 @@ pub(crate) fn mesh_penetration_within(body: &Body, b: &FixtureBox, mesh: &Fixtur
 }
 
 /// The steel ON the material columns the box holds: per column, the
-/// least of its centre line and four lines [`CARRIED_CONTACT_TOL`] plus
-/// the mesh's known error `side` (#8432) beside it (a face at the centre
-/// is contact). A line no nudge reads, a spent budget, and a footprint
-/// narrower than a cell keep the box's depth. A column whose box depth
-/// cannot beat the worst depth already found is not read: the verdict
-/// and its depth stand.
-fn on_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, side: f64, budget: &mut u64) -> Option<f64> {
+/// least of its centre line and four lines [`CARRIED_CONTACT_TOL`] beside
+/// it (a face at the centre is contact). A line no nudge reads, a spent
+/// budget, and a footprint narrower than a cell keep the box's depth. A
+/// column whose box depth cannot beat the worst depth already found is
+/// not read: the verdict and its depth stand.
+fn on_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64) -> Option<f64> {
     let t = CARRIED_CONTACT_TOL;
-    let tn = t + side; // #8432: the sideways nudge carries the known mesh error
     scan(body, b, |k, c, inside, worst| {
         let boxed = box_depth(body, b, k);
         if !(boxed.is_finite() && boxed > t) || worst.is_some_and(|w| boxed <= w) {
@@ -72,7 +72,7 @@ fn on_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, side: f64, budget
         }
         let stock = material(body, k);
         let mut depth = f64::INFINITY;
-        for (dx, dy) in [(0.0, 0.0), (tn, 0.0), (-tn, 0.0), (0.0, tn), (0.0, -tn)] {
+        for (dx, dy) in [(0.0, 0.0), (t, 0.0), (-t, 0.0), (0.0, t), (0.0, -t)] {
             let d = mesh.steel_on_line(c.x + dx, c.y + dy, budget)
                 .map_or(boxed, |s| stock.iter().map(|&(lo, hi)| overlap(&s, lo, hi)).sum());
             depth = depth.min(d);
@@ -86,16 +86,14 @@ fn on_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, side: f64, budget
 
 /// The steel BETWEEN the material columns (#1530 review): every
 /// rectangle spanned by four neighbouring columns that all hold
-/// material, trimmed by [`CARRIED_CONTACT_TOL`] plus the mesh's known
-/// error `side` (#8432, sideways only), is read whole against the
-/// material the four share (the highest floor to the lowest top) -
+/// material, trimmed by [`CARRIED_CONTACT_TOL`], is read whole against
+/// the material the four share (the highest floor to the lowest top) -
 /// conservative over the whole rectangle, so no feature narrower than
 /// the pitch slips between the column lines. An unread rectangle keeps
 /// the box's depth over that shared material. `worst` is the depth
 /// already found; a rectangle that cannot beat it is not read.
-fn between_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, side: f64, budget: &mut u64, mut worst: Option<f64>) -> Option<f64> {
+fn between_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64, mut worst: Option<f64>) -> Option<f64> {
     let t = CARRIED_CONTACT_TOL;
-    let tn = t + side; // #8432: the sideways trim carries the known mesh error
     let dex = &body.dex;
     let (bx0, bx1, by0, by1) = footprint(b)?;
     let (bz0, bz1) = (b.min.z.min(b.max.z), b.max.z.max(b.min.z));
@@ -114,7 +112,7 @@ fn between_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, side: f64, b
                     continue; // the box acquits, or cannot deepen the verdict
                 }
                 let (c0, c1) = (dex.center(ix, iy), dex.center(ix + 1, iy + 1));
-                let (x0, x1, y0, y1) = (c0.x + tn, c1.x - tn, c0.y + tn, c1.y - tn);
+                let (x0, x1, y0, y1) = (c0.x + t, c1.x - t, c0.y + t, c1.y - t);
                 // A rectangle too slim to read once trimmed (a pitch under
                 // ~0.02 mm inverts it, x0 > x1) is not read: the box speaks.
                 // Tested BEFORE the off-footprint test, which an inverted

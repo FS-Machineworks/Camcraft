@@ -30,11 +30,10 @@
 //!   in two readings plus sub-pitch boundary subdivision:
 //!   - **On each column** whose centre the box holds: the steel on the
 //!     column's vertical line (and on four lines [`CARRIED_CONTACT_TOL`]
-//!     plus the fixture's known mesh error, #8432, beside it - a face at
-//!     the column centre is contact) against the column's material.
+//!     beside it - a face at the column centre is contact) against the
+//!     column's material.
 //!   - **Between the columns**: every rectangle spanned by four
-//!     neighbouring material columns (trimmed by the tolerance, which a
-//!     known mesh error widens sideways, #8432) is read
+//!     neighbouring material columns (trimmed by the tolerance) is read
 //!     WHOLE against the material all four agree on
 //!     (`FixtureMesh::steel_in_prism`) - a post or a lip narrower than
 //!     the pitch standing in the part cannot pass between the lines.
@@ -48,10 +47,11 @@
 //!   refused or coarse-fidelity mesh, a line or rectangle it cannot read
 //!   (budget spent, inconsistent winding), keeps the box verdict. A
 //!   recorded mesh error of at most [`MESH_JUDGE_MAX_CHORD`] (#8432)
-//!   widens the SIDEWAYS contact allowance only - the four nudge lines
-//!   and the rectangle trim; every depth verdict keeps
-//!   [`CARRIED_CONTACT_TOL`]. A larger or unknown error keeps the box,
-//!   and the refusal says what helps.
+//!   lets the real faces judge; a larger or unknown error keeps the box,
+//!   and the refusal says what helps. The error never widens the
+//!   sideways contact allowance: the audit of #8432 showed a widened
+//!   allowance let a lip up to twice the tolerance wide slip between
+//!   the column lines.
 //! - **Live, like every workholding law.** Read at the post gate against
 //!   the steel as it stands now, never baked into a stamp (`fixture`'s
 //!   live-gate law). The machine table is not read: the table is what the
@@ -88,9 +88,9 @@ pub const FIXTURE_HOLD_NOT_JUDGED: &str = "could not be judged against the stock
 pub const CARRIED_CONTACT_TOL: f64 = 0.01;
 
 /// The largest recorded mesh error (#8432) a fixture's real faces are
-/// still judged with: the error joins the SIDEWAYS contact allowance of
-/// the mesh judgement (`fixture_carried_mesh`). A larger or unknown
-/// error keeps the box verdict, and the refusal says what helps.
+/// still judged with: at or below it the mesh judgement reads, above it
+/// or unknown the box verdict stands. The error only chooses the judge;
+/// every line of the mesh judgement keeps [`CARRIED_CONTACT_TOL`].
 pub const MESH_JUDGE_MAX_CHORD: f64 = 0.1;
 
 /// The cell index span `lo..hi` covers (one cell of slack each side),
@@ -201,25 +201,28 @@ pub(crate) fn overlap(spans: &[(f64, f64)], lo: f64, hi: f64) -> f64 {
 
 /// One fixture's depth in `body`: the box flags, the mesh judges what it
 /// flagged (#1530). A recorded mesh error of at most
-/// [`MESH_JUDGE_MAX_CHORD`] (#8432) widens the sideways allowance only;
-/// a larger or unknown error, a coarse-fidelity fixture (#864) or a mesh
-/// that refuses keeps the box verdict, logged.
+/// [`MESH_JUDGE_MAX_CHORD`] (#8432) lets the real faces judge; a larger
+/// or unknown error, a coarse-fidelity fixture (#864) or a mesh that
+/// refuses keeps the box verdict, logged. The error only chooses the
+/// judge: it never widens the sideways allowance (the audit of #8432 -
+/// a widened allowance let a lip up to twice the tolerance wide slip
+/// between the column lines).
 fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body, work: &mut ScanWork) -> Option<f64> {
     let a = model::entity_world_aabb(world, fe)?;
     let b = FixtureBox { min: a.min, max: a.max };
     let boxed = penetration_within(body, &b, work)?;
-    // #8432: the recorded mesh error joins the SIDEWAYS contact allowance
-    // only; every depth verdict keeps the standard tolerance.
-    let side = match crate::model_fidelity::chord_of(world, fe) {
-        Some(c) if crate::model_fidelity::is_unknown(c) || c > MESH_JUDGE_MAX_CHORD => return Some(boxed),
-        Some(c) => c,
-        None => 0.0,
-    };
+    // #8432: a recorded mesh error above the limit, or an unknown one,
+    // is a mesh we do not judge: the box verdict stands.
+    if crate::model_fidelity::chord_of(world, fe)
+        .is_some_and(|c| crate::model_fidelity::is_unknown(c) || c > MESH_JUDGE_MAX_CHORD)
+    {
+        return Some(boxed);
+    }
     let Some(tris) = model::world_facets(world, fe) else { return Some(boxed) };
     match FixtureMesh::build(&tris) {
         Ok(mesh) => {
             let mut budget = MESH_VISIT_BUDGET;
-            let d = mesh_penetration_within(body, &b, &mesh, side, &mut budget, work);
+            let d = mesh_penetration_within(body, &b, &mesh, &mut budget, work);
             if budget == 0 {
                 tracing::info!(fixture = %fname, "carried-stock hold partly judged by the bounding box: the mesh visit budget ran out");
             }
