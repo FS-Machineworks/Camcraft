@@ -1,9 +1,10 @@
-//! The rapids plane of `OpParams`, as expressed (moved out of
-//! `params.rs` by the 400-line law; a pure move).
+//! The rapids plane of every `OpParams` kind, moved verbatim out of
+//! `params.rs` (the 400-line law).
 //!
-//! Provenance: our own domain model; no vendor material.
+//! Provenance: our own domain model; no vendor material consulted.
 
-use super::{Height, OpParams};
+use super::super::height::Height;
+use super::OpParams;
 
 impl OpParams {
     /// The rapids plane, as expressed (every kind has one).

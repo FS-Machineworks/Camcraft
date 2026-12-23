@@ -1,7 +1,7 @@
-//! The tool above the ball as the axis-law kinds read it (moved out of
-//! `generate.rs` by the 400-line law; a pure move).
+//! The tool above the ball for the axis-law kinds, moved verbatim out of
+//! `generate.rs` (the 400-line law).
 //!
-//! Provenance: our own wiring of the tool record to the stack law.
+//! Provenance: our own glue; no vendor material consulted.
 
 /// The tool above the ball, as stage F's dodge reads it: the same
 /// stack `verify`'s law (c) measures the posted path against, built

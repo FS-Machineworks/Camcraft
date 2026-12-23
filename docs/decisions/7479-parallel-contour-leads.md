@@ -129,6 +129,14 @@ separate PR.
   law). The operation stamp adds bytes only when the lead is on, so
   every existing op keeps its hash. The goldens and
   `examples/catalog/multiaxis/wrapped` do not change.
+- **One shape with Rotary Flow (#7538).** Rotary Flow's lead (#6762
+  part 1b) landed on `main` with the same field name, `pass_lead`, the
+  same in-memory `RotaryLead` and the same `RotaryLeadDto` key, also
+  without a version step. This PR keeps that one shape for all four
+  kinds: `RotaryLeadDto` lives in `project/rotary_lead_dto.rs`, and the
+  stamp writes the lead through the same `digest::w_tagged` helper
+  (Parallel and Contour keep their own tag). Flow keeps its own
+  generator path and its refusals with a stepdown or a stock to leave.
 - **The door.** A radius that is not finite or not above 0 is refused by
   name (`RotaryLead::validate`).
 - **MCP.** `add_operation` and `edit_operation` read `ParamsDto`, so the

@@ -201,10 +201,7 @@ impl OpParams {
                         w(h, *c);
                     }
                 }
-                if let Some(radius) = self.pass_lead_radius() {
-                    h.write(b"rotary-pass-lead-tangential");
-                    w(h, radius);
-                }
+                digest::w_tagged(h, b"rotary-pass-lead-tangential", self.pass_lead_radius()); // #7479
                 // #4627: only a stated chord tolerance digests (a tag
                 // byte, then the number), so every op from before it and
                 // every op at Auto keeps the stamp it had. Read back the
@@ -259,6 +256,7 @@ impl OpParams {
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
+                pass_lead,
                 stated_axis,
             } => {
                 w(h, *tolerance);
@@ -288,6 +286,8 @@ impl OpParams {
                 for v in [*lead_deg, *lag_deg, *max_tilt_deg] {
                     w(h, v);
                 }
+                // #6762 part 1b: a lead edit regenerates; off keeps the hash.
+                digest::w_tagged(h, b"rotary-flow-tangential-lead", pass_lead.radius());
                 if let Some(v) = stated_axis {
                     h.write(b"rotary-op-stated-axis");
                     for c in v {

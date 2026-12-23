@@ -369,6 +369,10 @@ pub enum OpParams {
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
+        /// #6762 part 1b: the tangential lead-in and lead-out where a
+        /// Lift hop joins a pass (`multiaxis::rotary_lead`). `None` (the
+        /// default) is the radial plunge and lift, bit for bit.
+        pass_lead: crate::multiaxis::RotaryLead,
         /// #2772 parts 1-2: the op's own stated rotation axis - see
         /// [`Self::RotaryContour`]'s `stated_axis`.
         stated_axis: Option<[f64; 3]>,
@@ -630,10 +634,10 @@ pub enum OpParams {
         /// `None` is the kind's own default (1.0 mm); checked at generation
         /// against the stock bottom, refused by name below it.
         break_through: Option<f64>,
-        /// Which point of a twist drill `break_through` is measured from (#2441):
-        /// `FullDiameter` (default) adds the drill point cone so the full
-        /// diameter clears the hole; `Tip` stops the tip at `floor - break_through`.
+        /// Which point of a twist drill `break_through` measures from (#2441): `FullDiameter` (default) or `Tip`.
         break_through_from: crate::drilling::BreakThroughFrom,
+        /// #4095: the optional deep-hole pecking group of the Deep cycle; `None` is off (every older file).
+        deep_peck: Option<crate::cl::DeepPeck>,
         picks: crate::path_picks::PathPicks,
     },
     /// Mesh-driven 3D pocketing. The model is the final part: every
@@ -2022,7 +2026,7 @@ impl OpParams {
 #[path = "params_chains.rs"]
 mod chains;
 #[path = "params_clearance.rs"]
-mod clearance;
+mod clearance; // the rapids plane of every kind (the 400-line law)
 // #7472: the 3+2 index accessor lives in its own file (the 400-line law).
 #[path = "params_tilt.rs"]
 mod tilt;

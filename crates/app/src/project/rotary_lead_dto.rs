@@ -1,6 +1,6 @@
 //! The file mirror of `multiaxis::RotaryLead`: the `pass_lead` key of
-//! Rotary Guided (#6762), Rotary Parallel and Rotary Contour (#7479) -
-//! one type for the three kinds. Additive: the key is written only when
+//! Rotary Guided and Rotary Flow (#6762), Rotary Parallel and Rotary
+//! Contour (#7479) - one type for the four kinds. Additive: the key is written only when
 //! a lead is set, so an absent key is the lead off, and every older file
 //! loads, and resaves, unchanged (no version step, the serde-default
 //! law). The kind name is the 2D Contour's (`LeadDto`'s `tangential`); a
