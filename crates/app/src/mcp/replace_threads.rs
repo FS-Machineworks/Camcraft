@@ -68,11 +68,12 @@ type Edit = fn(&World, &str, &[u32]) -> Result<EditThreadCallouts, CommandError>
 fn run(env: &mut Env, a: &Map<String, Value>, tool: &str, done: &str, edit: Edit) -> Result<Value, String> {
     let name = req_str(a, "model")?;
     let ids = ids(tool, a)?;
-    let cmd = edit(&env.world, name, &ids).map_err(cmd_err)?;
+    let cmd = edit(env.session.world(), name, &ids).map_err(cmd_err)?;
     let changed: Vec<Value> = cmd.changed().iter().map(|c| json!({ "id": c.id, "thread": c.label(), "tap_drill_mm": fnum(c.tap_drill_mm) })).collect();
-    cmd.run(&mut env.history, &env.world);
-    let entity = model::find_by_name(&env.world, name).ok_or_else(|| format!("{tool}: no model named {name:?}"))?;
-    let mut out = super::thread_tools::readout(&env.world, name, &modeled_threads::read(&env.world, &entity));
+    let (world, history) = env.session.parts();
+    cmd.run(history, world);
+    let entity = model::find_by_name(env.session.world(), name).ok_or_else(|| format!("{tool}: no model named {name:?}"))?;
+    let mut out = super::thread_tools::readout(env.session.world(), name, &modeled_threads::read(env.session.world(), &entity));
     out[done] = Value::Array(changed);
     out["note"] = json!(if done == "replaced" {
         "The model changed: each named thread is now a plain bore at its tap-drill size. An operation must cut the thread. Detect the holes of its operations and generate them again."
