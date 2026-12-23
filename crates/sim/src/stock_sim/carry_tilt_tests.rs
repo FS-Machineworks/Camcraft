@@ -175,16 +175,59 @@ fn a_slanted_line_reads_the_bar_wall() {
     }
 }
 
+/// The same bar turned 30 degrees in plan and stood on its side (a
+/// quarter turn about X after it): every line runs level and across both
+/// plan axes at once, in and out through the round wall.
+#[test]
+fn a_level_diagonal_line_reads_the_bar_wall() {
+    let (s, c) = D30.sin_cos();
+    // The quarter turn about X, exact, after 30 degrees about Z.
+    let r = [[c, -s, 0.0], [0.0, 0.0, -1.0], [s, c, 0.0]];
+    let t = [0.0, 25.0, 0.0];
+    let mut h = History::block(-10.0, -10.0, 10.0, 10.0, 20.0, 1.0);
+    h.lo.z = 0.0;
+    h.cylinder = Some((0.0, 0.0, 10.0));
+    let h = h.turned(Frame::tilted(&tilt(r, t)));
+    let mut crossed = 0;
+    for (x, y) in [(3.0, 15.0), (-4.0, 22.0), (7.5, 5.5), (0.0, 10.0), (-9.0, 18.0)] {
+        let (a, d) = line_back(r, t, x, y);
+        assert!(d[2] == 0.0 && d[0] != 0.0 && d[1] != 0.0, "the line runs level and diagonal: {d:?}");
+        let (qa, qb, qc) = (d[0] * d[0] + d[1] * d[1], 2.0 * (a[0] * d[0] + a[1] * d[1]), a[0] * a[0] + a[1] * a[1] - 100.0);
+        let disc = qb * qb - 4.0 * qa * qc;
+        let wall = (disc >= 0.0).then(|| ((-qb - disc.sqrt()) / (2.0 * qa), (-qb + disc.sqrt()) / (2.0 * qa)));
+        let want: Vec<(f64, f64)> = match (wall, slab(a, d, [-10.0, -10.0, 0.0], [10.0, 10.0, 20.0])) {
+            (Some(w), Some(b)) if w.0.max(b.0) < w.1.min(b.1) => vec![(w.0.max(b.0), w.1.min(b.1))],
+            _ => Vec::new(),
+        };
+        crossed += usize::from(!want.is_empty());
+        let got = h.spans(x, y).expect("read");
+        assert!(close(&got, &want, 1e-9), "({x}, {y}) reads {got:?}, the bar holds {want:?}");
+    }
+    assert!(crossed >= 3, "{crossed} lines cross the bar");
+}
+
 /// A 20 x 12 x 10 block with a D4 slot along X at y 6, 4 deep (the
 /// channel y 4..8 from z 6 up), turned 30 degrees about X: each line
 /// reads the block less the channel, and the body takes its ends.
 #[test]
 fn a_slanted_line_reads_the_slot_exact() {
+    slot_read_exact(D30);
+}
+
+/// The same past 53 degrees, where a line runs closer to level than to
+/// upright: it still reads the slot's floor, not the flat tool's plan
+/// stretch (the level ray's shortcut) - a line under the floor keeps all.
+#[test]
+fn a_steep_slanted_line_reads_the_slot_exact() {
+    slot_read_exact(2.0 * D30);
+}
+
+fn slot_read_exact(angle: f64) {
     let mut stock = CarriedStock::Column(Body::on_floor(Dexel::block(0.0, 0.0, 20.0, 12.0, 10.0, 0.5).expect("block"), 0.0));
     let slot = [feed((-5.0, 6.0, 6.0), (25.0, 6.0, 6.0))];
     stock.simulate(&[SimOp { moves: &slot, radius: 2.0, ball: false, cone: None, corner: None }]).expect("cut");
     let body = stock.into_body().expect("column body");
-    let (r, t) = (about_x(D30), [0.0; 3]);
+    let (r, t) = (about_x(angle), [0.0; 3]);
     let h = body.dex.history.as_ref().expect("retained cuts").turned(Frame::tilted(&tilt(r, t)));
     let out = body.carry_tilted(&tilt(r, t)).expect("exact read");
     let (mut across, mut ends) = (0, 0);
