@@ -119,3 +119,32 @@ fn a_strip_beyond_the_real_balls_reach_is_named_and_a_reachable_one_is_held() {
     assert_eq!(read(30.0), (false, true), "beyond the real ball's reach: named, not held");
     assert_eq!(read(24.0), (true, false), "the body fits under the roof: held as rest");
 }
+
+/// The rotary law beside this one is untouched by the upright reach: the
+/// same strip stays rest for a rotary ball, and a cone (which the real-shape
+/// sweep does not take) is said by name to be unjudged, never read as a ball.
+#[test]
+fn a_rotary_program_reads_no_upright_reach_and_its_cone_is_unjudged_by_name() {
+    use super::warning::EnvelopeUnjudgedWhy;
+    let p = Point3::new;
+    let mut part = crate::geometry::cube(p(-10.0, -40.0, -1.0), p(10.0, 0.0, 0.0)).facets.to_vec();
+    part.extend(crate::geometry::cube(p(-10.0, -23.25, 20.0), p(10.0, -16.75, 21.0)).facets.iter().copied());
+    let pass = |y: f64| Move::new(MoveKind::Feed, p(-10.0, y, 3.0), p(10.0, y, 3.0), Some(500.0));
+    let path = Toolpath::new(vec![pass(-23.25), pass(-16.75)]);
+    let tool = ToolGeom { flute_len: 10.0, shank_len: 20.0, holder_radius: 1.0, ..BALL };
+    let read = |cutter: Cutter, ball_leave: f64| {
+        let cx = VerifyContext { model: Some(&part), tool: &tool, cutter: Some(cutter), mode: Mode::Rotary, finish_tol: Some(1.1), gouge_tol: 0.01, z_tol: 1e-6, ball_leave, ..Default::default() };
+        let mut w = Vec::new();
+        finish_envelope(&path, &cx, 0.01, &mut w);
+        w
+    };
+    let ball = Cutter { corner_r: 3.0, ..Cutter::flat(&tool) };
+    let cone = Cutter { tip_angle: 90.0, ..Cutter::flat(&tool) };
+    for leave in [0.0, 3.0] {
+        let w = read(ball, leave);
+        assert!(!w.iter().any(|x| matches!(x, Warning::BeyondReach { .. })), "leave {leave}: {w:?}");
+        let w = read(cone, leave);
+        assert!(matches!(w[..], [Warning::EnvelopeUnjudged { at: 0, why: EnvelopeUnjudgedWhy::Unjudgeable }]) && w[0].blocks_post(), "leave {leave}: {w:?}");
+    }
+    assert!(read(ball, 3.0).iter().any(Warning::blocks_post), "the strip is held as rest");
+}
