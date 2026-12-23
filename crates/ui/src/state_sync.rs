@@ -4,6 +4,46 @@
 use super::*;
 
 impl State {
+    /// Refetch the Stock page's draft fields from the active setup's stock
+    /// entity, or reset to [`StockUi::default`] when no stock exists yet
+    /// (#8276).
+    pub(crate) fn sync_stock_ui(&mut self) {
+        let active = camcraft_app::setup::active(&self.world);
+        let stock_name = camcraft_app::setup::stock_entity_name(&self.world, active.as_deref());
+        let entity = model::find_by_name(&self.world, &stock_name)
+            .filter(|e| model::is_stock(&self.world, e));
+        let Some(entity) = entity else {
+            self.stock_ui = StockUi::default();
+            return;
+        };
+        self.stock_ui.close_ask = false;
+        if let Some(loc) = model::transform_of(&self.world, &entity) {
+            self.stock_ui.x = loc.pos.x;
+            self.stock_ui.y = loc.pos.y;
+            self.stock_ui.z = loc.pos.z;
+            // #2576: the whole turn reads back, not only its Z twist.
+            (self.stock_ui.axis, self.stock_ui.angles_deg) = stock_axis_of(loc.rot);
+        }
+        match model::stock_def_of(&self.world, &entity) {
+            Some(StockShape::Box { dx, dy, dz }) => {
+                self.stock_ui.shape = 0;
+                self.stock_ui.dx = dx;
+                self.stock_ui.dy = dy;
+                self.stock_ui.dz = dz;
+            }
+            Some(StockShape::Cylinder { diameter, height }) => {
+                self.stock_ui.shape = 1;
+                self.stock_ui.diameter = diameter;
+                self.stock_ui.height = height;
+            }
+            Some(StockShape::FromModel { source }) => {
+                self.stock_ui.shape = 2;
+                self.stock_ui.source = source;
+            }
+            None => {}
+        }
+    }
+
     /// Refetch the Setup pane's drafts from the world after any document
     /// change (Apply, Undo, Open...). Between bumps the user's in-progress
     /// typing is left alone; a refused command changes nothing, so the
@@ -16,37 +56,8 @@ impl State {
         // The drafts mirror the ACTIVE setup's furniture (M3.2 A): with
         // no setups declared this is the legacy `Stock`/`G54` entities,
         // byte for byte; with them, the pane edits where the user works.
+        self.sync_stock_ui();
         let active = camcraft_app::setup::active(&self.world);
-        let stock_name = camcraft_app::setup::stock_entity_name(&self.world, active.as_deref());
-        if let Some(entity) = model::find_by_name(&self.world, &stock_name)
-            && model::is_stock(&self.world, &entity)
-        {
-            if let Some(loc) = model::transform_of(&self.world, &entity) {
-                self.stock_ui.x = loc.pos.x;
-                self.stock_ui.y = loc.pos.y;
-                self.stock_ui.z = loc.pos.z;
-                // #2576: the whole turn reads back, not only its Z twist.
-                (self.stock_ui.axis, self.stock_ui.angles_deg) = stock_axis_of(loc.rot);
-            }
-            match model::stock_def_of(&self.world, &entity) {
-                Some(StockShape::Box { dx, dy, dz }) => {
-                    self.stock_ui.shape = 0;
-                    self.stock_ui.dx = dx;
-                    self.stock_ui.dy = dy;
-                    self.stock_ui.dz = dz;
-                }
-                Some(StockShape::Cylinder { diameter, height }) => {
-                    self.stock_ui.shape = 1;
-                    self.stock_ui.diameter = diameter;
-                    self.stock_ui.height = height;
-                }
-                Some(StockShape::FromModel { source }) => {
-                    self.stock_ui.shape = 2;
-                    self.stock_ui.source = source;
-                }
-                None => {}
-            }
-        }
         let placed =
             camcraft_app::setup::wcs_entity(&self.world, active.as_deref())
                 .and_then(|entity| model::transform_of(&self.world, &entity));

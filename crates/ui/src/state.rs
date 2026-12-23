@@ -1849,6 +1849,10 @@ impl State {
     /// Dismiss the current properties page without changing the document.
     /// Clear selection so pane_target cannot reopen a selected operation.
     pub(crate) fn close_property_editor(&mut self) {
+        if matches!(self.pane_target(), UiTarget::Stock) {
+            self.sync_stock_ui();
+        }
+        self.stock_ui.close_ask = false;
         self.ui_target = UiTarget::None;
         self.new_tool_form = false;
         self.pending.push_back(CommandKind::Select(None));

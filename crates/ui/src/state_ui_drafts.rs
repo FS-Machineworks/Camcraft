@@ -29,6 +29,8 @@ pub struct StockUi {
     pub fit_per_side: bool,
     /// #198: `[-X, +X, -Y, +Y, bottom, top]`, mm.
     pub fit_sides: [f64; 6],
+    /// #8276: Close was clicked while edits are not applied yet.
+    pub(crate) close_ask: bool,
 }
 
 impl Default for StockUi {
@@ -51,6 +53,7 @@ impl Default for StockUi {
             fit_margin: 2.0,
             fit_per_side: false,
             fit_sides: [2.0; 6],
+            close_ask: false,
         }
     }
 }

@@ -18,6 +18,8 @@
 //! Provenance: behaviour specced from published CAM stock-setup practice;
 //! the layout is our own over the `layout` form helpers; no vendor material.
 
+pub(super) mod footer;
+
 use egui::{RichText, Ui, Vec2};
 
 use camcraft_app::commands::SetStock;
@@ -184,23 +186,28 @@ fn actions(ui: &mut Ui, state: &mut State) {
         ui.label(RichText::new(format!("Stock of setup {s}.")).small().weak());
     }
     let labels: &[&str] = match (state.stock_ui.shape == 2, has_stock) {
-        (true, true) => &["Apply", "Delete"],
-        (true, false) => &["Apply"],
-        (false, true) => &["Apply", "Fit to Models", "Delete"],
-        (false, false) => &["Apply", "Fit to Models"],
+        (true, true) => &["Delete"],
+        (true, false) => &[],
+        (false, true) => &["Fit to Models", "Delete"],
+        (false, false) => &["Fit to Models"],
     };
-    let avail = ui.available_width();
-    let gaps = ui.spacing().item_spacing.x * labels.len().saturating_sub(1) as f32;
-    let size = Vec2::new(((avail - gaps) / labels.len() as f32).max(24.0), BUTTON_H);
-    match super::wcs_page::even_row(ui, labels, size).and_then(|i| labels.get(i)).copied() {
-        Some("Apply") => apply(state),
-        Some("Fit to Models") => fit(state),
-        Some("Delete") => state.pending.push_back(CommandKind::DeleteByName(stock_name)),
-        _ => {}
+    if !labels.is_empty() {
+        let avail = ui.available_width();
+        let gaps = ui.spacing().item_spacing.x * labels.len().saturating_sub(1) as f32;
+        let size = Vec2::new(((avail - gaps) / labels.len() as f32).max(24.0), BUTTON_H);
+        match super::wcs_page::even_row(ui, labels, size).and_then(|i| labels.get(i)).copied() {
+            Some("Fit to Models") => fit(state),
+            Some("Delete") => {
+                state.stock_ui.close_ask = false;
+                state.pending.push_back(CommandKind::DeleteByName(stock_name));
+            }
+            _ => {}
+        }
     }
 }
 
-fn apply(state: &mut State) {
+pub(super) fn apply(state: &mut State) {
+    state.stock_ui.close_ask = false;
     if let Some((shape, pos, rot)) = drafted(state) {
         state.pending.push_back(CommandKind::SetStockPose { shape, pos, rot });
     }
@@ -265,6 +272,7 @@ fn fit(state: &mut State) {
         state.refuse(ErrorScope::Setup, why);
         return;
     }
+    state.stock_ui.close_ask = false;
     state.pending.push_back(CommandKind::SetStockPose { shape, pos, rot });
     state.pending.push_back(if per {
         CommandKind::StockFitSides { sides }

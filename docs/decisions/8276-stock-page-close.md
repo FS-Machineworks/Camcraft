@@ -1,0 +1,6 @@
+## #8276 - Stock page fixed footer, Close guard and draft sync on close
+
+- **What was decided:** Keep the Stock page's **Apply** button and move it into the fixed footer beside **Close** (`crates/ui/src/egui_app/stock_page/footer.rs`), matching the WCS page footer (#870). Show the `"Stock not applied"` flag in the footer while `stock_ui` differs from the active setup's stock. When **Close** is clicked with unapplied edits, keep the Stock page open with the flag and a **Discard** button instead of closing silently. Sync `stock_ui` back to the document whenever the Stock page closes or switches away (`sync_stock_ui` in `state_sync.rs`), so reopening always shows the document's stock.
+- **Why:** Removing **Apply** and committing every field on Enter/focus loss would break multi-field stock drafting (`Length`/`Width`/`Height`, `Along X`/`Along Y`, `Custom` angles before `Apply` or `Fit to Models`, #5271, #5284) and the existing Stock page tests (`stock_axis`, `stock_fit`, `stock_source_default`). Moving **Apply** to the fixed footer with a pending flag and Close guard prevents silent loss of edits while keeping batching and refusal checks intact.
+- **Considered and dropped:** Auto-committing each field immediately without an **Apply** button.
+- **Cost to change later:** Low; isolated to `stock_page/footer.rs`, `stock_page.rs`, `pages.rs` and `state_sync.rs`.
