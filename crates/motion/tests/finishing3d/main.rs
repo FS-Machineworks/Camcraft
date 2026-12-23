@@ -23,5 +23,6 @@ mod lost_coverage_kind;
 mod refusal_ghost_frames;
 mod run_end_chord;
 mod scallop_ceiling;
+mod scallop_cusp;
 
 mod refused_waterline_entry;
