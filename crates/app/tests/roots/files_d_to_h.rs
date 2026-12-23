@@ -15,6 +15,8 @@ mod f0_deburr_edge_filters;
 mod f0_deburr_links;
 #[path = "../deburr_unreachable.rs"]
 mod f0_deburr_unreachable;
+#[path = "../deep_peck.rs"]
+mod f0_deep_peck;
 #[path = "../default_machine_limits.rs"]
 mod f0_default_machine_limits;
 #[path = "../dirty_flag.rs"]
@@ -83,6 +85,8 @@ mod f0_explain_option;
 mod f0_face_air;
 #[path = "../face_blend.rs"]
 mod f0_face_blend;
+#[path = "../face_finish_beside_stock.rs"]
+mod f0_face_finish_beside_stock;
 #[path = "../face_finish_plane.rs"]
 mod f0_face_finish_plane;
 #[path = "../face_holes.rs"]

@@ -127,9 +127,9 @@ fn wall_arc_push(b: &mut PathBuilder, eng: &Engage, z_top: f64, hop_z: f64, arc:
     let lift = cur.z.max(hop_z);
     b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, lift), None);
     b.push(MoveKind::Rapid, Point3::new(s.x, s.y, lift), None);
-    // #1559: over carried stock the rapid stops at the plunge height
-    // above it; the plunge below feeds the rest.
-    let over = if a.carries_stock(p.top_z) { p.entry_top() + a.plunge_height } else { p.top_z };
+    // The rapid stops at the plunge height above the stock, carried
+    // (#1559) or not (#8279); the plunge below feeds the rest.
+    let over = p.entry_top() + a.plunge_height;
     let air = z_top.max(over).min(lift);
     b.push(MoveKind::Rapid, Point3::new(s.x, s.y, air), None);
     // The axial part of the drop (to the arc's top, under a sweep cap
