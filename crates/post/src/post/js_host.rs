@@ -75,6 +75,14 @@ function writeComment(s) {
   var t = String(s === null || s === undefined ? "" : s);
   writeln("(" + t.replace(/[()]/g, " ").replace(/[\x00-\x1F\x7F]/g, " ") + ")");
 }
+// #8170: the one rule for a comment that a LinuxCNC-based control may
+// run (#594, #4152, #7992): its text opens with one of these words, in
+// any case, with or without spaces between the letters. A post's note()
+// and Explain lead such a text with "- ". Only the words are listed.
+var ACTIVE_COMMENT = new RegExp("^\\s*(" + ["MSG", "DEBUG", "PRINT", "LOGOPEN",
+  "LOGAPPEND", "LOGCLOSE", "LOG", "PROBEOPEN", "PROBECLOSE", "ABORT", "AXIS",
+  "PYRELOAD", "PYRUN", "PY", "RPY"].map(function (w) { return w.split("").join("\\s*"); })
+  .join("|") + ")\\b", "i");
 function writeBlankLine() { _flushLine(); _emitLine(""); }
 function writeOutput(s) { write(s); }
 function message(s) { MESSAGES.push(String(s)); }
