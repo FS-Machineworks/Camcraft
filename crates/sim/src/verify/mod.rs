@@ -237,6 +237,9 @@ pub mod plasma;
 pub mod wire;
 mod posed_steel;
 // #7520: the gouge read of a flat or bull-nose cutter on a leaning move.
+// #8197: the dip of that cutter's rim into the part.
+mod posed_dip;
+mod posed_erode;
 mod posed_gouge;
 mod prior;
 mod prior_bound;
@@ -328,6 +331,8 @@ mod plunge_depth;
 mod thin_stock;
 pub use thin_stock::ThinStock;
 mod upright;
+// The body length an upright ball reaches through (finish envelope, `scan_reach`).
+mod upright_reach;
 mod workholding;
 mod corner_relief;
 
@@ -338,7 +343,7 @@ pub use excess::{band_growth, excess_floor, excess_floor_for, strict_floor, PROM
 pub use first_traverse::{box_top, first_traverse_low, first_traverse_low_swept, swept_top, SweptSteel};
 pub use first_traverse_posed::{first_traverse_low_posed, posed_top, PosedTurn, PosedWork};
 pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, LiveUnjudged};
-pub use nc_rapids::{StockRapidSection, simulate_and_check_rapids};
+pub use nc_rapids::{RapidStockOut, StockRapidSection, simulate_and_check_rapids, simulate_stock_and_spindle};
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
 pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy};

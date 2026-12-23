@@ -99,6 +99,7 @@ mod stock_axis;
 mod stock_material;
 mod stock_face_to_size;
 mod setup_settings_page;
+mod setup_sheet_job_draft; // #6877: the draft ends with its document.
 mod machine_page;
 mod machines_window;
 mod setup_user_machines;
@@ -120,6 +121,7 @@ mod page_layout_fold;
 mod issues_card;
 mod failed_opens_issues;
 mod panel_setups;
+mod panel_setups_close;
 mod machines_pane;
 mod machines_edit;
 mod machines_new_blank_themes;
@@ -150,11 +152,15 @@ mod lathe_view;
 // #1997: the orbit pivot ignores the work envelope; open frames the part.
 mod camera_target;
 mod nav_presets;
+mod nav_wheel;
+mod nav_keys;
 mod structural;
 // #2772 parts 1-2 (PR #3674 item 5): the stated rotation axis group.
 mod rotary_stated_axis;
 // #2827: the Rotary Flow band's Passes tab - axis group, band rows, guide hint.
 mod rotary_flow_page;
+// #8163: every Cusp height hint states the cusp as approximate.
+mod cusp_hints;
 // #7342: Rotary Flow's lean or shift - each disables the other.
 mod rotary_flow_lean_page;
 // #6463: the Rotary Guided page - rows, window, two guides, generate.
@@ -196,6 +202,8 @@ mod page_layout_engrave;
 mod contour_plunge_feed;
 // #4310: the Contour finish sequence and the finish feed override.
 mod contour_finish;
+// #7529: one label for each row of "Tool and cutting data".
+mod row_labels_unique;
 mod operation_seed_parity; // #6882: the page and MCP seed and name a new op alike.
 // #1119: the census of unnamed widgets, run from the layout tests.
 mod name_census;
@@ -213,6 +221,8 @@ mod tool_library_frame;
 mod tool_library_rename;
 // #4506: Duplicate guards the holder, body and stack drafts.
 mod tool_library_drafts_4506;
+// #8275: the footer Apply writes every draft; leaving asks first.
+mod tool_library_unapplied_8275;
 // #3894: the 3D and side preview of the tool library window's editor.
 mod tool_library_preview;
 // #3895: the holder, gauge length and stick-out in the tool library window.
@@ -263,7 +273,7 @@ mod waterjet_recipe;
 mod laser_ribbon;
 mod catalog_filters;
 mod cycle_combo;
-mod holes_break_through;
+mod holes_break_through; mod holes_deep_peck; // #4095
 mod holes_fine_bore; mod holes_spot_to; // #897
 // #2830: the Bore strategy (rings or one helix per hole).
 mod bore_strategy;
@@ -342,6 +352,7 @@ mod setup_rotary_pivot_shots;
 mod setup_trunnion; // #3592: the trunnion-mount rows of a setup's Machine page.
 // #6762 part 2: Rotary Guided's Lead in / Lead out tab - arm, apply, undo.
 mod rotary_guided_lead_page;
+mod rotary_flow_lead_page; // #6762 part 1b: Rotary Flow's Lead in / Lead out tab.
 // #1494: the setup eye (display only).
 mod setup_eye;
 // #155: Pause / Home entries in the operation list.
@@ -428,6 +439,8 @@ mod first_ctrl_click;
 mod setups_declutter;
 // #870: the WCS page's footer and its origin in words.
 mod wcs_footer;
+// #8276: the Stock page's footer and draft reset on close.
+mod stock_footer;
 // #1206: each setup's own Machine and Post pages pick its own mount.
 mod setup_mount_pages;
 // #1515: a pick on one setup never re-mounts another.
@@ -451,6 +464,7 @@ mod menu_shots;
 mod menu_acts;
 // #5232: the kit's application bar, its document tab and quick actions.
 mod app_bar;
+mod app_bar_documents;
 // #1946: native AI chat dock panel, worker, Inbox::channel MCP dispatch, and offline UI tests.
 mod ai_chat;
 // #2011: EDM tool visibility matches selectable machine kinds.
@@ -459,6 +473,8 @@ mod edm_tool_visibility;
 mod highlight_perf;
 // #1517: 2D Pocket drops Adaptive; migrated un-carriable params carry needs_review.
 mod pocket_no_adaptive;
+// #8179: the experimental mark of a V2 path in the status strip and the operation list.
+mod v2_mark;
 // #1864: 2D Contour on DXF sketches layer picker & per-chain overrides UI test.
 mod contour_dxf_sketch;
 // #6907: cancelling any viewport picker clears its pick highlight.
@@ -880,7 +896,7 @@ fn file_ops_round_trip_through_commands() {
         "the reopened document lost Contour1's saved params (status: {})",
         st.status
     );
-    assert!(st.status.starts_with("opened"), "open status: {}", st.status);
+    assert!(st.status.starts_with("project is already open"), "open status: {}", st.status);
     assert_eq!(st.project_path.as_ref(), Some(&path));
     assert_eq!(st.window_title(), saved_title);
     let _ = std::fs::remove_file(&path);
@@ -1068,24 +1084,9 @@ fn status_bar_offers_regenerate_all_when_something_is_stale() {
     );
 }
 
-/// The Contour pane's "Stock to leave" DragValue (on the Passes tab, which
-/// the caller opens). The field-label row pins it - robust to whatever
-/// other numbers the tab grows: the number is the DragValue that
-/// sits directly below its `field()` label (tree nodes are submission order
-/// and the page flows top-down; the role query is DragValues only - the
-/// painted strips carry no a11y marks).
-fn stock_to_leave_rect(h: &Harness<'static, ShellUi>) -> egui::Rect {
-    let lab = h.get_by_label("Stock to leave").rect();
-    h.get_all_by_role(egui::accesskit::Role::SpinButton)
-        .map(|n| n.rect())
-        .filter(|r| (r.center().y - lab.center().y).abs() < 12.0)
-        .min_by(|a, b| a.top().total_cmp(&b.top()))
-        .expect("the Stock to leave field draws its DragValue on its label's row")
-}
-
-fn stock_to_leave_center(h: &Harness<'static, ShellUi>) -> egui::Pos2 {
-    stock_to_leave_rect(h).center()
-}
+// The Stock to leave field finders live in their own file (the 400-line law).
+mod stock_to_leave_find;
+use stock_to_leave_find::{stock_to_leave_center, stock_to_leave_rect};
 
 /// DragValue parity (divergence D5's proof, M-c): the drag path and the
 /// typed path commit the SAME staged field the imgui InputDouble did.
@@ -5418,5 +5419,6 @@ mod kit_prompts;
 mod kit_editor_windows;
 mod kit_windows;
 mod chord_row;
+mod post_picker;
 mod stepdown_row;
 mod holder_tilt_row;
