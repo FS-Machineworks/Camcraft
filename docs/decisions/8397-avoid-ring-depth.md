@@ -19,5 +19,13 @@ standing stock between two cuts. The cell proof counts each cell that it
 cannot prove as standing stock, so an error adds a pass and never depth. A
 refusal in place of the extra passes: the part can be cut safely.
 
+**Saved projects.** A 2D Contour that has a "Do not touch" item takes a
+scoped salt in its stamp (`stamp_salts.rs`). A path that was saved before
+this fix can hold the deep cut, so it reads Stale one time and does not post
+until it is generated again. Each such contour is salted, also one whose
+path does not change: only the full plan shows which piece an item clips.
+Dropped: a new `GENERATOR_OUTPUT_VERSION`, because it makes each saved path
+of each operation Stale.
+
 **Cost to change later.** Low. The rule is in `contour_avoid_stock.rs`, and
 only `push_open_piece` calls it.
