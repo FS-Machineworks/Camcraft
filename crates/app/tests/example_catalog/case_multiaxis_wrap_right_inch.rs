@@ -87,7 +87,8 @@ mod catalog_multiaxis_wrap_right_inch {
     /// Between the groove rims and the bar's ends the skin is a plain
     /// cylinder: axial stations there add facets and no shape. The mesh
     /// keeps the plain skin to six stations: the two ends, the two coarse
-    /// steps and the two rims of the groove.
+    /// steps and the two rims of the groove. Inside the groove it keeps the
+    /// 0.25 mm steps: at least 29 stations, none further apart than a step.
     #[test]
     fn keeps_its_fine_mesh_inside_the_groove() {
         const BAR_RADIUS: f64 = 9.525;
@@ -107,6 +108,10 @@ mod catalog_multiaxis_wrap_right_inch {
         }
         let plain: Vec<f64> = stations.iter().filter(|(_, p)| **p).map(|(x, _)| *x as f64 / 1e3).collect();
         assert!(stations.len() > plain.len() + 4, "the groove is meshed: {stations:?}");
+        let groove: Vec<f64> = stations.iter().filter(|(_, p)| !**p).map(|(x, _)| *x as f64 / 1e3).collect();
+        assert!(groove.len() >= 29, "{} stations in the groove, at least 29: {groove:?}", groove.len());
+        let widest = groove.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max);
+        assert!(widest <= 0.25 + 1e-6, "the groove steps are {widest} mm, at most 0.25: {groove:?}");
         assert!(plain.len() <= 6, "{} stations on the plain skin, at most 6: {plain:?}", plain.len());
     }
 
