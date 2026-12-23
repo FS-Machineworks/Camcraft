@@ -74,7 +74,9 @@ pub(super) fn within_a_cell(s: &Scene, holders: &[String], within: &[Finding], o
     let has_it = |t: &Steel| {
         if holders.is_empty() { carriers::has_top(&t.def) && carriers::under_the_piece(s, t) } else { holders.contains(&t.name) }
     };
-    let named = |t: &Steel| out.iter().any(|f| f.setup == s.setup && f.fixture == t.name);
+    // Only a hold stands in for this hold: a warning on the same steel is one more
+    // doubt, not an answer.
+    let named = |t: &Steel| out.iter().any(|f| f.level == Level::Hold && f.setup == s.setup && f.fixture == t.name);
     let judged = s.tagged.iter().filter(|t| has_it(t) && !named(t));
     let more: Vec<Finding> = judged
         .filter_map(|t| {
