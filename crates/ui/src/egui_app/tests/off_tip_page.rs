@@ -30,6 +30,9 @@ mod off_tip_nc;
 // #8249: before/after screenshots (evidence, ignored).
 #[path = "off_tip_shots.rs"]
 mod off_tip_shots;
+// #8249: the same choice on Rotary Guided.
+#[path = "off_tip_guided.rs"]
+mod off_tip_guided;
 
 const fn v(lead: f64, lag: f64, shift: f64) -> Values {
     Values { lead, lag, shift }

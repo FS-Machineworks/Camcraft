@@ -96,7 +96,7 @@ fn corner(state: &State, k: usize) -> Vec<GeoSel> {
         .collect()
 }
 
-fn painted_texts(h: &Harness<'static, State>) -> Vec<String> {
+pub(super) fn painted_texts(h: &Harness<'static, State>) -> Vec<String> {
     fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
         match shape {
             egui::Shape::Text(t) => out.push(t.galley.text().to_owned()),
@@ -302,58 +302,6 @@ fn a_stated_lead_shows_the_lead_and_lag_rows() {
     h.run();
     h.get_by_role_and_label(Role::Label, "Tool lead angle");
     h.get_by_role_and_label(Role::Label, "Side tilt angle");
-}
-
-/// #8249: the same choice as Rotary Flow's, Tilt held off with its
-/// reason; Shift opens the Lateral shift row and writes nothing.
-#[test]
-fn the_guided_choice_holds_tilt_off_and_shift_opens_its_row() {
-    use super::super::off_tip::{BOTH_LINE, GUIDED_BOTH_LINE, GUIDED_NO_TILT, Method, ROW, SHIFT_LINE};
-    use egui_kittest::kittest::NodeT;
-    let mut h = page(opened_guided());
-    h.run();
-    let shown = |h: &Harness<'static, State>| {
-        h.get_by(|n| n.role() == Role::ComboBox && n.label().as_deref() == Some(ROW)).value().unwrap_or_default()
-    };
-    assert_eq!(shown(&h), "Off");
-    assert!(h.query_by_label_contains(GUIDED_NO_TILT).is_some(), "why Tilt is held off, without a hover");
-    h.get_by(|n| n.role() == Role::ComboBox && n.label().as_deref() == Some(ROW)).click();
-    h.run_steps(2);
-    let tilt = h.get_by_label(Method::Tilt.words());
-    assert!(tilt.accesskit_node().is_disabled(), "Tilt cannot be picked on Rotary Guided");
-    // Its hover says why too (the line under the choice is one copy).
-    let count = |h: &Harness<'static, State>| painted_texts(h).iter().filter(|t| t.contains(GUIDED_NO_TILT)).count();
-    assert_eq!(count(&h), 1, "the line only, before the hover");
-    h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
-    let at = tilt.rect().center();
-    h.hover_at(at);
-    h.run_steps(3);
-    assert_eq!(count(&h), 2, "the disabled Tilt's hover names the reason");
-    h.get_by_label(Method::Shift.words()).click();
-    h.run_steps(3);
-    h.get_by_role_and_label(Role::Label, "Lateral shift");
-    assert!(h.query_by_label_contains(SHIFT_LINE).is_some(), "the shift's line");
-    let OpParams::RotaryGuided { lateral_shift, lead_deg, .. } = &h.state().op_ui.params else { panic!("guided") };
-    assert_eq!((*lateral_shift, *lead_deg), (0.0, 0.0), "the pick writes nothing");
-    // A lead stated by a project shows as Tilt, with the reason and the rows to clear it.
-    let mut state = opened_guided();
-    if let OpParams::RotaryGuided { lead_deg, .. } = &mut state.op_ui.params {
-        *lead_deg = 5.0;
-    }
-    let mut h = page(state);
-    h.run();
-    assert_eq!(shown(&h), Method::Tilt.words());
-    assert!(h.query_by_label_contains(GUIDED_NO_TILT).is_some(), "the reason line");
-    assert!(h.query_by_label("Max tilt").is_none(), "no max tilt on this kind");
-    // Both stated: the line names the one method Guided can keep.
-    let mut state = opened_guided();
-    if let OpParams::RotaryGuided { lead_deg, lateral_shift, .. } = &mut state.op_ui.params {
-        (*lead_deg, *lateral_shift) = (5.0, 1.0);
-    }
-    let mut h = page(state);
-    h.run();
-    assert!(h.query_by_label_contains(GUIDED_BOTH_LINE).is_some(), "Guided's both line");
-    assert!(h.query_by_label_contains(BOTH_LINE).is_none(), "not Flow's");
 }
 
 /// #6463 evidence for the PR body: the properties panel on the Geometry
