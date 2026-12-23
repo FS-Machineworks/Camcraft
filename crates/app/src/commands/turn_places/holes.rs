@@ -144,6 +144,7 @@ pub(super) fn stated(params: &OpParams) -> bool {
 /// key at its next save, so a turn in that version is found again.
 pub(crate) fn follows(world: &World, op: &Operation, notes: &[String]) -> bool {
     setup_align::alignment(world, op.setup.as_deref()).is_some()
+        && crate::sketch_model::source_profiles(world, &op.src).is_empty()
         && super::stores_places(&op.params)
         && !notes.iter().any(|s| s == CHECK || s == REPICK)
 }

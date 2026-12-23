@@ -9,6 +9,9 @@
 | Action point of a Plasma, Laser or Waterjet Profile | Moves with a turn in the plane. A flip is refused, because the stretch would lie on the other side of the point |
 | Probe target, electrode position, typed entry hole, sheet tabs at a position, corner reliefs of one corner, ends of a followed edge, wire tabs and matching points | The turn is refused until the user clears them |
 | Tilted plane | Stays for a turn: each turned setup already refuses a tilted operation |
+| Axial window of a Rotary Guided | A turn or a move is refused until the user clears it: its two stations count along the axis from the work offset, so the operation would cut another stretch of the part |
+| Each place on a DXF profile | Stays at its place on the profile. The profile lies on the stock and does not turn with the part. So the place stands still where the stock does, and it moves where a turn or a move of the part puts the stock at another place. When the stock would have no flat top face, the turn is refused until the user clears the place |
+| A fixed height, and the direction of a pattern | Stay as given. They are numbers of the setup (a height above its work offset, an angle from its X axis), not a point that was picked on the part. A height that reads a face, the part or the stock is resolved again at generation |
 
 **Older projects.** A file does not say how the part lay when a place was given. A list can also name a different hole of the same size after a turn: on a symmetric part, each old place is on a hole, and a check against the model finds nothing. So a save now states `places_follow` for each operation of a turned setup that stores places. An operation without it waits for one review before the post. An older version drops the key at its next save, so a turn that is made there is found again. A part that lies as modelled adds no key and asks nothing.
 

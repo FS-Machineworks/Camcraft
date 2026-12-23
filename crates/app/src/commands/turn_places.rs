@@ -10,7 +10,8 @@ use crate::geometry::{Point3, quat_rotate_point, transform_point};
 use crate::operation::{OpParams, SrcRef};
 use crate::schema::{Location, Operation, OperationMeta};
 use crate::setup_align::{alignment, compose, inverse};
-use crate::{model, setup};
+use crate::sketch_model::source_profiles;
+use crate::{model, setup, sketch};
 
 mod holes;
 pub use holes::{CHECK, REPICK};
@@ -22,11 +23,21 @@ mod tests;
 /// Reading the source setup at Paste would lose any intervening turn.
 #[derive(Clone)]
 pub struct Places {
-    pose: Location,
+    /// `None`: a DXF profile with no face to lie on.
+    pose: Option<Location>,
     holes: holes::Recognised,
 }
 
-fn pose(world: &World, op: &Operation, setup: Option<&str>) -> Location {
+/// Where the source of the operation lies in the setup. A DXF profile rides
+/// the stock and does not turn with the part (the laws of `sketch`).
+fn pose(world: &World, op: &Operation, setup: Option<&str>) -> Option<Location> {
+    match source_profiles(world, &op.src).first() {
+        Some(profile) => sketch::find(world, profile).and_then(|(e, _)| sketch::world_pose(world, &e)),
+        None => Some(part_pose(world, op, setup)),
+    }
+}
+
+fn part_pose(world: &World, op: &Operation, setup: Option<&str>) -> Location {
     let a = alignment(world, setup).unwrap_or_default();
     let name = match &op.src {
         SrcRef::Entity(n) => n,
@@ -61,7 +72,10 @@ impl Places {
     pub fn place(&self, world: &World, name: &str, op: &mut Operation, notes: &mut Vec<String>) -> Result<(), CommandError> {
         let target = pose(world, op, op.setup.as_deref());
         if self.pose != target {
-            carry(name, op, notes, compose(target, inverse(self.pose)), &self.holes)?;
+            let ride = target.zip(self.pose).map(|(to, from)| compose(to, inverse(from))).ok_or(NO_FACE);
+            if let Some(delta) = ridden(op, Some(ride)).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))? {
+                carry(name, op, notes, delta, &self.holes)?;
+            }
         }
         Ok(())
     }
@@ -80,44 +94,74 @@ fn carry(name: &str, op: &mut Operation, notes: &mut Vec<String>, delta: Locatio
     Ok(())
 }
 
+/// How the top face of a stock moves with a change: what a DXF profile on it
+/// does. An error when the stock has no such face before or after.
+pub(super) type Ride = Result<Location, &'static str>;
+
+/// The [`Ride`] from the face before to the face after.
+pub(super) fn ride(before: Result<Location, &'static str>, after: Result<Location, &'static str>) -> Ride {
+    Ok(compose(after?, inverse(before?)))
+}
+
+const NO_FACE: &str = "clear its places before this move: the stock has no flat top face for its DXF profile";
+
+fn ridden(op: &Operation, ride: Option<Ride>) -> Result<Option<Location>, &'static str> {
+    match ride {
+        Some(Err(_)) if stores_places(&op.params) => Err(NO_FACE),
+        Some(Err(_)) | None => Ok(None),
+        Some(Ok(delta)) => Ok(Some(delta)),
+    }
+}
+
 /// Only operations whose values change occupy space in undo history.
 pub(super) struct Changes(Vec<(String, State, State)>);
 #[derive(PartialEq)]
 struct State(Operation, OperationMeta);
 
 impl Changes {
-    pub(super) fn setup(world: &World, name: &str, old: Option<Location>, new: Option<Location>) -> Result<Self, CommandError> {
+    pub(super) fn setup(world: &World, name: &str, old: Option<Location>, new: Option<Location>, profile: Option<Ride>) -> Result<Self, CommandError> {
         let delta = compose(new.unwrap_or_default(), inverse(old.unwrap_or_default()));
         Self::collect(world, |op| {
             // Indexed planes are defined only on the part as modelled.
             // setup_align::generation_problem refuses them under *any*
             // alignment. Keep their document coordinates for the return
             // to As modelled. MoveModel, below, moves the document itself.
-            (op.params.tilt().is_none() && setup::belongs(world, op.setup.as_deref(), name)).then_some(delta)
+            if op.params.tilt().is_some() || !setup::belongs(world, op.setup.as_deref(), name) {
+                return Ok(None);
+            }
+            // A DXF profile does not turn with the part. It lies on the
+            // stock, and a turn can put the stock at another place.
+            if source_profiles(world, &op.src).is_empty() { Ok(Some(delta)) } else { ridden(op, profile) }
         }, false)
     }
 
-    pub(super) fn model(world: &World, name: &str, old: Location, new: Location, stock_moves: impl Fn(&str) -> bool) -> Result<Self, CommandError> {
+    pub(super) fn model(world: &World, name: &str, old: Location, new: Location, ride: impl Fn(&str) -> Option<Ride>) -> Result<Self, CommandError> {
         if new == old {
             return Ok(Self(Vec::new()));
         }
         let delta = compose(new, inverse(old));
+        let stock_moves = |n: &str| ride(n).is_some();
         Self::collect(world, |op| {
+            // A profile goes where its stock goes. A square stock that is
+            // fitted again moves with no turn, so read its own face.
+            if !source_profiles(world, &op.src).is_empty() {
+                return ridden(op, ride(&setup::stock_entity_name(world, op.setup.as_deref())));
+            }
             let follows = match &op.src {
                 SrcRef::Entity(n) => n == name || stock_moves(n),
                 SrcRef::Stock => stock_moves(&setup::stock_entity_name(world, op.setup.as_deref())),
                 SrcRef::Selection(items) => items.iter().any(|i| i.entity == name || stock_moves(&i.entity)),
             };
             let a = alignment(world, op.setup.as_deref()).unwrap_or_default();
-            follows.then(|| compose(a, compose(delta, inverse(a))))
+            Ok(follows.then(|| compose(a, compose(delta, inverse(a)))))
         }, true)
     }
 
-    fn collect(world: &World, change: impl Fn(&Operation) -> Option<Location>, single_move: bool) -> Result<Self, CommandError> {
+    fn collect(world: &World, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, single_move: bool) -> Result<Self, CommandError> {
         let mut edits = Vec::new();
         for (name, e) in setup::operation_order(world) {
             let Some(op) = model::operation_of(world, &e) else { continue };
-            let Some(delta) = change(&op) else { continue };
+            let Some(delta) = change(&op).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))? else { continue };
             let found = holes::Recognised::of(world, &op);
             let meta = model::operation_meta_of(world, &e);
             let mut next = State(op.clone(), meta.clone());
@@ -126,6 +170,7 @@ impl Changes {
             if prev != next {
                 if single_move && let SrcRef::Selection(items) = &prev.0.src
                     && items.windows(2).any(|pair| pair[0].entity != pair[1].entity)
+                    && source_profiles(world, &prev.0.src).is_empty()
                 {
                     return Err(CommandError::Invalid(format!("{name}: these places belong to more than one part")));
                 }
@@ -150,7 +195,8 @@ impl Changes {
 
 /// Whether the operation holds a coordinate of the setup frame: a turn in
 /// the plane changes it, or is refused. A tilted plane is not one here: any
-/// turned setup refuses it at generation.
+/// turned setup refuses it at generation. The places on a DXF profile are
+/// asked before this (`holes::follows`): no alignment moves them.
 fn stores_places(params: &OpParams) -> bool {
     let quarter = Location { pos: Point3::new(1.0, 2.0, 3.0), rot: [0.0, 0.0, 0.5_f64.sqrt(), 0.5_f64.sqrt()] };
     let mut moved = params.clone();
@@ -210,6 +256,8 @@ fn carry_points(params: &mut OpParams, delta: Location) -> Result<(), &'static s
             }
         }
         OpParams::Probe { .. } => return Err("the probe target and direction need setting again before this move"),
+        // Two stations along the rotation axis, read from the work offset.
+        OpParams::RotaryGuided { axial_window: Some(_), .. } => return Err("clear the axial window before this move, and set it again after"),
         OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_) => return Err("the electrode position cannot follow this move"),
         OpParams::Trace { edge: Some(e), .. } if e.keep.is_some() => return Err("clear the picked ends of the edge before this move"),
         OpParams::Pocket { corner_relief, .. } | OpParams::Offset2D { corner_relief, .. }

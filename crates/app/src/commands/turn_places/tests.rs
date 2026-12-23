@@ -314,3 +314,20 @@ fn sheet_action_points_follow_a_turn_and_refuse_a_flip() {
         check(actions(&mut p)[0].at, 8.0, 2.0);
     }
 }
+
+/// #8412: the axial window of a Rotary Guided is two stations along the axis,
+/// read from the work offset: a turn or a move would cut another stretch.
+#[test]
+fn an_axial_window_needs_setting_again_and_the_whole_length_does_not() {
+    let shift = Location { pos: Point3::new(5.0, 0.0, 0.0), ..Default::default() };
+    for delta in [shift, quarter(), turn([0.0, 0.0, 180.0])] {
+        let mut p = seed_params(OpType::RotaryGuided.ordinal());
+        carry_points(&mut p, delta).expect("the whole length has no station");
+        assert!(!super::stores_places(&p));
+        let OpParams::RotaryGuided { axial_window, .. } = &mut p else { panic!("Rotary Guided") };
+        *axial_window = Some([2.0, 12.0]);
+        let why = carry_points(&mut p, delta).expect_err("the window");
+        assert!(why.contains("axial window"), "{why}");
+        assert!(super::stores_places(&p), "an older turned project waits for a review");
+    }
+}
