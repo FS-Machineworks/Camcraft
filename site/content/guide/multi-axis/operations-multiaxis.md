@@ -927,10 +927,10 @@ are joined again, so the pass stays one long move. A bull-nose tool whose
 flute length is shorter than its corner radius is refused by name: the
 check cannot read the corner of such a tool on a pass that turns.
 
-> A program with a flat end mill or a bull-nose tool **cannot post yet**. The check finds a
-> gouge of the real cutter, but it does not measure the stock that the
-> cutter leaves, so the post is refused. Use a ball-nose tool for a part
-> that you want to cut.
+> A program with a flat end mill or a bull-nose tool **cannot post
+> yet**. The check finds a gouge of the real cutter, but it does not
+> measure the stock that the cutter leaves, so the post is refused. Use a
+> ball-nose tool for a part that you want to cut.
 
 With a flat end mill or a bull-nose tool, the operation refuses by name:
 

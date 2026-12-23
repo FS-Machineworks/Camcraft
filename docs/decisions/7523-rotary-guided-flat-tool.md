@@ -147,8 +147,9 @@
      name, never a pass. The rim gap of a held leaning flat end (#8197)
      is a separate limit: it touches a bull nose only when its corner is
      smaller than the dip (#8197's table: corner 0.2 and 1.0 read
-     exactly at 1.000 x tol), and the flat end mill on this kind is not
-     changed by #8210.
+     exactly at 1.000 x tol; a corner of 0.02 reads clean up to 1.25 x tol
+     on a held lean, the flat end mill, already on main, up to 1.41 x),
+     and the flat end mill on this kind is not changed by #8210.
 
 8. **The seat's words.** The seat names Rotary Parallel in its own
    refusals (a constant of slice 1's module). This slice does not change

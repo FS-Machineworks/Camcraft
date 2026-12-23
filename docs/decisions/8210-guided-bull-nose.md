@@ -29,6 +29,11 @@
      the post, and more than 100 of its feeds turn;
    - the same program against the bar with its flats raised by 1.5 x the
      allowance reads a `Gouge` at a feed whose pose turns;
+   - a flush-flute bull nose (flute == corner) on the twisted bar is
+     judged on its real shape (pins #8190's `cr <= top`);
+   - the bull nose meets the flat end mill's refusals by name (stock to
+     leave, stepdown, lateral shift, pass lead, Do not touch) and the
+     post hold;
    - a bull nose with its flute at half its corner radius is refused by
      name through the app; the door's unit test pins the flute shorter
      than, equal to and longer than the corner.
@@ -43,7 +48,10 @@
 
 **Not in this part.** Rotary Flow's known limit (#8210 part 2) follows
 #8119 and is not touched. The held flat-end rim dip (#8197) is a separate
-limit; the flat end mill on Rotary Guided is unchanged.
+limit; the flat end mill on Rotary Guided is unchanged. For a small
+corner the gap is of the same kind as the flat end mill's: #8197's row
+reads a bull with corner 0.02 clean up to 1.25 x tol on a held lean, the
+flat end mill (already on main) up to 1.41 x.
 
 **Cost to change later.** Small: one tool kind in a door list and one
 guard in the generator door.
