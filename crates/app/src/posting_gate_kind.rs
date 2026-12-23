@@ -226,13 +226,15 @@ pub enum PostWarningKind {
     YawBake,
     /// #8143: a feed and posted speed over the chip table, up to twice its limit.
     ChipLoad,
+    /// #8305: the seat of a fixture that nobody could judge.
+    FixtureSeat,
     /// #7223: a tool or holder clears a fixture by less than the warning threshold.
     FixtureClearance,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 5] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::FixtureClearance];
+    pub const ALL: [Self; 6] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::FixtureSeat, Self::FixtureClearance];
 
     /// The stable name that a client reads (`kind`).
     #[must_use]
@@ -242,6 +244,7 @@ impl PostWarningKind {
             Self::ExampleCondition => "example_condition",
             Self::YawBake => "yaw_bake",
             Self::ChipLoad => "chip_load",
+            Self::FixtureSeat => "fixture_seat_not_checked",
             Self::FixtureClearance => "fixture_clearance",
         }
     }
@@ -249,13 +252,15 @@ impl PostWarningKind {
 
 /// The non-blocking warnings of one written file and the kind of each, in
 /// the order that every post reports them: the post that differs from the
-/// machine's, the EXAMPLE condition rows, the baked yaw of each setup, and
-/// any fixture clearance below threshold.
+/// machine's, the EXAMPLE condition rows, the baked yaw of each setup, the
+/// chip load pairs (#8143), the seats that were not checked (#8305), and any
+/// fixture clearance below threshold (#7223).
 pub(super) fn posted_warnings(
     mismatch: Option<String>,
     notices: Vec<String>,
     bake: Vec<String>,
     chip: Vec<String>,
+    seat: Vec<String>,
     clearance: Vec<String>,
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
@@ -264,6 +269,7 @@ pub(super) fn posted_warnings(
         (PostWarningKind::ExampleCondition, notices),
         (PostWarningKind::YawBake, bake),
         (PostWarningKind::ChipLoad, chip),
+        (PostWarningKind::FixtureSeat, seat),
         (PostWarningKind::FixtureClearance, clearance),
     ];
     for (kind, texts) in parts {
