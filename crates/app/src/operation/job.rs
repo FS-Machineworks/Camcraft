@@ -662,12 +662,6 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
 }
 
 impl GenJob {
-    /// #8085: the short-way fact this job's warnings and link re-judge read.
-    #[cfg(test)]
-    pub(crate) fn a_turn_short(&self) -> bool {
-        self.rotary_axis.1
-    }
-
     /// #3035: cut the staged rest grid into `prior`. `run_job` calls it
     /// first, so the stock simulation runs on the job's own thread; an
     /// error stays stored for the arm that reads the grid.
