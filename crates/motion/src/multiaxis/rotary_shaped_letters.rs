@@ -12,18 +12,27 @@
 //! a flat tool does.
 //!
 //! So a turn whose arc passes the pole is cut there into up to three
-//! moves: the arc up to a pose a picometre short of the pole on the first
-//! side, a move that does not travel and turns by two picometres across
-//! it (its `B` flips where `cos A` is 1e-12, so the letters turn
-//! nothing), and the arc on from the far side. The tip and the pose are
+//! moves: the arc up to a pose 1e-8 rad short of the pole on the first
+//! side, a move that does not travel and turns by 2e-8 rad across it (its
+//! `B` flips where `cos A` is 1e-8 and `A` reads the pole exactly, so the
+//! letters turn nothing), and the arc on from the far side. The tip and the pose are
 //! cut at the same share of the move, so the pieces are the proved
 //! motion itself (tip on the same line, pose on the same circle, to
 //! 1e-12 rad) and no proof is repeated.
 //!
+//! Why 1e-8 rad and not less: a cut pose much nearer the pole has `x`
+//! and `z` near the float noise of the move's ends, so `atan2` reads its
+//! `B` off by thousandths of a degree whenever the ends' `B` is not
+//! exactly 0 or 180 (a bar tilted about Y), and the pieces' letters walk
+//! off the circle by a few 1e-7 rad (at 1e-12 rad on most such turns; at
+//! 1e-9 rad still on the longest, 160 degrees and more on a bar tilted
+//! 20 degrees). At 1e-8 rad `A` still reads the pole exactly, so the
+//! letters' own error beside it is at most 1e-8 rad.
+//!
 //! Every other move is left as it stands: a turn that does not pass the
 //! pole, and a turn through the pole whose pieces would still leave the
-//! circle (a rotary line that is not square to Y). Neither is refused:
-//! this law only takes a stray away, it never adds one.
+//! circle (a `-0` pose component that reads `B = -180`). Neither is
+//! refused: this law only takes a stray away, it never adds one.
 //!
 //! Provenance: the letter convention is this codebase's
 //! ([`crate::cl::axis_to_angles`]); the pole split is our own. No vendor
@@ -45,8 +54,10 @@ const ON_CIRCLE: f64 = 1e-7;
 /// A pole stands on the arc when the arc's angle through it is longer
 /// than the arc by this much or less, rad.
 const ON_POLE: f64 = 1e-9;
-/// How far short of the pole the arc stops on each side, rad.
-const SHORT: f64 = 1e-12;
+/// How far short of the pole the arc stops on each side, rad: far
+/// enough that `atan2` reads the cut pose's `B` to float precision (see
+/// the module doc), near enough that the letters there turn nothing.
+const SHORT: f64 = 1e-8;
 /// The points of a turn its letters are compared at.
 const PROBES: usize = 16;
 /// The poles of the letters: the axis along +Y and along -Y.

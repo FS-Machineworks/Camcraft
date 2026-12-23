@@ -3,8 +3,8 @@
 **What was decided.** Option 1 of the issue. After the seat of a flat or
 bull-nose Rotary Parallel program (`rotary_parallel_shaped`), each move
 whose pose turns through the letters' pole (the tool axis along +Y or -Y)
-is cut at the pole into up to three moves: the arc up to a pose 1e-12 rad
-short of the pole, a turn in place of 2e-12 rad across it, and the arc on.
+is cut at the pole into up to three moves: the arc up to a pose 1e-8 rad
+short of the pole, a turn in place of 2e-8 rad across it, and the arc on.
 The tip and the pose are cut at the same share of the move, so the pieces
 are the proved motion (the tip on the same line, the pose on the same great
 circle). The law is #8119's `walk_letters`, moved to a module that any
@@ -20,11 +20,25 @@ their letters up to 0.036 rad off the circle (the red pin
 `no_move_walks_its_letters_off_the_circle_the_seat_proved`, red on main).
 After the split, every move of those programs stays within 1e-7 rad.
 
+**Why 1e-8 rad short of the pole.** Much nearer than that, the cut pose's
+`x` and `z` sit near the float noise of the move's ends, so `atan2` reads
+its `B` off by about 0.002 degrees whenever the ends' `B` is not exactly 0
+or 180 (a bar tilted about Y, whose rotary line is still square to Y). The
+pieces' letters then walk 2e-7 to 4e-7 rad off the circle, past the 1e-7
+bound, and the law would leave the turn whole. A first draft stopped
+1e-12 rad short and was left whole on such bars for this reason (float
+precision at the pole, not the axis). In the law's own scan of turns
+about a bar tilted 0 to 45 degrees about Y (7 tilts, 17 turns of 15 to
+170 degrees), 1e-12 cut 57 of 119, 1e-9 cut 116 (the three left whole
+turn 160 degrees or more on a bar tilted 20 or 45 degrees), and 1e-8 cut
+all 119. At 1e-8 the `A` letter still reads the pole exactly, so the
+letters' error there is at most 1e-8 rad, under the 1e-7 bound.
+
 **One difference from #8119's law.** #8119 refuses by name a turn whose
 letters leave the circle with no pole on it (the `B` wrap at 180 degrees,
 met by a part turned about Y). Here such a move, and a turn through the
-pole whose pieces would still leave the circle (a rotary line not square to
-Y), is left as it stands, as on main. Rotary Parallel takes its axis from
+pole whose pieces would still leave the circle (a `-0` pose component that
+reads `B = -180`), is left as it stands, as on main. Rotary Parallel takes its axis from
 the model or the machine, so a refusal there would refuse programs that
 main generates and verifies today; this change only takes a stray away and
 never adds a refusal. The wrap is #8085's verifier law (`short_letters`).
