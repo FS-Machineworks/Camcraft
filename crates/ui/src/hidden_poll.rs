@@ -12,6 +12,8 @@
 
 use std::time::Duration;
 
+use camcraft_app::clock::Instant;
+
 use crate::state::State;
 
 /// The hidden window's poll interval: the frame timer's import interval

@@ -7,6 +7,8 @@
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
+use camcraft_app::clock::Instant;
+
 thread_local! {
     /// True while [`record`] runs on this thread.
     static ON: Cell<bool> = const { Cell::new(false) };
