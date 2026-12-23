@@ -39,6 +39,9 @@ pub(super) fn panels(rows: &mut Rows, state: &State) -> Vec<Item> {
             ViewRow::Viewport => {
                 out.push(rows.item(&label, Act::Nothing).checked(true).off_because(Some("The 3D viewport is always open".to_owned())));
             }
+            // #853 Part 2: the Language row lives on the ribbon's View door
+            // and in Settings > Appearance, not in the Panels submenu.
+            ViewRow::Language => {}
             ViewRow::Panel(p) => out.push(rows.item(&label, Act::Layout(LayoutRequest::Toggle(p))).checked(state.panels_open.get(p))),
             ViewRow::Setups => {
                 out.push(Item::sep());

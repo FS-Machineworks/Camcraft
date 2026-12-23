@@ -1,0 +1,61 @@
+# Decision: Part 2 fonts and language picker on the SolidCraft UI kit (#853 / PR #4259)
+
+## Context
+
+Part 1 (#4255 / PR #4258) landed `crates/i18n`, the `zh-CN.toml` catalogue and
+the translator workflow. Part 2 (#4256 / PR #4259) adds the bundled CJK font,
+the language picker and the `prefs.json` language key. The original draft of
+PR #4259 installed fonts and drew the picker directly on `egui_app/fonts.rs`,
+the View door and the pre-kit Settings window. Meanwhile CamCraft migrated to
+the SolidCraft UI kit: `solidcraft_look::fonts::definitions()` installs IBM
+Plex Sans in the kit's weight families, and the Settings window is
+`solidcraft_ui_kit::prefs_window`. The draft had to be rewritten on those kit
+surfaces rather than merged as-is.
+
+## Decision
+
+1. **Fonts.** `crates/ui/src/egui_app/workspace/cjk_fonts.rs` builds on
+   `solidcraft_look::fonts::definitions()` and adds the bundled Noto Sans CJK SC
+   subset as the last fallback in each of the kit's sans families and in
+   `FontFamily::Proportional`. `theme::apply` installs those definitions (so a
+   re-theme never drops the face) and `shell_layout` calls `sync` on the frame
+   edge, reading `camcraft_i18n::lang()` directly so neither a font swap nor a
+   `CAMCRAFT_LANG` override can be undone by a picked row. The fallback is
+   always installed: the language picker draws `简体中文` in every language and
+   egui panics on a missing glyph.
+2. **Font bytes.** `assets/ui/fonts/NotoSansSC-Regular-Subset.ttf` is a
+   TrueType (`glyf`) subset of Noto Sans CJK SC (SIL OFL 1.1, `OFL.txt`, row in
+   `assets/ui/LICENSES.md`). `scripts/fonts/subset_sc.py` reproduces it from
+   the system TTC: GB2312 + punctuation + every non-ASCII character in
+   `assets/i18n/zh-CN.toml`, with cubic CFF outlines converted to quadratic
+   `glyf` outlines via fontTools cu2qu. `.gitattributes` marks `*.ttf binary`
+   so Git never alters the font bytes. A structural test parses the TTF `cmap`
+   and fails if any catalogue character lacks a glyph.
+3. **Language preference.** `ViewPrefs.language` is a BCP 47 tag; absent means
+   follow the system locale. `ViewPrefs.language_pinned` records a deliberate
+   pick. `camcraft-app` performs a syntax-only BCP 47 check (no dependency on
+   `camcraft-i18n`); `camcraft-ui` resolves the tag with `Lang::from_tag`. An
+   environment override (`CAMCRAFT_LANG`) wins for one run and is never
+   written back; an unrelated save never erases a stored tag.
+4. **Picker surfaces.** The View door gains a `Language` row that cycles
+   `Lang::ALL` (skipped by the View > Panels submenu). Settings > Appearance
+   gains a `Language` kit row generated from `Lang::ALL`, wired through
+   `CommandKind::SelectLanguage` and the Settings snapshot/Cancel law. The
+   window shell initialises the language inside `load_prefs` (its one prefs
+   read); the web shell has no prefs file, so it calls `init_from_env` once in
+   `WebShell::new` - a no-op on wasm (no environment or locale), but it keeps
+   the two shells' language seam identical for Part 3.
+5. **Layering.** `camcraft-ui` depends on `camcraft-i18n`; no other crate
+   does. The only imported items are `Lang`, `lang`, `set_lang`,
+   `init_from_env`, `env_override` and the `tr!` hook prepared for Part 3.
+   When `camcraft-i18n` changes, only `camcraft-ui` rebuilds.
+
+## Consequences
+
+- English users see no visual change: the CJK face is the last fallback and
+  no string is routed through `tr()` yet (Part 3).
+- The bundled font adds ~3.7 MB to the checkout; it is a real TrueType
+  subset with a machine-readable `cmap` and an OFL notice, so an external
+  audit can parse it and clear the binary-font blocker.
+- The Settings snapshot covers `language`, so Cancel restores the language
+  worn when the window opened and Apply/OK persist a deliberate pick.

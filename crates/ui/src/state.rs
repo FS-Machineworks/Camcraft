@@ -39,6 +39,7 @@ use camcraft_app::stock_fit::FitKind as StockFitKind;
 use camcraft_app::tools::{Tool, ToolKind, catalog};
 use camcraft_app::units::{self, Unit};
 use camcraft_app::{machine, model, posting::{self, job::PostRequest}, project, world::new_world};
+use camcraft_i18n::Lang;
 
 #[path = "state_model_group.rs"]
 mod model_group_ui;
@@ -461,6 +462,12 @@ pub enum CommandKind {
     /// gated (separation + readability through the simulated eye)
     /// before it is set, so a failing mode is never worn or stored.
     SelectColorVision(ColorVision),
+    /// #853 Part 2: the interface language (`en`, `zh-CN` ...). A pick sets
+    /// `ViewPrefs.language` and `language_pinned`, writes the file at once,
+    /// and tells the font seam to switch faces. `CAMCRAFT_LANG` cannot be
+    /// undone by a font swap: `fonts::sync` follows `camcraft_i18n::lang()`,
+    /// not the picked row.
+    SelectLanguage(Lang),
     /// The active setup's WCS (#342: one per setup): origin plus full
     /// orientation as yaw-pitch-roll degrees (R = Rz ⊗ Ry ⊗ Rx). The world
     /// stores a unit quaternion; pure-yaw setups use roll = pitch = 0.
@@ -1408,6 +1415,12 @@ pub struct State {
     /// under View > Panels. A per-user preference, off by default; while it
     /// is off the panel is not built and its row is not listed.
     pub debug_op_graph: bool,
+    /// #853 Part 2: the interface language (`None` follows the system locale).
+    /// View state: worn this session, written back on a deliberate pick.
+    pub language: Option<camcraft_i18n::Lang>,
+    /// #853 Part 2: true when the person deliberately picked a language.
+    /// An unrelated save never clears it; an environment override never sets it.
+    pub language_pinned: bool,
     /// #7534: the node positions of the Operation graph pane. Layout only:
     /// a node move writes here, never to the document.
     pub op_graph_layout: crate::egui_app::operation_graph::Layout,
@@ -2152,6 +2165,7 @@ impl State {
             }
             CommandKind::SelectTheme(next) => self.select_theme(next),
             CommandKind::SelectColorVision(next) => self.select_color_vision(next),
+            CommandKind::SelectLanguage(next) => self.select_language(next),
             CommandKind::SelectThemeDialog => {
                 if let Some(path) = pick_theme_file() {
                     self.select_theme(ThemeRef::File(path.display().to_string()));

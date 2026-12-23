@@ -26,7 +26,11 @@ pub fn apply(ctx: &egui::Context) {
     // weight families, Plex Mono, egui's faces behind them and Hack last
     // for the symbols they lack (U+2192 of the stitched-ring and post trace
     // labels, #4626) - and its semibold headings.
-    solidcraft_look::fonts::install(ctx);
+    // #853 Part 2: install the kit's base definitions with the bundled CJK
+    // fallback appended, so a re-theme never drops the translated face.
+    // `set_fonts` alone does not read `ctx.fonts()`, so a bare Context in a
+    // unit test stays valid too.
+    ctx.set_fonts(super::workspace::cjk_fonts::install_for(camcraft_i18n::lang()));
     // SolidCraft's type sizes for egui's text styles: body and buttons at
     // its body size, small at its small size, headings at its heading size.
     let t = solidcraft_theme::Tokens::get();

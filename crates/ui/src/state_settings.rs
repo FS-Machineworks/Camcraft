@@ -50,6 +50,8 @@ pub struct SettingValues {
     mouse_mapping: Option<String>,
     /// #7558: the wheel and zoom settings.
     wheel: camcraft_app::prefs::WheelPrefs,
+    /// #853 Part 2: the interface language (`None` follows the system locale).
+    language: Option<camcraft_i18n::Lang>,
     /// The held cadmpeg path change (`None`: the file's path stands).
     cadmpeg: Option<Option<String>>,
 }
@@ -226,6 +228,7 @@ impl State {
             regenerate_linked: self.regenerate_linked,
             debug_v2_paths: self.debug_v2_paths,
             debug_op_graph: self.debug_op_graph,
+            language: self.language,
             viewport_toolbar: self.viewport_toolbar.clone(),
             mouse_mapping: self.mouse_mapping.clone(),
             wheel: self.wheel.clone(),
@@ -274,7 +277,7 @@ impl State {
                 v.debug_v2_paths,
                 v.debug_op_graph,
             );
-            (flags, v.viewport_toolbar.clone(), v.mouse_mapping.clone(), v.wheel.clone())
+            (flags, v.viewport_toolbar.clone(), v.mouse_mapping.clone(), v.wheel.clone(), v.language)
         };
         let (view_changed, prefs_changed) = (view(&now) != view(s), prefs(&now) != prefs(s));
         self.ui_scale = s.ui_scale;
@@ -297,6 +300,10 @@ impl State {
         self.viewport_toolbar.clone_from(&s.viewport_toolbar);
         self.mouse_mapping.clone_from(&s.mouse_mapping);
         self.wheel.clone_from(&s.wheel);
+        self.language = s.language;
+        if let Some(l) = self.language {
+            camcraft_i18n::set_lang(l);
+        }
         self.prefs_hold.cadmpeg.clone_from(&s.cadmpeg);
         self.restore_cadmpeg_file(snapshot);
         if prefs_changed {

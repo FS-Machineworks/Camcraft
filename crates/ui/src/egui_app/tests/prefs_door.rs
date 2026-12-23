@@ -207,3 +207,60 @@ fn a_pick_keeps_the_external_mcp_servers() {
     let written = std::fs::read_to_string(&store).expect("read back");
     assert!(written.contains(&block), "the stated list is kept byte for byte:\n{written}");
 }
+
+/// #853 Part 2: a language pick is written to `prefs.json`, survives a
+/// restart, and is not on the undo history.
+#[test]
+fn a_language_pick_is_written_and_survives_a_restart() {
+    let store = temp_dir("language").join(FILE_NAME);
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    run(&mut state, CommandKind::SelectLanguage(camcraft_i18n::Lang::ZhCn));
+    assert_eq!(camcraft_i18n::lang(), camcraft_i18n::Lang::ZhCn);
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.language.as_deref(), Some("zh-CN"), "the pick is written");
+    assert!(saved.language_pinned);
+    assert!(!state.history.is_dirty(), "a preference is not an unsaved change");
+
+    // Restore the source language before reading the file again: the test
+    // must not pass on a stale thread-local, nor pollute later tests.
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+    let mut restarted = State::new();
+    restarted.load_prefs_from(store);
+    assert_eq!(restarted.language, Some(camcraft_i18n::Lang::ZhCn), "the tag survives a restart");
+    assert_eq!(camcraft_i18n::lang(), camcraft_i18n::Lang::ZhCn, "the stored tag is worn on load");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+}
+
+/// #853 Part 2: an unrelated save keeps the stored language.
+#[test]
+fn an_unrelated_save_keeps_the_stored_language() {
+    let store = temp_dir("language-keep").join(FILE_NAME);
+    let stated = prefs::ViewPrefs { language: Some("zh-CN".into()), language_pinned: true, ..prefs::ViewPrefs::default() };
+    prefs::save(&store, &stated).expect("a file with the tag");
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    run(&mut state, CommandKind::SelectTheme(light()));
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.theme, light(), "the pick is written");
+    assert_eq!(saved.language.as_deref(), Some("zh-CN"), "the tag is still there");
+}
+
+/// #853 Part 2: an environment override wins over the stored preference and
+/// is never written back into `prefs.json`.
+#[test]
+fn an_environment_override_does_not_erase_a_stored_language() {
+    let store = temp_dir("language-env").join(FILE_NAME);
+    let stated = prefs::ViewPrefs { language: Some("zh-CN".into()), language_pinned: true, ..prefs::ViewPrefs::default() };
+    prefs::save(&store, &stated).expect("a file with the tag");
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    // Pose the override without mutating the process environment: `init_from_reader`
+    // is the pure seam over `CAMCRAFT_LANG`.
+    let desired = camcraft_i18n::Lang::En;
+    camcraft_i18n::set_lang(desired);
+    run(&mut state, CommandKind::SelectTheme(light()));
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.language.as_deref(), Some("zh-CN"), "the stored tag is untouched");
+    assert_eq!(saved.theme, light(), "the unrelated pick lands");
+}

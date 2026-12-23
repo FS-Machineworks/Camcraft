@@ -95,6 +95,10 @@ pub(crate) fn shell_layout(
     // clone and an equality test; the parse and the style swap happen
     // only on the change edge, before `current()` is read below.
     state.sync_theme(ui.ctx());
+    // #853 Part 2: the CJK face follows `camcraft_i18n::lang()` on the frame
+    // edge, so a re-theme or a `CAMCRAFT_LANG` override is never undone by a
+    // font swap.
+    super::workspace::cjk_fonts::sync(ui.ctx());
     // #5268: the kit's widget registry holds one frame (no growth).
     super::layout::kit_frame_start();
     // Ephemeral hover clears every frame before anything recomputes it (the
