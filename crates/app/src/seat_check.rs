@@ -51,6 +51,8 @@ use crate::{fixture, model, setup};
 
 #[path = "seat_check_carriers.rs"]
 mod carriers;
+#[path = "seat_check_judged.rs"]
+mod judged;
 #[path = "seat_check_other.rs"]
 mod other;
 #[path = "seat_check_seen.rs"]
@@ -299,7 +301,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
             return;
         }
     };
-    let scene = Scene { held, all, tagged, setup: name, word };
+    let mut scene = Scene { held, all, tagged, setup: name, word };
     if scene.held.pieces > 1
         && let Some(s) = scene.tagged.iter().find(|s| has_seat(&s.def))
     {
@@ -311,33 +313,14 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
             ),
         ));
     }
-    // What can hold the piece besides a vise: a chuck, or a mod vise under it.
-    let chuck_of = |t: &Steel| t.def.accessory.clone().filter(crate::accessory::chuck::is_chuck);
-    let mod_vise = |t: &Steel| {
-        let blocks = |o: &Steel| o.def.mod_jaw.is_some() && o.def.plate.mount.as_ref().is_some_and(|m| m.plate == t.name);
-        t.def.plate.plate.is_some() && scene.tagged.iter().any(blocks) && carriers::under_the_piece(&scene, t)
-    };
-    let gripped = scene.tagged.iter().any(|t| chuck_of(t).is_some() || mod_vise(t));
-    let laid = scene.tagged.iter().any(|t| carriers::carry(&t.def) != carriers::Carry::Never && carriers::under_the_piece(&scene, t));
-    let (vises, mut holders) = vise_seat::judge_all(&scene, gripped || laid);
-    out.extend(vises);
-    for t in &scene.tagged {
-        if let Some(a) = chuck_of(t) {
-            out.extend(other::chuck(&scene, t, &a));
-            holders.push(t);
-        } else if let Some(plate) = t.def.plate.plate.as_ref().filter(|_| mod_vise(t)) {
-            out.extend(other::mod_vise(&scene, t, plate));
-            holders.push(t);
-        }
-    }
-    out.extend(carriers::judge(&scene, &holders));
-    out.extend(carriers::stack(&scene));
+    let holders = judged::steel(&scene, out);
     if !scene.held.exact() {
-        // A height cannot be confirmed over a face that is read to a cell.
-        out.iter_mut().filter(|f| f.setup == scene.setup && f.level == Level::Hold).for_each(|f| f.hang = None);
+        // The same questions at the usual contact: what differs within the cell.
+        scene.held.tol = TOL;
+        let mut within = Vec::new();
+        judged::steel(&scene, &mut within);
+        seen::within_a_cell(&scene, &holders, &within, out);
     }
-    let more = seen::within_a_cell(&scene, &holders, out);
-    out.extend(more);
 }
 
 /// Does `f` hold the post: a hold, in a setup that posts?
