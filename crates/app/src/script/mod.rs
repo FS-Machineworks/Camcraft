@@ -257,6 +257,8 @@ fn dispatch(raw: *const RefCell<Env>, args: &[JsValue]) -> String {
         // today; if one ever did, this names it instead of panicking.
         return err_envelope(format!("{name}: the host is already inside a verb"));
     };
+    // The findings of an earlier refused post do not belong to this call.
+    env.refused.clear();
     // An arity break is a refusal like any other: recorded even when
     // the script catches it, because the job did not run as typed.
     if verb.arity >= 0 && list.len() != verb.arity as usize {
@@ -264,7 +266,6 @@ fn dispatch(raw: *const RefCell<Env>, args: &[JsValue]) -> String {
         env.errors.push(line.clone());
         return err_envelope(line);
     }
-    env.refused.clear();
     match window::verb(&mut env, verb, list) {
         Ok(v) => {
             env.last_value = v.clone();

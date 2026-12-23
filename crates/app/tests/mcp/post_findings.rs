@@ -260,3 +260,20 @@ fn a_missing_setup_refusal_is_a_finding_in_each_door() {
     held(refusal["findings"].as_array().expect("findings"));
     assert!(!target.exists(), "nothing written");
 }
+
+/// A wrong-arity verb is its own error: it does not take the findings of a
+/// post that the script caught before it.
+#[test]
+fn an_arity_error_after_a_caught_refusal_has_no_findings() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let target = dir.path().join("arity.nc");
+    let job = dir.path().join("job.cc");
+    let mut c = Client::new();
+    over_the_spindle(&mut c);
+    c.ok("save_project", json!({ "path": job.display().to_string() }));
+    let q = |p: &Path| json!(p.display().to_string()).to_string();
+    let post = format!("cam.load({}); cam.generate(); cam.post({{ to: {} }})", q(&job), q(&target));
+    let got = script::run(&format!("try {{ {post} }} catch (e) {{}} cam.post()"));
+    assert_eq!(got.errors.last().map(String::as_str), Some("post: takes 1 argument(s), got 0"), "{got:?}");
+    assert_eq!(got.refusal, None, "{got:?}");
+}
