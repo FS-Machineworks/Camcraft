@@ -300,7 +300,7 @@ fn a_tab_whose_kerf_runs_off_the_plate_edge_refuses_the_post() {
         let world = edge_punch(edge);
         let problems = posting::verification_gate(&world);
         assert!(problems.iter().any(|p| p.starts_with("Punch1: wire slug:") && p.contains("the tabs do not hold it")), "edge {edge}: {problems:?}");
-        let err = posting::post_script(&world, &out, cps()).err().expect("the loose punch is refused");
+        let err = posting::post_script(&world, &out, cps()).expect_err("the loose punch is refused");
         assert!(err.contains("the tabs do not hold it"), "edge {edge}: {err}");
     }
     let world = edge_punch(5.0);
