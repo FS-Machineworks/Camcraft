@@ -134,6 +134,29 @@ fn the_input_of_the_issue_has_no_feed_deeper_than_the_stepdown() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// Review of #8409: with Keep down the levels under the top start at the
+/// same point but cut no lead-in, so the first tabbed level met the stock of
+/// each of them. The leads are longer than the tool is wide here, so the
+/// ring and the plunge do not cover them.
+#[test]
+fn no_long_lead_of_a_tabbed_level_cuts_deeper_with_any_level_link() {
+    let mut bad = Vec::new();
+    let leads = [Lead::Arc { radius: 6.0 }, Lead::Arc { radius: 8.0 }, Lead::Tangential { radius: 6.0 }, Lead::Perpendicular { length: 10.0 }, Lead::Linear { length: 10.0 }];
+    for lead in leads {
+        for side in [Side::Inside, Side::Outside] {
+            for level in [Link::Auto, Link::KeepDown, Link::Retract, Link::Clearance] {
+                for (hole, bottom_z) in [(false, 21.5), (true, 21.5), (false, 9.5)] {
+                    let mut p = ContourParams { lead, side, bottom_z, ..params() };
+                    p.links.level = level;
+                    p.links.approach.tool_flute = 40.0;
+                    check(&p, hole, &format!("{lead:?} {side:?} {level:?} hole={hole} bottom={bottom_z}"), &mut bad);
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} inputs\n{}", bad.len(), bad.join("\n"));
+}
+
 #[test]
 fn no_lead_of_a_tabbed_level_cuts_deeper_than_the_stepdown() {
     let mut bad = Vec::new();
@@ -181,9 +204,13 @@ fn a_protected_part_away_from_the_ring_changes_nothing() {
     let spec = AvoidSpec { items: vec![AvoidItem { label: "far block".into(), tris: vec![tri], edges: vec![] }], cutter, clearance: 1.0 };
     for side in [Side::Inside, Side::Outside] {
         for hole in [true, false] {
-            let t = contour_avoid(&region(hole), &ContourParams { side, ..params() }, &spec).expect("far from the ring");
-            let (d, k) = deepest(&t);
-            assert!(d <= STEPDOWN + 1e-6, "{side:?} hole={hole}: move {k} cuts {d:.3} mm: {:?}", t.moves[k]);
+            for (level, lead) in [(Link::Clearance, params().lead), (Link::KeepDown, Lead::Arc { radius: 6.0 })] {
+                let mut p = ContourParams { side, lead, ..params() };
+                p.links.level = level;
+                let t = contour_avoid(&region(hole), &p, &spec).expect("far from the ring");
+                let (d, k) = deepest(&t);
+                assert!(d <= STEPDOWN + 1e-6, "{side:?} hole={hole} {level:?}: move {k} cuts {d:.3} mm: {:?}", t.moves[k]);
+            }
         }
     }
 }

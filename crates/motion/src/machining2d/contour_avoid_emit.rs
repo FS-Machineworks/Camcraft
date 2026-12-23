@@ -245,6 +245,7 @@ pub(super) fn emit_band_avoid(
                     let (_, stay_reg) = legal_regions(base_legal, inside, &ko_stay, &ko_stay)?;
                     let legal_stay = Legal { region: &stay_reg, inside, air_left: Some(p.climb) };
                     push_stay(b, s, &poly, &walk, zp, z, p, &legal_stay, &mut sink.lead_notes);
+                    whole.stayed(li); // #8369: this level cuts no lead-in
                     sink.first_entry = false;
                     push_segs(b, &walk, z, p.feed);
                     // #8250: a way out that the keep-out blocks here is blocked below too.

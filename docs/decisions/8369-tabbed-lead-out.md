@@ -42,3 +42,13 @@ change. `examples/first-router-part.nc` has the fault too: its lead-out
 only. The test `a_picked_outline_cut_under_the_tab_top_carries_its_tabs`
 wanted no note that starts with "tabs:"; it now wants the lead-out note and
 no other one.
+
+**Rework of the review of `05bc72280e`.** With the level link Keep down a
+whole level that the tool reaches by staying down starts at the seam, but it
+cuts no lead-in. The start was noted all the same, so the first tabbed level
+kept its lead-in and cut the stock of each such level: 8 mm, and 20 mm with
+Bottom Z 9.5, for a stepdown of 4 mm. Now such a level forgets the start
+(`WholeStarts::stayed`), and the tabbed level drops the lead-in with its
+note. The test has each level link and leads that are longer than the tool.
+The test of #3678 on the stay-down ramp held the old entry, a dive of 4.5 mm
+at the start of that lead-in; it now holds the dive on the ring, 2.7 mm.

@@ -234,7 +234,7 @@ pub(super) fn emit_band(
                 // Stayed down: the tool stands on the seam at the level
                 // above (back from its lead-out); descend on the ring.
                 push_stay(b, s, &poly, &walk, zp, z, p, &legal, lead_notes);
-                first_entry = false;
+                (first_entry, _) = (false, whole.stayed(li)); // #8369: no lead-in here
                 push_segs(b, &walk, z, p.feed);
                 push_lead_out(b, poly.last().copied(), &lead_off, z, p.feed, stay_out);
                 continue;

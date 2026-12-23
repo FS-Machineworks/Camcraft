@@ -21,11 +21,18 @@ pub const TAB_LEAD_IN: &str = "tabs: the tabbed levels have no lead-in - it stan
 /// So would its lead-in, where they start at another point (a ring that
 /// shares its levels keeps its seam, `tab_clear::level_start`). Such a lead
 /// is dropped with a note: the tool goes down and lifts on the ring, which
-/// each level above cut.
+/// each level above cut. A level that the tool reaches by staying down cuts
+/// no lead-in ([`WholeStarts::stayed`]), so the levels below it have none.
 #[derive(Default)]
 pub(super) struct WholeStarts(HashMap<usize, Point2>);
 
 impl WholeStarts {
+    /// The level of ring `li` was reached by staying down: it starts at the
+    /// noted point, but it cut no lead-in there. Forget the point.
+    pub(super) fn stayed(&mut self, li: usize) {
+        self.0.remove(&li);
+    }
+
     /// The leads of keep `k` of `n` of ring `li`: a whole level (`!tabbed`)
     /// keeps them and its start is noted; a tabbed level keeps those that
     /// its ride and the levels above allow (`first_tabbed`: no level of the
