@@ -161,7 +161,7 @@ fn a_v2_contour_over_mcp_says_v2_and_experimental_and_the_post_refuses_it() {
     assert!(!nc.exists(), "no program is written");
     // V2 plans a 2D Pocket with no stock to leave only (#7786): this one is refused by name; no path is answered.
     let why = c.refused("generate", json!({ "name": "Rough" }));
-    assert!(why.contains("Pocket") && why.contains("DEBUGGING V2 PATHS"), "{why}");
+    assert!(why.contains("V2 pocket does not plan stock to leave") && why.contains("DEBUGGING V2 PATHS"), "{why}");
     let _ = std::fs::remove_file(&proj);
 }
 
