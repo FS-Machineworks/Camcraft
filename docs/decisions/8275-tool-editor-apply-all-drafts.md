@@ -4,8 +4,9 @@
 form's steps and before a rename, the command of each draft that holds
 unapplied edits: the holder (the same `SetToolHolder` as Apply holder, or the
 same `SetToolProfile` as Apply profile when the drawn outline differs), the
-body (the same `SetToolBody` / `SetLatheToolBody` as Apply body) and the
-component stack (the same `SetStack` as Apply stack). The editor's whole Apply
+body (the same `SetToolBody` / `SetLatheToolBody` as Apply body) or the
+component stack (the same `SetStack` as Apply stack); only one of these three
+(see below). The editor's whole Apply
 runs inside one history group, so it is one undo step, as the footer's hint
 already said. Cancel, the way back, the rail's list row and the window's close
 button go through one question while `State::unapplied_drafts` names a draft:
@@ -36,9 +37,38 @@ together). An earlier Apply click is still its own step, so #4370's case (a
 refused number, then a corrected Apply with the rename) still undoes the
 rename alone.
 
-**Order when two drafts set the body.** Holder, then body, then stack (the
-order of the groups on the Tool tab). A stack derives the holder body, so a
-stack draft applied with a holder draft wins, as two clicks in that order did.
+**Two drafts that set the body: refused, not ordered.** The holder (pick or
+drawn outline), an imported body and a component stack each write the tool's
+ONE holder body (`SetToolBody::library` / `::spun` / `::new` replace it whole,
+and a stack derives it). Landing two in one Apply means the later one replaces
+the earlier one, and the earlier draft is then still "unapplied" (holder first:
+the stack wipes the pick; holder last: the imported body or the stack's holder
+body is lost and the tool no longer follows its stack). So while two of them
+hold edits, the footer refuses by name and lands nothing
+(`State::holder_body_drafts`, `footer_apply::clash_reason`); the user applies
+the one to keep with its own button. One of them alone lands as before.
+
+**A stack draft emptied of every link** lands as Detach (`SetStack` to none),
+so after Apply the tool has the stack the draft shows and the leave question
+is not asked about it.
+
+**A body draft that did not mirror the landed body** (an Apply since, an undo)
+is not unapplied: the next draw mirrors it again. This keeps a lathe body
+(placed in the turning frame on Apply, new facets) from asking after its Apply.
+
+**Doors from outside the editor.** Properties' Edit in library
+(`tool_summary::open_numbers`), a library holder's "used by" tools
+(`holder_view`), a user holder's tools (`holder_form`) and the list's rows go
+through `leave_prompt::open_tool`: another tool asks the same question (Discard
+opens the other tool); the same tool keeps its drafts. The list's rows only
+draw while no tool is open, so they never ask; they share the door for one
+rule. The rail still refuses (the window's own rail, the drafts in view).
+Internal re-opens keep `open_tool_in_library`: Duplicate's copy (Duplicate is
+disabled while a draft holds) and a rename's new name (the footer's rename lands
+last, after the drafts). A rename typed in Properties of the tool open in the
+window still re-reads the editor under the new name, as before this change; it
+follows a landed command, not a door, and is left as it was.
 
 **Cost to change.** Small: the steps are built in `State::unapplied_draft_steps`
-(`state_tool_drafts.rs`) and the question is `tool_library_dialog/leave_prompt.rs`.
+(`state_tool_drafts.rs`), the refusal in `tool_library_dialog/footer_apply.rs`,
+and the question and the door in `tool_library_dialog/leave_prompt.rs`.

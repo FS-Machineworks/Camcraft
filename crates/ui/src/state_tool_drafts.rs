@@ -18,6 +18,11 @@ use super::{CommandKind, ComponentAction, State};
 
 const EPS: f64 = 1e-9;
 
+/// The drafts by the names of their Apply buttons (`unapplied_drafts`).
+const HOLDER: &str = "the holder (Apply holder or Apply profile)";
+const BODY: &str = "the body (Apply body)";
+const STACK: &str = "the component stack (Apply stack)";
+
 impl State {
     /// The editor of the library window and the name of the tool in it, when
     /// the document has that tool. The editor's own holder and body drafts
@@ -65,17 +70,20 @@ impl State {
     }
 
     /// The body draft (an imported mesh, or a placement edit of the landed
-    /// body) differs from the body the tool has.
+    /// body) differs from the body the tool has. #8275: a draft that did
+    /// not mirror the landed body (one Apply landed since, or an undo) is
+    /// mirrored again before its next read, so it is not one: a lathe body
+    /// lands placed in the turning frame, new facets the draft never saw.
     #[must_use]
     pub(crate) fn body_draft_changed(&self) -> bool {
         let Some((e, name)) = self.library_editor() else {
             return false;
         };
         let d = &e.body;
-        if d.tool != name {
+        let landed = model::find_by_name(&self.world, &name).and_then(|x| tool_body::body_of(&self.world, &x));
+        if d.tool != name || !d.mirrors(landed.as_ref().map(|b| &b.facets)) {
             return false;
         }
-        let landed = model::find_by_name(&self.world, &name).and_then(|x| tool_body::body_of(&self.world, &x));
         match landed.as_ref() {
             None => !d.facets.is_empty(),
             Some(b) => {
@@ -113,8 +121,11 @@ impl State {
     /// and stack drafts that hold unapplied edits, in the order of their
     /// groups on the Tool tab: the very commands of Apply holder (or Apply
     /// profile), Apply body and Apply stack. Read while the editor holds
-    /// its drafts, before `with_library_draft` swaps them out. An empty
-    /// stack is not landed here, as its own Apply stack is disabled then.
+    /// its drafts, before `with_library_draft` swaps them out. A stack
+    /// draft emptied of every link lands as Detach (`SetStack` to none),
+    /// so the tool then has the stack the draft shows. Each of the three
+    /// writes the tool's one holder body, so the footer lands only one of
+    /// them (`holder_body_drafts`).
     #[must_use]
     pub(crate) fn unapplied_draft_steps(&self) -> Vec<CommandKind> {
         let mut steps: Vec<CommandKind> = self.holder_step().into_iter().collect();
@@ -123,10 +134,30 @@ impl State {
         {
             steps.extend(super::tool_body_ui::body_step(&e.body, &name));
         }
-        if let Some((tool, links)) = self.changed_stack().filter(|(_, l)| !l.is_empty()) {
-            steps.push(CommandKind::Component(ComponentAction::SetStack { tool, links: Some(links.to_vec()) }));
+        if let Some((tool, links)) = self.changed_stack() {
+            let links = (!links.is_empty()).then(|| links.to_vec());
+            steps.push(CommandKind::Component(ComponentAction::SetStack { tool, links }));
         }
         steps
+    }
+
+    /// #8275: the drafts with unapplied edits that each write the tool's
+    /// holder body - the holder (a library pick or a drawn outline), an
+    /// imported body, a component stack (its holder body follows the
+    /// stack). One replaces another, so two of them do not land together.
+    #[must_use]
+    pub(crate) fn holder_body_drafts(&self) -> Vec<&'static str> {
+        let mut out = Vec::new();
+        if self.holder_draft_changed() {
+            out.push(HOLDER);
+        }
+        if self.body_draft_changed() {
+            out.push(BODY);
+        }
+        if self.stack_draft_changed() {
+            out.push(STACK);
+        }
+        out
     }
 
     /// Each draft of the open editor with unapplied edits, by the name of
@@ -139,24 +170,19 @@ impl State {
         if self.library_draft_changed() {
             out.push("the tool form");
         }
-        if self.holder_draft_changed() {
-            out.push("the holder (Apply holder or Apply profile)");
-        }
-        if self.body_draft_changed() {
-            out.push("the body (Apply body)");
-        }
-        if self.stack_draft_changed() {
-            out.push("the component stack (Apply stack)");
-        }
+        out.extend(self.holder_body_drafts());
         out
     }
 }
 
 /// #8275: where the tool editor goes when it is left: back to the list,
-/// or the whole window closes. While a draft holds unapplied edits the
-/// leave waits for the answer of a question (`ToolLibraryView::leave_ask`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// the whole window closes, or another tool opens in it (a door from
+/// outside the window: Properties' Edit in library, a holder's user). While
+/// a draft holds unapplied edits the leave waits for the answer of a
+/// question (`ToolLibraryView::leave_ask`).
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LeaveEditor {
     List,
     Window,
+    Tool(String),
 }

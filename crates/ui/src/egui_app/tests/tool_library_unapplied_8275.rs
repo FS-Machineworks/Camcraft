@@ -21,6 +21,11 @@ use super::*;
 use crate::egui_app::tool_library_dialog::frame::{APPLY, BACK, CANCEL, CLOSE_WINDOW};
 use crate::egui_app::tool_library_dialog::stack;
 
+// #8275 (pre-review of #8307): a lathe body, an outline, an emptied stack,
+// two holder-body drafts, the rail and the Properties door.
+#[path = "tool_library_unapplied_8275_more.rs"]
+mod more;
+
 const TOOL: &str = "EM-0600-4FL";
 /// The question's confirm: `kit_prompt::named("Discard", [tool])`.
 const DISCARD: &str = "Discard EM-0600-4FL";
