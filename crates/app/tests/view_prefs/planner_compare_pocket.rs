@@ -7,14 +7,14 @@
 //! generate/v2/contour), app::posting (posting_review).
 
 use camcraft_app::cl::{Move, MoveKind, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, DxfOptions, EditOperationParams, GenerateOperation, History, ImportDxf, ImportModel, SetStock, SetWcsOrigin};
+use camcraft_app::commands::{AddTool, CreateOperation, DxfOptions, EditOperationParams, GenerateOperation, History, ImportDxf, ImportModel, SetOperationDoNotTouch, SetStock, SetWcsOrigin};
 use camcraft_app::links::{Compensation, Link};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machining2d::{PassStart, PocketStrategy};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
 use camcraft_app::operation::planner_choice::{planner_env_override, set_planner_choice};
-use camcraft_app::operation::{self, AreaControls, Containment, FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef};
+use camcraft_app::operation::{self, AreaControls, Containment, DoNotTouch, FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef};
 use camcraft_app::posting::verification_gate;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
@@ -302,6 +302,19 @@ fn v2_pocket_refuses_a_rotated_wcs_by_name() {
     let e = v2(&world, &mut h).expect_err("a rotated WCS");
     assert!(e.contains("V2 pocket") && e.contains("does not plan a rotated WCS"), "{e}");
     v1(&world, &mut h);
+}
+
+/// #7797 review: a 'Do not touch' item is refused by name, never planned over.
+#[test]
+fn v2_pocket_refuses_a_do_not_touch_item_by_name() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let (world, mut h) = job(0.0, TOP, |_| {});
+    let part = model::find_by_name(&world, "part").expect("part");
+    let face = model::features_of(&world, &part).expect("features").faces.first().expect("a face").id;
+    let dnt = DoNotTouch { clearance: 1.0, picks: vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(face) }] };
+    h.execute(&world, SetOperationDoNotTouch::new(&world, OP, dnt).expect("the Pocket takes the items"));
+    let e = v2(&world, &mut h).expect_err("a 'Do not touch' item");
+    assert!(e.contains("V2 pocket") && e.contains("'Do not touch'"), "{e}");
 }
 
 /// #7797 review: the Boundary settings are consumed by the region before
