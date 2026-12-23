@@ -16,6 +16,10 @@ use camcraft_app::vise_fit;
 
 use super::{ErrorScope, FixtureLibDialog, State};
 
+/// What a fit was read from: the document and its revision, the setup, the
+/// figures, the turn.
+type FitOf = (u64, u64, String, ViseParams, f64);
+
 /// "Add built-in vise…": the picked size row, its (editable) figures,
 /// and where it goes - fitted to the stock, or at a typed pose.
 #[derive(Clone, Debug, PartialEq)]
@@ -38,7 +42,7 @@ pub struct ViseDraft {
     pub fit: Option<vise_fit::VisePreview>,
     /// What `fit` was read from: a fit to a machined stock runs the program
     /// simulation, so it is read again only when one of these changed.
-    pub(crate) fit_of: Option<Box<(u64, u64, String, ViseParams, f64)>>,
+    pub(crate) fit_of: Option<Box<FitOf>>,
 }
 
 impl ViseDraft {
