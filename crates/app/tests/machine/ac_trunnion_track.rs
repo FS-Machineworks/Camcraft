@@ -76,7 +76,7 @@ fn posted(cm: &ChainMachine, path: &Toolpath, seed: Option<MachinePose>) -> Vec<
 fn hits(path: &Toolpath, chain: &TurningChain, fixed: &[FixtureBox]) -> Vec<usize> {
     let geom = tool();
     let holder = camcraft_app::tool_body::stack(&geom, None);
-    let wh = Workholding { turning: &[], fixed, axis: None, chain: Some(chain) };
+    let wh = Workholding { a_turn_short: false, turning: &[], fixed, axis: None, chain: Some(chain) };
     camcraft_app::fixture_struck::path_hits(path, (&geom, &holder), &wh, None, &[])
         .into_iter()
         .filter_map(|w| match w {

@@ -168,18 +168,18 @@ fn side_cut(a_z: f64) -> (Toolpath, TurningChain) {
 fn the_tool_meets_fixed_steel_where_the_trunnion_puts_it() {
     let fixed = [overhead()];
     let (path, chain) = side_cut(40.0);
-    let wh = Workholding { turning: &[], fixed: &fixed, axis: None, chain: Some(&chain) };
+    let wh = Workholding { a_turn_short: false, turning: &[], fixed: &fixed, axis: None, chain: Some(&chain) };
     let w = bands_vs_workholding(&path, &tool(), &wh, None, 0.01);
     assert_eq!(w, vec![Warning::FixtureHit { at: 0, fixture_part: FixturePart::Holder }]);
     // In the path frame the holder lies along +Y at z 20: far from it.
-    let blind = Workholding { turning: &[], fixed: &fixed, axis: None, chain: None };
+    let blind = Workholding { a_turn_short: false, turning: &[], fixed: &fixed, axis: None, chain: None };
     assert!(bands_vs_workholding(&path, &tool(), &blind, None, 0.01).is_empty());
     // The A line read through the origin puts the holder at y -20: clear.
     let (path0, chain0) = side_cut(0.0);
-    let wh0 = Workholding { turning: &[], fixed: &fixed, axis: None, chain: Some(&chain0) };
+    let wh0 = Workholding { a_turn_short: false, turning: &[], fixed: &fixed, axis: None, chain: Some(&chain0) };
     assert!(bands_vs_workholding(&path0, &tool(), &wh0, None, 0.01).is_empty(), "the pivot must change the answer");
     // The same box riding the part is judged in the path frame: clear.
-    let wh = Workholding { turning: &fixed, fixed: &[], axis: None, chain: Some(&chain) };
+    let wh = Workholding { a_turn_short: false, turning: &fixed, fixed: &[], axis: None, chain: Some(&chain) };
     assert!(bands_vs_workholding(&path, &tool(), &wh, None, 0.01).is_empty());
 }
 
@@ -190,13 +190,13 @@ fn a_rapid_reorientation_carries_the_tool_through_fixed_steel() {
     // the straight machine line from (0,30,20) to (0,20,70).
     let (path, chain) = reorient(90.0, 40.0);
     let fixed = [overhead()];
-    let wh = Workholding { turning: &[], fixed: &fixed, axis: None, chain: Some(&chain) };
+    let wh = Workholding { a_turn_short: false, turning: &[], fixed: &fixed, axis: None, chain: Some(&chain) };
     let r = rapids_vs_workholding(&path, &tool(), &wh, None);
     assert!(matches!(r[..], [Warning::FixtureHit { at: 0, .. }]), "{r:?}");
     // A move the track does not cover keeps its path-frame verdict.
     let bare = ac(40.0, Vec::new());
-    let wh = Workholding { turning: &[], fixed: &fixed, axis: None, chain: Some(&bare) };
-    let blind = Workholding { turning: &[], fixed: &fixed, axis: None, chain: None };
+    let wh = Workholding { a_turn_short: false, turning: &[], fixed: &fixed, axis: None, chain: Some(&bare) };
+    let blind = Workholding { a_turn_short: false, turning: &[], fixed: &fixed, axis: None, chain: None };
     assert_eq!(rapids_vs_workholding(&path, &tool(), &wh, None), rapids_vs_workholding(&path, &tool(), &blind, None));
 }
 
@@ -207,8 +207,8 @@ fn a_track_that_does_not_stand_the_tool_upright_is_not_read() {
     let (path, mut chain) = side_cut(40.0);
     chain.track[0].joints = [vec![0.3, 0.0], vec![0.3, 0.0]];
     let fixed = [overhead()];
-    let wh = Workholding { turning: &[], fixed: &fixed, axis: None, chain: Some(&chain) };
-    let blind = Workholding { turning: &[], fixed: &fixed, axis: None, chain: None };
+    let wh = Workholding { a_turn_short: false, turning: &[], fixed: &fixed, axis: None, chain: Some(&chain) };
+    let blind = Workholding { a_turn_short: false, turning: &[], fixed: &fixed, axis: None, chain: None };
     assert_eq!(
         bands_vs_workholding(&path, &tool(), &wh, None, 0.01),
         bands_vs_workholding(&path, &tool(), &blind, None, 0.01)

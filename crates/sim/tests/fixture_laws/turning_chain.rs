@@ -72,8 +72,8 @@ fn a_one_link_chain_judges_exactly_as_the_one_rotary_line() {
     let mut struck = 0;
     for fixed in [&table[..], &above[..]] {
         for turning in [&[][..], &above[..]] {
-            let line = Workholding { turning, fixed, axis: Some(bar_axis()), chain: None };
-            let chain = Workholding { turning, fixed, axis: None, chain: Some(&one) };
+            let line = Workholding { a_turn_short: false, turning, fixed, axis: Some(bar_axis()), chain: None };
+            let chain = Workholding { a_turn_short: false, turning, fixed, axis: None, chain: Some(&one) };
             assert_eq!(line.rotary(), chain.rotary());
             for spindle in [None, SPINDLE] {
                 let r = rapids_vs_workholding(&path, &tool(), &line, spindle);

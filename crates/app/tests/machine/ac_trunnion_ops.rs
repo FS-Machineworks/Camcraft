@@ -170,7 +170,7 @@ fn a_holder_strike_on_the_trunnion_frame_blocks_the_post_by_name() {
     let tool = model::find_by_name(&world, "EM 6").and_then(|t| model::tool_of(&world, &t)).expect("tool");
     let geom = tool.geom();
     let holder = camcraft_app::tool_body::stack(&geom, None);
-    let blind = Workholding { turning: &turning, fixed: &fixed, axis: None, chain: None };
+    let blind = Workholding { a_turn_short: false, turning: &turning, fixed: &fixed, axis: None, chain: None };
     let b = camcraft_app::fixture_struck::path_hits(&path, (&geom, &holder), &blind, None, &[]);
     let at = |ws: &[Warning]| ws.iter().any(|w| matches!(w, Warning::FixtureHit { at, .. } if *at == cut));
     assert!(at(&gate) && !at(&b), "the cut is struck on the machine only: {gate:?} / {b:?}");
