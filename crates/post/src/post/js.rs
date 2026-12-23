@@ -15,7 +15,7 @@
 //! (#4417, `tilt_chain`), JSON in and out, so that the post and the
 //! machine check share one tilt-chain rule.
 
-use super::PostError;
+use super::{rotary_a::ROTARY_A_JS, PostError};
 use boa_engine::context::ContextBuilder;
 use boa_engine::{Context, JsString, JsValue, NativeFunction, Source};
 use serde_json::Value;
@@ -129,7 +129,7 @@ impl Script {
         ctx.register_global_callable(JsString::from(super::tilt_chain::HOST_CALL), 1, NativeFunction::from_fn_ptr(super::tilt_chain::host_call)).map_err(|e| PostError::Script(format!("{e}")))?;
         ctx.register_global_callable(JsString::from("__camWatchCheck"), 0, NativeFunction::from_fn_ptr(watch::host_check)).map_err(|e| PostError::Script(format!("{e}")))?;
         let host = format!(
-            "var _maxOutputLines = {}; var _maxLineBytes = {}; var _maxOutputBytes = {}; var _maxMessages = {}; var _maxMessageBytes = {}; var _maxMessageTotalBytes = {}; var _outputOperation = {};\n{PRELUDE}\n{guards}\n{}\n{tilt_chain}\n{}\n{}\n{}\n{cut_resume}\n{program_lines}\n{}",
+            "var _maxOutputLines = {}; var _maxLineBytes = {}; var _maxOutputBytes = {}; var _maxMessages = {}; var _maxMessageBytes = {}; var _maxMessageTotalBytes = {}; var _outputOperation = {};\n{PRELUDE}\n{guards}\n{}\n{tilt_chain}\n{}\n{}\n{}\n{cut_resume}\n{program_lines}\n{ROTARY_A_JS}\n{}",
             output_budget.max, super::js_host::MAX_LINE_BYTES, output_budget.max_bytes, super::js_host::MAX_MESSAGES, super::js_host::MAX_MESSAGE_BYTES, super::js_host::MAX_MESSAGE_TOTAL_BYTES, serde_json::to_string(operation)?,
             super::rotary_cap::ROTARY_CAP, super::arc_guard::ARC_GUARD_JS, super::arc_fit::ARC_FIT_JS, super::wire_offset::WIRE_OFFSET_JS, super::explain::EXPLAIN_JS,
             guards = watch::BUILTIN_GUARDS_JS, tilt_chain = super::tilt_chain::TILT_CHAIN_JS, cut_resume = super::cut_resume::CUT_RESUME_JS, program_lines = super::program_lines::PROGRAM_LINES_JS,
