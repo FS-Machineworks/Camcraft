@@ -23,7 +23,7 @@ use crate::geometry::Triangle;
 
 pub use plan::{write_plan, PlanManifest, PlanManifestOp, PlanOpSource, PlannedOp, PLAN_DIR};
 pub use schema::{
-    AabbMm, AnalyticStock, AnalyticStockShape, BundleHolder, BundleTool, FixtureStatus,
+    AabbMm, AnalyticStock, AnalyticStockShape, BundleHolder, BundleTool, BundleToolKind, FixtureStatus,
     HolderSegment, LengthUnit, StockSource, WcsFrame, BUNDLE_SCHEMA, MM_PER_INCH,
 };
 use convert::{build_provenance, convert_tools, convert_wcs_frames};

@@ -28,9 +28,10 @@
 - Holder segments are judged one by one. A tapered segment is a cylinder of
   its larger diameter, and a note says so. A tool whose holder stack is not
   stated in full is "not judged" for the holder and fixture laws.
-- `tools.json` states no tool kind. Each tool is judged as an end, ball or
-  bull mill, and a note says so. The export of slice 1 writes no other kind;
-  a job from another program can hold a drill, which would be cut too wide.
+- A tool with no `kind` in `tools.json` is judged as an end, ball or bull
+  mill, and a note names it: a job from another program can then hold a drill,
+  which would be cut as a flat end. The export states the kind
+  (`2588-sim-job-drills.md`).
 - The part model and the planned toolpaths are **not compared**. The report
   says so in a note, not in a "not judged" line: they belong to no check of
   this command, and a "not judged" would make exit 0 impossible for every

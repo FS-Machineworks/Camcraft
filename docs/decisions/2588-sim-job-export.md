@@ -31,7 +31,7 @@
 
 **Refused, left for later.** Stock carried from an earlier setup (no read
 gives the cut body as an exact mesh). Tools other than end, ball and bull
-mills (drills, taps, chamfer and other forms), indexable cutters and drawn
+mills and pointed drills (`2588-sim-job-drills.md`), indexable cutters and drawn
 necks. Lathe, sheet, jet, wire, multi-axis, tilted and indexed work. Posted
 patterns. Rotated or flipped work offsets, inverted machine axes, offsets
 past G59. Parts and fixtures of reduced mesh fidelity.

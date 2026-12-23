@@ -11,6 +11,7 @@ mod findings;
 mod g10_frame;
 // #2588: `--job`.
 mod job;
+mod job_drill;
 mod job_project;
 mod linuxcnc_dialect;
 // #4124: the shipped machine files that nest their head under Z.

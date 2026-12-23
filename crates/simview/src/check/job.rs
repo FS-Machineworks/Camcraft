@@ -31,6 +31,10 @@ pub struct Shapes {
     pub round: bool,
     /// The corner radius of each bull nose.
     pub corner: BTreeMap<u32, f64>,
+    /// The cotangent of the half point angle of each drill.
+    pub point: BTreeMap<u32, f64>,
+    /// The tools whose record states no kind.
+    pub untyped: Vec<u32>,
     /// The holder segments of each tool that states them, bottom-up.
     pub holder: BTreeMap<u32, Vec<HolderBand>>,
     /// Why the holder stack of a tool is not stated.
@@ -189,7 +193,13 @@ impl Job {
         for note in &self.notes {
             r.note(note);
         }
-        r.note("tools.json states no tool kind: each tool of the job is judged as an end, ball or bull mill, and a drill or a tapered tool is not known as one");
+        if !self.shapes.untyped.is_empty() {
+            let list: Vec<String> = self.shapes.untyped.iter().map(|n| format!("T{n}")).collect();
+            r.note(&format!(
+                "tools.json states no tool kind for {}: judged as an end, ball or bull mill, and a drill or a tapered tool is not known as one",
+                list.join(", ")
+            ));
+        }
         r.note("the job's part model and planned toolpaths are NOT compared: no result here says that the program matches the plan or spares the part");
     }
 
@@ -209,6 +219,11 @@ impl Job {
     /// The corner radius of T`n` when it is a bull nose.
     pub(crate) fn corner(&self, n: u32) -> Option<f64> {
         self.shapes.corner.get(&n).copied()
+    }
+
+    /// The cotangent of the half point angle of T`n` when it is a drill.
+    pub(crate) fn point(&self, n: u32) -> Option<f64> {
+        self.shapes.point.get(&n).copied()
     }
 
     /// The stock box that a play seed can play.

@@ -1,12 +1,12 @@
-//! The tools of a sim job as the T map of the checks (#2588), with the bull corner and the
-//! holder segments that a T map cannot state. A tool that the job does not describe in full
+//! The tools of a sim job as the T map of the checks (#2588), with the bull corner, the
+//! drill point and the holder segments that a T map cannot state. A tool that the job does not describe in full
 //! gets no holder stack, and the laws that need one name it as not judged.
 //! Provenance: our own mapping over the `tools.json` records of
-//! `camcraft_sim::sim_bundle` (end, ball and bull mill handbook geometry).
+//! `camcraft_sim::sim_bundle` (end, ball, bull mill and twist drill handbook geometry).
 
 use std::collections::BTreeMap;
 
-use camcraft_sim::sim_bundle::BundleTool;
+use camcraft_sim::sim_bundle::{BundleTool, BundleToolKind};
 use camcraft_sim::HolderBand;
 
 use super::super::args::ToolSpec;
@@ -37,6 +37,22 @@ pub(super) fn collect(listed: &[BundleTool], shapes: &mut Shapes, notes: &mut Ve
         let ball = corner >= r - AGREE;
         if !ball && corner > 0.0 {
             shapes.corner.insert(n, corner);
+        }
+        match (t.kind, t.tip_angle_deg) {
+            (None, _) => shapes.untyped.push(n),
+            (Some(BundleToolKind::Drill), Some(angle)) => {
+                // The loader holds the angle within 0 and 180 degrees.
+                let cot = 1.0 / (0.5 * angle).to_radians().tan();
+                if !(cot.is_finite() && cot > 0.0) {
+                    return Err(format!("tools.json: T{n} states a point angle of {angle} degrees, which draws no cone"));
+                }
+                shapes.point.insert(n, cot);
+                notes.push(format!(
+                    "T{n}: a drill with a {angle} degree point, cut with its cone; a rapid that does not go straight up reads its full disc (it can only over-report)"
+                ));
+            }
+            (Some(BundleToolKind::Drill), None) => return Err(format!("tools.json: the drill T{n} states no point angle")),
+            _ => {}
         }
         let mut spec = ToolSpec { diameter, ball, probe: false, flute: None, shank: None, holder: None };
         match stack(t, &mut spec) {
