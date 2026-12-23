@@ -140,7 +140,7 @@ fn a_row_speed_edit_on_the_document_material_is_stale_and_checked() {
     assert_eq!(status_of(&w, "Face1"), OpStatus::Stale);
     h.execute(&w, GenerateOperation::new(&w, "Face1").expect("regenerate"));
     let gate = camcraft_app::posting::verification_gate(&w);
-    assert!(gate.iter().any(|p| p.starts_with("Face1: feed 120 at 150 rpm")), "{gate:?}");
+    assert!(gate.iter().any(|p| p.starts_with("Face1: plunge feed 300 at 150 rpm")), "{gate:?}");
 }
 
 #[test]

@@ -156,6 +156,7 @@ fn a_drill_suggestion_is_compared_with_the_feed_that_posts() {
     let drill = catalog().into_iter().find(|(n, _)| *n == "DR-0680").map(|(_, t)| t).expect("catalog drill");
     let drill = camcraft_app::tools::Tool { tool_material: Some(camcraft_app::tools::ToolMaterial::Hss), ..drill };
     state.history.execute(&state.world, AddTool::new(&state.world, "DR", drill).expect("tool"));
+    state.history.execute(&state.world, camcraft_app::commands::SetStock::new(&state.world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
     state.history.execute(&state.world, SetWorkMaterial::new(&state.world, Some(WorkMaterial::MildSteel)).expect("material"));
     let params = camcraft_app::operation::seed_params(KindInfo::ALL.iter().position(|k| k.ty == OpType::Drill).expect("Drill"));
     state.history.execute(&state.world, CreateOperation::new(&state.world, "Op", "DR", SrcRef::Stock, params).expect("operation"));

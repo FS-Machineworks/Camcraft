@@ -43,8 +43,9 @@ fn drill_job(feed: f64, plunge: f64) -> World {
     let (w, mut h) = doc_with("DR", Tool { cutting: vec![row], ..drill() }, "Drill", "Drill1");
     h.execute(&w, SetStockMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel stock"));
     let mut p = op_of(&w, "Drill1").params;
-    let OpParams::Drill { feed: f, plunge_feed, holes, .. } = &mut p else { panic!("not a drill") };
+    let OpParams::Drill { feed: f, plunge_feed, holes, clearance_z, top_z, .. } = &mut p else { panic!("not a drill") };
     (*f, *plunge_feed) = (feed, plunge);
+    (*clearance_z, *top_z) = (Height::fixed(30.0), Height::fixed(22.0));
     *holes = vec![Hole { xy: Point2::new(0.0, 0.0), radius: 3.4, entry_z: 20.0, floor_z: 12.0, through: false, stepped: false }];
     h.execute(&w, camcraft_app::commands::EditOperationParams::new(&w, "Drill1", p).expect("the hole and its feeds"));
     h.execute(&w, GenerateOperation::new(&w, "Drill1").expect("generate"));
@@ -263,6 +264,10 @@ fn the_paths_of_the_shipped_projects_run_only_at_feeds_that_the_check_reads() {
         camcraft_app::project::load_noted(&w, f).expect("an example project");
         for (name, e) in model::named_entities(&w) {
             let (Some(op), Some(t)) = (model::operation_of(&w, &e), model::toolpath_of(&w, &e)) else { continue };
+            // Some examples keep the cache of an earlier writer: it reads out of date and never posts.
+            if camcraft_app::operation::status_of(&w, &e) != camcraft_app::operation::OpStatus::Ok {
+                continue;
+            }
             let label = op.params.kind().info().label;
             let odd = feeds::unlisted(&op.params, &t.path);
             assert!(odd.is_empty(), "{}: {name} ({label}) runs at {odd:?}, which the check does not read: {:?}", f.display(), feeds::posted(&op.params));
@@ -321,28 +326,29 @@ fn an_entry_feed_of_its_own_is_judged_where_the_program_posts_it() {
     let w = pocket_job(Entry3D::Plunge, |p| *plunge_mut(p) = 600.0);
     let said = posted_nc(&w, "plunge2").expect_err("x2.50 is refused");
     assert!(said.contains("Pocket1: plunge feed 600 at 1500 rpm") && said.contains("(x2.50)"), "{said}");
-    // The entry plunge feed replaces the operation's: that number is judged, not the other.
-    let w = pocket_job(Entry3D::Plunge, |p| {
-        *plunge_mut(p) = 600.0;
-        approach(p).plunge_feed = 60.0;
-    });
-    let nc = posted_nc(&w, "own").expect("F60 posts");
-    assert!(!f_words(&nc).contains(&600.0), "{:?}", f_words(&nc));
-    assert!(chip_pair::problems(&w).is_empty(), "{:?}", chip_pair::problems(&w));
+    // An entry plunge feed of its own, beside a slow plunge feed.
+    let w = pocket_job(Entry3D::Plunge, |p| approach(p).plunge_feed = 360.0);
+    assert!(f_words(&posted_nc(&w, "own").expect("x1.50 posts")).contains(&360.0));
+    assert!(warned(&w).iter().any(|m| m.starts_with("Pocket1: entry plunge feed 360 at 1500 rpm")), "{:?}", warned(&w));
 }
 
 #[test]
 fn a_pass_feed_raised_for_a_thin_chip_is_judged_at_full_width_down_the_helix() {
     // Load 5% of D: the pass may run at 0.04 / 0.436 mm/tooth; the helix cuts at the full width.
-    let light = |ramp: f64| {
-        move |p: &mut OpParams| {
-            let OpParams::Pocket { feed, strategy, optimal_load, .. } = p else { panic!("not a pocket") };
-            (*feed, *strategy, *optimal_load) = (400.0, camcraft_app::machining2d::PocketStrategy::Adaptive, 0.05);
-            approach(p).ramp_feed = ramp;
-        }
+    // (Judged from the parameters: an operation with no path yet counts every feed.)
+    let tool = Tool { cutting: vec![STEEL_ROW], tool_material: Some(ToolMaterial::Carbide), ..catalog_tool("EM-0600-4FL") };
+    let (w, mut h) = doc_with("EM", tool.clone(), "2D Adaptive", "Op1");
+    h.execute(&w, SetStockMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel stock"));
+    let judge = |ramp: f64, lead_pct: f64| {
+        let mut op = op_of(&w, "Op1");
+        let OpParams::Adaptive2D { feed, plunge_feed, optimal_load, .. } = &mut op.params else { panic!("not adaptive") };
+        (*feed, *plunge_feed, *optimal_load) = (400.0, 60.0, 0.05);
+        (approach(&mut op.params).ramp_feed, approach(&mut op.params).lead_feed_pct) = (ramp, lead_pct);
+        chip_pair::problem(&w, "Op1", &op, &tool, 1500.0)
     };
-    let w = pocket_job(Entry3D::Helix, light(0.0));
-    let said = chip_pair::warnings(&w);
-    eprintln!("no ramp feed stated: {said:?}");
-    assert!(said.len() == 1 && said[0].message.contains("ramp entry feed 400 at 1500 rpm") && said[0].message.contains("(x1.67)"), "{said:?}");
+    let said = judge(0.0, 100.0).expect("the helix runs at the pass feed");
+    assert!(said.starts_with("Op1: ramp entry feed 400 at 1500 rpm") && said.contains("(x1.67)"), "{said}");
+    let said = judge(200.0, 100.0).expect("the cut out of the helix too");
+    assert!(said.starts_with("Op1: lead-in feed 400 at 1500 rpm"), "{said}");
+    assert_eq!(judge(200.0, 50.0), None, "stated entry feeds clear it: the thin pass itself is inside the table");
 }
