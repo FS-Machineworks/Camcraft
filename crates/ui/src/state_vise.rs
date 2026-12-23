@@ -5,7 +5,7 @@
 //! are view state, never history.
 //! Provenance: our own dialog state over our own vise commands.
 
-use camcraft_app::commands::{InsertVise, SeatFixture, SetVise, VisePlacement};
+use camcraft_app::commands::{Command, ConfirmHang, InsertVise, SeatFixture, SetVise, VisePlacement};
 use camcraft_app::fixture;
 use camcraft_app::commands::from_euler_degrees;
 use camcraft_app::geometry::Point3;
@@ -106,16 +106,32 @@ impl State {
         }
     }
 
+    /// One edit of a placed fixture: one undo step.
+    fn edit_fixture(&mut self, command: impl Command + 'static) {
+        self.history.execute(&self.world, command);
+        self.doc_version += 1;
+    }
+
     /// The "Seat on the stock" button (#8305): one `SeatFixture`.
     pub(crate) fn seat_fixture(&mut self, name: &str) {
         match SeatFixture::new(&self.world, name) {
             Ok(command) => {
                 let change = command.finding().change();
-                self.history.execute(&self.world, command);
-                self.doc_version += 1;
+                self.edit_fixture(command);
                 *self.status = format!("{name} seated on the stock: {change}");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("fixture not seated: {err}")),
+        }
+    }
+
+    /// The "Part hangs here" button (#8305): one `ConfirmHang`.
+    pub(crate) fn confirm_hang(&mut self, name: &str) {
+        match ConfirmHang::new(&self.world, name) {
+            Ok(command) => {
+                self.edit_fixture(command);
+                *self.status = format!("{name}: the part hangs in the jaws at this height");
+            }
+            Err(err) => self.refuse(ErrorScope::Setup, format!("height not confirmed: {err}")),
         }
     }
 
@@ -206,8 +222,7 @@ impl State {
         match planned {
             Ok(command) => {
                 let opening = command.params().map_or(0.0, |p| p.opening);
-                self.history.execute(&self.world, command);
-                self.doc_version += 1;
+                self.edit_fixture(command);
                 self.vise_opening.remove(name);
                 let u = self.units();
                 *self.status = format!("{name}: jaws open {}", camcraft_app::units::len(opening, u, 3));

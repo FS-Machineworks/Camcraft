@@ -47,31 +47,35 @@ fn found(state: &State) -> Found {
 }
 
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
-    found(state)
-        .iter()
-        .map(|(f, holds)| {
-            let level = if *holds { Level::Failed } else { Level::Review };
-            let (cause, fix) = match &f.refusal {
-                Some(why) => (format!("{}. It cannot be seated again as it is: {why}.", f.text()), Fix::ShowFixture(f.fixture.clone())),
-                None => (format!("{}.", f.text()), Fix::SeatFixture(f.fixture.clone())),
-            };
-            IssueRow { level, cause, fix, op: None }
-        })
-        .collect()
+    let mut out = Vec::new();
+    for (f, holds) in found(state).iter() {
+        let level = match f.level {
+            _ if *holds => Level::Failed,
+            seat_check::Level::Hold => Level::Review,
+            seat_check::Level::Unchecked | seat_check::Level::Note => Level::Note,
+        };
+        let name = f.fixture.clone();
+        let fix = if f.seats() { Fix::SeatFixture(name.clone()) } else { Fix::ShowFixture(name.clone()) };
+        out.push(IssueRow { level, cause: format!("{}.", f.text()), fix, op: None });
+        if f.hang.is_some() {
+            let cause = format!("setup '{}': does the part hang in the jaws of '{name}', with nothing under it?", f.setup);
+            out.push(IssueRow { level: Level::Note, cause, fix: Fix::ConfirmHang(name), op: None });
+        }
+    }
+    out
 }
 
 /// The Fixture row of the Checks tab: a pass was judged against steel that
-/// stands in another place on the machine.
+/// stands in another place on the machine, or that nobody could judge.
 pub(crate) fn judged(state: &State, row: CheckRow) -> CheckRow {
     if row.verdict != Verdict::Passed && row.verdict != Verdict::Partial {
         return row;
     }
     let found = found(state);
-    match found.iter().find(|(_, holds)| *holds) {
-        Some((f, _)) => CheckRow { verdict: Verdict::Failed, cause: format!("{}.", f.text()), ..row },
-        None => match found.first() {
-            Some((f, _)) => CheckRow { verdict: Verdict::Partial, cause: format!("{}.", f.text()), ..row },
-            None => row,
-        },
+    let first = |of: seat_check::Level| found.iter().find(|(f, _)| f.level == of).map(|(f, _)| format!("{}.", f.text()));
+    match (first(seat_check::Level::Hold), first(seat_check::Level::Unchecked)) {
+        (Some(cause), _) => CheckRow { verdict: Verdict::Failed, cause, ..row },
+        (None, Some(cause)) => CheckRow { verdict: Verdict::Partial, cause, ..row },
+        (None, None) => row,
     }
 }
