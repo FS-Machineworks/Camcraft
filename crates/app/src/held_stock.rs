@@ -48,7 +48,7 @@ mod memo;
 mod piece;
 #[path = "held_stock_uncut.rs"]
 mod uncut_faces;
-pub use faces::{ALL, Foot, Plan, Range};
+pub use faces::{ALL, Foot, Plan, Range, overlap};
 pub use memo::clear;
 pub(crate) use memo::Meshes;
 
