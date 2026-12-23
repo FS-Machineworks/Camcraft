@@ -76,6 +76,7 @@ pub fn save(path: &Path, entries: &[LibraryComponent]) -> Result<(), String> {
         }
     }
     let text = to_text(entries)?;
+    crate::data_dir::check_written_size(path, text.len(), crate::data_dir::MAX_LIBRARY_BYTES).map_err(|e| e.to_string())?;
     let io = |e: std::io::Error| format!("{}: {e}", path.display());
     let dir = path.parent().ok_or_else(|| format!("{} has no folder", path.display()))?;
     std::fs::create_dir_all(dir).map_err(io)?;

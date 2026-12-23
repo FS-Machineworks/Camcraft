@@ -44,10 +44,14 @@ use std::sync::{Arc, Mutex};
 /// The largest data file read (a hostile-input cap): the biggest shipped
 /// post script is far below it.
 pub const MAX_BYTES: u64 = 4 * 1024 * 1024;
-/// Byte limit for user tool, fixture, component, and DXF library reads.
-pub const MAX_LIBRARY_BYTES: u64 = 16 * 1024 * 1024;
-/// Byte limit for project file (`.camproj`) reads.
-pub const MAX_PROJECT_BYTES: u64 = 64 * 1024 * 1024;
+/// Byte limit for user tool, holder, fixture and component library files.
+/// These hold meshes: one fixture has up to 2,000,000 facets, at about 200
+/// bytes each. The writers check the same limit ([`check_written_size`]).
+pub const MAX_LIBRARY_BYTES: u64 = 1 << 30;
+/// Byte limit for project files (`.camproj`), the limit of a model file.
+/// A project holds each facet of its models, at about 380 bytes each. The
+/// save checks the same limit ([`check_written_size`]).
+pub const MAX_PROJECT_BYTES: u64 = 4 << 30;
 /// Maximum files inspected in one folder scan.
 pub const MAX_SCAN_FILES: usize = 256;
 /// Maximum cumulative bytes read across one folder scan.
@@ -310,6 +314,22 @@ pub fn read_bounded_bytes(path: &Path, max_bytes: u64) -> io::Result<Vec<u8>> {
 pub fn read_bounded_text(path: &Path, max_bytes: u64) -> io::Result<String> {
     let bytes = read_bounded_bytes(path, max_bytes)?;
     String::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}: {e}", path.display())))
+}
+
+/// Refuse to write `len` bytes to `path` when the read limit of that file
+/// is `max_bytes`: a file that CamCraft writes must open again (#8341).
+/// Call it before the old file is touched.
+pub fn check_written_size(path: &Path, len: usize, max_bytes: u64) -> io::Result<()> {
+    if u64::try_from(len).unwrap_or(u64::MAX) > max_bytes {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "{} not written: {len} bytes exceed the {max_bytes} byte limit, and the file would not open again",
+                path.display()
+            ),
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(any(target_os = "linux", target_vendor = "apple"))]

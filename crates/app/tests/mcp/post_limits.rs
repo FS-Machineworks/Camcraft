@@ -103,6 +103,54 @@ fn oversized_app_libraries_and_project_files_are_refused() {
     assert!(c_err.contains("byte limit"), "{c_err}");
 }
 
+/// #8341: what CamCraft saves opens again. A model of 220,000 facets (an
+/// STL of 11 MB) makes a project over 64 MiB and a fixture library over 16 MiB.
+#[test]
+fn a_large_project_and_a_large_fixture_library_open_again_after_a_save() {
+    use camcraft_app::{fixture_library, model, project};
+    let dir = tempfile::tempdir().expect("temp dir");
+    let world = camcraft_app::world::new_world();
+    let import = camcraft_app::commands::ImportModel::from_mesh("drum", camcraft_app::geometry::cylinder(100.0, 20.0, 55_000));
+    camcraft_app::commands::History::default().execute(&world, import);
+    let facets = |w: &flecs_ecs::prelude::World| {
+        let e = model::find_by_name(w, "drum").expect("the model");
+        model::facets_of(w, &e).map(|f| f.to_vec()).expect("its facets")
+    };
+    let before = facets(&world);
+    assert_eq!(before.len(), 220_000);
+
+    let path = dir.path().join("large.camproj");
+    project::save(&world, &path).expect("the project saves");
+    assert!(path.metadata().expect("saved").len() > 64 << 20, "the case needs a project over 64 MiB");
+    let opened = camcraft_app::world::new_world();
+    project::load_noted(&opened, &path).expect("the saved project opens");
+    assert!(facets(&opened) == before, "the opened model is the saved model");
+
+    let entry = fixture_library::entry_from_model(&world, "drum", fixture_library::DatumChoice::ModelOrigin, None)
+        .expect("a library entry");
+    let library = dir.path().join("fixtures.camfixtures");
+    fixture_library::add_entries(&library, vec![entry.clone()], false).expect("the library saves");
+    assert!(library.metadata().expect("saved").len() > 16 << 20, "the case needs a library over 16 MiB");
+    assert!(fixture_library::load(&library).expect("the saved library opens") == vec![entry]);
+    fixture_library::delete_entry(&library, "drum").expect("an entry of a large library can be deleted");
+}
+
+/// #8341: a machine or post over the read limit is refused at the save.
+#[test]
+fn a_machine_and_a_post_over_the_read_limit_are_not_written() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let pad = " ".repeat(usize::try_from(camcraft_app::data_dir::MAX_BYTES).expect("small"));
+
+    let post = camcraft_app::post_store::save(dir.path(), "big.cps", &format!("{VALID}{pad}"), true);
+    assert!(post.as_ref().is_err_and(|e| e.contains("big.cps") && e.contains("byte limit")), "{post:?}");
+    assert!(!dir.path().join("big.cps").exists());
+
+    let path = dir.path().join("big.mch");
+    let machine = camcraft_app::machine::store::save_text(&path, &format!("{{}}{pad}"));
+    assert!(machine.as_ref().is_err_and(|e| e.to_string().contains("byte limit")), "{machine:?}");
+    assert!(!path.exists());
+}
+
 /// #8341: a project and a library behind a link open as on `main`.
 #[cfg(unix)]
 #[test]

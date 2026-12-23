@@ -220,6 +220,7 @@ pub fn file_in(dir: &Path, name: &str) -> Result<PathBuf, String> {
 /// path and whether a file was replaced.
 pub fn save(dir: &Path, file: &str, source: &str, overwrite: bool) -> Result<(PathBuf, bool), String> {
     let path = file_in(dir, file)?;
+    crate::data_dir::check_written_size(&path, source.len(), crate::data_dir::MAX_BYTES).map_err(|e| e.to_string())?;
     engine::run(source, &Value::Null, "").map_err(|e| format!("post script does not run, not saved: {}", e.shown()))?;
     if overwrite {
         let existed = path.exists();
