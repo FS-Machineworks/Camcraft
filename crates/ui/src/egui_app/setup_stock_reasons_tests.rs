@@ -87,9 +87,12 @@ fn a_turn_carries_and_a_machine_change_and_its_undo_change_the_rows() {
     assert!(camcraft_app::setup_mount::machine_of(&st.world, Some("Setup2")).1.is_none());
     assert!(stock_rows(&st).is_empty(), "no machine and the same hold: no row");
     let failed = Counts::of(&st).failed;
-    // #5435: a turn by any angle carries (no edit revision is bumped).
+    let n = builds(&st);
+    // #5435: a turn by any angle carries. No edit revision is bumped: the
+    // key holds the alignment, so the turn alone rebuilds the rows (#6300).
     turn(&mut st, "Setup2", 30.0);
     assert!(stock_rows(&st).is_empty(), "a 30 degree turn carries: no row");
+    assert_eq!(builds(&st), n + 1, "the turn alone rebuilds the rows, no edit revision");
     on_machine(&mut st, "Setup2", "other.mch");
     let rows = stock_rows(&st);
     assert_eq!(rows.len(), 1, "{rows:?}");
