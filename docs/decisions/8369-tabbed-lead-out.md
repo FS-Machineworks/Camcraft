@@ -35,3 +35,10 @@ stepdown for a different cause (#8267, #8367).
 
 **Cost to change later.** Low: one file (`machining2d/tab_leads.rs`) and
 its test (`entry_links/contour_tab_lead_depth.rs`).
+
+**The gate of `3032a7d921`.** Two steps were red, each on an expected
+change. `examples/first-router-part.nc` has the fault too: its lead-out
+`G3 X176 Y94.991 Z-12` ran beside a tab, and the program loses that move
+only. The test `a_picked_outline_cut_under_the_tab_top_carries_its_tabs`
+wanted no note that starts with "tabs:"; it now wants the lead-out note and
+no other one.
