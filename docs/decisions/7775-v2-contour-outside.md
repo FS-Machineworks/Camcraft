@@ -69,3 +69,13 @@ finish refuses a place that stands at no corner of a lap. Pinned by the
 square-stock outside test (`contour_v2_side_tests.rs`), which is refused at
 the stock corner without the filter. Dropped: a place for each stock corner
 (no lap reaches it).
+
+**Rework of the review of `9809be4f60`.** V2 plans the Linear lead since
+#8182, so the seeded outside contour gets to the refusal "needs the wall
+roughed first". That refusal now ends with the switch to turn off too, as
+each other refusal of the V2 contour does; the text is one constant. The
+ui test `a_generate_with_v2_on_refuses_by_name_and_off_generates_again`
+asserts both. Dropped: a seeded option that V2 still refuses, because the
+missing switch in the text was a real gap for the user. The `side` row of
+`v2-parity.md` stays "partly planned": In control and Wear are refused on
+an outside contour.

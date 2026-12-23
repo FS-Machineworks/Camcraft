@@ -36,3 +36,10 @@ unchanged.
 stay in cleared material); motion
 `a_conventional_contour_laps_each_wall_the_other_way_round` (no gouge, the
 turn sign); the refusal table names conventional with compensation.
+
+**Refresh with #8051 `d4a8a5abdc`.** The leads of #8182 and the entries of
+#8183 came in with it. Each lead goes through the one function that reads the
+side from the signed sweep (`finish/lead.rs`, `side`), so a Tangential and a
+Perpendicular lead turn with the lap too; the entries run in cleared material
+and read no direction. The motion law now has these leads with each entry,
+inside and outside.
