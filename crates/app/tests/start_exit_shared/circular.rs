@@ -41,7 +41,7 @@ fn circular(start: Pick, exit: Pick, vault: bool) -> camcraft_app::schema::Opera
         *clearance_z = Height::fixed(25.0);
         *climb = true;
         *v = vault;
-        *picks = camcraft_app::path_picks::PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect() };
+        *picks = camcraft_app::path_picks::PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect(), tabs: Vec::new() };
     }
     camcraft_app::schema::Operation {
         tool: MILL.into(),

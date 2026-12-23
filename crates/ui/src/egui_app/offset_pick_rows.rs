@@ -74,7 +74,11 @@ pub(super) fn circular_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
         u,
         START_GROUP,
         start,
-        "the first ring starts on the ray from the circle's centre through this point; a point at the centre or outside the circle is refused by name",
+        PickGroup {
+            says: "the first ring starts on the ray from the circle's centre through this point; a point at the centre or outside the circle is refused by name",
+            seed: None,
+            automatic: None,
+        },
         Some((StartExitRole::Start, help)),
         &mut picks.start,
     );
@@ -83,7 +87,11 @@ pub(super) fn circular_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
         u,
         EXIT_GROUP,
         exit,
-        "the last ring cuts a full turn, then runs on to the ray through this point; a point at the centre or outside the circle is refused by name",
+        PickGroup {
+            says: "the last ring cuts a full turn, then runs on to the ray through this point; a point at the centre or outside the circle is refused by name",
+            seed: None,
+            automatic: None,
+        },
         Some((StartExitRole::Exit, help)),
         &mut picks.exit,
     );
