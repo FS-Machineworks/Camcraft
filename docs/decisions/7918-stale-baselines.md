@@ -43,12 +43,15 @@ The new output was checked before it was recorded, in these ways:
   farthest arc exit from the cutter-centre area is 0.0048 mm with the new
   fit and 0.0057 mm with the old fit, both below the 0.01 mm gouge
   allowance. No test pins these values.
-- `ShankHit` warnings changed in both directions. They grew in the two
-  Offset2D files (27 to 51 in `offset2d_fig8_inside`, 26 to 48 in
-  `offset2d_fig8_auto`) and in `waterline_inside` (26 to 42), and fell
-  in `waterline_auto`, `waterline_outside` and `rings_outside`. One
-  warning is raised for each move that hits, so the count follows how the
-  same path is split.
+- `ShankHit` warnings changed in both directions (lines counted in each
+  golden before and after the re-record `10de6e9df2`). They grew in all
+  five Offset2D files: `offset2d_fig8_inside` 27 to 51, `_inside_arc`
+  27 to 51, `_auto` 26 to 48, `_outside` 26 to 48, `_outside_arc` 24 to
+  39. They grew in `kernel_pocket2d_fig8_waterline_inside` (26 to 42).
+  They fell in `waterline_auto` and `waterline_outside` (1664 to 1567
+  each) and in `rings_outside` (1869 to 1810). `zigzag` is unchanged
+  (2177). That covers all ten files. One warning is raised for each move
+  that hits, so the count follows how the same path is split.
 
 The two re-records agree byte-for-byte on all five Pocket cases, including
 the unpaired `waterline_inside` (git blobs of the two platforms match),
