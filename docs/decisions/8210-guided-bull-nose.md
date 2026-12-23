@@ -5,12 +5,15 @@
 1. **The refusal of #8120 is lifted.** Rotary Guided's tool door
    (`tool_law::ROTARY_GUIDED`) offers the bull nose again, and the
    generator door (`tool_law_guided::guided_cutter`) seats it like the
-   flat end mill. The record is in #8120's decision file
-   (`7523-rotary-guided-flat-tool.md`, item 7).
+   flat end mill. The refusal's record is #8120's decision entry
+   (`RECOMMENDED.md`, v0.33.0, "#7523 slice 3", item 7), gathered at
+   the 0.33.0 cut; it still says the bull nose is refused, and this
+   file supersedes that item.
 2. **Why it is safe now.** #8120 refused the bull nose only because the
    verifier read a false `Gouge` on its corner on a turning pass (#8168).
    #8190 reads each leaning interval on the cutter's core at the true
-   depth. The bound and its proof are in `8168-posed-swing-slope.md`. The
+   depth. The bound and its proof are in #8168's entry (`RECOMMENDED.md`,
+   v0.33.0). The
    kernel's seat and its proof are unchanged: they already proved the
    bull nose on every part of #8120's motion suite. Nothing in the
    verifier changes here.
