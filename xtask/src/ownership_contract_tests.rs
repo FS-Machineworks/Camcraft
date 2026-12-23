@@ -162,13 +162,13 @@ fn ownership_reviewer_records_require_collaborator_authority() {
     requires(
         GUARD,
         &[
-            "collaborator-authored reviewer records count",
-            "record author",
-            "reviewer's GitHub login",
+            "Reviewer records of each account count",
+            "a review of a contributor counts as a review of a collaborator",
+            "The collaborator list decides the labels only",
             "permissions.push",
             "Failed authority reads mean STOP",
-            "pre-check uses no reviewer record",
-            "non-collaborator record does not block",
+            "uses no reviewer record",
+            "does not block a collaborator review",
             "no expiry timer",
         ],
     );
@@ -301,4 +301,39 @@ fn ownership_refresh_checks_precede_push_and_preserve_merge_validation() {
     assert!(merge.contains("cargo xtask merge-plan --check <N> <N> ..."));
     assert!(merge.contains("before the first merge, read them again"));
     assert!(merge.contains("Never refresh a PR that is not next"));
+}
+
+#[test]
+fn loosened_rules_check_is_pinned_across_reviewer_and_merger_skills() {
+    const PR_REVIEWER: &str = include_str!("../../.claude/agents/PR-reviewer.md");
+    let review_para = REVIEW
+        .split("The reviewer makes its own list of the loosened rules")
+        .nth(1)
+        .and_then(|s| s.split("\n\n").next())
+        .unwrap_or_default();
+    let review_para = words(review_para);
+    assert!(review_para.contains("from the diff"), "review-prs must require own list from the diff");
+    assert!(review_para.contains("Loosened rules:"), "review-prs must require Loosened rules: in PR body");
+    assert!(
+        words(REVIEW).contains("is a requested change (`needs-rework`)"),
+        "review-prs must treat a missing item as a requested change"
+    );
+
+    let reviewer_item = PR_REVIEWER
+        .split("- Loosened rules:")
+        .nth(1)
+        .and_then(|s| s.split("\n   - Process:").next())
+        .unwrap_or_default();
+    let reviewer_item = words(reviewer_item);
+    assert!(reviewer_item.contains("make your own list from the diff"));
+    assert!(reviewer_item.contains("Loosened rules:"));
+    assert!(reviewer_item.contains("a missing item is a requested change"));
+    assert!(reviewer_item.contains("merges only with the maintainer's word"));
+
+    let merge_row = MERGE
+        .lines()
+        .find(|l| l.contains("is a process PR with a `Loosened rules:` list"))
+        .unwrap_or_default();
+    let merge_row = words(merge_row);
+    assert!(merge_row.contains("merges only with the `Maintainer:` line for its head"));
 }

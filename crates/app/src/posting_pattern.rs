@@ -19,6 +19,7 @@ use flecs_ecs::prelude::{Entity, World};
 
 use crate::cl::transform::copies;
 use crate::cl::Toolpath as ClPath;
+use crate::machine::{kind, Extent, Kind};
 use crate::model;
 use crate::pattern_folder::{enabled_offsets, folders, member_problem};
 use crate::schema::{PatternDef, PatternOrder};
@@ -158,12 +159,16 @@ pub(super) fn plan(world: &World, ops: &[(String, Entity)]) -> Result<Vec<Unit>,
 
 /// The pattern clause of the verification gate: each shifted copy of a
 /// member is judged against its setup's machine travel and fixtures,
-/// as copy 1 is by the program's own clauses. A plan refusal blocks.
+/// as copy 1 is by the program's own clauses, and a 3D Finish copy also
+/// by the finish envelope (#7262). A plan refusal blocks.
 pub(super) fn pattern_problems(world: &World) -> Vec<String> {
     let Ok(ops) = super::program_ops(world) else {
         return Vec::new(); // the program's own refusal speaks first
     };
     let mut out = Vec::new();
+    // #5817: the effective setups (the key of the program's own span
+    // clause) that post a copy, each with the extent of its copies.
+    let mut spans: Vec<(Option<String>, Extent)> = Vec::new();
     let active = active(world, &ops);
     for folder in &active {
         if let Some(why) = refusal(world, folder, &active, &ops) {
@@ -194,25 +199,90 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
                     let source = Some(crate::machine::SourceLocation::Operation(&at));
                     check.check_path(machine, source, &path, origin, [false; 3], true);
                     out.extend(check.problems);
+                    let setup = crate::setup::effective(world, op.setup.as_deref());
+                    let at = spans.iter().position(|(s, _)| *s == setup).unwrap_or_else(|| {
+                        spans.push((setup.clone(), Extent::new()));
+                        spans.len() - 1
+                    });
+                    if let Some((_, extent)) = spans.get_mut(at) {
+                        extent.add_path(&path, &op.tool, tool_length(world, &op.tool));
+                    }
                 }
-                match crate::fixture_struck::op_hits(world, &op, &path, &turning, &fixed, &meshes) {
+                match crate::fixture_struck::op_hits_at(world, Some(&e), &op, &path, &turning, &fixed, &meshes) {
                     Ok(hits) if !hits.is_empty() => {
                         let messages = crate::fixture_struck::live_messages(
-                            world, &op, &path, def.setup.as_deref(), (&turning, &fixed), &meshes, &hits,
+                            world, (Some(&e), &op), &path, def.setup.as_deref(), (&turning, &fixed), &meshes, &hits,
                         );
                         out.extend(messages.into_iter().map(|message| format!("{at}: {message}")));
                     }
                     Ok(_) => {}
                     Err(why) => out.push(format!("{at}: {why}")),
                 }
+                out.extend(crate::operation::finish_scope::copy_finish_problems(world, m, &op, &path, shift, &at));
             }
         }
+    }
+    out.extend(copy_spans(world, &ops, spans));
+    out
+}
+
+/// #5817: the span of each setup that posts a copy - its program
+/// operations (the set that `machine::check_ops` spans) together with the
+/// copies - against each stated slide length. A setup without copies is
+/// judged by the program's own clause only, so no refusal is said twice.
+fn copy_spans(world: &World, ops: &[(String, Entity)], spans: Vec<(Option<String>, Extent)>) -> Vec<String> {
+    let mut out = Vec::new();
+    for (setup, mut extent) in spans {
+        let (_, Some(machine)) = crate::machine::of_setup(world, setup.as_deref()) else { continue };
+        // The kinds whose slides `check_ops` does not span (a lathe judges
+        // its posted meridian; the sheet and wire kinds have their own walk).
+        if matches!(kind(Some(&machine)), Kind::Lathe | Kind::Waterjet | Kind::Laser | Kind::Plasma | Kind::WireEdm) {
+            continue;
+        }
+        for (_, e) in ops {
+            let (Some(op), Some(cache)) = (model::operation_of(world, e), model::toolpath_of(world, e)) else { continue };
+            if crate::setup::effective(world, op.setup.as_deref()) == setup {
+                extent.add_path(&cache.path, &op.tool, tool_length(world, &op.tool));
+            }
+        }
+        let label = setup.as_ref().map_or_else(
+            || "the program with its pattern copies".to_owned(),
+            |n| format!("setup {n} with its pattern copies"),
+        );
+        let mut check = crate::machine::MachineCheck::default();
+        check.check_span(&machine, &label, &extent);
+        out.extend(check.problems);
     }
     out
 }
 
+/// The posted members of each folder that makes copies past copy 1, by
+/// key: each is posted again at a shift, so the section that follows it
+/// starts from where its last copy left the machine, not from its own end
+/// (fourth review of #5105).
+pub(crate) fn copied_members(world: &World, ops: &[(String, Entity)]) -> HashSet<String> {
+    active(world, ops)
+        .into_iter()
+        .filter(|(_, def, _)| enabled_offsets(def).iter().any(|(_, o)| *o != [0.0; 3]))
+        .flat_map(|(_, _, posted)| posted)
+        .collect()
+}
+
+/// #5903: the length that lifts a path's Z to the gauge line - the whole
+/// protrusion of the installed tool `name` (flute + shank + holder, after a
+/// modelled body), as `machine::check_ops` reads it. A tool that is lost or
+/// whose body cannot be judged gives NaN, so the span check refuses the Z
+/// span by the tool's name; it never guesses a length.
+fn tool_length(world: &World, name: &str) -> f64 {
+    let Some(entity) = model::find_by_name(world, name) else { return f64::NAN };
+    let Some(tool) = model::tool_of(world, &entity) else { return f64::NAN };
+    crate::tool_body::judged(world, &entity, tool)
+        .map_or(f64::NAN, |(t, _)| t.flute_len + t.shank_len + t.holder_len)
+}
+
 /// The not-judged line for copies: the stock sim walks each member once,
-/// at copy 1, so the stock and model verdicts say nothing of the others.
+/// at copy 1, so the stock and model verdicts say nothing of the others
+/// (a 3D Finish copy has its own envelope check, #7262).
 pub(super) fn not_judged(world: &World) -> Option<String> {
     let ops = super::program_ops(world).ok()?;
     let names: Vec<String> = active(world, &ops)
@@ -222,7 +292,7 @@ pub(super) fn not_judged(world: &World) -> Option<String> {
         .collect();
     (!names.is_empty()).then(|| {
         format!(
-            "pattern copies ({}): the stock sim judges each member at copy 1 only - the other copies are checked for machine travel and fixtures, not against stock or model",
+            "pattern copies ({}): the stock sim judges each member at copy 1 only - the other copies are checked for machine travel and fixtures; a 3D Finish copy is also checked by the finish envelope against model and stock, each other copy not against stock or model",
             names.join(", ")
         )
     })

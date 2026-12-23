@@ -10,6 +10,35 @@ use crate::path_picks::PathPicks;
 
 use super::face::GenError;
 
+/// The largest stock to leave a 2D Contour accepts, in mm (#5979). No
+/// machine travels a metre past the part, so a larger value is a typo or a
+/// hostile file. Provenance: a command-door bound for a fuzz finding; no
+/// vendor text.
+pub const MAX_STOCK_TO_LEAVE_MM: f64 = 1000.0;
+
+/// The by-name refusal of a stock to leave past [`MAX_STOCK_TO_LEAVE_MM`].
+#[must_use]
+pub fn stock_to_leave_refusal(stock_to_leave: f64) -> Option<String> {
+    (stock_to_leave.is_finite() && stock_to_leave > MAX_STOCK_TO_LEAVE_MM).then(|| {
+        format!("stock_to_leave must be at most {MAX_STOCK_TO_LEAVE_MM} mm (got {stock_to_leave})")
+    })
+}
+
+/// #7434: a negative stock to leave cuts the wall past the drawn chain (an
+/// undersize wall). The tool centre must still stand off the chain: minus
+/// the tool radius or less is refused by name. Provenance: published CAM
+/// practice (a negative wall allowance limited by the tool radius); no
+/// vendor text.
+#[must_use]
+pub fn wall_stock_refusal(stock_to_leave: f64, tool_radius: f64) -> Option<String> {
+    (stock_to_leave < 0.0 && tool_radius + stock_to_leave <= 0.0).then(|| {
+        format!(
+            "stock_to_leave {stock_to_leave} mm is as deep as the tool radius {tool_radius} mm or deeper - \
+             an undersize wall needs a value above -{tool_radius} mm"
+        )
+    })
+}
+
 /// Entry/exit motion appended to each contour subpath. Every lead that
 /// is not [`Lead::None`] keeps the tool from dwelling (and gouging) at a
 /// plunge point directly on the finished wall: it starts the cut already
@@ -69,6 +98,24 @@ pub enum Side {
 
 /// A cut level this near the tab top is the tab top (mm, #2579).
 const TAB_LEVEL_TOL: f64 = 1e-6;
+
+/// A tab taller than the cut, refused by name (#5978): its top stands above
+/// Top Z, and the tab hop would follow it, past the clearance plane too. The
+/// command door and `validate` both ask here. `None` without tabs.
+#[must_use]
+pub fn tab_depth_refusal(tab_count: u32, tab_height: f64, top_z: f64, bottom_z: f64) -> Option<String> {
+    let depth = top_z - bottom_z;
+    // The tolerance: 0.3 - 0.1 is one float step under 0.2.
+    if tab_count == 0 || tab_height <= depth + TAB_LEVEL_TOL {
+        return None;
+    }
+    let mm = |v: f64| (v * 1e6).round() / 1e6;
+    Some(format!(
+        "tab height {} mm is more than the cut depth {} mm (top minus bottom)",
+        mm(tab_height),
+        mm(depth)
+    ))
+}
 
 /// 2D contouring: trim a material region's boundary at successive depths.
 #[derive(Clone, Debug, PartialEq)]
@@ -146,6 +193,12 @@ pub struct ContourParams {
     /// through air even if the tool is not centre-cutting. When `None`
     /// or empty, every plunge treats the space as solid.
     pub stock_footprint: Option<crate::geo2d::Region>,
+    /// The setup's stock solid (#2658), read by the whole-model contour
+    /// only: the ring of a new outline starts at the first level where
+    /// stock stands in its reach. `None` - every file and caller before
+    /// #2658, an unproven mesh error, carried stock - takes the material
+    /// outside the part to stand up to Top Z (#2597).
+    pub stock_solid: Option<super::contour_stock_start::StockSolid>,
 }
 
 impl ContourParams {
@@ -175,8 +228,11 @@ impl ContourParams {
         if self.feed <= 0.0 || self.plunge_feed <= 0.0 {
             return Err(GenError::Invalid("feeds must be positive".into()));
         }
-        if self.stock_to_leave < 0.0 {
-            return Err(GenError::Invalid("stock to leave must not be negative".into()));
+        if let Some(why) = wall_stock_refusal(self.stock_to_leave, self.tool_diameter * 0.5) {
+            return Err(GenError::Invalid(why));
+        }
+        if let Some(why) = stock_to_leave_refusal(self.stock_to_leave) {
+            return Err(GenError::Invalid(why));
         }
         if self.top_z < self.bottom_z {
             return Err(GenError::Invalid("cut top below cut bottom".into()));
@@ -204,6 +260,12 @@ impl ContourParams {
         }
         if self.tab_count > 0 && (self.tab_width <= 0.0 || self.tab_height < 0.0) {
             return Err(GenError::Invalid("tabs need positive width".into()));
+        }
+        if let Some(why) = tab_depth_refusal(self.tab_count, self.tab_height, self.top_z, self.bottom_z) {
+            return Err(GenError::Invalid(why));
+        }
+        if let Some(why) = super::contour_tab_at::door(self.tab_count, &self.picks) {
+            return Err(GenError::Invalid(why));
         }
         self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;
         if let Some(why) = self.picks.refusal() {
@@ -268,9 +330,9 @@ impl ContourParams {
     /// stepdown. Without that level the last whole ring was the stepdown
     /// level above the tab top, and the tab stood up to it. A level
     /// within [`TAB_LEVEL_TOL`] of the tab top becomes the tab top itself
-    /// (a float one step under it would carry the tabs). A tab top at or
-    /// above Top Z adds nothing: every level carries the tabs. An open
-    /// run has no tabs and reads [`Self::levels`].
+    /// (a float one step under it would carry the tabs). A tab top at Top
+    /// Z adds nothing: every level carries the tabs. An open run has no
+    /// tabs and reads [`Self::levels`].
     pub(super) fn ring_levels(&self) -> Result<Vec<f64>, GenError> {
         let mut zs = self.levels()?;
         if self.tab_count == 0 || self.tab_height <= TAB_LEVEL_TOL {
@@ -287,3 +349,7 @@ impl ContourParams {
         Ok(zs)
     }
 }
+
+#[cfg(test)]
+#[path = "contour_stock_extreme_tests.rs"]
+mod contour_stock_extreme_tests;

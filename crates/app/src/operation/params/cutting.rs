@@ -209,6 +209,7 @@ impl OpParams {
                     h.write(format!("{:?}", p.leads).as_bytes());
                     h.write_u8(0xfd);
                 }
+                super::write_chain_overrides(h, &p.chain_overrides);
                 stamp_finish(h, &p.finish);
             }
             // The waterjet profile (#1883): every stored number, the
@@ -241,6 +242,15 @@ impl OpParams {
                     None => h.write_u8(0),
                 }
                 stamp_finish(h, &p.finish);
+                stamp_leads(h, &p.leads);
+                // #3047: the material that picks the recipe, only when on.
+                super::super::waterjet_recipe::stamp_material(world, setup, self, h);
+                // #5052: the path rules, only when any is set - a cut
+                // without rules keeps the stamp it always had.
+                if !p.rules.is_empty() {
+                    h.write(format!("{:?}", p.rules).as_bytes());
+                    h.write_u8(0xfe);
+                }
             }
             // The laser profile (#4081): the waterjet's numbers with the
             // power in place of the abrasive delay.
@@ -272,6 +282,13 @@ impl OpParams {
                     None => h.write_u8(0),
                 }
                 stamp_finish(h, &p.finish);
+                stamp_leads(h, &p.leads);
+                // #5052: the path rules, only when any is set - a cut
+                // without rules keeps the stamp it always had.
+                if !p.rules.is_empty() {
+                    h.write(format!("{:?}", p.rules).as_bytes());
+                    h.write_u8(0xfe);
+                }
             }
             // The center punch (#4587): the two planes, the band, the
             // dwell and the head.
@@ -285,6 +302,15 @@ impl OpParams {
             }
             _ => {}
         }
+    }
+}
+
+/// The lead plan of a waterjet or laser cut (#5107), only when it is not
+/// the default - a cut with the default plan keeps the stamp it had.
+fn stamp_leads(h: &mut std::hash::DefaultHasher, l: &crate::waterjet::LeadPlan) {
+    if !l.is_default() {
+        h.write(format!("{l:?}").as_bytes());
+        h.write_u8(0xfd);
     }
 }
 
@@ -347,5 +373,10 @@ fn sheet_tabs(h: &mut std::hash::DefaultHasher, t: &crate::operation::JetTabsOp)
             w(h, q[0]);
             w(h, q[1]);
         }
+    }
+    // #5318: the start offset of the automatic tabs, only when not 0.
+    if t.start_offset != 0.0 {
+        h.write(b"start_offset");
+        w(h, t.start_offset);
     }
 }

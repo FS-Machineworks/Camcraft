@@ -45,6 +45,7 @@ fn face_world() -> (World, History) {
         .expect("catalog entry");
     h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("catalog tool"));
     let params = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false, blend_radius: None,
@@ -128,7 +129,8 @@ fn a_plunge_starting_with_the_holder_in_a_clamp_arm_blocks_the_post() {
         .expect("a path");
     // Since #690 the face opens with an approach rapid (move 0) that ends
     // at clearance over the plunge, so its holder stands in the arm too:
-    // both name Arm1. The retract names only Arm2.
+    // both name Arm1, and so does the rapid down to the feed height
+    // (#6549, move 2). The retract names only Arm2.
     let mut problems = posting::verification_gate(&world);
     problems.sort();
     assert_eq!(
@@ -136,13 +138,14 @@ fn a_plunge_starting_with_the_holder_in_a_clamp_arm_blocks_the_post() {
         vec![
             "Face1: holder at move 0 strikes a fixture (Arm1)".to_string(),
             "Face1: holder at move 1 strikes a fixture (Arm1)".to_string(),
+            "Face1: holder at move 2 strikes a fixture (Arm1)".to_string(),
             format!("Face1: holder at move {last} strikes a fixture (Arm2)"),
         ]
     );
     h.execute(&world, GenerateOperation::new(&world, "Face1").expect("regenerate"));
     let mut got = hits(&world);
     got.sort_by_key(|&(at, _)| at);
-    assert_eq!(got, vec![(0, FixturePart::Holder), (1, FixturePart::Holder), (last, FixturePart::Holder)]);
+    assert_eq!(got, vec![(0, FixturePart::Holder), (1, FixturePart::Holder), (2, FixturePart::Holder), (last, FixturePart::Holder)]);
 }
 
 #[test]

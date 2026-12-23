@@ -6,8 +6,8 @@
 //! `CommandKind::SetWcsFlip` (#1720) lands one `SetWcsFlip`.
 //! Provenance: our own routing over our own commands; no vendor material.
 
-use camcraft_app::commands::{SetWcsAtCircleCentre, SetWcsFlip, SetWcsOrigin};
-use camcraft_app::geometry::{Point3, quat_from_euler};
+use camcraft_app::commands::{SetWcsAtCircleCentre, SetWcsFlip, SetWcsOrigin, from_euler_degrees};
+use camcraft_app::geometry::Point3;
 use camcraft_app::operation::GeoSel;
 use camcraft_app::schema::Location;
 use camcraft_app::units;
@@ -23,15 +23,6 @@ pub(crate) struct FlipNote {
     refusal: Option<String>,
     #[cfg(test)]
     pub(crate) refreshes: usize,
-}
-
-/// Roll, pitch, yaw degrees as the world's quaternion; `None` when any
-/// angle is not finite (the axis-angle builders would quietly substitute
-/// identity - refused instead, Prime Directive).
-fn rotation(rpy_deg: [f64; 3]) -> Option<[f64; 4]> {
-    let [r, p, y] = rpy_deg;
-    (r.is_finite() && p.is_finite() && y.is_finite())
-        .then(|| quat_from_euler(r.to_radians(), p.to_radians(), y.to_radians()))
 }
 
 impl State {
@@ -62,13 +53,14 @@ impl State {
     fn wcs_placed_status(&mut self) {
         self.doc_version += 1;
         let active = camcraft_app::setup::active(&self.world);
-        self.status = format!("{} origin set", camcraft_app::setup::wcs_label(&self.world, active.as_deref()));
+        *self.status = format!("{} origin set", camcraft_app::setup::wcs_label(&self.world, active.as_deref()));
     }
 
     pub(super) fn dispatch_set_wcs(&mut self, pos: [f64; 3], rpy_deg: [f64; 3]) {
-        let Some(rot) = rotation(rpy_deg) else {
-            self.refuse(ErrorScope::Setup, "WCS not set: rotation angles must be finite".to_owned());
-            return;
+        // #6884: the finite-angle law is the app's, not a copy kept here.
+        let rot = match from_euler_degrees(rpy_deg) {
+            Ok(rot) => rot,
+            Err(err) => return self.refuse(ErrorScope::Setup, format!("WCS not set: {err}")),
         };
         let location = Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot };
         match SetWcsOrigin::new(&self.world, location) {
@@ -82,9 +74,10 @@ impl State {
     }
 
     pub(super) fn dispatch_set_wcs_circle(&mut self, pick: &GeoSel, rpy_deg: [f64; 3]) {
-        let Some(rot) = rotation(rpy_deg) else {
-            self.refuse(ErrorScope::Setup, "WCS not set: rotation angles must be finite".to_owned());
-            return;
+        // #6884: the finite-angle law is the app's, not a copy kept here.
+        let rot = match from_euler_degrees(rpy_deg) {
+            Ok(rot) => rot,
+            Err(err) => return self.refuse(ErrorScope::Setup, format!("WCS not set: {err}")),
         };
         match SetWcsAtCircleCentre::new(&self.world, pick, rot) {
             Ok(command) => {
@@ -95,7 +88,7 @@ impl State {
                 self.wcs_pick = None; // #701: a landed frame ends the role draft
                 self.wcs_placed_status();
                 let u = self.units();
-                self.status = format!(
+                *self.status = format!(
                     "{} on the centre of {} {} {}",
                     self.status,
                     if c.closed { "circle Ø" } else { "arc Ø" },
@@ -124,7 +117,7 @@ impl State {
                 let axes = camcraft_app::setup_wcs_flip::axes_text(flip);
                 // Share the existing refusal with the page, not its post gate.
                 let refused = self.wcs_flip_refusal();
-                self.status = if axes.is_empty() {
+                *self.status = if axes.is_empty() {
                     format!("{label}: no axis flipped")
                 } else if let Some(why) = refused {
                     format!("{label}: {axes} flipped - the post refuses it: {why}")
@@ -136,3 +129,7 @@ impl State {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "state_wcs_tests.rs"]
+mod tests;

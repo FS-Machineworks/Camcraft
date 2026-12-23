@@ -11,11 +11,11 @@ camcraft-sim check - judge a posted 3-axis G-code file (headless)
 USAGE:
     camcraft-sim check <file.nc> --stock <box> --tools <T map> (--post <file.cps> | --dialect <name>)
                        [--machine <file.mch>] [--wcs G54=x,y,z]... [--fixture <box>]... [--cell <mm>]
-                       [--start x,y,z] [--passive-m <M codes>] [--indexed-a +X|-X]
+                       [--start x,y,z] [--passive-m <M codes>] [--indexed-a +X|-X] [--comp radius|wear]
 
     <box>      x0,y0,z0,x1,y1,z1 in mm, in the frame of the program's first work offset
-    <T map>    T1=6,T2=10:ball,T3=8:flute=20:holder=40x50:shank=8x30
-               the diameter in mm, then optional words: `ball`, `flute=<length>`,
+    <T map>    T1=6,T2=10:ball,T3=8:flute=20:holder=40x50:shank=8x30,T4=6:probe
+               the diameter in mm, then optional words: `ball`, `probe`, `flute=<length>`,
                `shank=<diameter>x<length>`, `holder=<diameter>x<length>`
     --post     the post's manifest gives the dialect, units, work offsets and kinds served
     --dialect  rs274, linuxcnc, fanuc, haas, tormach, grblhal, tinyg or carvera (overrides the post's)
@@ -36,6 +36,10 @@ USAGE:
                are judged on the stock in the part frame (--stock states the part at A0)
                and against the X, Y and Z travel at their program words; the fixtures and
                the machine model are not judged on them
+    --comp     what the D register of a G41/G42 program holds; D<n> belongs to T<n>:
+               radius (control: D<n> is the --tools radius of T<n>, the program is the
+               contour) or wear (the program is the cutter-centre path, D<n> is 0). Without
+               it a G41/G42 program is refused: the two readings cut a full radius apart
 
 EXIT:
     0  each check ran and passed (this needs --start)
@@ -49,6 +53,8 @@ EXIT:
 pub struct ToolSpec {
     pub diameter: f64,
     pub ball: bool,
+    /// A touch probe: it measures and removes no stock, so a stopped spindle is not a finding (#7966).
+    pub probe: bool,
     pub flute: Option<f64>,
     /// (diameter, length)
     pub shank: Option<(f64, f64)>,
@@ -76,6 +82,8 @@ pub struct Args {
     pub passive_m: Vec<u16>,
     /// `--indexed-a` (#5091): the machine's indexed A axis about X.
     pub indexed_a: Option<camcraft_gcode::IndexedA>,
+    /// `--comp` (#4784): what the program's D register holds.
+    pub comp: Option<camcraft_gcode::DReading>,
 }
 
 /// What the command line asks for: a run, or the help text.
@@ -127,6 +135,13 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
                 };
                 if a.indexed_a.replace(camcraft_gcode::IndexedA { reversed }).is_some() {
                     return Err("--indexed-a is given two times".into());
+                }
+            }
+            "--comp" => {
+                let v = value("--comp")?;
+                let reading = camcraft_gcode::DReading::from_name(&v).ok_or_else(|| format!("--comp needs radius or wear, not {v:?}"))?;
+                if a.comp.replace(reading).is_some() {
+                    return Err("--comp is given two times".into());
                 }
             }
             o if o.starts_with("--") => return Err(format!("unknown option {o:?} (try check --help)")),
@@ -230,14 +245,15 @@ fn tool_map(s: &str, out: &mut BTreeMap<u32, ToolSpec>) -> Result<(), String> {
             .ok_or_else(|| format!("--tools: {t:?} is not a tool number such as T1"))?;
         let mut words = rest.split(':');
         let d = length(&format!("T{n} diameter"), words.next().unwrap_or_default())?;
-        let mut spec = ToolSpec { diameter: d, ball: false, flute: None, shank: None, holder: None };
+        let mut spec = ToolSpec { diameter: d, ball: false, probe: false, flute: None, shank: None, holder: None };
         for w in words {
             match w.split_once('=') {
                 None if w == "ball" => spec.ball = true,
+                None if w == "probe" => spec.probe = true,
                 Some(("flute", v)) => spec.flute = Some(length("flute", v)?),
                 Some(("shank", v)) => spec.shank = Some(band("shank", v)?),
                 Some(("holder", v)) => spec.holder = Some(band("holder", v)?),
-                _ => return Err(format!("--tools: T{n}: unknown word {w:?} (ball, flute=, shank=, holder=)")),
+                _ => return Err(format!("--tools: T{n}: unknown word {w:?} (ball, probe, flute=, shank=, holder=)")),
             }
         }
         if out.insert(n, spec).is_some() {

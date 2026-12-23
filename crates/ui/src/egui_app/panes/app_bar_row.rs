@@ -6,7 +6,8 @@
 //! Provenance: our own host code over SolidCraft's public kit API (used
 //! with the maintainers' permission, decision 655); no vendor material.
 
-use egui::{Button, FontId, Rect, Sense, Ui, pos2};
+use egui::{FontId, Rect, Sense, Ui, pos2};
+use solidcraft_ui_kit::Menu as KitMenu;
 use solidcraft_ui_kit::app_bar::{ITEM_HEIGHT, ITEM_RADIUS};
 
 use crate::egui_app::home;
@@ -16,14 +17,14 @@ use crate::state::State;
 
 use super::app_bar_doc::{QUICK, divider, doc_tab, home_button, quick_actions};
 use super::gates::enabled;
-use super::menu_bar::{MENU_GAP, MENU_PAD, MENU_TYPE, menu_body, menus};
-use super::run::run_direct;
+use super::menu_bar::{MENU_GAP, MENU_PAD, MENU_TYPE, menus};
+use super::menu_rows::{Act, Rows, menu_items};
 use super::table::Menu;
 
 /// The overflow button's AccessKit name.
 pub(in crate::egui_app) const MORE: &str = "More";
 /// The narrowest tab that is worth drawing, in points.
-const TAB_MIN: f32 = 80.0;
+const TAB_MIN: f32 = 110.0;
 
 /// The menus after the kit's File button, in bar order.
 fn other_menus() -> Vec<Menu> {
@@ -63,7 +64,8 @@ pub(super) fn start_row(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Opt
     let font = FontId::proportional(MENU_TYPE);
     let widths: Vec<f32> =
         all.iter().map(|m| ui.painter().layout_no_wrap(m.title().to_owned(), font.clone(), skin.text).size().x + 2.0 * MENU_PAD).collect();
-    let (shown, ctrls, overflow) = plan(&widths, (right - from).max(0.0));
+    let row_width = (right - from).max(0.0);
+    let (shown, ctrls, overflow) = plan(&widths, (row_width - TAB_MIN).max(0.0));
     let step = ITEM_HEIGHT + 4.0;
     let lead = (MENU_GAP - MENU_PAD).max(0.0) / 2.0;
     let row = |ui: &mut Ui, r: Rect| {
@@ -88,9 +90,11 @@ pub(super) fn start_row(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Opt
     }
     if overflow {
         more_menu(ui, state, &skin, bar, x, &all[shown..], ctrls);
-    } else if right - x >= TAB_MIN {
-        let tab = Rect::from_min_max(pos2(x, bar.top()), pos2(right, bar.bottom()));
-        doc_tab(&mut row(ui, tab), state, pal);
+        x += step;
+    }
+    if right - x > 0.0 {
+        let tabs = Rect::from_min_max(pos2(x, bar.top()), pos2(right, bar.bottom()));
+        doc_tab(&mut row(ui, tabs), state, pal);
     }
 }
 
@@ -105,28 +109,27 @@ fn more_menu(ui: &mut Ui, state: &mut State, skin: &theme::AppBar, bar: Rect, x:
     }
     let glyph = Rect::from_center_size(rect.center(), egui::Vec2::splat(solidcraft_ui_kit::app_bar::ITEM_ICON_SIZE));
     solidcraft_ui_kit::icons::paint_ink(ui.painter(), glyph, "chevron", skin.text);
-    let set = resp.clicked().then_some(egui::SetOpenCommand::Toggle);
-    let machine = camcraft_app::machine::kind_of(&state.world);
-    let id = ui.scope_id().with("camcraft-app-bar-more-menu");
-    egui::Popup::new(id, ui.ctx().clone(), rect, ui.layer_id())
-        .kind(egui::PopupKind::Menu)
-        .style(egui::containers::menu::menu_style)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
-        .open_memory(set)
-        .show(|ui| {
-            for &m in hidden {
-                ui.menu_button(m.title(), |ui| menu_body(ui, state, m, machine));
-            }
-            if !hidden.is_empty() {
-                ui.separator();
-            }
-            for q in QUICK.iter().skip(ctrls) {
-                if ui.add_enabled(enabled(q.cmd, state), Button::new(q.name)).clicked() {
-                    run_direct(q.cmd, state);
-                }
-            }
-            if ctrls <= QUICK.len() && ui.button(home::HOME).clicked() {
-                home::toggle(state);
-            }
-        });
+    // The kit's menu popup (#5959): the hidden menus as submenus, then the
+    // quick actions and Home. The rows are built only while it is open.
+    if !resp.clicked() && !KitMenu::response_is_open(&resp) {
+        return;
+    }
+    let machine = camcraft_app::part_in_spindle::active_work_kind(&state.world);
+    let mut rows = Rows::default();
+    let mut items = Vec::new();
+    for &m in hidden {
+        let children = menu_items(&mut rows, state, m, machine);
+        items.push(rows.submenu(m.title(), children));
+    }
+    if !hidden.is_empty() {
+        items.push(solidcraft_ui_kit::Item::sep());
+    }
+    for q in QUICK.iter().skip(ctrls) {
+        items.push(rows.item(q.name, Act::Run(q.cmd)).on_if(enabled(q.cmd, state)));
+    }
+    if ctrls <= QUICK.len() {
+        items.push(rows.item(home::HOME, Act::Home));
+    }
+    let out = KitMenu::button_items_output(&resp, &items);
+    rows.run(ui, state, &out);
 }

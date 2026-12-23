@@ -50,15 +50,28 @@ cannot see a clamp you forgot to enter or a wrong tool length.
   it reports the reason. Posting can continue only when current operation
   checks cover the program and the other required checks pass; otherwise it
   is refused. In Envelope mode, a
-  straight, upright bull-nose cut is checked for gouges against the model
-  solid; any arc or tilted bull-nose cut fails closed as a gouge. Envelope
-  does not measure remaining stock for bull-nose cutters. After the
+  straight, upright flat end mill or bull-nose cut is checked for gouges
+  against the model solid; any arc or tilted cut with those tools fails
+  closed as a gouge. For a 3D Finish Waterline with those cutters, Envelope
+  then measures the remaining stock: step marks between levels show as a
+  scallop note, and stock in a corner tighter than the cutter is named
+  (MCP kind `rest_unformed`) and holds the post. For any other flat or
+  bull-nose cut, Envelope does not measure remaining stock. After the
   upright geometry check completes, it reports
-  `bull-nose rest unmeasured from move <n>` (MCP kind `rest_unjudged`) and
-  holds the post rather than treating remaining stock as zero. An arc or
-  tilted cut that cannot be judged reports a gouge instead, without this
-  rest warning. (Milling
-  Envelope operations still require ball-nose tools.)
+  `flat or bull-nose rest unmeasured from move <n>` (MCP kind
+  `rest_unjudged`) and holds the post rather than treating remaining stock
+  as zero. An arc or tilted cut that cannot be judged reports a gouge
+  instead, without this rest warning. (3D Finish takes a flat end mill or
+  bull-nose in its Waterline pattern only; the other milling Envelope
+  operations still require ball-nose tools.)
+- **Stock a ball cannot reach.** On an upright ball pass, stock hidden under
+  the part's own material - a closed cross bore, an undercut - that no
+  top-down pose of the ball can touch without cutting the part above it is
+  named with its depth and place (MCP kind `beyond_reach`) and does not hold
+  the post: another setup or an undercut cutter must cut it. On a tilted
+  pass that stock stays the pass's remaining stock and holds the post; on a
+  necked ball the reach ends at the neck, so stock under a roof the neck
+  could pass under holds the post too.
 - **Setup sheets** list each setup's tools in change order, with estimated
   time, for the operator.
 
@@ -73,6 +86,11 @@ These points describe what the stock simulation does in this release:
   line under the simulation transport says: "The stock is hidden, so the
   material removal is not shown. Show the Stock row in the Browser to see
   it."
+- When the program has more than one setup, the simulation shows the uncut
+  stock. This is for display only. The playback card says "Uncut stock
+  shown (display only)", and the line above the view names the stock that
+  the operations use, for example "the operations of Setup2 use what
+  Setup1 leaves behind". The settings page of such a setup says it too.
 - The field engine cuts long passes and deep plunges of a wide tool in
   pieces. A short move of a wide tool also cuts. Before, the field engine
   refused moves that the column engine cut.

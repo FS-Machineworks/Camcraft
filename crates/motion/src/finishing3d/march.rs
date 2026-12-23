@@ -236,11 +236,8 @@ fn march_curve_seek(
                     }
                     Some(c) if delta > delta_min => {
                         let cur = cz.unwrap_or(c);
-                        let mid = (t + tn) * 0.5;
-                        let dev = match ask(pos(mid)) {
-                            Some(cm) => (cm - (cur + c) * 0.5).abs(),
-                            None => f64::INFINITY, // straddles an edge: refine
-                        };
+                        let (mid, zm) = ((t + tn) * 0.5, (cur + c) * 0.5);
+                        let dev = super::march_chord::off(pos(t), pos(mid), pos(tn), zm, eps_chord, &ask);
                         if dev > eps_chord {
                             // The staircase halts AT the floor, not
                             // below it: a floor of 0.3 means no cut
@@ -355,7 +352,7 @@ pub(super) fn emit_runs(
     continuing: bool,
 ) {
     let hop = p.retract_z.unwrap_or(p.clearance_z).min(p.clearance_z);
-    let model_top = sups.iter().flat_map(|s| s.tri.iter().map(|v| v.z)).fold(f64::NEG_INFINITY, f64::max);
+    let mut model_top: Option<f64> = None;
     let mut straight_refusals: BTreeMap<usize, (usize, super::gaplink::StraightRefusal)> = BTreeMap::new();
     for (i, run) in runs.iter().enumerate() {
         let (x0, y0) = (run[0].0.x, run[0].0.y);
@@ -407,8 +404,13 @@ pub(super) fn emit_runs(
             // rests on the part there), and across only at a plane over
             // every facet or one the exact sweep clears - else clearance.
             let trav = hop.max(z0).max(cur.z);
+            let top = *model_top.get_or_insert_with(|| {
+                sups.iter()
+                    .flat_map(|s| s.tri.iter().map(|v| v.z))
+                    .fold(f64::NEG_INFINITY, f64::max)
+            });
             let (a, c) = (Point3::new(cur.x, cur.y, trav), Point3::new(x0, y0, trav));
-            let clear = trav >= model_top || super::gaplink::straight_ok(a, c, r, sups);
+            let clear = trav >= top || super::gaplink::straight_ok(a, c, r, sups);
             let trav = if clear { trav } else { p.clearance_z.max(trav) };
             b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, trav), Some(p.feed));
             b.push(MoveKind::Rapid, Point3::new(x0, y0, trav), None);

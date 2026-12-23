@@ -31,6 +31,14 @@ mod closed_chamfer;
 // #5441: a profile in a 3+2 setup lies on the setup top plane.
 #[path = "contour_dxf_sketch/sketch_3plus2.rs"]
 mod sketch_3plus2;
+// #6729: closed sketch chains cut the same on 1 and N part threads.
+#[path = "contour_dxf_sketch/sketch_threads.rs"]
+mod sketch_threads;
+// #3042: an SVG plate with a hole, posted and pinned as a golden.
+#[path = "contour_dxf_sketch/svg_contour_golden.rs"]
+mod svg_contour_golden;
+
+mod common;
 
 use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
@@ -405,7 +413,12 @@ fn open_chain_safety_refuses_side_compensation_and_g41_by_name() {
     assert!((f0 - r1).abs() < 0.01 && (f1 - r0).abs() < 0.01, "reverse should swap open cut endpoints: ({f0}->{f1}) vs ({r0}->{r1})");
 }
 
+// #6761: per-chain Reverse and per-chain side under the Boundary settings.
+#[path = "contour_dxf_sketch/closed_chain_overrides.rs"]
+mod closed_chain_overrides;
 #[path = "contour_dxf_sketch/open_chain_side.rs"]
 mod open_chain_side;
+#[path = "contour_dxf_sketch/open_chain_comp.rs"]
+mod open_chain_comp;
 #[path = "contour_dxf_sketch/open_side_json_contract.rs"]
 mod open_side_json_contract;

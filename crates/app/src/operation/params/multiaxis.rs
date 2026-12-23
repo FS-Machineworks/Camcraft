@@ -2,8 +2,10 @@
 //! 5-axis, rotary and swarf kinds. Provenance: moved verbatim from
 //! `params.rs`; our own digest law.
 
-use super::*;
 use super::digest::{self, w};
+use super::*;
+
+mod rotary_parallel_ladder; // #7472: split out (the 400-line law).
 
 impl OpParams {
     /// The digest bytes of the 5-axis, rotary and swarf kinds;
@@ -17,7 +19,9 @@ impl OpParams {
         h: &mut std::hash::DefaultHasher,
     ) {
         let wh = |h: &mut std::hash::DefaultHasher, v: Height| digest::wh(world, setup, src, h, v);
-        let wh_opt = |h: &mut std::hash::DefaultHasher, v: Option<Height>| digest::wh_opt(world, setup, src, h, v);
+        let wh_opt = |h: &mut std::hash::DefaultHasher, v: Option<Height>| {
+            digest::wh_opt(world, setup, src, h, v)
+        };
         match self {
             // The 5-axis twins and plain swarf (tags 8/9/10): the
             // finish's scalar law with the pattern byte dropped - the
@@ -215,6 +219,19 @@ impl OpParams {
                     h.write_u8(0x51);
                     w(h, c);
                 }
+                // #7409: an allowance edit regenerates; 0 adds no bytes, so
+                // every op without one keeps its hash.
+                if let OpParams::RotaryParallel { stock_to_leave, .. } = self
+                    && *stock_to_leave != 0.0
+                {
+                    h.write(b"rotary-stock-to-leave");
+                    w(h, *stock_to_leave);
+                }
+                // #7472: a stepdown or cap edit regenerates; unset adds
+                // no bytes, so every op without one keeps its hash.
+                if let OpParams::RotaryParallel { stepdown, max_passes, .. } = self {
+                    rotary_parallel_ladder::write(h, *stepdown, *max_passes);
+                }
             }
             // The flow band's digest (#2826, tag 48): the or-pattern
             // above cannot take it - the picks replaced the station
@@ -231,9 +248,14 @@ impl OpParams {
                 plunge_feed,
                 climb,
                 link_style,
+                lateral_shift,
+                stock_to_leave,
+                stepdown,
+                max_passes,
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
+                pass_lead,
                 stated_axis,
             } => {
                 w(h, *tolerance);
@@ -248,16 +270,120 @@ impl OpParams {
                 for v in [*feed, *plunge_feed] {
                     w(h, v);
                 }
-                h.write_u8(u8::from(*climb) | (u8::from(matches!(link_style, crate::multiaxis::RotaryLinkStyle::Spiral))) << 1); // climb | spiral bit: a style edit regenerates
+                // climb bit | link style shifted one: Lift 0, Spiral 1,
+                // SpiralLap 3 - a style edit regenerates, and the
+                // pre-#5584 bytes stay where they were.
+                h.write_u8(
+                    u8::from(*climb)
+                        | (match link_style {
+                            crate::multiaxis::RotaryLinkStyle::Lift => 0u8,
+                            crate::multiaxis::RotaryLinkStyle::Spiral => 1,
+                            crate::multiaxis::RotaryLinkStyle::SpiralLap => 3,
+                        } << 1),
+                );
                 wh_opt(h, *retract_z);
                 for v in [*lead_deg, *lag_deg, *max_tilt_deg] {
                     w(h, v);
+                }
+                // #6762 part 1b: a lead edit regenerates; off keeps the hash.
+                digest::w_tagged(h, b"rotary-flow-tangential-lead", pass_lead.radius());
+                if let Some(v) = stated_axis {
+                    h.write(b"rotary-op-stated-axis");
+                    for c in v {
+                        w(h, *c);
+                    }
+                }
+                // #6037: a shift edit regenerates; 0 adds no bytes, so
+                // every unshifted op keeps its hash.
+                if *lateral_shift != 0.0 {
+                    h.write(b"rotary-flow-lateral-shift");
+                    w(h, *lateral_shift);
+                }
+                // #7409: an allowance edit regenerates; 0 adds no bytes, so
+                // every op without one keeps its hash.
+                if *stock_to_leave != 0.0 {
+                    h.write(b"rotary-stock-to-leave");
+                    w(h, *stock_to_leave);
+                }
+                // #7470: a stepdown or cap edit regenerates; unset adds
+                // no bytes, so every op without one keeps its hash.
+                if let Some(v) = stepdown {
+                    h.write(b"rotary-flow-stepdown");
+                    w(h, *v);
+                }
+                if let Some(m) = max_passes {
+                    h.write(b"rotary-flow-max-passes");
+                    h.write_u32(*m);
+                }
+            }
+            // The guided passes' digest (#6462, tag 51): every number
+            // the kernel reads, the window and the stated axis only
+            // when stated; the guides enter through op.src's digest.
+            OpParams::RotaryGuided {
+                tolerance,
+                stepover,
+                clearance_z,
+                retract_z,
+                feed,
+                plunge_feed,
+                climb,
+                lateral_shift,
+                stock_to_leave,
+                stepdown,
+                max_passes,
+                axial_window,
+                lead_deg,
+                lag_deg,
+                max_tilt_deg,
+                pass_lead,
+                stated_axis,
+            } => {
+                w(h, *tolerance);
+                match stepover {
+                    Some(s) => {
+                        h.write_u8(1);
+                        w(h, *s);
+                    }
+                    None => h.write_u8(0),
+                }
+                wh(h, *clearance_z);
+                wh_opt(h, *retract_z);
+                for v in [*feed, *plunge_feed, *lateral_shift, *lead_deg, *lag_deg, *max_tilt_deg] {
+                    w(h, v);
+                }
+                h.write_u8(u8::from(*climb));
+                if let Some([a, b]) = axial_window {
+                    h.write(b"rotary-guided-window");
+                    w(h, *a);
+                    w(h, *b);
+                }
+                // #6762 part 2: a lead edit regenerates; off adds no
+                // bytes, so every op without one keeps its hash.
+                if let Some(radius) = pass_lead.radius() {
+                    h.write(b"rotary-guided-tangential-lead");
+                    w(h, radius);
                 }
                 if let Some(v) = stated_axis {
                     h.write(b"rotary-op-stated-axis");
                     for c in v {
                         w(h, *c);
                     }
+                }
+                // #7409: an allowance edit regenerates; 0 adds no bytes, so
+                // every op without one keeps its hash.
+                if *stock_to_leave != 0.0 {
+                    h.write(b"rotary-stock-to-leave");
+                    w(h, *stock_to_leave);
+                }
+                // #7471: a stepdown or cap edit regenerates; unset adds
+                // no bytes, so every op without one keeps its hash.
+                if let Some(v) = stepdown {
+                    h.write(b"rotary-guided-stepdown");
+                    w(h, *v);
+                }
+                if let Some(m) = max_passes {
+                    h.write(b"rotary-guided-max-passes");
+                    h.write_u32(*m);
                 }
             }
             // The wrap ladder, the stamped ladder and the advanced

@@ -43,6 +43,10 @@
 //! `EditDocumentComponent` that derives each of those tools again.
 //! #4339: "Convert to components…" opens a preview in place of the tool
 //! list (`convert`); its ticked rows convert in one undo step.
+//! #7697: the tool editor's Delete asks first and queues the same
+//! `CommandKind::DeleteTool` that Properties' page queues, so the window
+//! is one door to a document tool - open, edit and delete - and the
+//! Browser no longer lists the tools.
 //! Provenance: our own window, after the tool shape window pattern
 //! (`pages::tool_shape_editor_window`) and the egui `Window` docs; no
 //! HSMWorks material involved.
@@ -52,8 +56,10 @@ pub(crate) mod categories;
 pub(crate) mod component_edit;
 pub(crate) mod components;
 pub(crate) mod convert;
+mod delete_prompt;
 mod details_tab;
 pub(crate) mod frame;
+mod footer_apply;
 pub(crate) mod holder_drawing;
 pub(crate) mod holder_form;
 /// #3908: display only - private to this window, so no law can read it.
@@ -61,6 +67,8 @@ mod flutes;
 pub(crate) mod holder_view;
 pub(crate) mod help;
 pub(crate) mod holders;
+pub(crate) mod leave_prompt;
+pub(crate) mod indexable_mill;
 pub(crate) mod list;
 pub(crate) mod list_header;
 mod list_rows;
@@ -68,8 +76,9 @@ pub(crate) mod model;
 pub(crate) mod preview;
 pub(crate) mod rail;
 pub(crate) mod recipes_actions;
-mod recipes_derived;
-mod recipes_fill;
+pub(crate) mod recipes_derived;
+pub(crate) mod recipes_fill;
+pub(crate) mod recipes_held;
 pub(crate) mod recipes_speeds;
 pub(crate) mod recipes_tab;
 pub(crate) mod search;
@@ -80,11 +89,17 @@ pub(crate) mod stack;
 pub(crate) mod thread_form;
 pub(crate) mod thumbs;
 pub(crate) mod tool_tab;
+/// #5958: the frame on the kit `Window`.
+mod window;
+pub(crate) use window::tool_library_window;
+#[cfg(test)]
+pub(crate) use window::page_height;
 
-use egui::{Id, Ui};
+use egui::Ui;
 
 use crate::actions;
-use crate::state::{LibraryPage, State, ToolEditorTab, UiTarget};
+use crate::egui_app::layout::field_find;
+use crate::state::{LeaveEditor, LibraryPage, State, ToolEditorTab, UiTarget};
 
 /// The window's title, and its AccessKit name.
 pub(crate) const TITLE: &str = "Tool library";
@@ -141,67 +156,6 @@ pub(crate) fn width(screen: egui::Rect) -> (f32, f32) {
     (w, (right - w).max(screen.left() + MARGIN))
 }
 
-/// Draw the window when it is open (`state.tool_library` is `Some`).
-/// #4334: the window has no egui title bar; the frame's header holds the
-/// title and the close button (the AccessKit name stays [`TITLE`]), and
-/// the window moves by a drag on its background. Closing is view state,
-/// nothing is queued.
-pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
-    if state.tool_library.is_none() {
-        state.guided_tool = None;
-        return;
-    }
-    let screen = ctx.viewport_rect();
-    let (w, left) = width(screen);
-    // One window frame for all windows (#4797); the panels give their own margins.
-    let frame = super::window_chrome::frame(ctx).inner_margin(0.0);
-    super::window_chrome::window(ctx, TITLE)
-        .id(Id::unique("tool-library"))
-        .title_bar(false)
-        .frame(frame)
-        .collapsible(false)
-        .resizable(true)
-        // Left of the Properties pane, so the two can be used at the same
-        // time; as wide as the rows and the preview need (#3897).
-        .default_pos([left, screen.top() + 0.15 * screen.height()])
-        .default_size([w, (screen.height() * 0.7).max(320.0)])
-        .min_width(w)
-        .show(ctx, |ui| body(ui, state));
-    super::guided_tool::window(ctx, state);
-}
-
-/// #4334: the header, the footer, then the page between them.
-fn body(ui: &mut Ui, state: &mut State) {
-    // The tool editor's draft follows the document before the header and
-    // the footer read it (a cheap swap; the rows read it again later).
-    let gone = state.with_library_draft(|state, _| !state.tool_ui.exists).unwrap_or(false);
-    if gone {
-        state.close_tool_in_library();
-    }
-    let Some(mut face) = frame::face(state) else {
-        return;
-    };
-    let draft = frame::Draft { changed: component_edit::changed(state), holder_refusal: holder_form::refusal(state) };
-    if let frame::Face::UserHolder { users, .. } = &mut face {
-        *users = holder_form::users(state).len();
-    }
-    let band = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 6));
-    let head = egui::Panel::top("tool_library_head")
-        .frame(band)
-        .show(ui, |ui| frame::header(ui, state, &face))
-        .inner;
-    let foot = egui::Panel::bottom("tool_library_foot")
-        .frame(band)
-        .show(ui, |ui| frame::footer(ui, state, &face, &draft))
-        .inner;
-    egui::CentralPanel::default()
-        .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 6)))
-        .show(ui, |ui| page(ui, state));
-    if let Some(ask) = head.or(foot) {
-        act(state, &face, ask);
-    }
-}
-
 /// The page the window shows: the component editor stands in for the
 /// page while it is open (#3898).
 fn page(ui: &mut Ui, state: &mut State) {
@@ -228,8 +182,9 @@ fn page(ui: &mut Ui, state: &mut State) {
     }
 }
 
-/// Do what the frame was asked. Back and Cancel drop an unapplied draft,
-/// as the old way back did; Apply queues the same commands as before.
+/// Do what the frame was asked. Back and Cancel drop the drafts of a
+/// component or a holder, as the old way back did; #8275: the tool editor
+/// asks first while one of its drafts is not applied (`leave_prompt`).
 fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
     use frame::{Ask, Face};
     match (ask, face) {
@@ -239,9 +194,11 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
                 v.component_edit = None;
             }
         }
+        // #8275: the tool editor asks before it drops an unapplied draft.
+        (Ask::Close, Face::Tool { .. }) => leave_prompt::leave(state, LeaveEditor::Window),
         (Ask::Close, _) => state.close_tool_library(),
         (Ask::Back | Ask::Cancel, Face::Component(_) | Face::UserHolder { .. }) => component_edit::close(state),
-        (Ask::Back | Ask::Cancel, Face::Tool { .. }) => state.close_tool_in_library(),
+        (Ask::Back | Ask::Cancel, Face::Tool { .. }) => leave_prompt::leave(state, LeaveEditor::List),
         (Ask::Back | Ask::Cancel, Face::Holder(_)) => state.open_holder_in_library(None),
         (Ask::Back | Ask::Cancel, Face::List(..)) => {}
         (Ask::Apply, Face::Component(_)) => component_edit::apply(state),
@@ -249,33 +206,32 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
         (Ask::Duplicate, Face::UserHolder { .. }) => holder_form::duplicate(state),
         (Ask::Duplicate, Face::Tool { name, .. }) => state.pending.push_back(crate::state::CommandKind::DuplicateTool(name.clone())),
         (Ask::Duplicate, _) => {}
-        (Ask::Apply, Face::Tool { .. }) => apply_tool(state),
-        (Ask::Apply, _) => {}
+        (Ask::Apply, Face::Tool { .. }) => footer_apply::apply_tool(state),
+        (Ask::Delete, Face::Tool { name, .. }) => ask_tool_delete(state, name),
+        (Ask::Apply | Ask::Delete, _) => {}
     }
 }
 
-/// One Apply queues the draft (`ChangeTool`, or `ReshapeTool` when a drawn
-/// cutter rides it) and, when the number changed, `SetToolNumber` - the
-/// same commands as Properties' Apply. A typed name lands last, and only
-/// if all earlier steps succeed.
-fn apply_tool(state: &mut State) {
-    let rename = state.library_rename();
-    let apply_fields = rename.is_none() || state.library_fields_changed();
-    let apply = state.with_library_draft(|state, _| {
-        use crate::state::CommandKind;
+/// #7697: ask before deleting the tool the editor shows. The question names
+/// it (`delete_prompt::show_tool`), and it is only asked while the document
+/// owns the name - never for a catalog entry or a tool another door removed.
+fn ask_tool_delete(state: &mut State, name: &str) {
+    if !owns_tool(state, name) {
+        return;
+    }
+    if let Some(v) = state.tool_library.as_mut() {
+        v.tool_delete_ask = Some(name.to_owned());
+    }
+}
 
-        let name = state.tool_ui.name.clone();
-        let mut steps = Vec::new();
-        if apply_fields {
-            steps.push(state.apply_tool_numbers(&name));
-            steps.extend(super::tool_settings::number_if_changed(state, &name));
-        }
-        if let Some((from, to)) = rename {
-            steps.push(CommandKind::RenameTool { from, to });
-        }
-        CommandKind::ApplyLibraryTool { name, steps }
-    });
-    state.pending.extend(apply);
+/// #7697: true when the document owns a tool of that name - the same test
+/// the library list's Document rows make (`State::tool_names`) and the
+/// Browser's menus made, so a catalog name, a library component or a name
+/// that is gone is never offered a delete.
+#[must_use]
+pub(super) fn owns_tool(state: &State, name: &str) -> bool {
+    camcraft_app::model::find_by_name(&state.world, name)
+        .is_some_and(|e| camcraft_app::model::is_tool(&state.world, &e))
 }
 
 /// The full list, or the rail beside the editor when a tool is open.
@@ -318,6 +274,13 @@ enum After {
 /// on the left, the preview on the right. The draft is swapped into
 /// `tool_ui` only while it is drawn (`with_library_draft`).
 fn editor(ui: &mut Ui, state: &mut State) {
+    // #7414: a door asked for one row: the Tool tab focuses it as it draws.
+    // The request belongs to this tool's Tool tab (#7202's owner model).
+    if let Some(e) = state.tool_library.as_mut().and_then(|v| v.editor.as_mut())
+        && let Some(field) = e.focus.take()
+    {
+        field_find::request_on(ui.ctx(), field, &find_page(&e.draft.name));
+    }
     let changed = state.library_draft_changed();
     let after = state
         .with_library_draft(|state, face| {
@@ -376,8 +339,22 @@ fn tabs(ui: &mut Ui, state: &mut State, tab: &mut ToolEditorTab, col_h: f32, not
     });
     ui.separator();
     help::show(ui, note);
+    // #7414: the Tool tab answers its own field request, before its rows;
+    // a field that never took the focus is named, as on the operation page.
+    if *tab == ToolEditorTab::Tool
+        && let Some(field) = field_find::on_own_page(ui.ctx(), &find_page(&state.tool_ui.name))
+    {
+        *state.status = format!("Field search: {field} did not take the focus");
+    }
+    // Each tab keeps its own scroll offset: the taller Recipes rows (#6137)
+    // do not inherit the Tool tab's offset, and a tab shows where it was left.
+    let salt = match *tab {
+        ToolEditorTab::Tool => 0_u8,
+        ToolEditorTab::Recipes => 1,
+        ToolEditorTab::Details => 2,
+    };
     egui::ScrollArea::vertical()
-        .id_salt("tool_library_editor")
+        .id_salt(("tool_library_editor", salt))
         .auto_shrink([false, false])
         .max_height((col_h - 44.0).max(80.0))
         .show(ui, |ui| {
@@ -391,6 +368,12 @@ fn tabs(ui: &mut Ui, state: &mut State, tab: &mut ToolEditorTab, col_h: f32, not
             }
         });
     shape
+}
+
+/// The field search's page key of `tool`'s Tool tab: apart from the
+/// operation pages, which use the operation's name.
+fn find_page(tool: &str) -> String {
+    format!("tool library: Tool tab: {tool}")
 }
 
 /// "Edit tool shape": the shape window edits through Properties' draft

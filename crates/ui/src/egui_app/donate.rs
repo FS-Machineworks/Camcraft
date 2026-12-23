@@ -8,7 +8,7 @@ use super::browser_open;
 use crate::state::State;
 
 /// The project funding link, also published in README.md and FUNDING.yml.
-pub(super) const DONATION_URL: &str = "https://buy.stripe.com/8x2dR93Up10S6eP0FO4c800";
+pub(super) const DONATION_URL: &str = "https://ko-fi.com/camcraft";
 
 fn result_id() -> egui::Id {
     egui::Id::unique("donate-browser-result")
@@ -30,9 +30,9 @@ pub(super) const TIP: &str = "Support CamCraft";
 pub(super) fn poll(ctx: &egui::Context, state: &mut State) {
     if let Some(result) = browser_open::take_result(ctx, result_id()) {
         match result {
-            Ok(()) => state.status = "Donate: Opened the donation link in the browser".into(),
+            Ok(()) => *state.status = "Donate: Opened the donation link in the browser".into(),
             Err(error) => {
-                state.status =
+                *state.status =
                     format!("Donate: Could not open the browser: {error}. Open {DONATION_URL}");
                 diag_warn!("{}", state.status);
             }

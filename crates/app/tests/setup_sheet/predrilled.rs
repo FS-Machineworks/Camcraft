@@ -97,12 +97,13 @@ fn drill(tip: f64, radius: f64) -> OpParams {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 
 fn pocket(predrilled: bool) -> OpParams {
     OpParams::Pocket {
+        floor_stock: 0.0,
         pass_start: Default::default(),
         rest: None,
         blend_radius: None,

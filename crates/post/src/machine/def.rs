@@ -40,6 +40,13 @@ pub struct AxisLimits {
     /// does not say (which is every stock vendor file - see the
     /// module's travel note). Rotary: the turning range, degrees.
     pub travel: Option<(f64, f64)>,
+    /// The physical length of a linear slide, mm (#5767): the most that
+    /// a program may span along the axis in one set-up. `travel` judges each
+    /// position against `-L..L` about the work origin because the preset is
+    /// not known; `stroke` judges the whole excursion (`machine::span`).
+    /// `None` = the file does not say, and no span is judged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke: Option<f64>,
     /// Positioning resolution (stage C's "the numbers"): the smallest
     /// step the axis states it can hold, mm or degrees. A display
     /// and sheet number; nothing in a toolpath is judged against it -
@@ -173,6 +180,12 @@ pub struct Machine {
     /// rising `spindle_len` above the holder top.
     pub spindle_d: Option<f64>,
     pub spindle_len: Option<f64>,
+    /// `spindle.body_nose_only` (#7251): the stated body is the spindle
+    /// NOSE only - a wider head the file does not state stands above it.
+    /// The nose is judged; the head above it is named as not checked,
+    /// never read as clear.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spindle_nose_only: bool,
     /// The declared kind word (M3.3 stage C): the file's own answer to
     /// "what is this machine". `None` = the file says nothing, and the
     /// axis inventory decides (M3.2 stage E's law, kept as the
@@ -197,6 +210,12 @@ pub struct Machine {
     /// speaks its own M-codes instead of the default's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub coolants: Vec<Coolant>,
+    /// The coolant a new operation starts on (#3124): the tool station's
+    /// `default_coolant`, read and judged against [`Self::coolants`] by
+    /// the reader. Unstated reads `None`, and a new op then takes
+    /// `CoolantMode::machine_default` of the list, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_coolant: Option<crate::post::CoolantMode>,
     /// How many spindles the file states (M5.3 C): the count of
     /// `type: "head"` parts carrying a spindle. The limit numbers
     /// still read the first head (the first-match law); this count
@@ -229,6 +248,11 @@ pub struct Machine {
     /// `Some(false)` refuses a fine-bore cycle by name. Unstated: not limited.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spindle_orientation: Option<bool>,
+    /// The direction the control shifts a fine bore (#2886,
+    /// `spindle.fine_bore_shift`: `+X`, `-X`, `+Y` or `-Y`), for a control
+    /// whose G76 takes it from a parameter. Unstated: such a post refuses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fine_bore_shift: Option<String>,
     /// Whether the control has a spindle direction output (#4292,
     /// `spindle.direction_output`): only `Some(true)` lets the Grbl 1.1
     /// post write M4. Unstated is not a yes - the post refuses by name.
@@ -250,6 +274,10 @@ pub struct Machine {
     /// Arc endpoint tolerance in millimeters (#4086), e.g. MP 7431 on Heidenhain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arc_tolerance: Option<f64>,
+    /// `controller.path_tolerance` (#5763): the largest corner blending the work allows, mm.
+    /// Read by the post read-back only; not mirrored to a script, so posted output cannot change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_tolerance: Option<f64>,
     /// `general.operator_side` (#2632): the stated side; `None` takes the kind's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operator_side: Option<super::operator_side::OperatorSide>,
@@ -293,6 +321,23 @@ pub struct Machine {
     /// Optional control generation for the Haas post.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub haas_control: Option<super::HaasControl>,
+    /// `controller.g_code_system` (#6321): Fanuc lathe G code system A, B
+    /// or C. `None` means unstated. The Fanuc lathe post reads unstated
+    /// as system A and refuses B and C by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub g_code_system: Option<super::GCodeSystem>,
+    /// `controller.grbl_control` (#7321): the sender that runs a Grbl 1.1
+    /// program. `None` means unstated. The Grbl 1.1 post refuses its M0
+    /// stops by name on `carbide-motion`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grbl_control: Option<super::GrblControl>,
+    /// `controller.sinumerik_language` (#7076): NC language mode (`siemens` or
+    /// `iso_dialect_m`) for `sinumerik.cps`. `None` keeps ISO dialect M.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sinumerik_language: Option<super::SinumerikLanguage>,
+    /// `controller.sinumerik_cycle832` (#7076): optional switch for `CYCLE832`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sinumerik_cycle832: Option<bool>,
     /// Tool-changing procedure supported by this particular installation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_change: Option<super::ToolChangeMode>,
@@ -311,6 +356,10 @@ pub struct Machine {
     /// `tooling.d_number` (#4143): how the control numbers the tool call's D word.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub d_number: Option<super::DNumberRule>,
+    /// `tooling.change_call` (#7077): the NC word this installation calls to
+    /// change a tool, and whether D follows that call. `None` when unstated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_call: Option<super::ChangeCall>,
     /// Explicit `controller.rtcp` capability flag (#1962); `None` infers from tilt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controller_rtcp: Option<bool>,

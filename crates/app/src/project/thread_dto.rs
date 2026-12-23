@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::cl::{lattice, Move, ThreadCycle, ThreadHand};
+use crate::cl::{Move, ThreadCycle, ThreadHand};
 use crate::geometry::Point3;
 use crate::machining2d::{PassSchedule, ThreadPasses};
 
@@ -72,16 +72,20 @@ pub struct ThreadCycleDto {
     /// The hand the passes cut (#629); absent reads right.
     #[serde(default)]
     pub hand: ThreadHandDto,
+    /// #5565: the taper, diameter per length; absent (and written only
+    /// when not 0) is a straight thread - every earlier cache.
+    #[serde(default, skip_serializing_if = "is_straight")]
+    pub taper: f64,
 }
 
 impl ThreadCycleDto {
     pub(super) fn from_cycle(t: &ThreadCycle) -> Self {
-        // The points take the lattice snap `MoveDto` gives the moves
-        // they sit on, so the record still opens on its move on load.
-        let lat = |p: Point3| [lattice(p.x), lattice(p.y), lattice(p.z)];
+        // The points are written exact, as `MoveDto` writes the moves
+        // they sit on (#5790), so the record opens on its move on load.
+        let xyz = |p: Point3| [p.x, p.y, p.z];
         ThreadCycleDto {
-            start: lat(t.start),
-            end: lat(t.end),
+            start: xyz(t.start),
+            end: xyz(t.end),
             major_diameter: t.major_diameter,
             minor_diameter: t.minor_diameter,
             lead: t.lead,
@@ -99,6 +103,7 @@ impl ThreadCycleDto {
             first: t.first as u64,
             last: t.last as u64,
             hand: t.hand.into(),
+            taper: t.taper,
         }
     }
 
@@ -126,6 +131,7 @@ impl ThreadCycleDto {
             first: usize::try_from(self.first).unwrap_or(usize::MAX),
             last: usize::try_from(self.last).unwrap_or(usize::MAX),
             hand: self.hand.into(),
+            taper: self.taper,
         };
         t.is_sane(moves).then_some(t)
     }
@@ -175,6 +181,12 @@ pub(super) fn one_start() -> u8 {
 #[allow(clippy::trivially_copy_pass_by_ref)]
 pub(super) fn is_one_start(v: &u8) -> bool {
     *v == 1
+}
+
+/// A straight thread's taper (#5565): the key is then not written.
+#[allow(clippy::trivially_copy_pass_by_ref)]
+pub(super) fn is_straight(v: &f64) -> bool {
+    *v == 0.0
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -238,5 +250,88 @@ impl From<ThreadPassesDto> for ThreadPasses {
             cutter_left: d.cutter_left_hand,
             starts: d.thread_starts,
         }
+    }
+}
+
+/// External or internal thread side in the project file (#5564).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ThreadSideDto {
+    #[default]
+    External,
+    Internal,
+}
+
+impl From<crate::thread_library::ThreadSide> for ThreadSideDto {
+    fn from(s: crate::thread_library::ThreadSide) -> Self {
+        match s {
+            crate::thread_library::ThreadSide::External => ThreadSideDto::External,
+            crate::thread_library::ThreadSide::Internal => ThreadSideDto::Internal,
+        }
+    }
+}
+
+impl From<ThreadSideDto> for crate::thread_library::ThreadSide {
+    fn from(s: ThreadSideDto) -> Self {
+        match s {
+            ThreadSideDto::External => crate::thread_library::ThreadSide::External,
+            ThreadSideDto::Internal => crate::thread_library::ThreadSide::Internal,
+        }
+    }
+}
+
+/// Selected standard library thread in the project file (#5564).
+/// Absent (and omitted when `None`) for manual threading operations.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ThreadSpecDto {
+    pub designation: String,
+    #[serde(default)]
+    pub side: ThreadSideDto,
+    pub major_diameter: f64,
+    pub minor_diameter: f64,
+}
+
+impl From<&crate::thread_library::ThreadSpec> for ThreadSpecDto {
+    fn from(s: &crate::thread_library::ThreadSpec) -> Self {
+        Self {
+            designation: s.designation.clone(),
+            side: s.side.into(),
+            major_diameter: s.major_diameter,
+            minor_diameter: s.minor_diameter,
+        }
+    }
+}
+
+impl From<&ThreadSpecDto> for crate::thread_library::ThreadSpec {
+    fn from(d: &ThreadSpecDto) -> Self {
+        Self {
+            designation: d.designation.clone(),
+            side: d.side.into(),
+            major_diameter: d.major_diameter,
+            minor_diameter: d.minor_diameter,
+        }
+    }
+}
+
+/// A wire thread insert declared on a Thread operation, in the file
+/// (`operation::ThreadInsert`): `{"nominal_diameter": 3.0, "pitch": 0.5}`
+/// for an M3 x 0.5 insert. Additive (no version step): absent - every
+/// older file - declares none, and none is written.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadInsertDto {
+    pub nominal_diameter: f64,
+    pub pitch: f64,
+}
+
+impl From<crate::operation::ThreadInsert> for ThreadInsertDto {
+    fn from(i: crate::operation::ThreadInsert) -> Self {
+        Self { nominal_diameter: i.nominal_diameter, pitch: i.pitch }
+    }
+}
+
+impl From<ThreadInsertDto> for crate::operation::ThreadInsert {
+    fn from(i: ThreadInsertDto) -> Self {
+        Self { nominal_diameter: i.nominal_diameter, pitch: i.pitch }
     }
 }

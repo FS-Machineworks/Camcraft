@@ -3,12 +3,14 @@
 //! Provenance: our own domain model, following the same command pattern
 //! as the import/stock siblings.
 
-use flecs_ecs::prelude::World;
+use std::collections::{HashMap, HashSet};
+
+use flecs_ecs::prelude::{Entity, World};
 
 use crate::commands::{Command, CommandError};
 use crate::geometry::feature;
 use crate::model;
-use crate::operation::{ChainOverride, FeatureSel, GeoSel, OpParams, SrcRef};
+use crate::operation::{ChainOverride, FeatureSel, GeoSel, SrcRef};
 use crate::schema::Operation;
 
 /// Set which features an operation machines - the pick list behind
@@ -50,6 +52,9 @@ impl SetOperationGeometry {
         };
         let prev = model::operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
+        if let Some(why) = prev.params.face_floor_stock_refusal() {
+            return Err(CommandError::Invalid(why.into()));
+        }
         if items.is_empty() {
             return Err(CommandError::Invalid(
                 "a selection needs at least one feature - revert the source to clear it".into(),
@@ -58,14 +63,32 @@ impl SetOperationGeometry {
         // The pick list is the user's: order kept, exact repeats (same
         // entity and feature) collapsed - a doubled ring would be a
         // zero-wide sliver where it bounds.
+        // One set, not a scan of what was kept so far: a pick list is
+        // routinely the whole part (#7693).
+        let mut seen: HashSet<(String, FeatureSel)> = HashSet::with_capacity(items.len());
         let mut deduped: Vec<GeoSel> = Vec::with_capacity(items.len());
         for g in items {
-            if !deduped.iter().any(|d| d.entity == g.entity && d.feature == g.feature) {
+            if seen.insert((g.entity.clone(), g.feature.clone())) {
                 deduped.push(g);
             }
         }
-        for g in &deduped {
-            valid_pick(world, g)?;
+        // One name lookup per body, not per pick (#7693): a pick list is
+        // routinely the whole part, and every pick of one body names that
+        // same body. The verdict per pick is untouched - it is the same
+        // `valid_pick` against the same entity, resolved once.
+        {
+            let mut resolved: HashMap<&str, Option<Entity>> = HashMap::new();
+            for g in &deduped {
+                let entity = *resolved
+                    .entry(g.entity.as_str())
+                    .or_insert_with(|| model::find_by_name(world, &g.entity));
+                valid_pick_on(world, entity, g)?;
+            }
+        }
+        // #7627: a feature the kind cannot use is refused at the pick (the
+        // viewport and MCP alike), not first at Generate.
+        if let Some(why) = crate::operation::feature_kind_refusal(world, &prev.params, &deduped) {
+            return Err(CommandError::Invalid(why));
         }
         let src = SrcRef::Selection(deduped);
         super::gates::sketch_gate(world, prev.setup.as_deref(), &src, &prev.params)?;
@@ -93,22 +116,18 @@ impl SetOperationGeometry {
         super::gates::slot_gate(world, prev.setup.as_deref(), &src, &params, &prev.tool)?;
         let explicit_rows = overrides.is_some();
         if let Some(ovs) = overrides {
-            match &mut params {
-                OpParams::Contour { chain_overrides, .. } => {
-                    *chain_overrides = ovs;
-                    if !params.is_sane() {
-                        return Err(CommandError::Invalid(
-                            "duplicate or invalid per-chain override in selection".into(),
-                        ));
-                    }
+            if let Some(chain_overrides) = params.chain_overrides_mut() {
+                *chain_overrides = ovs;
+                if !params.is_sane() {
+                    return Err(CommandError::Invalid(
+                        "duplicate or invalid per-chain override in selection".into(),
+                    ));
                 }
-                _ if !ovs.is_empty() => {
-                    return Err(CommandError::Invalid(format!(
-                        "per-chain side and direction overrides apply to 2D Contour only, not {}",
-                        params.kind()
-                    )));
-                }
-                _ => {}
+            } else if !ovs.is_empty() {
+                return Err(CommandError::Invalid(format!(
+                    "per-chain side and direction overrides apply to 2D Contour and Plasma Profile only, not {}",
+                    params.kind()
+                )));
             }
         }
         if !explicit_rows { crate::operation::reconcile_chain_rows(world, &src, &mut params); }
@@ -145,13 +164,26 @@ fn src_items(src: &SrcRef) -> &[GeoSel] {
 /// is solid, has geometry to select from, and the feature id resolves
 /// right now (interactive adds never queue a stale pick; ids that
 /// vanish later go Stale at read time, not Invalid at load).
-fn valid_pick(world: &World, g: &GeoSel) -> Result<(), CommandError> {
+pub(crate) fn valid_pick(world: &World, g: &GeoSel) -> Result<(), CommandError> {
+    if g.entity.is_empty() {
+        return valid_pick_on(world, None, g);
+    }
+    valid_pick_on(world, model::find_by_name(world, &g.entity), g)
+}
+
+/// [`valid_pick`] against an entity the caller already resolved (#7693):
+/// a whole-set pick pays one lookup per body instead of one per pick.
+pub(crate) fn valid_pick_on(
+    world: &World,
+    entity: Option<Entity>,
+    g: &GeoSel,
+) -> Result<(), CommandError> {
     if g.entity.is_empty() {
         return Err(CommandError::Invalid(
             "a selected feature names no entity".into(),
         ));
     }
-    let Some(e) = model::find_by_name(world, &g.entity) else {
+    let Some(e) = entity else {
         return Err(CommandError::NotFound(g.entity.clone()));
     };
     if model::is_wcs(world, &e) {
@@ -187,9 +219,9 @@ fn valid_pick(world: &World, g: &GeoSel) -> Result<(), CommandError> {
         )));
     };
     let found = match &g.feature {
-        FeatureSel::Face(id) => features.faces.iter().any(|f| f.id == *id),
-        FeatureSel::Chain(id) => crate::model::resolve_chain(&features, *id).is_some(),
-        FeatureSel::Patch(id) => feature::patches(&features).iter().any(|p| p.id == *id),
+        FeatureSel::Face(id) => model::face_ids(&features).contains(id),
+        FeatureSel::Chain(id) => crate::pick::resolve_chain_of(world, &e, &features, *id).is_some(),
+        FeatureSel::Patch(id) => model::patches(&features).iter().any(|p| p.id == *id),
         FeatureSel::Vertex(id) => feature::resolve_vertex(&features, *id).is_some(),
         FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
             return Err(CommandError::Invalid(format!(

@@ -164,7 +164,7 @@ fn program_of(world: &World) -> String {
     let warns: Vec<String> = records
         .iter()
         .filter_map(|r| match r {
-            cnc::Record::Warn { text } => Some(text.clone()),
+            cnc::Record::Warn { text, .. } => Some(text.clone()),
             _ => None,
         })
         .collect();
@@ -200,7 +200,7 @@ fn facing_posts_to_the_lathe_golden() {
     assert!(text.contains("X-1.6 Z14. "), "the pass ends with the nose centre on the axis: {text}");
     assert!(!text.contains("Z14.8"), "a face at Z14 posts Z14, not the nose centre: {text}");
     assert!(text.contains("ORIENTATION 2"), "the tool note names the orientation: {text}");
-    assert!(!text.contains("Y"), "a lathe program has no Y word: {text}");
+    assert!(!text.lines().any(|l| !l.trim_start().starts_with('(') && l.contains('Y')), "a lathe program has no Y word: {text}");
     common::write_golden("nc/fanuc-lathe/facing.nc", &text);
 }
 
@@ -387,7 +387,7 @@ fn an_axial_drill_posts_through_the_document_with_the_lathe_post_chosen() {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     create(&world, &mut history, "AX1", "DR-0400", params);
     history.execute(

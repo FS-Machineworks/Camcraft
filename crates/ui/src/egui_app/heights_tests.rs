@@ -19,7 +19,7 @@ use camcraft_app::tools::catalog;
 use crate::state::{CommandKind, State};
 
 fn pocket(clearance_z: Height, top_z: Height, bottom_z: Height) -> OpParams {
-    OpParams::Pocket { pass_start: Default::default(), rest: None,
+    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         tilt: None,
@@ -89,6 +89,11 @@ fn combos_showing(h: &Harness<'static, State>, text: &str) -> usize {
     })
     .count()
 }
+
+#[path = "heights_floor_stock_tests.rs"]
+mod heights_floor_stock_tests;
+#[path = "face_hint_tests.rs"]
+mod face_hint_tests;
 
 #[test]
 fn a_selection_height_echoes_the_z_of_the_ops_own_source() {
@@ -362,7 +367,7 @@ fn the_heights_key_lists_each_plane_with_its_colour_and_value() {
         assert_eq!(row.name, p.name, "the row names the plane");
     }
     assert!(rows.iter().any(|r| r.name == "Clearance"), "the clearance plane is in the key: {rows:?}");
-    camcraft_app::units::set(&state.world, camcraft_app::units::Unit::Inches);
+    camcraft_app::testkit::units(&state.world, camcraft_app::units::Unit::Inches);
     let inch = super::heights_key::rows(&state);
     assert!(inch.iter().all(|r| r.value.ends_with(" in")), "the document unit follows: {inch:?}");
 }

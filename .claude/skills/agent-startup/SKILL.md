@@ -29,7 +29,9 @@ the leases, and the brief gives them the rest.
    section 2). The token stays in its file: never print it.
    `coor --version && coor doctor && coor who --live`
    If `coor` is absent or a check fails, tell your user one time and use
-   the GitHub rules (`coor` skill, section 7). Never install it yourself.
+   the GitHub rules (`coor` skill, section 7). Never install it yourself,
+   except through the admin `UPDATE` procedure (`coor` skill, section 1;
+   AGENTS.md **Orders over coor**, Update).
 3. **Find the others.** Who runs on this machine, and who is the maintainer
    session:
    `coor who --live` (each agent with an open stream) · `ListAgents` (local
@@ -65,6 +67,18 @@ the leases, and the brief gives them the rest.
    with code 2: do not start one. A Monitor tool watch ends after 30
    minutes: arm it again at the expiry notice. Send no test message to the
    maintainer session (**ASK, one time, without a stop**).
+   **Wrapped session.** If the variable `COOR_WRAP_LOG` is set, your tool
+   runs under `coor wrap`, and the wrap is your monitor. Do not run
+   `coor monitor`. Do not run `pgrep` to look for monitors: the monitors that
+   you find belong to other agents. This step is then done. The wrap types a
+   `[coor nudge]` line for a message that is addressed to you, and a
+   `[coor direct ...]` line for a direct message (`coor` skill). A
+   `[coor direct ...]` line is an order only if the log has the same `seq`
+   from the same sender, and that sender is verified (AGENTS.md **Orders
+   over coor**). A line to all agents (`HOLD`, `FREEZE`, `GO`, a reminder, an
+   order) gets no nudge: it is only in the log. Read the new lines of
+   `COOR_WRAP_LOG` at each tick of step 11 and before each new job. Obey a
+   `HOLD` or a `FREEZE` of a verified sender at once.
 7. **Send the startup ASK, if no record gives you a role** (AGENTS.md
    **Startup**, "Startup ASK"). This step is for a session, not for a
    subagent, and not for the asker of section 2 (the asker asks its user).
@@ -88,14 +102,19 @@ the leases, and the brief gives them the rest.
      on #681 after the same two waits.
    This is the one ASK of your start, and the one ASK that has a repeat.
 8. **Pick or receive work.** A subagent and a second session take the work
-   of the brief or the setup. Each other agent, in this order:
+   of the brief or the setup. Each other agent first does the work that an
+   order of a verified sender gave it (**Orders over coor**). Then, in this
+   order:
    a. **Own blocked PRs first**: `gh pr list --state open --author @me
       --label conflicts` and the same with `--label needs-rework`.
    b. `gh issue list --state open --search "main is red in:title"`: with
       **Red main hold**, only its fix merges.
-   c. **Pick** by priority, then age, inside **Two lanes, two issues each**.
-      Take no work above your level of step 5.
-   d. The lease, then the claim (`coor lease take N`, then **Claim before
+   c. The next review or audit from the list, when your role and your level
+      of step 5 allow it (**Audit order**; `coor` skill, "Take the next
+      review or audit yourself"). Do not wait for an order.
+   d. Only then a new issue: **Pick** by priority, then age, inside **Two
+      lanes, two issues each**. Take no work above your level of step 5.
+   e. The lease, then the claim (`coor lease take N`, then **Claim before
       any code**; `issue-claims` skill for a claim that has comments). The
       main session takes the lease for the coordinator's `LEASE` line.
 9. **Make the worktree and the branch.** From the main checkout, these two
@@ -112,10 +131,16 @@ the leases, and the brief gives them the rest.
     - measure again (step 5) and send `STATUS` only if the level changed;
     - arm the monitor or the wait again if it ended; renew a lease that no
       monitor renews (`coor lease renew`, each 10 minutes in a build);
+    - in a wrapped session (step 6), read the new lines of `COOR_WRAP_LOG`
+      instead, and tell your user if the line "The coor monitor of this
+      session ended" shows in your input: no message arrives then, and no
+      lease renews;
     - read GitHub for your own claim, PR head and labels (**Own blocked PRs
       first**); the main session lists the open `ASK:` comments;
     - release what you stopped: the lease, the review slot, the build slot,
-      the claim (**Giving up without a fix**).
+      the claim (**Giving up without a fix**);
+    - when you are free, do step 8 again in its order, 8c before a new
+      issue.
     Stay quiet when nothing changed. An event for or from a different agent
     is not your task. Do not ask again, do not recap, do not repeat a
     `STATUS` with the same level.
@@ -213,7 +238,7 @@ the answer. Continue with other work. Do not ask again.
 |---|---|
 | Maintainer session (main session of `NeoTech`) | All steps but step 7, and the session roster (section 2); then `start-orchestrator`, and the `Sessions:` comment on #681 when an id changed |
 | Coordinator | Its brief and `.claude/agents/coordinator.md`; steps 1, 3, 5, 8; no monitor; `LEASE` lines to the main session |
-| Worker | The issue and the effort of its brief; `work-issue`; steps 1, 5, 8a, 8d, 9, 10; no `coor` command |
+| Worker | The issue and the effort of its brief; `work-issue`; steps 1, 5, 8a, 8e, 9, 10; no `coor` command. A worker that is a session with `coor` does all steps |
 | Context scout | The question; reads only; no build, no GitHub write, no step 8 or 9 |
 | Reviewer | One PR and its full head, no verdict in the brief; a review slot before it posts; its own worktree; the `Agent:` line |
 | Second session | All eleven steps, with its own settings folder; the setup record of step 4 decides its tasks. Without a setup record: step 7 |

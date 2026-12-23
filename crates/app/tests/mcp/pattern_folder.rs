@@ -27,11 +27,12 @@ use camcraft_app::world::new_world;
 
 pub(crate) fn face_params(cut_z: f64) -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,
         blend_radius: None,
         tilt: None,
-        stepover: 12.0,
+        stepover: 6.0,
         clearance_z: Height::fixed(25.0),
         cut_z: Height::fixed(cut_z),
         top_z: None,

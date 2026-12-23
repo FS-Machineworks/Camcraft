@@ -143,6 +143,12 @@ pub struct Approach {
     /// [`Approach::material_top`], #1559, set only where the entry carries
     /// stock).
     pub stock_top: Option<f64>,
+    /// #4131: a clipped contour whose lead was refused may rapid down only
+    /// as far as [`Self::stock_top`], and only when this is set. Generation
+    /// sets it for a tilted frame. `false` — the default, every upright
+    /// job — keeps the scalar entry stop. `stock_top` is still set on that
+    /// job (#2004); it must not move the rapid.
+    pub rapid_at_stock_cap: bool,
     /// The depth ladder's mode (#2012): `true` cuts the same number of
     /// levels in equal steps (`machining2d::equal_stepdown`); `false` -
     /// the default, every earlier file - steps by the full stepdown and
@@ -183,6 +189,11 @@ pub struct Approach {
     pub lead_height: f64,
     /// Overlap (mm) past the start on closed rings before the lead-out.
     pub overlap: f64,
+    /// #7479: a level of the wrap ladder (Rotary Offset) ends in a
+    /// quarter arc rising tangent to its last cut, proved in the level's
+    /// own room, instead of the straight lift; `false` - every earlier
+    /// file - lifts straight. Read by the 3-D ladder's level end only.
+    pub level_exit_arc: bool,
     /// Prefer a ring start whose tangent is X- or Y-aligned (within
     /// [`Self::axis_tol`]): an arc entry there posts as a true G18/G19.
     pub axis_start: bool,
@@ -216,6 +227,13 @@ pub struct Approach {
     /// the first level - never a rapid into it. `None` (every stored op):
     /// the top of the cut is the material's top, as before.
     pub material_top: Option<f64>,
+    /// #6548: the contour's closed rings step down in place between levels
+    /// where the stay-down proof holds (`machining2d::contour_stay_default`).
+    /// Not a saved parameter: the application lays it over a 2D Contour
+    /// generation's copy where the stored level link is `Auto`, and reads
+    /// the link as `Clearance`. `false` - every other op - keeps the level
+    /// link as stated.
+    pub stay_down_closed: bool,
 }
 
 /// The note prefix of a non-centre-cutting fallback.
@@ -223,6 +241,15 @@ pub const NOT_CENTER_CUTTING: &str = "entry: the tool is not centre-cutting and 
 /// The note that refuses an operation: no legal entry arm for a tool
 /// that is not centre-cutting. Generators turn it into their error.
 pub const CENTER_CUT_REFUSAL: &str = "entry refused: the tool is not centre-cutting";
+
+/// #5612: an entry Ramp with no ramp angle rides the default angle
+/// (`links::DEFAULT_RAMP_ANGLE`) along the first cut; where that ramp is
+/// too short and no helix stands in, the operation is refused by name -
+/// never a steep chord or a plunge into solid. The text does not advise
+/// "set a ramp angle": with an angle set a pass restart with no clear ramp or
+/// helix still takes the old named plunge until #5730 lands.
+pub const RAMP_ENTRY_REFUSAL: &str =
+    "entry refused: no ramp at the default ramp angle and no helix fits; try a smaller helix radius or another entry";
 
 /// A low return crossed an earlier feed and has no proved rapid landing.
 pub const MICROLIFT_REFUSAL: &str = "entry refused: a crossing microlift has no proved rapid landing; use another entry or pocket strategy";
@@ -250,6 +277,7 @@ pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
             [
                 CENTER_CUT_REFUSAL,
                 MICROLIFT_REFUSAL,
+                RAMP_ENTRY_REFUSAL,
                 AIR_ENTRY_REFUSAL,
                 OUTSIDE_AIR_REFUSAL,
                 PREDRILLED_ONLY_REFUSAL,

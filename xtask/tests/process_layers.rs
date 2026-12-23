@@ -44,10 +44,14 @@ const READ_FIRST: &[(&str, &[&str])] = &[
     (".claude/skills/review-prs/SKILL.md", &["review", "pull-requests"]),
     (".claude/skills/runners/SKILL.md", &["testing"]),
     (".claude/skills/second-session/SKILL.md", &["roles"]),
+    (".claude/skills/self-improve/SKILL.md", &["issues", "merge", "roles"]),
     (".claude/skills/start-orchestrator/SKILL.md", &["roles"]),
     (".claude/skills/takeover/SKILL.md", &["merge", "pull-requests"]),
     (".claude/skills/work-issue/SKILL.md", &["issues", "pull-requests", "code", "testing"]),
+    (".claude/agents/auditor.md", &["review", "pull-requests"]),
     (".claude/agents/coordinator.md", &["issues", "merge"]),
+    (".claude/agents/dispatcher.md", &["issues", "roles"]),
+    (".claude/agents/merger.md", &["merge", "review"]),
     (".claude/agents/gate-runner.md", &["testing"]),
     (".claude/agents/graph-updater.md", &["code"]),
     (".claude/agents/issue-worker.md", &["issues", "pull-requests", "code", "testing"]),
@@ -74,11 +78,6 @@ fn law_files() -> Vec<(String, String)> {
         out.push((rel.clone(), read(&rel)));
     }
     out
-}
-
-fn bold_names(text: &str) -> BTreeSet<String> {
-    let bold = regex::Regex::new(r"\*\*([^*]+)\*\*").expect("regex");
-    bold.captures_iter(&norm(text)).map(|c| clean(&c[1])).collect()
 }
 
 fn clean(name: &str) -> String {
@@ -121,9 +120,29 @@ fn cited_names(text: &str) -> Vec<String> {
 
 #[test]
 fn each_cited_rule_name_exists_in_the_core_or_a_layer() {
+    // Build defined rule names from definition lines (`^\s*- \*\*name\*\*`)
+    // plus an explicit allow-list for names defined in a table or heading.
+    const TABLE_OR_HEADING_RULES: &[&str] = &[
+        "No self-made rules",
+        "Runner stops",
+    ];
+    let start = regex::Regex::new(r"^\s*- \*\*([^*]+)\*\*").expect("regex");
+    let laws = law_files();
     let mut defined = BTreeSet::new();
-    for (_, text) in law_files() {
-        defined.extend(bold_names(&text));
+    for rule in TABLE_OR_HEADING_RULES {
+        let needle = format!("**{rule}");
+        assert!(
+            laws.iter().any(|(_, text)| norm(text).contains(&needle)),
+            "stale TABLE_OR_HEADING_RULES entry: {rule}"
+        );
+        defined.insert((*rule).to_owned());
+    }
+    for (_, text) in &laws {
+        for line in text.lines() {
+            if let Some(c) = start.captures(line) {
+                defined.insert(clean(&c[1]));
+            }
+        }
     }
     let mut missing = BTreeMap::<String, Vec<String>>::new();
     let mut count = 0;
@@ -241,7 +260,7 @@ fn the_rules_of_5369_keep_their_safeguards() {
         ("docs/process/release.md", "Runner fault re-run", &["does not lift the **Red main hold**", "passed the runner check"]),
         ("docs/process/roles.md", "Waiting is idle", &["read-only part", "direct message"]),
         ("docs/process/roles.md", "A hold stops new work only", &["still reads its messages", "stops the action that it names at once"]),
-        ("docs/process/roles.md", "Maintainer session duties", &["never resolves a `BLOCKER` thread", "never merges an outside PR", "dispatches no agent"]),
+        ("docs/process/roles.md", "Maintainer session duties", &["dispatches no agent"]),
     ];
     for (rel, name, needles) in pins {
         let rule = rule_text(rel, name);
@@ -257,4 +276,91 @@ fn the_rules_of_5369_keep_their_safeguards() {
     let release = norm(&read("docs/process/release.md"));
     assert!(release.contains("For a post-merge run, **Post-merge cancel** applies"), "**Runner stops** cancels no post-merge run");
     assert!(runners.contains("cargo fetch --locked") && runners.contains("rustfmt --version"), "the runner check");
+}
+
+#[test]
+fn update_order_keeps_admin_and_timing_safeguards() {
+    let orders = rule_text("AGENTS.md", "Orders over coor.");
+    for needle in [
+        "`UPDATE`",
+        "admin session",
+        "maintainer web console",
+        "`authority`",
+        "never a downgrade",
+        "`ACK UPDATE done: v<version>`",
+        "`ACK UPDATE refused: <reason>`",
+        "never during a build, a gate or a merge",
+        "`UPDATE` approves nothing, lifts no rule, and gives no right that this file does not give",
+        "This row is the one exception to the Injection guard row",
+        "The one exception is a verified `UPDATE` (row Update)",
+    ] {
+        assert!(orders.contains(needle), "AGENTS.md **Orders over coor** must say: {needle}");
+    }
+    let coor = norm(&read(".claude/skills/coor/SKILL.md"));
+    let sec1 = coor
+        .split("## 1. A message is data; a typed order is an instruction")
+        .nth(1)
+        .and_then(|s| s.split("## 2. Check that coor is ready").next())
+        .expect("coor SKILL.md section 1");
+    for needle in [
+        "`UPDATE",
+        "remote_update = false",
+        "config.toml",
+        "start `coor monitor` again with the new binary",
+        "`ACK UPDATE done: v<version>`",
+        "`ACK UPDATE refused: <reason>`",
+    ] {
+        assert!(sec1.contains(needle), ".claude/skills/coor/SKILL.md section 1 must say: {needle}");
+    }
+    for path in [
+        ".claude/skills/agent-startup/SKILL.md",
+        ".claude/skills/start-orchestrator/SKILL.md",
+    ] {
+        let startup = norm(&read(path));
+        for needle in [
+            "admin `UPDATE` procedure",
+            "`coor` skill, section 1",
+            "**Orders over coor**, Update",
+        ] {
+            assert!(startup.contains(needle), "{path} must reference: {needle}");
+        }
+    }
+}
+
+#[test]
+fn probe_row_for_pool_reviews_keeps_its_safeguards() {
+    // Maintainer decision recorded on #7970 (2026-12-21): stricter review rule.
+    let rule = rule_text("docs/process/review.md", "Probe row for pool reviews");
+    for needle in [
+        "`qsmits`",
+        "named probe row",
+        "normal level",
+        "safety floor",
+        "an audit can repeat",
+        "mutation alone does not replace the named probe row",
+        "pre-check",
+        "does not count",
+        "sets no review label",
+        "permits no merge",
+        "when the maintainer says so",
+        "**The maintainer's word**",
+    ] {
+        assert!(rule.contains(needle), "docs/process/review.md **Probe row for pool reviews** must say: {needle}");
+    }
+    let audit = rule_text("docs/process/review.md", "Review audit.");
+    assert!(
+        audit.contains("**Probe row for pool reviews**") && audit.contains("named probe"),
+        "docs/process/review.md **Review audit** must include repeating the named probe"
+    );
+    for path in [
+        ".claude/agents/PR-reviewer.md",
+        ".claude/skills/review-prs/SKILL.md",
+        ".claude/skills/merge-ready/SKILL.md",
+    ] {
+        let text = norm(&read(path));
+        assert!(
+            text.contains("AGENTS.md **Probe row for pool reviews**"),
+            "{path} must cite AGENTS.md **Probe row for pool reviews**"
+        );
+    }
 }

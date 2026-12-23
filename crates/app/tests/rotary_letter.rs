@@ -86,6 +86,7 @@ fn world(axis: usize, machine: Option<Machine>) -> World {
 fn op() -> Operation {
     Operation {
         tool: "BN-0600".into(),
+        spindle_rpm: None,
         src: SrcRef::Entity("bar".into()),
         params: OpParams::RotaryParallel {
             tolerance: 0.1,
@@ -107,6 +108,9 @@ fn op() -> Operation {
             max_tilt_deg: 60.0,
             stated_axis: None,
             picks: Default::default(),
+            stock_to_leave: 0.0,
+            stepdown: None,
+            max_passes: None,
         },
         stamp: None,
         setup: None,

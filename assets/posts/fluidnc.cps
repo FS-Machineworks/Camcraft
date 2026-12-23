@@ -8,12 +8,18 @@
 // written as G0 / G1 / G4 moves), no cutter compensation, G43.1 only.
 // The tool change is a stop (M0) with the tool named in a comment: M6
 // acts only through a tool changer or a tool change macro in the
-// machine's YAML configuration, which this post cannot see. Not verified
+// machine's YAML configuration, which this post cannot see. The
+// "Tool change" option (#6663) writes T M6 instead, for a machine whose
+// configuration states a manual ATC, a changer, an m6_macro or several
+// spindles selected by tool number. Not verified
 // on a machine: the header says so until an owner reports a clean dry
 // run. No vendor or CAM post script text and no other CAM's output used
 // (the issue's owner-made post was not read); original work. The goldens
 // lock this file's decisions (docs/decisions/3192-fluidnc-post.md).
-description = "FluidNC (3-axis mill, G20/G21 from the document, G2/G3, drill cycles written as G0/G1/G4 moves, M0 tool change; no G41/G42, no tapping, no probing; not verified on a machine)";
+// #8076: the indexed and the turning A (G93) of the "FluidNC 4-axis"
+// machine are the law of grbl.cps, in the shared helper rotary_a.rs. The
+// wiki pages that they rest on: docs/decisions/8076-fluidnc-a.md.
+description = "FluidNC (3-axis mill, G20/G21 from the document, G2/G3, drill cycles written as G0/G1/G4 moves, M0 tool change, or T M6 by option; no G41/G42, no tapping, no probing; indexes and turns (G93) the A of a FluidNC 4-axis machine; not verified on a machine)";
 vendor = "Camcraft";
 legal = "Original clean-room work; public documentation only";
 certificationLevel = 1;
@@ -23,6 +29,8 @@ setCodePage = "utf-8";
 capabilities = 1; // reference contract: integer feature mask (bit 1 = milling)
 workOffsetIndex = true; // reads the 1-based WorkOffset number (#1385)
 workOffsetMax = 6;      // G54..G59, per FluidNC's G-code list
+uprightReturn = true; // #8076: on a FluidNC 4-axis machine, every section starts with a machine-Z retract and an absolute index
+uprightReturnModel = "FluidNC 4-axis"; // the declaration holds on this machine model only
 coolantModes = true; // reads PARAM Coolant (#112/#150)
 afterModes = true;   // reads PARAM AfterOperation (#110)
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
@@ -49,6 +57,20 @@ declaredOptions = {
   writeToolList: { type: "boolean", title: "Write tool list", group: "Header & comments", description: "Emit a summary comment per tool at program start", default: false },
   writeVersion: { type: "boolean", title: "Write post version", group: "Header & comments", description: "Emit post version metadata comment in the header", default: false },
   optionalStop: { type: "boolean", title: "Optional stop (M1)", group: "Behavior", description: "Write M1 before tool changes after the first operation", default: false },
+  // #6663: FluidNC's M6 acts on a manual ATC (atc_manual), a tool changer,
+  // an m6_macro, or a spindle chosen by tool number (wiki: Supported
+  // G-Codes "M6 Tool Change"; A Manual ATC Feature; spindle tool_num).
+  toolChange: {
+    type: "enum",
+    title: "Tool change",
+    group: "Behavior",
+    description: "M0 stop: pause for a manual change and a new Z zero. T M6: the controller changes the tool (manual ATC, tool changer, M6 macro or spindle select)",
+    choices: [
+      { id: "m0", title: "M0 stop" },
+      { id: "m6", title: "T M6" },
+    ],
+    default: "m0",
+  },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
 };
 
@@ -174,7 +196,9 @@ function writeHeaderExtras() {
     }
   }
 }
-function xyz(p) { return [wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ)]; }
+function xyz(p) {  // #8076: in the frame of the indexed A, when it is off 0
+  return ax.xyz(p) || [wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ)];
+}
 function wo(letter, v, o) { return has(v) ? letter + fu(v - o) : ""; }  // axis word, origin-relative
 function arcWord(k, v) { return wo(k, v, k === "X" ? orgX : (k === "Y" ? orgY : orgZ)); }  // #3442: a position word as written, for arcFate
 function msg(s) {  // counted warning where the host offers message()
@@ -207,9 +231,37 @@ var tapRefused = false;   // the tapping refusal, once per program
 var tiltRefused = false;  // one named refusal per program, not per line
 function tiltOk(p) {  // this post is 3-axis: a tilted record is refused
   if (!has(p.A)) return true;
-  if (!tiltRefused) { tiltRefused = true; msg("tilted move - the FluidNC post is 3-axis and has no rotary or RTCP output"); }
+  if (!tiltRefused) { tiltRefused = true; msg(ax.why() ? "tilted move - the FluidNC post indexes one A about +X that turns the part; the A of this machine cannot be used: " + ax.why() : "tilted move - the FluidNC post is 3-axis and has no rotary or RTCP output"); }
   return false;
 }
+
+// ------------------------------------------------------ the 4th axis
+// #8076: on the machine model "FluidNC 4-axis" its one work-turning A about
+// +X is written, and turned in a cut in G93. The law and its refusals are the
+// shared prelude helper crates/post/src/post/rotary_a.rs, which grbl.cps calls
+// too. FluidNC's wiki states what it rests on: A is not scaled by G20 / G21,
+// and in G93 each G1 has its own F. Sources: docs/decisions/8076-fluidnc-a.md.
+// On any other machine, a stated A included, tiltOk judges a tilt as before.
+var ax = rotaryANew({
+  model: "FluidNC 4-axis", post: "FluidNC",
+  notes: [
+    "4TH AXIS OUTPUT NOT VERIFIED ON A MACHINE - AIR CUT FIRST",
+    "NEEDS AN A AXIS IN THE FLUIDNC CONFIG, WITH ITS STEPS PER DEGREE",
+    "HOME FIRST - A0 = PART UPRIGHT, +A TURNS ITS -Y FACE UP",
+    "WORK ZERO: Y0 Z0 ON THE A CENTERLINE",
+    "A TRAVEL CHECK ASSUMES A WORK OFFSET A0 - ELSE USE A SOFT LIMITS",  // the post cannot see the offset
+  ],
+  cutNotes: [  // for a program that turns A in a cut
+    "A TURNS DURING A CUT: G93 INVERSE TIME, F ON EACH G1, THEN G94",
+    "THE FLUIDNC VERSION MUST SUPPORT G93",
+  ],
+  block: block, note: note, len: fu, feed: ff,
+  refuse: function (s) { msg(coolantWho() + s); },
+  tiltOk: tiltOk, safeZ: machineSafeZ,
+  inch: function () { return inch; },
+  origin: function () { return [orgX, orgY, orgZ]; },
+  lostXY: function () { xyUnknown = true; },  // the turned frame has its own X Y
+});
 
 // ------------------------------------------------------------ coolant
 // The .mch tool-station coolant list carries names + M-codes. A flood
@@ -293,7 +345,7 @@ function centerWords(p) {
 // included (#5421: Grbl v1.1 wiki, "Commands"), so all become spaces;
 // printable ASCII only, capped at 40 characters (a bounded line buffer).
 var setupName = "", setupSaid = "", opName = "", opKind = "";
-var toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
+var toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolTip = "", toolTipDia = 0, toolForm = "";
 // Grbl takes `?` (status report), `!` (feed hold), `~` (cycle start) and
 // each byte from 0x80 up (the extended real-time commands) out of the
 // serial stream at any position, also inside a comment (Grbl v1.1 wiki,
@@ -329,6 +381,9 @@ function commentParam(name, value) {
   else if (name === "ToolKind") { toolKind = clean(value).toUpperCase(); kindProbe = toolKind === "TOUCH PROBE"; }
   else if (name === "ToolDiameter" && has(value)) toolDia = Number(value);
   else if (name === "ToolCornerRadius" && has(value)) toolCr = Number(value);
+  else if (name === "ToolTipForm") toolTip = clean(value).toUpperCase();
+  else if (name === "ToolTipDiameter" && has(value)) toolTipDia = Number(value);
+  else if (name === "ToolFormPreset") toolForm = clean(value).toUpperCase();
 }
 function opNotes() {  // at the section's preamble: the setup once, the op each time
   if (setupName && setupName !== setupSaid) { note("SETUP: " + setupName); setupSaid = setupName; }
@@ -339,9 +394,11 @@ function toolNote() {  // just before the tool change it describes
   var desc = [];
   if (toolKind) desc.push(toolKind);
   if (toolDia > 0) desc.push("D" + fu(toolDia));
+  if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fu(toolTipDia) : ""));
   if (toolCr > 0) desc.push("R" + fu(toolCr));
+  if (toolForm) desc.push("FORM " + toolForm);
   note(joinDash(["T" + ni(tNo) + (toolName ? " " + toolName : ""), desc.join(" ")]));
-  toolKind = ""; toolCr = 0;
+  toolKind = ""; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
 }
 
 // -------------------------------------------------------------- header
@@ -364,6 +421,7 @@ function onOpen() {
   // #3192: the dialect is read from FluidNC's documents, not from a run.
   // This line stays until an owner reports a clean dry run on a machine.
   note("FLUIDNC POST - NOT VERIFIED ON A MACHINE");
+  ax.notes();
   writeHeaderExtras();
   block([inch ? "G20" : "G21", "G17", "G90", "G91.1", "G94", "G40", "G80"]);
 }
@@ -423,6 +481,7 @@ function onParameter(name, value) {
   if (name === "AfterOperation") { afterAsk = String(value || ""); return; }
   if (name === "SetupChange") { setupNext = clean(value); return; }
   if (name === "Smoothing") { smoothTol = Number(value) || 0; return; }
+  if (ax.param(name, value)) return;  // #8076
   if (name === "SmoothingMode") { smoothMode = String(value || ""); return; }
   if (name === "WorkOffset" && value) wcsWord = workOffsetName(Number(value));
   else if (name === "OriginX" && has(value)) orgX = Number(value);
@@ -479,6 +538,12 @@ function startPreamble() {
   opNotes();
   block(["G17", "G90", wcsWord, "G40", "G80"]);
   planeG = 17;              // the preamble states the plane
+  // A touch probe states 0 rpm: no spindle start and no cutting fluid.
+  var touchProbe = spindleWait && !(sRpm > 0);
+  // #574 / #6552: a probe states its spindle stopped before its first
+  // move. Grbl writes no tool-change word, so the stop comes first: before
+  // the Z lift and before the operator loads the probe.
+  if (touchProbe) block(["M5"]);
   if (toolWait) {
     toolNote();
     retract();
@@ -487,7 +552,22 @@ function startPreamble() {
     if (loadedTool !== tNo) {
       if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
       if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
-      if (toolsLoaded > 0) {
+      if (optStr("toolChange", "m0") === "m6") {
+        // #6663: the controller does the change. Z is already up (the
+        // retract above, as the FluidNC manual ATC page asks), the tool
+        // is named by toolNote(), and the first tool gets its M6 too, so
+        // a manual ATC goes to the change position and a multi-spindle
+        // machine selects the spindle before the first cut. No new Z
+        // zero is asked for: the controller sets the length offset.
+        // FluidNC's manual ATC reads T0 M6 as "unload the tool and clear
+        // the length offset", not as a cutting tool: refused by name,
+        // and no M6 is written for it.
+        if (!has(tNo) || tNo < 1) {
+          msg("tool number " + ni(tNo) + " with Tool change T M6 - FluidNC reads T0 M6 as a tool unload, not a cutting tool; number tools from 1");
+        } else {
+          block(["T" + ni(tNo), "M6"]);
+        }
+      } else if (toolsLoaded > 0) {
         note("TOOL CHANGE - LOAD T" + ni(tNo) + " - SET Z ZERO - RESUME");
         block(["M0"]);
       } else {
@@ -499,8 +579,6 @@ function startPreamble() {
     xyUnknown = true;        // a manual change may have jogged X and Y
     toolWait = false;
   }
-  // A touch probe states 0 rpm: no spindle start and no cutting fluid.
-  var touchProbe = spindleWait && !(sRpm > 0);
   if (spindleWait && sRpm > 0) { block(["S" + ni(sRpm), "M3"]); spindleOn = true; }
   probeSection = touchProbe && kindProbe;
   spindleWait = false;
@@ -538,6 +616,7 @@ function endPreamble() {
   if (!sectionOpen) return;
   restorePlane();            // the plane never leaks past its section
   sectionOpen = false;
+  ax.sectionEnd();           // #8076: G94 again; the next section states its own pose
   smoothOff();
   owedDwell();
   if (coolant) block(["M9"]);
@@ -588,6 +667,7 @@ function traverseZ(z) {
 function xyFirst(x, y, z) {
   if (!xyUnknown || !has(x) || !has(y)) return true;
   traversedAt = null;
+  if (ax.traverse(x, y, z)) { xyUnknown = false; return true; }  // #8076: at the machine Z where A was turned
   var tz = traverseZ(z);
   if (tz === null) {
     if (!traverseRefused) {
@@ -610,6 +690,8 @@ function xyFirst(x, y, z) {
 // the feed runs only the stretch it planned.
 function startXY(p) {  // false: refused (#1682), the caller writes nothing
   if (!xyUnknown) return true;
+  var began = ax.start(p);   // #8076: null when this section indexes no A
+  if (began !== null) { if (began) xyUnknown = false; return began; }
   var ok = (has(p.StartX) && has(p.StartY)) ? xyFirst(p.StartX, p.StartY, p.StartZ) : xyFirst(p.X, p.Y, p.Z);
   if (!ok) return false;
   // #1616: not when the stated traverse height already is it.
@@ -624,15 +706,17 @@ function startXY(p) {  // false: refused (#1682), the caller writes nothing
 function onRapid() {
   startPreamble();
   seeZ(properties.Z);
-  if (!tiltOk(properties)) return;
+  if (!ax.before(properties, "")) return;
+  if (ax.rapid(properties)) return;
   if (!xyFirst(properties.X, properties.Y, properties.Z)) return;  // #1682: refused - the move is not written
   block(["G0"].concat(xyz(properties)));
 }
 function onLinear() {
   startPreamble();
   seeZ(properties.Z); seeZ(properties.StartZ);
-  if (!tiltOk(properties)) return;
+  if (!ax.before(properties, "")) return;
   if (spindleStopped("feed move G1")) return;
+  if (!ax.feed(properties)) return;
   if (!startXY(properties)) return;  // #1682: refused - the move is not written
   block(["G1"].concat(xyz(properties), [fw(properties.FeedRate)]));
   dwellAtBottom(properties.Z);
@@ -640,11 +724,14 @@ function onLinear() {
 function onCircular() {
   startPreamble();
   // #3442: an arc whose written ends coincide is no arc block (arcFate, PRELUDE).
+  // #8076: an arc that turns A is refused, also one too short to be written.
+  if (ax.turning() && !ax.before(properties, "arc")) return;
   var fate = arcFate(arcWord, arcIncOf(fu));  // #3474: I J K are increments from the start
   if (fate !== "arc") { if (fate === "linear") onLinear(); return; }
-  if (!tiltOk(properties)) return;
+  if (!ax.before(properties, "arc")) return;
   if (spindleStopped("arc move " + (properties.CircularDirection === "CW" ? "G2" : "G3"))) return;
   var p = properties;
+  if (!ax.feed(p)) return;
   seeZ(p.Z); seeZ(p.StartZ);
   if (!startXY(p)) return;  // #1682: refused - the move is not written
   var g = p.CircularDirection === "CW" ? "G2" : "G3";
@@ -743,6 +830,7 @@ var pendingDwell = null; // {z, s}: the open hole's dwell, owed at its bottom
 function onCycle() {
   startPreamble();
   owedDwell();
+  if (ax.cycleRefused()) return;
   var p = properties;
   seeZ(p.R);
   if (p.CycleType === "BORE") {

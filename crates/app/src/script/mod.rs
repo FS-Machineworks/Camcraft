@@ -27,6 +27,8 @@
 //! context and every function registered inside it is dropped first.
 
 pub(crate) mod api;
+mod generate;
+mod op_view;
 mod model_import;
 mod call;
 // #1862: `cam.importDxf` and the profile view.
@@ -40,11 +42,13 @@ mod dts;
 use dts::DTS_TYPES;
 // #3608: the overwrite guard of `cam.save` and `save_project`.
 mod save_guard;
+pub(crate) mod window;
 #[cfg(test)]
 mod step_source_tests;
+#[cfg(test)]
+mod load_forget_tests;
 
-use crate::commands::History;
-use crate::world;
+use crate::session::Session;
 
 use boa_engine::{Context, JsError, JsString, JsValue, NativeFunction, Source};
 use serde_json::{json, Value};
@@ -74,21 +78,16 @@ pub struct ScriptOutcome {
 /// job gets a fresh world per script, which is the same isolation the
 /// app's Open gives (the loader clears it by law; M1.2).
 pub(crate) struct Env {
-    pub world: flecs_ecs::prelude::World,
-    pub history: History,
+    /// The document: world, history, file and disk stamp (#7219). A
+    /// `cam.load` reads the file and its stamp into it, a `cam.save`
+    /// records them, and each command moves its revision.
+    pub session: Session,
     pub logs: Vec<String>,
     pub errors: Vec<String>,
-    /// The document file a `cam.load` opened, or a `cam.save` wrote to
-    /// - what a bare `cam.save()` means the way the app's Ctrl+S does.
-    pub doc_path: Option<PathBuf>,
-    /// `doc_path` is open read-only (`open_project` with `read_only`,
+    /// The session's file is open read-only (`open_project` with `read_only`,
     /// or a window started with `--read-only` on the live seam, #3609): a
     /// save to it is refused, and a save to another file ends it.
     pub doc_read_only: bool,
-    /// The disk stamp of `doc_path` when `cam.load` read it or `cam.save`
-    /// wrote it (#3608): a save over that file is refused when another
-    /// program changed it since, unless the call says `overwrite`.
-    pub doc_stamp: Option<crate::project::DiskStamp>,
     pub posted: Option<PathBuf>,
     /// The last verb result, parked for the shapes the host cannot
     /// pull (`cam.result()`, and the non-string read of a parked
@@ -103,6 +102,8 @@ pub(crate) struct Env {
     /// it (it asks the user first), a headless MCP server only when its
     /// person starts it with `--allow-post-save`. Off by default.
     pub post_save: bool,
+    /// The window whose link takes the verbs (#3850); `None`: this run's world.
+    pub window: Option<crate::mcp::link_client::Session>,
 }
 
 /// The `cam` methods, as data: name, arity, TypeScript line, and the
@@ -116,7 +117,7 @@ pub(crate) const VERBS: &[Verb] = &[
     Verb::new("importDxf", -1, dxf::v_import_dxf, "importDxf(path: string, options?: { setup?: string; units?: \"mm\" | \"in\"; join_tol?: number; name?: string }): DxfProfile"),
     Verb::new("importSvg", -1, dxf::v_import_svg, "importSvg(path: string, options?: { setup?: string; units?: \"mm\" | \"in\"; join_tol?: number; name?: string }): DxfProfile"),
     Verb::new("insertText", -1, text::v_insert_text, "insertText(text: string, options: { height: number; position?: [number, number]; angle?: number; letter_spacing?: number; setup?: string; name?: string }): TextProfile"),
-    Verb::new("exportTools", -1, api::v_export_tools, "exportTools(path: string, format?: \"auto\" | \"camtools\" | \"pathpilot\" | \"hurco\", units?: \"mm\" | \"inch\"): { path: string; tools: number; format: string }"),
+    Verb::new("exportTools", -1, api::v_export_tools, "exportTools(path: string, format?: \"auto\" | \"camtools\" | \"pathpilot\" | \"hurco\", units?: \"mm\" | \"inch\"): { path: string; tools: number; format: string; warnings: string[] }"),
     Verb::new("importTools", -1, api::v_import_tools, "importTools(path: string, mode?: \"add\" | \"update\" | \"replace\", holders?: boolean, format?: \"auto\" | \"camtools\" | \"pathpilot\" | \"hurco\", units?: \"mm\" | \"inch\"): { path: string; format: string; mode: string; added: string[]; renamed: { from: string; to: string }[]; skipped: string[]; updated: string[]; replaced: string[]; removed: string[]; holders: number; holders_left_out: number; summary: string }"),
     Verb::new("operations", 0, api::v_operations, "operations(): OperationInfo[]"),
     Verb::new("generate", -1, api::v_generate, "generate(...names: string[]): OperationInfo[]"),
@@ -145,18 +146,16 @@ impl Env {
     /// MCP session (#128), which drives the same verbs without a script.
     pub(crate) fn fresh() -> Self {
         Self {
-            world: world::new_world(),
-            history: History::default(),
+            session: Session::new(),
             logs: Vec::new(),
             errors: Vec::new(),
-            doc_path: None,
             doc_read_only: false,
-            doc_stamp: None,
             posted: None,
             last_value: Value::Null,
             selection: None,
             user_posts: None,
             post_save: false,
+            window: None,
         }
     }
 }
@@ -269,7 +268,7 @@ fn dispatch(raw: *const RefCell<Env>, args: &[JsValue]) -> String {
         env.errors.push(line.clone());
         return err_envelope(line);
     }
-    match (verb.f)(&mut env, list) {
+    match window::verb(&mut env, verb, list) {
         Ok(v) => {
             env.last_value = v.clone();
             drop(env);
@@ -347,10 +346,10 @@ pub(crate) fn fnum(v: f64) -> Value {
 /// views that read the same list (the `operations()` verb and the
 /// per-op `verify()` roll-up).
 pub(crate) fn inventory(env: &Env) -> Vec<(String, flecs_ecs::prelude::Entity, crate::operation::OpStatus)> {
-    crate::setup::operation_order(&env.world)
+    crate::setup::operation_order(env.session.world())
         .into_iter()
         .map(|(name, e)| {
-            let status = crate::operation::status_of(&env.world, &e);
+            let status = crate::operation::status_of(env.session.world(), &e);
             (name, e, status)
         })
         .collect()

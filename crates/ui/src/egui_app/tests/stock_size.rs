@@ -17,8 +17,9 @@ fn the_stock_page_shows_the_models_size() {
 }
 
 /// #1440: the Stock page follows the WCS page's layout - titled groups,
-/// the fit allowance in its own group, and the actions as one row of
-/// equal buttons below them all.
+/// the fit allowance in its own group, and the actions below them all.
+/// #6191: the "one row", "equal width" and "one column" pixel pins left;
+/// the actions stay reachable at 1280 x 720.
 #[test]
 fn the_stock_page_is_laid_out_in_groups_like_the_wcs_page() {
     let mut harness = shell_harness();
@@ -32,13 +33,12 @@ fn the_stock_page_is_laid_out_in_groups_like_the_wcs_page() {
     assert!(rect(&harness, "Length (X)").top() > tops[1] && rect(&harness, "Length (X)").top() < tops[2]);
     assert!(rect(&harness, "X center").top() > tops[2] && rect(&harness, "X center").top() < tops[3]);
     assert!(rect(&harness, "Fit margin").top() > tops[3]);
-    // The three actions: equal width, one row, under the last group.
-    let (a, f) = (rect(&harness, "Apply"), rect(&harness, "Fit to Models"));
-    assert!(a.top() > rect(&harness, "Fit margin").bottom(), "actions come last");
-    assert_eq!(a.top(), f.top(), "one row");
-    assert!((a.width() - f.width()).abs() < 3.0, "equal buttons {a:?} {f:?}");
-    // Labels share one column: the fields line up.
-    assert_eq!(rect(&harness, "X center").left(), rect(&harness, "Length (X)").left());
+    // Apply sits in the fixed footer beside Close (#8276).
+    let pane = harness.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties");
+    let a = pane.get_by_label("Apply").rect();
+    let c = pane.get_by_label("Close").rect();
+    assert!(a.max.x <= c.min.x && (a.center().y - c.center().y).abs() <= 2.0, "Apply sits beside Close in footer: {a:?} / {c:?}");
+    super::fit_rule::reachable_at_min_window(&mut harness, "Stock page", super::fit_rule::Room::Leaf(Tab::Properties), &["Apply", "Fit to Models"]);
 }
 
 /// #1440 review: with no models, the from-model Source group still shows

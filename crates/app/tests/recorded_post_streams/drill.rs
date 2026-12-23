@@ -16,6 +16,7 @@ fn drill6() -> Tool {
         diameter: 6.0,
         corner_r: 0.0,
         tip_angle: 118.0,
+        thread_form: Default::default(),
         pitch: 0.0,
         nose_radius: 0.0,
         width: 0.0,
@@ -41,6 +42,9 @@ fn drill6() -> Tool {
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
+        manual_load: false,
+        max_chip_load: None,
     }
 }
 
@@ -72,7 +76,7 @@ fn drill_retract() -> String {
         feed: 200.0,
         plunge_feed: 60.0,
         tool: &tool,
-        holes: &holes,
+        holes: &holes, deep: None,
     };
     let t = drill(&p).expect("drill cycle");
     assert_eq!(t.cycles.len(), 2, "one cycle record per hole");
@@ -118,7 +122,7 @@ fn drill_full_diameter() -> String {
         feed: 200.0,
         plunge_feed: 60.0,
         tool: &tool,
-        holes: &holes,
+        holes: &holes, deep: None,
     };
     let t = drill(&p).expect("drill cycle");
     let point = 3.0 / 59.0_f64.to_radians().tan();

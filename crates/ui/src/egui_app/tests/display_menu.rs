@@ -7,7 +7,7 @@
 
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use super::display_mode_pick::{mode_combo, pick_mode};
+use super::display_mode_pick::{checked_modes, pick_mode};
 use super::*;
 use crate::egui_app::display_menu as menu;
 use crate::state::DisplayMode;
@@ -20,7 +20,7 @@ fn open_menu() -> Harness<'static, ShellUi> {
     let mut h = shell_harness();
     h.run();
     assert!(!h.state().state.display_menu_open, "closed at the start");
-    let p = hud(h.state()).nav_rect(viewcube::Nav::Display).center();
+    let p = hud(h.state()).nav_rect(viewport_hud::Nav::Display).center();
     click_viewport(&mut h, p);
     assert!(h.state().state.display_menu_open, "a press on Display opens the menu");
     h
@@ -30,15 +30,42 @@ fn checked(h: &Harness<'static, ShellUi>, label: &str) -> Option<Toggled> {
     h.get_by_label(label).accesskit_node().toggled()
 }
 
+/// #6941: open the Projection flyout, if it is not open.
+fn open_projections(h: &mut Harness<'static, ShellUi>) {
+    let shown = h.query_all_by_label(menu::PERSPECTIVE).any(|n| n.accesskit_node().toggled().is_some());
+    if !shown {
+        h.get_by_label(menu::GROUP_PROJECTION).click();
+        h.run_steps(3);
+    }
+}
+
+/// The check of a projection row (opens the flyout).
+fn projection_checked(h: &mut Harness<'static, ShellUi>, label: &str) -> Option<Toggled> {
+    open_projections(h);
+    h.query_all_by_label(label).find_map(|n| n.accesskit_node().toggled())
+}
+
+/// Pick a projection from the flyout, as a user does.
+fn pick_projection(h: &mut Harness<'static, ShellUi>, label: &str) {
+    open_projections(h);
+    if let Some(row) = h.query_all_by_label(label).find(|n| n.accesskit_node().toggled().is_some()) {
+        row.click();
+    }
+    h.run_steps(3);
+}
+
 #[test]
 fn the_display_button_opens_and_closes_the_menu_and_the_labels_exist() {
     let mut h = open_menu();
-    for group in [menu::GROUP_MODE, menu::GROUP_LOOK_AT, menu::GROUP_VIEW] {
-        assert!(h.query_by_label(group).is_some(), "group title {group:?}");
+    // The kit paints a heading in capitals; the Display mode row is a node (a flyout).
+    let painted: Vec<String> = super::structural::painted(&h).into_iter().map(|(t, _)| t).collect();
+    for group in [menu::GROUP_TOOLS, menu::GROUP_LOOK_AT, menu::GROUP_VIEW] {
+        assert!(painted.iter().any(|t| *t == group.to_uppercase()), "group title {group:?} is painted");
     }
-    // The five modes are the entries of one drop-down, closed in the menu.
-    assert!(h.query_by_label_contains(DisplayMode::ALL[0].label()).is_some(), "the drop-down shows the current mode");
-    for label in [menu::LOOK_AT_FACE, menu::SHOW_GRID, menu::SHOW_AXES, menu::PERSPECTIVE, menu::ORTHOGRAPHIC] {
+    assert!(h.query_by_label(menu::GROUP_MODE).is_some(), "the Display mode row");
+    // The five modes are radio rows of one flyout; the default carries the check.
+    assert_eq!(checked_modes(&mut h), vec![DisplayMode::default()], "one mode is checked");
+    for label in [menu::LOOK_AT_FACE, menu::MEASURE, menu::SHOW_GRID, menu::SHOW_AXES, menu::GROUP_PROJECTION] {
         assert!(h.query_by_label(label).is_some(), "entry {label:?}");
     }
     // #4493: the line width and the anti-aliasing moved to the Settings window.
@@ -46,7 +73,7 @@ fn the_display_button_opens_and_closes_the_menu_and_the_labels_exist() {
         assert!(h.query_by_label(gone).is_none(), "{gone:?} left the Display menu");
     }
     // A second press on the button closes the menu, and it stays closed.
-    let p = hud(h.state()).nav_rect(viewcube::Nav::Display).center();
+    let p = hud(h.state()).nav_rect(viewport_hud::Nav::Display).center();
     click_viewport(&mut h, p);
     assert!(!h.state().state.display_menu_open);
     assert!(h.query_by_label("Shaded, with hidden edges").is_none(), "a closed menu draws no entry");
@@ -60,9 +87,13 @@ fn the_display_button_opens_and_closes_the_menu_and_the_labels_exist() {
 #[test]
 fn move_and_rotate_head_the_menu_and_a_press_closes_it() {
     use crate::egui_app::viewport_bar::{label, MENU_TOOLS};
-    assert_eq!(&MENU_TOOLS[..2], &[viewcube::Nav::Move, viewcube::Nav::Rotate]);
+    assert_eq!(&MENU_TOOLS[..2], &[viewport_hud::Nav::Move, viewport_hud::Nav::Rotate]);
     let mut h = open_menu();
-    let top = |h: &Harness<'static, ShellUi>, l: &str| h.get_by_label(l).rect().min.y;
+    // The menu stands above the pill: the topmost node of a name is its row
+    // (Orbit, Pan and Zoom are also toolbar buttons, #5892).
+    let top = |h: &Harness<'static, ShellUi>, l: &str| {
+        h.query_all_by_label(l).map(|n| n.rect().min.y).fold(f32::MAX, f32::min)
+    };
     let mut prev = f32::MIN;
     for kind in MENU_TOOLS {
         let y = top(&h, label(kind));
@@ -72,7 +103,7 @@ fn move_and_rotate_head_the_menu_and_a_press_closes_it() {
     for group in [menu::GROUP_MODE, menu::GROUP_LOOK_AT, menu::GROUP_VIEW] {
         assert!(top(&h, group) > prev, "{group:?} comes after the Tools rows");
     }
-    h.get_by_label(label(viewcube::Nav::Move)).click();
+    h.get_by_label(label(viewport_hud::Nav::Move)).click();
     h.run();
     assert!(h.state().state.move_handles, "the Move row has the button's effect");
     assert!(!h.state().state.display_menu_open, "the menu closes, the controls panel is free");
@@ -85,6 +116,11 @@ fn the_graphics_entries_set_their_fields() {
     assert_eq!(checked(&h, menu::SHOW_GRID), Some(Toggled::True));
     let grid_lines = |h: &Harness<'static, ShellUi>| crate::interact::ground_grid_lines(&h.state().state).len();
     assert!(grid_lines(&h) > 0, "the grid draws at the start");
+    // The Tools group stands first (#5497) and Measure has its own row
+    // (#6941): in this small shell the rows below Look at scroll.
+    h.get_by_label(menu::SHOW_GRID).scroll_to_me();
+    // The scroll animates: let it settle before the click.
+    h.run();
     h.get_by_label(menu::SHOW_GRID).click();
     h.run_steps(2);
     assert!(!h.state().state.show_grid);
@@ -105,16 +141,14 @@ fn the_graphics_entries_set_their_fields() {
     assert_eq!(checked(&h, menu::SHOW_AXES), Some(Toggled::False));
     assert!(h.state().state.show_grid, "the Origin axes box leaves the grid switch alone");
     assert!(grid_lines(&h) > 0, "the grid still draws with the axes off (#3322)");
-    // Projection: one choice of two.
+    // Projection: one choice of two, in the Projection flyout (#6941).
     assert_eq!(h.state().state.cam.projection, ProjectionMode::Perspective);
-    assert_eq!(checked(&h, menu::PERSPECTIVE), Some(Toggled::True));
-    h.get_by_label(menu::ORTHOGRAPHIC).click();
-    h.run_steps(2);
+    assert_eq!(projection_checked(&mut h, menu::PERSPECTIVE), Some(Toggled::True));
+    pick_projection(&mut h, menu::ORTHOGRAPHIC);
     assert_eq!(h.state().state.cam.projection, ProjectionMode::Orthographic);
-    assert_eq!(checked(&h, menu::ORTHOGRAPHIC), Some(Toggled::True));
-    assert_eq!(checked(&h, menu::PERSPECTIVE), Some(Toggled::False));
-    h.get_by_label(menu::PERSPECTIVE).click();
-    h.run_steps(2);
+    assert_eq!(projection_checked(&mut h, menu::ORTHOGRAPHIC), Some(Toggled::True));
+    assert_eq!(projection_checked(&mut h, menu::PERSPECTIVE), Some(Toggled::False));
+    pick_projection(&mut h, menu::PERSPECTIVE);
     assert_eq!(h.state().state.cam.projection, ProjectionMode::Perspective);
     assert!(h.state().state.pending.is_empty(), "graphics switches are view state");
 }
@@ -127,7 +161,7 @@ fn the_viewport_axes_button_leaves_the_ground_grid_visible() {
     assert!(h.state().state.show_world_axes && h.state().state.show_grid);
     assert!(!crate::interact::ground_grid_lines(&h.state().state).is_empty());
 
-    press_nav(&mut h, viewcube::Nav::Axes);
+    press_nav(&mut h, viewport_hud::Nav::Axes);
 
     let st = &h.state().state;
     assert!(!st.show_world_axes, "the viewport button hides the axes");
@@ -171,7 +205,7 @@ fn look_at_turns_the_view_to_face_the_clicked_face() {
     assert_eq!(st.status, crate::look_at::DONE);
     assert!(st.pending.is_empty(), "Look at is view state, never a command");
     let block = model::find_by_name(&st.world, "Block").expect("seed has Block");
-    assert!(!model::is_selected(&st.world, &block), "the armed click selects nothing");
+    assert!(!st.selection.is_selected(&st.world, &block), "the armed click selects nothing");
 }
 
 #[test]
@@ -247,9 +281,12 @@ fn the_display_mode_and_the_grid_are_kept_in_the_view_file() {
     let mut h = shell_harness();
     h.state_mut().state.load_view_from(&file);
     h.run();
-    let p = hud(h.state()).nav_rect(viewcube::Nav::Display).center();
+    let p = hud(h.state()).nav_rect(viewport_hud::Nav::Display).center();
     click_viewport(&mut h, p);
     pick_mode(&mut h, DisplayMode::ShadedHiddenEdges);
+    h.get_by_label(menu::SHOW_GRID).scroll_to_me();
+    // The scroll animates: let it settle before the click.
+    h.run();
     h.get_by_label(menu::SHOW_GRID).click();
     h.run_steps(2);
     let (prefs, note) = view::load(&file);
@@ -276,31 +313,36 @@ fn the_display_mode_and_the_grid_are_kept_in_the_view_file() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The Display mode group is ONE kit drop-down: it shows the current mode
-/// (the default is checked at the start), and a pick of each mode from its
-/// list sets `state.display`, keeps the menu open and queues no command.
+/// The Display mode group is one flyout of five kit radio rows: the default is checked at
+/// the start, and a pick of each mode sets `state.display`, moves the check,
+/// keeps the menu open and queues no command.
 #[test]
-fn the_display_mode_drop_down_sets_each_mode() {
+fn the_display_mode_rows_set_each_mode() {
     let mut h = open_menu();
-    assert_eq!(mode_combo(&h).value().as_deref(), Some("Shaded, with edges"), "the default mode shows");
+    assert_eq!(checked_modes(&mut h), vec![DisplayMode::ShadedEdges], "the default mode is checked");
     for mode in [DisplayMode::Shaded, DisplayMode::Wireframe, DisplayMode::ShadedHiddenEdges, DisplayMode::WireframeSeeThrough, DisplayMode::ShadedEdges] {
         pick_mode(&mut h, mode);
         assert_eq!(h.state().state.display, mode, "{:?} sets its mode", mode.label());
-        assert_eq!(mode_combo(&h).value().as_deref(), Some(mode.label()), "the drop-down shows {:?}", mode.label());
+        assert_eq!(checked_modes(&mut h), vec![mode], "the check moves to {:?}", mode.label());
         assert!(h.state().state.display_menu_open, "a pick keeps the menu open");
     }
     assert!(h.state().state.pending.is_empty(), "a display mode is view state, never a command");
 }
 
-/// The drop-down is reachable from the keyboard: it takes focus, and Enter
-/// opens its list.
+/// The rows are reachable from the keyboard (#5959): the arrow keys walk the
+/// rows, Enter picks the row under the cursor and Escape closes the menu.
 #[test]
-fn the_display_mode_drop_down_is_keyboard_reachable() {
+fn the_display_menu_is_keyboard_reachable() {
     let mut h = open_menu();
-    mode_combo(&h).focus();
+    // The first Enter or arrow enters the list on the first row: Move.
+    h.key_press(egui::Key::ArrowDown);
     h.run_steps(2);
-    assert!(mode_combo(&h).is_focused(), "the drop-down can hold focus");
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
-    assert!(h.query_all_by_label(DisplayMode::Shaded.label()).next().is_some(), "Enter opens the list");
+    assert!(h.state().state.move_handles, "Enter picks the first row, Move");
+    assert!(!h.state().state.display_menu_open, "Move closes the menu");
+    let mut h = open_menu();
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert!(!h.state().state.display_menu_open, "Escape closes the menu");
 }

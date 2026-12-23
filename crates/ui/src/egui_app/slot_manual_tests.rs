@@ -193,10 +193,17 @@ fn shell_updates_slot_marks_when_properties_is_hidden_and_closed() {
     use super::workspace::Workspace;
     use crate::state::{LayoutRequest, Panel};
 
+    // The view compass paints axis letters in the kit's bold face, so the theme (its fonts) is
+    // applied on the first frame, as the shell's own frame does.
+    let mut themed = false;
     let mut harness = crate::egui_app::test_harness::Harness::builder()
         .with_size(egui::vec2(1280.0, 800.0))
         .build_ui_state(
             |ui, (state, dock): &mut (State, super::workspace::Workspace)| {
+                if !themed {
+                    super::theme::apply(&ui.ctx().clone());
+                    themed = true;
+                }
                 super::shell::shell_layout(
                     ui,
                     state,
@@ -213,13 +220,13 @@ fn shell_updates_slot_marks_when_properties_is_hidden_and_closed() {
     assert!(!slot_marks(&harness.state().0, 1.5).is_empty());
     {
         let (state, dock) = harness.state_mut();
-        dock.add_tab_beside(&Tab::Properties, Tab::Machines);
+        dock.add_tab_beside(&Tab::Properties, Tab::AiChat);
         state.properties_shown = true;
     }
     harness.run();
     assert!(
         !harness.state().0.properties_shown,
-        "the shell sees Properties behind Machines"
+        "the shell sees Properties behind AI Chat"
     );
     assert!(slot_marks(&harness.state().0, 1.5).is_empty());
     {

@@ -4,7 +4,8 @@
 
 use super::*;
 use crate::egui_app::test_harness::Harness;
-use egui_kittest::kittest::Queryable;
+use egui::Vec2;
+use egui_kittest::kittest::{NodeT, Queryable};
 use std::path::PathBuf;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -52,9 +53,9 @@ fn menu(mut state: State, kind: RecentKind) -> Harness<'static, State> {
     let mut harness = Harness::builder().with_size(Vec2::new(800.0, 600.0)).build_ui_state(
         |ui, state| {
             let button = Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(100.0, 30.0));
-            let cells = [Cell { cmd: Cmd::Project, rect: button, salt: 0 },
-                         Cell { cmd: Cmd::Model, rect: button, salt: 1 }];
-            draw(ui, state, &Tokens::DARK, egui::Id::unique("example-menu"), &cells, ui.max_rect());
+            let cells = [Cell { cmd: Cmd::Project, rect: button },
+                         Cell { cmd: Cmd::Model, rect: button }];
+            draw(ui, state, egui::Id::unique("example-menu"), &cells, ui.max_rect());
         }, state);
     harness.run();
     harness
@@ -97,7 +98,7 @@ fn open_example_lists_only_direct_projects_in_name_order() {
 }
 
 #[test]
-fn open_example_selection_keeps_the_unsaved_project_guard() {
+fn open_example_selection_parks_the_unsaved_project_in_a_tab() {
     let package = Package::new();
     let project = package.project("guarded.camproj");
     let mut state = State::new();
@@ -109,11 +110,17 @@ fn open_example_selection_keeps_the_unsaved_project_guard() {
     harness.get_by_label("guarded.camproj").click();
     harness.run();
     harness.state_mut().drain_actions();
-    assert!(matches!(&harness.state().unsaved_prompt,
-        Some(CommandKind::OpenRecent(RecentKind::Project, path)) if path == &project),
-        "example selection must ask before replacing unsaved work");
-    assert!(harness.state().history.is_dirty());
-    assert!(harness.state().project_path.is_none());
+    assert!(harness.state().unsaved_prompt.is_none(), "Open keeps the old work");
+    assert_eq!(harness.state().project_path.as_ref(), Some(&project));
+    assert_eq!(harness.state().document_count(), 2);
+    assert!(
+        harness
+            .state()
+            .document_summaries()
+            .iter()
+            .any(|document| !document.active && document.dirty),
+        "the previous dirty project stays in a parked tab"
+    );
 }
 
 #[test]
@@ -138,7 +145,7 @@ fn open_example_is_hidden_in_browser_and_model_menus() {
     let mut models = State::new();
     models.recent.add(RecentKind::Model, &PathBuf::from("missing.stl"));
     let harness = menu(models, RecentKind::Model);
-    harness.get_by_label(BROWSE);
+    harness.get_by_label(IMPORT);
     assert!(harness.query_by_label("Open example").is_none());
 }
 
@@ -146,8 +153,10 @@ fn open_example_is_hidden_in_browser_and_model_menus() {
 fn open_example_empty_directory_has_a_clear_message() {
     let _package = Package::new();
     let mut harness = menu(State::new(), RecentKind::Project);
+    // #5959: the kit's row is greyed, and its hover says why.
+    assert!(harness.get_by_label("Open example").accesskit_node().is_disabled(), "the row is greyed");
+    assert_eq!(NO_EXAMPLES, "No example projects");
     harness.get_by_label("Open example").click();
     harness.run();
-    harness.get_by_label("No example projects");
     assert!(harness.state().pending.is_empty());
 }

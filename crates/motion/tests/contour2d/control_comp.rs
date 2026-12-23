@@ -13,6 +13,8 @@ use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::{Approach, Compensation, Link, Links};
 use camcraft_motion::machining2d::{contour, ContourParams, Lead, Side};
 
+mod acute; // #7434
+
 fn lp(pts: &[(f64, f64)]) -> Loop {
     Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()
 }
@@ -45,6 +47,7 @@ fn params(side: Side, lead: Lead, climb: bool, comp: Compensation) -> ContourPar
         links: Links { approach: Approach { compensation: comp, ..Approach::DEFAULT }, ..Links::PLANAR },
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 
@@ -159,6 +162,65 @@ fn stock_to_leave_rides_the_programmed_contour_not_the_register() {
             let d = to_square(Point2::new(m.to.x, m.to.y));
             assert!((d - 0.5).abs() <= 0.011, "the programmed contour carries the leave: {:?} ({d})", m.to);
         }
+    }
+}
+
+/// #7434: a negative stock to leave programs the undersize wall - inside
+/// the square by the allowance - and the register still holds the radius.
+#[test]
+fn a_negative_stock_to_leave_programs_the_undersize_wall() {
+    let mut p = params(Side::Outside, Lead::Perpendicular { length: 8.0 }, true, Compensation::Control);
+    p.stock_to_leave = -0.2;
+    let t = contour(&square(), &p).unwrap();
+    assert_eq!(t.comps.len(), cut_levels(&t).len());
+    for c in &t.comps {
+        assert_eq!(c.radius, 3.0, "the register holds the nominal radius");
+        let n = c.programmed.len();
+        for m in &c.programmed[1..n - 1] {
+            let q = Point2::new(m.to.x, m.to.y);
+            let inside = (0.0..=40.0).contains(&q.x) && (0.0..=40.0).contains(&q.y);
+            assert!(inside && (to_square(q) - 0.2).abs() <= 0.011, "the programmed contour is the undersize wall: {q:?}");
+        }
+    }
+}
+
+/// #7434: the undersize wall keeps sharp corners where the region grows
+/// into them - the four corners of an Inside square, the concave corner
+/// of an Outside L boss - as the 0 mm wall does; a rounded offset would
+/// give the control a corner it cannot cut, and refuse.
+#[test]
+fn a_negative_stock_to_leave_keeps_the_sharp_corners_the_control_cuts() {
+    let lead = Lead::Perpendicular { length: 8.0 };
+    let mut hole = params(Side::Inside, lead, true, Compensation::Control);
+    hole.stock_to_leave = -0.2;
+    let t = contour(&square(), &hole).expect("an Inside square at -0.2");
+    assert_eq!(t.comps.len(), cut_levels(&t).len());
+    for c in &t.comps {
+        for m in &c.programmed[1..c.programmed.len() - 1] {
+            let cheb = (m.to.x - 20.0).abs().max((m.to.y - 20.0).abs());
+            assert!((cheb - 20.2).abs() <= 0.011, "the hole opens 0.2 with sharp corners: {:?}", m.to);
+        }
+    }
+    let l = [(0.0, 0.0), (40.0, 0.0), (40.0, 20.0), (20.0, 20.0), (20.0, 40.0), (0.0, 40.0)];
+    let boss = Region::new(vec![lp(&l)]).unwrap();
+    let mut out = params(Side::Outside, lead, true, Compensation::Control);
+    out.stock_to_leave = -0.2;
+    let t = contour(&boss, &out).expect("an Outside L boss at -0.2");
+    let to_l = |q: Point2| {
+        (0..l.len())
+            .map(|i| {
+                let (a, b) = (l[i], l[(i + 1) % l.len()]);
+                let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+                let k = (((q.x - a.0) * dx + (q.y - a.1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+                (q.x - a.0 - k * dx).hypot(q.y - a.1 - k * dy)
+            })
+            .fold(f64::INFINITY, f64::min)
+    };
+    for c in &t.comps {
+        let pts: Vec<Point2> = c.programmed[1..c.programmed.len() - 1].iter().map(|m| Point2::new(m.to.x, m.to.y)).collect();
+        let corner = |q: &Point2| (q.x - 19.8).abs() < 0.011 && (q.y - 19.8).abs() < 0.011;
+        assert!(pts.iter().all(|&q| corner(&q) || (to_l(q) - 0.2).abs() <= 0.011), "the boss shrinks by 0.2: {pts:?}");
+        assert!(pts.iter().any(corner), "the concave corner stays sharp: {pts:?}");
     }
 }
 
@@ -283,4 +345,51 @@ fn tabs_blends_overlap_and_keep_down_links_are_refused_by_name() {
     kd.links.transition = Some(Entry3D::Ramp);
     let kd = refusal(&kd);
     assert!(kd.contains("keep-down"), "{kd}");
+}
+
+#[test]
+fn control_and_wear_centre_moves_outside_lead_spans_stay_one_radius_from_part() {
+    // #1929: for both Control and Wear compensation, CompSpan.radius holds the
+    // nominal tool radius and every cutting centre move outside the engage and
+    // cancel lead spans stays one tool radius from the part boundary (0.001 mm).
+    let lead = Lead::Perpendicular { length: 8.0 };
+    for comp in [Compensation::Control, Compensation::Wear] {
+        for side in [Side::Outside, Side::Inside] {
+            let p = params(side, lead, true, comp);
+            let r = p.tool_diameter * 0.5;
+            let t = contour(&square(), &p).expect("compensated contour");
+            assert_eq!(t.comps.len(), cut_levels(&t).len(), "{comp:?} {side:?}");
+            let mut lead_indices = Vec::new();
+            for c in &t.comps {
+                assert!((c.radius - r).abs() < 1e-9, "{comp:?} {side:?}: CompSpan.radius {} != {r}", c.radius);
+                assert_eq!(c.wear, matches!(comp, Compensation::Wear));
+                assert!(c.is_sane(&t.moves));
+                lead_indices.push(c.first);
+                lead_indices.push(c.last);
+            }
+            let (mut min_d, mut max_d) = (f64::INFINITY, f64::NEG_INFINITY);
+            let mut count = 0usize;
+            for (idx, m) in t.moves.iter().enumerate() {
+                if m.kind != MoveKind::Feed || (m.from.z - m.to.z).abs() > 1e-9 || lead_indices.contains(&idx) {
+                    continue;
+                }
+                for (a, b) in m.chords(1e-4) {
+                    let mid = Point2::new(0.5 * (a.x + b.x), 0.5 * (a.y + b.y));
+                    for q in [a, mid, b] {
+                        let inside = (0.0..=40.0).contains(&q.x) && (0.0..=40.0).contains(&q.y);
+                        assert_eq!(inside, side == Side::Inside, "{comp:?} {side:?}: wrong side at {q:?}");
+                        let d = to_square(q);
+                        min_d = min_d.min(d);
+                        max_d = max_d.max(d);
+                        count += 1;
+                    }
+                }
+            }
+            assert!(count > 0, "{comp:?} {side:?}: expected cutting centre moves outside leads");
+            assert!(
+                (min_d - r).abs() <= 0.001 && (max_d - r).abs() <= 0.001,
+                "{comp:?} {side:?}: centre distance [{min_d:.6}, {max_d:.6}] outside {r} +/- 0.001 mm"
+            );
+        }
+    }
 }

@@ -12,6 +12,7 @@
 //! `crate::operations`' law); no vendor material consulted.
 
 use egui::{RichText, Ui};
+use flecs_ecs::prelude::World;
 
 use camcraft_app::operation::{Height, HeightReference, RadialHeight, RadialSource, SrcRef};
 use camcraft_app::units;
@@ -19,7 +20,7 @@ use camcraft_app::units;
 use crate::operations::{height_echo, offset_label, radial_echo};
 
 use super::fields::{combo, num};
-use super::layout::{check_row, consequence, group, hint, prop_row, readout};
+use super::layout::{check_row, consequence, group, hint, prop_row, readout, readout_before_field};
 
 /// Draft tilt for every height row in the current panel pass.
 pub(super) const HEIGHT_TILT_ID: &str = "camcraft.height_tilt";
@@ -27,11 +28,11 @@ pub(super) const HEIGHT_TILT_ID: &str = "camcraft.height_tilt";
 /// The edited source for From: Selection echoes (M11.3 A).
 pub(super) const HEIGHT_SRC_ID: &str = "camcraft.height_src";
 
-fn op_src(ui: &Ui) -> Option<SrcRef> {
+pub(super) fn op_src(ui: &Ui) -> Option<SrcRef> {
     ui.data(|d| d.get_temp(egui::Id::unique(HEIGHT_SRC_ID)))
 }
 
-fn op_tilt(ui: &Ui) -> Option<camcraft_app::operation::Tilt> {
+pub(super) fn op_tilt(ui: &Ui) -> Option<camcraft_app::operation::Tilt> {
     ui.data(|d| d.get_temp::<Option<camcraft_app::operation::Tilt>>(egui::Id::unique(HEIGHT_TILT_ID)))
         .flatten()
 }
@@ -49,8 +50,33 @@ pub(super) fn height_editor(
     h: &mut Height,
     tag: &str,
 ) {
+    height_editor_as(ui, title, world, setup, h, tag, false);
+}
+
+/// [`height_editor`] for a height that is a ball-center RADIUS about the
+/// rotation axis (Rotary Flow, Rotary Guided; #8034): the echo says R.
+pub(super) fn radius_editor(
+    ui: &mut Ui,
+    title: &str,
+    world: &World,
+    setup: Option<&str>,
+    h: &mut Height,
+    tag: &str,
+) {
+    height_editor_as(ui, title, world, setup, h, tag, true);
+}
+
+fn height_editor_as(
+    ui: &mut Ui,
+    title: &str,
+    world: &World,
+    setup: Option<&str>,
+    h: &mut Height,
+    tag: &str,
+    radius: bool,
+) {
     ui.push_id(tag, |ui| {
-        group(ui, title, None, |ui| height_rows(ui, world, setup, h, height_tag_is_bottom(tag)));
+        group(ui, title, None, |ui| height_rows(ui, world, setup, h, height_tag_is_bottom(tag), radius));
     });
 }
 
@@ -92,14 +118,38 @@ pub(super) fn retract_hop(
     clearance_z: &Height,
     tag: &str,
 ) {
+    retract_hop_with(ui, world, setup, retract_z, top_z, clearance_z, tag, false);
+}
+
+/// [`retract_hop`] with the kind's Clearance radius state (#8034): with the
+/// radius on, the links ride the radii, so the note that compares the hop
+/// with Clearance Z (and the hint that names it) would describe a plane the
+/// links do not use; both give way.
+#[allow(clippy::too_many_arguments)] // one row's flat read
+pub(super) fn retract_hop_with(
+    ui: &mut Ui,
+    world: &World,
+    setup: Option<&str>,
+    retract_z: &mut Option<Height>,
+    top_z: &Height,
+    clearance_z: &Height,
+    tag: &str,
+    clearance_radius: bool,
+) {
     let mut hop = retract_z.is_some();
     if check_row(ui, "Hop below clearance", &mut hop).changed() {
         *retract_z = if hop { Some(Height::of(top_z.reference, top_z.offset + 1.0)) } else { None };
     }
-    hint(ui, "the retract plane: on, links hop at Retract Z; off, every link climbs to Clearance Z");
+    if clearance_radius {
+        hint(ui, "the retract plane: on, links hop at Retract Z. A Clearance radius is on: the links ride its cylinder (see the radius rows below)");
+    } else {
+        hint(ui, "the retract plane: on, links hop at Retract Z; off, every link climbs to Clearance Z");
+    }
     if let Some(r) = retract_z {
         height_editor(ui, "Retract Z", world, setup, r, tag);
-        retract_note(ui, world, setup, r, clearance_z);
+        if !clearance_radius {
+            retract_note(ui, world, setup, r, clearance_z);
+        }
     }
 }
 
@@ -127,15 +177,35 @@ pub(super) fn retract_radius_hop(
     }
     hint(ui, "the retract cylinder: on, the links hop at the Retract radius about the rotation axis; off, every link opens to the clearance radius");
     if let Some(r) = retract_z {
-        height_editor(ui, "Retract radius", world, setup, r, tag);
+        radius_editor(ui, "Retract radius", world, setup, r, tag);
     }
 }
 
 /// Whether a height editor's tag names a floor - the last level, the cut
 /// plane, the facing or parting plane - so "Selection" there measures from
 /// the selection's LOWEST Z; every other height from its highest.
-fn height_tag_is_bottom(tag: &str) -> bool {
+pub(super) fn height_tag_is_bottom(tag: &str) -> bool {
     [".bottom", ".cut", ".face", ".plane"].iter().any(|s| tag.ends_with(s))
+}
+
+/// Set `h`'s reference from the From combo's index `idx` (both height row
+/// forms call it). The selection IS the plane (user hand test
+/// 2026-11-06): a floor switched to Selection sits on the picked face.
+/// Carrying the old reference's offset over (Bottom of stock +18.7 ->
+/// selection bottom +18.7) put the floor 18.7 above a face at Z -5.
+pub(super) fn set_reference(h: &mut Height, idx: usize, bottom: bool) {
+    h.reference = match idx {
+        0 => HeightReference::Fixed,
+        1 => HeightReference::TopOfStock,
+        2 => HeightReference::BottomOfStock,
+        3 => HeightReference::TopOfModel,
+        4 => HeightReference::BottomOfModel,
+        5 => HeightReference::WorkOffset,
+        _ => HeightReference::selection_for(bottom),
+    };
+    if h.reference.is_selection() {
+        h.offset = 0.0;
+    }
 }
 
 /// Where the read-only work-offset row points the user (#329).
@@ -152,29 +222,14 @@ pub(crate) fn setup_offset_text(world: &flecs_ecs::prelude::World, setup: Option
     }
 }
 
-fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&str>, h: &mut Height, bottom: bool) {
+fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&str>, h: &mut Height, bottom: bool, radius: bool) {
     let u = units::of(world);
     let src = op_src(ui);
     let mut idx = h.reference.kind_index().min(HeightReference::KIND_LABELS.len() - 1);
     let before = idx;
     prop_row(ui, "From", |ui| combo(ui, "h_kind", &mut idx, &HeightReference::KIND_LABELS));
     if idx != before {
-        h.reference = match idx {
-            0 => HeightReference::Fixed,
-            1 => HeightReference::TopOfStock,
-            2 => HeightReference::BottomOfStock,
-            3 => HeightReference::TopOfModel,
-            4 => HeightReference::BottomOfModel,
-            5 => HeightReference::WorkOffset,
-            _ => HeightReference::selection_for(bottom),
-        };
-        // The selection IS the plane (user hand test 2026-11-06): a floor
-        // switched to Selection sits on the picked face. Carrying the old
-        // reference's offset over (Bottom of stock +18.7 -> selection
-        // bottom +18.7) put the floor 18.7 above a face at Z -5.
-        if h.reference.is_selection() {
-            h.offset = 0.0;
-        }
+        set_reference(h, idx, bottom);
     }
     if matches!(h.reference, HeightReference::WorkOffset) {
         // #329: no slot choice here - the setup's offset, read-only.
@@ -185,13 +240,57 @@ fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&st
     }
     // Both strings are operations.rs's law (the retired imgui height row
     // said the same words); the page only lays them out - the resolved Z
-    // as the row's dimmed suffix (right-to-left: the echo goes first).
+    // in the row (left to right since #5962: the echo, then the box that
+    // fills the rest of the column).
     let tilt = op_tilt(ui);
-    let echo = height_echo(world, setup, src.as_ref(), tilt, h);
+    let echo = radius_letter(height_echo(world, setup, src.as_ref(), tilt, h), radius);
     prop_row(ui, offset_label(h.reference), |ui| {
-        readout(ui, RichText::new(echo).weak());
+        readout_before_field(ui, RichText::new(echo).weak());
         num(ui, u, &mut h.offset);
     });
+}
+
+/// #8034: the echo of a height that is a radius says `R`, where the plane's
+/// echo says `Z` (the number is the same; only the letter changes).
+pub(super) fn radius_letter(echo: String, radius: bool) -> String {
+    match echo.strip_prefix("(= Z ") {
+        Some(rest) if radius => format!("(= R {rest}"),
+        _ => echo,
+    }
+}
+
+/// The Z rows and the Levels group of Rotary Contour's and Rotary Parallel's
+/// Heights tab (#8034). Beside a Clearance radius, Clearance Z keeps its row
+/// with a note: the radius sets the rapids and links, but a Clearance Z that
+/// does not clear the work still moves the planner's stations (measured in
+/// `rotary_height_rows_8034`), so the row is never hidden here. Rotary Offset
+/// reads Clearance Z in no case and hides the row (`rotary_page`).
+pub(super) fn rotary_z_rows(
+    ui: &mut Ui,
+    world: &World,
+    setup: Option<&str>,
+    clearance_radius: bool,
+    (clearance_z, retract_z, top_z, bottom_z): (&mut Height, &mut Option<Height>, &mut Height, &mut Height),
+) {
+    height_editor(ui, "Clearance Z", world, setup, clearance_z, "rotary.clearance");
+    if clearance_radius {
+        consequence(ui, "a Clearance radius is on and sets the rapids and links. Keep this height above the work: a value below it can change the program");
+    }
+    height_editor(ui, "Top Z", world, setup, top_z, "rotary.top");
+    height_editor(ui, "Bottom Z", world, setup, bottom_z, "rotary.bottom");
+    hint(ui, "the world planes map onto stations along the fitted axis - Top where the run starts, Bottom where it ends");
+    group(ui, LEVELS, None, |ui| {
+        retract_hop_with(ui, world, setup, retract_z, top_z, clearance_z, "rotary.retract", clearance_radius);
+    });
+}
+
+/// Whether `h` resolves for the open operation (its setup and source), the
+/// way generation resolves it. Rotary Offset hides Clearance Z beside a
+/// Clearance radius only while this holds: generation still resolves the
+/// height and refuses by its name when it does not, so the row it names
+/// stays on the page (#8034).
+pub(super) fn height_resolves(ui: &Ui, world: &World, setup: Option<&str>, h: &Height) -> bool {
+    camcraft_app::operation::resolve_height(world, setup, op_src(ui).as_ref(), *h).is_some()
 }
 
 /// One rotary radial height's rows (#2774): the check turns the slot from
@@ -236,7 +335,7 @@ pub(super) fn radial_row(
         let echo = radial_echo(world, setup, src.as_ref(), stated, title, h);
         let label = if h.source == RadialSource::Absolute { "Radius" } else { "Offset" };
         prop_row(ui, label, |ui| {
-            readout(ui, RichText::new(echo).weak());
+            readout_before_field(ui, RichText::new(echo).weak());
             num(ui, u, &mut h.offset);
         });
     });

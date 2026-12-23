@@ -1,6 +1,6 @@
 ---
 name: work-issue
-description: Work ONE claimed-or-free GitHub issue of NeoTech/Camcraft end to end as an issue worker - check the claim, claim it, branch a worktree from the latest main, fix it with a pinning test, run the quick gate, push and open a draft PR, move the issue to in-review. Escalates the issue's effort label and releases it when the work is bigger than the worker. Used by the issue-worker agent (AGENTS.md "Every issue is weighted by effort"); never merges.
+description: Work ONE claimed-or-free GitHub issue of NeoTech/Camcraft end to end as an issue worker - check the claim, claim it, branch a worktree from the latest main, fix it with a pinning test, run the quick gate, push and open a draft PR, move the issue to in-review. Escalates the issue's effort label and releases it when the work is bigger than the worker. Used by the issue-worker agent (AGENTS.md "Every issue is weighted by effort"); never merges its own PR.
 ---
 
 # work-issue - one issue, worked by the agent its effort calls for
@@ -30,9 +30,14 @@ order of the steps. Load the `gh-issues` skill for the `gh` mechanics.
 - **Own blocked PRs first** (AGENTS.md): run
   `gh pr list --state open --author @me --label conflicts` and
   `gh pr list --state open --author @me --label needs-rework`. Skip a PR
-  whose issue has `claimed` (in work) and the PR that your brief names.
+  whose issue has `claimed` (in work), the PR that your brief names, and
+  a PR that **Waits on a different agent** (`docs/process/issues.md`).
   If one is left, do not claim N: report the PR numbers to the caller and
   stop, so that it sends a worker to fix them first.
+- **Only a session with `coor` that picks its own work** (no brief names an
+  issue): before a new issue, take the next review or audit from the list,
+  as step 8 of the `agent-startup` skill says. A subagent worker does the
+  issue that its brief names and runs no `coor` command.
 
 ## 1. Claim and branch
 - **Caller-dispatched:** read the supplied record URL and verify the named
@@ -120,8 +125,10 @@ reads. This keeps the worker's context for the change.
 - Review tests (AGENTS.md "Heavy lanes at review"): the PR needs its
   pinning tests, the quick plan, the example catalog suites by name
   (`example_catalog*` of `camcraft-app`) where a post or a toolpath
-  changed, and `cargo xtask gate light`. Name each one and its result in
-  the PR body. Do not run the full heavy lanes: they run at the cut, in
+  changed. Name each
+  one and its result in the PR body, with the full head sha: the reviewer
+  reads this record and does not run the quick plan again (AGENTS.md **A
+  review runs each test one time**). Do not run the full heavy lanes: they run at the cut, in
   the cut gate on the cut runner. A diff that reaches a heavy lane is not
   "not ready" for that reason.
 - Only a `P1` PR under the safety floor runs one targeted heavy step on the
@@ -159,12 +166,13 @@ something under the safety floor that your label didn't account for):
   `Refs #N`, and the quick gate diffs against `origin/side/<name>`.
 - Swap `claimed` for `in-review`; comment
   `fix on issue/N-<slug> · PR #M · pinned by <tests> · merges when reviewed`
-  (a breaking PR: `merges at the next cut`).
+  (a breaking PR too: it does not wait for a cut).
 - Link the writer record from the PR. Record the published exact head and
   release writer ownership before review. This does not withdraw the issue
   claim. A coordinator never pushes in place of a worker that still owns it.
 - Remove the worktree and its target dir.
 - Report to the caller: PR number, tests, anything not exercised, and
   each question that no scout answered (section 1a).
-  Never mark the PR ready, merge it, or review it yourself - the
-  coordinator (or the main session, when there is no coordinator) decides.
+  After the quick gate is green on the final head, run the quick pass on your
+  own PR and flag it ready (`gh pr ready <M>`; AGENTS.md **Every PR opens as
+  a draft**). Never merge it or review it yourself. A merge of a PR of another agent is a different task (AGENTS.md **One merger for each base branch**, skill `merge-ready`).

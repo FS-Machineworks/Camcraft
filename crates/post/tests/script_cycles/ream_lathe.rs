@@ -25,8 +25,12 @@ use camcraft_post::post::{cnc, dump, engine, Dump};
 use std::path::{Path, PathBuf};
 
 /// Every shipped lathe post, with the shipped machine file it posts on.
-const LATHE_POSTS: [(&str, &str); 2] =
-    [("fanuc-lathe", "lathe.mch"), ("tormach-lathe", "tormach-15l-slant-pro.mch")];
+const LATHE_POSTS: [(&str, &str); 4] = [
+    ("centroid-lathe", "lathe.mch"),
+    ("fanuc-lathe", "lathe.mch"),
+    ("haas-lathe", "lathe.mch"),
+    ("tormach-lathe", "tormach-15l-slant-pro.mch"),
+];
 
 /// Every canned hole-cycle word a control could read a ream as.
 const CANNED_WORDS: [&str; 9] = ["G73", "G81", "G82", "G83", "G84", "G85", "G86", "G87", "G89"];
@@ -66,7 +70,7 @@ fn program(x: f64, dwell: f64) -> Toolpath {
         entry_z: 0.0,
         peck: 0.0,
         dwell,
-        first_move: fm,
+        first_move: fm, deep: None,
     });
     b.push(MoveKind::Rapid, Point3::new(x, 0.0, HOP), None);
     b.finish()

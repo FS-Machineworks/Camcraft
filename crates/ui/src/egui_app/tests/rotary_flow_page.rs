@@ -20,7 +20,13 @@ use super::super::dialog_tests::page;
 
 /// The dialog's `opened` shape with the ball the flow band cuts with
 /// (BN-0600): stock, part, tool, one Rotary Flow "Op".
-fn opened_flow() -> State {
+pub(super) fn opened_flow() -> State {
+    opened_with_ball(camcraft_app::operation::OpType::RotaryFlow)
+}
+
+/// [`opened_flow`]'s shape for any kind: stock, part, BN-0600, one
+/// `kind` "Op", its Passes tab open.
+pub(super) fn opened_with_ball(kind: camcraft_app::operation::OpType) -> State {
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
         shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 },
@@ -47,7 +53,7 @@ fn opened_flow() -> State {
             "Op",
             "BN-0600",
             camcraft_app::operation::SrcRef::Stock,
-            quick_params(camcraft_app::operation::OpType::RotaryFlow as usize),
+            quick_params(kind as usize),
         )
         .expect("operation"),
     );
@@ -61,7 +67,7 @@ fn opened_flow() -> State {
 
 /// Every painted text of the last frame, as `structural::painted` walks
 /// it, on the properties-page harness.
-fn painted_texts(h: &Harness<'static, State>) -> Vec<String> {
+pub(super) fn painted_texts(h: &Harness<'static, State>) -> Vec<String> {
     fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
         match shape {
             egui::Shape::Text(t) => out.push(t.galley.text().to_owned()),
@@ -83,7 +89,7 @@ fn the_flow_passes_tab_draws_the_axis_group_the_band_rows_and_the_guide_hint() {
     // The stated rotation axis group, armed and off like the twins'.
     assert!(h.query_by_label("Stated rotation axis").is_some(), "the axis group is drawn");
     // The band rows are named and editable.
-    for label in ["Stepover", "Link style", "Tool lead angle", "Tool lag angle", "Max tilt", "Cusp height"] {
+    for label in ["Stepover", "Link style", "Tool lead angle", "Side tilt angle", "Max tilt", "Cusp height"] {
         let row = h.get_by_role_and_label(egui::accesskit::Role::Label, label);
         assert!(!row.accesskit_node().is_disabled(), "{label} is enabled");
     }
@@ -173,6 +179,40 @@ fn the_flow_geometry_tab_shows_no_align_wcs_button_for_its_chain_picks() {
     );
 }
 
+/// #6076: the flow's guide chips read as the grouped sides. The
+/// cylinder's two rims sit apart, so the grouping gives them Side A
+/// and Side B - the two guide slots, named in the grouping order -
+/// asserted on the painted chip labels (behaviour, not layout).
+#[test]
+fn the_flow_guide_chips_read_as_the_grouped_sides() {
+    use camcraft_app::geometry::{cylinder, feature};
+    use camcraft_app::operation::{FeatureSel, GeoSel};
+
+    let mut state = opened_flow();
+    state.history.execute(&state.world, ImportModel::from_mesh("bar", cylinder(12.0, 32.0, 64)));
+    let bar = model::find_by_name(&state.world, "bar").expect("the turned model");
+    let features = model::features_of(&state.world, &bar).expect("model features");
+    state.op_ui.src_kind = 2;
+    state.op_ui.geo = feature::chains(&features)
+        .into_iter()
+        .filter(|chain| chain.closed)
+        .map(|chain| GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(chain.id) })
+        .collect();
+    assert_eq!(state.op_ui.geo.len(), 2, "the cylinder's two rims are the two guide slots");
+    state.op_tab = super::super::op_tabs::SEC_GEO;
+    let mut h = page(state);
+    h.run();
+    let texts = painted_texts(&h);
+    assert!(
+        texts.iter().any(|t| t.starts_with("Side A ·")),
+        "Side A's chip is painted: {texts:?}"
+    );
+    assert!(
+        texts.iter().any(|t| t.starts_with("Side B ·")),
+        "Side B's chip is painted: {texts:?}"
+    );
+}
+
 /// The draft's optional retract radius, the flow's own field.
 fn draft_retract(h: &Harness<'static, State>) -> Option<camcraft_app::operation::Height> {
     match &h.state().op_ui.params {
@@ -228,13 +268,22 @@ fn the_retract_hop_seeds_a_radius_below_the_clearance_radius() {
     // On: the row is named for the radius, the hint describes the
     // cylinder, and the seed sits at or below the clearance radius -
     // never above it (#4005 review item 3).
+    h.get_by_label("Hop below clearance").scroll_to_me();
+    h.run_steps(2);
     h.get_by_label("Hop below clearance").click();
     h.run_steps(2);
-    let row = h.get_by_role_and_label(egui::accesskit::Role::Label, "Retract radius");
-    assert!(!row.accesskit_node().is_disabled(), "the radius is editable");
+    // #5962: the row's title is the kit section's disclosure, painted in
+    // capitals. The radius value is the first number field under it.
+    let title = h.get_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, "Retract radius").rect();
+    let field = h
+        .query_all_by_role(egui::accesskit::Role::SpinButton)
+        .filter(|n| n.rect().top() >= title.bottom())
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .expect("a number field under the Retract radius title");
+    assert!(!field.accesskit_node().is_disabled(), "the radius is editable");
     // The toggle and the displayed text: the row reads as a radius on
     // the shared reference, its readout one step of radius below the
-    // clearance's (= Z 45.000) readout above.
+    // clearance's (= R 45.000) readout above.
     let (draft_c, draft_r) = match &h.state().op_ui.params {
         OpParams::RotaryFlow { clearance_z, retract_z, .. } => (*clearance_z, *retract_z),
         _ => panic!("the draft is not a Rotary Flow"),
@@ -244,11 +293,11 @@ fn the_retract_hop_seeds_a_radius_below_the_clearance_radius() {
     assert!(r.offset <= draft_c.offset, "the seed is at or below clearance: {r:?} vs {draft_c:?}");
     let texts = painted_texts(&h);
     assert!(
-        texts.iter().any(|t| t.contains("Retract radius")),
+        texts.iter().any(|t| t.contains("RETRACT RADIUS")),
         "the radial row is named for the radius; painted: {texts:?}"
     );
     assert!(
-        texts.iter().any(|t| t.contains("(= Z 44.000)")),
+        texts.iter().any(|t| t.contains("(= R 44.000)")),
         "the seeded readout sits below the clearance's readout; painted: {texts:?}"
     );
     // Apply commits the hop; one undo restores the open band.
@@ -283,6 +332,34 @@ fn the_link_style_row_draws_and_writes_spiral_back_into_the_draft() {
             camcraft_app::multiaxis::RotaryLinkStyle::Spiral,
             "choosing Spiral must write the style back into the draft"
         ),
+        _ => panic!("the draft is not a Rotary Flow"),
+    }
+    // #5584: the lap+link ramp kept selectable writes back too.
+    let combo =
+        h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some("Spiral"));
+    combo.click();
+    h.run_steps(2);
+    h.get_by_label("Spiral lap").click();
+    h.run_steps(2);
+    match &h.state().op_ui.params {
+        OpParams::RotaryFlow { link_style, .. } => assert_eq!(
+            *link_style,
+            camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap,
+            "choosing Spiral lap must write the style back into the draft"
+        ),
+        _ => panic!("the draft is not a Rotary Flow"),
+    }
+}
+
+/// #6037: the Lateral shift row is named on the Passes tab and reads
+/// the seed's 0 - deleting the row goes red here.
+#[test]
+fn the_lateral_shift_row_draws_on_the_passes_tab_with_the_seed_zero() {
+    let mut h = page(opened_flow());
+    h.run();
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Lateral shift");
+    match &h.state().op_ui.params {
+        OpParams::RotaryFlow { lateral_shift, .. } => assert_eq!(*lateral_shift, 0.0, "the seed is unshifted"),
         _ => panic!("the draft is not a Rotary Flow"),
     }
 }

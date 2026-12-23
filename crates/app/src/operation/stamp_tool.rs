@@ -16,12 +16,20 @@ use super::OpParams;
 
 /// Write the tool named `tool_name` into `h`. `None` when the tool is
 /// gone - an unresolvable digest is never equal to a stored one.
-pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut std::hash::DefaultHasher) -> Option<()> {
+pub(super) fn write(world: &World, tool_name: &str, setup: Option<&str>, params: &OpParams, h: &mut std::hash::DefaultHasher) -> Option<()> {
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     h.write(tool_name.as_bytes());
     h.write_u8(0xff);
     let tool_entity = model::find_by_name(world, tool_name)?;
     let tool = model::tool_of(world, &tool_entity)?;
+    // #8143: the spindle speed that posts is the setup's row's. Every spinning op on a tool
+    // that has rows digests it, always (not only where it differs from the tool's own speed), so
+    // a moved material, row or document reads out of date. A tool with no rows posts its own
+    // speed, which no stamp read before: those stamps stand, and the chip check judges the pair.
+    if crate::posting::spins_spindle(tool.kind) && !tool.cutting.is_empty() {
+        h.write_u8(0xa8);
+        w(h, crate::cutting_rows::rpm_in(world, setup, &tool));
+    }
     h.write_u8(match tool.kind {
         crate::tools::ToolKind::EndMill => 0,
         crate::tools::ToolKind::BallNose => 1,
@@ -53,6 +61,9 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
         // #3573: the reamer and the counterbore append.
         crate::tools::ToolKind::Reamer => 24,
         crate::tools::ToolKind::Counterbore => 25,
+        // #897: the spot drill and the center drill append.
+        crate::tools::ToolKind::SpotDrill => 26,
+        crate::tools::ToolKind::CenterDrill => 27,
     });
     for v in [
         tool.diameter,
@@ -79,8 +90,15 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
     // is a different cut - marked Stale through here, never through
     // the params stamp, which never reads it.
     match tool.kind {
-        crate::tools::ToolKind::Drill => w(h, tool.tip_angle),
-        crate::tools::ToolKind::Tap => w(h, tool.pitch),
+        crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill => w(h, tool.tip_angle),
+        // #7569: a tap's generated path reads the speed - its feed is the
+        // speed times the pitch - so a speed edit marks the tap's stored
+        // path stale here. The milling kinds read no speed in their path:
+        // the law above keeps their stamps without a one-time churn.
+        crate::tools::ToolKind::Tap => {
+            w(h, tool.pitch);
+            w(h, crate::cutting_rows::rpm_in(world, setup, &tool)); // #8143: the setup's row speed
+        }
         crate::tools::ToolKind::Groove => w(h, tool.width),
         // The electrode's Y size is its face (#541); a body electrode's
         // outline is its section (#1152) - bytes only when it states
@@ -132,6 +150,11 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
         crate::tools::ToolKind::ThreadMill | crate::tools::ToolKind::ThreadMillSingle => {
             w(h, tool.tip_angle);
             w(h, tool.pitch_min);
+            // #987: the form decides the thread depth - bytes only for a
+            // form that is not the ISO one, so no ISO mill's digest moves.
+            if !tool.thread_form.is_iso60() {
+                h.write_u8(tool.thread_form.stamp());
+            }
         }
         // #3573: a reamer's lead chamfer and a counterbore's pilot are
         // the tool's own shape - a pilot decides if a cycle may run.
@@ -140,6 +163,12 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
             w(h, tool.tip_diameter);
         }
         crate::tools::ToolKind::Counterbore => {
+            w(h, tool.tip_diameter);
+            w(h, tool.width);
+        }
+        // #897: a center drill's pilot and cone are its shape.
+        crate::tools::ToolKind::CenterDrill => {
+            w(h, tool.tip_angle);
             w(h, tool.tip_diameter);
             w(h, tool.width);
         }
@@ -175,10 +204,34 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
     if tool.cutter_hand == crate::tools::CutterHand::Left {
         h.write_u8(0xCB);
     }
+    // #6120: indexable cutter facts (APMX, lead angle, max ramp angle)
+    // gate operations; bytes only when present so no solid tool digest moves.
+    if let Some(idx) = &tool.indexable {
+        h.write_u8(0xCA);
+        w(h, idx.nominal_diameter);
+        w(h, idx.max_diameter);
+        w(h, idx.apmx);
+        match idx.lead_angle_deg {
+            Some(k) => {
+                h.write_u8(1);
+                w(h, k);
+            }
+            None => h.write_u8(0),
+        }
+        match idx.max_ramp_angle_deg {
+            Some(r) => {
+                h.write_u8(1);
+                w(h, r);
+            }
+            None => h.write_u8(0),
+        }
+    }
     // #368: a modelled body's envelope - bytes only when there is one,
     // so no digest without a body moves.
     crate::tool_body::digest(world, &tool_entity, h);
     // #852: a drawn neck the stack laws read - bytes only with one.
     crate::tool_cutter::digest(world, &tool_entity, &tool, h);
+    // #3047: the recipe rows a Waterjet Profile reads - bytes only when on.
+    super::waterjet_recipe::stamp_rows(&tool, params, h);
     Some(())
 }

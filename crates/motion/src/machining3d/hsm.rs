@@ -33,11 +33,11 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::entry::Entry3D;
 use crate::machining2d::{
-    ARC_FIT_TOL, GenError, PocketParams, PocketStrategy, ProofTally, Return, Seg, adaptive_passes, choose_entry,
+    ARC_FIT_TOL, GenError, PassStart, PocketParams, PocketStrategy, ProofTally, Return, Seg, adaptive_passes_with_feeds, choose_entry,
     crossing_free, in_air, fit_proved, microlift_link, plan_passes, push_segs, zigzag_ringed_passes,
     SeamWrap,
 };
-use super::level_side::{side_rings, start_side};
+use super::level_side::{fallback_rings, ring_level, side_rings, start_side};
 
 /// Said once per path where the rest pass runs under Adaptive.
 pub const REST_RINGS: &str =
@@ -92,6 +92,7 @@ impl Seam {
 pub(super) struct LevelPlan {
     pub passes: Vec<Vec<Point2>>,
     pub joins: Vec<Option<Return>>,
+    pub feed_scales: Vec<f64>,
     pub arcs: Option<Vec<Vec<Seg>>>,
     pub helix_r: f64,
     /// The HSM plan planned this level: a pass it reached by no microlift
@@ -106,8 +107,8 @@ pub(super) struct LevelPlan {
 }
 
 impl LevelPlan {
-    fn rings(passes: Vec<Vec<Point2>>, helix_r: f64) -> Self {
-        Self { passes, joins: Vec::new(), arcs: None, helix_r, hsm: false, air_entry: false }
+    pub(super) fn rings(passes: Vec<Vec<Point2>>, helix_r: f64) -> Self {
+        Self { passes, joins: Vec::new(), feed_scales: Vec::new(), arcs: None, helix_r, hsm: false, air_entry: false }
     }
 
     /// The level's params: the entry's helix narrowed to the bore the
@@ -135,10 +136,11 @@ pub(super) fn plan_level(
     shell: bool,
     seam: Option<&Seam>,
     stock: Option<&Region>,
+    band: Option<&Region>,
 ) -> Result<LevelPlan, GenError> {
     let step = p.tiling_step();
     // #3361: Pass starts at (Waterline and Offset rings only).
-    let side = start_side(b, p, (rest, shell, seam.is_some()), stock);
+    let side = start_side(b, p, (rest, shell, seam.is_some()), stock, band);
     if matches!(p.strategy, PocketStrategy::Zigzag | PocketStrategy::Auto) {
         // #3129: the level's rows close with a ring on each boundary loop,
         // so no cusp stands between row ends on a wall or an island.
@@ -155,12 +157,8 @@ pub(super) fn plan_level(
         return Ok(LevelPlan::rings(zigzag_ringed_passes(center, step, p.climb, seam_wrap)?, p.helix_radius));
     }
     if p.strategy != PocketStrategy::Adaptive {
-        // Rings started Outside on the air band (`stock` given): the start
-        // ring stands off the stock, so the level is entered from the air,
-        // as the Adaptive air plan is.
-        let passes = side_rings(b, center, p, p.strategy, &side, z)?;
-        let air_entry = air_start(stock, seam, &passes, p.tool_diameter * 0.5);
-        return Ok(LevelPlan { air_entry, ..LevelPlan::rings(passes, p.helix_radius) });
+        // Rings: entered from the air where the stock is known (#1950, #5445).
+        return ring_level(b, center, p, &side, z, stock, (seam.is_none(), rest));
     }
     if rest || shell {
         b.note_once(if rest { REST_RINGS } else { SHELL_RINGS });
@@ -200,10 +198,13 @@ pub(super) fn plan_level(
     {
         return rings_named(b, center, p, &format!("adaptive: {why}"), &what);
     }
+    // Total operation wall height so tall thin ribs/webs plan thin-wall-aware at every Z level.
+    let wall_h = Some((p.top_z - p.bottom_z).max(p.stepdown).max(0.0));
+    let thin_stock = if seam.is_some() { None } else { stock };
     // On the wrap a hard planner refusal (no room for an entry, ...)
     // costs the level, not the op: rings cut it, said by name - the
     // planar ladder keeps the refusal it always had.
-    let (passes, notes, s, room, joins) = match (adaptive_passes(center, &pp, &what, false, if seam.is_some() { None } else { stock }), seam) {
+    let ((passes, notes, s, room, joins), feed_scales) = match (adaptive_passes_with_feeds(center, &pp, &what, false, thin_stock, wall_h), seam) {
         (Ok(planned), _) => planned,
         (Err(e), Some(_)) => return rings_named(b, center, p, &format!("adaptive: the HSM planner refused ({e})"), &what),
         (Err(e), None) => return Err(e),
@@ -219,7 +220,9 @@ pub(super) fn plan_level(
         b.note(n);
     }
     if fell {
-        return Ok(LevelPlan::rings(passes, p.helix_radius));
+        let passes = fallback_rings(b, center, p, &side, z, passes)?;
+        let air_entry = air_start(stock.filter(|_| side.start != PassStart::Auto), seam, &passes, p.tool_diameter * 0.5); // #3616; Auto has no stock here
+        return Ok(LevelPlan { air_entry, ..LevelPlan::rings(passes, p.helix_radius) });
     }
     let helix_r = room.as_ref().map_or(p.helix_radius, |e| e.helix_r);
     // The arc output (the 2-D pocket's law): fitted at the ring budget,
@@ -241,7 +244,7 @@ pub(super) fn plan_level(
                     bb.push(MoveKind::Plunge, Point3::new(e.x, e.y, z), Some(p.plunge_feed));
                 }
             }
-            push_segs(bb, segs, z, p.feed);
+            push_segs(bb, segs, z, p.feed * feed_scales.get(pi).copied().unwrap_or(1.0).clamp(0.1, 1.0));
         }
     });
     if let Some(n) = proof.note() {
@@ -251,7 +254,7 @@ pub(super) fn plan_level(
         }
     }
     let air_entry = air_start(stock, seam, &passes, p.tool_diameter * 0.5);
-    Ok(LevelPlan { passes, joins, arcs: Some(runs), helix_r, hsm: true, air_entry })
+    Ok(LevelPlan { passes, joins, feed_scales, arcs: Some(runs), helix_r, hsm: true, air_entry })
 }
 
 /// Issue #1950: an air plan's first pass starts outside the stock; the

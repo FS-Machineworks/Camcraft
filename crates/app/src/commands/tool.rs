@@ -91,6 +91,8 @@ pub struct AddTool {
     skipped: Option<String>,
     /// #3792: the speed is outside the mounted machine's spindle range.
     warning: Option<String>,
+    /// #6537: the catalog speed was held to the machine's spindle limit.
+    clamp: Option<String>,
 }
 
 impl AddTool {
@@ -109,7 +111,7 @@ impl AddTool {
 
 impl AddTool {
     pub fn new(world: &World, name: &str, mut tool: Tool) -> Result<Self, CommandError> {
-        if let Some(err) = reserved(world, name) {
+        if let Some(err) = reserved(world, name).or_else(|| camcraft_tools::tool_name::refusal(name).map(CommandError::Invalid)) {
             return Err(err);
         }
         catalog_gate(name, &mut tool)?;
@@ -143,6 +145,7 @@ impl AddTool {
             holder: None,
             skipped: None,
             warning: None,
+            clamp: None,
         })
     }
 
@@ -237,16 +240,29 @@ impl Command for AddTool {
 
 /// Replace a tool's definition (the tool library's edit path). Operations
 /// that reference the tool read the new numbers and derive Stale from the
-/// stamp mismatch - no cascade writes here.
+/// stamp mismatch - no cascade writes here. Only [`new`] holds the speed
+/// to the machine and refuses a chip load over the table; the other
+/// constructors land what they are judged on (#7569: `ApplyCuttingData`
+/// builds with `judged` - its suggestion is already judged on the
+/// operation's setup machine).
 pub struct ChangeTool {
     name: String,
     prev: Tool,
     next: Tool,
+    /// #6878: the stated speed was held to the machine's maximum.
+    hold: Option<String>,
 }
 
 impl ChangeTool {
     pub fn new(world: &World, name: &str, next: Tool) -> Result<Self, CommandError> {
-        Self::judged(world, name, next, true)
+        // #6878/#7569: the hold caps the stated speed to the machine's
+        // maximum - and refuses a chip load over the table - before the
+        // judge, so the gates, the rows in force and the digest all read
+        // the speed that lands.
+        let (next, hold) = Self::cap(world, name, next)?;
+        let mut cmd = Self::judged(world, name, next, true)?;
+        cmd.hold = hold; // the hold rides the command
+        Ok(cmd)
     }
 
     /// Every `new` law; `judge_cutter: false` skips the drawn cutter's
@@ -313,6 +329,17 @@ impl ChangeTool {
         {
             return Err(CommandError::Invalid(msg));
         }
+        // #3643: a bar overhang in the tool's stack is read only by the
+        // lathe resolver of a turning tool; any other kind would save a
+        // project that does not open again.
+        if next.kind != crate::tools::ToolKind::Turning && crate::tool_assembly::states_bar_overhang(world, &entity) {
+            return Err(CommandError::Invalid(format!(
+                "tool '{name}': its assembly states the overhang of a bar in a bore, which only a turning tool \
+                 resolves - a {} cannot hold it; seat the bar on its bore stop (clear the overhang) or detach the \
+                 assembly first",
+                next.kind
+            )));
+        }
         // #3475: a smaller cutter never strands a slot; a wider one can.
         if next.diameter > prev.diameter
             && let Some(msg) = crate::operation::tool_gate::resize_refusal(world, name, next.diameter)
@@ -339,6 +366,7 @@ impl ChangeTool {
             name: name.to_string(),
             prev,
             next,
+            hold: None,
         })
     }
 }
@@ -365,6 +393,9 @@ impl Command for ChangeTool {
     }
 }
 
+#[path = "tool_clamp.rs"]
+mod clamp;
+
 #[path = "tool_delete.rs"]
 mod delete;
 pub use delete::DeleteTool;
@@ -377,3 +408,6 @@ pub use duplicate::DuplicateTool;
 #[path = "tool_rename.rs"]
 mod rename;
 pub use rename::RenameTool;
+
+#[path = "tool_hold.rs"]
+mod hold;

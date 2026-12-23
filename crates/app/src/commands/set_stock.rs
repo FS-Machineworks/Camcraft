@@ -27,6 +27,7 @@ pub struct SetStock {
     /// the flag itself and keeps it when the model is deleted or renamed.
     coarse_mm: Option<f64>,
     file_tolerance: bool,
+    coarse_cause: crate::schema::CoarseCause,
     /// #1700: the copied model's hole when it was imported incomplete
     /// (`mesh_open`), carried beside the sentinel for the same reason.
     hole: Option<String>,
@@ -47,6 +48,8 @@ struct Prev {
     coarse_mm: Option<f64>,
     hole: Option<String>,
     file_tolerance: bool,
+    coarse_cause: crate::schema::CoarseCause,
+    copied: bool,
 }
 
 impl SetStock {
@@ -114,9 +117,12 @@ impl SetStock {
             ),
             _ => (None, None),
         };
-        let file_tolerance = match &shape {
-            StockShape::FromModel { source } => crate::model_fidelity::file_tolerance_behind(world, source),
-            _ => false,
+        let (file_tolerance, coarse_cause) = match &shape {
+            StockShape::FromModel { source } => (
+                crate::model_fidelity::file_tolerance_behind(world, source),
+                crate::model_fidelity::cause_behind(world, source),
+            ),
+            _ => (false, crate::schema::CoarseCause::General),
         };
         let facets = match &shape {
             StockShape::FromModel { source } => {
@@ -166,6 +172,10 @@ impl SetStock {
                     coarse_mm: crate::model_fidelity::chord_of(world, &entity),
                     hole: crate::mesh_open::hole_of(world, &entity),
                     file_tolerance: crate::model_fidelity::file_tolerance_of(world, &entity),
+                    coarse_cause: crate::model_fidelity::cause_of(world, &entity),
+                    copied: entity
+                        .entity_view(world)
+                        .has(crate::schema::CopiedStock),
                 })
             }
             None => None,
@@ -178,6 +188,7 @@ impl SetStock {
             facets,
             coarse_mm,
             file_tolerance,
+            coarse_cause,
             hole,
             prev,
         })
@@ -194,11 +205,14 @@ impl Command for SetStock {
         model::set_transform(world, &entity, self.location);
         model::set_facets(world, &entity, self.facets.clone());
         entity.entity_view(world).remove(world.component::<GeoSig>());
-        crate::model_fidelity::set_with_cause(world, &entity, self.coarse_mm, self.file_tolerance);
+        crate::model_fidelity::set_with_reason(world, &entity, self.coarse_mm, self.file_tolerance, self.coarse_cause);
         crate::mesh_open::set(world, &entity, self.hole.as_deref());
         entity
             .entity_view(world)
             .set(StockDef { shape: self.shape.clone() });
+        entity
+            .entity_view(world)
+            .remove(world.component::<crate::schema::CopiedStock>());
         self.marks.write(world, true);
     }
 
@@ -230,9 +244,14 @@ impl Command for SetStock {
                     }
                 }
                 view.remove(world.component::<GeoSig>());
-                crate::model_fidelity::set_with_cause(world, &entity, prev.coarse_mm, prev.file_tolerance);
+                crate::model_fidelity::set_with_reason(world, &entity, prev.coarse_mm, prev.file_tolerance, prev.coarse_cause);
                 crate::mesh_open::set(world, &entity, prev.hole.as_deref());
                 view.set(StockDef { shape: prev.shape.clone() });
+                if prev.copied {
+                    view.add(crate::schema::CopiedStock);
+                } else {
+                    view.remove(world.component::<crate::schema::CopiedStock>());
+                }
             }
             None => model::remove(world, &entity), // we created it
         }

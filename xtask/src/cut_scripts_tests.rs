@@ -1,4 +1,4 @@
-//! The shell rules of a cut (#5684): runs the two script tests of `.github/scripts/` and pins what
+//! The shell rules of a cut (#5684): runs the three script tests of `.github/scripts/` and pins what
 //! the two workflows must not do again.
 //! Provenance: our own release law (AGENTS.md "Split point", "No cut freeze", "Tested branch tip").
 
@@ -37,6 +37,18 @@ fn a_cut_in_progress_never_skips_the_post_merge_gate() {
     assert!(!read(".github/scripts/post-merge-skip.sh").contains("cut.yml"));
 }
 
+// #8196. Linux only: the script uses `flock`, which macOS does not supply.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_green_report_closes_only_the_red_issue_that_it_contains() {
+    passes(".github/scripts/test-post-merge-report.sh");
+}
+
+#[test]
+fn the_tag_stage_refuses_a_tip_without_a_counted_clean_review() {
+    passes(".github/scripts/test-cut-review-check.sh");
+}
+
 #[test]
 fn the_tag_stage_tags_the_gated_tip_and_marks_the_split_point() {
     let cut = read(".github/workflows/cut.yml");
@@ -52,6 +64,10 @@ fn the_tag_stage_tags_the_gated_tip_and_marks_the_split_point() {
     assert!(tag
         .contains("gh pr list -R \"$REPO\" --state open --base main --head \"release/v$VERSION\""));
     assert!(tag.contains("if [ \"$pr_head\" != \"$tip\" ]; then"));
+    // ... and a counted clean review of that tip, read before the tag (#5727).
+    let review = "bash .github/scripts/cut-review-check.sh \"$REPO\" \"$pr_number\" \"$tip\"";
+    let (at_review, at_tag) = (tag.find(review), tag.find("git tag -a"));
+    assert!(at_review.is_some() && at_review < at_tag);
     // The marker must not start the release build.
     assert!(read(".github/workflows/release.yml").contains("tags: ['v[0-9]+.[0-9]+.0']"));
 }
