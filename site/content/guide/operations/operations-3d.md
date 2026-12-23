@@ -111,15 +111,19 @@ optimization** slows heavier bites below the programmed feed (never
 above it).
 
 **The widest stepover.** Zigzag and Auto take a stepover up to the tool
-diameter. Waterline takes at most half of it, as in 2D Pocket: a wider one
-can leave a post of the full depth in the middle of the pocket. A wider
-stepover is refused by name ("stepover ... mm leaves bands the tool cannot
-reach (at most ... mm for the Waterline strategy, half the tool
-diameter)"). Rotary Offset and Multi-Axis Rough have the same limit. On an
-indexable mill with a lead angle below 90 degrees, "half of it" reads the
-cutting diameter at the tip less two nose radii, not the swept diameter:
-the 45-degree face mill is limited to 24.2 mm although its stated diameter
-is 60 mm.
+diameter. Waterline takes less, because a wider one can leave a post in the
+middle of the pocket. The limit depends on the tip of the tool:
+
+| Tool | Widest Waterline stepover |
+|---|---|
+| Square end mill | half the diameter |
+| Bull-nose | half the flat: the diameter less two corner radii, halved |
+| Ball nose | 0.3 of the diameter, which leaves ridges of at most a tenth of the diameter |
+| Indexable mill with a lead angle below 90 degrees | half the flat at the tip: 24.2 mm for the 45-degree face mill, although its stated diameter is 60 mm |
+
+A wider stepover is refused by name ("stepover ... mm leaves bands the tool
+cannot reach (at most ... mm for the Waterline strategy: ...)"). Rotary
+Offset and Multi-Axis Rough have the same limits.
 
 When **3D Adaptive** falls back to Offset rings, it raises an
 **Adaptive fell back to Offset rings** warning counting one for each

@@ -1,6 +1,6 @@
 //! The scoped salt of #8136: a 3D Pocket, Rotary Offset or
 //! Multi-Axis Rough under Waterline refuses by name now a stepover over
-//! half its tool diameter, where posts of the full depth could stay
+//! the limit of its tool (`waterline_reach`), where posts could stay
 //! between the rings. A cache made before with such a stepover reads Stale
 //! once. Every other strategy, stepover and kind keeps its stamp.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the
@@ -11,27 +11,13 @@ use std::hash::Hasher;
 use flecs_ecs::prelude::World;
 
 use super::OpParams;
-use crate::machining2d::PocketStrategy;
 use crate::model;
 
 /// Whether this op is refused now and was not before.
 fn applies(world: &World, tool_name: &str, params: &OpParams) -> bool {
-    let (OpParams::Pocket3D { strategy, stepover, .. }
-    | OpParams::RotaryOffset { strategy, stepover, .. }
-    | OpParams::MultiAxisRough { strategy, stepover, .. }) = params
-    else {
-        return false;
-    };
-    *strategy == PocketStrategy::Waterline
-        && model::find_by_name(world, tool_name)
-            .and_then(|e| model::tool_of(world, &e))
-            .is_some_and(|t| match super::indexable_gate::waterline_tip_limit(&t) {
-                // The #8140 blocker law: an indexable mill below 89 degrees
-                // is refused over the cutting width at the tip, not over half
-                // the swept diameter (which is the wider of the two).
-                Some(limit) => *stepover > limit + 1e-9,
-                None => *stepover > 0.5 * t.diameter,
-            })
+    model::find_by_name(world, tool_name)
+        .and_then(|e| model::tool_of(world, &e))
+        .is_some_and(|t| super::waterline_reach::too_wide(&t, params).is_some())
 }
 
 /// Write the #8136 salt into `h` where [`applies`] holds.
@@ -62,6 +48,7 @@ mod tests {
     use super::*;
     use crate::commands::{AddTool, History, ImportModel};
     use crate::geometry::{Point3, cube};
+    use crate::machining2d::PocketStrategy;
     use crate::operation::{OpType, SrcRef, current_stamp, seed_params};
     use crate::tools::Tool;
 
@@ -100,9 +87,15 @@ mod tests {
             }
             p
         };
-        for (kind, tool) in [(OpType::Pocket3D, "EM-0600-4FL"), (OpType::RotaryOffset, "BN-0600"), (OpType::MultiAxisRough, "BN-0600")] {
-            assert!(changes(tool, &rough(kind, PocketStrategy::Waterline, 4.0)), "{kind:?}: stale");
-            assert!(!changes(tool, &rough(kind, PocketStrategy::Waterline, 3.0)), "{kind:?} at the limit: kept");
+        // The limits: a square end mill 3 mm, a ball 1.8 mm, a bull R1 2 mm.
+        for (kind, tool, most) in [
+            (OpType::Pocket3D, "EM-0600-4FL", 3.0),
+            (OpType::Pocket3D, "BB-0600-R1", 2.0),
+            (OpType::RotaryOffset, "BN-0600", 1.8),
+            (OpType::MultiAxisRough, "BN-0600", 1.8),
+        ] {
+            assert!(changes(tool, &rough(kind, PocketStrategy::Waterline, most + 0.01)), "{kind:?}: stale");
+            assert!(!changes(tool, &rough(kind, PocketStrategy::Waterline, most)), "{kind:?} at the limit: kept");
             assert!(!changes(tool, &rough(kind, PocketStrategy::Zigzag, 4.0)), "{kind:?} rows: kept");
         }
     }
