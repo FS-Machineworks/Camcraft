@@ -252,6 +252,7 @@ fn stamp_full(
     super::failure::lost_salt(params, &mut h); super::stamp_7442::write(params, &mut h); // #7072: lost-coverage notes; #7442: the 2D Chamfer entry from its retract plane
     super::stamp_8127::write(world, tool_name, params, &mut h); // #8127: a Face whose tool's flat is narrower than its stepover or its diameter
     super::stamp_8135::write(world, tool_name, params, &mut h); // #8135: a Slot Undercut stepover that leaves strips
+    super::stamp_8279::write(params, &mut h); // #8279: the 2D Contour arc entry's rapid stop
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
     if crate::part_in_spindle::of(world, setup).is_some() {
