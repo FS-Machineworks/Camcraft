@@ -120,7 +120,7 @@ fn jaws_that_end_inside_the_nose_band_block_the_post() {
     for end in [-39.9, -40.1, -40.3, -40.5, -40.7] {
         let (hits, posted) = jaws_ending_at(end);
         assert!(!hits.is_empty(), "jaws ending at z {end} went unnamed");
-        let e = posted.expect_err(&format!("the nose ran into jaws ending at z {end} and posted"));
+        let Err(e) = posted else { panic!("the nose ran into jaws ending at z {end} and posted") };
         assert!(e.contains("post blocked") && e.contains("strikes a fixture"), "{e}");
     }
 }
@@ -171,7 +171,7 @@ fn a_block_turning_with_the_part_is_struck_on_every_side() {
     for side in SIDES {
         let (hits, posted) = block_on(side, false);
         assert!(!hits.is_empty(), "the turning block on side {side:?} went unnamed");
-        let e = posted.expect_err(&format!("the turning block on side {side:?} posted"));
+        let Err(e) = posted else { panic!("the turning block on side {side:?} posted") };
         assert!(e.contains("post blocked") && e.contains("strikes a fixture"), "{e}");
     }
 }
@@ -185,7 +185,7 @@ fn a_fixed_block_is_struck_only_where_the_tool_meets_it() {
             posted.expect_err("the fixed block on the tool's side posted");
         } else {
             assert!(hits.is_empty(), "the fixed block on side {side:?}: {hits:?}");
-            posted.expect(&format!("the fixed block on side {side:?} is clear of the tool"));
+            posted.unwrap_or_else(|e| panic!("the fixed block on side {side:?} is clear of the tool: {e}"));
         }
     }
 }
