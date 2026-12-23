@@ -9,6 +9,8 @@ use super::*;
 mod law;
 #[path = "once.rs"]
 mod once;
+#[path = "real_bodies.rs"]
+mod real_bodies;
 #[path = "seen.rs"]
 mod seen;
 #[path = "table.rs"]

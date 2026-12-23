@@ -39,7 +39,7 @@
 use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 
-pub use self::kept::judgements;
+pub use self::kept::{forget, judgements};
 pub use self::seen::Hang;
 use self::seen::{seen_word, unless_seen};
 use crate::accessory::Accessory;
