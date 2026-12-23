@@ -13,6 +13,7 @@ use flecs_ecs::prelude::World;
 
 use crate::cl::Toolpath as ClPath;
 use crate::fixture::{FixtureBox, MeshedFixture};
+use crate::geometry::Point3;
 use crate::operation::{self, Section};
 use crate::schema::Operation;
 use crate::tools::Tool;
@@ -134,6 +135,13 @@ pub(super) struct ReportAccum<'a> {
     pub any_collision: &'a mut bool,
 }
 
+/// Grow each face of a fixture collision box outward by `d` (#5773),
+/// matching `fixture_struck::grown`.
+fn grown_box(b: &FixtureBox, d: f64) -> FixtureBox {
+    let out = |p: Point3, k: f64| Point3::new(p.x + k, p.y + k, p.z + k);
+    FixtureBox { min: out(b.min, -d), max: out(b.max, d) }
+}
+
 /// Judge one path (base operation or enabled shifted pattern copy) against
 /// all workholding fixtures in the setup.
 pub(super) fn eval_path(
@@ -146,6 +154,19 @@ pub(super) fn eval_path(
     let mut op_incomplete: Option<String> = None;
     let mut op_collision = false;
 
+    // #5773: when post smoothing is on, mirror `fixture_struck::op_hits` by
+    // growing steel bands on meshed fixtures and growing boxes on unmeshed
+    // boxes and non-mill steel checks by `smoothing::deviation_of`.
+    let swell = crate::smoothing::deviation_of(world, ev.op);
+    let grown_stack: Vec<SteelBand> = if swell > 0.0 {
+        ev.stack
+            .iter()
+            .map(|b| SteelBand { lo: b.lo - swell, hi: b.hi + swell, r: b.r + swell, ..*b })
+            .collect()
+    } else {
+        Vec::new()
+    };
+
     for (fname, fbox, is_fixed) in fix.named_boxes {
         let twins = fix.named_boxes.iter().filter(|(_, o, _)| o == fbox).count();
         let mut owners = fix.meshes.iter().filter(|m| m.aabb == *fbox);
@@ -153,21 +174,24 @@ pub(super) fn eval_path(
             (1, Some(m), None) => m.mesh().ok(),
             _ => None,
         };
-        let extra_hits = match extra_fixture_hits(world, ev.op, ev.path, ev.tool, ev.lathe, fbox, *is_fixed) {
-            Ok(h) => h,
-            Err(why) => {
-                let reason = format!("{}: {why}", ev.label);
-                acc.not_checked.push(ClearanceNotChecked {
-                    setup: fix.target.clone(),
-                    op_key: Some(ev.key.to_owned()),
-                    reason: reason.clone(),
-                });
-                op_incomplete.get_or_insert(reason);
-                Vec::new()
-            }
-        };
+        let judged_box = if swell > 0.0 { grown_box(fbox, swell) } else { *fbox };
+        let judged_stack = if swell > 0.0 && mesh_ref.is_some() { &grown_stack[..] } else { ev.stack };
+        let extra_hits =
+            match extra_fixture_hits(world, ev.op, ev.path, ev.tool, ev.lathe, &judged_box, *is_fixed) {
+                Ok(h) => h,
+                Err(why) => {
+                    let reason = format!("{}: {why}", ev.label);
+                    acc.not_checked.push(ClearanceNotChecked {
+                        setup: fix.target.clone(),
+                        op_key: Some(ev.key.to_owned()),
+                        reason: reason.clone(),
+                    });
+                    op_incomplete.get_or_insert(reason);
+                    Vec::new()
+                }
+            };
         let raw = path_clearance_to_fixture(
-            ev.path, ev.stack, fbox, mesh_ref, *is_fixed, ev.rot_axis, operation::GOUGE_TOL,
+            ev.path, judged_stack, &judged_box, mesh_ref, *is_fixed, ev.rot_axis, operation::GOUGE_TOL,
         );
         let Some(cl) = fold_extra_hits(raw, ev.path, &extra_hits, mesh_ref.is_some()) else {
             let reason = format!("{}: could not judge clearance to '{fname}'", ev.label);
