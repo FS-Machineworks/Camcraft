@@ -274,7 +274,7 @@ fn the_header_says_what_the_fourth_axis_needs() {
 fn the_machine_file_says_what_the_configuration_must_have() {
     let v: Value = serde_json::from_str(FOUR).expect("JSON");
     let said = v["general"]["description"].as_str().expect("a description");
-    for part in ["Keep the model name", "steps per DEGREE", "(G93)", "Home before each program", "run an air cut first", "assumes an A offset of 0", "set soft_limits to true for the a: axis", "keep idle_ms at 255", "not verified on a machine"] {
+    for part in ["Keep the model name", "steps per DEGREE", "(G93)", "Home before each program", "run an air cut first", "assumes an A offset of 0", "set soft_limits to true for the a: axis", "keep idle_ms at 255", "across the +/-180 seam turns the long way", "not verified on a machine"] {
         assert!(said.contains(part), "{part:?} in {said}");
     }
 }

@@ -286,8 +286,10 @@ path in the label. Check this path when two scripts have similar names.
   offset of 0. With any other A offset, set `soft_limits: true` and the real
   `max_travel_mm` for the `a:` axis: FluidNC does not check the travel by
   default. Keep `idle_ms` at 255, so that the table also holds its angle at a
-  stop. Home the machine before each program. This output is not verified on a
-  machine: run an air cut first.
+  stop. Home the machine before each program. A does not roll over, so an
+  index across the +/-180 seam turns the long way, close to a full turn, at the
+  safe Z: the part and the fixture must clear that whole swing there. This
+  output is not verified on a machine: run an air cut first.
 - **Tormach indexed A:** after an index, a section that does not state its
   first A angle is refused, unless the section declares fixed vertical
   milling.

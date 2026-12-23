@@ -76,5 +76,10 @@ control.
   with short `G93` lines.
 - Where A0 is after homing, for an axis with no switch (`cycle: -1` sets
   `mpos_mm` and moves nothing), and if `max_travel_mm` covers a cut past 180.
+- If the part and the fixture clear a long turn at the safe Z. A does not roll
+  over and its word is absolute, so an index across the +/-180 seam turns the
+  long way, close to a full turn (the golden `between.nc` steps from `A180` to
+  `A-175`: 355 degrees for a step of 5). Their whole swing must clear at that
+  height. The post does not check it. It is as on "Grbl 4-axis".
 
 **Cost to change later.** One helper, two scripts and their tests, one template.
