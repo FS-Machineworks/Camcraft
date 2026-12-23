@@ -153,6 +153,48 @@ impl Body {
         }
         Some(out)
     }
+
+    /// Bounds of columns thicker than `eps`. A column whose top meets its
+    /// floor is a skin of no thickness: [`Body::bounds`] still counts it,
+    /// and that skin keeps a cut-away corner inside the box (#8438).
+    ///
+    /// # Errors
+    /// An exact column read that fails. The caller refuses rather than
+    /// guess a corner from the raw block.
+    pub fn positive_bounds(&self, eps: f64) -> Result<Option<(Point3, Point3)>, String> {
+        let xy = self.history_xy_bounds();
+        let mut lo = Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
+        let mut hi = Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        let mut any = false;
+        for iy in 0..self.dex.ny {
+            for ix in 0..self.dex.nx {
+                let k = ix + iy * self.dex.nx;
+                let Some((z0, z1)) = self.positive_column(k, eps)? else { continue };
+                let Some((x0, x1, y0, y1)) = self.clipped_cell_xy(ix, iy, xy) else { continue };
+                lo = Point3::new(lo.x.min(x0), lo.y.min(y0), lo.z.min(z0));
+                hi = Point3::new(hi.x.max(x1), hi.y.max(y1), hi.z.max(z1));
+                any = true;
+            }
+        }
+        Ok((any && lo.is_finite() && hi.is_finite()).then_some((lo, hi)))
+    }
+
+    /// `(floor, top)` of column `k` when its material is thicker than `eps`.
+    fn positive_column(&self, k: usize, eps: f64) -> Result<Option<(f64, f64)>, String> {
+        if self.empty_at(k) {
+            return Ok(None);
+        }
+        let spans = self.material_spans_at(k)?;
+        let thick: f64 = spans.iter().map(|(a, b)| b - a).sum();
+        // NaN is not thicker than eps. `partial_cmp` keeps that, and clippy
+        // rejects `!(thick > eps)` on a partial order.
+        if thick.partial_cmp(&eps) != Some(std::cmp::Ordering::Greater) {
+            return Ok(None);
+        }
+        let z0 = spans.iter().map(|(a, _)| *a).fold(f64::INFINITY, f64::min);
+        let z1 = spans.iter().map(|(_, b)| *b).fold(f64::NEG_INFINITY, f64::max);
+        Ok((z0.is_finite() && z1.is_finite() && z1 > z0).then_some((z0, z1)))
+    }
 }
 
 impl Dexel {

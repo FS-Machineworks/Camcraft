@@ -1615,6 +1615,8 @@ pub struct State {
     /// The incoming stock's viewport sheet (#406), cached per document
     /// version while a carried setup's settings page is open.
     pub incoming_view: crate::incoming_view::IncomingView,
+    /// #8438: stock-corner read, once per `doc_version` (not every frame).
+    pub stock_corners: crate::stock_corner_cache::CornerCache,
     /// The Geometry list row under the pointer this frame, if any: the
     /// pane answers "which one is that?" by lighting the feature in the
     /// viewport, like pointer hover does. Ephemeral view state (the

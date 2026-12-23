@@ -157,8 +157,7 @@ fn set_wcs(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
             if let Some(k) = sp.keys().find(|k| !["x", "y", "z"].contains(&k.as_str())) {
                 return Err(format!("\"stock_point\" has no axis \"{k}\" - give x, y and z"));
             }
-            let b = model::stock_world_aabb_for(w, active.as_deref())
-                .ok_or("the active setup has no stock to measure from - set_stock first")?;
+            let b = crate::stock_corner::measure(w, active.as_deref(), "the active setup has no stock to measure from - set_stock first")?;
             let word = |k: &str| sp.get(k).and_then(Value::as_str);
             let d = offset.unwrap_or([0.0; 3]);
             Point3::new(
