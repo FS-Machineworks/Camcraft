@@ -3272,7 +3272,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             }
             // #2912: a curved DXF centerline is the chain, from the end
             // the slot starts at; its swept walk is the machine area.
-            let (path, region) = match &curve {
+            let (mut path, region) = match &curve {
                 Some(c) => {
                     let walk = super::slot_sketch_path::from_end(c, if starts_at_a { *a } else { *b });
                     (machining2d::trochoidal_slot(&walk.sample(machining2d::SLOT_PATH_SAG), &tp)?, super::slot_sketch_path::area(c, *width)?)
@@ -3282,6 +3282,17 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     (machining2d::trochoidal_slot(&chain, &tp)?, region)
                 }
             };
+            // #8158: the cusp reading, and the step it limits, assume a
+            // square end mill. A bull or a ball cuts its floor with the
+            // flat, a smaller radius than the corner, so the cusp at the
+            // wall foot can stand higher than the reading: name it here,
+            // where the tool is known, and point at the contour.
+            if tool.corner_r > 0.0 {
+                path.notes.push(format!(
+                    "trochoidal slot: the cusp reading assumes a square end mill - this tool's corner radius is {:.3} mm, so its flat cuts a smaller radius at the floor and the cusp at the wall foot can stand higher than the reading; finish the walls and floor with a contour",
+                    tool.corner_r
+                ));
+            }
             (region, path)
         }
         // The engrave twin (M2.4 B) shares the trace's machinery: the
