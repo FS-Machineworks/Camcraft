@@ -39,7 +39,7 @@ UI_STRINGS = {
     "Machine": UI + "browser_tree.rs",
     "This setup states its WCS origin from the rotary pivot": UI + "setup_rotary_pivot.rs",
     "Library": UI + "machine_page.rs",
-    "Program units": UI + "pages_post.rs",
+    "Program units": UI + "post_options.rs",
     "Inches": "crates/geometry/src/geometry/units.rs",
     "Box": UI + "stock_page.rs",
     "Extra material": UI + "stock_page.rs",
