@@ -36,6 +36,16 @@ Taking the first of several parts: the pick would be a guess (decision 1094).
 source. Stock-sourced turning operations still generate and are judged as
 before.
 
+**Out of scope: applying a cut recipe.** MCP `apply_cut_recipe` without
+`source` and the Apply Cut Recipe window's "Apply to Stock" still give the
+stock, also for a turning recipe in a one-part lathe document. Both doors
+agree with each other (#6882), and both state the stock to the user: the
+button is labelled "Apply to Stock" and the MCP schema says `"stock"
+(default)`. Routing them through `seed_source` would change what an
+explicitly labelled choice does, so it needs its own decision (relabel the
+button, or add an "Apply to Part" choice) and is left to a follow-up issue.
+"Apply to Current Pick" already applies a recipe to the part.
+
 **Cost to change later.** Small: one function decides, and its tests are
 `turning_new_op_source` (`crates/app/tests/turning/new_op_source.rs`) and
 `a_ribbon_facing_on_a_lathe_takes_the_one_part_and_generates_clean`

@@ -27,8 +27,7 @@ pub fn seed_source(world: &World, kind: usize) -> SrcRef {
     let skip = crate::stock_source::stock_only_model(world);
     let mut parts = model::model_entities(world)
         .into_iter()
-        .filter(|(_, e)| crate::stock_source::judged(world, e, skip))
-        .filter(|(_, e)| model::facets_of(world, e).is_some_and(|f| !f.is_empty()));
+        .filter(|(_, e)| crate::stock_source::judged(world, e, skip) && crate::stock_source::has_body(world, e));
     match (parts.next(), parts.next()) {
         (Some((name, _)), None) => SrcRef::Entity(name),
         _ => SrcRef::Stock,

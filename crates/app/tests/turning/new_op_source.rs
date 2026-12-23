@@ -8,11 +8,13 @@
 //! Facing added with no source named and no value changed.
 //!
 //! Driven over the live MCP door, each call allowed once as the window
-//! allows it (`add_operation` with no `source`, the
-//! same seed door as the ribbon's quick-add; the ribbon itself is pinned
-//! in `crates/ui` `fresh_op_tests.rs`), reading the operation back from
-//! the world. With no part, or with two parts, the stock stays the
-//! source: there is no one part to take.
+//! allows it (`add_operation` with no `source`, the same seed door as
+//! the ribbon's quick-add; the ribbon itself is pinned in `crates/ui`
+//! `egui_app/tests/operation_seed_parity.rs`), reading the operation
+//! back from the world. With no part, or with two parts, the stock stays
+//! the source: there is no one part to take. A workholding model (a
+//! chuck jaw marked as a fixture) and a model with no facets are no
+//! parts.
 //!
 //! Gate map (M4.4): covers app::operation::seed (seed_source),
 //! app::mcp::edit (add_operation), app::operation::material (the
@@ -20,7 +22,8 @@
 //! Lane shape (M4.4): all tests here run in seconds.
 //! Provenance: our own tests over the issue's repro numbers.
 
-use camcraft_app::commands::History;
+use camcraft_app::commands::{History, ImportModel};
+use camcraft_app::geometry::Mesh;
 use camcraft_app::mcp::{answer_live_with, LiveGate, LiveOptions};
 use camcraft_app::model;
 use camcraft_app::operation::SrcRef;
@@ -203,5 +206,34 @@ fn a_blank_marked_raw_stock_only_is_no_part() {
     d.ok("add_tool", json!({ "catalog": "TN-1600-0R8" }));
     d.ok("add_operation", json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1" }));
     assert_eq!(d.src_of("F1"), SrcRef::Entity("bar".into()), "the blank is stock, the bar is the one part");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_chuck_jaw_fixture_beside_the_bar_is_no_part() {
+    // The normal lathe document: the finished bar plus workholding. The
+    // jaw is a model too, but marked as a fixture it is steel the verifier
+    // checks against, not a part, so the bar is still the one part.
+    let dir = tmp_dir("fixture");
+    let mut d = lathe_doc(&dir, &[("bar", 0.0)]);
+    let jaw = dir.join("jaw.stl");
+    write_revolved_stl(&jaw, &[(0.0, -30.0), (40.0, -30.0), (40.0, -5.0), (0.0, -5.0)]);
+    d.ok("import_model", json!({ "path": jaw.display().to_string() }));
+    d.ok("add_fixture", json!({ "model": "jaw" }));
+    d.ok("add_operation", json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1" }));
+    assert_eq!(d.src_of("F1"), SrcRef::Entity("bar".into()), "the jaw is workholding, the bar is the one part");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_model_with_no_facets_is_no_part() {
+    // A model with no body gives the verdict nothing to judge (#1094
+    // review): beside the bar it does not make a second part.
+    let dir = tmp_dir("empty");
+    let mut d = lathe_doc(&dir, &[("bar", 0.0)]);
+    d.history.execute(&d.world, ImportModel::from_mesh("empty", Mesh::default()));
+    assert!(model::find_by_name(&d.world, "empty").is_some(), "the empty model is in the document");
+    d.ok("add_operation", json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1" }));
+    assert_eq!(d.src_of("F1"), SrcRef::Entity("bar".into()), "an empty model is no part, the bar is the one part");
     let _ = std::fs::remove_dir_all(&dir);
 }
