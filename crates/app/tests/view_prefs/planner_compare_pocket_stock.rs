@@ -4,15 +4,18 @@
 //! round pocket.
 
 use camcraft_app::cl::{Move, MoveKind, Toolpath};
-use camcraft_app::commands::{GenerateOperation, History, SetStock};
-use camcraft_app::operation::{Height, HeightReference, OpParams};
+use camcraft_app::commands::{EditOperationParams, GenerateOperation, History, SetStock};
+use camcraft_app::machining3d::Entry3D;
+use camcraft_app::model;
+use camcraft_app::operation::{self, Height, HeightReference, OpParams};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
+use camcraft_app::stock_sim::simulate_document;
 use camcraft_app::geometry::Point3;
 use camcraft_app::operation::planner_choice::{planner_env_override, set_planner_choice};
 use flecs_ecs::prelude::World;
 
-use super::super::{FACETS, FLOOR, OP, POCKET_R, cached};
+use super::super::{FACETS, FLOOR, OP, POCKET_R, TOOL, cached, floor_cuts, pocket_block, pocket_job, to_segment, wall_point};
 use super::{R, TOP, job, sampled, v2};
 
 /// The old planner plans the same job.
@@ -137,4 +140,34 @@ fn v2_pocket_refuses_a_plane_under_the_stock_top() {
     });
     let e = v2(&world, &mut h).expect_err("retract in the stock");
     assert!(e.contains("retract plane sits inside the material"), "{e}");
+}
+
+/// #7793 with #8181: V2 plans the roughing that leaves 0.2 mm, so its v1
+/// path reads Stale under V2. Generated again on V2, it is the pass that the
+/// V2 Contour needs: the wall is cut to its line, with no gouge and no rest.
+#[test]
+fn a_v2_roughing_with_stock_to_leave_carries_the_v2_contour_of_its_wall() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let (world, mut h) = pocket_job(Some(TOOL), pocket_block());
+    let e = model::find_by_name(&world, "Op0").expect("the roughing");
+    let mut p = model::operation_of(&world, &e).expect("operation").params.clone();
+    if let OpParams::Pocket { climb, entry, helix_radius, stepdown, .. } = &mut p {
+        (*climb, *entry, *helix_radius, *stepdown) = (true, Entry3D::Helix, 1.5, 2.5);
+    }
+    h.execute(&world, EditOperationParams::new(&world, "Op0", p).expect("edit"));
+    h.execute(&world, GenerateOperation::new(&world, "Op0").expect("v1 roughs"));
+    set_planner_choice(&world, true);
+    assert_eq!(operation::status_of(&world, &e), operation::OpStatus::Stale, "the v1 path of a roughing that V2 plans");
+    let e1 = GenerateOperation::new(&world, OP).map(|_| ()).expect_err("no contour behind a stale roughing").to_string();
+    assert!(e1.contains("roughed first"), "{e1}");
+    h.execute(&world, GenerateOperation::new(&world, "Op0").expect("V2 roughs"));
+    h.execute(&world, GenerateOperation::new(&world, OP).expect("V2 contours behind it"));
+    let cuts = floor_cuts(&cached(&world).expect("path"));
+    let wall = |i: usize| (wall_point(POCKET_R, i, FLOOR), wall_point(POCKET_R, i + 1, FLOOR));
+    for i in 0..FACETS {
+        let (a, b) = wall(i);
+        let near = cuts.iter().map(|&q| to_segment(q, a, b)).fold(f64::INFINITY, f64::min);
+        assert!((R - 0.005..=R + 0.01).contains(&near), "facet {i}: the tool centre comes to {near}");
+    }
+    assert_eq!(simulate_document(&world).expect("the simulation").dev.gouge_cells, 0);
 }
