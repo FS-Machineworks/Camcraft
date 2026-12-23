@@ -106,3 +106,10 @@ setting (Trochoidal, conventional, stock to leave) can have no V2 path, so
 now share one reader of the parameters (`of_params`) and one list of refusals
 (`check`). `Solid` moved to `v2_shared` and answers `StockRead::boundary`
 (#4555) for both.
+
+**File sizes.** #7797 leaves `planner_compare.rs` at 402 lines (398 on main)
+and adds 2 wiring lines to `operation/generate.rs`, a file far over 400 lines:
+the V2 arm of the pocket kinds must stand in the match of the old arms, so that
+the checks after it run on the V2 path too. #7797 stays a plain merge of main,
+because its review is done. This change brings `planner_compare.rs` back to
+398 lines and adds no line to `generate.rs` beyond those two.
