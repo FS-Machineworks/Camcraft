@@ -22,6 +22,11 @@ impl StockRead for Solid {
     fn material_at(&self, _: Point2) -> Option<bool> {
         Some(true)
     }
+
+    /// Solid everywhere: no boundary loop, the cell centres read it (#4555).
+    fn boundary(&self) -> Vec<&Loop> {
+        Vec::new()
+    }
 }
 
 const LIFT: f64 = 0.5;

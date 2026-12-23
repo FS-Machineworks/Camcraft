@@ -25,7 +25,7 @@ use camcraft_pathkernel::recipe_pocket::{
     Fill, Picked, PocketKind, PocketPlan, PocketRecipe, PocketRefusal, RECIPE_OFFSET2D_NO_STAGE, RECIPE_PLANNER_OLD, pocket_recipe,
 };
 use camcraft_pathkernel::recipe_spiral::SpiralLeads;
-use camcraft_pathkernel::{Bounds, PlannerEngine, Point2, Region, Selection, Stage, Verdict, WorkPlane};
+use camcraft_pathkernel::{Bounds, Loop, PlannerEngine, Point2, Region, Selection, Stage, Verdict, WorkPlane};
 
 /// The stock at the level before the entry: material everywhere.
 pub(super) struct Solid;
@@ -33,6 +33,11 @@ pub(super) struct Solid;
 impl StockRead for Solid {
     fn material_at(&self, _: Point2) -> Option<bool> {
         Some(true)
+    }
+
+    /// Solid everywhere: no boundary loop, the cell centres read it (#4555).
+    fn boundary(&self) -> Vec<&Loop> {
+        Vec::new()
     }
 }
 
