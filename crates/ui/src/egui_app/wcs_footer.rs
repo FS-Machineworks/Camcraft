@@ -19,7 +19,8 @@ pub(super) fn origin_text(state: &State) -> String {
     let label = setup::wcs_label(&state.world, active.as_deref());
     let u = state.units();
     let found = crate::stock_corner_cache::read(state, active.as_deref());
-    let words = camcraft_app::setup_origin::origin_words_with(&state.world, active.as_deref(), &found, &|v| units::len(v, u, 2));
+    let placed = crate::lathe_zero::placed_words(state, active.as_deref());
+    let words = placed.map_or_else(|| camcraft_app::setup_origin::origin_words_with(&state.world, active.as_deref(), &found, &|v| units::len(v, u, 2)), str::to_owned);
     format!("{label} origin: {words} - the program's zero point")
 }
 
