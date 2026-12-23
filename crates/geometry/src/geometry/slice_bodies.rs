@@ -37,7 +37,7 @@ use super::slice::{SliceError, material_above, material_overhead, shadow_above};
 
 /// Corners closer than this (mm) are one vertex: the importers' seam drift
 /// (nm) welds, nothing a cutter could resolve is merged.
-const WELD_TOL_MM: f64 = 1e-4;
+pub(super) const WELD_TOL_MM: f64 = 1e-4;
 
 type Cell = (i64, i64, i64);
 

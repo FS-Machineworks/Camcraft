@@ -15,13 +15,18 @@
 //! gives it one body of `closed_solids`, and only after the position key
 //! refused that body. Each edge that crosses the plane must then have one
 //! chord that ends on it and one that starts there, and the region must have
-//! the area that the facets' winding gives (a shell that overlaps itself
-//! does not). Anything else is `None`, and the caller keeps its refusal.
+//! the area that the facets' winding gives. A shell that overlaps itself does
+//! not, unless an inside-out part of it makes up for the overlap exactly; the
+//! region then holds both as material, as the way by position reads them.
+//! The weld says only which facets share an edge. The points come from each
+//! facet's own corners, and a weld that takes a corner over the plane, or
+//! ends that stand apart by more than the weld, are no proof. Anything that
+//! is not proved is `None`, and the caller keeps its refusal.
 
 use std::collections::HashMap;
 
 use super::slice::{crossing, z_snap};
-use super::slice_bodies::Welder;
+use super::slice_bodies::{WELD_TOL_MM, Welder};
 use crate::geo2d::{Loop, Point2, Region, SCALE};
 use crate::geometry::{Point3, Triangle};
 
@@ -37,52 +42,62 @@ const OUTLINE_SHIFT: f64 = 2.0 / SCALE;
 /// The section of `body` at `z`, or `None` when it is not proved.
 pub(super) fn section_by_edge(body: &[Triangle], z: f64) -> Option<Region> {
     // The same half-open rule as `slice`: a corner on the plane is over it.
-    // It is read once per welded corner, so all facets about a corner agree
-    // and a facet crosses the plane on two edges or on none.
+    // Each facet must read a corner as the welded corner reads, so all facets
+    // about it agree, and a facet crosses the plane on two edges or on none.
     let snap = z_snap(z);
     let mut welder = Welder::default();
     // Facets run counterclockwise seen from outside, so a chord that goes
     // from the edge its facet descends to the edge it climbs has the
     // material on its left. The two facets of an edge run it opposite ways:
     // one chord ends on it, one starts there.
-    let mut next: HashMap<Crossed, Crossed> = HashMap::new();
+    let mut next: HashMap<Crossed, (Crossed, [Point2; 2])> = HashMap::new();
     let mut starts: Vec<Crossed> = Vec::new();
     for t in body {
-        let mut corners = [(0_u32, false); 3];
+        let mut corners = [(0_u32, false, Point3::ZERO); 3];
         for (slot, p) in corners.iter_mut().zip([t.a, t.b, t.c]) {
             let id = welder.id([p.x, p.y, p.z])?;
-            *slot = (id, welder.at(id)?.z < z - snap);
+            let under = p.z < z - snap;
+            if under != (welder.at(id)?.z < z - snap) {
+                return None;
+            }
+            *slot = (id, under, p);
         }
         let [a, b, c] = corners;
         let (mut descends, mut climbs) = (None, None);
-        for ((p, p_under), (q, q_under)) in [(a, b), (b, c), (c, a)] {
+        let point = |lo: Point3, hi: Point3| {
+            crossing(lo, lo.z, hi, if hi.z <= z + snap { z } else { hi.z }, z)
+        };
+        for ((p, p_under, p_at), (q, q_under, q_at)) in [(a, b), (b, c), (c, a)] {
             match (p_under, q_under) {
-                (true, false) => climbs = Some((p, q)),
-                (false, true) => descends = Some((q, p)),
+                (true, false) => climbs = Some(((p, q), point(p_at, q_at))),
+                (false, true) => descends = Some(((q, p), point(q_at, p_at))),
                 _ => {}
             }
         }
-        if let (Some(from), Some(to)) = (descends, climbs) {
-            if next.insert(from, to).is_some() {
+        if let (Some((from, start)), Some((to, end))) = (descends, climbs) {
+            if next.insert(from, (to, [start, end])).is_some() {
                 return None;
             }
             starts.push(from);
         }
     }
 
-    let point = |(lo, hi): Crossed| -> Option<Point2> {
-        let (lo, hi): (Point3, Point3) = (welder.at(lo)?, welder.at(hi)?);
-        let hi_z = if hi.z <= z + snap { z } else { hi.z };
-        Some(crossing(lo, lo.z, hi, hi_z, z))
-    };
     let mut loops = Vec::new();
     let (mut area, mut length) = (0.0_f64, 0.0_f64);
     for start in starts {
-        let Some(mut at) = next.remove(&start) else { continue }; // walked
-        let mut ring = vec![point(start)?];
+        let Some((mut at, chord)) = next.remove(&start) else { continue }; // walked
+        let mut ring = chord.to_vec();
         while at != start {
-            ring.push(point(at)?);
-            at = next.remove(&at)?;
+            let (to, chord) = next.remove(&at)?;
+            ring.extend(chord);
+            at = to;
+        }
+        // An end and the start that follows it are one edge read by its two
+        // facets: one point, or copies of a corner that drifted apart.
+        for (end, start) in ring.iter().skip(1).step_by(2).zip(ring.iter().skip(2).step_by(2).chain(ring.first())) {
+            if (start.x - end.x).hypot(start.y - end.y) > WELD_TOL_MM {
+                return None;
+            }
         }
         for (p, q) in ring.iter().zip(ring.iter().cycle().skip(1)) {
             area += 0.5 * (p.x * q.y - q.x * p.y);
@@ -136,6 +151,45 @@ mod tests {
             }
         }
         assert!(read > 160, "only {read} planes gave a section");
+    }
+
+    /// A corner within the slicer's snap of the plane is on it. The top
+    /// here falls 1e-9 mm to the left, so a point worked out by proportion
+    /// would stand 0.5 mm inside it.
+    #[test]
+    fn a_corner_that_the_snap_puts_on_the_plane_is_the_point() {
+        let mut f = cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0)).facets.to_vec();
+        for p in f.iter_mut().flat_map(|t| [&mut t.a, &mut t.b, &mut t.c]) {
+            if p.z == 5.0 && p.x == 0.0 {
+                p.z = 5.0 - 1e-9;
+            }
+        }
+        let edge = section_by_edge(&f, 5.0 - 5e-11).expect("a closed box");
+        assert!(edge.is_empty(), "{}", edge.area());
+    }
+
+    /// Copies of one corner 5e-5 mm apart in Z are one corner to the weld. On
+    /// a wall their two points stand together; on a face that rises 2e-4 mm
+    /// over 10 mm they stand millimetres apart, and no outline is proved.
+    #[test]
+    fn copies_of_a_corner_that_part_the_outline_are_refused() {
+        for (rise, holds) in [(5.0, true), (2e-4, false)] {
+            let mut f = cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0)).facets.to_vec();
+            for p in f.iter_mut().flat_map(|t| [&mut t.a, &mut t.b, &mut t.c]) {
+                if p.z == 5.0 && p.x == 10.0 {
+                    p.z += rise;
+                }
+            }
+            let mut up = f.iter_mut().filter(|t| t.normal().z > 0.1);
+            let t = up.next().expect("a top facet");
+            for p in [&mut t.a, &mut t.b, &mut t.c] {
+                if p.x == 0.0 {
+                    p.z -= 5e-5;
+                }
+            }
+            let r = section_by_edge(&f, 5.0 + 0.5 * rise);
+            assert_eq!(r.is_some(), holds, "rise {rise}: {:?}", r.map(|r| r.area()));
+        }
     }
 
     /// The proof is its own, too: it does not lean on the caller's.

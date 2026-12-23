@@ -133,16 +133,75 @@ fn a_near_contact_in_a_faulty_mesh_is_still_refused() {
 
 /// A closed shell that overlaps itself is no solid: beside a near contact
 /// its section's area does not agree with the facets', and the refusal
-/// stands. (The grid runs back from X16.2 to X13.8, so the blocks at
-/// X12..16 and X14..18 stand in each other.)
+/// stands. (The grid runs back from X16.2, so the foot of the block at
+/// X12..16 and the next one stand in each other, by 2.4 mm and by 0.01 mm.)
 #[test]
 fn a_near_contact_in_a_shell_that_overlaps_itself_is_still_refused() {
-    let xs = [0.0, 4.9, 5.1, 10.0, 11.8, 12.0, 16.0, 16.2, 13.8, 14.0, 18.0, 18.2, 20.0];
-    let f = relief(&xs, &GRID, |j, i| match i {
-        0..=2 => corner_to_corner(j, i),
-        5 | 6 | 9 | 10 => j <= 1,
-        _ => false,
-    });
-    let r = material_above(&f, LOW);
+    for start in [14.0, 16.39] {
+        let xs = [0.0, 4.9, 5.1, 10.0, 11.8, 12.0, 16.0, 16.2, start - 0.2, start, 18.0, 18.2, 20.0];
+        let f = relief(&xs, &GRID, |j, i| match i {
+            0..=2 => corner_to_corner(j, i),
+            5 | 6 | 9 | 10 => j <= 1,
+            _ => false,
+        });
+        let r = material_above(&f, LOW);
+        assert!(non_manifold(r.clone()), "X{start}: {:?}", r.map(|r| r.area()));
+    }
+}
+
+/// The relief `f` with one facet cut out and its three edges drawn to
+/// `tip` instead (straight, or by way of a prism up to `by`), the new
+/// facets first in the list.
+fn drawn_to(f: &[Triangle], k: usize, by: Option<f64>, tip: Point3) -> Vec<Triangle> {
+    let mut rest = f.to_vec();
+    let t = rest.remove(k);
+    let foot = [t.a, t.b, t.c];
+    let ring = foot.map(|p| Point3::new(p.x, p.y, by.unwrap_or(p.z)));
+    let mut out = Vec::new();
+    for (i, j) in [(0, 1), (1, 2), (2, 0)] {
+        out.push(Triangle::new(tip, ring[i], ring[j]));
+        if by.is_some() {
+            out.push(Triangle::new(foot[i], foot[j], ring[j]));
+            out.push(Triangle::new(foot[i], ring[j], ring[i]));
+        }
+    }
+    out.extend(rest);
+    out
+}
+
+/// The plate that the two tests below draw a facet out of: the relief of
+/// `corner_to_corner`, on a wider plate with a corner at X20 Y10.
+fn wide(blocks_high: bool) -> Vec<Triangle> {
+    let xs = [0.0, 4.9, 5.1, 10.0, 15.0, 20.0, 25.0, 30.0];
+    let ys = [0.0, 4.9, 5.1, 10.0, 15.0, 20.0];
+    relief(&xs, &ys, |j, i| (j <= 3 && i <= 3 && corner_to_corner(j, i)) == blocks_high)
+}
+
+/// A facet at `z` with a corner at X25 Y15.
+fn facet_at(f: &[Triangle], z: f64) -> usize {
+    let on = |t: &Triangle| [t.a, t.b, t.c].iter().all(|p| p.z == z);
+    let near = |t: &Triangle| t.a.x == 25.0 && t.a.y == 15.0;
+    f.iter().position(|t| on(t) && near(t)).expect("a facet")
+}
+
+/// The closed-solid proof welds corners up to 1e-4 mm apart. Where that
+/// takes a corner over the plane, the outline is not proved and the refusal
+/// stands. Here the tip of a needle hangs 5e-5 mm over a floor corner, and
+/// the floor about it read as material (186.79 mm2 for 115.48).
+#[test]
+fn a_floor_corner_that_the_weld_lifts_over_the_plane_is_refused() {
+    let f = wide(true);
+    let f = drawn_to(&f, facet_at(&f, LOW), Some(20.0), Point3::new(20.0, 10.0, LOW + 5e-5));
+    let r = slice(&f, LOW + 1e-6);
+    assert!(non_manifold(r.clone()), "{:?}", r.map(|r| r.area()));
+}
+
+/// The mirror: a hollow from below ends 5e-5 mm under a corner of the top
+/// face, and the plate about that corner read as air.
+#[test]
+fn a_top_corner_that_the_weld_drops_under_the_plane_is_refused() {
+    let f = wide(false);
+    let f = drawn_to(&f, facet_at(&f, 0.0), None, Point3::new(20.0, 10.0, HIGH - 5e-5));
+    let r = slice(&f, HIGH - 1e-6);
     assert!(non_manifold(r.clone()), "{:?}", r.map(|r| r.area()));
 }
