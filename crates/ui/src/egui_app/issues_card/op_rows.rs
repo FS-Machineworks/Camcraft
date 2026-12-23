@@ -60,7 +60,7 @@ fn found_row(state: &State, level: Level, word: Word, name: String, e: &Entity, 
 /// The row of one operation with each note of its path in the opened row; an
 /// operation that needs nothing gets a row for its notes alone.
 pub(super) fn operation_row(state: &State, name: &str, e: &Entity) -> Option<IssueRow> {
-    let notes = crate::path_notes::quiet_of(&state.world, e);
+    let (_, notes) = crate::path_notes::of(&state.world, e);
     match state_row(state, name, e) {
         Some(row) => Some(IssueRow { cause: notes.iter().fold(row.cause.clone(), |s, l| format!("{s}\n{l}")), ..row }),
         None => super::entry_lines::notes_row(state, e, name, &notes),
@@ -151,7 +151,7 @@ fn state_row(state: &State, name: &str, e: &Entity) -> Option<IssueRow> {
             let lead = format!("has {} to review.{}", st.warning_count_text(), crate::operation_state::chip_tail(state, e));
             let mut row = found_row(state, Level::Review, st.word, name, e, lead);
             // #8033: the entry notes follow the warnings, one line each.
-            let lines = model::with_toolpath(w, e, |tp| crate::egui_app::approach_page::entry_status_lines(&tp.path.notes)).unwrap_or_default();
+            let (lines, _) = crate::path_notes::of(w, e);
             row.cause = lines.iter().fold(row.cause, |s, l| format!("{s}\n{l}"));
             row
         }

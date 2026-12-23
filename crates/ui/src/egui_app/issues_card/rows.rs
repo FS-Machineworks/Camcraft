@@ -144,6 +144,8 @@ pub(crate) struct Say {
     pub(crate) facts: String,
     /// The post is refused while this row stands.
     pub(crate) stops: bool,
+    /// The row only reports: it stands in the list and does not count.
+    pub(crate) quiet: bool,
     /// The findings grouped by cause, listed in the opened row.
     pub(crate) groups: Arc<Vec<Group>>,
 }
@@ -156,7 +158,7 @@ impl Say {
 
     pub(super) fn state(word: Word, title: String, facts: String) -> Self {
         let stops = matches!(word, Word::Blocked | Word::PostRefused | Word::Failed | Word::Stale);
-        Self { title: Some(title), state: Some(word), facts, stops, groups: Arc::default() }
+        Self { title: Some(title), state: Some(word), facts, stops, quiet: false, groups: Arc::default() }
     }
 }
 
@@ -192,7 +194,7 @@ impl IssueRow {
             _ if self.say.stops => 0,
             Level::Failed | Level::Stale => 1,
             Level::Review => 2,
-            Level::Note => 3,
+            Level::Note => 3 + u8::from(self.say.quiet),
         }
     }
 
