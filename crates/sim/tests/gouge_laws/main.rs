@@ -11,6 +11,7 @@ mod crossing_buckets;
 mod crossing_descent_depth;
 mod crossing_helix_depth;
 mod crossing_helix_margin;
+mod crossing_helix_near_end;
 mod crossing_joint;
 mod crossing_open_centerline;
 mod crossing_retrace;

@@ -4,7 +4,7 @@
 //! not. A rest pass that ramps in air over a track an earlier entry cut
 //! deeper was held for it. Descents that meet at one depth still cross,
 //! and near-parallel pairs keep the whole-band reading. Since #8220 a
-//! descending arc (one chord or several) reads its depth along its span
+//! descending arc (one chord or several) is read by its whole curve
 //! (`crossing_helix_depth`), so it no longer keeps the band.
 //!
 //! Gate map (#7122, #8220): covers camcraft_sim::verify (crossing).

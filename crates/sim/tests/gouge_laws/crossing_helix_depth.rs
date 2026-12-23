@@ -2,11 +2,11 @@
 //! but that pass their XY meeting point at different depths do not cross
 //! at a shared depth, as two straight descents do not (#7122). A
 //! rest-rough 3D Pocket was held for its coarse leg's helices passing
-//! 0.04 to 1.4 mm over its rest leg's. A helix chord reads its depth at
-//! the meeting point's place along its span of the helix. Helices that
-//! meet at one depth still cross, and a coarse chord keeps a margin for
-//! its sagitta, so a true meeting at one depth under the chords is not
-//! read away.
+//! 0.04 to 1.4 mm over its rest leg's. The pair is cleared when the two
+//! whole curves are proven apart in depth wherever they meet in XY.
+//! Helices that meet at one depth still cross, also where a coarse chord
+//! reads the meeting off its true place, so a true meeting at one depth
+//! under the chords is not read away.
 //!
 //! Gate map (#8220): covers camcraft_sim::verify (crossing).
 //!
@@ -96,9 +96,9 @@ fn a_coarse_helix_chord_keeps_a_margin_for_its_sagitta() {
     // middle one runs at y 1.732, 0.245 short of the true meeting point.
     // The leg descends 0.2 per mm and meets the helix at one depth in
     // truth, but at the chords' meeting point it reads 0.046 off the
-    // helix chord, past the 5e-3 tolerance. The sagitta margin keeps the
-    // true crossing.
+    // helix chord, past the 5e-3 tolerance. The law reads the whole
+    // curves, not the chords, so the true crossing stays.
     assert_eq!(pairs_at(helix_and_leg(0.2, 0.0), 0.4), vec![[0, 1]]);
-    // Far apart, the margin does not reach.
+    // Far apart, the proof clears the pair.
     assert_eq!(pairs_at(helix_and_leg(0.2, 0.5), 0.4), Vec::<[usize; 2]>::new());
 }

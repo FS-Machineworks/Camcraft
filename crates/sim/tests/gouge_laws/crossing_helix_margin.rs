@@ -1,15 +1,13 @@
-//! #8220: the margin law (a) keeps where it reads an XY arc chord's depth
-//! at the chords' meeting point. A spiral chord reads its depth at its own
-//! parameter, not at its point's angle about the centre. A radius-ramp
-//! arc (a spiral) lies farther off its chord than a circle does, so its
-//! margin takes the bound `Move::chords` itself chords it by. The reach
-//! is taken over the chords' sine less that of half their joint turn, and
-//! where that is not positive the pair keeps the whole-band rule. Each
-//! part of the margin is pinned at the default chord tolerance: the
-//! sagitta reach over the sine at a shallow angle and near tangent, the
-//! spiral's twice radius ramp and the arc's pi / 2 length factor. The
-//! arc's own sagitta in the margin is slack: no meeting our fuzz found
-//! needs it (#8220 decision record).
+//! #8220: true meetings at one depth that a per-chord depth read of an
+//! XY arc had to keep by a sagitta margin. Each pair meets in truth within
+//! 5e-3 mm of one depth, at the default chord tolerance or a coarse one:
+//! a spiral that bows farther off its chord than a circle, a spiral chord
+//! whose point runs off its angle, a steep spiral's twice radius ramp,
+//! chords that cross no steeper than their turn, a shallow meeting, a
+//! near-tangent meeting, a meeting near an end and a steep helix near
+//! tangent. The law now clears an arc pair only by proving the two whole
+//! curves apart (`crossing_apart`), and every one of these still crosses
+//! (#8220 decision record).
 //!
 //! Gate map (#8220): covers camcraft_sim::verify (crossing).
 //!
