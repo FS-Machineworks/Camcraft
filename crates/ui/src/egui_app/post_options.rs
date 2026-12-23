@@ -5,8 +5,8 @@
 //! document's, and per-operation smoothing (#616) for every mill post. A
 //! pick queues the
 //! undoable `SetPostOptions`; the widget only reads the singleton. The
-//! document's unit (#902) - display and posted program - is one row
-//! shown on both the Stock page and the Post section, queuing `SetUnits`.
+//! document's unit (#902) - display and posted program - is one row,
+//! "Program units", shown on the Post page only, queuing `SetUnits`.
 //! Provenance: our own panel; the choice's meaning is the post's
 //! (assets/posts/fanuc-lathe.cps, assets/posts/tormach-lathe.cps).
 

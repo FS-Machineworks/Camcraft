@@ -1,5 +1,5 @@
 //! #2015: the Stock page states the stock's workpiece material - a
-//! Material group under Shape, and a pick is one undoable
+//! Material group after Size, and a pick is one undoable
 //! `SetStockMaterial` through the shell's queue.
 //! Provenance: our own page law.
 

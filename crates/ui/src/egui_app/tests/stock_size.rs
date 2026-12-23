@@ -50,7 +50,7 @@ fn the_shape_sits_directly_above_the_size_and_material_follows() {
     let (shape, size, material, pos) = (top("Shape"), top("Size"), top("Material"), top("Position and rotation"));
     assert!(shape < size && size < material && material < pos, "Shape, Size, Material, Position: {shape} {size} {material} {pos}");
     assert!(
-        harness.query_by_label("Models: 60.000 x 60.000 x 30.000 mm").is_some_and(|n| n.rect().top() > size),
+        harness.query_by_label("Models: 60.000 x 60.000 x 30.000 mm").is_some_and(|n| n.rect().top() > size && n.rect().top() < material),
         "the models' size sits in the Size group"
     );
 }

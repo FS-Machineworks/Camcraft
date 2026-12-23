@@ -29,6 +29,7 @@ IN = 25.4
 UI_STRINGS = {
     "Open": UI + "panes/table.rs",
     "Model": UI + "panes/table.rs",
+    "Stock": UI + "panes/table.rs",
     "Origin": UI + "panes/table.rs",
     "Tools": UI + "panes/table.rs",
     "Post": UI + "panes/table.rs",
