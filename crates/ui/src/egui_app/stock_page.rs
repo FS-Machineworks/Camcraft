@@ -30,6 +30,8 @@ pub(super) const PROPOSED: &str = "Proposed around the model. Operations generat
 pub(super) const USE_STOCK: &str = "Use this stock";
 /// What the page says while the setup has no stock and no model.
 pub(super) const NO_STOCK: &str = "No stock yet. Import a model and a block is proposed around it, or type a size below to set one.";
+/// The extra length of a lathe's bar at the chuck side.
+pub(super) const CLAMP: &str = "Add to clamp";
 /// The sides of a box fitted by a room on each side, in `fit_sides` order.
 const SIDES: [&str; 6] = ["Add -X", "Add +X", "Add -Y", "Add +Y", "Add bottom", "Add top"];
 
@@ -137,6 +139,7 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
     }
     let around = has_part(state);
     let mut mode = usize::from(state.stock_ui.fixed || !around);
+    let lathe = camcraft_app::part_in_spindle::work_kind(&state.world, setup::active(&state.world).as_deref()) == camcraft_app::machine::Kind::Lathe;
     prop_grid(ui, "stock_size_grid", |ui| {
         if around {
             grid_row(ui, "Size", |ui| combo(ui, "stock_size_mode", &mut mode, &SIZES));
@@ -145,6 +148,7 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
         let mut fields: Vec<(&str, &mut f64)> = match (mode, s.shape) {
             (1, 1) => vec![("Diameter", &mut s.diameter), ("Height", &mut s.height)],
             (1, _) => vec![("Length (X)", &mut s.dx), ("Width (Y)", &mut s.dy), ("Height (Z)", &mut s.dz)],
+            (_, 1) if lathe => vec![("Add all round", &mut s.fit_margin), (CLAMP, &mut s.fit_clamp)],
             (_, 1) => vec![("Add all round", &mut s.fit_margin)],
             _ if s.fit_per_side => SIDES.into_iter().zip(s.fit_sides.iter_mut()).collect(),
             _ => {
@@ -166,6 +170,9 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
             s.edit = Some(if mode == 0 { StockEdit::Fit } else { StockEdit::Pose });
         }
     });
+    if lathe && mode == 0 && state.stock_ui.shape == 1 && state.stock_ui.fit_clamp > 0.0 {
+        ui.label(format!("= {} {} to clamp, at the chuck side", super::stock_info::shown_len(state.stock_ui.fit_clamp, u), u.suffix()));
+    }
     if around && (mode == 1) != state.stock_ui.fixed {
         state.stock_ui.fixed = mode == 1;
         // "Around the model" is the block around the model from here on; the
