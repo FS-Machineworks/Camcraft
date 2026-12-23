@@ -13,7 +13,7 @@ use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machining2d::{PassStart, PocketStrategy};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
-use camcraft_app::operation::planner_choice::{planner_env_override, set_planner_choice};
+use camcraft_app::operation::planner_choice::{Planner, planner_env_override, set_planner_choice};
 use camcraft_app::operation::{self, AreaControls, Containment, DoNotTouch, FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef};
 use camcraft_app::posting::verification_gate;
 use camcraft_app::schema::Location;
@@ -271,7 +271,10 @@ fn v2_pocket_refuses_each_feature_it_does_not_plan_by_name() {
         let (world, mut h) = job(0.0, TOP, edit);
         let e = v2(&world, &mut h).expect_err(want);
         assert!(e.contains("V2 pocket") && e.contains(want), "{want}: {e}");
+        // #8181: no V2 path of it can exist, so its v1 path stays current.
+        assert!(!planned(&world), "{want}: the stamp does not wait for a V2 path");
     }
+    assert!(planned(&job(0.0, TOP, |_| {}).0), "the pocket that V2 plans is stamped by the choice");
     // An island is refused, never cut into.
     let (world, mut h) = job(4.0, TOP, |_| {});
     let e = v2(&world, &mut h).expect_err("an island");
@@ -280,6 +283,12 @@ fn v2_pocket_refuses_each_feature_it_does_not_plan_by_name() {
     let (world, mut h) = job(0.0, TOP + 2.0, |_| {});
     let e = v2(&world, &mut h).expect_err("stock above the top");
     assert!(e.contains("stock above Top of Part"), "{e}");
+}
+
+/// The stamp counts the pocket of `world` as planned by V2 (#8181).
+fn planned(world: &World) -> bool {
+    let e = model::find_by_name(world, OP).expect("op");
+    Planner { env: None, v2: true }.plans_v2(&model::operation_of(world, &e).expect("operation").params)
 }
 
 /// The path of the old planner, after the V2 refusal: it plans the job, so
@@ -368,21 +377,5 @@ fn v2_pocket_refuses_a_dxf_sketch_source_by_name() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// #8181 for the 2D Pocket: a path of one planner is Stale under the other,
-/// so no change of the choice leaves a path of the other planner current.
-#[test]
-fn a_pocket_of_one_planner_reads_stale_under_the_other() {
-    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let status = |w: &World| operation::status_of(w, &model::find_by_name(w, OP).expect("op"));
-    for start_v2 in [false, true] {
-        let (world, mut h) = job(0.0, TOP, |_| {});
-        if start_v2 {
-            v2(&world, &mut h).expect("the V2 path");
-        } else {
-            v1(&world, &mut h);
-        }
-        assert_eq!(status(&world), operation::OpStatus::Ok, "v2 = {start_v2}");
-        set_planner_choice(&world, !start_v2);
-        assert_eq!(status(&world), operation::OpStatus::Stale, "a path of the other planner is not current (v2 = {start_v2})");
-    }
-}
+#[path = "planner_compare_pocket_stamp.rs"]
+mod stamp;

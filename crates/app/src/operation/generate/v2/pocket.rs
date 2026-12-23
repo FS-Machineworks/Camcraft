@@ -6,6 +6,7 @@
 
 use crate::cl::Toolpath;
 use crate::geo2d::Region;
+use crate::links::Links;
 use crate::machining2d::{self, CornerRelief, GenError, PassStart, PocketParams, PocketStrategy, V2_POCKET};
 use crate::operation::OpParams;
 use crate::operation::material::req_z;
@@ -13,15 +14,12 @@ use crate::operation::planner_choice::V2_EXPERIMENTAL;
 
 use super::contour::{Job, common_refusal};
 
-/// The walls and the V2 path of one 2D Pocket job. Each field of the
-/// operation is named here: it is read or refused, never dropped. `region`
-/// gives the walls; it runs after each refusal of the kind, so that no
-/// region control runs for a job that V2 refuses (#7797 review).
-pub(in crate::operation::generate) fn plan_job(
-    params: &OpParams,
-    job: Job,
-    region: impl FnOnce() -> Result<Region, GenError>,
-) -> Result<(Region, Toolpath), GenError> {
+/// The parameters of the operation, with the values that the job resolved
+/// (`d`, `links` and the four `heights`: clearance, retract, top, bottom),
+/// and its options outside [`PocketParams`], as an operation alone gives
+/// them: the values of the job in [`Extras`] are at "not set". Each field
+/// is named here: it is read or refused, never dropped.
+fn of_params(params: &OpParams, d: f64, links: Links, heights: (f64, Option<f64>, f64, f64)) -> Result<(PocketParams, Extras<'_>), GenError> {
     let OpParams::Pocket {
         floor_stock,
         stepover,
@@ -50,18 +48,17 @@ pub(in crate::operation::generate) fn plan_job(
     else {
         return Err(GenError::Invalid("the V2 2D Pocket planner was called for a different operation kind".to_string()));
     };
-    if *strategy == PocketStrategy::Adaptive {
-        return Err(GenError::Invalid(crate::operation::POCKET_ADAPTIVE_RETIRED.into()));
-    }
+    let (clearance_z, retract_z, top_z, bottom_z) = heights;
+    let stock_top = links.approach.stock_top;
     let pp = PocketParams {
-        links: job.links,
-        tool_diameter: job.d,
+        links,
+        tool_diameter: d,
         stepover: *stepover,
         stock_to_leave: *stock_to_leave,
-        clearance_z: job.hl.clearance,
-        retract_z: job.hl.retract,
-        top_z: req_z(job.hl.top, "Top of Part Z")?,
-        bottom_z: req_z(job.hl.bottom, "Bottom of Part Z")?,
+        clearance_z,
+        retract_z,
+        top_z,
+        bottom_z,
         stepdown: *stepdown,
         feed: *feed,
         plunge_feed: *plunge_feed,
@@ -75,17 +72,52 @@ pub(in crate::operation::generate) fn plan_job(
     };
     let extras = Extras {
         floor_stock: *floor_stock,
-        tilted: tilt.is_some() || job.framed,
+        tilted: tilt.is_some(),
+        yawed: false,
+        sketch: false,
+        boundary: false,
+        avoid: false,
+        flat_end_mill: true,
+        rest: rest.is_some(),
+        pass_start: *pass_start,
+        picks: *picks != Default::default(),
+        corner_relief,
+        stock_top,
+    };
+    Ok((pp, extras))
+}
+
+/// True when V2 refuses no setting of this 2D Pocket by itself (#7786), so
+/// a V2 path of it can exist: the stamp (#8181) reads it. A refused setting
+/// keeps the v1 path current under V2, as for a kind that V2 does not plan.
+pub(in crate::operation) fn settings_planned(params: &OpParams) -> bool {
+    let OpParams::Pocket { mut links, .. } = *params else { return false };
+    links.approach.stock_top = None; // a value of the job, not a setting
+    of_params(params, 1.0, links, (0.0, None, 0.0, 0.0))
+        .is_ok_and(|(p, e)| check(&p, &e).is_ok() && machining2d::pocket_v2_settings(&p, e.corner_relief))
+}
+
+/// The walls and the V2 path of one 2D Pocket job. `region` gives the
+/// walls; it runs after each refusal of the kind, so that no region control
+/// runs for a job that V2 refuses (#7797 review).
+pub(in crate::operation::generate) fn plan_job(
+    params: &OpParams,
+    job: Job,
+    region: impl FnOnce() -> Result<Region, GenError>,
+) -> Result<(Region, Toolpath), GenError> {
+    if matches!(params, OpParams::Pocket { strategy: PocketStrategy::Adaptive, .. }) {
+        return Err(GenError::Invalid(crate::operation::POCKET_ADAPTIVE_RETIRED.into()));
+    }
+    let heights = (job.hl.clearance, job.hl.retract, req_z(job.hl.top, "Top of Part Z")?, req_z(job.hl.bottom, "Bottom of Part Z")?);
+    let (pp, own) = of_params(params, job.d, job.links, heights)?;
+    let extras = Extras {
+        tilted: own.tilted || job.framed,
         yawed: job.yaw.is_some(),
         sketch: job.sketch,
         boundary: job.boundary,
         avoid: job.avoid,
         flat_end_mill: job.flat_end_mill,
-        rest: rest.is_some(),
-        pass_start: *pass_start,
-        picks: *picks != Default::default(),
-        corner_relief,
-        stock_top: job.links.approach.stock_top,
+        ..own
     };
     check(&pp, &extras)?;
     let walls = region()?;

@@ -8,7 +8,7 @@
 use camcraft_motion::pathkernel::PlannerEngine;
 
 pub(super) mod contour;
-pub(super) mod pocket;
+pub(in crate::operation) mod pocket;
 
 use super::run_job::pocket_reach;
 use super::*;

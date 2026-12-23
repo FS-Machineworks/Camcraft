@@ -25,7 +25,7 @@ mod run_job;
 mod shank; // the 400-line law: the tool-above-the-ball builder
 mod flow_lead; // #6762 1b: the lead with a stepdown or a leave, refused
 use shank::shank_of;
-mod v2;
+pub(super) mod v2;
 mod leave;
 pub(crate) use leave::stock_to_leave_of;
 pub use run_job::run_job;

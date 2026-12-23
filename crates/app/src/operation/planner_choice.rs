@@ -88,12 +88,17 @@ impl Planner {
         effective_engine(self.env, self.v2)
     }
 
-    /// The V2 planner plans `kind` on this planner (#8181): the engine is
-    /// V2 and `kind` is in [`V2_PLANNED`]. The stamp digests it, so a path
+    /// The V2 planner plans `params` on this planner (#8181): the engine is
+    /// V2, the kind is in [`V2_PLANNED`], and V2 does not refuse a setting
+    /// of a 2D Pocket by itself (#7786): the V2 Contour needs a roughing with
+    /// stock to leave, which only v1 plans. The stamp digests it, so a path
     /// of the other planner reads Stale after a change of the choice.
     #[must_use]
-    pub fn plans_v2(self, kind: OpType) -> bool {
-        self.engine() == PlannerEngine::New && V2_PLANNED.contains(&kind)
+    pub fn plans_v2(self, params: &super::OpParams) -> bool {
+        let kind = params.kind();
+        self.engine() == PlannerEngine::New
+            && V2_PLANNED.contains(&kind)
+            && (kind != OpType::Pocket || super::generate::v2::pocket::settings_planned(params))
     }
 
     /// The named refusal of `kind` under this planner. It names what

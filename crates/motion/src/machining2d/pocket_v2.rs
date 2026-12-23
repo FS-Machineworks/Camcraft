@@ -106,6 +106,13 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
     supported_links(links).map_err(refuse)
 }
 
+/// True when no setting of `p` alone is refused: the checks of [`supported`]
+/// and the strategies with no recipe. The heights and the tool do not count.
+#[must_use]
+pub fn pocket_v2_settings(p: &PocketParams, corner_relief: &CornerRelief) -> bool {
+    !matches!(p.strategy, PocketStrategy::Zigzag | PocketStrategy::Adaptive) && supported(p, corner_relief).is_ok()
+}
+
 /// The rings recipe of the strategy, or the refusal of the rows.
 fn kind_of(p: &PocketParams, walls: &Region) -> Result<PocketKind, GenError> {
     let rows = || refuse("does not plan Zigzag rows yet: they have no finish lap");

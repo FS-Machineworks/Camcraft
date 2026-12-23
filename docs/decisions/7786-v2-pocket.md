@@ -106,12 +106,17 @@ picks, pass start, blends), #7795 (conventional, rest, corner relief), #7796
 (tilt, WCS, links, sources, Boundary, tool kinds).
 
 **The planner stamp (#8181).** `OpType::Pocket` is in `V2_PLANNED` and has
-its V2 arm, as `8181-planner-stamp.md` says. A 2D Pocket of one planner is
-Stale under the other. This is so for a pocket that V2 then refuses by name
-too (stock to leave, for example): its v1 path is current again when
-DEBUGGING V2 PATHS is off, as for a 2D Contour that V2 refuses. Dropped: a
-stamp that asks V2 first if it can plan this pocket, because the stamp is
-read live and a plan is slow.
+its V2 arm. The stamp digests the choice only for a 2D Pocket that V2 does
+not refuse by a setting of the operation (`settings_planned`, over the same
+checks as the plan). Cause: the V2 Contour needs a roughing ahead of it, a
+2D Pocket with stock to leave, and V2 refuses that pocket. With a stamp by
+kind alone the v1 roughing was Stale under V2 with no way to make it
+current, so no job with a V2 Contour could be simulated (six tests were
+red). This is point 3 of `8181-planner-stamp.md`: no Stale mark where V2 can
+never replace the path. A pocket that V2 refuses for the job and not for a
+setting (an island, Boundary, a rotated WCS, stock above the top) is Stale
+under V2, and current again when the choice is off. Dropped: a stamp by kind
+alone; a stamp that plans first (the stamp is read live, a plan is slow).
 
 **Cost to change later.** Low: one adapter module, one app module, one arm.
 
