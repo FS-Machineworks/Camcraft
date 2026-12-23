@@ -107,6 +107,7 @@ pub mod op_time;
 mod op_time_memo;
 pub mod program_time;
 pub mod pick;
+pub use camcraft_post::data_dir;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;
