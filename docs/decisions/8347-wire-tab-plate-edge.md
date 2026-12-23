@@ -29,9 +29,10 @@ halves past the cut keeps both halves as plate.
 **Limits (not judged).**
 - *The holding ligament's width.* Steel just past the kerf's reach counts
   as plate, however thin. On the issue's numbers (punch side at Y-10, kerf
-  to Y-10.33) a plate edge at 0.35 mm leaves a 0.02 mm strip that holds the
-  punch by this law and posts; the spark gap alone would erode it on the
-  machine. A minimum strip width is a follow-up.
+  to Y-10.33), a plate edge at 0.35 mm leaves a 0.02 mm strip. The strip
+  lies past the hull, so it holds the punch and the program posts. The
+  spark gap alone would erode it on the machine. A minimum strip width is a
+  follow-up.
 - *Clamping inside the hull.* Steel the cut leaves wholly inside the hull
   of the kerf is never plate, even if it is clamped there. Such a cut is
   refused (fails safe).
