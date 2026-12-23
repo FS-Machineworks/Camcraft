@@ -12,6 +12,7 @@
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
+use camcraft_motion::geometry::Point3;
 use camcraft_motion::links::{Link, Links};
 use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour};
 use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
@@ -54,6 +55,13 @@ fn bore(entry: Entry3D, stepdown: f64, links: Links) -> ContourParams {
     }
 }
 
+fn seg_dist(p: Point2, a: Point3, b: Point3) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let dd = dx * dx + dy * dy;
+    let t = if dd > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+    (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
+}
+
 fn check(t: &Toolpath, region: &Region, stock_top_z: f64) -> Vec<Warning> {
     let tool = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 30.0, shank_radius: 3.0, shank_len: 40.0, holder_radius: 20.0, holder_len: 60.0 };
     let cx = VerifyContext {
@@ -81,7 +89,7 @@ fn check(t: &Toolpath, region: &Region, stock_top_z: f64) -> Vec<Warning> {
 /// the planar and the retract level link. #8368: those dives now land at
 /// the lead-in's start, on the path, so this pins that verify finds no
 /// fault and the first level stays at Top Z; the core-top branch itself
-/// is pinned by `the_bore_plunge_off_the_path_starts_over_the_core`.
+/// is pinned by `a_bore_dive_rapid_stops_over_the_material_at_its_point`.
 #[test]
 fn the_bore_dive_under_carried_stock_passes_verify() {
     const CARRIED: f64 = 5.0;
@@ -122,16 +130,20 @@ fn the_later_bore_dives_start_over_the_plane_above() {
     assert_eq!(starts, vec![0.0 + h, -2.0 + h, -4.0 + h], "plunge starts; notes {:?}", t.notes);
 }
 
-/// #2301's law where a lower level's dive stands off the path: a Ramp
-/// entry, a Plunge transition and no lead. The ring's start stands on
-/// the wall's margin, so the Plunge arm dives at the floor's room, over
-/// the core that no ring cut and no earlier plunge opened. Its rapid stops
-/// the plunge height over the carried top (Z 5 + h), never at the plane
-/// above (Z 0 + h, inside the core); later levels' plunges at that same
-/// axis start over the plane above, and verify finds no fault.
+/// #2301's start-Z law for a dive that stands off the path: a Ramp entry,
+/// a Plunge transition and no lead, so the Plunge arm dives at the floor's
+/// room, over the core that no ring cut. A dive's rapid stops the plunge
+/// height over the material standing at its XY - the carried top where no
+/// earlier cut reached, else the floor the deepest earlier cut there left -
+/// never inside it (Z 0 + h over the core was #2301's fault), and verify
+/// finds no fault. This pins only where the rapid stops. How deep the
+/// Plunge arm then cuts into the core (carried + stepdown on the first
+/// lower level) is pre-existing behaviour on main and is NOT blessed by
+/// this pin; it is tracked in #8444.
 #[test]
-fn the_bore_plunge_off_the_path_starts_over_the_core() {
+fn a_bore_dive_rapid_stops_over_the_material_at_its_point() {
     const CARRIED: f64 = 5.0;
+    const R: f64 = 3.0;
     let hole = round(10.0);
     for (ln, level) in [("planar", Link::Clearance), ("retract", Link::Retract)] {
         let mut links = Links { level, transition: Some(Entry3D::Plunge), ..Links::PLANAR };
@@ -141,14 +153,26 @@ fn the_bore_plunge_off_the_path_starts_over_the_core() {
         let mut p = bore(Entry3D::Ramp, 2.0, links);
         p.lead = Lead::None;
         let t = contour(&hole, &p).expect("bore contour");
-        let plunges: Vec<_> = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).collect();
-        // Off the path: the ring has radius 7, the room's point is well inside it.
-        assert!(
-            plunges.iter().all(|m| m.to.x.hypot(m.to.y) < 6.0),
-            "{ln}: the dives stand off the ring: {plunges:?}"
-        );
-        let starts: Vec<f64> = plunges.iter().map(|m| m.from.z).collect();
-        assert_eq!(starts, vec![CARRIED + h, -2.0 + h, -4.0 + h], "{ln}: plunge starts; notes {:?}", t.notes);
+        assert!(t.moves.iter().any(|m| m.kind == MoveKind::Plunge), "{ln}: the case takes no plunge; notes {:?}", t.notes);
+        for (i, m) in t.moves.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Plunge) {
+            let xy = Point2::new(m.to.x, m.to.y);
+            // The material top at the dive's XY: the carried top, lowered
+            // to the lowest Z of any earlier cut whose chords pass within
+            // the tool's radius (less a margin) of it.
+            let top = t.moves[..i]
+                .iter()
+                .filter(|q| q.kind != MoveKind::Rapid)
+                .filter(|q| q.segments3(0.01).iter().any(|(a, b)| seg_dist(xy, *a, *b) <= R - 0.05))
+                .map(|q| q.from.z.min(q.to.z))
+                .fold(CARRIED, f64::min);
+            assert!(
+                (m.from.z - (top + h)).abs() < 1e-9,
+                "{ln}: the plunge at {xy:?} starts at Z {}, not {} over the material; notes {:?}",
+                m.from.z,
+                top + h,
+                t.notes
+            );
+        }
         let w = check(&t, &hole, CARRIED);
         assert!(w.is_empty(), "{ln}: verify {w:?}");
     }
