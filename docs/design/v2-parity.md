@@ -123,7 +123,7 @@ that it plans.
 | Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
 |---|---|---|---|---|---|
 | `floor_stock` | yes | refused by name | 0 only | app v2/contour.rs:145, app v2/pocket.rs:122-124 | #7793 |
-| `stepover` | yes | planned | the ring step of the Offset rings and the Waterline | `planner_compare_pocket::v2_pocket_of_a_round_pocket_neither_gouges_nor_leaves_stock` | #7786 |
+| `stepover` | yes | planned | the ring step of the Waterline, and of Auto that resolves to it; Offset rings step by `optimal_load` | `planner_compare_pocket::v2_pocket_of_a_round_pocket_neither_gouges_nor_leaves_stock` | #7786 |
 | `stock_to_leave` | yes | refused by name | 0 only | motion pocket_v2.rs:91-93 | #7793 |
 | `clearance_z` | yes | planned | the rapid plane, and the air above each level for the helix | motion pocket_v2.rs:240-245, 276 | #7786 |
 | `retract_z` | yes | ignored | V2 makes no retract hop between passes: each link stays where it is proved | motion pocket_v2.rs:79-80 | #7792 |
@@ -137,7 +137,7 @@ that it plans.
 | `entry` | yes | partly planned | Helix; Plunge and Ramp are refused | motion pocket_v2.rs:94-96 | #7794 |
 | `helix_radius` | yes | planned | the radius of the helix entry | motion pocket_v2.rs:237 | #7794 |
 | `links` | yes | partly planned | the ramp angle of the helix, the Clearance and Auto level link, the Clearance and Retract pass link; cutter compensation, a level transition, the retract-plane and keep-down links, a helix pitch and each Lead in / Lead out approach setting that is not its default are refused | motion pocket_v2.rs:103-106, motion v2_links.rs:15-40, `planner_compare_pocket::v2_pocket_refuses_each_feature_it_does_not_plan_by_name` | #7792, #7796 |
-| `optimal_load` | yes | ignored | read only with the Adaptive strategy, which is refused | motion pocket_v2.rs:83, 116 | #7786 |
+| `optimal_load` | yes | planned | the ring step of the Offset rings (`PocketStrategy::steps_by_load`) | motion pocket_v2.rs:255 | #7786 |
 | `blend_turns` | yes | refused by name | off only | motion pocket_v2.rs:97-99 | #7794 |
 | `blend_radius` | yes | ignored | read only with blends, which are refused | motion pocket_v2.rs:85, 97-99 | #7794 |
 | `rest` | yes | refused by name | none only | app v2/pocket.rs:125-127 | #7795 |
