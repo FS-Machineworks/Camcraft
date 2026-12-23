@@ -161,3 +161,9 @@ fn a_look_does_not_answer_a_gap_that_the_document_knows() {
     assert!(found.len() == 1 && !found[0].by_eye(), "{found:?}");
     assert!(ConfirmHang::new(&world, &plate).is_ok(), "the word for the height is another one");
 }
+
+#[test]
+fn the_word_of_one_setup_is_not_the_word_of_another() {
+    let word = |setup: &str| camcraft_app::seat_check::Hang { setup: setup.into(), at: vec![1.0, 2.0] };
+    assert!(word("Setup1").stands_for(&word("Setup1")) && !word("Setup1").stands_for(&word("Setup2")));
+}
