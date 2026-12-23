@@ -25,12 +25,20 @@ ring arc side on each arc's run). #7288 changed the arc fit that both the
 Pocket Waterline and the Offset2D routes share (`ring_fit` in
 `crates/motion/src/machining2d/pocket_emit.rs`), so the recorded goldens
 no longer matched the output of `main`. The new output is proved correct
-and safe before it is recorded: every arc of the new output has a radius
-inside the cutter range (0 unproved of 2124 checked), the files' own notes
-report 0 arcs that could not be proved inside the cutter-centre area, and
-the verifier diagnostics grew (ShankHit warnings 27 to 51 inside, 26 to 48
-auto). The two re-records agree byte-for-byte on all five Pocket cases,
-including the unpaired `waterline_inside` (git blobs of the two platforms
+and safe before it is recorded. Every arc of the new output has a radius
+inside the cutter range (0 unproved of 2124 checked); that check says
+nothing about the wall. The files' own note "0 could not be proved inside
+the cutter-centre area" is NOT a proof for the Waterline and Offset rings:
+those strategies fit through `ring_fit`, which tests no arc against the
+area (`crates/motion/src/machining2d/pocket_emit.rs:104-111`; only the
+Adaptive route calls `fit_proved`, where `ProofTally.refused` counts,
+`crates/motion/src/machining2d/arc_proof.rs:83-92`), so that count is 0 by
+construction. The wall was measured instead (review of #8300): the farthest
+arc exit from the cutter-centre area is 0.0048 mm with the new fit and
+0.0057 mm with the old fit, both below the 0.01 mm gouge allowance, so
+the new output is not worse. The verifier diagnostics also grew (ShankHit
+warnings 27 to 51 inside, 26 to 48 auto). The two re-records agree byte-for-byte on all five Pocket
+cases, including the unpaired `waterline_inside` (git blobs of the two platforms
 match), which proves the #5356 pairing has no user at the current `main`.
 The full proof is the finding comment on #7918.
 
