@@ -139,3 +139,26 @@ fn the_shared_post_keeps_the_findings_with_a_named_post_and_with_options() {
     }
     assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 0, "a refused post writes nothing");
 }
+
+/// #6896: the named script writes the program on both writers, and not the
+/// script of the document.
+#[test]
+fn the_shared_post_writes_with_the_named_script_on_both_writers() {
+    use camcraft_app::post_run::{run_post, PostTarget, PostedFiles};
+    let (world, _) = two_contours("union-named", LINEAR_CPS);
+    let named = (posting::document_post_of(&world), LINEAR_CPS.replace("LIN", "NAMED"));
+    let dir = tempfile::tempdir().expect("temp dir");
+    let nc = dir.path().join("prog.nc");
+    for target in [PostTarget::Mounts(&nc), PostTarget::PerOp { dir: dir.path(), program: "each" }] {
+        for (script, word) in [(None, "LIN"), (Some(&named), "NAMED")] {
+            let programs: Vec<String> = match run_post(&world, target, script, None).expect("the program goes out").files {
+                PostedFiles::PerOp(files) => files.into_iter().map(|f| f.posted.program).collect(),
+                PostedFiles::Mounts(files) => files.into_iter().map(|f| f.posted.program).collect(),
+            };
+            assert!(!programs.is_empty(), "{target:?} wrote a file");
+            for program in programs {
+                assert!(program.contains(word), "{target:?}: {word} is not in {program}");
+            }
+        }
+    }
+}
