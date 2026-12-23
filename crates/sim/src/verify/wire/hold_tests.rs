@@ -226,3 +226,24 @@ fn a_tab_on_either_half_of_a_split_plate_holds() {
     let main = [(-P, 0.0), (-P, P), (-1.0, P), (-P, P), (-P, -P), (P, -P), (P, P), (1.0, P)];
     assert_loose(&tabbed_punch((-8.0, 0.0), &main, &[(-1.0, P)], &square(5.0), &strip), "tab on the top sliver");
 }
+
+/// #8347 (pre-review N1): a tab on the left of a plate whose left edge is
+/// at X-5.45 and whose top and bottom edges run inside the kerf band. The
+/// punch is held through its tab, but the kerf and the plate edges cut a
+/// thin strip off the plate beside it: that strip drops loose. The finding
+/// names a loose scrap piece and still refuses; with the plate edges at
+/// Y5.1 the punch itself is freed, and the finding says the tabs do not
+/// hold it.
+#[test]
+fn a_loose_scrap_piece_is_named_as_scrap() {
+    let main = [(-P, 3.0), (-P, 1.0), (-P, 3.0), (-P, P), (P, P), (P, -P), (-P, -P), (-P, -1.0)];
+    let run = |half: f64| tabbed_punch((-8.0, 3.0), &main, &[(-P, 1.0)], &square(5.0), &rect(-5.45, -half, 20.0, half));
+    let v = run(5.2);
+    let f = v.findings.iter().find(|f| matches!(f, WireFinding::TabsDoNotHold { scrap: true, .. })).expect("scrap finding");
+    assert!(!v.held, "{v:?}");
+    let t = f.describe();
+    assert!(t.contains("loose scrap piece") && !t.contains("the tabs do not hold it"), "{t}");
+    let v = run(5.1);
+    let f = v.findings.iter().find(|f| matches!(f, WireFinding::TabsDoNotHold { scrap: false, .. })).expect("punch finding");
+    assert!(f.describe().contains("the tabs do not hold it"), "{}", f.describe());
+}

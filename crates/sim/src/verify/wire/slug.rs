@@ -104,6 +104,8 @@ struct Scan {
     first: Vec<Slug>,
     flag: Option<WireFinding>,
     any: Option<(f64, Point2)>,
+    /// Some freed piece, at any height, holds the product.
+    any_product: bool,
 }
 
 /// `whole` is `None` to judge `wire` alone: a piece is freed when it
@@ -143,7 +145,7 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], o
         };
         Ok((kerf, hold))
     };
-    let mut out = Scan { first: Vec::new(), flag: None, any: None };
+    let mut out = Scan { first: Vec::new(), flag: None, any: None, any_product: false };
     let mut reported = false;
     for s in &job.sections {
         let material = match &s.stock {
@@ -167,6 +169,7 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], o
             out.first.clone_from(&freed);
             reported = true;
         }
+        out.any_product |= freed.iter().any(|f| f.product_area > SLUG_AREA_TOL);
         if out.any.is_none() {
             out.any = freed.first().map(|f| (s.z, f.at));
         }
@@ -208,7 +211,7 @@ pub(super) fn judge(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bo
             Err(f) => return v.findings.push(f),
             Ok(s) => {
                 if let Some((z, at)) = s.any {
-                    return v.findings.push(WireFinding::TabsDoNotHold { z, at });
+                    return v.findings.push(WireFinding::TabsDoNotHold { z, at, scrap: job.side == CutSide::Punch && !s.any_product });
                 }
             }
         }

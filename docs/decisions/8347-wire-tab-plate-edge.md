@@ -36,10 +36,24 @@ halves past the cut keeps both halves as plate.
 - *Clamping inside the hull.* Steel the cut leaves wholly inside the hull
   of the kerf is never plate, even if it is clamped there. Such a cut is
   refused (fails safe).
-- *A rim that bulges past the kerf.* A round plate whose rim passes through
-  the kerf at both ends of a side and bulges past it in between leaves a
-  loose bulge that reaches past the hull, so it counts as plate and a tab on
-  it holds. It needs a rim within one kerf width of the punch's corners.
+- *Every piece past the hull is assumed clamped.* The law cannot see the
+  clamps. Any piece of steel that reaches past the hull of the kerf by
+  more than the area tolerance counts as plate, whatever its size and
+  whether or not anything holds it. Known misses it leaves, each a loose
+  piece that reads as clamped, and each also passed by main:
+  - a near-net rectangular blank whose edge strip the kerf and the
+    lead-in cut off at both ends (a strip 0.2 to 0.6 mm wide beside the
+    punch, the blank's other edges inside the kerf band);
+  - a large round blank's rim bulge: a rim that passes through the kerf at
+    both ends of a side and bulges past it in between (it needs a rim
+    within about one kerf width of the punch's corners);
+  - thin strips that the kerf cuts off at both ends.
+  A tab on such a piece reads as held and the program posts.
+- On a punch cut, a freed piece that holds none of the product is worded as a loose scrap
+  piece, not "the tabs do not hold it": the product is held, but the
+  scrap drops loose. A die cut keeps the one wording: its freed slug holds
+  none of the part either, so scrap cannot be told from the slug. The post is
+  refused all the same (fails safe).
 - The cut-off's later moves change the verdict only through the hull. A
   generated cut-off crosses the tab inside the main cut's hull, so the law
   reads the same with the main cut's kerf alone.
@@ -54,6 +68,7 @@ is plate (the first version of this fix): misses the notch plug.
 `crates/sim/src/verify/wire/slug.rs`); the pins are
 `a_tab_on_a_sliver_cut_off_from_the_plate_holds_nothing`,
 `a_tab_on_a_plug_left_in_a_dent_holds_nothing` and
-`a_tab_on_either_half_of_a_split_plate_holds` (sim), and
+`a_tab_on_either_half_of_a_split_plate_holds` and
+`a_loose_scrap_piece_is_named_as_scrap` (sim), and
 `a_tab_whose_kerf_runs_off_the_plate_edge_refuses_the_post` and
 `a_tab_on_a_plug_left_in_a_notch_refuses_the_post` (app).
