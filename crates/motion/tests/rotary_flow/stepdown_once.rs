@@ -31,11 +31,11 @@ use crate::stepdown_groove::{grooved, BLANK_R as GROOVE_BLANK_R, R as GROOVE_R};
 
 /// A hex bar: the open 6-sided prism of corner radius 10 (flats 8.66
 /// off the axis) about world Z.
-const HEX_R: f64 = 10.0;
+pub(crate) const HEX_R: f64 = 10.0;
 
 /// A closed loop round the hex bar at axial station `v`: each side cut
 /// into `per` equal steps, the corners on the model's corner lines.
-fn hex_loop(v: f64, per: usize) -> Vec<Point3> {
+pub(crate) fn hex_loop(v: f64, per: usize) -> Vec<Point3> {
     let corner = |k: usize| gp(HEX_R, TAU * (k % 6) as f64 / 6.0, v);
     let mut out = Vec::with_capacity(6 * per + 1);
     for k in 0..6 {
@@ -105,7 +105,12 @@ fn the_stepdown_program_keeps_the_per_level_plan_shape() {
         let q = params(&t, Some(c.stepover));
         let path = rotary_flow_ladder(&c.chains, &c.part, Some(&c.blank), &stated_axis(), &q, &quiet(), c.leave, &ladder())
             .unwrap_or_else(|e| panic!("{name}: the ladder plans: {e:?}"));
-        let got = (path.moves.len(), path.notes.len());
+        // #7574: an open blank mesh (these fixtures' are) adds one note
+        // (its air is read against the enclosing cylinder, as before); the
+        // moves are the same.
+        let fallback = path.notes.iter().filter(|n| n.contains("the stock is not a closed mesh")).count();
+        assert!(fallback <= 1, "{name}: {:?}", path.notes);
+        let got = (path.moves.len(), path.notes.len() - fallback);
         assert_eq!(got, (moves, notes), "{name}: the program moved off the per-level plan ({got:?}): {:?}", path.notes);
     }
 }

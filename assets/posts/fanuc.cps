@@ -20,6 +20,7 @@ axisInversion = true; // verified on the engine's mirrored stream for an inverte
 probeAxisInversion = true; // probing blocks verified on the mirrored stream (#392): macro interpreter on a simulated inverted machine
 workOffsetIndex = true; // reads PARAM WorkOffset as the 1-based offset number (#931)
 workOffsetMax = 6;      // G54..G59; G54.1 P extended offsets are an option not verified here (#931)
+tapChipBreak = true; // #3482: writes a tap's peck as Q on G84 after M29 S (peck rigid tapping, B-64604EN-2); without the rigidTapM29 option the peck is refused by name
 millSpindleReverse = true; // reads PARAM MillSpindle (#988): M4 for a left-hand-cut mill; the engine refuses a reverse mill spindle for a post without it
 fineBoring = true;         // #2886: writes G76 with Q only along the machine's stated spindle.fine_bore_shift (the direction parameter No. 5101 sets); any other shift is refused
 wcsRotation = true;        // #760: writes G68 X0. Y0. R / G69 in Control mode from PARAM WcsYaw & WcsRotationMode
@@ -67,6 +68,22 @@ declaredOptions = {
   // #2603: per-operation AI contour control, as a 31i-A5 owner writes it.
   aiContourControl: { type: "boolean", title: "AI contour control (G05.1)", group: "Smoothing", description: "Write G05.1 Q1 R<level> at each operation start and G05.1 Q0 at its end - needs the control's AI contour control option", default: false },
   aiContourLevel: { type: "integer", title: "AI contour control level", group: "Smoothing", description: "The R word of G05.1 Q1 (machining condition level 1-10)", min: 1, max: 10, default: 5 },
+  // #7522: a control that takes the length and radius of the mounted tool
+  // (the examples of the Milling Machine Simulator 2 five-axis mill show
+  // G43, G43.4 and G41/G42 with no H or D word).
+  toolOffsetWords: {
+    type: "enum",
+    title: "Tool offset words",
+    group: "Behavior",
+    description: "Register: G43/G43.4 H and G41/G42 D name the tool's offset register. Mounted tool: no H or D word - the control uses the length and radius of the mounted tool, and wear compensation is refused",
+    choices: [
+      { id: "register", title: "H and D registers (tool number)" },
+      { id: "mounted", title: "Mounted tool (no H or D word)" },
+    ],
+    default: "register",
+  },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
 };
 
 // #1388: optional explanations; conservative house budgets, not control maxima.
@@ -376,6 +393,11 @@ function reversedLoneXRotary() {  // the rotary's name, else ""
   if (!(n2 > 0) || d[0] * d[0] < 0.998 * n2 || d[0] > 0) return "";
   return String(rs[0].name || "A").toUpperCase();
 }
+// #7522: toolOffsetWords "mounted" - the control takes the length and the
+// radius of the tool in the spindle, so G43 / G43.4 carry no H and G41 /
+// G42 no D. "register" (the default) keeps H and D = the tool number.
+function mountedOffsets() { return optStr("toolOffsetWords", "register") === "mounted"; }
+function hWord() { return mountedOffsets() ? "" : "H" + pad2(tNo); }
 function tilt(p, cutting) {  // words to append, [] if none, null if refused
   if (!has(p.A)) return [];
   if (typeof machine === "undefined" || machine.rtcp !== true) {
@@ -416,7 +438,7 @@ function tilt(p, cutting) {  // words to append, [] if none, null if refused
     // G05.1 Q0 first, then Q1 again so the leaned cut keeps AICC.
     var aicc = smoothActive;   // only aiccOn() sets it
     if (aicc) aiccOff();
-    block(["G43.4", "H" + pad2(tNo)]);
+    block(["G43.4", hWord()]);
     if (aicc) aiccOn();
     tcpmOn = true;
     g43Z = null;               // #6320: a new frame - the traverse states its height in it
@@ -452,8 +474,14 @@ function onRadiusCompensation(side) {
     return;
   }
   if (inCycle) { msg("cutter compensation inside a canned-cycle group"); return; }
+  // #7522: the mounted tool's radius is the whole radius, so a register
+  // that must hold only the wear delta has no place to go.
+  if (mountedOffsets() && properties.CompensationType === "wear") {
+    msg("wear compensation with toolOffsetWords 'mounted' - the control applies the mounted tool's full radius to the cutter-centre path; use control compensation or none");
+    return;
+  }
   compG = (s === "left") ? "G41" : "G42";
-  compD = "D" + pad2(tNo);
+  compD = mountedOffsets() ? "" : "D" + pad2(tNo);
   compOn = true;
   if (properties.CompensationType === "wear" && !wearNoted) {
     block(["(WEAR COMP - " + compD + " HOLDS THE WEAR DELTA ONLY, NOT THE TOOL RADIUS)"]);
@@ -714,6 +742,7 @@ function onOpen() {
   writeHeaderExtras();
   invertedNotes();
   unitBlock();
+  writeStartProgramLines();
 }
 
 // #931: PARAM WorkOffset arrives as the 1-based offset number (the engine
@@ -1142,7 +1171,7 @@ function lengthOffsetOn() {
     msg(coolantWho() + "tool change with no clearance height stated (no ClearancePlane or RetractPlane) - the post will not turn the length offset on (G43 H" + pad2(tNo) + ") without a Z word");
     return;
   }
-  block(["G00", "G43", "H" + pad2(tNo), wo("Z", c, orgZ)]);
+  block(["G00", "G43", hWord(), wo("Z", c, orgZ)]);
   g43Z = c;                  // after the block: spendG43 must not see its own Z
 }
 // Any later block that moves (a motion code, an incremental or machine
@@ -1509,6 +1538,24 @@ function onCycle() {
     return;
   }
   if (g === "G84" && !tapPitchHolds(Number(p.FeedRate))) return;
+  // #3482: Q on G84 is a peck only in rigid mode (B-64604EN-2, rigid
+  // tapping, peck rigid tapping cycle: the tap backs out between cuts in
+  // step with the spindle). This post states rigid mode only with M29 S,
+  // so without that option the peck is refused by name, never dropped
+  // and never written for a control mode that the program does not state.
+  var tapPeck = g === "G84" && has(p.Q) && p.Q > 0;
+  if (tapPeck && !optBool("rigidTapM29", false)) {
+    msg("canned cycle G84 (tap) with a chip-break peck" + (coolantOp ? " in operation " + coolantOp : "") +
+      " - refused: Q on G84 is a peck only in rigid mode, and this post states rigid mode only with its option rigidTapM29 (M29 S before G84); turn the option on, or choose the plain tap cycle");
+    return;
+  }
+  // Q0 means "no peck" to the control: a peck that rounds to zero at the
+  // output step would tap plain, so it is refused by name.
+  if (tapPeck && !(Number(fn(p.Q)) > 0)) {
+    msg("canned cycle G84 (tap) chip-break peck " + p.Q + " mm" + (coolantOp ? " in operation " + coolantOp : "") +
+      " posts as Q0. - refused: the control reads Q0 as no peck and would tap the hole in one cut");
+    return;
+  }
   if (!xyFirst(p.X, p.Y, p.R, false)) return;  // #1633: refused - the move is not written
   cycleSeat(p);
   aiccOff();                 // #2603: no canned cycle under AI contour control
@@ -1527,7 +1574,7 @@ function onCycle() {
     if (g === "G84" && optBool("rigidTapM29", false)) block(["M29", "S" + ni(sRpm)]);
     // Q is an increment (peck depth), not a position: no origin shift.
     var words = [g, wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), wo("R", p.R, orgZ)];
-    if ((p.CycleType === "PECK" || p.CycleType === "DEEP") && has(p.Q) && p.Q > 0) {
+    if ((p.CycleType === "PECK" || p.CycleType === "DEEP" || tapPeck) && has(p.Q) && p.Q > 0) {
       words.push(w("Q", p.Q));
     }
     // #2886: Q is the length of the shift (an increment, positive); the
@@ -1695,6 +1742,7 @@ function onClose() {
   }
   var u = endUnitsWord();
   if (u) block([u]);
+  writeEndProgramLines();
   block(["M30"]);
   writeln("%");
 }

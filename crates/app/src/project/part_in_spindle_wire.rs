@@ -92,12 +92,14 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     let manual = super::manual_load_version::written(spindle, holds_manual_load);
     // #6137: a tool that states a maximum chip load steps above it (v103).
     let holds_chip_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.max_chip_load.is_some());
-    let chip_load = super::max_chip_load_version::written(manual, holds_chip_load);
-    // #6645: a setup-managed "Probe work offset" op steps above v103 (v104).
+    let chip = super::max_chip_load_version::written(manual, holds_chip_load);
+    // #7882: a contour that states a tab position steps above it (v104).
+    let tab = super::contour_tab_version::written(chip, super::contour_tab_version::holds_tab_positions(entities));
+    // #6645: a setup-managed "Probe work offset" op steps above v104 (v105).
     if super::setup_probe_wire::holds_setup_probe(entities) {
-        chip_load.max(super::setup_probe_wire::SETUP_PROBE_PROJECT_VERSION)
+        tab.max(super::setup_probe_wire::SETUP_PROBE_PROJECT_VERSION)
     } else {
-        chip_load
+        tab
     }
 }
 

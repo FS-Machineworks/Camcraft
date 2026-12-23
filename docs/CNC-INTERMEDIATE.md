@@ -69,6 +69,16 @@ and `"floating"` only for `FLOATINGTAP`. The Heidenhain manifest declares
 counts a refusal for floating-holder tapping. A machine's lack of rigid-
 tapping capability never turns a rigid request into floating mode.
 
+A `TAP` record with a peck (`Q` above zero, #3482) is a rigid tap that
+breaks the chip: the tap cuts one peck, backs out to R in step with the
+spindle and cuts on. The operation choice persists as `chip_break_tap`,
+and the peck is the operation's `peck`. The moves of the record are the
+pecks and the back-outs, each a `Feed` at the tap feed. A plain tap has
+`Q 0`. A script that declares `tapChipBreak = true` gets the record and
+writes the peck or refuses it by name; for each other script the engine
+counts a refusal. A `FLOATINGTAP` record with a peck is refused for each
+script.
+
 ## Rotary address words (stage D)
 
 A motion record may command the tool orientation with keyed words
@@ -166,11 +176,17 @@ A post that declares `failOnWarning = true` refuses the complete program if the 
 - `programFirstSectionTilted` — `true` when a motion record of the first
   section commands A, B or C off zero (#3364); set before `onOpen`, so a
   header block that states no work plane can be left out
+- `programTurnsInCut` — `true` when a feed of a section with the
+  `SectionMode` `simultaneous 5-axis` changes A, B or C (#8076); set
+  before `onOpen`, so a header can say what such a cut needs from the
+  control (`grbl.cps`)
 - `machine` — the `.mch` flattened: `rapidRate`, `feedRateMax`,
   `spindleMax`, `coolants[]`, `rotaries[]` (letter + stated direction
   + travel in degrees, geometry never speeds), `travel` (#1882: the
   linear strokes `{X, Y, Z}`, each `[min, max]` mm or `null` when
-  unstated), and `rtcp` — a
+  unstated), `linearFeeds` (#8076: the `max_normal_speed` of each
+  linear axis `{X, Y, Z}`, mm/min or `null`; `feedRateMax` is the
+  fastest of them), and `rtcp` — a
   geometric judgment, true when some rotary states a direction that
   is not the Z column (an A about X tilts; a spindle-column C turns
   in plane). A script may output RTCP modes only when `rtcp` is true;

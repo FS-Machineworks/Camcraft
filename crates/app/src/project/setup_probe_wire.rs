@@ -1,17 +1,18 @@
-//! Conditional project-file version step (`v104`) for setup-managed
+//! Conditional project-file version step (`v105`) for setup-managed
 //! `"Probe work offset"` operations (#6645).
 //! Provenance: our own `.camproj` compatibility format (`project/mod.rs`).
 
 use super::*;
 
-/// v104 (#6645), conditional: at least one operation carries
-/// `setup_work_offset_probe: true`. An older reader (up to v103) must refuse
+/// v105 (#6645), conditional: at least one operation carries
+/// `setup_work_offset_probe: true`. An older reader (up to v104) must refuse
 /// the file rather than ignore the unknown key, drop the binding on resave, and
 /// post a mismatched `G10` work-offset write without warning. Documents without
 /// a managed setup probe keep their existing version.
-pub const SETUP_PROBE_PROJECT_VERSION: u32 = 104;
+pub const SETUP_PROBE_PROJECT_VERSION: u32 = 105;
 const _: () = assert!(
-    SETUP_PROBE_PROJECT_VERSION > super::max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION
+    SETUP_PROBE_PROJECT_VERSION > super::contour_tab_version::CONTOUR_TAB_PROJECT_VERSION
+        && SETUP_PROBE_PROJECT_VERSION > super::max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION
         && SETUP_PROBE_PROJECT_VERSION > super::manual_load_version::MANUAL_LOAD_PROJECT_VERSION
         && SETUP_PROBE_PROJECT_VERSION > super::op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION
         && SETUP_PROBE_PROJECT_VERSION > super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION
