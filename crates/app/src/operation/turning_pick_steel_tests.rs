@@ -155,6 +155,89 @@ fn the_insert_and_the_shank_stand_up_from_the_nose_and_revolve() {
 }
 
 #[test]
+fn the_holder_cylinder_stands_above_the_shank_and_revolves() {
+    // #8352 (SF-4): the holder cylinder (d 40, 30 long) above the insert
+    // and the shank, as the upright tool law reads it: stations 68..98
+    // above the nose centre. The feed of the first pin runs from r 26.6
+    // in to r 20.5, so the holder reaches r 46.6 in the plane; the
+    // insert and the shank reach r 34.6 only.
+    let part = crate::geometry::cylinder(40.0, 100.0, 32);
+    let f = Frame::about(&part.facets).unwrap();
+    let held = Tool { holder_d: 40.0, holder_len: 30.0, ..insert() };
+    let p = finish();
+    let mut b = PathBuilder::new(f.point(26.6, 5.0));
+    b.push(MoveKind::Feed, f.point(20.5, 5.0), Some(150.0));
+    let path = b.finish();
+    let run = |tool: &Tool, turning: &[FixtureBox], fixed: &[FixtureBox]| footprint_hits(&p, &path, &part.facets, tool, (turning, fixed)).unwrap();
+    let by_holder = (85.0, 95.0);
+    let on_holder = vec![Warning::FixtureHit { at: 0, fixture_part: FixturePart::Holder }];
+    // Turning steel on the far side sweeps through the holder.
+    assert_eq!(run(&held, &[jaw(&f, -1.0, (40.0, 50.0), by_holder)], &[]), on_holder);
+    // Standing, only on the tool's side.
+    assert_eq!(run(&held, &[], &[jaw(&f, 1.0, (40.0, 50.0), by_holder)]), on_holder);
+    assert!(run(&held, &[], &[jaw(&f, -1.0, (40.0, 50.0), by_holder)]).is_empty());
+    // With no holder the same steel is clear of the insert and shank.
+    assert!(run(&insert(), &[jaw(&f, -1.0, (40.0, 50.0), by_holder)], &[]).is_empty());
+    // Below the holder's stations, and beyond its reach (the band's box
+    // corner, 20 mm across the plane, revolves to r 50.7): clear.
+    assert!(run(&held, &[jaw(&f, -1.0, (40.0, 50.0), (60.0, 72.0))], &[]).is_empty());
+    assert!(run(&held, &[jaw(&f, -1.0, (52.0, 60.0), by_holder)], &[]).is_empty());
+}
+
+/// Threading on the catalog's 60 degree insert (`TD-1732-60`, d 16,
+/// flute 8), the path's half-turns about the spindle at radius 10.
+fn half_turns(f: &Frame) -> (Tool, OpParams, Toolpath) {
+    let tool = crate::tools::catalog().into_iter().find(|(name, _)| *name == "TD-1732-60").unwrap().1;
+    let params = OpParams::Threading {
+        tolerance: 0.05,
+        clearance_z: Height::fixed(80.0),
+        top_z: Height::fixed(52.0),
+        bottom_z: Height::fixed(46.0),
+        pitch: 1.0,
+        depth: 0.6,
+        infeed: 0.2,
+        feed: 120.0,
+        plunge_feed: 40.0,
+        infeed_plan: Default::default(),
+        hand: crate::cl::ThreadHand::Right,
+        thread_spec: None,
+        picks: Default::default(),
+    };
+    let axis = f.point(0.0, 50.0);
+    let centre = crate::geo2d::Point2::new(axis.x, axis.y);
+    let mut b = PathBuilder::new(f.point(10.0, 50.0));
+    b.push_arc(MoveKind::Feed, f.point(-10.0, 49.5), Some(120.0), centre, false);
+    b.push_arc(MoveKind::Feed, f.point(10.0, 49.0), Some(120.0), centre, false);
+    (tool, params, b.finish())
+}
+
+#[test]
+fn a_threads_half_turn_is_judged_at_its_own_radius() {
+    // #8352 (SF-3): a half-turn about the spindle is the part turning,
+    // not the tool: the insert stays on its side at r 10 the whole
+    // move. Its band (r 2..18, stations 0..8 above the nose) meets
+    // standing steel on the tool's side and turning steel anywhere; it
+    // never reaches standing steel on the far side.
+    let part = crate::geometry::cylinder(40.0, 100.0, 32);
+    let f = Frame::about(&part.facets).unwrap();
+    let (tool, p, path) = half_turns(&f);
+    assert_eq!(path.moves.len(), 2, "{:?}", path.moves);
+    assert!(path.moves.iter().all(|m| m.arc.is_some()), "two half-turn arcs");
+    let run = |turning: &[FixtureBox], fixed: &[FixtureBox]| footprint_hits(&p, &path, &part.facets, &tool, (turning, fixed)).unwrap();
+    let both = vec![
+        Warning::FixtureHit { at: 0, fixture_part: FixturePart::Flute },
+        Warning::FixtureHit { at: 1, fixture_part: FixturePart::Flute },
+    ];
+    let by_insert = (52.0, 55.0);
+    assert_eq!(run(&[], &[jaw(&f, 1.0, (12.0, 20.0), by_insert)]), both, "standing, tool's side");
+    assert_eq!(run(&[jaw(&f, -1.0, (12.0, 20.0), by_insert)], &[]), both, "turning, far side");
+    assert_eq!(run(&[jaw(&f, 1.0, (12.0, 20.0), by_insert)], &[]), both, "turning, tool's side");
+    assert!(run(&[], &[jaw(&f, -1.0, (12.0, 20.0), by_insert)]).is_empty(), "standing, far side");
+    // Beyond the band's reach, turning: clear.
+    assert!(run(&[jaw(&f, -1.0, (22.0, 30.0), by_insert)], &[]).is_empty(), "turning, r 22");
+}
+
+#[test]
 fn the_centred_boring_bar_clears_a_spinning_jaw_outside_its_circular_reach() {
     let part = crate::geometry::cylinder(20.0, 100.0, 32);
     let f = Frame::about(&part.facets).unwrap();

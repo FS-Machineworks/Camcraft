@@ -35,9 +35,10 @@ use super::turning_rapids::SignedMeridian;
 
 /// A conservative box around the full cutting profile in the tool frame.
 /// On a boring bar the head and the shank also extend up the bore from
-/// the nose; on every other lathe tool the insert and the shank stand
-/// up from the nose centre as the upright tool law models them (#8352).
-/// The holder, if modelled, has its own independent steel check.
+/// the nose; on every other lathe tool the insert, the shank and the
+/// holder cylinder (`holder_d`, `holder_len`) stand up from the nose
+/// centre as the upright tool law models them (#8352). A modelled holder
+/// body has its own independent steel check.
 fn tool_bands(tool: &Tool) -> Result<Vec<(f64, f64, Reach, FixturePart)>, String> {
     let profile = crate::stock_sim::lathe::profile_of(tool).ok_or("no turning tool profile")?;
     let (outline, round) = profile.swept_outline(0.0, 0.0, 0.0, 0.0).map_err(|e| e.to_string())?;
@@ -75,17 +76,16 @@ fn tool_bands(tool: &Tool) -> Result<Vec<(f64, f64, Reach, FixturePart)>, String
         ));
     } else {
         // #8352: the rest of the tool as the upright tool law reads it -
-        // the insert, then the shank, standing up from the nose centre.
-        // Read here too, steel that turns with the part meets them at
-        // any angle about the spindle.
-        let (insert, shank) = (tool.diameter * 0.5, tool.shank_d * 0.5);
+        // the insert, the shank, then the holder cylinder, standing up
+        // from the nose centre. Read here too, steel that turns with the
+        // part meets them at any angle about the spindle.
+        let (insert, shank, holder) = (tool.diameter * 0.5, tool.shank_d * 0.5, tool.holder_d * 0.5);
         bands.push((0.0, tool.flute_len, reach((-insert, insert), insert), FixturePart::Flute));
-        bands.push((
-            tool.flute_len,
-            tool.flute_len + tool.shank_len,
-            reach((-shank, shank), shank),
-            FixturePart::Shank,
-        ));
+        let above = tool.flute_len + tool.shank_len;
+        bands.push((tool.flute_len, above, reach((-shank, shank), shank), FixturePart::Shank));
+        if holder > 0.0 && tool.holder_len > 0.0 {
+            bands.push((above, above + tool.holder_len, reach((-holder, holder), holder), FixturePart::Holder));
+        }
     }
     Ok(bands)
 }
@@ -189,11 +189,11 @@ pub(super) fn footprint_hits(
     let bands = tool_bands(tool).map_err(unjudged)?;
     let mut hits = Vec::new();
     for (i, m) in path.moves.iter().enumerate() {
-        let (pieces, round) = pieces_of(m, &sm, super::Z_TOL).ok_or_else(|| unjudged(format!("move {i} leaves the turning plane")))?;
         // A round arc about the axis (a thread's half-turn) rides one
-        // radius; its ends stand on both sides by construction.
-        let on_side = |(s, r): (f64, f64)| if round { (s, r.abs()) } else { (s, r) };
-        let struck = pieces.into_iter().map(|(p, q)| (on_side(p), on_side(q))).filter(|&(p, q)| [p.0, p.1, q.0, q.1].iter().all(|v| v.is_finite())).find_map(|(p, q)| struck_band(tool, &bands, &steel, p, q));
+        // radius: `pieces_of` (`kerf_of`) already folds its ends, which
+        // stand on both sides by construction, to that radius.
+        let (pieces, _) = pieces_of(m, &sm, super::Z_TOL).ok_or_else(|| unjudged(format!("move {i} leaves the turning plane")))?;
+        let struck = pieces.into_iter().filter(|&(p, q)| [p.0, p.1, q.0, q.1].iter().all(|v| v.is_finite())).find_map(|(p, q)| struck_band(tool, &bands, &steel, p, q));
         if let Some(band) = struck {
             hits.push(Warning::FixtureHit { at: i, fixture_part: part_on(band, m.kind) });
         }

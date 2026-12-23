@@ -6,9 +6,9 @@ of a turning op against the setup's fixtures. The footprint is the box
 that the pick-link law (`turning_pick_steel::tool_bands`) already reads:
 the nose box (plus and minus one nose radius about the nose-centre path
 point); a boring bar's head and shank; and, on every other lathe tool,
-the insert (`diameter`, `flute_len`) and the shank (`shank_d`,
-`shank_len`) standing up from the nose centre, as the upright tool law
-models them. Steel that turns with the part
+the insert (`diameter`, `flute_len`), the shank (`shank_d`,
+`shank_len`) and the holder cylinder (`holder_d`, `holder_len`)
+standing up from the nose centre, as the upright tool law models them. Steel that turns with the part
 is read as its revolved envelope. Steel declared fixed is read where it
 stands. The check runs with or without a modelled holder body, because
 the body law leaves the insert zone out. Its hits join the upright tool
@@ -32,6 +32,20 @@ side, because the upright law reads the insert and the shank but does
 not revolve the steel. With the bands it is refused on all four sides.
 The five lathe catalog jobs, each with a 3-jaw chuck ending 4 or 5 mm
 below the part, still post with no hit.
+
+The holder cylinder (`holder_d`, `holder_len`) above the shank is a
+third band, by the same reasoning: the upright law reads it, so steel
+that turns with the part must meet it at any angle too.
+
+**What this does not see.** A tool with no modelled body is judged as
+the upright cylinder that the upright tool law reads: the insert, the
+shank and the holder standing up from the nose centre along the spindle
+axis. A real shank or holder lies radially, on any orientation. Such a
+body near the jaws is not seen here, as it is not seen on main: for
+example an orientation that puts the body on the chuck side, or a
+part-off holder block wider than its blade. That is outside this issue.
+The fix is to model the holder body, which the #1037 body law already
+judges against revolved steel; the exact insert outline (#892) follows.
 
 **Considered and dropped.**
 - An insert band lying radially (stations +-`diameter/2`, radial
