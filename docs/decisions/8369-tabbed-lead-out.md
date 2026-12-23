@@ -62,3 +62,10 @@ point. A tabbed level keeps its lead-in only when the level directly above
 posted the same one. A level that stays down, that is blocked by a "Do not
 touch" part, that has its lead refused, or that is not cut leaves no note:
 the lead below is then dropped, which is the safe side. `stayed` is gone.
+
+**Reviews of `8010c3b10f`.** With a picked start, tabs and Keep down, a
+Perpendicular lead was refused with "no lead-in fits the legal cutter region
+there". The lead fits; the rule had dropped it before the check of the pick
+read it. The check now reads the lead first, as the "Do not touch" emitter
+does, and the lead then drops with its note. Test:
+`a_picked_start_with_keep_down_drops_the_lead_and_is_not_refused`.

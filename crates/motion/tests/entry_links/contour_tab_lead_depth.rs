@@ -16,7 +16,7 @@ use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::{Link, Links};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour, contour_avoid};
-use camcraft_motion::path_picks::PathPicks;
+use camcraft_motion::path_picks::{PathPick, PathPicks};
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
@@ -213,6 +213,27 @@ fn a_lead_that_the_whole_levels_were_refused_is_not_cut_on_a_tabbed_one() {
     let t = contour(&shapes[0].1, &ContourParams { side: Side::Outside, ..params() }).expect("the L of the review");
     let (d, k) = deepest(&t);
     assert!(d <= STEPDOWN + 1e-6, "move {k} cuts {d:.3} mm: {:?}", t.moves[k]);
+}
+
+/// Reviews of `8010c3b10f`: with a picked start and Keep down, a tabbed level
+/// drops its lead-in as each other one. It was refused as a lead that does
+/// not fit at the pick, but it fits there. The two emitters agree.
+#[test]
+fn a_picked_start_with_keep_down_drops_the_lead_and_is_not_refused() {
+    let mut bad = Vec::new();
+    for side in [Side::Inside, Side::Outside] {
+        for level in [Link::KeepDown, Link::Clearance] {
+            let mut p = ContourParams { side, lead: Lead::Perpendicular { length: 10.0 }, ..params() };
+            p.links.level = level;
+            p.picks = PathPicks { start: vec![PathPick::xy(Point2::new(20.0, 0.0))], ..PathPicks::default() };
+            let what = format!("picked start {side:?} {level:?}");
+            check(&p, false, &what, &mut bad);
+            let t = contour(&region(false), &p).expect("cut, not refused");
+            let dropped = t.notes.iter().any(|n| n.starts_with("tabs: the tabbed levels have no lead-in"));
+            assert!(level != Link::KeepDown || dropped, "{what}: the note names the dropped lead-in: {:?}", t.notes);
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 /// The number of straight feeds of 5 mm at `z`: the leads of this input.
