@@ -297,7 +297,6 @@ mod rotary_page;
 mod rotary_guided_page;
 // #8249: the rotary ball kinds' one "keep the cut off the tool's tip" choice.
 mod off_tip;
-mod rotary_flow_link; // #6762 part 1b: Rotary Flow's link style row (line law).
 mod turning_more_page;
 mod thread_infeed_page;
 mod turning_page;

@@ -301,7 +301,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 hint(ui, "Auto: from cusp height and tool by the scallop law. Stated: developed spacing at the band's outermost radius");
                 super::rotary_page::leave_row(ui, u, stock_to_leave);
                 super::rotary_page::stepdown_rows(ui, u, stepdown, max_passes, super::rotary_page::FLOW_NEEDS);
-                super::rotary_flow_link::link_style_row(ui, link_style);
+                super::rotary_guided_page::link_style_row(ui, link_style);
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
                 hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. The flow passes blend between the picked chains and the cusps between them are about the cusp height (a little more at a coarse cusp height)");
                 hint(ui, "the guides: each side is the picked edge chains joined end to end - Side A, Side B on the Geometry tab; the whole picks of a side wrap the part, a partial side falls back to the band between the sides as picked (the notes say so)");
