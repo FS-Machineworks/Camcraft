@@ -8,6 +8,9 @@ cycle group, and again after each `G80`, which ends rigid mode. The two
 project that never set the option gets the same output as the declared
 default. The option description says "On by default".
 
+This supersedes the "off by default" in the #4350 entry of
+`docs/decisions/RECOMMENDED.md`, for the Doosan DNM post only.
+
 **Why:** on a Fanuc 0i-MF / 31i-B control where the rigid-tap parameter is
 not set, a bare `G84` is a floating tap. With the tap in a rigid holder that
 can break the tap or strip the thread. `M29 S` before `G84` taps rigid whether

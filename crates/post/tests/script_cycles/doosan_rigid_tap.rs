@@ -124,6 +124,29 @@ fn doosan_rigid_tap_m29_s_precedes_each_g84_group_with_the_tap_speed() {
     }
 }
 
+/// #8423: an inch program. The `M29 S` word is a spindle speed in rpm, which
+/// has no unit: it stays `M29 S450`, never divided by 25.4 like a length. A
+/// 1/4-20 tap (1.27 mm pitch) at 450 rpm feeds 571.5 mm/min.
+#[test]
+fn doosan_rigid_tap_m29_in_inch_keeps_the_rpm_unconverted() {
+    let inch_stream = STREAM.replace("F675000", "F571500");
+    assert_ne!(inch_stream, STREAM);
+    for o in [json!({ "Units": "inch" }), json!({ "Units": "inch", "rigidTapM29": true })] {
+        let out = post(&inch_stream, o.clone());
+        assert!(out.warnings.is_empty(), "{o}: {:?}\n{}", out.warnings, out.program);
+        assert!(out.program.contains("G20"), "{o}: an inch program:\n{}", out.program);
+        let lines = lines(&out.program);
+        let g84: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| l.starts_with("G84 ")).map(|(i, _)| i).collect();
+        assert_eq!(g84.len(), 3, "{o}: three G84 groups:\n{}", out.program);
+        for &i in &g84 {
+            assert!(i > 0 && lines[i - 1] == "M29 S450", "{o}: M29 S450 right before G84:\n{}", out.program);
+        }
+        let m29: Vec<&&str> = lines.iter().filter(|l| l.starts_with("M29")).collect();
+        assert_eq!(m29.len(), 3, "{o}: one M29 per G84 group, none on the drill:\n{}", out.program);
+        assert!(m29.iter().all(|l| **l == "M29 S450"), "{o}: {m29:?}");
+    }
+}
+
 /// #8423: the option set off posts what the post wrote by default before
 /// #8423, byte for byte. The `_off` golden is that output, kept unchanged.
 #[test]
