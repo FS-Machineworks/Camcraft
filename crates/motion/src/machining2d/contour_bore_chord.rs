@@ -9,7 +9,8 @@
 use crate::cl::{Move, MoveKind};
 use crate::geo2d::Point2;
 
-use super::contour_bore::{ON_PATH, column_top, dist, seg_dist};
+use super::contour_bore::{ON_PATH, column_top, dist};
+use super::contour_entry::seg_dist;
 
 /// `column_top` at the reads of one chord `st -> e`: the same value at
 /// each read, at the cost of the path near the read only. The plunges and
