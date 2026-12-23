@@ -66,6 +66,7 @@ mod contour_region;
 mod contour_finish;
 mod contour_auto;
 mod contour_bore;
+mod contour_bore_chord;
 mod contour_band_column;
 mod contour_chain;
 mod contour_chain_room;

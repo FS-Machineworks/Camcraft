@@ -21,6 +21,7 @@ use crate::links::helix_turns;
 
 use super::arc_cross::seg_crosses_prior;
 use super::arcs::{ARC_FIT_TOL, Seg};
+use super::contour_bore_chord::chord_within_step;
 use super::contour_entry::{Engage, flatten};
 use super::contour_wall_ramp::zig_segs_onto;
 use super::descent::{Lvl, dive_link, feed_down, substituted_dive};
@@ -172,8 +173,13 @@ pub(super) fn bore_entry(b: &mut PathBuilder, eng: &Engage, s: &BoreStep, lead: 
             }
             let st = a.ramp_start(leg, e2);
             let st = if chord_clears(center, st, e2) { st } else { leg };
+            // #8398: the chord also stands only where it meets no more
+            // stock than the level's own step: on a lower level the core
+            // off the path stands at the top of the cut, so a chord across
+            // it is a full-depth feed, never a ramp.
+            let thin = |b: &PathBuilder, zf: f64| chord_within_step(st, e2, zf, z, mat_top - z, p.tool_diameter, |q| top_at(b, q));
             let go = |b: &mut PathBuilder, leg: Point2, zf: f64| {
-                if within_angle(st, e2, zf - z, angle) {
+                if within_angle(st, e2, zf - z, angle) && thin(b, zf) {
                     let cz = b.at().z;
                     if st.x != leg.x || st.y != leg.y {
                         b.push(MoveKind::Rapid, Point3::new(st.x, st.y, cz), None);
