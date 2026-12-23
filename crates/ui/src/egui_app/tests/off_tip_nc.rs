@@ -60,6 +60,7 @@ fn flow(lead: f64, shift: f64, max_tilt_deg: f64) -> OpParams {
         stated_axis: Some([1.0, 0.0, 0.0]),
         stepdown: None,
         max_passes: None,
+        pass_lead: camcraft_app::multiaxis::RotaryLead::None,
     }
 }
 
