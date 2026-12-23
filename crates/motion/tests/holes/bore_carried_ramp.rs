@@ -102,11 +102,11 @@ fn the_bore_dive_under_carried_stock_starts_over_the_core() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// The other half of the law: once the second level's plunge opened the
-/// column at the dive point, the later levels' dives start the plunge
-/// height over the plane above again - no feed through the air the first
-/// dive left. The plunges start at Z 7 (carried top 5 + plunge height 2),
-/// then Z 0 and Z -2.
+/// The other half of the law: every level's dive starts the plunge height
+/// over the plane above - no feed through the air an earlier dive left.
+/// #8368: the dives land at the lead-in's start, where the carried band's
+/// ramp ended at Z 0 (the room's point, 0.48 mm off it, reaches over the
+/// core that no ring cut), so the plunges start at Z 2, Z 0 and Z -2.
 #[test]
 fn the_later_bore_dives_start_over_the_plane_above() {
     let hole = round(10.0);
@@ -116,5 +116,5 @@ fn the_later_bore_dives_start_over_the_plane_above() {
     let h = links.approach.plunge_height;
     let t = contour(&hole, &bore(Entry3D::Ramp, 2.0, links)).expect("bore contour");
     let starts: Vec<f64> = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).map(|m| m.from.z).collect();
-    assert_eq!(starts, vec![5.0 + h, -2.0 + h, -4.0 + h], "plunge starts; notes {:?}", t.notes);
+    assert_eq!(starts, vec![0.0 + h, -2.0 + h, -4.0 + h], "plunge starts; notes {:?}", t.notes);
 }
