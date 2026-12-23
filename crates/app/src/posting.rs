@@ -810,9 +810,9 @@ fn gated_ops(world: &World, stop_at_ungenerated: bool) -> Result<(OpList, OpList
                 return Err(format!("{name}: no toolpath yet - generate it first"))
             }
             OpStatus::Stale => {
-                return Err(format!(
-                    "{name}: inputs moved since generation - regenerate before posting"
-                ))
+                // #8181: a V2 path under v1 is stale too; its hold line is the advice.
+                return Err(review::experimental_problem(world, name, e)
+                    .unwrap_or_else(|| format!("{name}: inputs moved since generation - regenerate before posting")))
             }
             // #4480: the old cache of a failed op never posts.
             OpStatus::Failed => {

@@ -292,6 +292,12 @@ fn stamp_full(
     if matches!(params, OpParams::Part { .. }) {
         h.write(b"part-off-kerf-side-v1");
     }
+    // #8181: a kind that the V2 planner plans digests that choice, so a
+    // path of the other planner reads Stale after DEBUGGING V2 PATHS flips;
+    // the v1 stamp is the stamp of before, and other kinds do not change.
+    if super::planner_choice::Planner::of(world).plans_v2(params.kind()) {
+        h.write(b"planner-v2-8181");
+    }
     setup_frame::write(world, setup, params, &mut h);
     source::write(world, setup, src, params, op_name, sketch_chamfer, &mut h)?;
     // Issue #156 (generalising #77/#91's Drill term): every op whose verdict reads
