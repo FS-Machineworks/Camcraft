@@ -4,7 +4,7 @@
 //! apart in Z, so nothing is cut twice at one depth. Verify held the
 //! program for 19 to 22 `crossing` findings all the same: law (a) read the
 //! two arcs by their whole Z bands, not by their depths where they meet.
-//! The pass must come out with no crossing finding.
+//! The pass must come out with no finding at all.
 //!
 //! Gate map (#8220): covers camcraft_app::operation (generate),
 //! camcraft_motion::machining3d (rest leg, helix entry),
@@ -108,13 +108,15 @@ fn rest_pass_is_not_held(strategy: PocketStrategy) {
     let (path, warns) = run(strategy);
     let helices = path.moves.iter().filter(|m| m.arc.is_some() && m.from.z != m.to.z).count();
     assert!(helices > 0, "{strategy:?}: the pass enters by helix ({} moves)", path.moves.len());
-    let crossings: Vec<&Warning> = warns.iter().filter(|w| matches!(w, Warning::Crossing { .. })).collect();
+    // Verify no longer holds the pass: no finding of any kind, crossing
+    // or other.
     assert!(
-        crossings.is_empty(),
-        "{strategy:?}: {} crossing findings on {} moves, first {:?}",
-        crossings.len(),
+        warns.is_empty(),
+        "{strategy:?}: {} findings on {} moves ({} crossing), first {:?}",
+        warns.len(),
         path.moves.len(),
-        crossings.iter().take(5).collect::<Vec<_>>()
+        warns.iter().filter(|w| matches!(w, Warning::Crossing { .. })).count(),
+        warns.iter().take(5).collect::<Vec<_>>()
     );
 }
 

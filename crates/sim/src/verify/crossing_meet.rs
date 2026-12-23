@@ -49,7 +49,9 @@ pub(super) fn alongs(m: &Move, n: usize, tol: f64, straight: bool) -> Vec<Along>
 }
 
 /// A chord for the meeting test: its XY ends, the move's Z ends and how
-/// its depth is read.
+/// its depth is read. A straight move reads the move's Z ends; an
+/// [`Along::Arc`] chord reads its own Z ends, the ones it carries (from
+/// `Move::segments3`), not these.
 pub(super) type MeetChord = (Point2, Point2, f64, f64, Along);
 
 /// What the meeting point says of a pair whose Z bands overlap: `true`
@@ -57,9 +59,15 @@ pub(super) type MeetChord = (Point2, Point2, f64, f64, Along);
 /// chord, a near-parallel pair). Two straight moves read the exact depths
 /// of #7122. A helix chord reads the depth of the helix at the meeting
 /// point's angle about its centre, and the pair keeps a margin for the
-/// sagitta: the true curves meet within `(sa + sb) / sin` of the chords'
-/// meeting point, and the depth along each can change by its slope times
-/// that reach, which stays on the strict side.
+/// sagitta: where the true curves meet under this chord pair, near where
+/// they cross at about the chords' angle, they meet within
+/// `(sa + sb) / sin` of the chords' meeting point, and the depth along
+/// each can change by its slope times that reach. That is an estimate,
+/// not a bound. Chords that cross no steeper than half their joint turn
+/// say nothing of the curves' own angle and keep the band. A true meeting
+/// under no properly crossing chord pair (two arcs nearer tangent than
+/// their chords resolve, a meeting a fraction of a chord from an end) is
+/// not seen here at all (#8220 decision record).
 pub(super) fn shares_depth(a: MeetChord, b: MeetChord) -> bool {
     let (a0, a1, za0, za1, ka) = a;
     let (b0, b1, zb0, zb1, kb) = b;
@@ -78,6 +86,11 @@ pub(super) fn shares_depth(a: MeetChord, b: MeetChord) -> bool {
     let (Some(da), Some(db)) = (depth(a0, a1, (za0, za1), ka, t), depth(b0, b1, (zb0, zb1), kb, u)) else {
         return true;
     };
+    // The chords' sine bounds the curves' only when it exceeds what the
+    // chords themselves turn: below that the curves may meet near tangent.
+    if den.abs() / scale <= ((da.phi + db.phi) / 2.0).min(FRAC_PI_2).sin() {
+        return true;
+    }
     let reach = (da.sag + db.sag) / (den.abs() / scale);
     let margin = da.slope * (reach + da.sag) + db.slope * (reach + db.sag);
     (da.z - db.z).abs() <= DESCENT_DEPTH_TOL + margin
@@ -85,11 +98,13 @@ pub(super) fn shares_depth(a: MeetChord, b: MeetChord) -> bool {
 
 /// One chord's reading at its meeting point: the depth there, the most
 /// that depth changes per mm along the move (arc length bounded by
-/// `pi / 2` times the chord), and the chord's sagitta.
+/// `pi / 2` times the chord), the most the curve lies off the chord, and
+/// the angle the chord turns about its centre (0 for a straight move).
 struct Depth {
     z: f64,
     slope: f64,
     sag: f64,
+    phi: f64,
 }
 
 /// The depth at parameter `t` along chord `p0`-`p1`; `None` where a helix
@@ -99,7 +114,7 @@ fn depth(p0: Point2, p1: Point2, (z0, z1): (f64, f64), k: Along, t: f64) -> Opti
     let len = (p1.x - p0.x).hypot(p1.y - p0.y);
     match k {
         Along::Band => None,
-        Along::Line => Some(Depth { z: z0 + t * (z1 - z0), slope: (z1 - z0).abs() / len, sag: 0.0 }),
+        Along::Line => Some(Depth { z: z0 + t * (z1 - z0), slope: (z1 - z0).abs() / len, sag: 0.0, phi: 0.0 }),
         Along::Arc { centre: o, z0: c0, z1: c1 } => {
             let m = Point2::new(p0.x + t * (p1.x - p0.x), p0.y + t * (p1.y - p0.y));
             let angle = |u: Point2, v: Point2| {
@@ -110,10 +125,14 @@ fn depth(p0: Point2, p1: Point2, (z0, z1): (f64, f64), k: Along, t: f64) -> Opti
             if !(phi.is_finite() && phi > 0.0 && phi < FRAC_PI_2) {
                 return None;
             }
-            let r = (p0.x - o.x).hypot(p0.y - o.y).max((p1.x - o.x).hypot(p1.y - o.y));
+            let (ra, rb) = ((p0.x - o.x).hypot(p0.y - o.y), (p1.x - o.x).hypot(p1.y - o.y));
+            let r = ra.max(rb);
             let f = (angle(p0, m) / phi).clamp(0.0, 1.0);
-            let sag = r * (1.0 - (phi / 2.0).cos());
-            Some(Depth { z: c0 + f * (c1 - c0), slope: FRAC_PI_2 * (c1 - c0).abs() / len, sag })
+            // A radius-ramp arc (a spiral, #2520) bows farther off its
+            // chord than the circle: take the bound `arc_chords` chords it
+            // by, |p''| <= hypot(r, 2 |dr / dtheta|), error |p''| phi^2 / 8.
+            let sag = (r * (1.0 - (phi / 2.0).cos())).max(r.hypot(2.0 * (rb - ra).abs() / phi) * phi * phi / 8.0);
+            Some(Depth { z: c0 + f * (c1 - c0), slope: FRAC_PI_2 * (c1 - c0).abs() / len, sag, phi })
         }
     }
 }

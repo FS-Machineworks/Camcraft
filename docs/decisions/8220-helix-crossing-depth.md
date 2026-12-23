@@ -12,14 +12,36 @@ one-plane rule. Near-parallel pairs, vertical-plane (XZ, YZ) arcs and a
 chord that turns a quarter or more keep the whole-band rule. Two straight
 moves read exactly as before (the margin is zero for them).
 
-The margin: the true curves lie within each chord's sagitta of it, so
-they meet within `(sa + sb) / sin` of the chords' meeting point, where
-`sin` is the sine of the chords' angle. Along each feed the depth changes
-by at most its slope times that reach plus its own sagitta (for an arc,
-the slope per mm of chord times pi / 2, the most arc length per chord
-length up to a half turn). The law adds both, so a true meeting at one
-depth is not read away by a coarse chord. At the default chord tolerance
-the margin is a few microns.
+The margin: each true curve lies within `sa` of its chord (the circle's
+sagitta, or for a radius-ramp arc the larger bound `arc_chords` chords
+it by, `hypot(r, 2 |dr / dtheta|) * phi^2 / 8`). Where the curves meet
+under this chord pair at about the chords' angle, they meet within
+`(sa + sb) / sin` of the chords' meeting point, `sin` the sine of the
+chords' angle. Along each feed the depth changes by at most its slope
+times that reach plus its own sagitta (for an arc, the slope per mm of
+chord times pi / 2, the most arc length per chord length up to a half
+turn). The law adds both. At the default chord tolerance the margin is a
+few microns. Chords that cross no steeper than half their joint turn
+(`sin <= sin((phi_a + phi_b) / 2)`) keep the whole-band rule: there the
+chords' angle says nothing of the curves' own, which may be near
+tangent.
+
+**What the law does not guarantee.** `(sa + sb) / sin` is an estimate,
+not a bound: it holds only for a meeting under the chord pair being read,
+at an angle near the chords'. Law (a) reads each crossing chord pair
+alone, so a true meeting at one depth that lies under no properly
+crossing chord pair is not seen, and the move pair passes where main
+held it by the band of another of their chord pairs. That happens for
+two arcs nearer tangent than their chords resolve, and for a meeting a
+fraction of a chord from a move's end. In a 30,000-case fuzz against the
+true curves, after the band rule above, 1 case at the production chord
+tolerance 0.01 remains (two circles near tangent, true sine 0.029,
+meeting at dz -0.001, case 15654 of the review fuzz) and 8
+more at tolerances 0.05 to 1.0. The law never flags a pair that main
+does not. Whether this residual is acceptable is the maintainer's call;
+the alternative is to keep the band for every arc pair whose chords turn
+more than their crossing angle resolves, or to read the move pair as a
+whole.
 
 **Why.** A single 3D Pocket with `rest_rough` and a helix entry on a plain
 pyramid was held by 19 (offset rings) or 22 (zigzag) crossings. Each pair
@@ -42,6 +64,12 @@ reason no longer holds. The generators' entry checks share the predicate
   `a_coarse_helix_chord_keeps_a_margin_for_its_sagitta`).
 - A wider fixed tolerance for arcs. It would hide true crossings of steep
   helices and still hold the 0.04 mm pairs.
+- Key the spiral margin off `ARC_RADIUS_NOISE` (circle or not). Lattice-
+  snapped centres already put every generator arc past 1e-10 relative,
+  so the test says nothing; the bound is taken for every arc chord and
+  is the circle's sagitta when the end radii agree.
+- Give radius-ramp arcs the band. Simpler, but it would hold spiral
+  pairs that pass apart in truth; the `arc_chords` bound keeps them read.
 
 **Cost to change later.** Low: one function and its enum in
 `crates/sim/src/verify/crossing_meet.rs` and the chord list of
