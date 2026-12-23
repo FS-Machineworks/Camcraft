@@ -14,7 +14,7 @@
 use super::boundary_field::{STEP, TOL, control1, p, pocket, poly};
 use camcraft_pathkernel::guide::rings_limit::{LimitedRings, Opening, RingsInput, rings_limit};
 use camcraft_pathkernel::load::{LimitInput, PLAN_TOL, StockRead, load_limit};
-use camcraft_pathkernel::{KernelRegion, Point2, Verdict};
+use camcraft_pathkernel::{KernelRegion, Loop, Point2, Verdict};
 
 const R: f64 = 4.0;
 /// The flattening of the polygon offset (5 um) and of the 720-gon wall.
@@ -25,6 +25,11 @@ pub(super) struct Stock<F: Fn(Point2) -> bool>(pub F);
 impl<F: Fn(Point2) -> bool> StockRead for Stock<F> {
     fn material_at(&self, q: Point2) -> Option<bool> {
         Some((self.0)(q))
+    }
+
+    /// A stand-in with no loop: the cell centres read it (#4555).
+    fn boundary(&self) -> Vec<&Loop> {
+        Vec::new()
     }
 }
 
