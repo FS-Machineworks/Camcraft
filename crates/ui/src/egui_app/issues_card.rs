@@ -19,6 +19,7 @@ mod entry_lines;
 pub(crate) mod edm_reasons;
 pub(crate) mod fixture_box_rows;
 pub(crate) mod fixture_cover;
+pub(crate) mod gap_rows;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
 pub(crate) mod page_reasons;
@@ -225,6 +226,7 @@ fn hover(fix: &Fix) -> String {
         Fix::Dismiss(_) => "Remove this row from Issues".to_owned(),
         Fix::Reselect(n) => format!("Open {n} to choose its geometry again"),
         Fix::ShowStockSource(_) => "Open the setup's Settings page, where its stock source is set".to_owned(),
+        Fix::ConfirmGap(n) => format!("The gap under {n} is there on the machine too. Another gap asks again"),
     }
 }
 
@@ -246,6 +248,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             actions::target(state, UiTarget::Wcs);
         }
         Fix::ToolLibrary(_) => state.open_tool_library(),
+        Fix::ConfirmGap(name) => state.confirm_fixture_gap(&name),
         Fix::ShowFixture(name) | Fix::ShowModel(name) => actions::target(state, UiTarget::Model(name)),
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {

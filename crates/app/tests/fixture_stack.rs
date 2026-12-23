@@ -4,16 +4,18 @@
 //! Provenance: the job of the issue (60 x 48 x 12 part on a 30 x 30 x 3
 //! block on a 12 x 12 in plate); no vendor material consulted.
 //!
-//! Gate map (#8329): covers app::fixture_stack, app::posting (verification).
+//! Gate map (#8329): covers app::fixture_stack, app::posting
+//! (verification), app::commands (ConfirmFixtureGap), app::project (fixture).
 
 use flecs_ecs::prelude::World;
 
 use camcraft_app::accessory::Accessory;
 use camcraft_app::commands::{
-    AccessoryPlacement, AddTool, CreateOperation, GenerateOperation, History, ImportModel, InsertAccessory, InsertPlate,
-    PlatePlacement, SetStock,
+    AccessoryPlacement, AddTool, ConfirmFixtureGap, CreateOperation, GenerateOperation, History, ImportModel, InsertAccessory,
+    InsertPlate, InsertVise, MoveFixture, PlatePlacement, SetStock, TagFixture, VisePlacement,
 };
-use camcraft_app::geometry::{IDENTITY_Q, Point3, cube};
+use camcraft_app::fixture_stack::gaps;
+use camcraft_app::geometry::{IDENTITY_Q, Mesh, Point3, Triangle, cube};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -22,6 +24,7 @@ use camcraft_app::posting;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
+use camcraft_app::vise;
 use camcraft_app::world::new_world;
 
 const TOOL: &str = "EM-1000-4FL";
@@ -102,7 +105,160 @@ fn a_plate_modelled_under_a_gap_holds_the_post_by_name_with_the_distance() {
     plate_at(&world, &mut h, -5.0);
     let problems = posting::verification_gate(&world);
     assert!(
-        problems.iter().any(|p| p.contains("Block") && p.contains("Plate 12 x 12 in") && p.contains("2.000 mm")),
+        problems.iter().any(|p| p.starts_with("fixture '1-2-3 block'") && p.contains(PLATE) && p.contains("2.000 mm")),
         "the block hangs 2 mm over the plate and nothing holds the post: {problems:?}"
     );
+}
+
+const PLATE: &str = "Plate 12 x 12 in";
+
+/// The problems about a gap between two fixtures.
+fn held(world: &World) -> Vec<String> {
+    posting::verification_gate(world).into_iter().filter(|p| p.contains("is modelled") && p.contains("over fixture")).collect()
+}
+
+fn mesh(world: &World, h: &mut History, name: &str, tris: Vec<Triangle>) {
+    h.execute(world, ImportModel::from_mesh(name, Mesh::from_facets(tris)));
+    h.execute(world, TagFixture::new(world, name, None).expect("tag"));
+}
+
+fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Vec<Triangle> {
+    cube(Point3::new(x.0, y.0, z.0), Point3::new(x.1, y.1, z.1)).facets.to_vec()
+}
+
+/// The job of the issue with the plate 2 mm low; the name of the block.
+fn low_plate() -> (World, History, String) {
+    let (world, mut h) = part(0.0);
+    block(&world, &mut h);
+    plate_at(&world, &mut h, -5.0);
+    let found = gaps(&world);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let name = found[0].fixture.clone();
+    (world, h, name)
+}
+
+/// Normal jobs still post: nothing under the lowest fixture is no gap.
+#[test]
+fn the_lowest_fixture_stands_on_the_table() {
+    let (world, mut h) = part(0.0);
+    block(&world, &mut h);
+    assert_eq!(posting::verification_gate(&world), Vec::<String>::new(), "a block alone");
+    plate_at(&world, &mut h, -3.0);
+    assert_eq!(posting::verification_gate(&world), Vec::<String>::new(), "the block on its plate");
+}
+
+#[test]
+fn the_gap_is_held_at_each_step_of_the_stack() {
+    let (world, mut h) = part(0.0);
+    block(&world, &mut h);
+    mesh(&world, &mut h, "Riser", slab((0.0, 60.0), (0.0, 48.0), (-20.0, -3.0)));
+    plate_at(&world, &mut h, -21.5);
+    let problems = held(&world);
+    assert!(problems.len() == 1 && problems[0].contains("'Riser' is modelled 1.500 mm over"), "{problems:?}");
+}
+
+#[test]
+fn a_fixture_beside_the_part_that_carries_nothing_is_not_judged() {
+    let (world, mut h) = part(0.0);
+    plate_at(&world, &mut h, 0.0);
+    mesh(&world, &mut h, "Stop", slab((62.0, 70.0), (0.0, 10.0), (3.0, 8.0)));
+    assert_eq!(held(&world), Vec::<String>::new());
+}
+
+#[test]
+fn a_vise_over_its_plate_is_held_and_parallels_on_its_floor_are_not() {
+    let (world, mut h) = part(0.0);
+    let size = vise::size("5 in").expect("5 in").half_open();
+    let cmd = InsertVise::new(&world, &size, None, VisePlacement::FitStock).expect("vise");
+    let name = cmd.name().to_owned();
+    h.execute(&world, cmd);
+    assert_eq!(held(&world), Vec::<String>::new(), "a vise alone");
+    let parallels = Accessory::Parallels { height: 10.0, thickness: 5.0, length: 60.0, spacing: 20.0 };
+    let under = AccessoryPlacement::UnderStockInVise { vise: name.clone(), above: 5.0 };
+    h.execute(&world, InsertAccessory::new(&world, &parallels, None, under).expect("parallels"));
+    assert_eq!(held(&world), Vec::<String>::new(), "parallels on the vise floor");
+    let e = camcraft_app::model::find_by_name(&world, &name).expect("vise");
+    let base = camcraft_app::model::entity_world_aabb(&world, &e).expect("box").min.z;
+    plate_at(&world, &mut h, base - 0.5);
+    let problems = held(&world);
+    assert!(problems.len() == 1 && problems[0].contains(&name) && problems[0].contains("0.500 mm"), "{problems:?}");
+}
+
+/// A stud that points up out of an imported base: no gap where the base
+/// touches, and it hides none where the base is low.
+#[test]
+fn a_narrow_stud_on_an_imported_base_makes_no_gap_and_hides_none() {
+    for (base_top, want) in [(-3.0, 0), (-5.0, 1)] {
+        for (x, y) in [(20.0, 24.0), (50.0, 24.0)] {
+            let (world, mut h) = part(0.0);
+            block(&world, &mut h);
+            // One solid: the stud goes down into the base.
+            let mut base = slab((-20.0, 80.0), (-20.0, 70.0), (-30.0, base_top));
+            base.extend(slab((x, x + 3.0), (y, y + 3.0), (-10.0, -0.5)));
+            mesh(&world, &mut h, "Base", base);
+            let problems = held(&world);
+            assert_eq!(problems.len(), want, "base at {base_top}, stud at {x}: {problems:?}");
+        }
+    }
+}
+
+#[test]
+fn the_word_covers_the_gap_that_was_shown_and_ends_with_it() {
+    let (world, mut h, name) = low_plate();
+    assert_eq!(held(&world).len(), 1);
+    h.execute(&world, ConfirmFixtureGap::new(&world, &name).expect("confirm"));
+    assert_eq!(posting::verification_gate(&world), Vec::<String>::new());
+    assert!(ConfirmFixtureGap::new(&world, &name).is_err(), "nothing waits any more");
+    h.undo(&world);
+    assert_eq!(held(&world).len(), 1, "one undo step");
+    h.redo(&world);
+    assert_eq!(held(&world), Vec::<String>::new());
+
+    // The plate moves aside: the same gap. It moves down: another one.
+    h.execute(&world, MoveFixture::locating(&world, PLATE, at(-120.0, -120.0, -5.0)).expect("move"));
+    assert_eq!(held(&world), Vec::<String>::new(), "the gap did not change");
+    h.execute(&world, MoveFixture::locating(&world, PLATE, at(-120.0, -120.0, -5.1)).expect("move"));
+    assert!(held(&world).first().is_some_and(|p| p.contains("2.100 mm")), "{:?}", held(&world));
+}
+
+#[test]
+fn the_word_is_kept_in_the_project_file() {
+    let (world, mut h, name) = low_plate();
+    h.execute(&world, ConfirmFixtureGap::new(&world, &name).expect("confirm"));
+    let text = camcraft_app::project::save_text(&world).expect("saves");
+    let back = new_world();
+    camcraft_app::project::open(&back, &text).expect("loads");
+    assert_eq!(gaps(&back), gaps(&world));
+    assert!(gaps(&back)[0].confirmed);
+}
+
+#[test]
+fn a_word_is_refused_by_name_where_there_is_no_gap() {
+    let (world, _, _) = low_plate();
+    for (name, why) in [(PLATE, "has no gap"), ("part", "not a fixture"), ("nobody", "nobody")] {
+        let said = ConfirmFixtureGap::new(&world, name).err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(said.contains(why), "{name}: {said}");
+    }
+}
+
+#[test]
+fn the_gap_is_confirmed_over_mcp() {
+    use serde_json::{Value, json};
+    let (world, _, name) = low_plate();
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("gap.camproj");
+    camcraft_app::project::save(&world, &path).expect("saves");
+    let mut server = camcraft_app::mcp::Server::new();
+    let mut ask = |method: &str, params: Value| {
+        server.handle(&json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params })).expect("a reply")
+    };
+    ask("initialize", json!({ "protocolVersion": "2025-06-18" }));
+    let opened = ask("tools/call", json!({ "name": "open_project", "arguments": { "path": path } }));
+    assert_ne!(opened["result"]["isError"], json!(true), "{opened}");
+    let mut confirm = |name: &str| ask("tools/call", json!({ "name": "confirm_fixture_gap", "arguments": { "name": name } }));
+    let said = confirm(&name);
+    let body = &said["result"]["structuredContent"];
+    assert_eq!((&body["over"], &body["gap"]), (&json!(PLATE), &json!(2.0)), "{said}");
+    let again = confirm(&name);
+    assert_eq!(again["result"]["isError"], json!(true), "{again}");
 }

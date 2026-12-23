@@ -39,6 +39,7 @@ fn op_of(fix: &Fix) -> Option<String> {
         | Fix::ChooseOffset(_)
         | Fix::ShowRefusal
         | Fix::ShowFixture(_)
+        | Fix::ConfirmGap(_)
         | Fix::ShowModel(_)
         | Fix::ShowImportFailure
         | Fix::ShowChecks

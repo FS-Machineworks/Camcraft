@@ -383,6 +383,9 @@ pub struct FixtureDto {
     /// Editable 2D profile (spun / extruded, #744); same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<serde_json::Value>,
+    /// #8329: the word that the gap under it is right; same lenient read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gap_word: Option<serde_json::Value>,
 }
 
 /// An operation as files hold it: definition, the stamp the last generate

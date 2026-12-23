@@ -142,6 +142,18 @@ the spoilboard and the clamp clearance. Fixtures are
 steel to avoid, so a screw or a clamp can be modelled as an imported or
 accessory fixture, and nothing holds the sheet for you.
 
+## Fixtures that stand on each other
+
+On the machine a block or a vise stands on what is under it. When the model
+shows a gap between a fixture under the part and the fixture below it, the
+lower one is higher on the machine than in the model, and a cut could reach
+it. The post is then held: "is modelled 2.000 mm over fixture ... and stands
+on nothing". **Issues** shows the same line. Correct the heights with
+**Place…**. If the gap is there on the machine too, press **Gap is right**.
+That answer is for this distance only: another gap asks again. The lowest
+fixture stands on the table and needs no answer. A clamp with air under it
+is not judged. MCP: `confirm_fixture_gap`.
+
 ## Second setups
 
 **New setup** with **Carry stock and WCS over** ticked copies the stock and
@@ -161,6 +173,7 @@ Soft jaws for op 2 are an accessory in the second setup. See
 | A fixture cannot be judged (an open mesh) | the fixture is judged by its bounding box, which errs toward a hit | repair the mesh, or accept the box |
 | Placed a fixture inside the part or stock | warning: the part "would sit inside the fixture", or the stock "would sink into the fixture" | re-place it or re-mate |
 | Chuck jaw inside a carried setup's stock | fixture "stands inside the stock carried from" the earlier setup | move the fixture |
+| A fixture is modelled over a gap | fixture "is modelled N mm over fixture ... and stands on nothing" | correct the heights, or press **Gap is right** in Issues |
 | G97 over the chuck's rating | "turns the work at N rpm (G97), over setup 'NAME''s workholding maximum of M rpm" | lower the tool's rpm, or state the chuck's real rating |
 | C-axis turning over the rating, or no C rate stated | "turns the work on the C axis ... over setup 'NAME''s workholding maximum", or "the machine states no C rate" | state the chuck's real rating or the machine's C rate |
 | Edited the opening of an imported fixture | "is not a built-in vise (an imported fixture has a fixed shape)" | model the opening you will use, or use a built-in vise |

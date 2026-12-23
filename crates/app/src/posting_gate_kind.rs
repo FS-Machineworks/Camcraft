@@ -61,6 +61,8 @@ pub enum GateProblemKind {
     Fixture,
     /// #321: a carried setup's fixtures against the body it is entered with.
     CarriedFixture,
+    /// #8329: a fixture modelled with a gap over the one that it stands on.
+    FixtureStack,
     /// M5.3 D: a probe ask that the program's cuts cannot measure to.
     Probe,
     /// "Do not touch" geometry, in the mounted and in an explicit script's order.
@@ -77,13 +79,13 @@ pub enum GateProblemKind {
 
 impl GateProblemKind {
     /// Every kind, in the order of the gate's clauses.
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::ModelFidelity, Self::MigrationReview, Self::Waterjet, Self::StockSim, Self::Plasma,
         Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
         Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
         Self::CarriedStock, Self::CopiedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
         Self::IndexSwing, Self::SwingPivot, Self::SwingStanding, Self::Fixture,
-        Self::CarriedFixture, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::PostServes,
+        Self::CarriedFixture, Self::FixtureStack, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::PostServes,
         Self::SharedOffsetWord, Self::EmptyProgram,
     ];
 
@@ -115,6 +117,7 @@ impl GateProblemKind {
             Self::SwingStanding => "swing_standing",
             Self::Fixture => "fixture",
             Self::CarriedFixture => "carried_fixture",
+            Self::FixtureStack => "fixture_stack",
             Self::Probe => "probe",
             Self::DoNotTouch => "do_not_touch",
             Self::PatternCopy => "pattern_copy",

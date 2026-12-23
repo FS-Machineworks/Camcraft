@@ -27,6 +27,7 @@ pub(super) mod pill;
 // #6185: state words and setup refusals, reasons in the card.
 mod state_words;
 mod same_offset;
+mod gap_rows; // #8329
 mod setup_refusals;
 mod stale_reason_frame_cost;
 mod stale_reason_lifecycle;
