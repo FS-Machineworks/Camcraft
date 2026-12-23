@@ -109,15 +109,12 @@ fn one_job_on_both_planners_gives_the_v1_path_and_the_v2_refusal() {
     assert_eq!(*old, plain, "{kind}: the v1 path is the plain one");
 }
 
-#[path = "planner_compare_frames.rs"]
-mod frames;
+#[path = "planner_compare_frames.rs"] mod frames;
 
-#[path = "planner_compare_square.rs"]
-mod square;
+#[path = "planner_compare_square.rs"] mod square;
 #[path = "planner_compare_post_hold.rs"] mod post_hold;
 #[path = "planner_compare_stamp.rs"] mod stamp;
-#[path = "planner_compare_parity.rs"]
-mod parity;
+#[path = "planner_compare_parity.rs"] mod parity;
 #[path = "planner_compare_leads.rs"] mod leads;
 #[path = "planner_compare_entry.rs"] mod entry;
 
@@ -396,9 +393,7 @@ fn v2_contour_under_control_and_wear_programs_the_span_of_the_old_planner_form()
 }
 
 /// #7786: 2D Pocket under both planners.
-#[path = "planner_compare_pocket.rs"]
-mod pocket;
+#[path = "planner_compare_pocket.rs"] mod pocket;
 
 /// #7798: 2D Adaptive under both planners.
-#[path = "planner_compare_adaptive.rs"]
-mod adaptive;
+#[path = "planner_compare_adaptive.rs"] mod adaptive;
