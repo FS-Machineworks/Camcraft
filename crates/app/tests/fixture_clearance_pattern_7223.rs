@@ -3,6 +3,8 @@
 //! `ClearanceStatus::Pass` when the offending copy is disabled, and
 //! `ClearanceStatus::NotChecked` when a pattern folder is refused).
 //!
+//! Gate map: covers app::fixture_clearance, app::pattern_folder, app::posting.
+//!
 //! Provenance: our own end-to-end pinning tests modeled on
 //! `tests/mcp/pattern_folder_law.rs`.
 
