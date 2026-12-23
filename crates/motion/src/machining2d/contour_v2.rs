@@ -24,6 +24,8 @@ use super::kernel_region::selection_of_area;
 pub const V2_CONTOUR: &str = "V2 contour";
 /// Refusal reason: no earlier pass shows the wall cleared.
 pub const V2_NOT_ROUGHED: &str = "V2 contour needs the wall roughed first";
+/// How the user gets the old planner back, at the end of each refusal.
+const V2_OFF: &str = "(turn DEBUGGING V2 PATHS off for the old planner)";
 /// How far (mm) a flattened arc of an earlier pass may sit from its circle.
 const FLAT_TOL: f64 = 0.0005;
 /// Two heights or radii this near are one (mm).
@@ -39,7 +41,7 @@ pub struct WallPass {
 }
 
 fn refuse(what: &str) -> GenError {
-    GenError::Invalid(format!("{V2_CONTOUR} {what} (turn DEBUGGING V2 PATHS off for the old planner)"))
+    GenError::Invalid(format!("{V2_CONTOUR} {what} {V2_OFF}"))
 }
 
 /// The lead of the lap, or the refusal of each parameter that the V2 path
@@ -231,7 +233,7 @@ fn level(cp: &ContourParams, selection: &Selection, job: ContourJob<'_>, lead: c
     if cuts.is_empty() {
         let side = if inside { "inside the walls" } else { "round the walls inside the stock" };
         return Err(GenError::Invalid(format!(
-            "{V2_NOT_ROUGHED}: no earlier operation of this setup with a flat end mill of {:.3} mm cuts {side} at Z{z:.3} or below",
+            "{V2_NOT_ROUGHED}: no earlier operation of this setup with a flat end mill of {:.3} mm cuts {side} at Z{z:.3} or below {V2_OFF}",
             cp.tool_diameter
         )));
     }
@@ -266,7 +268,7 @@ fn level(cp: &ContourParams, selection: &Selection, job: ContourJob<'_>, lead: c
             lead_in: geometry(lead.lead_in())?,
             out_radius: lead.size(),
             lift: 0.0,
-            overlap: 0.0,
+            overlap: cp.links.approach.overlap,
         },
         entry: asked.map(|a| ContourEntry { stage: a.stage, choice: &a.choice }),
     };
@@ -274,7 +276,7 @@ fn level(cp: &ContourParams, selection: &Selection, job: ContourJob<'_>, lead: c
         Ok(v) => entry::verdict(v, z).and_then(done).map(|p| (p, cuts)),
         Err(e) => {
             let head = if [FINISH_UNCLEARED, FINISH_SWEPT_NOT_CUT].contains(&e.reason()) { V2_NOT_ROUGHED } else { V2_CONTOUR };
-            Err(GenError::Invalid(format!("{head}: at Z{z:.3}, {} (turn DEBUGGING V2 PATHS off for the old planner)", e.text())))
+            Err(GenError::Invalid(format!("{head}: at Z{z:.3}, {} {V2_OFF}", e.text())))
         }
     }
 }
@@ -311,16 +313,16 @@ pub struct ContourJob<'a> {
     pub passes: &'a [WallPass],
 }
 
-/// The V2 path of a 2D Contour of the inside of the picked `walls` (or
-/// their outside, #7775), after `passes` cleared it: for each level each lap with its
-/// lead in and lead out, each entry proved in cleared material (#8183). The
-/// links between the laps of a level and between levels are the pass and
-/// the level link of `cp`, each proved (`links::link`, #7781).
+/// The V2 path of a 2D Contour of the inside of the picked `walls` (or their
+/// outside, #7775), after `passes` cleared it: each lap of each level with its
+/// leads, each entry proved in cleared material (#8183). The links between the
+/// laps and the levels are those of `cp`, each proved (`links::link`, #7781).
 pub fn contour_v2(cp: &ContourParams, job: ContourJob<'_>) -> Result<Toolpath, GenError> {
     cp.validate()?;
     let lead = supported(cp)?;
     let selection = geometry(selection_of_area(job.walls))?;
     let prog = super::contour_comp::programmed_region(job.walls, cp)?;
+    let lf = cp.links.approach.lead_feed(cp.feed);
     let mut path: Option<PathBuilder> = None;
     // Where the last lap ended, and the paths that cleared its level.
     let mut last: Option<links::End> = None;
@@ -337,7 +339,7 @@ pub fn contour_v2(cp: &ContourParams, job: ContourJob<'_>) -> Result<Toolpath, G
                     let name = lead.name();
                     return Err(refuse(&format!("cannot enter by {name} at Z{z:.3}: it starts on the wall, where the clearing left the leave, not in cleared material; choose the Perpendicular, Arc or Tangential lead")));
                 }
-                return Err(GenError::Invalid(format!("{V2_NOT_ROUGHED}: the lead in at Z{z:.3} does not start in cleared material")));
+                return Err(GenError::Invalid(format!("{V2_NOT_ROUGHED}: the lead in at Z{z:.3} does not start in cleared material {V2_OFF}")));
             };
             let b = match (path.as_mut(), last.take(), plan.entry.as_ref().filter(|_| k == 0)) {
                 (Some(b), end, Some(e)) => entry::enter(b, end, cp, e, z)?,
@@ -356,11 +358,11 @@ pub fn contour_v2(cp: &ContourParams, job: ContourJob<'_>) -> Result<Toolpath, G
             };
             match &prog {
                 Some(prog) => comp::span(b, lap, run, z, cp, prog)?,
-                None if matches!(lead, comp::LapLead::Line(_) | comp::LapLead::Along(_) | comp::LapLead::Plunge) => comp::lines(b, lap, run, z, cp.feed)?,
+                None if matches!(lead, comp::LapLead::Line(_) | comp::LapLead::Along(_) | comp::LapLead::Plunge) => comp::lines(b, lap, run, z, (cp.feed, lf))?,
                 None => {
-                    arcs(b, &run.lead_in, z, cp.feed);
+                    arcs(b, &run.lead_in, z, lf);
                     parts(b, &run.lap, z, cp.feed);
-                    arcs(b, &run.lead_out, z, cp.feed);
+                    arcs(b, &run.lead_out, z, lf);
                 }
             }
             cleared.push(lap.lead_in().iter().chain(lap.lap()).copied().chain(lap.lead_out().iter().map(|q| q.0)).collect());

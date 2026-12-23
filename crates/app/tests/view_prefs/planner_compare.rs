@@ -118,6 +118,7 @@ mod frames;
 #[path = "planner_compare_square.rs"]
 mod square;
 #[path = "planner_compare_post_hold.rs"] mod post_hold;
+#[path = "planner_compare_stamp.rs"] mod stamp;
 #[path = "planner_compare_parity.rs"] mod parity;
 #[path = "planner_compare_outside.rs"] mod outside; // #7775: an outside contour under both planners
 #[path = "planner_compare_leads.rs"] mod leads;

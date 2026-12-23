@@ -58,3 +58,17 @@ fn a_helix_and_a_ramp_enter_an_outside_contour_in_the_cleared_rings() {
         assert!(path.moves.iter().all(|m| !matches!(m.kind, MoveKind::Rapid | MoveKind::Plunge) || m.to.z >= cp.top_z - 1e-9), "{entry:?}: no plunge or rapid below the top");
     }
 }
+
+/// #7775: only a cut between the part and the stock outline proves the wall
+/// roughed: a pass inside the part and a pass past the stock do not count.
+#[test]
+fn a_pass_inside_the_part_or_past_the_stock_roughs_no_outside_wall() {
+    let (walls, stock, _) = round_part();
+    let cp = ContourParams { side: Side::Outside, ..params() };
+    for r in [R_WALL - 5.0, 60.0] {
+        let pass = WallPass { moves: ring(r, -5.0, N + 1).into_iter().collect(), leave: 0.2 };
+        let e = contour_v2(&cp, ContourJob { walls: &walls, stock: Some(&stock), passes: &[pass] }).expect_err("not roughed").to_string();
+        assert!(e.contains(V2_NOT_ROUGHED) && e.contains("no earlier operation"), "ring {r}: {e}");
+        assert!(e.contains("DEBUGGING V2 PATHS"), "it names the switch: {e}");
+    }
+}
