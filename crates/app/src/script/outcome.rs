@@ -30,7 +30,7 @@ impl Env {
     /// #5859: keep the findings of a refused post for the answer of this
     /// call, and give its text, which the caller refuses with as before.
     pub(crate) fn refuse(&mut self, refused: crate::posting::Refusal) -> String {
-        self.refused = refused.to_json(&self.world);
+        self.refused = refused.to_json(self.session.world());
         refused.reason
     }
 }
