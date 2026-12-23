@@ -21,7 +21,9 @@ now a user whose control must not get `M29` has to turn it off.
   group. This includes saved projects that never set the option, because an
   unset option takes the script default.
 - A tap section with no spindle speed is refused by name ("rigid tap M29
-  needs the section's spindle speed"), where it posted a bare `G84` before.
+  needs the section's spindle speed"). The post refused such a tap before
+  too, for another reason (the spindle-stopped refusal, or the tap-pitch
+  refusal at 0 rpm), so no program that posted before is refused by this.
 - With `rigidTapM29` set off, the output is byte for byte what the post wrote
   by default before (pinned by the unchanged golden
   `crates/post/tests/golden/rigid_tap/doosan-dnm_off.nc`).
