@@ -132,10 +132,10 @@ pub struct GenJob {
     /// The tagged models' meshes beside their boxes (#339): the mesh
     /// law acquits what a box flagged and the real steel does not meet.
     pub(super) fixture_meshes: Vec<crate::fixture::MeshedFixture>,
-    /// The rotary axis line a rotary kind turns its part about, in the
-    /// world frame; None stands the machine-frame judgement down and the
-    /// fixed steel keeps the path-frame verdict (the conservative one).
-    pub(super) rotary_axis: Option<crate::verify::RotaryAxis>,
+    /// The rotary axis line a rotary kind turns its part about, in the world frame (None stands
+    /// the machine-frame judgement down: fixed steel keeps the path-frame verdict), and whether
+    /// the setup's machine posts that turn the short way (#8085, `fixture::a_turn_short_of`).
+    pub(super) rotary_axis: (Option<crate::verify::RotaryAxis>, bool),
     /// Whether `material` is a finished PART (a named model, or picks
     /// made only on models) rather than the setup's stock: the depth-
     /// aware verify judges the 2D kinds against its solid only then -
@@ -258,7 +258,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     // after the heights resolve) exactly where the old head raised it -
     // the job's error-order law.
     let opframe = OpFrame::of(op);
-    let material = opframe.material_of(world, &op.src)?;
+    let mut material = opframe.material_of(world, &op.src)?;
     // #3452: whether this setup can say which end of the part is free.
     // The Part arm refuses with it where the side rule would decide.
     let part_off_side = matches!(op.params, OpParams::Part { .. })
@@ -267,18 +267,12 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let part_solid = part_solid_of(world, setup, &op.src, &material);
     // Setup stock, when it is not the source itself: the swarf column
     // around a smaller model (the head read at `generate` - same call).
-    let mut stock_facets = match &op.src {
-        SrcRef::Stock => None,
-        SrcRef::Entity(_) | SrcRef::Selection(_) => {
-            model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
-                .and_then(|e| model::world_facets(world, &e))
-        }
-    };
-    let mut stock_aabb = model::stock_world_aabb_for(world, setup).map(|b| (b.min, b.max));
-    let mut stock_cover_allowance = super::contour_stock::allowance(world, setup);
-    let mut analytic_stock = model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
-        .and_then(|e| model::stock_def_of(world, &e))
-        .is_some_and(|s| matches!(s, crate::stock::StockShape::Box { .. } | crate::stock::StockShape::Cylinder { .. }));
+    let super::carried_stock::StockContext {
+        mut stock_facets,
+        mut stock_aabb,
+        mut stock_cover_allowance,
+        mut analytic_stock,
+    } = super::carried_stock::resolve_stock_context(world, setup, &op.src);
 
     // The height seam, refused by name before anything else (as the old
     // head refused it, `resolve_params` being the first fallible read
@@ -457,6 +451,10 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         stock_cover_carried = facets.filter(|_| matches!(op.params, OpParams::Contour { .. }));
     }
     if let Some((facets, aabb)) = carried.stock {
+        if matches!(op.src, SrcRef::Stock) {
+            material.facets = facets.clone();
+            material.top = aabb.1.z;
+        }
         stock_facets = Some(facets);
         stock_aabb = Some(aabb);
         analytic_stock = true;
@@ -638,7 +636,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         z_stroke,
         workholding,
         fixture_meshes,
-        rotary_axis,
+        rotary_axis: (rotary_axis, crate::fixture::a_turn_short_of(world, setup)),
         part_solid,
         around_part,
         keep_parts,
