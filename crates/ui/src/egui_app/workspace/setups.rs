@@ -115,7 +115,10 @@ pub(super) fn start_layout(state: &mut State) -> Option<Layout> {
     let named = state.panel_setups.last.clone().and_then(|n| state.panel_setups.find(&n).map(|s| (n, s.dock.clone())));
     let (line, layout) = match named.map(|(name, saved)| (decode_setup(&saved), name)) {
         Some((Ok(layout), name)) => (lost.map(|l| format!("{l} - panel setup '{name}' is in use")), Some(layout)),
-        Some((Err(why), name)) => (Some(format!("panel setup '{name}' not restored: {why} - the default layout is in use")), None),
+        Some((Err(why), name)) => {
+            let line = format!("panel setup '{name}' not restored: {why} - the default layout is in use");
+            (Some(lost.map_or(line.clone(), |l| format!("{l}; {line}"))), None)
+        }
         None => (lost.map(|l| format!("{l} - the default layout is in use")), None),
     };
     if let Some(line) = line {

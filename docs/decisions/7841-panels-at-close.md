@@ -28,6 +28,16 @@ file this build cannot parse cannot be edited safely, and a file of a
 newer build may give the key another meaning. The cost: after such a
 start, the arrangement of that session is not kept.
 
+**A close changes only `at_close`.** Two windows can be open at once. The
+close reads the file again, sets `at_close` in what it read, and writes
+that; every other value (named setups, the last setup, auto-load) stays as
+the file has it at that moment, so a setup that a second window saved, or
+an auto-load choice it made, is not lost. With no file, the close writes
+this window's own copy. Writing this window's start-time copy was dropped:
+it overwrote what the second window wrote (review of this PR). When both
+the arrangement at close and the last named setup fail to read back, the
+status line names both.
+
 **Dropped.**
 - Write the arrangement into the last named setup at close: that would
   change a setup the user saved on purpose.

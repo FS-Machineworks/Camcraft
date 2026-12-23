@@ -178,3 +178,50 @@ fn the_setups_file_keeps_the_arrangement_at_close() {
     assert_eq!(notes.len(), 1, "{notes:?}");
     assert!(notes[0].contains("last close"), "{notes:?}");
 }
+
+/// Two windows (#7841 review): a close changes only `at_close`. A named
+/// setup that window B saved stays when window A, started before it,
+/// closes later.
+#[test]
+fn a_close_keeps_a_setup_that_a_second_window_saved() {
+    let path = store("two-windows-setup");
+    let (mut a, mut dock_a) = start(&path);
+    let (mut b, dock_b) = start(&path);
+    b.save_panel_setup("Bench", serde_json::json!({ "a": 1 })).expect("saved");
+    workspace::keep_at_close(&mut b, &dock_b);
+    properties_to_the_left(&mut dock_a);
+    workspace::keep_at_close(&mut a, &dock_a);
+    let (stored, note) = prefs::load_setups(&path);
+    assert_eq!(note, None);
+    assert!(stored.find("Bench").is_some(), "'Bench' stays after the second close");
+    assert_eq!(stored.at_close, a.panel_setups.at_close, "the last close's arrangement is the one kept");
+}
+
+/// Auto-load turned off by window B stays off when window A closes.
+#[test]
+fn a_close_keeps_auto_load_that_a_second_window_turned_off() {
+    let path = store("two-windows-auto");
+    let (mut a, dock_a) = start(&path);
+    let (mut b, dock_b) = start(&path);
+    b.set_setup_auto_load(false);
+    workspace::keep_at_close(&mut b, &dock_b);
+    workspace::keep_at_close(&mut a, &dock_a);
+    let (stored, note) = prefs::load_setups(&path);
+    assert_eq!(note, None);
+    assert!(!stored.auto_load, "auto-load stays off");
+}
+
+/// Both the arrangement at close and the last named setup fail to read
+/// back: the status line names both.
+#[test]
+fn both_broken_names_both_on_the_status_line() {
+    let path = store("both-broken");
+    let (mut state, _) = start(&path);
+    state.save_panel_setup("Bench", serde_json::json!({ "format": "a dock of another build" })).expect("saved");
+    state.remember_setup("Bench");
+    state.remember_at_close(serde_json::json!({ "format": "a dock of another build" }));
+    let (restarted, dock) = start(&path);
+    assert_eq!(places(&dock), places(&Workspace::default_layout()));
+    assert!(restarted.status.contains("the panels of the last close not restored"), "{}", restarted.status);
+    assert!(restarted.status.contains("panel setup 'Bench' not restored"), "{}", restarted.status);
+}
