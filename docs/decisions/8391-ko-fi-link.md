@@ -7,3 +7,5 @@
 **Dropped:** the Stripe link as a second choice: one link, in one constant (`DONATION_URL`), as #2385 decided.
 
 **Cost to change later:** one constant, its test and two text lines.
+
+**Test (#8393):** `donate_link_matches_the_published_project_funding_link` reads the page name of the `ko_fi:` line in `FUNDING.yml`, because that file holds a name and no address.
