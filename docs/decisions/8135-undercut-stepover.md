@@ -9,3 +9,11 @@
 **Dropped:** The head diameter for each cutter: it leaves wedges beside a dovetail. A refusal of each lollipop with more than one pass: it refuses a usual groove. A lower ridge limit for the ball: the finish is the choice of the user, and no public number is a law. A new default stepover from the tool: the maintainer decides that.
 
 **Change later:** `undercut_step_limit` is the one place for the limit. #8127 has the same refusal text for the Face; its `within_reach` can replace the text here after both merge.
+
+## Rework of the #8135 review (BLOCKER + SHOULD-FIX)
+
+**Decided (rework):** The disc head carries its corner radius (`Head::Disc { corner_r }`, read by `Undercut::of` from the tool). The step limit of a T-slot or keyseat is the flat at the floor: the diameter less two corner radii, held in `0..=r` with `max`/`min` so a garbage radius reads as none. `stamp_8135` reads the same `undercut_step_limit`, so the salt follows the fix. The `mod stamp_8135;` line joins the existing stamp-module line in `operation/mod.rs` (net 0 there, as #8140 did for stamp_8127).
+
+**Why:** The review measured a D10 head with a 1 mm corner radius: it cuts 8 mm at the floor, and stepovers 9 and 10 used to generate with strips up to 2 mm standing there. The reviewer offered the flat as the limit or a refusal of a corner radius on these kinds; the flat keeps the cutter usable and names the true width in the refusal text.
+
+**Dropped (rework):** Refusing any corner radius on T-slot and keyseat cutters: it refuses a usual tool and changes the tool sanity law, for no gain the flat does not give. A changed `rho` or solid model for the rounded rim: the reviewer asked for the limit, and the solid model is the verifier's and the stock simulation's reading; it stays as it is. A new refusal of a negative or over-head corner radius: `refusal` does not name them, and the limit clamps them instead (a negative radius reads as none, an over-head radius holds the limit at zero and the refusal names "no flat").

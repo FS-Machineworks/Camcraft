@@ -68,6 +68,32 @@ fn the_issue_t_slot_is_refused_past_its_head_and_clears_at_it() {
 }
 
 #[test]
+fn a_rounded_disc_is_held_to_its_flat_at_the_floor() {
+    // #8135 rework: a D10 head with a 1 mm corner radius cuts 8 mm at
+    // the floor; stepovers 9 and 10 used to generate with strips there.
+    let c = head(ToolKind::TSlot, 10.0, 6.0, 0.0, 1.0);
+    assert!((undercut_step_limit(&c, None) - 8.0).abs() < 1e-9, "limit");
+    for step in [9.0, 10.0] {
+        let why = undercut(A, B, &params(c, 40.0, step)).expect_err("strips on the floor").to_string();
+        assert!(why.contains(&format!("stepover {step:.3} mm")) && why.contains("at most 8.000 mm"), "{why}");
+    }
+    // At the flat the two passes meet: it clears and names no ridge.
+    let p = params(c, 40.0, 8.0);
+    assert!(undercut(A, B, &p).expect("clears at the flat").notes.is_empty());
+    // A keyseat reads the same flat.
+    let k = head(ToolKind::Keyseat, 10.0, 6.0, 0.0, 1.5);
+    assert!((undercut_step_limit(&k, None) - 7.0).abs() < 1e-9);
+    // A corner radius past the head radius holds the limit at zero and
+    // refuses by name; a negative one reads as no radius at all.
+    let big = head(ToolKind::TSlot, 10.0, 6.0, 0.0, 12.0);
+    assert!(undercut_step_limit(&big, None).abs() < 1e-9);
+    let why = undercut(A, B, &params(big, 40.0, 1.0)).expect_err("no flat").to_string();
+    assert!(why.contains("no flat"), "{why}");
+    let neg = head(ToolKind::TSlot, 10.0, 6.0, 0.0, -1.0);
+    assert!((undercut_step_limit(&neg, None) - 10.0).abs() < 1e-9);
+}
+
+#[test]
 fn a_slot_too_narrow_for_a_strip_takes_any_stepover() {
     // The passes shift 5 mm at most, half the 10 mm head.
     let c = head(ToolKind::Keyseat, 10.0, 3.0, 0.0, 0.0);

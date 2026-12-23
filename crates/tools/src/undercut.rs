@@ -13,8 +13,11 @@ use crate::tools::{Tool, ToolKind, add_pt, dome_radius};
 /// The head's shape above the tip.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Head {
-    /// A flat disc: T-slot and keyseat cutters.
-    Disc,
+    /// A flat disc: T-slot and keyseat cutters. `corner_r` rounds the
+    /// rim where it meets the flat bottom face: the flat at the tip is
+    /// `r − corner_r` wide, so the floor is cut that wide and no wider
+    /// (the #8135 step limit reads it).
+    Disc { corner_r: f64 },
     /// A dovetail head widest at the corner radius equator (`corner_r`
     /// above the tip; at the tip when `corner_r` is 0), with flank slope
     /// `cot` = 1 / tan of the flank angle off the bottom face.
@@ -110,7 +113,7 @@ impl Undercut {
                 corner_r: tool.corner_r,
             },
             ToolKind::Lollipop => Head::Ball,
-            _ => Head::Disc,
+            _ => Head::Disc { corner_r: tool.corner_r },
         };
         Some(Self { r: tool.diameter * 0.5, height: tool.flute_len, neck_r: tool.shank_d * 0.5, head })
     }
@@ -121,7 +124,7 @@ impl Undercut {
     pub fn head_top(&self) -> f64 {
         match self.head {
             Head::Ball => 2.0 * self.r,
-            Head::Disc | Head::Dove { .. } => self.height,
+            Head::Disc { .. } | Head::Dove { .. } => self.height,
         }
     }
 
@@ -132,7 +135,7 @@ impl Undercut {
             return 0.0;
         }
         match self.head {
-            Head::Disc => self.r,
+            Head::Disc { .. } => self.r,
             Head::Dove { cot, corner_r } => DoveGeom::new(self.r, cot, corner_r).rho(s),
             Head::Ball => dome_radius(self.r, s),
         }
@@ -146,7 +149,7 @@ impl Undercut {
     #[must_use]
     pub fn contact(&self) -> (f64, f64) {
         match self.head {
-            Head::Disc => (self.r, 0.0),
+            Head::Disc { .. } => (self.r, 0.0),
             Head::Dove { corner_r, .. } => (self.r, corner_r),
             Head::Ball => (self.r, self.r),
         }

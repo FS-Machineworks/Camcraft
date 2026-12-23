@@ -67,6 +67,10 @@ mod tests {
             let tool = camcraft_tools::undercut::cutter(kind, d, 5.0, 4.0, 30.0, 0.0);
             h.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
         }
+        // #8135 rework: a disc with a corner radius reads its flat.
+        let mut rounded = camcraft_tools::undercut::cutter(ToolKind::TSlot, 10.0, 5.0, 4.0, 30.0, 0.0);
+        rounded.corner_r = 1.0;
+        h.execute(&world, AddTool::new(&world, "T10R1", rounded).expect("tool"));
         let part = SrcRef::Entity("part".into());
         let changes = |tool: &str, p: &OpParams| {
             let stamp = |before: bool| {
@@ -87,6 +91,8 @@ mod tests {
         assert!(changes("T10", &cut(40.0, 12.0)), "strips: stale");
         assert!(!changes("T10", &cut(40.0, 10.0)), "at the limit: kept");
         assert!(!changes("T10", &cut(20.0, 40.0)), "no strip can stand: kept");
+        assert!(changes("T10R1", &cut(40.0, 9.0)), "a strip at the floor: stale");
+        assert!(!changes("T10R1", &cut(40.0, 8.0)), "at the flat: kept");
         assert!(changes("L10", &cut(40.0, 3.0)), "a ball's ridges can be named: stale");
         assert!(!changes("L10", &cut(10.0, 3.0)), "one pass: kept");
         assert!(!changes("T10", &seed_params(OpType::Slot.ordinal())), "another kind: kept");

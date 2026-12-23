@@ -5,7 +5,11 @@
 //! `2 rho(s)` of the cutter's own profile. Two passes `d` apart meet at
 //! that height where `d <= 2 rho(s)`. The heights that count are those of
 //! the material, `0..=min(head, depth)`. So the limit is:
-//! - T-slot and keyseat: a disc cuts its diameter at each height.
+//! - T-slot and keyseat: a disc cuts its diameter at each height, but a
+//!   corner radius rounds the rim at the tip: the flat bottom face cuts
+//!   only `r − corner_r` to each side at the floor, and a strip stands
+//!   there between passes wider than that flat. The limit is the flat,
+//!   the diameter less two corner radii (#8135 rework).
 //! - Dovetail: the narrowest width of the head within the material - the
 //!   top of the flank, or the flat inside a corner radius at the tip. A
 //!   wider step leaves a wedge under the roof or a ridge on the floor.
@@ -32,7 +36,9 @@ use super::face::GenError;
 pub fn undercut_step_limit(cutter: &Undercut, depth: Option<f64>) -> f64 {
     let depth = depth.filter(|d| *d > 0.0).unwrap_or(f64::INFINITY);
     2.0 * match cutter.head {
-        Head::Disc => cutter.r,
+        // The flat at the floor: the diameter less two corner radii.
+        // `max`/`min` keep a garbage corner radius at the old reading.
+        Head::Disc { corner_r } => cutter.r - corner_r.max(0.0).min(cutter.r),
         // The profile widens up to its corner's equator and narrows from
         // there, so its narrowest point is at one end of the material.
         Head::Dove { .. } => cutter.rho(0.0).min(cutter.rho(cutter.head_top().min(depth))),
@@ -56,7 +62,9 @@ pub(super) fn clears(cutter: &Undercut, stepover: f64, h: f64, depth: Option<f64
         )));
     }
     let whose = match cutter.head {
-        Head::Disc => "the width of its head",
+        Head::Disc { corner_r } => {
+            if corner_r > 0.0 { "the width of its flat at the floor" } else { "the width of its head" }
+        }
         Head::Dove { .. } => "the narrow end of its head",
         Head::Ball => "the width of its ball in the material",
     };
