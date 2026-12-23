@@ -19,7 +19,7 @@ pub use carry::ContourRefusal;
 use carry::Carry;
 
 use crate::boundary::CornerPlace;
-use crate::finish::{Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadKind, LeadOut, finish};
+use crate::finish::{Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadOut, finish, straight};
 use crate::fit::{FitArc, FitPart, fit_lap, fit_round};
 use crate::verdict::{Refusal, Stage, Verdict};
 use crate::{Bounds, MaterialSide, PlannerEngine, Point2, Region, Selection, ToolShape, WorkPlane, region};
@@ -33,7 +33,8 @@ pub const RECIPE_CONTOUR_OUTSIDE: &str = "the kernel recipe of 2D Contour cuts t
 /// `docs/decisions/4895-a6-leave-finish.md`). The sweep of the lead out is
 /// the recipe's ([`crate::finish::LEAD_OUT_SWEEP`], as in step a8). A
 /// straight lead in ([`crate::finish::LeadKind::Line`], #7779) has a
-/// straight lead out of `out_radius` (its length).
+/// straight lead out of `out_radius` (its length); the lead out of each
+/// other kind matches its lead in ([`LeadOut::of`], #8182).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ContourLeads {
     /// The lead in: its kind, radius and sweep.
@@ -128,8 +129,8 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
         return Err(Refusal::new(Stage::Recipe, RECIPE_CONTOUR_OUTSIDE).fix("cut the inside of the walls, or use the old planner").into());
     }
     let l = rc.leads;
-    let line = l.lead_in.kind() == LeadKind::Line;
-    let out = if line { LeadOut::line(l.out_radius, l.lift)? } else { LeadOut::new(l.out_radius, LEAD_OUT_SWEEP, l.lift)? };
+    let line = straight(l.lead_in.kind());
+    let out = LeadOut::of(l.lead_in.kind(), l.out_radius, LEAD_OUT_SWEEP, l.lift)?;
     let input = FinishInput::new(rc.leave, rc.tol, l.lead_in, out, l.overlap)?;
     let laps = region(rc.selection, rc.side, rc.bounds, rc.plane, rc.tool, 0.0)?;
     let mut c = Carry::default();

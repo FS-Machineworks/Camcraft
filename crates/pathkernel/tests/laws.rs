@@ -46,6 +46,8 @@ mod finish_lap;
 mod finish_gouge;
 #[path = "laws/finish_line_lead.rs"]
 mod finish_line_lead;
+#[path = "laws/finish_lead_shapes.rs"]
+mod finish_lead_shapes;
 #[path = "laws/finish_refusals.rs"]
 mod finish_refusals;
 #[path = "laws/fit_refusals.rs"]

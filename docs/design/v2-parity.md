@@ -79,12 +79,12 @@ V2 plans the inside of picked closed walls that an earlier pass roughed
 | `top_z` | yes | planned | the first level | `planner_compare::v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest` | #4886 |
 | `bottom_z` | yes | planned | the last level | `planner_compare::v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest` | #4886 |
 | `stepdown` | yes | planned | the level ladder | `contour_v2_tests::a_roughed_round_wall_gets_a_lap_to_the_wall_on_each_level` | #4886 |
-| `feed` | yes | planned | the feed of the leads and the lap | motion contour_v2.rs:353-355 | #4886 |
-| `plunge_feed` | yes | planned | the feed of each plunge | motion contour_v2.rs:346 | #4886 |
+| `feed` | yes | planned | the feed of the leads and the lap | motion contour_v2.rs:353-357 | #4886 |
+| `plunge_feed` | yes | planned | the feed of each plunge | motion contour_v2.rs:347 | #4886 |
 | `climb` | yes | partly planned | climb; conventional is refused | motion contour_v2.rs:81-83 | #7775 |
 | `side` | yes | partly planned | inside, and Auto that finds inside; outside is refused | motion contour_v2.rs:78-80, app v2/contour.rs:163-170 | #7775 |
-| `lead` | yes | partly planned | Arc; Perpendicular under In control and Wear (#7779); None, Linear, Tangential and Perpendicular otherwise are refused | motion contour_v2.rs:112-126 | #8182 |
-| `tolerance` | yes | planned | the corner places and the fit of the lap | motion contour_v2.rs:264, 273 | #4886 |
+| `lead` | yes | partly planned | Arc, Perpendicular, Tangential (#8182); None and Linear where they start in cleared material, refused by name where they start in the leave; under In control and Wear the Perpendicular only (#7779) | motion contour_v2.rs:112-126, `contour_v2_lead_tests::a_lead_that_starts_in_the_leave_or_leaves_cleared_material_is_refused_by_name` | #8310 |
+| `tolerance` | yes | planned | the corner places and the fit of the lap | motion contour_v2.rs:263, 272 | #4886 |
 | `tab_count` | yes | refused by name | 0 only | motion contour_v2.rs:87-89 | #7778 |
 | `tab_width` | yes | ignored | read only with tabs, which are refused | motion contour_v2.rs:64, 87-89 | #7778 |
 | `tab_height` | yes | ignored | read only with tabs, which are refused | motion contour_v2.rs:65, 87-89 | #7778 |
@@ -92,7 +92,7 @@ V2 plans the inside of picked closed walls that an earlier pass roughed
 | `helix_radius` | yes | ignored | read only with the Helix entry, which is refused | motion contour_v2.rs:67, 93-101 | #8183 |
 | `blend_turns` | yes | refused by name | off only | motion contour_v2.rs:102-104 | #8184 |
 | `blend_radius` | yes | ignored | read only with blends, which are refused | motion contour_v2.rs:69, 102-104 | #8184 |
-| `links` | yes | partly planned | the level and pass links and the stay-down limit (#7781); the Plunge transition; Ramp, Helix and Arc transitions and each Lead in / Lead out approach setting that is not its default are refused | motion contour_v2.rs:129-145, `planner_compare_frames::v2_contour_plans_each_level_link_of_the_old_planner` | #8182, #8183 |
+| `links` | yes | partly planned | the level and pass links and the stay-down limit (#7781); the Plunge transition; Ramp, Helix and Arc transitions and each Lead in / Lead out approach setting that is not its default are refused | motion contour_v2.rs:128-145, `planner_compare_frames::v2_contour_plans_each_level_link_of_the_old_planner` | #8310, #8183 |
 | `tilt` | yes | refused by name | none only | app v2/contour.rs:142 | #7928 |
 | `chain_overrides` | yes | refused by name | none only | app v2/contour.rs:144 | #8185 |
 | `finish` | yes | refused by name | none only | app v2/contour.rs:143 | #7778 |
@@ -110,7 +110,7 @@ Inputs of the job that are not fields of `OpParams::Contour`:
 | 'Do not touch' items | refused by name | app v2/contour.rs:147 | #7780 |
 | A tool that is not a flat end mill | refused by name | app v2/contour.rs:148 | #8185 |
 | A rotated WCS | planned | `planner_compare_frames::v2_contour_under_a_rotated_wcs_comes_to_the_wall_in_the_setup_frame` | #4886 |
-| Compensation In control or Wear | partly planned: with the Perpendicular lead only | `crates/motion/src/machining2d/contour_v2_comp.rs:39-46` | #8182 |
+| Compensation In control or Wear | partly planned: with the Perpendicular lead only | `crates/motion/src/machining2d/contour_v2_comp.rs:68-77` | #8310 |
 | Cleared material of the earlier passes | partly planned: a wall that no earlier pass cleared is refused | `contour_v2_tests::a_wall_that_no_earlier_pass_cleared_is_refused` | #7782 |
 
 ## 2D Pocket
