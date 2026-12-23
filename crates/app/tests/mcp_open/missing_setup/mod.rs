@@ -7,7 +7,8 @@
 //! operation opens on purpose (#342, `one_wcs.rs`), and the app then saves
 //! it in the current format with the reference in it.
 //! Gate map: covers app::posting (review), app::commands::operation and
-//! app::project (what opens).
+//! app::project (what opens); #8206 point 2 (refs.rs) adds
+//! app::program_entry, app::posting_pattern and app::sketch.
 //! Provenance: our own block, our own numbers.
 
 use crate::{Client, tmp_dir, write_box_stl};
@@ -16,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 mod legacy;
 mod post_gate;
+mod refs;
 
 /// The issue's text: a setup that is not there, then records of the post's
 /// stream (microns). They posted `G1 X999 Y888 Z-77`.
