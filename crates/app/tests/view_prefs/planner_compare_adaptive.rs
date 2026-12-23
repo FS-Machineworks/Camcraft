@@ -174,4 +174,3 @@ fn v2_adaptive_refuses_a_dxf_sketch_source_by_name() {
     }
     super::pocket::refuses_a_dxf_sketch_source(p, "V2 adaptive");
 }
-
