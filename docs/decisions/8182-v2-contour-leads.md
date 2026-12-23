@@ -33,7 +33,8 @@
    name. Each one needs a stage that the kernel does not have yet (the
    entry stage on the contour recipe, a lift or a feed on the finish lap, a
    lead out of its own shape) and is its own shared-stage change (**Path
-   kernel on main**: one issue, one stage).
+   kernel on main**: one issue, one stage). They, and compensation with
+   each lead, are #8310.
 
 **Why.** The issue asks for each lead to plan, or to keep a refusal by name
 with a reason. A lead that plunges into the leave would enter where nothing
