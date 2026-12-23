@@ -52,3 +52,13 @@ Bottom Z 9.5, for a stepdown of 4 mm. Now such a level forgets the start
 note. The test has each level link and leads that are longer than the tool.
 The test of #3678 on the stay-down ramp held the old entry, a dive of 4.5 mm
 at the start of that lead-in; it now holds the dive on the ring, 2.7 mm.
+
+**Rework of the review of `16b2b5df59`.** On an L-shape the room law refused
+the lead-in of the whole levels, but the start was noted all the same. The
+tabbed level started there too, kept its lead-in, and cut 12 mm (24 mm with
+Bottom Z 9.5) for a stepdown of 4 mm. Now a note is written only where a
+lead-in is posted (`CutLeads::cut`), with its level, its start and its entry
+point. A tabbed level keeps its lead-in only when the level directly above
+posted the same one. A level that stays down, that is blocked by a "Do not
+touch" part, that has its lead refused, or that is not cut leaves no note:
+the lead below is then dropped, which is the safe side. `stayed` is gone.

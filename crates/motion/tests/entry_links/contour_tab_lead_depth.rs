@@ -174,6 +174,47 @@ fn no_lead_of_a_tabbed_level_cuts_deeper_than_the_stepdown() {
     assert!(bad.is_empty(), "{} inputs\n{}", bad.len(), bad.join("\n"));
 }
 
+/// The second review of #8409: on the L the whole levels start at the point
+/// of the tabbed ones, but the room law refused their lead-in there. The
+/// lead of the first tabbed level then met the stock of each of them.
+#[test]
+fn a_lead_that_the_whole_levels_were_refused_is_not_cut_on_a_tabbed_one() {
+    let shape = |c: &[(f64, f64)]| Region::new(vec![Loop::new(c.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()]).unwrap();
+    let shapes = [
+        ("L", shape(&[(0.0, 0.0), (60.0, 0.0), (60.0, 25.0), (25.0, 25.0), (25.0, 60.0), (0.0, 60.0)])),
+        ("bar", shape(&[(0.0, 0.0), (60.0, 0.0), (60.0, 15.0), (0.0, 15.0)])),
+        ("U", shape(&[(0.0, 0.0), (60.0, 0.0), (60.0, 60.0), (40.0, 60.0), (40.0, 20.0), (20.0, 20.0), (20.0, 60.0), (0.0, 60.0)])),
+    ];
+    let leads = [Lead::Linear { length: 5.0 }, Lead::Arc { radius: 6.0 }, Lead::Tangential { radius: 8.0 }, Lead::Perpendicular { length: 10.0 }];
+    let (mut bad, mut cut) = (Vec::new(), 0);
+    for (name, region) in &shapes {
+        for lead in leads {
+            for side in [Side::Inside, Side::Outside] {
+                for (climb, level) in [(true, Link::Auto), (true, Link::Clearance), (true, Link::KeepDown), (false, Link::Clearance)] {
+                    for overlap in [0.0, 3.0] {
+                        let mut p = ContourParams { lead, side, climb, ..params() };
+                        p.links.level = level;
+                        p.links.approach.overlap = overlap;
+                        // A shape too narrow for its tabs is refused by name.
+                        let Ok(t) = contour(region, &p) else { continue };
+                        cut += 1;
+                        let (d, k) = deepest(&t);
+                        if d > STEPDOWN + 1e-6 {
+                            bad.push(format!("{name} {lead:?} {side:?} climb={climb} {level:?} overlap={overlap}: move {k} cuts {d:.3} mm: {:?}", t.moves[k]));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(cut >= 150, "most of the 192 inputs are cut: {cut}");
+    assert!(bad.is_empty(), "{} inputs\n{}", bad.len(), bad.join("\n"));
+    // The input of the review, by itself: it must be cut, not refused.
+    let t = contour(&shapes[0].1, &ContourParams { side: Side::Outside, ..params() }).expect("the L of the review");
+    let (d, k) = deepest(&t);
+    assert!(d <= STEPDOWN + 1e-6, "move {k} cuts {d:.3} mm: {:?}", t.moves[k]);
+}
+
 /// The number of straight feeds of 5 mm at `z`: the leads of this input.
 fn leads_at(t: &Toolpath, z: f64) -> usize {
     let long = |m: &&camcraft_motion::cl::Move| ((m.to.x - m.from.x).hypot(m.to.y - m.from.y) - 5.0).abs() < 1e-6;
