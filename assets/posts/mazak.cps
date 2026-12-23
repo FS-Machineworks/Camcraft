@@ -1325,13 +1325,15 @@ var probeDropped = 0;      // results past PROBE_KEEP_MAX
 var PROBE_KEEP_BASE = 500;
 var PROBE_KEEP_MAX = 250;
 // Keeps one measure-only result: the measured trip and the deviation
-// (#devVar) in the next pair of variables.
+// (#devVar) in the next pair of variables. The operation name goes
+// through clean() first, so no name can end the summary comment early
+// and post stray G-code (#8272).
 function probeKeep(axis, mean, devVar, nominal, tol) {
   if (probeResults.length >= PROBE_KEEP_MAX) { probeDropped += 1; return; }
   var m = PROBE_KEEP_BASE + 2 * probeResults.length;
   block(["#" + m + "=" + mean]);
   block(["#" + (m + 1) + "=#" + devVar]);
-  probeResults.push({ op: (coolantOp || "PROBE").replace(/#/g, "").replace(/\s+/g, " ").trim() || "PROBE", axis: axis, nom: fu(nominal), tol: fu(tol), m: m });
+  probeResults.push({ op: clean(coolantOp).replace(/#/g, "").replace(/\s+/g, " ").trim() || "PROBE", axis: axis, nom: fu(nominal), tol: fu(tol), m: m });
 }
 // Writes the summary before the end word, when the program kept any
 // result: the #7108 lines, then the statement that this family writes no

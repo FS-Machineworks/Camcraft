@@ -2307,6 +2307,11 @@ function onProbeMove() {
   if (has(p.Measure) && p.Measure >= 0) {
     var b = probeBase() + 3 * p.Measure, r = optInt("probeResultVar", 190);
     if (b + 2 > 999 || (b <= r + 2 && b + 2 >= r)) throw new Error("probe: touch " + p.Measure + " would keep its trip in #" + b + "-#" + (b + 2) + ", past #999 or over the result variables from #" + r);
+    // #8272: a trip written after a measure-only result was kept must not
+    // overwrite the kept pair (#500-#999); the summary would then name a
+    // variable another operation wrote over.
+    var keptHi = PROBE_KEEP_BASE + 2 * probeResults.length - 1;
+    if (probeResults.length > 0 && b <= keptHi && b + 2 >= PROBE_KEEP_BASE) throw new Error("probe: touch " + p.Measure + " would keep its trip in #" + b + "-#" + (b + 2) + ", over the kept results in #500-#" + keptHi);
     block(["#" + b + "=" + skipVar(0)]);
     block(["#" + (b + 1) + "=" + skipVar(1)]);
     block(["#" + (b + 2) + "=" + skipVar(2)]);
@@ -2374,6 +2379,29 @@ function onProbeResult() {
   var axes = p.Axes || [];
   var dev = optInt("probeResultVar", 190);  // #190.. (the option) hold each axis's deviation, found - expected
   var setOffset = has(p.SetWorkOffset) && p.SetWorkOffset >= 0;  // #7135: a measure-only result is kept
+  var sizes = p.Sizes || [];
+  // #8272 (BLOCKER 2): a measure-only result keeps its trip and deviation
+  // in #500-#999 (probeKeep). A deviation, a size or a trip variable of
+  // this operation that falls in those variables is written over before
+  // the tolerance test or the summary reads it - a silent wrong answer.
+  // Refuse by name, as the touch guard of onProbeMove and the size check
+  // below do.
+  var keeps = probeResults.length + (setOffset ? 0 : axes.length);
+  if (keeps > 0) {
+    var keepHi = PROBE_KEEP_BASE + 2 * Math.min(PROBE_KEEP_MAX, keeps) - 1;
+    var resHi = dev + axes.length + sizes.length - 1;
+    var maxMeasure = 0;
+    for (var mq = 0; mq < axes.length; mq++) {
+      var mw = axes[mq].Measures || [];
+      for (var mwj = 0; mwj < mw.length; mwj++) if (mw[mwj] > maxMeasure) maxMeasure = mw[mwj];
+    }
+    for (var msz = 0; msz < sizes.length; msz++) {
+      if (sizes[msz].High > maxMeasure) maxMeasure = sizes[msz].High;
+      if (sizes[msz].Low > maxMeasure) maxMeasure = sizes[msz].Low;
+    }
+    if (dev <= keepHi && resHi >= PROBE_KEEP_BASE) throw new Error("probe: the kept results would live in #500-#" + keepHi + ", over the result variables #" + dev + "-#" + resHi + " of this operation");
+    if (probeBase() <= keepHi && probeBase() + 3 * maxMeasure + 2 >= PROBE_KEEP_BASE) throw new Error("probe: the kept results would live in #500-#" + keepHi + ", over the trip variables #" + probeBase() + "-#" + (probeBase() + 3 * maxMeasure + 2) + " of this operation");
+  }
   for (var i = 0; i < axes.length; i++) {
     var a = axes[i];
     var ai = axisIx(a.Axis);
@@ -2396,7 +2424,6 @@ function onProbeResult() {
   // #3006 stop). The touch guard of onProbeMove covers three result
   // variables only, so a size variable is checked here: a common variable
   // (#100-#199, #500-#999) that is not one of the trips it reads.
-  var sizes = p.Sizes || [];
   var sizeVar = [];
   for (var s = 0; s < sizes.length; s++) {
     var sv = dev + axes.length + s;
@@ -2459,13 +2486,15 @@ var probeDropped = 0;      // results past PROBE_KEEP_MAX
 var PROBE_KEEP_BASE = 500;
 var PROBE_KEEP_MAX = 250;
 // Keeps one measure-only result: the measured trip and the deviation
-// (#devVar) in the next pair of variables.
+// (#devVar) in the next pair of variables. The operation name goes
+// through clean() first, so no name can end the summary comment early
+// and post stray G-code (#8272).
 function probeKeep(axis, mean, devVar, nominal, tol) {
   if (probeResults.length >= PROBE_KEEP_MAX) { probeDropped += 1; return; }
   var m = PROBE_KEEP_BASE + 2 * probeResults.length;
   block(["#" + m + "=" + mean]);
   block(["#" + (m + 1) + "=#" + devVar]);
-  probeResults.push({ op: (coolantOp || "PROBE").replace(/#/g, "").replace(/\s+/g, " ").trim() || "PROBE", axis: axis, nom: fu(nominal), tol: fu(tol), m: m });
+  probeResults.push({ op: clean(coolantOp).replace(/#/g, "").replace(/\s+/g, " ").trim() || "PROBE", axis: axis, nom: fu(nominal), tol: fu(tol), m: m });
 }
 // Writes the summary before the end word, when the program kept any
 // result: the #7108 lines, then the statement that this family writes no
