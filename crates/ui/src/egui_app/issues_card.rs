@@ -227,6 +227,7 @@ fn hover(fix: &Fix) -> String {
         Fix::Reselect(n) => format!("Open {n} to choose its geometry again"),
         Fix::ShowStockSource(_) => "Open the setup's Settings page, where its stock source is set".to_owned(),
         Fix::SeatFixture(n) => format!("Move {n} to the stock that reaches this setup and close its jaws on it (one undo step)"),
+        Fix::ConfirmSeat(n) => format!("You looked at the machine: the part lies right on {n}. A change of the stock, a part or a fixture asks again"),
         Fix::ConfirmHang(n) => format!("Nothing carries the part in {n}: its jaws hold it at this height. A change of the stock or of {n} asks again"),
     }
 }
@@ -250,7 +251,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         }
         Fix::ToolLibrary(_) => state.open_tool_library(),
         Fix::SeatFixture(name) => state.seat_fixture(&name),
-        Fix::ConfirmHang(name) => state.confirm_hang(&name),
+        Fix::ConfirmHang(name) | Fix::ConfirmSeat(name) => state.confirm_hang(&name),
         Fix::ShowFixture(name) | Fix::ShowModel(name) => actions::target(state, UiTarget::Model(name)),
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {

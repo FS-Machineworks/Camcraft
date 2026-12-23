@@ -24,6 +24,9 @@
 //! - **A part can hang in the jaws** with nothing under it. The user says so
 //!   ([`Hang`]), for these numbers only: a change of one of them asks again.
 //!   It never covers a jaw that does not touch.
+//! - **What cannot be judged can be checked by eye** ([`Finding::by_eye`]): an
+//!   imported fixture, or a stock whose round sides are not exact. The user's
+//!   word stands for this stock, these parts and each fixture where it is.
 //! - **A spare vise holds nothing.** With no stock over its jaw opening at
 //!   any height it is noted, not held.
 //! - **An imported fixture says nothing about its seat**: a warning.
@@ -34,8 +37,9 @@
 
 use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
-use serde::{Deserialize, Serialize};
 
+pub use self::seen::Hang;
+use self::seen::{seen_word, unless_seen};
 use crate::accessory::Accessory;
 use crate::geometry::Aabb;
 use crate::held_stock::{self, Held, TOL};
@@ -48,30 +52,14 @@ use crate::{fixture, model, setup};
 mod carriers;
 #[path = "seat_check_other.rs"]
 mod other;
+#[path = "seat_check_seen.rs"]
+mod seen;
 #[path = "seat_check_shims.rs"]
 mod shims;
 #[path = "seat_check_soft.rs"]
 mod soft;
 #[path = "seat_check_vise.rs"]
 mod vise_seat;
-
-/// The user's word that the part hangs in the jaws with a gap under it: the
-/// setup, and every number that the word was given for.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Hang {
-    pub setup: String,
-    pub at: Vec<f64>,
-}
-
-impl Hang {
-    /// Is this the word for `now`? The numbers may differ by file dust only.
-    #[must_use]
-    pub fn stands_for(&self, now: &Hang) -> bool {
-        self.setup == now.setup
-            && self.at.len() == now.at.len()
-            && self.at.iter().zip(&now.at).all(|(a, b)| (a - b).abs() <= 1e-4)
-    }
-}
 
 /// What a finding does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,10 +125,20 @@ impl Finding {
         if out.is_empty() { "it moves to the stock".into() } else { out.join(", ") }
     }
 
+    /// Can the user answer it by a look at the machine, where the document does
+    /// not know enough?
+    #[must_use]
+    pub fn by_eye(&self) -> bool {
+        self.hang.is_some() && [NOT_KNOWN, NOT_CHECKED, carriers::LOWER].contains(&self.kind)
+    }
+
     /// The finding for the post and the Issues card.
     #[must_use]
     pub fn text(&self) -> String {
         let mut out = format!("setup '{}': fixture '{}': {}", self.setup, self.fixture, self.what);
+        if self.by_eye() {
+            out.push_str(". Look at the machine and confirm that the part lies right on it");
+        }
         if self.level != Level::Hold {
             return out;
         }
@@ -152,7 +150,7 @@ impl Finding {
                 self.change()
             ));
         }
-        if self.hang.is_some() {
+        if self.hang.is_some() && !self.by_eye() {
             out.push_str(", or confirm that the part is held at this height with nothing under it");
         }
         out
@@ -176,6 +174,8 @@ struct Scene {
     all: Aabb,
     tagged: Vec<Steel>,
     setup: String,
+    /// The user's word for what is checked by eye, as the setup stands.
+    word: Option<Hang>,
 }
 
 fn finding(fixture: &str, setup: &str, from: &str, level: Level, kind: &'static str, what: String) -> Finding {
@@ -228,6 +228,8 @@ fn note(s: &Scene, v: &Steel, what: &str) -> Finding {
 }
 
 const NOT_CHECKED: &str = "fixture_seat_not_checked";
+/// The kind of a seat that cannot be judged.
+const NOT_KNOWN: &str = "fixture_seat_not_known";
 
 /// Is the seat of this fixture one that the document knows?
 fn has_seat(d: &FixtureDef) -> bool {
@@ -266,9 +268,10 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
             Some(Steel { name: n, def, at, solid: model::entity_world_aabb(world, &e), mesh })
         })
         .collect();
+    let word = seen_word(world, &name, &tagged);
     for s in tagged.iter().filter(|s| is_plain(&s.def)) {
         let what = format!("an imported or drawn fixture: its seat is not checked against the stock that '{from}' leaves");
-        out.push(finding(&s.name, &name, &from, Level::Unchecked, NOT_CHECKED, what));
+        out.extend(unless_seen(finding(&s.name, &name, &from, Level::Unchecked, NOT_CHECKED, what), word.as_ref(), s));
     }
     // A step block or a clamp alone is read too: it can be what carries the part.
     if tagged.iter().all(|s| is_plain(&s.def)) {
@@ -290,12 +293,15 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
         Err(why) => {
             for s in tagged.iter().filter(|s| has_seat(&s.def)) {
                 let what = format!("its seat cannot be judged: {why}");
-                out.push(finding(&s.name, &name, &from, Level::Hold, "fixture_seat_not_known", what));
+                let f = finding(&s.name, &name, &from, Level::Hold, NOT_KNOWN, what);
+                // Only where a look at the machine says what the document cannot.
+                let word = word.as_ref().filter(|_| held_stock::is_coarse(&why));
+                out.extend(unless_seen(f, word, s));
             }
             return;
         }
     };
-    let scene = Scene { held, all, tagged, setup: name };
+    let scene = Scene { held, all, tagged, setup: name, word };
     if scene.held.pieces > 1
         && let Some(s) = scene.tagged.iter().find(|s| has_seat(&s.def))
     {

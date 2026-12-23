@@ -5,6 +5,8 @@
 
 use super::*;
 
+#[path = "seen.rs"]
+mod seen;
 #[path = "table.rs"]
 mod table;
 #[path = "uncut.rs"]
