@@ -10,7 +10,7 @@ use camcraft_app::commands::{ConfirmHang, MoveFixture, SetAccessory};
 
 /// `shape` that nothing cut yet, turned over in Setup2 with a cut there, and the
 /// height of its underside.
-fn turned_over(shape: StockShape) -> (World, History, f64) {
+pub(super) fn turned_over(shape: StockShape) -> (World, History, f64) {
     let (world, mut h) = bare(None, Some(AlignPreset::FlipX), shape);
     activate(&world, &mut h, "Setup2");
     op(&world, &mut h, "Back", SrcRef::Stock, face(27.0));
@@ -93,8 +93,8 @@ fn soft_jaws_under_the_part_have_no_confirmation() {
     }
 }
 
-/// Steel in the stock holds the post beside a block that carries, by the seat
-/// check under the part and by the #321 check anywhere.
+/// Steel in the stock holds the post beside a block that carries: under the part,
+/// and all inside it, where the #321 check does not read an uncut stock.
 #[test]
 fn steel_in_the_stock_is_held_whatever_else_carries_the_part() {
     let small = Accessory::Block { length: 20.0, width: 40.0, height: 20.0 };
@@ -106,6 +106,18 @@ fn steel_in_the_stock_is_held_whatever_else_carries_the_part() {
     }
 }
 
+/// The same once an operation of the first setup cut the stock.
+#[test]
+fn steel_all_inside_a_cut_stock_is_held_too() {
+    for (z, held) in [(-20.0, false), (3.0, true)] {
+        let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+        op(&world, &mut h, "Back", SrcRef::Stock, face(27.0));
+        put(&world, &mut h, &Accessory::Block { length: 20.0, width: 40.0, height: 20.0 }, at(16.0, 0.0, -20.0));
+        put(&world, &mut h, &Accessory::Block { length: 20.0, width: 40.0, height: 20.0 }, at(-16.0, 0.0, z));
+        assert_eq!(refused(&world), held, "{z}: {:?}", posting::verification_gate(&world));
+    }
+}
+
 /// A nest that is cut right through carries nothing, also when the jaw stands
 /// at the height of the underside.
 #[test]
@@ -114,4 +126,17 @@ fn a_nest_cut_right_through_at_the_height_of_the_part_carries_nothing() {
     put(&world, &mut h, &soft(20.0, Some(nest(10.0, 20.0))), at(0.0, 10.0, 0.0));
     let found = of(&world, Level::Hold);
     assert!(found.iter().any(|f| f.fixture == low && near(f.up, 2.0)), "{:?}", seat_check::findings(&world));
+}
+
+/// An imported fixture alone, inside a stock that nothing cut yet.
+#[test]
+fn an_imported_fixture_alone_inside_an_uncut_stock_is_held() {
+    let p = Point3::new;
+    for (inside, held) in [(0.0, false), (3.0, true)] {
+        let (world, mut h, low) = turned_over(RAW);
+        import(&world, &mut h, "Stop", &[(p(32.0 - inside, -8.0, low + 5.0), p(60.0, 8.0, low + 20.0))]);
+        let found = of(&world, Level::Hold);
+        assert_eq!(found.iter().any(|f| f.fixture == "Stop"), held, "{inside}: {:?}", seat_check::findings(&world));
+        assert_eq!(posting::post_setup_unwritten(&world).is_err(), held, "{inside}: {:?}", posting::verification_gate(&world));
+    }
 }

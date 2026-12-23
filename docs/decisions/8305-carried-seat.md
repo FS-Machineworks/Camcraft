@@ -67,7 +67,8 @@
    *Dropped:* a word with no end, because the same vise is used for the next job; and no number for a stock that is
    known to one cell, because a vise at the raw bar then read as a right one.
 15. **Steel in the stock is held, whatever else carries the part.** A carrier that reaches into the part has its own hold
-   in the seat check, beside the #321 check.
+   in the seat check, beside the #321 check. That check reads a stock which an operation cut, so the same scan reads an
+   uncut stock for each fixture without jaws.
 16. **A word for a height needs jaws that touch now.** The grip is measured where the chuck, the mod vise or the soft jaws
    stand, not where they would go. The key of the word has every size of each fixture.
 17. **A fixture is its outline in its own frame.** The box round a turned plate reaches past the plate, so it carried a
