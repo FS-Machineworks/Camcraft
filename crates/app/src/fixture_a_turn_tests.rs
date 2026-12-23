@@ -87,7 +87,7 @@ fn laid_bar() -> Mesh {
 /// The table's top stands 20 mm under the line.
 /// `meshes`, tagged fixtures riding the A, are read by their meshes
 /// (`verify::mesh_refined`).
-fn seam_hits(world: &flecs_ecs::prelude::World, (from, to): ([f64; 3], [f64; 3]), kind: MoveKind, meshes: &[MeshedFixture]) -> Vec<usize> {
+fn seam_hits(world: &flecs_ecs::prelude::World, (from, to): Seam, kind: MoveKind, meshes: &[MeshedFixture]) -> Vec<usize> {
     assert_eq!(crate::cl::axis_to_angles(from)[1], -180.0, "the first pose reads B-180");
     assert_eq!(crate::cl::axis_to_angles(to)[1], 180.0, "the second reads B180");
     let e = crate::model::find_by_name(world, "OP").expect("op");
@@ -103,9 +103,12 @@ fn seam_hits(world: &flecs_ecs::prelude::World, (from, to): ([f64; 3], [f64; 3])
     crate::fixture_struck::warned_moves(&warns)
 }
 
+/// One seam move's two tool axes.
+type Seam = ([f64; 3], [f64; 3]);
+
 /// The bar, a ball and a Rotary Parallel op `OP` about X; the seams
 /// under the line at A 12 and at the bottom pole (A -0.05 to A 0.05).
-fn seam_world() -> (flecs_ecs::prelude::World, History, [([f64; 3], [f64; 3]); 2]) {
+fn seam_world() -> (flecs_ecs::prelude::World, History, [Seam; 2]) {
     let world = crate::world::new_world();
     let mut h = History::default();
     let (name, tool) = crate::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0600").expect("catalog ball");
@@ -198,7 +201,7 @@ fn a_meshed_fixture_beside_the_table_keeps_the_tables_seam_hit() {
     crate::machine::set(&world, "ab.mch", Some(&machine(Some("b_on_a"))));
     let (lo, hi) = (Point3::new(-499.0, -199.0, -399.0), Point3::new(499.0, 199.0, -21.0));
     let block = crate::geometry::cube(Point3::new(480.0, 180.0, -399.0), Point3::new(499.0, 199.0, -380.0));
-    let vise = MeshedFixture::new("Vise1", FixtureBox { min: lo, max: hi }, block.facets.into());
+    let vise = MeshedFixture::new("Vise1", FixtureBox { min: lo, max: hi }, block.facets);
     for (seam, kind) in seams.into_iter().flat_map(|s| KINDS.map(|k| (s, k))) {
         assert_eq!(seam_hits(&world, seam, kind, std::slice::from_ref(&vise)), vec![1], "{kind:?}: the table's long-way hit");
     }
