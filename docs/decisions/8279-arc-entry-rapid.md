@@ -26,6 +26,9 @@ Plunge, Ramp and Helix entries already use the plunge height each time.
 
 **Effect.** Each arc entry feeds the plunge height (2 mm by default) more
 than before, on each level. A plunge height of 0 gives the earlier path.
+A saved 2D Contour with an Arc entry or an Arc transition reads Stale one
+time (`stamp_8279`), so its old rapid is not posted. Each other operation,
+and a plunge height of 0, keeps its stamp.
 
-**Cost to change later.** Low: one expression, one test module and one
-recorded path.
+**Cost to change later.** Low: one expression, one test module, one scoped
+stamp and one recorded path.
