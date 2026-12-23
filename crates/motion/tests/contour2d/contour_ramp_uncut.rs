@@ -2,7 +2,8 @@
 //! ramps a level in a straight chord across the core of the pocket, which
 //! the levels above never cut. Each pin measures the axial engagement of
 //! every feed on a height grid of the stock (a flat end mill's disc lowers
-//! the grid) and reads every rapid for stock in its way.
+//! the grid; a plunge is read as well) and reads every rapid for stock in
+//! its way.
 //! Provenance: our own height-grid reading of the path and the issue's
 //! input; no vendor material consulted.
 
@@ -59,8 +60,9 @@ impl Grid {
     }
 }
 
-/// The deepest axial engagement of a feed, and the deepest stock that a
-/// rapid meets: `(feed move, depth, rapid move, depth)`.
+/// The deepest axial engagement of a feed or a plunge (a stand-in dive
+/// is read too), and the deepest stock that a rapid meets: `(cutting
+/// move, depth, rapid move, depth)`.
 fn deepest(tp: &Toolpath, tool_r: f64) -> (usize, f64, usize, f64) {
     let mut g = Grid::new(-25.0, 25.0);
     let r = tool_r;
@@ -75,7 +77,7 @@ fn deepest(tp: &Toolpath, tool_r: f64) -> (usize, f64, usize, f64) {
                 let c = Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
                 let d = g.meet(c, a.z + (b.z - a.z) * t, r, !is_rapid);
                 let worst = if is_rapid { &mut rapid } else { &mut feed };
-                if (is_rapid || m.kind == MoveKind::Feed) && d > worst.1 {
+                if d > worst.1 {
                     *worst = (i, d);
                 }
             }
@@ -137,7 +139,7 @@ fn check(name: &str, region: &Region, p: &ContourParams) {
     let tp = contour(region, p).unwrap_or_else(|e| panic!("{name}: {e}"));
     let (fi, fd, ri, rd) = deepest(&tp, 3.0);
     let at = |i: usize| tp.moves.get(i).map(|m| format!("{:?} -> {:?}", m.from, m.to)).unwrap_or_default();
-    assert!(fd <= STEP + 0.05, "{name}: feed {fi} ({}) cuts {fd:.3} mm deep, more than the {STEP} mm stepdown", at(fi));
+    assert!(fd <= STEP + 0.05, "{name}: move {fi} ({}) cuts {fd:.3} mm deep, more than the {STEP} mm stepdown", at(fi));
     assert!(rd <= 0.05, "{name}: rapid {ri} ({}) meets {rd:.3} mm of stock", at(ri));
 }
 
@@ -161,4 +163,17 @@ fn a_ramp_with_an_overlap_never_crosses_the_uncut_core_of_an_l_pocket() {
 fn a_ramp_without_an_overlap_stays_one_stepdown_deep() {
     // The control of the issue's table: no overlap read 4.0 mm already.
     check("square, no overlap", &square(), &params(Lead::Arc { radius: 2.0 }, 0.0, Link::Clearance));
+}
+
+#[test]
+fn a_fed_stand_in_plunge_is_read_and_stays_one_stepdown_deep() {
+    // At the default plunge height (2 mm) the last level's lifted descent
+    // does not fit, so the stand-in feeds straight down to the level above
+    // first (`lifted_or_fed`, a `Plunge` move at the plunge feed). The
+    // grid reads that plunge as well as the feeds.
+    let p = params(Lead::Arc { radius: 2.0 }, 2.0, Link::Clearance);
+    let tp = contour(&square(), &p).expect("square");
+    assert!(tp.notes.iter().any(|n| n.contains("fed straight down to the level above first")), "no fed stand-in: {:?}", tp.notes);
+    assert!(tp.moves.iter().any(|m| m.kind == MoveKind::Plunge), "no plunge to read");
+    check("square, the fed stand-in", &square(), &p);
 }

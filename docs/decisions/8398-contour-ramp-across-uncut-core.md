@@ -29,6 +29,16 @@ always met the core at full height, so each changed program had a feed
 deeper than one step; the zig-zag replaces it on the path the level cuts
 anyway.
 
+**Speed.** The chord is read at a hundred points per tool diameter, and
+`column_top` scans the whole path and every move at each point: on a large
+fine ring (an inside round pocket r150, D1, 40 levels) that was ten times
+main's generation time. `contour_bore_chord::ChordColumn` gives the same
+value at each read (bit for bit; a unit pin and a probe compare them): it
+takes the plunges and the path segments near the chord once per chord, and
+files the segments in bins along the chord, so a read tests only the few
+segments near it. A read outside the chord's box takes `column_top`
+itself. With it the r150 case is back at main's time.
+
 **Considered and dropped.**
 - A height model of the stock under the chord: exact, but a stock model per
   level in the generator; the path test is what the plunge arm already

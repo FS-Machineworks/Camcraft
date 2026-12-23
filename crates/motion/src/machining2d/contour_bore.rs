@@ -21,7 +21,7 @@ use crate::links::helix_turns;
 
 use super::arc_cross::seg_crosses_prior;
 use super::arcs::{ARC_FIT_TOL, Seg};
-use super::contour_bore_chord::chord_within_step;
+use super::contour_bore_chord::{ChordColumn, chord_within_step};
 use super::contour_entry::{Engage, flatten};
 use super::contour_wall_ramp::zig_segs_onto;
 use super::descent::{Lvl, dive_link, feed_down, substituted_dive};
@@ -177,7 +177,11 @@ pub(super) fn bore_entry(b: &mut PathBuilder, eng: &Engage, s: &BoreStep, lead: 
             // stock than the level's own step: on a lower level the core
             // off the path stands at the top of the cut, so a chord across
             // it is a full-depth feed, never a ramp.
-            let thin = |b: &PathBuilder, zf: f64| chord_within_step(st, e2, zf, z, mat_top - z, p.tool_diameter, |q| top_at(b, q));
+            let thin = |b: &PathBuilder, zf: f64| {
+                // `top_at` at each read, with the path and the plunges near the chord taken once.
+                let col = (!(s.first || prev_z >= p.clearance_z)).then(|| ChordColumn::new(b.moves(), &path, st, e2, prev_z, p.entry_top()));
+                chord_within_step(st, e2, zf, z, mat_top - z, p.tool_diameter, |q| col.as_ref().map_or(mat_top, |c| c.top(q)))
+            };
             let go = |b: &mut PathBuilder, leg: Point2, zf: f64| {
                 if within_angle(st, e2, zf - z, angle) && thin(b, zf) {
                     let cz = b.at().z;
@@ -351,10 +355,7 @@ fn earlier_orbits(prior: &[Move], r: f64) -> Vec<(Point2, Point2)> {
 /// cut on every level above), or an earlier plunge at `d` down to the
 /// plane above. Elsewhere the dive's footprint meets the core, which
 /// stands at the top of the material `top` (carried stock included).
-fn column_top(done: &[Move], path: &[Point2], d: Point2, prev_z: f64, top: f64) -> f64 {
-    /// How far off the path a dive still counts as on it (mm): a sliver
-    /// this thin is far under verify's footprint tolerance.
-    const ON_PATH: f64 = 1e-4;
+pub(super) fn column_top(done: &[Move], path: &[Point2], d: Point2, prev_z: f64, top: f64) -> f64 {
     let on_path = (path.len() == 1 && dist(path[0], d) <= ON_PATH)
         || path.windows(2).any(|w| seg_dist(w[0], w[1], d) <= ON_PATH);
     let dived = done.iter().any(|mv| {
@@ -363,12 +364,16 @@ fn column_top(done: &[Move], path: &[Point2], d: Point2, prev_z: f64, top: f64) 
     if on_path || dived { prev_z } else { top.max(prev_z) }
 }
 
-fn dist(a: Point2, b: Point2) -> f64 {
+/// How far off the path a dive still counts as on it (mm): a sliver
+/// this thin is far under verify's footprint tolerance.
+pub(super) const ON_PATH: f64 = 1e-4;
+
+pub(super) fn dist(a: Point2, b: Point2) -> f64 {
     (a.x - b.x).hypot(a.y - b.y)
 }
 
 /// The distance from `q` to the segment `a -> b`.
-fn seg_dist(a: Point2, b: Point2, q: Point2) -> f64 {
+pub(super) fn seg_dist(a: Point2, b: Point2, q: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
     let t = if l2 > 0.0 && l2.is_finite() { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
