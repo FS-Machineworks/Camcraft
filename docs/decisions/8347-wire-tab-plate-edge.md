@@ -1,29 +1,58 @@
-## #8347 - a wire tab on a sliver that the kerf and the plate edge cut off holds nothing
+## #8347 - a wire tab on steel that the kerf and the plate edge cut off holds nothing
 
-**What was decided.** The hold law reads the main cut of a tabbed wire cut
-against the closed outline of the WHOLE path (main cut and tab cut-off),
-not against the outline of the main cut alone. A piece that the main cut
-leaves wholly inside the whole cut's outline is freed by the main cut: it
-has no link to the stock outside that outline. The finding is the one that
-exists, "the tabs do not hold it", and it refuses the post as before.
+**What was decided.** The hold law reads a tabbed wire cut's main cut
+against the clamped plate, not against the main cut's own outline. The
+clamped plate is the steel the WHOLE path (main cut and tab cut-off)
+leaves that reaches past the convex hull of the whole path's kerf. A piece
+the main cut leaves is held only if it shares material with that plate;
+otherwise the main cut frees it. The finding is the one that exists, "the
+tabs do not hold it", and it refuses the post as before.
 
 **Why.** Before, a piece counted as freed only when it lay inside the main
 cut's own filled outline. The tab gap keeps that outline open, so a punch
 whose kerf runs off the plate edge on both sides of its tab was "held" by a
-sliver of steel that nothing joins to the clamped plate. The whole path's
-outline is closed, and the sliver lies inside its kerf band, so the
-punch-and-sliver piece is now seen as loose. Pieces that the tab really
-joins to the plate reach outside the whole outline and stay held; the fill
-of the whole path holds the main cut's fill, so no piece that was freed
-before is now held.
+sliver of steel that nothing joins to the clamped plate. Reading the whole
+path's closed outline instead is not enough either: a punch with its tab at
+the floor of a notch facing the plate edge keeps a plug of steel in the
+notch, bounded only by kerf and plate edge. The plug lies outside the whole
+outline, so "outside the outline" does not mean "joined to the plate".
+Steel that the cut and the edge leave wholly inside the hull of the kerf -
+the sliver, the plug - is a loose scrap. The plate is clamped away from the
+cut, so the steel that reaches past the hull is what holds.
+
+The new law never passes what the old one flagged: a piece inside the main
+cut's filled outline lies inside the whole path's outline, which lies
+inside the hull, and the plate lies outside the whole outline, so that
+piece shares nothing with the plate. A plate that the kerf splits in two
+halves past the cut keeps both halves as plate.
+
+**Limits (not judged).**
+- *The holding ligament's width.* Steel just past the kerf's reach counts
+  as plate, however thin. On the issue's numbers (punch side at Y-10, kerf
+  to Y-10.33) a plate edge at 0.35 mm leaves a 0.02 mm strip that holds the
+  punch by this law and posts; the spark gap alone would erode it on the
+  machine. A minimum strip width is a follow-up.
+- *Clamping inside the hull.* Steel the cut leaves wholly inside the hull
+  of the kerf is never plate, even if it is clamped there. Such a cut is
+  refused (fails safe).
+- *A rim that bulges past the kerf.* A round plate whose rim passes through
+  the kerf at both ends of a side and bulges past it in between leaves a
+  loose bulge that reaches past the hull, so it counts as plate and a tab on
+  it holds. It needs a rim within one kerf width of the punch's corners.
+- The cut-off's later moves change the verdict only through the hull. A
+  generated cut-off crosses the tab inside the main cut's hull, so the law
+  reads the same with the main cut's kerf alone.
 
 **Considered and dropped.** (1) Treat only the largest piece as the clamped
-plate: wrong where the punch is most of the plate, or where the kerf splits
-the plate frame in two clamped halves. (2) Test whether a piece touches the
-stock's outer edge: the sliver touches the edge too, so this does not see
-the defect.
+plate: wrong where the kerf splits the plate frame in two clamped halves.
+(2) Test whether a piece touches the stock's outer edge: the sliver and the
+plug touch the edge too. (3) A piece outside the whole path's filled outline
+is plate (the first version of this fix): misses the notch plug.
 
-**Cost to change later.** One function (`scan` in
+**Cost to change later.** Two functions (`plate_at` and `scan` in
 `crates/sim/src/verify/wire/slug.rs`); the pins are
-`a_tab_on_a_sliver_cut_off_from_the_plate_holds_nothing` (sim) and
-`a_tab_whose_kerf_runs_off_the_plate_edge_refuses_the_post` (app).
+`a_tab_on_a_sliver_cut_off_from_the_plate_holds_nothing`,
+`a_tab_on_a_plug_left_in_a_dent_holds_nothing` and
+`a_tab_on_either_half_of_a_split_plate_holds` (sim), and
+`a_tab_whose_kerf_runs_off_the_plate_edge_refuses_the_post` and
+`a_tab_on_a_plug_left_in_a_notch_refuses_the_post` (app).

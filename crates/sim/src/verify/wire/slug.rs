@@ -2,7 +2,10 @@
 //! closes, by region connectivity. The kerf region (the disc of the
 //! kerf offset swept along the wire path) is taken out of the material
 //! section; the connected pieces left that lie inside the cut's filled
-//! outline are freed, the rest stay held by the stock's outside.
+//! outline are freed, the rest stay held by the stock's outside. A
+//! tabbed cut's main cut is read against the clamped plate instead
+//! (#8347, `plate_at`): a piece it leaves is held only through steel that
+//! reaches past the hull of the whole path's kerf.
 //! Provenance: polygon booleans and the disc sweep of `geo2d`
 //! (clipper2) over the public reading of a closed wire cut (the
 //! enclosed region is cut free: a die's slug, or the punch itself).
@@ -51,19 +54,41 @@ fn centre(r: &Region) -> Point2 {
     r.bounds().map_or(Point2::new(0.0, 0.0), |(a, b)| Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5))
 }
 
+/// The clamped plate at one height for a tabbed cut's main cut (#8347):
+/// the pieces the WHOLE path (main cut and cut-off) leaves that reach past
+/// the convex hull of its kerf. A piece the whole cut and the stock's own
+/// edge leave wholly inside that hull - a sliver between the kerf and the
+/// edge, or a plug in a notch of the outline - is a loose scrap, not plate.
+fn plate_at(material: &Region, whole_kerf: &Region, hull: &Region) -> Result<Region, String> {
+    let e = |e: crate::geo2d::GeoError| e.to_string();
+    let mut plate = Region::empty();
+    for piece in components(&material.difference(whole_kerf).map_err(e)?)? {
+        if piece.difference(hull).map_err(e)?.area() > SLUG_AREA_TOL {
+            plate = plate.union(&piece).map_err(e)?;
+        }
+    }
+    Ok(plate)
+}
+
+/// What decides that a piece is held at one height.
+enum Hold {
+    /// The stock outside the cut's own filled outline holds it.
+    Outside(Region),
+    /// Only the clamped plate holds it ([`plate_at`]).
+    Plate(Region),
+}
+
 /// The pieces freed at one height, or why they cannot be read.
-fn freed_at(
-    material: &Region,
-    product: &Region,
-    kerf: &Region,
-    fill: &Region,
-    z: f64,
-) -> Result<Vec<Slug>, String> {
+fn freed_at(material: &Region, product: &Region, kerf: &Region, hold: &Hold, z: f64) -> Result<Vec<Slug>, String> {
     let e = |e: crate::geo2d::GeoError| e.to_string();
     let mut out = Vec::new();
     for piece in components(&material.difference(kerf).map_err(e)?)? {
         let area = piece.area();
-        if area <= SLUG_AREA_TOL || piece.difference(fill).map_err(e)?.area() > SLUG_AREA_TOL {
+        let holding = match hold {
+            Hold::Outside(fill) => piece.difference(fill),
+            Hold::Plate(plate) => piece.intersect(plate),
+        };
+        if area <= SLUG_AREA_TOL || holding.map_err(e)?.area() > SLUG_AREA_TOL {
             continue;
         }
         let product_area = piece.intersect(product).map_err(e)?.area();
@@ -81,12 +106,12 @@ struct Scan {
     any: Option<(f64, Point2)>,
 }
 
-/// `whole` is the path whose closed outline decides what lies enclosed:
-/// `None` for `wire` itself, or for a tabbed cut's main cut the whole
-/// path (#8347).
-/// A piece the main cut leaves inside the whole cut's outline has no link
-/// to the stock outside it, so nothing holds it - also when the kerf and
-/// the stock's own edge, not the kerf alone, cut it off.
+/// `whole` is `None` to judge `wire` alone: a piece is freed when it
+/// lies inside `wire`'s own filled outline. For a tabbed cut's main cut
+/// it is the whole path (#8347): a piece the main cut leaves is held only
+/// when it joins the clamped plate that the whole path leaves
+/// ([`plate_at`]), so a tab that joins it only to steel the kerf and the
+/// stock's edge cut off holds nothing.
 fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], opening: bool) -> Result<Scan, WireFinding> {
     let unreadable = |why: String| WireFinding::Unreadable(format!("the slug cannot be judged - {why}"));
     // The kerf at one height: the wire's own section there (#536 - a
@@ -105,12 +130,18 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], o
         }
         kerf.ok_or_else(|| "the path has no pass".to_owned())
     };
-    let kerf_at = |z: f64| -> Result<(Region, Region), String> {
+    let kerf_at = |z: f64, material: &Region| -> Result<(Region, Hold), String> {
         let kerf = kerf_of(wire, z)?;
-        let whole = whole.map(|w| kerf_of(w, z)).transpose()?;
-        let outline = whole.as_ref().unwrap_or(&kerf);
-        let fill = Region::new(outline.loops().iter().filter(|l| l.area() > 0.0).cloned().collect()).map_err(|e| e.to_string())?;
-        Ok((kerf, fill))
+        let hold = match whole {
+            None => Hold::Outside(Region::new(kerf.loops().iter().filter(|l| l.area() > 0.0).cloned().collect()).map_err(|e| e.to_string())?),
+            Some(w) => {
+                let whole_kerf = kerf_of(w, z)?;
+                let pts: Vec<Point2> = whole_kerf.loops().iter().flat_map(|l| l.points().iter().copied()).collect();
+                let hull = Loop::convex_hull(&pts).map_err(|e| e.to_string())?.ok_or_else(|| "the kerf encloses no area".to_owned())?;
+                Hold::Plate(plate_at(material, &whole_kerf, &Region::new(vec![hull]).map_err(|e| e.to_string())?)?)
+            }
+        };
+        Ok((kerf, hold))
     };
     let mut out = Scan { first: Vec::new(), flag: None, any: None };
     let mut reported = false;
@@ -127,9 +158,8 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], o
         if material.as_ref().is_ok_and(Region::is_empty) {
             continue;
         }
-        let (kerf, fill) = kerf_at(s.z).map_err(unreadable)?;
         let freed = match (material, product) {
-            (Ok(m), Ok(p)) => freed_at(&m, &p, &kerf, &fill, s.z),
+            (Ok(m), Ok(p)) => kerf_at(s.z, &m).and_then(|(kerf, hold)| freed_at(&m, &p, &kerf, &hold, s.z)),
             (Err(e), _) | (_, Err(e)) => Err(e.to_string()),
         }
         .map_err(unreadable)?;

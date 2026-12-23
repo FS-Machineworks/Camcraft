@@ -123,31 +123,49 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
     Region::new(vec![l]).expect("region")
 }
 
-/// A tabbed punch 10 x 10 whose one tab (X-1..1) stands on its top
-/// edge, on a plate whose top edge is at `edge`; the main cut, then the
-/// cut-off across the tab.
-fn punch_by_edge(edge: f64) -> WireVerdict {
-    const P: f64 = 5.0 + K;
-    let main = [(-P, 0.0), (-P, P), (-1.0, P), (-P, P), (-P, -P), (P, -P), (P, P), (1.0, P)];
-    let m = main.len();
+/// A tabbed punch cut on `stock`: lead in from `start`, the main cut
+/// `main`, then the tab cut-off `cutoff`.
+fn tabbed_punch(start: (f64, f64), main: &[(f64, f64)], cutoff: &[(f64, f64)], part: &Region, stock: &Region) -> WireVerdict {
     let mut pts = main.to_vec();
-    pts.push((-1.0, P));
-    let tp = walk(Point2::new(-8.0, 0.0), &pts);
-    let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: square(5.0), stock: Some(rect(-15.0, -15.0, 15.0, edge)) }).collect();
+    pts.extend_from_slice(cutoff);
+    let start = Point2::new(start.0, start.1);
+    let tp = walk(start, &pts);
+    let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: part.clone(), stock: Some(stock.clone()) }).collect();
     judge(&WireJob {
         path: &tp,
         kerf_offset: K,
         skim_offsets: Vec::new(),
         side: CutSide::Punch,
-        start: Some(Point2::new(-8.0, 0.0)),
+        start: Some(start),
         sections,
-        cutoff_from: Some(m),
+        cutoff_from: Some(main.len()),
         capture: false,
         taper: false,
         burnout: false,
         verify_tol: 0.0,
         taper_chord: false,
     })
+}
+
+/// The wire's offset from the 10 x 10 punch's sides.
+const P: f64 = 5.0 + K;
+
+/// A tabbed punch 10 x 10 whose one tab (X-1..1) stands on its top
+/// edge, on a plate whose top edge is at `edge`; the main cut, then the
+/// cut-off across the tab.
+fn punch_by_edge(edge: f64) -> WireVerdict {
+    let main = [(-P, 0.0), (-P, P), (-1.0, P), (-P, P), (-P, -P), (P, -P), (P, P), (1.0, P)];
+    tabbed_punch((-8.0, 0.0), &main, &[(-1.0, P)], &square(5.0), &rect(-15.0, -15.0, 15.0, edge))
+}
+
+fn assert_loose(v: &WireVerdict, case: &str) {
+    let f = v.findings.iter().find(|f| matches!(f, WireFinding::TabsDoNotHold { .. }));
+    assert!(f.is_some() && !v.held, "{case}: {v:?}");
+}
+
+fn assert_held(v: &WireVerdict, case: &str) {
+    assert!(v.findings.is_empty(), "{case}: {:?}", v.findings);
+    assert!(v.held && v.slugs.len() == 1 && v.slugs[0].product_area > SLUG_AREA_TOL, "{case}: {v:?}");
 }
 
 /// #8347: the main cut's kerf runs off the plate's edge on both sides
@@ -158,11 +176,53 @@ fn punch_by_edge(edge: f64) -> WireVerdict {
 #[test]
 fn a_tab_on_a_sliver_cut_off_from_the_plate_holds_nothing() {
     for edge in [5.1, 5.3] {
-        let v = punch_by_edge(edge);
-        let f = v.findings.iter().find(|f| matches!(f, WireFinding::TabsDoNotHold { .. }));
-        assert!(f.is_some() && !v.held, "plate edge at Y{edge}: {v:?}");
+        assert_loose(&punch_by_edge(edge), &format!("plate edge at Y{edge}"));
     }
-    let v = punch_by_edge(15.0);
-    assert!(v.findings.is_empty(), "{:?}", v.findings);
-    assert!(v.held && v.slugs.len() == 1 && v.slugs[0].product_area > SLUG_AREA_TOL, "{v:?}");
+    assert_held(&punch_by_edge(15.0), "plate edge at Y15");
+}
+
+/// The punch with a 6 x 1 dent (X-3..3) in its top edge and its tab
+/// (X-1..1) at the dent's floor, on a plate whose top edge is at
+/// `edge`; the cut-off crosses the tab in two moves.
+fn dented_punch_by_edge(edge: f64) -> WireVerdict {
+    let l = Loop::new(
+        [(-5.0, -5.0), (5.0, -5.0), (5.0, 5.0), (3.0, 5.0), (3.0, 4.0), (-3.0, 4.0), (-3.0, 5.0), (-5.0, 5.0)]
+            .iter()
+            .map(|&(x, y)| Point2::new(x, y))
+            .collect(),
+    )
+    .expect("loop");
+    let part = Region::new(vec![l]).expect("region");
+    let (d, f) = (3.0 - K, 4.0 + K);
+    let main = [(-P, 0.0), (-P, P), (-d, P), (-d, f), (-1.0, f), (-d, f), (-d, P), (-P, P), (-P, -P), (P, -P), (P, P), (d, P), (d, f), (1.0, f)];
+    tabbed_punch((-8.0, 0.0), &main, &[(0.0, f), (-1.0, f)], &part, &rect(-15.0, -15.0, 15.0, edge))
+}
+
+/// #8347 (pre-review B1): the tab at the floor of a dent facing the
+/// plate edge. The kerf runs off the edge on both sides of the dent, so
+/// the tab joins the punch only to the plug of steel left in the dent,
+/// bounded by kerf and plate edge. The plug lies outside the cut's
+/// filled outline, but inside the hull of its kerf, so it is not the
+/// clamped plate: the tabs hold nothing. With the edge far off, the
+/// plug is part of the plate and the punch is held.
+#[test]
+fn a_tab_on_a_plug_left_in_a_dent_holds_nothing() {
+    for edge in [5.1, 5.3] {
+        assert_loose(&dented_punch_by_edge(edge), &format!("plate edge at Y{edge}"));
+    }
+    assert_held(&dented_punch_by_edge(15.0), "plate edge at Y15");
+}
+
+/// A punch across a strip of plate: the kerf runs off the strip's top
+/// and bottom edges and splits the plate in two halves, both past the
+/// cut, both clamped. The tab on the left side joins the punch to the
+/// left half, which is plate: held. Both edges also hold a tab on the
+/// top side only through a sliver: loose.
+#[test]
+fn a_tab_on_either_half_of_a_split_plate_holds() {
+    let strip = rect(-15.0, -5.1, 15.0, 5.1);
+    let main = [(-P, 3.0), (-P, 1.0), (-P, 3.0), (-P, P), (P, P), (P, -P), (-P, -P), (-P, -1.0)];
+    assert_held(&tabbed_punch((-8.0, 3.0), &main, &[(-P, 1.0)], &square(5.0), &strip), "tab on the left half");
+    let main = [(-P, 0.0), (-P, P), (-1.0, P), (-P, P), (-P, -P), (P, -P), (P, P), (1.0, P)];
+    assert_loose(&tabbed_punch((-8.0, 0.0), &main, &[(-1.0, P)], &square(5.0), &strip), "tab on the top sliver");
 }
