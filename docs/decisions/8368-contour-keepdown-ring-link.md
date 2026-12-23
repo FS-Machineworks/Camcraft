@@ -23,6 +23,23 @@ cut on that way". The law sits in `contour_link::ring_link`, so it holds
 for the region contour and for the avoid/whole-model contour paths that
 call the same function.
 
+A lower level's stand-in axial dive on the bore side (`contour_bore`'s
+`sub`: the asked arm or arc did not fit, for example "the arc's lead room
+is blocked") now lands only in a column the level above opened
+(`contour_pass_floor::opened_dive`). It keeps the room's point
+(`descent_dive::dive_point`, as before) where the path cleared the full
+tool disc there down to the level above: `plunge_law::disc_cleared`, or an
+earlier non-rapid move of the path that ended on that very axis at or
+below the level above (an earlier dive there). Else it dives at the
+lead-in's start `e2`, where that is proved. Else the operation is refused
+by name (`approach::CONTOUR_DIVE_REFUSAL`, in `approach::refusal`'s list,
+so the user sees the note). The path's first engagement asks no proof (the
+stock there is the first level's). The point reaches the dive through
+`descent_dive::substituted_dive_at`; `substituted_dive` and `dive_point`
+are unchanged for every other caller. The rapid still stops over the
+column's own top (`column_top`): the level above at `e2` and at a dived
+axis, the entry top elsewhere.
+
 **Why.** With the Arc transition the first level lifted on the
 ring-to-ring way (its proof failed against that level's dive), but the
 second level stayed down on the same way: an 8 mm feed with a 4 mm
@@ -43,12 +60,23 @@ engage the ring. A stock simulation showed that this is not enough:
 Every entry of a ring one level up landed at `e2` (the lead or the ring
 starts there), so the disc at `e2` is the column the levels above opened.
 
+The thin last level (stepdown 5, Bottom Z 16) showed the stand-in dive
+problem without the link: the room's point (3.45, 25.5) stood 0.45 mm into
+the web beside the ring, which no level above cut on this path, so the
+plunge met 20.5 mm of stock (24 mm under 9 mm carried). On main the
+too-deep link feed had cleared that sliver first.
+
 **What is proved, and what is not.** A posted keep-down feed meets at most
 one stepdown of stock over its way (the first level: the carried stock
 plus one stepdown). A lifted link's dive meets at most one stepdown of
-stock over the full tool disc at `e2`. Nothing here proves the other
-entries of the path: `dive_point` still does not read the stock in
-general (a separate defect, see the PR).
+stock over the full tool disc at `e2`. A lower level's stand-in dive on
+the bore side meets at most the stock between the level above and its
+own plane. Nothing here proves the other descents of the path: the
+bore side's own Plunge arm at the floor's room, the pocket ladders'
+`substituted_dive`, and `dive_point` in general still read the certified
+room and not the stock (see the PR). The measurement is a height-grid
+simulation over 7000 generated configurations, not a proof over all
+inputs.
 
 **Considered and dropped.**
 - A height model of the stock under the link (the issue probe's grid):
@@ -60,8 +88,18 @@ general (a separate defect, see the PR).
 - Lift and let the asked entry engage the ring: see "Why".
 - Refuse the operation on every lift: the dive at an opened `e2` is a
   legal, known motion; a refusal would stop a job that it finishes.
+- A guard in the bore side's caller around `substituted_dive`: that
+  function picks the point again, so a guard there does not move the
+  dive (the trial turned the plunge into an 18 mm rapid cut).
+- Prove the stand-in dive by the swept discs only: an earlier dive's own
+  disc at its bottom is not a swept segment, so every lower level that
+  dived on the axis its level above dived on was refused (96 of 7000
+  configurations, each where main's plunge met one stepdown or less).
+- Make `dive_point` itself read the stock: it serves the pocket ladders
+  too, which carry no level-above plane; that is a wider change than
+  this issue.
 
-**Cost to change later.** Local: two functions and one call. A later
+**Cost to change later.** Local: three functions and two calls. A later
 stock-model proof can replace `cut_above` without changing its callers;
 once `dive_point` reads the stock, a lifted ring could take the asked
 entry again.

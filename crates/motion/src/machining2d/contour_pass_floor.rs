@@ -75,6 +75,44 @@ pub(super) fn lifted_dive(
     true
 }
 
+/// Where a lower level's stand-in axial dive on the bore side lands
+/// (`contour_bore`'s `sub`): `d`, the room's choice (`dive_point`), where
+/// this path cleared the full tool disc there down to `above`, the level
+/// above, so the plunge meets at most that level's stock; else the
+/// lead-in's start `e2`, the column every entry one level up took, where
+/// that is proved; else `d`, with the operation refused by name. The room
+/// is read from the certified region, never from the stock this path left:
+/// a dive beside the ring there can stand under the full height. `above`
+/// `None` (the path's first engagement): `d`, the stock is one stepdown.
+pub(super) fn opened_dive(b: &mut PathBuilder, d: Point2, e2: Point2, z: f64, above: Option<f64>, r: f64) -> Point2 {
+    let Some(above) = above else { return d };
+    // Cleared: the swept discs prove it, or a move of this path ended on
+    // that very axis at or below `above` (an earlier dive there, whose own
+    // disc the sweep reading does not count).
+    let open = |q: Point2| {
+        let stood = |m: &Move| {
+            m.kind != MoveKind::Rapid && (m.to.x - q.x).hypot(m.to.y - q.y) <= SAME && m.to.z <= above + SLACK
+        };
+        b.moves().iter().any(stood) || crate::plunge_law::disc_cleared(b.moves(), q, above, r)
+    };
+    if open(d) {
+        return d;
+    }
+    if open(e2) {
+        return e2;
+    }
+    b.note_once(&format!(
+        "{} - neither the dive at ({:.3}, {:.3}) nor the lead-in's start at ({:.3}, {:.3}) stands in a column \
+         the level above cleared, and a plunge there onto Z {z:.3} would meet more than one stepdown of stock",
+        crate::approach::CONTOUR_DIVE_REFUSAL,
+        d.x,
+        d.y,
+        e2.x,
+        e2.y
+    ));
+    d
+}
+
 #[cfg(test)]
 #[path = "contour_pass_depth_tests.rs"]
 mod depth_tests;
