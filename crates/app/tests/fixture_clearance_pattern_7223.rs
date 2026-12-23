@@ -210,9 +210,9 @@ fn closed_box_tris(lo: Point3, hi: Point3) -> Vec<Triangle> {
 }
 
 /// Build a 2.0 mm tolerance finish contour (1.0 mm smoothing deviation when
-/// `PostOptions.smoothing` is on) beside a closed clamp mesh standing `gap` mm
-/// outside the nominal cutter sweep.
-fn contour_beside_clamp_smoothing(gap: f64, smooth: bool) -> World {
+/// `PostOptions.smoothing` is on) beside a clamp standing `gap` mm outside
+/// the nominal cutter sweep (closed mesh when `closed_mesh`, else open box).
+fn contour_beside_clamp_smoothing(gap: f64, smooth: bool, closed_mesh: bool) -> World {
     use camcraft_app::commands::{ImportModel, SetPostOptions};
     use camcraft_app::geometry::cube as solid;
     use camcraft_app::links::Links;
@@ -280,12 +280,14 @@ fn contour_beside_clamp_smoothing(gap: f64, smooth: bool) -> World {
         .fold(f64::INFINITY, f64::min)
         - 3.0;
     let clamp = model::spawn(&world, "Clamp");
-    model::set_facets(
-        &world,
-        &clamp,
-        closed_box_tris(Point3::new(edge - gap - 30.0, 5.0, -10.0), Point3::new(edge - gap, 25.0, 2.0))
-            .into(),
-    );
+    let lo = Point3::new(edge - gap - 30.0, 5.0, -10.0);
+    let hi = Point3::new(edge - gap, 25.0, 2.0);
+    let tris = if closed_mesh {
+        closed_box_tris(lo, hi)
+    } else {
+        vec![Triangle::new(lo, hi, Point3::new(lo.x, hi.y, hi.z))]
+    };
+    model::set_facets(&world, &clamp, tris.into());
     model::set_rev(&world, &clamp, 1);
     h.execute(&world, TagFixture::new(&world, "Clamp", None).expect("tag Clamp"));
     if smooth {
@@ -299,7 +301,7 @@ fn contour_beside_clamp_smoothing(gap: f64, smooth: bool) -> World {
 fn smoothing_deviation_inside_clamp_gap_reports_collision_and_clears_when_off() {
     // 2.0 mm contour tolerance -> 1.0 mm smoothing deviation; 0.7 mm clamp gap is
     // inside the smoothing band (effective clearance = -0.3 mm).
-    let smooth_world = contour_beside_clamp_smoothing(0.7, true);
+    let smooth_world = contour_beside_clamp_smoothing(0.7, true, true);
     let gate = posting::verification_gate(&smooth_world);
     assert!(
         gate.iter().any(|p| p.contains("Contour1") && p.contains("Clamp")),
@@ -308,7 +310,7 @@ fn smoothing_deviation_inside_clamp_gap_reports_collision_and_clears_when_off() 
     let rep = fixture_clearance::for_setup(&smooth_world, None);
     assert_eq!(rep.status, ClearanceStatus::Collision, "smoothing on must report Collision: {rep:?}");
     let clamp = rep.operations[0].entries.iter().find(|e| e.fixture == "Clamp").expect("Clamp entry");
-    assert!(clamp.collision && clamp.clearance.min_distance_mm < 0.0, "expected < 0: {clamp:?}");
+    assert!(clamp.clearance.used_mesh && clamp.collision && clamp.clearance.min_distance_mm < 0.0, "{clamp:?}");
     assert!(
         (clamp.clearance.min_distance_mm + 0.3).abs() < 0.02,
         "expected ~-0.3 mm with 1.0 mm deviation on 0.7 mm gap, got {:.4} mm",
@@ -319,7 +321,7 @@ fn smoothing_deviation_inside_clamp_gap_reports_collision_and_clears_when_off() 
     assert_eq!(rep_zero.status, ClearanceStatus::Collision, "threshold 0 must still report Collision");
 
     // With smoothing off on the same 0.7 mm gap (> 0.5 mm threshold), gate and report Pass.
-    let off_world = contour_beside_clamp_smoothing(0.7, false);
+    let off_world = contour_beside_clamp_smoothing(0.7, false, true);
     assert!(posting::verification_gate(&off_world).is_empty(), "smoothing off: gate must be clear");
     let rep_off = fixture_clearance::for_setup(&off_world, None);
     assert_eq!(rep_off.status, ClearanceStatus::Pass, "smoothing off must report Pass: {rep_off:?}");
@@ -329,4 +331,26 @@ fn smoothing_deviation_inside_clamp_gap_reports_collision_and_clears_when_off() 
         "expected ~0.7 mm with smoothing off, got {:.4} mm",
         clamp_off.clearance.min_distance_mm
     );
+}
+
+#[test]
+fn smoothing_deviation_on_unmeshed_box_fixture_reports_collision_and_clears_when_off() {
+    let smooth_world = contour_beside_clamp_smoothing(0.7, true, false);
+    let gate = posting::verification_gate(&smooth_world);
+    assert!(
+        gate.iter().any(|p| p.contains("Contour1") && p.contains("Clamp")),
+        "post gate must block unmeshed box inside smoothing deviation: {gate:?}"
+    );
+    let rep = fixture_clearance::for_setup(&smooth_world, None);
+    assert_eq!(rep.status, ClearanceStatus::Collision, "unmeshed box smoothing on must collide: {rep:?}");
+    let clamp = rep.operations[0].entries.iter().find(|e| e.fixture == "Clamp").expect("Clamp entry");
+    assert!(!clamp.clearance.used_mesh, "open mesh fixture must fall back to collision box");
+    assert!(clamp.collision && (clamp.clearance.min_distance_mm + 0.3).abs() < 0.02, "{clamp:?}");
+    let rep_zero = fixture_clearance::for_setup_with_threshold(&smooth_world, None, 0.0);
+    assert_eq!(rep_zero.status, ClearanceStatus::Collision, "threshold 0 must still report Collision");
+
+    let off_world = contour_beside_clamp_smoothing(0.7, false, false);
+    assert!(posting::verification_gate(&off_world).is_empty(), "smoothing off: gate must be clear");
+    let rep_off = fixture_clearance::for_setup(&off_world, None);
+    assert_eq!(rep_off.status, ClearanceStatus::Pass, "unmeshed box smoothing off must pass: {rep_off:?}");
 }

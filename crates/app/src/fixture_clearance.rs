@@ -9,11 +9,12 @@
 //! #5773), arc chord flattening, rotary axis (`fixture::rotary_axis_of`), and
 //! active pattern-folder shifted copies (`pattern_folder::enabled_offsets`,
 //! `cl::transform::copies`) as the post gate (`fixture_struck::op_hits` and
-//! `posting_pattern::pattern_problems`), and folds `picked_tool_steel_hits` and `lathe_steel_hits` collisions
-//! (marking clear turning ops `NotChecked`) so operations blocked by those
-//! tool-to-fixture laws never report `Pass`. Non-tool-to-fixture gate
-//! clauses (`CarriedFixture`, `IndexSwing`, `SwingStanding`) are outside this
-//! report and stay in their own post-gate clauses.
+//! `posting_pattern::pattern_problems`), and folds `picked_tool_steel_hits`
+//! and `lathe_steel_hits` collisions (marking clear turning ops `NotChecked`)
+//! so operations blocked by those tool-to-fixture laws never report `Pass`.
+//! Non-tool-to-fixture gate clauses (`CarriedFixture`, `IndexSwing`,
+//! `SwingStanding`) are outside this report and stay in their own post-gate
+//! clauses.
 //!
 //! Provenance: our own report over `camcraft_sim::verify::clearance`;
 //! no vendor material consulted.
