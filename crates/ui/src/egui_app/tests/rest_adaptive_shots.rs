@@ -7,7 +7,7 @@
 //! material involved.
 
 use camcraft_app::machining2d::{RestParams, RestSource};
-use crate::egui_app::rest_adaptive_tests::{opened_adaptive, page};
+use crate::egui_app::suites::rest_adaptive_tests::{opened_adaptive, page};
 
 #[test]
 #[ignore = "evidence generator: opt-in with CAMCRAFT_2884_SHOTS_OUT"]

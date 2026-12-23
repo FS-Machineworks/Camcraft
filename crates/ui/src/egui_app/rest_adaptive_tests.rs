@@ -75,7 +75,7 @@ fn adaptive(rest: Option<RestParams>) -> OpParams {
 
 /// Stock, a 40x40x10 part, an EM-0400-2FL (4 mm) tool and a 2D Adaptive
 /// named "A1" opened on the `Passes` tab.
-pub(super) fn opened_adaptive(rest: Option<RestParams>) -> State {
+pub(crate) fn opened_adaptive(rest: Option<RestParams>) -> State {
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
         shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 },
@@ -102,7 +102,7 @@ pub(super) fn opened_adaptive(rest: Option<RestParams>) -> State {
     state
 }
 
-pub(super) fn page(state: State) -> Harness<'static, State> {
+pub(crate) fn page(state: State) -> Harness<'static, State> {
     Harness::builder()
         .with_size(Vec2::new(620.0, 1400.0))
         .build_ui_state(|ui, st: &mut State| super::pages::properties(ui, st, &super::theme::current()), state)

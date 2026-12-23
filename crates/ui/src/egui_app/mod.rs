@@ -42,10 +42,8 @@ mod gcode_highlight;
 mod gcode_view;
 mod debug_info;
 pub(crate) mod operation_graph; // #7534: the Operation graph dock panel (View > Panels).
-// #1696: the Report door - the new-issue form window and its screenshot.
-mod report;
-// #2744: the shared report names each path by its last component only.
-mod report_scrub;
+mod report; // #1696: the Report door - the new-issue form window and its screenshot.
+mod report_scrub; // #2744: the shared report names each path by its last component only.
 mod status_alert;
 mod stock_info;
 mod browser_open;
@@ -406,10 +404,6 @@ mod post_dialog_keys_tests;
 mod sinker_machine_tests;
 #[cfg(test)]
 mod heights_tests;
-#[cfg(test)]
-mod rest_adaptive_tests;
-#[cfg(test)]
-mod predrilled_page_tests;
 #[cfg(test)]
 mod field_focus_tests;
 #[cfg(test)]
