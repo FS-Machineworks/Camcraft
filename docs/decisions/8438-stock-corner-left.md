@@ -4,12 +4,18 @@
 
 **What was decided.** One reader, `app::stock_corner`, is what a stock
 corner is measured from. A setup's own stock, and a carried stock that
-nothing has cut (the positive-thickness box within 0.5 mm of the uncut
-block on all six sides), stays `model::stock_world_aabb_for`. A setup
-that takes what an earlier setup leaves, after a cut, is the axis-aligned
-box of columns thicker than 1e-6 mm (`Body::positive_bounds`), in that
-setup's frame. A column whose top meets its floor is not material.
+nothing has cut (`Held::cut` is false, or the box of what is left stays
+within 0.5 mm of the uncut block on all six sides), stays
+`model::stock_world_aabb_for`. A setup that takes what an earlier setup
+leaves, after a cut, is `held_stock::rough` and then `Held::whole`: the
+axis-aligned box of the material still standing, in that setup's frame.
+A film thinner than `held_stock::TOL` (0.02 mm) is not material.
 `holding_bounds` is not used: it keeps that skin and the raw sides.
+`held` (the jaw fit) is not the reader: it refuses a body whose side
+faces are known only to one grid cell, and that cell is the column sim
+after a cut. `rough` keeps the cell and still names a walk the sim will
+not do. `box_or_block` is not used: an unknown carry must not become
+the raw block.
 
 When the stock sim cannot say what is left, the refusal is the sim's own
 words and the raw block is not used. An empty program ("no operations to
@@ -37,6 +43,13 @@ tree: the reader was written before the test was registered.
   that want the raw envelope (a setup's own stock, an uncut block) stay.
 - *Using `holding_bounds`* - dropped. It widens side faces and keeps a
   zero-thickness skin, so a cut-away corner stays inside the box.
+- *Using `held` for the corner* - dropped. It refuses the one-cell body
+  the column sim leaves, so the corner the operator touches would be a
+  refusal. The vise fit still uses `held`. `rough` is the same stock
+  without that refusal.
+- *Using `Body::positive_bounds` at 1e-6 mm* - dropped once `held_stock`
+  landed on main (#8400). Two readers of the material that is left would
+  be a second source of truth. The film law is now `held_stock::TOL`.
 - *Comparing the volume to the box volume to detect "nothing cut"* -
   dropped. A cylinder's volume is not its box, and a hole in the middle
   does not move the outer corner.
@@ -46,6 +59,6 @@ tree: the reader was written before the test was registered.
 **What it would cost to change later.** The call sites are the Work zero
 grid (`interact::anchor_reference`), `set_wcs`'s stock point, `OriginAt::StockBox`,
 the Setups box panel, the origin words, a hole pattern's default top, and
-the V-carve bottom guard. A different thickness cutoff is the `1e-6` mm
-constant in `stock_corner`, and the "nothing cut" band is the `0.5` mm
-constant beside it.
+the V-carve bottom guard. The film cutoff is `held_stock::TOL`. The
+"nothing cut" band is the `0.5` mm constant in `stock_corner`, and a
+program that cut nothing is `Held::cut`.

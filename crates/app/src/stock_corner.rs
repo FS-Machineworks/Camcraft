@@ -2,23 +2,28 @@
 //!
 //! A setup's own stock, and a carried stock that nothing has cut, is the
 //! stock entity's box ([`crate::model::stock_world_aabb_for`]). A setup
-//! that takes what an earlier setup leaves, after a cut, is the material
-//! still standing, in that setup's frame (the frame the work zero is
-//! stored in). A column whose top meets its floor is a skin of no
-//! thickness, and a corner of that skin is not a stock corner. When the
+//! that takes what an earlier setup leaves, after a cut, is
+//! [`crate::held_stock`] (`rough`, then [`crate::held_stock::Held::whole`]):
+//! the material still standing, in that setup's frame (the frame the work
+//! zero is stored in). A film thinner than [`crate::held_stock::TOL`] is
+//! not material, and a corner of that film is not a stock corner. When the
 //! sim cannot say what is left, the refusal is named and the raw block
 //! is not used.
 //!
-//! Provenance: our own reading of the carried body (#317) and the stock
-//! point (#771). No vendor material.
+//! `held` itself is the jaw fit: it refuses a body whose side faces are
+//! known only to one grid cell. A stock corner is that body's box, so
+//! this reader uses `rough`, which keeps the cell and still names a walk
+//! the sim will not do.
+//!
+//! Provenance: our own reading of the carried body (#317), the stock
+//! point (#771) and the held stock (#8305). No vendor material.
 
 use flecs_ecs::prelude::World;
 
 use crate::geometry::{Aabb, Point3};
+use crate::held_stock::Held;
 use crate::setup_stock::StockSource;
 
-/// A skin thinner than this is no material: the column top meets the floor.
-const THICK_EPS: f64 = 1e-6;
 /// How far a carried box may differ from the uncut block and still be "nothing cut".
 const UNCUT_MM: f64 = 0.5;
 /// A stored zero this close to the material is on it.
@@ -44,26 +49,52 @@ pub fn read(world: &World, setup: Option<&str>) -> Read {
     if crate::setup_stock::effective(world, &name) != Some(StockSource::FromPrevious) {
         return raw_read(world, Some(&name));
     }
-    let body = match crate::stock_sim::incoming_body(world, &name) {
+    let held = match carried(world, &name) {
+        Ok(h) => h,
+        Err(Stopped::Raw) => return raw_read(world, Some(&name)),
+        Err(Stopped::Unknown(why)) => return Read::Unknown(why),
+    };
+    // Nothing in the program cut it, so the corner is the stock entity.
+    if !held.cut() {
+        return raw_read(world, Some(&name));
+    }
+    let material = match held.whole() {
         Ok(b) => b,
-        // An empty program has cut nothing. That is the raw block, not a
-        // refusal: a real carry the sim will not walk still comes back by name.
-        Err(why) if why.contains(crate::active_program::NO_OPERATIONS) => {
-            return raw_read(world, Some(&name));
-        }
         Err(why) => return Read::Unknown(why),
     };
-    let material = match body.positive_bounds(THICK_EPS) {
-        Ok(Some((lo, hi))) => Aabb { min: lo, max: hi },
-        Ok(None) => return Read::Unknown(format!("no material reaches setup '{name}'")),
-        Err(why) => return Read::Unknown(why),
-    };
+    // A cut that leaves the outer box is still that box: a hole does not
+    // move the corner the operator touches.
     if let Some((_, uncut, _)) = crate::setup_stock::carried_origin_stock(world, Some(&name))
         && same_box(&material, &uncut, UNCUT_MM)
     {
         return raw_read(world, Some(&name));
     }
     Read::Box(material)
+}
+
+enum Stopped {
+    /// An empty program has cut nothing. The raw block, not a refusal.
+    Raw,
+    /// The sim named why it will not say what is left.
+    Unknown(String),
+}
+
+/// The stock `name` takes over. `rough` keeps a body known to one grid
+/// cell; `held` would refuse it, and the corner would disappear.
+fn carried(world: &World, name: &str) -> Result<Held, Stopped> {
+    match crate::held_stock::rough(world, Some(name)) {
+        Ok(Some(h)) => Ok(h),
+        Ok(None) => Err(Stopped::Unknown(no_earlier(world, name))),
+        // An empty program has cut nothing. A real carry the sim will
+        // not walk still comes back by name.
+        Err(why) if why.contains(crate::active_program::NO_OPERATIONS) => Err(Stopped::Raw),
+        Err(why) => Err(Stopped::Unknown(why)),
+    }
+}
+
+fn no_earlier(world: &World, name: &str) -> String {
+    crate::setup_stock::carry_refusal(world, name)
+        .unwrap_or_else(|| format!("'{name}' takes stock over, and no setup before it has a stock"))
 }
 
 fn raw_read(world: &World, setup: Option<&str>) -> Read {

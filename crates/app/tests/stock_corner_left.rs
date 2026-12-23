@@ -6,9 +6,9 @@
 //! face at Z17 posts Z-3. The material top is Z18, so the post is Z-1.
 //! The contour pin and the named-refusal pin are in stock_corner_left_cmd.rs.
 //!
-//! Gate map (#8438): covers app::mcp::setup_tools (set_wcs), app::stock_sim_carry
-//! (incoming_body), app::stock_corner, sim::stock_sim (positive_bounds),
-//! app::posting (preview). The command pins cover set_wcs, setup_origin,
+//! Gate map (#8438): covers app::mcp::setup_tools (set_wcs), app::held_stock
+//! (rough, Held::whole), app::stock_corner, app::posting (preview). The
+//! command pins cover set_wcs, setup_origin,
 //! hole_pattern_op and vcarve. The page grid and the Issues row are pinned
 //! in ui::stock_corner_cache.
 //! Lane shape (M4.4): the face pin runs in seconds; the flipped pin posts
