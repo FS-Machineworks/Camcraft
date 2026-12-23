@@ -5,7 +5,7 @@
 //! consulted.
 
 use std::cell::{Cell, RefCell};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 thread_local! {
     /// True while [`record`] runs on this thread.
