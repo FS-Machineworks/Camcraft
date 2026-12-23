@@ -168,7 +168,7 @@ pub(super) fn own_choice(ui: &mut Ui, key: (&str, &str), pick: &mut bool, labels
     let names = [labels[0].as_str(), labels[1].as_str()];
     // #7695 (review): this choice row takes the same guarded flag as every
     // other choice row, so the page does not keep a second look.
-    let config = solidcraft_ui_kit::Segments { intrinsic: true, primary: super::layout::choice_primary(), ..Default::default() };
+    let config = solidcraft_ui_kit::Segments { intrinsic: true, primary: super::layout::choice_primary(ui, true), ..Default::default() };
     if ui.push_id(("own-choice", key), |ui| solidcraft_ui_kit::segmented(ui, &mut at, &names, config)).inner {
         *pick = at == 1;
     }

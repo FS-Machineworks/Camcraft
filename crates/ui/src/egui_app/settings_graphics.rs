@@ -145,5 +145,6 @@ fn switch_row(ui: &mut Ui, label: &str, value: &mut bool, help: &str) -> bool {
 /// graphics choice rows take the same guarded flag as every other choice
 /// row - the field listed after `..config` wins, so no caller overrides it.
 fn segments(ui: &mut Ui, at: &mut usize, names: &[&str], config: Segments<'_>) -> bool {
-    segments_kit(ui, at, names, Segments { intrinsic: true, compact: true, primary: layout::choice_primary(), ..config })
+    let primary = layout::choice_primary(ui, config.enabled.get(*at).copied().unwrap_or(true));
+    segments_kit(ui, at, names, Segments { intrinsic: true, compact: true, primary, ..config })
 }

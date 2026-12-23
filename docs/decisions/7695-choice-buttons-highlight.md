@@ -28,6 +28,13 @@ theme and reads the pair the widget would paint for it
 open with the kit: it needs the readable ink choice of the kit's buttons
 inside `segmented`, and the kit is a pinned upstream rev - a gap on #6159.
 
+**Second revision (delta review of PR #8262).** The kit draws the words of a
+disabled segment in `form_dim`. On the blue that pair reads 1.01:1 to
+2.51:1. So a chosen option that is not available, or a choice in a disabled
+row, keeps the pale pair (`choice_primary(ui, chosen_on)`). The contrast
+test also reads the default `dark` and `light` tables, which the list of
+kit themes does not hold. In `dark` the chosen button looks as before.
+
 **Why.** The issue's open question asks for a comparison with SolidCraft
 first. At the pinned kit rev (feb7a6c): SolidCraft's Parameters window
 marks its selection in `form_primary`; SolidCraft's own choice rows (the
@@ -53,7 +60,7 @@ choice inside the kit's `segmented`, the fix that would keep the blue in
 `dark` too: it is a change to the pinned upstream rev, so it belongs to
 #6159, not to this PR.
 
-**Cost to change later.** One line in `segment_pick` (`choice_primary()`):
+**Cost to change later.** One function (`choice_primary`):
 returning `true` unconditionally repaints every row in the blue without
 the guard; returning `false` returns every row to the default pair at
 once. When the kit's `segmented` picks a readable ink (#6159), the guard

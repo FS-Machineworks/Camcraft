@@ -33,8 +33,11 @@ pub(super) fn primary_flag(t: &solidcraft_theme::Tokens) -> bool {
 }
 
 /// The #7695 flag for the theme on screen: the choice rows' one call.
-pub(crate) fn choice_primary() -> bool {
-    primary_flag(&solidcraft_theme::Tokens::get())
+/// `chosen_on` is false where the chosen option is not available. The kit
+/// draws a disabled segment's words in `form_dim`, which cannot be read on
+/// the blue, so a disabled chosen option keeps the pale pair.
+pub(crate) fn choice_primary(ui: &Ui, chosen_on: bool) -> bool {
+    chosen_on && ui.is_enabled() && primary_flag(&solidcraft_theme::Tokens::get())
 }
 
 /// One option of a choice: the value it writes, its words and, when the
@@ -161,7 +164,7 @@ fn segment_pick<V: Copy + PartialEq>(ui: &mut Ui, before: V, opts: &[Seg<'_, V>]
         // the SolidCraft Parameters-window blue the tester named - where
         // its words read at the body tier; elsewhere the row keeps the
         // kit's pale pair until the kit picks a readable ink itself.
-        primary: choice_primary(),
+        primary: choice_primary(ui, enabled[..n].get(at).copied().unwrap_or(true)),
         ..Segments::default()
     };
     let clicked = segmented(ui, &mut at, &labels[..n], config);
