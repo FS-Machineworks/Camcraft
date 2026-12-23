@@ -32,11 +32,42 @@ fn the_stock_page_is_laid_out_in_groups_like_the_wcs_page() {
     // Each field sits in its group, under the group's title.
     assert!(rect(&harness, "Length (X)").top() > tops[1] && rect(&harness, "Length (X)").top() < tops[2]);
     assert!(rect(&harness, "X center").top() > tops[2] && rect(&harness, "X center").top() < tops[3]);
-    assert!(rect(&harness, "Fit margin").top() > tops[3]);
+    assert!(rect(&harness, "Extra material").top() > tops[3]);
     // The actions come under the last group.
     let a = rect(&harness, "Apply");
-    assert!(a.top() > rect(&harness, "Fit margin").bottom(), "actions come last");
+    assert!(a.top() > rect(&harness, "Extra material").bottom(), "actions come last");
     super::fit_rule::reachable_at_min_window(&mut harness, "Stock page", super::fit_rule::Room::Leaf(Tab::Properties), &["Apply", "Fit to Models"]);
+}
+
+/// #7696: the shape choice sits directly above the Size group - nothing
+/// between them - and the Material group follows the size.
+#[test]
+fn the_shape_sits_directly_above_the_size_and_material_follows() {
+    let mut harness = shell_harness();
+    harness.state_mut().state.ui_target = UiTarget::Stock;
+    harness.run();
+    let top = |l: &str| harness.get_by_label(l).rect().top();
+    let (shape, size, material, pos) = (top("Shape"), top("Size"), top("Material"), top("Position and rotation"));
+    assert!(shape < size && size < material && material < pos, "Shape, Size, Material, Position: {shape} {size} {material} {pos}");
+    assert!(
+        harness.query_by_label("Models: 60.000 x 60.000 x 30.000 mm").is_some_and(|n| n.rect().top() > size),
+        "the models' size sits in the Size group"
+    );
+}
+
+/// #7696: the fit allowance is "Extra material", not "Fit margin", for one
+/// margin and per side alike.
+#[test]
+fn the_fit_allowance_is_called_extra_material() {
+    let mut harness = shell_harness();
+    harness.state_mut().state.ui_target = UiTarget::Stock;
+    harness.run();
+    assert!(harness.query_by_label("Extra material").is_some());
+    assert!(harness.query_by_label("Fit margin").is_none(), "the old name is gone");
+    harness.state_mut().state.stock_ui.fit_per_side = true;
+    harness.run_steps(2);
+    assert!(harness.query_by_label("Extra material Top").is_some());
+    assert!(harness.query_by_label("Fit margin Top").is_none());
 }
 
 /// #1440 review: with no models, the from-model Source group still shows
