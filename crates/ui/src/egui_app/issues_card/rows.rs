@@ -47,6 +47,8 @@ pub(crate) enum Fix {
     ChooseTool(String),
     /// Open the operation's page, where its warnings are.
     Open(String),
+    /// #6442: open the operation at the field its refusal names (no value written).
+    Correct(String),
     /// Open the setup's Machine page (`""`: the implicit setup).
     ChooseMachine(String),
     /// Open the setup's Post page (`""`: the implicit setup, #6132).
@@ -86,6 +88,7 @@ impl Fix {
             Fix::Regenerate(_) => "Regenerate",
             Fix::ChooseTool(_) => "Choose tool",
             Fix::Open(_) => "Show warnings",
+            Fix::Correct(_) => "Show field",
             Fix::ChooseMachine(_) => "Choose machine",
             Fix::ChoosePost(_) => "Choose post",
             Fix::ChooseOffset(_) => "Choose offset",
@@ -120,10 +123,8 @@ impl IssueRow {
     /// The operation this row is about, when it is one's.
     pub(crate) fn operation(&self) -> Option<&str> {
         self.op.as_deref().or(match &self.fix {
-            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n.as_str()),
-            Fix::ChooseMachine(_)
-            | Fix::ChoosePost(_)
-            | Fix::ChooseOffset(_)
+            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) | Fix::Correct(n) => Some(n.as_str()),
+            Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::ChooseOffset(_)
             | Fix::ShowModel(_)
             | Fix::ShowRefusal
             | Fix::ShowFixture(_)
@@ -138,9 +139,7 @@ impl IssueRow {
             | Fix::Reselect(_) => None,
         })
     }
-}
 
-impl IssueRow {
     /// What the row is about, for its fields: the operation, the setup or
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
@@ -155,7 +154,7 @@ impl IssueRow {
             Fix::OpenSettings => Some("Preferences"),
             Fix::Dismiss(id) => id.area(),
             Fix::Reselect(n) => Some(n.as_str()),
-            Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) => None,
+            Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) | Fix::Correct(_) => None,
         })
     }
 
@@ -200,13 +199,14 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
         }
         Word::PostRefused => {
             let line = st.refusal_line().unwrap_or_default();
-            op_row(Level::Failed, name.clone(), format!("{name}: the post refuses it - {line}."), Fix::Open(name))
+            op_row(Level::Failed, name.clone(), format!("{name}: the post refuses it - {line}.{}", crate::operation_state::chip_tail(state, e)), Fix::Open(name))
         }
         // #4480: a refused generation stands as a failure of the operation,
         // with the generator's own reason; generating again is the fix.
         Word::Failed => {
             let why = st.failure.unwrap_or_else(|| "its generation was refused".to_owned());
-            op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), Fix::Regenerate(name))
+            let fix = super::refusal_field::fix_of(w, e, name.clone(), st.failure_field.as_deref());
+            op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), fix)
         }
         Word::Stale => {
             let words = super::stale_reason_cache::words_of(state, e, &name);
@@ -220,17 +220,14 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
             let more: String = lines.iter().map(|l| format!("\n{l}")).collect();
             // #6387: the lead sentence and the fix come from the edit state.
             let (lead, fix) = super::edit_words::lead_and_fix(&name, &words);
-            op_row(Level::Stale, name, format!("{lead} The old path shows as not current ({facts}).{more}"), fix)
+            op_row(Level::Stale, name, format!("{lead} The old path shows as not current ({facts}).{more}{}", crate::operation_state::chip_tail(state, e)), fix)
         }
-        // #5942: the path is correct but leaves edge stretches uncut.
+        // #5942, #7072: the path is correct but leaves material uncut; the line names what and where.
         Word::Incomplete => {
-            let line = st.incomplete_line().unwrap_or_default();
-            row(Level::Review, format!("{name}: {line}. See the path notes."), Fix::Open(name))
+            let line = st.incomplete_detail().unwrap_or_default();
+            row(Level::Review, format!("{name}: {line}. See the path notes.{}", crate::operation_state::chip_tail(state, e)), Fix::Open(name))
         }
-        Word::Review if st.warnings > 0 => {
-            op_row(Level::Review, name.clone(), format!("{name} has {} to review.", st.warning_count_text()), Fix::Open(name))
-        }
-        Word::Review => op_row(Level::Note, name.clone(), format!("{name} has entry notes to review."), Fix::Open(name)),
+        Word::Review => super::entry_lines::review_row(state, e, name, &st),
         Word::Never | Word::UpToDate => return None,
     })
 }

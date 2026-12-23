@@ -51,7 +51,8 @@
 
 use egui::{Id, ScrollArea, Ui};
 
-use camcraft_app::geometry::{quat_from_axis_angle, quat_from_euler, quat_mul, quat_to_euler};
+use camcraft_app::commands::from_euler_degrees;
+use camcraft_app::geometry::{quat_from_axis_angle, quat_mul, quat_to_euler};
 use camcraft_app::model;
 use camcraft_app::operation::SrcRef;
 use camcraft_app::posting;
@@ -119,6 +120,8 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         return;
     }
     let is_wcs = matches!(t, UiTarget::Wcs);
+    let is_stock = matches!(t, UiTarget::Stock);
+    let mut stock = None;
     let has_close = matches!(&t, UiTarget::Stock | UiTarget::Wcs | UiTarget::Model(_) | UiTarget::ModelGroup(_) | UiTarget::SetupNode(..));
     // The Close row (the WCS page's footer) stays fixed under the scroll:
     // its measured height is kept free (UX review 4 Dec, finding 1).
@@ -137,7 +140,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
                 state.sync_setup_ui();
                 ui.heading("Stock");
                 ui.separator();
-                super::stock_page::stock_page(ui, state);
+                stock = super::stock_page::stock_page(ui, state);
                 setup_error(ui, state);
             }
             UiTarget::Wcs => {
@@ -190,9 +193,11 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     if has_close {
         let top = ui.cursor().min.y;
         ui.separator();
-        // #870: the WCS page's footer carries Set origin beside Close.
+        // #870, #8276: the WCS and Stock footers carry Apply / Set origin beside Close.
         let close = if is_wcs {
             super::wcs_footer::footer(ui, state)
+        } else if is_stock {
+            super::stock_page::footer::footer(ui, state, stock.as_ref())
         } else {
             ui.button("Close").clicked()
         };
@@ -215,9 +220,6 @@ fn setup_error(ui: &mut Ui, state: &State) {
 #[path = "pages_post.rs"]
 mod pages_post;
 pub(super) use pages_post::post_section;
-// The structural refresh test names the post picker's Refresh button.
-#[cfg(test)]
-pub(super) use pages_post::REFRESH_POSTS;
 #[path = "pages_setups.rs"]
 mod pages_setups;
 pub(super) use pages_setups::sheet_footer;

@@ -24,10 +24,15 @@
 mod bands;
 mod cut_sense;
 mod fixture;
+mod flat_chord;
+mod flat_shapes;
+mod flat_stepdown;
 mod guides;
 mod lead;
+mod lean;
 mod lobes;
 mod rotary_guided;
+mod lead_pose; // #6762 part 1b: the lead under a lean or a shift (apart from #7385's line).
 mod rotor;
 mod seams;
 mod shift;
@@ -44,3 +49,17 @@ mod leave;
 // The radial stepdown (#7470).
 mod stepdown;
 mod stepdown_groove;
+// The stepdown of the spiral link styles (#8033).
+mod stepdown_spiral;
+// What a spiral level meets, on an independent stock model (#8033).
+mod stepdown_engage;
+
+// The stepdown plans its pattern once (#7573).
+mod stepdown_once;
+
+// A lean on the stepdown levels (#7342 on #7470).
+mod stepdown_lean;
+// The stepdown's air read by station, and under a lean (#7574).
+mod stepdown_station;
+// The stepdown after earlier operations of its setup (#7511).
+mod stepdown_prior;

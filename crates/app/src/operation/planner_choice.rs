@@ -44,6 +44,25 @@ pub fn set_planner_choice(world: &World, v2: bool) {
     world.set(PlannerChoice { v2 });
 }
 
+/// The note of a V2 path (#7774). The post refuses an operation whose path
+/// holds it, until the switch PR of the kind (**Path kernel on main**).
+/// The kinds of `PHASE1_KINDS` that the V2 planner plans (#8181). Each
+/// other one is refused by name under V2 and keeps its v1 path current. A
+/// unit test in `generate::v2` holds it equal to the kinds with a V2 arm.
+pub const V2_PLANNED: [OpType; 1] = [OpType::Contour];
+pub const V2_EXPERIMENTAL: &str = "experimental (DEBUGGING V2 PATHS):";
+
+/// True when the path on record of the operation `entity` was planned by
+/// the V2 path planner: one of its notes starts with [`V2_EXPERIMENTAL`].
+/// The one test of a V2 path (#8179): the post hold (#7774) and the
+/// experimental mark of the status line and the operation list read it,
+/// for each kind that V2 plans, so the UI never parses the note again.
+#[must_use]
+pub fn is_v2_path(world: &World, entity: &Entity) -> bool {
+    crate::model::with_toolpath(world, entity, |tp| tp.path.notes.iter().any(|n| n.starts_with(V2_EXPERIMENTAL)))
+        .unwrap_or(false)
+}
+
 /// What one generation job carries to choose its planner: the override of
 /// the process and the Settings choice, both as they stood at the collect.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -67,6 +86,14 @@ impl Planner {
     #[must_use]
     pub fn engine(self) -> PlannerEngine {
         effective_engine(self.env, self.v2)
+    }
+
+    /// The V2 planner plans `kind` on this planner (#8181): the engine is
+    /// V2 and `kind` is in [`V2_PLANNED`]. The stamp digests it, so a path
+    /// of the other planner reads Stale after a change of the choice.
+    #[must_use]
+    pub fn plans_v2(self, kind: OpType) -> bool {
+        self.engine() == PlannerEngine::New && V2_PLANNED.contains(&kind)
     }
 
     /// The named refusal of `kind` under this planner. It names what
@@ -141,4 +168,35 @@ pub fn override_shown(env: Option<PlannerEngine>) -> Option<(bool, String)> {
 /// dispatch instead.
 pub fn check_world(world: &World, kind: OpType) -> Result<(), GenError> {
     check_choice(kind, planner_env_override(), planner_choice(world))
+}
+
+/// The planner of one generation job (#7754), the earlier passes that a
+/// 2D Contour reads as its cleared material under the V2 planner (#7774;
+/// empty otherwise), and the earlier cuts that Rotary Flow's stepdown
+/// skips as air (#7511; empty otherwise).
+#[derive(Debug, Clone, Default)]
+pub struct JobPlanner {
+    pub planner: Planner,
+    pub wall_passes: Vec<crate::machining2d::WallPass>,
+    pub prior_cuts: Vec<crate::multiaxis::PriorCut>,
+}
+
+impl JobPlanner {
+    /// The planner of a generation of `op` on `world` now.
+    #[must_use]
+    pub fn of(world: &World, op: &crate::schema::Operation, op_name: &str, setup: Option<&str>, tool_r: f64) -> Self {
+        let planner = Planner::of(world);
+        let wall_passes = if matches!(op.params, super::OpParams::Contour { .. }) && planner.engine() == PlannerEngine::New {
+            crate::rest::ahead::wall_passes(world, op_name, setup, tool_r)
+        } else {
+            Vec::new()
+        };
+        Self { planner, wall_passes, prior_cuts: crate::rest::ahead::prior_cuts(world, op_name, setup, &op.params) }
+    }
+
+    /// The effective engine of the job.
+    #[must_use]
+    pub fn engine(&self) -> PlannerEngine {
+        self.planner.engine()
+    }
 }
