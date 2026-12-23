@@ -118,3 +118,5 @@ are unchanged.
 
 **Cost to change later.** Low. One module (`guide/rings_limit.rs`, its
 `reading.rs`) and its law (`tests/laws/rings_limit*.rs`); no caller yet.
+
+**The tolerance (review of `a5c28b442e`).** The tolerance of the rings input is a fit tolerance, never cleared stock. It is refused by name above the plan tolerance (`PLAN_TOL`, 0.05 mm), because the coverage guard forgives it. A ring is left out as "inside the opening" only when the opening clears it within the kernel tolerance. Dropped: a tolerance tied to the step (a quarter of the step would still forgive 0.4 mm of stock at a step of 1.6). Law: `rings_limit_a_tolerance_never_counts_as_cleared_stock`.
