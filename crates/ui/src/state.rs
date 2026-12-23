@@ -1846,27 +1846,6 @@ impl State {
         }
     }
 
-    /// Dismiss the current properties page without changing the document.
-    /// Clear selection so pane_target cannot reopen a selected operation.
-    pub(crate) fn close_property_editor(&mut self) {
-        if matches!(self.pane_target(), UiTarget::Stock) {
-            self.sync_stock_ui();
-        }
-        self.stock_ui.close_ask = false;
-        self.ui_target = UiTarget::None;
-        self.new_tool_form = false;
-        self.pending.push_back(CommandKind::Select(None));
-        self.op_ui.name.clear();
-        self.op_synced = (String::new(), self.doc_version);
-        self.boundary_pick = None;
-        self.boundary_view.shown = false;
-        crate::start_exit_pick::disarm(self);
-        crate::hole_pick::disarm(self);
-        self.op_ui.picks = Default::default();
-        self.rename_draft = None;
-        self.close_model_group_editors();
-    }
-
     pub(crate) fn close_operation_editor(&mut self, name: &str) {
         self.close_property_editor();
         *self.status = format!("closed operation {name}");

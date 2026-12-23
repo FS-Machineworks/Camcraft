@@ -148,6 +148,63 @@ fn after_close_and_open_each_field_shows_the_document_value() {
     assert!(!has_text(&h, super::super::stock_page::footer::NOT_APPLIED), "no pending flag after reopening");
 }
 
+/// Review of PR #8328: leaving by another page is not a silent drop. The
+/// edit and its flag are there when the Stock page comes back.
+#[test]
+fn leaving_by_another_page_keeps_the_edit_and_the_flag() {
+    let _g = snapshot_guard();
+    let mut h = stock_page_on_a_block();
+    type_length_x(&mut h, "120");
+    crate::actions::target(&mut h.state_mut().state, UiTarget::Wcs);
+    h.run_steps(3);
+    assert_eq!(h.state().state.pane_target(), UiTarget::Wcs);
+    crate::actions::target(&mut h.state_mut().state, UiTarget::Stock);
+    h.run_steps(3);
+    let st = &h.state().state;
+    assert!((st.stock_ui.dx - 120.0).abs() < 1e-9, "the typed 120 is still there: {}", st.stock_ui.dx);
+    assert!((box_dx(st) - 64.0).abs() < 1e-9, "the document keeps 64: {}", box_dx(st));
+    assert!(has_text(&h, super::super::stock_page::footer::NOT_APPLIED), "the kept edit is flagged");
+}
+
+/// Review of PR #8328: with no stock in the setup, an edit of something
+/// else keeps the typed size and the fit margin; Close and Discard drop
+/// the size only.
+#[test]
+fn without_a_stock_typing_survives_other_edits_and_discard_keeps_the_margin() {
+    let _g = snapshot_guard();
+    let mut h = stock_page_on_a_block();
+    let name = {
+        let st = &h.state().state;
+        camcraft_app::setup::stock_entity_name(&st.world, camcraft_app::setup::active(&st.world).as_deref())
+    };
+    h.state_mut().state.stock_ui.fit_margin = 7.0;
+    h.state_mut().state.pending.push_back(CommandKind::DeleteByName(name.clone()));
+    h.run_steps(3);
+    let st = &h.state().state;
+    assert!(model::find_by_name(&st.world, &name).is_none(), "the stock is deleted");
+    assert!((st.stock_ui.dx - 60.0).abs() < 1e-9, "the deleted stock's size is gone: {}", st.stock_ui.dx);
+    assert!((st.stock_ui.fit_margin - 7.0).abs() < 1e-9, "the margin is no part of the stock");
+    assert!(!has_text(&h, super::super::stock_page::footer::NOT_APPLIED), "nothing typed yet");
+
+    type_length_x(&mut h, "77");
+    let before = h.state().state.doc_version;
+    h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    h.run_steps(3);
+    let st = &h.state().state;
+    assert!(st.doc_version > before, "the document changed");
+    assert!((st.stock_ui.dx - 77.0).abs() < 1e-9, "the typed 77 survives: {}", st.stock_ui.dx);
+    assert!(has_text(&h, super::super::stock_page::footer::NOT_APPLIED), "and it is flagged");
+
+    h.get_by_role_and_label(Role::Pane, "Properties").get_by_label("Close").click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Pane, "Properties").get_by_label("Discard").click();
+    h.run_steps(2);
+    let st = &h.state().state;
+    assert_eq!(st.pane_target(), UiTarget::None, "page closed");
+    assert!((st.stock_ui.dx - 60.0).abs() < 1e-9, "Discard drops the typed size: {}", st.stock_ui.dx);
+    assert!((st.stock_ui.fit_margin - 7.0).abs() < 1e-9, "Discard keeps the margin");
+}
+
 #[test]
 fn the_not_applied_flag_stays_inside_a_narrow_pane() {
     let _g = snapshot_guard();

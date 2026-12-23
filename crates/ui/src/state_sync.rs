@@ -4,18 +4,48 @@
 use super::*;
 
 impl State {
-    /// Refetch the Stock page's draft fields from the active setup's stock
-    /// entity, or reset to [`StockUi::default`] when no stock exists yet
-    /// (#8276).
-    pub(crate) fn sync_stock_ui(&mut self) {
+    /// Dismiss the current properties page without changing the document.
+    /// Clear selection so pane_target cannot reopen a selected operation.
+    pub(crate) fn close_property_editor(&mut self) {
+        // #8276: a closed Stock page opens again on the document's values.
+        if matches!(self.pane_target(), UiTarget::Stock) && !self.read_stock_ui() {
+            self.stock_ui.reset_stock();
+        }
+        self.ui_target = UiTarget::None;
+        self.new_tool_form = false;
+        self.pending.push_back(CommandKind::Select(None));
+        self.op_ui.name.clear();
+        self.op_synced = (String::new(), self.doc_version);
+        self.boundary_pick = None;
+        self.boundary_view.shown = false;
+        crate::start_exit_pick::disarm(self);
+        crate::hole_pick::disarm(self);
+        self.op_ui.picks = Default::default();
+        self.rename_draft = None;
+        self.close_model_group_editors();
+    }
+
+    /// Mirror the active setup's stock into the Stock page's draft after a
+    /// document change (#8276). A stock that the draft mirrored and that
+    /// is gone (Delete, undo, another setup) resets it; typing for a stock
+    /// that was never set survives other edits, as the WCS draft does.
+    fn sync_stock_ui(&mut self) {
+        if !self.read_stock_ui() && self.stock_ui.mirrored {
+            self.stock_ui.reset_stock();
+        }
+    }
+
+    /// Read the active setup's stock into the draft. `false`, with the
+    /// draft untouched, when the setup has no stock.
+    fn read_stock_ui(&mut self) -> bool {
         let active = camcraft_app::setup::active(&self.world);
         let stock_name = camcraft_app::setup::stock_entity_name(&self.world, active.as_deref());
         let entity = model::find_by_name(&self.world, &stock_name)
             .filter(|e| model::is_stock(&self.world, e));
         let Some(entity) = entity else {
-            self.stock_ui = StockUi::default();
-            return;
+            return false;
         };
+        self.stock_ui.mirrored = true;
         self.stock_ui.close_ask = false;
         if let Some(loc) = model::transform_of(&self.world, &entity) {
             self.stock_ui.x = loc.pos.x;
@@ -42,6 +72,7 @@ impl State {
             }
             None => {}
         }
+        true
     }
 
     /// Refetch the Setup pane's drafts from the world after any document

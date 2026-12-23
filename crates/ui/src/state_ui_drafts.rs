@@ -31,6 +31,9 @@ pub struct StockUi {
     pub fit_sides: [f64; 6],
     /// #8276: Close was clicked while edits are not applied yet.
     pub(crate) close_ask: bool,
+    /// #8276: the draft was read from a stock of the document, so it
+    /// resets when that stock is gone.
+    pub(crate) mirrored: bool,
 }
 
 impl Default for StockUi {
@@ -54,6 +57,7 @@ impl Default for StockUi {
             fit_per_side: false,
             fit_sides: [2.0; 6],
             close_ask: false,
+            mirrored: false,
         }
     }
 }

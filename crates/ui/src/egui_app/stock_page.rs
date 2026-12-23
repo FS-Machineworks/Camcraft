@@ -21,6 +21,7 @@
 pub(super) mod footer;
 
 use egui::{RichText, Ui, Vec2};
+use flecs_ecs::prelude::Entity;
 
 use camcraft_app::commands::SetStock;
 use camcraft_app::geometry::Point3;
@@ -37,7 +38,9 @@ use super::layout::{Look, Seg, choice_line, grid_row, group, kit_segments, prop_
 /// A button row's height (the WCS page's).
 const BUTTON_H: f32 = 24.0;
 
-pub(super) fn stock_page(ui: &mut Ui, state: &mut State) {
+/// Draws the page and returns the active setup's stock, so the footer
+/// does not look it up again (#8276, frame cost).
+pub(super) fn stock_page(ui: &mut Ui, state: &mut State) -> Option<Entity> {
     let u = state.units();
     group(ui, "Shape", None, |ui| shape_section(ui, state));
     group(ui, "Material", None, |ui| super::stock_material_row::stock_material_row(ui, state));
@@ -46,7 +49,7 @@ pub(super) fn stock_page(ui: &mut Ui, state: &mut State) {
     if state.stock_ui.shape != 2 {
         group(ui, "Fit to models", None, |ui| fit_fields(ui, state, u));
     }
-    actions(ui, state);
+    let stock = actions(ui, state);
     // #1863 / #2679: profiles placed on this stock's top, under the stock's
     // own actions (those act on the stock, not on its profiles).
     let profiles = group(ui, "Profiles", None, |ui| super::stock_profiles::profiles_group(ui, state));
@@ -58,6 +61,7 @@ pub(super) fn stock_page(ui: &mut Ui, state: &mut State) {
     group(ui, super::stock_face_to_size::GROUP, None, |ui| super::stock_face_to_size::group_body(ui, state));
     // #4476: a Drill, Bore or Thread from a hole pattern, one undo step.
     group(ui, super::stock_quick_op::hole_pattern::GROUP, None, |ui| super::stock_quick_op::hole_pattern::group_body(ui, state));
+    stock
 }
 
 /// Units, the shape choice and the models' size it is sized against.
@@ -172,20 +176,20 @@ fn per_side(state: &State) -> bool {
     state.stock_ui.shape == 0 && state.stock_ui.fit_per_side
 }
 
-/// Apply / Fit to Models / Delete as equal buttons filling the pane.
-fn actions(ui: &mut Ui, state: &mut State) {
+/// Fit to Models / Delete as equal buttons filling the pane (Apply is in
+/// the [`footer`]). Returns the active setup's stock.
+fn actions(ui: &mut Ui, state: &mut State) -> Option<Entity> {
     // The stock pane edits the ACTIVE setup's stock entity (M3.2 A):
     // with no setups in the document this resolves to the old global
     // "Stock", so the legacy behavior is the degenerate case, not a
     // branch. sync_setup_ui already mirrored this entity's numbers.
     let active = camcraft_app::setup::active(&state.world);
     let stock_name = camcraft_app::setup::stock_entity_name(&state.world, active.as_deref());
-    let has_stock =
-        model::find_by_name(&state.world, &stock_name).is_some_and(|e| model::is_stock(&state.world, &e));
+    let stock = model::find_by_name(&state.world, &stock_name).filter(|e| model::is_stock(&state.world, e));
     if let Some(s) = active.as_deref() {
         ui.label(RichText::new(format!("Stock of setup {s}.")).small().weak());
     }
-    let labels: &[&str] = match (state.stock_ui.shape == 2, has_stock) {
+    let labels: &[&str] = match (state.stock_ui.shape == 2, stock.is_some()) {
         (true, true) => &["Delete"],
         (true, false) => &[],
         (false, true) => &["Fit to Models", "Delete"],
@@ -204,6 +208,7 @@ fn actions(ui: &mut Ui, state: &mut State) {
             _ => {}
         }
     }
+    stock
 }
 
 pub(super) fn apply(state: &mut State) {

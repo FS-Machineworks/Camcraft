@@ -6,9 +6,9 @@
 //! material consulted.
 
 use egui::{RichText, Ui};
+use flecs_ecs::prelude::Entity;
 
 use camcraft_app::model;
-use camcraft_app::setup;
 use camcraft_app::stock::StockShape;
 
 use crate::state::{State, StockUi};
@@ -39,16 +39,15 @@ fn stock_differs_from_default(d: &StockUi) -> bool {
 /// Returns `(pending_edits, can_apply)` for the active setup's stock.
 /// When no stock entity exists yet, `can_apply` stays true so Apply can
 /// create it from the defaults, while `pending_edits` tracks whether the
-/// user edited any field away from `StockUi::default()`.
-fn status(state: &State) -> (bool, bool) {
-    let active = setup::active(&state.world);
-    let name = setup::stock_entity_name(&state.world, active.as_deref());
-    let entity = model::find_by_name(&state.world, &name).filter(|e| model::is_stock(&state.world, e));
+/// user edited any field away from `StockUi::default()`. `stock` is the
+/// entity that the page's body found this frame: no second name lookup.
+fn status(state: &State, stock: Option<&Entity>) -> (bool, bool) {
+    let _span = crate::frame_cost::span("ui/properties.stock.pending");
     let d = &state.stock_ui;
-    let Some(entity) = entity else {
+    let Some(entity) = stock else {
         return (stock_differs_from_default(d), true);
     };
-    let shape_differs = match model::stock_def_of(&state.world, &entity) {
+    let shape_differs = match model::stock_def_of(&state.world, entity) {
         Some(StockShape::Box { dx, dy, dz }) => {
             d.shape != 0 || !eq_f64(d.dx, dx) || !eq_f64(d.dy, dy) || !eq_f64(d.dz, dz)
         }
@@ -58,7 +57,7 @@ fn status(state: &State) -> (bool, bool) {
         Some(StockShape::FromModel { source }) => d.shape != 2 || d.source != source,
         None => true,
     };
-    let loc_differs = match model::transform_of(&state.world, &entity) {
+    let loc_differs = match model::transform_of(&state.world, entity) {
         Some(loc) => {
             let moved = !eq_f64(d.x, loc.pos.x) || !eq_f64(d.y, loc.pos.y) || !eq_f64(d.z, loc.pos.z);
             let turned = match d.draft_rot() {
@@ -79,8 +78,8 @@ fn status(state: &State) -> (bool, bool) {
 /// The footer row: Apply, Close (plus Discard when Close was pressed
 /// with pending edits), and the pending flag. Returns whether the page
 /// should close.
-pub(in super::super) fn footer(ui: &mut Ui, state: &mut State) -> bool {
-    let (waiting, can_apply) = status(state);
+pub(in super::super) fn footer(ui: &mut Ui, state: &mut State, stock: Option<&Entity>) -> bool {
+    let (waiting, can_apply) = status(state, stock);
     if !waiting {
         state.stock_ui.close_ask = false;
     }
