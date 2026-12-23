@@ -46,8 +46,8 @@ pub struct Workholding<'a> {
     /// (the part-frame verdict, as before M13.8 (2)).
     pub axis: Option<RotaryAxis>,
     /// #8085: the mounted machine posts a turn of the part about X as an
-    /// angle about X, the short way round (a lone A along X, or an A/B
-    /// pair nested A outer: `cl::tilt_chain::posts_a_turn_short`). Only
+    /// angle about X, the short way round (a lone A along X that turns
+    /// the part: `cl::tilt_chain::posts_a_turn_short`). Only
     /// then may the machine-frame sweep cross the pose law's B seam the
     /// short way. False (no machine, any other chain): the walk keeps the
     /// canonical letters, the long way a post writing B as it comes turns.

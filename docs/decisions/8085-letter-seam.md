@@ -7,13 +7,13 @@ move on `midpose::short_letters` only when both of these hold:
   that the op's setup mounts (`fixture::a_turn_short_of`), through the
   rotaries that a post script sees for it
   (`machine::tilt_chain::posts_a_turn_short`, then
-  `cl::tilt_chain::posts_a_turn_short`). It is true for:
-  - a lone A rotary along X or -X that is not stated to turn the tool;
-  - the A/B pair nested A outer (`TiltNest::AOuter`, solved again by
-    `Chain::solve`).
+  `cl::tilt_chain::posts_a_turn_short`). It is true only for a lone A
+  rotary along X or -X, the machine's only rotary, that is not stated
+  to turn the tool.
 
-  It is false for everything else: the pair nested `Letters` or
-  `Unstated`, a lone B, any machine with a C, and no machine.
+  It is false for everything else: any A/B pair (nested `Letters`,
+  `Unstated` or `AOuter`), a lone A head, a lone B, any machine with a
+  C or a second rotary, and no machine.
 - The move's turn is one that the rotary frame along X (or -X) makes:
   both poses lie in its plane (`posed_steel::a_rotary_turns`).
 
@@ -42,13 +42,27 @@ chain is posted, not on the verify frame. The pre-review's chain probe
   carries A) and on a lone B, it returns the letters as they come.
   fanuc.cps and doosan-dnm.cps (rtcp) write them as they come, so the B
   rotary turns the long way through B 0.
-- On an `AOuter` pair it solves A -168 B 0, then A -167.9 B 0: the short
-  way.
+- On an `AOuter` pair it solves A -168 B 0, then A -167.9 B 0, the
+  short way, away from the pole. At the bottom pole it does not: it
+  takes the principal A in (-180, 180] and picks a branch by `|dA| +
+  |dB|` with no wrap, so the seam A -0.05 B -180 then A 0.05 B 180 is
+  posted as A -179.95 then A 179.95 (round-3 pre-review B1). A cut is
+  refused there (`broken`), but a rapid or link is written, and fanuc.cps
+  and doosan-dnm.cps (rtcp) turn the A table a full turn with the tool at
+  the tip. So an `AOuter` pair keeps the long walk, which flags that
+  turn. tilthead.mch (A and B +-120) never reaches the pole branch, but a
+  user `.mch` with an A table and no or wide A travel would.
 - A lone A along X is posted as a tool angle about X. tormach.cps,
   haas.cps and linuxcnc.cps unwrap it with `d - 360*round(d/360)`, the
-  short way. grbl.cps, grblhal.cps and mach4.cps refuse an A that turns
-  inside a section. fanuc.cps and doosan-dnm.cps refuse the B word by
-  name.
+  short way. Since #8076 (`1507bffb7d`), grbl.cps turns A inside a cut
+  the same short way (G93), so grbl-4axis stays true for that reason.
+  grblhal.cps and mach4.cps refuse an A that turns inside a section.
+  fanuc.cps and doosan-dnm.cps refuse the B word by name.
+- Not this PR's bug: grbl.cps `turnRapid` writes `G0 A<index>` raw in
+  (-180, 180], not the short way from `aSection`, after `G53 G0 Z<safe>`.
+  At +-180 it can turn the long way, at machine safe Z. The posted rapid
+  is not the stream's rapid, so the stack sweep does not model it either
+  way.
 
 The second version of this PR gated the short way on the verify frame
 alone. On a `Letters` table-table machine the frame is along X, so the
@@ -56,7 +70,16 @@ long turn was hidden. The pins:
 - `a_b_seam_under_a_turning_a_does_not_swing_the_stack_into_the_table`:
   the same move with `a_turn_short` false reads the table hit;
 - `a_letters_table_table_pair_keeps_the_long_way` (post);
-- `the_mounted_machine_states_whether_a_turn_about_x_posts_short` (app).
+- `an_a_outer_pair_keeps_the_long_way` (post): tilthead, a B table
+  carrying the A, and an A table along X with no travel under a B head,
+  whose `Chain::solve` turns A by more than 359 deg on the pole seam;
+- `a_lone_a_head_an_unstated_pair_or_a_second_rotary_keeps_the_long_way`
+  (post);
+- `the_mounted_machine_states_whether_a_turn_about_x_posts_short` and
+  `a_setup_that_mounts_its_own_machine_is_read_not_the_document` (app);
+- `the_post_gate_walks_the_seam_by_the_mounted_machine` (app): one seam
+  path through `fixture_struck::op_hits` is clear on the microARC and
+  struck on the `Letters` and the `AOuter` variants.
 
 Two trunnions that do post the short way are left false, which is the
 conservative side. They keep the canonical walk and can still flag a
@@ -87,11 +110,17 @@ out of the A plane.
 - Making the post unwrap B near the held B for those chains, so that the
   short way would be true everywhere. That changes posted G-code and is
   out of scope for a verify fix.
+- The short way for an `AOuter` pair (the third version). The pole
+  seam posts a full A turn there (above). Making it true only when the
+  stated A travel cannot reach +-180 and the B travel does not hold 180
+  needs a margin (travel +-179.99 holds both +-179.95); it is left out.
 - Snapping a float-dust component to +0 before `axis_to_angles`. That
   repairs only an exact zero: poses with x of -1e-9 and +1e-9 still
   cross the seam (pinned).
 
 **Cost to change:** one flag on `midpose::walk` (`intervals_short_way`),
 one predicate in `posed_steel.rs`, one machine predicate in
-`cl::tilt_chain`, and one `Workholding` field. If a post later unwraps B
-on a `Letters` chain, the machine predicate can widen.
+`cl::tilt_chain`, and one `Workholding` field. Follow-up, not this PR:
+main's #7522 `unwound` now posts a `multi_turn` B on a `Letters` chain
+the short way (horizontal-ab-5axis-g550style), so the predicate could
+widen to such chains.

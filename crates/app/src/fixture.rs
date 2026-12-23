@@ -331,7 +331,6 @@ pub fn list(world: &World, declared: Option<&str>) -> Vec<String> {
     out
 }
 
-
 #[cfg(test)]
 #[path = "fixture_a_turn_tests.rs"]
 mod a_turn_tests;

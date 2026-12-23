@@ -54,11 +54,76 @@ fn a_lone_a_along_x_posts_the_turn_short() {
     }
 }
 
+/// The microARC-right unit with its A moved from the table to the
+/// spindle column (a lone A head, turning the tool), or with a B head
+/// along Y over the spindle and the A table turned to +X (an A table
+/// under a B head, `AOuter`, no travel on either).
+fn on_the_column(with: &str) -> String {
+    let mut v: Value = serde_json::from_str(&read("assets/machines/tormach-770mx-microarc4-right.mch")).expect("JSON");
+    let col = v.pointer_mut("/kinematics/default/parts/0/parts/1").expect("the Z column");
+    let head = col["parts"][0].clone();
+    let rotary = match with {
+        "a_head" => json!({ "id": "ahd", "name": "A", "type": "rotary", "axis": [1.0, 0.0, 0.0] }),
+        _ => json!({ "id": "bhd", "name": "B", "type": "rotary", "axis": [0.0, 1.0, 0.0] }),
+    };
+    let mut rotary = rotary;
+    rotary["parts"] = json!([head]);
+    col["parts"] = json!([rotary]);
+    let sld = v.pointer_mut("/kinematics/default/parts/0/parts/0/parts/0").expect("the X slide");
+    if with == "a_head" {
+        sld["parts"] = json!([]);
+    } else {
+        // A two-rotary chain turns its A along +X (`Chain::solve`).
+        sld["parts"][0]["axis"] = json!([1.0, 0.0, 0.0]);
+    }
+    v.to_string()
+}
+
+/// #8225 pre-review B1: an `AOuter` pair is solved again with the
+/// principal A in (-180, 180] and no wrap. At the bottom pole seam
+/// (A -0.05 B -180 then A 0.05 B 180, one pose 0.1 deg on) the joints
+/// go from A -179.95 to A 179.95: a rapid posts a full turn of the A
+/// table. So every A/B pair keeps the long way, the tilt head too.
 #[test]
-fn an_a_outer_pair_posts_the_turn_short() {
-    assert!(short("assets/machines/tilthead.mch"), "the tilt head: A carries B");
+fn an_a_outer_pair_keeps_the_long_way() {
+    assert!(!short("assets/machines/tilthead.mch"), "the tilt head: A carries B");
     let m = parse_mch(&table_table("a_on_b")).expect("parses");
-    assert!(posts_a_turn_short(&m), "a B table carrying the A table");
+    assert!(!posts_a_turn_short(&m), "a B table carrying the A table");
+    let m = parse_mch(&on_the_column("b_head")).expect("parses");
+    let chain = tilt_chain::of_machine(&m);
+    assert!(chain.has_pair(), "the A/B pair is read");
+    let first = chain.solve([-0.05, -180.0, 0.0], None, false).expect("the first pose");
+    let held = first.held;
+    let next = chain.solve([0.05, 180.0, 0.0], held, false).expect("the rapid");
+    let turn = (next.joints[0] - first.joints[0]).abs();
+    assert!(turn > 359.0, "the A table turns {turn} deg: {:?} -> {:?}", first.joints, next.joints);
+    assert!(!posts_a_turn_short(&m), "an A table along X with no travel under a B head");
+}
+
+/// #8225 pre-review SF1: the false arms of the rule, each one alone.
+#[test]
+fn a_lone_a_head_an_unstated_pair_or_a_second_rotary_keeps_the_long_way() {
+    let m = parse_mch(&on_the_column("a_head")).expect("parses");
+    assert!(!posts_a_turn_short(&m), "a lone A head turns the tool");
+    // A and B with nothing stated about which turns the part.
+    let unstated = json!([
+        { "name": "A", "direction": [1.0, 0.0, 0.0] },
+        { "name": "B", "direction": [0.0, 1.0, 0.0] },
+    ]);
+    let rs = unstated.as_array().expect("array").clone();
+    let a = rs.iter().find(|r| r["name"] == "A").cloned().expect("A");
+    assert!(cl_short(&json!([a])), "the lone A of the same rotaries");
+    assert!(!cl_short(&unstated), "an unstated A/B pair");
+    // A second rotary that is neither a B along Y nor a C.
+    let two = json!([
+        { "name": "A", "direction": [1.0, 0.0, 0.0] },
+        { "name": "B", "direction": [0.0, 0.0, 1.0] },
+    ]);
+    assert!(!cl_short(&two), "an A with a second rotary along Z");
+}
+
+fn cl_short(rotaries: &Value) -> bool {
+    camcraft_post::cl::tilt_chain::posts_a_turn_short(rotaries)
 }
 
 /// The review's case: an A table along X carrying a B table along Y,
@@ -81,11 +146,9 @@ fn no_rotary_a_c_rotary_or_a_lone_b_keeps_the_long_way() {
     a["name"] = json!("B");
     a["axis"] = json!([0.0, 1.0, 0.0]);
     assert!(!posts_a_turn_short(&parse_mch(&v.to_string()).expect("parses")), "a lone B table");
-    // The tilt head (A outer, short alone) with a C table under the part.
-    let mut t: Value = serde_json::from_str(&read("assets/machines/tilthead.mch")).expect("JSON");
-    let y = t.pointer_mut("/kinematics/default/parts/0/parts/0/parts/0").expect("the Y slide");
-    y["parts"] = json!([{ "id": "ctbl", "name": "C", "type": "rotary", "axis": [0.0, 0.0, 1.0] }]);
-    let m = parse_mch(&t.to_string()).expect("parses");
-    assert!(tilt_chain::of_machine(&m).has_pair(), "the A/B pair is read");
-    assert!(!posts_a_turn_short(&m), "an A/B head over a C table");
+    // The microARC's A (short alone) carrying a C table.
+    let mut t: Value = serde_json::from_str(&read("assets/machines/tormach-770mx-microarc4-right.mch")).expect("JSON");
+    let a = t.pointer_mut("/kinematics/default/parts/0/parts/0/parts/0/parts/0").expect("the A");
+    a["parts"] = json!([{ "id": "ctbl", "name": "C", "type": "rotary", "axis": [0.0, 0.0, 1.0] }]);
+    assert!(!posts_a_turn_short(&parse_mch(&t.to_string()).expect("parses")), "an A table carrying a C table");
 }
