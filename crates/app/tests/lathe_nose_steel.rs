@@ -20,7 +20,7 @@ use flecs_ecs::prelude::World;
 use camcraft_app::accessory::chuck::Grip;
 use camcraft_app::accessory::{Accessory, JawChuck};
 use camcraft_app::commands::{
-    AccessoryPlacement, CreateOperation, GenerateOperation, History, ImportModel, InsertAccessory, LoadMachine, SelectPost, SetFixtureFixed,
+    AccessoryPlacement, AddTool, CreateOperation, GenerateOperation, History, ImportModel, InsertAccessory, LoadMachine, SelectPost, SetFixtureFixed,
     SetStock, TagFixture,
 };
 use camcraft_app::fixture;
@@ -160,8 +160,13 @@ fn cuboid(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
 /// one side (`(dx, dy)` its outward direction), turning with the part
 /// unless `fixed`. The tool works on the +y side.
 fn block_on(side: (f64, f64), fixed: bool) -> (Vec<usize>, Result<(), String>) {
+    block_at(25.5, side, fixed)
+}
+
+/// [`block_on`] with its inner face `near` mm from the spindle axis.
+fn block_at(near: f64, side: (f64, f64), fixed: bool) -> (Vec<usize>, Result<(), String>) {
     let (world, mut history) = doc();
-    let (near, far, half) = (25.5, 25.5 + 25.4, 25.4);
+    let (far, half) = (near + 25.4, 25.4);
     let (lo, hi) = match side {
         (1.0, _) => ([near, -half, -25.0], [far, half, 0.4]),
         (-1.0, _) => ([-far, -half, -25.0], [-near, half, 0.4]),
@@ -176,7 +181,7 @@ fn block_on(side: (f64, f64), fixed: bool) -> (Vec<usize>, Result<(), String>) {
     let e = model::find_by_name(&world, "block").expect("placed");
     assert_eq!(fixture::def_of(&world, &e).expect("a fixture").fixed, fixed);
     rough(&world, &mut history);
-    let tag = format!("block{}{}{}", side.0, side.1, fixed);
+    let tag = format!("block{near}{}{}{}", side.0, side.1, fixed);
     (fixture_hits(&world), post(&world, &tag))
 }
 
@@ -206,4 +211,106 @@ fn a_fixed_block_is_struck_only_where_the_tool_meets_it() {
             posted.unwrap_or_else(|e| panic!("the fixed block on side {side:?} is clear of the tool: {e}"));
         }
     }
+}
+
+#[test]
+fn a_block_beyond_the_nose_is_struck_by_the_insert_and_shank_on_every_side() {
+    // The rapids run at nose radius 25.8 to 27.4, so the nose reaches
+    // r 28.2 at most; the insert and the shank (d 16) stand up from the
+    // nose centre to r 35.4. A block from r 29 or r 31 that turns with
+    // the part sweeps through them on each turn, wherever it stands; a
+    // fixed one is struck only on the tool's side.
+    for near in [29.0, 31.0] {
+        for side in SIDES {
+            let (hits, posted) = block_at(near, side, false);
+            assert!(!hits.is_empty(), "the turning block from r {near} on side {side:?} went unnamed");
+            let Err(e) = posted else { panic!("the turning block from r {near} on side {side:?} posted") };
+            assert!(e.contains("post blocked") && e.contains("strikes a fixture"), "{e}");
+            let (hits, posted) = block_at(near, side, true);
+            if side == (0.0, 1.0) {
+                assert!(!hits.is_empty(), "the fixed block from r {near} on the tool's side went unnamed");
+                posted.expect_err("the fixed block on the tool's side posted");
+            } else {
+                assert!(hits.is_empty(), "the fixed block from r {near} on side {side:?}: {hits:?}");
+                posted.unwrap_or_else(|e| panic!("the fixed block from r {near} on side {side:?} is clear of the tool: {e}"));
+            }
+        }
+    }
+}
+
+const UNJUDGED: &str = "the turning tool's cutting footprint cannot be judged against the fixtures";
+
+#[test]
+fn a_footprint_that_cannot_be_judged_is_refused_at_the_post_gate() {
+    // Jaws clear of the tool; then the cached path gains a move off the
+    // turning plane. The post refuses it, and the post gate's per-op
+    // read (`op_hits`) names the footprint as unjudged, never as clear.
+    let (world, mut history) = doc();
+    insert_jaws(&world, &mut history, -41.5);
+    rough(&world, &mut history);
+    post(&world, "unjudged-before").expect("jaws clear of the tool post");
+    let e = model::find_by_name(&world, "R1").expect("op");
+    let mut t = cache(&world, "R1").expect("cached");
+    let last = t.path.moves.last().expect("moves").to;
+    let off = Point3::new(last.x + 3.0, last.y, last.z);
+    t.path.moves.push(camcraft_app::cl::Move::new(camcraft_app::cl::MoveKind::Rapid, last, off, None));
+    let path = t.path.clone();
+    e.entity_view(&world).set(camcraft_app::schema::Toolpath::new(t.path, t.warnings));
+    post(&world, "unjudged").expect_err("a path off the turning plane posted");
+    let op = model::operation_of(&world, &e).expect("an operation");
+    let (turning, fixed) = fixture::workholding_for(&world, op.setup.as_deref());
+    assert!(!turning.is_empty(), "the jaws are steel");
+    let why = camcraft_app::fixture_struck::op_hits(&world, &op, &path, &turning, &fixed, &[]).expect_err("an unjudged footprint read as clear");
+    assert!(why.contains(UNJUDGED) && why.contains("leaves the turning plane"), "{why}");
+}
+
+#[test]
+fn a_turning_insert_with_no_nose_radius_is_refused_on_the_rack() {
+    // A footprint with no nose has nothing to read; the rack refuses it
+    // first, so no such tool reaches generation or the post.
+    let (world, _) = doc();
+    let mut flat = catalog_tool(INSERT);
+    flat.nose_radius = 0.0;
+    let Err(e) = AddTool::new(&world, "flat", flat) else { panic!("a turning insert with no nose radius was racked") };
+    assert!(format!("{e:?}").contains("nose radius 0 mm must be over 0"), "{e:?}");
+}
+
+/// The catalog's groove-part-off job with a 3-jaw chuck gripping its
+/// 30 mm bar, the jaws ending `gap` mm below the part's end face z 15
+/// (the part-off plane), every op regenerated, then posted.
+fn part_off_with_jaws(gap: f64) -> Result<(), String> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/catalog/turning/groove-part-off");
+    let world = new_world();
+    camcraft_app::project::load_noted(&world, &dir.join("groove-part-off.camproj")).expect("the catalog job opens");
+    let part = model::find_by_name(&world, "groove-part-off").expect("part");
+    let face = model::entity_world_aabb(&world, &part).expect("box").min.z;
+    assert!((face - 15.0).abs() < 1e-6, "the part's end face: {face}");
+    let mut history = History::default();
+    let chuck = Accessory::ThreeJawChuck(JawChuck {
+        body_diameter: 106.0,
+        body_length: 30.0,
+        bore_diameter: 13.5,
+        grip_diameter: 30.0,
+        jaw_length: 12.0,
+        jaw_width: 10.0,
+        jaw_height: 6.0,
+        grip: Grip::Outside,
+        step_height: 0.0,
+        step_depth: 0.0,
+    });
+    let at = Location { pos: Point3::new(0.0, 0.0, face - gap - 6.0), rot: IDENTITY_Q };
+    history.execute(&world, InsertAccessory::new(&world, &chuck, None, AccessoryPlacement::At(at)).expect("a sane chuck"));
+    for (name, _) in camcraft_app::setup::operation_order(&world) {
+        history.execute(&world, GenerateOperation::new(&world, &name).expect("regenerate"));
+    }
+    post(&world, &format!("part-off-{}", (gap * 10.0).round()))
+}
+
+#[test]
+fn a_part_off_blade_that_runs_into_the_jaws_blocks_the_post() {
+    // The 3 mm blade's kerf runs z 12..15: jaws ending 1.5 mm below the
+    // part-off plane are cut into; 5 mm below they are clear.
+    let e = part_off_with_jaws(1.5).expect_err("the part-off blade ran into the jaws and posted");
+    assert!(e.contains("post blocked") && e.contains("strikes a fixture"), "{e}");
+    part_off_with_jaws(5.0).expect("jaws 5 mm below the part-off plane post");
 }

@@ -5,7 +5,10 @@ generation now judge the turning tool's cutting footprint on every move
 of a turning op against the setup's fixtures. The footprint is the box
 that the pick-link law (`turning_pick_steel::tool_bands`) already reads:
 the nose box (plus and minus one nose radius about the nose-centre path
-point), and a boring bar's head and shank. Steel that turns with the part
+point); a boring bar's head and shank; and, on every other lathe tool,
+the insert (`diameter`, `flute_len`) and the shank (`shank_d`,
+`shank_len`) standing up from the nose centre, as the upright tool law
+models them. Steel that turns with the part
 is read as its revolved envelope. Steel declared fixed is read where it
 stands. The check runs with or without a modelled holder body, because
 the body law leaves the insert zone out. Its hits join the upright tool
@@ -22,7 +25,22 @@ footprint and the holder law's revolved reading (`read` and `meets`)
 adds no new geometry. These laws are already reviewed and exact for a
 straight tip motion.
 
+The insert and shank bands (review of the first head) close the issue's
+second gap for the whole tool, not only the nose: a 1-2-3 block from
+r 29 or r 31 that turns with the part was refused only on the tool's
+side, because the upright law reads the insert and the shank but does
+not revolve the steel. With the bands it is refused on all four sides.
+The five lathe catalog jobs, each with a 3-jaw chuck ending 4 or 5 mm
+below the part, still post with no hit.
+
 **Considered and dropped.**
+- An insert band lying radially (stations +-`diameter/2`, radial
+  0..`flute_len`). It does not match the upright law, which stands the
+  insert and shank up from the nose centre along the spindle axis; it
+  would also make every turning jaw within 8 mm of a shoulder a hit.
+- The exact insert outline (#892) for the body band. The box matches
+  the upright law's cylinder with its corners (at most 3.3 mm wider
+  across the diagonal), which is the safe direction.
 - An exact nose circle (a stack of thin bands) in place of the nose box.
   The box is conservative by at most `r (1 - 1/sqrt 2)` at its corners
   (0.23 mm for a 0.8 mm nose). It gives the issue's expected results,

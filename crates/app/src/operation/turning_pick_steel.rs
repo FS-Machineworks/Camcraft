@@ -35,7 +35,9 @@ use super::turning_rapids::SignedMeridian;
 
 /// A conservative box around the full cutting profile in the tool frame.
 /// On a boring bar the head and the shank also extend up the bore from
-/// the nose. The holder, if modelled, has its own independent steel check.
+/// the nose; on every other lathe tool the insert and the shank stand
+/// up from the nose centre as the upright tool law models them (#8352).
+/// The holder, if modelled, has its own independent steel check.
 fn tool_bands(tool: &Tool) -> Result<Vec<(f64, f64, Reach, FixturePart)>, String> {
     let profile = crate::stock_sim::lathe::profile_of(tool).ok_or("no turning tool profile")?;
     let (outline, round) = profile.swept_outline(0.0, 0.0, 0.0, 0.0).map_err(|e| e.to_string())?;
@@ -69,6 +71,19 @@ fn tool_bands(tool: &Tool) -> Result<Vec<(f64, f64, Reach, FixturePart)>, String
             tool.flute_len,
             tool.flute_len + tool.shank_len,
             reach(shank, tool.shank_d * 0.5),
+            FixturePart::Shank,
+        ));
+    } else {
+        // #8352: the rest of the tool as the upright tool law reads it -
+        // the insert, then the shank, standing up from the nose centre.
+        // Read here too, steel that turns with the part meets them at
+        // any angle about the spindle.
+        let (insert, shank) = (tool.diameter * 0.5, tool.shank_d * 0.5);
+        bands.push((0.0, tool.flute_len, reach((-insert, insert), insert), FixturePart::Flute));
+        bands.push((
+            tool.flute_len,
+            tool.flute_len + tool.shank_len,
+            reach((-shank, shank), shank),
             FixturePart::Shank,
         ));
     }
@@ -239,131 +254,5 @@ pub(crate) fn picked_tool_steel_hits(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::cl::PathBuilder;
-    use crate::geometry::Point3;
-    use crate::operation::Height;
-    use crate::path_picks::{PathPick, PathPicks};
-
-    fn insert() -> Tool {
-        crate::tools::catalog().into_iter().find(|(name, _)| *name == "TN-1600-0R8").unwrap().1
-    }
-
-    fn finish() -> OpParams {
-        OpParams::ProfileFinish {
-            tolerance: 0.05,
-            clearance_z: Height::fixed(60.0),
-            top_z: Height::fixed(40.0),
-            bottom_z: Height::fixed(0.0),
-            feed: 150.0,
-            plunge_feed: 80.0,
-            picks: Default::default(),
-        }
-    }
-
-    /// A jaw box radially `r0..r1` on the tool's side (`side` 1) or the
-    /// far side (-1), stations `s0..s1`, 5 mm either side of the plane.
-    fn jaw(f: &Frame, side: f64, (r0, r1): (f64, f64), (s0, s1): (f64, f64)) -> FixtureBox {
-        let o = f.point(0.0, 0.0);
-        let u = f.point(1.0, 0.0);
-        let a = f.point(0.0, 1.0);
-        let (u, a) = ([u.x - o.x, u.y - o.y, u.z - o.z], [a.x - o.x, a.y - o.y, a.z - o.z]);
-        let n = [u[1] * a[2] - u[2] * a[1], u[2] * a[0] - u[0] * a[2], u[0] * a[1] - u[1] * a[0]];
-        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-        for k in 0..8 {
-            let (r, s, w) = (if k & 1 == 0 { r0 } else { r1 }, if k & 2 == 0 { s0 } else { s1 }, if k & 4 == 0 { -5.0 } else { 5.0 });
-            let p = f.point(side * r, s);
-            let q = [p.x + n[0] * w, p.y + n[1] * w, p.z + n[2] * w];
-            for j in 0..3 {
-                lo[j] = lo[j].min(q[j]);
-                hi[j] = hi[j].max(q[j]);
-            }
-        }
-        FixtureBox { min: Point3::new(lo[0], lo[1], lo[2]), max: Point3::new(hi[0], hi[1], hi[2]) }
-    }
-
-    #[test]
-    fn the_footprint_reaches_a_nose_radius_below_the_path_and_revolves_turning_steel() {
-        // #8352: a rapid down to the nose centre at station 5 (nose 0.8,
-        // so its lowest point at 4.2), then a feed in.
-        let part = crate::geometry::cylinder(40.0, 100.0, 32);
-        let f = Frame::about(&part.facets).unwrap();
-        let mut b = PathBuilder::new(f.point(26.6, 60.0));
-        b.push(MoveKind::Rapid, f.point(26.6, 5.0), None);
-        b.push(MoveKind::Feed, f.point(20.5, 5.0), Some(150.0));
-        let path = b.finish();
-        let (tool, p) = (insert(), finish());
-        let run = |turning: &[FixtureBox], fixed: &[FixtureBox]| footprint_hits(&p, &path, &part.facets, &tool, (turning, fixed)).unwrap();
-        // Both moves sweep the nose band: the rapid named as a rapid.
-        let struck = vec![
-            Warning::FixtureHit { at: 0, fixture_part: FixturePart::Rapid },
-            Warning::FixtureHit { at: 1, fixture_part: FixturePart::Flute },
-        ];
-        // Jaws r 22..34 ending at station 4.5: under the centre, inside the nose.
-        let near = jaw(&f, 1.0, (22.0, 34.0), (-20.0, 4.5));
-        assert_eq!(run(&[near], &[]), struck);
-        // Ending at 4.1: clear of the nose's lowest point.
-        assert!(run(&[jaw(&f, 1.0, (22.0, 34.0), (-20.0, 4.1))], &[]).is_empty());
-        // The same jaws on the far side: struck while they turn with the
-        // part, clear when they stand.
-        let far = jaw(&f, -1.0, (22.0, 34.0), (-20.0, 4.5));
-        assert_eq!(run(&[far], &[]), struck);
-        assert!(run(&[], &[far]).is_empty());
-        assert_eq!(run(&[], &[near]), struck);
-        // A move off the turning plane is refused by name.
-        let mut b = PathBuilder::new(f.point(26.6, 60.0));
-        b.push(MoveKind::Rapid, Point3::new(f.point(26.6, 5.0).x + 3.0, f.point(26.6, 5.0).y + 3.0, f.point(26.6, 5.0).z), None);
-        let off = b.finish();
-        let e = footprint_hits(&p, &off, &part.facets, &tool, (&[near], &[])).unwrap_err();
-        assert!(e.contains("move 0 leaves the turning plane"), "{e}");
-    }
-
-    #[test]
-    fn the_centred_boring_bar_clears_a_spinning_jaw_outside_its_circular_reach() {
-        let part = crate::geometry::cylinder(20.0, 100.0, 32);
-        let f = Frame::about(&part.facets).unwrap();
-        let centre = 4.8;
-        let at = |r, z| f.point(r, f.station_of(z));
-        let mut b = PathBuilder::new(at(centre, 60.0));
-        b.push(MoveKind::Rapid, at(centre, 20.0), None);
-        b.push(MoveKind::Feed, at(centre, 0.0), Some(40.0));
-        b.push(MoveKind::Feed, at(5.6, 0.0), Some(40.0));
-        let path = b.finish();
-        let start = PathPick {
-            xy: crate::geo2d::Point2::new(centre, 0.0),
-            z: Some(20.0),
-        };
-        let p = OpParams::BoringTurning {
-            feed: 120.0,
-            plunge_feed: 40.0,
-            tolerance: 0.05,
-            clearance_z: Height::fixed(60.0),
-            bottom_z: Height::fixed(0.0),
-            top_z: Height::fixed(40.0),
-            picks: PathPicks {
-                start: vec![start],
-                exit: vec![], tabs: Vec::new(),
-            },
-        };
-        let bar = crate::tools::catalog()
-            .into_iter()
-            .find(|(name, _)| *name == "BR-1000")
-            .unwrap()
-            .1;
-        let jaw = |r| FixtureBox {
-            min: Point3::new(r, -0.05, 5.0),
-            max: Point3::new(r + 0.2, 0.05, 6.0),
-        };
-        assert!(
-            hits(&p, &path, &part.facets, &bar, (&[jaw(5.6)], &[]))
-                .unwrap()
-                .is_empty()
-        );
-        assert!(
-            !hits(&p, &path, &part.facets, &bar, (&[jaw(5.0)], &[]))
-                .unwrap()
-                .is_empty()
-        );
-    }
-}
+#[path = "turning_pick_steel_tests.rs"]
+mod tests;
