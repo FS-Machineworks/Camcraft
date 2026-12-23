@@ -24,6 +24,8 @@ mod air_approach;
 mod branch_order;
 #[path = "laws/common.rs"]
 mod common;
+#[path = "laws/contour_entry.rs"]
+mod contour_entry;
 #[path = "laws/contour_recipe.rs"]
 mod contour_recipe;
 #[path = "laws/construction.rs"]

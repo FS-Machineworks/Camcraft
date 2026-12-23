@@ -18,7 +18,6 @@ use camcraft_app::model;
 use camcraft_app::operation::planner_choice::{DEBUG_V2_PATHS, planner_env_override, set_planner_choice};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::machining2d::{Lead, Side};
-use camcraft_app::machining3d::Entry3D;
 use camcraft_app::path_picks::PathPick;
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef};
 use camcraft_app::posting::{op_streams, verification_gate};
@@ -122,8 +121,8 @@ mod square;
 
 #[path = "planner_compare_parity.rs"]
 mod parity;
-#[path = "planner_compare_leads.rs"]
-mod leads;
+#[path = "planner_compare_leads.rs"] mod leads;
+#[path = "planner_compare_entry.rs"] mod entry;
 
 /// The radius of the round pocket (#7774), the facets of its wall, its floor.
 const POCKET_R: f64 = 15.0;
@@ -314,8 +313,8 @@ fn v2_contour_of_a_pocket_roughed_only_by_a_smaller_end_mill_is_refused_by_name(
     assert!(cached(&world).is_none(), "a refusal leaves no toolpath");
 }
 
-/// #7777: each entry, pick and blend option that V2 does not plan
-/// yet. On the roughed pocket the old planner plans it, and V2 refuses it
+/// #7777: each pick and blend option that V2 does not plan yet (#8183:
+/// the Ramp and the Helix entry plan, `planner_compare_entry.rs`). On the roughed pocket the old planner plans it, and V2 refuses it
 /// by name: never a path that drops the option.
 #[test]
 fn each_entry_pick_and_blend_option_plans_on_v1_and_is_refused_by_name_on_v2() {
@@ -324,9 +323,7 @@ fn each_entry_pick_and_blend_option_plans_on_v1_and_is_refused_by_name_on_v2() {
     let e = model::find_by_name(&world, OP).expect("op");
     let base = model::operation_of(&world, &e).expect("operation");
     type Edit = fn(&mut OpParams);
-    let cases: [(Edit, &str); 4] = [
-        (|p| if let OpParams::Contour { entry, .. } = p { *entry = Entry3D::Ramp }, "a ramp entry"),
-        (|p| if let OpParams::Contour { entry, .. } = p { *entry = Entry3D::Helix }, "a helix entry"),
+    let cases: [(Edit, &str); 2] = [
         (|p| if let OpParams::Contour { blend_turns, .. } = p { *blend_turns = true }, "turning-point blends"),
         (
             |p| {
