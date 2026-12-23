@@ -5,13 +5,17 @@
 //! outline are freed, the rest stay held by the stock's outside. A
 //! tabbed cut's main cut is read against the clamped plate instead
 //! (#8347, `plate_at`): a piece it leaves is held only through steel that
-//! reaches past the hull of the whole path's kerf.
+//! reaches past the hull of the whole path's kerf. A piece that carries
+//! the product is held only on steel the kerf does not cut off: its steel
+//! in the plate must reach one kerf width deep, or the hold rests on
+//! steel eroded from both sides and the post is refused (#8347,
+//! `HeldByCutOffSteel`).
 //! Provenance: polygon booleans and the disc sweep of `geo2d`
 //! (clipper2) over the public reading of a closed wire cut (the
 //! enclosed region is cut free: a die's slug, or the punch itself).
 //! Our own code.
 
-use super::passes::Pass;
+use super::passes::{widest, Pass};
 use super::{CutSide, Wire, WireFinding, WireJob, WireVerdict, SLUG_AREA_TOL};
 use crate::geo2d::{Loop, Point2, Region};
 
@@ -74,27 +78,51 @@ fn plate_at(material: &Region, whole_kerf: &Region, hull: &Region) -> Result<Reg
 enum Hold {
     /// The stock outside the cut's own filled outline holds it.
     Outside(Region),
-    /// Only the clamped plate holds it ([`plate_at`]).
-    Plate(Region),
+    /// Only the clamped plate holds it ([`plate_at`]), and `firm`: the
+    /// steel one kerf width deep inside the plate - the stock's interior
+    /// eroded one kerf width from its own outline and grown clear of the
+    /// whole kerf. `None` when the job states no stock: with no stock
+    /// there is no outline to erode from and no anchor is judged.
+    Plate { plate: Region, firm: Option<Region> },
 }
 
-/// The pieces freed at one height, or why they cannot be read.
-fn freed_at(material: &Region, product: &Region, kerf: &Region, hold: &Hold, z: f64) -> Result<Vec<Slug>, String> {
+/// The pieces freed at one height, the first product-carrying piece held
+/// only on steel the kerf cuts off (or why they cannot be read).
+///
+/// A piece the plate holds and that carries the product is held only on
+/// steel the kerf does not cut off (#8347): steel that lies one kerf
+/// width or less from both the whole kerf and the stock's own edge is
+/// eroded from both sides - a strip the kerf and the edge leave, a bulge
+/// the rim leaves past the hull - and the hold rests on it. Such a piece
+/// is reported so the cut is refused by name; a piece joined to deeper
+/// plate steel is anchored and silent.
+fn freed_at(material: &Region, product: &Region, kerf: &Region, hold: &Hold, z: f64) -> Result<(Vec<Slug>, Option<Point2>), String> {
     let e = |e: crate::geo2d::GeoError| e.to_string();
     let mut out = Vec::new();
+    let mut unanchored = None;
     for piece in components(&material.difference(kerf).map_err(e)?)? {
         let area = piece.area();
         let holding = match hold {
-            Hold::Outside(fill) => piece.difference(fill),
-            Hold::Plate(plate) => piece.intersect(plate),
+            Hold::Outside(fill) => piece.difference(fill).map_err(e)?,
+            Hold::Plate { plate, firm } => {
+                let held = piece.intersect(plate).map_err(e)?;
+                if held.area() > SLUG_AREA_TOL
+                    && piece.intersect(product).map_err(e)?.area() > SLUG_AREA_TOL
+                    && let Some(firm) = firm
+                    && held.intersect(firm).map_err(e)?.area() <= SLUG_AREA_TOL
+                {
+                    unanchored = unanchored.or_else(|| Some(centre(&piece)));
+                }
+                held
+            }
         };
-        if area <= SLUG_AREA_TOL || holding.map_err(e)?.area() > SLUG_AREA_TOL {
+        if area <= SLUG_AREA_TOL || holding.area() > SLUG_AREA_TOL {
             continue;
         }
         let product_area = piece.intersect(product).map_err(e)?.area();
         out.push(Slug { z, area, at: centre(&piece), product_area });
     }
-    Ok(out)
+    Ok((out, unanchored))
 }
 
 /// One pass of the slug law over `wire`: the pieces freed at the
@@ -106,6 +134,9 @@ struct Scan {
     any: Option<(f64, Point2)>,
     /// Some freed piece, at any height, holds the product.
     any_product: bool,
+    /// A product-carrying piece held only on steel the kerf cuts off
+    /// (#8347): the first such piece, at any height.
+    unanchored: Option<(f64, Point2)>,
 }
 
 /// `whole` is `None` to judge `wire` alone: a piece is freed when it
@@ -132,7 +163,7 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], o
         }
         kerf.ok_or_else(|| "the path has no pass".to_owned())
     };
-    let kerf_at = |z: f64, material: &Region| -> Result<(Region, Hold), String> {
+    let kerf_at = |z: f64, material: &Region, stock: Option<&Region>| -> Result<(Region, Hold), String> {
         let kerf = kerf_of(wire, z)?;
         let hold = match whole {
             None => Hold::Outside(Region::new(kerf.loops().iter().filter(|l| l.area() > 0.0).cloned().collect()).map_err(|e| e.to_string())?),
@@ -140,12 +171,27 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], o
                 let whole_kerf = kerf_of(w, z)?;
                 let pts: Vec<Point2> = whole_kerf.loops().iter().flat_map(|l| l.points().iter().copied()).collect();
                 let hull = Loop::convex_hull(&pts).map_err(|e| e.to_string())?.ok_or_else(|| "the kerf encloses no area".to_owned())?;
-                Hold::Plate(plate_at(material, &whole_kerf, &Region::new(vec![hull]).map_err(|e| e.to_string())?)?)
+                let plate = plate_at(material, &whole_kerf, &Region::new(vec![hull]).map_err(|e| e.to_string())?)?;
+                // The firm steel of the plate (#8347): the stock's
+                // interior, one kerf width in from its own outline and
+                // one kerf width clear of the whole kerf. Steel outside
+                // it lies within one kerf width of both the kerf and the
+                // stock's edge - the kerf erodes it from both sides.
+                let firm = match stock {
+                    Some(st) => {
+                        let d = 2.0 * widest(passes);
+                        let eroded = st.offset(-d).map_err(|e| e.to_string())?;
+                        let grown = whole_kerf.offset(d).map_err(|e| e.to_string())?;
+                        Some(eroded.difference(&grown).map_err(|e| e.to_string())?)
+                    }
+                    None => None,
+                };
+                Hold::Plate { plate, firm }
             }
         };
         Ok((kerf, hold))
     };
-    let mut out = Scan { first: Vec::new(), flag: None, any: None, any_product: false };
+    let mut out = Scan { first: Vec::new(), flag: None, any: None, any_product: false, unanchored: None };
     let mut reported = false;
     for s in &job.sections {
         let material = match &s.stock {
@@ -160,8 +206,8 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], o
         if material.as_ref().is_ok_and(Region::is_empty) {
             continue;
         }
-        let freed = match (material, product) {
-            (Ok(m), Ok(p)) => kerf_at(s.z, &m).and_then(|(kerf, hold)| freed_at(&m, &p, &kerf, &hold, s.z)),
+        let (freed, unanchored) = match (material, product) {
+            (Ok(m), Ok(p)) => kerf_at(s.z, &m, s.stock.as_ref()).and_then(|(kerf, hold)| freed_at(&m, &p, &kerf, &hold, s.z)),
             (Err(e), _) | (_, Err(e)) => Err(e.to_string()),
         }
         .map_err(unreadable)?;
@@ -172,6 +218,9 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], o
         out.any_product |= freed.iter().any(|f| f.product_area > SLUG_AREA_TOL);
         if out.any.is_none() {
             out.any = freed.first().map(|f| (s.z, f.at));
+        }
+        if out.unanchored.is_none() {
+            out.unanchored = unanchored.map(|at| (s.z, at));
         }
         if out.flag.is_some() {
             continue;
@@ -212,6 +261,11 @@ pub(super) fn judge(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bo
             Ok(s) => {
                 if let Some((z, at)) = s.any {
                     return v.findings.push(WireFinding::TabsDoNotHold { z, at, scrap: job.side == CutSide::Punch && !s.any_product });
+                }
+                // Nothing frees, but the piece that carries the product
+                // hangs only on steel the kerf cuts off (#8347): refuse.
+                if let Some((z, at)) = s.unanchored {
+                    return v.findings.push(WireFinding::HeldByCutOffSteel { z, at });
                 }
             }
         }
