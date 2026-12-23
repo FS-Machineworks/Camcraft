@@ -127,6 +127,8 @@ fn top_level_repeat_bomb_is_refused() {
         "Array(200000).fill('x').join('');",
         "eval('1 + 1');",
         "new Function('return 1')();",
+        "'x'.padEnd(2 * 1024 * 1024, 'y');",
+        "'x'.padStart(2 * 1024 * 1024);",
     ] {
         let err = match Script::load(bomb) {
             Ok(_) => panic!("expected refusal for {bomb}"),
@@ -134,14 +136,29 @@ fn top_level_repeat_bomb_is_refused() {
         };
         assert!(!err.is_empty(), "{bomb}");
     }
+    Script::load("var a = 'x'.padStart(8, '0') + 'x'.padEnd(8) + 'x'.repeat(8) + [2, 1].sort().join();").expect("small calls stay valid");
+}
 
-    let watch = camcraft_post::post::js::ScriptWatch::default();
-    watch.stop();
-    let err = match Script::load_with_watch("description = 'ok';", watch) {
-        Ok(_) => panic!("stopped watch must refuse load"),
-        Err(e) => e.to_string(),
+/// #8341: the loop limit counts each call alone, so nested calls pass it. The
+/// step budget stops the code while it runs, and gives the same count each time.
+#[test]
+fn nested_calls_at_top_level_are_stopped_at_the_step_budget() {
+    use camcraft_post::post::js::limits::TOP_LEVEL_STEPS;
+    let hang = "function f() { for (var i = 0; i < 900000; i++) {} }\nfor (var j = 0; j < 1000000; j++) f();";
+    let run = |cps: &str| {
+        let mut spent = 0;
+        let got = Script::load_metered(cps, &mut spent).map(|_| ()).map_err(|e| e.to_string());
+        (got, spent)
     };
+    let (got, spent) = run(hang);
+    let err = got.expect_err("a nested hang is refused");
     assert!(err.contains("evaluation limit"), "{err}");
+    assert!((TOP_LEVEL_STEPS..TOP_LEVEL_STEPS + 1_000_000).contains(&spent), "stopped at the budget, not after the end: {spent}");
+    let (caught, _) = run(&format!("try {{ {hang} }} catch (e) {{}}"));
+    assert!(caught.expect_err("a script cannot catch the stop").contains("evaluation limit"));
+    let (one, first) = run("for (var i = 0; i < 900000; i++) {}");
+    one.expect("one long loop is under the budget, as before");
+    assert_eq!(run("for (var i = 0; i < 900000; i++) {}").1, first, "the count does not depend on the computer");
 }
 
 #[test]

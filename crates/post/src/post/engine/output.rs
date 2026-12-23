@@ -45,6 +45,18 @@ pub fn format_script_text(raw: &str) -> String {
     }
 }
 
+impl PostError {
+    /// The error for a refusal or a client: the text of a script error is
+    /// marked, cleaned and bounded, as a `message()` is (#8341).
+    #[must_use]
+    pub fn shown(&self) -> String {
+        match self {
+            Self::Script(text) => format!("post script: {}", format_script_text(text)),
+            other => other.to_string(),
+        }
+    }
+}
+
 /// Read `extension` from an already-loaded [`Script`] (`nc` when undeclared).
 pub fn extension_from(s: &mut Script) -> Result<String, PostError> {
     Ok(s.string_global("extension")?.filter(|e| !e.is_empty()).unwrap_or_else(|| "nc".to_owned()))

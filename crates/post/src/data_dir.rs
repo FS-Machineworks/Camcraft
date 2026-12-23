@@ -256,6 +256,19 @@ pub enum RegularFileReadError {
 /// # Errors
 /// Refuses non-regular files, files exceeding the limit, and I/O failures.
 pub fn read_bounded_regular_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>, RegularFileReadError> {
+    read_regular(path, max_bytes, FinalLink::Refuse)
+}
+
+/// What a bounded read does with a symbolic link at the end of the path.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FinalLink {
+    /// A path that a tool call gives.
+    Refuse,
+    /// A path that the user selected: a library or a project can be a link.
+    Follow,
+}
+
+fn read_regular(path: &Path, max_bytes: u64, link: FinalLink) -> Result<Vec<u8>, RegularFileReadError> {
     let check = |metadata: Metadata| {
         if !metadata.is_file() {
             Err(RegularFileReadError::NotRegular)
@@ -266,7 +279,7 @@ pub fn read_bounded_regular_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>,
         }
     };
     check(fs::metadata(path)?)?;
-    let file = open_for_bounded_read(path)?;
+    let file = open_for_bounded_read(path, link)?;
     check(file.metadata()?)?;
 
     let mut bytes = Vec::new();
@@ -277,10 +290,10 @@ pub fn read_bounded_regular_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>,
     Ok(bytes)
 }
 
-/// Read a regular file up to `max_bytes`, returning an `io::Error` that names
-/// `path` and the byte limit on refusal.
+/// Read a regular file up to `max_bytes`. A symbolic link is followed, as
+/// `std::fs::read` does. Each error names `path` and keeps its `ErrorKind`.
 pub fn read_bounded_bytes(path: &Path, max_bytes: u64) -> io::Result<Vec<u8>> {
-    read_bounded_regular_file(path, max_bytes).map_err(|err| match err {
+    read_regular(path, max_bytes, FinalLink::Follow).map_err(|err| match err {
         RegularFileReadError::TooLarge => io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("{} exceeds the {max_bytes} byte limit", path.display()),
@@ -289,27 +302,30 @@ pub fn read_bounded_bytes(path: &Path, max_bytes: u64) -> io::Result<Vec<u8>> {
             io::ErrorKind::InvalidInput,
             format!("{} must name a regular file", path.display()),
         ),
-        RegularFileReadError::Io(e) => e,
+        RegularFileReadError::Io(e) => io::Error::new(e.kind(), format!("{}: {e}", path.display())),
     })
 }
 
 /// Read a UTF-8 regular file up to `max_bytes`, refusing oversized or non-regular files by name.
 pub fn read_bounded_text(path: &Path, max_bytes: u64) -> io::Result<String> {
     let bytes = read_bounded_bytes(path, max_bytes)?;
-    String::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+    String::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}: {e}", path.display())))
 }
 
 #[cfg(any(target_os = "linux", target_vendor = "apple"))]
-fn open_for_bounded_read(path: &Path) -> io::Result<File> {
+fn open_for_bounded_read(path: &Path, link: FinalLink) -> io::Result<File> {
     use rustix::fs::{Mode, OFlags, open};
 
     // A FIFO substituted after the metadata check must not wait for a writer.
-    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOFOLLOW | OFlags::NOCTTY;
+    let mut flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY;
+    if link == FinalLink::Refuse {
+        flags |= OFlags::NOFOLLOW;
+    }
     Ok(File::from(open(path, flags, Mode::empty())?))
 }
 
 #[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
-fn open_for_bounded_read(path: &Path) -> io::Result<File> {
+fn open_for_bounded_read(path: &Path, _link: FinalLink) -> io::Result<File> {
     File::open(path)
 }
 

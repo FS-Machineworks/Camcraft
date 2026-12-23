@@ -214,7 +214,11 @@ pub fn preview(world: &World, req: PreviewRequest<'_>) -> Result<ScriptPreview, 
             out.warnings.extend(not_judged);
             ScriptPreview { program: Some(out.program), warnings: out.warnings, script_warning_range: range, swallowed: out.swallowed, errors: Vec::new() }
         }
-        Err(e) => ScriptPreview::failed(e.to_string()),
+        Err(e) => {
+            // The place comes from the full text; the text itself is marked and bounded.
+            let (line, column) = error_location(&e.to_string());
+            ScriptPreview { errors: vec![ScriptError { message: e.shown(), line, column }], ..ScriptPreview::default() }
+        }
     })
 }
 

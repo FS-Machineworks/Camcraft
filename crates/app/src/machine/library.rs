@@ -226,18 +226,25 @@ pub fn scan_dir(dir: &Path) -> Vec<MachineEntry> {
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("mch")))
-        .take(crate::data_dir::MAX_SCAN_FILES)
         .collect();
     paths.sort();
     let mut total = 0u64;
     let mut out = Vec::with_capacity(paths.len());
-    for p in paths {
-        if total >= crate::data_dir::MAX_SCAN_BYTES {
+    for (i, p) in paths.into_iter().enumerate() {
+        let limit = if i >= crate::data_dir::MAX_SCAN_FILES {
+            Some(format!("{} files", crate::data_dir::MAX_SCAN_FILES))
+        } else if total >= crate::data_dir::MAX_SCAN_BYTES {
+            Some(format!("{} bytes", crate::data_dir::MAX_SCAN_BYTES))
+        } else {
+            None
+        };
+        // #8341: a file past a total limit keeps its row, which says why it was not read.
+        if let Some(limit) = limit {
             let name = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
             let mut entry = MachineEntry::from_text(&name, MachineSource::File(p), "{}");
             entry.refusals = vec![Refusal {
                 key: "file".to_owned(),
-                rule: format!("scan exceeds the {} byte limit", crate::data_dir::MAX_SCAN_BYTES),
+                rule: format!("not read: the folder scan stopped at its limit of {limit}"),
             }];
             out.push(entry);
             continue;

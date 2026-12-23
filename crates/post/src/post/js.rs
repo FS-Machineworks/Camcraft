@@ -22,9 +22,8 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-#[path = "js_watch.rs"]
-pub mod watch;
-pub use watch::ScriptWatch;
+#[path = "js_limits.rs"]
+pub mod limits;
 pub use super::js_host::{is_false, is_true, ProgramId, HOOKS, PRELUDE};
 
 /// Minimum line budget; program runs also allow expansion of their input records.
@@ -89,8 +88,6 @@ pub struct Script {
     wire_edm: bool,
     /// Latches once any output-limit check trips so caught exceptions cannot pass truncated output.
     output_budget: super::js_host::OutputBudget,
-    /// Deadline / stop hook shared across top-level and hook evaluation.
-    watch: ScriptWatch,
     /// The `wcsRotation = true` manifest flag (#760): the script writes
     /// controller coordinate rotation (`G68 X0. Y0. R` / `G69` or
     /// `ROT RPL=` / `ROT`) when requested in `Control` mode.
@@ -101,25 +98,22 @@ impl Script {
     /// Load the prelude plus one `.cps` text. A syntax error is a clean
     /// refusal, never a half-defined script.
     pub fn load(cps: &str) -> Result<Self, PostError> {
-        Self::load_with_watch(cps, ScriptWatch::default())
+        Self::load_metered(cps, &mut 0)
     }
 
-    /// Load one `.cps` text under a shared [`ScriptWatch`].
-    pub fn load_with_watch(cps: &str, watch: ScriptWatch) -> Result<Self, PostError> {
-        Self::load_for_program_with_watch(cps, 0, "program initialization", watch)
+    /// [`Self::load`], which also gives the VM steps that the top-level code
+    /// used (after a refusal too), so that a folder listing can add them up.
+    pub fn load_metered(cps: &str, spent: &mut u64) -> Result<Self, PostError> {
+        Self::load_inner(cps, 0, "program initialization", spent)
     }
 
     pub(crate) fn load_for_program(cps: &str, records: usize, operation: &str) -> Result<Self, PostError> {
-        let s = Self::load_for_program_with_watch(cps, records, operation, ScriptWatch::default())?;
-        // Top-level evaluation met the deadline; clear it so multi-second 100k+ record streams still finish.
-        s.watch.clear_timeout();
-        Ok(s)
+        Self::load_inner(cps, records, operation, &mut 0)
     }
 
-    pub(crate) fn load_for_program_with_watch(cps: &str, records: usize, operation: &str, watch: ScriptWatch) -> Result<Self, PostError> {
-        watch.check()?;
+    fn load_inner(cps: &str, records: usize, operation: &str, spent: &mut u64) -> Result<Self, PostError> {
         let output_budget = super::js_host::OutputBudget::new(records, operation);
-        let mut ctx = ContextBuilder::new().host_hooks(Rc::new(watch::WatchHooks)).build().map_err(|e| PostError::Script(format!("{e}")))?;
+        let mut ctx = ContextBuilder::new().host_hooks(Rc::new(limits::NoDynamicCode)).build().map_err(|e| PostError::Script(format!("{e}")))?;
         // Apply the same Boa limits on desktop and wasm, including top-level code.
         let limits = ctx.runtime_limits_mut();
         limits.set_loop_iteration_limit(1_000_000);
@@ -127,25 +121,20 @@ impl Script {
         limits.set_stack_size_limit(4096);
         // #4417: the one tilt-chain rule, shared with the machine check.
         ctx.register_global_callable(JsString::from(super::tilt_chain::HOST_CALL), 1, NativeFunction::from_fn_ptr(super::tilt_chain::host_call)).map_err(|e| PostError::Script(format!("{e}")))?;
-        ctx.register_global_callable(JsString::from("__camWatchCheck"), 0, NativeFunction::from_fn_ptr(watch::host_check)).map_err(|e| PostError::Script(format!("{e}")))?;
         let host = format!(
             "var _maxOutputLines = {}; var _maxLineBytes = {}; var _maxOutputBytes = {}; var _maxMessages = {}; var _maxMessageBytes = {}; var _maxMessageTotalBytes = {}; var _outputOperation = {};\n{PRELUDE}\n{guards}\n{}\n{tilt_chain}\n{}\n{}\n{}\n{cut_resume}\n{program_lines}\n{ROTARY_A_JS}\n{}",
             output_budget.max, super::js_host::MAX_LINE_BYTES, output_budget.max_bytes, super::js_host::MAX_MESSAGES, super::js_host::MAX_MESSAGE_BYTES, super::js_host::MAX_MESSAGE_TOTAL_BYTES, serde_json::to_string(operation)?,
             super::rotary_cap::ROTARY_CAP, super::arc_guard::ARC_GUARD_JS, super::arc_fit::ARC_FIT_JS, super::wire_offset::WIRE_OFFSET_JS, super::explain::EXPLAIN_JS,
-            guards = watch::BUILTIN_GUARDS_JS, tilt_chain = super::tilt_chain::TILT_CHAIN_JS, cut_resume = super::cut_resume::CUT_RESUME_JS, program_lines = super::program_lines::PROGRAM_LINES_JS,
+            guards = limits::BUILTIN_GUARDS_JS, tilt_chain = super::tilt_chain::TILT_CHAIN_JS, cut_resume = super::cut_resume::CUT_RESUME_JS, program_lines = super::program_lines::PROGRAM_LINES_JS,
         );
-        {
-            let _guard = watch.enter();
-            ctx.eval(Source::from_bytes(host.as_bytes()).with_path(std::path::Path::new("host.js"))).map_err(|e| PostError::Script(format!("{e}")))?;
-            // A separate source keeps user diagnostics exactly 1-based, without offsets.
-            ctx.eval(Source::from_bytes(cps.as_bytes()).with_path(std::path::Path::new("user.cps"))).map_err(|e| PostError::Script(format!("{e}")))?;
-        }
-        watch.check()?;
+        ctx.eval(Source::from_bytes(host.as_bytes()).with_path(std::path::Path::new("host.js"))).map_err(|e| PostError::Script(format!("{e}")))?;
+        // A separate source keeps user diagnostics exactly 1-based, without offsets.
+        limits::eval_top_level(&mut ctx, cps, limits::TOP_LEVEL_STEPS, spent)?;
         let mut s = Self {
             ctx, present: Vec::new(), coolant_modes: false, live_tooling: false, after_modes: false,
             floating_tapping: false, fine_boring: false, axis_inversion: false, probe_axis_inversion: false,
             thread_hands: false, continuous_threading: false, mill_spindle_reverse: false, left_hand_tapping: false,
-            wire_edm: false, output_budget, watch, wcs_rotation: false,
+            wire_edm: false, output_budget, wcs_rotation: false,
         };
         let mut present = Vec::new();
         for h in HOOKS {
@@ -190,13 +179,9 @@ impl Script {
     }
 
     fn eval(&mut self, src: &str) -> Result<JsValue, PostError> {
-        self.watch.check()?;
-        let _guard = self.watch.enter();
-        let res = self.ctx
+        self.ctx
             .eval(Source::from_bytes(src.as_bytes()))
-            .map_err(|e| PostError::Script(format!("{e}")));
-        self.watch.check()?;
-        res
+            .map_err(|e| PostError::Script(format!("{e}")))
     }
 
     /// Publish the flattened machine object once.
@@ -391,8 +376,6 @@ impl Script {
 
     /// Pull the finished line buffer and the `message()` log.
     pub fn drain(&mut self) -> Result<(Vec<String>, Vec<String>), PostError> {
-        self.watch.check()?;
-        let _guard = self.watch.enter();
         self.output_budget.drain_verified(&mut self.ctx)
     }
 }

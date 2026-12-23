@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use crate::machine::store::{write_atomic, write_atomic_new};
-use crate::post::{dialect, engine, js::Script, options};
+use crate::post::{dialect, engine, js::{limits::LISTING_STEPS, Script}, options};
 use camcraft_post::data_scan::FolderScan;
 use camcraft_post::post_library::{PostEntry, PostSource};
 use camcraft_post::session_files;
@@ -53,18 +53,15 @@ const KINDS: [crate::machine::Kind; 8] = {
     [Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::Plasma, Kind::Waterjet, Kind::Laser, Kind::WireEdm, Kind::SinkerEdm]
 };
 
-fn manifest_with(cps: &str, watch: Option<&crate::post::js::ScriptWatch>, include_serves: bool) -> Value {
-    let read = || -> Result<Value, String> {
-        let mut s = match watch {
-            Some(w) => Script::load_with_watch(cps, w.clone()),
-            None => Script::load(cps),
-        }
-        .map_err(|e| e.to_string())?;
-        let mut text = |k: &str| s.string_global(k).map_err(|e| e.to_string());
+/// One script's manifest. `steps` gets the VM steps that its load used.
+fn manifest_with(cps: &str, steps: &mut u64, include_serves: bool) -> Value {
+    let mut read = || -> Result<Value, String> {
+        let mut s = Script::load_metered(cps, steps).map_err(|e| e.shown())?;
+        let mut text = |k: &str| s.string_global(k).map_err(|e| e.shown());
         let description = text("description")?;
         let program_units = text("programUnits")?;
-        let extension = engine::extension_from(&mut s).map_err(|e| e.to_string())?;
-        let opts = options::declared_options_from(&mut s).map_err(|e| e.to_string())?;
+        let extension = engine::extension_from(&mut s).map_err(|e| e.shown())?;
+        let opts = options::declared_options_from(&mut s).map_err(|e| e.shown())?;
         let mut row = json!({
             "description": description,
             "program_units": program_units,
@@ -75,7 +72,7 @@ fn manifest_with(cps: &str, watch: Option<&crate::post::js::ScriptWatch>, includ
             let serves = match dialect::declared_serves_from(&mut s) {
                 Ok(Some(k)) => json!(k.iter().map(|k| k.word()).collect::<Vec<_>>()),
                 Ok(None) => Value::Null,
-                Err(why) => json!({ "problem": why.to_string() }),
+                Err(why) => json!({ "problem": why.shown() }),
             };
             if let Some(o) = row.as_object_mut() {
                 o.insert("serves".into(), serves);
@@ -90,7 +87,7 @@ fn manifest_with(cps: &str, watch: Option<&crate::post::js::ScriptWatch>, includ
 /// file extension and the declared options. A script that does not
 /// load gives `problem` and nothing else, never a guess.
 pub fn manifest(cps: &str) -> Value {
-    manifest_with(cps, None, false)
+    manifest_with(cps, &mut 0, false)
 }
 
 /// One shipped post: its registry name, what it declares, and the
@@ -108,41 +105,66 @@ pub fn builtin_row(name: &str) -> Value {
     row
 }
 
-fn user_row_with(path: &Path, watch: &crate::post::js::ScriptWatch, total: &mut u64) -> Value {
-    let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-    let mut row = if *total >= crate::data_dir::MAX_SCAN_BYTES {
-        json!({ "problem": format!("{file}: scan exceeds the {} byte limit", crate::data_dir::MAX_SCAN_BYTES) })
-    } else {
-        match crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_BYTES) {
-            Ok(cps) => {
-                *total = total.saturating_add(cps.len() as u64);
-                manifest_with(&cps, Some(watch), true)
-            }
-            Err(e) => json!({ "problem": format!("{file}: {e}") }),
-        }
-    };
-    if let Some(o) = row.as_object_mut() {
-        o.insert("file".into(), json!(file));
-        o.insert("path".into(), json!(path.display().to_string()));
+/// What one listing has read (#8341). A script that is slow or not valid
+/// changes only its own row. At a total limit each later script keeps its
+/// row, which says that the script was not read.
+#[derive(Default)]
+struct Listing {
+    files: usize,
+    bytes: u64,
+    steps: u64,
+}
+
+impl Listing {
+    /// Why the listing reads no more, or `None` while it can.
+    fn full(&self) -> Option<String> {
+        let limit = if self.files >= crate::data_dir::MAX_SCAN_FILES {
+            format!("{} files", crate::data_dir::MAX_SCAN_FILES)
+        } else if self.bytes >= crate::data_dir::MAX_SCAN_BYTES {
+            format!("{} bytes", crate::data_dir::MAX_SCAN_BYTES)
+        } else if self.steps >= LISTING_STEPS {
+            format!("{LISTING_STEPS} script steps")
+        } else {
+            return None;
+        };
+        Some(format!("not read: the listing stopped at its limit of {limit}. The script itself was not judged; select it by its path to read it"))
     }
-    row
+
+    fn manifest(&mut self, cps: &str) -> Value {
+        self.files = self.files.saturating_add(1);
+        self.bytes = self.bytes.saturating_add(cps.len() as u64);
+        manifest_with(cps, &mut self.steps, true)
+    }
+
+    fn row(&mut self, path: &Path) -> Value {
+        let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut row = match self.full() {
+            Some(why) => json!({ "problem": format!("{file}: {why}") }),
+            None => match crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_BYTES) {
+                Ok(cps) => self.manifest(&cps),
+                Err(e) => json!({ "problem": format!("{file}: {e}") }),
+            },
+        };
+        if let Some(o) = row.as_object_mut() {
+            o.insert("file".into(), json!(file));
+            o.insert("path".into(), json!(path.display().to_string()));
+        }
+        row
+    }
 }
 
 /// One user script: its file, its path (what `select_post` takes), what
 /// it declares, and the kinds its manifest states (`null` = none stated:
 /// posting then judges it by its dialect).
 pub fn user_row(path: &Path) -> Value {
-    let mut total = 0u64;
-    let watch = crate::post::js::ScriptWatch::default();
-    user_row_with(path, &watch, &mut total)
+    Listing::default().row(path)
 }
 
-/// Read rows for a batch of user `.cps` files under one listing deadline and cumulative byte budget.
+/// [`user_row`] for each file of a folder, within the total limits of one listing.
 #[must_use]
 pub fn user_rows(paths: &[PathBuf]) -> Vec<Value> {
-    let watch = crate::post::js::ScriptWatch::with_timeout(crate::post::js::watch::LISTING_TIMEOUT);
-    let mut total = 0u64;
-    paths.iter().map(|p| user_row_with(p, &watch, &mut total)).collect()
+    let mut listing = Listing::default();
+    paths.iter().map(|p| listing.row(p)).collect()
 }
 
 /// The `.cps` files of `dir`, by file name. A folder that does not
@@ -157,7 +179,6 @@ pub fn user_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("cps")))
-        .take(crate::data_dir::MAX_SCAN_FILES)
         .collect();
     out.sort();
     Ok(out)
@@ -199,7 +220,7 @@ pub fn file_in(dir: &Path, name: &str) -> Result<PathBuf, String> {
 /// path and whether a file was replaced.
 pub fn save(dir: &Path, file: &str, source: &str, overwrite: bool) -> Result<(PathBuf, bool), String> {
     let path = file_in(dir, file)?;
-    engine::run(source, &Value::Null, "").map_err(|e| format!("post script does not run, not saved: {e}"))?;
+    engine::run(source, &Value::Null, "").map_err(|e| format!("post script does not run, not saved: {}", e.shown()))?;
     if overwrite {
         let existed = path.exists();
         write_atomic(&path, source).map_err(|e| e.to_string())?;
@@ -237,11 +258,10 @@ pub fn library(scan: &FolderScan) -> Vec<PostEntry> {
         .filter(|(n, _)| scan.present.contains(n))
         .map(|(n, _)| PostEntry::from_row(&builtin_row(n), (*n).to_owned(), (*n).to_owned(), PostSource::Builtin))
         .collect();
-    let watch = crate::post::js::ScriptWatch::with_timeout(crate::post::js::watch::LISTING_TIMEOUT);
-    let mut total = 0u64;
+    let mut listing = Listing::default();
     for (label, path) in &scan.extra {
         let id = path.display().to_string();
-        out.push(PostEntry::from_row(&user_row_with(path, &watch, &mut total), id, label.clone(), PostSource::File(path.clone())));
+        out.push(PostEntry::from_row(&listing.row(path), id, label.clone(), PostSource::File(path.clone())));
     }
     for name in session_files::post_names() {
         // A session post that a folder file of that name already stands for is one entry.
@@ -250,7 +270,7 @@ pub fn library(scan: &FolderScan) -> Vec<PostEntry> {
         }
         let row = session_files::post_text(&name).map_or_else(
             || serde_json::json!({ "problem": format!("{name}: this session no longer holds the script") }),
-            |cps| manifest_with(&cps, Some(&watch), true),
+            |cps| manifest_with(&cps, &mut 0, true),
         );
         out.push(PostEntry::from_row(&row, name.clone(), format!("{name} (this session)"), PostSource::Session));
     }

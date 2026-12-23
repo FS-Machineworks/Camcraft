@@ -14,8 +14,6 @@ pub const MAX_MESSAGE_TOTAL_BYTES: usize = 65_536;
 pub const PRELUDE: &str = r#"
 var OUT = [];
 var _outputLines = 0;
-var _watchTicks = 0;
-function _tickWatch() { if ((++_watchTicks & 255) === 0 && typeof __camWatchCheck === "function") __camWatchCheck(); }
 var _emitLine = (function (global, maxLines, maxLineBytes, maxBytes, operation) {
   var exceeded = false;
   var count = 0;
@@ -36,7 +34,6 @@ var _emitLine = (function (global, maxLines, maxLineBytes, maxBytes, operation) 
     configurable: false
   });
   global._checkWrite = function (pendingLen) {
-    _tickWatch();
     if (violation !== null) throw new Error(violation);
     if (pendingLen > maxLineBytes) {
       exceeded = true;
@@ -52,7 +49,6 @@ var _emitLine = (function (global, maxLines, maxLineBytes, maxBytes, operation) 
     }
   };
   return function (s) {
-    _tickWatch();
     var text = String(s);
     if (violation !== null) throw new Error(violation);
     if (exceeded || count >= maxLines) {
@@ -89,7 +85,6 @@ var _emitMessage = (function (global, maxMsgs, maxMsgBytes, maxTotalBytes) {
     configurable: false
   });
   return function (s) {
-    _tickWatch();
     var text = String(s);
     if (violation !== null) throw new Error(violation);
     if (count >= maxMsgs) {
@@ -361,12 +356,12 @@ impl OutputBudget {
         self.out_len(ctx)?;
         let out = pull(ctx, "OUT")?;
         self.check_count(out.len())?;
-        super::js::watch::check_bytes("post output", &out, MAX_LINE_BYTES, self.max_bytes, Some(&self.operation))?;
+        super::js::limits::check_bytes("post output", &out, MAX_LINE_BYTES, self.max_bytes, Some(&self.operation))?;
         let msgs = pull(ctx, "MESSAGES")?;
         if msgs.len() > MAX_MESSAGES {
             return Err(super::PostError::Script(format!("post message limit exceeded: count limit {MAX_MESSAGES}, reached {}", msgs.len())));
         }
-        super::js::watch::check_bytes("post message", &msgs, MAX_MESSAGE_BYTES, MAX_MESSAGE_TOTAL_BYTES, None)?;
+        super::js::limits::check_bytes("post message", &msgs, MAX_MESSAGE_BYTES, MAX_MESSAGE_TOTAL_BYTES, None)?;
         Ok((out, msgs))
     }
 }

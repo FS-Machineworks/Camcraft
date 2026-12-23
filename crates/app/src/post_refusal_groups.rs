@@ -178,7 +178,7 @@ pub(crate) fn run_refusing_swallowed<'a>(
 ) -> Result<crate::post::engine::PostOutput, String> {
     let prefix = if scope.is_empty() { String::new() } else { format!("{scope}: ") };
     let out = crate::post::engine::run_program_with(cps, mch, stream, options, id)
-        .map_err(|e| format!("{prefix}post engine: {e}"))?;
+        .map_err(|e| format!("{prefix}post engine: {}", e.shown()))?;
     if out.swallowed > 0 {
         return Err(block_swallowed(scope, &out));
     }

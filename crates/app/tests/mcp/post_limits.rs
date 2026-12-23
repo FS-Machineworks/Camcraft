@@ -102,3 +102,97 @@ fn oversized_app_libraries_and_project_files_are_refused() {
         .expect_err("oversized component library refused");
     assert!(c_err.contains("byte limit"), "{c_err}");
 }
+
+/// #8341: a project and a library behind a link open as on `main`.
+#[cfg(unix)]
+#[test]
+fn a_linked_project_and_library_open() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let project = dir.path().join("real.camproj");
+    let world = camcraft_app::Session::new().world;
+    camcraft_app::project::save(&world, &project).expect("save a project");
+    let link = dir.path().join("link.camproj");
+    std::os::unix::fs::symlink(&project, &link).expect("link the project");
+    camcraft_app::project::load_noted(&world, &link).expect("a linked project opens");
+
+    let library = dir.path().join("real.json");
+    std::fs::write(&library, "not a library").expect("write library");
+    let linked = dir.path().join("link.json");
+    std::os::unix::fs::symlink(&library, &linked).expect("link the library");
+    let read = |p: &std::path::Path| camcraft_app::fixture_library::load(p).map(|_| ()).map_err(|e| e.to_string());
+    assert_eq!(read(&linked), read(&library), "a link gives the answer of its file");
+}
+
+const VALID: &str = "description = \"fine\";\nfunction onOpen() { writeln(\"%\"); }\n";
+
+#[test]
+fn a_slow_script_is_refused_alone_and_the_next_post_keeps_its_manifest() {
+    let mut c = Client::new();
+    let dir = tempfile::tempdir().expect("temp dir");
+    c.server.set_user_posts_dir(dir.path().to_path_buf());
+    let slow = "function f() { for (var i = 0; i < 900000; i++) {} }\nfor (var j = 0; j < 1000000; j++) f();\n";
+    std::fs::write(dir.path().join("a-slow.cps"), slow).expect("write slow cps");
+    std::fs::write(dir.path().join("b-valid.cps"), VALID).expect("write valid cps");
+
+    let listed = c.ok("list_posts", json!({}));
+    let rows = listed["user"].as_array().expect("user rows");
+    assert!(rows[0]["problem"].as_str().is_some_and(|p| p.contains("evaluation limit")), "{}", rows[0]);
+    assert_eq!(rows[1]["file"], json!("b-valid.cps"));
+    assert_eq!(rows[1]["description"], json!("fine"), "{}", rows[1]);
+    assert!(rows[1].get("problem").is_none(), "{}", rows[1]);
+}
+
+#[test]
+fn files_past_the_scan_limit_are_listed_by_name_as_not_read() {
+    let mut c = Client::new();
+    let dir = tempfile::tempdir().expect("temp dir");
+    c.server.set_user_posts_dir(dir.path().to_path_buf());
+    let limit = camcraft_app::data_dir::MAX_SCAN_FILES;
+    for i in 0..=limit {
+        std::fs::write(dir.path().join(format!("p{i:04}.cps")), VALID).expect("write cps");
+        std::fs::write(dir.path().join(format!("m{i:04}.mch")), "{}").expect("write mch");
+    }
+
+    let listed = c.ok("list_posts", json!({}));
+    let rows = listed["user"].as_array().expect("user rows");
+    assert_eq!(rows.len(), limit + 1, "no file goes missing");
+    assert!(rows[..limit].iter().all(|r| r["description"] == json!("fine")), "each file within the limit is read");
+    let last = &rows[limit];
+    assert_eq!(last["file"], json!(format!("p{limit:04}.cps")), "the files are sorted before the limit");
+    assert!(last["problem"].as_str().is_some_and(|p| p.contains("not read") && p.contains("256 files")), "{last}");
+
+    let machines = camcraft_app::machine::library::scan_dir(dir.path());
+    assert_eq!(machines.len(), limit + 1);
+    let not_read = |e: &camcraft_app::machine::library::MachineEntry| e.refusals.iter().any(|r| r.rule.contains("not read"));
+    assert_eq!(machines.iter().filter(|e| not_read(e)).count(), 1);
+    assert_eq!(machines[limit].name, format!("m{limit:04}.mch"));
+    assert!(not_read(&machines[limit]));
+}
+
+/// A folder of the largest shipped posts fits in the step limit of one listing.
+#[test]
+fn a_full_folder_of_shipped_posts_fits_the_listing_limit() {
+    use camcraft_post::post::js::{limits, Script};
+    let mut most = 0u64;
+    for (name, _) in camcraft_app::posting::BUILTINS {
+        let cps = camcraft_app::posting::builtin_post_text(name).expect("shipped post");
+        let mut spent = 0u64;
+        Script::load_metered(cps, &mut spent).expect("a shipped post loads");
+        most = most.max(spent);
+    }
+    let files = u64::try_from(camcraft_app::data_dir::MAX_SCAN_FILES).expect("small");
+    assert!(most.saturating_mul(files) < limits::LISTING_STEPS, "most steps of one shipped post: {most}");
+}
+
+#[test]
+fn the_text_of_a_script_that_throws_is_marked_and_cleaned() {
+    let mut c = Client::new();
+    let source = "function onOpen() {\n  throw new Error(\"hostile\\x1b[31m\\nline\" + \"A\".repeat(2000));\n}\n";
+    let got = c.ok("preview_post", json!({ "source": source, "sample": "Contour" }));
+    assert_eq!(got["ok"], json!(false), "{got}");
+    let error = &got["errors"][0];
+    let msg = error["message"].as_str().expect("message");
+    assert!(msg.starts_with("post script: [script message] "), "{msg:?}");
+    assert!(!msg.chars().any(char::is_control) && msg.len() <= 560, "{msg:?}");
+    assert_eq!(error["line"], json!(2), "the place comes from the full text: {error}");
+}
