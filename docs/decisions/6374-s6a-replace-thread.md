@@ -23,7 +23,7 @@ and one undo step. No tool and no button reaches the command in this slice.
 4. **The B-rep face table is dropped while a bore stands.** Its faces describe
    the modeled thread. The hole centres then come from the mesh, as for a model
    with no table. A restore brings the table back.
-5. **The project file keeps the original, at version 106.** An older build would
+5. **The project file keeps the original, at version 109.** An older build would
    keep the bore and lose the thread without a word, so it must refuse the file.
    A callout that does not read refuses the file. The file holds the facets of
    the model two times while a thread is replaced.

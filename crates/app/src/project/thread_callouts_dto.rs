@@ -18,41 +18,46 @@ use super::{ProjectError, wire::corrupt};
 use super::entity::EntityDto;
 use super::file::PROJECT_VERSION;
 use super::contour_tab_version::CONTOUR_TAB_PROJECT_VERSION;
+use super::deep_peck_version::DEEP_PECK_PROJECT_VERSION;
 use super::modeled_threads_dto::ModeledThreadsDto;
 use super::wire::{dto_to_facets, facets_to_dto};
 use crate::geometry::Triangle;
 use crate::thread_callouts::{Original, Replaced, ThreadCallout};
 
-/// v106 (#6374), conditional: a model holds replaced threads. An older reader
+/// v109 (#6374), conditional: a model holds replaced threads. An older reader
 /// drops the key and keeps the bore, so it must refuse the file by its
-/// version. Files without a replaced thread keep the version they had. A v106
+/// version. Files without a replaced thread keep the version they had. A v109
 /// file has the current PROJECT_VERSION shape plus the key, and may hold the
-/// records of every earlier conditional step. It stands above v104 (#7882).
-pub const THREAD_CALLOUT_PROJECT_VERSION: u32 = 106;
+/// records of every earlier conditional step. It stands above v108 (#4095).
+pub const THREAD_CALLOUT_PROJECT_VERSION: u32 = 109;
 const _: () = assert!(
     THREAD_CALLOUT_PROJECT_VERSION > CONTOUR_TAB_PROJECT_VERSION,
     "the thread callout step of #6374 must stand above every other conditional step"
 );
-// v106 is not the next ladder number. If PROJECT_VERSION moves, a v106 file
+const _: () = assert!(
+    THREAD_CALLOUT_PROJECT_VERSION > DEEP_PECK_PROJECT_VERSION,
+    "the thread callout step of #6374 must stand above the deep-hole pecking step (#4095)"
+);
+// v109 is not the next ladder number. If PROJECT_VERSION moves, a v109 file
 // (the v88 shape plus the key) would read as the new version and skip its
-// migrations. Stop the build so that a person maps v106 again.
+// migrations. Stop the build so that a person maps v109 again.
 const _: () = assert!(
     PROJECT_VERSION == 88,
-    "v106 (#6374) reads as the v88 shape: map the thread callout step again when PROJECT_VERSION moves"
+    "v109 (#6374) reads as the v88 shape: map the thread callout step again when PROJECT_VERSION moves"
 );
 
-/// The newer of `prev` and the v106 step, for `NEWEST_PROJECT_VERSION`.
+/// The newer of `prev` and the v109 step, for `NEWEST_PROJECT_VERSION`.
 pub(super) const fn newest_with(prev: u32) -> u32 {
     if THREAD_CALLOUT_PROJECT_VERSION > prev { THREAD_CALLOUT_PROJECT_VERSION } else { prev }
 }
 
-/// The version a save writes: `below`, or v106 with a replaced thread.
+/// The version a save writes: `below`, or v109 with a replaced thread.
 pub(super) fn written(below: u32, entities: &[EntityDto]) -> u32 {
     let holds = entities.iter().any(|e| e.modeled_threads.as_ref().is_some_and(|t| t.replaced.is_some()));
     if holds { below.max(THREAD_CALLOUT_PROJECT_VERSION) } else { below }
 }
 
-/// The version a loaded file reads as: v106 reads natively.
+/// The version a loaded file reads as: v109 reads natively.
 pub(super) fn read_natively(version: u32) -> u32 {
     if version == THREAD_CALLOUT_PROJECT_VERSION { PROJECT_VERSION } else { version }
 }

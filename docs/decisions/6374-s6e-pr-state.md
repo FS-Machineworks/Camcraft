@@ -30,11 +30,14 @@ Decisions taken while the four shelf slices were brought up to `main`
    The three later modules of the feature take `Entity` and `World` from
    `thread_callouts`, which names the crate once. The count is 105, as the
    baseline. Dropped: raising `xtask/boundary-baseline.txt` (a process file).
-8. **The project step is v106.** `main` took v103 for the maximum chip load of
-   a tool (#6137) and v104 for the contour tab positions (#7882), and the open
-   pull request #8022 takes v105. The step of the replaced threads is v106 and
-   stands above all of them. A file with several keys takes the highest step,
-   and this build reads all keys. Whoever merges second renumbers.
+8. **The project step is v109.** `main` took v103 for the maximum chip load of
+   a tool (#6137), v104 for the contour tab positions (#7882) and v108 for the
+   deep-hole pecking group (#4095). Other pull requests named v105, v106 and
+   v107. The step of the replaced threads is v109, said on #681 before use,
+   and stands above all of them. A file with several keys takes the highest
+   step, and this build reads all keys. Whoever merges second renumbers.
+   Dropped: v106, because a step below v108 would not stand above every
+   other step.
    Pinned by `the_project_file_keeps_the_bore_and_the_way_back` and
    `a_file_with_both_steps_takes_the_higher_one_and_reads_both_keys`.
 9. **A stated bore is read before a wire thread insert.** `main` took the wire
