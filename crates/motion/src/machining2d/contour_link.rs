@@ -311,10 +311,10 @@ pub(super) fn ring_entry(p: &ContourParams, applies: bool, inside: bool, first_l
 /// the link was posted and the tool stands on `e2` at `z`. Keep down
 /// feeds there when the straight link holds the lead room, crosses no
 /// planned ring, stays under the stay-down limit, no tab stands on the
-/// level and the levels above cut that way (#8368); otherwise - and for
-/// the retract choices - the hop template lifts, at the retract plane or
-/// clearance, and dives with `asked` as `contour_ring_link::ring_dive`
-/// reads it.
+/// level and the levels above cut that way (#8368: else it dives at `e2`,
+/// `contour_pass_floor::lifted_dive`); otherwise - and for the retract
+/// choices - the hop template lifts, at the retract plane or clearance,
+/// and dives with `asked` as `contour_ring_link::ring_dive` reads it.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn ring_link(
     b: &mut PathBuilder,
@@ -344,6 +344,9 @@ pub(super) fn ring_link(
                 return true;
             }
             Err(why) => lifted.lift(why, at, z),
+        }
+        if proof == Err(floor::UNCUT_ABOVE) {
+            return floor::lifted_dive(b, p, e2, z, hop_z, asked, mat_top);
         }
     }
     // The new ring is entered by the entry the user chose (a ramp or a
