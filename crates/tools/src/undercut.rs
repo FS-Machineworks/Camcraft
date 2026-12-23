@@ -13,10 +13,7 @@ use crate::tools::{Tool, ToolKind, add_pt, dome_radius};
 /// The head's shape above the tip.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Head {
-    /// A flat disc: T-slot and keyseat cutters. `corner_r` rounds the
-    /// rim where it meets the flat bottom face: the flat at the tip is
-    /// `r − corner_r` wide, so the floor is cut that wide and no wider
-    /// (the #8135 step limit reads it).
+    /// A flat disc: T-slot and keyseat cutters. #8135: the floor is cut `r - corner_r` wide, no wider.
     Disc { corner_r: f64 },
     /// A dovetail head widest at the corner radius equator (`corner_r`
     /// above the tip; at the tip when `corner_r` is 0), with flank slope

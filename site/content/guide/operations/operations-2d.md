@@ -1265,11 +1265,13 @@ lollipop. The first pass runs on the centre line. Each pair of passes
 after it widens the undercut by the stepover.
 
 **The widest stepover.** Slot Undercut refuses a stepover that leaves a
-strip between two passes. A T-slot or keyseat cutter clears its head
-diameter. A dovetail clears the narrow end of its head: a 20 mm, 60 degree
-dovetail with a 5 mm high head takes at most 14.226 mm. A lollipop takes at
-most its ball diameter; the ball leaves ridges on the floor, and a note
-names them when they are high. A slot too narrow for a strip takes any stepover.
+strip between two passes. A T-slot or keyseat cutter clears the flat at
+its floor: its head diameter less two corner radii, so a 10 mm cutter
+with a 1 mm corner radius takes at most 8 mm. A dovetail clears the
+narrow end of its head: a 20 mm, 60 degree dovetail with a 5 mm high
+head takes at most 14.226 mm. A lollipop takes at most its ball
+diameter; the ball leaves ridges on the floor, and a note names them
+when they are high. A slot too narrow for a strip takes any stepover.
 
 The entry run-in is the distance from A, back along the slot's line, to
 the point where the cutter goes down and comes up. Put that point outside

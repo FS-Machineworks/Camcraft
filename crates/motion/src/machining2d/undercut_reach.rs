@@ -7,7 +7,7 @@
 //! the material, `0..=min(head, depth)`. So the limit is:
 //! - T-slot and keyseat: a disc cuts its diameter at each height, but a
 //!   corner radius rounds the rim at the tip: the flat bottom face cuts
-//!   only `r − corner_r` to each side at the floor, and a strip stands
+//!   only `r - corner_r` to each side at the floor, and a strip stands
 //!   there between passes wider than that flat. The limit is the flat,
 //!   the diameter less two corner radii (#8135 rework).
 //! - Dovetail: the narrowest width of the head within the material - the
