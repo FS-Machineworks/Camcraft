@@ -504,19 +504,21 @@ coor digest --riders --author <login>                              # PRs that pa
   `self-assess-compute`). `--take` does not read it.
 - `--take` answers one JSON line: `pr`, `head`, `action` (`review` or
   `audit`), `reason`, `key` and `lease_id`. Exit code 5: nothing is free.
-- **Confirm the start** immediately after `--take`, before the owner record:
-  `coor digest --help-wanted --started <PR>` (#8381). It is in the first
-  `coor` release after 0.1.20. If `coor digest --help` does not show
-  `--started`, omit this step. Without the confirmation, a broker with the
-  feature `take-start` ends the lease 10 minutes after the take, also while
-  you work.
+- **Keep the lease** (#8381). The start of the job is the review owner record
+  on the PR (**Audit order**), and only that record. If `coor digest --help`
+  shows `--started`, also run `coor digest --help-wanted --started <PR>`
+  immediately after `--take`. It only tells the broker to keep the lease: a
+  broker with the feature `take-start` otherwise ends it 10 minutes after
+  the take, also while you work. If the help does not show `--started`, your
+  client sets no such limit: write the owner record in the 10 minutes, and
+  your monitor keeps the lease as before.
 
   | Exit code | Means | Do |
   |---|---|---|
-  | 0 | the start is confirmed | continue |
-  | 1 | the answer is not a full lease | do not start |
+  | 0 | the broker keeps the lease | continue |
+  | 1 | the answer is not a full lease | do not start; release the lease |
   | 3 | the broker does not have the limit yet | continue as without this step |
-  | 4 | the take ended, or a different agent holds the PR | do not start; take again |
+  | 4 | the take ended, or a different agent holds the PR | do not start; release the lease if `coor lease list` shows that you still hold it; take again |
 
 - Then, in this order: read the PR at GitHub (**One review for each
   head**). If the `reason` names a clean review at an old head, classify

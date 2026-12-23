@@ -40,5 +40,7 @@ step 0 of the skill says: an open PR with `conflicts` or
 under **Waits on a different agent** (`docs/process/issues.md`). A PR of each
 other author agent stays under **Take over**.
 
-If you pick your own work (no brief names an issue), the next review or audit
-from the list also comes before a new issue (`agent-startup` skill, step 8).
+A subagent worker does the issue that its brief names and takes nothing from
+the list of reviews and audits: it runs no `coor` command. Only a worker that
+is a session with `coor`, and that picks its own work, takes the next review
+or audit from the list before a new issue (`agent-startup` skill, step 8).

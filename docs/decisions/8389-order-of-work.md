@@ -15,14 +15,18 @@ list. The maintainer ordered the change on 2026-12-23 (#681).
 
 - The red-main check stays before the list. The order does not name it, and
   its removal would loosen a rule.
-- A dispatched worker does the issue that its brief names. Only a worker that
-  picks its own work reads the list.
+- A subagent worker does the issue that its brief names and runs no `coor`
+  command. Only a session with `coor` that picks its own work takes from the
+  list.
 - The `--started` step of #8381 is in the `coor` skill now. It applies only
-  when `coor digest --help` shows the option, so it is correct with 0.1.20.
+  when `coor digest --help` shows the option. It only keeps the lease at the
+  broker. The start of the job stays the owner record (**Audit order**).
+- A client without `--started` asks the broker for no start limit
+  (NeoTech/agent-swarm#620), so its lease does not end after 10 minutes.
 
 **Dropped.** A copy of the full order in each agent file: copies go out of
 date. A change of `AGENTS.md` or `docs/process/`: no text there disagrees
 with the order (**Waiting is idle** already names the list).
 
-**Cost to change later.** Low: text only. When the minimum `coor` version is
-higher than 0.1.20, the help check of the `--started` step can go.
+**Cost to change later.** Low: text only. When each `coor`
+client has the option, the help check of the `--started` step can go.
