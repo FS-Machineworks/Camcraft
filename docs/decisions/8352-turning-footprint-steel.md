@@ -37,6 +37,15 @@ The holder cylinder (`holder_d`, `holder_len`) above the shank is a
 third band, by the same reasoning: the upright law reads it, so steel
 that turns with the part must meet it at any angle too.
 
+**A footprint that cannot be built is refused at generation.** If the
+field's lathe profile refuses a tool (for example a grooving blade whose
+corner is over half its width), generation refuses the op by name
+(`GenError::Invalid`) rather than dropping the footprint's hits. The
+doors' own blade rule is #8424's, so this is a backstop for a rack rule
+and the profile that drift apart. Its pin opens the catalog
+groove-part-off job unchanged and sets the blade's corner in the world,
+past every door, so it holds with #8424 merged first or second.
+
 **What this does not see.** A tool with no modelled body is judged as
 the upright cylinder that the upright tool law reads: the insert, the
 shank and the holder standing up from the nose centre along the spindle

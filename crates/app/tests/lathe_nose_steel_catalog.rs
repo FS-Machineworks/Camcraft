@@ -18,7 +18,7 @@ use camcraft_app::commands::{AccessoryPlacement, GenerateOperation, History, Ins
 use camcraft_app::geometry::{IDENTITY_Q, Point3};
 use camcraft_app::model;
 use camcraft_app::posting;
-use camcraft_app::schema::Location;
+use camcraft_app::schema::{Location, ToolDef};
 use camcraft_app::world::new_world;
 
 const UNJUDGED: &str = "the turning tool's cutting footprint cannot be judged against the fixtures";
@@ -79,21 +79,23 @@ fn a_part_off_blade_that_runs_into_the_jaws_blocks_the_post() {
 
 #[test]
 fn a_footprint_that_cannot_be_judged_is_refused_at_generation() {
-    // The catalog groove-part-off job with only its GT-0300 blade's
-    // corner changed from 0 to 2, more than half the 3 mm blade: the
-    // project opens, and with no steel every op generates. With jaws
-    // 5 mm below the part-off plane, the blade's footprint cannot be
-    // built, so generation refuses each op by name, never as clear.
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/catalog/turning/groove-part-off/groove-part-off.camproj");
-    let text = std::fs::read_to_string(&src).expect("the catalog job");
-    assert_eq!(text.matches("\"corner_r\": 0.0").count(), 1, "one tool corner in the job");
-    let dir = std::env::temp_dir().join(format!("camcraft-nose-8352-corner-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("scratch dir");
-    let file = dir.join("groove-part-off.camproj");
-    std::fs::write(&file, text.replace("\"corner_r\": 0.0", "\"corner_r\": 2.0")).expect("the changed job");
+    // The catalog groove-part-off job, opened unchanged, then its GT-0300
+    // blade's corner set in the world from 0 to 2, more than half the
+    // 3 mm blade. No door sees that record (the doors' own blade rule is
+    // #8424's), so it stands for a rack rule and the field's profile that
+    // drift apart. With no steel every op generates. With jaws 5 mm below
+    // the part-off plane, the blade's footprint cannot be built, so
+    // generation refuses each op by name, never as clear.
     let open = || {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/catalog/turning/groove-part-off");
         let world = new_world();
-        camcraft_app::project::load_noted(&world, &file).expect("the changed job opens");
+        camcraft_app::project::load_noted(&world, &dir.join("groove-part-off.camproj")).expect("the catalog job opens");
+        let e = model::find_by_name(&world, "GT-0300").expect("the blade");
+        let mut tool = model::tool_of(&world, &e).expect("the blade's record");
+        assert_eq!(tool.corner_r, 0.0, "the catalog blade's corner");
+        tool.corner_r = 2.0;
+        let number = model::tool_number_of(&world, &e);
+        e.entity_view(&world).set(ToolDef { tool, number });
         world
     };
     let world = open();
@@ -110,5 +112,4 @@ fn a_footprint_that_cannot_be_judged_is_refused_at_generation() {
         assert!(e.contains(UNJUDGED) && e.contains("blade corner 2"), "{name}: {e}");
     }
     post(&world, "corner-unjudged").expect_err("an op whose footprint cannot be judged posted");
-    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -83,6 +83,7 @@ fn tool_bands(tool: &Tool) -> Result<Vec<(f64, f64, Reach, FixturePart)>, String
         bands.push((0.0, tool.flute_len, reach((-insert, insert), insert), FixturePart::Flute));
         let above = tool.flute_len + tool.shank_len;
         bands.push((tool.flute_len, above, reach((-shank, shank), shank), FixturePart::Shank));
+        // Skipped: a holder of no radius or no length is no steel to revolve.
         if holder > 0.0 && tool.holder_len > 0.0 {
             bands.push((above, above + tool.holder_len, reach((-holder, holder), holder), FixturePart::Holder));
         }
