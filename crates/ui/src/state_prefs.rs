@@ -54,12 +54,27 @@ impl State {
         // #853 Part 2: `CAMCRAFT_LANG` wins for this run and is never written
         // back; otherwise a pinned tag sets the language, and with neither
         // the system locale applies. Absence of a stored tag is "follow the
-        // system", so an unrelated save never pins a language.
+        // system", so an unrelated save never pins a language. A tag that is
+        // stated but that this build does not speak is not the system's word:
+        // the interface falls back to English (the source language) rather
+        // than a locale the file never asked for.
         let env = camcraft_i18n::init_from_env();
         self.language = if camcraft_i18n::env_override() {
             Some(env)
         } else {
-            stored.language.as_deref().and_then(Lang::from_tag)
+            match stored.language.as_deref() {
+                None => None,
+                Some(tag) => match Lang::from_tag(tag) {
+                    Some(l) => Some(l),
+                    // `init_from_env` followed the system locale for the
+                    // absent case; an unknown stated tag overrides it with
+                    // English instead.
+                    None => {
+                        camcraft_i18n::set_lang(Lang::En);
+                        None
+                    }
+                },
+            }
         };
         self.language_pinned = stored.language_pinned;
         if !camcraft_i18n::env_override()

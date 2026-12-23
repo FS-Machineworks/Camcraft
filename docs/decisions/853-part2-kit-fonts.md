@@ -14,15 +14,16 @@ surfaces rather than merged as-is.
 
 ## Decision
 
-1. **Fonts.** `crates/ui/src/egui_app/workspace/cjk_fonts.rs` builds on
-   `solidcraft_look::fonts::definitions()` and adds the bundled Noto Sans CJK SC
-   subset as the last fallback in each of the kit's sans families and in
-   `FontFamily::Proportional`. `theme::apply` installs those definitions (so a
-   re-theme never drops the face) and `shell_layout` calls `sync` on the frame
-   edge, reading `camcraft_i18n::lang()` directly so neither a font swap nor a
-   `CAMCRAFT_LANG` override can be undone by a picked row. The fallback is
-   always installed: the language picker draws `简体中文` in every language and
-   egui panics on a missing glyph.
+1. **Fonts.** `crates/ui/src/egui_app/workspace/cjk_fonts.rs` adds the bundled
+   Noto Sans CJK SC subset with egui's own `Context::add_font` (no second
+   loader) at the lowest priority of the proportional and monospace families,
+   right after `solidcraft_look::fonts::install` in `theme::apply`. The kit's
+   Plex Sans weight families and Plex Mono stay first, so their Latin glyphs
+   keep their faces; the CJK face only fills in what they lack. `add_font`
+   skips a name already present, so the add is idempotent, and the frame-edge
+   `sync` in `shell_layout` restores it if a re-theme (`set_fonts`) replaced
+   the definitions. The fallback is always installed: the language picker
+   draws `简体中文` in every language and egui panics on a missing glyph.
 2. **Font bytes.** `assets/ui/fonts/NotoSansSC-Regular-Subset.ttf` is a
    TrueType (`glyf`) subset of Noto Sans CJK SC (SIL OFL 1.1, `OFL.txt`, row in
    `assets/ui/LICENSES.md`). `scripts/fonts/subset_sc.py` reproduces it from
@@ -34,17 +35,20 @@ surfaces rather than merged as-is.
 3. **Language preference.** `ViewPrefs.language` is a BCP 47 tag; absent means
    follow the system locale. `ViewPrefs.language_pinned` records a deliberate
    pick. `camcraft-app` performs a syntax-only BCP 47 check (no dependency on
-   `camcraft-i18n`); `camcraft-ui` resolves the tag with `Lang::from_tag`. An
-   environment override (`CAMCRAFT_LANG`) wins for one run and is never
-   written back; an unrelated save never erases a stored tag.
-4. **Picker surfaces.** The View door gains a `Language` row that cycles
-   `Lang::ALL` (skipped by the View > Panels submenu). Settings > Appearance
-   gains a `Language` kit row generated from `Lang::ALL`, wired through
-   `CommandKind::SelectLanguage` and the Settings snapshot/Cancel law. The
-   window shell initialises the language inside `load_prefs` (its one prefs
-   read); the web shell has no prefs file, so it calls `init_from_env` once in
-   `WebShell::new` - a no-op on wasm (no environment or locale), but it keeps
-   the two shells' language seam identical for Part 3.
+   `camcraft-i18n`); `camcraft-ui` resolves the tag with `Lang::from_tag`. A
+   tag that is stated but that this build does not speak is not the system's
+   word: the interface falls back to English rather than a locale the file
+   never asked for. An environment override (`CAMCRAFT_LANG`) wins for one run
+   and is never written back; an unrelated save never erases a stored tag.
+4. **Picker surface.** Settings > Appearance gains a single `Language` kit row
+   generated from `Lang::ALL`, wired through `CommandKind::SelectLanguage` and
+   the Settings snapshot/Cancel law. The language stays on the kit Settings
+   window only: the earlier View-door Language row and the View > Panels skip
+   were dropped, so there is one picker, not two. The window shell initialises
+   the language inside `load_prefs` (its one prefs read); the web shell has no
+   prefs file, so it calls `init_from_env` once in `WebShell::new` - a no-op on
+   wasm (no environment or locale), but it keeps the two shells' language seam
+   identical for Part 3.
 5. **Layering.** `camcraft-ui` depends on `camcraft-i18n`; no other crate
    does. The only imported items are `Lang`, `lang`, `set_lang`,
    `init_from_env`, `env_override` and the `tr!` hook prepared for Part 3.
@@ -59,3 +63,8 @@ surfaces rather than merged as-is.
   audit can parse it and clear the binary-font blocker.
 - The Settings snapshot covers `language`, so Cancel restores the language
   worn when the window opened and Apply/OK persist a deliberate pick.
+- Two pixel goldens (`tests/snapshots/settings_appearance_en.png`,
+  `settings_appearance_zh.png`, release lane) show the window's Appearance
+  page in both languages; their structural twin
+  (`settings_appearance_language_structure`) asserts the row's text, so the
+  quick gate reads the same intent as text.

@@ -79,21 +79,17 @@ pub(crate) enum ViewRow {
     /// Listed, always checked, inert: the viewport cannot close.
     Viewport,
     Panel(Panel),
-    /// #853 Part 2: live language selection (the View door only; the View >
-    /// Panels submenu skips it).
-    Language,
     /// #2339: open the Panel setups window (save, load, delete).
     Setups,
     Reset,
 }
 
-pub(crate) const ROWS: [ViewRow; 8] = [
+pub(crate) const ROWS: [ViewRow; 7] = [
     ViewRow::Viewport,
     ViewRow::Panel(Panel::Browser),
     ViewRow::Panel(Panel::Properties),
     ViewRow::Panel(Panel::AiChat),
     ViewRow::Panel(Panel::OperationGraph),
-    ViewRow::Language,
     ViewRow::Setups,
     ViewRow::Reset,
 ];
@@ -105,7 +101,6 @@ pub(crate) fn row_label(r: ViewRow) -> &'static str {
         ViewRow::Panel(Panel::Properties) => "Properties",
         ViewRow::Panel(Panel::AiChat) => "AI Chat",
         ViewRow::Panel(Panel::OperationGraph) => super::operation_graph::ROW,
-        ViewRow::Language => "Language",
         ViewRow::Setups => "Panel setups...",
         ViewRow::Reset => "Reset layout",
     }
@@ -186,7 +181,7 @@ pub(super) fn view_drop(
                 let checked = match row {
                     ViewRow::Viewport => Some(true),
                     ViewRow::Panel(pn) => Some(open.get(*pn)),
-                    ViewRow::Language | ViewRow::Setups | ViewRow::Reset => None,
+                    ViewRow::Setups | ViewRow::Reset => None,
                 };
                 super::painted::menu_item(&resp, row_label(*row), live, checked);
                 if let Some(on) = checked {
@@ -226,16 +221,6 @@ pub(super) fn view_drop(
         Some(ViewRow::Viewport) => {}
         Some(ViewRow::Panel(p)) => {
             state.layout_request = Some(LayoutRequest::Toggle(p));
-            state.ribbon_view_open = false;
-        }
-        Some(ViewRow::Language) => {
-            // #853 Part 2: cycle through `Lang::ALL` (the picker's order).
-            // The Settings > Appearance picker offers the same list at once;
-            // the View door is a one-click live switch for the same preference.
-            let current = camcraft_i18n::lang();
-            let all = camcraft_i18n::Lang::ALL;
-            let next = all.iter().copied().find(|l| *l > current).unwrap_or(all[0]);
-            state.pending.push_back(crate::state::CommandKind::SelectLanguage(next));
             state.ribbon_view_open = false;
         }
         Some(ViewRow::Setups) => {

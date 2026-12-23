@@ -1,81 +1,60 @@
 //! #853 Part 2: the CJK interface face on the SolidCraft UI kit (decision
 //! 659-solidcraft-look).
 //!
-//! The kit's weight families (IBM Plex Sans, OFL 1.1) stay in place; the
-//! bundled Noto Sans CJK SC subset is added on top as a fallback for the
-//! characters IBM Plex lacks, so a translated label renders in Chinese while
-//! the kit's medium/semibold/bold text keeps its own faces.
+//! The kit's faces (IBM Plex Sans in its weight families, Plex Mono) stay in
+//! place; the bundled Noto Sans CJK SC subset is added behind them as a
+//! fallback for the characters IBM Plex lacks, so a translated label renders
+//! in Chinese while the kit's Latin faces keep their glyphs.
 //!
-//! The face is bound as the last fallback of the kit's weight families on
-//! the frame edge ([`sync`]), and follows `camcraft_i18n::lang()` there:
-//! a `CAMCRAFT_LANG` override cannot be undone by a font swap, and a
-//! re-theme (`theme::apply` installs the kit's base definitions again)
-//! re-applies the CJK face on the next frame. The fallback is always
-//! installed so a language picker showing `简体中文` cannot panic on a
-//! missing glyph even before a language is picked.
+//! The face is added with egui's own [`egui::Context::add_font`] (no second
+//! loader) at the lowest priority of the proportional and monospace families,
+//! right after `solidcraft_look::fonts::install` in `theme::apply`. `add_font`
+//! skips a name already present, so the add is idempotent; the frame-edge
+//! [`sync`] restores it if a re-theme (`set_fonts`) replaced the definitions.
+//! The fallback is always installed so a language picker showing `简体中文`
+//! cannot panic on a missing glyph even before a language is picked.
 //!
-//! Provenance: our own glue over `solidcraft_look::fonts::definitions()` and
-//! `egui::FontDefinitions` (MIT OR Apache-2.0 / OFL-1.1); the bundled TTF is
+//! Provenance: our own glue over `solidcraft_look::fonts::install` and
+//! `egui::Context::add_font` (MIT OR Apache-2.0 / OFL-1.1); the bundled TTF is
 //! a subset of Noto Sans CJK SC (OFL 1.1, `assets/ui/fonts/OFL.txt`).
 
-use camcraft_i18n::{Lang, lang};
-use egui::{FontDefinitions, FontFamily};
+use egui::{FontData, FontFamily, FontInsert, FontPriority, InsertFontFamily};
 
 /// The bundled CJK subset, covering every non-ASCII character in
 /// `assets/i18n/zh-CN.toml` (structural test below).
 pub(crate) const CJK_FONT_BYTES: &[u8] =
     include_bytes!("../../../../../assets/ui/fonts/NotoSansSC-Regular-Subset.ttf");
 
-/// The family name we give the bundled face in egui's definitions. Not one of
-/// the kit's weight families, so it never displaces a Plex face.
+/// The name we give the bundled face in egui's definitions.
 pub(crate) const CJK_FAMILY: &str = "camcraft-cjk";
 
-/// The kit's base definitions with the CJK fallback appended. The fallback
-/// is always installed: the language picker draws `简体中文` in every
-/// language, and egui panics on a missing glyph, so no Context may be left
-/// without the face. `language` is taken so the seam stays driven by
-/// `camcraft_i18n::lang()` on the frame edge.
-#[must_use]
-pub(crate) fn install_for(_language: Lang) -> FontDefinitions {
-    let mut fonts = solidcraft_look::fonts::definitions();
-    fonts.font_data.insert(CJK_FAMILY.into(), std::sync::Arc::new(egui::FontData::from_static(CJK_FONT_BYTES)));
-    // The kit's own families stay first (Plex covers Latin, so its weight
-    // families keep their glyphs); CJK is the last fallback in each family.
-    for family in solidcraft_ui_kit::type_face::sans_families() {
-        if let Some(faces) = fonts.families.get_mut(&family)
-            && !faces.iter().any(|name| name == CJK_FAMILY)
-        {
-            faces.push(CJK_FAMILY.into());
-        }
-    }
-    if let Some(faces) = fonts.families.get_mut(&FontFamily::Proportional)
-        && !faces.iter().any(|name| name == CJK_FAMILY)
-    {
-        faces.push(CJK_FAMILY.into());
-    }
-    fonts
+/// Add the bundled face to `ctx` as the lowest-priority fallback of the
+/// proportional and monospace families. Idempotent: `Context::add_font`
+/// skips a name already present, so a re-theme and a frame-edge [`sync`] can
+/// both call it without adding the face twice.
+pub(crate) fn add(ctx: &egui::Context) {
+    ctx.add_font(FontInsert::new(
+        CJK_FAMILY,
+        FontData::from_static(CJK_FONT_BYTES),
+        vec![
+            InsertFontFamily { family: FontFamily::Proportional, priority: FontPriority::Lowest },
+            InsertFontFamily { family: FontFamily::Monospace, priority: FontPriority::Lowest },
+        ],
+    ));
 }
 
-/// Frame-edge sync: set the font definitions when the kit's base was
-/// installed without our CJK fallback (startup, or a re-theme via
-/// `theme::apply`). Reads `camcraft_i18n::lang()` directly, so
-/// `CAMCRAFT_LANG` always wins and a font swap never undoes it.
+/// Frame-edge sync: put the CJK face back when the kit's base was installed
+/// without it (startup, or a re-theme via `theme::apply`). `add` is
+/// idempotent, so this only pays on the change edge.
 pub(crate) fn sync(ctx: &egui::Context) {
-    let expected = install_for(lang());
-    let current = ctx.fonts(|f| f.definitions().clone());
-    if solidcraft_ui_kit::type_face::sans_families().iter().all(|family| {
-        expected.families.get(family) == current.families.get(family)
-    }) && current.font_data.contains_key(CJK_FAMILY) {
-        return;
+    if !ctx.fonts(|f| f.definitions().font_data.contains_key(CJK_FAMILY)) {
+        add(ctx);
     }
-    // `set_fonts` rebuilds the font atlas; only the change edge pays for it.
-    ctx.set_fonts(expected);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::egui_app::workspace;
 
     /// Parse a TTF `cmap` (format 4 and 12) to check that every non-ASCII
     /// character in the shipped catalogue has a glyph. No font library in
@@ -169,46 +148,36 @@ mod tests {
     }
 
     #[test]
-    fn the_font_base_keeps_the_kit_weight_families() {
-        let base = solidcraft_look::fonts::definitions();
-        assert!(workspace::weights_bound(&base), "the kit's weight families are bound in the base");
-    }
-
-    #[test]
-    fn the_translated_face_is_added_on_top_of_the_base() {
-        let base = solidcraft_look::fonts::definitions();
-        for language in Lang::ALL {
-            let defs = install_for(language);
-            assert_eq!(defs.font_data.len(), base.font_data.len() + 1);
-            assert!(defs.font_data.contains_key(CJK_FAMILY));
-            for family in solidcraft_ui_kit::type_face::sans_families() {
-                let before = base.families.get(&family).cloned().unwrap_or_default();
-                let after = defs.families.get(&family).cloned().unwrap_or_default();
-                assert!(after.starts_with(&before), "{family:?}: the kit's faces stay first");
-                assert_eq!(after.last().map(String::as_str), Some(CJK_FAMILY), "{family:?}: CJK is the fallback");
-            }
+    fn the_face_is_added_at_the_lowest_priority_of_proportional_and_monospace() {
+        let ctx = egui::Context::default();
+        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+        solidcraft_look::fonts::install(&ctx);
+        add(&ctx);
+        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+        let defs = ctx.fonts(|f| f.definitions().clone());
+        assert!(defs.font_data.contains_key(CJK_FAMILY));
+        for family in [FontFamily::Proportional, FontFamily::Monospace] {
+            let list = &defs.families[&family];
+            assert_eq!(list.last().map(String::as_str), Some(CJK_FAMILY), "{family:?}: CJK is the fallback");
+            assert_ne!(list.first().map(String::as_str), Some(CJK_FAMILY), "{family:?}: the kit's face stays first");
         }
     }
 
     #[test]
-    fn the_face_follows_the_language_and_survives_a_theme_swap() {
+    fn the_add_is_idempotent_and_a_theme_swap_does_not_lose_the_face() {
         let ctx = egui::Context::default();
-        // egui's Fonts is created on the first `Context::run`, so start one
-        // empty frame before inspecting live definitions.
         ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
-        let prev = lang();
-        camcraft_i18n::set_lang(Lang::En);
-        sync(&ctx);
-        assert!(ctx.fonts(|f| f.definitions().font_data.contains_key(CJK_FAMILY)), "En: the picker can still draw 简体中文");
-        camcraft_i18n::set_lang(Lang::ZhCn);
-        sync(&ctx);
-        assert!(ctx.fonts(|f| f.definitions().font_data.contains_key(CJK_FAMILY)), "ZhCn: CJK face");
-        // A theme swap re-installs the kit's base definitions; reapply puts the
-        // CJK fallback back without changing the language.
         solidcraft_look::fonts::install(&ctx);
+        add(&ctx);
+        add(&ctx); // idempotent: no second face
+        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+        // A theme swap re-installs the kit's base definitions; the frame-edge
+        // sync puts the CJK fallback back.
+        solidcraft_look::fonts::install(&ctx);
+        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
         assert!(!ctx.fonts(|f| f.definitions().font_data.contains_key(CJK_FAMILY)), "the theme swap reset the defs");
         sync(&ctx);
+        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
         assert!(ctx.fonts(|f| f.definitions().font_data.contains_key(CJK_FAMILY)), "sync restores the fallback");
-        camcraft_i18n::set_lang(prev);
     }
 }

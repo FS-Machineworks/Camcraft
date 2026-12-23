@@ -264,3 +264,21 @@ fn an_environment_override_does_not_erase_a_stored_language() {
     assert_eq!(saved.language.as_deref(), Some("zh-CN"), "the stored tag is untouched");
     assert_eq!(saved.theme, light(), "the unrelated pick lands");
 }
+
+/// #853 Part 2: an unknown-but-well-formed tag in the file (a language this
+/// build does not ship) is not worn: the interface falls back to English, and
+/// the file keeps its tag for display rather than being rewritten.
+#[test]
+fn an_unknown_language_in_the_file_falls_back_to_english() {
+    let store = temp_dir("language-unknown").join(FILE_NAME);
+    let stated = prefs::ViewPrefs { language: Some("de".into()), language_pinned: true, ..prefs::ViewPrefs::default() };
+    prefs::save(&store, &stated).expect("a file with the tag");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    assert_eq!(state.language, None, "an unshipped tag is not worn");
+    assert_eq!(camcraft_i18n::lang(), camcraft_i18n::Lang::En, "the interface stays English");
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.language.as_deref(), Some("de"), "the file keeps its tag for display");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+}
