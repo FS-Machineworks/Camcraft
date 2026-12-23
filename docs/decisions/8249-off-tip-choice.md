@@ -18,7 +18,8 @@ makes it clear what is happening."
    reason lines of #7342 are gone. The row stands where the Lateral shift
    row stood (under the stated axis), so the Tilt rows moved up from below
    Link style. Module: `crates/ui/src/egui_app/off_tip.rs` (it replaces
-   `rotary_flow_lean.rs`).
+   `rotary_flow_lean.rs`; that file's Link style row, moved there by
+   #6762 part 1b, now lives alone in `rotary_flow_link.rs`).
 2. **Stored fields unchanged; the choice is read from them** (`off_tip::read`):
    a non-zero lead or side tilt is Tilt, a non-zero shift is Shift, both
    is "needs a fix", none is Off. Old projects open with the same values.
