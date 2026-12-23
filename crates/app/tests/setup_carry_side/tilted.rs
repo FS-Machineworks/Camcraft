@@ -223,6 +223,7 @@ fn drill(r: f64, at: Point3) -> OpParams {
         break_through: None,
         break_through_from: Default::default(),
         picks: Default::default(),
+        deep_peck: None,
     }
 }
 
