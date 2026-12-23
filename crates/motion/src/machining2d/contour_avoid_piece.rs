@@ -5,13 +5,13 @@ use camcraft_sim::verify::AvoidSpec;
 
 use crate::cl::PathBuilder;
 use crate::geo2d::{Point2, Region};
-use crate::links::LinkTally;
+use crate::links::{Link, LinkTally};
 
 use super::arcs::{Seg, push_segs};
 use super::contour::{ContourParams, PreparedBand};
 use super::contour_avoid_clip::{Clip, clip_polyline, safe_walk, segs_clear_of, segs_cross_prior};
-use super::contour_entry::{Engage, crosses, flatten, seam_leads};
-use super::contour_avoid_stock::{remember, stock_planes, OPEN_INSET};
+use super::contour_avoid_stock::{Opened, stock_planes};
+use super::contour_entry::{Engage, crosses, flatten, say, seam_leads};
 use super::contour_link::{guard, ring_link};
 use super::contour_step::{Said, Step, engage_level};
 use super::fillet::{Legal, fillet_corners};
@@ -31,7 +31,7 @@ pub(super) struct AvoidSink {
     pub clipped_any: bool,
     pub blocked_any: bool,
     /// Tool-center cuts already posted, with the Z they reached (#8397).
-    pub opened: Vec<(Vec<Point2>, f64)>,
+    pub opened: Opened,
 }
 
 impl Default for AvoidSink {
@@ -44,7 +44,7 @@ impl Default for AvoidSink {
             lifted: LinkTally::default(),
             clipped_any: false,
             blocked_any: false,
-            opened: Vec::new(),
+            opened: Opened::default(),
         }
     }
 }
@@ -260,45 +260,44 @@ pub(super) fn push_open_piece(
         // meets the part. Stop the rapid at the cap. A lead that fitted
         // starts out in the air, and keeps the scalar stop.
         let rapid_cap = clipped_rapid_cap(p, &lead, inside);
-        // #8397: a lead beside a protected item can sit outside the disc
-        // the level above cut. Step that stock down before the level cut.
-        let reach = (p.tool_diameter * 0.5 - OPEN_INSET).max(0.0);
-        let cut_paths = [flatten(e2, &lead), sub.clone(), flatten(end, &lead_off)];
-        let planes = if sink.first_entry {
-            Vec::new()
-        } else {
-            stock_planes(&sink.opened, p.entry_top(), p.stepdown, reach, &cut_paths, z)
-        };
-        if planes.len() > 1 {
-            for (i, &pz) in planes.iter().enumerate() {
-                let cut_dives = if dives.0.to_bits() == pz.to_bits() { dives.1.as_slice() } else { &[] };
-                let cap = if i == 0 { rapid_cap } else { None };
-                ring_link(
-                    b, p, legal_cut, &[&band.plan, cut_dives, &link_leads, prior_z], e2, pz, hop_z, tabbed,
-                    &mut sink.lifted, false, Some(arm), cap,
+        let mut lifted = None;
+        if !sink.first_entry {
+            // #8397: this piece can start, run or end where the levels above
+            // left stock standing. It is then cut one stepdown at a time.
+            let paths = [flatten(e2, &lead), flatten(sub[0], &walk), flatten(end, &lead_off)];
+            sink.opened.read(b.moves());
+            let (top, tool_r) = (p.entry_top(), p.tool_diameter * 0.5);
+            let mut planes = stock_planes(&sink.opened, top, p.stepdown, tool_r, &[&paths[0], &paths[1], &paths[2]], z);
+            planes.pop();
+            // A keep-down link feeds straight to the lead-in at depth: it
+            // stays down only where that line is opened too.
+            let at = Point2::new(b.at().x, b.at().y);
+            if p.links.pass == Link::KeepDown
+                && (!planes.is_empty() || stock_planes(&sink.opened, top, p.stepdown, tool_r, &[&[at, e2]], z).len() > 1)
+            {
+                sink.lifted.lift("the link would have cut more than one stepdown deep", at, z);
+                let mut c = p.clone();
+                c.links.pass = Link::Retract;
+                lifted = Some(c);
+            }
+            if lead_top > z {
+                say(
+                    &mut sink.lead_notes,
+                    "lead: the lead height stands down at a later piece beside 'Do not touch' - the tool dives to the level and the lead-in is flat".into(),
                 );
-                if cap.is_none() && b.at().z > pz + 1e-9 {
-                    guard(b, p, e2, pz, p.entry_top(), "the dive onto clipped contour");
-                    super::axial_entry::plunge_contour(b, p, e2, pz, p.plunge_feed);
-                }
-                let at = b.at();
-                if at.x == e2.x && at.y == e2.y && at.z > pz {
-                    super::lead_ext::push_lead_down(b, &lead, at.z, pz, lf);
-                } else {
-                    push_segs(b, &lead, pz, lf);
-                }
+            }
+            let p = lifted.as_ref().unwrap_or(p);
+            for (i, pz) in planes.into_iter().enumerate() {
+                let cap = if i == 0 { rapid_cap } else { None };
+                ring_link(b, p, legal_cut, &[&band.plan, &link_leads, prior_z], e2, pz, hop_z, tabbed, &mut sink.lifted, false, Some(arm), cap);
+                push_segs(b, &lead, pz, lf);
                 push_segs(b, &walk, pz, p.feed);
                 push_segs(b, &lead_off, pz, p.feed);
-                remember(&mut sink.opened, &cut_paths, pz);
             }
-            prior_z.push(cut_paths[0].clone());
-            prior_z.push(sub);
-            prior_z.push(cut_paths[2].clone());
-            sink.first_entry = false;
-            continue;
         }
 
         if !sink.first_entry {
+            let p = lifted.as_ref().unwrap_or(p);
             let cut_dives = if dives.0.to_bits() == z.to_bits() { dives.1.as_slice() } else { &[] };
             // #6254: the dive into a later piece names its stand-in for `arm`.
             ring_link(b, p, legal_cut, &[&band.plan, cut_dives, &link_leads, prior_z], e2, z, hop_z, tabbed, &mut sink.lifted, false, Some(arm), rapid_cap);
@@ -355,7 +354,6 @@ pub(super) fn push_open_piece(
         prior_z.push(flatten(e2, &lead));
         prior_z.push(sub);
         prior_z.push(flatten(end, &lead_off));
-        remember(&mut sink.opened, &cut_paths, z);
     }
     Ok(())
 }
