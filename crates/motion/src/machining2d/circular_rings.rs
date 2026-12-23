@@ -22,7 +22,7 @@ use super::ring_chords;
 /// [`ring_walk`]'s true arcs; `tol` is the chord budget (#3756): the
 /// flat paths pass `ARC_FIT_TOL`, a bore passes its operation
 /// tolerance so its rings size by the stock, as on `main`.
-pub(super) fn ring_loop(center: Point2, rho: f64, climb: bool, phase: usize, tol: f64) -> Vec<Point2> {
+pub(crate) fn ring_loop(center: Point2, rho: f64, climb: bool, phase: usize, tol: f64) -> Vec<Point2> {
     let n = ring_chords(rho, tol);
     let mut pts: Vec<Point2> = Vec::with_capacity(n + 1);
     for k in phase..phase.saturating_add(n) {
@@ -54,7 +54,7 @@ pub(super) fn ring_loop(center: Point2, rho: f64, climb: bool, phase: usize, tol
 /// A ring whose half-turn chord (its diameter) is under
 /// [`MIN_ARC_CHORD`] walks its polygon instead: a post could round the
 /// arc's ends together and a control would cut a full circle.
-pub(super) fn ring_walk(center: Point2, ring: &[Point2], climb: bool) -> Vec<Seg> {
+pub(crate) fn ring_walk(center: Point2, ring: &[Point2], climb: bool) -> Vec<Seg> {
     let n = ring.len().saturating_sub(1);
     let wide = ring.first().is_some_and(|p| 2.0 * (p.x - center.x).hypot(p.y - center.y) >= MIN_ARC_CHORD);
     match (ring.get(n / 2), ring.last()) {
