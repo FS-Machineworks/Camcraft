@@ -78,9 +78,12 @@ fn check(t: &Toolpath, region: &Region, stock_top_z: f64) -> Vec<Warning> {
 
 /// The issue's case: carried stock 5 mm over Top Z (#1559), a linear
 /// lead and a Ramp entry whose chord is blocked on the later levels, for
-/// the planar and the retract level link.
+/// the planar and the retract level link. #8368: those dives now land at
+/// the lead-in's start, on the path, so this pins that verify finds no
+/// fault and the first level stays at Top Z; the core-top branch itself
+/// is pinned by `the_bore_plunge_off_the_path_starts_over_the_core`.
 #[test]
-fn the_bore_dive_under_carried_stock_starts_over_the_core() {
+fn the_bore_dive_under_carried_stock_passes_verify() {
     const CARRIED: f64 = 5.0;
     let hole = round(10.0);
     let mut bad = Vec::new();
@@ -105,7 +108,7 @@ fn the_bore_dive_under_carried_stock_starts_over_the_core() {
 /// The other half of the law: every level's dive starts the plunge height
 /// over the plane above - no feed through the air an earlier dive left.
 /// #8368: the dives land at the lead-in's start, where the carried band's
-/// ramp ended at Z 0 (the room's point, 0.48 mm off it, reaches over the
+/// ramp ended at Z 0 (the room's point, 0.65 mm off it, reaches over the
 /// core that no ring cut), so the plunges start at Z 2, Z 0 and Z -2.
 #[test]
 fn the_later_bore_dives_start_over_the_plane_above() {
@@ -117,4 +120,36 @@ fn the_later_bore_dives_start_over_the_plane_above() {
     let t = contour(&hole, &bore(Entry3D::Ramp, 2.0, links)).expect("bore contour");
     let starts: Vec<f64> = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).map(|m| m.from.z).collect();
     assert_eq!(starts, vec![0.0 + h, -2.0 + h, -4.0 + h], "plunge starts; notes {:?}", t.notes);
+}
+
+/// #2301's law where a lower level's dive stands off the path: a Ramp
+/// entry, a Plunge transition and no lead. The ring's start stands on
+/// the wall's margin, so the Plunge arm dives at the floor's room, over
+/// the core that no ring cut and no earlier plunge opened. Its rapid stops
+/// the plunge height over the carried top (Z 5 + h), never at the plane
+/// above (Z 0 + h, inside the core); later levels' plunges at that same
+/// axis start over the plane above, and verify finds no fault.
+#[test]
+fn the_bore_plunge_off_the_path_starts_over_the_core() {
+    const CARRIED: f64 = 5.0;
+    let hole = round(10.0);
+    for (ln, level) in [("planar", Link::Clearance), ("retract", Link::Retract)] {
+        let mut links = Links { level, transition: Some(Entry3D::Plunge), ..Links::PLANAR };
+        links.approach.material_top = Some(CARRIED);
+        links.approach.stock_top = Some(CARRIED);
+        let h = links.approach.plunge_height;
+        let mut p = bore(Entry3D::Ramp, 2.0, links);
+        p.lead = Lead::None;
+        let t = contour(&hole, &p).expect("bore contour");
+        let plunges: Vec<_> = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).collect();
+        // Off the path: the ring has radius 7, the room's point is well inside it.
+        assert!(
+            plunges.iter().all(|m| m.to.x.hypot(m.to.y) < 6.0),
+            "{ln}: the dives stand off the ring: {plunges:?}"
+        );
+        let starts: Vec<f64> = plunges.iter().map(|m| m.from.z).collect();
+        assert_eq!(starts, vec![CARRIED + h, -2.0 + h, -4.0 + h], "{ln}: plunge starts; notes {:?}", t.notes);
+        let w = check(&t, &hole, CARRIED);
+        assert!(w.is_empty(), "{ln}: verify {w:?}");
+    }
 }

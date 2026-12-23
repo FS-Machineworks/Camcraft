@@ -94,6 +94,11 @@ fn a_lower_levels_stand_in_dive_lands_only_in_a_column_the_level_above_opened() 
     };
     assert_eq!(dived(above), (d, false));
     assert_eq!(dived(above + 0.5), (d, true), "a dive that stopped higher opened less");
+    // A rapid that ended on that axis at the level above cut nothing: no proof.
+    let mut b = PathBuilder::new(Point3::new(d.x, d.y, 46.5));
+    b.push(MoveKind::Rapid, Point3::new(d.x, d.y, above), None);
+    let got = opened_dive(&mut b, d, e2, z, Some(above), r);
+    assert_eq!((got, b.notes().iter().any(|n| n.starts_with(CONTOUR_DIVE_REFUSAL))), (d, true), "a rapid opens no column");
     // Else the lead-in's start, where the level above cleared it.
     assert_eq!(pick(&[(e2, above)], Some(above)), (e2, false));
     assert_eq!(pick(&[(d, above + 4.0), (e2, above)], Some(above)), (e2, false));
