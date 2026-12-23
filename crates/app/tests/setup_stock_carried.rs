@@ -372,14 +372,9 @@ fn multi_hop_carry_refusal_reports_upstream_machine_change_and_from_model_flag()
     h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
     h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
     h.execute(&world, CreateSetup::new(&world, Some("Setup3"), Some("Setup2")).expect("Setup3"));
-    h.execute(
-        &world,
-        SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("Setup2 carry"),
-    );
-    h.execute(
-        &world,
-        SetSetupStockSource::new(&world, "Setup3", StockSource::FromPrevious).expect("Setup3 carry"),
-    );
+    for s in ["Setup2", "Setup3"] {
+        h.execute(&world, SetSetupStockSource::new(&world, s, StockSource::FromPrevious).expect("carry"));
+    }
 
     h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate Setup1"));
     h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "part".into() }, Location::default()).expect("from_model"));
@@ -392,7 +387,9 @@ fn multi_hop_carry_refusal_reports_upstream_machine_change_and_from_model_flag()
         CreateOperation::new(&world, "Face3", TOOL, SrcRef::Stock, face(Height::fixed(20.0), Height::fixed(8.0))).expect("Face3"),
     );
     h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [30.0, 0.0, 0.0]).expect("skew")); // carries (#5435)
-    for s in ["Setup2", "Setup3"] { h.execute(&world, SetSetupMachine::builtin(&world, s, "Tormach 770M").expect("refuses")) }
+    for s in ["Setup2", "Setup3"] {
+        h.execute(&world, SetSetupMachine::builtin(&world, s, "Tormach 770M").expect("refuses"));
+    }
     let why = setup_stock::carry_refusal_for(&world, Some("Setup3")).expect("multi-hop refusal");
     assert!(why.contains(CARRY_MACHINE_CHANGE_REFUSAL) && why.contains("into setup 'Setup2'"), "upstream hop: {why}");
     let err = GenerateOperation::new(&world, "Face3").err().expect("Setup3 gate must surface the upstream refusal");
