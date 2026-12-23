@@ -93,6 +93,12 @@ fn post(world: &World, tag: &str) -> Result<(), String> {
 /// and ending at `end`.
 fn jaws_ending_at(end: f64) -> (Vec<usize>, Result<(), String>) {
     let (world, mut history) = doc();
+    insert_jaws(&world, &mut history, end);
+    rough(&world, &mut history);
+    (fixture_hits(&world), post(&world, &format!("jaws{}", (end * -10.0).round())))
+}
+
+fn insert_jaws(world: &World, history: &mut History, end: f64) {
     let chuck = Accessory::ThreeJawChuck(JawChuck {
         body_diameter: 120.0,
         body_length: 30.0,
@@ -106,12 +112,10 @@ fn jaws_ending_at(end: f64) -> (Vec<usize>, Result<(), String>) {
         step_depth: 0.0,
     });
     let at = Location { pos: Point3::new(0.0, 0.0, end - 6.0), rot: IDENTITY_Q };
-    history.execute(&world, InsertAccessory::new(&world, &chuck, None, AccessoryPlacement::At(at)).expect("a sane chuck"));
-    let e = model::find_by_name(&world, "3-jaw chuck").expect("placed");
-    let b = model::entity_world_aabb(&world, &e).expect("box");
+    history.execute(world, InsertAccessory::new(world, &chuck, None, AccessoryPlacement::At(at)).expect("a sane chuck"));
+    let e = model::find_by_name(world, "3-jaw chuck").expect("placed");
+    let b = model::entity_world_aabb(world, &e).expect("box");
     assert!((b.max.z - end).abs() < 1e-9, "the jaws end at {end}: {b:?}");
-    rough(&world, &mut history);
-    (fixture_hits(&world), post(&world, &format!("jaws{}", (end * -10.0).round())))
 }
 
 #[test]
@@ -123,6 +127,20 @@ fn jaws_that_end_inside_the_nose_band_block_the_post() {
         let Err(e) = posted else { panic!("the nose ran into jaws ending at z {end} and posted") };
         assert!(e.contains("post blocked") && e.contains("strikes a fixture"), "{e}");
     }
+}
+
+#[test]
+fn jaws_placed_after_generation_are_judged_at_the_post() {
+    // The post gate judges the steel as it stands now, not the
+    // generation's warnings: jaws set in the nose band after the path
+    // was made block the post.
+    let (world, mut history) = doc();
+    rough(&world, &mut history);
+    assert!(fixture_hits(&world).is_empty());
+    post(&world, "late-none").expect("no steel, the rough posts");
+    insert_jaws(&world, &mut history, -40.5);
+    let e = post(&world, "late-jaws").expect_err("the nose ran into jaws set after generation and posted");
+    assert!(e.contains("post blocked") && e.contains("strikes a fixture"), "{e}");
 }
 
 #[test]
