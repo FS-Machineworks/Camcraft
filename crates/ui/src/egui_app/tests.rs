@@ -158,6 +158,8 @@ mod structural;
 mod rotary_stated_axis;
 // #2827: the Rotary Flow band's Passes tab - axis group, band rows, guide hint.
 mod rotary_flow_page;
+// #8163: every Cusp height hint states the cusp as approximate.
+mod cusp_hints;
 // #7342: Rotary Flow's lean or shift - each disables the other.
 mod rotary_flow_lean_page;
 // #6463: the Rotary Guided page - rows, window, two guides, generate.
@@ -268,7 +270,7 @@ mod waterjet_recipe;
 mod laser_ribbon;
 mod catalog_filters;
 mod cycle_combo;
-mod holes_break_through;
+mod holes_break_through; mod holes_deep_peck; // #4095
 mod holes_fine_bore; mod holes_spot_to; // #897
 // #2830: the Bore strategy (rings or one helix per hole).
 mod bore_strategy;
@@ -465,6 +467,8 @@ mod edm_tool_visibility;
 mod highlight_perf;
 // #1517: 2D Pocket drops Adaptive; migrated un-carriable params carry needs_review.
 mod pocket_no_adaptive;
+// #8179: the experimental mark of a V2 path in the status strip and the operation list.
+mod v2_mark;
 // #1864: 2D Contour on DXF sketches layer picker & per-chain overrides UI test.
 mod contour_dxf_sketch;
 // #6907: cancelling any viewport picker clears its pick highlight.
