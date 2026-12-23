@@ -25,8 +25,9 @@
 //!   ([`Hang`]), for these numbers only: a change of one of them asks again.
 //!   It never covers a jaw that does not touch.
 //! - **What cannot be judged can be checked by eye** ([`Finding::by_eye`]): an
-//!   imported fixture, or a stock whose round sides are not exact. The user's
-//!   word stands for this stock, these parts and each fixture where it is.
+//!   imported fixture, or steel that fits a stock with no exact sides within one
+//!   grid cell. It answers "the document cannot know", never "the document says
+//!   no": what is further off has its number and is held. One word, one cause.
 //! - **A spare vise holds nothing.** With no stock over its jaw opening at
 //!   any height it is noted, not held.
 //! - **An imported fixture says nothing about its seat**: a warning.
@@ -137,7 +138,7 @@ impl Finding {
     pub fn text(&self) -> String {
         let mut out = format!("setup '{}': fixture '{}': {}", self.setup, self.fixture, self.what);
         if self.by_eye() {
-            out.push_str(". Look at the machine and confirm that the part lies right on it");
+            out.push_str(". Compare the model with the machine, and confirm only when they agree");
         }
         if self.level != Level::Hold {
             return out;
@@ -284,7 +285,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
         }
         return;
     }
-    let read = held_stock::held(world, Some(&name)).and_then(|h| match h {
+    let read = held_stock::rough(world, Some(&name)).and_then(|h| match h {
         Some(h) => h.whole().map(|all| (h, all)),
         None => Err(format!("'{name}' has no stock")),
     });
@@ -293,10 +294,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
         Err(why) => {
             for s in tagged.iter().filter(|s| has_seat(&s.def)) {
                 let what = format!("its seat cannot be judged: {why}");
-                let f = finding(&s.name, &name, &from, Level::Hold, NOT_KNOWN, what);
-                // Only where a look at the machine says what the document cannot.
-                let word = word.as_ref().filter(|_| held_stock::is_coarse(&why));
-                out.extend(unless_seen(f, word, s));
+                out.push(finding(&s.name, &name, &from, Level::Hold, NOT_KNOWN, what));
             }
             return;
         }
@@ -334,6 +332,12 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     }
     out.extend(carriers::judge(&scene, &holders));
     out.extend(carriers::stack(&scene));
+    if !scene.held.exact() {
+        // A height cannot be confirmed over a face that is read to a cell.
+        out.iter_mut().filter(|f| f.setup == scene.setup && f.level == Level::Hold).for_each(|f| f.hang = None);
+    }
+    let more = seen::within_a_cell(&scene, &holders, out);
+    out.extend(more);
 }
 
 /// Does `f` hold the post: a hold, in a setup that posts?
