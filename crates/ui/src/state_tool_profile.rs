@@ -63,6 +63,18 @@ pub struct ToolProfileUi {
     pub reseeded: bool,
 }
 
+impl ToolProfileUi {
+    /// #8275: the draft last mirrored the body `landed` (by identity).
+    #[must_use]
+    pub fn mirrors(&self, landed: Option<&Arc<[Triangle]>>) -> bool {
+        match (landed, self.seen.as_ref()) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
 /// Is `kind` a milling tool - one a spun profile describes?
 #[must_use]
 pub fn is_spun_kind(kind: ToolKind) -> bool {
@@ -84,17 +96,15 @@ impl State {
     pub(crate) fn sync_tool_profile_ui(&mut self) {
         let landed = self.editor_tool_body();
         let facets = landed.as_ref().map(|b| Arc::clone(&b.facets));
-        let same = match (&facets, &self.tool_profile_ui.seen) {
-            (None, None) => true,
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-            _ => false,
-        };
-        if self.tool_profile_ui.tool != self.tool_ui.name || !same {
+        if self.tool_profile_ui.tool != self.tool_ui.name || !self.tool_profile_ui.mirrors(facets.as_ref()) {
             let column = self.tool_profile_ui.column;
             let mut d = ToolProfileUi { tool: self.tool_ui.name.clone(), column, ..ToolProfileUi::default() };
             // The holder pick is the user's choice for this tool: it
-            // survives a re-mirror (its own Apply lands a body).
-            if self.tool_profile_ui.tool == self.tool_ui.name {
+            // survives a re-mirror after its own Apply (an alias such as
+            // "BT40 Weldon" stays as it is named).
+            // #8275: only after its own Apply (`holder_pick_landed`).
+            let pick = self.tool_profile_ui.library.as_deref();
+            if self.tool_profile_ui.tool == self.tool_ui.name && pick.is_some_and(|p| self.holder_pick_landed(&self.tool_ui.name, p, landed.as_ref())) {
                 d.library = self.tool_profile_ui.library.take();
                 d.gauge = self.tool_profile_ui.gauge;
                 d.projection = self.tool_profile_ui.projection;

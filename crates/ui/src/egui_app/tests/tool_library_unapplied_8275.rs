@@ -25,6 +25,9 @@ use crate::egui_app::tool_library_dialog::stack;
 // two holder-body drafts, the rail and the Properties door.
 #[path = "tool_library_unapplied_8275_more.rs"]
 mod more;
+// Round 2: the holder re-read after a body or stack lands, the doors.
+#[path = "tool_library_unapplied_8275_sfa.rs"]
+mod sfa;
 
 const TOOL: &str = "EM-0600-4FL";
 /// The question's confirm: `kit_prompt::named("Discard", [tool])`.

@@ -53,20 +53,35 @@ impl State {
         if d.tool != name {
             return None;
         }
-        let entity = model::find_by_name(&self.world, &name);
-        let landed = entity.as_ref().and_then(|x| tool_body::body_of(&self.world, x));
+        let landed = model::find_by_name(&self.world, &name).and_then(|x| tool_body::body_of(&self.world, &x));
         let spun = landed.as_ref().and_then(|b| b.spun.as_ref());
         if d.custom != spun.is_some() || (d.custom && spun.is_some_and(|s| s.points() != d.points.as_slice())) {
             return Some(CommandKind::SetToolProfile { name, points: d.custom.then(|| d.points.clone()) });
         }
-        let pick = d.library.as_deref()?;
+        // A pick read before a body or stack landed is read again first
+        // (`holder_pick_landed`), so it is not one.
+        let pick = d.library.as_deref().filter(|_| d.mirrors(landed.as_ref().map(|b| &b.facets)))?;
         let step = CommandKind::SetToolHolder { name: name.clone(), entry: pick.to_owned(), gauge: Some(d.gauge), projection: Some(d.projection) };
         let Some(r) = landed.as_ref().and_then(|b| b.library.as_ref()) else {
             return Some(step);
         };
-        let shank = entity.as_ref().and_then(|x| model::tool_of(&self.world, x)).map_or(0.0, |t| t.shank_d);
-        let same_entry = pick == r.entry || holder_library::resolve(pick, shank).is_ok_and(|e| e.name() == r.entry);
+        let same_entry = self.holder_pick_landed(&name, pick, landed.as_ref());
         (!same_entry || (d.gauge - r.gauge_len).abs() > EPS || (d.projection - r.projection).abs() > EPS).then_some(step)
+    }
+
+    /// #8275: the library holder `pick` (as the picker names it) is the
+    /// one tool `name` sits in by reference in its body `landed`. A pick
+    /// survives the re-mirror of the holder draft only then: after its own
+    /// Apply. An imported body, a stack or an undo that lands another body
+    /// takes it, so the footer cannot land it over that body later.
+    #[must_use]
+    pub(crate) fn holder_pick_landed(&self, name: &str, pick: &str, landed: Option<&camcraft_app::schema::ToolBody>) -> bool {
+        let Some(r) = landed.and_then(|b| b.library.as_ref()) else {
+            return false;
+        };
+        let tool = model::find_by_name(&self.world, name).and_then(|e| model::tool_of(&self.world, &e));
+        let shank = tool.map_or(0.0, |t| t.shank_d);
+        pick == r.entry || holder_library::resolve(pick, shank).is_ok_and(|e| e.name() == r.entry)
     }
 
     /// The body draft (an imported mesh, or a placement edit of the landed
@@ -145,6 +160,7 @@ impl State {
     /// holder body - the holder (a library pick or a drawn outline), an
     /// imported body, a component stack (its holder body follows the
     /// stack). One replaces another, so two of them do not land together.
+    /// A stack emptied of every link is not one of them (Detach).
     #[must_use]
     pub(crate) fn holder_body_drafts(&self) -> Vec<&'static str> {
         let mut out = Vec::new();
@@ -154,7 +170,8 @@ impl State {
         if self.body_draft_changed() {
             out.push(BODY);
         }
-        if self.stack_draft_changed() {
+        // An emptied stack lands as Detach, which writes no body.
+        if self.changed_stack().is_some_and(|(_, links)| !links.is_empty()) {
             out.push(STACK);
         }
         out
@@ -170,7 +187,9 @@ impl State {
         if self.library_draft_changed() {
             out.push("the tool form");
         }
-        out.extend(self.holder_body_drafts());
+        out.extend(self.holder_step().map(|_| HOLDER));
+        out.extend(self.body_draft_changed().then_some(BODY));
+        out.extend(self.stack_draft_changed().then_some(STACK));
         out
     }
 }

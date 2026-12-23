@@ -47,10 +47,19 @@ body is lost and the tool no longer follows its stack). So while two of them
 hold edits, the footer refuses by name and lands nothing
 (`State::holder_body_drafts`, `footer_apply::clash_reason`); the user applies
 the one to keep with its own button. One of them alone lands as before.
+After that Apply the others are read again from the tool: the body and the
+stack drafts were already; the holder pick now too (pre-review round 2 of
+#8307). A pick survives a re-mirror of the holder draft only when the tool
+then sits in that library holder (`State::holder_pick_landed`: its own Apply,
+an alias such as "BT40 Weldon" kept as named); an imported body, a stack or an
+undo that lands another body drops it, and a pick read before that body
+landed is not unapplied (`ToolProfileUi::mirrors`). Else a later footer Apply
+would land the old pick alone over the body just applied.
 
 **A stack draft emptied of every link** lands as Detach (`SetStack` to none),
 so after Apply the tool has the stack the draft shows and the leave question
-is not asked about it.
+is not asked about it. Detach writes no body, so an emptied stack is not one
+of the drafts that clash: a holder or body draft beside it lands with it.
 
 **A body draft that did not mirror the landed body** (an Apply since, an undo)
 is not unapplied: the next draw mirrors it again. This keeps a lathe body
@@ -60,7 +69,9 @@ is not unapplied: the next draw mirrors it again. This keeps a lathe body
 (`tool_summary::open_numbers`), a library holder's "used by" tools
 (`holder_view`), a user holder's tools (`holder_form`) and the list's rows go
 through `leave_prompt::open_tool`: another tool asks the same question (Discard
-opens the other tool); the same tool keeps its drafts. The list's rows only
+opens the other tool) over the Tools page, so Keep editing finds the editor,
+and the tab and focus of the tool that stays open do not move; the same tool
+keeps its drafts. The list's rows only
 draw while no tool is open, so they never ask; they share the door for one
 rule. The rail still refuses (the window's own rail, the drafts in view).
 Internal re-opens keep `open_tool_in_library`: Duplicate's copy (Duplicate is
