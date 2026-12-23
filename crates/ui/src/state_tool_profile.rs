@@ -47,7 +47,7 @@ pub struct ToolProfileUi {
     pub points: Vec<SpunPoint>,
     /// The world body the draft last mirrored (identity): Apply, Undo,
     /// Redo or Open re-mirror.
-    seen: Option<Arc<[Triangle]>>,
+    pub(super) seen: Option<Arc<[Triangle]>>,
     /// The outline an Apply refused (`None` after any other outcome):
     /// once the draft moves off it and validates, the refusal retires.
     refused: Option<Vec<SpunPoint>>,
@@ -61,18 +61,6 @@ pub struct ToolProfileUi {
     /// last seeded from, and whether a tool length change re-seeded it.
     pub seeded: Option<f64>,
     pub reseeded: bool,
-}
-
-impl ToolProfileUi {
-    /// #8275: the draft last mirrored the body `landed` (by identity).
-    #[must_use]
-    pub fn mirrors(&self, landed: Option<&Arc<[Triangle]>>) -> bool {
-        match (landed, self.seen.as_ref()) {
-            (None, None) => true,
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-            _ => false,
-        }
-    }
 }
 
 /// Is `kind` a milling tool - one a spun profile describes?
@@ -100,9 +88,7 @@ impl State {
             let column = self.tool_profile_ui.column;
             let mut d = ToolProfileUi { tool: self.tool_ui.name.clone(), column, ..ToolProfileUi::default() };
             // The holder pick is the user's choice for this tool: it
-            // survives a re-mirror after its own Apply (an alias such as
-            // "BT40 Weldon" stays as it is named).
-            // #8275: only after its own Apply (`holder_pick_landed`).
+            // survives a re-mirror after its own Apply (#8275).
             let pick = self.tool_profile_ui.library.as_deref();
             if self.tool_profile_ui.tool == self.tool_ui.name && pick.is_some_and(|p| self.holder_pick_landed(&self.tool_ui.name, p, landed.as_ref())) {
                 d.library = self.tool_profile_ui.library.take();

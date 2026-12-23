@@ -23,6 +23,18 @@ const HOLDER: &str = "the holder (Apply holder or Apply profile)";
 const BODY: &str = "the body (Apply body)";
 const STACK: &str = "the component stack (Apply stack)";
 
+impl super::ToolProfileUi {
+    /// #8275: the draft last mirrored the body `landed` (by identity).
+    #[must_use]
+    pub fn mirrors(&self, landed: Option<&std::sync::Arc<[camcraft_app::geometry::Triangle]>>) -> bool {
+        match (landed, self.seen.as_ref()) {
+            (None, None) => true,
+            (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
 impl State {
     /// The editor of the library window and the name of the tool in it, when
     /// the document has that tool. The editor's own holder and body drafts
