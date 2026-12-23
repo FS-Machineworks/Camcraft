@@ -40,7 +40,7 @@ fn opt_threshold(a: &Map<String, Value>) -> Result<Option<f64>, String> {
 fn get_fixture_clearance(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let setup_name = opt_str(a, "setup")?;
     if let Some(s) = setup_name
-        && !setup::exists(&env.world, s)
+        && !setup::exists(env.session.world(), s)
     {
         return Err(format!("no setup named '{s}' in this document"));
     }
@@ -48,12 +48,12 @@ fn get_fixture_clearance(env: &mut Env, a: &Map<String, Value>) -> Result<Value,
     match setup_name {
         Some(s) => {
             let rep = match threshold {
-                Some(mm) => fixture_clearance::for_setup_with_threshold(&env.world, Some(s), mm),
-                None => fixture_clearance::for_setup(&env.world, Some(s)),
+                Some(mm) => fixture_clearance::for_setup_with_threshold(env.session.world(), Some(s), mm),
+                None => fixture_clearance::for_setup(env.session.world(), Some(s)),
             };
             Ok(rep.to_json())
         }
-        None => Ok(fixture_clearance::program_with_threshold(&env.world, threshold).to_json()),
+        None => Ok(fixture_clearance::program_with_threshold(env.session.world(), threshold).to_json()),
     }
 }
 
@@ -63,9 +63,9 @@ fn set_fixture_clearance_threshold(env: &mut Env, a: &Map<String, Value>) -> Res
         return Err("\"threshold_mm\" is required (number in mm, or null to reset)".into());
     }
     let mm = opt_threshold(a)?;
-    let cmd = SetFixtureClearanceThreshold::new(&env.world, setup_name, mm).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let effective = fixture_clearance::threshold_of(&env.world, setup_name);
+    let cmd = SetFixtureClearanceThreshold::new(env.session.world(), setup_name, mm).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    let effective = fixture_clearance::threshold_of(env.session.world(), setup_name);
     Ok(json!({
         "setup": setup_name,
         "threshold_mm": fnum(effective),

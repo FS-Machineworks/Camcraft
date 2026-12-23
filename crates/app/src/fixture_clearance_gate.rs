@@ -9,7 +9,7 @@
 
 use camcraft_sim::fixture::FIXTURE_HIT_TOL;
 use camcraft_tools::lathe_holder::LatheClearance;
-use flecs_ecs::prelude::World;
+use flecs_ecs::prelude::{Entity, World};
 
 use crate::cl::Toolpath as ClPath;
 use crate::fixture::{FixtureBox, MeshedFixture};
@@ -29,6 +29,18 @@ use super::{
 /// non-collision signed distance is not computed by the mill `steel_stack`.
 pub(super) fn is_turning_op(op: &Operation, lathe: Option<&LatheClearance>) -> bool {
     op.params.kind().info().section == Section::Turning || lathe.is_some()
+}
+
+/// Why an op that the gate judges along a turning chain (#1973, an A cradle
+/// carrying a C platter) is not checked here, or None. The distances of this
+/// report read one rotary line at most, so on a chain they are not those of
+/// the machine; a chain that the gate refuses is not checked either.
+pub(super) fn chain_not_checked(world: &World, e: &Entity, op: &Operation, path: &ClPath, label: &str) -> Option<String> {
+    match crate::fixture::turning_chain_at(world, Some(e), op, path) {
+        Ok(None) => None,
+        Ok(Some(_)) => Some(format!("{label}: clearance on nested rotaries is not computed (the post gate judges the turning chain)")),
+        Err(why) => Some(format!("{label}: {why}")),
+    }
 }
 
 /// Run the non-mill workholding laws (`picked_tool_steel_hits` and

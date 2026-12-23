@@ -12,6 +12,8 @@
 //! `posting_pattern::pattern_problems`), and folds `picked_tool_steel_hits`
 //! and `lathe_steel_hits` collisions (marking clear turning ops `NotChecked`)
 //! so operations blocked by those tool-to-fixture laws never report `Pass`.
+//! An op that the gate judges along a turning chain (#1973,
+//! `fixture::turning_chain_at`) is `NotChecked`.
 //! Non-tool-to-fixture gate clauses (`CarriedFixture`, `IndexSwing`,
 //! `SwingStanding`) are outside this report and stay in their own post-gate
 //! clauses.
@@ -242,6 +244,12 @@ pub fn for_setup_with_threshold(
             operations.push(OpClearanceReport { key, name, tool: tool_name, checked: false, not_checked_reason: Some(reason), entries: Vec::new() });
             continue;
         };
+        // #1973: the gate judges this op along its turning chain, which the distances here do not read.
+        if let Some(reason) = gate::chain_not_checked(world, &e, &op, &cache.path, &name) {
+            not_checked.push(ClearanceNotChecked { setup: target.clone(), op_key: Some(key.clone()), reason: reason.clone() });
+            operations.push(OpClearanceReport { key, name, tool: tool_name, checked: false, not_checked_reason: Some(reason), entries: Vec::new() });
+            continue;
+        }
         let stored = tool.geom();
         let neck = crate::tool_cutter::neck_of(world, &tool_entity, &tool);
         let (tool, body) = match crate::tool_body::judged(world, &tool_entity, tool) {
