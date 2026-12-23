@@ -5,7 +5,7 @@
 //! Provenance: our own axial engagement check on a 0.5 mm Z-buffer grid;
 //! no vendor material consulted.
 //!
-//! Gate map: covers camcraft_motion::machining2d (contour_entry, contour, contour_avoid_emit, contour_bore, contour_step, entry_warn).
+//! Gate map: covers camcraft_motion::entry_arc, camcraft_motion::machining2d (contour_entry, contour_entry_arc, contour, contour_avoid_emit, contour_bore, contour_step, entry_warn).
 
 use camcraft_motion::approach::{Approach, CENTER_CUT_REFUSAL};
 use camcraft_motion::cl::{MoveKind, Toolpath};
@@ -183,13 +183,56 @@ fn avoid_contour_with_plunge_entry_and_arc_transition_stays_within_stepdown() {
 #[test]
 fn inside_plunge_entry_with_arc_transition_never_cuts_deeper_than_one_stepdown() {
     let bore = square(0.0, 0.0, 100.0, 100.0);
-    for entry in [Entry3D::Plunge, Entry3D::Ramp, Entry3D::Helix] {
-        for level in [Link::Clearance, Link::Retract] {
-            let mut p = contour_params(entry, level, Some(Entry3D::Arc));
-            p.side = Side::Inside;
-            p.lead = Lead::Arc { radius: 3.0 };
-            let t = contour(&bore, &p).expect("inside contour");
-            assert_within_stepdown(&format!("inside {entry:?} {level:?}"), &t, &p);
+    for entry in [Entry3D::Plunge, Entry3D::Ramp, Entry3D::Helix, Entry3D::Arc] {
+        for level in [Link::Clearance, Link::Retract, Link::Auto] {
+            for stepdown in [2.0, 3.0, 4.0, 5.0] {
+                for arc_sweep in [0.0, 30.0, 60.0] {
+                    for arc_radius in [0.0, 3.0, 10.0] {
+                        for plunge_height in [0.0, 2.0] {
+                            let mut p = contour_params(entry, level, Some(Entry3D::Arc));
+                            p.side = Side::Inside;
+                            p.lead = Lead::Arc { radius: 3.0 };
+                            p.stepdown = stepdown;
+                            p.bottom_z = 21.5;
+                            p.links.approach.arc_sweep = arc_sweep;
+                            p.links.approach.arc_radius = arc_radius;
+                            p.links.approach.plunge_height = plunge_height;
+                            let t = contour(&bore, &p).expect("inside contour");
+                            assert_within_stepdown(
+                                &format!("inside {entry:?} {level:?} sd={stepdown} sw={arc_sweep} ar={arc_radius} ph={plunge_height}"),
+                                &t,
+                                &p,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn outside_arc_transition_sweep_and_stepdown_matrix_stays_within_stepdown() {
+    let part = square(0.0, 0.0, 60.0, 60.0);
+    for entry in [Entry3D::Plunge, Entry3D::Ramp, Entry3D::Helix, Entry3D::Arc] {
+        for level in [Link::Clearance, Link::Retract, Link::Auto] {
+            for stepdown in [2.0, 4.0, 5.0] {
+                for arc_sweep in [0.0, 30.0, 60.0] {
+                    for arc_radius in [0.0, 3.0, 10.0] {
+                        let mut p = contour_params(entry, level, Some(Entry3D::Arc));
+                        p.stepdown = stepdown;
+                        p.bottom_z = 21.5;
+                        p.links.approach.arc_sweep = arc_sweep;
+                        p.links.approach.arc_radius = arc_radius;
+                        let t = contour(&part, &p).expect("outside contour");
+                        assert_within_stepdown(
+                            &format!("outside {entry:?} {level:?} sd={stepdown} sw={arc_sweep} ar={arc_radius}"),
+                            &t,
+                            &p,
+                        );
+                    }
+                }
+            }
         }
     }
 }

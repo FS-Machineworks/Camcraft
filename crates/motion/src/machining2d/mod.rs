@@ -76,6 +76,7 @@ mod contour_comp_pick;
 mod contour_comp_room;
 mod contour_depth;
 mod contour_entry;
+mod contour_entry_arc;
 mod contour_link;
 mod contour_limit;
 mod contour_tab_hop;

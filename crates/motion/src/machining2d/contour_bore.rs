@@ -20,7 +20,7 @@ use crate::links::helix_turns;
 
 use super::arc_cross::seg_crosses_prior;
 use super::arcs::{ARC_FIT_TOL, Seg};
-use super::contour_entry::{Engage, bore_arc_entry, flatten};
+use super::contour_entry::{Engage, OpenedArc, bore_arc_entry, flatten, seg_dist};
 use super::contour_wall_ramp::zig_segs_onto;
 use super::descent::{Lvl, dive_link, feed_down, substituted_dive};
 use super::descent_dive::dive_point;
@@ -44,8 +44,8 @@ pub(super) struct BoreStep {
     /// Did an earlier descent of the same arm open this column down to
     /// `prev_z` (#2004)? Else the core stands at the top of the cut there.
     pub opened: bool,
-    /// #8267: standing stock top over an unopened `Arc` transition lane.
-    pub arc_top: Option<f64>,
+    /// #8267: ring level index for unopened `Arc` transition pre-stepping.
+    pub rzi: usize,
 }
 
 /// The bore side (`Side::Inside`, untabbed): the eroded region states
@@ -58,7 +58,7 @@ pub(super) fn bore_entry(
     s: &BoreStep,
     lead: &[Seg],
     walk: &[Seg],
-    arc_opened: &mut Option<(Point2, f64)>,
+    arc_opened: &mut Option<OpenedArc>,
 ) -> Option<Point2> {
     let Engage { p, center, cert, plan, m, .. } = *eng;
     let a = &p.links.approach;
@@ -203,15 +203,19 @@ pub(super) fn bore_entry(
             // certified by the ramp's chord law (see `entry_arc`).
             let first = lead.first().or(walk.first());
             let err = std::cell::Cell::new("the arc entry does not fit");
+            let next_open = std::cell::Cell::new(None);
             let go = |b: &mut PathBuilder, _: Point2, zf: f64| {
-                bore_arc_entry(b, p, center, e2, z, prev_z, tz, zf, mat_top, s.first, s.arc_top, first)
-                    .map(|start| (start, None))
+                bore_arc_entry(b, p, center, *arc_opened, e2, z, prev_z, tz, zf, mat_top, s.first, s.rzi, first)
+                    .map(|opened| {
+                        next_open.set(Some(opened));
+                        (opened.start, None)
+                    })
                     .map_err(|e| err.set(e))
                     .ok()
             };
             match lifted(b, from, &go) {
                 Some(link) => {
-                    *arc_opened = Some((e2, z));
+                    *arc_opened = next_open.get();
                     link
                 }
                 None => sub(b, err.get()),
@@ -361,14 +365,6 @@ fn column_top(done: &[Move], path: &[Point2], d: Point2, prev_z: f64, top: f64) 
 
 fn dist(a: Point2, b: Point2) -> f64 {
     (a.x - b.x).hypot(a.y - b.y)
-}
-
-/// The distance from `q` to the segment `a -> b`.
-fn seg_dist(a: Point2, b: Point2, q: Point2) -> f64 {
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 && l2.is_finite() { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
-    dist(Point2::new(a.x + dx * t, a.y + dy * t), q)
 }
 
 /// The level ramp's angle (degrees): the links' own where it is a real

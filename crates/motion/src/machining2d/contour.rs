@@ -11,7 +11,7 @@ use crate::links::{Link, LinkTally};
 
 use super::arcs::push_segs;
 use super::contour_depth::Ladder;
-use super::contour_entry::{Engage, bore_arc_top, crosses, flatten, say, seam_leads, wall_arc_to, wall_arc_top};
+use super::contour_entry::{Engage, OpenedArc, crosses, flatten, say, seam_leads, wall_arc_to, wall_arc_top};
 use super::contour_comp::{self, SpanCtx};
 use super::contour_link::{plan_links, push_stay, ring_entry, ring_link, wall_arc_hop};
 use super::contour_peck::uncut_floor;
@@ -124,7 +124,7 @@ pub(super) fn emit_band(
     // The last ring's leads: a keep-down link proves itself against them
     // and the next ring's, cut paths too (#1555: climb's leads cross it).
     let mut last_leads: Vec<Vec<Point2>> = Vec::new();
-    let mut last_arc: Vec<Option<(Point2, f64)>> = vec![None; band.loops.len()];
+    let mut last_arc: Vec<Option<OpenedArc>> = vec![None; band.loops.len()];
     let is_tabbed = |z: f64| p.tab_count > 0 && z < p.bottom_z + p.tab_height;
     // #2480 / #2561 / #2562: each ring's tab windows, fitted once (tab_bridge), held against every
     // other cut of its tabbed levels (tab_clear) and kept off the tabs of the bands below (tab_band).
@@ -305,8 +305,7 @@ pub(super) fn emit_band(
                 // when the descent one level up was the same arm.
                 let arm = ring_in.as_ref().map_or(arm, |r| r.arm);
                 let opened = super::contour_step::column_opened(rzi, arm, p.entry);
-                let arc_top = bore_arc_top(p, last_arc[li], e2, prev_z, first_entry, rzi, arm);
-                let step = Step { arm, e2, z, prev_z, first: first_entry, opened, inside, tabbed, lead_top, uncut: uncut_floor(p, rz, rzi), arc_top, traverse: ring_in.as_ref().map(|r| r.plane) };
+                let step = Step { arm, e2, z, prev_z, first: first_entry, opened, inside, tabbed, lead_top, uncut: uncut_floor(p, rz, rzi), rzi, traverse: ring_in.as_ref().map(|r| r.plane) };
                 if let Some(d) = engage_level(b, &eng, &step, &lead, &walk, said, &mut last_arc[li]) {
                     if dives.0.to_bits() != z.to_bits() {
                         dives = (z, Vec::new());

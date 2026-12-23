@@ -293,7 +293,7 @@ pub(super) fn push_open_piece(
                 lead_top,
                 // A piece's first entry is the path's first engagement, from clearance.
                 uncut: None,
-                arc_top: None,
+                rzi: 0,
                 traverse: None,
             };
             if let Some(d) = engage_level(b, &eng, &step, &lead, &walk, &mut sink.said, &mut None) {

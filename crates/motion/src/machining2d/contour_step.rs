@@ -19,7 +19,7 @@ use super::arcs::Seg;
 use crate::approach::CENTER_CUT_REFUSAL;
 
 use super::contour_bore::{BoreStep, bore_entry};
-use super::contour_entry::Engage;
+use super::contour_entry::{Engage, OpenedArc};
 use super::contour_params::Lead;
 use super::contour_peck;
 use super::contour_wall_ramp::wall_ramp;
@@ -55,9 +55,8 @@ pub(super) struct Step {
     /// ring's first (`contour_peck::uncut_floor`); the dive pecks where it
     /// would go more than one stepdown below the floor under the disc.
     pub uncut: Option<f64>,
-    /// #8267: when an Arc level transition meets an unopened arc lane on
-    /// the bore side, the standing stock top above `prev_z`.
-    pub arc_top: Option<f64>,
+    /// #8267: ring level index for unopened `Arc` transition pre-stepping.
+    pub rzi: usize,
 }
 
 /// [`Step::opened`] for the descent of level `rzi` by `arm` (#2004): an
@@ -98,7 +97,7 @@ pub(super) fn engage_level(
     lead: &[Seg],
     walk: &[Seg],
     said: &mut Said,
-    arc_opened: &mut Option<(Point2, f64)>,
+    arc_opened: &mut Option<OpenedArc>,
 ) -> Option<Point2> {
     let p = eng.p;
     // The level link's plane. Keep down reaches here only where the
@@ -146,7 +145,7 @@ pub(super) fn engage_level(
         // never dwells on the finished wall. A transition's helix pitch
         // rides along; the first entry keeps the entry's own law.
         let pitch = if s.first { 0.0 } else { p.links.helix_pitch };
-        let bs = BoreStep { arm: s.arm, pitch, e2, z, prev_z: s.prev_z, tz, first: s.first, opened: s.opened, arc_top: s.arc_top };
+        let bs = BoreStep { arm: s.arm, pitch, e2, z, prev_z: s.prev_z, tz, first: s.first, opened: s.opened, rzi: s.rzi };
         bore_entry(b, eng, &bs, lead, walk, arc_opened)
     } else {
         // The wall side (explicit Outside, and every direct Auto): the
