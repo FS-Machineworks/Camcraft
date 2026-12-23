@@ -103,3 +103,21 @@ inputs.
 stock-model proof can replace `cut_above` without changing its callers;
 once `dive_point` reads the stock, a lifted ring could take the asked
 entry again.
+
+**Saved paths (the #3704 law).** The fix moves the path on unchanged
+inputs, so `stamp_8368` makes each cache that it can change read Stale
+once, whether it was made before or after #8284. The scope is read from
+the code that moved: `cut_above` and `lifted_dive` run only under the pass
+link Keep down; `opened_dive` runs only on the bore side, which a 2D
+Contour takes where its side is Inside, where Auto resolves to Inside (a
+model pick's fill ratio, a sketch chain's nesting) or where a chain row
+sets Inside. So the salt is written for a 2D Contour with pass link Keep
+down, a side other than Outside, or a chain row set to Inside. An Outside
+contour without those keeps its stamp, as does every other kind. A
+head-vs-main sweep of the motion generator (129,600 cases, every
+transition) found every case whose moves changed inside that scope.
+- Dropped: a salt on every 2D Contour (simple, but it stales Outside
+  contours that cannot change).
+- Dropped: resolve Auto, or count the levels, in the stamp. Both need the
+  model and the stock heights, and a wrong reading would leave a changed
+  path at `Ok`. Over-stamping is the safe error.
