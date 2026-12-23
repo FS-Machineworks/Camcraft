@@ -13,8 +13,10 @@
 //! outside the kernel: one call is one level.
 
 mod carry;
+mod entry;
 
 pub use carry::ContourRefusal;
+pub use entry::{ContourEntry, RECIPE_CONTOUR_ENTRY_OFF_LEAD, RECIPE_CONTOUR_ENTRY_UNCLEARED};
 
 use carry::Carry;
 
@@ -74,6 +76,9 @@ pub struct ContourRecipe<'a> {
     pub tol: f64,
     pub cleared: ContourCleared<'a>,
     pub leads: ContourLeads,
+    /// The entry of the first lap (#8183): none plunges in cleared
+    /// material, as the finish stage names the place.
+    pub entry: Option<ContourEntry<'a>>,
 }
 
 /// The arcs of one contour lap: its lead in, the lap and its lead out.
@@ -96,6 +101,8 @@ pub struct ContourPlan {
     pub finish: Finish,
     /// The arcs of each lap, in the order of the laps.
     pub arcs: Vec<ContourArcs>,
+    /// The entry of the first lap, when the recipe asked one (#8183).
+    pub entry: Option<crate::entry::Entry>,
 }
 
 /// One fit a run can take: `fit_round` for a round run, `fit_lap` for a lap.
@@ -136,6 +143,10 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
     let mut c = Carry::default();
     let c_in = rc.cleared;
     let fin = c.take(Stage::Finish, finish(&laps, c_in.swept, c_in.cuts, c_in.places, &input)?)?;
+    let entry = match rc.entry {
+        Some(e) => entry::plan(&mut c, rc, &fin.laps, e)?,
+        None => None,
+    };
     let flat = |pts: &[Point2]| pts.iter().map(|q| (*q, 0.0)).collect::<Vec<_>>();
     let mut arcs = Vec::with_capacity(fin.laps.len());
     for (k, lap) in fin.laps.iter().enumerate() {
@@ -151,5 +162,5 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
         let lead_out = fit_run(&mut c, lap.lead_out(), "the lead out", k, fit_round)?;
         arcs.push(ContourArcs { lead_in, lap: lap_parts, lead_out });
     }
-    c.close(ContourPlan { finish: fin, arcs })
+    c.close(ContourPlan { finish: fin, arcs, entry })
 }

@@ -209,9 +209,7 @@ fn each_option_that_v2_does_not_honour_is_refused_by_name() {
         (ContourParams { climb: false, ..base.clone() }, "conventional"),
         (ContourParams { stock_to_leave: 0.1, ..base.clone() }, "stock to leave"),
         (ContourParams { tab_count: 2, ..base.clone() }, "tabs"),
-        (ContourParams { entry: Entry3D::Ramp, ..base.clone() }, "a ramp entry"),
-        (ContourParams { entry: Entry3D::Helix, ..base.clone() }, "a helix entry"),
-        (ContourParams { entry: Entry3D::Arc, ..base.clone() }, "an arc entry"),
+        (ContourParams { entry: Entry3D::Arc, ..base.clone() }, "an arc entry yet: no kernel stage proves an arc ramp"),
         (ContourParams { blend_turns: true, ..base.clone() }, "blends"),
         (
             ContourParams {
@@ -237,9 +235,7 @@ fn each_option_that_v2_does_not_honour_is_refused_by_name() {
         // line along a round wall leaves it.
         (ContourParams { lead: Lead::None, ..base.clone() }, "cannot enter by no lead"),
         (ContourParams { lead: Lead::Linear { length: 3.0 }, ..base.clone() }, "no straight lead of the length asked"),
-        (links(Links { transition: Some(Entry3D::Helix), ..Links::PLANAR }), "a helix level transition"),
-        (links(Links { transition: Some(Entry3D::Ramp), ..Links::PLANAR }), "a ramp level transition"),
-        (links(Links { transition: Some(Entry3D::Arc), ..Links::PLANAR }), "an arc level transition"),
+        (links(Links { transition: Some(Entry3D::Arc), ..Links::PLANAR }), "an arc level transition yet: no kernel stage proves"),
         (approach(Approach { compensation: crate::approach::Compensation::Control, ..Approach::DEFAULT }), "needs a straight lead-in"),
         (approach(Approach { overlap: 1.0, ..Approach::DEFAULT }), "approach setting overlap"),
         (approach(Approach { lead_out: Some(Lead::Linear { length: 2.0 }), ..Approach::DEFAULT }), "approach setting lead-out shape"),
@@ -311,13 +307,13 @@ fn a_compensated_lap_without_a_proved_straight_lead_is_refused_by_name() {
 }
 
 /// `params()` with two levels and the level link `level`.
-fn two_levels(level: Link, max_stay_down: f64) -> ContourParams {
+pub(super) fn two_levels(level: Link, max_stay_down: f64) -> ContourParams {
     ContourParams { stepdown: 2.5, links: Links { level, max_stay_down, ..Links::PLANAR }, ..params() }
 }
 
 /// The moves between the last cut of the first level and the first cut of
 /// the second.
-fn between_levels(path: &Toolpath) -> Vec<Move> {
+pub(super) fn between_levels(path: &Toolpath) -> Vec<Move> {
     let cuts = |m: &&Move| m.kind == MoveKind::Feed && m.from.z == m.to.z;
     let last_up = path.moves.iter().rposition(|m| cuts(&m) && (m.to.z + 2.5).abs() < 1e-9).expect("a cut at Z-2.5");
     let next = path.moves.iter().position(|m| cuts(&m) && (m.to.z + 5.0).abs() < 1e-9).expect("a cut at Z-5");
