@@ -128,6 +128,11 @@ impl Region {
         Ok(Self::from_paths(union_subjects_64(&to_paths(loops)?, FillRule::NonZero)))
     }
 
+    /// The area (mm^2) where such loops wind inside out, below zero.
+    pub(crate) fn inside_out_area(loops: &[Loop]) -> Result<f64, GeoError> {
+        Ok(Self::from_paths(union_subjects_64(&to_paths(loops)?, FillRule::Negative)).area().abs())
+    }
+
     /// Region from loops that are all material - a pure union, with no
     /// nesting-parity hole reading. This is the entry for forbidden-center
     /// scans (`finishing3d`'s waterline): the contributions of the facets

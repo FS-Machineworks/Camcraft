@@ -14,10 +14,10 @@
 //! Prime Directive: this never decides that a mesh is sound. The caller
 //! gives it one body of `closed_solids`, and only after the position key
 //! refused that body. Each edge that crosses the plane must then have one
-//! chord that ends on it and one that starts there, and the region must have
-//! the area that the facets' winding gives. A shell that overlaps itself does
-//! not, unless an inside-out part of it makes up for the overlap exactly; the
-//! region then holds both as material, as the way by position reads them.
+//! chord that ends on it and one that starts there, and the outlines must
+//! wind once about the material and not at all about the rest: no part may be
+//! inside out, and the region must have the area that the winding gives. A
+//! shell that overlaps itself fails one of the two.
 //! The weld says only which facets share an edge. The points come from each
 //! facet's own corners, and a weld that takes a corner over the plane, or
 //! ends that stand apart by more than the weld, are no proof. Anything that
@@ -104,13 +104,21 @@ pub(super) fn section_by_edge(body: &[Triangle], z: f64) -> Option<Region> {
             length += (q.x - p.x).hypot(q.y - p.y);
         }
         // A ring of fewer than three distinct points encloses nothing. Its
-        // area is in the sum, so the check below holds this to that case.
+        // area is in the sum, so the checks below hold this to that case.
         if let Ok(l) = Loop::new(ring) {
             loops.push(l);
         }
     }
+    // `area` is the sum of winding number times area. With no part under
+    // zero, each part counts at least once, so the sum is the region's area
+    // only where each part counts exactly once. Without the first check, an
+    // inside-out part could make up for an overlap.
+    let slack = length * OUTLINE_SHIFT;
+    if Region::inside_out_area(&loops).ok()? > slack {
+        return None;
+    }
     let region = Region::from_wound(&loops).ok()?;
-    ((region.area() - area).abs() <= length * OUTLINE_SHIFT).then_some(region)
+    ((region.area() - area).abs() <= slack).then_some(region)
 }
 
 #[cfg(test)]

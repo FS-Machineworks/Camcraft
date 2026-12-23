@@ -149,6 +149,24 @@ fn a_near_contact_in_a_shell_that_overlaps_itself_is_still_refused() {
     }
 }
 
+/// The same with an inside-out part that makes up for the overlap in a sum
+/// of signed areas. The feet at X11.8..16.2 and X13.8..18.2 overlap by 2.4 mm,
+/// which counts once too often. The grid runs back from X30 to X28.8 under
+/// a third block, so its foot counts as -1.2 mm where the union has +1.2.
+#[test]
+fn an_inside_out_part_does_not_make_up_for_an_overlap() {
+    let xs = [
+        0.0, 4.9, 5.1, 10.0, 11.8, 12.0, 16.0, 16.2, 13.8, 14.0, 18.0, 18.2, 30.0, 29.9, 29.0, 28.8, 40.0,
+    ];
+    let f = relief(&xs, &GRID, |j, i| match i {
+        0..=2 => corner_to_corner(j, i),
+        5 | 6 | 9 | 10 | 13 | 14 => true,
+        _ => false,
+    });
+    let r = material_above(&f, LOW);
+    assert!(non_manifold(r.clone()), "{:?}", r.map(|r| r.area()));
+}
+
 /// The relief `f` with one facet cut out and its three edges drawn to
 /// `tip` instead (straight, or by way of a prism up to `by`), the new
 /// facets first in the list.
