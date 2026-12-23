@@ -39,6 +39,7 @@
 use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 
+pub use self::kept::judgements;
 pub use self::seen::Hang;
 use self::seen::{seen_word, unless_seen};
 use crate::accessory::Accessory;
@@ -53,6 +54,8 @@ use crate::{fixture, model, setup};
 mod carriers;
 #[path = "seat_check_judged.rs"]
 mod judged;
+#[path = "seat_check_kept.rs"]
+mod kept;
 #[path = "seat_check_other.rs"]
 mod other;
 #[path = "seat_check_seen.rs"]
@@ -247,16 +250,11 @@ fn is_plain(d: &FixtureDef) -> bool {
 
 /// Every fixture that does not stand at the machined stock of its setup, or
 /// whose seat is not judged. It can run the program simulation: once for
-/// each change of the document, never on a frame.
+/// each change of the document, never on a frame. The answer is kept, for the
+/// gate, the warnings, the Issues and MCP ([`judgements`]).
 #[must_use]
 pub fn findings(world: &World) -> Vec<Finding> {
-    let mut out = Vec::new();
-    for name in setup::names(world) {
-        if let Some((_, from)) = held_stock::taken(world, Some(&name)) {
-            of_setup(world, name, from, &mut out);
-        }
-    }
-    out
+    kept::findings(world)
 }
 
 fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
