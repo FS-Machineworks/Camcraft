@@ -20,7 +20,8 @@ const START: Point2 = Point2 { x: 60.0, y: 0.0 };
 /// on the outer chain of the profile that starts in the middle of its lower
 /// side. `copied`: the stock is a copy of the part, which turns with it.
 fn cut(corner: f64, copied: bool) -> (World, History) {
-    let (_dir, world, mut h) = sheet_world("profile-stays");
+    // One folder for each test: they run at the same time in one process.
+    let (_dir, world, mut h) = sheet_world(&format!("profile-stays-{:?}", std::thread::current().id()));
     let (lo, hi) = (Point3::new(corner, corner, 0.0), Point3::new(corner + 20.0, corner + 20.0, 10.0));
     h.execute(&world, ImportModel::from_mesh("part", cube(lo, hi)));
     if copied {
@@ -87,9 +88,9 @@ fn a_turn_of_the_part_leaves_the_start_point_on_its_profile() {
             let cut = plunge(&world, &mut h);
             same(on_profile(&world, cut), first, &format!("{what}: the first cut"));
         }
-        // The alignment turns no profile, so the file states nothing and no review waits.
+        // The file states that the places followed, so no review waits.
         let text = project::save_text(&world).expect("save");
-        assert!(!text.contains("places_follow"), "{what}");
+        assert!(text.contains("places_follow"), "{what}");
         let again = new_world();
         project::open(&again, &text).expect("load");
         assert_eq!(operation::post_hold(&again, &model::find_by_name(&again, "Cut").expect("Cut")).review, 0, "{what}");
@@ -153,4 +154,34 @@ fn a_move_that_leaves_the_profile_no_face_is_refused_by_name() {
     }
     run(&world, &mut h, EditOperationParams::new(&world, "Cut", op.params), "clear the start point");
     run(&world, &mut h, MoveModel::new(&world, "part", tipped), "nothing is left to follow");
+}
+
+/// An older version turned the part, moved the stock with it, and left the
+/// start point behind. Its file does not say so: one review waits, and the
+/// program is not posted before it.
+#[test]
+fn an_older_turned_project_on_a_profile_waits_for_one_review() {
+    let (world, mut h) = cut(10.0, false);
+    run(&world, &mut h, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]), "turn");
+    let mut op = stored(&world);
+    if let OpParams::Contour { picks, .. } = &mut op.params {
+        picks.start = vec![PathPick::xy(START)];
+    }
+    run(&world, &mut h, EditOperationParams::new(&world, "Cut", op.params), "the place that an older version leaves");
+    plunge(&world, &mut h);
+    assert!((on_profile(&world, START).x - START.x).abs() > 1.0, "the stock moved, so the old place is off");
+    let mut file: serde_json::Value = serde_json::from_str(&project::save_text(&world).expect("save")).expect("json");
+    assert_eq!(drop_key(&mut file, "places_follow"), 1, "one operation states it");
+    let again = new_world();
+    project::open(&again, &file.to_string()).expect("load");
+    assert_eq!(operation::post_hold(&again, &model::find_by_name(&again, "Cut").expect("Cut")).review, 1);
+}
+
+/// Takes `key` out of each object of `v`; the number of times it was there.
+fn drop_key(v: &mut serde_json::Value, key: &str) -> usize {
+    match v {
+        serde_json::Value::Object(m) => usize::from(m.remove(key).is_some()) + m.values_mut().map(|v| drop_key(v, key)).sum::<usize>(),
+        serde_json::Value::Array(a) => a.iter_mut().map(|v| drop_key(v, key)).sum(),
+        _ => 0,
+    }
 }
