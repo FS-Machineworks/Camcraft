@@ -64,7 +64,9 @@ fn a_trochoidal_step_that_leaves_cusps_is_refused_and_does_not_post() {
     for step in [10.0, 16.0] {
         let (world, mut h) = job(MILL, 10.0, SrcRef::Stock, slot(step, 180.0));
         let why = refusal(&world);
-        assert!(why.contains(&format!("forward step {step:.3} mm leaves bands")) && why.contains("(at most 5."), "{why}");
+        // The refusal names the cusp law; the magnitude of the named step
+        // is pinned by the motion reach tests on their own spans.
+        assert!(why.contains(&format!("forward step {step:.3} mm leaves bands the tool cannot reach (the cusp law holds at steps of at most")), "{why}");
         holds_the_post(&world, &format!("{step}"));
         regenerates(&world, &mut h, slot(5.0, 180.0));
     }

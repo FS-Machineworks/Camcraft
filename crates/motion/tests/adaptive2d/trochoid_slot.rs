@@ -383,13 +383,22 @@ fn trochoid_refuses_a_step_that_leaves_full_height_cusps_on_the_walls() {
         let p = TrochoidParams { step, max_engagement: limit, bottom_z: -3.0, ..params() };
         plan_trochoidal_slot(&line(), &p)
     };
-    for step in [8.0, 10.0, 16.0, 25.0] {
+    // Steps 8 and 10 leave cusps over the permitted height on the far
+    // wall; steps 16 and 25 leave wall points no tool round reaches at
+    // all, and the refusal names the full-height material there. The
+    // named step belongs to the cusp law (span 40: the boundary is
+    // 40/7, so the text reads "at most 5.714 mm").
+    for (step, full) in [(8.0, false), (10.0, false), (16.0, true), (25.0, true)] {
         let why = match at(step, 180.0) {
             Err(e) => e.to_string(),
             Ok(pl) => panic!("{step}: planned at {}", pl.step),
         };
-        assert!(why.contains(&format!("forward step {step:.3} mm leaves bands the tool cannot reach (at most 5.")), "{why}");
-        assert!(why.contains("over the 0.590 mm permitted"), "{why}");
+        assert!(why.contains(&format!("forward step {step:.3} mm leaves bands the tool cannot reach (the cusp law holds at steps of at most 5.")), "{why}");
+        if full {
+            assert!(why.contains("full-height material would stand"), "{why}");
+        } else {
+            assert!(why.contains("over the 0.670 mm permitted"), "{why}");
+        }
     }
     // One tool radius: legal, and its cusps are named. The stock reads no
     // cusp higher than the permitted one, and it reads that they stand.
