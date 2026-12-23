@@ -43,3 +43,5 @@ again under v1 carries no V2 note and is not held at the post),
 `a_saved_v1_contour_stays_current_under_v1_and_reads_stale_under_v2`, and
 `a_drill_stays_current_through_both_changes`. The first two were red on
 main.
+
+**With the post hold of main (#8193), after the merge.** A saved V2 path read under v1 is stale now, so the post refused it as "inputs moved since generation" before the V2 hold line could speak. The post now names a stale V2 path with its hold line ("the path is experimental ... turn DEBUGGING V2 PATHS off and generate again"); a current V2 path is held as before, and the walk that the simulation shares still reads a current V2 path. The CLI `process` generates what is stale: under v1 it generates the saved V2 path again and posts that v1 path, never the V2 one. The test of that route says so (`the_cli_generates_a_saved_v2_path_again_under_v1_and_posts_no_v2_path`); before the merge it expected a refusal. Dropped: refusing a stale V2 path in `process` instead of generating it again - the stale rule exists to make the user's path match the planner in force, and generating under v1 does that.
