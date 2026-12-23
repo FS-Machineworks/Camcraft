@@ -310,6 +310,7 @@ fn every_crate_and_target_with_ignored_tests_is_selected_by_an_automatic_lane() 
 
     assert!(rooted_checked > 0, "expected rooted camcraft-app files_* heavy steps to be verified (#7749)");
     for want in [
+        "pathkernel heavy: lib",
         "post heavy: script_probe",
         "sim heavy: fixture_laws",
         "sim heavy: gouge_laws",

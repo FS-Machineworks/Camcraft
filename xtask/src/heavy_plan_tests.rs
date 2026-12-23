@@ -103,8 +103,11 @@ fn a_kernel_or_workspace_change_reaches_every_heavy_lane() {
     // Geometry reaches its own lanes and its dependents, but not kernel.
     assert_eq!(
         built(&heavy_plan(&["crates/geometry/src/lib.rs"])),
-        ["camcraft-geometry", "camcraft-post", "camcraft-sim", "camcraft-motion", "camcraft-app"]
+        ["camcraft-geometry", "camcraft-pathkernel", "camcraft-post", "camcraft-sim", "camcraft-motion", "camcraft-app"]
     );
+    let pathkernel = heavy_plan(&["crates/pathkernel/src/lib.rs"]);
+    assert_eq!(built(&pathkernel), ["camcraft-pathkernel", "camcraft-motion", "camcraft-app"]);
+    assert!(names(&pathkernel).contains(&"pathkernel heavy: lib"), "{:?}", names(&pathkernel));
 }
 
 #[test]
