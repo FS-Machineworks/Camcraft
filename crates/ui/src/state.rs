@@ -1872,7 +1872,7 @@ impl State {
         };
         let label = model::operation_label(&self.world, name, &entity);
         self.operation_clipboard = Some(OperationClipboard {
-            label: label.clone(), operation,
+            places: camcraft_app::commands::turn_places::Places::copy(&self.world, &operation), label: label.clone(), operation,
             needs_review: model::operation_meta_of(&self.world, &entity).needs_review,
         });
         *self.status = format!("copied operation {label}");

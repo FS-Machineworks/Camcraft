@@ -1,0 +1,26 @@
+## #8412 - The places of an operation follow the part when it turns
+
+**Decided.** A turn, a flip, a move of the part, a move of the operation to another setup, and a paste after a turn carry the places that the operation stores in the setup frame, in the same undo step. What cannot follow safely is refused by name.
+
+| Stored place | What occurs |
+|---|---|
+| Holes of a Drill, Bore or Thread | Each hole that recognition finds at its place moves with the part. The order and the chosen subset stay. When one hole cannot follow (a sideways turn, a blind hole or a counterbore after a flip, a place that is on no hole), the operation is refused at generation and at the post until the holes are picked again |
+| Start point, exit point, tab of a contour, slot ends, centre of a Circular | Move with the part. A point with no height refuses a sideways turn |
+| Action point of a Plasma, Laser or Waterjet Profile | Moves with a turn in the plane. A flip is refused, because the stretch would lie on the other side of the point |
+| Probe target, electrode position, typed entry hole, sheet tabs at a position, corner reliefs of one corner, ends of a followed edge, wire tabs and matching points | The turn is refused until the user clears them |
+| Tilted plane | Stays for a turn: each turned setup already refuses a tilted operation |
+
+**Older projects.** A file does not say how the part lay when a place was given. A list can also name a different hole of the same size after a turn: on a symmetric part, each old place is on a hole, and a check against the model finds nothing. So a save now states `places_follow` for each operation of a turned setup that stores places. An operation without it waits for one review before the post. An older version drops the key at its next save, so a turn that is made there is found again. A part that lies as modelled adds no key and asks nothing.
+
+**Why.** The Drill kept its old places after a turn, generated with no warning, and posted holes 37.5 mm outside the blank.
+
+**Dropped.**
+- To detect all the holes again after a turn: it also drills the holes that the user left out.
+- To ask for a review only where an old place misses the holes: it is silent on a symmetric part.
+- A new file version: the key does not change what an older version cuts, and a version step locks that version out.
+
+**Not covered.** A project where an older version moved the model itself (`MoveModel`), with no alignment in the setup: the file has no sign of it.
+
+**Source.** The core (`commands/turn_places.rs` and `turn_places/`) and most of its tests are the work of `qsmits`, from the branch that the issue names. This change adapts it to `main` and adds the action points, the key for older projects and the paste.
+
+**Cost to change later.** Small: one table of kinds in `carry_points`, and one key in the operation record.
