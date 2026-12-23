@@ -142,6 +142,12 @@ fn the_insert_and_the_shank_stand_up_from_the_nose_and_revolve() {
         // Standing, only on the tool's side.
         assert_eq!(run(&[], &[jaw(&f, 1.0, (29.0, 40.0), s)]), on(part), "fixed, tool's side, stations {s:?}");
         assert!(run(&[], &[jaw(&f, -1.0, (29.0, 40.0), s)]).is_empty(), "fixed, far side, stations {s:?}");
+        // Out to r 34.6 in the plane: struck from r 33 while it turns.
+        assert_eq!(run(&[jaw(&f, -1.0, (33.0, 40.0), s)], &[]), on(part), "turning, r 33, stations {s:?}");
+        // Standing 3 to 6 mm across the plane, inside half the 16 mm
+        // diameter: struck; 8.5 mm out: clear.
+        assert_eq!(run(&[], &[slab(&f, 1.0, (29.0, 40.0), s, (3.0, 6.0))]), on(part), "fixed across, stations {s:?}");
+        assert!(run(&[], &[slab(&f, 1.0, (29.0, 40.0), s, (8.5, 12.0))]).is_empty(), "fixed beyond across, stations {s:?}");
         // Beyond the insert's and the shank's reach (the band's box
         // corner, 8 mm across the plane, revolves to r 35.5).
         assert!(run(&[jaw(&f, -1.0, (36.0, 40.0), s)], &[]).is_empty(), "turning, r 36, stations {s:?}");
