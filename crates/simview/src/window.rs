@@ -87,7 +87,7 @@ impl Window {
             }
             State::Failed(why) => {
                 egui::CentralPanel::default().show(ui, |ui| {
-                    let colour = ui.visuals().error_fg_color;
+                    let colour = ink(ui.visuals(), Kind::Fail);
                     ui.label(RichText::new("ERROR - the program was not checked").heading().color(colour));
                     ui.label(&self.path);
                     ScrollArea::vertical().show(ui, |ui| ui.label(why.as_str()));
@@ -98,26 +98,35 @@ impl Window {
     }
 }
 
+/// The colour of a kind. egui's stock red, orange and weak grey read under
+/// 4.5:1 (WCAG 2.x) on its panels, so those are ours, for each theme.
 fn ink(visuals: &Visuals, kind: Kind) -> Color32 {
+    let pick = |dark, light| if visuals.dark_mode { dark } else { light };
     match kind {
-        Kind::Fail => visuals.error_fg_color,
-        Kind::NotJudged => visuals.warn_fg_color,
+        Kind::Fail => pick(Color32::from_rgb(0xFF, 0x50, 0x50), Color32::from_rgb(0xB0, 0, 0)),
+        Kind::NotJudged => pick(Color32::from_rgb(0xFF, 0x8F, 0), Color32::from_rgb(0x9A, 0x4A, 0)),
         Kind::Pass => visuals.text_color(),
-        Kind::Note => visuals.weak_text_color(),
+        Kind::Note => pick(Color32::from_gray(135), Color32::from_gray(100)),
     }
+}
+
+/// The colour of a text that steps back: a note, a line number, a hint.
+fn weak(visuals: &Visuals) -> Color32 {
+    ink(visuals, Kind::Note)
 }
 
 fn checked(ui: &mut Ui, path: &str, model: &mut Model, view: &mut View) {
     egui::Panel::top("sim-verdict").show(ui, |ui| {
-        let colour = match model.exit_code() {
-            EXIT_FAILED => ui.visuals().error_fg_color,
-            EXIT_NOT_JUDGED => ui.visuals().warn_fg_color,
-            _ => ui.visuals().text_color(),
+        let kind = match model.exit_code() {
+            EXIT_FAILED => Kind::Fail,
+            EXIT_NOT_JUDGED => Kind::NotJudged,
+            _ => Kind::Pass,
         };
+        let colour = ink(ui.visuals(), kind);
         ui.label(RichText::new(model.verdict()).heading().color(colour));
         ui.label(format!("{path} - {} FAIL, {} NOT JUDGED", model.fail_count(), model.not_judged_count()));
         for (check, n) in model.withheld() {
-            let colour = ui.visuals().error_fg_color;
+            let colour = ink(ui.visuals(), Kind::Fail);
             ui.label(RichText::new(format!("FAIL  {check}: {n} more findings are not listed, and their lines are not marked")).color(colour));
         }
     });

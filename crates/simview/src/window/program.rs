@@ -4,7 +4,7 @@
 
 use egui::{Align2, Id, Role, ScrollArea, Sense, TextStyle, Ui, WidgetInfo, pos2, vec2};
 
-use super::{View, cut, ink, on_row, scrolled};
+use super::{View, cut, ink, on_row, scrolled, weak};
 use crate::viewer::Model;
 
 /// The most characters shown of one line.
@@ -49,7 +49,7 @@ pub(super) fn show(ui: &mut Ui, model: &mut Model, view: &mut View) {
                 let colour = on_row(&visuals, selected, colour);
                 ui.painter().text(pos2(rect.left() + x, rect.top()), Align2::LEFT_TOP, text, font.clone(), colour);
             };
-            paint(0.0, &format!("{line:>digits$}"), visuals.weak_text_color());
+            paint(0.0, &format!("{line:>digits$}"), weak(&visuals));
             if let (Some(m), Some(kind)) = (mark, kind) {
                 paint(mark_x, kind, ink(&visuals, m.kind));
             }
