@@ -5,7 +5,7 @@
 //! here on a roughed round pocket against its wall.
 //! Provenance: our own tests, specced from the issue's "Done means".
 //!
-//! Gate map (#7754, #7774, #7785, #7777, #7779, #7781): covers app::operation (generate/v2,
+//! Gate map (#7754, #7774, #7785, #7777, #7779, #7781, #7776, #8193, #8182): covers app::operation (generate/v2,
 //! run_job, generate/v2/contour, planner_choice, post_hold, kept_rejudge),
 //! app::posting (posting_review), app::rest (ahead), app::stock_sim,
 //! app::stock_play.
@@ -18,7 +18,6 @@ use camcraft_app::model;
 use camcraft_app::operation::planner_choice::{DEBUG_V2_PATHS, planner_env_override, set_planner_choice};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::machining2d::{Lead, Side};
-use camcraft_app::machining3d::Entry3D;
 use camcraft_app::path_picks::PathPick;
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef};
 use camcraft_app::posting::{op_streams, verification_gate};
@@ -116,6 +115,15 @@ fn one_job_on_both_planners_gives_the_v1_path_and_the_v2_refusal() {
 #[path = "planner_compare_frames.rs"]
 mod frames;
 
+#[path = "planner_compare_square.rs"]
+mod square;
+#[path = "planner_compare_post_hold.rs"] mod post_hold;
+#[path = "planner_compare_stamp.rs"] mod stamp;
+#[path = "planner_compare_parity.rs"]
+mod parity;
+#[path = "planner_compare_leads.rs"] mod leads;
+#[path = "planner_compare_entry.rs"] mod entry;
+
 /// The radius of the round pocket (#7774), the facets of its wall, its floor.
 const POCKET_R: f64 = 15.0;
 const FACETS: usize = 128;
@@ -162,14 +170,14 @@ fn floor_pick(world: &World) -> SrcRef {
     SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(id) }])
 }
 
-/// The picked round pocket, and with `rough` a 2D Pocket of that tool that
-/// leaves 0.2 on its wall.
-fn pocket_job(rough: Option<&str>) -> (World, History) {
+/// The picked pocket of `block`, and with `rough` a 2D Pocket of that tool
+/// that leaves 0.2 on its wall.
+fn pocket_job(rough: Option<&str>, block: Mesh) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    h.execute(&world, ImportModel::from_mesh("part", pocket_block()));
+    h.execute(&world, ImportModel::from_mesh("part", block));
     let at = Location { pos: Point3::new(-20.0, -20.0, 0.0), ..Location::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 8.0 }, at).expect("stock"));
     let src = floor_pick(&world);
@@ -229,7 +237,7 @@ fn floor_cuts(path: &Toolpath) -> Vec<(f64, f64)> {
 #[test]
 fn v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let (world, mut h) = pocket_job(Some(TOOL));
+    let (world, mut h) = pocket_job(Some(TOOL), pocket_block());
     set_planner_choice(&world, true);
     h.execute(&world, GenerateOperation::new(&world, OP).expect("v2 generates"));
     let path = cached(&world).expect("path");
@@ -283,7 +291,7 @@ fn v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest() {
 #[test]
 fn v2_contour_of_a_pocket_that_nothing_roughed_is_refused_by_name() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let (world, _h) = pocket_job(None);
+    let (world, _h) = pocket_job(None, pocket_block());
     set_planner_choice(&world, true);
     let Err(e) = GenerateOperation::new(&world, OP) else { panic!("an uncleared wall is refused") };
     assert!(e.to_string().contains("V2 contour needs the wall roughed first"), "{e}");
@@ -295,7 +303,7 @@ fn v2_contour_of_a_pocket_roughed_only_by_a_smaller_end_mill_is_refused_by_name(
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
     // A 4 mm roughing pass, read with this 6 mm tool's radius, would show
     // more of the wall cleared than was cut: it is not read as cleared.
-    let (world, _h) = pocket_job(Some("EM-0400-2FL"));
+    let (world, _h) = pocket_job(Some("EM-0400-2FL"), pocket_block());
     set_planner_choice(&world, true);
     let Err(e) = GenerateOperation::new(&world, OP) else { panic!("a wall that only a smaller tool roughed is refused") };
     // The pass is not read at all: read with the larger radius, it would
@@ -305,23 +313,17 @@ fn v2_contour_of_a_pocket_roughed_only_by_a_smaller_end_mill_is_refused_by_name(
     assert!(cached(&world).is_none(), "a refusal leaves no toolpath");
 }
 
-/// #7777: each lead, entry, pick and blend option that V2 does not plan
-/// yet. On the roughed pocket the old planner plans it, and V2 refuses it
+/// #7777: each pick and blend option that V2 does not plan yet (#8183:
+/// the Ramp and the Helix entry plan, `planner_compare_entry.rs`). On the roughed pocket the old planner plans it, and V2 refuses it
 /// by name: never a path that drops the option.
 #[test]
-fn each_lead_entry_pick_and_blend_option_plans_on_v1_and_is_refused_by_name_on_v2() {
+fn each_entry_pick_and_blend_option_plans_on_v1_and_is_refused_by_name_on_v2() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let (world, _h) = pocket_job(Some(TOOL));
+    let (world, _h) = pocket_job(Some(TOOL), pocket_block());
     let e = model::find_by_name(&world, OP).expect("op");
     let base = model::operation_of(&world, &e).expect("operation");
     type Edit = fn(&mut OpParams);
-    let cases: [(Edit, &str); 8] = [
-        (|p| if let OpParams::Contour { lead, .. } = p { *lead = Lead::None }, "Arc lead only: no lead"),
-        (|p| if let OpParams::Contour { lead, .. } = p { *lead = Lead::Linear { length: 3.0 } }, "the Linear lead"),
-        (|p| if let OpParams::Contour { lead, .. } = p { *lead = Lead::Tangential { radius: 3.0 } }, "the Tangential lead"),
-        (|p| if let OpParams::Contour { lead, .. } = p { *lead = Lead::Perpendicular { length: 3.0 } }, "the Perpendicular lead"),
-        (|p| if let OpParams::Contour { entry, .. } = p { *entry = Entry3D::Ramp }, "a ramp entry"),
-        (|p| if let OpParams::Contour { entry, .. } = p { *entry = Entry3D::Helix }, "a helix entry"),
+    let cases: [(Edit, &str); 2] = [
         (|p| if let OpParams::Contour { blend_turns, .. } = p { *blend_turns = true }, "turning-point blends"),
         (
             |p| {
@@ -355,7 +357,7 @@ fn each_lead_entry_pick_and_blend_option_plans_on_v1_and_is_refused_by_name_on_v
 fn v2_contour_under_control_and_wear_programs_the_span_of_the_old_planner_form() {
     use camcraft_app::links::Compensation;
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let (world, _h) = pocket_job(Some(TOOL));
+    let (world, _h) = pocket_job(Some(TOOL), pocket_block());
     let e = model::find_by_name(&world, OP).expect("op");
     let base = model::operation_of(&world, &e).expect("operation");
     for c in [Compensation::Control, Compensation::Wear] {
