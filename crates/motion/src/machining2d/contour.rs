@@ -16,6 +16,7 @@ use super::contour_comp::{self, SpanCtx};
 use super::contour_link::{plan_links, push_stay, ring_entry, ring_link, wall_arc_hop};
 use super::contour_peck::uncut_floor;
 use super::contour_ring_link::ring_dive;
+use super::contour_stay_default::push_lead_out;
 use super::contour_step::{Said, Step, engage_level};
 use super::levels::{Cert, Motion};
 use super::ring::Ring;
@@ -230,15 +231,13 @@ pub(super) fn emit_band(
             // start stops this high and the lead descends along itself.
             let lead_top = if ap.lead_height > 0.0 && !lead.is_empty() { z + ap.lead_height } else { z };
             // Stayed down: the tool stands on the seam at the level
-            // above (its lead-out skipped); descend on the ring.
+            // above (back from its lead-out); descend on the ring.
             if let (Some(s), Some(&zp)) = (stay_in, rzi.checked_sub(1).and_then(|i| rz.get(i)))
                 && push_stay(b, s, &poly, &walk, zp, z, p, &legal, lead_notes)
             {
                 first_entry = false;
                 push_segs(b, &walk, z, p.feed);
-                if !stay_out {
-                    push_segs(b, &lead_off, z, p.feed);
-                }
+                push_lead_out(b, poly.last().copied(), &lead_off, z, p.feed, stay_out);
                 continue;
             }
             // The level change's motion: the entry on the path's first
@@ -330,8 +329,9 @@ pub(super) fn emit_band(
             let walk_at = b.moves_len();
             push_segs(b, &walk, z, p.feed);
             let out_at = b.moves_len();
-            if !stay_out {
-                push_segs(b, &lead_off, z, p.feed);
+            // The control's span ends on the lead-out: no way back in it (refused below).
+            if !stay_out || prog.is_none() {
+                push_lead_out(b, poly.last().copied(), &lead_off, z, p.feed, stay_out);
             }
             // The control's span (M13.11): the lead-in move that lands
             // on the wall engages, the lead-out move that leaves it
