@@ -256,7 +256,7 @@ fn post_per_op_with(
         let index = k + 1;
         let setups = [setup.clone().unwrap_or_default()];
         let id = super::document_program_id_for_op(world, index, &setups, Some(name))?;
-        let ext = engine::extension_of(&cps).map_err(|e| format!("post engine: {e}"))?;
+        let ext = engine::extension_of(&cps).map_err(|e| format!("post engine: {}", e.shown()))?;
         let ext = sanitise(&ext, "nc");
         // #2319: a missing or malformed default machine file refuses by name.
         let mount_machine = crate::machine::of_setup(world, setup.as_deref());
@@ -275,9 +275,9 @@ fn post_per_op_with(
             extra,
         )?;
         let out = engine::run_program_with(&cps, &mch, records, &options, &id)
-            .map_err(|e| format!("{name}: post engine: {e}"))?;
+            .map_err(|e| format!("{name}: post engine: {}", e.shown()))?;
         if out.swallowed > 0 {
-            return Err(crate::post_refusal_groups::block_swallowed(name, out.swallowed, &out.warnings).into());
+            return Err(crate::post_refusal_groups::block_swallowed(name, &out).into());
         }
         if !out.warnings.is_empty() {
             return Err(Refusal::by_warnings(name, &out, String::new()));
