@@ -6,8 +6,15 @@
    `ACTIVE_COMMENT`: a comment text that opens with `MSG`, `DEBUG`, `PRINT`,
    `LOGOPEN`, `LOGAPPEND`, `LOGCLOSE`, `LOG`, `PROBEOPEN`, `PROBECLOSE`,
    `ABORT`, `AXIS`, `PYRELOAD`, `PYRUN`, `PY` or `RPY`, in any case, with or
-   without spaces between the letters, and then a word end. It is the
-   linuxcnc list of #4152 plus `RPY`.
+   without spaces between the letters. It is the linuxcnc list of #4152
+   plus `RPY`. The prefix words `PY`, `RPY`, `LOGOPEN`, `LOGAPPEND` and
+   `PROBEOPEN` take no word end (so `PY` also covers `PYRUN`, `PYRELOAD` and
+   `PYIMPORT`, and `RPY0 90 0` or `PROBEOPENlog.txt` is disabled); the other
+   words keep it, so `LOGO`, `PRINTER` and `AXES` stay as typed. These are the
+   prefixes of #8096's start/end-line rule
+   (`^(PY|ABORT,|RPY|LOGOPEN|LOGAPPEND|PROBEOPEN)` after removing whitespace):
+   the two paths must agree, and under #4152's premise that the control ignores
+   spaces inside the keyword, `RPY0` is the same text as `RPY 0`.
 2. The nine posts of the issue (linuxcnc, tormach, tormach-lathe,
    tormach-plasma, grblhal, grbl, grbl-laser, fluidnc, mach3) keep their
    `note()` unchanged and set `var ACTIVE = ACTIVE_COMMENT;` in place of their
@@ -23,10 +30,15 @@ is one line for one line, so the over-limit `.cps` files do not grow.
 
 **Considered and dropped.**
 
-- **`PY` as a prefix of any word (no word end).** The issue's wording allows
-  it ("any word"), and it would also disable `PYRAMID`. Dropped: the existing
-  linuxcnc pin (`Python` posts as typed, #4152) and the plain-comment pin of
-  this PR keep `\b`; `py,`, `pyrun,` and `pyreload` are all caught by name.
+- **A word end after every word, `PY` included.** That was the first
+  revision of this PR. Dropped: #8096's start/end-line rule takes
+  `PY`, `RPY`, `LOGOPEN`, `LOGAPPEND` and `PROBEOPEN` as prefixes, so the
+  word end left `(RPY0 90 0)`, `(PYIMPORT x)` and `(PROBEOPENlog.txt)` armed
+  in a note while the start/end line refuses them, and the issue asks both
+  paths to apply one rule. Two pins flip from as-typed to disabled:
+  `Python` in `linuxcnc_post.rs` (#4152) and `RPYX` of this PR's first
+  revision. The cost is cosmetic: a note such as `PYRAMID POCKET` posts as
+  `(- PYRAMID POCKET)`.
 - **Changing each post's `note()` to call a PRELUDE function.** Dropped: the
   same rule with more lines changed; a user post copied from a shipped one
   keeps working either way.
