@@ -15,6 +15,7 @@ pub(crate) fn process_script(
     out: Option<&Path>,
     cps: Option<&str>,
     post_options: &Map<String, Value>,
+    planner: Option<&str>,
 ) -> String {
     let mut opts = json!({ "to": out.map(|p| p.display().to_string()) });
     if let Some(c) = cps {
@@ -23,10 +24,12 @@ pub(crate) fn process_script(
     if !post_options.is_empty() {
         opts["options"] = Value::Object(post_options.clone());
     }
-    let mut s = format!(
-        "cam.load({});\ncam.generate();\n",
-        json!(proj.display().to_string())
-    );
+    let mut s = format!("cam.load({});\n", json!(proj.display().to_string()));
+    // #8180: the planner of the run, after the load and before the generate.
+    if let Some(p) = planner {
+        s.push_str(&format!("cam.call(\"set_planner\", {});\n", json!({ "planner": p })));
+    }
+    s.push_str("cam.generate();\n");
     if out.is_some() {
         // #5859: the answer is verify's report, and the findings of the
         // written post ride it under their own key.
