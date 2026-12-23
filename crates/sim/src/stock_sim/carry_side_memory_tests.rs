@@ -98,14 +98,16 @@ fn a_hole_stays_open_when_the_turned_read_lands_off_the_drills_cells() {
     }
 }
 
-/// A read laid on a kept body's cells keeps its walls where they are. The
-/// read's cells sit an eighth of a cell off the kept body's, with a wall at
-/// y = 6 (5 tall below it, 10 above), and each kept column takes the read's
-/// column under its centre. Taking the highest of the read's columns its
-/// cell overlaps stood the column at y 5.75 at 10: the wall moved into the
-/// air by up to a cell, and a shank over it read stock that is not there.
+/// A read laid on a kept body's cells moves its walls out, never in. The
+/// read's cells sit a quarter of a cell off the kept body's, with a wall
+/// between its centres at y 5.625 (5 tall) and 6.125 (10 tall). Each kept
+/// column takes the highest of the read's columns its cell overlaps: the
+/// column at y 5.75 stands at 10, as the stock may there. Taking the read's
+/// column under its centre (5.625, at 5) read it short - next to a wall or
+/// a rim the read's heights belong to its own centre, up to half a cell
+/// off (#8297's pre-review: up to 0.4 mm short after a tilt and back).
 #[test]
-fn a_read_laid_on_the_kept_cells_keeps_its_walls_where_they_are() {
+fn a_read_laid_on_the_kept_cells_moves_its_walls_out_never_in() {
     use super::super::carry_exact::Frame;
     let kept = Body::on_floor(Dexel::block(0.0, 0.0, 20.0, 12.0, 10.0, 0.5).expect("kept block"), 0.0);
     let mut read = Body::on_floor(Dexel::block(0.0, -0.125, 20.0, 12.375, 10.0, 0.5).expect("read block"), 0.0);
@@ -123,7 +125,8 @@ fn a_read_laid_on_the_kept_cells_keeps_its_walls_where_they_are() {
     for jy in 0..d.ny {
         for jx in 0..d.nx {
             let (c, k) = (d.center(jx, jy), jx + jy * d.nx);
-            let want = if c.y < 6.0 { 5.0 } else { 10.0 };
+            // The kept cell reaches a read cell past the wall (5.875 up).
+            let want = if c.y + 0.25 > 5.875 { 10.0 } else { 5.0 };
             let t = d.top_at(k);
             assert!((t - want).abs() < 1e-9, "the wall moved: the column at ({}, {}) stands {t}, not {want}", c.x, c.y);
         }
@@ -133,7 +136,7 @@ fn a_read_laid_on_the_kept_cells_keeps_its_walls_where_they_are() {
 /// A kept column that holds no material can still carry a top: the
 /// last the column store wrote there, its floor above it or none at
 /// all. Laid on the kept cells, such a column must not stand higher
-/// than the read under its centre, nor at all where the read has none:
+/// than the read over its cell, nor at all where the read has none:
 /// the checks read tops, and a stale top beside the part reads as a
 /// wall the holder meets.
 #[test]

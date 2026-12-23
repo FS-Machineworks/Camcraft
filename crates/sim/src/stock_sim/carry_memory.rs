@@ -43,15 +43,36 @@ impl Body {
         out
     }
 
+    /// The steepest a face cut level or upright in a kept body's frame
+    /// stands in this one's, as a slope: the tangent of the angle between
+    /// the two frames' tool axes, or its cotangent, the shallower of the
+    /// two. Zero for a body that never tilted: its faces stand level or
+    /// upright, and the column hull's prisms hold them as they are. A
+    /// tilted body's top runs on between its column centres, so past a rim
+    /// or a ridge it can rise up to a cell times this over the last centre.
+    pub(super) fn lean(&self) -> f64 {
+        self.memory
+            .iter()
+            .map(|k| {
+                let cos = k.since.q[2][2].abs().min(1.0);
+                let sin = (1.0 - cos * cos).sqrt();
+                sin.min(cos) / sin.max(cos)
+            })
+            .filter(|v| v.is_finite())
+            .fold(0.0, f64::max)
+    }
+
     /// Take `memory` on. A column read (no retained cuts read exactly) is
     /// clipped under every kept body the turns have brought back onto a
     /// lattice turn of its own frame. It is first laid on the latest such
     /// body's own cells: the read centres its slabs on the material, so it
     /// can land part of a cell off the cells that cut a hole, and read
     /// there the cells round the hole's rim hold the columns over it full.
-    /// Each kept column takes the read's column under its centre, not the
-    /// highest of the read's columns its cell overlaps: that would widen
-    /// every wall the read holds by up to a cell.
+    /// Each kept column takes the highest top and the lowest floor of the
+    /// read's columns its cell overlaps, not the read's column under its
+    /// centre: that column's heights belong to its own centre, up to half a
+    /// cell off, and next to a wall or a rim they stand lower than the
+    /// stock over the kept centre. The wider read is the safe side.
     pub(super) fn remember(mut self, memory: Vec<Kept>) -> Body {
         if !self.dex.history.as_ref().is_some_and(|h| h.active) {
             let back: Vec<(&Kept, LatticeTurn)> = memory
@@ -76,26 +97,40 @@ impl Body {
         self
     }
 
-    /// No column stands above `read`'s column whose cell holds its centre,
-    /// nor below that column's floor; a centre over no column of `read`,
-    /// or over an empty one, is air. Both bodies share the frame. A column
-    /// of this body that holds no material is clipped too: its top is the
-    /// last the store wrote there, and the checks read tops.
+    /// No column stands above the highest of `read`'s columns its cell
+    /// overlaps (more than at an edge), nor below the lowest of their
+    /// floors; a cell over no material column of `read` is air. Both
+    /// bodies share the frame and the cell. A column of this body that
+    /// holds no material is clipped too: its top is the last the store
+    /// wrote there, and the checks read tops.
     pub(super) fn clip_under_centres(&mut self, read: &Body) {
         let r = &read.dex;
+        let half = 0.5 * self.dex.cell;
+        let eps = 1e-9 * r.cell;
+        // `read`'s cells overlapping `c - half..c + half` along one axis.
+        let cells = |c: f64, x0: f64, n: usize| {
+            let a = ((c - half + eps - x0) / r.cell).floor().max(0.0);
+            let b = (((c + half - eps - x0) / r.cell).ceil() - 1.0).min(n as f64 - 1.0);
+            (a <= b).then_some((a as usize, b as usize))
+        };
         for jy in 0..self.dex.ny {
             for jx in 0..self.dex.nx {
                 let j = jx + jy * self.dex.nx;
                 let c = self.dex.center(jx, jy);
-                let (ix, iy) = (((c.x - r.x0) / r.cell).floor(), ((c.y - r.y0) / r.cell).floor());
-                let k = (ix >= 0.0 && iy >= 0.0 && ix < r.nx as f64 && iy < r.ny as f64)
-                    .then(|| ix as usize + iy as usize * r.nx)
-                    .filter(|&k| !read.empty_at(k));
-                if let Some(k) = k {
-                    self.dex.lower(j, r.top_at(k));
-                    self.floor[j] = self.floor[j].max(read.floor_at(k));
+                let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+                if let (Some((x0, x1)), Some((y0, y1))) = (cells(c.x, r.x0, r.nx), cells(c.y, r.y0, r.ny)) {
+                    for k in (y0..=y1).flat_map(|iy| (x0..=x1).map(move |ix| ix + iy * r.nx)) {
+                        if !read.empty_at(k) {
+                            lo = lo.min(read.floor_at(k));
+                            hi = hi.max(r.top_at(k));
+                        }
+                    }
                 }
-                if k.is_none() || self.empty_at(j) {
+                if lo <= hi {
+                    self.dex.lower(j, hi);
+                    self.floor[j] = self.floor[j].max(lo);
+                }
+                if lo > hi || self.empty_at(j) {
                     self.clear(j);
                 }
             }

@@ -23,7 +23,12 @@
 //!   face between a column that holds material and one cut away stands
 //!   anywhere up to the cut one's centre (#874's rule), so each old
 //!   column is a prism, its cell from the lowest floor to the highest top
-//!   of the material columns in its three by three block. Each new
+//!   of the material columns in its three by three block. A body that
+//!   was tilted before (`Body::lean`) holds faces that slant between its
+//!   centres, rising past a rim or a ridge by up to a cell times their
+//!   slope, so each prism stands that much further out, top and floor
+//!   (#8297's pre-review: home from a tilt, the pocket's rim read short
+//!   by up to a quarter of a cell without it). Each new
 //!   column's centre line is walked through the cells its plan crosses,
 //!   its floor the first material met and its top the last. Never smaller
 //!   than the stock whose faces stand between the column centres (a
@@ -120,7 +125,7 @@ impl Body {
     pub(super) fn column_tilted(&self, turn: &TiltTurn) -> Result<Body, String> {
         let d = &self.dex;
         let c = d.cell;
-        let spans = self.reach();
+        let spans = self.reach(c * self.lean());
         // The material's box: every cell it reaches, floor to top.
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for (k, &(f, t)) in spans.iter().enumerate().filter(|(_, s)| s.0 <= s.1) {
@@ -181,8 +186,9 @@ impl Body {
 
     /// Each column's prism reaching its eight neighbours' (the module
     /// law): the lowest floor and the highest top of the material columns
-    /// in its three by three block, `(inf, -inf)` where none holds any.
-    fn reach(&self) -> Vec<(f64, f64)> {
+    /// in its three by three block, each `pad` further out, `(inf, -inf)`
+    /// where none holds any.
+    fn reach(&self, pad: f64) -> Vec<(f64, f64)> {
         let d = &self.dex;
         let (nx, ny) = (d.nx as isize, d.ny as isize);
         (0..d.nx * d.ny)
@@ -192,7 +198,7 @@ impl Body {
                 for (u, v) in (j - 1..=j + 1).flat_map(|v| (i - 1..=i + 1).map(move |u| (u, v))) {
                     let n = (u + v * nx) as usize;
                     if (0..nx).contains(&u) && (0..ny).contains(&v) && !self.empty_at(n) {
-                        span = (span.0.min(self.floor_at(n)), span.1.max(d.top_at(n)));
+                        span = (span.0.min(self.floor_at(n) - pad), span.1.max(d.top_at(n) + pad));
                     }
                 }
                 span
@@ -277,3 +283,6 @@ mod hull_tests;
 #[cfg(test)]
 #[path = "carry_tilt_index_tests.rs"]
 mod index_tests;
+#[cfg(test)]
+#[path = "carry_tilt_round_tests.rs"]
+mod round_tests;
