@@ -264,3 +264,49 @@ fn tabs_with_a_taper_are_refused_by_name_at_every_door() {
     let err = GenerateOperation::new(&back, "Die1").err().expect("refused at generation").to_string();
     assert!(err.contains("Die1") && err.contains(why), "{err}");
 }
+
+/// #8347: a 40 x 20 punch with one 2 mm tab at X0 Y-10, in a 60 x 40
+/// plate whose low Y edge stands `edge` mm past the tab, created as
+/// "Punch1" and generated.
+fn edge_punch(edge: f64) -> World {
+    let world = new_world();
+    let mut h = History::default();
+    let m = parse_mch(&machine()).expect("the fixture parses");
+    h.execute(&world, LoadMachine::new(&world, "wire-iso.mch".into(), Some(m)).expect("mount"));
+    h.execute(&world, camcraft_app::commands::AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25)).expect("wire"));
+    let punch = camcraft_app::geometry::cube(Point3::new(-20.0, -10.0, 0.0), Point3::new(20.0, 10.0, 12.0));
+    h.execute(&world, ImportModel::from_mesh("punch", punch));
+    // The plate's low Y edge at Y -10 - edge: its middle at Y 20 - 10 - edge.
+    let at = Location { pos: Point3::new(0.0, 10.0 - edge, 0.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 40.0, dz: 12.0 }, at).expect("stock"));
+    let tabs = WireTabs { count: Some(1), width: Some(2.0), at: vec![[0.0, -10.0]], cutoff_condition: "C120".into() };
+    let mut op = WireContourOp { side: WireSide::Punch, ..die(Some(tabs), false) };
+    op.picks.start = vec![camcraft_app::path_picks::PathPick::xy(Point2::new(-23.0, 0.0))];
+    let c = CreateOperation::new(&world, "Punch1", "EDM-W025", SrcRef::Entity("punch".into()), OpParams::WireContour(op)).expect("op");
+    h.execute(&world, c);
+    h.execute(&world, GenerateOperation::new(&world, "Punch1").expect("generates"));
+    world
+}
+
+/// #8347: where the main cut's kerf runs off the plate's edge on both
+/// sides of the tab, the tab joins the punch only to a loose sliver -
+/// verify says the tabs do not hold it and the post is refused by name.
+/// With the plate edge 5 mm past the tab, the tab holds the punch and
+/// the program posts.
+#[test]
+fn a_tab_whose_kerf_runs_off_the_plate_edge_refuses_the_post() {
+    let out = std::env::temp_dir().join(format!("camcraft-8347-{}.nc", std::process::id()));
+    for edge in [0.1, 0.3] {
+        let world = edge_punch(edge);
+        let problems = posting::verification_gate(&world);
+        assert!(problems.iter().any(|p| p.starts_with("Punch1: wire slug:") && p.contains("the tabs do not hold it")), "edge {edge}: {problems:?}");
+        let err = posting::post_script(&world, &out, cps()).err().expect("the loose punch is refused");
+        assert!(err.contains("the tabs do not hold it"), "edge {edge}: {err}");
+    }
+    let world = edge_punch(5.0);
+    assert!(posting::verification_gate(&world).is_empty(), "{:?}", posting::verification_gate(&world));
+    let line = posting::wire_clause(&world).line.expect("judged");
+    assert!(line.contains("Punch1 holds its slug by tabs through the main cut"), "{line}");
+    posting::post_script(&world, &out, cps()).expect("the held punch posts");
+    let _ = std::fs::remove_file(&out);
+}

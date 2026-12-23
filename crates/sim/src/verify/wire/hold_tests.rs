@@ -117,3 +117,52 @@ fn the_main_cut_ends_on_its_own_last_move() {
     assert!(v.findings.is_empty(), "the cut-off's first move is not the main cut's: {:?}", v.findings);
     assert!(v.held && v.slugs.len() == 1, "{v:?}");
 }
+
+fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
+    let l = Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]).expect("loop");
+    Region::new(vec![l]).expect("region")
+}
+
+/// A tabbed punch 10 x 10 whose one tab (X-1..1) stands on its top
+/// edge, on a plate whose top edge is at `edge`; the main cut, then the
+/// cut-off across the tab.
+fn punch_by_edge(edge: f64) -> WireVerdict {
+    const P: f64 = 5.0 + K;
+    let main = [(-P, 0.0), (-P, P), (-1.0, P), (-P, P), (-P, -P), (P, -P), (P, P), (1.0, P)];
+    let m = main.len();
+    let mut pts = main.to_vec();
+    pts.push((-1.0, P));
+    let tp = walk(Point2::new(-8.0, 0.0), &pts);
+    let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: square(5.0), stock: Some(rect(-15.0, -15.0, 15.0, edge)) }).collect();
+    judge(&WireJob {
+        path: &tp,
+        kerf_offset: K,
+        skim_offsets: Vec::new(),
+        side: CutSide::Punch,
+        start: Some(Point2::new(-8.0, 0.0)),
+        sections,
+        cutoff_from: Some(m),
+        capture: false,
+        taper: false,
+        burnout: false,
+        verify_tol: 0.0,
+        taper_chord: false,
+    })
+}
+
+/// #8347: the main cut's kerf runs off the plate's edge on both sides
+/// of the tab, so the tab joins the punch only to a sliver of steel
+/// that nothing links to the clamped plate. The tabs hold nothing: the
+/// main cut frees the punch. A plate edge past the kerf's reach (5.4)
+/// leaves the tab joined to the plate, and the punch is held.
+#[test]
+fn a_tab_on_a_sliver_cut_off_from_the_plate_holds_nothing() {
+    for edge in [5.1, 5.3] {
+        let v = punch_by_edge(edge);
+        let f = v.findings.iter().find(|f| matches!(f, WireFinding::TabsDoNotHold { .. }));
+        assert!(f.is_some() && !v.held, "plate edge at Y{edge}: {v:?}");
+    }
+    let v = punch_by_edge(15.0);
+    assert!(v.findings.is_empty(), "{:?}", v.findings);
+    assert!(v.held && v.slugs.len() == 1 && v.slugs[0].product_area > SLUG_AREA_TOL, "{v:?}");
+}

@@ -81,13 +81,19 @@ struct Scan {
     any: Option<(f64, Point2)>,
 }
 
-fn scan(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bool) -> Result<Scan, WireFinding> {
+/// `whole` is the path whose closed outline decides what lies enclosed:
+/// `None` for `wire` itself, or for a tabbed cut's main cut the whole
+/// path (#8347).
+/// A piece the main cut leaves inside the whole cut's outline has no link
+/// to the stock outside it, so nothing holds it - also when the kerf and
+/// the stock's own edge, not the kerf alone, cut it off.
+fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], opening: bool) -> Result<Scan, WireFinding> {
     let unreadable = |why: String| WireFinding::Unreadable(format!("the slug cannot be judged - {why}"));
     // The kerf at one height: the wire's own section there (#536 - a
     // vertical wire's is the same at every height), each pass swept by
     // its own kerf offset and joined (#538).
-    let kerf_at = |z: f64| -> Result<(Region, Region), String> {
-        let pts = wire.at(z);
+    let kerf_of = |w: &Wire, z: f64| -> Result<Region, String> {
+        let pts = w.at(z);
         let mut kerf: Option<Region> = None;
         for p in passes {
             let Some(run) = p.of(&pts) else { continue };
@@ -97,8 +103,13 @@ fn scan(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bool) -> Resul
                 Some(acc) => acc.union(&r).map_err(|e| e.to_string())?,
             });
         }
-        let kerf = kerf.ok_or_else(|| "the path has no pass".to_owned())?;
-        let fill = Region::new(kerf.loops().iter().filter(|l| l.area() > 0.0).cloned().collect()).map_err(|e| e.to_string())?;
+        kerf.ok_or_else(|| "the path has no pass".to_owned())
+    };
+    let kerf_at = |z: f64| -> Result<(Region, Region), String> {
+        let kerf = kerf_of(wire, z)?;
+        let whole = whole.map(|w| kerf_of(w, z)).transpose()?;
+        let outline = whole.as_ref().unwrap_or(&kerf);
+        let fill = Region::new(outline.loops().iter().filter(|l| l.area() > 0.0).cloned().collect()).map_err(|e| e.to_string())?;
         Ok((kerf, fill))
     };
     let mut out = Scan { first: Vec::new(), flag: None, any: None };
@@ -163,7 +174,7 @@ pub(super) fn judge(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bo
         let Some(main) = wire.prefix(m + 1) else {
             return v.findings.push(WireFinding::Unreadable(format!("the tab cut-off's start (move {m}) is past the path")));
         };
-        match scan(job, &main, passes, opening) {
+        match scan(job, &main, Some(wire), passes, opening) {
             Err(f) => return v.findings.push(f),
             Ok(s) => {
                 if let Some((z, at)) = s.any {
@@ -173,7 +184,7 @@ pub(super) fn judge(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bo
         }
         v.held = true;
     }
-    let s = match scan(job, wire, passes, opening) {
+    let s = match scan(job, wire, None, passes, opening) {
         Ok(s) => s,
         Err(f) => return v.findings.push(f),
     };
