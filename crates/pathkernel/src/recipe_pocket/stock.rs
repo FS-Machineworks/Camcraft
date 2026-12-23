@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use crate::load::StockRead;
-use crate::{KERNEL_TOL, Point2, finite};
+use crate::{KERNEL_TOL, Loop, Point2, finite};
 
 /// The stock after the helix and the flat circle: no material within the
 /// reach of the flat bottom of the tool about S (reads high, never low;
@@ -17,6 +17,12 @@ pub(super) struct Bored<'a> {
 impl StockRead for Bored<'_> {
     fn material_at(&self, q: Point2) -> Option<bool> {
         if (q.x - self.at.x).hypot(q.y - self.at.y) <= self.radius { Some(false) } else { self.stock.material_at(q) }
+    }
+
+    /// The bore is air and owns no loop: the boundary is the inner stock's
+    /// (as `recipe_spiral::Bored`, #4555).
+    fn boundary(&self) -> Vec<&Loop> {
+        self.stock.boundary()
     }
 }
 
@@ -91,5 +97,11 @@ impl StockRead for Cleared<'_> {
             }
         }
         self.base.material_at(q)
+    }
+
+    /// The cleared cuts only take material away, and a read may be high,
+    /// never low: the boundary is the base stock's (#4555).
+    fn boundary(&self) -> Vec<&Loop> {
+        self.base.boundary()
     }
 }
