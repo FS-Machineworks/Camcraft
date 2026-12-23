@@ -21,7 +21,6 @@
 pub(super) mod footer;
 
 use egui::{RichText, Ui, Vec2};
-use flecs_ecs::prelude::Entity;
 
 use camcraft_app::commands::SetStock;
 use camcraft_app::geometry::Point3;
@@ -38,9 +37,12 @@ use super::layout::{Look, Seg, choice_line, grid_row, group, kit_segments, prop_
 /// A button row's height (the WCS page's).
 const BUTTON_H: f32 = 24.0;
 
-/// Draws the page and returns the active setup's stock, so the footer
-/// does not look it up again (#8276, frame cost).
-pub(super) fn stock_page(ui: &mut Ui, state: &mut State) -> Option<Entity> {
+/// The active setup's stock as the document has it: its shape and place.
+pub(super) type Applied = (StockShape, Option<Location>);
+
+/// Draws the page and returns the applied stock (`None` without one), so
+/// the footer does not look it up again (#8276, frame cost).
+pub(super) fn stock_page(ui: &mut Ui, state: &mut State) -> Option<Applied> {
     let u = state.units();
     group(ui, "Shape", None, |ui| shape_section(ui, state));
     group(ui, "Material", None, |ui| super::stock_material_row::stock_material_row(ui, state));
@@ -177,15 +179,18 @@ fn per_side(state: &State) -> bool {
 }
 
 /// Fit to Models / Delete as equal buttons filling the pane (Apply is in
-/// the [`footer`]). Returns the active setup's stock.
-fn actions(ui: &mut Ui, state: &mut State) -> Option<Entity> {
+/// the [`footer`]). Returns the active setup's applied stock.
+fn actions(ui: &mut Ui, state: &mut State) -> Option<Applied> {
     // The stock pane edits the ACTIVE setup's stock entity (M3.2 A):
     // with no setups in the document this resolves to the old global
     // "Stock", so the legacy behavior is the degenerate case, not a
     // branch. sync_setup_ui already mirrored this entity's numbers.
     let active = camcraft_app::setup::active(&state.world);
     let stock_name = camcraft_app::setup::stock_entity_name(&state.world, active.as_deref());
-    let stock = model::find_by_name(&state.world, &stock_name).filter(|e| model::is_stock(&state.world, e));
+    let stock = crate::frame_cost::time("ui/properties.stock.applied", || {
+        let entity = model::find_by_name(&state.world, &stock_name)?;
+        Some((model::stock_def_of(&state.world, &entity)?, model::transform_of(&state.world, &entity)))
+    });
     if let Some(s) = active.as_deref() {
         ui.label(RichText::new(format!("Stock of setup {s}.")).small().weak());
     }
