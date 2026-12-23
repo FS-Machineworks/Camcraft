@@ -72,3 +72,45 @@ fn a_pass_inside_the_part_or_past_the_stock_roughs_no_outside_wall() {
         assert!(e.contains("DEBUGGING V2 PATHS"), "it names the switch: {e}");
     }
 }
+
+/// Audit of #8051: the part nearer to the stock edge than the tool radius
+/// (3 mm), with passes right on the tool-centre area. It planned a lap along
+/// the stock edge, up to 8.2 mm of wall uncut and no note; now it is refused
+/// by name. The same passes at 8 mm from the edge plan.
+#[test]
+fn a_part_too_near_the_stock_edge_is_refused_by_name() {
+    let walls = walls();
+    for (gap, narrow) in [(1.5, true), (2.5, true), (8.0, false)] {
+        for inset in [0.0001, 0.0002] {
+            let low = -(R_WALL + gap);
+            let square = [(low, -45.0), (45.0, -45.0), (45.0, 45.0), (low, 45.0)].map(|(x, y)| Point2::new(x, y));
+            let stock = Region::new(vec![Loop::new(square.to_vec()).expect("loop")]).expect("stock");
+            let area = stock.difference(&walls.offset(R_TOOL).expect("offset")).expect("area");
+            let mut moves = Vec::new();
+            for d in std::iter::once(inset).chain((1..=16).map(|k| 2.0 * f64::from(k))) {
+                let Ok(at) = area.offset(-d) else { continue };
+                for l in at.loops() {
+                    let q = |p: &Point2| Point3::new(p.x, p.y, -5.0);
+                    let mut b = PathBuilder::new(q(&l.points()[0]));
+                    for p in l.points().iter().skip(1).chain(l.points().first()) {
+                        b.push(MoveKind::Feed, q(p), Some(500.0));
+                    }
+                    moves.extend(b.finish().moves);
+                }
+            }
+            let cp = ContourParams { side: Side::Outside, lead: Lead::Perpendicular { length: 1.0 }, ..params() };
+            let got = contour_v2(&cp, ContourJob { walls: &walls, stock: Some(&stock), passes: &[WallPass { moves, leave: 0.0 }] });
+            match got {
+                Ok(path) => {
+                    assert!(!narrow, "gap {gap} inset {inset}: planned {} moves", path.moves.len());
+                    let pts = cut_points(&path, -5.0);
+                    for w in circle(R_WALL) {
+                        let d = pts.iter().map(|p| (p.x - w.x).hypot(p.y - w.y)).fold(f64::INFINITY, f64::min);
+                        assert!(d <= R_TOOL + 0.05, "gap {gap}: wall uncut at {w:?}: {d}");
+                    }
+                }
+                Err(e) => assert!(narrow && e.to_string().contains("too narrow for the tool to go round the part"), "gap {gap} inset {inset}: {e}"),
+            }
+        }
+    }
+}

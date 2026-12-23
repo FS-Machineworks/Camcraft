@@ -18,7 +18,7 @@ use super::finish_lap::{Clearing, LEAVE, LIFT, OUT_R, OVERLAPS, SWEEPS, center, 
 use camcraft_pathkernel::boundary::corner_places;
 use camcraft_pathkernel::finish::{BAD_FINISH_INPUT, FINISH_NO_LEAD, FINISH_UNCLEARED, LEAD_OUT_SWEEP, LeadIn, LeadKind};
 use camcraft_pathkernel::recipe_contour::{
-    ContourCleared, ContourLeads, ContourPlan, ContourRecipe, ContourRefusal, RECIPE_CONTOUR_OLD, contour_recipe,
+    ContourCleared, ContourLeads, ContourPlan, ContourRecipe, ContourRefusal, RECIPE_CONTOUR_NARROW, RECIPE_CONTOUR_OLD, contour_recipe,
 };
 use camcraft_pathkernel::{
     Bounds, KernelRegion, MaterialSide, PlannerEngine, Point2, Region, Selection, Stage, Verdict, WorkPlane, engine_from_switch, region,
@@ -256,6 +256,29 @@ fn contour_recipe_an_outside_contour_without_stock_is_refused_by_name() {
     rc.side = MaterialSide::Outside;
     let e = refused(&rc);
     assert_eq!(e.stage(), Stage::Region, "{}", e.text());
+}
+
+/// #7775, audit of #8051: with the part nearer to the stock edge than the
+/// tool radius, the wall and the stock outline are one loop. A lap of it
+/// runs along the stock edge and leaves wall uncut: refused by name, at each
+/// distance below the radius (4), with cuts right on the area at leave 0.
+#[test]
+fn contour_recipe_a_part_too_near_the_stock_edge_is_refused_by_name() {
+    for (gap, narrow) in [(0.5, true), (1.5, true), (2.5, true), (3.9, true), (8.0, false)] {
+        let mut s = setup(circle(p(0.0, 0.0), OUTER_R), vec![]);
+        let low = -(OUTER_R + gap);
+        s.bounds = Bounds::new(Some(square_region(low, low, 120.0)), Region::empty(), 0.0, -10.0).unwrap();
+        let rough: KernelRegion = region(&s.sel, MaterialSide::Outside, &s.bounds, WorkPlane::setup_xy(-4.0).unwrap(), tool(4.0, false), LEAVE).unwrap();
+        s.clearing = Clearing { cuts: loops_of(center(&rough)), swept: center(&rough).clone(), places: vec![] };
+        let mut rc = recipe(&s, &s.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0));
+        rc.side = MaterialSide::Outside;
+        if narrow {
+            let e = refused(&rc);
+            assert_eq!((e.stage(), e.reason()), (Stage::Recipe, RECIPE_CONTOUR_NARROW), "gap {gap}: {}", e.text());
+        } else {
+            assert_eq!(done(&rc).finish.laps.len(), 1, "gap {gap}: one lap round the part");
+        }
+    }
 }
 
 type Edit = fn(&mut ContourRecipe<'_>);
