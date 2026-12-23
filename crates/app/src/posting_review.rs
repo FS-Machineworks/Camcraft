@@ -76,6 +76,17 @@ pub(crate) fn is_experimental(world: &World, entity: &Entity) -> bool {
     crate::operation::planner_choice::is_v2_path(world, entity)
 }
 
+/// #8180: the planner of the current path of `entity`, `planner` (v1 or v2)
+/// and `experimental` (a v2 path, which the post refuses), on an operation
+/// row of MCP and the script; no key when the operation has no path.
+pub(crate) fn planner_fields(world: &World, entity: &Entity, row: &mut serde_json::Value) {
+    if model::with_toolpath(world, entity, |_| ()).is_some() {
+        let v2 = is_experimental(world, entity);
+        row["planner"] = serde_json::json!(if v2 { "v2" } else { "v1" });
+        row["experimental"] = serde_json::json!(v2);
+    }
+}
+
 /// The gate's problems of single operations of the program, each with its
 /// kind: a missing setup (#8206), then migration `needs_review` notes (#1517).
 pub(super) fn review_problems(world: &World) -> Vec<(GateProblemKind, String)> {
