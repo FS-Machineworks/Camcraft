@@ -156,6 +156,7 @@ pub(crate) fn preview_or_refused(world: &World, req: PreviewRequest<'_>) -> Resu
             }
             let context = posting::context_or_refused(world, req.cps, req.path)?;
             records = context.records;
+            crate::post::cnc_line::check(&records).map_err(|e| e.to_string())?;
             let setups = crate::setup_mount::program_mounts(world, file.is_none())
                 .into_iter()
                 .next()
