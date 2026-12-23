@@ -36,7 +36,7 @@ impl Body {
             self.memory.iter().map(|k| Kept { body: Arc::clone(&k.body), since: k.since.then(frame) }).collect();
         if keep {
             let mut was = self.clone();
-            was.memory = Vec::new();
+            was.memory = Default::default();
             was.dex.history = None;
             out.push(Kept { body: Arc::new(was), since: frame });
         }
@@ -93,7 +93,7 @@ impl Body {
                 self.clip_under_kept(&k.body, turn);
             }
         }
-        self.memory = memory;
+        self.memory = Arc::new(memory);
         self
     }
 

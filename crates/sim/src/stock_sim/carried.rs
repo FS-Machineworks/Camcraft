@@ -214,7 +214,7 @@ impl CarriedStock {
         Ok(match self {
             CarriedStock::Column(b) => {
                 let mut out = b.carry(turn)?;
-                out.memory = b.memory_through(Frame::lattice(turn), false);
+                out.memory = std::sync::Arc::new(b.memory_through(Frame::lattice(turn), false));
                 CarriedStock::Column(out)
             }
             CarriedStock::Field(f) => CarriedStock::Field(Box::new((*f).carry(turn))),
