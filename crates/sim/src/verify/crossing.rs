@@ -224,7 +224,7 @@ fn crosses_moves(path: &Toolpath, (runs, proofs): (&[usize], &mut Proofs), (chor
     {
         return false;
     }
-    !(unless_apart && proofs.apart(&path.moves, a.0, b.0))
+    !(unless_apart && proofs.apart(&path.moves, (a.0, b.0), chord_tol))
 }
 
 /// The crossing move pairs, ascending and deduped, testing all chord

@@ -19,9 +19,13 @@ its sweep (`Move::segments3`, the helix law of the stock engines), and
 each move is `p(t)`, `z(t)` for `t` in `0..=1`. A span pair is dismissed
 when its Z ranges (exact: Z is linear in `t`) lie more than
 `DESCENT_DEPTH_TOL` (5e-3 mm) apart, or when the two spans' chords lie
-farther apart in XY than the most each curve bows off its chord plus 1e-6
-mm of slack (over the rounding of the points and the segment distance's
-reading of a segment under 1.5e-8 mm as a point). The bow is the bound of linear interpolation,
+farther apart in XY than the most each curve bows off its chord, plus
+each move's chord reach, plus 1e-6 mm of slack (over the rounding of the
+points and the segment distance's reading of a segment under 1.5e-8 mm
+as a point). The chord reach of an XY arc is the larger of the law's
+chord tolerance and the bound on its own chords at that tolerance
+(`Move::chords`, the same bound over its chord step, so it holds where
+the chord count is capped); a straight move has none. The bow is the bound of linear interpolation,
 `|p''| h^2 / 8` with `|p''| = hypot(r, 2 |dr / dtheta|)` over a sweep `h`
 (valid at any sweep, a circle where `dr = 0`). A span pair neither test
 dismisses is halved (the larger span). A pair still open when both spans
@@ -33,6 +37,20 @@ The law never flags a pair that main does not: the proof only clears
 pairs main flags, and a pair it does not clear takes main's decision.
 It never clears a pair whose curves meet at one depth: each dismissal is
 a sound bound, so a dismissed square holds no such meeting.
+
+**The proof covers the true curves and their chords.** A post that runs
+arcs as chords (`linearizeArcs`) moves the tool along chords, not the
+true curve, and the verifier's other laws read an arc through
+`Move::chords`. A chord of a move at the law's tolerance lies within the
+move's chord reach of the curve at the same parameter, and its Z is the
+curve's Z at that parameter (`Move::segments3`: Z interpolated at each
+joint, linear along the chord). So a span pair whose curves are apart by
+more than both chord reaches holds no point where the chords meet at one
+depth either, and a cleared pair is apart both on the true curves and on
+any chords within the tolerance. Pairs whose curves pass closer than
+that (two helices a few microns apart at one depth, whose chords cross)
+keep main's band. A post that chords at a coarser tolerance than the
+verifier's is outside this bound, as it is for every other law.
 
 **Fuzz against the true curves and main** (`origin/main` `66fbe91249`;
 true meetings at one depth anywhere along the moves, ends included;
@@ -89,6 +107,12 @@ refusing such helices.
 - Exact curve intersection (circle-circle, line-circle). There is no
   closed form for a radius-ramp spiral, and the proof's bounds hold for
   both.
+- Clear on the true curves alone, 1e-6 mm apart (the fourth head). It
+  is sound for the curves, but in the counted pre-review's fuzz 7,346
+  cleared pairs had chords at the law's tolerance that cross at one
+  depth: a post that runs arcs as chords would cut there twice. The
+  chord reach costs a few of the clears (pairs that pass within a chord
+  tolerance of each other at one depth) and closes that.
 
 **Cost to change later.** Low: `crates/sim/src/verify/crossing_apart.rs`
 (the proof), the `Along` enum in `crossing_meet.rs` and the predicate of

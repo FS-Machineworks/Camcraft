@@ -8,7 +8,11 @@
 //! pairs, each one dismissed by a sound test: its Z ranges (exact, Z is
 //! linear in the parameter) lie more than the tolerance apart, or its
 //! curves lie farther apart in XY than their chords plus the most each
-//! curve bows off its chord. A span pair neither test dismisses is
+//! curve bows off its chord, plus the most each move's own chords at the
+//! law's tolerance lie off it (so a post that runs the arc as those
+//! chords does not meet the other move at one depth either: the proof
+//! covers both the true curves and their chords). A span pair neither
+//! test dismisses is
 //! halved. A pair still open when it is too small to halve, or when the
 //! proof has spent its budget, is not proven: the pair keeps the
 //! whole-band reading it had before #8220.
@@ -59,14 +63,23 @@ pub(super) struct Feed {
     xy: Trace,
     z0: f64,
     z1: f64,
+    /// The most a chord of the move at the law's tolerance lies off the
+    /// trace at one parameter (0 for a straight move). A chord's Z is the
+    /// curve's Z at the same parameter (`Move::segments3`), so a pair
+    /// whose curves stay farther apart than both moves' `chord` at every
+    /// shared depth has chords that do not meet at one depth either.
+    chord: f64,
 }
 
 impl Feed {
     /// The curve of `m`, or `None` where it cannot be read (a vertical
     /// plane arc, a non-finite end): such a pair keeps the band. The arc
     /// is read as `arc_chords` reads it, and a degenerate one (no radius,
-    /// no sweep) as the one straight chord it flattens to.
-    pub(super) fn of(m: &Move) -> Option<Feed> {
+    /// no sweep) as the one straight chord it flattens to. `chord_tol` is
+    /// the law's chord tolerance: the chord reach is the larger of it and
+    /// the bound on the move's own chords at it (`Move::chords`; the
+    /// bound also holds where the chord count is capped).
+    pub(super) fn of(m: &Move, chord_tol: f64) -> Option<Feed> {
         if !(m.from.is_finite() && m.to.is_finite()) {
             return None;
         }
@@ -79,6 +92,8 @@ impl Feed {
                 let (r0, r1) = ((a.x - o.x).hypot(a.y - o.y), (b.x - o.x).hypot(b.y - o.y));
                 let (t0, t1) = ((a.y - o.y).atan2(a.x - o.x), (b.y - o.y).atan2(b.x - o.x));
                 let d = if arc.ccw { t1 - t0 } else { t0 - t1 }.rem_euclid(TAU);
+                // A zero-sweep arc (from and to on one ray, a point where
+                // they agree in XY) reads as its straight chord, as `arc_chords`.
                 if !(o.x.is_finite()
                     && o.y.is_finite()
                     && r0.max(r1) > f64::EPSILON
@@ -98,10 +113,20 @@ impl Feed {
             }
             Some(_) => return None,
         };
+        let chord = match xy {
+            Trace::Line { .. } => 0.0,
+            Trace::Arc { sweep, r0, r1, .. } => {
+                let n = m.chords(chord_tol).len().max(1) as f64;
+                let h = sweep.abs() / n;
+                let off = r0.max(r1).hypot(2.0 * (r1 - r0).abs() / sweep.abs()) * h * h / 8.0;
+                off.max(chord_tol)
+            }
+        };
         Some(Feed {
             xy,
             z0: m.from.z,
             z1: m.to.z,
+            chord,
         })
     }
 
@@ -142,7 +167,8 @@ impl Feed {
 }
 
 /// Whether `a` and `b` are proven to pass every XY meeting point more
-/// than [`DESCENT_DEPTH_TOL`] apart in Z, over their complete curves.
+/// than [`DESCENT_DEPTH_TOL`] apart in Z, over their complete curves and
+/// over their chords at the law's tolerance.
 /// `false` means not proven (they may share a depth somewhere), never
 /// "they cross".
 pub(super) fn proven_apart(a: &Feed, b: &Feed) -> bool {
@@ -156,7 +182,7 @@ pub(super) fn proven_apart(a: &Feed, b: &Feed) -> bool {
         }
         let (p0, p1, q0, q1) = (a.at(s0), a.at(s1), b.at(u0), b.at(u1));
         let (bow_a, bow_b) = (a.bow(s0, s1), b.bow(u0, u1));
-        let reach = bow_a + bow_b + XY_SLACK;
+        let reach = bow_a + bow_b + a.chord + b.chord + XY_SLACK;
         let d2 = dist2_segs(p0, p1, q0, q1);
         if !d2.is_finite() || !reach.is_finite() {
             return false;
@@ -190,13 +216,14 @@ pub(super) struct Proofs(HashMap<[usize; 2], bool>);
 
 impl Proofs {
     /// Whether moves `i` and `j` of `moves` are proven apart
-    /// ([`proven_apart`]); a move that cannot be read is not.
-    pub(super) fn apart(&mut self, moves: &[Move], i: usize, j: usize) -> bool {
+    /// ([`proven_apart`]) at chord tolerance `chord_tol` (one per law
+    /// run); a move that cannot be read is not.
+    pub(super) fn apart(&mut self, moves: &[Move], (i, j): (usize, usize), chord_tol: f64) -> bool {
         let key = [i.min(j), i.max(j)];
         *self.0.entry(key).or_insert_with(|| {
             match (
-                moves.get(i).and_then(Feed::of),
-                moves.get(j).and_then(Feed::of),
+                moves.get(i).and_then(|m| Feed::of(m, chord_tol)),
+                moves.get(j).and_then(|m| Feed::of(m, chord_tol)),
             ) {
                 (Some(a), Some(b)) => proven_apart(&a, &b),
                 _ => false,

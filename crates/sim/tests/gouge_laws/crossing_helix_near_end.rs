@@ -6,8 +6,9 @@
 //! review's probe, the same pair cut back 200 ways at every production
 //! tolerance, and every near-end case our fuzz of the per-chord read
 //! found (#8220 decision record). The proof's own parts are pinned too:
-//! a spiral's bow at its larger radius, the slack on the XY reach, and a
-//! pair it clears only by halving its spans finely.
+//! a spiral's bow at its larger radius and its radius ramp, the slack on
+//! the XY reach, a pair it clears only by halving its spans finely, a
+//! proof kept per move pair, and a pair whose chords cross at one depth.
 //!
 //! Gate map (#8220): covers camcraft_sim::verify (crossing).
 //!
@@ -249,6 +250,8 @@ fn a_pair_a_micron_past_the_tolerance_is_cleared_by_fine_spans() {
     // past the 5e-3 tolerance), and again 0.29 apart (broad fuzz case
     // 594). Clearing the first meeting takes spans far under a hundredth
     // of a millimetre and more than a few halvings; main holds the pair.
+    // At 0.001 the chords stay apart too and the pair is cleared; at 0.01
+    // they come within the chord reach of the meeting and it keeps the band.
     let a = spiral(
         (-2.981, 3.112),
         (2.439836631370736, 2.439836631370736),
@@ -265,5 +268,119 @@ fn a_pair_a_micron_past_the_tolerance_is_cleared_by_fine_spans() {
         false,
         (-2.3927184126185606, -2.168848068938689),
     );
-    assert_eq!(pairs_at(vec![a, b], 0.01), Vec::<[usize; 2]>::new());
+    assert_eq!(
+        pairs_at(vec![a, b], 0.001),
+        Vec::<[usize; 2]>::new()
+    );
+    assert_eq!(pairs_at(vec![a, b], 0.01), vec![[0, 1]]);
+}
+
+/// A feed of the fuzz from `p` to `q` about `c` (an arc where `c` is
+/// given), at the ends and the lattice centre the fuzz wrote.
+fn fuzz_move(p: (f64, f64, f64), q: (f64, f64, f64), c: Option<((f64, f64), bool)>) -> Move {
+    let m = feed(Point3::new(p.0, p.1, p.2), Point3::new(q.0, q.1, q.2));
+    match c {
+        Some(((x, y), ccw)) => m.with_arc(Point2::new(x, y), ccw),
+        None => m,
+    }
+}
+
+#[test]
+fn a_spiral_bows_by_its_radius_ramp_not_its_radius_alone() {
+    // A spiral and a circle helix 2.5e4 mm off the origin that meet at
+    // one depth (dz 4.9e-10) near an end (review fuzz seed 404, case
+    // 143). Bounded by its radius alone, without the ramp term
+    // 2 |dr / dtheta|, the spiral's bow reads the two curves apart.
+    let pair = || {
+        vec![
+            fuzz_move(
+                (-25007.835664041875, 30990.64994697775, -1.8323912502713597),
+                (-25005.94437677819, 30993.377192528926, -2.067658267278645),
+                Some(((-25004.497364, 30993.676149), false)),
+            ),
+            fuzz_move(
+                (-25004.276523714354, 30991.11209887349, 0.0),
+                (-25006.738870191937, 30992.79784268082, -1.995418721336589),
+                Some(((-25000.0, 31000.0), true)),
+            ),
+        ]
+    };
+    for tol in [0.001, 0.005, 0.01] {
+        assert_eq!(pairs_at(pair(), tol), vec![[0, 1]], "tol {tol}");
+    }
+}
+
+#[test]
+fn each_move_pair_keeps_its_own_proof() {
+    // A helix and two straight legs (review fuzz seed 404, case 1213).
+    // The helix and the first leg meet at one depth (dz 2.9e-3); the
+    // helix and the second leg are proven apart. A proof kept for the
+    // helix alone, not for the pair, would clear the first pair too.
+    let path = || {
+        vec![
+            fuzz_move(
+                (10000.079799692621, -7294.628075015637, 0.0),
+                (10002.422362977799, -7295.2045747183, -1.96666786063536),
+                Some(((10000.0, -7300.0), true)),
+            ),
+            fuzz_move(
+                (9996.213818992297, -7302.902864167294, -0.08311208851930976),
+                (9995.752314765545, -7290.900624614557, -0.4654088585152627),
+                None,
+            ),
+            fuzz_move(
+                (9995.752314765545, -7290.900624614557, -0.4654088585152627),
+                (9996.584913468549, -7301.167226479915, -0.603203473386205),
+                None,
+            ),
+        ]
+    };
+    for tol in [0.001, 0.005, 0.01] {
+        assert_eq!(pairs_at(path(), tol), vec![[0, 1]], "tol {tol}");
+    }
+}
+
+#[test]
+fn chords_that_cross_at_one_depth_keep_the_band() {
+    // Two near-tangent circle helices whose true curves pass 1e-5 mm
+    // apart at one depth and never meet (review fuzz seed 101, case 88),
+    // while their chords at the law's tolerance (`Move::segments3`, what
+    // a post that runs arcs as chords moves along) cross at one depth.
+    // The proof clears a pair only when the chords are apart too.
+    let pair = || {
+        vec![
+            fuzz_move(
+                (-41.12059062278701, -32.64024485783003, 0.0),
+                (-44.311601841842844, -36.02172689238238, -0.7433020479306781),
+                Some(((-39.663845, -37.211311), false)),
+            ),
+            fuzz_move(
+                (-31.915660626353326, -32.58836509904701, -1.192522875394307),
+                (-43.88059565331953, -33.7893915131376, 0.39051887040783395),
+                Some(((-36.433055, -47.784314), true)),
+            ),
+        ]
+    };
+    for tol in [0.001, 0.005, 0.01, 0.1] {
+        assert_eq!(pairs_at(pair(), tol), vec![[0, 1]], "tol {tol}");
+    }
+}
+
+#[test]
+fn a_meeting_at_one_depth_runs_the_proof_to_its_floor() {
+    // A circle helix of radius 1 and a straight feed square to it that
+    // meet 1e-5 apart in Z (one depth), at a fine chord tolerance: the chord reach is
+    // narrow enough that the spans around the meeting halve down to the
+    // proof's floor within its budget. There the proof gives up and the
+    // pair keeps the band; a floor read as proven would clear it.
+    let h = spiral((0.0, 0.0), (1.0, 1.0), -0.3, 0.6, true, (0.0, -0.06));
+    // Off the helix's middle joint, so the chords cross properly there.
+    let l = line((0.5, 1e-4, -0.02), (1.5, 1e-4, -0.04));
+    for tol in [1e-6, 1e-5] {
+        assert_eq!(
+            pairs_at(vec![h, l], tol),
+            vec![[0, 1]],
+            "tol {tol}"
+        );
+    }
 }
