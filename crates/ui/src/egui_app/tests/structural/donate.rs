@@ -94,7 +94,7 @@ fn donate_in_browser_opens_stripe_in_a_new_tab_without_a_document_edit() {
     assert_eq!(urls.len(), 1, "one click opens one browser tab");
     assert_eq!(
         urls[0].url,
-        "https://buy.stripe.com/8x2dR93Up10S6eP0FO4c800"
+        "https://ko-fi.com/camcraft"
     );
     assert!(urls[0].new_tab);
     harness.run();
