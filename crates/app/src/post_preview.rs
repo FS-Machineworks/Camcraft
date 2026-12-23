@@ -54,7 +54,7 @@ impl ScriptError {
     /// The error of an engine message, with the place that it names.
     pub fn from_message(message: String) -> Self {
         let (line, column) = error_location(&message);
-        Self { message, line, column }
+        Self { message: engine::sanitize_script_text(&message), line, column }
     }
 }
 
@@ -67,6 +67,8 @@ pub struct ScriptPreview {
     /// `WARN` records and `message()` calls, in file order (the count is
     /// the post gate's warning count).
     pub warnings: Vec<String>,
+    /// Half-open index range inside `warnings` that came from script `message()`.
+    pub script_warning_range: std::ops::Range<usize>,
     /// Records the script swallowed by returning false from `onCommand`.
     pub swallowed: usize,
     pub errors: Vec<ScriptError>,
@@ -82,6 +84,22 @@ impl ScriptPreview {
     /// The program ran and gave a program.
     pub fn ok(&self) -> bool {
         self.program.is_some() && self.errors.is_empty()
+    }
+
+    /// Warnings formatted for untrusted MCP/client output (script messages marked & sanitized).
+    #[must_use]
+    pub fn formatted_warnings(&self) -> Vec<String> {
+        self.warnings
+            .iter()
+            .enumerate()
+            .map(|(i, w)| {
+                if self.script_warning_range.contains(&i) {
+                    engine::format_script_text(w)
+                } else {
+                    w.clone()
+                }
+            })
+            .collect()
     }
 
     fn failed(message: String) -> Self {
@@ -172,7 +190,7 @@ pub(crate) fn preview_or_refused(world: &World, req: PreviewRequest<'_>) -> Resu
     };
     // #5859: the document's records keep the data of their warnings.
     let stream = text.as_ref().map_or(engine::Stream::from(&records), engine::Stream::from);
-    let found = |out: &engine::PostOutput| -> Vec<Value> { out.findings.iter().map(|w| posting::warning_json(world, w)).collect() };
+    let found = |out: &engine::PostOutput| -> Vec<Value> { posting::shown_findings(out).iter().map(|w| posting::warning_json(world, w)).collect() };
     Ok(match engine::run_program_with(req.cps, &mch, stream, &opts, &id) {
         // The post writes no program with engine warnings, or with a
         // record onCommand swallowed (#7820); neither does a document
@@ -181,28 +199,34 @@ pub(crate) fn preview_or_refused(world: &World, req: PreviewRequest<'_>) -> Resu
             findings: found(&out),
             not_judged: None,
             errors: vec![ScriptError {
-                message: crate::post_refusal_groups::block_swallowed("", out.swallowed, &out.warnings),
+                message: crate::post_refusal_groups::block_swallowed("", &out),
                 line: None,
                 column: None,
             }],
+            script_warning_range: out.script_warning_range,
             warnings: out.warnings,
             swallowed: out.swallowed,
             program: None,
         },
-        Ok(out) if document && !out.warnings.is_empty() => ScriptPreview {
-            findings: found(&out),
-            not_judged: None,
-            errors: vec![ScriptError {
-                message: format!("post blocked - {}", crate::post_refusal_groups::warning_list(&out.warnings)),
-                line: None,
-                column: None,
-            }],
-            warnings: out.warnings,
-            swallowed: out.swallowed,
-            program: None,
-        },
+        Ok(out) if document && !out.warnings.is_empty() => {
+            let formatted = out.formatted_warnings();
+            ScriptPreview {
+                findings: found(&out),
+                not_judged: None,
+                errors: vec![ScriptError {
+                    message: format!("post blocked - {}", crate::post_refusal_groups::warning_list(&formatted)),
+                    line: None,
+                    column: None,
+                }],
+                script_warning_range: out.script_warning_range,
+                warnings: out.warnings,
+                swallowed: out.swallowed,
+                program: None,
+            }
+        }
         Ok(mut out) => {
             let mut findings = found(&out);
+            let range = out.script_warning_range.clone();
             // #3596: notices and baked yaws are shown, never blocking.
             let bake = posting::bake_yaw_warnings_for_setups(world, &setups, post, Some(req.cps));
             for (kind, texts) in [(PostWarningKind::ExampleCondition, out.notices), (PostWarningKind::YawBake, bake)] {
@@ -213,13 +237,18 @@ pub(crate) fn preview_or_refused(world: &World, req: PreviewRequest<'_>) -> Resu
             ScriptPreview {
                 program: Some(out.program),
                 warnings: out.warnings,
+                script_warning_range: range,
                 swallowed: out.swallowed,
                 errors: Vec::new(),
                 findings,
                 not_judged,
             }
         }
-        Err(e) => ScriptPreview::failed(e.to_string()),
+        Err(e) => {
+            // The place comes from the full text; the text itself is marked and bounded.
+            let (line, column) = error_location(&e.to_string());
+            ScriptPreview { errors: vec![ScriptError { message: e.shown(), line, column }], ..ScriptPreview::default() }
+        }
     })
 }
 

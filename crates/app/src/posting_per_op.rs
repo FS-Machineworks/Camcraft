@@ -204,7 +204,8 @@ fn post_per_op_with(
     // script that writes its file.
     let streams = op_streams_through(world, true, &|setup| {
         script(&crate::setup::effective(world, setup).unwrap_or_default()).map(|(_, text)| text)
-    })?;
+    })
+    .map_err(|why| Refusal::of_walk(world, why))?;
     // #3012: a by-part pattern folder posts an operation in several
     // sections; one file per operation cannot hold that order.
     if let Some((dup, _)) = streams.iter().enumerate().find_map(|(i, (n, _))| streams[..i].iter().find(|(m, _)| m == n)) {
@@ -268,7 +269,7 @@ fn post_per_op_with(
         let index = k + 1;
         let setups = [setup.clone().unwrap_or_default()];
         let id = super::document_program_id_for_op(world, index, &setups, Some(name))?;
-        let ext = engine::extension_of(&cps).map_err(|e| format!("post engine: {e}"))?;
+        let ext = engine::extension_of(&cps).map_err(|e| format!("post engine: {}", e.shown()))?;
         let ext = sanitise(&ext, "nc");
         // #2319: a missing or malformed default machine file refuses by name.
         let mount_machine = crate::machine::of_setup(world, setup.as_deref());
@@ -287,7 +288,7 @@ fn post_per_op_with(
             extra,
         )?;
         let out = engine::run_program_with(&cps, &mch, records, &options, &id)
-            .map_err(|e| format!("{name}: post engine: {e}"))?;
+            .map_err(|e| format!("{name}: post engine: {}", e.shown()))?;
         if out.swallowed > 0 {
             return Err(Refusal::by_swallowed(name, &out));
         }
@@ -297,7 +298,7 @@ fn post_per_op_with(
         let line_pos = viewer_map(records, &out);
         let bake = super::wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &setups, post_ref.as_ref(), Some(&cps));
         let mismatch = super::post_mismatch_warning(&mount_machine.1, post_ref.as_ref(), &cps);
-        let (warnings, warning_kinds) = super::gate_kind::posted_warnings(mismatch, out.notices, bake, crate::chip_pair::warning_texts(world, Some(std::slice::from_ref(name))));
+        let (warnings, warning_kinds) = super::gate_kind::posted_warnings(mismatch, out.notices, bake, crate::chip_pair::warning_texts(world, Some(std::slice::from_ref(name))), crate::seat_check::said(world, &setups));
         files.push(PostedFile {
             path: dir.join(format!("{}.{ext}", file_stem(program, index, name))),
             op: name.clone(),

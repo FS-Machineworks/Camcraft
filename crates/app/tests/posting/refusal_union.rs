@@ -162,3 +162,18 @@ fn the_shared_post_writes_with_the_named_script_on_both_writers() {
         }
     }
 }
+
+/// #8206's refusal comes from the walk, before a record is built: the post
+/// of one file per setup gives it to the clients as verify's gate problem.
+#[test]
+fn a_missing_setup_refuses_one_file_per_setup_with_its_gate_problem() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let world = two_files("union-missing-setup", LINEAR_CPS);
+    let e = model::find_by_name(&world, PLAIN).expect("op");
+    let op = model::operation_of(&world, &e).expect("an operation");
+    e.entity_view(&world).set(camcraft_app::schema::Operation { setup: Some("Gone".into()), ..op });
+    let refused = refusal::post_mounts(&world, &dir.path().join("prog.nc")).expect_err("the setup is gone");
+    assert!(refused.reason.starts_with(&format!("{PLAIN}: its setup \"Gone\" is not in this document")), "{}", refused.reason);
+    let kinds: Vec<_> = refused.gate.iter().map(|p| (p.kind, p.text.as_str())).collect();
+    assert_eq!(kinds, [(Some(GateProblemKind::MissingSetup), refused.reason.as_str())]);
+}

@@ -10,11 +10,11 @@
 //! `posting` give the same refusal as its reason alone.
 //! Provenance: our own post path; no HSMWorks material involved.
 
-use super::{agie, mounts, per_op, post_script_as, post_script_body_with, script_of, GateProblemKind, GateReport, Posted, PostedFile, PostedMount};
+use super::{agie, missing_setup_problem, mounts, per_op, post_script_as, post_script_body_with, script_of, shown_findings, GateProblemKind, GateReport, Posted, PostedFile, PostedMount};
 use crate::post::{engine::PostOutput, options::OptionValue, PostWarning};
 use crate::post_refusal_groups::{block_swallowed, warning_list, LIST_MAX};
 use crate::schema::PostRef;
-use flecs_ecs::prelude::World;
+use flecs_ecs::prelude::{Entity, World};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
@@ -54,13 +54,14 @@ impl Refusal {
     /// the mount or the operation, and is empty for the one-file post.
     pub(super) fn by_warnings(scope: &str, out: &PostOutput, hint: String) -> Self {
         let scope = if scope.is_empty() { String::new() } else { format!("{scope}: ") };
-        let reason = format!("post blocked - {scope}{}{hint}", warning_list(&out.warnings));
-        Self { reason, findings: out.findings.clone(), hint, ..Self::default() }
+        let shown = out.formatted_warnings();
+        let reason = format!("post blocked - {scope}{}{hint}", warning_list(&shown));
+        Self { reason, findings: shown_findings(out), hint, ..Self::default() }
     }
 
     /// The refusal of a run in which `onCommand` swallowed records (#7820).
     pub(crate) fn by_swallowed(scope: &str, out: &PostOutput) -> Self {
-        Self { reason: block_swallowed(scope, out.swallowed, &out.warnings), beside: out.findings.clone(), ..Self::default() }
+        Self { reason: block_swallowed(scope, out), beside: shown_findings(out), ..Self::default() }
     }
 
     /// The refusal of a gate with problems: `head`, then the problems joined.
@@ -72,6 +73,19 @@ impl Refusal {
             gate: report.problems.iter().enumerate().map(problem).collect(),
             ..Self::default()
         }
+    }
+
+    /// A refusal of the program walk, before a record is built. The one of
+    /// #8206 (a setup reference that gives no frame) keeps its words and is
+    /// also the gate problem that verify gives; each other one has its
+    /// words only.
+    pub(super) fn of_walk(world: &World, why: String) -> Self {
+        let missing = |(key, e): &(String, Entity)| missing_setup_problem(world, key, e).is_some_and(|w| w == why);
+        if !crate::active_program::active(world).iter().any(missing) {
+            return why.into();
+        }
+        let problem = GateProblem { kind: Some(GateProblemKind::MissingSetup), text: why.clone(), ops: Vec::new() };
+        Self { reason: why, gate: vec![problem], ..Self::default() }
     }
 
     /// The reason gives the warnings in groups, because they are longer

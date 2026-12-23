@@ -127,17 +127,41 @@ fn a_script_warning_stays_raw_text_and_still_refuses() {
     let dir = tempfile::tempdir().expect("temp dir");
     let cps = dir.path().join("own.cps");
     std::fs::write(&cps, format!("function onLinear() {{ writeln(\"G1\"); }}\nfunction onClose() {{ message(\"{SCRIPT}\"); }}\n")).expect("script");
-    let raw = json!({ "op": null, "move": null, "kind": null, "message": SCRIPT, "blocks_post": true });
+    // #8341: the finding's text is marked as the refusal marks it.
+    let shown = format!("[script message] {SCRIPT}");
+    let raw = json!({ "op": null, "move": null, "kind": null, "message": shown, "blocks_post": true });
     let mut c = Client::new();
     face(&mut c, 5000.0);
 
     let target = dir.path().join("script.nc");
     let (text, findings) = refused(&mut c, "post", json!({ "post": cps.display().to_string(), "output": target.display().to_string() }));
-    assert_eq!(text, format!("post: post blocked - 1 warning(s): {SCRIPT} (nothing was written to {})", target.display()));
+    assert_eq!(text, format!("post: post blocked - 1 warning(s): {shown} (nothing was written to {})", target.display()));
     assert_eq!(json!(findings), json!([raw]));
     assert!(!target.exists(), "nothing written");
     let got = c.ok("preview_post", json!({ "path": cps.display().to_string() }));
     assert_eq!((&got["ok"], &got["findings"]), (&json!(false), &json!([raw])), "{got}");
+    assert!(got["errors"][0]["message"].as_str().is_some_and(|m| m.contains(&shown)), "{got}");
+}
+
+/// A swallowed record refuses with its own reason (#7820). The clients get
+/// the run's warnings as findings, a script's text marked as in the reason.
+#[test]
+fn a_swallowed_record_gives_the_script_warning_marked_in_each_door() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let cps = dir.path().join("swallow.cps");
+    let script = "function onLinear() { writeln(\"G1\"); }\nfunction onCommand() { return false; }\n";
+    std::fs::write(&cps, format!("{script}function onClose() {{ message(\"{SCRIPT}\"); }}\n")).expect("script");
+    let shown = format!("[script message] {SCRIPT}");
+    let mut c = Client::new();
+    face(&mut c, 5000.0);
+    let target = dir.path().join("swallow.nc");
+    let (text, findings) = refused(&mut c, "post", json!({ "post": cps.display().to_string(), "output": target.display().to_string() }));
+    assert!(text.contains("onCommand swallowed"), "{text}");
+    assert!(findings.iter().any(|f| f["message"] == shown.as_str()), "{findings:?}");
+    let got = c.ok("preview_post", json!({ "path": cps.display().to_string() }));
+    assert!(got["errors"][0]["message"].as_str().is_some_and(|m| m.contains("onCommand swallowed")), "{got}");
+    assert!(got["findings"].as_array().is_some_and(|f| f.iter().any(|f| f["message"] == shown.as_str())), "{got}");
+    assert!(!target.exists(), "nothing written");
 }
 
 #[test]
@@ -196,4 +220,43 @@ fn a_refused_post_per_operation_gives_its_findings() {
     assert!(text.starts_with("post: post blocked - ") && text.ends_with(&format!("(nothing was written to {})", dir.path().display())), "{text}");
     assert!(findings.iter().any(|f| f["gate_kind"] == "machine_limits" && f["kind"] == "post_gate"), "{findings:?}");
     assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 0, "nothing written");
+}
+
+/// #8206 refuses an operation whose setup is not in the document. Each
+/// door gives that refusal as data too, not only as its text.
+#[test]
+fn a_missing_setup_refusal_is_a_finding_in_each_door() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (saved, edited) = (dir.path().join("job.camproj"), dir.path().join("gone.camproj"));
+    let target = dir.path().join("gone.nc");
+    let mut c = Client::new();
+    face(&mut c, 5000.0);
+    c.ok("save_project", json!({ "path": saved.display().to_string() }));
+    let mut doc: Value = serde_json::from_str(&std::fs::read_to_string(&saved).expect("saved")).expect("JSON");
+    let rows = doc["entities"].as_array_mut().expect("entities");
+    rows.iter_mut().find(|e| e["name"] == "Face1").expect("the operation")["operation"]["setup"] = json!("Gone");
+    std::fs::write(&edited, doc.to_string()).expect("write");
+    c.ok("open_project", json!({ "path": edited.display().to_string() }));
+
+    let why = "Face1: its setup \"Gone\" is not in this document";
+    // The shape of a gate finding of verify, which names no operation.
+    let held = |findings: &[Value]| {
+        let gone = findings.iter().find(|f| f["gate_kind"] == "missing_setup");
+        let gone = gone.unwrap_or_else(|| panic!("{findings:?}"));
+        assert_eq!((&gone["kind"], &gone["blocks_post"]), (&json!("post_gate"), &json!(true)), "{gone}");
+        assert!(gone["message"].as_str().is_some_and(|m| m.starts_with(why)), "{gone}");
+    };
+    let out = json!({ "output": target.display().to_string() });
+    held(&refused(&mut c, "post", out.clone()).1);
+    let cps = dir.path().join("own.cps");
+    std::fs::write(&cps, "function onLinear() { writeln(\"G1\"); }\n").expect("script");
+    held(&refused(&mut c, "preview_post", json!({ "path": cps.display().to_string() })).1);
+    c.ok("set_post_options", json!({ "per_op": true }));
+    held(&refused(&mut c, "post", out).1);
+
+    let q = |p: &Path| json!(p.display().to_string()).to_string();
+    let got = script::run(&format!("cam.load({}); cam.post({{ to: {} }})", q(&edited), q(&target)));
+    let refusal = got.refusal.unwrap_or_else(|| panic!("{:?}", got.errors));
+    held(refusal["findings"].as_array().expect("findings"));
+    assert!(!target.exists(), "nothing written");
 }

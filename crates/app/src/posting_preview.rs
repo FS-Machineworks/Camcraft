@@ -43,7 +43,7 @@ pub(super) fn gate(
     // #7054: setups that disagree on the options, before any stream or the sim.
     option_conflicts(world)?;
     // #5769: the live first-traverse recheck reads the order of THIS script.
-    let streams = op_streams_through(world, false, &|_| Some(cps.to_owned()))?;
+    let streams = op_streams_through(world, false, &|_| Some(cps.to_owned())).map_err(|why| Refusal::of_walk(world, why))?;
     // #1190: a turning dialect opens only what a lathe may run.
     crate::lathe_voice::at_post(world, streams.iter().map(|(n, _)| n.as_str()), cps, label)?;
     // #1232: and a post writes only for a machine kind it serves.
@@ -56,7 +56,7 @@ pub(super) fn gate(
     // the viewer (the PostView law: a verdict about an older world
     // must not release this one's metal).
     // #1174: the workholding clause reads the dialect of THIS script.
-    let voice = post::dialect::work_voice(cps).map_err(|e| format!("post engine: {e}"))?;
+    let voice = post::dialect::work_voice(cps).map_err(|e| format!("post engine: {}", e.shown()))?;
     let mut report = verification_report_by(world, &|_| voice);
     report.add_first(K::PostServes, unserved);
     // #760: Control mode checks against the explicit script when invoked directly.

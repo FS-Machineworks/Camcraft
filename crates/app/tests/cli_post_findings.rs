@@ -70,3 +70,27 @@ fn a_written_post_names_its_warnings_in_the_answer() {
     assert_eq!(got["post_findings"][0]["kind"], json!("post_mismatch"), "{got}");
     assert_eq!(got["post_findings"][0]["blocks_post"], json!(false), "{got}");
 }
+
+/// #8206: the script door of the CLI gives the missing-setup refusal as data.
+#[test]
+fn a_missing_setup_refusal_reaches_stdout_of_the_script_lane() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let proj = job(dir.path(), 5000.0);
+    let mut doc: Value = serde_json::from_str(&std::fs::read_to_string(&proj).expect("saved")).expect("JSON");
+    let rows = doc["entities"].as_array_mut().expect("entities");
+    rows.iter_mut().find(|e| e["name"] == "Face1").expect("the operation")["operation"]["setup"] = json!("Gone");
+    let edited = dir.path().join("gone.camproj");
+    std::fs::write(&edited, doc.to_string()).expect("write");
+    let q = |p: &Path| json!(p.display().to_string()).to_string();
+    let run = dir.path().join("run.js");
+    let nc = dir.path().join("out.nc");
+    std::fs::write(&run, format!("cam.load({}); cam.post({{ to: {} }})", q(&edited), q(&nc))).expect("script");
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_camcraft-cli"));
+    let o = cmd.arg("script").arg(&run).output().expect("the CLI runs");
+    assert_eq!(o.status.code(), Some(1), "refused");
+    assert!(!nc.exists(), "nothing written");
+    let got = answer(&o);
+    let gone = got["findings"].as_array().expect("findings").iter().find(|f| f["gate_kind"] == "missing_setup");
+    let gone = gone.unwrap_or_else(|| panic!("{got}"));
+    assert_eq!((&gone["kind"], &gone["blocks_post"]), (&json!("post_gate"), &json!(true)));
+}
