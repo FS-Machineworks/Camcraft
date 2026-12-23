@@ -94,6 +94,8 @@ pub(crate) struct ChecksCache {
     pub(crate) stock: super::stock_reasons::StockReasons,
     /// #8329: the gaps between fixtures, read once per change.
     pub(crate) gaps: super::gap_rows::GapRows,
+    /// #8305: the fixtures that do not stand at the machined stock, once per change.
+    pub(crate) seats: super::seat_rows::SeatRows,
     /// The Classic Cut 2S separation gap (#6384): one slot, replaced when its inputs change.
     pub(crate) separation: super::separation_reason::SeparationReason,
     /// The Threading insert-wider-than-pitch rows (#6383): one entry for each

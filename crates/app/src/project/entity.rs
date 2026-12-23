@@ -374,7 +374,7 @@ pub struct FixtureDto {
     /// A mod-vise jaw block's parameters (#820); same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mod_jaw: Option<serde_json::Value>,
-    /// A built-in accessory's kind and dimensions (#789); same lenient read.
+    /// A built-in accessory's kind and dimensions (#789). Same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessory: Option<serde_json::Value>,
     /// Editable 2D profile (spun / extruded, #744); same lenient read.
@@ -383,6 +383,9 @@ pub struct FixtureDto {
     /// #8329: the word that the gap under it is right; same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gap_word: Option<serde_json::Value>,
+    /// #8305: the word that the part hangs in the jaws; an older build ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hangs: Option<serde_json::Value>,
 }
 
 /// An operation as files hold it: definition, the stamp the last generate

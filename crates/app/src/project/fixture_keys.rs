@@ -90,5 +90,7 @@ pub fn fixture_def(f: &FixtureDto, model: &str, notes: &mut Vec<String>) -> Fixt
             .inspect_err(|why| notes.push(format!("fixture '{model}': gap_word key not understood, the gap under it is asked again: {why}")))
             .ok()
     });
-    FixtureDef { setup: f.setup.clone(), fixed: f.fixed, vise, plate, mod_jaw, accessory, profile, gap_word }
+    // #8305: a word that does not read is no word: the post asks again.
+    let hangs = f.hangs.as_ref().and_then(|v| serde_json::from_value(v.clone()).inspect_err(|why| tracing::warn!("fixture '{model}': hangs key not understood: {why}")).ok());
+    FixtureDef { setup: f.setup.clone(), fixed: f.fixed, vise, plate, mod_jaw, accessory, profile, gap_word, hangs }
 }
