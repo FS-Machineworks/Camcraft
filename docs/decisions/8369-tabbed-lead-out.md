@@ -1,0 +1,37 @@
+## #8369 - a tabbed level drops the leads that ran through full-height stock
+
+**Chosen.** On a tabbed level of the 2D Contour a lead stays only where
+each level above cut it too. The lead-out of a tabbed level starts beside a
+tab, where no whole level leaves the ring, so it is dropped: the tool lifts
+off the wall there, as it does at each other tab. The lead-in is dropped
+only when the whole levels of that ring start at another point (a ring that
+shares its levels with another ring, #3453): the tool then goes down on the
+ring, which the level above cut. Each dropped lead has a note on the
+operation. A ring whose first level is tabbed keeps its leads, because each
+level then cuts them one stepdown deeper.
+
+**Why.** The lead-out cut 12 mm deep at a stepdown of 4 mm (the input of
+the issue), and 62 of 120 inputs of the new test did the same. The issue
+names the lead-out only; the lead-in had the same fault. The rule needs no
+new number and no new geometry: it compares the start of the tabbed level
+with the start of the whole level.
+
+**Dropped.**
+- To refuse the operation: a contour with tabs and a lead is a usual job,
+  and a safe path exists.
+- To cut the lead-out in steps, one for each level above: more plunges
+  beside the wall, for a mark at a tab that is cut off by hand anyway.
+- To start and end the whole levels beside the last tab: it moves the seam
+  of each level, and a ring that shares its levels must keep its seam.
+
+**Moved readings.** A tabbed 2D Contour with a lead. A cache made before
+reads Stale once (`stamp_8369`). A contour without tabs is unchanged.
+
+**Not covered.** The fit of the tabs (`tab_bridge`, `tab_clear`) still
+counts the leads that a tabbed level drops. It reads less material beside a
+tab than there is, never more: a note can name a smaller width, and a loop
+can be held that would hold its tab now. The arc level transition of a contour cuts deeper than the
+stepdown for a different cause (#8267, #8367).
+
+**Cost to change later.** Low: one file (`machining2d/tab_leads.rs`) and
+its test (`entry_links/contour_tab_lead_depth.rs`).
