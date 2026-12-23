@@ -27,6 +27,9 @@ const WIRE_ISO: &str = include_str!("edm/wire-iso-fixture.mch");
 /// Synthetic: wire 0.25, gap 0.04 - a kerf offset of 0.165.
 const TABLE: &str = r#"[{ "id": "C110", "name": "rough", "gap": 0.04, "wire_diameter": 0.25, "role": "rough" }]"#;
 
+#[path = "wire_verify/prior_splits.rs"]
+mod prior_splits;
+
 /// A 40 x 20 outline with 2 mm corners in 3-degree facets, CCW.
 fn outline() -> Vec<(f64, f64)> {
     let (r, hx, hy) = (2.0, 18.0, 8.0);

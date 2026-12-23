@@ -251,21 +251,22 @@ fn a_loose_scrap_piece_is_named_as_scrap() {
 /// #8360: `cut_stock` removes an earlier closed punch's kerf and freed
 /// slug from the plate, so a second tabbed punch whose tab sits in the
 /// earlier opening (or a sliver between kerfs) refuses with
-/// `TabsDoNotHold`; an earlier open cut drops detached waste offcuts
-/// outside `prior_part` while refusing when the part itself is split
-/// (or no part side is given), and heights outside the earlier cut's
-/// Z span keep the full plate.
+/// `TabsDoNotHold`; heights outside the earlier cut's Z span keep the
+/// full plate; and any earlier cut (open, centre, or closed) that
+/// splits a plate piece into more than one piece refuses by name for
+/// a later closed cut while keeping all remaining pieces for a later
+/// open cut.
 #[test]
-fn cut_stock_removes_earlier_wire_cuts_and_refuses_split_open_cuts() {
+fn cut_stock_removes_earlier_wire_cuts_and_refuses_split_plates() {
     let plate = rect(-30.0, -30.0, 30.0, 40.0);
     // First punch centred at (0, 0), 10 x 10 (Y -5..5, kerf Y -5.4..5.4 at K = 0.2).
     let p1_path = walk(Point2::new(-8.0, 0.0), &[(-P, 0.0), (-P, P), (P, P), (P, -P), (-P, -P), (-P, 0.0), (-8.0, 0.0)]);
     let prior = PriorCut { name: "Punch1", path: &p1_path, kerf_offset: K, skim_offsets: &[], side: CutSide::Punch, taper: false, z_span: (0.0, 12.0) };
-    let after_p1 = cut_stock(&plate, None, 6.0, &prior).expect("subtracts Punch1");
+    let after_p1 = cut_stock(&plate, 6.0, &prior, true).expect("subtracts Punch1");
     assert!(after_p1.contains(Point2::new(-20.0, 0.0)), "outer plate remains");
     assert!(!after_p1.contains(Point2::new(0.0, 0.0)), "Punch1 slug dropped");
     assert!(!after_p1.contains(Point2::new(0.0, 5.3)), "Punch1 kerf removed");
-    assert!(cut_stock(&plate, None, 15.0, &prior).expect("outside z span").contains(Point2::new(0.0, 0.0)));
+    assert!(cut_stock(&plate, 15.0, &prior, true).expect("outside z span").contains(Point2::new(0.0, 0.0)));
 
     // Second punch 10 x 10 at Y 5.6..15.6 (bottom Y 5.6, kerf Y 5.2..5.6):
     // overlaps Punch1's top kerf (5.4), leaving no continuous plate bridge at tab (X -1..1).
@@ -273,21 +274,21 @@ fn cut_stock_removes_earlier_wire_cuts_and_refuses_split_open_cuts() {
     let main = [(-P, 10.6), (-P, 15.6 + K), (P, 15.6 + K), (P, 5.6 - K), (1.0, 5.6 - K), (P, 5.6 - K), (P, 15.6 + K), (-P, 15.6 + K), (-P, 10.6), (-P, 5.6 - K), (-1.0, 5.6 - K)];
     assert_loose(&tabbed_punch((-8.0, 10.6), &main, &[(1.0, 5.6 - K)], &p2_part, &after_p1), "gap 0.6 below 2*2*K");
 
-    // Open cut across the full plate height drops the waste offcut when `prior_part` lies on one side.
+    // Open cut across the full plate height splits it into two separate pieces:
+    // a later closed cut refuses by name instead of guessing which side is clamped;
+    // a later open cut keeps both remaining pieces.
     let split = walk(Point2::new(-32.0, 0.0), &[(32.0, 0.0)]);
     let open_prior = PriorCut { name: "Split1", path: &split, kerf_offset: K, skim_offsets: &[], side: CutSide::Open, taper: false, z_span: (0.0, 12.0) };
-    let keep_south = rect(-20.0, -25.0, 20.0, -1.0);
-    let kept = cut_stock(&plate, Some(&keep_south), 6.0, &open_prior).expect("keeps south part side");
-    assert!(kept.contains(Point2::new(0.0, -10.0)), "part side remains");
-    assert!(!kept.contains(Point2::new(0.0, 10.0)), "detached north offcut dropped");
-
-    // Refuses by name when `prior_part` is missing, spans both split halves, or uses `Centre`.
-    let err = cut_stock(&plate, None, 6.0, &open_prior).expect_err("split plate without part must refuse");
-    assert!(err.contains("Split1") && err.contains("split the plate"), "{err}");
-    let both_halves = rect(-10.0, -10.0, 10.0, 10.0);
-    let err_both = cut_stock(&plate, Some(&both_halves), 6.0, &open_prior).expect_err("splitting part must refuse");
-    assert!(err_both.contains("Split1") && err_both.contains("2 on the part"), "{err_both}");
+    let err = cut_stock(&plate, 6.0, &open_prior, true).expect_err("split plate before closed cut must refuse");
+    assert!(err.contains("Split1") && err.contains("split the plate into 2 separate pieces"), "{err}");
+    let kept_open = cut_stock(&plate, 6.0, &open_prior, false).expect("open follower keeps both halves");
+    assert!(kept_open.contains(Point2::new(0.0, -10.0)) && kept_open.contains(Point2::new(0.0, 10.0)));
     let centre_prior = PriorCut { side: CutSide::Centre, ..open_prior };
-    let err_centre = cut_stock(&plate, Some(&keep_south), 6.0, &centre_prior).expect_err("centre split must refuse");
-    assert!(err_centre.contains("Split1") && err_centre.contains("split the plate"), "{err_centre}");
+    let err_centre = cut_stock(&plate, 6.0, &centre_prior, true).expect_err("centre split must refuse");
+    assert!(err_centre.contains("Split1") && err_centre.contains("split the plate into 2 separate pieces"), "{err_centre}");
+
+    // Closed punch cutting a strip in two also refuses by name for a later closed cut.
+    let strip = rect(-30.0, -5.1, 30.0, 5.1);
+    let err_punch = cut_stock(&strip, 6.0, &prior, true).expect_err("split strip from closed punch must refuse");
+    assert!(err_punch.contains("Punch1") && err_punch.contains("split the plate into 2 separate pieces"), "{err_punch}");
 }

@@ -95,6 +95,8 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
         // #3215: a vertical cut of a model whose arcs were read back from
         // the facets is judged under the chord the fit was bounded by.
         let facet_arcs = !selected && w.four_axis.is_none() && w.taper_deg == 0.0 && cache.path.moves.iter().any(|m| m.arc.is_some());
+        let side = cut_side(w.side);
+        let closed = !matches!(side, CutSide::Open | CutSide::Centre);
         let sections = if selected {
             let name = model::name_of(world, e).ok_or("the selected wire operation has no name")?;
             let sketch = super::wire_sketch::resolve(world, &op, &name, &hs)?;
@@ -106,9 +108,8 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             // Both sections are constant through the complete analytic prism.
             [lo, hi].into_iter().map(|z| WireSection { z, part: part.clone(), stock: Some(stock.clone()) }).collect()
         } else {
-            model_sections(world, e, &op, &hs)?
+            model_sections(world, e, &op, &hs, closed)?
         };
-        let side = cut_side(w.side);
         let start = w.picks.first(crate::path_picks::PickRole::Start).map(|p| p.xy);
         let cutoff_from = cutoff_from(w, &cache.path)?;
         Ok(judge(&WireJob {
@@ -229,10 +230,7 @@ struct OwnedPriorCut {
     side: CutSide,
     taper: bool,
     z_span: (f64, f64),
-    part: Option<PriorPart>,
 }
-
-enum PriorPart { Region(crate::geo2d::Region), Mesh(Vec<Triangle>) }
 
 fn slice_at(f: &[Triangle], z: f64, what: &str) -> Result<crate::geo2d::Region, String> {
     slice::slice(f, z).map_err(|e| format!("the {what}'s section at Z{z:.3} cannot be cut: {e}"))
@@ -290,14 +288,9 @@ fn prior_cuts(
             cutoff_from(ow, &cache.path)?;
         }
         let o_hs = super::resolve_params(world, other.setup.as_deref(), Some(&other.src), &other.params)?;
-        let side = cut_side(ow.side);
-        let (z_span, part) = if super::wire_sketch::selected(&other.src, &other.params) {
+        let z_span = if super::wire_sketch::selected(&other.src, &other.params) {
             let sk = super::wire_sketch::resolve_geometry(world, &other, &o_hs, None)?;
-            let part = (side == CutSide::Open)
-                .then(|| crate::geo2d::Region::new(vec![sk.verify_ring(ow)?]).map_err(|err| err.to_string()))
-                .transpose()?
-                .map(PriorPart::Region);
-            ((sk.stock.min.z, sk.stock.max.z), part)
+            (sk.stock.min.z, sk.stock.max.z)
         } else {
             if matches!(other.src, SrcRef::Stock) {
                 return Err(format!(
@@ -305,18 +298,16 @@ fn prior_cuts(
                 ));
             }
             let o_mat = super::material::material_of(world, other.setup.as_deref(), &other.src).map_err(|err| err.to_string())?;
-            let span = op_z_span(&o_hs, &o_mat.facets, stock, Some(&other_name))?;
-            (span, (side == CutSide::Open).then_some(PriorPart::Mesh(o_mat.facets)))
+            op_z_span(&o_hs, &o_mat.facets, stock, Some(&other_name))?
         };
         out.push(OwnedPriorCut {
             name: other_name,
             path: cache.path,
             kerf_offset: cond.wire_diameter * 0.5 + cond.gap,
             skim_offsets: cond.skims.iter().map(|s| s.wire_diameter * 0.5 + s.gap).collect(),
-            side,
+            side: cut_side(ow.side),
             taper: ow.taper_deg != 0.0 || ow.four_axis.is_some(),
             z_span,
-            part,
         });
     }
     Ok(out)
@@ -327,6 +318,7 @@ fn model_sections(
     e: &Entity,
     op: &crate::schema::Operation,
     hs: &super::ResolvedHeights,
+    closed_follower: bool,
 ) -> Result<Vec<WireSection>, String> {
     let setup = op.setup.as_deref();
     if crate::setup_stock::uses_carried_stock(world, setup)
@@ -347,12 +339,7 @@ fn model_sections(
         let mut sec_stock = stock.as_deref().map(|f| slice_at(f, z, "stock")).transpose()?;
         if let Some(st) = sec_stock.as_mut() {
             for prior in &priors {
-                let p_part = match &prior.part {
-                    None => None,
-                    Some(PriorPart::Region(r)) => Some(r.clone()),
-                    Some(PriorPart::Mesh(f)) => Some(slice_at(f, z, &format!("earlier cut '{}' part", prior.name))?),
-                };
-                *st = cut_stock(st, p_part.as_ref(), z, &prior.as_ref())?;
+                *st = cut_stock(st, z, &prior.as_ref(), closed_follower)?;
             }
         }
         sections.push(WireSection { z, part, stock: sec_stock });
