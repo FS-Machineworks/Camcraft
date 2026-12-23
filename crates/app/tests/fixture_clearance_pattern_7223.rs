@@ -1,13 +1,14 @@
 //! #7223: pinning tests for pattern-folder shifted copies in the fixture
 //! clearance report (`ClearanceStatus::Collision`, `ClearanceStatus::Warning`,
-//! and `ClearanceStatus::Pass` when the offending copy is disabled).
+//! `ClearanceStatus::Pass` when the offending copy is disabled, and
+//! `ClearanceStatus::NotChecked` when a pattern folder is refused).
 //!
 //! Provenance: our own end-to-end pinning tests modeled on
 //! `tests/mcp/pattern_folder_law.rs`.
 
 use camcraft_app::commands::{
     AddTool, CreateOperation, CreatePatternFolder, GenerateOperation, History,
-    SetPatternInstanceEnabled, SetStock, TagFixture,
+    SetPatternInstanceEnabled, SetStock, SetWcsFlip, TagFixture,
 };
 use camcraft_app::fixture_clearance::{self, ClearanceStatus};
 use camcraft_app::geometry::{Point3, Triangle};
@@ -41,7 +42,7 @@ fn build_patterned_face(count: u32) -> (World, History) {
         blend_turns: false,
         blend_radius: None,
         tilt: None,
-        stepover: 12.0,
+        stepover: 8.0,
         clearance_z: Height::fixed(25.0),
         cut_z: Height::fixed(19.5),
         top_z: None,
@@ -146,5 +147,50 @@ fn pattern_copy_below_threshold_emits_warning_naming_copy() {
         posted.warnings.iter().any(|msg| msg.contains("Face1 copy 2 (Pattern1)") && msg.contains("0.300 mm")),
         "{:?}",
         posted.warnings
+    );
+}
+
+#[test]
+fn refused_pattern_folder_marks_clearance_not_checked_never_pass() {
+    let (world, mut h) = build_patterned_face(2);
+    let stock = model::stock_world_aabb(&world).expect("stock box");
+    // Place Block well below the cut so clearance would otherwise be Pass.
+    spawn_block_fixture(
+        &world,
+        &mut h,
+        Point3::new(stock.min.x + 50.0, stock.min.y, -20.0),
+        Point3::new(stock.min.x + 60.0, stock.max.y, -10.0),
+    );
+    assert_eq!(
+        fixture_clearance::for_setup(&world, None).status,
+        ClearanceStatus::Pass,
+        "baseline before WCS flip must be Pass"
+    );
+
+    // Flipping the setup WCS causes the pattern folder to be refused at post.
+    h.execute(&world, SetWcsFlip::for_setup(&world, None, [true, false, false]).expect("flip WCS"));
+
+    let gate = posting::verification_gate(&world);
+    assert!(
+        gate.iter().any(|p| p.contains("Pattern1") && p.contains("turned or flipped")),
+        "post gate must refuse pattern folder on flipped WCS: {gate:?}"
+    );
+    assert!(
+        posting::post_setup_unwritten(&world).is_err(),
+        "post must be blocked on refused pattern folder"
+    );
+
+    let rep = fixture_clearance::for_setup(&world, None);
+    assert_eq!(
+        rep.status,
+        ClearanceStatus::NotChecked,
+        "refused pattern folder must mark clearance NotChecked, never Pass: {rep:?}"
+    );
+    assert!(
+        rep.not_checked
+            .iter()
+            .any(|n| n.reason.contains("Pattern1") && n.reason.contains("turned or flipped")),
+        "not_checked must carry the pattern folder refusal text: {:?}",
+        rep.not_checked
     );
 }
