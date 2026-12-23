@@ -343,7 +343,7 @@ pub fn load(world: &World, path: &Path) -> Result<(), ProjectError> {
 
 /// [`load`], returning the load notes ([`open_noted`]).
 pub fn load_noted(world: &World, path: &Path) -> Result<Vec<String>, ProjectError> {
-    let text = std::fs::read_to_string(path).inspect_err(|e| {
+    let text = crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_PROJECT_BYTES).inspect_err(|e| {
         tracing::warn!(file = %crate::logging::file_name(path), "project not opened: {e}");
     })?;
     match open_noted(world, &text) {
