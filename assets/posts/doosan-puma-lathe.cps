@@ -1309,6 +1309,22 @@ function emitMultiStartG92(p, r0, r1, starts) {
     refuse("multi-start G92 thread record has non-positive or invalid depth/lead parameters");
     return;
   }
+  if (p.Alternating === true) {
+    refuse("multi-start G92 thread refused - alternating flank infeed is not a G92 cycle");
+    return;
+  }
+  if (p.RepeatEachDepth === true) {
+    refuse("multi-start G92 thread refused - repeat each roughing depth is not a G92 cycle");
+    return;
+  }
+  if (p.ChipBreakDips === true) {
+    refuse("multi-start G92 thread refused - chip-break dips are not a G92 cycle");
+    return;
+  }
+  if (p.StartInAir !== true) {
+    refuse("multi-start G92 thread refused - the start point is above material (G92 rapids to pass depth at start Z)");
+    return;
+  }
   if (p.Hand !== "right" && p.Hand !== "left") {
     refuse("multi-start G92 thread record states no hand");
     return;
