@@ -65,8 +65,7 @@ impl State {
     pub(crate) fn confirm_fixture_gap(&mut self, name: &str) {
         match ConfirmFixtureGap::new(&self.world, name) {
             Ok(command) => {
-                self.history.execute(&self.world, command);
-                self.doc_version += 1;
+                self.land_fixture_edit(command);
                 *self.status = format!("{name}: the gap under it is confirmed");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("gap not confirmed: {err}")),
