@@ -318,11 +318,13 @@ fn refuse_dialog(err: &str) {
 
 impl Shell {
     fn shutdown(&mut self) {
+        // #7841: the panes as they stand open the next start.
+        super::workspace::keep_at_close(&mut self.state, &self.dock_state);
         // Surface/renderer first, window last (see the field-order note);
         // `state` (and its world) drops after all GPU objects.
         // #183: the MCP listener stops (and its thread is joined) first,
         // so no wake-up reaches a closing loop.
-        self.state.ai_chat.shutdown();
+        self.state.shutdown_documents();
         self.state.update_watcher.clear();
         self.state.ai_mcp_inbox = None;
         self.state.mcp = None;

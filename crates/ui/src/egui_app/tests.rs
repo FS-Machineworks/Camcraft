@@ -79,6 +79,10 @@ mod pick_mode;
 mod spindle_row;
 mod op_graph;
 mod op_graph_snarl;
+// #7534: the graph's fields edit the operation through the panel's command.
+mod op_graph_edit;
+// #7534: the zone below the 3D view and the full-width bottom row.
+mod op_graph_dock;
 mod kit_review_5268;
 mod kit_rows_surfaces;
 mod fixture_dialog_rows;
@@ -95,11 +99,12 @@ mod stock_axis;
 mod stock_material;
 mod stock_face_to_size;
 mod setup_settings_page;
+mod setup_sheet_job_draft; // #6877: the draft ends with its document.
 mod machine_page;
 mod machines_window;
 mod setup_user_machines;
 mod tool_list_page;
-mod op_page_names; mod op_pane_width;
+mod op_page_names; mod op_pane_width; mod rotary_offset_leads; // #7479: Rotary Offset Level end group
 mod stock_fit_sides;
 mod raw_stock_row;
 mod layout;
@@ -117,6 +122,7 @@ mod page_layout_fold;
 mod issues_card;
 mod failed_opens_issues;
 mod panel_setups;
+mod panel_setups_close;
 mod machines_pane;
 mod machines_edit;
 mod machines_new_blank_themes;
@@ -138,8 +144,8 @@ mod work_envelope;
 mod operator_side;
 // #6868: the generated machine model of a 3-axis mill in the viewport.
 mod machine_view;
-mod machine_view_display;
-mod machine_view_shots;
+mod machine_view_display; mod machine_view_shots;
+mod rotary_contour_shots; // #7175 slice 2: the Rotary Contour rings on a non-round part (capture).
 mod lathe_gizmo;
 // #2172: the bodies stand on the floor of the work envelope.
 mod floor;
@@ -147,11 +153,15 @@ mod lathe_view;
 // #1997: the orbit pivot ignores the work envelope; open frames the part.
 mod camera_target;
 mod nav_presets;
+mod nav_wheel;
+mod nav_keys;
 mod structural;
 // #2772 parts 1-2 (PR #3674 item 5): the stated rotation axis group.
 mod rotary_stated_axis;
 // #2827: the Rotary Flow band's Passes tab - axis group, band rows, guide hint.
 mod rotary_flow_page;
+// #8163: every Cusp height hint states the cusp as approximate.
+mod cusp_hints;
 // #7342: Rotary Flow's lean or shift - each disables the other.
 mod rotary_flow_lean_page;
 // #6463: the Rotary Guided page - rows, window, two guides, generate.
@@ -193,6 +203,8 @@ mod page_layout_engrave;
 mod contour_plunge_feed;
 // #4310: the Contour finish sequence and the finish feed override.
 mod contour_finish;
+// #7529: one label for each row of "Tool and cutting data".
+mod row_labels_unique;
 mod operation_seed_parity; // #6882: the page and MCP seed and name a new op alike.
 // #1119: the census of unnamed widgets, run from the layout tests.
 mod name_census;
@@ -260,7 +272,7 @@ mod waterjet_recipe;
 mod laser_ribbon;
 mod catalog_filters;
 mod cycle_combo;
-mod holes_break_through;
+mod holes_break_through; mod holes_deep_peck; // #4095
 mod holes_fine_bore; mod holes_spot_to; // #897
 // #2830: the Bore strategy (rings or one helix per hole).
 mod bore_strategy;
@@ -337,6 +349,9 @@ mod setup_rotary; // #821: the raised-rotary rows of a setup's Machine page.
 mod setup_rotary_pivot; // #5465: the WCS origin from the rotary pivot.
 mod setup_rotary_pivot_shots;
 mod setup_trunnion; // #3592: the trunnion-mount rows of a setup's Machine page.
+// #6762 part 2: Rotary Guided's Lead in / Lead out tab - arm, apply, undo.
+mod rotary_guided_lead_page;
+mod rotary_flow_lead_page; // #6762 part 1b: Rotary Flow's Lead in / Lead out tab.
 // #1494: the setup eye (display only).
 mod setup_eye;
 // #155: Pause / Home entries in the operation list.
@@ -446,6 +461,7 @@ mod menu_shots;
 mod menu_acts;
 // #5232: the kit's application bar, its document tab and quick actions.
 mod app_bar;
+mod app_bar_documents;
 // #1946: native AI chat dock panel, worker, Inbox::channel MCP dispatch, and offline UI tests.
 mod ai_chat;
 // #2011: EDM tool visibility matches selectable machine kinds.
@@ -454,6 +470,8 @@ mod edm_tool_visibility;
 mod highlight_perf;
 // #1517: 2D Pocket drops Adaptive; migrated un-carriable params carry needs_review.
 mod pocket_no_adaptive;
+// #8179: the experimental mark of a V2 path in the status strip and the operation list.
+mod v2_mark;
 // #1864: 2D Contour on DXF sketches layer picker & per-chain overrides UI test.
 mod contour_dxf_sketch;
 // #6907: cancelling any viewport picker clears its pick highlight.
@@ -875,7 +893,7 @@ fn file_ops_round_trip_through_commands() {
         "the reopened document lost Contour1's saved params (status: {})",
         st.status
     );
-    assert!(st.status.starts_with("opened"), "open status: {}", st.status);
+    assert!(st.status.starts_with("project is already open"), "open status: {}", st.status);
     assert_eq!(st.project_path.as_ref(), Some(&path));
     assert_eq!(st.window_title(), saved_title);
     let _ = std::fs::remove_file(&path);
@@ -1063,24 +1081,9 @@ fn status_bar_offers_regenerate_all_when_something_is_stale() {
     );
 }
 
-/// The Contour pane's "Stock to leave" DragValue (on the Passes tab, which
-/// the caller opens). The field-label row pins it - robust to whatever
-/// other numbers the tab grows: the number is the DragValue that
-/// sits directly below its `field()` label (tree nodes are submission order
-/// and the page flows top-down; the role query is DragValues only - the
-/// painted strips carry no a11y marks).
-fn stock_to_leave_rect(h: &Harness<'static, ShellUi>) -> egui::Rect {
-    let lab = h.get_by_label("Stock to leave").rect();
-    h.get_all_by_role(egui::accesskit::Role::SpinButton)
-        .map(|n| n.rect())
-        .filter(|r| (r.center().y - lab.center().y).abs() < 12.0)
-        .min_by(|a, b| a.top().total_cmp(&b.top()))
-        .expect("the Stock to leave field draws its DragValue on its label's row")
-}
-
-fn stock_to_leave_center(h: &Harness<'static, ShellUi>) -> egui::Pos2 {
-    stock_to_leave_rect(h).center()
-}
+// The Stock to leave field finders live in their own file (the 400-line law).
+mod stock_to_leave_find;
+use stock_to_leave_find::{stock_to_leave_center, stock_to_leave_rect};
 
 /// DragValue parity (divergence D5's proof, M-c): the drag path and the
 /// typed path commit the SAME staged field the imgui InputDouble did.
@@ -3976,18 +3979,17 @@ fn finish3d_waterlines_radio_consequence_apply_undo_and_status_note() {
     harness.run();
     let (line, tone, details) = super::op_page::status_text(&harness.state().state, "3D Finish1");
     assert_eq!(tone, super::layout::Tone::Warn, "status banner tone: {line}");
-    assert!(line.starts_with("Review"), "status banner line: {line}");
-    assert!(
-        details.iter().any(|d| d.starts_with("warning: ") && d.contains(camcraft_app::finishing3d::WATERLINES_OFF_NOTE)),
-        "status details must expose uncut steep flanks: {details:?}"
-    );
+    assert!(line.starts_with("Incomplete"), "uncut steep flanks are lost coverage (#7072): {line}");
+    let off = camcraft_app::finishing3d::WATERLINES_OFF_NOTE;
+    assert!(details.iter().any(|d| d.starts_with("warning: ") && d.contains(off)), "status details must expose uncut steep flanks: {details:?}");
     harness.get_by_label_contains(&line).scroll_to_me();
     harness.run();
+    let before = harness.query_all_by_label_contains(off).count();
     harness.get_by_label_contains(&line).click();
     harness.run();
     assert!(
-        harness.query_by_label_contains(camcraft_app::finishing3d::WATERLINES_OFF_NOTE).is_some(),
-        "expanded status banner must render the steep-flank warning"
+        !line.contains(off) && harness.query_all_by_label_contains(off).count() == before + 1,
+        "the band names the count (#6176); the expanded banner renders the steep-flank warning once: {line}"
     );
 
     // Undo GenerateOperation, then undo EditOperationParams -> waterlines returns to true.
@@ -5415,5 +5417,6 @@ mod kit_prompts;
 mod kit_editor_windows;
 mod kit_windows;
 mod chord_row;
+mod post_picker;
 mod stepdown_row;
 mod holder_tilt_row;

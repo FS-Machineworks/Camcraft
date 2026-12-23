@@ -9,6 +9,9 @@
 
 use super::fields::*;
 
+#[path = "sheet_tab_pick_row.rs"]
+mod sheet_tab_pick_row;
+
 /// What every family's arms read besides the draft: the unit lens, the
 /// open tab, the op's setup context, the Auto notes, and the one
 /// deferred action (Detect holes) the arms may ask for.
@@ -318,6 +321,9 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
             | OpParams::Pocket { floor_stock, .. } = params
     {
         prop_row(ui, "Floor stock", |ui| num(ui, u, floor_stock));
+        if matches!(params, OpParams::Face { .. }) {
+            hint(ui, "Floor stock is material left above the finished face.");
+        }
         if let Some(why) = params.face_floor_stock_refusal() {
             super::layout::consequence(ui, why);
         }
@@ -342,6 +348,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
     super::turning_page::fields(ui, world, params, &mut cx);
     super::turning_more_page::fields(ui, world, params, &mut cx);
     super::hole_pick_row::row(ui, state, tab);
+    sheet_tab_pick_row::row(ui, state, tab);
     let sync_toggle = cx.sync_toggle;
     let detect_holes = cx.detect_holes;
     let remove_hole = cx.remove_hole;

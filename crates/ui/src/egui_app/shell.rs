@@ -19,12 +19,11 @@
 use egui_wgpu::wgpu;
 
 use crate::interact;
-use crate::state::{DragMode, State};
+use crate::state::State;
 
 use super::icons;
 use super::workspace::{self, PaneBody, Workspace};
 use super::machine_editor;
-use super::machines_pane;
 use super::unsaved_prompt;
 use super::pages;
 use super::panes;
@@ -44,6 +43,7 @@ pub(crate) enum Tab {
     Viewport,
     Browser,
     Properties,
+    /// #6570: retired (a window now); kept for saved setups, dropped on load.
     Machines,
     AiChat,
     /// #3892: retired - the tool library is its own window now. Kept
@@ -303,10 +303,8 @@ impl PaneBody for ShellTabs<'_> {
                 let pal = theme::current();
                 pages::properties(ui, self.state, &pal);
             }
-            // #3892: the tool library is a window now; a dock that still
-            // holds the old tab (a saved setup) drops it on load.
-            Tab::Tools => {}
-            Tab::Machines => machines_pane::draw(ui, self.state),
+            // #3892, #6570: the tool library and Machines are windows; a saved dock's old tab drops on load.
+            Tab::Tools | Tab::Machines => {}
             Tab::AiChat => super::ai_chat::draw(ui, self.state),
             Tab::DebugInfo => super::debug_info::draw(ui, self.state),
             Tab::OperationGraph => super::operation_graph::draw(ui, self.state),
@@ -469,6 +467,7 @@ fn viewport_panel(
     let over_overlay = ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| super::view_notices::covers(ui.ctx(), p));
     let hot = resp.hovered() && !over_overlay;
     state.viewport_hot = hot;
+    super::nav_input::keys::update(ui, state, hot);
     let (rw, rh) = (rx1 - rx0, ry1 - ry0);
     // The M1.5 corner furniture, laid out from the pane rect alone: the
     // pointer law consults it before it arms any gesture, the overlay
@@ -586,18 +585,14 @@ fn viewport_panel(
                 }
             }
         }
-        if !trackpad_consumed_scroll
-            && !touch_owns_input
-            && let Some(p) = pos
-            && rw > 1.0
-            && rh > 1.0
-            && scroll.y != 0.0
-        {
-            let [x, y] = parr(p);
-            let ndc = [(x - rx0) / rw * 2.0 - 1.0, 1.0 - (y - ry0) / rh * 2.0];
-            state
-                .cam
-                .dolly_cursor(ndc, (rw / rh) as f64, scroll.y / line_px);
+        if !trackpad_consumed_scroll && !touch_owns_input && let Some(p) = pos && rw > 1.0 && rh > 1.0 {
+            // #7558: the wheel settings (smooth, speed, reverse, cursor) live in `nav_input::wheel`.
+            let steps = super::nav_input::wheel::wheel_steps(ui.ctx(), &state.wheel, scroll.y, line_px);
+            if steps != 0.0 {
+                let [x, y] = parr(p);
+                let ndc = [(x - rx0) / rw * 2.0 - 1.0, 1.0 - (y - ry0) / rh * 2.0];
+                super::nav_input::wheel::zoom_at(state, ndc, (rw / rh) as f64, steps, true);
+            }
         }
     }
 
@@ -685,15 +680,15 @@ fn viewport_panel(
                 } else if let (Some(q), Some(p)) = (*left_press, pos)
                     && p.distance(egui::pos2(q[0], q[1])) > interact::CLICK_TRAVEL_PX
                 {
-                    // #979: Ctrl/Shift + drag in Edge/Face mode boxes picks;
-                    // #7549: unless the mouse mapping binds the left drag.
-                    let bound = super::nav_input::left_binding(ui.ctx(), state);
-                    if bound.is_none() && crate::box_pick::armed(state, mods) {
-                        state.pick_box = Some([q, parr(p)]);
-                    } else {
-                        let mode = bound.unwrap_or(DragMode::Orbit);
-                        state.drag = Some(mode);
-                        super::nav_input::drag(state, mode, motion);
+                    // #979, #7549, #7559: the left-drag law (`nav_input::left_drag`).
+                    use super::nav_input::LeftDrag;
+                    match super::nav_input::left_drag(ui.ctx(), state, mods) {
+                        LeftDrag::Box => state.pick_box = Some([q, parr(p)]),
+                        LeftDrag::Camera(mode) => {
+                            state.drag = Some(mode);
+                            super::nav_input::drag(state, mode, motion);
+                        }
+                        LeftDrag::Nothing => {}
                     }
                 }
             }
@@ -966,7 +961,7 @@ fn viewport_panel(
             super::heights_key::paint(ui, resp.rect, state, cube, furn.placed.bar, &font)
         });
         crate::frame_cost::time("ui/viewport.height_labels", || {
-            let labels = interact::height_plane_labels(state, aspect)
+            let labels = crate::radial_view::height_labels(state, aspect)
                 .into_iter()
                 .map(|(uv, rgb, name)| (to_px(uv), super::ground_ink::text_ink(rgb), name));
             paint_height_labels(ui.painter(), resp.rect, &font, [key, cube], labels);

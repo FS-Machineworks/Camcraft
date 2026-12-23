@@ -46,11 +46,13 @@ impl State {
         self.show_start_tip = stored.show_start_tip;
         self.reopen_last_project = stored.reopen_last_project;
         self.regenerate_linked = stored.regenerate_linked;
+        self.session_prefs.library = stored.library;
         self.debug_v2_paths = stored.debug_v2_paths;
         self.debug_op_graph = stored.debug_op_graph;
         self.viewport_toolbar = stored.viewport_toolbar;
         let (mapping, mapping_note) = crate::egui_app::nav_presets::checked(stored.mouse_mapping);
         self.mouse_mapping = mapping;
+        self.wheel = stored.wheel.clamped();
         self.last_update_check_utc = stored.last_update_check_utc;
         if !self.check_for_updates {
             self.update_available = None;
@@ -126,7 +128,9 @@ impl State {
             last_update_check_utc: self.last_update_check_utc,
             viewport_toolbar: self.viewport_toolbar.clone(),
             mouse_mapping: self.mouse_mapping.clone(),
+            wheel: self.wheel.clone(),
             regenerate_linked: self.regenerate_linked,
+            library: self.session_prefs.library.clone(),
             debug_v2_paths: self.debug_v2_paths,
             debug_op_graph: self.debug_op_graph,
             external_mcp_servers: stated.external_mcp_servers,
