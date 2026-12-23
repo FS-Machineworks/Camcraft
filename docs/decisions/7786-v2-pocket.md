@@ -105,6 +105,14 @@ the tool (a lift); the experimental note changed (the post hold).
 picks, pass start, blends), #7795 (conventional, rest, corner relief), #7796
 (tilt, WCS, links, sources, Boundary, tool kinds).
 
+**The planner stamp (#8181).** `OpType::Pocket` is in `V2_PLANNED` and has
+its V2 arm, as `8181-planner-stamp.md` says. A 2D Pocket of one planner is
+Stale under the other. This is so for a pocket that V2 then refuses by name
+too (stock to leave, for example): its v1 path is current again when
+DEBUGGING V2 PATHS is off, as for a 2D Contour that V2 refuses. Dropped: a
+stamp that asks V2 first if it can plan this pocket, because the stamp is
+read live and a plan is slow.
+
 **Cost to change later.** Low: one adapter module, one app module, one arm.
 
 ### The file layout (review of `b6b84eb69`, **400-line files**)

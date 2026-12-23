@@ -367,3 +367,22 @@ fn v2_pocket_refuses_a_dxf_sketch_source_by_name() {
     v1(&world, &mut h);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #8181 for the 2D Pocket: a path of one planner is Stale under the other,
+/// so no change of the choice leaves a path of the other planner current.
+#[test]
+fn a_pocket_of_one_planner_reads_stale_under_the_other() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let status = |w: &World| operation::status_of(w, &model::find_by_name(w, OP).expect("op"));
+    for start_v2 in [false, true] {
+        let (world, mut h) = job(0.0, TOP, |_| {});
+        if start_v2 {
+            v2(&world, &mut h).expect("the V2 path");
+        } else {
+            v1(&world, &mut h);
+        }
+        assert_eq!(status(&world), operation::OpStatus::Ok, "v2 = {start_v2}");
+        set_planner_choice(&world, !start_v2);
+        assert_eq!(status(&world), operation::OpStatus::Stale, "a path of the other planner is not current (v2 = {start_v2})");
+    }
+}
