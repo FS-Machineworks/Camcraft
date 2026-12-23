@@ -18,8 +18,9 @@
 //! #7147: the hold check of one gate run spends one shared work budget; a
 //! check that spent it is "could not judge" by name, never a pass.
 //!
-//! Gate map (#1530, #7147): covers app::fixture_carried (carried_fixture_problems,
+//! Gate map (#1530, #7147, #8432): covers app::fixture_carried (carried_fixture_problems,
 //! carried_fixture_problems_with, mesh_penetration, CARRIED_CONTACT_TOL),
+//! app::fixture_carried_mesh (mesh_penetration, mesh_penetration_within, MESH_VISIT_BUDGET),
 //! sim::stock_sim (carried_scan_work, carried_boundary_scan), sim::fixture_mesh::column
 //! (steel_on_line), app::commands (InsertVise, AlignPartToSetup).
 //! Lane shape (M4.4): all tests here run in seconds.
@@ -305,6 +306,47 @@ fn a_coarse_fidelity_fixture_keeps_the_box_verdict() {
     model_fidelity::set(&world, &e, Some(1.0));
     let r = refusals(&world);
     assert!(r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("5.00 mm deep"), "{r:?}");
+}
+
+#[test]
+fn a_known_mesh_error_within_the_limit_judges_the_real_faces_and_holds_the_correct_job() {
+    // #8432: a fixture imported as one closed mesh with a known mesh error
+    // (reduced fidelity) of not more than 0.1 mm is judged by its real faces,
+    // not the box round it. A vise that holds the part correctly - the clear
+    // nest - posts even with the recorded error: the box round the jaws no
+    // longer fills the space between them.
+    let (world, mut h) = flipped_hat();
+    soft_jaws(&world, &mut h, 25.05, 0.0);
+    assert!(refusals(&world).is_empty(), "at full fidelity the nest is held");
+    let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
+    model_fidelity::set(&world, &e, Some(0.1));
+    let r = refusals(&world);
+    assert!(r.is_empty(), "the correct job posts with a known 0.1 mm error: {r:?}");
+}
+
+#[test]
+fn a_nest_0_15_mm_into_the_stock_is_refused_past_the_mesh_error() {
+    // #8432: the real-face judgement is no pass at any depth. The nest
+    // floor stands 0.15 mm into the part's bottom face; the known 0.1 mm
+    // error widens the SIDEWAYS allowance only, and the depth verdicts
+    // still judge at 0.01 mm, so this is refused even with the error.
+    let (world, mut h) = flipped_hat();
+    soft_jaws(&world, &mut h, 25.05, 0.15); // floor 0.15 into the part's bottom at Z 0
+    let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
+    model_fidelity::set(&world, &e, Some(0.1));
+    let r = refusals(&world);
+    assert!(r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("mm deep"), "{r:?}");
+}
+
+#[test]
+fn a_nest_3_mm_into_the_stock_is_refused() {
+    // #8432: a deep bite is always refused, with or without a mesh error.
+    let (world, mut h) = flipped_hat();
+    soft_jaws(&world, &mut h, 22.0, 0.0); // faces +-22: 3 mm into the +-25 section
+    let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
+    model_fidelity::set(&world, &e, Some(0.1));
+    let r = refusals(&world);
+    assert!(r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("mm deep"), "{r:?}");
 }
 
 /// A 60 x 30 bar in 66 x 36 stock, its sides contoured down to Z 4 (as

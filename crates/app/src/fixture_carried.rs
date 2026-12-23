@@ -30,10 +30,11 @@
 //!   in two readings plus sub-pitch boundary subdivision:
 //!   - **On each column** whose centre the box holds: the steel on the
 //!     column's vertical line (and on four lines [`CARRIED_CONTACT_TOL`]
-//!     beside it - a face at the column centre is contact) against the
-//!     column's material.
+//!     plus the fixture's known mesh error, #8432, beside it - a face at
+//!     the column centre is contact) against the column's material.
 //!   - **Between the columns**: every rectangle spanned by four
-//!     neighbouring material columns (trimmed by the tolerance) is read
+//!     neighbouring material columns (trimmed by the tolerance, which a
+//!     known mesh error widens sideways, #8432) is read
 //!     WHOLE against the material all four agree on
 //!     (`FixtureMesh::steel_in_prism`) - a post or a lip narrower than
 //!     the pitch standing in the part cannot pass between the lines.
@@ -45,7 +46,12 @@
 //!   A vise is its jaws, not the box that spans the part they grip; a
 //!   nest is its walls and floor. The mesh only acquits: an open,
 //!   refused or coarse-fidelity mesh, a line or rectangle it cannot read
-//!   (budget spent, inconsistent winding), keeps the box verdict.
+//!   (budget spent, inconsistent winding), keeps the box verdict. A
+//!   recorded mesh error of at most [`MESH_JUDGE_MAX_CHORD`] (#8432)
+//!   widens the SIDEWAYS contact allowance only - the four nudge lines
+//!   and the rectangle trim; every depth verdict keeps
+//!   [`CARRIED_CONTACT_TOL`]. A larger or unknown error keeps the box,
+//!   and the refusal says what helps.
 //! - **Live, like every workholding law.** Read at the post gate against
 //!   the steel as it stands now, never baked into a stamp (`fixture`'s
 //!   live-gate law). The machine table is not read: the table is what the
@@ -63,10 +69,11 @@ use flecs_ecs::prelude::{Entity, World};
 use crate::fixture::{FIXTURE_HIT_TOL, FixtureBox};
 use crate::geo2d::Point2;
 use crate::model;
-use crate::stock_sim::{
-    Body, SCAN_WORK_BUDGET, ScanWork, boundary_box_penetration, boundary_box_penetration_within, boundary_mesh_penetration_within,
-};
-use camcraft_sim::fixture_mesh::{FixtureMesh, PrismReading};
+use crate::stock_sim::{Body, SCAN_WORK_BUDGET, ScanWork, boundary_box_penetration, boundary_box_penetration_within};
+use camcraft_sim::fixture_mesh::FixtureMesh;
+
+pub use crate::fixture_carried_mesh::{mesh_penetration, MESH_VISIT_BUDGET};
+pub(crate) use crate::fixture_carried_mesh::mesh_penetration_within;
 
 /// The phrase every carried-workholding refusal carries.
 pub const FIXTURE_IN_CARRIED: &str = "stands inside the stock carried from";
@@ -80,10 +87,16 @@ pub const FIXTURE_HOLD_NOT_JUDGED: &str = "could not be judged against the stock
 /// nest is modelled to, above the float dust of a carried body.
 pub const CARRIED_CONTACT_TOL: f64 = 0.01;
 
+/// The largest recorded mesh error (#8432) a fixture's real faces are
+/// still judged with: the error joins the SIDEWAYS contact allowance of
+/// the mesh judgement (`fixture_carried_mesh`). A larger or unknown
+/// error keeps the box verdict, and the refusal says what helps.
+pub const MESH_JUDGE_MAX_CHORD: f64 = 0.1;
+
 /// The cell index span `lo..hi` covers (one cell of slack each side),
 /// clamped to the grid: float -> index through a clamp, never an
 /// unchecked cast.
-fn cell_span(lo: f64, hi: f64, o: f64, cell: f64, n: usize) -> (usize, usize) {
+pub(crate) fn cell_span(lo: f64, hi: f64, o: f64, cell: f64, n: usize) -> (usize, usize) {
     let top = n as f64;
     let i0 = ((lo - o) / cell - 1.0).floor().clamp(0.0, top);
     let i1 = ((hi - o) / cell + 1.0).ceil().clamp(0.0, top);
@@ -91,7 +104,7 @@ fn cell_span(lo: f64, hi: f64, o: f64, cell: f64, n: usize) -> (usize, usize) {
 }
 
 /// `b`'s footprint, ordered, when every bound of it is finite.
-fn footprint(b: &FixtureBox) -> Option<(f64, f64, f64, f64)> {
+pub(crate) fn footprint(b: &FixtureBox) -> Option<(f64, f64, f64, f64)> {
     let (bx0, bx1) = (b.min.x.min(b.max.x), b.max.x.max(b.min.x));
     let (by0, by1) = (b.min.y.min(b.max.y), b.max.y.max(b.min.y));
     let all = [bx0, bx1, by0, by1, b.min.z, b.max.z];
@@ -101,7 +114,7 @@ fn footprint(b: &FixtureBox) -> Option<(f64, f64, f64, f64)> {
 /// Walk the columns `b`'s footprint holds (centre strictly inside), and
 /// the column under the footprint's centre when it holds none, taking
 /// the worst depth `judge(k, centre, inside, worst so far)` reports.
-fn scan(
+pub(crate) fn scan(
     body: &Body,
     b: &FixtureBox,
     mut judge: impl FnMut(usize, Point2, bool, Option<f64>) -> Option<f64>,
@@ -148,13 +161,13 @@ fn scan(
 }
 
 /// Column `k`'s material overlap with the box's Z span.
-fn box_depth(body: &Body, b: &FixtureBox, k: usize) -> f64 {
+pub(crate) fn box_depth(body: &Body, b: &FixtureBox, k: usize) -> f64 {
     let (bz0, bz1) = (b.min.z.min(b.max.z), b.max.z.max(b.min.z));
     overlap(&material(body, k), bz0, bz1)
 }
 
 /// An unread exact ray keeps the conservative column hull.
-fn material(body: &Body, k: usize) -> Vec<(f64, f64)> {
+pub(crate) fn material(body: &Body, k: usize) -> Vec<(f64, f64)> {
     if body.needs_continuous_column(k) {
         let c = body.dex.center(k % body.dex.nx, k / body.dex.nx);
         if let Ok(spans) = body.continuous_spans_at(c.x, c.y) {
@@ -162,13 +175,6 @@ fn material(body: &Body, k: usize) -> Vec<(f64, f64)> {
         }
     }
     body.material_spans_at(k).unwrap_or_else(|_| vec![(body.floor_at(k), body.dex.top_at(k))])
-}
-
-fn shared_spans(a: &[(f64, f64)], b: &[(f64, f64)]) -> Vec<(f64, f64)> {
-    a.iter().flat_map(|&(lo, hi)| b.iter().filter_map(move |&(l, h)| {
-        let span = (lo.max(l), hi.min(h));
-        (span.0 < span.1).then_some(span)
-    })).collect()
 }
 
 /// How deep `b` stands in `body`'s material: the largest Z overlap of a
@@ -189,137 +195,31 @@ fn box_columns(body: &Body, b: &FixtureBox) -> Option<f64> {
 }
 
 /// Material `lo..hi` overlapped by `spans`, in millimetres.
-fn overlap(spans: &[(f64, f64)], lo: f64, hi: f64) -> f64 {
+pub(crate) fn overlap(spans: &[(f64, f64)], lo: f64, hi: f64) -> f64 {
     spans.iter().map(|&(a, b)| (b.min(hi) - a.max(lo)).max(0.0)).sum()
 }
 
-/// The facets one fixture's mesh judgement may visit (#1530): past it
-/// every column not yet read keeps its box depth. Bounds the gate on a
-/// mesh every line meets many facets of (a fine fan, a dense nest): a
-/// few seconds at most, and the answer stays on the safe side.
-pub const MESH_VISIT_BUDGET: u64 = 50_000_000;
-
-/// How deep the closed `mesh` (whose world box is `b`) stands in
-/// `body`'s material (#1530): the worst of [`on_columns`] and
-/// [`between_columns`]. `None` when neither finds steel beyond
-/// [`CARRIED_CONTACT_TOL`]. `budget` is the facet visits left
-/// ([`MESH_VISIT_BUDGET`] for one fixture), shared by both; whatever it
-/// leaves unread keeps the box's depth.
-#[must_use]
-pub fn mesh_penetration(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64) -> Option<f64> {
-    let mut work = ScanWork::new(SCAN_WORK_BUDGET);
-    let found = mesh_penetration_within(body, b, mesh, budget, &mut work);
-    // A spent scan is no verdict: the box's depth stands (never "clear").
-    if work.spent() { Some(found.unwrap_or(0.0).max((b.max.z - b.min.z).abs())) } else { found }
-}
-
-/// [`mesh_penetration`] paid from `work` (#7147): a spent `work` is no verdict.
-pub(crate) fn mesh_penetration_within(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64, work: &mut ScanWork) -> Option<f64> {
-    let worst = on_columns(body, b, mesh, budget);
-    let between = between_columns(body, b, mesh, budget, worst);
-    let coarse = match (worst, between) {
-        (Some(w), Some(d)) => Some(w.max(d)),
-        (w, d) => w.or(d),
-    };
-    boundary_mesh_penetration_within(body, b, mesh, CARRIED_CONTACT_TOL, budget, coarse, work)
-}
-
-/// The steel ON the material columns the box holds: per column, the
-/// least of its centre line and four lines [`CARRIED_CONTACT_TOL`]
-/// beside it (a face at the centre is contact). A line no nudge reads, a
-/// spent budget, and a footprint narrower than a cell keep the box's
-/// depth. A column whose box depth cannot beat the worst depth already
-/// found is not read: the verdict and its depth stand.
-fn on_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64) -> Option<f64> {
-    let t = CARRIED_CONTACT_TOL;
-    scan(body, b, |k, c, inside, worst| {
-        let boxed = box_depth(body, b, k);
-        if !(boxed.is_finite() && boxed > t) || worst.is_some_and(|w| boxed <= w) {
-            return None; // the box acquits, or cannot deepen the verdict
-        }
-        if !inside {
-            return Some(boxed);
-        }
-        let stock = material(body, k);
-        let mut depth = f64::INFINITY;
-        for (dx, dy) in [(0.0, 0.0), (t, 0.0), (-t, 0.0), (0.0, t), (0.0, -t)] {
-            let d = mesh.steel_on_line(c.x + dx, c.y + dy, budget)
-                .map_or(boxed, |s| stock.iter().map(|&(lo, hi)| overlap(&s, lo, hi)).sum());
-            depth = depth.min(d);
-            if depth <= t {
-                return None; // one line clear within the tolerance: contact
-            }
-        }
-        Some(depth).filter(|d| d.is_finite())
-    })
-}
-
-/// The steel BETWEEN the material columns (#1530 review): every
-/// rectangle spanned by four neighbouring columns that all hold
-/// material, trimmed by [`CARRIED_CONTACT_TOL`], is read whole against
-/// the material the four share (the highest floor to the lowest top) -
-/// conservative over the whole rectangle, so no feature narrower than
-/// the pitch slips between the column lines. An unread rectangle keeps
-/// the box's depth over that shared material. `worst` is the depth
-/// already found; a rectangle that cannot beat it is not read.
-fn between_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64, mut worst: Option<f64>) -> Option<f64> {
-    let t = CARRIED_CONTACT_TOL;
-    let dex = &body.dex;
-    let (bx0, bx1, by0, by1) = footprint(b)?;
-    let (bz0, bz1) = (b.min.z.min(b.max.z), b.max.z.max(b.min.z));
-    let (ix0, ix1) = cell_span(bx0, bx1, dex.x0, dex.cell, dex.nx);
-    let (iy0, iy1) = cell_span(by0, by1, dex.y0, dex.cell, dex.ny);
-    for iy in iy0..iy1.min(dex.ny.saturating_sub(1)) {
-        for ix in ix0..ix1.min(dex.nx.saturating_sub(1)) {
-            let ks = [ix + iy * dex.nx, ix + 1 + iy * dex.nx, ix + (iy + 1) * dex.nx, ix + 1 + (iy + 1) * dex.nx];
-            if ks.iter().any(|&k| body.empty_at(k)) {
-                continue; // a boundary of the material: judged on its columns
-            }
-            let shared = ks.iter().skip(1).fold(material(body, ks[0]), |s, &k| shared_spans(&s, &material(body, k)));
-            for (lo, hi) in shared {
-                let reach = hi.min(bz1) - lo.max(bz0);
-                if !(reach.is_finite() && reach > t) || worst.is_some_and(|w| reach <= w) {
-                    continue; // the box acquits, or cannot deepen the verdict
-                }
-                let (c0, c1) = (dex.center(ix, iy), dex.center(ix + 1, iy + 1));
-                let (x0, x1, y0, y1) = (c0.x + t, c1.x - t, c0.y + t, c1.y - t);
-                // A rectangle too slim to read once trimmed (a pitch under
-                // ~0.02 mm inverts it, x0 > x1) is not read: the box speaks.
-                // Tested BEFORE the off-footprint test, which an inverted
-                // rectangle always passes (#1530 review: it cleared a post
-                // the box refuses). `!(..>=..)` also keeps the box on NaN.
-                let slim = !(x1 - x0 >= 1e-3 && y1 - y0 >= 1e-3);
-                if !slim && (x0.max(bx0) > x1.min(bx1) || y0.max(by0) > y1.min(by1)) {
-                    continue; // the rectangle is off the footprint: no steel
-                }
-                let reading = if slim { PrismReading::Unread } else { mesh.steel_in_prism((x0, x1), (y0, y1), (lo, hi), t, budget) };
-                let d = match reading {
-                    PrismReading::Clear => continue,
-                    PrismReading::Steel(d) => d.min(reach).max(f64::MIN_POSITIVE),
-                    PrismReading::Unread => reach,
-                };
-                worst = Some(worst.map_or(d, |w| w.max(d)));
-            }
-        }
-    }
-    worst
-}
-
 /// One fixture's depth in `body`: the box flags, the mesh judges what it
-/// flagged (#1530). A coarse-fidelity fixture (#864) or a mesh that
-/// refuses keeps the box verdict, logged.
+/// flagged (#1530). A recorded mesh error of at most
+/// [`MESH_JUDGE_MAX_CHORD`] (#8432) widens the sideways allowance only;
+/// a larger or unknown error, a coarse-fidelity fixture (#864) or a mesh
+/// that refuses keeps the box verdict, logged.
 fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body, work: &mut ScanWork) -> Option<f64> {
     let a = model::entity_world_aabb(world, fe)?;
     let b = FixtureBox { min: a.min, max: a.max };
     let boxed = penetration_within(body, &b, work)?;
-    if crate::model_fidelity::chord_of(world, fe).is_some() {
-        return Some(boxed);
-    }
+    // #8432: the recorded mesh error joins the SIDEWAYS contact allowance
+    // only; every depth verdict keeps the standard tolerance.
+    let side = match crate::model_fidelity::chord_of(world, fe) {
+        Some(c) if crate::model_fidelity::is_unknown(c) || c > MESH_JUDGE_MAX_CHORD => return Some(boxed),
+        Some(c) => c,
+        None => 0.0,
+    };
     let Some(tris) = model::world_facets(world, fe) else { return Some(boxed) };
     match FixtureMesh::build(&tris) {
         Ok(mesh) => {
             let mut budget = MESH_VISIT_BUDGET;
-            let d = mesh_penetration_within(body, &b, &mesh, &mut budget, work);
+            let d = mesh_penetration_within(body, &b, &mesh, side, &mut budget, work);
             if budget == 0 {
                 tracing::info!(fixture = %fname, "carried-stock hold partly judged by the bounding box: the mesh visit budget ran out");
             }
@@ -379,9 +279,20 @@ pub fn carried_fixture_problems_with(world: &World, mut work: ScanWork) -> Vec<S
                     work.regions()
                 ));
             } else if let Some(d) = depth {
+                // #8432: when the box was judged for a fidelity reason, the
+                // refusal says what was judged and what brings the mesh in.
+                let why = match crate::model_fidelity::chord_of(world, &fe) {
+                    Some(c) if crate::model_fidelity::is_unknown(c) => {
+                        String::from("; the box was judged: nobody knows how exact its mesh is - re-import the model to verify it")
+                    }
+                    Some(c) if c > MESH_JUDGE_MAX_CHORD => {
+                        format!("; the box was judged: its mesh error of {c:.2} mm is past the {MESH_JUDGE_MAX_CHORD} mm the real faces are judged with - a larger facet budget and a new import, or a finer export from the CAD system, brings it within")
+                    }
+                    _ => String::new(),
+                };
                 out.push(format!(
                     "setup '{to}': fixture '{fname}' {FIXTURE_IN_CARRIED} setup '{origin}' ({d:.2} mm deep) - \
-                     the part that setup leaves cannot be held as modelled; move the fixture or re-check the hold"
+                     the part that setup leaves cannot be held as modelled; move the fixture or re-check the hold{why}"
                 ));
             }
         }

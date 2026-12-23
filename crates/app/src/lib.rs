@@ -47,6 +47,8 @@ pub mod thread_holes;
 pub mod detect_threads_cmd;
 pub mod model_source;
 pub mod fixture_carried;
+// #1530, #8432: the mesh judgement, re-exported by fixture_carried.
+mod fixture_carried_mesh;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
 pub mod fixture_clash;
 pub mod fixture_housing;
