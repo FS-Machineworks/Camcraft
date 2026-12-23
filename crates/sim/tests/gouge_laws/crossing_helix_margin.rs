@@ -1,12 +1,15 @@
 //! #8220: the margin law (a) keeps where it reads an XY arc chord's depth
-//! at the chords' meeting point. A radius-ramp arc (a spiral) lies farther
-//! off its chord than a circle does, so its margin takes the bound
-//! `Move::chords` itself chords it by. Chords that cross at an angle no
-//! steeper than half their joint turn keep the whole-band rule. Each part
-//! of the margin is pinned: the sagitta reach over the chords' sine at a
-//! shallow angle at the default chord tolerance; the arc's pi / 2 length
-//! factor and its own sagitta by two near-tangent helices at a coarse
-//! one, the only kind of meeting our fuzz found that needs them.
+//! at the chords' meeting point. A spiral chord reads its depth at its own
+//! parameter, not at its point's angle about the centre. A radius-ramp
+//! arc (a spiral) lies farther off its chord than a circle does, so its
+//! margin takes the bound `Move::chords` itself chords it by. The reach
+//! is taken over the chords' sine less that of half their joint turn, and
+//! where that is not positive the pair keeps the whole-band rule. Each
+//! part of the margin is pinned at the default chord tolerance: the
+//! sagitta reach over the sine at a shallow angle and near tangent, the
+//! spiral's twice radius ramp and the arc's pi / 2 length factor. The
+//! arc's own sagitta in the margin is slack: no meeting our fuzz found
+//! needs it (#8220 decision record).
 //!
 //! Gate map (#8220): covers camcraft_sim::verify (crossing).
 //!
@@ -43,6 +46,16 @@ fn helix(c: (f64, f64), r: f64, th0: f64, sweep: f64, ccw: bool, (z0, z1): (f64,
     feed(at(th0, z0), at(th1, z0 + (z1 - z0))).with_arc(Point2::new(c.0, c.1), ccw)
 }
 
+/// A spiral about `c` whose radius runs from `r0` to `r1` as it turns
+/// `sweep` from angle `th0`, from `z0` to `z1` (the fuzz's own ends).
+fn spiral(c: (f64, f64), (r0, r1): (f64, f64), th0: f64, sweep: f64, ccw: bool, (z0, z1): (f64, f64)) -> Move {
+    let at = |s: f64| {
+        let (th, r) = (th0 + if ccw { sweep * s } else { -sweep * s }, r0 + (r1 - r0) * s);
+        Point3::new(c.0 + r * th.cos(), c.1 + r * th.sin(), z0 + (z1 - z0) * s)
+    };
+    feed(at(0.0), at(1.0)).with_arc(Point2::new(c.0, c.1), ccw)
+}
+
 /// A straight feed from `p` to `q` (the fuzz's own reading of the end).
 fn line(p: (f64, f64, f64), q: (f64, f64, f64)) -> Move {
     feed(Point3::new(p.0, p.1, p.2), Point3::new(p.0 + (q.0 - p.0), p.1 + (q.1 - p.1), p.2 + (q.2 - p.2)))
@@ -59,6 +72,31 @@ fn a_spiral_chord_keeps_the_margin_of_its_radius_ramp() {
         .with_arc(Point2::new(0.0, 0.0), false);
     let line = feed(Point3::new(4.179508, -2.598862, 2.947074), Point3::new(0.645202, 2.249714, -3.052926));
     assert_eq!(pairs_at(vec![spiral, line], 0.01), vec![[0, 1]]);
+}
+
+#[test]
+fn a_spiral_chord_reads_its_depth_at_its_own_parameter() {
+    // A counter-clockwise spiral, radius 0.336 out to 5.216 over 0.082
+    // rad, and a straight feed that meets it once at sine 0.955 at one
+    // depth (dz 0 in truth), on its third chord of four at t 0.57. That
+    // chord point's angle about the centre is 0.66 of the chord's turn,
+    // and the chord drops 0.125 mm: read there, the spiral is 0.011 mm off
+    // the feed, past the tolerance and the margin.
+    let spiral = feed(Point3::new(1.714168, 0.597074, 0.0), Point3::new(6.588710, 0.341928, 0.5))
+        .with_arc(Point2::new(1.381542, 0.644062), true);
+    let line = feed(Point3::new(3.978527, -2.184605, 2.990486), Point3::new(5.704973, 2.866535, -2.347550));
+    assert_eq!(pairs_at(vec![spiral, line], 0.01), vec![[0, 1]]);
+}
+
+#[test]
+fn a_steep_spiral_keeps_twice_its_radius_ramp_in_the_sagitta() {
+    // A clockwise spiral from radius 7.99 in to 0.65 over 0.99 rad and a
+    // straight feed that meet once at sine 0.88, the feed 0.003 above in
+    // truth. The spiral's chords bow by |p''| <= hypot(r, 2 |dr / dtheta|):
+    // with |dr / dtheta| alone the margin reads the pair as apart.
+    let s = spiral((0.0, 0.0), (7.988227321807798, 0.6506886060346839), 2.147512375177934, 0.990400332109129, false, (0.0, -0.5));
+    let l = line((-2.0223719581542996, 2.5977196620094674, 2.8535880522889925), (-1.1893929076953522, 8.539617162092796, -3.1464119477110075));
+    assert_eq!(pairs_at(vec![s, l], 0.01), vec![[0, 1]]);
 }
 
 #[test]
@@ -99,12 +137,48 @@ fn a_shallow_meeting_keeps_the_reach_over_the_chords_sine() {
 }
 
 #[test]
-fn a_steep_helix_keeps_its_own_sagitta_and_arc_length_in_the_margin() {
+fn a_reach_over_the_curves_own_sine_keeps_a_near_tangent_meeting() {
+    // Two circles near tangent (true sine 0.029) that meet at dz -0.001
+    // and -0.006 at the default chord tolerance. Their chords cross at
+    // sine 0.24, more than their joint turn, so the pair is read; the
+    // curves cross far shallower, and a reach over the chords' own sine
+    // reads the meeting at dz -0.001 as apart.
+    let a = helix((-0.799, 4.181), 1.3350569140826167, 2.9302048729247314, 2.6488185694263184, false, (-2.743388762305936, -2.8698605329092763));
+    let b = helix(
+        (0.769679722250734, 3.6756353238837893),
+        2.982131404773703,
+        0.9472161826644161,
+        6.0044052323567225,
+        true,
+        (-2.7295224194762984, -2.777303958129119),
+    );
+    assert_eq!(pairs_at(vec![a, b], 0.01), vec![[0, 1]]);
+}
+
+#[test]
+fn a_helix_meeting_near_an_end_keeps_its_arc_length_in_the_margin() {
+    // Two circles (true sine 0.15) that meet at one depth 1% of B's
+    // sweep from its start, and 0.04 apart elsewhere, at the default chord
+    // tolerance. The margin needs the pi / 2 arc length per chord length
+    // to keep the true meeting.
+    let a = helix((4.766, 1.274), 1.988320731645973, 0.8634039768682609, 1.672836314104719, true, (-0.39253112388228084, -0.2594110396955846));
+    let b = helix(
+        (8.229837650690648, -2.493998463732236),
+        7.0765219481897885,
+        -0.7469420279679762,
+        3.857491808325203,
+        false,
+        (-0.5126380960332568, -0.20566865141753166),
+    );
+    assert_eq!(pairs_at(vec![a, b], 0.01), vec![[0, 1]]);
+}
+
+#[test]
+fn a_steep_helix_near_tangent_keeps_its_meeting_at_a_coarse_tolerance() {
     // Two helices near tangent (true sine 0.045) that meet once at one
     // depth, at chord tolerance 0.1. The steep small helix (radius 0.58,
-    // 0.6 mm down over 72 deg) is read off its chord: the margin needs
-    // both its slope over its own sagitta and the pi / 2 arc length per
-    // chord length to keep the true meeting.
+    // 0.6 mm down over 72 deg) is read off its chord: the margin keeps
+    // the true meeting by its reach over the curves' sine.
     let a = helix((3.128, -4.744), 0.576606052087691, -1.748706245109742, 1.2544678716605973, true, (1.208758480914125, 0.6097941927398647));
     let b = helix(
         (3.2302691412646554, -3.9187592000095757),

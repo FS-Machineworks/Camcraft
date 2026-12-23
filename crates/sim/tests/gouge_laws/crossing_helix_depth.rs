@@ -2,10 +2,11 @@
 //! but that pass their XY meeting point at different depths do not cross
 //! at a shared depth, as two straight descents do not (#7122). A
 //! rest-rough 3D Pocket was held for its coarse leg's helices passing
-//! 0.04 to 1.4 mm over its rest leg's. A helix chord reads its depth by
-//! the meeting point's angle about the centre. Helices that meet at one
-//! depth still cross, and a coarse chord keeps a margin for its sagitta,
-//! so a true meeting at one depth is never read away.
+//! 0.04 to 1.4 mm over its rest leg's. A helix chord reads its depth at
+//! the meeting point's place along its span of the helix. Helices that
+//! meet at one depth still cross, and a coarse chord keeps a margin for
+//! its sagitta, so a true meeting at one depth under the chords is not
+//! read away.
 //!
 //! Gate map (#8220): covers camcraft_sim::verify (crossing).
 //!

@@ -2,13 +2,16 @@
 
 **Decided.** The crossing law (a) of the verifier (`camcraft-sim`
 `verify::crossing`) reads the depth of an XY arc's chord at the XY meeting
-point, as #7122 does for two straight descents. The depth is the arc's Z
-at the meeting point's angle about the arc's centre: a helix is linear in
-Z over its sweep, and each chord carries its own Z ends
-(`Move::segments3`, the helix law of the stock engines). Two feeds whose
-Z bands overlap cross only where their depths there are within
-`DESCENT_DEPTH_TOL` (5e-3 mm) plus a sagitta margin. Planar pairs keep the
-one-plane rule. Near-parallel pairs, vertical-plane (XZ, YZ) arcs and a
+point, as #7122 does for two straight descents. A helix is linear in Z
+over its sweep, and each chord carries its own Z ends
+(`Move::segments3`, the helix law of the stock engines). The depth at a
+chord's parameter `t` is the Z at `t` of the chord's span: `Move::chords`
+steps the radius and the angle together, so the arc point within the
+sagitta of chord point `t` is the one at `t`. (For a circle that is about
+the point at the chord point's angle; for a spiral it is not, by up to
+the chord's own drop.) Two feeds whose Z bands overlap cross only where
+their depths there are within `DESCENT_DEPTH_TOL` (5e-3 mm) plus a
+sagitta margin. Planar pairs keep the one-plane rule. Near-parallel pairs, vertical-plane (XZ, YZ) arcs and a
 chord that turns a quarter or more keep the whole-band rule. Two straight
 moves read exactly as before (the margin is zero for them).
 
@@ -16,32 +19,46 @@ The margin: each true curve lies within `sa` of its chord (the circle's
 sagitta, or for a radius-ramp arc the larger bound `arc_chords` chords
 it by, `hypot(r, 2 |dr / dtheta|) * phi^2 / 8`). Where the curves meet
 under this chord pair at about the chords' angle, they meet within
-`(sa + sb) / sin` of the chords' meeting point, `sin` the sine of the
-chords' angle. Along each feed the depth changes by at most its slope
+`(sa + sb) / sin` of the chords' meeting point, `sin` about the sine of
+the curves' angle there (below). Along each feed the depth changes by at most its slope
 times that reach plus its own sagitta (for an arc, the slope per mm of
 chord times pi / 2, the most arc length per chord length up to a half
-turn). The law adds both. At the default chord tolerance the margin is a
-few microns. Chords that cross no steeper than half their joint turn
-(`sin <= sin((phi_a + phi_b) / 2)`) keep the whole-band rule: there the
-chords' angle says nothing of the curves' own, which may be near
-tangent.
+turn). The law adds both; the own-sagitta term is slack in every fuzz
+case (no true meeting needs it) and is kept as cover. At the default
+chord tolerance the margin is a few microns. Each curve's direction lies within half its chord's turn of
+the chord's, so `sin` is taken as the chords' sine less
+`sin((phi_a + phi_b) / 2)`, about a floor on the curves' own sine. Where
+that is not positive the chords' angle says nothing of the curves' (they
+may be near tangent) and the pair keeps the whole-band rule.
 
 **What the law does not guarantee.** `(sa + sb) / sin` is an estimate,
 not a bound: it holds only for a meeting under the chord pair being read,
 at an angle near the chords'. Law (a) reads each crossing chord pair
 alone, so a true meeting at one depth that lies under no properly
-crossing chord pair is not seen, and the move pair passes where main
-held it by the band of another of their chord pairs. That happens for
-two arcs nearer tangent than their chords resolve, and for a meeting a
-fraction of a chord from a move's end. In a 30,000-case fuzz against the
-true curves, after the band rule above, 1 case at the production chord
-tolerance 0.01 remains (two circles near tangent, true sine 0.029,
-meeting at dz -0.001, case 15654 of the review fuzz) and 8
-more at tolerances 0.05 to 1.0. The law never flags a pair that main
-does not. Whether this residual is acceptable is the maintainer's call;
-the alternative is to keep the band for every arc pair whose chords turn
-more than their crossing angle resolves, or to read the move pair as a
-whole.
+crossing chord pair is not seen. Main misses such a lone meeting too;
+where the move pair meets again apart, main held the pair by the band of
+that other chord pair, and this law passes it. That happens for two arcs
+nearer tangent than their chords resolve, and for a meeting a fraction of
+a chord from a move's end. The production chord tolerances are the
+verifier's `GOUGE_TOL` 0.01, `ARC_FIT_TOL` 0.01 (pocket, trochoid,
+adaptive), the Circular helix reading's 0.01 and 0.001, and microlift
+and entry 0.01. Fuzzed against the true curves (true meetings at one
+depth that main flags and this law passes; gen/verifier joint-snap
+artifacts that main also shows left out):
+- 30,000 broad cases: 0 at those tolerances (2 at 0.1 and 0.4).
+- 6,000 + 6,000 spiral-vs-line cases: 0.
+- 20,000 near-tangent circle pairs aimed at one depth: 4 at 0.01, 3 at
+  0.005 and 1 at 0.001, about 1 in 1,400 of the set's true meetings
+  that main flags. Each is a meeting within 1.3% of a move's end (end
+  fraction 0.001 to 0.013) whose pair meets again apart.
+
+The law never flags a pair that main does not. Of main's 5,324 false
+refusals in the broad fuzz (pairs apart in truth), 2,712 are fixed and
+2,612 stay flagged; taking the reach over the reduced sine keeps 214 of
+them that a reach over the chords' own sine fixed. Whether the residual is
+acceptable is the maintainer's call; the alternative is to keep the band
+for every arc pair whose chords turn more than their crossing angle
+resolves, or to read the move pair as a whole.
 
 **Why.** A single 3D Pocket with `rest_rough` and a helix entry on a plain
 pyramid was held by 19 (offset rings) or 22 (zigzag) crossings. Each pair
@@ -68,6 +85,18 @@ reason no longer holds. The generators' entry checks share the predicate
   snapped centres already put every generator arc past 1e-10 relative,
   so the test says nothing; the bound is taken for every arc chord and
   is the circle's sagitta when the end radii agree.
+- Read a spiral chord's depth at its point's angle about the centre (the
+  first version). Right for a circle to within the sagitta, but a
+  spiral's chord point runs off that angle by up to the chord's drop:
+  396 of 6,000 hard spiral cases were read apart at one depth (pinned by
+  `a_spiral_chord_reads_its_depth_at_its_own_parameter`).
+- Keep the band only where the chords' sine is at most
+  `sin((phi_a + phi_b) / 2)`, and take the reach over the chords' own
+  sine (the second version). It fixed 214 more false refusals in the
+  broad fuzz but missed a near-tangent meeting at tolerance 0.01 (pinned
+  by `a_reach_over_the_curves_own_sine_keeps_a_near_tangent_meeting`).
+- Keep the band wherever the chords' sine is at most
+  `sin(phi_a + phi_b)`. It holds the pyramid's offset rings again.
 - Give radius-ramp arcs the band. Simpler, but it would hold spiral
   pairs that pass apart in truth; the `arc_chords` bound keeps them read.
 

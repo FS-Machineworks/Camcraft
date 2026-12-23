@@ -92,7 +92,7 @@ fn chords(path: &Toolpath, chord_tol: f64) -> Vec<Chord> {
         }
         let cs = m.chords(chord_tol);
         // A straight move is its one chord, Z linear along it (#7122); an
-        // XY arc reads each chord's depth by its angle (#8220).
+        // XY arc reads each chord's depth along its span (#8220).
         let whole = cs.len() == 1
             && cs
                 .first()
