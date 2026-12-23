@@ -53,3 +53,35 @@ itself. With it the r150 case is back at main's time.
 **Cost to change later.** Local: one function and one call in the Ramp
 arm. A stock-model proof can replace `chord_within_step` without a change
 to its caller.
+
+**Saved paths (the #3704 law).** The fix moves the path on unchanged
+inputs, so `stamp_8398` makes each cache that it can change read Stale
+once. The scope is read from the code that moved: the proof runs only in
+the Ramp arm of `contour_bore::bore_entry`, and it can refuse only on a
+descent below the first level that is not the path's first (on the first
+level `prev_z` is the clearance plane; on the first engagement the
+material top is the chord's own top). Every such descent takes
+`Links::arm(entry)` (`contour::emit_band`, `contour_avoid_emit`;
+`contour_avoid_piece` always passes the clearance plane). `bore_entry`
+runs only on the bore side: side Inside, Auto (a model pick's fill ratio
+or a sketch chain's nesting can resolve it to Inside), or a chain row set
+to Inside. So the salt is written for a 2D Contour whose
+`links.arm(entry)` is Ramp and whose side is not Outside or that has an
+Inside chain row. An Outside contour with no Inside row, a Ramp entry under
+another transition, and every other kind keep their stamps. A head-vs-main
+sweep of the motion generator (the proof on and off, 200,000 random
+contours of every side, entry, transition, level and pass link, lead,
+overlap, tabs and carried stock, half of them with a thin last level)
+found 2,361 changed results, every one in that scope; 37,533 of the
+39,894 cases in scope did not change and read Stale for nothing. The
+three shipped 2D Contours are Outside with a Plunge entry, so none goes
+Stale.
+- Dropped: `links.arm(entry) == Ramp` on every side (the reviewer's
+  first form). An Outside contour never reaches `bore_entry`, and the
+  sweep found no Outside or Auto (motion side) case that changed.
+- Dropped: a Ramp entry under any transition. Its first level always
+  passes the proof, and the sweep found no change there.
+- Dropped: read `approach.ramp_angle == 0` in the scope (the straight
+  chord runs only then). Narrower, but it ties the salt to a dispatch in
+  the motion code that a later change can move; over-stamping is the safe
+  error.
