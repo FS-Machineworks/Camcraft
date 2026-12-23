@@ -295,9 +295,7 @@ impl State {
     /// #3893: close the editor; the window shows the full list again.
     pub(crate) fn close_tool_in_library(&mut self) {
         if let Some(view) = self.tool_library.as_mut() {
-            view.editor = None;
-            view.rename = None;
-            (view.tool_delete_ask, view.leave_ask) = (None, None);
+            (view.editor, view.rename, view.tool_delete_ask, view.leave_ask) = (None, None, None, None);
         }
     }
 
