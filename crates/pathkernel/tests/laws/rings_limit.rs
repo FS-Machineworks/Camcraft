@@ -14,7 +14,7 @@
 use super::boundary_field::{STEP, TOL, control1, p, pocket, poly};
 use camcraft_pathkernel::guide::rings_limit::{LimitedRings, Opening, RingsInput, rings_limit};
 use camcraft_pathkernel::load::{LimitInput, PLAN_TOL, StockRead, load_limit};
-use camcraft_pathkernel::{KernelRegion, Point2, Verdict};
+use camcraft_pathkernel::{KernelRegion, Loop, Point2, Verdict};
 
 const R: f64 = 4.0;
 /// The flattening of the polygon offset (5 um) and of the 720-gon wall.
@@ -25,6 +25,11 @@ pub(super) struct Stock<F: Fn(Point2) -> bool>(pub F);
 impl<F: Fn(Point2) -> bool> StockRead for Stock<F> {
     fn material_at(&self, q: Point2) -> Option<bool> {
         Some((self.0)(q))
+    }
+
+    /// A stand-in with no loop: the cell centres read it (#4555).
+    fn boundary(&self) -> Vec<&Loop> {
+        Vec::new()
     }
 }
 
@@ -153,4 +158,19 @@ fn rings_limit_a_square_pocket_is_refused_at_a_sharp_ring_corner() {
     assert_eq!((e.stage(), e.reason()), (camcraft_pathkernel::Stage::Guide, camcraft_pathkernel::load::LOAD_OVER));
     let at = e.place().expect("the place");
     assert!((at.x.abs() - 3.8).abs() <= 0.05 && (at.y.abs() - 3.8).abs() <= 0.05, "at the corner of level 20: {at:?}");
+}
+
+/// #7689 review: a tolerance is never read as cleared stock. A tolerance
+/// above the plan tolerance is refused by name; at the plan tolerance a
+/// zero-radius opening still cuts every ring of control 1, so no uncut
+/// pocket plans as done.
+#[test]
+fn rings_limit_a_tolerance_never_counts_as_cleared_stock() {
+    let r = control1();
+    let o = opening(p(0.0, 0.0), 0.0);
+    let big = RingsInput::new(STEP, 100.0).unwrap_err();
+    assert!(big.to_string().contains("at most the plan tolerance"), "{big}");
+    let v = rings_limit(&r, &o, &RingsInput::new(STEP, PLAN_TOL).unwrap()).unwrap();
+    assert!(v.postable());
+    assert_eq!(v.out().unwrap().rings().len(), 13, "each ring is cut: none is dropped for the tolerance");
 }

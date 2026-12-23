@@ -132,8 +132,11 @@ mod accessory_tools;
 mod plate_tools;
 mod modvise_tools;
 // #547: a sinker electrode generated from a cavity's picked faces.
+mod sim_job_tools;
 mod sinker_tools;
 mod units_tools;
+// #8180: the session's planner choice, v1 or v2.
+mod planner_tools;
 // #1538: Fit to Models over the parts, never the fixtures.
 mod stock_fit_tools;
 // #2576: set_stock, upright or turned.
@@ -156,6 +159,8 @@ mod sheet_job_tools;
 mod tool_catalog_tools;
 // #4590: the sheet job report.
 mod sheet_report_tools;
+// #7284: the stateless nest_sheet layout over the geometry nesting solver.
+mod nest_sheet_tools;
 // #4608: the New setup guide's Finish as one undo step.
 mod setup_guide_tools;
 mod setup_sheet_pdf_tools;
