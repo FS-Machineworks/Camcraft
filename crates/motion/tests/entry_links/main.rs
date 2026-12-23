@@ -8,6 +8,7 @@ mod common;
 mod entry_approach;
 mod entry_arc;
 mod contour_lead_out_depth;
+mod contour_tab_beside_avoid;
 mod contour_tab_lead_depth;
 mod contour_stay_down_closed;
 mod entry_ramp_angle;
