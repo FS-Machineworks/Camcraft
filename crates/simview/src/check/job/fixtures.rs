@@ -78,7 +78,7 @@ pub(super) fn check(job: &Job, program: &Program, report: &mut Report) {
         };
         let stack = steel_stack(g, &holder, None);
         let steel = MeshSteel { fixtures: &job.meshes, stack: &stack, chord_tol: CHORD };
-        let wh = Workholding { turning: &job.boxes, fixed: &[], axis: None };
+        let wh = Workholding { a_turn_short: false, turning: &job.boxes, fixed: &[], axis: None };
         let mut hits = mesh_refined(path, &wh, &steel, false, |w| bands_vs_fixtures_held(path, g, &holder, w.turning, None, CHORD));
         hits.extend(mesh_refined(path, &wh, &steel, true, |w| rapids_vs_fixtures_held(path, g, &holder, w.turning, None)));
         hits
