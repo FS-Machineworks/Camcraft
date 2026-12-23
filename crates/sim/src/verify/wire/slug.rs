@@ -146,13 +146,22 @@ fn kerf_hull(kerf: &Region) -> Result<Region, String> {
 /// Remove the material cut away by an earlier wire operation `prior`
 /// from `stock` at height `z` (#8360): its swept kerf across all
 /// passes, and for a closed cut every enclosed piece (and any loose
-/// scrap left wholly inside the kerf's convex hull). Returns `stock`
-/// unchanged when `z` lies outside `prior.z_span`.
+/// scrap left wholly inside the kerf's convex hull). For an open cut
+/// (`CutSide::Open`) that splits a plate piece, keeps only the split
+/// sub-piece intersecting `prior_part` when there is a single kept
+/// piece, dropping detached waste offcuts. Returns `stock` unchanged
+/// when `z` lies outside `prior.z_span`.
 ///
 /// # Errors
 /// An earlier cut whose path, passes, or remaining plate cannot be read
-/// (including an open cut that splits a plate piece into separate parts).
-pub fn cut_stock(stock: &Region, z: f64, prior: &PriorCut<'_>) -> Result<Region, String> {
+/// (including an open or centre cut that splits a plate piece into an
+/// ambiguous number of parts or zero parts on `prior_part`).
+pub fn cut_stock(
+    stock: &Region,
+    prior_part: Option<&Region>,
+    z: f64,
+    prior: &PriorCut<'_>,
+) -> Result<Region, String> {
     if stock.is_empty() || z < prior.z_span.0 - 1e-6 || z > prior.z_span.1 + 1e-6 {
         return Ok(stock.clone());
     }
@@ -169,20 +178,72 @@ pub fn cut_stock(stock: &Region, z: f64, prior: &PriorCut<'_>) -> Result<Region,
     .map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
     let kerf = kerf_of(&wire, &passes, z).map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
     if open {
-        let before = components(stock)?.into_iter().filter(|p| p.area() > SLUG_AREA_TOL).count();
-        let left = stock.difference(&kerf).map_err(|e| e.to_string())?;
-        let after = components(&left)?.into_iter().filter(|p| p.area() > SLUG_AREA_TOL).count();
-        if after > before {
-            return Err(format!(
-                "the wire laws cannot judge the remaining stock: earlier {} cut '{}' split the plate into {after} separate pieces",
-                prior.side.word(),
-                prior.name
-            ));
-        }
-        return Ok(left);
+        return cut_open_stock(stock, prior_part, &kerf, prior);
     }
     let hull = kerf_hull(&kerf).map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
     plate_at(stock, &kerf, &hull)
+}
+
+fn cut_open_stock(
+    stock: &Region,
+    prior_part: Option<&Region>,
+    kerf: &Region,
+    prior: &PriorCut<'_>,
+) -> Result<Region, String> {
+    let mut remaining = Vec::new();
+    for piece in components(stock)? {
+        if piece.area() <= SLUG_AREA_TOL {
+            continue;
+        }
+        let subs: Vec<Region> = components(&piece.difference(kerf).map_err(|e| e.to_string())?)?
+            .into_iter()
+            .filter(|p| p.area() > SLUG_AREA_TOL)
+            .collect();
+        if subs.len() <= 1 {
+            remaining.extend(subs);
+            continue;
+        }
+        remaining.push(keep_part_side(&subs, prior_part, prior)?);
+    }
+    let mut it = remaining.into_iter();
+    let Some(mut acc) = it.next() else {
+        return stock.difference(kerf).map_err(|e| e.to_string());
+    };
+    for p in it {
+        acc = acc.union(&p).map_err(|e| e.to_string())?;
+    }
+    Ok(acc)
+}
+
+fn keep_part_side(
+    subs: &[Region],
+    prior_part: Option<&Region>,
+    prior: &PriorCut<'_>,
+) -> Result<Region, String> {
+    let Some(part) = (prior.side == CutSide::Open).then_some(prior_part).flatten() else {
+        return Err(format!(
+            "the wire laws cannot judge the remaining stock: earlier {} cut '{}' split the plate into {} separate pieces",
+            prior.side.word(),
+            prior.name,
+            subs.len()
+        ));
+    };
+    let mut hits = Vec::new();
+    for s in subs {
+        if s.intersect(part).map_err(|e| e.to_string())?.area() > SLUG_AREA_TOL {
+            hits.push(s.clone());
+        }
+    }
+    if hits.len() == 1 {
+        return Ok(hits.swap_remove(0));
+    }
+    Err(format!(
+        "the wire laws cannot judge the remaining stock: earlier {} cut '{}' split the plate into {} separate pieces ({} on the part)",
+        prior.side.word(),
+        prior.name,
+        subs.len(),
+        hits.len()
+    ))
 }
 
 /// `whole` is `None` to judge `wire` alone: a piece is freed when it

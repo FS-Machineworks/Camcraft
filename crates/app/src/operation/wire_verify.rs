@@ -229,18 +229,20 @@ struct OwnedPriorCut {
     side: CutSide,
     taper: bool,
     z_span: (f64, f64),
+    part: Option<PriorPart>,
+}
+
+enum PriorPart { Region(crate::geo2d::Region), Mesh(Vec<Triangle>) }
+
+fn slice_at(f: &[Triangle], z: f64, what: &str) -> Result<crate::geo2d::Region, String> {
+    slice::slice(f, z).map_err(|e| format!("the {what}'s section at Z{z:.3} cannot be cut: {e}"))
 }
 
 impl OwnedPriorCut {
     fn as_ref(&self) -> PriorCut<'_> {
         PriorCut {
-            name: &self.name,
-            path: &self.path,
-            kerf_offset: self.kerf_offset,
-            skim_offsets: &self.skim_offsets,
-            side: self.side,
-            taper: self.taper,
-            z_span: self.z_span,
+            name: &self.name, path: &self.path, kerf_offset: self.kerf_offset,
+            skim_offsets: &self.skim_offsets, side: self.side, taper: self.taper, z_span: self.z_span,
         }
     }
 }
@@ -288,9 +290,14 @@ fn prior_cuts(
             cutoff_from(ow, &cache.path)?;
         }
         let o_hs = super::resolve_params(world, other.setup.as_deref(), Some(&other.src), &other.params)?;
-        let z_span = if super::wire_sketch::selected(&other.src, &other.params) {
+        let side = cut_side(ow.side);
+        let (z_span, part) = if super::wire_sketch::selected(&other.src, &other.params) {
             let sk = super::wire_sketch::resolve_geometry(world, &other, &o_hs, None)?;
-            (sk.stock.min.z, sk.stock.max.z)
+            let part = (side == CutSide::Open)
+                .then(|| crate::geo2d::Region::new(vec![sk.verify_ring(ow)?]).map_err(|err| err.to_string()))
+                .transpose()?
+                .map(PriorPart::Region);
+            ((sk.stock.min.z, sk.stock.max.z), part)
         } else {
             if matches!(other.src, SrcRef::Stock) {
                 return Err(format!(
@@ -298,16 +305,18 @@ fn prior_cuts(
                 ));
             }
             let o_mat = super::material::material_of(world, other.setup.as_deref(), &other.src).map_err(|err| err.to_string())?;
-            op_z_span(&o_hs, &o_mat.facets, stock, Some(&other_name))?
+            let span = op_z_span(&o_hs, &o_mat.facets, stock, Some(&other_name))?;
+            (span, (side == CutSide::Open).then_some(PriorPart::Mesh(o_mat.facets)))
         };
         out.push(OwnedPriorCut {
             name: other_name,
             path: cache.path,
             kerf_offset: cond.wire_diameter * 0.5 + cond.gap,
             skim_offsets: cond.skims.iter().map(|s| s.wire_diameter * 0.5 + s.gap).collect(),
-            side: cut_side(ow.side),
+            side,
             taper: ow.taper_deg != 0.0 || ow.four_axis.is_some(),
             z_span,
+            part,
         });
     }
     Ok(out)
@@ -320,7 +329,9 @@ fn model_sections(
     hs: &super::ResolvedHeights,
 ) -> Result<Vec<WireSection>, String> {
     let setup = op.setup.as_deref();
-    if let Some(why) = crate::setup_stock::carry_refusal_for(world, setup) {
+    if crate::setup_stock::uses_carried_stock(world, setup)
+        && let Some(why) = crate::setup_stock::carry_refusal_for(world, setup)
+    {
         return Err(why);
     }
     let material = super::material::material_of(world, setup, &op.src).map_err(|e| e.to_string())?;
@@ -330,16 +341,18 @@ fn model_sections(
     // planes, the part and the stock, whichever reaches farther.
     let (lo, hi) = op_z_span(hs, &material.facets, stock.as_deref(), None)?;
     check_guide_span(world, setup, lo, hi)?;
-    let cut = |f: &[Triangle], z: f64, what: &str| {
-        slice::slice(f, z).map_err(|e| format!("the {what}'s section at Z{z:.3} cannot be cut: {e}"))
-    };
     let mut sections = Vec::new();
     for z in planes(lo, hi) {
-        let part = cut(&material.facets, z, "part")?;
-        let mut sec_stock = stock.as_deref().map(|f| cut(f, z, "stock")).transpose()?;
+        let part = slice_at(&material.facets, z, "part")?;
+        let mut sec_stock = stock.as_deref().map(|f| slice_at(f, z, "stock")).transpose()?;
         if let Some(st) = sec_stock.as_mut() {
             for prior in &priors {
-                *st = cut_stock(st, z, &prior.as_ref())?;
+                let p_part = match &prior.part {
+                    None => None,
+                    Some(PriorPart::Region(r)) => Some(r.clone()),
+                    Some(PriorPart::Mesh(f)) => Some(slice_at(f, z, &format!("earlier cut '{}' part", prior.name))?),
+                };
+                *st = cut_stock(st, p_part.as_ref(), z, &prior.as_ref())?;
             }
         }
         sections.push(WireSection { z, part, stock: sec_stock });
