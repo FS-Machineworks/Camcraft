@@ -97,7 +97,7 @@ use crate::machining3d::Entry3D;
 use crate::model;
 use crate::operation::{FeatureSel, GenStamp, GeoSel, OpParams, SrcRef};
 use crate::schema::{
-    FixtureDef, Location, Operation, OperationMeta, STOCK_NAME, SetupDef, StockDef, ToolDef,
+    FixtureDef, Location, Operation, OperationMeta, STOCK_NAME, SetupDef, ToolDef,
     Toolpath as ToolpathCache, LEGACY_WCS_NAMES, Wcs,
 };
 use crate::stock::{self, StockShape};
@@ -126,6 +126,11 @@ pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
 // #7882: the contour tab position step (v104).
 mod contour_tab_version;
 pub use contour_tab_version::CONTOUR_TAB_PROJECT_VERSION;
+// #4095: the deep-hole pecking group and its step (v108).
+mod deep_peck_dto;
+pub use deep_peck_dto::DeepPeckDto;
+mod deep_peck_version;
+pub use deep_peck_version::DEEP_PECK_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;
@@ -187,6 +192,8 @@ pub use probe_dto::*;
 mod plasma_dto;
 mod plasma_leads_dto;
 mod plasma_rules_dto;
+// #5052: the waterjet and laser profiles' path rule keys.
+mod sheet_rules_dto;
 // #890: a tool's cutting data per workpiece material.
 mod cutting_rows_dto;
 pub use cutting_rows_dto::{CuttingRowDto, MaterialWord, StockMaterialWord};
@@ -261,6 +268,7 @@ pub(crate) use content_hash::content_hash_with_facts;
 mod assembly_wire;
 pub use assembly_wire::{assembly_from_dto, assembly_to_dto, stack_from_dto, LinkDto, MountDto};
 mod apply;
+mod stock_apply;
 mod refuse_before_land;
 mod feed_start_settle;
 mod fidelity_migrate;
