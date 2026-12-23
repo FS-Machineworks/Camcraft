@@ -121,3 +121,30 @@ fn the_bore_to_first_loop_gap_is_read_not_pinned_to_zero() {
     let ch = Chain::new_closed(&ring).expect("closed");
     assert!(layout_closed(&ch, 3.0, 2.0, 0.0, true).is_some_and(|l| wall_cusp(&l, R).is_finite()));
 }
+
+#[test]
+fn the_loop_to_loop_gap_is_read_on_a_chain_with_a_bend() {
+    // #8158 review, mutation 3: every other layout in this file is decided
+    // by the bore's gap to the first loop, so `wall_cusp` can skip the gap
+    // from loop to loop - the first subject of #8137 - and stay green. This
+    // chain is a 30 mm straight lead-in and then an arc of radius 30 mm
+    // over 2.5 rad; at step 5 the reading is 0.731 mm (refused over the
+    // 0.670 mm permit) and reads 0.618 mm (accepted) without the
+    // loop-to-loop gap, so this test is the one that goes red.
+    let mut pts = vec![Point2::new(0.0, 0.0), Point2::new(30.0, 0.0)];
+    let turn = 2.5f64;
+    let rad = 6.0 * R;
+    pts.extend((1..=360).map(|i| {
+        let t = -std::f64::consts::FRAC_PI_2 + turn * f64::from(i) / 360.0;
+        Point2::new(30.0 + rad * t.cos(), rad + rad * t.sin())
+    }));
+    let l = lay(&pts, 3.0, 5.0, 1.0, false);
+    assert!(l.loops >= 2, "{}: the chain lays out loops whose gaps the law must read", l.loops);
+    let cusp = wall_cusp(&l, R);
+    assert!(cusp > permitted_cusp(10.0), "{cusp}: the loop-to-loop gap stands over the limit");
+    assert!((0.68..0.80).contains(&cusp), "{cusp}: the review reads 0.731 mm with the loop-to-loop gap and 0.618 mm without it");
+    let ch = Chain::new(&pts).expect("chain");
+    let why = clears(&l, 5.0, 10.0, |s| layout(&ch, 3.0, s, 1.0, false).map(|l| wall_cusp(&l, R)))
+        .expect_err("the step is refused").to_string();
+    assert!(why.contains("forward step 5.000 mm"), "{why}");
+}

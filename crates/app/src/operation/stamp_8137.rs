@@ -1,30 +1,29 @@
 //! The scoped salt of #8137: a Trochoidal Slot whose forward step
 //! leaves high cusps on the walls is refused by name now, where it was
-//! posted without a word. The limit is at least one tool radius on a
-//! straight wall and less on the outer wall of a curve, so a cache made
-//! before with a step over half the tool radius reads Stale once. A
-//! shorter step, and every other kind, keeps its stamp.
+//! posted without a word. The cusp law reads the channel width too - the
+//! bore's gap to the first loop grows with it - so a wide channel is
+//! refused at a short step where the old law cut, and no subset of the
+//! inputs bounds the change: the salt covers the whole kind, and every
+//! Trochoidal Slot saved before it reads Stale once. Every other kind
+//! keeps its stamp.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the
 //! #7117 / #7442 pattern); no vendor material.
 
 use std::hash::Hasher;
 
-use flecs_ecs::prelude::World;
-
 use super::OpParams;
-use crate::model;
 
-/// Whether this op's outcome can have changed.
-fn applies(world: &World, tool_name: &str, params: &OpParams) -> bool {
-    let OpParams::TrochoidalSlot { step, .. } = params else { return false };
-    model::find_by_name(world, tool_name)
-        .and_then(|e| model::tool_of(world, &e))
-        .is_some_and(|t| *step > 0.25 * t.diameter)
+/// Whether this op's outcome can have changed. The whole kind (#8158
+/// review BLOCKER): the law reads the step and the channel width, and
+/// the width enters through the bore's gap to the first loop, so an
+/// input subset of the stamp cannot bound where the outcome moves.
+fn applies(params: &OpParams) -> bool {
+    matches!(params, OpParams::TrochoidalSlot { .. })
 }
 
 /// Write the #8137 salt into `h` where [`applies`] holds.
-pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut std::hash::DefaultHasher) {
-    if !skip_salt() && applies(world, tool_name, params) {
+pub(super) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
+    if !skip_salt() && applies(params) {
         h.write(b"trochoid-step-reach-8137");
     }
 }
@@ -70,16 +69,23 @@ mod tests {
     }
 
     #[test]
-    fn a_long_step_cache_saved_before_8137_reads_stale_and_no_other() {
-        let slot = |s: f64| {
+    fn a_trochoidal_slot_cache_saved_before_8137_reads_stale_and_no_other_kind() {
+        let slot = |s: f64, width: f64| {
             let mut p = seed_params(OpType::TrochoidalSlot.ordinal());
-            if let OpParams::TrochoidalSlot { step, .. } = &mut p {
+            if let OpParams::TrochoidalSlot { step, width: w, .. } = &mut p {
                 *step = s;
+                *w = width;
             }
             p
         };
-        assert!(changes("EM-1000-4FL", &slot(10.0)), "a long step: stale");
-        assert!(!changes("EM-1000-4FL", &slot(1.0)), "the default step: kept");
+        // The kind is covered whole (#8158 review BLOCKER): the cusp law
+        // reads the channel width too - the bore's gap to the first loop
+        // grows with it - so a wide channel is refused at a short step
+        // where the old law cut, and such a saved cache used to stay
+        // Fresh and post cusps over the limit.
+        assert!(changes("EM-1000-4FL", &slot(10.0, 16.0)), "a long step: stale");
+        assert!(changes("EM-1000-4FL", &slot(1.0, 16.0)), "the default step: stale, the kind is covered");
+        assert!(changes("EM-1000-4FL", &slot(1.0, 140.0)), "a wide channel at a short step: stale");
         assert!(!changes("EM-1000-4FL", &seed_params(OpType::Slot.ordinal())), "another kind: kept");
     }
 }

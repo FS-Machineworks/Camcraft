@@ -136,7 +136,10 @@ pub(super) fn clears(lay: &Layout, asked: f64, tool_diameter: f64, cusp_at: impl
     let limit = if holds(named) {
         format!("the cusp law holds at steps of at most {named:.3} mm for this tool and channel")
     } else {
-        "use a much shorter forward step".into()
+        // The bore's gap to the first loop has a part that does not depend
+        // on the step, so on a very wide channel no forward step holds
+        // (#8158 review): say so, and name what cuts the channel.
+        "no forward step holds in a channel of this width with this tool - a larger tool, or a Pocket or an Adaptive, cuts it".into()
     };
     let why = if cusp >= 2.0 * (lay.b + r) - 1e-9 {
         "full-height material would stand between the bands the tool reaches".to_string()
@@ -185,7 +188,12 @@ fn read_gap(p: Point2, q: Point2, na: Point2, nb: Point2, side: f64, near: &[&Pi
 /// depth of the first round's edge along the normal where one cuts;
 /// `full` where no round reaches the cross-section at all (full-height
 /// material). The reading is the first cut of the rounds it is given, so
-/// a round left out can only make it read higher, never lower.
+/// a round left out can only make it read higher, never lower. The wall
+/// is read at SAMPLES - 1 points between two neighbours, which can miss
+/// the tip of a cusp: a reading can then sit a little under the emitted
+/// path (under 0.04 mm in the probes of the #8158 review), and a cusp of
+/// the permitted height stays the normal allowance for one finishing
+/// contour.
 fn square_cusp(w: Point2, m: Point2, near: &[&Piece], lead: Option<(Point2, Point2)>, r: f64, full: f64) -> f64 {
     let mut best = full;
     let mut any = false;
