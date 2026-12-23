@@ -1198,7 +1198,7 @@ fn seed_finish3d(c: &Carried) -> OpParams {
         // typical R3 ball stays well under the level cap, fine enough
         // that the rings read as a finish.
         tolerance: 0.05,
-        chord_tolerance: None,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: c.clearance,
         // None hops rings to clearance - the pocket family's law.
         retract_z: None,

@@ -749,9 +749,9 @@ pub enum OpParams {
         /// still authors the pass spacing and the verdict budget. See
         /// [`camcraft_motion::finishing3d::chord_budget`].
         chord_tolerance: Option<f64>,
+        stock_to_leave: f64, // #8072: mm a ball leaves along the normal; 0 is every older file
         clearance_z: Height,
-        /// Hop plane between rings of one level; `None` hops to
-        /// clearance, like the pocket family.
+        /// Hop plane between rings of one level; `None`: clearance.
         retract_z: Option<Height>,
         /// Tip-Z of the first (highest) ring.
         top_z: Height,

@@ -250,4 +250,4 @@ pub use scan::{
 };
 pub use scan_reach::{envelope_scan_upright, envelope_scan_upright_scope};
 pub use scan_hidden::{HiddenRest, ScanBudget};
-pub use scan_leave::envelope_scan_leave;
+pub use scan_leave::{envelope_scan_leave, envelope_scan_leave_scope};
