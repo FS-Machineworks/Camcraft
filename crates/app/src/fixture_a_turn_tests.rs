@@ -7,8 +7,8 @@ use serde_json::{json, Value};
 
 use super::a_turn_short_of;
 use crate::cl::{Move, MoveKind, Toolpath};
-use crate::commands::{AddTool, CreateOperation, CreateSetup, History, ImportModel, SetSetupMachine};
-use crate::fixture::FixtureBox;
+use crate::commands::{AddTool, CreateOperation, CreateSetup, History, ImportModel, SetOperationSetup, SetSetupMachine};
+use crate::fixture::{FixtureBox, MeshedFixture};
 use crate::geometry::{Mesh, Point3, Triangle};
 use crate::machine::{parse_mch, Machine};
 use crate::operation::{Height, OpParams, SrcRef};
@@ -85,7 +85,9 @@ fn laid_bar() -> Mesh {
 /// that reads B -180 to one 0.1 deg on that reads B 180, the tip 15 mm
 /// off the line, as a feed or a rapid (the band law, the rapids law).
 /// The table's top stands 20 mm under the line.
-fn seam_hits(world: &flecs_ecs::prelude::World, (from, to): ([f64; 3], [f64; 3]), kind: MoveKind) -> Vec<usize> {
+/// `meshes`, tagged fixtures riding the A, are read by their meshes
+/// (`verify::mesh_refined`).
+fn seam_hits(world: &flecs_ecs::prelude::World, (from, to): ([f64; 3], [f64; 3]), kind: MoveKind, meshes: &[MeshedFixture]) -> Vec<usize> {
     assert_eq!(crate::cl::axis_to_angles(from)[1], -180.0, "the first pose reads B-180");
     assert_eq!(crate::cl::axis_to_angles(to)[1], 180.0, "the second reads B180");
     let e = crate::model::find_by_name(world, "OP").expect("op");
@@ -96,16 +98,14 @@ fn seam_hits(world: &flecs_ecs::prelude::World, (from, to): ([f64; 3], [f64; 3])
     let seam = Move::new(kind, at(from), at(to), (kind == MoveKind::Feed).then_some(500.0)).with_axis(to);
     let path = Toolpath::new(vec![feed, seam]);
     let table = [FixtureBox { min: Point3::new(-500.0, -200.0, -400.0), max: Point3::new(500.0, 200.0, -20.0) }];
-    let warns = crate::fixture_struck::op_hits(world, &op, &path, &[], &table, &[]).expect("judged");
+    let turning: Vec<_> = meshes.iter().map(|m| m.aabb).collect();
+    let warns = crate::fixture_struck::op_hits(world, &op, &path, &turning, &table, meshes).expect("judged");
     crate::fixture_struck::warned_moves(&warns)
 }
 
-/// #8225 SF1 (O4, O5) and B1: one seam path through the post gate's
-/// law. The microARC posts the turn short: clear. An A table carrying a
-/// B table, and an A table with no travel under a B head, post it the
-/// long way through B 0 (or a full A turn): the hit is read.
-#[test]
-fn the_post_gate_walks_the_seam_by_the_mounted_machine() {
+/// The bar, a ball and a Rotary Parallel op `OP` about X; the seams
+/// under the line at A 12 and at the bottom pole (A -0.05 to A 0.05).
+fn seam_world() -> (flecs_ecs::prelude::World, History, [([f64; 3], [f64; 3]); 2]) {
     let world = crate::world::new_world();
     let mut h = History::default();
     let (name, tool) = crate::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0600").expect("catalog ball");
@@ -138,17 +138,69 @@ fn the_post_gate_walks_the_seam_by_the_mounted_machine() {
     let op = CreateOperation::new(&world, "OP", name, SrcRef::Entity("bar".into()), params);
     h.execute(&world, op.expect("create"));
     let under = |deg: f64, x: f64| [x, deg.to_radians().sin(), -deg.to_radians().cos()];
-    // Under the line at A 12, and the bottom pole (A -0.05 to A 0.05).
     let seams = [(under(12.0, -0.0), under(12.1, 0.0)), (under(-0.05, -0.0), under(0.05, 0.0))];
+    (world, h, seams)
+}
+
+const KINDS: [MoveKind; 2] = [MoveKind::Feed, MoveKind::Rapid];
+
+/// #8225 SF1 (O4, O5) and B1: one seam path through the post gate's
+/// law. The microARC posts the turn short: clear. An A table carrying a
+/// B table, and an A table with no travel under a B head, post it the
+/// long way through B 0 (or a full A turn): the hit is read.
+#[test]
+fn the_post_gate_walks_the_seam_by_the_mounted_machine() {
+    let (world, _h, seams) = seam_world();
     crate::machine::set(&world, "microarc.mch", Some(&machine(None)));
-    let kinds = [MoveKind::Feed, MoveKind::Rapid];
-    for (seam, kind) in seams.into_iter().flat_map(|s| kinds.map(|k| (s, k))) {
-        assert_eq!(seam_hits(&world, seam, kind), Vec::<usize>::new(), "{kind:?}: the microARC turns A the short way");
+    for (seam, kind) in seams.into_iter().flat_map(|s| KINDS.map(|k| (s, k))) {
+        assert_eq!(seam_hits(&world, seam, kind, &[]), Vec::<usize>::new(), "{kind:?}: the microARC turns A the short way");
     }
     for with in ["b_on_a", "b_head"] {
         crate::machine::set(&world, "ab.mch", Some(&machine(Some(with))));
-        for (seam, kind) in seams.into_iter().flat_map(|s| kinds.map(|k| (s, k))) {
-            assert_eq!(seam_hits(&world, seam, kind), vec![1], "{with} {kind:?}: the long way is judged");
+        for (seam, kind) in seams.into_iter().flat_map(|s| KINDS.map(|k| (s, k))) {
+            assert_eq!(seam_hits(&world, seam, kind, &[]), vec![1], "{with} {kind:?}: the long way is judged");
         }
     }
 }
+
+/// #8225 r4 S1 (M4) and S2 (M1, M7): the post gate and the generator's
+/// job read the machine the op's OWN setup mounts. The document mounts
+/// the microARC (short); the op moves to Setup2, which mounts the A
+/// table carrying a B table (the long way): the hit stands.
+#[test]
+fn an_op_on_a_setup_mounting_an_ab_table_is_judged_on_it_not_the_document() {
+    let (world, mut h, seams) = seam_world();
+    crate::machine::set(&world, "microarc.mch", Some(&machine(None)));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), None).expect("Setup2"));
+    let mount = SetSetupMachine::new(&world, "Setup2", Some(("ab.mch".into(), Some(machine(Some("b_on_a"))))));
+    h.execute(&world, mount.expect("mount"));
+    h.execute(&world, SetOperationSetup::new(&world, "OP", Some("Setup2")).expect("move"));
+    let e = crate::model::find_by_name(&world, "OP").expect("op");
+    let op = crate::model::operation_of(&world, &e).expect("operation");
+    assert_eq!(op.setup.as_deref(), Some("Setup2"));
+    assert!(a_turn_short_of(&world, None), "the first setup follows the document's microARC");
+    for (seam, kind) in seams.into_iter().flat_map(|s| KINDS.map(|k| (s, k))) {
+        assert_eq!(seam_hits(&world, seam, kind, &[]), vec![1], "{kind:?}: Setup2's A/B table turns the long way");
+    }
+    let job = crate::operation::collect_job(&world, &op, "OP").unwrap_or_else(|e| panic!("job: {e:?}"));
+    assert!(!job.a_turn_short(), "the generator's warnings and link re-judge read Setup2's machine");
+}
+
+/// #8225 r4 S1 (M5): with a tagged meshed fixture riding the A the
+/// gate's verdict runs through `mesh_refined`, and the table (a plain
+/// box) is judged in its `plain` sub-holding with the machine's fact.
+/// The fixture's box is struck too, but its steel, a block in the far
+/// corner, is not: the mesh acquits it, and the hit read is the table's.
+#[test]
+fn a_meshed_fixture_beside_the_table_keeps_the_tables_seam_hit() {
+    let (world, _h, seams) = seam_world();
+    crate::machine::set(&world, "ab.mch", Some(&machine(Some("b_on_a"))));
+    let (lo, hi) = (Point3::new(-499.0, -199.0, -399.0), Point3::new(499.0, 199.0, -21.0));
+    let block = crate::geometry::cube(Point3::new(480.0, 180.0, -399.0), Point3::new(499.0, 199.0, -380.0));
+    let vise = MeshedFixture::new("Vise1", FixtureBox { min: lo, max: hi }, block.facets.into());
+    for (seam, kind) in seams.into_iter().flat_map(|s| KINDS.map(|k| (s, k))) {
+        assert_eq!(seam_hits(&world, seam, kind, std::slice::from_ref(&vise)), vec![1], "{kind:?}: the table's long-way hit");
+    }
+}
+
