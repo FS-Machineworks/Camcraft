@@ -49,7 +49,12 @@ milling followed in the second part (`7775-v2-contour-conventional.md`).
 **Limits.** A roughing with a sharp corner (a square pocket ring) gives a
 swept area whose edge leaves the cuts at the corner, refused by name
 (`V2_NOT_ROUGHED`); that is the corner gap of #7776, not of the side. A
-pass that runs past the stock outline counts only inside it.
+pass that runs past the stock outline counts only inside it. A part nearer
+to the stock edge than the tool radius is refused by name
+(`RECIPE_CONTOUR_NARROW`): the wall and the stock outline are then one loop of
+the tool-centre area, and a lap of it ran along the stock edge and left up to
+8.2 mm of wall uncut with no note (audit of `d4a8a5abdc`). The check is in the
+recipe: a wall loop with a vertex on the stock outline.
 
 **Considered and dropped.**
 - Lapping the stock outline as well: it cuts nothing of the part and its

@@ -24,11 +24,16 @@ use crate::boundary::CornerPlace;
 use crate::finish::{Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadOut, finish, straight};
 use crate::fit::{FitArc, FitPart, fit_lap, fit_round};
 use crate::order::Direction;
+use crate::region_build::wall_on_stock;
 use crate::verdict::{Refusal, Stage, Verdict};
 use crate::{Bounds, MaterialSide, PlannerEngine, Point2, Region, Selection, ToolShape, WorkPlane, region};
 
 /// Refusal reason: the recipe was asked on the old planner.
 pub const RECIPE_CONTOUR_OLD: &str = "the kernel recipe of 2D Contour runs only on the new planner; the old planner is the default";
+
+/// Refusal reason: the part is nearer to the stock edge than the tool
+/// radius, so no lap goes round it inside the stock (#7775).
+pub const RECIPE_CONTOUR_NARROW: &str = "the stock is too narrow for the tool to go round the part: a lap would run along the stock edge and leave wall uncut";
 
 /// The leads of the contour lap that the operation gives (no default:
 /// `docs/decisions/4895-a6-leave-finish.md`). The sweep of the lead out is
@@ -142,6 +147,12 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
     let input = FinishInput::new(rc.leave, rc.tol, l.lead_in, out, l.overlap)?;
     let input = if rc.direction == Direction::Conventional { input.conventional() } else { input };
     let laps = region(rc.selection, rc.side, rc.bounds, rc.plane, rc.tool, 0.0)?;
+    // #7775: a loop that is part wall and part stock outline is no lap.
+    if let (MaterialSide::Outside, Some(p), Some(s)) = (rc.side, laps.planar(), rc.bounds.stock())
+        && let Some(at) = wall_on_stock(p.part_walls(), s)
+    {
+        return Err(Refusal::new(Stage::Recipe, RECIPE_CONTOUR_NARROW).at(at).fix("use a smaller tool or a larger stock").into());
+    }
     let mut c = Carry::default();
     let c_in = rc.cleared;
     let fin = c.take(Stage::Finish, finish(&laps, c_in.swept, c_in.cuts, c_in.places, &input)?)?;
