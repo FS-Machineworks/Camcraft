@@ -345,3 +345,7 @@ mod tests;
 #[cfg(test)]
 #[path = "rotary_parallel_shaped_proof_tests.rs"]
 mod proof_tests;
+
+#[cfg(test)]
+#[path = "rotary_parallel_shaped_letters_tests.rs"]
+mod letters_tests;
