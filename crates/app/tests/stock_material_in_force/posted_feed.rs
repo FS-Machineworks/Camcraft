@@ -292,7 +292,7 @@ fn pocket_job(entry: Entry3D, change: impl Fn(&mut OpParams)) -> World {
     w
 }
 
-fn approach(p: &mut OpParams) -> &mut camcraft_app::approach::Approach {
+fn approach(p: &mut OpParams) -> &mut camcraft_app::links::Approach {
     &mut p.links_mut().expect("a pocket has links").approach
 }
 

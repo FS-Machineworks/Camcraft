@@ -320,6 +320,27 @@ mod tests {
     }
 
     #[test]
+    fn a_row_speed_over_the_machine_maximum_lands_held_and_the_status_line_says_so() {
+        use camcraft_app::commands::{AddTool, LoadMachine, SetStock, SetStockMaterial};
+        use camcraft_app::{machine::Machine, model, stock::StockShape, tool_cutting_rows::CuttingRow, tools::WorkMaterial};
+        let steel = Some(WorkMaterial::MildSteel);
+        let (_, tool) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("catalog");
+        let tool = Tool { cutting: vec![CuttingRow::plain(steel, 1500.0, 120.0)], ..tool };
+        let mut st = State::new();
+        let mill = Machine { model: "HoldMill".into(), spindle_max: Some(12_000.0), ..Default::default() };
+        st.history.execute(&st.world, LoadMachine::new(&st.world, "hold.mch".into(), Some(mill)).expect("machine"));
+        st.history.execute(&st.world, AddTool::new(&st.world, "EM", tool.clone()).expect("tool"));
+        st.history.execute(&st.world, SetStock::new(&st.world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+        st.history.execute(&st.world, SetStockMaterial::new(&st.world, steel).expect("steel stock"));
+        // What the field commits for a typed 30000.
+        st.pending.push_back(set_row_rpm("EM", &tool, steel, 1500.0, 30_000.0).expect("a new speed"));
+        st.drain_actions();
+        let t = model::find_by_name(&st.world, "EM").and_then(|e| model::tool_of(&st.world, &e)).expect("tool");
+        assert_eq!((t.cutting[0].rpm, t.rpm), (12_000.0, tool.rpm), "the row lands at the maximum");
+        assert!(st.status.contains("Mild steel row held to the machine's maximum 12000"), "{}", *st.status);
+    }
+
+    #[test]
     fn a_zero_diameter_is_named_as_the_cause_in_surface_mode() {
         let why = refusal(rpm_for(100.0, 0.0, Unit::Millimeters), true, 0.0).expect("refused");
         assert!(why.contains("tool diameter"), "{why}");
