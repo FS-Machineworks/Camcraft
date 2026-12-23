@@ -2,11 +2,14 @@
 //! doosan-dnm, mazak) keep each measure-only probe result and end the
 //! program with the #7108 summary - one comment line per result, in the
 //! #7108 line format, before the end word `M30`:
-//! - a program of three measure-only operations (four results) posts to
-//!   its golden, with the kept values `#500..#507` and one summary line
-//!   per result, each naming its variables (`MEAS #<m> DEV #<m+1>`) and
-//!   `PASS` (the end word is reached only when no `#3000` alarm ended
-//!   the program);
+//! - the default program keeps no result values: it writes no variable
+//!   in #500-#999, and each summary line states its nominal and its
+//!   limit with no verdict (#8272 BLOCKER 1 and 2);
+//! - with the probeKeepVars option ("first,count") each result holds its
+//!   measured trip and its deviation in the next pair, the header names
+//!   the range, and the summary names the pairs and warns that a kept
+//!   value can be old after a restart; a result past the count is
+//!   dropped, and the summary says how many;
 //! - run in the macro-B controller model (`macro_b`), with the
 //!   measure-only stops (`#3006` / `M00`) removed as an operator resuming
 //!   them: in tolerance the program ends at `M30` with every result kept
@@ -17,10 +20,12 @@
 //!   file: this family has no documented external-output word form
 //!   (#7135, the record in `fanuc.cps`).
 //!
-//! #8272 (the rework of this PR): the two safety pins of the family -
-//! an operation name cannot break out of a summary comment (all four
-//! posts), and haas refuses by name a kept pair that lands on its own
-//! result or trip variables.
+//! #8272 (the rework of this PR): the kept range is the user's own
+//! option and a malformed or unsafe range is refused by name at the
+//! first lines of the program; haas refuses a kept range that touches
+//! its reserved variables (#500-#599, manual H-2000-6222) and a kept
+//! pair that lands on its own result or trip variables; an operation
+//! name cannot break out of a summary comment.
 //!
 //! Provenance: our own fixtures (`recorded/inputs/probe_t99_*`), the
 //! #7108 reference tests (`probe_g10_l20/summary.rs`) and the macro-B
@@ -66,7 +71,11 @@ fn three_probes() -> String {
 }
 
 fn post(cps: &str) -> String {
-    let out = engine::run_with(cps, &Value::Null, &three_probes(), &Value::Null).expect("post");
+    post_with(cps, Value::Null)
+}
+
+fn post_with(cps: &str, opts: Value) -> String {
+    let out = engine::run_with(cps, &Value::Null, &three_probes(), &opts).expect("post");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     out.program
 }
@@ -96,9 +105,11 @@ fn the_family_programs_post_to_their_goldens() {
     }
 }
 
-/// The summary: the #7108 title and one line per result, in the #7108
-/// shape, the kept assignments `#500..#507`, and the no-file statement -
-/// all before the end word.
+/// The summary with the default options: the #7108 title and one line per
+/// result, each stating its nominal and its limit and no verdict, and the
+/// no-file statement - all before the end word. #8272 (BLOCKER 1 and 2):
+/// the default program keeps no values, so no line names a variable and
+/// no line claims the result passed.
 #[test]
 fn the_summary_names_every_result_before_the_end_word() {
     for (name, cps) in family() {
@@ -110,7 +121,6 @@ fn the_summary_names_every_result_before_the_end_word() {
             .unwrap_or_else(|| panic!("{name}: no summary title:\n{prog}"));
         let want = [("Top face", "Z"), ("Bore 1", "X"), ("Bore 1", "Y"), ("Top face again", "Z")];
         for (r, (op, axis)) in want.iter().enumerate() {
-            let m = 500 + 2 * r;
             let line = lines[title + 1 + r];
             // Mazak writes every comment in upper case (#4531: its ISO tape
             // code table has upper case letters only), so the operation name
@@ -119,16 +129,149 @@ fn the_summary_names_every_result_before_the_end_word() {
                 line.to_uppercase().starts_with(&format!("(R{} {} {} NOM ", r + 1, op.to_uppercase(), axis)),
                 "{name}: {line:?}"
             );
-            assert!(line.contains(&format!(" MEAS #{m} DEV #{} ", m + 1)), "{name}: {line:?}");
-            assert!(line.ends_with(" TOL 0.5 PASS)"), "{name}: {line:?}");
-            // The kept pair is written before the summary names it.
-            assert!(lines[..title].iter().any(|l| l.starts_with(&format!("#{m}="))), "{name}: #{m} is not kept");
-            assert!(lines[..title].iter().any(|l| l.starts_with(&format!("#{}=#", m + 1))), "{name}: #{} does not copy the deviation", m + 1);
+            assert!(line.ends_with(" LIMIT 0.5)"), "{name}: {line:?}");
+            assert!(!line.contains(" PASS"), "{name}: the program claims a result passed: {line:?}");
+            assert!(!line.contains(" MEAS ") && !line.contains("DEV #"), "{name}: the default summary names a variable: {line:?}");
         }
         assert!(lines.contains(&"(RESULTS ARE NOT WRITTEN TO A FILE ON THIS CONTROL)"), "{name}: the summary does not say where the results go");
         let m30 = lines.iter().position(|l| *l == "M30").expect("M30");
         assert!(title + 1 + want.len() < m30, "{name}: the summary ends before M30");
     }
+}
+
+/// #8272 BLOCKER 1 (the review's directive test): a program with the
+/// default options writes no variable in #500-#999. The fixed base of
+/// the first version kept its results there with no option and no
+/// warning; the usual Renishaw package keeps its calibration in
+/// #500-#503 (data sheet 7849, TE415).
+#[test]
+fn the_default_program_writes_no_variable_in_500_to_999() {
+    for (name, cps) in family() {
+        let prog = post(cps);
+        for l in prog.lines() {
+            let l = l.trim_start();
+            let Some(rest) = l.strip_prefix('#') else { continue };
+            let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+            let after = &rest[digits.len()..];
+            if !after.starts_with('=') {
+                continue; // a read of a macro variable, not an assignment
+            }
+            let n: u64 = digits.parse().unwrap_or(0);
+            assert!(
+                !(500..=999).contains(&n),
+                "{name}: the default program writes #{n}:\n{l}"
+            );
+        }
+    }
+}
+
+/// #8272 BLOCKER 1: with the probeKeepVars option the kept range is the
+/// user's own. The header names it, each summary line names its pair,
+/// the pairs are written before the summary, and the summary warns that
+/// a kept value can be old after a restart.
+#[test]
+fn with_a_kept_range_the_program_names_its_own_variables() {
+    for (name, cps) in family() {
+        let prog = post_with(cps, json!({ "probeKeepVars": "600,8" }));
+        let lines: Vec<&str> = prog.lines().collect();
+        let title = lines
+            .iter()
+            .position(|l| *l == "(SUMMARY OF 4 PROBE RESULTS - MM)")
+            .unwrap_or_else(|| panic!("{name}: no summary title:\n{prog}"));
+        assert!(
+            lines[..title].contains(&"(KEPT PROBE RESULTS IN #600-#615)"),
+            "{name}: the header does not name the kept range"
+        );
+        for r in 0..4 {
+            let m = 600 + 2 * r;
+            let line = lines[title + 1 + r];
+            assert!(line.contains(&format!(" MEAS #{m} DEV #{} ", m + 1)), "{name}: {line:?}");
+            // The kept pair is written before the summary names it.
+            assert!(lines[..title].iter().any(|l| l.starts_with(&format!("#{m}="))), "{name}: #{m} is not kept");
+            assert!(lines[..title].iter().any(|l| l.starts_with(&format!("#{}=#", m + 1))), "{name}: #{} does not copy the deviation", m + 1);
+        }
+        assert!(
+            lines.contains(&"(A KEPT VALUE CAN BE OLD AFTER A RESTART)"),
+            "{name}: the summary does not warn that a kept value can be old"
+        );
+    }
+}
+
+/// #8272 SHOULD-FIX 2 (the count): a result past the user's count is
+/// dropped, the dropped results are counted, and no variable past the
+/// count is written.
+#[test]
+fn a_result_past_the_kept_count_is_dropped_and_counted() {
+    for (name, cps) in family() {
+        let prog = post_with(cps, json!({ "probeKeepVars": "600,2" }));
+        let lines: Vec<&str> = prog.lines().collect();
+        assert!(
+            lines.contains(&"(SUMMARY OF 2 PROBE RESULTS - MM)"),
+            "{name}: the summary does not count the kept results:\n{prog}"
+        );
+        assert!(
+            lines.contains(&"(SUMMARY HOLDS 2 RESULTS - 2 WERE NOT KEPT)"),
+            "{name}: the summary does not count the dropped results"
+        );
+        assert!(lines.iter().any(|l| l.starts_with("#600=")) && lines.iter().any(|l| l.starts_with("#602=")), "{name}: the first two results are kept");
+        assert!(!lines.iter().any(|l| l.starts_with("#604=")), "{name}: #604 is written past the count");
+        assert!(!lines.iter().any(|l| l.starts_with("#606=")), "{name}: #606 is written past the count");
+    }
+}
+
+/// #8272 SHOULD-FIX 2 (the unit title): the summary titles the program
+/// unit. Units is a host key; the post reads it as it reads its own
+/// options.
+#[test]
+fn the_summary_titles_the_program_unit() {
+    for (name, cps) in family() {
+        let out = engine::run_with(cps, &Value::Null, &three_probes(), &json!({ "Units": "inch" })).expect("post");
+        assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+        let prog = out.program;
+        assert!(
+            prog.lines().any(|l| l == "(SUMMARY OF 4 PROBE RESULTS - IN)"),
+            "{name}: the summary does not title the unit:\n{prog}"
+        );
+    }
+}
+
+/// #8272 BLOCKER 1 (the directive): a kept range that does not fit is
+/// refused by name at the first lines of the program, on every post:
+/// the parse runs in onOpen, before any cut (validate early).
+#[test]
+fn a_malformed_or_unsafe_kept_range_is_refused_by_name() {
+    let bad = [
+        ("600", "not 'first,count'"),
+        ("600,x", "not 'first,count'"),
+        ("600,2.5", "not 'first,count'"),
+        ("100,4", "trips and the deviations"),
+        ("990,8", "past #999"),
+        ("600,0", "the count is 1 or more"),
+    ];
+    for (name, cps) in family() {
+        for (opt, why) in bad {
+            let e = engine::run_with(cps, &Value::Null, &three_probes(), &json!({ "probeKeepVars": opt }))
+                .expect_err(&format!("{name}: probeKeepVars '{opt}' posted"));
+            let e = e.to_string();
+            assert!(e.contains("probeKeepVars") && e.contains(why), "{name} '{opt}': {e}");
+        }
+    }
+}
+
+/// #8272 BLOCKER 1 (the directive): on haas the kept range stays clear
+/// of #500-#599: the manual (H-2000-6222) reserves #500-#519, lists
+/// #540-#555 as purchased device variables and gives #556-#599 to probe
+/// use. A range that touches it is refused by name; a clear range posts.
+#[test]
+fn haas_refuses_a_kept_range_over_its_reserved_variables() {
+    let e = engine::run_with(HAAS, &Value::Null, &three_probes(), &json!({ "probeKeepVars": "500,4" }))
+        .expect_err("500,4 posted on haas");
+    assert!(e.to_string().contains("#500-#599"), "{e}");
+    let e = engine::run_with(HAAS, &Value::Null, &three_probes(), &json!({ "probeKeepVars": "596,4" }))
+        .expect_err("596,4 posted on haas");
+    assert!(e.to_string().contains("#500-#599"), "{e}");
+    let prog = post_with(HAAS, json!({ "probeKeepVars": "600,4" }));
+    assert!(prog.contains("(KEPT PROBE RESULTS IN #600-#607)"), "{prog}");
 }
 
 /// The measure-only stops removed, as an operator resuming each check:
@@ -158,18 +301,18 @@ fn run(prog: &str, shift: [f64; 3]) -> macro_b::Run {
     macro_b::run(prog, [false; 3], [[0.0; 3]; 6], &material(shift)).unwrap_or_else(|e| panic!("{e}\n{prog}"))
 }
 
-/// In tolerance: the run reaches `M30` with all four results kept - each
-/// measured trip its nominal (the face at Z20, the bore centre at 30) and
-/// each deviation near zero.
+/// In tolerance: the run reaches `M30` with all four results kept in the
+/// user's range - each measured trip its nominal (the face at Z20, the
+/// bore centre at 30) and each deviation near zero.
 #[test]
 fn in_tolerance_the_program_ends_with_its_results_kept() {
     for (name, cps) in family() {
-        let prog = resumed(&post(cps), name == "mazak");
+        let prog = resumed(&post_with(cps, json!({ "probeKeepVars": "600,8" })), name == "mazak");
         let run = run(&prog, [0.0; 3]);
         assert_eq!(run.stop, Stop::End, "{name}:\n{prog}");
         let want = [20.0, 30.0, 30.0, 20.0];
         for (r, &nom) in want.iter().enumerate() {
-            let (m, d) = (500 + 2 * r, 501 + 2 * r);
+            let (m, d) = (600 + 2 * r, 601 + 2 * r);
             let meas = *run.vars.get(&(m as u32)).unwrap_or_else(|| panic!("{name}: #{m} is not kept: {:?}", run.vars));
             let dev = *run.vars.get(&(d as u32)).unwrap_or_else(|| panic!("{name}: #{d} is not kept: {:?}", run.vars));
             assert!((meas - nom).abs() < 0.01, "{name} R{}: measured {meas}, wants {nom}", r + 1);
@@ -185,7 +328,7 @@ fn in_tolerance_the_program_ends_with_its_results_kept() {
 #[test]
 fn out_of_tolerance_the_alarm_names_the_axis_and_the_earlier_results_are_kept() {
     for (name, cps) in family() {
-        let prog = resumed(&post(cps), name == "mazak");
+        let prog = resumed(&post_with(cps, json!({ "probeKeepVars": "600,8" })), name == "mazak");
         let run = run(&prog, [1.0, 0.0, 0.0]);
         let alarm = if name == "mazak" { 21 } else { 1 };
         assert_eq!(
@@ -193,19 +336,18 @@ fn out_of_tolerance_the_alarm_names_the_axis_and_the_earlier_results_are_kept() 
             Stop::Alarm(alarm, "PROBE X OUT OF TOLERANCE".into()),
             "{name}:\n{prog}"
         );
-        assert!((run.vars[&500] - 20.0).abs() < 0.01, "{name}: the face is kept: {}", run.vars[&500]);
-        assert!(run.vars[&501].abs() < 0.01, "{name}: the face deviation: {}", run.vars[&501]);
-        assert!((run.vars[&503] - 1.0).abs() < 0.01, "{name}: the failing deviation is kept: {}", run.vars[&503]);
-        assert!(!run.vars.contains_key(&506), "{name}: the results after the stop are not kept");
+        assert!((run.vars[&600] - 20.0).abs() < 0.01, "{name}: the face is kept: {}", run.vars[&600]);
+        assert!(run.vars[&601].abs() < 0.01, "{name}: the face deviation: {}", run.vars[&601]);
+        assert!((run.vars[&603] - 1.0).abs() < 0.01, "{name}: the failing deviation is kept: {}", run.vars[&603]);
+        assert!(!run.vars.contains_key(&606), "{name}: the results after the stop are not kept");
     }
 }
 
-/// #8272 BLOCKER 1: an operation name with comment punctuation cannot
-/// break out of a summary comment. `Check ) M98 P9999 (` closes the `(`
-/// of the line early; without `clean()` the stray `M98 P9999` is G-code
-/// to the controller (the macro-B model refuses it: "M98 is not
-/// modelled"). The name is sanitized inside the comment; the run still
-/// ends at M30 with the result kept.
+/// #8272: an operation name with comment punctuation cannot break out of
+/// a summary comment. `Check ) M98 P9999 (` closes the `(` of the line
+/// early; without `clean()` the stray `M98 P9999` is G-code to the
+/// controller (the macro-B model refuses it: "M98 is not modelled"). The
+/// name is sanitized inside the comment; the run still ends at M30.
 #[test]
 fn an_operation_name_cannot_break_out_of_a_summary_comment() {
     let body = recorded::input("probe_t99_face_none.cnc")
@@ -232,21 +374,23 @@ fn an_operation_name_cannot_break_out_of_a_summary_comment() {
     }
 }
 
-/// #8272 BLOCKER 2: on haas the kept pairs (#500-#999) must not land on
-/// the operation's own result or trip variables. `probeResultVar = 500`
-/// would keep the first result in #500-#501 while the first deviation is
-/// written to #500 as well: the kept write replaces the deviation before
-/// the tolerance test reads it (a false alarm or a missed one). The post
-/// refuses by name instead; the defaults still post.
+/// #8272 BLOCKER 1: on haas a kept pair must not land on the operation's
+/// own result or trip variables. With the kept range #600-#607, a
+/// `probeResultVar = 600` writes the first deviation to #600 while the
+/// first kept result holds its trip there: the kept write replaces the
+/// deviation before the tolerance test reads it (a false alarm or a
+/// missed one). The post refuses by name instead; the same variables
+/// clear of the kept range still post.
 #[test]
 fn haas_refuses_a_kept_pair_over_its_result_or_trip_variables() {
     let body = recorded::input("probe_t99_face_none.cnc").lines().skip(1).collect::<Vec<_>>().join("\n");
     let stream = format!("; HSMW-CNC v1\n{body}\n");
-    let e = engine::run_with(HAAS, &Value::Null, &stream, &json!({ "probeResultVar": 500 })).expect_err("the kept pair over the deviation");
-    assert!(e.to_string().contains("over the result variables #500-#500"), "{e}");
-    let e = engine::run_with(HAAS, &Value::Null, &stream, &json!({ "probeTouchVar": 500 })).expect_err("the kept pair over the trip");
-    assert!(e.to_string().contains("over the trip variables #500-#502"), "{e}");
-    // The defaults still post: the check refuses an overlap only.
-    let out = engine::run_with(HAAS, &Value::Null, &stream, &Value::Null).expect("post");
+    let e = engine::run_with(HAAS, &Value::Null, &stream, &json!({ "probeKeepVars": "600,4", "probeResultVar": 600 })).expect_err("the kept pair over the deviation");
+    assert!(e.to_string().contains("over the result variables #600-#600"), "{e}");
+    let e = engine::run_with(HAAS, &Value::Null, &stream, &json!({ "probeKeepVars": "600,4", "probeTouchVar": 600 })).expect_err("the kept pair over the trip");
+    assert!(e.to_string().contains("over the trip variables #600-#602"), "{e}");
+    // The same probe variables clear of the kept range still post: the
+    // check refuses an overlap only.
+    let out = engine::run_with(HAAS, &Value::Null, &stream, &json!({ "probeKeepVars": "600,4", "probeTouchVar": 500, "probeResultVar": 190 })).expect("post");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
 }
