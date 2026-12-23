@@ -255,6 +255,7 @@ fn stamp_full(
         h.write(crate::part_in_spindle::work_kind(world, setup).word().as_bytes());
     }
     super::stamp_tool::write(world, tool_name, params, &mut h)?;
+    super::stamp_8267::write(params, &mut h);
     if let OpParams::WireContour(op) = params {
         super::wire_op::stamp_condition(world, setup, tool_name, op, &mut h);
     }
