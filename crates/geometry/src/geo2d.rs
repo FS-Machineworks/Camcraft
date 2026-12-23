@@ -120,6 +120,14 @@ impl Region {
         Self::normalize(loops, true, true)
     }
 
+    /// Region from loops that are already wound with the material on their
+    /// left (#8062, `slice_by_edge`): the non-zero union of them as they
+    /// are. Nesting is not read: it cannot place a loop that lies on
+    /// another within the grid.
+    pub(crate) fn from_wound(loops: &[Loop]) -> Result<Region, GeoError> {
+        Ok(Self::from_paths(union_subjects_64(&to_paths(loops)?, FillRule::NonZero)))
+    }
+
     /// Region from loops that are all material - a pure union, with no
     /// nesting-parity hole reading. This is the entry for forbidden-center
     /// scans (`finishing3d`'s waterline): the contributions of the facets
