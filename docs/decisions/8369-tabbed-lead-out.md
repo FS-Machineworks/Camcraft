@@ -11,7 +11,7 @@ operation. A ring whose first level is tabbed keeps its leads, because each
 level then cuts them one stepdown deeper.
 
 **Why.** The lead-out cut 12 mm deep at a stepdown of 4 mm (the input of
-the issue), and 62 of 120 inputs of the new test did the same. The issue
+the issue), and 60 of 120 more inputs did the same (read with the arc transition). The issue
 names the lead-out only; the lead-in had the same fault. The rule needs no
 new number and no new geometry: it compares the start of the tabbed level
 with the start of the whole level.
