@@ -177,3 +177,71 @@ fn a_long_tool_does_not_post_a_rapid_into_the_larger_stock() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// Setup2 holds the part turned by 90 degrees about Z.
+fn turned(world: &World, h: &mut History, source: StockSource) {
+    off(world, h);
+    h.execute(world, AlignPartToSetup::angles(world, "Setup2", [0.0, 0.0, 90.0]).expect("turn"));
+    h.execute(world, SetSetupStockSource::new(world, "Setup2", source).expect("the stock source"));
+}
+
+/// The next setup, with a source that the user picked, or with none.
+fn next(world: &World, h: &mut History, from: &str, name: &str, pick: Option<StockSource>) {
+    h.execute(world, CreateSetup::new(world, None, Some(from)).expect("the next setup"));
+    if let Some(source) = pick.filter(|s| camcraft_app::setup_stock::stored(world, name) != Some(*s)) {
+        h.execute(world, SetSetupStockSource::new(world, name, source).expect("the stock source"));
+    }
+}
+
+/// "Its own stock" in a different hold is a new block, also when it is as large
+/// as the one before it: the cuts of Setup1 are not in it.
+#[test]
+fn a_new_block_of_the_same_size_has_no_cut_of_the_block_before_it() {
+    for (face1, set_by_hand) in [(19.5, false), (19.5, true), (10.0, false)] {
+        let (world, mut h) = two(Some(face1), StockSource::FromPrevious);
+        turned(&world, &mut h, StockSource::Own);
+        if set_by_hand {
+            h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("Setup2"));
+            box_stock(&world, &mut h, 60.0, 60.0, 20.0);
+        }
+        third(&world, &mut h);
+        assert_eq!(expects(&world, &mut h), Ok(20.0), "Face1 to {face1}, set_by_hand={set_by_hand}");
+        assert!((top(&world, "Setup3") - 20.0).abs() < 1e-6, "Face1 to {face1}: {}", top(&world, "Setup3"));
+    }
+}
+
+/// Setup2 is turned and takes what Setup1 leaves. Setup3 holds the part as
+/// Setup2 does and has a block of its own: a clip, whatever Setup1 is to it.
+#[test]
+fn the_stock_enters_each_setup_from_the_one_directly_before_it() {
+    let mut bad = Vec::new();
+    for (block, picked, real) in [(15.0, false, 15.0), (15.0, true, 15.0), (19.8, false, 19.5), (19.8, true, 19.5)] {
+        let (world, mut h) = two(Some(19.5), StockSource::FromPrevious);
+        turned(&world, &mut h, StockSource::FromPrevious);
+        next(&world, &mut h, "Setup2", "Setup3", picked.then_some(StockSource::Own));
+        assert_eq!(camcraft_app::setup_stock::effective(&world, "Setup3"), Some(StockSource::Own));
+        h.execute(&world, ActivateSetup::new(&world, Some("Setup3")).expect("Setup3"));
+        box_stock(&world, &mut h, 60.0, 60.0, block);
+        next(&world, &mut h, "Setup3", "Setup4", Some(StockSource::FromPrevious));
+        h.execute(&world, SetSetupWorkOffset::new(&world, "Setup4", Some(3)).expect("G57"));
+        h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup4"), true).expect("the probe"));
+        let (probe, sim) = (expects(&world, &mut h), top(&world, "Setup4"));
+        if probe != Ok(real) || (sim - real).abs() > 1e-6 {
+            bad.push(format!("block of {block}, picked={picked}: probe {probe:?}, simulation {sim}, real {real}"));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// The setup with the operation is the one that holds a new block, and Setup1
+/// holds the part as it does. The step from Setup1 alone would be a clip.
+#[test]
+fn a_new_block_in_the_hold_of_an_earlier_setup_is_whole() {
+    let (world, mut h) = two(Some(10.0), StockSource::FromPrevious);
+    turned(&world, &mut h, StockSource::FromPrevious);
+    next(&world, &mut h, "Setup1", "Setup3", Some(StockSource::Own));
+    h.execute(&world, SetSetupWorkOffset::new(&world, "Setup3", Some(2)).expect("G56"));
+    h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup3"), true).expect("the probe"));
+    assert_eq!(expects(&world, &mut h), Ok(20.0));
+    assert!((top(&world, "Setup3") - 20.0).abs() < 1e-6, "{}", top(&world, "Setup3"));
+}

@@ -9,12 +9,19 @@ only.
 Two such setups are read now:
 
 - the setup that an old copy was made from: the stock starts on the real block;
-- a setup with no operation and a block that the user gave it, when that block
-  is not the one that the program holds.
+- a setup with its own stock and no operation: a new block in a different hold,
+  whatever its size, or a clip in the same hold to a block that the user set.
 
-A block that `CreateSetup` copied and that nobody changed is no word of the
-user, so it is not read as a block of its own. In each other case the way is the
-one step that it was: paths, stamps and verdicts of such documents stay.
+**Each step is from the setup directly before.** What a stock does at a setup (a
+carry, a clip, a new block) depends on the pair of setups. The first form of this
+change left out some setups and compared a pair that was not neighbours. A clip
+was then read as a new block, and the probe expected 19.8 where 19.5 stood. So
+the way is each setup, or the one step when it gives the same stock.
+
+In the same hold, a block that `CreateSetup` copied and that nobody changed is no
+word of the user. In a different hold, "Its own stock" is always his pick. In each
+other case the way is the one step that it was: paths, stamps and verdicts of
+such documents stay.
 
 **The probe after a cut in the same hold.** With "Its own stock" in the same
 hold the part was not moved, so the cuts before it are in the stock. The rest
@@ -24,6 +31,10 @@ reads what stands (`rest/standing.rs`), by the walk of the simulation: the exact
 face of the block, lowered to what the cuts left. The digest of those cuts is
 in its stamp, so such a probe reads Stale one time, and again when a cut before
 it changes.
+
+**A tilted cut before the probe.** The column grid does not hold a 3+2 cut. So the
+probe of a setup in the same hold after such a cut is refused by name. It took
+the face of the uncut block before, which can be a wrong height.
 
 **Dropped.**
 - To refuse the probe in such a setup: it is the default of a setup that holds
