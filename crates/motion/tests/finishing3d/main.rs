@@ -22,6 +22,7 @@ mod link_clear;
 mod lost_coverage_kind;
 mod march_chord_cap;
 mod refusal_ghost_frames;
+mod run_end_chord;
 mod scallop_ceiling;
 mod scallop_cusp;
 
