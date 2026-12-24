@@ -45,7 +45,13 @@ impl DeclaringRow {
         match self {
             Self::Entry => "suppress the entry, or delete it and add it again",
             Self::PatternFolder => "delete the pattern folder (its operations stay) and make it again",
-            Self::Profile => "delete the profile and import or draw it again",
+            // The new profile first: it lands at the stock origin, and an
+            // operation follows a name. Deleted first, a new profile of the
+            // same name is cut at a different place without a refusal.
+            Self::Profile => {
+                "import or draw the profile again, move it to the place of this one, \
+                 select it in each operation that uses this one, then delete this one"
+            }
         }
     }
 }
