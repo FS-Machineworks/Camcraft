@@ -16,10 +16,18 @@ pocket mouth and between neighbouring cuts is not part of this change: it
 would reverse existing accepted cases (a 0.70 mm bridge between cuts) and
 is a separate decision. The change reads only the stated width.
 
-**Already generated paths.** The stamp of a wire operation is not changed:
-a project that holds a path generated with such a tab keeps it up to date
-and posts it as before (measured on main: a path generated with a 0.20 mm
-tab on a 0.25 mm wire passes the post gate with no problem and posts). The
-refusal comes at the next Generate.
+**Already generated paths.** A path that was generated before, with such a
+tab, is made out of date. A scoped salt in the operation stamp
+(`operation/stamp_wire_tab.rs`) is written only for a wire cut with tabs on
+and a stated width under the wire's diameter; the generator and the stamp
+use one comparison (`wire_edm::tab_narrower_than_wire`). Such a path reads
+Stale and does not post until the next Generate, where it is refused. Every
+other wire operation keeps its digest (a tab as wide as the wire or wider, no
+tabs, an open run). Measured before the salt, on main: a path generated with a
+0.20 mm tab on a 0.25 mm wire passed the post gate and posted. When the wire's
+diameter is not known at the stamp (no wire EDM mounted, no condition), the
+salt writes nothing; the condition's own share of the stamp already reads "not
+stated", which no generated path carries, so such a path is out of date as
+before.
 
-**Cost to change later.** Low: one comparison in `motion/src/wire_edm/tabs.rs`.
+**Cost to change later.** Low: one comparison in `motion/src/wire_edm/tabs.rs` and the salt module.
