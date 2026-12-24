@@ -1,5 +1,6 @@
 //! #7859: the heights of a `FromPrevious` setup stand on the carried
 //! origin box, not on an unused saved stock block of the same setup.
+//! #8305: its setup sheet has that block too.
 //! Split out of the roots file to keep it under the 400-line law.
 //! Provenance: our own fixtures (a faced block) over plain re-clamp
 //! practice; no vendor material consulted.
@@ -80,4 +81,32 @@ fn an_unused_own_block_edit_does_not_move_a_carried_stock_op() {
     let at1 = Location { pos: Point3::new(0.0, 0.0, -4.0), ..Default::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 22.0 }, at1).expect("Setup1 stock"));
     assert!(!fresh(&world, "Face2"), "the carried stock moves the stamp: the op stands on the carried box");
+}
+
+/// The STOCK section of the sheet of Setup2, whose copy is a block 20 high, after the
+/// block of Setup1 was corrected to `dz`.
+fn sheet_stock(source: StockSource, dz: f64) -> String {
+    let (world, mut h) = document(17.5);
+    // A copy starts from its own stock until the user says otherwise.
+    if source == StockSource::FromPrevious {
+        pick(&world, &mut h, source);
+    }
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate"));
+    let at = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz }, at).expect("corrected"));
+    let sheet = camcraft_app::setup_sheet::render(&world, Some("Setup2")).expect("sheet");
+    sheet.split("STOCK\n").nth(1).and_then(|s| s.split("\n\n").next()).expect("a stock section").to_owned()
+}
+
+/// #8305: the operator reads the block that comes in, not the old copy.
+#[test]
+fn the_sheet_has_the_block_that_is_taken_over_and_not_the_old_copy() {
+    for (dz, text) in [(19.0, "Z 19.000"), (25.0, "Z 25.000")] {
+        let stock = sheet_stock(StockSource::FromPrevious, dz);
+        assert!(stock.contains(text) && stock.contains("the block of Setup1"), "{stock}");
+        assert!(!stock.contains("Z 20.000") && !stock.contains("Setup2/Stock"), "the old copy: {stock}");
+    }
+    // A setup that starts from its own stock has that stock on its sheet, as before.
+    let own = sheet_stock(StockSource::Own, 19.0);
+    assert!(own.contains("entity   Setup2/Stock\n") && own.contains("Z 20.000"), "{own}");
 }

@@ -13,12 +13,21 @@ use crate::stock::StockShape;
 pub(super) fn render_stock(world: &World, ctx: Option<&str>, out: &mut String) {
     out.push_str("STOCK\n");
     render_source(world, ctx, out);
+    // A setup that takes over the stock keeps an own copy, which does not follow its
+    // source: the sheet has the block that is really cut, in its own setup's frame.
+    let taken = crate::setup_stock::uses_carried_stock(world, ctx)
+        .then(|| crate::setup_stock::effective_stock_setup(world, ctx).filter(|from| setup::stock_entity(world, Some(from)).is_some()))
+        .flatten();
+    let ctx = taken.as_deref().or(ctx);
     let name = setup::stock_entity_name(world, ctx);
     let Some(entity) = setup::stock_entity(world, ctx) else {
         out.push_str(&format!("  {name}: (none)\n\n"));
         return;
     };
-    out.push_str(&format!("  entity   {name}\n"));
+    match &taken {
+        Some(from) => out.push_str(&format!("  entity   {name} - the block of {from}, placed as in {from}\n")),
+        None => out.push_str(&format!("  entity   {name}\n")),
+    }
     match model::stock_def_of(world, &entity) {
         Some(StockShape::Box { dx, dy, dz }) => {
             out.push_str(&format!(
@@ -76,7 +85,7 @@ fn render_source(world: &World, ctx: Option<&str>, out: &mut String) {
     }
     match setup_stock::incoming(world, &name) {
         Ok(i) => out.push_str(&format!(
-            "  incoming min ({}, {}, {})  max ({}, {}, {})  volume {} mm3 - the block below is not cut from\n",
+            "  incoming min ({}, {}, {})  max ({}, {}, {})  volume {} mm3 - the block below is before any cut\n",
             mm(i.min[0]),
             mm(i.min[1]),
             mm(i.min[2]),
