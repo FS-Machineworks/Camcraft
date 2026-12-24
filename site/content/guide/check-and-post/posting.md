@@ -160,8 +160,8 @@ path in the label. Check this path when two scripts have similar names.
   Doosan / DN Solutions Puma lathes on a FANUC control in G-code system A
   (main spindle only). The post writes plain ISO code, `%` delimiters,
   O0001 to O7999 program numbers, section safe-start lines, I/K arcs in
-  G18, integer `G04 P` dwells, 4- or 5-digit T words after `G28 U0 W0` or
-  `G30 U0 W0`, `G50 S` alone before `G96`, optional `P11` on `M03`/`M04`/`M05`,
+  G18, integer `G04 P` dwells, 4- or 5-digit T words after separate
+  `G28 U0` / `G28 W0` or `G30 U0` / `G30 W0` blocks, `G50 S` alone before `G96`, optional `P11` on `M03`/`M04`/`M05`,
   one M code per block, `M09` before coolant changes, `G83` drilling,
   `M29` + `G84` + `G80` rigid tapping in `G97`/`G98`, two-block `G76`
   with integer `P`/`Q`/`R` words, `G32`, and multi-start `G92` with `Q`.

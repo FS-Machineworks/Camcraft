@@ -278,6 +278,8 @@ var cssOn = false;
 var spindleRunning = false;
 var spindleWait = false;
 var toolWait = false;
+var toolOffsetActive = false;
+var atHome = false;
 var tNo = 0;
 var inCycle = false;
 var inTapCycle = false;
@@ -405,17 +407,37 @@ function ensureFeedMode(want) {
   }
 }
 
-function feedWord(f) {
-  if (!has(f) || f <= 0) return "";
-  if (activeFeedMode === "G98") {
+function feedWordForMode(mode, f) {
+  if (!has(f) || f <= 0) {
+    refuse("cutting move has no positive feed rate");
+    return null;
+  }
+  if (mode === "G98") {
     var wm = fm(f);
-    if (Number(wm) === 0) { refuse("feed per minute under output resolution (F0)"); return ""; }
+    if (Number(wm) === 0) { refuse("feed per minute under output resolution (F0)"); return null; }
     return "F" + wm;
   }
-  if (!(sRpm > 0)) { refuse("feed per revolution (G99) needs a spindle speed - none stated"); return ""; }
+  if (!(sRpm > 0)) { refuse("feed per revolution (G99) needs a spindle speed - none stated"); return null; }
   var w = fr(f / sRpm);
-  if (Number(w) === 0) { refuse("feed per revolution under the program's least increment (F0)"); return ""; }
+  if (Number(w) === 0) { refuse("feed per revolution under the program's least increment (F0)"); return null; }
   return "F" + w;
+}
+
+function feedWord(f) {
+  return feedWordForMode(activeFeedMode, f);
+}
+
+function tapPitchHolds(feed, fWord) {
+  var speed = Math.round(sRpm);
+  var written = Number(fm(feed)) * (inch ? 25.4 : 1);
+  var want = sRpm > 0 ? feed / sRpm : 0;
+  var got = speed > 0 ? written / speed : 0;
+  if (!(want > 0 && Math.abs(got - want) / want <= 1e-4)) {
+    refuse("canned cycle G84 (tap) feed " + feed + " mm/min at " + sRpm +
+      " rpm posts as " + fWord + " S" + speed + " - refused: the written pitch differs by more than 0.01 percent");
+    return false;
+  }
+  return true;
 }
 
 function posed(p) {
@@ -510,13 +532,16 @@ function setCoolant(nextCode) {
 
 // -------------------------------------------------------------- header
 function progNo() {
-  var n = typeof program !== "undefined" ? program.number : (typeof programNumber !== "undefined" ? programNumber : 1);
-  return Math.round(Number(n) || 1);
+  var raw = typeof program !== "undefined"
+    ? program.number
+    : (typeof programNumber !== "undefined" ? programNumber : undefined);
+  if (raw === undefined || raw === null) return 1;
+  return raw;
 }
 function progComment() { return clean(typeof program !== "undefined" ? program.comment : ""); }
 function oWord() {
   var n = progNo();
-  if (!has(n) || n < 1 || n >= 8000) {
+  if (typeof n !== "number" || !isFinite(n) || n !== Math.floor(n) || n < 1 || n >= 8000) {
     refuse("program number " + n + " is outside O0001-O7999 (O8000-O9999 are protected or Doosan macro programs; MT p. 9; TC p. 61)");
     return "";
   }
@@ -695,14 +720,18 @@ function onRadiusCompensation(side) {
   if (openRefused) return;
   var s = String(side || "").toLowerCase();
   if (s === "left" || s === "right") {
+    var want = s === "left" ? "G41" : "G42";
+    if (!toolOffsetActive) {
+      refuse("cannot engage nose compensation (" + want + ") without an active tool offset (T word)");
+      return;
+    }
     var ctype = (typeof properties !== "undefined" && properties.CompensationType) ? String(properties.CompensationType).toLowerCase() : "control";
     if (ctype !== "control" && ctype !== "") {
       refuse("nose compensation type '" + ctype + "' is refused - only in-control G41/G42 side passes are supported (TC p. 90)");
       return;
     }
-    var want = s === "left" ? "G41" : "G42";
-    if (compOn && compG === want) {
-      refuse("cannot command " + want + " while " + want + " is already active (MT p. 103; TT p. 86)");
+    if (compOn || compPending) {
+      refuse("cannot command " + want + " while " + (compG || compPending) + " is active - cancel with G40 first (MT p. 103; TT p. 86)");
       return;
     }
     compPending = want;
@@ -719,6 +748,11 @@ function onRadiusCompensation(side) {
 function consumeCompForMove(r, z) {
   if (!compPending) return "";
   if (compPending === "G41" || compPending === "G42") {
+    if (!toolOffsetActive) {
+      refuse("cannot engage nose compensation (" + compPending + ") without an active tool offset (T word)");
+      compPending = "";
+      return null;
+    }
     var g = compPending;
     compOn = true;
     compG = g;
@@ -881,6 +915,7 @@ function emitSpindleIfPending() {
     refuse("spindle start (G97) requires a positive spindle speed (S > 0)");
   } else {
     spindleBlock(["G97", "S" + ff(sRpm), m]);
+    cssOn = false;
     spindleRunning = true;
   }
   spindleWait = false;
@@ -890,6 +925,8 @@ function writeRefReturn() {
   // Clear X before Z so the tool leaves a bore or shoulder before Z moves.
   block([retractCode, "U0"]);
   block([retractCode, "W0"]);
+  toolOffsetActive = false;
+  atHome = true;
 }
 
 function startPreamble() {
@@ -908,8 +945,15 @@ function startPreamble() {
     if (!tWord) return;
     toolNote(tWord);
     // Reference return before each T word (G28 cancels offset/nose comp, so never after T; MT p. 31, p. 55).
-    writeRefReturn();
+    if (!atHome) writeRefReturn();
     block([tWord]);
+    toolOffsetActive = true;
+  } else if (!toolOffsetActive && has(tNo) && Math.round(tNo) > 0) {
+    var tWordRestore = formatTWord(tNo);
+    if (!tWordRestore) return;
+    if (!atHome) writeRefReturn();
+    block([tWordRestore]);
+    toolOffsetActive = true;
   }
   block([wcsWord]);
   emitSpindleIfPending();
@@ -943,8 +987,8 @@ function endPreamble() {
       ensureFeedMode(configuredFeedMode);
     }
   }
-  if (compOn) {
-    block(["G40"]);
+  if (compOn || compPending) {
+    refuse("nose compensation (" + (compG || compPending) + ") is still active at section end - cancel with G40 on a linear departure move before section end (TC p. 26)");
     compOn = false;
     compG = "";
     compPending = "";
@@ -1055,6 +1099,7 @@ function onRapid() {
   if (r === null) return;
   var cg = consumeCompForMove(r, p.Z);
   if (cg === null) return;
+  atHome = false;
   if (chainOn) {
     chainOn = false;
     ensureFeedMode(configuredFeedMode);
@@ -1076,8 +1121,15 @@ function onLinear() {
     refuse("cutting move (G01) with spindle stopped - needs a spindle speed and spindle start before cutting");
     return;
   }
+  if (!toolOffsetActive) {
+    refuse("cutting move (G01) without an active tool offset (T word) - state a valid tool before cutting");
+    return;
+  }
+  var fw = feedWordForMode(configuredFeedMode, p.FeedRate);
+  if (fw === null) return;
   var cg = consumeCompForMove(r, p.Z);
   if (cg === null) return;
+  atHome = false;
   if (chainOn) {
     chainOn = false;
   }
@@ -1085,7 +1137,7 @@ function onLinear() {
   modalR = r;
   curZ = p.Z;
   // Never emit G01 corner words (I, K, R, C, A).
-  block([cg, "G01", xWord(r), zWord(p.Z), feedWord(p.FeedRate)]);
+  block([cg, "G01", xWord(r), zWord(p.Z), fw]);
 }
 
 // G18 ZX-plane arc with I/K incremental radius centre. Never writes R arcs.
@@ -1100,11 +1152,15 @@ function meridianArc(p) {
     refuse("arc cut (G02/G03) with spindle stopped - start the spindle before cutting");
     return;
   }
+  if (!toolOffsetActive) {
+    refuse("arc cut (G02/G03) without an active tool offset (T word) - state a valid tool before cutting");
+    return;
+  }
+  if (!has(c.I) || !has(c.K)) { refuse("arc without I/K centre words"); return; }
   var r0 = radiusOf(p.StartX, p.StartY, "arc start");
   var r1 = radiusOf(p.X, p.Y, "arc end");
   var rc = radiusOf(c.I, orgY, "arc centre");
   if (r0 === null || r1 === null || rc === null) return;
-  if (!has(c.K)) { refuse("arc without a K centre word"); return; }
 
   // Helical check: any Y movement on an XZ arc is helical and refused.
   if (Math.abs((p.Y || 0) - (p.StartY || 0)) > EPS) {
@@ -1154,6 +1210,10 @@ function meridianArc(p) {
     return;
   }
 
+  var fw = feedWordForMode(configuredFeedMode, p.FeedRate);
+  if (fw === null) return;
+
+  atHome = false;
   if (chainOn) chainOn = false;
   ensureFeedMode(configuredFeedMode);
   modalR = r1;
@@ -1162,7 +1222,7 @@ function meridianArc(p) {
     cw ? "G02" : "G03",
     xWord(r1), zWord(p.Z),
     "I" + fu(rc - r0), "K" + fu(c.K - p.StartZ),
-    feedWord(p.FeedRate)
+    fw
   ]);
 }
 
@@ -1214,14 +1274,19 @@ function threadHalfTurn(p) {
     refuse("thread half-turn disagrees with spindle direction (" + (spinRev ? "M04" : "M03") + ")");
     return;
   }
+  if (!toolOffsetActive) {
+    refuse("threading (G32) without an active tool offset (T word) - state a valid tool before cutting");
+    return;
+  }
+  if (compOn || compPending) {
+    refuse("nose compensation (" + (compG || compPending) + ") must be cancelled with G40 before G32 threading (TC p. 26)");
+    return;
+  }
   if (Math.abs(rho0 - rho1) > EPS) {
     refuse("chip-break dip inside G32 is not enabled on this Puma post");
     return;
   }
-  if (compOn) {
-    block(["G40"]);
-    compOn = false; compG = ""; compPending = ""; compRadius = 0;
-  }
+  atHome = false;
   ensureFeedMode("G99");
   chainOn = true;
   curZ = p.Z;
@@ -1241,39 +1306,55 @@ function onCircular() {
 // --------------------------------------------------- G76 & G92 cycles
 function g76Wanted() { return typeof postOptions !== "undefined" && postOptions.Threading === "G76"; }
 
-function g76Why(p, r0, r1) {
+function threadRecordWhy(p, r0, r1, cycleName, allowId) {
   var nums = [p.Lead, p.ThreadHeight, p.FirstDepth, p.MinimumDepth, p.FinishAllowance,
     p.InfeedAngle, p.SpringPasses, p.PullOut, p.MajorDiameter, p.MinorDiameter, p.Z, p.EndZ];
   for (var i = 0; i < nums.length; i++) if (!has(nums[i])) return "the thread record is missing a number";
   if (!(p.Lead > 0)) return "no lead";
   if (!(p.ThreadHeight > 0)) return "no thread height";
-  if (p.Alternating === true) return "alternating flank infeed is not a G76 cycle";
-  if (p.RepeatEachDepth === true) return "repeat each roughing depth is not a G76 cycle";
-  if (p.ChipBreakDips === true) return "chip-break dips are not a G76 cycle";
-  if (has(p.FinishAllowance) && p.FinishAllowance >= p.ThreadHeight - EPS) return "a one-pass thread is not a G76 cycle";
+  if (p.Alternating === true) return "alternating flank infeed is not a " + cycleName + " cycle";
+  if (p.RepeatEachDepth === true) return "repeat each roughing depth is not a " + cycleName + " cycle";
+  if (p.ChipBreakDips === true) return "chip-break dips are not a " + cycleName + " cycle";
   if (!(p.FirstDepth > 0 && p.FirstDepth <= p.ThreadHeight + EPS)) return "first-pass depth outside the thread height";
   if (!(p.MinimumDepth > 0 && p.MinimumDepth <= p.ThreadHeight + EPS)) return "minimum depth outside the thread height";
   if (!(p.FinishAllowance >= 0 && p.FinishAllowance < p.ThreadHeight)) return "finish allowance outside the thread height";
-  if ([0, 29, 30, 55, 60, 80].indexOf(Math.round(p.InfeedAngle)) < 0 || Math.abs(p.InfeedAngle - Math.round(p.InfeedAngle)) > 1e-6) {
-    return "infeed angle " + p.InfeedAngle + " is not a G76 tool angle (0, 29, 30, 55, 60, 80)";
-  }
   if (!(p.SpringPasses >= 0 && p.SpringPasses <= 98 && Math.round(p.SpringPasses) === p.SpringPasses)) return "spring passes outside 0..98";
-  var r = Math.round(10 * p.PullOut / p.Lead);
-  if (!(p.PullOut >= 0) || r > 99 || Math.abs(r * p.Lead / 10 - p.PullOut) > EPS) return "pull-out is not 0..9.9 leads in tenths";
-  if (!(p.MinorDiameter < p.MajorDiameter)) return "not an external thread";
-  if (incr(p.MinimumDepth) < 1 || incr(p.ThreadHeight) < 1 || incr(p.FirstDepth) < 1) return "a depth under the least input increment";
+  if (!(p.MinorDiameter < p.MajorDiameter)) return allowId ? "minor diameter is not less than major diameter" : "not an external thread";
   if (!(r0 * r1 > 0)) return "start and end stand on different sides of the axis";
-  if (Math.abs(2 * Math.abs(r1) - p.MinorDiameter) > 2 * EPS) return "the end point does not stand on the minor diameter";
-  if (!(Math.abs(r0) > p.MajorDiameter / 2)) return "the start point stands inside the crest";
   if (!(Math.abs(p.EndZ - p.Z) > EPS)) return "no thread length";
+  var isOd = Math.abs(r1) < Math.abs(r0);
+  var isId = allowId && Math.abs(r1) > Math.abs(r0);
+  if (!isOd && !isId) {
+    return allowId ? "thread start and end have the same radial distance" : "not an external thread";
+  }
+  if (isOd) {
+    if (Math.abs(2 * Math.abs(r1) - p.MinorDiameter) > 2 * EPS) return "the end point does not stand on the minor diameter";
+    if (!(Math.abs(r0) > p.MajorDiameter / 2)) return "the start point stands inside the crest";
+  } else {
+    if (Math.abs(2 * Math.abs(r1) - p.MajorDiameter) > 2 * EPS) return "the end point does not stand on the major diameter";
+    if (!(Math.abs(r0) < p.MinorDiameter / 2)) return "the start point stands outside the minor diameter clearance";
+  }
   if (p.Hand !== "right" && p.Hand !== "left") return "the thread record states no hand";
   var rev = (p.Hand === "right") === (p.EndZ > p.Z);
   if (rev !== spinRev) {
     return "thread hand disagrees with spindle direction (" + (spinRev ? "M04" : "M03") + ")";
   }
   if (p.StartInAir !== true) {
-    return "the start point is above material (G76 rapids to pass depth at start Z)";
+    return "the start point is above material (" + cycleName + " rapids to pass depth at start Z)";
   }
+  return null;
+}
+
+function g76Why(p, r0, r1) {
+  var shared = threadRecordWhy(p, r0, r1, "G76", false);
+  if (shared) return shared;
+  if (p.FinishAllowance >= p.ThreadHeight - EPS) return "a one-pass thread is not a G76 cycle";
+  if ([0, 29, 30, 55, 60, 80].indexOf(Math.round(p.InfeedAngle)) < 0 || Math.abs(p.InfeedAngle - Math.round(p.InfeedAngle)) > 1e-6) {
+    return "infeed angle " + p.InfeedAngle + " is not a G76 tool angle (0, 29, 30, 55, 60, 80)";
+  }
+  var r = Math.round(10 * p.PullOut / p.Lead);
+  if (!(p.PullOut >= 0) || r > 99 || Math.abs(r * p.Lead / 10 - p.PullOut) > EPS) return "pull-out is not 0..9.9 leads in tenths";
+  if (incr(p.MinimumDepth) < 1 || incr(p.ThreadHeight) < 1 || incr(p.FirstDepth) < 1) return "a depth under the least input increment";
   return null;
 }
 
@@ -1303,44 +1384,17 @@ function g76Allowance(p) {
 }
 
 function emitMultiStartG92(p, r0, r1, starts) {
-  if (!(has(p.Lead) && p.Lead > 0) || !(has(p.ThreadHeight) && p.ThreadHeight > 0) ||
-      !(has(p.FirstDepth) && p.FirstDepth > 0) || !(has(p.MinimumDepth) && p.MinimumDepth > 0) ||
-      !(has(p.FinishAllowance) && p.FinishAllowance >= 0 && p.FinishAllowance < p.ThreadHeight)) {
-    refuse("multi-start G92 thread record has non-positive or invalid depth/lead parameters");
+  var shared = threadRecordWhy(p, r0, r1, "G92", true);
+  if (shared) {
+    refuse("multi-start G92 thread refused - " + shared);
     return;
   }
-  if (p.Alternating === true) {
-    refuse("multi-start G92 thread refused - alternating flank infeed is not a G92 cycle");
-    return;
-  }
-  if (p.RepeatEachDepth === true) {
-    refuse("multi-start G92 thread refused - repeat each roughing depth is not a G92 cycle");
-    return;
-  }
-  if (p.ChipBreakDips === true) {
-    refuse("multi-start G92 thread refused - chip-break dips are not a G92 cycle");
-    return;
-  }
-  if (p.StartInAir !== true) {
-    refuse("multi-start G92 thread refused - the start point is above material (G92 rapids to pass depth at start Z)");
-    return;
-  }
-  if (p.Hand !== "right" && p.Hand !== "left") {
-    refuse("multi-start G92 thread record states no hand");
-    return;
-  }
-  var rev = (p.Hand === "right") === (p.EndZ > p.Z);
-  if (rev !== spinRev) {
-    refuse("multi-start G92 thread hand disagrees with spindle direction (" + (spinRev ? "M04" : "M03") + ")");
+  if (p.PullOut > EPS || p.PullOut < 0) {
+    refuse("multi-start G92 thread refused - pull-out chamfer (" + p.PullOut + ") is not programmable on G92 (Parameter 5130)");
     return;
   }
   var sign = r0 < 0 ? -1 : 1;
-  var isOd = Math.abs(r0) > p.MajorDiameter / 2 - EPS && Math.abs(r1) < Math.abs(r0);
-  var isId = Math.abs(r0) < p.MinorDiameter / 2 + EPS && Math.abs(r1) > Math.abs(r0);
-  if (!isOd && !isId) {
-    refuse("multi-start G92 thread geometry is neither valid OD nor valid ID");
-    return;
-  }
+  var isOd = Math.abs(r1) < Math.abs(r0);
   var crestR = p.MajorDiameter / 2;
   var minorR = p.MinorDiameter / 2;
   var target = p.ThreadHeight - p.FinishAllowance;
@@ -1360,10 +1414,11 @@ function emitMultiStartG92(p, r0, r1, starts) {
   if (p.FinishAllowance > EPS) depths.push(p.ThreadHeight);
   for (var sp = 0; sp < Math.round(p.SpringPasses || 0); sp++) depths.push(p.ThreadHeight);
 
-  if (compOn) {
-    block(["G40"]);
-    compOn = false; compG = ""; compPending = ""; compRadius = 0;
+  if (compOn || compPending) {
+    refuse("nose compensation (" + (compG || compPending) + ") must be cancelled with G40 before multi-start G92 threading (TC p. 26)");
+    return;
   }
+  atHome = false;
   ensureFeedMode("G99");
   chainOn = false;
   for (var s = 0; s < starts; s++) {
@@ -1387,6 +1442,14 @@ function onThreadCycle() {
   var p = properties;
   if (posed(p)) return;
   if (!checkThreadLimits(p.Lead)) return;
+  if (!toolOffsetActive) {
+    refuse("thread cycle without an active tool offset (T word) - state a valid tool before cutting");
+    return;
+  }
+  if (compOn || compPending) {
+    refuse("nose compensation (" + (compG || compPending) + ") must be cancelled with G40 before threading (TC p. 26)");
+    return;
+  }
 
   var starts = threadStarts > 1 ? threadStarts : 1;
   if (starts > 1) {
@@ -1412,10 +1475,7 @@ function onThreadCycle() {
   if (typeof d === "string") { refuse("G76 threading cycle refused - " + d); return; }
   var m = Math.round(p.SpringPasses) + 1;
   var r = Math.round(10 * p.PullOut / p.Lead);
-  if (compOn) {
-    block(["G40"]);
-    compOn = false; compG = ""; compPending = ""; compRadius = 0;
-  }
+  atHome = false;
   ensureFeedMode("G99");
   chainOn = false;
   modalR = r1;
@@ -1492,6 +1552,10 @@ function onCycle() {
     refuse("canned cycle with spindle stopped - start the spindle before cutting");
     return;
   }
+  if (!toolOffsetActive) {
+    refuse("canned cycle without an active tool offset (T word) - state a valid tool before cutting");
+    return;
+  }
   if (compOn || compPending) {
     refuse("nose compensation (G41/G42) must be cancelled before canned cycle G83/G84");
     return;
@@ -1515,14 +1579,18 @@ function onCycle() {
       refuse("rigid tap needs a positive spindle speed (G97 S)");
       return;
     }
+    var tapFw = feedWordForMode("G98", p.FeedRate);
+    if (tapFw === null) return;
+    if (!tapPitchHolds(p.FeedRate, tapFw)) return;
     var seatedTap = seatForCycle(p, r);
     if (!seatedTap.ok) return;
+    atHome = false;
     // Rigid tap requires G97 and G98 (feed per minute), M29 S alone, then G84, then G80 (MT p. 116; TT p. 99).
     ensureFeedMode("G98");
     block(["M29", "S" + ff(sRpm)]);
     var tapWords = ["G84", zWord(p.Z)];
     if (has(p.R)) tapWords.push("R" + fu(p.R - seatedTap.initZ));
-    tapWords.push("F" + fm(p.FeedRate));
+    tapWords.push(tapFw);
     block(tapWords);
     cycX = p.X; cycY = p.Y; cycR = has(p.R) ? Number(p.R) : Infinity;
     seatKnown = true;
@@ -1539,7 +1607,12 @@ function onCycle() {
   var isPeck = p.CycleType === "PECK" || p.CycleType === "DEEP";
   var qCounts = 0;
   if (isPeck) {
-    if (p.CycleType === "DEEP" && String(opt("g83PeckMode", "unset")) === "high-speed") {
+    var peckMode = String(opt("g83PeckMode", "unset"));
+    if (peckMode !== "high-speed" && peckMode !== "full-retract") {
+      refuse("peck drill (G83 Q) is refused because the machine file does not state g83PeckMode (Parameter 5101/5102 RTR: high-speed or full-retract; MT p. 112; TT p. 95)");
+      return;
+    }
+    if (p.CycleType === "DEEP" && peckMode === "high-speed") {
       refuse("DEEP full-retract peck drill is refused when g83PeckMode is high-speed (RTR = 0) - set g83PeckMode to full-retract (MT p. 112)");
       return;
     }
@@ -1553,15 +1626,18 @@ function onCycle() {
       return;
     }
   }
+  var drillFw = feedWordForMode("G99", p.FeedRate);
+  if (drillFw === null) return;
   var seated = seatForCycle(p, r);
   if (!seated.ok) return;
+  atHome = false;
   ensureFeedMode("G99");
   var ms = has(p.P) ? Math.round(p.P * 1000) : 0;
   var words = ["G83", zWord(p.Z)];
   if (has(p.R)) words.push("R" + fu(p.R - seated.initZ));
   if (isPeck) words.push("Q" + String(qCounts));
   if (ms > 0) words.push("P" + String(ms));
-  words.push(feedWord(p.FeedRate));
+  words.push(drillFw);
   block(words);
   cycX = p.X; cycY = p.Y; cycR = has(p.R) ? Number(p.R) : Infinity;
   seatKnown = true;

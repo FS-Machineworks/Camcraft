@@ -18,6 +18,7 @@ mod doosan_g43_z_word; // #7647: G43 H with its Z word in one block
 mod doosan_puma_dry_run;
 mod doosan_puma_post;
 mod doosan_puma_refusals;
+mod doosan_puma_safety_pins;
 mod end_units;
 mod fanuc_aicc;
 mod fanuc_aicc_tcpm; // #3321: AICC off at the G43.4 arm and at G31

@@ -37,7 +37,8 @@ fn opts(threading: &str) -> Value {
         "spindlePWord": "P11",
         "extendedOffsets": "48",
         "rigidTapOption": "enabled",
-        "g76Format": "two-block"
+        "g76Format": "two-block",
+        "g83PeckMode": "full-retract"
     })
 }
 

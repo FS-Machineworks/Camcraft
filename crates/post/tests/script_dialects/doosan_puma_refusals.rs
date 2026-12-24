@@ -37,7 +37,8 @@ fn valid_opts() -> Value {
         "spindlePWord": "none",
         "extendedOffsets": "48",
         "rigidTapOption": "enabled",
-        "g76Format": "two-block"
+        "g76Format": "two-block",
+        "g83PeckMode": "full-retract"
     })
 }
 
