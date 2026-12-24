@@ -138,6 +138,15 @@ fn block_gap(s: &Scene, j: &JawParams, at: &Location) -> Option<f64> {
     Some(near - j.face_y())
 }
 
+/// The cosine from which two faces count as opposite: within about 11 degrees of
+/// parallel. Faces at 120 degrees make a wedge that can push the part out.
+const OPPOSITE: f64 = -0.98;
+
+/// Do two of these unit directions point against each other?
+fn opposed(dirs: &[(f64, f64)]) -> bool {
+    dirs.iter().enumerate().any(|(i, &(ax, ay))| dirs[i + 1..].iter().any(|&(bx, by)| ax * bx + ay * by < OPPOSITE))
+}
+
 /// True when at least two blocks in `jaws` face opposite clamping directions
 /// (local +Y rotated into world XY), so they grip the stock instead of acting
 /// as two stops on one side (#8580).
@@ -147,8 +156,7 @@ pub(super) fn jaws_oppose(jaws: &[&Steel]) -> bool {
         let len = d.x.hypot(d.y);
         (len.is_finite() && len > 1e-6).then_some((d.x / len, d.y / len))
     };
-    let dirs: Vec<(f64, f64)> = jaws.iter().filter_map(|o| facing(o)).collect();
-    dirs.iter().enumerate().any(|(i, &(ax, ay))| dirs[i + 1..].iter().any(|&(bx, by)| ax * bx + ay * by < -0.5))
+    opposed(&jaws.iter().filter_map(|o| facing(o)).collect::<Vec<_>>())
 }
 
 /// The finding on plate `t` with mod vise blocks: its top under the stock,
@@ -178,7 +186,7 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
     }
     let mut touch = true;
     let mut beside: Vec<&str> = Vec::new();
-    let mut touching_jaws: Vec<&Steel> = Vec::new();
+    let mut in_front: Vec<&Steel> = Vec::new();
     let tall = jaws.iter().map(|(_, j)| j.jaw_height).fold(f64::INFINITY, f64::min);
     // The blocks go up with the plate, and are judged where they then stand.
     let grip = match s.held.section((top + up, top + up + tall)) {
@@ -197,8 +205,8 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
             beside.push(o.name.as_str());
             continue;
         };
+        in_front.push(o);
         if gap.abs() <= s.held.tol {
-            touching_jaws.push(o);
             continue;
         }
         touch = false;
@@ -209,11 +217,11 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
             f.refusal = Some(format!("the fixed block '{}' keeps its hole: place the pair again", o.name));
         }
     }
-    // Two or more blocks on one side are stops, not a grip (#8580).
-    if touching_jaws.len() >= 2 && !jaws_oppose(&touching_jaws) {
-        touch = false;
-        what.push("its mod vise blocks all stand on the same side of the stock: no opposite block grips it".into());
-        f.refusal = Some("add an opposing block or place the pair again".into());
+    // Blocks with no opposite one are stops, not a grip (#8580). That is right on a
+    // plate that carries the part; under a gap nothing holds it, so say why no
+    // "Part hangs here" is offered (`holds_it`). The plate can still be seated.
+    if up > 0.0 && in_front.len() >= 2 && !jaws_oppose(&in_front) {
+        what.push("no two of its mod vise blocks stand on opposite sides of the stock, so they do not grip it".into());
     }
     // Of one pair, both hold the part; a second pair on the plate can be a spare.
     if let ([name], 2) = (beside.as_slice(), jaws.len()) {
@@ -235,4 +243,29 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
         f.hang = Some(s.hang(key, &steel));
     }
     s.unless_said(f, t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::opposed;
+
+    /// #8580: a grip needs two faces against each other, not a corner or a wedge.
+    #[test]
+    fn only_faces_against_each_other_are_opposed() {
+        let rows: [(&[f64], bool); 9] = [
+            (&[], false),
+            (&[90.0], false),
+            (&[90.0, 90.0], false),
+            (&[0.0, 90.0], false),
+            (&[0.0, 120.0, 240.0], false),
+            (&[0.0, 165.0], false),
+            (&[0.0, 175.0], true),
+            (&[90.0, 270.0], true),
+            (&[90.0, 90.0, 270.0], true),
+        ];
+        for (degrees, grips) in rows {
+            let dirs: Vec<(f64, f64)> = degrees.iter().map(|a| (a.to_radians().cos(), a.to_radians().sin())).collect();
+            assert_eq!(opposed(&dirs), grips, "{degrees:?}");
+        }
+    }
 }
