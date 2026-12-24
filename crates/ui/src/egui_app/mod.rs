@@ -311,7 +311,7 @@ mod machine_mode_prompt;
 pub(crate) mod step_units_prompt;
 // #3608: Save As / Cancel / Overwrite when the project file changed.
 mod overwrite_prompt;
-mod panes; pub(crate) use panes::MENUS_IN_BAR;
+mod panes;
 mod recent_drop;
 mod file_drop;
 // #2950: dropped .mch and .cps files go to the machine and post lists.
