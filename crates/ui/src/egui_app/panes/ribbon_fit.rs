@@ -91,6 +91,10 @@ mod tests {
                     let mut next = n.clone();
                     next[i] += 1;
                     assert!(used(&next) > room, "{room}: family {i} could show one more: {n:?}");
+                    // The last kind takes the place of "More": that step too.
+                    let mut all = n.clone();
+                    all[i] = row[i].kinds.len();
+                    assert!(used(&all) > room, "{room}: family {i} could show all its kinds: {n:?}");
                 }
             }
         }
@@ -103,6 +107,21 @@ mod tests {
             let n = shown(&row, 66.0, f32::from(room));
             if n[0] > 6 {
                 assert!(n[1] == 3 && n[2] >= 2, "{room}: {n:?}");
+            }
+        }
+    }
+
+    /// With the same step for each family, none shows more than its first
+    /// kinds (and not yet all of its kinds) while another has fewer than
+    /// its first.
+    #[test]
+    fn no_family_passes_its_first_kinds_before_each_has_them() {
+        let row = [family(20, 6), family(20, 3), family(20, 4)];
+        for room in 0..1800_u16 {
+            let n = shown(&row, 66.0, f32::from(room));
+            let past = n.iter().zip(&row).any(|(n, f)| *n > f.first && *n < f.kinds.len());
+            if past {
+                assert!(n.iter().zip(&row).all(|(n, f)| *n >= f.first.min(f.kinds.len())), "{room}: {n:?}");
             }
         }
     }

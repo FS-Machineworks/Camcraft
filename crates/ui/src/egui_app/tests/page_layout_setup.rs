@@ -95,6 +95,8 @@ fn part_in_spindle_rows_and_ribbon_gating_on_mill_setup() {
     assert!(h.query_by_label("Machine mode: Turning").is_none());
     let wk = part_in_spindle::active_work_kind(&h.state().state.world);
     assert_eq!(wk, Kind::Lathe);
+    let row: Vec<&str> = super::ribbon_kit_row::drawn(&h).groups.iter().map(|g| g.title).collect();
+    assert_eq!(row, ["Setup", "Turning", "Drill", "Run"], "the row of a part in the spindle is the lathe's");
     let drill = KindInfo::ALL.iter().find(|k| k.ty == OpType::Drill).expect("drill");
     let contour = KindInfo::ALL.iter().find(|k| k.ty == OpType::Contour).expect("contour");
     let turn = KindInfo::ALL.iter().find(|k| k.family() == Family::Turn).expect("turn");

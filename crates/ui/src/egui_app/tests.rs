@@ -456,6 +456,7 @@ mod ribbon_accesskit;
 mod ribbon_fold;
 mod ribbon_search;
 mod ribbon_tabs;
+mod ribbon_pins; // the pins of the mutation runs of the one-row ribbon
 // #4484: the one command table, the menu bar and its layout test.
 mod command_table;
 // #3393: saved cut recipes on the operation menus.
