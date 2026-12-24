@@ -12,6 +12,7 @@
 use std::hash::Hasher;
 
 use super::OpParams;
+use crate::machining2d::Side;
 use crate::machining3d::Entry3D;
 
 /// Whether this op is a 2D Contour whose level transitions use `Arc`.
@@ -19,10 +20,22 @@ pub(super) fn applies(params: &OpParams) -> bool {
     matches!(params, OpParams::Contour { entry, links, .. } if links.arm(*entry) == Entry3D::Arc)
 }
 
-/// Write the #8267 salt into `h` where [`applies`] holds.
+/// Whether this op can take the bore-side `Arc` level-step fix (#8537).
+pub(super) fn applies_bore_8537(params: &OpParams) -> bool {
+    matches!(
+        params,
+        OpParams::Contour { entry, links, side, .. }
+            if *side != Side::Outside && links.arm(*entry) == Entry3D::Arc
+    )
+}
+
+/// Write the #8267 and #8537 salts into `h` where [`applies`] / [`applies_bore_8537`] hold.
 pub(super) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if applies(params) && !skip_salt() {
         h.write(b"contour-arc-transition-pre-clear-8267");
+    }
+    if applies_bore_8537(params) && !skip_bore_8537_salt() {
+        h.write(b"contour-bore-arc-level-step-8537");
     }
 }
 
@@ -30,6 +43,8 @@ pub(super) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
 thread_local! {
     /// Test seam (#8267): digest as a document saved before the salt did.
     static SKIP_CONTOUR_ARC_TRANSITION_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test seam (#8537): digest as a document saved before the #8537 salt did.
+    static SKIP_CONTOUR_BORE_ARC_8537_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -37,8 +52,18 @@ fn skip_salt() -> bool {
     SKIP_CONTOUR_ARC_TRANSITION_SALT.with(std::cell::Cell::get)
 }
 
+#[cfg(test)]
+fn skip_bore_8537_salt() -> bool {
+    SKIP_CONTOUR_BORE_ARC_8537_SALT.with(std::cell::Cell::get)
+}
+
 #[cfg(not(test))]
 const fn skip_salt() -> bool {
+    false
+}
+
+#[cfg(not(test))]
+const fn skip_bore_8537_salt() -> bool {
     false
 }
 
@@ -165,6 +190,78 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let e = crate::model::find_by_name(&back, "C1").expect("reloaded op");
         assert_eq!(status_of(&back, &e), OpStatus::Stale, "saved pre-#8267 Contour cache must read Stale");
+        let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("stale Contour cache must refuse to post");
+        assert!(err.contains("C1: inputs moved since generation"), "{err}");
+
+        History::default().execute(&back, GenerateOperation::new(&back, "C1").expect("regenerate"));
+        assert_eq!(status_of(&back, &e), OpStatus::Ok);
+        crate::posting::post_setup_unwritten(&back).expect("regenerated Contour posts");
+    }
+
+    #[test]
+    fn only_inside_or_auto_arc_contours_move_8537_stamp() {
+        let (world, _) = world();
+        let part = SrcRef::Entity("part".into());
+        let stamp = |p: &OpParams, before: bool| {
+            SKIP_CONTOUR_BORE_ARC_8537_SALT.with(|c| c.set(before));
+            let s = current_stamp(&world, TOOL, &part, p, "C", None).expect("digest");
+            SKIP_CONTOUR_BORE_ARC_8537_SALT.with(|c| c.set(false));
+            s
+        };
+        for side_val in [Side::Inside, Side::Auto] {
+            for (entry, transition) in [(Entry3D::Arc, None), (Entry3D::Plunge, Some(Entry3D::Arc))] {
+                let mut p = contour(entry, transition);
+                if let OpParams::Contour { side, .. } = &mut p {
+                    *side = side_val;
+                }
+                assert!(applies_bore_8537(&p), "{side_val:?} {entry:?}/{transition:?} applies");
+                assert_ne!(stamp(&p, true), stamp(&p, false), "{side_val:?} {entry:?}/{transition:?} must read stale");
+            }
+        }
+        let outside = contour(Entry3D::Arc, None);
+        assert!(!applies_bore_8537(&outside), "Side::Outside keeps its stamp");
+        assert_eq!(stamp(&outside, true), stamp(&outside, false));
+        let mut inside_plunge = contour(Entry3D::Plunge, None);
+        if let OpParams::Contour { side, .. } = &mut inside_plunge {
+            *side = Side::Inside;
+        }
+        assert!(!applies_bore_8537(&inside_plunge), "non-Arc transition keeps its stamp");
+        assert_eq!(stamp(&inside_plunge, true), stamp(&inside_plunge, false));
+        let pocket = seed_params(OpType::Pocket.ordinal());
+        assert_eq!(stamp(&pocket, true), stamp(&pocket, false));
+    }
+
+    #[test]
+    fn a_contour_cache_saved_before_8537_loads_stale_and_refuses_to_post() {
+        let (world, mut h) = world();
+        let mut params = contour(Entry3D::Arc, None);
+        if let OpParams::Contour { side, .. } = &mut params {
+            *side = Side::Auto;
+        }
+        h.execute(&world, CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("part".into()), params).expect("create"));
+        h.execute(&world, GenerateOperation::new(&world, "C1").expect("generate"));
+
+        let e = crate::model::find_by_name(&world, "C1").expect("op entity");
+        let op = crate::model::operation_of(&world, &e).expect("op");
+        let current = op.stamp.expect("generated stamp").0;
+        SKIP_CONTOUR_BORE_ARC_8537_SALT.with(|c| c.set(true));
+        let old = current_stamp(&world, &op.tool, &op.src, &op.params, "C1", op.setup.as_deref()).expect("old digest").0;
+        SKIP_CONTOUR_BORE_ARC_8537_SALT.with(|c| c.set(false));
+        assert_ne!(current, old, "the #8537 salt must change the bore Contour stamp");
+
+        let path = std::env::temp_dir().join(format!("camcraft-8537-pre-salt-{}.camproj", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        crate::project::save(&world, &path).expect("save");
+        let text = std::fs::read_to_string(&path).expect("read saved project");
+        let from = format!("\"stamp\": {current}");
+        assert_eq!(text.matches(&from).count(), 1, "one stamp on C1");
+        std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {old}"))).expect("rewrite stamp");
+
+        let back = crate::world::new_world();
+        crate::project::load(&back, &path).expect("load pre-#8537 project");
+        let _ = std::fs::remove_file(&path);
+        let e = crate::model::find_by_name(&back, "C1").expect("reloaded op");
+        assert_eq!(status_of(&back, &e), OpStatus::Stale, "saved pre-#8537 Contour cache must read Stale");
         let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("stale Contour cache must refuse to post");
         assert!(err.contains("C1: inputs moved since generation"), "{err}");
 
