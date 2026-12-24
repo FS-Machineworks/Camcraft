@@ -242,4 +242,8 @@ fn custom_starts_from_the_turn_that_the_stock_has() {
     assert!(same_turn(stock_rot(&h), laid), "choosing Custom does not stand the stock up");
     h.run_steps(3);
     assert!(same_turn(stock_rot(&h), laid), "and the fields that open do not either");
+    // The document moves under the page: the angle fields stay open.
+    h.state_mut().state.doc_version += 1;
+    h.run_steps(3);
+    assert_eq!(h.state().state.stock_ui.axis, StockAxis::Custom, "Custom does not close under the hand");
 }
