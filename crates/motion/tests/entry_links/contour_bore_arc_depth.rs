@@ -76,7 +76,11 @@ fn assert_whole_move_grid_within_stepdown(label: &str, t: &Toolpath, top_z: f64,
         let mut m_worst = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
         let mut updates = Vec::new();
         for (a, b) in m.segments3(0.01) {
-            let steps = ((b.x - a.x).hypot(b.y - a.y) / cell).ceil().max(1.0) as usize;
+            // A descent is sampled along its 3D length: the arc starts almost
+            // vertical, and a step in XY alone reads up to 1.7 mm of Z at once.
+            let dz = b.z - a.z;
+            let step = if dz.abs() > 1e-9 { 0.05 } else { cell };
+            let steps = ((b.x - a.x).hypot(b.y - a.y).hypot(dz) / step).ceil().max(1.0) as usize;
             for s in 0..=steps {
                 let u = s as f64 / steps as f64;
                 let px = a.x + u * (b.x - a.x);

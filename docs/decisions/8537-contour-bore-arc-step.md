@@ -5,14 +5,22 @@ lower-level and pre-stepped `Entry3D::Arc` descents step down from the opened (o
 first pre-stepped) arc's top plane by each level increment, reusing its start point,
 radius, direction, and sweep cap (`bore_arc_step_sequence`). A scoped `#3704` cache
 salt (`contour-bore-arc-level-step-8537`) is added in `stamp_8267.rs` for
-`OpParams::Contour` with `side != Side::Outside` and `links.arm(entry) == Entry3D::Arc`.
+`OpParams::Contour` with `links.arm(entry) == Entry3D::Arc` that can cut a ring on the
+bore side: `side != Side::Outside`, or a chain row that sets `ChainSide::Inside` on an
+Outside contour (the same bore side as `stamp_8368.rs` and `stamp_8398.rs`).
 
 **Why.** Lower levels previously started from `mat_top + plunge_height` (`Z 1.0`),
 hitting the `90 deg` sweep cap (`start = Y -9.0`, `top = Z -2.0`) instead of matching
 Level 1 (`start = Y -9.084`, `top = Z 1.0`, `80.406 deg`). That mismatched curve
-produced a `4.175 mm` axial engagement reading on the `0.25 mm` grid against a `4 mm`
-stepdown, emitted a redundant Level 1 pre-step, and plunged outside Level 1's cleared
-footprint.
+emitted a redundant Level 1 pre-step, and plunged outside Level 1's cleared footprint.
+Now all levels have one arc start.
+
+**The 4.175 mm of the issue is not an overcut.** It is almost all sampling error of
+the `0.25 mm` ruler: the arc starts almost vertical, so one XY step is up to 1.7 mm of
+Z. The review of PR #8649 measured the old path with a finer step along the 3D length:
+4.095 mm at 0.25 mm, 4.023 mm at 0.05 mm and 4.0035 mm at 0.01 mm, so the reading goes
+to the 4 mm stepdown. Do not look for this overcut in posted programs. The pin samples
+descents each 0.05 mm of 3D length, and its exact assertion is the equal arc start.
 
 **What was considered and dropped.**
 - Returning `true` from `column_opened` for `Entry3D::Arc`: Level 1 passes its arc

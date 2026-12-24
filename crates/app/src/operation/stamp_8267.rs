@@ -5,13 +5,15 @@
 //! Caches saved before this fix hold the un-stepped deeper move under
 //! `OpStatus::Ok`, so they must read `Stale` once and refuse to post until
 //! regenerated. Every other operation and every other 2D Contour transition
-//! keeps its stamp.
+//! keeps its stamp. A second salt (#8537) covers the ones of these that can
+//! cut a ring on the bore side: their lower levels now step down from the
+//! opened arc.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the
 //! #7026 / #7498 pattern); no vendor material.
 
 use std::hash::Hasher;
 
-use super::OpParams;
+use super::{ChainSide, OpParams};
 use crate::machining2d::Side;
 use crate::machining3d::Entry3D;
 
@@ -20,13 +22,16 @@ pub(super) fn applies(params: &OpParams) -> bool {
     matches!(params, OpParams::Contour { entry, links, .. } if links.arm(*entry) == Entry3D::Arc)
 }
 
-/// Whether this op can take the bore-side `Arc` level-step fix (#8537).
+/// Whether this op can take the bore-side `Arc` level-step fix (#8537): its
+/// level transition is `Arc`, and a ring can be cut on the bore side. That is
+/// a side of Inside or Auto, or a chain row that sets Inside on an Outside
+/// contour (the same bore side as `stamp_8368` and `stamp_8398`).
 pub(super) fn applies_bore_8537(params: &OpParams) -> bool {
-    matches!(
-        params,
-        OpParams::Contour { entry, links, side, .. }
-            if *side != Side::Outside && links.arm(*entry) == Entry3D::Arc
-    )
+    let OpParams::Contour { entry, links, side, chain_overrides, .. } = params else {
+        return false;
+    };
+    let bore = *side != Side::Outside || chain_overrides.iter().any(|o| o.side == Some(ChainSide::Inside));
+    bore && links.arm(*entry) == Entry3D::Arc
 }
 
 /// Write the #8267 and #8537 salts into `h` where [`applies`] / [`applies_bore_8537`] hold.
@@ -74,7 +79,7 @@ mod tests {
     use crate::geometry::{Point3, cube};
     use crate::links::Links;
     use crate::machining2d::{Lead, Side};
-    use crate::operation::{Height, HeightReference, OpStatus, OpType, SrcRef, current_stamp, seed_params, status_of};
+    use crate::operation::{ChainOverride, Height,HeightReference, OpStatus, OpType, SrcRef, current_stamp, seed_params, status_of};
     use crate::stock::StockShape;
     use crate::tools::catalog;
 
@@ -123,6 +128,10 @@ mod tests {
             finish: None,
             finish_feed: None,
         }
+    }
+
+    fn row(chain: u128,side: Option<ChainSide>) -> ChainOverride {
+        ChainOverride { entity: "sketch".into(), chain: crate::geometry::sketch_chains::ChainId(chain), side, reverse: false }
     }
 
     #[test]
@@ -218,9 +227,27 @@ mod tests {
                 assert_ne!(stamp(&p, true), stamp(&p, false), "{side_val:?} {entry:?}/{transition:?} must read stale");
             }
         }
-        let outside = contour(Entry3D::Arc, None);
-        assert!(!applies_bore_8537(&outside), "Side::Outside keeps its stamp");
-        assert_eq!(stamp(&outside, true), stamp(&outside, false));
+        // A chain row can put one ring of an Outside contour on the bore side.
+        let outside = |rows: &[Option<ChainSide>], transition| {
+            let mut p = contour(Entry3D::Arc, transition);
+            if let OpParams::Contour { chain_overrides, .. } = &mut p {
+                *chain_overrides = (1..).zip(rows).map(|(i, side)| row(i, *side)).collect();
+            }
+            p
+        };
+        for rows in [&[Some(ChainSide::Inside)][..], &[None, Some(ChainSide::Outside), Some(ChainSide::Inside)]] {
+            let p = outside(rows, None);
+            assert!(applies_bore_8537(&p), "Outside with the chain rows {rows:?} applies");
+            assert_ne!(stamp(&p, true), stamp(&p, false), "Outside with the chain rows {rows:?} must read stale");
+            let p = outside(rows, Some(Entry3D::Ramp));
+            assert!(!applies_bore_8537(&p), "a Ramp transition with the chain rows {rows:?} keeps its stamp");
+            assert_eq!(stamp(&p, true), stamp(&p, false));
+        }
+        for rows in [&[][..], &[None], &[Some(ChainSide::Outside)]] {
+            let p = outside(rows, None);
+            assert!(!applies_bore_8537(&p), "Outside with the chain rows {rows:?} keeps its stamp");
+            assert_eq!(stamp(&p, true), stamp(&p, false));
+        }
         let mut inside_plunge = contour(Entry3D::Plunge, None);
         if let OpParams::Contour { side, .. } = &mut inside_plunge {
             *side = Side::Inside;
