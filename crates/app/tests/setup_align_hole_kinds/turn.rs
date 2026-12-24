@@ -2,14 +2,14 @@
 //! through a change in how the part lies.
 use super::*;
 
-fn upright_drill() -> (World, History) {
+pub(super) fn upright_drill() -> (World, History) {
     let (p, tool) = params(OpType::Drill);
     let (world, mut h) = document(Case::Baked, tool);
     detected(&world, &mut h, "Cut", tool, &SrcRef::Entity("part".into()), p).expect("two upright holes");
     (world, h)
 }
 
-fn drill_holes(world: &World) -> Vec<camcraft_app::drilling::Hole> {
+pub(super) fn drill_holes(world: &World) -> Vec<camcraft_app::drilling::Hole> {
     let entity = model::find_by_name(world, "Cut").unwrap();
     let op = model::operation_of(world, &entity).unwrap();
     let OpParams::Drill { holes, .. } = op.params else { panic!("expected Drill") };
