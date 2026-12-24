@@ -1,12 +1,13 @@
 //! DeleteEntity: snapshot the named entity's persistent state at
 //! construction, destruct on apply, recreate identically on invert.
 
+use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
 use crate::geometry::Triangle;
 use crate::model;
-use crate::schema::{FixtureDef, Location, ModelGroupDef, Operation, OperationMeta, ProgramEntry, StockDef, Toolpath, Wcs};
+use crate::schema::{FixtureDef, Location, ModelGroupDef, Operation, OperationMeta, ProgramEntry, SetupDef, StockDef, Toolpath, Wcs};
 use crate::stock::StockShape;
 use super::tool::ToolRecords;
 
@@ -94,6 +95,11 @@ impl DeleteEntity {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
+        if entity.entity_view(world).try_get::<&SetupDef>(|_| ()).is_some() {
+            return Err(CommandError::Invalid(format!(
+                "'{name}' is a setup - use DeleteSetup instead"
+            )));
+        }
         Ok(DeleteEntity {
             name: name.to_string(),
             location: model::transform_of(world, &entity).unwrap_or_default(),
