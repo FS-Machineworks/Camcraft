@@ -12,6 +12,7 @@ use camcraft_app::operation::{CoolantMode, OpParams, OpStatus, OpType, SrcRef, T
 use camcraft_app::{model, project};
 
 use super::{TOOL, depth, live, open, run, temp, two_pockets, type_depth};
+use crate::state::UiTarget;
 use crate::op_draft::Mode;
 use crate::state::{CommandKind, State};
 
@@ -213,6 +214,8 @@ fn the_commands_that_read_the_document_wait_for_the_page_and_the_others_do_not()
         (CommandKind::OpenRecent(camcraft_app::recent::RecentKind::Project, path()), "the document stays open"),
         (CommandKind::Quit, "the document stays open"),
         (CommandKind::ChangeOperationKind { name: "Rough".into(), kind: 0 }, "the kind is not changed"),
+        (CommandKind::SetOperationGeometry { name: "Rough".into(), items: Vec::new() }, "the pick is not made"),
+        (CommandKind::ReplaceOperationGeometry { name: "Rough".into(), items: Vec::new() }, "the pick is not made"),
     ];
     for (command, words) in &waits {
         assert_eq!(needs_the_page(command, "Rough"), Some(*words), "{command:?}");
@@ -234,4 +237,80 @@ fn the_commands_that_read_the_document_wait_for_the_page_and_the_others_do_not()
     ] {
         assert_eq!(needs_the_page(&command, "Rough"), None, "{command:?}");
     }
+}
+
+/// Hostile read 7: a draft belongs to the operation that it was read from. A
+/// delete that no history step of the page saw (an agent, a script) and a new
+/// operation under the name leave the old edits behind.
+#[test]
+fn the_edits_of_a_deleted_operation_do_not_land_on_a_new_one_of_its_name() {
+    let mut state = two_pockets();
+    type_depth(&mut state, -25.0);
+    let gone = camcraft_app::commands::DeleteOperation::new(&state.world, "Rough").expect("delete");
+    state.history.execute(&state.world, gone);
+    state.doc_version += 1;
+    crate::actions::target(&mut state, UiTarget::Stock);
+    state.sync_ops_ui();
+    let mut params = live(&state, "Finish").params;
+    if let OpParams::Pocket { bottom_z, .. } = &mut params {
+        bottom_z.offset = -7.0;
+    }
+    let make = CreateOperation::new(&state.world, "Rough", TOOL, SrcRef::Stock, params).expect("a new Rough");
+    state.history.execute(&state.world, make);
+    state.doc_version += 1;
+    state.sync_ops_ui();
+    run(&mut state, CommandKind::SaveProjectFile(temp("identity.camproj")));
+    assert_eq!(depth(&state, "Rough"), -7.0, "the new Rough keeps its own depth: {}", *state.status);
+    let _ = std::fs::remove_file(temp("identity.camproj"));
+}
+
+/// Hostile read 3: the holes are found beside the numbers that the page shows.
+/// Edits that the document refuses stop the detection; they are not stored as
+/// if they were applied.
+#[test]
+fn detect_holes_with_refused_edits_on_the_page_stops_and_keeps_the_edits() {
+    let mut state = two_pockets();
+    let (top, bottom) = match &live(&state, "Rough").params {
+        OpParams::Pocket { top_z, bottom_z, .. } => (*top_z, *bottom_z),
+        other => panic!("a pocket, not {other:?}"),
+    };
+    // The bottom above the top: the document refuses this.
+    type_depth(&mut state, top.offset + 5.0);
+    let before = live(&state, "Rough");
+    state.detect_holes("Rough");
+    state.drain_actions();
+    assert_eq!(live(&state, "Rough"), before, "nothing was stored");
+    assert!(state.has_page_edits(), "the refused edits are still on the page");
+    assert!(state.status.contains("holes not detected"), "{}", *state.status);
+    let _ = bottom;
+}
+
+/// Hostile read 5: a pick on the page's operation is a later word than a Source
+/// that is still a draft, so the draft goes in first, and a refusal stops the pick.
+#[test]
+fn a_pick_waits_for_the_edits_of_the_page() {
+    let mut state = two_pockets();
+    type_depth(&mut state, -25.0);
+    run(&mut state, CommandKind::SetOperationGeometry { name: "Rough".into(), items: Vec::new() });
+    assert_eq!(depth(&state, "Rough"), -25.0, "the edit went in before the pick: {}", *state.status);
+}
+
+/// Hostile read 6: an operation whose page was left with an edit has an old
+/// path. Simulate from another page generates it first, and the transport
+/// plays the new cut.
+#[test]
+fn simulate_after_leaving_an_edited_page_plays_the_new_cut() {
+    let mut state = two_pockets();
+    generated(&mut state);
+    type_depth(&mut state, -25.0);
+    open(&mut state, "Finish");
+    state.drain_actions();
+    state.sync_ops_ui();
+    assert_eq!(depth(&state, "Rough"), -25.0, "leaving applied the edit");
+    assert!(!current(&state, "Rough"), "and its path is old");
+    assert!(!state.page_before_mode(Mode::Simulate), "it waits for the new path");
+    assert!(state.sim.is_none(), "{}", *state.status);
+    state.drain_actions();
+    assert!(current(&state, "Rough"), "the new path is in");
+    assert!(state.sim.is_some(), "and the transport plays it: {}", *state.status);
 }

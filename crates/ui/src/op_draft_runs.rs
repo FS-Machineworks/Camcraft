@@ -49,8 +49,25 @@ impl State {
         // Applied earlier and not generated since: the path on screen is
         // older than the page (the read's probe n1).
         let stale = model::find_by_name(&self.world, &name).is_some_and(|e| status_of(&self.world, &e) == OpStatus::Stale);
-        if !edits && !stale {
+        // Another operation whose definition changed and whose path did not
+        // follow (its page was left with edits, or an agent changed it) is in
+        // the timeline too: it is generated first, and the mode waits for it.
+        let others: Vec<String> = model::named_entities(&self.world)
+            .into_iter()
+            .filter(|(n, e)| *n != name && model::is_operation(&self.world, e) && status_of(&self.world, e) == OpStatus::Stale)
+            .map(|(n, _)| n)
+            .collect();
+        if !edits && !stale && others.is_empty() {
             return true;
+        }
+        for other in &others {
+            self.pending.push_back(CommandKind::GenerateOperation(other.clone()));
+        }
+        self.op_page.then_also = others;
+        if !edits && !stale {
+            self.op_page.then = Some((name.clone(), mode));
+            *self.status = format!("{}: its path is out of date; {} starts when it is generated", self.op_label(&name), mode.name());
+            return false;
         }
         self.pending.push_back(CommandKind::GenerateOperation(name.clone()));
         let what = if edits { "the edits are applied" } else { "its path is out of date" };
@@ -62,12 +79,19 @@ impl State {
     /// The mode that waits starts once the path of its operation has landed.
     pub(crate) fn start_waiting_mode(&mut self) {
         let Some((name, _)) = &self.op_page.then else { return };
-        let queued = self.pending.iter().any(|c| matches!(c, CommandKind::EditOperationPage { name: n, .. } | CommandKind::GenerateOperation(n) if n == name));
-        if queued || self.generation_queued(name) || self.generation_progress_of(name).is_some() {
+        let mut names = self.op_page.then_also.clone();
+        names.push(name.clone());
+        let busy = |s: &Self, name: &String| {
+            s.pending.iter().any(|c| matches!(c, CommandKind::EditOperationPage { name: n, .. } | CommandKind::GenerateOperation(n) if n == name))
+                || s.generation_queued(name)
+                || s.generation_progress_of(name).is_some()
+        };
+        if names.iter().any(|n| busy(self, n)) {
             return;
         }
+        self.op_page.then_also.clear();
         let Some((name, mode)) = self.op_page.then.take() else { return };
-        let current = model::find_by_name(&self.world, &name).is_some_and(|e| status_of(&self.world, &e) == OpStatus::Ok);
+        let current = name.is_empty() || model::find_by_name(&self.world, &name).is_some_and(|e| status_of(&self.world, &e) == OpStatus::Ok);
         if !current {
             *self.status = format!("{}: {} - its path is not up to date", self.op_label(&name), mode.not_started());
             return;

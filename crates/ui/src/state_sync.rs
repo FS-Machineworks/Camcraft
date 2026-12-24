@@ -216,6 +216,13 @@ impl State {
             );
             return;
         };
+        // The holes are found for the source that the page shows, and they
+        // are stored beside the numbers that it shows: the edits of the page go
+        // in as one step first, or a refusal of them stops the detection.
+        if name == self.op_ui.name && !self.flush_open_page("holes not detected") {
+            return;
+        }
+        let Some(op) = model::find_by_name(&self.world, name).and_then(|e| model::operation_of(&self.world, &e)) else { return };
         let draft = name == self.op_ui.name;
         let current = if draft { &self.op_ui.params } else { &op.params };
         // The rule (which list, the turret's radial half, the refusals)

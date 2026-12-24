@@ -25,6 +25,7 @@ pub(in crate::egui_app) fn before(ctx: &Context, state: &mut State) -> Option<Ne
             }
         });
         state.op_page.typing = false;
+        state.op_page.committing = true;
         ctx.request_repaint();
     }
     if !ctx.input(|i| i.key_pressed(Key::Escape)) {

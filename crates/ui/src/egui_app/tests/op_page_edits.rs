@@ -276,3 +276,36 @@ fn esc_with_a_holder_window_open_does_not_drop_the_edits_behind_it() {
     assert!(lost.is_empty(), "Esc over these windows dropped the edit of the page: {lost:?}");
     assert!(opened >= 10, "only {opened} windows were tried over the page");
 }
+
+/// Hostile read 1 and 2: drawing a row writes nothing. A tab count of 100 is
+/// clamped by its row, and Save or Close with no touch of a control must not
+/// commit the 99.
+#[test]
+fn opening_passes_changes_no_number_of_the_document() {
+    let mut h = shell_harness();
+    {
+        let st = &mut h.state_mut().state;
+        let mut params = model::find_by_name(&st.world, OP).and_then(|e| model::operation_of(&st.world, &e)).expect("op").params;
+        let OpParams::Contour { tab_count, .. } = &mut params else { panic!("a contour") };
+        *tab_count = 100;
+        st.pending.push_back(CommandKind::EditOperationParams { name: OP.into(), params });
+        st.drain_actions();
+        crate::actions::target(st, UiTarget::Operation(OP.into()));
+        st.op_groups.show_only(camcraft_app::operation::OpType::Contour, SEC_PASSES);
+        st.op_tab = SEC_PASSES;
+    }
+    h.run_steps(5);
+    let count = |h: &H| {
+        let w = &h.state().state.world;
+        match model::find_by_name(w, OP).and_then(|e| model::operation_of(w, &e)).expect("op").params {
+            OpParams::Contour { tab_count, .. } => tab_count,
+            other => panic!("a contour, not {other:?}"),
+        }
+    };
+    assert!(!h.state().state.has_page_edits(), "a look is no edit");
+    let path = temp("look.camproj");
+    h.state_mut().state.pending.push_back(CommandKind::SaveProjectFile(path.clone()));
+    h.run_steps(4);
+    assert_eq!(count(&h), 100, "Save did not change the tab count");
+    let _ = std::fs::remove_file(&path);
+}

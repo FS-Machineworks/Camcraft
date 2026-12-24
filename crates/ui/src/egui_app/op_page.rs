@@ -82,8 +82,37 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
     state.sync_ops_ui();
     super::issues_card::refusal_field::pump(ui.ctx(), state, name); // #6442: a Show field click
     keys::mark(ui.ctx(), state, name);
+    // Drawing writes nothing: a row that clamps a number or seeds a missing one
+    // (a tab count of 100, a stepdown that is not there) changes the draft only
+    // when the user did something in this frame. Else the draft is as it was,
+    // so that Save or Close never commits what only a look produced.
+    let looked_only = !state.op_page.typing && !state.op_page.committing && !user_acted(ui.ctx());
+    state.op_page.committing = false;
+    let before = looked_only.then(|| crate::op_draft::Fields::of_draft(&state.op_ui));
     draw_page(ui, state, name, pal);
+    if let Some(before) = before
+        && state.op_ui.name == name
+        && crate::op_draft::Fields::of_draft(&state.op_ui) != before
+    {
+        state.op_ui.take_fields(before);
+    }
     keys::note(ui, state, pane);
+}
+
+/// Did the user press, type, click or drag in this frame, or ask by the
+/// accessibility tree? A frame without that only looks.
+fn user_acted(ctx: &egui::Context) -> bool {
+    use egui::Event;
+    ctx.input(|i| {
+        i.pointer.any_down()
+            || i.events.iter().any(|e| {
+                matches!(
+                    e,
+                    Event::Text(_) | Event::Key { pressed: true, .. } | Event::PointerButton { .. } | Event::Paste(_) | Event::Cut | Event::Copy
+                        | Event::MouseWheel { .. } | Event::Ime(_) | Event::AccessKitActionRequest(_)
+                )
+            })
+    })
 }
 
 fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {

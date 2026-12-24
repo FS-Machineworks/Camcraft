@@ -100,6 +100,8 @@ pub(crate) struct PageState {
     pub deleted: std::collections::HashMap<u64, OpUi>,
     /// Simulate or Deviate, waiting for the new path of this operation.
     pub then: Option<(String, Mode)>,
+    /// The other operations whose old paths are generated first.
+    pub then_also: Vec<String>,
     /// "Pocket big: 2 edits applied", until the frame's commands have run.
     pub note: Option<String>,
     /// The operation and the field that the document refused, until its page
@@ -111,6 +113,9 @@ pub(crate) struct PageState {
     /// The next frame takes the keys from that field, so that its number gets
     /// to the draft before the command that waits for it.
     pub end_typing: bool,
+    /// The field that was typed in gives its number in this frame: the draw
+    /// writes it, with no key or click of its own.
+    pub committing: bool,
     /// Calls of an agent that wait for that number too.
     pub held_calls: Vec<(camcraft_app::mcp::Request, bool)>,
     /// The page drew this frame, so Esc is its key.
@@ -205,12 +210,22 @@ impl State {
         // A draft that was never read from its operation holds no edit.
         let Some(base) = ui.base.as_deref() else { return false };
         let Some(op) = op_of(self, &ui.name) else { return false };
+        if !self.draft_is_of_the_operation(ui) {
+            return false;
+        }
         // The page never changes the kind: a draft of another kind is no edit
         // of this operation.
         if ui.params.kind() != op.params.kind() {
             return false;
         }
         Fields::of_draft(ui) != *base
+    }
+
+    /// A draft belongs to the entity that it was read from, not to a name: an
+    /// operation that was deleted and made again under the name is another one,
+    /// and the old edits do not land on it.
+    fn draft_is_of_the_operation(&self, draft: &OpUi) -> bool {
+        draft.entity.is_none_or(|e| model::find_by_name(&self.world, &draft.name) == Some(e))
     }
 
     /// The draft has edits, and they are for another kind of operation.
@@ -223,6 +238,9 @@ impl State {
     /// controls they are. `None` when there is nothing to apply.
     fn edit_of_draft(&self, draft: &OpUi) -> Option<(PageEdit, usize)> {
         let op = op_of(self, &draft.name)?;
+        if !self.draft_is_of_the_operation(draft) {
+            return None;
+        }
         let (now, mine) = (Fields::of(&op), Fields::of_draft(draft));
         let base = draft.base.as_deref()?;
         let target = if *base == now { mine } else { merge::onto(base, &mine, &now)? };
@@ -390,6 +408,8 @@ pub(crate) fn needs_the_page(action: &CommandKind, page: &str) -> Option<&'stati
         C::NewDocument | C::OpenProjectDialog | C::OpenProjectFile(_) | C::OpenProjectReadOnly(_) | C::OpenPicked(_) | C::OpenRecent(..) => "the document stays open",
         C::ActivateDocument(_) | C::CloseDocument(_) | C::Quit => "the document stays open",
         C::ChangeOperationKind { name, .. } if name == page => "the kind is not changed",
+        // A pick is a later word than the Source on the page: the Source goes in first.
+        C::SetOperationGeometry { name, .. } | C::ReplaceOperationGeometry { name, .. } if name == page => "the pick is not made",
         _ => return None,
     })
 }
