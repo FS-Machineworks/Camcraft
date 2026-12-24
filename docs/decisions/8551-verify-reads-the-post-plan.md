@@ -24,4 +24,8 @@ them, and a later refusal in the plan is in the gate at once.
 - To move the plan before the gate in the post: `verify` still does not see
   it, and the order of the refusals changes.
 
+**Not covered.** Three checks run only when a file is written, and `verify` does
+not have them: one work offset for two placements, a post that does not serve
+the machine kind, and the lathe door of the post (#8606).
+
 **Cost.** The gate plans the program one time more. It keeps no records.

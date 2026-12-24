@@ -115,8 +115,7 @@ fn verify_names_two_tools_with_one_number() {
         row(&mut doc, tool)["tool"]["number"] = json!(7);
     }
     let (verify, why) = doors(&mut opened(&dir, &doc), &dir);
-    let why = why.expect("two tools with one number");
-    assert!(why.contains('7'), "{why}");
-    let found = verify["findings"].as_array().expect("findings").iter().any(|f| f["gate_kind"] == "program_plan");
-    assert!(found, "{verify:#}");
+    let text = "would both post as T7";
+    assert!(why.is_some_and(|w| w.contains(text)));
+    named(&verify, "program_plan", text);
 }
