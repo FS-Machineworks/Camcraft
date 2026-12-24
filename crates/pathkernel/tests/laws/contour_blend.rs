@@ -27,12 +27,21 @@ fn with_blend<'a>(s: &'a Setup, c: &'a Clearing, rho: Option<f64>, overlap: f64)
     ContourRecipe { blend: rho, ..recipe(s, c, leads(LeadKind::Arc, FRAC_PI_2, overlap)) }
 }
 
-fn planned(rc: &ContourRecipe<'_>) -> ContourPlan {
+/// The plan and its notes: no fallback, and no note but the corner rest of the blends.
+fn planned_with_notes(rc: &ContourRecipe<'_>) -> (ContourPlan, Vec<String>) {
     match contour_recipe(rc) {
-        Ok(Verdict::Done { out, fallbacks, notes }) if fallbacks.is_empty() && notes.is_empty() => out,
+        Ok(Verdict::Done { out, fallbacks, notes }) if fallbacks.is_empty() => {
+            let notes: Vec<String> = notes.iter().map(|n| n.text().to_string()).collect();
+            assert!(notes.iter().all(|n| n.starts_with("turn blends: ")), "no other note: {notes:?}");
+            (out, notes)
+        }
         Ok(v) => panic!("not a plain plan: {v:?}"),
         Err(e) => panic!("refused: {}", e.text()),
     }
+}
+
+fn planned(rc: &ContourRecipe<'_>) -> ContourPlan {
+    planned_with_notes(rc).0
 }
 
 fn refused(rc: &ContourRecipe<'_>) -> ContourRefusal {
@@ -70,12 +79,15 @@ fn contour_blend_each_turn_of_a_square_rides_one_arc_in_the_area_and_in_cleared_
     let s = setup_at(poly(&SQUARE), vec![], 0.0);
     for rho in [1.0, 2.5, 4.0] {
         for overlap in [0.0, 1.0] {
-            let sharp = planned(&with_blend(&s, &s.clearing, None, overlap));
-            let plan = planned(&with_blend(&s, &s.clearing, Some(rho), overlap));
+            let (sharp, none) = planned_with_notes(&with_blend(&s, &s.clearing, None, overlap));
+            let (plan, notes) = planned_with_notes(&with_blend(&s, &s.clearing, Some(rho), overlap));
             let b = plan.blend.expect("the blend readings");
             assert_eq!(b.turns, 4, "{rho}: the four turns");
             assert!((b.rest - rho * (SQRT_2 - 1.0)).abs() < 0.005, "{rho}: the corner rest {}", b.rest);
-            assert!(sharp.blend.is_none(), "no blend asked, none read");
+            assert!(sharp.blend.is_none() && none.is_empty(), "no blend asked, none read, none said");
+            // The corner rest reaches the user, in the words of the old planner.
+            let said = format!("turn blends: 4 of 4 walked corner(s) rounded - up to {:.4} mm of corner rest left", b.rest);
+            assert!(notes.len() == 1 && notes[0].starts_with(&said), "{rho}: {notes:?}");
             let (l, k) = (&plan.finish.laps[0], &sharp.finish.laps[0]);
             // The leads and the seams of the finish stay.
             assert_eq!((l.lead_in(), l.lead_out(), l.plunge()), (k.lead_in(), k.lead_out(), k.plunge()), "{rho}: the leads stay");
@@ -242,8 +254,9 @@ fn contour_blend_an_outside_lap_reads_the_part_wall_and_never_the_stock_outline(
     for st in [stock(), tongue()] {
         let s = outside(circle(p(0.0, 0.0), 25.0), st);
         let rc = ContourRecipe { side: MaterialSide::Outside, ..with_blend(&s, &s.clearing, Some(4.0), 0.0) };
-        let plan = planned(&rc);
+        let (plan, notes) = planned_with_notes(&rc);
         assert_eq!(plan.blend.map(|b| b.turns), Some(0), "the round part has no turn: no stock corner is one");
+        assert!(notes.is_empty(), "no corner rest to say: {notes:?}");
     }
     // An L part: one turn, at its inside corner; none at the stock corners.
     let l = poly(&[(-20.0, -20.0), (20.0, -20.0), (20.0, 0.0), (0.0, 0.0), (0.0, 20.0), (-20.0, 20.0)]);

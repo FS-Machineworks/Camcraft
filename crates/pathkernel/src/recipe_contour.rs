@@ -176,6 +176,11 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
     let (fin, blended) = match rc.blend {
         Some(rho) => {
             let (f, b) = c.take(Stage::Finish, blend(&laps, fin, (c_in.swept, c_in.cuts), rho, rc.tol)?)?;
+            // The corner rest goes to the user in the words of the old planner (`fillet_tally`).
+            if b.turns > 0 {
+                let n = b.turns;
+                c.say(format!("turn blends: {n} of {n} walked corner(s) rounded - up to {:.4} mm of corner rest left against the sharp path, for the stock sim to measure", b.rest))?;
+            }
             (f, Some(b))
         }
         None => (fin, None),

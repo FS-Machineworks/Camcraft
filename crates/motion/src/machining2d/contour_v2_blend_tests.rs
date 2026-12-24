@@ -222,3 +222,21 @@ fn a_blend_with_each_lead_keeps_the_seam_and_plans_without_a_wall_cut() {
     }
 }
 
+#[test]
+fn the_corner_rest_reaches_the_user_and_a_conventional_lap_blends_too() {
+    let passes = [square_roughing(0.2, -5.0)];
+    for climb in [true, false] {
+        let path = contour_v2(&ContourParams { climb, ..blended() }, inside(&square_walls(), &passes)).unwrap_or_else(|e| panic!("climb {climb}: {e}"));
+        // The words of the old planner (`fillet_tally`), one time for the levels.
+        let said: Vec<_> = path.notes.iter().filter(|n| n.starts_with("turn blends: ")).collect();
+        let head = "turn blends: 4 of 4 walked corner(s) rounded - up to ";
+        let rest = said.first().and_then(|n| n.strip_prefix(head)).and_then(|t| t.split(' ').next()).and_then(|x| x.parse::<f64>().ok());
+        let want = R_TOOL * (std::f64::consts::SQRT_2 - 1.0);
+        assert!(said.len() == 1 && rest.is_some_and(|r| (r - want).abs() < 0.005), "climb {climb}: {:?}", path.notes);
+        let far = dense(&path, -5.0).iter().map(|q| q.x.abs().max(q.y.abs())).fold(0.0_f64, f64::max);
+        assert!(far <= 20.0 - R_TOOL + 0.005, "climb {climb}: {far}");
+    }
+    // No blend asked, nothing said.
+    let plain = contour_v2(&params(), inside(&square_walls(), &passes)).expect("plain");
+    assert!(!plain.notes.iter().any(|n| n.starts_with("turn blends")), "{:?}", plain.notes);
+}
