@@ -93,24 +93,38 @@ fn stated(held: HolderShape, a: &Map<String, Value>) -> Result<HolderShape, Stri
     if let Some(c) = opt_str(a, "clamp")? {
         if c.trim().eq_ignore_ascii_case("drill_chuck") {
             if !matches!(s.clamp, ShapeClamp::DrillChuck { .. }) {
+                // As the holder form does: the switch keeps the gauge length the holder has,
+                // unless this call states another one.
+                let gauge = opt_num(a, "gauge_len")?.unwrap_or(s.gauge_len);
                 s = DRILL_CHUCK_SIZES[1].shape(s.taper);
+                s.gauge_len = gauge;
+                if let Ok(entry) = s.entry()
+                    && gauge < entry.min_gauge()
+                {
+                    return Err(format!(
+                        "a drill chuck needs a gauge length of at least {} mm; this holder would have {gauge} mm - state a longer gauge_len",
+                        entry.min_gauge()
+                    ));
+                }
             }
         } else {
             s.clamp = clamp_of(c.trim())?;
         }
     }
     let bore = opt_num(a, "bore")?;
+    // A null is not stated, as for every other number field.
+    let (lo, hi) = (opt_num(a, "min_shank")?, opt_num(a, "max_shank")?);
     if let ShapeClamp::DrillChuck { min_shank, max_shank } = &mut s.clamp {
-        if let Some(lo) = opt_num(a, "min_shank")? {
+        if let Some(lo) = lo {
             *min_shank = lo;
         }
-        if let Some(hi) = opt_num(a, "max_shank")? {
+        if let Some(hi) = hi {
             *max_shank = hi;
         }
         if bore.is_some_and(|b| b != 0.0) {
             return Err("a drill chuck takes min_shank and max_shank instead of bore".into());
         }
-    } else if a.contains_key("min_shank") || a.contains_key("max_shank") {
+    } else if lo.is_some() || hi.is_some() {
         return Err("min_shank and max_shank require drill_chuck".into());
     }
     s.bore = bore.unwrap_or(s.bore);
