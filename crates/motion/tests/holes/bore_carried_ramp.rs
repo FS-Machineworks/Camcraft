@@ -6,8 +6,8 @@
 //! stop the plunge height over the material's top there, never inside
 //! the core (verify's RapidInStock).
 //!
-//! Gate map (#2301): covers camcraft_motion::machining2d (contour_bore,
-//! descent_dive), camcraft_motion::verify.
+//! Gate map (#2301, #8444): covers camcraft_motion::machining2d (contour_bore,
+//! contour_step, contour_peck, descent_dive), camcraft_motion::verify.
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
@@ -117,4 +117,133 @@ fn the_later_bore_dives_start_over_the_plane_above() {
     let t = contour(&hole, &bore(Entry3D::Ramp, 2.0, links)).expect("bore contour");
     let starts: Vec<f64> = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).map(|m| m.from.z).collect();
     assert_eq!(starts, vec![5.0 + h, -2.0 + h, -4.0 + h], "plunge starts; notes {:?}", t.notes);
+}
+
+/// Worst axial bite (mm) on a 0.5 mm height grid initially at `stock_top`
+/// for every cutting move after the first level's rapid lift above `first_z`.
+fn max_lower_level_bite(t: &Toolpath, stock_top: f64, first_z: f64, tool_r: f64) -> (f64, usize, f64, MoveKind) {
+    let cell = 0.5;
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for m in &t.moves {
+        for q in [m.from, m.to] {
+            min_x = min_x.min(q.x);
+            min_y = min_y.min(q.y);
+            max_x = max_x.max(q.x);
+            max_y = max_y.max(q.y);
+        }
+    }
+    let pad = tool_r + 2.0;
+    let x0 = (min_x - pad).floor();
+    let y0 = (min_y - pad).floor();
+    let w = (((max_x + pad).ceil() - x0) / cell).ceil().max(1.0) as usize;
+    let h = (((max_y + pad).ceil() - y0) / cell).ceil().max(1.0) as usize;
+    let mut z_buf = vec![stock_top; w * h];
+    let r2 = tool_r * tool_r + 1e-12;
+    let mut saw_first = false;
+    let mut from_move = usize::MAX;
+    for (idx, m) in t.moves.iter().enumerate() {
+        if m.kind != MoveKind::Rapid && (m.to.z - first_z).abs() <= 1e-6 {
+            saw_first = true;
+        } else if saw_first && m.kind == MoveKind::Rapid && m.to.z > first_z + 1e-6 {
+            from_move = idx;
+            break;
+        }
+    }
+    let mut worst = (0.0_f64, 0_usize, stock_top, MoveKind::Feed);
+    for (idx, m) in t.moves.iter().enumerate() {
+        if m.kind == MoveKind::Rapid {
+            continue;
+        }
+        for (a, b) in m.segments3(0.01) {
+            let len = (b.x - a.x).hypot(b.y - a.y).hypot(b.z - a.z);
+            let steps = (len / (cell * 0.5)).ceil().max(1.0) as usize;
+            for s in 0..=steps {
+                let u = s as f64 / steps as f64;
+                let px = a.x + u * (b.x - a.x);
+                let py = a.y + u * (b.y - a.y);
+                let pz = a.z + u * (b.z - a.z);
+                let ix0 = (((px - tool_r - x0) / cell - 0.5).floor().max(0.0) as usize).min(w - 1);
+                let ix1 = (((px + tool_r - x0) / cell - 0.5).ceil().max(0.0) as usize).min(w - 1);
+                let iy0 = (((py - tool_r - y0) / cell - 0.5).floor().max(0.0) as usize).min(h - 1);
+                let iy1 = (((py + tool_r - y0) / cell - 0.5).ceil().max(0.0) as usize).min(h - 1);
+                let mut bite = 0.0_f64;
+                for iy in iy0..=iy1 {
+                    let cy = y0 + (iy as f64 + 0.5) * cell;
+                    for ix in ix0..=ix1 {
+                        let cx = x0 + (ix as f64 + 0.5) * cell;
+                        if (cx - px).powi(2) + (cy - py).powi(2) <= r2 {
+                            let ci = iy * w + ix;
+                            if pz < z_buf[ci] {
+                                bite = bite.max(z_buf[ci] - pz);
+                                z_buf[ci] = pz;
+                            }
+                        }
+                    }
+                }
+                if idx >= from_move && bite > worst.0 {
+                    worst = (bite, idx, pz, m.kind);
+                }
+            }
+        }
+    }
+    worst
+}
+
+/// #8444: on a 20 mm bore with `Lead::None` and `Plunge` level transition
+/// (after `Ramp`, `Helix`, or `Arc` on the first level), both with and
+/// without carried stock, no lower-level plunge or link feed removes more
+/// than one stepdown of material. Meanwhile `Entry3D::Plunge` still opens
+/// and reuses the bounded room (M8.2 A) within one stepdown per lower level.
+#[test]
+fn plunge_transition_on_bore_with_carried_stock_never_cuts_deeper_than_one_stepdown() {
+    let hole = round(10.0);
+    for (label, entry, lead) in [
+        ("Ramp+None", Entry3D::Ramp, Lead::None),
+        ("Helix+None", Entry3D::Helix, Lead::None),
+        ("Arc+ShortLinear", Entry3D::Arc, Lead::Linear { length: 0.1 }),
+        ("Plunge+None", Entry3D::Plunge, Lead::None),
+    ] {
+        for level in [Link::Clearance, Link::Retract] {
+            for (carried, stepdown) in [(0.0, 2.0), (5.0, 2.0), (9.0, 3.0)] {
+                let mut links = Links { level, transition: Some(Entry3D::Plunge), ..Links::PLANAR };
+                if carried > 0.0 {
+                    links.approach.material_top = Some(carried);
+                    links.approach.stock_top = Some(carried);
+                }
+                let mut p = bore(entry, stepdown, links);
+                p.lead = lead;
+                let t = contour(&hole, &p).expect("bore contour");
+                assert!(t.is_chained() && t.all_finite(), "{label} {level:?}: chained");
+                let w = check(&t, &hole, carried);
+                assert!(w.is_empty(), "{label} {level:?}: verify {w:?}");
+                let first_z = if carried > 0.0 { 0.0 } else { -stepdown };
+                let (bite, idx, pz, kind) = max_lower_level_bite(&t, carried, first_z, 3.0);
+                assert!(
+                    bite <= stepdown + 1e-3,
+                    "{label} {level:?} carried={carried} sd={stepdown}: move {idx} ({kind:?} to Z {pz:.3}) bit {bite:.3} mm (> {stepdown}); notes {:?}",
+                    t.notes
+                );
+                // After a ring-only first entry, lower plunges stay on the ring start (no cross-core link).
+                if entry != Entry3D::Plunge {
+                    let lower_plunges: Vec<_> = t
+                        .moves
+                        .iter()
+                        .filter(|m| m.kind == MoveKind::Plunge && m.to.z < first_z - 1e-6)
+                        .collect();
+                    assert!(!lower_plunges.is_empty(), "{label} {level:?}: expected lower plunges");
+                    for m in lower_plunges {
+                        let r = m.to.x.hypot(m.to.y);
+                        assert!(
+                            (r - 7.0).abs() <= 0.2,
+                            "{label} {level:?}: lower plunge landed at r={r:.3} ({:?}), off the ring",
+                            m.to
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

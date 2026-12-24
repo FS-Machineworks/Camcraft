@@ -22,7 +22,7 @@ use super::arc_cross::seg_crosses_prior;
 use super::arcs::{ARC_FIT_TOL, Seg};
 use super::contour_entry::{Engage, OpenedArc, bore_arc_entry, flatten, seg_dist};
 use super::contour_wall_ramp::zig_segs_onto;
-use super::descent::{Lvl, dive_link, feed_down, substituted_dive};
+use super::descent::{Lvl, dive_link, substituted_dive};
 use super::descent_dive::dive_point;
 use super::descent_pass_room::{along_pass, links_to};
 use super::slots::chord_clears;
@@ -44,6 +44,8 @@ pub(super) struct BoreStep {
     /// Did an earlier descent of the same arm open this column down to
     /// `prev_z` (#2004)? Else the core stands at the top of the cut there.
     pub opened: bool,
+    /// #3678 / #8444: uncut floor over a lower level's dive.
+    pub uncut: Option<f64>,
     /// #8267: ring level index for unopened `Arc` transition pre-stepping.
     pub rzi: usize,
 }
@@ -131,23 +133,10 @@ pub(super) fn bore_entry(
         return sub(b, "the plunge arm");
     }
     match arm {
-        Entry3D::Plunge => {
-            // The pass start off the wall, else the floor's room (M8.2's
-            // law the app's bore tests pin: the dive stands in the bounded
-            // room, never near the finished wall; its link to the start
-            // is proved at depth).
-            let at_e = disc_clears(center, e2, (p.tool_diameter * 0.05).max(0.01));
-            match if at_e { Some(e2) } else { dive_room(center, 0.0) } {
-                Some(d) => {
-                    if leg.x != d.x || leg.y != d.y {
-                        b.push(MoveKind::Rapid, Point3::new(d.x, d.y, tz), None);
-                    }
-                    feed_down(b, d, z, top_at(b, d), m, pf);
-                    dive_link(b, &lvl, d, e2, z, m)
-                }
-                None => sub(b, super::entry_warn::PLUNGE_NO_ROOM),
-            }
-        }
+        Entry3D::Plunge => match super::contour_step::bore_plunge(b, eng, s, &lvl, leg, mat_top, pf) {
+            Ok(link) => link,
+            Err(why) => sub(b, why),
+        },
         Entry3D::Ramp if a.ramp_zigs() => {
             // M11.3 B: zig-zag at the angle along the lead-in and the
             // ring - every point on a path the room law proved.
