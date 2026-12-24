@@ -43,7 +43,7 @@ fn found_row(state: &State, level: Level, word: Word, name: String, e: &Entity, 
         1 => Some("1 more cause".to_owned()),
         n => Some(format!("{n} more causes")),
     };
-    let notes = model::operation_meta_of(&state.world, e).needs_review;
+    let notes = camcraft_app::commands::turn_places::review_notes(&state.world, e); // main: the note of a turned folder too
     let review = (!notes.is_empty()).then(|| "review notes hold the post too".to_owned());
     let facts = first.on_moves().into_iter().chain(remedy).chain(more).chain(review).collect::<Vec<_>>().join(" \u{b7} ");
     let title = format!("{name}: {sentence}.");
@@ -110,7 +110,7 @@ fn state_row(state: &State, name: &str, e: &Entity) -> Option<IssueRow> {
         // Review notes alone: the page has them, with "Mark reviewed".
         Word::PostRefused => {
             let line = st.refusal_line().unwrap_or_default();
-            let notes = model::operation_meta_of(w, e).needs_review;
+            let notes = camcraft_app::commands::turn_places::review_notes(w, e); // main: the note of a turned folder too
             let title = notes.first().map_or_else(|| format!("{name}: {line}."), |n| format!("{name}: {}.", plain(&name, n)));
             let lines: String = notes.iter().map(|n| format!("\n{n}")).collect();
             let say = Say::state(st.word, title, "read it, then mark it reviewed on its page".to_owned());
