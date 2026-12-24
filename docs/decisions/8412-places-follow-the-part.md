@@ -12,7 +12,8 @@
 | Axial window of a Rotary Guided | A turn or a move is refused until the user clears it: its two stations count along the axis from the work offset, so the operation would cut another stretch of the part |
 | Stated axis of a Rotary Contour, Parallel, Offset, Flow or Guided | Stays: it is the rotary line of the machine, not a place on the part. A part that does not lie on it is refused at generation |
 | Each place on a DXF profile | Stays at its place on the profile. The profile lies on the stock and does not turn with the part. So the place stands still where the stock does, and it moves where a turn or a move of the part puts the stock at another place. When the stock would have no flat top face, the turn is refused until the user clears the place |
-| A fixed height, and the direction of a pattern | Stay as given. They are numbers of the setup (a height above its work offset, an angle from its X axis), not a point that was picked on the part. A height that reads a face, the part or the stock is resolved again at generation. The direction of a pattern does not turn with the part, because it can be the pitch of whole parts on the table. So a pattern of holes on one part must be set again after a turn |
+| A fixed height | Stays as given. It is a number of the setup (a height above its work offset), not a point that was picked on the part. A height that reads a face, the part or the stock is resolved again at generation |
+| The direction of a pattern folder | Stays, because it can be the pitch of whole parts on the table. Copy 1 goes with the part, and the simulation judges copy 1 only, so no check finds a copy that misses its hole. So a change with a turn puts a review note on each member of a folder that can make more than one copy, also when the folder or a copy is switched off. The note holds the post until the user states a new direction, or marks each member as reviewed. A move with no turn asks nothing |
 
 **One frame for each operation.** `Frame::of` names the frame in which the places are stated: the document (a tilted plane), the face of the stock (a DXF profile), or the setup (all others). The turn, the move of the part, the move to another setup, the paste and the load read it there. `frame_table_tests.rs` has each kind of stored place against each of these five actions. `carry_points` lists each kind of operation with no wildcard, so a new kind does not compile until it says if it stores a place.
 
@@ -23,9 +24,10 @@
 **Dropped.**
 - To detect all the holes again after a turn: it also drills the holes that the user left out.
 - To ask for a review only where an old place misses the holes: it is silent on a symmetric part.
+- To turn the direction of a pattern with the part: it is wrong for whole parts on the table, and silent.
 - A new file version: the key does not change what an older version cuts, and a version step locks that version out.
 
-**Not covered.** A project where an older version moved the model itself (`MoveModel`), with no alignment in the setup: the file has no sign of it.
+**Not covered.** A project where an older version moved the model itself (`MoveModel`), with no alignment in the setup: the file has no sign of it. A pattern folder that an older version turned, with a member that stores no place: the file has no sign of that turn. A move of a DXF profile itself (`MoveSketch`) leaves its start and action points at their numbers, as on `main`.
 
 **Source.** The core (`commands/turn_places.rs` and `turn_places/`) and most of its tests are the work of `qsmits`, from the branch that the issue names. This change adapts it to `main` and adds the action points, the key for older projects and the paste.
 
