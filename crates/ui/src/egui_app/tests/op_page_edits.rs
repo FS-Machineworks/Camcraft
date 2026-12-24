@@ -245,3 +245,19 @@ fn the_geometry_group_holds_the_picks_with_no_second_header() {
     assert!(!texts.iter().any(|t| t == "SELECTION"), "no second group header: {texts:?}");
     assert!(!says(&h, "Esc closes this page"), "nothing pending: no line");
 }
+
+/// A window of the key-owner list (#8476) is open over the page: Esc is the
+/// window's, and the edits of the page behind it stay.
+#[test]
+fn esc_with_a_holder_window_open_does_not_drop_the_edits_behind_it() {
+    for (title, open) in crate::egui_app::suites::key_owner_tests::OPENERS.iter() {
+        let mut h = passes();
+        type_and_enter(&mut h, "0.7");
+        esc(&mut h); // the field gives the keys back
+        assert_eq!(draft(&h), 0.7, "{title}: the edit is on the page");
+        open(&mut h.state_mut().state);
+        h.run_steps(3);
+        esc(&mut h);
+        assert_eq!(draft(&h), 0.7, "{title}: Esc over the window kept the edit of the page");
+    }
+}

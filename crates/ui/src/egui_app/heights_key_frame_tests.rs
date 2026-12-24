@@ -232,3 +232,65 @@ fn the_shown_z_is_the_posted_z_and_the_stored_heights_stay() {
     assert!((world_low - 17.0).abs() < 1e-9, "world Z in the path: {world_low}");
     assert_eq!(post(&state), text, "reading the heights changes no posted byte");
 }
+
+/// The number that is typed in a height field is the Z that the program
+/// posts (4m: measured on the posted words, not on the line of the page that
+/// shares the conversion). The work zero is placed at several heights and the
+/// part lies turned about X in a second setup; where the page claims no
+/// program Z (a turned or flipped zero) it types world Z and says so.
+#[test]
+fn a_typed_program_z_is_the_posted_z_with_a_moved_work_zero_and_a_turned_setup() {
+    use crate::egui_app::heights_row::{field_shift, shifted_field};
+    let mut measured = Vec::new();
+    for (turn, zero) in [(0.0, 22.0), (0.0, 12.5), (0.0, -3.3), (180.0, 22.0), (30.0, 22.0), (90.0, 22.0)] {
+        let case = format!("turn {turn}, work zero {zero}");
+        let mut state = block(None);
+        let c = camcraft_app::commands::CreateSetup::new(&state.world, None, None).expect("a setup");
+        state.history.execute(&state.world, c);
+        let setup = camcraft_app::setup::setups(&state.world).into_iter().map(|s| s.0).last().expect("a setup");
+        run(&mut state, CommandKind::ActivateSetup(Some(setup.clone())));
+        if turn != 0.0 {
+            run(&mut state, CommandKind::AlignPart { setup: setup.clone(), angles: [turn, 0.0, 0.0], pivot: Default::default() });
+        }
+        run(&mut state, CommandKind::SetWcs { pos: [0.0, 0.0, zero], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+        let to_setup = camcraft_app::commands::SetOperationSetup::new(&state.world, "C1", Some(setup.as_str())).expect("the setup of C1");
+        state.history.execute(&state.world, to_setup);
+        let shift = field_shift(&state.world, Some(&setup), None, &Height::fixed(0.0));
+        let claimed = crate::egui_app::heights_row::program_z(&state.world, Some(&setup), 0.0).is_some();
+        let stored = |program_z: f64| {
+            let mut z = 0.0;
+            shifted_field(&mut z, shift, |v| *v = program_z);
+            Height::fixed(z)
+        };
+        let mut params = contour();
+        if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, .. } = &mut params {
+            (*clearance_z, *retract_z, *top_z, *bottom_z) = (stored(25.0), stored(20.0), stored(0.0), stored(-5.0));
+        }
+        run(&mut state, CommandKind::EditOperationParams { name: "C1".into(), params });
+        let Ok(generate) = camcraft_app::commands::GenerateOperation::new(&state.world, "C1") else {
+            assert!(!claimed || turn == 0.0, "{case}: a claimed program Z is refused by the generator");
+            measured.push(format!("{case}: generator refuses"));
+            continue;
+        };
+        state.history.execute(&state.world, generate);
+        let posted = match camcraft_app::posting::post_setup_unwritten(&state.world) {
+            Ok(posted) => posted,
+            Err(why) => {
+                assert!(!claimed || turn == 0.0, "{case}: the post refuses a claimed program Z: {why}");
+                measured.push(format!("{case}: post refuses"));
+                continue;
+            }
+        };
+        let zs = posted_z(&posted.program);
+        let low = zs.iter().copied().fold(f64::INFINITY, f64::min);
+        if claimed {
+            assert!((low + 5.0).abs() < 1e-9, "{case}: the program cuts to the typed Z: {zs:?}");
+            assert!(zs.iter().any(|z| (z - 25.0).abs() < 1e-9), "{case}: and travels at the typed Clearance: {zs:?}");
+        } else {
+            assert_eq!(shift, 0.0, "{case}: no program Z is claimed, so the field types world Z");
+        }
+        measured.push(format!("{case}: claimed {claimed}, low {low}"));
+    }
+    assert!(measured.iter().filter(|m| m.contains("low")).count() >= 3, "too few cases were measured: {measured:#?}");
+    println!("{measured:#?}");
+}

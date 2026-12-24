@@ -49,6 +49,10 @@ pub struct EditOperationPage {
     name: String,
     prev: Operation,
     next: Operation,
+    /// The turn-review note of the hole places, as the edit door of the
+    /// parameters keeps it (#8412): re-picked places clear it, undo brings it
+    /// back.
+    review: crate::commands::turn_places::Review,
 }
 
 /// One door of the edit.
@@ -80,7 +84,8 @@ impl EditOperationPage {
             }
             other => other?,
         };
-        Ok(Self { name: name.to_owned(), prev, next })
+        let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next);
+        Ok(Self { name: name.to_owned(), prev, next, review })
     }
 
     fn run(world: &World, name: &str, edit: &PageEdit, order: &[Part]) -> Result<Operation, CommandError> {
@@ -125,12 +130,14 @@ impl Command for EditOperationPage {
     fn apply(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.next.clone());
+            self.review.write(world, &entity, true);
         }
     }
 
     fn invert(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.prev.clone());
+            self.review.write(world, &entity, false);
         }
     }
 }

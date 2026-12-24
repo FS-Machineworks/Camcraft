@@ -223,3 +223,24 @@ fn an_inch_document_types_the_program_z_in_inches() {
     h.run_steps(3);
     assert!((stored(h.state())[2].offset - (25.4 - 38.1)).abs() < 1e-9, "{:?}", stored(h.state())[2]);
 }
+
+/// In inches, with a work zero that is no round number of inches, a click in
+/// the field and out again (Tab, Enter, Escape) keeps every bit of the stored
+/// height, as in millimetres.
+#[test]
+fn an_inch_document_keeps_every_bit_after_a_click_in_and_out() {
+    for zero in [25.4, 32.1, -17.3, 0.1 + 0.2, 1.0 / 3.0] {
+        let mut state = page(zero);
+        camcraft_app::units::set(&state.world, camcraft_app::units::Unit::Inches);
+        state.sync_ops_ui();
+        let mut h = heights_tab(state);
+        h.run();
+        let before = stored(h.state()).map(|z| z.offset.to_bits());
+        for leave in [Leave::Tab, Leave::Enter, Leave::Escape] {
+            for field in 0..3 {
+                click_in_and_out(&mut h, "Value", field, leave, "");
+            }
+        }
+        assert_eq!(stored(h.state()).map(|z| z.offset.to_bits()), before, "work zero {zero}");
+    }
+}

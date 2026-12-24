@@ -177,3 +177,61 @@ fn simulate_after_an_apply_waits_for_the_new_path() {
     state.drain_actions();
     assert!(current(&state, "Rough") && state.sim.is_some(), "{}", *state.status);
 }
+
+/// Each command that reads the document or leaves it waits for the page's
+/// edits, and one that may run beside an open draft does not (the table of
+/// `needs_the_page`, one row each; 4h).
+#[test]
+fn the_commands_that_read_the_document_wait_for_the_page_and_the_others_do_not() {
+    use crate::op_draft::needs_the_page;
+    use std::path::PathBuf;
+    let path = || PathBuf::from("x");
+    let waits: Vec<(CommandKind, &str)> = vec![
+        (CommandKind::SaveProjectDialog, "not saved"),
+        (CommandKind::SaveProjectAsDialog, "not saved"),
+        (CommandKind::SaveProjectFile(path()), "not saved"),
+        (CommandKind::ResolveUnsaved(crate::unsaved::UnsavedChoice::Save), "not saved"),
+        (CommandKind::PostProgramDialog, "not posted"),
+        (CommandKind::PostProgramFile(path()), "not posted"),
+        (CommandKind::PostProgramFolder(path()), "not posted"),
+        (CommandKind::ExportAgieInspection("A".into()), "not exported"),
+        (CommandKind::SetupSheetDialog, "not exported"),
+        (CommandKind::SetupSheetFile(path()), "not exported"),
+        (CommandKind::ToolListExportDialog(None), "not exported"),
+        (CommandKind::ToolListExportFile { setup: None, path: path() }, "not exported"),
+        (CommandKind::SheetReportExport { setup: None, path: None }, "not exported"),
+        (CommandKind::ExportStockDialog, "not exported"),
+        (CommandKind::ExportStockFile(path()), "not exported"),
+        (CommandKind::GenerateOperation("Rough".into()), "not generated"),
+        (CommandKind::GenerateOperationDraft("Rough".into()), "not generated"),
+        (CommandKind::RegenerateAll, "not regenerated"),
+        (CommandKind::RegenerateProgram, "not regenerated"),
+        (CommandKind::NewDocument, "the document stays open"),
+        (CommandKind::OpenProjectDialog, "the document stays open"),
+        (CommandKind::OpenProjectFile(path()), "the document stays open"),
+        (CommandKind::OpenProjectReadOnly(path()), "the document stays open"),
+        (CommandKind::OpenRecent(camcraft_app::recent::RecentKind::Project, path()), "the document stays open"),
+        (CommandKind::Quit, "the document stays open"),
+        (CommandKind::ChangeOperationKind { name: "Rough".into(), kind: 0 }, "the kind is not changed"),
+    ];
+    for (command, words) in &waits {
+        assert_eq!(needs_the_page(command, "Rough"), Some(*words), "{command:?}");
+    }
+    let state = State::new();
+    let id = state.document_id();
+    for command in [CommandKind::ActivateDocument(id), CommandKind::CloseDocument(id)] {
+        assert_eq!(needs_the_page(&command, "Rough"), Some("the document stays open"), "{command:?}");
+    }
+    // Another operation's generate, another operation's kind and the others
+    // run beside the draft.
+    for command in [
+        CommandKind::GenerateOperation("Finish".into()),
+        CommandKind::ChangeOperationKind { name: "Finish".into(), kind: 0 },
+        CommandKind::Undo,
+        CommandKind::Redo,
+        CommandKind::FrameAll,
+        CommandKind::Select(None),
+    ] {
+        assert_eq!(needs_the_page(&command, "Rough"), None, "{command:?}");
+    }
+}
