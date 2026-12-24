@@ -59,9 +59,9 @@ motion planner.
 **Merge with the stamp of #8181.** V2 now plans a pocket that leaves stock, so
 its v1 path reads Stale under V2, as for each pocket that V2 plans. The setups
 that rough with the old planner beside a V2 Contour (`planner_compare`,
-`planner_compare::outside`, `mcp_planner`, `v2_mark`) now rough conventional, which V2 refuses (#7795), so
-that their v1 path stays current. Pinned by
-`a_v1_roughing_that_v2_refuses_stays_current_under_v2`. A roughing
-that V2 refuses for its outline only (islands, #7791) reads Stale too: the
-stamp reads the settings, not the outline. It is held at the post, and it is
-generated again with DEBUGGING V2 PATHS off, or with conventional milling.
+`planner_compare::outside`, `mcp_planner`, `v2_mark`) now rough conventional,
+which V2 refuses (#7795), so that their v1 path stays current. Pinned by
+`a_v1_roughing_that_v2_refuses_stays_current_under_v2`. A roughing that V2
+refuses for its outline only (islands, #7791) reads Stale too: the stamp reads
+the settings, not the outline. It is held at the post, and it is generated
+again with DEBUGGING V2 PATHS off, or with conventional milling.
