@@ -19,7 +19,7 @@ use camcraft_app::{model, setup, stock_fit, stock_proposal};
 
 use crate::state::{CommandKind, ErrorScope, State, StockEdit};
 
-use super::fields::{combo, combo_owned, num};
+use super::fields::{combo, combo_owned, num, numeric};
 use super::layout::{Look, Seg, choice_line, grid_row, group, group_open, kit_segments, prop_grid};
 
 /// The two ways to size a box or a cylinder, in the order of the choice.
@@ -44,6 +44,8 @@ pub(super) fn stock_page(ui: &mut Ui, state: &mut State) {
 pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
     let u = state.units();
     let active = setup::active(&state.world);
+    // Drop an answer of an earlier field: only the fields of this page count.
+    numeric::take_text_commit(ui);
     if stock_proposal::of_setup(&state.world, active.as_deref()) {
         ui.add(egui::Label::new(PROPOSED).wrap());
         // The one thing the page asks for: its primary button.
@@ -128,6 +130,7 @@ fn shape_row(ui: &mut Ui, state: &mut State) {
         state.stock_ui.edit = Some(edit_of(state));
     } else if let Some(source) = sources(state).pop() {
         state.stock_ui.source = source;
+        take_the_models_place(&mut state.stock_ui);
         state.stock_ui.edit = Some(StockEdit::Pose);
     }
 }
@@ -138,6 +141,7 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
         return source_rows(ui, state);
     }
     let around = has_part(state);
+    let proposed = stock_proposal::of_setup(&state.world, setup::active(&state.world).as_deref());
     let mut mode = usize::from(state.stock_ui.fixed || !around);
     let lathe = camcraft_app::part_in_spindle::work_kind(&state.world, setup::active(&state.world).as_deref()) == camcraft_app::machine::Kind::Lathe;
     prop_grid(ui, "stock_size_grid", |ui| {
@@ -160,14 +164,24 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
         for (label, v) in &mut fields {
             grid_row(ui, *label, |ui| num(ui, u, v));
         }
-        let edited = fields.iter().zip(was).any(|((_, v), was)| v.to_bits() != was);
+        let changed: Vec<bool> = fields.iter().zip(was).map(|((_, v), was)| v.to_bits() != was).collect();
+        let edited = changed.iter().any(|c| *c);
+        // The first field of a box around the model is the one for all four
+        // sides; only an edit of it spreads over them.
+        let sides_edited = changed.first().copied().unwrap_or(false);
         drop(fields);
+        // A number typed and entered is the user's word, also when it is the
+        // number that stood there: it states a proposal, and it makes the
+        // stock of a page that has none.
+        let typed = numeric::take_text_commit(ui);
         if edited {
-            if mode == 0 && s.shape == 0 && !s.fit_per_side {
+            if mode == 0 && s.shape == 0 && !s.fit_per_side && sides_edited {
                 let side = s.fit_sides[0];
                 s.fit_sides[..4].fill(side);
             }
             s.edit = Some(if mode == 0 { StockEdit::Fit } else { StockEdit::Pose });
+        } else if typed && s.edit.is_none() {
+            s.edit = Some(if proposed { StockEdit::Confirm } else if mode == 0 { StockEdit::Fit } else { StockEdit::Pose });
         }
     });
     if lathe && mode == 0 && state.stock_ui.shape == 1 && state.stock_ui.fit_clamp > 0.0 {
@@ -185,6 +199,18 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
         ui.checkbox(&mut state.stock_ui.fit_per_side, "Each side on its own")
             .on_hover_text("A room of its own on each side of the box"); // #198
     }
+}
+
+/// A stock made from a model stands where that model stands: the place and
+/// the turn of the draft go to the identity, which `SetStock` reads as "take
+/// the model's own place". The box that stood there before (a proposal) must
+/// not carry its place over to the model.
+fn take_the_models_place(s: &mut crate::state::StockUi) {
+    s.x = 0.0;
+    s.y = 0.0;
+    s.z = 0.0;
+    s.axis = camcraft_app::geometry::stock_axis::StockAxis::Z;
+    s.angles_deg = [0.0; 3];
 }
 
 /// The parts that can be the stock, as the op Source picker: no fixture.
@@ -212,6 +238,7 @@ fn source_rows(ui: &mut Ui, state: &mut State) {
             {
                 state.stock_ui.source = shown.clone();
                 if idx != before {
+                    take_the_models_place(&mut state.stock_ui);
                     state.stock_ui.edit = Some(StockEdit::Pose);
                 }
             }
@@ -235,15 +262,20 @@ fn size_line(state: &State, u: Unit) -> Option<String> {
 fn position_fields(ui: &mut Ui, state: &mut State, u: Unit) {
     // Around the model the place follows from the parts; the turn does not.
     let edit = edit_of(state);
+    numeric::take_text_commit(ui);
     if edit == StockEdit::Pose {
+        let proposed = stock_proposal::of_setup(&state.world, setup::active(&state.world).as_deref());
         prop_grid(ui, "stock_position_grid", |ui| {
             let s = &mut state.stock_ui;
             let was = [s.x, s.y, s.z].map(f64::to_bits);
             for (label, v) in [("X center", &mut s.x), ("Y center", &mut s.y), ("Z bottom", &mut s.z)] {
                 grid_row(ui, label, |ui| num(ui, u, v));
             }
+            let typed = numeric::take_text_commit(ui);
             if [s.x, s.y, s.z].map(f64::to_bits) != was {
                 s.edit = Some(StockEdit::Pose);
+            } else if typed && s.edit.is_none() {
+                s.edit = Some(if proposed { StockEdit::Confirm } else { StockEdit::Pose });
             }
         });
     }

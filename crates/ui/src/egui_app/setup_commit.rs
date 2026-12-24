@@ -16,7 +16,7 @@ use camcraft_app::geometry::Point3;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_fit::{self, FitKind};
-use camcraft_app::{model, setup, stock_proposal};
+use camcraft_app::{model, setup};
 
 use crate::state::{CommandKind, ErrorScope, State, StockEdit};
 
@@ -49,6 +49,12 @@ fn stock(state: &mut State, edit: StockEdit) {
         Err(why) => {
             state.refuse(ErrorScope::Setup, why);
             state.drop_setup_drafts();
+            // A first stock that was refused leaves nothing behind to mirror:
+            // the numbers of the draft go too, or the next valid field would
+            // still carry the refused one.
+            if setup::stock_entity(&state.world, setup::active(&state.world).as_deref()).is_none() {
+                state.stock_ui.reset_stock();
+            }
         }
     }
 }
@@ -81,5 +87,4 @@ fn is_placed(state: &State, (shape, pos, rot): &Pose) -> bool {
     model::stock_def_of(&state.world, &e).as_ref() == Some(shape)
         && [at.pos.x, at.pos.y, at.pos.z] == *pos
         && 1.0 - dot.abs() <= 1e-12
-        && !stock_proposal::is_proposed(&state.world, &e)
 }

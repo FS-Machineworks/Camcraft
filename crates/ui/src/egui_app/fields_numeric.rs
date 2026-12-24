@@ -52,6 +52,19 @@ pub(in crate::egui_app) fn editing(ui: &Ui) -> bool {
         .is_some_and(|id| ui.memory(|m| m.has_focus(id)))
 }
 
+/// The key of the flag that says: a text edit ended in a valid number during
+/// this frame, even when the number is the one that was there.
+fn text_commit_key() -> Id {
+    Id::new("numeric_text_committed")
+}
+
+/// Did a number field end a valid text edit since the last call? A page that
+/// treats "typed the same number" as its user's word (a proposed stock) asks
+/// this after its fields, and before them to drop an older answer.
+pub(in crate::egui_app) fn take_text_commit(ui: &Ui) -> bool {
+    ui.data_mut(|d| d.remove_temp::<bool>(text_commit_key()).unwrap_or(false))
+}
+
 /// A rejected text edit still needs a correction before the form can submit.
 pub(super) fn refused(ui: &Ui, id: Id) -> bool {
     ui.data(|d| d.get_temp::<bool>(id.with("numeric_refusal"))).unwrap_or(false)
@@ -112,9 +125,13 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
             commit = false;
         } else if pending.is_some() || typed.is_some() {
             // The end of a text edit: its last text decides.
+            let was_typed = typed.is_some();
             let invalid = typed.is_some_and(|t| solidcraft_ui_kit::parse_number(&t).is_none());
             commit &= !invalid;
             ui.data_mut(|d| d.insert_temp(refusal, invalid));
+            if !invalid && was_typed {
+                ui.data_mut(|d| d.insert_temp(text_commit_key(), true));
+            }
         } else if commit {
             // A drag or an AccessKit value also supplies a new number.
             ui.data_mut(|d| d.remove::<bool>(refusal));
