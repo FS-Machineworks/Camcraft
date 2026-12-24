@@ -30,6 +30,10 @@ fn the_words_come_after_half_a_second_and_go_by_themselves() {
     h.state_mut().state.frame_cache.hold_picks = true;
     h.run_steps(2);
     assert!(h.state().state.frame_cache.preparing_since.is_some(), "the wait has begun");
+    // A wait that has only begun, on a slow machine too: it starts in an hour.
+    h.state_mut().state.frame_cache.preparing_since = camcraft_app::clock::Instant::now().checked_add(std::time::Duration::from_secs(3600));
+    h.run_steps(2);
+    assert!(!says(&h), "a short wait says nothing");
     waited(&mut h, PREPARING_AFTER);
     h.run_steps(2);
     assert!(says(&h), "a long wait is said");
