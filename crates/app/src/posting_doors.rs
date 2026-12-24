@@ -10,9 +10,9 @@
 
 use flecs_ecs::prelude::World;
 
-use super::{member, program_mounts};
+use super::{member, posted_machine_for, program_mounts};
 use crate::posting::{
-    GateProblemKind as K, GateReport, agie, per_op, prepare_streams, preview, program, program_info, program_ops, script_of, serves, setup_change, verification_report,
+    GateProblemKind as K, GateReport, agie, per_op, prepare_streams, preview, program, program_info, program_options_for_script, program_ops, script_of, serves, setup_change, verification_report,
     wcs_slot,
 };
 
@@ -75,8 +75,13 @@ fn problems(world: &World) -> Vec<(K, String)> {
             Ok(why) => out.extend(why.map(|w| (K::PostServes, w))),
             Err(why) => out.push((K::ProgramPlan, why)),
         }
+        // A stored option that the script no longer declares, and the default
+        // machine file of a mount that names no machine.
+        let setup = m.setups.first().map(String::as_str);
+        let options = program_options_for_script(world, &cps, Some(&m.post), setup, None).map(drop);
+        out.extend([options, posted_machine_for(&m.machine).map(drop)].into_iter().filter_map(Result::err).map(|w| (K::ProgramPlan, w)));
         // Over several files a post does not read the option (`post_each`).
-        let indexed = one && preview::indexes(world, &cps, &m.post, m.setups.first().map(String::as_str), None);
+        let indexed = one && preview::indexes(world, &cps, &m.post, setup, None);
         out.extend(wcs_slot::shared_word_problems_in(world, Some(&m.setups), indexed).into_iter().map(|w| (K::SharedOffsetWord, w)));
     }
     out

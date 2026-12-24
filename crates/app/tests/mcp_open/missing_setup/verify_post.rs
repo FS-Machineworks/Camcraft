@@ -133,6 +133,33 @@ fn verify_names_a_post_script_that_cannot_be_read() {
     both_refuse(&mut c, &dir, "program_plan", "own.cps: ");
 }
 
+/// A stored option of the user's post, and the file on the disk no longer
+/// declares it. In one file, and in one file for each setup.
+#[test]
+fn verify_names_a_stored_option_that_the_post_no_longer_declares() {
+    for between in ["pause", "file-per-setup"] {
+        let dir = tmp_dir("verify-post-option");
+        let mut c = if between == "pause" { job(&dir) } else { two_setups(&dir) };
+        let cps = dir.join("own.cps");
+        let declares = |key: &str| {
+            let grbl = camcraft_app::posting::builtin_post_text("Grbl 1.1").expect("the post");
+            std::fs::write(&cps, format!("{grbl}\ndeclaredOptions = {{ {key}: {{ type: \"number\", default: 1 }} }};\n")).expect("own.cps");
+        };
+        declares("probeKey");
+        c.ok("select_post", json!({ "post": cps }));
+        c.ok("set_post_options", json!({ "between_setups": between, "script_options": { "probeKey": 2 } }));
+        c.ok("generate", json!({}));
+        both_write(&mut c, &dir, between);
+        for file in std::fs::read_dir(&dir).expect("the folder").flatten().map(|f| f.path()) {
+            if file.extension().is_some_and(|e| e == "nc") {
+                std::fs::remove_file(file).expect("remove the program");
+            }
+        }
+        declares("otherKey");
+        both_refuse(&mut c, &dir, "program_plan", "unknown post option 'probeKey'");
+    }
+}
+
 /// The native Agie job holds one mount. A second setup has a different post.
 #[test]
 fn verify_names_an_agie_job_of_two_mounts() {

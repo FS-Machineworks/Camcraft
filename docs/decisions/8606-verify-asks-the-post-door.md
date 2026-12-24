@@ -17,7 +17,8 @@ for a program that the document's own post then refused.
   a rule.
 - As `program_plan` come: a post script that cannot be read, a by-part pattern
   folder in one file for each operation, a program number of a split post past
-  O9999, and the rules of an Agie Wire EDM job
+  O9999, a stored post option that the script does not accept, a default
+  machine file that does not read, and the rules of an Agie Wire EDM job
   (one mount, One program, the machine, a millimetre document, the group).
 
 **Dropped.**
