@@ -88,7 +88,8 @@ pub(super) fn wall_edges(selection: &Selection) -> Vec<(Point2, Point2)> {
 }
 
 /// The least distance (mm) of the `parts` to the `edges`: exact for lines
-/// and for arcs.
+/// and for the arcs of the fit (the measure that the emitted one is held to).
+#[cfg(test)]
 pub(super) fn nearest(parts: &[FitPart], edges: &[(Point2, Point2)]) -> f64 {
     let part = |f: &FitPart| {
         let to = |&(c, d): &(Point2, Point2)| match f.arc() {
@@ -144,6 +145,7 @@ struct Circ {
 
 impl Circ {
     /// The arc of the fit itself.
+    #[cfg(test)]
     fn of(a: &FitArc) -> Self {
         Circ { o: a.centre(), r: a.radius(), a0: a.start_angle(), sw: a.sweep(), from: a.from(), to: a.to() }
     }
@@ -308,6 +310,9 @@ mod tests {
             // At a crossing the samples miss 0 by up to half their spacing.
             let slack = if exact == 0.0 { 2e-4 } else { 1e-6 };
             assert!(exact <= s + 1e-12 && s - exact < slack, "case {k}: exact {exact}, sampled {s}");
+            // As emitted (the centre on the lattice) the arc moves by under 1e-6.
+            let emitted = nearest_emitted(parts, walls);
+            assert!((emitted - exact).abs() < 2e-6, "case {k}: emitted {emitted}, exact {exact}");
         }
         assert!(nearest(&cases[2].0, &cases[2].1) == 0.0, "a crossing is 0");
         assert!((nearest(&cases[1].0, &cases[1].1) - 2.0).abs() < 1e-9, "the normal case");
