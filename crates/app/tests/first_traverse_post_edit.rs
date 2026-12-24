@@ -139,8 +139,10 @@ fn a_time_preserving_post_edit_moves_the_hold_key() {
     let before = camcraft_app::operation::hold_inputs(&world, &e);
     let prev = std::fs::metadata(&copy).and_then(|m| m.modified()).expect("the old modified time");
     edit_one_comment_character(&copy);
-    // Put the modified time back: the change keeps the time.
-    let file = std::fs::File::open(&copy).expect("open the copy for its times");
+    // Put the modified time back: the change keeps the time. The handle
+    // opens for writing: setting the times needs write access to the file's
+    // attributes on Windows (a read handle is refused there).
+    let file = std::fs::OpenOptions::new().write(true).open(&copy).expect("open the copy for its times");
     file.set_times(std::fs::FileTimes::new().set_modified(prev)).expect("restore the modified time");
     let after = camcraft_app::operation::hold_inputs(&world, &e);
 

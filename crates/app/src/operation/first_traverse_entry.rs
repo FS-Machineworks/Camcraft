@@ -91,6 +91,31 @@ fn with_script(world: &World, setup: Option<&str>, script: Option<&str>, read: i
     }
 }
 
+/// #8490: the SHA-256 digest of the text of the script that writes the
+/// program, when the setup mounts a file post. The first-traverse cache and
+/// the hold key carry this digest: the trust that a shipped post starts at
+/// the top of the axis ([`shipped`]) reads the script text, and an edit
+/// outside the app can keep the file's modified time, so no time or
+/// revision is a sound key. A builtin post is interned once per process and
+/// reads `None`; a file post whose script does not read digests to a fixed
+/// marker, so its key moves when the file goes away or breaks.
+pub(super) fn mounted_script_digest(world: &World, setup: Option<&str>) -> Option<[u8; 32]> {
+    let post = crate::setup_mount::post_of(world, setup);
+    if !matches!(post, crate::schema::PostRef::File(_)) {
+        return None;
+    }
+    match crate::posting::script_of(&post) {
+        Ok((_, text)) => Some(sha256(text.as_bytes())),
+        Err(_) => Some(UNREADABLE_SCRIPT),
+    }
+}
+
+/// #8490: the fixed digest of the marker text for a mounted file post whose
+/// script does not read. It keeps the cache key defined and moving with the
+/// file's state.
+#[allow(long_running_const_eval)]
+const UNREADABLE_SCRIPT: [u8; 32] = sha256(b"camcraft 8490: the mounted post script is not readable");
+
 /// Whether `text` matches, to the byte, the compile-time SHA-256 digest of a
 /// shipped post that declares `traverseAtAxisTop = true` (`#6078`). Judging
 /// against the build-time digest rather than `posting::builtin_post_text`
