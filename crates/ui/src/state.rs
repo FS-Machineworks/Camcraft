@@ -33,7 +33,7 @@ use camcraft_app::operation::{
 };
 use camcraft_app::schema::{ColorVision, Location, Operation as OperationDef, PostRef, ThemeRef};
 use camcraft_app::sketch_recipe::SketchRecipe;
-use camcraft_app::geometry::stock_axis::{StockAxis, stock_axis_of};
+use camcraft_app::geometry::stock_axis::{StockAxis, stock_axis_of, stock_axis_rot};
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_fit::FitKind as StockFitKind;
 use camcraft_app::tools::{Tool, ToolKind, catalog};
