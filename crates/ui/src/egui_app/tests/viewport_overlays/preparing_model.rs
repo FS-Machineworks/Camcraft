@@ -41,6 +41,22 @@ fn the_words_come_after_half_a_second_and_go_by_themselves() {
     assert!(!says(&h), "the words go when the model is ready");
 }
 
+/// The light of a face that the pointer was on goes when a model is prepared:
+/// it can be of the old mesh.
+#[test]
+fn the_old_light_goes_while_a_model_is_prepared() {
+    let mut h = shell_harness();
+    h.run_steps(3);
+    for hold in [false, true] {
+        let ctx = h.ctx.clone();
+        let st = &mut h.state_mut().state;
+        st.hover = Some(crate::state::HoverHit { entity: "Block".into(), facet: 0, feature: None });
+        st.frame_cache.hold_picks = hold;
+        assert_eq!(crate::egui_app::world_verts::hover_ready(&ctx, st), !hold);
+        assert_eq!(st.hover.is_some(), !hold, "hold {hold}");
+    }
+}
+
 /// The real worker, for a model of 12,288 triangles: the hover waits for it,
 /// then the wait is over. A cube has no wait at all.
 #[test]
