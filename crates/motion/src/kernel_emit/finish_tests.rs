@@ -247,3 +247,20 @@ fn a_line_part_off_its_proved_points_is_refused_by_name() {
     let r = emit(&plan_at(start(), f)).map(|_| ()).unwrap_err();
     assert_eq!((r.reason(), r.step()), (FINISH_LINE_FIT, Some(1)));
 }
+
+/// Law (refusal `FINISH_LINE_FIT`): a lap whose points do not hold the end
+/// of a part (here the end of the first line part) is refused: no part is
+/// written without the points that it replaces.
+#[test]
+fn a_part_that_ends_on_no_proved_point_is_refused_by_name() {
+    let [a, _, c] = runs();
+    let mut pts = stadium();
+    let parts = lap_parts(&pts);
+    let end = parts.iter().find(|x| x.is_line()).map(FitPart::to).unwrap();
+    let k = pts.iter().position(|q| (q.at().x - end.x).hypot(q.at().y - end.y) < 1e-12).unwrap();
+    assert!(k > 0 && k + 1 < pts.len(), "a line part that ends inside the lap");
+    pts.remove(k);
+    let f = FinishStep::new(run(a), FinishRun::with_parts(pts, parts).unwrap(), run(c)).unwrap();
+    let r = emit(&plan_at(start(), f)).map(|_| ()).unwrap_err();
+    assert_eq!((r.reason(), r.step()), (FINISH_LINE_FIT, Some(1)));
+}
