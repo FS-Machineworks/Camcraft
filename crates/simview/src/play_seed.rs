@@ -113,16 +113,16 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
         let Some(n) = s.tool else {
             return Err(format!("{name}: lines {first}-{last}: no tool is loaded (no T word before them)"));
         };
-        // `read_inputs` refused each T that `--tools` does not state.
-        let Some(tool) = tools.get(&n) else { return Err(format!("{name}: line {first}: --tools does not state T{n}")) };
+        // `read_inputs` refused each T that `--tools` or the job does not state.
+        let Some(tool) = tools.get(&n) else { return Err(format!("{name}: line {first}: the size of T{n} is not stated")) };
         ops.push(PlayOpPlan {
             name: format!("T{n} (line {first})"),
             moves: s.moves.iter().map(|mv| shifted(mv, d)).collect(),
             radius: 0.5 * tool.diameter,
             ball: tool.ball,
-            cone: None,
+            cone: job.as_ref().and_then(|j| j.point(n)),
             corner: job.as_ref().and_then(|j| j.corner(n)),
-            drill: false,
+            drill: job.as_ref().is_some_and(|j| j.point(n).is_some()),
             rotary: None,
             lathe: None,
             undercut: None,

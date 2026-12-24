@@ -73,14 +73,29 @@ fn beside(cli: Option<&str>) -> (PathBuf, PathBuf) {
 
 /// Run that copy on a project, with its temporary folders under `temp`.
 fn project(exe: &Path, temp: &Path, more: &[&str]) -> (Option<i32>, String) {
-    let o = Command::new(exe)
+    let file = nc(&program(""));
+    let mut command = Command::new(exe);
+    command
         .arg("check")
-        .args([nc(&program("")).as_str(), "--job", "my job.camproj", "--dialect", "fanuc"])
+        .args([file.as_str(), "--job", "my job.camproj", "--dialect", "fanuc"])
         .args(more)
         .env("TMPDIR", temp)
-        .env("TMP", temp)
-        .output()
-        .expect("spawn");
+        .env("TMP", temp);
+    // A test that forks while `beside` writes a file holds it open until its own exec, and
+    // Linux refuses to run such a file ("Text file busy"). It ends by itself: try again.
+    let mut tries = 0;
+    let o = loop {
+        let o = command.output();
+        let busy = match &o {
+            Ok(o) => text(o).contains("Text file busy"),
+            Err(e) => e.kind() == std::io::ErrorKind::ExecutableFileBusy,
+        };
+        tries += 1;
+        if !busy || tries == 100 {
+            break o.expect("spawn");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
     assert_eq!(std::fs::read_dir(temp).expect("temp").count(), 0, "the temporary folder is removed: {}", text(&o));
     (o.status.code(), text(&o))
 }

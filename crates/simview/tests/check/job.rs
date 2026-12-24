@@ -176,7 +176,7 @@ fn a_job_with_an_offset_origin_judges_as_the_same_check_in_program_coordinates()
         assert_eq!(verdicts(&a), verdicts(&b), "{}{}", text(&a), text(&b));
         let out = text(&a);
         assert!(out.contains("the job's part model and planned toolpaths are NOT compared"), "{out}");
-        assert!(out.contains("tools.json states no tool kind: each tool of the job is judged as an end, ball or bull mill"), "{out}");
+        assert!(out.contains("tools.json states no tool kind for T1: judged as an end, ball or bull mill"), "{out}");
         assert!(out.contains("job stock: box X-40.000..40.000 Y-20.000..20.000 Z-10.000..0.000"), "{out}");
         if extra == CRASH {
             assert!(out.contains("FAIL        stock: line 13: the rapid runs T1 through material"), "{out}");
@@ -380,4 +380,12 @@ fn a_job_that_cannot_be_placed_is_refused_by_name() {
     let (code, out) = run("no-such-job", &program(""), &[]);
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("--job no-such-job: not a sim job directory, and not a .cc or .camproj project"), "{out}");
+}
+
+#[test]
+fn an_a_word_with_a_job_is_refused_with_no_hint_of_a_flag_that_a_job_refuses() {
+    let body = "G21 G90 G17\nG54\nT1 M6\nS8000 M3\nG0 X0. Y0. Z10.\nG0 A90.\nM30\n";
+    let (code, out) = run(&job().write(), body, &[]);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("rotary axis word 'A'") && !out.contains("--indexed-a"), "{out}");
 }
