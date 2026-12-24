@@ -17,8 +17,8 @@
 - Thin ligaments that survive between adjacent kerfs (such as the 0.04 mm strip at a 0.7 mm gap) still count as connected plate, matching #8347's limit.
 - When no setup stock is defined (`stock: None`), earlier cuts cannot remove plate stock; tabbed punches already fail `TabsDoNotHold` without plate stock outside the kerf.
 
-- A captured cut without tabs inside an opening that an earlier cut already removed passes, although the wire cuts air there: `slug::scan` joins the part to the stock again. A tabbed cut there refuses. ISSUE_AIR has it.
-- Each cut calculates the kerf of each earlier cut again at each height, so a plate with many cuts is slow at the gate. The result is correct. ISSUE_SLOW has it.
+- A captured cut without tabs inside an opening that an earlier cut already removed passes, although the wire cuts air there: `slug::scan` joins the part to the stock again. A tabbed cut there refuses. #8510 has it.
+- Each cut calculates the kerf of each earlier cut again at each height, so a plate with many cuts is slow at the gate. The result is correct. #8511 has it.
 
 **Considered and dropped.** (1) Simulating all earlier wire and milling ops in `stock_sim`'s 3D dexel grid and slicing back to 2D: unnecessary complexity and lattice rounding for exact 2.5D wire kerf/slug subtraction, and milling before wire EDM in one setup still fails cleanly with a named refusal. (2) Subtracting only the earlier cut's kerf without its freed slug: a tiny test hole or solid punch interior would stay as fake plate steel inside the earlier cutout. (3) Picking the split piece overlapping the earlier cut's part model: drops the staying bar when a cut-off separates a finished part from the bar, and leaves the cut-off piece marked as clamped plate.
 
