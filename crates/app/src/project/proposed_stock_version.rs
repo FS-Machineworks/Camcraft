@@ -10,7 +10,7 @@ use super::thread_callouts_dto::THREAD_CALLOUT_PROJECT_VERSION;
 /// generate and post from the proposal as from a stated stock. It must
 /// refuse the file by its version instead. A file without a proposal keeps
 /// the version it had, so the step ends when the user states the stock.
-pub const PROPOSED_STOCK_PROJECT_VERSION: u32 = 112;
+pub const PROPOSED_STOCK_PROJECT_VERSION: u32 = 114;
 const _: () = assert!(
     PROPOSED_STOCK_PROJECT_VERSION > THREAD_CALLOUT_PROJECT_VERSION,
     "the proposed stock step must stand above every other conditional step"
