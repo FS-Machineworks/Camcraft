@@ -189,3 +189,25 @@ fn render_fallback_notes_evidence_7155() {
         h.render().expect("render").save(out.join(format!("{theme}_op_page.png"))).expect("save image");
     }
 }
+
+/// Hostile read, SHOULD-FIX 14: a path that the post holds still shows the
+/// note that its rings run at another feed, in the opened row.
+#[test]
+fn a_held_path_keeps_its_changed_feed_note_in_the_issues_row() {
+    use crate::egui_app::issues_card::rows;
+    let mut state = channel_state();
+    let e = model::find_by_name(&state.world, OP).expect("the op");
+    let mut params = model::operation_of(&state.world, &e).expect("op").params;
+    let OpParams::Adaptive2D { optimal_load, .. } = &mut params else { panic!("2D Adaptive") };
+    *optimal_load = 0.1;
+    state.history.execute(&state.world, camcraft_app::commands::EditOperationParams::new(&state.world, OP, params).expect("edit"));
+    state.history.execute(&state.world, GenerateOperation::new(&state.world, OP).expect("generate"));
+    let mut meta = model::operation_meta_of(&state.world, &e);
+    meta.needs_review = vec!["Legacy rest settings were dropped".into()];
+    e.entity_view(&state.world).set(meta);
+    state.doc_version += 1;
+    let slow = notes(&state).into_iter().find(|n| n.contains(camcraft_app::machining2d::RING_FEED_WORDS)).expect("the slower feed is said");
+    let row = rows::collect(&state).into_iter().find(|r| r.operation() == Some(OP)).expect("the row");
+    assert!(row.cause.contains("Legacy rest settings were dropped"), "the hold is there: {}", row.cause);
+    assert!(row.cause.contains(&slow), "the changed feed is not lost behind the hold: {}", row.cause);
+}

@@ -236,3 +236,28 @@ fn a_project_saved_with_a_v2_path_shows_the_mark_after_it_is_opened() {
     assert_eq!(operation::status_of(&st.world, &e), OpStatus::Ok, "the same path with V2 on");
     assert_marked(&mut h, "reopened, V2 on");
 }
+
+/// Hostile read, 24 Dec, blocker 3 and SHOULD-FIX 4: a V2 path holds the post
+/// with no verify warning. The line after its generation does not say "ready,
+/// no warnings", and its Issues row does not send the user to a "Mark
+/// reviewed" button that the page does not have.
+#[test]
+fn a_v2_path_is_not_called_ready_and_its_row_names_the_remedy_that_works() {
+    use crate::egui_app::issues_card::rows::{Fix, collect};
+    let mut h = square_job();
+    let st = &mut h.state_mut().state;
+    set_debug_v2_paths(st, true);
+    generate(st, OP);
+    let e = model::find_by_name(&st.world, OP).expect("op");
+    let os = crate::operation_state::OperationState::of(&st.world, &e);
+    assert_eq!((os.word, os.refusing), (crate::operation_state::Word::PostRefused, 0), "{os:?}");
+    let text = os.generated_text(OP, Some("est 0:10"), "12 moves (1 plunge(s) @ 300 mm/min, 2 level(s), 0 arc(s))");
+    assert!(text.contains("is refused") && !text.contains("no warnings") && !text.contains("is ready"), "{text}");
+    assert!(text.contains("12 moves (1 plunge(s) @ 300 mm/min"), "main's facts stay: {text}");
+    assert!(!st.status.contains("no warnings"), "the line that landed: {}", st.status);
+    let rows = collect(st);
+    let row = rows.iter().find(|r| r.op.as_deref() == Some(OP)).expect("its row");
+    assert_eq!(row.fix, Fix::OpenSettings, "{row:?}");
+    assert!(row.say.facts.contains("turn DEBUGGING V2 PATHS off") && !row.say.facts.contains("mark it reviewed"), "{}", row.say.facts);
+    assert!(row.cause.contains("debugging V2 path"), "{}", row.cause);
+}

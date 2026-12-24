@@ -49,6 +49,9 @@ fn found_row(state: &State, level: Level, word: Word, name: String, e: &Entity, 
     let title = format!("{name}: {sentence}.");
     let fix = match first.field.and_then(|key| super::refusal_field::field_of(&state.world, e, key)) {
         Some(key) => Fix::Field(name.clone(), key),
+        // A finding that the check wrote once for the whole path has no move
+        // of its own: the first cut is not where it happened.
+        None if !first.shows_move() => Fix::Open(name.clone()),
         None => Fix::ShowMove(name.clone(), first.first),
     };
     let lines: String = groups.iter().map(|g| format!("\n{}", g.line())).chain(notes.iter().map(|n| format!("\nReview note: {n}"))).collect();
@@ -60,9 +63,15 @@ fn found_row(state: &State, level: Level, word: Word, name: String, e: &Entity, 
 /// The row of one operation with each note of its path in the opened row; an
 /// operation that needs nothing gets a row for its notes alone.
 pub(super) fn operation_row(state: &State, name: &str, e: &Entity) -> Option<IssueRow> {
-    let (_, notes) = crate::path_notes::of(&state.world, e);
+    let (look, notes) = crate::path_notes::of(&state.world, e);
     match state_row(state, name, e) {
-        Some(row) => Some(IssueRow { cause: notes.iter().fold(row.cause.clone(), |s, l| format!("{s}\n{l}")), ..row }),
+        Some(row) => {
+            // The notes to look at stand in the opened row whatever state the
+            // operation reads: a path that the post holds still changed its
+            // feed. The ones that the row says already are not said twice.
+            let more = look.iter().filter(|l| !row.cause.contains(l.as_str())).chain(notes.iter());
+            Some(IssueRow { cause: more.fold(row.cause.clone(), |s, l| format!("{s}\n{l}")), ..row })
+        }
         None => super::entry_lines::notes_row(state, e, name, &notes),
     }
 }
@@ -94,9 +103,16 @@ fn state_row(state: &State, name: &str, e: &Entity) -> Option<IssueRow> {
             row.cause = row.cause.replacen(&format!("{name} "), &format!("{name}: the post refuses it - {line}.{chip}"), 1);
             // A refusal with no cause group (the chip load above 2x alone)
             // still names what holds the post in its title.
-            if row.say.title.as_deref().is_some_and(|t| t.trim() == name) {
+            // Where only an advisory finding is listed (a pilot hole that is too
+            // small) and the chip load is what stops the post, the advisory is
+            // not the lead and its button is not the fix.
+            let advisory_only = !row.say.groups.iter().any(|g| g.stops);
+            if row.say.title.as_deref().is_some_and(|t| t.trim() == name) || advisory_only {
                 let words = if line.is_empty() { chip.trim().to_owned() } else { format!("the post refuses it - {line}.{chip}") };
                 row.say.title = Some(format!("{name}: {}", words.trim()));
+                if advisory_only {
+                    row.fix = Fix::Open(name.clone());
+                }
             } else if let Some(title) = row.say.title.as_mut()
                 && !chip.trim().is_empty()
                 && !title.contains(chip.trim())
@@ -107,14 +123,23 @@ fn state_row(state: &State, name: &str, e: &Entity) -> Option<IssueRow> {
             }
             row
         }
-        // Review notes alone: the page has them, with "Mark reviewed".
+        // Review notes alone: the page has them, with "Mark reviewed". A path
+        // of the V2 planner has no note to mark: it is turned off and
+        // generated again.
         Word::PostRefused => {
             let line = st.refusal_line().unwrap_or_default();
             let notes = camcraft_app::commands::turn_places::review_notes(w, e); // main: the note of a turned folder too
+            let v2 = notes.is_empty() && camcraft_app::operation::planner_choice::is_v2_path(w, e);
+            let (line, remedy) = if v2 {
+                ("its path is a debugging V2 path, and the post does not write those".to_owned(), "turn DEBUGGING V2 PATHS off in Settings, then generate it again")
+            } else {
+                (line, "read it, then mark it reviewed on its page")
+            };
             let title = notes.first().map_or_else(|| format!("{name}: {line}."), |n| format!("{name}: {}.", plain(&name, n)));
             let lines: String = notes.iter().map(|n| format!("\n{n}")).collect();
-            let say = Say::state(st.word, title, "read it, then mark it reviewed on its page".to_owned());
-            op_row(Level::Failed, name.clone(), format!("{name}: the post refuses it - {line}.{}{lines}", crate::operation_state::chip_tail(state, e)), Fix::Open(name), say)
+            let say = Say::state(st.word, title, remedy.to_owned());
+            let fix = if v2 { Fix::OpenSettings } else { Fix::Open(name.clone()) };
+            op_row(Level::Failed, name.clone(), format!("{name}: the post refuses it - {line}.{}{lines}", crate::operation_state::chip_tail(state, e)), fix, say)
         }
         // #4480: a refused generation stands as a failure of the operation,
         // with the generator's own reason. The same inputs fail again, so
