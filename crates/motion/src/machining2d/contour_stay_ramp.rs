@@ -51,18 +51,14 @@ impl<'a> StayRing<'a> {
     /// The laps of a descent by `dz` that `plan_links` planned with
     /// `planned` laps of the sharp ring. A rounded ring is shorter, so a
     /// ramp can need more laps to hold its angle; `None` when it needs too
-    /// many. With tabs `poly` itself comes rounded (`tab_round`, #8471), so
-    /// each ramp counts on its own length. A helix keeps its laps: the pitch
-    /// gives them, not the length.
+    /// many. A helix keeps its laps: the pitch gives them, not the length.
     pub(super) fn laps(&self, p: &ContourParams, planned: usize, dz: f64) -> Option<usize> {
         let arm = p.links.arm(p.entry);
         let ramps = arm == Entry3D::Ramp || arm == Entry3D::Plunge && !p.links.approach.center_cutting;
-        if !ramps {
+        if !(self.rounded && ramps) {
             return Some(planned);
         }
-        // The same ring summed from a different start adds no lap.
-        let len = self.len() * (1.0 + 1e-9);
-        ramp_laps(len, dz, p.links.ramp_angle).map(|n| n.max(planned))
+        ramp_laps(self.len(), dz, p.links.ramp_angle).map(|n| n.max(planned))
     }
 
     /// Descend from the seam at `z_from`, `laps` times around the ring, to
