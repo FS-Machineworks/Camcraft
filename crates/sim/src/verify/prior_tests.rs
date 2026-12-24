@@ -417,3 +417,55 @@ fn verify_prior_ceiling_keeps_hidden_in_annulus_backstop_when_band_dips() {
     let hit = verify_bodies_with_prior(&path, &cx, &[], || Some(Columns::of_grid(&dip_grid)), 1e-3);
     assert!(hit.contains(&Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }), "backstop must convict hidden stock below faced ceiling: {hit:?}");
 }
+
+/// #8703: a record-free prior of a laid bar reads a through hole as air, not
+/// as phantom stock. The tiles still carry the cut, so the column tops answer
+/// the read after a same-setup prior dropped the records (#8212), and a
+/// column whose top is not above the bar's own analytic underside is air -
+/// the bar does not reach below its floor. The deciding row
+/// (issuecomment-8040827403 on #8703): a through hole generates with the
+/// records kept and is refused on the pre-fix head with stock "below the
+/// underside of the bar". This pin is red on that head and green with the
+/// floor rule.
+#[test]
+fn prior_material_top_reads_a_record_free_laid_bar_through_hole_as_air() {
+    use crate::stock_sim::{simulate, SimOp};
+
+    // A D40 bar laid along X (axis at z 0, z -20..20), a 118 degree drill of
+    // D6.6 at y 15 with its point at z -18.3, fully through the bar.
+    let cell = 0.5;
+    let mut dex = Dexel::laid_cylinder(40.0, 60.0, true, cell).expect("laid bar");
+    // cot(59 deg): the cone parameter of a 118 degree drill point; the full
+    // diameter is reached at z -16.3, above the tip at -18.3.
+    let cot_half_angle = 1.0 / (59.0_f64.to_radians().tan());
+    let drill = Move {
+        kind: MoveKind::Feed,
+        from: Point3::new(30.0, 15.0, 20.0),
+        to: Point3::new(30.0, 15.0, -18.3),
+        feed: Some(500.0),
+        arc: None,
+        axis: None,
+        rotary: None,
+    };
+    let drill_moves = [drill];
+    let ops = [SimOp { moves: &drill_moves, radius: 3.3, ball: false, cone: Some(cot_half_angle), corner: None }];
+    simulate(&mut dex, &ops).expect("the drill cuts the laid bar");
+
+    let hole = Point2::new(30.0, 15.0);
+    let read_r = 3.3 - cell;
+
+    // With the cut records kept, the exact read sees the open hole as air.
+    let with_records = prior_material_top(&Columns::of_grid(&dex), hole, read_r, 1e-6);
+    assert_eq!(with_records, Some(f64::NEG_INFINITY), "the carried records read air at the through hole");
+
+    // The same-setup prior drops the records (#8212). The tiles still carry
+    // the cut, and the record-free read must still see the open hole as air,
+    // not a phantom cone top below the bar's underside.
+    dex.drop_cut_records();
+    let record_free = prior_material_top(&Columns::of_grid(&dex), hole, read_r, 1e-6);
+    assert_eq!(
+        record_free,
+        Some(f64::NEG_INFINITY),
+        "the record-free prior reads the open hole as air, not phantom stock below the bar underside"
+    );
+}

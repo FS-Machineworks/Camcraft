@@ -195,6 +195,66 @@ impl Dexel {
             .map_or(f64::INFINITY, |(lo, _)| lo))
     }
 
+    /// A record-free read of the material top in a disk for a laid bar
+    /// (#8703). A same-setup prior drops its cut records (#8212), but the
+    /// tiles still carry the result of each cut, so the column tops answer
+    /// the read. A column whose top is not above the bar's own analytic
+    /// underside (`stock_floor_at`) is air: the bar does not reach below its
+    /// floor, so a through hole leaves no material and a phantom cone top
+    /// below the underside is not stock. This is what lets the prior still
+    /// see an open hole as open without the records. Returns `None` when this
+    /// grid is not a laid cylinder or the disk input is not valid, so the
+    /// caller falls back to the conservative column tops.
+    pub(crate) fn record_free_top_in_disk(
+        &self,
+        q: crate::geo2d::Point2,
+        r: f64,
+    ) -> Option<Option<f64>> {
+        self.laid.as_ref()?;
+        if !(r.is_finite()
+            && r >= 0.0
+            && self.cell.is_finite()
+            && self.cell > 0.0
+            && q.x.is_finite()
+            && q.y.is_finite())
+        {
+            return None;
+        }
+        // A column at or below its analytic floor is air; otherwise its tile top.
+        let col_top = |k: usize| -> f64 {
+            let t = self.top_at(k);
+            match self.stock_floor_at(k) {
+                Some(floor) if t <= floor => f64::NEG_INFINITY,
+                _ => t,
+            }
+        };
+        let rr = r + self.cell * 0.5;
+        let mut top: Option<f64> = None;
+        if let Some(k) = self.col(q) {
+            top = Some(col_top(k));
+        }
+        let lo_i = |v: f64, o: f64| ((v - rr - o) / self.cell).floor().max(0.0);
+        let hi_i = |v: f64, o: f64, n: usize| ((v + rr - o) / self.cell).ceil().min(n as f64);
+        let (ix0, ix1) = (lo_i(q.x, self.x0), hi_i(q.x, self.x0, self.nx));
+        let (iy0, iy1) = (lo_i(q.y, self.y0), hi_i(q.y, self.y0, self.ny));
+        let r2 = r * r;
+        let mut iy = iy0;
+        while iy < iy1 {
+            let mut ix = ix0;
+            while ix < ix1 {
+                let c = self.center(ix as usize, iy as usize);
+                let (ex, ey) = (c.x - q.x, c.y - q.y);
+                if ex * ex + ey * ey <= r2 {
+                    let z = col_top(ix as usize + (iy as usize) * self.nx);
+                    top = Some(top.map_or(z, |t| t.max(z)));
+                }
+                ix += 1.0;
+            }
+            iy += 1.0;
+        }
+        Some(top)
+    }
+
     pub(super) fn removed_depth(&self, k: usize) -> f64 {
         let sim = self.top_at(k);
         match &self.laid {
