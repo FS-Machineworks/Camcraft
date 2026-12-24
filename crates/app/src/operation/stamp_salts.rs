@@ -42,12 +42,29 @@ pub(super) fn write(op: &Operation, salt_5678: bool, salt_5998: bool, salt_8063:
     if matches!(op.params, OpParams::Contour { .. }) && !a.do_not_touch.is_empty() && !skip_8397() {
         h.write(b"camcraft-contour-do-not-touch-stepdown-8397");
     }
+    // #8529: the same contours step a whole ring down where it starts at a
+    // new place; a path cached after #8397 can hold a rapid into stock there.
+    if matches!(op.params, OpParams::Contour { .. }) && !a.do_not_touch.is_empty() && !skip_8529() {
+        h.write(b"camcraft-contour-do-not-touch-ring-start-8529");
+    }
 }
 
 #[cfg(test)]
 thread_local! {
     /// Test seam (#8397): digest as a project saved before the salt did.
     static SKIP_8397: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test seam (#8529): the same for the ring-start salt.
+    static SKIP_8529: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn skip_8529() -> bool {
+    SKIP_8529.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_8529() -> bool {
+    false
 }
 
 #[cfg(test)]
@@ -63,3 +80,7 @@ const fn skip_8397() -> bool {
 #[cfg(test)]
 #[path = "stamp_8397_tests.rs"]
 mod contour_items_8397_tests;
+
+#[cfg(test)]
+#[path = "stamp_8529_tests.rs"]
+mod contour_ring_start_8529_tests;
