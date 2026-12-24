@@ -72,14 +72,20 @@ pub(super) fn params() -> ContourParams {
 /// The deepest axial engagement of a feed that moves in XY, and its index.
 /// A straight dive is the entry's own law, so it only cuts the grid.
 pub(super) fn deepest(t: &Toolpath) -> (f64, usize) {
+    deepest_at(t, R - 0.05, R - 0.05)
+}
+
+/// [`deepest`] with the stock cut at the radius `r` and read at `core`: on a
+/// curved wall the arcs of two levels differ by some micrometers, and a core
+/// a little smaller than the cut does not read that as uncut stock.
+pub(super) fn deepest_at(t: &Toolpath, r: f64, core: f64) -> (f64, usize) {
     let n = (SPAN / CELL) as usize;
     let at = |i: usize| (i as f64 + 0.5) * CELL - MARGIN;
     let mut h = vec![TOP; n * n];
     let mut worst = (0.0, 0);
-    let r = R - 0.05;
     for (k, m) in t.moves.iter().enumerate() {
         let flat = (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-9;
-        let mut cut: Vec<(usize, f64)> = Vec::new();
+        let mut cut: Vec<(usize, f64, bool)> = Vec::new();
         for (a, b) in m.segments3(0.01) {
             let steps = ((b.x - a.x).hypot(b.y - a.y) / (CELL * 0.5)).ceil().max(1.0) as usize;
             for s in 0..=steps {
@@ -91,21 +97,22 @@ pub(super) fn deepest(t: &Toolpath) -> (f64, usize) {
                 let range = |v: f64| (((v - R + MARGIN) / CELL).floor().max(0.0) as usize)..(((v + R + MARGIN) / CELL).ceil().max(0.0) as usize).min(n);
                 for j in range(y) {
                     for i in range(x) {
-                        if (at(i) - x).hypot(at(j) - y) <= r {
-                            cut.push((j * n + i, z));
+                        let d = (at(i) - x).hypot(at(j) - y);
+                        if d <= r {
+                            cut.push((j * n + i, z, d <= core));
                         }
                     }
                 }
             }
         }
         if flat {
-            for &(c, z) in &cut {
-                if h[c] - z > worst.0 {
+            for &(c, z, read) in &cut {
+                if read && h[c] - z > worst.0 {
                     worst = (h[c] - z, k);
                 }
             }
         }
-        for (c, z) in cut {
+        for (c, z, _) in cut {
             h[c] = h[c].min(z);
         }
     }
