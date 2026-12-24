@@ -41,6 +41,17 @@ halo in the wide-line shader (a new pipeline for one colour), and another
 hue (violet is the pick, orange is the cut and rest, red is plunge and
 gouge). A rapid is now the one move without a hue.
 
+**Rapids of the other operations (4).** A faded white is the grey of the part:
+at the usual fade it was 14 units from it, and at 0.9 of the white it was 5 from
+the rapid of the selected operation. So on the dark ground the rapids of an
+operation that is not selected keep the faded blue that they had. On the light
+ground they are the near-black, faded less than the other lines (0.7, not 0.6);
+for protan and deutan a faded blue, because the selected rapid is grey there.
+They are 20 or more from a plain part and from the selected rapid in all four
+modes on both grounds (pinned by test). Limit: on a selected part the faded blue
+is 14 from the face on the dark ground. Dropped: one fade for all rapids (no
+value meets both floors).
+
 **Not changed.** The Geometry page's picks keep their violet: they mark
 geometry that an operation uses, not a selected model, and they have their
 own table (`LineInks::pick`). The hover inks (gold) stay different from the

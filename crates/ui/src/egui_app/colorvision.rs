@@ -51,6 +51,9 @@ pub struct Semantic {
     pub unjudged: [f32; 3],
     pub feed: [f32; 3],
     pub rapid: [f32; 3],
+    /// The rapids of the operations that are not selected, before their fade
+    /// (`ground_ink::other_rapid`, #7557).
+    pub rapid_others: [f32; 3],
     pub plunge: [f32; 3],
     /// The filled direction arrows on the feed moves (#2261): a second
     /// colour, so the marks never read as part of the path they sit on.

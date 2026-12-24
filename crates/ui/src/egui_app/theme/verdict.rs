@@ -30,6 +30,10 @@ const SEL_EDGE: [f32; 3] = colorvision::ink3(solidcraft_theme::Tokens::dark().se
 const RAPID_DARK: [f32; 3] = [0.95, 0.95, 0.95];
 const RAPID_LIGHT: [f32; 3] = [0.05, 0.05, 0.12];
 
+/// #7557: `rapid_others` on the dark ground, the blue that all rapids had. A
+/// faded white is the grey of the part; this fades to a dark line on it.
+const RAPID_OTHERS_DARK: [f32; 3] = [0.30, 0.50, 0.95];
+
 impl TextInks {
     /// The house inks, exactly what the pages drew before: egui's own
     /// dark-visuals warning (the theme builds on `Visuals::dark()` and
@@ -64,6 +68,7 @@ impl Semantic {
         unjudged: [0.45, 0.46, 0.48],
         feed: [0.20, 0.85, 0.35],
         rapid: RAPID_DARK,
+        rapid_others: RAPID_OTHERS_DARK,
         plunge: [0.92, 0.30, 0.25],
         arrow: [0.10, 0.78, 0.82],
         select_hot: SEL_FACE,
@@ -88,6 +93,7 @@ impl Semantic {
         unjudged: [0.80, 0.80, 0.80],
         feed: [0.95, 0.85, 0.25],
         rapid: RAPID_DARK,
+        rapid_others: RAPID_OTHERS_DARK,
         plunge: [0.75, 0.30, 0.00],
         arrow: [0.10, 0.78, 0.82],
         select_hot: SEL_FACE,
@@ -119,6 +125,7 @@ impl Semantic {
         unjudged: [0.80, 0.80, 0.80],
         feed: Semantic::OFF.feed,
         rapid: RAPID_DARK,
+        rapid_others: RAPID_OTHERS_DARK,
         plunge: Semantic::OFF.plunge,
         arrow: [0.95, 0.95, 0.95],
         select_hot: SEL_FACE,
@@ -146,6 +153,7 @@ impl Semantic {
     pub const OFF_LIGHT_GROUND: Semantic = Semantic {
         feed: [0.08, 0.36, 0.12],
         rapid: RAPID_LIGHT,
+        rapid_others: RAPID_LIGHT,
         plunge: [0.90, 0.13, 0.13],
         arrow: [0.00, 0.42, 0.47],
         bound_include: [0.10, 0.80, 1.00],
@@ -161,6 +169,8 @@ impl Semantic {
     pub const RED_GREEN_LIGHT_GROUND: Semantic = Semantic {
         feed: [0.55, 0.42, 0.00],
         rapid: [0.35, 0.36, 0.38],
+        // The selected rapid is a grey here, so the others are a blue (#7557).
+        rapid_others: [0.00, 0.22, 0.89],
         plunge: [0.22, 0.08, 0.00],
         arrow: [0.00, 0.42, 0.47],
         bound_include: [0.00, 0.30, 0.85],
@@ -175,6 +185,7 @@ impl Semantic {
     pub const TRITAN_LIGHT_GROUND: Semantic = Semantic {
         feed: [0.08, 0.36, 0.12],
         rapid: [0.05, 0.05, 0.12],
+        rapid_others: RAPID_LIGHT,
         plunge: [0.90, 0.13, 0.13],
         arrow: [0.10, 0.10, 0.10],
         bound_include: [0.00, 0.40, 0.45],

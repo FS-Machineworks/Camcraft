@@ -44,6 +44,7 @@ const OFF: Semantic = Semantic {
     unjudged: [0.45, 0.46, 0.48],
     feed: [0.20, 0.85, 0.35],
     rapid: RAPID_DARK,
+    rapid_others: [0.30, 0.50, 0.95],
     plunge: [0.92, 0.30, 0.25],
     arrow: [0.10, 0.78, 0.82],
     select_hot: SEL_FACE,
@@ -62,6 +63,7 @@ const RED_GREEN: Semantic = Semantic {
     unjudged: [0.80, 0.80, 0.80],
     feed: [0.95, 0.85, 0.25],
     rapid: RAPID_DARK,
+    rapid_others: [0.30, 0.50, 0.95],
     plunge: [0.75, 0.30, 0.00],
     arrow: [0.10, 0.78, 0.82],
     select_hot: SEL_FACE,
@@ -88,6 +90,7 @@ const TRITAN: Semantic = Semantic {
     unjudged: [0.80, 0.80, 0.80],
     feed: [0.20, 0.85, 0.35],
     rapid: RAPID_DARK,
+    rapid_others: [0.30, 0.50, 0.95],
     plunge: [0.92, 0.30, 0.25],
     arrow: [0.95, 0.95, 0.95],
     select_hot: SEL_FACE,
@@ -110,6 +113,7 @@ const TRITAN: Semantic = Semantic {
 const OFF_LIGHT_GROUND: Semantic = Semantic {
     feed: [0.08, 0.36, 0.12],
     rapid: RAPID_LIGHT,
+    rapid_others: [0.05, 0.05, 0.12],
     plunge: [0.90, 0.13, 0.13],
     arrow: [0.00, 0.42, 0.47],
     bound_include: [0.10, 0.80, 1.00],
@@ -121,6 +125,7 @@ const OFF_LIGHT_GROUND: Semantic = Semantic {
 const RED_GREEN_LIGHT_GROUND: Semantic = Semantic {
     feed: [0.55, 0.42, 0.00],
     rapid: [0.35, 0.36, 0.38],
+    rapid_others: [0.00, 0.22, 0.89],
     plunge: [0.22, 0.08, 0.00],
     arrow: [0.00, 0.42, 0.47],
     bound_include: [0.00, 0.30, 0.85],
@@ -132,6 +137,7 @@ const RED_GREEN_LIGHT_GROUND: Semantic = Semantic {
 const TRITAN_LIGHT_GROUND: Semantic = Semantic {
     feed: [0.08, 0.36, 0.12],
     rapid: [0.05, 0.05, 0.12],
+    rapid_others: [0.05, 0.05, 0.12],
     plunge: [0.90, 0.13, 0.13],
     arrow: [0.10, 0.10, 0.10],
     bound_include: [0.00, 0.40, 0.45],

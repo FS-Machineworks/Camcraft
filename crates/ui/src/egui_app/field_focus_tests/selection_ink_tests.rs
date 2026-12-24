@@ -189,3 +189,24 @@ fn a_rapid_line_stays_clear_of_the_selection_and_the_other_inks() {
         }
     }
 }
+
+/// Pin: the rapids of the operations that are not selected can be seen on a plain
+/// part and are never taken for the rapids of the selected one, under each eye.
+#[test]
+fn the_rapids_of_the_other_operations_show_on_a_plain_part() {
+    use crate::egui_app::{ground_ink::other_rapid, theme::Tokens};
+    // The drawn faces of a plain part from the start view: the top and a flank.
+    let part = [[0.52, 0.55, 0.60], [0.58, 0.61, 0.66]];
+    for (light, ground) in [(false, Tokens::DARK.viewport), (true, Tokens::LIGHT.viewport)] {
+        for mode in ALL {
+            let p = palette_for(mode, light);
+            let others = other_rapid(p.rapid_others, crate::path_overlay::OTHERS_DIM, ground);
+            for face in part {
+                let d = seen(mode, others, face);
+                assert!(d >= MIN_DE00, "{mode:?} light {light}: other rapid/part {d:.1}");
+            }
+            let d = seen(mode, others, p.rapid);
+            assert!(d >= MIN_DE00, "{mode:?} light {light}: other rapid/selected rapid {d:.1}");
+        }
+    }
+}
