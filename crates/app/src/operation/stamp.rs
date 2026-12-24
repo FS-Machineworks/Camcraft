@@ -280,6 +280,7 @@ fn stamp_full(
     ring_feed::write(params, &mut h); // the feed law of 3D ring levels
     if let OpParams::WireContour(op) = params {
         super::wire_op::stamp_condition(world, setup, tool_name, op, &mut h);
+        wire_tab::write(world, setup, tool_name, op, &mut h); // a tab narrower than the wire (#8678)
     }
     sinker::write(world, op_name, setup, params, &mut h);
     params.stamp_with(world, setup, Some(src), &mut h);
@@ -292,6 +293,7 @@ fn stamp_full(
     // sweep can hold an old path or a false gouge under `OpStatus::Ok`: Stale once.
     super::stamp_deburr_holder::salt(world, tool_name, params, &mut h);
     super::stamp_deburr::write(params, &mut h);
+    super::stamp_8191::write(params, &mut h); // #8191: the march's chord cap
     // #2848: a rotary op's picks named the whole model before. A path
     // cached under that reading is stale until the op is generated again.
     if matches!(src, SrcRef::Selection(_))
@@ -392,6 +394,8 @@ mod traverse;
 #[path = "stamp_6549_tests.rs"]
 mod face_feed_tests;
 
+#[path = "stamp_wire_tab.rs"]
+mod wire_tab;
 #[path = "stamp_ring_feed.rs"]
 mod ring_feed;
 
