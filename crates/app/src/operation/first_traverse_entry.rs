@@ -99,13 +99,16 @@ fn with_script(world: &World, setup: Option<&str>, script: Option<&str>, read: i
 /// revision is a sound key. A builtin post is interned once per process and
 /// reads `None`; a file post whose script does not read digests to a fixed
 /// marker, so its key moves when the file goes away or breaks.
+/// The text and its digest ride a kept cache per path
+/// (first_traverse_script_cache): a cache hit computes no digest
+/// (#8490 review fix, the "Frame cost" rule).
 pub(super) fn mounted_script_digest(world: &World, setup: Option<&str>) -> Option<[u8; 32]> {
     let post = crate::setup_mount::post_of(world, setup);
     if !matches!(post, crate::schema::PostRef::File(_)) {
         return None;
     }
     match crate::posting::script_of(&post) {
-        Ok((_, text)) => Some(sha256(text.as_bytes())),
+        Ok((path, text)) => Some(super::first_traverse_script_cache::kept_digest(&path, &text)),
         Err(_) => Some(UNREADABLE_SCRIPT),
     }
 }
@@ -215,7 +218,7 @@ const fn sha256_compress(mut h: [u32; 8], bytes: &[u8], off: usize) -> [u32; 8] 
 
 /// FIPS 180-4 SHA-256, evaluated at compile time for the shipped posts and at
 /// post time for the script being checked.
-const fn sha256(bytes: &[u8]) -> [u8; 32] {
+pub(super) const fn sha256(bytes: &[u8]) -> [u8; 32] {
     let mut h = SHA256_H0;
     let full = bytes.len() / 64;
     let mut blk = 0;

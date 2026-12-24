@@ -24,8 +24,30 @@ text is the input that decides; the key follows the input.
 - A stat fast path before the digest read: it would skip the digest exactly
   when time and size are unchanged, which is the reported repro.
 
-**Cost to change later.** The digest reads the small post file once per call
-of the cached warning read (one read per UI frame per operation). If that
-ever shows in a profile, a content hash cached by (len, mtime) with the
-digest as the miss path would need care: it must still move on a
-time-preserving edit, which is the whole point of this change.
+**Cost to change later.** Every read of the cached warning reads the small
+post file and compares its text with the kept text (about 0.010 ms per
+read); only a changed text computes a new SHA-256 (about 0.5 ms). A still
+frame computes no digest, and the counter test
+`a_still_frame_computes_no_script_digest` pins it. The text still decides
+the key: a time-preserving edit moves the hold key, which is the whole
+point of this change.
+
+## Review fix of the frame-cost BLOCKER (2026-12-24)
+
+**Chosen.** The kept script cache
+(`crates/app/src/operation/first_traverse_script_cache.rs`): the last text
+and its digest per post path; SHA-256 runs only when the read text differs
+from the kept text; a per-path compute count feeds the counter test. The
+review NIT rides the same head: the cached warning read takes the `setup`
+field in place instead of cloning the whole operation.
+
+**Why.** The first counted review of head
+928f883475b7c16a22f2bdc09bffad61d02dcfd8 measured a cache hit re-reading
+and re-hashing the mounted script: 34 digests per still frame at 10
+operations, about 17 ms, against the "Frame cost" rule (frame target under
+10 ms; a still frame computes nothing). Read and compare keeps the key on
+the text at about 0.3 ms per still frame.
+
+**Dropped.** Keep the per-call digest: the review measurement shows it
+misses the frame rule. A (len, mtime) fast path before the digest: the
+reported repro keeps the modified time (above).

@@ -366,7 +366,7 @@ pub fn entity_warnings_cached(world: &World, entity: &Entity) -> std::sync::Arc<
         .entity_view(world)
         .try_get::<&crate::schema::Toolpath>(|tp| tp.path_sig())
         .unwrap_or(0);
-    let setup = model::operation_of(world, entity).and_then(|op| op.setup);
+    let setup = entity.entity_view(world).try_get::<&crate::schema::Operation>(|o| o.setup.clone()).flatten();
     let key = (entity.0, sig, super::first_traverse_entry::mounted_script_digest(world, setup.as_deref()));
     {
         let slots = match cache.slots.lock() {

@@ -148,3 +148,45 @@ fn a_time_preserving_post_edit_moves_the_hold_key() {
 
     assert_ne!(before, after, "a change that keeps the modified time must still move the hold key");
 }
+
+/// #8490 review fix, the counter test of the kept script cache ("Frame
+/// cost" in crates/ui/AGENTS.md: a still frame computes nothing): the cold
+/// read of a mounted script computes exactly one digest; ten more reads of
+/// the unchanged file compute none and keep the digest; the edited text
+/// computes exactly one new digest and moves the key. The count is per
+/// path, so the reads of another test never move it.
+#[test]
+fn a_still_frame_computes_no_script_digest() {
+    let (world, mut h, copy) = world_with_post_copy("digest-counter");
+    generate(&world, &mut h);
+    let e = model::find_by_name(&world, "Face1").expect("op");
+    let path = copy.to_string_lossy().into_owned();
+
+    let cold = camcraft_app::operation::script_digest_computes(&path);
+    let first = camcraft_app::operation::hold_inputs(&world, &e).post_digest;
+    assert!(first.is_some(), "a file post carries a digest");
+    assert_eq!(
+        camcraft_app::operation::script_digest_computes(&path),
+        cold + 1,
+        "the cold read computes exactly one digest"
+    );
+
+    for _ in 0..10 {
+        let again = camcraft_app::operation::hold_inputs(&world, &e).post_digest;
+        assert_eq!(again, first, "an unchanged file keeps its digest");
+    }
+    assert_eq!(
+        camcraft_app::operation::script_digest_computes(&path),
+        cold + 1,
+        "ten still reads compute no digest"
+    );
+
+    edit_one_comment_character(&copy);
+    let edited = camcraft_app::operation::hold_inputs(&world, &e).post_digest;
+    assert_ne!(edited, first, "the edited text must move the digest");
+    assert_eq!(
+        camcraft_app::operation::script_digest_computes(&path),
+        cold + 2,
+        "the edited text computes exactly one new digest"
+    );
+}
