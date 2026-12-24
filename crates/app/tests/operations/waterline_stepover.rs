@@ -263,12 +263,11 @@ fn round_moves(tool: &str, how: PocketStrategy, step: f64) -> Vec<(Point3, Point
 }
 
 #[test]
-fn auto_lays_rows_where_the_rings_of_the_tip_would_leave_a_post() {
+fn auto_lays_the_rows_of_zigzag_on_a_round_outline_too() {
     use PocketStrategy::{Auto, Waterline, Zigzag};
-    // The control: the outline is round, so Auto takes rings where they reach.
-    assert_eq!(round_moves("EM-0600-4FL", Auto, 2.5), round_moves("EM-0600-4FL", Waterline, 2.5));
-    assert_eq!(round_moves("BN-0600", Auto, 1.8), round_moves("BN-0600", Waterline, 1.8));
-    // 2.5 mm is under half the diameter of the ball and over its ring limit.
-    assert_eq!(round_moves("BN-0600", Auto, 2.5), round_moves("BN-0600", Zigzag, 2.5));
-    assert_ne!(round_moves("EM-0600-4FL", Auto, 2.5), round_moves("EM-0600-4FL", Zigzag, 2.5));
+    // Thus Auto has the limit of the rows, not the limit of the rings.
+    for (tool, step) in [("EM-0600-4FL", 2.5), ("BN-0600", 1.8), ("BN-0600", 2.5)] {
+        assert_eq!(round_moves(tool, Auto, step), round_moves(tool, Zigzag, step), "{tool} at {step}");
+    }
+    assert_ne!(round_moves("EM-0600-4FL", Auto, 2.5), round_moves("EM-0600-4FL", Waterline, 2.5));
 }

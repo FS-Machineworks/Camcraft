@@ -122,9 +122,7 @@ the stepover of rows:
 | Ball nose | 0.6 of the diameter | 0.3 of the diameter |
 | Indexable mill with a lead angle below 90 degrees | the flat at the tip: 48.4 mm for the 45-degree face mill, although its stated diameter is 60 mm | half the flat at the tip: 24.2 mm |
 
-A ball nose at its limit leaves ridges of at most a tenth of its diameter. Auto
-takes the rings of Waterline on a round outline only where the stepover is in
-the limit of Waterline.
+A ball nose at its limit leaves ridges of at most a tenth of its diameter.
 
 A wider stepover is refused by name ("stepover ... mm leaves bands the tool
 cannot reach (at most ... mm for the ... strategy: ...)"). Rotary

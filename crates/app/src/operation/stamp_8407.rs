@@ -1,6 +1,6 @@
 //! The scoped salt of #8407: a 3D Pocket, Rotary Offset or Multi-Axis Rough
 //! under Zigzag or Auto refuses by name now a stepover wider than the tip of
-//! its tool clears, and an Auto lays rows where its rings would not reach.
+//! its tool clears.
 //! A cache made before with such a stepover reads Stale once. A tool that is
 //! flat over its whole diameter, and every other strategy, stepover and
 //! kind, keeps its stamp.
@@ -14,11 +14,11 @@ use flecs_ecs::prelude::World;
 use super::OpParams;
 use crate::model;
 
-/// Write the #8407 salt into `h` where the limit or the plan moved.
+/// Write the #8407 salt into `h` where the limit moved.
 pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut std::hash::DefaultHasher) {
     let moved = model::find_by_name(world, tool_name)
         .and_then(|e| model::tool_of(world, &e))
-        .is_some_and(|t| super::waterline_reach::rows_moved(&t, params));
+        .is_some_and(|t| super::waterline_reach::rows_too_wide(&t, params));
     if moved {
         h.write(b"row-stepover-reach-8407");
     }
@@ -48,7 +48,7 @@ mod tests {
     }
 
     #[test]
-    fn only_rows_or_an_auto_over_the_limit_of_a_shaped_tip_read_stale() {
+    fn only_rows_over_the_limit_of_a_shaped_tip_read_stale() {
         use PocketStrategy::{Auto, OffsetRings, Waterline, Zigzag};
         // Kind, tool, the limit of its rings (its rows take two times it).
         for (kind, tool, rings) in [
@@ -58,8 +58,9 @@ mod tests {
             (OpType::MultiAxisRough, "BN-0600", 1.8),
         ] {
             let on = |how, step| salted(tool, kind, how, step);
-            assert!(on(Zigzag, 2.0 * rings + 0.01) && !on(Zigzag, 2.0 * rings), "{kind:?} {tool}: Zigzag");
-            assert!(on(Auto, rings + 0.01) && !on(Auto, rings), "{kind:?} {tool}: Auto");
+            for how in [Zigzag, Auto] {
+                assert!(on(how, 2.0 * rings + 0.01) && !on(how, 2.0 * rings), "{kind:?} {tool}: {how:?}");
+            }
             assert!(!on(Waterline, 6.0) && !on(OffsetRings, 6.0), "{kind:?} {tool}: another strategy");
         }
         for how in [Zigzag, Auto] {

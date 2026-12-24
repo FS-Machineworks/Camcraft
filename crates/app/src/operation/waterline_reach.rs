@@ -9,7 +9,8 @@
 //! that leaves a ridge of [`BALL_RIDGE`] of its diameter. Rotary Offset and
 //! Multi-Axis Rough take a ball only, so a ball cannot be refused outright.
 //! A point between two rows (Zigzag, Auto) stands at most half a stepover
-//! from the nearer one, so rows take two times the stepover of rings.
+//! from the nearer one, so rows take two times the stepover of rings. Auto
+//! lays rows in these kinds on each outline (`machining3d::hsm`).
 //! Provenance: plane geometry of a disc and a sphere; our own limit.
 
 use super::{GenError, OpParams};
@@ -60,25 +61,14 @@ pub(super) fn rings_too_wide(tool: &Tool, params: &OpParams) -> bool {
     spaced(params).is_some_and(|(how, step)| how == PocketStrategy::Waterline && step > limit(tool) + TOL)
 }
 
-/// Whether #8407 moved what `params` give with `tool`: rows wider than the
-/// tip clears, which are refused now, or an Auto that could lay rings at a
-/// stepover too wide for them. A tool that is flat over its whole diameter
-/// has the same limits as before.
-pub(super) fn rows_moved(tool: &Tool, params: &OpParams) -> bool {
+/// Whether #8407 refuses `params` with `tool`: rows wider than the tip
+/// clears. A tool that is flat over its whole diameter has the same limit as
+/// before.
+pub(super) fn rows_too_wide(tool: &Tool, params: &OpParams) -> bool {
     let shaped = tool.face_width() < tool.diameter - TOL;
     shaped
-        && spaced(params).is_some_and(|(how, step)| match how {
-            PocketStrategy::Zigzag => step > limit(tool) * 2.0 + TOL,
-            PocketStrategy::Auto => step > limit(tool) + TOL,
-            _ => false,
-        })
-}
-
-/// The strategy that is planned: Auto takes rings on a round outline only
-/// where they reach the whole floor. The planner reads that from the
-/// diameter; this reads it from the tip.
-pub(super) fn planned(tool: &Tool, how: PocketStrategy, step: f64) -> PocketStrategy {
-    if how == PocketStrategy::Auto && step > limit(tool) + TOL { PocketStrategy::Zigzag } else { how }
+        && spaced(params)
+            .is_some_and(|(how, step)| matches!(how, PocketStrategy::Zigzag | PocketStrategy::Auto) && step > limit(tool) * 2.0 + TOL)
 }
 
 /// Refuses by name a stepover that leaves posts or ridges between the
