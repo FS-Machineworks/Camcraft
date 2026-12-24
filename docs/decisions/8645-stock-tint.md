@@ -19,11 +19,23 @@ a small depth bias toward the eye. In the plane of a part face they win each pix
   some millimetres below a part face as if it covered the face (a stock 10 mm too low on a
   600 mm part looked right at the top). -4 is the smallest step that still gives one even
   tint in the plane of a face on each size and view of the pin (-2 left patches).
-- **Limit.** The reach is still in proportion to the distance. Measured on the software
-  adapter (a part of width W, three views, 1,600 points of the top): a stock top that is
-  below the part top by more than about 1.7 % of W is drawn as bare part (60 mm: from 1 mm;
-  600 mm: from 10 mm; 1800 mm: from 40 mm). A smaller gap is still drawn as covering. The
-  pins `a_stock_top_below_the_model_top_leaves_the_top_bare` and
+- **Limit.** Four steps of `Depth32Float` near depth 1, with `near` = 0.1 mm, reach about
+  `1.2e-6 * d^2` mm (`4 * 2^-24 * d^2 / (2 * near)`), where `d` is the camera distance.
+  The slope term (`slope_scale: -1`) adds a part in proportion to the distance. A zoom in
+  makes the reach smaller; a zoom out makes it larger. It is not a fixed share of the part
+  width. The pin's camera sits at `3.2 * width`, so the constant term is about 0.04 mm at
+  60 mm, about 4 mm at 600 mm, and about 40 mm at 1800 mm. A counted review of head
+  `e9e2eb1005` on Apple Metal found the 1800 mm row at 40 mm still covered the top (1,600
+  of 1,600 points on the steep view) and 45 mm still tinted that view (433 points), while
+  90 mm left 0 points tinted in the three views. The bare-part pin therefore uses 90 mm
+  there, twice the gap that still tinted, and keeps 2 mm and 5 mm at 60 mm and 10 mm and
+  20 mm at 600 mm. On the same GPU (Apple M3 Max via Metal) that 90 mm row at constant
+  -4 left the top bare. With the constant at -16 the steep view of the 1800 mm / 90 mm
+  row was tinted again (1,600 of 1,600; the other two views 23 and 0), so the row still
+  catches that fault. The 60 mm rows and the 600 mm / 20 mm row stayed bare at -16; the
+  600 mm / 10 mm row tinted (1,597, 1,600 and 257 of 1,600). The old "about 1.7 % of the
+  width" line was a software-adapter reading and does not hold on that GPU. The pins
+  `a_stock_top_below_the_model_top_leaves_the_top_bare` and
   `a_stock_top_on_the_model_top_is_one_even_tint` hold both ends.
 - **Dropped:** a bias that does not grow with the distance (a reverse or logarithmic depth,
   or a larger near plane): it changes every pipeline of the viewport for a drawing aid.

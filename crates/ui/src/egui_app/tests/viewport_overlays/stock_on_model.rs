@@ -96,14 +96,20 @@ fn a_stock_top_on_the_model_top_is_one_even_tint() {
     }
 }
 
-/// A stock top below the model's top is not drawn over it (#8696). The bias is a step of the depth
-/// value, so its reach in mm grows with the camera distance: with -4 it is about 1.7 % of the
-/// part's width (measured here: 60 mm part under 1 mm, 600 mm part under 10 mm, 1800 mm part
-/// under 40 mm still cover the top). Each row below is a gap a user can set by the picture and
-/// must see as bare part: with -16 each of these tinted most of the top.
+/// A stock top below the model's top is not drawn over it (#8696). `ON_MODEL` is four steps
+/// of the depth value. With `near` = 0.1 mm, one step near depth 1 is about
+/// `2^-24 * d^2 / (2 * near)` mm, so four steps are about `1.2e-6 * d^2` mm (`d` is the
+/// camera distance, `3.2 * width` in this pin). The reach grows with the square of that
+/// distance, and a zoom in makes it smaller. It is not a fixed percent of the width. The
+/// slope term adds a part in proportion to the distance. Each gap below is at least twice
+/// the constant term at that distance. The 1800 mm row is 90 mm: on Apple Metal a 40 mm gap
+/// still covered the top, and 45 mm still tinted the steep view. With the constant at -16
+/// on that GPU the 60 mm rows and the 600 mm / 20 mm row stayed bare, the 600 mm / 10 mm
+/// row tinted (1,597, 1,600 and 257 of 1,600), and the 1800 mm / 90 mm row still tinted
+/// the steep view (23, 1,600 and 0).
 #[test]
 fn a_stock_top_below_the_model_top_leaves_the_top_bare() {
-    for (size, gap) in [(60.0, 2.0), (60.0, 5.0), (600.0, 10.0), (600.0, 20.0), (1800.0, 40.0)] {
+    for (size, gap) in [(60.0, 2.0), (60.0, 5.0), (600.0, 10.0), (600.0, 20.0), (1800.0, 90.0)] {
         for view in VIEWS {
             let Some((tinted, _)) = read(size, gap, view) else { return };
             assert_eq!(tinted, 0, "{size} mm part, stock top {gap} mm below, view {view:?}: {tinted}/1600 points of the top are tinted");
