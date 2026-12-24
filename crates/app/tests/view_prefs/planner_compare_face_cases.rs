@@ -142,8 +142,10 @@ fn a_v2_face_is_held_at_the_post() {
     assert!(!out.exists(), "no NC text is written");
 }
 
-/// A jaw model, tagged as steel, beside the +X edge of a 40 x 40 stock (X -20 to 20).
-fn with_jaw(f: &Fix, lo: [f64; 3], hi: [f64; 3], v2: bool) -> Planned {
+/// A jaw model, tagged as steel, beside the stock: the Face of `f` under one planner, and what the gate says of it
+/// (the verification problems and the post) when it generated. The V2 hold names itself in both, so a V2 path is
+/// read by its gate problems that name a strike.
+fn with_jaw(f: &Fix, lo: [f64; 3], hi: [f64; 3], v2: bool) -> (Planned, Vec<String>) {
     let (world, mut h) = world_of(f);
     h.execute(&world, ImportModel::from_mesh("jaw", cube(Point3::new(lo[0], lo[1], lo[2]), Point3::new(hi[0], hi[1], hi[2]))));
     h.execute(&world, TagFixture::new(&world, "jaw", None).expect("tag the jaw"));
@@ -151,9 +153,18 @@ fn with_jaw(f: &Fix, lo: [f64; 3], hi: [f64; 3], v2: bool) -> Planned {
     match GenerateOperation::new(&world, OP) {
         Ok(cmd) => {
             h.execute(&world, cmd);
-            Planned::Path(Box::new(cached(&world).expect("path")))
+            (Planned::Path(Box::new(cached(&world).expect("path"))), posting::verification_gate(&world))
         }
-        Err(e) => Planned::Refused(e.to_string()),
+        Err(e) => (Planned::Refused(e.to_string()), Vec::new()),
+    }
+}
+
+/// A jaw that the cutter would strike: refused by name by the recipe, or - if the recipe let it through - planned
+/// with the strike on the gate, so that the post is blocked by the strikes themselves (not only by the V2 hold).
+fn assert_jaw_not_posted(label: &str, planned: (Planned, Vec<String>)) {
+    match planned {
+        (Planned::Refused(why), _) => assert!(why.contains("no safe air entry beside the stock"), "{label}: {why}"),
+        (Planned::Path(_), gate) => assert!(gate.iter().any(|g| g.contains("strikes a fixture")), "{label}: planned through steel and the gate is silent: {gate:?}"),
     }
 }
 
@@ -164,23 +175,25 @@ fn a_jaw_in_reach_refuses_and_a_jaw_clear_of_the_cutter_and_the_holder_plans() {
     // The V2 rows end 4 mm past the edge (a radius and the air margin): a jaw 1 mm from the stock is in the way.
     // The old planner (rows end a radius past the edge) strikes it too; its warnings and the gate catch it.
     let near_box = [21.0, -30.0, 0.0, 30.0, 30.0, 40.0];
-    let Planned::Refused(why) = with_jaw(&f, [21.0, -30.0, 0.0], [30.0, 30.0, 40.0], true) else { panic!("V2 planned through a jaw") };
+    let (new, _) = with_jaw(&f, [21.0, -30.0, 0.0], [30.0, 30.0, 40.0], true);
+    let Planned::Refused(why) = new else { panic!("V2 planned through a jaw") };
     assert!(why.contains("no safe air entry beside the stock") && why.contains("X21.000 to X30.000"), "{why}");
-    let old = with_jaw(&f, [21.0, -30.0, 0.0], [30.0, 30.0, 40.0], false);
+    let (old, gate) = with_jaw(&f, [21.0, -30.0, 0.0], [30.0, 30.0, 40.0], false);
     let Planned::Path(old) = old else { panic!("the old planner generates and warns") };
+    assert!(gate.iter().any(|g| g.contains("strikes a fixture")), "the gate blocks the old path: {gate:?}");
     let r = measure::measure(&old.moves, &job(near_box));
     // The hand check of one strike: the first sample where the cutter (flute 20 above a tip at Z 21.5) meets the box.
     let (at, _, z_overlap, gap) = r.jaw_first.expect("a strike");
     eprintln!("JAWHAND v1 first strike: tip {at:?}, overlap in Z {z_overlap:.2} mm, XY gap to the box {gap:.2} mm");
     assert!(at[0] + 3.0 > 21.0 && z_overlap > 0.0 && gap < 0.0, "{at:?} {z_overlap} {gap}");
-    // A jaw above the flute that the holder reaches: refused, or planned with the holder clear (read by the measure).
-    let high = with_jaw(&f, [21.0, -30.0, 45.0], [40.0, 30.0, 80.0], true);
-    if let Planned::Path(p) = &high {
-        let r = measure::measure(&p.moves, &job([21.0, -30.0, 45.0, 40.0, 30.0, 80.0]));
-        assert!(r.jaw_cutter == 0 && r.jaw_holder == 0, "a path was planned through the holder strike: {}", r.line(&f.measure_job()));
+    // Each side of the stock, and steel that stands above the flute where only the holder reaches it.
+    let sides = [([21.0, -30.0], [30.0, 30.0]), ([-30.0, -30.0], [-21.0, 30.0]), ([-30.0, 21.0], [30.0, 30.0]), ([-30.0, -30.0], [30.0, -21.0])];
+    for (i, (lo, hi)) in sides.into_iter().enumerate() {
+        assert_jaw_not_posted(&format!("side {i}"), with_jaw(&f, [lo[0], lo[1], 0.0], [hi[0], hi[1], 40.0], true));
+        assert_jaw_not_posted(&format!("side {i}, above the flute"), with_jaw(&f, [lo[0], lo[1], 45.0], [hi[0], hi[1], 80.0], true));
     }
     // A low jaw that stands clear of the stock and the cutter: planned.
-    let far = with_jaw(&f, [32.0, -30.0, 0.0], [40.0, 30.0, 10.0], true);
+    let (far, _) = with_jaw(&f, [32.0, -30.0, 0.0], [40.0, 30.0, 10.0], true);
     let Planned::Path(p) = far else { panic!("a clear jaw refuses: {far:?}") };
     let r = measure::measure(&p.moves, &job([32.0, -30.0, 0.0, 40.0, 30.0, 10.0]));
     assert!(r.ok(&job([32.0, -30.0, 0.0, 40.0, 30.0, 10.0])), "{}", r.line(&f.measure_job()));

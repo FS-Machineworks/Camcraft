@@ -5,7 +5,7 @@
 //! Provenance: our own design record `docs/decisions/4885-v2-face.md`.
 
 use crate::cl::Toolpath;
-use crate::geo2d::Region;
+use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::{self, FaceParams, FaceV2Job, GenError, V2_FACE};
 use crate::operation::OpParams;
 use crate::operation::heights::ResolvedHeights;
@@ -30,8 +30,8 @@ pub(in crate::operation::generate) struct Job<'a> {
     pub stock: StockFacts,
     /// An earlier operation of the setup cuts the stock (or the stock is in doubt).
     pub ahead: bool,
-    /// The steel (tagged fixtures) that stands over the lowest cut (its holder and shank reach up): footprints `[x0, y0, x1, y1]`.
-    pub steel: Vec<[f64; 4]>,
+    /// The steel (tagged fixtures) and the parts beside the stock, as boxes `[x0, y0, z0, x1, y1, z1]`.
+    pub steel: Vec<[f64; 6]>,
 }
 
 /// What `generate` knows of the stock, as it read it.
@@ -97,6 +97,21 @@ fn box_of(region: &Region, j: &Job<'_>) -> Result<[f64; 4], GenError> {
     Ok(rect)
 }
 
+/// The footprint of the job as the shared gouge law reads it: the stock
+/// rectangle, grown across Y to where the cutter's disc reaches. V2 hangs the
+/// outer rows over the stock edge so that no row takes the whole cutter; the
+/// recipe has proved the air beside both edges (no steel, fixture or part
+/// within the reach of its rows: `face_v2` refuses by name otherwise), so
+/// the edge of the stock is open there. A part, a jaw or a protected item is
+/// still judged by its own laws, which this does not touch.
+fn open_rim(rect: [f64; 4], r: f64, path: &Toolpath) -> Result<Region, GenError> {
+    let [x0, y0, x1, y1] = rect;
+    let (lo, hi) = path.moves.iter().flat_map(|m| [m.from.y, m.to.y]).fold((y0, y1), |(a, b), y| (a.min(y - r), b.max(y + r)));
+    let (lo, hi) = (lo.min(y0), hi.max(y1));
+    let ring = vec![Point2::new(x0, lo), Point2::new(x1, lo), Point2::new(x1, hi), Point2::new(x0, hi)];
+    Loop::new(ring).and_then(|l| Region::new(vec![l])).map_err(|e| GenError::Invalid(format!("{V2_FACE} cannot read the open edge of the stock ({e})")))
+}
+
 /// The footprint and the V2 path of one Face job. `region` gives the stock
 /// footprint; it runs after each refusal of the kind.
 pub(in crate::operation::generate) fn plan_job(
@@ -133,15 +148,17 @@ pub(in crate::operation::generate) fn plan_job(
     };
     // A body wider at its top than at its tip has a lead edge: no level may be deeper than it.
     let lead_height = job.tool.indexable.as_ref().filter(|_| job.d - job.tool.face_width() > 1e-6).map(|f| f.apmx);
-    let mut path = machining2d::face_v2(&fp, &FaceV2Job { stock: rect, flat_width: job.tool.face_width(), lead_height, keep_out: &job.steel })?;
+    // The steel and the parts that stand over the lowest cut, outside the stock: the holder and the shank reach up, so no upper bound.
+    let inside = |b: &[f64; 4]| b[0] >= rect[0] - 1e-6 && b[1] >= rect[1] - 1e-6 && b[2] <= rect[2] + 1e-6 && b[3] <= rect[3] + 1e-6;
+    let steel: Vec<[f64; 4]> = job.steel.iter().filter(|b| b[5] > cut_z + 1e-6).map(|b| [b[0], b[1], b[3], b[4]]).filter(|b| !inside(b)).collect();
+    let mut path = machining2d::face_v2(&fp, &FaceV2Job { stock: rect, flat_width: job.tool.face_width(), lead_height, keep_out: &steel })?;
     path.notes.push(format!("{V2_EXPERIMENTAL} the path kernel planned this Face; it can be shown and simulated, and it cannot be posted"));
-    Ok((footprint, path))
+    Ok((open_rim(rect, job.d * 0.5, &path)?, path))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geo2d::{Loop, Point2};
     use crate::operation::OpType;
 
     fn tool() -> Tool {
