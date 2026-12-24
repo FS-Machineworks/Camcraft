@@ -21,6 +21,8 @@
    behind it, the seat check warns with both numbers. It is a warning and no hold, because the seat rules ask no least
    grip height of any vise. **Limit:** built-in vises only; a chuck and a mod vise do not say it.
 7. **A small step in the jaws is a full grip.** 5-axis jaws press their teeth into straight sides over a few mm. A jaw that
-   is itself low asks for half of its own height, not for 1 mm. A jaw with a dovetail lip has sloped flanks behind its
-   edge: the seat check says that it does not judge them, and "I checked the seat" answers it. **Limit:** a dovetail cutter
+   is itself low asks for half of its own height, not for 1 mm. The steel there must also be 1 mm high or more in all,
+   with what stands above the jaw: a side goes on above it, and a floor ends in it. A jaw with a dovetail lip has sloped
+   flanks behind its edge: the seat check gives the numbers of the edge, says that it does not judge flanks, and "I checked
+   the seat" answers it. **Limit:** a dovetail cutter
    takes nothing off the stock that the next setup takes over, so the foot stays straight there.
