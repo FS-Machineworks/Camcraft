@@ -130,7 +130,9 @@ fn shape_row(ui: &mut Ui, state: &mut State) {
         state.stock_ui.edit = Some(edit_of(state));
     } else if let Some(source) = sources(state).pop() {
         state.stock_ui.source = source;
-        take_the_models_place(&mut state.stock_ui);
+        if proposed_now(state) {
+            take_the_models_place(&mut state.stock_ui);
+        }
         state.stock_ui.edit = Some(StockEdit::Pose);
     }
 }
@@ -201,6 +203,13 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
     }
 }
 
+/// Is the stock of the active setup a proposal? Only the place of a proposed
+/// block is nobody's word; a stated stock that the user moved on purpose keeps
+/// its place (the rule of `SetStock` for a place that is not the identity).
+fn proposed_now(state: &State) -> bool {
+    stock_proposal::of_setup(&state.world, setup::active(&state.world).as_deref())
+}
+
 /// A stock made from a model stands where that model stands: the place and
 /// the turn of the draft go to the identity, which `SetStock` reads as "take
 /// the model's own place". The box that stood there before (a proposal) must
@@ -238,7 +247,9 @@ fn source_rows(ui: &mut Ui, state: &mut State) {
             {
                 state.stock_ui.source = shown.clone();
                 if idx != before {
-                    take_the_models_place(&mut state.stock_ui);
+                    if proposed_now(state) {
+                        take_the_models_place(&mut state.stock_ui);
+                    }
                     state.stock_ui.edit = Some(StockEdit::Pose);
                 }
             }

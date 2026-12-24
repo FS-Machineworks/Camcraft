@@ -175,5 +175,54 @@ fn a_value_under_the_caret_lands_before_a_quit_judges_the_document() {
     h.state_mut().state.pending.push_back(CommandKind::Quit);
     h.run_steps(8);
     assert!(!h.state().state.request_quit, "the document holds an edit: Quit does not close it unasked");
-    assert!(h.state().state.unsaved_prompt.is_some() || h.state().state.documents.quitting, "the user is asked");
+    assert!(h.state().state.unsaved_prompt.is_some(), "the user is asked");
+}
+
+fn near_box(b: &camcraft_app::geometry::Aabb, lo: [f64; 3], hi: [f64; 3]) -> bool {
+    let n = |a: f64, c: f64| (a - c).abs() < 1e-6;
+    n(b.min.x, lo[0]) && n(b.min.y, lo[1]) && n(b.min.z, lo[2]) && n(b.max.x, hi[0]) && n(b.max.y, hi[1]) && n(b.max.z, hi[2])
+}
+
+/// Siblings of the place of a stock from a model: the second model is the
+/// source that the page picks, so its place is the stock's place.
+#[test]
+fn a_second_model_as_the_stock_stands_where_it_stands() {
+    let mut h = proposed_page();
+    let mesh = cube(Point3::new(100.0, 0.0, 0.0), Point3::new(120.0, 10.0, 5.0));
+    h.state_mut().state.land_import_for_test("b.stl".into(), camcraft_app::commands::ImportModel::from_mesh("b", mesh));
+    h.run_steps(4);
+    h.get_by_label("From model").click();
+    h.run_steps(4);
+    let b = stock_box(&h).expect("a stock");
+    assert!(near_box(&b, [100.0, 0.0, 0.0], [120.0, 10.0, 5.0]), "{b:?}");
+}
+
+/// A lathe proposes a bar; the model that replaces it is still where it is.
+#[test]
+fn a_model_as_the_stock_of_a_lathe_setup_stands_where_it_stands() {
+    let mut h = page_of(ShellUi::fresh());
+    h.state_mut().state.pending.push_back(CommandKind::LoadBuiltinMachine("Lathe".into()));
+    h.run_steps(3);
+    import(&mut h, [20.0, 20.0, 40.0]);
+    assert!(matches!(stock_shape(&h), Some(camcraft_app::stock::StockShape::Cylinder { .. })));
+    h.get_by_label("From model").click();
+    h.run_steps(4);
+    let b = stock_box(&h).expect("a stock");
+    assert!(near_box(&b, [0.0, 0.0, 0.0], [20.0, 20.0, 40.0]), "{b:?}");
+}
+
+/// A stated box that the user put somewhere on purpose keeps its place when
+/// the shape becomes From model: the rule of `SetStock` for a place that is not
+/// the identity stands.
+#[test]
+fn a_stated_box_that_was_moved_on_purpose_keeps_its_place_for_from_model() {
+    let mut h = proposed_page();
+    let box30 = camcraft_app::stock::StockShape::Box { dx: 30.0, dy: 30.0, dz: 10.0 };
+    h.state_mut().state.pending.push_back(CommandKind::SetStockPose { shape: box30, pos: [100.0, 0.0, 0.0], rot: [0.0, 0.0, 0.0, 1.0] });
+    h.run_steps(4);
+    assert!(!is_proposed(&h));
+    h.get_by_label("From model").click();
+    h.run_steps(4);
+    let b = stock_box(&h).expect("a stock");
+    assert!((b.min.x - 100.0).abs() < 1e-6, "the user's place stands: {b:?}");
 }
