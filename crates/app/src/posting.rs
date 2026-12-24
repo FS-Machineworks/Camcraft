@@ -35,7 +35,8 @@ pub mod agie;
 #[path = "posting_review.rs"]
 mod review;
 pub(crate) use review::{
-    declared_setup_problem, is_experimental, missing_setup_problem, planner_fields, profile_source_problem, review_problem_of,
+    DeclaringRow, declared_setup_problem, is_experimental, missing_setup_problem, planner_fields, profile_source_problem,
+    review_problem_of,
 };
 use review::review_problems;
 #[path = "posting_aliases.rs"]
@@ -423,7 +424,7 @@ mod program;
 pub use program::{
     check as check_program_info, document_program_id, document_program_id_for_op, document_program_id_for_setups,
     parse_number as parse_program_number, program_id, program_info, program_info_set,
-    posted_program_name, posted_program_names, KLARTEXT_POST, PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
+    klartext_program_comment, posted_program_name, posted_program_names, KLARTEXT_POST, PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
 };
 pub(crate) use program::normalised as normalised_program_info;
 #[path = "posting_units.rs"]
