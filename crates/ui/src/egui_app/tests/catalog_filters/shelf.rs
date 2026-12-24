@@ -148,6 +148,28 @@ fn fits_hides_the_other_machine_kinds_and_says_how_many() {
     assert!(h.state().state.pending.is_empty(), "a filter is no command");
 }
 
+/// "Fits" is on only when the window opens for a setup, and a tool that the
+/// document has keeps its row on the Library page whatever its kind.
+#[test]
+fn fits_needs_a_setup_and_never_loses_a_tool_of_the_document() {
+    let mut none = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
+    none.run_steps(3);
+    none.get_by_role_and_label(Role::Button, "Tools").click();
+    none.run_steps(4);
+    to_page(&mut none, "Library");
+    let all = none.state_mut().state.tool_hits(ToolSource::Catalog, "").rows.clone();
+    assert_eq!(view(&none).count, format!("{} tools", all.len()), "no setup: nothing is hidden");
+    let mut h = library(Vec2::new(1366.0, 768.0));
+    let (kind, _) = rows::target(&h.state().state);
+    let unfit: Vec<_> = all.iter().filter(|r| !rows::fits(r, kind) && !r.in_document).cloned().collect();
+    let Some(first) = unfit.first() else { panic!("the catalog has a tool of another machine kind") };
+    assert!(!names(&view(&h)).contains(&first.name), "{} is hidden before it is added", first.name);
+    h.state_mut().state.pending.push_back(CommandKind::AddCatalogTool { name: first.name.clone(), tool: first.tool.clone() });
+    h.run_steps(4);
+    assert!(names(&view(&h)).contains(&first.name), "{} is in the document now: it keeps its row", first.name);
+    assert!(view(&h).count.ends_with(&format!("{} do not fit Setup1", unfit.len() - 1)), "{}", view(&h).count);
+}
+
 /// "Add to document" adds the selected tool in one undo step and keeps the
 /// window; the row then shows its number, and the action says why it waits.
 #[test]

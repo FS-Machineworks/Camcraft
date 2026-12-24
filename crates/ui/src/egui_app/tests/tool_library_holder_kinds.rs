@@ -13,10 +13,14 @@ use camcraft_app::connection_code::ConnectionCode;
 use camcraft_app::holder_library::{self, Clamp};
 use camcraft_app::spun::SpunPoint;
 
-use super::tool_library_editor::H;
+use egui::accesskit::Role;
+use egui_kittest::kittest::NodeT;
+
+use super::tool_library_components::shop;
+use super::tool_library_editor::{H, click_window_button, library_window};
 use super::tool_library_holders_ui::open_holders;
 use super::*;
-use crate::egui_app::tool_library_dialog::holders;
+use crate::egui_app::tool_library_dialog::{holder_shelf, holders, item_actions};
 
 fn set_query(h: &mut H, text: &str) {
     if let Some(v) = h.state_mut().state.tool_library.as_mut() {
@@ -122,4 +126,98 @@ fn a_document_holder_of_each_connection_kind_is_listed_and_found() {
     // The library rows of the same page are still there beside them.
     set_query(&mut h, "");
     assert_eq!(listed(&h).len(), want.len() + holders::rows().len());
+}
+
+fn off(h: &H, label: &str) -> bool {
+    library_window(h).get_by_role_and_label(Role::Button, label).accesskit_node().is_disabled()
+}
+
+fn open_more(h: &mut H) {
+    library_window(h).get_by_role_and_label(Role::ComboBox, item_actions::MORE).click();
+    h.run_steps(3);
+}
+
+fn remove_is_off(h: &mut H) -> bool {
+    open_more(h);
+    h.get_by_role_and_label(Role::Button, holder_shelf::REMOVE).accesskit_node().is_disabled()
+}
+
+fn pick(h: &mut H, name: &str) {
+    set_query(h, name);
+    click_window_button(h, name);
+}
+
+const MINE: &str = "BT40 CYL 20";
+
+/// A holder of the document that a tool stands on cannot be removed; one that
+/// no tool uses can, and a shipped holder never.
+#[test]
+fn remove_is_open_only_for_an_unused_holder_of_the_document() {
+    let mut used = shell_harness();
+    used.run_steps(2);
+    shop(&mut used, true);
+    open_holders(&mut used);
+    pick(&mut used, MINE);
+    assert!(remove_is_off(&mut used), "two tools stand on {MINE}");
+    let mut free = shell_harness();
+    free.run_steps(2);
+    shop(&mut free, false);
+    open_holders(&mut free);
+    pick(&mut free, MINE);
+    assert!(!remove_is_off(&mut free), "no tool stands on {MINE}");
+    let mut shipped = shell_harness();
+    shipped.run_steps(2);
+    open_holders(&mut shipped);
+    pick(&mut shipped, "BT40 ER32");
+    assert!(remove_is_off(&mut shipped), "a shipped holder is read-only");
+}
+
+/// Duplicate starts from a component: a holder with a spindle taper is one, a
+/// straight-shank chuck is not.
+#[test]
+fn only_a_holder_with_a_taper_can_be_duplicated() {
+    let mut h = shell_harness();
+    h.run_steps(2);
+    open_holders(&mut h);
+    let straight = holder_library::library().into_iter().find(|e| e.taper.is_none()).map(|e| e.name()).expect("a straight-shank chuck");
+    pick(&mut h, &straight);
+    assert!(off(&h, item_actions::DUPLICATE), "{straight} has no taper: no copy");
+    pick(&mut h, "BT40 ER32");
+    assert!(!off(&h, item_actions::DUPLICATE), "BT40 ER32 has a copy");
+}
+
+/// A selection that the search hides is no target of an action.
+#[test]
+fn a_selection_that_the_search_hides_is_dropped() {
+    let mut h = shell_harness();
+    h.run_steps(2);
+    open_holders(&mut h);
+    pick(&mut h, "BT40 ER32");
+    assert!(!off(&h, item_actions::DUPLICATE));
+    set_query(&mut h, "zzzz no such holder");
+    let held = h.state().state.tool_library.as_ref().map(|v| (v.holders.open.clone(), v.holders.mine.clone()));
+    assert_eq!(held, Some((None, None)), "nothing is selected now");
+    assert!(off(&h, item_actions::DUPLICATE), "so no action has a target");
+}
+
+/// The sources: "Shipped" has no holder of the document, "In project" has it.
+#[test]
+fn the_sources_keep_the_documents_holders_apart_from_the_shipped_ones() {
+    let mut h = shell_harness();
+    h.run_steps(2);
+    shop(&mut h, false);
+    open_holders(&mut h);
+    let name = "BT40 CYL 20";
+    let at = |h: &mut H, source: &str| {
+        if let Some(v) = h.state_mut().state.tool_library.as_mut() {
+            v.holders.browse.source = holder_shelf::SOURCES.iter().position(|s| *s == source).expect("the source");
+        }
+        h.run_steps(3);
+        listed(h)
+    };
+    assert!(at(&mut h, "All").iter().any(|n| n == name));
+    assert!(at(&mut h, "In project").iter().any(|n| n == name), "In project lists the document's own holder");
+    let shipped = at(&mut h, "Shipped");
+    assert!(!shipped.iter().any(|n| n == name), "Shipped lists none of the document");
+    assert_eq!(shipped.len(), holders::rows().len());
 }
