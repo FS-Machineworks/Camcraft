@@ -4,6 +4,11 @@
 ring before the levels are cut (`machining2d/tab_round.rs`). Each level, each
 ride over a tab and each tab window reads that one ring. A corner that the
 fillet law refuses stays sharp on each level.
+The rounded ring keeps the points that the walls have; only a corner arc gets
+points of its own.
+The level links count the laps of a stay-down ramp on the rounded ring too
+(`tab_round::plan`). Where that ring needs too many laps, the level retracts
+and says so.
 
 **Why.** Each cut rounded its own corners. A tabbed level starts and ends at
 its tabs, and the ride over a tab followed the ring as it was drawn, so some
@@ -16,6 +21,13 @@ that the level above did not cut.
 - To round the ride only: the first and last corner of a tabbed cut, where a
   tab stands in the corner, stays sharp.
 - To refuse tabs with Blend turns: a safe path exists.
+- To sample the whole rounded ring in steps of 0.05 mm (the first form of this
+  change): each cut fits its arcs again, and on a wall with a radius of 200 mm
+  such steps are too flat for the fit. The wall came out as thousands of short
+  lines. Found in the pre-check of PR #8487.
+- To count the ramp laps on the sharp ring, as before: the rounded ring is
+  shorter, so the ramp of a level link was 2.144 degrees at a limit of 2.046
+  degrees. To count them again when the ramp is posted: too late to retract.
 - To cut the corner stock in steps: more moves for stock that Blend turns
   leaves on purpose.
 
