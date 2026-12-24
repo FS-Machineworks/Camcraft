@@ -175,7 +175,7 @@ plans.
 | `climb` | yes | partly planned | climb; conventional is refused | motion adaptive_v2.rs:83-85 | #7801 |
 | `entry` | yes | partly planned | Helix; the other entries are refused | motion adaptive_v2.rs:89-91 | #7801 |
 | `helix_radius` | yes | planned | the radius of the helix entry | motion adaptive_v2.rs:251 | #7801 |
-| `links` | yes | partly planned | as for 2D Pocket: the ramp angle of the helix, the Clearance and Auto level link, the Clearance and Retract pass link; each other setting is refused | motion v2_links.rs, motion adaptive_v2.rs:98-100 | #7802 |
+| `links` | yes | partly planned | as for 2D Pocket: the ramp angle of the helix, the Clearance and Auto level link, the Clearance and Retract pass link; each other setting is refused | motion v2_links.rs:15-44, motion adaptive_v2.rs:98-100 | #7802 |
 | `optimal_load` | yes | planned | the load that the spiral holds; the measured load of the moves is checked against it | `planner_compare_adaptive::v2_adaptive_of_a_round_pocket_neither_gouges_nor_leaves_stock_nor_overloads` | #7798 |
 | `method` | yes | partly planned | Spiral; Trochoidal is refused | motion adaptive_v2.rs:229-232 | #7799 |
 | `troch` | yes | ignored | read only with Trochoidal, which is refused | app v2/pocket.rs:51-52 | #7799 |
