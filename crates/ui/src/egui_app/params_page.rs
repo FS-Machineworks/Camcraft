@@ -190,12 +190,14 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     if tab == SEC_GEO
         && let OpParams::Contour { side: Side::Auto, .. } | OpParams::Chamfer2D { side: Side::Auto, .. } = &state.op_ui.params
     {
+        // The note describes the Source that the page shows, not the stored one.
+        let shown_src = state.op_ui.src();
         let resolved = op.as_ref().and_then(|o| {
             let _s = crate::frame_cost::span("ui/properties.op.fields.contour_auto_side");
             operation::contour_auto_side(
                 &state.world,
                 o.setup.as_deref(),
-                &o.src,
+                &shown_src,
                 &state.op_ui.params,
             )
         });
