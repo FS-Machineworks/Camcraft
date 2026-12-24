@@ -359,3 +359,17 @@ fn a_failing_operation_is_left_out_and_the_rest_plays_new_paths() {
     assert!(state.sim.is_some(), "the rest plays: {}", *state.status);
     assert!(state.status.contains("partly checked") && state.status.contains("Finish is left out"), "{}", *state.status);
 }
+
+/// Hostile read 12: a quick-add from a page whose edits the document refuses
+/// makes no operation.
+#[test]
+fn a_refused_page_adds_no_other_operation() {
+    let mut state = two_pockets();
+    let count = |s: &State| camcraft_app::setup::operation_order(&s.world).len();
+    let before = count(&state);
+    type_depth(&mut state, 30.0); // the bottom above the top
+    crate::actions::add_operation(&mut state, OpType::Face.ordinal());
+    state.drain_actions();
+    assert_eq!(count(&state), before, "no new operation: {}", *state.status);
+    assert!(state.status.contains("operation not added"), "{}", *state.status);
+}

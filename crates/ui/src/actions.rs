@@ -394,6 +394,11 @@ pub(crate) fn open_tool_shape_editor(state: &mut State, name: &str) {
 /// surface shares this one effect. With tools but none that fit, the
 /// newest one is handed on so `CreateOperation` refuses by name.
 pub(crate) fn add_operation(state: &mut State, kind: usize) {
+    // Leaving the open page for a new operation applies its edits first; the
+    // new operation is not made where the document refuses them.
+    if !state.flush_open_page("operation not added") {
+        return;
+    }
     let fitting = camcraft_app::operation::KindInfo::ALL
         .get(kind)
         .map(|k| camcraft_app::operation::tool_gate::fitting_tools(&state.world, k))
