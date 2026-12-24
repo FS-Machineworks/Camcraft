@@ -25,6 +25,8 @@ mod f0_carried_fixture_guards;
 mod f0_carried_fixture_shape;
 #[path = "../carried_fixture_one_piece.rs"]
 mod f0_carried_fixture_one_piece;
+#[path = "../carried_fixture_open_clearance.rs"]
+mod f0_carried_fixture_open_clearance;
 #[path = "../carried_fixture_side_contact.rs"]
 mod f0_carried_fixture_side_contact;
 #[path = "../carried_fixture_side_exact.rs"]

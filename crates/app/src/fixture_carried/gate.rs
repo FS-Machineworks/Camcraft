@@ -7,44 +7,67 @@
 use flecs_ecs::prelude::{Entity, World};
 
 use super::{
-    FIXTURE_HOLD_NOT_JUDGED, FIXTURE_IN_CARRIED, MESH_VISIT_BUDGET, box_columns,
-    mesh_penetration_within, penetration_within,
+    CARRIED_CONTACT_TOL, FIXTURE_HOLD_NOT_JUDGED, FIXTURE_IN_CARRIED, MESH_VISIT_BUDGET,
+    box_columns, material, mesh_penetration_within, penetration_within, scan,
 };
 use crate::fixture::FixtureBox;
 use crate::geometry::Point3;
 use crate::model;
 use crate::stock_sim::{Body, SCAN_WORK_BUDGET, ScanWork};
-use camcraft_sim::fixture_mesh::FixtureMesh;
+use camcraft_sim::fixture_mesh::{FixtureMesh, PrismReading};
 
-/// Box clear, a proven depth (mm), or an unread wall on a stock with no
-/// continuous history (#8503). That last one is not a depth.
+/// Clear, a proven depth (mm), or steel within one cell of material on a
+/// stock with no continuous history (#8503). That last one is not a depth.
 enum HoldRead {
     Clear,
     Depth(f64),
     OpenStock,
 }
 
-/// A box that holds no column centre, within one cell of material, on
-/// stock with no continuous history (#8503). The wall between that
-/// centre and the box is not judged. A recorded history stays clear
-/// here: the boundary scan reads a wall the columns miss.
+/// `b`, one cell wider each way in X and Y.
+fn one_cell_wider(body: &Body, b: &FixtureBox) -> FixtureBox {
+    let c = body.dex.cell;
+    FixtureBox {
+        min: Point3::new(b.min.x - c, b.min.y - c, b.min.z),
+        max: Point3::new(b.max.x + c, b.max.y + c, b.max.z),
+    }
+}
+
+/// The box within one cell of material, on stock with no continuous
+/// history (#8503): the broad phase of [`open_wall`]. A recorded history
+/// stays clear here: the boundary scan reads a wall the columns miss.
 fn open_neighbour(body: &Body, b: &FixtureBox) -> bool {
+    !body.has_continuous_history() && box_columns(body, &one_cell_wider(body, b)).is_some()
+}
+
+/// Steel of `mesh` within one cell of a material column, on stock with no
+/// continuous history (#8503). The material of a column ends less than
+/// one cell from its centre, so a wall that stands in the part is always
+/// that near, and steel more than one cell clear never is. A prism that
+/// is not read (budget spent) counts as near.
+fn open_wall(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64) -> bool {
     if body.has_continuous_history() {
         return false;
     }
     let c = body.dex.cell;
-    let wide = FixtureBox {
-        min: Point3::new(b.min.x - c, b.min.y - c, b.min.z),
-        max: Point3::new(b.max.x + c, b.max.y + c, b.max.z),
-    };
-    box_columns(body, &wide).is_some()
+    scan(body, &one_cell_wider(body, b), |k, p, _, found| {
+        if found.is_some() {
+            return None; // one near column is enough
+        }
+        let mut near = |&span: &(f64, f64)| {
+            let (x, y) = ((p.x - c, p.x + c), (p.y - c, p.y + c));
+            mesh.steel_in_prism(x, y, span, CARRIED_CONTACT_TOL, budget) != PrismReading::Clear
+        };
+        material(body, k).iter().any(&mut near).then_some(1.0)
+    })
+    .is_some()
 }
 
 /// One fixture's depth in `body`: the box flags, the mesh judges what it
 /// flagged (#1530). A coarse-fidelity fixture (#864) or a mesh that
-/// refuses keeps the box verdict, logged. On open stock, a box with no
-/// column of its own still names the gap when material sits within one
-/// cell (#8503).
+/// refuses keeps the box verdict, logged. On stock with no continuous
+/// history, one rule holds for each shape (#8503): a fixture with no
+/// proven depth is named as not judged only within one cell of material.
 fn fixture_depth(
     world: &World,
     fname: &str,
@@ -59,35 +82,37 @@ fn fixture_depth(
         min: a.min,
         max: a.max,
     };
-    let Some(boxed) = penetration_within(body, &b, work) else {
-        return if open_neighbour(body, &b) {
-            HoldRead::OpenStock
-        } else {
-            HoldRead::Clear
-        };
-    };
+    let boxed = penetration_within(body, &b, work);
+    if boxed.is_none() && !open_neighbour(body, &b) {
+        return HoldRead::Clear;
+    }
+    let by_box = boxed.map_or(HoldRead::OpenStock, HoldRead::Depth);
     if crate::model_fidelity::chord_of(world, fe).is_some() {
-        return HoldRead::Depth(boxed);
+        return by_box;
     }
     let Some(tris) = model::world_facets(world, fe) else {
-        return HoldRead::Depth(boxed);
+        return by_box;
     };
     match FixtureMesh::build(&tris) {
         Ok(mesh) => {
             let mut budget = MESH_VISIT_BUDGET;
-            let d = mesh_penetration_within(body, &b, &mesh, &mut budget, work);
+            let read = match boxed {
+                Some(_) => mesh_penetration_within(body, &b, &mesh, &mut budget, work),
+                None => None, // no column in the box: only the near wall is open
+            };
+            let hold = match read {
+                Some(d) => HoldRead::Depth(d),
+                None if open_wall(body, &b, &mesh, &mut budget) => HoldRead::OpenStock,
+                None => HoldRead::Clear,
+            };
             if budget == 0 {
                 tracing::info!(fixture = %fname, "carried-stock hold partly judged by the bounding box: the mesh visit budget ran out");
             }
-            match d {
-                Some(d) => HoldRead::Depth(d),
-                None if !body.has_continuous_history() => HoldRead::OpenStock,
-                None => HoldRead::Clear,
-            }
+            hold
         }
         Err(why) => {
             tracing::info!(fixture = %fname, "carried-stock hold judged by the bounding box: {why}");
-            HoldRead::Depth(boxed)
+            by_box
         }
     }
 }
@@ -149,9 +174,11 @@ pub fn carried_fixture_problems_with(world: &World, mut work: ScanWork) -> Vec<S
                          the part that setup leaves cannot be held as modelled; move the fixture or re-check the hold"
                     )),
                     HoldRead::OpenStock => out.push(format!(
-                        "setup '{to}': fixture '{fname}' {FIXTURE_HOLD_NOT_JUDGED} setup '{origin}': the carried stock \
-                         keeps no continuous history, so a wall between the column lines was not judged - the post is \
-                         held; re-check the hold"
+                        "setup '{to}': fixture '{fname}' {FIXTURE_HOLD_NOT_JUDGED} setup '{origin}': that stock keeps \
+                         no continuous history (its stock model is not a closed mesh, or the part is tilted between the \
+                         setups), so steel within one grid cell ({:.3} mm) of it, contact included, is not judged - the \
+                         post is held; use a stock model with a closed mesh or a box stock, or give '{to}' its own stock",
+                        body.dex.cell
                     )),
                     HoldRead::Clear => {}
                 }

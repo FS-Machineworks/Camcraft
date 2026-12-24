@@ -41,10 +41,9 @@
 //!     history is retained, boundary tiles where corners disagree or
 //!     material meets air are subdivided against the continuous stock
 //!     and fixture mesh down to sub-pitch tolerances. With no history
-//!     (#8503) that unread wall is named, not passed and not a depth.
-//!     A box that holds no column centre, within one cell of material
-//!     on that stock, is the same named gap: a one-piece jaw the
-//!     columns miss.
+//!     (#8503: an open stock mesh, or a tilted turn) steel within one
+//!     cell of material is named as not judged, contact included: not
+//!     passed, and not a depth. Steel more than one cell clear passes.
 //!
 //!   A vise is its jaws, not the box that spans the part they grip; a
 //!   nest is its walls and floor. The mesh only acquits: an open,

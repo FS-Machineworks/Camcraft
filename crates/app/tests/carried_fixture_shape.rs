@@ -46,7 +46,7 @@ use camcraft_app::vise;
 use camcraft_app::world::new_world;
 use camcraft_app::{model, model_fidelity};
 
-const TOOL: &str = "EM-0600-4FL";
+pub(crate) const TOOL: &str = "EM-0600-4FL";
 
 fn contour() -> OpParams {
     OpParams::Contour {
@@ -78,7 +78,7 @@ fn contour() -> OpParams {
     }
 }
 
-fn face(cut_z: f64) -> OpParams {
+pub(crate) fn face(cut_z: f64) -> OpParams {
     OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
@@ -143,7 +143,7 @@ pub(crate) fn assert_open_carried(world: &World) {
     assert!(body.dex.cell < 0.5, "0.15 mm is inside one cell only when the pitch is under 0.5: {}", body.dex.cell);
 }
 
-fn mesh_of(boxes: &[(Point3, Point3)]) -> Mesh {
+pub(crate) fn mesh_of(boxes: &[(Point3, Point3)]) -> Mesh {
     let tris: Vec<Triangle> = boxes.iter().flat_map(|(a, b)| cube(*a, *b).facets.iter().copied().collect::<Vec<_>>()).collect();
     Mesh::from_facets(tris)
 }
@@ -338,9 +338,10 @@ fn a_jaw_half_a_millimetre_into_open_mesh_stock_keeps_its_depth() {
 }
 
 #[test]
-fn a_clear_nest_on_open_mesh_stock_has_no_false_depth() {
+fn a_nest_within_one_cell_of_open_mesh_stock_is_not_judged_and_has_no_false_depth() {
     // The same stock, nest 0.05 mm clear of the part (the box-stock
-    // nest that posts). Naming the unread wall must not invent a depth.
+    // nest that posts). It is within one cell, so the hold is named as
+    // not judged. Naming it must not invent a depth.
     let (world, mut h) = open_mesh_hat();
     assert_open_carried(&world);
     soft_jaws(&world, &mut h, 25.05, 0.0);
@@ -348,7 +349,12 @@ fn a_clear_nest_on_open_mesh_stock_has_no_false_depth() {
         .into_iter()
         .filter(|l| l.contains("fixture 'Soft jaws'"))
         .collect();
-    assert!(lines.iter().all(|l| !l.contains("mm deep")), "no false depth: {lines:?}");
+    assert!(lines.len() == 1 && lines[0].contains(FIXTURE_HOLD_NOT_JUDGED), "held, not judged: {lines:?}");
+    assert!(!lines[0].contains("mm deep"), "no false depth: {lines:?}");
+    // The cause and the ways out are in the message.
+    for part in ["not a closed mesh", "tilted between the setups", "give 'Setup2' its own stock"] {
+        assert!(lines[0].contains(part), "{part}: {lines:?}");
+    }
 }
 
 #[test]
