@@ -278,6 +278,7 @@ fn stamp_full(
     super::stamp_tool::write(world, tool_name, setup, params, &mut h)?; // #8143: a tap digests the speed of its setup's row
     super::stamp_8267::write(params, &mut h);
     super::stamp_8444::write(params, &mut h);
+    ring_feed::write(params, &mut h); // the feed law of 3D ring levels
     if let OpParams::WireContour(op) = params {
         super::wire_op::stamp_condition(world, setup, tool_name, op, &mut h);
     }
@@ -391,6 +392,9 @@ mod traverse;
 #[cfg(test)]
 #[path = "stamp_6549_tests.rs"]
 mod face_feed_tests;
+
+#[path = "stamp_ring_feed.rs"]
+mod ring_feed;
 
 #[cfg(test)]
 #[path = "stamp_test_modules.rs"]
