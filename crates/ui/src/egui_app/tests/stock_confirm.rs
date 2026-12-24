@@ -70,7 +70,7 @@ fn looking_at_a_control_does_not_state_the_proposal() {
 fn a_typed_value_that_equals_the_proposal_states_it() {
     let mut h = proposed_page();
     let steps = h.state().state.history.done_len();
-    super::untouched_fields::type_digits(&mut h, "Add sides", 0, "2");
+    crate::egui_app::tests::untouched_fields::type_digits(&mut h, "Add sides", 0, "2");
     assert!(!is_proposed(&h), "the user typed the size: it is stated");
     assert_eq!(h.state().state.history.done_len(), steps + 1, "one step");
 }
@@ -79,7 +79,7 @@ fn a_typed_value_that_equals_the_proposal_states_it() {
 fn the_default_block_can_be_created_by_typing_its_numbers() {
     let mut h = page_of(ShellUi::fresh());
     assert!(stock_box(&h).is_none());
-    super::untouched_fields::type_digits(&mut h, "Length (X)", 0, "60");
+    crate::egui_app::tests::untouched_fields::type_digits(&mut h, "Length (X)", 0, "60");
     assert!(stock_box(&h).is_some(), "60 x 60 x 30 is the displayed default");
 }
 
@@ -91,7 +91,7 @@ fn a_refused_first_size_does_not_stay_in_the_draft() {
     h.run_steps(4);
     assert!(stock_box(&h).is_none());
     assert!(h.state().state.stock_ui.dx > 0.0, "the refused 0 went back: {}", h.state().state.stock_ui.dx);
-    super::untouched_fields::type_digits(&mut h, "Width (Y)", 0, "50");
+    crate::egui_app::tests::untouched_fields::type_digits(&mut h, "Width (Y)", 0, "50");
     assert!(stock_box(&h).is_some(), "the next valid number creates the stock");
 }
 
@@ -135,7 +135,7 @@ fn editing_the_top_leaves_unequal_sides_alone() {
     let before = stock_box(&h).expect("a stock");
     h.get_by_label("Each side on its own").click();
     h.run_steps(3);
-    super::untouched_fields::type_digits(&mut h, "Add top", 0, "5");
+    crate::egui_app::tests::untouched_fields::type_digits(&mut h, "Add top", 0, "5");
     let after = stock_box(&h).expect("a stock");
     assert!(
         (after.min.x - before.min.x).abs() < 1e-9 && (after.max.x - before.max.x).abs() < 1e-9 && (after.min.y - before.min.y).abs() < 1e-9 && (after.max.y - before.max.y).abs() < 1e-9,
@@ -148,9 +148,9 @@ fn a_small_turn_of_the_work_zero_counts_as_an_edit() {
     let mut h = page_of(ShellUi::seeded());
     h.state_mut().state.ui_target = UiTarget::Wcs;
     h.run_steps(3);
-    assert!(!super::super::wcs_footer::pending(&h.state().state));
+    assert!(!crate::egui_app::wcs_footer::pending(&h.state().state));
     h.state_mut().state.wcs_ui.yaw_deg = 0.005;
-    assert!(super::super::wcs_footer::pending(&h.state().state), "0.005 degrees is a turn");
+    assert!(crate::egui_app::wcs_footer::pending(&h.state().state), "0.005 degrees is a turn");
 }
 
 /// A value that is still under the caret when the window is closed is not

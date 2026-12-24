@@ -11,15 +11,15 @@
 //!
 //! Provenance: our own document law; no vendor material.
 
-use camcraft_app::commands::{CreateSetup, ImportModel};
+use camcraft_app::commands::{CreateSetup, DeleteSetup, ImportModel};
 use camcraft_app::{setup, setup_mount, stock_proposal};
 
-use super::{ErrorScope, State};
+use crate::state::{ErrorScope, State};
 
 impl State {
     /// The first setup of the blank document that File > New shows
     /// (`new_document`), and the status line that says it.
-    pub(super) fn start_new_document(&mut self) {
+    pub(crate) fn start_new_document(&mut self) {
         self.start_with_setup();
         let refused = self.status.contains("See Issues");
         *self.status = match (setup::first(&self.world), refused) {
@@ -62,7 +62,7 @@ impl State {
     /// active one when `carry` is on. A project that names no setup has one
     /// all the same: it gets its name first (`CreateSetup`'s
     /// materialization, no default machine), in the same undo step.
-    pub(super) fn add_setup(&mut self, carry: bool) {
+    pub(crate) fn add_setup(&mut self, carry: bool) {
         self.history.begin_group("New setup");
         if setup::names(&self.world).is_empty() {
             match CreateSetup::new(&self.world, None, None) {
@@ -82,7 +82,7 @@ impl State {
     /// Land the import `command`, and put a proposed stock around the first
     /// model of a new job (`stock_proposal`), in the same undo step. Returns
     /// what the status line says about it.
-    pub(super) fn import_with_stock(&mut self, command: ImportModel, first: bool) -> &'static str {
+    pub(crate) fn import_with_stock(&mut self, command: ImportModel, first: bool) -> &'static str {
         self.history.begin_group("Import model");
         self.history.execute(&self.world, command);
         // A project that names no setup keeps its shape: nothing is added to it.
@@ -97,6 +97,21 @@ impl State {
         }
         self.doc_version += 1;
         if proposed { " - stock proposed around the model" } else { "" }
+    }
+
+    /// Delete the setup `name` as one undo step, or say why not.
+    pub(crate) fn delete_setup_named(&mut self, name: &str) {
+        if let Some(why) = self.only_setup_refusal(name) {
+            return self.refuse(ErrorScope::Setup, format!("setup not deleted: {why}"));
+        }
+        match DeleteSetup::new(&self.world, name) {
+            Ok(command) => {
+                self.history.execute(&self.world, command);
+                self.doc_version += 1;
+                *self.status = format!("deleted setup {name}");
+            }
+            Err(err) => self.refuse(ErrorScope::Setup, format!("setup not deleted: {err}")),
+        }
     }
 
     /// Why `name` cannot be deleted: it is the one setup of the document, and

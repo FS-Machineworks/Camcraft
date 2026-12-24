@@ -3,6 +3,9 @@
 //! Provenance: our own stock page and setup commands.
 
 use super::*;
+
+#[path = "stock_confirm.rs"]
+mod stock_confirm;
 use camcraft_app::stock::StockShape;
 
 #[test]

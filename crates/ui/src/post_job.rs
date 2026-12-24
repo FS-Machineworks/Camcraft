@@ -278,18 +278,12 @@ impl State {
     pub(crate) fn drain_window_commands(&mut self) {
         self.sync_planner_choice();
         while let Some(action) = self.pending.pop_front() {
+            let Some(action) = self.hold_for_caret(action) else { continue };
             let _span = crate::frame_cost::span("commands/run");
             self.run(action);
         }
         // What waited for a field to commit goes after the edit that it made.
-        let waiting = std::mem::take(&mut self.held_for_field);
-        for (action, frames) in waiting {
-            if frames <= 1 {
-                self.pending.push_back(action);
-            } else {
-                self.held_for_field.push((action, frames - 1));
-            }
-        }
+        self.release_held_for_caret();
         while let Some(action) = self.pending.pop_front() {
             self.run(action);
         }

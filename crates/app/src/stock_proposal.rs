@@ -20,10 +20,16 @@ use flecs_ecs::prelude::{Entity, World};
 use crate::commands::{Command, SetStock};
 use crate::geometry::Aabb;
 use crate::machine::Kind;
-use crate::schema::{Location, ProposedStock};
+use crate::schema::Location;
 use crate::stock::StockShape;
 use crate::stock_fit::{self, FitKind};
 use crate::{model, setup};
+
+/// Unit tag on a stock entity: the window proposed this stock around the
+/// model, and nobody confirmed it. No operation of its setup generates while
+/// it stands. Each `SetStock` takes it away.
+#[derive(flecs_ecs::prelude::Component, Debug)]
+pub struct ProposedStock;
 
 /// Is the stock entity `e` a proposal that nobody confirmed?
 #[must_use]

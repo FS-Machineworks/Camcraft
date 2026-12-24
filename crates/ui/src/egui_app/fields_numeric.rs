@@ -48,8 +48,12 @@ struct Pending {
 
 /// A focused numeric buffer can contain a change that is not in the draft yet.
 pub(in crate::egui_app) fn editing(ui: &Ui) -> bool {
-    ui.data(|d| d.get_temp::<Id>(Id::unique("active_numeric_edit")))
-        .is_some_and(|id| ui.memory(|m| m.has_focus(id)))
+    editing_ctx(ui.ctx())
+}
+
+/// [`editing`] for a place that has the context only.
+pub(in crate::egui_app) fn editing_ctx(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<Id>(Id::unique("active_numeric_edit"))).is_some_and(|id| ctx.memory(|m| m.has_focus(id)))
 }
 
 /// The key of the flag that says: a text edit ended in a valid number during

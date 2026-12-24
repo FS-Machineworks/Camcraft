@@ -80,9 +80,7 @@ pub(crate) enum Fix {
     /// #6300: open the setup's Settings page, where its stock source is set.
     ShowStockSource(String),
     /// #8305: seat the fixture at the stock again; or the part hangs in it at this height.
-    SeatFixture(String), ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String),
-    /// Open the setup's stock, which is only proposed (`""`: the unnamed setup).
-    CheckStock(String),
+    SeatFixture(String), ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String), CheckStock(String), // CheckStock: open the stock that is only proposed
 }
 
 impl Fix {
@@ -107,8 +105,7 @@ impl Fix {
             Fix::Dismiss(_) => "Dismiss",
             Fix::Reselect(_) => "Choose geometry",
             Fix::ShowStockSource(_) => "Show stock source",
-            Fix::SeatFixture(_) => "Seat on the stock", Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmHeld(_) => "Held by something else", Fix::ConfirmSeat(_) => "I checked the seat",
-            Fix::CheckStock(_) => "Check stock",
+            Fix::SeatFixture(_) => "Seat on the stock", Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmHeld(_) => "Held by something else", Fix::ConfirmSeat(_) => "I checked the seat", Fix::CheckStock(_) => "Check stock",
         }
     }
 }
@@ -140,8 +137,7 @@ impl IssueRow {
             | Fix::OpenSettings
             | Fix::Dismiss(_)
             | Fix::ToolLibrary(_)
-            | Fix::ShowStockSource(_)
-            | Fix::CheckStock(_)
+            | Fix::ShowStockSource(_) | Fix::CheckStock(_)
             // #6387: the row of a lost selection names its operation in `op`.
             | Fix::Reselect(_) => None,
         })

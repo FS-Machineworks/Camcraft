@@ -99,8 +99,7 @@ pub(super) fn wcs_page(ui: &mut Ui, state: &mut State) {
 
 /// Label | field rows, one grid so the fields share one column.
 fn origin_fields(ui: &mut Ui, state: &mut State, u: Unit, is_mill: bool) {
-    let w = &mut state.wcs_ui;
-    let was = [w.x, w.y, w.z, w.roll_deg, w.pitch_deg, w.yaw_deg].map(f64::to_bits);
+    let w = &mut state.wcs_ui; let was = [w.x, w.y, w.z, w.roll_deg, w.pitch_deg, w.yaw_deg].map(f64::to_bits);
     prop_grid(ui, "wcs_origin_grid", |ui| {
         for (label, v) in [("X origin", &mut w.x), ("Y origin", &mut w.y), ("Z origin", &mut w.z)] {
             grid_row(ui, label, |ui| num(ui, u, v));
@@ -118,10 +117,7 @@ fn origin_fields(ui: &mut Ui, state: &mut State, u: Unit, is_mill: bool) {
             });
         }
     });
-    // A committed field is one undoable `SetWcs` (`setup_commit`).
-    if [w.x, w.y, w.z, w.roll_deg, w.pitch_deg, w.yaw_deg].map(f64::to_bits) != was {
-        w.edited = true;
-    }
+    w.edited |= [w.x, w.y, w.z, w.roll_deg, w.pitch_deg, w.yaw_deg].map(f64::to_bits) != was; // `setup_commit` lands it
     if is_mill {
         ui.label(RichText::new(MILL_TILT_HINT).small().weak());
     }

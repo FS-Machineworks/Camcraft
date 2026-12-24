@@ -95,16 +95,6 @@ pub(crate) fn shell_layout(
     // clone and an equality test; the parse and the style swap happen
     // only on the change edge, before `current()` is read below.
     state.sync_theme(ui.ctx());
-    // A value that is still under the caret is not in the document: a Quit
-    // or a Close waits one pass for the field to give it up (`State::run`).
-    if std::mem::take(&mut state.blur_request) {
-        ui.memory_mut(|m| {
-            if let Some(id) = m.focused() {
-                m.surrender_focus(id);
-            }
-        });
-    }
-    state.edit_focus = super::fields::numeric::editing(ui);
     // #853 Part 2: put the CJK fallback back on the frame edge if a re-theme
     // (`set_fonts`) dropped it. `add` is idempotent, so this only pays when
     // the definitions changed.
