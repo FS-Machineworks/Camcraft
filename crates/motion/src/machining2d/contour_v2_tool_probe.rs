@@ -5,7 +5,8 @@
 //! sits below the floor (gouge), each wall point that a disc of the tool
 //! radius can touch from the cut side is reached at each level (uncleared),
 //! and each refusal carries its name and is truthful: the helix refusal of
-//! the flat bottom holds exactly when the helix is wider than that bottom,
+//! the flat bottom holds exactly when the helix is wider than that bottom
+//! (a Helix entry, or the helix fallback of a Ramp or a Plunge),
 //! and each other refusal of a bull nose or a ball is the refusal of the
 //! flat end mill of its diameter on the same job (the corner radius takes
 //! part in no other law of the V2 2D Contour).
@@ -229,7 +230,12 @@ fn case(g: &mut Rng, t: &mut Tally) {
     let m = r + leave + 4.0 * r + 2.0;
     let stock = Region::new(vec![Loop::new(vec![p(lo.x - m, lo.y - m), p(hi.x + m, lo.y - m), p(hi.x + m, hi.y + m), p(lo.x - m, hi.y + m)]).expect("loop")]).expect("stock");
     let job = ContourJob { walls: &walls, stock: (!inside).then_some(&stock), passes: &passes, corner };
-    let core = entry == Entry3D::Helix && helix_radius > r - corner + 1e-9;
+    // The helix is wider than the flat bottom: `HELIX_CORE` names that, for a
+    // Helix entry and for the helix that a Ramp or a Plunge falls back to
+    // (the kernel lists it among the tries refused); only a Helix entry
+    // must then be refused.
+    let wide = helix_radius > r - corner + 1e-9;
+    let core = entry == Entry3D::Helix && wide;
     let kind = if corner == 0.0 { 0 } else if corner < r { 1 } else { 2 };
     t.kinds[kind] += 1;
     match contour_v2(&cp, job) {
@@ -241,7 +247,7 @@ fn case(g: &mut Rng, t: &mut Tally) {
                 eprintln!("unnamed: {text}");
             }
             let flat = (corner > 0.0).then(|| contour_v2(&cp, ContourJob { corner: 0.0, ..job }).err().map(|e| e.to_string()));
-            let truthful = if text.contains(HELIX_CORE) { core } else { flat.as_ref().is_none_or(|f| f.as_deref() == Some(text.as_str())) };
+            let truthful = if text.contains(HELIX_CORE) { wide } else { flat.as_ref().is_none_or(|f| f.as_deref() == Some(text.as_str())) };
             if !truthful {
                 t.untruthful += 1;
                 eprintln!("untruthful (helix {helix_radius:.3}, r {r}, corner {corner:.3}; flat: {flat:?}): {text}");

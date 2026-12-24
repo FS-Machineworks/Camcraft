@@ -44,7 +44,8 @@ of the tool law is the one place that names the kinds.
   whose tangent disc of the tool radius stays off the walls is within the
   radius of the lap at each level. Each refusal carries the V2 name and the
   way back to the old planner; `HELIX_CORE` holds exactly when the helix is
-  wider than the flat bottom, and each other refusal of a bull nose or a
+  wider than the flat bottom (a Helix entry, or the helix that a Ramp or a
+  Plunge falls back to), and each other refusal of a bull nose or a
   ball is the refusal of the flat end mill on the same job.
 - `view_prefs::planner_compare::tools`: a bull nose plans on both planners;
   the V2 path has no gouge and no rest, the stock simulation with the real
@@ -53,6 +54,18 @@ of the tool law is the one place that names the kinds.
   for each chain plans on both planners as without; a Left row is refused
   by the same door on both. A ball and a chamfer mill are refused by the
   tool law, and by name on V2 past it.
+- `contour_dxf_sketch::closed_chain_overrides::v2_refuses_the_overrides_of_a_dxf_sketch_by_name`:
+  a V2 2D Contour of a DXF sketch chain with one override row gets the
+  refusal of the sketch overrides, and the same job without the row gets
+  the sketch-source refusal; it reaches the plumbing of the row
+  (`chain_overrides: !chain_overrides.is_empty()`) through `generate`.
+
+**Overlap with #8114.** The bull-nose note says "the wall is cut to its
+face down to Z(bottom + rc)". That holds while V2 refuses stock to leave
+and floor stock. #8114 plans both: then the wall is cut to the stock to
+leave, and the last level sits at the floor stock. Whichever of #8114 and
+this PR merges second words the note by the stock to leave and the floor
+stock.
 
 **Cost to change later.** Low: one field of the V2 job, one door in
 `generate/v2/contour.rs`. A ball, or the overrides of a sketch source, are
