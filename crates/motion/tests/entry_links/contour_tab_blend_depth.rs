@@ -10,6 +10,7 @@
 //! Provenance: the input of issue #8471, our own test; no vendor material.
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
+use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::links::Link;
@@ -164,4 +165,64 @@ fn no_feed_along_a_curved_wall_cuts_deeper_than_the_stepdown() {
     }
     assert!(cut >= 30, "most of the 36 inputs are cut: {cut}");
     assert!(bad.is_empty(), "{} of {cut} inputs\n{}", bad.len(), bad.join("\n"));
+}
+
+/// Keep down with a ramp of at most `angle` degrees, no lead.
+fn ramped(side: Side, climb: bool, angle: f64) -> ContourParams {
+    let mut p = ContourParams { side, climb, lead: Lead::None, ..blended() };
+    p.links.level = Link::KeepDown;
+    p.links.transition = Some(Entry3D::Ramp);
+    p.links.ramp_angle = angle;
+    p
+}
+
+/// The steepest feed that descends along the ring (degrees), and how many
+/// such feeds there are.
+fn steepest(t: &Toolpath) -> (f64, usize) {
+    let xy = |m: &camcraft_motion::cl::Move| -> f64 { m.segments3(0.0005).iter().map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum() };
+    let down = t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z - m.to.z > 1e-9);
+    let angles: Vec<f64> = down.map(|m| (m.from.z - m.to.z, xy(m))).filter(|&(_, l)| l > 1e-6).map(|(dz, l)| (dz / l).atan().to_degrees()).collect();
+    (angles.iter().copied().fold(0.0, f64::max), angles.len())
+}
+
+#[test]
+fn a_level_link_ramps_no_steeper_than_its_angle_on_the_rounded_ring() {
+    // One lap of the sharp ring just holds the angle; the rounded ring is
+    // shorter and needs one lap more. Rings: 54 mm and 24 mm square.
+    let tri = Triangle::new(Point3::new(200.0, 200.0, 0.0), Point3::new(210.0, 200.0, 0.0), Point3::new(200.0, 210.0, 10.0));
+    let cutter = Cutter::flat(&ToolGeom { radius: R, nose_radius: 0.0, flute_len: 25.0, shank_radius: R, shank_len: 30.0, holder_radius: 14.0, holder_len: 20.0 });
+    let far = AvoidSpec { items: vec![AvoidItem { label: "far block".into(), tris: vec![tri], edges: vec![] }], cutter, clearance: 1.0 };
+    let mut bad = Vec::new();
+    for (side, hole, sharp) in [(Side::Inside, false, 4.0 * 54.0), (Side::Outside, true, 4.0 * 24.0)] {
+        for climb in [true, false] {
+            for radius in [None, Some(3.0)] {
+                let angle = (STEPDOWN / (sharp - 0.05_f64)).atan().to_degrees();
+                let p = ContourParams { blend_radius: radius, ..ramped(side, climb, angle) };
+                for (door, t) in [("plain", contour(&region(hole), &p)), ("avoid", contour_avoid(&region(hole), &p, &far))] {
+                    let what = format!("{door} {side:?} climb={climb} radius={radius:?}");
+                    let t = t.unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                    let (deg, n) = steepest(&t);
+                    if n == 0 || deg > angle + 1e-3 {
+                        bad.push(format!("{what}: {n} ramp feeds, {deg:.4} degrees over {angle:.4}"));
+                    }
+                    read(&t, &what, &mut bad);
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+#[test]
+fn a_rounded_ring_too_short_for_the_ramp_retracts_by_name() {
+    // 64 laps of the sharp ring hold this angle, 64 of the rounded one do not.
+    let angle = (STEPDOWN / (64.0 * 4.0 * 54.0 - 1.0_f64)).atan().to_degrees();
+    let sharp = contour(&region(false), &ContourParams { blend_turns: false, ..ramped(Side::Inside, true, angle) }).expect("sharp corners");
+    let short = |t: &Toolpath| t.notes.iter().any(|n| n.contains("the ring is too short"));
+    assert!(!short(&sharp), "{:?}", sharp.notes);
+    let t = contour(&region(false), &ramped(Side::Inside, true, angle)).expect("round corners");
+    assert!(short(&t), "{:?}", t.notes);
+    let mut bad = Vec::new();
+    read(&t, "64 laps", &mut bad);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

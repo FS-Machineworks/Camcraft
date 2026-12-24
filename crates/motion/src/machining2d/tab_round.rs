@@ -9,16 +9,18 @@
 //! through the stock that all the levels above left there. One rounded ring
 //! for the levels, the rides and the tab windows has no such corner.
 
+use std::borrow::Cow;
 use std::f64::consts::TAU;
 
-use crate::geo2d::Point2;
+use crate::geo2d::{Loop, Point2};
 
 use super::arcs::{ARC_FIT_TOL, Seg, fit_arcs_sided};
+use super::contour_band::PreparedBand;
 use super::contour_params::ContourParams;
 use super::contour_start::start_at;
 use super::fillet::{Legal, Source, Traced, fillet_corners_except};
 use super::fillet_tally::{FilletTally, corner_arc_radius};
-use super::ring::dist;
+use super::ring::{dist, walked};
 
 /// The share of the tolerance that a chord of a sampled corner arc stands off
 /// the arc, and the bounds on the number of its chords.
@@ -68,6 +70,21 @@ pub(super) fn ring(pts: Vec<Point2>, p: &ContourParams, legal: &Legal) -> (Vec<P
     // The start was put in the middle of an edge: the ring closes over it.
     out.pop();
     (start_at(&out[1..], pts[0]), tally)
+}
+
+/// The closed rings that the level links of `band` descend on: the rounded
+/// ones where [`whole_ring`] holds, else the planned ones. A rounded ring is
+/// shorter, so a ramp that counts its laps on the sharp ring is too steep.
+pub(super) fn plan<'a>(band: &'a PreparedBand, p: &ContourParams, legal: &Legal) -> Cow<'a, [Vec<Point2>]> {
+    if !whole_ring(p) {
+        return Cow::Borrowed(&band.plan);
+    }
+    let closed = |l: &Loop| {
+        let (mut pts, _) = ring(walked(l.points(), p.climb == legal.inside, legal.inside), p, legal);
+        pts.extend(pts.first().copied());
+        pts
+    };
+    Cow::Owned(band.loops.iter().map(closed).collect())
 }
 
 /// The rounded walk `round` of the ring `open` as points. A wall keeps the
