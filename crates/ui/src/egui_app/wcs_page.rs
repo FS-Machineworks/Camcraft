@@ -90,22 +90,11 @@ pub(super) fn wcs_page(ui: &mut Ui, state: &mut State) {
         );
     }
     super::wcs_footer::bake_yaw_warning(ui, state, active.as_deref());
-    lathe_proposal(ui, state, u, active.as_deref());
+    super::wcs_lathe_zero::proposal_row(ui, state, u, active.as_deref());
     group(ui, "Origin and orientation", None, |ui| origin_fields(ui, state, u, is_mill));
     group(ui, "Quarter turns", None, |ui| quarter_turns(ui, state, is_mill));
     group(ui, "Anchor on", None, |ui| anchor_section(ui, state));
     readout(ui, state, u);
-}
-
-/// The work zero that a lathe setup proposes, and the button that places it.
-fn lathe_proposal(ui: &mut Ui, state: &mut State, u: Unit, active: Option<&str>) {
-    let Some(p) = crate::lathe_zero::proposal(state, active) else { return };
-    let at = [p.x, p.y, p.z].map(|v| units::len(v, u, 3));
-    ui.label(format!("{}: X {} \u{b7} Y {} \u{b7} Z {} {}", crate::lathe_zero::PROPOSED, at[0], at[1], at[2], u.suffix()));
-    let hover = "Put the work zero on the part's axis at its front face. The turning operations need it there";
-    if super::layout::kit_primary(ui, true, crate::lathe_zero::USE).on_hover_text(hover).clicked() {
-        crate::lathe_zero::place(state, p);
-    }
 }
 
 /// Label | field rows, one grid so the fields share one column.
