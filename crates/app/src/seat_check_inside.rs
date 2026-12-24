@@ -26,7 +26,8 @@ use crate::stock_sim::{SCAN_WORK_BUDGET, ScanWork};
 use crate::{model, model_fidelity};
 
 const IN_THE_STOCK: &str = "fixture_in_the_stock";
-/// A known mesh error over this is said where it is the allowance, mm.
+/// A known mesh error over this is said where it is the allowance, mm. The limit
+/// itself is not over it: an import with exactly 0.1 stays quiet.
 const SAID_ERROR: f64 = 0.1;
 
 /// The fixtures that stand inside the uncut stock of `s`, past a touch. What has

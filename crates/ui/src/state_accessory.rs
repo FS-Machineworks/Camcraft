@@ -206,7 +206,7 @@ mod tests {
     use camcraft_app::schema::Location;
     use camcraft_app::stock::StockShape;
 
-    /// #8305: a new chuck is closed on the stock when that is round. In a setup that takes
+    /// #8682: a new chuck is closed on the stock when that is round. In a setup that takes
     /// over the stock this is the block of the setup before it, not the old copy.
     #[test]
     fn the_round_tick_reads_the_stock_that_the_setup_takes_over() {
