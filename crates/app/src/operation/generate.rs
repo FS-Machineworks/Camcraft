@@ -551,7 +551,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #6549: staged from the stock that earlier ops left (#5641) under the whole path, run-on included;
             // #8152: read under the tool's swept disc only, and a Face of the stock reads the stock it is.
             let (seed, of_stock) = (super::top_stock::face_seed(&laid, turn)?, matches!(src, SrcRef::Stock));
-            let path = super::top_stock::settle_face_top(&seed, d * 0.5, lk.approach.stock_top, |r| ls.remaining_faced(r, of_stock, fparams.top_z, &mut verify_prior), |top| {
+            // #8152: the floors the cuts ahead cleared, in the setup's frame only.
+            let floors = lk.approach.stock_top.filter(|_| ls.upright && frame.is_none() && yaw_ctx.is_none()).and_then(|raw| super::top_stock::Floors::of(&planner.prior_cuts, raw));
+            let path = super::top_stock::settle_face_top(&seed, d * 0.5, lk.approach.stock_top, |r| ls.remaining_faced(r, of_stock, fparams.top_z, &mut verify_prior), floors.as_ref(), |top| {
                 let fp = FaceParams { stock_top: top, ..fparams };
                 let path = boundary_turn::face_over_back(&laid, &fp, 0.0, solid.as_ref(), turn, keep.as_ref(), picks)?;
                 if tool.center_cutting {

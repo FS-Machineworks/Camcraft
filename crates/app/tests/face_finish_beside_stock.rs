@@ -1,8 +1,9 @@
 //! #8152: a staged finish Face after a rough Face reads the stock under its
 //! tool's swept disc. Raw stock beyond that disc (by more than the stock
 //! grid's cell) does not refuse it; a Face of the stock reads the stock that
-//! the rough left. A finish whose tool does meet raw stock over its Top Z is
-//! still refused.
+//! the rough left; a finish on the floor that the rough's own cuts cleared
+//! is not refused by the raw wall at its tool's edge. A finish whose tool
+//! does meet raw stock over its Top Z is still refused.
 //!
 //! The sizes are those of the report: box stock 101.6 x 63.5 x 25.4 mm,
 //! model top 1.397 mm under the stock top, a 10 mm end mill.
@@ -10,18 +11,21 @@
 //! Provenance: our own fixtures; the depth-of-cut ladder is general
 //! machining knowledge.
 //!
-//! Gate map (#8152): covers app::operation (generate, top_stock::face_top),
+//! Gate map (#8152): covers app::operation (generate, top_stock::face_top,
+//! top_stock::face_floor), app::rest (prior_cuts),
 //! motion::machining2d (face_stage).
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, ReshapeTool, SetPostOptions, SetStock};
 use camcraft_app::geometry::Point3;
 use camcraft_app::model;
-use camcraft_app::operation::{self, Height, OpParams, SrcRef};
-use camcraft_app::schema::Location;
+use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef};
+use camcraft_app::posting;
+use camcraft_app::schema::{Location, PostOptions};
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::catalog;
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::world::new_world;
+use flecs_ecs::prelude::World;
 
 const STOCK_TOP: f64 = 25.4;
 const MODEL_TOP: f64 = 25.4 - 1.397;
@@ -66,30 +70,37 @@ type Block<'a> = (&'a str, (f64, f64), (f64, f64), f64);
 /// The rough Face `rough`, then the finish Face `fin`, on box stock of
 /// `size` with its top at [`STOCK_TOP`]. Gives the finish's feed Zs,
 /// highest first, or its refusal.
-fn faces(size: (f64, f64), models: &[Block], (rough_src, rough): (SrcRef, OpParams), (finish_src, fin): (SrcRef, OpParams)) -> Result<Vec<f64>, String> {
-    let world = new_world();
+fn faces(size: (f64, f64), models: &[Block], rough: (SrcRef, OpParams), fin: (SrcRef, OpParams)) -> Result<Vec<f64>, String> {
+    faces_in(&new_world(), size, models, rough, fin)
+}
+
+/// [`faces`] in `world`.
+fn faces_in(world: &World, size: (f64, f64), models: &[Block], (rough_src, rough): (SrcRef, OpParams), (finish_src, fin): (SrcRef, OpParams)) -> Result<Vec<f64>, String> {
     let mut h = History::default();
     for &(name, (x, y), (hx, hy), top) in models {
         let m = camcraft_app::geometry::cube(Point3::new(x - hx, y - hy, 0.0), Point3::new(x + hx, y + hy, top));
-        h.execute(&world, ImportModel::from_mesh(name, m));
+        h.execute(world, ImportModel::from_mesh(name, m));
     }
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: size.0, dy: size.1, dz: STOCK_TOP }, Location::default()).expect("stock"));
+    h.execute(world, SetStock::new(world, StockShape::Box { dx: size.0, dy: size.1, dz: STOCK_TOP }, Location::default()).expect("stock"));
     let mill = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog tool");
-    h.execute(&world, AddTool::new(&world, "Mill", mill).expect("tool"));
-    h.execute(&world, CreateOperation::new(&world, "Rough", "Mill", rough_src, rough).expect("rough"));
-    h.execute(&world, CreateOperation::new(&world, "Finish", "Mill", finish_src, fin).expect("finish"));
-    h.execute(&world, GenerateOperation::new(&world, "Rough").expect("generate rough"));
-    let r = model::find_by_name(&world, "Rough").expect("rough op");
-    if let Some(f) = operation::failure_of(&world, &r) {
+    h.execute(world, AddTool::new(world, "Mill", mill.clone()).expect("tool"));
+    // The same tool under its own name for the rough: an edit of it is an
+    // edit of the cuts ahead of the finish only.
+    h.execute(world, AddTool::new(world, "Rough mill", mill).expect("rough tool"));
+    h.execute(world, CreateOperation::new(world, "Rough", "Rough mill", rough_src, rough).expect("rough"));
+    h.execute(world, CreateOperation::new(world, "Finish", "Mill", finish_src, fin).expect("finish"));
+    h.execute(world, GenerateOperation::new(world, "Rough").expect("generate rough"));
+    let r = model::find_by_name(world, "Rough").expect("rough op");
+    if let Some(f) = operation::failure_of(world, &r) {
         return Err(format!("the rough failed: {}", f.message));
     }
     // A refused generation is refused when the command is made.
-    h.execute(&world, GenerateOperation::new(&world, "Finish").map_err(|e| format!("{e:?}"))?);
-    let e = model::find_by_name(&world, "Finish").expect("finish op");
-    if let Some(f) = operation::failure_of(&world, &e) {
+    h.execute(world, GenerateOperation::new(world, "Finish").map_err(|e| format!("{e:?}"))?);
+    let e = model::find_by_name(world, "Finish").expect("finish op");
+    if let Some(f) = operation::failure_of(world, &e) {
         return Err(f.message);
     }
-    let t = model::toolpath_of(&world, &e).ok_or("no finish path")?.path;
+    let t = model::toolpath_of(world, &e).ok_or("no finish path")?.path;
     let mut zs: Vec<f64> = t.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.z).collect();
     zs.sort_by(|a, b| b.total_cmp(a));
     zs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
@@ -108,6 +119,62 @@ fn one_level_at_cut_z(zs: &Result<Vec<f64>, String>) {
 #[test]
 fn a_finish_face_reads_no_raw_stock_beyond_its_tool() {
     one_level_at_cut_z(&finish(SrcRef::Entity("wide".into()), SrcRef::Entity("part".into()), Some(("wide", 47.0, 29.0))));
+}
+
+/// The issue's first row: the rough and the finish face the 90 x 50 mm part
+/// along the same rows, so the tool's edge ends on the part edge and the
+/// rough leaves the raw stock as a wall that starts there. The stock grid
+/// read pads by a cell and reads that wall; the floor the rough's own cuts
+/// cleared holds the finish's tool.
+#[test]
+fn a_finish_face_on_the_floor_of_the_rough_beside_its_raw_wall_is_one_level() {
+    one_level_at_cut_z(&finish(SrcRef::Entity("part".into()), SrcRef::Entity("part".into()), None));
+}
+
+/// The finish faces a part 2 mm taller in Y than the rough did: its outer
+/// rows reach 1 mm into the raw wall that the rough left, so the floor the
+/// rough cleared does not hold its tool and the refusal stands.
+#[test]
+fn a_finish_face_whose_rows_run_past_the_floor_of_the_rough_is_still_refused() {
+    let out = finish(SrcRef::Entity("part".into()), SrcRef::Entity("taller".into()), Some(("taller", 45.0, 26.0)));
+    let msg = out.expect_err("the finish meets the raw wall: it must refuse");
+    assert!(msg.contains("exceeds the first stepdown"), "{msg}");
+}
+
+/// The finish reads the rough's flat, so the cuts it reads are an input of
+/// its stamp, and its path says that it was staged from that floor.
+#[test]
+fn a_finish_on_the_floor_of_the_rough_says_so_and_digests_the_cuts() {
+    let world = new_world();
+    let models = [("part", (0.0, 0.0), (45.0, 25.0), MODEL_TOP)];
+    let rough = (SrcRef::Entity("part".into()), face(Some(STOCK_TOP), MODEL_TOP, LEAVE, 1.3));
+    let fin = (SrcRef::Entity("part".into()), face(Some(MODEL_TOP + LEAVE), MODEL_TOP, 0.0, 0.2));
+    one_level_at_cut_z(&faces_in(&world, (101.6, 63.5), &models, rough, fin));
+    let op = |n: &str| model::find_by_name(&world, n).expect("op");
+    let notes = model::toolpath_of(&world, &op("Finish")).expect("finish path").path.notes;
+    assert!(notes.iter().any(|n| n.starts_with("Stock at start: staged from the floor that earlier operations cut")), "{notes:?}");
+    let mill = model::tool_of(&world, &model::find_by_name(&world, "Rough mill").expect("tool")).expect("mill");
+    History::default().execute(&world, ReshapeTool::new(&world, "Rough mill", Tool { flute_len: mill.flute_len + 5.0, ..mill }, None).expect("reshape"));
+    History::default().execute(&world, GenerateOperation::new(&world, "Rough").expect("generate rough"));
+    assert_eq!(operation::status_of(&world, &op("Rough")), OpStatus::Ok, "the rough generates again");
+    assert_eq!(operation::status_of(&world, &op("Finish")), OpStatus::Stale, "the flute it was read with is not");
+}
+
+/// The floor is read within 0.03 mm of the rough's cached path: a control
+/// that smooths the path may leave it by more, so the program does not post
+/// with smoothing on. It posts with smoothing off.
+#[test]
+fn a_finish_on_the_floor_of_the_rough_does_not_post_with_smoothing_on() {
+    let world = new_world();
+    let models = [("part", (0.0, 0.0), (45.0, 25.0), MODEL_TOP)];
+    let rough = (SrcRef::Entity("part".into()), face(Some(STOCK_TOP), MODEL_TOP, LEAVE, 1.3));
+    let fin = (SrcRef::Entity("part".into()), face(Some(MODEL_TOP + LEAVE), MODEL_TOP, 0.0, 0.2));
+    one_level_at_cut_z(&faces_in(&world, (101.6, 63.5), &models, rough, fin));
+    posting::post_setup_unwritten(&world).map_err(|e| format!("{e:?}")).expect("it posts with smoothing off");
+    let on = PostOptions { smoothing: true, ..posting::post_options(&world) };
+    History::default().execute(&world, SetPostOptions::new(&world, on).expect("options"));
+    let msg = posting::post_setup_unwritten(&world).map(|_| ()).map_err(|e| format!("{e:?}")).expect_err("smoothing refuses it");
+    assert!(msg.contains("Finish: it is staged from the floor that earlier operations cut"), "{msg}");
 }
 
 #[test]
@@ -148,3 +215,4 @@ fn a_finish_face_whose_flank_alone_meets_raw_stock_stages_from_the_raw_top() {
     assert!(STOCK_TOP - first <= step + 1e-6, "the first level bites {} mm: {zs:?}", STOCK_TOP - first);
     assert!(zs.windows(2).all(|w| w[0] - w[1] <= step + 1e-6), "no level is deeper than the stepdown: {zs:?}");
 }
+
