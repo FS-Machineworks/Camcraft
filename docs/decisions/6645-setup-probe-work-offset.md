@@ -10,9 +10,15 @@
   `crates/app/src/commands/setup_probe.rs`): X and Y are the centre of the
   setup's stock bounding box, and Z is the highest stock facet that a
   vertical ray straight down at that point hits (a hit at or below the box's
-  `min.z` does not count). Both the `SetSetupProbeWorkOffset` command and job
-  generation (`operation/job.rs`) take the target from this function, and
-  generation raises the clearance to at least the box top plus 25.0,
+  `min.z` does not count). The `SetSetupProbeWorkOffset` command takes the
+  target from this function. Job generation (`operation/job.rs`, for a
+  setup-managed probe op) has two paths. With no incoming carried stock it
+  takes the target from this function and raises the clearance to at least
+  the stock box top plus 25.0. With incoming carried stock it does not call
+  this function: X and Y are the centre of the carried stock box, Z is the
+  top of the carried stock (dexel grid) at that point (above the carried
+  box's `min.z`), and the clearance is raised to at least that Z plus 25.0.
+  The creation default is
   `clearance_z: Height::of(HeightReference::TopOfStock, 25.0)`,
   `size: [0.0, 0.0]`, `approach: 5.0`, `tolerance: 0.5`,
   `overtravel: default_overtravel(0.5)`, and `set_wcs` matching the setup's
@@ -27,8 +33,15 @@
   facets, and with `"stock has no solid top surface at probe center (X, Y)"`
   when the downward ray at the box centre hits no stock facet above the
   box's `min.z` (for example a stock with a through hole at its centre).
-  The command refuses with that message; job generation fails the
-  operation with it, prefixed by the operation name.
+  The command refuses with that message. Job generation without incoming
+  carried stock fails the operation with it, prefixed by the operation name.
+  With incoming carried stock, generation fails the operation (also
+  prefixed by the operation name) when the carried stock was declared
+  beyond what carried stock gives (`distrust_prior`: "cannot use declared
+  stock beyond carried stock"), when there is no verified incoming carried
+  stock ("has no verified incoming carried stock"), and when the carried
+  stock has no solid top surface at its box centre ("incoming carried stock
+  has no solid top surface at probe center (X, Y)").
 - Syncing with `SetSetupWorkOffset`, safety floor, and format compatibility (breaking):
   `OperationMeta` and `OperationDto` gain `setup_work_offset_probe: bool`
   (default `false`, omitted from JSON when `false`). Any project holding at
