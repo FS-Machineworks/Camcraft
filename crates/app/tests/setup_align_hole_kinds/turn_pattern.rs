@@ -4,10 +4,10 @@
 //! Provenance: the probe of the review, over the plate of the parent suite.
 use super::turn::{drill_holes, upright_drill};
 use super::*;
-use camcraft_app::commands::turn_places::DIRECTION;
+use camcraft_app::commands::turn_places::{DIRECTION, Places};
 use camcraft_app::commands::{
-    CreatePatternFolder, CreateSetup, EditPatternFolder, MarkOperationReviewed, MoveModel, PatternEdit, SetOperationSetup,
-    SetPatternInstanceEnabled,
+    CreatePatternFolder, CreateSetup, EditPatternFolder, MarkOperationReviewed, MoveModel, PasteOperation, PatternEdit,
+    SetOperationSetup, SetPatternInstanceEnabled, SetPatternMembers,
 };
 use camcraft_app::operation::{FeatureSel, GeoSel};
 use camcraft_app::schema::{PatternKind, PatternOrder};
@@ -156,4 +156,92 @@ fn a_member_with_no_stored_place_is_held_and_a_saved_file_keeps_the_note() {
             assert_eq!(notes(w, op), [DIRECTION], "{op}");
         }
     }
+}
+
+fn regroup(world: &World, h: &mut History, folder: &str, members: &[&str]) {
+    let members: Vec<String> = members.iter().map(|m| (*m).to_owned()).collect();
+    h.execute(world, SetPatternMembers::new(world, folder, &members).expect("the members"));
+}
+
+/// The folder remembers the turn, so a member that was out of it during the
+/// turn is held when it comes back. Without that, the post had the second
+/// hole at X40 Y-20 after a quarter turn, and at X60 after half a turn.
+#[test]
+fn a_member_that_was_out_of_the_folder_during_the_turn_is_held_when_it_is_back() {
+    let turns = [([0.0, 0.0, 90.0], [0.0, -CELL]), ([0.0, 0.0, 180.0], [CELL, 0.0]), ([0.0, 180.0, 0.0], [CELL, 0.0])];
+    for (by_part, (q, hole)) in turns.into_iter().flat_map(|t| [(false, t), (true, t)]) {
+        let (world, mut h, folder) = patterned(2);
+        regroup(&world, &mut h, &folder, &[]);
+        if by_part {
+            let rot = setup_align::rotation_from_angles(q).expect("turn");
+            h.execute(&world, MoveModel::new(&world, "part", Location { rot, ..Default::default() }).expect("turn of the part"));
+        } else {
+            h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", q).expect("turn of the setup"));
+        }
+        let at = drill_holes(&world)[0].xy;
+        assert!((at.x - hole[0]).abs() < 1e-5 && (at.y - hole[1]).abs() < 1e-5, "{q:?}: copy 1 goes with the part: {at:?}");
+        assert!(!notes(&world, "Cut").iter().any(|n| n == DIRECTION), "no copies: nothing to ask");
+        let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let path = dir.path().join("turned.camproj");
+        camcraft_app::project::save(&world, &path).unwrap();
+        let reopened = new_world();
+        camcraft_app::project::load(&reopened, &path).unwrap();
+        for (w, h) in [(&world, &mut h), (&reopened, &mut History::default())] {
+            regroup(w, h, &folder, &["Cut"]);
+            assert_held(w, h, &format!("back in the folder, {q:?}, by_part {by_part}"));
+            assert!(h.undo(w) && h.undo(w), "the path and the members");
+            assert!(!notes(w, "Cut").iter().any(|n| n == DIRECTION), "undo removes the note");
+        }
+        assert!(h.undo(&world), "the turn");
+        regroup(&world, &mut h, &folder, &["Cut"]);
+        assert!(notes(&world, "Cut").is_empty(), "undo of the turn: the direction is right again");
+        post(&world, &mut h).expect("the two holes of the part");
+    }
+}
+
+/// A folder of one copy asks nothing at the turn. Its second copy does.
+#[test]
+fn a_copy_that_is_added_after_the_turn_in_the_old_direction_is_held() {
+    let edit = |kind| PatternEdit { kind: Some(kind), ..Default::default() };
+    let (world, mut h, folder) = patterned(1);
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]).expect("turn"));
+    assert!(notes(&world, "Cut").is_empty());
+    h.execute(&world, EditPatternFolder::new(&world, &folder, &edit(row([1.0, 0.0, 0.0], 2))).expect("copy 2"));
+    assert_held(&world, &mut h, "copy 2 in the old direction");
+    h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("confirmed"));
+    h.execute(&world, EditPatternFolder::new(&world, &folder, &edit(row([1.0, 0.0, 0.0], 3))).expect("copy 3"));
+    assert!(notes(&world, "Cut").is_empty(), "the user confirmed this direction");
+}
+
+/// Each direction that makes copies needs its answer. The folder forgets the
+/// turn when no old direction is left.
+#[test]
+fn a_new_direction_of_one_row_does_not_answer_for_the_other() {
+    let edit = |kind| PatternEdit { kind: Some(kind), ..Default::default() };
+    let grid = |dir1, dir2| PatternKind::Grid { dir1, count1: 2, spacing1: PITCH, dir2, count2: 2, spacing2: PITCH };
+    let (x, y, back) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]);
+    let (world, mut h, folder) = patterned(2);
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]).expect("turn"));
+    h.execute(&world, EditPatternFolder::new(&world, &folder, &edit(grid(x, y))).expect("a second row"));
+    assert_eq!(notes(&world, "Cut"), [DIRECTION], "the first row has the old direction");
+    h.execute(&world, EditPatternFolder::new(&world, &folder, &edit(grid(y, back))).expect("both"));
+    assert!(notes(&world, "Cut").is_empty());
+    regroup(&world, &mut h, &folder, &[]);
+    regroup(&world, &mut h, &folder, &["Cut"]);
+    assert!(notes(&world, "Cut").is_empty(), "the folder is settled");
+}
+
+/// A copy of the operation from before the turn goes into the folder.
+#[test]
+fn an_operation_that_is_pasted_into_the_folder_after_the_turn_is_held() {
+    let (world, mut h, folder) = patterned(2);
+    let mut op = model::operation_of(&world, &model::find_by_name(&world, "Cut").unwrap()).unwrap();
+    let places = Places::copy(&world, &op);
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 180.0]).expect("turn"));
+    let mut carried = Vec::new();
+    places.place(&world, "Pasted", &mut op, &mut carried).expect("the places follow the part");
+    h.execute(&world, PasteOperation::new(&world, "Pasted", op, carried).expect("paste"));
+    assert!(notes(&world, "Pasted").is_empty(), "not in the folder yet");
+    regroup(&world, &mut h, &folder, &["Pasted"]);
+    assert_eq!(notes(&world, "Pasted"), [DIRECTION]);
 }

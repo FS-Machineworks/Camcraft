@@ -229,7 +229,7 @@ impl EditPatternFolder {
             after.suppressed = s;
         }
         // #8412: a new direction answers the review note of a turned part.
-        let notes = super::turn_places::settled(world, &before.members, &before.kind, &after.kind);
+        let notes = super::turn_places::settled(world, key, &before.members, &before.kind, &after.kind);
         PatternChange::new(key, before, after, notes).map(Self)
     }
 }
@@ -252,7 +252,8 @@ impl SetPatternMembers {
             )));
         }
         let rows = gather(world, &rows_of(world, effective.as_deref()), Some((key, members)));
-        let (moved, _) = pin(world, rows, None)?;
+        let (mut moved, _) = pin(world, rows, None)?;
+        super::turn_places::joined(world, key, &before, members, &mut moved);
         let after = PatternDef { members: members.to_vec(), ..before.clone() };
         PatternChange::new(key, before, after, moved).map(Self)
     }

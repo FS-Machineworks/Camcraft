@@ -51,6 +51,9 @@ pub struct PatternDto {
     pub setup: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suppressed: bool,
+    /// #8412: the part turned after the direction was stated.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub turned: bool,
 }
 
 fn is_by_tool(o: &PatternOrderDto) -> bool {
@@ -85,6 +88,7 @@ pub(super) fn collect(world: &World, entity: &flecs_ecs::prelude::Entity) -> Opt
         label: model::operation_meta_of(world, entity).label,
         setup: p.setup,
         suppressed: p.suppressed,
+        turned: crate::commands::turn_places::noted(world, entity),
     })
 }
 
@@ -171,8 +175,9 @@ pub(super) fn apply(world: &World, entity: &flecs_ecs::prelude::Entity, dto: Opt
         members: p.members,
         disabled_instances: disabled,
     });
-    if p.order.is_some() || p.label.is_some() {
-        entity.entity_view(world).set(OperationMeta { order: p.order, label: p.label, ..Default::default() });
+    if p.order.is_some() || p.label.is_some() || p.turned {
+        let needs_review = if p.turned { vec![crate::commands::turn_places::DIRECTION.to_owned()] } else { Vec::new() };
+        entity.entity_view(world).set(OperationMeta { order: p.order, label: p.label, needs_review });
     }
     Ok(())
 }

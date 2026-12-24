@@ -5,6 +5,7 @@
 use flecs_ecs::prelude::World;
 
 use super::CommandError;
+use super::pattern_folder::{Moved, set_metas};
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, quat_rotate_point, transform_point};
 use crate::operation::{OpParams, SrcRef};
@@ -17,7 +18,7 @@ mod holes;
 pub use holes::{CHECK, REPICK};
 mod pattern;
 pub use pattern::DIRECTION;
-pub(crate) use pattern::settled;
+pub(crate) use pattern::{joined, noted, settled};
 pub(crate) use holes::{Review, check_loaded, follows, generation_refusal, held};
 #[cfg(test)]
 mod frame_table_tests;
@@ -163,15 +164,17 @@ impl From<Location> for Step {
     }
 }
 
-/// Only operations whose values change occupy space in undo history.
-pub(super) struct Changes(Vec<(String, State, State)>);
+/// Only operations whose values change occupy space in undo history, with
+/// the pattern folders that remember the turn.
+pub(super) struct Changes(Vec<(String, State, State)>, Moved);
 #[derive(PartialEq)]
 struct State(Operation, OperationMeta);
 
 impl Changes {
     pub(super) fn setup(world: &World, name: &str, old: Option<Location>, new: Option<Location>, profile: Option<Ride>) -> Result<Self, CommandError> {
         let delta = compose(new.unwrap_or_default(), inverse(old.unwrap_or_default()));
-        Self::collect(world, |op| {
+        let folders = pattern::folders(world, Some(name), delta);
+        Self::collect(world, folders, |op| {
             if !setup::belongs(world, op.setup.as_deref(), name) {
                 return Ok(None);
             }
@@ -186,11 +189,13 @@ impl Changes {
 
     pub(super) fn model(world: &World, name: &str, old: Location, new: Location, ride: impl Fn(&str) -> Option<Ride>) -> Result<Self, CommandError> {
         if new == old {
-            return Ok(Self(Vec::new()));
+            return Ok(Self(Vec::new(), Vec::new()));
         }
         let delta = compose(new, inverse(old));
         let stock_moves = |n: &str| ride(n).is_some();
-        Self::collect(world, |op| {
+        let fixture = model::find_by_name(world, name).is_some_and(|e| model::is_fixture(world, &e));
+        let folders = if fixture { Vec::new() } else { pattern::folders(world, None, delta) };
+        Self::collect(world, folders, |op| {
             // A profile goes where its stock goes. A square stock that is
             // fitted again moves with no turn, so read its own face.
             let frame = Frame::of(world, op);
@@ -208,7 +213,7 @@ impl Changes {
         }, true)
     }
 
-    fn collect(world: &World, change: impl Fn(&Operation) -> Result<Option<Step>, &'static str>, single_move: bool) -> Result<Self, CommandError> {
+    fn collect(world: &World, folders: Moved, change: impl Fn(&Operation) -> Result<Option<Step>, &'static str>, single_move: bool) -> Result<Self, CommandError> {
         let mut edits = Vec::new();
         for (name, e) in setup::operation_order(world) {
             let Some(op) = model::operation_of(world, &e) else { continue };
@@ -232,10 +237,11 @@ impl Changes {
                 edits.push((name, prev, next));
             }
         }
-        Ok(Self(edits))
+        Ok(Self(edits, folders))
     }
 
     pub(super) fn write(&self, world: &World, forward: bool) {
+        set_metas(world, &self.1, forward);
         for (name, before, after) in &self.0 {
             if let Some(e) = model::find_by_name(world, name) {
                 let State(op, meta) = if forward { after } else { before };
