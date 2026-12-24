@@ -6,14 +6,13 @@
 use std::path::PathBuf;
 
 use camcraft_app::post::options::OptionValue;
-use camcraft_app::schema::PostRef;
 use egui::Vec2;
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 
-use super::PostDialogState;
-use crate::egui_app::post_dialog_keys_tests::frame;
-use crate::egui_app::post_dialog_tests::postable_face;
+use super::post_dialog::PostDialogState;
+use super::post_dialog_keys_tests::frame;
+use super::post_dialog_tests::postable_face;
 use crate::egui_app::test_harness::Harness;
 use crate::state::{CommandKind, State};
 
@@ -41,7 +40,7 @@ impl Job {
         std::fs::create_dir_all(&dir).expect("folder");
         let mut state = postable_face();
         std::fs::write(dir.join("shop.cps"), SHIPPED).expect("post");
-        state.select_post(PostRef::File(dir.join("shop.cps").display().to_string()));
+        state.pending.push_back(CommandKind::SelectPostFile(dir.join("shop.cps")));
         state.pending.push_back(CommandKind::PostProgramDialog);
         state.drain_actions();
         let dlg = state.post_dialog.as_mut().expect("window");
