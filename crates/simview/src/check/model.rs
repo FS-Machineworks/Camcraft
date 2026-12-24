@@ -95,8 +95,22 @@ impl Posable<'_> {
     /// # Errors
     /// The refusal of [`MachineModel::pose`].
     pub fn pose(&self, at: [f64; 3]) -> Result<Vec<Body>, String> {
-        let values: Vec<(&str, f64)> = self.keys.iter().map(|(k, d)| (k.as_str(), d.map_or(0.0, |(i, sign)| at.get(i).copied().unwrap_or(0.0) * sign))).collect();
-        self.model.pose(&values)
+        self.model.pose(&self.values(at))
+    }
+
+    /// The value of each joint of the model at machine position `at`.
+    #[must_use]
+    pub fn values(&self, at: [f64; 3]) -> Vec<(&str, f64)> {
+        self.keys.iter().map(|(k, d)| (k.as_str(), d.map_or(0.0, |(i, sign)| at.get(i).copied().unwrap_or(0.0) * sign))).collect()
+    }
+
+    /// Whether a program axis moves its part against the program (`"direction": -1`
+    /// in the machine file). The playback draws the tool where the program
+    /// puts it, so such a machine is not drawn until the picture says which
+    /// frame it shows.
+    #[must_use]
+    pub fn inverted(&self) -> bool {
+        self.keys.iter().any(|(_, d)| d.is_some_and(|(_, sign)| sign < 0.0))
     }
 
     /// This model, owning its bodies.

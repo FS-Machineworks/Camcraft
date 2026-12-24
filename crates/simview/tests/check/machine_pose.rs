@@ -43,6 +43,16 @@ fn moved(a: &[Edge], b: &[Edge]) -> Vec<(usize, bool, Option<Point3>)> {
     out
 }
 
+/// The centre of the lowest ends of the spindle side's edges: where the
+/// spindle nose is drawn.
+fn nose(edges: &[Edge]) -> Point3 {
+    let ends: Vec<Point3> = edges.iter().filter(|e| e.head).flat_map(|e| [e.from, e.to]).collect();
+    let z = ends.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
+    let low: Vec<&Point3> = ends.iter().filter(|p| p.z - z < 1e-6).collect();
+    let n = low.len() as f64;
+    low.iter().fold(Point3::ZERO, |s, p| Point3::new(s.x + p.x / n, s.y + p.y / n, z))
+}
+
 fn near(a: Point3, b: Point3) -> bool {
     (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9 && (a.z - b.z).abs() < 1e-9
 }
@@ -66,19 +76,24 @@ fn the_spindle_side_moves_by_the_tip_against_the_work_side() {
 }
 
 #[test]
-fn an_inverted_slide_moves_the_other_way() {
-    // #373: `"direction": -1` on X; the program frame does not change, the
-    // slide moves the other way for a +X word, as the check poses it.
+fn a_machine_with_an_inverted_axis_is_named_and_not_drawn() {
+    // #373: `"direction": -1` on X. The playback draws the tool where the
+    // program puts it and the model moves the slide the other way, so the
+    // spindle would be drawn away from the tool. Until the picture says
+    // which frame it shows, the machine is not drawn and the pane says why.
     let mch = std::fs::read_to_string(tree_mch()).expect("the fixture reads");
     let travel = r#""travel": { "min": -300.0, "max": 300.0 }"#;
     assert_eq!(mch.matches(travel).count(), 1, "the X travel of the fixture");
     let inverted = tmp("pose-inverted.mch", &mch.replace(travel, &format!("{travel}, \"direction\": -1")));
-    let rig = seed(&args_with("pose-inverted.nc", &inverted, &["--wcs", "G54=0,0,50"])).expect("seeds").machine.expect("a machine");
-    let (a, b) = (Point3::new(0.0, 0.0, 10.0), Point3::new(12.0, -7.0, 3.0));
-    let bodies = moved(&rig.edges_at(a).expect("poses"), &rig.edges_at(b).expect("poses"));
-    let want = Point3::new(-(b.x - a.x), b.y - a.y, b.z - a.z);
-    let mut pairs = bodies.iter().filter(|h| h.1).flat_map(|h| bodies.iter().filter(|w| !w.1).map(move |w| (h, w)));
-    assert!(pairs.any(|(h, w)| matches!((h.2, w.2), (Some(dh), Some(dw)) if near(dh - dw, want))), "{want:?}: {bodies:?}");
+    let playback = Playback::new(seed(&args_with("pose-inverted.nc", &inverted, &["--wcs", "G54=0,0,50"])).expect("the program still seeds"));
+    let why = match playback.machine() {
+        Err(why) => why.to_owned(),
+        Ok(_) => panic!("a machine with an inverted axis is drawn"),
+    };
+    assert!(why.contains("direction -1") && why.contains("away from the tool"), "{why}");
+    assert_eq!(playback.machine_at(3, 0.5).err().as_deref(), Some(why.as_str()));
+    // The stock and the tool are played as before.
+    assert!(playback.tool_at(3, 0.5).is_some());
 }
 
 #[test]
@@ -105,12 +120,7 @@ fn the_spindle_nose_follows_the_tip_and_the_table_stands_still() {
     let start = rig.edges_at(Point3::ZERO).expect("poses");
     for tip in [Point3::new(0.0, 0.0, 2.0), Point3::new(-30.0, 12.0, -2.0), Point3::new(25.0, -15.0, 40.0)] {
         let edges = rig.edges_at(tip).expect("poses");
-        let ends: Vec<Point3> = edges.iter().filter(|e| e.head).flat_map(|e| [e.from, e.to]).collect();
-        let z = ends.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
-        let low: Vec<&Point3> = ends.iter().filter(|p| p.z - z < 1e-6).collect();
-        let n = low.len() as f64;
-        let nose = low.iter().fold(Point3::ZERO, |s, p| Point3::new(s.x + p.x / n, s.y + p.y / n, z));
-        assert!(near(nose, tip), "the nose at {nose:?}, the tip at {tip:?}");
+        assert!(near(nose(&edges), tip), "the nose at {:?}, the tip at {tip:?}", nose(&edges));
         let still = moved(&start, &edges).iter().any(|m| !m.1 && m.2.is_some_and(|d| near(d, Point3::ZERO)));
         assert!(still, "no work-side body stands still at {tip:?}");
     }
@@ -188,4 +198,23 @@ fn a_model_with_more_edges_than_the_cap_is_named_and_not_drawn() {
     assert!(why.contains("the model has") && why.contains("edges, more than the") && why.contains(&MAX_EDGES.to_string()), "{why}");
     // Under the cap the same tree is drawn.
     assert!(many_heads("pose-under-cap.nc", 200).is_ok());
+}
+
+#[test]
+fn a_table_slide_with_no_travel_still_holds_the_stock_still() {
+    // A slide with no travel gets no body, but it moves what it carries.
+    // Holding still a drawn part inside it would slide the table and draw
+    // the spindle beside the tool.
+    let mch = std::fs::read_to_string(tree_mch()).expect("the fixture reads");
+    let y = r#", "travel": { "min": -200.0, "max": 200.0 }"#;
+    assert_eq!(mch.matches(y).count(), 1, "the Y travel of the fixture");
+    for (name, bare) in [("pose-no-y-travel", y), ("pose-no-x-travel", r#", "travel": { "min": -300.0, "max": 300.0 }"#)] {
+        let file = tmp(&format!("{name}.mch"), &mch.replace(bare, ""));
+        let rig = seed(&args_with(&format!("{name}.nc"), &file, &["--wcs", "G54=0,0,50"])).expect("seeds").machine.expect("a machine");
+        assert!(rig.name().ends_with(".mch") && rig.source() == camcraft_sim::machine_model::BodySource::Generated, "{name}");
+        for tip in [Point3::new(25.0, -15.0, 40.0), Point3::new(-30.0, 12.0, -2.0)] {
+            let edges = rig.edges_at(tip).expect("poses");
+            assert!(near(nose(&edges), tip), "{name}: the nose at {:?}, the tip at {tip:?}", nose(&edges));
+        }
+    }
 }

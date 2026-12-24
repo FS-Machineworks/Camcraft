@@ -102,9 +102,12 @@ pub struct Rig {
     /// The feature edges of each body that is drawn: the steel, not the
     /// room of the tool.
     edges: Vec<(usize, Vec<MeshEdge>)>,
-    /// The body that carries the work, and one of its corners with the tip
-    /// at the stock's origin; `None` when no work-side body is drawn.
-    carrier: Option<(usize, Point3)>,
+    /// The part that carries the work: the table link of a URDF model, else
+    /// the work-side part with the most parents, drawn or not. Its movement
+    /// is what the picture undoes, so that the stock stands still.
+    carrier: Option<usize>,
+    /// The joints at the pose with the tool tip at the stock's origin.
+    at_rest: Vec<(String, f64)>,
     /// The spindle nose (machine frame) with the tip at the stock's origin.
     nose: Point3,
 }
@@ -150,22 +153,23 @@ impl Rig {
         if count == 0 {
             return Err(format!("{}: the model has no body to draw (see the notes of the check)", m.name));
         }
+        if model.inverted() {
+            return Err(format!("{}: a program axis moves its part against the program (direction -1); the picture would draw the spindle away from the tool", m.name));
+        }
         let posed = model.pose(origin)?;
         let head = |b: &Body| model.head.get(b.part).copied().unwrap_or(false);
         // The spindle body of a generated model; the tool link of a URDF one.
         let tool = model.model.tool_part();
         let spindle: Vec<&Body> = posed.iter().filter(|b| b.kind == BodyKind::Spindle || (tool == Some(b.part) && head(b) && drawn(b))).collect();
         let nose = lowest(&spindle).ok_or_else(|| format!("{}: the model has no spindle body: the machine is not placed at the tool", m.name))?;
-        // The table link of a URDF model, else the work-side part with the most parents.
-        let n = posed.len();
-        let rank = |b: &Body| (model.model.table_part() == Some(b.part), depth(&model.model, b.part, n));
-        let carrier = posed
-            .iter()
-            .enumerate()
-            .filter(|(_, b)| !head(b) && drawn(b))
-            .max_by_key(|(i, b)| (rank(b), std::cmp::Reverse(*i)))
-            .and_then(|(i, b)| Some((i, b.triangles.first()?.a)));
-        Ok(Self { name: m.name.clone(), model, origin, edges, carrier, nose })
+        // The table link of a URDF model, else the work-side part with the most
+        // parents, among all the parts: one with no body still moves what it
+        // carries, and to hold still another part would slide the table.
+        let parts = model.model.part_ids().count();
+        let rank = |part: usize| (model.model.table_part() == Some(part), depth(&model.model, part, parts));
+        let carrier = (0..parts).filter(|part| !model.head.get(*part).copied().unwrap_or(true)).max_by_key(|part| (rank(*part), std::cmp::Reverse(*part)));
+        let at_rest: Vec<(String, f64)> = model.values(origin).into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
+        Ok(Self { name: m.name.clone(), model, origin, edges, carrier, nose, at_rest })
     }
 
     /// The name of the machine file.
@@ -190,11 +194,17 @@ impl Rig {
     pub fn edges_at(&self, tip: Point3) -> Result<Vec<Edge>, String> {
         let o = self.origin;
         let bodies = self.model.pose([tip.x + o[0], tip.y + o[1], tip.z + o[2]])?;
-        // How far the work has moved since the pose at the stock's origin.
-        let moved = self
-            .carrier
-            .and_then(|(i, at)| Some(bodies.get(i)?.triangles.first()?.a - at))
-            .unwrap_or(Point3::ZERO);
+        // How far the part that carries the work has moved since the pose with
+        // the tool tip at the stock's origin.
+        let moved = match self.carrier {
+            Some(part) => {
+                let now = self.model.model.part_origin(part, &self.model.values([tip.x + o[0], tip.y + o[1], tip.z + o[2]])).map_err(|e| e.to_owned())?;
+                let rest: Vec<(&str, f64)> = self.at_rest.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+                let rest = self.model.model.part_origin(part, &rest).map_err(|e| e.to_owned())?;
+                Point3::new(now[0] - rest[0], now[1] - rest[1], now[2] - rest[2])
+            }
+            None => Point3::ZERO,
+        };
         let (n, d) = (self.nose, moved);
         let back = |p: Point3| Point3::new(p.x - d.x - n.x, p.y - d.y - n.y, p.z - d.z - n.z);
         let mut out = Vec::new();
