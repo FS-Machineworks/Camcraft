@@ -13,9 +13,9 @@
 //! setup, fit stock, WCS, tool, operation, generate, post). The
 //! machine matters: the issue's script mounts
 //! `assets/machines/grbl-3axis.mch`, whose spindle takes 1000..24000
-//! - the tool's 24000 rpm inside range. Judged without a mount the
-//! default machine (VMC 3-AXIS, 12000 max) blocks the post on the
-//! tool speed - a fixture artefact, not the issue.
+//! and holds the tool's 24000 rpm inside range; judged without a
+//! mount the default machine (VMC 3-AXIS, 12000 max) blocks the post
+//! on the tool speed - a fixture artefact, not the issue.
 //!
 //! Gate map (#8419): covers app::operation (generate), app::mcp (job,
 //! stock_fit, setup, tools), motion::machining2d (microlift, approach),
