@@ -78,13 +78,18 @@ fn each_broken_path_goes_red() {
         assert!(!r.ok(j), "{why} was not seen: {}", r.line(j));
         r
     };
-    // The first row moved inward by D: the low edge is left. Moved by R only: the edge is swept, but the strip is 7.8 mm.
+    // The first row moved inward by R, or deleted: the edge stays swept (the second row reaches it), but the first
+    // strip is 7.8 mm: the full width of the cutter, over the step of 4.
     let mut a = ys.clone();
-    a[0] += 8.0;
-    assert!(red("first row inward by D", zigzag(&a, Z, 85.0), &j).left_at_floor() > 1.0);
-    a[0] = ys[0] + 4.0;
+    a[0] += 4.0;
     let r = red("first row inward by R", zigzag(&a, Z, 85.0), &j);
     assert!(r.left_at_floor() < 0.01 && r.strips[0] > 7.0, "{}", r.line(&j));
+    let r = red("first row deleted", zigzag(&ys[1..], Z, 85.0), &j);
+    assert!(r.left_at_floor() < 0.01 && r.strips[0] > 7.0, "{}", r.line(&j));
+    // The first row moved out by D: the low edge is left uncut.
+    a[0] = ys[0] + 8.0;
+    a.remove(1);
+    assert!(red("the low edge left", zigzag(&a, Z, 85.0), &j).left_at_floor() > 1.0);
     // The last row deleted, and a row dropped from the middle.
     assert!(red("last row deleted", zigzag(&ys[..12], Z, 85.0), &j).left_at_floor() > 1.0);
     let mut b = ys.clone();

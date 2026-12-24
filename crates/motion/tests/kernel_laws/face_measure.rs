@@ -6,6 +6,8 @@
 //! engagement angle of a radial width as in any milling handbook,
 //! `acos(1 - 2 s / D)`.
 
+#![allow(dead_code)] // the helper serves two test roots; each reads a part of it
+
 use camcraft_cl::cl::{Move, MoveKind};
 
 type P3 = [f64; 3];

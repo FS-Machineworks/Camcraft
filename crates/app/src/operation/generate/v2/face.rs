@@ -1,0 +1,137 @@
+//! Face under the V2 path planner (#4885): the job's inputs for
+//! `machining2d::face_v2`, built from the operation's parameters and the job
+//! values that `generate` resolved, each option that the V2 planner does not
+//! honour refused by name, and the mark that holds the post.
+//! Provenance: our own design record `docs/decisions/4885-v2-face.md`.
+
+use crate::cl::Toolpath;
+use crate::geo2d::Region;
+use crate::machining2d::{self, FaceParams, FaceV2Job, GenError, V2_FACE};
+use crate::operation::OpParams;
+use crate::operation::heights::ResolvedHeights;
+use crate::operation::material::req_z;
+use crate::operation::planner_choice::V2_EXPERIMENTAL;
+use crate::tools::{Tool, ToolKind};
+
+/// The job values that the V2 Face reads, resolved once in `generate`.
+pub(in crate::operation::generate) struct Job<'a> {
+    pub d: f64,
+    pub hl: ResolvedHeights,
+    /// The stock top in the frame of the rows, when it is known.
+    pub stock_top: Option<f64>,
+    pub tool: &'a Tool,
+    pub framed: bool,
+    pub yawed: bool,
+    pub sketch: bool,
+    pub boundary: bool,
+    pub avoid: bool,
+    /// The source is the setup's Stock.
+    pub from_stock: bool,
+    pub stock: StockFacts,
+    /// An earlier operation of the setup cuts the stock (or the stock is in doubt).
+    pub ahead: bool,
+}
+
+/// What `generate` knows of the stock, as it read it.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::operation::generate) struct StockFacts {
+    /// A box or a cylinder, not a mesh that was sampled.
+    pub analytic: bool,
+    pub fidelity_known: bool,
+    /// Stock carried from an earlier setup.
+    pub carried: bool,
+    /// The footprint of the stock box in the frame of the rows, when it is read.
+    pub aabb_xy: Option<[f64; 4]>,
+}
+
+fn refuse(what: &str) -> GenError {
+    GenError::Invalid(format!("{V2_FACE} {what} (turn DEBUGGING V2 PATHS off for the old planner)"))
+}
+
+/// The rectangle `[x0, y0, x1, y1]` that `region` is, or `None`: one outline
+/// that fills its bounding box.
+fn rectangle(region: &Region) -> Option<[f64; 4]> {
+    let (lo, hi) = region.bounds()?;
+    let fills = region.loops().len() == 1 && (region.area() - (hi.x - lo.x) * (hi.y - lo.y)).abs() <= 1e-6 * (1.0 + region.area().abs());
+    fills.then_some([lo.x, lo.y, hi.x, hi.y])
+}
+
+/// Each setting or job value that V2 does not plan, refused by name.
+fn check(params: &OpParams, j: &Job<'_>) -> Result<(), GenError> {
+    let OpParams::Face { tilt, picks, .. } = params else {
+        return Err(GenError::Invalid("the V2 Face planner was called for a different operation kind".to_string()));
+    };
+    let refusals = [
+        (tilt.is_some() || j.framed, "does not plan a tilted 3+2 setup yet"),
+        (j.yawed, "does not plan a rotated WCS yet"),
+        (j.sketch, "does not plan a DXF sketch source yet"),
+        (!j.from_stock, "does not plan a picked face, a picked chain or a model outline yet: use Stock as the source"),
+        (j.boundary, "does not plan Boundary settings (an open boundary or a turned band too) yet"),
+        (j.avoid, "does not plan to route around 'Do not touch' items yet"),
+        (!picks.path.is_empty(), "does not plan a start point or an exit point yet"),
+        (!matches!(j.tool.kind, ToolKind::EndMill | ToolKind::BullNose) || j.tool.face_width() <= 0.0, "needs a supported flat end mill or face mill with a known flat cutting width"),
+        (j.stock.carried, "cannot prove the stock that an earlier setup carried yet"),
+        (!j.stock.analytic || !j.stock.fidelity_known, "cannot prove the stock surface of a stock made from a model yet"),
+        (j.ahead, "cannot prove the remaining stock top under the complete tool sweep: an earlier operation cuts this stock"),
+        (j.stock_top.is_none(), "cannot prove the remaining stock top under the complete tool sweep"),
+    ];
+    match refusals.into_iter().find(|(yes, _)| *yes) {
+        Some((_, what)) => Err(refuse(what)),
+        None => Ok(()),
+    }
+}
+
+/// The stock rectangle of the job from its footprint `region`, or the refusal
+/// of round bar stock and of each stock that is not the plain box.
+fn box_of(region: &Region, j: &Job<'_>) -> Result<[f64; 4], GenError> {
+    let Some(rect) = rectangle(region) else {
+        return Err(refuse("needs rectangular box stock: round bar stock and other shapes are not planned yet"));
+    };
+    if let Some(a) = j.stock.aabb_xy {
+        if a.iter().zip(&rect).any(|(p, q)| (p - q).abs() > 1e-4) {
+            return Err(refuse("cannot prove that the stock is the plain box that its footprint shows"));
+        }
+    }
+    Ok(rect)
+}
+
+/// The footprint and the V2 path of one Face job. `region` gives the stock
+/// footprint; it runs after each refusal of the kind.
+pub(in crate::operation::generate) fn plan_job(
+    params: &OpParams,
+    job: Job<'_>,
+    region: impl FnOnce() -> Result<Region, GenError>,
+) -> Result<(Region, Toolpath), GenError> {
+    check(params, &job)?;
+    let OpParams::Face { stepover, stepdown, feed, plunge_feed, climb, blend_turns, blend_radius, holes, .. } = params else {
+        return Err(GenError::Invalid("the V2 Face planner was called for a different operation kind".to_string()));
+    };
+    let footprint = region()?;
+    let rect = box_of(&footprint, &job)?;
+    let cut_z = req_z(job.hl.bottom, "Cut Z")?;
+    let fp = FaceParams {
+        tool_diameter: job.d,
+        edge_over: [0.0; 2],
+        stepover: *stepover,
+        clearance_z: job.hl.clearance,
+        cut_z,
+        top_z: job.hl.face_top,
+        // #2832: the staged ladder's mode, read off Top Z and Cut Z as the old planner reads it.
+        stepdown: match (job.hl.face_top, *stepdown) {
+            (Some(t), Some(s)) => Some(params.ladder_stepdown(t, cut_z, s)),
+            _ => *stepdown,
+        },
+        feed: *feed,
+        plunge_feed: *plunge_feed,
+        climb: *climb,
+        blend_turns: *blend_turns,
+        blend_radius: *blend_radius,
+        holes: *holes,
+        stock_top: job.stock_top,
+    };
+    // A body wider at its top than at its tip has a lead edge: no level may be deeper than it.
+    let lead_height = job.tool.indexable.as_ref().filter(|_| job.d - job.tool.face_width() > 1e-6).map(|f| f.apmx);
+    let mut path = machining2d::face_v2(&fp, &FaceV2Job { stock: rect, flat_width: job.tool.face_width(), lead_height })?;
+    path.notes.push(format!("{V2_EXPERIMENTAL} the path kernel planned this Face; it can be shown and simulated, and it cannot be posted"));
+    Ok((footprint, path))
+}

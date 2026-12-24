@@ -85,7 +85,7 @@ fn the_recorded_job_has_13_equal_strips_and_the_first_bite_is_controlled() {
     assert!((engagement_deg(r.strips[0], 8.0) - 87.8).abs() < 0.05, "{}", engagement_deg(r.strips[0], 8.0));
     // The feed travel: 13 rows of 90 mm plus the connectors in the air; no lift between rows, one final retract.
     assert_eq!(r.retracts, 1, "no lift between two rows of the zigzag");
-    assert!((r.feed_reach_mm + r.feed_air_mm - r.feed_down_mm - 13.0 * 90.0 - 12.0 * pitch).abs() < 1.0, "{}", r.line(&Case::recorded().job()));
+    assert!((r.feed_reach_mm + r.feed_air_mm - 13.0 * 90.0 - 12.0 * pitch).abs() < 1.0, "{}", r.line(&Case::recorded().job()));
     assert!(path.notes.iter().all(|n| !n.contains("lift")), "{:?}", path.notes);
 }
 
