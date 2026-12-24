@@ -879,6 +879,10 @@ function onSpindleSpeed() {
 }
 
 function onToolChange(number, name) {
+  if (sectionOpen && number !== tNo) {
+    refuse("tool change (T" + number + ") inside an open section (active T" + tNo + ") is refused - end the section before changing tools");
+    return;
+  }
   toolName = clean(name);
   tNo = number;
   toolWait = true;
@@ -1097,6 +1101,10 @@ function onRapid() {
   if (posed(p) || inThread || chainRapid(p)) return;
   var r = radiusOf(p.X, p.Y, "rapid");
   if (r === null) return;
+  if (!toolOffsetActive) {
+    refuse("rapid move (G00) without an active tool offset (T word) - state a valid tool before moving");
+    return;
+  }
   var cg = consumeCompForMove(r, p.Z);
   if (cg === null) return;
   atHome = false;
@@ -1312,6 +1320,7 @@ function threadRecordWhy(p, r0, r1, cycleName, allowId) {
   for (var i = 0; i < nums.length; i++) if (!has(nums[i])) return "the thread record is missing a number";
   if (!(p.Lead > 0)) return "no lead";
   if (!(p.ThreadHeight > 0)) return "no thread height";
+  if (Math.abs(p.MajorDiameter - p.MinorDiameter - 2 * p.ThreadHeight) > 5 * EPS) return "the diameters and the thread height disagree";
   if (p.Alternating === true) return "alternating flank infeed is not a " + cycleName + " cycle";
   if (p.RepeatEachDepth === true) return "repeat each roughing depth is not a " + cycleName + " cycle";
   if (p.ChipBreakDips === true) return "chip-break dips are not a " + cycleName + " cycle";

@@ -292,3 +292,70 @@ fn multistart_g92_shared_geometry_guards_pullout_and_css_to_g97_and_missing_i_ar
     assert!(o_css.warnings.is_empty(), "{:?}", o_css.warnings);
     assert!(o_css.program.contains("G97 S800 M03 P11\n") && o_css.program.contains("G83 Z-15."), "{}", o_css.program);
 }
+
+#[test]
+fn thread_height_diameter_mismatch_mid_section_tool_change_and_rapid_no_tool_refuse() {
+    let bad_h = match thread_rec([11.0, 0.0, 4.0], [9.0, 0.0, -20.0], 0.0) {
+        cnc::Record::Thread(Some(mut tr)) => { tr.height = 1.5; cnc::Record::Thread(Some(tr)) }
+        _ => unreachable!(),
+    };
+    let bad_id = match thread_rec([8.0, 0.0, 4.0], [10.0, 0.0, -20.0], 0.0) {
+        cnc::Record::Thread(Some(mut tr)) => { tr.height = 1.5; cnc::Record::Thread(Some(tr)) }
+        _ => unreachable!(),
+    };
+    // External and internal multi-start G92 with mismatched ThreadHeight
+    for rec in [bad_h.clone(), bad_id.clone()] {
+        let r = vec![
+            cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(800.0) },
+            cnc::Record::Param { name: "ThreadStarts".into(), value: json!(2) },
+            cnc::Record::Tool { number: 7, name: "TH".into() },
+            cnc::Record::Section { begin: true },
+            rec,
+            cnc::Record::Thread(None),
+            cnc::Record::Section { begin: false },
+        ];
+        let out = run_with(r, opts());
+        assert_refused(&out, "diameters and the thread height disagree");
+        assert!(!out.program.contains("G92"), "{}", out.program);
+    }
+    // G76 with mismatched ThreadHeight
+    let mut g76_opts = opts();
+    g76_opts["Threading"] = json!("G76");
+    let g76_bad = vec![
+        cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(800.0) },
+        cnc::Record::Tool { number: 7, name: "TH".into() },
+        cnc::Record::Section { begin: true },
+        bad_h,
+        cnc::Record::Thread(None),
+        cnc::Record::Section { begin: false },
+    ];
+    let o_g76 = run_with(g76_bad, g76_opts);
+    assert_refused(&o_g76, "diameters and the thread height disagree");
+    assert!(!o_g76.program.contains("G76"), "{}", o_g76.program);
+
+    // Mid-section tool change (tool 1 -> cut -> tool 2 -> cut in one open section)
+    let mid_tool = vec![
+        cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(1000.0) },
+        cnc::Record::Tool { number: 1, name: "T1".into() },
+        cnc::Record::Section { begin: true },
+        mv(MoveKind::Rapid, 20.0, 2.0, None),
+        mv(MoveKind::Feed, 18.0, -5.0, Some(200.0)),
+        cnc::Record::Tool { number: 2, name: "T2".into() },
+        mv(MoveKind::Feed, 16.0, -10.0, Some(200.0)),
+        cnc::Record::Section { begin: false },
+    ];
+    let o_mid = run_with(mid_tool, opts());
+    assert_refused(&o_mid, "tool change (T2) inside an open section");
+    assert!(!o_mid.program.contains("T0202"), "{}", o_mid.program);
+
+    // Rapid-only section with no tool
+    let rapid_no_tool = vec![
+        cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(1000.0) },
+        cnc::Record::Section { begin: true },
+        mv(MoveKind::Rapid, 20.0, 2.0, None),
+        cnc::Record::Section { begin: false },
+    ];
+    let o_rapid = run_with(rapid_no_tool, opts());
+    assert_refused(&o_rapid, "without an active tool offset");
+    assert!(!o_rapid.program.contains("G00"), "{}", o_rapid.program);
+}
