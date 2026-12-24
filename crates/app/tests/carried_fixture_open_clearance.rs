@@ -1,11 +1,12 @@
 //! #8503: on a carried stock with no continuous history, a fixture is
 //! named as not judged only within one grid cell of material in X and Y,
-//! and within the slope to the next columns in Z (at most four cells). A
-//! fixture that spans the part (two jaws in one mesh, the built-in vise,
-//! four walls) always holds column centres in its box, so the box alone
-//! cannot say how near its steel is: its mesh does. Two stocks have no
-//! such history: a stock model that is not a closed mesh, and each stock
-//! that a setup takes over through a tilted turn, a plain box included.
+//! and within the slope to the next columns in Z (at most four cells).
+//! That slope is the step along X plus the step along Y. A fixture that
+//! spans the part (two jaws in one mesh, the built-in vise, four walls)
+//! always holds column centres in its box, so the box alone cannot say
+//! how near its steel is: its mesh does. Two stocks have no such history:
+//! a stock model that is not a closed mesh, and each stock that a setup
+//! takes over through a tilted turn, a plain box included.
 //!
 //! Gate map (#8503): covers app::fixture_carried (carried_fixture_problems,
 //! fixture_depth's one-cell rule on the mesh), sim::stock_sim (carry_tilted).
@@ -106,6 +107,11 @@ fn a_builtin_vise_on_open_mesh_stock_is_held_at_contact_and_posts_one_millimetre
 /// A 60 x 60 x 20 box stock faced to Z 19 in Setup1; Setup2 takes it over
 /// turned 30 degrees about X.
 fn tilted_block() -> (World, History) {
+    tilted_about([30.0, 0.0, 0.0])
+}
+
+/// [`tilted_block`] turned by `deg` (about X, then Y, then Z).
+fn tilted_about(deg: [f64; 3]) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     let part = cube(
@@ -136,7 +142,7 @@ fn tilted_block() -> (World, History) {
     );
     let second = CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2");
     h.execute(&world, second);
-    let turn = AlignPartToSetup::angles(&world, "Setup2", [30.0, 0.0, 0.0]).expect("tilt");
+    let turn = AlignPartToSetup::angles(&world, "Setup2", deg).expect("tilt");
     h.execute(&world, turn);
     // The turned block reaches about Z 33: the next face starts above it.
     let mut above = face(32.0);
@@ -235,6 +241,44 @@ fn a_plate_0_1_mm_in_the_ridge_of_a_tilted_block_is_held_and_one_millimetre_clea
     let (world, mut h) = tilted_block();
     add_jaws(&world, &mut h, plate_at(&world, ridge + 1.0));
     assert_posts(&world, "a plate 1 mm clear of the ridge");
+}
+
+/// World Z of the high corner of the faced block (x -30, y 30, z 19)
+/// after a turn about X then Y about the part centre (z 9.5).
+fn corner_z(x_deg: f64, y_deg: f64) -> f64 {
+    let pivot_z = 9.5;
+    let (sx, cx) = x_deg.to_radians().sin_cos();
+    let (sy, cy) = y_deg.to_radians().sin_cos();
+    let z1 = 30.0 * sx + (19.0 - pivot_z) * cx;
+    pivot_z + 30.0 * sy + z1 * cy
+}
+
+/// A corner tilted about X and about Y rises by both steps. The larger
+/// step alone leaves a plate 0.02 mm in that corner silent (#8503).
+#[test]
+fn a_plate_0_02_mm_in_a_two_axis_corner_is_held_and_one_millimetre_clear_posts() {
+    let corner = corner_z(5.0, 7.25);
+    let (world, mut h) = tilted_about([5.0, 7.25, 0.0]);
+    let body = incoming_body(&world, "Setup2").expect("carried");
+    assert!(!body.has_continuous_history());
+    assert!(
+        (body.dex.cell - 0.375).abs() < 1e-6,
+        "the measured cell is 0.375 mm: {}",
+        body.dex.cell
+    );
+    let (_, hi) = body.bounds().expect("material");
+    let into = corner - 0.02;
+    assert!(
+        into > hi.z,
+        "0.02 mm in the corner sits above every column centre ({into} vs {})",
+        hi.z
+    );
+    add_jaws(&world, &mut h, plate_at(&world, into));
+    assert_not_judged(&world, "a plate 0.02 mm in the corner");
+
+    let (world, mut h) = tilted_about([5.0, 7.25, 0.0]);
+    add_jaws(&world, &mut h, plate_at(&world, corner + 1.0));
+    assert_posts(&world, "a plate 1 mm clear of the corner");
 }
 
 #[test]

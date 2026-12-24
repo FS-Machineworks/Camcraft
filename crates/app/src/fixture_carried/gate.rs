@@ -33,46 +33,47 @@ fn one_cell_wider(body: &Body, b: &FixtureBox) -> FixtureBox {
     }
 }
 
-/// How far column `k`'s material rises or falls to the next column, in
-/// millimetres (#8503). A tilted face sits above both column centres, so
-/// the centre-line span alone misses steel in that ridge. A step taller
-/// than four cells is not this slope: a pad that large holds a vise whose
-/// floor only touches the part.
-fn slope_pad(body: &Body, k: usize) -> f64 {
+/// How far column `k`'s floor and its top each rise or fall to the next
+/// columns, in millimetres (#8503). The pair is `(floor pad, top pad)`.
+/// Each pad is the step along X plus the step along Y, and each step is
+/// the larger change to the next column that way. A face tilted about two
+/// axes sits above the column centre by that sum, so the larger step alone
+/// misses steel in the corner. A step taller than four cells is not this
+/// slope: a pad that large holds a vise whose floor only touches the part.
+fn slope_pads(body: &Body, k: usize) -> (f64, f64) {
     let d = &body.dex;
     let (i, j) = (k % d.nx, k / d.nx);
-    let mut pad = 0.0_f64;
-    for (u, v) in [
-        (i.wrapping_sub(1), j),
-        (i + 1, j),
-        (i, j.wrapping_sub(1)),
-        (i, j + 1),
-    ] {
-        let n = if u < d.nx && v < d.ny {
-            u + v * d.nx
-        } else {
-            k
-        };
+    let step = |u: usize, v: usize| -> (f64, f64) {
+        if u >= d.nx || v >= d.ny {
+            return (0.0, 0.0);
+        }
+        let n = u + v * d.nx;
         if body.empty_at(n) {
-            continue;
+            return (0.0, 0.0);
         }
-        for s in [
-            d.top_at(n) - d.top_at(k),
-            body.floor_at(n) - body.floor_at(k),
-        ] {
+        let keep = |s: f64| {
             if s.abs() <= 4.0 * d.cell {
-                pad = pad.max(s.abs());
+                s.abs()
+            } else {
+                0.0
             }
-        }
-    }
-    pad
+        };
+        (
+            keep(body.floor_at(n) - body.floor_at(k)),
+            keep(d.top_at(n) - d.top_at(k)),
+        )
+    };
+    let most = |a: (f64, f64), b: (f64, f64)| (a.0.max(b.0), a.1.max(b.1));
+    let x = most(step(i.wrapping_sub(1), j), step(i + 1, j));
+    let y = most(step(i, j.wrapping_sub(1)), step(i, j + 1));
+    (x.0 + y.0, x.1 + y.1)
 }
 
 /// The box within one cell of material, on stock with no continuous
 /// history (#8503): the broad phase of [`open_wall`]. In Z the box also
-/// grows by [`slope_pad`], so a ridge above the column centres is near.
-/// A flat stock adds nothing, and a recorded history stays clear here:
-/// the boundary scan reads a wall the columns miss.
+/// grows by [`slope_pads`], so a ridge or a two-axis corner above the
+/// column centres is near. A flat stock adds nothing, and a recorded
+/// history stays clear here: the boundary scan reads a wall the columns miss.
 fn open_neighbour(body: &Body, b: &FixtureBox) -> bool {
     if body.has_continuous_history() {
         return false;
@@ -82,10 +83,10 @@ fn open_neighbour(body: &Body, b: &FixtureBox) -> bool {
         if found.is_some() {
             return None; // one near column is enough
         }
-        let pad = slope_pad(body, k);
+        let (floor_pad, top_pad) = slope_pads(body, k);
         let grown = FixtureBox {
-            min: Point3::new(wide.min.x, wide.min.y, b.min.z - pad),
-            max: Point3::new(wide.max.x, wide.max.y, b.max.z + pad),
+            min: Point3::new(wide.min.x, wide.min.y, b.min.z - top_pad),
+            max: Point3::new(wide.max.x, wide.max.y, b.max.z + floor_pad),
         };
         let d = box_depth(body, &grown, k);
         (d.is_finite() && d > FIXTURE_HIT_TOL).then_some(1.0)
@@ -95,10 +96,11 @@ fn open_neighbour(body: &Body, b: &FixtureBox) -> bool {
 
 /// Steel of `mesh` within one cell of a material column, on stock with no
 /// continuous history (#8503). The material of a column ends less than
-/// one cell from its centre, and the span grows by the slope to the next
-/// columns, so a wall or a ridge that stands in the part is that near.
-/// Steel more than one cell clear, and more than that slope above or
-/// below, never is. A prism that is not read (budget spent) counts as near.
+/// one cell from its centre, and the span grows by the X step plus the Y
+/// step, so a wall, a ridge or a two-axis corner that stands in the part
+/// is that near. Steel more than one cell clear, and more than that sum
+/// above or below, never is. A prism that is not read (budget spent)
+/// counts as near.
 fn open_wall(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64) -> bool {
     if body.has_continuous_history() {
         return false;
@@ -108,10 +110,10 @@ fn open_wall(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64) 
         if found.is_some() {
             return None; // one near column is enough
         }
-        let pad = slope_pad(body, k);
+        let (floor_pad, top_pad) = slope_pads(body, k);
         let mut near = |&span: &(f64, f64)| {
             let (x, y) = ((p.x - c, p.x + c), (p.y - c, p.y + c));
-            let grown = (span.0 - pad, span.1 + pad);
+            let grown = (span.0 - floor_pad, span.1 + top_pad);
             mesh.steel_in_prism(x, y, grown, CARRIED_CONTACT_TOL, budget) != PrismReading::Clear
         };
         material(body, k).iter().any(&mut near).then_some(1.0)
