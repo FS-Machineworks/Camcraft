@@ -24,6 +24,7 @@ use super::contour_depth::Ladder;
 use super::contour_entry::say;
 use super::contour_pass_floor as floor;
 use super::contour_stay_ramp::StayRing;
+use super::contour_way_cut::{CHORD_UNCUT, way_cut};
 use super::fillet::Legal;
 use super::lead_fit::{segs_hold, slack};
 use super::ring::dist;
@@ -85,8 +86,9 @@ pub(super) fn guard(b: &mut PathBuilder, p: &ContourParams, xy: Point2, z: f64, 
 
 /// Push a planned stay-down descent: the tool stands on the seam
 /// `poly[0]` at `zp` (its lead-out skipped). `Arc` is proved here - its
-/// lead chord behind the seam must hold the lead room - and falls back
-/// to the plunge at the seam, named. `false` (nothing pushed, named) when
+/// lead chord behind the seam must hold the lead room and run where the
+/// levels above cut (#8795) - and falls back to the plunge at the seam,
+/// named. `false` (nothing pushed, named) when
 /// the ring is too short for the ramp: the caller re-enters from above.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn push_stay(
@@ -125,7 +127,14 @@ pub(super) fn push_stay(
         }
         Stay::Arc => {
             let tol = slack(p);
-            let holds = |a: Point2, q: Point2| segs_hold(legal, a, &[Seg::Line(vec![q])], tol);
+            // #8795: the chord is fed at `zp`, so the levels above must have cut it.
+            let uncut = std::cell::Cell::new(false);
+            let holds = |a: Point2, q: Point2| {
+                let room = segs_hold(legal, a, &[Seg::Line(vec![q])], tol);
+                let cut = room && way_cut(p, b.moves(), q, a, zp);
+                uncut.set(uncut.get() || room && !cut);
+                cut
+            };
             let arc = walk
                 .first()
                 .and_then(|s| seg_dir(seam, s))
@@ -144,6 +153,7 @@ pub(super) fn push_stay(
                     push_vertical_arc(b, &a, p.links.approach.descent_feed(p.feed), p.plunge_feed);
                 }
                 Err(why) => {
+                    let why = if uncut.get() { CHORD_UNCUT } else { why };
                     if !p.links.approach.center_cutting
                         && let Some(n) = ramp_laps(ring.len(), zp - z, p.links.ramp_angle)
                     {

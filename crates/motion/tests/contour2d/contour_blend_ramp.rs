@@ -25,7 +25,7 @@ const CELL: f64 = 0.25;
 /// The rim that the measure leaves out: arcs are read as 0.005 mm chords.
 const RIM: f64 = 0.02;
 
-fn ring(pts: &[(f64, f64)]) -> Loop {
+pub(super) fn ring(pts: &[(f64, f64)]) -> Loop {
     Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("loop")
 }
 
@@ -43,7 +43,7 @@ fn l_shape() -> Region {
     Region::new(vec![l]).expect("L shape")
 }
 
-fn params(arm: Entry3D, blend_turns: bool, links: Links) -> ContourParams {
+pub(super) fn params(arm: Entry3D, blend_turns: bool, links: Links) -> ContourParams {
     ContourParams {
         tool_diameter: 2.0 * R,
         stock_to_leave: 0.0,
@@ -72,7 +72,7 @@ fn params(arm: Entry3D, blend_turns: bool, links: Links) -> ContourParams {
     }
 }
 
-fn keep_down(arm: Entry3D) -> Links {
+pub(super) fn keep_down(arm: Entry3D) -> Links {
     Links { level: Link::KeepDown, transition: Some(arm), ..Links::PLANAR }
 }
 
@@ -117,7 +117,7 @@ fn deepest_feed(t: &Toolpath) -> (f64, Option<Move>) {
     worst
 }
 
-fn assert_one_stepdown(t: &Toolpath, case: &str) {
+pub(super) fn assert_one_stepdown(t: &Toolpath, case: &str) {
     let (deep, m) = deepest_feed(t);
     assert!(deep > 1.0, "{case}: the measure must see the cut ({deep:.3})");
     assert!(deep <= STEPDOWN + 1e-6, "{case}: a feed cuts {deep:.3} mm deep: {m:?}, notes {:?}", t.notes);

@@ -107,6 +107,7 @@ mod contour_stay_default;
 mod contour_stay_ramp;
 mod contour_step;
 mod contour_wall_ramp;
+mod contour_way_cut;
 mod contour_whole;
 mod contour_whole_fence;
 mod contour_whole_finish;
