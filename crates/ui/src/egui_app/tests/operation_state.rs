@@ -474,3 +474,26 @@ fn a_flute_note_beside_a_blocking_finding_still_counts() {
     let os = contour_state(&h);
     assert_eq!(os.warnings, before.warnings + 1, "the flute note counts beside a blocking finding: {os:?}");
 }
+
+/// The review notes that hold the post are in the Issues row of the
+/// operation (main reads them through `turn_places::review_notes`, which also
+/// has the note of a turned pattern folder). Pins both readers of the row.
+#[test]
+fn a_review_note_that_holds_the_post_stands_in_its_issues_row() {
+    use crate::egui_app::issues_card::rows::collect;
+    let mut h = seeded();
+    generate_shallow(&mut h);
+    {
+        let w = &h.state().state.world;
+        let e = model::find_by_name(w, "Contour1").expect("op");
+        let mut meta = model::operation_meta_of(w, &e);
+        meta.needs_review = vec!["Legacy rest settings were dropped".into()];
+        e.entity_view(w).set(meta);
+    }
+    h.run_steps(2);
+    let os = contour_state(&h);
+    assert_eq!((os.word, os.refusing), (Word::PostRefused, 0), "the note alone holds the post: {os:?}");
+    let rows = collect(&h.state().state);
+    let row = rows.iter().find(|r| r.op.as_deref() == Some("Contour1")).expect("its row");
+    assert!(row.cause.contains("Legacy rest settings were dropped"), "{}", row.cause);
+}
