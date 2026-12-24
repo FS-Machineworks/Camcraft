@@ -255,3 +255,38 @@ fn both_artifact_layouts_copy_dependencies_and_exclude_local_packages() {
     }
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// #7762: The seed copies each unit hash of a package on its own. A hash that only the target
+/// holds is a unit of this worktree. The seed never removes it.
+#[test]
+fn a_unit_hash_only_the_target_holds_is_kept() {
+    let root = scratch("keep-hash");
+    let (source, dest) = (root.join("source"), root.join("dest"));
+    // The source holds hashes 00 and 11 of one package. The target holds its own hash 22.
+    write(&source.join("target/debug/build/serde/00/fingerprint/lib-serde"), "fp");
+    write(&source.join("target/debug/build/serde/00/out/libserde.rlib"), "src-00");
+    write(&source.join("target/debug/build/serde/11/fingerprint/lib-serde"), "fp");
+    write(&source.join("target/debug/build/serde/11/out/libserde.rlib"), "src-11");
+    write(&dest.join("target/debug/build/serde/22/fingerprint/lib-serde"), "fp");
+    write(&dest.join("target/debug/build/serde/22/out/libserde.rlib"), "mine-22");
+    // The target also holds hash 00 with older content. The seed replaces it with the source copy.
+    write(&dest.join("target/debug/build/serde/00/fingerprint/lib-serde"), "fp");
+    write(&dest.join("target/debug/build/serde/00/out/libserde.rlib"), "old-00");
+    let note = seed::seed(&dest, &[source], &[]).expect("seed").expect("note");
+    assert!(note.contains("seeded"), "the source scan finds the nested layout: {note}");
+    // The unit that only the target holds stays as it is.
+    let kept = dest.join("target/debug/build/serde/22/out/libserde.rlib");
+    assert!(
+        dest.join("target/debug/build/serde/22").is_dir(),
+        "the seed keeps the unit hash 22 of this worktree"
+    );
+    assert_eq!(std::fs::read_to_string(&kept).expect("read 22"), "mine-22");
+    // A hash the target does not hold is copied in.
+    let added = dest.join("target/debug/build/serde/11/out/libserde.rlib");
+    assert_eq!(std::fs::read_to_string(&added).expect("read 11"), "src-11");
+    // A hash both sides hold: the source copy replaces it. The inputs are the same, and the times
+    // of the copied units stay consistent.
+    let same = dest.join("target/debug/build/serde/00/out/libserde.rlib");
+    assert_eq!(std::fs::read_to_string(&same).expect("read 00"), "src-00");
+    let _ = std::fs::remove_dir_all(&root);
+}
