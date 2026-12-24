@@ -52,10 +52,15 @@ impl State {
             *self.status = format!("copy failed: '{name}' is not an operation");
             return;
         };
+        let meta = model::operation_meta_of(&self.world, &entity);
+        if meta.setup_work_offset_probe {
+            *self.status = format!("copy refused: '{name}' is managed by Setup 'Probe work offset'");
+            return;
+        }
         let label = model::operation_label(&self.world, name, &entity);
         self.operation_clipboard = Some(OperationClipboard {
-            label: label.clone(), operation,
-            needs_review: model::operation_meta_of(&self.world, &entity).needs_review,
+            places: camcraft_app::commands::turn_places::Places::copy(&self.world, &operation), label: label.clone(), operation,
+            needs_review: meta.needs_review,
         });
         *self.status = format!("copied operation {label}");
     }
