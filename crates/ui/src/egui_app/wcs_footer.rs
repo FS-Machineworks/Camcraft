@@ -36,7 +36,8 @@ pub(super) fn pending(state: &State) -> bool {
     // one rotation (yaw 180 and -180).
     let q = quat_from_euler(d.roll_deg.to_radians(), d.pitch_deg.to_radians(), d.yaw_deg.to_radians());
     let dot: f64 = q.iter().zip(rot).map(|(a, b)| a * b).sum();
-    let turned = dot.abs().partial_cmp(&(1.0 - 1e-9)).is_none_or(|o| o.is_lt());
+    // 1e-14 is a turn of about 0.00002 degrees: a typed 0.005 degrees counts.
+    let turned = dot.abs().partial_cmp(&(1.0 - 1e-14)).is_none_or(|o| o.is_lt());
     moved || turned
 }
 
