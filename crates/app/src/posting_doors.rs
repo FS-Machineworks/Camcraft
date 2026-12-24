@@ -66,6 +66,11 @@ fn problems(world: &World) -> Vec<(K, String)> {
                 continue;
             }
         };
+        // A script that does not load is an error of the file, not of the machine kind.
+        if let Err(e) = crate::post::dialect::work_voice(&cps) {
+            out.push((K::ProgramPlan, format!("post engine: {}", e.shown())));
+            continue;
+        }
         let own: Vec<&str> = ops.iter().filter(|(_, e)| member(world, e, &m.setups)).map(|(n, _)| n.as_str()).collect();
         if let Err(why) = crate::lathe_voice::at_post(world, own.iter().copied(), &cps, Some(&label)) {
             out.push((K::PostServes, why));

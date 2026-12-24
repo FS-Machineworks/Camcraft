@@ -133,6 +133,20 @@ fn verify_names_a_post_script_that_cannot_be_read() {
     both_refuse(&mut c, &dir, "program_plan", "own.cps: ");
 }
 
+/// The user breaks the script after the generation: the kind says that the
+/// file is wrong, not that the post serves a different machine.
+#[test]
+fn verify_names_a_post_script_that_does_not_load() {
+    let dir = tmp_dir("verify-post-script-error");
+    let mut c = two_setups(&dir);
+    let cps = dir.join("own.cps");
+    std::fs::write(&cps, camcraft_app::posting::builtin_post_text("Grbl 1.1").expect("the post")).expect("own.cps");
+    c.ok("set_setup_post", json!({ "setup": "Second", "post": cps }));
+    c.ok("generate", json!({}));
+    std::fs::write(&cps, "function (").expect("a broken script");
+    both_refuse(&mut c, &dir, "program_plan", "post engine: ");
+}
+
 /// A stored option of the user's post, and the file on the disk no longer
 /// declares it. In one file, and in one file for each setup.
 #[test]
