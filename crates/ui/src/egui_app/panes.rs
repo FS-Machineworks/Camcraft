@@ -100,6 +100,7 @@ pub(super) use section_drop::drop_of;
 pub(super) use run::toggle_pin;
 #[cfg(test)]
 pub(super) use key_owner::HOLDERS;
+pub(super) use key_owner::window_on_top;
 #[cfg(test)]
 pub(super) use workflow::{CREATE, tab_plan};
 #[cfg(test)]

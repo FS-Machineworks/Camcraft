@@ -67,7 +67,8 @@ pub(super) fn note(ui: &Ui, state: &mut State, pane: egui::Rect) {
     });
     state.op_page.typing = text || numeric::editing(ui);
     state.op_page.drawn = true;
-    state.op_page.esc_above = if kit_window::any_open(ctx) {
+    // A window of the key-owner list (#8476) owns Esc as it owns the scene keys.
+    state.op_page.esc_above = if kit_window::any_open(ctx) || super::super::panes::window_on_top(state).is_some() {
         Some("closes the open window first")
     } else if crate::measure_pick::collecting(state) {
         Some("stops measuring")
