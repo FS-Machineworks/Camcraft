@@ -59,6 +59,24 @@ pub fn problem(world: &World, declared: Option<&str>) -> Option<String> {
     })
 }
 
+/// What holds the post of a program: an unsuppressed operation whose setup
+/// has a stock that is only proposed. No operation generates from it, but a
+/// project file can carry a path that was cut before, with the mark added
+/// later; it is not posted either. Each setup is named once.
+#[must_use]
+pub fn program_problems(world: &World) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (_, e) in setup::operation_order(world) {
+        let Some(op) = model::operation_of(world, &e).filter(|op| !op.suppressed) else { continue };
+        if let Some(why) = problem(world, op.setup.as_deref())
+            && !out.contains(&why)
+        {
+            out.push(why);
+        }
+    }
+    out
+}
+
 /// The stock that a setup of a new job starts with: a block around the
 /// parts, `margin` on each side, or what the setup's machine works from
 /// ([`Raw`]), marked as a proposal. `None` where nothing may be proposed: the

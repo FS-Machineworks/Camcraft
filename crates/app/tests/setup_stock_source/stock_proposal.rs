@@ -144,3 +144,27 @@ fn a_project_keeps_the_proposal_and_steps_its_version() {
     assert_eq!(version(&text), Some(u64::from(project::PROJECT_VERSION)));
     assert!(!text.contains("stock_proposed"));
 }
+
+/// A file can carry a path that was cut from a stated stock, and a proposal
+/// mark on that stock (made by hand, or by another build). The program of it
+/// is not posted: no path starts from a stock that nobody stated, also not one
+/// that is already cached in the file.
+#[test]
+fn a_file_with_a_proposal_and_a_cached_path_does_not_post() {
+    let (world, mut h) = proposed();
+    let same = stated(&world);
+    h.execute(&world, same);
+    with_face(&world, &mut h, SrcRef::Stock);
+    h.execute(&world, camcraft_app::commands::RegenerateProgram::new(&world));
+    camcraft_app::posting::post_setup_unwritten(&world).expect("a stated stock posts");
+
+    let mut file: serde_json::Value = serde_json::from_str(&project::save_text(&world).expect("text")).expect("json");
+    file["version"] = serde_json::json!(project::PROPOSED_STOCK_PROJECT_VERSION);
+    let stock = file["entities"].as_array_mut().expect("entities").iter_mut().find(|e| !e["stock"].is_null()).expect("the stock");
+    stock["stock_proposed"] = serde_json::json!(true);
+    let back = new_world();
+    project::open_noted(&back, &file.to_string()).expect("the project opens");
+    assert!(of_setup(&back, None), "the mark is read");
+    let why = camcraft_app::posting::post_setup_unwritten(&back).expect_err("a proposal holds the post");
+    assert!(why.contains("only proposed"), "{why}");
+}
