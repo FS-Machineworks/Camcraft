@@ -155,3 +155,17 @@ fn a_lathe_leaves_a_stated_stock_as_it_is() {
     state.follow_with_proposed_stock();
     assert_eq!(shape(&state), block);
 }
+
+/// A fixture is no part: the first part after a fixture still gets the proposal.
+#[test]
+fn a_part_after_a_fixture_still_gets_the_proposal() {
+    let mut state = State::new();
+    state.run(CommandKind::NewDocument);
+    let vise = ImportModel::from_mesh("vise", cube(Point3::new(100.0, 0.0, 0.0), Point3::new(140.0, 40.0, 20.0)));
+    let fixture = camcraft_app::commands::ImportFixture::new(&state.world, vise, Some("Setup1")).expect("a fixture");
+    state.history.execute(&state.world, fixture);
+    state.doc_version += 1;
+    let part = ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 40.0, 20.0)));
+    state.land_import_for_test("part.stl".into(), part);
+    assert!(proposed(&state), "{}", *state.status);
+}

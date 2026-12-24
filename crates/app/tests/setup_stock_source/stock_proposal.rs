@@ -237,3 +237,19 @@ fn a_replaced_part_with_the_same_bounds_refits_the_bar() {
     let Some(StockShape::Cylinder { diameter, .. }) = model::stock_def_of(&world, &e) else { panic!("a bar") };
     assert!(diameter >= 2.0 * 20.0 * 2f64.sqrt() + 4.0 - 1e-6, "the corners of the square are inside: {diameter}");
 }
+
+/// Regenerate all on a proposed stock asks the user; it writes no failure on
+/// the operation, which would stay after the stock is accepted unchanged.
+#[test]
+fn regenerate_all_on_a_proposal_records_no_failure() {
+    let (world, mut h) = proposed();
+    with_face(&world, &mut h, SrcRef::Stock);
+    let steps = h.done_len();
+    h.execute(&world, camcraft_app::commands::RegenerateProgram::new(&world));
+    let e = model::find_by_name(&world, "Face1").expect("Face1");
+    assert!(camcraft_app::operation::failure_of(&world, &e).is_none(), "no failure is recorded");
+    let _ = steps;
+    let same = stated(&world);
+    h.execute(&world, same);
+    GenerateOperation::new(&world, "Face1").expect("the stated stock generates");
+}

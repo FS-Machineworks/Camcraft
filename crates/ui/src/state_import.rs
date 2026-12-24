@@ -289,7 +289,10 @@ impl State {
             // origin, and a part far from it drew nothing there. A later
             // model leaves the camera where the user has it.
             let first = model::model_entities(&self.world).is_empty();
-            let proposed = self.import_with_stock(command, first);
+            // A fixture is no part: the first part of a job gets the proposal
+            // also after a fixture was imported before it.
+            let first_part = model::model_entities(&self.world).iter().all(|(_, e)| model::is_fixture(&self.world, e));
+            let proposed = self.import_with_stock(command, first_part);
             self.note_recent_model(file);
             if first {
                 self.frame_all();

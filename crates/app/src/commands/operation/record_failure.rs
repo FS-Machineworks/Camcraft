@@ -130,9 +130,7 @@ pub enum GenRead {
 pub fn record_refusal(world: &World, history: &mut History, name: &str, err: &CommandError, read: GenRead) -> bool {
     // A proposed stock is a question to the user about the setup, not a
     // verdict on the operation: nothing is recorded on it.
-    let proposed = model::find_by_name(world, name)
-        .and_then(|e| model::operation_of(world, &e))
-        .is_some_and(|op| crate::stock_proposal::feeds_from_proposal(world, op.setup.as_deref()));
+    let proposed = crate::stock_proposal::operation_waits_for_stock(world, name);
     if proposed {
         return false;
     }

@@ -57,6 +57,16 @@ pub fn feeds_from_proposal(world: &World, declared: Option<&str>) -> bool {
     crate::setup_stock::effective_stock_entity(world, declared).is_some_and(|e| is_proposed(world, &e))
 }
 
+/// Does the operation `name` wait for a stock that nobody stated? A refusal for
+/// that is a question to the user about the setup, not a verdict on the
+/// operation, so nothing is recorded on it.
+#[must_use]
+pub fn operation_waits_for_stock(world: &World, name: &str) -> bool {
+    model::find_by_name(world, name)
+        .and_then(|e| model::operation_of(world, &e))
+        .is_some_and(|op| feeds_from_proposal(world, op.setup.as_deref()))
+}
+
 /// Why an operation of the declared setup cannot generate: the stock that
 /// feeds it is a proposal, its own or the one that it carries on from. `None`
 /// when that stock is stated, or there is none (the heights then say what is

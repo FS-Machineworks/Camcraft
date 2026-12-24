@@ -48,6 +48,8 @@ fn a_lathe_proposes_the_front_face_on_the_axis_and_places_it_on_the_click_only()
     // A zero moved off the axis is no longer that place, and the page does not say so.
     run(&mut state, CommandKind::SetWcs { pos: [at.x + 5.0, at.y, at.z], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
     assert_eq!(placed_words(&state, ctx), None, "5 mm off the axis");
+    run(&mut state, CommandKind::SetWcs { pos: [at.x + 0.0008, at.y, at.z], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+    assert_eq!(placed_words(&state, ctx), None, "0.0008 mm is over the 0.0005 mm of the turning law");
 }
 
 /// A turned part that stands off the model origin: the turning kinds take the
