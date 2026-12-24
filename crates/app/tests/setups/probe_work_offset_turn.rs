@@ -9,7 +9,7 @@ use super::{CreateOperation, CreateSetup, GenerateOperation, History, OpParams, 
 use camcraft_app::commands::{AddTool, AlignPartToSetup, EditOperationParams, ImportModel, SetSetupProbeWorkOffset};
 use camcraft_app::geometry::{Mesh, Triangle};
 use camcraft_app::posting::{self, builtin_post_text};
-use camcraft_app::probing::ProbeDir;
+use camcraft_app::probing::{ProbeDir, ProbeMode};
 use flecs_ecs::prelude::World;
 
 const PROBE: &str = "ProbeWCS1";
@@ -71,12 +71,15 @@ fn the_part_turns_and_the_probe_finds_the_new_stock_top() {
 
 #[test]
 fn an_edited_probe_and_the_probe_of_a_user_still_stop_the_turn() {
-    let (world, mut h) = probed();
-    let mut side = params(&world);
-    let OpParams::Probe { dir, .. } = &mut side else { panic!("a probe") };
-    *dir = ProbeDir::XPos;
-    h.execute(&world, EditOperationParams::new(&world, PROBE, side).expect("the user edits the direction"));
-    assert!(turn(&world).is_err_and(|w| w.contains("ProbeWCS1: the probe target")));
+    // The direction edited, and the mode edited with the direction still down.
+    for (new_mode, new_dir) in [(ProbeMode::Face, ProbeDir::XPos), (ProbeMode::Boss, ProbeDir::ZNeg)] {
+        let (world, mut h) = probed();
+        let mut edited = params(&world);
+        let OpParams::Probe { mode, dir, .. } = &mut edited else { panic!("a probe") };
+        (*mode, *dir) = (new_mode, new_dir);
+        h.execute(&world, EditOperationParams::new(&world, PROBE, edited).expect("the user edits the probe"));
+        assert!(turn(&world).is_err_and(|w| w.contains("ProbeWCS1: the probe target")), "{new_mode:?} {new_dir:?}");
+    }
 
     let (world, mut h) = probed();
     let mut own = params(&world);
