@@ -138,10 +138,15 @@ and pinhole projection) over the sim crate's playback and preview.
   the machine position, as the check poses it. With no `--wcs` for the
   stock's offset, the machine is not drawn and the pane says why: no
   origin is guessed.
+- **An inverted axis is not drawn.** A machine file with `"direction": -1`
+  moves its part against the program, while the playback draws the tool
+  where the program puts it. Until the picture says which of the two frames
+  it shows, such a machine is named and not drawn (#373).
 - **The stock stands still, so the table does too.** The picture is in
   the stock's frame, and the stock sits on the part that carries the work:
   the table link of a URDF model, else the work-side part with the most
-  parents (the Y slide of a table that carries X and Y). The posed machine
+  parents (the Y slide of a table that carries X and Y), among all the
+  parts: one with no body still moves what it carries. The posed machine
   is moved back by how far that part moved since the pose with the tip at
   the stock's origin. So the table stands still and the spindle comes to
   the tool, also on a machine whose table moves.
@@ -159,7 +164,10 @@ and pinhole projection) over the sim crate's playback and preview.
   tool is. They are drawn over the stock and do not hide each other. No
   new dependency, no GPU path, and the ray march does not change. The
   spindle side and the work side have two colours that mean neither good
-  nor bad. The room of the largest tool is not steel and is not drawn.
+  nor bad. The room of the largest tool is not steel and is not drawn. A
+  line that passes behind the eye is cut in front of it, not dropped. The
+  machine is posed once for each place of the playhead; a frame that only
+  turns the eye poses nothing.
 - **A cap.** At most 20 000 edges; a larger model is named, not drawn, so
   that a frame costs a bounded time.
 - **Not a check.** The pane says that the `machine model` check judges the

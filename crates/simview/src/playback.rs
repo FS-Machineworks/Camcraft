@@ -64,6 +64,10 @@ impl Tool {
     }
 }
 
+/// The machine as it was posed for one place of the playhead: the move and
+/// the fraction along it, and the edges or why there are none.
+type PosedMachine = ((usize, u64), Result<Vec<Edge>, String>);
+
 /// The playhead on a program.
 #[derive(Debug)]
 pub struct Playback {
@@ -78,6 +82,11 @@ pub struct Playback {
     note: Option<String>,
     /// The machine to pose at the playhead, or why there is none.
     machine: Result<Rig, String>,
+    /// The edges at the last playhead they were posed for: the move and the
+    /// fraction along it. A frame that only turns the eye poses nothing.
+    machine_at: std::cell::RefCell<Option<PosedMachine>>,
+    /// How often the machine was posed; tests read it.
+    poses: std::cell::Cell<u32>,
 }
 
 fn length(mv: &Move) -> f64 {
@@ -123,7 +132,7 @@ impl Playback {
         let face = (x * y).max(x * z).max(y * z);
         let by_face = (face / FACE_CELLS).sqrt().min(WITHIN * thinnest(lo, hi));
         inputs.cell = inputs.cell.max((x * y * z / CELLS).cbrt()).max(by_face);
-        Self { inputs, lines, moves, transport, note: None, machine }
+        Self { inputs, lines, moves, transport, note: None, machine, machine_at: std::cell::RefCell::new(None), poses: std::cell::Cell::new(0) }
     }
 
     /// The side of a cell of the picture, in mm.
@@ -193,6 +202,26 @@ impl Playback {
     /// # Errors
     /// Why the machine is not drawn, or why it does not pose there.
     pub fn machine_at(&self, at: usize, frac: f64) -> Result<Vec<Edge>, String> {
+        let key = (at, frac.to_bits());
+        if let Some((last, edges)) = self.machine_at.borrow().as_ref()
+            && *last == key
+        {
+            return edges.clone();
+        }
+        let edges = self.pose_machine(at, frac);
+        self.poses.set(self.poses.get() + 1);
+        *self.machine_at.borrow_mut() = Some((key, edges.clone()));
+        edges
+    }
+
+    /// How often the machine was posed for the picture.
+    #[must_use]
+    pub fn machine_poses(&self) -> u32 {
+        self.poses.get()
+    }
+
+    /// [`Playback::machine_at`] without the remembered result.
+    fn pose_machine(&self, at: usize, frac: f64) -> Result<Vec<Edge>, String> {
         let rig = self.machine.as_ref().map_err(Clone::clone)?;
         let tool = self.tool_at(at, frac).ok_or("the program has no move")?;
         rig.edges_at(tool.tip)

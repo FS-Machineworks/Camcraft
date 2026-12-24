@@ -259,8 +259,11 @@ fn machine(ui: &Ui, rect: Rect, playback: &Playback, picture: &Picture) {
         }
     };
     let (w, h) = (f64::from(shown.width()), f64::from(shown.height()));
-    let at = |p| picture.camera.project(p, w, h).map(|(x, y)| shown.min + vec2(x as f32, y as f32));
-    let lines: Vec<_> = edges.iter().filter_map(|e| Some((at(e.from)?, at(e.to)?, e.head))).collect();
+    let place = |(x, y): (f64, f64)| shown.min + vec2(x as f32, y as f32);
+    let lines: Vec<_> = edges
+        .iter()
+        .filter_map(|e| picture.camera.project_line([e.from, e.to], w, h).map(|[a, b]| (place(a), place(b), e.head)))
+        .collect();
     for (a, b, _) in &lines {
         painter.line_segment([*a, *b], Stroke::new(2.0, Color32::from_black_alpha(140)));
     }
