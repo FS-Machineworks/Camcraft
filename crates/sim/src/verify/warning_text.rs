@@ -68,6 +68,12 @@ impl core::fmt::Display for Warning {
             Warning::RapidNotJudged { at } => {
                 write!(f, "rapid move {at} was not judged (station budget spent)")
             }
+            Warning::PlungeNotJudged { at } => write!(
+                f,
+                "move {at}: the feed down into stock was not judged (a straight plunge where stock stands only at \
+                 the rim of the tool, thinner than the stock probe can read; or a feed that is not straight and is \
+                 steeper than a ramp, by a tool that is not centre-cutting)"
+            ),
             Warning::RapidInPart { at } => {
                 write!(f, "tool meets the part on rapid move {at}")
             }
@@ -153,6 +159,10 @@ impl core::fmt::Display for Warning {
             Warning::Scallop { at, mm, gate_mm } => write!(
                 f,
                 "scallop {mm:.3} mm over the {gate_mm:.3} mm tolerance at move {at} (surface quality - the post is not held)"
+            ),
+            Warning::BeyondReach { at, mm, x, y } => write!(
+                f,
+                "{mm:.3} mm left hidden under the part at X{x:.3} Y{y:.3}, near move {at}: an upright ball cannot reach under the part above it (a closed bore or an undercut) - another setup or an undercut cutter must cut it (the post is not held)"
             ),
             Warning::ProbeSearch { at, mm, limit_mm } => write!(
                 f,
@@ -243,6 +253,10 @@ impl core::fmt::Display for Warning {
                 f,
                 "clean-up engagement measured {measured_deg:.1} deg from move {at}, above the {limit_deg:.1} deg limit - \
                  reduce optimal load or increase the engagement limit (the post is not held: the risk is the tool load)"
+            ),
+            Warning::GrooveThreadPattern { at } => write!(
+                f,
+                "move {at}: a Groove tool runs a thread pattern (the post is not held: the cut is verified against the groove tool shape)"
             ),
             Warning::RestMaterialLeft { at, area_mm2 } => write!(
                 f,

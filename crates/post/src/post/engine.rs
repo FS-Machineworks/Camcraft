@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 // #5859: the output type, and each warning's data next to its text.
 mod output;
-pub use output::PostOutput;
+pub use output::{extension_from, format_script_text, sanitize_script_text, PostOutput, SCRIPT_MESSAGE_PREFIX};
 pub mod warn_info;
 pub use warn_info::{PostWarning, Stream, WarnInfo};
 
@@ -40,18 +40,6 @@ pub struct TraceBlock {
     pub last: usize,
 }
 
-/// A stated pallet name (#5556). Blank and null are unstated. `0` counts.
-fn stated_pallet(value: &Value) -> Option<String> {
-    match value {
-        Value::Null => None,
-        Value::String(s) if s.is_empty() => None,
-        Value::String(s) => Some(s.clone()),
-        Value::Number(n) => Some(n.to_string()),
-        Value::Bool(b) => Some(b.to_string()),
-        other => Some(other.to_string()),
-    }
-}
-
 /// Post a stream text with one script. The machine value is the raw
 /// `.mch` JSON (flattened here); pass `Value::Null` for none.
 pub fn run(cps: &str, mch: &Value, stream: &str) -> Result<PostOutput, PostError> {
@@ -61,8 +49,7 @@ pub fn run(cps: &str, mch: &Value, stream: &str) -> Result<PostOutput, PostError
 /// The file extension the script's manifest states (`extension`), or
 /// `nc` when it states none - what a program written by it is named.
 pub fn extension_of(cps: &str) -> Result<String, PostError> {
-    let mut s = Script::load(cps)?;
-    Ok(s.string_global("extension")?.filter(|e| !e.is_empty()).unwrap_or_else(|| "nc".to_owned()))
+    extension_from(&mut Script::load(cps)?)
 }
 
 /// [`run`] as program number `program` (#111): one file per operation
@@ -155,13 +142,13 @@ pub fn run_program_with<'a>(
     let stream_record = |i: usize| came.get(i).copied().unwrap_or(i); // the pass drops, splits, adds: name the STREAM record
     // #3477: a section that opens upright after a tilted section, on a
     // script that does not declare the return - refused by name below.
-    let upright = super::upright_after_tilt::refusal(&mut s, &records)?;
+    let upright = super::upright_after_tilt::refusal(&mut s, mch, &records)?;
     // #3592: a setup's trunnion pivot or work datum on a script that does
     // not read it would post on the machine file's datum - refused by name.
     let mount = super::trunnion_mount::refusal(&mut s, mch, &records)?;
     s.set_machine(&machine::flatten(mch))?;
     // #1882: the cut XY box, published before `onOpen`.
-    s.eval_src(&format!("programBounds = {};", super::program_bounds::bounds(&records)?))?;
+    s.eval_src(&format!("programBounds = {}; var programTurnsInCut = {};", super::program_bounds::bounds(&records)?, super::program_bounds::turns_in_cut(&records)))?; // #8076
     // #542: whether the manifest's `serves` (#1266) names a sinker EDM -
     // the one script that may voice a sinker section (below).
     let serves_sinker = s
@@ -209,6 +196,7 @@ pub fn run_program_with<'a>(
     let mut torch = super::cnc_torch::TorchLaw::default();
     // #1882: the waterjet header in force and the open contour.
     let mut jet = super::cnc_jet::JetLaw::default();
+    let mut taper = super::cnc_thread::TaperLaw::default(); // #5565: PARAM or THREAD TAPER
 
     let mut written = super::repeat_move::Written::new(super::units::asks_inch(options)?);
     for (i, r) in records.iter().enumerate() {
@@ -282,18 +270,7 @@ pub fn run_program_with<'a>(
                         super::AfterOperation::describe_word(value.as_str().unwrap_or(""))
                     ));
                 }
-                // A named pallet (#5556) through a script that does not read
-                // PARAM Pallet would cut the next section on the loaded pallet.
-                if name == "Pallet"
-                    && !s.reads_pallet()
-                    && let Some(pallet) = stated_pallet(value)
-                {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
-                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
-                    warnings.push(format!(
-                        "{who}names pallet {pallet}, but this post script does not declare palletChange (it does not read PARAM Pallet) - use a post that reads it"
-                    ));
-                }
+                if name == "Pallet" && let Some(w) = super::pallet::check(&mut s, &base, value)? { warnings.push(w); }
                 // A C-axis live-tool section (issue #33) posted through a
                 // script that cannot voice it would come out as XYZ for
                 // a tool that is not there: refused by name.
@@ -335,10 +312,7 @@ pub fn run_program_with<'a>(
                 if name == super::manual_load::PARAM && !manual_load_voiced {
                     warnings.push(super::manual_load::unvoiced(&base));
                 }
-                if name == "ChipBreakDips" && !s.voices_continuous_threading() {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
-                    warnings.push(super::cnc_thread::dips_unvoiced(op));
-                }
+                taper.param(name, &mut s, &base, &mut warnings); // #419 chip-break dips, #5565 a taper
                 // A left-hand-cut mill (#988) through a script that
                 // cannot start M04 would turn the cutter backwards.
                 if name == "MillSpindle" && value.as_str() == Some("reverse") && !s.voices_mill_spindle_reverse() {
@@ -499,15 +473,15 @@ pub fn run_program_with<'a>(
                 }
             }
             Record::Cycle(c) => {
+                let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                 if c.kind == crate::cl::CycleKind::FloatingTap && !s.voices_floating_tapping() {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                     warnings.push(format!("operation {op}: floating-holder tapping is not supported by this post (floatingTapping is not declared)"));
                 }
+                warnings.extend(super::tap_chip_break::refusal(&mut s, c, op)); // #3482: a tap with a peck backs out inside its thread
                 let mut props = c.props();
                 if c.kind == crate::cl::CycleKind::FineBore {
                     // #1445: refused for a script without `fineBoring`;
                     // the shift is read from the chain itself.
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                     super::fine_bore::voice(s.voices_fine_boring(), c, &records[i + 1..], op, &mut props, &mut warnings);
                 }
                 super::fine_bore::chain_props(c, &records[i + 1..], &mut props); // ChainFeedRate, ChainBottomZ, HopZ (#6547)
@@ -666,6 +640,7 @@ pub fn run_program_with<'a>(
                 // without the hooks posts the explicit passes that
                 // follow, exactly as before the record existed.
                 match t {
+                    Some(t) if taper.refuses(t, &mut s, &base, &mut warnings) => {}
                     Some(t) => {
                         s.set_properties(&merged(&base, &t.props(), pos))?;
                         s.set_current(pos.0, pos.1, pos.2)?;
@@ -718,28 +693,14 @@ pub fn run_program_with<'a>(
         blocks.push(TraceBlock { record: None, label: "end".into(), first: before, last: after });
     }
 
-    let eol = super::line_ending::read(&mut s)?;
-    let (out, msgs) = s.drain()?;
-    warnings.extend(msgs);
-    warnings.extend(upright);
-    warnings.extend(mount);
-    if fail_on_warning && !warnings.is_empty() {
-        return Err(PostError::Refused(warnings.join("; ")));
-    }
-    let mut program = String::new();
-    for l in &out {
-        program.push_str(l);
-        program.push_str(eol);
-    }
-    Ok(PostOutput {
-        program,
-        line_map,
-        blocks,
-        findings: found.findings(&warnings),
+    output::finish_output(
+        s,
         warnings,
-        notices,
-        swallowed,
-    })
+        upright,
+        mount,
+        fail_on_warning,
+        output::FinishTrace { line_map, blocks, notices, swallowed, found },
+    )
 }
 
 /// Params + this record's properties + the live position keys.

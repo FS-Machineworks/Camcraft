@@ -26,7 +26,7 @@ use camcraft_app::commands::{
 use camcraft_app::post::options::OptionValue;
 use camcraft_app::posting::job::PostRequest;
 use camcraft_app::schema::{PostOptions, PostRef};
-use camcraft_app::{setup, setup_post_options, sheet_report, tool_list_export};
+use camcraft_app::{export_files, setup, setup_post_options, tool_list_export};
 
 use super::{ErrorScope, State};
 
@@ -110,6 +110,15 @@ impl State {
         per_op_dir: Option<PathBuf>,
         program_prefix: Option<String>,
     ) {
+        // #8489: the edit is of the settings that the window shows. A script
+        // that changed since then would post with values nobody saw.
+        if let Some(d) = self.post_dialog.as_mut()
+            && let Some(why) = d.reload_changed_script()
+        {
+            d.error = Some(why);
+            *self.status = String::from("Post settings not applied: the post script changed");
+            return;
+        }
         match SetPostSettings::new(&self.world, edit) {
             Ok(cmd) => {
                 if !cmd.is_empty() {
@@ -285,10 +294,8 @@ impl State {
     /// otherwise. A pure read of the document; the status line is the
     /// only effect.
     pub(super) fn tool_list_export_path(&mut self, setup: Option<&str>, path: &Path) {
-        let text = tool_list_export::for_path(&self.world, setup, path);
-        let count = tool_list_export::rows(&self.world, setup).len();
-        match std::fs::write(path, text) {
-            Ok(()) => {
+        match export_files::export_tool_list_to(&self.world, setup, path) {
+            Ok(count) => {
                 self.clear_reason("Export");
                 *self.status = format!("tool list ({count} tool(s)) written to {}", path.display());
             }
@@ -324,9 +331,7 @@ impl State {
     /// its extension (CSV when it has none). A pure read of the document;
     /// the status line is the only effect.
     fn sheet_report_export_path(&mut self, setup: Option<&str>, path: &Path) {
-        let format = sheet_report::Format::of_path(path);
-        let text = sheet_report::render(&self.world, setup, format);
-        match std::fs::write(path, text) {
+        match export_files::export_sheet_report_to(&self.world, setup, path) {
             Ok(()) => {
                 self.clear_reason("Export");
                 *self.status = format!("job report written to {}", path.display());

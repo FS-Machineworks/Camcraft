@@ -19,6 +19,7 @@ pub fn kind_and_move(w: &Warning) -> (&'static str, usize) {
         Warning::SweepHit { at, .. } => ("sweep_hit", *at),
         Warning::RapidInStock { at } => ("rapid_in_stock", *at),
         Warning::RapidNotJudged { at } => ("rapid_not_judged", *at),
+        Warning::PlungeNotJudged { at } => ("plunge_not_judged", *at),
         Warning::CenterCutPlunge { at } => ("center_cut_plunge", *at),
         Warning::RapidInPart { at } => ("rapid_in_part", *at),
         Warning::FirstTraverseLow { at, .. } => ("first_traverse_low", *at),
@@ -32,6 +33,7 @@ pub fn kind_and_move(w: &Warning) -> (&'static str, usize) {
         Warning::SectionUnjudged { at, .. } => ("section_unjudged", *at),
         Warning::RestUnformed { at, .. } => ("rest_unformed", *at),
         Warning::Scallop { at, .. } => ("scallop", *at),
+        Warning::BeyondReach { at, .. } => ("beyond_reach", *at),
         Warning::ProbeSearch { at, .. } => ("probe_search", *at),
         Warning::ProbeReach { at, .. } => ("probe_reach", *at),
         Warning::SinkerFinishOrder { at, .. } => ("sinker_finish_order", *at),
@@ -45,6 +47,7 @@ pub fn kind_and_move(w: &Warning) -> (&'static str, usize) {
         Warning::PlungeIntoStock { at } => ("plunge_into_stock", *at),
         Warning::StandInDive { at, .. } => ("stand_in_dive", *at),
         Warning::EngagementExceeded { at, .. } => ("engagement_exceeded", *at),
+        Warning::GrooveThreadPattern { at } => ("groove_thread_pattern", *at),
         Warning::RestMaterialLeft { at, .. } => ("rest_material_left", *at),
     }
 }

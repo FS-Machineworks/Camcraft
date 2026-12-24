@@ -120,6 +120,19 @@ impl Region {
         Self::normalize(loops, true, true)
     }
 
+    /// Region from loops that are already wound with the material on their
+    /// left (#8062, `slice_by_edge`): the non-zero union of them as they
+    /// are. Nesting is not read: it cannot place a loop that lies on
+    /// another within the grid.
+    pub(crate) fn from_wound(loops: &[Loop]) -> Result<Region, GeoError> {
+        Ok(Self::from_paths(union_subjects_64(&to_paths(loops)?, FillRule::NonZero)))
+    }
+
+    /// The area (mm^2) where such loops wind inside out, below zero.
+    pub(crate) fn inside_out_area(loops: &[Loop]) -> Result<f64, GeoError> {
+        Ok(Self::from_paths(union_subjects_64(&to_paths(loops)?, FillRule::Negative)).area().abs())
+    }
+
     /// Region from loops that are all material - a pure union, with no
     /// nesting-parity hole reading. This is the entry for forbidden-center
     /// scans (`finishing3d`'s waterline): the contributions of the facets
@@ -321,6 +334,16 @@ impl Region {
     /// [`offset`](Self::offset) with mitred joins: a grown rectangle stays a
     /// rectangle (M11.5's sharp corner style). Same refusals, same lattice.
     pub fn offset_sharp(&self, d: f64) -> Result<Region, GeoError> {
+        self.offset_mitre(d, MITER_LIMIT)
+    }
+
+    /// [`offset_sharp`](Self::offset_sharp) with the mitre limit `limit`
+    /// (a ratio of the offset; a corner whose mitre reaches past it is
+    /// squared off). #7434: control compensation's undersize wall.
+    pub fn offset_mitre(&self, d: f64, limit: f64) -> Result<Region, GeoError> {
+        if !limit.is_finite() {
+            return Err(GeoError::Invalid("non-finite mitre limit".into()));
+        }
         if !d.is_finite() {
             return Err(GeoError::Invalid("non-finite offset distance".into()));
         }
@@ -332,7 +355,7 @@ impl Region {
             d * SCALE,
             JoinType::Miter,
             EndType::Polygon,
-            MITER_LIMIT,
+            limit,
             ARC_TOL_UNITS,
         )))
     }
