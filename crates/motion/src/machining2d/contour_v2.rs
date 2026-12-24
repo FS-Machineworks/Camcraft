@@ -42,12 +42,12 @@ fn refuse(what: &str) -> GenError {
     GenError::Invalid(format!("{V2_CONTOUR} {what} (turn DEBUGGING V2 PATHS off for the old planner)"))
 }
 
-/// The lead of the lap, or the refusal of each parameter that the V2 path
-/// planner does not honour. Each field is named, so a new field does not
-/// compile until its author decides.
-fn supported(cp: &ContourParams) -> Result<comp::LapLead, GenError> {
+/// The lead of the lap and the blend radius, or the refusal of each
+/// parameter that the V2 path planner does not honour. Each field is named,
+/// so a new field does not compile until its author decides.
+fn supported(cp: &ContourParams) -> Result<(comp::LapLead, Option<f64>), GenError> {
     let ContourParams {
-        tool_diameter: _,
+        tool_diameter,
         stock_to_leave,
         clearance_z: _,
         retract_z: _,
@@ -66,7 +66,7 @@ fn supported(cp: &ContourParams) -> Result<comp::LapLead, GenError> {
         entry,
         helix_radius: _,
         blend_turns,
-        blend_radius: _,
+        blend_radius,
         links,
         picks,
         stock_footprint: _,
@@ -92,9 +92,9 @@ fn supported(cp: &ContourParams) -> Result<comp::LapLead, GenError> {
     if *entry == Entry3D::Arc {
         return Err(refuse(&format!("does not plan an arc entry yet: {}", entry::NO_ARC)));
     }
-    if *blend_turns {
-        return Err(refuse("does not plan turning-point blends yet"));
-    }
+    // #8184: the blend stage after the finish blends each turn of the lap
+    // at the radius of the old planner's door (none: the tool radius).
+    let blend = blend_turns.then(|| super::fillet_tally::corner_arc_radius(*blend_radius, *tool_diameter)).transpose().map_err(GenError::Invalid)?;
     if !picks.start.is_empty() {
         return Err(refuse("does not plan a picked start point yet"));
     }
@@ -105,17 +105,18 @@ fn supported(cp: &ContourParams) -> Result<comp::LapLead, GenError> {
     // #7779: under In control and Wear, the Perpendicular lead, by the
     // door of the old planner's compensation.
     if let Some(length) = comp::line_lead(cp)? {
-        return Ok(comp::LapLead::Line(length));
+        return Ok((comp::LapLead::Line(length), blend));
     }
     // #8182: the finish stage proves each lead shape (a straight lead of
     // length 0 is no lead, as the old planner reads it).
-    Ok(match *lead {
+    let lap_lead = match *lead {
         Lead::Arc { radius } => comp::LapLead::Arc(radius),
         Lead::Tangential { radius } => comp::LapLead::Half(radius),
         Lead::Perpendicular { length } if length > 0.0 => comp::LapLead::Line(length),
         Lead::Linear { length } if length > 0.0 => comp::LapLead::Along(length),
         Lead::None | Lead::Perpendicular { .. } | Lead::Linear { .. } => comp::LapLead::Plunge,
-    })
+    };
+    Ok((lap_lead, blend))
 }
 
 fn supported_links(links: &Links) -> Result<(), GenError> {
@@ -225,7 +226,7 @@ fn level(
     selection: &Selection,
     walls: &Region,
     passes: &[WallPass],
-    lead: comp::LapLead,
+    (lead, blend): (comp::LapLead, Option<f64>),
     (z, asked): (f64, Option<&entry::Asked>),
 ) -> Result<(ContourPlan, Vec<Vec<Point2>>), GenError> {
     let (cuts, leave) = cuts_at(passes, walls, z);
@@ -264,6 +265,7 @@ fn level(
             overlap: cp.links.approach.overlap,
         },
         entry: asked.map(|a| ContourEntry { stage: a.stage, choice: &a.choice }),
+        blend,
     };
     match contour_recipe(&recipe) {
         Ok(v) => entry::verdict(v, z).and_then(done).map(|p| (p, cuts)),
@@ -303,7 +305,7 @@ pub(super) fn parts(b: &mut PathBuilder, run: &[FitPart], z: f64, feed: f64) {
 /// the level link of `cp`, each proved (`links::link`, #7781).
 pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Result<Toolpath, GenError> {
     cp.validate()?;
-    let lead = supported(cp)?;
+    let (lead, blend) = supported(cp)?;
     let selection = geometry(selection_of_area(walls))?;
     let prog = super::contour_comp::programmed_region(walls, cp)?;
     let lf = cp.links.approach.lead_feed(cp.feed);
@@ -314,7 +316,7 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
     for (n, z) in cp.levels()?.into_iter().enumerate() {
         crate::cancel::check_inner()?;
         let asked = entry::asked(cp, n == 0, std::mem::replace(&mut above, z), z)?;
-        let (plan, mut cleared) = level(cp, &selection, walls, passes, lead, (z, asked.as_ref()))?;
+        let (plan, mut cleared) = level(cp, &selection, walls, passes, (lead, blend), (z, asked.as_ref()))?;
         for (k, (lap, run)) in plan.finish.laps.iter().zip(&plan.arcs).enumerate() {
             // The plunge is proved only at a point in the cleared area.
             let Some(start) = lap.plunge() else {
@@ -370,6 +372,10 @@ mod entry;
 
 #[path = "contour_v2_links.rs"]
 mod links;
+
+#[cfg(test)]
+#[path = "contour_v2_blend_tests.rs"]
+mod blend_tests;
 
 #[cfg(test)]
 #[path = "contour_v2_entry_tests.rs"]

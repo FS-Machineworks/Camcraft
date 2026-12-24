@@ -1,0 +1,194 @@
+//! Implements the turning-point blends of the finish lap (#8184, a stage after the finish stage 7; `docs/decisions/8184-v2-contour-blends.md`): each turn of a lap sharper than the blend radius rides an arc of that radius, the boundary of the morphological opening of the cutter-centre area (Serra, Image Analysis and Mathematical Morphology, 1982); corner rounding by a tangent arc as in machine-tool handbooks (Smid, CNC Programming Handbook, 2003).
+//!
+//! - The blended lap runs on a loop of the opening of the cutter-centre
+//!   area at leave 0 by the radius: inside the area, so it does not cut the
+//!   wall ([`BLEND_CUTS_WALL`] is the check of that law).
+//! - Each piece that the opening cuts off deeper than the tolerance is one
+//!   turn: it meets the lap in one run that turns one way (toward the air)
+//!   by less than a half turn. A narrow passage, a spur, a reversal or a
+//!   lost loop is [`BLEND_NO_FIT`]. A shallower piece (a turn that the
+//!   blend moves by less than the tolerance) is no turn.
+//! - Each lap keeps its start and its end, where the proved leads of the
+//!   finish stage meet it: both must lie on the blended loop
+//!   ([`BLEND_AT_SEAM`]).
+//! - Each point of a blended lap has its tool disc inside the material that
+//!   the clearing (its cuts and its swept region) and the sharp lap clear
+//!   ([`BLEND_UNCLEARED`]).
+
+use super::{FINISH_GEOMETRY, FINISH_NOT_PLANAR, Finish, FinishLap, FinishRefusal, inside, refused};
+use crate::region::KernelRegion;
+use crate::verdict::{Stage, Verdict};
+use crate::{KERNEL_TOL, Loop, Point2, Region, finite, seg_dist, to_loops};
+use camcraft_geometry::geo2d::ARC_TOL;
+
+/// Refusal reason: the opening by the radius cuts off more than one turn (#8184).
+pub const BLEND_NO_FIT: &str =
+    "a turning-point blend of the radius asked does not fit on the finish lap: the opening by that radius cuts off a narrow passage, a spur, a reversal or a whole loop, not one turn";
+/// Refusal reason: a blend moves the start or the end of a lap (#8184).
+pub const BLEND_AT_SEAM: &str = "a turning-point blend reaches the start or the end of the finish lap, where its leads meet it";
+/// Refusal reason: a blend leaves the cleared material (#8184).
+pub const BLEND_UNCLEARED: &str = "a turning-point blend leaves the material that the clearing and the finish lap cleared";
+/// Refusal reason: a blend leaves the cutter-centre area (#8184).
+pub const BLEND_CUTS_WALL: &str = "a turning-point blend leaves the cutter-centre area: it would cut the wall";
+/// Refusal reason: a blend radius that is not valid.
+pub const BAD_BLEND_INPUT: &str = "the blend needs a finite radius of at least the tolerance and at most the tool radius, and a positive tolerance";
+
+/// How far (mm) the start or the end of a lap may stand from the blended loop.
+const SNAP: f64 = 1e-4;
+/// How far (mm) a point of a cut-off piece may stand from the lap, or from
+/// the blended loop, and be on it: the lattice of the geometry.
+const ON_LAP: f64 = KERNEL_TOL;
+/// The turn (rad) under which a joint is straight: the noise of the opening.
+const TURN_NOISE: f64 = 1e-3;
+/// How far (mm) a chord of a blend arc may sit from its circle: a tenth of
+/// the fit tolerance, so that the fit takes each blend as arcs.
+const FLAT: f64 = 0.0005;
+
+/// The readings of the blends: the turns blended and the largest corner
+/// rest that a blend leaves (how far it pulls off the corner), with its place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlendReading {
+    pub turns: usize,
+    pub rest: f64,
+    pub rest_at: Option<Point2>,
+}
+
+fn geo<E>(_: E) -> FinishRefusal {
+    refused(Stage::Finish, FINISH_GEOMETRY, None)
+}
+
+/// The blend stage: pure in its inputs. `lap` is the cutter-centre area at
+/// leave 0 that the finish laps ran on, `fin` the finish, `swept` and
+/// `cuts` the clearing as the finish read it, `rho` the blend radius and
+/// `tol` the plan tolerance.
+pub fn blend(lap: &KernelRegion, fin: Finish, (swept, cuts): (&Region, &[Vec<Point2>]), rho: f64, tol: f64) -> Result<Verdict<(Finish, BlendReading)>, FinishRefusal> {
+    let p = lap.planar().ok_or_else(|| refused(Stage::Finish, FINISH_NOT_PLANAR, None))?;
+    let (area, r) = (p.center(), lap.tool().radius());
+    if !(finite(&[rho, tol]) && tol > 0.0 && rho >= tol && rho <= r + KERNEL_TOL) {
+        return Err(refused(Stage::Recipe, BAD_BLEND_INPUT, None));
+    }
+    let open = area.offset(-rho).and_then(|e| e.offset_fine(rho, FLAT)).map_err(geo)?;
+    let reading = turns(area, &open, tol)?;
+    if open.loops().len() != area.loops().len() {
+        return Err(refused(Stage::Finish, BLEND_NO_FIT, reading.rest_at));
+    }
+    // The slack of each check: the tolerance and the flattening of a round
+    // of the area (ARC_TOL), which the fine arcs of a blend may cross.
+    let slack = tol + ARC_TOL;
+    let room = area.offset(slack).map_err(geo)?;
+    let mut paths: Vec<Vec<Point2>> = cuts.to_vec();
+    paths.extend(fin.laps.iter().map(|l| l.lap.clone()));
+    // The material that the clearing and the sharp laps clear, and the
+    // tool centres whose disc it holds.
+    let material = Region::sweep(&paths, r).and_then(|u| u.union(&swept.offset(r)?)).map_err(geo)?;
+    let cleared = material.offset(-r).and_then(|c| c.offset(slack)).map_err(geo)?;
+    let mut used = vec![false; open.loops().len()];
+    let mut laps = Vec::with_capacity(fin.laps.len());
+    for l in fin.laps {
+        let pts = walk_on(open.loops(), &mut used, &l)?;
+        if !inside(&room, &pts)? {
+            return Err(refused(Stage::Finish, BLEND_CUTS_WALL, pts.iter().copied().find(|q| !room.contains(*q))));
+        }
+        if !inside(&cleared, &pts)? {
+            return Err(refused(Stage::Finish, BLEND_UNCLEARED, pts.iter().copied().find(|q| !cleared.contains(*q))));
+        }
+        laps.push(FinishLap { lap: pts, ..l });
+    }
+    Ok(Verdict::done((Finish { laps, reading: fin.reading }, reading)))
+}
+
+/// The readings of the pieces that the opening cuts off; each piece deeper
+/// than `tol` must be one turn, else [`BLEND_NO_FIT`] at its deepest point.
+fn turns(area: &Region, open: &Region, tol: f64) -> Result<BlendReading, FinishRefusal> {
+    let cut = area.difference(open).map_err(geo)?;
+    let mut rd = BlendReading { turns: 0, rest: 0.0, rest_at: None };
+    for l in cut.loops().iter().filter(|l| l.is_ccw()) {
+        let deepest = l.points().iter().map(|q| (*q, to_loops(*q, open.loops()))).max_by(|a, b| a.1.total_cmp(&b.1));
+        let Some((at, depth)) = deepest.filter(|d| d.1 > tol) else { continue };
+        if !one_turn(l.points(), area, open) {
+            return Err(refused(Stage::Finish, BLEND_NO_FIT, Some(at)));
+        }
+        rd.turns += 1;
+        if depth > rd.rest {
+            (rd.rest, rd.rest_at) = (depth, Some(at));
+        }
+    }
+    Ok(rd)
+}
+
+/// True when the points of the piece `pts` that lie on the lap and off the
+/// blended loop form one run that turns left (toward the air) at each
+/// joint, by less than a half turn, from the point before it to the point
+/// after it (where the blend leaves the lap and comes back to it).
+fn one_turn(pts: &[Point2], area: &Region, open: &Region) -> bool {
+    let n = pts.len();
+    let on: Vec<bool> = pts.iter().map(|q| to_loops(*q, area.loops()) <= ON_LAP && to_loops(*q, open.loops()) > ON_LAP).collect();
+    let starts: Vec<usize> = (0..n).filter(|&i| on[i] && !on[(i + n - 1) % n]).collect();
+    let [start] = starts[..] else { return false };
+    let len = (0..n).take_while(|&k| on[(start + k) % n]).count();
+    let mut run: Vec<Point2> = (0..len + 2).map(|k| pts[(start + n - 1 + k) % n]).collect();
+    run.dedup_by(|a, b| (a.x - b.x).hypot(a.y - b.y) <= 10.0 * KERNEL_TOL);
+    let mut total = 0.0;
+    for w in run.windows(3) {
+        let (u, v) = ((w[1].x - w[0].x, w[1].y - w[0].y), (w[2].x - w[1].x, w[2].y - w[1].y));
+        let turn = (u.0 * v.1 - u.1 * v.0).atan2(u.0 * v.0 + u.1 * v.1);
+        if turn < -TURN_NOISE {
+            return false;
+        }
+        total += turn;
+    }
+    total < std::f64::consts::PI - TURN_NOISE
+}
+
+/// The blended lap of `l`: from its start along the one loop of `open` that
+/// holds it, around, back to the start and on by the overlap of `l`, to its
+/// end. Each loop takes one lap.
+fn walk_on(open: &[Loop], used: &mut [bool], l: &FinishLap) -> Result<Vec<Point2>, FinishRefusal> {
+    let sharp = l.lap();
+    let (Some(&s), Some(&e)) = (sharp.first(), sharp.last()) else { return Err(refused(Stage::Finish, BLEND_AT_SEAM, None)) };
+    let seam = || refused(Stage::Finish, BLEND_AT_SEAM, Some(s));
+    let t0 = sharp.get(1).map_or((0.0, 0.0), |q| (q.x - s.x, q.y - s.y));
+    // The loop and its edge that hold the start, in the direction of the lap.
+    let found = open.iter().enumerate().filter(|(_, m)| m.is_ccw() == !l.island()).find_map(|(k, m)| {
+        let lp = m.points();
+        (0..lp.len()).find_map(|i| {
+            let (a, b) = (lp[i], lp[(i + 1) % lp.len()]);
+            let along = (b.x - a.x) * t0.0 + (b.y - a.y) * t0.1 > 0.0;
+            (along && seg_dist(s, a, b) <= SNAP).then_some((k, i))
+        })
+    });
+    let Some((k, i)) = found else { return Err(seam()) };
+    if std::mem::replace(&mut used[k], true) {
+        return Err(refused(Stage::Finish, BLEND_NO_FIT, Some(s)));
+    }
+    let lp = open[k].points();
+    let n = lp.len();
+    let mut pts = Vec::with_capacity(n + 4);
+    pts.push(s);
+    pts.extend((1..=n).map(|j| lp[(i + j) % n]));
+    pts.push(s);
+    // The overlap of the sharp lap: its length after the lap comes back to the start.
+    let back = (1..sharp.len()).find(|&j| sharp[j] == s).unwrap_or(sharp.len() - 1);
+    let mut left: f64 = sharp[back..].windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
+    let (mut at, mut j) = (s, i + 1);
+    while left > 0.0 && j <= i + 2 * n {
+        let next = lp[j % n];
+        let d = (next.x - at.x).hypot(next.y - at.y);
+        if d >= left {
+            pts.push(Point2::new(at.x + (next.x - at.x) * left / d, at.y + (next.y - at.y) * left / d));
+            left = 0.0;
+            break;
+        }
+        pts.push(next);
+        (left, at, j) = (left - d, next, j + 1);
+    }
+    let end = pts.last().copied().unwrap_or(s);
+    if left > 0.0 || (end.x - e.x).hypot(end.y - e.y) > SNAP {
+        return Err(refused(Stage::Finish, BLEND_AT_SEAM, Some(e)));
+    }
+    if let Some(q) = pts.last_mut() {
+        *q = e;
+    }
+    pts.dedup_by(|a, b| (a.x - b.x).hypot(a.y - b.y) <= KERNEL_TOL);
+    Ok(pts)
+}

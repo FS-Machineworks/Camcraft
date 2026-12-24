@@ -21,7 +21,7 @@ pub use entry::{ContourEntry, RECIPE_CONTOUR_ENTRY_OFF_LEAD, RECIPE_CONTOUR_ENTR
 use carry::Carry;
 
 use crate::boundary::CornerPlace;
-use crate::finish::{Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadOut, finish, straight};
+use crate::finish::{BlendReading, Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadOut, blend, finish, straight};
 use crate::fit::{FitArc, FitPart, fit_lap, fit_round};
 use crate::verdict::{Refusal, Stage, Verdict};
 use crate::{Bounds, MaterialSide, PlannerEngine, Point2, Region, Selection, ToolShape, WorkPlane, region};
@@ -79,6 +79,10 @@ pub struct ContourRecipe<'a> {
     /// The entry of the first lap (#8183): none plunges in cleared
     /// material, as the finish stage names the place.
     pub entry: Option<ContourEntry<'a>>,
+    /// The radius of the turning-point blends (#8184): each turn of a lap
+    /// sharper than it rides an arc of it ([`crate::finish::blend`]); none
+    /// keeps the sharp lap.
+    pub blend: Option<f64>,
 }
 
 /// The arcs of one contour lap: its lead in, the lap and its lead out.
@@ -103,6 +107,8 @@ pub struct ContourPlan {
     pub arcs: Vec<ContourArcs>,
     /// The entry of the first lap, when the recipe asked one (#8183).
     pub entry: Option<crate::entry::Entry>,
+    /// The readings of the blends, when the recipe asked them (#8184).
+    pub blend: Option<BlendReading>,
 }
 
 /// One fit a run can take: `fit_round` for a round run, `fit_lap` for a lap.
@@ -127,7 +133,8 @@ fn fit_run<T>(
 
 /// The recipe of 2D Contour: pure in its inputs. Each input is checked
 /// before any stage runs; then region (1) at leave 0, finish (7), and the
-/// fit (8) of each lead and lap, each verdict carried.
+/// fit (8) of each lead and lap, each verdict carried; with a blend radius,
+/// the blends of the laps after the finish (#8184).
 pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, ContourRefusal> {
     if rc.engine != PlannerEngine::New {
         return Err(Refusal::new(Stage::Recipe, RECIPE_CONTOUR_OLD).fix("set CAMCRAFT_PLANNER=new to run the kernel recipe").into());
@@ -143,6 +150,14 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
     let mut c = Carry::default();
     let c_in = rc.cleared;
     let fin = c.take(Stage::Finish, finish(&laps, c_in.swept, c_in.cuts, c_in.places, &input)?)?;
+    // #8184: the blends after the finish: the leads and the seams stay.
+    let (fin, blended) = match rc.blend {
+        Some(rho) => {
+            let (f, b) = c.take(Stage::Finish, blend(&laps, fin, (c_in.swept, c_in.cuts), rho, rc.tol)?)?;
+            (f, Some(b))
+        }
+        None => (fin, None),
+    };
     let entry = match rc.entry {
         Some(e) => entry::plan(&mut c, rc, &fin.laps, e)?,
         None => None,
@@ -162,5 +177,5 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
         let lead_out = fit_run(&mut c, lap.lead_out(), "the lead out", k, fit_round)?;
         arcs.push(ContourArcs { lead_in, lap: lap_parts, lead_out });
     }
-    c.close(ContourPlan { finish: fin, arcs, entry })
+    c.close(ContourPlan { finish: fin, arcs, entry, blend: blended })
 }
