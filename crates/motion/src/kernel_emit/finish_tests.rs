@@ -62,10 +62,15 @@ fn lap(a: Vec<PlanePoint>, b: Vec<PlanePoint>, c: Vec<PlanePoint>) -> FinishStep
 
 /// An air entry that ends at `at` on the floor, then `finish`, then the exit.
 fn plan_at(at: Point2, finish: FinishStep) -> Plan {
+    plan_from(PlanePoint::flat(at).unwrap(), finish)
+}
+
+/// An air entry that ends at `at` (a depth over the floor), then `finish`, then the exit.
+fn plan_from(at: PlanePoint, finish: FinishStep) -> Plan {
     let square = Region::new(vec![Loop::new(vec![p(-50.0, -50.0), p(50.0, -50.0), p(50.0, 50.0), p(-50.0, 50.0)]).unwrap()]).unwrap();
     let choice = EntryChoice::new(EntryKind::Air, 2.0, vec![]).unwrap();
     let tool = ToolShape::disc(4.0, 0.0, false, 20.0).unwrap();
-    let e = Entry::new(EntryKind::Air, vec![], vec![PlanePoint::flat(at).unwrap()], Proof::InAir(Area::new(square).unwrap()), &choice, tool).unwrap();
+    let e = Entry::new(EntryKind::Air, vec![], vec![at], Proof::InAir(Area::new(square).unwrap()), &choice, tool).unwrap();
     Plan::new(vec![Step::Entry(e), Step::Finish(finish), Step::Exit(Exit::new(None, 10.0 - FLOOR, -FLOOR).unwrap())]).unwrap()
 }
 
@@ -263,4 +268,74 @@ fn a_part_that_ends_on_no_proved_point_is_refused_by_name() {
     let f = FinishStep::new(run(a), FinishRun::with_parts(pts, parts).unwrap(), run(c)).unwrap();
     let r = emit(&plan_at(start(), f)).map(|_| ()).unwrap_err();
     assert_eq!((r.reason(), r.step()), (FINISH_LINE_FIT, Some(1)));
+}
+
+/// The fit parts of the lap and the lap with each point as given: the
+/// plan of a lap whose points were changed after its fit.
+fn changed_lap(pts: Vec<PlanePoint>, parts: Vec<FitPart>) -> FinishStep {
+    let [a, _, c] = runs();
+    FinishStep::new(run(a), FinishRun::with_parts(pts, parts).unwrap(), run(c)).unwrap()
+}
+
+/// Law (refusal `FINISH_ARC_FIT`, #7800): in a lap with line parts, each arc
+/// part is checked against the proved points it replaces: a point of the
+/// first half circle 0.01 inside its arc is refused by the arc's name.
+#[test]
+fn an_arc_part_off_its_proved_points_among_lines_is_refused_by_name() {
+    let mut pts = stadium();
+    let parts = lap_parts(&pts);
+    // The top of the first half circle, (0, 30), moved in towards (0, 10).
+    let k = pts.iter().position(|q| q.at().x.abs() < 1e-9 && (q.at().y - 30.0).abs() < 1e-9).unwrap();
+    pts[k] = PlanePoint::new(p(0.0, 29.99), pts[k].depth()).unwrap();
+    let r = emit(&plan_at(start(), changed_lap(pts, parts))).map(|_| ()).unwrap_err();
+    assert_eq!((r.reason(), r.step()), (FINISH_ARC_FIT, Some(1)));
+}
+
+/// Law (refusal `FINISH_ARC_FIT`, #7800): an arc part that ends on no
+/// proved point (the end of the first half circle removed) is refused by
+/// the arc's name, as a line part is by the line's.
+#[test]
+fn an_arc_part_that_ends_on_no_proved_point_is_refused_by_name() {
+    let mut pts = stadium();
+    let parts = lap_parts(&pts);
+    let end = parts.iter().find(|x| !x.is_line()).map(FitPart::to).unwrap();
+    let k = pts.iter().position(|q| (q.at().x - end.x).hypot(q.at().y - end.y) < 1e-12).unwrap();
+    assert!(k > 0 && k + 1 < pts.len(), "an arc part that ends inside the lap");
+    pts.remove(k);
+    let r = emit(&plan_at(start(), changed_lap(pts, parts))).map(|_| ()).unwrap_err();
+    assert_eq!((r.reason(), r.step()), (FINISH_ARC_FIT, Some(1)));
+}
+
+/// Law (refusal `FINISH_LINE_FIT`, #7800): proved points after the end of
+/// the last part (out to (23, 0) and back) are not dropped in silence.
+#[test]
+fn proved_points_after_the_last_part_are_refused_by_name() {
+    let mut pts = stadium();
+    let parts = lap_parts(&pts);
+    pts.extend([p(23.0, 0.0), p(20.0, 0.0)].map(|q| PlanePoint::flat(q).unwrap()));
+    let r = emit(&plan_at(start(), changed_lap(pts, parts))).map(|_| ()).unwrap_err();
+    assert_eq!((r.reason(), r.step()), (FINISH_LINE_FIT, Some(1)));
+}
+
+/// Law (#7800): a lap with line parts at a depth over the floor (0.3, with
+/// its leads) writes each line move at that depth, and the moves of the
+/// finish lap are joined.
+#[test]
+fn the_line_moves_of_a_lap_over_the_floor_are_at_its_depth() {
+    const UP: f64 = 0.3;
+    let up = |v: Vec<PlanePoint>| v.into_iter().map(|q| PlanePoint::new(q.at(), q.depth() + UP).unwrap()).collect::<Vec<_>>();
+    let [a, _, c] = runs();
+    let pts = up(stadium());
+    let parts = lap_parts(&pts);
+    let f = FinishStep::new(run(up(a)), FinishRun::with_parts(pts, parts).unwrap(), run(up(c))).unwrap();
+    let out = emit(&plan_from(PlanePoint::new(start(), UP).unwrap(), f)).unwrap();
+    let moves = &out.path.moves[out.finish_moves[0].clone()];
+    let lines: Vec<_> = moves.iter().filter(|m| m.arc.is_none()).collect();
+    assert!(lines.len() >= 3, "the line moves of the walls: {lines:?}");
+    for m in lines {
+        assert!((m.from.z - (FLOOR + UP)).abs() < 1e-9 && (m.to.z - (FLOOR + UP)).abs() < 1e-9, "at the depth of its run: {m:?}");
+    }
+    for w in moves.windows(2) {
+        assert!((w[0].to.x - w[1].from.x).hypot(w[0].to.y - w[1].from.y).hypot(w[0].to.z - w[1].from.z) < 1e-6, "moves are joined: {w:?}");
+    }
 }

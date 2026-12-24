@@ -11,7 +11,7 @@ use crate::verdict::{Refusal, Stage};
 
 /// Refusal reason: a finish run without two points and a part, or whose parts do not run from its first point to its last.
 pub const BAD_FINISH_RUN: &str =
-    "a finish run needs two points or more and arcs that run from its first point to its last, each from the end of the one before";
+    "a finish run needs two points or more and parts (arcs or lines) that run from its first point to its last, each from the end of the one before";
 /// Refusal reason: a line part in a finish run whose points are not all at one depth (#7800).
 pub const FINISH_LINE_NOT_FLAT: &str = "a finish run with a line part must be flat: each of its points at one depth";
 /// Refusal reason: finish runs that do not join: the lead in must end where the lap starts, and the lap where the lead out starts.

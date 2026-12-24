@@ -22,14 +22,21 @@ PR changes no shared stage).
   proved point along the arcs within 0.005 mm). A run with a line part is
   split at the end of each part (a part of `fit_lap` ends on a point of the
   run): the points of an arc part along that arc, the points of a line part
-  on that line, each within 0.005 mm; a part that ends on no point of the
-  run, or a point off its line, is refused (`FINISH_LINE_FIT`). Dropped: one
+  on that line, each within 0.005 mm. A point off its arc, an arc part that
+  ends on no point of the run, or points after an arc as the last part are
+  refused by the arc's name (`FINISH_ARC_FIT`); the same for a line part by
+  the line's name (`FINISH_LINE_FIT`). Dropped: one
   check of the whole run against a polyline of the parts, which does not
   say which part a point belongs to.
 
 **Laws.** pathkernel `plan_finish::a_flat_run_takes_line_parts_that_join_its_arcs`;
-motion `kernel_emit::finish_tests::a_finish_lap_with_straight_walls_becomes_one_g1_move_for_each_line_part`
-and `a_line_part_off_its_proved_points_is_refused_by_name`. The laws of
+motion `kernel_emit::finish_tests::a_finish_lap_with_straight_walls_becomes_one_g1_move_for_each_line_part`,
+`a_line_part_off_its_proved_points_is_refused_by_name`,
+`a_part_that_ends_on_no_proved_point_is_refused_by_name`,
+`an_arc_part_off_its_proved_points_among_lines_is_refused_by_name`,
+`an_arc_part_that_ends_on_no_proved_point_is_refused_by_name`,
+`proved_points_after_the_last_part_are_refused_by_name` and
+`the_line_moves_of_a_lap_over_the_floor_are_at_its_depth`. The laws of
 #7613 run unchanged on round laps, and assert that a round lap has no line
 part.
 

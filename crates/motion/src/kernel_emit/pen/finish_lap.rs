@@ -29,7 +29,9 @@ fn to_segment(q: Point2, a: Point2, b: Point2) -> f64 {
 /// tolerance. A run with a line part is split at the end of each part (a
 /// part of `fit::fit_lap` ends on a point of the run): the points of an arc
 /// part along that arc, the points of a line part on that line, each within
-/// the fit tolerance; a part that ends on no point of the run is refused.
+/// the fit tolerance; a part that ends on no point of the run is refused
+/// by the name of its kind (`FINISH_ARC_FIT` or `FINISH_LINE_FIT`), and so
+/// are points after the end of the last part.
 fn run_fits(run: &FinishRun) -> Result<(), EmitRefusal> {
     let chords: Vec<(Point2, f64)> = run.pts().iter().map(|p| (p.at(), p.depth())).collect();
     if run.parts().iter().all(|p| !p.is_line()) {
@@ -39,8 +41,9 @@ fn run_fits(run: &FinishRun) -> Result<(), EmitRefusal> {
     let mut i = 0_usize;
     for part in run.parts() {
         let end = part.to();
-        let j = (i + 1..chords.len()).find(|&j| (chords[j].0.x - end.x).hypot(chords[j].0.y - end.y) <= KERNEL_TOL).ok_or(EmitRefusal::new(FINISH_LINE_FIT))?;
-        let span = chords.get(i..=j).ok_or(EmitRefusal::new(FINISH_LINE_FIT))?;
+        let off_fit = EmitRefusal::new(if part.is_line() { FINISH_LINE_FIT } else { FINISH_ARC_FIT });
+        let j = (i + 1..chords.len()).find(|&j| (chords[j].0.x - end.x).hypot(chords[j].0.y - end.y) <= KERNEL_TOL).ok_or(off_fit)?;
+        let span = chords.get(i..=j).ok_or(off_fit)?;
         match *part {
             FitPart::Arc(a) => entry_arcs::polyline_fits(&[ArcSpec::of_fit(&a, 0.0)], span).map_err(finish_reason)?,
             FitPart::Line(a, b) => {
@@ -52,7 +55,8 @@ fn run_fits(run: &FinishRun) -> Result<(), EmitRefusal> {
         }
         i = j;
     }
-    if i + 1 == chords.len() { Ok(()) } else { Err(EmitRefusal::new(FINISH_LINE_FIT)) }
+    let last = run.parts().last().map_or(FINISH_LINE_FIT, |p| if p.is_line() { FINISH_LINE_FIT } else { FINISH_ARC_FIT });
+    if i + 1 == chords.len() { Ok(()) } else { Err(EmitRefusal::new(last)) }
 }
 
 /// Each point and each part end of `run` at its true place (#4559).
