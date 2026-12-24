@@ -27,9 +27,11 @@ say which map it was made with.
 **Not covered.** A probe pick writes its numbers into the operation when it is
 made. A pick that was made with a wrong map keeps its numbers.
 
-A setup that was aligned on picked faces stores its origin in the same way
-(`pick/align.rs`, `pick/roles.rs`). If its model was imported again before this
-fix, with its triangles in another order, the origin can be wrong, and no
-Stale mark says so. Align such a setup again.
+The same is true for each command that stores a result of picked faces: the
+alignment of a setup to a face or a cylinder (`pick/align.rs`, `pick/roles.rs`,
+`pick/cylinder.rs`), the work origin on a picked face (`vertex_pick.rs` of the
+UI) and the electrode from faces (`operation/sinker_faces.rs`). If the model
+was imported again before this fix, with its triangles in another order, the
+stored numbers can be wrong, and no Stale mark says so. Do such a step again.
 
 **Cost to change later.** Low: one key, one salt.
