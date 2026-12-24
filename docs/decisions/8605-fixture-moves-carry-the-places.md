@@ -24,6 +24,10 @@ what cannot is refused by name.
   comment with the list of the fields is on the PR.
 - A fixture command moves no stock. So an operation on the stock is at a
   different place on the part after it, also with no coordinate in it.
+- The question stands beside "pick them again" (`REPICK`): a new list of holes
+  does not answer it.
+- A vise or a plate that CamCraft made asks nothing of the operations on a stock
+  beside it. An operation that cuts that plate itself asks when the plate moves.
 - **Cost:** one confirmation for each operation, also where all of it went along
   (a Drill on the body itself). A list of the fields that are safe would remove
   it, and would be one more list that can miss a field.

@@ -164,3 +164,60 @@ fn the_post_waits_for_the_check_of_an_operation_with_no_stored_place() {
     // The user has checked. The gouge check of this path goes on by itself.
     assert!(!posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)), "checked");
 }
+
+/// One hole of the Drill is on no hole of the part, so the move asks for a new
+/// list too. The new list answers that, and not the question on the other places.
+#[test]
+fn a_new_list_of_holes_does_not_answer_the_question_on_the_other_places() {
+    use camcraft_app::commands::turn_places::REPICK;
+    let (world, mut h) = upright_drill();
+    let e = model::find_by_name(&world, "Cut").unwrap();
+    let mut op = cut(&world);
+    let OpParams::Drill { holes, .. } = &mut op.params else { panic!("expected Drill") };
+    holes[0].xy.x += 3.0;
+    e.entity_view(&world).set(op);
+    h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag"));
+    h.execute(&world, MoveFixture::new(&world, "part", shifts()[0].1).expect("move"));
+    assert_eq!(notes(&world, "Cut"), [LOOSE, REPICK]);
+    let found = operation::detect_holes(&world, "Cut", &cut(&world).params, Some("Setup1"), &SrcRef::Entity("part".into())).expect("the holes");
+    h.execute(&world, EditOperationParams::new(&world, "Cut", found.params).expect("a new list"));
+    assert_eq!(notes(&world, "Cut"), [LOOSE], "the holes are right, and nobody looked at the heights");
+    h.execute(&world, UntagFixture::new(&world, "part").expect("untag"));
+    assert!(posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)), "held");
+}
+
+/// Two bodies without a tag at the copy: nothing shows which one is the part.
+/// One of them gets a tag and moves, so the paste asks.
+#[test]
+fn a_paste_asks_when_one_of_several_bodies_moved_as_a_fixture() {
+    for (field, second) in ["nothing at all on the stock", "profile on the stock", "face of the stock"].into_iter().flat_map(|f| [(f, false), (f, true)]) {
+        let (world, mut h) = job(field);
+        body_beside(&world, &mut h, 0);
+        let mut op = cut(&world);
+        let (places, mut said) = (Places::copy(&world, &op), Vec::new());
+        let name = if second { "block0" } else { "part" };
+        h.execute(&world, TagFixture::new(&world, name, Some("Setup1")).expect("tag"));
+        h.execute(&world, MoveFixture::new(&world, name, shifts()[0].1).expect("move"));
+        h.execute(&world, UntagFixture::new(&world, name).expect("untag"));
+        places.place(&world, "Cut2", &mut op, &mut said).expect("a question");
+        assert_eq!(said, [LOOSE], "{field}, {name}");
+    }
+}
+
+/// A plate that CamCraft made asks nothing of the operations on a stock beside
+/// it. An operation that cuts the plate itself is on the body that moved.
+#[test]
+fn an_operation_that_cuts_a_plate_asks_when_the_plate_moves() {
+    for on_plate_itself in [false, true] {
+        let (world, mut h) = job("nothing at all on the stock");
+        let plate = on_plate(&world, &mut h);
+        if on_plate_itself {
+            let e = model::find_by_name(&world, "Cut").unwrap();
+            e.entity_view(&world).set(Operation { src: SrcRef::Entity(plate.clone()), ..cut(&world) });
+        }
+        let at = model::transform_of(&world, &model::find_by_name(&world, &plate).unwrap()).unwrap();
+        let to = Location { pos: Point3::new(at.pos.x + 7.0, at.pos.y, at.pos.z), ..at };
+        h.execute(&world, MoveFixture::new(&world, &plate, to).expect("move"));
+        assert_eq!(notes(&world, "Cut").is_empty(), !on_plate_itself, "on the plate: {on_plate_itself}");
+    }
+}

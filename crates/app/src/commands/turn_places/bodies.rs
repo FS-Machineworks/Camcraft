@@ -82,8 +82,10 @@ pub(super) enum Part {
 /// The operation cuts a tagged body, or not: only the user can say it.
 pub const LOOSE: &str = "a fixture that can be the part of this operation was moved: check the places, then confirm the review";
 
+/// It stands beside `REPICK`: a new list of holes answers that note, and says
+/// nothing of the other places.
 pub(super) fn ask(notes: &mut Vec<String>) {
-    if !super::held(notes) && !notes.iter().any(|n| n == LOOSE) {
+    if !notes.iter().any(|n| n == LOOSE) {
         notes.insert(0, LOOSE.to_owned());
     }
 }
