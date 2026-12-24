@@ -78,6 +78,11 @@ and **Apply**. When the post cannot run, the reason stands at the left of
 that footer. Enter belongs to the text fields and never presses **Post…**
 or **Apply**; Esc and the close button act as **Cancel**.
 
+If you edit the post script while the dialog is open and its settings
+change, the next press of **Post…** or **Apply** writes nothing. The dialog
+loads the settings again and names the ones that changed. Your own choices
+in the dialog stay. Check the values, then press again.
+
 The post runs its checks in the background: a card at the bottom of the view shows the file name, the time and **Cancel post**. Nothing is written until all checks have passed. **Cancel post** writes nothing, and a file from an earlier post stays. If you change the document while the post runs, nothing is written: press **Post…** again. A second post stops the first one and waits until it has ended.
 
 The scope label at the top right of the Post dialog names the selected
@@ -208,6 +213,12 @@ path in the label. Check this path when two scripts have similar names.
 - **Mach4:** a back-bore with a dwell of 0 posts G85. A whole-second dwell
   has a decimal point, for example `P1.`. The post writes a comment that
   states the smoothing request.
+- **Mach4, the same tool:** the post option **Skip tool change for the same
+  tool** (`skipSameToolChange`, off by default) writes no spindle stop, no
+  retract and no `M6` between two operations of a setup that use the same
+  tool, speed and direction. A new speed or direction stops and retracts, with
+  no second `M6`. A new tool, a new setup or work offset, a stop between the
+  operations, a hand-loaded tool and a probe get the full change.
 - **LinuxCNC:** the header clears G92 offsets and states G97. In preview
   mode the probe measure check is guarded. The comment guard also finds
   active comment keywords written with spaces, and PYRELOAD.
