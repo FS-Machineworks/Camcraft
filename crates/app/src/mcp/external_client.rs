@@ -108,21 +108,21 @@ impl ExternalClient {
             return Err(ClientError::Disabled(server.id.clone()));
         }
         external_trust::admit_turn(server.allow_cloud_data, reach).map_err(ClientError::Refused)?;
-        let staged = external_trust::resolve_trusted(server).map_err(ClientError::Refused)?;
-        let program = staged.path().to_str().ok_or_else(|| ClientError::Refused(format!(
+        let trusted = external_trust::resolve_trusted(server).map_err(ClientError::Refused)?;
+        let program = trusted.path().to_str().ok_or_else(|| ClientError::Refused(format!(
             "the program of '{}' has a path that is not UTF-8", server.id
         )))?;
         let process = ServerProcess::spawn(program, &server.args, &server.pass_env, limits.max_line, limits.shutdown)
             .map_err(ClientError::Closed)?;
         // Confirm the path still resolves to the hashed file before sending any request (#8343).
-        if let Err(why) = staged.verify_unchanged() {
+        if let Err(why) = trusted.verify_unchanged() {
             drop(process);
             return Err(ClientError::Refused(why));
         }
         let mut client = Self {
             server_id: server.id.clone(),
             process: Some(process),
-            _program: Some(staged),
+            _program: Some(trusted),
             ended: String::new(),
             limits,
             last_id: 0,

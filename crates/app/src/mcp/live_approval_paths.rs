@@ -52,7 +52,7 @@ pub(super) fn resolve(raw: &str, base: Option<&Path>) -> Result<PathBuf, String>
         return Ok(real);
     }
     if std::fs::symlink_metadata(&joined).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(format!("the path {raw} is a dangling symbolic link"));
+        return Err(format!("the path {raw} is a dangling symbolic link."));
     }
     let real_parent = joined.parent().and_then(|p| std::fs::canonicalize(p).ok());
     if let (Some(dir), Some(name)) = (real_parent, joined.file_name()) {

@@ -10,11 +10,11 @@
 
 **Known remaining limits:**
 - **Approval write open gap (item 1):** Because tools re-open the raw path after `LiveApproval::gate` checks `resolved_targets`, a small TOCTOU window remains between the check and the file open (no OS-specific `O_NOFOLLOW` open yet).
-- **Unix external binary replacement (item 2):** On Unix, keeping the opened file descriptor and comparing `(dev, ino, len, ctime, ctime_nsec)` after spawn *detects* a swap before the first request and stops the child, but does not *prevent* replacement between `open` and `execve` (whereas on Windows `FILE_SHARE_READ` prevents write and delete sharing while held).
+- **Unix external binary replacement (item 2):** On Unix, keeping the opened file descriptor and comparing `(dev, ino, len, ctime, ctime_nsec)` after spawn *detects* a swap before the first request and stops the child, but does not *prevent* replacement between `open` and `execve` (whereas on Windows `FILE_SHARE_READ` prevents write and delete sharing while held). The post-spawn check catches a replacement that is still in place; swapping and restoring a parent directory before the check keeps the same inode and change time. On Windows, the open handle holds the target file itself, not a symbolic link pointing to it.
 
 **Dropped:**
 - Copying verified external binaries into a temporary directory: broke `camcraft-cli mcp` (`list_posts` could not locate sibling posts) and launcher scripts / programs with sibling DLLs.
 - Unconditionally expiring active tokenless sessions at 30 minutes: cut off long-running single agents and overrode larger `--mcp-idle-timeout` values.
 - Keeping plaintext `token` fallback or dead `hello_line` / `hello_matches`: bypassed server nonce replay protection.
 
-**Cost / Change later:** Self-contained changes in `crates/app/src/mcp/`. Both ends of the UI link (`listen.rs` and `link_client.rs`) must match the challenge handshake (as they ship together in the same binary).
+**Cost / Change later:** Self-contained changes in `crates/app/src/mcp/`. `link::FORMAT` remains `1` and both `camcraft` window and `camcraft-cli` ship together; mismatched versions fail the handshake with a token-refused message.

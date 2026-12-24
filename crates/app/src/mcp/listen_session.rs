@@ -80,6 +80,8 @@ fn serve_session(
             && waiting.is_none()
         {
             match listener.accept() {
+                // Ignore a queued client that already closed before accept() returned (#8343).
+                Ok((Stream::Tcp(s), _)) if s.set_nonblocking(true).is_ok() && matches!(s.peek(&mut [0_u8; 1]), Ok(0)) => {}
                 Ok(next) => {
                     *waiting = Some(next);
                     let _ = writeln!(writer, "{}", limits::expired_notice(age)).and_then(|()| writer.flush());
