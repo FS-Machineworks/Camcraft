@@ -23,7 +23,7 @@ fn params() -> FaceParams {
     }
 }
 
-fn job() -> FaceV2Job {
+fn job() -> FaceV2Job<'static> {
     FaceV2Job { stock: [0.0, 0.0, 80.0, 50.0], flat_width: 8.0, lead_height: None, keep_out: &[] }
 }
 
