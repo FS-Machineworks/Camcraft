@@ -114,8 +114,8 @@ fn the_3d_finish_stated_seeds_hold_their_numbers() {
 
 #[test]
 fn the_rotary_radial_stepdown_keeps_the_row_value_main_held() {
-    // #6888 + #7470 + #7471: the Rotary Flow and Rotary Guided radial
-    // stepdown rows drew 1.0 mm on `main` before reading this law. Putting
+    // #6888 + #7470 + #7471 + #7472: the Rotary Flow, Rotary Guided and
+    // Rotary Parallel radial stepdown rows drew 1.0 mm on `main` before reading this law. Putting
     // the row on the law moved the seed's house, not its value: 1.0 mm, and
     // not the 3D Finish waterline drop's 0.5 mm, which is a different level
     // drop on a different kind.
@@ -126,6 +126,10 @@ fn the_rotary_radial_stepdown_keeps_the_row_value_main_held() {
     );
     assert_eq!(
         auto_seed(OpType::RotaryGuided, AutoField::RotaryRadialStepdown, inputs).number().ok(),
+        Some(1.0)
+    );
+    assert_eq!(
+        auto_seed(OpType::RotaryParallel, AutoField::RotaryRadialStepdown, inputs).number().ok(),
         Some(1.0)
     );
     assert_eq!(
@@ -164,6 +168,18 @@ fn retract_feed_seeds_2540_mm_per_min_for_the_2d_pocket() {
     // #6888: the vertical lift a rapid leaves at, 2540 mm/min.
     let seed = auto_seed(OpType::Pocket, AutoField::RetractFeed, SeedInputs::new());
     assert_eq!(seed.number().ok(), Some(2540.0));
+}
+
+#[test]
+fn the_pre_positioning_feed_keeps_the_row_value_main_held() {
+    // #6888 + #4095: the Drill page's deep-hole row drew 200 mm/min on
+    // `main` before it read this law; a kind with no such row refuses.
+    let inputs = SeedInputs::new();
+    assert_eq!(auto_seed(OpType::Drill, AutoField::PrepositionFeed, inputs).number().ok(), Some(200.0));
+    assert_eq!(
+        auto_seed(OpType::Bore, AutoField::PrepositionFeed, inputs).refusal(),
+        Some(&AutoSeedError::NotAField { kind: OpType::Bore, field: AutoField::PrepositionFeed })
+    );
 }
 
 #[test]
@@ -346,6 +362,7 @@ fn every_auto_field_reaches_a_number_on_every_kind_that_draws_it() {
         AutoField::CutHeight,
         AutoField::PierceDelay,
         AutoField::RetractFeed,
+        AutoField::PrepositionFeed,
         AutoField::SinkerLayer,
         AutoField::SinkerWear,
         AutoField::SinkerWearOver,

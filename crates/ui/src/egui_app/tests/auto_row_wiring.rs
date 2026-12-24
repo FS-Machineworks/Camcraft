@@ -37,6 +37,7 @@ fn field_of_label(label: &str, kind: OpType) -> Option<AutoField> {
         "Cut height" => AutoField::CutHeight,
         "Pierce delay" => AutoField::PierceDelay,
         "Retract feed" => AutoField::RetractFeed,
+        "Pre-positioning feed" => AutoField::PrepositionFeed,
         "Layer step" => AutoField::SinkerLayer,
         "Measured wear" => AutoField::SinkerWear,
         "Measured over" => AutoField::SinkerWearOver,
@@ -98,6 +99,7 @@ fn every_auto_row_asks_the_law_for_its_own_kind_and_field_and_is_live() {
     // the law has, except the lead overrides (the drafts state none).
     for must in [
         (OpType::Contour5D, AutoField::ChordTolerance),
+        (OpType::RotaryParallel, AutoField::RotaryRadialStepdown),
         (OpType::PlasmaProfile, AutoField::CutFeed),
         (OpType::PlasmaProfile, AutoField::PierceDelay),
         (OpType::PlasmaProfile, AutoField::Kerf),

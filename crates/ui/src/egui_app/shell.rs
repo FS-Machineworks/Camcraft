@@ -19,7 +19,7 @@
 use egui_wgpu::wgpu;
 
 use crate::interact;
-use crate::state::{DragMode, State};
+use crate::state::State;
 
 use super::icons;
 use super::workspace::{self, PaneBody, Workspace};
@@ -95,6 +95,10 @@ pub(crate) fn shell_layout(
     // clone and an equality test; the parse and the style swap happen
     // only on the change edge, before `current()` is read below.
     state.sync_theme(ui.ctx());
+    // #853 Part 2: put the CJK fallback back on the frame edge if a re-theme
+    // (`set_fonts`) dropped it. `add` is idempotent, so this only pays when
+    // the definitions changed.
+    super::workspace::cjk_fonts::sync(ui.ctx());
     // #5268: the kit's widget registry holds one frame (no growth).
     super::layout::kit_frame_start();
     // Ephemeral hover clears every frame before anything recomputes it (the
@@ -156,10 +160,8 @@ pub(crate) fn shell_layout(
         crate::locate_pick::disarm(state);
     }
     state.locate_form_drawn = false;
-    // #5232: the application bar is 36 points tall, the old menu bar was 24.
-    // The cards give the 12 points back at the panel's margin: none above
-    // them (the ribbon's own bottom gap stays) and 4 below, so no page loses
-    // a row. The sides keep their 8.
+    // #7030: the native application bar is 34 points tall. The cards keep no
+    // top margin; the ribbon has its own bottom gap and the sides keep 8.
     let central = egui::Frame::central_panel(ui.style()).inner_margin(egui::Margin { left: 8, right: 8, top: 0, bottom: 4 });
     // #2384: the start page stands in for the dock while it is up. The
     // kit's page is its own central panel (#5961).
@@ -283,13 +285,9 @@ impl PaneBody for ShellTabs<'_> {
         match tab {
             Tab::Viewport => {
                 let _s = crate::frame_cost::span("ui/viewport");
-                viewport_panel(
-                    ui,
-                    self.state,
-                    self.tex,
-                    self.viewport_points,
-                    self.left_press,
-                );
+                let (tex, points, press) = (self.tex, &mut *self.viewport_points, &mut *self.left_press);
+                // #8304: the view shows the setup that plays.
+                crate::play_setup::seen_mut(self.state, |state| viewport_panel(ui, state, tex, points, press));
             }
             Tab::Browser => {
                 // Same seam, same table: every reader of the live theme
@@ -379,16 +377,17 @@ fn viewport_panel(
     // like every other camera move - no command.
     if let Some(ps) = &state.program_sim {
         let mut fly: Option<[f64; 3]> = None;
+        let placed = crate::play_setup::verdict(state).is_some(); // #8304
         let mut export = false;
         ui.add(egui::Label::new(crate::program_readout::program_readout(ps, state.units())).wrap()); // #7052: own row, wraps
         ui.horizontal(|ui| {
-            if ps.dev.rest_cells > 0
+            if placed && ps.dev.rest_cells > 0
                 && let Some(q) = ps.dev.max_rest_at
                 && ui.button("Frame rest").on_hover_text("Look at the worst uncut cell").clicked()
             {
                 fly = Some([q.x, q.y, q.z]);
             }
-            if ps.dev.gouge_cells > 0
+            if placed && ps.dev.gouge_cells > 0
                 && let Some(q) = ps.dev.max_gouge_at
                 && ui.button("Frame gouge").on_hover_text("Look at the deepest overcut cell").clicked()
             {
@@ -467,6 +466,7 @@ fn viewport_panel(
     let over_overlay = ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| super::view_notices::covers(ui.ctx(), p));
     let hot = resp.hovered() && !over_overlay;
     state.viewport_hot = hot;
+    super::nav_input::keys::update(ui, state, hot);
     let (rw, rh) = (rx1 - rx0, ry1 - ry0);
     // The M1.5 corner furniture, laid out from the pane rect alone: the
     // pointer law consults it before it arms any gesture, the overlay
@@ -584,18 +584,14 @@ fn viewport_panel(
                 }
             }
         }
-        if !trackpad_consumed_scroll
-            && !touch_owns_input
-            && let Some(p) = pos
-            && rw > 1.0
-            && rh > 1.0
-            && scroll.y != 0.0
-        {
-            let [x, y] = parr(p);
-            let ndc = [(x - rx0) / rw * 2.0 - 1.0, 1.0 - (y - ry0) / rh * 2.0];
-            state
-                .cam
-                .dolly_cursor(ndc, (rw / rh) as f64, scroll.y / line_px);
+        if !trackpad_consumed_scroll && !touch_owns_input && let Some(p) = pos && rw > 1.0 && rh > 1.0 {
+            // #7558: the wheel settings (smooth, speed, reverse, cursor) live in `nav_input::wheel`.
+            let steps = super::nav_input::wheel::wheel_steps(ui.ctx(), &state.wheel, scroll.y, line_px);
+            if steps != 0.0 {
+                let [x, y] = parr(p);
+                let ndc = [(x - rx0) / rw * 2.0 - 1.0, 1.0 - (y - ry0) / rh * 2.0];
+                super::nav_input::wheel::zoom_at(state, ndc, (rw / rh) as f64, steps, true);
+            }
         }
     }
 
@@ -650,7 +646,7 @@ fn viewport_panel(
             && (p - egui::pos2(q[0], q[1])).length() <= interact::CLICK_TRAVEL_PX
             && interact::inside_viewport(state, parr(p))
         {
-            interact::pick_at(state, parr(p), mods);
+            crate::play_setup::pick_at(state, parr(p), mods);
         }
     }
     if !touch_frame.active && other_released && state.drag.is_some() {
@@ -683,15 +679,15 @@ fn viewport_panel(
                 } else if let (Some(q), Some(p)) = (*left_press, pos)
                     && p.distance(egui::pos2(q[0], q[1])) > interact::CLICK_TRAVEL_PX
                 {
-                    // #979: Ctrl/Shift + drag in Edge/Face mode boxes picks;
-                    // #7549: unless the mouse mapping binds the left drag.
-                    let bound = super::nav_input::left_binding(ui.ctx(), state);
-                    if bound.is_none() && crate::box_pick::armed(state, mods) {
-                        state.pick_box = Some([q, parr(p)]);
-                    } else {
-                        let mode = bound.unwrap_or(DragMode::Orbit);
-                        state.drag = Some(mode);
-                        super::nav_input::drag(state, mode, motion);
+                    // #979, #7549, #7559: the left-drag law (`nav_input::left_drag`).
+                    use super::nav_input::LeftDrag;
+                    match super::nav_input::left_drag(ui.ctx(), state, mods) {
+                        LeftDrag::Box => state.pick_box = Some([q, parr(p)]),
+                        LeftDrag::Camera(mode) => {
+                            state.drag = Some(mode);
+                            super::nav_input::drag(state, mode, motion);
+                        }
+                        LeftDrag::Nothing => {}
                     }
                 }
             }
@@ -907,7 +903,7 @@ fn viewport_panel(
         // where they happened. Same display law as every other overlay:
         // reads the frozen verdict, never the world, and drops points
         // that project behind the camera.
-        if let Some(ps) = &state.program_sim {
+        if let Some(ps) = crate::play_setup::verdict(state) {
             let mvp = state.cam.mvp(aspect);
             // M13.4: the rings wear the colour-vision palette (Off's
             // rest/gouge round to the 250,184,51 / 230,46,36 they were).
@@ -964,7 +960,7 @@ fn viewport_panel(
             super::heights_key::paint(ui, resp.rect, state, cube, furn.placed.bar, &font)
         });
         crate::frame_cost::time("ui/viewport.height_labels", || {
-            let labels = interact::height_plane_labels(state, aspect)
+            let labels = crate::radial_view::height_labels(state, aspect)
                 .into_iter()
                 .map(|(uv, rgb, name)| (to_px(uv), super::ground_ink::text_ink(rgb), name));
             paint_height_labels(ui.painter(), resp.rect, &font, [key, cube], labels);
@@ -977,7 +973,7 @@ fn viewport_panel(
         // and it lights the feature a click would command.
         if let Some(h) = &hud {
             let hp = if state.drag.is_none() {
-                pos.filter(|p| hot && h.contains(*p))
+                pos.filter(|p| h.contains(*p) && (hot || h.on_turn_button(*p)))
             } else {
                 None
             };

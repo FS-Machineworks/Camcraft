@@ -10,7 +10,7 @@ pub mod angles;
 pub mod batch;
 mod history_read;
 mod history_undo;
-pub mod builtin_vise;
+pub mod builtin_vise; pub mod seat_fixture; // #8305
 pub mod cutting_data;
 pub mod delete_entity;
 pub mod duplicate_model;
@@ -67,10 +67,12 @@ pub mod stock_source_only;
 pub mod stock_material;
 pub mod setup;
 pub mod setup_delete;
-// #196: a setup's picked program offset.
+pub mod turn_places;
 pub mod setup_align;
 mod align_stock;
-pub mod setup_wcs;
+pub mod setup_wcs; // #196: a setup's picked program offset.
+// #6645: toggle a setup's leading Probe work-offset operation.
+pub mod setup_probe;
 // #343: a setup's own machine and post.
 pub mod setup_mount;
 pub mod setup_post_options;
@@ -142,7 +144,7 @@ pub use accessory::{AccessoryPlacement, InsertAccessory, SetAccessory};
 pub use angles::{about_axis, from_euler_degrees};
 pub use batch::BatchCommand;
 pub use history_read::Revision;
-pub use builtin_vise::{InsertVise, SetVise, VisePlacement};
+pub use {builtin_vise::{InsertVise, SetVise, VisePlacement}, seat_fixture::{ConfirmHang, SeatFixture}};
 pub use cutting_data::{ApplyCuttingData, SetWorkMaterial};
 pub use delete_entity::DeleteEntity;
 pub use duplicate_model::DuplicateModel;
@@ -177,7 +179,7 @@ pub use operation::{
     EditOperationParams, FinishedRound, GenRead, GenerateOperation, MarkOperationReviewed, PasteOperation,
     record_refusal, RecordGenerationFailure, RegenerateAll, RegenerateBatch, RegenerateRound, RenameOperation, ReorderOperation,
     FinishedProgramRound, ProgramBatch, ProgramRound, RegenerateProgram,
-    SetOperationDoNotTouch, SetOperationGeometry, StagedGeneration,
+    PickFilter, SetOperationDoNotTouch, SetOperationGeometry, StagedGeneration,
 };
 // #4444: the live progress of a background generation, for the UI.
 pub use camcraft_motion::progress::Progress as GenerationProgress;
@@ -205,6 +207,7 @@ pub use stock_material::SetStockMaterial;
 pub use setup::{ActivateSetup, CreateSetup, DeleteSetup, SetOperationSetup};
 pub use setup_align::AlignPartToSetup;
 pub use setup_wcs::SetSetupWorkOffset;
+pub use setup_probe::SetSetupProbeWorkOffset;
 pub use setup_mount::{SetSetupMachine, SetSetupPost};
 pub use setup_post_options::SetSetupPostOptions;
 pub use setup_nose::SetSetupNoseToAxis;
@@ -382,20 +385,17 @@ impl History {
         self.bump_revision();
     }
 
-    /// Undo the newest step only when it is the step `id`; `false` and no
-    /// change otherwise.
+    /// Undo the newest step only when it is the step `id`; `false` and no change otherwise.
     pub fn undo_if_top(&mut self, world: &World, id: u64) -> bool {
         self.top_id() == Some(id) && self.undo(world)
     }
 
-    /// Run a command without touching either stack. The selection no longer
-    /// goes through here: it is session view state (#6894, `SelectEntity`).
+    /// Run a command without touching either stack (the selection is session state, #6894).
     pub fn execute_ephemeral(world: &World, command: impl Command) {
         command.apply(world);
     }
 
-    /// Drop all history; used when a document replaces the current one.
-    /// The replacing document (blank or loaded) starts clean.
+    /// Drop all history when a document (blank or loaded) replaces this one; it starts clean.
     pub fn clear(&mut self) {
         self.identity = next_history_id();
         self.done.clear();
@@ -410,6 +410,9 @@ impl History {
     pub fn mark_clean(&mut self) {
         self.saved = Some(self.done.len());
     }
+    /// The saved point (#107), and its give-back after a save to a file that the holder does not keep (#6881).
+    #[must_use] pub fn saved_point(&self) -> Option<usize> { self.saved }
+    pub fn restore_saved_point(&mut self, point: Option<usize>) { self.saved = point; }
 }
 
 /// A command's short type name for the dispatch log (#163):

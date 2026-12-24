@@ -36,6 +36,7 @@ fn field_of(name: &str, ty: OpType) -> Option<AutoField> {
         AutoField::CutHeight,
         AutoField::PierceDelay,
         AutoField::RetractFeed,
+        AutoField::PrepositionFeed,
         AutoField::SinkerLayer,
         AutoField::SinkerWear,
         AutoField::SinkerWearOver,

@@ -176,3 +176,19 @@ refactor: one arm in `auto_seed::law` plus that pin. If the maintainer wants
 the radial stepdown to follow a law of its own (a share of the ball, a share
 of the stock), that is the place to say so - and the pin makes the change
 visible in the diff.
+
+**Semantic conflicts of the merge of 2026-12-24.** `main` gained two rows
+with a bare number for `auto_opt`. Each number moves onto the law unchanged,
+as #7470's did:
+
+- #4095's "Pre-positioning feed" (Drill, the deep-hole group) becomes
+  `AutoField::PrepositionFeed`, 200 mm/min. The catalog does not carry it:
+  it is a nested field, like the trochoidal `loop_width`.
+- #7472's radial stepdown on Rotary Parallel uses the shared
+  `stepdown_rows`, so `RotaryParallel` joins the kinds of
+  `AutoField::RotaryRadialStepdown`, 1.0 mm.
+
+`rotary_flow_lean.rs` stays deleted: #8249 replaced its rows with one choice
+(`off_tip`), and the branch changed only a comment in it. Dropped: leaving
+the two numbers in the pages (the crate does not compile, and a page would
+hold a seed of its own again).

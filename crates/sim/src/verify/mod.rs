@@ -199,8 +199,11 @@ mod arc_bulge;
 mod arc_wall;
 mod arc_wall_plane;
 mod c_steel;
+mod chain_steel;
+pub mod clearance;
 mod contact;
 mod crossing;
+mod crossing_apart;
 mod crossing_arcs;
 mod crossing_joint;
 mod crossing_meet;
@@ -211,10 +214,12 @@ mod excess;
 mod facet_grid;
 mod fine_bore;
 mod finish;
-pub use finish::rotary_ball_leave;
+pub use finish::{finish_ball_leave, rotary_ball_leave};
 // #7409: law (f) against the part grown by a rotary ball program's allowance.
 #[cfg(test)]
 mod finish_leave_tests;
+#[cfg(test)]
+mod finish3d_leave_tests;
 mod first_traverse;
 mod first_traverse_posed;
 // #3525: a cut deeper than the flute length, named by its cause.
@@ -237,6 +242,9 @@ pub mod plasma;
 pub mod wire;
 mod posed_steel;
 // #7520: the gouge read of a flat or bull-nose cutter on a leaning move.
+// #8197: the dip of that cutter's rim into the part.
+mod posed_dip;
+mod posed_erode;
 mod posed_gouge;
 mod prior;
 mod prior_bound;
@@ -259,6 +267,10 @@ mod reach_points;
 mod reach_reference;
 #[cfg(test)]
 mod reach_tests;
+#[cfg(test)]
+mod reach_letter_tests;
+#[cfg(test)]
+mod reach_letter_probe;
 #[cfg(test)]
 mod failed_slice_tests;
 mod sample_grid;
@@ -307,6 +319,7 @@ mod thread_opening;
 mod thread_wall_grant_tests;
 mod turn_cells;
 mod turn_hidden;
+mod turning_chain;
 mod types;
 mod warning;
 pub(crate) mod wall_sliver;
@@ -328,6 +341,8 @@ mod plunge_depth;
 mod thin_stock;
 pub use thin_stock::ThinStock;
 mod upright;
+// The body length an upright ball reaches through (finish envelope, `scan_reach`).
+mod upright_reach;
 mod workholding;
 mod corner_relief;
 
@@ -338,7 +353,7 @@ pub use excess::{band_growth, excess_floor, excess_floor_for, strict_floor, PROM
 pub use first_traverse::{box_top, first_traverse_low, first_traverse_low_swept, swept_top, SweptSteel};
 pub use first_traverse_posed::{first_traverse_low_posed, posed_top, PosedTurn, PosedWork};
 pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, LiveUnjudged};
-pub use nc_rapids::{StockRapidSection, simulate_and_check_rapids};
+pub use nc_rapids::{PlungeChain, PlungeFault, PlungeTool, RapidStockOut, StockRapidSection, simulate_and_check_rapids, simulate_stock_and_spindle};
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
 pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy};
@@ -373,6 +388,8 @@ pub use workholding::{
 pub use body_bands::{BodyBands, NeckBands, BODY_BANDS_CAP};
 pub use probe::Cutter;
 pub use rotary::{rotary_hits, RotaryAxis, RotaryLaw};
+pub use turning_chain::{ChainLink, ChainSpan, TurningChain};
+pub use chain_steel::{chain_work_hits, WorkHit, STEP_MM};
 pub use hole_wall::{HoleAxis, WALL_SAG, hole_is_round};
 pub use seat::{seat_skin, undersides, MARK_FLOOR};
 pub use solid::{SolidLaw, solid_hits, solid_hits_relieved, solid_hits_threaded, solid_hits_walled, stack_hits};

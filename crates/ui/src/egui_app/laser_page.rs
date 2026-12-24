@@ -41,6 +41,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         linearize, picks: _,
         finish,
         leads,
+        rules: _,
     } = p;
     if tab == SEC_GEO {
         // #6888: the process's stated kerf (no tool needed); Auto still cuts

@@ -25,11 +25,11 @@ pub const MIN_STEP_SHARE: f64 = 0.1;
 /// The stepdown a stated 3D Finish Waterline level drop starts from, mm.
 pub const STEPDOWN_SEED_MM: f64 = 0.5;
 
-/// Rotary Flow's radial stepdown seed, mm: `main` #7470's own row value,
+/// The rotary ball kinds' radial stepdown seed, mm: `main` #7470's own row value,
 /// kept unchanged. #6888 moves the seeds onto one law and changes none, so
 /// this is a seed to preserve, not a figure to re-derive; it is not the 3D
 /// Finish waterline drop above, which is a different level drop on a
-/// different kind. Decision: `docs/decisions/6888-auto-seed-law.md`.
+/// different kind. Decision: `docs/decisions/6888-ui-auto-seeds.md`.
 pub const ROTARY_RADIAL_STEPDOWN_MM: f64 = 1.0;
 
 /// The reference ball a Pencil's corner cleaning rides, diameter in mm.
@@ -61,6 +61,10 @@ pub const PLASMA_PIERCE_DELAY: f64 = 0.5;
 /// The feed a vertical lift leaves a rapid at, mm/min.
 pub const RETRACT_FEED: f64 = 2540.0;
 
+/// The feed of the move to a deep hole's deepened start, mm/min: the
+/// number `main` #4095's own row held, kept unchanged.
+pub const PREPOSITION_FEED: f64 = 200.0;
+
 /// The sinker's stated numbers: the layer step in mm, and the measured
 /// wear (mm lost) with the depth it was measured over, in mm.
 pub const SINKER_LAYER_MM: f64 = 1.0;
@@ -85,7 +89,8 @@ pub enum AutoField {
     MinStep,
     /// A stated 3D Finish Waterline level drop.
     Stepdown,
-    /// Rotary Flow's radial stepdown (#7470): the roughing level drop.
+    /// The rotary ball kinds' radial stepdown (#7470, #7471, #7472): the
+    /// roughing level drop.
     RotaryRadialStepdown,
     /// The chord error a fitted line or arc may leave.
     ChordTolerance,
@@ -117,6 +122,8 @@ pub enum AutoField {
     PierceDelay,
     /// The feed a vertical lift leaves the rapid at.
     RetractFeed,
+    /// The feed to a deep hole's deepened start (#4095).
+    PrepositionFeed,
     /// The sinker's layer step down the burn.
     SinkerLayer,
     /// The electrode's measured wear: length lost.
@@ -152,10 +159,10 @@ impl AutoField {
             Self::SteepStepover | Self::MinStep | Self::Stepdown | Self::ReferenceBall | Self::FillOpenings | Self::HolderTilt => {
                 &[Finish3D]
             }
-            // #7470, #7471: Rotary Flow and Rotary Guided radial stepdown,
-            // their own row and their own number - not the 3D Finish
+            // #7470, #7471, #7472: the radial stepdown of Rotary Flow, Rotary
+            // Guided and Rotary Parallel, their own row and their own number - not the 3D Finish
             // waterline drop above.
-            Self::RotaryRadialStepdown => &[RotaryFlow, RotaryGuided],
+            Self::RotaryRadialStepdown => &[RotaryFlow, RotaryGuided, RotaryParallel],
             Self::ChordTolerance => &[
                 Finish3D,
                 Parallel5D,
@@ -173,6 +180,7 @@ impl AutoField {
             Self::Kerf | Self::LeadIn | Self::LeadOut => &[PlasmaProfile, LaserProfile, WaterjetProfile],
             Self::CutFeed | Self::PierceHeight | Self::CutHeight | Self::PierceDelay => &[PlasmaProfile],
             Self::RetractFeed => &[Pocket],
+            Self::PrepositionFeed => &[Drill],
             Self::SinkerLayer | Self::SinkerWear | Self::SinkerWearOver => &[SinkerBurn, SinkerSideBurn],
         }
     }
@@ -208,6 +216,7 @@ impl AutoField {
             Self::CutHeight => "cut_height",
             Self::PierceDelay => "pierce_delay",
             Self::RetractFeed => "retract_feed",
+            Self::PrepositionFeed => "preposition_feed",
             Self::SinkerLayer => "layer",
             Self::SinkerWear => "wear_lost",
             Self::SinkerWearOver => "wear_over",
