@@ -93,6 +93,27 @@
      piecewise fit restarts the greedy fit at each joint and can differ from
      it there by a fraction of a nanometre. Measures within 0.1 nm
      (`ROUND_OFF`, the round-off of the arc evaluation) are one.
+   - *The guard measures each fit as the path emits it.* The path puts
+     each arc centre on its lattice (1e-6 mm, `Move::with_arc`), so an arc
+     that the fit holds no nearer can come nearer as emitted: on a chamfer
+     pocket with a 0.5 mm blend, by 2.6e-7 mm at the radius of the arc's
+     start. Each fit, the sharp one too, is now measured with each arc
+     about its lattice centre, at the radius of its start and at that of
+     its end, the nearer of the two. An arc under the chord floor is also
+     measured as its line. After the one fit and the piece fit there is a
+     third choice. A piece whose arcs still come nearer runs on its chords
+     (the points of the blended run, as lines). If that comes nearer too,
+     the blend is `BLEND_CUTS_WALL`.
+     - Chosen over refusing the blend: the chords keep the chamfer pocket
+       with a 0.5 mm blend planned, and they are measured like any fit.
+     - Dropped: holding the arcs to a tolerance under the lattice. A
+       tolerance is a loss against the sharp lap, however small.
+     - The same measure now takes the one fit in some laps (the square,
+       blend R or 1.5) where the exact measure took the piece fit, one
+       joint less. No lap comes nearer as emitted.
+     - Probes of this head against `main`, measured both ways (the start
+       radius, and the nearer of the two radii): 0 nearer in 3990 + 1944
+       runs.
    - *Probe of this refresh, not committed.* The V2 path of this head
      against `main`, at the exact least distance of the cut moves to the
      walls: 19 shapes (square, rectangle, two rounded squares, chamfer, L
