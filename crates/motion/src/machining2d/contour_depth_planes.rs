@@ -13,10 +13,17 @@ use crate::geometry::slice::material_above_of;
 use super::{section_index::IndexedSection, shadow::ShadowIndex, spans::SpanIndex};
 
 /// Work one contour generate may spend reading planes, in facet units. A tip
-/// or clearance read costs one unit per facet. A hull-clear flank read costs
-/// one eighth as much, with a minimum charge of one for either.
+/// or clearance read costs one unit per facet that reaches the plane, or per
+/// facet of the part where the whole part must be read. A hull-clear flank read
+/// costs one eighth as much, with a minimum charge of one for either.
 pub(super) const MAX_PLANE_WORK: usize = 8_000_000;
 pub(super) const READ_ONLY_DIVISOR: usize = 8;
+
+/// The charge for one plane read from `count` facets: a tip read (`full`) or a flank read.
+fn plane_cost(count: usize, full: bool) -> usize {
+    (if full { count } else { count / READ_ONLY_DIVISOR }).max(1)
+}
+
 #[cfg(test)]
 thread_local! {
     /// The work the last owning [`Scope`] of this thread had spent when it dropped.
@@ -129,7 +136,7 @@ thread_local! {
 struct Plane {
     section: IndexedSection,
     full: bool,
-    /// #8524: reaching facet count charged for this plane (used on flank->full upgrade).
+    /// #8524: the facet count charged for this plane (used on flank->full upgrade).
     cost_count: usize,
 }
 
@@ -233,18 +240,25 @@ impl<'a> Sections<'a> {
             Entry::Vacant(entry) => entry.insert((|| {
                 #[cfg(test)]
                 FRESH_READS.with(|c| c.set(c.get() + 1));
-                let filtered = self.spans.reaching(self.facets, z);
-                let count = filtered.as_ref().map_or(total, |(f, _)| f.len());
-                let full_cost = count.max(1);
-                let flank_cost = (count / READ_ONLY_DIVISOR).max(1);
-                spend(if full { full_cost } else { flank_cost }, total)?;
-
-                // Give section errors precedence, even when a shadow also blocks the ring.
-                let section = match &filtered {
-                    Some((f, b)) => material_above_of(f, b, z),
-                    None => material_above_of(self.facets, self.bodies, z),
+                let (mut count, mut charged, mut section) = (total, 0, None);
+                if let Some((f, b)) = self.spans.reaching(self.facets, z) {
+                    count = f.len();
+                    charged = plane_cost(count, full);
+                    spend(charged, total)?;
+                    section = material_above_of(&f, &b, z).ok();
                 }
-                .map_err(|e| e.to_string())?;
+                // Give section errors precedence, even when a shadow also blocks the ring.
+                let section = match section {
+                    Some(section) => section,
+                    // The facets at the plane can give a section, never refuse one: the slicer reads
+                    // touching solids as their union only from complete solids (#1407, #8062). The
+                    // whole part decides, and its plane is charged as such.
+                    None => {
+                        spend(plane_cost(total, full).saturating_sub(charged), total)?;
+                        count = total;
+                        material_above_of(self.facets, self.bodies, z).map_err(|e| e.to_string())?
+                    }
+                };
                 #[cfg(test)]
                 if SHADOW_FAULT.with(std::cell::Cell::get) == Some(z) {
                     return Err("injected shadow failure".into());
@@ -257,10 +271,9 @@ impl<'a> Sections<'a> {
                 if let Ok(plane) = cached
                     && full && !plane.full
                 {
-                    let full_cost = plane.cost_count.max(1);
-                    let flank_cost = (plane.cost_count / READ_ONLY_DIVISOR).max(1);
+                    let (tip, flank) = (plane_cost(plane.cost_count, true), plane_cost(plane.cost_count, false));
                     // Upgrade the allowance for this cached read without slicing twice.
-                    match spend(full_cost - flank_cost, total) {
+                    match spend(tip.saturating_sub(flank), total) {
                         Ok(()) => plane.full = true,
                         Err(why) => *cached = Err(why),
                     }

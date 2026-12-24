@@ -36,6 +36,9 @@ mod budget_tests;
 #[cfg(test)]
 #[path = "contour_depth_identity_tests.rs"]
 mod identity_tests;
+#[cfg(test)]
+#[path = "contour_depth_touching_tests.rs"]
+mod touching_tests;
 pub(super) use exterior::ladder_picked;
 pub(super) use law::{check_band_unread, picked_law, unread_error};
 pub(in crate::machining2d) use planes::Scope as PlaneScope;
