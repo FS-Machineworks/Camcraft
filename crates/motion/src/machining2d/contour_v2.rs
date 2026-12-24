@@ -226,7 +226,7 @@ fn geometry<T, E: std::fmt::Display>(r: Result<T, E>) -> Result<T, GenError> {
 /// The plan of one level at `z`: `cleared` comes from the earlier passes,
 /// whose cutter-centre paths at the level it returns with the plan.
 fn level(cp: &ContourParams, selection: &Selection, job: ContourJob<'_>, lead: comp::LapLead, (z, asked): (f64, Option<&entry::Asked>)) -> Result<(ContourPlan, Vec<Vec<Point2>>), GenError> {
-    let ContourJob { walls, stock, passes } = job;
+    let ContourJob { walls, stock, passes, corner } = job;
     let inside = cp.side == Side::Inside;
     let on_side = |q: Point2| if inside { walls.contains(q) } else { !walls.contains(q) && stock.is_some_and(|s| s.contains(q)) };
     let (cuts, leave) = cuts_at(passes, &on_side, z);
@@ -241,7 +241,7 @@ fn level(cp: &ContourParams, selection: &Selection, job: ContourJob<'_>, lead: c
     // Each point of `swept` has its whole tool disc inside the discs of the
     // cuts: the discs together, then shrunk by the radius.
     let swept = geometry(Region::sweep(&cuts, r).and_then(|u| u.offset(-r)))?;
-    let tool = geometry(ToolShape::disc(r, 0.0, false, cp.top_z - cp.bottom_z + r))?;
+    let tool = geometry(ToolShape::disc(r, corner, false, cp.top_z - cp.bottom_z + r))?;
     let bounds = geometry(Bounds::new(stock.cloned(), Region::empty(), cp.top_z, cp.bottom_z))?;
     let plane = geometry(WorkPlane::setup_xy(0.0))?;
     let side = if inside { MaterialSide::Inside } else { MaterialSide::Outside };
@@ -303,14 +303,14 @@ pub(super) fn parts(b: &mut PathBuilder, run: &[FitPart], z: f64, feed: f64) {
     }
 }
 
-/// What one V2 contour cuts round: the picked `walls`, the stock outline
-/// (needed by an outside contour, #7775) and the `passes` that cleared
-/// the material beside the walls.
+/// What one V2 contour cuts round: the picked `walls`, the stock outline (#7775), the `passes` that
+/// cleared beside the walls, and the `corner` radius of the tool (0 a flat end mill, #8185).
 #[derive(Clone, Copy)]
 pub struct ContourJob<'a> {
     pub walls: &'a Region,
     pub stock: Option<&'a Region>,
     pub passes: &'a [WallPass],
+    pub corner: f64,
 }
 
 /// The V2 path of a 2D Contour of the inside of the picked `walls` (or their

@@ -123,6 +123,7 @@ mod square;
 #[path = "planner_compare_outside.rs"] mod outside; // #7775: an outside contour under both planners
 #[path = "planner_compare_leads.rs"] mod leads;
 #[path = "planner_compare_entry.rs"] mod entry;
+#[path = "planner_compare_tools.rs"] mod tools; // #8185: chain overrides and tool kinds
 
 /// The radius of the round pocket (#7774), the facets of its wall, its floor.
 pub(super) const POCKET_R: f64 = 15.0;

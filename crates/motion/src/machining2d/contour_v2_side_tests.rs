@@ -21,7 +21,7 @@ fn round_part() -> (Region, Region, WallPass) {
 fn a_roughed_round_part_gets_a_clockwise_lap_round_it_on_each_level() {
     let cp = ContourParams { stepdown: 2.5, side: Side::Outside, ..params() };
     let (walls, stock, rough) = round_part();
-    let path = contour_v2(&cp, ContourJob { walls: &walls, stock: Some(&stock), passes: &[rough] }).expect("roughed round");
+    let path = contour_v2(&cp, ContourJob { walls: &walls, stock: Some(&stock), passes: &[rough], corner: 0.0 }).expect("roughed round");
     for z in [-2.5, -5.0] {
         let pts = cut_points(&path, z);
         let near = pts.iter().map(|p| p.x.hypot(p.y)).fold(f64::INFINITY, f64::min);
@@ -46,7 +46,7 @@ fn a_helix_and_a_ramp_enter_an_outside_contour_in_the_cleared_rings() {
     let (walls, stock, rough) = round_part();
     for entry in [Entry3D::Helix, Entry3D::Ramp] {
         let cp = ContourParams { side: Side::Outside, entry, ..params() };
-        let path = contour_v2(&cp, ContourJob { walls: &walls, stock: Some(&stock), passes: std::slice::from_ref(&rough) }).unwrap_or_else(|e| panic!("{entry:?}: {e}"));
+        let path = contour_v2(&cp, ContourJob { walls: &walls, stock: Some(&stock), passes: std::slice::from_ref(&rough), corner: 0.0 }).unwrap_or_else(|e| panic!("{entry:?}: {e}"));
         let down: Vec<&Move> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.to.z < m.from.z - 1e-9).collect();
         assert!(down.iter().any(|m| (m.to.z + 5.0).abs() < 1e-9), "{entry:?}: a descent reaches the floor");
         for m in down {
@@ -67,7 +67,7 @@ fn a_pass_inside_the_part_or_past_the_stock_roughs_no_outside_wall() {
     let cp = ContourParams { side: Side::Outside, ..params() };
     for r in [R_WALL - 5.0, 60.0] {
         let pass = WallPass { moves: ring(r, -5.0, N + 1).into_iter().collect(), leave: 0.2 };
-        let e = contour_v2(&cp, ContourJob { walls: &walls, stock: Some(&stock), passes: &[pass] }).expect_err("not roughed").to_string();
+        let e = contour_v2(&cp, ContourJob { walls: &walls, stock: Some(&stock), passes: &[pass], corner: 0.0 }).expect_err("not roughed").to_string();
         assert!(e.contains(V2_NOT_ROUGHED) && e.contains("no earlier operation"), "ring {r}: {e}");
         assert!(e.contains("DEBUGGING V2 PATHS"), "it names the switch: {e}");
     }
@@ -99,7 +99,7 @@ fn a_part_too_near_the_stock_edge_is_refused_by_name() {
                 }
             }
             let cp = ContourParams { side: Side::Outside, lead: Lead::Perpendicular { length: 1.0 }, ..params() };
-            let got = contour_v2(&cp, ContourJob { walls: &walls, stock: Some(&stock), passes: &[WallPass { moves, leave: 0.0 }] });
+            let got = contour_v2(&cp, ContourJob { walls: &walls, stock: Some(&stock), passes: &[WallPass { moves, leave: 0.0 }], corner: 0.0 });
             match got {
                 Ok(path) => {
                     assert!(!narrow, "gap {gap} inset {inset}: planned {} moves", path.moves.len());
