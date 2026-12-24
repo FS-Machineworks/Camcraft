@@ -1,4 +1,4 @@
-## #326 - A part that is turned and turned back is as modelled
+## #8612 - A part that is turned and turned back is as modelled
 
 **Decided.** A part alignment that turns and moves nothing (1e-9 mm and
 `is_identity_rot`, the limit that linked setups use already) is stored as no
