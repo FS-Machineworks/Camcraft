@@ -86,6 +86,7 @@ mod contour_limit;
 mod contour_tab_hop;
 mod contour_tab_ride;
 mod contour_params;
+mod contour_pass_floor;
 mod contour_v2;
 mod pocket_v2;
 mod v2_links;

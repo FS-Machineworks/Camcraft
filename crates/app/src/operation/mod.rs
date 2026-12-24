@@ -94,7 +94,7 @@ pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
 mod failure;
 pub use failure::{GenFailure, failure_of, lost_of, skipped_of};
 mod stamp;
-mod stamp_air_stock;
+mod stamp_air_stock; mod stamp_8368; // #8368: a 2D Contour's lower-level depth
 mod finish_links;
 mod stamp_6124;
 mod stamp_6168; mod stamp_7026; mod stamp_8118;
