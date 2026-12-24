@@ -290,7 +290,7 @@ fn a_boss_higher_than_the_face_gets_the_same_verdict_on_both_planners() {
         let (world, mut h) = world_of(&f);
         h.execute(&world, ImportModel::from_mesh("boss", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 28.0))));
         set_planner_choice(&world, v2);
-        let (gen, post) = match GenerateOperation::new(&world, OP) {
+        let (verdict, post) = match GenerateOperation::new(&world, OP) {
             Err(e) => (format!("refused: {e}"), "none".to_string()),
             Ok(cmd) => {
                 h.execute(&world, cmd);
@@ -302,8 +302,8 @@ fn a_boss_higher_than_the_face_gets_the_same_verdict_on_both_planners() {
                 (format!("generated, {} warnings", if w == 0 { "no" } else { "some" }), format!("{}", post.is_ok()))
             }
         };
-        eprintln!("BOSS v2={v2} | {gen} | post ok = {post}");
-        said.push((gen.split(':').next().unwrap_or("").to_string(), post));
+        eprintln!("BOSS v2={v2} | {verdict} | post ok = {post}");
+        said.push((verdict.split(':').next().unwrap_or("").to_string(), post));
     }
     assert_eq!(said[0], said[1], "the boss gets one verdict on both planners");
     assert_ne!(said[1].1, "true", "a Face that cuts the boss off is not posted");
