@@ -182,6 +182,25 @@ fn the_ramp_on_the_rounded_ring_holds_the_ramp_angle() {
     assert_one_stepdown(&t, "frame, ramp angle");
 }
 
+/// With tabs the ring comes rounded to the ramp (#8471), so no corner of the
+/// pass leaves its vertices. The laps still count on that shorter ring.
+#[test]
+fn the_ramp_on_a_tabbed_rounded_ring_holds_the_ramp_angle() {
+    let sharp: f64 = 4.0 * 28.0;
+    let angle = (STEPDOWN / (sharp - 0.05)).atan().to_degrees();
+    let links = Links { ramp_angle: angle, ..keep_down(Entry3D::Ramp) };
+    let p = ContourParams { tab_count: 2, tab_width: 4.0, tab_height: 1.0, ..params(Entry3D::Ramp, true, links) };
+    let t = contour(&frame(), &p).expect("a legal contour");
+    let hole = |m: &Move| m.to.x.abs() < 15.0 && m.to.y.abs() < 15.0 && m.from.z < TOP - STEPDOWN + 1e-6 && m.to.z > 28.5 - 1e-6;
+    let ramps: Vec<_> = descents(&t).into_iter().filter(|(m, len)| hole(m) && *len > 1e-6).collect();
+    assert!(!ramps.is_empty(), "the ring in the hole is ramped: {:?}", t.notes);
+    for (m, len) in ramps {
+        let deg = ((m.from.z - m.to.z) / len).atan().to_degrees();
+        assert!(deg <= angle + 1e-3, "{deg:.4} deg over {angle:.4}: {m:?}");
+    }
+    assert_one_stepdown(&t, "frame, tabs, ramp angle");
+}
+
 /// Where the rounded ring needs more laps than the ramp may take, the level
 /// lifts and enters from above, by name.
 #[test]
