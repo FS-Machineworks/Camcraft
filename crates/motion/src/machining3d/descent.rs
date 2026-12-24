@@ -78,18 +78,22 @@ pub(super) fn from(lvl: &LevelCtx, a: &Ask, ramp: bool) -> f64 {
 /// the plain ladder; on a lifted shell (whose previous level may have cut
 /// higher than its plane) and on the first level, the top of the
 /// material - the carried stock's top where it stands over Top Z (#4749).
+/// When a rest/mask stock lattice stands higher under the tool disc at
+/// `a.entry`, raise to that standing height so descents never rapid into
+/// stock skipped by an upper level (#8610).
 pub(super) fn mat_top(lvl: &LevelCtx, a: &Ask) -> f64 {
-    match (lvl.field, a.prev_cut) {
+    let base = match (lvl.field, a.prev_cut) {
         (None, Some(pz)) => pz,
         _ => lvl.p.material_top(),
-    }
+    };
+    super::level_ctx::rest_standing_top(lvl, a.entry, base)
 }
 
 /// The axial feed onto `(xy, z_tip)`: a rapid to the plunge height over
 /// the material first (held under the retract plane), then the feed.
 pub(super) fn feed_down(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, xy: Point2, z_tip: f64, feed: f64) {
     let h = lvl.p.links.approach.plunge_height;
-    let top = mat_top(lvl, a);
+    let top = super::level_ctx::rest_standing_top(lvl, xy, mat_top(lvl, a));
     let hz = (top + h).min(lvl.hop_z.max(top));
     if h > 0.0 && hz.is_finite() && hz < b.at().z && hz > z_tip {
         b.push(MoveKind::Rapid, Point3::new(xy.x, xy.y, hz), None);

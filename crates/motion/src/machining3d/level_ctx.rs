@@ -288,6 +288,43 @@ pub(super) fn rest_top(lvl: &LevelCtx, xy: Point2, z: f64, top: f64) -> f64 {
     z
 }
 
+/// The highest stock standing under the tool disc at `xy` in `lvl.rest`,
+/// never below `base` and capped at `base.max(lvl.p.material_top())`.
+/// Prevents descents onto a corner skipped by an upper level (e.g. thin
+/// rest stock or an earlier rough pass) from rapiding into uncut material (#8610).
+pub(super) fn rest_standing_top(lvl: &LevelCtx, xy: Point2, base: f64) -> f64 {
+    let Some(m) = lvl.rest else { return base };
+    let (c, r) = (m.cell(), lvl.p.tool_diameter * 0.5);
+    if !(c > 0.0 && r > 0.0 && r.is_finite() && xy.x.is_finite() && xy.y.is_finite()) {
+        return base;
+    }
+    let cap = base.max(lvl.p.material_top());
+    let reach = r + 0.5 * c;
+    let o = m.origin();
+    let span = |v: f64, o: f64, n: usize| {
+        let (a, b) = (((v - reach - o) / c).floor(), ((v + reach - o) / c).ceil());
+        (lvl.rest_whole || (a >= 0.0 && b <= n as f64)).then(|| ((a.max(0.0) as usize).min(n), (b.max(0.0) as usize).min(n)))
+    };
+    let (Some((x0, x1)), Some((y0, y1))) = (span(xy.x, o.x, m.nx()), span(xy.y, o.y, m.ny())) else {
+        return cap;
+    };
+    let mut hi = base;
+    for iy in y0..y1 {
+        for ix in x0..x1 {
+            let q = m.center(ix, iy);
+            if (q.x - xy.x).hypot(q.y - xy.y) <= reach {
+                let zc = m.top_at(ix, iy);
+                if zc.is_finite() {
+                    hi = hi.max(zc);
+                } else {
+                    return cap;
+                }
+            }
+        }
+    }
+    hi.min(cap)
+}
+
 #[cfg(test)]
 #[path = "rest_plunge_tests.rs"]
 mod rest_plunge_tests;
