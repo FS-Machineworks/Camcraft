@@ -633,10 +633,10 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
             *target = [cx, cy, top_z];
             hs.clearance = hs.clearance.max(top_z + 25.0);
         } else {
-            let stock_box = model::stock_world_aabb_for(world, setup)
-                .ok_or_else(|| GenError::Invalid(format!("{op_name}: no stock: set up stock first")))?;
-            *target = model::anchor_point(&stock_box, [1, 1, 2]);
-            hs.clearance = hs.clearance.max(target[2] + 25.0);
+            let (pt, stock_top) = crate::commands::setup_probe::stock_surface_target(world, setup)
+                .map_err(|e| GenError::Invalid(format!("{op_name}: {e}")))?;
+            *target = pt;
+            hs.clearance = hs.clearance.max(stock_top + 25.0);
         }
     }
     Ok(GenJob {

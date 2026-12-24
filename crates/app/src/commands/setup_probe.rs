@@ -67,6 +67,31 @@ fn first_probe_tool(world: &World) -> Option<String> {
     })
 }
 
+/// Target on the real stock surface at the stock centre (#6645): X and Y
+/// sit at the bounding-box centre and Z is the highest stock facet hit by
+/// a vertical ray straight down at that point (strictly above `min.z`).
+/// Returns `(target, stock_max_z)`.
+pub(crate) fn stock_surface_target(
+    world: &World,
+    setup: Option<&str>,
+) -> Result<([f64; 3], f64), String> {
+    let stock_box = model::stock_world_aabb_for(world, setup)
+        .ok_or_else(|| "no stock: set up stock first".to_owned())?;
+    let e = setup::stock_entity(world, setup)
+        .ok_or_else(|| "no stock: set up stock first".to_owned())?;
+    let tris = model::world_facets(world, &e)
+        .ok_or_else(|| "no stock: set up stock first".to_owned())?;
+    let cx = 0.5 * (stock_box.min.x + stock_box.max.x);
+    let cy = 0.5 * (stock_box.min.y + stock_box.max.y);
+    let hit = crate::pick::soup_hit(&tris, [cx, cy, stock_box.max.z + 1.0], [0.0, 0.0, -1.0])
+        .map(|(_, p)| p[2])
+        .filter(|z| z.is_finite() && *z > stock_box.min.z + 1e-9)
+        .ok_or_else(|| {
+            format!("stock has no solid top surface at probe center ({cx:.2}, {cy:.2})")
+        })?;
+    Ok(([cx, cy, hit], stock_box.max.z))
+}
+
 fn next_probe_name(world: &World) -> String {
     (1..100_000)
         .map(|n| format!("ProbeWCS{n}"))
@@ -111,10 +136,8 @@ impl SetSetupProbeWorkOffset {
             let set_wcs_slot = u8::try_from(slot).map_err(|_| {
                 CommandError::Invalid("the work offset to set must be one of G54..G59".to_owned())
             })?;
-            let stock_box = model::stock_world_aabb_for(world, Some(&setup_name)).ok_or_else(|| {
-                CommandError::Invalid("no stock: set up stock first".to_owned())
-            })?;
-            let target = model::anchor_point(&stock_box, [1, 1, 2]);
+            let (target, _) = stock_surface_target(world, Some(&setup_name))
+                .map_err(CommandError::Invalid)?;
             let op_name = next_probe_name(world);
             let params = OpParams::Probe {
                 clearance_z: Height::of(HeightReference::TopOfStock, 25.0),
