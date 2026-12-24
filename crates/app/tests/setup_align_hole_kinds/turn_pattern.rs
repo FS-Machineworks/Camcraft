@@ -12,15 +12,15 @@ use camcraft_app::commands::{
 use camcraft_app::operation::{FeatureSel, GeoSel};
 use camcraft_app::schema::{PatternKind, PatternOrder};
 
-const PITCH: f64 = 2.0 * CELL;
+pub(super) const PITCH: f64 = 2.0 * CELL;
 const MILL: &str = "EM-0600-4FL";
 
-fn row(dir: [f64; 3], count: u32) -> PatternKind {
+pub(super) fn row(dir: [f64; 3], count: u32) -> PatternKind {
     PatternKind::Linear { dir, count, spacing: PITCH }
 }
 
 /// A Drill on the hole at X-20 only. The second hole is copy 2.
-fn patterned(count: u32) -> (World, History, String) {
+pub(super) fn patterned(count: u32) -> (World, History, String) {
     let (world, mut h) = upright_drill();
     let entity = model::find_by_name(&world, "Cut").unwrap();
     let mut op = model::operation_of(&world, &entity).unwrap();
@@ -34,7 +34,7 @@ fn patterned(count: u32) -> (World, History, String) {
     (world, h, key)
 }
 
-fn notes(world: &World, op: &str) -> Vec<String> {
+pub(super) fn notes(world: &World, op: &str) -> Vec<String> {
     model::operation_meta_of(world, &model::find_by_name(world, op).expect("the operation")).needs_review
 }
 
@@ -43,7 +43,7 @@ fn post(world: &World, h: &mut History) -> Result<String, String> {
     posting::post_setup_unwritten(world).map(|p| p.program).map_err(|e| e.to_string())
 }
 
-fn assert_held(world: &World, h: &mut History, what: &str) {
+pub(super) fn assert_held(world: &World, h: &mut History, what: &str) {
     assert_eq!(notes(world, "Cut"), [DIRECTION], "{what}");
     let why = post(world, h).expect_err("the copies are not on the part");
     assert!(why.contains("direction of the copies"), "{what}: {why}");
@@ -163,7 +163,7 @@ fn a_member_with_no_stored_place_is_held_and_a_saved_file_keeps_the_note() {
     }
 }
 
-fn regroup(world: &World, h: &mut History, folder: &str, members: &[&str]) {
+pub(super) fn regroup(world: &World, h: &mut History, folder: &str, members: &[&str]) {
     let members: Vec<String> = members.iter().map(|m| (*m).to_owned()).collect();
     h.execute(world, SetPatternMembers::new(world, folder, &members).expect("the members"));
 }

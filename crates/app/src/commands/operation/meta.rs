@@ -218,7 +218,7 @@ impl MarkOperationReviewed {
             needs_review: Vec::new(),
             ..before.clone()
         };
-        let folder = crate::commands::turn_places::reviewed(world, key, &before.needs_review);
+        let folder = crate::commands::turn_places::reviewed(world, key, &before.needs_review).map_err(CommandError::Invalid)?;
         Ok(Self { key: key.to_owned(), before, after, folder })
     }
 }

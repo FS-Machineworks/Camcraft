@@ -10,6 +10,7 @@ use std::collections::HashSet;
 use flecs_ecs::prelude::{Entity, World};
 
 use super::Location;
+use crate::active_program::is_suppressed;
 use crate::commands::pattern_folder::{Moved, set_metas};
 use crate::model;
 use crate::pattern_folder::{copy_count, folder_of_member, pattern_of};
@@ -58,17 +59,39 @@ pub(crate) fn ask(world: &World, folder: &str, after: &PatternDef, rows: &mut Mo
 }
 
 /// The folder forgets the turn when the user marks one of its members, which
-/// had the note, as reviewed. A row of one copy has a direction that no copy
-/// shows yet, so with such a row the folder keeps the turn.
-pub(crate) fn reviewed(world: &World, member: &str, notes: &[String]) -> Moved {
+/// had the note, as reviewed. The review is refused by name while the program
+/// does not show the copies of that member: a copy that comes back after it
+/// would have the old direction and no note. A row of one copy has a direction
+/// that no copy can show yet: with such a row the folder keeps the turn.
+pub(crate) fn reviewed(world: &World, member: &str, notes: &[String]) -> Result<Moved, String> {
     let Some((folder, def)) = folder_of_member(world, member).filter(|_| notes.iter().any(|n| n == DIRECTION)) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
-    let shown = match def.kind {
-        PatternKind::Linear { count, .. } => count > 1,
-        PatternKind::Grid { count1, count2, .. } => count1 > 1 && count2 > 1,
+    let on = |n: u32| !def.disabled_instances.contains(&n);
+    // For each row: it has more than one copy, and a copy along it alone is on.
+    let rows = match def.kind {
+        PatternKind::Linear { count, .. } => vec![(count > 1, (2..=count).any(on))],
+        PatternKind::Grid { count1, count2, .. } => vec![
+            (count1 > 1, (2..=count1).any(on)),
+            (count2 > 1, (1..count2).any(|j| on(count1.saturating_mul(j).saturating_add(1)))),
+        ],
     };
-    row(world, &folder, false).filter(|_| shown).into_iter().collect()
+    let setup_of = |key: &str| model::find_by_name(world, key).and_then(|e| effective_setup(world, &e));
+    let hidden = if def.suppressed {
+        Some("the pattern folder is suppressed")
+    } else if model::find_by_name(world, member).is_some_and(|e| is_suppressed(world, &e)) {
+        Some("the operation is suppressed")
+    } else if setup_of(member) != setup_of(&folder) {
+        Some("the operation is not in the setup of its pattern folder")
+    } else {
+        rows.iter().any(|(many, shown)| *many && !shown).then_some("the copies in a direction of its pattern folder are off")
+    };
+    if let Some(why) = hidden {
+        return Err(format!(
+            "{member}: {why}, so the program does not show the copies to review - bring them back and review then, or take the operation out of the folder"
+        ));
+    }
+    Ok(row(world, &folder, false).filter(|_| rows.iter().all(|(many, _)| *many)).into_iter().collect())
 }
 
 /// Whether a save states that this folder has no open question in a setup
