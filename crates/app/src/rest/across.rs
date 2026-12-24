@@ -24,6 +24,9 @@
 //!   the chain is the same-setup walk and no extra term is written, so
 //!   single-setup stamps and paths are bit-for-bit unchanged.
 
+#[path = "old_copy.rs"]
+mod old_copy;
+
 use super::ahead::{all_ahead, Ahead};
 use crate::stock_sim::carry::{self, Entry};
 use crate::geometry::Point3;
@@ -120,7 +123,22 @@ pub(super) fn chain_of(world: &World, name: &str, setup: Option<&str>, with_move
             Err(e) => return Err(format!("{REST_CARRY_REFUSAL}: {e}")),
         }
     }
-    let segments = segments.split_off(start);
+    let mut segments = segments.split_off(start);
+    // #8755: a setup that cuts nothing is in no segment. When the first one
+    // takes its stock from such a setup and holds an old copy of the block,
+    // the chain starts on the setup that the stock comes from.
+    if old_copy::is_old(world, segments[0].setup.as_deref()) {
+        while let Some(to) = segments[0].setup.clone().filter(|s| crate::setup_stock::uses_carried_stock(world, Some(s)))
+            && let Some(from) = crate::setup_stock::previous(world, &to)
+        {
+            match carry::entry(world, Some(&from), Some(&to)) {
+                Ok(Entry::Carry(t)) => segments[0].turn = Some(t),
+                Ok(Entry::Clip | Entry::NewBlock) => break,
+                Err(e) => return Err(format!("{REST_CARRY_REFUSAL}: {e}")),
+            }
+            segments.insert(0, Segment { setup: Some(from), turn: None, ops: Vec::new() });
+        }
+    }
     Ok(Chain { segments })
 }
 

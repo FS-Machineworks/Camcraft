@@ -8,6 +8,8 @@
 use super::super::{CreateOperation, CreateSetup, GenerateOperation, Height, HeightReference, History, OpParams, OpStatus, SrcRef, add_tool, box_stock, catalog_tool, model, new_world};
 use camcraft_app::commands::{ActivateSetup, AddTool, SetSetupProbeWorkOffset, SetSetupStockSource, SetSetupWorkOffset};
 use camcraft_app::posting::{self, builtin_post_text};
+use camcraft_app::drilling::{CycleChoice, Hole};
+use camcraft_app::geo2d::Point2;
 use camcraft_app::setup_stock::StockSource;
 use flecs_ecs::prelude::World;
 
@@ -49,13 +51,17 @@ fn expects(world: &World, h: &mut History) -> Result<f64, String> {
     posted(world)
 }
 
-fn posted(world: &World) -> Result<f64, String> {
+fn post_of(world: &World) -> Result<String, String> {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let file = std::env::temp_dir().join(format!("camcraft-8755-{}-{n}.nc", std::process::id()));
     let out = posting::post_script(world, &file, builtin_post_text("Fanuc").expect("fanuc")).map_err(|e| e.to_string());
     let _ = std::fs::remove_file(&file);
-    let text = out?.program;
+    out.map(|p| p.program)
+}
+
+fn posted(world: &World) -> Result<f64, String> {
+    let text = post_of(world)?;
     let z = text.split("#190=#102-").nth(1).expect("the probe corrects Z").lines().next().unwrap_or_default().trim();
     Ok(z.parse().unwrap_or_else(|e| panic!("{z}: {e}")))
 }
@@ -92,6 +98,46 @@ fn the_probe_reads_the_stock_through_a_setup_with_no_operation() {
     let OpParams::Probe { target, .. } = model::operation_of(&world, &e).expect("op").params else { panic!("a probe") };
     assert!((target[2] - 19.6).abs() < 1e-9, "the command: {target:?}");
     assert_eq!(expects(&world, &mut h), Ok(19.6));
+}
+
+/// An operation in the setup between makes the program carry the stock. The
+/// carry starts on the real block, not on the old copy of the setup between.
+#[test]
+fn the_probe_reads_the_stock_through_a_setup_with_an_operation() {
+    let mut bad = Vec::new();
+    for (drill, dz) in [(false, 19.6), (false, 10.0), (false, 40.0), (true, 19.6), (true, 10.0)] {
+        let (world, mut h) = two(None, StockSource::FromPrevious);
+        if drill {
+            h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup2"), false).expect("off"));
+            add_tool(&world, &mut h, "DR-0400");
+            h.execute(&world, CreateOperation::new(&world, "Drill2", "DR-0400", SrcRef::Stock, one_hole()).expect("drill"));
+        }
+        h.execute(&world, CreateSetup::new(&world, None, Some("Setup2")).expect("Setup3"));
+        h.execute(&world, SetSetupStockSource::new(&world, "Setup3", StockSource::FromPrevious).expect("the stock source"));
+        h.execute(&world, SetSetupWorkOffset::new(&world, "Setup3", Some(2)).expect("G56"));
+        h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup3"), true).expect("the probe"));
+        stock_of_setup1(&world, &mut h, dz);
+        let probe = if drill { "ProbeWCS1" } else { "ProbeWCS2" };
+        for name in [if drill { "Drill2" } else { "ProbeWCS1" }, probe] {
+            h.execute(&world, GenerateOperation::new(&world, name).expect("generates"));
+        }
+        let got = post_of(&world).map(|text| text.rsplit("#190=#102-").next().map(|z| z.lines().next().unwrap_or_default().trim().to_owned()));
+        if !matches!(&got, Ok(Some(z)) if z.parse() == Ok(dz)) {
+            bad.push(format!("drill={drill} stock of {dz}: {got:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Beside the centre, so the touch is on uncut stock.
+fn one_hole() -> OpParams {
+    let hole = Hole { xy: Point2::new(-15.0, 0.0), radius: 2.0, entry_z: 10.0, floor_z: 8.0, through: false, stepped: false };
+    OpParams::Drill {
+        break_through: None, break_through_from: Default::default(), clearance_z: Height::of(HeightReference::TopOfStock, 10.0),
+        retract_z: Some(Height::of(HeightReference::TopOfStock, 4.0)), top_z: Height::of(HeightReference::TopOfStock, 0.0), bottom_z: None,
+        cycle: CycleChoice::Peck, peck: 2.0, dwell: 0.0, feed: 180.0, plunge_feed: 180.0, holes: vec![hole], cross: Vec::new(),
+        picks: Default::default(), deep_peck: None,
+    }
 }
 
 /// What the cuts of Setup1 leave is still the target, and a stock that cannot
