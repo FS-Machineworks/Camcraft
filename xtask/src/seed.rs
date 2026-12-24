@@ -110,11 +110,39 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// True when `dest` holds a unit of a local package other than `xtask`: this worktree has built local
+/// crates, and the seed must not replace the units they were built against (#7762, review finding).
+/// The same unit hash does not mean the same content: a crate that includes a file from `OUT_DIR` names
+/// its worktree in the crate metadata, so two checkouts hold the same hash with different content. A
+/// replaced unit over a `Fresh` fingerprint fails the next crate above it with E0460. `xtask` is exempt:
+/// the gate builds `xtask` before it seeds, so every worktree holds its units. All three parts are read:
+/// the nested layout keeps the build outputs in `build/`, the legacy layout in `deps/` and `.fingerprint/`.
+fn has_built_local_crates(dest: &Path, local: &[String]) -> bool {
+    let others: Vec<String> = local
+        .iter()
+        .filter(|name| name.as_str() != "xtask")
+        .cloned()
+        .collect();
+    if others.is_empty() {
+        return false;
+    }
+    PARTS.iter().any(|&part| {
+        let Ok(list) = fs::read_dir(dest.join(part)) else { return false };
+        list.filter_map(Result::ok).any(|item| {
+            let name = item.file_name().to_string_lossy().into_owned();
+            !name.starts_with(".seed-") && is_local(&name, &others)
+        })
+    })
+}
+
 /// Copies the units of the checkout in `sources` with the most units into `dest_root/target/debug`. `Ok(None)` when the worktree was seeded before; `Ok(Some(note))` says what was seeded or why not.
 pub fn seed(dest_root: &Path, sources: &[PathBuf], local: &[String]) -> Result<Option<String>, String> {
     let dest = dest_root.join("target").join("debug");
     if dest.join(MARKER).exists() {
         return Ok(None);
+    }
+    if has_built_local_crates(&dest, local) {
+        return Ok(Some("target seed: this worktree has built local crates; not seeded".into()));
     }
     let me = fs::canonicalize(dest_root).unwrap_or_else(|_| dest_root.to_path_buf());
     let mut found: Vec<(usize, &PathBuf)> = sources
@@ -193,8 +221,10 @@ fn copy_unit(from: &Path, to: &Path, name: &str) -> Result<(), String> {
     let tmp = to.join(format!(".seed-{name}"));
     remove(&tmp);
     copy_tree(from, &tmp)?;
-    // A unit that is here already (`cargo xtask` built its own dependencies just now) has the same hash,
-    // so the same inputs; it is replaced, else its newer time makes each copied unit above it dirty.
+    // A unit that is here already (`cargo xtask` built its own dependencies just now) has the same hash;
+    // it is replaced, else its newer time makes each copied unit above it dirty. The same hash does not
+    // mean the same content (#7762, review finding): the replacement is safe only under the guard in
+    // `seed`, which never seeds a worktree that has built local crates.
     remove(&to.join(name));
     fs::rename(&tmp, to.join(name)).map_err(|e| format!("rename {}: {e}", tmp.display()))
 }
@@ -215,8 +245,12 @@ fn is_unit_hash(name: &str) -> bool {
 }
 
 /// Copies each unit hash of the package directory `from` into `to/<name>` on its own (#7762). A hash
-/// only the target holds is a unit of this worktree: it is never removed. A hash both sides hold has
-/// the same inputs, so the source copy replaces it and the times of the copied units stay consistent.
+/// only the target holds is a unit of this worktree: it is never removed. A hash both sides hold is
+/// replaced by the source copy, so the times of the copied units stay consistent. The same hash does
+/// not mean the same content (#7762, review finding): a crate that includes a file from `OUT_DIR`
+/// names its worktree in the crate metadata. The replacement is safe only under the guard in `seed`:
+/// a worktree that has built local crates is never seeded, so no local crate of the target was built
+/// against a unit the seed replaces.
 fn copy_package_units(from: &Path, to: &Path, name: &str) -> Result<(), String> {
     let dest_pkg = to.join(name);
     let hashes = fs::read_dir(from)
