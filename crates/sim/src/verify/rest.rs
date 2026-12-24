@@ -225,7 +225,7 @@ impl<'c, 'a> Rest<'c, 'a> {
             if let Some(k) = slab { self.slab_cache.borrow_mut().entry(k).or_insert_with(|| s.clone()); }
             Some(s)
         });
-        self.island_cache.insert(key, fresh.clone());
+        self.island_cache.insert(key, fresh.clone(), slab.is_some());
         if fresh.is_none() { self.note_failed(at, z); }
         fresh
     }
