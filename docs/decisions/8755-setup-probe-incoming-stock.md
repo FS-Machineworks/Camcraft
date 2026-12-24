@@ -6,14 +6,19 @@ It read the own block of the setup. A setup that takes what the one before it
 leaves can hold an old copy of that block. When the setup before it cut
 nothing, the program ahead shows no carried stock, and the old copy was the
 target. The post then corrected the work offset to the old height, with no
-message. Where cuts lie ahead, the target is what they leave, as before.
+message. Where cuts lie ahead, the target is what they leave, as
+before. Where none do, it is read from the facets, which are exact in a leaned
+setup; a grid is off by up to a part of its cell there.
 
 **The chain of the rest** (`rest/across.rs`) had the same fault with one more
 setup between: it is built from operations, so it started on the old copy of the
 first setup that has one. When that setup takes its stock from a setup before it
 and its own block is not that stock now, the chain goes on back to the setup
-that the stock comes from. A copy that is still right changes no chain. So the
-stamps and paths of such documents do not change. The blocks are compared by
+that the stock comes from. A copy that is still right changes no chain. A
+setup that leans (not by a quarter turn) has an upright box as its own block,
+and that is not the leaned block it takes. So its chain goes back also when no
+stock changed, and its operations read Stale one time. For the others, the
+stamps and paths do not change. The blocks are compared by
 their corners or centres in any order (`rest/old_copy.rs`): a block that is
 turned over has the same corners in a different order.
 

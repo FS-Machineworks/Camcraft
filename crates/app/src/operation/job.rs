@@ -600,7 +600,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     if is_setup_probe
         && let OpParams::Probe { target, .. } = &mut params
     {
-        if let Some(incoming) = &carried.incoming {
+        if let Some(incoming) = carried.incoming.as_ref().filter(|_| carried.distrust_prior || crate::rest::cuts_ahead(world, op_name, setup)) {
             if carried.distrust_prior {
                 return Err(GenError::Invalid(format!(
                     "{op_name}: setup-managed 'Probe work offset' cannot use declared stock beyond carried stock from '{}'",

@@ -5,6 +5,7 @@
 use flecs_ecs::prelude::{Entity, World};
 
 use crate::geometry::{Point3, transform_point};
+use crate::schema::Location;
 use crate::setup_stock;
 use crate::stock::StockShape;
 
@@ -27,6 +28,28 @@ fn key_points(world: &World, stock: &Entity) -> Option<(Vec<Point3>, f64)> {
     })
 }
 
+/// Whether both stocks are the same mesh in the same place, read from the
+/// cached digest: a status query asks each frame, and copies no mesh here.
+fn same_model(world: &World, setup: Option<&str>, from: &str, turn: Location) -> bool {
+    let read = |s: Option<&str>| {
+        let e = crate::setup::stock_entity(world, s)?;
+        let mesh = matches!(crate::model::stock_def_of(world, &e)?, StockShape::FromModel { .. });
+        Some((crate::model::geometry_signature(world, &e).filter(|_| mesh)?, crate::model::transform_of(world, &e).unwrap_or_default()))
+    };
+    let (Some((own, at)), Some((real, stands))) = (read(setup), read(Some(from))) else { return false };
+    // Four points, each a metre apart, fix a placement.
+    let probes = [(0.0, 0.0, 0.0), (1e3, 0.0, 0.0), (0.0, 1e3, 0.0), (0.0, 0.0, 1e3)].map(|(x, y, z)| Point3::new(x, y, z));
+    own == real
+        && probes.into_iter().all(|p| {
+            let there = transform_point(transform_point(p, stands.pos, stands.rot), turn.pos, turn.rot);
+            near(&transform_point(p, at.pos, at.rot), &there)
+        })
+}
+
+fn near(a: &Point3, b: &Point3) -> bool {
+    (a.x - b.x).hypot(a.y - b.y).hypot(a.z - b.z) <= SAME
+}
+
 /// Whether `setup` takes its stock from the setup before it, and its own block
 /// is not that stock now (#8755). A copy that is still right changes no chain,
 /// so no stamp and no path of such a document changes.
@@ -36,13 +59,19 @@ pub(super) fn is_old(world: &World, setup: Option<&str>) -> bool {
     }
     // A refused carry gives no stock here, and has its own refusal.
     let Some((from, _, turn)) = setup_stock::carried_origin_stock(world, setup) else { return false };
+    if same_model(world, setup, &from, turn) {
+        return false;
+    }
     let block = |setup: Option<&str>| crate::setup::stock_entity(world, setup).and_then(|e| key_points(world, &e));
     let Some((mut real, round)) = block(Some(&from)) else { return false };
     real.iter_mut().for_each(|p| *p = transform_point(*p, turn.pos, turn.rot));
     let Some((own, own_round)) = block(setup) else { return true };
-    let near = |a: &Point3, b: &Point3| (a.x - b.x).hypot(a.y - b.y).hypot(a.z - b.z) <= SAME;
     let ordered = own.len() == real.len() && own.iter().zip(&real).all(|(a, b)| near(a, b));
     // A turned block has its corners in another order. A model keeps its order.
     let all_in = |a: &[Point3], b: &[Point3]| a.len() <= 8 && a.iter().all(|p| b.iter().any(|q| near(p, q)));
     (round - own_round).abs() > SAME || !(ordered || all_in(&own, &real) && all_in(&real, &own))
 }
+
+#[cfg(test)]
+#[path = "old_copy_tests.rs"]
+mod tests;

@@ -16,6 +16,8 @@
 //!   block) - its rest starts from its own block, the side that never
 //!   assumes material gone. Extending the chain into a new blank would
 //!   read cuts that blank never had: gouge-class.
+//!   One exception until #8770: a setup that holds an old copy of the block
+//!   that it takes. The chain starts on the real block, the sim on the copy.
 //! - **A refused carry refuses the rest.** If the body cannot be carried
 //!   into the consumer's setup (a turn the lattice cannot hold, a lathe),
 //!   the stock that setup starts from is unknown: the rest reading is
@@ -346,6 +348,14 @@ pub fn entered_body(
     let min_r = chain.ops().filter(|a| a.cut && a.radius > 0.0).map(|a| a.radius).fold(tool_r, f64::min);
     let origin = chain.origin().unwrap_or_default().to_owned();
     carried_body(world, &chain, min_r, false).map(|b| Some((origin, b)))
+}
+
+/// #8755: does an operation of the chain ahead of `name` cut? When none does,
+/// the stock is the block itself, and its facets are exact where a grid is not.
+/// A refused carry reads `true`, so the caller meets the refusal.
+#[must_use]
+pub fn cuts_ahead(world: &World, name: &str, setup: Option<&str>) -> bool {
+    chain_of(world, name, setup, false).map_or(true, |c| c.ops().any(|a| a.cut))
 }
 
 /// #6387: does the chain ahead of `name` cross a carried boundary, or does
