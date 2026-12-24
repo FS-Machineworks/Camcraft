@@ -13,7 +13,7 @@ use crate::tools::catalog;
 
 const IDENTITY_Q: [f64; 4] = [0.0, 0.0, 0.0, 1.0];
 
-fn seeded_session() -> Session {
+pub(super) fn seeded_session() -> Session {
     let mut s = Session::new();
     let mesh = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 30.0, 12.0));
     s.execute(ImportModel::from_mesh("part", mesh));
@@ -23,7 +23,7 @@ fn seeded_session() -> Session {
     s
 }
 
-fn save_text(s: &Session, tag: &str) -> String {
+pub(super) fn save_text(s: &Session, tag: &str) -> String {
     let path = std::env::temp_dir().join(format!("camcraft-6898-{tag}-{}.camproj", std::process::id()));
     let _ = std::fs::remove_file(&path);
     crate::project::save(s.world(), &path).expect("save");
@@ -32,11 +32,11 @@ fn save_text(s: &Session, tag: &str) -> String {
     text
 }
 
-fn sample_holding() -> Holding {
+pub(super) fn sample_holding() -> Holding {
     Holding { h_register: 1, stick_out: 25.0, collet_od: 16.0 }
 }
 
-fn sample_station(tool: &str) -> TableStation {
+pub(super) fn sample_station(tool: &str) -> TableStation {
     TableStation {
         tool: tool.into(),
         work_offset: 2,
@@ -45,7 +45,7 @@ fn sample_station(tool: &str) -> TableStation {
     }
 }
 
-fn sample_sheet_job() -> SheetJob {
+pub(super) fn sample_sheet_job() -> SheetJob {
     SheetJob {
         length: 600.0,
         width: 400.0,
@@ -57,20 +57,20 @@ fn sample_sheet_job() -> SheetJob {
     }
 }
 
-fn all_24_samples() -> Vec<Request> {
+pub(super) fn all_24_samples() -> Vec<Request> {
     vec![
-        Request::Undo,
-        Request::Redo,
+        Request::Undo {},
+        Request::Redo {},
         Request::SetUnits { unit: LengthUnit::Inches },
         Request::SetStockBox { dx: 50.0, dy: 40.0, dz: 15.0, pos: [20.0, 15.0, 0.0], rot: IDENTITY_Q },
         Request::SetStockCylinder { diameter: 30.0, height: 20.0, pos: [0.0, 0.0, 0.0], rot: IDENTITY_Q },
-        Request::SetStockFromModel { source: "part".into(), pos: [0.0, 0.0, 0.0], rot: IDENTITY_Q },
+        Request::SetStockFromModel { source: "part".into() },
         Request::SetRawStockOnly { raw_only: true },
-        Request::SetStockMaterial { material: Some("aluminum".into()) },
+        Request::SetStockMaterial { material: Some("aluminium_6061".into()) },
         Request::SetWcs { pos: [0.0, 0.0, 15.0], rot: IDENTITY_Q },
         Request::SetWcsFlip { flip: [false, true, false] },
-        Request::ClearMachine,
-        Request::LoadBuiltinMachine { name: "haas-vf2".into() },
+        Request::ClearMachine {},
+        Request::LoadBuiltinMachine { name: "Haas VF-2".into() },
         Request::SetToolNumber { name: "EM-1000-4FL".into(), number: Some(7) },
         Request::DeleteTool { name: "EM-1000-4FL".into() },
         Request::DuplicateTool { name: "EM-1000-4FL".into() },
@@ -107,8 +107,8 @@ fn request_log_round_trips_json_and_replays_to_identical_document() {
         Request::SetToolNumber { name: "EM-1000-4FL".into(), number: Some(7) },
         Request::DuplicateModel { source: "part".into(), new_name: Some("part_copy".into()) },
         Request::DeleteEntity { name: "part_copy".into() },
-        Request::Undo,
-        Request::Redo,
+        Request::Undo {},
+        Request::Redo {},
         Request::RenameTool { from: "EM-1000-4FL".into(), to: "T7-EndMill".into() },
     ];
 
@@ -241,7 +241,7 @@ fn probe_1_and_2_unknown_or_missing_max_rpm_does_not_clear_limit() {
 #[test]
 fn probe_3_refused_undo_returns_err_and_keeps_stack_and_revision() {
     let mut empty = Session::new();
-    assert_eq!(empty.apply(&Request::Undo), Ok(false));
+    assert_eq!(empty.apply(&Request::Undo {}), Ok(false));
 
     let mut s = seeded_session();
     let op_e = crate::model::spawn(s.world(), "LegacyFace");
@@ -274,7 +274,7 @@ fn probe_3_refused_undo_returns_err_and_keeps_stack_and_revision() {
     });
     assert_eq!(s.apply(&Request::DeleteEntity { name: "LegacyFace".into() }), Ok(true));
     let rev = s.revision();
-    let err = s.apply(&Request::Undo).expect_err("refused undo must return Err");
+    let err = s.apply(&Request::Undo {}).expect_err("refused undo must return Err");
     assert!(err.contains("Top Z"), "{err}");
     assert_eq!(s.revision(), rev);
     assert!(crate::model::find_by_name(s.world(), "LegacyFace").is_none());

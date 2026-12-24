@@ -200,9 +200,14 @@ impl Session {
     }
 
     /// Replay a recorded sequence of [`crate::request::Request`] values in order,
-    /// stopping at the first refusal (#6898).
-    pub fn replay(&mut self, requests: &[crate::request::Request]) -> Result<Vec<bool>, String> {
-        requests.iter().map(|r| self.apply(r)).collect()
+    /// stopping at the first refusal (#6898). The requests before the refused
+    /// one stay applied: the error says which one refused, and the document is
+    /// then only a part of the log.
+    pub fn replay(&mut self, requests: &[crate::request::Request]) -> Result<Vec<bool>, crate::request::ReplayRefusal> {
+        let run = |(index, r): (usize, &crate::request::Request)| {
+            self.apply(r).map_err(|reason| crate::request::ReplayRefusal { index, request: r.name(), reason })
+        };
+        requests.iter().enumerate().map(run).collect()
     }
 
     /// Record the disk stamp of the file after a save. Not a content

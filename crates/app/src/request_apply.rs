@@ -29,8 +29,8 @@ fn loc(pos: [f64; 3], rot: [f64; 4]) -> Location {
 pub(crate) fn apply(session: &mut Session, request: &Request) -> Result<bool, String> {
     let err = |e: CommandError| e.to_string();
     match request {
-        Request::Undo => session.try_undo().map_err(str::to_owned),
-        Request::Redo => Ok(session.redo()),
+        Request::Undo {} => session.try_undo().map_err(str::to_owned),
+        Request::Redo {} => Ok(session.redo()),
         Request::SetUnits { unit } => {
             let cmd = SetUnits::new(session.world(), (*unit).into()).map_err(err)?;
             session.execute(cmd);
@@ -46,8 +46,9 @@ pub(crate) fn apply(session: &mut Session, request: &Request) -> Result<bool, St
             session.execute(cmd);
             Ok(true)
         }
-        Request::SetStockFromModel { source, pos, rot } => {
-            let cmd = SetStock::new(session.world(), StockShape::FromModel { source: source.clone() }, loc(*pos, *rot)).map_err(err)?;
+        Request::SetStockFromModel { source } => {
+            // `SetStock` reads the default location as "on the model".
+            let cmd = SetStock::new(session.world(), StockShape::FromModel { source: source.clone() }, Location::default()).map_err(err)?;
             session.execute(cmd);
             Ok(true)
         }
@@ -75,7 +76,7 @@ pub(crate) fn apply(session: &mut Session, request: &Request) -> Result<bool, St
             session.execute(cmd);
             Ok(true)
         }
-        Request::ClearMachine => {
+        Request::ClearMachine {} => {
             let cmd = LoadMachine::new(session.world(), String::new(), None).map_err(err)?;
             session.execute(cmd);
             Ok(true)

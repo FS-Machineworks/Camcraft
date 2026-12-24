@@ -47,6 +47,8 @@ pub struct DeleteEntity {
     sketch: Option<crate::schema::Sketch>,
     /// #2015: a stock's workpiece material, restored with it.
     stock_material: Option<crate::tools::WorkMaterial>,
+    /// An untouched datum copy must not turn into declared stock on undo.
+    stock_copied: bool,
     wcs: bool,
     /// #1720: a deleted WCS's flipped axes come back with its undo.
     wcs_flip: [bool; 3],
@@ -80,6 +82,9 @@ pub struct DeleteEntity {
     /// #4480: the failure record of an operation, restored with it, so an
     /// undo of the delete never makes a refused old cache current.
     failure: Option<crate::operation::GenFailure>,
+    /// #7729: the imported probe measurements come back with their operation,
+    /// as they do in `DeleteOperation`.
+    probe_results: Option<crate::operation::ProbeResults>,
     /// #819: a plate deleted from the tree lets go of its riders, the
     /// way `DeleteFixture` does.
     riders: crate::plate::mount::Unmounts,
@@ -120,6 +125,7 @@ impl DeleteEntity {
             stock: model::stock_def_of(world, &entity),
             sketch: crate::sketch::sketch_of(world, &entity),
             stock_material: crate::stock_material::of_entity(world, &entity),
+            stock_copied: entity.entity_view(world).has(crate::schema::CopiedStock),
             wcs: model::is_wcs(world, &entity),
             wcs_flip: crate::setup_wcs_flip::of_entity(world, &entity),
             tool: ToolRecords::for_delete(world, &entity, name)?,
@@ -134,6 +140,7 @@ impl DeleteEntity {
             shared_geometry: crate::shared_geometry::definition_of(world, &entity),
             path: model::toolpath_of(world, &entity),
             failure: crate::operation::failure_of(world, &entity),
+            probe_results: crate::operation::probe_results_of(world, &entity),
             fixture: crate::fixture::def_of(world, &entity),
             riders: crate::plate::mount::Unmounts::of(world, name),
             marks: super::stock_source_only::MarkDrops::of(world, name),
@@ -192,6 +199,9 @@ impl Command for DeleteEntity {
                 .entity_view(world)
                 .set(StockDef { shape: shape.clone() });
             crate::stock_material::land_entity(world, &entity, self.stock_material);
+            if self.stock_copied {
+                entity.entity_view(world).add(crate::schema::CopiedStock);
+            }
         }
         if self.wcs {
             entity.entity_view(world).add(Wcs);
@@ -226,6 +236,9 @@ impl Command for DeleteEntity {
         }
         if let Some(failure) = &self.failure {
             entity.entity_view(world).set(failure.clone());
+        }
+        if let Some(results) = &self.probe_results {
+            entity.entity_view(world).set(results.clone());
         }
         if let Some(fixture) = &self.fixture {
             entity.entity_view(world).set(fixture.clone());
