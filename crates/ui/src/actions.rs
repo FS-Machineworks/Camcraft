@@ -311,12 +311,6 @@ pub(crate) fn view_iso(state: &mut State) {
     state.cam = state.cam.oriented(crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH);
 }
 
-/// View: the home view (#7556) - isometric, then fit the whole document.
-pub(crate) fn view_home(state: &mut State) {
-    view_iso(state);
-    frame_all(state);
-}
-
 /// View: flip perspective and orthographic (parallel) projection
 /// (#434) - a direct field flip on the camera like every other view
 /// toggle (ephemeral, never a command, never saved); `target`, `dist`

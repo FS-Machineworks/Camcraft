@@ -18,7 +18,6 @@ pub(crate) use super::viewport_bar::Nav;
 pub(crate) use super::viewport_bar::pick_through_label;
 use super::viewport_bar;
 use super::viewport_toolbar;
-use crate::actions;
 use crate::state::State;
 use crate::viewport::Camera;
 use solidcraft_ui_kit::view_compass::{self, Compass, Drag, ViewAction, ViewAxes};
@@ -158,7 +157,7 @@ pub(crate) fn click(state: &mut State, h: &Hud, p: egui::Pos2) -> bool {
 
 /// What the compass chose, run as the toolbar's own command: a tip looks along its axis
 /// (a second click on the view that is already there turns to the opposite side, as the
-/// tip's hover text says), Home goes to the home view (#7556), the turn-around button
+/// tip's hover text says), Home reframes the document in the isometric view, the turn-around button
 /// turns the view half a turn.
 pub(crate) fn apply(state: &mut State, action: ViewAction) {
     match action {
@@ -170,7 +169,7 @@ pub(crate) fn apply(state: &mut State, action: ViewAction) {
                 viewport_toolbar::press(state, kind);
             }
         }
-        ViewAction::Home => actions::view_home(state),
+        ViewAction::Home => viewport_toolbar::press(state, Nav::Frame),
         ViewAction::TurnAround => turn_around(state),
     }
 }

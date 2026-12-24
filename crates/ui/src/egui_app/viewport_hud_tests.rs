@@ -153,7 +153,7 @@ fn the_isometric_angle_is_the_true_one() {
 fn home_goes_to_the_isometric_view_and_fits() {
     let mut s = State::new();
     s.cam = crate::viewport::Camera { yaw: 2.0, pitch: -0.4, dist: 999.0, ..crate::viewport::Camera::default() };
-    crate::actions::view_home(&mut s);
+    apply(&mut s, ViewAction::Home);
     s.drain_actions();
     assert_eq!((s.cam.yaw, s.cam.pitch), (ISO_YAW, ISO_PITCH));
     assert!(s.cam.dist < 999.0, "and the fit ran");

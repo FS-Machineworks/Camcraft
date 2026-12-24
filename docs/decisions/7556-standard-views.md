@@ -1,4 +1,4 @@
-## #7556 - Home goes home, a true isometric angle, and the turn-around button
+## #7556 - A true isometric angle, and the turn-around button
 
 **Decided:**
 
@@ -8,8 +8,9 @@
    change land on the same angle as Isometric. If only `view_iso` moved, they would disagree.
    *Dropped:* changing only `view_iso`. Left as they were: the tool preview (`tool_model_view`,
    its own small view) and the seeded camera of the headless proof.
-2. **Home is `actions::view_home`: isometric, then fit.** The compass Home called Fit, which kept
-   the direction of the view. The Fit key and button stay `frame_all`.
+2. **Home stays the Fit command.** The issue says that Home keeps the direction of the view. It
+   does not: Fit frames the document from the house angle (`Camera::frame`), so Home goes to the
+   isometric view already, and to the true angle with this change. A test pins it.
 3. **The turn-around button shows** (label "Turn around", the kit's own wording) and turns the
    view half a turn about the up axis, at the same height and distance. Two clicks are no change.
    It is camera state, as every other view move: no command, no undo.
