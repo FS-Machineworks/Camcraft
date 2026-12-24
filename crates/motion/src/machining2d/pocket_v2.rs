@@ -5,16 +5,15 @@
 //! design record `docs/decisions/7786-v2-pocket.md`; offset rings after
 //! Held, On the Computational Geometry of Pocket Machining (1991).
 
-use camcraft_pathkernel::entry::{ArcChoice, Area, Entry, EntryChoice, EntryKind, EntryStage, Exit, Heights, MaterialChoice, Proof};
-use camcraft_pathkernel::finish::{FinishLap, LeadIn, LeadKind};
+use camcraft_pathkernel::entry::{ArcChoice, Area, EntryChoice, EntryKind, EntryStage, Heights, MaterialChoice};
+use camcraft_pathkernel::finish::{LeadIn, LeadKind};
 use camcraft_pathkernel::fit::FIT_TOL;
 use camcraft_pathkernel::guide::{Curve, Family};
 use camcraft_pathkernel::link::{Hop, Level, LinkPolicy, LinkProof, LinkStage, LinkTally};
-use camcraft_pathkernel::load::StockRead;
-use camcraft_pathkernel::plan::{Cut, FinishRun, FinishStep, Plan, Step};
+use camcraft_pathkernel::plan::{Cut, Plan, Step};
 use camcraft_pathkernel::recipe_pocket::{Fill, PocketKind, PocketPlan, PocketRecipe, pocket_recipe};
-use camcraft_pathkernel::recipe_spiral::{LapArcs, SpiralLeads};
-use camcraft_pathkernel::{Bounds, KernelRegion, Loop, MaterialSide, PlanePoint, PlannerEngine, ToolShape, Verdict, WorkPlane, region};
+use camcraft_pathkernel::recipe_spiral::SpiralLeads;
+use camcraft_pathkernel::{Bounds, KernelRegion, Loop, MaterialSide, PlannerEngine, ToolShape, Verdict, WorkPlane, region};
 
 use super::arcs::ARC_FIT_TOL;
 use super::corner_relief::CornerRelief;
@@ -23,7 +22,8 @@ use super::face::GenError;
 use super::kernel_region::selection_of_area;
 use super::pocket::PocketParams;
 use super::pocket_strategy::PocketStrategy;
-use super::v2_links::supported_links;
+use super::v2_links::supported_approach;
+use super::v2_shared::{Solid, exit_at, finish_steps, flat, named, refused};
 use crate::cl::Toolpath;
 use crate::entry::Entry3D;
 use crate::geo2d::{Point2, Region};
@@ -37,29 +37,6 @@ pub const V2_FINISH_ALLOWANCE: f64 = 0.2;
 const PLAN_TOLERANCE: f64 = 0.001;
 /// The height (mm) above Top of Part where the helix starts.
 const HELIX_AIR: f64 = 0.5;
-
-fn refuse(what: &str) -> GenError {
-    GenError::Invalid(format!("{V2_POCKET} {what} (turn DEBUGGING V2 PATHS off for the old planner)"))
-}
-
-fn geometry<T, E: std::fmt::Display>(r: Result<T, E>) -> Result<T, GenError> {
-    r.map_err(|e| refuse(&format!("is refused: {e}")))
-}
-
-/// The material before each level is solid: the planner credits no cut of
-/// an earlier operation, so it never reads a load low.
-struct Solid;
-
-impl StockRead for Solid {
-    fn material_at(&self, _: Point2) -> Option<bool> {
-        Some(true)
-    }
-
-    /// Solid everywhere: no boundary loop, the cell centres read it (#4555).
-    fn boundary(&self) -> Vec<&Loop> {
-        Vec::new()
-    }
-}
 
 /// Refuses each parameter that the V2 path planner does not honour. Each
 /// field is named, so a new field does not compile until its author decides.
@@ -76,7 +53,7 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
         plunge_feed: _,
         climb,
         strategy: _,
-        // The hop plane between passes: V2 makes no hop.
+        // The hop plane of the retract link (`links::relink`).
         retract_z: _,
         entry,
         helix_radius: _,
@@ -103,7 +80,8 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
     if links.helix_pitch != 0.0 {
         return Err(refuse("does not plan a helix pitch yet: set it to 0 and use the ramp angle"));
     }
-    supported_links(links).map_err(refuse)
+    supported_approach(links).map_err(refuse)?;
+    links::supported(links).map_err(refuse)
 }
 
 /// True when no setting of `p` alone is refused: the checks of [`supported`]
@@ -111,6 +89,14 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
 #[must_use]
 pub fn pocket_v2_settings(p: &PocketParams, corner_relief: &CornerRelief) -> bool {
     !matches!(p.strategy, PocketStrategy::Zigzag | PocketStrategy::Adaptive) && supported(p, corner_relief).is_ok()
+}
+
+fn refuse(what: &str) -> GenError {
+    refused(V2_POCKET, what)
+}
+
+fn geometry<T, E: std::fmt::Display>(r: Result<T, E>) -> Result<T, GenError> {
+    named(V2_POCKET, r)
 }
 
 /// The rings recipe of the strategy, or the refusal of the rows.
@@ -141,19 +127,6 @@ fn done(v: Verdict<PocketPlan>) -> Result<(PocketPlan, Vec<String>), GenError> {
     }
 }
 
-fn flat(pts: &[Point2]) -> Result<Vec<PlanePoint>, GenError> {
-    pts.iter().map(|q| geometry(PlanePoint::flat(*q))).collect()
-}
-
-fn finish_step(lap: &FinishLap, arcs: &LapArcs) -> Result<FinishStep, GenError> {
-    let out = lap.lead_out().iter().map(|(q, z)| geometry(PlanePoint::new(*q, *z))).collect::<Result<Vec<_>, _>>()?;
-    geometry(FinishStep::new(
-        geometry(FinishRun::new(flat(lap.lead_in())?, arcs.lead_in.clone()))?,
-        geometry(FinishRun::new(flat(lap.lap())?, arcs.lap.clone()))?,
-        geometry(FinishRun::new(out, arcs.lead_out.clone()))?,
-    ))
-}
-
 /// `pts` of a closed ring, started at the point nearest to `from`: the same
 /// cut, entered where the link to it is shortest.
 fn started_at(pts: &[Point2], from: Point2) -> Vec<Point2> {
@@ -169,7 +142,7 @@ fn steps(plan: &PocketPlan, clearing: &KernelRegion, heights: Heights, choice: &
     let (Fill::Rings(rings), Some(finish)) = (&plan.fill, &plan.finish) else {
         return Err(refuse("has no finish lap for this pocket"));
     };
-    let exit = || geometry(Exit::new(None, heights.retract(), heights.top()));
+    let exit = || geometry(exit_at(V2_POCKET, heights));
     // The cut that stands for the end of the entry: its flat circle, which
     // ends where the helix meets it.
     let Some(circle) = plan.entry.arcs().last() else {
@@ -184,7 +157,7 @@ fn steps(plan: &PocketPlan, clearing: &KernelRegion, heights: Heights, choice: &
         })
         .collect::<Vec<_>>();
     let closed = |pts: &[Point2], level: u32| -> Result<Cut, GenError> {
-        geometry(Cut::new(geometry(Curve::new(flat(pts)?, None, true, level, Family::Ring))?, None))
+        geometry(Cut::new(geometry(Curve::new(flat(V2_POCKET, pts)?, None, true, level, Family::Ring))?, None))
     };
     let mut cuts = vec![closed(&around, 0)?];
     for ring in rings.rings() {
@@ -209,17 +182,7 @@ fn steps(plan: &PocketPlan, clearing: &KernelRegion, heights: Heights, choice: &
     steps.push(Step::Exit(exit()?));
     let outlines = rings.rings().iter().filter(|r| r.level() == 0).map(|r| geometry(Loop::new(r.pts().to_vec()))).collect::<Result<Vec<_>, _>>()?;
     let cleared = geometry(Area::new(geometry(Region::new(outlines))?))?;
-    for (lap, arcs) in finish.laps.iter().zip(&plan.arcs) {
-        let Some(at) = lap.plunge() else {
-            return Err(refuse("cannot start a finish lap in the area that the rings cleared"));
-        };
-        let from = geometry(PlanePoint::new(at, heights.start()))?;
-        let to = geometry(PlanePoint::flat(at))?;
-        let entry = Entry::new(EntryKind::ClearedColumn, vec![from], vec![to], Proof::InColumn(cleared.clone()), choice, tool);
-        steps.push(Step::Entry(geometry(entry)?));
-        steps.push(Step::Finish(finish_step(lap, arcs)?));
-        steps.push(Step::Exit(exit()?));
-    }
+    finish_steps(V2_POCKET, &mut steps, finish, &plan.arcs, &cleared, heights, choice, tool)?;
     geometry(Plan::new(steps))
 }
 
@@ -282,10 +245,13 @@ pub fn pocket_v2(p: &PocketParams, walls: &Region, corner_relief: &CornerRelief)
     let plans: Vec<LevelPlan<'_>> = levels.iter().map(|(plan, plane)| LevelPlan { plan, plane: *plane }).collect();
     let emit_h = geometry(EmitHeights::new(p.clearance_z, p.top_z))?;
     let feeds = geometry(EmitFeeds::new(p.feed, p.plunge_feed, p.plunge_feed))?;
-    let mut path = geometry(emit_levels(&plans, emit_h, feeds))?.path;
+    let mut path = links::relink(geometry(emit_levels(&plans, emit_h, feeds))?.path, p)?;
     path.notes.extend(notes);
     Ok(path)
 }
+
+#[path = "pocket_v2_links.rs"]
+mod links;
 
 #[cfg(test)]
 #[path = "pocket_v2_tests.rs"]
