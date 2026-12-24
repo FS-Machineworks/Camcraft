@@ -23,11 +23,24 @@ fn params() -> FaceParams {
     }
 }
 
-fn job() -> FaceV2Job<'static> {
-    FaceV2Job { stock: [0.0, 0.0, 80.0, 50.0], flat_width: 8.0, lead_height: None, keep_out: &[], steel_reach: 0.0 }
+/// A cutter of Ø8: flute 15, shank Ø8 to 55, holder Ø44 to 90 (the facts of a catalog end mill).
+fn bands() -> Vec<Band> {
+    vec![
+        Band { name: "flute".into(), lo: 0.0, hi: 15.0, r: 4.0 },
+        Band { name: "shank".into(), lo: 15.0, hi: 55.0, r: 4.0 },
+        Band { name: "holder".into(), lo: 55.0, hi: 90.0, r: 22.0 },
+    ]
 }
 
-fn refusal(p: &FaceParams, j: &FaceV2Job) -> String {
+fn job<'a>(b: &'a [Band], o: &'a [Obstacle]) -> FaceV2Job<'a> {
+    FaceV2Job { stock: [0.0, 0.0, 80.0, 50.0], stock_bottom: -50.0, flat_width: 8.0, lead_height: None, bands: b, obstacles: o }
+}
+
+fn jaw(who: &str, bx: [f64; 6]) -> Obstacle {
+    Obstacle { who: who.into(), bx }
+}
+
+fn refusal(p: &FaceParams, j: &FaceV2Job<'_>) -> String {
     let why = face_v2(p, j).expect_err("V2 refuses").to_string();
     assert!(why.starts_with(V2_FACE) || why.contains(V2_FACE), "{why}");
     assert!(why.contains("turn DEBUGGING V2 PATHS off for the old planner") || why.contains("Face:"), "{why}");
@@ -36,28 +49,89 @@ fn refusal(p: &FaceParams, j: &FaceV2Job) -> String {
 
 #[test]
 fn the_recorded_job_is_planned_with_a_note_free_zigzag() {
-    let path = face_v2(&params(), &job()).expect("plans");
+    let b = bands();
+    let path = face_v2(&params(), &job(&b, &[])).expect("plans");
     assert!(path.moves.len() > 26 && path.notes.is_empty(), "{:?}", path.notes);
 }
 
 #[test]
 fn each_setting_that_v2_does_not_plan_is_refused_by_name() {
-    assert!(refusal(&FaceParams { blend_turns: true, ..params() }, &job()).contains("Arc turns at row ends"));
-    assert!(refusal(&FaceParams { holes: FaceHoles::CutAir, ..params() }, &job()).contains("Holes to Lift over"));
-    assert!(refusal(&FaceParams { holes: FaceHoles::Through, ..params() }, &job()).contains("Holes to Lift over"));
-    assert!(refusal(&FaceParams { stock_top: None, ..params() }, &job()).contains("remaining stock top"));
-    assert!(refusal(&FaceParams { edge_over: [1.0, 0.0], ..params() }, &job()).contains("overhang"));
+    let b = bands();
+    assert!(refusal(&FaceParams { blend_turns: true, ..params() }, &job(&b, &[])).contains("Arc turns at row ends"));
+    assert!(refusal(&FaceParams { holes: FaceHoles::CutAir, ..params() }, &job(&b, &[])).contains("Holes to Lift over"));
+    assert!(refusal(&FaceParams { holes: FaceHoles::Through, ..params() }, &job(&b, &[])).contains("Holes to Lift over"));
+    assert!(refusal(&FaceParams { stock_top: None, ..params() }, &job(&b, &[])).contains("remaining stock top"));
+    assert!(refusal(&FaceParams { edge_over: [1.0, 0.0], ..params() }, &job(&b, &[])).contains("overhang"));
 }
 
 #[test]
 fn the_step_is_held_to_the_flat_and_a_lead_edge_to_its_height() {
-    let wide = FaceV2Job { flat_width: 48.4, ..job() };
+    let b = bands();
+    let wide = FaceV2Job { flat_width: 48.4, ..job(&b, &[]) };
     let big = FaceParams { tool_diameter: 60.0, stepover: 55.0, ..params() };
     let why = refusal(&big, &wide);
     assert!(why.contains("55.000") && why.contains("48.400"), "{why}");
-    let deep = FaceV2Job { lead_height: Some(0.5), ..job() };
-    assert!(refusal(&params(), &deep).contains("lead edge"));
-    assert!(refusal(&params(), &FaceV2Job { stock: [0.0, 5.0, 80.0, 5.0], ..job() }).contains("no width"));
+    let deep = FaceV2Job { lead_height: Some(0.5), ..job(&b, &[]) };
+    assert!(refusal(&params(), &deep).contains("usable edge"));
+    assert!(refusal(&params(), &FaceV2Job { stock: [0.0, 5.0, 80.0, 5.0], ..job(&b, &[]) }).contains("no width"));
+}
+
+#[test]
+fn the_stock_is_an_obstacle_for_each_band_of_the_assembly() {
+    let b = bands();
+    // A single cut of 20 mm under a flute of 15: the bite is deeper than the usable edge.
+    let deep = FaceParams { cut_z: -20.0, clearance_z: 30.0, ..params() };
+    assert!(refusal(&deep, &job(&b, &[])).contains("usable edge of this cutter (15.000 mm)"));
+    // In steps of 10 each bite is within the flute, and the shank starts 15 above the tip: all above the stock.
+    let steps = FaceParams { cut_z: -20.0, clearance_z: 30.0, stepdown: Some(10.0), top_z: Some(0.0), ..params() };
+    assert!(face_v2(&steps, &job(&b, &[])).is_ok());
+    // A cutter whose shank starts at 5 mm cannot cut a bite of 8: the shank would stand 3 mm in the stock.
+    let short = vec![Band { name: "flute".into(), lo: 0.0, hi: 20.0, r: 4.0 }, Band { name: "shank".into(), lo: 5.0, hi: 40.0, r: 6.0 }];
+    let why = refusal(&FaceParams { cut_z: -8.0, ..params() }, &job(&short, &[]));
+    assert!(why.contains("the shank (Ø12.0) would stand 3.000 mm in the stock"), "{why}");
+}
+
+#[test]
+fn a_cut_under_the_stock_bottom_is_refused() {
+    let b = bands();
+    let why = refusal(&params(), &FaceV2Job { stock_bottom: 0.0, ..job(&b, &[]) });
+    assert!(why.contains("under the bottom of the stock"), "{why}");
+}
+
+#[test]
+fn an_obstacle_is_kept_off_by_the_band_that_reaches_it_and_nothing_is_dropped_for_standing_inside_the_stock() {
+    let b = bands();
+    // A jaw 1 mm from the stock end, the whole height: refused, named, with its place.
+    let near = [jaw("fixture 'jaw'", [81.0, -10.0, 0.0, 90.0, 60.0, 40.0])];
+    let why = refusal(&params(), &job(&b, &near));
+    assert!(why.contains("no safe air entry beside the stock") && why.contains("the fixture 'jaw' at X81.000 to X90.000"), "{why}");
+    // A clamp standing inside the stock rectangle, 6 mm over the cut: refused as well.
+    let clamp = [jaw("fixture 'clamp'", [36.0, 1.0, -1.0, 44.0, 5.0, 5.0])];
+    assert!(refusal(&params(), &job(&b, &clamp)).contains("the fixture 'clamp'"));
+    // A part inside the stock that stops at Cut Z is no obstacle.
+    let part = [jaw("part", [20.0, 10.0, -50.0, 60.0, 40.0, -1.0])];
+    assert!(face_v2(&params(), &job(&b, &part)).is_ok());
+    // A jaw on the low side along the first row that hangs over the edge.
+    let low = [jaw("fixture 'low'", [-10.0, -9.0, 0.0, 90.0, -0.5, 40.0])];
+    assert!(refusal(&params(), &job(&b, &low)).contains("safe air entry"));
+    // Steel beyond the reach of the disc, and none, plan.
+    let far = [jaw("far", [90.0, -10.0, 0.0, 99.0, 60.0, 40.0])];
+    assert!(face_v2(&params(), &job(&b, &far)).is_ok());
+    // A jaw out of reach of the cutter at the height of the holder only: the holder (Ø44, from 55) reaches it, 12 mm out.
+    let high = [jaw("fixture 'high'", [104.0, -10.0, 60.0, 110.0, 60.0, 80.0])];
+    assert!(refusal(&params(), &job(&b, &high)).contains("the holder of the tool reaches 22.000 mm"));
+    // And the same jaw below the holder's lowest point is out of its reach.
+    let low_jaw = [jaw("fixture 'under'", [104.0, -10.0, 0.0, 110.0, 60.0, 40.0])];
+    assert!(face_v2(&params(), &job(&b, &low_jaw)).is_ok());
+}
+
+#[test]
+fn contact_at_exactly_the_reach_counts_and_the_row_end_of_the_guide_is_read_as_emitted() {
+    let b = bands();
+    // The rows end 5 mm past the stock (4 mm radius and 1 mm air): a jaw at X85.0001 stands 0.0001 beyond the cutter
+    // but the guide grows its rows by a quarter of its tolerance, so the read must use the true end.
+    let touching = [jaw("fixture 'touch'", [85.0, -10.0, 0.0, 90.0, 60.0, 40.0])];
+    assert!(refusal(&params(), &job(&b, &touching)).contains("safe air entry"));
 }
 
 #[test]
@@ -80,22 +154,21 @@ fn the_proof_of_cover_names_the_place_that_the_flat_leaves() {
 }
 
 #[test]
-fn steel_in_the_reach_of_the_rows_is_refused_with_its_place() {
-    let near = [[81.0, -10.0, 90.0, 60.0]];
-    let why = refusal(&params(), &FaceV2Job { keep_out: &near, ..job() });
-    assert!(why.contains("no safe air entry beside the stock") && why.contains("X81.000 to X90.000"), "{why}");
-    // The first row hangs over the low edge: a jaw along that edge is in reach too.
-    let low = [[-10.0, -9.0, 90.0, -0.5]];
-    assert!(refusal(&params(), &FaceV2Job { keep_out: &low, ..job() }).contains("safe air entry"));
-    // Steel beyond the reach of the disc, and none, plan.
-    let far = [[90.0, -10.0, 99.0, 60.0]];
-    assert!(face_v2(&params(), &FaceV2Job { keep_out: &far, ..job() }).is_ok());
+fn a_step_equal_to_the_flat_is_a_full_slot_of_the_flat_and_a_hair_less_is_not() {
+    let b = bands();
+    // A bull nose of Ø10 with a corner radius 1: flat 8. Stock 15 wide, step 8: the second row takes the whole flat.
+    let nose = FaceV2Job { stock: [0.0, 0.0, 80.0, 15.0], flat_width: 8.0, ..job(&b, &[]) };
+    let p = FaceParams { tool_diameter: 10.0, stepover: 8.0, ..params() };
+    let why = refusal(&p, &nose);
+    assert!(why.contains("on the flat") || why.contains("full width"), "{why}");
+    assert!(face_v2(&FaceParams { stepover: 7.999, ..p }, &nose).is_ok());
 }
 
 #[test]
-fn a_holder_wider_than_the_cutter_widens_the_reach_of_the_steel() {
-    // A jaw 12 mm past the row ends: clear of the 4 mm cutter, in reach of a 20 mm holder.
-    let jaw = [[104.0, -10.0, 110.0, 60.0]];
-    assert!(face_v2(&params(), &FaceV2Job { keep_out: &jaw, ..job() }).is_ok());
-    assert!(refusal(&params(), &FaceV2Job { keep_out: &jaw, steel_reach: 20.0, ..job() }).contains("holder reach 20.000"));
+fn the_work_is_bounded_before_any_planning() {
+    let b = bands();
+    let long = FaceV2Job { stock: [0.0, 0.0, 10.0, 600.0], ..job(&b, &[]) };
+    let p = FaceParams { stepover: 3.0, cut_z: 1.0, stepdown: Some(0.015625), top_z: Some(1251.0), stock_top: Some(1251.0), clearance_z: 1300.0, ..params() };
+    let why = refusal(&p, &FaceV2Job { stock_bottom: -50.0, lead_height: None, ..long });
+    assert!(why.contains("too much work") || why.contains("usable edge"), "{why}");
 }

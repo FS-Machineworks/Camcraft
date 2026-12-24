@@ -10,7 +10,7 @@
 
 use super::face_measure::{Job, Report, assembly, engagement_deg, measure};
 use camcraft_cl::cl::Toolpath;
-use camcraft_motion::machining2d::{FaceParams, FaceV2Job, face_v2};
+use camcraft_motion::machining2d::{Band, FaceParams, FaceV2Job, face_v2};
 
 /// One case: the stock `[x0, y0, x1, y1]`, the tool (swept diameter, flat width, lead edge), the stepover and the levels.
 struct Case {
@@ -49,7 +49,13 @@ impl Case {
         }
     }
     fn plan(&self) -> Result<Toolpath, String> {
-        face_v2(&self.params(), &FaceV2Job { stock: self.stock, flat_width: self.flat, lead_height: self.lead, keep_out: &[], steel_reach: 0.0 }).map_err(|e| e.to_string())
+        let (r, d) = (0.5 * self.d, self.d);
+        let bands = [
+            Band { name: "flute".into(), lo: 0.0, hi: 20.0, r },
+            Band { name: "shank".into(), lo: 20.0, hi: 60.0, r: 0.25 * d },
+            Band { name: "holder".into(), lo: 60.0, hi: 100.0, r: r + 15.0 },
+        ];
+        face_v2(&self.params(), &FaceV2Job { stock: self.stock, stock_bottom: self.cut_z - 20.0, flat_width: self.flat, lead_height: self.lead, bands: &bands, obstacles: &[] }).map_err(|e| e.to_string())
     }
     fn job(&self) -> Job {
         Job {
@@ -120,7 +126,7 @@ fn a_face_mill_sweeps_the_stock_with_its_flat_and_never_with_its_swept_diameter(
     assert!(why.contains("exceeds the flat cutting width") && why.contains("48.4"), "{why}");
     // A level deeper than the lead edge is refused.
     let why = Case { stepdown: None, cut_z: -6.0, stepover: 40.0, d: 60.0, flat: 48.4, lead: Some(5.0), ..Case::recorded() }.plan().expect_err("deeper than the lead edge");
-    assert!(why.contains("lead edge"), "{why}");
+    assert!(why.contains("usable edge"), "{why}");
 }
 
 #[test]

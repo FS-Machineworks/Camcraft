@@ -6,7 +6,8 @@
 
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
-use crate::machining2d::{self, FaceParams, FaceV2Job, GenError, V2_FACE};
+use crate::geometry::Triangle;
+use crate::machining2d::{self, Band, FaceParams, FaceV2Job, GenError, Obstacle, V2_FACE};
 use crate::operation::OpParams;
 use crate::operation::heights::ResolvedHeights;
 use crate::operation::material::req_z;
@@ -30,10 +31,13 @@ pub(in crate::operation::generate) struct Job<'a> {
     pub stock: StockFacts,
     /// An earlier operation of the setup cuts the stock (or the stock is in doubt).
     pub ahead: bool,
-    /// The steel (tagged fixtures) and the parts beside the stock, as boxes `[x0, y0, z0, x1, y1, z1]`.
-    pub steel: Vec<[f64; 6]>,
-    /// The widest radius of the cutter, its shank and its holder.
-    pub steel_reach: f64,
+    /// The assembly of the tool (flute first, then the shank, the holder and the spindle) and what stands near the
+    /// stock: each fixture by its name, each part, each other model. Nothing is dropped for lying inside the stock.
+    pub bands: Vec<Band>,
+    pub obstacles: Vec<Obstacle>,
+    /// The bottom of the stock in the frame of the rows, and the tagged fixtures whose steel could not be read.
+    pub stock_bottom: Option<f64>,
+    pub unread: Vec<String>,
 }
 
 /// What `generate` knows of the stock, as it read it.
@@ -46,6 +50,8 @@ pub(in crate::operation::generate) struct StockFacts {
     pub carried: bool,
     /// The footprint of the stock box in the frame of the rows, when it is read.
     pub aabb_xy: Option<[f64; 4]>,
+    /// The stock is a box itself (its mesh is the box with no chord error), not a shape that shows a rectangle.
+    pub exact_box: bool,
 }
 
 fn refuse(what: &str) -> GenError {
@@ -62,7 +68,7 @@ fn rectangle(region: &Region) -> Option<[f64; 4]> {
 
 /// Each setting or job value that V2 does not plan, refused by name.
 fn check(params: &OpParams, j: &Job<'_>) -> Result<(), GenError> {
-    let OpParams::Face { tilt, picks, .. } = params else {
+    let OpParams::Face { floor_stock: _, stepover: _, clearance_z: _, cut_z: _, top_z: _, stepdown: _, feed: _, plunge_feed: _, climb: _, blend_turns: _, blend_radius: _, holes: _, tilt, picks } = params else {
         return Err(GenError::Invalid("the V2 Face planner was called for a different operation kind".to_string()));
     };
     let refusals = [
@@ -76,6 +82,11 @@ fn check(params: &OpParams, j: &Job<'_>) -> Result<(), GenError> {
         (!matches!(j.tool.kind, ToolKind::EndMill | ToolKind::BullNose) || j.tool.face_width() <= 0.0, "needs a supported flat end mill or face mill with a known flat cutting width"),
         (j.stock.carried, "cannot prove the stock that an earlier setup carried yet"),
         (!j.stock.analytic || !j.stock.fidelity_known, "cannot prove the stock surface of a stock made from a model yet"),
+        (!j.stock.exact_box, "needs rectangular box stock: round bar stock and other shapes are not planned yet"),
+        (j.tool.indexable.as_ref().is_some_and(|f| (f.max_diameter - j.tool.diameter).abs() > 1e-6), "has a tool whose diameter does not agree with its swept outline: set the diameter of the body to its swept diameter"),
+        (!j.unread.is_empty(), "cannot read the steel of a tagged fixture (its box is not known): fix the fixture"),
+        (j.stock_bottom.is_none(), "cannot read the bottom of the stock"),
+        (picks.equal_steps && j.hl.face_top.is_none(), "does not plan equal depth steps without a Top Z yet: set Top Z or turn the equal steps off"),
         (j.ahead, "cannot prove the remaining stock top under the complete tool sweep: an earlier operation cuts this stock"),
         (j.stock_top.is_none(), "cannot prove the remaining stock top under the complete tool sweep"),
     ];
@@ -114,6 +125,29 @@ fn open_rim(envelope: [f64; 4]) -> Result<Region, GenError> {
     Loop::new(ring).and_then(|l| Region::new(vec![l])).map_err(|e| GenError::Invalid(format!("{V2_FACE} cannot read the open edge of the stock ({e})")))
 }
 
+/// The assembly bands (flute first) of the tool stack that the verifier reads, and the obstacles near the stock: the
+/// fixtures by name, then the parts held in the stock and the setup's other parts, one box for each facet.
+pub(in crate::operation::generate) fn steel_of(
+    stack: &[crate::verify::SteelBand],
+    fixtures: &[crate::fixture::FixtureBox],
+    names: &[String],
+    parts: [(&str, &[Triangle]); 2],
+) -> (Vec<Band>, Vec<Obstacle>) {
+    let band = |b: &crate::verify::SteelBand| Band { name: format!("{:?}", b.part).to_lowercase(), lo: b.lo, hi: b.hi, r: b.r };
+    let (flute, rest): (Vec<_>, Vec<_>) = stack.iter().partition(|b| format!("{:?}", b.part) == "Flute");
+    let bands = flute.into_iter().chain(rest).map(band).collect();
+    let boxes = fixtures.iter().enumerate().map(|(i, b)| Obstacle { who: format!("fixture '{}'", names.get(i).map_or("?", String::as_str)), bx: [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z] });
+    let facets = parts.into_iter().flat_map(|(who, tris)| {
+        tris.iter().map(move |t| {
+            let (a, b, c) = (t.a, t.b, t.c);
+            let lo = |f: fn(&crate::geometry::Point3) -> f64| f(&a).min(f(&b)).min(f(&c));
+            let hi = |f: fn(&crate::geometry::Point3) -> f64| f(&a).max(f(&b)).max(f(&c));
+            Obstacle { who: who.to_string(), bx: [lo(|p| p.x), lo(|p| p.y), lo(|p| p.z), hi(|p| p.x), hi(|p| p.y), hi(|p| p.z)] }
+        })
+    });
+    (bands, boxes.chain(facets).collect())
+}
+
 /// The footprint and the V2 path of one Face job. `region` gives the stock
 /// footprint; it runs after each refusal of the kind.
 pub(in crate::operation::generate) fn plan_job(
@@ -122,7 +156,7 @@ pub(in crate::operation::generate) fn plan_job(
     region: impl FnOnce() -> Result<Region, GenError>,
 ) -> Result<(Region, Toolpath), GenError> {
     check(params, &job)?;
-    let OpParams::Face { stepover, stepdown, feed, plunge_feed, climb, blend_turns, blend_radius, holes, .. } = params else {
+    let OpParams::Face { floor_stock: _, stepover, clearance_z: _, cut_z: _, top_z: _, stepdown, feed, plunge_feed, climb, blend_turns, blend_radius, holes, tilt: _, picks: _ } = params else {
         return Err(GenError::Invalid("the V2 Face planner was called for a different operation kind".to_string()));
     };
     let footprint = region()?;
@@ -150,10 +184,7 @@ pub(in crate::operation::generate) fn plan_job(
     };
     // A body wider at its top than at its tip has a lead edge: no level may be deeper than it.
     let lead_height = job.tool.indexable.as_ref().filter(|_| job.d - job.tool.face_width() > 1e-6).map(|f| f.apmx);
-    // The steel and the parts that stand over the lowest cut, outside the stock: the holder and the shank reach up, so no upper bound.
-    let inside = |b: &[f64; 4]| b[0] >= rect[0] - 1e-6 && b[1] >= rect[1] - 1e-6 && b[2] <= rect[2] + 1e-6 && b[3] <= rect[3] + 1e-6;
-    let steel: Vec<[f64; 4]> = job.steel.iter().filter(|b| b[5] > cut_z + 1e-6).map(|b| [b[0], b[1], b[3], b[4]]).filter(|b| !inside(b)).collect();
-    let v2job = FaceV2Job { stock: rect, flat_width: job.tool.face_width(), lead_height, keep_out: &steel, steel_reach: job.steel_reach };
+    let v2job = FaceV2Job { stock: rect, stock_bottom: job.stock_bottom.unwrap_or(f64::NEG_INFINITY), flat_width: job.tool.face_width(), lead_height, bands: &job.bands, obstacles: &job.obstacles };
     let mut path = machining2d::face_v2(&fp, &v2job)?;
     path.notes.push(format!("{V2_EXPERIMENTAL} the path kernel planned this Face; it can be shown and simulated, and it cannot be posted"));
     Ok((open_rim(machining2d::face_v2_envelope(&fp, &v2job)?)?, path))
@@ -180,10 +211,12 @@ mod tests {
             boundary: false,
             avoid: false,
             from_stock: true,
-            stock: StockFacts { analytic: true, fidelity_known: true, carried: false, aabb_xy: None },
+            stock: StockFacts { analytic: true, fidelity_known: true, carried: false, aabb_xy: None, exact_box: true },
             ahead: false,
-            steel: Vec::new(),
-            steel_reach: 0.0,
+            bands: Vec::new(),
+            obstacles: Vec::new(),
+            stock_bottom: Some(0.0),
+            unread: Vec::new(),
         }
     }
 

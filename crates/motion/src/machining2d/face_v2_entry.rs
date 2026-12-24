@@ -39,12 +39,21 @@ fn entry(i: &LevelInput<'_>, cut: &Cut) -> Result<Entry, GenError> {
     made.map_err(|e| refused(i.lead, &format!("has no safe air entry beside the stock at X{:.3} Y{:.3}: {e}", at.at().x, at.at().y)))
 }
 
-/// True when every point of `path` stands in the corridor outside the stock:
-/// its disc keeps half the air margin from the stock rectangle.
+/// True when every point of `path`, and every point along each of its segments (read each quarter millimetre), stands
+/// in the corridor outside the stock: its disc keeps half the air margin from the stock rectangle.
 fn outside(l: &Layout, path: &[Point2]) -> bool {
     let [x0, y0, x1, y1] = l.stock;
     let clear = l.r + 0.5 * l.g - 1e-9;
-    path.iter().all(|p| (x0 - p.x).max(p.x - x1).max(0.0).hypot((y0 - p.y).max(p.y - y1).max(0.0)) >= clear)
+    let far = |p: Point2| (x0 - p.x).max(p.x - x1).max(0.0).hypot((y0 - p.y).max(p.y - y1).max(0.0)) >= clear;
+    let mut ok = path.iter().all(|p| far(*p));
+    for w in path.windows(2) {
+        let n = (((w[1].x - w[0].x).hypot(w[1].y - w[0].y)) / 0.25).ceil().clamp(1.0, 1e6) as usize;
+        ok &= (1..n).all(|k| {
+            let t = k as f64 / n as f64;
+            far(Point2::new(w[0].x + t * (w[1].x - w[0].x), w[0].y + t * (w[1].y - w[0].y)))
+        });
+    }
+    ok
 }
 
 /// The steps of one level: the entry, each row, a stay-down connector or a

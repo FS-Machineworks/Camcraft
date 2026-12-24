@@ -37,19 +37,35 @@ mod stock;
 #[path = "face_v2_tests.rs"]
 mod tests;
 
-/// The tool and the stock of one V2 Face, beyond [`FaceParams`]: the box
-/// stock footprint `[x0, y0, x1, y1]` in the frame of the rows, the width of
-/// the flat that the tool leaves at its tip, and the height of its lead edge
-/// when the body has a lead angle (its swept diameter is then wider than the flat).
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// One band of the tool assembly, from the tip up: its height range (`lo` to `hi` above the tip) and its radius.
+/// The flute is the first band of a job; the shank, the holder and the spindle follow.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Band {
+    pub name: String,
+    pub lo: f64,
+    pub hi: f64,
+    pub r: f64,
+}
+
+/// A thing that stands beside or inside the stock, as a box `[x0, y0, z0, x1, y1, z1]`, with who it is (a fixture by
+/// its name, a part, another model). The recipe keeps the assembly off it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Obstacle {
+    pub who: String,
+    pub bx: [f64; 6],
+}
+
+/// The tool and the stock of one V2 Face, beyond [`FaceParams`] (whose `tool_diameter` is the LARGEST swept
+/// diameter of the cutter): the box stock footprint `[x0, y0, x1, y1]` and its bottom, the width of the flat that the
+/// tool leaves at its tip, the usable height of a lead edge (an indexable body), the assembly and the obstacles.
+#[derive(Clone, Debug, PartialEq)]
 pub struct FaceV2Job<'a> {
     pub stock: [f64; 4],
+    pub stock_bottom: f64,
     pub flat_width: f64,
     pub lead_height: Option<f64>,
-    /// The steel (jaws, fixtures) that stands in the height of the cut, as footprints `[x0, y0, x1, y1]`.
-    pub keep_out: &'a [[f64; 4]],
-    /// The widest radius (mm) of the cutter, its shank and its holder: the steel is kept this far from the path.
-    pub steel_reach: f64,
+    pub bands: &'a [Band],
+    pub obstacles: &'a [Obstacle],
 }
 
 /// The tolerance (mm) of the load reading.
@@ -106,11 +122,30 @@ pub fn face_v2_envelope(p: &FaceParams, job: &FaceV2Job<'_>) -> Result<[f64; 4],
     Ok([x0, y0.min(v_lo - l.r), x1, y1.max(v_hi + l.r)])
 }
 
-/// The bite of each level: from the material top for the first, then from the level above.
-fn bites(p: &FaceParams, zs: &[f64], stock_top: f64) -> Vec<f64> {
-    let top = p.top_z.map_or(stock_top, |t| t.max(stock_top));
-    let mut above = top;
-    zs.iter().map(|z| std::mem::replace(&mut above, *z) - z).collect()
+/// The most rows of one plan and the most cuts (rows times levels) that the recipe plans: the work is bounded here.
+const MAX_ROWS: usize = 2000;
+const MAX_CUTS: f64 = 100_000.0;
+
+/// The assembly against the stock that stands when each level is cut: each bite within the usable edge (the flute,
+/// or the lead edge where it is shorter), and the shank, the holder and the rest above the standing stock, so that
+/// no band touches it on the descent beside the stock or along the row. Refused by name with the depth.
+fn assembly(p: &FaceParams, job: &FaceV2Job<'_>, zs: &[f64], stock_top: f64) -> Result<(), GenError> {
+    let Some(flute) = job.bands.first() else { return Err(refuse("needs the assembly of the tool (its flute, shank and holder)")) };
+    let usable = job.lead_height.map_or(flute.hi, |l| l.min(flute.hi));
+    let mut standing = stock_top;
+    for z in zs {
+        let bite = standing - z;
+        if bite > usable + 1e-6 {
+            return Err(refuse(&format!("cannot cut a level of {bite:.3} mm at Z{z:.3}: it is deeper than the usable edge of this cutter ({usable:.3} mm)")));
+        }
+        if let Some(b) = job.bands.iter().skip(1).find(|b| z + b.lo < standing - 1e-6) {
+            let into = standing - (z + b.lo);
+            return Err(refuse(&format!("cannot cut at Z{z:.3}: the {} (Ø{:.1}) would stand {into:.3} mm in the stock that stands at Z{standing:.3}", b.name, 2.0 * b.r)));
+        }
+        standing = standing.min(*z);
+    }
+    let _ = p;
+    Ok(())
 }
 
 /// The V2 path of a Face over the box stock of `job`: for each level the
@@ -122,28 +157,31 @@ pub fn face_v2(p: &FaceParams, job: &FaceV2Job<'_>) -> Result<Toolpath, GenError
     supported(p)?;
     let Some(stock_top) = p.stock_top else { return Err(refuse("cannot prove the remaining stock top under the complete tool sweep")) };
     let layout = rows::layout(V2_FACE, job.stock, p.tool_diameter, job.flat_width, p.stepover)?;
-    if let Some(why) = rows::steel_in_reach(&layout, job.keep_out, job.steel_reach) {
-        return Err(refuse(&why));
+    if p.cut_z < job.stock_bottom - 1e-6 {
+        return Err(refuse(&format!("cannot cut Z{:.3}: it is under the bottom of the stock (Z{:.3})", p.cut_z, job.stock_bottom)));
     }
     let zs = levels(p)?;
     if p.clearance_z <= stock_top.max(p.cut_z) {
         return Err(refuse("needs the clearance plane above the stock top"));
     }
-    if let Some(lead) = job.lead_height {
-        if let Some(b) = bites(p, &zs, stock_top).into_iter().find(|b| *b > lead + 1e-6) {
-            return Err(refuse(&format!("cannot cut a level of {b:.3} mm: it is deeper than the lead edge of this face mill ({lead:.3} mm)")));
-        }
+    // Each work bound before any allocation: the rows, and the cuts of all levels.
+    if layout.n > MAX_ROWS || (zs.len() as f64) * (layout.n as f64) > MAX_CUTS {
+        return Err(refuse(&format!("needs too much work ({} rows on {} levels): use a larger stepover or stepdown", layout.n, zs.len())));
     }
-    let (r, tool_depth) = (layout.r, (stock_top - p.cut_z).max(0.0) + layout.r);
-    let tool = named(V2_FACE, ToolShape::disc(r, 0.0, false, tool_depth))?;
+    assembly(p, job, &zs, stock_top)?;
+    let flute = job.bands.first().map_or(layout.r, |b| b.hi);
+    let tool = named(V2_FACE, ToolShape::disc(layout.r, 0.0, false, flute.max(1e-3)))?;
     let air = rows::air(V2_FACE, &layout)?;
     let region = rows::region(V2_FACE, &layout, named(V2_FACE, WorkPlane::setup_xy(p.cut_z))?, tool, &air)?;
     let cuts = rows::cuts(V2_FACE, &layout, &region, p.climb)?;
+    if let Some(why) = rows::obstacle_in_reach(&layout, &cuts, job.obstacles, job.bands, p.cut_z) {
+        return Err(refuse(&why));
+    }
     // The proof of complete: the stock rectangle against the sweep of the flat.
     if let Some(why) = stock::uncovered(&rows::Layout::rows_of(&cuts), job.stock, layout.f) {
         return Err(refuse(&format!("cannot prove that the flat sweeps the whole stock: {why}")));
     }
-    let notes = load(&layout, &region, &cuts)?;
+    let notes = load(&layout, &region, &cuts, flute)?;
     let choice = named(V2_FACE, EntryChoice::new(EntryKind::Air, 0.0, Vec::new()))?;
     let mut tally = LinkTally::default();
     let mut plans: Vec<(Plan, WorkPlane)> = Vec::new();
@@ -162,15 +200,26 @@ pub fn face_v2(p: &FaceParams, job: &FaceV2Job<'_>) -> Result<Toolpath, GenError
     Ok(path)
 }
 
-/// The load stage on the ordered rows over the solid box, with the first row
-/// too: the reading of every row stays within the pitch. The notes of the stage.
-fn load(l: &rows::Layout, region: &camcraft_pathkernel::KernelRegion, cuts: &[Cut]) -> Result<Vec<String>, GenError> {
+/// The load stage on the ordered rows over the solid box, with the first row too, read on the swept disc and then on
+/// the flat of the tip (the share is of the flat: a step equal to the flat is a full slot of it, as the owner of the
+/// kernel asked). The notes of the stage.
+fn load(l: &rows::Layout, region: &camcraft_pathkernel::KernelRegion, cuts: &[Cut], flute: f64) -> Result<Vec<String>, GenError> {
     let reader = stock::BoxStock::new(V2_FACE, l.stock)?;
     let input = named(V2_FACE, LimitInput::new(l.pitch, LOAD_TOL))?;
     let pts: Vec<Vec<Point2>> = cuts.iter().map(|c| c.curve().pts().iter().map(|q| q.at()).collect()).collect();
-    match load_limit(region, &reader, &input, &pts) {
-        Ok(Verdict::Done { out, fallbacks, notes }) if fallbacks.is_empty() && out.worst <= l.pitch * 1.05 => Ok(notes.iter().map(|n| n.text().to_string()).collect()),
-        Ok(_) => Err(refuse("could not read the load of the rows as complete")),
-        Err(e) => Err(refuse(&format!("is refused: {}", e.text()))),
+    let mut notes = Vec::new();
+    let mut regions = vec![("the swept disc", region.clone())];
+    if l.f < l.r - 1e-9 {
+        let flat = named(V2_FACE, ToolShape::disc(l.f, 0.0, false, flute.max(1e-3)))?;
+        let air = rows::air(V2_FACE, l)?;
+        regions.push(("the flat", rows::region(V2_FACE, l, region.planar().map_or(WorkPlane::setup_xy(0.0).map_err(|e| refuse(&e.to_string()))?, |p| p.plane()), flat, &air)?));
     }
+    for (what, r) in &regions {
+        match load_limit(r, &reader, &input, &pts) {
+            Ok(Verdict::Done { out, fallbacks, notes: n }) if fallbacks.is_empty() && out.worst <= l.pitch * 1.05 => notes.extend(n.iter().map(|n| n.text().to_string())),
+            Ok(_) => return Err(refuse(&format!("could not read the load of the rows on {what} as complete"))),
+            Err(e) => return Err(refuse(&format!("is refused on {what}: {}", e.text()))),
+        }
+    }
+    Ok(notes)
 }
