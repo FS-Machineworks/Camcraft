@@ -35,7 +35,6 @@ pub(in crate::egui_app) enum Menu {
 }
 
 impl Menu {
-    #[cfg(test)]
     pub(in crate::egui_app) const ALL: [Menu; 6] =
         [Menu::File, Menu::Edit, Menu::View, Menu::Operation, Menu::Window, Menu::Help];
 

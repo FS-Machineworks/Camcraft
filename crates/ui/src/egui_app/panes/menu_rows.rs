@@ -35,6 +35,8 @@ pub(in crate::egui_app) enum Act {
     Recent(camcraft_app::recent::RecentKind, RecentRow),
     /// File > Open example: an installed example project.
     Example(std::path::PathBuf),
+    /// The More menu's Home row.
+    Home,
     /// Help > About CamCraft: the About page of the Settings window.
     About,
     /// A command of View > Theme.
@@ -97,6 +99,7 @@ impl Rows {
             Some(Act::FoldRibbon) => state.set_ribbon_folded(!state.ribbon_view.folded),
             Some(Act::Recent(kind, row)) => recent_drop::pick(state, kind, row),
             Some(Act::Example(path)) => recent_drop::open_example(state, path),
+            Some(Act::Home) => crate::egui_app::home::toggle(state),
             Some(Act::About) => {
                 crate::egui_app::settings_window::open_at(state, crate::egui_app::settings_window::Section::About);
             }
