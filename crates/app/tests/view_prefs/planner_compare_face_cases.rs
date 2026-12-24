@@ -308,3 +308,13 @@ fn a_boss_higher_than_the_face_gets_the_same_verdict_on_both_planners() {
     assert_eq!(said[0], said[1], "the boss gets one verdict on both planners");
     assert_ne!(said[1].1, "true", "a Face that cuts the boss off is not posted");
 }
+
+/// The second check: whatever the recipe lets through, the shared tail still ends in a blocked post. A jaw that the
+/// recipe refuses ends here; a jaw that it did not see (its own refusal off, a mutation of the run) is planned and
+/// the gate names the strikes, so the post is blocked by them and not only by the V2 hold.
+#[test]
+fn a_jaw_beside_the_stock_is_refused_by_the_recipe_or_blocked_by_the_gate() {
+    let f = Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 22.0, EM6) };
+    assert_jaw_not_posted("near jaw", with_jaw(&f, [21.0, -30.0, 0.0], [30.0, 30.0, 40.0], true));
+    assert_jaw_not_posted("near jaw, -Y", with_jaw(&f, [-30.0, -30.0, 0.0], [30.0, -21.0, 40.0], true));
+}
