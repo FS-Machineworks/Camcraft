@@ -18,7 +18,7 @@ use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::machine::Kind;
 use camcraft_app::{part_in_spindle, setup, setup_mount, stock_fit, stock_proposal};
 
-use super::rows::{Fix, IssueRow, Level, Say};
+use super::rows::{Fix, IssueRow, Level};
 use crate::state::{SetupPage, State, UiTarget};
 
 /// A setup whose carry the stock simulation refuses.
@@ -153,9 +153,8 @@ fn misfits(state: &State) -> Vec<IssueRow> {
         .iter()
         .map(|n| {
             let whose = if n.is_empty() { String::new() } else { format!("{n}: ") };
-            let title = format!("{whose}the model is not inside its stock.");
-            let say = Say { title: Some(title.clone()), facts: "fit the stock around the model, or move the model back".to_owned(), ..Say::default() };
-            IssueRow { level: Level::Review, cause: title, fix: Fix::CheckStock(n.clone()), op: None, say }
+            let cause = format!("{whose}the model is not inside its stock. Fit the stock around the model, or move the model back.");
+            IssueRow { level: Level::Review, cause, fix: Fix::CheckStock(n.clone()), op: None }
         })
         .collect()
 }
@@ -201,10 +200,8 @@ fn proposals(state: &State) -> Vec<IssueRow> {
         .filter(|n| stock_proposal::of_setup(w, Some(n.as_str()).filter(|n| !n.is_empty())))
         .map(|n| {
             let whose = if n.is_empty() { String::new() } else { format!("{n}: ") };
-            let title = format!("{whose}the stock is proposed around the model, and not confirmed.");
-            let say = Say { title: Some(title.clone()), facts: "check its size, then use it or set it".to_owned(), stops: true, ..Say::default() };
-            let cause = format!("{title} No operation of the setup generates until you use the stock or set it.");
-            IssueRow { level: Level::Review, cause, fix: Fix::CheckStock(n), op: None, say }
+            let cause = format!("{whose}the stock is proposed around the model, and not confirmed. No operation of the setup generates until you use the stock or set it.");
+            IssueRow { level: Level::Failed, cause, fix: Fix::CheckStock(n), op: None }
         })
         .collect()
 }

@@ -4,6 +4,23 @@
 use super::*;
 
 impl State {
+    /// Dismiss the current properties page without changing the document.
+    /// Clear selection so pane_target cannot reopen a selected operation.
+    pub(crate) fn close_property_editor(&mut self) {
+        self.ui_target = UiTarget::None;
+        self.new_tool_form = false;
+        self.pending.push_back(CommandKind::Select(None));
+        self.op_ui.name.clear();
+        self.op_synced = (String::new(), self.doc_version);
+        self.boundary_pick = None;
+        self.boundary_view.shown = false;
+        crate::start_exit_pick::disarm(self);
+        crate::hole_pick::disarm(self);
+        self.op_ui.picks = Default::default();
+        self.rename_draft = None;
+        self.close_model_group_editors();
+    }
+
     /// Refetch the Setup pane's drafts from the world after any document
     /// change (Apply, Undo, Open...). Between bumps the user's in-progress
     /// typing is left alone; a refused command changes nothing, so the
