@@ -12,7 +12,8 @@
 //!   blend moves by less than the tolerance) is no turn.
 //! - Each lap keeps its start and its end, where the proved leads of the
 //!   finish stage meet it: both must lie on the blended loop
-//!   ([`BLEND_AT_SEAM`]).
+//!   ([`BLEND_AT_SEAM`]). The blended lap walks its loop the way the sharp
+//!   lap runs (a conventional lap runs against it, #7775).
 //! - Each point of a blended lap has its tool disc inside the material that
 //!   the clearing (its cuts and its swept region) and the sharp lap clear
 //!   ([`BLEND_UNCLEARED`]).
@@ -143,29 +144,32 @@ fn one_turn(pts: &[Point2], area: &Region, open: &Region) -> bool {
 }
 
 /// The blended lap of `l`: from its start along the one loop of `open` that
-/// holds it, around, back to the start and on by the overlap of `l`, to its
-/// end. Each loop takes one lap.
+/// holds it, the way the lap runs, around, back to the start and on by the
+/// overlap of `l`, to its end. Each loop takes one lap.
 fn walk_on(open: &[Loop], used: &mut [bool], l: &FinishLap) -> Result<Vec<Point2>, FinishRefusal> {
     let sharp = l.lap();
     let (Some(&s), Some(&e)) = (sharp.first(), sharp.last()) else { return Err(refused(Stage::Finish, BLEND_AT_SEAM, None)) };
-    let seam = || refused(Stage::Finish, BLEND_AT_SEAM, Some(s));
     let t0 = sharp.get(1).map_or((0.0, 0.0), |q| (q.x - s.x, q.y - s.y));
-    // The loop and its edge that hold the start, in the direction of the lap.
+    // The loop and its edge that hold the start, the loop walked the way of
+    // the lap: a conventional lap runs against its loop (#7775).
     let found = open.iter().enumerate().filter(|(_, m)| m.is_ccw() == !l.island()).find_map(|(k, m)| {
-        let lp = m.points();
-        (0..lp.len()).find_map(|i| {
-            let (a, b) = (lp[i], lp[(i + 1) % lp.len()]);
-            let along = (b.x - a.x) * t0.0 + (b.y - a.y) * t0.1 > 0.0;
-            (along && seg_dist(s, a, b) <= SNAP).then_some((k, i))
+        let fwd = m.points().to_vec();
+        let back: Vec<Point2> = fwd.iter().rev().copied().collect();
+        [fwd, back].into_iter().find_map(|lp| {
+            let n = lp.len();
+            let i = (0..n).find(|&i| {
+                let (a, b) = (lp[i], lp[(i + 1) % n]);
+                (b.x - a.x) * t0.0 + (b.y - a.y) * t0.1 > 0.0 && seg_dist(s, a, b) <= SNAP
+            })?;
+            Some((k, i, lp))
         })
     });
-    let Some((k, i)) = found else { return Err(seam()) };
+    let Some((k, i, lp)) = found else { return Err(refused(Stage::Finish, BLEND_AT_SEAM, Some(s))) };
     if std::mem::replace(&mut used[k], true) {
         return Err(refused(Stage::Finish, BLEND_NO_FIT, Some(s)));
     }
-    let lp = open[k].points();
     let n = lp.len();
-    let mut pts = Vec::with_capacity(n + 4);
+    let mut pts = Vec::with_capacity(2 * n + 4);
     pts.push(s);
     pts.extend((1..=n).map(|j| lp[(i + j) % n]));
     pts.push(s);

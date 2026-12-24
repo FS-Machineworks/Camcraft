@@ -13,6 +13,7 @@ use super::contour_recipe::{Setup, leads, recipe, setup, setup_at};
 use super::finish_lap::{Clearing, lap_region};
 use camcraft_pathkernel::finish::{BAD_BLEND_INPUT, BLEND_AT_SEAM, BLEND_NO_FIT, BLEND_UNCLEARED, LeadIn, LeadKind, blend};
 use camcraft_pathkernel::fit::FitPart;
+use camcraft_pathkernel::order::Direction;
 use camcraft_pathkernel::recipe_contour::{ContourLeads, ContourPlan, ContourRecipe, ContourRefusal, contour_recipe};
 use camcraft_pathkernel::{Point2, Region, Stage, Verdict};
 use std::f64::consts::{FRAC_PI_2, SQRT_2};
@@ -190,4 +191,27 @@ fn contour_blend_bad_radius_is_refused_by_name() {
         let e = refused(&with_blend(&s, &s.clearing, Some(rho), 0.0));
         assert_eq!((e.stage(), e.reason()), (Stage::Recipe, BAD_BLEND_INPUT), "{rho}: {}", e.text());
     }
+}
+
+#[test]
+fn contour_blend_a_conventional_lap_walks_its_loop_the_other_way() {
+    // Since #7775 a conventional lap runs against its loop; the blended lap walks it the same way.
+    let s = setup_at(poly(&SQUARE), vec![], 0.0);
+    for rho in [1.0, 4.0] {
+        let rc = ContourRecipe { direction: Direction::Conventional, ..with_blend(&s, &s.clearing, Some(rho), 0.0) };
+        let sharp = planned(&ContourRecipe { blend: None, ..rc });
+        let plan = planned(&rc);
+        assert_eq!(plan.blend.map(|b| b.turns), Some(4), "{rho}: the four turns");
+        let (l, k) = (&plan.finish.laps[0], &sharp.finish.laps[0]);
+        assert_eq!((l.lap().first(), l.lap().last()), (k.lap().first(), k.lap().last()), "{rho}: the seams stay");
+        let parts = &plan.arcs[0].lap;
+        assert!(parts.iter().filter_map(FitPart::arc).all(|a| !a.ccw()), "{rho}: clockwise, as the sharp lap: {parts:?}");
+        let c = LAP - rho;
+        let centred = parts.iter().filter_map(FitPart::arc).filter(|a| (a.radius() - rho).abs() < 1e-3 && (a.centre().x.abs() - c).abs() < 1e-3 && (a.centre().y.abs() - c).abs() < 1e-3);
+        assert_eq!(centred.count(), 4, "{rho}: one arc at each turn");
+    }
+    // A round wall has no turn: the conventional lap plans and stays.
+    let r = setup(circle(p(0.0, 0.0), 25.0), vec![]);
+    let rc = ContourRecipe { direction: Direction::Conventional, ..with_blend(&r, &r.clearing, Some(4.0), 0.0) };
+    assert_eq!(planned(&rc).blend.map(|b| b.turns), Some(0), "no turn on a round wall");
 }
