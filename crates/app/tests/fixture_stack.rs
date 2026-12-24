@@ -278,6 +278,48 @@ fn a_stop_a_hair_into_the_block_side_does_not_carry_it() {
     );
 }
 
+/// #8329 pre-check B3: a dowel in a blind bore. The bore floor lies 4 mm
+/// under the tip and the seat 2 mm over the plate; the gap the post holds is
+/// the seat's 2.000 mm, not the dowel's 4.000 mm to the bore floor.
+#[test]
+fn a_dowel_in_a_blind_bore_holds_the_seat_gap_not_the_bore_floor() {
+    let (world, mut h) = part(0.0);
+    // The plate with a blind bore: four slabs around a 6 x 6 bore at the
+    // dowel, its top at Z -5, and the bore floor at Z -12.
+    let mut plate = slab((-40.0, 27.0), (-40.0, 90.0), (-40.0, -5.0));
+    plate.extend(slab((33.0, 100.0), (-40.0, 90.0), (-40.0, -5.0)));
+    plate.extend(slab((27.0, 33.0), (-40.0, 21.0), (-40.0, -5.0)));
+    plate.extend(slab((27.0, 33.0), (27.0, 90.0), (-40.0, -5.0)));
+    plate.extend(slab((27.0, 33.0), (21.0, 27.0), (-40.0, -12.0)));
+    mesh(&world, &mut h, "Bored plate", plate);
+    // One solid: the seat (Z -3..0, its bottom 2 mm over the plate) and the
+    // dowel (4 x 4, its tip 4 mm over the bore floor, into the bore by 3).
+    let mut base = slab((-10.0, 70.0), (-5.0, 55.0), (-3.0, 0.0));
+    base.extend(slab((28.0, 32.0), (22.0, 26.0), (-8.0, -2.0)));
+    mesh(&world, &mut h, "Base", base);
+    let problems = held(&world);
+    assert!(problems.len() == 1 && problems[0].contains("'Base' is modelled 2.000 mm over"), "{problems:?}");
+}
+
+/// #8329 pre-check B3 at the right height: the seat touches the plate and
+/// the dowel tip floats 2 mm over the bore floor. The contact carries; the
+/// floating tip makes no gap of its own and hides none.
+#[test]
+fn a_dowel_in_a_blind_bore_at_the_right_height_is_free() {
+    let (world, mut h) = part(0.0);
+    // The plate with a blind bore: its top at Z -3, the bore floor at Z -10.
+    let mut plate = slab((-40.0, 27.0), (-40.0, 90.0), (-40.0, -3.0));
+    plate.extend(slab((33.0, 100.0), (-40.0, 90.0), (-40.0, -3.0)));
+    plate.extend(slab((27.0, 33.0), (-40.0, 21.0), (-40.0, -3.0)));
+    plate.extend(slab((27.0, 33.0), (27.0, 90.0), (-40.0, -3.0)));
+    plate.extend(slab((27.0, 33.0), (21.0, 27.0), (-40.0, -10.0)));
+    mesh(&world, &mut h, "Bored plate", plate);
+    let mut base = slab((-10.0, 70.0), (-5.0, 55.0), (-3.0, 0.0));
+    base.extend(slab((28.0, 32.0), (22.0, 26.0), (-8.0, -2.0)));
+    mesh(&world, &mut h, "Base", base);
+    assert_eq!(held(&world), Vec::<String>::new(), "the seat touches the plate: no gap");
+}
+
 #[test]
 fn the_word_covers_the_gap_that_was_shown_and_ends_with_it() {
     let (world, mut h, name) = low_plate();

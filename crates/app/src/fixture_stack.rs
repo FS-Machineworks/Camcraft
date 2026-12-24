@@ -11,20 +11,23 @@
 //!
 //! ## The laws here
 //!
-//! - **Who is judged.** Each fixture whose plan lies under the stock of the
-//!   setup, and each fixture that one of these stands on. A clamp, a jaw
-//!   bolted to its vise or plate and a lathe chuck do not stand on what is
-//!   under them ([`stands`]). The plan of the whole fixture judges: a base
-//!   with a recessed underside has its lowest faces beside the stock box,
-//!   yet it stands over the stock.
-//! - **Faces, not boxes.** The underside of the upper one is read against the
-//!   faces of the lower one that point up, over the area that they share, and
+//! - **Who is judged.** Each fixture whose underside lies under the plan of
+//!   the stock, or that has a face pointing down at or below the stock's
+//!   bottom under that plan, and each fixture that one of these stands on. A
+//!   clamp, a jaw bolted to its vise or plate and a lathe chuck do not stand
+//!   on what is under them ([`stands`]). A base with a recessed underside has
+//!   its lowest faces beside the stock box, yet its recess ceiling points
+//!   down under the stock, and the fixture is judged.
+//! - **Faces, not boxes.** Every face that points down is read against every
+//!   face of the lower one that points up, over the area that they share, and
 //!   the share must be at least [`MIN_WIDTH`] wide: a sliver of an STL's
 //!   rounding is no contact. A stud beside or inside the upper one hides no
 //!   gap and makes none.
-//! - **The seat, level by level.** The faces that point down are read one
-//!   level at a time, from the lowest up: a dowel or a key under the seat is
-//!   not the whole underside, and the seat's gap is never hidden by it.
+//! - **The nearest distance decides.** Contact within [`CONTACT_TOL`]
+//!   carries; of the pairs that touch nothing, the smallest gap is the gap.
+//!   A face that only reaches into the lower one is no contact and makes no
+//!   gap of its own: a dowel in a blind bore reads the seat's gap, not the
+//!   distance to the bore floor (#8329 pre-check B).
 //! - **The lowest one stands on the table.** With no fixture under it there
 //!   is no gap to judge.
 //! - **One contact carries.** Whether the upper one tips on it is not judged.
@@ -126,8 +129,11 @@ struct Steel {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Below {
     Nothing,
-    /// It touches, or it reaches into the lower one.
+    /// It touches.
     Carried,
+    /// It only reaches into the lower one: no contact from below, and no gap
+    /// of its own.
+    Into,
     Gap(f64),
 }
 
@@ -242,104 +248,64 @@ impl Steel {
         Some(Self { name, def, solid, under, up, down })
     }
 
-    /// Is its underside under the stock? Who is judged reads the plan of the
-    /// whole fixture (#8329 pre-check A): a base with a recessed underside
-    /// has its lowest faces beside the stock box, yet it stands over the
-    /// stock. `under` keeps the distance.
+    /// Is a face that points down under the stock? Who is judged reads the
+    /// faces, not the box of the whole fixture (#8329 pre-check A): a base
+    /// with a recessed underside has its lowest faces beside the stock box,
+    /// yet its recess ceiling points down under the stock and the fixture
+    /// stands over it. `under` keeps the distance of the lowest faces.
     fn under_stock(&self, stock: &Aabb) -> bool {
         let plan = rect(stock);
+        let covers = |u: &[P2; 3]| plan.iter().any(|s| area(&clip(u, s)) > MIN_AREA);
+        let low = |t: &&Triangle| [t.a, t.b, t.c].iter().all(|p| p.z <= stock.min.z + CONTACT_TOL);
         self.solid.min.z < stock.max.z
-            && rect(&self.solid).iter().any(|u| plan.iter().any(|s| area(&clip(u, s)) > MIN_AREA))
+            && (self.under.iter().any(covers) || self.down.iter().filter(low).any(|t| covers(&ccw(t))))
     }
 
-    /// Its faces that point down, grouped by their Z from the lowest: the
-    /// seat, and any dowel or key that hangs under it (#8329 pre-check B).
-    fn levels(&self) -> Vec<(f64, Vec<[P2; 3]>)> {
-        let mut by_z: Vec<(f64, &Triangle)> = self.down.iter().map(|t| (t.a.z.min(t.b.z).min(t.c.z), t)).collect();
-        by_z.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut levels: Vec<(f64, Vec<[P2; 3]>)> = Vec::new();
-        for (z, t) in by_z {
-            match levels.last_mut() {
-                Some((lz, boxes)) if z <= *lz + CONTACT_TOL => boxes.push(ccw(t)),
-                _ => levels.push((z, vec![ccw(t)])),
-            }
+    /// What `low` is to this fixture; `None` when the budget is spent. Every
+    /// face that points down is read against every face of `low` that points
+    /// up under it (#8329 pre-check B): the nearest distance decides, contact
+    /// within [`CONTACT_TOL`] carries, and a face that only reaches into `low`
+    /// (its gap negative, under `low`'s top) is no contact and makes no gap of
+    /// its own. A dowel in a blind bore then reads the seat's gap, not the
+    /// distance to the bore floor (pre-check B3), and a stop that reaches into
+    /// a side hides nothing (pre-check C).
+    fn on(&self, low: &Steel, pairs: &mut usize) -> Option<Below> {
+        let seat = self.down.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(self.solid.min.z, f64::max);
+        if !over(&self.solid, &low.solid) || low.solid.min.z >= seat {
+            return Some(Below::Nothing);
         }
-        levels
-    }
-
-    /// The highest Z of each face of `faces` over the boxes `boxes`, one by
-    /// one; `None` when the budget is spent. A share that is an edge, a
-    /// corner or a sliver narrower than [`MIN_WIDTH`] is no contact.
-    fn meet_at(&self, faces: &[Triangle], boxes: &[[P2; 3]], pairs: &mut usize, mut visit: impl FnMut(f64)) -> Option<()> {
-        let plan = |t: &&Triangle| {
-            let (x, y) = ([t.a.x, t.b.x, t.c.x], [t.a.y, t.b.y, t.c.y]);
-            let (lo, hi) = (|v: [f64; 3]| v[0].min(v[1]).min(v[2]), |v: [f64; 3]| v[0].max(v[1]).max(v[2]));
-            lo(x) < self.solid.max.x && hi(x) > self.solid.min.x && lo(y) < self.solid.max.y && hi(y) > self.solid.min.y
+        let z = |t: &Triangle, p: &P2| {
+            let turn = plan2(t);
+            let v = ((p.0 - t.a.x) * (t.c.y - t.a.y) - (t.c.x - t.a.x) * (p.1 - t.a.y)) / turn;
+            let w = ((t.b.x - t.a.x) * (p.1 - t.a.y) - (p.0 - t.a.x) * (t.b.y - t.a.y)) / turn;
+            t.a.z + v * (t.b.z - t.a.z) + w * (t.c.z - t.a.z)
         };
-        for t in faces.iter().filter(plan) {
-            *pairs = pairs.checked_sub(boxes.len())?;
-            let (flat, turn) = (ccw(t), plan2(t));
-            for u in boxes.iter().filter(|u| !boxes_apart(u, &flat)) {
-                let shared = clip(u, &flat);
+        let down: Vec<(&Triangle, [P2; 3])> = self.down.iter().map(|t| (t, ccw(t))).collect();
+        let (mut near, mut into) = (None::<f64>, false);
+        for t in &low.up {
+            *pairs = pairs.checked_sub(down.len())?;
+            let flat = ccw(t);
+            for (d, plan) in down.iter().filter(|(_, u)| !boxes_apart(u, &flat)) {
+                let shared = clip(plan, &flat);
                 if area(&shared) <= MIN_AREA || !wide_enough(&shared) {
                     continue;
                 }
-                let z = |p: &P2| {
-                    let v = ((p.0 - t.a.x) * (t.c.y - t.a.y) - (t.c.x - t.a.x) * (p.1 - t.a.y)) / turn;
-                    let w = ((t.b.x - t.a.x) * (p.1 - t.a.y) - (p.0 - t.a.x) * (t.b.y - t.a.y)) / turn;
-                    t.a.z + v * (t.b.z - t.a.z) + w * (t.c.z - t.a.z)
-                };
-                visit(shared.iter().map(z).fold(f64::NEG_INFINITY, f64::max));
-            }
-        }
-        Some(())
-    }
-
-    /// The highest Z of each face of `faces` over the underside, one by one.
-    fn meet(&self, faces: &[Triangle], pairs: &mut usize, visit: impl FnMut(f64)) -> Option<()> {
-        self.meet_at(faces, &self.under, pairs, visit)
-    }
-
-    /// What `low` is to this fixture; `None` when the budget is spent.
-    fn on(&self, low: &Steel, pairs: &mut usize) -> Option<Below> {
-        let floor = self.solid.min.z;
-        if !over(&self.solid, &low.solid) || low.solid.min.z >= floor {
-            return Some(Below::Nothing);
-        }
-        // #8329 pre-check B: the seat is not only the lowest faces. A dowel
-        // or a key under the seat is the lowest, and reading it alone answers
-        // Carried when it reaches into a plate without a bore, and Nothing
-        // when it passes a through bore, and both hide the seat's gap. Each
-        // level of the faces that point down is read against the faces under
-        // it, from the lowest up; the first level with a face up under it
-        // decides, and a level that nothing supports is passed over.
-        for (z, boxes) in self.levels() {
-            let mut near = None::<f64>;
-            self.meet_at(&low.up, &boxes, pairs, |v| {
-                if v <= z + CONTACT_TOL {
-                    near = Some(near.map_or(v, |n| n.max(v)));
+                let gap = shared.iter().map(|p| z(d, p) - z(t, p)).fold(f64::INFINITY, f64::min);
+                if gap.abs() <= CONTACT_TOL {
+                    return Some(Below::Carried);
                 }
-            })?;
-            if let Some(v) = near {
-                return Some(if z - v <= CONTACT_TOL { Below::Carried } else { Below::Gap(z - v) });
+                if gap < 0.0 {
+                    into = true;
+                } else {
+                    near = Some(near.map_or(gap, |n| n.min(gap)));
+                }
             }
         }
-        // No level has a face up under it: it reaches into the lower one, or
-        // hangs beside it. The lowest faces carry the old reading.
-        let (mut near, mut above) = (None::<f64>, false);
-        self.meet(&low.up, pairs, |z| {
-            if z > floor + CONTACT_TOL {
-                above = true;
-            } else {
-                near = Some(near.map_or(z, |n| n.max(z)));
-            }
-        })?;
-        if let Some(z) = near {
-            return Some(if floor - z <= CONTACT_TOL { Below::Carried } else { Below::Gap(floor - z) });
-        }
-        let mut below = false;
-        self.meet(&low.down, pairs, |z| below |= z < floor)?;
-        Some(if above && below { Below::Carried } else { Below::Nothing })
+        Some(match near {
+            Some(gap) => Below::Gap(gap),
+            None if into => Below::Into,
+            None => Below::Nothing,
+        })
     }
 }
 
@@ -356,12 +322,13 @@ fn of_setup(world: &World, name: &str, declared: Option<&str>, pairs: &mut usize
         if !stands(&top.def) {
             continue;
         }
-        let (mut carried, mut nearest, mut unread) = (Vec::new(), None::<(usize, f64)>, None);
+        let (mut carried, mut nearest, mut unread, mut into) = (Vec::new(), None::<(usize, f64)>, None, Vec::new());
         for (k, low) in all.iter().enumerate().filter(|(k, _)| *k != i) {
             match top.on(low, pairs) {
                 None => unread = unread.or(Some(k)),
                 Some(Below::Nothing) => {}
                 Some(Below::Carried) => carried.push(k),
+                Some(Below::Into) => into.push(k),
                 Some(Below::Gap(g)) if nearest.is_none_or(|(_, n)| g < n) => nearest = Some((k, g)),
                 Some(Below::Gap(_)) => {}
             }
@@ -377,7 +344,9 @@ fn of_setup(world: &World, name: &str, declared: Option<&str>, pairs: &mut usize
             out.push(Gap { fixture: top.name.clone(), word, confirmed });
             carried.push(k);
         }
-        for k in carried {
+        // A fixture that only reaches into a lower one stands on the chain:
+        // its own gap is judged, and it makes no hold of its own.
+        for k in carried.into_iter().chain(into) {
             if !todo.contains(&k) {
                 todo.push(k);
             }
