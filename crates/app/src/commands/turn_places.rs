@@ -16,7 +16,7 @@ use crate::{model, setup, sketch};
 mod holes;
 pub use holes::{CHECK, REPICK};
 mod pattern;
-pub use pattern::{DIRECTION, review_notes};
+pub use pattern::review_notes;
 pub(crate) use pattern::{Folders, checked, folders as turned_folders, reviewed, waits, write as write_folders};
 pub(crate) use holes::{Review, check_loaded, follows, generation_refusal, held};
 #[cfg(test)]
