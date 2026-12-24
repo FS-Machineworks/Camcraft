@@ -56,3 +56,41 @@ fn b5_a_cut_under_the_stock_bottom_is_refused() {
     let Planned::Refused(why) = under(&f, true) else { panic!("B5: V2 planned a cut under the stock bottom") };
     eprintln!("B5: refused: {why}");
 }
+
+/// The jobs of B1, B2, B4 and B5 on the OLD planner, through generation, the warnings, the gate (the collision check
+/// of the simulation) and the post. The words go to the log.
+#[test]
+fn the_old_planner_reads_the_jobs_of_the_review_through_the_whole_road() {
+    use camcraft_app::commands::{GenerateOperation, ImportModel, TagFixture};
+    use camcraft_app::geometry::{Point3, cube};
+    use camcraft_app::operation::planner_choice::set_planner_choice;
+    use camcraft_app::posting;
+    let jobs: Vec<(&str, Fix, Option<([f64; 3], [f64; 3])>)> = vec![
+        ("B1", Fix { cut: Some(5.0), clear: Some(20.0), step: Some(24.0), one_level: true, diameter: Some(50.0), ..Fix::new(80.0, 47.0, 10.0, Cutter::FaceMill) }, None),
+        ("B2", Fix { cut: Some(10.0), clear: Some(80.0), step: Some(3.0), one_level: true, ..Fix::new(40.0, 40.0, 70.0, EM6) }, None),
+        ("B4", Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 22.0, EM6) }, Some(([-4.0, -19.0, 22.0], [4.0, -15.0, 28.0]))),
+        ("B5", Fix { cut: Some(-1.0), clear: Some(12.0), step: Some(4.0), one_level: true, ..Fix::new(80.0, 50.0, 2.0, EM8) }, None),
+    ];
+    for (label, f, clamp) in jobs {
+        let (world, mut h) = super::planner_compare_face::world_of(&f);
+        if let Some((lo, hi)) = clamp {
+            h.execute(&world, ImportModel::from_mesh("clamp", cube(Point3::new(lo[0], lo[1], lo[2]), Point3::new(hi[0], hi[1], hi[2]))));
+            h.execute(&world, TagFixture::new(&world, "clamp", None).expect("tag"));
+        }
+        set_planner_choice(&world, false);
+        let said = match GenerateOperation::new(&world, super::planner_compare::OP) {
+            Err(e) => format!("REFUSED at generation: {e}"),
+            Ok(cmd) => {
+                h.execute(&world, cmd);
+                let e = camcraft_app::model::find_by_name(&world, super::planner_compare::OP).expect("op");
+                let tp = camcraft_app::model::toolpath_of(&world, &e).expect("path");
+                let gate = posting::verification_gate(&world);
+                let out = std::env::temp_dir().join(format!("camcraft-4885-inh-{label}-{}.nc", std::process::id()));
+                let post = posting::post_setup(&world, &out).map(|_| "POSTED".to_string()).unwrap_or_else(|e| format!("post refused: {e}"));
+                let _ = std::fs::remove_file(&out);
+                format!("generated; {} warnings (first {:?}); gate {} lines (first {:?}); {}", tp.warnings.len(), tp.warnings.first(), gate.len(), gate.first(), &post[..post.len().min(200)])
+            }
+        };
+        eprintln!("INHERITED {label} | {said}");
+    }
+}

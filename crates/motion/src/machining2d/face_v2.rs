@@ -93,7 +93,8 @@ fn supported(p: &FaceParams) -> Result<(), GenError> {
         // Inactive while blends are off.
         blend_radius: _,
         holes,
-        stock_top,
+        // Read by `face_v2` itself, which needs its value.
+        stock_top: _,
     } = p;
     if *blend_turns {
         return Err(refuse("does not plan Arc turns at row ends yet"));
@@ -103,9 +104,6 @@ fn supported(p: &FaceParams) -> Result<(), GenError> {
     }
     if edge_over.iter().any(|o| *o != 0.0) {
         return Err(refuse("plans its own overhang at the free edges: the old overhang is not an input"));
-    }
-    if stock_top.is_none() {
-        return Err(refuse("cannot prove the remaining stock top under the complete tool sweep"));
     }
     Ok(())
 }

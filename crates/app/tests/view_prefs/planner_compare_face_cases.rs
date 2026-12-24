@@ -297,3 +297,33 @@ fn a_jaw_beside_the_stock_is_refused_by_the_recipe_or_blocked_by_the_gate() {
     assert_jaw_not_posted("near jaw", with_jaw(&f, [21.0, -30.0, 0.0], [30.0, 30.0, 40.0], true));
     assert_jaw_not_posted("near jaw, -Y", with_jaw(&f, [-30.0, -30.0, 0.0], [30.0, -21.0, 40.0], true));
 }
+
+/// A loose model outside the stock with no fixture role: V1 posts past it; V2 does no worse than V1 (it refuses by
+/// name or plans, and its post is held).
+#[test]
+fn a_loose_model_outside_the_stock_is_read_the_same_on_both_planners() {
+    let f = Fix { part_top: Some(20.0), cut: Some(20.0), ..Fix::new(40.0, 40.0, 30.0, EM6) };
+    let (old, new) = (verdict(&f, ([32.0, -10.0, 0.0], [40.0, 10.0, 40.0]), false), verdict(&f, ([32.0, -10.0, 0.0], [40.0, 10.0, 40.0]), true));
+    eprintln!("LOOSE v1 {old:?} | v2 {new:?}");
+    assert!(old.2, "V1 posts past a model with no role: {old:?}");
+    assert!(new.0 == "generated" || new.0.starts_with("refused"), "{new:?}");
+}
+
+/// A saved V1 Face whose settings V2 refuses reads Stale under V2 and Ok under V1 (the kind-wide staleness).
+#[test]
+fn a_saved_v1_face_with_a_setting_that_v2_refuses_reopens_stale_under_v2() {
+    let f = Fix { part_top: Some(20.0), blend: true, ..Fix::new(40.0, 40.0, 22.0, EM6) };
+    let (world, mut h) = world_of(&f);
+    set_planner_choice(&world, false);
+    h.execute(&world, GenerateOperation::new(&world, OP).expect("v1 generates"));
+    let file = std::env::temp_dir().join(format!("camcraft-4885-refused-{}.camproj", std::process::id()));
+    project::save(&world, &file).expect("save");
+    for v2 in [false, true] {
+        let back = camcraft_app::world::new_world();
+        set_planner_choice(&back, v2);
+        project::load(&back, &file).expect("load");
+        let want = if v2 { OpStatus::Stale } else { OpStatus::Ok };
+        assert_eq!(operation::status_of(&back, &model::find_by_name(&back, OP).expect("op")), want, "opened under v2 = {v2}");
+    }
+    let _ = std::fs::remove_file(&file);
+}

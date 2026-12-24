@@ -254,6 +254,25 @@ mod tests {
     }
 
     #[test]
+    fn equal_steps_without_a_top_z_a_mismatched_diameter_and_unread_steel_are_refused_by_name() {
+        let t = tool();
+        let mut p = face();
+        if let OpParams::Face { picks, .. } = &mut p {
+            picks.equal_steps = true;
+        }
+        assert!(why(&p, &job(&t)).contains("equal depth steps without a Top Z"));
+        let mut j = job(&t);
+        j.unread = vec!["jaw".into()];
+        assert!(why(&face(), &j).contains("cannot read the steel"));
+        j = job(&t);
+        j.stock.exact_box = false;
+        assert!(why(&face(), &j).contains("rectangular box stock"));
+        j = job(&t);
+        j.stock_bottom = None;
+        assert!(why(&face(), &j).contains("bottom of the stock"));
+    }
+
+    #[test]
     fn a_ball_nose_and_a_pick_are_refused_by_name() {
         let ball = Tool { kind: ToolKind::BallNose, ..tool() };
         assert!(why(&face(), &job(&ball)).contains("known flat cutting width"));
