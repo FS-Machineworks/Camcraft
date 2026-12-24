@@ -215,3 +215,23 @@ fn contour_blend_a_conventional_lap_walks_its_loop_the_other_way() {
     let rc = ContourRecipe { direction: Direction::Conventional, ..with_blend(&r, &r.clearing, Some(4.0), 0.0) };
     assert_eq!(planned(&rc).blend.map(|b| b.turns), Some(0), "no turn on a round wall");
 }
+
+#[test]
+fn contour_blend_a_long_overlap_whose_end_is_clear_of_the_blend_plans() {
+    // 40 mm square, R4, blend 4: the blend of the corner covers X12 to X16 on the top wall. An
+    // overlap of 25 or 30 ends at X7 or X2 on it, clear of the blend: the lap ends there.
+    let sq = setup_at(poly(&SQUARE), vec![], 0.0);
+    for overlap in [25.0, 30.0] {
+        let sharp = planned(&with_blend(&sq, &sq.clearing, None, overlap));
+        let plan = planned(&with_blend(&sq, &sq.clearing, Some(4.0), overlap));
+        let (l, k) = (&plan.finish.laps[0], &sharp.finish.laps[0]);
+        assert_eq!(l.lap().last(), k.lap().last(), "{overlap}: the end stays");
+        assert_eq!((l.lead_out(), l.lead_in()), (k.lead_out(), k.lead_in()), "{overlap}: the leads stay");
+        let end = *l.lap().last().unwrap();
+        assert!((end.y - LAP).abs() < 1e-6 && end.x < 12.0, "{overlap}: on the top wall, clear of the blend: {end:?}");
+        assert_eq!(plan.blend.map(|b| b.turns), Some(4), "{overlap}");
+    }
+    // An end in the blend is still refused by name.
+    let e = refused(&with_blend(&sq, &sq.clearing, Some(4.0), 18.0));
+    assert_eq!((e.stage(), e.reason()), (Stage::Finish, BLEND_AT_SEAM), "{}", e.text());
+}

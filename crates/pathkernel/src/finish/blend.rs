@@ -13,7 +13,8 @@
 //! - Each lap keeps its start and its end, where the proved leads of the
 //!   finish stage meet it: both must lie on the blended loop
 //!   ([`BLEND_AT_SEAM`]). The blended lap walks its loop the way the sharp
-//!   lap runs (a conventional lap runs against it, #7775).
+//!   lap runs (a conventional lap runs against it, #7775), round to the
+//!   start, and on to the end of the overlap.
 //! - Each point of a blended lap has its tool disc inside the material that
 //!   the clearing (its cuts and its swept region) and the sharp lap clear
 //!   ([`BLEND_UNCLEARED`]).
@@ -144,8 +145,9 @@ fn one_turn(pts: &[Point2], area: &Region, open: &Region) -> bool {
 }
 
 /// The blended lap of `l`: from its start along the one loop of `open` that
-/// holds it, the way the lap runs, around, back to the start and on by the
-/// overlap of `l`, to its end. Each loop takes one lap.
+/// holds it, the way the lap runs, around, back to the start and on along
+/// the loop to the end of `l` (the end of its overlap). Each loop takes one
+/// lap.
 fn walk_on(open: &[Loop], used: &mut [bool], l: &FinishLap) -> Result<Vec<Point2>, FinishRefusal> {
     let sharp = l.lap();
     let (Some(&s), Some(&e)) = (sharp.first(), sharp.last()) else { return Err(refused(Stage::Finish, BLEND_AT_SEAM, None)) };
@@ -173,26 +175,26 @@ fn walk_on(open: &[Loop], used: &mut [bool], l: &FinishLap) -> Result<Vec<Point2
     pts.push(s);
     pts.extend((1..=n).map(|j| lp[(i + j) % n]));
     pts.push(s);
-    // The overlap of the sharp lap: its length after the lap comes back to
-    // the start. The last point within the kernel tolerance of the start is
-    // that return: the overlap is shorter than the loop (the finish refuses
-    // a longer one), so it does not reach the start again.
+    // The overlap of the sharp lap runs on past the start to its end: the
+    // last point within the kernel tolerance of the start is that return.
+    // The blended lap runs on along its loop to the same end, which must lie
+    // on the loop, the first time the walk meets it (the finish refuses an
+    // overlap as long as the loop): a blend never moves it.
     let back = (1..sharp.len()).rev().find(|&j| (sharp[j].x - s.x).hypot(sharp[j].y - s.y) <= KERNEL_TOL).unwrap_or(sharp.len() - 1);
-    let mut left: f64 = sharp[back..].windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
-    let (mut at, mut j) = (s, i + 1);
-    while left > 0.0 && j <= i + 2 * n {
-        let next = lp[j % n];
-        let d = (next.x - at.x).hypot(next.y - at.y);
-        if d >= left {
-            pts.push(Point2::new(at.x + (next.x - at.x) * left / d, at.y + (next.y - at.y) * left / d));
-            left = 0.0;
-            break;
-        }
-        pts.push(next);
-        (left, at, j) = (left - d, next, j + 1);
-    }
-    let end = pts.last().copied().unwrap_or(s);
-    if left > 0.0 || (end.x - e.x).hypot(end.y - e.y) > SNAP {
+    let over: f64 = sharp[back..].windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
+    let end = if over <= KERNEL_TOL {
+        (e.x - s.x).hypot(e.y - s.y) <= SNAP
+    } else {
+        let mut at = s;
+        (1..=n + 1).any(|j| {
+            let next = if j > n { s } else { lp[(i + j) % n] };
+            let hit = seg_dist(e, at, next) <= SNAP;
+            pts.push(if hit { e } else { next });
+            at = next;
+            hit
+        })
+    };
+    if !end {
         return Err(refused(Stage::Finish, BLEND_AT_SEAM, Some(e)));
     }
     if let Some(q) = pts.last_mut() {
