@@ -187,9 +187,11 @@ pub(crate) fn checked(world: &World, folder: &Entity) -> bool {
 }
 
 /// A file of an older version cannot say if the folder or the part came
-/// first. So each folder in a turned setup with no statement asks once.
-pub(super) fn check_loaded(world: &World, stated: &HashSet<String>) {
-    let asked = sequence(world).into_iter().filter(|(key, e)| !stated.contains(key) && checked(world, e));
+/// first. So each folder in a turned setup with no statement asks once, and
+/// each folder with a member that a move of the part `left_behind` (#8605).
+pub(super) fn check_loaded(world: &World, stated: &HashSet<String>, left_behind: &HashSet<String>) {
+    let member = |e: &Entity| pattern_of(world, e).is_some_and(|def| def.turn.is_none() && def.members.iter().any(|m| left_behind.contains(m)));
+    let asked = sequence(world).into_iter().filter(|(key, e)| !stated.contains(key) && (checked(world, e) || member(e)));
     let rows: Folders = asked.filter_map(|(key, e)| pattern_of(world, &e).map(|def| turned((key, def)))).collect();
     write(world, &rows, true);
 }

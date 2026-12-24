@@ -6,10 +6,10 @@ use super::turn::{drill_holes, upright_drill};
 use super::turn_carried::on_the_part;
 use super::turn_pattern::{assert_held, notes, row};
 use super::*;
-use camcraft_app::commands::turn_places::DIRECTION;
+use camcraft_app::commands::turn_places::{CHECK, DIRECTION, REPICK};
 use camcraft_app::commands::{
-    CreatePatternFolder, InsertPlate, MarkOperationReviewed, MoveFixture, PlaceOnPlate, PlatePlacement, TagFixture, TurnFixture,
-    UntagFixture,
+    CreatePatternFolder, InsertPlate, MarkOperationReviewed, MoveFixture, MoveModel, PlaceOnPlate, PlatePlacement, TagFixture,
+    TurnFixture, UntagFixture,
 };
 use camcraft_app::plate::{self, MountAt};
 use camcraft_app::schema::PatternOrder;
@@ -77,4 +77,146 @@ fn a_shift_and_a_different_fixture_ask_nothing() {
     assert!(MarkOperationReviewed::new(&world, "Cut").is_err(), "nothing to review");
     h.execute(&world, UntagFixture::new(&world, "part").expect("untag"));
     on_the_part(&world);
+}
+
+/// The Drill of the hole at X-20 in a folder of two, that cuts the stock: a
+/// block, or a stock made from the part.
+fn on_the_stock(from_part: bool) -> (World, History) {
+    let (p, tool) = params(OpType::Drill);
+    let (world, mut h) = document(Case::Baked, tool);
+    if from_part {
+        let shape = StockShape::FromModel { source: "part".into() };
+        h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("a stock made from the part"));
+    }
+    let found = operation::detect_holes(&world, "Cut", &p, Some("Setup1"), &SrcRef::Entity("part".into())).expect("holes");
+    h.execute(&world, CreateOperation::new(&world, "Cut", tool, SrcRef::Stock, p).expect("create"));
+    let OpParams::Drill { mut holes, .. } = found.params.clone() else { panic!("expected Drill") };
+    holes.retain(|q| q.xy.x < 0.0);
+    let mut one = found.params;
+    let OpParams::Drill { holes: list, .. } = &mut one else { panic!("expected Drill") };
+    *list = holes;
+    h.execute(&world, EditOperationParams::new(&world, "Cut", one).expect("one hole"));
+    let folder = CreatePatternFolder::new(&world, &row([1.0, 0.0, 0.0], 2), PatternOrder::ByTool, &["Cut".into()]);
+    h.execute(&world, folder.expect("folder"));
+    (world, h)
+}
+
+fn posts(world: &World, h: &mut History) -> Result<String, String> {
+    h.execute(world, GenerateOperation::new(world, "Cut").map_err(|e| e.to_string())?);
+    posting::post_setup_unwritten(world).map(|p| p.program).map_err(|e| e.to_string())
+}
+
+/// #8605: an operation on the stock cuts the part in it. The turn as a
+/// fixture does to it what the same turn by `MoveModel` does.
+#[test]
+fn a_part_that_turns_as_a_fixture_holds_the_operations_on_its_stock() {
+    for from_part in [false, true] {
+        let (moved, mut m) = on_the_stock(from_part);
+        let quarter = Location { rot: setup_align::rotation_from_angles([0.0, 0.0, -90.0]).expect("finite"), ..Default::default() };
+        m.execute(&moved, MoveModel::new(&moved, "part", quarter).expect("the same turn as a part"));
+
+        let (world, mut h) = on_the_stock(from_part);
+        h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag"));
+        h.execute(&world, TurnFixture::new(&world, "part", 2, -90.0).expect("turn"));
+        let asked = notes(&world, "Cut");
+        assert!(asked.contains(&DIRECTION.to_owned()), "from_part={from_part}: {asked:?}");
+        assert_eq!(asked.contains(&REPICK.to_owned()), !from_part, "a block does not show which hole it was: {asked:?}");
+        assert_eq!(asked, notes(&moved, "Cut"), "from_part={from_part}: as MoveModel");
+        for (a, b) in drill_holes(&world).iter().zip(&drill_holes(&moved)) {
+            assert!((a.xy.x - b.xy.x).hypot(a.xy.y - b.xy.y) < 1e-6, "from_part={from_part}: {a:?} {b:?}");
+        }
+        h.execute(&world, UntagFixture::new(&world, "part").expect("untag"));
+        assert!(posts(&world, &mut h).is_err(), "from_part={from_part}: held after the tag is gone");
+    }
+    let (world, mut h) = on_the_stock(false);
+    let before = drill_holes(&world);
+    h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag"));
+    h.execute(&world, TurnFixture::new(&world, "part", 2, -90.0).expect("turn"));
+    assert!(h.undo(&world) && notes(&world, "Cut").is_empty(), "undo takes the notes away");
+    assert_eq!(drill_holes(&world), before);
+}
+
+/// A jaw touches the stock from outside. It is not the part in the stock,
+/// also when the document has no other part, so each hole stays. An imported
+/// jaw can be a part whose operation is on the clipboard: the folder asks.
+#[test]
+fn a_jaw_that_turns_beside_the_stock_moves_no_hole_of_the_operations_on_it() {
+    let (world, mut h) = on_the_stock(false);
+    // Beside the plate, on its side at +Y.
+    let jaw = camcraft_app::geometry::cube(Point3::new(-10.0, CELL, -HALF_T), Point3::new(10.0, CELL + 10.0, HALF_T));
+    h.execute(&world, ImportModel::from_mesh("jaw", jaw));
+    for name in ["part", "jaw"] {
+        h.execute(&world, TagFixture::new(&world, name, Some("Setup1")).expect("tag"));
+    }
+    let before = drill_holes(&world);
+    h.execute(&world, TurnFixture::new(&world, "jaw", 2, 180.0).expect("turn the jaw"));
+    assert_eq!(notes(&world, "Cut"), [DIRECTION], "one question, and no place to pick again");
+    assert_eq!(drill_holes(&world), before);
+}
+
+/// The Drill is on the clipboard while its part turns as a fixture, and it
+/// comes back to its folder. The folder remembers the turn, as for `MoveModel`.
+#[test]
+fn an_operation_on_the_clipboard_during_the_turn_is_held_when_it_is_back() {
+    use camcraft_app::commands::turn_places::Places;
+    use camcraft_app::commands::{DeleteOperation, PasteOperation};
+    let (world, mut h, folder) = super::turn_pattern::patterned(2);
+    let mut op = model::operation_of(&world, &model::find_by_name(&world, "Cut").unwrap()).unwrap();
+    let places = Places::copy(&world, &op);
+    h.execute(&world, DeleteOperation::new(&world, "Cut").expect("cut"));
+    h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag"));
+    h.execute(&world, TurnFixture::new(&world, "part", 2, -90.0).expect("turn"));
+    h.execute(&world, UntagFixture::new(&world, "part").expect("untag"));
+    let mut carried = Vec::new();
+    places.place(&world, "Cut", &mut op, &mut carried).expect("the places follow");
+    h.execute(&world, PasteOperation::new(&world, "Cut", op, carried).expect("paste"));
+    super::turn_pattern::regroup(&world, &mut h, &folder, &["Cut"]);
+    assert_held(&world, &mut h, "back in the folder");
+}
+
+/// An older version turned the part and left the holes where they were. The
+/// file does not say it, and the holes are on no hole of the part.
+#[test]
+fn an_older_file_with_holes_beside_a_turned_part_asks_once() {
+    use camcraft_app::project::{open, save_text};
+    let row_of = |file: &serde_json::Value, name: &str| file["entities"].as_array().unwrap().iter().position(|e| e["name"] == name).expect("the entity");
+    for on_stock in [false, true] {
+        let (world, mut h) = if on_stock { on_the_stock(false) } else { let (w, h, _) = super::turn_pattern::patterned(2); (w, h) };
+        let before: serde_json::Value = serde_json::from_str(&save_text(&world).unwrap()).unwrap();
+        assert!(!before.to_string().contains("places_follow"), "nothing moved: the file has no new key");
+        let quarter = Location { rot: setup_align::rotation_from_angles([0.0, 0.0, -90.0]).expect("finite"), ..Default::default() };
+        h.execute(&world, MoveModel::new(&world, "part", quarter).expect("turn"));
+        let after: serde_json::Value = serde_json::from_str(&save_text(&world).unwrap()).unwrap();
+        let mut file = before.clone();
+        file["entities"][row_of(&before, "part")] = after["entities"][row_of(&after, "part")].clone();
+
+        let old = new_world();
+        open(&old, &file.to_string()).unwrap();
+        assert_eq!(notes(&old, "Cut"), [CHECK, DIRECTION], "on_stock={on_stock}");
+        assert!(posts(&old, &mut History::default()).is_err(), "on_stock={on_stock}: held");
+        History::default().execute(&old, MarkOperationReviewed::new(&old, "Cut").expect("one review"));
+        let done = new_world();
+        open(&done, &save_text(&old).unwrap()).unwrap();
+        assert!(notes(&done, "Cut").is_empty(), "on_stock={on_stock}: one review is enough: {:?}", notes(&done, "Cut"));
+    }
+}
+
+/// The holes were stated after the part was turned: each is on its hole, so
+/// an older file asks nothing.
+#[test]
+fn an_older_file_with_holes_on_a_turned_part_asks_nothing() {
+    use camcraft_app::project::{open, save_text};
+    let (world, mut h) = upright_drill();
+    let quarter = Location { rot: setup_align::rotation_from_angles([0.0, 0.0, -90.0]).expect("finite"), ..Default::default() };
+    h.execute(&world, MoveModel::new(&world, "part", quarter).expect("turn"));
+    on_the_part(&world);
+    let mut file: serde_json::Value = serde_json::from_str(&save_text(&world).unwrap()).unwrap();
+    let mut keys = 0;
+    for op in file["entities"].as_array_mut().unwrap().iter_mut().filter_map(|e| e.get_mut("operation")?.as_object_mut()) {
+        keys += usize::from(op.remove("places_follow").is_some());
+    }
+    assert_eq!(keys, 1, "this version states that the holes went along");
+    let old = new_world();
+    open(&old, &file.to_string()).unwrap();
+    assert!(notes(&old, "Cut").is_empty(), "{:?}", notes(&old, "Cut"));
 }

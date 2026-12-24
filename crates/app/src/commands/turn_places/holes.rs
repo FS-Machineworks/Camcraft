@@ -143,9 +143,29 @@ pub(super) fn stated(params: &OpParams) -> bool {
 /// followed each turn, or the user checked them. An older version drops the
 /// key at its next save, so a turn in that version is found again.
 pub(crate) fn follows(world: &World, op: &Operation, notes: &[String]) -> bool {
-    setup_align::alignment(world, op.setup.as_deref()).is_some()
-        && super::stores_places(&op.params)
+    (in_turned_setup(world, op) || on_moved_part(world, op).is_some())
         && !notes.iter().any(|s| s == CHECK || s == REPICK)
+}
+
+fn in_turned_setup(world: &World, op: &Operation) -> bool {
+    setup_align::alignment(world, op.setup.as_deref()).is_some() && super::stores_places(&op.params)
+}
+
+/// The part of an operation with holes, when the part does not lie as it was
+/// imported (#8605): an older version moved it and left the holes behind.
+fn on_moved_part(world: &World, op: &Operation) -> Option<String> {
+    let name = super::part_of(world, op, op.setup.as_deref()).filter(|_| stated(&op.params))?;
+    let e = model::find_by_name(world, &name).filter(|e| model::is_model(world, e))?;
+    (model::transform_of(world, &e)? != Location::default()).then_some(name)
+}
+
+/// Whether each hole of the operation is on a hole of that part. A file says
+/// nothing of a move that an older version made, and this shows it.
+fn on_its_holes(world: &World, op: &Operation) -> bool {
+    on_moved_part(world, op).is_none_or(|part| {
+        let of_part = Operation { src: crate::operation::SrcRef::Entity(part), ..op.clone() };
+        Recognised::of(world, &of_part).matches(&op.params)
+    })
 }
 
 /// No previous alignment survives in an older file, and a list can name a
@@ -153,15 +173,23 @@ pub(crate) fn follows(world: &World, op: &Operation, notes: &[String]) -> bool {
 /// turned setup that stores places, and does not state that they follow,
 /// waits for one review. Runs after all the models and setups have loaded.
 pub(crate) fn check_loaded(world: &World, followed: &std::collections::HashSet<String>) {
+    let mut left_behind = std::collections::HashSet::new();
     for (name, e) in setup::operation_order(world) {
         let Some(op) = model::operation_of(world, &e) else { continue };
         let mut meta = model::operation_meta_of(world, &e);
-        if !followed.contains(&name) && follows(world, &op, &meta.needs_review) {
+        if followed.contains(&name) || !follows(world, &op, &meta.needs_review) {
+            continue;
+        }
+        let off = !on_its_holes(world, &op);
+        if off || in_turned_setup(world, &op) {
             meta.needs_review.insert(0, CHECK.to_owned());
             e.entity_view(world).set(meta);
         }
+        if off {
+            left_behind.insert(name);
+        }
     }
-    super::pattern::check_loaded(world, followed);
+    super::pattern::check_loaded(world, followed, &left_behind);
 }
 
 /// Only a replacement list, including clearing the list, can repair a

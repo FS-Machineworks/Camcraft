@@ -77,27 +77,28 @@ fn pose(world: &World, op: &Operation, setup: Option<&str>) -> Option<Location> 
 }
 
 fn part_pose(world: &World, op: &Operation, setup: Option<&str>, a: Location) -> Location {
-    let name = match &op.src {
-        SrcRef::Entity(n) => n,
-        SrcRef::Selection(items) => match items.first() {
-            Some(first) if items.iter().all(|i| i.entity == first.entity) => &first.entity,
-            _ => return a,
-        },
+    let at = part_of(world, op, setup).and_then(|n| model::find_by_name(world, &n)).and_then(|e| model::transform_of(world, &e));
+    at.map_or(a, |p| compose(a, p))
+}
+
+/// The body that the places of the operation belong to: its one source, or
+/// the part in its stock.
+fn part_of(world: &World, op: &Operation, setup: Option<&str>) -> Option<String> {
+    match &op.src {
+        SrcRef::Entity(n) => Some(n.clone()),
+        SrcRef::Selection(items) => {
+            let first = items.first()?;
+            items.iter().all(|i| i.entity == first.entity).then(|| first.entity.clone())
+        }
         SrcRef::Stock => {
-            let stock = setup::stock_entity_name(world, setup);
-            if let Some(crate::stock::StockShape::FromModel { source }) =
-                model::find_by_name(world, &stock).and_then(|e| model::stock_def_of(world, &e))
-            {
-                return model::find_by_name(world, &source).and_then(|e| model::transform_of(world, &e)).map_or(a, |p| compose(a, p));
+            let stock = model::find_by_name(world, &setup::stock_entity_name(world, setup)).and_then(|e| model::stock_def_of(world, &e));
+            if let Some(crate::stock::StockShape::FromModel { source }) = stock {
+                return Some(source);
             }
             let mut parts = model::model_entities(world).into_iter().filter(|(_, e)| !model::is_fixture(world, e));
-            return match (parts.next(), parts.next()) {
-                (Some((_, e)), None) => model::transform_of(world, &e).map_or(a, |p| compose(a, p)),
-                _ => a,
-            };
+            parts.next().filter(|_| parts.next().is_none()).map(|(n, _)| n)
         }
-    };
-    model::find_by_name(world, name).and_then(|e| model::transform_of(world, &e)).map_or(a, |p| compose(a, p))
+    }
 }
 
 impl Places {
@@ -180,10 +181,19 @@ impl Changes {
             return Ok(Self(Vec::new(), Vec::new()));
         }
         let delta = compose(new, inverse(old));
-        let stock_moves = |n: &str| ride(n).is_some();
-        // A fixture that no operation cuts turns under no pattern folder.
-        let fixture = model::find_by_name(world, name).is_some_and(|e| model::is_fixture(world, &e)) && !is_cut(world, name);
-        let folders = if fixture { Vec::new() } else { pattern::folders(world, None, delta) };
+        let fixture = model::find_by_name(world, name).is_some_and(|e| model::is_fixture(world, &e));
+        let owned = if fixture { bodies::stock_of(world, name) } else { Vec::new() };
+        let stock_moves = |n: &str| ride(n).is_some() || owned.iter().any(|s| s == n);
+        let follows = |op: &Operation| match &op.src {
+            SrcRef::Entity(n) => n == name || stock_moves(n),
+            SrcRef::Stock => stock_moves(&setup::stock_entity_name(world, op.setup.as_deref())),
+            SrcRef::Selection(items) => items.iter().any(|i| i.entity == name || stock_moves(&i.entity)),
+        };
+        // A vise or a plate that no operation cuts turns under no pattern
+        // folder. Each other body can be a part: its operation can be on the
+        // clipboard now, and come back to the folder.
+        let cut = || setup::operation_order(world).iter().filter_map(|(_, e)| model::operation_of(world, e)).any(|op| follows(&op));
+        let folders = if fixture && bodies::is_workholding(world, name) && !cut() { Vec::new() } else { pattern::folders(world, None, delta) };
         Self::collect(world, folders, |op| {
             // A profile goes where its stock goes. A square stock that is
             // fitted again moves with no turn, so read its own face.
@@ -191,14 +201,9 @@ impl Changes {
             if frame == Frame::Stock {
                 return ridden(op, ride(&setup::stock_entity_name(world, op.setup.as_deref())));
             }
-            let follows = match &op.src {
-                SrcRef::Entity(n) => n == name || stock_moves(n),
-                SrcRef::Stock => stock_moves(&setup::stock_entity_name(world, op.setup.as_deref())),
-                SrcRef::Selection(items) => items.iter().any(|i| i.entity == name || stock_moves(&i.entity)),
-            };
             // The move is stated in the document, as a tilted plane is.
             let a = if frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
-            Ok(follows.then(|| compose(a, compose(delta, inverse(a)))))
+            Ok(follows(op).then(|| compose(a, compose(delta, inverse(a)))))
         }, true)
     }
 
@@ -236,14 +241,6 @@ impl Changes {
             }
         }
     }
-}
-
-fn is_cut(world: &World, body: &str) -> bool {
-    setup::operation_order(world).iter().filter_map(|(_, e)| model::operation_of(world, e)).any(|op| match &op.src {
-        SrcRef::Entity(n) => n == body,
-        SrcRef::Selection(items) => items.iter().any(|i| i.entity == body),
-        SrcRef::Stock => false,
-    })
 }
 
 /// Whether the operation holds a coordinate that a turn of the setup can
