@@ -49,7 +49,7 @@ fn use_this_stock(state: &mut State) {
 }
 
 fn misfit(state: &State) -> bool {
-    collect(state).iter().any(|r| r.level == Level::Review && r.fix == Fix::CheckStock("Setup1".into()) && r.title().contains("not inside its stock"))
+    collect(state).iter().any(|r| r.level == Level::Review && r.fix == Fix::CheckStock("Setup1".into()) && r.cause.contains("not inside its stock"))
 }
 
 #[test]
@@ -106,7 +106,7 @@ fn a_stated_stock_stays_and_the_misfit_is_a_review_row() {
     import(&mut state, "b", 300.0);
     assert_eq!(span(&state), stated);
     assert!(misfit(&state));
-    assert!(collect(&state).iter().filter(|r| r.title().contains("not inside its stock")).all(|r| r.level != crate::egui_app::issues_card::rows::Level::Failed));
+    assert!(collect(&state).iter().filter(|r| r.cause.contains("not inside its stock")).all(|r| r.level != crate::egui_app::issues_card::rows::Level::Failed));
     run(&mut state, CommandKind::Undo);
     assert!(!misfit(&state), "undo takes the row away");
     assert_eq!(setup::names(&state.world), ["Setup1"]);
