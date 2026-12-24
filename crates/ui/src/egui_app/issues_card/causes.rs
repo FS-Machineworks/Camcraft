@@ -226,6 +226,8 @@ fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more: bool) -> S
     let tool_field = Some(TOOL_FIELD);
     match w {
         Warning::Crossing { .. } => say("crossing", "the path crosses itself at one depth", "", None),
+        // #5566: advisory - the checks run with the real groove tool.
+        Warning::GrooveThreadPattern { .. } => say("groove thread", "the thread is cut with a groove tool, not a thread insert", "", None),
         Warning::Gouge { .. } => say("gouge", "the tool cuts into the finished part", "", None),
         Warning::StockChamferGouge { .. } => say("chamfer", "the chamfer cuts into the part", "take the part as the source, not the stock", None),
         Warning::StockDeburrGouge { .. } => say("deburr", "the deburr cut goes into the part", "take the part as the source, not the stock", None),
@@ -344,6 +346,7 @@ fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more: bool) -> S
         Warning::EntryNotRecommended { .. } => say("entry advice", "another lead in is recommended for this start side", "", None),
         Warning::EntryStandIn { .. } => say("entry stand-in", "the lead in did not fit at some starts, and another entry was used", "", None),
         Warning::StandInDive { .. } => say("entry dive", "the lead in did not fit at some levels, and the tool plunges there", "", None),
+        Warning::PlungeNotJudged { .. } => say("plunge unjudged", "a feed down into stock was not judged", "", None),
         Warning::PlungeIntoStock { .. } => say("plunge stock", "the tool plunges into uncut stock where a pass starts", "", None),
         Warning::EngagementExceeded { .. } => say("engagement", "a clean-up pass takes a wider cut than the limit", "reduce the optimal load", None),
         Warning::RestMaterialLeft { .. } => say("rest left", "some rest material is left for a finishing pass", "", None),

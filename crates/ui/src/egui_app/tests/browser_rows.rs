@@ -169,7 +169,7 @@ fn texts_with_glyphs(width: f32, name: &str, word: Word) -> (Vec<String>, Option
         suffix: String::new(),
         kind: tree_rows::Kind::Op,
         icon: None,
-        state: Some(row_state(word, "2D Contour")), live: None,
+        state: Some(row_state(word, "2D Contour")), live: None, mark: None,
         selected: false,
         hidden: false,
         depth: 2,
