@@ -115,7 +115,8 @@ and virtual scroll area.
 - **Material, not a verdict.** With no part model the march has no target
   and classes every pixel "not judged", so the picture is grey with no
   deviation colours. A rapid removes material like a feed: the finding,
-  not the picture, says it is wrong. Fixtures and the machine are not drawn.
+  not the picture, says it is wrong. Fixtures are not drawn; the machine
+  is drawn as edges (below).
 - **A refused program** (a move the play seed cannot place, or an indexed A
   section) keeps its findings and result; the pane gives the refusal in
   full. The seed reads the program inside the same before-and-after read as
@@ -123,3 +124,38 @@ and virtual scroll area.
 
 Provenance: our own transport and camera (textbook spherical coordinates
 and pinhole projection) over the sim crate's playback and preview.
+
+## The machine at the playhead
+
+- **The model of the check.** The window draws the model that the
+  `machine model` check judges on: the URDF model where the machine file
+  states one, else the generated model of the part tree. One function
+  (`check::model::posable`) gives both, so the picture and the check
+  cannot use two models. When there is none, the pane gives the words of
+  the check's NOT JUDGED line.
+- **The pose.** The tool tip at the playhead (in the stock's frame, the
+  first section's work offset) plus the `--wcs` origin of that offset is
+  the machine position, as the check poses it. The posed bodies are moved
+  back by the origin into the stock's frame. With no `--wcs` for the
+  stock's offset, the machine is not drawn and the pane says why: no
+  origin is guessed.
+- **Edges, not a picture.** The bodies are drawn as their feature edges
+  (an edge of one face, or between two faces at an angle; not the diagonal
+  of a flat quad) over the picture, from the picture's own eye, as the
+  tool is. They are drawn over the stock and do not hide each other. No
+  new dependency, no GPU path, and the ray march does not change. The
+  spindle side and the work side have two colours that mean neither good
+  nor bad. The room of the largest tool is not steel and is not drawn.
+- **A cap.** At most 20 000 edges; a larger model is named, not drawn, so
+  that a frame costs a bounded time.
+- **Not a check.** The pane says that the `machine model` check judges the
+  machine, not the picture. A body that meets the table in the picture is
+  not a finding; the check's finding is.
+- **A switch** turns the machine off and on. It is on at the start. No
+  state is saved.
+- **Later parts.** "Fit view" fits the stock only; a fit to the machine,
+  and the machine hidden by the stock, come later.
+
+Provenance: our own mapping over `check::model` and the machine model of
+`camcraft_sim`; the feature edges are the textbook crease test.
+

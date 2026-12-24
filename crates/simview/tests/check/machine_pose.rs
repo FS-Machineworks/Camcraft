@@ -1,0 +1,123 @@
+//! #2587: the machine of the 3D playback, with no UI: the model that the
+//! check judges on, posed with the tool tip at the playhead, in the stock's
+//! frame, and why there is none.
+//!
+//! Gate map: covers camcraft-simview src/playback/machine.rs,
+//! src/playback.rs, src/play_seed.rs and src/check/model.rs.
+//!
+//! Provenance: our own fixtures.
+
+use camcraft_sim::geometry::Point3;
+use camcraft_simview::check::args::{parse, Args, Parsed};
+use camcraft_simview::play_seed::seed;
+use camcraft_simview::playback::{Edge, Playback, Rig};
+
+use super::{at, program, tmp, tree_mch, STOCK, TOOLS};
+
+/// The slot program on `mch` with `more` arguments.
+fn args_with(name: &str, mch: &str, more: &[&str]) -> Args {
+    let (nc, post) = (tmp(name, &program("")), at("assets/posts/fanuc.cps"));
+    let mut raw: Vec<String> = [nc.as_str(), "--post", &post, "--machine", mch, "--stock", STOCK, "--tools", TOOLS].iter().map(|s| (*s).to_owned()).collect();
+    raw.extend(more.iter().map(|s| (*s).to_owned()));
+    let Ok(Parsed::Run(a)) = parse(&raw) else { panic!("the arguments parse: {raw:?}") };
+    *a
+}
+
+fn rig(name: &str, g54: &str) -> Rig {
+    seed(&args_with(name, &tree_mch(), &["--wcs", g54])).expect("the slot program seeds").machine.expect("a machine to draw")
+}
+
+/// How far each body moved from `a` to `b`, with its side; `None` for a
+/// body that turned or changed shape.
+fn moved(a: &[Edge], b: &[Edge]) -> Vec<(usize, bool, Option<Point3>)> {
+    let mut out: Vec<(usize, bool, Option<Point3>)> = Vec::new();
+    for (x, y) in a.iter().zip(b) {
+        assert_eq!((x.body, x.head), (y.body, y.head), "the same edges in the same order");
+        let d = y.from - x.from;
+        let rigid = near(y.to - x.to, d);
+        match out.iter_mut().find(|m| m.0 == x.body) {
+            Some(m) => m.2 = m.2.filter(|have| rigid && near(*have, d)),
+            None => out.push((x.body, x.head, rigid.then_some(d))),
+        }
+    }
+    out
+}
+
+fn near(a: Point3, b: Point3) -> bool {
+    (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9 && (a.z - b.z).abs() < 1e-9
+}
+
+#[test]
+fn the_spindle_side_moves_by_the_tip_against_the_work_side() {
+    let rig = rig("pose-relative.nc", "G54=0,0,50");
+    let (a, b) = (Point3::new(0.0, 0.0, 10.0), Point3::new(12.0, -7.0, 3.0));
+    let (at_a, at_b) = (rig.edges_at(a).expect("poses"), rig.edges_at(b).expect("poses"));
+    assert_eq!(at_a.len(), at_b.len(), "the same edges at each pose");
+    let bodies = moved(&at_a, &at_b);
+    assert!(bodies.iter().all(|m| m.2.is_some()), "each body moves straight: {bodies:?}");
+    let tip = b - a;
+    // The spindle moves by the tip against the table that carries the work.
+    let mut pairs = bodies.iter().filter(|h| h.1).flat_map(|h| bodies.iter().filter(|w| !w.1).map(move |w| (h, w)));
+    let found = pairs.any(|(h, w)| matches!((h.2, w.2), (Some(dh), Some(dw)) if near(dh - dw, tip)));
+    assert!(found, "no spindle-side body moves by {tip:?} against a work-side body: {bodies:?}");
+    // The table carries X and Y on this machine, the head Z: each side moves.
+    let most = |head: bool| bodies.iter().filter(|m| m.1 == head).filter_map(|m| m.2).map(|d| d.x.abs() + d.y.abs() + d.z.abs()).fold(0.0, f64::max);
+    assert!(most(true) > 1.0 && most(false) > 1.0, "{bodies:?}");
+}
+
+#[test]
+fn the_machine_is_posed_at_the_work_position_plus_the_origin() {
+    // One machine position, two work offsets: the same machine, seen from
+    // two stock frames 30 mm apart in Z.
+    let (low, high) = (rig("pose-low.nc", "G54=0,0,50"), rig("pose-high.nc", "G54=0,0,80"));
+    let tip = Point3::new(5.0, 4.0, 20.0);
+    let from_low = low.edges_at(tip).expect("poses");
+    let from_high = high.edges_at(Point3::new(tip.x, tip.y, tip.z - 30.0)).expect("poses");
+    assert_eq!(from_low.len(), from_high.len());
+    for (l, h) in from_low.iter().zip(&from_high) {
+        let down = |p: Point3| Point3::new(p.x, p.y, p.z - 30.0);
+        assert!(near(down(l.from), h.from) && near(down(l.to), h.to) && l.head == h.head, "{l:?} against {h:?}");
+    }
+}
+
+#[test]
+fn the_spindle_nose_stands_at_the_tip_and_the_room_of_the_tool_is_not_drawn() {
+    let rig = rig("pose-above.nc", "G54=0,0,50");
+    let tip = Point3::new(0.0, 0.0, 2.0);
+    let edges = rig.edges_at(tip).expect("poses");
+    let lowest = edges.iter().filter(|e| e.head).flat_map(|e| [e.from.z, e.to.z]).fold(f64::INFINITY, f64::min);
+    // As the check poses it, the spindle nose stands at the tip (the tool
+    // length is in the --wcs Z); the room of the tool below it is not steel.
+    assert!((lowest - tip.z).abs() < 1e-9, "the lowest head edge at Z{lowest}, the tip at Z{}", tip.z);
+}
+
+#[test]
+fn the_machine_at_the_playhead_is_posed_at_the_tool() {
+    let seed = seed(&args_with("pose-playhead.nc", &tree_mch(), &["--wcs", "G54=0,0,50"])).expect("seeds");
+    let playback = Playback::new(seed);
+    let rig = playback.machine().expect("a machine");
+    for (at, frac) in [(0, 0.0), (2, 0.5), (4, 1.0), (99, 0.0)] {
+        let tip = playback.tool_at(at, frac).expect("a tool").tip;
+        assert_eq!(playback.machine_at(at, frac).expect("poses"), rig.edges_at(tip).expect("poses"), "move {at} at {frac}");
+    }
+    // Along the slot (line 11, X-30 to X30) the table moves under the tool.
+    assert_ne!(playback.machine_at(3, 0.0).expect("poses"), playback.machine_at(3, 1.0).expect("poses"));
+}
+
+#[test]
+fn a_machine_that_cannot_be_placed_says_why_and_the_playback_stays() {
+    let refused = |name: &str, mch: &str, more: &[&str]| {
+        let s = seed(&args_with(name, mch, more)).expect("the program still seeds");
+        let playback = Playback::new(s);
+        let why = playback.machine().err().map(str::to_owned).expect("no machine");
+        assert_eq!(playback.machine_at(0, 0.0).err(), Some(why.clone()));
+        why
+    };
+    let why = refused("pose-no-wcs.nc", &tree_mch(), &[]);
+    assert!(why.contains("(--wcs)"), "{why}");
+    let why = refused("pose-no-tree.nc", &at("assets/machines/3axis-vmc.mch"), &["--wcs", "G54=0,0,50"]);
+    assert_eq!(why, "3axis-vmc.mch states no part tree (kinematics.default.parts): no model is generated", "the words of the check");
+    let no_machine = Args { machine: None, ..args_with("pose-no-mch.nc", &tree_mch(), &["--wcs", "G54=0,0,50"]) };
+    let why = Playback::new(seed(&no_machine).expect("seeds")).machine().err().map(str::to_owned);
+    assert_eq!(why.as_deref(), Some("no machine file is given (--machine)"));
+}

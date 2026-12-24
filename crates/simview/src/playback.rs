@@ -11,10 +11,12 @@ use crate::play_seed::PlaySeed;
 
 mod camera;
 mod engine;
+mod machine;
 mod render;
 mod transport;
 pub use camera::Camera;
 pub use engine::Engine;
+pub use machine::{Edge, MAX_EDGES, MeshEdge, Rig, feature_edges};
 pub use render::{Picture, Shot, Tracer, trace};
 pub use transport::{FACTORS, SPEED, Transport};
 
@@ -74,6 +76,8 @@ pub struct Playback {
     pub transport: Transport,
     /// Why the last jump to a line did not move the playhead.
     note: Option<String>,
+    /// The machine to pose at the playhead, or why there is none.
+    machine: Result<Rig, String>,
 }
 
 fn length(mv: &Move) -> f64 {
@@ -110,7 +114,7 @@ fn bounds(facets: &[Triangle]) -> (Point3, Point3) {
 impl Playback {
     #[must_use]
     pub fn new(seed: PlaySeed) -> Self {
-        let PlaySeed { mut inputs, lines } = seed;
+        let PlaySeed { mut inputs, lines, machine } = seed;
         let moves: Vec<(Move, f64, bool)> =
             inputs.ops.iter().flat_map(|op| op.moves.iter().map(|mv| (*mv, op.radius, op.ball))).collect();
         let transport = Transport::new(moves.iter().map(|(mv, ..)| length(mv)).collect());
@@ -119,7 +123,7 @@ impl Playback {
         let face = (x * y).max(x * z).max(y * z);
         let by_face = (face / FACE_CELLS).sqrt().min(WITHIN * thinnest(lo, hi));
         inputs.cell = inputs.cell.max((x * y * z / CELLS).cbrt()).max(by_face);
-        Self { inputs, lines, moves, transport, note: None }
+        Self { inputs, lines, moves, transport, note: None, machine }
     }
 
     /// The side of a cell of the picture, in mm.
@@ -173,6 +177,25 @@ impl Playback {
             }
         };
         Some(Tool { tip: point(mv, f), radius, ball })
+    }
+
+    /// The machine, or why it is not drawn.
+    ///
+    /// # Errors
+    /// Why the machine is not drawn.
+    pub fn machine(&self) -> Result<&Rig, &str> {
+        self.machine.as_ref().map_err(String::as_str)
+    }
+
+    /// The edges of the machine with the tool `frac` of the way along move
+    /// `at` (as [`Playback::tool_at`]), in the stock's frame.
+    ///
+    /// # Errors
+    /// Why the machine is not drawn, or why it does not pose there.
+    pub fn machine_at(&self, at: usize, frac: f64) -> Result<Vec<Edge>, String> {
+        let rig = self.machine.as_ref().map_err(Clone::clone)?;
+        let tool = self.tool_at(at, frac).ok_or("the program has no move")?;
+        rig.edges_at(tool.tip)
     }
 
     /// What to say over a picture with `drawn` moves cut while the paused
