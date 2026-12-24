@@ -2,41 +2,25 @@
 //! the HSM plan did not plan (rest, shell, seam and fallback rings): their
 //! Offset rings cut up to the full tool width, so they run at the op feed
 //! times the chip-thinning factor of the optimal load - the 2-D pocket's
-//! law (`machining2d::ring_feed`, #7113) - and say so once. Never faster
+//! law (`machining2d::ring_feed`, #7113, #8611) - and say so once. Never faster
 //! than the op feed. (Before, the rings ran the raised feed at
 //! full width: F3242 = x1.72 at 5 % load.)
 //! Provenance: our own law, the same as the 2-D pocket's.
 
 use crate::cl::PathBuilder;
-use crate::machining2d::{PocketStrategy, RING_FEED_WORDS};
+use crate::machining2d::PocketStrategy;
+use crate::machining2d::ring_feed::rings_feed;
 
 use super::hsm::LevelPlan;
 use super::params::Pocket3DParams;
 
-/// The feed of level `lp`: the op feed, lowered to the ring law when `p`
-/// is adaptive and the level is rings, not the HSM plan.
-fn level_feed(lp: &LevelPlan, p: &Pocket3DParams) -> f64 {
-    if p.strategy != PocketStrategy::Adaptive || lp.hsm || lp.passes.is_empty() {
-        return p.feed;
-    }
-    let factor = camcraft_tools::cutting::thinning_factor(p.optimal_load);
-    if factor.is_finite() && factor > 0.0 && factor < 1.0 { p.feed * factor } else { p.feed }
-}
-
 /// The params the whole of level `lp` runs on (its rings, the links between
 /// them, an Auto ramp or helix into it, the side entry and the lead-out), as
-/// the 2-D pocket hands the ring feed to its whole level (`Motion`). Said
-/// once on the path where the feed is lowered.
+/// the 2-D pocket hands the ring feed to its whole level (`Motion`): the ring
+/// feed when `p` is adaptive and the level is rings, not the HSM plan.
 pub(super) fn level_params(lp: &LevelPlan, p: &Pocket3DParams, b: &mut PathBuilder) -> Pocket3DParams {
-    let feed = level_feed(lp, p);
-    if feed < p.feed {
-        b.note_once(&format!(
-            "adaptive: the op feed {:.0} mm/min holds chip thinning for an optimal load of {:.0}% of D; \
-             the Offset rings of this level cut up to the full tool width, {RING_FEED_WORDS} {feed:.0} mm/min",
-            p.feed,
-            p.optimal_load * 100.0
-        ));
-    }
+    let rings = p.strategy == PocketStrategy::Adaptive && !lp.hsm && !lp.passes.is_empty();
+    let feed = if rings { rings_feed(b, p.feed, p.optimal_load) } else { p.feed };
     Pocket3DParams { feed, ..lp.params(p) }
 }
 
@@ -84,7 +68,7 @@ mod tests {
         assert!((level.feed - 3242.0 * f).abs() < 1e-9 && f < 1.0, "the level at the ring law: {}", level.feed);
         assert!((level.links.approach.descent_feed(level.feed) - level.feed).abs() < 1e-9, "an Auto ramp follows it");
         assert!((level.plunge_feed - p.plunge_feed).abs() < 1e-12, "the plunge feed stays");
-        assert!(b.finish().notes.iter().any(|n| n.contains(RING_FEED_WORDS)), "the path says so");
+        assert!(b.finish().notes.iter().any(|n| n.contains("the Offset rings cut up to the full tool width")), "the path says so");
     }
 
     #[test]
