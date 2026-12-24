@@ -1,16 +1,16 @@
 //! Pending operation edits travel with the history step that deletes them.
 //! Provenance: our own operation page and history model.
 
-use camcraft_app::{commands::Command, model};
+use camcraft_app::model;
 
 use crate::state::{OpUi, State, UiTarget};
 
 impl State {
-    /// A delete can come from the page, the browser or a selected entity.
-    pub(crate) fn execute_delete(&mut self, command: impl Command + 'static) {
-        let pending = self.pending_delete_draft();
-        self.history.execute(&self.world, command);
-        self.keep_deleted_draft(pending);
+    /// The operation that the draft was read from. Another one that was made
+    /// under the name of a deleted one is not it: the old edits do not land.
+    pub(super) fn entity_of_draft(&self, draft: &OpUi) -> Option<flecs_ecs::prelude::Entity> {
+        let found = model::find_by_name(&self.world, &draft.name)?;
+        draft.entity.is_none_or(|e| e == found).then_some(found)
     }
 
     pub(crate) fn pending_delete_draft(&self) -> Option<OpUi> {
@@ -42,8 +42,8 @@ impl State {
         if !restores_another || !self.has_page_edits() {
             return true;
         }
-        let draft = self.op_ui.clone();
-        let Some((edit, _)) = self.edit_of_draft(&draft) else { return true };
+        let mut draft = self.op_ui.clone();
+        let Some((edit, _)) = self.edit_of_draft(&mut draft) else { return true };
         if let Err(why) = camcraft_app::commands::EditOperationPage::new(&self.world, &draft.name, &edit) {
             self.refuse_page("undo", draft, &edit, &why);
             return false;

@@ -98,10 +98,8 @@ pub(crate) struct PageState {
     pub discarded: Option<Discarded>,
     /// Unapplied fields held by the exact delete history entry.
     pub deleted: std::collections::HashMap<u64, OpUi>,
-    /// Simulate or Deviate, waiting for the new path of this operation.
-    pub then: Option<(String, Mode)>,
-    /// The other operations whose old paths are generated first.
-    pub then_also: Vec<String>,
+    /// Simulate or Deviate, waiting for the new paths of these operations.
+    pub then: Option<(Vec<String>, Mode)>,
     /// "Pocket big: 2 edits applied", until the frame's commands have run.
     pub note: Option<String>,
     /// The operation and the field that the document refused, until its page
@@ -209,23 +207,11 @@ impl State {
         let ui = &self.op_ui;
         // A draft that was never read from its operation holds no edit.
         let Some(base) = ui.base.as_deref() else { return false };
-        let Some(op) = op_of(self, &ui.name) else { return false };
-        if !self.draft_is_of_the_operation(ui) {
-            return false;
-        }
-        // The page never changes the kind: a draft of another kind is no edit
-        // of this operation.
-        if ui.params.kind() != op.params.kind() {
-            return false;
-        }
-        Fields::of_draft(ui) != *base
-    }
-
-    /// A draft belongs to the entity that it was read from, not to a name: an
-    /// operation that was deleted and made again under the name is another one,
-    /// and the old edits do not land on it.
-    fn draft_is_of_the_operation(&self, draft: &OpUi) -> bool {
-        draft.entity.is_none_or(|e| model::find_by_name(&self.world, &draft.name) == Some(e))
+        // The page cannot edit an absent operation, another one of its name, or another kind.
+        let kind = self.entity_of_draft(ui).and_then(|e| model::with_operation(&self.world, &e, |op| op.params.kind()));
+        !ui.name.is_empty() && kind == Some(ui.params.kind())
+            && (ui.tool != base.tool || ui.src() != base.src || ui.coolant != base.coolant
+                || ui.spindle_rpm != base.spindle_rpm || ui.area != base.area || ui.params != base.params)
     }
 
     /// The draft has edits, and they are for another kind of operation.
@@ -236,11 +222,9 @@ impl State {
 
     /// The edits of `draft` over the document as it is now, and how many
     /// controls they are. `None` when there is nothing to apply.
-    fn edit_of_draft(&self, draft: &OpUi) -> Option<(PageEdit, usize)> {
-        let op = op_of(self, &draft.name)?;
-        if !self.draft_is_of_the_operation(draft) {
-            return None;
-        }
+    fn edit_of_draft(&mut self, draft: &mut OpUi) -> Option<(PageEdit, usize)> {
+        let op = self.entity_of_draft(draft).and_then(|e| model::operation_of(&self.world, &e))?;
+        self.follow_page(draft, &op);
         let (now, mine) = (Fields::of(&op), Fields::of_draft(draft));
         let base = draft.base.as_deref()?;
         let target = if *base == now { mine } else { merge::onto(base, &mine, &now)? };
@@ -408,8 +392,7 @@ pub(crate) fn needs_the_page(action: &CommandKind, page: &str) -> Option<&'stati
         C::NewDocument | C::OpenProjectDialog | C::OpenProjectFile(_) | C::OpenProjectReadOnly(_) | C::OpenPicked(_) | C::OpenRecent(..) => "the document stays open",
         C::ActivateDocument(_) | C::CloseDocument(_) | C::Quit => "the document stays open",
         C::ChangeOperationKind { name, .. } if name == page => "the kind is not changed",
-        // A pick is a later word than the Source on the page: the Source goes in first.
-        C::SetOperationGeometry { name, .. } | C::ReplaceOperationGeometry { name, .. } if name == page => "the pick is not made",
+        C::SetOperationGeometry { name, .. } | C::ReplaceOperationGeometry { name, .. } if name == page => "the pick is not made", // the Source on the page first
         _ => return None,
     })
 }

@@ -134,6 +134,27 @@ fn the_tool_the_source_and_the_coolant_are_edits_of_the_page() {
     assert!(state.status.starts_with("Rough: ") && state.status.ends_with(" applied"), "{}", *state.status);
 }
 
+/// The last review, 23 Dec (B7, B8): what the user typed on the page is
+/// remembered with the operation, also over two changes of tool; the numbers
+/// that came with the tools are not taken for typed ones.
+#[test]
+fn the_page_remembers_what_was_typed_and_not_what_the_tools_brought() {
+    use camcraft_app::operation::origins::{Number, Origin};
+    let mut state = two_pockets();
+    type_stepdown(&mut state, 0.37);
+    state.put_tool_in_draft(OTHER);
+    state.put_tool_in_draft(TOOL);
+    state.put_tool_in_draft(OTHER);
+    assert_eq!(stepdown_of(&state.op_ui.params), 0.37, "the typed depth stays on the page");
+    state.apply_operation_params("Rough");
+    state.drain_actions();
+    let op = live(&state, "Rough");
+    assert_eq!((op.tool.as_str(), stepdown_of(&op.params)), (OTHER, 0.37));
+    assert_eq!(op.origins.of(Number::Stepdown), Origin::Typed);
+    assert_eq!(op.origins.of(Number::Feed), Origin::Given, "nobody typed the feed");
+    assert!(state.op_ui.followed.is_none(), "the page has nothing left to send");
+}
+
 /// Each way out of the page or into an output: the document has the number of
 /// the page before anything reads it. This is the gap of the review of 21 Dec
 /// (4c): the page showed -25 and the file got -5.
@@ -320,7 +341,10 @@ fn a_command_waits_for_the_field_that_is_typed_in() {
 
 #[path = "op_draft_door_tests.rs"]
 mod doors;
-
+#[path = "op_draft_chains.rs"]
+mod chains;
+#[path = "op_draft_reads_tests.rs"]
+mod reads;
 #[test]
 fn review_s12_undo_delete_restores_pending_values() {
     let mut state = two_pockets();
@@ -352,4 +376,23 @@ fn review_s12_undo_delete_restores_pending_values() {
     assert_eq!(state.op_ui.params, pending);
     assert_eq!(cached(&state), Some(original_path));
     assert!(state.has_page_edits());
+}
+
+#[test]
+fn review_s10_tool_usage_tracks_links() {
+    use camcraft_app::operation_tool_usage::users;
+    let mut state = two_pockets();
+    let before = users(&state.world, TOOL);
+    assert_eq!(before.len(), 2);
+    state.put_tool_in_draft(OTHER);
+    state.apply_operation_params("Rough");
+    state.drain_actions();
+    assert_eq!(users(&state.world, TOOL).as_ref(), &["Finish".to_owned()]);
+    assert_eq!(users(&state.world, OTHER).as_ref(), &["Rough".to_owned()]);
+    state.op_ui.spindle_rpm = Some(1888.0);
+    state.apply_operation_params("Rough");
+    state.drain_actions();
+    run(&mut state, CommandKind::Undo);
+    run(&mut state, CommandKind::Undo);
+    assert_eq!(users(&state.world, TOOL).as_ref(), before.as_ref());
 }
