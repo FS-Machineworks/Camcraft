@@ -14,8 +14,8 @@ use camcraft_pathkernel::order::{OrderedSet, StartSide};
 use camcraft_pathkernel::plan::Cut;
 use camcraft_pathkernel::{KernelRegion, Loop, MaterialSide, PlanarRegion, PlanePoint, Region, ToolShape, Verdict, WorkPlane};
 
-use super::face::GenError;
-use super::v2_shared::{named, refused};
+use crate::machining2d::face::GenError;
+use crate::machining2d::v2_shared::{named, refused};
 use crate::geo2d::Point2;
 
 /// The air (mm) that the first and the last point of a row keep from the stock.

@@ -10,9 +10,9 @@ use camcraft_pathkernel::link::{Hop, Level, LinkPolicy, LinkProof, LinkStage, Li
 use camcraft_pathkernel::plan::{Plan, Step};
 use camcraft_pathkernel::{KernelRegion, PlanePoint, ToolShape};
 
-use super::face::GenError;
-use super::face_v2_rows::Layout;
-use super::v2_shared::{exit_at, named, refused};
+use crate::machining2d::face::GenError;
+use super::rows::Layout;
+use crate::machining2d::v2_shared::{exit_at, named, refused};
 use crate::geo2d::Point2;
 use camcraft_pathkernel::plan::Cut;
 

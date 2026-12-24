@@ -8,8 +8,8 @@
 
 use camcraft_pathkernel::load::StockRead;
 
-use super::face::GenError;
-use super::v2_shared::refused;
+use crate::machining2d::face::GenError;
+use crate::machining2d::v2_shared::refused;
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::{Loop, Point2};
 
