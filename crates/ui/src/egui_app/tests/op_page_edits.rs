@@ -250,7 +250,7 @@ fn the_geometry_group_holds_the_picks_with_no_second_header() {
 /// window's, and the edits of the page behind it stay.
 #[test]
 fn esc_with_a_holder_window_open_does_not_drop_the_edits_behind_it() {
-    let mut lost = Vec::new();
+    let (mut lost, mut opened) = (Vec::new(), 0);
     for (title, open) in crate::egui_app::suites::key_owner_tests::OPENERS.iter() {
         let mut h = passes();
         type_and_enter(&mut h, "0.7");
@@ -258,10 +258,16 @@ fn esc_with_a_holder_window_open_does_not_drop_the_edits_behind_it() {
         assert_eq!(draft(&h), 0.7, "{title}: the edit is on the page");
         open(&mut h.state_mut().state);
         h.run_steps(3);
+        // A window that takes the pane to another page is no window over this one.
+        if draft(&h) != 0.7 || h.state().state.pane_target() != UiTarget::Operation(OP.into()) {
+            continue;
+        }
         esc(&mut h);
         if draft(&h) != 0.7 {
             lost.push(*title);
         }
+        opened += 1;
     }
     assert!(lost.is_empty(), "Esc over these windows dropped the edit of the page: {lost:?}");
+    assert!(opened >= 10, "only {opened} windows were tried over the page");
 }

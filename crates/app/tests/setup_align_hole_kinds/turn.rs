@@ -115,6 +115,7 @@ fn a_page_edit_with_new_places_clears_the_hold_of_a_turn_and_undo_brings_it_back
     let OpParams::Drill { holes, .. } = &mut op.params else { panic!("expected Drill") };
     holes[0].xy.x = 100.0;
     h.execute(&world, EditOperationParams::new(&world, "Cut", op.params.clone()).unwrap());
+    GenerateOperation::new(&world, "Cut").expect("a typed hole is allowed as modelled");
     h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 180.0]).unwrap());
     requires_new_picks(&world);
     let found = operation::detect_holes(&world, "Cut", &op.params, Some("Setup1"), &op.src).unwrap();
