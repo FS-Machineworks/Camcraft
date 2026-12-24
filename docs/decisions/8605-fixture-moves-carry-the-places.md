@@ -13,6 +13,10 @@ own.
 **Why.** A part could be tagged, turned and untagged. The Drill kept its old
 hole places, and the post had a copy beside the part, with no message.
 
+**Also here, from the review of #8431.** A stored review of a pattern folder
+whose rotation is not a unit rotation (a damaged file) counts as no review, and
+the folder asks again. All zeros read as "no turn" against each state.
+
 **Dropped.**
 - To refuse the tag on a body that an operation cuts: a soft jaw is cut in one
   setup and holds the part in the next.

@@ -166,7 +166,10 @@ fn same(a: &PatternReview, b: &PatternReview) -> bool {
         _ => false,
     };
     let of = |rot: &[f64; 4]| Location { rot: *rot, ..Default::default() };
-    let still = |a: &[f64; 4], b: &[f64; 4]| !turns(compose(of(a), inverse(of(b))));
+    // A damaged file can hold a review with no rotation in it (all zeros):
+    // the product is then zero, which is not "no turn".
+    let unit = |rot: &[f64; 4]| (rot.iter().map(|v| v * v).sum::<f64>() - 1.0).abs() < 1e-6;
+    let still = |a: &[f64; 4], b: &[f64; 4]| unit(a) && !turns(compose(of(a), inverse(of(b))));
     let member = |(a, b): (&ReviewedMember, &ReviewedMember)| {
         let sources = a.sources.iter().zip(&b.sources).all(|(a, b)| a.1 == b.1 && still(&a.0, &b.0));
         a.key == b.key && a.setup == b.setup && a.suppressed == b.suppressed && a.sources.len() == b.sources.len() && sources

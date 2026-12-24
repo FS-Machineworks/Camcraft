@@ -269,3 +269,35 @@ fn a_stock_member_asks_when_the_part_turns_after_the_review() {
     h.execute(&world, MoveModel::new(&world, "part", Location { rot, ..Default::default() }).expect("the part turns"));
     assert_eq!(notes(&world, "C"), [DIRECTION]);
 }
+
+/// A damaged file: a stored review whose rotation is all zeros is no review.
+/// It read as "no turn" against each state of the part.
+#[test]
+fn a_stored_review_with_no_rotation_in_it_asks_again() {
+    let (world, mut h, _) = patterned(2);
+    turn(&world, &mut h, 90.0);
+    review(&world, &mut h);
+    let text = save_text(&world).unwrap();
+    for (what, count) in [("", 0), ("/rot", 1), ("/members/0/sources/0/0", 1)] {
+        let mut doc: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let mut hits = 0;
+        zero(&mut doc, what, &mut hits);
+        assert_eq!(hits, count, "{what}");
+        let read = new_world();
+        open(&read, &doc.to_string()).unwrap();
+        assert_eq!(notes(&read, "Cut").is_empty(), count == 0, "{what}");
+    }
+}
+
+/// Write zeros at `at` in each stored review of the file.
+fn zero(v: &mut serde_json::Value, at: &str, hits: &mut usize) {
+    if let Some(rot) = v.get_mut("reviewed").filter(|_| !at.is_empty()).and_then(|r| r.pointer_mut(at)) {
+        *rot = serde_json::json!([0.0, 0.0, 0.0, 0.0]);
+        *hits += 1;
+    }
+    match v {
+        serde_json::Value::Object(map) => map.values_mut().for_each(|v| zero(v, at, hits)),
+        serde_json::Value::Array(all) => all.iter_mut().for_each(|v| zero(v, at, hits)),
+        _ => {}
+    }
+}
