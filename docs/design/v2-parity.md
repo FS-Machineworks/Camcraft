@@ -199,7 +199,9 @@ old planner's fallback to offset rings is #7377.
 
 V2 plans one closed outline without islands with the offset rings of the 2D
 Pocket, a helix entry and a finish lap (#4884). Each option that it does not
-plan is refused by name, in the name of 2D Offset.
+plan is refused by name, in the name of 2D Offset. An outline with a sharp
+inside corner (a rectangle) is refused by the kernel stages, as for the 2D
+Pocket.
 
 | Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
 |---|---|---|---|---|---|
