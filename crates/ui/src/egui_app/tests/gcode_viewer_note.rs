@@ -2,7 +2,6 @@
 //! posted file) belongs to the file, so it stays after the next edit of the document.
 //! Provenance: our own tests over our own viewer; no HSMWorks material involved.
 
-use super::gcode_viewer::viewer;
 use super::*;
 
 /// #8720: the script warnings of the posted file stay with the viewer after the next edit of the

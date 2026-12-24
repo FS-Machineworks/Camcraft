@@ -7,6 +7,9 @@
 use super::*;
 use egui_kittest::kittest::NodeT;
 
+#[path = "gcode_viewer_note.rs"]
+mod gcode_viewer_note;
+
 /// A program whose lines differ a lot in length, plus one comment far
 /// wider than the viewer's default 560 px.
 const PROGRAM: [&str; 5] = [

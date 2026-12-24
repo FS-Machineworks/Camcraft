@@ -32,7 +32,7 @@ const RAPID_LIGHT: [f32; 3] = [0.05, 0.05, 0.12];
 
 /// #7557: `rapid_others` on the dark ground. A faded white is the grey of the part, and
 /// the blue that the rapids had is the blue of a selected part (14 apart). A pale sand, at the
-/// 0.45 fade, reads 3:1 or more against the dark ground as each eye sees it and is 20 or more
+/// 0.45 fade, reads 2:1 or more against the dark ground as each eye sees it and is 20 or more
 /// from a plain part, a selected part, both selection blues and the selected rapid in all four
 /// modes (#8695). It is drawn dashed, as every rapid is.
 const RAPID_OTHERS_DARK: [f32; 3] = [1.00, 0.90, 0.60];
