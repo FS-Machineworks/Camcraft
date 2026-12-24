@@ -221,3 +221,18 @@ fn the_jaw_probe_follows_the_job_through_generation_the_gate_and_the_post() {
         }
     }
 }
+
+/// Probe: the warnings of a plain V2 and V1 Face (no steel), and the first moves.
+#[test]
+fn the_warning_probe_reads_the_plain_job() {
+    let f = Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 22.0, EM6) };
+    for v2 in [false, true] {
+        let (world, mut h) = world_of(&f);
+        set_planner_choice(&world, v2);
+        h.execute(&world, GenerateOperation::new(&world, OP).expect("generates"));
+        let e = model::find_by_name(&world, OP).expect("op");
+        let tp = model::toolpath_of(&world, &e).expect("path");
+        let first: Vec<String> = tp.path.moves.iter().take(4).map(|m| format!("{:?} {:.2},{:.2},{:.2}->{:.2},{:.2},{:.2}", m.kind, m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.to.z)).collect();
+        eprintln!("WARNPROBE v2={v2} | warnings {:?} | first moves {first:?}", tp.warnings);
+    }
+}
