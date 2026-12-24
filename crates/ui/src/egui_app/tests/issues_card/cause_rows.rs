@@ -70,7 +70,7 @@ fn a_refused_path_says_that_review_notes_hold_the_post_too() {
     let row = contour_row(&h);
     assert!(row.title().contains("the shank of EM-0600-4FL goes into"), "the finding leads: {}", row.title());
     assert!(row.subtitle().ends_with("review notes hold the post too"), "{}", row.subtitle());
-    assert!(row.cause.ends_with("Review note: Legacy rest settings were dropped"), "{}", row.cause);
+    assert!(row.cause.contains("\nReview note: Legacy rest settings were dropped"), "{}", row.cause);
 }
 
 /// The opened row has one line for each cause, with its count and a

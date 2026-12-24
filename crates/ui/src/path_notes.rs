@@ -47,6 +47,13 @@ fn split(notes: &[String], lost: &[String], typed: impl Fn() -> (bool, bool)) ->
     (look, quiet)
 }
 
+/// Each line of the path of the operation `e` for its page: the ones to look
+/// at, then the quiet ones. The notes about uncut material are among them.
+pub(crate) fn page_lines(w: &World, e: &Entity) -> Vec<String> {
+    let (look, quiet) = model::with_toolpath(w, e, |tp| split(&tp.path.notes, &[], || typed_pitch(w, e))).unwrap_or_default();
+    look.into_iter().chain(quiet).collect()
+}
+
 /// Whether the user typed the helix pitch of the entry (as a pitch or as an
 /// angle) and of the way between levels. 0 is the automatic one.
 fn typed_pitch(w: &World, e: &Entity) -> (bool, bool) {

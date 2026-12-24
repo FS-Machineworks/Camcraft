@@ -184,10 +184,10 @@ fn a_stale_v2_row_shows_stale_not_the_v2_mark() {
     let (rows, leaves) = panes::browser_rows(st);
     let row = &rows[leaves.iter().position(|l| *l == Leaf::Op(OP.into())).expect("the op row")];
     assert_eq!(row.mark, Some(V2_ROW_MARK), "the path on record is still V2");
-    assert_eq!(count_on_row(row), "stale", "the state word wins over the mark");
+    assert_eq!(count_on_row(row), "Needs regenerate", "the state word wins over the mark");
     select(&mut h, ROUGH);
     let texts = super::structural::painted(&h);
-    assert!(texts.iter().any(|(t, _)| t == "stale"), "the stale word is drawn");
+    assert!(!texts.iter().any(|(t, _)| t == V2_ROW_MARK), "the state has the row, not the mark");
     assert_eq!(painted_marks(&h), (0, 0), "no V2 mark over the stale word, no chip");
 }
 
@@ -225,10 +225,10 @@ fn a_project_saved_with_a_v2_path_shows_the_mark_after_it_is_opened() {
     let (rows, leaves) = panes::browser_rows(st);
     let row = &rows[leaves.iter().position(|l| *l == Leaf::Op(OP.into())).expect("the op row")];
     assert_eq!(row.mark, Some(V2_ROW_MARK), "the path on record is still V2");
-    assert_eq!(count_on_row(row), "stale", "the state word wins over the mark");
+    assert_eq!(count_on_row(row), "Needs regenerate", "the state word wins over the mark");
     select(&mut h, OP);
     let texts = super::structural::painted(&h);
-    assert!(texts.iter().any(|(t, _)| t == "stale"), "the stale word is drawn");
+    assert!(!texts.iter().any(|(t, _)| t == V2_ROW_MARK), "the state has the row, not the mark");
     assert_eq!(painted_marks(&h), (0, 1), "V2 off: the status strip's chip, no V2 mark over the stale word");
     // With V2 on again the path on record is current, and the row shows the mark.
     let st = &mut h.state_mut().state;

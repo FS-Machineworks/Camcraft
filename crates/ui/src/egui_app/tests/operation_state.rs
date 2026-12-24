@@ -198,7 +198,7 @@ fn the_issues_card_lists_a_failed_operation_with_its_reason() {
     refuse_contour(&mut h);
     let failed: Vec<_> = rows::collect(&h.state().state).into_iter().filter(|r| r.level == Level::Failed).collect();
     assert_eq!(failed.len(), 1, "one failed row: {failed:?}");
-    assert_eq!(failed[0].cause, "Contour1 failed: Contour1: the test refuses it");
+    assert_eq!(failed[0].cause.lines().next(), Some("Contour1 failed: Contour1: the test refuses it"), "{}", failed[0].cause);
     assert_eq!(failed[0].fix, Fix::Open("Contour1".into()));
 }
 
