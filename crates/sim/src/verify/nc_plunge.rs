@@ -112,6 +112,8 @@ pub struct PlungeChain {
     steep_named: bool,
     /// Cumulative descent and lateral travel over consecutive steep linear
     /// steps (#8576), so a steep feed split below `tol` is still caught.
+    /// `steep_run` is the number of those steps.
+    steep_run: usize,
     steep_down: f64,
     steep_lateral: f64,
     /// Highest stock seen under the current tiny-step steep run before the
@@ -150,24 +152,29 @@ impl PlungeChain {
         let down = m.from.z - m.to.z;
         // One run of steep feeds (including tiny steps, #8576) is tracked together.
         // A full straight plunge (`down > tol && straight`) or shallow/up/arc move resets it.
-        let (steep_named, steep_down, steep_lateral, steep_surface) = if steep_step(m) && !(down > tol && straight) {
-            let lat = (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
-            (self.steep_named, self.steep_down + down, self.steep_lateral + lat, self.steep_surface)
-        } else {
-            (false, 0.0, 0.0, None)
-        };
+        let prev = *self;
         if !(straight && self.same(m, tol)) {
             *self = Self { xy: straight.then(|| Point2::new(m.from.x, m.from.y)), ..Self::default() };
         }
-        self.steep_named = steep_named;
-        self.steep_down = steep_down;
-        self.steep_lateral = steep_lateral;
-        self.steep_surface = steep_surface;
+        let run = steep_step(m) && !(down > tol && straight);
+        let lat = (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
+        self.steep_named = run && prev.steep_named;
+        self.steep_run = if run { prev.steep_run + 1 } else { 0 };
+        self.steep_down = if run { prev.steep_down + down } else { 0.0 };
+        self.steep_lateral = if run { prev.steep_lateral + lat } else { 0.0 };
+        self.steep_surface = prev.steep_surface.filter(|_| run);
         plunges(m, tol)
     }
 
-    /// Record the stock top under a tiny steep step before it cuts (#8576).
-    /// Returns whether `flush` ran.
+    /// The index of the first move of the steep run that holds move `at`, or
+    /// `None` when `at` is in no run. A run from an earlier section starts at 0.
+    pub(super) fn steep_start(&self, at: usize) -> Option<usize> {
+        self.steep_run.checked_sub(1).map(|before| at.saturating_sub(before))
+    }
+
+    /// Record the stock top under a tiny steep step before the run cuts it
+    /// (#8576). `flush` cuts the moves before the run that are not cut yet; it
+    /// runs when the grid without them shows stock. Returns whether it ran.
     pub(super) fn read_steep_surface(
         &mut self,
         dex: &mut Dexel,
@@ -185,31 +192,31 @@ impl PlungeChain {
         let Some(mut top) = disc_top(dex, q, m.to.z, d, cutter, tol) else {
             return false;
         };
-        let flushed = match flush {
-            Some(f) if self.steep_down <= (m.from.z - m.to.z) + 1e-12 => {
-                f(dex);
-                let Some(after) = disc_top(dex, q, m.to.z, d, cutter, tol) else {
-                    return true;
-                };
-                top = after;
-                true
-            }
-            _ => false,
-        };
+        let flushed = flush.map(|flush| flush(dex)).is_some();
+        if flushed {
+            let Some(after) = disc_top(dex, q, m.to.z, d, cutter, tol) else { return true };
+            top = after;
+        }
         self.steep_surface = Some(m.from.z.min(top));
         flushed
     }
 
     /// True when the accumulated consecutive steep steps exceed `tol`, are not
     /// straight overall, and remain steeper than [`Self::RAMP_LIMIT_DEG`] (#8576).
-    pub(super) fn cum_steep(&self, tol: f64) -> bool {
+    fn cum_steep(&self, tol: f64) -> bool {
         self.steep_down > tol
             && self.steep_lateral > tol.max(STRAIGHT * self.steep_down)
             && self.steep_lateral < STEEP * self.steep_down
     }
 
+    /// Whether the plunge `m` is one tiny step of a steep feed. A step with no
+    /// lateral travel stays with the plunge law, which has a verdict for it.
+    pub(super) fn tiny_steep(&self, m: &Move, tol: f64) -> bool {
+        self.cum_steep(tol) && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > STRAIGHT * (m.from.z - m.to.z)
+    }
+
     /// Take the move `m` that [`Self::step`] did not read as a plunge (or a
-    /// tiny-step move where [`Self::cum_steep`] holds). First answer: `m` is a
+    /// move where [`Self::tiny_steep`] holds). First answer: `m` is a
     /// steep feed down into stock by a tool with no edge at its centre, to
     /// name as not judged (one time for a run of them).
     /// `flush` and the second answer are those of [`Self::read`].
