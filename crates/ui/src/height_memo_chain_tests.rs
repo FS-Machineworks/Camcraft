@@ -8,7 +8,7 @@ use camcraft_app::geometry::Point3;
 use camcraft_app::machine::Machine;
 use camcraft_app::operation::{Height, HeightReference as R, SrcRef};
 use camcraft_app::schema::Location;
-use camcraft_app::setup_stock::{StockSource, effective_stock_aabb};
+use camcraft_app::setup_stock::{StockSource, effective, effective_stock_aabb};
 use camcraft_app::stock::StockShape;
 
 use crate::operations::retract_note;
@@ -39,7 +39,7 @@ fn chain() -> State {
     }
     stock(&mut state, "Setup1", 0.0);
     stock(&mut state, "Setup2", 20.0);
-    source(&mut state, "Setup2", StockSource::Own);
+    assert_eq!(effective(&state.world, "Setup2"), Some(StockSource::Own), "the fixture: Setup2 has its own stock");
     source(&mut state, "Setup3", StockSource::FromPrevious);
     state
 }
