@@ -10,7 +10,7 @@ use crate::geo2d::Point2;
 use crate::geometry::Triangle;
 use crate::geometry::slice::material_above_of;
 
-use super::{section_index::IndexedSection, shadow::ShadowIndex};
+use super::{section_index::IndexedSection, shadow::ShadowIndex, spans::SpanIndex};
 
 /// Work one contour generate may spend reading planes, in facet units. A tip
 /// or clearance read costs one unit per facet. A hull-clear flank read costs
@@ -50,6 +50,7 @@ struct Store {
     facets: Vec<Triangle>,
     bodies: Vec<Range<usize>>,
     shadow: ShadowIndex,
+    spans: SpanIndex,
     cache: HashMap<u64, Result<Plane, String>>,
 }
 
@@ -128,16 +129,19 @@ thread_local! {
 struct Plane {
     section: IndexedSection,
     full: bool,
+    /// #8524: reaching facet count charged for this plane (used on flank->full upgrade).
+    cost_count: usize,
 }
 
 /// The section (or refusal) is cached by plane. The shared shadow index
 /// validates each read and tests clearance when the hull proof is unavailable.
-/// Inside a [`Scope`] the cache and shadow come from, and go back to, the
-/// generate's store, so no plane of the part is read (or charged) twice.
+/// Inside a [`Scope`] the cache, shadow and span index come from, and go back
+/// to, the generate's store, so no plane of the part is read (or charged) twice.
 pub(super) struct Sections<'a> {
     facets: &'a [Triangle],
     bodies: &'a [Range<usize>],
     shadow: ShadowIndex,
+    spans: SpanIndex,
     cache: HashMap<u64, Result<Plane, String>>,
     work: usize,
     budget: usize,
@@ -153,13 +157,23 @@ impl Drop for Sections<'_> {
         }
         let cache = std::mem::take(&mut self.cache);
         let shadow = std::mem::replace(&mut self.shadow, ShadowIndex::new(&[]));
+        let spans = std::mem::replace(&mut self.spans, SpanIndex::new(&[], &[]));
         SHARED_PLANES.with(|s| match &mut *s.borrow_mut() {
             Some(store) if store.is_part(part, self.facets, self.bodies) => {
                 for (z, read) in cache {
                     store.cache.entry(z).or_insert(read);
                 }
             }
-            slot => *slot = Some(Store { part, facets: self.facets.to_vec(), bodies: self.bodies.to_vec(), shadow, cache }),
+            slot => {
+                *slot = Some(Store {
+                    part,
+                    facets: self.facets.to_vec(),
+                    bodies: self.bodies.to_vec(),
+                    shadow,
+                    spans,
+                    cache,
+                });
+            }
         });
     }
 }
@@ -176,17 +190,26 @@ impl<'a> Sections<'a> {
                 let mut slot = s.borrow_mut();
                 if slot.as_ref().is_some_and(|store| store.is_part(part, facets, bodies)) { slot.take() } else { None }
             });
-            let (shadow, cache) = kept.map_or_else(|| (ShadowIndex::new(facets), HashMap::new()), |k| (k.shadow, k.cache));
-            return Sections { facets, bodies, shadow, cache, work: 0, budget, part: Some(part) };
+            let (shadow, spans, cache) = kept.map_or_else(
+                || (ShadowIndex::new(facets), SpanIndex::new(facets, bodies), HashMap::new()),
+                |k| (k.shadow, k.spans, k.cache),
+            );
+            return Sections { facets, bodies, shadow, spans, cache, work: 0, budget, part: Some(part) };
         }
-        Sections { facets, bodies, shadow: ShadowIndex::new(facets), cache: HashMap::new(), work: 0, budget, part: None }
+        Sections {
+            facets,
+            bodies,
+            shadow: ShadowIndex::new(facets),
+            spans: SpanIndex::new(facets, bodies),
+            cache: HashMap::new(),
+            work: 0,
+            budget,
+            part: None,
+        }
     }
 
     pub(super) fn read(&mut self, z: f64, full: bool) -> Result<&IndexedSection, &str> {
-        let count = self.facets.len();
-        let full_cost = count.max(1);
-        let flank_cost = (count / READ_ONLY_DIVISOR).max(1);
-        let mut spend = |cost: usize| {
+        let mut spend = |cost: usize, count: usize| {
             let spent = SHARED_WORK.with(|c| {
                 let spent = c.get().unwrap_or(self.work).saturating_add(cost);
                 if c.get().is_some() {
@@ -205,28 +228,39 @@ impl<'a> Sections<'a> {
             Ok(())
         };
 
+        let total = self.facets.len();
         let read = match self.cache.entry(z.to_bits()) {
             Entry::Vacant(entry) => entry.insert((|| {
                 #[cfg(test)]
                 FRESH_READS.with(|c| c.set(c.get() + 1));
-                spend(if full { full_cost } else { flank_cost })?;
+                let filtered = self.spans.reaching(self.facets, z);
+                let count = filtered.as_ref().map_or(total, |(f, _)| f.len());
+                let full_cost = count.max(1);
+                let flank_cost = (count / READ_ONLY_DIVISOR).max(1);
+                spend(if full { full_cost } else { flank_cost }, total)?;
 
                 // Give section errors precedence, even when a shadow also blocks the ring.
-                let section = material_above_of(self.facets, self.bodies, z).map_err(|e| e.to_string())?;
+                let section = match &filtered {
+                    Some((f, b)) => material_above_of(f, b, z),
+                    None => material_above_of(self.facets, self.bodies, z),
+                }
+                .map_err(|e| e.to_string())?;
                 #[cfg(test)]
                 if SHADOW_FAULT.with(std::cell::Cell::get) == Some(z) {
                     return Err("injected shadow failure".into());
                 }
                 self.shadow.validate_plane(z)?;
-                Ok(Plane { section: IndexedSection::new(section), full })
+                Ok(Plane { section: IndexedSection::new(section), full, cost_count: count })
             })()),
             Entry::Occupied(entry) => {
                 let cached = entry.into_mut();
                 if let Ok(plane) = cached
                     && full && !plane.full
                 {
+                    let full_cost = plane.cost_count.max(1);
+                    let flank_cost = (plane.cost_count / READ_ONLY_DIVISOR).max(1);
                     // Upgrade the allowance for this cached read without slicing twice.
-                    match spend(full_cost - flank_cost) {
+                    match spend(full_cost - flank_cost, total) {
                         Ok(()) => plane.full = true,
                         Err(why) => *cached = Err(why),
                     }

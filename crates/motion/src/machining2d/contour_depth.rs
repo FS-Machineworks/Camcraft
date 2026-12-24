@@ -24,6 +24,8 @@ mod exterior;
 mod law;
 #[path = "contour_depth_planes.rs"]
 mod planes;
+#[path = "contour_depth_spans.rs"]
+mod spans;
 #[path = "contour_section_index.rs"]
 mod section_index;
 #[path = "contour_shadow.rs"]
