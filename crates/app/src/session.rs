@@ -192,6 +192,19 @@ impl Session {
         self.stamp.as_ref()
     }
 
+    /// Apply a serializable [`crate::request::Request`] through this session (#6898).
+    /// Returns `Ok(true)` if the document changed, `Ok(false)` for a no-op
+    /// (`Undo`/`Redo` on an empty stack), or `Err(reason)` on refusal.
+    pub fn apply(&mut self, request: &crate::request::Request) -> Result<bool, String> {
+        crate::request::apply(self, request)
+    }
+
+    /// Replay a recorded sequence of [`crate::request::Request`] values in order,
+    /// stopping at the first refusal (#6898).
+    pub fn replay(&mut self, requests: &[crate::request::Request]) -> Result<Vec<bool>, String> {
+        requests.iter().map(|r| self.apply(r)).collect()
+    }
+
     /// Record the disk stamp of the file after a save. Not a content
     /// change: the revision stays.
     pub fn set_stamp(&mut self, stamp: Option<DiskStamp>) {
