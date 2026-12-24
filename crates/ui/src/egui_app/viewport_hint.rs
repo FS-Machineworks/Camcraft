@@ -18,7 +18,7 @@ pub(crate) const HINT_LABEL: &str = "Viewport gesture hint";
 
 /// Why the pointer lights nothing up yet. A click does not wait for the
 /// worker, but an edge click makes the edges of the model itself.
-pub(crate) const PREPARING: &str = "Preparing the model. A click works; on an edge it can take a while.";
+pub(crate) const PREPARING: &str = "Preparing the model: a click on an edge can take a while";
 
 /// A wait shorter than this is not said.
 pub(crate) const PREPARING_AFTER: std::time::Duration = std::time::Duration::from_millis(500);

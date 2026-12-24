@@ -58,6 +58,8 @@ fn only_a_large_model_waits_and_the_wait_ends() {
         st.history.execute(&st.world, ImportModel::from_mesh("part", mesh));
         let mut began = false;
         for _ in 0..3000 {
+            // The scene asks for the index; a test window without a GPU draws none.
+            drop(crate::egui_app::world::collect(&h.state().state));
             h.run_steps(1);
             let waiting = h.state().state.frame_cache.preparing_since.is_some();
             began |= waiting;
