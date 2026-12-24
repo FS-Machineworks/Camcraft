@@ -90,7 +90,7 @@ other values, edit a copy of the machine file: see
    `examples/models/first-continuous-4axis-part.obj`. An OBJ file has no
    unit and CamCraft reads its numbers as millimetres. The model's axis is
    the X axis. Its free end is at X 0 and the axis goes through Y 0, Z 0.
-2. **Set the stock.** Click {{ <icon name="tree-stock" /> }} **Stock** in the ribbon. Choose **Box**. Type
+2. **Set the stock.** Open the menu of the **Setup** group (click its name under the buttons) and choose {{ <icon name="tree-stock" /> }} **Stock**. Choose **Box**. Type
    **Length (X)** 2, **Width (Y)** 0.75 and **Height (Z)** 0.75, then
    **X center** -1, **Y center** 0 and **Z bottom** -0.375. Click
    **Apply**. The box is the 2 in of bar that is out of the jaws. A

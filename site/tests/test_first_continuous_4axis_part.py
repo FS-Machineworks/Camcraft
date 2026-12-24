@@ -37,6 +37,8 @@ UI_STRINGS = {
     "File": UI + "panes/table.rs",
     "Import model…": UI + "panes/table.rs",
     "Origin": UI + "panes/table.rs",
+    "Setup": UI + "panes/table.rs",
+    "Stock": UI + "panes/table.rs",
     "Tools": UI + "panes/table.rs",
     "Post": UI + "panes/table.rs",
     "Paths": UI + "panes/table.rs",
