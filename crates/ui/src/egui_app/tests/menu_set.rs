@@ -6,7 +6,6 @@
 use std::collections::BTreeSet;
 
 use egui::accesskit::Role;
-use egui_kittest::kittest::NodeT;
 use super::*;
 
 type H = Harness<'static, ShellUi>;
