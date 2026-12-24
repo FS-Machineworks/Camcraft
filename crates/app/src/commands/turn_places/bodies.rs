@@ -15,7 +15,7 @@ use flecs_ecs::prelude::{Entity, World};
 use super::{Changes, State};
 use crate::commands::CommandError;
 use crate::commands::move_model::aligned_owner;
-use crate::fixture_clash::{PENETRATION_MM, clash, place};
+use crate::fixture_clash::{PENETRATION_MM, place};
 use crate::geometry::Triangle;
 use crate::model;
 use crate::operation::SrcRef;
@@ -63,8 +63,8 @@ impl BodyMoves {
 /// A vise or a plate that CamCraft made. An imported vise can be a part too:
 /// nothing in the document says which one it is. A soft jaw or a block (an
 /// accessory), a mod-vise jaw and an extruded profile are cut to fit a part, so
-/// they can be the part too: they are not read here. One that only reaches into
-/// the stock still carries nothing ([`part_in`]).
+/// they can be the part too: they are not read here, and their move asks
+/// ([`part_in`]).
 pub(super) fn is_workholding(world: &World, body: &str) -> bool {
     let def = model::find_by_name(world, body).and_then(|e| crate::fixture::def_of(world, &e));
     def.is_some_and(|d| d.vise.is_some() || d.plate.plate.is_some())
@@ -89,29 +89,28 @@ pub(super) fn ask(notes: &mut Vec<String>) {
 }
 
 /// The part in a stock: the model it is made from, else the only part of the
-/// document (as `MoveModel` reads it), else the only tagged body in the stock.
-/// A part that lies beside the stock does not hide a tagged body: when none
-/// of the parts stands in the stock, the tagged bodies are asked first.
+/// document (as `MoveModel` reads it).
+///
+/// A tagged body is a fixture by the word of the user. It is never read as the
+/// part from where it stands: a clamp can lie in the block, sink into it or
+/// touch it, as a part can. So where no body without a tag lies in the stock
+/// and a tagged one is there, the part is unknown: its move carries nothing,
+/// and the operations on the stock ask for a check. The same holds for the body
+/// that a stock was made from: a fixture command moves no stock.
 fn part_in(world: &World, name: &str) -> Part {
     let Some(stock) = model::find_by_name(world, name) else { return Part::Unknown(Vec::new()) };
     if let Some(StockShape::FromModel { source }) = model::stock_def_of(world, &stock) {
-        return Part::One(source);
+        return if tagged_now(world, &source) { Part::Unknown(vec![source]) } else { Part::One(source) };
     }
     let (tagged, parts): (Vec<_>, Vec<_>) = model::model_entities(world).into_iter().partition(|(_, e)| model::is_fixture(world, e));
-    let bodies: Vec<_> = tagged.into_iter().filter(|(n, _)| !is_workholding(world, n)).collect();
-    if bodies.is_empty() || parts.iter().any(|(_, e)| stands_in(world, e, name, &stock).is_some()) {
+    let fixtures: Vec<_> = tagged.into_iter().filter(|(n, _)| !is_workholding(world, n)).collect();
+    if fixtures.is_empty() || parts.iter().any(|(_, e)| lies_in(world, e, name, &stock)) {
         return match parts.as_slice() {
             [(only, _)] => Part::One(only.clone()),
             _ => Part::Unknown(Vec::new()),
         };
     }
-    let inside: Vec<(String, bool)> = bodies.iter().filter_map(|(n, e)| Some((n.clone(), stands_in(world, e, name, &stock)?))).collect();
-    match inside.as_slice() {
-        [(only, true)] => Part::One(only.clone()),
-        [] => Part::Unknown(bodies.into_iter().chain(parts).map(|(n, _)| n).collect()),
-        // A vise that holds the block sinks into it, and is not the part.
-        _ => Part::Unknown(inside.into_iter().map(|(n, _)| n).collect()),
-    }
+    Part::Unknown(fixtures.into_iter().chain(parts).map(|(n, _)| n).collect())
 }
 
 /// The one entity that the operation has as its source: the stock, or the
@@ -144,13 +143,17 @@ pub(super) fn part_of(world: &World, op: &Operation, setup: Option<&str>) -> Par
 }
 
 /// The part of a copy at its paste. It is the part of the copy, also when it
-/// has a tag now or has left its stock. A stock made from a model names its own.
+/// has a tag now or has left its stock. A stock made from another model names
+/// its own.
 pub(super) fn part_now(world: &World, op: &Operation, copied: &Part) -> Part {
     let Part::One(name) = copied else { return copied.clone() };
     let setup = op.setup.as_deref();
     let stock = stock_of(world, op, setup);
-    let made_from = matches!(stock.as_ref().and_then(|n| model::find_by_name(world, n)).and_then(|e| model::stock_def_of(world, &e)), Some(StockShape::FromModel { .. }));
-    if stock.is_none() || made_from || model::find_by_name(world, name).is_none() {
+    let made_from = match stock.as_ref().and_then(|n| model::find_by_name(world, n)).and_then(|e| model::stock_def_of(world, &e)) {
+        Some(StockShape::FromModel { source }) => Some(source),
+        _ => None,
+    };
+    if stock.is_none() || made_from.is_some_and(|source| &source != name) || model::find_by_name(world, name).is_none() {
         return part_of(world, op, setup);
     }
     copied.clone()
@@ -162,22 +165,22 @@ pub(super) fn loose(world: &World, part: &Part) -> Vec<(String, Location)> {
     names.iter().map(|n| (n.clone(), model::find_by_name(world, n).and_then(|e| model::transform_of(world, &e)).unwrap_or_default())).collect()
 }
 
-/// The stocks that the fixture `body` is the part of, and those that it can be
-/// the part of. A vise or a clamp beside the stock is the part of none while
-/// the document shows the part.
-pub(super) fn stocks_of(world: &World, body: &str) -> (Vec<String>, Vec<String>) {
-    let (mut owned, mut can_be) = (Vec::new(), Vec::new());
-    for (name, stock) in model::named_entities(world) {
-        if model::stock_def_of(world, &stock).is_none() {
-            continue;
-        }
-        match part_in(world, &name) {
-            Part::One(n) if n == body => owned.push(name),
-            Part::Unknown(list) if list.iter().any(|n| n == body) => can_be.push(name),
-            _ => {}
-        }
-    }
-    (owned, can_be)
+/// The stocks that the fixture `body` can be the part of. A vise or a clamp is
+/// the part of none while a part without a tag lies in the stock.
+pub(super) fn stocks_of(world: &World, body: &str) -> Vec<String> {
+    let can_be = |name: &str| matches!(part_in(world, name), Part::Unknown(list) if list.iter().any(|n| n == body));
+    let stocks = model::named_entities(world).into_iter().filter(|(_, e)| model::stock_def_of(world, e).is_some());
+    stocks.map(|(name, _)| name).filter(|name| can_be(name)).collect()
+}
+
+fn tagged_now(world: &World, body: &str) -> bool {
+    model::find_by_name(world, body).is_some_and(|e| model::is_fixture(world, &e))
+}
+
+/// Whether the operation is on a stock and its part is a fixture now: a move of
+/// it since the copy carries no place.
+pub(super) fn on_stock_of_fixture(world: &World, op: &Operation, part: &Part) -> bool {
+    matches!(part, Part::One(name) if tagged_now(world, name)) && stock_of(world, op, op.setup.as_deref()).is_some()
 }
 
 /// Each operation with places on one of these stocks asks for a check.
@@ -203,19 +206,13 @@ pub(super) fn asked(world: &World, stocks: &[String]) -> Vec<(String, State, Sta
     out
 }
 
-/// Whether the body lies in the block (`true`) or only reaches into it
-/// (`false`); `None` when it does neither. As a fixture it is
-/// read in the frame of the setup; as the part that it was, a turned setup
-/// turns it.
-fn stands_in(world: &World, body: &Entity, name: &str, stock: &Entity) -> Option<bool> {
-    let (raw, block) = (model::facets_of(world, body)?, model::world_facets(world, stock)?);
+/// Whether the body lies in the block, as it stands or as a turned setup turns
+/// it.
+fn lies_in(world: &World, body: &Entity, name: &str, stock: &Entity) -> bool {
+    let (Some(raw), Some(block)) = (model::facets_of(world, body), model::world_facets(world, stock)) else { return false };
     let at = model::transform_of(world, body).unwrap_or_default();
     let poses = [Some(at), aligned_owner(world, name).map(|a| compose(a, at))];
-    let read = |pose| {
-        let tris: Vec<Triangle> = raw.iter().map(|t| place(*t, pose)).collect();
-        if within(&tris, &block) { Some(true) } else { clash(&tris, &block).map(|_| false) }
-    };
-    poses.into_iter().flatten().filter_map(read).max()
+    poses.into_iter().flatten().any(|pose| within(&raw.iter().map(|t| place(*t, pose)).collect::<Vec<_>>(), &block))
 }
 
 /// Whether the box of `inner` lies in the box of `outer`: a part as large as

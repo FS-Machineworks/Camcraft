@@ -6,7 +6,7 @@ use super::turn::{drill_holes, upright_drill};
 use super::turn_carried::on_the_part;
 use super::turn_pattern::{assert_held, notes, row};
 use super::*;
-use camcraft_app::commands::turn_places::{CHECK, DIRECTION, LOOSE, REPICK};
+use camcraft_app::commands::turn_places::{CHECK, DIRECTION, LOOSE};
 use camcraft_app::commands::{
     CreatePatternFolder, InsertPlate, MarkOperationReviewed, MoveFixture, MoveModel, PlaceOnPlate, PlatePlacement, TagFixture,
     TurnFixture, UntagFixture,
@@ -119,25 +119,17 @@ fn posts(world: &World, h: &mut History) -> Result<String, String> {
     posting::post_setup_unwritten(world).map(|p| p.program).map_err(|e| e.to_string())
 }
 
-/// #8605: an operation on the stock cuts the part in it. The turn as a
-/// fixture does to it what the same turn by `MoveModel` does.
+/// #8605: a tagged body is a fixture. Its turn moves no hole of an operation on
+/// the stock, and the user is asked, also when the stock was made from it.
 #[test]
 fn a_part_that_turns_as_a_fixture_holds_the_operations_on_its_stock() {
     for from_part in [false, true] {
-        let (moved, mut m) = on_the_stock(from_part);
-        let quarter = Location { rot: setup_align::rotation_from_angles([0.0, 0.0, -90.0]).expect("finite"), ..Default::default() };
-        m.execute(&moved, MoveModel::new(&moved, "part", quarter).expect("the same turn as a part"));
-
         let (world, mut h) = on_the_stock(from_part);
+        let before = drill_holes(&world);
         h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag"));
         h.execute(&world, TurnFixture::new(&world, "part", 2, -90.0).expect("turn"));
-        let asked = notes(&world, "Cut");
-        assert!(asked.contains(&DIRECTION.to_owned()), "from_part={from_part}: {asked:?}");
-        assert_eq!(asked.contains(&REPICK.to_owned()), !from_part, "a block does not show which hole it was: {asked:?}");
-        assert_eq!(asked, notes(&moved, "Cut"), "from_part={from_part}: as MoveModel");
-        for (a, b) in drill_holes(&world).iter().zip(&drill_holes(&moved)) {
-            assert!((a.xy.x - b.xy.x).hypot(a.xy.y - b.xy.y) < 1e-6, "from_part={from_part}: {a:?} {b:?}");
-        }
+        assert_eq!(notes(&world, "Cut"), [LOOSE, DIRECTION], "from_part={from_part}");
+        assert_eq!(drill_holes(&world), before, "from_part={from_part}");
         h.execute(&world, UntagFixture::new(&world, "part").expect("untag"));
         assert!(posts(&world, &mut h).is_err(), "from_part={from_part}: held after the tag is gone");
     }
@@ -149,9 +141,8 @@ fn a_part_that_turns_as_a_fixture_holds_the_operations_on_its_stock() {
     assert_eq!(drill_holes(&world), before);
 }
 
-/// A jaw touches the stock from outside. It is not the part in the stock,
-/// also when the document has no other part, so each hole stays. An imported
-/// jaw can be a part whose operation is on the clipboard: the folder asks.
+/// A jaw touches the stock from outside, and the part has a tag too: nothing
+/// shows which one is the part. Each hole stays, and the user is asked.
 #[test]
 fn a_jaw_that_turns_beside_the_stock_moves_no_hole_of_the_operations_on_it() {
     let (world, mut h) = on_the_stock(false);
@@ -163,7 +154,7 @@ fn a_jaw_that_turns_beside_the_stock_moves_no_hole_of_the_operations_on_it() {
     }
     let before = drill_holes(&world);
     h.execute(&world, TurnFixture::new(&world, "jaw", 2, 180.0).expect("turn the jaw"));
-    assert_eq!(notes(&world, "Cut"), [DIRECTION], "one question, and no place to pick again");
+    assert_eq!(notes(&world, "Cut"), [LOOSE, DIRECTION], "a question, and no place to pick again");
     assert_eq!(drill_holes(&world), before);
 }
 
@@ -252,7 +243,7 @@ fn a_drill_on_the_stock_that_is_pasted_while_its_part_is_a_fixture_is_held() {
             h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag before the copy"));
         }
         let mut op = model::operation_of(&world, &model::find_by_name(&world, "Cut").unwrap()).unwrap();
-        let places = Places::copy(&world, &op);
+        let (places, before) = (Places::copy(&world, &op), drill_holes(&world));
         h.execute(&world, DeleteOperation::new(&world, "Cut").expect("cut"));
         if !tagged_first {
             h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag after the copy"));
@@ -267,16 +258,13 @@ fn a_drill_on_the_stock_that_is_pasted_while_its_part_is_a_fixture_is_held() {
         places.place(&world, "Cut", &mut op, &mut said).expect("the places follow, or are held");
         h.execute(&world, PasteOperation::new(&world, "Cut", op, said).expect("paste"));
         let (holes, asked) = (drill_holes(&world), notes(&world, "Cut"));
-        if from_part {
-            assert!(holes[0].xy.x.abs() < 1e-6 && (holes[0].xy.y - 20.0).abs() < 1e-6, "on the hole of the turned part, by_face={by_face}: {holes:?}");
-        } else {
-            assert_eq!(asked, [REPICK], "a block does not show which hole it was, by_face={by_face}");
-        }
+        assert_eq!(asked, [LOOSE], "from_part={from_part} by_face={by_face}");
+        assert_eq!(holes, before, "no hole moves");
         assert!(h.undo(&world) && model::find_by_name(&world, "Cut").is_none());
         assert!(h.redo(&world));
         assert_eq!((drill_holes(&world), notes(&world, "Cut")), (holes, asked), "undo and redo");
         h.execute(&world, UntagFixture::new(&world, "part").expect("untag"));
-        assert_eq!(posts(&world, &mut h).is_err(), !from_part, "from_part={from_part} tagged_first={tagged_first} second_body={second_body} by_face={by_face}");
+        assert!(posts(&world, &mut h).is_err(), "from_part={from_part} tagged_first={tagged_first} second_body={second_body} by_face={by_face}");
     }
 }
 
@@ -303,8 +291,7 @@ fn an_older_file_with_a_turned_part_that_is_still_a_fixture_asks() {
     }
 }
 
-/// A tagged part that has left its stock: nothing shows that it is the part.
-/// Each move then asks for a check of a slot on the stock, and so does a paste.
+/// A tagged part in its stock, and then out of it: each move asks for a check of a slot on the stock, and so does a paste.
 #[test]
 fn a_fixture_that_can_be_the_part_asks_for_a_check_of_the_places_on_the_stock() {
     for others in [0, 1] {
@@ -323,7 +310,9 @@ fn the_moved_fixture_asks(others: i32) {
     let slot = |world: &World| model::operation_of(world, &model::find_by_name(world, "Cut").unwrap()).unwrap();
     let first = slot(&world);
     h.execute(&world, MoveFixture::new(&world, "part", to(500.0)).expect("out of the stock"));
-    assert!(slot(&world) != first && notes(&world, "Cut").is_empty(), "the slot goes with its part");
+    assert_eq!(notes(&world, "Cut"), [LOOSE]);
+    assert!(slot(&world) == first, "a fixture takes no slot with it");
+    h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("the user confirms"));
     let (mut copy, places) = (slot(&world), Places::copy(&world, &slot(&world)));
     h.execute(&world, MoveFixture::new(&world, "part", to(520.0)).expect("again"));
     assert_eq!(notes(&world, "Cut"), [LOOSE]);

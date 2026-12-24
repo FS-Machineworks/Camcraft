@@ -107,6 +107,10 @@ impl Places {
         }
         let target = pose(world, op, op.setup.as_deref(), &part);
         if self.pose != target {
+            if bodies::on_stock_of_fixture(world, op, &part) && stores_places(&op.params) {
+                bodies::ask(notes);
+                return Ok(());
+            }
             let ride = target.zip(self.pose).map(|(to, from)| compose(to, inverse(from))).ok_or(NO_FACE);
             if let Some(delta) = ridden(op, Some(ride)).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))? {
                 carry(name, op, notes, delta, &self.holes)?;
@@ -178,8 +182,8 @@ impl Changes {
         }
         let delta = compose(new, inverse(old));
         let fixture = model::find_by_name(world, name).is_some_and(|e| model::is_fixture(world, &e));
-        let (owned, loose) = if fixture { bodies::stocks_of(world, name) } else { Default::default() };
-        let stock_moves = |n: &str| ride(n).is_some() || owned.iter().any(|s| s == n);
+        let loose = if fixture { bodies::stocks_of(world, name) } else { Vec::new() };
+        let stock_moves = |n: &str| ride(n).is_some();
         let follows = |op: &Operation| match &op.src {
             SrcRef::Entity(n) => n == name || stock_moves(n),
             SrcRef::Stock => stock_moves(&setup::stock_entity_name(world, op.setup.as_deref())),
