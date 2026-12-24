@@ -169,8 +169,20 @@ impl Room {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fitted {
     parts: Aabb,
+    /// The largest turned radius of the parts about their centre, for a bar:
+    /// two parts with the same box can need bars of different diameters.
+    radius: Option<f64>,
     room: Room,
     raw: Raw,
+}
+
+/// What a bar is sized by besides the box: the parts' radius about the middle
+/// of their box. Only a round stock reads it.
+fn turned_radius(world: &World, declared: Option<&str>, parts: &Aabb, raw: Raw) -> Option<f64> {
+    if raw != Raw::Bar {
+        return None;
+    }
+    stock_fit::part_radius_about_in(world, declared, [(parts.min.x + parts.max.x) * 0.5, (parts.min.y + parts.max.y) * 0.5])
 }
 
 /// The room of the setup's proposal around its parts.
@@ -191,7 +203,8 @@ pub fn fitted(world: &World, declared: Option<&str>) -> Option<Fitted> {
         return None;
     }
     let parts = stock_fit::part_bounds(world, declared)?;
-    Some(Fitted { parts, room: room(world, declared)?, raw: Raw::of(world, declared) })
+    let raw = Raw::of(world, declared);
+    Some(Fitted { parts, radius: turned_radius(world, declared, &parts, raw), room: room(world, declared)?, raw })
 }
 
 /// A proposal follows the parts until somebody states the stock: when they are
@@ -206,7 +219,9 @@ pub fn follow(world: &World, declared: Option<&str>, last: &Fitted) -> bool {
         return false;
     }
     let now = Raw::of(world, declared);
-    if stock_fit::part_bounds(world, declared).is_none_or(|parts| parts == last.parts && now == last.raw) {
+    if stock_fit::part_bounds(world, declared)
+        .is_none_or(|parts| parts == last.parts && now == last.raw && turned_radius(world, declared, &parts, now) == last.radius)
+    {
         return false;
     }
     let kind = match last.room {
