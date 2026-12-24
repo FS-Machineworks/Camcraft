@@ -45,7 +45,13 @@ impl State {
                 self.stock_ui.y = loc.pos.y;
                 self.stock_ui.z = loc.pos.z;
                 // #2576: the whole turn reads back, not only its Z twist.
-                (self.stock_ui.axis, self.stock_ui.angles_deg) = stock_axis_of(loc.rot);
+                // A Custom the user opened on this very turn stays Custom: the
+                // angle fields do not close under the hand.
+                let kept = self.stock_ui.axis == StockAxis::Custom
+                    && stock_axis_rot(StockAxis::Custom, self.stock_ui.angles_deg).is_some_and(|q| 1.0 - q.iter().zip(loc.rot).map(|(a, b)| a * b).sum::<f64>().abs() <= 1e-9);
+                if !kept {
+                    (self.stock_ui.axis, self.stock_ui.angles_deg) = stock_axis_of(loc.rot);
+                }
             }
             match model::stock_def_of(&self.world, &entity) {
                 Some(StockShape::Box { dx, dy, dz }) => {
