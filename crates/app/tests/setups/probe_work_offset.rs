@@ -329,7 +329,7 @@ fn user_made_probe_is_never_blocked_or_deleted_and_project_roundtrips() {
     assert_eq!(unmarked_json["version"].as_u64(), Some(u64::from(project::PROJECT_VERSION)));
     assert!(!unmarked_saved.contains("setup_work_offset_probe"));
 
-    // Re-enable, save project, and reopen into a fresh World: ownership flag and v101 persist.
+    // Re-enable, save project, and reopen into a fresh World: ownership flag and v110 persist.
     h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup1"), true).expect("re-enable"));
     let saved = project::save_text(&world).expect("save");
     let saved_json: serde_json::Value = serde_json::from_str(&saved).expect("json");
@@ -340,7 +340,7 @@ fn user_made_probe_is_never_blocked_or_deleted_and_project_roundtrips() {
     assert!(saved.contains("\"setup_work_offset_probe\":true") || saved.contains("\"setup_work_offset_probe\": true"));
     let reopened = new_world();
     project::open(&reopened, &saved).expect("open");
-    assert_eq!(project::save_text(&reopened).expect("resave"), saved, "byte-identical v101 round trip");
+    assert_eq!(project::save_text(&reopened).expect("resave"), saved, "byte-identical v110 round trip");
     assert!(SetSetupProbeWorkOffset::is_enabled(&reopened, Some("Setup1")));
     let mut h2 = History::default();
     h2.execute(&reopened, SetSetupWorkOffset::new(&reopened, "Setup1", Some(1)).expect("G55"));
@@ -435,7 +435,7 @@ fn setup_probe_work_offset_refusals_and_two_setups() {
 #[test]
 fn setup_probe_project_version_is_conditional_and_refuses_newer_or_corrupt() {
     const { assert!(project::SETUP_PROBE_PROJECT_VERSION > project::MANUAL_LOAD_PROJECT_VERSION) };
-    assert_eq!(project::SETUP_PROBE_PROJECT_VERSION, 105);
+    assert_eq!(project::SETUP_PROBE_PROJECT_VERSION, 110);
     assert_eq!(project::NEWEST_PROJECT_VERSION, project::SETUP_PROBE_PROJECT_VERSION);
 
     let world = new_world();
@@ -455,7 +455,7 @@ fn setup_probe_project_version_is_conditional_and_refuses_newer_or_corrupt() {
     let without_json: serde_json::Value = serde_json::from_str(&without).expect("json");
     assert_eq!(without_json["version"].as_u64(), Some(u64::from(project::PROJECT_VERSION)));
 
-    // Enabling steps to SETUP_PROBE_PROJECT_VERSION (v103).
+    // Enabling steps to SETUP_PROBE_PROJECT_VERSION (v110).
     h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup1"), true).expect("enable"));
     let with_probe = project::save_text(&world).expect("save with");
     let mut doc: serde_json::Value = serde_json::from_str(&with_probe).expect("json");
@@ -643,7 +643,7 @@ fn enabling_setup_probe_preserves_pause_position_relative_to_operations() {
 }
 
 #[test]
-fn conditional_v102_manual_load_and_spindle_rpm_round_trip_with_v103_setup_probe() {
+fn conditional_v102_manual_load_and_spindle_rpm_round_trip_with_v110_setup_probe() {
     let world = new_world();
     let mut h = History::default();
     box_stock(&world, &mut h, 80.0, 60.0, 15.0);
@@ -673,17 +673,17 @@ fn conditional_v102_manual_load_and_spindle_rpm_round_trip_with_v103_setup_probe
     let reopened_102 = new_world();
     project::open(&reopened_102, &v102_text).expect("open v102");
 
-    // Enabling setup probe steps to v103 while keeping manual_load and spindle_rpm intact.
+    // Enabling setup probe steps to v110 while keeping manual_load and spindle_rpm intact.
     h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup1"), true).expect("enable"));
-    let v103_text = project::save_text(&world).expect("save v103");
-    let v103_json: serde_json::Value = serde_json::from_str(&v103_text).expect("json");
-    assert_eq!(v103_json["version"].as_u64(), Some(u64::from(project::SETUP_PROBE_PROJECT_VERSION)));
+    let v110_text = project::save_text(&world).expect("save v110");
+    let v110_json: serde_json::Value = serde_json::from_str(&v110_text).expect("json");
+    assert_eq!(v110_json["version"].as_u64(), Some(u64::from(project::SETUP_PROBE_PROJECT_VERSION)));
 
-    let reopened_103 = new_world();
-    project::open(&reopened_103, &v103_text).expect("open v103");
-    let tool_e = model::find_by_name(&reopened_103, "EM-0400-2FL").expect("tool");
-    assert!(model::tool_of(&reopened_103, &tool_e).expect("tool").manual_load);
-    let face_e = model::find_by_name(&reopened_103, "Face1").expect("face");
-    assert_eq!(model::operation_of(&reopened_103, &face_e).expect("op").spindle_rpm, Some(4500.0));
-    assert!(SetSetupProbeWorkOffset::is_enabled(&reopened_103, Some("Setup1")));
+    let reopened_110 = new_world();
+    project::open(&reopened_110, &v110_text).expect("open v110");
+    let tool_e = model::find_by_name(&reopened_110, "EM-0400-2FL").expect("tool");
+    assert!(model::tool_of(&reopened_110, &tool_e).expect("tool").manual_load);
+    let face_e = model::find_by_name(&reopened_110, "Face1").expect("face");
+    assert_eq!(model::operation_of(&reopened_110, &face_e).expect("op").spindle_rpm, Some(4500.0));
+    assert!(SetSetupProbeWorkOffset::is_enabled(&reopened_110, Some("Setup1")));
 }

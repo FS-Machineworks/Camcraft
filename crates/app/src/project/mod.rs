@@ -190,7 +190,7 @@ mod params_impl;
 // #6509: the Trace's edge-follow record and its v100 step.
 mod edge_follow_dto;
 pub use edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION;
-// #6645: setup-managed Probe work offset conditional v101 step.
+// #6645: setup-managed Probe work offset conditional v110 step.
 mod setup_probe_wire;
 pub use setup_probe_wire::SETUP_PROBE_PROJECT_VERSION;
 // #108: the Probe operation's file mirror.
