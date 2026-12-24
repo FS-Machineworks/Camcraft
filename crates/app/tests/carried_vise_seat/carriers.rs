@@ -4,7 +4,7 @@
 
 use super::*;
 
-use camcraft_app::commands::{ConfirmHang, MoveFixture};
+use camcraft_app::commands::{ConfirmFixtureGap, ConfirmHang, MoveFixture};
 use camcraft_app::geometry::quat_from_axis_angle;
 
 fn holds(world: &World) -> Vec<seat_check::Finding> {
@@ -154,8 +154,15 @@ fn a_gap_between_fixtures_that_stand_on_each_other_is_said() {
     h.execute(&world, cmd);
     let says = |w: &str| w.contains("CamCraft does not check them yet") && w.contains("2.000 mm over") && w.contains(&low);
     let gate = posting::verification_report(&world);
-    assert!(gate.problems.is_empty(), "{:?}", gate.problems);
+    // #8329: the gap is a problem now, held by name until the user's word.
+    let held = gate
+        .problems
+        .iter()
+        .any(|p| p.contains("stands on nothing") && p.contains("2.000 mm over") && p.contains(&vise) && p.contains(&low));
+    assert!(held, "{:?}", gate.problems);
     assert!(gate.warnings.iter().any(|w| says(&w.message)), "{:?}", gate.warnings);
+    assert!(posting::post_setup_unwritten(&world).is_err());
+    h.execute(&world, ConfirmFixtureGap::new(&world, &vise).expect("the user's word"));
     let posted = posting::post_setup_unwritten(&world).expect("posts");
     assert!(posted.warnings.iter().any(|w| says(w)), "{:?}", posted.warnings);
     h.execute(&world, MoveFixture::new(&world, &low, at(-150.0, -150.0, -base)).expect("up"));
