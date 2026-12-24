@@ -314,3 +314,48 @@ fn simulate_after_leaving_an_edited_page_plays_the_new_cut() {
     assert!(current(&state, "Rough"), "the new path is in");
     assert!(state.sim.is_some(), "and the transport plays it: {}", *state.status);
 }
+
+/// Three operations, the middle one failing to generate, the last one out of
+/// date: the last is made new, the middle is left out and named, its old path
+/// never plays, and the rest plays with the check marked "partly checked".
+#[test]
+fn a_failing_operation_is_left_out_and_the_rest_plays_new_paths() {
+    let mut state = two_pockets();
+    let mut params = live(&state, "Finish").params;
+    if let OpParams::Pocket { bottom_z, .. } = &mut params {
+        bottom_z.offset = -5.0;
+    }
+    let make = CreateOperation::new(&state.world, "Last", TOOL, SrcRef::Stock, params).expect("a third pocket");
+    state.history.execute(&state.world, make);
+    state.doc_version += 1;
+    for name in ["Rough", "Finish", "Last"] {
+        let world = &state.world;
+        state.history.execute(world, GenerateOperation::new(world, name).expect("a path"));
+    }
+    // Finish can no longer be made: its bottom lies above its top (written past the door).
+    let entity = model::find_by_name(&state.world, "Finish").expect("Finish");
+    let mut broken = live(&state, "Finish");
+    if let OpParams::Pocket { bottom_z, .. } = &mut broken.params {
+        bottom_z.offset = 30.0;
+    }
+    broken.stamp = None;
+    entity.entity_view(&state.world).set(broken);
+    // Last is edited by its door: its path is old.
+    let mut deeper = live(&state, "Last").params;
+    if let OpParams::Pocket { bottom_z, .. } = &mut deeper {
+        bottom_z.offset = -9.0;
+    }
+    run(&mut state, CommandKind::EditOperationParams { name: "Last".into(), params: deeper });
+    state.doc_version += 1;
+    state.sync_ops_ui();
+    assert!(!state.page_before_mode(Mode::Simulate), "it waits for the new paths");
+    for _ in 0..4 {
+        state.drain_actions();
+    }
+    assert!(current(&state, "Last"), "the old path of the last operation was made new");
+    let played = crate::egui_app::shell::sim_script(&state);
+    assert!(!played.ops.iter().any(|n| n == "Finish"), "an old path never plays: {:?}", played.ops);
+    assert!(played.ops.iter().any(|n| n == "Last") && played.ops.iter().any(|n| n == "Rough"), "{:?}", played.ops);
+    assert!(state.sim.is_some(), "the rest plays: {}", *state.status);
+    assert!(state.status.contains("partly checked") && state.status.contains("Finish is left out"), "{}", *state.status);
+}

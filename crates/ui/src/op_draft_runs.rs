@@ -69,6 +69,32 @@ impl State {
             .collect()
     }
 
+    /// The operation has a failure record that still holds: its new path cannot be made.
+    fn generation_failed(&self, name: &str) -> bool {
+        model::find_by_name(&self.world, name).is_some_and(|e| camcraft_app::operation::failure_of(&self.world, &e).is_some())
+    }
+
+    /// The operations that no mode plays, each as a line: "Pocket2 is left out:
+    /// it is suppressed" and the like. A path of older numbers is never played.
+    pub(crate) fn left_out_of_modes(&self) -> Vec<String> {
+        let w = &self.world;
+        camcraft_app::setup::operation_order(w)
+            .into_iter()
+            .filter_map(|(n, e)| {
+                let why = if camcraft_app::active_program::is_suppressed(w, &e) {
+                    "it is suppressed".to_owned()
+                } else if let Some(f) = camcraft_app::operation::failure_of(w, &e) {
+                    format!("its path could not be made: {}", f.message)
+                } else if model::toolpath_nonempty(w, &e) && status_of(w, &e) != OpStatus::Ok {
+                    "its path is out of date".to_owned()
+                } else {
+                    return None;
+                };
+                Some(format!("{} is left out: {why}", self.op_label(&n)))
+            })
+            .collect()
+    }
+
     /// The mode that waits starts once the paths of its operations have landed.
     pub(crate) fn start_waiting_mode(&mut self) {
         let Some((names, _)) = &self.op_page.then else { return };
@@ -80,16 +106,18 @@ impl State {
         // A new path can put an operation after it out of date (its rest cut).
         let old = self.old_paths();
         let more: Vec<String> = old.iter().filter(|n| !names.contains(n)).cloned().collect();
-        let missing = names.iter().find(|n| model::find_by_name(&self.world, n).is_some_and(|e| status_of(&self.world, &e) != OpStatus::Ok));
-        if let Some(name) = missing {
-            *self.status = format!("{}: {} - its path is not up to date", self.op_label(name), mode.not_started());
-            return;
-        }
+        // An operation whose path could not be made is left out and named: the
+        // rest plays, and an old path never does (`sim_script`).
+        let more: Vec<String> = more.into_iter().filter(|n| !self.generation_failed(n)).collect();
         if !more.is_empty() {
             self.pending.extend(more.iter().cloned().map(CommandKind::GenerateOperation));
             names.extend(more);
             self.op_page.then = Some((names, mode));
             return;
+        }
+        let left = self.left_out_of_modes();
+        if !left.is_empty() {
+            *self.status = format!("{} - partly checked: {}", mode.name(), left.join("; "));
         }
         match mode {
             Mode::Simulate if self.sim.is_none() => self.sim = Some(Sim::new()),
