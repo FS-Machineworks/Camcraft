@@ -17,7 +17,7 @@ use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour, contour_a
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
-use super::contour_tab_lead_depth::{R, STEPDOWN, TOP, deepest, params, region};
+use super::contour_tab_lead_depth::{R, STEPDOWN, TOP, deepest, deepest_at, params, region};
 
 fn shape(c: &[(f64, f64)]) -> Region {
     Region::new(vec![Loop::new(c.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()]).unwrap()
@@ -96,4 +96,72 @@ fn a_protected_part_away_from_the_ring_changes_nothing() {
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// A plate `w` wide and 60 mm high; its lower side is an arc of radius `r`
+/// that bows out, as chords that stand 0.005 mm off it.
+fn bowed(w: f64, r: f64) -> Region {
+    let half = (w * 0.5 / r).asin();
+    let n = (2.0 * half / (8.0 * 0.005 / r).sqrt()).ceil() as usize;
+    let cy = r * half.cos();
+    let mut c: Vec<(f64, f64)> = (0..=n)
+        .map(|i| -half + 2.0 * half * i as f64 / n as f64)
+        .map(|a| (w * 0.5 + r * a.sin(), cy - r * a.cos()))
+        .collect();
+    c.extend([(w, 60.0), (0.0, 60.0)]);
+    shape(&c)
+}
+
+#[test]
+fn a_wall_with_a_large_radius_keeps_its_arcs() {
+    // The rounded ring once had a point each 0.05 mm on such a wall: too
+    // flat for the arc fit of the cut, so it posted thousands of lines.
+    let mut bad = Vec::new();
+    for (w, r) in [(100.0, 130.0), (100.0, 200.0), (100.0, 400.0), (180.0, 200.0), (300.0, 500.0)] {
+        for tolerance in [0.01, 0.05] {
+            for (side, climb) in [(Side::Inside, true), (Side::Inside, false), (Side::Outside, true)] {
+                let p = ContourParams { tab_count: 4, side, climb, tolerance, lead: Lead::None, ..blended() };
+                let level = |p: &ContourParams| -> (usize, usize, usize) {
+                    let t = contour(&bowed(w, r), p).expect("a bowed plate");
+                    let flat: Vec<_> = t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z).collect();
+                    let len = |m: &camcraft_motion::cl::Move| (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
+                    let wall = flat.iter().filter(|m| m.arc.as_ref().is_some_and(|a| (a.center.x - m.from.x).hypot(a.center.y - m.from.y) > 0.8 * r));
+                    (flat.len(), flat.iter().filter(|m| m.arc.is_none() && len(m) < 0.2).count(), wall.count())
+                };
+                let (all, short, wall) = level(&p);
+                let (all0, short0, wall0) = level(&ContourParams { blend_turns: false, ..p.clone() });
+                // On each of the five levels: some pieces more for the four
+                // corners. A wall arc can take a part of one small corner
+                // arc, whose rest is then at most four short lines.
+                if all > all0 + 40 || short > short0 + 20 || wall < 5 || wall0 < 5 {
+                    bad.push(format!("w={w} R{r} tol={tolerance} {side:?} climb={climb}: {all} feeds, {short} short, {wall} wall arcs; sharp corners: {all0}, {short0}, {wall0}"));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+#[test]
+fn no_feed_along_a_curved_wall_cuts_deeper_than_the_stepdown() {
+    let disc = |n: usize| (0..=n).map(move |i| std::f64::consts::PI * i as f64 / n as f64).map(|a| (30.0 + 30.0 * a.cos(), 15.0 + 30.0 * a.sin()));
+    let shapes = [("half disc", shape(&disc(90).collect::<Vec<_>>())), ("bow R130", bowed(60.0, 130.0)), ("bow R40", bowed(60.0, 40.0))];
+    let (mut bad, mut cut) = (Vec::new(), 0);
+    for (name, region) in &shapes {
+        for lead in [Lead::None, Lead::Tangential { radius: 8.0 }] {
+            for climb in [true, false] {
+                for radius in [None, Some(0.2), Some(3.0)] {
+                    let p = ContourParams { lead, climb, blend_radius: radius, ..blended() };
+                    let Ok(t) = contour(region, &p) else { continue };
+                    cut += 1;
+                    let (d, k) = deepest_at(&t, R - 0.02, R - 0.05);
+                    if d > STEPDOWN + 1e-6 {
+                        bad.push(format!("{name} {lead:?} climb={climb} radius={radius:?}: move {k} cuts {d:.3} mm"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(cut >= 30, "most of the 36 inputs are cut: {cut}");
+    assert!(bad.is_empty(), "{} of {cut} inputs\n{}", bad.len(), bad.join("\n"));
 }
