@@ -81,6 +81,8 @@ pub struct Listing {
 pub struct ExternalClient {
     server_id: String,
     process: Option<ServerProcess>,
+    /// Verified executable copy (#8343); dropped after `process` ends.
+    _program: Option<external_trust::VerifiedProgram>,
     /// Why `process` is gone.
     ended: String,
     limits: Limits,
@@ -106,8 +108,8 @@ impl ExternalClient {
             return Err(ClientError::Disabled(server.id.clone()));
         }
         external_trust::admit_turn(server.allow_cloud_data, reach).map_err(ClientError::Refused)?;
-        let program = external_trust::resolve_trusted(server).map_err(ClientError::Refused)?;
-        let program = program.to_str().ok_or_else(|| ClientError::Refused(format!(
+        let staged = external_trust::resolve_trusted(server).map_err(ClientError::Refused)?;
+        let program = staged.path().to_str().ok_or_else(|| ClientError::Refused(format!(
             "the program of '{}' has a path that is not UTF-8", server.id
         )))?;
         let process = ServerProcess::spawn(program, &server.args, &server.pass_env, limits.max_line, limits.shutdown)
@@ -115,6 +117,7 @@ impl ExternalClient {
         let mut client = Self {
             server_id: server.id.clone(),
             process: Some(process),
+            _program: Some(staged),
             ended: String::new(),
             limits,
             last_id: 0,
@@ -302,9 +305,10 @@ impl ExternalClient {
         sent.map_err(|why| self.close(why))
     }
 
-    /// End the session: the child is stopped here.
+    /// End the session: the child is stopped here and its temp copy removed.
     fn close(&mut self, why: String) -> ClientError {
         self.process = None;
+        self._program = None;
         tracing::warn!("mcp: external server '{}' closed: {why}", self.server_id);
         self.ended.clone_from(&why);
         ClientError::Closed(why)

@@ -56,12 +56,19 @@ pub const IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// sending a valid hello line (#3873).
 pub const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// Maximum lifetime of a tokenless live port session (#8343), so a client
+/// sending keep-alive lines inside every idle window cannot hold the port.
+pub const MAX_SESSION: Duration = Duration::from_secs(30 * 60);
+
 /// How a served client's session ended, for the listener's log line.
+#[derive(Debug)]
 enum End {
     /// It hung up, was refused, or the app is stopping.
     Closed,
     /// It sent no complete line for the idle window.
     Idle(Duration),
+    /// A tokenless live session reached its maximum lifetime (#8343).
+    Expired(Duration),
     /// Its first line was not the UI link's hello with the token (#3751).
     Refused,
 }
@@ -235,6 +242,7 @@ fn accept_loop(listener: &Listener, tx: &Sender<Request>, stop: &AtomicBool, wak
             Ok((stream, peer)) => match serve_client(stream, tx, stop, wake, idle, token, hello) {
                 Ok(End::Closed) => tracing::info!("mcp: client {peer} left"),
                 Ok(End::Idle(after)) => tracing::warn!("mcp: client {peer} dropped: idle ({:.1}s)", after.as_secs_f64()),
+                Ok(End::Expired(after)) => tracing::warn!("mcp: client {peer} dropped: max session ({:.1}s)", after.as_secs_f64()),
                 Ok(End::Refused) => tracing::warn!("mcp: client {peer} refused: no valid UI link token"),
                 Err(e) => tracing::warn!("mcp: client {peer} dropped: {e}"),
             },
@@ -251,12 +259,12 @@ fn accept_loop(listener: &Listener, tx: &Sender<Request>, stop: &AtomicBool, wak
 /// The end is sent explicitly: on Windows a child process can inherit the
 /// socket, and a drop alone leaves the connection open (#4252).
 fn serve_client(mut stream: Stream, tx: &Sender<Request>, stop: &AtomicBool, wake: &Wake, idle: Duration, token: Option<&str>, hello: Duration) -> std::io::Result<End> {
-    let end = serve_session(&mut stream, tx, stop, wake, idle, token, hello);
-    // Best effort: the client may have closed the connection already.
+    let end = serve_session(&mut stream, tx, stop, wake, idle, token, hello, MAX_SESSION);
     let _ = stream.shutdown_write();
     end
 }
 
+#[allow(clippy::too_many_arguments)]
 fn serve_session(
     stream: &mut Stream,
     tx: &Sender<Request>,
@@ -265,19 +273,36 @@ fn serve_session(
     idle: Duration,
     token: Option<&str>,
     hello: Duration,
+    max_session: Duration,
 ) -> std::io::Result<End> {
     let mut gate = token;
     stream.set_nonblocking(false)?;
     stream.set_write_timeout(Some(WRITE_TIMEOUT))?;
     let mut writer = stream.try_clone()?;
+    // #8343: emit a fresh server challenge nonce so client proofs cannot be replayed.
+    let challenge = if gate.is_some() {
+        let nonce = link::new_nonce();
+        let _ = writeln!(writer, "{}", link::challenge_line(&nonce)).and_then(|()| writer.flush());
+        Some(nonce)
+    } else {
+        None
+    };
     let mut buf = Vec::new();
     let mut chunk = [0_u8; CHUNK];
-    let mut active = Instant::now();
+    let started = Instant::now();
+    let mut active = started;
     loop {
         if stop.load(Ordering::Relaxed) {
             return Ok(End::Closed);
         }
         let cap = if gate.is_some() { MAX_HELLO_LINE } else { MAX_LINE };
+        // Tokenless live sessions also enforce `max_session` when idle expiry is enabled (#8343).
+        if token.is_none() && !idle.is_zero() && !max_session.is_zero() && started.elapsed() >= max_session {
+            let age = started.elapsed();
+            let note = format!(r#"{{"jsonrpc":"2.0","method":"notifications/message","params":{{"level":"warning","logger":"camcraft","data":"session reached {}s limit - the connection is closed"}}}}"#, age.as_secs());
+            let _ = writeln!(writer, "{note}").and_then(|()| writer.flush());
+            return Ok(End::Expired(age));
+        }
         // Zero disables only the authenticated/live idle window, never hello.
         let left = if gate.is_none() && idle.is_zero() {
             POLL
@@ -297,7 +322,11 @@ fn serve_session(
                 let _ = writeln!(writer, "{note}").and_then(|()| writer.flush());
                 return Ok(End::Idle(quiet));
             };
-            left
+            if token.is_none() && !max_session.is_zero() {
+                left.min(max_session.saturating_sub(started.elapsed()).max(Duration::from_millis(1)))
+            } else {
+                left
+            }
         };
         // Never wait past the idle deadline (nor a poll step, for the
         // stop flag). A zero timeout is refused by the OS API; `left`
@@ -333,7 +362,8 @@ fn serve_session(
             let rest = buf.split_off(nl.saturating_add(1));
             let line = std::mem::replace(&mut buf, rest);
             if let Some(want) = gate.take() {
-                let Some(proof) = link::hello_matches(&line, want) else {
+                let server_nonce = challenge.as_deref().unwrap_or("");
+                let Some(proof) = link::hello_matches_challenge(&line, want, server_nonce) else {
                     let _ = writeln!(writer, "{}", link::HELLO_REFUSED).and_then(|()| writer.flush());
                     return Ok(End::Refused);
                 };

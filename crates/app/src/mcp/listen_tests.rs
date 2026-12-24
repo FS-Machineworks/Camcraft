@@ -37,3 +37,48 @@ fn an_idle_session_ends_the_connection_while_another_handle_is_open() {
     );
     drop(other_handle);
 }
+
+#[test]
+fn a_tokenless_live_session_expires_at_max_session_despite_keepalives() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind");
+    let mut client = TcpStream::connect(listener.local_addr().expect("addr")).expect("connect");
+    client.set_read_timeout(Some(Duration::from_secs(2))).expect("timeout");
+    let (server, _) = listener.accept().expect("accept");
+    let (tx, _rx) = mpsc::channel();
+    let stop = AtomicBool::new(false);
+    let wake: Wake = Box::new(|| {});
+    let sender = std::thread::spawn(move || {
+        for _ in 0..10 {
+            if writeln!(client, " ").is_err() || client.flush().is_err() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        client
+    });
+    let mut stream = Stream::Tcp(server);
+    let end = serve_session(
+        &mut stream,
+        &tx,
+        &stop,
+        &wake,
+        Duration::from_millis(200),
+        None,
+        HELLO_TIMEOUT,
+        Duration::from_millis(80),
+    )
+    .expect("served");
+    assert!(matches!(end, End::Expired(_)), "expected Expired, got {end:?}");
+    let _ = stream.shutdown_write();
+    let _ = sender.join();
+}
+
+#[test]
+fn a_replayed_hello_proof_against_a_new_challenge_is_refused() {
+    let token = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let hello = link::hello_line_with_challenge(token, "client-1", "server-1");
+    assert!(link::hello_matches_challenge(hello.as_bytes(), token, "server-1").is_some());
+    assert!(link::hello_matches_challenge(hello.as_bytes(), token, "server-2").is_none());
+    let plain = serde_json::json!({ "camcraft_link": link::FORMAT, "token": token, "nonce": "client-1" }).to_string();
+    assert!(link::hello_matches_challenge(plain.as_bytes(), token, "server-1").is_none());
+}

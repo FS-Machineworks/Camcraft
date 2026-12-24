@@ -132,14 +132,9 @@ pub fn token_proof(token: &str, nonce: &str, role: &str) -> String {
     format!("{:016x}", siphash24(k0, k1, msg.as_bytes()))
 }
 
-/// A random 64-bit nonce for the hello handshake.
-#[must_use]
-pub fn new_nonce() -> String {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    format!("{:016x}", nanos ^ (u128::from(std::process::id()) << 32))
-}
+#[path = "link_challenge.rs"]
+mod challenge;
+pub use challenge::{challenge_line, combined_nonce, hello_line_with_challenge, hello_matches_challenge, new_nonce};
 
 /// Pure deterministic SipHash-2-4 for token proof (#3874).
 fn siphash24(k0: u64, k1: u64, msg: &[u8]) -> u64 {

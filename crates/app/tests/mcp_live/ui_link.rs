@@ -263,6 +263,8 @@ fn false_server_on_stale_entry_is_refused_with_no_tool_calls_sent() {
     // False server thread: accepts connection, sends generic HELLO_OK without proving token
     let false_server = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().expect("accept");
+        let _ = writeln!(stream, "{}", link::challenge_line("false-server-nonce"));
+        let _ = stream.flush();
         let mut reader = std::io::BufReader::new(stream.try_clone().expect("clone"));
         let mut line = String::new();
         reader.read_line(&mut line).expect("read hello");
