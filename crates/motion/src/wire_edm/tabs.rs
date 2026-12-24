@@ -138,6 +138,10 @@ pub(super) struct Tabbed {
 pub(super) fn tabbed(ring: &[Point2], given: &[Point2], start: Point2, p: &WireParams, t: &TabParams) -> Result<Tabbed, GenError> {
     let k = p.kerf_offset();
     let (count, width, cutoff_id) = door(t, k)?;
+    // #8347: a tab holds only with at least the wire's diameter of steel.
+    if width < p.wire_diameter {
+        return Err(invalid(format!("the tab width {width:.3} mm is narrower than the cutting wire's diameter {:.3} mm - a tab must leave at least one wire diameter of steel to hold the slug", p.wire_diameter)));
+    }
     let r = ArcRing::new(ring);
     if !(r.len.is_finite() && r.len > 0.0) {
         return Err(invalid("the wire path has no length to lay tabs on".into()));
