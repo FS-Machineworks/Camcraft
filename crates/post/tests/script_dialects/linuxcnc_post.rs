@@ -457,3 +457,99 @@ fn pallet_program_refuses_an_m2_end_off_its_first_pallet() {
     assert!(why.contains("does not end on its first pallet"), "{why}");
     assert!(why.contains("P2"), "{why}");
 }
+
+#[test]
+fn pallet_start_note_cleans_the_name_and_keeps_the_full_name_for_the_end_check() {
+    // #8718 review (BLOCKER): a parenthesis in the pallet name ends the
+    // comment early, so the rest of the name becomes program words. The note
+    // cleans the name; the end comparison keeps the full name.
+    let m_yes = with_changer(true);
+
+    // One section on a parenthesized name, with the M2 end: the program
+    // posts, and the note carries the cleaned name inside one comment.
+    let one = pallet_sections(&[Some("\"A) G0 Z-50 (B\"")]);
+    let out = engine::run_with(
+        LINUXCNC,
+        &m_yes,
+        &one,
+        &json!({ "retractMode": "g28", "programEnd": "M2" }),
+    )
+    .expect("a parenthesized pallet name posts with the M2 end");
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    assert!(
+        out.program.contains("(LOAD PALLET A G0 Z-50 B AT CYCLE START)"),
+        "the note must carry the cleaned name:\n{}",
+        out.program
+    );
+    assert!(
+        !out.program.contains("(LOAD PALLET A)"),
+        "the raw name must not end the comment early:\n{}",
+        out.program
+    );
+
+    // Two sections, the first on the parenthesized name, with the M2 end:
+    // the refusal names the FULL raw first pallet, not the cleaned one.
+    let two = pallet_sections(&[Some("\"A) G0 Z-50 (B\""), Some("\"P2\"")]);
+    let err = engine::run_with(
+        LINUXCNC,
+        &m_yes,
+        &two,
+        &json!({ "retractMode": "g28", "programEnd": "M2" }),
+    )
+    .expect_err("the parenthesized first pallet then P2 with the M2 end must refuse");
+    let why = err.to_string();
+    assert!(why.contains("does not end on its first pallet"), "{why}");
+    assert!(
+        why.contains("A) G0 Z-50 (B"),
+        "the refusal must name the full raw first pallet: {why}"
+    );
+}
+
+#[test]
+fn pallet_start_note_names_the_pallet_the_first_section_runs_on() {
+    // #8718 review (SHOULD-FIX): two PARAM Pallet stated before the first
+    // section. The section runs on the LAST stated name, so the note must
+    // name that one, and the end check must compare against it too.
+    let m_yes = with_changer(true);
+    let two = pallet_sections(&[Some("\"P1\""), Some("\"P2\"")]);
+    let probe = two.replacen(
+        "\nPARAM Pallet \"P1\"\nSECTION\n",
+        "\nPARAM Pallet \"P2\"\nPARAM Pallet \"P1\"\nSECTION\n",
+        1,
+    );
+    assert_ne!(probe, two, "the probe stream must carry two stated names");
+
+    // M30: the shuttle brings P1 back, so the program ends on its first
+    // pallet and posts; its note names P1, the pallet the first section
+    // runs on - not the first stated name (P2).
+    let out = engine::run_with(LINUXCNC, &m_yes, &probe, &json!({ "retractMode": "g28" }))
+        .expect("P2, P1 then P2 with the M30 end posts");
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    assert_eq!(m60_lines(&out.program), 1, "{}", out.program);
+    assert!(
+        out.program.contains("(LOAD PALLET P1 AT CYCLE START)"),
+        "the note must name the pallet the first section runs on:\n{}",
+        out.program
+    );
+    assert!(
+        !out.program.contains("(LOAD PALLET P2 AT CYCLE START)"),
+        "the note must not name the first stated name:\n{}",
+        out.program
+    );
+
+    // M2: the machine holds P2 at the end, so the program is refused -
+    // against P1, the pallet of its first section, not the stated P2.
+    let err = engine::run_with(
+        LINUXCNC,
+        &m_yes,
+        &probe,
+        &json!({ "retractMode": "g28", "programEnd": "M2" }),
+    )
+    .expect_err("P2, P1 then P2 with the M2 end must refuse");
+    let why = err.to_string();
+    assert!(why.contains("does not end on its first pallet"), "{why}");
+    assert!(
+        why.contains("its first pallet is P1"),
+        "the refusal must compare against the first section's pallet: {why}"
+    );
+}

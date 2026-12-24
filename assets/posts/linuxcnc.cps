@@ -590,14 +590,10 @@ function onParameter(name, value) {
     if (value !== null && value !== undefined && String(value) !== "") {
       curPallet = String(value);
       curPalletSet = true;
-      // #8617: the start note names the pallet to load at cycle start, once,
-      // on a pallet-changer machine. onOpen has already run, so the note lands
-      // after the header and before the first section.
-      if (!startPalletNote && typeof machine !== "undefined" && machine.palletChanger) {
-        startPallet = curPallet;
-        startPalletNote = true;
-        note("LOAD PALLET " + startPallet + " AT CYCLE START");
-      }
+      // #8617: the last name stated before a section is the pallet that
+      // section runs on. The start note is written at that section
+      // (onSection), not here: a program may state two names before one
+      // section, and the note must name the pallet the section runs on.
     }
   }
 }
@@ -793,7 +789,7 @@ function unloadManual(lift) {
 var curPallet = "", lastPallet = "";
 var curPalletSet = false, lastPalletSet = false, hadPalletSection = false;
 var shuttleA = "", shuttleB = ""; // the two names a two-pallet shuttle may hold
-var startPallet = "", startPalletNote = false; // #8617: the first pallet the program names, and the note that says it
+var startPallet = "", startPalletNote = false; // #8617: the pallet the first section runs on (full name), and the note that says it
 function onSection() {
   // M60 has no pallet number. Write it only after the retract, and only for a
   // change between the two named pallets. Each other case is refused by name.
@@ -818,6 +814,19 @@ function onSection() {
       block(["M60"]);
       loadedTool = null;
     }
+  }
+  // #8617: the start note names the pallet to load at cycle start, once, on
+  // a pallet-changer machine, at the first section that states one. It names
+  // the pallet THIS section runs on - the last PARAM Pallet stated before it -
+  // so two stated names before one section do not mislead. Only the note is
+  // cleaned (a parenthesis would end the comment early and its other text
+  // becomes program words); startPallet keeps the full name for the end
+  // comparison in onClose.
+  if (!startPalletNote && curPalletSet && !hadPalletSection
+      && typeof machine !== "undefined" && machine.palletChanger) {
+    startPallet = curPallet;
+    startPalletNote = true;
+    note("LOAD PALLET " + clean(startPallet) + " AT CYCLE START");
   }
   hadPalletSection = true;
   lastPalletSet = curPalletSet;
