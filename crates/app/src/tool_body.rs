@@ -36,8 +36,6 @@ use flecs_ecs::core::EntityViewGet; // try_get is not re-exported in prelude (0.
 use flecs_ecs::prelude::{Entity, World};
 
 use camcraft_tools::holder_library::HolderRef;
-
-pub mod drill_chuck;
 use camcraft_tools::holder_profile::{HolderProfile, HolderStack, MAX_BODY_HEIGHT};
 use camcraft_tools::spun::SpunProfile;
 use camcraft_tools::lathe_holder::{LatheClearance, LathePlacement};
@@ -46,6 +44,8 @@ use camcraft_tools::lathe_insert_zone::InsertZone;
 use crate::geometry::{Point3, Triangle};
 use crate::schema::ToolBody;
 use crate::tools::{Tool, ToolGeom, ToolKind};
+
+pub mod drill_chuck;
 
 /// The frame a body is placed in, the placement it landed with, and
 /// what the laws read off it.

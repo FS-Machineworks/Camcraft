@@ -54,7 +54,7 @@ for each row.
 
 The dimension tables for the integral keyless drill chuck profiles, the
 SF32 spindle mount and their sources are in
-`docs/decisions/793-keyless-drill-chucks.md` and `docs/decisions/828-sf32.md`.
-All sizes come from public manufacturer catalogues, with closed jaws, and are
-design allowances for a generic holder. Check the actual holder before
-machining.
+`docs/decisions/8734-keyless-drill-chucks-and-sf32.md`.
+The chuck sizes come from public manufacturer catalogues, with closed jaws,
+and are design allowances for a generic holder. The SF32 mount comes from the
+machine owner's spindle drawing. Check the actual holder before machining.

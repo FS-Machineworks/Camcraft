@@ -1,4 +1,4 @@
-//! Integral CNC keyless chucks. Closed envelopes from the public tables in assets/tools/SOURCES.md.
+//! Integral CNC keyless chucks. Closed envelopes from the public tables in docs/decisions/8734-keyless-drill-chucks-and-sf32.md (pointer: assets/tools/SOURCES.md).
 
 use super::{
     BT30, BT40, BT50, CAT30, CAT40, CAT50, Clamp, HolderEntry, HolderShape, ISO30, SK30, SK40,
