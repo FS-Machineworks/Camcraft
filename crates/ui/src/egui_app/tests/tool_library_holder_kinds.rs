@@ -57,6 +57,9 @@ fn each_library_holder_is_listed_and_found_by_name_taper_clamp_and_bore() {
         let bore = match e.clamp {
             Clamp::Er(er) => er.max_bore,
             Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => bore,
+            // A clamp kind that a later change adds states its own range.
+            #[allow(unreachable_patterns)]
+            _ => crate::egui_app::tool_library_dialog::holder_view::clamps(e).1,
         };
         let taper = e.taper.map_or("straight shank", |t| t.name);
         let words = match e.clamp {
@@ -64,6 +67,8 @@ fn each_library_holder_is_listed_and_found_by_name_taper_clamp_and_bore() {
             Clamp::Weldon { .. } => "weldon",
             Clamp::Shrink { .. } => "shrink",
             Clamp::Hydraulic { .. } => "hydraulic",
+            #[allow(unreachable_patterns)]
+            _ => "chuck",
         };
         for query in [name.clone(), format!("{taper} {words}"), format!("{} {}", name.to_lowercase(), bore)] {
             set_query(&mut h, &query);
