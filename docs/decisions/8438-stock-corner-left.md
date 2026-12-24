@@ -50,6 +50,7 @@ tree: the reader was written before the test was registered.
 - *Using `Body::positive_bounds` at 1e-6 mm* - dropped once `held_stock`
   landed on main (#8400). Two readers of the material that is left would
   be a second source of truth. The film law is now `held_stock::TOL`.
+  The unused functions were removed in the quick-pass fix.
 - *Comparing the volume to the box volume to detect "nothing cut"* -
   dropped. A cylinder's volume is not its box, and a hole in the middle
   does not move the outer corner.

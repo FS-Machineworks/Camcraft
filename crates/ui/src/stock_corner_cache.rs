@@ -1,11 +1,15 @@
-//! #8438: the stock-corner read, once per document version.
+//! #8438: the stock-corner read, once per change of its inputs.
 //!
 //! The Work zero page, its footer, the Setups box panel and the Issues
 //! card all ask where the material is. The program sim runs when the
 //! document changes, not on every frame.
 //!
-//! Provenance: our own cache, the same shape as the incoming-stock
-//! sheet. No vendor material.
+//! The key is the command history (`identity`, `top_id`) and the
+//! document edit revision. `doc_version` is not the key alone: a command
+//! moves the history step and leaves `doc_version` where it was.
+//!
+//! Provenance: our own cache. The frame-cost rule is
+//! `crates/ui/AGENTS.md`. No vendor material.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -14,9 +18,18 @@ use camcraft_app::stock_corner::{self, Read};
 
 use crate::state::State;
 
+/// What a corner read was computed from. Not `doc_version` alone.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Stamp {
+    identity: u64,
+    top: Option<u64>,
+    docs: u64,
+}
+
 struct Slot {
-    version: u64,
+    stamp: Stamp,
     by_setup: HashMap<String, Read>,
+    computes: u64,
 }
 
 /// Held on [`State`]. An interior lock so a shared `&State` can fill it.
@@ -28,11 +41,20 @@ impl Default for CornerCache {
     fn default() -> Self {
         Self {
             slot: Mutex::new(Slot {
-                // Not a real document version, so the first read always misses.
-                version: u64::MAX,
+                // Not a real stamp, so the first read always misses.
+                stamp: Stamp { identity: u64::MAX, top: Some(u64::MAX), docs: u64::MAX },
                 by_setup: HashMap::new(),
+                computes: 0,
             }),
         }
+    }
+}
+
+fn stamp_of(state: &State) -> Stamp {
+    Stamp {
+        identity: state.history.identity(),
+        top: state.history.top_id(),
+        docs: state.doc_version,
     }
 }
 
@@ -43,14 +65,15 @@ impl CornerCache {
 }
 
 /// The corner read for `setup` (`None`: the active setup). A second ask
-/// in the same document version does not run the sim again.
+/// with the same history step and document revision does not run the sim.
 #[must_use]
 pub(crate) fn read(state: &State, setup: Option<&str>) -> Read {
     let key = camcraft_app::setup::effective(&state.world, setup)
         .unwrap_or_else(|| setup.unwrap_or("").to_owned());
+    let stamp = stamp_of(state);
     {
         let slot = state.stock_corners.lock_slot();
-        if slot.version == state.doc_version
+        if slot.stamp == stamp
             && let Some(found) = slot.by_setup.get(&key)
         {
             return found.clone();
@@ -63,22 +86,30 @@ pub(crate) fn read(state: &State, setup: Option<&str>) -> Read {
     };
     let found = stock_corner::read(&state.world, ask);
     let mut slot = state.stock_corners.lock_slot();
-    if slot.version != state.doc_version {
+    if slot.stamp != stamp {
         slot.by_setup.clear();
-        slot.version = state.doc_version;
+        slot.stamp = stamp;
     }
+    slot.computes += 1;
     slot.by_setup.insert(key, found.clone());
     found
+}
+
+/// How many times the sim ran for a corner. The counter test reads it.
+#[cfg(test)]
+pub(crate) fn computes(state: &State) -> u64 {
+    state.stock_corners.lock_slot().computes
 }
 
 #[cfg(test)]
 mod tests {
     use camcraft_app::commands::setup::guide::{SetupGuideBlock, SetupGuideDraft};
     use camcraft_app::commands::{
-        ActivateSetup, AddTool, CreateOperation, CreateSetup, GenerateOperation,
+        ActivateSetup, AddTool, CreateOperation, CreateSetup, GenerateOperation, SetStock,
         SetSetupStockSource, SetWcsOrigin,
     };
     use camcraft_app::geometry::Point3;
+    use camcraft_app::stock::StockShape;
     use camcraft_app::operation::{Height, OpParams, SrcRef};
     use camcraft_app::schema::Location;
     use camcraft_app::setup_stock::StockSource;
@@ -103,6 +134,73 @@ mod tests {
             blend_radius: None,
             picks: Default::default(),
         }
+    }
+
+    fn block_100() -> State {
+        let mut state = State::new();
+        let draft = SetupGuideDraft {
+            name: Some("S1".into()),
+            block: Some(SetupGuideBlock {
+                size: [100.0, 60.0, 20.0],
+                location: Location {
+                    pos: Point3::new(50.0, 30.0, 0.0),
+                    ..Location::default()
+                },
+            }),
+            origin: Some(Point3::new(0.0, 0.0, 20.0)),
+            ..Default::default()
+        };
+        draft.finish(&state.world, &mut state.history).expect("guide");
+        state
+    }
+
+    fn box_of(read: &camcraft_app::stock_corner::Read) -> camcraft_app::geometry::Aabb {
+        match read {
+            camcraft_app::stock_corner::Read::Box(b) => *b,
+            other => panic!("expected a box, got {other:?}"),
+        }
+    }
+
+    /// A second ask on a still document does not run the sim again.
+    #[test]
+    fn a_still_read_computes_nothing_again() {
+        let state = block_100();
+        let first = box_of(&super::read(&state, None));
+        let n = super::computes(&state);
+        let second = box_of(&super::read(&state, None));
+        assert_eq!(super::computes(&state), n, "a still frame computes nothing");
+        assert_eq!(first.min.z, second.min.z);
+        assert_eq!(first.max.z, second.max.z);
+    }
+
+    /// Replacing the stock is a new input. The history step moves and
+    /// `doc_version` does not, and the next read computes again.
+    #[test]
+    fn a_replaced_stock_box_computes_again() {
+        let mut state = block_100();
+        let before = box_of(&super::read(&state, None));
+        assert_eq!(super::computes(&state), 1);
+        let docs = state.doc_version;
+        let location = Location {
+            pos: Point3::new(50.0, 30.0, 0.0),
+            ..Location::default()
+        };
+        state.history.execute(
+            &state.world,
+            SetStock::new(
+                &state.world,
+                StockShape::Box { dx: 80.0, dy: 40.0, dz: 12.0 },
+                location,
+            )
+            .expect("stock"),
+        );
+        assert_eq!(state.doc_version, docs, "a command does not bump doc_version");
+        let after = box_of(&super::read(&state, None));
+        assert_eq!(super::computes(&state), 2, "a changed stock box computes again");
+        assert!(
+            (after.max.x - before.max.x).abs() > 0.5 || (after.max.z - before.max.z).abs() > 0.5,
+            "the box moved: before {before:?} after {after:?}"
+        );
     }
 
     /// The page grid and the Issues row read the material top, not the raw block.
@@ -161,8 +259,9 @@ mod tests {
             ActivateSetup::new(&state.world, Some("S2")).expect("active"),
         );
 
-        // The job is built before the first read: a command on the world
-        // does not bump `doc_version`, so an earlier read would stick.
+        // The job is built before the first read. A command moves the
+        // history step and leaves `doc_version`, so a read taken earlier
+        // would not be this box.
         let (box_, what) = crate::interact::anchor_reference(&state).expect("a box");
         assert_eq!(what, "stock box");
         assert!(
