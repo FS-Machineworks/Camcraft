@@ -103,6 +103,7 @@ mod stamp_7117; mod stamp_7342; mod stamp_7346; mod stamp_7442; mod stamp_7498; 
 mod stamp_deburr;
 mod stamp_tool;
 mod stamp_deburr_holder; mod stamp_8267;
+mod stamp_8398; // #8398: the bore side's straight Ramp chord meets at most one step of stock
 pub use stamp::*;
 mod stamp_stock; mod stamp_8208;
 pub use stamp_stock::reads_setup_stock;
