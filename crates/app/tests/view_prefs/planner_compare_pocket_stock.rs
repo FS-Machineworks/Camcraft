@@ -143,8 +143,10 @@ fn v2_pocket_refuses_a_plane_under_the_stock_top() {
 }
 
 /// #7793 with #8181: V2 plans the roughing that leaves 0.2 mm, so its v1
-/// path reads Stale under V2. Generated again on V2, it is the pass that the
-/// V2 Contour needs: the wall is cut to its line, with no gouge and no rest.
+/// path reads Stale under V2, and the program with it is refused. Generated
+/// again on V2, it makes a contour that was planned behind the old path Stale,
+/// and it is the pass that the V2 Contour needs: the wall is cut to its line,
+/// with no gouge and no rest.
 #[test]
 fn a_v2_roughing_with_stock_to_leave_carries_the_v2_contour_of_its_wall() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
@@ -158,9 +160,14 @@ fn a_v2_roughing_with_stock_to_leave_carries_the_v2_contour_of_its_wall() {
     h.execute(&world, GenerateOperation::new(&world, "Op0").expect("v1 roughs"));
     set_planner_choice(&world, true);
     assert_eq!(operation::status_of(&world, &e), operation::OpStatus::Stale, "the v1 path of a roughing that V2 plans");
-    let e1 = GenerateOperation::new(&world, OP).map(|_| ()).expect_err("no contour behind a stale roughing").to_string();
-    assert!(e1.contains("roughed first"), "{e1}");
+    // A contour reads the path on record of the roughing. The Stale roughing
+    // itself holds the program.
+    h.execute(&world, GenerateOperation::new(&world, OP).expect("V2 contours behind the path on record"));
+    let held = simulate_document(&world).map(|_| ()).expect_err("a Stale roughing holds the program");
+    assert!(held.contains("Op0") && held.contains("regenerate before posting"), "{held}");
     h.execute(&world, GenerateOperation::new(&world, "Op0").expect("V2 roughs"));
+    let contour = model::find_by_name(&world, OP).expect("the contour");
+    assert_eq!(operation::status_of(&world, &contour), operation::OpStatus::Stale, "the contour behind the old roughing");
     h.execute(&world, GenerateOperation::new(&world, OP).expect("V2 contours behind it"));
     let cuts = floor_cuts(&cached(&world).expect("path"));
     let wall = |i: usize| (wall_point(POCKET_R, i, FLOOR), wall_point(POCKET_R, i + 1, FLOOR));
