@@ -294,3 +294,5 @@ fn a_hole_list_from_the_turned_setup_never_drills_the_part_as_modelled_silently(
 mod turn;
 #[path = "setup_align_hole_kinds/turn_carried.rs"]
 mod turn_carried;
+#[path = "setup_align_hole_kinds/turn_pattern.rs"]
+mod turn_pattern;

@@ -15,6 +15,9 @@ use crate::{model, setup, sketch};
 
 mod holes;
 pub use holes::{CHECK, REPICK};
+mod pattern;
+pub use pattern::DIRECTION;
+pub(crate) use pattern::settled;
 pub(crate) use holes::{Review, check_loaded, follows, generation_refusal, held};
 #[cfg(test)]
 mod frame_table_tests;
@@ -108,6 +111,7 @@ impl Places {
             let ride = target.zip(self.pose).map(|(to, from)| compose(to, inverse(from))).ok_or(NO_FACE);
             if let Some(delta) = ridden(op, Some(ride)).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))? {
                 carry(name, op, notes, delta, &self.holes)?;
+                pattern::review(world, name, delta, notes);
             }
         }
         Ok(())
@@ -146,6 +150,19 @@ fn ridden(op: &Operation, ride: Option<Ride>) -> Result<Option<Location>, &'stat
     }
 }
 
+/// What a change does to one operation: how its places move, and how the
+/// part turns under it. A tilted plane stays while its part turns.
+struct Step {
+    carry: Option<Location>,
+    turn: Location,
+}
+
+impl From<Location> for Step {
+    fn from(delta: Location) -> Self {
+        Self { carry: Some(delta), turn: delta }
+    }
+}
+
 /// Only operations whose values change occupy space in undo history.
 pub(super) struct Changes(Vec<(String, State, State)>);
 #[derive(PartialEq)]
@@ -159,10 +176,10 @@ impl Changes {
                 return Ok(None);
             }
             match Frame::of(world, op) {
-                Frame::Document => Ok(None),
-                Frame::Setup => Ok(Some(delta)),
+                Frame::Document => Ok(Some(Step { carry: None, turn: delta })),
+                Frame::Setup => Ok(Some(delta.into())),
                 // A turn can put the stock at another place.
-                Frame::Stock => ridden(op, profile),
+                Frame::Stock => Ok(ridden(op, profile)?.map(Step::from)),
             }
         }, false)
     }
@@ -178,7 +195,7 @@ impl Changes {
             // fitted again moves with no turn, so read its own face.
             let frame = Frame::of(world, op);
             if frame == Frame::Stock {
-                return ridden(op, ride(&setup::stock_entity_name(world, op.setup.as_deref())));
+                return Ok(ridden(op, ride(&setup::stock_entity_name(world, op.setup.as_deref())))?.map(Step::from));
             }
             let follows = match &op.src {
                 SrcRef::Entity(n) => n == name || stock_moves(n),
@@ -187,22 +204,26 @@ impl Changes {
             };
             // The move is stated in the document, as a tilted plane is.
             let a = if frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
-            Ok(follows.then(|| compose(a, compose(delta, inverse(a)))))
+            Ok(follows.then(|| compose(a, compose(delta, inverse(a))).into()))
         }, true)
     }
 
-    fn collect(world: &World, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, single_move: bool) -> Result<Self, CommandError> {
+    fn collect(world: &World, change: impl Fn(&Operation) -> Result<Option<Step>, &'static str>, single_move: bool) -> Result<Self, CommandError> {
         let mut edits = Vec::new();
         for (name, e) in setup::operation_order(world) {
             let Some(op) = model::operation_of(world, &e) else { continue };
-            let Some(delta) = change(&op).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))? else { continue };
-            let found = holes::Recognised::of(world, &op);
+            let Some(step) = change(&op).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))? else { continue };
             let meta = model::operation_meta_of(world, &e);
             let mut next = State(op.clone(), meta.clone());
-            carry(&name, &mut next.0, &mut next.1.needs_review, delta, &found)?;
+            if let Some(delta) = step.carry {
+                carry(&name, &mut next.0, &mut next.1.needs_review, delta, &holes::Recognised::of(world, &op))?;
+            }
             let prev = State(op, meta);
+            // A note on the copies is not a place that belongs to a part.
+            let carried = prev != next;
+            pattern::review(world, &name, step.turn, &mut next.1.needs_review);
             if prev != next {
-                if single_move && let SrcRef::Selection(items) = &prev.0.src
+                if single_move && carried && let SrcRef::Selection(items) = &prev.0.src
                     && items.windows(2).any(|pair| pair[0].entity != pair[1].entity)
                     && source_profiles(world, &prev.0.src).is_empty()
                 {

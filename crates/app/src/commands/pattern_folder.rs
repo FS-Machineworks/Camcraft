@@ -163,7 +163,7 @@ impl Command for CreatePatternFolder {
     }
 }
 
-/// One folder's definition before and after, with the rows it pins.
+/// One folder's definition before and after, with the rows it writes.
 pub struct PatternChange {
     name: String,
     before: PatternDef,
@@ -228,7 +228,9 @@ impl EditPatternFolder {
         if let Some(s) = edit.suppressed {
             after.suppressed = s;
         }
-        PatternChange::new(key, before, after, Vec::new()).map(Self)
+        // #8412: a new direction answers the review note of a turned part.
+        let notes = super::turn_places::settled(world, &before.members, &before.kind, &after.kind);
+        PatternChange::new(key, before, after, notes).map(Self)
     }
 }
 
