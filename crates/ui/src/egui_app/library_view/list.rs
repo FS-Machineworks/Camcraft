@@ -98,6 +98,9 @@ pub(crate) fn rows<'a, R: ListRow + 'a>(
             let response = ui.push_id(r.index(), |ui| row(ui, table, r, (shown, marks), selected == Some(r.index()), &mut hit)).inner;
             if reveal == Some(r.index()) {
                 ui.scroll_to_rect(response.rect, Some(Align::Center));
+            } else if response.gained_focus() {
+                // A row that Tab reaches below the fold comes into view.
+                ui.scroll_to_rect(response.rect, None);
             }
         }
     }

@@ -23,10 +23,11 @@ const DOCUMENT_SOURCE: &str = "EM-0600-4FL";
 
 fn open() -> H {
     let mut h = shell_harness();
-    // Keep the library's own document row out of the source picker queries.
+    click(&mut h, "Tools");
+    // Keep the library's own document row out of the source picker queries
+    // (a new visit to the window clears the search, so it is set after it).
     h.state_mut().state.tool_search = "no matching tool".into();
     h.run_steps(2);
-    click(&mut h, "Tools");
     assert!(
         !h.get_by_role_and_label(Role::ComboBox, NEW)
             .accesskit_node()

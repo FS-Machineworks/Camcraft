@@ -87,6 +87,7 @@ fn layout_window_tool_library_list_pages() {
             (Role::ComboBox, item_actions::NEW), (Role::Button, item_actions::DUPLICATE), (Role::Button, item_actions::EDIT),
             (Role::Button, item_actions::IMPORT), (Role::ComboBox, item_actions::MORE), (Role::Button, "Close"), (Role::Button, list::ADD),
         ]);
+        let close = row(&[(Role::Button, "Close")]);
         assert!(pages.bottom() <= head.top() && head.bottom() <= heads.top() && heads.bottom() < foot.top(), "{size:?}: top to bottom");
         let state = h.get_by_role_and_label(Role::Button, "State").rect();
         for words in ["Geometry", tool_card::TO_SCALE, tool_card::NOT_YET] {
@@ -94,9 +95,10 @@ fn layout_window_tool_library_list_pages() {
             assert!(r.left() > state.right() && win.contains_rect(r), "{size:?}: {words} {r:?} in the card");
         }
         super::super::fit_rule::assert_reachable(&mut h, "Tool library", win, &[list::ADD, item_actions::NEW, item_actions::MORE, list::SEARCH]);
-        // The footer's Close shares its name with the title row's: it is the lowest.
+        // The footer's Close shares its name with the title row's and with the
+        // Close of the page behind the window: its own columns name it.
         use super::super::fit_rule::{Which, assert_reachable_as};
-        assert_reachable_as(&mut h, "Tool library footer", win, Role::Button, Which::Lowest, "Close");
+        assert_reachable_as(&mut h, "Tool library footer", close.expand(2.0), Role::Button, Which::Lowest, "Close");
     }
 }
 
