@@ -162,15 +162,17 @@ fn a_jaw_in_reach_refuses_and_a_jaw_clear_of_the_cutter_and_the_holder_plans() {
     let f = Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 22.0, EM6) };
     let job = |jaw: [f64; 6]| measure::Job { jaws: vec![jaw], ..f.measure_job() };
     // The V2 rows end 4 mm past the edge (a radius and the air margin): a jaw 1 mm from the stock is in the way.
-    let near = with_jaw(&f, [21.0, -30.0, 0.0], [30.0, 30.0, 40.0], true);
+    // The old planner (rows end a radius past the edge) strikes it too; its warnings and the gate catch it.
+    let near_box = [21.0, -30.0, 0.0, 30.0, 30.0, 40.0];
+    let Planned::Refused(why) = with_jaw(&f, [21.0, -30.0, 0.0], [30.0, 30.0, 40.0], true) else { panic!("V2 planned through a jaw") };
+    assert!(why.contains("no safe air entry beside the stock") && why.contains("X21.000 to X30.000"), "{why}");
     let old = with_jaw(&f, [21.0, -30.0, 0.0], [30.0, 30.0, 40.0], false);
-    eprintln!("JAW near, v1: {}", match &old { Planned::Path(p) => measure::measure(&p.moves, &job([21.0, -30.0, 0.0, 30.0, 30.0, 40.0])).line(&f.measure_job()), Planned::Refused(w) => w.clone() });
-    eprintln!("JAW near: {:?}", matches!(near, Planned::Path(_)));
-    if let Planned::Path(p) = &near {
-        let r = measure::measure(&p.moves, &job([21.0, -30.0, 0.0, 30.0, 30.0, 40.0]));
-        assert!(r.jaw_cutter > 0 || r.jaw_holder > 0, "a path was planned through steel that the measure does not see: {}", r.line(&job([21.0, -30.0, 0.0, 30.0, 30.0, 40.0])));
-        panic!("V2 planned through a jaw: {}", r.line(&f.measure_job()));
-    }
+    let Planned::Path(old) = old else { panic!("the old planner generates and warns") };
+    let r = measure::measure(&old.moves, &job(near_box));
+    // The hand check of one strike: the first sample where the cutter (flute 20 above a tip at Z 21.5) meets the box.
+    let (at, _, z_overlap, gap) = r.jaw_first.expect("a strike");
+    eprintln!("JAWHAND v1 first strike: tip {at:?}, overlap in Z {z_overlap:.2} mm, XY gap to the box {gap:.2} mm");
+    assert!(at[0] + 3.0 > 21.0 && z_overlap > 0.0 && gap < 0.0, "{at:?} {z_overlap} {gap}");
     // A jaw above the flute that the holder reaches: refused, or planned with the holder clear (read by the measure).
     let high = with_jaw(&f, [21.0, -30.0, 45.0], [40.0, 30.0, 80.0], true);
     if let Planned::Path(p) = &high {

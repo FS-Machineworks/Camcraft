@@ -42,10 +42,12 @@ mod tests;
 /// the flat that the tool leaves at its tip, and the height of its lead edge
 /// when the body has a lead angle (its swept diameter is then wider than the flat).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FaceV2Job {
+pub struct FaceV2Job<'a> {
     pub stock: [f64; 4],
     pub flat_width: f64,
     pub lead_height: Option<f64>,
+    /// The steel (jaws, fixtures) that stands in the height of the cut, as footprints `[x0, y0, x1, y1]`.
+    pub keep_out: &'a [[f64; 4]],
 }
 
 /// The tolerance (mm) of the load reading.
@@ -101,11 +103,14 @@ fn bites(p: &FaceParams, zs: &[f64], stock_top: f64) -> Vec<f64> {
 /// zigzag rows from the low edge, entered from the air beside the stock and
 /// joined in the air; the last level is the exact Cut Z. Refused, never
 /// cut in part, when anything cannot be proved.
-pub fn face_v2(p: &FaceParams, job: &FaceV2Job) -> Result<Toolpath, GenError> {
+pub fn face_v2(p: &FaceParams, job: &FaceV2Job<'_>) -> Result<Toolpath, GenError> {
     p.validate()?;
     supported(p)?;
     let Some(stock_top) = p.stock_top else { return Err(refuse("cannot prove the remaining stock top under the complete tool sweep")) };
     let layout = rows::layout(V2_FACE, job.stock, p.tool_diameter, job.flat_width, p.stepover)?;
+    if let Some(why) = rows::steel_in_reach(&layout, job.keep_out) {
+        return Err(refuse(&why));
+    }
     let zs = levels(p)?;
     if p.clearance_z <= stock_top.max(p.cut_z) {
         return Err(refuse("needs the clearance plane above the stock top"));

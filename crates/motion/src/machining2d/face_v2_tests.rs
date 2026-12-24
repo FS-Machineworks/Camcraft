@@ -24,7 +24,7 @@ fn params() -> FaceParams {
 }
 
 fn job() -> FaceV2Job {
-    FaceV2Job { stock: [0.0, 0.0, 80.0, 50.0], flat_width: 8.0, lead_height: None }
+    FaceV2Job { stock: [0.0, 0.0, 80.0, 50.0], flat_width: 8.0, lead_height: None, keep_out: &[] }
 }
 
 fn refusal(p: &FaceParams, j: &FaceV2Job) -> String {
@@ -77,4 +77,17 @@ fn the_proof_of_cover_names_the_place_that_the_flat_leaves() {
     assert!(stock::uncovered(&rows[..2], [0.0, 0.0, 80.0, 12.0], 4.0).is_some_and(|w| w.contains("Y8.000 to Y12.000")));
     assert!(stock::uncovered(&rows, [0.0, 0.0, 80.0, 8.0], 3.0).is_some_and(|w| w.contains("uncut")), "a thinner flat leaves a band");
     assert!(stock::uncovered(&[(4.0, -5.0, 70.0)], [0.0, 0.0, 80.0, 8.0], 4.0).is_some_and(|w| w.contains("stops short")));
+}
+
+#[test]
+fn steel_in_the_reach_of_the_rows_is_refused_with_its_place() {
+    let near = [[81.0, -10.0, 90.0, 60.0]];
+    let why = refusal(&params(), &FaceV2Job { keep_out: &near, ..job() });
+    assert!(why.contains("no safe air entry beside the stock") && why.contains("X81.000 to X90.000"), "{why}");
+    // The first row hangs over the low edge: a jaw along that edge is in reach too.
+    let low = [[-10.0, -9.0, 90.0, -0.5]];
+    assert!(refusal(&params(), &FaceV2Job { keep_out: &low, ..job() }).contains("safe air entry"));
+    // Steel beyond the reach of the disc, and none, plan.
+    let far = [[90.0, -10.0, 99.0, 60.0]];
+    assert!(face_v2(&params(), &FaceV2Job { keep_out: &far, ..job() }).is_ok());
 }

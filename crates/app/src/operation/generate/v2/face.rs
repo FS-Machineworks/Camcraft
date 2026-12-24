@@ -30,6 +30,8 @@ pub(in crate::operation::generate) struct Job<'a> {
     pub stock: StockFacts,
     /// An earlier operation of the setup cuts the stock (or the stock is in doubt).
     pub ahead: bool,
+    /// The steel (tagged fixtures) that stands over the lowest cut (its holder and shank reach up): footprints `[x0, y0, x1, y1]`.
+    pub steel: Vec<[f64; 4]>,
 }
 
 /// What `generate` knows of the stock, as it read it.
@@ -131,7 +133,7 @@ pub(in crate::operation::generate) fn plan_job(
     };
     // A body wider at its top than at its tip has a lead edge: no level may be deeper than it.
     let lead_height = job.tool.indexable.as_ref().filter(|_| job.d - job.tool.face_width() > 1e-6).map(|f| f.apmx);
-    let mut path = machining2d::face_v2(&fp, &FaceV2Job { stock: rect, flat_width: job.tool.face_width(), lead_height })?;
+    let mut path = machining2d::face_v2(&fp, &FaceV2Job { stock: rect, flat_width: job.tool.face_width(), lead_height, keep_out: &job.steel })?;
     path.notes.push(format!("{V2_EXPERIMENTAL} the path kernel planned this Face; it can be shown and simulated, and it cannot be posted"));
     Ok((footprint, path))
 }
@@ -160,6 +162,7 @@ mod tests {
             from_stock: true,
             stock: StockFacts { analytic: true, fidelity_known: true, carried: false, aabb_xy: None },
             ahead: false,
+            steel: Vec::new(),
         }
     }
 
