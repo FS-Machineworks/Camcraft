@@ -289,11 +289,15 @@ fn drill_chuck_steel_covers_closed_jaws_sleeve_and_back_on_all_tapers() {
             assert_eq!(od(8.01), diameter + 2.0, "{name}");
             assert!(od(shoulder + 0.1) >= taper.flange_d, "{name}");
             // The step out stands at the limit itself, not before it (where the flange is wider than the sleeve).
+            // The user would get wrong: a step out that is too early shows a wide steel where the chuck is narrow
+            // (a wall that the real chuck clears is reported as struck); one that is too late hides a real strike.
             let flare = (taper.flange_d - diameter - 2.0) * 0.5;
             if taper.flange_d > diameter + 2.0 && gauge - taper.front_face() - flare.max(6.0) > shoulder {
                 assert_eq!(od(shoulder - 0.1), diameter + 2.0, "{name}: no step before {shoulder} mm");
             }
             // At the shortest gauge the back starts 6 mm before the flange, when the flare is shorter than that.
+            // The user would get wrong: the clearance of the steel next to the flange by that millimetre,
+            // in both directions (a strike that is missed, or one that is not there).
             if taper.flange_d > diameter + 2.0 && taper.flange_d <= diameter + 14.0 {
                 let shortest = e.min_gauge();
                 let tight = SpunProfile::new(e.points(nose, shortest).expect("draws")).expect("spun");
