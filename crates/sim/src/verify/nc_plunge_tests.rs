@@ -287,3 +287,20 @@ fn a_ramp_under_the_limit_is_not_named_and_one_over_it_is() {
     arc.arc = Some(ArcMove { center: Point2::new(0.0, 0.0), ccw: true, plane: ArcPlane::Xy });
     assert!(!PlungeChain::steep_feed(&arc, 0.02));
 }
+
+#[test]
+fn a_steep_feed_in_1000_tiny_steps_is_named_once() {
+    // #8576: 1000 steps of (X +0.012, Z -0.009) = 9 mm down at ~37 deg from level.
+    let mut points = vec![(false, 0.0, 20.0)];
+    points.extend((1..=1000).map(|k| (true, 0.012 * f64::from(k), 20.0 - 0.009 * f64::from(k))));
+    let moves = path(&points);
+    let warns = run(&moves, false);
+    assert_eq!(warns.len(), 1, "expected one PlungeNotJudged, got {warns:?}");
+    assert!(matches!(warns[0], Warning::PlungeNotJudged { .. }), "{warns:?}");
+    // A centre-cutting tool stays clean.
+    assert_eq!(run(&moves, true), vec![]);
+    // A straight plunge followed by a shallow ramp stays clean for the ramp.
+    let plunge_then_ramp = path(&[(false, 0.0, 21.0), (true, 0.0, 11.0), (true, 10.0, 10.825)]);
+    let warns_p = run(&plunge_then_ramp, false);
+    assert!(!warns_p.iter().any(|w| matches!(w, Warning::PlungeNotJudged { .. })), "{warns_p:?}");
+}

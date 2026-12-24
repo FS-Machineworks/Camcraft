@@ -54,10 +54,17 @@ fn plunges(m: &Move, tol: f64) -> bool {
     straight(m, tol) && m.kind != MoveKind::Rapid && m.to.z < m.from.z
 }
 
+/// Whether `m` is a linear feed down with slope steeper than a ramp
+/// (includes tiny steps `down <= tol`, #8576).
+fn steep_step(m: &Move) -> bool {
+    let (down, lateral) = (m.from.z - m.to.z, (m.to.x - m.from.x).hypot(m.to.y - m.from.y));
+    m.arc.is_none() && m.kind != MoveKind::Rapid && down > 0.0 && lateral < STEEP * down
+}
+
 /// Whether `m` is a feed down that is not straight and is steeper than a ramp.
 fn steep(m: &Move, tol: f64) -> bool {
-    let (down, lateral) = (m.from.z - m.to.z, (m.to.x - m.from.x).hypot(m.to.y - m.from.y));
-    m.arc.is_none() && m.kind != MoveKind::Rapid && down > tol && !straight(m, tol) && lateral < STEEP * down
+    let down = m.from.z - m.to.z;
+    steep_step(m) && down > tol && !straight(m, tol)
 }
 
 /// What the plunge law reads of the tool.
@@ -103,6 +110,10 @@ pub struct PlungeChain {
     rim_named: bool,
     /// The steep feed before this one was named as not judged.
     steep_named: bool,
+    /// Cumulative descent and lateral travel over consecutive steep linear
+    /// steps (#8576), so a steep feed split below `tol` is still caught.
+    steep_down: f64,
+    steep_lateral: f64,
 }
 
 impl PlungeChain {
@@ -133,18 +144,36 @@ impl PlungeChain {
     /// down, to judge with [`Self::judge`] if it meets stock.
     pub fn step(&mut self, m: &Move, tol: f64) -> bool {
         let straight = straight(m, tol);
-        // One run of steep feeds is named one time.
-        let steep_named = self.steep_named && steep(m, tol);
+        let down = m.from.z - m.to.z;
+        // One run of steep feeds (including tiny steps, #8576) is tracked together.
+        // A full straight plunge (`down > tol && straight`) or shallow/up/arc move resets it.
+        let (steep_named, steep_down, steep_lateral) = if steep_step(m) && !(down > tol && straight) {
+            let lat = (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
+            (self.steep_named, self.steep_down + down, self.steep_lateral + lat)
+        } else {
+            (false, 0.0, 0.0)
+        };
         if !(straight && self.same(m, tol)) {
             *self = Self { xy: straight.then(|| Point2::new(m.from.x, m.from.y)), ..Self::default() };
         }
         self.steep_named = steep_named;
+        self.steep_down = steep_down;
+        self.steep_lateral = steep_lateral;
         plunges(m, tol)
     }
 
-    /// Take the move `m` that [`Self::step`] did not read as a plunge. First
-    /// answer: `m` is a steep feed down into stock by a tool with no edge at
-    /// its centre, to name as not judged (one time for a run of them).
+    /// True when the accumulated consecutive steep steps exceed `tol`, are not
+    /// straight overall, and remain steeper than [`Self::RAMP_LIMIT_DEG`] (#8576).
+    pub(super) fn cum_steep(&self, tol: f64) -> bool {
+        self.steep_down > tol
+            && self.steep_lateral > tol.max(STRAIGHT * self.steep_down)
+            && self.steep_lateral < STEEP * self.steep_down
+    }
+
+    /// Take the move `m` that [`Self::step`] did not read as a plunge (or a
+    /// tiny-step move where [`Self::cum_steep`] holds). First answer: `m` is a
+    /// steep feed down into stock by a tool with no edge at its centre, to
+    /// name as not judged (one time for a run of them).
     /// `flush` and the second answer are those of [`Self::read`].
     pub(super) fn steep(
         &mut self,
@@ -155,7 +184,7 @@ impl PlungeChain {
         tol: f64,
         flush: Option<impl FnOnce(&mut Dexel)>,
     ) -> (bool, bool) {
-        if tool.center_cutting || !steep(m, tol) || !steep_meets(dex, m, cutter, tool, tol) {
+        if tool.center_cutting || !(steep(m, tol) || self.cum_steep(tol)) || !steep_meets(dex, m, cutter, tool, tol) {
             return (false, false);
         }
         // Cutting only lowers the stock: stock on the grid before the pending cuts is read again after them.
