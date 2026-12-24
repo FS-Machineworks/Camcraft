@@ -6,7 +6,8 @@
 //! Provenance: our own tests; no vendor material.
 
 use camcraft_app::cut_recipe;
-use camcraft_app::operation::{Height, KindInfo, OpType, Side};
+use camcraft_app::machining2d::Side;
+use camcraft_app::operation::{Height, KindInfo, OpType};
 
 use super::*;
 use crate::egui_app::issues_card::refusal_field;

@@ -16,7 +16,8 @@ pub(super) const READS_THE_PAGE: [&str; 17] = [
 /// numbers as a program (their arguments name what they change). `get_job`
 /// returns the document as it stands; the page's edits are not in it until
 /// they are applied.
-pub(super) const LEAVES_THE_PAGE: [&str; 195] = [
+#[cfg(test)]
+const LEAVES_THE_PAGE: [&str; 195] = [
     "import_model", "get_job", "get_selection", "list_operation_types", "list_tool_catalog", "list_holder_library",
     "set_tool_holder", "add_tool", "edit_tool", "delete_tool", "export_tool_library", "import_tool_library",
     "set_stock", "add_operation", "edit_operation", "detect_holes", "detect_pockets", "delete_operation", "set_tool",
