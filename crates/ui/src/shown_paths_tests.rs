@@ -68,16 +68,14 @@ fn the_setup_eye_and_active_setup_both_change_which_paths_draw() {
     for name in ["Setup1", "Setup2"] {
         state.history.execute(w, CreateSetup::new(w, Some(name), None).expect("setup"));
     }
-    ActivateSetup::new(w, Some("Setup2")).expect("other setup").follow(w);
+    state.history.execute(w, ActivateSetup::new(w, Some("Setup2")).expect("other setup"));
     shown(&state, &[]);
     state.shown_setups.push("Setup1".into());
     shown(&state, &[e]);
     state.shown_setups.clear();
     shown(&state, &[]);
-    let revision = state.history.revision();
-    ActivateSetup::new(w, Some("Setup1")).expect("home setup").follow(w);
+    state.history.execute(w, ActivateSetup::new(w, Some("Setup1")).expect("home setup"));
     shown(&state, &[e]);
-    assert_eq!(state.history.revision(), revision);
 }
 
 #[test]
