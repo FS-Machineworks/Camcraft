@@ -16,3 +16,5 @@
 **Considered and dropped.** To let operations generate from a proposal and hold only the post: a toolpath would then exist with less confirmed than today.
 
 **Cost to change.** `stock_proposal::problem` is the one gate; `setup_commit.rs` is the one place that queues the edits.
+
+**Added at the merge with main (24 Dec): the post is held too.** The generate gate does not see a path that a project file already carries. A file with a proposal mark and a cached path would have posted. Now `stock_proposal::program_problems` holds the post with the gate kind `proposed_stock`, for each setup with an operation that is not suppressed. A new gate kind is a new name in the MCP answer (`posting_gate_kind.rs`); a client that does not know it shows the text. Dropped: no gate and only the Issues row (the window shows it, MCP and the CLI do not).
