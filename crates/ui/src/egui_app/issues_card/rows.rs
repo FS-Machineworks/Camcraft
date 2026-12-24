@@ -82,7 +82,7 @@ pub(crate) enum Fix {
     /// #8329: the gap under this fixture is right.
     ConfirmGap(String),
     /// #8305: seat the fixture at the stock again; or the part hangs in it at this height.
-    SeatFixture(String), ConfirmHang(String), ConfirmSeat(String),
+    SeatFixture(String), ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String),
 }
 
 impl Fix {
@@ -108,7 +108,7 @@ impl Fix {
             Fix::Reselect(_) => "Choose geometry",
             Fix::ShowStockSource(_) => "Show stock source",
             Fix::ConfirmGap(_) => "Gap is right",
-            Fix::SeatFixture(_) => "Seat on the stock", Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmSeat(_) => "I checked the seat",
+            Fix::SeatFixture(_) => "Seat on the stock", Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmHeld(_) => "Held by something else", Fix::ConfirmSeat(_) => "I checked the seat",
         }
     }
 }
@@ -133,7 +133,7 @@ impl IssueRow {
             Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::ChooseOffset(_)
             | Fix::ShowModel(_)
             | Fix::ShowRefusal
-            | Fix::ShowFixture(_) | Fix::ConfirmGap(_) | Fix::SeatFixture(_) | Fix::ConfirmHang(_) | Fix::ConfirmSeat(_)
+            | Fix::ShowFixture(_) | Fix::ConfirmGap(_) | Fix::SeatFixture(_) | Fix::ConfirmHang(_) | Fix::ConfirmHeld(_) | Fix::ConfirmSeat(_)
             | Fix::ShowImportFailure
             | Fix::ShowChecks
             | Fix::SetSeparation(_)
@@ -153,7 +153,7 @@ impl IssueRow {
             Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
-            Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::ConfirmGap(n) | Fix::SeatFixture(n) | Fix::ConfirmHang(n) | Fix::ConfirmSeat(n) => Some(n),
+            Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::ConfirmGap(n) | Fix::SeatFixture(n) | Fix::ConfirmHang(n) | Fix::ConfirmHeld(n) | Fix::ConfirmSeat(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
             Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowChecks => Some("Post"),
@@ -312,6 +312,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     out.extend(super::tool_library_reasons::rows(state));
     super::separation_reason::collect(state, &mut out);
     out.extend(super::stock_reasons::rows(state));
+    super::stock_corner_row::collect(state, &mut out);
     out.extend(super::prefs_reasons::rows(state)); // #6303: a failed preferences write
     out.extend(super::status_reasons::rows(state)); // #6300 A: failed actions
     rest_pocket_draft_rows(state, &mut out);

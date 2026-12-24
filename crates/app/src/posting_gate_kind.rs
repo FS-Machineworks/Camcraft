@@ -75,6 +75,8 @@ pub enum GateProblemKind {
     DoNotTouch,
     /// #3012: a shifted copy of a pattern folder.
     PatternCopy,
+    /// #8551: the post's own plan refuses the program (a gap, a tool number, a family).
+    ProgramPlan,
     /// #1232: a post that does not serve the machine kind (added by each post).
     PostServes,
     /// #196: one offset register for two placements (added by each post).
@@ -91,7 +93,7 @@ impl GateProblemKind {
         Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
         Self::CarriedStock, Self::CopiedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
         Self::ChipLoad, Self::IndexSwing, Self::SwingPivot, Self::SwingStanding,
-        Self::Fixture, Self::CarriedFixture, Self::FixtureStack, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::PostServes,
+        Self::Fixture, Self::CarriedFixture, Self::FixtureStack, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::ProgramPlan, Self::PostServes,
         Self::SharedOffsetWord, Self::EmptyProgram,
     ];
 
@@ -130,6 +132,7 @@ impl GateProblemKind {
             Self::Probe => "probe",
             Self::DoNotTouch => "do_not_touch",
             Self::PatternCopy => "pattern_copy",
+            Self::ProgramPlan => "program_plan",
             Self::PostServes => "post_serves",
             Self::SharedOffsetWord => "shared_offset_word",
             Self::EmptyProgram => "empty_program",

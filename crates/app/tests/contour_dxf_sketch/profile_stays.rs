@@ -185,3 +185,28 @@ fn drop_key(v: &mut serde_json::Value, key: &str) -> usize {
         _ => 0,
     }
 }
+
+/// Review of #8431: a turn of the profile itself turns copy 1 of a pattern
+/// folder under the direction of the copies, before a review and after one.
+/// A shift does not, and a shift of a turned profile keeps the review.
+#[test]
+fn a_turn_of_the_profile_asks_for_the_direction_of_its_copies() {
+    use camcraft_app::commands::turn_places::{DIRECTION, review_notes};
+    use camcraft_app::commands::{CreatePatternFolder, MarkOperationReviewed, MoveSketch};
+    use camcraft_app::schema::{PatternKind, PatternOrder};
+    let (world, mut h) = cut(0.0, false);
+    let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 200.0 };
+    run(&world, &mut h, CreatePatternFolder::new(&world, &row, PatternOrder::ByTool, &["Cut".into()]), "folder");
+    let notes = |world: &World| review_notes(world, &model::find_by_name(world, "Cut").expect("Cut"));
+    let put = |h: &mut History, x: f64, angle: f64| run(&world, h, MoveSketch::new(&world, "plate", x, 0.0, angle), "place");
+    put(&mut h, 5.0, 0.0);
+    assert!(notes(&world).is_empty(), "a shift takes the copies with it");
+    put(&mut h, 5.0, 90.0);
+    assert_eq!(notes(&world), [DIRECTION]);
+    run(&world, &mut h, MarkOperationReviewed::new(&world, "Cut"), "review");
+    put(&mut h, 8.0, 90.0);
+    assert!(notes(&world).is_empty(), "the shift keeps the review");
+    put(&mut h, 8.0, 180.0);
+    assert_eq!(notes(&world), [DIRECTION], "turned after the review");
+    assert!(h.undo(&world) && notes(&world).is_empty(), "undo of the turn");
+}
