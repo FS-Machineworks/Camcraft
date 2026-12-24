@@ -198,8 +198,7 @@ mod page_layout_setup;
 mod pocket_climb;
 // #4601: Contour Feeds -> Climb milling through the kit checkbox.
 mod contour_climb;
-mod contour_page;
-mod op_page_edits;
+mod contour_page; mod op_page_edits;
 mod page_layout_contour;
 // #7195: the Engrave page with its text form open.
 mod page_layout_engrave;
@@ -1206,7 +1205,7 @@ fn drag_and_type_edit_the_same_staged_number() {
 /// `every_registry_kind_gets_its_tab_bar`.
 #[test]
 fn every_field_lives_on_exactly_one_section() {
-    let mut harness = shell_harness();
+    let mut harness = shell_harness(); crate::egui_app::op_page::advanced::open_all(&harness.ctx); // a row behind "Advanced" is on its tab too
     let all = super::op_tabs::SECTIONS;
     // Kind order == KindInfo::ALL table order == the ribbon's TYPES;
     // `retype` points at the app's retype law, which both doors run (#6882).

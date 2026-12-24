@@ -260,18 +260,13 @@ fn a_pick_on_a_fixtures_row_activates_that_setup() {
     assert!(matches!(order.get(1), Some(CommandKind::BuiltinViseDialog(_))), "then the dialog");
 }
 
-/// Review of 21 Dec, 10.1: Simulate, Post, Regenerate and the row menu's
-/// Generate read the document. The open page's edits go first, one undo step,
-/// so none of them works with a number that the page no longer shows.
+/// Review of 21 Dec, 10.1: Simulate reads the document at the press, so the
+/// open page's edits go first, one undo step. Post and the two Regenerate
+/// commands take them when they run (`op_draft_tests`).
 #[test]
 fn a_run_applies_the_edits_of_the_open_page_first() {
     type Run = fn(&mut State);
-    let runs: [(&str, Run); 4] = [
-        ("regenerate stale", crate::regenerate_actions::regenerate_stale),
-        ("regenerate all", crate::regenerate_actions::regenerate_all),
-        ("post", crate::actions::post_program),
-        ("simulate", |st| panes::run_cmd(Cmd::Simulate, st)),
-    ];
+    let runs: [(&str, Run); 1] = [("simulate", |st| panes::run_cmd(Cmd::Simulate, st))];
     for (what, run) in runs {
         let mut h = shell_harness();
         h.run_steps(3);
