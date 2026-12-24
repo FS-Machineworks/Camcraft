@@ -54,7 +54,9 @@ to the stock edge than the tool radius is refused by name
 (`RECIPE_CONTOUR_NARROW`): the wall and the stock outline are then one loop of
 the tool-centre area, and a lap of it ran along the stock edge and left up to
 8.2 mm of wall uncut with no note (audit of `d4a8a5abdc`). The check is in the
-recipe: a wall loop with a vertex on the stock outline.
+recipe: a wall loop with a vertex on the stock outline. Two picked parts
+nearer to each other than the tool diameter get one lap round the pair: the
+walls in the gap stay uncut, with no note yet (#8495; no gouge).
 
 **Considered and dropped.**
 - Lapping the stock outline as well: it cuts nothing of the part and its

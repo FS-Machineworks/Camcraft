@@ -43,3 +43,6 @@ side from the signed sweep (`finish/lead.rs`, `side`), so a Tangential and a
 Perpendicular lead turn with the lap too; the entries run in cleared material
 and read no direction. The motion law now has these leads with each entry,
 inside and outside.
+
+**Refresh with `main` `7610d3063e` (#8051 merged).** No conflict and no hand
+edit in code. The gap between two parts (#8495) is a limit of both directions.
