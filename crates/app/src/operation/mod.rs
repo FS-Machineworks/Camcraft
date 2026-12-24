@@ -76,7 +76,7 @@ mod pick_adaptive; mod pick_tabs; // #7882
 mod pick_kinds;
 pub use pick_kinds::*;
 mod seed;
-pub use seed::{free_name, free_name_avoiding, seed_condition, seed_face_plane, seed_for_tool, seed_params};
+pub use seed::{free_name, free_name_avoiding, seed_condition, seed_face_plane, seed_for_tool, seed_params, seed_source};
 pub mod tool_law;
 pub mod tool_gate;
 mod indexable_gate;
@@ -344,6 +344,7 @@ mod plunge_solid;
 mod predrilled_typed;
 pub use predrilled_typed::{TYPED_HOLE_NEEDS_ENTRY, TYPED_HOLE_NOT_CENTER_CUTTING, TYPED_HOLE_POCKET_ONLY, TYPED_HOLE_POSED};
 mod predrilled_entry;
+pub(crate) use predrilled_entry::{cone_floor, CLEARANCE as ENTRY_CLEARANCE};
 pub mod rest_op;
 pub use rest_op::REST_PREDRILLED;
 pub use predrilled_entry::{PREDRILLED_ONLY_NEEDS_ENTRY, PREDRILLED_ONLY_POCKET_ONLY};
