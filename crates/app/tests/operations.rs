@@ -15,19 +15,15 @@
 
 mod common;
 #[path = "operations/regenerate_program.rs"] mod regenerate_program;
-#[path = "operations/regenerate_sparing.rs"] mod regenerate_sparing; #[path = "operations/regenerate_watched.rs"] mod regenerate_watched;
-#[path = "operations/finish_entry_refusal.rs"]
-mod finish_entry_refusal;
+#[path = "operations/regenerate_sparing.rs"] mod regenerate_sparing;
+#[path = "operations/regenerate_watched.rs"] mod regenerate_watched;
+#[path = "operations/finish_entry_refusal.rs"] mod finish_entry_refusal;
 // #5189 and its duplicate #5158: an opening under a declared hole is not a wall of it.
-#[path = "operations/hole_over_opening.rs"]
-mod hole_over_opening;
-#[path = "operations/coaxial_hole.rs"]
-mod coaxial_hole;
+#[path = "operations/hole_over_opening.rs"] mod hole_over_opening;
+#[path = "operations/coaxial_hole.rs"] mod coaxial_hole;
 // #4855: the swarf kinds' tolerance has a stated upper bound.
-#[path = "operations/swarf_tolerance_bound.rs"]
-mod swarf_tolerance_bound;
-#[path = "operations/chord_tolerance.rs"]
-mod chord_tolerance;
+#[path = "operations/swarf_tolerance_bound.rs"] mod swarf_tolerance_bound;
+#[path = "operations/chord_tolerance.rs"] mod chord_tolerance;
 #[path = "operations/flecs_module.rs"]
 mod flecs_module;
 #[path = "operations/floor_stock_face.rs"] mod floor_stock_face;
@@ -40,7 +36,8 @@ mod rotary_flow_spiral;
 #[path = "operations/rotary_flow_lead.rs"] mod rotary_flow_lead; // #6762 part 1b: Rotary Flow's tangential lead.
 // #6462: Rotary Guided, the kind end to end.
 #[path = "operations/rotary_guided.rs"]
-mod rotary_guided; #[path = "operations/rotary_parallel_non_round.rs"] mod rotary_parallel_non_round; // #7175
+mod rotary_guided;
+#[path = "operations/rotary_parallel_non_round.rs"] mod rotary_parallel_non_round; // #7175
 #[path = "operations/rotary_contour_non_round.rs"] mod rotary_contour_non_round; // #7175
 #[path = "operations/rotary_flow_no_arc_on_a.rs"] mod rotary_flow_no_arc_on_a;
 #[path = "operations/rotary_flow_lean.rs"]
@@ -56,7 +53,10 @@ mod contour_tab_depth;
 mod contour_whole_real_tip;
 // #2658: a new outline's ring starts where the stock stands in its reach.
 #[path = "operations/contour_whole_stock_start.rs"]
-mod contour_whole_stock_start; #[path = "operations/waterline_stepover.rs"] mod waterline_stepover; #[path = "operations/vcarve_stepover.rs"] mod vcarve_stepover; #[path = "operations/undercut_stepover.rs"] mod undercut_stepover; // #8136, #8134, #8135
+mod contour_whole_stock_start;
+#[path = "operations/waterline_stepover.rs"] mod waterline_stepover;
+#[path = "operations/vcarve_stepover.rs"] mod vcarve_stepover;
+#[path = "operations/undercut_stepover.rs"] mod undercut_stepover; // #8136, #8134, #8135
 #[path = "operations/trochoid_stepover.rs"]
 mod trochoid_stepover;
 #[path = "operations/slot_round_floor.rs"]
