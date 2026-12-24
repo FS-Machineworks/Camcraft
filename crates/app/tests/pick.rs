@@ -358,5 +358,11 @@ mod indexed {
         assert_eq!(c.graph.edges.len(), b.graph.edges.len() + 2);
         let edge = pick_bodies(std::slice::from_ref(&c), &seam).expect("near seam");
         assert!(selection_of(&c.graph, &edge, EdgeUnit::Run).is_some());
+
+        // Other source faces on the same mesh: the seam is gone again.
+        let faces: Vec<_> = shifted.iter().map(|_| 0).collect();
+        let d = ready(&shifted, Some(&SourcePartition::of_tri_face(&faces)));
+        assert!(!Arc::ptr_eq(&c.graph, &d.graph));
+        assert!(pick_bodies(std::slice::from_ref(&d), &seam).is_none());
     }
 }
