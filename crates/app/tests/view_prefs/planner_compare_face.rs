@@ -154,7 +154,7 @@ pub(super) fn world_of(f: &Fix) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     let shape = if f.round { StockShape::Cylinder { diameter: f.dx, height: f.dz } } else { StockShape::Box { dx: f.dx, dy: f.dy, dz: f.dz } };
-    let at = if f.lying { Location { pos: Point3::new(-f.dx / 2.0, 0.0, f.dz / 2.0), rot: camcraft_app::geometry::quat_from_euler(0.0, std::f64::consts::FRAC_PI_2, 0.0) } } else { Location::default() };
+    let at = if f.lying { Location { pos: Point3::new(-f.dx / 2.0, 0.0, f.dz / 2.0), rot: camcraft_app::geometry::quat_mul(camcraft_app::geometry::quat_from_euler(0.0, std::f64::consts::FRAC_PI_2, 0.0), camcraft_app::geometry::quat_from_axis_angle(2, 5.625_f64.to_radians())) } } else { Location::default() };
     h.execute(&world, SetStock::new(&world, shape, at).expect("stock"));
     if let Some(top) = f.part_top {
         let half = (f.dx.min(f.dy) / 2.0 - 5.0).max(1.0);
