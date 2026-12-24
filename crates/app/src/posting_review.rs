@@ -131,10 +131,10 @@ pub(super) fn review_problems(world: &World) -> Vec<(GateProblemKind, String)> {
     // #8206: every profile's declared setup, at the same door as the
     // operations - a profile of a gone setup holds the post by name.
     for (name, e) in crate::sketch::sketches(world) {
-        if let Some(declared) = crate::sketch::sketch_of(world, &e).and_then(|s| s.setup) {
-            if let Some(why) = declared_setup_problem(world, &name, "profile", &declared) {
-                out.push((GateProblemKind::MissingSetup, why));
-            }
+        if let Some(declared) = crate::sketch::sketch_of(world, &e).and_then(|s| s.setup)
+            && let Some(why) = declared_setup_problem(world, &name, "profile", &declared)
+        {
+            out.push((GateProblemKind::MissingSetup, why));
         }
     }
     out
