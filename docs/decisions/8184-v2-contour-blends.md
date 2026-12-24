@@ -64,6 +64,16 @@
      past its start along its loop to the end point of the sharp lap, not by
      the length of the sharp overlap (a blended corner is shorter than the
      sharp one). An end in a blend is still `BLEND_AT_SEAM`.
+   - *The end of an overlap on a round of the area is on the loop within
+     `ARC_TOL`.* On a round of the area (an outside corner of the part) the
+     sharp lap and the loop of the opening are two flattenings of one arc,
+     up to 0.004 mm apart. The end of an overlap there was read off the
+     loop at 1e-4 mm and refused `BLEND_AT_SEAM` with no blend near (an L
+     pocket, blend 3, overlaps 0.1 to 3 mm; a pre-read of the PR). The walk
+     now meets the end within `ARC_TOL`. The lap still ends at the sharp
+     end point itself, and the checks of the area, of the cleared material
+     and of the fit read it after. Dropped: a wider tolerance for the start
+     too. No run of the probes met a start off its loop.
    - *Off the turns the blended lap is the sharp lap.* The opening is the
      area again away from the turns, but its rounds are flattened afresh,
      up to 1 um nearer to the wall than the sharp lap. The blended lap now
