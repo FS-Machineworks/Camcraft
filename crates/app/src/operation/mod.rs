@@ -316,6 +316,7 @@ mod pass_start_stock;
 mod corner_relief_sim;
 mod contour_stock;
 mod job;
+mod setup_probe_target;
 pub use job::*;
 mod generate;
 pub mod body_judged;
