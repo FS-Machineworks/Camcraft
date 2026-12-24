@@ -208,7 +208,7 @@ impl State {
         // A draft that was never read from its operation holds no edit.
         let Some(base) = ui.base.as_deref() else { return false };
         // The page cannot edit an absent operation, another one of its name, or another kind.
-        let kind = self.entity_of_draft(ui).and_then(|e| model::with_operation(&self.world, &e, |op| op.params.kind()));
+        let kind = self.entity_of_draft(ui).and_then(|e| model::operation_of(&self.world, &e)).map(|op| op.params.kind());
         kind == Some(ui.params.kind()) && Fields::of_draft(ui) != *base
     }
 
