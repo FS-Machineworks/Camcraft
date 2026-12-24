@@ -21,6 +21,8 @@ pub enum GateProblemKind {
     MigrationReview,
     /// The waterjet clause.
     Waterjet,
+    /// #6374: a replaced modeled thread that no operation cuts as the model shows it.
+    ThreadCallout,
     /// The stock simulation (a gouge, or a program that it cannot judge).
     StockSim,
     /// #672: the plasma through-cut laws.
@@ -71,6 +73,8 @@ pub enum GateProblemKind {
     DoNotTouch,
     /// #3012: a shifted copy of a pattern folder.
     PatternCopy,
+    /// #8551: the post's own plan refuses the program (a gap, a tool number, a family).
+    ProgramPlan,
     /// #1232: a post that does not serve the machine kind (added by each post).
     PostServes,
     /// #196: one offset register for two placements (added by each post).
@@ -81,13 +85,13 @@ pub enum GateProblemKind {
 
 impl GateProblemKind {
     /// Every kind, in the order of the gate's clauses.
-    pub const ALL: [Self; 32] = [
-        Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::StockSim, Self::Plasma,
+    pub const ALL: [Self; 34] = [
+        Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::ThreadCallout, Self::StockSim, Self::Plasma,
         Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
         Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
         Self::CarriedStock, Self::CopiedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
         Self::ChipLoad, Self::IndexSwing, Self::SwingPivot, Self::SwingStanding,
-        Self::Fixture, Self::CarriedFixture, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::PostServes,
+        Self::Fixture, Self::CarriedFixture, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::ProgramPlan, Self::PostServes,
         Self::SharedOffsetWord, Self::EmptyProgram,
     ];
 
@@ -99,6 +103,7 @@ impl GateProblemKind {
             Self::MissingSetup => "missing_setup",
             Self::MigrationReview => "migration_review",
             Self::Waterjet => "waterjet",
+            Self::ThreadCallout => "thread_callout",
             Self::StockSim => "stock_sim",
             Self::Plasma => "plasma",
             Self::Wire => "wire",
@@ -124,6 +129,7 @@ impl GateProblemKind {
             Self::Probe => "probe",
             Self::DoNotTouch => "do_not_touch",
             Self::PatternCopy => "pattern_copy",
+            Self::ProgramPlan => "program_plan",
             Self::PostServes => "post_serves",
             Self::SharedOffsetWord => "shared_offset_word",
             Self::EmptyProgram => "empty_program",

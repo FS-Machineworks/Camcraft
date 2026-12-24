@@ -23,7 +23,7 @@ fn run(moves: &[Move]) -> RapidStockOut {
 
 fn run_on(dex: &mut Dexel, moves: &[Move], cutter: Cutter) -> RapidStockOut {
     let op = SimOp { moves, radius: R, ball: false, cone: None, corner: None };
-    let section = StockRapidSection { op, cutter, watch_spindle: true };
+    let section = StockRapidSection { op, cutter, plunge: None, watch_spindle: true, continue_plunge: false };
     simulate_stock_and_spindle(dex, &[section], 0.02, 1e-6).expect("sim")
 }
 
@@ -84,4 +84,30 @@ fn a_thin_cut_of_a_shaped_taper_beside_a_pin_is_named() {
     let out = run_on(&mut pin, &[Move::new(MoveKind::Plunge, Point3::new(x, 0.0, 25.0), Point3::new(x, 0.0, 17.0), Some(300.0))], c);
     assert!(out.spindle_hits.is_empty(), "{:?}", out.spindle_hits);
     assert_eq!(out.spindle_near, vec![(0, 0)]);
+}
+
+#[test]
+fn a_stopped_spindle_plunge_that_the_tool_cannot_make_has_both_findings() {
+    use super::super::PlungeTool;
+    use crate::verify::Warning;
+    let mut dex = Dexel::block(-20.0, -20.0, 20.0, 20.0, 20.0, 0.25).expect("block");
+    let geom = ToolGeom { radius: R, nose_radius: 0.0, flute_len: 12.0, shank_radius: R, shank_len: 20.0, holder_radius: 10.0, holder_len: 30.0 };
+    let moves = [
+        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 25.0), Point3::new(0.0, 0.0, 21.0), None),
+        Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 21.0), Point3::new(0.0, 0.0, 2.0), Some(300.0)),
+    ];
+    let op = SimOp { moves: &moves, radius: R, ball: false, cone: None, corner: None };
+    let section = StockRapidSection {
+        op,
+        cutter: Cutter::flat(&geom),
+        plunge: Some(PlungeTool { center_cutting: false, flute: Some(12.0), center_only: false }),
+        watch_spindle: true,
+        continue_plunge: false,
+    };
+    let out = simulate_stock_and_spindle(&mut dex, &[section], 0.02, 1e-6).expect("sim");
+    assert_eq!(out.spindle_hits, vec![(0, 1)]);
+    assert_eq!(
+        out.warnings,
+        vec![(0, vec![Warning::CenterCutPlunge { at: 1 }, Warning::PlungeTooDeep { at: 1, mm: 18.0, limit_mm: 12.0 }])]
+    );
 }
