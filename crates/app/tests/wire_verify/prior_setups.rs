@@ -104,6 +104,30 @@ fn an_empty_setup_between_does_not_hide_the_earlier_cut() {
     refuses_by_name(&w, "Punch1");
 }
 
+/// Two empty setups between Setup1 and Setup4 (even when an empty setup
+/// resets or carries a different hold) are never entered and cannot hide
+/// Setup1's cuts from Setup4.
+#[test]
+fn two_empty_setups_between_do_not_hide_the_earlier_cut() {
+    let (mut h, w) = wire_iso_world();
+    models(&mut h, &w);
+    setup(&mut h, &w, "Setup1", None);
+    punch1(&mut h, &w);
+    let moved = Location { pos: Point3::new(5.0, 0.0, 0.0), ..Location::default() };
+    setup(&mut h, &w, "Setup2", Some("Setup1"));
+    h.execute(&w, AlignPartToSetup::new(&w, "Setup2", Some(moved)).expect("align2"));
+    h.execute(&w, SetSetupStockSource::new(&w, "Setup2", StockSource::Own).expect("own2"));
+    setup(&mut h, &w, "Setup3", Some("Setup2"));
+    h.execute(&w, AlignPartToSetup::new(&w, "Setup3", None).expect("align3"));
+    setup(&mut h, &w, "Setup4", Some("Setup3"));
+    punch2(&mut h, &w);
+    assert!(!same_hold(&w, "Setup1", "Setup2"));
+    assert!(same_hold(&w, "Setup1", "Setup3"));
+    assert!(same_hold(&w, "Setup3", "Setup4"));
+    assert_eq!(effective(&w, "Setup4"), Some(StockSource::Own));
+    refuses_by_name(&w, "Punch1");
+}
+
 /// "Its own stock" in a different hold is a new block: no earlier cut
 /// stands in it, so the punch is judged against the whole plate.
 #[test]

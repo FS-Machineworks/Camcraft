@@ -210,12 +210,15 @@ fn op_z_span(
 /// The earlier setups whose cuts still stand in the stock of `setup`,
 /// nearest first (#8360): a carry ("what the setup before leaves behind"),
 /// or the clip of a setup in the same hold ("its own stock" there keeps the
-/// earlier cuts, `setup_stock`). A setup with no operation is never entered
-/// (`stock_sim_carry`), so it does not end the walk; a setup that cuts in a
-/// different hold does: a new block follows it.
+/// earlier cuts, `setup_stock`). A setup with no unsuppressed operation is
+/// never entered (`stock_sim_carry::walk`), so it is skipped without moving
+/// `cur`; a cutting setup in a different hold with its own stock starts a
+/// new block and ends the walk.
 pub(super) fn standing_setups(world: &World, setup: Option<&str>) -> Vec<String> {
     use crate::setup_stock::{between, same_hold, StockSource};
     let Some(mut cur) = crate::setup::effective(world, setup) else { return Vec::new() };
+    let names = crate::setup::names(world);
+    let Some(cur_pos) = names.iter().position(|n| *n == cur) else { return Vec::new() };
     let cutting: Vec<Option<String>> = crate::setup::operation_order(world)
         .iter()
         .filter_map(|(_, e)| model::operation_of(world, e))
@@ -223,11 +226,14 @@ pub(super) fn standing_setups(world: &World, setup: Option<&str>) -> Vec<String>
         .map(|op| crate::setup::effective(world, op.setup.as_deref()))
         .collect();
     let mut out = Vec::new();
-    for prev in crate::setup::names(world).into_iter().rev().skip_while(|n| *n != cur).skip(1).collect::<Vec<_>>() {
-        if between(world, &prev, &cur) == StockSource::FromPrevious || same_hold(world, &prev, &cur) {
+    for prev in names[..cur_pos].iter().rev() {
+        if !cutting.iter().any(|s| s.as_deref() == Some(prev.as_str())) {
+            continue;
+        }
+        if between(world, prev, &cur) == StockSource::FromPrevious || same_hold(world, prev, &cur) {
             out.push(prev.clone());
-            cur = prev;
-        } else if cutting.iter().any(|s| s.as_deref() == Some(prev.as_str())) {
+            cur = prev.clone();
+        } else {
             break;
         }
     }
