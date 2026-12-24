@@ -137,3 +137,43 @@ fn a_rapid_into_the_changed_stock_is_held() {
     let generated = GenerateOperation::new(&world, "Face2").map(|c| h.execute(&world, c));
     assert!(generated.is_err() || post_of(&world).is_err(), "the clearance of 30 is in a stock of 40");
 }
+
+/// A hole through the block at the probe point: its columns hold the depth of
+/// the drill, which is finite, and no stock stands there.
+#[test]
+fn a_hole_through_the_block_at_the_probe_point_is_refused_by_name() {
+    let (world, mut h) = two(None, StockSource::Own);
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"));
+    add_tool(&world, &mut h, "DR-0400");
+    let mut hole = one_hole();
+    if let OpParams::Drill { holes, .. } = &mut hole {
+        holes[0] = Hole { xy: Point2::new(0.0, 0.0), radius: 2.0, entry_z: 20.0, floor_z: 0.0, through: true, stepped: false };
+    }
+    h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-0400", SrcRef::Stock, hole).expect("drill"));
+    h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generates"));
+    let why = expects(&world, &mut h).expect_err("the probe goes through the hole");
+    assert!(why.contains("no stock stands at the probe center"), "{why}");
+}
+
+/// The stock of Setup1 grows, and the clearance of the Face in Setup2 is in it.
+/// The tool is so long that its holder touches nothing, so the holder is not the
+/// check that holds this program.
+#[test]
+fn a_long_tool_does_not_post_a_rapid_into_the_larger_stock() {
+    let mut bad = Vec::new();
+    for (dz, clearance) in [(28.0, 25.0), (40.0, 30.0)] {
+        let (world, mut h) = two(None, StockSource::FromPrevious);
+        let long = camcraft_app::tools::Tool { flute_len: 80.0, shank_len: 60.0, ..catalog_tool("EM-0400-2FL") };
+        h.execute(&world, AddTool::new(&world, "LONG", long).expect("the long tool"));
+        h.execute(&world, CreateOperation::new(&world, "Face2", "LONG", SrcRef::Stock, face(19.5, clearance)).expect("face"));
+        stock_of_setup1(&world, &mut h, dz);
+        h.execute(&world, GenerateOperation::new(&world, "ProbeWCS1").expect("the probe"));
+        let made = GenerateOperation::new(&world, "Face2").map(|c| h.execute(&world, c)).map_err(|e| e.to_string());
+        let held = made.and_then(|()| post_of(&world).map(|_| ()));
+        match held {
+            Err(why) if !why.contains("holder") => {}
+            other => bad.push(format!("stock of {dz}, clearance of {clearance}: {other:?}")),
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}

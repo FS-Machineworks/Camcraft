@@ -73,8 +73,11 @@ pub fn standing_top(world: &World, name: &str, setup: Option<&str>, tool_r: f64,
     let cols = Columns::of_grid(&grid);
     let tops = (0..cols.ny()).flat_map(|iy| (0..cols.nx()).map(move |ix| (ix, iy))).map(|(ix, iy)| cols.top_at(ix, iy));
     let highest = tops.filter(|z| z.is_finite()).fold(f64::NEG_INFINITY, f64::max);
+    // A column that is cut through keeps the depth of the cutter: a finite top
+    // at or below the floor, where no material stands.
+    let floor = crate::setup_stock::effective_stock_aabb(world, setup).map(|b| b.min.z).ok_or("the setup has no stock")?;
     cols.top_over(Point2::new(at[0], at[1]))
-        .filter(|z| z.is_finite())
+        .filter(|z| z.is_finite() && *z > floor + 1e-6)
         .map(|top| (top, highest))
         .ok_or_else(|| format!("no stock stands at the probe center ({:.2}, {:.2}) after the cuts before this setup", at[0], at[1]))
 }
