@@ -100,3 +100,43 @@ fn an_overload_is_refused_with_its_load_and_place() {
     assert!(e.contains("V2 adaptive is refused: the moves load the tool to") && e.contains("above the optimal load 30.0 %"), "{e}");
     assert!(e.contains(" Z-2.000,"), "the place: {e}");
 }
+
+/// A stadium: straight walls at Y +-`r` from X -`half` to `half`, joined by
+/// half circles of radius `r` about (+-`half`, 0), counter-clockwise.
+pub(super) fn stadium(half: f64, r: f64) -> Ring {
+    let mut pts = Vec::new();
+    let n = 200;
+    for k in 0..n {
+        let a = -std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * f64::from(k) / f64::from(n);
+        pts.push(Point2::new(half + r * a.cos(), r * a.sin()));
+    }
+    for k in 0..n {
+        let a = std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * f64::from(k) / f64::from(n);
+        pts.push(Point2::new(-half + r * a.cos(), r * a.sin()));
+    }
+    Ring::new(pts).expect("stadium")
+}
+
+/// #7800: a pocket with straight walls is planned: its finish lap is G1
+/// moves along the straight walls and G2/G3 moves round the ends, and no
+/// move leaves the reach of a tool inside the walls.
+#[test]
+fn a_pocket_with_straight_walls_is_planned_with_line_moves_on_its_walls() {
+    let (half, rad, r) = (8.0, 10.0, 3.0);
+    let walls = Region::new(vec![stadium(half, rad)]).expect("region");
+    let path = adaptive_v2(&params(), AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("planned");
+    let feeds = || path.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Feed);
+    // The wall line at Y +-(rad - r), within the fit tolerance of the lap
+    // polyline: one G1 move along it, longer than 10 mm.
+    let at_wall = |y: f64| (y.abs() - (rad - r)).abs() <= 0.005;
+    let on_wall = |m: &&crate::cl::Move| m.arc.is_none() && at_wall(m.from.y) && at_wall(m.to.y) && (m.to.x - m.from.x).abs() > 10.0;
+    let lines: Vec<_> = feeds().filter(|m| m.arc.is_none() && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1.0).collect();
+    assert!(feeds().filter(on_wall).count() >= 2, "a line move on each straight wall: {lines:?}");
+    assert!(feeds().any(|m| m.arc.is_some()), "the ends are arcs");
+    for m in feeds() {
+        for q in [m.from, m.to] {
+            let off = (q.x.clamp(-half, half) - q.x).hypot(q.y);
+            assert!(off <= rad - r + 0.005, "a move outside the reach of the tool: {q:?}");
+        }
+    }
+}
