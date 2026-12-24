@@ -17,6 +17,13 @@ a millimetre, and a ball ridges near its radius.
   change. The app checks the limit before it calls the planner.
 - A warning in place of the refusal: Waterline refuses the same fault.
 
+**Kept strict:** Where the flat is the larger limit, the rows may not be wider
+than the flat, and no ridge stands. A 6 mm bull-nose with a 1 mm corner takes
+4 mm. A step of up to 5.8 mm would leave a ridge under the 0.6 mm that a ball
+may leave, and it is refused too. That is the standard of #8445 for the rings.
+A wider limit for the rows only would give one tool two standards. The refusal
+names the limit, and it is the safe side.
+
 **Moved readings:** A saved Zigzag or Auto over the limit of a tool with a shaped
 tip reads Stale one time (`stamp_8407`).
 
