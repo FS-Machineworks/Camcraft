@@ -6,77 +6,77 @@
 //! keeps callback invocations on the same budgeted VM loop with zero new
 //! crate dependencies.
 //!
-//! Provenance: original ES-spec-faithful JS implementations over Boa's VM.
+//! The rule of this file: a wrapper gives the value of the native built-in,
+//! or it throws. `js_callbacks_tests.rs` compares the two on one table. For
+//! this rule the wrappers are strict code (a write to a frozen array throws),
+//! keep their own copy of each global that they use (a script can define a
+//! function with the name `Number`), and never put a property on an object
+//! of the script.
+//!
+//! Provenance: original JS from the public ECMAScript text (ECMA-262,
+//! "Properties of the Array Prototype Object" and `Array.from`).
 
 pub(crate) const CALLBACK_GUARDS_JS: &str = r#"
 (function () {
+  "use strict";
   var _maxSort = 16384;
   var _maxLen = 9007199254740991;
-  var _origFrom = Array.from;
-  var _invSym = Symbol("camcraft_cb");
-  function invoke3(fn, thisArg, a, b, c) {
-    if (thisArg === undefined || thisArg === null) {
-      return fn(a, b, c);
-    }
-    var t = Object(thisArg);
-    if (Object.isExtensible(t)) {
-      t[_invSym] = fn;
-      try {
-        return t[_invSym](a, b, c);
-      } finally {
-        delete t[_invSym];
-      }
-    }
-    return fn(a, b, c);
-  }
+  var _Array = Array, _Object = Object, _TypeError = TypeError, _RangeError = RangeError;
+  var _isArray = Array.isArray, _floor = Math.floor, _defineProperty = Object.defineProperty;
+  var _iterator = Symbol.iterator, _species = Symbol.species;
+  var _nativeFrom = Function.prototype.call.bind(Array.from);
+  // Not `fn.call`: Boa does not count the steps of a function that `call`
+  // starts. It counts the steps of a bound function.
+  var _bind = Function.prototype.call.bind(Function.prototype.bind);
   function def(target, name, fn) {
-    Object.defineProperty(target, name, {
-      value: fn,
-      writable: true,
-      enumerable: false,
-      configurable: true
-    });
+    _defineProperty(target, name, { value: fn, writable: true, enumerable: false, configurable: true });
   }
   function toObj(v, name) {
     if (v === null || v === undefined) {
-      throw new TypeError("Array.prototype." + name + " called on null or undefined");
+      throw new _TypeError("Array.prototype." + name + " called on null or undefined");
     }
-    return Object(v);
+    return _Object(v);
   }
   function toLen(v) {
-    var n = Number(v);
-    if (isNaN(n) || n <= 0) return 0;
-    if (n > _maxLen) return _maxLen;
-    return Math.floor(n);
+    var n = +v;
+    if (!(n > 0)) return 0;
+    return n > _maxLen ? _maxLen : _floor(n);
   }
-  function requireFn(fn, name) {
+  // The function that a wrapper calls for each item. It has its `this` in it,
+  // thus the wrapper calls it directly and uses one script call for a level.
+  function callback(fn, thisArg, name) {
     if (typeof fn !== "function") {
-      throw new TypeError(name + " callback is not a function");
+      throw new _TypeError(name + " callback is not a function");
     }
+    return thisArg === undefined ? fn : _bind(fn, thisArg);
   }
-  function defaultCmp(a, b) {
-    var sa = String(a);
-    var sb = String(b);
-    if (sa < sb) return -1;
-    if (sa > sb) return 1;
-    return 0;
+  // ArraySpeciesCreate: the result of `map` on a subclass is of that subclass.
+  function likeOf(o, len) {
+    if (!_isArray(o)) return new _Array(len);
+    var C = o.constructor;
+    if (C !== null && (typeof C === "object" || typeof C === "function")) {
+      C = C[_species];
+      if (C === null) C = undefined;
+    }
+    return C === undefined ? new _Array(len) : new C(len);
   }
+  // True if `b` goes before `a`. The question is asked in this order, and only
+  // "less than 0" counts, as in the native sort: thus a comparator that gives a
+  // boolean leaves the order as it is, there and here.
+  function before(b, a, cmp) {
+    if (cmp !== undefined) return +cmp(b, a) < 0;
+    return `${b}` < `${a}`;
+  }
+  // Stable merge sort of a plain array with no hole and no `undefined`.
   function mergeSort(arr, cmp) {
     var n = arr.length;
-    if (n <= 1) return arr;
-    var work = new Array(n);
+    var work = new _Array(n);
     for (var width = 1; width < n; width *= 2) {
       for (var lo = 0; lo < n; lo += 2 * width) {
-        var mid = Math.min(lo + width, n);
-        var hi = Math.min(lo + 2 * width, n);
+        var mid = lo + width < n ? lo + width : n;
+        var hi = lo + 2 * width < n ? lo + 2 * width : n;
         var i = lo, j = mid, k = lo;
-        while (i < mid && j < hi) {
-          if (cmp(arr[i], arr[j]) <= 0) {
-            work[k++] = arr[i++];
-          } else {
-            work[k++] = arr[j++];
-          }
-        }
+        while (i < mid && j < hi) work[k++] = before(arr[j], arr[i], cmp) ? arr[j++] : arr[i++];
         while (i < mid) work[k++] = arr[i++];
         while (j < hi) work[k++] = arr[j++];
       }
@@ -86,193 +86,203 @@ pub(crate) const CALLBACK_GUARDS_JS: &str = r#"
     }
     return arr;
   }
-  function sortItems(obj, len, cmp, isToSorted) {
-    if (len > _maxSort) {
-      throw new RangeError("post script array sort limit exceeded: max " + _maxSort + " items");
-    }
+  function sortItems(self, cmp, name) {
     if (cmp !== undefined && typeof cmp !== "function") {
-      throw new TypeError("sort comparator must be a function");
+      throw new _TypeError("sort comparator must be a function");
     }
-    var fn = cmp === undefined ? defaultCmp : function (a, b) {
-      var r = Number(cmp(a, b));
-      return isNaN(r) ? 0 : r;
-    };
-    var vals = [];
-    var undefs = 0;
-    var holes = 0;
+    var o = toObj(self, name);
+    var len = toLen(o.length);
+    if (len > _maxSort) {
+      throw new _RangeError("post script array sort limit exceeded: max " + _maxSort + " items");
+    }
+    var copy = name === "toSorted";
+    var vals = [], count = 0, undefs = 0;
     for (var i = 0; i < len; i++) {
-      if (!(i in obj)) {
-        if (isToSorted) undefs++; else holes++;
-      } else {
-        var v = obj[i];
-        if (v === undefined) undefs++; else vals.push(v);
+      if (copy || i in o) {
+        var v = o[i];
+        if (v === undefined) undefs++; else vals[count++] = v;
       }
     }
-    var sorted = mergeSort(vals, fn);
-    var out = isToSorted ? new Array(len) : obj;
+    var sorted = mergeSort(vals, cmp);
+    var out = copy ? new _Array(len) : o;
     var p = 0;
-    for (var a = 0; a < sorted.length; a++) out[p++] = sorted[a];
-    for (var u = 0; u < undefs; u++) out[p++] = undefined;
-    for (var h = 0; h < holes; h++) delete out[p++];
+    while (p < count) { out[p] = sorted[p]; p++; }
+    while (p < count + undefs) out[p++] = undefined;
+    while (p < len) delete out[p++];
     return out;
   }
-  def(Array.prototype, "forEach", function (fn, thisArg) {
+  def(_Array.prototype, "forEach", function (fn, thisArg) {
     var o = toObj(this, "forEach");
     var len = toLen(o.length);
-    requireFn(fn, "forEach");
+    var f = callback(fn, thisArg, "forEach");
     for (var k = 0; k < len; k++) {
-      if (k in o) invoke3(fn, thisArg, o[k], k, o);
+      if (k in o) f(o[k], k, o);
     }
   });
-  def(Array.prototype, "map", function (fn, thisArg) {
+  def(_Array.prototype, "map", function (fn, thisArg) {
     var o = toObj(this, "map");
     var len = toLen(o.length);
-    requireFn(fn, "map");
-    var out = new Array(len);
+    var f = callback(fn, thisArg, "map");
+    var out = likeOf(o, len);
     for (var k = 0; k < len; k++) {
-      if (k in o) out[k] = invoke3(fn, thisArg, o[k], k, o);
+      if (k in o) out[k] = f(o[k], k, o);
     }
     return out;
   });
-  def(Array.prototype, "filter", function (fn, thisArg) {
+  def(_Array.prototype, "filter", function (fn, thisArg) {
     var o = toObj(this, "filter");
     var len = toLen(o.length);
-    requireFn(fn, "filter");
-    var out = [];
+    var f = callback(fn, thisArg, "filter");
+    var out = likeOf(o, 0);
+    var to = 0;
     for (var k = 0; k < len; k++) {
       if (k in o) {
         var v = o[k];
-        if (invoke3(fn, thisArg, v, k, o)) out.push(v);
+        if (f(v, k, o)) out[to++] = v;
       }
     }
     return out;
   });
-  def(Array.prototype, "some", function (fn, thisArg) {
+  def(_Array.prototype, "some", function (fn, thisArg) {
     var o = toObj(this, "some");
     var len = toLen(o.length);
-    requireFn(fn, "some");
+    var f = callback(fn, thisArg, "some");
     for (var k = 0; k < len; k++) {
-      if (k in o && invoke3(fn, thisArg, o[k], k, o)) return true;
+      if (k in o && f(o[k], k, o)) return true;
     }
     return false;
   });
-  def(Array.prototype, "every", function (fn, thisArg) {
+  def(_Array.prototype, "every", function (fn, thisArg) {
     var o = toObj(this, "every");
     var len = toLen(o.length);
-    requireFn(fn, "every");
+    var f = callback(fn, thisArg, "every");
     for (var k = 0; k < len; k++) {
-      if (k in o && !invoke3(fn, thisArg, o[k], k, o)) return false;
+      if (k in o && !f(o[k], k, o)) return false;
     }
     return true;
   });
-  def(Array.prototype, "find", function (fn, thisArg) {
+  // The four `find` built-ins read a hole as `undefined`, thus no `k in o`.
+  def(_Array.prototype, "find", function (fn, thisArg) {
     var o = toObj(this, "find");
     var len = toLen(o.length);
-    requireFn(fn, "find");
+    var f = callback(fn, thisArg, "find");
     for (var k = 0; k < len; k++) {
       var v = o[k];
-      if (invoke3(fn, thisArg, v, k, o)) return v;
+      if (f(v, k, o)) return v;
     }
     return undefined;
   });
-  def(Array.prototype, "findIndex", function (fn, thisArg) {
+  def(_Array.prototype, "findIndex", function (fn, thisArg) {
     var o = toObj(this, "findIndex");
     var len = toLen(o.length);
-    requireFn(fn, "findIndex");
+    var f = callback(fn, thisArg, "findIndex");
     for (var k = 0; k < len; k++) {
-      if (invoke3(fn, thisArg, o[k], k, o)) return k;
+      if (f(o[k], k, o)) return k;
     }
     return -1;
   });
-  def(Array.prototype, "findLast", function (fn, thisArg) {
+  def(_Array.prototype, "findLast", function (fn, thisArg) {
     var o = toObj(this, "findLast");
     var len = toLen(o.length);
-    requireFn(fn, "findLast");
+    var f = callback(fn, thisArg, "findLast");
     for (var k = len - 1; k >= 0; k--) {
       var v = o[k];
-      if (invoke3(fn, thisArg, v, k, o)) return v;
+      if (f(v, k, o)) return v;
     }
     return undefined;
   });
-  def(Array.prototype, "findLastIndex", function (fn, thisArg) {
+  def(_Array.prototype, "findLastIndex", function (fn, thisArg) {
     var o = toObj(this, "findLastIndex");
     var len = toLen(o.length);
-    requireFn(fn, "findLastIndex");
+    var f = callback(fn, thisArg, "findLastIndex");
     for (var k = len - 1; k >= 0; k--) {
-      if (invoke3(fn, thisArg, o[k], k, o)) return k;
+      if (f(o[k], k, o)) return k;
     }
     return -1;
   });
-  def(Array.prototype, "flatMap", function (fn, thisArg) {
+  def(_Array.prototype, "flatMap", function (fn, thisArg) {
     var o = toObj(this, "flatMap");
     var len = toLen(o.length);
-    requireFn(fn, "flatMap");
-    var out = [];
+    var f = callback(fn, thisArg, "flatMap");
+    var out = likeOf(o, 0);
+    var to = 0;
     for (var k = 0; k < len; k++) {
       if (k in o) {
-        var r = invoke3(fn, thisArg, o[k], k, o);
-        if (Array.isArray(r)) {
-          for (var j = 0; j < r.length; j++) out.push(r[j]);
+        var r = f(o[k], k, o);
+        if (_isArray(r)) {
+          var n = toLen(r.length);
+          for (var j = 0; j < n; j++) if (j in r) out[to++] = r[j];
         } else {
-          out.push(r);
+          out[to++] = r;
         }
       }
     }
     return out;
   });
-  def(Array.prototype, "reduce", function (fn) {
+  def(_Array.prototype, "reduce", function (fn) {
     var o = toObj(this, "reduce");
     var len = toLen(o.length);
-    requireFn(fn, "reduce");
+    var f = callback(fn, undefined, "reduce");
     var k = 0, acc;
     if (arguments.length >= 2) {
       acc = arguments[1];
     } else {
       while (k < len && !(k in o)) k++;
-      if (k >= len) throw new TypeError("Reduce of empty array with no initial value");
+      if (k >= len) throw new _TypeError("Reduce of empty array with no initial value");
       acc = o[k++];
     }
     for (; k < len; k++) {
-      if (k in o) acc = fn(acc, o[k], k, o);
+      if (k in o) acc = f(acc, o[k], k, o);
     }
     return acc;
   });
-  def(Array.prototype, "reduceRight", function (fn) {
+  def(_Array.prototype, "reduceRight", function (fn) {
     var o = toObj(this, "reduceRight");
     var len = toLen(o.length);
-    requireFn(fn, "reduceRight");
+    var f = callback(fn, undefined, "reduceRight");
     var k = len - 1, acc;
     if (arguments.length >= 2) {
       acc = arguments[1];
     } else {
       while (k >= 0 && !(k in o)) k--;
-      if (k < 0) throw new TypeError("Reduce of empty array with no initial value");
+      if (k < 0) throw new _TypeError("Reduce of empty array with no initial value");
       acc = o[k--];
     }
     for (; k >= 0; k--) {
-      if (k in o) acc = fn(acc, o[k], k, o);
+      if (k in o) acc = f(acc, o[k], k, o);
     }
     return acc;
   });
-  def(Array.prototype, "sort", function (cmp) {
-    var o = toObj(this, "sort");
-    var len = toLen(o.length);
-    return sortItems(o, len, cmp, false);
+  def(_Array.prototype, "sort", function (cmp) {
+    return sortItems(this, cmp, "sort");
   });
-  if (typeof Array.prototype.toSorted === "function") {
-    def(Array.prototype, "toSorted", function (cmp) {
-      var o = toObj(this, "toSorted");
+  def(_Array.prototype, "toSorted", function (cmp) {
+    return sortItems(this, cmp, "toSorted");
+  });
+  def(_Array, "from", function (items, mapFn, thisArg) {
+    if (mapFn === undefined) return _nativeFrom(this, items);
+    var f = callback(mapFn, thisArg, "Array.from");
+    var made = typeof this === "function";
+    var k = 0, out;
+    var iterator = items[_iterator];
+    if (iterator !== undefined && iterator !== null) {
+      out = made ? new this() : [];
+      for (var v of items) {
+        out[k] = f(v, k);
+        k++;
+      }
+    } else {
+      var o = _Object(items);
       var len = toLen(o.length);
-      return sortItems(o, len, cmp, true);
-    });
-  }
-  if (typeof _origFrom === "function") {
-    def(Array, "from", function (items, mapFn, thisArg) {
-      if (mapFn !== undefined) requireFn(mapFn, "Array.from");
-      var arr = _origFrom(items);
-      if (mapFn === undefined) return arr;
-      return arr.map(mapFn, thisArg);
-    });
-  }
+      out = made ? new this(len) : new _Array(len);
+      for (; k < len; k++) out[k] = f(o[k], k);
+    }
+    out.length = k;
+    return out;
+  });
 })();
 "#;
+
+#[cfg(test)]
+#[path = "js_callbacks_tests.rs"]
+mod tests;
