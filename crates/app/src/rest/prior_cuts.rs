@@ -73,7 +73,7 @@ fn face_reads(params: &OpParams) -> bool {
 
 /// The note of a Face staged from the floor that the cuts ahead cleared
 /// (#8152): a post that lets the control blend the path refuses it.
-pub const FACE_FLOOR_NOTE: &str = "Stock at start: staged from the floor that earlier operations cut; the raw stock at the edge of the tool stands beside it";
+pub const FACE_FLOOR_NOTE: &str = "Stock at start: staged from the floor that earlier operations cut; stock left beside it may meet the tool's flank within 0.06 mm of its edge";
 
 /// Whether the operation `name` is machined in a 3+2 frame: a Face reads
 /// its cuts in the setup's own frame only.

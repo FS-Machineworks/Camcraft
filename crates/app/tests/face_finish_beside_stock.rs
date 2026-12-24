@@ -16,10 +16,10 @@
 //! motion::machining2d (face_stage).
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, ReshapeTool, SetPostOptions, SetStock};
-use camcraft_app::geometry::Point3;
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, ReshapeTool, SetPostOptions, SetStock, SetWcsOrigin};
+use camcraft_app::geometry::{quat_from_euler, Point3};
 use camcraft_app::model;
-use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef};
+use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef, Tilt};
 use camcraft_app::posting;
 use camcraft_app::schema::{Location, PostOptions};
 use camcraft_app::stock::StockShape;
@@ -75,13 +75,21 @@ fn faces(size: (f64, f64), models: &[Block], rough: (SrcRef, OpParams), fin: (Sr
 }
 
 /// [`faces`] in `world`.
-fn faces_in(world: &World, size: (f64, f64), models: &[Block], (rough_src, rough): (SrcRef, OpParams), (finish_src, fin): (SrcRef, OpParams)) -> Result<Vec<f64>, String> {
+fn faces_in(world: &World, size: (f64, f64), models: &[Block], rough: (SrcRef, OpParams), fin: (SrcRef, OpParams)) -> Result<Vec<f64>, String> {
+    faces_after(world, size, models, None, rough, fin)
+}
+
+/// [`faces_in`], under the work offset `wcs` when given.
+fn faces_after(world: &World, size: (f64, f64), models: &[Block], wcs: Option<Location>, (rough_src, rough): (SrcRef, OpParams), (finish_src, fin): (SrcRef, OpParams)) -> Result<Vec<f64>, String> {
     let mut h = History::default();
     for &(name, (x, y), (hx, hy), top) in models {
         let m = camcraft_app::geometry::cube(Point3::new(x - hx, y - hy, 0.0), Point3::new(x + hx, y + hy, top));
         h.execute(world, ImportModel::from_mesh(name, m));
     }
     h.execute(world, SetStock::new(world, StockShape::Box { dx: size.0, dy: size.1, dz: STOCK_TOP }, Location::default()).expect("stock"));
+    if let Some(at) = wcs {
+        h.execute(world, SetWcsOrigin::new(world, at).expect("work offset"));
+    }
     let mill = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog tool");
     h.execute(world, AddTool::new(world, "Mill", mill.clone()).expect("tool"));
     // The same tool under its own name for the rough: an edit of it is an
@@ -216,3 +224,75 @@ fn a_finish_face_whose_flank_alone_meets_raw_stock_stages_from_the_raw_top() {
     assert!(zs.windows(2).all(|w| w[0] - w[1] <= step + 1e-6), "no level is deeper than the stepdown: {zs:?}");
 }
 
+
+/// The rough and the finish of the issue's row (see
+/// [`a_finish_face_on_the_floor_of_the_rough_beside_its_raw_wall_is_one_level`])
+/// with `rough` in place of the rough's parameters.
+fn issue_row(world: &World, wcs: Option<Location>, rough: OpParams) -> Result<Vec<f64>, String> {
+    let models = [("part", (0.0, 0.0), (45.0, 25.0), MODEL_TOP)];
+    let fin = face(Some(MODEL_TOP + LEAVE), MODEL_TOP, 0.0, 0.2);
+    faces_after(world, (101.6, 63.5), &models, wcs, (SrcRef::Entity("part".into()), rough), (SrcRef::Entity("part".into()), fin))
+}
+
+/// A Face under a turned work offset plans in its turned frame, while the
+/// cuts ahead are stated in the setup's: the floor is not read there, and
+/// the issue's row stays refused as on `main`. Turned half a turn about the
+/// part's centre, the rows of both frames coincide, so a read of the floor
+/// in the wrong frame would prove it.
+#[test]
+fn a_finish_face_under_a_turned_work_offset_does_not_read_the_floor() {
+    let turned = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: quat_from_euler(0.0, 0.0, 180f64.to_radians()) };
+    let out = issue_row(&new_world(), Some(turned), face(Some(STOCK_TOP), MODEL_TOP, LEAVE, 1.3));
+    let msg = out.expect_err("no floor is read under a turned work offset: it must refuse");
+    assert!(msg.contains("exceeds the first stepdown"), "{msg}");
+}
+
+/// The rough of the issue's row in a 3+2 frame: the upright one, stated as
+/// a tilt.
+fn tilted_rough() -> OpParams {
+    let mut p = face(Some(STOCK_TOP), MODEL_TOP, LEAVE, 1.3);
+    if let OpParams::Face { tilt, .. } = &mut p {
+        *tilt = Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 0.0, origin: [0.0; 3] });
+    }
+    p
+}
+
+/// A rough in a 3+2 frame states its moves in its own frame: a Face does
+/// not read its cuts, so the issue's row stays refused as on `main`.
+#[test]
+fn a_finish_face_after_a_rough_in_a_3_2_frame_does_not_read_its_cuts() {
+    let out = issue_row(&new_world(), None, tilted_rough());
+    let msg = out.expect_err("no cut of a 3+2 rough is read: it must refuse");
+    assert!(msg.contains("exceeds the first stepdown"), "{msg}");
+}
+
+/// Nor does the stamp of such a Face digest a 3+2 rough's tool: a flute
+/// edit of it (the same path) leaves the finish as it was.
+#[test]
+fn a_finish_face_after_a_rough_in_a_3_2_frame_does_not_digest_its_tool() {
+    let world = new_world();
+    let models = [("part", (0.0, 0.0), (45.0, 25.0), MODEL_TOP), ("wide", (0.0, 0.0), (47.0, 29.0), MODEL_TOP)];
+    let fin = face(Some(MODEL_TOP + LEAVE), MODEL_TOP, 0.0, 0.2);
+    one_level_at_cut_z(&faces_in(&world, (101.6, 63.5), &models, (SrcRef::Entity("wide".into()), tilted_rough()), (SrcRef::Entity("part".into()), fin)));
+    let op = |n: &str| model::find_by_name(&world, n).expect("op");
+    let mill = model::tool_of(&world, &model::find_by_name(&world, "Rough mill").expect("tool")).expect("mill");
+    History::default().execute(&world, ReshapeTool::new(&world, "Rough mill", Tool { flute_len: mill.flute_len + 5.0, ..mill }, None).expect("reshape"));
+    History::default().execute(&world, GenerateOperation::new(&world, "Rough").expect("generate rough"));
+    assert_eq!(operation::status_of(&world, &op("Rough")), OpStatus::Ok, "the rough generates again");
+    assert_eq!(operation::status_of(&world, &op("Finish")), OpStatus::Ok, "the 3+2 rough's flute is not read");
+}
+
+/// The floor read never compares the wall beside the floor with the
+/// finish's flute: a finish whose flute (1 mm) is shorter than the raw wall
+/// beside it (1.397 mm) generates, and verify's shank law refuses it at post.
+#[test]
+fn a_finish_on_the_floor_whose_flute_is_shorter_than_the_wall_beside_it_does_not_post() {
+    let world = new_world();
+    one_level_at_cut_z(&issue_row(&world, None, face(Some(STOCK_TOP), MODEL_TOP, LEAVE, 1.3)));
+    let mill = model::tool_of(&world, &model::find_by_name(&world, "Mill").expect("tool")).expect("mill");
+    History::default().execute(&world, ReshapeTool::new(&world, "Mill", Tool { flute_len: 1.0, ..mill }, None).expect("reshape"));
+    History::default().execute(&world, GenerateOperation::new(&world, "Finish").expect("generate finish"));
+    assert_eq!(operation::status_of(&world, &model::find_by_name(&world, "Finish").expect("op")), OpStatus::Ok, "it generates");
+    let msg = posting::post_setup_unwritten(&world).map(|_| ()).map_err(|e| format!("{e:?}")).expect_err("the shank meets the wall: it must not post");
+    assert!(msg.contains("Finish: shank/holder") && msg.contains("collides with the uncut stock"), "{msg}");
+}

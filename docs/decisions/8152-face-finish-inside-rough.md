@@ -23,6 +23,13 @@
    stepdown bounds. 0.06 mm is the least round value over
    `SURE + 2 (chord + outline) = 0.05 mm`, so that a finish on the very rows
    of its rough is proved.
+   **This is a law change against #7511 (Rotary Flow's stepdown).** That read
+   accepts no contact at all: each cut is read `SURE` small and nothing may
+   reach into it. This read accepts side contact by the finish's flank within
+   the 0.06 mm ring. The stock it meets there may stand up to the full wall
+   height (the probe met walls at full height within a few um of the tool's
+   edge), and it need not be raw stock: it is whatever stock stands beside
+   the floor. The end of the tool still bites no more than the stepdown.
 4. A rapid down of the finish gets no ring: it must stop over every column
    that the grid reads under its whole disc (`Floors::proved`).
 5. The cuts are those that Rotary Flow's stepdown reads (`rest::prior_cuts`,
@@ -31,11 +38,20 @@
    program blends the path), less any operation in a 3+2 frame. The read is
    for an upright Face with a stepdown and a Top Z, with no WCS yaw.
 6. A Face staged from the floor carries the note `Stock at start: staged from
-   the floor that earlier operations cut; ...`. A post whose script or
+   the floor that earlier operations cut; stock left beside it may meet the
+   tool's flank within 0.06 mm of its edge`. A post whose script or
    options let the control blend the path (`posted_exact::posted`) refuses a
    program that holds such a Face, as it refuses a Rotary Flow stepdown that
    read cuts.
-7. Stamp (#3704): a Face that can read the floor (stepdown, Top Z, upright)
+7. The floor read never compares the wall beside the floor with the finish's
+   flute or shank. A finish whose flute is shorter than that wall is no longer
+   refused at generate (on `main` the grid read refuses it there):
+   it generates, and the post refuses it, because verify's shank and holder
+   laws find the shank in the uncut stock ("shank/holder at move N collides
+   with the uncut stock"). So the refusal of such a finish moves from
+   generate to post, with a less direct message; no G-code is written either
+   way.
+8. Stamp (#3704): a Face that can read the floor (stepdown, Top Z, upright)
    with cuts ahead that can be read digests those cuts' tool numbers (corner,
    flute length) and poses under the scoped salt `face-floor-prior-cuts-8152`
    (`rest::prior_cuts::stepdown_digest`). Such a cache reads Stale once. The
@@ -62,6 +78,16 @@ the tool within 0.061 mm of its edge (worst: 0.000 mm over), no rapid with
 material over its tip under its whole disc (rim included), no cut under the
 part top. Material in the ring of item 3 was met in most of them (deepest
 sample 0.059 mm in from the edge): that is the side cut that item 3 accepts.
+
+Known limit (errs to refusal): the retry proves only some of the cases where
+the rough and the finish run on the same rows. Deeper roughs (an
+independent probe: 8 of 10 proved at a 1.397 mm wall, 0 of 6 at 3.0 mm), and
+finish tools more than about 0.005 mm larger than the rough's, stay refused.
+The cause at depth: the finish's rapid down stops 2 mm over its Top Z. Over
+a deeper rough that is under the raw top beside the floor, and a rapid gets
+no ring (item 4), so the grid's padded read of the raw wall under its whole
+disc refuses it. Giving rapids the ring would relax item 4, and lifting the
+stop over the raw top would change the Face's links; neither is done here.
 
 **Dropped.**
 - Shrinking the grid read by its padding (as PR #8162 recorded): it reads less

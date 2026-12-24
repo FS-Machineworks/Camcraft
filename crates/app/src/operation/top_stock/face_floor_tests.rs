@@ -50,6 +50,25 @@ fn a_finish_past_the_rough_by_more_than_the_flank_ring_is_not_proved() {
     assert_eq!(proved(&floors, vec![feed((-50.0, 20.1), (50.0, 20.1), 24.003)]), None);
 }
 
+/// The cuts ahead are read [`SURE`] small (the post's arc fit and rounding):
+/// a top row 0.025 mm out is inside the flank ring of a cut read at its true
+/// flat, but not of the cut as it is read, so it is not proved.
+#[test]
+fn a_finish_past_the_rough_by_the_post_tolerance_is_not_proved() {
+    let floors = Floors::of(&[cut(rows(FLOOR, 0.0))], RAW).expect("the rough is read");
+    assert_eq!(proved(&floors, vec![feed((-50.0, 20.025), (50.0, 20.025), 24.003)]), None);
+}
+
+/// A ramp ahead clears its disc only down to its upper end: the floor under
+/// a finish on the ramp's run is that end, not its lower one.
+#[test]
+fn a_ramp_ahead_clears_down_to_its_upper_end_only() {
+    let mut moves = rows(24.8, 0.0);
+    moves.push(Move::new(MoveKind::Feed, Point3::new(-30.0, 0.0, 24.2), Point3::new(30.0, 0.0, 24.6), Some(300.0)));
+    let floors = Floors::of(&[cut(moves)], RAW).expect("the rough is read");
+    assert_eq!(proved(&floors, vec![feed((-30.0, 0.0), (30.0, 0.0), 24.0)]), Some(24.6));
+}
+
 #[test]
 fn a_rapid_down_that_stops_in_the_grid_stock_is_not_proved() {
     let floors = Floors::of(&[cut(rows(FLOOR, 0.0))], RAW).expect("the rough is read");
