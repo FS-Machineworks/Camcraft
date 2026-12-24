@@ -289,8 +289,11 @@ fn a_typed_program_z_is_the_posted_z_with_a_moved_work_zero_and_a_turned_setup()
         let zs = posted_z(&posted.program);
         let low = zs.iter().copied().fold(f64::INFINITY, f64::min);
         if claimed {
-            assert!((low - (17.0 - zero)).abs() < 1e-9, "{case}: the program cuts to the typed Z: {zs:?}");
-            assert!(zs.iter().any(|z| (z - (47.0 - zero)).abs() < 1e-9), "{case}: and travels at the typed Clearance: {zs:?}");
+            // The home word at the end of the program (Z 0) is no cut.
+            let (cut, clear) = (17.0 - zero, 47.0 - zero);
+            assert!(zs.iter().any(|z| (z - cut).abs() < 1e-9), "{case}: the program cuts to the typed Z: {zs:?}");
+            assert!(zs.iter().all(|z| *z > cut - 1e-9 || z.abs() < 1e-9), "{case}: and goes no deeper: {zs:?}");
+            assert!(zs.iter().any(|z| (z - clear).abs() < 1e-9), "{case}: and travels at the typed Clearance: {zs:?}");
         } else {
             assert_eq!(shift, 0.0, "{case}: no program Z is claimed, so the field types world Z");
         }
