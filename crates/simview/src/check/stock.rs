@@ -19,6 +19,7 @@ use camcraft_sim::stock_sim::{auto_cell, SimOp, Stock, FIELD_BAND};
 
 use super::args::ToolSpec;
 use super::frames::{shifted, span};
+use super::job::{round_stock, Shapes};
 use super::posed::{ring_disc, Column};
 use super::program::Program;
 use super::report::{Frame, Position, Report};
@@ -80,11 +81,11 @@ fn bands(t: &ToolSpec) -> Option<Vec<(&'static str, f64, f64)>> {
 }
 
 /// Cut the pending moves into the stock, and empty the list.
-fn cut(stock: &mut Stock, pending: &mut Vec<Move>, r: f64, ball: bool) -> Result<(), String> {
+fn cut(stock: &mut Stock, pending: &mut Vec<Move>, r: f64, ball: bool, corner: Option<f64>) -> Result<(), String> {
     if pending.is_empty() {
         return Ok(());
     }
-    let op = SimOp { moves: pending, radius: r, ball, cone: None, corner: None };
+    let op = SimOp { moves: pending, radius: r, ball, cone: None, corner };
     stock.simulate(&[op]).map_err(|e| e.to_string())?;
     pending.clear();
     Ok(())
@@ -95,8 +96,9 @@ fn cut(stock: &mut Stock, pending: &mut Vec<Move>, r: f64, ball: bool) -> Result
 #[derive(Clone, Copy)]
 enum ProbeMode {
     Rapid,
-    /// A feed, plunge or arc watched for a stopped spindle (#7966), with the tool's ball end.
-    WatchedFeed { ball: bool },
+    /// A feed, plunge or arc watched for a stopped spindle (#7966), with the radius of the
+    /// flat bottom of the tool (0 for a ball end).
+    WatchedFeed { core: f64 },
     Other,
 }
 
@@ -152,11 +154,11 @@ impl Probe {
                         break;
                     }
                 }
-            } else if let ProbeMode::WatchedFeed { ball } = mode {
+            } else if let ProbeMode::WatchedFeed { core } = mode {
                 // Not the rapid's tolerance (one cell in from the rim, one cell deep): a thin
                 // cut is a cut. The watched read has its own budget of the same size.
                 let mut watch_reads = MAX_DISC_READS;
-                hit.cut = super::stopped::judge(st, pts, r, ball, flute_top, z, column.as_ref(), &mut watch_reads)?;
+                hit.cut = super::stopped::judge(st, pts, r, core, flute_top, z, column.as_ref(), &mut watch_reads)?;
             }
             if let Some(stack) = stack {
                 'points: for &p in pts {
@@ -176,8 +178,12 @@ impl Probe {
     }
 }
 
-/// Judge and cut each section in order. `tools` is the T map.
-pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolSpec>, cell: Option<f64>, report: &mut Report) {
+/// Judge and cut each section in order. `tools` is the T map; `shapes` is what a sim job
+/// states beyond it (#2588): a round stock, bull corners and holder segments.
+pub fn check(
+    program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolSpec>, cell: Option<f64>, shapes: &Shapes,
+    report: &mut Report,
+) {
     let [x0, y0, z0, x1, y1, z1] = stock_box;
     let r_min = tools.values().map(|t| 0.5 * t.diameter).fold(f64::INFINITY, f64::min);
     let cell = cell.unwrap_or_else(|| auto_cell(r_min, x1 - x0, y1 - y0));
@@ -188,7 +194,12 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
         report.not_judged(CHECK, why);
         return spindle_gap(report, why);
     }
-    let mut stock = match Stock::field_box(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1), cell, FIELD_BAND) {
+    let built = if shapes.round {
+        round_stock(stock_box, cell)
+    } else {
+        Stock::field_box(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1), cell, FIELD_BAND)
+    };
+    let mut stock = match built {
         Ok(s) => s,
         Err(e) => {
             let why = format!("the stock box does not build: {e}");
@@ -249,7 +260,15 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
         let watch = s.spindle_dir == SpindleDir::Off && !tool.probe;
         let t_no = s.tool.unwrap_or_default();
         let r = 0.5 * tool.diameter;
-        let stack = bands(&tool);
+        let corner = shapes.corner.get(&t_no).copied();
+        // The segments of a job's holder stand in place of the one holder band.
+        let stack = bands(&tool).map(|mut stack| {
+            if let Some(segments) = shapes.holder.get(&t_no) {
+                stack.retain(|b| b.0 != "holder");
+                stack.extend(segments.iter().map(|b| ("holder", b.r, b.above)));
+            }
+            stack
+        });
         if stack.is_none() && !holder_unstated.contains(&t_no) {
             holder_unstated.push(t_no);
         }
@@ -275,7 +294,7 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
             };
             let mode = match (mv.kind == MoveKind::Rapid, watch) {
                 (true, _) => ProbeMode::Rapid,
-                (false, true) => ProbeMode::WatchedFeed { ball: tool.ball },
+                (false, true) => ProbeMode::WatchedFeed { core: if tool.ball { 0.0 } else { r - corner.unwrap_or(0.0) } },
                 (false, false) => ProbeMode::Other,
             };
             let probe = |st: &Stock| Probe::run(st, &pts, mode, r, stack.as_deref(), [z0, z1], column);
@@ -284,7 +303,7 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
             // before the pending moves is clean after them. A suspected
             // hit is read again on the exact stock.
             if hit.any() && !pending.is_empty() {
-                if let Err(e) = cut(&mut stock, &mut pending, r, tool.ball) {
+                if let Err(e) = cut(&mut stock, &mut pending, r, tool.ball, corner) {
                     let why = format!("line {line}: the stock engine refuses a move: {e}; later moves are not judged");
                     report.not_judged(CHECK, &why);
                     return spindle_gap(report, &why);
@@ -349,7 +368,7 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
             pending.push(mv);
             judged += 1;
         }
-        if let Err(e) = cut(&mut stock, &mut pending, r, tool.ball) {
+        if let Err(e) = cut(&mut stock, &mut pending, r, tool.ball, corner) {
             let why = format!("lines {first}-{last}: the stock engine refuses a move: {e}; later moves are not judged");
             report.not_judged(CHECK, &why);
             return spindle_gap(report, &why);
@@ -370,7 +389,8 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
         report.pass(SPINDLE, "no feed, arc or cycle cuts stock with the spindle stopped");
     }
     for t in &holder_unstated {
-        report.not_judged(HOLDER, &format!("T{t}: the T map states no flute length and holder (flute=, holder=)"));
+        let why = shapes.unstated.get(t).map_or("the T map states no flute length and holder (flute=, holder=)", String::as_str);
+        report.not_judged(HOLDER, &format!("T{t}: {why}"));
     }
     if holder_found == 0 && judged > 0 && holder_unstated.is_empty() && holder_part.is_none() {
         report.pass(HOLDER, "no shank or holder band meets material");

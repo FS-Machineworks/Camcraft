@@ -13,8 +13,9 @@ use camcraft_app::commands::{
     AlignPartToSetup, CreatePatternFolder, CreateSetup, GenerateOperation, History, ImportModel, SetPartInSpindle, SetSetupMachine,
     SetSetupPost, SetSetupTrunnion, SetSetupWorkOffset, SetStock, SetToolCutter, SetWcsFlip,
     SetWcsOrigin,
+    TagFixture,
 };
-use camcraft_app::geometry::{Point3, cylinder};
+use camcraft_app::geometry::{Mesh, Point3, cube, cylinder};
 use camcraft_app::links::{Approach, Compensation, Links};
 use camcraft_app::machining2d::Lead;
 use camcraft_app::milling_cutter::{DiameterBasis, IndexableFacts};
@@ -258,4 +259,27 @@ fn a_turning_operation_on_a_mill_setup_is_refused() {
     h.execute(&world, SetSetupMachine::new(&world, "Setup1", None).expect("unmount"));
     generate(&world, &mut h, "Faced");
     refuses("turning", "Faced: not a mill operation", None, &world);
+}
+
+/// A tagged fixture with no facets has no box that a check could judge.
+#[test]
+fn a_fixture_with_unreadable_geometry_is_refused() {
+    refused("ghost", "fixture 'ghost' has no readable geometry", None, |w, h| {
+        h.execute(w, ImportModel::from_mesh("ghost", Mesh::from_facets(Vec::new())));
+        h.execute(w, TagFixture::new(w, "ghost", Some("Setup1")).expect("fixture"));
+        regenerate(w, h);
+    });
+}
+
+#[test]
+fn a_coordinate_that_is_not_a_finite_length_is_refused() {
+    for (tag, bad) in [("nan", f64::NAN), ("huge", 1.0e9)] {
+        refused(tag, "fixture 'bad' has a coordinate that is not a finite length", None, |w, h| {
+            let mut tris = cube(Point3::new(70.0, 0.0, 0.0), Point3::new(80.0, 5.0, 5.0)).facets.to_vec();
+            tris[0].a.z = bad;
+            h.execute(w, ImportModel::from_mesh("bad", Mesh::from_facets(tris)));
+            h.execute(w, TagFixture::new(w, "bad", Some("Setup1")).expect("fixture"));
+            regenerate(w, h);
+        });
+    }
 }
