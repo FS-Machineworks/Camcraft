@@ -30,9 +30,15 @@ fn each_tool_stands_under_the_machines_that_use_it() {
     // The same tool on both machines stands under both.
     let e = model::find_by_name(&world, "Face2").expect("Face2");
     let op = model::operation_of(&world, &e).expect("an operation");
-    h.execute(&world, CreateOperation::new(&world, "Face3", "EM-0600-4FL", op.src, op.params).expect("Face3"));
+    h.execute(&world, CreateOperation::new(&world, "Face3", "EM-0600-4FL", op.src.clone(), op.params.clone()).expect("Face3"));
     h.execute(&world, SetOperationSetup::new(&world, "Face3", Some("Setup1")).expect("into Setup1"));
     let both = of(&world);
     assert!(both.iter().all(|c| c.tools.iter().any(|t| t == "EM-0600-4FL")), "{both:?}");
     assert_eq!(unused(&world), ["EM-1000-4FL"]);
+
+    // A second operation with the same tool on the same machine adds no second entry.
+    h.execute(&world, CreateOperation::new(&world, "Face4", "EM-0600-4FL", op.src.clone(), op.params.clone()).expect("Face4"));
+    h.execute(&world, SetOperationSetup::new(&world, "Face4", Some("Setup1")).expect("into Setup1"));
+    let again = of(&world);
+    assert_eq!(again[0].tools, ["EM-0400-2FL", "EM-0600-4FL"], "{again:?}");
 }
