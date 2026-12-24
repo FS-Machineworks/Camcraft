@@ -2,34 +2,92 @@
 //! request (#5179): the chat turn's reach, and the program the person trusted.
 //! Provenance: our own design, specced from issue #5179; SHA-256 per FIPS 180-4 (`camcraft_kernel`).
 
-use std::io::{Read, Write};
+use std::fs::File;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::prefs::ExternalMcpServer;
 
 /// How much of a program file is read at a time for its digest.
 const READ_CHUNK: usize = 1 << 16;
-static COPY_SEQ: AtomicU64 = AtomicU64::new(0);
 
-/// A private copy of the verified external MCP executable (#8343).
-/// Kept alive while the child runs and removed when dropped (after the
-/// child process has exited).
+/// Identity snapshot of the opened, verified executable file (#8343).
+#[cfg(unix)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FileIdentity {
+    dev: u64,
+    ino: u64,
+    len: u64,
+    ctime: i64,
+    ctime_nsec: i64,
+}
+
+#[cfg(unix)]
+impl FileIdentity {
+    fn of(meta: &std::fs::Metadata) -> Self {
+        use std::os::unix::fs::MetadataExt;
+        Self { dev: meta.dev(), ino: meta.ino(), len: meta.len(), ctime: meta.ctime(), ctime_nsec: meta.ctime_nsec() }
+    }
+}
+
+#[cfg(windows)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FileIdentity {
+    len: u64,
+    creation_time: u64,
+    last_write_time: u64,
+}
+
+#[cfg(windows)]
+impl FileIdentity {
+    fn of(meta: &std::fs::Metadata) -> Self {
+        use std::os::windows::fs::MetadataExt;
+        Self { len: meta.file_size(), creation_time: meta.creation_time(), last_write_time: meta.last_write_time() }
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FileIdentity {
+    len: u64,
+}
+
+#[cfg(not(any(unix, windows)))]
+impl FileIdentity {
+    fn of(meta: &std::fs::Metadata) -> Self {
+        Self { len: meta.len() }
+    }
+}
+
+/// The verified external MCP executable held at its original path (#8343).
+/// Starting the original path preserves sibling assets (posts, DLLs, launcher
+/// helpers). On Windows the open handle denies write and delete sharing while
+/// held; on Unix `verify_unchanged` compares `(dev, ino, size, ctime)` after
+/// spawn and before the first request.
 pub(super) struct VerifiedProgram {
+    server_id: String,
     path: PathBuf,
-    dir: PathBuf,
+    _file: File,
+    identity: FileIdentity,
 }
 
 impl VerifiedProgram {
     pub(super) fn path(&self) -> &Path {
         &self.path
     }
-}
 
-impl Drop for VerifiedProgram {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
-        let _ = std::fs::remove_dir(&self.dir);
+    /// Confirm that `self.path` still resolves to the same file identity that
+    /// was hashed before spawning (#8343).
+    pub(super) fn verify_unchanged(&self) -> Result<(), String> {
+        let now = std::fs::metadata(&self.path)
+            .map_err(|e| format!("the program of '{}' could not be re-checked: {e}", self.server_id))?;
+        if FileIdentity::of(&now) != self.identity {
+            return Err(format!(
+                "the program of '{}' changed after its hash was checked; the server was stopped",
+                self.server_id
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -61,21 +119,22 @@ pub(super) fn admit_turn(allow_cloud_data: bool, reach: &Reach) -> Result<(), St
     Ok(())
 }
 
-/// Verify `server`'s program against `trustedHash` and write those exact
-/// verified bytes to a private file so the executed binary cannot be
-/// swapped after hashing (#8343). The answer never holds the command.
+/// Verify `server`'s program against `trustedHash` and keep the opened file
+/// handle so it can be launched at its original path (preserving sibling
+/// assets like posts and DLLs) while checking identity (#8343).
+/// The answer never holds the command.
 pub(super) fn resolve_trusted(server: &ExternalMcpServer) -> Result<VerifiedProgram, String> {
     let id = &server.id;
     let Some(trusted) = server.trusted_hash.as_deref() else {
         return Err(format!("the external MCP server '{id}' has no trusted hash: its program was never trusted"));
     };
     let program = resolve(&server.command).map_err(|why| format!("the external MCP server '{id}': {why}"))?;
-    let (bytes, hash) = read_and_hash(&program).map_err(|why| format!("the program of '{id}' is not readable: {why}"))?;
+    let (file, identity, hash) =
+        open_and_hash(&program).map_err(|why| format!("the program of '{id}' is not readable: {why}"))?;
     if hash != trusted {
         return Err(format!("the program of '{id}' is not the one that was trusted: its SHA-256 differs"));
     }
-    write_private_copy(&program, &bytes)
-        .map_err(|why| format!("cannot stage verified program for '{id}': {why}"))
+    Ok(VerifiedProgram { server_id: id.clone(), path: program, _file: file, identity })
 }
 
 /// A full path as it is; a bare name on `PATH`. A relative path with a
@@ -107,92 +166,77 @@ fn names(command: &str) -> Vec<String> {
     out
 }
 
-/// Read a file once, returning its bytes and lower-case SHA-256 hex.
-fn read_and_hash(path: &Path) -> Result<(Vec<u8>, String), String> {
-    let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+/// Open a file (on Windows without write/delete sharing so it cannot be
+/// replaced while held), snapshot its identity, and return its lower-case SHA-256 hex.
+fn open_and_hash(path: &Path) -> Result<(File, FileIdentity, String), String> {
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_SHARE_READ (1): allow execution/reading, deny write and delete.
+        opts.share_mode(1);
+    }
+    let mut file = opts.open(path).map_err(|e| e.to_string())?;
+    let identity = FileIdentity::of(&file.metadata().map_err(|e| e.to_string())?);
     let mut hash = camcraft_geometry::solidcraft::Sha256::new();
-    let mut bytes = Vec::new();
     let mut buf = vec![0u8; READ_CHUNK];
     loop {
         let n = file.read(&mut buf).map_err(|e| e.to_string())?;
         match buf.get(..n) {
             Some([]) | None => break,
-            Some(got) => {
-                hash.update(got);
-                bytes.extend_from_slice(got);
-            }
+            Some(got) => hash.update(got),
         }
     }
-    Ok((bytes, hash.finish_hex()))
-}
-
-/// Write `bytes` to a fresh private temp directory (0700 on Unix), keeping
-/// the source extension so Windows can run `.exe`/`.cmd`/`.bat`.
-fn write_private_copy(source: &Path, bytes: &[u8]) -> Result<VerifiedProgram, String> {
-    let seq = COPY_SEQ.fetch_add(1, Ordering::Relaxed);
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let dir = std::env::temp_dir().join(format!("camcraft-mcp-{}-{nanos}-{seq}", std::process::id()));
-    std::fs::create_dir(&dir).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).map_err(|e| {
-            let _ = std::fs::remove_dir(&dir);
-            e.to_string()
-        })?;
-    }
-    let ext = source.extension().and_then(|e| e.to_str()).filter(|e| !e.is_empty());
-    let name = match ext {
-        Some(e) => format!("server.{e}"),
-        None => "server".to_owned(),
-    };
-    let path = dir.join(name);
-    let mut opts = std::fs::OpenOptions::new();
-    opts.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o700);
-    }
-    let res = opts.open(&path).and_then(|mut f| f.write_all(bytes));
-    if let Err(e) = res {
-        let _ = std::fs::remove_file(&path);
-        let _ = std::fs::remove_dir(&dir);
-        return Err(e.to_string());
-    }
-    Ok(VerifiedProgram { path, dir })
+    Ok((file, identity, hash.finish_hex()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn hash_hex(bytes: &[u8]) -> String {
+        let mut h = camcraft_geometry::solidcraft::Sha256::new();
+        h.update(bytes);
+        h.finish_hex()
+    }
+
     #[test]
-    fn resolve_trusted_copies_verified_bytes_and_removes_on_drop() {
+    fn resolve_trusted_keeps_original_path_and_verifies_identity() {
         let dir = std::env::temp_dir().join(format!("camcraft-8343-trust-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("dir");
         let exe = dir.join("tool.bin");
         let original = b"verified-payload";
         std::fs::write(&exe, original).expect("write");
-        let mut h = camcraft_geometry::solidcraft::Sha256::new();
-        h.update(original);
         let server = ExternalMcpServer {
             id: "s".into(),
             command: exe.display().to_string(),
-            trusted_hash: Some(h.finish_hex()),
+            trusted_hash: Some(hash_hex(original)),
             ..Default::default()
         };
-        let staged = resolve_trusted(&server).expect("trusted");
-        // Replacing the original path after verification cannot affect the staged copy.
-        std::fs::write(&exe, b"tampered-payload").expect("overwrite");
-        assert_eq!(std::fs::read(staged.path()).expect("read copy"), original);
-        assert_ne!(staged.path(), exe.as_path());
-        let copy_path = staged.path().to_path_buf();
-        drop(staged);
-        assert!(!copy_path.exists(), "staged copy must be removed on drop");
+        let verified = resolve_trusted(&server).expect("trusted");
+        assert_eq!(verified.path(), exe.as_path(), "must run from original path so sibling files stay visible");
+        assert!(verified.verify_unchanged().is_ok());
+
+        #[cfg(unix)]
+        {
+            let replacement = dir.join("tool.new");
+            std::fs::write(&replacement, b"tampered-payload").expect("write new");
+            std::fs::rename(&replacement, &exe).expect("replace");
+            assert!(verified.verify_unchanged().is_err(), "replaced file must fail identity check");
+        }
+
+        #[cfg(windows)]
+        {
+            let write_attempt = std::fs::OpenOptions::new().write(true).open(&exe);
+            assert!(write_attempt.is_err(), "write sharing must be denied while held on Windows");
+            let remove_attempt = std::fs::remove_file(&exe);
+            assert!(remove_attempt.is_err(), "delete sharing must be denied while held on Windows");
+        }
+
+        drop(verified);
+        std::fs::write(&exe, b"after-drop").expect("file can be replaced after guard drops");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

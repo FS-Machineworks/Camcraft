@@ -81,7 +81,7 @@ pub struct Listing {
 pub struct ExternalClient {
     server_id: String,
     process: Option<ServerProcess>,
-    /// Verified executable copy (#8343); dropped after `process` ends.
+    /// Open handle guard on the verified executable (#8343); dropped after `process` ends.
     _program: Option<external_trust::VerifiedProgram>,
     /// Why `process` is gone.
     ended: String,
@@ -114,6 +114,11 @@ impl ExternalClient {
         )))?;
         let process = ServerProcess::spawn(program, &server.args, &server.pass_env, limits.max_line, limits.shutdown)
             .map_err(ClientError::Closed)?;
+        // Confirm the path still resolves to the hashed file before sending any request (#8343).
+        if let Err(why) = staged.verify_unchanged() {
+            drop(process);
+            return Err(ClientError::Refused(why));
+        }
         let mut client = Self {
             server_id: server.id.clone(),
             process: Some(process),
@@ -305,7 +310,7 @@ impl ExternalClient {
         sent.map_err(|why| self.close(why))
     }
 
-    /// End the session: the child is stopped here and its temp copy removed.
+    /// End the session: the child is stopped here and its program handle released.
     fn close(&mut self, why: String) -> ClientError {
         self.process = None;
         self._program = None;

@@ -2,7 +2,8 @@
 //! Provenance: our own std::net tests of `serve_client`. Clean-room.
 
 use super::*;
-use std::io::{BufRead, BufReader};
+use crate::clock::Instant;
+use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 
 /// On Windows a child process can inherit the accepted socket, and
@@ -22,8 +23,15 @@ fn an_idle_session_ends_the_connection_while_another_handle_is_open() {
     let stop = AtomicBool::new(false);
     let wake: Wake = Box::new(|| {});
     let idle = Duration::from_millis(100);
-    let end = serve_client(Stream::Tcp(server), &tx, &stop, &wake, idle, None, HELLO_TIMEOUT)
-        .expect("served");
+    let args = SessionArgs {
+        tx: &tx,
+        stop: &stop,
+        wake: &wake,
+        token: None,
+        limits: SessionLimits { idle, hello: HELLO_TIMEOUT, max_session: MAX_SESSION },
+    };
+    let mut waiting = None;
+    let end = serve_client(Stream::Tcp(server), &args, None, &mut waiting).expect("served");
     assert!(matches!(end, End::Idle(_)));
     let mut reader = BufReader::new(client);
     let mut line = String::new();
@@ -39,37 +47,86 @@ fn an_idle_session_ends_the_connection_while_another_handle_is_open() {
 }
 
 #[test]
-fn a_tokenless_live_session_expires_at_max_session_despite_keepalives() {
+fn a_silent_session_is_not_cut_short_by_a_shorter_max_session() {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind");
-    let mut client = TcpStream::connect(listener.local_addr().expect("addr")).expect("connect");
+    listener.set_nonblocking(true).expect("nonblocking");
+    let client = TcpStream::connect(listener.local_addr().expect("addr")).expect("connect");
     client.set_read_timeout(Some(Duration::from_secs(2))).expect("timeout");
-    let (server, _) = listener.accept().expect("accept");
+    let (server, _) = loop {
+        match listener.accept() {
+            Ok(pair) => break pair,
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(5)),
+            Err(e) => panic!("accept: {e}"),
+        }
+    };
+    let (tx, _rx) = mpsc::channel();
+    let stop = AtomicBool::new(false);
+    let wake: Wake = Box::new(|| {});
+    let args = SessionArgs {
+        tx: &tx,
+        stop: &stop,
+        wake: &wake,
+        token: None,
+        limits: SessionLimits {
+            idle: Duration::from_millis(200),
+            hello: HELLO_TIMEOUT,
+            max_session: Duration::from_millis(60),
+        },
+    };
+    let mut waiting = None;
+    let started = Instant::now();
+    let end = serve_client(Stream::Tcp(server), &args, Some(&Listener::Tcp(listener)), &mut waiting).expect("served");
+    assert!(matches!(end, End::Idle(_)), "expected Idle, got {end:?}");
+    assert!(started.elapsed() >= Duration::from_millis(180), "ended too early: {:?}", started.elapsed());
+    assert!(waiting.is_none());
+    drop(client);
+}
+
+#[test]
+fn a_tokenless_live_session_yields_to_a_waiting_client_after_max_session() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind");
+    listener.set_nonblocking(true).expect("nonblocking");
+    let addr = listener.local_addr().expect("addr");
+    let mut client = TcpStream::connect(addr).expect("connect");
+    client.set_read_timeout(Some(Duration::from_secs(2))).expect("timeout");
+    let (server, _) = loop {
+        match listener.accept() {
+            Ok(pair) => break pair,
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(5)),
+            Err(e) => panic!("accept: {e}"),
+        }
+    };
     let (tx, _rx) = mpsc::channel();
     let stop = AtomicBool::new(false);
     let wake: Wake = Box::new(|| {});
     let sender = std::thread::spawn(move || {
-        for _ in 0..10 {
+        let mut second = None;
+        for i in 0..20 {
+            if i == 8 {
+                second = Some(TcpStream::connect(addr).expect("second client connects"));
+            }
             if writeln!(client, " ").is_err() || client.flush().is_err() {
                 break;
             }
             std::thread::sleep(Duration::from_millis(20));
         }
-        client
+        (client, second)
     });
-    let mut stream = Stream::Tcp(server);
-    let end = serve_session(
-        &mut stream,
-        &tx,
-        &stop,
-        &wake,
-        Duration::from_millis(200),
-        None,
-        HELLO_TIMEOUT,
-        Duration::from_millis(80),
-    )
-    .expect("served");
-    assert!(matches!(end, End::Expired(_)), "expected Expired, got {end:?}");
-    let _ = stream.shutdown_write();
+    let args = SessionArgs {
+        tx: &tx,
+        stop: &stop,
+        wake: &wake,
+        token: None,
+        limits: SessionLimits {
+            idle: Duration::from_millis(120),
+            hello: HELLO_TIMEOUT,
+            max_session: Duration::from_millis(100),
+        },
+    };
+    let mut waiting = None;
+    let end = serve_client(Stream::Tcp(server), &args, Some(&Listener::Tcp(listener)), &mut waiting).expect("served");
+    assert!(matches!(end, End::Expired(_)), "expected Expired when second client waits, got {end:?}");
+    assert!(waiting.is_some(), "the waiting client must be handed to accept_loop");
     let _ = sender.join();
 }
 
