@@ -93,7 +93,7 @@ mod trochoid_op;
 pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
 mod failure;
 pub use failure::{GenFailure, failure_of, lost_of, skipped_of};
-mod stamp; pub(crate) use stamp::write_sketch_digest;
+mod stamp;
 mod stamp_air_stock;
 mod finish_links;
 mod stamp_6124;
