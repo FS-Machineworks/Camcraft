@@ -94,6 +94,7 @@ fn mine(ui: &mut Ui, state: &mut State, id: &str) -> Option<String> {
 /// The shank diameters the holder clamps, from and to.
 pub(crate) fn clamps(e: &HolderEntry) -> (f64, f64) {
     match e.clamp {
+        Clamp::DrillChuck { min_shank, max_shank, .. } => (min_shank, max_shank),
         Clamp::Er(er) => (er.min_bore, er.max_bore),
         Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => (bore, bore),
     }
@@ -118,7 +119,7 @@ fn facts(ui: &mut Ui, e: &HolderEntry, machine: Option<&str>, u: Unit) {
         value_row(ui, "Clamping range", &format!("Ø {} {}", holders::range_text(e, u), u.suffix()));
         value_row(ui, "Gauge length", &l(e.gauge_len));
         value_row(ui, "Largest diameter", &l(super::holder_drawing::largest_d(e)));
-        value_row(ui, "Nose diameter", &l(e.body_r() * 2.0));
+        value_row(ui, "Nose diameter", &l(e.nose_r() * 2.0));
     });
 }
 
