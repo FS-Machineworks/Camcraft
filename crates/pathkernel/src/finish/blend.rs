@@ -5,6 +5,9 @@
 //!   tolerance, so it cuts the wall by no more than that tolerance, as the
 //!   sharp lap does ([`BLEND_CUTS_WALL`] is the check of that law; a
 //!   defensive check, as the opening lies in the area by construction).
+//! - No lap runs on the stock outline (#7775): the opening reads the part
+//!   walls alone, each stock edge moved out of reach of any blend, and a
+//!   piece that touches no wall is no turn.
 //! - Each piece that the opening cuts off deeper than the tolerance is one
 //!   turn: it meets the lap in one run that turns one way (toward the air)
 //!   by less than a half turn. A narrow passage, a spur, a reversal or a
@@ -20,7 +23,7 @@
 //!   ([`BLEND_UNCLEARED`]).
 
 use super::{FINISH_GEOMETRY, FINISH_NOT_PLANAR, Finish, FinishLap, FinishRefusal, inside, refused};
-use crate::region::KernelRegion;
+use crate::region::{KernelRegion, PlanarRegion};
 use crate::verdict::{Stage, Verdict};
 use crate::{KERNEL_TOL, Loop, Point2, Region, finite, seg_dist, to_loops};
 use camcraft_geometry::geo2d::ARC_TOL;
@@ -71,9 +74,10 @@ pub fn blend(lap: &KernelRegion, fin: Finish, (swept, cuts): (&Region, &[Vec<Poi
     if !(finite(&[rho, tol]) && tol > 0.0 && rho >= tol && rho <= r + KERNEL_TOL) {
         return Err(refused(Stage::Recipe, BAD_BLEND_INPUT, None));
     }
-    let open = area.offset(-rho).and_then(|e| e.offset_fine(rho, FLAT)).map_err(geo)?;
-    let (reading, pieces) = turns(area, &open, tol)?;
-    if open.loops().len() != area.loops().len() {
+    let (walls, opened) = wall_area(p, r)?;
+    let open = opened.offset(-rho).and_then(|e| e.offset_fine(rho, FLAT)).map_err(geo)?;
+    let (reading, pieces) = turns(&opened, &open, &walls, tol)?;
+    if open.loops().len() != opened.loops().len() {
         return Err(refused(Stage::Finish, BLEND_NO_FIT, reading.rest_at));
     }
     // The slack of each check: the tolerance and the flattening of a round
@@ -101,14 +105,31 @@ pub fn blend(lap: &KernelRegion, fin: Finish, (swept, cuts): (&Region, &[Vec<Poi
     Ok(Verdict::done((Finish { laps, reading: fin.reading }, reading)))
 }
 
+/// The wall loops of the area, and the area that the opening reads: the
+/// area itself, or with a stock edge (#7775) the wall loops in a box that
+/// stands `4 r + 1` off the area, beyond the reach of a blend (at most `r`).
+fn wall_area(p: &PlanarRegion, r: f64) -> Result<(Vec<Loop>, Region), FinishRefusal> {
+    let area = p.center();
+    let walls: Vec<Loop> = area.loops().iter().filter(|l| !p.stock_edge().contains(l)).cloned().collect();
+    if p.stock_edge().is_empty() {
+        return Ok((walls, area.clone()));
+    }
+    let ((lo, hi), far) = (area.bounds().ok_or_else(|| geo(()))?, 4.0 * r + 1.0);
+    let corners = [(lo.x - far, lo.y - far), (hi.x + far, lo.y - far), (hi.x + far, hi.y + far), (lo.x - far, hi.y + far)];
+    let mut loops = vec![Loop::new(corners.iter().map(|&(x, y)| Point2::new(x, y)).collect()).map_err(geo)?];
+    loops.extend(walls.iter().cloned());
+    Ok((walls, Region::new(loops).map_err(geo)?))
+}
+
 /// The readings of the pieces that the opening cuts off, and the pieces that
-/// are turns: each piece deeper than `tol` must be one turn, else
-/// [`BLEND_NO_FIT`] at its deepest point.
-fn turns(area: &Region, open: &Region, tol: f64) -> Result<(BlendReading, Vec<Loop>), FinishRefusal> {
+/// are turns: each piece deeper than `tol` that touches a wall must be one
+/// turn, else [`BLEND_NO_FIT`] at its deepest point.
+fn turns(area: &Region, open: &Region, walls: &[Loop], tol: f64) -> Result<(BlendReading, Vec<Loop>), FinishRefusal> {
     let cut = area.difference(open).map_err(geo)?;
     let mut rd = BlendReading { turns: 0, rest: 0.0, rest_at: None };
+    let on_wall = |l: &&Loop| l.points().iter().any(|q| to_loops(*q, walls) <= ON_LAP);
     let mut pieces = Vec::new();
-    for l in cut.loops().iter().filter(|l| l.is_ccw()) {
+    for l in cut.loops().iter().filter(|l| l.is_ccw()).filter(on_wall) {
         let deepest = l.points().iter().map(|q| (*q, to_loops(*q, open.loops()))).max_by(|a, b| a.1.total_cmp(&b.1));
         let Some((at, depth)) = deepest.filter(|d| d.1 > tol) else { continue };
         if !one_turn(l.points(), area, open) {

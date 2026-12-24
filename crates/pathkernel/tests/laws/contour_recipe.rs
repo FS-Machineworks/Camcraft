@@ -30,8 +30,8 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 pub(super) struct Setup {
     outer: Vec<Point2>,
     holes: Vec<Vec<Point2>>,
-    sel: Selection,
-    bounds: Bounds,
+    pub(super) sel: Selection,
+    pub(super) bounds: Bounds,
     pub(super) clearing: Clearing,
     leave: f64,
 }

@@ -9,13 +9,14 @@
 //! The setup is the one of `contour_recipe`: tool D8 (R 4).
 
 use super::boundary_field::{TOL, circle, p, poly};
+use super::common::{square_region, tool};
 use super::contour_recipe::{Setup, leads, recipe, setup, setup_at};
-use super::finish_lap::{Clearing, lap_region};
+use super::finish_lap::{Clearing, center, lap_region, loops_of};
 use camcraft_pathkernel::finish::{BAD_BLEND_INPUT, BLEND_AT_SEAM, BLEND_NO_FIT, BLEND_UNCLEARED, LeadIn, LeadKind, blend};
 use camcraft_pathkernel::fit::FitPart;
 use camcraft_pathkernel::order::Direction;
 use camcraft_pathkernel::recipe_contour::{ContourLeads, ContourPlan, ContourRecipe, ContourRefusal, contour_recipe};
-use camcraft_pathkernel::{Point2, Region, Stage, Verdict};
+use camcraft_pathkernel::{Bounds, MaterialSide, Point2, Region, Stage, Verdict, WorkPlane, region};
 use std::f64::consts::{FRAC_PI_2, SQRT_2};
 
 const SQUARE: [(f64, f64); 4] = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
@@ -222,6 +223,46 @@ fn contour_blend_a_conventional_lap_walks_its_loop_the_other_way() {
     let r = setup(circle(p(0.0, 0.0), 25.0), vec![]);
     let rc = ContourRecipe { direction: Direction::Conventional, ..with_blend(&r, &r.clearing, Some(4.0), 0.0) };
     assert_eq!(planned(&rc).blend.map(|b| b.turns), Some(0), "no turn on a round wall");
+}
+
+/// An outside contour round `part` in `stock`, the passes run on the loops of the outside area.
+fn outside(part: Vec<Point2>, stock: Region) -> Setup {
+    let mut s = setup_at(part, vec![], 0.0);
+    s.bounds = Bounds::new(Some(stock), Region::empty(), 0.0, -10.0).unwrap();
+    let rough = region(&s.sel, MaterialSide::Outside, &s.bounds, WorkPlane::setup_xy(-4.0).unwrap(), tool(4.0, false), 0.0).unwrap();
+    s.clearing = Clearing { cuts: loops_of(center(&rough)), swept: center(&rough).clone(), places: vec![] };
+    s
+}
+
+#[test]
+fn contour_blend_an_outside_lap_reads_the_part_wall_and_never_the_stock_outline() {
+    let stock = || square_region(-60.0, -60.0, 120.0);
+    // A tongue 6 wide off the stock, 31 from the lap round the part.
+    let tongue = || Region::new(vec![camcraft_pathkernel::Loop::new(poly(&[(-60.0, -60.0), (60.0, -60.0), (60.0, 60.0), (3.0, 60.0), (3.0, 80.0), (-3.0, 80.0), (-3.0, 60.0), (-60.0, 60.0)])).unwrap()]).unwrap();
+    for st in [stock(), tongue()] {
+        let s = outside(circle(p(0.0, 0.0), 25.0), st);
+        let rc = ContourRecipe { side: MaterialSide::Outside, ..with_blend(&s, &s.clearing, Some(4.0), 0.0) };
+        let plan = planned(&rc);
+        assert_eq!(plan.blend.map(|b| b.turns), Some(0), "the round part has no turn: no stock corner is one");
+    }
+    // An L part: one turn, at its inside corner; none at the stock corners.
+    let l = poly(&[(-20.0, -20.0), (20.0, -20.0), (20.0, 0.0), (0.0, 0.0), (0.0, 20.0), (-20.0, 20.0)]);
+    for st in [stock(), tongue()] {
+        let s = outside(l.clone(), st);
+        for direction in [Direction::Climb, Direction::Conventional] {
+            let rc = ContourRecipe { side: MaterialSide::Outside, direction, ..with_blend(&s, &s.clearing, Some(4.0), 0.0) };
+            let sharp = planned(&ContourRecipe { blend: None, ..rc });
+            let plan = planned(&rc);
+            let b = plan.blend.expect("readings");
+            assert_eq!(b.turns, 1, "{direction:?}: the inside corner only");
+            let at = b.rest_at.expect("its place");
+            assert!(at.x > 0.0 && at.y > 0.0 && at.x < 10.0 && at.y < 10.0, "{direction:?}: the rest at the inside corner: {at:?}");
+            // Never nearer to the part than the sharp lap.
+            let wall = vec![l.iter().chain(l.first()).copied().collect::<Vec<_>>()];
+            let (near, sharp_near) = (nearest(&plan, &wall), nearest(&sharp, &wall));
+            assert!(near >= sharp_near, "{direction:?}: off the part: {near} against {sharp_near}");
+        }
+    }
 }
 
 #[test]
