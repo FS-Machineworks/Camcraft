@@ -463,10 +463,10 @@ pub enum CommandKind {
     /// before it is set, so a failing mode is never worn or stored.
     SelectColorVision(ColorVision),
     /// #853 Part 2: the interface language (`en`, `zh-CN` ...). A pick sets
-    /// `ViewPrefs.language` and `language_pinned`, writes the file at once,
-    /// and tells the font seam to switch faces. `CAMCRAFT_LANG` cannot be
-    /// undone by a font swap: `fonts::sync` follows `camcraft_i18n::lang()`,
-    /// not the picked row.
+    /// `ViewPrefs.language` and `language_pinned` and writes the file at once.
+    /// `CAMCRAFT_LANG` wins over a pick for this run and is never written
+    /// back; the bundled CJK face is always installed as a fallback, so no
+    /// face switch rides on the language.
     SelectLanguage(Lang),
     /// The active setup's WCS (#342: one per setup): origin plus full
     /// orientation as yaw-pitch-roll degrees (R = Rz ⊗ Ry ⊗ Rx). The world

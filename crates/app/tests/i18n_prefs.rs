@@ -3,6 +3,8 @@
 //! Absent means "follow the system locale"; a malformed tag is a status note
 //! and keeps the rest of the file; an unrelated save never erases a stored
 //! tag. Provenance: our own test over `camcraft_app::prefs`.
+//!
+//! Gate map (M4.4): covers app::prefs.
 
 use camcraft_app::prefs::{self, FORMAT, FILE_NAME, ViewPrefs};
 

@@ -236,10 +236,11 @@ fn shell_structure_light() {
     }
 }
 
-/// `settings_appearance_en.png` / `settings_appearance_zh.png`'s intent: the
-/// Settings window opens on Appearance with the language row, reading
-/// `English` in the source language and `简体中文` (the CJK face's glyphs)
-/// once the language is switched - a text swap, not a second window.
+/// The release-lane goldens `settings_appearance_en.png` /
+/// `settings_appearance_zh.png`'s intent (cut lane, #255): the Settings window
+/// opens on Appearance with the language row, reading `English` in the source
+/// language and `简体中文` (the CJK face's glyphs) once the language is
+/// switched - a text swap, not a second window.
 #[test]
 fn settings_appearance_language_structure() {
     let _g = snapshot_guard();

@@ -303,6 +303,10 @@ impl State {
         self.language = s.language;
         if let Some(l) = self.language {
             camcraft_i18n::set_lang(l);
+        } else {
+            // Back to "follow the system locale": the picked language does
+            // not survive a Cancel from an unpinned start.
+            camcraft_i18n::init_from_env();
         }
         self.prefs_hold.cadmpeg.clone_from(&s.cadmpeg);
         self.restore_cadmpeg_file(snapshot);

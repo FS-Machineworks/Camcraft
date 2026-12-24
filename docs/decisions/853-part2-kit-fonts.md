@@ -63,8 +63,9 @@ surfaces rather than merged as-is.
   audit can parse it and clear the binary-font blocker.
 - The Settings snapshot covers `language`, so Cancel restores the language
   worn when the window opened and Apply/OK persist a deliberate pick.
-- Two pixel goldens (`tests/snapshots/settings_appearance_en.png`,
-  `settings_appearance_zh.png`, release lane) show the window's Appearance
-  page in both languages; their structural twin
-  (`settings_appearance_language_structure`) asserts the row's text, so the
-  quick gate reads the same intent as text.
+- The Settings window's two-language intent is guarded by the structural
+  twin `settings_appearance_language_structure` (the row reads `English` and
+  `简体中文`); its pixel goldens (`settings_appearance_en.png` /
+  `settings_appearance_zh.png`) are cut-lane (#255): a PR never changes
+  `crates/ui/tests/snapshots/*.png`, so they are regenerated at a release cut
+  with `UPDATE_SNAPSHOTS=1`, not committed here.

@@ -246,23 +246,50 @@ fn an_unrelated_save_keeps_the_stored_language() {
     assert_eq!(saved.language.as_deref(), Some("zh-CN"), "the tag is still there");
 }
 
-/// #853 Part 2: an environment override wins over the stored preference and
-/// is never written back into `prefs.json`.
+/// #853 Part 2: an environment override (`CAMCRAFT_LANG`) is never written
+/// back into `prefs.json`: the stored tag stays for the next run. The seam
+/// `init_from` poses the override the way `init_from_env` reads it, without
+/// mutating the process environment (so the flag is really in force, and the
+/// `env_override() ||` disjunct of the save rule is exercised).
 #[test]
-fn an_environment_override_does_not_erase_a_stored_language() {
+fn an_environment_override_is_never_written_back() {
     let store = temp_dir("language-env").join(FILE_NAME);
     let stated = prefs::ViewPrefs { language: Some("zh-CN".into()), language_pinned: true, ..prefs::ViewPrefs::default() };
     prefs::save(&store, &stated).expect("a file with the tag");
     let mut state = State::new();
     state.load_prefs_from(store.clone());
-    // Pose the override without mutating the process environment: `init_from_reader`
-    // is the pure seam over `CAMCRAFT_LANG`.
-    let desired = camcraft_i18n::Lang::En;
-    camcraft_i18n::set_lang(desired);
+    assert_eq!(state.language, Some(camcraft_i18n::Lang::ZhCn), "the stored tag loads");
+    // A real override wins for this run and must not be written back.
+    camcraft_i18n::init_from(Some("en"));
+    assert!(camcraft_i18n::env_override(), "the override is in force");
+    assert_eq!(camcraft_i18n::lang(), camcraft_i18n::Lang::En, "the override wins");
     run(&mut state, CommandKind::SelectTheme(light()));
     let (saved, _) = prefs::load(&store);
     assert_eq!(saved.language.as_deref(), Some("zh-CN"), "the stored tag is untouched");
     assert_eq!(saved.theme, light(), "the unrelated pick lands");
+    camcraft_i18n::init_from(None); // clear the override flag for whatever follows
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En); // and leave the source language
+}
+
+/// #853 Part 2: "follow the system locale" is an un-pin, not English. A pick
+/// is undone by `follow_system_language` (Restore page defaults): the stored
+/// language goes back to absent, the effective language back to the locale.
+#[test]
+fn follow_system_language_unpins_and_returns_to_the_locale() {
+    let store = temp_dir("language-follow").join(FILE_NAME);
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+    run(&mut state, CommandKind::SelectLanguage(camcraft_i18n::Lang::ZhCn));
+    assert_eq!(state.language, Some(camcraft_i18n::Lang::ZhCn), "the pick pins");
+    assert!(state.language_pinned);
+    state.follow_system_language();
+    assert_eq!(state.language, None, "follow-system is an un-pin, not English");
+    assert!(!state.language_pinned);
+    assert_eq!(camcraft_i18n::lang(), camcraft_i18n::system_lang(), "the locale is in force");
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.language, None, "the un-pin is written (absent key)");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
 }
 
 /// #853 Part 2: an unknown-but-well-formed tag in the file (a language this

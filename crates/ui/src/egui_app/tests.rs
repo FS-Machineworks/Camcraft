@@ -2348,31 +2348,6 @@ fn tool_editor_snapshot() {
     );
 }
 
-/// #853 Part 2: the Settings window on its Appearance page, English and
-/// Chinese. The English golden shows the language row reading `English`; the
-/// Chinese golden shows it reading `简体中文`, drawn by the bundled CJK face.
-/// The window's own labels stay English until Part 3 routes them through
-/// `tr()`. Regenerate with UPDATE_SNAPSHOTS=1; the restore at the end leaves
-/// the source language for whatever frame follows.
-#[test]
-#[ignore = "release lane (#255): pixel snapshot golden, run and regenerated only at minor/major cuts (gate -Tier release); structural twin in tests/structural.rs"]
-fn settings_appearance_snapshots() {
-    let _gpu = super::gpu_test_lock::gpu_guard(); // #3379
-    let _g = snapshot_guard();
-    let mut harness = shell_harness();
-    harness.run();
-    harness.get_by_role_and_label(egui::accesskit::Role::Button, super::settings_drop::SETTINGS).click();
-    // The window is centred: let its sizing pass settle before a click.
-    harness.run_steps(4);
-    harness.run_steps(2);
-    harness.snapshot("settings_appearance_en");
-    camcraft_i18n::set_lang(camcraft_i18n::Lang::ZhCn);
-    harness.run_steps(2);
-    harness.snapshot("settings_appearance_zh");
-    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
-    harness.run_steps(1);
-}
-
 // The S0 one-wgpu proof retired with the imgui renderer at M-g: with
 // `dear_imgui_wgpu` gone there is a single wgpu in the tree by
 // construction, and nothing left to coerce.

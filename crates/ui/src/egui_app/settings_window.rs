@@ -330,7 +330,7 @@ fn language_row(ui: &mut Ui, state: &mut State) {
 }
 
 /// Restore page defaults on Appearance: the Dark theme, no colour-vision
-/// remap and a 100 % UI scale.
+/// remap, a 100 % UI scale and "follow the system locale" for the language.
 fn appearance_defaults(state: &mut State) {
     let d = camcraft_app::prefs::ViewPrefs::default();
     if theme_of(&state.session_prefs) != d.theme {
@@ -342,8 +342,9 @@ fn appearance_defaults(state: &mut State) {
     if state.ui_scale != UiScale::default() {
         state.select_ui_scale(UiScale::default());
     }
-    if camcraft_i18n::lang() != camcraft_i18n::Lang::En {
-        state.settings_pick(CommandKind::SelectLanguage(camcraft_i18n::Lang::En));
+    // #853 Part 2: the default is "follow the system locale", not English.
+    if state.language.is_some() || state.language_pinned {
+        state.follow_system_language();
     }
     if !state.reopen_last_project {
         state.reopen_last_project = true;

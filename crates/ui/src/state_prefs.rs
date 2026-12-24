@@ -147,12 +147,15 @@ impl State {
         // servers yet, so a save keeps what the file states: the external
         // MCP servers as its text, refused entries included.
         let stated = prefs::load(path).0;
-        // #853 Part 2: an environment override or an unpicked language never
-        // erases a stored tag; a deliberate pick sets `language_pinned`.
-        let (language, language_pinned) = if camcraft_i18n::env_override() || !self.language_pinned {
+        // #853 Part 2: an environment override never writes its word back (it
+        // is this run only). Otherwise the in-memory language is the truth:
+        // a deliberate pick wrote a tag and pinned it, and "follow the system
+        // locale" is `None` with no pin (so an unrelated save of that state
+        // writes no tag, and an explicit un-pin erases a stored one).
+        let (language, language_pinned) = if camcraft_i18n::env_override() {
             (stated.language, stated.language_pinned)
         } else {
-            (self.language.map(|l| l.tag().to_owned()), true)
+            (self.language.map(|l| l.tag().to_owned()), self.language_pinned)
         };
         let now = ViewPrefs {
             theme: theme_of(&self.session_prefs),
@@ -254,6 +257,21 @@ impl State {
         self.language = Some(chosen);
         self.language_pinned = true;
         *self.status = format!("language: {}", chosen.native_name());
+        if changed {
+            self.persist_prefs();
+        }
+    }
+
+    /// #853 Part 2: return to "follow the system locale" (Restore page
+    /// defaults): no pinned tag, and the effective language re-resolved from
+    /// the environment and locale. A deliberate pick is what pins; this is
+    /// the un-pin.
+    pub(crate) fn follow_system_language(&mut self) {
+        camcraft_i18n::init_from_env();
+        let changed = self.language.is_some() || self.language_pinned;
+        self.language = None;
+        self.language_pinned = false;
+        *self.status = "language: follow the system locale".to_owned();
         if changed {
             self.persist_prefs();
         }
