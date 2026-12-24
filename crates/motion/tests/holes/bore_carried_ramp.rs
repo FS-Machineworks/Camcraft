@@ -130,16 +130,16 @@ fn the_later_bore_dives_start_over_the_plane_above() {
     assert_eq!(starts, vec![0.0 + h, -2.0 + h, -4.0 + h], "plunge starts; notes {:?}", t.notes);
 }
 
-/// #2301's start-Z law for a dive that stands off the path: a Ramp entry,
-/// a Plunge transition and no lead, so the Plunge arm dives at the floor's
-/// room, over the core that no ring cut. A dive's rapid stops the plunge
-/// height over the material standing at its XY - the carried top where no
-/// earlier cut reached, else the floor the deepest earlier cut there left -
-/// never inside it (Z 0 + h over the core was #2301's fault), and verify
-/// finds no fault. This pins only where the rapid stops. How deep the
-/// Plunge arm then cuts into the core (carried + stepdown on the first
-/// lower level) is pre-existing behaviour on main and is NOT blessed by
-/// this pin; it is tracked in #8444.
+/// #2301's start-Z law for the Plunge arm: a Ramp entry, a Plunge
+/// transition and no lead. The first level cut only the ring, so since
+/// #8444 the arm dives at the ring's start, not over the uncut core. A
+/// dive's rapid stops the plunge height over the material standing at its
+/// XY - the carried top where no earlier cut reached, else the floor the
+/// deepest earlier cut there left - never inside it (Z 0 + h over the core
+/// was #2301's fault), and verify finds no fault. This pins only where the
+/// rapid stops. How deep the arm then cuts is pinned by
+/// `plunge_transition_on_bore_with_carried_stock_never_cuts_deeper_than_one_stepdown`
+/// (#8444).
 #[test]
 fn a_bore_dive_rapid_stops_over_the_material_at_its_point() {
     const CARRIED: f64 = 5.0;
