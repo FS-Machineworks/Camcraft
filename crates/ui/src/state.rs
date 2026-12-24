@@ -1507,6 +1507,14 @@ pub struct State {
     /// Set only while a held action runs after the user chose to discard
     /// (or saved first), so the guard lets it through once.
     pub(crate) discard_confirmed: bool,
+    /// A number field has the focus (set by the shell on each frame): what it
+    /// holds may not be in the draft yet.
+    pub(crate) edit_focus: bool,
+    /// The shell is to take the focus from the field, so that it commits.
+    pub(crate) blur_request: bool,
+    /// Quit, Close and Activate that wait for a focused field to commit, and
+    /// the frames that they still wait (`hold_for_field`).
+    pub(crate) held_for_field: Vec<(CommandKind, u8)>,
     /// #3608: the disk stamp of the project file, and a Save held because
     /// that file on disk changed after the open or the last save (the
     /// Overwrite prompt).
@@ -1994,6 +2002,14 @@ impl State {
         self.feedback_at = None;
         self.feedback_ghost = None;
         match &action {
+            CommandKind::ActivateDocument(_) | CommandKind::CloseDocument(_) | CommandKind::Quit if self.edit_focus => {
+                // A value that is still under the caret lands first: the
+                // document is dirty, or not, only after it did.
+                self.edit_focus = false;
+                self.blur_request = true;
+                self.held_for_field.push((action, 2));
+                return;
+            }
             CommandKind::ActivateDocument(id) => {
                 self.activate_document(*id);
                 return;

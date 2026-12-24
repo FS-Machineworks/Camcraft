@@ -151,3 +151,28 @@ fn a_small_turn_of_the_work_zero_counts_as_an_edit() {
     h.state_mut().state.wcs_ui.yaw_deg = 0.005;
     assert!(super::super::wcs_footer::pending(&h.state().state), "0.005 degrees is a turn");
 }
+
+/// A value that is still under the caret when the window is closed is not
+/// lost: the field lands first, the document is dirty, and Quit asks.
+#[test]
+fn a_value_under_the_caret_lands_before_a_quit_judges_the_document() {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::{NodeT, Queryable};
+    let mut h = page_of(ShellUi::seeded());
+    h.state_mut().state.ui_target = UiTarget::Wcs;
+    h.run_steps(3);
+    assert!(!h.state().state.history.is_dirty(), "a clean document");
+    let field = |h: &H| h.query_all_by_role_and_label(Role::SpinButton, "X origin").next().is_some_and(|n| n.is_focused());
+    h.query_all_by_role_and_label(Role::SpinButton, "X origin").next().expect("the field").click();
+    h.run();
+    if !field(&h) {
+        h.query_all_by_role_and_label(Role::SpinButton, "X origin").next().expect("the field").focus();
+        h.run();
+    }
+    h.query_all_by_role_and_label(Role::SpinButton, "X origin").next().expect("the field").type_text("7");
+    h.run_steps(2);
+    h.state_mut().state.pending.push_back(CommandKind::Quit);
+    h.run_steps(8);
+    assert!(!h.state().state.request_quit, "the document holds an edit: Quit does not close it unasked");
+    assert!(h.state().state.unsaved_prompt.is_some() || h.state().state.documents.quitting, "the user is asked");
+}
