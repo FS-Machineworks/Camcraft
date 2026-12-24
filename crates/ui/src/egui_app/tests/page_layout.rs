@@ -196,8 +196,8 @@ fn layout_page_wcs() {
     for label in ["Pick origin", "Pick X axis", "Pick Y axis", "Pick Z axis", "Clear"] {
         assert!(h.query_by_label(label).is_some(), "WCS feature table has {label}");
     }
-    assert_page_layout(&h, "WCS", &["Turn X+", "Turn X-", "Level", "Bottom", "Pick markers in viewport", "NW", "SW"]);
-    assert_page_reachable(&mut h, "WCS", &["X origin", "Pick origin", "SW"]);
+    assert_page_layout(&h, "WCS", &["Turn X+", "Turn X-", "Level", "Bottom", "Pick markers in viewport", "NW", "SW", "Work offset", "Probe work offset"]);
+    assert_page_reachable(&mut h, "WCS", &["X origin", "Pick origin", "SW", "Probe work offset"]);
 }
 
 #[test]

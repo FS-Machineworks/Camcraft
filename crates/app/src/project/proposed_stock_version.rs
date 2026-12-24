@@ -12,7 +12,8 @@ use super::thread_callouts_dto::THREAD_CALLOUT_PROJECT_VERSION;
 /// the version it had, so the step ends when the user states the stock.
 pub const PROPOSED_STOCK_PROJECT_VERSION: u32 = 114;
 const _: () = assert!(
-    PROPOSED_STOCK_PROJECT_VERSION > THREAD_CALLOUT_PROJECT_VERSION,
+    PROPOSED_STOCK_PROJECT_VERSION > THREAD_CALLOUT_PROJECT_VERSION
+        && PROPOSED_STOCK_PROJECT_VERSION > super::setup_probe_wire::SETUP_PROBE_PROJECT_VERSION,
     "the proposed stock step must stand above every other conditional step"
 );
 
