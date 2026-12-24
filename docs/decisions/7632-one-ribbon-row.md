@@ -19,8 +19,10 @@ row for a mill, a wire EDM machine and a lathe. This replaces the tabs of
 - The name of a group opens the list of all its commands. With two or more
   setups the name of the Setup group is the active setup and its machine type,
   and its menu makes another setup active (flow v2, 4.2).
-- A greyed kind says on hover what it needs, in shop words: "Chamfer needs a
-  chamfer mill or spot drill; add one in Tools".
+- A kind that lacks only its tool is not grey. Its hover says what it needs, in
+  shop words: "Chamfer needs a chamfer mill or spot drill; add one in Tools",
+  and a click opens the tool library. Grey is for what a click cannot solve: no
+  stock, or a machine that cannot run the kind.
 - Thread stands in the Drill family. Its catalog section stays Milling 2D.
 
 **What left the ribbon, and where it is now.** New, Open, Import model, Save
