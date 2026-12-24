@@ -100,6 +100,7 @@ mod state_delete; // #5860
 mod state_closed_document;
 pub(crate) mod sketch_overlay;
 mod height_display;
+mod height_marks;
 mod height_memo;
 mod radial_cylinder;
 mod radial_view;
