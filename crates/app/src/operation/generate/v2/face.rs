@@ -100,17 +100,17 @@ fn box_of(region: &Region, j: &Job<'_>) -> Result<[f64; 4], GenError> {
 }
 
 /// The footprint of the job as the shared gouge law reads it: the stock
-/// rectangle, grown across Y to where the cutter's disc reaches. V2 hangs the
-/// outer rows over the stock edge so that no row takes the whole cutter; the
-/// recipe has proved the air beside both edges (no steel, fixture or part
-/// within the reach of its rows: `face_v2` refuses by name otherwise), so
-/// the edge of the stock is open there. A part, a jaw or a protected item is
-/// still judged by its own laws, which this does not touch.
-fn open_rim(rect: [f64; 4], r: f64, path: &Toolpath) -> Result<Region, GenError> {
-    let [x0, y0, x1, y1] = rect;
-    let (lo, hi) = path.moves.iter().flat_map(|m| [m.from.y, m.to.y]).fold((y0, y1), |(a, b), y| (a.min(y - r), b.max(y + r)));
-    let (lo, hi) = (lo.min(y0), hi.max(y1));
-    let ring = vec![Point2::new(x0, lo), Point2::new(x1, lo), Point2::new(x1, hi), Point2::new(x0, hi)];
+/// rectangle grown across Y to the envelope that the recipe PLANNED and proved
+/// free (`face_v2_envelope`: the centre area of the rows and the air beside
+/// it; `face_v2` refuses by name when steel, a fixture or a part is within the
+/// reach of the cutter, its shank or its holder). V2 hangs the outer rows over
+/// the stock edge so that no row takes the whole cutter, so that edge is open
+/// there. The law then judges the emitted moves against the plan, not against
+/// themselves: a row that leaves the envelope is still seen. A part, a jaw or a
+/// protected item is judged by its own laws, which this does not touch.
+fn open_rim(envelope: [f64; 4]) -> Result<Region, GenError> {
+    let [x0, y0, x1, y1] = envelope;
+    let ring = vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)];
     Loop::new(ring).and_then(|l| Region::new(vec![l])).map_err(|e| GenError::Invalid(format!("{V2_FACE} cannot read the open edge of the stock ({e})")))
 }
 
@@ -153,9 +153,10 @@ pub(in crate::operation::generate) fn plan_job(
     // The steel and the parts that stand over the lowest cut, outside the stock: the holder and the shank reach up, so no upper bound.
     let inside = |b: &[f64; 4]| b[0] >= rect[0] - 1e-6 && b[1] >= rect[1] - 1e-6 && b[2] <= rect[2] + 1e-6 && b[3] <= rect[3] + 1e-6;
     let steel: Vec<[f64; 4]> = job.steel.iter().filter(|b| b[5] > cut_z + 1e-6).map(|b| [b[0], b[1], b[3], b[4]]).filter(|b| !inside(b)).collect();
-    let mut path = machining2d::face_v2(&fp, &FaceV2Job { stock: rect, flat_width: job.tool.face_width(), lead_height, keep_out: &steel, steel_reach: job.steel_reach })?;
+    let v2job = FaceV2Job { stock: rect, flat_width: job.tool.face_width(), lead_height, keep_out: &steel, steel_reach: job.steel_reach };
+    let mut path = machining2d::face_v2(&fp, &v2job)?;
     path.notes.push(format!("{V2_EXPERIMENTAL} the path kernel planned this Face; it can be shown and simulated, and it cannot be posted"));
-    Ok((open_rim(rect, job.d * 0.5, &path)?, path))
+    Ok((open_rim(machining2d::face_v2_envelope(&fp, &v2job)?)?, path))
 }
 
 #[cfg(test)]

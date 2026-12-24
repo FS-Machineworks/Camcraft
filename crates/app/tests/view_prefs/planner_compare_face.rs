@@ -212,6 +212,7 @@ fn the_four_jobs_on_both_planners_read_by_the_independent_measure() {
         assert!(r1.left_area.iter().all(|a| *a < 0.01) && r1.min_tip >= job.floor - 1e-6 && r1.rapid_in_stock == 0, "{name}: v1 {}", r1.line(&job));
         let (w1, w2) = (cached_warnings(&fix, false), cached_warnings(&fix, true));
         eprintln!("WARNINGS {name} | v1 {w1:?} | v2 {w2:?}");
+        assert!(w2.is_empty(), "{name}: the shared gouge law is silent on V2: {w2:?}");
         let new = path_of(under(&fix, true), &format!("{name}: v2"));
         let r2 = measure::measure(&new.moves, &job);
         eprintln!("V2 | {name} | {}", r2.line(&job));

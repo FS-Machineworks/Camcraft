@@ -279,3 +279,32 @@ fn a_part_wall_beside_the_stock_edge_is_still_judged_on_each_side() {
         }
     }
 }
+
+/// A boss of the part inside the stock that stands higher than Cut Z (the Face would cut it off): the same verdict
+/// on V1 and on V2, at generation and at the post.
+#[test]
+fn a_boss_higher_than_the_face_gets_the_same_verdict_on_both_planners() {
+    let f = Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 30.0, EM6) };
+    let mut said = Vec::new();
+    for v2 in [false, true] {
+        let (world, mut h) = world_of(&f);
+        h.execute(&world, ImportModel::from_mesh("boss", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 28.0))));
+        set_planner_choice(&world, v2);
+        let (gen, post) = match GenerateOperation::new(&world, OP) {
+            Err(e) => (format!("refused: {e}"), "none".to_string()),
+            Ok(cmd) => {
+                h.execute(&world, cmd);
+                let e = model::find_by_name(&world, OP).expect("op");
+                let w = model::toolpath_of(&world, &e).expect("path").warnings.len();
+                let out = std::env::temp_dir().join(format!("camcraft-4885-boss-{v2}-{}.nc", std::process::id()));
+                let post = posting::post_setup(&world, &out);
+                let _ = std::fs::remove_file(&out);
+                (format!("generated, {} warnings", if w == 0 { "no" } else { "some" }), format!("{}", post.is_ok()))
+            }
+        };
+        eprintln!("BOSS v2={v2} | {gen} | post ok = {post}");
+        said.push((gen.split(':').next().unwrap_or("").to_string(), post));
+    }
+    assert_eq!(said[0], said[1], "the boss gets one verdict on both planners");
+    assert_ne!(said[1].1, "true", "a Face that cuts the boss off is not posted");
+}

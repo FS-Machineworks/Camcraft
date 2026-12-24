@@ -94,6 +94,18 @@ fn supported(p: &FaceParams) -> Result<(), GenError> {
     Ok(())
 }
 
+/// The envelope that the recipe plans and proves free of steel, as
+/// `[x0, y0, x1, y1]`: the stock rectangle grown across Y to where the disc of
+/// the outer rows reaches (the first row hangs over the low edge). The shared
+/// gouge law judges the emitted moves against it, so a row that leaves it is
+/// still seen. The same inputs as [`face_v2`] give the same numbers.
+pub fn face_v2_envelope(p: &FaceParams, job: &FaceV2Job<'_>) -> Result<[f64; 4], GenError> {
+    let l = rows::layout(V2_FACE, job.stock, p.tool_diameter, job.flat_width, p.stepover)?;
+    let [_, v_lo, _, v_hi] = l.centres();
+    let [x0, y0, x1, y1] = job.stock;
+    Ok([x0, y0.min(v_lo - l.r), x1, y1.max(v_hi + l.r)])
+}
+
 /// The bite of each level: from the material top for the first, then from the level above.
 fn bites(p: &FaceParams, zs: &[f64], stock_top: f64) -> Vec<f64> {
     let top = p.top_z.map_or(stock_top, |t| t.max(stock_top));
