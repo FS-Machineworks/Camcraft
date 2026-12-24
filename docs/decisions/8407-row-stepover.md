@@ -19,7 +19,7 @@ a millimetre, and a ball ridges near its radius.
 **Moved readings:** A saved Zigzag or Auto over the limit of a tool with a shaped
 tip reads Stale one time (`stamp_8407`).
 
-**Tests:** Six Rotary Offset fixtures stepped a 6 mm ball by 4 mm, which is
+**Tests:** Eight Rotary Offset fixtures stepped a 6 mm ball by 4 mm, which is
 over the limit of 3.6 mm. They step by 3.5 mm now.
 
 **Not covered:** The 2D Pocket reads the diameter for its rings and its rows.
