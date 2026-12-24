@@ -247,7 +247,7 @@ fn a_typed_program_z_is_the_posted_z_with_a_moved_work_zero_and_a_turned_setup()
         let mut state = block(None);
         let c = camcraft_app::commands::CreateSetup::new(&state.world, None, None).expect("a setup");
         state.history.execute(&state.world, c);
-        let setup = camcraft_app::setup::setups(&state.world).into_iter().map(|s| s.0).last().expect("a setup");
+        let setup = camcraft_app::setup::setups(&state.world).into_iter().map(|s| s.0).next_back().expect("a setup");
         run(&mut state, CommandKind::ActivateSetup(Some(setup.clone())));
         if turn != 0.0 {
             run(&mut state, CommandKind::AlignPart { setup: setup.clone(), angles: [turn, 0.0, 0.0], pivot: Default::default() });

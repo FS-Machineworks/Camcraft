@@ -265,10 +265,7 @@ fn the_first_inch_height_typed_back_is_the_stored_one() {
 #[test]
 fn a_typed_number_ends_when_its_unit_or_its_zero_changes() {
     use crate::egui_app::fields::numeric::FRAME_CHANGED;
-    let inch = |s: &mut State| run(s, CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
-    let zero = |s: &mut State| zero_at(s, 22.0);
-    let changes: [(&dyn Fn(&mut State), &str, f64); 2] = [(&inch, "-1", 32.0 - 25.4), (&zero, "-40", 22.0 - 40.0)];
-    for (change, next, want) in changes {
+    for (unit, next, want) in [(true, "-1", 32.0 - 25.4), (false, "-40", 22.0 - 40.0)] {
         let mut h = heights_tab(page(32.0));
         h.run();
         let field = |h: &Harness<'static, State>, f: &dyn Fn(&egui_kittest::Node<'_>)| f(&h.query_all_by_role_and_label(Role::SpinButton, "Value").nth(2).expect("the bottom"));
@@ -276,7 +273,11 @@ fn a_typed_number_ends_when_its_unit_or_its_zero_changes() {
         h.run_steps(2);
         field(&h, &|n| n.type_text("-40"));
         h.run_steps(2);
-        change(h.state_mut());
+        if unit {
+            run(h.state_mut(), CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
+        } else {
+            zero_at(h.state_mut(), 22.0);
+        }
         h.run_steps(3);
         h.key_press(egui::Key::Enter);
         h.run_steps(3);
