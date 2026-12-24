@@ -8,6 +8,7 @@
 use super::*;
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::{model, setup, stock_proposal};
+use crate::state::StockEdit;
 
 type H = Harness<'static, ShellUi>;
 

@@ -227,11 +227,19 @@ fn a_replaced_part_with_the_same_bounds_refits_the_bar() {
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     let lathe = Machine { model: "L".into(), kind: Some("lathe".into()), ..Default::default() };
     h.execute(&world, LoadMachine::new(&world, "l.mch".into(), Some(lathe)).expect("lathe"));
-    h.execute(&world, ImportModel::from_mesh("part", cylinder(20.0, 10.0, 8)));
+    h.execute(&world, ImportModel::from_mesh("part", cylinder(40.0, 10.0, 8)));
     h.execute(&world, propose(&world, 2.0).expect("a bar"));
     let before = fitted(&world, None).expect("a fit");
+    let box_before = camcraft_app::stock_fit::part_bounds(&world, None).expect("bounds");
     h.execute(&world, DeleteEntity::new(&world, "part").expect("delete"));
     h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 10.0))));
+    let box_after = camcraft_app::stock_fit::part_bounds(&world, None).expect("bounds");
+    assert!(
+        (0..3).all(|i| [box_before.min.x, box_before.min.y, box_before.min.z][i].abs() - [box_after.min.x, box_after.min.y, box_after.min.z][i].abs() < 1e-6)
+            && (box_before.max.x - box_after.max.x).abs() < 1e-6
+            && (box_before.max.y - box_after.max.y).abs() < 1e-6,
+        "the same box: {box_before:?} and {box_after:?}"
+    );
     assert!(follow(&world, None, &before), "the radius changed, the box did not");
     let e = setup::stock_entity(&world, None).expect("the stock");
     let Some(StockShape::Cylinder { diameter, .. }) = model::stock_def_of(&world, &e) else { panic!("a bar") };
