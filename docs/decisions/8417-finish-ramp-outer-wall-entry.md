@@ -9,3 +9,5 @@
 - Skipping vertical-wall rings silently: leaves vertical walls unfinished on plain rectangular blocks.
 
 **Cost to change later:** Low. The ramp planner is isolated in `crates/motion/src/finishing3d/rings_ramp.rs` and can be extended with stock-aware air-entry short-circuits later without altering `rings.rs` or `center_cut.rs`.
+
+**Follow-up (non-blocking):** `rings_ramp` currently starts each helical/zig-zag ramp at `approach_z` and emits one `Feed` move per tessellated ring vertex. A future optimization can start the ramp lower where incoming stock is proved clear and fit the ramp polyline to fewer certified moves.

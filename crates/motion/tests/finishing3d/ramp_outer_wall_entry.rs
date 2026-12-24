@@ -6,7 +6,7 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::finishing3d::{
-    Finish3DParams, FinishPattern, GapLink, center_cut_guard_shaped, parallel, waterline,
+    Finish3DParams, FinishPattern, GapLink, center_cut_guard_shaped, parallel, swarf,
 };
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle};
@@ -190,50 +190,60 @@ fn ramp_finishes_stepped_block_with_waterlines_on() {
     assert_no_gouge(&path, &facets, r, p.tolerance);
 }
 
-#[test]
-fn downward_facing_overhang_entry_ramp_is_still_refused_by_name() {
-    // Inverted frustum widening upward (overhang angle ~26 deg): every wall
-    // contact normal points downward (`n.z < -0.25`), so no ramp can enter safely.
-    let n = 24usize;
-    let mut facets = Vec::new();
-    let bot_c = p3(0.0, 0.0, 0.0);
-    let top_c = p3(0.0, 0.0, 10.0);
-    for i in 0..n {
-        let a0 = std::f64::consts::TAU * i as f64 / n as f64;
-        let a1 = std::f64::consts::TAU * ((i + 1) % n) as f64 / n as f64;
-        let b0 = p3(5.0 * a0.cos(), 5.0 * a0.sin(), 0.0);
-        let b1 = p3(5.0 * a1.cos(), 5.0 * a1.sin(), 0.0);
-        let t0 = p3(10.0 * a0.cos(), 10.0 * a0.sin(), 10.0);
-        let t1 = p3(10.0 * a1.cos(), 10.0 * a1.sin(), 10.0);
-        facets.push(Triangle::new(b0, b1, t1));
-        facets.push(Triangle::new(b0, t1, t0));
-        facets.push(Triangle::new(top_c, t0, t1));
-        facets.push(Triangle::new(bot_c, b1, b0));
+/// Closed solid of revolution around +Z for a `(radius, z)` profile starting
+/// and ending on the Z axis (`r = 0`).
+fn revolved_solid(profile: &[(f64, f64)], sides: usize) -> Vec<Triangle> {
+    let mut tris = Vec::new();
+    let ring_pt = |r: f64, z: f64, i: usize| {
+        let a = std::f64::consts::TAU * (i % sides) as f64 / sides as f64;
+        p3(r * a.cos(), r * a.sin(), z)
+    };
+    for w in profile.windows(2) {
+        let ((r0, z0), (r1, z1)) = (w[0], w[1]);
+        for i in 0..sides {
+            let (a0, a1) = (ring_pt(r0, z0, i), ring_pt(r0, z0, i + 1));
+            let (b0, b1) = (ring_pt(r1, z1, i), ring_pt(r1, z1, i + 1));
+            if r0 > 1e-12 && r1 > 1e-12 {
+                tris.push(Triangle::new(a0, a1, b1));
+                tris.push(Triangle::new(a0, b1, b0));
+            } else if r0 <= 1e-12 && r1 > 1e-12 {
+                tris.push(Triangle::new(p3(0.0, 0.0, z0), b1, b0));
+            } else if r0 > 1e-12 && r1 <= 1e-12 {
+                tris.push(Triangle::new(p3(0.0, 0.0, z1), a0, a1));
+            }
+        }
     }
-    let mut p = ramp_params(8.0, 2.0);
-    p.pattern = FinishPattern::Waterline;
+    tris
+}
+
+#[test]
+fn overhang_blocks_both_downward_contact_and_colliding_ring_ramp() {
+    // Mushroom solid of revolution: radius-6 stem (z = 0..12) beneath a
+    // radius-12 cap (z = 12..14). Calling `swarf` (`trim_columns = false`)
+    // sends the under-cap rings directly to `rings_ramp::plan_entry`, pinning
+    // both the downward-facing normal guard (`DOWNWARD_NZ`) and the exact
+    // swept-ball clearance guard (`seg_clears_exact`).
+    let facets = revolved_solid(
+        &[(0.0, 0.0), (6.0, 0.0), (6.0, 12.0), (12.0, 12.0), (12.0, 14.0), (0.0, 14.0)],
+        24,
+    );
+    let mut p = ramp_params(10.0, 2.0);
     p.tool_diameter = 4.0;
     p.clearance_z = 20.0;
     p.retract_z = Some(15.0);
 
-    // Direct waterline on a narrow ring beneath a wider rim must either trim
-    // the blocked column or refuse the downward-facing ramp; never silently plunge.
-    let err = center_cut_guard_shaped(
-        "3D Finish",
-        true,
-        &Solid { top: f64::INFINITY, footprint: None },
-        true,
-        &p,
-        |q| waterline(&facets, q),
+    let path = swarf(&facets, &p, 1.0, 0.0).expect("swarf generates path with refusal notes");
+    assert!(
+        path.notes.iter().any(|n| n.contains("the contact faces down")),
+        "expected downward-facing overhang refusal note; got {:?}",
+        path.notes
     );
-    if let Ok(path) = err {
-        // If overhang trimming removed all blocked rings under the rim, no
-        // downward-facing ring survived; verify no gouge occurred.
-        assert_no_gouge(&path, &facets, p.tool_diameter * 0.5, p.tolerance);
-    } else if let Err(e) = err {
-        let msg = e.to_string();
-        assert!(msg.contains("ramp entry") && msg.contains("refused"), "{msg}");
-    }
+    assert!(
+        path.notes.iter().any(|n| n.contains("the ring ramp bites the wall")),
+        "expected exact swept-ball ring-ramp collision refusal note; got {:?}",
+        path.notes
+    );
+    assert_no_gouge(&path, &facets, p.tool_diameter * 0.5, p.tolerance);
 }
 
 #[test]
