@@ -18,3 +18,5 @@ mod upright_reach_tests;
 mod finish_scope_7262_tests;
 #[path = "stamp_wire_tab_tests.rs"]
 pub(super) mod wire_tab_tests;
+#[path = "stamp_ring_feed_tests.rs"]
+pub(super) mod ring_feed_tests;
