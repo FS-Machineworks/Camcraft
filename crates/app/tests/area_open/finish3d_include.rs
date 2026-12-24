@@ -10,6 +10,12 @@
 
 use super::*;
 use camcraft_app::finishing3d::FinishPattern;
+use camcraft_app::operation::FINISH_INCLUDE_NOTE;
+
+/// How many times the path says that its include limits nothing.
+fn said(t: &Toolpath) -> usize {
+    t.notes.iter().filter(|n| *n == FINISH_INCLUDE_NOTE).count()
+}
 
 const SIDE: usize = 16;
 
@@ -102,6 +108,7 @@ fn an_include_that_limits_nothing_leaves_the_finish_path_as_it_is() {
     let own = ExtraBoundary { mode: BoundaryMode::Include, shape: BoundaryShape::Silhouette };
     for pattern in [FinishPattern::Parallel, FinishPattern::Waterline] {
         let (whole, warns) = run(&world, &relief_finish(pattern, AreaControls::default())).expect("no area");
+        assert_eq!(said(&whole), 0, "{pattern:?}: no include, no note");
         assert!(whole.moves.iter().any(|m| m.arc.is_some()), "{pattern:?}: the rings round the corners in arcs");
         for (what, area) in [
             ("inside the model", with(vec![inc("inside")])),
@@ -111,7 +118,9 @@ fn an_include_that_limits_nothing_leaves_the_finish_path_as_it_is() {
             ("two includes", with(vec![inc("inside"), inc("past")])),
             ("the finish's own containment", AreaControls { containment: Some(Containment::Outside), ..with(vec![inc("inside")]) }),
         ] {
-            let (path, w) = run(&world, &relief_finish(pattern, area)).unwrap_or_else(|e| panic!("{pattern:?}, {what}: {e}"));
+            let (mut path, w) = run(&world, &relief_finish(pattern, area)).unwrap_or_else(|e| panic!("{pattern:?}, {what}: {e}"));
+            assert_eq!(said(&path), 1, "{pattern:?}, {what}: {:?}", path.notes);
+            path.notes.retain(|n| n != FINISH_INCLUDE_NOTE);
             assert!(path == whole, "{pattern:?}, {what}: the path moved ({} moves, {} without the include)", path.moves.len(), whole.moves.len());
             assert_eq!(w, warns, "{pattern:?}, {what}: the verdict moved");
         }
@@ -139,6 +148,7 @@ fn an_include_beside_a_control_that_limits_still_clips() {
     let cut = with(vec![inc.clone(), plate(&world, BoundaryMode::Exclude, "inside")]);
     let t = run(&world, &relief_finish(FinishPattern::Parallel, cut)).expect("include and exclude").0;
     assert_ne!(t.moves, whole.moves);
+    assert_eq!(said(&t), 0, "the exclude limits the path: {:?}", t.notes);
     let off = |v: f64| (-v).max(v - 8.0).max(0.0);
     let near = -max_by(&feeds(&t), |p| -off(p.x).hypot(off(p.y)));
     assert!(near > BALL_R - 0.01, "a feed point stands {near:.3} mm from the excluded quarter");

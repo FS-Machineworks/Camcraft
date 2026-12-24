@@ -17,6 +17,20 @@ const AREA_EPS: f64 = 1e-4;
 /// The stable core of the refusal of an include that adds no area.
 pub const INCLUDE_ADDS_NOTHING: &str = "adds no area, so it limits nothing";
 
+/// #8063: what a 3D Finish with an include and nothing that limits it says.
+/// The finish family is left out of the refusal above (the record of
+/// #5640), so the include is accepted, and this note says what it does.
+pub const FINISH_INCLUDE_NOTE: &str = "the include boundary does not limit this 3D Finish: an include only adds area, and the finish cuts the same path without it. To finish one part of the model, select the faces to cut, or exclude the area that must stay uncut";
+
+/// [`FINISH_INCLUDE_NOTE`] for the door that sets the area, which does not
+/// compute it: a 3D Finish whose only area control is its includes.
+#[must_use]
+pub fn finish_include_note(params: &OpParams, area: &AreaControls) -> Option<&'static str> {
+    let bare = AreaControls { extra: Vec::new(), ..area.clone() } == AreaControls::default();
+    let includes = !area.extra.is_empty() && area.extra.iter().all(|b| b.mode == BoundaryMode::Include);
+    (matches!(params, OpParams::Finish3D { .. }) && bare && includes).then_some(FINISH_INCLUDE_NOTE)
+}
+
 /// The include boundaries of `ctx`, united with `area` in order. On a
 /// clearing kind an include that adds no area refuses by name.
 pub(super) fn apply_includes(mut area: Region, ctx: &AreaCtx) -> Result<Region, GenError> {
