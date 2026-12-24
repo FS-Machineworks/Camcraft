@@ -93,19 +93,19 @@ impl MoveFixture {
 
 impl Command for MoveFixture {
     fn apply(&self, world: &World) {
-        if let Some(entity) = model::find_by_name(world, &self.name) {
-            if let Some((_, off)) = &self.unmount {
-                entity.entity_view(world).set(off.clone());
-            }
+        if let Some(entity) = model::find_by_name(world, &self.name)
+            && let Some((_, off)) = &self.unmount
+        {
+            entity.entity_view(world).set(off.clone());
         }
         self.moves.write(world, true);
     }
 
     fn invert(&self, world: &World) {
-        if let Some(entity) = model::find_by_name(world, &self.name) {
-            if let Some((on, _)) = &self.unmount {
-                entity.entity_view(world).set(on.clone());
-            }
+        if let Some(entity) = model::find_by_name(world, &self.name)
+            && let Some((on, _)) = &self.unmount
+        {
+            entity.entity_view(world).set(on.clone());
         }
         self.moves.write(world, false);
     }

@@ -241,3 +241,31 @@ fn a_review_of_a_slanted_direction_survives_each_save() {
         }
     }
 }
+
+/// Each new turn deletes the stored review, also when the way back ends in
+/// the state that was reviewed.
+#[test]
+fn a_turn_and_the_way_back_ask_again() {
+    let (world, mut h, _) = patterned(2);
+    turn(&world, &mut h, 90.0);
+    review(&world, &mut h);
+    turn(&world, &mut h, 180.0);
+    turn(&world, &mut h, 90.0);
+    assert_eq!(notes(&world, "Cut"), [DIRECTION], "each new turn deletes the stored review");
+}
+
+/// A member on the stock: the stored state does not have the turn of the part.
+#[test]
+fn a_stock_member_asks_when_the_part_turns_after_the_review() {
+    let (world, mut h, folder) = patterned(2);
+    let mill = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("tool");
+    h.execute(&world, AddTool::new(&world, "EM-0600-4FL", mill).expect("add tool"));
+    h.execute(&world, CreateOperation::new(&world, "C", "EM-0600-4FL", SrcRef::Stock, contour_params()).unwrap_or_else(|e| panic!("{e}")));
+    regroup(&world, &mut h, &folder, &["C"]);
+    turn(&world, &mut h, 90.0);
+    h.execute(&world, MarkOperationReviewed::new(&world, "C").expect("reviewed"));
+    assert!(notes(&world, "C").is_empty());
+    let rot = setup_align::rotation_from_angles([0.0, 0.0, 180.0]).expect("turn");
+    h.execute(&world, MoveModel::new(&world, "part", Location { rot, ..Default::default() }).expect("the part turns"));
+    assert_eq!(notes(&world, "C"), [DIRECTION]);
+}
