@@ -22,7 +22,7 @@ macro_rules! fields {
 }
 
 /// The kinds whose table has one row for each field.
-fn field_kinds() -> [(OpType, &'static [&'static str]); 4] {
+fn field_kinds() -> [(OpType, &'static [&'static str]); 5] {
     [
         (
             OpType::Face,
