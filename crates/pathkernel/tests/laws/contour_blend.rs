@@ -175,6 +175,12 @@ fn contour_blend_at_the_seam_is_refused_by_name() {
     assert_eq!((e.stage(), e.reason()), (Stage::Finish, BLEND_AT_SEAM), "{}", e.text());
     // A blend of 0.5 keeps the middle of the chamfer.
     planned(&at(Some(0.5)));
+    // On the square the lap starts at an edge middle, 16 from each corner: an overlap of 10 ends
+    // before the blend of 4 leaves the edge, an overlap of 14 ends in it.
+    let sq = setup_at(poly(&SQUARE), vec![], 0.0);
+    planned(&with_blend(&sq, &sq.clearing, Some(4.0), 10.0));
+    let e = refused(&with_blend(&sq, &sq.clearing, Some(4.0), 14.0));
+    assert_eq!((e.stage(), e.reason()), (Stage::Finish, BLEND_AT_SEAM), "{}", e.text());
 }
 
 #[test]

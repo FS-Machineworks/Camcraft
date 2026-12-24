@@ -192,3 +192,32 @@ fn walk_on(open: &[Loop], used: &mut [bool], l: &FinishLap) -> Result<Vec<Point2
     pts.dedup_by(|a, b| (a.x - b.x).hypot(a.y - b.y) <= KERNEL_TOL);
     Ok(pts)
 }
+
+#[cfg(test)]
+mod tests {
+    //! #8184: the one-turn law on cut-off pieces drawn by hand.
+    use super::*;
+
+    fn region(xy: &[(f64, f64)]) -> Region {
+        Region::new(vec![Loop::new(xy.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()]).unwrap()
+    }
+
+    fn piece(xy: &[(f64, f64)]) -> Vec<Point2> {
+        xy.iter().map(|&(x, y)| Point2::new(x, y)).collect()
+    }
+
+    #[test]
+    fn a_corner_piece_is_one_turn_and_a_half_turn_end_is_none() {
+        let square = region(&[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]);
+        let cut = region(&[(0.0, 0.0), (10.0, 0.0), (10.0, 8.0), (8.0, 10.0), (0.0, 10.0)]);
+        assert!(one_turn(&piece(&[(10.0, 8.0), (10.0, 10.0), (8.0, 10.0)]), &square, &cut), "a corner turns a quarter");
+        // The end of a bar that the opening cuts off: two quarter turns, a half turn.
+        let bar = region(&[(0.0, 0.0), (10.0, 0.0), (10.0, 4.0), (0.0, 4.0)]);
+        let short = region(&[(0.0, 0.0), (6.0, 0.0), (6.0, 4.0), (0.0, 4.0)]);
+        assert!(!one_turn(&piece(&[(6.0, 0.0), (10.0, 0.0), (10.0, 4.0), (6.0, 4.0)]), &bar, &short), "a half turn is no turn");
+        // A run that turns right (toward the part) is no turn.
+        let notch = region(&[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (6.0, 10.0), (5.0, 9.0), (4.0, 10.0), (0.0, 10.0)]);
+        let flat = region(&[(0.0, 0.0), (10.0, 0.0), (10.0, 8.0), (0.0, 8.0)]);
+        assert!(!one_turn(&piece(&[(10.0, 8.0), (10.0, 10.0), (6.0, 10.0), (5.0, 9.0), (4.0, 10.0), (0.0, 10.0), (0.0, 8.0)]), &notch, &flat), "a right turn");
+    }
+}
