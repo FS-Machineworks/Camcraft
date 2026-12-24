@@ -161,6 +161,46 @@ fn nested_calls_at_top_level_are_stopped_at_the_step_budget() {
     assert_eq!(run("for (var i = 0; i < 900000; i++) {}").1, first, "the count does not depend on the computer");
 }
 
+/// #8430: nested loops inside Array built-in callbacks (`forEach`, `map`,
+/// `sort`, `reduce`, `Array.from`, etc.) must be counted against the same
+/// top-level step budget as direct calls.
+#[test]
+fn array_callback_built_ins_count_against_the_step_budget() {
+    use camcraft_post::post::js::limits::TOP_LEVEL_STEPS;
+    let run = |cps: &str| {
+        let mut spent = 0;
+        let got = Script::load_metered(cps, &mut spent).map(|_| ()).map_err(|e| e.to_string());
+        (got, spent)
+    };
+    let head = "function f() { for (var i = 0; i < 900000; i++) {} }\n";
+    let body = "for (var j = 0; j < 1000; j++) f();";
+    for (name, expr) in [
+        ("forEach", format!("[0].forEach(function () {{ {body} }});")),
+        ("map", format!("[0].map(function () {{ {body} }});")),
+        ("filter", format!("[0].filter(function () {{ {body} }});")),
+        ("reduce", format!("[0].reduce(function () {{ {body} }}, 0);")),
+        ("sort", format!("[0, 1].sort(function () {{ {body} return 0; }});")),
+        ("from", format!("Array.from([0], function () {{ {body} }});")),
+    ] {
+        let (got, spent) = run(&format!("{head}{expr}"));
+        let err = got.expect_err(&format!("{name} callback hang must be refused"));
+        assert!(err.contains("evaluation limit"), "{name}: {err}");
+        assert!(
+            (TOP_LEVEL_STEPS..TOP_LEVEL_STEPS + 1_000_000).contains(&spent),
+            "{name}: stopped at the budget, got {spent}"
+        );
+    }
+    // Sanity checks for sparse holes, ordering, and return values.
+    Script::load(
+        "var out = []; [1, , 3].forEach(function (v, i) { out.push(i + ':' + v); }); \
+         if (out.join(',') !== '0:1,2:3') throw new Error('forEach:' + out); \
+         if ([3, 1, 2].sort().join(',') !== '1,2,3') throw new Error('sort'); \
+         if ([1, 2, 3].reduce(function (a, b) { return a + b; }, 0) !== 6) throw new Error('reduce'); \
+         if (Array.from([1, 2], function (x) { return x * 2; }).join(',') !== '2,4') throw new Error('from');",
+    )
+    .expect("normal array callbacks still behave per ES spec");
+}
+
 #[test]
 fn output_and_message_byte_limits_refuse_giant_lines_and_messages() {
     // 1) writeln byte limit (giant lines under line-count limit)

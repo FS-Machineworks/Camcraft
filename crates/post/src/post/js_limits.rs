@@ -67,13 +67,16 @@ pub(crate) const BUILTIN_GUARDS_JS: &str = r#"
 })();
 "#;
 
+#[path = "js_callbacks.rs"]
+mod callbacks;
+pub(crate) use callbacks::CALLBACK_GUARDS_JS;
+
 /// Evaluate the user's top-level code in slices and stop it when it has used
 /// `limit` VM steps. `spent` gets the steps used, also after a refusal. The
 /// context of a stopped script is not usable: the caller drops it.
 ///
-/// Boa counts the steps of the script and of the functions that it calls. It
-/// does not count a function that a built-in calls back (`forEach`): the loop
-/// limit of each call bounds that code.
+/// Boa counts the steps of the script, of the functions that it calls, and
+/// of the pure-JS `Array` callback wrappers in [`CALLBACK_GUARDS_JS`] (#8430).
 pub(crate) fn eval_top_level(ctx: &mut Context, cps: &str, limit: u64, spent: &mut u64) -> Result<(), PostError> {
     let failed = |e: boa_engine::JsError| PostError::Script(format!("{e}"));
     let source = Source::from_bytes(cps.as_bytes()).with_path(Path::new("user.cps"));
