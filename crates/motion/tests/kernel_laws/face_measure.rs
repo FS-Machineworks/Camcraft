@@ -1,0 +1,353 @@
+//! #4885: the independent measure of a Face toolpath. It reads the stock
+//! rectangle, the resolved planes and the tool, and the EMITTED MOVES only:
+//! it calls no recipe, no planner and no coverage function of the kernel.
+//! Provenance: our own tests; the swept area of a flat cutter as the
+//! plain geometry of a capsule (a segment grown by the tool radius); the
+//! engagement angle of a radial width as in any milling handbook,
+//! `acos(1 - 2 s / D)`.
+
+use camcraft_cl::cl::{Move, MoveKind};
+
+type P3 = [f64; 3];
+
+/// One straight piece of a move (an arc is cut into chords of 5 um sag).
+#[derive(Clone, Copy, Debug)]
+pub struct Seg {
+    pub a: P3,
+    pub b: P3,
+    pub rapid: bool,
+    pub feed: f64,
+}
+
+impl Seg {
+    fn xy_len(&self) -> f64 {
+        (self.b[0] - self.a[0]).hypot(self.b[1] - self.a[1])
+    }
+    fn horizontal(&self) -> bool {
+        (self.b[2] - self.a[2]).abs() < 1e-9 && self.xy_len() > 1e-9
+    }
+}
+
+pub fn segs(moves: &[Move]) -> Vec<Seg> {
+    let one = |m: &Move| -> Vec<Seg> {
+        m.segments3(0.005).into_iter().map(|(a, b)| Seg { a: [a.x, a.y, a.z], b: [b.x, b.y, b.z], rapid: m.kind == MoveKind::Rapid, feed: m.feed.unwrap_or(0.0) }).collect()
+    };
+    moves.iter().flat_map(one).collect()
+}
+
+/// What the measure knows of the job: the stock rectangle `[x0, y0, x1, y1]`,
+/// its top, the resolved final plane, the flat radius at the tip and the
+/// full swept radius, the largest step, and the steel (jaw boxes
+/// `[x0, y0, z0, x1, y1, z1]`, the flute length, the holder radius and length).
+#[derive(Clone, Debug, Default)]
+pub struct Job {
+    pub stock: [f64; 4],
+    pub top: f64,
+    pub floor: f64,
+    pub flat_r: f64,
+    pub cut_r: f64,
+    pub step: Option<f64>,
+    pub jaws: Vec<[f64; 6]>,
+    pub flute: f64,
+    pub holder_r: f64,
+    pub holder_len: f64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Report {
+    /// The distinct heights of the horizontal feeds, highest first.
+    pub levels: Vec<f64>,
+    /// The deepest bite from the stock top or the level above, and the lowest tip.
+    pub max_bite: f64,
+    pub min_tip: f64,
+    /// For each level: the stock area (mm2) that the flat did not sweep, and the widest gap (mm) on one column.
+    pub left_area: Vec<f64>,
+    pub worst_gap: f64,
+    /// The fresh width (mm) that each row of the last level takes at the tip, in cut order.
+    pub strips: Vec<f64>,
+    /// The rapids whose cutter meets standing stock (count, first place), the jaw strikes by the cutter and by the holder.
+    pub rapid_in_stock: usize,
+    pub rapid_at: Option<P3>,
+    pub jaw_cutter: usize,
+    pub jaw_holder: usize,
+    /// The vertical rapid retracts, the rapid distance, the feed distance while the disc touches the stock,
+    /// the feed in the air, the vertical feed, and the feed time (s).
+    pub retracts: usize,
+    pub rapid_mm: f64,
+    pub feed_reach_mm: f64,
+    pub feed_air_mm: f64,
+    pub feed_down_mm: f64,
+    pub time_s: f64,
+}
+
+/// The engagement angle (degrees) of a radial width `s` of a cutter of diameter `d`.
+pub fn engagement_deg(s: f64, d: f64) -> f64 {
+    if s >= d { 180.0 } else { (1.0 - 2.0 * s / d).clamp(-1.0, 1.0).acos().to_degrees() }
+}
+
+/// The interval of the vertical line at `x` inside the capsule of `s` of radius `f`.
+fn capsule_at(s: &Seg, f: f64, x: f64) -> Option<(f64, f64)> {
+    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+    let mut take = |y: f64| {
+        lo = lo.min(y);
+        hi = hi.max(y);
+    };
+    for p in [s.a, s.b] {
+        let dx = (x - p[0]).abs();
+        if dx <= f {
+            let h = (f * f - dx * dx).sqrt();
+            take(p[1] - h);
+            take(p[1] + h);
+        }
+    }
+    let (dx, dy, l) = (s.b[0] - s.a[0], s.b[1] - s.a[1], s.xy_len());
+    if l > 1e-12 {
+        let n = (-dy / l * f, dx / l * f);
+        let c = [(s.a[0] + n.0, s.a[1] + n.1), (s.b[0] + n.0, s.b[1] + n.1), (s.b[0] - n.0, s.b[1] - n.1), (s.a[0] - n.0, s.a[1] - n.1)];
+        for i in 0..4 {
+            let (p, q) = (c[i], c[(i + 1) % 4]);
+            if (p.0 - x) * (q.0 - x) <= 0.0 {
+                if (q.0 - p.0).abs() < 1e-12 {
+                    take(p.1);
+                    take(q.1);
+                } else {
+                    take(p.1 + (x - p.0) * (q.1 - p.1) / (q.0 - p.0));
+                }
+            }
+        }
+    }
+    (lo <= hi).then_some((lo, hi))
+}
+
+/// The length (mm) of `[y0, y1]` on the line at `x` that no capsule covers.
+fn gap_at(level: &[&Seg], f: f64, x: f64, y0: f64, y1: f64) -> f64 {
+    let mut iv: Vec<(f64, f64)> = level.iter().filter_map(|s| capsule_at(s, f, x)).map(|(a, b)| (a.max(y0), b.min(y1))).filter(|(a, b)| b > a).collect();
+    iv.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (mut cov, mut end) = (0.0, f64::NEG_INFINITY);
+    for (a, b) in iv {
+        let start = a.max(end);
+        if b > start {
+            cov += b - start;
+        }
+        end = end.max(b);
+    }
+    (y1 - y0) - cov
+}
+
+fn levels_of(all: &[Seg]) -> Vec<f64> {
+    let mut zs: Vec<f64> = all.iter().filter(|s| !s.rapid && s.horizontal()).map(|s| s.a[2]).collect();
+    zs.sort_by(|a, b| b.total_cmp(a));
+    zs.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    zs
+}
+
+/// The rows (y, xmin, xmax) of the horizontal feeds at `z`, in cut order, collinear pieces joined.
+fn rows_at(all: &[Seg], z: f64) -> Vec<(f64, f64, f64)> {
+    let mut rows: Vec<(f64, f64, f64)> = Vec::new();
+    let mut open: Option<(f64, f64, f64, f64)> = None; // y, lo, hi, end x
+    for s in all.iter().filter(|s| !s.rapid && s.horizontal() && (s.a[2] - z).abs() < 1e-6) {
+        let flat = (s.b[1] - s.a[1]).abs() < 1e-6;
+        match open {
+            Some((y, lo, hi, end)) if flat && (s.a[1] - y).abs() < 1e-6 && (s.a[0] - end).abs() < 1e-6 => {
+                open = Some((y, lo.min(s.b[0]), hi.max(s.b[0]), s.b[0]));
+            }
+            _ => {
+                if let Some((y, lo, hi, _)) = open.take() {
+                    rows.push((y, lo, hi));
+                }
+                if flat {
+                    open = Some((s.a[1], s.a[0].min(s.b[0]), s.a[0].max(s.b[0]), s.b[0]));
+                }
+            }
+        }
+    }
+    if let Some((y, lo, hi, _)) = open {
+        rows.push((y, lo, hi));
+    }
+    rows
+}
+
+fn rect_dist(j: &Job, x: f64, y: f64) -> f64 {
+    let [x0, y0, x1, y1] = j.stock;
+    (x0 - x).max(x - x1).max(0.0).hypot((y0 - y).max(y - y1).max(0.0))
+}
+
+/// The strips of the rows of one level: the width of stock that each row sweeps first.
+fn strips(rows: &[(f64, f64, f64)], j: &Job) -> Vec<f64> {
+    let (y0, y1) = (j.stock[1], j.stock[3]);
+    let mut swept: Vec<(f64, f64)> = Vec::new();
+    let mut out = Vec::new();
+    for &(y, _, _) in rows {
+        let (a, b) = ((y - j.flat_r).max(y0), (y + j.flat_r).min(y1));
+        let mut fresh = (b - a).max(0.0);
+        for &(c, d) in &swept {
+            fresh -= (b.min(d) - a.max(c)).max(0.0);
+        }
+        swept.push((a, b));
+        out.push(fresh.max(0.0));
+    }
+    out
+}
+
+struct Heights {
+    cell: f64,
+    nx: usize,
+    ny: usize,
+    h: Vec<f64>,
+    j: Job,
+}
+
+impl Heights {
+    fn new(j: &Job) -> Self {
+        let cell = if j.flat_r > 6.0 { 1.0 } else { 0.5 };
+        let [x0, y0, x1, y1] = j.stock;
+        let (nx, ny) = (((x1 - x0) / cell).ceil() as usize, ((y1 - y0) / cell).ceil() as usize);
+        Self { cell, nx, ny, h: vec![j.top; nx * ny], j: j.clone() }
+    }
+    fn centre(&self, ix: usize, iy: usize) -> (f64, f64) {
+        (self.j.stock[0] + (ix as f64 + 0.5) * self.cell, self.j.stock[1] + (iy as f64 + 0.5) * self.cell)
+    }
+    /// Calls `f` for each cell whose centre is within `r` of `(x, y)`.
+    fn near(&mut self, x: f64, y: f64, r: f64, mut f: impl FnMut(&mut f64)) {
+        let c = self.cell;
+        let lo = |v: f64, o: f64, n: usize| (((v - r - o) / c).floor().max(0.0) as usize).min(n);
+        let hi = |v: f64, o: f64, n: usize| (((v + r - o) / c).ceil().max(0.0) as usize).min(n);
+        for iy in lo(y, self.j.stock[1], self.ny)..hi(y, self.j.stock[1], self.ny) {
+            for ix in lo(x, self.j.stock[0], self.nx)..hi(x, self.j.stock[0], self.nx) {
+                let (cx, cy) = self.centre(ix, iy);
+                if (cx - x).hypot(cy - y) <= r {
+                    f(&mut self.h[iy * self.nx + ix]);
+                }
+            }
+        }
+    }
+}
+
+fn samples(s: &Seg, every: f64) -> Vec<P3> {
+    let l = ((s.b[0] - s.a[0]).powi(2) + (s.b[1] - s.a[1]).powi(2) + (s.b[2] - s.a[2]).powi(2)).sqrt();
+    let n = (l / every).ceil().max(1.0) as usize;
+    (0..=n).map(|i| {
+        let t = i as f64 / n as f64;
+        [s.a[0] + t * (s.b[0] - s.a[0]), s.a[1] + t * (s.b[1] - s.a[1]), s.a[2] + t * (s.b[2] - s.a[2])]
+    }).collect()
+}
+
+/// Replays the moves in order on a height field of the stock: a feed lowers the stock under the flat to the tip, a
+/// rapid whose cutter meets standing stock is a violation. Unknown cells credit nothing.
+fn replay(all: &[Seg], j: &Job, r: &mut Report) {
+    let mut g = Heights::new(j);
+    for s in all {
+        for p in samples(s, 0.25) {
+            if s.rapid {
+                let mut hit = false;
+                g.near(p[0], p[1], j.cut_r, |h| hit |= *h > p[2] + 1e-6);
+                if hit {
+                    r.rapid_in_stock += 1;
+                    r.rapid_at.get_or_insert(p);
+                }
+            } else {
+                g.near(p[0], p[1], j.flat_r, |h| *h = h.min(p[2]));
+            }
+        }
+    }
+}
+
+fn jaws(all: &[Seg], j: &Job, r: &mut Report) {
+    let reach = |b: &[f64; 6], x: f64, y: f64| (b[0] - x).max(x - b[3]).max(0.0).hypot((b[1] - y).max(y - b[4]).max(0.0));
+    for s in all {
+        for p in samples(s, 0.5) {
+            for b in &j.jaws {
+                let body = (p[2], p[2] + j.flute);
+                let holder = (body.1, body.1 + j.holder_len);
+                let over = |(lo, hi): (f64, f64)| lo < b[5] && hi > b[2];
+                if over(body) && reach(b, p[0], p[1]) < j.cut_r {
+                    r.jaw_cutter += 1;
+                }
+                if over(holder) && reach(b, p[0], p[1]) < j.holder_r {
+                    r.jaw_holder += 1;
+                }
+            }
+        }
+    }
+}
+
+pub fn measure(moves: &[Move], j: &Job) -> Report {
+    let all = segs(moves);
+    let mut r = Report { levels: levels_of(&all), min_tip: all.iter().flat_map(|s| [s.a[2], s.b[2]]).fold(f64::INFINITY, f64::min), ..Report::default() };
+    let mut above = j.top;
+    for &z in &r.levels {
+        r.max_bite = r.max_bite.max(above - z);
+        above = z;
+    }
+    let [x0, y0, x1, y1] = j.stock;
+    let n = (((x1 - x0) / 0.05).ceil() as usize).max(1);
+    for &z in &r.levels {
+        let at: Vec<&Seg> = all.iter().filter(|s| !s.rapid && s.horizontal() && (s.a[2] - z).abs() < 1e-6).collect();
+        let w = (x1 - x0) / n as f64;
+        let cols = (0..n).map(|i| x0 + (i as f64 + 0.5) * w).chain([x0 + 1e-6, x1 - 1e-6]);
+        let (mut area, mut worst) = (0.0, 0.0f64);
+        for (i, x) in cols.enumerate() {
+            let g = gap_at(&at, j.flat_r, x, y0, y1);
+            area += if i < n { g * w } else { 0.0 };
+            worst = worst.max(g);
+        }
+        r.left_area.push(area);
+        r.worst_gap = r.worst_gap.max(worst);
+    }
+    if let Some(&last) = r.levels.last() {
+        r.strips = strips(&rows_at(&all, last), j);
+    }
+    replay(&all, j, &mut r);
+    jaws(&all, j, &mut r);
+    for s in &all {
+        let (xy, dz) = (s.xy_len(), s.b[2] - s.a[2]);
+        if s.rapid {
+            r.rapid_mm += xy.hypot(dz);
+            r.retracts += usize::from(xy < 1e-9 && dz > 1e-9);
+        } else {
+            let steps = (xy / 0.1).ceil().max(1.0) as usize;
+            for i in 0..steps {
+                let t = (i as f64 + 0.5) / steps as f64;
+                let reach = rect_dist(j, s.a[0] + t * (s.b[0] - s.a[0]), s.a[1] + t * (s.b[1] - s.a[1])) < j.cut_r;
+                *(if reach { &mut r.feed_reach_mm } else { &mut r.feed_air_mm }) += xy / steps as f64;
+            }
+            r.feed_down_mm += if xy < 1e-9 { dz.abs() } else { 0.0 };
+            r.time_s += if s.feed > 0.0 { xy.hypot(dz) / s.feed * 60.0 } else { 0.0 };
+        }
+    }
+    r
+}
+
+impl Report {
+    /// The area (mm2) of stock left at the lowest level.
+    pub fn left_at_floor(&self) -> f64 {
+        self.left_area.last().copied().unwrap_or(f64::INFINITY)
+    }
+    /// The first, middle and last strip (mm).
+    pub fn first_mid_last(&self) -> (f64, f64, f64) {
+        let s = &self.strips;
+        (s.first().copied().unwrap_or(0.0), s.get(s.len() / 2).copied().unwrap_or(0.0), s.last().copied().unwrap_or(0.0))
+    }
+    /// Nothing may stay above the face (every level swept), nothing may be cut below it, and no rapid or jaw strike.
+    pub fn ok(&self, j: &Job) -> bool {
+        self.levels.last().is_some_and(|z| (z - j.floor).abs() < 1e-6)
+            && self.left_area.iter().all(|a| *a < 0.01)
+            && self.worst_gap < 0.01
+            && self.min_tip >= j.floor - 1e-6
+            && self.rapid_in_stock == 0
+            && self.jaw_cutter == 0
+            && self.jaw_holder == 0
+            && j.step.is_none_or(|s| self.max_bite <= s * 1.02 + 1e-6)
+    }
+    /// One line of numbers, for the log of a run.
+    pub fn line(&self, j: &Job) -> String {
+        let (a, m, b) = self.first_mid_last();
+        let d = 2.0 * j.cut_r;
+        format!(
+            "levels {} bite {:.3} tip {:.3} left {:.4} gap {:.4} | strips {a:.3}/{m:.3}/{b:.3} of {} (eng {:.1}/{:.1}/{:.1}) | rapid-in-stock {} jaw {}/{} | retracts {} rapid {:.0} feed reach {:.0} air {:.0} down {:.1} time {:.2}s",
+            self.levels.len(), self.max_bite, self.min_tip, self.left_at_floor(), self.worst_gap, self.strips.len(),
+            engagement_deg(a, d), engagement_deg(m, d), engagement_deg(b, d),
+            self.rapid_in_stock, self.jaw_cutter, self.jaw_holder, self.retracts, self.rapid_mm, self.feed_reach_mm, self.feed_air_mm, self.feed_down_mm, self.time_s
+        )
+    }
+}
