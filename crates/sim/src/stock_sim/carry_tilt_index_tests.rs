@@ -10,11 +10,10 @@ use std::sync::Arc;
 
 use super::super::carried::CarriedStock;
 use super::super::carry_exact::{Frame, READ_BUDGET};
-use super::super::carry_history::{Cut, Shape};
+use super::super::carry_history::Cut;
 use super::super::carry_side::CarryTurn;
 use super::super::cut::SimOp;
 use super::super::dexel::Dexel;
-use super::super::field_sweep::Sweep;
 use super::tests::{D30, about_x, feed, line_back, tilt};
 use super::*;
 use crate::cl::{ArcMove, Move};
@@ -103,7 +102,8 @@ fn a_slanted_line_through_a_level_flat_arc_keeps_what_stands_under_it() {
     arc.arc = Some(ArcMove::xy(Point2::new(15.0, 15.0), true));
     let body = cut_block([0.0, 0.0], [30.0, 30.0, 10.0], 0.5, &[(&[arc], 2.0)]);
     let upright = body.dex.history.as_ref().expect("retained cuts");
-    let level_flat = |c: &Cut| matches!(&c.shape, Shape::Sweep(s) if matches!(s.as_ref(), Sweep::Arc(p) if p.level_flat().is_some()));
+    // Only a level flat arc piece has a section to read (#8026).
+    let level_flat = |c: &Cut| c.level_flat_keep((0.0, 1.0), Point3::new(0.0, 0.0, 6.0), [1.0, 0.0, 0.0]).is_some();
     assert!(upright.cuts.iter().any(level_flat), "the arc reads as a level flat section");
     let (r, t) = (about_x(D30), [0.0; 3]);
     let h = upright.turned(Frame::tilted(&tilt(r, t)));
