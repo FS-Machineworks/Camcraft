@@ -319,8 +319,8 @@ fn legacy_zero_floor_path_and_stamp() {
     assert_eq!(op.cache.expect("saved cache").moves, expected, "zero floor stock changed the moves");
     // GenStamp includes machine-width hash inputs and GENERATOR_OUTPUT_VERSION
     // (moved 3 -> 6 on main, 6 -> 7 in #6138, 7 -> 8 in #6555), and the #7026
-    // scoped salt. The pin is from 64-bit
+    // and #8444 scoped salts. The pin is from 64-bit
     // little-endian Rust. The move comparison runs on all targets.
     #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-    assert_eq!(op.stamp, Some(2_465_132_805_358_195_578), "zero floor stock changed the stamp");
+    assert_eq!(op.stamp, Some(9_527_554_798_334_995_190), "zero floor stock changed the stamp");
 }

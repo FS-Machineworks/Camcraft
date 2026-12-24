@@ -26,7 +26,7 @@ fn round(r: f64) -> Region {
     Region::new(vec![Loop::new(pts).unwrap()]).unwrap()
 }
 
-fn bore(entry: Entry3D, stepdown: f64, links: Links) -> ContourParams {
+pub(super) fn bore(entry: Entry3D, stepdown: f64, links: Links) -> ContourParams {
     ContourParams {
         tool_diameter: 6.0,
         stock_to_leave: 0.0,
@@ -122,6 +122,22 @@ fn the_later_bore_dives_start_over_the_plane_above() {
 /// Worst axial bite (mm) on a 0.5 mm height grid initially at `stock_top`
 /// for every cutting move after the first level's rapid lift above `first_z`.
 fn max_lower_level_bite(t: &Toolpath, stock_top: f64, first_z: f64, tool_r: f64) -> (f64, usize, f64, MoveKind) {
+    let mut saw_first = false;
+    let mut from_move = usize::MAX;
+    for (idx, m) in t.moves.iter().enumerate() {
+        if m.kind != MoveKind::Rapid && (m.to.z - first_z).abs() <= 1e-6 {
+            saw_first = true;
+        } else if saw_first && m.kind == MoveKind::Rapid && m.to.z > first_z + 1e-6 {
+            from_move = idx;
+            break;
+        }
+    }
+    max_bite_from(t, stock_top, from_move, tool_r)
+}
+
+/// Worst axial bite (mm) of the cutting moves from index `from_move` on,
+/// over the material that every earlier move left.
+pub(super) fn max_bite_from(t: &Toolpath, stock_top: f64, from_move: usize, tool_r: f64) -> (f64, usize, f64, MoveKind) {
     let cell = 0.5;
     let mut min_x = f64::INFINITY;
     let mut min_y = f64::INFINITY;
@@ -142,16 +158,6 @@ fn max_lower_level_bite(t: &Toolpath, stock_top: f64, first_z: f64, tool_r: f64)
     let h = (((max_y + pad).ceil() - y0) / cell).ceil().max(1.0) as usize;
     let mut z_buf = vec![stock_top; w * h];
     let r2 = tool_r * tool_r + 1e-12;
-    let mut saw_first = false;
-    let mut from_move = usize::MAX;
-    for (idx, m) in t.moves.iter().enumerate() {
-        if m.kind != MoveKind::Rapid && (m.to.z - first_z).abs() <= 1e-6 {
-            saw_first = true;
-        } else if saw_first && m.kind == MoveKind::Rapid && m.to.z > first_z + 1e-6 {
-            from_move = idx;
-            break;
-        }
-    }
     let mut worst = (0.0_f64, 0_usize, stock_top, MoveKind::Feed);
     for (idx, m) in t.moves.iter().enumerate() {
         if m.kind == MoveKind::Rapid {
