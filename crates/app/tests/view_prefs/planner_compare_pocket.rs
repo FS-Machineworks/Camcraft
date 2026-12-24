@@ -8,7 +8,7 @@
 
 use camcraft_app::cl::{Move, MoveKind, Toolpath};
 use camcraft_app::commands::{AddTool, CreateOperation, DxfOptions, EditOperationParams, GenerateOperation, History, ImportDxf, ImportModel, SetOperationDoNotTouch, SetStock};
-use camcraft_app::links::{Compensation, Link};
+use camcraft_app::links::Compensation;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machining2d::{PassStart, PocketStrategy};
 use camcraft_app::machining3d::Entry3D;
