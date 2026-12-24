@@ -19,8 +19,9 @@ for 3 tabs and got none, and no note said so.
 **Moved readings.** A 2D Contour with tabs and a "Do not touch" item. A
 cache made before reads Stale once. No committed example has both.
 
-**Not covered.** The depth of the dive and of the lead-out of a trimmed ring
-on a level without tabs is #8397.
+**With #8397.** A piece that runs over standing stock is cut one stepdown at
+a time. On a tabbed level those passes run on the piece between two tabs, so
+they do not cut a tab. `contour_avoid_ring_depth` pins the depth with tabs.
 
 **Cost to change later.** Low: `tabbed_pieces` and `piece_leads` in
 `machining2d/contour_avoid_piece.rs`.
