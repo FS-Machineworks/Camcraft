@@ -72,8 +72,7 @@ impl State {
 }
 
 /// The window's card on a screen of `size`: its outer rect (the shared
-/// library frame's; the tests measure the window by it).
-#[cfg(test)]
+/// library frame's). The Post process window has the same one.
 pub(crate) use super::library_view::frame::card;
 
 fn window_id() -> Id {
@@ -89,7 +88,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let title = if setup.is_empty() { TITLE.to_owned() } else { format!("{TITLE} - {setup}") };
     let on_library = state.machines_pane.page == Page::Library;
     let gate = if on_library { library::gate(state) } else { Default::default() };
-    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.ready() };
+    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.ready(), close: "Close" };
     let (closed, action) = frame::window(
         ctx,
         &frame,

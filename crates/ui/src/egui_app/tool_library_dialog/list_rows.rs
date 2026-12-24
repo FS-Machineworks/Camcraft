@@ -47,7 +47,11 @@ impl State {
                         let holder = super::list::holder::read(tool_body::body_of(&self.world, &e));
                         Some(row(name, tool, number, holder, true))
                     })
-                    .collect()
+                    .collect();
+                // The job's tools are listed T1 first, not newest first; a tool
+                // with no number goes last.
+                rows.sort_by_key(|r| r.number.unwrap_or(u32::MAX));
+                rows
             }
             ToolSource::Catalog => tools::catalog()
                 .into_iter()

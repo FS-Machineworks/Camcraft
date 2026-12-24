@@ -188,6 +188,12 @@ thread_local! {
     static CARD: Memo = const { RefCell::new(None) };
 }
 
+/// The last model of the detail card, for the tests.
+#[cfg(test)]
+pub(crate) fn last_card() -> Option<Rc<ToolModel>> {
+    CARD.with(|m| m.borrow().as_ref().map(|(_, v)| Rc::clone(v)))
+}
+
 /// The model of the tool `name` as it is stored: `in_document` reads the
 /// document's landed cutter and body; a library tool has none.
 pub(super) fn stored(state: &State, name: &str, tool: &Tool, in_document: bool) -> Rc<ToolModel> {
