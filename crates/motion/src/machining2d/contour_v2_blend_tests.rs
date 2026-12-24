@@ -300,3 +300,64 @@ fn an_overlap_that_ends_on_a_round_of_the_lap_plans_with_blends_no_nearer_the_wa
         }
     }
 }
+
+/// The least distance of the cut moves at `z` to the closed `walls`, each
+/// arc as emitted: about its centre (on the lattice), at the radius of its
+/// start and at that of its end, the nearer (sampled at 20000 points per
+/// arc, far under 1e-9 mm off the circle for these radii).
+fn emitted_nearest(path: &Toolpath, z: f64, walls: &[Vec<Point2>]) -> f64 {
+    let mut best = f64::INFINITY;
+    for m in path.moves.iter().filter(|m| m.kind == MoveKind::Feed && (m.to.z - z).abs() < 1e-9 && (m.from.z - z).abs() < 1e-9) {
+        let (a, b) = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y));
+        let Some(arc) = m.arc.as_ref() else {
+            for w in walls {
+                let n = w.len();
+                for i in 0..n {
+                    let (c, d) = (w[i], w[(i + 1) % n]);
+                    best = best.min(seg(a, c, d)).min(seg(b, c, d)).min(seg(c, a, b)).min(seg(d, a, b));
+                }
+            }
+            continue;
+        };
+        let o = arc.center;
+        let (a0, a1) = ((a.y - o.y).atan2(a.x - o.x), (b.y - o.y).atan2(b.x - o.x));
+        let tau = std::f64::consts::TAU;
+        let sw = if arc.ccw { (a1 - a0).rem_euclid(tau) } else { -(a0 - a1).rem_euclid(tau) };
+        for r in [(a.x - o.x).hypot(a.y - o.y), (b.x - o.x).hypot(b.y - o.y)] {
+            for k in 0..=20_000 {
+                let t = a0 + sw * f64::from(k) / 20_000.0;
+                best = best.min(to_polys(Point2::new(o.x + r * t.cos(), o.y + r * t.sin()), walls, true));
+            }
+        }
+    }
+    best
+}
+
+#[test]
+fn a_blend_arc_as_emitted_is_never_nearer_the_wall_than_the_sharp_lap() {
+    // The chamfer of the test above with a 0.5 mm blend: the fitted blend
+    // arc is no nearer than the sharp lap, but its centre on the lattice put
+    // it 2e-7 mm nearer at the radius of its start. The fit guard measures
+    // the arcs as emitted: such a piece runs on its chords, or the blend is
+    // refused by name; it is never cut nearer.
+    let walls = polygon(&[(-20.0, -20.0), (20.0, -20.0), (20.0, 17.0), (17.0, 20.0), (-20.0, 20.0)]);
+    let passes = [region_roughing(&walls, 0.2, -5.0, ALL)];
+    let wall = [walls.loops()[0].points().to_vec()];
+    for climb in [true, false] {
+        let plan = |rho: Option<f64>| contour_v2(&ContourParams { blend_turns: rho.is_some(), blend_radius: rho, climb, ..params() }, inside(&walls, &passes));
+        let sharp = emitted_nearest(&plan(None).expect("sharp"), -5.0, &wall);
+        for rho in [0.5, 1.5] {
+            match plan(Some(rho)) {
+                Ok(p) => {
+                    let near = emitted_nearest(&p, -5.0, &wall);
+                    // 1e-12: the round-off of this measure, a part split at another point.
+                    assert!(near >= sharp - 1e-12, "climb {climb}, blend {rho}: the emitted lap comes to {near} of the wall, the sharp one to {sharp}");
+                }
+                Err(e) => {
+                    let text = e.to_string();
+                    assert!(rho == 0.5 && text.contains(camcraft_pathkernel::finish::BLEND_CUTS_WALL), "climb {climb}, blend {rho}: {text}");
+                }
+            }
+        }
+    }
+}

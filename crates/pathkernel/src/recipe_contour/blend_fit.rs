@@ -3,7 +3,11 @@
 //! (off the turns it takes the sharp lap as the sharp fit does); where an
 //! arc of it runs from a blend over a short sharp stretch and bows past the
 //! sharp lap, the fit piece by piece between the joints of the blends and
-//! the sharp lap; where both come nearer, the blend is refused.
+//! the sharp lap; where a piece of that still comes nearer as emitted, that
+//! piece on its chords; where all come nearer, the blend is refused. Each fit
+//! is measured as the path emits it: each arc about its centre on the
+//! lattice of the path (`camcraft_cl::cl::lattice`), at the radius of its
+//! start and at that of its end, the nearer of the two.
 //! Provenance: the distance of a segment to an arc from the foot of the
 //! centre on the segment's line and the end points, as in O'Rourke,
 //! "Computational Geometry in C" (2nd ed., 1998), ch. 7; no vendor material
@@ -25,31 +29,48 @@ const ROUND_OFF: f64 = 1e-10;
 /// the `walls` (the segments of the selection) than the fit of its `sharp` lap.
 pub(super) fn blended_fit(c: &mut Carry, run: &[(Point2, f64)], sharp: &[(Point2, f64)], joints: &[usize], walls: &[(Point2, Point2)], k: usize) -> Result<Vec<FitPart>, ContourRefusal> {
     let trial = |r: &[(Point2, f64)]| fit_lap(r).ok().and_then(|v| v.out().cloned());
-    let Some(floor) = trial(sharp).map(|p| nearest(&p, walls) - ROUND_OFF) else {
-        return fit_pieces(c, run, joints, k);
+    let Some(floor) = trial(sharp).map(|p| nearest_emitted(&p, walls) - ROUND_OFF) else {
+        return fit_pieces(c, run, joints, k, None);
     };
-    if trial(run).is_some_and(|p| nearest(&p, walls) >= floor) {
+    if trial(run).is_some_and(|p| nearest_emitted(&p, walls) >= floor) {
         return fit_run(c, run, "the lap", k, fit_lap);
     }
-    let pieces = fit_pieces(&mut Carry::default(), run, joints, k).ok();
-    if pieces.is_some_and(|p| nearest(&p, walls) >= floor) {
-        return fit_pieces(c, run, joints, k);
+    let pieces = fit_pieces(&mut Carry::default(), run, joints, k, None).ok();
+    if pieces.is_some_and(|p| nearest_emitted(&p, walls) >= floor) {
+        return fit_pieces(c, run, joints, k, None);
+    }
+    // A piece whose arcs, as emitted, come nearer (an arc centre on the
+    // lattice moves its circle by up to 1e-6 mm) runs on its chords.
+    let lined = fit_pieces(&mut Carry::default(), run, joints, k, Some((walls, floor))).ok();
+    if lined.is_some_and(|p| nearest_emitted(&p, walls) >= floor) {
+        return fit_pieces(c, run, joints, k, Some((walls, floor)));
     }
     let at = run.get(joints.first().copied().unwrap_or(0)).map_or(run[0].0, |q| q.0);
-    Err(Refusal::new(Stage::Finish, BLEND_CUTS_WALL).at(at).fix("use a smaller blend radius").into())
+    Err(Refusal::new(Stage::Finish, BLEND_CUTS_WALL).at(at).fix("the fitted lap, as the path emits it, would come nearer the wall than the sharp lap; try another blend radius").into())
 }
 
 /// The fit of the lap `run`, piece by piece between its `joints`; with
-/// none, the one fit of the whole run.
-pub(super) fn fit_pieces(c: &mut Carry, run: &[(Point2, f64)], joints: &[usize], k: usize) -> Result<Vec<FitPart>, ContourRefusal> {
+/// none, the one fit of the whole run. With `lined` (the walls and the
+/// floor), a piece whose fit as emitted comes nearer the walls than the
+/// floor runs on its chords, the points of the run, as lines.
+pub(super) fn fit_pieces(c: &mut Carry, run: &[(Point2, f64)], joints: &[usize], k: usize, lined: Option<(&[(Point2, Point2)], f64)>) -> Result<Vec<FitPart>, ContourRefusal> {
+    let piece = |c: &mut Carry, r: &[(Point2, f64)]| -> Result<Vec<FitPart>, ContourRefusal> {
+        let parts = fit_run(c, r, "the lap", k, fit_lap)?;
+        match lined {
+            Some((walls, floor)) if nearest_emitted(&parts, walls) < floor => {
+                Ok(r.windows(2).filter(|w| w[0].0 != w[1].0).map(|w| FitPart::Line(w[0].0, w[1].0)).collect())
+            }
+            _ => Ok(parts),
+        }
+    };
     let inner: Vec<usize> = joints.iter().copied().filter(|&j| j > 0 && j + 1 < run.len()).collect();
     if inner.is_empty() {
-        return fit_run(c, run, "the lap", k, fit_lap);
+        return piece(c, run);
     }
     let (mut parts, mut a) = (Vec::new(), 0);
     for j in inner.into_iter().chain([run.len() - 1]) {
         if j > a {
-            parts.extend(fit_run(c, &run[a..=j], "the lap", k, fit_lap)?);
+            parts.extend(piece(c, &run[a..=j])?);
             a = j;
         }
     }
@@ -71,12 +92,75 @@ pub(super) fn wall_edges(selection: &Selection) -> Vec<(Point2, Point2)> {
 pub(super) fn nearest(parts: &[FitPart], edges: &[(Point2, Point2)]) -> f64 {
     let part = |f: &FitPart| {
         let to = |&(c, d): &(Point2, Point2)| match f.arc() {
-            Some(a) => arc_seg(&a, c, d),
+            Some(a) => arc_seg(&Circ::of(&a), c, d),
             None => seg_seg(f.from(), f.to(), c, d),
         };
         edges.iter().map(to).fold(f64::INFINITY, f64::min)
     };
     parts.iter().map(part).fold(f64::INFINITY, f64::min)
+}
+
+/// The lattice (mm) of the arc centres of a path: `camcraft_cl::cl::lattice`,
+/// which `Move::with_arc` applies to each centre it emits.
+fn lattice(v: f64) -> f64 {
+    if v.is_finite() { (v * 1e6).round() / 1e6 } else { v }
+}
+
+/// The chord (mm) under which the path emits an arc of at most a half turn
+/// as its line: `camcraft_cl::cl::ARC_FLOOR_CHORD`.
+const ARC_FLOOR_CHORD: f64 = 0.001;
+
+/// The least distance (mm) of the `parts` to the `edges` as the path emits
+/// them: a line as it is; an arc about its centre on the lattice, from its
+/// start to its end, at the radius of its start and at that of its end (a
+/// control may run either), the nearer; an arc under the chord floor also
+/// as its line. Exact for each of these.
+pub(super) fn nearest_emitted(parts: &[FitPart], edges: &[(Point2, Point2)]) -> f64 {
+    let part = |f: &FitPart| {
+        let line = |&(c, d): &(Point2, Point2)| seg_seg(f.from(), f.to(), c, d);
+        let Some(a) = f.arc() else {
+            return edges.iter().map(line).fold(f64::INFINITY, f64::min);
+        };
+        let circs = Circ::emitted(&a);
+        let short = a.sweep().abs() <= std::f64::consts::PI && dist(a.from(), a.to()) < ARC_FLOOR_CHORD;
+        let to = |e: &(Point2, Point2)| {
+            let arcs = circs.iter().map(|k| arc_seg(k, e.0, e.1)).fold(f64::INFINITY, f64::min);
+            if short || circs.is_empty() { arcs.min(line(e)) } else { arcs }
+        };
+        edges.iter().map(to).fold(f64::INFINITY, f64::min)
+    };
+    parts.iter().map(part).fold(f64::INFINITY, f64::min)
+}
+
+/// An arc to measure: its centre, radius, start angle, signed sweep and ends.
+struct Circ {
+    o: Point2,
+    r: f64,
+    a0: f64,
+    sw: f64,
+    from: Point2,
+    to: Point2,
+}
+
+impl Circ {
+    /// The arc of the fit itself.
+    fn of(a: &FitArc) -> Self {
+        Circ { o: a.centre(), r: a.radius(), a0: a.start_angle(), sw: a.sweep(), from: a.from(), to: a.to() }
+    }
+
+    /// The arc as the path emits it: its centre on the lattice, the sweep
+    /// from its start to its end about that centre in its sense, at the
+    /// radius of its start and at that of its end.
+    fn emitted(a: &FitArc) -> Vec<Self> {
+        let o = Point2::new(lattice(a.centre().x), lattice(a.centre().y));
+        let (from, to) = (a.from(), a.to());
+        let (a0, a1) = ((from.y - o.y).atan2(from.x - o.x), (to.y - o.y).atan2(to.x - o.x));
+        let mut sw = if a.ccw() { (a1 - a0).rem_euclid(TAU) } else { -(a0 - a1).rem_euclid(TAU) };
+        if sw == 0.0 {
+            sw = if a.ccw() { TAU } else { -TAU };
+        }
+        [dist(from, o), dist(to, o)].into_iter().filter(|r| *r > 0.0 && r.is_finite()).map(|r| Circ { o, r, a0, sw, from, to }).collect()
+    }
 }
 
 fn sub(a: Point2, b: Point2) -> Point2 {
@@ -121,22 +205,22 @@ fn seg_seg(a: Point2, b: Point2, c: Point2, d: Point2) -> f64 {
 }
 
 /// True when the direction of `q` from the centre lies in the sweep.
-fn in_sweep(a: &FitArc, q: Point2) -> bool {
-    let t = (q.y - a.centre().y).atan2(q.x - a.centre().x);
-    let s = a.sweep();
-    if s > 0.0 { (t - a.start_angle()).rem_euclid(TAU) <= s } else { (a.start_angle() - t).rem_euclid(TAU) <= -s }
+fn in_sweep(a: &Circ, q: Point2) -> bool {
+    let t = (q.y - a.o.y).atan2(q.x - a.o.x);
+    let s = a.sw;
+    if s > 0.0 { (t - a.a0).rem_euclid(TAU) <= s } else { (a.a0 - t).rem_euclid(TAU) <= -s }
 }
 
-fn pt_arc(q: Point2, a: &FitArc) -> f64 {
-    if in_sweep(a, q) && dist(q, a.centre()) > 0.0 {
-        (dist(q, a.centre()) - a.radius()).abs()
-    } else {
-        dist(q, a.from()).min(dist(q, a.to()))
-    }
+/// The distance of `q` to the arc: radial in the sweep, else to the nearer
+/// end. The ends count in the sweep too: on an emitted arc they may sit
+/// off its radius.
+fn pt_arc(q: Point2, a: &Circ) -> f64 {
+    let ends = dist(q, a.from).min(dist(q, a.to));
+    if in_sweep(a, q) && dist(q, a.o) > 0.0 { (dist(q, a.o) - a.r).abs().min(ends) } else { ends }
 }
 
-fn arc_seg(a: &FitArc, c: Point2, d: Point2) -> f64 {
-    let (o, r) = (a.centre(), a.radius());
+fn arc_seg(a: &Circ, c: Point2, d: Point2) -> f64 {
+    let (o, r) = (a.o, a.r);
     // A crossing of the segment and the arc.
     let (e, f) = (sub(d, c), sub(c, o));
     let (qa, qb, qc) = (e.x * e.x + e.y * e.y, 2.0 * (f.x * e.x + f.y * e.y), f.x * f.x + f.y * f.y - r * r);
@@ -148,7 +232,7 @@ fn arc_seg(a: &FitArc, c: Point2, d: Point2) -> f64 {
             }
         }
     }
-    let ends = pt_arc(c, a).min(pt_arc(d, a)).min(pt_seg(a.from(), c, d)).min(pt_seg(a.to(), c, d));
+    let ends = pt_arc(c, a).min(pt_arc(d, a)).min(pt_seg(a.from, c, d)).min(pt_seg(a.to, c, d));
     // The inner case: the arc point on the normal of the segment through the
     // centre, when the foot of the centre falls inside the segment.
     let t = foot(o, c, d);
@@ -199,7 +283,7 @@ mod tests {
         let mut run = sharp.clone();
         run[5].0.y = 0.003;
         let floor = nearest(&fit_run(&mut Carry::default(), &sharp, "the lap", 0, fit_lap).expect("sharp fit"), &wall);
-        let piecewise = fit_pieces(&mut Carry::default(), &run, &[4, 6], 0).expect("pieces");
+        let piecewise = fit_pieces(&mut Carry::default(), &run, &[4, 6], 0, None).expect("pieces");
         assert!(nearest(&piecewise, &wall) < floor, "the pieces come nearer");
         let e = blended_fit(&mut Carry::default(), &run, &sharp, &[4, 6], &wall, 0).expect_err("nearer than the sharp lap");
         assert_eq!(e.reason(), BLEND_CUTS_WALL);
