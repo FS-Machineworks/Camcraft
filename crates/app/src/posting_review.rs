@@ -75,13 +75,17 @@ fn migration_problem(world: &World, key: &str, entity: &Entity) -> Option<String
         }
     }
     let meta = model::operation_meta_of(world, entity);
-    if meta.needs_review.is_empty() {
+    let notes = crate::commands::turn_places::review_notes(world, entity);
+    if notes.is_empty() {
         return None;
     }
     let label = meta.label.unwrap_or_else(|| key.to_owned());
+    if crate::commands::turn_places::held(&meta.needs_review) {
+        return Some(format!("{label}: {}", crate::commands::turn_places::REPICK));
+    }
     Some(format!(
         "{label}: needs review before posting ({}) - inspect the operation and mark it reviewed",
-        meta.needs_review.join("; ")
+        notes.join("; ")
     ))
 }
 
