@@ -278,6 +278,7 @@ fn stamp_full(
     super::stamp_8267::write(params, &mut h);
     if let OpParams::WireContour(op) = params {
         super::wire_op::stamp_condition(world, setup, tool_name, op, &mut h);
+        wire_tab::write(world, setup, tool_name, op, &mut h); // a tab narrower than the wire (#8678)
     }
     sinker::write(world, op_name, setup, params, &mut h);
     params.stamp_with(world, setup, Some(src), &mut h);
@@ -389,6 +390,9 @@ mod traverse;
 #[cfg(test)]
 #[path = "stamp_6549_tests.rs"]
 mod face_feed_tests;
+
+#[path = "stamp_wire_tab.rs"]
+mod wire_tab;
 
 #[cfg(test)]
 #[path = "stamp_test_modules.rs"]

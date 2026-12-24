@@ -16,3 +16,5 @@ mod hidden_rest_5617_tests;
 mod upright_reach_tests;
 #[path = "stamp_7262_tests.rs"]
 mod finish_scope_7262_tests;
+#[path = "stamp_wire_tab_tests.rs"]
+pub(super) mod wire_tab_tests;
