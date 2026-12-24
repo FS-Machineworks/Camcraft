@@ -99,7 +99,7 @@ impl Rows {
             Some(Act::FoldRibbon) => state.set_ribbon_folded(!state.ribbon_view.folded),
             Some(Act::Recent(kind, row)) => recent_drop::pick(state, kind, row),
             Some(Act::Example(path)) => recent_drop::open_example(state, path),
-            Some(Act::Home) => crate::egui_app::home::toggle(state),
+            Some(Act::Home) => crate::egui_app::home::open(state),
             Some(Act::About) => {
                 crate::egui_app::settings_window::open_at(state, crate::egui_app::settings_window::Section::About);
             }

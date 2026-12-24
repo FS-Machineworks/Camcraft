@@ -113,7 +113,7 @@ pub(super) fn divider(ui: &Ui, at: Pos2, ink: Color32) {
     ui.painter().line_segment([Pos2::new(at.x, at.y - half), Pos2::new(at.x, at.y + half)], egui::Stroke::new(1.0, ink.gamma_multiply(0.3)));
 }
 
-/// The Home button, drawn by the app after the quick actions: it toggles
+/// The Home button, drawn by the app after the quick actions: it shows
 /// the Home view (the path of the kit's Home button that it replaces).
 pub(super) fn home_button(ui: &mut Ui, state: &mut State, bar: Rect, x: f32, skin: &theme::AppBar) {
     let size = solidcraft_ui_kit::app_bar::ITEM_HEIGHT;
@@ -126,7 +126,7 @@ pub(super) fn home_button(ui: &mut Ui, state: &mut State, bar: Rect, x: f32, ski
     let glyph = Rect::from_center_size(rect.center(), Vec2::splat(solidcraft_ui_kit::app_bar::ITEM_ICON_SIZE));
     solidcraft_ui_kit::icons::paint_ink(ui.painter(), glyph, "home", skin.text);
     if resp.on_hover_text(crate::egui_app::home::HOME).clicked() {
-        crate::egui_app::home::toggle(state);
+        crate::egui_app::home::open(state);
     }
 }
 
