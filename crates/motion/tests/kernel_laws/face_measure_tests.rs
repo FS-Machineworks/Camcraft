@@ -20,6 +20,7 @@ fn job() -> Job {
         flat_r: 4.0,
         cut_r: 4.0,
         step: Some(1.0),
+        stepover: Some(4.0),
         jaws: Vec::new(),
         flute: 15.0,
         holder_r: 20.0,
@@ -77,10 +78,13 @@ fn each_broken_path_goes_red() {
         assert!(!r.ok(j), "{why} was not seen: {}", r.line(j));
         r
     };
-    // The first row moved inward by R: the low edge is left.
+    // The first row moved inward by D: the low edge is left. Moved by R only: the edge is swept, but the strip is 7.8 mm.
     let mut a = ys.clone();
-    a[0] += 4.0;
-    assert!(red("first row inward", zigzag(&a, Z, 85.0), &j).left_at_floor() > 1.0);
+    a[0] += 8.0;
+    assert!(red("first row inward by D", zigzag(&a, Z, 85.0), &j).left_at_floor() > 1.0);
+    a[0] = ys[0] + 4.0;
+    let r = red("first row inward by R", zigzag(&a, Z, 85.0), &j);
+    assert!(r.left_at_floor() < 0.01 && r.strips[0] > 7.0, "{}", r.line(&j));
     // The last row deleted, and a row dropped from the middle.
     assert!(red("last row deleted", zigzag(&ys[..12], Z, 85.0), &j).left_at_floor() > 1.0);
     let mut b = ys.clone();
@@ -103,24 +107,22 @@ fn each_broken_path_goes_red() {
 #[test]
 fn a_jaw_that_clears_the_tip_but_not_the_holder_is_seen() {
     let ys = rows();
-    // The jaw stands at X 82 to 90, from 20 mm above the stock: the 15 mm flute and its tip are clear of it.
-    let holder_only = Job { jaws: vec![[82.0, -10.0, 20.0, 90.0, 60.0, 30.0]], ..job() };
+    // The jaw stands at X 95 to 105, 20 to 30 mm above the stock: the cutter (R 4, flute 15) never reaches it, the holder (R 20) does.
+    let holder_only = Job { jaws: vec![[95.0, -10.0, 20.0, 105.0, 60.0, 30.0]], ..job() };
     let r = read(&zigzag(&ys, Z, 85.0), &holder_only);
     assert!(!r.ok(&holder_only) && r.jaw_cutter == 0 && r.jaw_holder > 0, "{}", r.line(&holder_only));
     // A jaw beside the cutter at the tip height: the cutter strikes it.
     let low = Job { jaws: vec![[82.0, -10.0, -5.0, 90.0, 60.0, 5.0]], ..job() };
     assert!(read(&zigzag(&ys, Z, 85.0), &low).jaw_cutter > 0);
     // A jaw out of reach: clean.
-    let far = Job { jaws: vec![[100.0, -10.0, -5.0, 110.0, 60.0, 30.0]], ..job() };
+    let far = Job { jaws: vec![[130.0, -10.0, -5.0, 140.0, 60.0, 30.0]], ..job() };
     assert!(read(&zigzag(&ys, Z, 85.0), &far).ok(&far));
 }
 
 #[test]
-fn a_level_below_the_bite_limit_is_seen() {
-    let (j, ys) = (job(), rows());
-    // Two levels, the first 2 mm under the top: the bite of 2 is over the step of 1.
-    let mut m = zigzag(&ys, -2.0, 85.0);
-    m.extend(zigzag(&ys, Z, 85.0));
-    let r = read(&m, &j);
+fn a_bite_over_the_step_is_seen() {
+    let (j, ys) = (Job { floor: -2.0, ..job() }, rows());
+    // One level 2 mm under the top: the bite of 2 is over the step of 1.
+    let r = read(&zigzag(&ys, -2.0, 85.0), &j);
     assert!(!r.ok(&j) && (r.max_bite - 2.0).abs() < 1e-9, "{}", r.line(&j));
 }

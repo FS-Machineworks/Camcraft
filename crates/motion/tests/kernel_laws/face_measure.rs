@@ -47,6 +47,8 @@ pub struct Job {
     pub flat_r: f64,
     pub cut_r: f64,
     pub step: Option<f64>,
+    /// The stepover: no row takes a fresh strip above it (plus 5 %).
+    pub stepover: Option<f64>,
     pub jaws: Vec<[f64; 6]>,
     pub flute: f64,
     pub holder_r: f64,
@@ -175,16 +177,23 @@ fn rect_dist(j: &Job, x: f64, y: f64) -> f64 {
 /// The strips of the rows of one level: the width of stock that each row sweeps first.
 fn strips(rows: &[(f64, f64, f64)], j: &Job) -> Vec<f64> {
     let (y0, y1) = (j.stock[1], j.stock[3]);
-    let mut swept: Vec<(f64, f64)> = Vec::new();
+    let mut swept: Vec<(f64, f64)> = Vec::new(); // disjoint, sorted
     let mut out = Vec::new();
     for &(y, _, _) in rows {
         let (a, b) = ((y - j.flat_r).max(y0), (y + j.flat_r).min(y1));
-        let mut fresh = (b - a).max(0.0);
-        for &(c, d) in &swept {
-            fresh -= (b.min(d) - a.max(c)).max(0.0);
-        }
-        swept.push((a, b));
-        out.push(fresh.max(0.0));
+        let old: f64 = swept.iter().map(|&(c, d)| (b.min(d) - a.max(c)).max(0.0)).sum();
+        out.push(((b - a).max(0.0) - old).max(0.0));
+        let (mut lo, mut hi) = (a, b);
+        swept.retain(|&(c, d)| {
+            let touches = c <= hi && d >= lo;
+            if touches {
+                lo = lo.min(c);
+                hi = hi.max(d);
+            }
+            !touches
+        });
+        swept.push((lo, hi));
+        swept.sort_by(|p, q| p.0.total_cmp(&q.0));
     }
     out
 }
@@ -338,6 +347,7 @@ impl Report {
             && self.jaw_cutter == 0
             && self.jaw_holder == 0
             && j.step.is_none_or(|s| self.max_bite <= s * 1.02 + 1e-6)
+            && j.stepover.is_none_or(|s| self.strips.iter().all(|w| *w <= s * 1.05 + 1e-6))
     }
     /// One line of numbers, for the log of a run.
     pub fn line(&self, j: &Job) -> String {

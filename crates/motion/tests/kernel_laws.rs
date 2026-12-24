@@ -40,3 +40,5 @@ mod k7_finish_lap;
 mod face_measure;
 #[path = "kernel_laws/face_measure_tests.rs"]
 mod face_measure_tests;
+#[path = "kernel_laws/face_v2.rs"]
+mod face_v2;
