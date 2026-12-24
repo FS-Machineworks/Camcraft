@@ -273,7 +273,8 @@ pub(super) fn geometry_view(env: &Env, key: &str) -> Result<Value, String> {
             operation::selection_notes(w, op.setup.as_deref(), items, &op.params),
         ),
     };
-    notes.extend(operation::finish_include_note(&op.params, &op.area).map(str::to_owned));
+    let tool = model::find_by_name(w, &op.tool).and_then(|t| model::tool_of(w, &t));
+    notes.extend(tool.and_then(|t| operation::finish_include_note(&op.params, &op.area, t.kind)).map(str::to_owned));
     let chain_overrides: Vec<Value> = op
         .params
         .chain_overrides()

@@ -21,6 +21,13 @@ who draws a boundary round one part of a relief must see that the whole model is
   it says the sentence only where no computation is necessary: a 3D Finish with includes
   and no other area control.
 
+**Two cases from the review.**
+- The note does not say that the path stays the same. Beside a "Do not touch" item it does
+  not: the include widens the area that the item is taken from. The include still limits
+  nothing there.
+- The two answers do not have the sentence for a flat or bull-nose end mill. `generate`
+  refuses such a 3D Finish inside area controls, so there the include has an effect.
+
 **Limits.** A path that was generated before this change has no note until it is
 generated again. It does not read Stale, because its moves are the same.
 

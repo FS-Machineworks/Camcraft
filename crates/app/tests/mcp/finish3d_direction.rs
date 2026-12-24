@@ -179,4 +179,17 @@ fn an_include_that_limits_nothing_is_named_by_the_area_door_and_by_the_operation
     let both = json!([{ "mode": "include", "from": "stock" }, { "mode": "exclude", "from": "silhouette" }]);
     let set = client.ok("set_operation_area", area(both));
     assert!(!says(&set), "an exclude beside it can limit the path: {set}");
+
+    // A flat end mill cannot run inside area controls: generate refuses it for
+    // the include, so the door does not say that the include has no effect.
+    client.ok("add_tool", json!({ "catalog": "EM-0600-4FL" }));
+    client.ok("add_operation", json!({
+        "kind": "3D Finish", "tool": "EM-0600-4FL", "source": "block", "name": "Flat",
+        "params": { "pattern": "waterline", "stepdown": 1.0 },
+    }));
+    let include = json!({ "operation": "Flat", "area": { "extra": [{ "mode": "include", "from": "stock" }] } });
+    let set = client.ok("set_operation_area", include);
+    assert!(!says(&set), "{set}");
+    let why = client.refused("generate", json!({ "name": "Flat" }));
+    assert!(why.contains("inside area controls"), "{why}");
 }

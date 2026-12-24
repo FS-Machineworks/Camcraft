@@ -159,3 +159,23 @@ fn an_include_beside_a_control_that_limits_still_clips() {
     let low = max_by(&feeds(&t), |p| -p.x);
     assert!(low <= -BALL_R + 0.01, "the ball centre stands at x {:.3}, inside the outline by less than its radius", -low);
 }
+
+/// Beside a "Do not touch" item the include does move the path: it widens the
+/// area that the item is taken from. It still limits nothing, so the note is
+/// there and does not say that the path is the same.
+#[test]
+fn the_note_beside_a_protected_item_does_not_promise_the_same_path() {
+    let world = relief_world();
+    let post = cube(Point3::new(-7.0, 4.0, 0.0), Point3::new(-3.0, 8.0, 12.0));
+    History::default().execute(&world, ImportModel::from_mesh("post", post));
+    let held = camcraft_app::operation::DoNotTouch { clearance: 0.5, picks: pick("post", top_face(&world, "post", 12.0)) };
+    let run = |extra| {
+        let area = AreaControls { do_not_touch: held.clone(), ..with(extra) };
+        run(&world, &relief_finish(FinishPattern::Parallel, area)).expect("beside the post").0
+    };
+    let stock = ExtraBoundary { mode: BoundaryMode::Include, shape: BoundaryShape::Stock };
+    let (alone, widened) = (run(vec![]), run(vec![stock]));
+    assert_eq!((said(&alone), said(&widened)), (0, 1), "{:?}", widened.notes);
+    assert_ne!(alone.moves, widened.moves, "the include moves the path here, so the note must not deny it");
+    assert!(!FINISH_INCLUDE_NOTE.contains("same path"), "{FINISH_INCLUDE_NOTE}");
+}
