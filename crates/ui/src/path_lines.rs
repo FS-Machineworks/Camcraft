@@ -258,6 +258,24 @@ mod tests {
         assert_eq!(d.arrow_at, [2, 4, 6, 8], "the arrow on feed k needs 2(k+1) line vertices");
     }
 
+    /// #8694: the ink of a move. A rapid of the selected operation wears the rapid ink; a rapid of
+    /// another operation wears its own faded ink (`rapid_others`); a warned rapid of another
+    /// operation keeps the gouge colour, dimmed, and does not take the rapid ink back.
+    #[test]
+    fn the_rapids_of_other_operations_have_their_own_ink_and_a_warned_one_stays_gouge() {
+        use crate::egui_app::ground_ink::{dimmed, other_rapid};
+        let ground = crate::egui_app::theme::current().viewport;
+        for pal in [&Semantic::OFF, &Semantic::RED_GREEN, &Semantic::TRITAN, &Semantic::OFF_LIGHT_GROUND] {
+            let dim = crate::path_overlay::OTHERS_DIM;
+            assert_eq!(move_colour(pal, MoveKind::Rapid, false, 1.0), pal.rapid, "selected rapid");
+            assert_eq!(move_colour(pal, MoveKind::Rapid, false, dim), other_rapid(pal.rapid_others, dim, ground), "plain rapid of another operation");
+            assert_ne!(move_colour(pal, MoveKind::Rapid, false, dim), dimmed(pal.rapid, dim, ground), "not the dimmed selected rapid ink");
+            assert_eq!(move_colour(pal, MoveKind::Rapid, true, dim), dimmed(pal.gouge, dim, ground), "warned rapid of another operation");
+            assert_eq!(move_colour(pal, MoveKind::Rapid, true, 1.0), pal.gouge, "warned selected rapid");
+            assert_eq!(move_colour(pal, MoveKind::Feed, false, dim), dimmed(pal.feed, dim, ground), "feed of another operation");
+        }
+    }
+
     #[test]
     fn warned_moves_wear_the_gouge_colour_and_the_first_gets_a_cross() {
         let pal = &Semantic::OFF;

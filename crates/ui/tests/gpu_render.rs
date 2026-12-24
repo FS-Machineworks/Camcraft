@@ -41,6 +41,9 @@ mod path_arrows;
 #[path = "gpu_render/shade_msaa.rs"]
 mod shade_msaa;
 
+// #8694 what a selected part and stock draw.
+#[path = "gpu_render/selection_ink.rs"] mod selection_ink;
+
 const SIDE: u32 = 256;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 // Concurrent fallback-device creation and teardown can crash in software
