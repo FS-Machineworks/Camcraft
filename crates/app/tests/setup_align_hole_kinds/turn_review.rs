@@ -1,72 +1,215 @@
-//! #8412, review of #8431: the review of a turned pattern folder counts only
-//! while the program shows the copies.
+//! #8412, reviews of #8431: a review of a turned pattern folder covers the
+//! state that the user looked at, and no other one.
 //! Provenance: the probes of the reviews, over the plate of the parent suite.
-use super::turn_pattern::{PITCH, assert_held, notes, patterned, regroup};
+use super::turn_pattern::{PITCH, assert_held, notes, patterned, regroup, row};
 use super::*;
 use camcraft_app::commands::turn_places::DIRECTION;
 use camcraft_app::commands::{
-    CreateSetup, EditPatternFolder, MarkOperationReviewed, PasteOperation, PatternEdit, SetOperationSetup,
-    SetPatternInstanceEnabled,
+    CreateSetup, DeletePatternFolder, EditPatternFolder, MarkOperationReviewed, MoveModel, PasteOperation, PatternEdit,
+    SetOperationSetup, SetPatternInstanceEnabled,
 };
-use camcraft_app::schema::PatternKind;
+use camcraft_app::project::{open, save_text};
+use camcraft_app::schema::{PatternKind, PatternOrder, SetupDef};
+use flecs_ecs::core::EntityViewGet;
 
-/// A review while the program does not show the copies is refused, and the
-/// note stays. It cleared the folder, and the copy that came back after it
-/// posted at X40 Y-20 with no note.
-#[test]
-fn a_review_that_no_copy_shows_is_refused() {
-    let off = |world: &World, h: &mut History, folder: &str, what: &str, off: bool| match what {
+const X: [f64; 3] = [1.0, 0.0, 0.0];
+
+fn turn(world: &World, h: &mut History, z: f64) {
+    h.execute(world, AlignPartToSetup::angles(world, "Setup1", [0.0, 0.0, z]).expect("turn"));
+}
+
+fn review(world: &World, h: &mut History) {
+    h.execute(world, MarkOperationReviewed::new(world, "Cut").expect("the copies are there"));
+    assert!(notes(world, "Cut").is_empty(), "reviewed");
+}
+
+fn kind(world: &World, h: &mut History, folder: &str, kind: PatternKind) {
+    let edit = PatternEdit { kind: Some(kind), ..Default::default() };
+    h.execute(world, EditPatternFolder::new(world, folder, &edit).expect("the pattern"));
+}
+
+/// A second drill of the same hole, in Setup1 and in no folder.
+fn second(world: &World, h: &mut History) {
+    let op = model::operation_of(world, &model::find_by_name(world, "Cut").unwrap()).unwrap();
+    h.execute(world, PasteOperation::new(world, "B", op, Vec::new()).expect("paste"));
+}
+
+fn suppress(world: &World, h: &mut History, op: &str, off: bool) {
+    h.execute(world, EditOperationParams::with_suppressed(world, op, off).expect("the operation"));
+}
+
+/// Switch off one thing that the copies need, or switch it on again.
+fn switch(world: &World, h: &mut History, folder: &str, what: &str, off: bool) {
+    match what {
         "copy" => h.execute(world, SetPatternInstanceEnabled::new(world, folder, 2, !off).expect("copy 2")),
         "folder" => {
             let edit = PatternEdit { suppressed: Some(off), ..Default::default() };
             h.execute(world, EditPatternFolder::new(world, folder, &edit).expect("the folder"));
         }
-        "operation" => h.execute(world, EditOperationParams::with_suppressed(world, "Cut", off).expect("the operation")),
         _ => h.execute(world, SetOperationSetup::new(world, "Cut", Some(if off { "Setup2" } else { "Setup1" })).expect("the setup")),
-    };
-    let turn = |world: &World, h: &mut History| h.execute(world, AlignPartToSetup::angles(world, "Setup1", [0.0, 0.0, 90.0]).expect("turn"));
-    for (what, before) in [("copy", true), ("copy", false), ("folder", true), ("folder", false), ("operation", true), ("operation", false), ("setup", false)] {
-        let (world, mut h, folder) = patterned(2);
-        if before {
-            off(&world, &mut h, &folder, what, true);
-            turn(&world, &mut h);
-        } else {
-            turn(&world, &mut h);
-            if what == "setup" {
-                h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2 as Setup1"));
-            }
-            off(&world, &mut h, &folder, what, true);
-        }
-        let Err(why) = MarkOperationReviewed::new(&world, "Cut") else { panic!("{what}, {before}: reviewed with no copy") };
-        assert!(why.to_string().contains("does not show the copies"), "{what}: {why}");
-        off(&world, &mut h, &folder, what, false);
-        assert_held(&world, &mut h, &format!("{what} is back, off before the turn: {before}"));
-        h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("the copies are there"));
-        assert!(notes(&world, &folder).is_empty(), "{what}: one review with all the copies is enough");
     }
 }
 
-/// A grid with one direction off, and an operation that joins the folder
-/// while its first member is in a different setup.
+/// There is nothing to review while the program writes no copy. It cleared
+/// the folder, and the copy that came back posted at X40 Y-20 with no note.
 #[test]
-fn a_grid_row_that_is_off_and_a_new_member_do_not_get_past_the_review() {
-    let (world, mut h, folder) = patterned(2);
-    let grid = PatternKind::Grid { dir1: [1.0, 0.0, 0.0], count1: 2, spacing1: PITCH, dir2: [0.0, 1.0, 0.0], count2: 2, spacing2: PITCH };
-    h.execute(&world, EditPatternFolder::new(&world, &folder, &PatternEdit { kind: Some(grid), ..Default::default() }).expect("a grid"));
-    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]).expect("turn"));
-    // Copy 3 is the only one along the second direction alone.
-    h.execute(&world, SetPatternInstanceEnabled::new(&world, &folder, 3, false).expect("off"));
-    assert!(MarkOperationReviewed::new(&world, "Cut").is_err(), "copy 4 shows the sum of the two directions only");
-    h.execute(&world, SetPatternInstanceEnabled::new(&world, &folder, 3, true).expect("on"));
-    h.execute(&world, SetPatternInstanceEnabled::new(&world, &folder, 4, false).expect("off"));
-    MarkOperationReviewed::new(&world, "Cut").expect("copies 2 and 3 show the two directions");
+fn there_is_no_review_while_no_copy_is_there() {
+    for (what, before) in ["copy", "folder", "setup"].into_iter().flat_map(|w| [(w, true), (w, false)]) {
+        let (world, mut h, folder) = patterned(2);
+        h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
+        if before {
+            switch(&world, &mut h, &folder, what, true);
+        }
+        turn(&world, &mut h, 90.0);
+        if !before {
+            switch(&world, &mut h, &folder, what, true);
+        }
+        assert!(!notes(&world, "Cut").iter().any(|n| n == DIRECTION), "{what}: no copy");
+        // A review for a different reason says nothing of the direction.
+        let cut = model::find_by_name(&world, "Cut").unwrap();
+        let mut meta = model::operation_meta_of(&world, &cut);
+        if meta.needs_review.is_empty() {
+            assert!(MarkOperationReviewed::new(&world, "Cut").is_err(), "{what}: nothing to review");
+            meta.needs_review = vec!["a pick to check".to_owned()];
+            cut.entity_view(&world).set(meta);
+            review(&world, &mut h);
+        }
+        switch(&world, &mut h, &folder, what, false);
+        let mut meta = model::operation_meta_of(&world, &cut);
+        meta.needs_review.clear();
+        cut.entity_view(&world).set(meta);
+        assert_eq!(notes(&world, "Cut"), [DIRECTION], "{what} is back, off before the turn: {before}");
+        review(&world, &mut h);
+    }
+}
 
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
-    h.execute(&world, SetOperationSetup::new(&world, "Cut", Some("Setup2")).expect("out"));
-    assert!(MarkOperationReviewed::new(&world, "Cut").is_err(), "no program shows its copies there");
-    let op = model::operation_of(&world, &model::find_by_name(&world, "Cut").unwrap()).unwrap();
-    let op = camcraft_app::schema::Operation { setup: Some("Setup1".into()), ..op };
-    h.execute(&world, PasteOperation::new(&world, "B", op, Vec::new()).expect("paste"));
-    regroup(&world, &mut h, &folder, &["B"]);
-    assert_eq!(notes(&world, "B"), [DIRECTION]);
+/// After a review, each field that places a copy asks again, whatever
+/// command writes it, also in a file that was read again. The way back to
+/// the reviewed state does not ask.
+#[test]
+fn each_change_of_a_reviewed_folder_asks_again() {
+    type Change = fn(&World, &mut History, &str);
+    let cases: [(&str, Change); 10] = [
+        ("the direction", |w, h, f| kind(w, h, f, row([0.0, 1.0, 0.0], 3))),
+        ("a small turn of the direction", |w, h, f| kind(w, h, f, row([1.0, 1e-6, 0.0], 3))),
+        ("the count", |w, h, f| kind(w, h, f, row(X, 4))),
+        ("the spacing", |w, h, f| kind(w, h, f, PatternKind::Linear { dir: X, count: 3, spacing: PITCH + 0.001 })),
+        ("a grid", |w, h, f| kind(w, h, f, grid(X, 3, PITCH, [0.0, 1.0, 0.0], 1, PITCH))),
+        ("a copy off", |w, h, f| h.execute(w, SetPatternInstanceEnabled::new(w, f, 3, false).expect("copy 3"))),
+        ("a new member", |w, h, f| {
+            second(w, h);
+            regroup(w, h, f, &["Cut", "B"]);
+        }),
+        ("the turn again", |w, h, _| turn(w, h, 180.0)),
+        ("a turn of the part itself", |w, h, _| {
+            let rot = setup_align::rotation_from_angles([0.0, 0.0, 90.0]).expect("turn");
+            h.execute(w, MoveModel::new(w, "part", Location { rot, ..Default::default() }).expect("the part"));
+        }),
+        // No command does this: the frame is a part of the state too.
+        ("the frame", |w, _, _| {
+            let e = model::find_by_name(w, "Setup1").unwrap();
+            let mut def = e.entity_view(w).try_get::<&SetupDef>(Clone::clone).unwrap();
+            def.part_alignment = Some(Location { rot: setup_align::rotation_from_angles([0.0, 0.0, 45.0]).unwrap(), ..Default::default() });
+            e.entity_view(w).set(def);
+        }),
+    ];
+    for (what, change) in cases {
+        let (world, mut h, folder) = patterned(3);
+        turn(&world, &mut h, 90.0);
+        review(&world, &mut h);
+        let text = save_text(&world).unwrap();
+        let read = new_world();
+        open(&read, &text).unwrap();
+        for w in [&world, &read] {
+            let mut h = History::default();
+            assert!(notes(w, "Cut").is_empty(), "{what}: the review is there");
+            change(w, &mut h, &folder);
+            assert!(notes(w, "Cut").iter().any(|n| n == DIRECTION), "{what} asks again");
+            if what != "the frame" {
+                while h.undo(w) {}
+                assert!(notes(w, "Cut").is_empty(), "{what}: undo brings the reviewed state back");
+            }
+        }
+    }
+}
+
+fn grid(dir1: [f64; 3], count1: u32, spacing1: f64, dir2: [f64; 3], count2: u32, spacing2: f64) -> PatternKind {
+    PatternKind::Grid { dir1, count1, spacing1, dir2, count2, spacing2 }
+}
+
+/// Each number of a grid is a part of the state.
+#[test]
+fn each_number_of_a_reviewed_grid_asks_again() {
+    let y = [0.0, 1.0, 0.0];
+    let changed = [
+        grid([1.0, 0.1, 0.0], 2, PITCH, y, 2, PITCH), grid(X, 3, PITCH, y, 2, PITCH), grid(X, 2, PITCH + 0.001, y, 2, PITCH),
+        grid(X, 2, PITCH, [0.1, 1.0, 0.0], 2, PITCH), grid(X, 2, PITCH, y, 3, PITCH), grid(X, 2, PITCH, y, 2, PITCH + 0.001),
+    ];
+    let (world, mut h, folder) = patterned(2);
+    kind(&world, &mut h, &folder, grid(X, 2, PITCH, y, 2, PITCH));
+    turn(&world, &mut h, 90.0);
+    review(&world, &mut h);
+    for next in changed {
+        kind(&world, &mut h, &folder, next.clone());
+        assert_eq!(notes(&world, "Cut"), [DIRECTION], "{next:?}");
+        assert!(h.undo(&world) && notes(&world, "Cut").is_empty(), "{next:?}");
+    }
+}
+
+/// A member with no copies at the review of its folder asks when it has them.
+#[test]
+fn a_member_that_the_review_did_not_show_asks_when_it_is_back() {
+    for by_setup in [true, false] {
+        let (world, mut h, folder) = patterned(2);
+        second(&world, &mut h);
+        regroup(&world, &mut h, &folder, &["Cut", "B"]);
+        h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2 as Setup1"));
+        let off = |h: &mut History, off: bool| {
+            if by_setup {
+                h.execute(&world, SetOperationSetup::new(&world, "B", Some(if off { "Setup2" } else { "Setup1" })).expect("the setup"));
+            } else {
+                suppress(&world, h, "B", off);
+            }
+        };
+        turn(&world, &mut h, 90.0);
+        off(&mut h, true);
+        review(&world, &mut h);
+        off(&mut h, false);
+        assert!(notes(&world, "B").iter().any(|n| n == DIRECTION), "by_setup {by_setup}");
+        assert_held(&world, &mut h, "the folder is not in the reviewed state");
+    }
+}
+
+/// What does not place a copy keeps the review, and the end of a folder does
+/// not lose the turn at its undo.
+#[test]
+fn the_order_keeps_the_review_and_undo_of_a_delete_keeps_the_turn() {
+    let (world, mut h, folder) = patterned(2);
+    turn(&world, &mut h, 90.0);
+    h.execute(&world, DeletePatternFolder::new(&world, &folder).expect("delete"));
+    assert!(notes(&world, "Cut").is_empty(), "no folder, no copies");
+    assert!(h.undo(&world));
+    assert_held(&world, &mut h, "the folder is back");
+    review(&world, &mut h);
+    let edit = PatternEdit { order_mode: Some(PatternOrder::ByPart), ..Default::default() };
+    h.execute(&world, EditPatternFolder::new(&world, &folder, &edit).expect("by part"));
+    assert!(notes(&world, "Cut").is_empty(), "the copies stand where they stood");
+}
+
+/// A slanted direction is not exact after a load. It does not ask again.
+#[test]
+fn a_review_of_a_slanted_direction_survives_each_save() {
+    for i in 1..40 {
+        let (world, mut h, folder) = patterned(2);
+        kind(&world, &mut h, &folder, row([f64::from(i) * 0.37, f64::from(i * i) * 0.011 + 0.3, 0.0], 2));
+        turn(&world, &mut h, 7.0 * f64::from(i));
+        review(&world, &mut h);
+        let mut text = save_text(&world).unwrap();
+        for _ in 0..3 {
+            let read = new_world();
+            open(&read, &text).unwrap();
+            assert!(notes(&read, "Cut").is_empty(), "{i}");
+            text = save_text(&read).unwrap();
+        }
+    }
 }

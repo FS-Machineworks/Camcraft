@@ -2,139 +2,153 @@
 //! setup. A turn moves copy 1 with the part, and the direction of the copies
 //! stays, because it can be the pitch of whole parts on the table. The
 //! simulation judges copy 1 only, so no check finds a copy that misses its
-//! hole. The post waits until the user marks the direction as reviewed.
-//! Provenance: our own pattern folder and review note laws.
+//! hole. So a folder remembers the turn, and the post waits until the user
+//! marks the copies as reviewed.
+//!
+//! One rule, and no list of the ways to change a folder: the review stores
+//! the state that it covers, and the hold compares that state with the state
+//! now. Provenance: our own pattern folder and review note laws.
 
 use std::collections::HashSet;
 
 use flecs_ecs::prelude::{Entity, World};
 
 use super::Location;
-use crate::active_program::is_suppressed;
-use crate::commands::pattern_folder::{Moved, set_metas};
 use crate::model;
-use crate::pattern_folder::{copy_count, folder_of_member, pattern_of};
+use crate::pattern_folder::{PatternReview, PatternTurn, ReviewedMember, copy_count, pattern_of};
 use crate::program_entry::{effective_setup, sequence};
-use crate::schema::{OperationMeta, PatternDef, PatternKind};
-use crate::setup_align::alignment;
+use crate::schema::{PatternDef, PatternKind};
+use crate::setup_align::{alignment, compose, inverse};
 
 /// The review note of a member; only the user can clear it (`MarkOperationReviewed`).
 pub const DIRECTION: &str = "the part was turned after the direction of its pattern folder was stated: check the direction of the copies, and correct it";
 
-/// Put the note on operation `name` when `delta` turns it and a folder can
-/// copy it. A folder or a copy that is switched off counts too: it can be
-/// switched on after the turn.
-pub(super) fn review(world: &World, name: &str, delta: Location, notes: &mut Vec<String>) {
-    if turns(delta) && folder_of_member(world, name).is_some_and(|(_, def)| copy_count(&def.kind) > 1) {
-        note(notes, true);
-    }
-}
+/// Folders that a command writes: key, before, after.
+pub(crate) type Folders = Vec<(String, PatternDef, PatternDef)>;
 
-/// The folders of `setup` (`None`: of each setup) with a note on the folder
-/// itself. An operation can be out of the folder during the turn, and one
-/// copy asks nothing: both can change after it, with the old direction.
-pub(super) fn folders(world: &World, setup: Option<&str>, delta: Location) -> Moved {
-    if !turns(delta) {
-        return Vec::new();
-    }
-    let here = |e: &Entity| setup.is_none() || effective_setup(world, e).as_deref() == setup;
-    let folders = sequence(world).into_iter().filter(|(_, e)| pattern_of(world, e).is_some() && here(e));
-    folders.filter_map(|(key, _)| row(world, &key, true)).collect()
-}
-
-/// What a change of a folder asks. While the folder is noted, each change of
-/// its pattern or members puts the note on every member of `after`. No edit
-/// clears it: a new direction, count or member does not show that the user
-/// looked at each direction. `rows` are the rows that the command writes.
-pub(crate) fn ask(world: &World, folder: &str, after: &PatternDef, rows: &mut Moved) {
-    if copy_count(&after.kind) < 2 || !model::find_by_name(world, folder).is_some_and(|e| noted(world, &e)) {
-        return;
-    }
-    for key in &after.members {
-        match rows.iter_mut().find(|(name, _, _)| name == key) {
-            Some((_, _, next)) => note(&mut next.needs_review, true),
-            None => rows.extend(row(world, key, true)),
+pub(crate) fn write(world: &World, rows: &Folders, forward: bool) {
+    for (key, before, after) in rows {
+        if let Some(e) = model::find_by_name(world, key) {
+            e.entity_view(world).set(if forward { after.clone() } else { before.clone() });
         }
     }
 }
 
-/// The folder forgets the turn when the user marks one of its members, which
-/// had the note, as reviewed. The review is refused by name while the program
-/// does not show the copies of that member: a copy that comes back after it
-/// would have the old direction and no note. A row of one copy has a direction
-/// that no copy can show yet: with such a row the folder keeps the turn.
-pub(crate) fn reviewed(world: &World, member: &str, notes: &[String]) -> Result<Moved, String> {
-    let Some((folder, def)) = folder_of_member(world, member).filter(|_| notes.iter().any(|n| n == DIRECTION)) else {
-        return Ok(Vec::new());
-    };
-    let on = |n: u32| !def.disabled_instances.contains(&n);
-    // For each row: it has more than one copy, and a copy along it alone is on.
-    let rows = match def.kind {
-        PatternKind::Linear { count, .. } => vec![(count > 1, (2..=count).any(on))],
-        PatternKind::Grid { count1, count2, .. } => vec![
-            (count1 > 1, (2..=count1).any(on)),
-            (count2 > 1, (1..count2).any(|j| on(count1.saturating_mul(j).saturating_add(1)))),
-        ],
-    };
-    let setup_of = |key: &str| model::find_by_name(world, key).and_then(|e| effective_setup(world, &e));
-    let hidden = if def.suppressed {
-        Some("the pattern folder is suppressed")
-    } else if model::find_by_name(world, member).is_some_and(|e| is_suppressed(world, &e)) {
-        Some("the operation is suppressed")
-    } else if setup_of(member) != setup_of(&folder) {
-        Some("the operation is not in the setup of its pattern folder")
-    } else {
-        rows.iter().any(|(many, shown)| *many && !shown).then_some("the copies in a direction of its pattern folder are off")
-    };
-    if let Some(why) = hidden {
-        return Err(format!(
-            "{member}: {why}, so the program does not show the copies to review - bring them back and review then, or take the operation out of the folder"
-        ));
+/// The folders of `setup` (`None`: of each setup) with the turn. It deletes
+/// their review. An operation can be out of the folder during the turn, so
+/// the folder remembers it, whatever its members and copies are.
+pub(super) fn folders(world: &World, setup: Option<&str>, delta: Location) -> Folders {
+    if !turns(delta) {
+        return Vec::new();
     }
-    Ok(row(world, &folder, false).filter(|_| rows.iter().all(|(many, _)| *many)).into_iter().collect())
+    let rows = sequence(world).into_iter().filter(|(_, e)| setup.is_none() || effective_setup(world, e).as_deref() == setup);
+    rows.filter_map(|(key, e)| pattern_of(world, &e).map(|def| (key, def))).map(turned).collect()
 }
 
-/// Whether a save states that this folder has no open question in a setup
-/// that holds its part turned. An older version drops the statement, so a
-/// folder that was turned there is found again.
+fn turned((key, before): (String, PatternDef)) -> (String, PatternDef, PatternDef) {
+    let after = PatternDef { turn: Some(PatternTurn::default()), ..before.clone() };
+    (key, before, after)
+}
+
+/// The review notes of an operation: those that it stores, and the note on
+/// the copies of its folder. The post, the lists and the review read this.
+#[must_use]
+pub fn review_notes(world: &World, op: &Entity) -> Vec<String> {
+    let mut notes = model::operation_meta_of(world, op).needs_review;
+    notes.extend(open(world, op).map(|_| DIRECTION.to_owned()));
+    notes
+}
+
+/// Whether the copies of this operation wait for a review.
+pub(crate) fn waits(world: &World, op: &Entity) -> bool {
+    open(world, op).is_some()
+}
+
+/// The folder that writes a copy of this operation away from copy 1, after a
+/// turn, in a state that no review covers; and that state.
+fn open(world: &World, op: &Entity) -> Option<(Entity, PatternDef, PatternReview)> {
+    // Each row of the operation list asks this in each frame, so the folders
+    // that did not turn cost no name, no sort and no copy.
+    let mut turned = Vec::new();
+    world.each_entity::<&PatternDef>(|e, def| {
+        if def.turn.is_some() && !def.suppressed {
+            turned.push((*e, def.clone()));
+        }
+    });
+    if turned.is_empty() {
+        return None;
+    }
+    let name = model::name_of(world, op)?;
+    let (folder, def) = turned.into_iter().find(|(_, def)| def.members.contains(&name))?;
+    let setup = effective_setup(world, &folder);
+    let now = state(world, setup.as_deref(), &def);
+    let reviewed = def.turn.as_ref().and_then(|t| t.reviewed.as_ref()).is_some_and(|r| same(r, &now));
+    let copies = (2..=copy_count(&def.kind)).any(|n| !def.disabled_instances.contains(&n));
+    (!reviewed && copies && effective_setup(world, op) == setup).then_some((folder, def, now))
+}
+
+/// The folder with a review of its state now, when `op` waits for one.
+pub(crate) fn reviewed(world: &World, op: &Entity) -> Folders {
+    let Some((folder, before, now)) = open(world, op) else { return Vec::new() };
+    let after = PatternDef { turn: Some(PatternTurn { reviewed: Some(now) }), ..before.clone() };
+    model::name_of(world, &folder).map(|key| (key, before, after)).into_iter().collect()
+}
+
+fn state(world: &World, setup: Option<&str>, def: &PatternDef) -> PatternReview {
+    let member = |key: &String| {
+        let e = model::find_by_name(world, key);
+        ReviewedMember {
+            key: key.clone(),
+            setup: e.and_then(|e| effective_setup(world, &e)),
+            suppressed: e.is_some_and(|e| crate::active_program::is_suppressed(world, &e)),
+        }
+    };
+    let mut disabled = def.disabled_instances.clone();
+    disabled.sort_unstable();
+    PatternReview {
+        rot: alignment(world, setup).unwrap_or_default().rot,
+        kind: def.kind.clone(),
+        members: def.members.iter().map(member).collect(),
+        disabled,
+    }
+}
+
+/// A file writes each number in full, but the load makes a direction a unit
+/// vector again, and that can change its last digit.
+fn same(a: &PatternReview, b: &PatternReview) -> bool {
+    let near = |a: f64, b: f64| (a - b).abs() <= 1e-9;
+    let along = |a: &[f64; 3], b: &[f64; 3]| a.iter().zip(b).all(|(a, b)| near(*a, *b));
+    let kind = match (&a.kind, &b.kind) {
+        (PatternKind::Linear { dir: d, count: n, spacing: s }, PatternKind::Linear { dir, count, spacing }) => {
+            n == count && near(*s, *spacing) && along(d, dir)
+        }
+        (
+            PatternKind::Grid { dir1: d1, count1: n1, spacing1: s1, dir2: d2, count2: n2, spacing2: s2 },
+            PatternKind::Grid { dir1, count1, spacing1, dir2, count2, spacing2 },
+        ) => n1 == count1 && n2 == count2 && near(*s1, *spacing1) && near(*s2, *spacing2) && along(d1, dir1) && along(d2, dir2),
+        _ => false,
+    };
+    let of = |rot| Location { rot, ..Default::default() };
+    kind && !turns(compose(of(a.rot), inverse(of(b.rot)))) && a.disabled == b.disabled && a.members == b.members
+}
+
+/// Whether a save must state that this folder did not turn: its setup holds
+/// the part turned. An older version drops the statement, so a folder that
+/// was turned there is found again.
 pub(crate) fn checked(world: &World, folder: &Entity) -> bool {
-    alignment(world, effective_setup(world, folder).as_deref()).is_some_and(turns) && !noted(world, folder)
+    alignment(world, effective_setup(world, folder).as_deref()).is_some_and(turns)
+        && pattern_of(world, folder).is_some_and(|def| def.turn.is_none())
 }
 
 /// A file of an older version cannot say if the folder or the part came
 /// first. So each folder in a turned setup with no statement asks once.
 pub(super) fn check_loaded(world: &World, stated: &HashSet<String>) {
-    for (key, e) in sequence(world) {
-        let Some(def) = pattern_of(world, &e).filter(|_| !stated.contains(&key) && checked(world, &e)) else { continue };
-        set_metas(world, &row(world, &key, true).into_iter().collect(), true);
-        let mut members = Moved::new();
-        ask(world, &key, &def, &mut members);
-        set_metas(world, &members, true);
-    }
-}
-
-/// Whether the part turned under the direction of this folder.
-pub(crate) fn noted(world: &World, folder: &Entity) -> bool {
-    model::operation_meta_of(world, folder).needs_review.iter().any(|n| n == DIRECTION)
+    let asked = sequence(world).into_iter().filter(|(key, e)| !stated.contains(key) && checked(world, e));
+    let rows: Folders = asked.filter_map(|(key, e)| pattern_of(world, &e).map(|def| turned((key, def)))).collect();
+    write(world, &rows, true);
 }
 
 fn turns(delta: Location) -> bool {
     let [x, y, z, _] = delta.rot;
     x.abs().max(y.abs()).max(z.abs()) > 1e-9
-}
-
-fn note(notes: &mut Vec<String>, on: bool) {
-    if !on {
-        notes.retain(|n| n != DIRECTION);
-    } else if !notes.iter().any(|n| n == DIRECTION) {
-        notes.push(DIRECTION.to_owned());
-    }
-}
-
-/// The row that puts the note on `key` or takes it away, if that changes it.
-fn row(world: &World, key: &str, on: bool) -> Option<(String, OperationMeta, OperationMeta)> {
-    let meta = model::operation_meta_of(world, &model::find_by_name(world, key)?);
-    let mut next = meta.clone();
-    note(&mut next.needs_review, on);
-    (next != meta).then(|| (key.to_owned(), meta, next))
 }

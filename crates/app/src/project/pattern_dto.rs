@@ -10,7 +10,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::*;
-use crate::pattern_folder::{checked_kind, copy_count};
+use crate::pattern_folder::{PatternReview, PatternTurn, ReviewedMember, checked_kind, copy_count};
 use crate::schema::{PatternDef, PatternKind, PatternOrder};
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -57,13 +57,26 @@ pub struct PatternDto {
     pub direction: Option<PatternDirectionDto>,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum PatternDirectionDto {
     /// The part turned after the direction was stated.
     Turned,
-    /// The setup holds its part turned, and nothing is open.
+    /// The same, and the user reviewed this state after the turn.
+    Reviewed(PatternReviewDto),
+    /// The setup holds its part turned, and the folder is not older.
     Checked,
+}
+
+/// `PatternReview`. It is only compared with the folder, never used.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct PatternReviewDto {
+    pub rot: [f64; 4],
+    pub layout: PatternLayoutDto,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disabled: Vec<u32>,
+    /// Key, setup, suppressed.
+    pub members: Vec<(String, Option<String>, bool)>,
 }
 
 fn is_by_tool(o: &PatternOrderDto) -> bool {
@@ -79,15 +92,44 @@ fn to_kind(layout: &PatternLayoutDto) -> PatternKind {
     }
 }
 
+fn to_layout(kind: &PatternKind) -> PatternLayoutDto {
+    match *kind {
+        PatternKind::Linear { dir, count, spacing } => PatternLayoutDto::Linear { dir, count, spacing },
+        PatternKind::Grid { dir1, count1, spacing1, dir2, count2, spacing2 } => {
+            PatternLayoutDto::Grid { dir1, count1, spacing1, dir2, count2, spacing2 }
+        }
+    }
+}
+
+fn to_direction(turn: PatternTurn) -> PatternDirectionDto {
+    turn.reviewed.map_or(PatternDirectionDto::Turned, |r| {
+        PatternDirectionDto::Reviewed(PatternReviewDto {
+            rot: r.rot,
+            layout: to_layout(&r.kind),
+            disabled: r.disabled,
+            members: r.members.into_iter().map(|m| (m.key, m.setup, m.suppressed)).collect(),
+        })
+    })
+}
+
+fn to_turn(direction: PatternDirectionDto) -> Option<PatternTurn> {
+    let reviewed = match direction {
+        PatternDirectionDto::Checked => return None,
+        PatternDirectionDto::Turned => None,
+        PatternDirectionDto::Reviewed(r) => Some(PatternReview {
+            rot: r.rot,
+            kind: to_kind(&r.layout),
+            disabled: r.disabled,
+            members: r.members.into_iter().map(|(key, setup, suppressed)| ReviewedMember { key, setup, suppressed }).collect(),
+        }),
+    };
+    Some(PatternTurn { reviewed })
+}
+
 /// The payload for a folder row, `None` on every other entity.
 pub(super) fn collect(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<PatternDto> {
     crate::pattern_folder::pattern_of(world, entity).map(|p| PatternDto {
-        layout: match p.kind {
-            PatternKind::Linear { dir, count, spacing } => PatternLayoutDto::Linear { dir, count, spacing },
-            PatternKind::Grid { dir1, count1, spacing1, dir2, count2, spacing2 } => {
-                PatternLayoutDto::Grid { dir1, count1, spacing1, dir2, count2, spacing2 }
-            }
-        },
+        layout: to_layout(&p.kind),
         order_mode: match p.order_mode {
             PatternOrder::ByTool => PatternOrderDto::ByTool,
             PatternOrder::ByPart => PatternOrderDto::ByPart,
@@ -98,11 +140,8 @@ pub(super) fn collect(world: &World, entity: &flecs_ecs::prelude::Entity) -> Opt
         label: model::operation_meta_of(world, entity).label,
         setup: p.setup,
         suppressed: p.suppressed,
-        direction: if crate::commands::turn_places::noted(world, entity) {
-            Some(PatternDirectionDto::Turned)
-        } else {
-            crate::commands::turn_places::checked(world, entity).then_some(PatternDirectionDto::Checked)
-        },
+        direction: p.turn.map(to_direction)
+            .or_else(|| crate::commands::turn_places::checked(world, entity).then_some(PatternDirectionDto::Checked)),
     })
 }
 
@@ -188,11 +227,10 @@ pub(super) fn apply(world: &World, entity: &flecs_ecs::prelude::Entity, dto: Opt
         kind,
         members: p.members,
         disabled_instances: disabled,
+        turn: p.direction.and_then(to_turn),
     });
-    let turned = p.direction == Some(PatternDirectionDto::Turned);
-    if p.order.is_some() || p.label.is_some() || turned {
-        let needs_review = if turned { vec![crate::commands::turn_places::DIRECTION.to_owned()] } else { Vec::new() };
-        entity.entity_view(world).set(OperationMeta { order: p.order, label: p.label, needs_review });
+    if p.order.is_some() || p.label.is_some() {
+        entity.entity_view(world).set(OperationMeta { order: p.order, label: p.label, ..Default::default() });
     }
     Ok(())
 }
