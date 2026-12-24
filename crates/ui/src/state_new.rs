@@ -216,7 +216,6 @@ impl State {
             // the empty state - so it starts blank and stays blank
             // until a target gives it a reality to mirror.
             op_ui: OpUi::default(),
-            parked_op_drafts: Default::default(),
             tool_ui: ToolUi {
                 name: String::from("Tool1"),
                 ..ToolUi::default()

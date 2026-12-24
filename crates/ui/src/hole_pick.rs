@@ -61,29 +61,31 @@ pub(crate) fn apply(state: &mut State, picked: Picked) {
 /// A landed hole (or tab, #5319) pick re-mirrors the same page; the
 /// picks stay armed there so the next click picks the next one.
 pub(crate) fn remirror(state: &mut State, name: &str, op: &camcraft_app::schema::Operation) {
-    // Leaving another operation's page with edits that are not applied parks
-    // them, so that a button elsewhere never takes them away.
+    // The drafts that were parked stay with the page; a draft that is left
+    // with edits that are not applied joins them, so that a button elsewhere
+    // never takes them away.
+    let mut parked = std::mem::take(&mut state.op_ui.parked);
     if state.op_ui.name != name && !state.op_ui.name.is_empty() {
         let left = state.op_ui.name.clone();
         if let Some(live) = model::find_by_name(&state.world, &left).and_then(|e| model::operation_of(&state.world, &e))
             && (live.params != state.op_ui.params || live.area != state.op_ui.area)
         {
-            let draft = state.op_ui.clone();
-            state.parked_op_drafts.insert(left, crate::state::ParkedDraft { draft, base_params: live.params, base_area: live.area });
+            parked.insert(left, (Box::new(state.op_ui.clone()), live.params, live.area));
         }
         let world = &state.world;
-        state.parked_op_drafts.retain(|n, _| model::find_by_name(world, n).is_some());
+        parked.retain(|n, _| model::find_by_name(world, n).is_some());
     }
     let armed = if state.op_ui.name == name { state.op_ui.picks } else { Default::default() };
     state.op_ui = OpUi::from_op(name, op);
     state.op_ui.picks = armed;
-    if let Some(parked) = state.parked_op_drafts.remove(name)
-        && parked.base_params == op.params
-        && parked.base_area == op.area
+    if let Some((draft, base_params, base_area)) = parked.remove(name)
+        && base_params == op.params
+        && base_area == op.area
     {
-        state.op_ui = parked.draft;
+        state.op_ui = *draft;
         state.op_ui.picks = Default::default();
     }
+    state.op_ui.parked = parked;
 }
 
 /// Does this draft keep a hole list that a pick can edit?

@@ -202,17 +202,10 @@ pub struct OpUi {
     pub start_exit_pick: Option<crate::start_exit_pick::StartExitRole>,
     /// #6098 / #5319: the armed op-page picks (Pick holes, Pick tabs).
     pub picks: crate::op_picks::OpPicks,
-}
-
-/// The unapplied draft of an operation page that the user left for another
-/// operation (any door: a tree click, an Issues button), with the stored
-/// parameters it was typed over. It comes back when the page of that
-/// operation opens again and the stored operation is still the same.
-#[derive(Clone, Debug)]
-pub struct ParkedDraft {
-    pub draft: OpUi,
-    pub base_params: OpParams,
-    pub base_area: AreaControls,
+    /// The unapplied drafts of the pages that were left for this one, by
+    /// operation name, each with the stored parameters it was typed over (it
+    /// comes back with its page while the stored operation is the same).
+    pub parked: std::collections::HashMap<String, (Box<OpUi>, OpParams, AreaControls)>,
 }
 
 impl Default for OpUi {
@@ -226,6 +219,7 @@ impl Default for OpUi {
             area: AreaControls::default(),
             start_exit_pick: None,
             picks: Default::default(),
+            parked: Default::default(),
             // #6887: the draft is the app seed itself, never a copy of it.
             // The hand-kept facing literal that stood here drifted from
             // `operation::seed_params` every time the seed moved, and the
@@ -262,6 +256,7 @@ impl OpUi {
             area: op.area.clone(),
             start_exit_pick: None,
             picks: Default::default(),
+            parked: Default::default(),
         }
     }
 

@@ -5,6 +5,7 @@
 //! Provenance: our own tests; no HSMWorks material involved.
 
 use super::*;
+use camcraft_app::verify::FallbackCause;
 use crate::egui_app::issues_card::check_class::every_kind;
 
 fn shank(at: usize) -> Warning {

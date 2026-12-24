@@ -157,8 +157,7 @@ impl Toolpath {
         format!("generated {name}: {}, {warnings_text}{notes}", self.facts(unit))
     }
 
-    /// What the moves show, as [`Self::status_summary`] tells it: "105 moves
-    /// (7 plunge(s) @ 300 mm/min, 7 level(s), 35 arc(s))".
+    /// What the moves show: "105 moves (7 plunge(s) @ 300 mm/min, 7 level(s), 35 arc(s))".
     #[must_use]
     pub fn facts(&self, unit: Unit) -> String {
         let n = self.moves.len();

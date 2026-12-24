@@ -137,14 +137,14 @@ fn a_chip_load_refusal_beside_an_advisory_does_not_lead_with_the_advisory() {
 #[test]
 fn the_run_names_a_suppressed_operation_and_one_past_the_size_limit() {
     use crate::play_precalc::skipped_note;
-    let mut h = super::pane_fold::seeded();
+    let mut h = crate::egui_app::tests::pane_fold::seeded();
     h.state_mut().state.pending.push_back(CommandKind::SuppressOperation { name: "Contour1".into(), suppressed: true });
     h.run_steps(3);
     let st = &h.state().state;
     let none = camcraft_app::sim::Script::default();
     let note = skipped_note(st, &none).expect("a suppressed operation is left out, and said");
     assert!(note.contains("Contour1 (suppressed)"), "{note}");
-    let mut h = super::pane_fold::seeded();
+    let mut h = crate::egui_app::tests::pane_fold::seeded();
     let st = &h.state_mut().state;
     let cut = camcraft_app::sim::Script { truncated: true, ..Default::default() };
     let note = skipped_note(st, &cut).expect("an operation past the limit is said");

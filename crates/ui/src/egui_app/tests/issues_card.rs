@@ -84,8 +84,7 @@ fn issues_card_layout_when_open() {
         assert!(r.bottom() <= card.top(), "the host's bottom row is under {side:?} {r:?}: {card:?}");
     }
     assert!(card.width() > 1366.0 / 2.0, "the bottom row spans the window: {card:?}");
-    // Flow slice 24 (D3): no tab row; the counts in words head the list.
-    let words = Counts::of(&h.state().state).text();
+    let words = Counts::of(&h.state().state).text(); // flow slice 24 (D3): no tab row; the counts in words head the list
     let tab = h.get_by_label(&words).rect();
     assert!(card.contains(tab.center()), "the counts line {tab:?} is in its card {card:?}");
     for label in ["Choose tool", "Choose machine"] {
