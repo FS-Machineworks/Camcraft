@@ -175,28 +175,33 @@ pub(crate) fn precalc_row(ui: &mut egui::Ui, p: &Precalc) -> bool {
 
 /// The line that names what the run leaves out (the walk of 22 Dec: Simulate
 /// played Face1 alone and said nothing of the two failed operations):
-/// `Simulating Face1; not in the run: Pocket1 (failed), Drill1 (failed).`
-/// `None` when every operation of the active setup plays. A suppressed
-/// operation is the user's choice and is not named.
+/// `Simulating Face1; not in the run: Pocket1 (failed), Drill2 (suppressed).`
+/// The run walks the operations of every setup in tree order, so each one of
+/// the document that it does not play is named, with why: suppressed, no
+/// toolpath (its state word), or past the size limit of the timeline.
+/// `None` when every operation plays.
 #[must_use]
 pub(crate) fn skipped_note(state: &State, sc: &Script) -> Option<String> {
     let w = &state.world;
-    let active = camcraft_app::setup::active(w);
     let mut out = Vec::new();
     for (name, e) in camcraft_app::setup::operation_order(w) {
-        let Some(op) = camcraft_app::model::operation_of(w, &e) else { continue };
-        let mine = active.as_deref().is_none_or(|a| camcraft_app::setup::belongs(w, op.setup.as_deref(), a));
-        if op.suppressed || !mine || sc.ops.contains(&name) {
+        if sc.ops.contains(&name) {
             continue;
         }
-        let word = crate::operation_state::OperationState::read(state, &e).word;
-        out.push(format!("{name} ({})", word.text().to_lowercase()));
+        let why = if camcraft_app::active_program::is_suppressed(w, &e) {
+            "suppressed".to_owned()
+        } else if sc.truncated && camcraft_app::model::toolpath_of(w, &e).is_some() {
+            "past the size limit of the timeline".to_owned()
+        } else {
+            crate::operation_state::OperationState::read(state, &e).word.text().to_lowercase()
+        };
+        out.push(format!("{name} ({why})"));
     }
     if out.is_empty() {
         return None;
     }
     let playing = if sc.ops.is_empty() { "nothing".to_owned() } else { sc.ops.join(", ") };
-    Some(format!("Simulating {playing}; not in the run, no toolpath: {}.", out.join(", ")))
+    Some(format!("Simulating {playing}; not in the run: {}.", out.join(", ")))
 }
 
 /// Draw `skipped_note` as its own line. The text is kept per script and

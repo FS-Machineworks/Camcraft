@@ -140,3 +140,21 @@ fn review_n7_suppressed_cut_is_an_issue_before_post() {
     assert!(rows.iter().any(|r| r.say.stops && r.cause.contains("suppressed Face1") && r.operation() == Some("Face2")), "{rows:?}");
 }
 
+
+/// Hostile read, SHOULD-FIX 17: an operation that never generated was not
+/// generated against anything; the row says what it relies on instead.
+#[test]
+fn a_dependency_row_of_an_operation_that_never_generated_does_not_say_it_was() {
+    let mut state = first_traverse_job(30.0, None);
+    let w = &state.world;
+    let e = model::find_by_name(w, "Face1").expect("first face");
+    let op = model::operation_of(w, &e).expect("operation");
+    state.history.execute(w, CreateOperation::new(w, "Face2", TOOL, SrcRef::Stock, op.params).expect("second face"));
+    state.history.execute(w, camcraft_app::commands::EditOperationParams::with_suppressed(w, "Face1", true).expect("suppress"));
+    state.doc_version += 1;
+    let rows = crate::egui_app::issues_card::rows::collect(&state);
+    let row = rows.iter().find(|r| r.operation() == Some("Face2") && r.cause.contains("suppressed Face1"));
+    let row = row.expect("the dependency walk names it, as the read found");
+    assert!(!row.cause.contains("was generated against"), "{}", row.cause);
+    assert!(row.cause.contains("relies on the cut of suppressed Face1"), "{}", row.cause);
+}
