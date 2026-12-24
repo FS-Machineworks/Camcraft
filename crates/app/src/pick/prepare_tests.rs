@@ -68,6 +68,7 @@ fn one_large_body_picks_what_its_solids_pick_alone() {
         assert!(alone.iter().all(|b| b.graph.points.len().max(b.graph.arcs.len()).max(b.graph.edges.len()) <= 64));
         let put = |p: Point3| transform_point(p, pos, rot);
         let placed: Vec<Triangle> = all.iter().map(|t| Triangle::new(put(t.a), put(t.b), put(t.c))).collect();
+        let rotation = (rot.iter().map(|v| v * v).sum::<f64>() - 1.0).abs() < 1e-9;
         let mut hits = [0_usize; 4];
         for ray in 0..180 {
             // At a corner, a centre or the middle of an edge, a little beside it.
@@ -87,7 +88,13 @@ fn one_large_body_picks_what_its_solids_pick_alone() {
             };
             let what = format!("pose {row}, ray {ray}");
             let face = pick_bodies(std::slice::from_ref(&whole), &q).map(|p| p.at);
-            let plain = soup_hit(&placed, q.ray.origin, q.ray.dir).map(|(_, p)| p);
+            // The ray goes to the body through the inverse of a rotation, so
+            // only a rotation has the placed facets as its measure.
+            let plain = if rotation {
+                soup_hit(&placed, q.ray.origin, q.ray.dir).map(|(_, p)| p)
+            } else {
+                pick_bodies(&alone, &q).map(|p| p.at)
+            };
             assert!(same(face, plain), "faces, {what}: {face:?} against {plain:?}");
             hits[3] += usize::from(face.is_some());
             for (view, (projection, per_depth)) in views.into_iter().enumerate() {
