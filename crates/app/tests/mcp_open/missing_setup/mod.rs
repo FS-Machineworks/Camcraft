@@ -66,7 +66,9 @@ fn write(dir: &Path, name: &str, doc: &Value) -> PathBuf {
 }
 
 /// Open the file, generate and post it: the lowest and the highest feed Z
-/// of the program and its text, or the refusal of the generation.
+/// of the program and its text, or the refusal of the generation or of the
+/// post - a #8206 point-2 door (an entry, a folder, a profile) refuses at
+/// the post, after a generation that succeeds.
 fn open_and_post(dir: &Path, doc: &Value) -> Result<(f64, f64, String), String> {
     let mut c = Client::new();
     c.ok("open_project", json!({ "path": write(dir, "edited.camproj", doc) }));
@@ -77,7 +79,11 @@ fn open_and_post(dir: &Path, doc: &Value) -> Result<(f64, f64, String), String> 
         assert!(!nc.exists(), "nothing is written");
         return Err(body.as_str().unwrap_or_default().to_owned());
     }
-    c.ok("post", json!({ "output": nc, "post": "Grbl 1.1" }));
+    let (refused, body) = c.call("post", json!({ "output": nc, "post": "Grbl 1.1" }));
+    if refused {
+        assert!(!nc.exists(), "nothing is written");
+        return Err(body.as_str().unwrap_or_default().to_owned());
+    }
     let text = std::fs::read_to_string(&nc).expect("the program");
     let z: Vec<f64> = text
         .lines()
