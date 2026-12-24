@@ -31,13 +31,6 @@ pub(in crate::egui_app) enum MenuKey {
     Fixed(&'static str),
 }
 
-/// Whether a fixed group's menu is open: Esc is its key then.
-const FIXED_OPEN: egui::Id = egui::Id::NULL;
-
-pub(in crate::egui_app) fn any_fixed_open(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(FIXED_OPEN.with("camcraft-ribbon-fixed-open"))).unwrap_or(false)
-}
-
 /// The fixed group whose menu is open (view state; one at a time).
 pub(in crate::egui_app) fn open_fixed(ui: &Ui, base: egui::Id) -> Option<&'static str> {
     ui.data(|d| d.get_temp::<&'static str>(base.with("fixed-menu")))
@@ -45,7 +38,6 @@ pub(in crate::egui_app) fn open_fixed(ui: &Ui, base: egui::Id) -> Option<&'stati
 
 pub(in crate::egui_app) fn set_open_fixed(ui: &Ui, base: egui::Id, title: Option<&'static str>) {
     ui.data_mut(|d| {
-        d.insert_temp(FIXED_OPEN.with("camcraft-ribbon-fixed-open"), title.is_some());
         if let Some(t) = title {
             d.insert_temp(base.with("fixed-menu"), t);
         } else {
