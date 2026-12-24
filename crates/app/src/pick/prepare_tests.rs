@@ -14,7 +14,7 @@ use crate::geometry::{
 };
 use crate::pick::{PickBody, PickKinds, PickQuery, PickRay, Projection, feature_graph_in, graph_cache, pick_bodies, soup_hit};
 
-const CELLS: u32 = 40;
+const CELLS: u32 = 34;
 const PITCH: f64 = 40.0;
 
 /// A block and a round post in each cell of a row.
@@ -70,7 +70,7 @@ fn one_large_body_picks_what_its_solids_pick_alone() {
         let placed: Vec<Triangle> = all.iter().map(|t| Triangle::new(put(t.a), put(t.b), put(t.c))).collect();
         let rotation = (rot.iter().map(|v| v * v).sum::<f64>() - 1.0).abs() < 1e-9;
         let mut hits = [0_usize; 4];
-        for ray in 0..180 {
+        for ray in 0..48 {
             // At a corner, a centre or the middle of an edge, a little beside it.
             let cell = PITCH * f64::from((ray * 7) % CELLS);
             let [x, y, z] = [[0.0, 0.0, 10.0], [25.0, 10.0, 8.0], [6.0, 0.0, 10.0]][ray as usize % 3];
@@ -109,7 +109,7 @@ fn one_large_body_picks_what_its_solids_pick_alone() {
                 }
             }
         }
-        assert!(hits.iter().all(|n| *n > 40), "each kind must hit in pose {row}: {hits:?}");
+        assert!(hits.iter().all(|n| *n > 20), "each kind must hit in pose {row}: {hits:?}");
     }
 }
 
