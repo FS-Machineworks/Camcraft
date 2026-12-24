@@ -58,11 +58,48 @@ the PR (case B3, pinned by two more tests):
     smallest gap at the wrong height, and the touching seat carries at the right height. Two Rust tests pin both
     rows. *Why:* the message tells the user how much the plate is too low, and there the number was wrong.
     *Dropped:* reading the bore floor as the seat; and a hold for a tip that floats over it.
+14. **B-rework follow-up: a fixture that starts higher is neither carried nor gapped under.** A dovetail base has
+    undercut flanks; the pallet standing in its groove touches them with the flanks of its tongue. The pair reading
+    (item 11) read those flanks as a seat and answered `Carried` in both directions, so neither the base nor the
+    pallet ever asked the plate below: a base 2 mm over its plate posted with no message (the proven rows: a
+    contour to Z -31 round the part gives an empty verification gate with the plate modelled 2 mm low, and a
+    0.1 mm side clearance false-held the base "0.150 mm over fixture 'Pallet'"). The fix, taken from the review
+    side's trial fix on the PR: a fixture whose lowest Z starts more than `CONTACT_TOL` above this fixture's
+    lowest Z neither carries it nor makes a gap under it — a contact with it chains (`Into`) like a reaching
+    face, and the chain still follows a contact. *Why:* a mutual carry must never clear both; a flank that
+    touches the side of the fixture above is not a seat, and the fixture above stands on the flank tops, which
+    reads unchanged. Every proven row is a test now (the touching flanks, the side clearance, the no-undercut
+    control and the cut rows). *Dropped:* carrying on a contact with an undercut flank; and a dovetail-only
+    special case — the rule reads each pair, not each shape. A limit of the reading: two fixtures with the same
+    lowest Z still carry each other through an undercut.
+15. **The fix round's pre-reads: a seat reads across the whole overlap, a sliver's width does not turn with its
+    box, and the gap word is no key of the seat.** Three silent passes, each found by a pre-read on the PR, each
+    now a rule and a test:
+    - A pair carries only when its gap reads within `CONTACT_TOL` across the whole shared area, at every vertex and
+      not at its nearest (item 11's contact, read whole): a fin whose sloped face touches the plate at one line is
+      no seat, and the verdict no longer turns with the triangulation. A face that only touches clears nothing and
+      sets no distance of its own. *Why:* the old reading let one touching line of a sloped face clear the
+      fixture's whole gap, so the post passed silently and the verdict turned with the triangulation. *Dropped:*
+      the nearest-vertex carry.
+    - The width check of item 12 gains a reading that does not turn: twice the area over the perimeter must also
+      exceed `MIN_WIDTH`, and both must pass. The box's narrower side turns with the region, so a sliver crossed
+      at 45° read 7 mm wide in its box and was a seat. *Why:* the box alone let the rotated sliver carry the block
+      and hide its 2 mm gap. *Dropped:* the box alone as the width check.
+    - The seat check's key drops the gap word: `seat_check_seen` hashed the whole fixture definition, so the user's
+      word that a gap is right changed the scene's numbers and unconfirmed the hang word of #8305, reviving its
+      hold. The key names the sizes and the hangs, and neither is the word. *Why:* two words of the user must not
+      cancel each other. *Dropped:* hashing the definition whole.
 
 Also read in the pre-check and the pre-read, not changed here: mod jaws and chucks are skipped (item 2 stands);
 there is no chuck machine check; a budget-exhausted reading holds the post as "could not be judged" (item 8), and
 the `gap: None` wording is left as it is. The pair reading of item 11 reads every up face against every down face,
 so a large imported mesh reaches the budget of item 8 sooner; it is then held, never passed.
+
+Deferred from the fix round's pre-reads, each with a reason: the `under_stock` ceiling reading — a recessed or
+sloped ceiling above the stock's bottom still passes silently, and its fix needs the caller's semantics and a probe
+iteration (a follow-up issue); whether `gaps()` walks every setup or only the program's — a semantics decision with
+a wide reach; and the removal of the `fixture_stack_not_checked` warning — it still covers the chuck and mod jaws
+that item 2 skips, so it stays until that coverage is verified elsewhere.
 
 **Cost to change:** one module (`fixture_stack.rs`), one key, one command. When #8305 and this change are both on `main`,
 its warning `fixture_stack_not_checked` has no use any more.

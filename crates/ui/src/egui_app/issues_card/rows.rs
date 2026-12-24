@@ -79,10 +79,8 @@ pub(crate) enum Fix {
     Reselect(String),
     /// #6300: open the setup's Settings page, where its stock source is set.
     ShowStockSource(String),
-    /// #8329: the gap under this fixture is right.
-    ConfirmGap(String),
-    /// #8305: seat the fixture at the stock again; or the part hangs in it at this height.
-    SeatFixture(String), ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String),
+    /// #8305: seat the fixture at the stock again; or the part hangs in it at this height. #8329: the gap under a fixture is right.
+    SeatFixture(String), ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String), ConfirmGap(String),
 }
 
 impl Fix {
@@ -107,8 +105,7 @@ impl Fix {
             Fix::Dismiss(_) => "Dismiss",
             Fix::Reselect(_) => "Choose geometry",
             Fix::ShowStockSource(_) => "Show stock source",
-            Fix::ConfirmGap(_) => "Gap is right",
-            Fix::SeatFixture(_) => "Seat on the stock", Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmHeld(_) => "Held by something else", Fix::ConfirmSeat(_) => "I checked the seat",
+            Fix::SeatFixture(_) => "Seat on the stock", Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmHeld(_) => "Held by something else", Fix::ConfirmSeat(_) => "I checked the seat", Fix::ConfirmGap(_) => "Gap is right",
         }
     }
 }

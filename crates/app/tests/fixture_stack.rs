@@ -380,3 +380,234 @@ fn the_gap_is_confirmed_over_mcp() {
     let again = confirm(&name);
     assert_eq!(again["result"]["isError"], json!(true), "{again}");
 }
+
+/// #8329 B-rework follow-up: a prism along Y from convex counter-clockwise
+/// (x, z) outlines — the geometry of the proven rows.
+fn prism(pieces: &[&[(f64, f64)]], y: (f64, f64)) -> Vec<Triangle> {
+    let mut out = Vec::new();
+    for p in pieces {
+        let v = |i: usize, y: f64| Point3::new(p[i % p.len()].0, y, p[i % p.len()].1);
+        for i in 1..p.len() - 1 {
+            out.push(Triangle { a: v(0, y.0), b: v(i, y.0), c: v(i + 1, y.0) });
+            out.push(Triangle { a: v(0, y.1), b: v(i + 1, y.1), c: v(i, y.1) });
+        }
+        for i in 0..p.len() {
+            out.push(Triangle { a: v(i, y.0), b: v(i, y.1), c: v(i + 1, y.1) });
+            out.push(Triangle { a: v(i, y.0), b: v(i + 1, y.1), c: v(i, y.1) });
+        }
+    }
+    out
+}
+
+/// A pallet (body Z -6..0, tongue Z -12..-6) standing in a dovetail base
+/// (floor Z -30..-13.5, undercut flanks up to Z -6). `s` is the side
+/// clearance of the tongue in the groove, 0.0 or 0.1.
+fn dovetail(world: &World, h: &mut History, s: f64) {
+    mesh(
+        world,
+        h,
+        "Pallet",
+        prism(
+            &[
+                &[(5.0, -6.0), (55.0, -6.0), (55.0, 0.0), (5.0, 0.0)],
+                &[(18.0 + s, -12.0), (42.0 - s, -12.0), (38.0 - s, -6.0), (22.0 + s, -6.0)],
+            ],
+            (5.0, 43.0),
+        ),
+    );
+    mesh(
+        world,
+        h,
+        "Dovetail base",
+        prism(
+            &[
+                &[(5.0, -30.0), (55.0, -30.0), (55.0, -13.5), (5.0, -13.5)],
+                &[(5.0, -13.5), (17.0, -13.5), (22.0, -6.0), (5.0, -6.0)],
+                &[(43.0, -13.5), (55.0, -13.5), (55.0, -6.0), (38.0, -6.0)],
+            ],
+            (5.0, 43.0),
+        ),
+    );
+}
+
+/// #8329 B-rework follow-up, row 1: the flanks touch and the plate stands at
+/// its true height. The base stands on the plate and nothing is held.
+#[test]
+fn a_pallet_in_a_dovetail_base_at_the_right_height_is_free() {
+    let (world, mut h) = part(0.0);
+    dovetail(&world, &mut h, 0.0);
+    plate_at(&world, &mut h, -30.0);
+    assert_eq!(held(&world), Vec::<String>::new(), "the base stands on the plate: no gap");
+}
+
+/// Row 2 — the proven silent gap: the flanks touch, the plate is modelled
+/// 2 mm low, and the base hangs 2 mm over the plate. The old head read the
+/// touching undercut flanks as a mutual carry and posted with no message.
+#[test]
+fn a_pallet_in_a_dovetail_base_with_a_low_plate_holds_the_plate_gap() {
+    let (world, mut h) = part(0.0);
+    dovetail(&world, &mut h, 0.0);
+    plate_at(&world, &mut h, -32.0);
+    let problems = held(&world);
+    assert!(
+        problems.len() == 1
+            && problems[0].contains("'Dovetail base' is modelled 2.000 mm over")
+            && problems[0].contains(PLATE),
+        "the base hangs 2 mm over the plate and nothing holds the post: {problems:?}"
+    );
+}
+
+/// Row 3: 0.1 mm side clearance and no plate: the base stands on the table
+/// and is free. The old head false-held it "0.150 mm over fixture 'Pallet'".
+#[test]
+fn a_dovetail_base_with_side_clearance_and_no_plate_is_free() {
+    let (world, mut h) = part(0.0);
+    dovetail(&world, &mut h, 0.1);
+    assert_eq!(held(&world), Vec::<String>::new(), "the base stands on the table");
+}
+
+/// Row 4: 0.1 mm side clearance and the plate at its true height: free.
+#[test]
+fn a_dovetail_base_with_side_clearance_at_the_right_height_is_free() {
+    let (world, mut h) = part(0.0);
+    dovetail(&world, &mut h, 0.1);
+    plate_at(&world, &mut h, -30.0);
+    assert_eq!(held(&world), Vec::<String>::new(), "the base stands on the plate");
+}
+
+/// Row 5: 0.1 mm side clearance and the plate 2 mm low. The hold names the
+/// plate and its 2.000 mm, never the flank's 0.150 mm over the pallet.
+#[test]
+fn a_dovetail_base_with_side_clearance_holds_the_plate_gap_not_the_flank() {
+    let (world, mut h) = part(0.0);
+    dovetail(&world, &mut h, 0.1);
+    plate_at(&world, &mut h, -32.0);
+    let problems = held(&world);
+    assert!(
+        problems.len() == 1
+            && problems[0].contains("'Dovetail base' is modelled 2.000 mm over")
+            && problems[0].contains(PLATE)
+            && !problems[0].contains("Pallet"),
+        "{problems:?}"
+    );
+}
+
+/// The control rows: a base with no undercut, its groove walls vertical. The
+/// answers are the same as before the rework: free at the true height, held
+/// 2.000 mm over the plate 2 mm low.
+#[test]
+fn a_base_without_an_undercut_holds_its_plate_gap_the_same() {
+    // One pallet solid: the body (Z -6..0) and the tongue (x 18..42, its top
+    // 1 mm into the body). One base solid: the floor (Z -30..-13.5) and two
+    // walls with vertical inner faces at x 17 and x 43, their feet 1 mm into
+    // the floor.
+    let mut pallet = slab((5.0, 55.0), (5.0, 43.0), (-6.0, 0.0));
+    pallet.extend(slab((18.0, 42.0), (5.0, 43.0), (-12.0, -5.0)));
+    let mut base = slab((5.0, 55.0), (5.0, 43.0), (-30.0, -13.5));
+    base.extend(slab((5.0, 17.0), (5.0, 43.0), (-14.5, -6.0)));
+    base.extend(slab((43.0, 55.0), (5.0, 43.0), (-14.5, -6.0)));
+    for (top, want) in [(-30.0, 0), (-32.0, 1)] {
+        let (world, mut h) = part(0.0);
+        mesh(&world, &mut h, "Pallet", pallet.clone());
+        mesh(&world, &mut h, "Base", base.clone());
+        plate_at(&world, &mut h, top);
+        let problems = held(&world);
+        assert_eq!(problems.len(), want, "plate top {top}: {problems:?}");
+    }
+}
+
+/// The cut rows: a contour to Z -31 round the part. At the plate's true
+/// height the contour strikes the plate; with the plate modelled 2 mm low the
+/// hold names the gap and the post does not pass silently (the old head's
+/// empty gate).
+#[test]
+fn the_dovetail_cut_does_not_pass_silently() {
+    let (world, mut h) = part(-31.0);
+    dovetail(&world, &mut h, 0.0);
+    plate_at(&world, &mut h, -30.0);
+    let problems = posting::verification_gate(&world);
+    assert!(problems.iter().any(|p| p.contains("strikes a fixture")), "{problems:?}");
+
+    let (world, mut h) = part(-31.0);
+    dovetail(&world, &mut h, 0.0);
+    plate_at(&world, &mut h, -32.0);
+    let problems = posting::verification_gate(&world);
+    assert!(!problems.is_empty(), "the 2 mm gap must block the post: {problems:?}");
+    let held_problems = held(&world);
+    assert!(
+        held_problems.len() == 1 && held_problems[0].contains("'Dovetail base' is modelled 2.000 mm over"),
+        "{held_problems:?}"
+    );
+}
+
+/// `slab` turned 45° about Z through the middle of its box (#8329 pre-read):
+/// the box of a rotated sliver reads wide, and its width does not turn.
+fn slab_rot45(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Vec<Triangle> {
+    let cx = 0.5 * (x.0 + x.1);
+    let cy = 0.5 * (y.0 + y.1);
+    let k = std::f64::consts::FRAC_1_SQRT_2;
+    let rot = |p: Point3| Point3::new(cx + k * (p.x - cx) - k * (p.y - cy), cy + k * (p.x - cx) + k * (p.y - cy), p.z);
+    cube(Point3::new(x.0, y.0, z.0), Point3::new(x.1, y.1, z.1))
+        .facets
+        .iter()
+        .map(|t| Triangle { a: rot(t.a), b: rot(t.b), c: rot(t.c) })
+        .collect()
+}
+
+/// #8329 pre-read: a sloped face that touches the plate at one line is no
+/// seat. The old reading took that one line for a carry and passed the seat's
+/// 2 mm gap silently; the verdict turned with the triangulation.
+#[test]
+fn a_sloped_fin_touching_the_plate_at_one_line_is_no_seat() {
+    let (world, mut h) = part(0.0);
+    plate_at(&world, &mut h, -5.0);
+    // One solid: the seat (Z -3..0, its bottom 2 mm over the plate) and a fin
+    // whose two sloped faces meet the plate's top at one line each, 0.005 mm
+    // under it at their lowest.
+    let mut base = slab((-10.0, 70.0), (-5.0, 55.0), (-3.0, 0.0));
+    base.extend(prism(&[&[(15.0, -3.0), (20.0, -5.005), (25.0, -3.0)]], (22.0, 26.0)));
+    mesh(&world, &mut h, "Base", base);
+    let problems = held(&world);
+    assert!(
+        problems.len() == 1 && problems[0].contains("'Base' is modelled 2.000 mm over") && problems[0].contains(PLATE),
+        "the fin's touching line must not clear the seat's gap: {problems:?}"
+    );
+}
+
+/// #8329 pre-read: a flush sliver is no seat even when it reads contact. The
+/// stop's top lies exactly at the block's bottom over an overlap 0.00001 mm
+/// wide: the gap reads 0, and only the width check keeps the sliver from
+/// carrying the block and hiding its 2 mm gap over the plate.
+#[test]
+fn a_flush_sliver_over_a_block_bottom_is_no_seat() {
+    let (world, mut h) = part(0.0);
+    block(&world, &mut h);
+    plate_at(&world, &mut h, -5.0);
+    // The stop stands on the plate, its top flush with the block's bottom
+    // (Z -3), and its side 0.00001 mm inside the block's side (x 45).
+    mesh(&world, &mut h, "Stop", slab((44.99999, 53.0), (0.0, 10.0), (-5.0, -3.0)));
+    let problems = held(&world);
+    assert!(
+        problems.len() == 1 && problems[0].contains("'1-2-3 block'") && problems[0].contains("2.000 mm"),
+        "{problems:?}"
+    );
+}
+
+/// #8329 pre-read: the same sliver crossed at 45° about Z. Its box reads
+/// 7 mm wide, so the box check passes it; twice the area over the perimeter
+/// does not turn, and rejects it. The block's 2 mm gap stays held.
+#[test]
+fn a_sliver_crossed_at_45_degrees_is_no_seat() {
+    let (world, mut h) = part(0.0);
+    block(&world, &mut h);
+    plate_at(&world, &mut h, -5.0);
+    // A strip 10 mm long and 0.00001 mm wide at 45°: its top flush with the
+    // block's bottom (Z -3), its bottom on the plate (Z -5), its whole plan
+    // inside the block's bottom.
+    mesh(&world, &mut h, "Stop", slab_rot45((25.0, 35.0), (24.0 - 5e-6, 24.0 + 5e-6), (-5.0, -3.0)));
+    let problems = held(&world);
+    assert!(
+        problems.len() == 1 && problems[0].contains("'1-2-3 block'") && problems[0].contains("2.000 mm"),
+        "{problems:?}"
+    );
+}

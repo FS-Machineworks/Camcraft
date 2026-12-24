@@ -208,15 +208,22 @@ fn area(p: &[P2]) -> f64 {
 }
 
 /// Is this overlap at least [`MIN_WIDTH`] wide? The narrower side of the
-/// region's box is its width: a sliver along one side is no seat.
+/// region's box is its width: a sliver along one side is no seat. The box
+/// turns with the region, so a sliver crossed at an angle reads wide in it;
+/// twice the area over the perimeter does not turn, and both must pass
+/// (#8329 pre-read).
 fn wide_enough(p: &[P2]) -> bool {
     let mut lo = (f64::INFINITY, f64::INFINITY);
     let mut hi = (f64::NEG_INFINITY, f64::NEG_INFINITY);
-    for q in p {
+    let mut edge = 0.0;
+    for i in 0..p.len() {
+        let q = p[i];
+        let r = p[(i + 1) % p.len()];
         lo = (lo.0.min(q.0), lo.1.min(q.1));
         hi = (hi.0.max(q.0), hi.1.max(q.1));
+        edge += (r.0 - q.0).hypot(r.1 - q.1);
     }
-    (hi.0 - lo.0).min(hi.1 - lo.1) > MIN_WIDTH
+    (hi.0 - lo.0).min(hi.1 - lo.1) > MIN_WIDTH && edge > 0.0 && 2.0 * area(p) / edge > MIN_WIDTH
 }
 
 fn boxes_apart(a: &[P2; 3], b: &[P2; 3]) -> bool {
@@ -264,16 +271,23 @@ impl Steel {
     /// What `low` is to this fixture; `None` when the budget is spent. Every
     /// face that points down is read against every face of `low` that points
     /// up under it (#8329 pre-check B): the nearest distance decides, contact
-    /// within [`CONTACT_TOL`] carries, and a face that only reaches into `low`
+    /// within [`CONTACT_TOL`] across the whole overlap carries (one line where
+    /// a sloped face touches is no seat), and a face that only reaches into `low`
     /// (its gap negative, under `low`'s top) is no contact and makes no gap of
     /// its own. A dowel in a blind bore then reads the seat's gap, not the
     /// distance to the bore floor (pre-check B3), and a stop that reaches into
-    /// a side hides nothing (pre-check C).
+    /// a side hides nothing (pre-check C). A fixture that starts higher than
+    /// this one neither carries it nor makes a gap under it: the undercut
+    /// flanks of a dovetail base touch the pallet standing in them, and a
+    /// mutual carry must never clear both (#8329 B-rework follow-up).
     fn on(&self, low: &Steel, pairs: &mut usize) -> Option<Below> {
         let seat = self.down.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(self.solid.min.z, f64::max);
         if !over(&self.solid, &low.solid) || low.solid.min.z >= seat {
             return Some(Below::Nothing);
         }
+        // What starts higher than this fixture does not carry it: a pallet in a
+        // dovetail base touches the undercut flanks, and stands on the base.
+        let higher = low.solid.min.z > self.solid.min.z + CONTACT_TOL;
         let z = |t: &Triangle, p: &P2| {
             let turn = plan2(t);
             let v = ((p.0 - t.a.x) * (t.c.y - t.a.y) - (t.c.x - t.a.x) * (p.1 - t.a.y)) / turn;
@@ -290,13 +304,28 @@ impl Steel {
                 if area(&shared) <= MIN_AREA || !wide_enough(&shared) {
                     continue;
                 }
-                let gap = shared.iter().map(|p| z(d, p) - z(t, p)).fold(f64::INFINITY, f64::min);
-                if gap.abs() <= CONTACT_TOL {
+                let mut gap = f64::INFINITY;
+                let mut far = f64::NEG_INFINITY;
+                for p in shared.iter() {
+                    let g = z(d, p) - z(t, p);
+                    gap = gap.min(g);
+                    far = far.max(g);
+                }
+                if higher {
+                    into |= gap <= CONTACT_TOL;
+                    continue;
+                }
+                // A carry is a seat across the whole overlap: one line where
+                // a sloped face happens to touch is no seat, and reading it
+                // as one turned the verdict with the triangulation (#8329
+                // pre-read). A face that only touches clears nothing and
+                // sets no distance of its own.
+                if gap >= -CONTACT_TOL && far <= CONTACT_TOL {
                     return Some(Below::Carried);
                 }
                 if gap < 0.0 {
                     into = true;
-                } else {
+                } else if gap > CONTACT_TOL {
                     near = Some(near.map_or(gap, |n| n.min(gap)));
                 }
             }
