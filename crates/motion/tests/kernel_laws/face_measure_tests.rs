@@ -94,7 +94,10 @@ fn each_broken_path_goes_red() {
     assert!(red("last row deleted", zigzag(&ys[..12], Z, 85.0), &j).left_at_floor() > 1.0);
     let mut b = ys.clone();
     b.remove(6);
-    assert!(red("one row dropped", zigzag(&b, Z, 85.0), &j).worst_gap > 0.5);
+    let r = red("one row dropped", zigzag(&b, Z, 85.0), &j);
+    assert!(r.left_at_floor() < 0.01 && r.strips.iter().any(|w| *w > 7.0), "a single row is no gap, but a strip of two pitches: {}", r.line(&j));
+    b.remove(6);
+    assert!(red("two rows dropped", zigzag(&b, Z, 85.0), &j).worst_gap > 0.5);
     // A row that stops short of the stock end (the odd rows start at the far end).
     assert!(red("end truncated", zigzag(&ys, Z, 70.0), &j).left_at_floor() > 1.0);
     // A cut 0.02 below the face.

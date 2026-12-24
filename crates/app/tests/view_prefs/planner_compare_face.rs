@@ -34,21 +34,76 @@ pub(super) enum Cutter {
     FaceMill,
 }
 
-/// One Face job: the box stock (about the origin in X and Y, Z from 0 to `dz`), the cutter, an optional
-/// part under the face, and the edit of the seeded Face.
-#[derive(Clone, Copy)]
+/// One Face job: the box (or round) stock about the origin in X and Y, Z from 0 to `dz`, the cutter, an optional
+/// part under the face, and the edits of the seeded Face.
+#[derive(Clone, Debug)]
 pub(super) struct Fix {
     pub dx: f64,
     pub dy: f64,
     pub dz: f64,
     pub cutter: Cutter,
     pub part_top: Option<f64>,
-    pub edit: fn(&mut OpParams),
+    pub round: bool,
+    pub model_src: bool,
+    pub cut: Option<f64>,
+    pub clear: Option<f64>,
+    pub step: Option<f64>,
+    pub top: Option<f64>,
+    pub stepdown: Option<f64>,
+    pub one_level: bool,
+    pub feeds: Option<(f64, f64)>,
+    pub climb: bool,
+    pub floor_stock: f64,
+    pub blend: bool,
+    pub air: bool,
 }
 
 impl Fix {
-    /// The measure's view of the job: the stock, its top, the face, and the cutter's flat and full radius.
-    pub(super) fn measure_job(&self, floor: f64) -> measure::Job {
+    pub(super) fn new(dx: f64, dy: f64, dz: f64, cutter: Cutter) -> Self {
+        Self {
+            dx, dy, dz, cutter, part_top: None, round: false, model_src: false, cut: None, clear: None, step: None, top: None, stepdown: None,
+            one_level: false, feeds: None, climb: true, floor_stock: 0.0, blend: false, air: false,
+        }
+    }
+
+    fn edit(&self, p: &mut OpParams) {
+        let OpParams::Face { stepover, cut_z, clearance_z, top_z, stepdown, climb, floor_stock, blend_turns, holes, feed, plunge_feed, .. } = p else {
+            return;
+        };
+        (*climb, *floor_stock, *blend_turns) = (self.climb, self.floor_stock, self.blend);
+        if self.air {
+            *holes = camcraft_app::machining2d::FaceHoles::CutAir;
+        }
+        if let Some(c) = self.cut {
+            *cut_z = Height::fixed(c);
+        }
+        if let Some(c) = self.clear {
+            *clearance_z = Height::fixed(c);
+        }
+        if let Some(s) = self.step {
+            *stepover = s;
+        }
+        if self.one_level {
+            (*top_z, *stepdown) = (None, None);
+        }
+        if let Some(t) = self.top {
+            *top_z = Some(Height::fixed(t));
+        }
+        if let Some(s) = self.stepdown {
+            *stepdown = Some(s);
+        }
+        if let Some((f, pf)) = self.feeds {
+            (*feed, *plunge_feed) = (f, pf);
+        }
+    }
+
+    /// The Cut Z that the path must reach: Cut Z with the floor allowance, or the part top of the window default.
+    pub(super) fn floor(&self) -> f64 {
+        self.cut.or(self.part_top).unwrap_or(self.dz) + self.floor_stock
+    }
+
+    /// The measure's view of the job: the stock, its top, the face, the cutter's flat and full radius, the steps.
+    pub(super) fn measure_job(&self) -> measure::Job {
         let (flat, full) = match self.cutter {
             Cutter::Mill(name) => {
                 let d = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t.diameter).unwrap_or(0.0);
@@ -56,33 +111,37 @@ impl Fix {
             }
             Cutter::FaceMill => (48.4, 60.0),
         };
+        let seeded = self.step.is_none();
         measure::Job {
             stock: [-self.dx / 2.0, -self.dy / 2.0, self.dx / 2.0, self.dy / 2.0],
             top: self.dz,
-            floor,
+            floor: self.floor(),
             flat_r: flat / 2.0,
             cut_r: full / 2.0,
+            step: self.stepdown.or(seeded.then_some(operation::FACING_STEPDOWN)),
+            stepover: self.step.or(seeded.then_some(flat.min(3.0))),
             flute: 20.0,
             holder_r: 25.0,
             holder_len: 40.0,
-            ..measure::Job::default()
+            jaws: Vec::new(),
         }
     }
 }
 
 /// The seeded Face on the tool, then the job's edit.
-pub(super) fn params(world: &World, tool: &str, edit: fn(&mut OpParams)) -> OpParams {
+pub(super) fn params(world: &World, tool: &str, f: &Fix) -> OpParams {
     let mut p = operation::seed_params(OpType::Face.ordinal());
     let e = model::find_by_name(world, tool).expect("tool entity");
     operation::seed_for_tool(world, &mut p, &model::tool_of(world, &e).expect("tool"));
-    edit(&mut p);
+    f.edit(&mut p);
     p
 }
 
 pub(super) fn world_of(f: &Fix) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: f.dx, dy: f.dy, dz: f.dz }, Location::default()).expect("stock"));
+    let shape = if f.round { StockShape::Cylinder { diameter: f.dx, height: f.dz } } else { StockShape::Box { dx: f.dx, dy: f.dy, dz: f.dz } };
+    h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
     if let Some(top) = f.part_top {
         let half = (f.dx.min(f.dy) / 2.0 - 5.0).max(1.0);
         h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-half, -half, 0.0), Point3::new(half, half, top))));
@@ -99,8 +158,9 @@ pub(super) fn world_of(f: &Fix) -> (World, History) {
             "T"
         }
     };
-    let p = params(&world, tool, f.edit);
-    h.execute(&world, CreateOperation::new(&world, OP, tool, SrcRef::Stock, p).expect("create the Face"));
+    let src = if f.model_src { SrcRef::Entity("part".into()) } else { SrcRef::Stock };
+    let p = params(&world, tool, f);
+    h.execute(&world, CreateOperation::new(&world, OP, tool, src, p).expect("create the Face"));
     (world, h)
 }
 
@@ -128,47 +188,31 @@ pub(super) fn path_of(p: Planned, what: &str) -> Toolpath {
     }
 }
 
-fn edit_recorded(p: &mut OpParams) {
-    if let OpParams::Face { stepover, cut_z, clearance_z, feed, plunge_feed, stepdown, top_z, .. } = p {
-        (*stepover, *cut_z, *clearance_z, *feed, *plunge_feed) = (4.0, Height::fixed(9.0), Height::fixed(20.0), 1000.0, 300.0);
-        (*stepdown, *top_z) = (None, None);
-    }
-}
-
-fn edit_default(_: &mut OpParams) {}
-
-fn edit_mill(p: &mut OpParams) {
-    if let OpParams::Face { stepover, cut_z, clearance_z, top_z, stepdown, .. } = p {
-        (*stepover, *cut_z, *clearance_z, *top_z, *stepdown) = (40.0, Height::fixed(16.0), Height::fixed(30.0), Some(Height::fixed(20.0)), Some(4.0));
-    }
-}
-
-/// The four jobs of the plan, with the Cut Z of each.
-pub(super) fn jobs() -> [(&'static str, Fix, f64); 4] {
+/// The four jobs of the plan.
+pub(super) fn jobs() -> [(&'static str, Fix); 4] {
     let mill = Cutter::Mill("EM-0800-4FL");
-    let base = Fix { dx: 80.0, dy: 50.0, dz: 10.0, cutter: mill, part_top: None, edit: edit_recorded };
+    let recorded = Fix { cut: Some(9.0), clear: Some(20.0), step: Some(4.0), one_level: true, feeds: Some((1000.0, 300.0)), ..Fix::new(80.0, 50.0, 10.0, mill) };
+    let face_mill = Fix { cut: Some(16.0), clear: Some(30.0), step: Some(40.0), top: Some(20.0), stepdown: Some(4.0), ..Fix::new(200.0, 160.0, 20.0, Cutter::FaceMill) };
     [
-        ("recorded 80 x 50, 8 mm, step 4", base, 9.0),
-        ("thin 80 x 48.1, 8 mm, step 4", Fix { dy: 48.1, ..base }, 9.0),
-        ("window default 40 x 40, 6 mm, part top 20, stock 22", Fix { dx: 40.0, dy: 40.0, dz: 22.0, cutter: Cutter::Mill("EM-0600-4FL"), part_top: Some(20.0), edit: edit_default }, 20.0),
-        ("face mill 200 x 160, 50 mm 45 deg, step 40, one level of 4", Fix { dx: 200.0, dy: 160.0, dz: 20.0, cutter: Cutter::FaceMill, part_top: None, edit: edit_mill }, 16.0),
+        ("recorded 80 x 50, 8 mm, step 4", recorded.clone()),
+        ("thin 80 x 48.1, 8 mm, step 4", Fix { dy: 48.1, ..recorded }),
+        ("window default 40 x 40, 6 mm, part top 20, stock 22", Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 22.0, Cutter::Mill("EM-0600-4FL")) }),
+        ("face mill 200 x 160, 50 mm 45 deg, step 40, one level of 4", face_mill),
     ]
 }
 
 /// Step 1 and 2 of the plan: each job on both planners, read by the measure. The numbers go to the log.
 #[test]
 fn the_four_jobs_on_both_planners_read_by_the_independent_measure() {
-    for (name, fix, floor) in jobs() {
-        let mut job = fix.measure_job(floor);
-        if matches!(fix.cutter, Cutter::Mill("EM-0600-4FL")) {
-            job.step = Some(operation::FACING_STEPDOWN);
-        }
+    for (name, fix) in jobs() {
+        let job = fix.measure_job();
         let old = path_of(under(&fix, false), &format!("{name}: v1"));
         let r1 = measure::measure(&old.moves, &job);
         eprintln!("BASELINE v1 | {name} | {}", r1.line(&job));
-        assert!(r1.left_area.iter().all(|a| *a < 0.01) && r1.min_tip >= floor - 1e-6 && r1.rapid_in_stock == 0, "{name}: v1 {}", r1.line(&job));
+        assert!(r1.left_area.iter().all(|a| *a < 0.01) && r1.min_tip >= job.floor - 1e-6 && r1.rapid_in_stock == 0, "{name}: v1 {}", r1.line(&job));
         let new = path_of(under(&fix, true), &format!("{name}: v2"));
         let r2 = measure::measure(&new.moves, &job);
         eprintln!("V2 | {name} | {}", r2.line(&job));
+        assert!(r2.ok(&job), "{name}: v2 {}", r2.line(&job));
     }
 }
