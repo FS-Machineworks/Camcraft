@@ -106,7 +106,7 @@ fn a_stated_stock_stays_and_the_misfit_is_a_review_row() {
     import(&mut state, "b", 300.0);
     assert_eq!(span(&state), stated);
     assert!(misfit(&state));
-    assert!(collect(&state).iter().filter(|r| r.title().contains("not inside its stock")).all(|r| !r.say.stops));
+    assert!(collect(&state).iter().filter(|r| r.title().contains("not inside its stock")).all(|r| r.level != crate::egui_app::issues_card::rows::Level::Failed));
     run(&mut state, CommandKind::Undo);
     assert!(!misfit(&state), "undo takes the row away");
     assert_eq!(setup::names(&state.world), ["Setup1"]);
