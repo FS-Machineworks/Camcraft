@@ -14,15 +14,13 @@
 //! convention. No vendor material consulted.
 
 use camcraft_app::commands::ModelGroupTransformPlan;
-use camcraft_app::geometry::Point3;
-use camcraft_app::model;
 
 use crate::interact::{project_uv, ray_at};
 use crate::state::{CommandKind, ModelGroupAction, State};
 pub use crate::transform_target::CenterCache;
 #[cfg(test)]
 pub(crate) use crate::transform_target::one_part;
-pub(crate) use crate::transform_target::shown_center;
+pub(crate) use crate::transform_target::{document_target, shown_center};
 use crate::transform_target::{self, TransformTarget};
 
 /// How long an arm looks on screen, logical px, whatever the zoom.
@@ -340,23 +338,4 @@ pub(crate) fn shown_delta(delta: [f64; 3], u: camcraft_app::units::Unit) -> Stri
         .map(|(a, v)| format!("{a} {}", camcraft_app::units::len_signed(v, u, 3)))
         .collect();
     if parts.is_empty() { "by nothing".to_string() } else { format!("by {} {}", parts.join(", "), u.suffix()) }
-}
-
-/// The move the drain applies: the shown-frame `delta` brought back into
-/// the document frame (an aligned setup shows the part turned), added to
-/// the part's stored position; the rotation is kept bit for bit.
-#[must_use]
-pub(crate) fn document_target(
-    state: &State,
-    entity: &flecs_ecs::prelude::Entity,
-    delta: [f64; 3],
-) -> Option<camcraft_app::schema::Location> {
-    let prev = model::transform_of(&state.world, entity).unwrap_or_default();
-    let shown = Point3::new(delta[0], delta[1], delta[2]);
-    let d = match camcraft_app::setup_align::alignment(&state.world, camcraft_app::setup::active(&state.world).as_deref()) {
-        Some(a) => camcraft_app::geometry::quat_rotate_point(camcraft_app::geometry::quat_conjugate(a.rot), shown),
-        None => shown,
-    };
-    let pos = Point3::new(prev.pos.x + d.x, prev.pos.y + d.y, prev.pos.z + d.z);
-    [pos.x, pos.y, pos.z].iter().all(|v| v.is_finite()).then_some(camcraft_app::schema::Location { pos, rot: prev.rot })
 }

@@ -19,6 +19,9 @@
 use super::*;
 use crate::cl::{Move, MoveKind};
 
+#[path = "finish_clip_arcs.rs"]
+mod arcs;
+
 /// Below this (mm^2) the centre area is nothing.
 const AREA_EPS: f64 = 1e-4;
 /// Two parameters closer than this on one segment are one crossing.
@@ -81,14 +84,14 @@ fn crossing(a: Point2, b: Point2, p: Point2, q: Point2) -> Option<f64> {
 }
 
 /// The boundary edges of `allow` with their bounding boxes, read once.
-struct Edges {
+pub(super) struct Edges {
     segs: Vec<(Point2, Point2)>,
     lo: Point2,
     hi: Point2,
 }
 
 impl Edges {
-    fn of(allow: &Region) -> Self {
+    pub(super) fn of(allow: &Region) -> Self {
         let mut segs = Vec::new();
         let (mut lo, mut hi) = (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
         for l in allow.loops() {
@@ -105,7 +108,7 @@ impl Edges {
     }
 
     /// The pieces of the straight move `a -> b` inside `allow`, in order.
-    fn clip(&self, allow: &Region, a: Point3, b: Point3) -> Vec<(Point3, Point3)> {
+    pub(super) fn clip(&self, allow: &Region, a: Point3, b: Point3) -> Vec<(Point3, Point3)> {
         let (a2, b2) = (Point2::new(a.x, a.y), Point2::new(b.x, b.y));
         let (sx0, sx1) = (a2.x.min(b2.x), a2.x.max(b2.x));
         let (sy0, sy1) = (a2.y.min(b2.y), a2.y.max(b2.y));
@@ -171,7 +174,7 @@ fn link(out: &mut Vec<Move>, pos: Option<Point3>, p: Point3, clearance: f64, plu
 
 /// The contiguous runs of `path` inside `allow`: rapids survive only
 /// where they continue a run and land inside; every cut move keeps its
-/// inside pieces, chorded where an arc crosses the boundary. Each run
+/// inside pieces, an arc as arcs about its own centre (#8105). Each run
 /// is a chain (every move starts where the last ended) the output
 /// re-enters once.
 fn runs(path: &Toolpath, allow: &Region, tol: f64) -> Vec<Vec<Move>> {
@@ -192,16 +195,8 @@ fn runs(path: &Toolpath, allow: &Region, tol: f64) -> Vec<Vec<Move>> {
             }
             continue;
         }
-        let segs = m.segments3(tol);
-        let whole = m.arc.is_some() && pos == Some(m.from) && segs.iter().all(|(a, b)| inside(allow, *a) && inside(allow, *b));
-        if whole {
-            push(&mut runs, &mut pos, *m);
-            continue;
-        }
-        for (a, b) in segs {
-            for (p, q) in edges.clip(allow, a, b) {
-                push(&mut runs, &mut pos, Move { rotary: None, kind: m.kind, from: p, to: q, feed: m.feed, arc: None, axis: m.axis });
-            }
+        for piece in arcs::pieces(&edges, allow, m, tol) {
+            push(&mut runs, &mut pos, piece);
         }
     }
     runs
@@ -220,7 +215,7 @@ pub(super) fn clip_path(path: Toolpath, allow: &Region, fp: &Finish3DParams, ram
     for run in runs(&path, allow, fp.tolerance) {
         let Some(first) = run.first() else { continue };
         let ramp = (fp.entry_ramp && ramp_top.is_finite())
-            .then(|| super::finish_entry::ramp_into(&run, ramp_top, fp.ramp_angle, fp.tolerance))
+            .then(|| super::finish_entry::ramp_into(&run, ramp_top, fp.ramp_angle, fp.tolerance.min(crate::geo2d::ARC_TOL)))
             .flatten();
         match ramp {
             Some(legs) => {
@@ -245,7 +240,7 @@ pub(super) fn clip_path(path: Toolpath, allow: &Region, fp: &Finish3DParams, ram
     {
         out.push(Move { rotary: None, kind: MoveKind::Rapid, from: p, to: Point3::new(p.x, p.y, clearance), feed: None, arc: None, axis: None });
     }
-    Ok(Toolpath { moves: out, cycles: path.cycles, notes: path.notes, comps: path.comps, threads: Vec::new(), probes: path.probes, breaks: path.breaks, plasma: path.plasma, skipped: path.skipped })
+    Ok(Toolpath { moves: out, cycles: path.cycles, notes: path.notes, comps: path.comps, threads: Vec::new(), probes: path.probes, breaks: path.breaks, plasma: path.plasma, skipped: path.skipped, lost: path.lost })
 }
 
 #[cfg(test)]

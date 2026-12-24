@@ -60,12 +60,12 @@ impl TransformTarget {
 /// target; a selected group is intentionally not accepted as one part.
 #[must_use]
 pub(crate) fn one_part(state: &State) -> Option<(String, Entity)> {
-    if matches!(state.pane_target(), UiTarget::ModelGroup(_)) {
+    if state.play_elsewhere || matches!(state.pane_target(), UiTarget::ModelGroup(_)) {
         return None;
     }
     let mut picked = model::model_entities(&state.world).into_iter().filter(|(name, entity)| {
         camcraft_app::setup_align::is_part(&state.world, entity)
-            && model::is_selected(&state.world, entity)
+            && state.selection.is_selected(&state.world, entity)
             && !state.hidden_in_view(name)
     });
     let one = picked.next()?;
@@ -75,6 +75,10 @@ pub(crate) fn one_part(state: &State) -> Option<(String, Entity)> {
 /// Resolve the Move/Rotate target. A group remains a target when all its
 /// members are hidden; only gizmo grabbing requires a visible member.
 pub(crate) fn resolve(state: &State) -> Result<Option<TransformTarget>, CommandError> {
+    // #8304: the view shows another setup than the active one, so nothing moves.
+    if state.play_elsewhere {
+        return Ok(None);
+    }
     if let UiTarget::ModelGroup(key) = state.pane_target() {
         let plan = group_center(state, &key)?;
         return Ok(Some(TransformTarget::Group {
@@ -226,6 +230,22 @@ pub(crate) fn shown_center(state: &State, entity: &Entity) -> Option<[f64; 3]> {
     cache.center = center;
     cache.plan = None;
     center
+}
+
+/// The move the drain applies: the shown-frame `delta` brought back into
+/// the document frame (an aligned setup shows the part turned), added to
+/// the part's stored position; the rotation is kept bit for bit. A
+/// non-finite delta makes a non-finite placement, which `MoveModel` refuses
+/// by name - the check is not repeated here (#6884).
+#[must_use]
+pub(crate) fn document_target(state: &State, entity: &Entity, delta: [f64; 3]) -> Location {
+    let prev = model::transform_of(&state.world, entity).unwrap_or_default();
+    let shown = Point3::new(delta[0], delta[1], delta[2]);
+    let d = match camcraft_app::setup_align::alignment(&state.world, camcraft_app::setup::active(&state.world).as_deref()) {
+        Some(a) => camcraft_app::geometry::quat_rotate_point(camcraft_app::geometry::quat_conjugate(a.rot), shown),
+        None => shown,
+    };
+    Location { pos: Point3::new(prev.pos.x + d.x, prev.pos.y + d.y, prev.pos.z + d.z), rot: prev.rot }
 }
 
 fn group_key(state: &State, key: &str) -> Option<GroupKey> {

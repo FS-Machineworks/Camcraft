@@ -17,6 +17,10 @@ if any member is invalid or if two inner commands claim the same following
 stock. Then one `BatchCommand` writes every member. This preserves each
 member pose, stock law, operation staleness, fixture warning and exact undo.
 
+While a simulation shows another setup than the active one (#8304), a group is
+no transform target, as one part is none: no handle, and a typed value is
+refused. Its shown frame is not the frame that the command writes in.
+
 **Why:** One shared setup-frame transform keeps the members in one rigid
 group pose. A strict combined bounds centre does not change when an eye
 changes. Validation and stock ownership must finish before the first world

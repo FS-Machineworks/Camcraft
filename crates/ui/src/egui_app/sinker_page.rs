@@ -87,6 +87,7 @@ fn orbit_rows(ui: &mut Ui, u: Unit, orbit: &mut Option<SinkerOrbit>) {
 
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
+    let kind = params.kind();
     let (p, side) = match params {
         OpParams::SinkerBurn(p) => (p, None),
         // #545: the side burn's plunge reads the burn's rows.
@@ -101,6 +102,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     } else {
         camcraft_app::operation::sinker_wear_op::wear_status(world, op_ctx.as_deref(), p)
     };
+    // #6300: a refused wear reads as a state word; the reason is an Issues row.
+    let wear = if p.wear_refusal().is_some() { "the measured wear is refused - see Issues".to_owned() } else { wear };
     let SinkerBurnOp { clearance_z, top_z, floor_z, datum, depth, x, y, feed, condition, pass, cavity_x, cavity_y, orbit, layer, wear_lost, wear_over, cavity_outline: _, picks: _ } = p;
     if tab == SEC_GEO {
         prop_row(ui, "Burn at X", |ui| num(ui, u, x));
@@ -135,9 +138,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 orbit_rows(ui, u, orbit);
             }
         }
-        auto_opt(ui, "Layer step", "One layer", layer, "the whole depth at once", 1.0, |ui, v| num(ui, u, v));
-        auto_opt(ui, "Measured wear", "None", wear_lost, "not measured", 0.05, |ui, v| num(ui, u, v));
-        auto_opt(ui, "Measured over", "None", wear_over, "not measured", 5.0, |ui, v| num(ui, u, v));
+        auto_opt(ui, "Layer step", "One layer", layer, "the whole depth at once", auto_seed(kind, AutoField::SinkerLayer, SeedInputs::new()), |ui, v| num(ui, u, v));
+        auto_opt(ui, "Measured wear", "None", wear_lost, "not measured", auto_seed(kind, AutoField::SinkerWear, SeedInputs::new()), |ui, v| num(ui, u, v));
+        auto_opt(ui, "Measured over", "None", wear_over, "not measured", auto_seed(kind, AutoField::SinkerWearOver, SeedInputs::new()), |ui, v| num(ui, u, v));
         hint(ui, &wear);
         hint(ui, if is_side {
             "the electrode wear measured between burns (length lost over depth burned) deepens the plunge; the lateral move runs at the last compensated tip; with none the side burn is not compensated"
@@ -152,14 +155,12 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
 
 /// What the mounted machine states for the typed condition (#548):
 /// its spark gap and electrode undersize, or "not stated" - the page
-/// shows what the generator will read, so a refusal is no surprise.
+/// shows what the generator will read. A missing condition is an Issues
+/// row (#6300), not a line here.
 fn condition_readout(ui: &mut Ui, u: Unit, world: &World, setup: Option<&str>, id: &str) {
     let m = camcraft_app::machine::of_setup(world, setup).1;
     let cond = m.as_ref().and_then(|m| m.edm.as_ref()).and_then(|e| e.conditions.iter().find(|c| c.id == id));
     let word = |v: Option<f64>| v.map_or_else(|| "not stated".to_owned(), |x| format!("{} {}", units::len(x, u, 3), u.suffix()));
     prop_row(ui, "Condition gap", |ui| list_row(ui, word(cond.and_then(|c| c.gap))));
     prop_row(ui, "Condition undersize", |ui| list_row(ui, word(cond.and_then(|c| c.undersize))));
-    if cond.is_none() {
-        hint(ui, "the mounted machine states no condition with this id - the op refuses until it does");
-    }
 }

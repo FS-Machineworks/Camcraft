@@ -350,3 +350,50 @@ fn one_group_move_makes_a_member_operation_stale_and_undo_clears_it() {
     history.undo(&world);
     assert_eq!(camcraft_app::operation::status_of(&world, &operation), OpStatus::Ok);
 }
+
+/// #8412 for a group: each member carries the places of its own operations,
+/// and an operation with places on two members refuses the complete turn.
+#[test]
+fn a_group_turn_carries_the_places_of_each_member_operation() {
+    use camcraft_app::commands::{AddTool, CreateOperation, SetOperationGeometry};
+    use camcraft_app::geo2d::Point2;
+    use camcraft_app::operation::{GeoSel, OpParams, OpType, seed_params};
+
+    let (world, mut history, key) = document();
+    let tool = "EM-0600-4FL";
+    history.execute(&world, AddTool::new(&world, tool, super::cat_tool(tool)).expect("tool"));
+    for (name, part, at) in [("CutL", "Left", (3.0, 4.0)), ("CutR", "Right", (25.0, 6.0))] {
+        let mut params = seed_params(OpType::Circular.ordinal());
+        let OpParams::Circular { center, .. } = &mut params else { panic!("circular") };
+        *center = Point2::new(at.0, at.1);
+        let src = SrcRef::Entity(part.to_owned());
+        history.execute(&world, CreateOperation::new(&world, name, tool, src, params).expect("operation"));
+    }
+    let op = |name: &str| {
+        let entity = model::find_by_name(&world, name).expect("operation");
+        model::operation_of(&world, &entity).expect("parameters")
+    };
+    let is_at = |name: &str, x: f64, y: f64| {
+        let OpParams::Circular { center, .. } = op(name).params else { panic!("circular") };
+        assert!((center.x - x).abs() < 1e-9 && (center.y - y).abs() < 1e-9, "{name}: {center:?}");
+    };
+    let before = (op("CutL"), op("CutR"));
+    // A quarter turn about the shared centre (15, 5).
+    history.execute(&world, RotateModelGroup::new(&world, &key, None, 2, FRAC_PI_2).expect("turn"));
+    is_at("CutL", 16.0, -7.0);
+    is_at("CutR", 14.0, 15.0);
+    let after = (op("CutL"), op("CutR"));
+    assert!(history.undo(&world));
+    assert_eq!((op("CutL"), op("CutR")), before, "one undo puts both places back");
+    assert!(history.redo(&world));
+    assert_eq!((op("CutL"), op("CutR")), after);
+    assert!(history.undo(&world));
+
+    let picks = ["Left", "Right"]
+        .map(|part| GeoSel { entity: part.to_owned(), feature: super::top_face(&world, part) });
+    history.execute(&world, SetOperationGeometry::new(&world, "CutL", picks.to_vec()).expect("two parts"));
+    let poses = [pose(&world, "Left"), pose(&world, "Right")];
+    let error = RotateModelGroup::new(&world, &key, None, 2, FRAC_PI_2).err().expect("places on two parts");
+    assert!(error.to_string().contains("CutL") && error.to_string().contains("more than one part"), "{error}");
+    assert_eq!([pose(&world, "Left"), pose(&world, "Right")], poses, "nothing is written");
+}

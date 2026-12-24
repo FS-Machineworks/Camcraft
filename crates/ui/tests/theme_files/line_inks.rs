@@ -31,10 +31,11 @@ const DARK: LineInks = LineInks {
     sketch: [0.35, 0.85, 0.95],
     open_end: [0.95, 0.25, 0.80],
     envelope: [0.35, 0.55, 0.70],
+    machine: [0.50, 0.56, 0.62],
     hover: [1.0, 0.85, 0.40],
     row_hover: [1.00, 0.25, 0.75],
     edge_dark: [0.06, 0.07, 0.09],
-    edge_wire: [0.62, 0.66, 0.72],
+    edge_wire: [0.72, 0.76, 0.82],
 };
 
 /// The light arms of `overlay_ink` and `EDGE_WIRE_LIGHT` (#698); each
@@ -156,6 +157,7 @@ fn no_theme_key_sets_a_line_ink() {
         "sketch",
         "open_end",
         "envelope",
+        "machine",
         "row_hover",
         "edge_dark",
         "edge_wire",

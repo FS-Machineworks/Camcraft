@@ -109,9 +109,9 @@ fn move_model_group(env: &mut Env, args: &Map<String, Value>) -> Result<Value, S
     let axis = axis(args)?;
     let distance = number(args, "distance")?;
     let command =
-        MoveModelGroup::new(&env.world, &key, setup.as_deref(), axis, distance).map_err(cmd_err)?;
+        MoveModelGroup::new(env.session.world(), &key, setup.as_deref(), axis, distance).map_err(cmd_err)?;
     let output = transform_output(&command, axis);
-    env.history.execute(&env.world, command);
+    env.session.execute(command);
     Ok(output)
 }
 
@@ -121,10 +121,10 @@ fn rotate_model_group(env: &mut Env, args: &Map<String, Value>) -> Result<Value,
     let axis = axis(args)?;
     let degrees = number(args, "degrees")?;
     let command =
-        RotateModelGroup::new(&env.world, &key, setup.as_deref(), axis, degrees.to_radians())
+        RotateModelGroup::new(env.session.world(), &key, setup.as_deref(), axis, degrees.to_radians())
             .map_err(cmd_err)?;
     let output = rotate_output(&command, axis);
-    env.history.execute(&env.world, command);
+    env.session.execute(command);
     Ok(output)
 }
 

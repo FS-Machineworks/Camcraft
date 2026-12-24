@@ -7,7 +7,7 @@ commands to a CamCraft window that is open on this machine.
 
 ## Pick the lane
 
-- A whole project, start to end: `camcraft-cli process <job.camproj> -o <out.nc>`
+- A whole project, start to end: `camcraft-cli process <job.cc> -o <out.nc>`
   loads the project, generates every toolpath, posts the program and checks
   the result. Without `-o` it only generates and verifies.
 - A scripted job: `camcraft-cli script <job.js>` runs a job script through the
@@ -37,6 +37,7 @@ The exit code is the verdict. Read it before you read the output.
 
 - `0`: the job stood. The last answer (JSON) is on stdout.
 - `1`: a verb, a tool or the verify report refused. The reason is on stderr.
+  A refused post also prints `{reason, findings}` as JSON on stdout.
 - `2`: the command line was wrong, or a file could not be read.
 - `3` (`--ui` only): no CamCraft window runs. The CLI never falls back to a
   headless document, so start the app or drop `--ui`.
@@ -51,10 +52,14 @@ Do not work around it, and never edit a posted program by hand to hide it.
 ```sh
 # Bring a project current and post it with a post processor that you name
 # (a built-in post name, or the path of a .cps file).
-camcraft-cli process part.camproj -o part.nc --cps my-post.cps
+camcraft-cli process part.cc -o part.nc --cps my-post.cps
 
 # Check a project without posting it: the exit code says if it is clean.
-camcraft-cli process part.camproj
+camcraft-cli process part.cc
+
+# Plan it with the path kernel (V2, DEBUGGING V2 PATHS): an experimental path
+# is checked and simulated, and the post refuses it.
+camcraft-cli process part.cc --planner v2
 
 # Ask which MCP tools exist, then call one of them in the open window.
 camcraft-cli mcp reference

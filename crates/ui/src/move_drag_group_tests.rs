@@ -178,3 +178,25 @@ fn an_all_hidden_group_has_no_grabbable_handles() {
         Ok(Some(crate::transform_target::TransformTarget::Group { .. }))
     ));
 }
+
+/// #8304 for a group: the view shows another setup than the active one, so no
+/// handle is there and a typed distance or angle queues nothing.
+#[test]
+fn a_group_does_not_move_while_the_view_shows_another_setup() {
+    use crate::egui_app::viewport_bar::controls::{apply_move_text, apply_turn_text};
+    let mut state = group();
+    state.handle_bar.move_draft = "5".into();
+    state.handle_bar.rotate_draft = "30".into();
+    state.play_elsewhere = true;
+    assert!(handles(&state).is_none(), "no arms");
+    assert!(crate::turn_drag::rings(&state).is_none(), "no rings");
+    apply_move_text(&mut state);
+    assert!(state.status.contains("part not moved: select one shown part"), "{}", *state.status);
+    apply_turn_text(&mut state);
+    assert!(state.status.contains("part not turned: select one shown part"), "{}", *state.status);
+    assert!(state.pending.is_empty(), "nothing is queued");
+    state.play_elsewhere = false;
+    assert!(handles(&state).is_some());
+    apply_move_text(&mut state);
+    assert_eq!(state.pending.len(), 1, "the active setup is shown again");
+}

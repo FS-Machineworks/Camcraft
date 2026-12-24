@@ -17,9 +17,11 @@ use camcraft_app::{posting, setup_post_options};
 use egui::RichText;
 use solidcraft_ui_kit::Action;
 
-use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section};
+use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section, post_verdict};
 use super::post_script_options;
 use crate::state::{CommandKind, State};
+
+mod reload;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PostDialogTab {
@@ -150,6 +152,7 @@ impl PostDialogState {
 
 /// Draw the desktop Post dialog when open (`State::post_dialog`).
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
+    super::layout::shelf_popup::sync(ctx, state);
     let Some(mut dlg) = state.post_dialog.take() else {
         return;
     };
@@ -160,25 +163,26 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     // A refusal stays visible whatever the body's scroll: it stands in the
     // footer's left slot, which the kit pins under the scrolled body.
     let error = dlg.error.clone();
-    let error_ink = super::colorvision::palette_of(&state.world).text_on(ctx.global_style().visuals.panel_fill).error;
+    let error_ink = super::colorvision::palette_of(&state.session_prefs).text_on(ctx.global_style().visuals.panel_fill).error;
     // `fields`: Enter belongs to the text fields and never picks Post or
-    // Apply. Escape and the header's close are Cancel. `Id::unique` hashes its
-    // source, so the id is the same every frame and the body keeps its scroll
-    // offset (pinned by a test).
-    let (closed, answer) = solidcraft_ui_kit::Window::new(egui::Id::unique("post-dialog"), "settings", "Post")
-        .fields()
-        .cards(cards)
-        .actions("Post…", "Cancel", Some("Apply"))
-        .show_with_left(
-            ctx,
-            true,
-            |ui| body(ui, state, &mut dlg),
-            |ui| {
-                if let Some(err) = &error {
-                    ui.add(egui::Label::new(RichText::new(err).small().color(error_ink)).wrap());
-                }
-            },
-        );
+    // Apply. Escape closes an open picker first, then the top window.
+    let id = egui::Id::unique("post-dialog");
+    let (closed, answer) = super::kit_window::under_escape_rule(ctx, id, || {
+        solidcraft_ui_kit::Window::new(id, "settings", "Post")
+            .fields()
+            .cards(cards)
+            .actions("Post…", "Cancel", Some("Apply"))
+            .show_with_left(
+                ctx,
+                true,
+                |ui| body(ui, state, &mut dlg),
+                |ui| {
+                    if let Some(err) = &error {
+                        ui.add(egui::Label::new(RichText::new(err).small().color(error_ink)).wrap());
+                    }
+                },
+            )
+    });
 
     if closed || answer == Action::Cancel {
         return;
@@ -347,7 +351,7 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
     });
     ui.separator();
     if !dlg.wcs_bake_warnings.is_empty() {
-        let warn = super::colorvision::text_inks(ui, &state.world).warn;
+        let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
         for w in &dlg.wcs_bake_warnings {
             ui.label(RichText::new(w).small().color(warn));
         }
@@ -357,8 +361,10 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
     // content. Keep a gutter, so that a right-aligned checkbox stays
     // clickable when the options overflow.
     super::layout::keep_scroll_gutter(ui, 0.0);
+    let verdict = state.hold_verdict(dlg);
     match dlg.tab {
         PostDialogTab::Settings => {
+            post_verdict::show(ui, state, &verdict);
             draw_output_section(ui, dlg);
             draw_program_section(ui, dlg);
             let changed = post_script_options::render_draft(
@@ -376,6 +382,6 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
                 dlg.reset_script = false;
             }
         }
-        PostDialogTab::Operations => draw_operations_tab(ui, state),
+        PostDialogTab::Operations => draw_operations_tab(ui, state, &verdict),
     }
 }
