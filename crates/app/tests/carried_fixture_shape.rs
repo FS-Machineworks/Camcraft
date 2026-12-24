@@ -104,7 +104,7 @@ fn flipped_hat() -> (World, History) {
 
 /// The same hat on a 56 x 56 x 10 stock model with one side triangle
 /// missing, marked raw stock only (#8503). No continuous history.
-fn open_mesh_hat() -> (World, History) {
+pub(crate) fn open_mesh_hat() -> (World, History) {
     hat(true)
 }
 
@@ -137,7 +137,7 @@ fn hat(open_stock: bool) -> (World, History) {
     (world, h)
 }
 
-fn assert_open_carried(world: &World) {
+pub(crate) fn assert_open_carried(world: &World) {
     let body = incoming_body(world, "Setup2").expect("carried");
     assert!(!body.has_continuous_history(), "an open stock mesh keeps no continuous history");
     assert!(body.dex.cell < 0.5, "0.15 mm is inside one cell only when the pitch is under 0.5: {}", body.dex.cell);
@@ -164,7 +164,7 @@ fn soft_jaws_mesh(half: f64, floor: f64, extra: &[(Point3, Point3)]) -> Mesh {
     mesh_of(&boxes)
 }
 
-fn add_jaws(world: &World, h: &mut History, m: Mesh) {
+pub(crate) fn add_jaws(world: &World, h: &mut History, m: Mesh) {
     h.execute(world, ImportModel::from_mesh("Soft jaws", m));
     h.execute(world, TagFixture::new(world, "Soft jaws", Some("Setup2")).expect("tag jaws"));
 }
