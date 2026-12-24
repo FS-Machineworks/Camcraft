@@ -264,7 +264,8 @@ fn esc_with_a_holder_window_open_does_not_drop_the_edits_behind_it() {
         }
         esc(&mut h);
         if draft(&h) != 0.7 {
-            lost.push(*title);
+            let st = &h.state().state;
+            lost.push(format!("{title}: draft {}, stored {}, page {:?}, status {:?}", draft(&h), stored(&h), st.pane_target(), *st.status));
         }
         opened += 1;
     }

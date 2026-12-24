@@ -267,17 +267,20 @@ fn a_typed_program_z_is_the_posted_z_with_a_moved_work_zero_and_a_turned_setup()
             (*clearance_z, *retract_z, *top_z, *bottom_z) = (stored(25.0), stored(20.0), stored(0.0), stored(-5.0));
         }
         run(&mut state, CommandKind::EditOperationParams { name: "C1".into(), params });
-        let Ok(generate) = camcraft_app::commands::GenerateOperation::new(&state.world, "C1") else {
-            assert!(!claimed || turn == 0.0, "{case}: a claimed program Z is refused by the generator");
-            measured.push(format!("{case}: generator refuses"));
-            continue;
+        let generate = match camcraft_app::commands::GenerateOperation::new(&state.world, "C1") {
+            Ok(generate) => generate,
+            Err(why) => {
+                assert!(turn != 0.0, "{case}: the generator refuses an upright part: {why}");
+                measured.push(format!("{case}: generator refuses: {why}"));
+                continue;
+            }
         };
         state.history.execute(&state.world, generate);
         let posted = match camcraft_app::posting::post_setup_unwritten(&state.world) {
             Ok(posted) => posted,
             Err(why) => {
-                assert!(!claimed || turn == 0.0, "{case}: the post refuses a claimed program Z: {why}");
-                measured.push(format!("{case}: post refuses"));
+                assert!(turn != 0.0, "{case}: the post refuses an upright part: {why}");
+                measured.push(format!("{case}: post refuses: {why}"));
                 continue;
             }
         };
@@ -292,5 +295,6 @@ fn a_typed_program_z_is_the_posted_z_with_a_moved_work_zero_and_a_turned_setup()
         measured.push(format!("{case}: claimed {claimed}, low {low}"));
     }
     assert!(measured.iter().filter(|m| m.contains("low")).count() >= 3, "too few cases were measured: {measured:#?}");
-    println!("{measured:#?}");
+    // The verdict of each case, for the log of the run.
+    eprintln!("POSTED-Z MATRIX {measured:#?}");
 }

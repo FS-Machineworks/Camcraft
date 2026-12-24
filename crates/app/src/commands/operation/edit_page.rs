@@ -69,8 +69,13 @@ impl EditOperationPage {
     pub fn new(world: &World, name: &str, edit: &PageEdit) -> Result<Self, CommandError> {
         let entity = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
         let prev = model::operation_of(world, &entity).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
+        // The doors write the review note beside the operation (#8412): both
+        // go back, so that a check that is refused or only previewed changes
+        // nothing of the document.
+        let meta = model::operation_meta_of(world, &entity);
         let put_back = || {
             entity.entity_view(world).set(prev.clone());
+            entity.entity_view(world).set(meta.clone());
         };
         let first = Self::run(world, name, edit, &[Part::Links, Part::Cut, Part::Rest]);
         put_back();
