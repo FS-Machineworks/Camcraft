@@ -244,6 +244,9 @@ fn a_bar_is_right_or_not_known() {
 #[test]
 fn a_stock_from_a_model_is_right_or_not_known() {
     table(Block::Model, &[[[0.0, 0.0, 30.0]; 2]], &[Ops::None, Ops::Second]);
+    // On its side after a cut: the simulation has a hull only.
+    let (right, said) = table(Block::Model, &[[[90.0, 0.0, 0.0]; 2]], &[Ops::First]);
+    assert_eq!((right, said), (0, 4));
 }
 
 #[test]
