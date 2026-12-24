@@ -4,6 +4,13 @@
 //! stock floor moves the corner in by the brim, correcting the first
 //! stock updates the carried corner, and a zero over a cut or hole at
 //! the corner warns that no material stands there.
+//!
+//! Gate map (#8438): covers app::stock_corner (read, off_line),
+//! app::stock_sim (the machine-change refusal), app::setup_stock
+//! (StockSource) and app::setup_origin (place_setup_origin). The
+//! command pins cover set_wcs, set_setup_machine, set_setup_stock_source,
+//! set_stock and create_setup. The corner hole is pinned through
+//! app::hole_pattern_op.
 
 use camcraft_app::commands::{
     ActivateSetup, AddTool, BoxPoint, CreateOperation, CreateSetup, GenerateOperation, History,
