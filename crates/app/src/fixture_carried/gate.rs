@@ -7,10 +7,10 @@
 use flecs_ecs::prelude::{Entity, World};
 
 use super::{
-    CARRIED_CONTACT_TOL, FIXTURE_HOLD_NOT_JUDGED, FIXTURE_IN_CARRIED, MESH_VISIT_BUDGET,
-    box_columns, material, mesh_penetration_within, penetration_within, scan,
+    CARRIED_CONTACT_TOL, FIXTURE_HOLD_NOT_JUDGED, FIXTURE_IN_CARRIED, MESH_VISIT_BUDGET, box_depth,
+    material, mesh_penetration_within, penetration_within, scan,
 };
-use crate::fixture::FixtureBox;
+use crate::fixture::{FIXTURE_HIT_TOL, FixtureBox};
 use crate::geometry::Point3;
 use crate::model;
 use crate::stock_sim::{Body, SCAN_WORK_BUDGET, ScanWork};
@@ -33,18 +33,72 @@ fn one_cell_wider(body: &Body, b: &FixtureBox) -> FixtureBox {
     }
 }
 
+/// How far column `k`'s material rises or falls to the next column, in
+/// millimetres (#8503). A tilted face sits above both column centres, so
+/// the centre-line span alone misses steel in that ridge. A step taller
+/// than four cells is not this slope: a pad that large holds a vise whose
+/// floor only touches the part.
+fn slope_pad(body: &Body, k: usize) -> f64 {
+    let d = &body.dex;
+    let (i, j) = (k % d.nx, k / d.nx);
+    let mut pad = 0.0_f64;
+    for (u, v) in [
+        (i.wrapping_sub(1), j),
+        (i + 1, j),
+        (i, j.wrapping_sub(1)),
+        (i, j + 1),
+    ] {
+        let n = if u < d.nx && v < d.ny {
+            u + v * d.nx
+        } else {
+            k
+        };
+        if body.empty_at(n) {
+            continue;
+        }
+        for s in [
+            d.top_at(n) - d.top_at(k),
+            body.floor_at(n) - body.floor_at(k),
+        ] {
+            if s.abs() <= 4.0 * d.cell {
+                pad = pad.max(s.abs());
+            }
+        }
+    }
+    pad
+}
+
 /// The box within one cell of material, on stock with no continuous
-/// history (#8503): the broad phase of [`open_wall`]. A recorded history
-/// stays clear here: the boundary scan reads a wall the columns miss.
+/// history (#8503): the broad phase of [`open_wall`]. In Z the box also
+/// grows by [`slope_pad`], so a ridge above the column centres is near.
+/// A flat stock adds nothing, and a recorded history stays clear here:
+/// the boundary scan reads a wall the columns miss.
 fn open_neighbour(body: &Body, b: &FixtureBox) -> bool {
-    !body.has_continuous_history() && box_columns(body, &one_cell_wider(body, b)).is_some()
+    if body.has_continuous_history() {
+        return false;
+    }
+    let wide = one_cell_wider(body, b);
+    scan(body, &wide, |k, _, _, found| {
+        if found.is_some() {
+            return None; // one near column is enough
+        }
+        let pad = slope_pad(body, k);
+        let grown = FixtureBox {
+            min: Point3::new(wide.min.x, wide.min.y, b.min.z - pad),
+            max: Point3::new(wide.max.x, wide.max.y, b.max.z + pad),
+        };
+        let d = box_depth(body, &grown, k);
+        (d.is_finite() && d > FIXTURE_HIT_TOL).then_some(1.0)
+    })
+    .is_some()
 }
 
 /// Steel of `mesh` within one cell of a material column, on stock with no
 /// continuous history (#8503). The material of a column ends less than
-/// one cell from its centre, so a wall that stands in the part is always
-/// that near, and steel more than one cell clear never is. A prism that
-/// is not read (budget spent) counts as near.
+/// one cell from its centre, and the span grows by the slope to the next
+/// columns, so a wall or a ridge that stands in the part is that near.
+/// Steel more than one cell clear, and more than that slope above or
+/// below, never is. A prism that is not read (budget spent) counts as near.
 fn open_wall(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64) -> bool {
     if body.has_continuous_history() {
         return false;
@@ -54,9 +108,11 @@ fn open_wall(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64) 
         if found.is_some() {
             return None; // one near column is enough
         }
+        let pad = slope_pad(body, k);
         let mut near = |&span: &(f64, f64)| {
             let (x, y) = ((p.x - c, p.x + c), (p.y - c, p.y + c));
-            mesh.steel_in_prism(x, y, span, CARRIED_CONTACT_TOL, budget) != PrismReading::Clear
+            let grown = (span.0 - pad, span.1 + pad);
+            mesh.steel_in_prism(x, y, grown, CARRIED_CONTACT_TOL, budget) != PrismReading::Clear
         };
         material(body, k).iter().any(&mut near).then_some(1.0)
     })
@@ -186,4 +242,29 @@ pub fn carried_fixture_problems_with(world: &World, mut work: ScanWork) -> Vec<S
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geometry::{Triangle, cube};
+
+    /// A prism that is not read counts as near (#8503). Budget 0 spends
+    /// the first visit, so the reading is unread, not clear.
+    #[test]
+    fn an_unread_prism_near_open_stock_counts_as_near() {
+        let mut dex = crate::stock_sim::Dexel::block(0.0, 0.0, 4.0, 4.0, 10.0, 1.0).expect("block");
+        dex.set(0, 9.0);
+        let body = crate::stock_sim::Body::on_floor(dex, 0.0);
+        assert!(!body.has_continuous_history());
+        let plate = cube(Point3::new(0.0, 0.0, 8.0), Point3::new(2.0, 2.0, 12.0));
+        let facets: Vec<Triangle> = plate.facets.iter().copied().collect();
+        let mesh = FixtureMesh::build(&facets).expect("mesh");
+        let b = FixtureBox {
+            min: Point3::new(0.0, 0.0, 8.0),
+            max: Point3::new(2.0, 2.0, 12.0),
+        };
+        let mut budget = 0;
+        assert!(open_wall(&body, &b, &mesh, &mut budget));
+    }
 }

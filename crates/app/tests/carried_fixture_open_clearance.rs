@@ -1,10 +1,11 @@
 //! #8503: on a carried stock with no continuous history, a fixture is
-//! named as not judged only within one grid cell of material. A fixture
-//! that spans the part (two jaws in one mesh, the built-in vise, four
-//! walls) always holds column centres in its box, so the box alone cannot
-//! say how near its steel is: its mesh does. Two stocks have no such
-//! history: a stock model that is not a closed mesh, and each stock that a
-//! setup takes over through a tilted turn, a plain box included.
+//! named as not judged only within one grid cell of material in X and Y,
+//! and within the slope to the next columns in Z (at most four cells). A
+//! fixture that spans the part (two jaws in one mesh, the built-in vise,
+//! four walls) always holds column centres in its box, so the box alone
+//! cannot say how near its steel is: its mesh does. Two stocks have no
+//! such history: a stock model that is not a closed mesh, and each stock
+//! that a setup takes over through a tilted turn, a plain box included.
 //!
 //! Gate map (#8503): covers app::fixture_carried (carried_fixture_problems,
 //! fixture_depth's one-cell rule on the mesh), sim::stock_sim (carry_tilted).
@@ -158,7 +159,11 @@ fn walls(world: &World, clear: f64) -> Mesh {
         !body.has_continuous_history(),
         "a tilted turn keeps no continuous history"
     );
-    assert!(body.dex.cell < 1.0, "1 mm is over one cell: {}", body.dex.cell);
+    assert!(
+        body.dex.cell < 1.0,
+        "1 mm is over one cell: {}",
+        body.dex.cell
+    );
     let (lo, hi) = body.bounds().expect("material");
     let (x0, x1, y0, y1) = (lo.x - clear, hi.x + clear, lo.y - clear, hi.y + clear);
     let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
@@ -184,6 +189,52 @@ fn a_box_stock_taken_over_through_a_tilt_is_held_at_contact_and_posts_one_millim
             assert_posts(&world, &what);
         }
     }
+}
+
+/// The high edge of the faced block (y 30, z 19) after the 30 degree
+/// turn about X about the part centre (z 9.5). Column centres sit below
+/// that edge, so a plate 0.1 mm under it is in the ridge and above every
+/// centre.
+fn ridge_z() -> f64 {
+    let pivot_z = 9.5;
+    let rad = 30.0_f64.to_radians();
+    pivot_z + 30.0 * rad.sin() + (19.0 - pivot_z) * rad.cos()
+}
+
+/// One plate over the carried body, its floor at `z` and its top 4 mm up.
+fn plate_at(world: &World, z: f64) -> Mesh {
+    let body = incoming_body(world, "Setup2").expect("carried");
+    let (lo, hi) = body.bounds().expect("material");
+    mesh_of(&[(
+        Point3::new(lo.x - 1.0, lo.y - 1.0, z),
+        Point3::new(hi.x + 1.0, hi.y + 1.0, z + 4.0),
+    )])
+}
+
+#[test]
+fn a_plate_0_1_mm_in_the_ridge_of_a_tilted_block_is_held_and_one_millimetre_clear_posts() {
+    let ridge = ridge_z();
+    let (world, mut h) = tilted_block();
+    let body = incoming_body(&world, "Setup2").expect("carried");
+    assert!(!body.has_continuous_history());
+    assert!(
+        body.dex.cell < 0.5,
+        "the ridge gap stays under half a millimetre: {}",
+        body.dex.cell
+    );
+    let (_, hi) = body.bounds().expect("material");
+    let into = ridge - 0.1;
+    assert!(
+        into > hi.z,
+        "0.1 mm in the ridge sits above every column centre ({into} vs {})",
+        hi.z
+    );
+    add_jaws(&world, &mut h, plate_at(&world, into));
+    assert_not_judged(&world, "a plate 0.1 mm in the ridge");
+
+    let (world, mut h) = tilted_block();
+    add_jaws(&world, &mut h, plate_at(&world, ridge + 1.0));
+    assert_posts(&world, "a plate 1 mm clear of the ridge");
 }
 
 #[test]
