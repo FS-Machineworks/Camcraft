@@ -48,7 +48,32 @@
    held from the post. The operation stamp needs no new salt
    (`crates/app/src/operation/stamp.rs`): the v1 output of every contour is
    the same to the byte, and the V2 path is already stamped apart from it
-   (#8181).
+   (#8181). The refresh below changes only blended V2 laps, which `main`
+   refuses, so it needs no salt either.
+6. **After the merge with #7775, and the pre-check of the PR.**
+   - *A conventional lap walks its loop the other way.* Since #7775 a
+     conventional lap runs against its loop; the blended lap walks the loop
+     of the opening the way the sharp lap runs (`walk_on`). Before, each
+     conventional lap with a blend was refused `BLEND_AT_SEAM`.
+   - *The stock outline is no wall.* As in the finish stage, no lap runs on
+     a stock edge. The opening reads the part walls in a box `4 r + 1` off
+     the area, out of reach of any blend, and a cut-off piece that touches
+     no wall is no turn. Before, an outside contour read turns at the stock
+     corners, and a narrow tongue of the stock was `BLEND_NO_FIT`.
+   - *An overlap runs to the end of the sharp lap.* The blended lap runs on
+     past its start along its loop to the end point of the sharp lap, not by
+     the length of the sharp overlap (a blended corner is shorter than the
+     sharp one). An end in a blend is still `BLEND_AT_SEAM`.
+   - *Off the turns the blended lap is the sharp lap.* The opening is the
+     area again away from the turns, but its rounds are flattened afresh,
+     up to 1 um nearer to the wall than the sharp lap. The blended lap now
+     takes the sharp lap, vertex for vertex, everywhere but on a cut-off
+     piece that is a turn (`splice`), so it is never nearer to the wall
+     than the sharp lap that the finish proved.
+   - *The corner rest reaches the user.* The recipe says it as a recipe note
+     (#8495), in the words of the old planner (`fillet_tally::notes`):
+     "turn blends: N of N walked corner(s) rounded - up to X mm of corner
+     rest left against the sharp path, for the stock sim to measure".
 
 **Why.** The issue asks for a blend at each turning point with the same
 parameters, inside the cleared material and off the wall, or a refusal by
@@ -74,13 +99,13 @@ cannot read as one turn is refused, never cut.
 
 **Cost to change later.** The blend is one stage behind one recipe field.
 Blending only sharp corners, or shrinking a radius that does not fit, is a
-change of `turns` and `walk_on` in `finish/blend.rs`.
+change of `turns`, `walk_on` and `splice` in `finish/blend.rs`.
 
 **The wall check is defensive.** `BLEND_CUTS_WALL` has no pin, because no
 input of the stage makes it fire, and deleting it leaves the tests green.
-Each point of a blended lap is a vertex of a loop of the opening, or the
-start or the end of the sharp lap, which lie within `SNAP` (0.1 um) of that
-loop. The opening and the room of the check are both built from the same
+Each point of a blended lap is a point of the sharp lap (a vertex of it,
+or a foot on it where a blend leaves it or comes back), or a vertex of a
+loop of the opening on a turn. The opening and the room of the check are both built from the same
 `area`, so a hand-built `Finish` or a wider `lap` region cannot move one
 without the other. The opening lies in the area by construction. The
 growing arcs are inscribed chords (`FLAT`, inside the arc). The shrink's

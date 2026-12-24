@@ -2,9 +2,10 @@
 //!
 //! - The blended lap runs on a loop of the opening of the cutter-centre
 //!   area at leave 0 by the radius: inside the area within the plan
-//!   tolerance, so it cuts the wall by no more than that tolerance, as the
-//!   sharp lap does ([`BLEND_CUTS_WALL`] is the check of that law; a
-//!   defensive check, as the opening lies in the area by construction).
+//!   tolerance and the flattening of its rounds (`ARC_TOL`), so it cuts the
+//!   wall by no more than that, as the sharp lap does ([`BLEND_CUTS_WALL`]
+//!   is the check of that law; a defensive check, as the opening lies in
+//!   the area by construction).
 //! - No lap runs on the stock outline (#7775): the opening reads the part
 //!   walls alone, each stock edge moved out of reach of any blend, and a
 //!   piece that touches no wall is no turn.
