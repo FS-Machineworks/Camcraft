@@ -5210,12 +5210,10 @@ fn rename_button_edits_the_browser_label_through_the_command() {
     assert!(model::find_by_name(&state.world, "Contour1").is_some());
 }
 
-/// M13.4: Vertex mode through the real shell - hovering a block corner
-/// lights it (the hover carries the vertex). #7644: a click on the
-/// region kind's page no longer stores the corner: a point bounds no
-/// region, so the command refuses it by name and the source stands.
-/// Stage 2 runs the chip's Set origin on a Deburr - the kind #7644 keeps
-/// a vertex for - which stores the corner and places the WCS there.
+/// M13.4: Vertex mode through the real shell - hovering a block corner lights it (the hover carries the
+/// vertex). #7644: a click on the region kind's page no longer stores the corner: a point bounds no region,
+/// so the command refuses it by name and the source stands. Stage 2 runs the chip's Set origin on a Deburr
+/// (the kind #7644 keeps a vertex for), which stores the corner and places the WCS there.
 #[test]
 fn vertex_mode_hover_lights_a_corner_and_the_click_is_refused() {
     let mut harness = shell_harness();
@@ -5225,7 +5223,9 @@ fn vertex_mode_hover_lights_a_corner_and_the_click_is_refused() {
     assert_eq!(harness.state().state.geo_pick, GeoPick::Vertex);
 
     // The seed block's corner nearest the eye that projects inside the
-    // pane: a convex body's nearest corner is never hidden.
+    // pane: a convex body's nearest corner is never hidden. From the old
+    // house angle: from the true isometric of #7556 the stock's corner is nearest.
+    harness.state_mut().state.cam = crate::viewport::Camera { yaw: -0.9, pitch: 0.5, ..harness.state().state.cam };
     let ([x0, y0], [x1, y1]) = harness.state().state.viewport_rect;
     let (w, hgt) = (x1 - x0, y1 - y0);
     let mvp = harness.state().state.cam.mvp((w / hgt) as f64);
