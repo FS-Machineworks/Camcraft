@@ -79,6 +79,25 @@ uncut stock, so this reads as a good choice; #8432 says the maintainer decides
 a change that loosens a safety check, so one `ASK:` went to the maintainer
 session (the comment on this PR).
 
+**The visible warning on the accepted post (#8467, the maintainer's answer).**
+The maintainer accepted the change above with a visible warning (his line on
+PR #8467: the warning "names the recorded error, it is shown where the post is
+accepted, and a test pins it"). So one carried fixture whose real faces judged
+the verdict the post accepted now rides a warning line: `setup '<name>':
+fixture '<name>' was judged by its real faces against the stock carried from
+setup '<name>'; the recorded mesh error is <c> mm, so real steel can stand in
+the part by up to about that error`. It travels the two channels the seat
+check (#8305) uses: the gate report (`GateReport::warnings`, stable kind
+`fixture_mesh_judged`, and `GateReport::mesh_judged` for the per-setup read)
+and the accepted post itself (`Posted::warnings`, kind `fixture_mesh_error`),
+so every surface that reports the post shows it. One scan of
+`carried_fixture_verdicts` gives the refusals and the warnings together - no
+second history read. A fixture with no recorded error (the default fidelity)
+warns nothing: there is no error to name. Pinned by
+`the_accepted_mesh_judged_nest_warns_with_its_recorded_error` and
+`the_full_fidelity_nest_warns_no_mesh_error`.
+
 **Cost to change later.** Small: the limit is one constant, and no tolerance
 moves with it. Moving the limit, or re-opening a widening with its own pins, is
-a short diff; the pins above are the ones that turn red.
+a short diff; the pins above are the ones that turn red. The warning text is
+one format string in `carried_fixture_verdicts_with`.

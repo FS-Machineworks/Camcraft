@@ -18,8 +18,9 @@
 //! #7147: the hold check of one gate run spends one shared work budget; a
 //! check that spent it is "could not judge" by name, never a pass.
 //!
-//! Gate map (#1530, #7147, #8432): covers app::fixture_carried (carried_fixture_problems,
-//! carried_fixture_problems_with, mesh_penetration, CARRIED_CONTACT_TOL),
+//! Gate map (#1530, #7147, #8432, #8467): covers app::fixture_carried (carried_fixture_problems,
+//! carried_fixture_problems_with, carried_fixture_verdicts, mesh_penetration, CARRIED_CONTACT_TOL,
+//! MESH_JUDGED_KIND),
 //! app::fixture_carried_mesh (mesh_penetration, mesh_penetration_within, MESH_VISIT_BUDGET),
 //! sim::stock_sim (carried_scan_work, carried_boundary_scan), sim::fixture_mesh::column
 //! (steel_on_line), app::commands (InsertVise, AlignPartToSetup,
@@ -33,7 +34,8 @@ use camcraft_app::commands::{
     SetStock, SetStockSourceOnly, TagFixture, VisePlacement,
 };
 use camcraft_app::fixture_carried::{
-    CARRIED_CONTACT_TOL, FIXTURE_HOLD_NOT_JUDGED, FIXTURE_IN_CARRIED, carried_fixture_problems, carried_fixture_problems_with,
+    CARRIED_CONTACT_TOL, FIXTURE_HOLD_NOT_JUDGED, FIXTURE_IN_CARRIED, MESH_JUDGED_KIND, carried_fixture_problems,
+    carried_fixture_problems_with, carried_fixture_verdicts,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::machining2d::{Lead, Side};
@@ -323,6 +325,50 @@ fn a_known_mesh_error_within_the_limit_judges_the_real_faces_and_holds_the_corre
     model_fidelity::set(&world, &e, Some(0.1));
     let r = refusals(&world);
     assert!(r.is_empty(), "the correct job posts with a known 0.1 mm error: {r:?}");
+}
+
+/// #8467: the accepted post shows the warning the maintainer accepted -
+/// it names the fixture and the recorded mesh error, and says real steel
+/// can stand in the part by up to about that error. The gate report
+/// carries the same line with its stable kind.
+#[test]
+fn the_accepted_mesh_judged_nest_warns_with_its_recorded_error() {
+    let (world, mut h) = flipped_hat();
+    soft_jaws(&world, &mut h, 25.05, 0.0);
+    let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
+    model_fidelity::set(&world, &e, Some(0.1));
+    let v = carried_fixture_verdicts(&world);
+    assert!(v.problems.is_empty(), "the correct job posts: {:?}", v.problems);
+    assert_eq!(v.mesh_judged.len(), 1, "one warning for the one judged fixture: {:#?}", v.mesh_judged);
+    let w = &v.mesh_judged[0];
+    assert!(!w.op.is_empty(), "the warning names the first op of the setup: {}", w.op);
+    assert!(w.text.contains("fixture 'Soft jaws'"), "{}", w.text);
+    assert!(w.text.contains("0.100 mm"), "the warning names the recorded error: {}", w.text);
+    assert!(w.text.contains("real steel can stand in the part by up to about that error"), "{}", w.text);
+    // The gate report carries the same line, with the stable kind.
+    let report = posting::verification_report(&world);
+    assert!(
+        report.mesh_judged.len() == 1 && report.mesh_judged[0].text == w.text,
+        "the gate report reads the same verdict: {:#?}",
+        report.mesh_judged
+    );
+    assert!(
+        report.warnings.iter().any(|g| g.kind == MESH_JUDGED_KIND && g.message == w.text && g.op == w.op),
+        "the gate warns with its stable kind: {:#?}",
+        report.warnings
+    );
+}
+
+/// The same nest with no recorded error: the mesh judges it, but no error
+/// is recorded to name, so the post warns nothing (#8467: the warning
+/// names the recorded error).
+#[test]
+fn the_full_fidelity_nest_warns_no_mesh_error() {
+    let (world, mut h) = flipped_hat();
+    soft_jaws(&world, &mut h, 25.05, 0.0);
+    let v = carried_fixture_verdicts(&world);
+    assert!(v.problems.is_empty(), "the part sits in the nest: {:?}", v.problems);
+    assert!(v.mesh_judged.is_empty(), "no recorded error names nothing: {:#?}", v.mesh_judged);
 }
 
 #[test]

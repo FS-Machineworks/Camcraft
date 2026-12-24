@@ -136,6 +136,12 @@ pub struct GateReport {
     pub problems: Vec<String>,
     pub not_judged: Option<String>,
     pub warnings: Vec<GateWarning>,
+    /// #8467: the carried fixtures whose real faces judged the verdict
+    /// the post accepted, each named with its recorded mesh error. One
+    /// scan of `fixture_carried` gives these and the `CarriedFixture`
+    /// problems together; a post file reads its own setups through
+    /// [`super::mesh_judged_texts`].
+    pub mesh_judged: Vec<crate::fixture_carried::MeshJudged>,
     pub problem_ops: Vec<(usize, Vec<String>)>, // #4812: the op keys a problem names, by its index; `problems` only grows
     /// #5859: the kind of each problem, in the order of `problems`. Read
     /// through [`GateReport::kind_of`]: a problem pushed to `problems`
@@ -228,11 +234,20 @@ pub enum PostWarningKind {
     ChipLoad,
     /// #8305: the seat of a fixture that nobody could judge.
     FixtureSeat,
+    /// #8467: a fixture the real faces judged; the warning names its recorded mesh error.
+    FixtureMeshError,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 5] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::FixtureSeat];
+    pub const ALL: [Self; 6] = [
+        Self::PostMismatch,
+        Self::ExampleCondition,
+        Self::YawBake,
+        Self::ChipLoad,
+        Self::FixtureSeat,
+        Self::FixtureMeshError,
+    ];
 
     /// The stable name that a client reads (`kind`).
     #[must_use]
@@ -243,6 +258,7 @@ impl PostWarningKind {
             Self::YawBake => "yaw_bake",
             Self::ChipLoad => "chip_load",
             Self::FixtureSeat => "fixture_seat_not_checked",
+            Self::FixtureMeshError => "fixture_mesh_error",
         }
     }
 }
@@ -250,16 +266,18 @@ impl PostWarningKind {
 /// The non-blocking warnings of one written file and the kind of each, in
 /// the order that every post reports them: the post that differs from the
 /// machine's, the EXAMPLE condition rows, the baked yaw of each setup, the
-/// seats that were not checked (#8305).
+/// seats that were not checked (#8305), and the fixtures the real faces
+/// judged, named with their recorded mesh error (#8467).
 pub(super) fn posted_warnings(
     mismatch: Option<String>,
     notices: Vec<String>,
     bake: Vec<String>,
     chip: Vec<String>,
     seat: Vec<String>,
+    mesh: Vec<String>,
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
-    let parts = [(PostWarningKind::PostMismatch, mismatch.into_iter().collect()), (PostWarningKind::ExampleCondition, notices), (PostWarningKind::YawBake, bake), (PostWarningKind::ChipLoad, chip), (PostWarningKind::FixtureSeat, seat)];
+    let parts = [(PostWarningKind::PostMismatch, mismatch.into_iter().collect()), (PostWarningKind::ExampleCondition, notices), (PostWarningKind::YawBake, bake), (PostWarningKind::ChipLoad, chip), (PostWarningKind::FixtureSeat, seat), (PostWarningKind::FixtureMeshError, mesh)];
     for (kind, texts) in parts {
         for text in texts {
             out.0.push(text);

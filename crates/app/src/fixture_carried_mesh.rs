@@ -9,7 +9,7 @@
 //! widens the sideways allowance - the audit of #8432 showed a widened
 //! allowance let a lip up to twice the tolerance wide slip between the
 //! column lines - the post door reads the error only to choose the mesh
-//! or the box (`fixture_carried::fixture_depth`).
+//! or the box (`fixture_carried::fixture_judge`).
 //!
 //! Provenance: our own design per #1530 and #8432 (the shape, not the
 //! box; the recorded error chooses the judge, it never widens the

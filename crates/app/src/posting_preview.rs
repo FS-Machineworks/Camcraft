@@ -22,6 +22,9 @@ pub(super) struct Gated {
     pub records: Vec<cnc::Record>,
     pub not_judged: Option<String>,
     pub setup: Option<String>,
+    /// #8467: the fixtures the real faces judged and the post accepted,
+    /// as warning text for the post's warning channel.
+    pub mesh_judged: Vec<String>,
 }
 
 /// The gate of a single-file post through the script `cps` (`label`
@@ -76,7 +79,10 @@ pub(super) fn gate(
     if !report.problems.is_empty() {
         return Err(format!("post blocked - {}", report.problems.join("; ")));
     }
-    Ok(Gated { mount, records, not_judged: report.not_judged, setup })
+    // #8467: the mesh-judged warnings of the accepted post ride the gate's
+    // own run - one scan, no second history read.
+    let mesh_judged = super::mesh_judged_texts(world, &report, &mount.setups);
+    Ok(Gated { mount, records, not_judged: report.not_judged, setup, mesh_judged })
 }
 
 /// #7054: the setups that disagree on the program-wide post options,

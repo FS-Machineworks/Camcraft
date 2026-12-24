@@ -666,7 +666,7 @@ fn post_script_body_with(
 ) -> Result<Posted, Refusal> {
     // The one mount, its records and the blocking checks (#2074: shared
     // with the MCP document preview, so the two cannot disagree).
-    let preview::Gated { mount, records, not_judged, setup: mount_setup } = preview::gate(world, cps, label, post, extra)?;
+    let preview::Gated { mount, records, not_judged, setup: mount_setup, mesh_judged } = preview::gate(world, cps, label, post, extra)?;
     let machine = mount.machine;
     let id = document_program_id_for_setups(world, 1, &mount.setups)?;
     let opts = program_options_for_script(world, cps, post, mount_setup.as_deref(), extra)?;
@@ -686,7 +686,14 @@ fn post_script_body_with(
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
     let bake = wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, post, Some(cps));
-    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None), crate::seat_check::said(world, &mount.setups));
+    let (warnings, warning_kinds) = gate_kind::posted_warnings(
+        offer::post_mismatch_warning(&machine.1, post, cps),
+        out.notices,
+        bake,
+        crate::chip_pair::warning_texts(world, None),
+        crate::seat_check::said(world, &mount.setups),
+        mesh_judged, // #8467: the fixtures the real faces judged, named with their recorded mesh error.
+    );
     Ok(Posted {
         bundle_files: Vec::new(),
         controller_review: None,
@@ -954,7 +961,9 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::Fixture, fixture_problems(world));
     // #321: a carried setup's fixtures against the body it is entered
     // with - workholding modelled into material the program carries in.
-    gate.add(K::CarriedFixture, crate::fixture_carried::carried_fixture_problems(world));
+    // #8467: one scan gives the refusals and the mesh-judged warnings.
+    let carried = crate::fixture_carried::carried_fixture_verdicts(world);
+    gate.add(K::CarriedFixture, carried.problems);
 
     // The in-process measurement ask (M5.3 D): a Part op's probe
     // budget is a claim about the FINISHED part, and the finished
@@ -996,8 +1005,26 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.warnings = plasma.warnings; // #7148: and a speed outside the belt range; #8143: a chip over the table. Warned, not refused.
     gate.warnings.extend(belt_range::warnings(world).into_iter().chain(crate::chip_pair::warnings(world)));
     crate::seat_check::judge(world, &mut gate); // #8305: this one can hold the post
+    // #8467: a fixture the real faces judged and the post accepts - the
+    // warning names its recorded mesh error. Warned, not refused.
+    gate.warnings.extend(carried.mesh_judged.iter().map(|m| GateWarning {
+        op: m.op.clone(),
+        kind: crate::fixture_carried::MESH_JUDGED_KIND,
+        message: m.text.clone(),
+    }));
+    gate.mesh_judged = carried.mesh_judged;
     gate.not_judged = not_judged;
     gate
+}
+
+/// #8467: the mesh-judged warnings of `report` for the setups one post
+/// file covers: each fixture the real faces judged, as text for the
+/// post's warning channel. An op that names no setup is in the first
+/// one - the same reading [`seat_check::said`] takes.
+pub(crate) fn mesh_judged_texts(world: &World, report: &GateReport, setups: &[String]) -> Vec<String> {
+    let first = crate::setup::first(world).unwrap_or_default();
+    let here = |m: &crate::fixture_carried::MeshJudged| setups.iter().any(|s| *s == m.setup || (s.is_empty() && m.setup == first));
+    report.mesh_judged.iter().filter(|m| here(m)).map(|m| m.text.clone()).collect()
 }
 
 /// The gate's fixture walk: one problem string per live collision,

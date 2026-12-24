@@ -96,6 +96,11 @@ pub const CARRIED_CONTACT_TOL: f64 = 0.01;
 /// every line of the mesh judgement keeps [`CARRIED_CONTACT_TOL`].
 pub const MESH_JUDGE_MAX_CHORD: f64 = 0.1;
 
+/// The stable kind name of the mesh-judged warning (#8467): the gate
+/// report's warning and the post's warning channel both read it. A change
+/// of this name is a change of the MCP answer.
+pub const MESH_JUDGED_KIND: &str = "fixture_mesh_judged";
+
 /// The cell index span `lo..hi` covers (one cell of slack each side),
 /// clamped to the grid: float -> index through a clamp, never an
 /// unchecked cast.
@@ -202,6 +207,17 @@ pub(crate) fn overlap(spans: &[(f64, f64)], lo: f64, hi: f64) -> f64 {
     spans.iter().map(|&(a, b)| (b.min(hi) - a.max(lo)).max(0.0)).sum()
 }
 
+/// One fixture's verdict in `body`: the depth it stands, and whether its
+/// real faces judged it (#8432, #8467).
+struct FixtureJudge {
+    /// The depth the verdict reads: the box flags, the mesh judges what
+    /// it flagged (#1530). `None` is no verdict of penetration.
+    depth: Option<f64>,
+    /// True when the mesh ran to its end and judged: the real faces
+    /// chose the verdict, not the box round them (#8467).
+    mesh_judged: bool,
+}
+
 /// One fixture's depth in `body`: the box flags, the mesh judges what it
 /// flagged (#1530). A recorded mesh error of at most
 /// [`MESH_JUDGE_MAX_CHORD`] (#8432) lets the real faces judge on a stock
@@ -212,10 +228,11 @@ pub(crate) fn overlap(spans: &[(f64, f64)], lo: f64, hi: f64) -> f64 {
 /// verdict, logged. The error only chooses the judge: it never widens
 /// the sideways allowance (the audit of #8432 - a widened allowance let
 /// a lip up to twice the tolerance wide slip between the column lines).
-fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body, work: &mut ScanWork) -> Option<f64> {
-    let a = model::entity_world_aabb(world, fe)?;
+fn fixture_judge(world: &World, fname: &str, fe: &Entity, body: &Body, work: &mut ScanWork) -> FixtureJudge {
+    let none = FixtureJudge { depth: None, mesh_judged: false };
+    let Some(a) = model::entity_world_aabb(world, fe) else { return none };
     let b = FixtureBox { min: a.min, max: a.max };
-    let boxed = penetration_within(body, &b, work)?;
+    let Some(boxed) = penetration_within(body, &b, work) else { return none };
     // #8432: a recorded mesh error above the limit, or an unknown one,
     // is a mesh we do not judge: the box verdict stands. #8467's review:
     // on a stock without continuous history no recorded error is judged
@@ -224,9 +241,9 @@ fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body, work: &mu
     if crate::model_fidelity::chord_of(world, fe)
         .is_some_and(|c| crate::model_fidelity::is_unknown(c) || c > MESH_JUDGE_MAX_CHORD || !body.has_continuous_history())
     {
-        return Some(boxed);
+        return FixtureJudge { depth: Some(boxed), mesh_judged: false };
     }
-    let Some(tris) = model::world_facets(world, fe) else { return Some(boxed) };
+    let Some(tris) = model::world_facets(world, fe) else { return FixtureJudge { depth: Some(boxed), mesh_judged: false } };
     match FixtureMesh::build(&tris) {
         Ok(mesh) => {
             let mut budget = MESH_VISIT_BUDGET;
@@ -234,13 +251,35 @@ fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body, work: &mu
             if budget == 0 {
                 tracing::info!(fixture = %fname, "carried-stock hold partly judged by the bounding box: the mesh visit budget ran out");
             }
-            d
+            // A spent visit budget is a partial box judgement, never a
+            // mesh one: the warning of #8467 does not ride it.
+            FixtureJudge { depth: d, mesh_judged: budget > 0 }
         }
         Err(why) => {
             tracing::info!(fixture = %fname, "carried-stock hold judged by the bounding box: {why}");
-            Some(boxed)
+            FixtureJudge { depth: Some(boxed), mesh_judged: false }
         }
     }
+}
+
+/// #8467: one carried fixture whose real faces judged the verdict the
+/// post accepted, and the recorded mesh error that chose the judge.
+/// `op` is the setup's first operation in program order, `setup` the
+/// setup that carries the stock, `text` the warning line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MeshJudged {
+    pub op: String,
+    pub setup: String,
+    pub text: String,
+}
+
+/// The gate's carried-workholding clause from one scan: the refusals
+/// and the #8467 mesh-judged warnings together, so one post pays one
+/// history read for both.
+#[derive(Debug, Default)]
+pub struct CarriedVerdicts {
+    pub problems: Vec<String>,
+    pub mesh_judged: Vec<MeshJudged>,
 }
 
 /// The gate's carried-workholding clause: per setup entered with a
@@ -249,15 +288,32 @@ fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body, work: &mu
 /// setup is entered with the same body).
 #[must_use]
 pub fn carried_fixture_problems(world: &World) -> Vec<String> {
-    carried_fixture_problems_with(world, ScanWork::new(SCAN_WORK_BUDGET))
+    carried_fixture_verdicts(world).problems
 }
 
 /// [`carried_fixture_problems`] paid from `work`: one budget for every
 /// carried fixture of the program (#7147). A fixture judged after `work`
 /// is spent is a "could not judge" problem, never a pass.
 #[must_use]
-pub fn carried_fixture_problems_with(world: &World, mut work: ScanWork) -> Vec<String> {
-    let mut out = Vec::new();
+pub fn carried_fixture_problems_with(world: &World, work: ScanWork) -> Vec<String> {
+    carried_fixture_verdicts_with(world, work).problems
+}
+
+/// [`carried_fixture_problems`] and the #8467 warnings of one scan: a
+/// fixture the real faces judged and the post accepted rides
+/// `mesh_judged`, named with its recorded mesh error.
+#[must_use]
+pub fn carried_fixture_verdicts(world: &World) -> CarriedVerdicts {
+    carried_fixture_verdicts_with(world, ScanWork::new(SCAN_WORK_BUDGET))
+}
+
+/// [`carried_fixture_problems_with`] and the #8467 warnings of one scan,
+/// paid from `work`: one budget for every carried fixture of the program
+/// (#7147).
+#[must_use]
+pub fn carried_fixture_verdicts_with(world: &World, mut work: ScanWork) -> CarriedVerdicts {
+    let mut problems = Vec::new();
+    let mut mesh_judged = Vec::new();
     let mut seen: Vec<Option<String>> = Vec::new();
     for (name, e) in crate::setup::operation_order(world) {
         let Some(op) = model::operation_of(world, &e) else { continue };
@@ -279,9 +335,9 @@ pub fn carried_fixture_problems_with(world: &World, mut work: ScanWork) -> Vec<S
         };
         let to = setup.as_deref().unwrap_or_default();
         for (fname, fe) in fixtures {
-            let depth = fixture_depth(world, &fname, &fe, &body, &mut work);
+            let judge = fixture_judge(world, &fname, &fe, &body, &mut work);
             if work.spent() {
-                out.push(format!(
+                problems.push(format!(
                     "setup '{to}': fixture '{fname}' {FIXTURE_HOLD_NOT_JUDGED} setup '{origin}': the hold check spent its \
                      work budget ({} of {} history reads, {} regions) - the post is held; re-check the hold, or simplify \
                      the fixture mesh or the program",
@@ -289,7 +345,7 @@ pub fn carried_fixture_problems_with(world: &World, mut work: ScanWork) -> Vec<S
                     work.total(),
                     work.regions()
                 ));
-            } else if let Some(d) = depth {
+            } else if let Some(d) = judge.depth {
                 // #8432: when the box was judged for a fidelity reason, the
                 // refusal says what was judged and what brings the mesh in.
                 // #8467's review: the advice follows the recorded cause
@@ -307,12 +363,30 @@ pub fn carried_fixture_problems_with(world: &World, mut work: ScanWork) -> Vec<S
                     }
                     _ => String::new(),
                 };
-                out.push(format!(
+                problems.push(format!(
                     "setup '{to}': fixture '{fname}' {FIXTURE_IN_CARRIED} setup '{origin}' ({d:.2} mm deep) - \
                      the part that setup leaves cannot be held as modelled; move the fixture or re-check the hold{why}"
                 ));
+            } else if judge.mesh_judged && let Some(c) = crate::model_fidelity::chord_of(world, &fe) {
+                // #8467: the real faces judged the fixture and the post
+                // accepts it. The warning names the recorded mesh error:
+                // real steel can stand in the part by up to about that
+                // error, because the judgement reads the mesh, not the
+                // true surface. An unrecorded error (the default fidelity)
+                // names nothing and warns nothing.
+                if !crate::model_fidelity::is_unknown(c) {
+                    mesh_judged.push(MeshJudged {
+                        op: name.clone(),
+                        setup: to.to_string(),
+                        text: format!(
+                            "setup '{to}': fixture '{fname}' was judged by its real faces against the stock carried \
+                             from setup '{origin}'; the recorded mesh error is {c:.3} mm, so real steel can stand in \
+                             the part by up to about that error"
+                        ),
+                    });
+                }
             }
         }
     }
-    out
+    CarriedVerdicts { problems, mesh_judged }
 }
