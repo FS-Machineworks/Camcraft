@@ -7,9 +7,7 @@
 //! `docs/decisions/8184-v2-contour-blends.md`; plane geometry of a square,
 //! a rectangle and a triangle pocket.
 
-use super::tests::{R_TOOL, cut_points, params, refusal, square_roughing, square_walls, walls, roughing};
 use super::*;
-use crate::geo2d::Loop;
 
 /// The cut points at `z`, each line move sampled along its chord.
 pub(super) fn dense(path: &Toolpath, z: f64) -> Vec<Point2> {
@@ -106,7 +104,7 @@ fn a_roughed_square_wall_blends_each_turn_inside_cleared_material_and_off_the_wa
     let lap = 20.0 - R_TOOL;
     for rho in [None, Some(1.5), Some(0.5)] {
         let cp = ContourParams { blend_radius: rho, ..blended() };
-        let path = contour_v2(&cp, &square_walls(), &passes).unwrap_or_else(|e| panic!("{rho:?}: {e}"));
+        let path = contour_v2(&cp, inside(&square_walls(), &passes)).unwrap_or_else(|e| panic!("{rho:?}: {e}"));
         let rho = rho.unwrap_or(R_TOOL);
         // One arc of the radius about each corner centre: the four turns.
         let c = lap - rho;
@@ -144,8 +142,8 @@ fn a_roughed_square_wall_blends_each_turn_inside_cleared_material_and_off_the_wa
 #[test]
 fn a_round_wall_has_no_turn_and_plans_the_same_lap_with_blends() {
     let passes = [roughing(0.2, -5.0)];
-    let plain = contour_v2(&params(), &walls(), &passes).expect("plain");
-    let path = contour_v2(&blended(), &walls(), &passes).expect("blended");
+    let plain = contour_v2(&params(), inside(&walls(), &passes)).expect("plain");
+    let path = contour_v2(&blended(), inside(&walls(), &passes)).expect("blended");
     let lines = |p: &Toolpath| p.moves.iter().filter(|m| m.kind == MoveKind::Feed && (m.to.z + 5.0).abs() < 1e-9).map(|m| flattened(m).expect("xy")).collect::<Vec<_>>();
     let a = lines(&plain);
     let worst = dense(&path, -5.0).iter().map(|q| to_polys(*q, &a, false)).fold(0.0_f64, f64::max);
@@ -158,14 +156,14 @@ fn a_blend_that_does_not_fit_is_refused_by_name() {
     // need 6 mm across it.
     let slot = polygon(&[(-20.0, -5.75), (20.0, -5.75), (20.0, 5.75), (-20.0, 5.75)]);
     let rough = [region_roughing(&slot, 0.2, -5.0, ALL)];
-    let text = match contour_v2(&blended(), &slot, &rough) {
+    let text = match contour_v2(&blended(), inside(&slot, &rough)) {
         Ok(p) => panic!("must be refused, got {} moves", p.moves.len()),
         Err(e) => e.to_string(),
     };
     assert!(text.contains(camcraft_pathkernel::finish::BLEND_NO_FIT) && text.contains("DEBUGGING V2 PATHS"), "{text}");
     // A smaller radius fits.
     let cp = ContourParams { blend_radius: Some(2.5), ..blended() };
-    contour_v2(&cp, &slot, &rough).unwrap_or_else(|e| panic!("2.5 fits: {e}"));
+    contour_v2(&cp, inside(&slot, &rough)).unwrap_or_else(|e| panic!("2.5 fits: {e}"));
 }
 
 /// A square pocket of half-width 20 whose corners are rounds of `round`
@@ -190,7 +188,7 @@ fn a_round_tighter_than_the_blend_rides_the_blend_inside_cleared_material() {
     let walls = rounded_square(4.0);
     // Roughed all over, it plans, and each disc stays in cleared material.
     let full = [region_roughing(&walls, 0.2, -5.0, ALL)];
-    let path = contour_v2(&blended(), &walls, &full).unwrap_or_else(|e| panic!("roughed: {e}"));
+    let path = contour_v2(&blended(), inside(&walls, &full)).unwrap_or_else(|e| panic!("roughed: {e}"));
     let mut cleared = pass_lines(&full);
     cleared.extend(walls.offset(-R_TOOL).expect("lap").loops().iter().map(|l| l.points().iter().chain(l.points().first()).copied().collect::<Vec<_>>()));
     let pts = dense(&path, -5.0);
@@ -218,7 +216,7 @@ fn a_blend_with_each_lead_keeps_the_seam_and_plans_without_a_wall_cut() {
     let passes = [square_roughing(0.2, -5.0)];
     for lead in [Lead::Perpendicular { length: 3.0 }, Lead::Tangential { radius: 3.0 }, Lead::Arc { radius: 3.0 }] {
         let cp = ContourParams { lead, ..blended() };
-        let path = contour_v2(&cp, &square_walls(), &passes).unwrap_or_else(|e| panic!("{lead:?}: {e}"));
+        let path = contour_v2(&cp, inside(&square_walls(), &passes)).unwrap_or_else(|e| panic!("{lead:?}: {e}"));
         let far = dense(&path, -5.0).iter().map(|q| q.x.abs().max(q.y.abs())).fold(0.0_f64, f64::max);
         assert!(far <= 20.0 - R_TOOL + 0.005, "{lead:?}: {far}");
     }
