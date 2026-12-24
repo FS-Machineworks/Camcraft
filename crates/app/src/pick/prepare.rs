@@ -101,3 +101,7 @@ pub fn prepare_picks(tris: &Arc<[Triangle]>, part: Option<&SourcePartition>) -> 
         true
     })
 }
+
+#[cfg(test)]
+#[path = "prepare_tests.rs"]
+mod tests;
