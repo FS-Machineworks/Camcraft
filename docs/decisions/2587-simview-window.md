@@ -30,12 +30,18 @@ of slice (c); it has no 3D playback, so the issue stays open.
   of a message, the selected message 4000, each marked as cut. A frame
   then costs the same for each file size. A judge error is shown in full.
 - **Colours.** Those of the active egui visuals, so the window follows the
-  system's light or dark theme. Text on a selected row takes egui's ink
-  for a selection, as a kind colour does not read there. No new edge between our crates: the
+  system's light or dark theme, except FAIL, NOT JUDGED and weak text
+  (notes, line numbers, the hint). egui's stock colours read under 4.5:1
+  (WCAG 2.x) on its panels: light 3.76, 2.79 and 2.89, dark 4.31 (FAIL) and
+  2.70 (weak). The window has its own for each theme, and a test measures
+  what it paints. Text on a selected row takes egui's ink for a selection,
+  as a kind colour does not read there. No new edge between our crates: the
   `camcraft-ui-kit` theme was considered and dropped. It gives two items,
   under the five of "No new dependency between our crates", and the edge
   would change the crate reach pinned in `xtask/`, a process file. The
   maintainer can ask for it.
+- **Verdict.** The check's own result line. "Named above" reads "named in
+  the list" in the window; `camcraft-sim check` prints what it printed.
 
 Provenance: our own window over our own report; egui's documented panels
 and virtual scroll area.

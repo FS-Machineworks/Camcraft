@@ -73,8 +73,9 @@ impl Model {
                 None => {}
             }
         }
-        // The check's own result line: the window words no verdict itself.
-        let verdict = report.text().lines().next_back().unwrap_or_default().to_owned();
+        // The check's own result line. The text report names what did not run
+        // above that line; a window lists it elsewhere.
+        let verdict = report.text().lines().next_back().unwrap_or_default().replace("is named above", "is named in the list");
         let count_of = |kind| report.findings().iter().filter(|f| f.kind == kind).count();
         Self {
             fail_count: count_of(Kind::Fail),
@@ -118,7 +119,7 @@ impl Model {
         self.exit_code
     }
 
-    /// The result line of the text report.
+    /// The result line of the text report, worded for a window.
     #[must_use]
     pub fn verdict(&self) -> &str {
         &self.verdict

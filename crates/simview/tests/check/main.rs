@@ -19,6 +19,8 @@ mod urdf_mill;
 mod viewer;
 #[cfg(feature = "window")]
 mod window;
+#[cfg(feature = "window")]
+mod window_contrast;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

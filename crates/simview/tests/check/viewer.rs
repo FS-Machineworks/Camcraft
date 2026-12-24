@@ -112,8 +112,36 @@ fn a_check_that_did_not_run_is_not_a_pass() {
     // With no --start the first move sweep is not judged.
     let model = load(&args(&tmp("view-unjudged.nc", &program("")), TOOLS)).expect("the inputs are good");
     assert_eq!(model.exit_code(), 3);
-    assert!(model.verdict().starts_with("result: NOT JUDGED"), "{}", model.verdict());
+    assert_eq!(model.verdict(), "result: NOT JUDGED (each check that did not run is named in the list)");
     assert_eq!(model.fail_count(), 0);
+}
+
+#[test]
+fn each_result_line_of_the_report_is_the_verdict_with_no_word_of_above() {
+    let report = |fail: bool, unjudged: bool| {
+        let mut r = Report::default();
+        r.pass("post", "agrees");
+        if unjudged {
+            r.not_judged("stock", "no stock");
+        }
+        if fail {
+            r.fail("stock", "line 1: x");
+        }
+        r
+    };
+    for (fail, unjudged, want) in [
+        (false, false, "result: ok (each check ran and passed)"),
+        (false, true, "result: NOT JUDGED (each check that did not run is named in the list)"),
+        (true, false, "result: FAILED"),
+        (true, true, "result: FAILED"),
+    ] {
+        let r = report(fail, unjudged);
+        let printed = r.text();
+        let line = printed.lines().next_back().unwrap_or_default();
+        assert_eq!(Model::new("G0\n", &r).verdict(), want);
+        // The window changes one word of place, and nothing else of the line.
+        assert_eq!(line.replace("named above", "named in the list"), want);
+    }
 }
 
 #[test]

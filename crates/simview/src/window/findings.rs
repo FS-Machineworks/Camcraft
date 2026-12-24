@@ -6,7 +6,7 @@
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{Id, Role, ScrollArea, Sense, TextFormat, TextStyle, Ui, WidgetInfo, pos2, vec2};
 
-use super::{View, cut, ink, on_row, scrolled};
+use super::{View, cut, ink, on_row, scrolled, weak};
 use crate::check::report::{Finding, NcLines};
 use crate::viewer::Model;
 
@@ -46,7 +46,7 @@ pub(super) fn show(ui: &mut Ui, model: &mut Model, view: &mut View) {
                     ui.label(cut(&f.message, BELOW).as_ref());
                 }
                 None => {
-                    ui.colored_label(ui.visuals().weak_text_color(), "Select a finding or a marked line.");
+                    ui.colored_label(weak(ui.visuals()), "Select a finding or a marked line.");
                 }
             }
         });
