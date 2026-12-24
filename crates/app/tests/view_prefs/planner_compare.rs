@@ -7,7 +7,7 @@
 //! `planner_compare::adaptive`.
 //! Provenance: our own tests, specced from the issue's "Done means".
 //!
-//! Gate map (#7754, #7774, #7785, #7777, #7779, #7781, #7776, #8193, #8182): covers app::operation (generate/v2,
+//! Gate map (#7754, #7774, #7785, #7777, #7779, #7781, #7775, #7776, #8193, #8182): covers app::operation (generate/v2,
 //! run_job, generate/v2/contour, planner_choice, post_hold, kept_rejudge),
 //! app::posting (posting_review), app::rest (ahead), app::stock_sim,
 //! app::stock_play.
@@ -115,6 +115,7 @@ fn one_job_on_both_planners_gives_the_v1_path_and_the_v2_refusal() {
 #[path = "planner_compare_post_hold.rs"] mod post_hold;
 #[path = "planner_compare_stamp.rs"] mod stamp;
 #[path = "planner_compare_parity.rs"] mod parity;
+#[path = "planner_compare_outside.rs"] mod outside; // #7775: an outside contour under both planners
 #[path = "planner_compare_leads.rs"] mod leads;
 #[path = "planner_compare_entry.rs"] mod entry;
 
