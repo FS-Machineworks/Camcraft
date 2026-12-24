@@ -11,7 +11,10 @@
 use flecs_ecs::prelude::World;
 
 use super::{member, program_mounts};
-use crate::posting::{GateProblemKind as K, GateReport, agie, preview, script_of, serves, setup_change, verification_report, wcs_slot};
+use crate::posting::{
+    GateProblemKind as K, GateReport, agie, per_op, prepare_streams, preview, program, program_info, program_ops, script_of, serves, setup_change, verification_report,
+    wcs_slot,
+};
 
 /// The post of a native job cannot hold several files.
 pub(super) const AGIE_ONE_MOUNT: &str = "An Agie Wire EDM job requires a single mount and setup";
@@ -27,26 +30,35 @@ pub fn verify_report(world: &World) -> GateReport {
 }
 
 fn problems(world: &World) -> Vec<(K, String)> {
-    let per_op = crate::setup_post_options::in_force(world).per_op;
+    let split = crate::setup_post_options::in_force(world).per_op;
     let mut mounts = setup_change::split(world, program_mounts(world, true));
-    if !per_op && mounts.len() > 1 && mounts.iter().any(|m| agie::is_native(&m.post)) {
-        return vec![(K::ProgramPlan, AGIE_ONE_MOUNT.to_owned())];
+    if mounts.iter().any(|m| agie::is_native(&m.post)) {
+        let why = match mounts.len() {
+            _ if split => Some(per_op::NATIVE.to_owned()),
+            // The walk of the program refuses before the rules of the job do,
+            // and `verify` has said that.
+            1 => program_ops(world).ok().and_then(|_| agie::job_rules(world).err()),
+            _ => Some(AGIE_ONE_MOUNT.to_owned()),
+        };
+        return why.map(|w| (K::ProgramPlan, w)).into_iter().collect();
     }
-    if per_op {
+    let mut out = Vec::new();
+    if split {
+        if let Ok(plan) = prepare_streams(world, true) {
+            out.extend(per_op::repeated(plan.units().iter().map(|u| u.name.as_str())).map(|w| (K::ProgramPlan, w)));
+            out.extend(past_the_last_number(world, 1..=plan.units().len()));
+        }
         // One file for each operation: a setup is judged alone, and shares no offset.
         mounts = mounts
             .into_iter()
             .flat_map(|m| m.setups.clone().into_iter().map(move |s| crate::setup_mount::Mount { setups: vec![s], ..m.clone() }))
             .collect();
+    } else if mounts.len() > 1 {
+        out.extend(past_the_last_number(world, mounts.iter().enumerate().map(|(k, m)| program::mount_program_index(Some(&m.post), k + 1))));
     }
     let ops = crate::active_program::active(world);
     let one = mounts.len() == 1;
-    let mut out = Vec::new();
     for m in &mounts {
-        // The native writer has its own checks and no script.
-        if agie::is_native(&m.post) {
-            continue;
-        }
         let (label, cps) = match script_of(&m.post) {
             Ok(script) => script,
             Err(why) => {
@@ -68,4 +80,10 @@ fn problems(world: &World) -> Vec<(K, String)> {
         out.extend(wcs_slot::shared_word_problems_in(world, Some(&m.setups), indexed).into_iter().map(|w| (K::SharedOffsetWord, w)));
     }
     out
+}
+
+/// The first file of a split post whose program number is past the last one.
+fn past_the_last_number(world: &World, indexes: impl IntoIterator<Item = usize>) -> Option<(K, String)> {
+    let info = program_info(world);
+    indexes.into_iter().find_map(|i| program::program_id(&info, i).err()).map(|why| (K::ProgramPlan, why))
 }

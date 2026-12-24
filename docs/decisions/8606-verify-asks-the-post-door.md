@@ -15,17 +15,23 @@ for a program that the document's own post then refused.
   problem.
 - Each check is the function that the post calls. There is no second copy of
   a rule.
-- A post script that cannot be read, and an Agie Wire EDM job of more than one
-  mount, come as `program_plan`.
+- As `program_plan` come: a post script that cannot be read, a by-part pattern
+  folder in one file for each operation, a program number of a split post past
+  O9999, and the rules of an Agie Wire EDM job
+  (one mount, One program, the machine, a millimetre document, the group).
 
 **Dropped.**
+- To run the dry post of the Post dialog (`posting::post_hold`) after the gate:
+  it finds each refusal, but it simulates the stock one more time, and that is
+  the long part of `verify`. It is the way to go when the simulation is kept.
 - To put the checks in `verification_report`: each post reads that gate, also a
   post with a script that the caller names. A shared offset would then stop a
   post that writes one file for each operation, where it is no problem.
 - To make a post and throw the text away: `verify` would simulate the stock
   one more time.
 
-**Not covered.** `verify` has no post argument. A post that a caller names in
+**Not covered.** A refusal of the post script itself while it writes, and the
+controller files and the job name of an Agie job. `verify` has no post argument. A post that a caller names in
 the `post` call is judged by that call only.
 
 **Cost.** `verify` reads each post script one time more.
