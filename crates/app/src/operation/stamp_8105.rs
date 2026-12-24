@@ -15,14 +15,14 @@ use super::{OpParams, SrcRef};
 const SALT: &[u8] = b"finish3d-clip-keeps-arcs-8105";
 
 /// The salt of a 3D Finish with area controls.
-pub(super) fn write_area(params: &OpParams, h: &mut DefaultHasher) {
+pub(in crate::operation) fn write_area(params: &OpParams, h: &mut DefaultHasher) {
     if matches!(params, OpParams::Finish3D { .. }) && !skip_salt() {
         h.write(SALT);
     }
 }
 
 /// The salt of a 3D Finish on picked faces.
-pub(super) fn write_picks(src: &SrcRef, params: &OpParams, h: &mut DefaultHasher) {
+pub(in crate::operation) fn write_picks(src: &SrcRef, params: &OpParams, h: &mut DefaultHasher) {
     if matches!(src, SrcRef::Selection(_)) {
         write_area(params, h);
     }
