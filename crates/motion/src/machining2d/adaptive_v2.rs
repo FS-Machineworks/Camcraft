@@ -212,9 +212,10 @@ fn check_load(p: &PocketParams, walls: &Region, path: &Toolpath) -> Result<(), G
     Ok(())
 }
 
-/// The V2 path of a 2D Adaptive of `walls` (one outline with no island):
-/// for each level a helix, the morphing spiral and the finish lap; between
-/// levels the tool goes to the clearance plane. The top of the stock must
+/// The V2 path of a 2D Adaptive of `walls` (one outline or several, with
+/// no island): for each outline in turn, for each level a helix, the
+/// morphing spiral and the finish lap; between levels and between outlines
+/// the tool goes to the clearance plane. The top of the stock must
 /// not stand above Top of Part: the caller checks it.
 pub fn adaptive_v2(
     p: &PocketParams,
@@ -234,16 +235,13 @@ pub fn adaptive_v2(
     }
     p.validate()?;
     supported(p, corner_relief)?;
-    if walls.loops().iter().filter(|l| l.area() > 0.0).count() != 1 {
-        return Err(refuse(
-            "plans one pocket outline at a time: pick one pocket",
-        ));
-    }
-    if walls.loops().len() != 1 {
-        return Err(refuse("does not plan islands yet"));
-    }
+    let outlines = outlines(walls)?;
     let r = p.tool_diameter * 0.5;
-    let selection = geometry(selection_of_area(walls))?;
+    let selections = outlines
+        .iter()
+        .map(|o| geometry(selection_of_area(o)))
+        .collect::<Result<Vec<_>, _>>()?;
+    let levels_z = cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?;
     let tool = geometry(ToolShape::disc(r, 0.0, false, p.top_z - p.bottom_z + r))?;
     let bounds = geometry(Bounds::new(None, Region::empty(), p.top_z, p.bottom_z))?;
     let material = geometry(MaterialChoice::new(
@@ -257,13 +255,15 @@ pub fn adaptive_v2(
     let plan_at = |step: f64| -> Result<(Toolpath, Vec<String>), GenError> {
         let mut levels: Vec<(Plan, WorkPlane)> = Vec::new();
         let mut notes: Vec<String> = Vec::new();
-        for z in cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)? {
+        // #7800: each outline whole, all its levels, then the next one; the
+        // tool goes to the clearance plane between them as between levels.
+        for (k, (selection, z)) in selections.iter().flat_map(|s| levels_z.iter().map(move |z| (s, *z))).enumerate() {
             crate::cancel::check_inner()?;
             let heights = geometry(Heights::new(p.top_z - z, air, p.clearance_z - z))?;
             let plane = geometry(WorkPlane::setup_xy(z))?;
             let recipe = SpiralRecipe {
                 engine: PlannerEngine::New,
-                selection: &selection,
+                selection,
                 bounds: &bounds,
                 plane,
                 tool,
@@ -288,7 +288,10 @@ pub fn adaptive_v2(
             };
             let (plan, said) = match spiral_recipe(&recipe) {
                 Ok(v) => done(v)?,
-                Err(e) => return Err(refuse(&format!("is refused: at Z{z:.3}, {}", e.text()))),
+                Err(e) => {
+                    let of = outline_of(k / levels_z.len().max(1), selections.len());
+                    return Err(refuse(&format!("is refused: at Z{z:.3}{of}, {}", e.text())));
+                }
             };
             notes.extend(
                 said.into_iter()
@@ -323,6 +326,29 @@ pub fn adaptive_v2(
     }
     path.notes.extend(notes);
     Ok(path)
+}
+
+/// The outlines of `walls`, each as its own area, in the order of the
+/// loops (#7800). Refused when a loop is a hole: the spiral of one outline
+/// cannot reach the stock behind an island from its entry point (the
+/// boundary field refuses such an area), and the next strategy is not
+/// planned yet.
+fn outlines(walls: &Region) -> Result<Vec<Region>, GenError> {
+    if walls.loops().iter().any(|l| l.area() <= 0.0) {
+        return Err(refuse("does not plan islands yet"));
+    }
+    walls
+        .loops()
+        .iter()
+        .map(|l| geometry(Region::new(vec![l.clone()])))
+        .collect::<Result<Vec<_>, _>>()
+        .and_then(|v| if v.is_empty() { Err(GenError::Empty("the pocket has no outline".into())) } else { Ok(v) })
+}
+
+/// The place of a refusal in a job of `of` outlines: empty for one outline,
+/// so that its text does not change.
+fn outline_of(k: usize, of: usize) -> String {
+    if of > 1 { format!(", in outline {} of {of}", k + 1) } else { String::new() }
 }
 
 /// The plan of the first step that `judge` accepts, and that step. Above

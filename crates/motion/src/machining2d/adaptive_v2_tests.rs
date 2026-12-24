@@ -44,11 +44,7 @@ fn the_spiral_step_holds_the_contact_angle_of_the_load_on_the_first_turn() {
 }
 
 #[test]
-fn the_trochoidal_method_and_walls_that_the_spiral_does_not_plan_are_refused_by_name() {
-    let circle = |x: f64, r: f64| {
-        let pts = (0..128).map(|i| f64::from(i) * std::f64::consts::TAU / 128.0).map(|a| Point2::new(x + r * a.cos(), r * a.sin())).collect();
-        Ring::new(pts).expect("loop")
-    };
+fn the_trochoidal_method_and_islands_are_refused_by_name() {
     let refusal = |method: AdaptiveMethod, loops: Vec<Ring>| {
         let walls = Region::new(loops).expect("region");
         match adaptive_v2(&params(), method, &walls, &CornerRelief::default()) {
@@ -58,8 +54,6 @@ fn the_trochoidal_method_and_walls_that_the_spiral_does_not_plan_are_refused_by_
     };
     let troch = refusal(AdaptiveMethod::Trochoidal, vec![circle(0.0, 15.0)]);
     assert!(troch.contains("V2 adaptive does not plan the Trochoidal method yet"), "{troch}");
-    let two = refusal(AdaptiveMethod::Spiral, vec![circle(-20.0, 15.0), circle(20.0, 15.0)]);
-    assert!(two.contains("plans one pocket outline at a time"), "{two}");
     let island = refusal(AdaptiveMethod::Spiral, vec![circle(0.0, 15.0), circle(0.0, 4.0)]);
     assert!(island.contains("does not plan islands yet"), "{island}");
 }
@@ -99,4 +93,38 @@ fn an_overload_is_refused_with_its_load_and_place() {
     let e = check_load(&params(), &walls, &path).expect_err("a full-width slot").to_string();
     assert!(e.contains("V2 adaptive is refused: the moves load the tool to") && e.contains("above the optimal load 30.0 %"), "{e}");
     assert!(e.contains(" Z-2.000,"), "the place: {e}");
+}
+
+fn circle(x: f64, r: f64) -> Ring {
+    let pts = (0..128).map(|i| f64::from(i) * std::f64::consts::TAU / 128.0).map(|a| Point2::new(x + r * a.cos(), r * a.sin())).collect();
+    Ring::new(pts).expect("loop")
+}
+
+/// #7800: two outlines are planned one after the other, each whole, and
+/// the tool crosses between them only at the clearance plane.
+#[test]
+fn two_outlines_are_planned_one_after_the_other() {
+    let walls = Region::new(vec![circle(-12.0, 8.0), circle(12.0, 8.0)]).expect("region");
+    let path = adaptive_v2(&params(), AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("planned");
+    let one = |x: f64| {
+        let walls = Region::new(vec![circle(x, 8.0)]).expect("region");
+        adaptive_v2(&params(), AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("one outline")
+    };
+    let (left, right) = (one(-12.0), one(12.0));
+    let feeds = |t: &Toolpath| t.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Feed).count();
+    assert_eq!(feeds(&path), feeds(&left) + feeds(&right), "each outline whole");
+    let first_right = path.moves.iter().position(|m| m.to.x > 0.0 && m.kind == crate::cl::MoveKind::Feed).expect("the right outline");
+    assert!(path.moves[..first_right].iter().filter(|m| m.kind == crate::cl::MoveKind::Feed).all(|m| m.to.x < 0.0), "the left outline first, whole");
+    for m in &path.moves {
+        if (m.from.x < 0.0) != (m.to.x < 0.0) {
+            assert!(m.kind == crate::cl::MoveKind::Rapid && m.from.z >= 10.0 - 1e-9 && m.to.z >= 10.0 - 1e-9, "a crossing below the clearance plane: {m:?}");
+        }
+    }
+    // An outline that the recipe refuses names its place in the job.
+    let walls = Region::new(vec![circle(-12.0, 8.0), circle(12.0, 2.0)]).expect("region");
+    let e = adaptive_v2(&params(), AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect_err("too small for the tool").to_string();
+    assert!(e.contains("in outline 2 of 2"), "{e}");
+    let walls = Region::new(vec![circle(20.0, 2.0)]).expect("region");
+    let e = adaptive_v2(&params(), AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect_err("too small").to_string();
+    assert!(!e.contains("in outline"), "one outline keeps its text: {e}");
 }
