@@ -31,7 +31,7 @@ fn cube(x: f64, y: f64) -> f64 {
 }
 
 /// The 6.35 mm offset-rings rest op after the 12.7 mm offset-rings rough.
-fn cube_rest_posts(entry3: Entry3D) {
+fn cube_rest_posts(entry3: Entry3D, stepdown: f64) {
     let levels: Vec<f64> = (0..=120).map(|k| k as f64 * 0.25).collect();
     let world = new_world();
     let mut h = History::default();
@@ -53,7 +53,7 @@ fn cube_rest_posts(entry3: Entry3D) {
     };
     let rings = PocketStrategy::OffsetRings;
     let rough = on_cube(pocket(0.3, 4.5, 0.3, 12.0, rings, 12.7, false), Entry3D::Helix);
-    let rest = on_cube(pocket(0.2, 1.5, 0.15, 12.0, rings, 6.35, true), entry3);
+    let rest = on_cube(pocket(0.2, stepdown, 0.15, 12.0, rings, 6.35, true), entry3);
     for (name, tool, params) in [("A rough", "EM 12.7", rough), ("B rest", "EM 6.35", rest)] {
         let cmd = CreateOperation::new(&world, name, tool, SrcRef::Entity("CUBE".into()), params);
         h.execute(&world, cmd.expect("create"));
@@ -62,16 +62,16 @@ fn cube_rest_posts(entry3: Entry3D) {
         let tp = model::toolpath_of(&world, &e).expect("toolpath");
         assert!(tp.path.moves.len() > 1000, "{name}: cuts ({} moves)", tp.path.moves.len());
         let held: Vec<_> = tp.warnings.iter().filter(|w| w.blocks_post()).map(|w| (w, with_moves(&tp.path, w))).collect();
-        assert!(held.is_empty(), "{name}, rest entry {entry3:?}: the post is held for {held:#?}");
+        assert!(held.is_empty(), "{name}, rest entry {entry3:?}, stepdown {stepdown}: the post is held for {held:#?}");
     }
 }
 
 #[test]
-fn a_helix_entry_rest_leg_never_crosses_its_coarse_leg() {
-    cube_rest_posts(Entry3D::Helix);
+fn a_helix_restart_of_the_rest_leg_at_1_5_mm_does_not_cross_the_coarse_leg() {
+    cube_rest_posts(Entry3D::Helix, 1.5);
 }
 
 #[test]
-fn a_ramp_entry_rest_leg_never_crosses_its_coarse_leg() {
-    cube_rest_posts(Entry3D::Ramp);
+fn a_ramp_restart_of_the_rest_leg_at_1_5_mm_does_not_cross_the_coarse_leg() {
+    cube_rest_posts(Entry3D::Ramp, 1.5);
 }
