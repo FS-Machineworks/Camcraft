@@ -3,6 +3,7 @@
 
 use flecs_ecs::prelude::World;
 
+use super::bodies::{self, Part};
 use super::{Location, OpParams, Operation, Point2, Point3, transform_point, vertical};
 use crate::drilling::{CrossHole, Hole};
 use crate::{model, operation, setup, setup_align};
@@ -143,7 +144,7 @@ pub(super) fn stated(params: &OpParams) -> bool {
 /// followed each turn, or the user checked them. An older version drops the
 /// key at its next save, so a turn in that version is found again.
 pub(crate) fn follows(world: &World, op: &Operation, notes: &[String]) -> bool {
-    (in_turned_setup(world, op) || on_moved_part(world, op).is_some())
+    (in_turned_setup(world, op) || !on_moved_part(world, op).is_empty())
         && !notes.iter().any(|s| s == CHECK || s == REPICK)
 }
 
@@ -151,18 +152,29 @@ fn in_turned_setup(world: &World, op: &Operation) -> bool {
     setup_align::alignment(world, op.setup.as_deref()).is_some() && super::stores_places(&op.params)
 }
 
-/// The part of an operation with holes, when the part does not lie as it was
-/// imported (#8605): an older version moved it and left the holes behind.
-fn on_moved_part(world: &World, op: &Operation) -> Option<String> {
-    let name = super::part_of(world, op, op.setup.as_deref()).filter(|_| stated(&op.params))?;
-    let e = model::find_by_name(world, &name).filter(|e| model::is_model(world, e))?;
-    (model::transform_of(world, &e)? != Location::default()).then_some(name)
+/// The bodies that can be the part of an operation with holes, when one of
+/// them does not lie as it was imported (#8605): an older version moved it and
+/// left the holes behind.
+fn on_moved_part(world: &World, op: &Operation) -> Vec<String> {
+    if !stated(&op.params) {
+        return Vec::new();
+    }
+    let names = match bodies::part_of(world, op, op.setup.as_deref()) {
+        Part::One(n) => vec![n],
+        Part::Unknown(list) => list,
+    };
+    let moved = |n: &String| {
+        let e = model::find_by_name(world, n).filter(|e| model::is_model(world, e));
+        e.and_then(|e| model::transform_of(world, &e)).is_some_and(|at| at != Location::default())
+    };
+    if names.iter().any(moved) { names } else { Vec::new() }
 }
 
 /// Whether each hole of the operation is on a hole of that part. A file says
 /// nothing of a move that an older version made, and this shows it.
 fn on_its_holes(world: &World, op: &Operation) -> bool {
-    on_moved_part(world, op).is_none_or(|part| {
+    let parts = on_moved_part(world, op);
+    parts.is_empty() || parts.into_iter().any(|part| {
         let of_part = Operation { src: crate::operation::SrcRef::Entity(part), ..op.clone() };
         Recognised::of(world, &of_part).matches(&op.params)
     })

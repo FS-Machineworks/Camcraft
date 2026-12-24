@@ -1,7 +1,7 @@
 //! #8605: a part that is a fixture while it turns keeps its holes and asks
 //! for the direction of its pattern folder. The post had a hole beside the
 //! part, with no message.
-//! Provenance: the probe of uma-tmike (#8431), over the parent suite.
+//! Provenance: the probe of a review of #8431, over the parent suite.
 use super::turn::{drill_holes, upright_drill};
 use super::turn_carried::on_the_part;
 use super::turn_pattern::{assert_held, notes, row};
@@ -219,4 +219,99 @@ fn an_older_file_with_holes_on_a_turned_part_asks_nothing() {
     let old = new_world();
     open(&old, &file.to_string()).unwrap();
     assert!(notes(&old, "Cut").is_empty(), "{:?}", notes(&old, "Cut"));
+}
+
+fn turn_part(world: &World, h: &mut History) {
+    h.execute(world, TagFixture::new(world, "part", Some("Setup1")).expect("tag"));
+    h.execute(world, TurnFixture::new(world, "part", 2, -90.0).expect("turn"));
+}
+
+/// The part keeps its tag through the paste. The copy knows its part, so the
+/// Drill on the stock is held, and the untag after it does not free it.
+#[test]
+fn a_drill_on_the_stock_that_is_pasted_while_its_part_is_a_fixture_is_held() {
+    use camcraft_app::commands::turn_places::Places;
+    use camcraft_app::commands::{DeleteOperation, PasteOperation};
+    let rows = [(false, false, false), (true, false, false), (false, true, false), (true, true, false), (false, false, true)];
+    for (from_part, tagged_first, second_body) in rows {
+        let (world, mut h) = on_the_stock(from_part);
+        if tagged_first {
+            h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag before the copy"));
+        }
+        let mut op = model::operation_of(&world, &model::find_by_name(&world, "Cut").unwrap()).unwrap();
+        let places = Places::copy(&world, &op);
+        h.execute(&world, DeleteOperation::new(&world, "Cut").expect("cut"));
+        if !tagged_first {
+            h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag after the copy"));
+        }
+        h.execute(&world, TurnFixture::new(&world, "part", 2, -90.0).expect("turn"));
+        if second_body {
+            // The only body without a tag now, and not the part of the copy.
+            let block = camcraft_app::geometry::cube(Point3::new(300.0, 0.0, 0.0), Point3::new(310.0, 10.0, 10.0));
+            h.execute(&world, ImportModel::from_mesh("block", block));
+        }
+        let mut said = Vec::new();
+        places.place(&world, "Cut", &mut op, &mut said).expect("the places follow, or are held");
+        h.execute(&world, PasteOperation::new(&world, "Cut", op, said).expect("paste"));
+        let (holes, asked) = (drill_holes(&world), notes(&world, "Cut"));
+        if from_part {
+            assert!(holes[0].xy.x.abs() < 1e-6 && (holes[0].xy.y - 20.0).abs() < 1e-6, "on the hole of the turned part: {holes:?}");
+        } else {
+            assert_eq!(asked, [REPICK], "a block does not show which hole it was");
+        }
+        assert!(h.undo(&world) && model::find_by_name(&world, "Cut").is_none());
+        assert!(h.redo(&world));
+        assert_eq!((drill_holes(&world), notes(&world, "Cut")), (holes, asked), "undo and redo");
+        h.execute(&world, UntagFixture::new(&world, "part").expect("untag"));
+        assert_eq!(posts(&world, &mut h).is_err(), !from_part, "from_part={from_part} tagged_first={tagged_first} second_body={second_body}");
+    }
+}
+
+/// An older file whose turned part still has its tag, and an untag after it.
+#[test]
+fn an_older_file_with_a_turned_part_that_is_still_a_fixture_asks() {
+    use camcraft_app::project::{open, save_text};
+    let row_of = |file: &serde_json::Value, name: &str| file["entities"].as_array().unwrap().iter().position(|e| e["name"] == name).expect("the entity");
+    for away in [0.0, 200.0] {
+        let (world, mut h) = on_the_stock(false);
+        let before: serde_json::Value = serde_json::from_str(&save_text(&world).unwrap()).unwrap();
+        turn_part(&world, &mut h);
+        let at = Location { pos: Point3::new(away, 0.0, 0.0), ..model::transform_of(&world, &model::find_by_name(&world, "part").unwrap()).unwrap() };
+        h.execute(&world, MoveFixture::new(&world, "part", at).expect("move"));
+        let after: serde_json::Value = serde_json::from_str(&save_text(&world).unwrap()).unwrap();
+        let mut file = before.clone();
+        file["entities"][row_of(&before, "part")] = after["entities"][row_of(&after, "part")].clone();
+        let old = new_world();
+        open(&old, &file.to_string()).unwrap();
+        assert!(notes(&old, "Cut").contains(&CHECK.to_owned()), "away={away}: {:?}", notes(&old, "Cut"));
+        let mut h = History::default();
+        h.execute(&old, UntagFixture::new(&old, "part").expect("untag"));
+        assert!(posts(&old, &mut h).is_err(), "away={away}: held");
+    }
+}
+
+/// A tagged part that has left its stock: nothing shows that it is the part.
+/// Each move then asks for a check of a slot on the stock, and so does a paste.
+#[test]
+fn a_fixture_that_can_be_the_part_asks_for_a_check_of_the_places_on_the_stock() {
+    use camcraft_app::commands::turn_places::{LOOSE, Places};
+    let (mut p, tool) = (retype_params(&contour_params(), OpType::Slot as usize), "EM-0400-2FL");
+    let OpParams::Slot { width, .. } = &mut p else { panic!("expected Slot") };
+    *width = 6.0;
+    let (world, mut h) = document(Case::Baked, tool);
+    h.execute(&world, CreateOperation::new(&world, "Cut", tool, SrcRef::Stock, p).expect("create"));
+    h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag"));
+    let to = |x: f64| Location { pos: Point3::new(x, 0.0, 0.0), ..Default::default() };
+    let slot = |world: &World| model::operation_of(world, &model::find_by_name(world, "Cut").unwrap()).unwrap();
+    let first = slot(&world);
+    h.execute(&world, MoveFixture::new(&world, "part", to(500.0)).expect("out of the stock"));
+    assert!(slot(&world) != first && notes(&world, "Cut").is_empty(), "the slot goes with its part");
+    let (mut copy, places) = (slot(&world), Places::copy(&world, &slot(&world)));
+    h.execute(&world, MoveFixture::new(&world, "part", to(520.0)).expect("again"));
+    assert_eq!(notes(&world, "Cut"), [LOOSE]);
+    let mut said = Vec::new();
+    places.place(&world, "Cut2", &mut copy, &mut said).expect("a check");
+    assert_eq!(said, [LOOSE]);
+    assert!(posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)), "held until the user checks it");
+    assert!(MarkOperationReviewed::new(&world, "Cut").is_ok(), "the user can confirm");
 }

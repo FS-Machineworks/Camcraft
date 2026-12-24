@@ -14,7 +14,9 @@ use crate::sketch_model::source_profiles;
 use crate::{model, setup, sketch};
 
 mod bodies;
+pub use bodies::LOOSE;
 pub(crate) use bodies::BodyMoves;
+use bodies::Part;
 mod holes;
 pub use holes::{CHECK, REPICK};
 mod pattern;
@@ -34,6 +36,10 @@ mod tests;
 pub struct Places {
     /// `None`: a DXF profile with no face to lie on.
     pose: Option<Location>,
+    /// The part of these places, and where the bodies lie that can be it. A
+    /// tag, a turn or a move before the paste changes what the stock shows.
+    part: Part,
+    loose: Vec<(String, Location)>,
     holes: holes::Recognised,
 }
 
@@ -65,10 +71,10 @@ impl Frame {
 }
 
 /// Where the source of the operation lies in its [`Frame`].
-fn pose(world: &World, op: &Operation, setup: Option<&str>) -> Option<Location> {
+fn pose(world: &World, op: &Operation, setup: Option<&str>, part: &Part) -> Option<Location> {
     match Frame::of(world, op) {
-        Frame::Document => Some(part_pose(world, op, setup, Location::default())),
-        Frame::Setup => Some(part_pose(world, op, setup, alignment(world, setup).unwrap_or_default())),
+        Frame::Document => Some(part_pose(world, part, Location::default())),
+        Frame::Setup => Some(part_pose(world, part, alignment(world, setup).unwrap_or_default())),
         Frame::Stock => {
             let profiles = source_profiles(world, &op.src);
             sketch::find(world, profiles.first()?).and_then(|(e, _)| sketch::world_pose(world, &e))
@@ -76,40 +82,30 @@ fn pose(world: &World, op: &Operation, setup: Option<&str>) -> Option<Location> 
     }
 }
 
-fn part_pose(world: &World, op: &Operation, setup: Option<&str>, a: Location) -> Location {
-    let at = part_of(world, op, setup).and_then(|n| model::find_by_name(world, &n)).and_then(|e| model::transform_of(world, &e));
-    at.map_or(a, |p| compose(a, p))
-}
-
-/// The body that the places of the operation belong to: its one source, or
-/// the part in its stock.
-fn part_of(world: &World, op: &Operation, setup: Option<&str>) -> Option<String> {
-    match &op.src {
-        SrcRef::Entity(n) => Some(n.clone()),
-        SrcRef::Selection(items) => {
-            let first = items.first()?;
-            items.iter().all(|i| i.entity == first.entity).then(|| first.entity.clone())
-        }
-        SrcRef::Stock => {
-            let stock = model::find_by_name(world, &setup::stock_entity_name(world, setup)).and_then(|e| model::stock_def_of(world, &e));
-            if let Some(crate::stock::StockShape::FromModel { source }) = stock {
-                return Some(source);
-            }
-            let mut parts = model::model_entities(world).into_iter().filter(|(_, e)| !model::is_fixture(world, e));
-            parts.next().filter(|_| parts.next().is_none()).map(|(n, _)| n)
-        }
-    }
+fn part_pose(world: &World, part: &Part, a: Location) -> Location {
+    let Part::One(name) = part else { return a };
+    model::find_by_name(world, name).and_then(|e| model::transform_of(world, &e)).map_or(a, |p| compose(a, p))
 }
 
 impl Places {
     #[must_use]
     pub fn copy(world: &World, op: &Operation) -> Self {
-        Self { pose: pose(world, op, op.setup.as_deref()), holes: holes::Recognised::of(world, op) }
+        let setup = op.setup.as_deref();
+        let part = bodies::part_of(world, op, setup);
+        let loose = bodies::loose(world, &part);
+        Self { pose: pose(world, op, setup, &part), part, loose, holes: holes::Recognised::of(world, op) }
     }
 
     /// Re-express a copy before validating it in the target setup.
     pub fn place(&self, world: &World, name: &str, op: &mut Operation, notes: &mut Vec<String>) -> Result<(), CommandError> {
-        let target = pose(world, op, op.setup.as_deref());
+        let part = bodies::part_now(world, op, &self.part);
+        // The part of the copy is gone, or a body that can be it has moved.
+        let unknown = matches!((&self.part, &part), (Part::One(_), Part::Unknown(_))) || bodies::loose(world, &self.part) != self.loose;
+        if unknown && stores_places(&op.params) {
+            bodies::ask(notes);
+            return Ok(());
+        }
+        let target = pose(world, op, op.setup.as_deref(), &part);
         if self.pose != target {
             let ride = target.zip(self.pose).map(|(to, from)| compose(to, inverse(from))).ok_or(NO_FACE);
             if let Some(delta) = ridden(op, Some(ride)).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))? {
@@ -182,7 +178,7 @@ impl Changes {
         }
         let delta = compose(new, inverse(old));
         let fixture = model::find_by_name(world, name).is_some_and(|e| model::is_fixture(world, &e));
-        let owned = if fixture { bodies::stock_of(world, name) } else { Vec::new() };
+        let (owned, loose) = if fixture { bodies::stocks_of(world, name) } else { Default::default() };
         let stock_moves = |n: &str| ride(n).is_some() || owned.iter().any(|s| s == n);
         let follows = |op: &Operation| match &op.src {
             SrcRef::Entity(n) => n == name || stock_moves(n),
@@ -205,6 +201,10 @@ impl Changes {
             let a = if frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
             Ok(follows(op).then(|| compose(a, compose(delta, inverse(a)))))
         }, true)
+        .map(|mut changes| {
+            changes.0.extend(bodies::asked(world, &loose));
+            changes
+        })
     }
 
     fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, single_move: bool) -> Result<Self, CommandError> {

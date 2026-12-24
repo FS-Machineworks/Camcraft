@@ -13,28 +13,22 @@ own.
 **Why.** A part could be tagged, turned and untagged. The Drill kept its old
 hole places, and the post had a copy beside the part, with no message.
 
-**An operation on the stock** follows also, from the review. Its
-places belong to the part in the stock, so the fixture command does what
-`MoveModel` does: a stock made from the body, and in a document with no other
-part each stock that the body stands in. The holes go along where the stock
-shows them, and else the user picks them again. A vise or a clamp touches the
-stock from outside, so it is the part of none. A vise that is drawn into the
-stock counts as the part: one question too many is better than a hole beside
-the part.
+**One lookup of the part in a stock** (`turn_places/bodies.rs`, `Part`). The
+move of a body, the paste and the load of an older file ask the same function.
+There were two before: the one of the moves saw a tagged part, and the one of
+the paste and of the load did not. So a Drill on the stock that was pasted, or
+loaded, while its part had the tag was beside the part after the untag.
 
-**Also here, from the review of #8431.** A stored review of a pattern folder
-whose rotation is not a unit rotation (a damaged file) counts as no review, and
-the folder asks again. All zeros read as "no turn" against each state.
-
-**Dropped.**
-- To refuse the tag on a body that an operation cuts: a soft jaw is cut in one
-  setup and holds the part in the next.
-- To store the pose at the tag and to compare at the untag: a tagged body can
-  still be generated and posted, so the answer comes too late.
-- To store the pose with each operation and to hold the post when it differs:
-  it covers each later command also, but it gives a hold where the holes can
-  go along, it needs a new key and a rule for older files, and the places that
-  are written are the same in all commands of today.
+- The part of a stock is the model that it is made from; else the only part of
+  the document, as `MoveModel` reads it; else the only tagged body that stands
+  in the stock.
+- A copy on the clipboard remembers its part. A tag, a turn or a move before the
+  paste cannot hide it.
+- When no body shows that it is the part (the tagged part has left its stock, or
+  two tagged bodies stand in it), nothing is carried. Each operation with stored
+  places on that stock asks for a check (`LOOSE`) when such a body moves. A vise
+  or a plate that CamCraft made is never such a body, and nothing asks while the
+  document has a part without a tag.
 
 **Which fixture marks the folders**, from the review: each
 tagged body, but not a vise or a plate that CamCraft made and that no operation
@@ -49,6 +43,20 @@ part does not lie as imported, and asks once when one of them is on no hole of
 the part. Its pattern folder asks for the direction too. A save of this version
 states that the holes follow, so a hole that the user typed beside the part's
 holes is asked about one time, in an older file only.
+
+**Also here, from the review of #8431.** A stored review of a pattern folder
+whose rotation is not a unit rotation (a damaged file) counts as no review, and
+the folder asks again. All zeros read as "no turn" against each state.
+
+**Dropped.**
+- To refuse the tag on a body that an operation cuts: a soft jaw is cut in one
+  setup and holds the part in the next.
+- To store the pose at the tag and to compare at the untag: a tagged body can
+  still be generated and posted, so the answer comes too late.
+- To store the pose with each operation and to hold the post when it differs:
+  it covers each later command also, but it gives a hold where the holes can
+  go along, it needs a new key and a rule for older files, and the places that
+  are written are the same in all commands of today.
 
 **Not covered.** In such an older file, other places (a start point, a seed
 point): nothing in the part shows if they are right. A vise or a plate that
