@@ -30,7 +30,7 @@ pub(super) fn applies_bore_8537(params: &OpParams) -> bool {
 }
 
 /// Write the #8267 and #8537 salts into `h` where [`applies`] / [`applies_bore_8537`] hold.
-pub(super) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
+pub(in crate::operation) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if applies(params) && !skip_salt() {
         h.write(b"contour-arc-transition-pre-clear-8267");
     }
