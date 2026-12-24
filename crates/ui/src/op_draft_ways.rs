@@ -74,6 +74,15 @@ impl State {
         }
     }
 
+    /// The edits of the page of `name` go in before something is read from it;
+    /// the words of a refusal stop the reader.
+    pub(crate) fn flush_page_of(&mut self, name: &str, what: &str) -> Result<(), String> {
+        if self.op_ui.name == name && !self.flush_open_page(what) {
+            return Err(self.status.to_string());
+        }
+        Ok(())
+    }
+
     /// Why the document refuses the edits of the open page, in the numbers of
     /// the page where its own sentence has others.
     pub(super) fn refusal_words(&self, name: &str, why: &camcraft_app::commands::CommandError) -> String {
