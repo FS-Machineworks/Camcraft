@@ -43,6 +43,9 @@ pub const BAD_BLEND_INPUT: &str = "the blend needs a finite radius of at least t
 
 /// How far (mm) the start or the end of a lap may stand from the blended loop.
 const SNAP: f64 = 1e-4;
+/// How near (mm) to the sharp lap a point of a blend is on it: the lattice
+/// of the geometry, ten times.
+const ON_SHARP: f64 = 10.0 * KERNEL_TOL;
 /// How far (mm) a point of a cut-off piece may stand from the lap, or from
 /// the blended loop, and be on it: the lattice of the geometry.
 const ON_LAP: f64 = KERNEL_TOL;
@@ -68,8 +71,10 @@ fn geo<E>(_: E) -> FinishRefusal {
 /// The blend stage: pure in its inputs. `lap` is the cutter-centre area at
 /// leave 0 that the finish laps ran on, `fin` the finish, `swept` and
 /// `cuts` the clearing as the finish read it, `rho` the blend radius and
-/// `tol` the plan tolerance.
-pub fn blend(lap: &KernelRegion, fin: Finish, (swept, cuts): (&Region, &[Vec<Point2>]), rho: f64, tol: f64) -> Result<Verdict<(Finish, BlendReading)>, FinishRefusal> {
+/// `tol` the plan tolerance. With the blended finish and the readings come
+/// the joints of each lap: the indices of its points where a blend leaves
+/// the sharp lap and comes back to it.
+pub fn blend(lap: &KernelRegion, fin: Finish, (swept, cuts): (&Region, &[Vec<Point2>]), rho: f64, tol: f64) -> Result<Verdict<(Finish, BlendReading, Vec<Vec<usize>>)>, FinishRefusal> {
     let p = lap.planar().ok_or_else(|| refused(Stage::Finish, FINISH_NOT_PLANAR, None))?;
     let (area, r) = (p.center(), lap.tool().radius());
     if !(finite(&[rho, tol]) && tol > 0.0 && rho >= tol && rho <= r + KERNEL_TOL) {
@@ -92,9 +97,9 @@ pub fn blend(lap: &KernelRegion, fin: Finish, (swept, cuts): (&Region, &[Vec<Poi
     let material = Region::sweep(&paths, r).and_then(|u| u.union(&swept.offset(r)?)).map_err(geo)?;
     let cleared = material.offset(-r).and_then(|c| c.offset(slack)).map_err(geo)?;
     let mut used = vec![false; open.loops().len()];
-    let mut laps = Vec::with_capacity(fin.laps.len());
+    let (mut laps, mut joints) = (Vec::with_capacity(fin.laps.len()), Vec::with_capacity(fin.laps.len()));
     for l in fin.laps {
-        let pts = splice(&walk_on(open.loops(), &mut used, &l)?, l.lap(), &pieces, slack)?;
+        let (pts, at) = splice(&walk_on(open.loops(), &mut used, &l)?, l.lap(), &pieces, slack)?;
         if !inside(&room, &pts)? {
             return Err(refused(Stage::Finish, BLEND_CUTS_WALL, pts.iter().copied().find(|q| !room.contains(*q))));
         }
@@ -102,8 +107,9 @@ pub fn blend(lap: &KernelRegion, fin: Finish, (swept, cuts): (&Region, &[Vec<Poi
             return Err(refused(Stage::Finish, BLEND_UNCLEARED, pts.iter().copied().find(|q| !cleared.contains(*q))));
         }
         laps.push(FinishLap { lap: pts, ..l });
+        joints.push(at);
     }
-    Ok(Verdict::done((Finish { laps, reading: fin.reading }, reading)))
+    Ok(Verdict::done((Finish { laps, reading: fin.reading }, reading, joints)))
 }
 
 /// The wall loops of the area, and the area that the opening reads: the
@@ -234,7 +240,9 @@ fn walk_on(open: &[Loop], used: &mut [bool], l: &FinishLap) -> Result<Vec<Point2
 /// point is within `near` of the sharp lap (the opening is the area there,
 /// its rounds flattened afresh), and there the blended lap is the sharp lap
 /// itself, vertex for vertex: off the turns it is never nearer to the wall.
-fn splice(walk: &[Point2], sharp: &[Point2], pieces: &[Loop], near: f64) -> Result<Vec<Point2>, FinishRefusal> {
+/// With the lap come its joints, where a blend leaves the sharp lap or comes
+/// back to it.
+fn splice(walk: &[Point2], sharp: &[Point2], pieces: &[Loop], near: f64) -> Result<(Vec<Point2>, Vec<usize>), FinishRefusal> {
     let foot = |q: Point2, a: Point2, b: Point2| {
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let l2 = dx * dx + dy * dy;
@@ -242,31 +250,45 @@ fn splice(walk: &[Point2], sharp: &[Point2], pieces: &[Loop], near: f64) -> Resu
         Point2::new(a.x + t * dx, a.y + t * dy)
     };
     let (Some(&first), Some(&last)) = (sharp.first(), sharp.last()) else { return Err(refused(Stage::Finish, BLEND_AT_SEAM, None)) };
-    let mut out = Vec::with_capacity(sharp.len() + walk.len());
-    out.push(first);
+    // Each point with whether it is a joint.
+    let mut out: Vec<(Point2, bool)> = Vec::with_capacity(sharp.len() + walk.len());
+    out.push((first, false));
     // The segment of the sharp lap and the point on it where the walk last was.
     let (mut k, mut at, mut on_blend) = (0, first, false);
     for &q in walk {
-        if to_loops(q, pieces) <= SNAP {
+        // A point of a turn that lies on the sharp lap (where its blend
+        // meets the lap, within the lattice) is a point of the sharp lap: a
+        // fit across it would take the lap there as an arc of a huge radius
+        // that bows past the sharp lap.
+        let off_sharp = || (k..sharp.len().saturating_sub(1)).all(|j| seg_dist(q, sharp[j], sharp[j + 1]) > ON_SHARP);
+        if to_loops(q, pieces) <= SNAP && off_sharp() {
             if !on_blend {
-                out.push(at);
+                out.push((at, true));
             }
-            out.push(q);
+            out.push((q, false));
             on_blend = true;
             continue;
         }
         let j = (k..sharp.len().saturating_sub(1)).find(|&j| seg_dist(q, sharp[j], sharp[j + 1]) <= near).ok_or_else(|| refused(Stage::Finish, FINISH_GEOMETRY, Some(q)))?;
         let f = foot(q, sharp[j], sharp[j + 1]);
         if on_blend {
-            out.push(f);
+            out.push((f, true));
         } else {
-            out.extend_from_slice(&sharp[k + 1..=j]);
+            out.extend(sharp[k + 1..=j].iter().map(|v| (*v, false)));
         }
         (k, at, on_blend) = (j, f, false);
     }
-    out.push(last);
-    out.dedup_by(|a, b| (a.x - b.x).hypot(a.y - b.y) <= KERNEL_TOL);
-    Ok(out)
+    out.push((last, false));
+    let (mut pts, mut joints): (Vec<Point2>, Vec<usize>) = (Vec::with_capacity(out.len()), Vec::new());
+    for (q, joint) in out {
+        if !pts.last().is_some_and(|p: &Point2| (p.x - q.x).hypot(p.y - q.y) <= KERNEL_TOL) {
+            pts.push(q);
+        }
+        if joint && joints.last() != Some(&(pts.len() - 1)) {
+            joints.push(pts.len() - 1);
+        }
+    }
+    Ok((pts, joints))
 }
 
 #[cfg(test)]

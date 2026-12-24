@@ -12,6 +12,7 @@
 //! (`docs/decisions/4895-a9-contour-recipe.md`). The level ladder stays
 //! outside the kernel: one call is one level.
 
+mod blend_fit;
 mod carry;
 mod entry;
 mod loop_gap;
@@ -21,6 +22,7 @@ pub use carry::ContourRefusal;
 pub use entry::{ContourEntry, RECIPE_CONTOUR_ENTRY_OFF_LEAD, RECIPE_CONTOUR_ENTRY_UNCLEARED};
 pub use part_gap::part_gap_text;
 
+use blend_fit::blended_fit;
 use carry::Carry;
 
 use crate::boundary::CornerPlace;
@@ -173,17 +175,25 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
     let c_in = rc.cleared;
     let fin = c.take(Stage::Finish, finish(&laps, c_in.swept, c_in.cuts, c_in.places, &input)?)?;
     // #8184: the blends after the finish: the leads and the seams stay.
+    let sharp = fin.laps.clone();
     let (fin, blended) = match rc.blend {
         Some(rho) => {
-            let (f, b) = c.take(Stage::Finish, blend(&laps, fin, (c_in.swept, c_in.cuts), rho, rc.tol)?)?;
+            let (f, b, j) = c.take(Stage::Finish, blend(&laps, fin, (c_in.swept, c_in.cuts), rho, rc.tol)?)?;
             // The corner rest goes to the user in the words of the old planner (`fillet_tally`).
             if b.turns > 0 {
                 let n = b.turns;
                 c.say(format!("turn blends: {n} of {n} walked corner(s) rounded - up to {:.4} mm of corner rest left against the sharp path, for the stock sim to measure", b.rest))?;
             }
-            (f, Some(b))
+            (f, Some((b, j)))
         }
         None => (fin, None),
+    };
+    // #8184: a blended lap is fitted no nearer the part walls than its sharp
+    // lap (`blend_fit`): the one fit, else piece by piece between its joints.
+    let joints = |k: usize| blended.as_ref().and_then(|(_, j)| j.get(k)).map_or(&[][..], Vec::as_slice);
+    let walls = blend_fit::wall_edges(rc.selection);
+    let lap_fit = |c: &mut Carry, run: &[(Point2, f64)], sharp: &[(Point2, f64)], at: &[usize], k: usize| {
+        if at.is_empty() || walls.is_empty() { fit_run(c, run, "the lap", k, fit_lap) } else { blended_fit(c, (run, sharp), at, &walls, k) }
     };
     let entry = match rc.entry {
         Some(e) => entry::plan(&mut c, rc, &fin.laps, e)?,
@@ -195,14 +205,16 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
         if line {
             let pts = lap.lap();
             let mid = pts.get(1..pts.len().saturating_sub(1)).unwrap_or_default();
-            let lap_parts = fit_run(&mut c, &flat(mid), "the lap", k, fit_lap)?;
+            let at: Vec<usize> = joints(k).iter().filter_map(|j| j.checked_sub(1)).collect();
+            let s = sharp.get(k).map_or(&[][..], |l| l.lap());
+            let lap_parts = lap_fit(&mut c, &flat(mid), &flat(s.get(1..s.len().saturating_sub(1)).unwrap_or_default()), &at, k)?;
             arcs.push(ContourArcs { lead_in: Vec::new(), lap: lap_parts, lead_out: Vec::new() });
             continue;
         }
         let lead_in = fit_run(&mut c, &flat(lap.lead_in()), "the lead in", k, fit_round)?;
-        let lap_parts = fit_run(&mut c, &flat(lap.lap()), "the lap", k, fit_lap)?;
+        let lap_parts = lap_fit(&mut c, &flat(lap.lap()), &flat(sharp.get(k).map_or(&[][..], |l| l.lap())), joints(k), k)?;
         let lead_out = fit_run(&mut c, lap.lead_out(), "the lead out", k, fit_round)?;
         arcs.push(ContourArcs { lead_in, lap: lap_parts, lead_out });
     }
-    c.close(ContourPlan { finish: fin, arcs, entry, blend: blended })
+    c.close(ContourPlan { finish: fin, arcs, entry, blend: blended.map(|(b, _)| b) })
 }

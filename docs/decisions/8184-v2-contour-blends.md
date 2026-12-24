@@ -69,7 +69,32 @@
      up to 1 um nearer to the wall than the sharp lap. The blended lap now
      takes the sharp lap, vertex for vertex, everywhere but on a cut-off
      piece that is a turn (`splice`), so it is never nearer to the wall
-     than the sharp lap that the finish proved.
+     than the sharp lap that the finish proved. A point of a turn that lies
+     on the sharp lap (within `10 KERNEL_TOL`) counts as the sharp lap's.
+   - *The fit is never nearer the walls than the sharp fit.* A greedy arc
+     of the fit could run from a blend over a short sharp stretch (a
+     chamfer between two blends) and bow past the sharp lap by up to the
+     fit tolerance. The recipe measures the least distance of each fitted
+     lap to the part walls, exactly for lines and arcs (`blend_fit`), and
+     takes the one fit of the blended lap when it is no nearer than the
+     fit of the sharp lap, else the fit piece by piece between the joints of
+     the blends, else refuses `BLEND_CUTS_WALL`. The one fit comes first
+     because off the turns it fits the sharp lap as the plain fit does; the
+     piecewise fit restarts the greedy fit at each joint and can differ from
+     it there by a fraction of a nanometre. Measures within 0.1 nm
+     (`ROUND_OFF`, the round-off of the arc evaluation) are one.
+   - *Probe of this refresh, not committed.* The V2 path of this head
+     against `main`, at the exact least distance of the cut moves to the
+     walls: 19 shapes (square, rectangle, two rounded squares, chamfer, L
+     and T pockets, circle, triangle, square and L islands in a square,
+     and outside parts in plain and tongue stock), climb and conventional,
+     arc and perpendicular leads, overlaps 0, 1, 12 and 25 mm, the blend off and
+     at the tool radius, 0.5, 1.5 and 2.5 mm: 1520 runs. Blend off: 304 of 304 the same as `main` to the byte.
+     Blend on (`main` refuses each): 910 planned, 842 as near as `main`'s
+     sharp path, 68 farther, none nearer; the rest refused by name (256
+     unroughed walls, as with the blend off, 32 `BLEND_NO_FIT`, 18
+     `BLEND_AT_SEAM`). Before the fit guard, 62 of them came nearer, by up
+     to 4.2 um.
    - *The corner rest reaches the user.* The recipe says it as a recipe note
      (#8495), in the words of the old planner (`fillet_tally::notes`):
      "turn blends: N of N walked corner(s) rounded - up to X mm of corner
@@ -99,7 +124,8 @@ cannot read as one turn is refused, never cut.
 
 **Cost to change later.** The blend is one stage behind one recipe field.
 Blending only sharp corners, or shrinking a radius that does not fit, is a
-change of `turns`, `walk_on` and `splice` in `finish/blend.rs`.
+change of `turns`, `walk_on` and `splice` in `finish/blend.rs`; the fit
+guard is `recipe_contour/blend_fit.rs`.
 
 **The wall check is defensive.** `BLEND_CUTS_WALL` has no pin, because no
 input of the stage makes it fire, and deleting it leaves the tests green.
@@ -119,7 +145,10 @@ square, rounded squares, T pocket, chamfer, island, triangle, star; 80
 radii from 0.05 to 4) measured at most 1.4 nm of the opening past the area,
 and 1920 recipe runs at tolerances of 1 nm, 0.1 um and the pins'
 tolerance planned 1102 and never fired it. The check stays as the named
-guard for a later change to the opening or to the room.
+guard for a later change to the opening or to the room. The fit guard of
+the recipe (`blend_fit`) refuses with it too, when neither fit of a
+blended lap is as far from the walls as the sharp fit; no run of the probe
+above reached it.
 
 **Overlap with #8114.** PR #8114 (stock to leave, tabs and finish sequence
 of the V2 Contour) changes the same files. A trial merge of the two heads

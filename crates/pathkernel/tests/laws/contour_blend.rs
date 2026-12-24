@@ -44,6 +44,12 @@ fn planned(rc: &ContourRecipe<'_>) -> ContourPlan {
     planned_with_notes(rc).0
 }
 
+/// The farthest (max of |x| and |y|) that a fitted arc of the first lap reaches, 65 points an arc.
+fn bow(plan: &ContourPlan) -> f64 {
+    let pts = plan.arcs[0].lap.iter().filter_map(FitPart::arc).flat_map(|a| (0..=64).map(move |k| a.point(f64::from(k) / 64.0).0));
+    pts.map(|q| q.x.abs().max(q.y.abs())).fold(0.0_f64, f64::max)
+}
+
 fn refused(rc: &ContourRecipe<'_>) -> ContourRefusal {
     let Err(e) = contour_recipe(rc) else { panic!("the blend is refused") };
     e
@@ -95,6 +101,8 @@ fn contour_blend_each_turn_of_a_square_rides_one_arc_in_the_area_and_in_cleared_
             // In the area: never past the lap square, so never into the wall.
             let far = l.lap().iter().map(|q| q.x.abs().max(q.y.abs())).fold(0.0_f64, f64::max);
             assert!(far <= LAP + 1e-6, "{rho}: the blended lap reaches {far}");
+            // So are the moves: no fitted arc bows past the lap square (the sharp lap's lines).
+            assert!(bow(&plan) <= LAP + 1e-6, "{rho}: a fitted arc reaches {}", bow(&plan));
             // Each turn is one arc of the radius about the corner centre.
             let c = LAP - rho;
             let arcs = plan.arcs[0].lap.iter().filter_map(FitPart::arc).filter(|a| (a.radius() - rho).abs() < 1e-3);
@@ -230,6 +238,7 @@ fn contour_blend_a_conventional_lap_walks_its_loop_the_other_way() {
         let c = LAP - rho;
         let centred = parts.iter().filter_map(FitPart::arc).filter(|a| (a.radius() - rho).abs() < 1e-3 && (a.centre().x.abs() - c).abs() < 1e-3 && (a.centre().y.abs() - c).abs() < 1e-3);
         assert_eq!(centred.count(), 4, "{rho}: one arc at each turn");
+        assert!(bow(&plan) <= LAP + 1e-6, "{rho}: a fitted arc reaches {}", bow(&plan));
     }
     // A round wall has no turn: the conventional lap plans and stays.
     let r = setup(circle(p(0.0, 0.0), 25.0), vec![]);
@@ -251,7 +260,12 @@ fn contour_blend_an_outside_lap_reads_the_part_wall_and_never_the_stock_outline(
     let stock = || square_region(-60.0, -60.0, 120.0);
     // A tongue 6 wide off the stock, 31 from the lap round the part.
     let tongue = || Region::new(vec![camcraft_pathkernel::Loop::new(poly(&[(-60.0, -60.0), (60.0, -60.0), (60.0, 60.0), (3.0, 60.0), (3.0, 80.0), (-3.0, 80.0), (-3.0, 60.0), (-60.0, 60.0)])).unwrap()]).unwrap();
-    for st in [stock(), tongue()] {
+    // A lobe 30 wide on a neck 6 wide: the opening of the whole area would part it off as a loop.
+    let lobe = || {
+        let xy = [(-60.0, -60.0), (60.0, -60.0), (60.0, 60.0), (3.0, 60.0), (3.0, 70.0), (15.0, 70.0), (15.0, 100.0), (-15.0, 100.0), (-15.0, 70.0), (-3.0, 70.0), (-3.0, 60.0), (-60.0, 60.0)];
+        Region::new(vec![camcraft_pathkernel::Loop::new(poly(&xy)).unwrap()]).unwrap()
+    };
+    for st in [stock(), tongue(), lobe()] {
         let s = outside(circle(p(0.0, 0.0), 25.0), st);
         let rc = ContourRecipe { side: MaterialSide::Outside, ..with_blend(&s, &s.clearing, Some(4.0), 0.0) };
         let (plan, notes) = planned_with_notes(&rc);
@@ -260,7 +274,7 @@ fn contour_blend_an_outside_lap_reads_the_part_wall_and_never_the_stock_outline(
     }
     // An L part: one turn, at its inside corner; none at the stock corners.
     let l = poly(&[(-20.0, -20.0), (20.0, -20.0), (20.0, 0.0), (0.0, 0.0), (0.0, 20.0), (-20.0, 20.0)]);
-    for st in [stock(), tongue()] {
+    for st in [stock(), tongue(), lobe()] {
         let s = outside(l.clone(), st);
         for direction in [Direction::Climb, Direction::Conventional] {
             let rc = ContourRecipe { side: MaterialSide::Outside, direction, ..with_blend(&s, &s.clearing, Some(4.0), 0.0) };

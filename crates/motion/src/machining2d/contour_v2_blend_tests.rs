@@ -102,8 +102,8 @@ fn blended() -> ContourParams {
 fn a_roughed_square_wall_blends_each_turn_inside_cleared_material_and_off_the_wall() {
     let passes = [square_roughing(0.2, -5.0)];
     let lap = 20.0 - R_TOOL;
-    for rho in [None, Some(1.5), Some(0.5)] {
-        let cp = ContourParams { blend_radius: rho, ..blended() };
+    for (rho, climb) in [(None, true), (None, false), (Some(1.5), true), (Some(0.5), true)] {
+        let cp = ContourParams { blend_radius: rho, climb, ..blended() };
         let path = contour_v2(&cp, inside(&square_walls(), &passes)).unwrap_or_else(|e| panic!("{rho:?}: {e}"));
         let rho = rho.unwrap_or(R_TOOL);
         // One arc of the radius about each corner centre: the four turns.
@@ -121,7 +121,8 @@ fn a_roughed_square_wall_blends_each_turn_inside_cleared_material_and_off_the_wa
         let pts = dense(&path, -5.0);
         // Never past the wall band: the wall is not cut.
         let far = pts.iter().map(|q| q.x.abs().max(q.y.abs())).fold(0.0_f64, f64::max);
-        assert!(far <= lap + 0.005, "{rho}: the tool centre reaches {far}");
+        // The sharp lap runs on the lap square: no blend arc bows past it.
+        assert!(far <= lap + 1e-6, "{rho}: the tool centre reaches {far}");
         // Each corner keeps the rest of its blend: rho (sqrt 2 - 1) off the corner.
         let rest = rho * (std::f64::consts::SQRT_2 - 1.0);
         for (sx, sy) in [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] {
@@ -239,4 +240,22 @@ fn the_corner_rest_reaches_the_user_and_a_conventional_lap_blends_too() {
     // No blend asked, nothing said.
     let plain = contour_v2(&params(), inside(&square_walls(), &passes)).expect("plain");
     assert!(!plain.notes.iter().any(|n| n.starts_with("turn blends")), "{:?}", plain.notes);
+}
+
+#[test]
+fn a_short_chamfer_between_two_blends_is_cut_no_nearer_the_wall_than_the_sharp_lap() {
+    // A 3 mm chamfer at one corner: its lap is a 1.76 mm line between two
+    // 1.5 mm blends, which one fitted arc could span, bowing past it.
+    let walls = polygon(&[(-20.0, -20.0), (20.0, -20.0), (20.0, 17.0), (17.0, 20.0), (-20.0, 20.0)]);
+    let passes = [region_roughing(&walls, 0.2, -5.0, ALL)];
+    let wall = [walls.loops()[0].points().to_vec()];
+    for climb in [true, false] {
+        let near = |rho: Option<f64>| {
+            let cp = ContourParams { blend_turns: rho.is_some(), blend_radius: rho, climb, ..params() };
+            let path = contour_v2(&cp, inside(&walls, &passes)).unwrap_or_else(|e| panic!("{rho:?}: {e}"));
+            dense(&path, -5.0).iter().map(|q| to_polys(*q, &wall, true)).fold(f64::INFINITY, f64::min)
+        };
+        let (sharp, blended) = (near(None), near(Some(1.5)));
+        assert!(blended >= sharp - 1e-9, "climb {climb}: the blended lap comes to {blended} of the wall, the sharp one to {sharp}");
+    }
 }
