@@ -71,3 +71,42 @@ are small and local; reverting means removing the three
 `drop_cut_records` calls. Keeping the records for a new reader would
 need that reader to be built on a grid whose history was never marked,
 which only the crossing-setup and live-stock paths give today.
+## #8703 review - the floor rule reads a record-free grid alone, and a NaN height refuses the read
+
+**Decision** (2026-12-24, two review questions on head `c4d94edc`, both
+proven real with one test row each before the fix). The record-free read
+`record_free_top_in_disk` (`crates/sim/src/stock_sim/laid_cylinder.rs`)
+now guards twice:
+
+1. A grid that still holds its records (`history.record` true) answers
+   `None`. The floor rule belongs to the record-free state of #8212 alone;
+   a recorded grid keeps the exact read, and over the exact read's budget
+   the caller falls back to the conservative column tops - main's
+   behaviour for a lying bar. Pre-fix, the recorded low tiles of a lying
+   bar counted as air and the read answered `Some(-inf)` where the column
+   tops answer the recorded heights (`Some(-21.84)` in the pin).
+2. A tile height that is not a number refuses the read: `col_top` returns
+   `Option<f64>` and a NaN top answers `None` early. Pre-fix the disc scan
+   used `f64::max`, which ignores NaN, so a NaN column was silently
+   dropped and the read answered a lower stock top in place of a refusal.
+   The prior then falls to `prior_surface`, which refuses the same column
+   (`visit_disc_columns`), so the prior answers no stock top at all.
+
+The pins are
+`prior_material_top_over_the_exact_read_budget_keeps_the_conservative_column_tops`
+and
+`a_height_that_is_not_a_number_refuses_the_record_free_read` in
+`crates/sim/src/verify/prior_tests.rs`: red on `c4d94edc` with the test
+rows, green with the guards (21 passed in the `prior::tests` filter).
+
+**What was considered and dropped.**
+- A sentinel height instead of `None` for a NaN column: dropped - the
+  column-top law refuses on NaN (`visit_disc_columns`); a sentinel would
+  answer a number for an unreadable tile, against the fail-closed rule.
+- Reading the records to answer the budget case exactly: dropped - the
+  exact read is the budgeted path; over budget the conservative column
+  tops are the safe side and main's behaviour.
+
+**What it would cost to change later.** Both guards are local to the one
+function; reverting means removing the record gate and the `Option` in
+`col_top`. No caller outside `prior_material_top` reads the function.

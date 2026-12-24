@@ -202,15 +202,28 @@ impl Dexel {
     /// underside (`stock_floor_at`) is air: the bar does not reach below its
     /// floor, so a through hole leaves no material and a phantom cone top
     /// below the underside is not stock. This is what lets the prior still
-    /// see an open hole as open without the records. Returns `None` when this
-    /// grid is not a laid cylinder or the disk input is not valid, so the
-    /// caller falls back to the conservative column tops.
+    /// see an open hole as open without the records. The read belongs to that
+    /// record-free state alone: a grid that still holds its records keeps the
+    /// exact read, and over the exact read's budget the caller falls back to
+    /// the conservative column tops - the floor rule never reads a recorded
+    /// grid, whose tiles are the lying bar of #8703 and not proven air. A
+    /// height that is not a number is unreadable, not air: the read refuses
+    /// on it, as the column-top law does. Returns `None` when this grid is
+    /// not a laid cylinder or the disk input is not valid, so the caller
+    /// falls back to the conservative column tops.
     pub(crate) fn record_free_top_in_disk(
         &self,
         q: crate::geo2d::Point2,
         r: f64,
     ) -> Option<Option<f64>> {
         self.laid.as_ref()?;
+        // The floor rule reads a prior whose records are gone (#8212): the
+        // tiles are its only honest read. A grid that still holds its
+        // records keeps the exact read; over the exact read's budget the
+        // caller falls back to the conservative column tops, not here.
+        if self.history.as_deref().is_some_and(|h| h.record) {
+            return None;
+        }
         if !(r.is_finite()
             && r >= 0.0
             && self.cell.is_finite()
@@ -220,18 +233,23 @@ impl Dexel {
         {
             return None;
         }
-        // A column at or below its analytic floor is air; otherwise its tile top.
-        let col_top = |k: usize| -> f64 {
+        // A column at or below its analytic floor is air; otherwise its tile
+        // top. A height that is not a number refuses the read: `max` would
+        // silently drop a NaN column and answer a lower stock top.
+        let col_top = |k: usize| -> Option<f64> {
             let t = self.top_at(k);
-            match self.stock_floor_at(k) {
+            if t.is_nan() {
+                return None;
+            }
+            Some(match self.stock_floor_at(k) {
                 Some(floor) if t <= floor => f64::NEG_INFINITY,
                 _ => t,
-            }
+            })
         };
         let rr = r + self.cell * 0.5;
         let mut top: Option<f64> = None;
         if let Some(k) = self.col(q) {
-            top = Some(col_top(k));
+            top = Some(col_top(k)?);
         }
         let lo_i = |v: f64, o: f64| ((v - rr - o) / self.cell).floor().max(0.0);
         let hi_i = |v: f64, o: f64, n: usize| ((v + rr - o) / self.cell).ceil().min(n as f64);
@@ -245,7 +263,7 @@ impl Dexel {
                 let c = self.center(ix as usize, iy as usize);
                 let (ex, ey) = (c.x - q.x, c.y - q.y);
                 if ex * ex + ey * ey <= r2 {
-                    let z = col_top(ix as usize + (iy as usize) * self.nx);
+                    let z = col_top(ix as usize + (iy as usize) * self.nx)?;
                     top = Some(top.map_or(z, |t| t.max(z)));
                 }
                 ix += 1.0;
