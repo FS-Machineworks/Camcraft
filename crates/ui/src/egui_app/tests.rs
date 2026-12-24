@@ -136,6 +136,7 @@ mod post_refusal;
 mod agie_post;
 mod program_units;
 mod gcode_viewer;
+mod gcode_viewer_note;
 mod first_setup; mod first_steps;
 mod guided_setup;
 mod guided_setup_layout;

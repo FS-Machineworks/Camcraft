@@ -25,7 +25,7 @@ fn row_label(i: usize) -> String {
 }
 
 /// The shell with the viewer open on [`PROGRAM`], laid out.
-fn viewer() -> Harness<'static, ShellUi> {
+pub(super) fn viewer() -> Harness<'static, ShellUi> {
     let mut harness = shell_harness();
     harness.state_mut().state.post_view = Some(PostView {
         path: std::path::PathBuf::from("p.nc"),
