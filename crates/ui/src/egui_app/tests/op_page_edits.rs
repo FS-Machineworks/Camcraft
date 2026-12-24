@@ -314,3 +314,30 @@ fn opening_passes_changes_no_number_of_the_document() {
     assert_eq!(count(&h), 100, "Save did not change the tab count");
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn the_action_bar_carries_the_four_verbs() {
+    use crate::egui_app::dialog_tests::{opened, page, pocket};
+    use egui_kittest::kittest::Queryable;
+    let mut harness = page(opened(pocket(camcraft_app::machining3d::Entry3D::Plunge)));
+    harness.run();
+    // Flow slice 19: Close, Apply and Generate in the footer; Clear toolpath
+    // and Delete operation in the page's menu.
+    for verb in ["Close", "Apply", "Generate"] {
+        assert!(harness.query_by_label(verb).is_some(), "the bar shows {verb}");
+    }
+    harness.get_by_label(op_page::MENU_NAME).click();
+    harness.run();
+    for verb in ["Clear toolpath", "Discard edits", "Delete operation"] {
+        assert!(harness.query_by_label(verb).is_some(), "the menu shows {verb}");
+    }
+    assert!(harness.query_by_label("Apply Parameters").is_none(), "the old footer is gone");
+    // Nothing generated and nothing edited: the reasons are hovers, not lines.
+    assert!(harness.query_by_label_contains("no parameter differs").is_none(), "no extra sentence");
+    harness.get_by_label("Delete operation").click();
+    harness.run();
+    assert!(
+        matches!(harness.state().pending.back(), Some(crate::state::CommandKind::DeleteOperation(n)) if n == "Op"),
+        "Delete rides its command"
+    );
+}
