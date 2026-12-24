@@ -451,3 +451,26 @@ fn moving_a_tagged_fixture_updates_live_first_traverse_in_ui_state_and_banner() 
     assert_eq!(tone, Tone::Ok);
     assert!(!details.iter().any(|d| d.contains("fixture top")), "{details:?}");
 }
+
+/// Beside a finding that stops the post, the flute note stays in the count of
+/// the operation (the post's own count); only alone is it quiet. Pins the
+/// `hold.blocking == 0` limit of `OperationState`.
+#[test]
+fn a_flute_note_beside_a_blocking_finding_still_counts() {
+    use camcraft_app::schema::Toolpath;
+    use camcraft_app::verify::Warning;
+    let mut h = seeded();
+    let before = contour_state(&h);
+    assert!(before.refusing > 0, "the seed's shank hits stop the post: {before:?}");
+    {
+        let w = &h.state().state.world;
+        let e = model::find_by_name(w, "Contour1").expect("op");
+        let tp = model::toolpath_of(w, &e).expect("generated");
+        let mut warnings = tp.warnings.clone();
+        warnings.push(Warning::FluteShort { at: 0, flute_mm: 20.0, depth_mm: 34.0 });
+        e.entity_view(w).set(Toolpath::new(tp.path.clone(), warnings));
+    }
+    h.run_steps(2);
+    let os = contour_state(&h);
+    assert_eq!(os.warnings, before.warnings + 1, "the flute note counts beside a blocking finding: {os:?}");
+}
