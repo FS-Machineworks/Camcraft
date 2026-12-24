@@ -504,14 +504,6 @@ struct ShellUi {
 }
 
 impl ShellUi {
-    /// A new document as the window opens it (`Shell::new`): its first setup
-    /// (flow slice 5), no seed.
-    fn fresh() -> Self {
-        let mut sh = Self::blank();
-        sh.state.start_with_setup();
-        sh
-    }
-
     /// An empty document that names no setup: the shape of an older project,
     /// and what a script makes. No seed, no startup command.
     fn blank() -> Self {

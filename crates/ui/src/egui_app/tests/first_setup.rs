@@ -5,6 +5,16 @@
 
 use super::*;
 
+impl ShellUi {
+    /// A new document as the window opens it (`Shell::new`): its first setup
+    /// (flow slice 5), no seed.
+    pub(in crate::egui_app) fn fresh() -> Self {
+        let mut sh = Self::blank();
+        sh.state.start_with_setup();
+        sh
+    }
+}
+
 mod default_machine;
 
 /// The window on a new document.
