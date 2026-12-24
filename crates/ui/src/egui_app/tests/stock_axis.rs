@@ -228,3 +228,18 @@ fn an_empty_document_gets_no_stock_from_an_open_page() {
     h.run_steps(2);
     assert!(h.query_by_label(none).is_none(), "a stock is set: the line goes");
 }
+
+/// Custom starts from the turn that the stock has: choosing it turns nothing.
+#[test]
+fn custom_starts_from_the_turn_that_the_stock_has() {
+    let mut h = stock_page_with_cylinder();
+    h.get_by_label("Along X").click();
+    h.run_steps(3);
+    let laid = stock_rot(&h);
+    assert!(same_turn(laid, x_turn()));
+    h.get_by_label("Custom").click();
+    h.run_steps(3);
+    assert!(same_turn(stock_rot(&h), laid), "choosing Custom does not stand the stock up");
+    h.run_steps(3);
+    assert!(same_turn(stock_rot(&h), laid), "and the fields that open do not either");
+}

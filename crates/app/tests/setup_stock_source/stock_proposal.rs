@@ -168,3 +168,72 @@ fn a_file_with_a_proposal_and_a_cached_path_does_not_post() {
     let why = camcraft_app::posting::post_setup_unwritten(&back).expect_err("a proposal holds the post");
     assert!(why.contains("only proposed"), "{why}");
 }
+
+/// Setup2 takes what Setup1 leaves: the stock that feeds it is the proposal of
+/// Setup1, however far back the chain goes. It does not generate, its program
+/// does not post, and stating the stock of Setup1 lets both go (hostile read 1).
+#[test]
+fn a_setup_that_carries_a_proposal_does_not_generate_or_post() {
+    use camcraft_app::operation::HeightReference;
+    let (world, mut h) = proposed();
+    let em = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog entry");
+    h.execute(&world, AddTool::new(&world, TOOL, em).expect("tool"));
+    h.execute(&world, CreateSetup::new(&world, Some("Op2"), None).expect("Op2"));
+    h.execute(&world, AlignPartToSetup::preset(&world, "Op2", AlignPreset::FlipX).expect("flip"));
+    h.execute(&world, CreateSetup::new(&world, Some("Op3"), None).expect("Op3"));
+    h.execute(&world, AlignPartToSetup::preset(&world, "Op3", AlignPreset::TurnZ90).expect("turn"));
+    for setup_name in ["Op2", "Op3"] {
+        assert!(camcraft_app::model::stock_world_aabb_for(&world, Some(setup_name)).is_none(), "{setup_name} has no stock of its own");
+    }
+    let params = OpParams::Face {
+        floor_stock: 0.0,
+        holes: Default::default(),
+        tilt: None,
+        blend_turns: false,
+        blend_radius: None,
+        stepover: 3.0,
+        clearance_z: Height { reference: HeightReference::TopOfStock, offset: 10.0 },
+        cut_z: Height::fixed(10.0),
+        top_z: Some(Height { reference: HeightReference::TopOfStock, offset: 0.0 }),
+        stepdown: Some(1.0),
+        feed: 1200.0,
+        plunge_feed: 300.0,
+        climb: true,
+        picks: Default::default(),
+    };
+    h.execute(&world, CreateOperation::new(&world, "Face3", TOOL, SrcRef::Stock, params).expect("Face3"));
+    let err = GenerateOperation::new(&world, "Face3").err().expect("refused on the carried proposal");
+    assert!(err.to_string().contains("only proposed") && err.to_string().contains("Setup1"), "{err}");
+    assert!(!camcraft_app::stock_proposal::program_problems(&world).is_empty(), "the post is held");
+    // The user states the stock of Setup1: the chain stands on a stated block.
+    let e = setup::stock_entity(&world, Some("Setup1")).expect("the block of Setup1");
+    let shape = model::stock_def_of(&world, &e).expect("its shape");
+    h.execute(&world, camcraft_app::commands::ActivateSetup::new(&world, Some("Setup1")).expect("activate"));
+    let same = SetStock::new(&world, shape, model::transform_of(&world, &e).expect("its place")).expect("stated");
+    h.execute(&world, same);
+    GenerateOperation::new(&world, "Face3").expect("a stated stock generates down the chain");
+    assert!(camcraft_app::stock_proposal::program_problems(&world).is_empty());
+}
+
+/// The same bounds with another radius: a part that is replaced by one with
+/// the same box but a larger turned radius needs a larger bar (hostile read 4).
+#[test]
+fn a_replaced_part_with_the_same_bounds_refits_the_bar() {
+    use camcraft_app::geometry::cylinder;
+    use camcraft_app::stock::StockShape;
+    use camcraft_app::stock_proposal::{fitted, follow};
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    let lathe = Machine { model: "L".into(), kind: Some("lathe".into()), ..Default::default() };
+    h.execute(&world, LoadMachine::new(&world, "l.mch".into(), Some(lathe)).expect("lathe"));
+    h.execute(&world, ImportModel::from_mesh("part", cylinder(20.0, 10.0, 8)));
+    h.execute(&world, propose(&world, 2.0).expect("a bar"));
+    let before = fitted(&world, None).expect("a fit");
+    h.execute(&world, DeleteEntity::new(&world, "part").expect("delete"));
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 10.0))));
+    assert!(follow(&world, None, &before), "the radius changed, the box did not");
+    let e = setup::stock_entity(&world, None).expect("the stock");
+    let Some(StockShape::Cylinder { diameter, .. }) = model::stock_def_of(&world, &e) else { panic!("a bar") };
+    assert!(diameter >= 2.0 * 20.0 * 2f64.sqrt() + 4.0 - 1e-6, "the corners of the square are inside: {diameter}");
+}

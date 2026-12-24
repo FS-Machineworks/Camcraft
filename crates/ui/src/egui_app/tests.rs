@@ -444,6 +444,7 @@ mod setups_declutter;
 mod wcs_footer;
 // #8276: a stock edit lands when the page is left, and a gone stock resets the draft.
 mod stock_footer;
+mod stock_confirm;
 // #1206: each setup's own Machine and Post pages pick its own mount.
 mod setup_mount_pages;
 // #1515: a pick on one setup never re-mounts another.
