@@ -208,12 +208,18 @@ fn the_four_jobs_on_both_planners_read_by_the_independent_measure() {
         let job = fix.measure_job();
         let old = path_of(under(&fix, false), &format!("{name}: v1"));
         let r1 = measure::measure(&old.moves, &job);
+        if name.starts_with("recorded") {
+            eprintln!("PATHDUMP v1 {}", old.moves.iter().map(|m| format!("{}:{:.3},{:.3},{:.3},{:.3},{:.3}", if m.kind == camcraft_app::cl::MoveKind::Rapid { 'R' } else { 'F' }, m.from.x, m.from.y, m.to.x, m.to.y, m.to.z)).collect::<Vec<_>>().join(";"));
+        }
         eprintln!("BASELINE v1 | {name} | {}", r1.line(&job));
         assert!(r1.left_area.iter().all(|a| *a < 0.01) && r1.min_tip >= job.floor - 1e-6 && r1.rapid_in_stock == 0, "{name}: v1 {}", r1.line(&job));
         let (w1, w2) = (cached_warnings(&fix, false), cached_warnings(&fix, true));
         eprintln!("WARNINGS {name} | v1 {w1:?} | v2 {w2:?}");
         assert!(w2.is_empty(), "{name}: the shared gouge law is silent on V2: {w2:?}");
         let new = path_of(under(&fix, true), &format!("{name}: v2"));
+        if name.starts_with("recorded") {
+            eprintln!("PATHDUMP v2 {}", new.moves.iter().map(|m| format!("{}:{:.3},{:.3},{:.3},{:.3},{:.3}", if m.kind == camcraft_app::cl::MoveKind::Rapid { 'R' } else { 'F' }, m.from.x, m.from.y, m.to.x, m.to.y, m.to.z)).collect::<Vec<_>>().join(";"));
+        }
         let r2 = measure::measure(&new.moves, &job);
         eprintln!("V2 | {name} | {}", r2.line(&job));
         assert!(r2.ok(&job), "{name}: v2 {}", r2.line(&job));
