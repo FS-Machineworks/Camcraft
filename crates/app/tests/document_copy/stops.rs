@@ -70,7 +70,7 @@ fn a_stopped_hold_is_a_refusal() {
         watch.stop_at(stage);
         let on = Arc::clone(&watch);
         let end = std::thread::spawn(move || check_hold(staged, false, None, on)).join().expect("the worker ends");
-        assert!(matches!(&end, HoldChecked::Held(Err(why)) if why.reason == CANCELLED), "{stage:?}: {end:?}");
+        assert!(matches!(&end, HoldChecked::Held(Err(why)) if why == CANCELLED), "{stage:?}: {end:?}");
         assert_eq!(watch.reading().stage, stage);
     }
 }
