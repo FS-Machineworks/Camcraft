@@ -9,7 +9,13 @@
 //! z 3.25, a D3.175 flat end mill, adaptive strategy, helix entry,
 //! leave 0.5, stepdown 1.5, optimal load 0.3 - the issue's script
 //! parameters verbatim, through the same MCP doors the issue's script
-//! used (import, setup, fit stock, WCS, tool, operation, generate).
+//! used (the machine mount, the post, the work material, import,
+//! setup, fit stock, WCS, tool, operation, generate, post). The
+//! machine matters: the issue's script mounts
+//! `assets/machines/grbl-3axis.mch`, whose spindle takes 1000..24000
+//! - the tool's 24000 rpm inside range. Judged without a mount the
+//! default machine (VMC 3-AXIS, 12000 max) blocks the post on the
+//! tool speed - a fixture artefact, not the issue.
 //!
 //! Gate map (#8419): covers app::operation (generate), app::mcp (job,
 //! stock_fit, setup, tools), motion::machining2d (microlift, approach),
@@ -76,7 +82,15 @@ fn helix_entry_over_a_single_rectangular_island_posts() {
     let mut s = Server::new();
     let mut id = 0;
     let _ = s.handle(&json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {} }));
-    let steps: [(&str, Value); 7] = [
+    // The issue's script mounts its machine and post first, verbatim:
+    // grbl-3axis.mch (spindle 1000..24000, the tool's rpm inside
+    // range), the Grbl 1.1 post, hardwood as the work material.
+    let mch =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/grbl-3axis.mch");
+    let steps: [(&str, Value); 10] = [
+        ("load_machine", json!({ "path": mch.display().to_string() })),
+        ("select_post", json!({ "post": "Grbl 1.1" })),
+        ("set_work_material", json!({ "material": "hardwood" })),
         ("import_model", json!({ "name": "part", "path": stl.display().to_string() })),
         ("add_setup", json!({ "name": "Top" })),
         ("fit_stock", json!({ "sides": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] })),
@@ -122,5 +136,17 @@ fn helix_entry_over_a_single_rectangular_island_posts() {
         .filter(|x| x["blocks_post"] == json!(true))
         .collect();
     assert!(blocking.is_empty(), "the fallback path verifies clean: {blocking:?}");
+
+    // The issue's own outcome: the program posts on the issue's post
+    // and writes its NC file.
+    let out = dir.join("out.nc");
+    let (err, body) = call(
+        &mut s,
+        &mut id,
+        "post",
+        json!({ "output": out.display().to_string(), "post": "Grbl 1.1" }),
+    );
+    assert!(!err, "the posted program writes its NC file: {body}");
+    assert!(out.exists(), "the NC file exists at {}", out.display());
     let _ = std::fs::remove_dir_all(&dir);
 }
