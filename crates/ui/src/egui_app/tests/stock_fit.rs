@@ -155,6 +155,29 @@ fn a_proposed_stock_waits_for_the_user() {
     assert!(h.query_by_label(PROPOSED).is_none());
 }
 
+/// A size typed into the field that equals the proposed block still states
+/// the stock: a field that is committed without a change makes no step on a
+/// stated stock, but on a proposal it is the user's word.
+#[test]
+fn a_committed_field_that_equals_the_proposal_states_the_stock() {
+    use crate::egui_app::issues_card::rows::{Fix, collect};
+    use crate::egui_app::stock_page::PROPOSED;
+    use crate::state::StockEdit;
+    use camcraft_app::geometry::{Point3, cube};
+    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::fresh());
+    let mesh = cube(Point3::ZERO, Point3::new(50.0, 40.0, 20.0));
+    h.state_mut().state.land_import_for_test("part.stl".into(), camcraft_app::commands::ImportModel::from_mesh("part", mesh));
+    let fix = collect(&h.state().state).into_iter().find(|r| matches!(r.fix, Fix::CheckStock(_))).expect("an Issues row").fix;
+    crate::egui_app::issues_card::apply(&mut h.state_mut().state, fix);
+    h.run_steps(3);
+    assert!(h.query_by_label(PROPOSED).is_some());
+    let steps = h.state().state.history.done_len();
+    h.state_mut().state.stock_ui.edit = Some(StockEdit::Pose);
+    h.run_steps(4);
+    assert!(h.query_by_label(PROPOSED).is_none(), "the same size, stated");
+    assert_eq!(h.state().state.history.done_len(), steps + 1, "one step");
+}
+
 /// #1683: changing the draft shape retires an actual fit refusal.
 #[test]
 fn stock_shape_change_clears_the_fit_refusal() {
