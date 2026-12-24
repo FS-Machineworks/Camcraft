@@ -99,7 +99,7 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     let peck = super::deep_peck_version::written(tabs, super::deep_peck_version::holds(entities));
     // #6374: a replaced modeled thread steps above every other step (v109).
     let threads = super::thread_callouts_dto::written(peck, entities);
-    // A stock that is only proposed steps above every other step (v110).
+    // A stock that is only proposed steps above every other step.
     super::proposed_stock_version::written(threads, entities.iter().any(|entity| entity.stock_proposed))
 }
 
