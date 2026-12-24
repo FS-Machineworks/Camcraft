@@ -17,7 +17,7 @@ use camcraft_post::post::{dump, engine, Dump};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-const LINUXCNC: &str = include_str!("../../../../assets/posts/linuxcnc.cps");
+pub(super) const LINUXCNC: &str = include_str!("../../../../assets/posts/linuxcnc.cps");
 const MACHINE_JSON: &str = include_str!("../../../../assets/machines/3axis-vmc.mch");
 
 fn repo(rel: &str) -> PathBuf {
@@ -237,7 +237,7 @@ fn active_comment_guard_catches_spaced_keywords_and_pyreload() {
 }
 
 /// `None` is a section that names no pallet. A token is the PARAM value as text (`"P1"` or `0`).
-fn pallet_sections(pallets: &[Option<&str>]) -> String {
+pub(super) fn pallet_sections(pallets: &[Option<&str>]) -> String {
     let base = simple_stream();
     pallets
         .iter()
@@ -249,7 +249,7 @@ fn pallet_sections(pallets: &[Option<&str>]) -> String {
         .join("\n")
 }
 
-fn with_changer(yes: bool) -> Value {
+pub(super) fn with_changer(yes: bool) -> Value {
     let mut m: Value = serde_json::from_str(MACHINE_JSON).expect("machine json");
     if yes {
         m["general"] = json!({ "pallet_changer": true });
@@ -257,7 +257,7 @@ fn with_changer(yes: bool) -> Value {
     m
 }
 
-fn m60_lines(program: &str) -> usize {
+pub(super) fn m60_lines(program: &str) -> usize {
     program.lines().filter(|l| l.trim() == "M60").count()
 }
 
@@ -391,165 +391,4 @@ fn pallet_changer_is_one_boolean_key_through_parse_and_mirror() {
     let refused = camcraft_post::post::machine::script_props(&json!({"general":{"pallet_changer":1}}));
     let why = refused["error"].as_str().unwrap_or("");
     assert!(why.contains("true or false"), "{refused}");
-}
-
-#[test]
-fn pallet_program_notes_the_pallet_to_load_at_cycle_start() {
-    // #8617: the correct program of the issue - P1, P2, then the default M30
-    // end. The M30 shuttle brings P1 back, so the program ends on its first
-    // pallet: it posts, and it carries the note naming the pallet to load.
-    let m_yes = with_changer(true);
-    let two = pallet_sections(&[Some("\"P1\""), Some("\"P2\"")]);
-    let out = engine::run_with(LINUXCNC, &m_yes, &two, &json!({ "retractMode": "g28" }))
-        .expect("P1, P2 with the M30 end posts");
-    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert_eq!(m60_lines(&out.program), 1, "{}", out.program);
-    assert!(
-        out.program.contains("(LOAD PALLET P1 AT CYCLE START)"),
-        "the program must carry the start note naming its first pallet:\n{}",
-        out.program
-    );
-
-    // A program that names no pallet is unchanged: no note, no end check.
-    let none = pallet_sections(&[None, None]);
-    let none_out = engine::run_with(LINUXCNC, &m_yes, &none, &json!({ "retractMode": "g28" }))
-        .expect("no pallet posts");
-    assert!(!none_out.program.contains("LOAD PALLET"), "{}", none_out.program);
-}
-
-#[test]
-fn pallet_program_refuses_an_m30_end_off_its_first_pallet() {
-    // #8617: the wrong program 1 - P1, P2, P1 with the M30 end. Two M60 and
-    // the M30 shuttle leave P2 in the machine, so the post refuses by name.
-    let m_yes = with_changer(true);
-    let three = pallet_sections(&[Some("\"P1\""), Some("\"P2\""), Some("\"P1\"")]);
-    let err = engine::run_with(LINUXCNC, &m_yes, &three, &json!({ "retractMode": "g28" }))
-        .expect_err("P1, P2, P1 with the M30 end must refuse");
-    let why = err.to_string();
-    assert!(why.contains("does not end on its first pallet"), "{why}");
-    assert!(why.contains("P2"), "{why}");
-
-    // One pallet name with the M30 end: the shuttle moves the pallet away
-    // from it, so the program cannot end on its first pallet either.
-    let same = pallet_sections(&[Some("\"P1\""), Some("\"P1\"")]);
-    let err = engine::run_with(LINUXCNC, &m_yes, &same, &json!({ "retractMode": "g28" }))
-        .expect_err("one pallet name with the M30 end must refuse");
-    assert!(
-        err.to_string().contains("does not end on its first pallet"),
-        "{err}"
-    );
-}
-
-#[test]
-fn pallet_program_refuses_an_m2_end_off_its_first_pallet() {
-    // #8617: the wrong program 2 - P1, P2 with an M2 end. M2 does not
-    // shuttle, so the machine holds P2: refused by name too.
-    let m_yes = with_changer(true);
-    let two = pallet_sections(&[Some("\"P1\""), Some("\"P2\"")]);
-    let err = engine::run_with(
-        LINUXCNC,
-        &m_yes,
-        &two,
-        &json!({ "retractMode": "g28", "programEnd": "M2" }),
-    )
-    .expect_err("P1, P2 with the M2 end must refuse");
-    let why = err.to_string();
-    assert!(why.contains("does not end on its first pallet"), "{why}");
-    assert!(why.contains("P2"), "{why}");
-}
-
-#[test]
-fn pallet_start_note_cleans_the_name_and_keeps_the_full_name_for_the_end_check() {
-    // #8718 review (BLOCKER): a parenthesis in the pallet name ends the
-    // comment early, so the rest of the name becomes program words. The note
-    // cleans the name; the end comparison keeps the full name.
-    let m_yes = with_changer(true);
-
-    // One section on a parenthesized name, with the M2 end: the program
-    // posts, and the note carries the cleaned name inside one comment.
-    let one = pallet_sections(&[Some("\"A) G0 Z-50 (B\"")]);
-    let out = engine::run_with(
-        LINUXCNC,
-        &m_yes,
-        &one,
-        &json!({ "retractMode": "g28", "programEnd": "M2" }),
-    )
-    .expect("a parenthesized pallet name posts with the M2 end");
-    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(
-        out.program.contains("(LOAD PALLET A G0 Z-50 B AT CYCLE START)"),
-        "the note must carry the cleaned name:\n{}",
-        out.program
-    );
-    assert!(
-        !out.program.contains("(LOAD PALLET A)"),
-        "the raw name must not end the comment early:\n{}",
-        out.program
-    );
-
-    // Two sections, the first on the parenthesized name, with the M2 end:
-    // the refusal names the FULL raw first pallet, not the cleaned one.
-    let two = pallet_sections(&[Some("\"A) G0 Z-50 (B\""), Some("\"P2\"")]);
-    let err = engine::run_with(
-        LINUXCNC,
-        &m_yes,
-        &two,
-        &json!({ "retractMode": "g28", "programEnd": "M2" }),
-    )
-    .expect_err("the parenthesized first pallet then P2 with the M2 end must refuse");
-    let why = err.to_string();
-    assert!(why.contains("does not end on its first pallet"), "{why}");
-    assert!(
-        why.contains("A) G0 Z-50 (B"),
-        "the refusal must name the full raw first pallet: {why}"
-    );
-}
-
-#[test]
-fn pallet_start_note_names_the_pallet_the_first_section_runs_on() {
-    // #8718 review (SHOULD-FIX): two PARAM Pallet stated before the first
-    // section. The section runs on the LAST stated name, so the note must
-    // name that one, and the end check must compare against it too.
-    let m_yes = with_changer(true);
-    let two = pallet_sections(&[Some("\"P1\""), Some("\"P2\"")]);
-    let probe = two.replacen(
-        "\nPARAM Pallet \"P1\"\nSECTION\n",
-        "\nPARAM Pallet \"P2\"\nPARAM Pallet \"P1\"\nSECTION\n",
-        1,
-    );
-    assert_ne!(probe, two, "the probe stream must carry two stated names");
-
-    // M30: the shuttle brings P1 back, so the program ends on its first
-    // pallet and posts; its note names P1, the pallet the first section
-    // runs on - not the first stated name (P2).
-    let out = engine::run_with(LINUXCNC, &m_yes, &probe, &json!({ "retractMode": "g28" }))
-        .expect("P2, P1 then P2 with the M30 end posts");
-    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert_eq!(m60_lines(&out.program), 1, "{}", out.program);
-    assert!(
-        out.program.contains("(LOAD PALLET P1 AT CYCLE START)"),
-        "the note must name the pallet the first section runs on:\n{}",
-        out.program
-    );
-    assert!(
-        !out.program.contains("(LOAD PALLET P2 AT CYCLE START)"),
-        "the note must not name the first stated name:\n{}",
-        out.program
-    );
-
-    // M2: the machine holds P2 at the end, so the program is refused -
-    // against P1, the pallet of its first section, not the stated P2.
-    let err = engine::run_with(
-        LINUXCNC,
-        &m_yes,
-        &probe,
-        &json!({ "retractMode": "g28", "programEnd": "M2" }),
-    )
-    .expect_err("P2, P1 then P2 with the M2 end must refuse");
-    let why = err.to_string();
-    assert!(why.contains("does not end on its first pallet"), "{why}");
-    assert!(
-        why.contains("its first pallet is P1"),
-        "the refusal must compare against the first section's pallet: {why}"
-    );
 }
