@@ -104,17 +104,20 @@ fn circle(x: f64, r: f64) -> Ring {
 /// the tool crosses between them only at the clearance plane.
 #[test]
 fn two_outlines_are_planned_one_after_the_other() {
+    // Two levels, so that the order of the outlines and the levels shows.
+    let p = PocketParams { stepdown: 1.0, ..params() };
     let walls = Region::new(vec![circle(-12.0, 8.0), circle(12.0, 8.0)]).expect("region");
-    let path = adaptive_v2(&params(), AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("planned");
+    let path = adaptive_v2(&p, AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("planned");
     let one = |x: f64| {
         let walls = Region::new(vec![circle(x, 8.0)]).expect("region");
-        adaptive_v2(&params(), AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("one outline")
+        adaptive_v2(&p, AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("one outline")
     };
     let (left, right) = (one(-12.0), one(12.0));
     let feeds = |t: &Toolpath| t.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Feed).count();
     assert_eq!(feeds(&path), feeds(&left) + feeds(&right), "each outline whole");
     let first_right = path.moves.iter().position(|m| m.to.x > 0.0 && m.kind == crate::cl::MoveKind::Feed).expect("the right outline");
-    assert!(path.moves[..first_right].iter().filter(|m| m.kind == crate::cl::MoveKind::Feed).all(|m| m.to.x < 0.0), "the left outline first, whole");
+    let feeds_in = |ms: &[crate::cl::Move], left: bool| ms.iter().filter(|m| m.kind == crate::cl::MoveKind::Feed).all(|m| (m.to.x < 0.0) == left);
+    assert!(feeds_in(&path.moves[..first_right], true) && feeds_in(&path.moves[first_right..], false), "the left outline first, whole, then the right one");
     for m in &path.moves {
         if (m.from.x < 0.0) != (m.to.x < 0.0) {
             assert!(m.kind == crate::cl::MoveKind::Rapid && m.from.z >= 10.0 - 1e-9 && m.to.z >= 10.0 - 1e-9, "a crossing below the clearance plane: {m:?}");
