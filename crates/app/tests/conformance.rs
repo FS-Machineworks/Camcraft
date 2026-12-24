@@ -18,7 +18,7 @@
 //! Gate map (M4.4): covers cl::cl, post::post, app::posting.
 
 mod common;
-#[path = "conformance_lathe_opts.rs"] mod lathe_opts;
+#[path = "common/conformance_lathe_opts.rs"] mod lathe_opts;
 
 use camcraft_app::cl::{CycleKind, MoveKind};
 use camcraft_app::machine::parse_mch;
