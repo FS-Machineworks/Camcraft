@@ -13,11 +13,11 @@ fn each_gate_problem_kind_has_its_own_stable_name() {
     assert_eq!(
         names,
         [
-            "model_fidelity", "missing_setup", "migration_review", "waterjet", "stock_sim", "plasma", "wire",
+            "model_fidelity", "missing_setup", "migration_review", "waterjet", "thread_callout", "stock_sim", "plasma", "wire",
             "suppressed_cut", "rotated_wcs", "wcs_flip", "offset_range", "post_options",
             "workholding_rpm", "sheet_job", "part_in_spindle", "carried_stock", "copied_stock", "machine_limits",
             "feed_rating", "synced_feed", "chip_load", "index_swing", "swing_pivot", "swing_standing",
-            "fixture", "carried_fixture", "probe", "do_not_touch", "pattern_copy", "post_serves",
+            "fixture", "carried_fixture", "probe", "do_not_touch", "pattern_copy", "program_plan", "post_serves",
             "shared_offset_word", "empty_program",
         ]
     );

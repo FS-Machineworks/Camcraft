@@ -174,6 +174,33 @@ fn the_limit_leaves_no_post_and_half_the_diameter_does() {
     assert!(most(2.0, 1.0) <= 1e-6, "{}", most(2.0, 1.0));
 }
 
+/// #8445: a bull-nose with a large corner radius does not drop below the
+/// ball's limit (no jump at the full radius), and leaves no post at 1.8 mm.
+#[test]
+fn a_bull_nose_with_a_large_corner_radius_shares_the_ball_limit_without_a_jump() {
+    let base = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+    let widths = [27.0, 28.0, 29.3, 30.0, 31.1, 32.0];
+    let worst = |step: f64, r: f64| widths.iter().map(|w| ridge(PocketStrategy::Waterline, *w, step, r)).fold(0.0, f64::max);
+
+    for (tag, corner_r) in [("r2.5", 2.5), ("r2.999", 2.999)] {
+        let tool = Tool { corner_r, ..base.clone() };
+        // Over 1.8 mm is refused with the continuous ball limit (not 0.500 or 0.001 mm).
+        let (world, _h) = job_with(tag, tool.clone(), 24.0, part(), rough(OpType::Pocket3D, PocketStrategy::Waterline, 1.9));
+        let why = refusal(&world);
+        assert!(why.contains("at most 1.800 mm"), "{tag}: {why}");
+        holds_the_post(&world, &format!("bull-nose-{tag}"));
+
+        // At 1.8 mm the stepover is accepted and keeps the ridge under the ball's 0.6 mm.
+        let (world, _h) = job_with(tag, tool, 24.0, part(), rough(OpType::Pocket3D, PocketStrategy::Waterline, 1.8));
+        let why = GenerateOperation::new(&world, "O").err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(!why.contains("stepover"), "{tag} at 1.8 mm: {why}");
+        let h = worst(1.8, corner_r);
+        assert!(h <= 0.6 + 1e-6, "{tag} ridge at 1.8 mm: {h}");
+        // Still strictly below the full corner radius (no post stands).
+        assert!(h < corner_r * 0.5, "{tag} leaves no post at 1.8 mm: {h}");
+    }
+}
+
 #[test]
 fn a_waterline_at_the_named_limit_generates() {
     let (world, mut h) = job("EM-0600-4FL", 14.0, part(), rough(OpType::Pocket3D, PocketStrategy::Waterline, 4.0));
@@ -235,6 +262,23 @@ fn rows_wider_than_the_tip_clears_are_refused_and_do_not_post() {
     // Rows of a square end mill clear the floor up to the diameter.
     let (world, _h) = job("EM-0600-4FL", 14.0, part(), rough(OpType::Pocket3D, PocketStrategy::Zigzag, 6.0));
     GenerateOperation::new(&world, "O").expect("one diameter is in the limit of a square end mill");
+}
+
+/// #8445 with #8407: the rows of a bull-nose with a narrow flat take two
+/// times the ball limit, not the narrow flat, and the text gives that reason.
+#[test]
+fn rows_of_a_bull_nose_with_a_large_corner_radius_share_the_ball_limit() {
+    let base = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+    for (tag, corner_r) in [("r2.5", 2.5), ("r2.999", 2.999)] {
+        let tool = Tool { corner_r, ..base.clone() };
+        let (world, mut h) = job_with(tag, tool, 14.0, part(), rough(OpType::Pocket3D, PocketStrategy::Zigzag, 3.7));
+        let why = refusal(&world);
+        assert!(why.contains("at most 3.600 mm for the Zigzag strategy") && why.contains("ridges under 0.600 mm"), "{tag}: {why}");
+        holds_the_post(&world, &format!("bull-nose-rows-{tag}"));
+        regenerates(&world, &mut h, rough(OpType::Pocket3D, PocketStrategy::Zigzag, 3.6));
+        let left = [27.0, 29.3, 31.1].iter().map(|w| ridge(PocketStrategy::Zigzag, *w, 3.6, corner_r)).fold(0.0, f64::max);
+        assert!(left <= 0.6 + 1e-6, "{tag}: a ridge of {left} mm at 3.6 mm");
+    }
 }
 
 #[test]

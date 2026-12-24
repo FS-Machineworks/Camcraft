@@ -118,11 +118,12 @@ the stepover of rows:
 | Tool | Zigzag and Auto | Waterline |
 |---|---|---|
 | Square end mill | the diameter | half the diameter |
-| Bull-nose | the flat: the diameter less two corner radii | half the flat |
+| Bull-nose | the flat (the diameter less two corner radii) or 0.6 of the diameter, the larger one | half of that |
 | Ball nose | 0.6 of the diameter | 0.3 of the diameter |
 | Indexable mill with a lead angle below 90 degrees | the flat at the tip: 48.4 mm for the 45-degree face mill, although its stated diameter is 60 mm | half the flat at the tip: 24.2 mm |
 
-A ball nose at its limit leaves ridges of at most a tenth of its diameter.
+A ball nose, or a bull-nose with a large corner radius, leaves at its limit
+ridges of at most a tenth of its diameter.
 
 A wider stepover is refused by name ("stepover ... mm leaves bands the tool
 cannot reach (at most ... mm for the ... strategy: ...)"). Rotary

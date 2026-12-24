@@ -467,6 +467,7 @@ mod menu_shots;
 mod menu_acts;
 // #5232: the kit's application bar, its document tab and quick actions.
 mod app_bar;
+mod app_bar_caption;
 mod app_bar_documents;
 // #1946: native AI chat dock panel, worker, Inbox::channel MCP dispatch, and offline UI tests.
 mod ai_chat;
@@ -3020,19 +3021,17 @@ fn tips_match_the_imgui_table() {
 
 // ------------------------------------------------------------- M1.1: units
 
-/// The Units radio on the setup page is the whole lens control: it rides
+/// The Program units choice on the Post page is the whole lens control: it rides
 /// `SetUnits` through the queue (a command, not a field poke), undo puts
 /// the millimeter default back, and a document never changes because of
 /// it - the world's numbers stay exactly as they were.
 #[test]
 fn units_radio_flips_the_lens_and_undo_puts_it_back() {
-    let mut harness = shell_harness();
-    harness.state_mut().state.ui_target = UiTarget::Stock;
-    harness.run();
-    harness.run();
+    // #7696: the unit is not a stock setting; its one place is the Post page.
+    let mut harness = page_layout::page(UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Post));
     assert_eq!(harness.state().state.units(), Unit::Millimeters);
 
-    harness.get_by_label("Inches").click();
+    harness.pick_choice("Program units", "Inches");
     harness.run();
     assert_eq!(
         units::of(&harness.state().state.world),
@@ -3043,7 +3042,7 @@ fn units_radio_flips_the_lens_and_undo_puts_it_back() {
     // A second click on the already-shown choice queues nothing: a no-op
     // does not belong in the history (SetUnits validates at construction).
     let before = harness.state().state.history.can_redo();
-    harness.get_by_label("Inches").click();
+    harness.pick_choice("Program units", "Inches");
     harness.run();
     assert_eq!(harness.state().state.history.can_redo(), before, "no-op must be inert");
 
@@ -3077,7 +3076,7 @@ fn inch_mode_drag_keeps_px_parity_and_types_onto_the_lattice() {
     let mut harness = shell_harness();
     harness.state_mut().state.ui_target = UiTarget::Stock;
     harness.run();
-    harness.get_by_label("Inches").click();
+    harness.state_mut().state.pending.push_back(CommandKind::SetUnits(Unit::Inches));
     harness.run();
     assert_eq!(harness.state().state.units(), Unit::Inches);
 
@@ -3201,7 +3200,7 @@ fn the_nav_bar_drives_view_state() {
     set_pos(&mut harness, c + egui::vec2(30.0, 0.0));
     button_at(&mut harness, egui::PointerButton::Primary, c + egui::vec2(30.0, 0.0), false);
     harness.run_steps(2);
-    assert_ne!(harness.state().state.cam.yaw, -0.9, "the orbit must move yaw");
+    assert_ne!(harness.state().state.cam.yaw, crate::view_frame::ISO_YAW, "the orbit must move yaw");
     let p = {
         let h = hud(harness.state());
         h.nav_rect(viewport_hud::Nav::Iso).center()
@@ -3209,8 +3208,8 @@ fn the_nav_bar_drives_view_state() {
     click_viewport(&mut harness, p);
     {
         let sh = harness.state();
-        assert_eq!(sh.state.cam.yaw, -0.9, "Iso is the house yaw, exactly");
-        assert_eq!(sh.state.cam.pitch, 0.5);
+        let iso = (crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH);
+        assert_eq!((sh.state.cam.yaw, sh.state.cam.pitch), iso, "Iso is the true isometric, exactly (#7556)");
     }
 
     // Wireframe: the same field the Solids radios own, flipped twice.
@@ -5211,12 +5210,10 @@ fn rename_button_edits_the_browser_label_through_the_command() {
     assert!(model::find_by_name(&state.world, "Contour1").is_some());
 }
 
-/// M13.4: Vertex mode through the real shell - hovering a block corner
-/// lights it (the hover carries the vertex). #7644: a click on the
-/// region kind's page no longer stores the corner: a point bounds no
-/// region, so the command refuses it by name and the source stands.
-/// Stage 2 runs the chip's Set origin on a Deburr - the kind #7644 keeps
-/// a vertex for - which stores the corner and places the WCS there.
+/// M13.4: Vertex mode through the real shell - hovering a block corner lights it (the hover carries the
+/// vertex). #7644: a click on the region kind's page no longer stores the corner: a point bounds no region,
+/// so the command refuses it by name and the source stands. Stage 2 runs the chip's Set origin on a Deburr
+/// (the kind #7644 keeps a vertex for), which stores the corner and places the WCS there.
 #[test]
 fn vertex_mode_hover_lights_a_corner_and_the_click_is_refused() {
     let mut harness = shell_harness();
@@ -5226,7 +5223,9 @@ fn vertex_mode_hover_lights_a_corner_and_the_click_is_refused() {
     assert_eq!(harness.state().state.geo_pick, GeoPick::Vertex);
 
     // The seed block's corner nearest the eye that projects inside the
-    // pane: a convex body's nearest corner is never hidden.
+    // pane: a convex body's nearest corner is never hidden. From the old
+    // house angle: from the true isometric of #7556 the stock's corner is nearest.
+    harness.state_mut().state.cam = crate::viewport::Camera { yaw: -0.9, pitch: 0.5, ..harness.state().state.cam };
     let ([x0, y0], [x1, y1]) = harness.state().state.viewport_rect;
     let (w, hgt) = (x1 - x0, y1 - y0);
     let mvp = harness.state().state.cam.mvp((w / hgt) as f64);
@@ -5345,3 +5344,4 @@ mod post_picker;
 mod stepdown_row;
 mod holder_tilt_row;
 mod post_offer;
+mod op_missing_setup;

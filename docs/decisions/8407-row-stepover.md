@@ -2,8 +2,9 @@
 
 **Decided:** The rows of Zigzag and Auto in 3D Pocket, Rotary Offset and
 Multi-Axis Rough take at most two times the stepover of the rings of Waterline
-(#8136): the flat at the tip (`Tool::face_width`), and 0.6 diameters for a
-ball. A wider one is refused by name. Auto lays rows on each outline in these
+(#8136, #8445): the flat at the tip (`Tool::face_width`) or 0.6 tip diameters,
+the larger one. A ball has no flat and takes 0.6 diameters. A wider one is
+refused by name. Auto lays rows on each outline in these
 kinds, so it has the limit of the rows. A square end mill keeps the diameter
 for rows and half of it for rings.
 
