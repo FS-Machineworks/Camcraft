@@ -34,4 +34,11 @@ for a program that the document's own post then refused.
 controller files and the job name of an Agie job. `verify` has no post argument. A post that a caller names in
 the `post` call is judged by that call only.
 
+**A job with no post chosen.** Most machine files name their post, and the
+machine brings it into the job. A few name none, for example `lathe.mch`. The
+document then keeps the default post, a mill post, and `verify` answers
+`ok: false` with `post_serves`, because `post` without a post name refuses
+there too. The answer is `select_post`. Two turning tests that named the post
+only in the call of `post` now select it first, as a user does.
+
 **Cost.** `verify` reads each post script one time more.
