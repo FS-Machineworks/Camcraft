@@ -32,6 +32,8 @@ pub(in crate::operation::generate) struct Job<'a> {
     pub ahead: bool,
     /// The steel (tagged fixtures) and the parts beside the stock, as boxes `[x0, y0, z0, x1, y1, z1]`.
     pub steel: Vec<[f64; 6]>,
+    /// The widest radius of the cutter, its shank and its holder.
+    pub steel_reach: f64,
 }
 
 /// What `generate` knows of the stock, as it read it.
@@ -151,7 +153,7 @@ pub(in crate::operation::generate) fn plan_job(
     // The steel and the parts that stand over the lowest cut, outside the stock: the holder and the shank reach up, so no upper bound.
     let inside = |b: &[f64; 4]| b[0] >= rect[0] - 1e-6 && b[1] >= rect[1] - 1e-6 && b[2] <= rect[2] + 1e-6 && b[3] <= rect[3] + 1e-6;
     let steel: Vec<[f64; 4]> = job.steel.iter().filter(|b| b[5] > cut_z + 1e-6).map(|b| [b[0], b[1], b[3], b[4]]).filter(|b| !inside(b)).collect();
-    let mut path = machining2d::face_v2(&fp, &FaceV2Job { stock: rect, flat_width: job.tool.face_width(), lead_height, keep_out: &steel })?;
+    let mut path = machining2d::face_v2(&fp, &FaceV2Job { stock: rect, flat_width: job.tool.face_width(), lead_height, keep_out: &steel, steel_reach: job.steel_reach })?;
     path.notes.push(format!("{V2_EXPERIMENTAL} the path kernel planned this Face; it can be shown and simulated, and it cannot be posted"));
     Ok((open_rim(rect, job.d * 0.5, &path)?, path))
 }
@@ -180,6 +182,7 @@ mod tests {
             stock: StockFacts { analytic: true, fidelity_known: true, carried: false, aabb_xy: None },
             ahead: false,
             steel: Vec::new(),
+            steel_reach: 0.0,
         }
     }
 

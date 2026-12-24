@@ -156,17 +156,19 @@ fn check_rows(lead: &str, l: &Layout, guide: &GuideSet, curves: &[Curve]) -> Res
     named(lead, OrderedSet::new(guide, curves.to_vec(), start, StartSide::Outside)).map(|_| ())
 }
 
-/// The first steel box `[x0, y0, x1, y1]` that stands within the reach of the
+/// The first steel box `[x0, y0, x1, y1]` that stands within `reach` of the
+/// path of the
 /// disc along the rows (the rectangle of the tool centres, its ends and its
 /// connectors), as text; `None` when the cutter keeps clear of all of it. The
 /// first row hangs over the low edge and the rows run past the stock ends, so
 /// steel beside the stock can be in reach.
-pub(super) fn steel_in_reach(l: &Layout, steel: &[[f64; 4]]) -> Option<String> {
+pub(super) fn steel_in_reach(l: &Layout, steel: &[[f64; 4]], reach: f64) -> Option<String> {
+    let reach = reach.max(l.r);
     let [u_lo, v_lo, u_hi, v_hi] = l.centres();
     steel.iter().find_map(|&[x0, y0, x1, y1]| {
         let (dx, dy) = ((x0 - u_hi).max(u_lo - x1).max(0.0), (y0 - v_hi).max(v_lo - y1).max(0.0));
-        (dx.hypot(dy) < l.r).then(|| {
-            format!("has no safe air entry beside the stock: the steel at X{x0:.3} to X{x1:.3}, Y{y0:.3} to Y{y1:.3} is within {:.3} mm of the cutter's path (rows run X{u_lo:.3} to X{u_hi:.3}, Y{v_lo:.3} to Y{v_hi:.3})", dx.hypot(dy))
+        (dx.hypot(dy) < reach).then(|| {
+            format!("has no safe air entry beside the stock: the steel at X{x0:.3} to X{x1:.3}, Y{y0:.3} to Y{y1:.3} is within {:.3} mm of the cutter's path (the cutter, its shank and holder reach {reach:.3} mm; rows run X{u_lo:.3} to X{u_hi:.3}, Y{v_lo:.3} to Y{v_hi:.3})", dx.hypot(dy))
         })
     })
 }

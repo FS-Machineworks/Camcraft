@@ -49,7 +49,7 @@ impl Case {
         }
     }
     fn plan(&self) -> Result<Toolpath, String> {
-        face_v2(&self.params(), &FaceV2Job { stock: self.stock, flat_width: self.flat, lead_height: self.lead, keep_out: &[] }).map_err(|e| e.to_string())
+        face_v2(&self.params(), &FaceV2Job { stock: self.stock, flat_width: self.flat, lead_height: self.lead, keep_out: &[], steel_reach: 0.0 }).map_err(|e| e.to_string())
     }
     fn job(&self) -> Job {
         Job {

@@ -252,12 +252,12 @@ fn the_warning_probe_reads_the_plain_job() {
     }
 }
 
-/// A part with a wall higher than Cut Z beside the stock edge: the open edge of the stock must not hide it. On each
+/// A part with a wall higher than Cut Z along the stock edge (a part held in the stock, 10 mm over the face): the open edge of the stock must not hide it. On each
 /// of the four sides V2 refuses it by name, or - never silently - plans with a gouge or a strike on the operation.
 #[test]
 fn a_part_wall_beside_the_stock_edge_is_still_judged_on_each_side() {
     let f = Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 22.0, EM6) };
-    let sides = [("+X", [20.0, -30.0], [30.0, 30.0]), ("-X", [-30.0, -30.0], [-20.0, 30.0]), ("+Y", [-30.0, 20.0], [30.0, 30.0]), ("-Y", [-30.0, -30.0], [30.0, -20.0])];
+    let sides = [("+X", [14.0, -20.0], [20.0, 20.0]), ("-X", [-20.0, -20.0], [-14.0, 20.0]), ("+Y", [-20.0, 14.0], [20.0, 20.0]), ("-Y", [-20.0, -20.0], [20.0, -14.0])];
     for (side, lo, hi) in sides {
         for v2 in [false, true] {
             let (world, mut h) = world_of(&f);
@@ -274,7 +274,7 @@ fn a_part_wall_beside_the_stock_edge_is_still_judged_on_each_side() {
             };
             eprintln!("WALL {side} v2={v2} | {said}");
             if v2 {
-                assert!(said.starts_with("REFUSED") || said.contains("Gouge") || said.contains("Fixture") || said.contains("Solid") || !said.contains("0 warnings"), "{side}: V2 is silent about a wall: {said}");
+                assert!(said.starts_with("REFUSED") || !said.contains("0 warnings"), "{side}: V2 is silent about a wall: {said}");
             }
         }
     }

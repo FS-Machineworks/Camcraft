@@ -48,6 +48,8 @@ pub struct FaceV2Job<'a> {
     pub lead_height: Option<f64>,
     /// The steel (jaws, fixtures) that stands in the height of the cut, as footprints `[x0, y0, x1, y1]`.
     pub keep_out: &'a [[f64; 4]],
+    /// The widest radius (mm) of the cutter, its shank and its holder: the steel is kept this far from the path.
+    pub steel_reach: f64,
 }
 
 /// The tolerance (mm) of the load reading.
@@ -108,7 +110,7 @@ pub fn face_v2(p: &FaceParams, job: &FaceV2Job<'_>) -> Result<Toolpath, GenError
     supported(p)?;
     let Some(stock_top) = p.stock_top else { return Err(refuse("cannot prove the remaining stock top under the complete tool sweep")) };
     let layout = rows::layout(V2_FACE, job.stock, p.tool_diameter, job.flat_width, p.stepover)?;
-    if let Some(why) = rows::steel_in_reach(&layout, job.keep_out) {
+    if let Some(why) = rows::steel_in_reach(&layout, job.keep_out, job.steel_reach) {
         return Err(refuse(&why));
     }
     let zs = levels(p)?;
