@@ -278,7 +278,7 @@ fn adaptive_rough_then_rest_pocket_does_not_rapid_or_plunge_deep_into_corner() {
     use camcraft_motion::cl::MoveKind;
     use camcraft_motion::machining3d::pocket3d_with_rest_prev;
     use camcraft_motion::stock_sim::{Backend, Stock};
-    use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
+    use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, acquit_plunge_by_prior, verify};
 
     let facets = cube_with_open_quadrant();
     let stock_box = Region::new(vec![Loop::new(vec![
@@ -318,6 +318,9 @@ fn adaptive_rough_then_rest_pocket_does_not_rapid_or_plunge_deep_into_corner() {
 
     for (strat, load, step, entry) in [
         (PocketStrategy::OffsetRings, 0.2, 1.5, Entry3D::Helix),
+        (PocketStrategy::OffsetRings, 0.2, 1.5, Entry3D::Arc),
+        (PocketStrategy::OffsetRings, 0.2, 1.5, Entry3D::Ramp),
+        (PocketStrategy::OffsetRings, 0.2, 1.5, Entry3D::Plunge),
         (PocketStrategy::Adaptive, 0.3, 1.0, Entry3D::Helix),
     ] {
         let rest_p = Pocket3DParams {
@@ -368,42 +371,23 @@ fn adaptive_rough_then_rest_pocket_does_not_rapid_or_plunge_deep_into_corner() {
             finish_tol: None,
             fixtures: &[],
             spindle: None,
+            plunge_stepdown: Some(step),
             ..Default::default()
         };
-        let warns = verify(&combined, &cx);
-        let rapids: Vec<_> = warns.iter().filter(|w| matches!(w, Warning::RapidInStock { at } if *at >= rest_start)).collect();
-        let plunges: Vec<_> = warns.iter().filter(|w| matches!(w, Warning::PlungeTooDeep { at, .. } if *at >= rest_start)).collect();
-        eprintln!("strat={strat:?} step={step}: {} rest moves, {} rapids {:?}, {} plunges {:?}", rest.moves.len(), rapids.len(), rapids, plunges.len(), plunges);
-        for w in &rapids {
-            if let Warning::RapidInStock { at } = w {
-                eprintln!("  rapid[{at}] (rest_start={rest_start}): {:?}", combined.moves[*at]);
-                let lo = at.saturating_sub(3);
-                let hi = (*at + 4).min(combined.moves.len());
-                for i in lo..hi {
-                    eprintln!("    [{i}] {:?}", combined.moves[i]);
-                }
-                let q = combined.moves[*at].to;
-                eprintln!("    mask cells near ({:.3},{:.3}):", q.x, q.y);
-                let c = mask_cols.cell();
-                let o = mask_cols.origin();
-                let mut mx = f64::NEG_INFINITY;
-                for iy in 0..mask_cols.ny() {
-                    for ix in 0..mask_cols.nx() {
-                        let p = mask_cols.center(ix, iy);
-                        if (p.x - q.x).hypot(p.y - q.y) <= 3.175 + c {
-                            let z = mask_cols.top_at(ix, iy);
-                            if z > mx { mx = z; }
-                        }
-                    }
-                }
-                eprintln!("    mask cell={c}, origin={o:?}, max_z_in_disc={mx}");
-            }
-        }
-        for w in &plunges {
-            if let Warning::PlungeTooDeep { at, .. } = w {
-                eprintln!("  plunge[{at}]: {:?}", combined.moves[*at]);
-            }
-        }
-        assert!(rapids.is_empty(), "strat={strat:?} step={step}: rapid into standing rest stock: {rapids:?}");
+        // As the app does after `verify`: a plunge is read again on the grid
+        // of the program ahead (#7281). The rough leaves cusps some 0.02 mm
+        // wide between that grid's column centres; under the rim alone they
+        // are below its resolution. The rapids get no such second reading.
+        let mut warns = verify(&combined, &cx);
+        acquit_plunge_by_prior(&combined, &mask_cols, tool.radius, cx.z_tol, &mut warns);
+        let named = |hit: fn(&Warning) -> Option<usize>| -> Vec<_> {
+            let bad = warns.iter().filter(|w| hit(w).is_some_and(|at| at >= rest_start));
+            bad.map(|w| (w, hit(w).and_then(|at| combined.moves.get(at)))).collect()
+        };
+        let rapids = named(|w| if let Warning::RapidInStock { at } = w { Some(*at) } else { None });
+        let plunges = named(|w| if let Warning::PlungeTooDeep { at, .. } = w { Some(*at) } else { None });
+        let case = format!("strat={strat:?} step={step} entry={entry:?}");
+        assert!(rapids.is_empty(), "{case}: rapid into standing rest stock: {rapids:?}");
+        assert!(plunges.is_empty(), "{case}: a straight feed through more than one stepdown: {plunges:?}");
     }
 }

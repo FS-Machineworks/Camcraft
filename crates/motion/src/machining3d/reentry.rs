@@ -7,8 +7,9 @@
 //! crate's own geometry. No vendor material.
 
 use super::descent::{Ask, descend, fallback, feed_down, mat_top, push_zig3, zig_fallback};
-use super::level_ctx::{LevelCtx, feed_leg, rest_top};
+use super::level_ctx::{LevelCtx, feed_leg};
 use super::params::Entry3D;
+use super::rest_standing::{deep_bite, rest_top};
 
 use crate::cl::{Move, MoveKind, PathBuilder};
 use crate::geo2d::Point2;
@@ -96,11 +97,13 @@ pub(super) fn reenter(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, entry: Entry
     // Each candidate runs on a copy and is kept only if it is clean: no
     // plunge into solid (a helix that fits only far off the pass start
     // dives again there) and no crossing of a move already posted (the
-    // verifier's Crossing law, which a lifted shell's legs can meet).
+    // verifier's Crossing law, which a lifted shell's legs can meet), nor
+    // refused for the stock that stands under a plunge (#8610).
     let n0 = b.moves().len();
     let clean = |t: &PathBuilder| {
         let mv = t.moves();
-        !crate::machining2d::moves_cross_prior(&mv[n0..], &mv[..n0])
+        !t.notes().iter().any(|n| n.starts_with(crate::approach::DEEP_PLUNGE_REFUSAL))
+            && !crate::machining2d::moves_cross_prior(&mv[n0..], &mv[..n0])
             && !(n0..mv.len()).any(|i| {
                 let m = &mv[i];
                 let q = Point2::new(m.to.x, m.to.y);
@@ -141,7 +144,7 @@ pub(super) fn reenter(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, entry: Entry
         b.note_once("entry: a pass start inside the level has no room for a helix or ramp - the tool is not centre-cutting, plunged over its cleared core");
         return None;
     }
-    if entry == Entry3D::Plunge {
+    if entry == Entry3D::Plunge && deep_bite(b, lvl, a.entry, tip).is_none() {
         return None;
     }
     let mut trial = b.clone();
@@ -152,8 +155,7 @@ pub(super) fn reenter(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, entry: Entry
     }
     if let Ok((pre, n, zf)) = zig_fallback(lvl, a) {
         let mut trial = b.clone();
-        push_zig3(&mut trial, lvl, a, &pre, n, zf);
-        if clean(&trial) {
+        if push_zig3(&mut trial, lvl, a, &pre, n, zf) && clean(&trial) {
             *b = trial;
             b.note_once("entry: a pass start inside the level has no room for the entry - ramp along the pass instead");
             return Some(None);
@@ -231,6 +233,7 @@ mod tests {
             field: None,
             rest: None,
             rest_whole: false,
+            now: None,
             tz: 2.0,
             kept: false,
             settle: std::cell::Cell::new(0.0),
