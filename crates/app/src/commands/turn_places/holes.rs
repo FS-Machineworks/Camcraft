@@ -161,6 +161,7 @@ pub(crate) fn check_loaded(world: &World, followed: &std::collections::HashSet<S
             e.entity_view(world).set(meta);
         }
     }
+    super::pattern::check_loaded(world, followed);
 }
 
 /// Only a replacement list, including clearing the list, can repair a

@@ -18,7 +18,7 @@ mod holes;
 pub use holes::{CHECK, REPICK};
 mod pattern;
 pub use pattern::DIRECTION;
-pub(crate) use pattern::{joined, noted, settled};
+pub(crate) use pattern::{ask, checked, noted, reviewed};
 pub(crate) use holes::{Review, check_loaded, follows, generation_refusal, held};
 #[cfg(test)]
 mod frame_table_tests;

@@ -51,9 +51,19 @@ pub struct PatternDto {
     pub setup: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suppressed: bool,
-    /// #8412: the part turned after the direction was stated.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub turned: bool,
+    /// #8412; absent - the setup holds its part as modelled, or the file is
+    /// of a version that did not know of the turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<PatternDirectionDto>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum PatternDirectionDto {
+    /// The part turned after the direction was stated.
+    Turned,
+    /// The setup holds its part turned, and nothing is open.
+    Checked,
 }
 
 fn is_by_tool(o: &PatternOrderDto) -> bool {
@@ -88,7 +98,11 @@ pub(super) fn collect(world: &World, entity: &flecs_ecs::prelude::Entity) -> Opt
         label: model::operation_meta_of(world, entity).label,
         setup: p.setup,
         suppressed: p.suppressed,
-        turned: crate::commands::turn_places::noted(world, entity),
+        direction: if crate::commands::turn_places::noted(world, entity) {
+            Some(PatternDirectionDto::Turned)
+        } else {
+            crate::commands::turn_places::checked(world, entity).then_some(PatternDirectionDto::Checked)
+        },
     })
 }
 
@@ -175,8 +189,9 @@ pub(super) fn apply(world: &World, entity: &flecs_ecs::prelude::Entity, dto: Opt
         members: p.members,
         disabled_instances: disabled,
     });
-    if p.order.is_some() || p.label.is_some() || p.turned {
-        let needs_review = if p.turned { vec![crate::commands::turn_places::DIRECTION.to_owned()] } else { Vec::new() };
+    let turned = p.direction == Some(PatternDirectionDto::Turned);
+    if p.order.is_some() || p.label.is_some() || turned {
+        let needs_review = if turned { vec![crate::commands::turn_places::DIRECTION.to_owned()] } else { Vec::new() };
         entity.entity_view(world).set(OperationMeta { order: p.order, label: p.label, needs_review });
     }
     Ok(())

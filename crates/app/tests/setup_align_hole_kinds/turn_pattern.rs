@@ -1,6 +1,6 @@
 //! #8412, review 2 of #8431: a turn carries copy 1 of a pattern folder and
 //! not the direction of the copies. The simulation judges copy 1 only, so
-//! the post waits until the user states the direction or confirms it.
+//! the post waits until the user marks the direction as reviewed.
 //! Provenance: the probe of the review, over the plate of the parent suite.
 use super::turn::{drill_holes, upright_drill};
 use super::*;
@@ -46,7 +46,7 @@ fn post(world: &World, h: &mut History) -> Result<String, String> {
 fn assert_held(world: &World, h: &mut History, what: &str) {
     assert_eq!(notes(world, "Cut"), [DIRECTION], "{what}");
     let why = post(world, h).expect_err("the copies are not on the part");
-    assert!(why.contains("direction of the pattern"), "{what}: {why}");
+    assert!(why.contains("direction of the copies"), "{what}: {why}");
 }
 
 /// The two turns of the review. Both posted a hole beside the part.
@@ -65,10 +65,10 @@ fn a_turn_of_a_patterned_drill_holds_the_post_until_the_direction_is_checked() {
     }
 }
 
-/// The new direction is the answer: the two holes post, with no more word.
-/// A new count is not an answer. Undo returns the note with the direction.
+/// No edit is the answer, also not the right direction: only the user knows
+/// that each direction was checked. After that the two holes post.
 #[test]
-fn a_new_direction_settles_the_note_and_a_new_count_does_not() {
+fn no_edit_clears_the_note_and_the_review_does() {
     let (world, mut h, folder) = patterned(2);
     h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]).expect("turn"));
     let at = drill_holes(&world)[0].xy;
@@ -77,10 +77,15 @@ fn a_new_direction_settles_the_note_and_a_new_count_does_not() {
     h.execute(&world, EditPatternFolder::new(&world, &folder, &edit(row([1.0, 0.0, 0.0], 3))).expect("a new count"));
     assert_eq!(notes(&world, "Cut"), [DIRECTION]);
     h.execute(&world, EditPatternFolder::new(&world, &folder, &edit(row([0.0, 1.0, 0.0], 2))).expect("a new direction"));
-    assert!(notes(&world, "Cut").is_empty());
+    assert_held(&world, &mut h, "the right direction, not reviewed");
+    h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("reviewed"));
     post(&world, &mut h).expect("both holes of the turned part");
-    assert!(h.undo(&world) && h.undo(&world), "the path and the direction");
+    assert!(h.undo(&world) && h.undo(&world), "the path and the review");
     assert_eq!(notes(&world, "Cut"), [DIRECTION]);
+    regroup(&world, &mut h, &folder, &[]);
+    h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("reviewed outside the folder"));
+    regroup(&world, &mut h, &folder, &["Cut"]);
+    assert_eq!(notes(&world, "Cut"), [DIRECTION], "that review did not show the copies");
 }
 
 /// Whole parts on the table keep their pitch: the user confirms that.
@@ -213,22 +218,24 @@ fn a_copy_that_is_added_after_the_turn_in_the_old_direction_is_held() {
     assert!(notes(&world, "Cut").is_empty(), "the user confirmed this direction");
 }
 
-/// Each direction that makes copies needs its answer. The folder forgets the
-/// turn when no old direction is left.
+/// A review with a row of one copy does not show the direction of that row,
+/// so its first copies ask again. The review of the full grid is the last one.
 #[test]
-fn a_new_direction_of_one_row_does_not_answer_for_the_other() {
+fn a_row_that_made_no_copies_at_the_review_asks_again() {
     let edit = |kind| PatternEdit { kind: Some(kind), ..Default::default() };
-    let grid = |dir1, dir2| PatternKind::Grid { dir1, count1: 2, spacing1: PITCH, dir2, count2: 2, spacing2: PITCH };
-    let (x, y, back) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]);
-    let (world, mut h, folder) = patterned(2);
+    let grid = |count1| PatternKind::Grid { dir1: [1.0, 0.0, 0.0], count1, spacing1: PITCH, dir2: [0.0, 1.0, 0.0], count2: 2, spacing2: PITCH };
+    let (world, mut h, folder) = patterned(1);
+    h.execute(&world, EditPatternFolder::new(&world, &folder, &edit(grid(1))).expect("before the turn"));
     h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]).expect("turn"));
-    h.execute(&world, EditPatternFolder::new(&world, &folder, &edit(grid(x, y))).expect("a second row"));
-    assert_eq!(notes(&world, "Cut"), [DIRECTION], "the first row has the old direction");
-    h.execute(&world, EditPatternFolder::new(&world, &folder, &edit(grid(y, back))).expect("both"));
+    h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("the second row is right"));
     assert!(notes(&world, "Cut").is_empty());
+    h.execute(&world, EditPatternFolder::new(&world, &folder, &edit(grid(2))).expect("copies in the first row"));
+    assert_held(&world, &mut h, "the first row was not reviewed");
+    h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("the full grid"));
+    h.execute(&world, EditPatternFolder::new(&world, &folder, &edit(grid(3))).expect("one more copy"));
     regroup(&world, &mut h, &folder, &[]);
     regroup(&world, &mut h, &folder, &["Cut"]);
-    assert!(notes(&world, "Cut").is_empty(), "the folder is settled");
+    assert!(notes(&world, "Cut").is_empty(), "each direction was reviewed");
 }
 
 /// A copy of the operation from before the turn goes into the folder.
@@ -277,6 +284,67 @@ fn a_folder_with_a_member_of_another_part_remembers_the_turn() {
     h.execute(&world, MoveModel::new(&world, "part", Location { rot, ..Default::default() }).expect("turn of the first part"));
     assert!(notes(&world, "Other").is_empty(), "the other part did not turn");
     regroup(&world, &mut h, &folder, &["Other", "Cut"]);
-    assert_eq!(notes(&world, "Cut"), [DIRECTION]);
-    assert!(notes(&world, "Other").is_empty());
+    for op in ["Cut", "Other"] {
+        assert_eq!(notes(&world, op), [DIRECTION], "{op}: a change of a turned folder asks for each member");
+    }
+}
+
+/// An old direction is old in each row, and also when it comes back from a
+/// display with a small difference. Both cases posted a copy at an old place.
+#[test]
+fn an_old_direction_in_the_other_row_or_read_back_keeps_the_note() {
+    let edit = |kind| PatternEdit { kind: Some(kind), ..Default::default() };
+    let (x, y) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    let slant = [1.0, 1.0, 0.0];
+    let near = [std::f64::consts::FRAC_1_SQRT_2, 0.7068, 0.0];
+    let other_row = PatternKind::Grid { dir1: y, count1: 2, spacing1: PITCH, dir2: x, count2: 2, spacing2: PITCH };
+    for (before, after) in [(x, other_row), (slant, row(near, 3)), (slant, row([0.707, 0.707, 0.0], 3)), (slant, row([1.0, 1.0 + 1e-15, 0.0], 3))] {
+        let (world, mut h, folder) = patterned(1);
+        h.execute(&world, EditPatternFolder::new(&world, &folder, &edit(row(before, 2))).expect("before the turn"));
+        h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]).expect("turn"));
+        h.execute(&world, EditPatternFolder::new(&world, &folder, &edit(after.clone())).expect("an old direction stays"));
+        assert_held(&world, &mut h, &format!("{after:?}"));
+    }
+}
+
+/// An older version turned the part and saved. The holes were picked again
+/// there, and each place is right, so only this note speaks of the copies.
+#[test]
+fn a_turned_folder_of_an_older_file_asks_once() {
+    use camcraft_app::project::{open, save_text};
+    let (world, mut h, _) = patterned(2);
+    assert!(!save_text(&world).unwrap().contains("\"direction\""), "no turn: the file has no new key");
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]).expect("turn"));
+    h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("reviewed"));
+    let text = save_text(&world).unwrap();
+    let own = new_world();
+    open(&own, &text).unwrap();
+    assert!(notes(&own, "Cut").is_empty(), "a save of this version keeps the review");
+    let mut file: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let rows = file["entities"].as_array_mut().unwrap().iter_mut().filter_map(|e| e.get_mut("pattern")?.as_object_mut());
+    assert_eq!(rows.map(|p| usize::from(p.remove("direction").is_some())).sum::<usize>(), 1);
+    let old = new_world();
+    open(&old, &file.to_string()).unwrap();
+    assert_held(&old, &mut History::default(), "an older file");
+    History::default().execute(&old, MarkOperationReviewed::new(&old, "Cut").expect("one review"));
+    let done = new_world();
+    open(&done, &save_text(&old).unwrap()).unwrap();
+    assert!(notes(&done, "Cut").is_empty(), "one review is enough");
+}
+
+/// The member is in a setup that did not turn, and waits for a review for
+/// a different reason. That review says nothing of the direction.
+#[test]
+fn a_review_of_something_else_does_not_clear_the_folder() {
+    let (world, mut h, folder) = patterned(2);
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
+    h.execute(&world, SetOperationSetup::new(&world, "Cut", Some("Setup2")).expect("out"));
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]).expect("turn"));
+    assert_eq!(notes(&world, &folder), [DIRECTION], "the folder turned");
+    let cut = model::find_by_name(&world, "Cut").unwrap();
+    let mut meta = model::operation_meta_of(&world, &cut);
+    meta.needs_review = vec!["a pick to check".to_owned()];
+    cut.entity_view(&world).set(meta);
+    h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("the pick is right"));
+    assert_eq!(notes(&world, &folder), [DIRECTION], "the direction is still open");
 }

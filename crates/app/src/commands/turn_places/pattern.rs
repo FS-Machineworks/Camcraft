@@ -2,20 +2,23 @@
 //! setup. A turn moves copy 1 with the part, and the direction of the copies
 //! stays, because it can be the pitch of whole parts on the table. The
 //! simulation judges copy 1 only, so no check finds a copy that misses its
-//! hole. The post waits until the user states the direction or confirms it.
+//! hole. The post waits until the user marks the direction as reviewed.
 //! Provenance: our own pattern folder and review note laws.
+
+use std::collections::HashSet;
 
 use flecs_ecs::prelude::{Entity, World};
 
 use super::Location;
-use crate::commands::pattern_folder::Moved;
+use crate::commands::pattern_folder::{Moved, set_metas};
 use crate::model;
 use crate::pattern_folder::{copy_count, folder_of_member, pattern_of};
 use crate::program_entry::{effective_setup, sequence};
 use crate::schema::{OperationMeta, PatternDef, PatternKind};
+use crate::setup_align::alignment;
 
-/// The review note of a member; the user can confirm it.
-pub const DIRECTION: &str = "the part was turned, and the copies of its pattern folder still run in the same direction: check the direction of the pattern";
+/// The review note of a member; only the user can clear it (`MarkOperationReviewed`).
+pub const DIRECTION: &str = "the part was turned after the direction of its pattern folder was stated: check the direction of the copies, and correct it";
 
 /// Put the note on operation `name` when `delta` turns it and a folder can
 /// copy it. A folder or a copy that is switched off counts too: it can be
@@ -38,47 +41,58 @@ pub(super) fn folders(world: &World, setup: Option<&str>, delta: Location) -> Mo
     folders.filter_map(|(key, _)| row(world, &key, true)).collect()
 }
 
-/// Put the note on the operations that come into a folder with an old
-/// direction. `rows` are the rows that the command writes.
-pub(crate) fn joined(world: &World, folder: &str, before: &PatternDef, members: &[String], rows: &mut Moved) {
-    if copy_count(&before.kind) < 2 || !is_noted(world, folder) {
+/// What a change of a folder asks. While the folder is noted, each change of
+/// its pattern or members puts the note on every member of `after`. No edit
+/// clears it: a new direction, count or member does not show that the user
+/// looked at each direction. `rows` are the rows that the command writes.
+pub(crate) fn ask(world: &World, folder: &str, after: &PatternDef, rows: &mut Moved) {
+    if copy_count(&after.kind) < 2 || !model::find_by_name(world, folder).is_some_and(|e| noted(world, &e)) {
         return;
     }
-    for (key, _, next) in rows {
-        if members.contains(key) && !before.members.contains(key) {
-            note(&mut next.needs_review, true);
+    for key in &after.members {
+        match rows.iter_mut().find(|(name, _, _)| name == key) {
+            Some((_, _, next)) => note(&mut next.needs_review, true),
+            None => rows.extend(row(world, key, true)),
         }
     }
 }
 
-/// What a new pattern does to the notes of a folder and its members. Each
-/// row of copies with a new direction is the answer. A new count or spacing
-/// is not, and the first copies in an old direction ask again.
-pub(crate) fn settled(world: &World, folder: &str, members: &[String], before: &PatternKind, after: &PatternKind) -> Moved {
-    let (old, new) = (axes(before), axes(after));
-    let kept = |i: usize| old.get(i).is_some_and(|(dir, _)| *dir == new[i].0);
-    let copies = |i: usize| new[i].1 > 1;
-    let mut rows = Vec::new();
-    if (0..new.len()).any(|i| kept(i) && copies(i)) {
-        if is_noted(world, folder) && (0..new.len()).any(|i| kept(i) && copies(i) && old[i].1 < 2) {
-            rows.extend(members.iter().filter_map(|key| row(world, key, true)));
-        }
-    } else if (0..new.len()).any(|i| !kept(i)) {
-        rows.extend(members.iter().filter_map(|key| row(world, key, false)));
+/// The folder forgets the turn when the user marks one of its members, which
+/// had the note, as reviewed. A row of one copy has a direction that no copy
+/// shows yet, so with such a row the folder keeps the turn.
+pub(crate) fn reviewed(world: &World, member: &str, notes: &[String]) -> Moved {
+    let Some((folder, def)) = folder_of_member(world, member).filter(|_| notes.iter().any(|n| n == DIRECTION)) else {
+        return Vec::new();
+    };
+    let shown = match def.kind {
+        PatternKind::Linear { count, .. } => count > 1,
+        PatternKind::Grid { count1, count2, .. } => count1 > 1 && count2 > 1,
+    };
+    row(world, &folder, false).filter(|_| shown).into_iter().collect()
+}
+
+/// Whether a save states that this folder has no open question in a setup
+/// that holds its part turned. An older version drops the statement, so a
+/// folder that was turned there is found again.
+pub(crate) fn checked(world: &World, folder: &Entity) -> bool {
+    alignment(world, effective_setup(world, folder).as_deref()).is_some_and(turns) && !noted(world, folder)
+}
+
+/// A file of an older version cannot say if the folder or the part came
+/// first. So each folder in a turned setup with no statement asks once.
+pub(super) fn check_loaded(world: &World, stated: &HashSet<String>) {
+    for (key, e) in sequence(world) {
+        let Some(def) = pattern_of(world, &e).filter(|_| !stated.contains(&key) && checked(world, &e)) else { continue };
+        set_metas(world, &row(world, &key, true).into_iter().collect(), true);
+        let mut members = Moved::new();
+        ask(world, &key, &def, &mut members);
+        set_metas(world, &members, true);
     }
-    if !(0..new.len()).any(kept) {
-        rows.extend(row(world, folder, false));
-    }
-    rows
 }
 
 /// Whether the part turned under the direction of this folder.
 pub(crate) fn noted(world: &World, folder: &Entity) -> bool {
     model::operation_meta_of(world, folder).needs_review.iter().any(|n| n == DIRECTION)
-}
-
-fn is_noted(world: &World, folder: &str) -> bool {
-    model::find_by_name(world, folder).is_some_and(|e| noted(world, &e))
 }
 
 fn turns(delta: Location) -> bool {
@@ -100,12 +114,4 @@ fn row(world: &World, key: &str, on: bool) -> Option<(String, OperationMeta, Ope
     let mut next = meta.clone();
     note(&mut next.needs_review, on);
     (next != meta).then(|| (key.to_owned(), meta, next))
-}
-
-/// The direction and the count of each row of copies.
-fn axes(kind: &PatternKind) -> Vec<([f64; 3], u32)> {
-    match *kind {
-        PatternKind::Linear { dir, count, .. } => vec![(dir, count)],
-        PatternKind::Grid { dir1, count1, dir2, count2, .. } => vec![(dir1, count1), (dir2, count2)],
-    }
 }
