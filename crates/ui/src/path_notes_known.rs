@@ -52,12 +52,45 @@ const HELD: &[(&str, (bool, bool))] = &[
 
 /// Which pitches `note` says that the generator held: (entry, between levels).
 pub(crate) fn held_pitch(note: &str) -> Option<(bool, bool)> {
+    if too_long_to_know(note) {
+        return None;
+    }
     HELD.iter().find(|(t, _)| fits(t, note)).map(|(_, of)| *of)
 }
 
 /// Is `note` one of the texts that only report?
 pub(crate) fn harmless(note: &str) -> bool {
-    HARMLESS.iter().any(|t| fits(t, note))
+    !too_long_to_know(note) && within_limits(note) && HARMLESS.iter().any(|t| fits(t, note))
+}
+
+/// The longest note that is matched at all: the known texts are far shorter,
+/// and a project file can hold any text (the matcher recurses over a list of
+/// sides, so the work and the stack are bounded here).
+const LONGEST: usize = 2_000;
+
+fn too_long_to_know(note: &str) -> bool {
+    note.len() > LONGEST
+}
+
+/// A note that states a measured number beside its limit reports a cut that
+/// went as asked only while the measure is within the limit: "measured 160
+/// deg engagement (limit 70 deg)" is a cut over its own limit, whatever its
+/// words are.
+fn within_limits(note: &str) -> bool {
+    note.split("measured ").skip(1).all(|part| {
+        let measured = number_value(part);
+        let limit = part.split_once("(limit ").and_then(|(_, after)| number_value(after));
+        match (measured, limit) {
+            (Some(m), Some(l)) => m <= l + 1e-9,
+            _ => true,
+        }
+    })
+}
+
+/// The number that `text` starts with.
+fn number_value(text: &str) -> Option<f64> {
+    let end = text.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-')).unwrap_or(text.len());
+    text[..end].parse().ok()
 }
 
 /// Does the whole of `note` fit the text `known`?
@@ -70,13 +103,22 @@ fn fits(known: &str, note: &str) -> bool {
         '&' => side(note).is_some_and(|n| fits(rest, n) || n.strip_prefix(", ").is_some_and(|n| fits(known, n))),
         // A name stands at the start: try each place where it ends. No name goes
         // on after ": ", so "warning: " before it is not a part of it.
-        '~' => note.char_indices().skip(1).any(|(i, _)| !note[..i].contains(": ") && fits(rest, &note[i..])),
+        '~' => note.char_indices().skip(1).take(NAME_LONGEST).any(|(i, _)| is_a_name(&note[..i]) && fits(rest, &note[i..])),
         '[' => match wordings(rest) {
             Some((each, after)) => each.iter().any(|w| fits(&format!("{w}{after}"), note)),
             None => false,
         },
         _ => note.strip_prefix(c).is_some_and(|n| fits(rest, n)),
     }
+}
+
+/// The longest name of a tool that a note may start with.
+const NAME_LONGEST: usize = 80;
+
+/// Can `text` be the name of a tool? A name is one phrase: a sentence in
+/// front of it ("STOP - clamp collision. EM-0600") is not a name.
+fn is_a_name(text: &str) -> bool {
+    !text.contains(": ") && !text.contains(". ") && !text.contains(" - ") && !text.contains(';')
 }
 
 /// `note` after the number that it starts with.
@@ -160,6 +202,24 @@ mod tests {
         for t in HARMLESS {
             assert!(REAL.iter().any(|n| super::fits(t, n)), "no sentence for {t}");
         }
+    }
+
+    /// Hostile read, 24 Dec: a known sentence whose number is over its own
+    /// limit, a sentence in front of a tool name, and a very long list.
+    #[test]
+    fn the_numbers_of_a_known_note_hold_their_limits_and_the_name_is_a_name() {
+        assert!(!harmless("trochoidal slot: 12 loops of radius 2.000 mm a level at a 0.5000 mm step, measured 160.0 deg engagement (limit 70.0 deg)"));
+        assert!(!harmless("3D Adaptive (Trochoidal): 3 level(s) cut by 41 trochoidal loops, measured 91.0 deg engagement (limit 90.0 deg); 0 level(s) cut by the Spiral plan"));
+        let flute = "has a flute length of 22.000 mm; this operation cuts 27.000 mm below the stock top; above the flutes, the shank or the holder goes into the cut and can rub or collide - use a tool with a flute length of at least 27.000 mm, or cut less deep";
+        assert!(harmless(&format!("EM-1000-4FL {flute}")));
+        assert!(!harmless(&format!("STOP - clamp collision. EM-1000-4FL {flute}")));
+        assert!(!harmless(&format!("Clamp collision. EM-1000-4FL {flute}")), "a sentence in front is no part of a name");
+        assert!(!harmless(&format!("{} EM-1000-4FL {flute}", "x".repeat(200))));
+        let sides: String = (1..4000).map(|i| format!(", Side {i}")).collect();
+        let long = format!("Rotary Flow: the picked chains group into 4000 sides - Side A{sides}");
+        let started = std::time::Instant::now();
+        assert!(!harmless(&long), "a note over the length limit is not known");
+        assert!(started.elapsed() < std::time::Duration::from_millis(200), "no work is spent on it");
     }
 
     #[test]
