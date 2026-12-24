@@ -15,10 +15,10 @@ use camcraft_sim::stock_sim::Stock;
 use camcraft_sim::verify::PlungeChain;
 
 use super::args::ToolSpec;
+use super::cutter::{cut, Cutter};
 use super::entry::{Entry, Plunge, CHECK, CLEAR, TOL};
 use super::posed::ring_least;
 use super::report::Report;
-use super::stock::cut;
 
 /// Stock-distance reads allowed for one steep feed.
 const MAX_READS: usize = 2_000_000;
@@ -37,6 +37,8 @@ pub struct Feed<'a> {
     pub posed: bool,
     pub t_no: u32,
     pub tool: &'a ToolSpec,
+    /// The shape that cuts the stock: a drill leaves its cone, a bull nose its corner.
+    pub shape: Cutter,
     /// The stock's Z span, and the cell of the check.
     pub z: [f64; 2],
     pub cell: f64,
@@ -113,7 +115,7 @@ impl Entry {
             if self.needs_surface() {
                 let mut takes = self.surface(stock, &plunge);
                 if takes.is_ok_and(|s| s.meets()) && !pending.is_empty() {
-                    cut(stock, pending, r, f.tool.ball)?;
+                    cut(stock, pending, f.shape)?;
                     takes = self.surface(stock, &plunge);
                 }
                 self.start_hole(&plunge, takes, report);
@@ -122,7 +124,7 @@ impl Entry {
         } else if f.tool.center_cut != Some(true) && !f.tool.probe && PlungeChain::steep_feed(f.mv, TOL) {
             let mut meets = near(stock, f, r);
             if meets != Ok(false) && !pending.is_empty() {
-                cut(stock, pending, r, f.tool.ball)?;
+                cut(stock, pending, f.shape)?;
                 meets = near(stock, f, r);
             }
             if meets != Ok(false) {

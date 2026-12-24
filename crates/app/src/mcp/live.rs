@@ -30,6 +30,7 @@ const LIVE_REFUSED: &[(&str, &str)] = &[
 without the app's unsaved-changes prompt; ask the user to open the file (File > Open)",
     ),
     (super::nc_sim_tools::TOOL.name, super::nc_sim_tools::HEADLESS_ONLY),
+    (super::planner_tools::NAME, super::planner_tools::LIVE_REFUSED),
     // #6880: the same law for the blank - the window's New asks first.
     (
         "new_document",
@@ -55,7 +56,7 @@ pub enum GateKind {
     /// `set_sheet_job`: its allowance is a floor the post holds the program to; `set_part_in_spindle`,
     /// `set_table_station`: they open a mill setup to turning work).
     LimitEdit,
-    /// File writes (`save_project`, `export_tool_library`, `save_post_script`, `export_fixture_dxf` with `path`,
+    /// File writes (`save_project`, `export_sim_job`, `export_tool_library`, `save_post_script`, `export_fixture_dxf` with `path`,
     /// `convert_tool_step_to_profile` with `dxf_out_path`, and the cut recipe library writes
     /// `save_cut_recipe`, `rename_cut_recipe`, `delete_cut_recipe`).
     FileWrite,
@@ -101,6 +102,7 @@ pub fn requires_approval(tool: &str, args: &Value) -> Option<GateKind> {
         | "export_tool_library"
         | "export_holders"
         | "export_setup_sheet_pdf"
+        | "export_sim_job"
         | "save_library_component"
         | "delete_library_component"
         | "save_post_script"
@@ -318,15 +320,16 @@ pub fn answer_live_with(
         bg: None,
         gate: None,
     };
-    let saved = server.env.history.saved_point();
+    let saved = server.env.session.history().saved_point();
     let reply = server.handle_line(line);
-    *history = std::mem::take(&mut server.env.history);
+    let (_, lent, path, doc_stamp) = server.env.session.into_parts();
+    *history = lent;
     // #6881 review: the window keeps its own file. A save to another file is
     // a copy for the window, so its unsaved changes stay unsaved (#107).
-    if server.env.doc_path.as_deref() != doc_path {
+    if path.as_deref() != doc_path {
         history.restore_saved_point(saved);
     }
-    LiveAnswer { reply, tool, doc_stamp: server.env.doc_stamp.take() }
+    LiveAnswer { reply, tool, doc_stamp }
 }
 
 /// The live refusals that come before any dispatch: a tool the live
@@ -344,14 +347,12 @@ fn refuse_before_dispatch(msg: &Value, name: &str, args: &Value, options: &LiveO
 
 /// The session state of one live call against the caller's document.
 fn live_env(world: &World, history: History, doc_path: Option<&Path>, options: &LiveOptions) -> Env {
+    let session = crate::session::Session::from_parts(world.clone(), history, doc_path.map(Path::to_path_buf), options.doc_stamp.clone());
     Env {
-        world: world.clone(),
-        history,
+        session,
         logs: Vec::new(),
         errors: Vec::new(),
-        doc_path: doc_path.map(Path::to_path_buf),
         doc_read_only: options.read_only,
-        doc_stamp: options.doc_stamp.clone(),
         posted: None,
         last_value: Value::Null,
         selection: options.selection.clone(),

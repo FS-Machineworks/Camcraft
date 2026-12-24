@@ -67,6 +67,8 @@ mod f0_rotary_flow_prior_reads;
 mod f0_rotary_flow_sides;
 #[path = "../rotary_flow_stepdown.rs"]
 mod f0_rotary_flow_stepdown;
+#[path = "../rotary_guided_flat_tool.rs"]
+mod f0_rotary_guided_flat_tool;
 #[path = "../rotary_guided_stepdown.rs"]
 mod f0_rotary_guided_stepdown;
 #[path = "../rotary_leave.rs"]
@@ -75,8 +77,14 @@ mod f0_rotary_leave;
 mod f0_rotary_leave_review;
 #[path = "../rotary_letter.rs"]
 mod f0_rotary_letter;
+#[path = "../rotary_parallel_flat_tool.rs"]
+mod f0_rotary_parallel_flat_tool;
 #[path = "../rotary_parallel_keyway.rs"]
 mod f0_rotary_parallel_keyway;
+#[path = "../rotary_pass_lead.rs"]
+mod f0_rotary_pass_lead;
+#[path = "../rotary_pass_lead_combos.rs"]
+mod f0_rotary_pass_lead_combos;
 #[path = "../rotary_parallel_stepdown.rs"]
 mod f0_rotary_parallel_stepdown;
 #[path = "../rotary_rings_about_y.rs"]
