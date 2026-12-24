@@ -53,12 +53,15 @@ pub(super) fn model_src(state: &State, entity: &flecs_ecs::prelude::Entity, by: 
 /// still takes the exact live pick path, never a delayed hover.
 pub(super) fn hover_ready(ctx: &egui::Context, state: &mut State) -> bool {
     let indexing = state.frame_cache.preparing_picks.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    let indexing = indexing || state.frame_cache.hold_picks;
     if indexing {
         ctx.request_repaint_after(std::time::Duration::from_millis(16));
-    }
-    if indexing {
         state.hover = None;
         state.hover_mesh = None;
+        state.frame_cache.preparing_since.get_or_insert_with(camcraft_app::clock::Instant::now);
+    } else {
+        state.frame_cache.preparing_since = None;
     }
     !indexing
 }
