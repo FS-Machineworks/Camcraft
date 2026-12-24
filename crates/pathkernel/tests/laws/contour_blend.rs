@@ -106,9 +106,8 @@ fn contour_blend_a_round_wall_has_no_turn_and_keeps_its_lap() {
     let sharp = planned(&with_blend(&s, &s.clearing, None, 0.0));
     let plan = planned(&with_blend(&s, &s.clearing, Some(4.0), 0.0));
     assert_eq!(plan.blend.map(|b| b.turns), Some(0), "a round wall has no turn");
-    let k = vec![sharp.finish.laps[0].lap().to_vec()];
-    let worst = plan.finish.laps[0].lap().iter().map(|q| to_polys(*q, &k)).fold(0.0_f64, f64::max);
-    assert!(worst <= TOL, "the lap stays: {worst}");
+    // With no turn the blended lap is the sharp lap, point for point.
+    assert_eq!(plan.finish.laps[0].lap(), sharp.finish.laps[0].lap(), "the lap stays");
 }
 
 /// A square of half-width 20 with rounds of `round` at its corners, 16 chords a quarter.
@@ -193,6 +192,15 @@ fn contour_blend_bad_radius_is_refused_by_name() {
     }
 }
 
+/// The nearest that the finish laps of `plan` come to `wall` (closed polylines), each lap edge
+/// read at 9 points.
+fn nearest(plan: &ContourPlan, wall: &[Vec<Point2>]) -> f64 {
+    plan.finish.laps.iter().flat_map(|l| l.lap().windows(2)).flat_map(|w| (0..=8).map(move |k| {
+        let t = f64::from(k) / 8.0;
+        p(w[0].x + t * (w[1].x - w[0].x), w[0].y + t * (w[1].y - w[0].y))
+    })).map(|q| to_polys(q, wall)).fold(f64::INFINITY, f64::min)
+}
+
 #[test]
 fn contour_blend_a_conventional_lap_walks_its_loop_the_other_way() {
     // Since #7775 a conventional lap runs against its loop; the blended lap walks it the same way.
@@ -234,4 +242,28 @@ fn contour_blend_a_long_overlap_whose_end_is_clear_of_the_blend_plans() {
     // An end in the blend is still refused by name.
     let e = refused(&with_blend(&sq, &sq.clearing, Some(4.0), 18.0));
     assert_eq!((e.stage(), e.reason()), (Stage::Finish, BLEND_AT_SEAM), "{}", e.text());
+}
+
+#[test]
+fn contour_blend_round_an_l_island_keeps_off_the_island_as_the_sharp_lap() {
+    // An L-shaped island in an 80 mm square pocket: four pocket turns and the inside corner of the
+    // island; the blended laps come no nearer to the island than the sharp laps (3.995, tool R4):
+    // off the turns they are the sharp laps.
+    let island = poly(&[(-15.0, -15.0), (15.0, -15.0), (15.0, 0.0), (0.0, 0.0), (0.0, 15.0), (-15.0, 15.0)]);
+    let pocket = poly(&[(-40.0, -40.0), (40.0, -40.0), (40.0, 40.0), (-40.0, 40.0)]);
+    let s = setup_at(pocket, vec![island.clone()], 0.0);
+    let wall = vec![island.iter().chain(island.first()).copied().collect::<Vec<_>>()];
+    for rho in [1.0, 2.5, 4.0] {
+        for overlap in [0.0, 1.0] {
+            let sharp = planned(&with_blend(&s, &s.clearing, None, overlap));
+            let plan = planned(&with_blend(&s, &s.clearing, Some(rho), overlap));
+            assert_eq!(plan.blend.map(|b| b.turns), Some(5), "{rho} {overlap}: four pocket turns and the island's inside corner");
+            let arc = plan.arcs.iter().flat_map(|a| a.lap.iter().filter_map(FitPart::arc));
+            let at_corner = arc.filter(|a| (a.radius() - rho).abs() < 1e-3 && a.centre().x > 0.0 && a.centre().y > 0.0 && a.centre().x < 10.0).count();
+            assert_eq!(at_corner, 1, "{rho} {overlap}: one arc of the radius at the inside corner");
+            let (near, sharp_near) = (nearest(&plan, &wall), nearest(&sharp, &wall));
+            // 3.995: the rounds of the area are flattened within ARC_TOL (0.005).
+            assert!(near >= sharp_near && near >= 4.0 - 0.005 - 1e-6, "{rho} {overlap}: {near} against {sharp_near}");
+        }
+    }
 }

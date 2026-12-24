@@ -72,7 +72,7 @@ pub fn blend(lap: &KernelRegion, fin: Finish, (swept, cuts): (&Region, &[Vec<Poi
         return Err(refused(Stage::Recipe, BAD_BLEND_INPUT, None));
     }
     let open = area.offset(-rho).and_then(|e| e.offset_fine(rho, FLAT)).map_err(geo)?;
-    let reading = turns(area, &open, tol)?;
+    let (reading, pieces) = turns(area, &open, tol)?;
     if open.loops().len() != area.loops().len() {
         return Err(refused(Stage::Finish, BLEND_NO_FIT, reading.rest_at));
     }
@@ -89,7 +89,7 @@ pub fn blend(lap: &KernelRegion, fin: Finish, (swept, cuts): (&Region, &[Vec<Poi
     let mut used = vec![false; open.loops().len()];
     let mut laps = Vec::with_capacity(fin.laps.len());
     for l in fin.laps {
-        let pts = walk_on(open.loops(), &mut used, &l)?;
+        let pts = splice(&walk_on(open.loops(), &mut used, &l)?, l.lap(), &pieces, slack)?;
         if !inside(&room, &pts)? {
             return Err(refused(Stage::Finish, BLEND_CUTS_WALL, pts.iter().copied().find(|q| !room.contains(*q))));
         }
@@ -101,11 +101,13 @@ pub fn blend(lap: &KernelRegion, fin: Finish, (swept, cuts): (&Region, &[Vec<Poi
     Ok(Verdict::done((Finish { laps, reading: fin.reading }, reading)))
 }
 
-/// The readings of the pieces that the opening cuts off; each piece deeper
-/// than `tol` must be one turn, else [`BLEND_NO_FIT`] at its deepest point.
-fn turns(area: &Region, open: &Region, tol: f64) -> Result<BlendReading, FinishRefusal> {
+/// The readings of the pieces that the opening cuts off, and the pieces that
+/// are turns: each piece deeper than `tol` must be one turn, else
+/// [`BLEND_NO_FIT`] at its deepest point.
+fn turns(area: &Region, open: &Region, tol: f64) -> Result<(BlendReading, Vec<Loop>), FinishRefusal> {
     let cut = area.difference(open).map_err(geo)?;
     let mut rd = BlendReading { turns: 0, rest: 0.0, rest_at: None };
+    let mut pieces = Vec::new();
     for l in cut.loops().iter().filter(|l| l.is_ccw()) {
         let deepest = l.points().iter().map(|q| (*q, to_loops(*q, open.loops()))).max_by(|a, b| a.1.total_cmp(&b.1));
         let Some((at, depth)) = deepest.filter(|d| d.1 > tol) else { continue };
@@ -113,11 +115,12 @@ fn turns(area: &Region, open: &Region, tol: f64) -> Result<BlendReading, FinishR
             return Err(refused(Stage::Finish, BLEND_NO_FIT, Some(at)));
         }
         rd.turns += 1;
+        pieces.push(l.clone());
         if depth > rd.rest {
             (rd.rest, rd.rest_at) = (depth, Some(at));
         }
     }
-    Ok(rd)
+    Ok((rd, pieces))
 }
 
 /// True when the points of the piece `pts` that lie on the lap and off the
@@ -202,6 +205,46 @@ fn walk_on(open: &[Loop], used: &mut [bool], l: &FinishLap) -> Result<Vec<Point2
     }
     pts.dedup_by(|a, b| (a.x - b.x).hypot(a.y - b.y) <= KERNEL_TOL);
     Ok(pts)
+}
+
+/// The blended lap: the sharp lap `sharp`, each turn replaced by its blend.
+/// A point of the `walk` on a turn of `pieces` is on a blend. Each other
+/// point is within `near` of the sharp lap (the opening is the area there,
+/// its rounds flattened afresh), and there the blended lap is the sharp lap
+/// itself, vertex for vertex: off the turns it is never nearer to the wall.
+fn splice(walk: &[Point2], sharp: &[Point2], pieces: &[Loop], near: f64) -> Result<Vec<Point2>, FinishRefusal> {
+    let foot = |q: Point2, a: Point2, b: Point2| {
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let l2 = dx * dx + dy * dy;
+        let t = if l2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        Point2::new(a.x + t * dx, a.y + t * dy)
+    };
+    let (Some(&first), Some(&last)) = (sharp.first(), sharp.last()) else { return Err(refused(Stage::Finish, BLEND_AT_SEAM, None)) };
+    let mut out = Vec::with_capacity(sharp.len() + walk.len());
+    out.push(first);
+    // The segment of the sharp lap and the point on it where the walk last was.
+    let (mut k, mut at, mut on_blend) = (0, first, false);
+    for &q in walk {
+        if to_loops(q, pieces) <= SNAP {
+            if !on_blend {
+                out.push(at);
+            }
+            out.push(q);
+            on_blend = true;
+            continue;
+        }
+        let j = (k..sharp.len().saturating_sub(1)).find(|&j| seg_dist(q, sharp[j], sharp[j + 1]) <= near).ok_or_else(|| refused(Stage::Finish, FINISH_GEOMETRY, Some(q)))?;
+        let f = foot(q, sharp[j], sharp[j + 1]);
+        if on_blend {
+            out.push(f);
+        } else {
+            out.extend_from_slice(&sharp[k + 1..=j]);
+        }
+        (k, at, on_blend) = (j, f, false);
+    }
+    out.push(last);
+    out.dedup_by(|a, b| (a.x - b.x).hypot(a.y - b.y) <= KERNEL_TOL);
+    Ok(out)
 }
 
 #[cfg(test)]
