@@ -49,6 +49,7 @@ mod external_child;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod external_client;
 mod features;
+mod fixture_clearance_tools;
 mod fixture_profile_tools;
 mod fixture_fixed_tools;
 mod fixture_tools;
@@ -184,6 +185,8 @@ mod holder_shape_tools;
 // #4389: holder files.
 mod holder_file_tools;
 mod convert_tools;
+#[cfg(test)]
+mod session_env_tests;
 
 // #183: the same tool table served live from inside the GUI, over a
 // loopback socket, against the app's own document and History.
