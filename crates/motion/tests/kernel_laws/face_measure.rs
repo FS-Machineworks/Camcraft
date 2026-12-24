@@ -74,6 +74,8 @@ pub struct Report {
     pub rapid_at: Option<P3>,
     pub jaw_cutter: usize,
     pub jaw_holder: usize,
+    /// The first sample where the cutter meets a jaw: tip place, jaw index, overlap in Z (mm) and the XY gap to the box (mm, negative = inside).
+    pub jaw_first: Option<(P3, usize, f64, f64)>,
     /// The vertical rapid retracts, the rapid distance, the feed distance while the disc touches the stock,
     /// the feed in the air, the vertical feed, and the feed time (s).
     pub retracts: usize,
@@ -273,6 +275,8 @@ fn jaws(all: &[Seg], j: &Job, r: &mut Report) {
                 let over = |(lo, hi): (f64, f64)| lo < b[5] && hi > b[2];
                 if over(body) && reach(b, p[0], p[1]) < j.cut_r {
                     r.jaw_cutter += 1;
+                    let ov = body.1.min(b[5]) - body.0.max(b[2]);
+                    r.jaw_first.get_or_insert((p, 0, ov, reach(b, p[0], p[1]) - j.cut_r));
                 }
                 if over(holder) && reach(b, p[0], p[1]) < j.holder_r {
                     r.jaw_holder += 1;

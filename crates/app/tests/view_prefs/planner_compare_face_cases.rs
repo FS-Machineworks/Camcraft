@@ -183,3 +183,41 @@ fn a_jaw_in_reach_refuses_and_a_jaw_clear_of_the_cutter_and_the_holder_plans() {
     let r = measure::measure(&p.moves, &job([32.0, -30.0, 0.0, 40.0, 30.0, 10.0]));
     assert!(r.ok(&job([32.0, -30.0, 0.0, 40.0, 30.0, 10.0])), "{}", r.line(&f.measure_job()));
 }
+
+/// The whole road of one job with steel beside the stock: the generation, the warnings of the operation, the
+/// verification gate (fixture and collision check of the simulation) and the post, for each planner, with the jaw
+/// as an imported model with the fixture role and as the built-in vise.
+#[test]
+fn the_jaw_probe_follows_the_job_through_generation_the_gate_and_the_post() {
+    use camcraft_app::commands::{InsertVise, History};
+    use camcraft_app::vise::{self};
+    use camcraft_app::commands::VisePlacement;
+    let f = Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 22.0, EM6) };
+    for kind in ["imported jaw, X 21 to 30, Z 0 to 40", "built-in 80 mm vise fitted to the stock"] {
+        for v2 in [false, true] {
+            let (world, mut h): (_, History) = world_of(&f);
+            if kind.starts_with("imported") {
+                h.execute(&world, ImportModel::from_mesh("jaw", cube(Point3::new(21.0, -30.0, 0.0), Point3::new(30.0, 30.0, 40.0))));
+                h.execute(&world, TagFixture::new(&world, "jaw", None).expect("tag"));
+            } else {
+                let row = vise::size("80 mm self-centering").map(vise::ViseSize::half_open).expect("vise");
+                h.execute(&world, InsertVise::new(&world, &row, None, VisePlacement::FitStock).expect("fits"));
+            }
+            let boxes: Vec<_> = camcraft_app::fixture::named_boxes_for(&world, None).into_iter().map(|(n, b)| format!("{n}: {b:?}")).collect();
+            set_planner_choice(&world, v2);
+            let said = match GenerateOperation::new(&world, OP) {
+                Err(e) => format!("REFUSED at generation: {e}"),
+                Ok(cmd) => {
+                    h.execute(&world, cmd);
+                    let e = model::find_by_name(&world, OP).expect("op");
+                    let tp = model::toolpath_of(&world, &e).expect("path");
+                    let out = std::env::temp_dir().join(format!("camcraft-4885-jaw-{v2}-{}.nc", std::process::id()));
+                    let posted = posting::post_setup(&world, &out).map(|_| "POSTED".to_string()).unwrap_or_else(|e| format!("post refused: {e}"));
+                    let _ = std::fs::remove_file(&out);
+                    format!("generated; warnings {:?}; status {:?}; gate {:?}; {posted}", tp.warnings.iter().map(|w| format!("{w:?}")).collect::<Vec<_>>(), operation::status_of(&world, &e), posting::verification_gate(&world))
+                }
+            };
+            eprintln!("JAWROAD {kind} | v2={v2} | boxes {boxes:?} | {said}");
+        }
+    }
+}
