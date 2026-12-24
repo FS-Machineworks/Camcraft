@@ -294,7 +294,11 @@ fn follow_system_language_unpins_and_returns_to_the_locale() {
 
 /// #853 Part 2: an unknown-but-well-formed tag in the file (a language this
 /// build does not ship) is not worn: the interface falls back to English, and
-/// the file keeps its tag for display rather than being rewritten.
+/// the file keeps its tag for display rather than being rewritten. The save
+/// step (SHOULD-FIX 4 of the review of 75ceae06): the decision rule "an
+/// unrelated save never erases a stored tag" also covers a tag this build
+/// does not speak - the fallback to English is for this run, and an
+/// unrelated pick writes the file again without dropping the user's word.
 #[test]
 fn an_unknown_language_in_the_file_falls_back_to_english() {
     let store = temp_dir("language-unknown").join(FILE_NAME);
@@ -307,5 +311,10 @@ fn an_unknown_language_in_the_file_falls_back_to_english() {
     assert_eq!(camcraft_i18n::lang(), camcraft_i18n::Lang::En, "the interface stays English");
     let (saved, _) = prefs::load(&store);
     assert_eq!(saved.language.as_deref(), Some("de"), "the file keeps its tag for display");
+    // The save step: an unrelated pick writes the file again.
+    run(&mut state, CommandKind::SelectTheme(light()));
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.theme, light(), "the unrelated pick is written");
+    assert_eq!(saved.language.as_deref(), Some("de"), "an unrelated save keeps the stated tag");
     camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
 }

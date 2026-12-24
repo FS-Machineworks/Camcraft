@@ -155,7 +155,17 @@ impl State {
         let (language, language_pinned) = if camcraft_i18n::env_override() {
             (stated.language, stated.language_pinned)
         } else {
-            (self.language.map(|l| l.tag().to_owned()), self.language_pinned)
+            // #853 Part 2, review SHOULD-FIX 4: a pinned state whose
+            // in-memory language is `None` comes only from a stored tag this
+            // build does not speak (the load falls back to English for this
+            // run). The decision rule "an unrelated save never erases a
+            // stored tag" covers that tag: an unrelated pick writes the file
+            // without dropping the user's stated word.
+            let language = match (&self.language, self.language_pinned) {
+                (None, true) => stated.language.clone(),
+                _ => self.language.map(|l| l.tag().to_owned()),
+            };
+            (language, self.language_pinned)
         };
         let now = ViewPrefs {
             theme: theme_of(&self.session_prefs),
