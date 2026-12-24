@@ -204,6 +204,17 @@ pub struct OpUi {
     pub picks: crate::op_picks::OpPicks,
 }
 
+/// The unapplied draft of an operation page that the user left for another
+/// operation (any door: a tree click, an Issues button), with the stored
+/// parameters it was typed over. It comes back when the page of that
+/// operation opens again and the stored operation is still the same.
+#[derive(Clone, Debug)]
+pub struct ParkedDraft {
+    pub draft: OpUi,
+    pub base_params: OpParams,
+    pub base_area: AreaControls,
+}
+
 impl Default for OpUi {
     fn default() -> Self {
         OpUi {

@@ -1064,7 +1064,7 @@ pub enum CommandKind {
 
 #[path = "state_ui_drafts.rs"]
 mod ui_drafts;
-pub use ui_drafts::{FixtureUi, ModelUi, OpUi, RepairUi, SetupsUi, StockUi, WcsUi};
+pub use ui_drafts::{FixtureUi, ModelUi, OpUi, ParkedDraft, RepairUi, SetupsUi, StockUi, WcsUi};
 
 #[path = "state_geo_chips.rs"]
 mod geo_chips;
@@ -1580,6 +1580,9 @@ pub struct State {
     pub struck_cache: camcraft_app::fixture_view::StruckCache,
     /// Properties / Tool Library pane drafts (ephemeral; see [`OpUi`]).
     pub op_ui: OpUi,
+    /// The unapplied drafts of operation pages that were left, by operation
+    /// name (see [`ParkedDraft`]).
+    pub parked_op_drafts: HashMap<String, crate::state::ParkedDraft>,
     /// Viewport click routing: whole models vs feature faces vs edge
     /// chains. Ephemeral view state like the drafts above - the mode is
     /// set from the Operations page radio row, never saved or undone.

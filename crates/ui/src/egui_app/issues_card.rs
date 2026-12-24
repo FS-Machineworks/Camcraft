@@ -255,6 +255,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             if let Some(p) = spot {
                 actions::frame_at(state, [p.x, p.y, p.z]);
             }
+            state.reveal_path(&name);
             apply(state, Fix::Open(name));
         }
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),

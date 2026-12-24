@@ -112,9 +112,19 @@ fn consecutive_refusals_follow_the_open_operation_and_current_reason() {
     *feed = -5.0;
     assert_refusal(&st, "Copy", "feed");
     open_operation(&mut st, "Op");
-    assert!(refusal_rows(&st).is_empty(), "the first draft was discarded on switch");
+    // Hostile read of page 4, blocker 1: a draft that is left is parked, not
+    // lost. It comes back with the page of its own operation, with its own
+    // row, and it never belongs to Copy.
+    assert_refusal(&st, "Op", "plunge feed");
+    set_plunge_feed(&mut st, 1.0);
+    assert!(refusal_rows(&st).is_empty(), "the corrected draft has no row");
 
     open_operation(&mut st, "Copy");
+    assert_refusal(&st, "Copy", "feed");
+    let OpParams::Face { feed, .. } = &mut st.op_ui.params else {
+        panic!("expected the copied Face draft");
+    };
+    *feed = 1200.0;
     set_plunge_feed(&mut st, -5.0);
     assert_refusal(&st, "Copy", "plunge feed");
     st.run(CommandKind::Undo);
