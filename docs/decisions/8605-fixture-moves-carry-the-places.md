@@ -10,6 +10,24 @@ cannot follow is refused by name.
 when it is made. So a new fixture command has the carry without a call of its
 own.
 
+**The fixture route reads no field** (the third review of #8726). Each
+operation on the moved body, on a stock that it can be the part of, or on a DXF
+profile on such a stock asks for a check (`LOOSE`), and the post is held. A
+paste asks when a body that the operation can cut does not lie where it lay at
+the copy, with a tag or without one. What can go along still goes along, and
+what cannot is refused by name.
+
+- Three finds were of one kind: the code asked "does this operation store a
+  place?", and each field that the question did not know gave a silent program.
+  The third was the origin of a tilted plane. A typed height, a height from the
+  stock, a face of the stock, a boundary and a DXF profile were silent too. The
+  comment with the list of the fields is on the PR.
+- A fixture command moves no stock. So an operation on the stock is at a
+  different place on the part after it, also with no coordinate in it.
+- **Cost:** one confirmation for each operation, also where all of it went along
+  (a Drill on the body itself). A list of the fields that are safe would remove
+  it, and would be one more list that can miss a field.
+
 **Why.** A part could be tagged, turned and untagged. The Drill kept its old
 hole places, and the post had a copy beside the part, with no message.
 
@@ -27,10 +45,10 @@ loaded, while its part had the tag was beside the part after the untag.
   vise that sinks into it, a clamp that lies in it. A part can stand in each of
   these places too, so no measure can tell them apart. The move of a tagged body
   thus carries no place of an operation on a stock. When no part without a tag
-  lies in the stock, these operations ask for a check (`LOOSE`) and the post is
-  held. This holds also for a stock that is made from the tagged body.
+  lies in the stock, these operations ask for a check. This holds also for a
+  stock that is made from the tagged body.
 - The places of an operation whose source is the body itself go with it: the
-  operation names the body, and nothing is read from geometry.
+  operation names the body, and nothing is read from geometry. They ask too.
 - An operation can have a face of the stock as its source. It cuts the part in
   that stock too.
 - A copy on the clipboard remembers its part. A tag, a turn or a move before the

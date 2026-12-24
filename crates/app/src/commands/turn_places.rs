@@ -36,10 +36,11 @@ mod tests;
 pub struct Places {
     /// `None`: a DXF profile with no face to lie on.
     pose: Option<Location>,
-    /// The part of these places, and where the bodies lie that can be it. A
-    /// tag, a turn or a move before the paste changes what the stock shows.
+    /// The part of these places. A tag before the paste changes what the
+    /// stock shows.
     part: Part,
-    loose: Vec<(String, Location)>,
+    /// Where each body lay that the operation can cut.
+    lay: bodies::Lay,
     holes: holes::Recognised,
 }
 
@@ -92,22 +93,21 @@ impl Places {
     pub fn copy(world: &World, op: &Operation) -> Self {
         let setup = op.setup.as_deref();
         let part = bodies::part_of(world, op, setup);
-        let loose = bodies::loose(world, &part);
-        Self { pose: pose(world, op, setup, &part), part, loose, holes: holes::Recognised::of(world, op) }
+        Self { pose: pose(world, op, setup, &part), part, lay: bodies::Lay::of(world, op), holes: holes::Recognised::of(world, op) }
     }
 
     /// Re-express a copy before validating it in the target setup.
     pub fn place(&self, world: &World, name: &str, op: &mut Operation, notes: &mut Vec<String>) -> Result<(), CommandError> {
         let part = bodies::part_now(world, op, &self.part);
-        // The part of the copy is gone, or a body that can be it has moved.
-        let unknown = matches!((&self.part, &part), (Part::One(_), Part::Unknown(_))) || bodies::loose(world, &self.part) != self.loose;
-        if unknown && stores_places(&op.params) {
+        // A body moved since the copy: no list of fields says what went along.
+        let moved = self.lay.moved(world);
+        if moved && matches!(part, Part::Unknown(_)) {
             bodies::ask(notes);
             return Ok(());
         }
         let target = pose(world, op, op.setup.as_deref(), &part);
         if self.pose != target {
-            if bodies::on_stock_of_fixture(world, op, &part) && stores_places(&op.params) {
+            if bodies::on_stock_of_fixture(world, op, &part) {
                 bodies::ask(notes);
                 return Ok(());
             }
@@ -115,6 +115,9 @@ impl Places {
             if let Some(delta) = ridden(op, Some(ride)).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))? {
                 carry(name, op, notes, delta, &self.holes)?;
             }
+        }
+        if moved {
+            bodies::ask(notes);
         }
         Ok(())
     }
@@ -173,7 +176,7 @@ impl Changes {
                 // A turn can put the stock at another place.
                 Frame::Stock => ridden(op, profile),
             }
-        }, false)
+        }, |_| false, false)
     }
 
     pub(super) fn model(world: &World, name: &str, old: Location, new: Location, ride: impl Fn(&str) -> Option<Ride>) -> Result<Self, CommandError> {
@@ -204,24 +207,30 @@ impl Changes {
             // The move is stated in the document, as a tilted plane is.
             let a = if frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
             Ok(follows(op).then(|| compose(a, compose(delta, inverse(a)))))
-        }, true)
-        .map(|mut changes| {
-            changes.0.extend(bodies::asked(world, &loose));
-            changes
-        })
+        }, |op| fixture && bodies::cuts(world, op, name, &loose), true)
     }
 
-    fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, single_move: bool) -> Result<Self, CommandError> {
+    fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, asks: impl Fn(&Operation) -> bool, single_move: bool) -> Result<Self, CommandError> {
         let mut edits = Vec::new();
         for (name, e) in setup::operation_order(world) {
             let Some(op) = model::operation_of(world, &e) else { continue };
-            let Some(delta) = change(&op).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))? else { continue };
+            let delta = change(&op).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))?;
+            let asks = asks(&op);
+            if delta.is_none() && !asks {
+                continue;
+            }
             let meta = model::operation_meta_of(world, &e);
             let mut next = State(op.clone(), meta.clone());
-            carry(&name, &mut next.0, &mut next.1.needs_review, delta, &holes::Recognised::of(world, &op))?;
+            if let Some(delta) = delta {
+                carry(&name, &mut next.0, &mut next.1.needs_review, delta, &holes::Recognised::of(world, &op))?;
+            }
             let prev = State(op, meta);
+            let carried = prev != next;
+            if asks {
+                bodies::ask(&mut next.1.needs_review);
+            }
             if prev != next {
-                if single_move && let SrcRef::Selection(items) = &prev.0.src
+                if carried && single_move && let SrcRef::Selection(items) = &prev.0.src
                     && items.windows(2).any(|pair| pair[0].entity != pair[1].entity)
                     && source_profiles(world, &prev.0.src).is_empty()
                 {

@@ -4,7 +4,7 @@
 //! Provenance: the probe of a review of #8431, over the parent suite.
 use super::turn::{drill_holes, upright_drill};
 use super::turn_carried::on_the_part;
-use super::turn_pattern::{assert_held, notes, row};
+use super::turn_pattern::{notes, row};
 use super::*;
 use camcraft_app::commands::turn_places::{CHECK, DIRECTION, LOOSE};
 use camcraft_app::commands::{
@@ -36,6 +36,12 @@ fn place(world: &World, h: &mut History, plate: &str, yaw: f64) {
     h.execute(world, PlaceOnPlate::new(world, "part", plate, MountAt::Hole("C3".into()), yaw).expect("on the plate"));
 }
 
+/// The question on the places and the one on the copies: the post waits.
+fn asks_both(world: &World, h: &mut History, what: &str) {
+    assert_eq!(notes(world, "Cut"), [LOOSE, DIRECTION], "{what}");
+    assert!(posts(world, h).is_err_and(|why| why.contains("direction of the copies")), "{what}: held");
+}
+
 /// Each fixture command that turns the part, or what it stands on.
 #[test]
 fn a_part_that_turns_as_a_fixture_keeps_its_holes_and_asks_for_the_direction() {
@@ -44,7 +50,8 @@ fn a_part_that_turns_as_a_fixture_keeps_its_holes_and_asks_for_the_direction() {
         let plate = on_plate(&world, &mut h);
         if route == "plate" {
             place(&world, &mut h, &plate, 0.0);
-            assert!(notes(&world, "Cut").is_empty(), "no turn yet");
+            assert_eq!(notes(&world, "Cut"), [LOOSE], "no turn yet");
+            h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("checked"));
         }
         let before = drill_holes(&world);
         match route {
@@ -52,25 +59,28 @@ fn a_part_that_turns_as_a_fixture_keeps_its_holes_and_asks_for_the_direction() {
             "place" => place(&world, &mut h, &plate, 90.0),
             _ => h.execute(&world, TurnFixture::new(&world, &plate, 2, 90.0).expect("turn of the plate")),
         }
-        assert_eq!(notes(&world, "Cut"), [DIRECTION], "{route}: held while it is a fixture");
+        assert_eq!(notes(&world, "Cut"), [LOOSE, DIRECTION], "{route}: held while it is a fixture");
         let after = drill_holes(&world);
         assert_ne!(after, before, "{route}");
         h.execute(&world, UntagFixture::new(&world, "part").expect("untag"));
         on_the_part(&world);
-        assert_held(&world, &mut h, route);
+        asks_both(&world, &mut h, route);
         assert!(h.undo(&world) && h.undo(&world) && h.undo(&world), "the path, the tag and the turn");
         assert_eq!(drill_holes(&world), before, "{route}: undo");
         assert!(notes(&world, "Cut").is_empty(), "{route}: undo");
     }
 }
 
-/// A move with no turn takes the holes along and asks nothing. The turn of a
-/// fixture that no operation cuts asks nothing.
+/// A move with no turn takes the holes along, asks for one check, and asks
+/// nothing of the copies. The turn of a fixture that no operation cuts asks
+/// nothing.
 #[test]
-fn a_shift_and_a_different_fixture_ask_nothing() {
+fn a_shift_asks_for_one_check_and_a_different_fixture_asks_nothing() {
     let (world, mut h) = tagged();
     let at = Location { pos: Point3::new(7.0, 3.0, 0.0), ..Default::default() };
     h.execute(&world, MoveFixture::new(&world, "part", at).expect("move"));
+    assert_eq!(notes(&world, "Cut"), [LOOSE]);
+    h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("checked"));
     let plate = on_plate(&world, &mut h);
     h.execute(&world, TurnFixture::new(&world, &plate, 2, 90.0).expect("a plate with nothing on it"));
     assert!(notes(&world, "Cut").is_empty());
@@ -175,7 +185,7 @@ fn an_operation_on_the_clipboard_during_the_turn_is_held_when_it_is_back() {
     places.place(&world, "Cut", &mut op, &mut carried).expect("the places follow");
     h.execute(&world, PasteOperation::new(&world, "Cut", op, carried).expect("paste"));
     super::turn_pattern::regroup(&world, &mut h, &folder, &["Cut"]);
-    assert_held(&world, &mut h, "back in the folder");
+    asks_both(&world, &mut h, "back in the folder");
 }
 
 /// An older version turned the part and left the holes where they were. The
@@ -362,3 +372,5 @@ fn body_beside(world: &World, h: &mut History, k: i32) {
 
 #[path = "turn_fixture_stock.rs"]
 mod stock;
+#[path = "turn_fixture_fields.rs"]
+mod fields;

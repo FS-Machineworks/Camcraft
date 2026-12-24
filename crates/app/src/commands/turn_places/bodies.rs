@@ -12,7 +12,7 @@
 
 use flecs_ecs::prelude::{Entity, World};
 
-use super::{Changes, State};
+use super::{Changes, source_profiles};
 use crate::commands::CommandError;
 use crate::commands::move_model::aligned_owner;
 use crate::fixture_clash::{PENETRATION_MM, place};
@@ -159,10 +159,64 @@ pub(super) fn part_now(world: &World, op: &Operation, copied: &Part) -> Part {
     copied.clone()
 }
 
-/// Where each body lies that can be the part.
-pub(super) fn loose(world: &World, part: &Part) -> Vec<(String, Location)> {
-    let Part::Unknown(names) = part else { return Vec::new() };
-    names.iter().map(|n| (n.clone(), model::find_by_name(world, n).and_then(|e| model::transform_of(world, &e)).unwrap_or_default())).collect()
+/// The bodies that an operation can cut, and where each one lay at the copy. A
+/// body that lies elsewhere at the paste asks, with a tag or without one: no
+/// place of the operation is read, so none can be forgotten.
+#[derive(Clone)]
+pub(super) struct Lay(Vec<(String, Option<Location>)>);
+
+impl Lay {
+    pub(super) fn of(world: &World, op: &Operation) -> Self {
+        let mut names = Vec::new();
+        for source in sources(world, op) {
+            let is_stock = model::find_by_name(world, &source).is_some_and(|e| model::stock_def_of(world, &e).is_some());
+            if !is_stock {
+                names.push(source);
+                continue;
+            }
+            match part_in(world, &source) {
+                Part::One(name) => names.push(name),
+                // Several parts, and nothing shows which one: each of them.
+                Part::Unknown(list) if list.is_empty() => {
+                    let parts = model::model_entities(world).into_iter().filter(|(_, e)| !model::is_fixture(world, e));
+                    names.extend(parts.map(|(name, _)| name));
+                }
+                Part::Unknown(list) => names.extend(list),
+            }
+        }
+        Self(names.into_iter().map(|n| { let at = lies(world, &n); (n, at) }).collect())
+    }
+
+    pub(super) fn moved(&self, world: &World) -> bool {
+        self.0.iter().any(|(name, at)| lies(world, name) != *at)
+    }
+}
+
+fn lies(world: &World, name: &str) -> Option<Location> {
+    model::find_by_name(world, name).map(|e| model::transform_of(world, &e).unwrap_or_default())
+}
+
+/// Each entity that the operation cuts by its source. A DXF profile lies on
+/// the stock of the setup, so its stock is one too.
+fn sources(world: &World, op: &Operation) -> Vec<String> {
+    let mut names = match &op.src {
+        SrcRef::Stock => Vec::new(),
+        SrcRef::Entity(n) => vec![n.clone()],
+        SrcRef::Selection(items) => items.iter().map(|i| i.entity.clone()).collect(),
+    };
+    if op.src == SrcRef::Stock || !source_profiles(world, &op.src).is_empty() {
+        names.push(crate::setup::stock_entity_name(world, op.setup.as_deref()));
+    }
+    names.sort_unstable();
+    names.dedup();
+    names
+}
+
+/// Whether the operation cuts the fixture `body`, or one of the stocks that it
+/// can be the part of. Its move asks for a check of each such operation, with a
+/// stored place or not: the stock, a typed height and the work offset stay.
+pub(super) fn cuts(world: &World, op: &Operation, body: &str, stocks: &[String]) -> bool {
+    sources(world, op).iter().any(|n| n == body || stocks.contains(n))
 }
 
 /// The stocks that the fixture `body` can be the part of. A vise or a clamp is
@@ -181,29 +235,6 @@ fn tagged_now(world: &World, body: &str) -> bool {
 /// it since the copy carries no place.
 pub(super) fn on_stock_of_fixture(world: &World, op: &Operation, part: &Part) -> bool {
     matches!(part, Part::One(name) if tagged_now(world, name)) && stock_of(world, op, op.setup.as_deref()).is_some()
-}
-
-/// Each operation with places on one of these stocks asks for a check.
-pub(super) fn asked(world: &World, stocks: &[String]) -> Vec<(String, State, State)> {
-    let mut out = Vec::new();
-    for (name, e) in crate::setup::operation_order(world) {
-        let Some(op) = model::operation_of(world, &e) else { continue };
-        let cut = match &op.src {
-            SrcRef::Stock => stocks.contains(&crate::setup::stock_entity_name(world, op.setup.as_deref())),
-            SrcRef::Entity(n) => stocks.contains(n),
-            SrcRef::Selection(items) => items.iter().any(|i| stocks.contains(&i.entity)),
-        };
-        if !cut || !super::stores_places(&op.params) {
-            continue;
-        }
-        let meta = model::operation_meta_of(world, &e);
-        let mut next = meta.clone();
-        ask(&mut next.needs_review);
-        if next != meta {
-            out.push((name, State(op.clone(), meta), State(op, next)));
-        }
-    }
-    out
 }
 
 /// Whether the body lies in the block, as it stands or as a turned setup turns
