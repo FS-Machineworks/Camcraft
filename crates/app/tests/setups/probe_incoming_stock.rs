@@ -257,3 +257,6 @@ fn the_probe_of_a_leaned_setup_touches_the_real_face() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+#[path = "probe_standing_stock.rs"]
+mod standing;

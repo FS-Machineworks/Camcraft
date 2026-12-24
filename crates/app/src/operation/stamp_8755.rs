@@ -15,8 +15,16 @@ use crate::model;
 /// Write the #8755 salt into `h` for the setup probe on a carried stock.
 pub(in crate::operation) fn write(world: &World, op_name: &str, setup: Option<&str>, params: &OpParams, h: &mut std::hash::DefaultHasher) {
     let managed = || model::find_by_name(world, op_name).is_some_and(|e| model::operation_meta_of(world, &e).setup_work_offset_probe);
-    if matches!(params, OpParams::Probe { .. }) && managed() && super::stamp_stock::carried_heights_salt(world, setup) {
+    if !matches!(params, OpParams::Probe { .. }) || !managed() {
+        return;
+    }
+    if super::stamp_stock::carried_heights_salt(world, setup) {
         h.write(b"setup-probe-on-the-carried-stock-8755");
+    }
+    // #8770: the cuts that stand in the stock of a setup in the same hold.
+    if let Some(d) = crate::rest::clipped_digest(world, op_name, setup) {
+        h.write(b"setup-probe-after-a-cut-in-the-same-hold-8770");
+        h.write_u64(d);
     }
 }
 

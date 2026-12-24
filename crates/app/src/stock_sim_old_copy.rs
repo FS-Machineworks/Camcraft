@@ -1,5 +1,5 @@
 //! Whether the own block of a setup is an old copy of the stock that the setup
-//! takes (#8755). The chain of the rest then starts on the real block.
+//! takes (#8755), or a block that the user set. [`super::route`] asks.
 //! Provenance: our own design; the comparison is standard geometry.
 
 use flecs_ecs::prelude::{Entity, World};
@@ -59,19 +59,36 @@ pub(super) fn is_old(world: &World, setup: Option<&str>) -> bool {
     }
     // A refused carry gives no stock here, and has its own refusal.
     let Some((from, _, turn)) = setup_stock::carried_origin_stock(world, setup) else { return false };
-    if same_model(world, setup, &from, turn) {
+    !same_block(world, setup, &from, turn)
+}
+
+/// Whether the user gave `setup` a block of its own that is not the block that
+/// the program holds in `from`. A copy that `CreateSetup` made is no word of
+/// the user.
+pub(super) fn own_other_block(world: &World, from: &str, setup: &str) -> bool {
+    if !setup_stock::has_declared_stock(world, Some(setup)) {
         return false;
     }
+    let origin = setup_stock::effective_stock_setup(world, Some(from)).unwrap_or_else(|| from.to_owned());
+    crate::setup_relative::transform_between(world, &origin, setup).map_or(true, |turn| !same_block(world, Some(setup), &origin, turn))
+}
+
+/// Whether the own block of `setup` is the one of `from`, turned by `turn`.
+/// `true` too when `from` has none: there is nothing to compare.
+fn same_block(world: &World, setup: Option<&str>, from: &str, turn: Location) -> bool {
+    if same_model(world, setup, from, turn) {
+        return true;
+    }
     let block = |setup: Option<&str>| crate::setup::stock_entity(world, setup).and_then(|e| key_points(world, &e));
-    let Some((mut real, round)) = block(Some(&from)) else { return false };
+    let Some((mut real, round)) = block(Some(from)) else { return true };
     real.iter_mut().for_each(|p| *p = transform_point(*p, turn.pos, turn.rot));
-    let Some((own, own_round)) = block(setup) else { return true };
+    let Some((own, own_round)) = block(setup) else { return false };
     let ordered = own.len() == real.len() && own.iter().zip(&real).all(|(a, b)| near(a, b));
     // A turned block has its corners in another order. A model keeps its order.
     let all_in = |a: &[Point3], b: &[Point3]| a.len() <= 8 && a.iter().all(|p| b.iter().any(|q| near(p, q)));
-    (round - own_round).abs() > SAME || !(ordered || all_in(&own, &real) && all_in(&real, &own))
+    (round - own_round).abs() <= SAME && (ordered || all_in(&own, &real) && all_in(&real, &own))
 }
 
 #[cfg(test)]
-#[path = "old_copy_tests.rs"]
+#[path = "stock_sim_old_copy_tests.rs"]
 mod tests;

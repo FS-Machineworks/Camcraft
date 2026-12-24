@@ -19,7 +19,7 @@ setup that leans (not by a quarter turn) has an upright box as its own block,
 and that is not the leaned block it takes. So its chain goes back also when no
 stock changed, and its operations read Stale one time. For the others, the
 stamps and paths do not change. The blocks are compared by
-their corners or centres in any order (`rest/old_copy.rs`): a block that is
+their corners or centres in any order (`stock_sim_old_copy.rs`): a block that is
 turned over has the same corners in a different order.
 
 **Not in this change.** The program simulation starts on the same old copy, and

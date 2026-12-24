@@ -1,0 +1,139 @@
+//! #8770: the simulation, the rest and the setup probe read one stock: after a
+//! cut in the same hold, through a setup with a block of its own and no
+//! operation, and when a setup holds an old copy of the block that it takes.
+//! Gate map: covers app::stock_sim::route and app::rest::standing_top.
+//! Provenance: our own blocks, our own numbers.
+
+use super::*;
+use camcraft_app::setup_stock::incoming;
+
+/// The top of the stock that the simulation reaches `setup` with. The program
+/// has to be generated.
+fn top(world: &World, setup: &str) -> f64 {
+    incoming(world, setup).unwrap_or_else(|e| panic!("{setup}: {e}")).max[2]
+}
+
+/// Setup3 takes what Setup2 leaves, with its probe on.
+fn third(world: &World, h: &mut History) {
+    h.execute(world, CreateSetup::new(world, None, Some("Setup2")).expect("Setup3"));
+    if camcraft_app::setup_stock::effective(world, "Setup3") != Some(StockSource::FromPrevious) {
+        h.execute(world, SetSetupStockSource::new(world, "Setup3", StockSource::FromPrevious).expect("the stock source"));
+    }
+    h.execute(world, SetSetupWorkOffset::new(world, "Setup3", Some(2)).expect("G56"));
+    h.execute(world, SetSetupProbeWorkOffset::new(world, Some("Setup3"), true).expect("the probe"));
+}
+
+fn off(world: &World, h: &mut History) {
+    h.execute(world, SetSetupProbeWorkOffset::new(world, Some("Setup2"), false).expect("off"));
+}
+
+fn status(world: &World, name: &str) -> OpStatus {
+    camcraft_app::operation::status_of(world, &model::find_by_name(world, name).expect("the operation"))
+}
+
+fn face(z: f64, clearance: f64) -> OpParams {
+    OpParams::Face {
+        floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None, stepover: 3.0,
+        clearance_z: Height::fixed(clearance), cut_z: Height::fixed(z), top_z: None, stepdown: None,
+        feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default(),
+    }
+}
+
+/// Row A. The part is held the same way, so the cut of Setup1 is in the stock
+/// of Setup2 also with "Its own stock".
+#[test]
+fn the_probe_after_a_cut_in_the_same_hold_touches_what_stands() {
+    let (world, mut h) = two(Some(19.5), StockSource::Own);
+    assert_eq!(expects(&world, &mut h), Ok(19.5));
+    assert!((top(&world, "Setup2") - 19.5).abs() < 1e-6, "the simulation");
+    assert_eq!(status(&world, "ProbeWCS1"), OpStatus::Ok);
+    // Another cut in Setup1: the height is a different one.
+    h.execute(&world, camcraft_app::commands::EditOperationParams::new(&world, "Face1", face(18.0, 45.0)).expect("a deeper face"));
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generates"));
+    assert_ne!(status(&world, "ProbeWCS1"), OpStatus::Ok, "the old height is stale");
+    assert_eq!(expects(&world, &mut h), Ok(18.0));
+
+    let (world, mut h) = two(None, StockSource::Own);
+    assert_eq!(expects(&world, &mut h), Ok(20.0), "no cut ahead: its own block");
+}
+
+/// A hole of Setup1 beside the centre leaves the face. One at the centre takes
+/// it away: the probe then goes into the hole, and the program is held.
+#[test]
+fn a_hole_of_the_setup_before_it_is_read_where_the_probe_touches() {
+    for (x, posts) in [(-15.0, true), (0.0, false)] {
+        let (world, mut h) = two(None, StockSource::Own);
+        h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"));
+        add_tool(&world, &mut h, "DR-0400");
+        let mut hole = one_hole();
+        if let OpParams::Drill { holes, .. } = &mut hole {
+            holes[0].xy.x = x;
+        }
+        h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-0400", SrcRef::Stock, hole).expect("drill"));
+        h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generates"));
+        let got = expects(&world, &mut h);
+        assert!(if posts { got == Ok(20.0) } else { got.is_err() }, "hole at {x}: {got:?}");
+    }
+}
+
+/// The cut of Setup1 stands behind the clip of Setup2, and Setup3 takes that.
+#[test]
+fn the_probe_of_a_third_setup_reads_the_cut_behind_a_clip() {
+    let (world, mut h) = two(Some(19.5), StockSource::Own);
+    off(&world, &mut h);
+    add_tool(&world, &mut h, "DR-0400");
+    h.execute(&world, CreateOperation::new(&world, "Drill2", "DR-0400", SrcRef::Stock, one_hole()).expect("drill"));
+    h.execute(&world, GenerateOperation::new(&world, "Drill2").expect("generates"));
+    third(&world, &mut h);
+    assert_eq!(expects(&world, &mut h), Ok(19.5));
+    assert!((top(&world, "Setup3") - 19.5).abs() < 1e-6, "the simulation");
+}
+
+/// Row B. Setup2 has a block of 15 that the user set, and no operation. A copy
+/// that nobody changed is no block of its own.
+#[test]
+fn a_setup_with_its_own_block_and_no_operation_is_read() {
+    for own in [None, Some(15.0)] {
+        let (world, mut h) = two(Some(19.5), StockSource::Own);
+        off(&world, &mut h);
+        if let Some(dz) = own {
+            h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz }, Default::default()).expect("its own block"));
+        }
+        third(&world, &mut h);
+        let real = own.unwrap_or(19.5);
+        assert_eq!(expects(&world, &mut h), Ok(real), "own={own:?}");
+        assert!((top(&world, "Setup3") - real).abs() < 1e-6, "own={own:?}: the simulation reads {}", top(&world, "Setup3"));
+    }
+}
+
+/// Row C. Setup1 has no operation, and its stock changes after Setup2 took a
+/// copy. The simulation starts on the block of Setup1.
+#[test]
+fn the_simulation_starts_on_the_changed_stock() {
+    for dz in [19.6, 20.0, 28.0, 40.0] {
+        let (world, mut h) = two(None, StockSource::FromPrevious);
+        off(&world, &mut h);
+        h.execute(&world, CreateOperation::new(&world, "Face2", "EM-0400-2FL", SrcRef::Stock, face(dz - 0.5, 60.0)).expect("face"));
+        if dz != 20.0 {
+            stock_of_setup1(&world, &mut h, dz);
+        }
+        h.execute(&world, GenerateOperation::new(&world, "Face2").expect("generates"));
+        assert!((top(&world, "Setup2") - dz).abs() < 1e-6, "stock of {dz}: the simulation starts on {}", top(&world, "Setup2"));
+        let posted = post_of(&world);
+        assert!(posted.is_ok(), "stock of {dz}: {posted:?}");
+        let sim = camcraft_app::stock_sim::simulate_document(&world).expect("the simulation");
+        let highest = sim.surface.verts.iter().map(|v| v.z).fold(f64::NEG_INFINITY, f64::max);
+        assert!((highest - (dz - 0.5)).abs() < 1e-6, "stock of {dz}: {highest} stands after the face");
+    }
+}
+
+/// The program that goes at rapid into the larger stock is held.
+#[test]
+fn a_rapid_into_the_changed_stock_is_held() {
+    let (world, mut h) = two(None, StockSource::FromPrevious);
+    off(&world, &mut h);
+    h.execute(&world, CreateOperation::new(&world, "Face2", "EM-0400-2FL", SrcRef::Stock, face(19.5, 30.0)).expect("face"));
+    stock_of_setup1(&world, &mut h, 40.0);
+    let generated = GenerateOperation::new(&world, "Face2").map(|c| h.execute(&world, c));
+    assert!(generated.is_err() || post_of(&world).is_err(), "the clearance of 30 is in a stock of 40");
+}

@@ -16,8 +16,8 @@
 //!   block) - its rest starts from its own block, the side that never
 //!   assumes material gone. Extending the chain into a new blank would
 //!   read cuts that blank never had: gouge-class.
-//!   One exception until #8770: a setup that holds an old copy of the block
-//!   that it takes. The chain starts on the real block, the sim on the copy.
+//!   Both ask one function for the setups that the stock passes
+//!   (`stock_sim::route`, #8770), those with no operation included.
 //! - **A refused carry refuses the rest.** If the body cannot be carried
 //!   into the consumer's setup (a turn the lattice cannot hold, a lathe),
 //!   the stock that setup starts from is unknown: the rest reading is
@@ -26,8 +26,9 @@
 //!   the chain is the same-setup walk and no extra term is written, so
 //!   single-setup stamps and paths are bit-for-bit unchanged.
 
-#[path = "old_copy.rs"]
-mod old_copy;
+#[path = "standing.rs"]
+mod standing;
+pub use standing::{clipped_digest, standing_top};
 
 use super::ahead::{all_ahead, Ahead};
 use crate::stock_sim::carry::{self, Entry};
@@ -100,17 +101,7 @@ impl Chain {
 /// [`REST_CARRY_REFUSAL`] with the carry's own reason (naming both
 /// setups) when a boundary the chain must cross refuses.
 pub(super) fn chain_of(world: &World, name: &str, setup: Option<&str>, with_moves: bool) -> Result<Chain, String> {
-    let consumer = crate::setup::effective(world, setup);
-    let mut segments: Vec<Segment> = Vec::new();
-    for a in all_ahead(world, name, with_moves) {
-        match segments.last_mut() {
-            Some(s) if s.setup == a.setup => s.ops.push(a),
-            _ => segments.push(Segment { setup: a.setup.clone(), turn: None, ops: vec![a] }),
-        }
-    }
-    if segments.last().is_none_or(|s| s.setup != consumer) {
-        segments.push(Segment { setup: consumer, turn: None, ops: Vec::new() });
-    }
+    let mut segments = segments_of(world, name, setup, with_moves);
     // Back from the consumer: every carried boundary extends the chain,
     // the first clip or new block (#320, "Its own stock") ends it.
     let mut start = segments.len() - 1;
@@ -125,23 +116,32 @@ pub(super) fn chain_of(world: &World, name: &str, setup: Option<&str>, with_move
             Err(e) => return Err(format!("{REST_CARRY_REFUSAL}: {e}")),
         }
     }
-    let mut segments = segments.split_off(start);
-    // #8755: a setup that cuts nothing is in no segment. When the first one
-    // takes its stock from such a setup and holds an old copy of the block,
-    // the chain starts on the setup that the stock comes from.
-    if old_copy::is_old(world, segments[0].setup.as_deref()) {
-        while let Some(to) = segments[0].setup.clone().filter(|s| crate::setup_stock::uses_carried_stock(world, Some(s)))
-            && let Some(from) = crate::setup_stock::previous(world, &to)
-        {
-            match carry::entry(world, Some(&from), Some(&to)) {
-                Ok(Entry::Carry(t)) => segments[0].turn = Some(t),
-                Ok(Entry::Clip | Entry::NewBlock) => break,
-                Err(e) => return Err(format!("{REST_CARRY_REFUSAL}: {e}")),
-            }
-            segments.insert(0, Segment { setup: Some(from), turn: None, ops: Vec::new() });
+    Ok(Chain { segments: segments.split_off(start) })
+}
+
+/// The program ahead of `name`, one segment for each setup that the stock
+/// passes; the last one is the consumer's. A setup with no operation has an
+/// empty segment.
+fn segments_of(world: &World, name: &str, setup: Option<&str>, with_moves: bool) -> Vec<Segment> {
+    let consumer = crate::setup::effective(world, setup);
+    let mut segments: Vec<Segment> = Vec::new();
+    for a in all_ahead(world, name, with_moves) {
+        match segments.last_mut() {
+            Some(s) if s.setup == a.setup => s.ops.push(a),
+            _ => segments.push(Segment { setup: a.setup.clone(), turn: None, ops: vec![a] }),
         }
     }
-    Ok(Chain { segments })
+    if segments.last().is_none_or(|s| s.setup != consumer) {
+        segments.push(Segment { setup: consumer, turn: None, ops: Vec::new() });
+    }
+    let mut passed: Vec<Segment> = Vec::with_capacity(segments.len());
+    for s in segments {
+        let mut way = crate::stock_sim::route::route(world, passed.last().and_then(|p| p.setup.as_deref()), s.setup.as_deref());
+        way.pop();
+        passed.extend(way.into_iter().map(|setup| Segment { setup, turn: None, ops: Vec::new() }));
+        passed.push(s);
+    }
+    passed
 }
 
 /// The body the crossing chain leaves standing, in the consumer's frame:
