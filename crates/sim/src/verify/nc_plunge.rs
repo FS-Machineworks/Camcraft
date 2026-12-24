@@ -114,6 +114,9 @@ pub struct PlungeChain {
     /// steps (#8576), so a steep feed split below `tol` is still caught.
     steep_down: f64,
     steep_lateral: f64,
+    /// Highest stock seen under the current tiny-step steep run before the
+    /// steps cut it away (#8576), so `0.009 mm` steps do not mask a 9 mm cut.
+    steep_surface: Option<f64>,
 }
 
 impl PlungeChain {
@@ -147,11 +150,11 @@ impl PlungeChain {
         let down = m.from.z - m.to.z;
         // One run of steep feeds (including tiny steps, #8576) is tracked together.
         // A full straight plunge (`down > tol && straight`) or shallow/up/arc move resets it.
-        let (steep_named, steep_down, steep_lateral) = if steep_step(m) && !(down > tol && straight) {
+        let (steep_named, steep_down, steep_lateral, steep_surface) = if steep_step(m) && !(down > tol && straight) {
             let lat = (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
-            (self.steep_named, self.steep_down + down, self.steep_lateral + lat)
+            (self.steep_named, self.steep_down + down, self.steep_lateral + lat, self.steep_surface)
         } else {
-            (false, 0.0, 0.0)
+            (false, 0.0, 0.0, None)
         };
         if !(straight && self.same(m, tol)) {
             *self = Self { xy: straight.then(|| Point2::new(m.from.x, m.from.y)), ..Self::default() };
@@ -159,7 +162,42 @@ impl PlungeChain {
         self.steep_named = steep_named;
         self.steep_down = steep_down;
         self.steep_lateral = steep_lateral;
+        self.steep_surface = steep_surface;
         plunges(m, tol)
+    }
+
+    /// Record the stock top under a tiny steep step before it cuts (#8576).
+    /// Returns whether `flush` ran.
+    pub(super) fn read_steep_surface(
+        &mut self,
+        dex: &mut Dexel,
+        m: &Move,
+        cutter: &Cutter,
+        tool: &PlungeTool,
+        tol: f64,
+        flush: Option<impl FnOnce(&mut Dexel)>,
+    ) -> bool {
+        if tool.center_cutting || self.steep_surface.is_some() || self.steep_named || m.from.z - m.to.z > tol {
+            return false;
+        }
+        let d = if tool.center_only { 0.0 } else { (cutter.radius - tol.max(dex.cell * 0.25)).max(0.0) };
+        let q = Point2::new(m.to.x, m.to.y);
+        let Some(mut top) = disc_top(dex, q, m.to.z, d, cutter, tol) else {
+            return false;
+        };
+        let flushed = match flush {
+            Some(f) if self.steep_down <= (m.from.z - m.to.z) + 1e-12 => {
+                f(dex);
+                let Some(after) = disc_top(dex, q, m.to.z, d, cutter, tol) else {
+                    return true;
+                };
+                top = after;
+                true
+            }
+            _ => false,
+        };
+        self.steep_surface = Some(m.from.z.min(top));
+        flushed
     }
 
     /// True when the accumulated consecutive steep steps exceed `tol`, are not
@@ -184,7 +222,17 @@ impl PlungeChain {
         tol: f64,
         flush: Option<impl FnOnce(&mut Dexel)>,
     ) -> (bool, bool) {
-        if tool.center_cutting || !(steep(m, tol) || self.cum_steep(tol)) || !steep_meets(dex, m, cutter, tool, tol) {
+        if tool.center_cutting {
+            return (false, false);
+        }
+        if self.cum_steep(tol)
+            && self.steep_surface.is_some_and(|top| top.is_nan() || top - m.to.z > tol)
+        {
+            let name = !self.steep_named;
+            self.steep_named = true;
+            return (name, false);
+        }
+        if !steep(m, tol) || !steep_meets(dex, m, cutter, tool, tol) {
             return (false, false);
         }
         // Cutting only lowers the stock: stock on the grid before the pending cuts is read again after them.

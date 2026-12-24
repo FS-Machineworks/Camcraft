@@ -143,11 +143,16 @@ pub(super) fn check(
                 chain = PlungeChain::default();
             }
             if let Some(tool) = &section.plunge {
-                let flush = |dex: &mut Dexel| cut(dex, section, &moves[pending_start..i], chord_tol);
-                let flush = (pending_start < i).then_some(flush);
                 if chain.step(m, tol) {
+                    if !tool.center_cutting {
+                        let flush = (pending_start < i).then_some(|dex: &mut Dexel| cut(dex, section, &moves[pending_start..i], chord_tol));
+                        if chain.read_steep_surface(dex, m, &section.cutter, tool, tol, flush) {
+                            pending_start = i;
+                        }
+                    }
                     if !tool.center_cutting && chain.cum_steep(tol) {
                         // Tiny steep steps summed past tol (#8576): name as not judged.
+                        let flush = (pending_start < i).then_some(|dex: &mut Dexel| cut(dex, section, &moves[pending_start..i], chord_tol));
                         let (name, flushed) = chain.steep(dex, m, &section.cutter, tool, tol, flush);
                         if flushed {
                             pending_start = i;
@@ -156,6 +161,7 @@ pub(super) fn check(
                     } else {
                         // The hole is read on the stock before its first plunge (#7967).
                         let rest = hole_rest(sections, sec_idx, i, tol);
+                        let flush = (pending_start < i).then_some(|dex: &mut Dexel| cut(dex, section, &moves[pending_start..i], chord_tol));
                         if chain.read(dex, &rest, &section.cutter, tool, tol, flush) {
                             pending_start = i;
                         }
@@ -163,6 +169,7 @@ pub(super) fn check(
                     }
                 } else {
                     // A feed down steeper than a ramp is no ramp for a tool with no centre edge.
+                    let flush = (pending_start < i).then_some(|dex: &mut Dexel| cut(dex, section, &moves[pending_start..i], chord_tol));
                     let (name, flushed) = chain.steep(dex, m, &section.cutter, tool, tol, flush);
                     if flushed {
                         pending_start = i;
