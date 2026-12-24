@@ -64,7 +64,7 @@ pub(super) fn emit_band_avoid(
         .collect();
     let legal_base_only = Legal { region: base_legal, inside, air_left: Some(p.climb) };
     let mut fits = fit_loops(&band.loops, &tab_levels, pick, p, &legal_base_only);
-    let (sched, stay) = plan_links(p, lad, &band.plan, &mut sink.lead_notes);
+    let (sched, stay) = plan_links(p, lad, &super::tab_round::plan(band, p, &legal_base_only), &mut sink.lead_notes);
     crate::progress::expect(sched.len()); // #6956: one progress step per ring of each level
 
     for (si, &(z, li)) in sched.iter().enumerate() {
