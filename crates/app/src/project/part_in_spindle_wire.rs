@@ -94,12 +94,16 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     let holds_chip_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.max_chip_load.is_some());
     let chip = super::max_chip_load_version::written(manual, holds_chip_load);
     // #7882: a contour that states a tab position steps above it (v104).
-    let tab = super::contour_tab_version::written(chip, super::contour_tab_version::holds_tab_positions(entities));
-    // #6645: a setup-managed "Probe work offset" op steps above v104 (v105).
+    let tabs = super::contour_tab_version::written(chip, super::contour_tab_version::holds_tab_positions(entities));
+    // #4095: the deep-hole pecking group steps above every other step (v108).
+    let peck = super::deep_peck_version::written(tabs, super::deep_peck_version::holds(entities));
+    // #6374: a replaced modeled thread steps above every other step (v109).
+    let threaded = super::thread_callouts_dto::written(peck, entities);
+    // #6645: a setup-managed "Probe work offset" op steps above every other step (v110).
     if super::setup_probe_wire::holds_setup_probe(entities) {
-        tab.max(super::setup_probe_wire::SETUP_PROBE_PROJECT_VERSION)
+        threaded.max(super::setup_probe_wire::SETUP_PROBE_PROJECT_VERSION)
     } else {
-        tab
+        threaded
     }
 }
 

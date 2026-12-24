@@ -20,9 +20,10 @@
   `OperationMeta` and `OperationDto` gain `setup_work_offset_probe: bool`
   (default `false`, omitted from JSON when `false`). Any project holding at
   least one operation with `setup_work_offset_probe: true` writes conditional
-  project version `SETUP_PROBE_PROJECT_VERSION = 103` (`crates/app/src/project/setup_probe_wire.rs`),
-  standing above `MANUAL_LOAD_PROJECT_VERSION = 102` (`#7127`). Older readers
-  supporting up to v102 reject v103 with `ProjectError::UnsupportedVersion`
+  project version `SETUP_PROBE_PROJECT_VERSION = 110` (`crates/app/src/project/setup_probe_wire.rs`),
+  standing above every other conditional step (newest on `main` at the merge:
+  `THREAD_CALLOUT_PROJECT_VERSION = 109`, `#6374`). Older readers
+  supporting up to v109 reject v110 with `ProjectError::UnsupportedVersion`
   instead of silently ignoring the unknown key, dropping the probe binding on
   resave, and posting mismatched `G10` writes without warnings. Legacy and
   user-created probe projects without `setup_work_offset_probe: true` keep
@@ -63,7 +64,7 @@ an unambiguous operation to keep in sync.
   dropped because a pre-PR v88 reader accepts the file, drops the unknown
   field, and on resave/reopen `SetSetupWorkOffset` leaves `set_wcs` out of sync
   so Fanuc posts `G57` + `G10 L2 P3` (G56) silently without warnings. Stepping
-  conditionally to v101 makes older readers reject the file safely while leaving
+  conditionally to v110 makes older readers reject the file safely while leaving
   legacy and user-probe files at their existing version.
 - Deriving `set_wcs` only at post time without updating `OpParams::Probe`:
   dropped because the operation inspector and `get_job` would display a
@@ -77,7 +78,23 @@ an unambiguous operation to keep in sync.
 is localized to `OperationMeta`, `OperationDto`, `setup_probe_wire.rs`,
 `setup_probe.rs`, `setup_wcs.rs`, `edit.rs`, `setup_op.rs`, and `posting.rs`
 (if `PROJECT_VERSION` later moves past 88, the compile-time assert in
-`setup_probe_wire.rs` requires updating the v101 migration/normalization map).
+`setup_probe_wire.rs` requires mapping the step again).
 Changing the default probe pattern (e.g. a corner or boss probe) only requires
 updating `SetSetupProbeWorkOffset::new` and any tests asserting default
 parameters.
+
+**Renumbered to v110 at the takeover merge of `main` `7610d3063e`
+(2026-12-24, order of the maintainer session).**
+
+- Chosen: `SETUP_PROBE_PROJECT_VERSION = 110`, wired above every other
+  conditional step. The step moved `103` -> `104` (collision with `#7882`'s
+  contour-tab step) -> `105` (the author's renumber at `d19fca7c7d`) -> `110`
+  (this merge).
+- Why: `main` merged `#4095` (v108, deep pecking) and `#6374` (v109, thread
+  callouts). `docs/decisions/4095-drill-deep-peck.md` and
+  `crates/app/src/project/deep_peck_version.rs` record v105 as taken by
+  `#7907`, v106 by `#8037` and v107 by `#4095`'s UI branch. The step must
+  stand above the newest version on `main` (v109) and must not reuse a taken
+  number.
+- Dropped: keeping `105`. `#7907` takes v105, and v105 sits below `main`'s
+  v108 and v109, so an older reader would accept such a file and drop the key.

@@ -49,6 +49,7 @@ mod external_child;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod external_client;
 mod features;
+mod fixture_clearance_tools;
 mod fixture_profile_tools;
 mod fixture_fixed_tools;
 mod fixture_tools;
@@ -135,10 +136,12 @@ mod modvise_tools;
 mod sim_job_tools;
 mod sinker_tools;
 mod units_tools;
+// #8180: the session's planner choice, v1 or v2.
+mod planner_tools;
 // #1538: Fit to Models over the parts, never the fixtures.
 mod stock_fit_tools;
 // #2576: set_stock, upright or turned.
-mod stock_tools; mod tool_number_tools; mod thread_tools; mod hole_thread_view; mod detect_threads; mod op_thread_notes;
+mod stock_tools; mod tool_number_tools; mod thread_tools; mod hole_thread_view; mod detect_threads; mod replace_threads; mod op_thread_notes;
 mod wcs_tools;
 // #1720: a setup's WCS flipped axes.
 mod wcs_flip_tools;
@@ -184,6 +187,8 @@ mod holder_file_tools;
 mod convert_tools;
 // #6645: toggle a setup's leading Probe work-offset operation.
 mod setup_probe_tools;
+#[cfg(test)]
+mod session_env_tests;
 
 // #183: the same tool table served live from inside the GUI, over a
 // loopback socket, against the app's own document and History.

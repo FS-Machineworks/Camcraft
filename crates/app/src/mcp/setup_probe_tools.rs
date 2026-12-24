@@ -24,10 +24,11 @@ fn set_setup_probe_work_offset(env: &mut Env, a: &Map<String, Value>) -> Result<
         .and_then(Value::as_bool)
         .ok_or_else(|| "\"enabled\" is required (true or false)".to_owned())?;
     let name = setup_or_active(env, a)?;
-    SetSetupProbeWorkOffset::run(&env.world, &mut env.history, name.as_deref(), enabled).map_err(cmd_err)?;
+    let (world, history) = env.session.parts();
+    SetSetupProbeWorkOffset::run(world, history, name.as_deref(), enabled).map_err(cmd_err)?;
     Ok(json!({
         "setup": name,
-        "enabled": SetSetupProbeWorkOffset::is_enabled(&env.world, name.as_deref()),
+        "enabled": SetSetupProbeWorkOffset::is_enabled(world, name.as_deref()),
     }))
 }
 
