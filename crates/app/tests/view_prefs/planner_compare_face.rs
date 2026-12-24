@@ -44,6 +44,10 @@ pub(super) struct Fix {
     pub cutter: Cutter,
     pub part_top: Option<f64>,
     pub round: bool,
+    /// A round bar lying along X (its axis horizontal), centred on Z = dz / 2.
+    pub lying: bool,
+    /// An edit of the tool diameter after the tool is made (a legal edit of an indexable body).
+    pub diameter: Option<f64>,
     pub model_src: bool,
     pub cut: Option<f64>,
     pub clear: Option<f64>,
@@ -61,7 +65,7 @@ pub(super) struct Fix {
 impl Fix {
     pub(super) fn new(dx: f64, dy: f64, dz: f64, cutter: Cutter) -> Self {
         Self {
-            dx, dy, dz, cutter, part_top: None, round: false, model_src: false, cut: None, clear: None, step: None, top: None, stepdown: None,
+            dx, dy, dz, cutter, part_top: None, round: false, lying: false, diameter: None, model_src: false, cut: None, clear: None, step: None, top: None, stepdown: None,
             one_level: false, feeds: None, climb: true, floor_stock: 0.0, blend: false, air: false,
         }
     }
@@ -102,27 +106,36 @@ impl Fix {
         self.cut.or(self.part_top).unwrap_or(self.dz) + self.floor_stock
     }
 
-    /// The measure's view of the job: the stock, its top, the face, the cutter's flat and full radius, the steps.
-    pub(super) fn measure_job(&self) -> measure::Job {
-        let (flat, full) = match self.cutter {
-            Cutter::Mill(name) => {
-                let d = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t.diameter).unwrap_or(0.0);
-                (d, d)
-            }
-            Cutter::FaceMill => (48.4, 60.0),
+    /// The tool of the job as the app has it: its facts (flute, shank, holder) are the real ones.
+    pub(super) fn tool(&self) -> camcraft_app::tools::Tool {
+        let (w, _) = world_of(self);
+        let name = match self.cutter {
+            Cutter::Mill(n) => n,
+            Cutter::FaceMill => "T",
         };
+        model::tool_of(&w, &model::find_by_name(&w, name).expect("tool entity")).expect("tool")
+    }
+
+    /// The measure's view of the job: the stock, its top, the face, the cutter's flat and full radius, the real
+    /// assembly bands (flute, shank, holder), the steps and the rates.
+    pub(super) fn measure_job(&self) -> measure::Job {
+        let t = self.tool();
+        let full = t.indexable.as_ref().map_or(t.diameter, |f| f.max_diameter.max(t.diameter));
         let seeded = self.step.is_none();
+        let (feed, plunge) = self.feeds.unwrap_or((t.feed, 0.0));
         measure::Job {
             stock: [-self.dx / 2.0, -self.dy / 2.0, self.dx / 2.0, self.dy / 2.0],
             top: self.dz,
             floor: self.floor(),
-            flat_r: flat / 2.0,
+            flat_r: t.face_width() / 2.0,
             cut_r: full / 2.0,
             step: self.stepdown.or(seeded.then_some(operation::FACING_STEPDOWN)),
-            stepover: self.step.or(seeded.then_some(flat.min(3.0))),
-            flute: 20.0,
-            holder_r: 25.0,
-            holder_len: 40.0,
+            stepover: self.step.or(seeded.then_some(t.face_width().min(3.0))),
+            bands: measure::assembly(full / 2.0, t.flute_len, t.shank_d / 2.0, t.shank_len, t.holder_d / 2.0, t.holder_len),
+            bottom: Some(0.0),
+            feed: self.feeds.map(|_| feed),
+            plunge_feed: self.feeds.map(|_| plunge),
+            clearance: Some(self.clear.unwrap_or(self.dz + 25.0)),
             jaws: Vec::new(),
         }
     }
@@ -141,7 +154,8 @@ pub(super) fn world_of(f: &Fix) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     let shape = if f.round { StockShape::Cylinder { diameter: f.dx, height: f.dz } } else { StockShape::Box { dx: f.dx, dy: f.dy, dz: f.dz } };
-    h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
+    let at = if f.lying { Location { pos: Point3::new(-f.dx / 2.0, 0.0, f.dz / 2.0), rot: camcraft_app::geometry::quat_from_euler(0.0, std::f64::consts::FRAC_PI_2, 0.0) } } else { Location::default() };
+    h.execute(&world, SetStock::new(&world, shape, at).expect("stock"));
     if let Some(top) = f.part_top {
         let half = (f.dx.min(f.dy) / 2.0 - 5.0).max(1.0);
         h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-half, -half, 0.0), Point3::new(half, half, top))));
@@ -155,6 +169,11 @@ pub(super) fn world_of(f: &Fix) -> (World, History) {
         Cutter::FaceMill => {
             let part = |id: &str| builtins().into_iter().find(|c| c.component.id() == id).expect("built-in component");
             h.execute(&world, CreateIndexableMill::new(&world, "T", &part(FACE_MILL[0]), Some(&part(FACE_MILL[1])), 4, &[]).expect("mill"));
+            if let Some(d) = f.diameter {
+                let e = model::find_by_name(&world, "T").expect("tool entity");
+                let t = model::tool_of(&world, &e).expect("tool");
+                h.execute(&world, camcraft_app::commands::ChangeTool::new(&world, "T", camcraft_app::tools::Tool { diameter: d, ..t }).expect("a legal edit of the diameter"));
+            }
             "T"
         }
     };

@@ -145,7 +145,7 @@ fn a_v2_face_is_held_at_the_post() {
 /// A jaw model, tagged as steel, beside the stock: the Face of `f` under one planner, and what the gate says of it
 /// (the verification problems and the post) when it generated. The V2 hold names itself in both, so a V2 path is
 /// read by its gate problems that name a strike.
-fn with_jaw(f: &Fix, lo: [f64; 3], hi: [f64; 3], v2: bool) -> (Planned, Vec<String>) {
+pub(super) fn with_jaw(f: &Fix, lo: [f64; 3], hi: [f64; 3], v2: bool) -> (Planned, Vec<String>) {
     let (world, mut h) = world_of(f);
     h.execute(&world, ImportModel::from_mesh("jaw", cube(Point3::new(lo[0], lo[1], lo[2]), Point3::new(hi[0], hi[1], hi[2]))));
     h.execute(&world, TagFixture::new(&world, "jaw", None).expect("tag the jaw"));

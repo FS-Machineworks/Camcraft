@@ -5,7 +5,7 @@
 //! Gate map (#4885): covers the test helper `kernel_laws/face_measure`.
 //! Provenance: our own tests.
 
-use super::face_measure::{Job, Report, measure};
+use super::face_measure::{Job, Report, assembly, measure};
 use camcraft_cl::cl::{Move, MoveKind};
 use camcraft_cl::geometry::Point3;
 
@@ -22,9 +22,11 @@ fn job() -> Job {
         step: Some(1.0),
         stepover: Some(4.0),
         jaws: Vec::new(),
-        flute: 15.0,
-        holder_r: 20.0,
-        holder_len: 40.0,
+        bands: assembly(4.0, 15.0, 4.0, 40.0, 20.0, 40.0),
+        bottom: Some(-1.0),
+        feed: Some(1000.0),
+        plunge_feed: Some(1000.0),
+        clearance: Some(CLEAR),
     }
 }
 
@@ -115,8 +117,8 @@ fn each_broken_path_goes_red() {
 #[test]
 fn a_jaw_that_clears_the_tip_but_not_the_holder_is_seen() {
     let ys = rows();
-    // The jaw stands at X 95 to 105, 20 to 30 mm above the stock: the cutter (R 4, flute 15) never reaches it, the holder (R 20) does.
-    let holder_only = Job { jaws: vec![[95.0, -10.0, 20.0, 105.0, 60.0, 30.0]], ..job() };
+    // The jaw stands at X 95 to 105, 60 to 80 mm: the cutter (R 4, flute 15) and the shank (to 55) never reach it, the holder (R 20, from 55) does.
+    let holder_only = Job { jaws: vec![[95.0, -10.0, 60.0, 105.0, 60.0, 80.0]], ..job() };
     let r = read(&zigzag(&ys, Z, 85.0), &holder_only);
     assert!(!r.ok(&holder_only) && r.jaw_cutter == 0 && r.jaw_holder > 0, "{}", r.line(&holder_only));
     // A jaw beside the cutter at the tip height: the cutter strikes it.

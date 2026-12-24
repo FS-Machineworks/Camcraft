@@ -33,6 +33,7 @@ mod regenerate_linked;
 #[path = "view_prefs/planner_compare.rs"] mod planner_compare;
 #[path = "view_prefs/planner_compare_face.rs"] mod planner_compare_face;
 #[path = "view_prefs/planner_compare_face_cases.rs"] mod planner_compare_face_cases;
+#[path = "view_prefs/planner_compare_face_review.rs"] mod planner_compare_face_review;
 #[path = "view_prefs/v2_parity.rs"] mod v2_parity;
 
 /// A fresh, empty folder for one test.

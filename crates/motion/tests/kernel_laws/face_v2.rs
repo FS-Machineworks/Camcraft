@@ -8,7 +8,7 @@
 //! face_v2_rows, face_v2_entry, face_v2_stock}.
 //! Provenance: our own tests; the numbers are the plan's, read again here.
 
-use super::face_measure::{Job, Report, engagement_deg, measure};
+use super::face_measure::{Job, Report, assembly, engagement_deg, measure};
 use camcraft_cl::cl::Toolpath;
 use camcraft_motion::machining2d::{FaceParams, FaceV2Job, face_v2};
 
@@ -61,9 +61,11 @@ impl Case {
             step: self.stepdown,
             stepover: Some(self.stepover),
             jaws: Vec::new(),
-            flute: 20.0,
-            holder_r: 25.0,
-            holder_len: 40.0,
+            bands: assembly(0.5 * self.d, 20.0, 0.25 * self.d, 40.0, 0.5 * self.d + 15.0, 40.0),
+            bottom: Some(self.cut_z - 20.0),
+            feed: Some(1000.0),
+            plunge_feed: Some(300.0),
+            clearance: Some(self.top + 10.0),
         }
     }
     /// The path and its measure, clean by the measure.

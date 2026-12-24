@@ -40,7 +40,7 @@ pub fn segs(moves: &[Move]) -> Vec<Seg> {
 /// What the measure knows of the job: the stock rectangle `[x0, y0, x1, y1]`,
 /// its top, the resolved final plane, the flat radius at the tip and the
 /// full swept radius, the largest step, and the steel (jaw boxes
-/// `[x0, y0, z0, x1, y1, z1]`, the flute length, the holder radius and length).
+/// `[x0, y0, z0, x1, y1, z1]`, the bands of the assembly).
 #[derive(Clone, Debug, Default)]
 pub struct Job {
     pub stock: [f64; 4],
@@ -52,9 +52,18 @@ pub struct Job {
     /// The stepover: no row takes a fresh strip above it (plus 0.1 %).
     pub stepover: Option<f64>,
     pub jaws: Vec<[f64; 6]>,
-    pub flute: f64,
-    pub holder_r: f64,
-    pub holder_len: f64,
+    /// The tool assembly from the tip up: `(lo, hi, radius)` of the flute first, then the shank and the holder.
+    pub bands: Vec<(f64, f64, f64)>,
+    /// The stock bottom, the rates (mm/min) of the rows and of the plunges, and the clearance plane, when the job states them.
+    pub bottom: Option<f64>,
+    pub feed: Option<f64>,
+    pub plunge_feed: Option<f64>,
+    pub clearance: Option<f64>,
+}
+
+/// The bands of a tool from its facts: the flute of `cut_r` (full swept radius), then the shank and the holder above it.
+pub fn assembly(cut_r: f64, flute: f64, shank_r: f64, shank_len: f64, holder_r: f64, holder_len: f64) -> Vec<(f64, f64, f64)> {
+    vec![(0.0, flute, cut_r), (flute, flute + shank_len, shank_r), (flute + shank_len, flute + shank_len + holder_len, holder_r)]
 }
 
 #[derive(Clone, Debug, Default)]
@@ -75,6 +84,16 @@ pub struct Report {
     pub jaw_cutter: usize,
     pub jaw_holder: usize,
     /// The first sample where the cutter meets a jaw: tip place, jaw index, overlap in Z (mm) and the XY gap to the box (mm, negative = inside).
+    /// The levels in the order cut, in strictly falling order or not; the strips of each level.
+    pub order_ok: bool,
+    pub level_strips: Vec<Vec<f64>>,
+    /// A plunge whose assembly meets standing stock, a shank or holder in standing stock on a feed, a flute shorter than the bite.
+    pub plunge_in_stock: usize,
+    pub band_in_stock: usize,
+    pub flute_short: usize,
+    pub feed_bad: usize,
+    pub broken_chain: usize,
+    pub ends_clear: bool,
     pub jaw_first: Option<(P3, usize, f64, f64)>,
     /// The vertical rapid retracts, the rapid distance, the feed distance while the disc touches the stock,
     /// the feed in the air, the vertical feed, and the feed time (s).
@@ -140,10 +159,14 @@ fn gap_at(level: &[&Seg], f: f64, x: f64, y0: f64, y1: f64) -> f64 {
     (y1 - y0) - cov
 }
 
+/// The heights of the horizontal feeds in the order they are first cut.
 fn levels_of(all: &[Seg]) -> Vec<f64> {
-    let mut zs: Vec<f64> = all.iter().filter(|s| !s.rapid && s.horizontal()).map(|s| s.a[2]).collect();
-    zs.sort_by(|a, b| b.total_cmp(a));
-    zs.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    let mut zs: Vec<f64> = Vec::new();
+    for s in all.iter().filter(|s| !s.rapid && s.horizontal()) {
+        if !zs.iter().any(|z| (z - s.a[2]).abs() < 1e-6) {
+            zs.push(s.a[2]);
+        }
+    }
     zs
 }
 
@@ -245,20 +268,40 @@ fn samples(s: &Seg, every: f64) -> Vec<P3> {
     }).collect()
 }
 
-/// Replays the moves in order on a height field of the stock: a feed lowers the stock under the flat to the tip, a
-/// rapid whose cutter meets standing stock is a violation. Unknown cells credit nothing.
+/// Replays the moves in order on a height field of the stock. A horizontal feed lowers the stock under the flat to the
+/// tip; a plunge or a rapid lowers nothing. The assembly is read against the standing stock: on a rapid or a plunge every
+/// band, on a feed the shank and the holder, and the flute must be long enough for the bite.
 fn replay(all: &[Seg], j: &Job, r: &mut Report) {
     let mut g = Heights::new(j);
+    let flute_hi = j.bands.first().map_or(f64::INFINITY, |b| b.1);
     for s in all {
+        let vertical_down = !s.rapid && s.xy_len() < 1e-9 && s.b[2] < s.a[2];
         for p in samples(s, 0.25) {
-            if s.rapid {
+            if s.rapid || vertical_down {
                 let mut hit = false;
-                g.near(p[0], p[1], j.cut_r, |h| hit |= *h > p[2] + 1e-6);
-                if hit {
+                for &(lo, _, rad) in &j.bands {
+                    if p[2] + lo < j.top {
+                        g.near(p[0], p[1], rad, |h| hit |= *h > p[2] + lo + 1e-6);
+                    }
+                }
+                if hit && s.rapid {
                     r.rapid_in_stock += 1;
+                    r.rapid_at.get_or_insert(p);
+                } else if hit {
+                    r.plunge_in_stock += 1;
                     r.rapid_at.get_or_insert(p);
                 }
             } else {
+                for &(lo, _, rad) in j.bands.iter().skip(1) {
+                    if p[2] + lo < j.top {
+                        let mut hit = false;
+                        g.near(p[0], p[1], rad, |h| hit |= *h > p[2] + lo + 1e-6);
+                        r.band_in_stock += usize::from(hit);
+                    }
+                }
+                let mut short = false;
+                g.near(p[0], p[1], j.flat_r, |h| short |= *h > p[2] + flute_hi + 1e-6);
+                r.flute_short += usize::from(short);
                 g.near(p[0], p[1], j.flat_r, |h| *h = h.min(p[2]));
             }
         }
@@ -269,17 +312,18 @@ fn jaws(all: &[Seg], j: &Job, r: &mut Report) {
     let reach = |b: &[f64; 6], x: f64, y: f64| (b[0] - x).max(x - b[3]).max(0.0).hypot((b[1] - y).max(y - b[4]).max(0.0));
     for s in all {
         for p in samples(s, 0.5) {
-            for b in &j.jaws {
-                let body = (p[2], p[2] + j.flute);
-                let holder = (body.1, body.1 + j.holder_len);
-                let over = |(lo, hi): (f64, f64)| lo < b[5] && hi > b[2];
-                if over(body) && reach(b, p[0], p[1]) < j.cut_r {
-                    r.jaw_cutter += 1;
-                    let ov = body.1.min(b[5]) - body.0.max(b[2]);
-                    r.jaw_first.get_or_insert((p, 0, ov, reach(b, p[0], p[1]) - j.cut_r));
-                }
-                if over(holder) && reach(b, p[0], p[1]) < j.holder_r {
-                    r.jaw_holder += 1;
+            for (bi, b) in j.jaws.iter().enumerate() {
+                for (k, &(lo, hi, rad)) in j.bands.iter().enumerate() {
+                    let over = p[2] + lo < b[5] && p[2] + hi > b[2];
+                    if over && reach(b, p[0], p[1]) < rad {
+                        if k == 0 {
+                            r.jaw_cutter += 1;
+                            let ov = (p[2] + hi).min(b[5]) - (p[2] + lo).max(b[2]);
+                            r.jaw_first.get_or_insert((p, bi, ov, reach(b, p[0], p[1]) - rad));
+                        } else {
+                            r.jaw_holder += 1;
+                        }
+                    }
                 }
             }
         }
@@ -290,8 +334,10 @@ pub fn measure(moves: &[Move], j: &Job) -> Report {
     let all = segs(moves);
     let mut r = Report { levels: levels_of(&all), min_tip: all.iter().flat_map(|s| [s.a[2], s.b[2]]).fold(f64::INFINITY, f64::min), ..Report::default() };
     let mut above = j.top;
-    for &z in &r.levels {
-        r.max_bite = r.max_bite.max(above - z);
+    r.order_ok = true;
+    for (i, &z) in r.levels.iter().enumerate() {
+        r.order_ok &= if i == 0 { z <= above + 1e-9 } else { z < above - 1e-9 };
+        r.max_bite = r.max_bite.max((above - z).abs());
         above = z;
     }
     let [x0, y0, x1, y1] = j.stock;
@@ -309,9 +355,22 @@ pub fn measure(moves: &[Move], j: &Job) -> Report {
         r.left_area.push(area);
         r.worst_gap = r.worst_gap.max(worst);
     }
-    if let Some(&last) = r.levels.last() {
-        r.strips = strips(&rows_at(&all, last), j);
+    for &z in &r.levels {
+        r.level_strips.push(strips(&rows_at(&all, z), j));
     }
+    r.strips = r.level_strips.last().cloned().unwrap_or_default();
+    for (i, s) in all.iter().enumerate() {
+        if i > 0 && (0..3).any(|k| (all[i - 1].b[k] - s.a[k]).abs() > 1e-6) {
+            r.broken_chain += 1;
+        }
+        if !s.rapid && s.feed > 0.0 {
+            let want = if s.xy_len() < 1e-9 && s.b[2] < s.a[2] { j.plunge_feed } else { j.feed };
+            r.feed_bad += usize::from(want.is_some_and(|w| (w - s.feed).abs() > 1e-6));
+        } else if !s.rapid {
+            r.feed_bad += 1;
+        }
+    }
+    r.ends_clear = all.last().is_some_and(|s| s.rapid && s.xy_len() < 1e-9 && s.b[2] > s.a[2]) && j.clearance.is_none_or(|c| all.last().is_some_and(|s| (s.b[2] - c).abs() < 1e-6));
     replay(&all, j, &mut r);
     jaws(&all, j, &mut r);
     for s in &all {
@@ -349,21 +408,29 @@ impl Report {
             && self.left_area.iter().all(|a| *a < 0.01)
             && self.worst_gap < 0.01
             && self.min_tip >= j.floor - 1e-6
+            && j.bottom.is_none_or(|b| self.min_tip >= b - 1e-6)
+            && self.order_ok
+            && self.plunge_in_stock == 0
+            && self.band_in_stock == 0
+            && self.flute_short == 0
+            && self.feed_bad == 0
+            && self.broken_chain == 0
+            && self.ends_clear
             && self.rapid_in_stock == 0
             && self.jaw_cutter == 0
             && self.jaw_holder == 0
             && j.step.is_none_or(|s| self.max_bite <= s * 1.02 + 1e-6)
-            && j.stepover.is_none_or(|s| self.strips.iter().all(|w| *w <= s * 1.001 + 1e-6))
+            && j.stepover.is_none_or(|s| self.level_strips.iter().flatten().all(|w| *w <= s * 1.001 + 1e-6))
     }
     /// One line of numbers, for the log of a run.
     pub fn line(&self, j: &Job) -> String {
         let (a, m, b) = self.first_mid_last();
-        let d = 2.0 * j.cut_r;
+        let d = 2.0 * j.flat_r; // the engagement is read on the flat, as the strips are
         format!(
-            "levels {} bite {:.3} tip {:.3} left {:.4} gap {:.4} | strips {a:.3}/{m:.3}/{b:.3} of {} (eng {:.1}/{:.1}/{:.1}) | rapid-in-stock {} jaw {}/{} | retracts {} rapid {:.0} feed reach {:.0} air {:.0} down {:.1} time {:.2}s",
+            "levels {} bite {:.3} tip {:.3} left {:.4} gap {:.4} | strips {a:.3}/{m:.3}/{b:.3} of {} (eng {:.1}/{:.1}/{:.1}) | rapid-in-stock {} plunge-in-stock {} bands-in-stock {} flute-short {} order {} chain {} feeds {} end {} jaw {}/{} | retracts {} rapid {:.0} feed reach {:.0} air {:.0} down {:.1} time {:.2}s",
             self.levels.len(), self.max_bite, self.min_tip, self.left_at_floor(), self.worst_gap, self.strips.len(),
             engagement_deg(a, d), engagement_deg(m, d), engagement_deg(b, d),
-            self.rapid_in_stock, self.jaw_cutter, self.jaw_holder, self.retracts, self.rapid_mm, self.feed_reach_mm, self.feed_air_mm, self.feed_down_mm, self.time_s
+            self.rapid_in_stock, self.plunge_in_stock, self.band_in_stock, self.flute_short, self.order_ok, self.broken_chain, self.feed_bad, self.ends_clear, self.jaw_cutter, self.jaw_holder, self.retracts, self.rapid_mm, self.feed_reach_mm, self.feed_air_mm, self.feed_down_mm, self.time_s
         )
     }
 }
