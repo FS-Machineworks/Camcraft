@@ -5,8 +5,14 @@
 - Default probe operation parameters for `SetSetupProbeWorkOffset`: creates
   a `Probe` operation (`ProbeWCS<n>`, `order: Some(0)`, `SrcRef::Stock`)
   using the first `ToolKind::Probe` tool in the document library, with
-  `ProbeMode::Face`, `ProbeDir::ZNeg`, `target` at the top center of the
-  setup's stock bounding box (`model::anchor_point(&stock_box, [1, 1, 2])`),
+  `ProbeMode::Face`, `ProbeDir::ZNeg`, `target` on the real stock surface
+  at the stock centre (`stock_surface_target` in
+  `crates/app/src/commands/setup_probe.rs`): X and Y are the centre of the
+  setup's stock bounding box, and Z is the highest stock facet that a
+  vertical ray straight down at that point hits (a hit at or below the box's
+  `min.z` does not count). Both the `SetSetupProbeWorkOffset` command and job
+  generation (`operation/job.rs`) take the target from this function, and
+  generation raises the clearance to at least the box top plus 25.0,
   `clearance_z: Height::of(HeightReference::TopOfStock, 25.0)`,
   `size: [0.0, 0.0]`, `approach: 5.0`, `tolerance: 0.5`,
   `overtravel: default_overtravel(0.5)`, and `set_wcs` matching the setup's
@@ -16,6 +22,13 @@
   library, when the setup has no stock yet, or when the setup's work offset
   is above G59 (`slot > 5` -> `"the work offset to set must be one of
   G54..G59"`, matching `probe_op::probe_params`).
+- Target refusals: the target lookup refuses with `"no stock: set up stock
+  first"` when the setup has no stock box, no stock entity or no stock
+  facets, and with `"stock has no solid top surface at probe center (X, Y)"`
+  when the downward ray at the box centre hits no stock facet above the
+  box's `min.z` (for example a stock with a through hole at its centre).
+  The command refuses with that message; job generation fails the
+  operation with it, prefixed by the operation name.
 - Syncing with `SetSetupWorkOffset`, safety floor, and format compatibility (breaking):
   `OperationMeta` and `OperationDto` gain `setup_work_offset_probe: bool`
   (default `false`, omitted from JSON when `false`). Any project holding at
@@ -56,6 +69,13 @@ an unambiguous operation to keep in sync.
 
 **What was considered and dropped.**
 
+- The top centre of the stock bounding box
+  (`model::anchor_point(&stock_box, [1, 1, 2])`) as the target: dropped
+  (BLOCKER of the review of #6792) because the box top is not the stock
+  surface. Over a stock whose centre is lower than its box top, or has a
+  hole there, the probe would get a wrong Z (probing air) and nothing would
+  refuse. The target takes Z from the real surface and refuses when there
+  is none.
 - Matching any `OpParams::Probe { set_wcs: Some(_), .. }` in `find_setup_probe`
   and documenting the takeover: dropped because turning off the checkbox on
   an existing project such as `probing/probe-face` would delete a user's
