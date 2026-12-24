@@ -252,61 +252,39 @@ fn the_warning_probe_reads_the_plain_job() {
     }
 }
 
-/// A part with a wall higher than Cut Z along the stock edge (a part held in the stock, 10 mm over the face): the open edge of the stock must not hide it. On each
-/// of the four sides V2 refuses it by name, or - never silently - plans with a gouge or a strike on the operation.
-#[test]
-fn a_part_wall_beside_the_stock_edge_is_still_judged_on_each_side() {
-    let f = Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 22.0, EM6) };
-    let sides = [("+X", [14.0, -20.0], [20.0, 20.0]), ("-X", [-20.0, -20.0], [-14.0, 20.0]), ("+Y", [-20.0, 14.0], [20.0, 20.0]), ("-Y", [-20.0, -20.0], [20.0, -14.0])];
-    for (side, lo, hi) in sides {
-        for v2 in [false, true] {
-            let (world, mut h) = world_of(&f);
-            h.execute(&world, ImportModel::from_mesh("wall", cube(Point3::new(lo[0], lo[1], 0.0), Point3::new(hi[0], hi[1], 30.0))));
-            set_planner_choice(&world, v2);
-            let said = match GenerateOperation::new(&world, OP) {
-                Err(e) => format!("REFUSED: {e}"),
-                Ok(cmd) => {
-                    h.execute(&world, cmd);
-                    let e = model::find_by_name(&world, OP).expect("op");
-                    let w: Vec<String> = model::toolpath_of(&world, &e).expect("path").warnings.iter().map(|w| format!("{w:?}")).collect();
-                    format!("generated; {} warnings, first {:?}; gate {:?}", w.len(), w.first(), posting::verification_gate(&world).first())
-                }
-            };
-            eprintln!("WALL {side} v2={v2} | {said}");
-            if v2 {
-                assert!(said.starts_with("REFUSED") || !said.contains("0 warnings"), "{side}: V2 is silent about a wall: {said}");
-            }
+/// What the Face of a world with one extra part says at generation and at the post: refused, or planned with the
+/// gate's gouge line (the simulation: "program cuts below the model"), and whether the post goes through.
+fn verdict(f: &Fix, part: ([f64; 3], [f64; 3]), v2: bool) -> (String, bool, bool) {
+    let (world, mut h) = world_of(f);
+    h.execute(&world, ImportModel::from_mesh("extra", cube(Point3::new(part.0[0], part.0[1], part.0[2]), Point3::new(part.1[0], part.1[1], part.1[2]))));
+    set_planner_choice(&world, v2);
+    match GenerateOperation::new(&world, OP) {
+        Err(e) => (format!("refused: {e}"), true, false),
+        Ok(cmd) => {
+            h.execute(&world, cmd);
+            let gouge = posting::verification_gate(&world).iter().any(|g| g.contains("gouge: program cuts below the model"));
+            let out = std::env::temp_dir().join(format!("camcraft-4885-part-{v2}-{}.nc", std::process::id()));
+            let posted = posting::post_setup(&world, &out).is_ok();
+            let _ = std::fs::remove_file(&out);
+            ("generated".into(), gouge, posted)
         }
     }
 }
 
-/// A boss of the part inside the stock that stands higher than Cut Z (the Face would cut it off): the same verdict
-/// on V1 and on V2, at generation and at the post.
+/// A part with a wall higher than Cut Z along each of the four stock edges (a part held in the stock, 8 mm over the
+/// face), and a boss in the middle: the open edge of the stock hides none of them. V1 and V2 give the same verdict
+/// at generation (the gate's gouge line, or a refusal by name) and neither posts.
 #[test]
-fn a_boss_higher_than_the_face_gets_the_same_verdict_on_both_planners() {
-    let f = Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 30.0, EM6) };
-    let mut said = Vec::new();
-    for v2 in [false, true] {
-        let (world, mut h) = world_of(&f);
-        h.execute(&world, ImportModel::from_mesh("boss", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 28.0))));
-        set_planner_choice(&world, v2);
-        let (verdict, post) = match GenerateOperation::new(&world, OP) {
-            Err(e) => (format!("refused: {e}"), "none".to_string()),
-            Ok(cmd) => {
-                h.execute(&world, cmd);
-                let e = model::find_by_name(&world, OP).expect("op");
-                let w = model::toolpath_of(&world, &e).expect("path").warnings.len();
-                let out = std::env::temp_dir().join(format!("camcraft-4885-boss-{v2}-{}.nc", std::process::id()));
-                let post = posting::post_setup(&world, &out);
-                let _ = std::fs::remove_file(&out);
-                (format!("generated, {} warnings", if w == 0 { "no" } else { "some" }), format!("{}", post.is_ok()))
-            }
-        };
-        eprintln!("BOSS v2={v2} | {verdict} | post ok = {post}");
-        said.push((verdict.split(':').next().unwrap_or("").to_string(), post));
+fn a_part_higher_than_the_face_gets_the_same_verdict_on_both_planners_on_each_side_and_in_the_middle() {
+    let f = Fix { part_top: Some(20.0), cut: Some(20.0), ..Fix::new(40.0, 40.0, 30.0, EM6) };
+    let parts = [("+X", [14.0, -20.0, 0.0], [20.0, 20.0, 28.0]), ("-X", [-20.0, -20.0, 0.0], [-14.0, 20.0, 28.0]), ("+Y", [-20.0, 14.0, 0.0], [20.0, 20.0, 28.0]), ("-Y", [-20.0, -20.0, 0.0], [20.0, -14.0, 28.0]), ("boss", [-5.0, -5.0, 0.0], [5.0, 5.0, 28.0])];
+    for (side, lo, hi) in parts {
+        let (old, new) = (verdict(&f, (lo, hi), false), verdict(&f, (lo, hi), true));
+        eprintln!("PART {side} | v1 {old:?} | v2 {new:?}");
+        assert!(old.1 && !old.2, "{side}: V1 flags the part and does not post: {old:?}");
+        assert!(new.1 && !new.2, "{side}: V2 flags the part and does not post: {new:?}");
+        assert_eq!(old.0, new.0, "{side}: the same verdict at generation");
     }
-    assert_eq!(said[0], said[1], "the boss gets one verdict on both planners");
-    assert_ne!(said[1].1, "true", "a Face that cuts the boss off is not posted");
 }
 
 /// The second check: whatever the recipe lets through, the shared tail still ends in a blocked post. A jaw that the
