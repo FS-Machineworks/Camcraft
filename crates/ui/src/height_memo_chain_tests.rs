@@ -80,30 +80,33 @@ fn a_new_stock_source_in_the_middle_moves_the_heights_and_brings_the_warning() {
     assert_eq!(shown(&state), Ok(high + 2.0), "undo brings the first height back");
 }
 
-/// An alignment or a machine of the middle setup that breaks the chain: the
-/// stock of the last setup is not known, so no old number may stay.
+/// A machine change of the middle setup breaks the chain: the stock of the
+/// last setup is not known, so no old number may stay.
 #[test]
 fn a_break_in_the_middle_leaves_no_old_height() {
-    let turn: fn(&mut State) = |s| {
-        let turn = AlignPartToSetup::angles(&s.world, "Setup2", [0.0, 30.0, 0.0]).expect("turn");
-        s.history.execute(&s.world, turn);
-    };
-    let lathe: fn(&mut State) = |s| {
-        let lathe = Machine { kind: Some("lathe".into()), ..Default::default() };
-        let mount = SetSetupMachine::new(&s.world, "Setup2", Some(("lathe.mch".into(), Some(lathe)))).expect("machine");
-        s.history.execute(&s.world, mount);
-    };
-    for (what, change) in [("alignment", turn), ("machine", lathe)] {
-        let mut state = chain();
-        // An alignment turns a part, so the project needs one.
-        let block = cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 5.0));
-        state.history.execute(&state.world, ImportModel::from_mesh("block", block));
-        let high = top(&state);
-        assert_eq!(shown(&state), Ok(high + 2.0), "{what}");
-        change(&mut state);
-        assert!(effective_stock_aabb(&state.world, LAST).is_none(), "{what}: the fixture breaks the chain");
-        assert!(shown(&state).is_err(), "{what}: {:?}", shown(&state));
-    }
+    let mut state = chain();
+    assert_eq!(shown(&state), Ok(top(&state) + 2.0));
+    let lathe = Machine { kind: Some("lathe".into()), ..Default::default() };
+    let mount = SetSetupMachine::new(&state.world, "Setup2", Some(("lathe.mch".into(), Some(lathe)))).expect("machine");
+    state.history.execute(&state.world, mount);
+    assert!(effective_stock_aabb(&state.world, LAST).is_none(), "the fixture breaks the chain");
+    assert!(shown(&state).is_err(), "{:?}", shown(&state));
+
+    state.history.undo(&state.world);
+    assert_eq!(shown(&state), Ok(top(&state) + 2.0), "undo brings the height back");
+}
+
+/// A lean of the middle setup keeps the chain (#5435): the page shows what
+/// a read with no cache gives.
+#[test]
+fn a_lean_in_the_middle_reads_as_a_fresh_read() {
+    let mut state = chain();
+    let block = cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 5.0));
+    state.history.execute(&state.world, ImportModel::from_mesh("block", block));
+    assert_eq!(shown(&state), Ok(top(&state) + 2.0));
+    let turn = AlignPartToSetup::angles(&state.world, "Setup2", [0.0, 30.0, 0.0]).expect("turn");
+    state.history.execute(&state.world, turn);
+    assert_eq!(shown(&state), Ok(top(&state) + 2.0));
 }
 
 /// A still frame reads the geometry one time.
