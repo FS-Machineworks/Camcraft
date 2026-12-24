@@ -2,11 +2,13 @@
 
 **Decided.** A fixture whose mesh error is recorded (reduced fidelity) and is at
 most 0.1 mm is judged by the carried-fixture gate with its real faces instead of
-the box round it. The recorded error only chooses the judge: at or below the
-limit the mesh judgement reads, above it or unknown the box verdict stands, and
-the refusal then says that the box was judged, the recorded error, and what
-helps: a larger facet budget and a new import, or a finer export from the CAD
-system. The limit is the constant `MESH_JUDGE_MAX_CHORD` (0.1) in
+the box round it, on a stock with continuous history. The recorded error only
+chooses the judge: at or below the limit the mesh judgement reads; above it,
+unknown, or on a stock without continuous history (#8467's second review) the
+box verdict stands, and the refusal then says that the box was judged, the
+recorded error or the stock, and what helps: a larger facet budget and a new
+import, or a finer export from the CAD system. The limit is the constant
+`MESH_JUDGE_MAX_CHORD` (0.1) in
 `crates/app/src/fixture_carried.rs`. Every line of the mesh judgement and every
 rectangle trim keeps `CARRIED_CONTACT_TOL` (0.01 mm): the error never widens a
 contact allowance.
@@ -30,10 +32,9 @@ a lip up to twice the tolerance plus the error wide (0.22 mm at a 0.1 mm error)
 centred on the column's line misses all four widened lines - one clear line
 acquits the column and the lip posts 4 mm into the part. At `side = 0.0` every
 such lip is refused at its depth. The widening is therefore removed, parameter
-and all: the refusal is kept wherever it is not proven safe, and the proof the
-review asked for is that no line moves. Pinned by
+and all, and the proof the review asked for is that no line moves. Pinned by
 `a_lip_on_a_column_line_is_refused_whatever_the_recorded_mesh_error` and
-`the_clear_nest_posts_on_open_stock_with_a_recorded_error`.
+`the_clear_nest_on_open_stock_keeps_the_box_with_a_recorded_error`.
 
 **Considered and dropped.**
 - Keeping the widening for the stock with continuous history only: dropped -
@@ -50,6 +51,33 @@ review asked for is that no line moves. Pinned by
   of scope - the seat check judges at the standard tolerance, with its own
   allowance law untouched. With the widening gone, both doors read the same
   tolerance by construction.
+
+**The wall on stock without history (the BLOCKER of #8467's second review).**
+The review of 08e783992b measured a side wall standing in the part by 0.05 to
+0.175 mm on a carried stock without continuous history: the boundary scan
+returns at once there, only the column lines and the rectangles between them
+judge, and a wall that reaches no column line is not seen - the gate was empty
+at a 0.1 mm recorded error, while `main` refuses it (its code keeps the box for
+each recorded error). One rule closes the class: a fixture with a recorded
+error keeps the box on a stock without continuous history (`has_continuous_history`
+false inside the box branch of `fixture_depth`). A stock with history still
+judges the real faces at the recorded error - the review's flipped-hat probe
+refuses a wall from 0.025 mm. The no-error column of the review's table is the
+same hole on `main` today (#8503, its own issue); this PR does not change it.
+Pinned by `a_side_wall_in_the_part_on_open_stock_is_refused_with_a_recorded_error`
+and the 0.1 mm row of `a_lip_on_a_column_line_is_refused_whatever_the_recorded_mesh_error`.
+
+**What this change lets through, with its size.** On a stock with continuous
+history a fixture with a recorded error of at most 0.1 mm is judged by its real
+faces: real steel can stand in the part by up to the recorded error plus the
+0.01 mm contact tolerance and the gate stays empty. Measured (the second
+review, on `flipped_hat()`): a round pin of radius 20 mm with 32 sides on a
+plate, the facets only touching, the round surface of the real pin 0.096 mm in
+the part - the gate is empty at a 0.1 mm error and refuses at 0.11 mm. A vise
+has flat jaws and `seat_check_inside` already allows the known error at an
+uncut stock, so this reads as a good choice; #8432 says the maintainer decides
+a change that loosens a safety check, so one `ASK:` went to the maintainer
+session (the comment on this PR).
 
 **Cost to change later.** Small: the limit is one constant, and no tolerance
 moves with it. Moving the limit, or re-opening a widening with its own pins, is

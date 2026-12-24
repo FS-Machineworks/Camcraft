@@ -382,12 +382,15 @@ fn open_stock_hat() -> (World, History) {
 /// #8432 audit, the BLOCKER of its first review: a lip on a column's
 /// line, 0.21 mm wide (the widest the widened sideways allowance let
 /// slip: the side lines stood at +-0.11 with the 0.1 mm error). The
-/// judge keeps the standard tolerance at every recorded error, so the
-/// lip is refused at its depth with none and with 0.1 mm, and the box
-/// verdict stands above the limit - the three rows of the review's table.
+/// judge keeps the standard tolerance at every recorded error, so with
+/// no error the lip is refused at its depth on the column line. On this
+/// source-only stock a recorded error keeps the box (#8467's review:
+/// the mesh judge cannot see a wall between the column lines there),
+/// so 0.1 mm refuses at the box's 5.00 mm as 0.11 mm does - the rows
+/// of the second review's table.
 #[test]
 fn a_lip_on_a_column_line_is_refused_whatever_the_recorded_mesh_error() {
-    for (error, depth) in [(None, "4.00 mm deep"), (Some(0.1), "4.00 mm deep"), (Some(0.11), "5.00 mm deep")] {
+    for (error, depth) in [(None, "4.00 mm deep"), (Some(0.1), "5.00 mm deep"), (Some(0.11), "5.00 mm deep")] {
         let (world, mut h) = open_stock_hat();
         let body = incoming_body(&world, "Setup2").expect("carried");
         let (x, _) = between_columns(&world, 10.0, 0.0);
@@ -406,21 +409,61 @@ fn a_lip_on_a_column_line_is_refused_whatever_the_recorded_mesh_error() {
     }
 }
 
-/// The other half of the audit: the correct job is not what broke. On
-/// the same source-only stock the clear nest posts with no error and
-/// with the 0.1 mm one; above the limit the box refuses it, as it always
-/// has (the review's table, first row).
+/// The other half of the audit, with #8467's review fix: on this
+/// source-only stock a recorded error keeps the box (the mesh judge
+/// cannot see a wall between the column lines there), so the clear
+/// nest posts with no error - the mesh acquits it, as on `main` - and
+/// the box refuses it with the 0.1 mm error, with 0.11 mm and with an
+/// unknown one; each refusal names what was judged (#8432: "the
+/// refusal says what was judged and what helps"). The no-error column
+/// of the second review's table is the same hole on `main` today
+/// (#8503), not this PR's.
 #[test]
-fn the_clear_nest_posts_on_open_stock_with_a_recorded_error() {
+fn the_clear_nest_on_open_stock_keeps_the_box_with_a_recorded_error() {
     let (world, mut h) = open_stock_hat();
     soft_jaws(&world, &mut h, 25.05, 0.0);
     assert!(refusals(&world).is_empty(), "the part sits in the nest");
     let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
     model_fidelity::set(&world, &e, Some(0.1));
-    assert!(refusals(&world).is_empty(), "the correct job posts with a known 0.1 mm error");
+    let r = refusals(&world);
+    assert!(
+        r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("5.00 mm deep") && r[0].contains("the box was judged"),
+        "the recorded error keeps the box on stock without history: {r:?}"
+    );
     model_fidelity::set(&world, &e, Some(0.11));
     let r = refusals(&world);
-    assert!(r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("5.00 mm deep"), "{r:?}");
+    assert!(
+        r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("5.00 mm deep") && r[0].contains("the box was judged"),
+        "above the limit the box refuses and names the error: {r:?}"
+    );
+    model_fidelity::set(&world, &e, Some(model_fidelity::UNKNOWN_MM));
+    let r = refusals(&world);
+    assert!(
+        r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("the box was judged") && r[0].contains("nobody knows"),
+        "an unknown error keeps the box and says so: {r:?}"
+    );
+}
+
+/// #8467's BLOCKER pin (the second review of 08e783992b): a side wall
+/// that stands in the part by 0.05 to 0.175 mm, on no column's line,
+/// on source-only stock. The mesh judge cannot see it there - the
+/// boundary scan returns at once - so the recorded error keeps the box
+/// and the wall is refused at the box's depth. With no error the same
+/// wall posts: that column of the review's table is the hole of #8503
+/// on `main`, not this PR's.
+#[test]
+fn a_side_wall_in_the_part_on_open_stock_is_refused_with_a_recorded_error() {
+    for bite in [0.05, 0.10, 0.15, 0.175] {
+        let (world, mut h) = open_stock_hat();
+        soft_jaws(&world, &mut h, 25.0 - bite, 0.0); // the nest walls stand `bite` into the section's sides
+        let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
+        model_fidelity::set(&world, &e, Some(0.1));
+        let r = refusals(&world);
+        assert!(
+            r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("5.00 mm deep") && r[0].contains("the box was judged"),
+            "a wall {bite} mm in the part with a 0.1 mm error: {r:?}"
+        );
+    }
 }
 
 /// A 60 x 30 bar in 66 x 36 stock, its sides contoured down to Z 4 (as

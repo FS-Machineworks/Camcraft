@@ -47,11 +47,14 @@
 //!   refused or coarse-fidelity mesh, a line or rectangle it cannot read
 //!   (budget spent, inconsistent winding), keeps the box verdict. A
 //!   recorded mesh error of at most [`MESH_JUDGE_MAX_CHORD`] (#8432)
-//!   lets the real faces judge; a larger or unknown error keeps the box,
-//!   and the refusal says what helps. The error never widens the
-//!   sideways contact allowance: the audit of #8432 showed a widened
-//!   allowance let a lip up to twice the tolerance wide slip between
-//!   the column lines.
+//!   lets the real faces judge on a stock with continuous history; a
+//!   larger error, an unknown one, or a stock without history (#8467's
+//!   review: the boundary scan returns at once there, and a side wall
+//!   the column lines cannot see is not read) keeps the box, and the
+//!   refusal says what was judged and what helps. The error never
+//!   widens the sideways contact allowance: the audit of #8432 showed a
+//!   widened allowance let a lip up to twice the tolerance wide slip
+//!   between the column lines.
 //! - **Live, like every workholding law.** Read at the post gate against
 //!   the steel as it stands now, never baked into a stamp (`fixture`'s
 //!   live-gate law). The machine table is not read: the table is what the
@@ -201,20 +204,25 @@ pub(crate) fn overlap(spans: &[(f64, f64)], lo: f64, hi: f64) -> f64 {
 
 /// One fixture's depth in `body`: the box flags, the mesh judges what it
 /// flagged (#1530). A recorded mesh error of at most
-/// [`MESH_JUDGE_MAX_CHORD`] (#8432) lets the real faces judge; a larger
-/// or unknown error, a coarse-fidelity fixture (#864) or a mesh that
-/// refuses keeps the box verdict, logged. The error only chooses the
-/// judge: it never widens the sideways allowance (the audit of #8432 -
-/// a widened allowance let a lip up to twice the tolerance wide slip
-/// between the column lines).
+/// [`MESH_JUDGE_MAX_CHORD`] (#8432) lets the real faces judge on a stock
+/// with continuous history; a larger error, an unknown one, a stock
+/// without history (#8467's review: the boundary scan returns at once
+/// there and a side wall the column lines cannot see is not read), a
+/// coarse-fidelity fixture (#864) or a mesh that refuses keeps the box
+/// verdict, logged. The error only chooses the judge: it never widens
+/// the sideways allowance (the audit of #8432 - a widened allowance let
+/// a lip up to twice the tolerance wide slip between the column lines).
 fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body, work: &mut ScanWork) -> Option<f64> {
     let a = model::entity_world_aabb(world, fe)?;
     let b = FixtureBox { min: a.min, max: a.max };
     let boxed = penetration_within(body, &b, work)?;
     // #8432: a recorded mesh error above the limit, or an unknown one,
-    // is a mesh we do not judge: the box verdict stands.
+    // is a mesh we do not judge: the box verdict stands. #8467's review:
+    // on a stock without continuous history no recorded error is judged
+    // by the mesh either - a side wall between the column lines is not
+    // seen there.
     if crate::model_fidelity::chord_of(world, fe)
-        .is_some_and(|c| crate::model_fidelity::is_unknown(c) || c > MESH_JUDGE_MAX_CHORD)
+        .is_some_and(|c| crate::model_fidelity::is_unknown(c) || c > MESH_JUDGE_MAX_CHORD || !body.has_continuous_history())
     {
         return Some(boxed);
     }
@@ -284,12 +292,18 @@ pub fn carried_fixture_problems_with(world: &World, mut work: ScanWork) -> Vec<S
             } else if let Some(d) = depth {
                 // #8432: when the box was judged for a fidelity reason, the
                 // refusal says what was judged and what brings the mesh in.
+                // #8467's review: the advice follows the recorded cause
+                // (#4670, #6546), the error shows three decimals, and a
+                // stock without history names its own reason.
                 let why = match crate::model_fidelity::chord_of(world, &fe) {
                     Some(c) if crate::model_fidelity::is_unknown(c) => {
                         String::from("; the box was judged: nobody knows how exact its mesh is - re-import the model to verify it")
                     }
                     Some(c) if c > MESH_JUDGE_MAX_CHORD => {
-                        format!("; the box was judged: its mesh error of {c:.2} mm is past the {MESH_JUDGE_MAX_CHORD} mm the real faces are judged with - a larger facet budget and a new import, or a finer export from the CAD system, brings it within")
+                        format!("; the box was judged: its mesh error of {c:.3} mm is past the {MESH_JUDGE_MAX_CHORD} mm the real faces are judged with - {}", crate::model_fidelity::advice_with_tolerance(crate::model_fidelity::cause_of(world, &fe), crate::model_fidelity::file_tolerance_of(world, &fe)))
+                    }
+                    Some(_) if !body.has_continuous_history() => {
+                        String::from("; the box was judged: the carried stock has no continuous history, so the real faces are not read against it - a side wall between the column lines would not be seen; the recorded error keeps the box, and a stock with history judges the real faces")
                     }
                     _ => String::new(),
                 };
