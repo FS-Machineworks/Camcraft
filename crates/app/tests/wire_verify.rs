@@ -29,6 +29,8 @@ const TABLE: &str = r#"[{ "id": "C110", "name": "rough", "gap": 0.04, "wire_diam
 
 #[path = "wire_verify/prior_splits.rs"]
 mod prior_splits;
+#[path = "wire_verify/prior_setups.rs"]
+mod prior_setups;
 
 /// A 40 x 20 outline with 2 mm corners in 3-degree facets, CCW.
 fn outline() -> Vec<(f64, f64)> {

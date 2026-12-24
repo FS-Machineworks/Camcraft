@@ -207,17 +207,29 @@ fn op_z_span(
     Ok((lo, hi))
 }
 
-fn carried_source_setups(world: &World, setup: Option<&str>) -> Vec<String> {
+/// The earlier setups whose cuts still stand in the stock of `setup`,
+/// nearest first (#8360): a carry ("what the setup before leaves behind"),
+/// or the clip of a setup in the same hold ("its own stock" there keeps the
+/// earlier cuts, `setup_stock`). A setup with no operation is never entered
+/// (`stock_sim_carry`), so it does not end the walk; a setup that cuts in a
+/// different hold does: a new block follows it.
+pub(super) fn standing_setups(world: &World, setup: Option<&str>) -> Vec<String> {
+    use crate::setup_stock::{between, same_hold, StockSource};
+    let Some(mut cur) = crate::setup::effective(world, setup) else { return Vec::new() };
+    let cutting: Vec<Option<String>> = crate::setup::operation_order(world)
+        .iter()
+        .filter_map(|(_, e)| model::operation_of(world, e))
+        .filter(|op| !op.suppressed)
+        .map(|op| crate::setup::effective(world, op.setup.as_deref()))
+        .collect();
     let mut out = Vec::new();
-    let Some(mut cur) = crate::setup::effective(world, setup) else { return out };
-    let limit = crate::setup::names(world).len();
-    for _ in 0..limit {
-        if crate::setup_stock::effective(world, &cur) != Some(crate::setup_stock::StockSource::FromPrevious) {
+    for prev in crate::setup::names(world).into_iter().rev().skip_while(|n| *n != cur).skip(1).collect::<Vec<_>>() {
+        if between(world, &prev, &cur) == StockSource::FromPrevious || same_hold(world, &prev, &cur) {
+            out.push(prev.clone());
+            cur = prev;
+        } else if cutting.iter().any(|s| s.as_deref() == Some(prev.as_str())) {
             break;
         }
-        let Some(prev) = crate::setup_stock::previous(world, &cur) else { break };
-        out.push(prev.clone());
-        cur = prev;
     }
     out
 }
@@ -252,7 +264,7 @@ fn prior_cuts(
     stock: Option<&[Triangle]>,
 ) -> Result<Vec<OwnedPriorCut>, String> {
     let cur_setup = crate::setup::effective(world, setup);
-    let carried_setups = carried_source_setups(world, setup);
+    let standing = standing_setups(world, setup);
     let mut out = Vec::new();
     for (other_name, other_e) in crate::setup::operation_order(world) {
         if other_e == *e {
@@ -264,10 +276,10 @@ fn prior_cuts(
         }
         let other_setup = crate::setup::effective(world, other.setup.as_deref());
         if let Some(s) = other_setup.as_deref()
-            && carried_setups.iter().any(|c| c == s)
+            && standing.iter().any(|c| c == s)
         {
             return Err(format!(
-                "the wire laws cannot judge the stock carried after earlier {} operation '{other_name}' in setup '{s}'",
+                "the wire laws cannot judge the stock left by earlier {} operation '{other_name}' in setup '{s}'",
                 other.params.kind()
             ));
         }
