@@ -112,9 +112,6 @@ pub(crate) struct PageState {
     /// The next frame takes the keys from that field, so that its number gets
     /// to the draft before the command that waits for it.
     pub end_typing: bool,
-    /// The field that was typed in gives its number in this frame: the draw
-    /// writes it, with no key or click of its own.
-    pub committing: bool,
     /// Calls of an agent that wait for that number too.
     pub held_calls: Vec<(camcraft_app::mcp::Request, bool)>,
     /// The page drew this frame, so Esc is its key.

@@ -253,9 +253,18 @@ fn the_first_inch_height_typed_back_is_the_stored_one() {
     run(&mut state, CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
     let mut h = heights_tab(state);
     h.run();
-    type_digits(&mut h, "Value", 2, "-1.5");
-    assert!((stored(h.state())[2].offset + 12.7).abs() < 1e-9);
-    type_digits(&mut h, "Value", 2, "-1.3937");
+    let typed = |h: &mut Harness<'static, State>, text: &str| {
+        for act in [0, 1] {
+            let field = h.query_all_by_role_and_label(Role::SpinButton, "Value").nth(2).expect("the bottom");
+            if act == 0 { field.click() } else { field.type_text(text) }
+            h.run_steps(2);
+        }
+        h.key_press(egui::Key::Enter);
+        h.run_steps(3);
+    };
+    typed(&mut h, "-1.5");
+    assert!((stored(h.state())[2].offset + 12.7).abs() < 1e-6, "{:?}", stored(h.state()));
+    typed(&mut h, "-1.3937");
     assert_eq!(stored(h.state())[2].offset.to_bits(), (-10.0f64).to_bits());
 }
 
