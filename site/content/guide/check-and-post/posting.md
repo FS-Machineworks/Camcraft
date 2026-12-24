@@ -44,7 +44,9 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Fanuc Lathe | `fanuc-lathe.cps` | Fanuc turning | No control-specific file; generic `lathe.mch` template |
 | Haas Lathe | `haas-lathe.cps` | Haas turning (`classic` and `ngc` variants; drafted, air cut required) | No control-specific file; generic `lathe.mch` template |
 | Tormach PathPilot Lathe | `tormach-lathe.cps` | PathPilot turning | `tormach-8l.mch`, `tormach-15l-slant-pro.mch`, `tormach-15lx-slant-pro.mch` |
+| Siemens Sinumerik Lathe | `sinumerik-lathe.cps` | Siemens Sinumerik 808D and 801T turning, Siemens mode (drafted; not verified on a machine) | None dedicated; generic `lathe.mch` template |
 | Centroid CNC12 Lathe | `centroid-lathe.cps` | Centroid CNC12 / Acorn 2-axis turning (state: drafted; not verified on a machine) | None dedicated; generic `lathe.mch` template |
+| Doosan Puma Lathe | `doosan-puma-lathe.cps` | Doosan / DN Solutions Puma turning (FANUC system A, 2-axis X/Z single turret, main spindle); drafted | None dedicated; state all required machine properties before posting |
 | Tormach PathPilot Plasma | `tormach-plasma.cps` | PathPilot plasma | `tormach-1300pl.mch` |
 | Generic ISO Wire EDM | `wire-iso.cps` | Generic RS-274 motion; EDM words from machine codes | No control-specific pairing; fill the wire machine's EDM code templates |
 | Sodick Wire EDM (Mark 21) | `sodick-wire.cps` | Sodick Mark 21 / EX21, vertical 2-axis work | `sodick-alc400g.mch`; select the post manually and replace example technology values |
@@ -160,6 +162,18 @@ path in the label. Check this path when two scripts have similar names.
   by name; it does not become O9999. With AICC smoothing on, a drilling
   section does not write G5.1 inside a canned-cycle group, and G80 comes
   before G5.1 Q0.
+- **Doosan Puma Lathe (drafted):** covers single-turret, two-axis (X/Z)
+  Doosan / DN Solutions Puma lathes on a FANUC control in G-code system A
+  (main spindle only). The post writes plain ISO code, `%` delimiters,
+  O0001 to O7999 program numbers, section safe-start lines, I/K arcs in
+  G18, integer `G04 P` dwells, 4- or 5-digit T words after separate
+  `G28 U0` / `G28 W0` or `G30 U0` / `G30 W0` blocks, `G50 S` alone before `G96`, optional `P11` on `M03`/`M04`/`M05`,
+  one M code per block, `M09` before coolant changes, `G83` drilling,
+  `M29` + `G84` + `G80` rigid tapping in `G97`/`G98`, two-block `G76`
+  with integer `P`/`Q`/`R` words, `G32`, and multi-start `G92` with `Q`.
+  This post is **drafted**: a user with the machine must run an air cut
+  and report the result on the **Machine support report** form before the
+  status changes to **supported**.
 - **Haas:** the safe-start block states G94. The program end restores G90
   before M30. The G53 retract cancels the tool length offset (G49) and
   brings Y home. After each tool change, and at the start of the program,
@@ -207,6 +221,25 @@ path in the label. Check this path when two scripts have similar names.
   the first cutting edge, for example `T12 D1 M6`. Each G53 retract, the
   program end included, is `G0 G53 Z.. D0`.
 - **Siemens 810M:** an arc in G18 or G19 writes its plane axes first.
+- **Siemens Sinumerik Lathe (808D and 801T, drafted):** one turning post
+  (`sinumerik-lathe.cps`) supports Sinumerik 808D and Sinumerik 801T in
+  Siemens mode. Both variants write `;` comments without reserved
+  characters, no `%` line, `N` sequence numbers, `CR=` arcs split at
+  quadrants, `G75` tool change moves, `G96 S LIMS=` with `G97` before
+  threads and tool changes, `G4 F` dwells alone in their block, and `M2`
+  at program end. The 808D variant writes `G290`, `DIAMON`, `G710`/`G700`,
+  `CYCLE81`–`CYCLE85`, `CYCLE840`, and `CYCLE99` (or `G33`). The 801T
+  variant writes `G23`, `G71`, plain moves for drilling, and `G33`
+  threading passes. Both variants refuse the 808D ISO dialect (`G291`),
+  Sinumerik 802 controls, `LCYC` output on 801T, live tooling, and frame
+  commands. Both rows stay **drafted** until a user with the machine runs
+  an air cut and reports the result through the **Machine support report**
+  form before the row says **supported**.
+
+  | Variant | Control | Status |
+  |---|---|---|
+  | `808d` | Siemens Sinumerik 808D turning (Siemens mode) | drafted |
+  | `801t` | Siemens Sinumerik 801T turning (Siemens mode) | drafted |
 - **Mach3:** extended work offsets G59 P7 to P254 are written. The
   sequence numbers stay inside the Mach3 limit, and the header sets the
   G64 path mode.
