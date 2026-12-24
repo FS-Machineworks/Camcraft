@@ -256,6 +256,10 @@ fn a_switch_to_drill_chuck_on_a_holder_too_short_for_it_is_refused_with_both_num
     let why = m.refused("edit_user_holder", json!({ "id": ID, "clamp": "drill_chuck" }));
     assert!(why.contains(&format!("{chuck_min}")) && why.contains(&format!("{}", weldon.gauge_len)), "{why}");
     assert_eq!(row(&mut m), before, "nothing changed");
+    // The way out that the refusal names works in the same call; a stated length that is too short does not.
+    m.refused("edit_user_holder", json!({ "id": ID, "clamp": "drill_chuck", "gauge_len": chuck_min - 1.0 }));
+    let r = m.ok("edit_user_holder", json!({ "id": ID, "clamp": "drill_chuck", "gauge_len": chuck_min + 10.0 }));
+    assert_eq!((r["shape"]["clamp"].as_str(), r["shape"]["gauge_len"].as_f64()), (Some("drill_chuck"), Some(chuck_min + 10.0)));
     // The limit itself is allowed, and a hair under it is not.
     let at = HolderShape { gauge_len: chuck_min, ..weldon };
     m.ok("upsert_tool_component", json!({ "component": shaped(&at) }));

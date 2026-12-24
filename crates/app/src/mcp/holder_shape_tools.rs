@@ -93,15 +93,16 @@ fn stated(held: HolderShape, a: &Map<String, Value>) -> Result<HolderShape, Stri
     if let Some(c) = opt_str(a, "clamp")? {
         if c.trim().eq_ignore_ascii_case("drill_chuck") {
             if !matches!(s.clamp, ShapeClamp::DrillChuck { .. }) {
-                // As the holder form does: the switch keeps the gauge length the holder has.
-                let gauge = s.gauge_len;
+                // As the holder form does: the switch keeps the gauge length the holder has,
+                // unless this call states another one.
+                let gauge = opt_num(a, "gauge_len")?.unwrap_or(s.gauge_len);
                 s = DRILL_CHUCK_SIZES[1].shape(s.taper);
                 s.gauge_len = gauge;
                 if let Ok(entry) = s.entry()
                     && gauge < entry.min_gauge()
                 {
                     return Err(format!(
-                        "a drill chuck needs a gauge length of at least {} mm; the holder has {gauge} mm - state a longer gauge_len",
+                        "a drill chuck needs a gauge length of at least {} mm; this holder would have {gauge} mm - state a longer gauge_len",
                         entry.min_gauge()
                     ));
                 }
