@@ -90,9 +90,9 @@ impl Planner {
 
     /// The V2 planner plans `params` on this planner (#8181): the engine is
     /// V2, the kind is in [`V2_PLANNED`], and V2 does not refuse a setting
-    /// of a 2D Pocket by itself (#7786): the V2 Contour needs a roughing with
-    /// stock to leave, which only v1 plans. The stamp digests it, so a path
-    /// of the other planner reads Stale after a change of the choice.
+    /// of a 2D Pocket by itself (#7786, for example conventional milling,
+    /// #7795, which only v1 plans). The stamp digests it, so a path of the
+    /// other planner reads Stale after a change of the choice.
     #[must_use]
     pub fn plans_v2(self, params: &super::OpParams) -> bool {
         let kind = params.kind();
