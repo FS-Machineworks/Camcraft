@@ -169,7 +169,7 @@ pub(crate) fn add_jaws(world: &World, h: &mut History, m: Mesh) {
     h.execute(world, TagFixture::new(world, "Soft jaws", Some("Setup2")).expect("tag jaws"));
 }
 
-fn soft_jaws(world: &World, h: &mut History, half: f64, floor: f64) {
+pub(crate) fn soft_jaws(world: &World, h: &mut History, half: f64, floor: f64) {
     add_jaws(world, h, soft_jaws_mesh(half, floor, &[]));
 }
 
@@ -184,7 +184,7 @@ fn between_columns(world: &World, x: f64, y: f64) -> (f64, f64) {
     (c.x + d.cell * 0.5, c.y + d.cell * 0.5)
 }
 
-fn refusals(world: &World) -> Vec<String> {
+pub(crate) fn refusals(world: &World) -> Vec<String> {
     let p = carried_fixture_problems(world);
     let gate: Vec<String> = posting::verification_gate(world).into_iter().filter(|l| l.contains(FIXTURE_IN_CARRIED)).collect();
     assert_eq!(gate, p, "the post gate reads the same clause");
@@ -304,57 +304,6 @@ fn a_lip_narrower_than_the_pitch_between_the_columns_is_refused() {
     add_jaws(&world, &mut h, soft_jaws_mesh(25.05, 0.0, &[lip]));
     let r = refusals(&world);
     assert!(r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("4.00 mm deep"), "{r:?}");
-}
-
-#[test]
-fn a_jaw_0_15_mm_into_open_mesh_stock_is_not_silent() {
-    // #8503: walls 0.15 mm inside the part, on each side. The column
-    // lines miss a wall that thin, and the stock has no continuous
-    // history, so the gate used to post with an empty message.
-    let (world, mut h) = open_mesh_hat();
-    assert_open_carried(&world);
-    soft_jaws(&world, &mut h, 25.0 - 0.15, 0.0);
-    let lines: Vec<String> = posting::verification_gate(&world)
-        .into_iter()
-        .filter(|l| l.contains("fixture 'Soft jaws'"))
-        .collect();
-    assert!(
-        lines.iter().any(|l| {
-            l.contains(FIXTURE_HOLD_NOT_JUDGED) || (l.contains(FIXTURE_IN_CARRIED) && l.contains("mm deep"))
-        }),
-        "a 0.15 mm wall on open-mesh stock must be refused or named not judged: {lines:?}"
-    );
-}
-
-#[test]
-fn a_jaw_half_a_millimetre_into_open_mesh_stock_keeps_its_depth() {
-    // A wall the column lines already reach stays a depth. Naming the
-    // unread gap must not replace that refusal.
-    let (world, mut h) = open_mesh_hat();
-    assert_open_carried(&world);
-    soft_jaws(&world, &mut h, 24.5, 0.0);
-    let r = refusals(&world);
-    assert!(r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("5.00 mm deep"), "{r:?}");
-}
-
-#[test]
-fn a_nest_within_one_cell_of_open_mesh_stock_is_not_judged_and_has_no_false_depth() {
-    // The same stock, nest 0.05 mm clear of the part (the box-stock
-    // nest that posts). It is within one cell, so the hold is named as
-    // not judged. Naming it must not invent a depth.
-    let (world, mut h) = open_mesh_hat();
-    assert_open_carried(&world);
-    soft_jaws(&world, &mut h, 25.05, 0.0);
-    let lines: Vec<String> = posting::verification_gate(&world)
-        .into_iter()
-        .filter(|l| l.contains("fixture 'Soft jaws'"))
-        .collect();
-    assert!(lines.len() == 1 && lines[0].contains(FIXTURE_HOLD_NOT_JUDGED), "held, not judged: {lines:?}");
-    assert!(!lines[0].contains("mm deep"), "no false depth: {lines:?}");
-    // The cause and the ways out are in the message.
-    for part in ["not a closed mesh", "tilted between the setups", "give 'Setup2' its own stock"] {
-        assert!(lines[0].contains(part), "{part}: {lines:?}");
-    }
 }
 
 #[test]

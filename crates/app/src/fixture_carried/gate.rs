@@ -234,7 +234,8 @@ pub fn carried_fixture_problems_with(world: &World, mut work: ScanWork) -> Vec<S
                     HoldRead::OpenStock => out.push(format!(
                         "setup '{to}': fixture '{fname}' {FIXTURE_HOLD_NOT_JUDGED} setup '{origin}': that stock keeps \
                          no continuous history (its stock model is not a closed mesh, or the part is tilted between the \
-                         setups), so steel within one grid cell ({:.3} mm) of it, contact included, is not judged - the \
+                         setups), so steel within one grid cell ({:.3} mm) of it in X and Y, or within the slope to the \
+                         next columns (at most four cells on each axis) in Z, contact included, is not judged - the \
                          post is held; use a stock model with a closed mesh or a box stock, or give '{to}' its own stock",
                         body.dex.cell
                     )),

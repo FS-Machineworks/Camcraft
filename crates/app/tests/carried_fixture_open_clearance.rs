@@ -31,7 +31,7 @@ use camcraft_app::world::new_world;
 use camcraft_app::{posting, vise};
 
 use super::f0_carried_fixture_shape::{
-    TOOL, add_jaws, assert_open_carried, face, mesh_of, open_mesh_hat,
+    TOOL, add_jaws, assert_open_carried, face, mesh_of, open_mesh_hat, refusals, soft_jaws,
 };
 
 /// The lines of the post gate that name a hold on the carried stock.
@@ -298,4 +298,69 @@ fn the_own_stock_that_the_message_names_ends_the_hold_after_a_tilt() {
         .filter(|l| l.contains("fixture 'Soft jaws'"))
         .collect();
     assert!(named.is_empty(), "no line names the fixture: {named:?}");
+}
+
+#[test]
+fn a_jaw_0_15_mm_into_open_mesh_stock_is_not_silent() {
+    // #8503: walls 0.15 mm inside the part, on each side. The column
+    // lines miss a wall that thin, and the stock has no continuous
+    // history, so the gate used to post with an empty message.
+    let (world, mut h) = open_mesh_hat();
+    assert_open_carried(&world);
+    soft_jaws(&world, &mut h, 25.0 - 0.15, 0.0);
+    let lines: Vec<String> = posting::verification_gate(&world)
+        .into_iter()
+        .filter(|l| l.contains("fixture 'Soft jaws'"))
+        .collect();
+    assert!(
+        lines.iter().any(|l| {
+            l.contains(FIXTURE_HOLD_NOT_JUDGED)
+                || (l.contains(FIXTURE_IN_CARRIED) && l.contains("mm deep"))
+        }),
+        "a 0.15 mm wall on open-mesh stock must be refused or named not judged: {lines:?}"
+    );
+}
+
+#[test]
+fn a_jaw_half_a_millimetre_into_open_mesh_stock_keeps_its_depth() {
+    // A wall the column lines already reach stays a depth. Naming the
+    // unread gap must not replace that refusal.
+    let (world, mut h) = open_mesh_hat();
+    assert_open_carried(&world);
+    soft_jaws(&world, &mut h, 24.5, 0.0);
+    let r = refusals(&world);
+    assert!(
+        r.len() == 1
+            && r[0].contains("fixture 'Soft jaws'")
+            && r[0].contains("5.00 mm deep"),
+        "{r:?}"
+    );
+}
+
+#[test]
+fn a_nest_within_one_cell_of_open_mesh_stock_is_not_judged_and_has_no_false_depth() {
+    // The same stock, nest 0.05 mm clear of the part (the box-stock
+    // nest that posts). It is within one cell, so the hold is named as
+    // not judged. Naming it must not invent a depth.
+    let (world, mut h) = open_mesh_hat();
+    assert_open_carried(&world);
+    soft_jaws(&world, &mut h, 25.05, 0.0);
+    let lines: Vec<String> = posting::verification_gate(&world)
+        .into_iter()
+        .filter(|l| l.contains("fixture 'Soft jaws'"))
+        .collect();
+    assert!(
+        lines.len() == 1 && lines[0].contains(FIXTURE_HOLD_NOT_JUDGED),
+        "held, not judged: {lines:?}"
+    );
+    assert!(!lines[0].contains("mm deep"), "no false depth: {lines:?}");
+    // The cause, the slope and the ways out are in the message.
+    for part in [
+        "not a closed mesh",
+        "tilted between the setups",
+        "four cells",
+        "give 'Setup2' its own stock",
+    ] {
+        assert!(lines[0].contains(part), "{part}: {lines:?}");
+    }
 }
