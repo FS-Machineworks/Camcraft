@@ -10,7 +10,7 @@
 use camcraft_sim::geometry::Point3;
 use camcraft_simview::check::args::{parse, Args, Parsed};
 use camcraft_simview::play_seed::seed;
-use camcraft_simview::playback::{Edge, Playback, Rig};
+use camcraft_simview::playback::{Edge, MAX_EDGES, Playback, Rig};
 
 use super::{at, check, program, text, tmp, tree_mch, STOCK, TOOLS};
 
@@ -161,4 +161,31 @@ fn the_check_still_notes_a_body_that_the_generated_model_does_not_make() {
     let note = "machine model: part head: the tool station states no max tool length and no max tool diameter; no body is generated for the tool envelope";
     assert!(out.contains(note), "{out}");
     assert!(seed(&args_with("pose-no-station-seed.nc", &bare, &["--wcs", "G54=0,0,50"])).expect("seeds").machine.is_ok());
+}
+
+/// The machine of a part tree with `heads` spindles, or why the slot
+/// program has none. Only a tree with many round bodies makes a generated
+/// model that reaches the cap on the edges, so that is the fixture.
+fn many_heads(name: &str, heads: usize) -> Result<Rig, String> {
+    let mut mch = String::from(r#"{"general": { "model": "Many heads", "vendor": "Camcraft", "kind": "mill" }, "kinematics": { "default": { "units": { "length": "mm", "angle": "degrees" }, "parts": [ { "id": "z", "name": "Z", "type": "linear", "travel": { "min": -100.0, "max": 400.0 }, "parts": [ "#);
+    let list: Vec<String> = (0..heads)
+        .map(|i| format!(r#"{{ "id": "h{i}", "name": "head{i}", "type": "head", "spindle": {{ "min_speed": 100.0, "max_speed": 12000.0, "body_diameter": 100.0, "body_length": 150.0 }} }}"#))
+        .collect();
+    mch.push_str(&list.join(","));
+    mch.push_str(r#" ] } ] } }, "controller": { "post": "Fanuc", "synced_configuration": { "parts": { "Z": { "coordinate": 2, "max_normal_speed": 3000.0, "max_rapid_speed": 8000.0 } } } } }"#);
+    let file = tmp(&format!("{name}.mch"), &mch);
+    seed(&args_with(name, &file, &["--wcs", "G54=0,0,50"])).expect("the slot program seeds").machine
+}
+
+#[test]
+fn a_model_with_more_edges_than_the_cap_is_named_and_not_drawn() {
+    // A frame costs a bounded time: over the cap nothing is drawn, and the
+    // pane gives the count, so that nobody looks for a machine in the picture.
+    let why = match many_heads("pose-cap.nc", 250) {
+        Err(why) => why,
+        Ok(_) => panic!("a model of 250 spindles is under the cap"),
+    };
+    assert!(why.contains("the model has") && why.contains("edges, more than the") && why.contains(&MAX_EDGES.to_string()), "{why}");
+    // Under the cap the same tree is drawn.
+    assert!(many_heads("pose-under-cap.nc", 200).is_ok());
 }
