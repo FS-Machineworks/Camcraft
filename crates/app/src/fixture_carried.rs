@@ -40,7 +40,8 @@
 //!   - **At side faces and steps (#1580)**: where continuous stock
 //!     history is retained, boundary tiles where corners disagree or
 //!     material meets air are subdivided against the continuous stock
-//!     and fixture mesh down to sub-pitch tolerances.
+//!     and fixture mesh down to sub-pitch tolerances. With no history
+//!     (#8503) that unread wall is named, not passed and not a depth.
 //!
 //!   A vise is its jaws, not the box that spans the part they grip; a
 //!   nest is its walls and floor. The mesh only acquits: an open,
@@ -305,17 +306,25 @@ fn between_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut
     worst
 }
 
+/// Box clear, a proven depth (mm), or an unread wall on a stock with no
+/// continuous history (#8503). That last one is not a depth.
+enum HoldRead {
+    Clear,
+    Depth(f64),
+    OpenStock,
+}
+
 /// One fixture's depth in `body`: the box flags, the mesh judges what it
 /// flagged (#1530). A coarse-fidelity fixture (#864) or a mesh that
 /// refuses keeps the box verdict, logged.
-fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body, work: &mut ScanWork) -> Option<f64> {
-    let a = model::entity_world_aabb(world, fe)?;
+fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body, work: &mut ScanWork) -> HoldRead {
+    let Some(a) = model::entity_world_aabb(world, fe) else { return HoldRead::Clear };
     let b = FixtureBox { min: a.min, max: a.max };
-    let boxed = penetration_within(body, &b, work)?;
+    let Some(boxed) = penetration_within(body, &b, work) else { return HoldRead::Clear };
     if crate::model_fidelity::chord_of(world, fe).is_some() {
-        return Some(boxed);
+        return HoldRead::Depth(boxed);
     }
-    let Some(tris) = model::world_facets(world, fe) else { return Some(boxed) };
+    let Some(tris) = model::world_facets(world, fe) else { return HoldRead::Depth(boxed) };
     match FixtureMesh::build(&tris) {
         Ok(mesh) => {
             let mut budget = MESH_VISIT_BUDGET;
@@ -323,11 +332,15 @@ fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body, work: &mu
             if budget == 0 {
                 tracing::info!(fixture = %fname, "carried-stock hold partly judged by the bounding box: the mesh visit budget ran out");
             }
-            d
+            match d {
+                Some(d) => HoldRead::Depth(d),
+                None if !body.has_continuous_history() => HoldRead::OpenStock,
+                None => HoldRead::Clear,
+            }
         }
         Err(why) => {
             tracing::info!(fixture = %fname, "carried-stock hold judged by the bounding box: {why}");
-            Some(boxed)
+            HoldRead::Depth(boxed)
         }
     }
 }
@@ -378,11 +391,19 @@ pub fn carried_fixture_problems_with(world: &World, mut work: ScanWork) -> Vec<S
                     work.total(),
                     work.regions()
                 ));
-            } else if let Some(d) = depth {
-                out.push(format!(
-                    "setup '{to}': fixture '{fname}' {FIXTURE_IN_CARRIED} setup '{origin}' ({d:.2} mm deep) - \
-                     the part that setup leaves cannot be held as modelled; move the fixture or re-check the hold"
-                ));
+            } else {
+                match depth {
+                    HoldRead::Depth(d) => out.push(format!(
+                        "setup '{to}': fixture '{fname}' {FIXTURE_IN_CARRIED} setup '{origin}' ({d:.2} mm deep) - \
+                         the part that setup leaves cannot be held as modelled; move the fixture or re-check the hold"
+                    )),
+                    HoldRead::OpenStock => out.push(format!(
+                        "setup '{to}': fixture '{fname}' {FIXTURE_HOLD_NOT_JUDGED} setup '{origin}': the carried stock \
+                         keeps no continuous history, so a wall between the column lines was not judged - the post is \
+                         held; re-check the hold"
+                    )),
+                    HoldRead::Clear => {}
+                }
             }
         }
     }

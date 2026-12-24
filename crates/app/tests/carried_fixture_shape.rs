@@ -28,7 +28,7 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
     AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, InsertVise,
-    SetStock, TagFixture, VisePlacement,
+    SetStock, SetStockSourceOnly, TagFixture, VisePlacement,
 };
 use camcraft_app::fixture_carried::{
     CARRIED_CONTACT_TOL, FIXTURE_HOLD_NOT_JUDGED, FIXTURE_IN_CARRIED, carried_fixture_problems, carried_fixture_problems_with,
@@ -99,11 +99,31 @@ fn face(cut_z: f64) -> OpParams {
 /// The hat, flipped: Setup2 is entered with the 50 x 50 section at
 /// Z 0..6 and the 56 x 56 brim at Z 6..10, and faces the brim side.
 fn flipped_hat() -> (World, History) {
+    hat(false)
+}
+
+/// The same hat on a 56 x 56 x 10 stock model with one side triangle
+/// missing, marked raw stock only (#8503). No continuous history.
+fn open_mesh_hat() -> (World, History) {
+    hat(true)
+}
+
+fn hat(open_stock: bool) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-25.0, -25.0, 0.0), Point3::new(25.0, 25.0, 10.0))));
-    let at = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 56.0, dy: 56.0, dz: 10.0 }, at).expect("stock"));
+    if open_stock {
+        let mut blank = cube(Point3::new(-28.0, -28.0, 0.0), Point3::new(28.0, 28.0, 10.0));
+        let mut facets: Vec<Triangle> = blank.facets.iter().copied().collect();
+        facets.pop();
+        blank.facets = facets.into();
+        h.execute(&world, ImportModel::from_mesh("blank", blank));
+        h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "blank".into() }, Location::default()).expect("stock"));
+        h.execute(&world, SetStockSourceOnly::new(&world, true).expect("raw stock only"));
+    } else {
+        let at = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() };
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 56.0, dy: 56.0, dz: 10.0 }, at).expect("stock"));
+    }
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
     h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
@@ -115,6 +135,12 @@ fn flipped_hat() -> (World, History) {
     h.execute(&world, CreateOperation::new(&world, "Brim", TOOL, SrcRef::Stock, face(10.0)).expect("create"));
     h.execute(&world, GenerateOperation::new(&world, "Brim").expect("generate"));
     (world, h)
+}
+
+fn assert_open_carried(world: &World) {
+    let body = incoming_body(world, "Setup2").expect("carried");
+    assert!(!body.has_continuous_history(), "an open stock mesh keeps no continuous history");
+    assert!(body.dex.cell < 0.5, "0.15 mm is inside one cell only when the pitch is under 0.5: {}", body.dex.cell);
 }
 
 fn mesh_of(boxes: &[(Point3, Point3)]) -> Mesh {
@@ -278,6 +304,51 @@ fn a_lip_narrower_than_the_pitch_between_the_columns_is_refused() {
     add_jaws(&world, &mut h, soft_jaws_mesh(25.05, 0.0, &[lip]));
     let r = refusals(&world);
     assert!(r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("4.00 mm deep"), "{r:?}");
+}
+
+#[test]
+fn a_jaw_0_15_mm_into_open_mesh_stock_is_not_silent() {
+    // #8503: walls 0.15 mm inside the part, on each side. The column
+    // lines miss a wall that thin, and the stock has no continuous
+    // history, so the gate used to post with an empty message.
+    let (world, mut h) = open_mesh_hat();
+    assert_open_carried(&world);
+    soft_jaws(&world, &mut h, 25.0 - 0.15, 0.0);
+    let lines: Vec<String> = posting::verification_gate(&world)
+        .into_iter()
+        .filter(|l| l.contains("fixture 'Soft jaws'"))
+        .collect();
+    assert!(
+        lines.iter().any(|l| {
+            l.contains(FIXTURE_HOLD_NOT_JUDGED) || (l.contains(FIXTURE_IN_CARRIED) && l.contains("mm deep"))
+        }),
+        "a 0.15 mm wall on open-mesh stock must be refused or named not judged: {lines:?}"
+    );
+}
+
+#[test]
+fn a_jaw_half_a_millimetre_into_open_mesh_stock_keeps_its_depth() {
+    // A wall the column lines already reach stays a depth. Naming the
+    // unread gap must not replace that refusal.
+    let (world, mut h) = open_mesh_hat();
+    assert_open_carried(&world);
+    soft_jaws(&world, &mut h, 24.5, 0.0);
+    let r = refusals(&world);
+    assert!(r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("5.00 mm deep"), "{r:?}");
+}
+
+#[test]
+fn a_clear_nest_on_open_mesh_stock_has_no_false_depth() {
+    // The same stock, nest 0.05 mm clear of the part (the box-stock
+    // nest that posts). Naming the unread wall must not invent a depth.
+    let (world, mut h) = open_mesh_hat();
+    assert_open_carried(&world);
+    soft_jaws(&world, &mut h, 25.05, 0.0);
+    let lines: Vec<String> = posting::verification_gate(&world)
+        .into_iter()
+        .filter(|l| l.contains("fixture 'Soft jaws'"))
+        .collect();
+    assert!(lines.iter().all(|l| !l.contains("mm deep")), "no false depth: {lines:?}");
 }
 
 #[test]
