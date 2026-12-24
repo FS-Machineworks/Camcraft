@@ -170,13 +170,20 @@ fn on_moved_part(world: &World, op: &Operation) -> Vec<String> {
     if names.iter().any(moved) { names } else { Vec::new() }
 }
 
+/// A hole of a different size or height at the same centre is not the hole that
+/// the operation drilled.
+fn same_hole(a: &Hole, b: &Hole) -> bool {
+    [(a.radius, b.radius), (a.entry_z, b.entry_z), (a.floor_z, b.floor_z)].iter().all(|(a, b)| (a - b).abs() <= 1e-6)
+}
+
 /// Whether each hole of the operation is on a hole of that part. A file says
 /// nothing of a move that an older version made, and this shows it.
 fn on_its_holes(world: &World, op: &Operation) -> bool {
     let parts = on_moved_part(world, op);
     parts.is_empty() || parts.into_iter().any(|part| {
         let of_part = Operation { src: crate::operation::SrcRef::Entity(part), ..op.clone() };
-        Recognised::of(world, &of_part).matches(&op.params)
+        let found = Recognised::of(world, &of_part);
+        found.matches(&op.params) && list(&op.params).iter().all(|h| found.at(h).is_some_and(|m| same_hole(m, h)))
     })
 }
 

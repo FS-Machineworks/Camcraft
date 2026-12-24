@@ -82,6 +82,11 @@ fn a_shift_and_a_different_fixture_ask_nothing() {
 /// The Drill of the hole at X-20 in a folder of two, that cuts the stock: a
 /// block, or a stock made from the part.
 fn on_the_stock(from_part: bool) -> (World, History) {
+    on_the_stock_by(from_part, false)
+}
+
+/// The Drill with the stock as its source, or with the top face of the stock.
+fn on_the_stock_by(from_part: bool, by_face: bool) -> (World, History) {
     let (p, tool) = params(OpType::Drill);
     let (world, mut h) = document(Case::Baked, tool);
     if from_part {
@@ -89,7 +94,8 @@ fn on_the_stock(from_part: bool) -> (World, History) {
         h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("a stock made from the part"));
     }
     let found = operation::detect_holes(&world, "Cut", &p, Some("Setup1"), &SrcRef::Entity("part".into())).expect("holes");
-    h.execute(&world, CreateOperation::new(&world, "Cut", tool, SrcRef::Stock, p).expect("create"));
+    let src = if by_face { SrcRef::Selection(vec![top_of_stock(&world)]) } else { SrcRef::Stock };
+    h.execute(&world, CreateOperation::new(&world, "Cut", tool, src, p).expect("create"));
     let OpParams::Drill { mut holes, .. } = found.params.clone() else { panic!("expected Drill") };
     holes.retain(|q| q.xy.x < 0.0);
     let mut one = found.params;
@@ -99,6 +105,13 @@ fn on_the_stock(from_part: bool) -> (World, History) {
     let folder = CreatePatternFolder::new(&world, &row([1.0, 0.0, 0.0], 2), PatternOrder::ByTool, &["Cut".into()]);
     h.execute(&world, folder.expect("folder"));
     (world, h)
+}
+
+fn top_of_stock(world: &World) -> operation::GeoSel {
+    let name = camcraft_app::setup::stock_entity_name(world, Some("Setup1"));
+    let found = model::features_of(world, &model::find_by_name(world, &name).expect("the stock")).expect("its faces");
+    let up = found.faces.iter().filter(|f| f.normal[2].abs() > 0.9).max_by(|a, b| a.offset.total_cmp(&b.offset)).expect("a top");
+    operation::GeoSel { entity: name, feature: operation::FeatureSel::Face(up.id) }
 }
 
 fn posts(world: &World, h: &mut History) -> Result<String, String> {
@@ -233,8 +246,8 @@ fn a_drill_on_the_stock_that_is_pasted_while_its_part_is_a_fixture_is_held() {
     use camcraft_app::commands::turn_places::Places;
     use camcraft_app::commands::{DeleteOperation, PasteOperation};
     let rows = [(false, false, false), (true, false, false), (false, true, false), (true, true, false), (false, false, true)];
-    for (from_part, tagged_first, second_body) in rows {
-        let (world, mut h) = on_the_stock(from_part);
+    for ((from_part, tagged_first, second_body), by_face) in rows.into_iter().flat_map(|r| [(r, false), (r, true)]) {
+        let (world, mut h) = on_the_stock_by(from_part, by_face);
         if tagged_first {
             h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag before the copy"));
         }
@@ -255,15 +268,15 @@ fn a_drill_on_the_stock_that_is_pasted_while_its_part_is_a_fixture_is_held() {
         h.execute(&world, PasteOperation::new(&world, "Cut", op, said).expect("paste"));
         let (holes, asked) = (drill_holes(&world), notes(&world, "Cut"));
         if from_part {
-            assert!(holes[0].xy.x.abs() < 1e-6 && (holes[0].xy.y - 20.0).abs() < 1e-6, "on the hole of the turned part: {holes:?}");
+            assert!(holes[0].xy.x.abs() < 1e-6 && (holes[0].xy.y - 20.0).abs() < 1e-6, "on the hole of the turned part, by_face={by_face}: {holes:?}");
         } else {
-            assert_eq!(asked, [REPICK], "a block does not show which hole it was");
+            assert_eq!(asked, [REPICK], "a block does not show which hole it was, by_face={by_face}");
         }
         assert!(h.undo(&world) && model::find_by_name(&world, "Cut").is_none());
         assert!(h.redo(&world));
         assert_eq!((drill_holes(&world), notes(&world, "Cut")), (holes, asked), "undo and redo");
         h.execute(&world, UntagFixture::new(&world, "part").expect("untag"));
-        assert_eq!(posts(&world, &mut h).is_err(), !from_part, "from_part={from_part} tagged_first={tagged_first} second_body={second_body}");
+        assert_eq!(posts(&world, &mut h).is_err(), !from_part, "from_part={from_part} tagged_first={tagged_first} second_body={second_body} by_face={by_face}");
     }
 }
 
@@ -272,8 +285,8 @@ fn a_drill_on_the_stock_that_is_pasted_while_its_part_is_a_fixture_is_held() {
 fn an_older_file_with_a_turned_part_that_is_still_a_fixture_asks() {
     use camcraft_app::project::{open, save_text};
     let row_of = |file: &serde_json::Value, name: &str| file["entities"].as_array().unwrap().iter().position(|e| e["name"] == name).expect("the entity");
-    for away in [0.0, 200.0] {
-        let (world, mut h) = on_the_stock(false);
+    for (away, by_face) in [(0.0, false), (200.0, false), (0.0, true), (200.0, true)] {
+        let (world, mut h) = on_the_stock_by(false, by_face);
         let before: serde_json::Value = serde_json::from_str(&save_text(&world).unwrap()).unwrap();
         turn_part(&world, &mut h);
         let at = Location { pos: Point3::new(away, 0.0, 0.0), ..model::transform_of(&world, &model::find_by_name(&world, "part").unwrap()).unwrap() };
@@ -283,10 +296,10 @@ fn an_older_file_with_a_turned_part_that_is_still_a_fixture_asks() {
         file["entities"][row_of(&before, "part")] = after["entities"][row_of(&after, "part")].clone();
         let old = new_world();
         open(&old, &file.to_string()).unwrap();
-        assert!(notes(&old, "Cut").contains(&CHECK.to_owned()), "away={away}: {:?}", notes(&old, "Cut"));
+        assert!(notes(&old, "Cut").contains(&CHECK.to_owned()), "away={away} by_face={by_face}: {:?}", notes(&old, "Cut"));
         let mut h = History::default();
         h.execute(&old, UntagFixture::new(&old, "part").expect("untag"));
-        assert!(posts(&old, &mut h).is_err(), "away={away}: held");
+        assert!(posts(&old, &mut h).is_err(), "away={away} by_face={by_face}: held");
     }
 }
 
@@ -294,12 +307,19 @@ fn an_older_file_with_a_turned_part_that_is_still_a_fixture_asks() {
 /// Each move then asks for a check of a slot on the stock, and so does a paste.
 #[test]
 fn a_fixture_that_can_be_the_part_asks_for_a_check_of_the_places_on_the_stock() {
+    for others in [0, 1] {
+        the_moved_fixture_asks(others);
+    }
+}
+
+fn the_moved_fixture_asks(others: i32) {
     use camcraft_app::commands::turn_places::{LOOSE, Places};
     let (mut p, tool) = (retype_params(&contour_params(), OpType::Slot as usize), "EM-0400-2FL");
     let OpParams::Slot { width, .. } = &mut p else { panic!("expected Slot") };
     *width = 6.0;
     let (world, mut h) = document(Case::Baked, tool);
     h.execute(&world, CreateOperation::new(&world, "Cut", tool, SrcRef::Stock, p).expect("create"));
+    (0..others).for_each(|k| body_beside(&world, &mut h, k));
     h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag"));
     let to = |x: f64| Location { pos: Point3::new(x, 0.0, 0.0), ..Default::default() };
     let slot = |world: &World| model::operation_of(world, &model::find_by_name(world, "Cut").unwrap()).unwrap();
@@ -314,4 +334,47 @@ fn a_fixture_that_can_be_the_part_asks_for_a_check_of_the_places_on_the_stock() 
     assert_eq!(said, [LOOSE]);
     assert!(posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)), "held until the user checks it");
     assert!(MarkOperationReviewed::new(&world, "Cut").is_ok(), "the user can confirm");
+}
+
+/// An older file can show a hole at the place, and it is not the hole that the
+/// operation drilled: it lies at a different height, or a half turn put the
+/// other hole of the part there, which has a different size.
+#[test]
+fn an_older_file_asks_when_the_hole_at_the_place_is_a_different_one() {
+    use camcraft_app::project::{open, save_text};
+    let half = setup_align::rotation_from_angles([0.0, 0.0, 180.0]).expect("finite");
+    let up = Location { pos: Point3::new(0.0, 0.0, 3.0), ..Default::default() };
+    let rows = [("height", up), ("size", Location { rot: half, ..Default::default() })];
+    for ((what, at), on_stock) in rows.into_iter().flat_map(|r| [(r, false), (r, true)]) {
+        let (world, mut h) = if on_stock { on_the_stock(false) } else { upright_drill() };
+        let mut file: serde_json::Value = serde_json::from_str(&save_text(&world).unwrap()).unwrap();
+        h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag"));
+        h.execute(&world, MoveFixture::new(&world, "part", at).expect("move"));
+        let after: serde_json::Value = serde_json::from_str(&save_text(&world).unwrap()).unwrap();
+        let part = |file: &serde_json::Value| file["entities"].as_array().unwrap().iter().position(|e| e["name"] == "part").expect("the part");
+        let row = part(&file);
+        file["entities"][row] = after["entities"][part(&after)].clone();
+        let old = new_world();
+        open(&old, &file.to_string()).unwrap();
+        assert!(notes(&old, "Cut").contains(&CHECK.to_owned()), "{what} on_stock={on_stock}: {:?}", notes(&old, "Cut"));
+    }
+}
+
+/// Small bodies with no tag, away from the stock, do not hide that the tagged
+/// part stands in it.
+#[test]
+fn bodies_beside_the_stock_do_not_hide_the_part_in_it() {
+    for others in [1, 2] {
+        let (world, mut h) = on_the_stock(false);
+        (0..others).for_each(|k| body_beside(&world, &mut h, k));
+        h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag"));
+        h.execute(&world, TurnFixture::new(&world, "part", 2, -90.0).expect("turn"));
+        assert!(notes(&world, "Cut").contains(&REPICK.to_owned()), "others={others}: {:?}", notes(&world, "Cut"));
+    }
+}
+
+fn body_beside(world: &World, h: &mut History, k: i32) {
+    let x = 300.0 + 50.0 * f64::from(k);
+    let block = camcraft_app::geometry::cube(Point3::new(x, 0.0, 0.0), Point3::new(x + 10.0, 10.0, 10.0));
+    h.execute(world, ImportModel::from_mesh(&format!("block{k}"), block));
 }

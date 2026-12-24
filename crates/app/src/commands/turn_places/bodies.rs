@@ -77,7 +77,7 @@ pub(super) enum Part {
 }
 
 /// The operation cuts a tagged body, or not: only the user can say it.
-pub const LOOSE: &str = "a fixture that can be the part of this operation was moved: check the places or pick them again";
+pub const LOOSE: &str = "a fixture that can be the part of this operation was moved: check the places, then confirm the review";
 
 pub(super) fn ask(notes: &mut Vec<String>) {
     if !super::held(notes) && !notes.iter().any(|n| n == LOOSE) {
@@ -87,37 +87,55 @@ pub(super) fn ask(notes: &mut Vec<String>) {
 
 /// The part in a stock: the model it is made from, else the only part of the
 /// document (as `MoveModel` reads it), else the only tagged body in the stock.
+/// A part that lies beside the stock does not hide a tagged body: when none
+/// of the parts stands in the stock, the tagged bodies are asked first.
 fn part_in(world: &World, name: &str) -> Part {
     let Some(stock) = model::find_by_name(world, name) else { return Part::Unknown(Vec::new()) };
     if let Some(StockShape::FromModel { source }) = model::stock_def_of(world, &stock) {
         return Part::One(source);
     }
     let (tagged, parts): (Vec<_>, Vec<_>) = model::model_entities(world).into_iter().partition(|(_, e)| model::is_fixture(world, e));
-    match parts.as_slice() {
-        [(only, _)] => return Part::One(only.clone()),
-        [] => {}
-        _ => return Part::Unknown(Vec::new()),
-    }
     let bodies: Vec<_> = tagged.into_iter().filter(|(n, _)| !is_workholding(world, n)).collect();
+    if bodies.is_empty() || parts.iter().any(|(_, e)| stands_in(world, e, name, &stock)) {
+        return match parts.as_slice() {
+            [(only, _)] => Part::One(only.clone()),
+            _ => Part::Unknown(Vec::new()),
+        };
+    }
     let inside: Vec<String> = bodies.iter().filter(|(_, e)| stands_in(world, e, name, &stock)).map(|(n, _)| n.clone()).collect();
     match inside.as_slice() {
         [only] => Part::One(only.clone()),
-        [] => Part::Unknown(bodies.into_iter().map(|(n, _)| n).collect()),
+        [] => Part::Unknown(bodies.into_iter().chain(parts).map(|(n, _)| n).collect()),
         _ => Part::Unknown(inside),
     }
+}
+
+/// The one entity that the operation has as its source: the stock, or the
+/// body or the stock that its picks are on. `None` for picks on several.
+fn source_of(world: &World, op: &Operation, setup: Option<&str>) -> Option<String> {
+    match &op.src {
+        SrcRef::Entity(n) => Some(n.clone()),
+        SrcRef::Selection(items) => {
+            let first = items.first()?;
+            items.iter().all(|i| i.entity == first.entity).then(|| first.entity.clone())
+        }
+        SrcRef::Stock => Some(crate::setup::stock_entity_name(world, setup)),
+    }
+}
+
+/// The stock that is the source of the operation, by itself or by a face.
+fn stock_of(world: &World, op: &Operation, setup: Option<&str>) -> Option<String> {
+    let name = source_of(world, op, setup)?;
+    let is_stock = || model::find_by_name(world, &name).is_some_and(|e| model::stock_def_of(world, &e).is_some());
+    (op.src == SrcRef::Stock || is_stock()).then_some(name)
 }
 
 /// The body that the places of the operation belong to: its one source, or
 /// the part in its stock.
 pub(super) fn part_of(world: &World, op: &Operation, setup: Option<&str>) -> Part {
-    let single = |items: &[crate::operation::GeoSel]| {
-        let first = items.first()?;
-        items.iter().all(|i| i.entity == first.entity).then(|| first.entity.clone())
-    };
-    match &op.src {
-        SrcRef::Entity(n) => Part::One(n.clone()),
-        SrcRef::Selection(items) => single(items).map_or(Part::Unknown(Vec::new()), Part::One),
-        SrcRef::Stock => part_in(world, &crate::setup::stock_entity_name(world, setup)),
+    match stock_of(world, op, setup) {
+        Some(stock) => part_in(world, &stock),
+        None => source_of(world, op, setup).map_or(Part::Unknown(Vec::new()), Part::One),
     }
 }
 
@@ -126,9 +144,9 @@ pub(super) fn part_of(world: &World, op: &Operation, setup: Option<&str>) -> Par
 pub(super) fn part_now(world: &World, op: &Operation, copied: &Part) -> Part {
     let Part::One(name) = copied else { return copied.clone() };
     let setup = op.setup.as_deref();
-    let stock = model::find_by_name(world, &crate::setup::stock_entity_name(world, setup));
-    let made_from = matches!(stock.and_then(|e| model::stock_def_of(world, &e)), Some(StockShape::FromModel { .. }));
-    if op.src != SrcRef::Stock || made_from || model::find_by_name(world, name).is_none() {
+    let stock = stock_of(world, op, setup);
+    let made_from = matches!(stock.as_ref().and_then(|n| model::find_by_name(world, n)).and_then(|e| model::stock_def_of(world, &e)), Some(StockShape::FromModel { .. }));
+    if stock.is_none() || made_from || model::find_by_name(world, name).is_none() {
         return part_of(world, op, setup);
     }
     copied.clone()
