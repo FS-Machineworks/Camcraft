@@ -10,7 +10,7 @@ use super::*;
 use crate::cl::MoveKind;
 use crate::geo2d::{Loop, Point2, Region};
 use camcraft_pathkernel::entry::{Area, Entry, EntryChoice, EntryKind, Exit, Proof};
-use camcraft_pathkernel::fit::{FitArc, fit_round};
+use camcraft_pathkernel::fit::{FitArc, FitPart, fit_lap, fit_round};
 use camcraft_pathkernel::plan::{FinishRun, FinishStep};
 use camcraft_pathkernel::{PlanePoint, ToolShape, Verdict};
 use std::f64::consts::{PI, TAU};
@@ -95,7 +95,8 @@ fn a_finish_lap_becomes_one_g2_g3_move_for_each_arc() {
     let out = emit(&plan).unwrap();
     assert_eq!((out.finishes, out.finish_moves.len(), out.entries, out.exits), (1, 1, 1, 1));
     let moves = &out.path.moves[out.finish_moves[0].clone()];
-    let arcs: Vec<&FitArc> = f.lead_in().arcs().iter().chain(f.lap().arcs()).chain(f.lead_out().arcs()).collect();
+    let arcs: Vec<FitArc> = [f.lead_in(), f.lap(), f.lead_out()].iter().flat_map(|r| r.parts().iter().filter_map(|x| x.arc())).collect();
+    assert!([f.lead_in(), f.lap(), f.lead_out()].iter().all(|r| r.parts().iter().all(|x| !x.is_line())), "a round lap has no line part");
     assert!(arcs.len() >= 4, "a lead in, a lap of two or three arcs, a lead out: {}", arcs.len());
     assert_eq!(moves.len(), arcs.len(), "one move for each arc");
     for (m, a) in moves.iter().zip(&arcs) {
@@ -181,4 +182,68 @@ fn a_finish_lap_in_a_tilted_plane_is_refused_by_name() {
     let tilted = WorkPlane::planar([0.0, 0.0, FLOOR], [0.0, 0.6, 0.8], [1.0, 0.0, 0.0]).unwrap();
     let r = emit_plan(&plan, tilted, EmitHeights::new(10.0, 0.0).unwrap(), f).map(|_| ()).unwrap_err();
     assert_eq!(r.reason(), NOT_SETUP_XY);
+}
+
+/// The points of a line from `a` to `b`, one every 0.5 mm, at depth 0.
+fn line(a: Point2, b: Point2) -> Vec<PlanePoint> {
+    let n = ((b.x - a.x).hypot(b.y - a.y) / 0.5).ceil().max(1.0) as usize;
+    (0..=n).map(|k| k as f64 / n as f64).map(|t| PlanePoint::flat(p(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)).unwrap()).collect()
+}
+
+/// #7800: a stadium lap from (20, 0) counter-clockwise: straight walls at
+/// X +-20 joined by half circles R20 about (0, +-10); the lead in and the
+/// lead out of [`runs`] fit it at (20, 0).
+fn stadium() -> Vec<PlanePoint> {
+    let mut lap = line(p(20.0, 0.0), p(20.0, 10.0));
+    let mut more = |v: Vec<PlanePoint>| lap.extend(v.into_iter().skip(1));
+    more(circle(p(0.0, 10.0), 20.0, 0.0, PI, 0.0, 360));
+    more(line(p(-20.0, 10.0), p(-20.0, -10.0)));
+    more(circle(p(0.0, -10.0), 20.0, PI, PI, 0.0, 360));
+    more(line(p(20.0, -10.0), p(20.0, 0.0)));
+    lap
+}
+
+fn lap_parts(pts: &[PlanePoint]) -> Vec<FitPart> {
+    let run: Vec<(Point2, f64)> = pts.iter().map(|q| (q.at(), q.depth())).collect();
+    match fit_lap(&run).unwrap() {
+        Verdict::Done { out, .. } => out,
+        other => panic!("the fit of a lap: {other:?}"),
+    }
+}
+
+/// Law (#7800): each line part of a lap is one G1 move at the cut feed on
+/// the floor, each arc part one G2/G3 move, in the order of the parts; the
+/// moves run along the proved points of the lap.
+#[test]
+fn a_finish_lap_with_straight_walls_becomes_one_g1_move_for_each_line_part() {
+    let [a, _, c] = runs();
+    let pts = stadium();
+    let parts = lap_parts(&pts);
+    assert!(parts.iter().filter(|x| x.is_line()).count() >= 3 && parts.iter().any(|x| !x.is_line()), "{parts:?}");
+    let f = FinishStep::new(run(a), FinishRun::with_parts(pts, parts.clone()).unwrap(), run(c)).unwrap();
+    let out = emit(&plan_at(start(), f.clone())).unwrap();
+    let moves = &out.path.moves[out.finish_moves[0].clone()];
+    let n_in = f.lead_in().parts().len();
+    let lap = &moves[n_in..n_in + parts.len()];
+    for (m, part) in lap.iter().zip(&parts) {
+        assert_eq!((m.kind, m.feed), (MoveKind::Feed, Some(FEEDS.0)), "{m:?}");
+        assert!((m.from.z - FLOOR).abs() < 1e-9 && (m.to.z - FLOOR).abs() < 1e-9, "on the floor: {m:?}");
+        assert!((m.to.x - part.to().x).hypot(m.to.y - part.to().y) < 1e-9, "ends where its part ends: {m:?}");
+        assert_eq!(m.arc.is_none(), part.is_line(), "a line part is a G1 move, an arc part a G2/G3 move: {m:?}");
+    }
+    assert_eq!(moves.len(), n_in + parts.len() + f.lead_out().parts().len(), "one move for each part");
+}
+
+/// Law (refusal `FINISH_LINE_FIT`): a proved point 0.01 off its line part
+/// is not replaced by the line in silence.
+#[test]
+fn a_line_part_off_its_proved_points_is_refused_by_name() {
+    let [a, _, c] = runs();
+    let mut pts = stadium();
+    let parts = lap_parts(&pts);
+    let q = pts[5];
+    pts[5] = PlanePoint::new(p(q.at().x - 0.01, q.at().y), q.depth()).unwrap();
+    let f = FinishStep::new(run(a), FinishRun::with_parts(pts, parts).unwrap(), run(c)).unwrap();
+    let r = emit(&plan_at(start(), f)).map(|_| ()).unwrap_err();
+    assert_eq!((r.reason(), r.step()), (FINISH_LINE_FIT, Some(1)));
 }

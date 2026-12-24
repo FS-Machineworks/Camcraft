@@ -7,9 +7,9 @@
 
 use super::common::{pts, square_region, tool};
 use camcraft_pathkernel::entry::{Area, Entry, EntryChoice, EntryKind, Exit, Proof};
-use camcraft_pathkernel::fit::{FitArc, fit_round};
+use camcraft_pathkernel::fit::{FitArc, FitPart, fit_round};
 use camcraft_pathkernel::link::Hop;
-use camcraft_pathkernel::plan::{BAD_FINISH_RUN, FINISH_RUNS_APART, FINISH_WITHOUT_ENTRY, FinishRun, FinishStep, NO_EXIT, Plan, STRAY_EXIT, Step};
+use camcraft_pathkernel::plan::{BAD_FINISH_RUN, FINISH_LINE_NOT_FLAT, FINISH_RUNS_APART, FINISH_WITHOUT_ENTRY, FinishRun, FinishStep, NO_EXIT, Plan, STRAY_EXIT, Step};
 use camcraft_pathkernel::{PlanePoint, Point2};
 use std::f64::consts::{PI, TAU};
 
@@ -165,4 +165,31 @@ fn the_runs_of_a_lap_join() {
     assert!(join(&a, &b, &c).is_ok());
     assert_eq!(join(&c, &b, &a).unwrap_err(), FINISH_RUNS_APART, "lead in not at the lap start");
     assert_eq!(join(&a, &b, &a).unwrap_err(), FINISH_RUNS_APART, "lead out not at the lap end");
+}
+
+/// #7800: a run of fit parts takes a line part, flat at the depth of its
+/// points, that joins the arc before it; a line part in a run that is not
+/// flat is refused by name, and the join checks hold for line ends.
+#[test]
+fn a_flat_run_takes_line_parts_that_join_its_arcs() {
+    let origin = Point2::new(0.0, 0.0);
+    let q = circle(origin, 20.0, 0.0, PI / 2.0, 0.0);
+    let a = fit(&q);
+    let corner = *q.last().unwrap();
+    let end = PlanePoint::flat(Point2::new(-10.0, 20.0)).unwrap();
+    let mut pts = q.clone();
+    pts.push(end);
+    let parts = vec![FitPart::Arc(a[0]), FitPart::Line(corner.at(), end.at())];
+    let run = FinishRun::with_parts(pts.clone(), parts.clone()).unwrap();
+    assert_eq!(run.parts(), &parts[..]);
+    // The same line in a run whose last point rises is refused by name.
+    let mut risen = pts.clone();
+    risen[pts.len() - 1] = PlanePoint::new(end.at(), 0.1).unwrap();
+    let r = FinishRun::with_parts(risen, parts.clone()).map(|_| ()).map_err(|e| e.reason());
+    assert_eq!(r.unwrap_err(), FINISH_LINE_NOT_FLAT);
+    // A line that does not start where the arc ends, or that ends off the last point.
+    let off = vec![FitPart::Arc(a[0]), FitPart::Line(Point2::new(0.0, 19.0), end.at())];
+    assert_eq!(FinishRun::with_parts(pts.clone(), off).map(|_| ()).map_err(|e| e.reason()).unwrap_err(), BAD_FINISH_RUN);
+    let short = vec![FitPart::Arc(a[0]), FitPart::Line(corner.at(), Point2::new(-5.0, 20.0))];
+    assert_eq!(FinishRun::with_parts(pts, short).map(|_| ()).map_err(|e| e.reason()).unwrap_err(), BAD_FINISH_RUN);
 }
