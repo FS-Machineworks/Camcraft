@@ -51,6 +51,8 @@ use crate::schema::{FixtureDef, Location};
 use crate::vise::ViseParams;
 use crate::{fixture, model, setup};
 
+#[path = "seat_check_alone.rs"]
+mod alone;
 #[path = "seat_check_carriers.rs"]
 mod carriers;
 #[path = "seat_check_inside.rs"]
@@ -207,7 +209,8 @@ fn outline_of(world: &World, e: &flecs_ecs::prelude::Entity) -> Option<Foot> {
 }
 
 /// One setup under judgement.
-struct Scene {
+struct Scene<'a> {
+    world: &'a World,
     held: Held,
     all: Aabb,
     tagged: Vec<Steel>,
@@ -232,7 +235,7 @@ fn finding(fixture: &str, setup: &str, from: &str, level: Level, kind: &'static 
     }
 }
 
-impl Scene {
+impl Scene<'_> {
     fn hold(&self, fixture: &str) -> Finding {
         finding(fixture, &self.setup, &self.held.from, Level::Hold, "fixture_off_the_stock", String::new())
     }
@@ -337,7 +340,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
             return;
         }
     };
-    let mut scene = Scene { held, all, tagged, setup: name, word };
+    let mut scene = Scene { world, held, all, tagged, setup: name, word };
     if scene.held.pieces > 1
         && let Some(s) = scene.tagged.iter().find(|s| has_seat(&s.def))
     {
