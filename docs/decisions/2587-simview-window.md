@@ -135,10 +135,24 @@ and pinhole projection) over the sim crate's playback and preview.
   the check's NOT JUDGED line.
 - **The pose.** The tool tip at the playhead (in the stock's frame, the
   first section's work offset) plus the `--wcs` origin of that offset is
-  the machine position, as the check poses it. The posed bodies are moved
-  back by the origin into the stock's frame. With no `--wcs` for the
+  the machine position, as the check poses it. With no `--wcs` for the
   stock's offset, the machine is not drawn and the pane says why: no
   origin is guessed.
+- **The stock stands still, so the table does too.** The picture is in
+  the stock's frame, and the stock sits on the part that carries the work:
+  the table link of a URDF model, else the work-side part with the most
+  parents (the Y slide of a table that carries X and Y). The posed machine
+  is moved back by how far that part moved since the pose with the tip at
+  the stock's origin. So the table stands still and the spindle comes to
+  the tool, also on a machine whose table moves.
+- **Where the stock sits on the table.** The model does not say, and the
+  check does not need it (it judges steel against steel). The window puts
+  the spindle nose at the tip with the tip at the stock's origin: the
+  centre of the lowest corners of the spindle body (generated) or of the
+  tool link (URDF), a spindle that points down -Z as on the 3-axis mills
+  that `check` judges. A model with no such body is named, not drawn.
+  Dropped: the machine frame as it is (the table then moves under a stock
+  that does not, and the spindle does not come to the tool).
 - **Edges, not a picture.** The bodies are drawn as their feature edges
   (an edge of one face, or between two faces at an angle; not the diagonal
   of a flat quad) over the picture, from the picture's own eye, as the

@@ -42,14 +42,14 @@ fn the_machine_is_drawn_over_the_picture_and_moves_with_the_playhead() {
     assert!(painted.contains("The machine model check judges it, not the picture."), "{painted}");
     let first = edges(&ctx, &mut window);
     assert!(first.iter().any(|e| e.1) && first.iter().any(|e| !e.1), "both sides are drawn: {first:?}");
-    // The fourth move is the slot along X: past it, the table stands 60 mm over.
+    // The fourth move is the slot along X: past it, the spindle stands 60 mm over.
     for _ in 0..4 {
         button(&ctx, &mut window, "Step forward");
     }
     drawn(&ctx, &mut window, 4);
     let later = edges(&ctx, &mut window);
-    let work = |all: &[([Pos2; 2], bool)]| all.iter().filter(|e| !e.1).map(|e| e.0).collect::<Vec<_>>();
-    assert_ne!(work(&first), work(&later), "the work side moved with the playhead");
+    let head = |all: &[([Pos2; 2], bool)]| all.iter().filter(|e| e.1).map(|e| e.0).collect::<Vec<_>>();
+    assert_ne!(head(&first), head(&later), "the spindle moved with the playhead");
 }
 
 #[test]

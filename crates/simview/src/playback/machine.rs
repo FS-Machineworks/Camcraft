@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 
 use camcraft_sim::geometry::{Point3, Triangle};
-use camcraft_sim::machine_model::{BodyKind, BodySource};
+use camcraft_sim::machine_model::{Body, BodyKind, BodySource, MachineModel};
 
 use crate::check::inputs::MachineFile;
 use crate::check::model::{Posable, posable};
@@ -91,8 +91,8 @@ pub struct Edge {
     pub body: usize,
 }
 
-/// The machine of `--machine` and the machine position of the stock's
-/// work offset: what the window poses at the playhead.
+/// The machine of `--machine`, placed so that the stock stays still: what
+/// the window poses at the playhead.
 #[derive(Clone, Debug)]
 pub struct Rig {
     name: String,
@@ -102,6 +102,30 @@ pub struct Rig {
     /// The feature edges of each body that is drawn: the steel, not the
     /// room of the tool.
     edges: Vec<(usize, Vec<MeshEdge>)>,
+    /// The body that carries the work, and one of its corners with the tip
+    /// at the stock's origin; `None` when no work-side body is drawn.
+    carrier: Option<(usize, Point3)>,
+    /// The spindle nose (machine frame) with the tip at the stock's origin.
+    nose: Point3,
+}
+
+/// The number of parents of `part`, at most `n`.
+fn depth(model: &MachineModel, part: usize, n: usize) -> usize {
+    let (mut at, mut d) = (part, 0);
+    while let Some(p) = model.part_parent(at).filter(|_| d < n) {
+        (at, d) = (p, d + 1);
+    }
+    d
+}
+
+/// The centre of the lowest corners of `bodies`: the nose of a spindle
+/// that points down -Z, as on the 3-axis mills that `check` judges.
+fn lowest(bodies: &[&Body]) -> Option<Point3> {
+    let corners: Vec<Point3> = bodies.iter().flat_map(|b| b.triangles.iter().flat_map(|t| [t.a, t.b, t.c])).collect();
+    let z = corners.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
+    let low: Vec<&Point3> = corners.iter().filter(|p| p.z - z <= 1e-6).collect();
+    let n = low.len() as f64;
+    (n > 0.0 && z.is_finite()).then(|| low.iter().fold(Point3::ZERO, |s, p| Point3::new(s.x + p.x / n, s.y + p.y / n, z)))
 }
 
 impl Rig {
@@ -110,20 +134,15 @@ impl Rig {
     ///
     /// # Errors
     /// No machine file, no machine position of the stock's work offset,
-    /// no model to pose (the words of the check), or more edges than
-    /// [`MAX_EDGES`].
+    /// no model to pose (the words of the check), no spindle body, a pose
+    /// refused at the stock's origin, or more edges than [`MAX_EDGES`].
     pub fn new(m: Option<&MachineFile>, origin: Option<[f64; 3]>) -> Result<Self, String> {
         let m = m.ok_or("no machine file is given (--machine)")?;
         let origin = origin.ok_or("the machine position of the stock's work offset is not given (--wcs)")?;
         let model = posable(m)?.into_owned();
-        let edges: Vec<(usize, Vec<MeshEdge>)> = model
-            .model
-            .bodies
-            .iter()
-            .enumerate()
-            .filter(|(_, b)| b.kind != BodyKind::ToolEnvelope)
-            .map(|(i, b)| (i, feature_edges(&b.triangles)))
-            .collect();
+        let drawn = |b: &Body| b.kind != BodyKind::ToolEnvelope;
+        let edges: Vec<(usize, Vec<MeshEdge>)> =
+            model.model.bodies.iter().enumerate().filter(|(_, b)| drawn(b)).map(|(i, b)| (i, feature_edges(&b.triangles))).collect();
         let count: usize = edges.iter().map(|(_, e)| e.len()).sum();
         if count > MAX_EDGES {
             return Err(format!("{}: the model has {count} edges, more than the {MAX_EDGES} that are drawn", m.name));
@@ -131,7 +150,22 @@ impl Rig {
         if count == 0 {
             return Err(format!("{}: the model has no body to draw (see the notes of the check)", m.name));
         }
-        Ok(Self { name: m.name.clone(), model, origin, edges })
+        let posed = model.pose(origin)?;
+        let head = |b: &Body| model.head.get(b.part).copied().unwrap_or(false);
+        // The spindle body of a generated model; the tool link of a URDF one.
+        let tool = model.model.tool_part();
+        let spindle: Vec<&Body> = posed.iter().filter(|b| b.kind == BodyKind::Spindle || (tool == Some(b.part) && head(b) && drawn(b))).collect();
+        let nose = lowest(&spindle).ok_or_else(|| format!("{}: the model has no spindle body: the machine is not placed at the tool", m.name))?;
+        // The table link of a URDF model, else the work-side part with the most parents.
+        let n = posed.len();
+        let rank = |b: &Body| (model.model.table_part() == Some(b.part), depth(&model.model, b.part, n));
+        let carrier = posed
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| !head(b) && drawn(b))
+            .max_by_key(|(i, b)| (rank(b), std::cmp::Reverse(*i)))
+            .and_then(|(i, b)| Some((i, b.triangles.first()?.a)));
+        Ok(Self { name: m.name.clone(), model, origin, edges, carrier, nose })
     }
 
     /// The name of the machine file.
@@ -147,15 +181,22 @@ impl Rig {
     }
 
     /// The edges of the machine with the tool tip at `tip`, in the stock's
-    /// frame: posed at the machine position `tip + origin`, then moved back
-    /// by the origin.
+    /// frame: posed at the machine position `tip + origin`, then moved so
+    /// that the body that carries the work stands still and the spindle
+    /// nose is at the tip when the tip is at the stock's origin.
     ///
     /// # Errors
     /// The refusal of the pose, such as a position that is not finite.
     pub fn edges_at(&self, tip: Point3) -> Result<Vec<Edge>, String> {
         let o = self.origin;
         let bodies = self.model.pose([tip.x + o[0], tip.y + o[1], tip.z + o[2]])?;
-        let back = |p: Point3| Point3::new(p.x - o[0], p.y - o[1], p.z - o[2]);
+        // How far the work has moved since the pose at the stock's origin.
+        let moved = self
+            .carrier
+            .and_then(|(i, at)| Some(bodies.get(i)?.triangles.first()?.a - at))
+            .unwrap_or(Point3::ZERO);
+        let (n, d) = (self.nose, moved);
+        let back = |p: Point3| Point3::new(p.x - d.x - n.x, p.y - d.y - n.y, p.z - d.z - n.z);
         let mut out = Vec::new();
         for (i, edges) in &self.edges {
             let Some(body) = bodies.get(*i) else { continue };

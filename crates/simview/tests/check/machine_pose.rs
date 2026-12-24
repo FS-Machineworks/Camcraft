@@ -97,14 +97,23 @@ fn the_machine_is_posed_at_the_work_position_plus_the_origin() {
 }
 
 #[test]
-fn the_spindle_nose_stands_at_the_tip_and_the_room_of_the_tool_is_not_drawn() {
-    let rig = rig("pose-above.nc", "G54=0,0,50");
-    let tip = Point3::new(0.0, 0.0, 2.0);
-    let edges = rig.edges_at(tip).expect("poses");
-    let lowest = edges.iter().filter(|e| e.head).flat_map(|e| [e.from.z, e.to.z]).fold(f64::INFINITY, f64::min);
-    // As the check poses it, the spindle nose stands at the tip (the tool
-    // length is in the --wcs Z); the room of the tool below it is not steel.
-    assert!((lowest - tip.z).abs() < 1e-9, "the lowest head edge at Z{lowest}, the tip at Z{}", tip.z);
+fn the_spindle_nose_follows_the_tip_and_the_table_stands_still() {
+    // The stock does not move in the picture, so the table under it does
+    // not either; the spindle comes to the tool. The room of the tool
+    // below the nose is not steel and is not drawn.
+    let rig = rig("pose-nose.nc", "G54=100,-40,50");
+    let start = rig.edges_at(Point3::ZERO).expect("poses");
+    for tip in [Point3::new(0.0, 0.0, 2.0), Point3::new(-30.0, 12.0, -2.0), Point3::new(25.0, -15.0, 40.0)] {
+        let edges = rig.edges_at(tip).expect("poses");
+        let ends: Vec<Point3> = edges.iter().filter(|e| e.head).flat_map(|e| [e.from, e.to]).collect();
+        let z = ends.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
+        let low: Vec<&Point3> = ends.iter().filter(|p| p.z - z < 1e-6).collect();
+        let n = low.len() as f64;
+        let nose = low.iter().fold(Point3::ZERO, |s, p| Point3::new(s.x + p.x / n, s.y + p.y / n, z));
+        assert!(near(nose, tip), "the nose at {nose:?}, the tip at {tip:?}");
+        let still = moved(&start, &edges).iter().any(|m| !m.1 && m.2.is_some_and(|d| near(d, Point3::ZERO)));
+        assert!(still, "no work-side body stands still at {tip:?}");
+    }
 }
 
 #[test]
