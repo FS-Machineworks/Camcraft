@@ -590,6 +590,14 @@ function onParameter(name, value) {
     if (value !== null && value !== undefined && String(value) !== "") {
       curPallet = String(value);
       curPalletSet = true;
+      // #8617: the start note names the pallet to load at cycle start, once,
+      // on a pallet-changer machine. onOpen has already run, so the note lands
+      // after the header and before the first section.
+      if (!startPalletNote && typeof machine !== "undefined" && machine.palletChanger) {
+        startPallet = curPallet;
+        startPalletNote = true;
+        note("LOAD PALLET " + startPallet + " AT CYCLE START");
+      }
     }
   }
 }
@@ -785,6 +793,7 @@ function unloadManual(lift) {
 var curPallet = "", lastPallet = "";
 var curPalletSet = false, lastPalletSet = false, hadPalletSection = false;
 var shuttleA = "", shuttleB = ""; // the two names a two-pallet shuttle may hold
+var startPallet = "", startPalletNote = false; // #8617: the first pallet the program names, and the note that says it
 function onSection() {
   // M60 has no pallet number. Write it only after the retract, and only for a
   // change between the two named pallets. Each other case is refused by name.
@@ -1770,6 +1779,18 @@ function onClose() {
   var u = endUnitsWord();
   if (u) block([u]);
   writeEndProgramLines();
-  block([optStr("programEnd", "M30") === "M2" ? "M2" : "M30"]);
+  // #8617: M30 shuttles the pallet once, M2 does not. The program must end on
+  // the pallet it started on: under M2 the machine holds the last stated
+  // pallet, under M30 the other pallet of the two-pallet shuttle. A program
+  // that ends anywhere else is refused by name, never posted silently.
+  var endWord = optStr("programEnd", "M30") === "M2" ? "M2" : "M30";
+  if (startPalletNote && hadPalletSection) {
+    var endName = lastPallet;
+    if (endWord === "M30") endName = shuttleB === "" ? "" : (lastPallet === shuttleA ? shuttleB : shuttleA);
+    if (endName !== startPallet) {
+      throw new Error("the program does not end on its first pallet: after the " + endWord + " end the machine holds " + (endName === "" ? "another pallet" : endName) + ", but its first pallet is " + startPallet + " - M30 shuttles the pallet, M2 does not");
+    }
+  }
+  block([endWord]);
   if (optBool("percentDelimiters", false)) writeln("%");
 }

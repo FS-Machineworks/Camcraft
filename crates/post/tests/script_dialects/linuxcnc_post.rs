@@ -313,8 +313,11 @@ fn pallet_change_emits_m60_after_retract_and_refuses_without_changer_or_retract(
     assert!(err_third.contains("two-pallet shuttle"), "{err_third}");
 
     let back = pallet_sections(&[Some("\"P1\""), Some("\"P2\""), Some("\"P1\"")]);
-    let back_out = engine::run_with(LINUXCNC, &m_yes, &back, &json!({ "retractMode": "g28" }))
-        .expect("shuttle return posts");
+    // #8617: the default M30 end shuttles back to P2, so this program is
+    // refused there (pallet_program_refuses_an_m30_end_off_its_first_pallet).
+    // Under M2 it ends on P1 and posts, with the two M60s of the shuttle trip.
+    let back_out = engine::run_with(LINUXCNC, &m_yes, &back, &json!({ "retractMode": "g28", "programEnd": "M2" }))
+        .expect("shuttle return posts under M2");
     assert_eq!(m60_lines(&back_out.program), 2, "{}", back_out.program);
 
     // 7. A program that names a pallet on only some sections is refused, either order.
@@ -336,8 +339,10 @@ fn pallet_change_emits_m60_after_retract_and_refuses_without_changer_or_retract(
     assert_eq!(m60_lines(&zero_out.program), 1, "{}", zero_out.program);
 
     let same = pallet_sections(&[Some("\"P1\""), Some("\"P1\"")]);
-    let same_out = engine::run_with(LINUXCNC, &m_yes, &same, &json!({ "retractMode": "g28" }))
-        .expect("same pallet posts");
+    // #8617: under the default M30 end the shuttle moves the pallet away from
+    // P1, so this program is refused there; under M2 it ends on P1 and posts.
+    let same_out = engine::run_with(LINUXCNC, &m_yes, &same, &json!({ "retractMode": "g28", "programEnd": "M2" }))
+        .expect("same pallet posts under M2");
     assert_eq!(m60_lines(&same_out.program), 0, "{}", same_out.program);
 
     let none = pallet_sections(&[None, None]);
@@ -386,4 +391,69 @@ fn pallet_changer_is_one_boolean_key_through_parse_and_mirror() {
     let refused = camcraft_post::post::machine::script_props(&json!({"general":{"pallet_changer":1}}));
     let why = refused["error"].as_str().unwrap_or("");
     assert!(why.contains("true or false"), "{refused}");
+}
+
+#[test]
+fn pallet_program_notes_the_pallet_to_load_at_cycle_start() {
+    // #8617: the correct program of the issue - P1, P2, then the default M30
+    // end. The M30 shuttle brings P1 back, so the program ends on its first
+    // pallet: it posts, and it carries the note naming the pallet to load.
+    let m_yes = with_changer(true);
+    let two = pallet_sections(&[Some("\"P1\""), Some("\"P2\"")]);
+    let out = engine::run_with(LINUXCNC, &m_yes, &two, &json!({ "retractMode": "g28" }))
+        .expect("P1, P2 with the M30 end posts");
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    assert_eq!(m60_lines(&out.program), 1, "{}", out.program);
+    assert!(
+        out.program.contains("(LOAD PALLET P1 AT CYCLE START)"),
+        "the program must carry the start note naming its first pallet:\n{}",
+        out.program
+    );
+
+    // A program that names no pallet is unchanged: no note, no end check.
+    let none = pallet_sections(&[None, None]);
+    let none_out = engine::run_with(LINUXCNC, &m_yes, &none, &json!({ "retractMode": "g28" }))
+        .expect("no pallet posts");
+    assert!(!none_out.program.contains("LOAD PALLET"), "{}", none_out.program);
+}
+
+#[test]
+fn pallet_program_refuses_an_m30_end_off_its_first_pallet() {
+    // #8617: the wrong program 1 - P1, P2, P1 with the M30 end. Two M60 and
+    // the M30 shuttle leave P2 in the machine, so the post refuses by name.
+    let m_yes = with_changer(true);
+    let three = pallet_sections(&[Some("\"P1\""), Some("\"P2\""), Some("\"P1\"")]);
+    let err = engine::run_with(LINUXCNC, &m_yes, &three, &json!({ "retractMode": "g28" }))
+        .expect_err("P1, P2, P1 with the M30 end must refuse");
+    let why = err.to_string();
+    assert!(why.contains("does not end on its first pallet"), "{why}");
+    assert!(why.contains("P2"), "{why}");
+
+    // One pallet name with the M30 end: the shuttle moves the pallet away
+    // from it, so the program cannot end on its first pallet either.
+    let same = pallet_sections(&[Some("\"P1\""), Some("\"P1\"")]);
+    let err = engine::run_with(LINUXCNC, &m_yes, &same, &json!({ "retractMode": "g28" }))
+        .expect_err("one pallet name with the M30 end must refuse");
+    assert!(
+        err.to_string().contains("does not end on its first pallet"),
+        "{err}"
+    );
+}
+
+#[test]
+fn pallet_program_refuses_an_m2_end_off_its_first_pallet() {
+    // #8617: the wrong program 2 - P1, P2 with an M2 end. M2 does not
+    // shuttle, so the machine holds P2: refused by name too.
+    let m_yes = with_changer(true);
+    let two = pallet_sections(&[Some("\"P1\""), Some("\"P2\"")]);
+    let err = engine::run_with(
+        LINUXCNC,
+        &m_yes,
+        &two,
+        &json!({ "retractMode": "g28", "programEnd": "M2" }),
+    )
+    .expect_err("P1, P2 with the M2 end must refuse");
+    let why = err.to_string();
+    assert!(why.contains("does not end on its first pallet"), "{why}");
+    assert!(why.contains("P2"), "{why}");
 }
