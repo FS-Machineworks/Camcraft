@@ -63,8 +63,9 @@ pub(super) struct History {
     /// XY reach index of `cuts`. Empty after a clone and after each change of `cuts`.
     pub(super) reach_cache: ReachCache,
     /// A same-setup prior keeps no cut records (#8212): its grid tiles carry
-    /// the result of each cut, and no reader can exist for its receipts.
-    /// `add_ops` still runs every refusal, but stores no cut.
+    /// the result of each cut. A history without records answers no exact
+    /// read - it acts as no history, and the readers fall back to the column
+    /// tops. `add_ops` still runs every refusal, but stores no cut.
     pub(super) record: bool,
 }
 

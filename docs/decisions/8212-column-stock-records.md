@@ -19,11 +19,28 @@ them. The verdict walk keeps recording every cut, as before.
 **Why.** The peak memory of a late generate grew about 1 KB per cutting
 move before it: the cut records of the priors, measured at 187 MiB of a
 477 MiB peak on main. A same-setup prior stays a plain column grid - the
-tiles already carry the result of each cut, and no reader can exist for
-its receipts (the issue's own measurement). The prototype that dropped
+tiles already carry the result of each cut. The prototype that dropped
 them halved the growth (477 to 289 MiB) with identical program hashes in
 all seven rows. Memory is now bounded by the stock grid, not by the move
 count.
+
+**What the review of #8703 corrected.** The first version of this file
+claimed that no reader can exist for a dropped prior's receipts. One
+exists: a lying round bar has a finite floor in its history (#8363), so
+`carried_top_in_disk` read the bar without its cuts and refused a drilled
+hole to the thread mill (the stock read too high, never too low; no
+gouge, but a job that generates on main stopped). The rule now: a history
+without records answers no exact read - it acts as no history, and every
+reader falls back to the column tops. The `record` flag guards
+`carried_top_in_disk`, `exact_turned`, `history_through`,
+`exact_lattice`, `material_spans_at` and `continuous_spans_at`;
+`drop_cut_records` also clears `active`, so the active-filtered readers
+stay on the column path as well. The pin is a lying bar
+(`a_thread_mill_in_a_tap_drilled_lying_bar_generates` and
+`a_shallow_drill_in_a_lying_bar_is_still_refused` in
+`crates/app/tests/thread_entry.rs`): every other fixture of this PR is a
+box, and a box's history never has finite bounds, so its exact reads
+returned `None` before the guard ever mattered.
 
 **What was considered and dropped.**
 - Dropping the records of the verdict walk too: dropped - the walk's

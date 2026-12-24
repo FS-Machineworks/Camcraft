@@ -290,13 +290,19 @@ impl Dexel {
     }
 
     /// A same-setup prior keeps no cut records (#8212): the grid tiles carry
-    /// the result of each cut, and no reader can exist for its receipts.
+    /// the result of each cut. A history without records answers no exact
+    /// read - it acts as no history, and every reader falls back to the
+    /// column tops (the `record` flag guards them; a lying bar's finite
+    /// floor once reached a reader the box fixtures never did, #8703).
     /// Later cuts still run every refusal in `add_ops`; only the storing of
     /// a cut stops. Call on a fresh grid, before its first cut.
     pub fn drop_cut_records(&mut self) {
         if let Some(arc) = &mut self.history {
             let h = std::sync::Arc::make_mut(arc);
             h.record = false;
+            // A record-free prior is never an exact read's history: the
+            // active-filtered readers stay on the column path as well.
+            h.active = false;
             h.cuts.clear();
             h.reach_cache.clear();
         }
