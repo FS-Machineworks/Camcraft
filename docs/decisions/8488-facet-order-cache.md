@@ -27,4 +27,9 @@ say which map it was made with.
 **Not covered.** A probe pick writes its numbers into the operation when it is
 made. A pick that was made with a wrong map keeps its numbers.
 
+A setup that was aligned on picked faces stores its origin in the same way
+(`pick/align.rs`, `pick/roles.rs`). If its model was imported again before this
+fix, with its triangles in another order, the origin can be wrong, and no
+Stale mark says so. Align such a setup again.
+
 **Cost to change later.** Low: one key, one salt.
