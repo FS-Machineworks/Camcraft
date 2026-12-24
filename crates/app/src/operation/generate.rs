@@ -75,7 +75,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         prior_staged: _,
         verify_prior, stock_doubt,
         mut drills_ahead,
-        turned_ahead, tap_pair,
+        turned_ahead, tap_pair, thread_walls,
         is_mill,
         machine_kind,
         machine_rotaries,
@@ -549,9 +549,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // patch) the entry runs on along its row out to air, or the
             // op is refused by name. A centre-cutting tool reads nothing.
             // #6549: staged from the stock that earlier ops left (#5641) under the whole path, run-on included;
-            // #8152: read under the tool's swept disc only, and a Face of the stock reads the stock it is.
-            let (seed, of_stock) = (super::top_stock::face_seed(&laid, turn)?, matches!(src, SrcRef::Stock));
-            let path = super::top_stock::settle_face_top(&seed, d * 0.5, lk.approach.stock_top, |r| ls.remaining_faced(r, of_stock, fparams.top_z, &mut verify_prior), |top| {
+            // #8152: read under the tool's swept disc only, a Face of the stock reads the stock it is, and on a refusal the floors the cuts ahead cleared (setup frame only).
+            let (seed, of_stock, floors) = (super::top_stock::face_seed(&laid, turn)?, matches!(src, SrcRef::Stock), lk.approach.stock_top.filter(|_| ls.upright && frame.is_none() && yaw_ctx.is_none()).and_then(|raw| super::top_stock::Floors::of(&planner.prior_cuts, raw)));
+            let path = super::top_stock::settle_face_top(&seed, d * 0.5, lk.approach.stock_top, |r| ls.remaining_faced(r, of_stock, fparams.top_z, &mut verify_prior), floors.as_ref(), |top| {
                 let fp = FaceParams { stock_top: top, ..fparams };
                 let path = boundary_turn::face_over_back(&laid, &fp, 0.0, solid.as_ref(), turn, keep.as_ref(), picks)?;
                 if tool.center_cutting {
@@ -563,7 +563,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             (region, super::face_beside::with_edge_band(path, &laid, edge_over, &tool))
         }
         // #7774: 2D Contour on the V2 path planner (`v2::contour`); it joins the checks of the old arms after the match.
-        OpParams::Contour { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::contour::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill }, contour_sel.take(), &planner.wall_passes)?,
+        OpParams::Contour { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::contour::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill, stock: stock_facets.as_deref().and_then(|f| slice::project(f, FOOTPRINT_SAMPLES).ok()).filter(|r| !r.is_empty()) }, contour_sel.take(), &planner.wall_passes)?,
         OpParams::Contour {
             stock_to_leave,
             stepdown,
@@ -1061,8 +1061,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             });
             (region, path)
         }
-        // #7786: 2D Pocket on the V2 path planner (`v2::pocket`); it joins the checks of the old arms after the match.
-        OpParams::Pocket { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::pocket::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill }, || region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref()))?,
+        // #7786, #7798: 2D Pocket and 2D Adaptive on the V2 path planner (`v2::pocket`); they join the checks of the old arms after the match.
+        OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::pocket::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill, stock: None }, || region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref()))?,
         OpParams::Pocket {
             stepover,
             stock_to_leave,
@@ -2969,12 +2969,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             pass_lead,
             ..
         } => {
-            if tool.kind != crate::tools::ToolKind::BallNose {
-                return Err(GenError::Invalid(format!(
-                    "Rotary Flow needs a ball-nose tool, '{}' is a {}",
-                    tool_name, tool.kind
-                )));
-            }
+            let shaped = super::tool_law::rotary_flow_cutter(&tool, &tool_name)?; // #7523: a flat or bull-nose tool is seated on the ball's passes
             let about = super::rotary_flow_lean::gate(*lead_deg, *lag_deg, *lateral_shift, machine_rotaries.as_ref())?; // #7342
             let region = region_for_job(
                     &mut picked_region,
@@ -3072,7 +3067,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             }
             flow_lead::refuse(*pass_lead, *stock_to_leave, stepdown.is_some())?; // until #7839
             // #7409: the stock to leave plans a grown ball (0: the kind as it was).
-            let mut path = match stepdown {
+            let mut path = if let Some(cut) = shaped.as_ref() {
+                crate::multiaxis::rotary_flow_shaped(&chains, &material.facets, &ax, &fp, &axis, (cut, super::tool_law::flow_options(&params)?))?
+            } else { match stepdown {
                 // #7470: the radial stepdown cuts levels from the stock's skin
                 // down, skipping its air; unset is the kind as it was.
                 Some(step) => {
@@ -3080,7 +3077,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     crate::multiaxis::rotary_flow_ladder_after(&chains, &material.facets, stock_facets.as_deref(), &ax, &fp, &axis, *stock_to_leave, &ladder, &planner.prior_cuts)?
                 }
                 None => crate::multiaxis::rotary_flow_leave(&chains, &material.facets, &ax, &fp, &axis, *stock_to_leave)?,
-            };
+            } };
             path.notes.extend(side_notes); // #6076: the sides and their closure, after the kernel's
             super::plunge_solid::audit_posed(
                 "Rotary Flow", tool.center_cutting, stock_facets.as_deref(), m_gen, frame.as_ref(), &path, d * 0.5,
@@ -3980,7 +3977,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     OpParams::Thread { insert, .. } => insert.map(|i| i.nominal_radius()),
                     _ => None,
                 };
-                if thread_round { super::thread_rims::major_rims(region, holes, plan.depth(), insert)? } else { region }
+                if thread_round { super::thread_rims::major_rims_in_gen(region, holes, plan.depth(), insert, &thread_walls, yaw_ctx.as_ref().map(|(yw, _)| *yw))? } else { region }
             };
             let path = machining2d::thread_mill(&plan)?;
             // #1557: one pitch past an internal through hole unless stated.
@@ -4663,7 +4660,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // unstated-limit law means a file that names no spindle body adds
     // no band, exactly as it adds no feed or travel check.
     // #1071 x #894: the solid law's thread grant, at the thread's own pitch.
-    let thread_bores = super::thread_op::bores(&tool, &params, thread_round);
+    let thread_bores = thread_walls.on(super::thread_op::bores(&tool, &params, thread_round));
     // #985: an external thread has no grant (a boss is no bore); the
     // solid law judges it at its tooth roots instead - the cutter
     // narrowed by the external depth, against the whole part - and the
