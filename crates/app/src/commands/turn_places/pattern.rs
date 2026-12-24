@@ -10,18 +10,24 @@
 //! now. Provenance: our own pattern folder and review note laws.
 
 use std::collections::HashSet;
+use std::hash::Hasher;
 
 use flecs_ecs::prelude::{Entity, World};
 
 use super::Location;
 use crate::model;
+use crate::operation::SrcRef;
 use crate::pattern_folder::{PatternReview, PatternTurn, ReviewedMember, copy_count, pattern_of};
 use crate::program_entry::{effective_setup, sequence};
-use crate::schema::{PatternDef, PatternKind};
+use crate::schema::{Operation, PatternDef, PatternKind};
 use crate::setup_align::{alignment, compose, inverse};
 
 /// The review note of a member; only the user can clear it (`MarkOperationReviewed`).
 pub const DIRECTION: &str = "the part was turned after the direction of its pattern folder was stated: check the direction of the copies, and correct it";
+
+/// A copy that moves less stands still: the longest pattern reads back from
+/// a file with an error of about 1e-8 mm.
+const STILL_MM: f64 = 1e-6;
 
 /// Folders that a command writes: key, before, after.
 pub(crate) type Folders = Vec<(String, PatternDef, PatternDef)>;
@@ -34,10 +40,11 @@ pub(crate) fn write(world: &World, rows: &Folders, forward: bool) {
     }
 }
 
-/// The folders of `setup` (`None`: of each setup) with the turn. It deletes
+/// The folders of `setup` (`None`: of each setup) with a turn of the setup,
+/// of a part or of a profile. It deletes
 /// their review. An operation can be out of the folder during the turn, so
 /// the folder remembers it, whatever its members and copies are.
-pub(super) fn folders(world: &World, setup: Option<&str>, delta: Location) -> Folders {
+pub(crate) fn folders(world: &World, setup: Option<&str>, delta: Location) -> Folders {
     if !turns(delta) {
         return Vec::new();
     }
@@ -101,6 +108,7 @@ fn state(world: &World, setup: Option<&str>, def: &PatternDef) -> PatternReview 
             key: key.clone(),
             setup: e.and_then(|e| effective_setup(world, &e)),
             suppressed: e.is_some_and(|e| crate::active_program::is_suppressed(world, &e)),
+            sources: e.and_then(|e| model::operation_of(world, &e)).map(|op| sources(world, &op)).unwrap_or_default(),
         }
     };
     let mut disabled = def.disabled_instances.clone();
@@ -113,23 +121,58 @@ fn state(world: &World, setup: Option<&str>, def: &PatternDef) -> PatternReview 
     }
 }
 
+/// The turn and the shape of what the operation cuts. A shift is not a part
+/// of it: the copies go with copy 1.
+fn sources(world: &World, op: &Operation) -> Vec<([f64; 4], u64)> {
+    let mut names: Vec<String> = match &op.src {
+        SrcRef::Stock => vec![crate::setup::stock_entity_name(world, op.setup.as_deref())],
+        SrcRef::Entity(name) => vec![name.clone()],
+        SrcRef::Selection(items) => items.iter().map(|i| i.entity.clone()).collect(),
+    };
+    names.sort_unstable();
+    names.dedup();
+    let source = |name: &String| {
+        let e = model::find_by_name(world, name)?;
+        let shape = crate::sketch::sketch_of(world, &e).map_or_else(
+            || model::geometry_signature(world, &e),
+            |sketch| {
+                let mut h = std::hash::DefaultHasher::new();
+                crate::operation::write_sketch_digest(&sketch, &mut h);
+                Some(h.finish())
+            },
+        );
+        Some((model::transform_of(world, &e).unwrap_or_default().rot, shape.unwrap_or_default()))
+    };
+    names.iter().filter_map(source).collect()
+}
+
 /// A file writes each number in full, but the load makes a direction a unit
 /// vector again, and that can change its last digit.
 fn same(a: &PatternReview, b: &PatternReview) -> bool {
-    let near = |a: f64, b: f64| (a - b).abs() <= 1e-9;
-    let along = |a: &[f64; 3], b: &[f64; 3]| a.iter().zip(b).all(|(a, b)| near(*a, *b));
+    // How far the last copy of a row moves, in mm: a pattern can be 100 km
+    // long, so a limit on the direction alone would let a copy move.
+    let off = |n: u32, d: &[f64; 3], s: f64, dir: &[f64; 3], spacing: f64| {
+        let last = f64::from(n.saturating_sub(1));
+        (d[0] * s - dir[0] * spacing).hypot(d[1] * s - dir[1] * spacing) * last
+    };
     let kind = match (&a.kind, &b.kind) {
         (PatternKind::Linear { dir: d, count: n, spacing: s }, PatternKind::Linear { dir, count, spacing }) => {
-            n == count && near(*s, *spacing) && along(d, dir)
+            n == count && off(*n, d, *s, dir, *spacing) <= STILL_MM
         }
         (
             PatternKind::Grid { dir1: d1, count1: n1, spacing1: s1, dir2: d2, count2: n2, spacing2: s2 },
             PatternKind::Grid { dir1, count1, spacing1, dir2, count2, spacing2 },
-        ) => n1 == count1 && n2 == count2 && near(*s1, *spacing1) && near(*s2, *spacing2) && along(d1, dir1) && along(d2, dir2),
+        ) => n1 == count1 && n2 == count2 && off(*n1, d1, *s1, dir1, *spacing1) + off(*n2, d2, *s2, dir2, *spacing2) <= STILL_MM,
         _ => false,
     };
-    let of = |rot| Location { rot, ..Default::default() };
-    kind && !turns(compose(of(a.rot), inverse(of(b.rot)))) && a.disabled == b.disabled && a.members == b.members
+    let of = |rot: &[f64; 4]| Location { rot: *rot, ..Default::default() };
+    let still = |a: &[f64; 4], b: &[f64; 4]| !turns(compose(of(a), inverse(of(b))));
+    let member = |(a, b): (&ReviewedMember, &ReviewedMember)| {
+        let sources = a.sources.iter().zip(&b.sources).all(|(a, b)| a.1 == b.1 && still(&a.0, &b.0));
+        a.key == b.key && a.setup == b.setup && a.suppressed == b.suppressed && a.sources.len() == b.sources.len() && sources
+    };
+    let members = a.members.len() == b.members.len() && a.members.iter().zip(&b.members).all(member);
+    kind && still(&a.rot, &b.rot) && a.disabled == b.disabled && members
 }
 
 /// Whether a save must state that this folder did not turn: its setup holds
@@ -150,5 +193,5 @@ pub(super) fn check_loaded(world: &World, stated: &HashSet<String>) {
 
 fn turns(delta: Location) -> bool {
     let [x, y, z, _] = delta.rot;
-    x.abs().max(y.abs()).max(z.abs()) > 1e-9
+    x.abs().max(y.abs()).max(z.abs()) > 1e-12
 }

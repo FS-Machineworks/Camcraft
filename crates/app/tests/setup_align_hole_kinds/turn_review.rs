@@ -6,7 +6,7 @@ use super::*;
 use camcraft_app::commands::turn_places::DIRECTION;
 use camcraft_app::commands::{
     CreateSetup, DeletePatternFolder, EditPatternFolder, MarkOperationReviewed, MoveModel, PasteOperation, PatternEdit,
-    SetOperationSetup, SetPatternInstanceEnabled,
+    SetOperationSetup, SetPatternInstanceEnabled, UpdateModel,
 };
 use camcraft_app::project::{open, save_text};
 use camcraft_app::schema::{PatternKind, PatternOrder, SetupDef};
@@ -89,7 +89,7 @@ fn there_is_no_review_while_no_copy_is_there() {
 #[test]
 fn each_change_of_a_reviewed_folder_asks_again() {
     type Change = fn(&World, &mut History, &str);
-    let cases: [(&str, Change); 10] = [
+    let cases: [(&str, Change); 12] = [
         ("the direction", |w, h, f| kind(w, h, f, row([0.0, 1.0, 0.0], 3))),
         ("a small turn of the direction", |w, h, f| kind(w, h, f, row([1.0, 1e-6, 0.0], 3))),
         ("the count", |w, h, f| kind(w, h, f, row(X, 4))),
@@ -105,8 +105,17 @@ fn each_change_of_a_reviewed_folder_asks_again() {
             let rot = setup_align::rotation_from_angles([0.0, 0.0, 90.0]).expect("turn");
             h.execute(w, MoveModel::new(w, "part", Location { rot, ..Default::default() }).expect("the part"));
         }),
-        // No command does this: the frame is a part of the state too.
-        ("the frame", |w, _, _| {
+        ("a new version of the part that is turned", |w, h, _| {
+            let half = moved(target(), Point3::new(0.0, 0.0, 0.0), [0.0, 0.0, 1.0, 0.0]);
+            h.execute(w, UpdateModel::new(w, "part", Mesh::from_facets(half)).expect("the new version"));
+        }),
+        // No command does these two without a mark on the folder. The state
+        // has them too, so that a new command cannot miss them.
+        ("no command: the part", |w, _, _| {
+            let rot = setup_align::rotation_from_angles([0.0, 0.0, 45.0]).unwrap();
+            model::set_transform(w, &model::find_by_name(w, "part").unwrap(), Location { rot, ..Default::default() });
+        }),
+        ("no command: the setup", |w, _, _| {
             let e = model::find_by_name(w, "Setup1").unwrap();
             let mut def = e.entity_view(w).try_get::<&SetupDef>(Clone::clone).unwrap();
             def.part_alignment = Some(Location { rot: setup_align::rotation_from_angles([0.0, 0.0, 45.0]).unwrap(), ..Default::default() });
@@ -125,7 +134,7 @@ fn each_change_of_a_reviewed_folder_asks_again() {
             assert!(notes(w, "Cut").is_empty(), "{what}: the review is there");
             change(w, &mut h, &folder);
             assert!(notes(w, "Cut").iter().any(|n| n == DIRECTION), "{what} asks again");
-            if what != "the frame" {
+            if !what.starts_with("no command") {
                 while h.undo(w) {}
                 assert!(notes(w, "Cut").is_empty(), "{what}: undo brings the reviewed state back");
             }
@@ -196,12 +205,31 @@ fn the_order_keeps_the_review_and_undo_of_a_delete_keeps_the_turn() {
     assert!(notes(&world, "Cut").is_empty(), "the copies stand where they stood");
 }
 
-/// A slanted direction is not exact after a load. It does not ask again.
+/// A pattern can be 100 km long. There a direction that differs by less
+/// than 1e-9 puts the last copy 0.09 mm off, so the compare is in mm.
+#[test]
+fn a_small_turn_of_a_long_row_asks_again() {
+    let long = |y: f64| PatternKind::Linear { dir: [1.0, y, 0.0], count: 1000, spacing: 100_000.0 };
+    let wide = |y: f64| grid([0.0, 1.0, 0.0], 2, PITCH, [1.0, y, 0.0], 1000, 100_000.0);
+    for (before, after) in [(long(0.0), long(9e-10)), (wide(0.0), wide(9e-10))] {
+        let (world, mut h, folder) = patterned(2);
+        kind(&world, &mut h, &folder, before);
+        turn(&world, &mut h, 90.0);
+        review(&world, &mut h);
+        kind(&world, &mut h, &folder, after);
+        assert_eq!(notes(&world, "Cut"), [DIRECTION], "the last copy moved 0.09 mm");
+    }
+}
+
+/// A slanted direction is not exact after a load. It does not ask again,
+/// also not in the longest row.
 #[test]
 fn a_review_of_a_slanted_direction_survives_each_save() {
     for i in 1..40 {
         let (world, mut h, folder) = patterned(2);
-        kind(&world, &mut h, &folder, row([f64::from(i) * 0.37, f64::from(i * i) * 0.011 + 0.3, 0.0], 2));
+        kind(&world, &mut h, &folder, PatternKind::Linear {
+            dir: [f64::from(i) * 0.37, f64::from(i * i) * 0.011 + 0.3, 0.0], count: 1000, spacing: 100_000.0,
+        });
         turn(&world, &mut h, 7.0 * f64::from(i));
         review(&world, &mut h);
         let mut text = save_text(&world).unwrap();

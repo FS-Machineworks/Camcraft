@@ -50,11 +50,14 @@ pub struct PatternReview {
 
 /// A member at a review: a suppressed one, or one in a different setup, had
 /// no copies to look at.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ReviewedMember {
     pub key: String,
     pub setup: Option<String>,
     pub suppressed: bool,
+    /// How each part, profile or stock that it cuts was turned, and a digest
+    /// of its shape: a new version of a part can hold the shape turned.
+    pub sources: Vec<([f64; 4], u64)>,
 }
 
 /// The folder on `entity`, if it is one.

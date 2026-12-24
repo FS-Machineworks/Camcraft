@@ -75,8 +75,17 @@ pub struct PatternReviewDto {
     pub layout: PatternLayoutDto,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub disabled: Vec<u32>,
-    /// Key, setup, suppressed.
-    pub members: Vec<(String, Option<String>, bool)>,
+    pub members: Vec<ReviewedMemberDto>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ReviewedMemberDto {
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub suppressed: bool,
+    pub sources: Vec<([f64; 4], u64)>,
 }
 
 fn is_by_tool(o: &PatternOrderDto) -> bool {
@@ -107,7 +116,9 @@ fn to_direction(turn: PatternTurn) -> PatternDirectionDto {
             rot: r.rot,
             layout: to_layout(&r.kind),
             disabled: r.disabled,
-            members: r.members.into_iter().map(|m| (m.key, m.setup, m.suppressed)).collect(),
+            members: r.members.into_iter()
+                .map(|ReviewedMember { key, setup, suppressed, sources }| ReviewedMemberDto { key, setup, suppressed, sources })
+                .collect(),
         })
     })
 }
@@ -120,7 +131,9 @@ fn to_turn(direction: PatternDirectionDto) -> Option<PatternTurn> {
             rot: r.rot,
             kind: to_kind(&r.layout),
             disabled: r.disabled,
-            members: r.members.into_iter().map(|(key, setup, suppressed)| ReviewedMember { key, setup, suppressed }).collect(),
+            members: r.members.into_iter()
+                .map(|ReviewedMemberDto { key, setup, suppressed, sources }| ReviewedMember { key, setup, suppressed, sources })
+                .collect(),
         }),
     };
     Some(PatternTurn { reviewed })

@@ -356,7 +356,7 @@ mod sinker;
 
 #[path = "stamp_source.rs"]
 mod source;
-pub(super) use source::write_sketch_digest;
+pub(crate) use source::write_sketch_digest;
 
 #[path = "stamp_status.rs"]
 mod status;
