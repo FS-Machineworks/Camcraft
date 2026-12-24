@@ -82,6 +82,12 @@ fn a_proposal_waits_for_the_next_model() {
     import(&mut state, "b", 500.0);
     assert!(proposed(&state));
     assert_eq!(span(&state), (500.0 - room, 540.0 + room));
+    // Before the proposal has followed a new model, it is not a misfit: the
+    // proposal row speaks, and the review row is for a stated stock only.
+    let mesh = cube(Point3::new(900.0, 0.0, 0.0), Point3::new(940.0, 40.0, 20.0));
+    state.history.execute(&state.world, ImportModel::from_mesh("far", mesh));
+    state.doc_version += 1;
+    assert!(proposed(&state) && !misfit(&state), "a proposal has no misfit row");
 }
 
 #[test]
