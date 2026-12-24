@@ -68,13 +68,17 @@ fn geo<E>(_: E) -> FinishRefusal {
     refused(Stage::Finish, FINISH_GEOMETRY, None)
 }
 
+/// The blended laps, the reading, and the joints of each lap: the indices
+/// of its points where a blend meets the sharp lap.
+pub type Blended = (Finish, BlendReading, Vec<Vec<usize>>);
+
 /// The blend stage: pure in its inputs. `lap` is the cutter-centre area at
 /// leave 0 that the finish laps ran on, `fin` the finish, `swept` and
 /// `cuts` the clearing as the finish read it, `rho` the blend radius and
 /// `tol` the plan tolerance. With the blended finish and the readings come
 /// the joints of each lap: the indices of its points where a blend leaves
 /// the sharp lap and comes back to it.
-pub fn blend(lap: &KernelRegion, fin: Finish, (swept, cuts): (&Region, &[Vec<Point2>]), rho: f64, tol: f64) -> Result<Verdict<(Finish, BlendReading, Vec<Vec<usize>>)>, FinishRefusal> {
+pub fn blend(lap: &KernelRegion, fin: Finish, (swept, cuts): (&Region, &[Vec<Point2>]), rho: f64, tol: f64) -> Result<Verdict<Blended>, FinishRefusal> {
     let p = lap.planar().ok_or_else(|| refused(Stage::Finish, FINISH_NOT_PLANAR, None))?;
     let (area, r) = (p.center(), lap.tool().radius());
     if !(finite(&[rho, tol]) && tol > 0.0 && rho >= tol && rho <= r + KERNEL_TOL) {

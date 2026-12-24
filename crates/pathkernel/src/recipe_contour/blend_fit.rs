@@ -23,7 +23,7 @@ const ROUND_OFF: f64 = 1e-10;
 
 /// The fit of the blended lap `run` of lap `k`, with its `joints`, no nearer
 /// the `walls` (the segments of the selection) than the fit of its `sharp` lap.
-pub(super) fn blended_fit(c: &mut Carry, (run, sharp): (&[(Point2, f64)], &[(Point2, f64)]), joints: &[usize], walls: &[(Point2, Point2)], k: usize) -> Result<Vec<FitPart>, ContourRefusal> {
+pub(super) fn blended_fit(c: &mut Carry, run: &[(Point2, f64)], sharp: &[(Point2, f64)], joints: &[usize], walls: &[(Point2, Point2)], k: usize) -> Result<Vec<FitPart>, ContourRefusal> {
     let trial = |r: &[(Point2, f64)]| fit_lap(r).ok().and_then(|v| v.out().cloned());
     let Some(floor) = trial(sharp).map(|p| nearest(&p, walls) - ROUND_OFF) else {
         return fit_pieces(c, run, joints, k);

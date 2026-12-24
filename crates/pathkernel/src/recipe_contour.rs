@@ -193,7 +193,7 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
     let joints = |k: usize| blended.as_ref().and_then(|(_, j)| j.get(k)).map_or(&[][..], Vec::as_slice);
     let walls = blend_fit::wall_edges(rc.selection);
     let lap_fit = |c: &mut Carry, run: &[(Point2, f64)], sharp: &[(Point2, f64)], at: &[usize], k: usize| {
-        if at.is_empty() || walls.is_empty() { fit_run(c, run, "the lap", k, fit_lap) } else { blended_fit(c, (run, sharp), at, &walls, k) }
+        if at.is_empty() || walls.is_empty() { fit_run(c, run, "the lap", k, fit_lap) } else { blended_fit(c, run, sharp, at, &walls, k) }
     };
     let entry = match rc.entry {
         Some(e) => entry::plan(&mut c, rc, &fin.laps, e)?,

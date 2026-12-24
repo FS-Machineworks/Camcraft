@@ -30,7 +30,7 @@ use crate::{KERNEL_TOL, Loop, Point2, Region, finite, region_finite};
 use grid::Grid;
 use leave::{Bounds, Fail, Worst};
 
-pub use blend::{BAD_BLEND_INPUT, BLEND_AT_SEAM, BLEND_CUTS_WALL, BLEND_NO_FIT, BLEND_UNCLEARED, BlendReading, blend};
+pub use blend::{BAD_BLEND_INPUT, BLEND_AT_SEAM, BLEND_CUTS_WALL, BLEND_NO_FIT, BLEND_UNCLEARED, BlendReading, Blended, blend};
 pub use lead::{LEAD_OUT_SWEEP, LeadKind, straight};
 pub use leave::LEAVE_LOW_MARGIN;
 
