@@ -14,6 +14,9 @@ use super::*;
 use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, holder_shelf, holder_view, holders, item_actions};
 use crate::state::LibraryPage;
 
+#[path = "tool_library_holder_kinds.rs"]
+mod tool_library_holder_kinds;
+
 /// Open the window on its Holders page.
 pub(super) fn open_holders(h: &mut H) {
     h.get_by_role_and_label(Role::Button, "Tools").click();

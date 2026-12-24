@@ -16,10 +16,10 @@ use camcraft_app::spun::SpunPoint;
 use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 
-use super::tool_library_components::shop;
-use super::tool_library_editor::{H, click_window_button, library_window};
-use super::tool_library_holders_ui::open_holders;
-use super::*;
+use super::super::tool_library_components::shop;
+use super::super::tool_library_editor::{H, click_window_button, library_window};
+use super::super::*;
+use super::open_holders;
 use crate::egui_app::tool_library_dialog::{holder_shelf, holders, item_actions};
 
 fn set_query(h: &mut H, text: &str) {
