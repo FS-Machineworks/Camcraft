@@ -1,29 +1,30 @@
 //! #8438: command pins for a stock corner on carried stock.
 //!
-//! A 30 degree turn the sim cannot walk is refused by name. A contour
-//! to the stock floor moves the corner in by the brim, and a zero stored
-//! on the raw corner is off the material.
-//!
-//! Before, measured on main 8384d13 (still the bug at 535755d4): the
-//! contour corner stays at (-30, -30). This file was not executed against
-//! that unmodified tree.
+//! A machine change across setups is refused by name. A contour to the
+//! stock floor moves the corner in by the brim, correcting the first
+//! stock updates the carried corner, and a zero over a cut or hole at
+//! the corner warns that no material stands there.
 
 use camcraft_app::commands::{
-    AddTool, BoxPoint, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
-    OriginAt, SetSetupRelative, SetSetupStockSource, SetStock, SetWcsOrigin, place_setup_origin,
+    ActivateSetup, AddTool, BoxPoint, CreateOperation, CreateSetup, GenerateOperation, History,
+    ImportModel, OriginAt, SetSetupMachine, SetSetupStockSource, SetStock, SetWcsOrigin,
+    place_setup_origin,
 };
-use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::geo2d::Point2;
+use camcraft_app::geometry::{Point3, cube, cylinder};
+use camcraft_app::hole_pattern_op::{self, HoleKind, HolePatternSpec};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::setup_origin;
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
-use camcraft_app::stock_sim::CARRY_TURN_REFUSAL;
+use camcraft_app::stock_corner::{Read, off_line, read};
+use camcraft_app::stock_sim::CARRY_MACHINE_CHANGE_REFUSAL;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 
-/// A turn the stock sim cannot carry is refused by name. The raw block is not used.
+/// A carry across different machines is refused by name. The raw block is not used.
 #[test]
 fn an_unknown_carry_refuses_the_stock_point_by_name() {
     let world = new_world();
@@ -52,8 +53,6 @@ fn an_unknown_carry_refuses_the_stock_point_by_name() {
         &world,
         CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"),
     );
-    // A generated cut, so the sim walks the program and names the 30 degree
-    // turn. With no operation it only says there is nothing to post.
     let tool = catalog()
         .into_iter()
         .find(|(n, _)| *n == "EM-0800-4FL")
@@ -83,14 +82,14 @@ fn an_unknown_carry_refuses_the_stock_point_by_name() {
     );
     h.execute(
         &world,
-        SetSetupRelative::link(&world, "Setup2", "Setup1", [30.0, 0.0, 0.0])
-            .expect("30 degree turn"),
+        SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M")
+            .expect("machine change"),
     );
     let err = place_setup_origin(&world, "Setup2", &OriginAt::StockBox(BoxPoint::Corner))
         .expect_err("the carry is not known");
     let text = err.to_string();
     assert!(
-        text.contains(CARRY_TURN_REFUSAL),
+        text.contains(CARRY_MACHINE_CHANGE_REFUSAL),
         "named, not the raw block: {text}"
     );
 }
@@ -243,3 +242,118 @@ fn a_contour_to_the_floor_moves_the_stock_corner_in_by_the_brim() {
     );
 }
 
+fn drill_at(world: &camcraft_app::world::World, h: &mut History, name: &str, xy: Point2, top: f64) {
+    let drill = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("drill");
+    if camcraft_app::model::find_by_name(world, "DR-0600").is_none() {
+        h.execute(world, AddTool::new(world, "DR-0600", drill).expect("add drill"));
+    }
+    hole_pattern_op::add(
+        world,
+        h,
+        HolePatternSpec {
+            kind: HoleKind::Drill,
+            tool: "DR-0600".into(),
+            name: name.into(),
+            points: vec![xy],
+            diameter: 6.0,
+            depth: 10.0,
+            top,
+            through: false,
+            patch: Default::default(),
+            spot: None,
+        },
+        &hole_pattern_op::apply_fields,
+    )
+    .expect("hole");
+    h.execute(world, GenerateOperation::new(world, name).expect("generate"));
+}
+
+/// Correcting S1's stock after S2 was created updates S2's carried corner,
+/// both without a hole and with a hole cut in the middle (never S2's old clone).
+#[test]
+fn correcting_the_first_stock_updates_the_carried_corner_with_and_without_a_hole() {
+    let world = new_world();
+    let mut h = History::default();
+    let at = Location { pos: Point3::new(50.0, 30.0, 0.0), ..Location::default() };
+    let box_20 = StockShape::Box { dx: 100.0, dy: 60.0, dz: 20.0 };
+    let box_18 = StockShape::Box { dx: 100.0, dy: 60.0, dz: 18.0 };
+    h.execute(&world, SetStock::new(&world, box_20, at).expect("stock 20"));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+    // Setup2 copies the 20 mm block into Setup2/Stock via datum_from, then takes from Setup1.
+    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("from prev"));
+
+    // Correct Setup1's stock to 18 mm after Setup2 already exists.
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate Setup1"));
+    h.execute(&world, SetStock::new(&world, box_18, at).expect("stock 18"));
+
+    let Read::Box(uncut) = read(&world, Some("Setup2")) else { panic!("expected Box") };
+    assert!((uncut.max.z - 18.0).abs() < 1e-6, "uncut carry reads corrected Z18, not copied Z20: {uncut:?}");
+
+    // Add a center hole in Setup1: outer box still matches uncut 18 mm, must stay Z18.
+    drill_at(&world, &mut h, "CenterHole", Point2::new(50.0, 30.0), 18.0);
+    let Read::Box(with_hole) = read(&world, Some("Setup2")) else { panic!("expected Box") };
+    assert!((with_hole.max.z - 18.0).abs() < 1e-6, "hole carry reads corrected Z18, not copied Z20: {with_hole:?}");
+}
+
+/// A hole at (0, 0, 20) keeps the bounding box corner there, so origin_words
+/// still names it, while off_line warns that no material stands at that zero.
+#[test]
+fn a_hole_at_the_corner_is_flagged_by_off_line() {
+    let world = new_world();
+    let mut h = History::default();
+    let at = Location { pos: Point3::new(50.0, 30.0, 0.0), ..Location::default() };
+    let box_20 = StockShape::Box { dx: 100.0, dy: 60.0, dz: 20.0 };
+    h.execute(&world, SetStock::new(&world, box_20, at).expect("stock"));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+    drill_at(&world, &mut h, "CornerHole", Point2::new(0.0, 0.0), 20.0);
+    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("from prev"));
+    let zero = Location { pos: Point3::new(0.0, 0.0, 20.0), ..Location::default() };
+    h.execute(&world, SetWcsOrigin::for_setup(&world, Some("Setup2"), zero).expect("store corner"));
+
+    let found = read(&world, Some("Setup2"));
+    let issue = off_line(&world, "Setup2", &found).expect("missing material at zero is flagged");
+    assert!(
+        issue.contains("off the material") && issue.contains("no material") && issue.contains("3.00"),
+        "flag missing material and distance to hole wall: {issue}"
+    );
+    let words = setup_origin::origin_words_with(&world, Some("Setup2"), &found, &|v| format!("{v:.2} mm"));
+    assert!(words.contains("off the stock"), "air corner is off the stock: {words}");
+    assert!(!words.contains("corner"), "corner without material is not called a stock corner: {words}");
+}
+
+/// Contouring a 50 mm disc leaves a bounding box whose four corners sit
+/// ~10.36 mm in air. Storing a corner of that box must not name it as a
+/// stock corner, and off_line flags it with the distance to the disc.
+#[test]
+fn a_contoured_disc_corner_is_not_a_stock_corner_and_flags_the_distance() {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("disc", cylinder(50.0, 10.0, 64)));
+    let box_60 = StockShape::Box { dx: 60.0, dy: 60.0, dz: 10.0 };
+    h.execute(&world, SetStock::new(&world, box_60, Location::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("tool");
+    h.execute(&world, AddTool::new(&world, "EM-0800-4FL", tool).expect("add tool"));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Sides", "EM-0800-4FL", SrcRef::Entity("disc".into()), contour_to_floor())
+            .expect("create"),
+    );
+    h.execute(&world, GenerateOperation::new(&world, "Sides").expect("generate"));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("from prev"));
+    let at = place_setup_origin(&world, "Setup2", &OriginAt::StockBox(BoxPoint::Corner)).expect("corner");
+    h.execute(&world, SetWcsOrigin::for_setup(&world, Some("Setup2"), at).expect("store corner"));
+
+    let found = read(&world, Some("Setup2"));
+    let issue = off_line(&world, "Setup2", &found).expect("air corner on disc is flagged");
+    assert!(
+        issue.contains("off the material") && issue.contains("10."),
+        "disc corner is ~10.4 mm off material: {issue}"
+    );
+    let words = setup_origin::origin_words_with(&world, Some("Setup2"), &found, &|v| format!("{v:.2} mm"));
+    assert!(words.contains("off the stock"), "{words}");
+    assert!(!words.contains("corner"), "disc box corner is not a stock corner: {words}");
+}

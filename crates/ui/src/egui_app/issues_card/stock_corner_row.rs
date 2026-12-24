@@ -8,8 +8,7 @@ use crate::state::State;
 
 pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
     for name in setup::names(&state.world) {
-        let found = crate::stock_corner_cache::read(state, Some(&name));
-        let Some(cause) = camcraft_app::stock_corner::off_line(&state.world, &name, &found) else {
+        let Some(cause) = crate::stock_corner_cache::off_line(state, &name) else {
             continue;
         };
         out.push(IssueRow {

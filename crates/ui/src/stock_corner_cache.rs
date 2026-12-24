@@ -29,6 +29,7 @@ struct Stamp {
 struct Slot {
     stamp: Stamp,
     by_setup: HashMap<String, Read>,
+    off_lines: HashMap<String, Option<String>>,
     computes: u64,
 }
 
@@ -44,6 +45,7 @@ impl Default for CornerCache {
                 // Not a real stamp, so the first read always misses.
                 stamp: Stamp { identity: u64::MAX, top: Some(u64::MAX), docs: u64::MAX },
                 by_setup: HashMap::new(),
+                off_lines: HashMap::new(),
                 computes: 0,
             }),
         }
@@ -88,11 +90,37 @@ pub(crate) fn read(state: &State, setup: Option<&str>) -> Read {
     let mut slot = state.stock_corners.lock_slot();
     if slot.stamp != stamp {
         slot.by_setup.clear();
+        slot.off_lines.clear();
         slot.stamp = stamp;
     }
     slot.computes += 1;
     slot.by_setup.insert(key, found.clone());
     found
+}
+
+/// The cached Issues row cause for `name`'s stored work zero, computed once
+/// per change of its inputs.
+#[must_use]
+pub(crate) fn off_line(state: &State, name: &str) -> Option<String> {
+    let stamp = stamp_of(state);
+    {
+        let slot = state.stock_corners.lock_slot();
+        if slot.stamp == stamp
+            && let Some(cached) = slot.off_lines.get(name)
+        {
+            return cached.clone();
+        }
+    }
+    let found = read(state, Some(name));
+    let cause = stock_corner::off_line(&state.world, name, &found);
+    let mut slot = state.stock_corners.lock_slot();
+    if slot.stamp != stamp {
+        slot.by_setup.clear();
+        slot.off_lines.clear();
+        slot.stamp = stamp;
+    }
+    slot.off_lines.insert(name.to_owned(), cause.clone());
+    cause
 }
 
 /// How many times the sim ran for a corner. The counter test reads it.

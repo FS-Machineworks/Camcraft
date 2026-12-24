@@ -3,27 +3,29 @@
 ## #8438 - A stock corner is the material that is left
 
 **What was decided.** One reader, `app::stock_corner`, is what a stock
-corner is measured from. A setup's own stock, and a carried stock that
-nothing has cut (`Held::cut` is false, or the box of what is left stays
-within 0.5 mm of the uncut block on all six sides), stays
+corner is measured from. A setup's own stock stays
 `model::stock_world_aabb_for`. A setup that takes what an earlier setup
-leaves, after a cut, is `held_stock::rough` and then `Held::whole`: the
-axis-aligned box of the material still standing, in that setup's frame.
-A film thinner than `held_stock::TOL` (0.02 mm) is not material.
-`holding_bounds` is not used: it keeps that skin and the raw sides.
-`held` (the jaw fit) is not the reader: it refuses a body whose side
-faces are known only to one grid cell, and that cell is the column sim
-after a cut. `rough` keeps the cell and still names a walk the sim will
-not do. `box_or_block` is not used: an unknown carry must not become
-the raw block.
+leaves (`StockSource::FromPrevious`) never reads its own block (which
+may be an un-updated `CopiedStock` clone): uncut and cut alike, it
+reads `held_stock::rough` and then `Held::whole`: the axis-aligned box
+of the material still standing, in that setup's frame. A film thinner
+than `held_stock::TOL` (0.02 mm) is not material. `holding_bounds` is
+not used: it keeps that skin and the raw sides. `held` (the jaw fit)
+is not the reader: it refuses a body whose side faces are known only to
+one grid cell, and that cell is the column sim after a cut. `rough`
+keeps the cell and still names a walk the sim will not do.
+`box_or_block` is not used: an unknown carry must not become the raw
+block.
 
 When the stock sim cannot say what is left, the refusal is the sim's own
-words and the raw block is not used. An empty program ("no operations to
-post") has cut nothing, so that one answer stays the raw block. The Work zero page, its footer, the
+words and the raw block is not used. The Work zero page, its footer, the
 Setups box panel and the Issues card share one cache on `State`, keyed by
-the document version, so a frame does not run the program sim. A stored
-work zero off that material box is one Review row in Issues, with the
-distance, and its fix opens the work-offset page.
+the command history and the document edit revision, so a frame does not
+run the program sim. A stored work zero off that material box, or at a
+point of the box where a cut or hole removed all material, is one Review
+row in Issues with the distance to remaining material (and a `note` from
+`set_wcs`), its fix opens the work-offset page, and `setup_origin` does
+not call a corner without material a stock corner.
 
 The PR body uses `Agent: m3-grok · mkinney`. The 2026-12-14 grok cap asked
 for a line `Agent: grok`. The kit line is the later rule for this agent,
@@ -60,6 +62,4 @@ tree: the reader was written before the test was registered.
 **What it would cost to change later.** The call sites are the Work zero
 grid (`interact::anchor_reference`), `set_wcs`'s stock point, `OriginAt::StockBox`,
 the Setups box panel, the origin words, a hole pattern's default top, and
-the V-carve bottom guard. The film cutoff is `held_stock::TOL`. The
-"nothing cut" band is the `0.5` mm constant in `stock_corner`, and a
-program that cut nothing is `Held::cut`.
+the V-carve bottom guard. The film cutoff is `held_stock::TOL`.

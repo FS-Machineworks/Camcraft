@@ -260,6 +260,14 @@ fn a_flipped_setup_stores_the_material_top_in_its_own_frame() {
     // datum_from already takes what S1 leaves. Setting it again is refused.
     // add_setup leaves S2 active, so a second activate is refused.
     c.ok("generate", json!({}));
+    let bot = c.ok(
+        "set_wcs",
+        json!({ "stock_point": { "x": "min", "y": "min", "z": "min" } }),
+    );
+    assert!(
+        near(&bot["origin"], [-30.0, -30.0, -12.0]),
+        "the flipped faced floor is Z-12, not the raw Z-15: {bot}"
+    );
     let wcs = c.ok(
         "set_wcs",
         json!({ "stock_point": { "x": "min", "y": "min", "z": "max" } }),
@@ -285,4 +293,79 @@ fn a_flipped_setup_stores_the_material_top_in_its_own_frame() {
         "the raw top would post the cut 11 mm too deep:\n{program}"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Skim faces of 0.3 mm (Z19.7) and 0.5 mm (Z19.5) still move the top.
+#[test]
+fn skim_cuts_of_half_millimetre_or_less_move_the_carried_corner() {
+    for (skim_z, next_z) in [(19.7, 18.7), (19.5, 18.5)] {
+        let mut c = Client::new();
+        c.ok(
+            "finish_setup_guide",
+            json!({
+                "name": "S1",
+                "stock": { "size": [100.0, 60.0, 20.0], "position": [50.0, 30.0, 0.0] },
+                "origin": [0.0, 0.0, 20.0],
+            }),
+        );
+        c.ok("add_tool", json!({ "catalog": "EM-0800-4FL" }));
+        c.ok(
+            "add_operation",
+            json!({ "kind": "Face", "tool": "EM-0800-4FL", "params": { "cut_z": skim_z } }),
+        );
+        c.ok("add_setup", json!({ "name": "S2", "datum_from": "S1" }));
+        c.ok("set_setup_stock_source", json!({ "setup": "S2", "source": "from_previous" }));
+        c.ok("generate", json!({}));
+        let wcs = c.ok("set_wcs", json!({ "stock_point": { "x": "min", "y": "min", "z": "max" } }));
+        assert!(
+            near(&wcs["origin"], [0.0, 0.0, skim_z]),
+            "skim cut to Z{skim_z} moves the top, not raw Z20: {wcs}"
+        );
+        c.ok(
+            "add_operation",
+            json!({ "kind": "Face", "tool": "EM-0800-4FL", "params": { "cut_z": next_z } }),
+        );
+        c.ok("generate", json!({}));
+        c.ok("set_work_offset", json!({ "setup": "S2", "word": "G55" }));
+        let posted = c.ok("preview_post", json!({ "path": fanuc() }));
+        let program = posted["program"].as_str().unwrap_or("");
+        assert!(program.contains("Z-1."), "posts 1 mm below Z{skim_z}:\n{program}");
+    }
+}
+
+/// A hole at (0, 0, 20) keeps the outer box's corner, but storing that zero
+/// carries a note because no material stands there.
+#[test]
+fn a_hole_at_the_corner_notes_that_no_material_stands_there() {
+    let mut c = Client::new();
+    c.ok(
+        "finish_setup_guide",
+        json!({
+            "name": "S1",
+            "stock": { "size": [100.0, 60.0, 20.0], "position": [50.0, 30.0, 0.0] },
+            "origin": [0.0, 0.0, 20.0],
+        }),
+    );
+    c.ok("add_tool", json!({ "catalog": "DR-0600" }));
+    c.ok(
+        "add_hole_pattern",
+        json!({
+            "kind": "Drill",
+            "tool": "DR-0600",
+            "name": "CornerHole",
+            "pattern": { "points": [[0.0, 0.0]] },
+            "diameter": 6.0,
+            "depth": 10.0
+        }),
+    );
+    c.ok("add_setup", json!({ "name": "S2", "datum_from": "S1" }));
+    c.ok("set_setup_stock_source", json!({ "setup": "S2", "source": "from_previous" }));
+    c.ok("generate", json!({}));
+    let wcs = c.ok("set_wcs", json!({ "stock_point": { "x": "min", "y": "min", "z": "max" } }));
+    assert!(near(&wcs["origin"], [0.0, 0.0, 20.0]), "corner of remaining box: {wcs}");
+    let note = wcs["note"].as_str().unwrap_or("");
+    assert!(
+        note.contains("no material") && note.contains("3.00"),
+        "storing an air corner notes missing material and distance: {wcs}"
+    );
 }

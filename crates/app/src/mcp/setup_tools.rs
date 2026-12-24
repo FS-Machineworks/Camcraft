@@ -185,6 +185,11 @@ fn set_wcs(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     out["index"] = json!(crate::setup_offsets::index(w, active.as_deref()));
     out["name"] = json!(setup::wcs_name(w, active.as_deref()));
     out["word"] = json!(setup::wcs_name(w, active.as_deref()));
+    if let Some(s) = active.as_deref()
+        && let Some(note) = crate::stock_corner::off_line(w, s, &crate::stock_corner::read(w, Some(s)))
+    {
+        out["note"] = json!(note);
+    }
     Ok(out)
 }
 

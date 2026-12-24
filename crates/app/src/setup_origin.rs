@@ -34,7 +34,17 @@ pub fn origin_words_with(world: &World, ctx: Option<&str>, found: &crate::stock_
     match found {
         // The sim could not say what is left. Do not name a corner of the raw block.
         crate::stock_corner::Read::Unknown(why) => why.clone(),
-        crate::stock_corner::Read::Box(b) => words_on(pos, b, "stock", len),
+        crate::stock_corner::Read::Box(b) => {
+            let w = words_on(pos, b, "stock", len);
+            if !w.starts_with("off the ")
+                && !w.starts_with("not known")
+                && !crate::stock_corner::has_material(world, ctx, b, pos)
+            {
+                "off the stock: no material stands at that point".to_owned()
+            } else {
+                w
+            }
+        }
         crate::stock_corner::Read::NoStock => match setup_align::solid_aabb_in(world, ctx) {
             Some(b) => words_on(pos, &b, "model", len),
             None => "no stock or model to place it against".to_owned(),
