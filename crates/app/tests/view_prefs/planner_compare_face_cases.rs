@@ -39,7 +39,7 @@ fn the_matrix_of_valid_jobs_is_clean_by_the_measure() {
     assert_eq!(r.levels, vec![21.5, 21.0, 20.5, 20.0]);
     let r = clean("the same with 20 mm more stock", &Fix { dz: 42.0, ..window.clone() });
     assert_eq!((r.levels.len(), r.levels.last().copied()), (44, Some(20.0)));
-    clean("floor stock +0.3", &Fix { floor_stock: 0.3, ..window.clone() });
+    clean("floor stock +0.3", &Fix { floor_stock: 0.3, top: Some(22.0), stepdown: Some(0.5), ..window.clone() });
     clean("conventional milling", &Fix { climb: false, ..window.clone() });
     clean("explicit top, one stock over", &Fix { dz: 21.0, top: Some(21.0), stepdown: Some(0.5), ..window.clone() });
     let one = Fix { cut: Some(9.0), clear: Some(20.0), step: Some(4.0), one_level: true, ..Fix::new(80.0, 50.0, 10.0, EM8) };
@@ -143,11 +143,11 @@ fn a_v2_face_is_held_at_the_post() {
 }
 
 /// A jaw model, tagged as steel, beside the +X edge of a 40 x 40 stock (X -20 to 20).
-fn with_jaw(f: &Fix, lo: [f64; 3], hi: [f64; 3]) -> Planned {
+fn with_jaw(f: &Fix, lo: [f64; 3], hi: [f64; 3], v2: bool) -> Planned {
     let (world, mut h) = world_of(f);
     h.execute(&world, ImportModel::from_mesh("jaw", cube(Point3::new(lo[0], lo[1], lo[2]), Point3::new(hi[0], hi[1], hi[2]))));
     h.execute(&world, TagFixture::new(&world, "jaw", None).expect("tag the jaw"));
-    set_planner_choice(&world, true);
+    set_planner_choice(&world, v2);
     match GenerateOperation::new(&world, OP) {
         Ok(cmd) => {
             h.execute(&world, cmd);
@@ -162,7 +162,9 @@ fn a_jaw_in_reach_refuses_and_a_jaw_clear_of_the_cutter_and_the_holder_plans() {
     let f = Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 22.0, EM6) };
     let job = |jaw: [f64; 6]| measure::Job { jaws: vec![jaw], ..f.measure_job() };
     // The V2 rows end 4 mm past the edge (a radius and the air margin): a jaw 1 mm from the stock is in the way.
-    let near = with_jaw(&f, [21.0, -30.0, 0.0], [30.0, 30.0, 40.0]);
+    let near = with_jaw(&f, [21.0, -30.0, 0.0], [30.0, 30.0, 40.0], true);
+    let old = with_jaw(&f, [21.0, -30.0, 0.0], [30.0, 30.0, 40.0], false);
+    eprintln!("JAW near, v1: {}", match &old { Planned::Path(p) => measure::measure(&p.moves, &job([21.0, -30.0, 0.0, 30.0, 30.0, 40.0])).line(&f.measure_job()), Planned::Refused(w) => w.clone() });
     eprintln!("JAW near: {:?}", matches!(near, Planned::Path(_)));
     if let Planned::Path(p) = &near {
         let r = measure::measure(&p.moves, &job([21.0, -30.0, 0.0, 30.0, 30.0, 40.0]));
@@ -170,13 +172,13 @@ fn a_jaw_in_reach_refuses_and_a_jaw_clear_of_the_cutter_and_the_holder_plans() {
         panic!("V2 planned through a jaw: {}", r.line(&f.measure_job()));
     }
     // A jaw above the flute that the holder reaches: refused, or planned with the holder clear (read by the measure).
-    let high = with_jaw(&f, [21.0, -30.0, 45.0], [40.0, 30.0, 80.0]);
+    let high = with_jaw(&f, [21.0, -30.0, 45.0], [40.0, 30.0, 80.0], true);
     if let Planned::Path(p) = &high {
         let r = measure::measure(&p.moves, &job([21.0, -30.0, 45.0, 40.0, 30.0, 80.0]));
         assert!(r.jaw_cutter == 0 && r.jaw_holder == 0, "a path was planned through the holder strike: {}", r.line(&f.measure_job()));
     }
     // A low jaw that stands clear of the stock and the cutter: planned.
-    let far = with_jaw(&f, [32.0, -30.0, 0.0], [40.0, 30.0, 10.0]);
+    let far = with_jaw(&f, [32.0, -30.0, 0.0], [40.0, 30.0, 10.0], true);
     let Planned::Path(p) = far else { panic!("a clear jaw refuses: {far:?}") };
     let r = measure::measure(&p.moves, &job([32.0, -30.0, 0.0, 40.0, 30.0, 10.0]));
     assert!(r.ok(&job([32.0, -30.0, 0.0, 40.0, 30.0, 10.0])), "{}", r.line(&f.measure_job()));
