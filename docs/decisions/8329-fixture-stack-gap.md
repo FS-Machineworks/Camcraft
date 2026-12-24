@@ -23,5 +23,32 @@
    judged", and the user can confirm it. It never passes because the budget ended.
 9. **A new gate kind, `fixture_stack`.** *Dropped:* `carried_fixture`, because this clause has no carried stock.
 
+Decided 2026-12-24 after the pre-check on the issue (cases A, B1, B2 and C, each now a Rust test):
+
+10. **Pre-check A: the whole fixture judges who is judged.** A fixture is judged when the plan of its whole solid lies
+    under the stock box, not only the plan of its underside faces. The underside still keeps the real contact distance.
+    *Why:* a base with a recessed underside has its lowest faces beside the stock box; judged by the underside alone it
+    read "plate only" and its 2 mm gap passed silently. *Dropped:* judging by the underside footprint alone (case A),
+    and skipping a fixture whose underside polygon misses the stock box.
+11. **Pre-check B: the seat is read level by level, from the lowest up.** The down-pointing faces are grouped into
+    levels (their lowest corner within `CONTACT_TOL` of the level) and read from the lowest level up; the first level
+    that has a face up under it decides `Carried` or `Gap`, and a level with nothing under it is passed over. The old
+    whole-underside reading stays as the fall-through when no level decides, or when the fixture has no down faces at
+    all (a tilted bar is read by its box in plan, as item 3 says). *Why:* a dowel 5 mm under the seat answered
+    `Carried` into a plate without a bore and `Nothing` in a through bore, hiding the seat's own 2 mm gap (cases B1
+    and B2). *Dropped:* reading only the lowest face, where the dowel decides everything; and requiring every level
+    to be supported, which refuses a seat that overhangs.
+12. **Pre-check C: a sliver is no seat.** Every shared-area reading now also asks that the narrower side of the
+    overlap region's box exceed `MIN_WIDTH` = 0.001 mm. *Why:* a stop reaching 0.00001 mm into a block's side made a
+    sliver `Carried` that hid the block's 2 mm gap (case C). The f32 rounding of an STL at plate coordinates reaches a
+    few hundredths of a micron, and `MIN_AREA` on a 30 mm side is reached by an overlap of a few hundredths of a
+    nanometre; 0.001 mm is about 25 times the worst f32 dust and 20 times below `CONTACT_TOL`. *Dropped:* a larger
+    `MIN_AREA`, because area grows with the square of the width and a long thin sliver passes it; and a width relative
+    to the fixture, which has no measured basis.
+
+Also read in the pre-check, not changed here: mod jaws and chucks are skipped (item 2 stands); there is no chuck
+machine check; a budget-exhausted reading holds the post as "could not be judged" (item 8), and the `gap: None`
+wording is left as it is.
+
 **Cost to change:** one module (`fixture_stack.rs`), one key, one command. When #8305 and this change are both on `main`,
 its warning `fixture_stack_not_checked` has no use any more.

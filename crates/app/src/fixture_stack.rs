@@ -11,13 +11,20 @@
 //!
 //! ## The laws here
 //!
-//! - **Who is judged.** Each fixture with its underside under the stock of
-//!   the setup, and each fixture that one of these stands on. A clamp, a jaw
+//! - **Who is judged.** Each fixture whose plan lies under the stock of the
+//!   setup, and each fixture that one of these stands on. A clamp, a jaw
 //!   bolted to its vise or plate and a lathe chuck do not stand on what is
-//!   under them ([`stands`]).
+//!   under them ([`stands`]). The plan of the whole fixture judges: a base
+//!   with a recessed underside has its lowest faces beside the stock box,
+//!   yet it stands over the stock.
 //! - **Faces, not boxes.** The underside of the upper one is read against the
-//!   faces of the lower one that point up, over the area that they share. A
-//!   stud beside or inside the upper one hides no gap and makes none.
+//!   faces of the lower one that point up, over the area that they share, and
+//!   the share must be at least [`MIN_WIDTH`] wide: a sliver of an STL's
+//!   rounding is no contact. A stud beside or inside the upper one hides no
+//!   gap and makes none.
+//! - **The seat, level by level.** The faces that point down are read one
+//!   level at a time, from the lowest up: a dowel or a key under the seat is
+//!   not the whole underside, and the seat's gap is never hidden by it.
 //! - **The lowest one stands on the table.** With no fixture under it there
 //!   is no gap to judge.
 //! - **One contact carries.** Whether the upper one tips on it is not judged.
@@ -39,6 +46,12 @@ use crate::{fixture, model, setup};
 pub const CONTACT_TOL: f64 = 0.02;
 /// Shared areas under this are an edge or a corner, mm^2.
 const MIN_AREA: f64 = 1e-6;
+/// The narrowest overlap that counts as a contact, mm. The rounding of an
+/// STL with 32-bit numbers reaches a few hundredths of a micron at the
+/// plate's coordinates, and `MIN_AREA` on a 30 mm side is reached by a
+/// overlap of a few hundredths of a nanometre. A sliver of that width is
+/// file dust, not a seat (#8329 pre-check C).
+const MIN_WIDTH: f64 = 1e-3;
 /// The most face pairs one gate run reads.
 const PAIR_BUDGET: usize = 40_000_000;
 
@@ -188,6 +201,18 @@ fn area(p: &[P2]) -> f64 {
     0.5 * twice.abs()
 }
 
+/// Is this overlap at least [`MIN_WIDTH`] wide? The narrower side of the
+/// region's box is its width: a sliver along one side is no seat.
+fn wide_enough(p: &[P2]) -> bool {
+    let mut lo = (f64::INFINITY, f64::INFINITY);
+    let mut hi = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for q in p {
+        lo = (lo.0.min(q.0), lo.1.min(q.1));
+        hi = (hi.0.max(q.0), hi.1.max(q.1));
+    }
+    (hi.0 - lo.0).min(hi.1 - lo.1) > MIN_WIDTH
+}
+
 fn boxes_apart(a: &[P2; 3], b: &[P2; 3]) -> bool {
     let lo = |t: &[P2; 3], f: fn(&P2) -> f64| t.iter().map(f).fold(f64::INFINITY, f64::min);
     let hi = |t: &[P2; 3], f: fn(&P2) -> f64| t.iter().map(f).fold(f64::NEG_INFINITY, f64::max);
@@ -217,26 +242,46 @@ impl Steel {
         Some(Self { name, def, solid, under, up, down })
     }
 
-    /// Is its underside under the stock?
+    /// Is its underside under the stock? Who is judged reads the plan of the
+    /// whole fixture (#8329 pre-check A): a base with a recessed underside
+    /// has its lowest faces beside the stock box, yet it stands over the
+    /// stock. `under` keeps the distance.
     fn under_stock(&self, stock: &Aabb) -> bool {
         let plan = rect(stock);
-        self.solid.min.z < stock.max.z && self.under.iter().any(|u| plan.iter().any(|s| area(&clip(u, s)) > MIN_AREA))
+        self.solid.min.z < stock.max.z
+            && rect(&self.solid).iter().any(|u| plan.iter().any(|s| area(&clip(u, s)) > MIN_AREA))
     }
 
-    /// The highest Z of each face of `faces` over the underside, one by one;
-    /// `None` when the budget is spent.
-    fn meet(&self, faces: &[Triangle], pairs: &mut usize, mut visit: impl FnMut(f64)) -> Option<()> {
+    /// Its faces that point down, grouped by their Z from the lowest: the
+    /// seat, and any dowel or key that hangs under it (#8329 pre-check B).
+    fn levels(&self) -> Vec<(f64, Vec<[P2; 3]>)> {
+        let mut by_z: Vec<(f64, &Triangle)> = self.down.iter().map(|t| (t.a.z.min(t.b.z).min(t.c.z), t)).collect();
+        by_z.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut levels: Vec<(f64, Vec<[P2; 3]>)> = Vec::new();
+        for (z, t) in by_z {
+            match levels.last_mut() {
+                Some((lz, boxes)) if z <= *lz + CONTACT_TOL => boxes.push(ccw(t)),
+                _ => levels.push((z, vec![ccw(t)])),
+            }
+        }
+        levels
+    }
+
+    /// The highest Z of each face of `faces` over the boxes `boxes`, one by
+    /// one; `None` when the budget is spent. A share that is an edge, a
+    /// corner or a sliver narrower than [`MIN_WIDTH`] is no contact.
+    fn meet_at(&self, faces: &[Triangle], boxes: &[[P2; 3]], pairs: &mut usize, mut visit: impl FnMut(f64)) -> Option<()> {
         let plan = |t: &&Triangle| {
             let (x, y) = ([t.a.x, t.b.x, t.c.x], [t.a.y, t.b.y, t.c.y]);
             let (lo, hi) = (|v: [f64; 3]| v[0].min(v[1]).min(v[2]), |v: [f64; 3]| v[0].max(v[1]).max(v[2]));
             lo(x) < self.solid.max.x && hi(x) > self.solid.min.x && lo(y) < self.solid.max.y && hi(y) > self.solid.min.y
         };
         for t in faces.iter().filter(plan) {
-            *pairs = pairs.checked_sub(self.under.len())?;
+            *pairs = pairs.checked_sub(boxes.len())?;
             let (flat, turn) = (ccw(t), plan2(t));
-            for u in self.under.iter().filter(|u| !boxes_apart(u, &flat)) {
+            for u in boxes.iter().filter(|u| !boxes_apart(u, &flat)) {
                 let shared = clip(u, &flat);
-                if area(&shared) <= MIN_AREA {
+                if area(&shared) <= MIN_AREA || !wide_enough(&shared) {
                     continue;
                 }
                 let z = |p: &P2| {
@@ -250,12 +295,37 @@ impl Steel {
         Some(())
     }
 
+    /// The highest Z of each face of `faces` over the underside, one by one.
+    fn meet(&self, faces: &[Triangle], pairs: &mut usize, visit: impl FnMut(f64)) -> Option<()> {
+        self.meet_at(faces, &self.under, pairs, visit)
+    }
+
     /// What `low` is to this fixture; `None` when the budget is spent.
     fn on(&self, low: &Steel, pairs: &mut usize) -> Option<Below> {
         let floor = self.solid.min.z;
         if !over(&self.solid, &low.solid) || low.solid.min.z >= floor {
             return Some(Below::Nothing);
         }
+        // #8329 pre-check B: the seat is not only the lowest faces. A dowel
+        // or a key under the seat is the lowest, and reading it alone answers
+        // Carried when it reaches into a plate without a bore, and Nothing
+        // when it passes a through bore, and both hide the seat's gap. Each
+        // level of the faces that point down is read against the faces under
+        // it, from the lowest up; the first level with a face up under it
+        // decides, and a level that nothing supports is passed over.
+        for (z, boxes) in self.levels() {
+            let mut near = None::<f64>;
+            self.meet_at(&low.up, &boxes, pairs, |v| {
+                if v <= z + CONTACT_TOL {
+                    near = Some(near.map_or(v, |n| n.max(v)));
+                }
+            })?;
+            if let Some(v) = near {
+                return Some(if z - v <= CONTACT_TOL { Below::Carried } else { Below::Gap(z - v) });
+            }
+        }
+        // No level has a face up under it: it reaches into the lower one, or
+        // hangs beside it. The lowest faces carry the old reading.
         let (mut near, mut above) = (None::<f64>, false);
         self.meet(&low.up, pairs, |z| {
             if z > floor + CONTACT_TOL {
@@ -267,7 +337,6 @@ impl Steel {
         if let Some(z) = near {
             return Some(if floor - z <= CONTACT_TOL { Below::Carried } else { Below::Gap(floor - z) });
         }
-        // No face up under it: it reaches into the lower one, or hangs beside it.
         let mut below = false;
         self.meet(&low.down, pairs, |z| below |= z < floor)?;
         Some(if above && below { Below::Carried } else { Below::Nothing })

@@ -202,6 +202,82 @@ fn a_narrow_stud_on_an_imported_base_makes_no_gap_and_hides_none() {
     }
 }
 
+/// #8329 pre-check A: a base with a recessed underside. Its 10 mm rim lies
+/// beside the stock box, so the faces at its lowest Z never touch the
+/// stock's plan; the whole fixture stands over the stock and its 2 mm gap
+/// over the plate must be held, not passed silently.
+#[test]
+fn a_recessed_underside_is_judged_by_the_whole_fixture_and_holds_its_gap() {
+    let (world, mut h) = part(0.0);
+    plate_at(&world, &mut h, -5.0);
+    // The rim: four 10 mm bands, Z -3..0, around the recess. The recessed
+    // region (x -20..80, y -20..70) covers the stock's plan; its ceiling is
+    // the body's bottom at Z -1.5.
+    let mut base = slab((-30.0, -20.0), (-30.0, 80.0), (-3.0, 0.0));
+    base.extend(slab((80.0, 90.0), (-30.0, 80.0), (-3.0, 0.0)));
+    base.extend(slab((-20.0, 80.0), (-30.0, -20.0), (-3.0, 0.0)));
+    base.extend(slab((-20.0, 80.0), (70.0, 80.0), (-3.0, 0.0)));
+    base.extend(slab((-20.0, 80.0), (-20.0, 70.0), (-1.5, 0.0)));
+    mesh(&world, &mut h, "Base", base);
+    let problems = held(&world);
+    assert!(problems.len() == 1 && problems[0].contains("'Base' is modelled 2.000 mm over"), "{problems:?}");
+}
+
+/// #8329 pre-check B1: a dowel 5 mm under the base's seat, and a plate
+/// without a bore. The tip is the lowest face and reaches into the plate;
+/// reading it alone answers Carried and hides the seat's 2 mm gap.
+#[test]
+fn a_dowel_under_the_seat_holds_the_seat_gap_over_a_plate_without_a_bore() {
+    let (world, mut h) = part(0.0);
+    plate_at(&world, &mut h, -5.0);
+    // One solid: the seat (Z -3..0, its bottom 2 mm over the plate) and the
+    // dowel (4 x 4, 5 mm under the seat, into it by 2).
+    let mut base = slab((-10.0, 70.0), (-5.0, 55.0), (-3.0, 0.0));
+    base.extend(slab((28.0, 32.0), (22.0, 26.0), (-8.0, -2.0)));
+    mesh(&world, &mut h, "Base", base);
+    let problems = held(&world);
+    assert!(problems.len() == 1 && problems[0].contains("'Base' is modelled 2.000 mm over"), "{problems:?}");
+}
+
+/// #8329 pre-check B2: the same dowel, and the plate has a through bore for
+/// it. The tip passes the bore and no face is under it; reading the tip
+/// alone answers Nothing and hides the seat's 2 mm gap.
+#[test]
+fn a_dowel_in_a_through_bore_holds_the_seat_gap() {
+    let (world, mut h) = part(0.0);
+    // The plate with a through bore: four slabs around a 6 x 6 bore at the
+    // dowel, its top at Z -5.
+    let mut plate = slab((-40.0, 27.0), (-40.0, 90.0), (-35.0, -5.0));
+    plate.extend(slab((33.0, 100.0), (-40.0, 90.0), (-35.0, -5.0)));
+    plate.extend(slab((27.0, 33.0), (-40.0, 21.0), (-35.0, -5.0)));
+    plate.extend(slab((27.0, 33.0), (27.0, 90.0), (-35.0, -5.0)));
+    mesh(&world, &mut h, "Bored plate", plate);
+    let mut base = slab((-10.0, 70.0), (-5.0, 55.0), (-3.0, 0.0));
+    base.extend(slab((28.0, 32.0), (22.0, 26.0), (-8.0, -2.0)));
+    mesh(&world, &mut h, "Base", base);
+    let problems = held(&world);
+    assert!(problems.len() == 1 && problems[0].contains("'Base' is modelled 2.000 mm over"), "{problems:?}");
+}
+
+/// #8329 pre-check C: a stop that reaches 0.00001 mm into the side of the
+/// block, spanning the block's bottom in Z. The sliver of overlap is over
+/// `MIN_AREA` but no machine sees it; it must not count as a carrier and
+/// hide the block's 2 mm gap over the plate.
+#[test]
+fn a_stop_a_hair_into_the_block_side_does_not_carry_it() {
+    let (world, mut h) = part(0.0);
+    block(&world, &mut h);
+    plate_at(&world, &mut h, -5.0);
+    // The stop stands on the plate, its side 0.00001 mm inside the block's
+    // side (x 45), and it spans the block's bottom (Z -3) in Z.
+    mesh(&world, &mut h, "Stop", slab((44.99999, 53.0), (0.0, 10.0), (-5.0, -2.5)));
+    let problems = held(&world);
+    assert!(
+        problems.len() == 1 && problems[0].contains("'1-2-3 block'") && problems[0].contains("2.000 mm"),
+        "{problems:?}"
+    );
+}
+
 #[test]
 fn the_word_covers_the_gap_that_was_shown_and_ends_with_it() {
     let (world, mut h, name) = low_plate();
