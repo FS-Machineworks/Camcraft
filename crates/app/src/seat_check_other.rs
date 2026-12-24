@@ -138,6 +138,19 @@ fn block_gap(s: &Scene, j: &JawParams, at: &Location) -> Option<f64> {
     Some(near - j.face_y())
 }
 
+/// True when at least two blocks in `jaws` face opposite clamping directions
+/// (local +Y rotated into world XY), so they grip the stock instead of acting
+/// as two stops on one side (#8580).
+pub(super) fn jaws_oppose(jaws: &[&Steel]) -> bool {
+    let facing = |o: &Steel| {
+        let d = transform_point(Point3::new(0.0, 1.0, 0.0), Point3::new(0.0, 0.0, 0.0), o.at.rot);
+        let len = d.x.hypot(d.y);
+        (len.is_finite() && len > 1e-6).then_some((d.x / len, d.y / len))
+    };
+    let dirs: Vec<(f64, f64)> = jaws.iter().filter_map(|o| facing(o)).collect();
+    dirs.iter().enumerate().any(|(i, &(ax, ay))| dirs[i + 1..].iter().any(|&(bx, by)| ax * bx + ay * by < -0.5))
+}
+
 /// The finding on plate `t` with mod vise blocks: its top under the stock,
 /// and the faces of the blocks.
 pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> {
@@ -165,6 +178,7 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
     }
     let mut touch = true;
     let mut beside: Vec<&str> = Vec::new();
+    let mut touching_jaws: Vec<&Steel> = Vec::new();
     let tall = jaws.iter().map(|(_, j)| j.jaw_height).fold(f64::INFINITY, f64::min);
     // The blocks go up with the plate, and are judged where they then stand.
     let grip = match s.held.section((top + up, top + up + tall)) {
@@ -184,6 +198,7 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
             continue;
         };
         if gap.abs() <= s.held.tol {
+            touching_jaws.push(o);
             continue;
         }
         touch = false;
@@ -193,6 +208,12 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
         } else {
             f.refusal = Some(format!("the fixed block '{}' keeps its hole: place the pair again", o.name));
         }
+    }
+    // Two or more blocks on one side are stops, not a grip (#8580).
+    if touching_jaws.len() >= 2 && !jaws_oppose(&touching_jaws) {
+        touch = false;
+        what.push("its mod vise blocks all stand on the same side of the stock: no opposite block grips it".into());
+        f.refusal = Some("add an opposing block or place the pair again".into());
     }
     // Of one pair, both hold the part; a second pair on the plate can be a spare.
     if let ([name], 2) = (beside.as_slice(), jaws.len()) {
@@ -206,6 +227,7 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
     // The blocks must touch it where they stand now, not where they would go.
     let holds_it = || {
         jaws.iter().all(|(o, j)| block_gap(s, j, &o.at).is_some_and(|gap| gap.abs() <= s.held.tol))
+            && jaws_oppose(&jaws.iter().map(|(o, _)| *o).collect::<Vec<_>>())
     };
     if touch && up > s.held.tol && holds_it() {
         let steel: Vec<&Steel> = std::iter::once(t).chain(jaws.iter().map(|(o, _)| *o)).collect();

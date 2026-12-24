@@ -177,6 +177,33 @@ fn one_block_of_a_mod_vise_holds_nothing() {
     }
 }
 
+/// #8580: two fixed blocks on the same side of the stock are two stops, not a grip.
+/// The parked vise stays held and the plate is refused without offering "Part hangs here".
+#[test]
+fn two_blocks_on_the_same_side_do_not_count_as_a_grip() {
+    let row = modvise::preset("1 in grid 3/8-16").expect("preset");
+    let (fixed, adj) = (row.fixed(), row.adjustable());
+    let params = plate::preset("12 x 12 in").expect("preset").params();
+    let (world, mut h, low) = law::turned_over(RAW);
+    let corner = |z: f64| at(-3.5 * 25.4, -26.86 - fixed.face_offset - 2.5 * 25.4, z);
+    let cmd = InsertPlate::new(&world, &params, Some("Setup2"), PlatePlacement::At(corner(low))).expect("plate");
+    let plate = cmd.name().to_owned();
+    h.execute(&world, cmd);
+    for hole in ["C2", "C3"] {
+        let cmd = PlaceModVisePair::new(&world, &plate, &fixed, &adj, hole, 0.0).expect("fits");
+        let second = cmd.names().1.to_owned();
+        h.execute(&world, cmd);
+        h.execute(&world, DeleteEntity::new(&world, &second).expect("drop adjustable"));
+    }
+    h.execute(&world, MoveFixture::new(&world, &plate, corner(low - 5.0)).expect("down"));
+    let vise = vise_at(&world, &mut h, 300.0, 26.86, low);
+    let found = seat_check::findings(&world);
+    assert!(held(&world, &vise), "same-side blocks must not excuse the vise: {found:?}");
+    let plate_finding = found.iter().find(|f| f.fixture == plate).expect("plate held");
+    assert!(plate_finding.hang.is_none(), "same-side blocks must not offer 'Part hangs here': {plate_finding:?}");
+    assert!(posting::post_setup_unwritten(&world).is_err(), "same-side blocks must not post");
+}
+
 /// "Seat on the stock" turns a skew vise to the sides of the stock.
 #[test]
 fn a_vise_at_30_degrees_is_seated_square_to_the_stock() {
