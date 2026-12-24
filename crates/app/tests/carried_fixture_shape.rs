@@ -48,7 +48,7 @@ use camcraft_app::{model, model_fidelity};
 
 pub(crate) const TOOL: &str = "EM-0600-4FL";
 
-fn contour() -> OpParams {
+pub(crate) fn contour() -> OpParams {
     OpParams::Contour {
         floor_stock: 0.0,
         tilt: None,
