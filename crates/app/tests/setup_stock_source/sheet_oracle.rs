@@ -199,7 +199,7 @@ fn judge(stock: &str, b: Block, cuts: &[Cut], to: Location) -> Result<bool, Stri
 /// Each case of `b` for the turns `turns` of Setup2 and Setup3: how many are right, how many say
 /// that it is not known.
 fn table(b: Block, turns: &[[[f64; 3]; 2]], ops: &[Ops]) -> (usize, usize) {
-    let (mut right, mut said, mut refused, mut wrong) = (0, 0, 0, Vec::new());
+    let (mut cut, mut right, mut said, mut refused, mut wrong) = (0, 0, 0, 0, Vec::new());
     for &[t2, t3] in turns {
         for (&ops, older) in ops.iter().flat_map(|o| [(o, false), (o, true)]) {
             let Some((world, cuts)) = job(b, t2, t3, ops, older) else {
@@ -208,16 +208,19 @@ fn table(b: Block, turns: &[[[f64; 3]; 2]], ops: &[Ops]) -> (usize, usize) {
             };
             for (name, to) in [("Setup2", t2), ("Setup3", t3)] {
                 let before = if name == "Setup2" && ops != Ops::First { &[][..] } else { &cuts[..] };
+                cut += usize::from(!before.is_empty());
                 let stock = stock_of(&world, name);
                 match judge(&stock, b, before, turn(to)) {
                     Ok(true) => right += 1,
+                    // A block that nothing cut has its size, whatever the turn.
+                    Ok(false) if before.is_empty() => wrong.push(format!("{b:?} {t2:?} {t3:?} {ops:?} older {older} {name}: uncut\n{stock}")),
                     Ok(false) => said += 1,
                     Err(why) => wrong.push(format!("{b:?} {t2:?} {t3:?} {ops:?} older {older} {name}: {why}\n{stock}")),
                 }
             }
         }
     }
-    println!("ORACLE {b:?}: right {right}, not known {said}, refused {refused}, wrong {}", wrong.len());
+    println!("ORACLE {b:?}: cut {cut}, right {right}, not known {said}, refused {refused}, wrong {}", wrong.len());
     assert!(wrong.is_empty(), "{} wrong\n{}", wrong.len(), wrong.join("\n"));
     (right, said)
 }

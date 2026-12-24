@@ -58,6 +58,9 @@ pub(super) fn render(world: &World, name: &str, out: &mut String) -> bool {
         None
     } else if let Some(copy) = old_copy(world, &order, &cuts, at, here, passed_by) {
         Some(Err(format!("the simulation reads the copy in '{copy}', and that is not the block of '{origin}' now")))
+    } else if block.as_ref().is_none_or(|b| b.model || passed_by) && cuts.iter().any(|r| tips(world, &order[*r], name)) {
+        // The cuts in a mesh are not all read along a new tool axis.
+        Some(Err("the block is from a model, and the simulation does not read its cuts exactly after this turn".into()))
     } else {
         Some(incoming(world, name, block.as_ref().filter(|_| !passed_by)))
     };
@@ -111,6 +114,12 @@ fn old_copy(world: &World, order: &[String], cuts: &[usize], at: usize, here: us
         last = to;
     }
     read.into_iter().map(|r| &order[r]).find(|m| passed_by || !same_block(world, &order[at], m)).cloned()
+}
+
+/// Does the tool axis of setup `from` leave the upright in setup `to`?
+fn tips(world: &World, from: &str, to: &str) -> bool {
+    let up = |t: Location| quat_rotate_point(t.rot, Point3::new(0.0, 0.0, 1.0)).z.abs();
+    setup_relative::transform_between(world, from, to).map_or(true, |t| up(t) < 1.0 - 1e-9)
 }
 
 /// What the program simulation leaves for `name`: never past the `block` that it is
