@@ -22,8 +22,27 @@ macro_rules! fields {
 }
 
 /// The kinds whose table has one row for each field.
-fn field_kinds() -> [(OpType, &'static [&'static str]); 3] {
+fn field_kinds() -> [(OpType, &'static [&'static str]); 4] {
     [
+        (
+            OpType::Face,
+            fields!(Face {
+                floor_stock,
+                stepover,
+                clearance_z,
+                cut_z,
+                top_z,
+                stepdown,
+                feed,
+                plunge_feed,
+                climb,
+                blend_turns,
+                blend_radius,
+                holes,
+                tilt,
+                picks,
+            }),
+        ),
         (
             OpType::Contour,
             fields!(Contour {
@@ -142,6 +161,7 @@ fn v2_module_kind(stem: &str) -> Option<OpType> {
         "contour" => Some(OpType::Contour),
         "pocket" => Some(OpType::Pocket),
         "adaptive" | "adaptive2d" => Some(OpType::Adaptive2D),
+        "face" => Some(OpType::Face),
         _ => None,
     }
 }
