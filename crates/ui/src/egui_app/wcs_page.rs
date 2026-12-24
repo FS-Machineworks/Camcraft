@@ -255,9 +255,17 @@ fn anchor_section(ui: &mut Ui, state: &mut State) {
     }
 }
 
+fn missing_anchor_text(state: &State) -> String {
+    let active = setup::active(&state.world);
+    match crate::stock_corner_cache::read(state, active.as_deref()) {
+        camcraft_app::stock_corner::Read::Unknown(why) => why,
+        _ => "Import a model or set stock to anchor the origin on a point.".to_owned(),
+    }
+}
+
 fn box_anchor(ui: &mut Ui, state: &mut State) {
     let Some((_, what)) = interact::anchor_reference(state) else {
-        ui.label("Import a model or set stock to anchor the origin on a point.");
+        ui.label(missing_anchor_text(state));
         return;
     };
     let chosen = SOURCES[state.wcs_ui.anchor_source.min(1)];
@@ -397,4 +405,54 @@ pub(super) fn turn_wcs(state: &mut State, axis: usize, sign: f64) {
     state.wcs_ui.pitch_deg = p.to_degrees();
     state.wcs_ui.yaw_deg = y.to_degrees();
     apply_wcs_drafts(state);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use camcraft_app::commands::{ActivateSetup, CreateSetup, SetSetupStockSource, SetStock};
+    use camcraft_app::geometry::Point3;
+    use camcraft_app::schema::Location;
+    use camcraft_app::setup_stock::StockSource;
+    use camcraft_app::stock::StockShape;
+
+    /// #8578: when Setup2 takes stock over and no earlier stock is known,
+    /// the Work zero page shows `Read::Unknown`'s reason rather than asking
+    /// the user to import a model or set stock.
+    #[test]
+    fn missing_anchor_shows_unknown_carried_stock_reason() {
+        let mut state = State::new();
+        let stock = StockShape::Box { dx: 100.0, dy: 60.0, dz: 20.0 };
+        state.history.execute(&state.world, SetStock::new(&state.world, stock, Location { pos: Point3::new(50.0, 30.0, 0.0), ..Location::default() }).expect("stock"));
+        state.history.execute(&state.world, CreateSetup::new(&state.world, Some("S1"), None).expect("S1"));
+        state.history.execute(&state.world, CreateSetup::new(&state.world, Some("S2"), Some("S1")).expect("S2"));
+        state.history.execute(&state.world, SetSetupStockSource::new(&state.world, "S2", StockSource::FromPrevious).expect("carry"));
+        state.history.execute(&state.world, ActivateSetup::new(&state.world, Some("S2")).expect("activate"));
+        // Add an ungenerated operation in S1 so carried stock is Unknown.
+        let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("tool");
+        state.history.execute(&state.world, camcraft_app::commands::AddTool::new(&state.world, "EM-0800-4FL", tool).expect("add tool"));
+        state.history.execute(&state.world, camcraft_app::commands::ActivateSetup::new(&state.world, Some("S1")).expect("S1 active"));
+        let face = camcraft_app::operation::OpParams::Face {
+            floor_stock: 0.0,
+            holes: Default::default(),
+            tilt: None,
+            stepover: 8.0,
+            clearance_z: camcraft_app::operation::Height::fixed(25.0),
+            cut_z: camcraft_app::operation::Height::fixed(18.0),
+            top_z: None,
+            stepdown: None,
+            feed: 800.0,
+            plunge_feed: 200.0,
+            climb: true,
+            blend_turns: false,
+            blend_radius: None,
+            picks: Default::default(),
+        };
+        state.history.execute(&state.world, camcraft_app::commands::CreateOperation::new(&state.world, "Face1", "EM-0800-4FL", camcraft_app::operation::SrcRef::Stock, face).expect("face"));
+        state.history.execute(&state.world, ActivateSetup::new(&state.world, Some("S2")).expect("S2 active"));
+
+        let got = missing_anchor_text(&state);
+        assert!(!got.starts_with("Import a model or set stock"), "must show Read::Unknown reason, got: {got}");
+        assert!(!got.is_empty(), "expected non-empty unknown reason");
+    }
 }
