@@ -259,3 +259,40 @@ fn a_short_chamfer_between_two_blends_is_cut_no_nearer_the_wall_than_the_sharp_l
         assert!(blended >= sharp - 1e-9, "climb {climb}: the blended lap comes to {blended} of the wall, the sharp one to {sharp}");
     }
 }
+
+#[test]
+fn an_overlap_that_ends_on_a_round_of_the_lap_plans_with_blends_no_nearer_the_wall() {
+    use crate::approach::Approach;
+    use crate::links::Links;
+    // An L pocket: the lap rides a 3 mm round about the inside corner of the
+    // wall (2, 2), and its seam is near that round. The opening flattens the
+    // round with other chords than the sharp lap (up to 0.004 mm apart), so
+    // the end of an overlap on it is on the blended loop within `ARC_TOL`;
+    // it never needs a blend there (the nearest blend is over 10 mm away).
+    let walls = polygon(&[(-20.0, -20.0), (20.0, -20.0), (20.0, 2.0), (2.0, 2.0), (2.0, 20.0), (-20.0, 20.0)]);
+    let passes = [region_roughing(&walls, 0.2, -5.0, ALL)];
+    let wall = [walls.loops()[0].points().to_vec()];
+    let mut cleared = pass_lines(&passes);
+    cleared.extend(walls.offset(-R_TOOL).expect("lap").loops().iter().map(|l| l.points().iter().chain(l.points().first()).copied().collect::<Vec<_>>()));
+    for climb in [true, false] {
+        for overlap in [0.0, 0.1, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0] {
+            let near = |rho: Option<f64>| {
+                let links = Links { approach: Approach { overlap, ..Approach::DEFAULT }, ..Links::PLANAR };
+                let cp = ContourParams { blend_turns: rho.is_some(), blend_radius: rho, climb, lead: Lead::Arc { radius: 1.5 }, links, ..params() };
+                let path = contour_v2(&cp, inside(&walls, &passes)).unwrap_or_else(|e| panic!("climb {climb}, overlap {overlap}, blend {rho:?}: {e}"));
+                let pts = dense(&path, -5.0);
+                if rho.is_some() {
+                    for q in &pts {
+                        assert!(uncovered(*q, R_TOOL, &cleared).is_none(), "climb {climb}, overlap {overlap}, blend {rho:?}: the disc at {q:?} leaves cleared material");
+                    }
+                }
+                pts.iter().map(|q| to_polys(*q, &wall, true)).fold(f64::INFINITY, f64::min)
+            };
+            let sharp = near(None);
+            for rho in [0.5, 3.0] {
+                let blended = near(Some(rho));
+                assert!(blended >= sharp - 1e-9, "climb {climb}, overlap {overlap}, blend {rho}: the blended lap comes to {blended} of the wall, the sharp one to {sharp}");
+            }
+        }
+    }
+}

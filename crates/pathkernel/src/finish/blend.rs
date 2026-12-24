@@ -41,7 +41,8 @@ pub const BLEND_CUTS_WALL: &str = "a turning-point blend leaves the cutter-centr
 /// Refusal reason: a blend radius that is not valid.
 pub const BAD_BLEND_INPUT: &str = "the blend needs a finite radius of at least the tolerance and at most the tool radius, and a positive tolerance";
 
-/// How far (mm) the start or the end of a lap may stand from the blended loop.
+/// How far (mm) the start of a lap may stand from the blended loop (the end
+/// of an overlap may stand `ARC_TOL` off it, on a round of the area).
 const SNAP: f64 = 1e-4;
 /// How near (mm) to the sharp lap a point of a blend is on it: the lattice
 /// of the geometry, ten times.
@@ -214,7 +215,12 @@ fn walk_on(open: &[Loop], used: &mut [bool], l: &FinishLap) -> Result<Vec<Point2
     // last point within the kernel tolerance of the start is that return.
     // The blended lap runs on along its loop to the same end, which must lie
     // on the loop, the first time the walk meets it (the finish refuses an
-    // overlap as long as the loop): a blend never moves it.
+    // overlap as long as the loop): a blend never moves it. On a round of
+    // the area (an outside corner of the part) the loop and the sharp lap
+    // are two flattenings of one arc, each within `ARC_TOL` of it, so the
+    // end may stand that far off the loop and still be on it there: the lap
+    // still ends at `e` itself, and the checks of the area and of the
+    // cleared material read it after.
     let back = (1..sharp.len()).rev().find(|&j| (sharp[j].x - s.x).hypot(sharp[j].y - s.y) <= KERNEL_TOL).unwrap_or(sharp.len() - 1);
     let over: f64 = sharp[back..].windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
     let end = if over <= KERNEL_TOL {
@@ -223,7 +229,7 @@ fn walk_on(open: &[Loop], used: &mut [bool], l: &FinishLap) -> Result<Vec<Point2
         let mut at = s;
         (1..=n + 1).any(|j| {
             let next = if j > n { s } else { lp[(i + j) % n] };
-            let hit = seg_dist(e, at, next) <= SNAP;
+            let hit = seg_dist(e, at, next) <= ARC_TOL;
             pts.push(if hit { e } else { next });
             at = next;
             hit
