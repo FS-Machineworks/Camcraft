@@ -258,8 +258,12 @@ fn esc_with_a_holder_window_open_does_not_drop_the_edits_behind_it() {
         assert_eq!(draft(&h), 0.7, "{title}: the edit is on the page");
         open(&mut h.state_mut().state);
         h.run_steps(3);
-        // A window that takes the pane to another page is no window over this one.
-        if draft(&h) != 0.7 || h.state().state.pane_target() != UiTarget::Operation(OP.into()) {
+        // A window that took the pane to another page, or that closed itself
+        // for the tool that this document lacks, is no window over this one.
+        if draft(&h) != 0.7
+            || h.state().state.pane_target() != UiTarget::Operation(OP.into())
+            || crate::egui_app::panes::window_on_top(&h.state().state).is_none()
+        {
             continue;
         }
         esc(&mut h);

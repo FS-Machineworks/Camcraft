@@ -264,7 +264,9 @@ fn a_typed_program_z_is_the_posted_z_with_a_moved_work_zero_and_a_turned_setup()
         };
         let mut params = contour();
         if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, .. } = &mut params {
-            (*clearance_z, *retract_z, *top_z, *bottom_z) = (stored(25.0), stored(20.0), stored(0.0), stored(-5.0));
+            // The planes of the block, 47 / 32 / 22 / 17 in the part, typed as
+            // the program Z that the line under the field shows.
+            (*clearance_z, *retract_z, *top_z, *bottom_z) = (stored(47.0 - zero), stored(32.0 - zero), stored(22.0 - zero), stored(17.0 - zero));
         }
         run(&mut state, CommandKind::EditOperationParams { name: "C1".into(), params });
         let generate = match camcraft_app::commands::GenerateOperation::new(&state.world, "C1") {
@@ -287,8 +289,8 @@ fn a_typed_program_z_is_the_posted_z_with_a_moved_work_zero_and_a_turned_setup()
         let zs = posted_z(&posted.program);
         let low = zs.iter().copied().fold(f64::INFINITY, f64::min);
         if claimed {
-            assert!((low + 5.0).abs() < 1e-9, "{case}: the program cuts to the typed Z: {zs:?}");
-            assert!(zs.iter().any(|z| (z - 25.0).abs() < 1e-9), "{case}: and travels at the typed Clearance: {zs:?}");
+            assert!((low - (17.0 - zero)).abs() < 1e-9, "{case}: the program cuts to the typed Z: {zs:?}");
+            assert!(zs.iter().any(|z| (z - (47.0 - zero)).abs() < 1e-9), "{case}: and travels at the typed Clearance: {zs:?}");
         } else {
             assert_eq!(shift, 0.0, "{case}: no program Z is claimed, so the field types world Z");
         }

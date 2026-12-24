@@ -144,8 +144,10 @@ fn a_refused_page_edit_leaves_the_hold_of_a_turn_in_place() {
     h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 180.0]).unwrap());
     requires_new_picks(&world);
     let found = operation::detect_holes(&world, "Cut", &op.params, Some("Setup1"), &op.src).unwrap();
-    let refused = PageEdit { params: Some(found.params.clone()), spindle_rpm: Some(Some(1.0e12)), ..Default::default() };
-    assert!(EditOperationPage::new(&world, "Cut", &refused).is_err(), "a speed that no machine has is refused");
+    // The numbers land, then the tool is refused: the check ran the new places
+    // on the live operation before it failed.
+    let refused = PageEdit { params: Some(found.params.clone()), tool: Some("NoSuchTool".into()), ..Default::default() };
+    assert!(EditOperationPage::new(&world, "Cut", &refused).is_err(), "a tool that the document lacks is refused");
     requires_new_picks(&world);
     let checked = PageEdit { params: Some(found.params), ..Default::default() };
     drop(EditOperationPage::new(&world, "Cut", &checked).unwrap());
