@@ -13,7 +13,7 @@
 //! first_traverse_entry, post_hold).
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, SetSetupPost, SetStock, TagFixture,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, SetStock, TagFixture,
 };
 use camcraft_app::geometry::{cube, IDENTITY_Q, Point3};
 use camcraft_app::operation::{Height, OpParams, SrcRef, Tilt};
@@ -46,9 +46,17 @@ fn face(clear: f64, cut: f64) -> OpParams {
     }
 }
 
-/// A world with stock, tool and a setup that mounts an exact file copy of
-/// the shipped post that starts at the top of the axis. The copy lives in
-/// the cargo test temp dir under `tag`, so two tests never share one file.
+/// A world with stock, tool and a document post that is an exact file copy
+/// of the shipped post that starts at the top of the axis; the setup follows
+/// the document's post. The copy lives in the cargo test temp dir under
+/// `tag`, so two tests never share one file.
+///
+/// #8490 note on the mount: the front-door command (`SetSetupPost`,
+/// `SelectPost`) validates a file script by running it with no machine, and
+/// the shipped Klartext post refuses that run - its `onOpen` wants a
+/// controller profile. The state the issue describes (the setup posts with
+/// a file copy) is the state `posting::post_set` leaves: the setter the pick
+/// command itself applies, minus the front-door run.
 fn world_with_post_copy(tag: &str) -> (World, History, PathBuf) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
@@ -63,8 +71,7 @@ fn world_with_post_copy(tag: &str) -> (World, History, PathBuf) {
     std::fs::create_dir_all(&dir).expect("temp dir");
     let copy = dir.join("klartext-copy.cps");
     std::fs::write(&copy, &text).expect("write the copy");
-    let mounted = PostRef::File(copy.to_string_lossy().into_owned());
-    h.execute(&world, SetSetupPost::new(&world, "Setup1", Some(mounted)).expect("mount the copy"));
+    camcraft_app::posting::post_set(&world, &PostRef::File(copy.to_string_lossy().into_owned()));
     (world, h, copy)
 }
 
