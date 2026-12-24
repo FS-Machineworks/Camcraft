@@ -210,9 +210,20 @@ fn the_four_jobs_on_both_planners_read_by_the_independent_measure() {
         let r1 = measure::measure(&old.moves, &job);
         eprintln!("BASELINE v1 | {name} | {}", r1.line(&job));
         assert!(r1.left_area.iter().all(|a| *a < 0.01) && r1.min_tip >= job.floor - 1e-6 && r1.rapid_in_stock == 0, "{name}: v1 {}", r1.line(&job));
+        let (w1, w2) = (cached_warnings(&fix, false), cached_warnings(&fix, true));
+        eprintln!("WARNINGS {name} | v1 {w1:?} | v2 {w2:?}");
         let new = path_of(under(&fix, true), &format!("{name}: v2"));
         let r2 = measure::measure(&new.moves, &job);
         eprintln!("V2 | {name} | {}", r2.line(&job));
         assert!(r2.ok(&job), "{name}: v2 {}", r2.line(&job));
     }
+}
+
+/// The warnings of the cached path of the job under one planner.
+fn cached_warnings(f: &Fix, v2: bool) -> Vec<String> {
+    let (world, mut h) = world_of(f);
+    set_planner_choice(&world, v2);
+    h.execute(&world, GenerateOperation::new(&world, OP).expect("generates"));
+    let e = model::find_by_name(&world, OP).expect("op");
+    model::toolpath_of(&world, &e).expect("path").warnings.iter().map(|w| format!("{w:?}")).collect()
 }
