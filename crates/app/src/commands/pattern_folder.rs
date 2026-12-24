@@ -163,7 +163,7 @@ impl Command for CreatePatternFolder {
     }
 }
 
-/// One folder's definition before and after, with the rows it pins.
+/// One folder's definition before and after, with the rows it writes.
 pub struct PatternChange {
     name: String,
     before: PatternDef,
@@ -228,7 +228,9 @@ impl EditPatternFolder {
         if let Some(s) = edit.suppressed {
             after.suppressed = s;
         }
-        PatternChange::new(key, before, after, Vec::new()).map(Self)
+        let mut notes = Vec::new();
+        super::turn_places::ask(world, key, &after, &mut notes); // #8412
+        PatternChange::new(key, before, after, notes).map(Self)
     }
 }
 
@@ -250,8 +252,9 @@ impl SetPatternMembers {
             )));
         }
         let rows = gather(world, &rows_of(world, effective.as_deref()), Some((key, members)));
-        let (moved, _) = pin(world, rows, None)?;
+        let (mut moved, _) = pin(world, rows, None)?;
         let after = PatternDef { members: members.to_vec(), ..before.clone() };
+        super::turn_places::ask(world, key, &after, &mut moved); // #8412
         PatternChange::new(key, before, after, moved).map(Self)
     }
 }

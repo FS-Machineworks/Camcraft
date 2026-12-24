@@ -401,10 +401,10 @@ pub struct OperationDto {
     /// Position within the setup; absent preserves legacy name order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<u32>,
-    /// Un-carriable parameters dropped on a version migration (#1517);
-    /// non-empty blocks posting until reviewed and cleared.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub needs_review: Vec<String>,
+    /// Un-carriable parameters dropped on a migration (#1517): non-empty blocks posting until reviewed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub needs_review: Vec<String>,
+    /// #8412: the stored places follow the part of a turned setup. Absent in a file of an older version.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub places_follow: bool,
     pub tool: String,
     pub src: SrcDto,
     pub params: ParamsDto,

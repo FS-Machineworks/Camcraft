@@ -130,6 +130,7 @@ pub fn collect(world: &World) -> ProjectFile {
             let operation = model::operation_of(world, &entity).map(|op| OperationDto {
                 label: op_meta.label,
                 order: op_meta.order,
+                places_follow: crate::commands::turn_places::follows(world, &op, &op_meta.needs_review),
                 needs_review: op_meta.needs_review,
                 tool: op.tool,
                 src: match &op.src {

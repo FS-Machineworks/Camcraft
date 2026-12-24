@@ -79,6 +79,9 @@ fn migration_problem(world: &World, key: &str, entity: &Entity) -> Option<String
         return None;
     }
     let label = meta.label.unwrap_or_else(|| key.to_owned());
+    if crate::commands::turn_places::held(&meta.needs_review) {
+        return Some(format!("{label}: {}", crate::commands::turn_places::REPICK));
+    }
     Some(format!(
         "{label}: needs review before posting ({}) - inspect the operation and mark it reviewed",
         meta.needs_review.join("; ")
