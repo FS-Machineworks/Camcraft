@@ -281,6 +281,10 @@ fn an_overlap_that_ends_on_a_round_of_the_lap_plans_with_blends_no_nearer_the_wa
                 let cp = ContourParams { blend_turns: rho.is_some(), blend_radius: rho, climb, lead: Lead::Arc { radius: 1.5 }, links, ..params() };
                 let path = contour_v2(&cp, inside(&walls, &passes)).unwrap_or_else(|e| panic!("climb {climb}, overlap {overlap}, blend {rho:?}: {e}"));
                 let pts = dense(&path, -5.0);
+                // The corner rest of the blends reaches the user (the five
+                // convex corners of the L are its turns).
+                let said = path.notes.iter().any(|n| n.starts_with("turn blends: 5 of 5 walked corner(s) rounded - up to "));
+                assert_eq!(said, rho.is_some(), "climb {climb}, overlap {overlap}, blend {rho:?}: {:?}", path.notes);
                 if rho.is_some() {
                     for q in &pts {
                         assert!(uncovered(*q, R_TOOL, &cleared).is_none(), "climb {climb}, overlap {overlap}, blend {rho:?}: the disc at {q:?} leaves cleared material");

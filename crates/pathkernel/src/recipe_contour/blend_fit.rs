@@ -190,6 +190,24 @@ mod tests {
     }
 
     #[test]
+    fn a_blended_lap_whose_one_fit_and_pieces_both_come_nearer_the_wall_is_refused_by_name() {
+        // The sharp lap runs 1 mm off a wall; the blended run bows 0.003 mm
+        // toward it between its joints, so the one fit and the fit piece by
+        // piece both come nearer than the sharp fit.
+        let wall = [(Point2::new(-5.0, 1.0), Point2::new(15.0, 1.0))];
+        let sharp: Vec<(Point2, f64)> = (0..=10).map(|k| (Point2::new(f64::from(k), 0.0), 0.0)).collect();
+        let mut run = sharp.clone();
+        run[5].0.y = 0.003;
+        let floor = nearest(&fit_run(&mut Carry::default(), &sharp, "the lap", 0, fit_lap).expect("sharp fit"), &wall);
+        let piecewise = fit_pieces(&mut Carry::default(), &run, &[4, 6], 0).expect("pieces");
+        assert!(nearest(&piecewise, &wall) < floor, "the pieces come nearer");
+        let e = blended_fit(&mut Carry::default(), &run, &sharp, &[4, 6], &wall, 0).expect_err("nearer than the sharp lap");
+        assert_eq!(e.reason(), BLEND_CUTS_WALL);
+        // The sharp run itself, with the same joints, fits.
+        blended_fit(&mut Carry::default(), &sharp, &sharp, &[4, 6], &wall, 0).expect("the sharp run");
+    }
+
+    #[test]
     fn the_nearest_of_an_arc_to_the_walls_is_exact() {
         let o = Point2::new(0.0, 0.0);
         // Inside a square, outside one, across one, and a box whose corner is nearest.
