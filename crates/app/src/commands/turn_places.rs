@@ -13,6 +13,8 @@ use crate::setup_align::{alignment, compose, inverse};
 use crate::sketch_model::source_profiles;
 use crate::{model, setup, sketch};
 
+mod bodies;
+pub(crate) use bodies::BodyMoves;
 mod holes;
 pub use holes::{CHECK, REPICK};
 mod pattern;
@@ -179,7 +181,8 @@ impl Changes {
         }
         let delta = compose(new, inverse(old));
         let stock_moves = |n: &str| ride(n).is_some();
-        let fixture = model::find_by_name(world, name).is_some_and(|e| model::is_fixture(world, &e));
+        // A fixture that no operation cuts turns under no pattern folder.
+        let fixture = model::find_by_name(world, name).is_some_and(|e| model::is_fixture(world, &e)) && !is_cut(world, name);
         let folders = if fixture { Vec::new() } else { pattern::folders(world, None, delta) };
         Self::collect(world, folders, |op| {
             // A profile goes where its stock goes. A square stock that is
@@ -233,6 +236,14 @@ impl Changes {
             }
         }
     }
+}
+
+fn is_cut(world: &World, body: &str) -> bool {
+    setup::operation_order(world).iter().filter_map(|(_, e)| model::operation_of(world, e)).any(|op| match &op.src {
+        SrcRef::Entity(n) => n == body,
+        SrcRef::Selection(items) => items.iter().any(|i| i.entity == body),
+        SrcRef::Stock => false,
+    })
 }
 
 /// Whether the operation holds a coordinate that a turn of the setup can
