@@ -135,3 +135,91 @@ pub(in crate::operation::generate) fn plan_job(
     path.notes.push(format!("{V2_EXPERIMENTAL} the path kernel planned this Face; it can be shown and simulated, and it cannot be posted"));
     Ok((footprint, path))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geo2d::{Loop, Point2};
+    use crate::operation::OpType;
+
+    fn tool() -> Tool {
+        crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog")
+    }
+
+    fn job(tool: &Tool) -> Job<'_> {
+        Job {
+            d: 6.0,
+            hl: ResolvedHeights { clearance: 30.0, top: None, bottom: Some(20.0), face_top: None, retract: None },
+            stock_top: Some(22.0),
+            tool,
+            framed: false,
+            yawed: false,
+            sketch: false,
+            boundary: false,
+            avoid: false,
+            from_stock: true,
+            stock: StockFacts { analytic: true, fidelity_known: true, carried: false, aabb_xy: None },
+            ahead: false,
+        }
+    }
+
+    fn face() -> OpParams {
+        crate::operation::seed_params(OpType::Face.ordinal())
+    }
+
+    fn why(params: &OpParams, j: &Job<'_>) -> String {
+        let e = check(params, j).expect_err("V2 refuses").to_string();
+        assert!(e.contains(V2_FACE) && e.contains("turn DEBUGGING V2 PATHS off for the old planner"), "{e}");
+        e
+    }
+
+    #[test]
+    fn each_job_value_that_v2_does_not_plan_is_refused_by_name() {
+        let t = tool();
+        assert!(check(&face(), &job(&t)).is_ok());
+        let cases: [(&str, fn(&mut Job<'_>), &str); 10] = [
+            ("tilt", |j| j.framed = true, "tilted 3+2"),
+            ("yaw", |j| j.yawed = true, "rotated WCS"),
+            ("dxf", |j| j.sketch = true, "DXF sketch"),
+            ("model", |j| j.from_stock = false, "Stock as the source"),
+            ("boundary", |j| j.boundary = true, "Boundary settings"),
+            ("avoid", |j| j.avoid = true, "Do not touch"),
+            ("carried", |j| j.stock.carried = true, "earlier setup carried"),
+            ("model stock", |j| j.stock.analytic = false, "made from a model"),
+            ("ahead", |j| j.ahead = true, "earlier operation cuts this stock"),
+            ("no top", |j| j.stock_top = None, "remaining stock top"),
+        ];
+        for (name, edit, words) in cases {
+            let mut j = job(&t);
+            edit(&mut j);
+            assert!(why(&face(), &j).contains(words), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_ball_nose_and_a_pick_are_refused_by_name() {
+        let ball = Tool { kind: ToolKind::BallNose, ..tool() };
+        assert!(why(&face(), &job(&ball)).contains("known flat cutting width"));
+        let t = tool();
+        let mut p = face();
+        if let OpParams::Face { picks, .. } = &mut p {
+            picks.path.start.push(crate::path_picks::PathPick::xy(Point2::new(1.0, 2.0)));
+        }
+        assert!(why(&p, &job(&t)).contains("start point or an exit point"));
+    }
+
+    #[test]
+    fn only_a_plain_rectangle_is_a_box() {
+        let t = tool();
+        let ring = |pts: &[(f64, f64)]| Region::new(vec![Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("loop")]).expect("region");
+        let rect = ring(&[(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)]);
+        assert_eq!(box_of(&rect, &job(&t)).expect("a box"), [-20.0, -20.0, 20.0, 20.0]);
+        let round: Vec<(f64, f64)> = (0..32).map(|i| (20.0 * (f64::from(i) * std::f64::consts::TAU / 32.0).cos(), 20.0 * (f64::from(i) * std::f64::consts::TAU / 32.0).sin())).collect();
+        assert!(box_of(&ring(&round), &job(&t)).expect_err("round").to_string().contains("rectangular box stock"));
+        let l_shape = ring(&[(-20.0, -20.0), (20.0, -20.0), (20.0, 0.0), (0.0, 0.0), (0.0, 20.0), (-20.0, 20.0)]);
+        assert!(box_of(&l_shape, &job(&t)).is_err());
+        let mut off = job(&t);
+        off.stock.aabb_xy = Some([-20.0, -20.0, 21.0, 20.0]);
+        assert!(box_of(&rect, &off).expect_err("a footprint that is not the box").to_string().contains("plain box"));
+    }
+}

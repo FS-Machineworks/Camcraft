@@ -59,3 +59,22 @@ fn the_step_is_held_to_the_flat_and_a_lead_edge_to_its_height() {
     assert!(refusal(&params(), &deep).contains("lead edge"));
     assert!(refusal(&params(), &FaceV2Job { stock: [0.0, 5.0, 80.0, 5.0], ..job() }).contains("no width"));
 }
+
+#[test]
+fn the_box_stock_has_material_inside_its_rectangle_and_nowhere_else() {
+    use camcraft_pathkernel::load::StockRead;
+    let b = stock::BoxStock::new(V2_FACE, [0.0, 0.0, 80.0, 50.0]).expect("box");
+    for (x, y, want) in [(40.0, 25.0, true), (0.0, 0.0, true), (80.0, 50.0, true), (-0.01, 25.0, false), (80.01, 25.0, false), (40.0, -0.01, false), (40.0, 50.01, false)] {
+        assert_eq!(b.material_at(Point2::new(x, y)), Some(want), "({x}, {y})");
+    }
+    assert_eq!(b.boundary().len(), 1, "the outline of the stock is read, so that no sliver is lost");
+}
+
+#[test]
+fn the_proof_of_cover_names_the_place_that_the_flat_leaves() {
+    let rows = [(0.0, -5.0, 85.0), (4.0, 85.0, -5.0), (8.0, -5.0, 85.0)];
+    assert_eq!(stock::uncovered(&rows, [0.0, 0.0, 80.0, 8.0], 4.0), None);
+    assert!(stock::uncovered(&rows[..2], [0.0, 0.0, 80.0, 12.0], 4.0).is_some_and(|w| w.contains("Y8.000 to Y12.000")));
+    assert!(stock::uncovered(&rows, [0.0, 0.0, 80.0, 8.0], 3.0).is_some_and(|w| w.contains("uncut")), "a thinner flat leaves a band");
+    assert!(stock::uncovered(&[(4.0, -5.0, 70.0)], [0.0, 0.0, 80.0, 8.0], 4.0).is_some_and(|w| w.contains("stops short")));
+}

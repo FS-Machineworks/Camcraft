@@ -36,6 +36,8 @@ pub(super) struct Layout {
     pub g: f64,
     pub n: usize,
     pub pitch: f64,
+    /// The stepover that the operation asks for: no row may take more.
+    pub step: f64,
 }
 
 impl Layout {
@@ -79,7 +81,7 @@ pub(super) fn layout(lead: &str, stock: [f64; 4], d: f64, flat: f64, step: f64) 
     if !(rows.is_finite() && rows <= 100_000.0) {
         return Err(refused(lead, "needs more rows than it plans (100000): use a larger stepover"));
     }
-    Ok(Layout { stock, r, f, g: AIR_MARGIN.min(r), n: rows as usize, pitch: (w + delta) / rows })
+    Ok(Layout { stock, r, f, g: AIR_MARGIN.min(r), n: rows as usize, pitch: (w + delta) / rows, step })
 }
 
 fn rect_loop(lead: &str, [x0, y0, x1, y1]: [f64; 4]) -> Result<Loop, GenError> {
@@ -144,6 +146,9 @@ fn check_rows(lead: &str, l: &Layout, guide: &GuideSet, curves: &[Curve]) -> Res
     let ys: Vec<f64> = curves.iter().filter_map(|c| c.pts().first()).map(|p| p.at().y).collect();
     let even = ys.windows(2).all(|w| (w[1] - w[0] - l.pitch).abs() < 1e-6 && w[1] - w[0] <= 2.0 * l.f + 1e-9);
     let ends = ys.first().is_some_and(|y| (y - v_lo).abs() < 1e-6) && ys.last().is_some_and(|y| (y - v_hi).abs() < 1e-6);
+    if l.pitch > l.step + 1e-9 || l.pitch > 2.0 * l.f + 1e-9 {
+        return Err(refused(lead, "found rows that are farther apart than the stepover or the flat"));
+    }
     if ys.len() != l.n || !even || !ends {
         return Err(refused(lead, "found rows that are not evenly spread over the stock"));
     }

@@ -49,7 +49,7 @@ pub struct Job {
     pub flat_r: f64,
     pub cut_r: f64,
     pub step: Option<f64>,
-    /// The stepover: no row takes a fresh strip above it (plus 5 %).
+    /// The stepover: no row takes a fresh strip above it (plus 0.1 %).
     pub stepover: Option<f64>,
     pub jaws: Vec<[f64; 6]>,
     pub flute: f64,
@@ -349,7 +349,7 @@ impl Report {
             && self.jaw_cutter == 0
             && self.jaw_holder == 0
             && j.step.is_none_or(|s| self.max_bite <= s * 1.02 + 1e-6)
-            && j.stepover.is_none_or(|s| self.strips.iter().all(|w| *w <= s * 1.05 + 1e-6))
+            && j.stepover.is_none_or(|s| self.strips.iter().all(|w| *w <= s * 1.001 + 1e-6))
     }
     /// One line of numbers, for the log of a run.
     pub fn line(&self, j: &Job) -> String {

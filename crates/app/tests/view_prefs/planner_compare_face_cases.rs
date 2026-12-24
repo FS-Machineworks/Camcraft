@@ -1,0 +1,183 @@
+//! #4885: the matrix of the V2 Face, the refusals by name, the staleness of a
+//! path of the other planner, the post hold and the jaws. Every V2 path is
+//! read by the independent measure (`planner_compare_face::measure`).
+//! Provenance: our own tests, specced from the matrix of the plan.
+
+use super::planner_compare::{OP, Planned, cached};
+use super::planner_compare_face::{Cutter, Fix, measure, path_of, under, world_of};
+use camcraft_app::commands::{GenerateOperation, ImportModel, SetUnits, TagFixture};
+use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::operation::planner_choice::{DEBUG_V2_PATHS, V2_EXPERIMENTAL, set_planner_choice};
+use camcraft_app::operation::{self, FACE_AIR_NOTE, OpStatus};
+use camcraft_app::units::Unit;
+use camcraft_app::{model, posting, project};
+
+const EM6: Cutter = Cutter::Mill("EM-0600-4FL");
+const EM8: Cutter = Cutter::Mill("EM-0800-4FL");
+
+fn refusal(f: &Fix) -> String {
+    match under(f, true) {
+        Planned::Refused(why) => why,
+        Planned::Path(_) => panic!("V2 planned a job that it must refuse: {f:?}"),
+    }
+}
+
+/// The path of `f` on V2 is clean by the measure; the V1 path of the same job exists too.
+fn clean(label: &str, f: &Fix) -> measure::Report {
+    let path = path_of(under(f, true), label);
+    assert!(path.notes.iter().any(|n| n.starts_with(V2_EXPERIMENTAL)), "{label}: marked experimental: {:?}", path.notes);
+    let (job, r) = (f.measure_job(), measure::measure(&path.moves, &f.measure_job()));
+    eprintln!("MATRIX {label} | {}", r.line(&job));
+    assert!(r.ok(&job), "{label}: the measure is red: {}", r.line(&job));
+    r
+}
+
+#[test]
+fn the_matrix_of_valid_jobs_is_clean_by_the_measure() {
+    let window = Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 22.0, EM6) };
+    let r = clean("fresh Face, 6 mm, 40 x 40, model Z20, stock Z22", &window);
+    assert_eq!(r.levels, vec![21.5, 21.0, 20.5, 20.0]);
+    let r = clean("the same with 20 mm more stock", &Fix { dz: 42.0, ..window.clone() });
+    assert_eq!((r.levels.len(), r.levels.last().copied()), (44, Some(20.0)));
+    clean("floor stock +0.3", &Fix { floor_stock: 0.3, ..window.clone() });
+    clean("conventional milling", &Fix { climb: false, ..window.clone() });
+    clean("explicit top, one stock over", &Fix { dz: 21.0, top: Some(21.0), stepdown: Some(0.5), ..window.clone() });
+    let one = Fix { cut: Some(9.0), clear: Some(20.0), step: Some(4.0), one_level: true, ..Fix::new(80.0, 50.0, 10.0, EM8) };
+    clean("long bar", &Fix { dx: 300.0, dy: 30.0, ..one.clone() });
+    clean("narrow strip, narrower than the cutter", &Fix { dy: 6.0, ..one.clone() });
+    clean("narrow strip, as wide as the cutter", &Fix { dy: 8.0, ..one.clone() });
+    let exact = clean("an exact multiple of the step", &Fix { dy: 48.0, ..one.clone() });
+    assert_eq!(exact.strips.len(), 12, "{:?}", exact.strips);
+    let r = clean("a small step", &Fix { step: Some(0.5), dy: 10.0, ..one.clone() });
+    assert!(r.strips.iter().all(|w| *w <= 0.5 * 1.05), "{:?}", r.strips);
+    let mill = Fix { cut: Some(16.0), clear: Some(30.0), top: Some(20.0), stepdown: Some(4.0), ..Fix::new(200.0, 160.0, 20.0, Cutter::FaceMill) };
+    clean("face mill, a step of the flat", &Fix { step: Some(48.4), ..mill.clone() });
+    clean("face mill, a small step", &Fix { step: Some(12.0), ..mill });
+}
+
+#[test]
+fn no_part_and_a_flush_part_keep_the_air_note_on_one_level() {
+    for (label, f) in [("no part", Fix::new(40.0, 40.0, 22.0, EM6)), ("a part flush with the stock", Fix { part_top: Some(22.0), ..Fix::new(40.0, 40.0, 22.0, EM6) })] {
+        let path = path_of(under(&f, true), label);
+        assert!(path.notes.iter().any(|n| n == FACE_AIR_NOTE), "{label}: {:?}", path.notes);
+        assert!(path.moves.iter().all(|m| m.from.z >= 22.0 - 1e-9 && m.to.z >= 22.0 - 1e-9), "{label}: nothing under the stock top");
+    }
+}
+
+#[test]
+fn an_inch_document_gets_the_same_v2_path_in_mm() {
+    let f = Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 25.175, EM6) };
+    let metric = path_of(under(&f, true), "metric");
+    let (world, mut h) = world_of(&f);
+    h.execute(&world, SetUnits::new(&world, Unit::Inches).expect("inch"));
+    set_planner_choice(&world, true);
+    h.execute(&world, GenerateOperation::new(&world, OP).expect("inch generates"));
+    let inch = cached(&world).expect("path");
+    assert_eq!(inch.moves, metric.moves, "the same physical path");
+    assert_eq!(metric.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed && m.from.z == m.to.z).map(|m| m.to.z.to_bits()).collect::<std::collections::BTreeSet<_>>().len(), 11, "5.175 mm over the part in 0.5 mm steps");
+}
+
+#[test]
+fn each_input_that_v2_does_not_plan_is_refused_by_name_and_gives_no_path() {
+    let one = Fix { cut: Some(9.0), clear: Some(20.0), step: Some(4.0), one_level: true, ..Fix::new(80.0, 50.0, 10.0, EM8) };
+    let cases = [
+        ("a whole model as the source", Fix { model_src: true, part_top: Some(8.0), ..one.clone() }, "Stock as the source"),
+        ("round bar stock", Fix { round: true, ..one.clone() }, "rectangular box stock"),
+        ("arc turns", Fix { blend: true, ..one.clone() }, "Arc turns at row ends"),
+        ("cut across air", Fix { air: true, ..one.clone() }, "Holes to Lift over"),
+        ("a step over the flat", Fix { step: Some(9.0), ..one }, "exceeds the flat cutting width"),
+    ];
+    for (label, f, words) in cases {
+        let why = refusal(&f);
+        assert!(why.contains(words) && why.contains(&format!("turn {DEBUG_V2_PATHS} off")), "{label}: {why}");
+    }
+}
+
+#[test]
+fn a_face_after_an_earlier_cut_is_refused_not_staged_from_a_fresh_box() {
+    let f = Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 22.0, EM6) };
+    let (world, mut h) = world_of(&f);
+    set_planner_choice(&world, true);
+    h.execute(&world, GenerateOperation::new(&world, OP).expect("the first Face"));
+    let p = super::planner_compare_face::params(&world, "EM-0600-4FL", &f);
+    h.execute(&world, camcraft_app::commands::CreateOperation::new(&world, "Op2", "EM-0600-4FL", operation::SrcRef::Stock, p).expect("create"));
+    let why = GenerateOperation::new(&world, "Op2").err().map(|e| e.to_string()).expect("refused");
+    assert!(why.contains("remaining stock top") && why.contains("earlier operation"), "{why}");
+}
+
+#[test]
+fn a_path_of_one_planner_reads_stale_under_the_other_and_reopens_so() {
+    let f = Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 22.0, EM6) };
+    let status = |w: &flecs_ecs::prelude::World| operation::status_of(w, &model::find_by_name(w, OP).expect("op"));
+    for start_v2 in [false, true] {
+        let (world, mut h) = world_of(&f);
+        set_planner_choice(&world, start_v2);
+        h.execute(&world, GenerateOperation::new(&world, OP).expect("generate"));
+        assert_eq!(status(&world), OpStatus::Ok, "v2 = {start_v2}");
+        let file = std::env::temp_dir().join(format!("camcraft-4885-{start_v2}-{}.camproj", std::process::id()));
+        project::save(&world, &file).expect("save");
+        for open_v2 in [false, true] {
+            let back = camcraft_app::world::new_world();
+            set_planner_choice(&back, open_v2);
+            project::load(&back, &file).expect("load");
+            let want = if open_v2 == start_v2 { OpStatus::Ok } else { OpStatus::Stale };
+            assert_eq!(status(&back), want, "saved under v2 = {start_v2}, opened under v2 = {open_v2}");
+        }
+        let _ = std::fs::remove_file(&file);
+        set_planner_choice(&world, !start_v2);
+        assert_eq!(status(&world), OpStatus::Stale, "the flip makes the path stale (v2 = {start_v2})");
+    }
+}
+
+#[test]
+fn a_v2_face_is_held_at_the_post() {
+    let f = Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 22.0, EM6) };
+    let (world, mut h) = world_of(&f);
+    set_planner_choice(&world, true);
+    h.execute(&world, GenerateOperation::new(&world, OP).expect("generate"));
+    let out = std::env::temp_dir().join(format!("camcraft-4885-post-{}.nc", std::process::id()));
+    let _ = std::fs::remove_file(&out);
+    let why = posting::post_setup(&world, &out).expect_err("a V2 path is held").to_string();
+    assert!(why.contains("experimental") && why.contains(DEBUG_V2_PATHS), "{why}");
+    assert!(!out.exists(), "no NC text is written");
+}
+
+/// A jaw model, tagged as steel, beside the +X edge of a 40 x 40 stock (X -20 to 20).
+fn with_jaw(f: &Fix, lo: [f64; 3], hi: [f64; 3]) -> Planned {
+    let (world, mut h) = world_of(f);
+    h.execute(&world, ImportModel::from_mesh("jaw", cube(Point3::new(lo[0], lo[1], lo[2]), Point3::new(hi[0], hi[1], hi[2]))));
+    h.execute(&world, TagFixture::new(&world, "jaw", None).expect("tag the jaw"));
+    set_planner_choice(&world, true);
+    match GenerateOperation::new(&world, OP) {
+        Ok(cmd) => {
+            h.execute(&world, cmd);
+            Planned::Path(Box::new(cached(&world).expect("path")))
+        }
+        Err(e) => Planned::Refused(e.to_string()),
+    }
+}
+
+#[test]
+fn a_jaw_in_reach_refuses_and_a_jaw_clear_of_the_cutter_and_the_holder_plans() {
+    let f = Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 22.0, EM6) };
+    let job = |jaw: [f64; 6]| measure::Job { jaws: vec![jaw], ..f.measure_job() };
+    // The V2 rows end 4 mm past the edge (a radius and the air margin): a jaw 1 mm from the stock is in the way.
+    let near = with_jaw(&f, [21.0, -30.0, 0.0], [30.0, 30.0, 40.0]);
+    eprintln!("JAW near: {:?}", matches!(near, Planned::Path(_)));
+    if let Planned::Path(p) = &near {
+        let r = measure::measure(&p.moves, &job([21.0, -30.0, 0.0, 30.0, 30.0, 40.0]));
+        assert!(r.jaw_cutter > 0 || r.jaw_holder > 0, "a path was planned through steel that the measure does not see: {}", r.line(&job([21.0, -30.0, 0.0, 30.0, 30.0, 40.0])));
+        panic!("V2 planned through a jaw: {}", r.line(&f.measure_job()));
+    }
+    // A jaw above the flute that the holder reaches: refused, or planned with the holder clear (read by the measure).
+    let high = with_jaw(&f, [21.0, -30.0, 45.0], [40.0, 30.0, 80.0]);
+    if let Planned::Path(p) = &high {
+        let r = measure::measure(&p.moves, &job([21.0, -30.0, 45.0, 40.0, 30.0, 80.0]));
+        assert!(r.jaw_cutter == 0 && r.jaw_holder == 0, "a path was planned through the holder strike: {}", r.line(&f.measure_job()));
+    }
+    // A low jaw that stands clear of the stock and the cutter: planned.
+    let far = with_jaw(&f, [32.0, -30.0, 0.0], [40.0, 30.0, 10.0]);
+    let Planned::Path(p) = far else { panic!("a clear jaw refuses: {far:?}") };
+    let r = measure::measure(&p.moves, &job([32.0, -30.0, 0.0, 40.0, 30.0, 10.0]));
+    assert!(r.ok(&job([32.0, -30.0, 0.0, 40.0, 30.0, 10.0])), "{}", r.line(&f.measure_job()));
+}
