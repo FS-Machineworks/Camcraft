@@ -105,4 +105,14 @@ mod tests {
         assert!(counts(&both, (true, false)) && counts(&both, (false, true)));
         assert!(!counts(&entry, (false, true)) && !counts(&level, (true, false)));
     }
+
+    /// Main's note on a 3D Finish whose include limits nothing is a note that
+    /// is not known to be harmless: it counts and says its whole text.
+    #[test]
+    fn the_note_of_a_finish_include_counts_and_keeps_its_words() {
+        let note = camcraft_app::operation::FINISH_INCLUDE_NOTE.to_owned();
+        let (look, quiet) = split(std::slice::from_ref(&note), &[], || (false, false));
+        assert_eq!(look, vec![format!("Note: {note}")]);
+        assert!(quiet.is_empty());
+    }
 }
