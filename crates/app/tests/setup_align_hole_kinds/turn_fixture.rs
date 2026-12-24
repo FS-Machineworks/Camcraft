@@ -6,7 +6,7 @@ use super::turn::{drill_holes, upright_drill};
 use super::turn_carried::on_the_part;
 use super::turn_pattern::{assert_held, notes, row};
 use super::*;
-use camcraft_app::commands::turn_places::{CHECK, DIRECTION, REPICK};
+use camcraft_app::commands::turn_places::{CHECK, DIRECTION, LOOSE, REPICK};
 use camcraft_app::commands::{
     CreatePatternFolder, InsertPlate, MarkOperationReviewed, MoveFixture, MoveModel, PlaceOnPlate, PlatePlacement, TagFixture,
     TurnFixture, UntagFixture,
@@ -313,10 +313,8 @@ fn a_fixture_that_can_be_the_part_asks_for_a_check_of_the_places_on_the_stock() 
 }
 
 fn the_moved_fixture_asks(others: i32) {
-    use camcraft_app::commands::turn_places::{LOOSE, Places};
-    let (mut p, tool) = (retype_params(&contour_params(), OpType::Slot as usize), "EM-0400-2FL");
-    let OpParams::Slot { width, .. } = &mut p else { panic!("expected Slot") };
-    *width = 6.0;
+    use camcraft_app::commands::turn_places::Places;
+    let (p, tool) = a_slot();
     let (world, mut h) = document(Case::Baked, tool);
     h.execute(&world, CreateOperation::new(&world, "Cut", tool, SrcRef::Stock, p).expect("create"));
     (0..others).for_each(|k| body_beside(&world, &mut h, k));
@@ -360,17 +358,11 @@ fn an_older_file_asks_when_the_hole_at_the_place_is_a_different_one() {
     }
 }
 
-/// Small bodies with no tag, away from the stock, do not hide that the tagged
-/// part stands in it.
-#[test]
-fn bodies_beside_the_stock_do_not_hide_the_part_in_it() {
-    for others in [1, 2] {
-        let (world, mut h) = on_the_stock(false);
-        (0..others).for_each(|k| body_beside(&world, &mut h, k));
-        h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag"));
-        h.execute(&world, TurnFixture::new(&world, "part", 2, -90.0).expect("turn"));
-        assert!(notes(&world, "Cut").contains(&REPICK.to_owned()), "others={others}: {:?}", notes(&world, "Cut"));
-    }
+fn a_slot() -> (OpParams, &'static str) {
+    let mut p = retype_params(&contour_params(), OpType::Slot as usize);
+    let OpParams::Slot { width, .. } = &mut p else { panic!("expected Slot") };
+    *width = 6.0;
+    (p, "EM-0400-2FL")
 }
 
 fn body_beside(world: &World, h: &mut History, k: i32) {
@@ -378,3 +370,6 @@ fn body_beside(world: &World, h: &mut History, k: i32) {
     let block = camcraft_app::geometry::cube(Point3::new(x, 0.0, 0.0), Point3::new(x + 10.0, 10.0, 10.0));
     h.execute(world, ImportModel::from_mesh(&format!("block{k}"), block));
 }
+
+#[path = "turn_fixture_stock.rs"]
+mod stock;

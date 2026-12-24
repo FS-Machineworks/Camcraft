@@ -23,12 +23,15 @@ loaded, while its part had the tag was beside the part after the untag.
   the document, as `MoveModel` reads it; else the only tagged body that stands
   in the stock. When no part without a tag stands in the stock, a tagged body in
   it is the part: a small body beside the stock does not hide it.
+- A tagged body that only reaches into the stock is not proof of the part: an
+  imported vise can sink into the block that it holds. Its move carries nothing,
+  and the operations on the stock ask for a check.
 - An operation can have a face of the stock as its source. It cuts the part in
   that stock too.
 - A copy on the clipboard remembers its part. A tag, a turn or a move before the
   paste cannot hide it.
-- When no body shows that it is the part (the tagged part has left its stock, or
-  two tagged bodies stand in it), nothing is carried. Each operation with stored
+- When no body shows that it is the part (the tagged part has left its stock or
+  stands out of it, or two tagged bodies stand in it), nothing is carried. Each operation with stored
   places on that stock asks for a check (`LOOSE`) when such a body moves. A vise
   or a plate that CamCraft made is never such a body, and nothing asks while a
   part without a tag stands in the stock.

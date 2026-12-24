@@ -61,7 +61,10 @@ impl BodyMoves {
 }
 
 /// A vise or a plate that CamCraft made. An imported vise can be a part too:
-/// nothing in the document says which one it is.
+/// nothing in the document says which one it is. A soft jaw or a block (an
+/// accessory), a mod-vise jaw and an extruded profile are cut to fit a part, so
+/// they can be the part too: they are not read here. One that only reaches into
+/// the stock still carries nothing ([`part_in`]).
 pub(super) fn is_workholding(world: &World, body: &str) -> bool {
     let def = model::find_by_name(world, body).and_then(|e| crate::fixture::def_of(world, &e));
     def.is_some_and(|d| d.vise.is_some() || d.plate.plate.is_some())
@@ -96,17 +99,18 @@ fn part_in(world: &World, name: &str) -> Part {
     }
     let (tagged, parts): (Vec<_>, Vec<_>) = model::model_entities(world).into_iter().partition(|(_, e)| model::is_fixture(world, e));
     let bodies: Vec<_> = tagged.into_iter().filter(|(n, _)| !is_workholding(world, n)).collect();
-    if bodies.is_empty() || parts.iter().any(|(_, e)| stands_in(world, e, name, &stock)) {
+    if bodies.is_empty() || parts.iter().any(|(_, e)| stands_in(world, e, name, &stock).is_some()) {
         return match parts.as_slice() {
             [(only, _)] => Part::One(only.clone()),
             _ => Part::Unknown(Vec::new()),
         };
     }
-    let inside: Vec<String> = bodies.iter().filter(|(_, e)| stands_in(world, e, name, &stock)).map(|(n, _)| n.clone()).collect();
+    let inside: Vec<(String, bool)> = bodies.iter().filter_map(|(n, e)| Some((n.clone(), stands_in(world, e, name, &stock)?))).collect();
     match inside.as_slice() {
-        [only] => Part::One(only.clone()),
+        [(only, true)] => Part::One(only.clone()),
         [] => Part::Unknown(bodies.into_iter().chain(parts).map(|(n, _)| n).collect()),
-        _ => Part::Unknown(inside),
+        // A vise that holds the block sinks into it, and is not the part.
+        _ => Part::Unknown(inside.into_iter().map(|(n, _)| n).collect()),
     }
 }
 
@@ -199,17 +203,19 @@ pub(super) fn asked(world: &World, stocks: &[String]) -> Vec<(String, State, Sta
     out
 }
 
-/// Whether the body lies in the block, or reaches into it. As a fixture it is
+/// Whether the body lies in the block (`true`) or only reaches into it
+/// (`false`); `None` when it does neither. As a fixture it is
 /// read in the frame of the setup; as the part that it was, a turned setup
 /// turns it.
-fn stands_in(world: &World, body: &Entity, name: &str, stock: &Entity) -> bool {
-    let (Some(raw), Some(block)) = (model::facets_of(world, body), model::world_facets(world, stock)) else { return false };
+fn stands_in(world: &World, body: &Entity, name: &str, stock: &Entity) -> Option<bool> {
+    let (raw, block) = (model::facets_of(world, body)?, model::world_facets(world, stock)?);
     let at = model::transform_of(world, body).unwrap_or_default();
     let poses = [Some(at), aligned_owner(world, name).map(|a| compose(a, at))];
-    poses.into_iter().flatten().any(|pose| {
+    let read = |pose| {
         let tris: Vec<Triangle> = raw.iter().map(|t| place(*t, pose)).collect();
-        within(&tris, &block) || clash(&tris, &block).is_some()
-    })
+        if within(&tris, &block) { Some(true) } else { clash(&tris, &block).map(|_| false) }
+    };
+    poses.into_iter().flatten().filter_map(read).max()
 }
 
 /// Whether the box of `inner` lies in the box of `outer`: a part as large as
