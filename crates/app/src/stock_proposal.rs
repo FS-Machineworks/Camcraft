@@ -48,13 +48,26 @@ pub(crate) fn land_entity(world: &World, e: &Entity, proposed: bool) {
     }
 }
 
-/// Why an operation of the declared setup cannot generate: its stock is a
-/// proposal. `None` when the stock is stated, or there is none (the heights
-/// then say what is missing).
+/// Is the stock that really feeds the declared setup a proposal? A setup that
+/// takes what the setup before it leaves stands on that setup's stock, the
+/// whole chain back to the first block (`setup_stock::effective_stock_entity`),
+/// not on furniture of its own.
+#[must_use]
+pub fn feeds_from_proposal(world: &World, declared: Option<&str>) -> bool {
+    crate::setup_stock::effective_stock_entity(world, declared).is_some_and(|e| is_proposed(world, &e))
+}
+
+/// Why an operation of the declared setup cannot generate: the stock that
+/// feeds it is a proposal, its own or the one that it carries on from. `None`
+/// when that stock is stated, or there is none (the heights then say what is
+/// missing).
 #[must_use]
 pub fn problem(world: &World, declared: Option<&str>) -> Option<String> {
-    of_setup(world, declared).then(|| {
-        let whose = setup::effective(world, declared).unwrap_or_else(|| "the setup".to_owned());
+    feeds_from_proposal(world, declared).then(|| {
+        let carried = crate::setup_stock::uses_carried_stock(world, declared)
+            .then(|| crate::setup_stock::carried_origin_stock(world, declared).map(|(origin, _, _)| origin))
+            .flatten();
+        let whose = carried.or_else(|| setup::effective(world, declared)).unwrap_or_else(|| "the setup".to_owned());
         format!("the stock of {whose} is only proposed - check its size, then use it or set it")
     })
 }
