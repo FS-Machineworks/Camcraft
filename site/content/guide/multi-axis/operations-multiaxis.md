@@ -671,6 +671,9 @@ With these two tools, the operation refuses by name:
 
 - a stock to leave;
 - a stepdown;
+- a pass lead: "Rotary Flow with ...: a pass lead (its moves are
+  planned and proved for a ball) is not proved for a flat or bull-nose tool
+  yet - set the pass lead to none";
 - a lead or lag angle;
 - a lateral shift;
 - the **Spiral** and **Spiral lap** link styles (use **Lift**).
