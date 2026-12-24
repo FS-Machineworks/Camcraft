@@ -377,3 +377,7 @@ mod tests;
 #[cfg(test)]
 #[path = "prior_plunge_tests.rs"]
 mod plunge_tests;
+
+#[cfg(test)]
+#[path = "prior_record_free_tests.rs"]
+mod record_free_tests;
