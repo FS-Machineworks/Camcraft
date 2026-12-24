@@ -19,8 +19,9 @@ The relief of #7515 (`parallel`, ball 3.175, stepover 0.502, tolerance 0.02, wat
 | 60 mm | `main` (review of the PR) | 14,525 | - | 73.6 s | 664 MB |
 | 60 mm | budget 400 million | 14,525 | 21.2 million | 144.2 s | 594 MB |
 | 90 mm | budget 400 million | 34,876 | 102.9 million | 718.4 s | 3,029 MB |
+| 120 mm | budget 400 million | 63,056 | 317.4 million | 3,179.0 s | 9,166 MB |
 
-The 60 mm and 90 mm runs of this branch shared the host with other builds, so their times do not compare with `main`. In each run with the budget of 400 million, the number of slices is the number of planes: nothing was evicted, and the work is the work of `main`. `main` was not run at 90 mm.
+The 60, 90 and 120 mm runs of this branch shared the host with other builds, so their times do not compare with `main`. At 90 and 120 mm the number of slices is the number of planes in the cache: nothing was evicted, and no plane was sliced twice. `main` was not run at 90 and 120 mm for this table. The budget is above the 120 mm relief, so the bound starts to work on a job that is a little larger than that.
 
 **Dropped:**
 
