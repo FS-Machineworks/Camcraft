@@ -149,3 +149,78 @@ fn the_ways_out_follow_the_cause() {
     // A large stepdown in a shallow cut is one pass inside the flutes.
     assert_ne!(group(&[shank(4)], &step, Unit::Millimeters)[0].field, Some(STEPDOWN_FIELD));
 }
+
+/// The mm value that a sentence number says (`"0.590 in"` is 14.986 mm).
+fn said_mm(text: &str) -> Option<f64> {
+    let (n, unit) = text.split_once(' ')?;
+    let v: f64 = n.parse().ok()?;
+    Some(if unit == "in" { v * 25.4 } else { v })
+}
+
+/// Hostile read, 24 Dec, blocker 2: a maximum that the user is told to stay
+/// under never rounds up, a minimum never rounds down, in mm and in inches.
+#[test]
+fn a_maximum_never_rounds_up_and_a_minimum_never_rounds_down_in_either_unit() {
+    for mm in [15.0, 12.7, 3.175, 0.01, 8.001, 34.0, 0.3, 1.0 / 3.0, 25.4, 100.0, 389.667, 0.0004] {
+        for unit in [Unit::Millimeters, Unit::Inches] {
+            if let Some(max) = said_mm(&at_most(mm, unit)) {
+                assert!(max <= mm + 1e-9, "{mm} {unit:?}: at most {max}");
+            }
+            if let Some(min) = said_mm(&at_least(mm, unit)) {
+                assert!(min >= mm - 1e-9, "{mm} {unit:?}: at least {min}");
+            }
+        }
+    }
+    assert_eq!(at_most(15.0, Unit::Inches), "0.59 in", "15 mm is 0.5906 in: 0.590 is under it");
+    assert_eq!(at_most(15.0, Unit::Millimeters), "15 mm", "an exact number stays exact");
+    assert_eq!(at_least(15.0, Unit::Millimeters), "15 mm");
+    let step = Named { stepdown: Some(20.0), ..em() };
+    let (words, _) = step.ways_out(false, Some(34.0), Unit::Inches);
+    assert!(words.contains("at most 0.59 in"), "{words}");
+}
+
+/// Blocker 2, the other maximum of a sentence: the flutes and the stepdown.
+#[test]
+fn the_limits_of_the_sentences_round_down_in_inches() {
+    let flute = Warning::FluteShort { at: 1, flute_mm: 15.0, depth_mm: 34.0 };
+    assert_eq!(group(&[flute], &em(), Unit::Inches)[0].sentence, "flutes 0.59 in, the cut is 1.339 in deep");
+    let deep = Warning::PlungeTooDeep { at: 1, mm: 3.0, limit_mm: 2.0 };
+    assert!(group(&[deep], &em(), Unit::Inches)[0].sentence.ends_with("stepdown of 0.078 in"), "{}", group(&[deep], &em(), Unit::Inches)[0].sentence);
+}
+
+/// Hostile read, SHOULD-FIX 10: two hole sizes that print alike in inches
+/// are two causes, as they are in millimetres.
+#[test]
+fn two_hole_sizes_that_print_alike_in_inches_are_two_causes() {
+    let hole = |at, hole_mm| Warning::DrillUndersize { at, hole_mm, drill_mm: 5.8 };
+    for unit in [Unit::Millimeters, Unit::Inches] {
+        assert_eq!(group(&[hole(1, 6.01), hole(2, 6.02)], &em(), unit).len(), 2, "{unit:?}");
+    }
+}
+
+/// SHOULD-FIX 9: the opened reason keeps the numbers that the user has to
+/// stay inside.
+#[test]
+fn a_clearance_finding_names_its_limit_and_two_that_exclude_each_other_say_so() {
+    let under = Warning::FirstTraverseUnderTable { at: 1, height_mm: 400.0, limit_mm: 389.667 };
+    let g = &group(&[under], &em(), Unit::Millimeters)[0];
+    assert!(g.sentence.contains("400 mm") && g.remedy.contains("389.66 mm or under"), "{} / {}", g.sentence, g.remedy);
+    let low = Warning::FirstTraverseLow { at: 1, height_mm: 200.0, top_mm: 235.981, fixture: false, tilted: false };
+    let low_only = &group(&[low], &em(), Unit::Millimeters)[0];
+    assert!(low_only.remedy.contains("235.99 mm or over"), "{}", low_only.remedy);
+    let tight = Warning::FirstTraverseUnderTable { at: 2, height_mm: 220.0, limit_mm: 213.064 };
+    let both = group(&[low, tight], &em(), Unit::Millimeters);
+    assert!(both.iter().all(|g| g.remedy.contains("no clearance height works")), "{:?}", both.iter().map(|g| g.remedy.to_string()).collect::<Vec<_>>());
+    let probe = Warning::ProbeSearch { at: 1, mm: 5.0, limit_mm: 2.0 };
+    let g = &group(&[probe], &em(), Unit::Millimeters)[0];
+    assert!(g.sentence.contains("keep it to 2 mm") && !g.shows_move(), "{}", g.sentence);
+}
+
+/// SHOULD-FIX 8: a finding that the check wrote once for the whole path has no
+/// move to show; a shank in material has.
+#[test]
+fn only_a_finding_with_a_move_of_its_own_shows_a_move() {
+    let fallback = Warning::StrategyFallback { at: 3, cause: FallbackCause::Adaptive, areas: 1 };
+    assert!(!group(&[fallback], &em(), Unit::Millimeters)[0].shows_move());
+    assert!(group(&[shank(4)], &em(), Unit::Millimeters)[0].shows_move());
+}

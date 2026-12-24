@@ -57,6 +57,11 @@ impl Group {
         }
     }
 
+    /// Whether the cause has a move of its own that the camera can show.
+    pub(crate) fn shows_move(&self) -> bool {
+        has_move(self.kind)
+    }
+
     /// One line of the opened row and of the whole reason: the cause and
     /// its count.
     pub(crate) fn line(&self) -> String {
@@ -73,6 +78,12 @@ const WHOLE_PATH: [&str; 11] = [
     "flute short", "envelope", "envelope rest", "envelope unjudged", "rest unjudged", "fallback adaptive", "fallback start",
     "entry advice", "entry stand-in", "entry dive", "plunge stock",
 ];
+
+/// Whether a cause of this kind has a move of its own to show: a finding that
+/// is written once for the whole path, and a probe search, has none.
+pub(crate) fn has_move(kind: &str) -> bool {
+    !WHOLE_PATH.contains(&kind) && kind != "probe search"
+}
 
 /// How one finding is told.
 struct Said {
@@ -97,20 +108,63 @@ impl Said {
     }
 }
 
-/// "15 mm", "0.25 mm", "0.591 in": a length for a sentence. A length that is
+/// How a length is rounded for a sentence.
+#[derive(Clone, Copy, PartialEq)]
+enum Round {
+    /// To the nearest digit: a fact that was measured.
+    Near,
+    /// Down: a number that the user is told to stay under (a maximum).
+    Down,
+    /// Up: a number that the user is told to stay over (a minimum).
+    Up,
+}
+
+/// "15 mm", "0.25 mm", "0.590 in": a length for a sentence. A length that is
 /// not zero never reads "0": it has one digit more, or says "under 0.001 mm".
 fn length(mm: f64, unit: Unit) -> String {
+    length_rounded(mm, unit, Round::Near)
+}
+
+/// A maximum that the user is told to stay under: it never rounds up, in
+/// millimetres and in inches ("at most 0.590 in" is 14.99 mm, not 15.01 mm).
+fn at_most(mm: f64, unit: Unit) -> String {
+    length_rounded(mm, unit, Round::Down)
+}
+
+/// A minimum that the user is told to stay over: it never rounds down.
+fn at_least(mm: f64, unit: Unit) -> String {
+    length_rounded(mm, unit, Round::Up)
+}
+
+fn length_rounded(mm: f64, unit: Unit, round: Round) -> String {
     let first = if unit == Unit::Millimeters { 2 } else { 1 };
     let suffix = unit.suffix();
+    let digits_of = |d: usize| if unit == Unit::Millimeters { d } else { d + 2 };
     for digits in [first, first + 1] {
-        let text = units::len(mm, unit, digits);
+        let text = rounded_text(mm, unit, digits_of(digits), round);
         if mm == 0.0 || text.bytes().any(|b| (b'1'..=b'9').contains(&b)) {
             let short = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.') } else { text.as_str() };
             return format!("{short} {suffix}");
         }
     }
+    // A minimum that is not zero never reads 0; a maximum under the last
+    // digit has no honest short form, so it says how small it is.
     let step = units::len(0.0, unit, first + 1);
     format!("under {}1 {suffix}", step.strip_suffix('0').unwrap_or("0.00"))
+}
+
+/// `mm` in `unit` with `places` decimals, rounded in the direction `round`
+/// (a tiny allowance keeps a number that is exact in the other unit exact).
+fn rounded_text(mm: f64, unit: Unit, places: usize, round: Round) -> String {
+    let shown = if unit == Unit::Millimeters { mm } else { mm / units::MM_PER_INCH };
+    let scale = 10f64.powi(i32::try_from(places).unwrap_or(3));
+    let scaled = shown * scale;
+    let whole = match round {
+        Round::Near => scaled.round(),
+        Round::Down => (scaled + 1e-7).floor(),
+        Round::Up => (scaled - 1e-7).ceil(),
+    };
+    format!("{:.places$}", whole / scale)
 }
 
 /// The numbers of a finding for its sentence: "up to 2.5 mm" where the cause
@@ -190,7 +244,7 @@ impl Named {
     fn ways_out(&self, part: bool, depth: Option<f64>, u: Unit) -> (Cow<'static, str>, &'static str) {
         let deep_step = depth.is_some() && self.flutes > 0.0 && self.stepdown.is_some_and(|s| s > self.flutes + 1e-6);
         if deep_step {
-            let steps = format!("take steps of at most {}, or use longer flutes", length(self.flutes, u));
+            let steps = format!("take steps of at most {}, or use longer flutes", at_most(self.flutes, u));
             let then = if self.wide { format!("; then {}", if part { PART_OUT } else { WIDE_OUT }) } else { String::new() };
             return (Cow::Owned(steps + &then), STEPDOWN_FIELD);
         }
@@ -256,15 +310,22 @@ fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more: bool) -> S
         Warning::RapidInStock { .. } => say("rapid stock", "a rapid move goes through the stock", "raise the clearance or the retract height", CLEARANCE),
         Warning::RapidInPart { .. } => say("rapid part", "the tool meets the part on a rapid move", "raise the clearance or the retract height", CLEARANCE),
         Warning::RapidNotJudged { .. } => say("rapid unjudged", "a rapid move was not checked", "", None),
-        Warning::FirstTraverseLow { fixture, .. } => say(
-            if *fixture { "first fixture" } else { "first stock" },
-            format!("the first rapid move comes in below the top of the {}", if *fixture { "fixture" } else { "stock" }),
-            "raise the clearance height",
+        Warning::FirstTraverseLow { fixture, height_mm, top_mm, tilted, .. } => {
+            let what = if *fixture { "fixture" } else { "stock" };
+            let along = if *tilted { " (along the tool axis)" } else { "" };
+            say(
+                if *fixture { "first fixture" } else { "first stock" },
+                format!("the first rapid comes in at {}, under the {what} top at {}{along}", length(*height_mm, u), length(*top_mm, u)),
+                format!("raise the clearance height to {} or over", at_least(*top_mm, u)),
+                CLEARANCE,
+            )
+        }
+        Warning::FirstTraverseUnderTable { height_mm, limit_mm, .. } => say(
+            "first table",
+            format!("the first rapid can go under the table: clearance plane at {}", length(*height_mm, u)),
+            format!("lower the clearance plane to {} or under", at_most(*limit_mm, u)),
             CLEARANCE,
         ),
-        Warning::FirstTraverseUnderTable { .. } => {
-            say("first table", "the first rapid move can go under the machine table", "lower the clearance plane", CLEARANCE)
-        }
         Warning::FixtureHit { fixture_part, .. } => say(
             match fixture_part {
                 FixturePart::Shank => "fixture shank",
@@ -311,7 +372,13 @@ fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more: bool) -> S
         ),
         Warning::UndercutLift { .. } => say("undercut", "the undercut cutter moves up or down inside the material", "it must go in and out sideways", None),
         Warning::ProbeReach { .. } => say("probe reach", "the probe cannot reach a wall of the bore", "", None),
-        Warning::ProbeSearch { mm, .. } => say("probe search", format!("the probe can travel {} past the expected touch", upto(*mm, u, more)), "", None).weighs(*mm),
+        Warning::ProbeSearch { mm, limit_mm, .. } => say(
+            "probe search",
+            format!("the probe can travel {} past the touch; keep it to {}", upto(*mm, u, more), at_most(*limit_mm, u)),
+            "set a smaller probe distance on the page",
+            None,
+        )
+        .weighs(*mm),
         Warning::BeyondReach { mm, .. } => {
             say("beyond reach", format!("the finish leaves {} that no upright pose reaches", upto(*mm, u, more)), "cut it from another setup", None).weighs(*mm)
         }
@@ -320,8 +387,9 @@ fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more: bool) -> S
         // Each size of hole needs a drill of its own, so each is a cause.
         Warning::DrillUndersize { hole_mm, drill_mm, .. } => {
             let sentence = format!("a {} hole is drilled with a {} drill", length(*hole_mm, u), length(*drill_mm, u));
-            let said = say("drill undersize", sentence.clone(), "use a larger drill, or bore or ream it after", tool_field);
-            Said { apart: sentence, ..said }.weighs(hole_mm - drill_mm)
+            let said = say("drill undersize", sentence, "use a larger drill, or bore or ream it after", tool_field);
+            // Two holes that print alike in inches are still two causes.
+            Said { apart: format!("{hole_mm:.4}/{drill_mm:.4}"), ..said }.weighs(hole_mm - drill_mm)
         }
         Warning::StrategyFallback { cause: FallbackCause::Adaptive, .. } => {
             say("fallback adaptive", "Adaptive did not fit in some areas, and offset rings cut them", "", None)
@@ -331,14 +399,14 @@ fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more: bool) -> S
         }
         Warning::FluteShort { flute_mm, depth_mm, .. } => say(
             FLUTES,
-            format!("flutes {}, the cut is {} deep", length(*flute_mm, u), upto(*depth_mm, u, more)),
+            format!("flutes {}, the cut is {} deep", at_most(*flute_mm, u), upto(*depth_mm, u, more)),
             "",
             None,
         )
         .weighs(depth_mm - flute_mm),
         Warning::PlungeTooDeep { mm, limit_mm, .. } => say(
             "plunge deep",
-            format!("a plunge cuts {} in one bite, more than the stepdown of {}", upto(*mm, u, more), length(*limit_mm, u)),
+            format!("a plunge cuts {} in one bite, more than the stepdown of {}", upto(*mm, u, more), at_most(*limit_mm, u)),
             "cut the levels above first",
             Some(STEPDOWN_FIELD),
         )
@@ -401,6 +469,19 @@ pub(crate) fn group(warnings: &[Warning], tool: &Named, unit: Unit) -> Vec<Group
         }
     }
     let mut out: Vec<Group> = out.into_iter().map(|f| f.group).collect();
+    // The clearance has to stand over the top of the stock and under the
+    // table's limit: where those two do not meet, raising or lowering alone
+    // is no remedy.
+    let top = warnings.iter().filter_map(|w| if let Warning::FirstTraverseLow { top_mm, .. } = w { Some(*top_mm) } else { None }).reduce(f64::max);
+    let limit = warnings.iter().filter_map(|w| if let Warning::FirstTraverseUnderTable { limit_mm, .. } = w { Some(*limit_mm) } else { None }).reduce(f64::min);
+    if let (Some(top), Some(limit)) = (top, limit)
+        && top > limit
+    {
+        let words = format!("no clearance height works: it must be over {} and under {}; lower the part or the stock", at_least(top, unit), at_most(limit, unit));
+        for g in out.iter_mut().filter(|g| g.kind.starts_with("first ")) {
+            g.remedy = Cow::Owned(words.clone());
+        }
+    }
     out.sort_by_key(|g| (!g.stops, g.kind == FLUTES));
     out
 }
