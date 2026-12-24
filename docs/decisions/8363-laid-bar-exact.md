@@ -92,3 +92,25 @@ reverting to the AABB z-bounds) re-opens the false fixture penetration
 at the corners of a milled lying bar. A future exact-span
 classification for surface-band regions could relax the bisection, but
 the leaves' exact chord readings stay.
+
+**What the test round adopted (review fix on this PR, 2026-12-24).**
+
+The ordered test run on head `3ea67cedd0` was red: three tests in
+`crates/app/tests/carried_vise_seat/seen.rs` and one clippy error in
+`crates/sim/src/stock_sim/laid_cylinder.rs`. The app's refusals were
+correct; the tests asked for more than the app gives. Chosen, per the
+run report's recommendation and the Prime Directive:
+
+- The tests now expect the word (`hang`) only where the app gives it: a
+  gap under the part and jaws touching the part where they stand
+  (`seat_check_vise.rs`'s `hang` condition, and `ConfirmHang`'s refusal
+  in `seat_fixture.rs`). Where there is no gap under the part, the stock
+  reaches under the floor, or the jaws stand off the stock, the tests
+  expect the refusal by name: `hang` is `None`, `ConfirmHang::new` is
+  `Err`, and the post stays held.
+- Dropped: loosening the app so the word covers those cases. A word for
+  a part in the vise floor, or with jaws off stock, would let a wrong
+  seat post - the worst failure the Prime Directive names.
+- The clippy fix keeps exact f64 behaviour: `if !(disc >= 0.0)` became
+  `if disc.is_nan() || disc < 0.0`, so the NaN miss branch (a miss, or
+  non-finite coordinates -> `None`) stays.
