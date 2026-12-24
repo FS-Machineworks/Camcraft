@@ -1,0 +1,30 @@
+## #8471 - with tabs, Blend turns rounds the contour ring one time for all levels
+
+**Chosen.** A 2D Contour with tabs and Blend turns rounds the corners of its
+ring before the levels are cut (`machining2d/tab_round.rs`). Each level, each
+ride over a tab and each tab window reads that one ring. A corner that the
+fillet law refuses stays sharp on each level.
+
+**Why.** Each cut rounded its own corners. A tabbed level starts and ends at
+its tabs, and the ride over a tab followed the ring as it was drawn, so some
+corners stayed sharp there. The whole levels had left stock in these corners,
+and the tool cut all of it at once: 8.95 mm on the ride and 12 mm on the
+tabbed level, for a stepdown of 4 mm. With one ring no level enters a corner
+that the level above did not cut.
+
+**Dropped.**
+- To round the ride only: the first and last corner of a tabbed cut, where a
+  tab stands in the corner, stays sharp.
+- To refuse tabs with Blend turns: a safe path exists.
+- To cut the corner stock in steps: more moves for stock that Blend turns
+  leaves on purpose.
+
+**Moved readings.** A 2D Contour with tabs and Blend turns: the corner at the
+seam is now rounded too, and the tab windows are measured on the shorter
+rounded ring. Such a cache reads Stale once (`stamp_8471`). A contour without
+tabs, or without Blend turns, does not change.
+
+**Not covered.** The ramp between levels with Keep down and Blend turns, with
+no tabs (#8330).
+
+**Cost to change later.** Low: one file and its calls.

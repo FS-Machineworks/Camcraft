@@ -18,7 +18,7 @@ fn holds_face(picks: &[GeoSel]) -> bool {
 }
 
 /// Write the salt where the operation cuts the facets of its picked faces.
-pub(super) fn write(src: &SrcRef, params: &OpParams, h: &mut DefaultHasher) {
+pub(in crate::operation) fn write(src: &SrcRef, params: &OpParams, h: &mut DefaultHasher) {
     let by_facet = matches!(params, OpParams::Finish3D { .. } | OpParams::Pocket3D { .. } | OpParams::RotaryParallel { .. });
     if by_facet && matches!(src, SrcRef::Selection(picks) if holds_face(picks)) {
         h.write(SALT);
@@ -26,7 +26,7 @@ pub(super) fn write(src: &SrcRef, params: &OpParams, h: &mut DefaultHasher) {
 }
 
 /// Write the salt where "Do not touch" protects the facets of a face.
-pub(super) fn write_protected(picks: &[GeoSel], h: &mut DefaultHasher) {
+pub(in crate::operation) fn write_protected(picks: &[GeoSel], h: &mut DefaultHasher) {
     if holds_face(picks) {
         h.write(SALT);
     }

@@ -57,6 +57,7 @@ pub(super) fn emit_band_avoid(
     let mut unclipped_last: Vec<bool> = vec![false; band.loops.len()];
     let mut last_arc: Vec<Option<OpenedArc>> = vec![None; band.loops.len()];
 
+    let mut whole = super::tab_leads::CutLeads::default();
     let is_tabbed = |z: f64| p.tab_count > 0 && z < p.bottom_z + p.tab_height;
     let tab_levels: Vec<Vec<u64>> = (0..band.loops.len())
         .map(|li| lad.ring(li).iter().filter(|&&z| is_tabbed(z)).map(|z| z.to_bits()).collect())
@@ -90,7 +91,8 @@ pub(super) fn emit_band_avoid(
         let center_avoid = if ko_entry.is_empty() { band.center.clone() } else { band.center.difference(&ko_entry)? };
         let cert_avoid = Cert::Region(&center_avoid);
 
-        let pts: Vec<Point2> = super::ring::walked(l.points(), p.climb == inside, inside);
+        let (pts, rounded) = super::tab_round::ring(super::ring::walked(l.points(), p.climb == inside, inside), p, &legal_base_only);
+        sink.tally.add(rounded);
         let picked = pick.filter(|&(pi, _)| pi == li).map(|(_, q)| q);
         let exit_q = exit.filter(|&(ei, _)| ei == li).map(|(_, q)| q);
         check_pick_clear(picked, exit_q, &pts, &ko_cut, &ko_entry, avoid)?;
@@ -198,7 +200,7 @@ pub(super) fn emit_band_avoid(
                 }
             }
             // #7117: the fit measured the tabs without the leads a ride drops; here the hop links the cuts.
-            let (poly, walk, entry, mut lead, mut lead_off) = super::tab_bridge::ride_leads(window, k, keeps.len());
+            let (poly, walk, entry, mut lead, mut lead_off) = whole.leads(li, rzi.checked_sub(1).and_then(|i| rz.get(i)).copied(), window, (k, keeps.len()), (tabbed, rz.first().is_some_and(|&t| is_tabbed(t))), &mut sink.lead_notes);
             if prog.is_some() && !segs_clear_of(entry, &lead, &ko_cut) {
                 return Err(contour_comp::refused_as(
                     p,
@@ -338,6 +340,7 @@ pub(super) fn emit_band_avoid(
                 }
             }
             sink.first_entry = false;
+            whole.cut(li, z, poly[0], e2, &lead); // #8369: the level below may cut it too
             let at = b.at();
             let lead_at = b.moves_len();
             if at.x == e2.x && at.y == e2.y && at.z > z {
