@@ -79,6 +79,7 @@ mod contour_comp_open_geom;
 mod contour_comp_pick;
 mod contour_comp_room;
 mod contour_depth;
+mod contour_dive_open;
 mod contour_entry;
 mod contour_entry_arc;
 mod contour_link;
