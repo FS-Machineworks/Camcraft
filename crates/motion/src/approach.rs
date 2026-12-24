@@ -189,6 +189,11 @@ pub struct Approach {
     pub lead_height: f64,
     /// Overlap (mm) past the start on closed rings before the lead-out.
     pub overlap: f64,
+    /// #7479: a level of the wrap ladder (Rotary Offset) ends in a
+    /// quarter arc rising tangent to its last cut, proved in the level's
+    /// own room, instead of the straight lift; `false` - every earlier
+    /// file - lifts straight. Read by the 3-D ladder's level end only.
+    pub level_exit_arc: bool,
     /// Prefer a ring start whose tangent is X- or Y-aligned (within
     /// [`Self::axis_tol`]): an arc entry there posts as a true G18/G19.
     pub axis_start: bool,
@@ -263,6 +268,16 @@ pub const OUTSIDE_AIR_REFUSAL: &str =
 /// proved hole to go down.
 pub const PREDRILLED_ONLY_REFUSAL: &str = "entry refused: pre-drilled only is on";
 
+/// #8368: a 2D Contour keep-down ring-to-ring link that lifted for stock
+/// the level above did not cut, with no column at the next ring's lead-in
+/// that the level above opened.
+pub const KEEP_DOWN_DIVE_REFUSAL: &str = "entry refused: the keep-down ring-to-ring dive has no opened column";
+
+/// #8368: a 2D Contour bore-side level whose asked entry did not fit and
+/// whose stand-in axial dive finds no point (its own, nor the lead-in's
+/// start) where the level above cleared the tool disc.
+pub const CONTOUR_DIVE_REFUSAL: &str = "entry refused: the stand-in axial dive has no column the level above opened";
+
 /// The refusal a ladder raises for an unsafe entry or return.
 #[must_use]
 pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
@@ -276,6 +291,8 @@ pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
                 AIR_ENTRY_REFUSAL,
                 OUTSIDE_AIR_REFUSAL,
                 PREDRILLED_ONLY_REFUSAL,
+                KEEP_DOWN_DIVE_REFUSAL,
+                CONTOUR_DIVE_REFUSAL,
                 crate::feed_start::FEED_START_REFUSAL,
             ]
             .iter()

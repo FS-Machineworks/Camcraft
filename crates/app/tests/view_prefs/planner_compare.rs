@@ -2,10 +2,11 @@
 //! the same world setup under v1 and v2 and gives, for each, the toolpath
 //! or the refusal text. A kind with no v2 path is refused by name and gives
 //! no path - never the v1 path in its place. #7774: 2D Contour has one, read
-//! here on a roughed round pocket against its wall.
+//! here on a roughed round pocket against its wall. #7786: 2D Pocket has one,
+//! read in `planner_compare_pocket`.
 //! Provenance: our own tests, specced from the issue's "Done means".
 //!
-//! Gate map (#7754, #7774, #7785, #7777): covers app::operation (generate/v2,
+//! Gate map (#7754, #7774, #7785, #7777, #7779, #7781, #7775, #7776, #8193, #8182): covers app::operation (generate/v2,
 //! run_job, generate/v2/contour, planner_choice, post_hold, kept_rejudge),
 //! app::posting (posting_review), app::rest (ahead), app::stock_sim,
 //! app::stock_play.
@@ -18,7 +19,6 @@ use camcraft_app::model;
 use camcraft_app::operation::planner_choice::{DEBUG_V2_PATHS, planner_env_override, set_planner_choice};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::machining2d::{Lead, Side};
-use camcraft_app::machining3d::Entry3D;
 use camcraft_app::path_picks::PathPick;
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef};
 use camcraft_app::posting::{op_streams, verification_gate};
@@ -30,12 +30,12 @@ use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
-const OP: &str = "Op1";
-const TOOL: &str = "EM-0600-4FL";
+pub(super) const OP: &str = "Op1";
+pub(super) const TOOL: &str = "EM-0600-4FL";
 
 /// What one planner gave for one job.
 #[derive(Debug)]
-enum Planned {
+pub(super) enum Planned {
     Path(Box<Toolpath>),
     Refused(String),
 }
@@ -68,7 +68,7 @@ fn job(kind: OpType) -> (World, History) {
     (world, h)
 }
 
-fn cached(world: &World) -> Option<Toolpath> {
+pub(super) fn cached(world: &World) -> Option<Toolpath> {
     let e = model::find_by_name(world, OP).expect("op");
     model::toolpath_of(world, &e).map(|c| c.path.clone())
 }
@@ -97,28 +97,39 @@ fn both(kind: OpType) -> (Planned, Planned) {
 #[test]
 fn one_job_on_both_planners_gives_the_v1_path_and_the_v2_refusal() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    for kind in [OpType::Pocket, OpType::Adaptive2D] {
-        let (old, new) = both(kind);
-        let Planned::Path(old) = old else { panic!("{kind}: v1 generates: {old:?}") };
-        assert!(!old.moves.is_empty(), "{kind}: v1 cuts");
-        let Planned::Refused(text) = new else { panic!("{kind}: v2 has no path yet - no v1 fallback") };
-        assert!(text.contains(&format!("the new path planner does not plan {kind} yet")), "{text}");
-        assert!(text.contains(&format!("turn {DEBUG_V2_PATHS} off")), "{text}");
-        // No drift: the harness's v1 is a plain generate on an untouched world.
-        let (world, _h) = job(kind);
-        let e = model::find_by_name(&world, OP).expect("op");
-        let op = model::operation_of(&world, &e).expect("operation");
-        let (plain, _) = operation::generate(&world, &op, OP).expect("plain generate");
-        assert_eq!(*old, plain, "{kind}: the v1 path is the plain one");
-    }
+    let kind = OpType::Adaptive2D;
+    let (old, new) = both(kind);
+    let Planned::Path(old) = old else { panic!("{kind}: v1 generates: {old:?}") };
+    assert!(!old.moves.is_empty(), "{kind}: v1 cuts");
+    let Planned::Refused(text) = new else { panic!("{kind}: v2 has no path yet - no v1 fallback") };
+    assert!(text.contains(&format!("the new path planner does not plan {kind} yet")), "{text}");
+    assert!(text.contains(&format!("turn {DEBUG_V2_PATHS} off")), "{text}");
+    // No drift: the harness's v1 is a plain generate on an untouched world.
+    let (world, _h) = job(kind);
+    let e = model::find_by_name(&world, OP).expect("op");
+    let op = model::operation_of(&world, &e).expect("operation");
+    let (plain, _) = operation::generate(&world, &op, OP).expect("plain generate");
+    assert_eq!(*old, plain, "{kind}: the v1 path is the plain one");
 }
 
-/// The radius of the round pocket (#7774), the facets of its wall, its floor.
-const POCKET_R: f64 = 15.0;
-const FACETS: usize = 128;
-const FLOOR: f64 = 3.0;
+#[path = "planner_compare_frames.rs"]
+mod frames;
 
-fn wall_point(r: f64, i: usize, z: f64) -> Point3 {
+#[path = "planner_compare_square.rs"]
+mod square;
+#[path = "planner_compare_post_hold.rs"] mod post_hold;
+#[path = "planner_compare_stamp.rs"] mod stamp;
+#[path = "planner_compare_parity.rs"] mod parity;
+#[path = "planner_compare_outside.rs"] mod outside; // #7775: an outside contour under both planners
+#[path = "planner_compare_leads.rs"] mod leads;
+#[path = "planner_compare_entry.rs"] mod entry;
+
+/// The radius of the round pocket (#7774), the facets of its wall, its floor.
+pub(super) const POCKET_R: f64 = 15.0;
+pub(super) const FACETS: usize = 128;
+pub(super) const FLOOR: f64 = 3.0;
+
+pub(super) fn wall_point(r: f64, i: usize, z: f64) -> Point3 {
     let a = std::f64::consts::TAU * (i % FACETS) as f64 / FACETS as f64;
     Point3::new(r * a.cos(), r * a.sin(), z)
 }
@@ -147,7 +158,7 @@ fn pocket_block() -> Mesh {
     Mesh::from_facets(f)
 }
 
-fn floor_pick(world: &World) -> SrcRef {
+pub(super) fn floor_pick(world: &World) -> SrcRef {
     let e = model::find_by_name(world, "part").expect("part");
     let f = model::features_of(world, &e).expect("features");
     let id = f
@@ -159,14 +170,14 @@ fn floor_pick(world: &World) -> SrcRef {
     SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(id) }])
 }
 
-/// The picked round pocket, and with `rough` a 2D Pocket of that tool that
-/// leaves 0.2 on its wall.
-fn pocket_job(rough: Option<&str>) -> (World, History) {
+/// The picked pocket of `block`, and with `rough` a 2D Pocket of that tool
+/// that leaves 0.2 on its wall.
+fn pocket_job(rough: Option<&str>, block: Mesh) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    h.execute(&world, ImportModel::from_mesh("part", pocket_block()));
+    h.execute(&world, ImportModel::from_mesh("part", block));
     let at = Location { pos: Point3::new(-20.0, -20.0, 0.0), ..Location::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 8.0 }, at).expect("stock"));
     let src = floor_pick(&world);
@@ -195,14 +206,14 @@ fn pocket_job(rough: Option<&str>) -> (World, History) {
 }
 
 /// The distance in XY from `p` to the segment `a`-`b`.
-fn to_segment(p: (f64, f64), a: Point3, b: Point3) -> f64 {
+pub(super) fn to_segment(p: (f64, f64), a: Point3, b: Point3) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let t = (((p.0 - a.x) * dx + (p.1 - a.y) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
     (p.0 - a.x - t * dx).hypot(p.1 - a.y - t * dy)
 }
 
 /// The points of the feeds on the floor level, each arc sampled.
-fn floor_cuts(path: &Toolpath) -> Vec<(f64, f64)> {
+pub(super) fn floor_cuts(path: &Toolpath) -> Vec<(f64, f64)> {
     let mut out = Vec::new();
     for m in path.moves.iter().filter(|m| m.kind == MoveKind::Feed && (m.to.z - FLOOR).abs() < 1e-9) {
         let Some(arc) = &m.arc else {
@@ -226,7 +237,7 @@ fn floor_cuts(path: &Toolpath) -> Vec<(f64, f64)> {
 #[test]
 fn v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let (world, mut h) = pocket_job(Some(TOOL));
+    let (world, mut h) = pocket_job(Some(TOOL), pocket_block());
     set_planner_choice(&world, true);
     h.execute(&world, GenerateOperation::new(&world, OP).expect("v2 generates"));
     let path = cached(&world).expect("path");
@@ -280,7 +291,7 @@ fn v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest() {
 #[test]
 fn v2_contour_of_a_pocket_that_nothing_roughed_is_refused_by_name() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let (world, _h) = pocket_job(None);
+    let (world, _h) = pocket_job(None, pocket_block());
     set_planner_choice(&world, true);
     let Err(e) = GenerateOperation::new(&world, OP) else { panic!("an uncleared wall is refused") };
     assert!(e.to_string().contains("V2 contour needs the wall roughed first"), "{e}");
@@ -292,7 +303,7 @@ fn v2_contour_of_a_pocket_roughed_only_by_a_smaller_end_mill_is_refused_by_name(
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
     // A 4 mm roughing pass, read with this 6 mm tool's radius, would show
     // more of the wall cleared than was cut: it is not read as cleared.
-    let (world, _h) = pocket_job(Some("EM-0400-2FL"));
+    let (world, _h) = pocket_job(Some("EM-0400-2FL"), pocket_block());
     set_planner_choice(&world, true);
     let Err(e) = GenerateOperation::new(&world, OP) else { panic!("a wall that only a smaller tool roughed is refused") };
     // The pass is not read at all: read with the larger radius, it would
@@ -302,23 +313,17 @@ fn v2_contour_of_a_pocket_roughed_only_by_a_smaller_end_mill_is_refused_by_name(
     assert!(cached(&world).is_none(), "a refusal leaves no toolpath");
 }
 
-/// #7777: each lead, entry, pick and blend option that V2 does not plan
-/// yet. On the roughed pocket the old planner plans it, and V2 refuses it
+/// #7777: each pick and blend option that V2 does not plan yet (#8183:
+/// the Ramp and the Helix entry plan, `planner_compare_entry.rs`). On the roughed pocket the old planner plans it, and V2 refuses it
 /// by name: never a path that drops the option.
 #[test]
-fn each_lead_entry_pick_and_blend_option_plans_on_v1_and_is_refused_by_name_on_v2() {
+fn each_entry_pick_and_blend_option_plans_on_v1_and_is_refused_by_name_on_v2() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let (world, _h) = pocket_job(Some(TOOL));
+    let (world, _h) = pocket_job(Some(TOOL), pocket_block());
     let e = model::find_by_name(&world, OP).expect("op");
     let base = model::operation_of(&world, &e).expect("operation");
     type Edit = fn(&mut OpParams);
-    let cases: [(Edit, &str); 8] = [
-        (|p| if let OpParams::Contour { lead, .. } = p { *lead = Lead::None }, "Arc lead only: no lead"),
-        (|p| if let OpParams::Contour { lead, .. } = p { *lead = Lead::Linear { length: 3.0 } }, "the Linear lead"),
-        (|p| if let OpParams::Contour { lead, .. } = p { *lead = Lead::Tangential { radius: 3.0 } }, "the Tangential lead"),
-        (|p| if let OpParams::Contour { lead, .. } = p { *lead = Lead::Perpendicular { length: 3.0 } }, "the Perpendicular lead"),
-        (|p| if let OpParams::Contour { entry, .. } = p { *entry = Entry3D::Ramp }, "a ramp entry"),
-        (|p| if let OpParams::Contour { entry, .. } = p { *entry = Entry3D::Helix }, "a helix entry"),
+    let cases: [(Edit, &str); 2] = [
         (|p| if let OpParams::Contour { blend_turns, .. } = p { *blend_turns = true }, "turning-point blends"),
         (
             |p| {
@@ -341,3 +346,57 @@ fn each_lead_entry_pick_and_blend_option_plans_on_v1_and_is_refused_by_name_on_v
         assert!(why.contains(name) && why.contains("DEBUGGING V2 PATHS"), "{name}: {why}");
     }
 }
+
+/// #7779: under Wear the old planner and V2 each program one span a level,
+/// engaged and cancelled on straight leads of the length asked, on the same
+/// side, over the centre moves. Under In control V2 programs the part
+/// contour (the wall) through the same room law; on this faceted round
+/// wall the old planner refuses by name, as its seam is not on a straight
+/// cut (V2 starts each lap in the middle of a straight edge).
+#[test]
+fn v2_contour_under_control_and_wear_programs_the_span_of_the_old_planner_form() {
+    use camcraft_app::links::Compensation;
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let (world, _h) = pocket_job(Some(TOOL), pocket_block());
+    let e = model::find_by_name(&world, OP).expect("op");
+    let base = model::operation_of(&world, &e).expect("operation");
+    for c in [Compensation::Control, Compensation::Wear] {
+        let mut op = base.clone();
+        if let OpParams::Contour { lead, links, .. } = &mut op.params {
+            *lead = Lead::Perpendicular { length: 4.0 };
+            links.approach.compensation = c;
+        }
+        let mut seen = Vec::new();
+        for v2 in [false, true] {
+            set_planner_choice(&world, v2);
+            let planned = operation::generate(&world, &op, OP);
+            if c == Compensation::Control && !v2 {
+                let why = planned.err().map(|e| e.to_string()).unwrap_or_default();
+                assert!(why.contains("control compensation needs the ring seam on a straight run"), "{why}");
+                continue;
+            }
+            let (path, _) = planned.unwrap_or_else(|e| panic!("{c:?}, V2 {v2}: {e}"));
+            for s in &path.comps {
+                assert_eq!((s.wear, s.radius), (c == Compensation::Wear, 3.0), "{c:?}, V2 {v2}");
+                for m in [path.moves[s.first], path.moves[s.last]] {
+                    let len = (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
+                    assert!(m.arc.is_none() && (len - 4.0).abs() < 1e-6, "{c:?}, V2 {v2}: a straight lead of 4 mm: {m:?}");
+                }
+                if c == Compensation::Control {
+                    for m in &s.programmed[..s.programmed.len() - 1] {
+                        let r = m.to.x.hypot(m.to.y);
+                        assert!(r <= POCKET_R + 0.01 && r >= POCKET_R * (std::f64::consts::PI / FACETS as f64).cos() - 0.01, "{c:?}, V2 {v2}: on the wall: {m:?}");
+                    }
+                } else {
+                    assert_eq!(s.programmed, path.moves[s.first..=s.last].to_vec(), "{c:?}, V2 {v2}: wear programs the centre moves");
+                }
+            }
+            seen.push((path.comps.len(), path.comps.first().map(|s| s.side)));
+        }
+        assert!(seen.iter().all(|k| k.0 > 0 && *k == seen[0]), "{c:?}: one span a level on the same side: {seen:?}");
+    }
+}
+
+/// #7786: 2D Pocket under both planners.
+#[path = "planner_compare_pocket.rs"]
+mod pocket;

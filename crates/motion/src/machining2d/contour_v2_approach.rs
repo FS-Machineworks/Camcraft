@@ -33,13 +33,14 @@ pub(super) fn setting(a: &Approach) -> Option<&'static str> {
         ramp_feed,
         plunge_feed,
         retract_feed,
-        lead_feed_pct,
+        lead_feed_pct: _,
         max_engagement,
         lead_out,
         ext_in,
         ext_out,
         lead_height,
-        overlap,
+        overlap: _,
+        level_exit_arc,
         axis_start,
         axis_tol,
         compensation: _,
@@ -53,9 +54,7 @@ pub(super) fn setting(a: &Approach) -> Option<&'static str> {
         (lead_out != d.lead_out, "lead-out shape"),
         (ext_in != d.ext_in, "extension in"),
         (ext_out != d.ext_out, "extension out"),
-        (overlap != d.overlap, "overlap"),
         (lead_height != d.lead_height, "lead height"),
-        (lead_feed_pct != d.lead_feed_pct, "lead feed"),
         (ramp_angle != d.ramp_angle || ramp_max_len != d.ramp_max_len || ramp_to_depth != d.ramp_to_depth, "ramp"),
         (
             helix_min_radius != d.helix_min_radius || helix_pitch != d.helix_pitch || helix_angle != d.helix_angle || helix_cw != d.helix_cw,
@@ -69,6 +68,9 @@ pub(super) fn setting(a: &Approach) -> Option<&'static str> {
         (ramp_feed != d.ramp_feed || plunge_feed != d.plunge_feed || retract_feed != d.retract_feed, "entry feeds"),
         (max_engagement != d.max_engagement, "engagement limit"),
         (axis_start != d.axis_start || axis_tol != d.axis_tol, "axis start"),
+        // #7479: the app's door already refuses it outside Rotary Offset;
+        // a direct caller of V2 is refused by name too, never ignored.
+        (level_exit_arc != d.level_exit_arc, "level lead-out arc"),
     ];
     set.into_iter().find_map(|(yes, what)| yes.then_some(what))
 }

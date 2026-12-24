@@ -35,6 +35,8 @@ mod f0_carried_stock_entry;
 mod f0_carried_turned_cache;
 #[path = "../carried_verify.rs"]
 mod f0_carried_verify;
+#[path = "../carried_vise_seat.rs"]
+mod f0_carried_vise_seat;
 #[path = "../carvera_machines.rs"]
 mod f0_carvera_machines;
 #[path = "../carvera_post.rs"]
@@ -111,6 +113,8 @@ mod f0_contour_plate_whole_model;
 mod f0_contour_start_point;
 #[path = "../contour_stock_run.rs"]
 mod f0_contour_stock_run;
+#[path = "../contour_tab_positions.rs"]
+mod f0_contour_tab_positions;
 #[path = "../contour_whole_step.rs"]
 mod f0_contour_whole_step;
 #[path = "../control_comp.rs"]

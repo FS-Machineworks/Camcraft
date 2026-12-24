@@ -3,17 +3,33 @@
 //! Provenance: our own test layout (AGENTS.md "New tests join a directory
 //! suite"); each module keeps its own provenance and Gate map.
 
+mod bundle_cmd;
 mod catalog;
 mod cl_cmd;
 mod exits;
 mod findings;
 mod g10_frame;
+// #2588: `--job`.
+mod job;
+mod job_drill;
+mod job_project;
+mod job_shapes;
 mod linuxcnc_dialect;
 // #4124: the shipped machine files that nest their head under Z.
 mod shipped_nested;
 // #3641: a `.mch` that states a URDF machine model.
 mod urdf;
 mod urdf_mill;
+// #2587: what the window shows, and (feature `window`) the window itself.
+mod viewer;
+// #2587: the 3D playback, with no UI and in the window.
+mod playback;
+#[cfg(feature = "window")]
+mod window;
+#[cfg(feature = "window")]
+mod window_contrast;
+#[cfg(feature = "window")]
+mod window_playback;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -74,3 +90,6 @@ mod indexed_judge;
 
 // #4784: the `--comp` flag (the stated D reading of a G41/G42 program).
 mod comp_reading;
+
+// #2587: the play seed of a posted program (no world, no UI).
+mod play_seed;

@@ -50,6 +50,8 @@ pub(super) fn seed_rotary_guided(c: &super::kinds::Carried) -> OpParams {
         climb: true,
         lateral_shift: 0.0,
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
         axial_window: None,
         lead_deg: 0.0,
         lag_deg: 0.0,
@@ -89,6 +91,8 @@ pub(super) fn generate(params: &OpParams, chains: Vec<Vec<Point3>>, cx: &Ctx<'_>
         climb,
         lateral_shift,
         stock_to_leave,
+        stepdown,
+        max_passes,
         axial_window,
         lead_deg,
         lag_deg,
@@ -100,9 +104,8 @@ pub(super) fn generate(params: &OpParams, chains: Vec<Vec<Point3>>, cx: &Ctx<'_>
         return Err(GenError::Invalid(format!("{KIND}: the arm was handed another kind's numbers")));
     };
     let tool = cx.tool;
-    if tool.kind != crate::tools::ToolKind::BallNose {
-        return Err(GenError::Invalid(format!("{KIND} needs a ball-nose tool, '{}' is a {}", cx.tool_name, tool.kind)));
-    }
+    // #7523: a flat end mill or a bull nose is seated on the ball's passes.
+    let shaped = super::tool_law::guided_cutter(tool, cx.tool_name)?;
     // #2772: the stated axis first (the op's own, else the machine's
     // rotary lines through the work offset origin), judged by the
     // SCOPED law as Rotary Flow's is; nothing stated keeps the fit.
@@ -153,7 +156,21 @@ pub(super) fn generate(params: &OpParams, chains: Vec<Vec<Point3>>, cx: &Ctx<'_>
     // the part about must be a rotary the mounted machine states.
     let spindle_c = super::rotary_gate::letter_gate(cx.machine, lines.as_ref().map(|_| &ax), cx.facets, KIND)?;
     // #7409: the stock to leave plans a grown ball (0: the kind as it was), #7407: kept clear of "Do not touch".
-    let mut path = crate::multiaxis::rotary_guided_leave_avoiding(&chains, (cx.facets, &ax), &gp, (&axis, cx.avoid), *stock_to_leave)?;
+    let mut path = match (shaped, stepdown) {
+        // #7523: the ball's passes, each point seated for the real cutter;
+        // what that slice does not prove is refused by name there.
+        (Some(cut), _) => {
+            let o = super::tool_law::guided_options(params, cx.avoid.is_some())?;
+            crate::multiaxis::rotary_guided_shaped(&chains, (cx.facets, &ax), &gp, &axis, (&cut, o))?
+        }
+        // #7471: the radial stepdown cuts levels from the setup stock's skin
+        // down to the stock to leave, skipping its air; unset is the kind as it was.
+        (None, Some(step)) => {
+            let ladder = crate::multiaxis::Ladder { stepdown: *step, max_passes: *max_passes };
+            crate::multiaxis::rotary_guided_ladder_avoiding(&chains, (cx.facets, &ax), &gp, (&axis, cx.avoid), *stock_to_leave, &ladder)?
+        }
+        (None, None) => crate::multiaxis::rotary_guided_leave_avoiding(&chains, (cx.facets, &ax), &gp, (&axis, cx.avoid), *stock_to_leave)?,
+    };
     path.notes.push(guides_note(chains.len()));
     super::plunge_solid::audit_posed(KIND, tool.center_cutting, cx.stock, cx.material, cx.frame, &path, tool.diameter * 0.5)?;
     // Issue #33 / #2828: on the spindle's C the path states its angle,
@@ -179,6 +196,10 @@ pub(super) fn generate(params: &OpParams, chains: Vec<Vec<Point3>>, cx: &Ctx<'_>
 fn guides_note(n: usize) -> String {
     format!("{KIND}: the picked chains join into {n} guide{}", if n == 1 { "" } else { "s" })
 }
+
+#[cfg(test)]
+#[path = "rotary_guided_stepdown_tests.rs"]
+mod stepdown_tests;
 
 #[cfg(test)]
 mod tests {

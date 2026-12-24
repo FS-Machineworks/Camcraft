@@ -112,6 +112,7 @@ fn refuses_thread_and_cycle_safety_violations() {
             peck,
             dwell: 0.0,
             first_move: fm,
+            deep: None,
         });
         let mut recs = dump(
             &pb.finish(),
@@ -370,6 +371,7 @@ fn coderabbit_safety_floor_pins() {
         peck: 0.0,
         dwell: 0.5,
         first_move: fm,
+        deep: None,
     });
     let tap_s = cnc::serialize(&dump(
         &pb.finish(),

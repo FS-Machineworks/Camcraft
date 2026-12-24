@@ -68,6 +68,7 @@ pub mod boundary_summary;
 pub mod edge_pick;
 pub(crate) mod body_extent;
 pub(crate) mod frame_cache;
+pub(crate) mod geo_chip_cache;
 pub(crate) mod pick_highlight;
 pub(crate) mod pick_highlight_mesh;
 pub mod pick_ink;
@@ -98,8 +99,12 @@ mod state_selection;
 mod state_closed_document;
 pub(crate) mod sketch_overlay;
 mod height_display;
+mod height_marks;
 mod height_memo;
+mod radial_cylinder;
 mod radial_view;
+#[cfg(test)]
+mod radial_view_fixture;
 pub mod locate_pick;
 pub mod model_align_pick;
 pub(crate) mod pick_collectors;
@@ -107,6 +112,7 @@ pub mod move_drag;
 pub mod turn_drag;
 pub mod machined;
 pub(crate) mod sim_readout;
+pub(crate) mod play_setup; // #8304: the view shows the setup that plays
 // #4266: the playhead's work turn as the display reads it - membership
 // and the one shared transform.
 pub(crate) mod work_turn;

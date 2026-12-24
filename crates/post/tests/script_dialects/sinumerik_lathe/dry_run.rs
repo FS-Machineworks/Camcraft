@@ -41,6 +41,7 @@ fn drill_stream(kind: CycleKind, peck: f64) -> String {
         peck,
         dwell: 0.0,
         first_move: fm,
+        deep: None,
     });
     b.push(MoveKind::Rapid, Point3::new(0.0, 0.0, 10.0), None);
     let d = Dump {
