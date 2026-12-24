@@ -130,6 +130,30 @@ fn field_kinds() -> [(OpType, &'static [&'static str]); 4] {
                 picks,
             }),
         ),
+        (
+            OpType::Offset2D,
+            fields!(Offset2D {
+                stepover,
+                stock_to_leave,
+                clearance_z,
+                retract_z,
+                top_z,
+                bottom_z,
+                stepdown,
+                feed,
+                plunge_feed,
+                climb,
+                entry,
+                helix_radius,
+                links,
+                blend_turns,
+                blend_radius,
+                corner_relief,
+                tilt,
+                pass_start,
+                picks,
+            }),
+        ),
     ]
 }
 
