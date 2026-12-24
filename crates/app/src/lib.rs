@@ -117,6 +117,8 @@ pub use camcraft_post::data_dir;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;
+// #8467: the mesh-judged warnings of the carried clause, one scan with its refusals.
+mod posting_mesh_judged;
 // #6896 (partial): the post orchestration that `cam.post` and the UI's post
 // in the window share; the background post job does not use it yet.
 pub mod post_run;

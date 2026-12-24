@@ -146,7 +146,7 @@ pub struct GateReport {
     /// the post accepted, each named with its recorded mesh error. One
     /// scan of `fixture_carried` gives these and the `CarriedFixture`
     /// problems together; a post file reads its own setups through
-    /// [`super::mesh_judged_texts`].
+    /// [`crate::posting_mesh_judged::texts`].
     pub mesh_judged: Vec<crate::fixture_carried::MeshJudged>,
     pub problem_ops: Vec<(usize, Vec<String>)>, // #4812: the op keys a problem names, by its index; `problems` only grows
     /// #5859: the kind of each problem, in the order of `problems`. Read
@@ -268,7 +268,7 @@ impl PostWarningKind {
             Self::ChipLoad => "chip_load",
             Self::FixtureSeat => "fixture_seat_not_checked",
             Self::FixtureClearance => "fixture_clearance",
-            Self::FixtureMeshError => "fixture_mesh_error",
+            Self::FixtureMeshError => crate::fixture_carried::MESH_JUDGED_KIND,
         }
     }
 }

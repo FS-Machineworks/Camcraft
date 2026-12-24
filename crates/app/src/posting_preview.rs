@@ -84,7 +84,7 @@ pub(super) fn gate(
     let records = prepared.build_joined(world, &|_| Some(cps.to_owned()))?;
     // #8467: the mesh-judged warnings of the accepted post ride the gate's
     // own run - one scan, no second history read.
-    let mesh_judged = super::mesh_judged_texts(world, &report, &mount.setups);
+    let mesh_judged = crate::posting_mesh_judged::texts(world, &report, &mount.setups);
     Ok(Gated { mount, records, not_judged: report.not_judged, setup, mesh_judged })
 }
 

@@ -23,7 +23,7 @@ fn each_gate_problem_kind_has_its_own_stable_name() {
     );
     assert_eq!(names.iter().collect::<HashSet<_>>().len(), names.len(), "one name for each kind");
     let warn: Vec<&str> = PostWarningKind::ALL.iter().map(|k| k.name()).collect();
-    assert_eq!(warn, ["post_mismatch", "example_condition", "yaw_bake", "chip_load", "fixture_seat_not_checked", "fixture_clearance", "fixture_mesh_error"]);
+    assert_eq!(warn, ["post_mismatch", "example_condition", "yaw_bake", "chip_load", "fixture_seat_not_checked", "fixture_clearance", "fixture_mesh_judged"]);
 }
 
 /// A text with the join separator of the refusal is one problem with one

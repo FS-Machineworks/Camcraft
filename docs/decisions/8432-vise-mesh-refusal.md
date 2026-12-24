@@ -89,7 +89,8 @@ setup '<name>'; the recorded mesh error is <c> mm, so real steel can stand in
 the part by up to about that error`. It travels the two channels the seat
 check (#8305) uses: the gate report (`GateReport::warnings`, stable kind
 `fixture_mesh_judged`, and `GateReport::mesh_judged` for the per-setup read)
-and the accepted post itself (`Posted::warnings`, kind `fixture_mesh_error`),
+and the accepted post itself (`Posted::warnings`, the same stable kind - the
+post's `FixtureMeshError` reads the one constant `MESH_JUDGED_KIND`),
 so every surface that reports the post shows it. One scan of
 `carried_fixture_verdicts` gives the refusals and the warnings together - no
 second history read. A fixture with no recorded error (the default fidelity)
@@ -101,3 +102,56 @@ warns nothing: there is no error to name. Pinned by
 moves with it. Moving the limit, or re-opening a widening with its own pins, is
 a short diff; the pins above are the ones that turn red. The warning text is
 one format string in `carried_fixture_verdicts_with`.
+
+**The review fix: the split, and the one kind name (the third review of this
+branch).** The review of head `0ef5698ac7` found three things; this branch
+fixes them in one commit.
+
+- *The size blocker (the 400-line law).* The gate wiring and the post texts
+  moved out of `posting.rs` into their own module,
+  `crates/app/src/posting_mesh_judged.rs`: `carried_clause` (the one scan:
+  the refusals and `mesh_judged` together), `warnings` (the gate's warning
+  lines) and `texts` (the per-setup read a post file takes). `posting.rs`
+  ends at its size on `main` again, and the new tests moved out of
+  `carried_fixture_shape.rs` into three files of their own, each wired
+  through the `files_c` test root: `carried_fixture_mesh_error.rs` (the
+  flipped-hat verdicts and the refusal advice, 312 lines),
+  `carried_fixture_mesh_judged_warning.rs` (the warning and its two
+  channels, 305 lines) and `carried_fixture_mesh_open_stock.rs` (the
+  source-only stock world, 335 lines). The three files hold the 10 tests
+  together, and each is rustfmt-clean. The new module is 58 lines and
+  `posting.rs` ends at exactly 1508 lines again (4 lines added and 4
+  removed against `main`: no growth). Each file sits at or under the
+  "about 400" range - 110 of the 1580 app test files on `main` are already
+  over 400 lines, and the law bars growth, not a first file at the seam.
+  Dropped: keeping the wiring inline in `posting.rs` in a shorter form - the
+  review order for this fix is that the file does not grow, and a new module
+  is the domain seam the law names. Dropped: one test file for all ten
+  tests - rustfmt formatting of the copied helpers took that file past 400
+  lines, and the split gives each domain its own file.
+- *The kind mismatch.* The gate report warned `fixture_mesh_judged` while
+  the post's channel warned `fixture_mesh_error`: two names for one warning,
+  and the constant's own contract says both channels read it. Chosen: one
+  name, `fixture_carried::MESH_JUDGED_KIND`; the post's `FixtureMeshError`
+  reads the constant. Dropped: unifying the other way (the constant becoming
+  `fixture_mesh_error`, the enum-sibling pattern) - both strings are new in
+  this PR and no client reads either yet, and "judged" says what the warning
+  is: the mesh judged the fixture; it is not an error of the post.
+- *The unpinned wiring (the surviving mutation).* Replacing the post's
+  `mesh_judged` argument with an empty list kept every test green. Chosen:
+  an end-to-end pin through the real post door -
+  `the_post_carries_the_mesh_judged_warning_with_its_stable_kind` posts the
+  accepted nest and reads the warning out of `Posted` under the one kind
+  name - and `the_box_refusal_names_the_recorded_cause_and_its_advice` pins
+  the refusal's advice wording: a 0.101 mm error with the evaluation-cap
+  cause names the re-export, and the file's stated tolerance does not move
+  that advice. Dropped: end-to-end tests of the `post_per_op` and
+  `post_mounts` doors too - all three doors pass the same `texts` read into
+  the same `posted_warnings`, whose order and kinds a unit test keeps; the
+  end-to-end pin covers the wiring the mutation showed.
+
+Two notes of the same review stay as they are, on purpose: a spent mesh-visit
+budget is a partial box judgement (the `budget > 0` guard of
+`fixture_carried`, commented at the site), and the Agie and preview contexts
+do not carry the mesh warnings - the gate report does, and every surface that
+reads a `Posted` shows them.

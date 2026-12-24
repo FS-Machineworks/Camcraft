@@ -18,24 +18,20 @@
 //! #7147: the hold check of one gate run spends one shared work budget; a
 //! check that spent it is "could not judge" by name, never a pass.
 //!
-//! Gate map (#1530, #7147, #8432, #8467): covers app::fixture_carried (carried_fixture_problems,
-//! carried_fixture_problems_with, carried_fixture_verdicts, mesh_penetration, CARRIED_CONTACT_TOL,
-//! MESH_JUDGED_KIND),
-//! app::fixture_carried_mesh (mesh_penetration, mesh_penetration_within, MESH_VISIT_BUDGET),
+//! Gate map (#1530, #7147): covers app::fixture_carried (carried_fixture_problems,
+//! carried_fixture_problems_with, mesh_penetration, CARRIED_CONTACT_TOL),
 //! sim::stock_sim (carried_scan_work, carried_boundary_scan), sim::fixture_mesh::column
-//! (steel_on_line), app::commands (InsertVise, AlignPartToSetup,
-//! SetStockSourceOnly).
+//! (steel_on_line), app::commands (InsertVise, AlignPartToSetup).
 //! Lane shape (M4.4): all tests here run in seconds.
 
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
     AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, InsertVise,
-    SetStock, SetStockSourceOnly, TagFixture, VisePlacement,
+    SetStock, TagFixture, VisePlacement,
 };
 use camcraft_app::fixture_carried::{
-    CARRIED_CONTACT_TOL, FIXTURE_HOLD_NOT_JUDGED, FIXTURE_IN_CARRIED, MESH_JUDGED_KIND, carried_fixture_problems,
-    carried_fixture_problems_with, carried_fixture_verdicts,
+    CARRIED_CONTACT_TOL, FIXTURE_HOLD_NOT_JUDGED, FIXTURE_IN_CARRIED, carried_fixture_problems, carried_fixture_problems_with,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::machining2d::{Lead, Side};
@@ -309,207 +305,6 @@ fn a_coarse_fidelity_fixture_keeps_the_box_verdict() {
     model_fidelity::set(&world, &e, Some(1.0));
     let r = refusals(&world);
     assert!(r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("5.00 mm deep"), "{r:?}");
-}
-
-#[test]
-fn a_known_mesh_error_within_the_limit_judges_the_real_faces_and_holds_the_correct_job() {
-    // #8432: a fixture imported as one closed mesh with a known mesh error
-    // (reduced fidelity) of not more than 0.1 mm is judged by its real faces,
-    // not the box round it. A vise that holds the part correctly - the clear
-    // nest - posts even with the recorded error: the box round the jaws no
-    // longer fills the space between them.
-    let (world, mut h) = flipped_hat();
-    soft_jaws(&world, &mut h, 25.05, 0.0);
-    assert!(refusals(&world).is_empty(), "at full fidelity the nest is held");
-    let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
-    model_fidelity::set(&world, &e, Some(0.1));
-    let r = refusals(&world);
-    assert!(r.is_empty(), "the correct job posts with a known 0.1 mm error: {r:?}");
-}
-
-/// #8467: the accepted post shows the warning the maintainer accepted -
-/// it names the fixture and the recorded mesh error, and says real steel
-/// can stand in the part by up to about that error. The gate report
-/// carries the same line with its stable kind.
-#[test]
-fn the_accepted_mesh_judged_nest_warns_with_its_recorded_error() {
-    let (world, mut h) = flipped_hat();
-    soft_jaws(&world, &mut h, 25.05, 0.0);
-    let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
-    model_fidelity::set(&world, &e, Some(0.1));
-    let v = carried_fixture_verdicts(&world);
-    assert!(v.problems.is_empty(), "the correct job posts: {:?}", v.problems);
-    assert_eq!(v.mesh_judged.len(), 1, "one warning for the one judged fixture: {:#?}", v.mesh_judged);
-    let w = &v.mesh_judged[0];
-    assert!(!w.op.is_empty(), "the warning names the first op of the setup: {}", w.op);
-    assert!(w.text.contains("fixture 'Soft jaws'"), "{}", w.text);
-    assert!(w.text.contains("0.100 mm"), "the warning names the recorded error: {}", w.text);
-    assert!(w.text.contains("real steel can stand in the part by up to about that error"), "{}", w.text);
-    // The gate report carries the same line, with the stable kind.
-    let report = posting::verification_report(&world);
-    assert!(
-        report.mesh_judged.len() == 1 && report.mesh_judged[0].text == w.text,
-        "the gate report reads the same verdict: {:#?}",
-        report.mesh_judged
-    );
-    assert!(
-        report.warnings.iter().any(|g| g.kind == MESH_JUDGED_KIND && g.message == w.text && g.op == w.op),
-        "the gate warns with its stable kind: {:#?}",
-        report.warnings
-    );
-}
-
-/// The same nest with no recorded error: the mesh judges it, but no error
-/// is recorded to name, so the post warns nothing (#8467: the warning
-/// names the recorded error).
-#[test]
-fn the_full_fidelity_nest_warns_no_mesh_error() {
-    let (world, mut h) = flipped_hat();
-    soft_jaws(&world, &mut h, 25.05, 0.0);
-    let v = carried_fixture_verdicts(&world);
-    assert!(v.problems.is_empty(), "the part sits in the nest: {:?}", v.problems);
-    assert!(v.mesh_judged.is_empty(), "no recorded error names nothing: {:#?}", v.mesh_judged);
-}
-
-#[test]
-fn a_nest_0_15_mm_into_the_stock_is_refused_past_the_mesh_error() {
-    // #8432: the real-face judgement is no pass at any depth. The nest
-    // floor stands 0.15 mm into the part's bottom face; the recorded
-    // 0.1 mm error only chooses the judge, every verdict keeps 0.01 mm,
-    // so this is refused even with the error.
-    let (world, mut h) = flipped_hat();
-    soft_jaws(&world, &mut h, 25.05, 0.15); // floor 0.15 into the part's bottom at Z 0
-    let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
-    model_fidelity::set(&world, &e, Some(0.1));
-    let r = refusals(&world);
-    assert!(r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("mm deep"), "{r:?}");
-}
-
-#[test]
-fn a_nest_3_mm_into_the_stock_is_refused() {
-    // #8432: a deep bite is always refused, with or without a mesh error.
-    let (world, mut h) = flipped_hat();
-    soft_jaws(&world, &mut h, 22.0, 0.0); // faces +-22: 3 mm into the +-25 section
-    let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
-    model_fidelity::set(&world, &e, Some(0.1));
-    let r = refusals(&world);
-    assert!(r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("mm deep"), "{r:?}");
-}
-
-/// The hat again, but the stock is a model: a 56 x 56 x 10 cube one side
-/// facet short, marked source-only. Without continuous stock history the
-/// boundary scan returns at once, so the column lines and the rectangles
-/// between them are the whole defence (#8432 audit).
-fn open_stock_hat() -> (World, History) {
-    let world = new_world();
-    let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-25.0, -25.0, 0.0), Point3::new(25.0, 25.0, 10.0))));
-    let mut blank = cube(Point3::new(-28.0, -28.0, 0.0), Point3::new(28.0, 28.0, 10.0));
-    let mut facets: Vec<Triangle> = blank.facets.iter().copied().collect();
-    facets.pop(); // one side facet short: an open mesh, no continuous history
-    blank.facets = facets.into();
-    h.execute(&world, ImportModel::from_mesh("blank", blank));
-    let at = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "blank".into() }, at).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
-    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
-    h.execute(&world, SetStockSourceOnly::new(&world, true).expect("source only"));
-    let op = CreateOperation::new(&world, "Sides", TOOL, SrcRef::Entity("part".into()), contour()).expect("create");
-    h.execute(&world, op);
-    h.execute(&world, GenerateOperation::new(&world, "Sides").expect("generate"));
-    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
-    h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"));
-    h.execute(&world, CreateOperation::new(&world, "Brim", TOOL, SrcRef::Stock, face(10.0)).expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "Brim").expect("generate"));
-    (world, h)
-}
-
-/// #8432 audit, the BLOCKER of its first review: a lip on a column's
-/// line, 0.21 mm wide (the widest the widened sideways allowance let
-/// slip: the side lines stood at +-0.11 with the 0.1 mm error). The
-/// judge keeps the standard tolerance at every recorded error, so with
-/// no error the lip is refused at its depth on the column line. On this
-/// source-only stock a recorded error keeps the box (#8467's review:
-/// the mesh judge cannot see a wall between the column lines there),
-/// so 0.1 mm refuses at the box's 5.00 mm as 0.11 mm does - the rows
-/// of the second review's table.
-#[test]
-fn a_lip_on_a_column_line_is_refused_whatever_the_recorded_mesh_error() {
-    for (error, depth) in [(None, "4.00 mm deep"), (Some(0.1), "5.00 mm deep"), (Some(0.11), "5.00 mm deep")] {
-        let (world, mut h) = open_stock_hat();
-        let body = incoming_body(&world, "Setup2").expect("carried");
-        let (x, _) = between_columns(&world, 10.0, 0.0);
-        let x = x + body.dex.cell * 0.5; // the next column's centre: a column line
-        let lip = (Point3::new(x - 0.105, -24.0, 0.0), Point3::new(x + 0.105, 24.0, 4.0));
-        add_jaws(&world, &mut h, soft_jaws_mesh(25.05, 0.0, &[lip]));
-        if error.is_some() {
-            let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
-            model_fidelity::set(&world, &e, error);
-        }
-        let r = refusals(&world);
-        assert!(
-            r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains(depth),
-            "recorded error {error:?}: {r:?}"
-        );
-    }
-}
-
-/// The other half of the audit, with #8467's review fix: on this
-/// source-only stock a recorded error keeps the box (the mesh judge
-/// cannot see a wall between the column lines there), so the clear
-/// nest posts with no error - the mesh acquits it, as on `main` - and
-/// the box refuses it with the 0.1 mm error, with 0.11 mm and with an
-/// unknown one; each refusal names what was judged (#8432: "the
-/// refusal says what was judged and what helps"). The no-error column
-/// of the second review's table is the same hole on `main` today
-/// (#8503), not this PR's.
-#[test]
-fn the_clear_nest_on_open_stock_keeps_the_box_with_a_recorded_error() {
-    let (world, mut h) = open_stock_hat();
-    soft_jaws(&world, &mut h, 25.05, 0.0);
-    assert!(refusals(&world).is_empty(), "the part sits in the nest");
-    let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
-    model_fidelity::set(&world, &e, Some(0.1));
-    let r = refusals(&world);
-    assert!(
-        r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("5.00 mm deep") && r[0].contains("the box was judged"),
-        "the recorded error keeps the box on stock without history: {r:?}"
-    );
-    model_fidelity::set(&world, &e, Some(0.11));
-    let r = refusals(&world);
-    assert!(
-        r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("5.00 mm deep") && r[0].contains("the box was judged"),
-        "above the limit the box refuses and names the error: {r:?}"
-    );
-    model_fidelity::set(&world, &e, Some(model_fidelity::UNKNOWN_MM));
-    let r = refusals(&world);
-    assert!(
-        r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("the box was judged") && r[0].contains("nobody knows"),
-        "an unknown error keeps the box and says so: {r:?}"
-    );
-}
-
-/// #8467's BLOCKER pin (the second review of 08e783992b): a side wall
-/// that stands in the part by 0.05 to 0.175 mm, on no column's line,
-/// on source-only stock. The mesh judge cannot see it there - the
-/// boundary scan returns at once - so the recorded error keeps the box
-/// and the wall is refused at the box's depth. With no error the same
-/// wall posts: that column of the review's table is the hole of #8503
-/// on `main`, not this PR's.
-#[test]
-fn a_side_wall_in_the_part_on_open_stock_is_refused_with_a_recorded_error() {
-    for bite in [0.05, 0.10, 0.15, 0.175] {
-        let (world, mut h) = open_stock_hat();
-        soft_jaws(&world, &mut h, 25.0 - bite, 0.0); // the nest walls stand `bite` into the section's sides
-        let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
-        model_fidelity::set(&world, &e, Some(0.1));
-        let r = refusals(&world);
-        assert!(
-            r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("5.00 mm deep") && r[0].contains("the box was judged"),
-            "a wall {bite} mm in the part with a 0.1 mm error: {r:?}"
-        );
-    }
 }
 
 /// A 60 x 30 bar in 66 x 36 stock, its sides contoured down to Z 4 (as
