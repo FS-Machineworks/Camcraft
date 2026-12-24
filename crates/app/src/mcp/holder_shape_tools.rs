@@ -71,6 +71,7 @@ fn clamp_of(word: &str) -> Result<ShapeClamp, String> {
 
 fn clamp_word(c: ShapeClamp) -> &'static str {
     match c {
+        ShapeClamp::DrillChuck { .. } => "drill_chuck",
         ShapeClamp::Er(er) => er.name,
         ShapeClamp::Weldon => "weldon",
         ShapeClamp::Shrink => "shrink",
@@ -96,21 +97,26 @@ fn stated(held: HolderShape, a: &Map<String, Value>) -> Result<HolderShape, Stri
     s.largest_d = match opt_num(a, "largest_d")? {
         Some(d) => d,
         // An ER or Weldon body has one diameter: it follows the nose.
-        None if s.clamp != ShapeClamp::Shrink => s.nose_d,
+        None if matches!(s.clamp, ShapeClamp::Er(_) | ShapeClamp::Weldon) => s.nose_d,
         None => s.largest_d,
     };
     Ok(s)
 }
 
 fn shape_json(s: &HolderShape) -> Value {
-    json!({
+    let mut shape = json!({
         "taper": s.taper.name,
         "clamp": clamp_word(s.clamp),
         "bore": s.bore,
         "gauge_len": s.gauge_len,
         "nose_d": s.nose_d,
         "largest_d": s.largest_d,
-    })
+    });
+    if let ShapeClamp::DrillChuck { min_shank, max_shank } = s.clamp {
+        shape["min_shank"] = json!(min_shank);
+        shape["max_shank"] = json!(max_shank);
+    }
+    shape
 }
 
 fn edit_user_holder(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {

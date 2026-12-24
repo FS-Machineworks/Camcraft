@@ -49,3 +49,12 @@ The clamped lengths are our choice for a usual chuck or collet, not a
 value of the standard. A drill that is held shorter or deeper needs its
 measured length in the tool. The test pins a clamped length of 20 to 30 mm
 for each row.
+
+## Integral keyless drill chucks
+
+The dimension tables for the integral keyless drill chuck profiles, the
+SF32 spindle mount and their sources are in
+`docs/decisions/793-keyless-drill-chucks.md` and `docs/decisions/828-sf32.md`.
+All sizes come from public manufacturer catalogues, with closed jaws, and are
+design allowances for a generic holder. Check the actual holder before
+machining.

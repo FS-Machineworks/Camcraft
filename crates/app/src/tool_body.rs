@@ -36,6 +36,8 @@ use flecs_ecs::core::EntityViewGet; // try_get is not re-exported in prelude (0.
 use flecs_ecs::prelude::{Entity, World};
 
 use camcraft_tools::holder_library::HolderRef;
+
+pub mod drill_chuck;
 use camcraft_tools::holder_profile::{HolderProfile, HolderStack, MAX_BODY_HEIGHT};
 use camcraft_tools::spun::SpunProfile;
 use camcraft_tools::lathe_holder::{LatheClearance, LathePlacement};
@@ -209,6 +211,13 @@ pub fn fits(tool: &Tool, body: &ToolBody) -> Result<(), String> {
             "a {} is lathe-held - lathe holders are placed in the turning tool frame (radial and spindle directions, tip point), not along a spindle axis",
             tool.kind
         ));
+    }
+    // Jaws have a continuous range: a shank edit past it is refused by name.
+    if let Some(reference) = &body.library
+        && let Ok(entry) = reference.resolve()
+        && matches!(entry.clamp, camcraft_tools::holder_library::Clamp::DrillChuck { .. })
+    {
+        entry.fits_shank(tool.shank_d).map_err(|why| format!("holder {}: {why}", reference.entry))?;
     }
     if profile.enclose(tool).is_none() {
         return Err(format!(
