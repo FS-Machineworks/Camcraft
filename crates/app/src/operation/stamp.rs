@@ -247,6 +247,7 @@ fn stamp_full(
     super::stamp_7026::write(params, &mut h); // #7026: contour seam arc
     super::stamp_7117::write(params, &mut h); // #7117: tab rides
     super::stamp_8369::write(params, &mut h); // #8369: tab leads
+    super::stamp_8471::write(params, &mut h); // #8471: tabs with Blend turns
     super::stamp_7342::write(params, &mut h); // #7342: lean and shift
     super::stamp_7346::write(params, &mut h); // #7346: contour travel reach
     let stamp_face = matches!(params, OpParams::Face { .. });
@@ -259,6 +260,7 @@ fn stamp_full(
     super::stamp_8398::write(params, &mut h); // #8398: the bore side's straight Ramp chord meets at most one step of stock
     super::stamp_7498::write(params, &mut h); // #7498: the ladder's entry descent at the plunge feed
     super::stamp_6594::write(world, src, params, &mut h); // #6594: exact edge loops
+    super::stamp_8105::write_picks(src, params, &mut h); // #8105: the finish clip keeps arcs
     super::failure::lost_salt(params, &mut h); // #7072: lost-coverage notes
     super::stamp_7442::write(params, &mut h); // #7442: the 2D Chamfer entry from its retract plane
     super::stamp_8136::write(world, tool_name, params, &mut h); // #8136: a Waterline stepover past one tool radius
@@ -266,6 +268,7 @@ fn stamp_full(
     super::stamp_8134::write(world, tool_name, params, &mut h); // #8134: a V-Carve floor stepover that leaves ribs
     super::stamp_8135::write(world, tool_name, params, &mut h); // #8135: a Slot Undercut stepover that leaves strips
     super::stamp_8279::write(params, &mut h); // #8279: the 2D Contour arc entry's rapid stop
+    super::stamp_8488::write(src, params, &mut h); // #8488: 3D paths on picked faces - the face map of another facet order
     super::stamp_8137::write(params, &mut h); // #8137: every Trochoidal Slot - the cusp law reads the channel width too
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
@@ -370,7 +373,7 @@ mod sinker;
 
 #[path = "stamp_source.rs"]
 mod source;
-pub(super) use source::write_sketch_digest;
+pub(crate) use source::write_sketch_digest;
 
 #[path = "stamp_status.rs"]
 mod status;
