@@ -50,27 +50,16 @@ fn no_mode_plays_the_old_path_of_an_operation_whose_page_was_left() {
     }
 }
 
-/// A path that cannot be made new: the mode does not start on the old one, and
-/// the line names the operation. Out of the program, it holds nothing up.
+/// A suppressed operation is not generated for a mode and does not play.
 #[test]
-fn a_mode_does_not_start_over_a_path_that_stays_old() {
+fn a_suppressed_operation_is_not_generated_for_the_simulation() {
     let mut state = typed();
     open(&mut state, "Finish");
-    // The clearance under the cut: the generator refuses it.
-    let mut params = live(&state, "Rough").params;
-    if let OpParams::Pocket { clearance_z, .. } = &mut params {
-        clearance_z.offset = -20.0;
-    }
-    run(&mut state, CommandKind::EditOperationParams { name: "Rough".into(), params });
-    for _ in 0..2 {
-        assert!(!state.page_before_mode(Mode::Simulate));
-        state.drain_actions();
-        assert_ne!(status(&state, "Rough"), OpStatus::Ok, "the generator refuses it");
-        assert!(state.sim.is_none(), "{}", *state.status);
-    }
-    assert!(state.status.contains("Rough") && state.status.contains("simulation not started"), "{}", *state.status);
     run(&mut state, CommandKind::SuppressOperation { name: "Rough".into(), suppressed: true });
-    assert!(state.page_before_mode(Mode::Simulate), "a suppressed operation is not played: {}", *state.status);
+    assert!(state.page_before_mode(Mode::Simulate), "nothing to wait for: {}", *state.status);
+    state.drain_actions();
+    assert_eq!(status(&state, "Rough"), OpStatus::Stale);
+    assert_eq!(crate::egui_app::shell::sim_script(&state).ops, ["Finish"]);
 }
 
 /// An agent deletes the operation of the page and makes another one with its

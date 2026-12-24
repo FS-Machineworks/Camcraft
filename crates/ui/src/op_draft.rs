@@ -209,9 +209,7 @@ impl State {
         let Some(base) = ui.base.as_deref() else { return false };
         // The page cannot edit an absent operation, another one of its name, or another kind.
         let kind = self.entity_of_draft(ui).and_then(|e| model::with_operation(&self.world, &e, |op| op.params.kind()));
-        !ui.name.is_empty() && kind == Some(ui.params.kind())
-            && (ui.tool != base.tool || ui.src() != base.src || ui.coolant != base.coolant
-                || ui.spindle_rpm != base.spindle_rpm || ui.area != base.area || ui.params != base.params)
+        kind == Some(ui.params.kind()) && Fields::of_draft(ui) != *base
     }
 
     /// The draft has edits, and they are for another kind of operation.
@@ -222,9 +220,8 @@ impl State {
 
     /// The edits of `draft` over the document as it is now, and how many
     /// controls they are. `None` when there is nothing to apply.
-    fn edit_of_draft(&mut self, draft: &mut OpUi) -> Option<(PageEdit, usize)> {
+    fn edit_of_draft(&self, draft: &OpUi) -> Option<(PageEdit, usize)> {
         let op = self.entity_of_draft(draft).and_then(|e| model::operation_of(&self.world, &e))?;
-        self.follow_page(draft, &op);
         let (now, mine) = (Fields::of(&op), Fields::of_draft(draft));
         let base = draft.base.as_deref()?;
         let target = if *base == now { mine } else { merge::onto(base, &mine, &now)? };
