@@ -22,6 +22,9 @@
 
 use super::per_op::sanitise;
 use super::write::write_all;
+#[path = "posting_doors.rs"]
+mod doors;
+pub use doors::verify_report;
 use super::{
     file_stem, script_of, verification_report, viewer_map,
     wcs_slot, GateProblemKind, Posted, Refusal,
@@ -256,7 +259,7 @@ pub(super) fn post_mounts_with(
         Some((None, _)) => false,
         None => mounts.iter().any(|mount| super::agie::is_native(&mount.post)),
     } {
-        return Err("An Agie Wire EDM job requires a single mount and setup".into());
+        return Err(doors::AGIE_ONE_MOUNT.into());
     }
     if mounts.len() <= 1 {
         let posted = match explicit {
