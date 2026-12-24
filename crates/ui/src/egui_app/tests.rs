@@ -3200,7 +3200,7 @@ fn the_nav_bar_drives_view_state() {
     set_pos(&mut harness, c + egui::vec2(30.0, 0.0));
     button_at(&mut harness, egui::PointerButton::Primary, c + egui::vec2(30.0, 0.0), false);
     harness.run_steps(2);
-    assert_ne!(harness.state().state.cam.yaw, -0.9, "the orbit must move yaw");
+    assert_ne!(harness.state().state.cam.yaw, crate::view_frame::ISO_YAW, "the orbit must move yaw");
     let p = {
         let h = hud(harness.state());
         h.nav_rect(viewport_hud::Nav::Iso).center()
@@ -3208,8 +3208,8 @@ fn the_nav_bar_drives_view_state() {
     click_viewport(&mut harness, p);
     {
         let sh = harness.state();
-        assert_eq!(sh.state.cam.yaw, -0.9, "Iso is the house yaw, exactly");
-        assert_eq!(sh.state.cam.pitch, 0.5);
+        let iso = (crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH);
+        assert_eq!((sh.state.cam.yaw, sh.state.cam.pitch), iso, "Iso is the true isometric, exactly (#7556)");
     }
 
     // Wireframe: the same field the Solids radios own, flipped twice.
