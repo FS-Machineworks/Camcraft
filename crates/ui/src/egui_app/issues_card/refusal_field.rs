@@ -10,7 +10,6 @@
 //! Provenance: our own design over the field-find request; no vendor
 //! material.
 
-use camcraft_app::machining2d::GenError;
 use camcraft_app::model;
 use camcraft_app::operation::{self, OpType};
 use camcraft_app::schema::Operation;
@@ -18,9 +17,12 @@ use camcraft_app::world::{Entity, EntityViewGet, World};
 use egui::{Context, Id};
 
 use crate::actions;
-use crate::egui_app::layout::field_find;
+use crate::egui_app::layout::{field_find, field_mark};
 use crate::egui_app::op_tabs::SEC_GEO;
 use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
+
+/// The key of the Tool row, which each kind that mounts a tool has.
+pub(crate) const TOOL_FIELD: &str = "Tool";
 
 /// One field that a refusal can name: the key the generator stores, the
 /// kind whose page draws it, and the section that holds the row. The key

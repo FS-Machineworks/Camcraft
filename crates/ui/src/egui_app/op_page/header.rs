@@ -4,7 +4,7 @@ use egui::Ui;
 use camcraft_app::schema::Operation;
 use crate::state::{CommandKind, State};
 use super::super::fields::combo_owned;
-use super::super::issues_card::causes::TOOL_FIELD;
+use super::super::issues_card::refusal_field::TOOL_FIELD;
 use super::super::layout::{field_find, field_mark, list_row, named_by, prop_grid};
 
 /// Tool, Coolant, Source and Setup as label | control rows, in two grids:
