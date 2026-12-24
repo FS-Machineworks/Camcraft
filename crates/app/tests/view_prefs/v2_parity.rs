@@ -22,7 +22,7 @@ macro_rules! fields {
 }
 
 /// The kinds whose table has one row for each field.
-fn field_kinds() -> [(OpType, &'static [&'static str]); 4] {
+fn field_kinds() -> [(OpType, &'static [&'static str]); 5] {
     [
         (
             OpType::Contour,
@@ -105,6 +105,30 @@ fn field_kinds() -> [(OpType, &'static [&'static str]); 4] {
                 blend_turns,
                 blend_radius,
                 rest,
+                corner_relief,
+                tilt,
+                pass_start,
+                picks,
+            }),
+        ),
+        (
+            OpType::Offset2D,
+            fields!(Offset2D {
+                stepover,
+                stock_to_leave,
+                clearance_z,
+                retract_z,
+                top_z,
+                bottom_z,
+                stepdown,
+                feed,
+                plunge_feed,
+                climb,
+                entry,
+                helix_radius,
+                links,
+                blend_turns,
+                blend_radius,
                 corner_relief,
                 tilt,
                 pass_start,
