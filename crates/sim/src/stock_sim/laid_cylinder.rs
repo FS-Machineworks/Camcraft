@@ -58,7 +58,7 @@ impl LaidCylinder {
             (f64::NEG_INFINITY, f64::INFINITY)
         } else {
             let disc = bq * bq - 4.0 * aq * cq;
-            if !(disc >= 0.0) {
+            if disc.is_nan() || disc < 0.0 {
                 return None; // a miss, or non-finite coordinates
             }
             let root = disc.sqrt();
