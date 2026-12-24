@@ -245,3 +245,38 @@ fn an_operation_that_is_pasted_into_the_folder_after_the_turn_is_held() {
     regroup(&world, &mut h, &folder, &["Pasted"]);
     assert_eq!(notes(&world, "Pasted"), [DIRECTION]);
 }
+
+/// The two rows of the pre-check of #8431: a direction that stays keeps the
+/// note. They posted a copy at X40 Y-20 and at X25.858 Y-14.142.
+#[test]
+fn a_direction_that_stays_in_a_new_grid_keeps_the_note() {
+    let edit = |kind| PatternEdit { kind: Some(kind), ..Default::default() };
+    let grid = |count2, dir2| PatternKind::Grid { dir1: [1.0, 0.0, 0.0], count1: 2, spacing1: PITCH, dir2, count2, spacing2: PITCH };
+    let (y, slant) = ([0.0, 1.0, 0.0], [-1.0, 1.0, 0.0]);
+    for (before, angle, after) in [(row([1.0, 0.0, 0.0], 2), 90.0, grid(1, y)), (grid(2, y), 45.0, grid(2, slant))] {
+        let (world, mut h, folder) = patterned(1);
+        h.execute(&world, EditPatternFolder::new(&world, &folder, &edit(before)).expect("before the turn"));
+        assert!(notes(&world, "Cut").is_empty());
+        h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, angle]).expect("turn"));
+        h.execute(&world, EditPatternFolder::new(&world, &folder, &edit(after)).expect("one direction stays"));
+        assert_held(&world, &mut h, &format!("{angle} degrees"));
+    }
+}
+
+/// The folder has only a member of another part when the part turns.
+#[test]
+fn a_folder_with_a_member_of_another_part_remembers_the_turn() {
+    let (world, mut h, folder) = patterned(2);
+    let plug = moved(target(), Point3::new(200.0, 0.0, 0.0), [0.0, 0.0, 0.0, 1.0]);
+    h.execute(&world, ImportModel::from_mesh("other", Mesh::from_facets(plug)));
+    let mill = catalog().into_iter().find(|(n, _)| *n == MILL).map(|(_, t)| t).expect("tool");
+    h.execute(&world, AddTool::new(&world, MILL, mill).expect("add tool"));
+    h.execute(&world, CreateOperation::new(&world, "Other", MILL, SrcRef::Entity("other".into()), contour_params()).expect("a contour"));
+    regroup(&world, &mut h, &folder, &["Other"]);
+    let rot = setup_align::rotation_from_angles([0.0, 0.0, 90.0]).expect("turn");
+    h.execute(&world, MoveModel::new(&world, "part", Location { rot, ..Default::default() }).expect("turn of the first part"));
+    assert!(notes(&world, "Other").is_empty(), "the other part did not turn");
+    regroup(&world, &mut h, &folder, &["Other", "Cut"]);
+    assert_eq!(notes(&world, "Cut"), [DIRECTION]);
+    assert!(notes(&world, "Other").is_empty());
+}
