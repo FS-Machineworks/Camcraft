@@ -81,8 +81,10 @@ impl State {
         // field never changes another one.
         let lathe = camcraft_app::part_in_spindle::work_kind(&self.world, setup) == camcraft_app::machine::Kind::Lathe;
         let bar = if lathe { camcraft_app::stock_fit::bar(&self.world, setup) } else { None };
-        self.stock_ui.fit_clamp = bar.map_or(0.0, |(_, clamp)| clamp);
-        if let Some((margin, _)) = bar {
+        // A bar that is laid along X or Y reads no room back; its clamp stays
+        // what the draft had, or turning it back would give 0 mm to clamp.
+        if let Some((margin, clamp)) = bar {
+            self.stock_ui.fit_clamp = clamp;
             self.stock_ui.fit_margin = margin;
         }
         if camcraft_app::setup::stock_entity(&self.world, setup).is_none() {
