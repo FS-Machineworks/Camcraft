@@ -713,6 +713,11 @@ pub enum CommandKind {
     SetDocumentWorkOffset {
         slot: Option<usize>,
     },
+    /// #6645: toggle a setup's leading Probe work-offset operation.
+    SetSetupProbeWorkOffset {
+        setup: Option<String>,
+        enabled: bool,
+    },
     /// Turn the part in a setup (#326): about X, then Y, then Z, degrees,
     /// about `pivot` (#606: the setup's WCS origin, or the centre of the
     /// parts' bounds - the presets'). All zero is "As modelled".
@@ -1306,11 +1311,11 @@ pub struct State {
     /// A failed Windows hook or the OpenGL fallback keeps the system frame.
     pub custom_titlebar: bool,
     /// M2.3 program material sim: None while the Deviate cell is dark,
-    /// `Some` while its sheet paints the stock's place. Frozen evidence
-    /// of one program state, exactly like [`PostView`]'s text - never a
-    /// command, never saved, retired by a document switch; an edit does
-    /// not silently re-run it, re-arming re-judges.
+    /// `Some` while its sheet paints the stock's place. Frozen evidence of one
+    /// program state, like [`PostView`]'s text: never a command, never saved,
+    /// retired by a document switch; only re-arming re-judges an edit.
     pub program_sim: Option<camcraft_app::stock_sim::ProgramSim>,
+    pub(crate) play_elsewhere: bool, // #8304: the view shows another setup than the active one (`play_setup`)
     /// M7.2 B3b: the program walked through the field arm, for the
     /// traced viewport stock. `None` until a GPU-backed frame asks for
     /// it (`actions::ensure_field_view`), then the view or its refusal -
@@ -1612,9 +1617,9 @@ pub struct State {
     /// The Boundary group's view state and caches (M11.5 UX): open this
     /// frame, the draft's machined-area preview, the entries' shapes.
     pub boundary_view: crate::boundary_draft::BoundaryView,
-    /// The incoming stock's viewport sheet (#406), cached per document
-    /// version while a carried setup's settings page is open.
+    /// Incoming stock sheet (#406) and the stock-corner read (#8438).
     pub incoming_view: crate::incoming_view::IncomingView,
+    pub stock_corners: crate::stock_corner_cache::CornerCache,
     /// The Geometry list row under the pointer this frame, if any: the
     /// pane answers "which one is that?" by lighting the feature in the
     /// viewport, like pointer hover does. Ephemeral view state (the
@@ -1870,10 +1875,15 @@ impl State {
             *self.status = format!("copy failed: '{name}' is not an operation");
             return;
         };
+        let meta = model::operation_meta_of(&self.world, &entity);
+        if meta.setup_work_offset_probe {
+            *self.status = format!("copy refused: '{name}' is managed by Setup 'Probe work offset'");
+            return;
+        }
         let label = model::operation_label(&self.world, name, &entity);
         self.operation_clipboard = Some(OperationClipboard {
             label: label.clone(), operation,
-            needs_review: model::operation_meta_of(&self.world, &entity).needs_review,
+            needs_review: meta.needs_review,
         });
         *self.status = format!("copied operation {label}");
     }
@@ -2515,6 +2525,24 @@ impl State {
             }
             CommandKind::SetSetupWorkOffset { setup, slot } => self.set_setup_work_offset(&setup, slot),
             CommandKind::SetDocumentWorkOffset { slot } => self.set_document_work_offset(slot),
+            CommandKind::SetSetupProbeWorkOffset { setup, enabled } => {
+                match camcraft_app::commands::SetSetupProbeWorkOffset::run(
+                    &self.world,
+                    &mut self.history,
+                    setup.as_deref(),
+                    enabled,
+                ) {
+                    Ok(setup_name) => {
+                        self.doc_version += 1;
+                        *self.status = if enabled {
+                            format!("{setup_name} probe work offset enabled")
+                        } else {
+                            format!("{setup_name} probe work offset disabled")
+                        };
+                    }
+                    Err(err) => self.refuse(ErrorScope::Setup, format!("probe work offset not changed: {err}")),
+                }
+            }
             k @ (CommandKind::AlignPart { .. }
             | CommandKind::TurnPart { .. }
             | CommandKind::LayPartOnPlane { .. }

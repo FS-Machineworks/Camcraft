@@ -178,6 +178,18 @@ impl EditOperationParams {
         }
         // #6144: a probed rectangle with no size or no room, by name.
         crate::operation::probe_op::rect_gate(world, &params, &prev.tool).map_err(CommandError::Invalid)?;
+        // #6645: a setup's Probe work-offset op stays bound to its setup's offset.
+        if model::operation_meta_of(world, &entity).setup_work_offset_probe
+            && let OpParams::Probe { set_wcs, .. } = &params
+        {
+            let expected = u8::try_from(crate::setup::wcs_slot(world, prev.setup.as_deref())).ok();
+            if *set_wcs != expected {
+                return Err(CommandError::Invalid(
+                    "cannot change set_wcs on the setup's work-offset probe operation - change the setup's work offset or disable 'Probe work offset'"
+                        .to_owned(),
+                ));
+            }
+        }
         chamfer_pick_source_gate(world, &prev.src, &params)?;
         // #1445: a dwell that is not a time from 0 to the bound, or a fine
         // bore with no usable shift, by name.
@@ -210,9 +222,9 @@ impl EditOperationParams {
             slot_gate(world, prev.setup.as_deref(), &prev.src, &params, &prev.tool)?;
         }
         // #1531: a pattern edit meets the 3D Finish pattern law for the
-        // mounted tool.
-        if let (OpParams::Finish3D { pattern, .. }, OpParams::Finish3D { pattern: p0, .. }) = (&params, &prev.params)
-            && pattern != p0
+        // mounted tool; #8072: so does an edit of the stock to leave.
+        if let (OpParams::Finish3D { pattern, stock_to_leave, .. }, OpParams::Finish3D { pattern: p0, stock_to_leave: l0, .. }) = (&params, &prev.params)
+            && (pattern != p0 || stock_to_leave != l0)
             && let Some(msg) = crate::operation::finish3d_tool::door(world, &params, &prev.tool)
         {
             return Err(CommandError::Invalid(msg));
