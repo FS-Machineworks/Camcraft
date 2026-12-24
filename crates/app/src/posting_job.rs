@@ -154,7 +154,7 @@ fn check_inner(
             before();
         }
         if let Err(why) = watch.enter(Stage::Copying) {
-            return Checked::Refused(why);
+            return Checked::Refused(why.into());
         }
         match staged.into_world() {
             Ok(copy) => copy.run(|world| run(world, request, inputs, &watch)).map_or_else(Checked::Refused, Checked::Passed),
@@ -164,7 +164,7 @@ fn check_inner(
     .unwrap_or_else(|_| Checked::Refused(STOPPED.into()));
     // A stop wins over each other end: it is a refusal by name, whatever
     // the half-made check says.
-    let checked = if watch.stopped() { Checked::Refused(CANCELLED.to_owned()) } else { checked };
+    let checked = if watch.stopped() { Checked::Refused(CANCELLED.into()) } else { checked };
     if let Checked::Refused(why) = &checked {
         tracing::warn!("NC program not written: {why}");
     }
