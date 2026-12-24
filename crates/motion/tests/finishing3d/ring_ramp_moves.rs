@@ -4,7 +4,7 @@
 //! Provenance: synthetic solids with the dimensions of the issue.
 
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
-use camcraft_motion::finishing3d::{Finish3DParams, center_cut_guard_shaped, waterline};
+use camcraft_motion::finishing3d::{Finish3DParams, GapLink, center_cut_guard_shaped, parallel, waterline};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::plunge_law::Solid;
 use camcraft_motion::stock_sim::dist_seg_tri;
@@ -31,12 +31,14 @@ fn xy_len(m: &Move) -> f64 {
     m.segments3(1e-4).iter().map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum()
 }
 
-/// No ring ramp move goes down steeper than the ramp angle. The one diagonal
+/// No ring ramp move goes down steeper than the ramp angle. A ramp runs at the
+/// plunge feed, and a raster move does not. The one diagonal
 /// after a plunge that does not end on a cut is the entry along the contact
 /// normal at a top edge (M8.2 B), which has its own angle.
 fn assert_slopes(path: &Toolpath, angle: f64) {
     let slope = angle.to_radians().tan();
-    for (i, m) in path.moves.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Feed && m.to.z < m.from.z) {
+    let down = |m: &Move| m.kind == MoveKind::Feed && m.feed == Some(300.0) && m.to.z < m.from.z;
+    for (i, m) in path.moves.iter().enumerate().filter(|(_, m)| down(m)) {
         if i > 0 && path.moves[i - 1].kind == MoveKind::Plunge && to_cut(path, i, m.from) > 5e-3 {
             continue;
         }
@@ -190,4 +192,52 @@ fn sides_that_lean_out_a_little_generate() {
     let path = ramped(&facets, &p);
     assert_slopes(&path, 15.0);
     assert_no_gouge(&path, &facets, 2.0, p.tolerance);
+}
+
+/// The half cylinder with end caps of the #5618 operation test, whose lap cap
+/// refused the whole finish before the ramps started at the cut above.
+#[test]
+fn a_ridge_with_end_caps_ramps_clear() {
+    let mut facets = Vec::new();
+    for i in 0..50 {
+        let point = |j: usize, y: f64| {
+            let angle = std::f64::consts::PI * j as f64 / 50.0;
+            Point3::new(10.0 * angle.cos(), y, 10.0 + 10.0 * angle.sin())
+        };
+        let (a, b, c, d) = (point(i, -10.0), point(i, 10.0), point(i + 1, 10.0), point(i + 1, -10.0));
+        facets.extend([Triangle::new(a, b, c), Triangle::new(a, c, d)]);
+        facets.push(Triangle::new(Point3::new(0.0, -10.0, 10.0), a, d));
+        facets.push(Triangle::new(Point3::new(0.0, 10.0, 10.0), c, b));
+    }
+    let base = [(-10.0, -10.0), (-10.0, 10.0), (10.0, 10.0), (10.0, -10.0)].map(|(x, y)| Point3::new(x, y, 10.0));
+    facets.extend([Triangle::new(base[0], base[1], base[2]), Triangle::new(base[0], base[2], base[3])]);
+    let mut p = params(20.5, 15.0);
+    p.tool_diameter = 6.0;
+    p.tolerance = 0.025;
+    p.stepover = Some(0.25);
+    p.bottom_z = 10.5;
+    p.clearance_z = 30.0;
+    p.retract_z = Some(22.5);
+    p.gap_link = GapLink::Straight;
+    let solid = Solid { top: f64::INFINITY, footprint: None };
+    let path = center_cut_guard_shaped("3D Finish", true, &solid, true, &p, |q| parallel(&facets, q))
+        .expect("the ridge generates");
+    // Each plunge ends on an earlier cut, or one radius out along the contact
+    // normal, where the diagonal of a tilted wall starts (M8.2 B).
+    let mut on_cut = 0;
+    for (i, m) in path.moves.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Plunge) {
+        if to_cut(&path, i, m.to) < 5e-3 {
+            on_cut += 1;
+            continue;
+        }
+        let n = path.moves.get(i + 1).expect("a move after the plunge");
+        if n.feed != Some(300.0) {
+            continue; // a raster pass or a gentle face: the plunge is its entry
+        }
+        let d = n.to - n.from;
+        assert!((d.dot(d).sqrt() - 3.0).abs() < 1e-4, "the plunge to {:?} is on no cut and no normal", m.to);
+    }
+    assert!(on_cut > 3, "{on_cut} entries start at the cut above");
+    assert_slopes(&path, 15.0);
+    assert_no_gouge(&path, &facets, 3.0, p.tolerance);
 }
