@@ -126,6 +126,11 @@ pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
 // #7882: the contour tab position step (v104).
 mod contour_tab_version;
 pub use contour_tab_version::CONTOUR_TAB_PROJECT_VERSION;
+// #4095: the deep-hole pecking group and its step (v108).
+mod deep_peck_dto;
+pub use deep_peck_dto::DeepPeckDto;
+mod deep_peck_version;
+pub use deep_peck_version::DEEP_PECK_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;
@@ -136,6 +141,8 @@ mod params;
 pub use params::*;
 mod pass_start_dto;
 pub use pass_start_dto::PassStartDto;
+mod rotary_lead_dto;
+pub use rotary_lead_dto::RotaryLeadDto;
 mod path_picks_dto;
 pub use path_picks_dto::{migrate_legacy_patch, PathPickDto, PathPicksDto};
 mod entity;
@@ -148,6 +155,9 @@ mod source_faces_dto;
 mod brep_faces_dto;
 // #6374: the modeled threads of a STEP model (no version step).
 mod modeled_threads_dto;
+// #6374: the threads that were replaced with a bore (v109).
+mod thread_callouts_dto;
+pub use thread_callouts_dto::THREAD_CALLOUT_PROJECT_VERSION;
 // #1339: who vouched for a mesh of unknown fidelity.
 mod vouch_dto;
 pub use vouch_dto::VouchDto;
