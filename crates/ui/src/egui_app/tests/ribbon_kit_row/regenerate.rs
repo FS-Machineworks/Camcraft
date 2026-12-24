@@ -101,7 +101,7 @@ fn add_second_contour(st: &mut State) {
 
 #[test]
 fn ribbon_and_status_bar_queue_the_same_stale_only_command() {
-    for label in [STALE, BAR] {
+    for (role, label) in [(Role::MenuItem, STALE), (Role::Button, BAR)] {
         let mut shell = ShellUi::seeded();
         let st = &mut shell.state;
         add_second_contour(st);
@@ -116,7 +116,10 @@ fn ribbon_and_status_bar_queue_the_same_stale_only_command() {
         h.run_steps(3);
         open_run(&mut h);
         assert!(!h.get_by_role_and_label(Role::MenuItem, STALE).accesskit_node().is_disabled());
-        h.get_by_role_and_label(Role::MenuItem, label).click();
+        if role == Role::Button {
+            open_run(&mut h); // the button of the status bar: the menu is closed first
+        }
+        h.get_by_role_and_label(role, label).click();
         h.run_steps(2);
         let st = &mut h.state_mut().state;
         assert_eq!(st.pending.iter().filter(|c| matches!(c, CommandKind::RegenerateAll)).count(), 1);

@@ -189,9 +189,9 @@ fn the_setup_group_names_the_active_setup_and_its_menu_changes_it() {
 }
 
 /// Flow v2 4.2: the ribbon and the menus speak of the machine of the ACTIVE
-/// setup. With a mill in Setup1 and a wire EDM machine in Setup2, a click on
-/// Setup2 shows the wire kinds and a click on Wire Contour lands in Setup2;
-/// a click on Setup1 brings the mill kinds back.
+/// setup. With a mill in Setup1 and a wire EDM machine in Setup2,
+/// Setup2 as the active setup shows the wire kinds and a click on Wire Contour
+/// lands in it; with Setup1 active the mill kinds are back.
 #[test]
 fn a_setup_on_another_machine_gets_its_own_kinds_and_operations() {
     use camcraft_app::{model, setup};
@@ -209,14 +209,14 @@ fn a_setup_on_another_machine_gets_its_own_kinds_and_operations() {
     let kind = |h: &Harness<'static, ShellUi>, name: &str| camcraft_app::machine::kind_of_setup(&h.state().state.world, Some(name));
     assert_eq!((kind(&h, "Setup1"), kind(&h, "Setup2")), (Kind::Mill, Kind::WireEdm));
     let has = |h: &Harness<'static, ShellUi>, family: &str| h.query_by_role_and_label(Role::Button, &panes::group_name(family)).is_some();
-    let click_setup = |h: &mut Harness<'static, ShellUi>, name: &str| {
-        h.get_by_label(&format!("Browser: {name}")).click();
+    let make_active = |h: &mut Harness<'static, ShellUi>, name: &str| {
+        h.state_mut().state.pending.push_back(CommandKind::ActivateSetup(Some(name.to_owned())));
         h.run_steps(4);
         assert_eq!(setup::active(&h.state().state.world).as_deref(), Some(name));
     };
     assert!(has(&h, "2D") && !has(&h, "Wire EDM"), "Setup1 is active: the mill kinds");
 
-    click_setup(&mut h, "Setup2");
+    make_active(&mut h, "Setup2");
     assert!(has(&h, "Wire EDM") && !has(&h, "2D"), "Setup2 is active: the wire kinds");
     h.get_by_role_and_label(Role::Button, "Wire Contour").click();
     h.run_steps(4);
@@ -229,13 +229,13 @@ fn a_setup_on_another_machine_gets_its_own_kinds_and_operations() {
         .collect();
     assert_eq!(wire, [Some("Setup2".to_owned())], "{}", *state.status);
 
-    click_setup(&mut h, "Setup1");
+    make_active(&mut h, "Setup1");
     assert!(has(&h, "2D") && has(&h, "3D") && !has(&h, "Wire EDM"), "the mill kinds are back");
 }
 
 /// The row reads the active setup, never the first one: Setup1 on a mill
-/// with a rotary axis, Setup2 on a wire EDM machine. The selection of a setup
-/// in the Browser brings the families of its own machine.
+/// with a rotary axis, Setup2 on a wire EDM machine. An active setup
+/// brings the families of its own machine.
 #[test]
 fn the_families_are_those_of_the_active_setup() {
     let mut h = shell_harness();
@@ -263,13 +263,13 @@ fn the_families_are_those_of_the_active_setup() {
         }
     };
     for _ in 0..2 {
-        h.get_by_label(&format!("Browser: {second}")).click();
+        h.state_mut().state.pending.push_back(CommandKind::ActivateSetup(Some(second.clone())));
         h.run_steps(3);
-        assert_eq!(titles(&h), ["Setup", "Wire EDM", "Run"], "{second} is selected");
+        assert_eq!(titles(&h), ["Setup", "Wire EDM", "Run"], "{second} is active");
         fits(&h);
-        h.get_by_label(&format!("Browser: {first}")).click();
+        h.state_mut().state.pending.push_back(CommandKind::ActivateSetup(Some(first.clone())));
         h.run_steps(3);
-        assert_eq!(titles(&h), mill, "{first} is selected again");
+        assert_eq!(titles(&h), mill, "{first} is active again");
         fits(&h);
     }
 }

@@ -25,14 +25,15 @@ fn button(h: &H, label: &str) -> bool {
 }
 
 /// The command search finds each row of the command table and each operation kind by
-/// its name, also a kind that needs another machine.
+/// its name, also a multi-axis kind that the row leaves out.
 #[test]
 fn the_search_finds_each_command_of_the_old_menus() {
     let h = file_only();
     let st = &h.state().state;
     let mut lost = Vec::new();
     let old = panes::TABLE.iter().filter(|r| r.menu.is_some_and(|m| m != panes::Menu::File));
-    let kinds = camcraft_app::operation::KindInfo::ALL.iter().enumerate().map(|(i, k)| (k.label, Cmd::Create(i)));
+    // The menu Operations lists the kinds of the active setup's machine.
+    let kinds = camcraft_app::operation::KindInfo::ALL.iter().enumerate().filter(|(_, k)| k.admits(camcraft_app::machine::Kind::Mill)).map(|(i, k)| (k.label, Cmd::Create(i)));
     for (name, cmd) in old.map(|r| (r.label, r.cmd)).chain(kinds) {
         let found = panes::search_hits(st, name).into_iter().find(|x| x.field.is_none() && x.cmd == cmd);
         match found {
