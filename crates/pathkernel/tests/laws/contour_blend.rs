@@ -1,6 +1,6 @@
 //! #8184, the blend laws of the contour recipe (`docs/decisions/8184-v2-contour-blends.md`):
 //! each turn of a finish lap that is sharper than the blend radius rides one arc of that radius;
-//! the blended lap stays in the cutter-centre area (it never cuts the wall) and each tool disc on
+//! the blended lap stays in the cutter-centre area within the plan tolerance and each tool disc on
 //! it stays in the material that the clearing cuts and the sharp lap cleared; the leads and the
 //! seams of the finish stay; a blend that does not fit is refused by name.
 //!

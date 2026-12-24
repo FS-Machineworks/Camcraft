@@ -1,8 +1,10 @@
 //! Implements the turning-point blends of the finish lap (#8184, a stage after the finish stage 7; `docs/decisions/8184-v2-contour-blends.md`): each turn of a lap sharper than the blend radius rides an arc of that radius, the boundary of the morphological opening of the cutter-centre area (Serra, Image Analysis and Mathematical Morphology, 1982); corner rounding by a tangent arc as in machine-tool handbooks (Smid, CNC Programming Handbook, 2003).
 //!
 //! - The blended lap runs on a loop of the opening of the cutter-centre
-//!   area at leave 0 by the radius: inside the area, so it does not cut the
-//!   wall ([`BLEND_CUTS_WALL`] is the check of that law).
+//!   area at leave 0 by the radius: inside the area within the plan
+//!   tolerance, so it cuts the wall by no more than that tolerance, as the
+//!   sharp lap does ([`BLEND_CUTS_WALL`] is the check of that law; a
+//!   defensive check, as the opening lies in the area by construction).
 //! - Each piece that the opening cuts off deeper than the tolerance is one
 //!   turn: it meets the lap in one run that turns one way (toward the air)
 //!   by less than a half turn. A narrow passage, a spur, a reversal or a
@@ -167,8 +169,11 @@ fn walk_on(open: &[Loop], used: &mut [bool], l: &FinishLap) -> Result<Vec<Point2
     pts.push(s);
     pts.extend((1..=n).map(|j| lp[(i + j) % n]));
     pts.push(s);
-    // The overlap of the sharp lap: its length after the lap comes back to the start.
-    let back = (1..sharp.len()).find(|&j| sharp[j] == s).unwrap_or(sharp.len() - 1);
+    // The overlap of the sharp lap: its length after the lap comes back to
+    // the start. The last point within the kernel tolerance of the start is
+    // that return: the overlap is shorter than the loop (the finish refuses
+    // a longer one), so it does not reach the start again.
+    let back = (1..sharp.len()).rev().find(|&j| (sharp[j].x - s.x).hypot(sharp[j].y - s.y) <= KERNEL_TOL).unwrap_or(sharp.len() - 1);
     let mut left: f64 = sharp[back..].windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
     let (mut at, mut j) = (s, i + 1);
     while left > 0.0 && j <= i + 2 * n {

@@ -25,8 +25,10 @@
      reversal, or a loop that the opening loses is `BLEND_NO_FIT`;
    - each lap keeps its start and its end, where the leads that the finish
      proved meet it. A blend that reaches either one is `BLEND_AT_SEAM`;
-   - the blended lap stays in the cutter-centre area (`BLEND_CUTS_WALL`): it
-     never cuts the wall;
+   - the blended lap stays in the cutter-centre area within the plan
+     tolerance (`BLEND_CUTS_WALL`): it cuts the wall by no more than that
+     tolerance, as the sharp lap does. This is a defensive check: no input
+     makes it fire (see "The wall check is defensive" below);
    - each tool disc on the blended lap lies in the material that the
      clearing (its cuts and its swept region) and the sharp lap clear
      (`BLEND_UNCLEARED`). The blend so takes no more than the sharp lap that
@@ -74,7 +76,42 @@ cannot read as one turn is refused, never cut.
 Blending only sharp corners, or shrinking a radius that does not fit, is a
 change of `turns` and `walk_on` in `finish/blend.rs`.
 
-**Overlap.** PR #8114 (stock to leave, tabs, finish sequence of the V2
-Contour) changes the same files (`contour_v2.rs`, `recipe_contour.rs`,
-`planner_compare.rs`). Its lap area at the stock to leave is the area this
-stage opens; the two compose.
+**The wall check is defensive.** `BLEND_CUTS_WALL` has no pin, because no
+input of the stage makes it fire, and deleting it leaves the tests green.
+Each point of a blended lap is a vertex of a loop of the opening, or the
+start or the end of the sharp lap, which lie within `SNAP` (0.1 um) of that
+loop. The opening and the room of the check are both built from the same
+`area`, so a hand-built `Finish` or a wider `lap` region cannot move one
+without the other. The opening lies in the area by construction. The
+growing arcs are inscribed chords (`FLAT`, inside the arc). The shrink's
+arcs at a reflex vertex of the area are inscribed too, so they can reach
+past the area by at most their sagitta, which is under `ARC_TOL`. And the
+reflex vertices of a cutter-centre area are the chords of its own rounds,
+so each turns very little and its sagitta is far smaller. The room allows
+the tolerance plus `ARC_TOL`, and the check ignores a run outside that is
+shorter than `KERNEL_TOL`. A probe that was not committed (8 shapes:
+square, rounded squares, T pocket, chamfer, island, triangle, star; 80
+radii from 0.05 to 4) measured at most 1.4 nm of the opening past the area,
+and 1920 recipe runs at tolerances of 1 nm, 0.1 um and the pins'
+tolerance planned 1102 and never fired it. The check stays as the named
+guard for a later change to the opening or to the room.
+
+**Overlap with #8114.** PR #8114 (stock to leave, tabs and finish sequence
+of the V2 Contour) changes the same files. A trial merge of the two heads
+gives:
+- textual conflicts in the `use crate::finish::{...}` line of
+  `recipe_contour.rs` (not the fields), in two hunks of `contour_v2.rs`
+  (the `tool_diameter` and `stock_to_leave` bindings of `supported()`, and
+  the `level(...)` call next to #8114's `let tabbed`), in the case array of
+  `planner_compare.rs` and in the rows of `docs/design/v2-parity.md`;
+- one conflict that git cannot see: after the textual resolution the motion
+  lib tests do not compile, `error[E0063]: missing field 'blend'` at #8114's
+  new `crates/motion/src/machining2d/contour_v2_stock_tests.rs:241`. With
+  `blend: None` added there, the merged tree compiles and passes.
+- #8114's `tabs::fit_lap` re-fits `out.finish.laps`, which are the blended
+  laps when a blend radius is set. Its lap area at the stock to leave is the
+  area this stage opens.
+- No test yet plans blends together with a stock to leave above 0 or with
+  tabs. The second merge needs that pin; `blend: None` at #8114's recipe
+  sites compiles, but does not decide what a blend means at the stock to
+  leave or with tabs.

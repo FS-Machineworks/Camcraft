@@ -318,7 +318,7 @@ fn v2_contour_of_a_pocket_roughed_only_by_a_smaller_end_mill_is_refused_by_name(
 /// plan, `planner_compare_square.rs`). On the roughed pocket the old planner plans it, and V2 refuses it
 /// by name: never a path that drops the option.
 #[test]
-fn each_entry_pick_and_blend_option_plans_on_v1_and_is_refused_by_name_on_v2() {
+fn each_pick_option_plans_on_v1_and_is_refused_by_name_on_v2() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
     let (world, _h) = pocket_job(Some(TOOL), pocket_block());
     let e = model::find_by_name(&world, OP).expect("op");
