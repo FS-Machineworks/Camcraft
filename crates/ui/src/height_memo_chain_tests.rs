@@ -3,8 +3,8 @@
 //! middle moves the heights and the retract warning of the last one.
 //! Provenance: our own fixture after the steps of the issue.
 
-use camcraft_app::commands::{ActivateSetup, AlignPartToSetup, CreateSetup, SetSetupMachine, SetSetupStockSource, SetStock};
-use camcraft_app::geometry::Point3;
+use camcraft_app::commands::{ActivateSetup, AlignPartToSetup, CreateSetup, ImportModel, SetSetupMachine, SetSetupStockSource, SetStock};
+use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::machine::Machine;
 use camcraft_app::operation::{Height, HeightReference as R, SrcRef};
 use camcraft_app::schema::Location;
@@ -95,6 +95,9 @@ fn a_break_in_the_middle_leaves_no_old_height() {
     };
     for (what, change) in [("alignment", turn), ("machine", lathe)] {
         let mut state = chain();
+        // An alignment turns a part, so the project needs one.
+        let block = cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 5.0));
+        state.history.execute(&state.world, ImportModel::from_mesh("block", block));
         let high = top(&state);
         assert_eq!(shown(&state), Ok(high + 2.0), "{what}");
         change(&mut state);
