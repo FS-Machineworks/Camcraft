@@ -2,7 +2,9 @@
 //! that is lower than the first level. From the second level the box
 //! takes the room of the lead-in, so the whole ring starts at a place
 //! that the level above did not cut. The rapid went 3 mm into stock, and
-//! the entry and the lead-in cut two stepdowns.
+//! the entry and the lead-in cut two stepdowns. The helix has the same
+//! fault apart from the ring: its orbit stands in the core, and the box
+//! can move it while the ring keeps its start.
 //!
 //! The pins measure the axial engagement of every move, the rapids and
 //! the plunges included, on a height grid read 0.05 mm inside the tool
@@ -210,6 +212,45 @@ fn a_ring_that_starts_at_a_new_place_meets_no_stock_in_a_rapid_and_one_stepdown_
     }
 }
 
+/// With a straight lead the ring keeps its start, but the box moves the
+/// orbit of the helix: the rapid went 3 mm into the core.
+#[test]
+fn a_helix_that_goes_down_at_a_new_place_is_stepped_down_there() {
+    for lead_height in [0.0, 2.0] {
+        let mut p = params(Entry3D::Helix, Lead::Linear { length: 3.0 }, Link::Clearance);
+        p.links.approach.lead_height = lead_height;
+        let t = contour_avoid(&square(20.0), &p, &item(-5.0, -13.0, -5.0)).expect("the helix with a straight lead");
+        assert_safe(&t, STEP, &format!("lead height {lead_height}"));
+        assert!(t.notes.iter().any(|n| n.contains("the helix onto Z -8.000")), "the note names the level: {:?}", t.notes);
+    }
+}
+
+/// The box is lower than the second level: the third level starts over
+/// stock of three stepdowns, so two extra passes are cut.
+#[test]
+fn a_start_over_three_stepdowns_of_stock_gets_each_pass() {
+    for (entry, lead, x) in [
+        (Entry3D::Ramp, LEAD, -8.0),
+        (Entry3D::Helix, LEAD, -8.0),
+        (Entry3D::Helix, Lead::Linear { length: 3.0 }, -5.0),
+    ] {
+        let mut p = params(entry, lead, Link::Clearance);
+        p.bottom_z = -12.0;
+        let t = contour_avoid(&square(20.0), &p, &item(x, -13.0, -9.0)).expect("three levels");
+        assert_safe(&t, STEP, &format!("{entry:?}, {lead:?}"));
+    }
+}
+
+/// With an overlap the ring's walk stays on its cuts, and the lead-in alone
+/// stands over stock.
+#[test]
+fn a_lead_in_alone_over_stock_is_stepped_down_to() {
+    let mut p = params(Entry3D::Ramp, LEAD, Link::Clearance);
+    p.links.approach.overlap = 3.0;
+    let t = contour_avoid(&square(20.0), &p, &issue_item()).expect("the ring with an overlap");
+    assert_safe(&t, STEP, "overlap 3");
+}
+
 /// A compensated ring is one span from its lead-in to its lead-out: with
 /// the box at any place it has no rapid in stock, or it is refused by name.
 #[test]
@@ -217,18 +258,15 @@ fn a_compensated_ring_has_no_rapid_in_stock_or_is_refused_by_name() {
     let mut p = params(Entry3D::Plunge, Lead::Perpendicular { length: 5.0 }, Link::Clearance);
     p.links.approach.compensation = Compensation::Control;
     let (mut safe, mut refused) = (0, 0);
-    for i in 0..13 {
-        for j in 0..13 {
-            let (x, y) = (-20.0 + 3.0 * f64::from(i), -19.0 + 3.0 * f64::from(j));
-            match contour_avoid(&square(20.0), &p, &item(x, y, -5.0)) {
-                Ok(t) => {
-                    assert_safe(&t, f64::INFINITY, &format!("({x}, {y})"));
-                    safe += 1;
-                }
-                Err(e) => {
-                    assert!(e.to_string().contains("control compensation"), "({x}, {y}): {e}");
-                    refused += 1;
-                }
+    for (x, y) in places() {
+        match contour_avoid(&square(20.0), &p, &item(x, y, -5.0)) {
+            Ok(t) => {
+                assert_safe(&t, f64::INFINITY, &format!("({x}, {y})"));
+                safe += 1;
+            }
+            Err(e) => {
+                assert!(e.to_string().contains("control compensation"), "({x}, {y}): {e}");
+                refused += 1;
             }
         }
     }
@@ -257,25 +295,24 @@ fn a_ring_that_keeps_its_start_gets_no_extra_pass() {
     }
 }
 
-/// The faults of `entry` with the box at 169 places over the pocket, the
-/// issue's own place among them.
-fn sweep(entry: Entry3D, level: Link, limit: f64) -> Vec<String> {
-    let p = params(entry, LEAD, level);
-    let mut bad = Vec::new();
-    for i in 0..13 {
-        for j in 0..13 {
-            let (x, y) = (-20.0 + 3.0 * f64::from(i), -19.0 + 3.0 * f64::from(j));
-            let t = contour_avoid(&square(20.0), &p, &item(x, y, -5.0)).expect("a path at each place");
-            bad.extend(fault(&t, limit).map(|why| format!("({x}, {y}): {why}")));
-        }
-    }
-    bad
+/// 169 places of the box over the pocket, the issue's own among them.
+fn places() -> impl Iterator<Item = (f64, f64)> {
+    (0..169).map(|k| (-20.0 + 3.0 * f64::from(k / 13), -19.0 + 3.0 * f64::from(k % 13)))
+}
+
+/// The faults of `entry` with the box at each place.
+fn sweep(entry: Entry3D, lead: Lead, level: Link, limit: f64) -> Vec<String> {
+    let p = params(entry, lead, level);
+    let run = |(x, y)| {
+        let t = contour_avoid(&square(20.0), &p, &item(x, y, -5.0)).expect("a path at each place");
+        fault(&t, limit).map(|why| format!("({x}, {y}): {why}"))
+    };
+    places().filter_map(run).collect()
 }
 
 /// The feeds of the Plunge entry are not judged here: its dive point can
 /// move at a lower level (#8399).
-#[test]
-fn an_item_anywhere_in_the_pocket_never_puts_a_rapid_in_stock() {
+fn assert_no_rapid_in_stock(lead: Lead) {
     let cases = [
         (Entry3D::Ramp, Link::Clearance, STEP),
         (Entry3D::Ramp, Link::KeepDown, STEP),
@@ -284,10 +321,30 @@ fn an_item_anywhere_in_the_pocket_never_puts_a_rapid_in_stock() {
         (Entry3D::Plunge, Link::Clearance, f64::INFINITY),
     ];
     std::thread::scope(|s| {
-        let runs = cases.map(|(entry, level, limit)| (entry, level, s.spawn(move || sweep(entry, level, limit))));
+        let runs = cases.map(|(entry, level, limit)| (entry, level, s.spawn(move || sweep(entry, lead, level, limit))));
         for (entry, level, run) in runs {
             let bad = run.join().expect("the sweep ran");
-            assert!(bad.is_empty(), "{entry:?}, {level:?}: {bad:?}");
+            assert!(bad.is_empty(), "{entry:?}, {lead:?}, {level:?}: {bad:?}");
         }
     });
+}
+
+#[test]
+fn an_item_anywhere_in_the_pocket_never_puts_a_rapid_in_stock() {
+    assert_no_rapid_in_stock(LEAD);
+}
+
+#[test]
+fn an_item_anywhere_never_puts_a_rapid_in_stock_with_no_lead() {
+    assert_no_rapid_in_stock(Lead::None);
+}
+
+#[test]
+fn an_item_anywhere_never_puts_a_rapid_in_stock_with_a_linear_lead() {
+    assert_no_rapid_in_stock(Lead::Linear { length: 3.0 });
+}
+
+#[test]
+fn an_item_anywhere_never_puts_a_rapid_in_stock_with_a_perpendicular_lead() {
+    assert_no_rapid_in_stock(Lead::Perpendicular { length: 3.0 });
 }

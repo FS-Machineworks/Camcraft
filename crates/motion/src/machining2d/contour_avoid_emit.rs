@@ -9,11 +9,11 @@ use crate::geo2d::Point2;
 use crate::links::Link;
 
 use super::arcs::push_segs;
-use super::contour::{ContourParams, Lead, PreparedBand};
+use super::contour::{ContourParams, Lead, PreparedBand, Side};
 use super::contour_avoid_clip::{Clip, clip_polyline, legal_regions, segs_clear_of};
 pub(super) use super::contour_avoid_piece::AvoidSink;
 use super::contour_avoid_piece::{check_pick_clear, plan_window_avoid, push_open_piece, rotate_clear_start};
-use super::contour_avoid_start::{RingCut, step_to_start};
+use super::contour_avoid_start::{RingCut, step_to_orbit, step_to_start};
 use super::contour_comp::{self, SpanCtx};
 use super::contour_depth::Ladder;
 use super::contour_entry::{Engage, OpenedArc, crosses, flatten, say, seam_leads, wall_arc_to, wall_arc_top};
@@ -276,12 +276,10 @@ pub(super) fn emit_band_avoid(
             let eng = Engage { p, center: &center_avoid, cert: &cert_avoid, plan: &band.plan, m: &m, legal: &legal_entry, prior: &band.prior };
             let use_inside = inside && center_avoid.contains(e2);
             // #8529: a start that the levels above did not cut is stepped down to.
-            let stepped = if rzi > 0 && k == 0 && !tabbed {
-                let cut = RingCut { e2, poly: &poly, lead: &lead, walk: &walk, out: &lead_off, z, lead_top, arm, inside: use_inside };
-                step_to_start(b, &eng, &cut, hop_z, sink, &mut last_arc[li])?
-            } else {
-                None
-            };
+            let above = if rzi == 0 { p.clearance_z } else { rz[rzi - 1] };
+            let start = RingCut { e2, poly: &poly, lead: &lead, walk: &walk, out: &lead_off, z, above, lead_top, arm, inside: use_inside };
+            let whole_ring = rzi > 0 && k == 0 && !tabbed;
+            let stepped = if whole_ring { step_to_start(b, &eng, &start, hop_z, sink, &mut last_arc[li])? } else { None };
             let ring_to_ring = stepped.is_none() && k == 0 && same_level && !sink.first_entry;
             // #3830, #3917: a ring after another one is entered by the user's arm.
             let ring_in = ring_entry(p, ring_to_ring && !tabbed, inside, rzi == 0, arm, hop_z);
@@ -319,10 +317,14 @@ pub(super) fn emit_band_avoid(
                 };
             if !arced && !linked {
                 if k == 0 {
-                    let level_above = if rzi == 0 { p.clearance_z } else { rz[rzi - 1] };
-                    let prev_z = stepped.map_or(level_above, |s| s.prev_z);
                     let arm = ring_in.as_ref().map_or(arm, |r| r.arm);
-                    let opened = stepped.map_or(super::contour_step::column_opened(rzi, arm, p.entry), |_| arm != Entry3D::Arc);
+                    let open = super::contour_step::column_opened(rzi, arm, p.entry);
+                    let stepped = match stepped {
+                        None if whole_ring && open => step_to_orbit(b, &eng, &start, hop_z, sink, &mut last_arc[li]),
+                        s => s,
+                    };
+                    let prev_z = stepped.map_or(above, |s| s.prev_z);
+                    let opened = stepped.map_or(open, |_| arm != Entry3D::Arc);
                     let step = Step {
                         arm,
                         e2,
@@ -393,5 +395,3 @@ pub(super) fn emit_band_avoid(
     }
     Ok(())
 }
-
-use super::contour_params::Side;
