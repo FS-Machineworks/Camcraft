@@ -226,7 +226,7 @@ mod tests {
     }
 
     #[test]
-    fn a_crossing_low_return_cannot_rapid_onto_an_uncleared_wall_strip() {
+    fn a_crossing_low_return_falls_back_to_a_full_retract() {
         use crate::cl::{MoveKind, PathBuilder};
         use crate::geometry::Point3;
         use crate::machining2d::microlift::{link_at, profile};
@@ -283,7 +283,16 @@ mod tests {
         let before = b.moves_len();
         link_at(&mut b, &ret, 0.0, 5.0, 500.0);
         let path = b.finish();
-        assert!(crate::approach::refusal(&path).is_some_and(|why| why.starts_with(crate::approach::MICROLIFT_REFUSAL)));
-        assert_eq!(path.moves.len(), before, "an unproved crossing fallback emits no rapid landing or plunge");
+        // Issue #8419: the crossing low return falls back to a full
+        // retract for that one return: the traverse rides the retract
+        // plane above the strip, the plunge takes the lead at feed,
+        // and the operation is not refused.
+        assert!(crate::approach::refusal(&path).is_none(), "the crossing return falls back instead of refusing");
+        let new = &path.moves[before..];
+        assert!(
+            new.iter().any(|m| m.kind == MoveKind::Rapid && m.to.z == 5.0),
+            "the traverse rides the retract plane above the strip: {new:?}"
+        );
+        assert!(new.iter().any(|m| m.kind == MoveKind::Plunge && m.to.z == 0.0), "the lead takes the feed plunge: {new:?}");
     }
 }

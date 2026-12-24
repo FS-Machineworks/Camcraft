@@ -176,15 +176,33 @@ fn link_at_retract(b: &mut PathBuilder, ret: &Return, z: f64, hop_z: f64, feed: 
     if try_prof(b, &prof, z, hop_z, feed, adjusted.high, (hz, retract_feed)) {
         return;
     }
-    if !adjusted.high {
-        // A low return proves feeds over cleared stock, not a rapid's
-        // whole landing disc. Only the planner's `LinkLaw::high` has
-        // that proof; changing the flag here would bypass it. Neither
-        // a rapid onto the lead nor an axial fallback is proved here.
+    if adjusted.high {
+        let hop = hop_z.max(z + lift);
+        crate::fed_retract::lift_up(b, hop, hz, retract_feed);
+        b.push(MoveKind::Rapid, Point3::new(end.x, end.y, hop), None);
+        b.push(MoveKind::Plunge, Point3::new(end.x, end.y, z), Some(feed));
+        return;
+    }
+    // Issue #8419: a crossing low return falls back to a full retract
+    // for that one return instead of refusing the operation - the
+    // shape the planner's plain join rides (the 3-D ladder's `None`
+    // join) and the proved high return takes: lift to the retract
+    // plane, rapid across to the lead, and the plunge back at feed
+    // onto the next pass's start. The retract plane (`hop_z`, the
+    // caller's retract-or-clearance plane) carries the traverse above
+    // the part; a low return's own scaled lift is no proved landing
+    // plane and never rides the traverse. The fallback is itself
+    // probed under the crossing law: a shape that still crosses keeps
+    // the named refusal - an unproved post is never emitted.
+    let hop = hop_z.max(z + lift);
+    let mut probe = PathBuilder::new(b.at());
+    crate::fed_retract::lift_up(&mut probe, hop, hz, retract_feed);
+    probe.push(MoveKind::Rapid, Point3::new(end.x, end.y, hop), None);
+    probe.push(MoveKind::Plunge, Point3::new(end.x, end.y, z), Some(feed));
+    if super::arc_cross::moves_cross_prior(probe.moves(), b.moves()) {
         b.note_once(crate::approach::MICROLIFT_REFUSAL);
         return;
     }
-    let hop = hop_z.max(z + lift);
     crate::fed_retract::lift_up(b, hop, hz, retract_feed);
     b.push(MoveKind::Rapid, Point3::new(end.x, end.y, hop), None);
     b.push(MoveKind::Plunge, Point3::new(end.x, end.y, z), Some(feed));
@@ -257,8 +275,10 @@ mod tests {
                 "scaled lift stayed strictly between -0.50 and prior -0.15: {link_feeds:?}"
             );
         }
-        // Case 3: A crossing low return has no proved rapid landing.
-        // Refuse it rather than promoting it or substituting a plunge.
+        // Case 3 (issue #8419): A crossing low return falls back to a
+        // full retract for that one return instead of refusing the
+        // operation: no refusal, the retract-plane traverse and the
+        // feed plunge post, and the fallback crosses nothing.
         {
             let ramp_crossing_y = |y: f64| {
                 let mut b = PathBuilder::new(Point3::new(-10.0, y, 5.0));
@@ -277,8 +297,16 @@ mod tests {
                 let before = b.moves_len();
                 link_at(&mut b, &ret, 0.0, 5.0, 500.0);
                 let path = b.finish();
-                assert!(crate::approach::refusal(&path).is_some(), "the crossing return refuses the operation");
-                assert_eq!(path.moves.len(), before, "the refused return posts no unproved entry");
+                assert!(crate::approach::refusal(&path).is_none(), "the crossing return falls back instead of refusing");
+                let new = &path.moves[before..];
+                assert!(
+                    new.iter().any(|m| m.kind == MoveKind::Rapid && m.to.z == 5.0),
+                    "the traverse rides the retract plane: {new:?}"
+                );
+                assert!(
+                    new.iter().any(|m| m.kind == MoveKind::Plunge && m.to.z == 0.0),
+                    "the lead takes the feed plunge: {new:?}"
+                );
                 crossed_pairs(&path, 0.01)
             };
             assert!(ramp_crossing_y(-10.0 / 3.0).is_empty(), "same-level ramp crossing up leg");
