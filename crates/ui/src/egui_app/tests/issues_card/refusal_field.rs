@@ -146,7 +146,7 @@ fn a_key_without_a_row_on_this_kind_keeps_regenerate() {
         let st = &mut h.state_mut().state;
         let e = model::find_by_name(&st.world, "Contour1").expect("op");
         let mut f = camcraft_app::operation::failure_of(&st.world, &e).expect("record");
-        f.field = Some("Stepdown".into());
+        f.field = Some("No such row".into());
         e.entity_view(&st.world).set(f);
     }
     h.run_steps(2);

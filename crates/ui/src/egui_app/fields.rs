@@ -13,6 +13,8 @@ pub(super) use flecs_ecs::prelude::World;
 
 #[path = "fields_numeric.rs"]
 pub(super) mod numeric;
+#[path = "fields_origin.rs"]
+pub(super) mod origin;
 #[path = "fields_chain_overrides.rs"]
 mod chain_overrides;
 pub(super) use chain_overrides::{sketch_chain_overrides_closed_ui, sketch_chain_overrides_ui};
@@ -145,16 +147,18 @@ fn num_lens(ui: &mut Ui, u: Unit, v: &mut f64, prec: usize, suffix: &str, width:
         })
         .inner
     } else {
-        let mut d = units::to_display(*v, u);
-        let resp = ui.allocate_ui_with_layout([width, h].into(), layout, |ui| {
-            let field = numeric::Field { suffix, decimals: Some(prec), ..numeric::Field::new(0.1 / 25.4) };
-            numeric::add(ui, &mut d, numeric::UNBOUNDED, field)
+        origin::kept(ui, v, 0, |v| format!("{:.prec$}", units::to_display(v, u)), |ui, v| {
+            let mut d = units::to_display(*v, u);
+            let resp = ui.allocate_ui_with_layout([width, h].into(), layout, |ui| {
+                let field = numeric::Field { suffix, decimals: Some(prec), ..numeric::Field::new(0.1 / 25.4) };
+                numeric::add(ui, &mut d, numeric::UNBOUNDED, field)
+            })
+            .inner;
+            if resp.changed() {
+                *v = units::from_display(d, u);
+            }
+            resp
         })
-        .inner;
-        if resp.changed() {
-            *v = units::from_display(d, u);
-        }
-        resp
     }
 }
 

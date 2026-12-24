@@ -65,3 +65,21 @@ fn nothing_is_said_without_a_change_of_a_typed_number() {
     run(&mut state, CommandKind::NewDocument);
     assert!(!state.status.contains("in the part"), "{}", *state.status);
 }
+
+/// The clearance and the retract of a rotary flow are radii about the rotation
+/// axis: a moved work zero changes no number of them.
+#[test]
+fn the_radii_of_a_rotary_operation_are_no_planes() {
+    for kind in [OpType::RotaryFlow, OpType::RotaryGuided] {
+        let mut state = pocketed(true);
+        let e = camcraft_app::model::find_by_name(&state.world, "Pocket1").expect("the operation");
+        let mut op = camcraft_app::model::operation_of(&state.world, &e).expect("an operation");
+        op.params = seed_params(kind.ordinal());
+        if let OpParams::RotaryFlow { clearance_z, .. } | OpParams::RotaryGuided { clearance_z, .. } = &mut op.params {
+            *clearance_z = Height::fixed(45.0);
+        }
+        e.entity_view(&state.world).set(op);
+        zero(&mut state, 80.0);
+        assert!(!state.status.contains("in the part"), "{kind:?}: {}", *state.status);
+    }
+}

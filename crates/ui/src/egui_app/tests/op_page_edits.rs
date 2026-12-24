@@ -16,6 +16,11 @@ use super::*;
 use crate::egui_app::op_page;
 use crate::egui_app::op_tabs::SEC_PASSES;
 
+#[path = "page_look.rs"]
+mod page_look;
+#[path = "page_reads.rs"]
+mod page_reads;
+
 type H = Harness<'static, ShellUi>;
 
 const OP: &str = "Contour1";

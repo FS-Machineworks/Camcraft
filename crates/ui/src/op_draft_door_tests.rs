@@ -125,7 +125,7 @@ fn simulate_waits_for_the_new_path_of_the_page() {
     type_depth(&mut state, -25.0);
     assert!(!state.page_before_mode(Mode::Simulate), "it waits");
     assert!(state.sim.is_none() && state.status.contains("starts when"), "{}", *state.status);
-    state.drain_actions();
+    state.settle();
     assert_eq!(depth(&state, "Rough"), -25.0);
     assert!(current(&state, "Rough"), "the new path is in");
     assert!(state.sim.is_some(), "and the transport plays it: {}", *state.status);
@@ -142,7 +142,7 @@ fn deviate_waits_for_the_new_path_of_the_page() {
     type_depth(&mut state, -25.0);
     assert!(!state.page_before_mode(Mode::Deviate));
     assert!(state.program_sim.is_none(), "no verdict of the old numbers");
-    state.drain_actions();
+    state.settle();
     assert_eq!(depth(&state, "Rough"), -25.0);
     assert!(state.op_page.then.is_none(), "the wait ended: {}", *state.status);
 }
@@ -175,7 +175,7 @@ fn simulate_after_an_apply_waits_for_the_new_path() {
     assert!(!state.has_page_edits() && !current(&state, "Rough"), "applied, stale");
     assert!(!state.page_before_mode(Mode::Simulate), "no old path plays");
     assert!(state.sim.is_none() && state.status.contains("out of date"), "{}", *state.status);
-    state.drain_actions();
+    state.settle();
     assert!(current(&state, "Rough") && state.sim.is_some(), "{}", *state.status);
 }
 
@@ -310,7 +310,7 @@ fn simulate_after_leaving_an_edited_page_plays_the_new_cut() {
     assert!(!current(&state, "Rough"), "and its path is old");
     assert!(!state.page_before_mode(Mode::Simulate), "it waits for the new path");
     assert!(state.sim.is_none(), "{}", *state.status);
-    state.drain_actions();
+    state.settle();
     assert!(current(&state, "Rough"), "the new path is in");
     assert!(state.sim.is_some(), "and the transport plays it: {}", *state.status);
 }

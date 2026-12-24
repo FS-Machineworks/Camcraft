@@ -96,6 +96,7 @@ pub(crate) struct PageState {
     pub left: Vec<OpUi>,
     /// Edits that Esc dropped, for the next Undo.
     pub discarded: Option<Discarded>,
+    pub speed_held: Option<(f64, String)>, // a speed held to the machine's maximum, and its note
     /// Unapplied fields held by the exact delete history entry.
     pub deleted: std::collections::HashMap<u64, OpUi>,
     /// Simulate or Deviate, waiting for the new paths of these operations.
@@ -284,7 +285,7 @@ impl State {
             }
             self.op_ui.base = Some(Box::new(now));
         }
-        let line = format!("{}: {} applied", self.op_label(name), count(n));
+        let line = self.applied_line(name, n, edit);
         self.op_page.note = Some(line.clone());
         *self.status = line;
     }
@@ -310,8 +311,7 @@ impl State {
             self.op_synced = (String::new(), self.doc_version);
         }
         let label = self.op_label(&name);
-        let reason = crate::feedback::apply_refusal(op_of(self, &name).as_ref().map(|op| &op.params), &self.op_ui.params).unwrap_or_else(|| why.to_string());
-        let reason = reason.trim_end_matches('.');
+        let reason = self.refusal_words(&name, why);
         let what = if what.is_empty() { String::new() } else { format!("{what}: ") };
         self.refuse(ErrorScope::Operation, format!("{what}the edits of {label} are not applied - {reason}"));
     }

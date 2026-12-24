@@ -244,3 +244,46 @@ fn an_inch_document_keeps_every_bit_after_a_click_in_and_out() {
         assert_eq!(stored(h.state()).map(|z| z.offset.to_bits()), before, "work zero {zero}");
     }
 }
+
+/// Read 17: the first shown inch number of a height gives its stored number
+/// again, through another edit too.
+#[test]
+fn the_first_inch_height_typed_back_is_the_stored_one() {
+    let mut state = page(25.4);
+    run(&mut state, CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
+    let mut h = heights_tab(state);
+    h.run();
+    type_digits(&mut h, "Value", 2, "-1.5");
+    assert!((stored(h.state())[2].offset + 12.7).abs() < 1e-9);
+    type_digits(&mut h, "Value", 2, "-1.3937");
+    assert_eq!(stored(h.state())[2].offset.to_bits(), (-10.0f64).to_bits());
+}
+
+/// Read 9: the unit or the work zero changes while a number is typed. The
+/// number would mean another place, so it is dropped with a word; the next one
+/// is taken in the new unit or from the new zero.
+#[test]
+fn a_typed_number_ends_when_its_unit_or_its_zero_changes() {
+    use crate::egui_app::fields::numeric::FRAME_CHANGED;
+    let inch = |s: &mut State| run(s, CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
+    let zero = |s: &mut State| zero_at(s, 22.0);
+    let changes: [(&dyn Fn(&mut State), &str, f64); 2] = [(&inch, "-1", 32.0 - 25.4), (&zero, "-40", 22.0 - 40.0)];
+    for (change, next, want) in changes {
+        let mut h = heights_tab(page(32.0));
+        h.run();
+        let field = |h: &Harness<'static, State>, f: &dyn Fn(&egui_kittest::Node<'_>)| f(&h.query_all_by_role_and_label(Role::SpinButton, "Value").nth(2).expect("the bottom"));
+        field(&h, &|n| n.click());
+        h.run_steps(2);
+        field(&h, &|n| n.type_text("-40"));
+        h.run_steps(2);
+        change(h.state_mut());
+        h.run_steps(3);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(3);
+        assert_eq!(stored(h.state())[2].offset, -10.0, "the typed number is dropped");
+        assert!(h.query_by_label(FRAME_CHANGED).is_some(), "and the field says why");
+        type_digits(&mut h, "Value", 2, next);
+        assert!((stored(h.state())[2].offset - want).abs() < 1e-9, "{:?}", stored(h.state()));
+        assert!(h.query_by_label(FRAME_CHANGED).is_none(), "the word goes with the next number");
+    }
+}

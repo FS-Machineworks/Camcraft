@@ -74,6 +74,26 @@ impl State {
         }
     }
 
+    /// Why the document refuses the edits of the open page, in the numbers of
+    /// the page where its own sentence has others.
+    pub(super) fn refusal_words(&self, name: &str, why: &camcraft_app::commands::CommandError) -> String {
+        let live = model::find_by_name(&self.world, name).and_then(|e| model::operation_of(&self.world, &e));
+        let words = crate::feedback::apply_refusal(live.as_ref().map(|op| &op.params), &self.op_ui.params)
+            .or_else(|| crate::feedback::face_order(&self.world, live.as_ref()?.setup.as_deref(), &self.op_ui))
+            .unwrap_or_else(|| why.to_string());
+        words.trim_end_matches('.').to_owned()
+    }
+
+    /// The line of an applied edit. A speed that was held to the machine's
+    /// maximum stays said after the apply, while it is the speed applied.
+    pub(super) fn applied_line(&mut self, name: &str, n: usize, edit: &camcraft_app::commands::PageEdit) -> String {
+        let line = format!("{}: {} applied", self.op_label(name), super::count(n));
+        match self.op_page.speed_held.take() {
+            Some((rpm, note)) if edit.spindle_rpm == Some(Some(rpm)) => format!("{line} - {note}"),
+            _ => line,
+        }
+    }
+
     /// One edit of the document, from the page or the command queue: one
     /// undo step.
     pub(crate) fn execute_edit(&mut self, command: impl camcraft_app::commands::Command + 'static) {

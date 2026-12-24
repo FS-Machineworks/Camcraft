@@ -44,6 +44,30 @@ struct Pending {
     value: f64,
     base: u64,
     pass: u64,
+    /// The unit and the zero that the text was typed in.
+    frame: u64,
+}
+
+/// What a typed text says when its unit or its zero changed under the caret.
+pub(in crate::egui_app) const FRAME_CHANGED: &str = "The unit or the work zero changed: type the number again.";
+
+fn frame_key() -> Id {
+    Id::unique("numeric_frame")
+}
+
+/// Draw fields whose number counts from the zero `frame` (its bits): a text
+/// that is typed there ends when the zero moves.
+pub(in crate::egui_app) fn in_frame<R>(ui: &mut Ui, frame: u64, draw: impl FnOnce(&mut Ui) -> R) -> R {
+    let was = ui.data(|d| d.get_temp::<u64>(frame_key()));
+    ui.data_mut(|d| d.insert_temp(frame_key(), frame));
+    let out = draw(ui);
+    ui.data_mut(|d| match was {
+        Some(was) => {
+            d.insert_temp(frame_key(), was);
+        }
+        None => d.remove::<u64>(frame_key()),
+    });
+    out
 }
 
 /// A focused numeric buffer can contain a change that is not in the draft yet.
@@ -84,7 +108,26 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
     // stays when an agent or an undo writes the field (flow v2 10.1).
     let typing = ui.data(|d| d.get_temp::<Id>(edit_key)).is_some_and(|id| ui.memory(|m| m.has_focus(id)))
         && ui.data(|d| d.get_temp::<String>(typed_key).is_some());
-    let pending = ui.data(|d| d.get_temp::<Pending>(pending_key)).filter(|p| (p.base == base || typing) && pass <= p.pass + 2);
+    // The unit is in the suffix or in the digits, the zero is the caller's.
+    let zero = ui.data(|d| d.get_temp::<u64>(frame_key())).unwrap_or(0);
+    let frame = Id::unique((field.suffix, field.decimals, zero)).value();
+    let held = ui.data(|d| d.get_temp::<Pending>(pending_key)).filter(|p| pass <= p.pass + 2);
+    // A number typed in another unit or from another zero would mean another
+    // place: it is dropped, and the field says so.
+    let ended = typing && held.is_some_and(|p| p.frame != frame);
+    let (ended_key, said_key) = (edit_key.with("ended"), edit_key.with("frame_changed"));
+    if ended {
+        if let Some(id) = ui.data(|d| d.get_temp::<Id>(edit_key)) {
+            ui.memory_mut(|m| m.surrender_focus(id));
+        }
+        ui.data_mut(|d| {
+            d.insert_temp(ended_key, pass);
+            d.insert_temp(said_key, true);
+        });
+    }
+    // egui hands the text of a field over in the pass after its focus went.
+    let drops = ui.data(|d| d.get_temp::<u64>(ended_key)).is_some_and(|p| pass <= p + 2);
+    let pending = held.filter(|p| !drops && (p.base == base || typing));
     let mut draft = pending.map_or(*value, |p| T::from_f64(p.value));
     let escape = ui.input(|i| i.key_pressed(Key::Escape));
     let step = ui.input(|i| i.key_pressed(Key::ArrowUp) || i.key_pressed(Key::ArrowDown));
@@ -100,12 +143,16 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
     let id = response.id;
     ui.data_mut(|d| d.insert_temp(edit_key, id));
     let focus = ui.memory(|m| m.has_focus(id));
+    if drops && !focus {
+        draft = *value;
+    }
     let moved = draft.to_f64().to_bits() != base;
     let mut commit = moved && (!focus || step);
     if focus {
         ui.data_mut(|d| d.insert_temp(Id::unique("active_numeric_edit"), id));
         let held = if commit { draft.to_f64().to_bits() } else { base };
-        ui.data_mut(|d| d.insert_temp(pending_key, Pending { value: draft.to_f64(), base: held, pass }));
+        ui.data_mut(|d| d.insert_temp(pending_key, Pending { value: draft.to_f64(), base: held, pass, frame }));
+        ui.data_mut(|d| d.remove::<bool>(said_key));
     } else {
         let typed = ui.data_mut(|d| {
             d.remove::<Pending>(pending_key);
@@ -131,6 +178,8 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
     }
     if refused(ui, id) {
         ui.colored_label(ui.visuals().error_fg_color, "Enter a finite number; previous value kept.");
+    } else if ui.data(|d| d.get_temp::<bool>(said_key)).unwrap_or(false) {
+        ui.colored_label(ui.visuals().warn_fg_color, FRAME_CHANGED);
     }
     response
 }

@@ -5,13 +5,10 @@
 //! Provenance: our own tests; no vendor material.
 
 use super::*;
-use crate::egui_app::op_tabs::{SEC_HEIGHTS, SEC_PASSES};
+use crate::egui_app::op_tabs::SEC_HEIGHTS;
 use camcraft_app::operation::{Height, OpType, seed_params};
-use egui::accesskit::Role;
 
-type H = Harness<'static, ShellUi>;
-
-fn stored(h: &H, name: &str) -> OpParams {
+fn params_of(h: &H, name: &str) -> OpParams {
     let w = &h.state().state.world;
     model::find_by_name(w, name).and_then(|e| model::operation_of(w, &e)).unwrap_or_else(|| panic!("no {name}")).params
 }
@@ -39,18 +36,18 @@ fn look_and_leave(h: &mut H, field: &str) {
 #[test]
 fn a_tab_count_out_of_the_rows_range_stays() {
     let mut h = shell_harness();
-    let mut p = stored(&h, "Contour1");
+    let mut p = params_of(&h, "Contour1");
     if let OpParams::Contour { tab_count, .. } = &mut p {
         *tab_count = 100;
     }
     h.state_mut().state.run(CommandKind::EditOperationParams { name: "Contour1".into(), params: p.clone() });
-    assert_eq!(stored(&h, "Contour1"), p);
+    assert_eq!(params_of(&h, "Contour1"), p);
     open_at(&mut h, "Contour1", OpType::Contour, SEC_PASSES);
     look_and_leave(&mut h, "Tab width");
-    assert_eq!(stored(&h, "Contour1"), p);
+    assert_eq!(params_of(&h, "Contour1"), p);
     // A typed count is still brought into the range.
     open_at(&mut h, "Contour1", OpType::Contour, SEC_PASSES);
-    super::untouched_fields::type_digits(&mut h, "Tab count", 0, "7");
+    crate::egui_app::tests::untouched_fields::type_digits(&mut h, "Tab count", 0, "7");
     assert!(matches!(h.state().state.op_ui.params, OpParams::Contour { tab_count: 7, .. }));
 }
 
@@ -62,7 +59,7 @@ fn a_face_without_a_stepdown_gets_none_from_a_look() {
         (*clearance_z, *cut_z, *top_z, *stepdown) = (Height::fixed(45.0), Height::fixed(28.0), Some(Height::fixed(30.0)), None);
     }
     h.state_mut().state.run(CommandKind::CreateOperation { name: "F9".into(), tool: "EM-0600-4FL".into(), src: SrcRef::Stock, params: p });
-    let p = stored(&h, "F9");
+    let p = params_of(&h, "F9");
     assert!(matches!(p, OpParams::Face { stepdown: None, top_z: Some(_), .. }), "{p:?}");
     open_at(&mut h, "F9", OpType::Face, SEC_HEIGHTS);
     if h.query_by_label("Stage down to Cut Z").is_none() {
@@ -70,8 +67,8 @@ fn a_face_without_a_stepdown_gets_none_from_a_look() {
         h.run_steps(3);
     }
     look_and_leave(&mut h, "Stepdown");
-    assert_eq!(stored(&h, "F9"), p, "nobody stated a stepdown");
+    assert_eq!(params_of(&h, "F9"), p, "nobody stated a stepdown");
     open_at(&mut h, "F9", OpType::Face, SEC_HEIGHTS);
-    super::untouched_fields::type_digits(&mut h, "Stepdown", 0, "0.5");
+    crate::egui_app::tests::untouched_fields::type_digits(&mut h, "Stepdown", 0, "0.5");
     assert!(matches!(h.state().state.op_ui.params, OpParams::Face { stepdown: Some(s), .. } if s == 0.5));
 }

@@ -6,7 +6,7 @@
 //!
 //! Provenance: our own page law; no vendor material.
 
-use camcraft_app::operation::HeightReference;
+use camcraft_app::operation::{HeightReference, OpParams};
 use camcraft_app::schema::Operation;
 use camcraft_app::{model, setup, units};
 
@@ -64,6 +64,11 @@ impl State {
             let Some(op) = model::operation_of(&self.world, &e) else { continue };
             let Operation { setup: declared, params, .. } = &op;
             if ctx(name).is_some_and(|n| !setup::belongs(&self.world, declared.as_deref(), n)) {
+                continue;
+            }
+            // The clearance and retract of these kinds are radii about the
+            // rotation axis: no work zero moves them.
+            if matches!(params, OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. }) {
                 continue;
             }
             params.for_each_height(|h| {

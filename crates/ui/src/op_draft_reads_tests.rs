@@ -43,8 +43,9 @@ fn no_mode_plays_the_old_path_of_an_operation_whose_page_was_left() {
             assert_eq!((depth(&state, "Rough"), status(&state, "Rough")), (-25.0, OpStatus::Stale), "applied, not generated");
             assert!(!state.page_before_mode(mode), "{mode:?}, closed {close}: the old path would play");
             assert!(state.sim.is_none() && state.program_sim.is_none() && state.status.contains("out of date"), "{}", *state.status);
-            state.drain_actions();
-            assert_eq!(status(&state, "Rough"), OpStatus::Ok);
+            // Finish cuts after Rough, so the new path of Rough makes it old too.
+            state.settle();
+            assert_eq!((status(&state, "Rough"), status(&state, "Finish")), (OpStatus::Ok, OpStatus::Ok));
             assert!(state.sim.is_some() || state.program_sim.is_some(), "{mode:?}: {}", *state.status);
         }
     }
@@ -106,4 +107,36 @@ fn a_pick_waits_for_the_edits_of_the_page() {
     type_depth(&mut state, -25.0);
     run(&mut state, CommandKind::SetOperationGeometry { name: "Rough".into(), items: Vec::new() });
     assert_eq!(depth(&state, "Rough"), -25.0, "{}", *state.status);
+}
+
+/// Read 16: a Face whose cut is above its first level. The page shows program Z,
+/// so the refusal has program Z too, and the cut's row has the mark; a floor
+/// allowance without a first level marks its own row.
+#[test]
+fn a_refused_face_speaks_the_numbers_of_the_page_and_marks_its_row() {
+    let mut state = two_pockets();
+    run(&mut state, CommandKind::SetWcs { pos: [0.0, 0.0, 22.0], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+    let face = |top: Option<f64>, cut: f64, floor: f64| {
+        let mut params = seed_params(OpType::Face.ordinal());
+        if let OpParams::Face { clearance_z, top_z, cut_z, stepdown, floor_stock, .. } = &mut params {
+            (*clearance_z, *top_z, *cut_z) = (Height::fixed(60.0), top.map(Height::fixed), Height::fixed(cut));
+            (*stepdown, *floor_stock) = (Some(1.0), floor);
+        }
+        params
+    };
+    let made = CreateOperation::new(&state.world, "Top", TOOL, SrcRef::Stock, face(Some(20.0), 19.0, 0.0)).expect("a Face");
+    state.history.execute(&state.world, made);
+    state.doc_version += 1;
+    open(&mut state, "Top");
+    state.op_ui.params = face(Some(20.0), 21.0, 0.0);
+    state.apply_operation_params("Top");
+    let mark = |s: &State| s.op_page.mark.as_ref().and_then(|(_, m)| m.label);
+    assert!(state.status.contains("Top Z (first cut level) at Z -2.000 is below Cut Z at Z -1.000"), "{}", *state.status);
+    assert_eq!(mark(&state), Some("Cut Z"));
+    state.discard_page_edits();
+    state.op_ui.params = face(None, 19.0, 0.5);
+    state.apply_operation_params("Top");
+    assert!(state.status.contains("not applied"), "{}", *state.status);
+    assert_eq!(depth(&state, "Rough"), -5.0);
+    assert!(matches!(mark(&state), Some("Floor stock" | "Top Z")), "{:?}", mark(&state));
 }
