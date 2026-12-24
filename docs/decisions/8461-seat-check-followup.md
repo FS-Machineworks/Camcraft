@@ -3,7 +3,8 @@
 1. **A vise that holds nothing is spare only beside another holder.** When it is the only workholding of the setup, it is
    held, and "Seat on the stock" puts it under the part. Any other fixture that touches the stock counts as a holder, a
    clamp on the table too. A setup with no workholding at all is not held, as before. *Dropped:* a warning only, because
-   decision 8 of #8305 holds a post when nothing is shown to carry the part.
+   decision 8 of #8305 holds a post when nothing is shown to carry the part. The text names the ways out: seat it, delete
+   it, or model what holds the part, also when the vise cannot be closed on the stock.
 2. **A part hangs only in jaws.** "Part hangs here" needs a vise, a chuck or a mod vise that has the part. Over a plate or
    a block with no jaws in the setup, the answer is "Held by something else": something that is not in the model holds the
    part. The post then writes with a warning each time. An answer that was given before for such a plate asks again.
@@ -19,3 +20,7 @@
 6. **Jaws on a thin floor are named.** When the jaws hold less than 1 mm of steel and the part stands more than 0.5 mm
    behind it, the seat check warns with both numbers. It is a warning and no hold, because the seat rules ask no least
    grip height of any vise. **Limit:** built-in vises only; a chuck and a mod vise do not say it.
+7. **A small step in the jaws is a full grip.** 5-axis jaws press their teeth into straight sides over a few mm. A jaw that
+   is itself low asks for half of its own height, not for 1 mm. A jaw with a dovetail lip has sloped flanks behind its
+   edge: the seat check says that it does not judge them, and "I checked the seat" answers it. **Limit:** a dovetail cutter
+   takes nothing off the stock that the next setup takes over, so the foot stays straight there.
