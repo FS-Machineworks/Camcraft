@@ -230,6 +230,8 @@ mod view_prefs_ui;
 mod components_location_ui;
 #[path = "state_prefs.rs"]
 mod prefs_ui;
+#[path = "state_prefs_language.rs"]
+mod prefs_language_ui;
 #[path = "state_settings.rs"]
 mod settings_ui;
 pub use settings_ui::{PrefsHold, SettingsSnapshot};

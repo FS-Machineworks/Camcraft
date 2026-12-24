@@ -69,3 +69,27 @@ surfaces rather than merged as-is.
   `settings_appearance_zh.png`) are cut-lane (#255): a PR never changes
   `crates/ui/tests/snapshots/*.png`, so they are regenerated at a release cut
   with `UPDATE_SNAPSHOTS=1`, not committed here.
+
+## Review deltas (2026-12-24)
+
+The review of head `c1f2e3baacc20ebd44134490a099e9b27b284f7c` (PR #4259)
+found one BLOCKER (file length) and two SHOULD-FIX in the same code. The
+repair keeps rule 3 above and closes all three in one head:
+
+1. **File split (BLOCKER, 400-line files).** The language part of
+   `state_prefs.rs` moved to `state_prefs_language.rs` (the domain seam:
+   how a run's language is resolved, how a save writes it, the two picks).
+   `state_prefs.rs` is 369 lines at the fix; the behaviour is unchanged.
+2. **A stated tag loads as pinned (SHOULD-FIX, `wear_language`).** Rule 3
+   says "an unrelated save never erases a stored tag". A stored tag without
+   the pin flag (an older build's file, or a hand edit) is a stored tag, so
+   the load now reads any stated tag as pinned. The save arm `(None, true)`
+   then covers the unpinned case as well; an explicit un-pin still erases,
+   because `follow_system_language` clears the flag and writes the file.
+   Pinning test: `an_unpinned_stored_tag_survives_an_unrelated_save`.
+3. **Cancel restores the pin flag (SHOULD-FIX, settings snapshot).**
+   `restore_settings` put the language back but not `language_pinned`, so a
+   cancelled pick left `(None, true)` - a state rule 3 reads as a stated
+   tag - and the save kept the cancelled tag. The snapshot carries
+   `language_pinned` now and Cancel restores it with the language. Pinning
+   test: `a_cancelled_language_pick_leaves_no_pin_and_no_tag`.

@@ -318,3 +318,48 @@ fn an_unknown_language_in_the_file_falls_back_to_english() {
     assert_eq!(saved.language.as_deref(), Some("de"), "an unrelated save keeps the stated tag");
     camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
 }
+
+/// #853 Part 2, review delta SHOULD-FIX: a stored tag without the pin flag
+/// (a file of an older build, or a hand edit) is still the person's stated
+/// word: an unrelated save never erases it, pinned or not.
+#[test]
+fn an_unpinned_stored_tag_survives_an_unrelated_save() {
+    let store = temp_dir("language-unpinned").join(FILE_NAME);
+    let stated = prefs::ViewPrefs { language: Some("de".into()), language_pinned: false, ..prefs::ViewPrefs::default() };
+    prefs::save(&store, &stated).expect("a file with the tag");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    run(&mut state, CommandKind::SelectTheme(light()));
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.language.as_deref(), Some("de"), "an unrelated save keeps the stated tag");
+    assert!(state.language_pinned, "a stated tag loads as pinned");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+}
+
+/// #853 Part 2, review delta SHOULD-FIX: Cancel puts the whole start back,
+/// the pin flag with the language. A Cancel that left the pin behind made
+/// `(None, true)` reachable from a cancelled pick, and the save rule then
+/// kept the cancelled tag in the file.
+#[test]
+fn a_cancelled_language_pick_leaves_no_pin_and_no_tag() {
+    use solidcraft_ui_kit::prefs_window::Host;
+    let store = temp_dir("language-cancel").join(FILE_NAME);
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+    // The window opens on the unpinned, tagless start.
+    let snapshot = state.take_snapshot();
+    // A deliberate pick writes the tag and pins.
+    run(&mut state, CommandKind::SelectLanguage(camcraft_i18n::Lang::ZhCn));
+    assert!(state.language_pinned, "the pick pins");
+    // Cancel puts the start back - the pin with the language.
+    state.restore(&snapshot).expect("the settings go back");
+    assert_eq!(state.language, None, "Cancel puts the language back");
+    assert!(!state.language_pinned, "Cancel puts the pin back");
+    // An unrelated save now writes the file the start stated: no tag.
+    run(&mut state, CommandKind::SelectTheme(light()));
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.language, None, "the cancelled pick leaves no tag");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+}

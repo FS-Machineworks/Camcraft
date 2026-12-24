@@ -15,7 +15,6 @@ use std::path::{Path, PathBuf};
 use camcraft_app::commands::{check_theme, color_vision_of, color_vision_set, theme_of, theme_set};
 use camcraft_app::prefs::{self, SessionPrefs, ViewPrefs};
 use camcraft_app::schema::{ColorVision, ThemeRef};
-use camcraft_i18n::Lang;
 
 use super::{ErrorScope, State, titled};
 use crate::egui_app::{colorvision, theme, theme_files};
@@ -51,37 +50,12 @@ impl State {
         self.debug_v2_paths = stored.debug_v2_paths;
         self.debug_op_graph = stored.debug_op_graph;
         self.viewport_toolbar = stored.viewport_toolbar;
-        // #853 Part 2: `CAMCRAFT_LANG` wins for this run and is never written
-        // back; otherwise a pinned tag sets the language, and with neither
-        // the system locale applies. Absence of a stored tag is "follow the
-        // system", so an unrelated save never pins a language. A tag that is
-        // stated but that this build does not speak is not the system's word:
-        // the interface falls back to English (the source language) rather
-        // than a locale the file never asked for.
-        let env = camcraft_i18n::init_from_env();
-        self.language = if camcraft_i18n::env_override() {
-            Some(env)
-        } else {
-            match stored.language.as_deref() {
-                None => None,
-                Some(tag) => match Lang::from_tag(tag) {
-                    Some(l) => Some(l),
-                    // `init_from_env` followed the system locale for the
-                    // absent case; an unknown stated tag overrides it with
-                    // English instead.
-                    None => {
-                        camcraft_i18n::set_lang(Lang::En);
-                        None
-                    }
-                },
-            }
-        };
-        self.language_pinned = stored.language_pinned;
-        if !camcraft_i18n::env_override()
-            && let Some(l) = self.language
-        {
-            camcraft_i18n::set_lang(l);
-        }
+        // #853 Part 2: the language seam lives in `state_prefs_language.rs`
+        // (the 400-line law): the environment override wins for this run, a
+        // stored tag sets the language (a stated tag loads as pinned, so an
+        // unrelated save never erases it), and with neither the system
+        // locale applies.
+        self.wear_language(stored.language.as_deref(), stored.language_pinned);
         let (mapping, mapping_note) = crate::egui_app::nav_presets::checked(stored.mouse_mapping);
         self.mouse_mapping = mapping;
         self.wheel = stored.wheel.clamped();
@@ -147,26 +121,9 @@ impl State {
         // servers yet, so a save keeps what the file states: the external
         // MCP servers as its text, refused entries included.
         let stated = prefs::load(path).0;
-        // #853 Part 2: an environment override never writes its word back (it
-        // is this run only). Otherwise the in-memory language is the truth:
-        // a deliberate pick wrote a tag and pinned it, and "follow the system
-        // locale" is `None` with no pin (so an unrelated save of that state
-        // writes no tag, and an explicit un-pin erases a stored one).
-        let (language, language_pinned) = if camcraft_i18n::env_override() {
-            (stated.language, stated.language_pinned)
-        } else {
-            // #853 Part 2, review SHOULD-FIX 4: a pinned state whose
-            // in-memory language is `None` comes only from a stored tag this
-            // build does not speak (the load falls back to English for this
-            // run). The decision rule "an unrelated save never erases a
-            // stored tag" covers that tag: an unrelated pick writes the file
-            // without dropping the user's stated word.
-            let language = match (&self.language, self.language_pinned) {
-                (None, true) => stated.language.clone(),
-                _ => self.language.map(|l| l.tag().to_owned()),
-            };
-            (language, self.language_pinned)
-        };
+        // #853 Part 2: the language save rule lives in
+        // `state_prefs_language.rs` (the 400-line law).
+        let (language, language_pinned) = self.language_for_save(&stated);
         let now = ViewPrefs {
             theme: theme_of(&self.session_prefs),
             color_vision: color_vision_of(&self.session_prefs),
@@ -251,37 +208,6 @@ impl State {
             color_vision_set(&mut self.session_prefs, next);
         }
         *self.status = format!("colour vision: {}", next.label());
-        if changed {
-            self.persist_prefs();
-        }
-    }
-
-    /// #853 Part 2: choose the interface language. `set_lang` refuses an
-    /// unknown catalogue and falls back to English, so a bad pick never
-    /// leaves keys or blanks. A deliberate pick sets `language_pinned` and
-    /// is written back; an environment override (`CAMCRAFT_LANG`) wins over
-    /// a stored tag and is never written back.
-    pub(super) fn select_language(&mut self, next: Lang) {
-        let chosen = camcraft_i18n::set_lang(next);
-        let changed = self.language != Some(chosen);
-        self.language = Some(chosen);
-        self.language_pinned = true;
-        *self.status = format!("language: {}", chosen.native_name());
-        if changed {
-            self.persist_prefs();
-        }
-    }
-
-    /// #853 Part 2: return to "follow the system locale" (Restore page
-    /// defaults): no pinned tag, and the effective language re-resolved from
-    /// the environment and locale. A deliberate pick is what pins; this is
-    /// the un-pin.
-    pub(crate) fn follow_system_language(&mut self) {
-        camcraft_i18n::init_from_env();
-        let changed = self.language.is_some() || self.language_pinned;
-        self.language = None;
-        self.language_pinned = false;
-        *self.status = "language: follow the system locale".to_owned();
         if changed {
             self.persist_prefs();
         }

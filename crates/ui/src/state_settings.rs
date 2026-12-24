@@ -52,6 +52,11 @@ pub struct SettingValues {
     wheel: camcraft_app::prefs::WheelPrefs,
     /// #853 Part 2: the interface language (`None` follows the system locale).
     language: Option<camcraft_i18n::Lang>,
+    /// #853 Part 2, review delta SHOULD-FIX: the pin flag goes back with
+    /// the language on Cancel. A Cancel that left the pin behind made
+    /// `(None, true)` reachable from a cancelled pick, and the save rule
+    /// then kept the cancelled tag in the file.
+    language_pinned: bool,
     /// The held cadmpeg path change (`None`: the file's path stands).
     cadmpeg: Option<Option<String>>,
 }
@@ -229,6 +234,7 @@ impl State {
             debug_v2_paths: self.debug_v2_paths,
             debug_op_graph: self.debug_op_graph,
             language: self.language,
+            language_pinned: self.language_pinned,
             viewport_toolbar: self.viewport_toolbar.clone(),
             mouse_mapping: self.mouse_mapping.clone(),
             wheel: self.wheel.clone(),
@@ -277,7 +283,7 @@ impl State {
                 v.debug_v2_paths,
                 v.debug_op_graph,
             );
-            (flags, v.viewport_toolbar.clone(), v.mouse_mapping.clone(), v.wheel.clone(), v.language)
+            (flags, v.viewport_toolbar.clone(), v.mouse_mapping.clone(), v.wheel.clone(), v.language, v.language_pinned)
         };
         let (view_changed, prefs_changed) = (view(&now) != view(s), prefs(&now) != prefs(s));
         self.ui_scale = s.ui_scale;
@@ -301,6 +307,10 @@ impl State {
         self.mouse_mapping.clone_from(&s.mouse_mapping);
         self.wheel.clone_from(&s.wheel);
         self.language = s.language;
+        // #853 Part 2, review delta SHOULD-FIX: Cancel puts the pin flag
+        // back with the language, so a cancelled pick cannot leave
+        // `(None, true)` behind for the save rule to read as a stated tag.
+        self.language_pinned = s.language_pinned;
         if let Some(l) = self.language {
             camcraft_i18n::set_lang(l);
         } else {
