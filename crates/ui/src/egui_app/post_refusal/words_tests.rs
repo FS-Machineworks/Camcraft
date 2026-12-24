@@ -34,6 +34,10 @@ fn forms() -> Vec<(String, Vec<&'static str>, bool)> {
         (format!("post blocked - {}", warning_list(&[mark("a"), mark("b")])), vec!["[script message] a; [script message] b"], true),
         (format!("post blocked - {grouped}"), vec!["Drill1: "], true),
         (format!("post engine: {stack}"), vec!["one preset for each file"], true),
+        // Review of PR #8673: the operation that a script refuses, and a finding
+        // beside a message that has the engine's words.
+        (format!("Drill1: post engine: {stack}"), vec!["Drill1: [script message] one preset for each file"], true),
+        (format!("post blocked - {}", warning_list(&["Face1: a gouge".into(), mark("read the post script: notes")])), vec!["Face1: a gouge; [script message] read the post script: notes"], true),
         (format!("post blocked - {own}"), vec![own], false),
         (format!("post blocked - {}", warning_list(&["Face1: a gouge".into(), "Face2: a gouge".into()])), vec!["Face1: a gouge; Face2: a gouge"], false),
         ("Agie Wire EDM post blocked - Punch1: wire slug: the tabs do not hold it".into(), vec!["Punch1: wire slug"], false),
@@ -78,5 +82,66 @@ fn no_place_shows_the_words_of_the_gate_or_the_engine() {
 fn a_number_in_front_of_other_words_stays() {
     for s in ["Setup2 has 3 warning(s)", "12 warnings", "and 3 more group(s) with 12 warning(s)"] {
         assert_eq!(shop_text(s), s);
+    }
+}
+
+/// A script error as the engine shows it.
+fn engine_error() -> String {
+    extension_of("throw new Error(\"no tool 7\");\n").expect_err("the script refuses").shown()
+}
+
+/// Each source of a refusal in the app, in its own format, and the whole text that
+/// the window shows. The texts are compared whole: nothing of CamCraft's own finding
+/// is lost, and no word is added.
+#[test]
+fn each_source_keeps_its_findings_and_names() {
+    let mark = |s: &str| format!("{MARK}{s}");
+    let two = warning_list(&["Face1: the tool cuts into the finished part on move 12".into(), mark("check the clamp; then go on")]);
+    let two_shown = "Face1: the tool cuts into the finished part on move 12; [script message] check the clamp; then go on";
+    let swallowed = "onCommand swallowed 3 record(s): the program is incomplete and was not written";
+    let error = engine_error();
+    let table = [
+        ("Refusal::by_warnings, one file", format!("post blocked - {two}"), two_shown.to_owned()),
+        ("Refusal::by_warnings, a mount and a hint", format!("post blocked - Mill 2: Fanuc: {two} - pick another post"), format!("Mill 2: Fanuc: {two_shown} - pick another post")),
+        ("block_swallowed", format!("post blocked - {swallowed}"), swallowed.to_owned()),
+        ("block_swallowed, a mount and a list", format!("post blocked - Mill 2: {swallowed}; {two}"), format!("Mill 2: {swallowed}; {two_shown}")),
+        ("run_refusing_swallowed", format!("Mill 2: post engine: {error}"), "Mill 2: [script message] no tool 7".to_owned()),
+        ("posting_per_op, an operation", format!("Drill1: post engine: {error}"), "Drill1: [script message] no tool 7".to_owned()),
+        ("posting_per_op and posting_mounts, the extension", format!("post engine: {error}"), "[script message] no tool 7".to_owned()),
+        ("posting_mounts, the gate", "post blocked - A1: the path is stale; B1: the tool cuts into the finished part".to_owned(), "A1: the path is stale; B1: the tool cuts into the finished part".to_owned()),
+        ("posting_agie, a record", "Agie Wire EDM post blocked - Punch1: the tabs do not hold it".to_owned(), "Punch1: the tabs do not hold it".to_owned()),
+        ("PostError::shown, no script", "Drill1: post engine: the stream has no section".to_owned(), "Drill1: post engine: the stream has no section".to_owned()),
+    ];
+    for (source, raw, shown) in table {
+        assert_eq!(shop_text(&raw), shown, "{source}: {raw}");
+    }
+}
+
+/// The user names an operation, a setup and a mount as he likes, and a script writes
+/// what it likes. No such words take a finding or a name away.
+#[test]
+fn words_of_the_gate_in_a_name_or_a_message_take_nothing_away() {
+    let gouge = "the tool cuts into the finished part";
+    let same = |s: &str| (format!("post blocked - {s}"), s.to_owned());
+    let table = [
+        // The engine's words in a name and in a message.
+        same(&format!("post script: {gouge}")),
+        same(&format!("post engine: post script: A: {gouge}")),
+        same(&format!("A: {gouge}; [script message] post engine: post script: [script message] Error: b (x.cps:1:2) at c")),
+        // The count's words in a name. Before, all up to the next colon went: here
+        // "Setup2 Face1", the name of the operation with the gouge.
+        (format!("post blocked - 1 warning(s): 5 warning(s) in Setup2 Face1: {gouge}"), format!("5 warning(s) in Setup2 Face1: {gouge}")),
+        (format!("post blocked - 1 warning(s): Slot; 2 warning(s): A: {gouge}"), format!("Slot; 2 warning(s): A: {gouge}")),
+        same(&format!("2 warning(s): A: {gouge}")),
+        // Two places can be the count: both stay.
+        same(&format!("3 warning(s): 1 warning(s): A: {gouge}; B: {gouge}; C: {gouge}")),
+        // The head's words later in the text are not the head.
+        same(&format!("post blocked - A: {gouge}")),
+        // No head: no gate wrote it.
+        (format!("1 warning(s): A: {gouge}"), format!("1 warning(s): A: {gouge}")),
+    ];
+    for (raw, shown) in table {
+        assert_eq!(shop_text(&raw), shown, "{raw}");
+        assert!(shop_text(&raw).contains(gouge), "a gouge is always shown: {raw}");
     }
 }

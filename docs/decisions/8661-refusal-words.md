@@ -7,6 +7,12 @@ go. The raw text stays in MCP, scripts, the log and the folded "Gate report".
 
 - **The mark "[script message]" stays** (#8383): it says that a text is not CamCraft's
   own. What stands after the first mark is not touched.
+- **Nothing of CamCraft's own finding goes** (review of PR #8673). CamCraft's own part ends
+  at the first script mark. The head is read at the start only. A script error is read only
+  where the own part ends with "post engine: post script: ", and the name before it stays.
+  The count is taken away in its exact form and place only; where two places can be the
+  count, or the list is shorter than the number, all stays. So a name or a message with the
+  gate's words can leave some of those words on the screen, but takes no finding away.
 - **Dropped:** to change the text at its source. MCP clients and scripts read it, and the
   count and the head are of use there.
 
