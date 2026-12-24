@@ -54,7 +54,8 @@ impl State {
                     // What the generator could not do as asked rides the same line (M8.1).
                     (Some(tp), Some(o)) => {
                         let est = model::find_by_name(&self.world, name).and_then(|e| crate::operation_state::estimate_text(&self.world, &e, o.word));
-                        std::iter::once(o.generated_text(name, est.as_deref())).chain(tp.path.notes.iter().cloned()).collect::<Vec<_>>().join(" - ")
+                        let facts = tp.path.facts(self.units());
+                        std::iter::once(o.generated_text(name, est.as_deref(), &facts)).chain(tp.path.notes.iter().cloned()).collect::<Vec<_>>().join(" - ")
                     }
                     _ => format!("{name} is generated"),
                 };

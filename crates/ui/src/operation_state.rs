@@ -165,16 +165,48 @@ impl OperationState {
         }
     }
 
-    /// The status line after a generation, in shop words and from the fields:
-    /// "Face1 is ready: 0:29, no warnings", "Face1 is ready: 0:29, 2
-    /// warnings (see Issues)", or "Face1 is refused: 27 of 27 warnings stop the post - see Issues".
+    /// The status line after a generation, in shop words, from the state word
+    /// and the facts of the path (`facts`: what main tells, "105 moves (7
+    /// plunge(s) @ 300 mm/min, 7 level(s), 35 arc(s))"): "Face1 is ready:
+    /// 0:29, 105 moves (...), no warnings" only when the word is Up to date;
+    /// any other word says itself and why: "Face1: Review - 2 warnings (see
+    /// Issues)", "Face1 is refused: 27 of 27 warnings stop the post - see Issues".
     #[must_use]
-    pub fn generated_text(&self, name: &str, est: Option<&str>) -> String {
+    pub fn generated_text(&self, name: &str, est: Option<&str>, facts: &str) -> String {
         let time = est.map(|t| format!("{}, ", t.trim_start_matches("est "))).unwrap_or_default();
-        match (self.refusing, self.warnings) {
-            (0, 0) => format!("{name} is ready: {time}no warnings"),
-            (0, _) => format!("{name} is ready: {time}{} (see Issues)", self.warning_count_text()),
-            (r, n) => format!("{name} is refused: {r} of {n} warnings stop the post - see Issues"),
+        let tail = match (time.trim_end_matches(", "), facts) {
+            ("", "") => String::new(),
+            (t, "") => format!(" ({t})"),
+            ("", f) => format!(" ({f})"),
+            (t, f) => format!(" ({t}, {f})"),
+        };
+        let facts = if facts.is_empty() { String::new() } else { format!("{facts}, ") };
+        match self.word {
+            Word::UpToDate => format!("{name} is ready: {time}{facts}no warnings"),
+            Word::PostRefused => {
+                let why = self.refusal_line().unwrap_or_default();
+                format!("{name} is refused: {why} - see Issues{tail}")
+            }
+            Word::Suppressed => format!("{name} is suppressed: {time}{facts}its path stays out of the program"),
+            Word::Incomplete => {
+                let line = self.incomplete_detail().unwrap_or_default();
+                let short = line.strip_prefix("Incomplete: ").unwrap_or(&line).to_owned();
+                format!("{name}: {} - {short} - see Issues{tail}", self.headline())
+            }
+            Word::Review => {
+                let mut why: Vec<String> = Vec::new();
+                if self.warnings > 0 {
+                    why.push(self.warning_count_text());
+                }
+                if self.notes > 0 {
+                    why.push(if self.notes == 1 { "1 note to look at".to_owned() } else { format!("{} notes to look at", self.notes) });
+                }
+                if why.is_empty() {
+                    why.push("it asks for a look".to_owned());
+                }
+                format!("{name}: {} - {} - see Issues{tail}", self.headline(), why.join(", "))
+            }
+            _ => format!("{name}: {} - see Issues{tail}", self.headline()),
         }
     }
 

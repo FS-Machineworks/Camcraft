@@ -78,8 +78,8 @@ fn all_surfaces_show_the_same_count_and_state_for_the_seed() {
     assert!(status.contains(&format!("of {n} warnings")), "the status line's count: {status}");
     assert!(status.contains("stop the post"), "the status line names the refusal: {status}");
     // Built from the state's own fields, not patched into the summary text.
-    assert!(status.starts_with(&os.generated_text("Contour1", None)), "the status line carries the state's own text: {status}");
-    assert_eq!(os.generated_text("Contour1", None), format!("Contour1 is refused: {} of {n} warnings stop the post - see Issues", os.refusing));
+    assert!(status.starts_with(&os.generated_text("Contour1", None, "")), "the status line carries the state's own text: {status}");
+    assert_eq!(os.generated_text("Contour1", None, ""), format!("Contour1 is refused: {} of {n} warnings stop the post - see Issues", os.refusing));
 }
 
 #[test]
@@ -496,4 +496,46 @@ fn a_review_note_that_holds_the_post_stands_in_its_issues_row() {
     let rows = collect(&h.state().state);
     let row = rows.iter().find(|r| r.op.as_deref() == Some("Contour1")).expect("its row");
     assert!(row.cause.contains("Legacy rest settings were dropped"), "{}", row.cause);
+}
+
+/// Hostile read, blocker 3: the line after a generation says "ready, no
+/// warnings" only for the state word Up to date. Any other word says itself
+/// and why, and the facts that main told (levels, plunge feed) stay.
+#[test]
+fn the_line_after_a_generation_says_the_state_word_and_keeps_main_facts() {
+    use camcraft_app::schema::Toolpath;
+    use camcraft_app::verify::Warning;
+    let facts = "105 moves (7 plunge(s) @ 300 mm/min, 7 level(s), 35 arc(s))";
+    let mut h = seeded();
+    generate_shallow(&mut h);
+    let os = contour_state(&h);
+    assert_eq!(os.word, Word::UpToDate, "{os:?}");
+    assert_eq!(os.generated_text("Contour1", Some("est 0:29"), facts), format!("Contour1 is ready: 0:29, {facts}, no warnings"));
+    // An advisory warning: Review, said with its count.
+    {
+        let w = &h.state().state.world;
+        let e = model::find_by_name(w, "Contour1").expect("op");
+        let tp = model::toolpath_of(w, &e).expect("generated");
+        e.entity_view(w).set(Toolpath::new(tp.path.clone(), vec![Warning::Scallop { at: 0, mm: 0.02, gate_mm: 0.01 }]));
+    }
+    h.run_steps(2);
+    let os = contour_state(&h);
+    assert_eq!(os.word, Word::Review, "{os:?}");
+    let text = os.generated_text("Contour1", None, facts);
+    assert!(text.starts_with("Contour1: Review - 1 warning - see Issues") && text.contains(facts) && !text.contains("no warnings"), "{text}");
+    // A review note that holds the post, with no warning at all.
+    {
+        let w = &h.state().state.world;
+        let e = model::find_by_name(w, "Contour1").expect("op");
+        let tp = model::toolpath_of(w, &e).expect("generated");
+        e.entity_view(w).set(Toolpath::new(tp.path.clone(), Vec::new()));
+        let mut meta = model::operation_meta_of(w, &e);
+        meta.needs_review = vec!["Legacy rest settings were dropped".into()];
+        e.entity_view(w).set(meta);
+    }
+    h.run_steps(2);
+    let os = contour_state(&h);
+    assert_eq!(os.word, Word::PostRefused, "{os:?}");
+    let text = os.generated_text("Contour1", None, facts);
+    assert!(text.contains("is refused: it needs review before posting") && !text.contains("no warnings") && text.contains(facts), "{text}");
 }
