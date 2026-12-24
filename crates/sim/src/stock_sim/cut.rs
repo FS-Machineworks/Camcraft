@@ -289,6 +289,19 @@ impl Dexel {
         self.history.as_ref().is_none_or(|h| !h.active && h.entry.is_none() && h.mesh.is_none() && h.clips.is_empty())
     }
 
+    /// A same-setup prior keeps no cut records (#8212): the grid tiles carry
+    /// the result of each cut, and no reader can exist for its receipts.
+    /// Later cuts still run every refusal in `add_ops`; only the storing of
+    /// a cut stops. Call on a fresh grid, before its first cut.
+    pub fn drop_cut_records(&mut self) {
+        if let Some(arc) = &mut self.history {
+            let h = std::sync::Arc::make_mut(arc);
+            h.record = false;
+            h.cuts.clear();
+            h.reach_cache.clear();
+        }
+    }
+
     /// Resident allocation for a plain column used by the prior cache.
     /// Charge the full payload of each receipt even if it shares an Arc.
     #[must_use]
