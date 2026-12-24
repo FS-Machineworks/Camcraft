@@ -12,7 +12,7 @@ use camcraft_simview::check::args::{parse, Args, Parsed};
 use camcraft_simview::play_seed::seed;
 use camcraft_simview::playback::{Edge, Playback, Rig};
 
-use super::{at, program, tmp, tree_mch, STOCK, TOOLS};
+use super::{at, check, program, text, tmp, tree_mch, STOCK, TOOLS};
 
 /// The slot program on `mch` with `more` arguments.
 fn args_with(name: &str, mch: &str, more: &[&str]) -> Args {
@@ -63,6 +63,22 @@ fn the_spindle_side_moves_by_the_tip_against_the_work_side() {
     // The table carries X and Y on this machine, the head Z: each side moves.
     let most = |head: bool| bodies.iter().filter(|m| m.1 == head).filter_map(|m| m.2).map(|d| d.x.abs() + d.y.abs() + d.z.abs()).fold(0.0, f64::max);
     assert!(most(true) > 1.0 && most(false) > 1.0, "{bodies:?}");
+}
+
+#[test]
+fn an_inverted_slide_moves_the_other_way() {
+    // #373: `"direction": -1` on X; the program frame does not change, the
+    // slide moves the other way for a +X word, as the check poses it.
+    let mch = std::fs::read_to_string(tree_mch()).expect("the fixture reads");
+    let travel = r#""travel": { "min": -300.0, "max": 300.0 }"#;
+    assert_eq!(mch.matches(travel).count(), 1, "the X travel of the fixture");
+    let inverted = tmp("pose-inverted.mch", &mch.replace(travel, &format!("{travel}, \"direction\": -1")));
+    let rig = seed(&args_with("pose-inverted.nc", &inverted, &["--wcs", "G54=0,0,50"])).expect("seeds").machine.expect("a machine");
+    let (a, b) = (Point3::new(0.0, 0.0, 10.0), Point3::new(12.0, -7.0, 3.0));
+    let bodies = moved(&rig.edges_at(a).expect("poses"), &rig.edges_at(b).expect("poses"));
+    let want = Point3::new(-(b.x - a.x), b.y - a.y, b.z - a.z);
+    let mut pairs = bodies.iter().filter(|h| h.1).flat_map(|h| bodies.iter().filter(|w| !w.1).map(move |w| (h, w)));
+    assert!(pairs.any(|(h, w)| matches!((h.2, w.2), (Some(dh), Some(dw)) if near(dh - dw, want))), "{want:?}: {bodies:?}");
 }
 
 #[test]
@@ -120,4 +136,20 @@ fn a_machine_that_cannot_be_placed_says_why_and_the_playback_stays() {
     let no_machine = Args { machine: None, ..args_with("pose-no-mch.nc", &tree_mch(), &["--wcs", "G54=0,0,50"]) };
     let why = Playback::new(seed(&no_machine).expect("seeds")).machine().err().map(str::to_owned);
     assert_eq!(why.as_deref(), Some("no machine file is given (--machine)"));
+}
+
+#[test]
+fn the_check_still_notes_a_body_that_the_generated_model_does_not_make() {
+    // `check::model::posable` is shared with the window: the check keeps
+    // the notes of the generated model, and the window draws no tool room.
+    let mch = std::fs::read_to_string(tree_mch()).expect("the fixture reads");
+    let station = r#",
+            "tool_station": { "max_tool_length": 100.0, "max_tool_diameter": 20.0 }"#;
+    assert_eq!(mch.matches(station).count(), 1, "the tool station of the fixture");
+    let bare = tmp("pose-no-station.mch", &mch.replace(station, ""));
+    let (nc, post) = (tmp("pose-no-station.nc", &program("")), at("assets/posts/fanuc.cps"));
+    let out = text(&check(&[&nc, "--post", &post, "--machine", &bare, "--stock", STOCK, "--tools", TOOLS, "--wcs", "G54=0,0,50"]));
+    let note = "machine model: part head: the tool station states no max tool length and no max tool diameter; no body is generated for the tool envelope";
+    assert!(out.contains(note), "{out}");
+    assert!(seed(&args_with("pose-no-station-seed.nc", &bare, &["--wcs", "G54=0,0,50"])).expect("seeds").machine.is_ok());
 }
