@@ -36,7 +36,10 @@
 //! - **Declared material beyond the carried block is present.** Where the
 //!   declared stock reaches past the uncut carried block in XY, the
 //!   carried grid cannot speak for that material: the rest mask and
-//!   verify's prior are not read, and the raw stock judges.
+//!   verify's prior are not read, and the raw stock judges. Where it
+//!   reaches over the carried block's top only, both grids start at the
+//!   declared top and hold the cuts of this setup alone (#9073,
+//!   `rest::declared_over`).
 //! - **Containment is a mesh reading, not an air proof** (#5438). The
 //!   tests above compare mesh bounds: a true round stands past its mesh,
 //!   and a yawed declared box stands inside its world bounds. So every

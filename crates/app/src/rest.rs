@@ -58,6 +58,8 @@ mod across;
 pub(crate) mod ahead;
 mod carried_cache;
 pub(crate) mod credit;
+mod declared_over;
+pub use declared_over::declares_over_carried;
 pub(crate) mod pilots;
 mod sources;
 pub use sources::{rest_source_walks, rest_sources};
@@ -212,6 +214,8 @@ pub struct PriorPlan {
     /// #7577: a crossing plan's grid in the world's store, keyed by
     /// everything its sweep reads (`None`: swept fresh every read).
     carried_grid: Option<stock_state::Keyed>,
+    /// #9073: the block that the setup declares over the carried one.
+    over: Option<declared_over::DeclaredOver>,
 }
 
 impl PriorPlan {
@@ -255,6 +259,9 @@ impl PriorPlan {
             stock_state::Source::Chain(plan) => return plan.simulate(stock_state::Kind::Left, true),
             stock_state::Source::Batch(held) => held.as_ref().clone(),
         };
+        if let (Some(over), Some((_, own))) = (&self.over, self.carried.last()) {
+            return over.grid(held, self.carried.iter().map(|(t, _)| t), own);
+        }
         if !self.carried.is_empty() {
             CARRIED_PRIOR_SWEEPS.with(|n| n.set(n.get().saturating_add(1)));
         }
@@ -359,6 +366,7 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
     let chain = chain_of(world, name, setup, false)?;
     let crosses = chain.crosses();
     let origin = crate::setup::effective(world, chain.origin());
+    let over = declared_over::DeclaredOver::of(world, &chain, setup)?;
     let mut segs = chain.segments.into_iter();
     let mut first = segs.next().map(|s| s.ops).unwrap_or_default();
     let nose_ahead = first.iter().any(|a| a.nose.is_some());
@@ -398,16 +406,17 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
         };
         stock_state::Source::Batch(Box::new(held))
     };
-    let entry_top = setup_sure::carried_top(stock_sim::stock_bounds(world, origin.as_deref()), carried.iter().map(|(t, _)| t));
+    let entry_top = setup_sure::carried_top(stock_sim::stock_bounds(world, origin.as_deref()), carried.iter().map(|(t, _)| t))
+        .map(|t| over.as_ref().map_or(t, |o| t.max(o.top())));
     // #7577: the crossing plan's key, over the chain with its paths (the
     // key digests every cutting atom's moves).
-    let carried_grid = if crosses {
+    let carried_grid = if crosses && over.is_none() {
         let full = chain_of(world, name, setup, true)?;
         carried_cache::prior_key(world, &full, min_r).map(|k| stock_state::keyed(world, k))
     } else {
         None
     };
-    Ok(Some(PriorPlan { source, ahead: first, carried, box_xy, entry_top, carried_grid }))
+    Ok(Some(PriorPlan { source, ahead: first, carried, box_xy, entry_top, carried_grid, over }))
 }
 
 /// The staleness story re-machining adds to `stale_reason`'s list of
