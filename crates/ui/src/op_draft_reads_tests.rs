@@ -140,3 +140,34 @@ fn a_refused_face_speaks_the_numbers_of_the_page_and_marks_its_row() {
     assert_eq!(depth(&state, "Rough"), -5.0);
     assert!(matches!(mark(&state), Some("Floor stock" | "Top Z")), "{:?}", mark(&state));
 }
+
+/// Apply and then a click on another row in one frame: the edits land once,
+/// as the queued command, and not again from the page that was left.
+#[test]
+fn apply_then_a_click_away_lands_the_edits_once() {
+    let mut state = two_pockets();
+    type_depth(&mut state, -25.0);
+    let steps = state.history.done_len();
+    assert!(state.apply_open_page("Apply"));
+    crate::actions::target(&mut state, UiTarget::Operation("Finish".into()));
+    state.pending.push_back(CommandKind::Select(Some("Finish".into())));
+    for _ in 0..2 {
+        state.drain_actions();
+        state.sync_ops_ui();
+    }
+    assert_eq!(depth(&state, "Rough"), -25.0);
+    assert_eq!(state.history.done_len(), steps + 1, "one undo step, not two");
+}
+
+/// A delete of another operation keeps the draft of the page that stays: it is
+/// not put away with that delete.
+#[test]
+fn the_delete_of_another_operation_leaves_the_draft_on_its_page() {
+    let mut state = two_pockets();
+    open(&mut state, "Rough");
+    type_depth(&mut state, -25.0);
+    run(&mut state, CommandKind::DeleteByName("Finish".into()));
+    assert!(model::find_by_name(&state.world, "Finish").is_none());
+    assert!(state.op_page.deleted.is_empty(), "no draft is kept for a delete that did not take its operation");
+    assert!(state.has_page_edits(), "the edit of Rough is still pending");
+}
