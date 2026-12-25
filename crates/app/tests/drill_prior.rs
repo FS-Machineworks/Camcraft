@@ -30,9 +30,6 @@ mod r_plane_after_face;
 // #8959: the holder and the shank on a hole-to-hole rapid below the stock top.
 #[path = "drill_prior/low_hop_stack_8959.rs"]
 mod low_hop_stack_8959;
-// #9101: a wall that only the other copies of a pattern folder cut.
-#[path = "drill_prior/copy_one_off_9101.rs"]
-mod copy_one_off_9101;
 // #7436: a drill on a stock-only setup reads the stock through an earlier Face.
 #[path = "drill_prior/r_plane_stock_source.rs"]
 mod r_plane_stock_source;
@@ -58,6 +55,9 @@ mod stored_solid;
 // #7453: a tap in a cycle that does not tap is refused by tool and cycle.
 #[path = "drill_prior/tap_cycle_7453.rs"]
 mod tap_cycle_7453;
+// #9101: a wall that only the other copies of a pattern folder cut.
+#[path = "drill_prior/copy_one_off_9101.rs"]
+mod copy_one_off_9101;
 mod thread_support;
 
 use flecs_ecs::prelude::World;
