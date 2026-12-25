@@ -26,6 +26,8 @@ what cannot is refused by name.
   part on one side: the stock there, or the stock that it comes from, is made
   from a tagged body. Its places stay. A paste asks in the same way when the
   stock of its own setup is a different one now.
+  Cost: where a stock is made from a tagged body, the user picks the places
+  again. Before, they were shifted with no message.
 - A box that does not hold the bodies of the old stock asks too. A place on a
   known part goes on with that part, also when the setup turns it: the part is
   where it was, and the user checks if the operation is still for it.
