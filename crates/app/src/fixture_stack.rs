@@ -131,8 +131,8 @@ enum Below {
     Nothing,
     /// It touches.
     Carried,
-    /// It only reaches into the lower one: no contact from below, and no gap
-    /// of its own.
+    /// It reaches into the lower one, or touches it on a line only: no seat
+    /// and no gap of its own, but what is under the lower one is judged.
     Into,
     Gap(f64),
 }
@@ -270,16 +270,13 @@ impl Steel {
 
     /// What `low` is to this fixture; `None` when the budget is spent. Every
     /// face that points down is read against every face of `low` that points
-    /// up under it (#8329 pre-check B): the nearest distance decides, contact
-    /// within [`CONTACT_TOL`] across the whole overlap carries (one line where
-    /// a sloped face touches is no seat), and a face that only reaches into `low`
-    /// (its gap negative, under `low`'s top) is no contact and makes no gap of
-    /// its own. A dowel in a blind bore then reads the seat's gap, not the
-    /// distance to the bore floor (pre-check B3), and a stop that reaches into
-    /// a side hides nothing (pre-check C). A fixture that starts higher than
-    /// this one neither carries it nor makes a gap under it: the undercut
-    /// flanks of a dovetail base touch the pallet standing in them, and a
-    /// mutual carry must never clear both (#8329 B-rework follow-up).
+    /// up under it (pre-check B): the nearest distance decides, and contact
+    /// within [`CONTACT_TOL`] across the whole overlap carries. A face that only
+    /// reaches into `low`, or touches it on a line, makes no gap of its own: a
+    /// dowel in a blind bore reads the seat's gap, not the distance to the bore
+    /// floor (B3). A fixture that starts higher than this one neither carries it
+    /// nor makes a gap under it: a pallet touches the undercut flanks of its
+    /// dovetail base, and a mutual carry must never clear both.
     fn on(&self, low: &Steel, pairs: &mut usize) -> Option<Below> {
         let seat = self.down.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(self.solid.min.z, f64::max);
         if !over(&self.solid, &low.solid) || low.solid.min.z >= seat {
@@ -315,17 +312,15 @@ impl Steel {
                     into |= gap <= CONTACT_TOL;
                     continue;
                 }
-                // A carry is a seat across the whole overlap: one line where
-                // a sloped face happens to touch is no seat, and reading it
-                // as one turned the verdict with the triangulation (#8329
-                // pre-read). A face that only touches clears nothing and
-                // sets no distance of its own.
+                // A carry is a seat across the whole overlap. A face that
+                // touches on a line is no seat and sets no distance, but `low`
+                // still joins the chain: the gap under it must be read.
                 if gap >= -CONTACT_TOL && far <= CONTACT_TOL {
                     return Some(Below::Carried);
                 }
-                if gap < 0.0 {
+                if gap <= CONTACT_TOL {
                     into = true;
-                } else if gap > CONTACT_TOL {
+                } else {
                     near = Some(near.map_or(gap, |n| n.min(gap)));
                 }
             }
@@ -373,8 +368,8 @@ fn of_setup(world: &World, name: &str, declared: Option<&str>, pairs: &mut usize
             out.push(Gap { fixture: top.name.clone(), word, confirmed });
             carried.push(k);
         }
-        // A fixture that only reaches into a lower one stands on the chain:
-        // its own gap is judged, and it makes no hold of its own.
+        // One that only reaches into a lower one, or touches it on a line,
+        // makes no hold of its own: the lower one's gap is judged.
         for k in carried.into_iter().chain(into) {
             if !todo.contains(&k) {
                 todo.push(k);

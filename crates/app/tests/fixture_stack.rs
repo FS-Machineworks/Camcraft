@@ -27,6 +27,9 @@ use camcraft_app::tools::catalog;
 use camcraft_app::vise;
 use camcraft_app::world::new_world;
 
+#[path = "fixture_stack/line_contact.rs"]
+mod line_contact;
+
 const TOOL: &str = "EM-1000-4FL";
 
 fn at(x: f64, y: f64, z: f64) -> Location {
@@ -393,7 +396,7 @@ fn prism(pieces: &[&[(f64, f64)]], y: (f64, f64)) -> Vec<Triangle> {
         }
         for i in 0..p.len() {
             out.push(Triangle { a: v(i, y.0), b: v(i, y.1), c: v(i + 1, y.1) });
-            out.push(Triangle { a: v(i, y.0), b: v(i + 1, y.1), c: v(i, y.1) });
+            out.push(Triangle { a: v(i, y.0), b: v(i + 1, y.1), c: v(i + 1, y.0) });
         }
     }
     out

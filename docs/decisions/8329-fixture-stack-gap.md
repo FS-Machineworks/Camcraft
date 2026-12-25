@@ -77,10 +77,10 @@ the PR (case B3, pinned by two more tests):
     now a rule and a test:
     - A pair carries only when its gap reads within `CONTACT_TOL` across the whole shared area, at every vertex and
       not at its nearest (item 11's contact, read whole): a fin whose sloped face touches the plate at one line is
-      no seat, and the verdict no longer turns with the triangulation. A face that only touches clears nothing and
-      sets no distance of its own. *Why:* the old reading let one touching line of a sloped face clear the
-      fixture's whole gap, so the post passed silently and the verdict turned with the triangulation. *Dropped:*
-      the nearest-vertex carry.
+      no seat. A face that only touches clears nothing and sets no distance of its own (item 16 says what it does;
+      the known limit after it says which verdict still turns with the triangulation). *Why:* the old reading let one
+      touching line of a sloped face clear the fixture's whole gap, so the post passed silently and the verdict
+      turned with the triangulation. *Dropped:* the nearest-vertex carry.
     - The width check of item 12 gains a reading that does not turn: twice the area over the perimeter must also
       exceed `MIN_WIDTH`, and both must pass. The box's narrower side turns with the region, so a sliver crossed
       at 45° read 7 mm wide in its box and was a seat. *Why:* the box alone let the rotated sliver carry the block
@@ -89,6 +89,23 @@ the PR (case B3, pinned by two more tests):
       word that a gap is right changed the scene's numbers and unconfirmed the hang word of #8305, reviving its
       hold. The key names the sizes and the hangs, and neither is the word. *Why:* two words of the user must not
       cancel each other. *Dropped:* hashing the definition whole.
+
+16. **A contact on a line keeps the lower fixture in the chain.** A pair whose nearest gap is within `CONTACT_TOL` and
+    that is no seat reads `Into`, as a reaching face does: no hold for the upper fixture, and the gap under the lower
+    one is judged. *Why:* item 15 left a pair with its smallest gap from 0 to 0.02 mm and its largest over 0.02 mm in
+    no class. A block that leans 0.06 mm over a riser beside the stock then answered `Nothing`, nobody read the base
+    under the riser, and a base modelled 2 mm low posted with an empty gate (proven on the PR, both diagonals of the
+    riser's top). *Dropped:* a hold "cannot be judged" for each contact on a line, because it would hold right jobs
+    such as a round bar on a plate; and the nearest-vertex carry of before item 15, which hides the fin's gap.
+    The test helper `prism` is corrected with it: its sides were half open, and a pin for this row would pass for a
+    wrong reason.
+
+**Known limit: a false hold with a distance from the mesh.** A fixture that rests on a line only, with all heights
+right, can be held. The pair on the line sets no distance, so the next facet up the slope gives it: a round bar of
+20 mm on a plate, a corner line down, reads 0.337 mm with 16 sides, 0.081 mm with 32 sides, and is free with 64. The
+verdict and the number then turn with the triangulation, and the number is no height error: do not correct the plate by
+it. It is on the safe side, and the user can confirm it. No proven rule tells the bar from the fin of item 15 by its
+faces, so this change does not try.
 
 Also read in the pre-check and the pre-read, not changed here: mod jaws and chucks are skipped (item 2 stands);
 there is no chuck machine check; a budget-exhausted reading holds the post as "could not be judged" (item 8), and
