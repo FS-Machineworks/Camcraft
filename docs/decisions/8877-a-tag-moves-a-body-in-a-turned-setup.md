@@ -70,7 +70,9 @@ Where a body lies has one answer for the move and for the tag (`in_block.rs`).
 A turn reads the bodies in that box too (`bodies::in_carried_box`). The block of the
 setup can be made from a body that is a fixture now, while the part is in the box.
 Then the places go along with the part and the user is asked. Without this the
-places stayed, with no note, and the program was posted.
+places stayed, with no note, and the program was posted. A paste or a change of the
+setup asks when the part of that box cannot be cut in the new setup (`Lay::differs`):
+the places can turn on the way, and the operation cuts another body there.
 
 **A soft jaw asks one time.** Its solid has a share of the block, so its tag in a
 turned setup asks for each operation on that block. Nothing in the document says

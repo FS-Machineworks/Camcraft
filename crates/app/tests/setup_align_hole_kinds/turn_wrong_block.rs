@@ -7,6 +7,8 @@ use camcraft_app::geometry::cube;
 
 #[path = "turn_long_box.rs"]
 mod long_box;
+#[path = "turn_box_beside_fixture.rs"]
+mod box_beside_fixture;
 
 fn at(x: f64, y: f64) -> Location {
     Location { pos: Point3::new(x, y, 0.0), ..Default::default() }
@@ -204,60 +206,6 @@ fn the_part_asks_when_the_body_of_the_block_is_a_fixture() {
     h.execute(&world, MoveModel::new(&world, "part", at(0.2, 0.0)).expect("move the part"));
     assert_eq!(notes(&world, "Cut"), [LOOSE]);
     assert!(cut(&world) == before, "the places stay");
-}
-
-/// #8877: `other` has a tag, and the block of Setup2 is made from it. The plate is the
-/// part in the carried box. With a third body the box names no part, so only the box
-/// itself shows the plate. A turn of the setup turns the plate: the Slot goes along with
-/// it and the user is asked, and so does a paste of the places from before the turn.
-#[test]
-fn a_turn_takes_the_part_in_the_carried_box_along_beside_a_tagged_block() {
-    use camcraft_app::commands::SetSetupRelative;
-    let ends = |world: &World| match cut(world).params {
-        OpParams::Slot { a, b, .. } => [a, b],
-        other => panic!("expected Slot, got {other:?}"),
-    };
-    let mut red = Vec::new();
-    for (place, third, turned) in [(INSIDE, true, "Setup1"), (FAR, true, "Setup1"), (INSIDE, true, "Setup2"), (INSIDE, false, "Setup1")] {
-        let (world, mut h) = left_over(false, "other", place);
-        if third {
-            import(&world, &mut h, "third", [400.0, 0.0, 0.0], [410.0, 10.0, 10.0]);
-        }
-        h.execute(&world, TagFixture::new(&world, "other", Some("Setup2")).expect("tag"));
-        // Setup2 turns along with Setup1 from here.
-        if turned == "Setup1" {
-            h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0, 0.0, 90.0]).expect("link"));
-        }
-        // The tag and the link can ask. The user confirms them before the turn.
-        if !notes(&world, "Cut").is_empty() {
-            h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("checked"));
-        }
-        let part = || setup_align::pose_in(&world, &model::find_by_name(&world, "part").unwrap(), Some("Setup2")).expect("the plate");
-        let (before, from, was) = (cut(&world), part(), ends(&world));
-        let places = Places::copy(&world, &before);
-        let to = if turned == "Setup1" { 90.0 } else { 180.0 };
-        h.execute(&world, AlignPartToSetup::angles(&world, turned, [0.0, 0.0, to]).expect("turn"));
-        let delta = setup_align::compose(part(), setup_align::inverse(from));
-        let along = |now: [camcraft_app::geo2d::Point2; 2]| {
-            now.iter().zip(was).all(|(now, was)| {
-                let want = transform_point(Point3::new(was.x, was.y, 0.0), delta.pos, delta.rot);
-                (now.x - want.x).hypot(now.y - want.y) < 1e-9
-            })
-        };
-        assert!(!along(was), "the plate turned");
-        let (goes, said) = (along(ends(&world)), notes(&world, "Cut"));
-        let (mut op, mut pasted) = (before.clone(), Vec::new());
-        places.place(&world, "Cut2", &mut op, &mut pasted).expect("a paste");
-        let posted = posts(&world, &mut h);
-        if !goes || said != [LOOSE] || pasted != [LOOSE] || !posted.as_ref().is_err_and(|why| why.contains(LOOSE)) {
-            red.push(format!("other at {place:?}, third={third}, {turned} turns: goes along={goes}, {said:?}, paste {pasted:?}, posts={}, {:?}", posted.is_ok(), posted.err()));
-        }
-        while !notes(&world, "Cut").is_empty() {
-            assert!(h.undo(&world), "undo");
-        }
-        assert!(cut(&world).params == before.params, "undo brings the places back");
-    }
-    assert!(red.is_empty(), "{} rows:\n{}", red.len(), red.join("\n"));
 }
 
 /// The paste asks where the move asks, and a paste with no move is silent.

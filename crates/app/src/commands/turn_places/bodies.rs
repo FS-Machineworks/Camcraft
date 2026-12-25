@@ -263,7 +263,9 @@ impl Lay {
             (Part::One(a), Part::One(b)) if a != b => false,
             (Part::One(_), Part::One(_)) => left,
             (Part::One(_), Part::Unknown(_)) => true,
-            (Part::Unknown(_), _) => left || !self.bodies.iter().all(|(name, _)| there.bodies.iter().any(|(other, _)| name == other)),
+            (Part::Unknown(_), _) => left || !self.bodies.iter().all(|(name, _)| there.bodies.iter().any(|(other, _)| name == other))
+                // A part in the carried box of the copy that cannot be cut there.
+                || self.others.iter().any(|(name, _)| !self.tagged.contains(name) && !there.bodies.iter().chain(&there.others).any(|(other, _)| name == other)),
         }
     }
 }
