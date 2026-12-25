@@ -10,6 +10,7 @@
 //! the tool shape window no longer does.
 
 use egui::{Color32, Ui};
+use solidcraft_ui_kit::check_status_line;
 
 use camcraft_app::holder_library::{self, Clamp, HolderEntry, PickerRow};
 use camcraft_app::units::{self, Unit};
@@ -83,9 +84,12 @@ pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
     let stick = state.tool_profile_ui.projection;
     let shank = stick - state.tool_ui.flute_len;
     let word = state.stick_out_word(&state.tool_ui, &state.tool_profile_ui);
-    let differs = word.map(|w| w.text(u)).or_else(|| ((stick - outside).abs() > 1e-6 && shank >= 0.0).then(|| {
+    let differs = (word.is_none() && (stick - outside).abs() > 1e-6 && shank >= 0.0).then(|| {
         format!("Flutes and shank are {} together, the stick-out is {}: the shank outside the holder is then {}.", l(outside), l(stick), l(shank))
-    }));
+    });
+    if let Some(word) = word {
+        check_status_line(ui, "stick-out-word", &word.text(u), word.status());
+    }
     lengths_note(ui, differs, hint);
     super::layout::prop_row_hint(
         ui,

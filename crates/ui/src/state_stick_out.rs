@@ -57,6 +57,17 @@ pub(crate) enum StickOutWord {
 }
 
 impl StickOutWord {
+    /// How the page marks it: Apply refuses only a number that the user typed.
+    #[must_use]
+    pub(crate) fn status(self) -> solidcraft_ui_kit::CheckStatus {
+        use solidcraft_ui_kit::CheckStatus;
+        match self {
+            Self::Follows(_) => CheckStatus::Ok,
+            Self::Lowered { .. } | Self::TooLong { typed: false, .. } => CheckStatus::Warning,
+            Self::TooLong { typed: true, .. } => CheckStatus::Error,
+        }
+    }
+
     #[must_use]
     pub(crate) fn text(self, u: Unit) -> String {
         let l = |v: f64| format!("{} {}", units::len(v, u, 3), u.suffix());
