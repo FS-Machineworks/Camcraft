@@ -19,7 +19,10 @@
 //! lays rows in these kinds on each outline (`machining3d::hsm`). The 2D
 //! Pocket lays the rings of Waterline under Auto on a round outline at half
 //! a stepover and under (`PocketStrategy::resolve`), so there Auto reads the
-//! limit of the rings and above it the limit of the rows (#8540).
+//! limit of the rings and above it the limit of the rows (#8540). With rest
+//! machining on, `machining2d::rest_strategy` maps Auto to the rings of
+//! Waterline at every stepover, so there Auto reads the ring limit
+//! everywhere (#8540).
 //! Provenance: plane geometry of a disc and a sphere; our own limit.
 
 use super::{GenError, OpParams};
@@ -52,14 +55,16 @@ fn limit(tool: &Tool) -> f64 {
     (flat * 0.5).max(ball)
 }
 
-/// The strategy and the stepover of a kind that spaces passes by it, and
-/// whether the kind is the 2D Pocket (#8540).
-fn spaced(params: &OpParams) -> Option<(PocketStrategy, f64, bool)> {
+/// The strategy and the stepover of a kind that spaces passes by it,
+/// whether the kind is the 2D Pocket (#8540) and whether its rest
+/// machining is on (#8540: rest maps Auto to the rings of Waterline at
+/// every stepover, `machining2d::rest_strategy`).
+fn spaced(params: &OpParams) -> Option<(PocketStrategy, f64, bool, bool)> {
     match params {
         OpParams::Pocket3D { strategy, stepover, .. }
         | OpParams::RotaryOffset { strategy, stepover, .. }
-        | OpParams::MultiAxisRough { strategy, stepover, .. } => Some((*strategy, *stepover, false)),
-        OpParams::Pocket { strategy, stepover, .. } => Some((*strategy, *stepover, true)),
+        | OpParams::MultiAxisRough { strategy, stepover, .. } => Some((*strategy, *stepover, false, false)),
+        OpParams::Pocket { strategy, stepover, rest, .. } => Some((*strategy, *stepover, true, rest.is_some())),
         _ => None,
     }
 }
@@ -68,12 +73,15 @@ fn spaced(params: &OpParams) -> Option<(PocketStrategy, f64, bool)> {
 /// passes are rings; `None` where the passes step by the load. #8540: the
 /// 2D Pocket lays the rings of Waterline under Auto on a round outline at
 /// half a stepover and under (`PocketStrategy::resolve`), so there Auto
-/// reads the limit of the rings and above it the limit of the rows.
-fn most_of(tool: &Tool, how: PocketStrategy, step: f64, pocket: bool) -> Option<(f64, bool)> {
+/// reads the limit of the rings and above it the limit of the rows; with
+/// rest machining on, `machining2d::rest_strategy` maps Auto to the rings
+/// of Waterline at every stepover, so there Auto reads the ring limit
+/// everywhere.
+fn most_of(tool: &Tool, how: PocketStrategy, step: f64, pocket: bool, rest: bool) -> Option<(f64, bool)> {
     match how {
         PocketStrategy::Waterline => Some((limit(tool), true)),
         PocketStrategy::Zigzag => Some((limit(tool) * 2.0, false)),
-        PocketStrategy::Auto if pocket && step <= tool.diameter * 0.5 + TOL => Some((limit(tool), true)),
+        PocketStrategy::Auto if pocket && (rest || step <= tool.diameter * 0.5 + TOL) => Some((limit(tool), true)),
         PocketStrategy::Auto => Some((limit(tool) * 2.0, false)),
         PocketStrategy::Adaptive | PocketStrategy::OffsetRings => None,
     }
@@ -82,7 +90,7 @@ fn most_of(tool: &Tool, how: PocketStrategy, step: f64, pocket: bool) -> Option<
 /// Whether the Waterline stepover of a 3D kind is over the limit of `tool`
 /// (#8136's salt; the 2D Pocket carries the #8540 salt).
 pub(super) fn rings_too_wide(tool: &Tool, params: &OpParams) -> bool {
-    spaced(params).is_some_and(|(how, step, pocket)| !pocket && how == PocketStrategy::Waterline && step > limit(tool) + TOL)
+    spaced(params).is_some_and(|(how, step, pocket, _)| !pocket && how == PocketStrategy::Waterline && step > limit(tool) + TOL)
 }
 
 /// Whether #8407 refuses `params` with `tool`: rows wider than the tip
@@ -92,16 +100,16 @@ pub(super) fn rows_too_wide(tool: &Tool, params: &OpParams) -> bool {
     let shaped = tool.face_width() < tool.diameter - TOL;
     shaped
         && spaced(params)
-            .is_some_and(|(how, step, pocket)| !pocket && matches!(how, PocketStrategy::Zigzag | PocketStrategy::Auto) && step > limit(tool) * 2.0 + TOL)
+            .is_some_and(|(how, step, pocket, _)| !pocket && matches!(how, PocketStrategy::Zigzag | PocketStrategy::Auto) && step > limit(tool) * 2.0 + TOL)
 }
 
 /// Whether #8540 refuses `params` with `tool`: a 2D Pocket stepover wider
 /// than the tip clears at the floor. The stamp and the door read this one
 /// predicate.
 pub(super) fn pocket_too_wide(tool: &Tool, params: &OpParams) -> bool {
-    spaced(params).is_some_and(|(how, step, pocket)| {
+    spaced(params).is_some_and(|(how, step, pocket, rest)| {
         pocket
-            && most_of(tool, how, step, pocket).is_some_and(|(most, rings)| {
+            && most_of(tool, how, step, pocket, rest).is_some_and(|(most, rings)| {
                 step > most + TOL && (rings || tool.face_width() < tool.diameter - TOL)
             })
     })
@@ -112,8 +120,8 @@ pub(super) fn pocket_too_wide(tool: &Tool, params: &OpParams) -> bool {
 /// the diameter by the planner (`Pocket3DParams::validate`,
 /// `PocketParams::validate`).
 pub(super) fn check(tool: &Tool, params: &OpParams) -> Result<(), GenError> {
-    let Some((how, step, pocket)) = spaced(params) else { return Ok(()) };
-    let Some((most, rings)) = most_of(tool, how, step, pocket) else { return Ok(()) };
+    let Some((how, step, pocket, rest)) = spaced(params) else { return Ok(()) };
+    let Some((most, rings)) = most_of(tool, how, step, pocket, rest) else { return Ok(()) };
     let (d, flat) = (tool.diameter, tool.face_width());
     if step <= most + TOL || (!rings && flat >= d - TOL) {
         return Ok(());
@@ -134,9 +142,17 @@ pub(super) fn check(tool: &Tool, params: &OpParams) -> Result<(), GenError> {
     } else {
         format!("the {flat:.3} mm flat at the tip of the {d:.3} mm tool is narrow, so the limit matches a ball holding ridges under {ridge:.3} mm")
     };
+    // The tier Auto reads, so the text says why a narrower stepover of the
+    // same strategy is accepted (the pre-read's NIT, comment 8051757864).
+    let tier = match (how, pocket, rest, step <= tool.diameter * 0.5 + TOL) {
+        (PocketStrategy::Auto, true, true, _) => ", and rest machining lays the rings of Waterline at every stepover",
+        (PocketStrategy::Auto, true, false, true) => ", and Auto lays the rings of Waterline at half the diameter and under",
+        (PocketStrategy::Auto, true, false, false) => ", and Auto lays the rows of Zigzag above half the diameter",
+        _ => "",
+    };
     // Rounded down, so the value in the text is always accepted.
     let most = (most * 1e3 + 1e-6).floor() * 1e-3;
     Err(GenError::Invalid(format!(
-        "stepover {step:.3} mm leaves bands the tool cannot reach (at most {most:.3} mm for the {name} strategy: {why})"
+        "stepover {step:.3} mm leaves bands the tool cannot reach (at most {most:.3} mm for the {name} strategy{tier}: {why})"
     )))
 }

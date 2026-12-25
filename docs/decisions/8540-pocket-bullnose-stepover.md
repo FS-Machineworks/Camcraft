@@ -7,8 +7,9 @@ rows of Zigzag take at most the whole flat (the shaped guard of #8407 - a
 tool that is flat over its whole diameter keeps the planner's diameter
 limit), and Auto reads the ring limit at half a stepover and under, where
 `PocketStrategy::resolve` lays the rings of Waterline on a round outline,
-and the row limit above it. A wider stepover is refused by name and
-nothing posts. Adaptive and OffsetRings stay out of this law: the load
+and the row limit above it. With rest machining on, `machining2d::rest_strategy`
+maps Auto to the rings of Waterline at every stepover, so there Auto reads the
+ring limit everywhere. A wider stepover is refused by name and nothing posts. Adaptive and OffsetRings stay out of this law: the load
 steps their passes, and #5619 already refuses a stated stepover under
 them; the load step against the tip flat is measured and recorded under
 **Not covered** before the exclusion stands.
@@ -27,7 +28,12 @@ diameter alone would not be enough for a shaped tip: `resolve` lays rings
 for Auto at half a stepover and under on a round outline, so the ring
 limit is enforced inside that tier too (worker-2's comment 8021917954 -
 refusal by name is one of its two safe ways, and the issue's own
-recommendation).
+recommendation). Rest machining reads the same door:
+`machining2d::rest_strategy` maps Auto to the rings of Waterline at every
+stepover, not only inside the half-diameter tier, so under rest the ring
+limit is the one Auto lays at any stepover; without it an Auto stepover
+over half the diameter passed the check and left bands (the pre-read of
+#8833, comment 8051757864).
 
 **Dropped:**
 - Auto at the ring limit always (the issue's literal wording): a square
@@ -56,7 +62,9 @@ recommendation).
 
 **Moved readings:** A saved 2D Pocket that is now refused reads Stale one
 time (`stamp_8540`, the salt `pocket2d-stepover-reach-8540`); every other
-strategy, stepover and kind keeps its stamp.
+strategy, stepover and kind keeps its stamp. The stamp's input also carries
+the rest setting, so the one-time Stale covers a saved operation whose rest
+is on or changed.
 
 **Tests:** `crates/app/tests/operations/pocket_stepover.rs` - four named
 refusals on BB-0600-R1 (Zigzag 6.0, Waterline 3.0, Auto 2.5 at the ring
@@ -67,8 +75,17 @@ ring limit, Auto 2.0 generating); five within-limit cases still generate
 end mill's rows to its diameter and its Auto at half the diameter); and
 the law's own geometry read from the square end mill's passes at the
 issue's grid - nothing stands at the limits, about a millimetre stands at
-the 6 mm Zigzag and at least the corner radius at the 3 mm Waterline. A
-ball end mill is refused for the 2D Pocket kind, so it carries no case.
+the 6 mm Zigzag and at least the corner radius at the 3 mm Waterline. The
+rest rows the pre-read asks for: the bull-nose's Auto with rest at 3.5 is
+refused at the 2 mm ring limit and holds the post, with the message naming
+the rest mapping, and the end mill's Auto with rest at 3.5 is refused at
+its 3 mm ring limit and holds the post; both generate at their limits with
+rest (2.0 and 3.0), and the end mill's Auto at 3.5 generates without rest -
+rest is what moves the law. The stamp carries the same reading
+(`rest_maps_auto_to_the_rings_in_the_stamp`: refused at 3.5 and held at
+2.0 on the bull-nose, at 3.0 on the end mill; Zigzag keeps the rows law
+under rest). A ball end mill is refused for the 2D Pocket kind, so it
+carries no case.
 
 **Not covered:** the load step of OffsetRings against the tip flat.
 `PocketParams::validate` bounds `tiling_step` (= the optimal-load step,
@@ -83,6 +100,15 @@ the stepover field, the load step is a different parameter, and #5619
 governs the stated stepover under OffsetRings. Adaptive is refused for the
 2D Pocket kind outright ("Adaptive clearing lives in the 2D Adaptive
 operation now"), so it never reaches this door.
+
+The Offset2D kind is outside the door too: `spaced` returns None for
+`OpParams::Offset2D`, and its generate arm builds the planner's `PocketParams`
+with its own stepover, so only the diameter bound of `PocketParams::validate`
+holds it while its rings step by that stepover. A 6 mm bull-nose at 3 mm
+leaves what the issue's Waterline row left. Recorded as a finding from the
+pre-read of #8833 (comment 8051757864), not fixed here: the kind is outside
+this issue's scope, and covering it would read that kind's stepover at the
+door.
 
 **Change later:** low. One module holds the limits
 (`operation::waterline_reach`).

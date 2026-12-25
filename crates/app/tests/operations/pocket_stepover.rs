@@ -18,7 +18,7 @@
 
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::{Point3, cube};
-use camcraft_app::machining2d::PocketStrategy;
+use camcraft_app::machining2d::{PocketStrategy, RestParams, RestSource};
 use camcraft_app::operation::{Height, OpParams, OpType, SrcRef, seed_params};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
@@ -144,6 +144,63 @@ fn auto_on_a_round_outline_is_refused_over_the_ring_limit() {
     assert!(model::toolpath_of(&world, &e).is_some(), "a path is cached");
 }
 
+/// The entered previous tool of the rest rows: a 14 mm flat tool roughed
+/// the pocket (the pre-read's example), the rest operation is this tool.
+fn rest14() -> RestParams {
+    RestParams {
+        source: RestSource::EnteredTool,
+        previous_tool_diameter: 14.0,
+        previous_corner_radius: 0.0,
+        previous_stock_to_leave: 0.5,
+        allowance: 0.0,
+    }
+}
+
+fn pocket2d_rest(how: PocketStrategy, step: f64) -> OpParams {
+    let mut p = pocket2d(how, step);
+    if let OpParams::Pocket { rest, .. } = &mut p {
+        *rest = Some(rest14());
+    }
+    p
+}
+
+/// The rest rows of the pre-read (comment 8051757864): with rest machining
+/// on, `machining2d::rest_strategy` maps Auto to the rings of Waterline at
+/// every stepover, so Auto reads the ring limit everywhere. A 3.5 mm
+/// stepover on the bull-nose would lay its rings 3.5 mm apart against the
+/// 2 mm ring limit and leave a post; on the square end mill the same
+/// stepover over the 3 mm ring limit leaves the same. Without rest the
+/// stepover lays the rows of the square end mill, which clear to its
+/// diameter (#8407), and generates.
+#[test]
+fn rest_machining_holds_auto_to_the_ring_limit_at_every_stepover() {
+    // The refusals: rest on, Auto over the ring limit.
+    let (world, _h) = job("BB-0600-R1", pocket2d_rest(PocketStrategy::Auto, 3.5));
+    let why = generated(&world)
+        .unwrap_or_else(|| panic!("BB-0600-R1 Auto with rest at 3.5: the wide stepover was not refused - rest lays the rings of Waterline at every stepover and the 2 mm ring limit was passed"));
+    assert!(why.contains("stepover 3.500 mm leaves bands the tool cannot reach (at most 2.000 mm for the Auto strategy"), "{why}");
+    assert!(why.contains("rest machining lays the rings of Waterline at every stepover"), "{why}");
+    holds_the_post(&world, "rest-auto-3.5");
+    let (world, _h) = job("EM-0600-4FL", pocket2d_rest(PocketStrategy::Auto, 3.5));
+    let why = generated(&world)
+        .unwrap_or_else(|| panic!("EM-0600-4FL Auto with rest at 3.5: the wide stepover was not refused - rest lays the rings at every stepover and the 3 mm ring limit was passed"));
+    assert!(why.contains("stepover 3.500 mm leaves bands the tool cannot reach (at most 3.000 mm for the Auto strategy"), "{why}");
+    holds_the_post(&world, "rest-auto-em-3.5");
+    // Within the ring limit the rest operation generates.
+    for (tool, step) in [("BB-0600-R1", 2.0), ("EM-0600-4FL", 3.0)] {
+        let (world, mut h) = job(tool, pocket2d_rest(PocketStrategy::Auto, step));
+        h.execute(&world, GenerateOperation::new(&world, "O").expect("the ring limit generates with rest on"));
+        let e = model::find_by_name(&world, "O").expect("op");
+        assert!(model::toolpath_of(&world, &e).is_some(), "{tool} Auto with rest at {step}: a path is cached");
+    }
+    // Without rest the same stepover on the square end mill lays its rows
+    // over half the diameter and generates: rest is what moves the law.
+    let (world, mut h) = job("EM-0600-4FL", pocket2d(PocketStrategy::Auto, 3.5));
+    h.execute(&world, GenerateOperation::new(&world, "O").expect("the rows of a square end mill generate over half its diameter"));
+    let e = model::find_by_name(&world, "O").expect("op");
+    assert!(model::toolpath_of(&world, &e).is_some(), "EM-0600-4FL Auto at 3.5 without rest: a path is cached");
+}
+
 /// The highest point (mm) the tip of radius `r` leaves on the floor, read
 /// from the cutting moves of `tool`: a tool that lays the same passes at
 /// the step it reads, and the reading is geometry - `out = d - (R - r)`,
@@ -202,5 +259,5 @@ fn the_pocket2d_limit_leaves_no_ridge_and_the_diameter_does() {
     // stands at least its corner radius (its reading: 3.000 mm from the
     // tool centre, at least 1 mm stays).
     assert!(leftover("EM-0600-4FL", PocketStrategy::Waterline, 2.0, 1.0, None) <= 1e-6, "{}", leftover("EM-0600-4FL", PocketStrategy::Waterline, 2.0, 1.0, None));
-    assert!(leftover("EM-0600-4FL", PocketStrategy::Waterline, 3.0, 1.0, None) > 0.3, "{}", leftover("EM-0600-4FL", PocketStrategy::Waterline, 3.0, 1.0, None));
+    assert!(leftover("EM-0600-4FL", PocketStrategy::Waterline, 3.0, 1.0, None) >= 1.0 - 1e-6, "{}", leftover("EM-0600-4FL", PocketStrategy::Waterline, 3.0, 1.0, None));
 }
