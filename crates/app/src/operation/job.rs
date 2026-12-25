@@ -241,7 +241,6 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     // #532 / #2011: resolve the mounted library tool (Wire tool for Wire Contour)
     // and, for Wire Contour, the machine condition pair validated against it.
     let (tool, body, lathe_body, neck) = super::tool_gate::job_tool(world, op)?;
-    let tool = super::face_job::planned_tool(tool, &op.params); // #8826: a Face plans with the widest sweep
     let wire = super::wire_op::job_wire(world, op)?;
     // Loaded Left/Right rows cannot fall back to ordinary solid contouring.
     super::contour_chain_rows::generation_check(world, &op.src, &op.params)?;

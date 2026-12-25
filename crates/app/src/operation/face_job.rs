@@ -34,8 +34,9 @@ pub(super) struct FaceStock<'a> {
 /// descent, the run-on, the links and the bands beside an edge read
 /// `diameter`, so it is the widest sweep here. The stepover reads the flat
 /// at the tip (`Tool::face_width`), which does not change. Each other kind
-/// keeps the tool as it is.
-pub(super) fn planned_tool(tool: Tool, params: &OpParams) -> Tool {
+/// keeps the tool as it is. The live checks of the post (fixtures, Do not
+/// touch, the first traverse) judge the path with this same tool.
+pub(crate) fn planned_tool(tool: Tool, params: &OpParams) -> Tool {
     if !matches!(params, OpParams::Face { .. }) {
         return tool;
     }

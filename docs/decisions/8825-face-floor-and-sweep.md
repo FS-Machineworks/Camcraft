@@ -20,7 +20,11 @@
    when the tool is typed at the nominal size of its body. The descent, the
    run-on, the links and the edge bands read that value. The stepover limit
    still reads the flat at the tip.
-5. The caches of the affected operations read Stale one time (`stamp_8825`).
+5. (#8826) The live checks of the post judge a Face with that same tool: the
+   fixture check with its pattern copies, the fixture clearance report, "Do not
+   touch" and the first traverse. Without this, a jaw that is placed after the
+   Face generated, 27 mm from the row of a 60 mm sweep, did not stop the post.
+6. The caches of the affected operations read Stale one time (`stamp_8825`).
 
 **Why.** A Face has no reason to go through the stock, and it is not known what
 the stock stands on. The user has a good reason to type 50 mm for a cutter that
@@ -39,6 +43,12 @@ diameter (#8054).
   size on the box, and it changes tools that other operations use.
 - *Change `Tool::diameter` for each operation* - dropped here: it moves the
   paths of other kinds. They are listed in #8826.
+
+- *Use the widest sweep in the stock simulation and the rest-stock credit* -
+  dropped here: those two model the cutter as a flat cylinder. At 60 mm it
+  would take away material at the tip that the cutter leaves, and a later
+  operation would then trust that. A part that moves into the path still stops
+  the post, because the post reads the path again with the widest sweep.
 
 **What it would cost to change later.** Small. The two rules are in
 `crates/app/src/operation/face_job.rs`. A change of the result needs a new stamp

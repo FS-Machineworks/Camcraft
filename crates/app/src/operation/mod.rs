@@ -274,6 +274,7 @@ mod boundary_reach;
 mod boundary_turn;
 mod face_beside;
 mod face_job;
+pub(crate) use face_job::planned_tool;
 use camcraft_geometry::boundary_chains;
 fn boundary_chain_error(error: boundary_chains::BoundaryError) -> GenError {
     match error {

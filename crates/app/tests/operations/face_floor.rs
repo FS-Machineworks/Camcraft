@@ -10,18 +10,22 @@
 
 use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, CreateIndexableMill, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
-    SetSetupRelative, SetSetupStockSource, SetStock, SetUnits, TagFixture,
+    ActivateSetup, AddTool, CreateIndexableMill, CreateOperation, CreatePatternFolder, CreateSetup, GenerateOperation, History,
+    ImportModel, SetOperationDoNotTouch, SetSetupRelative, SetSetupStockSource, SetStock, SetUnits, TagFixture,
 };
 use camcraft_app::component_library::builtins;
+use camcraft_app::fixture_clearance::{self, ClearanceStatus};
 use camcraft_app::geometry::{Point3, cube};
-use camcraft_app::operation::{Height, HeightReference, OpParams, OpType, SrcRef, Tilt, resolve_height, seed_params};
-use camcraft_app::schema::Location;
+use camcraft_app::operation::avoid::live_avoid_problems;
+use camcraft_app::operation::{
+    DoNotTouch, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpType, SrcRef, Tilt, resolve_height, seed_params,
+};
+use camcraft_app::schema::{Location, PatternKind, PatternOrder};
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::units::Unit;
-use camcraft_app::{model, posting};
+use camcraft_app::{fixture_struck, model, posting};
 use flecs_ecs::prelude::World;
 
 const UNDER: &str = "below the stock bottom";
@@ -201,19 +205,22 @@ fn a_face_on_the_stock_of_an_earlier_setup_reads_what_that_setup_left() {
 fn a_tilted_face_is_judged_along_its_own_axis() {
     // 45 degrees about X from the origin: the block Y -25..25, Z 0..20 has
     // its lowest local corner at -25 / sqrt(2) = -17.678.
-    let low = -25.0 * 0.5_f64.sqrt();
-    for (off, legal) in [(0.05, true), (-0.05, false)] {
+    // An origin at height Z lowers it by Z / sqrt(2) along the tool axis, and
+    // the typed height counts from the same Z.
+    let rows = [[0.0; 3], [0.0, 0.0, 5.0], [7.0, 0.0, 30.0]].into_iter().flat_map(|o| [(o, 0.05, true), (o, -0.05, false)]);
+    for (origin, off, legal) in rows {
+        let low = origin[2] - (25.0 + origin[2]) * 0.5_f64.sqrt();
         let world = camcraft_app::world::new_world();
         let mut h = History::default();
         h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 50.0, dz: 20.0 }, Location::default()).expect("stock"));
         add_mill(&world, &mut h);
         let mut p = face(4.0, Height::fixed(low + off), 60.0);
         if let OpParams::Face { tilt, .. } = &mut p {
-            *tilt = Some(Tilt { basis_version: 1, a_deg: 45.0, b_deg: 0.0, origin: [0.0; 3] });
+            *tilt = Some(Tilt { basis_version: 1, a_deg: 45.0, b_deg: 0.0, origin });
         }
         match cut(&world, &mut h, p) {
-            Ok(_) => assert!(legal, "{off}: generates under the tilted stock"),
-            Err(why) => assert_eq!(!legal, why.contains(UNDER), "{off}: {why}"),
+            Ok(_) => assert!(legal, "{origin:?} {off}: generates under the tilted stock"),
+            Err(why) => assert!(!legal && why.contains(UNDER), "{origin:?} {off}: {why}"),
         }
     }
 }
@@ -253,5 +260,75 @@ fn a_face_mill_typed_at_its_nominal_size_goes_down_beside_the_stock() {
         assert!(descents > 0, "{d}: the row starts with a descent");
         assert_eq!(path.moves, widest.moves, "{d}: the typed size does not move the path");
         assert!(posts(&world, &format!("d{d}")), "{d}: posts");
+    }
+}
+
+/// A jaw 20 x 10 mm from Z 5.5 to `top`, beside the cutting edges only (the
+/// body starts at Z 10). The row runs on Y 0 and the edges reach 30 mm from
+/// it, the typed size 25 mm.
+fn jaw(world: &World, near_y: f64, top: f64) {
+    let mut h = History::default();
+    h.execute(world, ImportModel::from_mesh("jaw", cube(Point3::new(-10.0, near_y, 5.5), Point3::new(10.0, near_y + 10.0, top))));
+    h.execute(world, TagFixture::new(world, "jaw", None).expect("tag"));
+}
+
+fn refusal(world: &World) -> Option<String> {
+    posting::post_setup_unwritten(world).err()
+}
+
+#[test]
+fn a_jaw_placed_after_a_face_is_judged_with_the_widest_sweep() {
+    for d in [50.0, 55.0, 60.0] {
+        for (near, hit) in [(27.0, true), (29.5, true), (31.0, false)] {
+            let world = face_milled(d).1;
+            jaw(&world, near, 9.5);
+            let said = refusal(&world);
+            let struck = said.as_ref().is_some_and(|w| w.contains("strikes a fixture (jaw)"));
+            assert_eq!((said.is_some(), struck), (hit, hit), "{d}, jaw at {near}: {said:?}");
+            let status = fixture_clearance::for_setup(&world, None).status;
+            assert_eq!(status == ClearanceStatus::Collision, hit, "{d}, jaw at {near}: the report says {status:?}");
+        }
+    }
+}
+
+#[test]
+fn a_jaw_there_before_the_face_is_named_and_blocks_a_pattern_copy() {
+    for d in [50.0, 60.0] {
+        let world = face_milled(d).1;
+        jaw(&world, 27.0, 9.5);
+        let mut h = History::default();
+        h.execute(&world, GenerateOperation::new(&world, "F").expect("generates with a warning"));
+        let struck = fixture_struck::struck_by(&world, "F").expect("a verdict");
+        assert_eq!(struck.fixtures, ["jaw"], "{d}: {struck:?}");
+        assert!(struck.unresolved.is_empty(), "{d}: {struck:?}");
+
+        // Copy 1 is clear of a jaw at 127, copy 2 stands 100 mm along Y.
+        for (near, hit) in [(127.0, true), (131.0, false)] {
+            let world = face_milled(d).1;
+            let kind = PatternKind::Linear { dir: [0.0, 1.0, 0.0], count: 2, spacing: 100.0 };
+            let folder = CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["F".to_owned()]).expect("folder");
+            h.execute(&world, folder);
+            jaw(&world, near, 9.5);
+            let said = refusal(&world);
+            let struck = said.as_ref().is_some_and(|w| w.contains("F copy 2") && w.contains("strikes a fixture (jaw)"));
+            assert_eq!((said.is_some(), struck), (hit, hit), "{d}, jaw at {near}: {said:?}");
+        }
+    }
+}
+
+#[test]
+fn do_not_touch_reads_the_widest_sweep_of_a_face() {
+    for d in [50.0, 60.0] {
+        for (near, hit) in [(27.0, true), (31.0, false)] {
+            let world = face_milled(d).1;
+            jaw(&world, near, 7.5);
+            let e = model::find_by_name(&world, "jaw").expect("jaw");
+            let face = |id| GeoSel { entity: "jaw".into(), feature: FeatureSel::Face(id) };
+            let picks = model::features_of(&world, &e).expect("faces").faces.iter().map(|f| face(f.id)).collect();
+            let dnt = DoNotTouch { clearance: 0.5, picks };
+            History::default().execute(&world, SetOperationDoNotTouch::new(&world, "F", dnt).expect("protect the jaw"));
+            let said = live_avoid_problems(&world);
+            assert_eq!(!said.is_empty(), hit, "{d}, jaw at {near}: {said:?}");
+        }
     }
 }
