@@ -39,7 +39,7 @@ fn applies(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) 
 /// stock that its setup starts from, and a block that the setup declares beside
 /// a carried stock (`carried_stock::judged` encloses the two). `None`: one of
 /// them has no known top.
-fn judged_top(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<f64> {
+pub(super) fn judged_top(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<f64> {
     use crate::setup_stock::{effective_stock_aabb, has_declared_stock, uses_carried_stock};
     let mut tops = vec![effective_stock_aabb(world, setup)?.max.z];
     if uses_carried_stock(world, setup) && has_declared_stock(world, setup) {
