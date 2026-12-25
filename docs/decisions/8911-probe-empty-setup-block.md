@@ -10,7 +10,8 @@ counts too when the block that stands is not the own block of the setup that the
 clip enters (`route::blocks_differ`). An unedited copy counts as well: what
 stands does not depend on who set the block.
 
-- With equal blocks nothing changes: no digest, no new stamp.
+- With equal blocks and no cut behind the clip nothing changes: no digest, no new
+  stamp.
 - With no cut on the way the probe is not refused, because the height is known:
   the lower of the two blocks.
 
@@ -18,7 +19,8 @@ stands does not depend on who set the block.
 start too. But a tilted cut or a refused carry before the new block would then hold
 a probe that it does not affect.
 
-**Stamp.** A probe behind such an empty setup reads Stale one time. A height that
+**Stamp.** A probe behind such an empty setup reads Stale one time, also with equal
+blocks when a cut stands in the new block (its height does not change). A height that
 was made before this change started on the block of the first cut.
 
 **Dropped.**
