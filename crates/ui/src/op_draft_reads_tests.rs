@@ -171,3 +171,50 @@ fn the_delete_of_another_operation_leaves_the_draft_on_its_page() {
     assert!(state.op_page.deleted.is_empty(), "no draft is kept for a delete that did not take its operation");
     assert!(state.has_page_edits(), "the edit of Rough is still pending");
 }
+
+/// A Face whose first level equals its cut has no order to refuse: the page
+/// says nothing of the planes.
+#[test]
+fn a_face_with_equal_planes_has_no_order_refusal() {
+    let mut state = two_pockets();
+    let mut params = seed_params(OpType::Face.ordinal());
+    if let OpParams::Face { clearance_z, top_z, cut_z, stepdown, .. } = &mut params {
+        (*clearance_z, *top_z, *cut_z, *stepdown) = (Height::fixed(60.0), Some(Height::fixed(20.0)), Height::fixed(20.0), Some(1.0));
+    }
+    let made = CreateOperation::new(&state.world, "Top", TOOL, SrcRef::Stock, params.clone()).expect("a Face");
+    state.history.execute(&state.world, made);
+    state.doc_version += 1;
+    open(&mut state, "Top");
+    assert_eq!(crate::feedback::face_order(&state.world, None, &state.op_ui), None);
+    let OpParams::Face { cut_z, .. } = &mut state.op_ui.params else { panic!("a Face page") };
+    *cut_z = Height::fixed(21.0);
+    assert!(crate::feedback::face_order(&state.world, None, &state.op_ui).is_some(), "a cut above the first level is refused");
+}
+
+/// A refusal that stands keeps the line: the words of an applied edit do not
+/// cover it.
+#[test]
+fn the_line_of_an_applied_edit_does_not_cover_a_standing_refusal() {
+    let mut state = two_pockets();
+    state.refuse(crate::state::ErrorScope::Operation, "generation refused: test".to_owned());
+    state.op_page.note = Some("Rough: 1 edit applied".to_owned());
+    state.say_applied_edits();
+    assert!(!state.status.contains("applied"), "{}", *state.status);
+    state.feedback = None;
+    state.op_page.note = Some("Rough: 1 edit applied".to_owned());
+    state.say_applied_edits();
+    assert!(state.status.contains("Rough: 1 edit applied"), "without a refusal the line is said: {}", *state.status);
+}
+
+/// A suppressed operation with a current path does not play.
+#[test]
+fn a_suppressed_operation_does_not_play() {
+    let mut state = typed();
+    state.discard_page_edits();
+    let played = |s: &State| crate::egui_app::shell::sim_script(s).ops;
+    assert!(played(&state).iter().any(|n| n == "Finish"), "{:?}", played(&state));
+    run(&mut state, CommandKind::SuppressOperation { name: "Finish".into(), suppressed: true });
+    assert!(!played(&state).iter().any(|n| n == "Finish"), "{:?}", played(&state));
+    assert!(played(&state).iter().any(|n| n == "Rough"), "the rest plays");
+}
+
