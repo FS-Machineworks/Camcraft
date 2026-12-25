@@ -6,4 +6,14 @@
   1. Keep the ring order of the band above - the order also serves the travel and the tabs, and a new ring has no place in the old order.
   2. Stop each ring-to-ring dive at the height - it changes each contour with two rings and a height, also those that are correct now.
   3. Refuse the job by name - it can be cut safely.
-- **Cost to change later**: one module, and the salt `stamp_8925`, which makes each saved 2D Contour with a lead-in height read Stale one time. The parameters do not say if a plan has two bands.
+- **Cost to change later**: one module, and the salt `stamp_8925`, which makes each saved 2D Contour with a lead-in or a lead-out read Stale one time. The parameters do not say if a plan has two bands.
+
+## #9037 - The leads of a later depth band are cut one stepdown at a time
+
+- **What was decided**: At the first level of a ring in a later band, on the wall side and without tabs, the two emitters read the stock under the lead-in, the lead-out and the lane of a wall arc from the posted cuts (`contour_band_start.rs`, with `stock_planes` of #8397). Where that stock is higher than one stepdown, the leads are cut one stepdown at a time first, by the entry that the job asks for, and an `entry:` note names the place. After that the level is entered as before, so a dive over a ridge (#8925) meets one stepdown at most. A compensated job in the control is refused by name there.
+- **Why**: Under the level link Keep down, the levels of a band have no lead-in after the first one. The next band then led in over all of that stock (15.000 mm at a stepdown of 5 mm). The dive over a ridge took it for granted that one stepdown stood there, and it replaced a Ramp that cuts its own way down (14.688 mm).
+- **Considered and dropped**:
+  1. No ridge rule under Keep down - it brings back the old depth of the Ramp and the Helix, but the rows with a Plunge or an Arc stay deep.
+  2. Refuse the job by name - it can be cut safely.
+  3. Skip the extra passes for a Ramp or a Helix that cuts its own way down - whether that ramp stands is known only when it is posted, and a ramp that does not stand becomes a dive.
+- **Cost to change later**: one module and its two calls. A Ramp or a Helix job under Keep down gets more passes than it needs.

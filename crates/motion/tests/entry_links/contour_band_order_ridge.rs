@@ -122,7 +122,10 @@ fn far_item() -> AvoidSpec {
 
 /// Both emitters over the same two bodies.
 fn paths(tower_x: f64, base_x: f64, p: &ContourParams) -> [(&'static str, Toolpath); 2] {
-    let (f, b) = bodies(tower_x, base_x);
+    paths_of(bodies(tower_x, base_x), p)
+}
+
+fn paths_of((f, b): (Vec<Triangle>, [Range<usize>; 2]), p: &ContourParams) -> [(&'static str, Toolpath); 2] {
     let top = slice::slice(&f, TOP - 1e-3).unwrap();
     let plain = contour_whole_bodies(&top, &f, &b, p).unwrap();
     let (avoid, _) = contour_whole_bodies_with_avoid(&top, &f, &b, p, &far_item(), &mut Ok).unwrap();
@@ -221,6 +224,62 @@ fn the_dive_over_a_ridge_stops_at_the_height_whatever_entry_is_asked() {
         for height in [2.0, 4.0, 6.0] {
             for (word, t) in paths(-45.0, 0.0, &params(height, Link::Retract, Some(transition))) {
                 assert_safe(&format!("{word} {transition:?} height {height}"), &t);
+            }
+        }
+    }
+}
+
+/// #9037: under Keep down the levels of the first band have no lead-in, so
+/// the lower band leads in over uncut stock (15.000 mm, 19.063 mm with the
+/// arc). Its leads go down one stepdown at a time, whatever entry is asked.
+#[test]
+fn a_later_band_leads_in_one_stepdown_at_a_time_under_keep_down() {
+    for transition in EACH_ARM {
+        for height in [0.0, 4.0] {
+            let mut p = params(height, Link::Retract, transition);
+            p.links.level = Link::KeepDown;
+            for (word, t) in paths(-60.0, 30.0, &p) {
+                assert_safe(&format!("{word} {transition:?} height {height}"), &t);
+                assert!(t.notes.iter().any(|n| n.contains("the depth bands above left stock")), "{word} {transition:?}: {:?}", t.notes);
+            }
+        }
+    }
+}
+
+/// #9037, the entry Ramp: the "Do not touch" emitter took the transition's
+/// dive there and cut 20.000 mm.
+#[test]
+fn the_entry_ramp_into_a_later_band_is_safe_in_both_emitters() {
+    let mut f = stepped(-50.0, 0.0, &[(10.0, TOP)]);
+    let n = f.len();
+    f.extend(stepped(45.0, 0.0, &[(10.0, 5.0), (7.0, TOP)]));
+    let all = f.len();
+    let mut p = params(0.0, Link::Retract, Some(Entry3D::Plunge));
+    p.links.level = Link::KeepDown;
+    p.entry = Entry3D::Ramp;
+    for (word, t) in paths_of((f, [0..n, n..all]), &p) {
+        assert_safe(word, &t);
+    }
+}
+
+/// The job of the review of #8961: the dive over a ridge took the place of a
+/// Ramp or a Helix that cuts its own way down, over stock of three stepdowns
+/// (14.688 mm). The Arc is the same place with an entry that stands down.
+#[test]
+fn a_ridge_dive_never_meets_more_than_one_stepdown() {
+    let mut f = stepped(0.0, 0.0, &[(20.0, 10.0), (10.0, TOP)]);
+    let n = f.len();
+    f.extend(stepped(45.0, 0.0, &[(10.0, 5.0), (7.0, TOP)]));
+    let all = f.len();
+    for entry in [Entry3D::Ramp, Entry3D::Helix, Entry3D::Arc] {
+        for transition in [Entry3D::Plunge, Entry3D::Arc] {
+            for height in [0.0, 2.0, 4.0] {
+                let mut p = params(height, Link::Retract, Some(transition));
+                p.links.level = Link::KeepDown;
+                p.entry = entry;
+                for (word, t) in paths_of((f.clone(), [0..n, n..all]), &p) {
+                    assert_safe(&format!("{word} {entry:?} {transition:?} height {height}"), &t);
+                }
             }
         }
     }

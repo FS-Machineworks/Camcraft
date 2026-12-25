@@ -66,6 +66,7 @@ mod contour_avoid_piece;
 mod contour_avoid_start;
 mod contour_avoid_stock;
 mod contour_avoid_whole;
+mod contour_band_start;
 mod contour_parts;
 mod contour_region;
 mod contour_finish;
