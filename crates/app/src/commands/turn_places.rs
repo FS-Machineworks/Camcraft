@@ -206,8 +206,9 @@ impl Changes {
             if frame == Frame::Stock {
                 return ridden(op, ride(&setup::stock_entity_name(world, op.setup.as_deref())));
             }
-            // The move is stated in the document, as a tilted plane is.
-            let a = if frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
+            // The move is stated in the document, as a tilted plane is. An
+            // alignment turns no fixture (`setup_align::pose_in`).
+            let a = if fixture || frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
             Ok(follows(op).then(|| compose(a, compose(delta, inverse(a)))))
         }, |op| fixture && bodies::cuts(world, op, name, &loose), true)
     }
