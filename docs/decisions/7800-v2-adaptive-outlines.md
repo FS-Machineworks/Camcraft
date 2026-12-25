@@ -19,17 +19,28 @@ this first PR plans several outlines; straight walls follow in their own PR
     makes each outline plan again at the smaller step. Dropped: a step for
     each outline, which needs one emit for each outline and a join of the
     toolpaths that no stage proves.
-  - A refusal of the recipe in one outline refuses the job, and its text
-    names the outline (`at Z-2.000, in outline 2 of 3, ...`). The text of a
-    job of one outline does not change. Dropped: leaving an outline uncut
-    with a note (what the old planner does for a piece with no entry room),
-    which is a silent part cut on the safety floor.
+  - A refusal of one level of one outline refuses the job, and its text
+    names the level and the outline (`at Z-2.000, in outline 2 of 3, ...`):
+    the recipe's refusals, an incomplete plan, the finish plunge and the
+    other refusals of the level's steps. A converter refusal counts its
+    level within its outline (`outline 2 of 3, level 1, step 4`), not across
+    all outlines. The text of a job of one outline does not change. Dropped:
+    leaving an outline uncut with a note (what the old planner does for a
+    piece with no entry room), which is a silent part cut on the safety
+    floor.
+  - "Outline k" follows the loop order of the normalized region (the order
+    of its outer loops after the union), not the order in which the user
+    picked the outlines. Most refusal texts also carry an XY; the recipe's
+    "the tool does not fit" does not. Dropped for now: adding the outline's
+    centre to every text, which needs its own pin and room that
+    `adaptive_v2.rs` (at the 400-line limit) does not have.
   - Order: each outline whole, then the next. Dropped: each level across
     all outlines, which crosses between the outlines once for each level.
   - Pins: motion `two_outlines_are_planned_one_after_the_other` (each
     outline whole, its feeds as many as those of the two outlines alone,
-    each crossing a rapid at the clearance plane, the refusal names its
-    outline); app
+    each crossing a rapid at the clearance plane, a refusal in a job of two
+    levels names its Z and its outline, a refused finish plunge names them
+    too, and the converter's level count within an outline); app
     `planner_compare_adaptive_outlines::v2_adaptive_of_two_outlines_cuts_each_whole_without_gouge_and_no_worse_than_the_old_planner`
     (two round pockets in one block: no gouge of either wall, no uncut floor
     point of either, the load at most the optimal load plus 10 %, the

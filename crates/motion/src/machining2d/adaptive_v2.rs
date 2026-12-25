@@ -28,7 +28,7 @@ use super::v2_shared::{Solid, exit_at, finish_steps, flat, named, refused};
 use crate::cl::Toolpath;
 use crate::entry::Entry3D;
 use crate::geo2d::Region;
-use crate::kernel_emit::{EmitFeeds, EmitHeights, LevelPlan, emit_levels};
+use crate::kernel_emit::{EmitFeeds, EmitHeights, EmitRefusal, LevelPlan, emit_levels};
 
 /// The text that leads each refusal that names a feature.
 pub const V2_ADAPTIVE: &str = "V2 adaptive";
@@ -259,6 +259,7 @@ pub fn adaptive_v2(
         // tool goes to the clearance plane between them as between levels.
         for (k, (selection, z)) in selections.iter().flat_map(|s| levels_z.iter().map(move |z| (s, *z))).enumerate() {
             crate::cancel::check_inner()?;
+            let of = outline_of(k / levels_z.len().max(1), selections.len());
             let heights = geometry(Heights::new(p.top_z - z, air, p.clearance_z - z))?;
             let plane = geometry(WorkPlane::setup_xy(z))?;
             let recipe = SpiralRecipe {
@@ -287,18 +288,12 @@ pub fn adaptive_v2(
                 },
             };
             let (plan, said) = match spiral_recipe(&recipe) {
-                Ok(v) => done(v)?,
-                Err(e) => {
-                    let of = outline_of(k / levels_z.len().max(1), selections.len());
-                    return Err(refuse(&format!("is refused: at Z{z:.3}{of}, {}", e.text())));
-                }
+                // An incomplete plan and each refusal of its steps name the level.
+                Ok(v) => done(v).and_then(|(plan, said)| Ok((steps(&plan, heights, &choice, tool)?, said))).map_err(|e| placed(e, z, &of))?,
+                Err(e) => return Err(refuse(&format!("is refused: at Z{z:.3}{of}, {}", e.text()))),
             };
-            notes.extend(
-                said.into_iter()
-                    .filter(|n| !notes.contains(n))
-                    .collect::<Vec<_>>(),
-            );
-            levels.push((steps(&plan, heights, &choice, tool)?, plane));
+            notes.extend(said.into_iter().filter(|n| !notes.contains(n)).collect::<Vec<_>>());
+            levels.push((plan, plane));
         }
         if levels.is_empty() {
             return Err(GenError::Empty("the pocket has no level".into()));
@@ -312,7 +307,7 @@ pub fn adaptive_v2(
             .collect();
         let emit_h = geometry(EmitHeights::new(p.clearance_z, p.top_z))?;
         let feeds = geometry(EmitFeeds::new(p.feed, p.plunge_feed, p.plunge_feed))?;
-        let path = geometry(emit_levels(&plans, emit_h, feeds))?.path;
+        let path = emit_levels(&plans, emit_h, feeds).map_err(|e| emitted(e, levels_z.len(), selections.len()))?.path;
         Ok((path, notes))
     };
     // The closed-form step holds the load on a round first turn; the
@@ -349,6 +344,34 @@ fn outlines(walls: &Region) -> Result<Vec<Region>, GenError> {
 /// so that its text does not change.
 fn outline_of(k: usize, of: usize) -> String {
     if of > 1 { format!(", in outline {} of {of}", k + 1) } else { String::new() }
+}
+
+/// A refusal of the level at `z` of the outline `of` (from [`outline_of`]):
+/// in a job of several outlines it names the level and the outline as the
+/// recipe's refusals do (#8778 review). One outline keeps its text.
+fn placed(e: GenError, z: f64, of: &str) -> GenError {
+    match e {
+        GenError::Invalid(s) if !of.is_empty() => match s.strip_prefix(&format!("{V2_ADAPTIVE} ")) {
+            Some(rest) => GenError::Invalid(format!("{V2_ADAPTIVE} is refused: at Z{z:.3}{of}, {}", rest.strip_prefix("is refused: ").unwrap_or(rest))),
+            None => GenError::Invalid(s),
+        },
+        e => e,
+    }
+}
+
+/// A refusal of the converter. In a job of several outlines its level is
+/// counted within its outline, of `per` levels each (#8778 review).
+fn emitted(e: EmitRefusal, per: usize, of: usize) -> GenError {
+    match e.level() {
+        Some(l) if of > 1 => refuse(&format!("is refused: kernel plan to toolpath: {}{}", e.reason(), emit_place(l, e.step(), per, of))),
+        _ => refuse(&format!("is refused: {e}")),
+    }
+}
+
+fn emit_place(level: usize, step: Option<usize>, per: usize, of: usize) -> String {
+    let per = per.max(1);
+    let step = step.map_or(String::new(), |s| format!(", step {}", s.saturating_add(1)));
+    format!(" (outline {} of {of}, level {}{step})", level / per + 1, level % per + 1)
 }
 
 /// The plan of the first step that `judge` accepts, and that step. Above

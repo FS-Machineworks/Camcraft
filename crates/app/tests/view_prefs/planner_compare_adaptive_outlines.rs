@@ -167,8 +167,8 @@ fn v2_adaptive_of_two_outlines_cuts_each_whole_without_gouge_and_no_worse_than_t
     let blocking: Vec<_> = held.iter().filter(|p| !p.contains("experimental")).collect();
     assert!(blocking.is_empty(), "the existing checks pass the V2 path: {blocking:?}");
 
-    // The old planner's path of the same job does not change, and V2 is
-    // no worse than it on either law.
+    // The old planner's path of the same job reads no gouge under the same
+    // law; its uncut floor points and low rapids are only printed.
     set_planner_choice(&world, false);
     let e = model::find_by_name(&world, OP).expect("op");
     let op = model::operation_of(&world, &e).expect("operation");
