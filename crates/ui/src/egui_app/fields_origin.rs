@@ -136,4 +136,22 @@ mod tests {
         pass("P2", &mut p2, Some(12.7));
         assert_eq!(p2, 12.7, "the number that was typed in P2, not the stored number of P1");
     }
+
+    /// The owner moves the ids of the number fields only: a group, a scroll
+    /// area or a tab drawn inside `owned` has the id that it has outside, so
+    /// what the user folded or scrolled on one operation stays on the next.
+    #[test]
+    fn the_owner_moves_no_id_but_that_of_a_number_field() {
+        let ctx = egui::Context::default();
+        let mut seen = Vec::new();
+        for owner in ["P1", "P2"] {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                super::super::owner::owned(ui, owner, owner, |ui| {
+                    seen.push((ui.id(), ui.next_auto_id(), ui.make_persistent_id(("camcraft.group", "Levels"))));
+                });
+            });
+            out.textures_delta.clear();
+        }
+        assert_eq!(seen[0], seen[1], "the same ids on the page of every operation");
+    }
 }

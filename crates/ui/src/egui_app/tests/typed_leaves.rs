@@ -352,27 +352,3 @@ fn a_fold_opened_on_one_page_is_open_on_the_next() {
         assert!(h.query_all_by_label(row).count() > 0, "{}: open on the next page too", pair.second);
     }
 }
-
-/// A group that the user folded on one operation is folded on the next one of
-/// its kind (the ids of the groups are not the owner's).
-#[test]
-fn a_group_folded_on_one_page_is_folded_on_the_next() {
-    for pair in [CONTOURS, POCKETS] {
-        let mut h = pair_page(&pair);
-        {
-            let st = &mut h.state_mut().state;
-            st.op_groups.show_only(pair.kind, crate::egui_app::op_tabs::SEC_HEIGHTS);
-            st.op_tab = crate::egui_app::op_tabs::SEC_HEIGHTS;
-        }
-        h.run_steps(4);
-        let rows = |h: &H| h.query_all_by_label("Floor stock").count();
-        assert!(rows(&h) > 0, "{}: the Levels group is open at the start", pair.first);
-        h.get_by_label("Levels").click();
-        h.run_steps(12);
-        assert_eq!(rows(&h), 0, "{}: folded (levels nodes {})", pair.first, h.query_all_by_label("Levels").count());
-        leave(&mut h, &pair, Door::AccessKit);
-        h.run_steps(3);
-        assert_eq!(page(&h), UiTarget::Operation(pair.second.into()));
-        assert_eq!(rows(&h), 0, "{}: folded on the next page too", pair.second);
-    }
-}
