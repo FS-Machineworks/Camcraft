@@ -181,35 +181,6 @@ fn pt(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(lattice(x), lattice(y), lattice(z))
 }
 
-/// The rings first-approach plane (#9019).
-///
-/// A finite mouth becomes `top_z`, held under clearance. A finite stock
-/// top or carried material top that stands over that plane raises it,
-/// still under clearance. Stock at or under the mouth does not move it.
-/// A later rings level starts over the cut, not this plane. The helical
-/// ride does not call this: it reads `stock_top` only.
-pub(super) fn rings_mouth_top(
-    top_z: f64,
-    mouth: f64,
-    clearance: f64,
-    a: &crate::approach::Approach,
-) -> f64 {
-    let mut top = top_z;
-    if mouth.is_finite() {
-        top = mouth.min(clearance);
-    }
-    let mut standing = mouth;
-    for plane in [a.stock_top, a.material_top].into_iter().flatten() {
-        if plane.is_finite() {
-            standing = standing.max(plane);
-        }
-    }
-    if standing > top {
-        top = standing.min(clearance);
-    }
-    top
-}
-
 /// Helical boring over a validated hole list. Each hole: rapid over the
 /// helix start at clearance, rapid down to the plunge height over the
 /// material, one helix to the floor (arcs of at most half a turn), the
