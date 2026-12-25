@@ -15,8 +15,8 @@ use egui::{Context, Id, Ui};
 /// The page that draws now: its id and its name for the user.
 type Owner = (String, String);
 
-/// The name of the owner of a number that is typed now, and the pass that
-/// drew the field last.
+/// The field that holds a typed number, the name of its owner, and the pass
+/// that drew it last.
 type Typed = (Id, String, u64);
 
 fn owner_key() -> Id {
