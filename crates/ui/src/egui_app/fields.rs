@@ -13,6 +13,10 @@ pub(super) use flecs_ecs::prelude::World;
 
 #[path = "fields_numeric.rs"]
 pub(super) mod numeric;
+#[path = "fields_origin.rs"]
+pub(super) mod origin;
+#[path = "fields_owner.rs"]
+pub(super) mod owner;
 #[path = "fields_chain_overrides.rs"]
 mod chain_overrides;
 pub(super) use chain_overrides::{sketch_chain_overrides_closed_ui, sketch_chain_overrides_ui};
@@ -80,7 +84,12 @@ pub(crate) fn captioned<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -
 }
 
 pub(crate) fn num(ui: &mut Ui, u: Unit, v: &mut f64) {
-    num_prec(ui, u, v, 4, u.suffix());
+    num_rect(ui, u, v);
+}
+
+/// Like `num`, with the rectangle of the field.
+pub(super) fn num_rect(ui: &mut Ui, u: Unit, v: &mut f64) -> egui::Rect {
+    num_prec(ui, u, v, 4, u.suffix()).rect
 }
 
 /// Like `num`, with the field's text validity for explicit submit buttons.
@@ -140,16 +149,18 @@ fn num_lens(ui: &mut Ui, u: Unit, v: &mut f64, prec: usize, suffix: &str, width:
         })
         .inner
     } else {
-        let mut d = units::to_display(*v, u);
-        let resp = ui.allocate_ui_with_layout([width, h].into(), layout, |ui| {
-            let field = numeric::Field { suffix, decimals: Some(prec), ..numeric::Field::new(0.1 / 25.4) };
-            numeric::add(ui, &mut d, numeric::UNBOUNDED, field)
+        origin::kept(ui, v, origin::Slot::Field, 0, |v| format!("{:.prec$}", units::to_display(v, u)), |ui, v| {
+            let mut d = units::to_display(*v, u);
+            let resp = ui.allocate_ui_with_layout([width, h].into(), layout, |ui| {
+                let field = numeric::Field { suffix, decimals: Some(prec), ..numeric::Field::new(0.1 / 25.4) };
+                numeric::add(ui, &mut d, numeric::UNBOUNDED, field)
+            })
+            .inner;
+            if resp.changed() {
+                *v = units::from_display(d, u);
+            }
+            resp
         })
-        .inner;
-        if resp.changed() {
-            *v = units::from_display(d, u);
-        }
-        resp
     }
 }
 
