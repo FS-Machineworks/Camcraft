@@ -59,7 +59,7 @@ pub(in crate::egui_app) fn editing_ctx(ctx: &egui::Context) -> bool {
 /// The key of the flag that says: a text edit ended in a valid number during
 /// this frame, even when the number is the one that was there.
 fn text_commit_key() -> Id {
-    Id::new("numeric_text_committed")
+    Id::unique("numeric_text_committed")
 }
 
 /// Did a number field end a valid text edit since the last call? A page that

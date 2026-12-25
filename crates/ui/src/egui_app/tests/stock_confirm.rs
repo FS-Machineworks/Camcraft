@@ -2,7 +2,7 @@
 //! proposed stock; opening or switching a control never does. A model that is
 //! picked as the stock keeps its own place, a turned bar keeps its clamp, a
 //! collapsed side field leaves the other sides alone, and a refused first
-//! size does not stay in the draft. Hostile read of the new-document group.
+//! size does not stay in the draft.
 //! Provenance: our own page law over the real shell.
 
 use super::*;

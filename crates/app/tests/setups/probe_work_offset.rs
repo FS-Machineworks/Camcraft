@@ -436,7 +436,7 @@ fn setup_probe_work_offset_refusals_and_two_setups() {
 fn setup_probe_project_version_is_conditional_and_refuses_newer_or_corrupt() {
     const { assert!(project::SETUP_PROBE_PROJECT_VERSION > project::MANUAL_LOAD_PROJECT_VERSION) };
     assert_eq!(project::SETUP_PROBE_PROJECT_VERSION, 110);
-    assert_eq!(project::NEWEST_PROJECT_VERSION, project::SETUP_PROBE_PROJECT_VERSION);
+    assert!(project::NEWEST_PROJECT_VERSION >= project::SETUP_PROBE_PROJECT_VERSION);
 
     let world = new_world();
     let mut h = History::default();

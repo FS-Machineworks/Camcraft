@@ -41,6 +41,7 @@ UI_STRINGS = {
     "Program units": UI + "post_options.rs",
     "Inches": "crates/geometry/src/geometry/units.rs",
     "Box": UI + "stock_page.rs",
+    "Stock": UI + "panes/table.rs",
     "Around the model": UI + "stock_page.rs",
     "Add sides": UI + "stock_page.rs",
     "Add top": UI + "stock_page.rs",

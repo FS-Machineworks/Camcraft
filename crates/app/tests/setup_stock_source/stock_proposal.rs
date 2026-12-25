@@ -171,7 +171,7 @@ fn a_file_with_a_proposal_and_a_cached_path_does_not_post() {
 
 /// Setup2 takes what Setup1 leaves: the stock that feeds it is the proposal of
 /// Setup1, however far back the chain goes. It does not generate, its program
-/// does not post, and stating the stock of Setup1 lets both go (hostile read 1).
+/// does not post, and stating the stock of Setup1 lets both go.
 #[test]
 fn a_setup_that_carries_a_proposal_does_not_generate_or_post() {
     use camcraft_app::operation::HeightReference;
@@ -216,7 +216,7 @@ fn a_setup_that_carries_a_proposal_does_not_generate_or_post() {
 }
 
 /// The same bounds with another radius: a part that is replaced by one with
-/// the same box but a larger turned radius needs a larger bar (hostile read 4).
+/// the same box but a larger turned radius needs a larger bar.
 #[test]
 fn a_replaced_part_with_the_same_bounds_refits_the_bar() {
     use camcraft_app::geometry::cylinder;
