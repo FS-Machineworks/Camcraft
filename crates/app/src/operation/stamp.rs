@@ -294,6 +294,7 @@ fn stamp_full(
     sinker::write(world, op_name, setup, params, &mut h);
     params.stamp_with(world, setup, Some(src), &mut h);
     super::stamp_8208::write(params, &mut h); // #8208: the chord's own middle
+    super::stamp_8416::write(params, &mut h); // #8416: 3D Finish Ramp diagonal link exact clearance
     super::contour_sketch_pick::stamp_authored_direction(world, src, params, &mut h);
     if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
         super::deburr_picks::stamp_inputs(world, setup, src, exclude_edges, &mut h)?;
