@@ -103,7 +103,7 @@ impl Track {
 /// `walls`, for a tool of radius `r`, and its place. Each helix, and the flat
 /// circle that closes it, are the entry into solid material and are not read.
 /// A path that is not finite reads as a NaN angle.
-pub(crate) fn largest(walls: &Region, path: &Toolpath, r: f64) -> (f64, Point2) {
+pub(in crate::machining2d) fn largest(walls: &Region, path: &Toolpath, r: f64) -> (f64, Point2) {
     if !path.all_finite() || !(r.is_finite() && r > 0.0) {
         return (f64::NAN, Point2::new(0.0, 0.0));
     }

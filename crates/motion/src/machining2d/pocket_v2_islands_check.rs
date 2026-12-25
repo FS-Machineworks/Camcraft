@@ -7,7 +7,7 @@ use super::islands::Areas;
 use super::{GenError, geometry, refuse};
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::{Point2, Region};
-use crate::machining2d::v2_contact::largest;
+use crate::machining2d::v2_shared::contact::largest;
 
 /// How far (mm) a move may stand past the walls, and how thick the material
 /// may be that the moves leave: the rounding of the arcs and of the chords.
