@@ -235,9 +235,9 @@ fn stamp_full(
     if !skin_salt.is_empty() && crate::rest::thicker_leave_ahead(world, op_name, params) {
         h.write(skin_salt);
     }
-    // #5821: the 2D start-side air entry reads a model stock's whole
-    // silhouette; only those caches read Stale once.
+    // #5821: the 2D start-side air entry reads a model stock's whole silhouette.
     super::stamp_air_stock::write(world, setup, params, &mut h);
+    super::stamp_8755::write(world, op_name, setup, params, &mut h); // #8755: the setup probe on the stock that its setup stands on
     super::stamp_8118::write(params, &mut h); // #8118: the finishing march's run ends; the traverse-law salts (#2965 to #3100, #6021), in their old order
     traverse::write(world, setup, params, &mut h);
     super::stamp_8368::write(params, &mut h); // #8368: a 2D Contour's lower-level depth (Keep down ring link, bore-side stand-in dive)
