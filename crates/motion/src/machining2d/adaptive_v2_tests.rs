@@ -163,11 +163,30 @@ fn two_outlines_are_planned_one_after_the_other() {
             assert!(m.kind == crate::cl::MoveKind::Rapid && m.from.z >= 10.0 - 1e-9 && m.to.z >= 10.0 - 1e-9, "a crossing below the clearance plane: {m:?}");
         }
     }
-    // An outline that the recipe refuses names its place in the job.
+    // An outline that the recipe refuses names its place in the job: its
+    // level and its outline, not its index among the levels of all outlines.
     let walls = Region::new(vec![circle(-12.0, 8.0), circle(12.0, 2.0)]).expect("region");
-    let e = adaptive_v2(&params(), AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect_err("too small for the tool").to_string();
-    assert!(e.contains("in outline 2 of 2"), "{e}");
+    let e = adaptive_v2(&p, AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect_err("too small for the tool").to_string();
+    assert!(e.contains("is refused: at Z-1.000, in outline 2 of 2, "), "{e}");
     let walls = Region::new(vec![circle(20.0, 2.0)]).expect("region");
     let e = adaptive_v2(&params(), AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect_err("too small").to_string();
     assert!(!e.contains("in outline"), "one outline keeps its text: {e}");
+}
+
+/// #8778 review: in a job of several outlines a refused finish plunge and
+/// an incomplete plan name their Z and their outline, and the converter
+/// counts a level within its outline. One outline keeps its text.
+#[test]
+fn a_refused_finish_plunge_and_an_emit_refusal_name_their_outline() {
+    let p = PocketParams { stepdown: 1.0, helix_radius: 0.5, optimal_load: 0.4, ..params() };
+    let job = |loops: Vec<Ring>| adaptive_v2(&p, AdaptiveMethod::Spiral, &Region::new(loops).expect("region"), &CornerRelief::default()).expect_err("no plunge for the finish lap").to_string();
+    let e = job(vec![circle(-12.0, 8.0), circle(12.0, 6.1)]);
+    assert!(e.contains("V2 adaptive is refused: at Z-1.000, in outline 2 of 2, cannot start a finish lap in the area that the clearing cleared ("), "{e}");
+    let e = job(vec![circle(12.0, 6.1)]);
+    assert!(e.contains("V2 adaptive cannot start a finish lap in the area that the clearing cleared ("), "one outline keeps its text: {e}");
+    let part = |of: &str| placed(refuse("could plan only part of the pocket, or only by a fallback"), -2.0, of).to_string();
+    assert!(part(", in outline 3 of 3").contains("V2 adaptive is refused: at Z-2.000, in outline 3 of 3, could plan only part of the pocket"), "{}", part(", in outline 3 of 3"));
+    assert_eq!(part(""), refuse("could plan only part of the pocket, or only by a fallback").to_string());
+    assert_eq!(emit_place(3, Some(4), 3, 2), " (outline 2 of 2, level 1, step 5)");
+    assert_eq!(emit_place(2, None, 3, 2), " (outline 1 of 2, level 3)");
 }
