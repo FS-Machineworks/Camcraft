@@ -20,10 +20,9 @@ counts there refuses the probe. When all of the model is inside the box or the b
 that stands, the clip leaves the model, and the probe takes its height, as before
 #8911. When a part of the model is outside, the lower of the two is not known, and
 the probe is refused by name. After such a clip the model is the block that stands:
-the next clip is compared with it, not with the block below it.
+the next clip is compared with it, and the walk starts on it. So a box in the setup
+after the model gives the lower of the two, with a cut in the model or with none.
 
-- Still refused: a box in the setup after the model, also when it has the size of
-  the model. A box and a model have different points.
 - Dropped: to keep the old reading for each model. With a model of 15 on a block of
   8, 10 or 12 the probe then posts 15 with no message (measured in #8948).
 

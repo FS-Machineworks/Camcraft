@@ -199,9 +199,50 @@ fn a_model_inside_the_block_of_the_empty_setup_has_its_own_height() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Two stocks where the own block of the last setup does not say what stands: a
-/// model that is higher than the block of Setup2, and a block in Setup4 that is
-/// higher than the model of Setup3.
+/// The lowest point of the probe path, after the drill and the probe generate.
+fn touch(world: &World, h: &mut History) -> Result<f64, String> {
+    for name in ["Drill3", "ProbeWCS1"] {
+        h.execute(world, GenerateOperation::new(world, name).map_err(|e| e.to_string())?);
+    }
+    let path = model::toolpath_of(world, &model::find_by_name(world, "ProbeWCS1").ok_or("no probe")?).ok_or("no path")?;
+    Ok(path.path.moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min))
+}
+
+/// The model of 15 in Setup3 is what stands, and Setup4 has a block of its own:
+/// the lower of the two is real, with a cut in the model and with none. Setup2
+/// has a block of 20, or the same model.
+#[test]
+fn a_block_after_the_model_that_stands_has_the_lower_height() {
+    let mut bad = Vec::new();
+    for (same_model, drill3) in [(false, false), (false, true), (true, false), (true, true)] {
+        for (dz, real) in [(12.0, 12.0), (15.0, 15.0), (20.0, 15.0)] {
+            let job = Job { block2: B20, block3: None, drill3, source4: Some(StockSource::Own) };
+            let (world, mut h) = job.before();
+            if same_model {
+                model_block(&world, &mut h, "Setup2", 15.0);
+            }
+            model_block(&world, &mut h, "Setup3", 15.0);
+            block(&world, &mut h, "Setup4", high(dz));
+            if drill3 {
+                let mut params = one_hole();
+                if let OpParams::Drill { holes, .. } = &mut params {
+                    holes[0].entry_z = 15.0; // the top of the model
+                }
+                h.execute(&world, camcraft_app::commands::EditOperationParams::new(&world, "Drill3", params).expect("the hole starts on the model"));
+            }
+            // The gouge check holds the post of the drill rows, because the blank
+            // is a part too. So these rows read the touch of the path.
+            let probe = if drill3 { touch(&world, &mut h) } else { job.probe(&world, &mut h) };
+            if !probe.as_ref().is_ok_and(|z| (z - real).abs() < 1e-6) {
+                bad.push(format!("same model {same_model}, drill {drill3}, Setup4 {dz}: probe {probe:?}, real {real}"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// A model that is higher than the block of Setup2: the own stock of the last
+/// setup does not say what stands.
 #[test]
 fn a_height_that_a_model_before_the_clip_can_change_is_not_posted() {
     let refused = "cannot clip to a later setup's from-model stock";
@@ -211,12 +252,6 @@ fn a_height_that_a_model_before_the_clip_can_change_is_not_posted() {
         let why = expects(&world, &mut h).expect_err("the block is lower than the model of 15");
         assert!(why.contains(refused), "{dz}: {why}");
     }
-
-    let (world, mut h) = Job { block2: B20, block3: None, drill3: false, source4: Some(StockSource::Own) }.before();
-    model_block(&world, &mut h, "Setup3", 15.0);
-    block(&world, &mut h, "Setup4", B20);
-    let why = expects(&world, &mut h).expect_err("the model of 15 stands, and the block says 20");
-    assert!(why.contains(refused), "{why}");
 }
 
 /// The probe against `setup_stock::incoming` for blocks of different heights and

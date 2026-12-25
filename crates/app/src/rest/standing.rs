@@ -33,18 +33,18 @@ fn cuts_behind_a_clip(world: &World, name: &str, setup: Option<&str>) -> Result<
     let consumer = crate::setup::effective(world, setup);
     let ahead = all_ahead(world, name, false).into_iter().filter(|a| a.cut && a.setup != consumer && in_program(&a.name)).collect();
     let mut segments = passed(world, ahead, consumer);
+    // While no clip counts, the own block of `start` is what stands.
     let (mut start, mut cut, mut behind_clip, mut refused) = (0, false, false, None);
-    // The setup whose own block is what stands, while no clip counts.
-    let mut stands = 0;
     for i in 1..segments.len() {
         let (from, to) = (segments[i - 1].setup.as_deref(), segments[i].setup.as_deref());
         cut |= !segments[i - 1].ops.is_empty();
         let other_machine = || from.zip(to).is_some_and(|(from, to)| carry::one_machine(world, from, to).is_err());
         match carry::entry(world, from, to) {
             Ok(Entry::Clip) if !other_machine() => {
-                behind_clip |= cut || blocks_differ(world, segments[stands].setup.as_deref(), to);
+                behind_clip |= cut || blocks_differ(world, segments[start].setup.as_deref(), to);
                 if !behind_clip {
-                    stands = i; // the same block, or a model inside it
+                    // The same block, or a model inside it. No cut is before it.
+                    start = i;
                 }
             }
             Ok(Entry::Carry(turn)) => segments[i].turn = Some(turn),
@@ -52,7 +52,7 @@ fn cuts_behind_a_clip(world: &World, name: &str, setup: Option<&str>) -> Result<
                 // The cuts go with the part to the other machine, by a carry
                 // that nothing can judge.
                 Some(why) => (behind_clip, refused) = (behind_clip | cut, refused.or(Some(why))),
-                None => (start, stands, cut, behind_clip, refused) = (i, i, false, false, None),
+                None => (start, cut, behind_clip, refused) = (i, false, false, None),
             },
             Err(why) => refused = refused.or(Some(why)),
         }
