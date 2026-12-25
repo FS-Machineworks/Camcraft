@@ -38,7 +38,8 @@ pub(super) struct RingCut<'a> {
     pub z: f64,
     /// The plane of the level above.
     pub above: f64,
-    /// Where the dive at `e2` stops: the level, or the lead height over it.
+    /// Where a plunge at `e2` on the wall side stops: the level, or the lead
+    /// height over it. Each other entry goes down to the level.
     pub lead_top: f64,
     pub arm: Entry3D,
     /// Does `e2` stand in the bore side's entry room?
@@ -74,9 +75,12 @@ pub(super) fn step_to_start(
     let (top, tool_r) = (p.entry_top(), p.tool_diameter * 0.5);
     let planes_to = |paths: &[&[Point2]], z: f64| stock_planes(&sink.opened, top, p.stepdown, tool_r, paths, z);
     let walk_shut = planes_to(&[&walk], c.z).len() > 1;
-    // The lead height keeps the start of each level's lead-in that much
-    // higher, thus the lead-in is judged from there.
-    if !walk_shut && planes_to(&[&out], c.z).len() <= 1 && planes_to(&[&lead], c.lead_top).len() <= 1 {
+    // Only the wall side's plunge stops at the lead height, thus its lead-in
+    // is judged from there. Each other entry (and each one of the bore side)
+    // goes down to the level, and the lead-in is cut flat there (#8953).
+    let dives = !c.inside && c.arm == Entry3D::Plunge;
+    let lead_z = if dives { c.lead_top } else { c.z };
+    if !walk_shut && planes_to(&[&out], c.z).len() <= 1 && planes_to(&[&lead], lead_z).len() <= 1 {
         return Ok(None);
     }
     let orbit = new_orbit(b, eng, c);
