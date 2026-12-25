@@ -223,8 +223,8 @@ fn a_tilted_cut_in_the_same_hold_is_refused_by_name() {
 fn plate_with_pocket() -> camcraft_app::geometry::Mesh {
     use camcraft_app::geometry::{Mesh, Triangle, cube};
     let ring = |r: f64, z: f64| [(-r, -r), (r, -r), (r, r), (-r, r)].map(|(x, y)| Point3::new(x, y, z));
-    let mut facets = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 20.0)).facets;
-    facets.retain(|t| !t.vertices.iter().all(|v| v.z == 20.0));
+    let mut facets = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 20.0)).facets.to_vec();
+    facets.retain(|t| ![t.a, t.b, t.c].iter().all(|v| v.z == 20.0));
     let (rim, edge, floor) = (ring(20.0, 20.0), ring(10.0, 20.0), ring(10.0, 10.0));
     let mut quad = |a, b, c, d| facets.extend([Triangle::new(a, b, c), Triangle::new(a, c, d)]);
     for k in 0..4 {
