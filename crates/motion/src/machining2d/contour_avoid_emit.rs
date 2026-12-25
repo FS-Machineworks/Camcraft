@@ -14,7 +14,7 @@ use super::contour_avoid_clip::{Clip, clip_polyline, legal_regions, segs_clear_o
 pub(super) use super::contour_avoid_piece::AvoidSink;
 use super::contour_avoid_piece::{check_pick_clear, plan_window_avoid, push_open_piece, rotate_clear_start, tabbed_pieces};
 use super::contour_avoid_start::{RingCut, step_to_orbit, step_to_start};
-use super::contour_band_start::open_band_start;
+use super::contour_band_start::{band_arm, open_band_start};
 use super::contour_comp::{self, SpanCtx};
 use super::contour_depth::Ladder;
 use super::contour_entry::{Engage, OpenedArc, crosses, flatten, say, seam_leads, wall_arc_to, wall_arc_top};
@@ -289,7 +289,7 @@ pub(super) fn emit_band_avoid(
             let use_inside = inside && center_avoid.contains(e2);
             let above = if rzi == 0 { p.clearance_z } else { rz[rzi - 1] };
             // #9037: a later band's leads, as `contour::emit_band`.
-            let own = if sink.first_entry || same_level && rzi == 0 { p.entry } else { p.links.arm(p.entry) };
+            let own = band_arm(p, sink.first_entry, same_level && rzi == 0);
             let start = RingCut { e2, poly: &poly, lead: &lead, walk: &walk, out: &lead_off, z, above, lead_top, arm: own, inside: use_inside };
             let begins = rzi == 0 && k == 0 && !tabbed && !inside;
             let banded = open_band_start(b, &eng, &start, begins, &mut sink.opened, (sink.first_entry, hop_z), &mut sink.said, &mut sink.lead_notes, &mut last_arc[li])?;

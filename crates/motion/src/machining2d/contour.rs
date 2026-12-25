@@ -12,7 +12,7 @@ use crate::links::{Link, LinkTally};
 use super::arcs::push_segs;
 use super::contour_avoid_start::RingCut;
 use super::contour_avoid_stock::Opened;
-use super::contour_band_start::open_band_start;
+use super::contour_band_start::{band_arm, open_band_start};
 use super::contour_depth::Ladder;
 use super::contour_entry::{Engage, OpenedArc, crosses, flatten, say, seam_leads, wall_arc_to, wall_arc_top};
 use super::contour_comp::{self, SpanCtx};
@@ -196,8 +196,8 @@ pub(super) fn emit_band(
             // The level change's motion: the entry on the path's first
             // engagement, the user's transition after it.
             // #9037: a later band's leads are cut down to one stepdown first,
-            // by the entry of a ring's first level (`ring_entry` reads the same).
-            let own = if first_entry || same_level && rzi == 0 { p.entry } else { p.links.arm(p.entry) };
+            // by the arm that enters the ring there.
+            let own = band_arm(p, first_entry, same_level && rzi == 0);
             let begins = rzi == 0 && k == 0 && !tabbed && !inside;
             let c = RingCut { e2, poly: &poly, lead: &lead, walk: &walk, out: &lead_off, z, above: p.clearance_z, lead_top, arm: own, inside };
             let start = open_band_start(b, &eng, &c, begins, &mut opened_by, (first_entry, hop_z), said, lead_notes, &mut last_arc[li])?;

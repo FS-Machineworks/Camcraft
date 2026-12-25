@@ -20,6 +20,7 @@ use super::contour_avoid_start::{RingCut, Stepped};
 use super::contour_avoid_stock::{Opened, stock_planes};
 use super::contour_comp;
 use super::contour_entry::{Engage, OpenedArc, flatten, say, wall_arc_to, wall_arc_top};
+use super::contour_params::ContourParams;
 use super::contour_step::{Said, Step, engage_level};
 use super::face::GenError;
 use super::ring::dist;
@@ -105,6 +106,15 @@ pub(super) fn open_band_start(
         prev = Some(z);
     }
     Ok(prev.map(|prev_z| Stepped { prev_z, plane }))
+}
+
+/// The arm that enters a ring where a band starts it: the asked entry on the
+/// path's first engagement, the wall arc where the transition is one, else
+/// the asked entry again after another ring of the level (`ring_entry` reads
+/// the same). `after_ring`: another ring was the last cut, at this level.
+pub(super) fn band_arm(p: &ContourParams, first: bool, after_ring: bool) -> Entry3D {
+    let arm = p.links.arm(p.entry);
+    if first || after_ring && arm != Entry3D::Arc { p.entry } else { arm }
 }
 
 /// The line that a wall arc of the nominal radius comes down over: from
