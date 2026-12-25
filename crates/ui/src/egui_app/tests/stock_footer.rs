@@ -6,6 +6,8 @@ use super::*;
 
 #[path = "stock_confirm.rs"]
 mod stock_confirm;
+#[path = "stock_hidden_values.rs"]
+mod stock_hidden_values;
 use camcraft_app::stock::StockShape;
 
 #[test]

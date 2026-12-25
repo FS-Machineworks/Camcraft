@@ -78,3 +78,76 @@ fn a_mill_proposes_no_spindle_zero() {
     run(&mut state, CommandKind::LoadBuiltinMachine("Tormach 770MX".into()));
     assert!(proposal(&state, Some("Setup1")).is_none());
 }
+
+fn turned_bar(state: &mut State, at: f64) {
+    let mut mesh = cylinder(30.0, 40.0, 72);
+    let off = |p: Point3| Point3::new(p.x + at, p.y, p.z);
+    mesh.facets = mesh.facets.iter().map(|t| Triangle { a: off(t.a), b: off(t.b), c: off(t.c) }).collect();
+    state.history.execute(&state.world, ImportModel::from_mesh("bar", mesh));
+    state.doc_version += 1;
+}
+
+fn lathe_with_bar(at: f64) -> State {
+    let mut state = State::new();
+    run(&mut state, CommandKind::NewDocument);
+    turned_bar(&mut state, at);
+    run(&mut state, CommandKind::LoadBuiltinMachine("Lathe".into()));
+    state
+}
+
+fn truth(state: &State, ctx: Option<&str>) -> Option<Point3> {
+    camcraft_app::operation::spindle_zero(&state.world, ctx)
+}
+
+/// The answer is kept for the version of the document: a part that moved by
+/// a command has its own answer.
+#[test]
+fn the_proposal_follows_a_part_that_moves() {
+    let mut state = lathe_with_bar(30.0);
+    let first = proposal(&state, Some("Setup1")).expect("a proposal");
+    let moved = CommandKind::MoveModel { name: "bar".into(), pos: [10.0, 0.0, 5.0], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 };
+    run(&mut state, moved);
+    let now = proposal(&state, Some("Setup1")).expect("a proposal");
+    assert_eq!(Some(now), truth(&state, Some("Setup1")), "the answer of the new document");
+    assert!((now.x - first.x).abs() > 1.0 || (now.z - first.z).abs() > 1.0, "the part moved: {first:?} then {now:?}");
+}
+
+/// Two setups at one version: each has the answer of its own machine.
+#[test]
+fn each_setup_has_its_own_answer() {
+    let mut state = lathe_with_bar(30.0);
+    run(&mut state, CommandKind::AddSetup { carry: false });
+    run(&mut state, CommandKind::ActivateSetup(Some("Setup2".into())));
+    run(&mut state, CommandKind::LoadBuiltinMachine("Tormach 770MX".into()));
+    let version = state.doc_version;
+    assert!(truth(&state, Some("Setup1")).is_some() && truth(&state, Some("Setup2")).is_none(), "setup 2 is a mill");
+    for _ in 0..2 {
+        assert!(proposal(&state, Some("Setup1")).is_some(), "the lathe setup");
+        assert!(proposal(&state, Some("Setup2")).is_none(), "the mill setup");
+    }
+    assert_eq!(state.doc_version, version, "no command in between");
+}
+
+/// Two documents at one version number: the answer of one is not the other's,
+/// and an answer that said "none" does not outlive the change that gives one.
+#[test]
+fn each_document_has_its_own_answer_and_none_does_not_stay() {
+    let mut state = State::new();
+    run(&mut state, CommandKind::NewDocument);
+    turned_bar(&mut state, 30.0);
+    run(&mut state, CommandKind::LoadBuiltinMachine("Tormach 770MX".into()));
+    assert!(proposal(&state, Some("Setup1")).is_none(), "a mill: the answer is none");
+    run(&mut state, CommandKind::LoadBuiltinMachine("Lathe".into()));
+    let a = proposal(&state, Some("Setup1")).expect("the lathe has a proposal now");
+    let (first, version) = (state.document_id(), state.doc_version);
+    state.new_document();
+    turned_bar(&mut state, -20.0);
+    run(&mut state, CommandKind::LoadBuiltinMachine("Lathe".into()));
+    state.doc_version = version;
+    let b = proposal(&state, Some("Setup1")).expect("a proposal");
+    assert_eq!(Some(b), truth(&state, Some("Setup1")));
+    assert!((a.x - b.x).abs() > 10.0, "two parts: {a:?} and {b:?}");
+    assert!(state.activate_document(first));
+    state.doc_version = version;
+    assert_eq!(proposal(&state, Some("Setup1")), Some(a), "back in the first document");
+}
