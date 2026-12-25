@@ -1,4 +1,4 @@
-//! What the page says is what the page shows (hostile read of 24 Dec): the
+//! What the page says is what the page shows: the
 //! suggestion, the recipe, the Auto side, the row that a refusal names, and an
 //! inch number typed back.
 //! Gate map: covers ui::egui_app (feeds_page, params_page, fields_origin,
@@ -24,7 +24,7 @@ fn show(h: &mut H, section: usize) {
     h.run_steps(3);
 }
 
-/// Read 10: the suggestion is of the stored operation, so another tool on the
+/// The suggestion is of the stored operation, so another tool on the
 /// page takes it away until it is applied.
 #[test]
 fn no_suggestion_stands_beside_a_tool_that_is_not_applied() {
@@ -38,7 +38,7 @@ fn no_suggestion_stands_beside_a_tool_that_is_not_applied() {
     assert!(h.query_by_label("Suggested spindle speed").is_none() && h.query_by_label("Suggested feed").is_none());
 }
 
-/// Read 13: the recipe has the numbers of the page.
+/// The recipe has the numbers of the page.
 #[test]
 fn a_recipe_has_the_edits_of_the_page() {
     let (mut h, library) = recipe_harness("page-edits");
@@ -52,7 +52,7 @@ fn a_recipe_has_the_edits_of_the_page() {
     assert_eq!(saved.iter().map(|r| leave_of(&r.params)).collect::<Vec<_>>(), [0.7]);
 }
 
-/// Read 14: the note of the Auto side is of the Source that the page shows.
+/// The note of the Auto side is of the Source that the page shows.
 #[test]
 fn the_auto_side_note_is_of_the_source_on_the_page() {
     let mut h = shell_harness();
@@ -70,7 +70,7 @@ fn the_auto_side_note_is_of_the_source_on_the_page() {
     assert!(h.query_by_label("Auto picks the side from the selection at generate.").is_some());
 }
 
-/// Read 15: each height that a refusal can name has its row on the page of
+/// Each height that a refusal can name has its row on the page of
 /// that kind; "Show field" finds it and marks it.
 #[test]
 fn every_named_height_has_its_row() {
@@ -101,7 +101,7 @@ fn every_named_height_has_its_row() {
     assert_eq!(found, 27, "the pairs of a kind and a height that its generator names");
 }
 
-/// Read 17: the inch number that the field showed first is the stored number
+/// The inch number that the field showed first is the stored number
 /// again, also after another edit.
 #[test]
 fn the_first_inch_number_typed_back_is_the_stored_one() {

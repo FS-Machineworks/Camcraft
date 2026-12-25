@@ -351,6 +351,33 @@ impl Cmd {
     /// the operation page: what is saved, posted or generated is what the page
     /// shows, so the field ends first (`op_draft`).
     pub(in crate::egui_app) const fn ends_typing(self) -> bool {
-        matches!(self, Cmd::New | Cmd::Project | Cmd::Save | Cmd::SaveAs | Cmd::Post | Cmd::Run | Cmd::Quit)
+        matches!(self, Cmd::New | Cmd::Project | Cmd::Save | Cmd::SaveAs | Cmd::Post | Cmd::Run | Cmd::Quit | Cmd::Simulate | Cmd::Deviate)
+    }
+
+    /// Whether the command reads the document or leaves the page: pressed
+    /// while a number is typed, it waits for the field to give its number to
+    /// the draft (`run::run_cmd`, one door for the ribbon, the menus and the
+    /// keys).
+    pub(in crate::egui_app) const fn reads_the_page(self) -> bool {
+        matches!(
+            self,
+            Cmd::New
+                | Cmd::Project
+                | Cmd::Save
+                | Cmd::SaveAs
+                | Cmd::Post
+                | Cmd::Create(_)
+                | Cmd::Undo
+                | Cmd::Redo
+                | Cmd::Run
+                | Cmd::RegenerateStale
+                | Cmd::RegenerateAll
+                | Cmd::Delete
+                | Cmd::Simulate
+                | Cmd::Deviate
+                | Cmd::Copy
+                | Cmd::Paste
+                | Cmd::Quit
+        )
     }
 }

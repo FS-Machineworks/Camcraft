@@ -6,7 +6,7 @@
 //!
 //! Provenance: our own page law; no vendor material.
 
-use camcraft_app::operation::{HeightReference, OpParams};
+use camcraft_app::operation::{self, HeightReference, OpParams};
 use camcraft_app::schema::Operation;
 use camcraft_app::{model, setup, units};
 
@@ -71,8 +71,13 @@ impl State {
             if matches!(params, OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. }) {
                 continue;
             }
+            // A tilted height is measured from its own plane, not the zero: no
+            // move of the zero changes it, whatever the numbers are.
+            let upright = operation::OpFrame::new(declared.clone(), params.tilt()).checked_frame().is_ok_and(|f| f.is_none_or(|f| f.is_upright()));
+            if !upright {
+                continue;
+            }
             params.for_each_height(|h| {
-                // A tilted height is measured from its own plane, not the zero.
                 if h.reference == HeightReference::Fixed && field_shift(&self.world, declared.as_deref(), params.tilt(), &h) == now {
                     found.push(h.offset);
                 }

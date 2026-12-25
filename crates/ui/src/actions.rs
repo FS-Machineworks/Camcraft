@@ -289,6 +289,14 @@ pub(crate) fn toggle_projection(state: &mut State) {
 /// `State::pane_target`, which validates it each frame. A surface that also changes
 /// what the world highlights (tree nodes, viewport picks) pushes a `Select`.
 pub(crate) fn target(state: &mut State, t: UiTarget) {
+    // Leaving the page by a click, a key or a screen reader while a number is
+    // typed: the field ends first, so that the page applies it as it leaves.
+    if state.pane_target() != t {
+        let again = t.clone();
+        if state.hold_for_typing(move |s| target(s, again)) {
+            return;
+        }
+    }
     // A browser retarget changes the geometric subject. A held preview
     // belongs to its press-time target, so it never follows the new row.
     crate::move_drag::cancel(state);

@@ -239,7 +239,7 @@ fn the_commands_that_read_the_document_wait_for_the_page_and_the_others_do_not()
     }
 }
 
-/// Hostile read 7: a draft belongs to the operation that it was read from. A
+/// A draft belongs to the operation that it was read from. A
 /// delete that no history step of the page saw (an agent, a script) and a new
 /// operation under the name leave the old edits behind.
 #[test]
@@ -264,7 +264,7 @@ fn the_edits_of_a_deleted_operation_do_not_land_on_a_new_one_of_its_name() {
     let _ = std::fs::remove_file(temp("identity.camproj"));
 }
 
-/// Hostile read 3: the holes are found beside the numbers that the page shows.
+/// The holes are found beside the numbers that the page shows.
 /// Edits that the document refuses stop the detection; they are not stored as
 /// if they were applied.
 #[test]
@@ -285,7 +285,7 @@ fn detect_holes_with_refused_edits_on_the_page_stops_and_keeps_the_edits() {
     let _ = bottom;
 }
 
-/// Hostile read 5: a pick on the page's operation is a later word than a Source
+/// A pick on the page's operation is a later word than a Source
 /// that is still a draft, so the draft goes in first, and a refusal stops the pick.
 #[test]
 fn a_pick_waits_for_the_edits_of_the_page() {
@@ -295,7 +295,7 @@ fn a_pick_waits_for_the_edits_of_the_page() {
     assert_eq!(depth(&state, "Rough"), -25.0, "the edit went in before the pick: {}", *state.status);
 }
 
-/// Hostile read 6: an operation whose page was left with an edit has an old
+/// An operation whose page was left with an edit has an old
 /// path. Simulate from another page generates it first, and the transport
 /// plays the new cut.
 #[test]
@@ -360,7 +360,7 @@ fn a_failing_operation_is_left_out_and_the_rest_plays_new_paths() {
     assert!(state.status.contains("partly checked") && state.status.contains("Finish is left out"), "{}", *state.status);
 }
 
-/// Hostile read 12: a quick-add from a page whose edits the document refuses
+/// A quick-add from a page whose edits the document refuses
 /// makes no operation.
 #[test]
 fn a_refused_page_adds_no_other_operation() {

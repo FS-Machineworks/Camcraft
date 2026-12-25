@@ -15,6 +15,12 @@ use super::cmd::{Cmd, MAX_PINS};
 /// rule). `Cmd::Paths` stays a direct field flip - view state, not a
 /// command, exactly imgui's run_toggle_paths (ribbon.rs:98).
 pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
+    // A number that is typed is on the screen and not in the draft: the field
+    // ends first, and the command runs in the frame after (like the held
+    // commands of the queue).
+    if c.reads_the_page() && state.hold_for_typing(move |s| run_cmd(c, s)) {
+        return;
+    }
     match c {
         Cmd::New => actions::new_document(state),
         // #662: with recent files on hand the button opens its list

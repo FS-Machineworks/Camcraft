@@ -1,4 +1,4 @@
-//! The roads of the hostile read of 24 Dec: an old cut in the simulation, a
+//! An old cut in the simulation, a
 //! draft whose operation is gone, and the acts that read the page's Source.
 //! Gate map: covers ui::op_draft (op_draft_runs, op_draft_delete), ui::state_sync.
 //! Provenance: our own tests; no vendor material.
@@ -109,7 +109,7 @@ fn a_pick_waits_for_the_edits_of_the_page() {
     assert_eq!(depth(&state, "Rough"), -25.0, "{}", *state.status);
 }
 
-/// Read 16: a Face whose cut is above its first level. The page shows program Z,
+/// A Face whose cut is above its first level. The page shows program Z,
 /// so the refusal has program Z too, and the cut's row has the mark; a floor
 /// allowance without a first level marks its own row.
 #[test]
@@ -264,4 +264,3 @@ fn a_kept_draft_of_a_step_that_is_gone_is_dropped() {
     state.keep_deleted_draft(None);
     assert!(state.op_page.deleted.is_empty(), "{:?}", state.op_page.deleted.keys().collect::<Vec<_>>());
 }
-

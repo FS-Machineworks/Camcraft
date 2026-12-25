@@ -66,6 +66,9 @@ use crate::state::{CommandKind, ErrorScope, ModelUi, State, UiTarget};
 use super::layout::hint;
 use super::theme::Tokens;
 
+#[path = "page_id.rs"]
+mod page_id;
+
 // The value widgets graduated to `fields` with the property grid (user
 // review 2026-11-06); the setup pages below and the sibling modules keep
 // reading them through this path.
@@ -80,6 +83,22 @@ pub(crate) use super::fields::{captioned, field, num, num_plain};
 /// The Setups page's pick rows mark themselves drawn; the shell's
 /// per-frame sweep (#664, #667) disarms the rest after the dock.
 pub fn properties(ui: &mut Ui, state: &mut State, pal: &Tokens) {
+    // The page draws inside an id of the thing it edits.
+    let page = page_id::of(state);
+    if state.op_page.typing_in.as_ref().is_some_and(|(old, _)| *old != page) {
+        // A door that was not held (a document switch by an agent, an undo):
+        // the number typed on the other page is not in any draft. Say so.
+        if let Some((_, was)) = state.op_page.typing_in.take() {
+            *state.status = format!("{was}: the number that was typed there was not applied");
+        }
+        super::fields::numeric::forget_refused(ui.ctx());
+    }
+    let here = page_id::label(state);
+    ui.push_id(&page, |ui| properties_inner(ui, state, pal));
+    state.op_page.typing_in = super::fields::numeric::editing(ui).then(|| (page, here));
+}
+
+fn properties_inner(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     // The pane's own room, before the page draws: a page that widens its
     // content must not widen what AccessKit reports as the pane (#5962).
     let room = ui.available_rect_before_wrap();

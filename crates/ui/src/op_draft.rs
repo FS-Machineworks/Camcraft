@@ -112,6 +112,14 @@ pub(crate) struct PageState {
     /// The next frame takes the keys from that field, so that its number gets
     /// to the draft before the command that waits for it.
     pub end_typing: bool,
+    /// Doors of the window (a ribbon cell, a menu row, a click on another
+    /// page) that were pressed while a number was typed: they run in the frame
+    /// after the field gave its number to the draft.
+    pub held: Vec<Box<dyn FnOnce(&mut State) + Send>>,
+    /// The field with the keys was on this page, as the last frame drew it.
+    pub typing_in: Option<(String, String)>,
+    /// The row whose text is no number, while its refusal line stands.
+    pub refused_text: Option<String>,
     /// Calls of an agent that wait for that number too.
     pub held_calls: Vec<(camcraft_app::mcp::Request, bool)>,
     /// The page drew this frame, so Esc is its key.
@@ -386,9 +394,24 @@ pub(crate) fn needs_the_page(action: &CommandKind, page: &str) -> Option<&'stati
         C::NewDocument | C::OpenProjectDialog | C::OpenProjectFile(_) | C::OpenProjectReadOnly(_) | C::OpenPicked(_) | C::OpenRecent(..) => "the document stays open",
         C::ActivateDocument(_) | C::CloseDocument(_) | C::Quit => "the document stays open",
         C::ChangeOperationKind { name, .. } if name == page => "the kind is not changed",
+        C::Select(Some(n)) if n != page => "the page stays",
         C::SetOperationGeometry { name, .. } | C::ReplaceOperationGeometry { name, .. } if name == page => "the pick is not made", // the Source on the page first
         _ => return None,
     })
+}
+
+impl State {
+    /// A door that reads the page, or leaves it, was pressed while a number is
+    /// typed: the field ends now, and `door` runs in the frame after its
+    /// number is in the draft. False (nothing held) when no number is typed.
+    pub(crate) fn hold_for_typing(&mut self, door: impl FnOnce(&mut State) + Send + 'static) -> bool {
+        if !self.op_page.typing {
+            return false;
+        }
+        self.op_page.held.push(Box::new(door));
+        self.op_page.end_typing = true;
+        true
+    }
 }
 
 #[cfg(test)]

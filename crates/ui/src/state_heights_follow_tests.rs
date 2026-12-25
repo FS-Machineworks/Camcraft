@@ -103,3 +103,21 @@ fn another_document_with_another_zero_says_nothing() {
     run(&mut state, CommandKind::Select(None));
     assert!(!state.status.contains("in the part"), "{}", *state.status);
 }
+
+/// The heights of a tilted operation do not count from the work zero: moving
+/// the zero says nothing of them, also where the zero lands on the tilt's origin.
+#[test]
+fn a_moved_zero_says_nothing_of_a_tilted_operation() {
+    use camcraft_app::operation::Tilt;
+    for origin_z in [0.0, 7.0] {
+        let mut state = pocketed(true);
+        let entity = camcraft_app::model::find_by_name(&state.world, "Pocket1").expect("Pocket1");
+        let mut params = camcraft_app::model::operation_of(&state.world, &entity).expect("operation").params;
+        if let OpParams::Pocket { tilt, .. } = &mut params {
+            *tilt = Some(Tilt { a_deg: 30.0, b_deg: 0.0, origin: [0.0, 0.0, origin_z], basis_version: 1 });
+        }
+        run(&mut state, CommandKind::EditOperationParams { name: "Pocket1".into(), params });
+        zero(&mut state, origin_z);
+        assert!(!state.status.contains("in the part"), "origin {origin_z}: {}", *state.status);
+    }
+}

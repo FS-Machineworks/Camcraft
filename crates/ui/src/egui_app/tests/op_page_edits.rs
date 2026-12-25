@@ -20,6 +20,8 @@ use crate::egui_app::op_tabs::SEC_PASSES;
 mod page_look;
 #[path = "page_reads.rs"]
 mod page_reads;
+#[path = "typed_leaves.rs"]
+mod typed_leaves;
 
 type H = Harness<'static, ShellUi>;
 
@@ -282,7 +284,7 @@ fn esc_with_a_holder_window_open_does_not_drop_the_edits_behind_it() {
     assert!(opened >= 10, "only {opened} windows were tried over the page");
 }
 
-/// Hostile read 1 and 2: drawing a row writes nothing. A tab count of 100 is
+/// Drawing a row writes nothing. A tab count of 100 is
 /// clamped by its row, and Save or Close with no touch of a control must not
 /// commit the 99.
 #[test]

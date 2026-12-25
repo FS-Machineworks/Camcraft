@@ -1,7 +1,7 @@
 //! Which tools of the agent door read what the document says, so that the edits
 //! of the open operation page go in first (`mcp_host::page_first`). Every tool
 //! is in exactly one list: a new tool fails the test below until it is put in
-//! one, so the list of readers is complete by construction (hostile read 8).
+//! one, so the list of readers is complete by construction.
 //! Provenance: our own tool table (`camcraft_app::mcp`); no vendor material.
 
 /// The tools that write what the document says, or leave it, or judge, post,

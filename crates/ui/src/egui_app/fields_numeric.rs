@@ -76,6 +76,33 @@ pub(in crate::egui_app) fn editing(ui: &Ui) -> bool {
         .is_some_and(|id| ui.memory(|m| m.has_focus(id)))
 }
 
+/// The row whose text is no number, while its refusal line stands: the id of
+/// its field and the label of its row.
+fn refused_slot() -> Id {
+    Id::new("numeric_refused_row")
+}
+
+/// The label of that row, for what says that the field was not applied.
+pub(in crate::egui_app) fn refused_label(ctx: &egui::Context) -> Option<String> {
+    ctx.data(|d| d.get_temp::<(Id, String)>(refused_slot())).map(|(_, label)| label)
+}
+
+/// The page changed: no refusal of the old one is said any more.
+pub(in crate::egui_app) fn forget_refused(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove::<(Id, String)>(refused_slot()));
+}
+
+fn note_refused(ui: &Ui, id: Id, refused: bool) {
+    let label = ui.ctx().data(|d| d.get_temp::<String>(Id::new("row_label"))).unwrap_or_else(|| "A number field".to_owned());
+    ui.ctx().data_mut(|d| {
+        if refused {
+            d.insert_temp(refused_slot(), (id, label));
+        } else if d.get_temp::<(Id, String)>(refused_slot()).is_some_and(|(i, _)| i == id) {
+            d.remove::<(Id, String)>(refused_slot());
+        }
+    });
+}
+
 /// A rejected text edit still needs a correction before the form can submit.
 pub(super) fn refused(ui: &Ui, id: Id) -> bool {
     ui.data(|d| d.get_temp::<bool>(id.with("numeric_refusal"))).unwrap_or(false)
@@ -166,9 +193,11 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
             let invalid = typed.is_some_and(|t| solidcraft_ui_kit::parse_number(&t).is_none());
             commit &= !invalid;
             ui.data_mut(|d| d.insert_temp(refusal, invalid));
+            note_refused(ui, id, invalid);
         } else if commit {
             // A drag or an AccessKit value also supplies a new number.
             ui.data_mut(|d| d.remove::<bool>(refusal));
+            note_refused(ui, id, false);
         }
     }
     response.flags.remove(egui::response::Flags::CHANGED);

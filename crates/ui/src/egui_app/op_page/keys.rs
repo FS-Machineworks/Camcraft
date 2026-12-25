@@ -16,7 +16,20 @@ use super::super::kit_window;
 /// Esc is for in this frame.
 pub(in crate::egui_app) fn before(ctx: &Context, state: &mut State) -> Option<NextEsc> {
     state.op_page.drawn = false;
-    if std::mem::take(&mut state.op_page.end_typing) {
+    state.op_page.refused_text = super::super::fields::numeric::refused_label(ctx);
+    let ending = std::mem::take(&mut state.op_page.end_typing);
+    if !ending && !state.op_page.held.is_empty() {
+        // The field gave its number to the draft in the last frame: the doors
+        // that waited for it run now.
+        for door in std::mem::take(&mut state.op_page.held) {
+            door(state);
+        }
+        // Text that is no number cannot land: the user leaves, and is told.
+        if let Some(field) = state.op_page.refused_text.take() {
+            *state.status = format!("{field}: not applied, the text is no number");
+        }
+    }
+    if ending {
         // The field commits its number in this frame; the command that waits
         // runs in the next one.
         ctx.memory_mut(|m| {
@@ -53,7 +66,7 @@ pub(in crate::egui_app) fn after(ctx: &Context, state: &mut State, esc: Option<N
         ctx.request_repaint();
     }
     // A command waits for the field that is typed in.
-    if state.op_page.end_typing {
+    if state.op_page.end_typing || !state.op_page.held.is_empty() {
         ctx.request_repaint();
     }
 }

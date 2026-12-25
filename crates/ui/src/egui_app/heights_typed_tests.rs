@@ -245,7 +245,7 @@ fn an_inch_document_keeps_every_bit_after_a_click_in_and_out() {
     }
 }
 
-/// Read 17: the first shown inch number of a height gives its stored number
+/// The first shown inch number of a height gives its stored number
 /// again, through another edit too.
 #[test]
 fn the_first_inch_height_typed_back_is_the_stored_one() {
@@ -268,7 +268,7 @@ fn the_first_inch_height_typed_back_is_the_stored_one() {
     assert_eq!(stored(h.state())[2].offset.to_bits(), (-10.0f64).to_bits());
 }
 
-/// Read 9: the unit or the work zero changes while a number is typed. The
+/// The unit or the work zero changes while a number is typed. The
 /// number would mean another place, so it is dropped with a word; the next one
 /// is taken in the new unit or from the new zero.
 #[test]
@@ -309,7 +309,7 @@ fn an_untouched_shifted_field_keeps_the_stored_bits() {
     assert!((offset - 33.1).abs() < 1e-9, "a typed number is stored: {offset}");
 }
 
-/// Read 9, the other half: text under the caret stays when another writer (an
+/// Text under the caret stays when another writer (an
 /// agent, an undo) changes the field, and its number is the one that lands.
 #[test]
 fn a_typed_text_stays_when_another_writer_changes_the_field() {

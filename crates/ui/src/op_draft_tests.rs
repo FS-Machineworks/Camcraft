@@ -135,8 +135,8 @@ fn the_tool_the_source_and_the_coolant_are_edits_of_the_page() {
 }
 
 /// Each way out of the page or into an output: the document has the number of
-/// the page before anything reads it. This is the gap of the review of 21 Dec
-/// (4c): the page showed -25 and the file got -5.
+/// the page before anything reads it. The page showed -25 and the file
+/// got -5 before.
 #[test]
 fn every_way_out_applies_the_edit_first() {
     type Way = fn(&mut State);
