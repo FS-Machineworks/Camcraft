@@ -12,6 +12,7 @@ mod climb_direction;
 mod contour_arc_lead_ramp;
 mod contour_auto_side;
 mod contour_blend_arc;
+mod contour_blend_pair;
 mod contour_blend_ramp;
 mod contour_dive_stock;
 mod contour_finish_bands;

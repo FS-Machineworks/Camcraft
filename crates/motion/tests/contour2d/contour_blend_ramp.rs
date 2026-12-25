@@ -31,14 +31,14 @@ pub(super) fn ring(pts: &[(f64, f64)]) -> Loop {
 
 /// 60 x 60 with a 34 x 34 through hole: the ring in the hole has four
 /// inside corners.
-fn frame() -> Region {
+pub(super) fn frame() -> Region {
     let outer = ring(&[(-30.0, -30.0), (30.0, -30.0), (30.0, 30.0), (-30.0, 30.0)]);
     let hole = ring(&[(-17.0, -17.0), (-17.0, 17.0), (17.0, 17.0), (17.0, -17.0)]);
     Region::new(vec![outer, hole]).expect("frame")
 }
 
 /// One ring with one inside corner.
-fn l_shape() -> Region {
+pub(super) fn l_shape() -> Region {
     let l = ring(&[(-30.0, -30.0), (30.0, -30.0), (30.0, 0.0), (0.0, 0.0), (0.0, 30.0), (-30.0, 30.0)]);
     Region::new(vec![l]).expect("L shape")
 }
@@ -131,7 +131,7 @@ fn descents(t: &Toolpath) -> Vec<(Move, f64)> {
 
 /// Retracts between the first and the last cut of one ring. The entry ramp
 /// starts in the air just over the stock top: that is not a retract.
-fn lifts(t: &Toolpath) -> usize {
+pub(super) fn lifts(t: &Toolpath) -> usize {
     let first = t.moves.iter().position(|m| m.kind == MoveKind::Feed).expect("a cut");
     let last = t.moves.iter().rposition(|m| m.kind == MoveKind::Feed).expect("a cut");
     t.moves[first..last].iter().filter(|m| m.to.z >= TOP + 5.0 - 1e-6).count()

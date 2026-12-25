@@ -43,7 +43,7 @@ fn cross() -> Region {
     Region::new(vec![ring(&pts)]).expect("cross")
 }
 
-fn arc_params(blend_turns: bool, lead: Lead, bottom_z: f64) -> ContourParams {
+pub(super) fn arc_params(blend_turns: bool, lead: Lead, bottom_z: f64) -> ContourParams {
     ContourParams { side: Side::Inside, lead, bottom_z, ..params(Entry3D::Ramp, blend_turns, keep_down(Entry3D::Arc)) }
 }
 
@@ -79,9 +79,8 @@ fn a_sharp_ring_keeps_its_stay_down_arc() {
     }
 }
 
-/// A box in the wall of the cross, 3 mm away from the ring's reach.
-fn item_in_the_wall() -> AvoidSpec {
-    let (lo, hi) = ([12.0, 12.0, 10.0], [16.0, 16.0, 30.0]);
+/// A "Do not touch" box from `lo` to `hi`, for the 6 mm tool.
+pub(super) fn box_item(lo: [f64; 3], hi: [f64; 3]) -> AvoidSpec {
     let v = |i: usize| {
         let pick = |k: usize| if i >> k & 1 == 1 { hi[k] } else { lo[k] };
         Point3::new(pick(0), pick(1), pick(2))
@@ -103,7 +102,7 @@ fn item_in_the_wall() -> AvoidSpec {
 /// The emitter of a contour with a "Do not touch" item calls the same link.
 #[test]
 fn the_same_feed_beside_a_do_not_touch_item_cuts_one_stepdown() {
-    let item = item_in_the_wall();
+    let item = box_item([12.0, 12.0, 10.0], [16.0, 16.0, 30.0]); // in the wall, 3 mm away from the reach of the ring
     for lead in LEADS {
         for bottom in BOTTOMS {
             let t = contour_avoid(&cross(), &arc_params(true, lead, bottom), &item).expect("a legal contour");
