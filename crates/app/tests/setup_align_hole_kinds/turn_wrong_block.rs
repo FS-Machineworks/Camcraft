@@ -100,10 +100,12 @@ fn each_of_two_bodies_in_the_carried_box_asks() {
 }
 
 /// The body of the block has a tag now, so the part is the only body without a tag in
-/// the carried box. Its move takes nothing along, and asks.
+/// the carried box. A third body stands away, so the box names no part. The move of
+/// the part takes nothing along, and asks.
 #[test]
 fn the_part_asks_when_the_body_of_the_block_is_a_fixture() {
     let (world, mut h) = left_over(false, "other", INSIDE);
+    import(&world, &mut h, "third", FAR[0], FAR[1]);
     h.execute(&world, TagFixture::new(&world, "other", Some("Setup2")).expect("tag"));
     let before = cut(&world);
     assert!(notes(&world, "Cut").is_empty());
