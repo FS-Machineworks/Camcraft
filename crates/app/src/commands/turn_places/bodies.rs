@@ -115,6 +115,18 @@ fn part_in(world: &World, name: &str) -> Part {
     Part::Unknown(fixtures.into_iter().chain(parts).map(|(n, _)| n).collect())
 }
 
+/// The stock that an operation on `SrcRef::Stock` cuts: what the setup stands
+/// on. A setup that takes what the setup before it leaves can have no stock
+/// entity of its own (#8878). A carry that the simulation refuses still names
+/// its stock here, because the places of the operation belong to its part. A
+/// DXF profile is different: it lies on the stock of its own setup
+/// (`sketch::stock_face`).
+pub(super) fn standing_stock(world: &World, setup: Option<&str>) -> String {
+    let origin = crate::setup_stock::walk_carried_origin(world, setup, false).map(|(origin, _)| origin);
+    let carried = origin.filter(|o| crate::setup::stock_entity(world, Some(o)).is_some());
+    crate::setup::stock_entity_name(world, carried.as_deref().or(setup))
+}
+
 /// The one entity that the operation has as its source: the stock, or the
 /// body or the stock that its picks are on. `None` for picks on several.
 fn source_of(world: &World, op: &Operation, setup: Option<&str>) -> Option<String> {
@@ -124,7 +136,7 @@ fn source_of(world: &World, op: &Operation, setup: Option<&str>) -> Option<Strin
             let first = items.first()?;
             items.iter().all(|i| i.entity == first.entity).then(|| first.entity.clone())
         }
-        SrcRef::Stock => Some(crate::setup::stock_entity_name(world, setup)),
+        SrcRef::Stock => Some(standing_stock(world, setup)),
     }
 }
 
@@ -255,11 +267,11 @@ fn lies(world: &World, name: &str) -> Option<Location> {
 /// the stock of the setup, so its stock is one too.
 fn sources(world: &World, op: &Operation) -> Vec<String> {
     let mut names = match &op.src {
-        SrcRef::Stock => Vec::new(),
+        SrcRef::Stock => vec![standing_stock(world, op.setup.as_deref())],
         SrcRef::Entity(n) => vec![n.clone()],
         SrcRef::Selection(items) => items.iter().map(|i| i.entity.clone()).collect(),
     };
-    if op.src == SrcRef::Stock || !source_profiles(world, &op.src).is_empty() {
+    if !source_profiles(world, &op.src).is_empty() {
         names.push(crate::setup::stock_entity_name(world, op.setup.as_deref()));
     }
     names.sort_unstable();

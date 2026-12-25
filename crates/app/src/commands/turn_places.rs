@@ -191,7 +191,7 @@ impl Changes {
         let stock_moves = |n: &str| ride(n).is_some();
         let follows = |op: &Operation| match &op.src {
             SrcRef::Entity(n) => n == name || stock_moves(n),
-            SrcRef::Stock => stock_moves(&setup::stock_entity_name(world, op.setup.as_deref())),
+            SrcRef::Stock => stock_moves(&bodies::standing_stock(world, op.setup.as_deref())),
             SrcRef::Selection(items) => items.iter().any(|i| i.entity == name || stock_moves(&i.entity)),
         };
         // A vise or a plate that no operation cuts turns under no pattern
