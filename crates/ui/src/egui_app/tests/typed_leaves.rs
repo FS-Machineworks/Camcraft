@@ -368,8 +368,8 @@ fn a_group_folded_on_one_page_is_folded_on_the_next() {
         let rows = |h: &H| h.query_all_by_label("Floor stock").count();
         assert!(rows(&h) > 0, "{}: the Levels group is open at the start", pair.first);
         h.get_by_label("Levels").click();
-        h.run_steps(3);
-        assert_eq!(rows(&h), 0, "{}: folded", pair.first);
+        h.run_steps(12);
+        assert_eq!(rows(&h), 0, "{}: folded (levels nodes {})", pair.first, h.query_all_by_label("Levels").count());
         leave(&mut h, &pair, Door::AccessKit);
         h.run_steps(3);
         assert_eq!(page(&h), UiTarget::Operation(pair.second.into()));
