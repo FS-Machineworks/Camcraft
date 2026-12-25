@@ -112,7 +112,7 @@ fn consecutive_refusals_follow_the_open_operation_and_current_reason() {
     *feed = -5.0;
     assert_refusal(&st, "Copy", "feed");
     open_operation(&mut st, "Op");
-    // Hostile read of page 4, blocker 1: a draft that is left is parked, not
+    // A draft that is left is parked, not
     // lost. It comes back with the page of its own operation, with its own
     // row, and it never belongs to Copy.
     assert_refusal(&st, "Op", "plunge feed");

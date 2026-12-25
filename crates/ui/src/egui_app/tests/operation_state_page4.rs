@@ -1,5 +1,5 @@
 //! Page group 4 (24 Dec), the states of one operation: the flute note, the
-//! notes only, a clean operation, and the findings of the hostile read about
+//! notes only, a clean operation, and the findings about
 //! the line after a generation and the review notes. Split from
 //! `operation_state.rs`, which stays under its size.
 //! Gate map: covers ui::operation_state, ui::egui_app::issues_card (rows).
@@ -93,7 +93,7 @@ fn a_review_note_that_holds_the_post_stands_in_its_issues_row() {
     assert!(row.cause.contains("Legacy rest settings were dropped"), "{}", row.cause);
 }
 
-/// Hostile read, blocker 3: the line after a generation says "ready, no
+/// The line after a generation says "ready, no
 /// warnings" only for the state word Up to date. Any other word says itself
 /// and why, and the facts that main told (levels, plunge feed) stay.
 #[test]

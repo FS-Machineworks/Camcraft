@@ -141,7 +141,7 @@ fn review_n7_suppressed_cut_is_an_issue_before_post() {
 }
 
 
-/// Hostile read, SHOULD-FIX 17: an operation that never generated was not
+/// An operation that never generated was not
 /// generated against anything; the row says what it relies on instead.
 #[test]
 fn a_dependency_row_of_an_operation_that_never_generated_does_not_say_it_was() {

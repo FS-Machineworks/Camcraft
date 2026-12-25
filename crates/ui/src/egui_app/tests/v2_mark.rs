@@ -237,7 +237,7 @@ fn a_project_saved_with_a_v2_path_shows_the_mark_after_it_is_opened() {
     assert_marked(&mut h, "reopened, V2 on");
 }
 
-/// Hostile read, 24 Dec, blocker 3 and SHOULD-FIX 4: a V2 path holds the post
+/// A V2 path holds the post
 /// with no verify warning. The line after its generation does not say "ready,
 /// no warnings", and its Issues row does not send the user to a "Mark
 /// reviewed" button that the page does not have.

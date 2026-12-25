@@ -204,7 +204,7 @@ mod tests {
         }
     }
 
-    /// Hostile read, 24 Dec: a known sentence whose number is over its own
+    /// A known sentence whose number is over its own
     /// limit, a sentence in front of a tool name, and a very long list.
     #[test]
     fn the_numbers_of_a_known_note_hold_their_limits_and_the_name_is_a_name() {

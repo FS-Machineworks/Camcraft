@@ -158,7 +158,7 @@ fn said_mm(text: &str) -> Option<f64> {
     Some(if unit == "in" { v * 25.4 } else { v })
 }
 
-/// Hostile read, 24 Dec, blocker 2: a maximum that the user is told to stay
+/// A maximum that the user is told to stay
 /// under never rounds up, a minimum never rounds down, in mm and in inches.
 #[test]
 fn a_maximum_never_rounds_up_and_a_minimum_never_rounds_down_in_either_unit() {
@@ -180,7 +180,7 @@ fn a_maximum_never_rounds_up_and_a_minimum_never_rounds_down_in_either_unit() {
     assert!(words.contains("at most 0.59 in"), "{words}");
 }
 
-/// Blocker 2, the other maximum of a sentence: the flutes and the stepdown.
+/// The flutes and the stepdown.
 #[test]
 fn the_limits_of_the_sentences_round_down_in_inches() {
     let flute = Warning::FluteShort { at: 1, flute_mm: 15.0, depth_mm: 34.0 };
@@ -189,7 +189,7 @@ fn the_limits_of_the_sentences_round_down_in_inches() {
     assert!(group(&[deep], &em(), Unit::Inches)[0].sentence.ends_with("stepdown of 0.078 in"), "{}", group(&[deep], &em(), Unit::Inches)[0].sentence);
 }
 
-/// Hostile read, SHOULD-FIX 10: two hole sizes that print alike in inches
+/// Two hole sizes that print alike in inches
 /// are two causes, as they are in millimetres.
 #[test]
 fn two_hole_sizes_that_print_alike_in_inches_are_two_causes() {
@@ -199,7 +199,7 @@ fn two_hole_sizes_that_print_alike_in_inches_are_two_causes() {
     }
 }
 
-/// SHOULD-FIX 9: the opened reason keeps the numbers that the user has to
+/// The opened reason keeps the numbers that the user has to
 /// stay inside.
 #[test]
 fn a_clearance_finding_names_its_limit_and_two_that_exclude_each_other_say_so() {
@@ -217,7 +217,7 @@ fn a_clearance_finding_names_its_limit_and_two_that_exclude_each_other_say_so() 
     assert!(g.sentence.contains("keep it to 2 mm") && !g.shows_move(), "{}", g.sentence);
 }
 
-/// SHOULD-FIX 8: a finding that the check wrote once for the whole path has no
+/// A finding that the check wrote once for the whole path has no
 /// move to show; a shank in material has.
 #[test]
 fn only_a_finding_with_a_move_of_its_own_shows_a_move() {

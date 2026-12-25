@@ -190,7 +190,7 @@ fn render_fallback_notes_evidence_7155() {
     }
 }
 
-/// Hostile read, SHOULD-FIX 14: a path that the post holds still shows the
+/// A path that the post holds still shows the
 /// note that its rings run at another feed, in the opened row.
 #[test]
 fn a_held_path_keeps_its_changed_feed_note_in_the_issues_row() {

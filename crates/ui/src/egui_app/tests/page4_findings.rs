@@ -1,9 +1,8 @@
-//! Hostile read of page group 4 (24 Dec): the findings that were real, each
-//! with the road that it walks. Blocker 1 (a button elsewhere takes away an
-//! edit that is not applied), 7 (Show move into a view that does not draw the
-//! path), 6 (a chip load refusal beside an advisory finding), 16 (what the
-//! simulation leaves out), 17 (a dependency row for an operation that never
-//! generated).
+//! Issues rows and their buttons, each with the road that it walks: a button
+//! elsewhere takes away no edit that is not applied; Show move in a view that
+//! does not draw the path; a chip load refusal beside an advisory finding;
+//! what the simulation leaves out; a dependency row for an operation that
+//! never generated.
 //! Gate map: covers ui::hole_pick (remirror), ui::egui_app::issues_card (apply,
 //! op_rows, suppressed_rows) and ui::play_precalc (skipped_note).
 //! Provenance: our own tests; no HSMWorks material involved.
@@ -36,7 +35,7 @@ fn plunge_feed(params: &OpParams) -> f64 {
     if let OpParams::Contour { plunge_feed, .. } = params { *plunge_feed } else { f64::NAN }
 }
 
-/// Blocker 1: a button in Issues that opens another operation does not take
+/// A button in Issues that opens another operation does not take
 /// away the edit that the page of this one holds. Any door that moves the
 /// page does the same: the draft is parked, and comes back with the page.
 #[test]
@@ -83,7 +82,7 @@ fn a_parked_edit_is_dropped_when_the_stored_operation_changed() {
     assert!((plunge_feed(&st.op_ui.params) - 123.0).abs() < 1e-9, "{}", plunge_feed(&st.op_ui.params));
 }
 
-/// SHOULD-FIX 7: Show move turns on the eye of the path and of its setup, so
+/// Show move turns on the eye of the path and of its setup, so
 /// the camera never looks into a view that does not draw it.
 #[test]
 fn show_move_draws_a_path_that_was_hidden() {
@@ -97,7 +96,7 @@ fn show_move_draws_a_path_that_was_hidden() {
     assert!(crate::path_overlay::path_shown(st, "Contour1", &e), "and shown");
 }
 
-/// SHOULD-FIX 6: where an advisory finding is listed and the chip load alone
+/// Where an advisory finding is listed and the chip load alone
 /// stops the post, the row leads with the chip load and opens the page.
 #[test]
 fn a_chip_load_refusal_beside_an_advisory_does_not_lead_with_the_advisory() {
@@ -132,7 +131,7 @@ fn a_chip_load_refusal_beside_an_advisory_does_not_lead_with_the_advisory() {
     assert!(!title.contains("drilled with"), "the advisory does not lead: {title}");
 }
 
-/// SHOULD-FIX 16: the run names every operation of the document that it does
+/// The run names every operation of the document that it does
 /// not play: a suppressed one, one past the size limit, one with no path.
 #[test]
 fn the_run_names_a_suppressed_operation_and_one_past_the_size_limit() {
@@ -151,7 +150,7 @@ fn the_run_names_a_suppressed_operation_and_one_past_the_size_limit() {
     assert!(note.contains("Contour1 (past the size limit of the timeline)") && !note.contains("no toolpath"), "{note}");
 }
 
-/// SHOULD-FIX 8, the wiring: the button of a finding that has no move of its
+/// The button of a finding that has no move of its
 /// own opens the page; it does not take the camera to the first cut.
 #[test]
 fn the_button_of_a_whole_path_finding_opens_the_page_and_does_not_show_a_move() {
